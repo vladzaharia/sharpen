@@ -883,7 +883,7 @@ function compactBatchSvg(code, encode, icon) {
           `<rect x="${x}" y="${y}" width="1" height="1"${qr.types[y][x] === 0 ? ' rx="0.12"' : ""}/>`,
         );
   const center = qr.size / 2;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="31.75mm" height="31.75mm" viewBox="0 0 317.5 317.5"><rect width="317.5" height="317.5" rx="15" fill="white"/><svg x="17" y="4" width="283.5" height="283.5" viewBox="0 0 ${qr.size} ${qr.size}"><rect width="${qr.size}" height="${qr.size}" fill="white"/><g fill="#102236">${modules.join("")}</g><rect x="${center - 3.5}" y="${center - 3.5}" width="7" height="7" rx="1" fill="white"/><image x="${center - 2.5}" y="${center - 2.5}" width="5" height="5" href="data:image/png;base64,${icon}"/></svg><text x="158.75" y="305.5" font-size="11" font-family="Arial,sans-serif" letter-spacing="1.5" text-anchor="middle" fill="#102236">${code}</text></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="31.75mm" height="31.75mm" viewBox="0 0 317.5 317.5"><rect width="317.5" height="317.5" rx="15" fill="#0b1118"/><svg x="17" y="4" width="283.5" height="283.5" viewBox="0 0 ${qr.size} ${qr.size}"><rect width="${qr.size}" height="${qr.size}" fill="#0b1118"/><g fill="#28a07c">${modules.join("")}</g><rect x="${center - 3.5}" y="${center - 3.5}" width="7" height="7" rx="1" fill="#0b1118"/><image x="${center - 2.5}" y="${center - 2.5}" width="5" height="5" href="data:image/png;base64,${icon}"/></svg><text x="158.75" y="305.5" font-size="11" font-family="Arial,sans-serif" letter-spacing="1.5" text-anchor="middle" fill="#28a07c">${code}</text></svg>`;
 }
 bindForm("#scan-form", async (f) => lookup(String(f.get("code"))));
 $("#start-camera").addEventListener("click", (e) =>

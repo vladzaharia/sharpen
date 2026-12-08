@@ -1,7 +1,8 @@
 @font-face {
-  font-family: Graduate;
+  font-family: "Jersey 93";
   src: url("/jersey.ttf") format("truetype");
   font-display: swap;
+  font-weight: 400;
 }
 nav a {
   display: flex;
@@ -20,11 +21,12 @@ nav a {
 }
 .jersey,
 .jersey-input {
-  font-family: Graduate, serif;
+  font-family: "Jersey 93", serif;
   font-variant-numeric: tabular-nums;
+  font-weight: 400;
 }
 .jersey {
-  font-size: 3.4rem;
+  font-size: 3.6rem;
   line-height: 1;
   color: var(--accent);
   flex-shrink: 0;
@@ -272,4 +274,8 @@ input[type="color"] {
   #print-sheet .team.size-15 {
     width: 3in;
   }
+}
+
+#preference-warning {
+  white-space: normal;
 }

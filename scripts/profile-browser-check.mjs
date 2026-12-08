@@ -59,7 +59,7 @@ const profile = {
     team_override: "",
   },
   registered_at: 1893499200000,
-  preferred_hollow: "radius-1_2",
+  preferred_hollow: "radius-5_8",
   current_hollow: "radius-1_2",
   team,
   team_name: team.name,
@@ -107,8 +107,7 @@ for (const height of [1, 1.25, 1.5])
         fitTo: { mode: "height", value: Math.round(height * dpi) },
         font: {
           fontFiles: [
-            new URL("../assets/fonts/Graduate-Regular.ttf", import.meta.url)
-              .pathname,
+            new URL("../assets/fonts/Jersey93.ttf", import.meta.url).pathname,
           ],
           loadSystemFonts: true,
         },

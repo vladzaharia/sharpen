@@ -65,7 +65,7 @@
   <dialog id="team-dialog" aria-labelledby="team-dialog-title"><h2 id="team-dialog-title">Team</h2><form id="team-form"><input type="hidden" name="id"><div class="form-grid">
     <label>Name<input name="name" maxlength="80" required></label><label>Discord role<select name="roleId" id="team-role"></select></label>
     <label>Logo emoji<select name="logoEmojiId" id="team-logo"></select></label><label>Upload logo<input id="logo-upload" type="file" accept="image/png,image/jpeg,image/gif"></label>
-    <label>Sticker color<input name="labelColor" type="color" value="#c3e8de"></label><img id="team-logo-preview" width="64" height="64" alt="Team logo" hidden>
+    <label>Team accent<input name="labelColor" type="color" value="#c3e8de"></label><img id="team-logo-preview" width="64" height="64" alt="Team logo" hidden>
   </div><div class="actions"><button class="primary" type="submit">Save team</button><button type="button" id="close-team">Cancel</button><button type="button" id="delete-team">Delete team</button></div></form></dialog>
   <div id="print-sheet" aria-hidden="true"></div>
   <dialog id="hollow-warning" aria-labelledby="hollow-warning-title"><h2 id="hollow-warning-title">Hollow changed</h2><p>Run 10 passes per blade.</p><form method="dialog" class="actions"><button type="submit" value="cancel" autofocus>Cancel</button><button class="primary" type="submit" value="confirm">Confirm 10 passes</button></form></dialog>

@@ -43,7 +43,7 @@ export function qrSvg(code: string, origin = "https://sharpen.vlad.gg") {
           `<rect x="${x}" y="${y}" width="1" height="1"${qr.types[y]?.[x] === QrCodeDataType.Data ? ' rx="0.12"' : ""}/>`,
         );
   const center = qr.size / 2;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${qr.size} ${qr.size}" width="480" height="480"><rect width="${qr.size}" height="${qr.size}" fill="white"/><g fill="#102236">${modules.join("")}</g><rect x="${center - 3.5}" y="${center - 3.5}" width="7" height="7" rx="1" fill="white"/><image x="${center - 2.5}" y="${center - 2.5}" width="5" height="5" href="data:image/png;base64,${icon.data}"/></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${qr.size} ${qr.size}" width="480" height="480"><rect width="${qr.size}" height="${qr.size}" fill="#0b1118"/><g fill="#28a07c">${modules.join("")}</g><rect x="${center - 3.5}" y="${center - 3.5}" width="7" height="7" rx="1" fill="#0b1118"/><image x="${center - 2.5}" y="${center - 2.5}" width="5" height="5" href="data:image/png;base64,${icon.data}"/></svg>`;
 }
 
 function svgText(
@@ -74,19 +74,13 @@ export function labelSvg(
   if (variant === "team" && !profile?.team?.logo_emoji_id)
     throw new InputError("Add a team logo before printing a team label.");
   const [width, height] = labelSize(variant, labelHeight);
-  const color =
-    variant === "team" ? (profile?.team?.label_color ?? "#C3E8DE") : "#FFFFFF";
-  const hex = color.slice(1);
-  const light =
-    [0, 2, 4].reduce(
-      (sum, i) => sum + Number.parseInt(hex.slice(i, i + 2), 16),
-      0,
-    ) > 384;
-  const ink = light ? "#102236" : "#FFFFFF";
+  const color = "#0b1118";
+  const ink = "#e9f0f3";
+  const teamAccent = profile?.team?.label_color ?? "#28a07c";
   const side = height * 10;
   const qr = qrSvg(code, origin).replace(
     'width="480" height="480"',
     `x="17" y="4" width="${side - 34}" height="${side - 34}"`,
   );
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}mm" height="${height}mm" viewBox="0 0 ${width * 10} ${height * 10}"><title>${xml(profile?.person.name || label)} skate label</title><defs><style>@font-face{font-family:Graduate;src:url(data:font/ttf;base64,${font.data}) format('truetype')}</style></defs><rect width="100%" height="100%" rx="15" fill="${color}"/>${qr}<g fill="${ink}" font-family="Arial,sans-serif">${svgText(code, side / 2, side - 12, 11, side - 40, 'text-anchor="middle" letter-spacing="1.5"')}${variant !== "compact" && profile ? `${svgText(profile.person.number, side, side * 0.4, side * 0.34, 200, 'font-family="Graduate,serif"')}${svgText(profile.person.name, side, side * 0.62, 23, width * 10 - side - 22)}${svgText(profile.team_name, side, side * 0.77, 17, width * 10 - side - 22)}` : ""}</g>${variant === "team" && logoData ? `<image x="${width * 10 - 130}" y="16" width="110" height="110" href="${xml(logoData)}"/>` : ""}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}mm" height="${height}mm" viewBox="0 0 ${width * 10} ${height * 10}"><title>${xml(profile?.person.name || label)} skate label</title><defs><style>@font-face{font-family:"Jersey 93";font-weight:400;src:url(data:font/ttf;base64,${font.data}) format('truetype')}</style></defs><rect width="100%" height="100%" rx="15" fill="${color}"/>${qr}<g fill="${ink}" font-family="Arial,sans-serif">${svgText(code, side / 2, side - 12, 11, side - 40, 'text-anchor="middle" letter-spacing="1.5"')}${variant !== "compact" && profile ? `${svgText(profile.person.number, side, side * 0.4, side * 0.35, 200, 'font-family="&apos;Jersey 93&apos;,sans-serif" font-weight="400" fill="#28a07c"')}${svgText(profile.person.name, side, side * 0.62, 23, width * 10 - side - 22)}${svgText(profile.team_name, side, side * 0.77, 17, width * 10 - side - 22, `fill="${teamAccent}"`)}` : ""}</g>${variant === "team" && logoData ? `<image x="${width * 10 - 130}" y="16" width="110" height="110" href="${xml(logoData)}"/>` : ""}</svg>`;
 }

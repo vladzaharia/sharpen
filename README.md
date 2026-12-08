@@ -34,7 +34,7 @@ The operator portal manages QR labels separately from profiles. Generate and pri
 
 Labels use `https://sharpen.vlad.gg/s/<code>` with twelve random Crockford Base32 characters. A shared registry rejects collisions across servers and preserves the route through profile changes. Scanning requires current operator access and opens the player's profile, preferred hollow, reservation, and completion controls. Operators can complete the reservation or record walk-in work. Changing hollows requires confirmation of ten passes per blade; it updates the recorded/current hollow while keeping the preference.
 
-Bulk printing defaults to a **1¼″ square** QR label. After linking a registered player, **2¼″ × 1¼″** name/number labels become available; adding a team logo enables **2¾″ × 1¼″** team labels with a complementary color. All designs also offer 1″ and 1½″ heights. SVG downloads preserve the physical dimensions, embedded jersey font, logo, and QR quiet zone. Print at actual size.
+Bulk printing defaults to a **1¼″ square** QR label. After linking a registered player, **2¼″ × 1¼″** name/number labels become available; adding a team logo enables **2¾″ × 1¼″** team labels with a complementary team accent on the dark background. All designs also offer 1″ and 1½″ heights. SVG downloads preserve the physical dimensions, embedded jersey font, logo, and QR quiet zone. Print at actual size.
 
 ## Scheduling
 
