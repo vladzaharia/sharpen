@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { commands } from "../src/commands";
 import { COMPONENTS_V2 } from "../src/discord-layout";
+import { textEmoji } from "../src/emojis";
 import { HOLLOW_CATALOG, INITIAL_HOLLOWS } from "../src/hollows";
 import { parseLocalTime, parseSession, renderSession } from "../src/model";
 import { creation } from "./helpers";
@@ -77,6 +78,11 @@ describe("Pacific times and Discord contracts", () => {
     const text = container.components.find((c) => c.type === 10);
     expect(text?.content.length).toBeLessThanOrEqual(4000);
     expect(text?.content).toContain("20. <t:");
+    expect(
+      text?.content.split(
+        `${textEmoji("radius_ring")} ${textEmoji("hollow_1_3_4")}`,
+      ).length,
+    ).toBe(21);
     const actions = container.components.find((c) => c.type === 1);
     expect(actions?.components[0]).toMatchObject({ disabled: true });
     expect(commands.map((c) => c.name)).toEqual([

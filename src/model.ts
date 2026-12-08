@@ -4,7 +4,7 @@ import { InputError } from "./errors";
 
 export { InputError } from "./errors";
 
-import { componentEmoji, textEmoji } from "./emojis";
+import { componentEmoji, textEmoji, textHollowEmoji } from "./emojis";
 import {
   bookable,
   type HollowStock,
@@ -248,7 +248,7 @@ export function renderSession(
     const reservation = reservations.find((entry) => entry.slot === index);
     if (reservation?.hollow_change) return null;
     const actual = reservation?.actual_hollow_id;
-    return `${index + 1}. ${reservation?.hollow_change ? "After standard slots" : `<t:${config.startsAt + index * (config.slotMinutes ?? 5) * 60}:t>`} · ${reservation ? `<@${reservation.user_id}> · ${reservation.outcome === "not-sharpened" ? "Not sharpened" : `${hollowLabel(reservation.hollow_id ?? "radius-1_2")}${actual && actual !== reservation.hollow_id ? ` → ${hollowLabel(actual)}` : ""}${reservation.hollow_change ? ` · ${textEmoji("hollow_change")} Hollow change · 10 passes` : ""}${reservation.completed_at ? " ✓" : ""}`}` : "Available"}`;
+    return `${index + 1}. ${reservation?.hollow_change ? "After standard slots" : `<t:${config.startsAt + index * (config.slotMinutes ?? 5) * 60}:t>`} · ${reservation ? `<@${reservation.user_id}> · ${reservation.outcome === "not-sharpened" ? "Not sharpened" : `${textHollowEmoji(reservation.hollow_id ?? "radius-1_2")}${actual && actual !== reservation.hollow_id ? ` → ${textHollowEmoji(actual)}` : ""}${reservation.hollow_change ? ` · ${textEmoji("hollow_change")} Hollow change · 10 passes` : ""}${reservation.completed_at ? " ✓" : ""}`}` : "Available"}`;
   }).filter((row): row is string => row !== null);
   const changes = reservations.filter((r) => r.hollow_change);
   if (changes.length)
@@ -256,7 +256,7 @@ export function renderSession(
       `**${textEmoji("hollow_change")} Hollow changes · 10 passes · sharpened last**`,
       ...changes.map(
         (r) =>
-          `<@${r.user_id}> · ${hollowLabel(r.hollow_id ?? "radius-1_2")}${r.actual_hollow_id && r.actual_hollow_id !== r.hollow_id ? ` → ${hollowLabel(r.actual_hollow_id)}` : ""}${r.completed_at ? " ✓" : ""}`,
+          `<@${r.user_id}> · ${textHollowEmoji(r.hollow_id ?? "radius-1_2")}${r.actual_hollow_id && r.actual_hollow_id !== r.hollow_id ? ` → ${textHollowEmoji(r.actual_hollow_id)}` : ""}${r.completed_at ? " ✓" : ""}`,
       ),
     );
   const available = stock.filter(bookable);
@@ -277,7 +277,7 @@ export function renderSession(
       "",
       ...rows,
       ...(available.length
-        ? ["", available.map((h) => hollowLabel(h.id)).join(" · ")]
+        ? ["", ...available.map((h) => textHollowEmoji(h.id))]
         : []),
     ],
     [

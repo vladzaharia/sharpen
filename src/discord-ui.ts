@@ -406,7 +406,7 @@ export function ringMessage(
       })),
     );
   return richMessage(
-    `${textEmoji(ring.id.startsWith("fire-") ? "fire_ring" : "radius_ring")} ${hollowLabel(ring.id)}`,
+    textHollowEmoji(ring.id),
     [
       `**${percent}%** ${"▰".repeat(filled)}${"▱".repeat(10 - filled)}`,
       `${textEmoji("cycles")} ${remaining}/${ring.cycle_capacity} cycles · ~${Math.floor(remaining / (cycles * 2))} pairs left`,
@@ -636,7 +636,7 @@ export function managementMessage(
         : `${pending.length} awaiting sharpening`,
       ...reservations.map(
         (r) =>
-          `${r.slot + 1}. <@${r.user_id}> · Requested ${hollowLabel(r.hollow_id ?? "")}${r.completed_at ? (r.outcome === "not-sharpened" ? " · Not sharpened" : ` · Actual ${hollowLabel(r.actual_hollow_id ?? r.hollow_id ?? "")} · ${r.actual_pairs ?? 1} pair(s) ✓`) : " · Reserved"}`,
+          `${r.slot + 1}. <@${r.user_id}> · Requested ${textHollowEmoji(r.hollow_id ?? "")}${r.completed_at ? (r.outcome === "not-sharpened" ? " · Not sharpened" : ` · Actual ${textHollowEmoji(r.actual_hollow_id ?? r.hollow_id ?? "")} · ${r.actual_pairs ?? 1} pair(s) ✓`) : " · Reserved"}`,
       ),
     ],
     components,
@@ -647,10 +647,7 @@ export function renderPanel(stock: HollowStock[]): Message {
   return richMessage(
     `${textEmoji("sharpen")} Skate sharpening`,
     [
-      ...available.map(
-        (hollow) =>
-          `${textHollowEmoji(hollow.id)} **${hollowLabel(hollow.id)}**`,
-      ),
+      ...available.map((hollow) => textHollowEmoji(hollow.id)),
       ...(!available.length ? ["No hollows available."] : []),
     ],
     [
@@ -728,7 +725,7 @@ export function statisticsMessage(
             .filter((h) => h.enabled || h.uses)
             .map(
               (h) =>
-                `**${hollowLabel(h.id)}** · ${h.uses} pairs · ${Math.max(0, (h.cycle_capacity ?? 320) - (h.cycles_used ?? 0))} cycles left`,
+                `${textHollowEmoji(h.id)} · ${h.uses} pairs · ${Math.max(0, (h.cycle_capacity ?? 320) - (h.cycles_used ?? 0))} cycles left`,
             )
         : (memberId
             ? snapshot.people.filter((p) => p.id === memberId)
@@ -829,7 +826,7 @@ export function catalogueMessage(
       new SectionBuilder()
         .addTextDisplayComponents(
           new TextDisplayBuilder().setContent(
-            `${textHollowEmoji(hollow.id)} **${hollow.label}** · ${stock.some((item) => item.id === hollow.id && bookable(item)) ? "Available" : stock.some((item) => item.id === hollow.id && item.enabled) ? "Ring empty" : "By request"}\n${hollowGuideLines(hollow.id).join("\n")}`,
+            `${textHollowEmoji(hollow.id)} · ${stock.some((item) => item.id === hollow.id && bookable(item)) ? "Available" : stock.some((item) => item.id === hollow.id && item.enabled) ? "Ring empty" : "By request"}\n${hollowGuideLines(hollow.id).join("\n")}`,
           ),
         )
         .setThumbnailAccessory(

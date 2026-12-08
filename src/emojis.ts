@@ -65,9 +65,11 @@ export function hollowSizeEmoji(id: string) {
   );
 }
 export function textHollowEmoji(id: string) {
-  return textEmoji(
+  const ring = textEmoji(id.startsWith("fire-") ? "fire_ring" : "radius_ring");
+  const size = textEmoji(
     `hollow_${id.replace(/^(radius|fire)-/, "").replaceAll("-", "_")}`,
   );
+  return `${ring} ${size}`;
 }
 
 export const hollowTextEmoji = textHollowEmoji;
