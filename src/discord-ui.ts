@@ -1,64 +1,423 @@
 import {
   ActionRowBuilder,
-  EmbedBuilder,
+  ChannelSelectMenuBuilder,
+  ContainerBuilder,
   LabelBuilder,
   ModalBuilder,
+  RoleSelectMenuBuilder,
+  SectionBuilder,
   StringSelectMenuBuilder,
+  TextDisplayBuilder,
   TextInputBuilder,
+  ThumbnailBuilder,
+  UserSelectMenuBuilder,
 } from "@discordjs/builders";
+import { COMPONENTS_V2, richMessage } from "./discord-layout";
+
+export { richMessage } from "./discord-layout";
+
 import {
   bookable,
   COMMON_HOLLOWS,
   HOLLOW_CATALOG,
   type HollowStock,
+  hollowImage,
   hollowLabel,
 } from "./hollows";
 import type { Reservation, SessionConfig } from "./model";
 import {
   type Interaction,
   type Message,
+  type MessageRows,
   type ModalComponent,
   noMentions,
 } from "./protocol";
+import type { Settings } from "./settings";
 
 export function privateMessage(message: Message) {
-  return { type: 4, data: { ...message, flags: 64 } };
+  return { type: 4, data: { ...message, flags: (message.flags ?? 0) | 64 } };
 }
-export function textMessage(content: string): Message {
-  return { content, components: [], allowed_mentions: noMentions };
+export function privateReply(content: string, rows: MessageRows = []) {
+  return privateMessage(
+    richMessage("Unable to complete", [content], rows, [], 0xdb8e3c),
+  );
 }
-export function richMessage(
-  title: string,
-  lines: string[],
-  components: Message["components"] = [],
-): Message {
-  const visible: string[] = [];
-  let length = 0;
-  for (const line of lines) {
-    if (length + line.length > 3800) break;
-    visible.push(line);
-    length += line.length + 1;
-  }
-  if (visible.length < lines.length)
-    visible.push(`… ${lines.length - visible.length} more`);
-  const embed = new EmbedBuilder()
-    .setTitle(title)
-    .setColor(0x2b9e75)
-    .setDescription(visible.join("\n") || "None yet.")
-    .toJSON();
-  return {
-    embeds: [
+export function sessionModal(settings: Settings) {
+  const input = (
+    id: string,
+    label: string,
+    max: number,
+    placeholder?: string,
+  ) => {
+    const text = new TextInputBuilder()
+      .setCustomId(id)
+      .setStyle(1)
+      .setRequired(true)
+      .setMinLength(1)
+      .setMaxLength(max);
+    if (placeholder) text.setPlaceholder(placeholder);
+    return new LabelBuilder().setLabel(label).setTextInputComponent(text);
+  };
+  const slots = new StringSelectMenuBuilder()
+    .setCustomId("slots")
+    .setRequired(true)
+    .addOptions(
+      Array.from({ length: settings.maxSlots }, (_, index) => ({
+        label: `${index + 1} ${index ? "slots" : "slot"}`,
+        value: String(index + 1),
+        default: index + 1 === Math.min(5, settings.maxSlots),
+      })),
+    );
+  const announcement = new StringSelectMenuBuilder()
+    .setCustomId("post_days_before")
+    .setRequired(true)
+    .addOptions(
+      [...new Set([0, 1, 2, 3, 7, 14, 30, 60, settings.announcementDaysBefore])]
+        .sort((a, b) => a - b)
+        .map((days) => ({
+          label:
+            days === 0
+              ? "Post now"
+              : `${days} ${days === 1 ? "day" : "days"} before`,
+          value: String(days),
+          default: days === settings.announcementDaysBefore,
+        })),
+    );
+  const modal = new ModalBuilder()
+    .setCustomId("sharpen:create")
+    .setTitle("Create Sharpening Session")
+    .addLabelComponents(
+      input("date", "Date", 10, "YYYY-MM-DD"),
+      input("time", "Time (Pacific)", 5, "18:30"),
+      input("description", "Game, team, or class", 200),
+      new LabelBuilder()
+        .setLabel("Available slots")
+        .setStringSelectMenuComponent(slots),
+      new LabelBuilder()
+        .setLabel("Announcement")
+        .setStringSelectMenuComponent(announcement),
+    );
+  return { type: 9, data: modal.toJSON() };
+}
+
+export type SettingsSection =
+  | "access"
+  | "booking"
+  | "announcements"
+  | "equipment";
+export function settingsMessage(settings: Settings): Message {
+  return richMessage(
+    "Sharpening settings",
+    [
+      `Creators: ${settings.organizerRoleId ? `<@&${settings.organizerRoleId}>` : "Everyone"}`,
+      `Operators: ${settings.operatorRoleId ? `<@&${settings.operatorRoleId}> + managers` : "Server managers"}`,
+      `Priority: ${settings.priorityRoleId ? `<@&${settings.priorityRoleId}>` : "None"}`,
+      `${settings.maxSlots} slots maximum · ${settings.slotMinutes} minutes each`,
+      `Booking closes ${settings.bookingCloseMinutes} min before · Cancellation ${settings.cancellationCloseMinutes} min before`,
+      `Announcements: ${settings.announcementDaysBefore} days before${settings.announcementChannelId ? ` · <#${settings.announcementChannelId}>` : ""}`,
+      `${settings.cyclesPerBlade} cycles per blade · Low ring at ${settings.lowRingPercent}%`,
+    ],
+    [
       {
-        ...embed,
-        title,
-        description: embed.description ?? "",
-        color: embed.color ?? 0x2b9e75,
-        fields: [],
+        type: 1,
+        components: [
+          {
+            type: 2,
+            style: 2,
+            label: "Access",
+            custom_id: "sharpen:settings:access",
+          },
+          {
+            type: 2,
+            style: 2,
+            label: "Booking",
+            custom_id: "sharpen:settings:booking",
+          },
+          {
+            type: 2,
+            style: 2,
+            label: "Announcements",
+            custom_id: "sharpen:settings:announcements",
+          },
+          {
+            type: 2,
+            style: 2,
+            label: "Ring Defaults",
+            custom_id: "sharpen:settings:equipment",
+          },
+        ],
       },
     ],
-    components,
-    allowed_mentions: noMentions,
+  );
+}
+export function settingsModal(
+  settings: Settings,
+  section: SettingsSection = "access",
+) {
+  const role = (
+    id: string,
+    label: string,
+    selected: string,
+    placeholder: string,
+  ) => {
+    const select = new RoleSelectMenuBuilder()
+      .setCustomId(id)
+      .setRequired(false)
+      .setMinValues(0)
+      .setMaxValues(1)
+      .setPlaceholder(placeholder);
+    if (selected) select.setDefaultRoles(selected);
+    return new LabelBuilder()
+      .setLabel(label)
+      .setRoleSelectMenuComponent(select);
   };
+  const days = new StringSelectMenuBuilder()
+    .setCustomId("days")
+    .setRequired(true)
+    .addOptions(
+      [...new Set([0, 1, 2, 3, 7, 14, 30, 60, settings.announcementDaysBefore])]
+        .sort((a, b) => a - b)
+        .map((n) => ({
+          label: n ? `${n} days before` : "Post now",
+          value: String(n),
+          default: n === settings.announcementDaysBefore,
+        })),
+    );
+  const modal = new ModalBuilder()
+    .setCustomId(`sharpen:settings-submit:${section}`)
+    .setTitle("Sharpening Settings");
+  const number = (id: string, label: string, value: number) =>
+    new LabelBuilder()
+      .setLabel(label)
+      .setTextInputComponent(
+        new TextInputBuilder()
+          .setCustomId(id)
+          .setStyle(1)
+          .setRequired(true)
+          .setMaxLength(5)
+          .setValue(String(value)),
+      );
+  if (section === "access")
+    modal.addLabelComponents(
+      role(
+        "organizer",
+        "Who can create sessions",
+        settings.organizerRoleId,
+        "Everyone",
+      ),
+      role(
+        "operator",
+        "Equipment operators",
+        settings.operatorRoleId,
+        "Server managers",
+      ),
+      role(
+        "priority",
+        "Default priority role",
+        settings.priorityRoleId,
+        "No priority role",
+      ),
+    );
+  if (section === "booking")
+    modal.addLabelComponents(
+      number("slotMinutes", "Minutes per slot (1–30)", settings.slotMinutes),
+      number("maxSlots", "Maximum slots (1–20)", settings.maxSlots),
+      number(
+        "bookingCloseMinutes",
+        "Close bookings: minutes before (0–1440)",
+        settings.bookingCloseMinutes,
+      ),
+      number(
+        "cancellationCloseMinutes",
+        "Close cancellations: minutes before (0–1440)",
+        settings.cancellationCloseMinutes,
+      ),
+    );
+  if (section === "announcements") {
+    const channel = new ChannelSelectMenuBuilder()
+      .setCustomId("channel")
+      .setRequired(false)
+      .setMinValues(0)
+      .setMaxValues(1)
+      .setChannelTypes(0, 5)
+      .setPlaceholder("Choose per session");
+    if (settings.announcementChannelId)
+      channel.setDefaultChannels(settings.announcementChannelId);
+    modal.addLabelComponents(
+      new LabelBuilder()
+        .setLabel("Default announcement channel")
+        .setChannelSelectMenuComponent(channel),
+      new LabelBuilder()
+        .setLabel("Announcement")
+        .setStringSelectMenuComponent(days),
+    );
+  }
+  if (section === "equipment")
+    modal.addLabelComponents(
+      cycleField(settings.cyclesPerBlade),
+      number(
+        "lowRingPercent",
+        "Low ring threshold (0–50%)",
+        settings.lowRingPercent,
+      ),
+    );
+  return { type: 9, data: modal.toJSON() };
+}
+
+function cycleField(cycles: number) {
+  return new LabelBuilder()
+    .setLabel("Cycles per blade")
+    .setStringSelectMenuComponent(
+      new StringSelectMenuBuilder()
+        .setCustomId("cycles")
+        .setRequired(true)
+        .addOptions(
+          Array.from({ length: 20 }, (_, i) => ({
+            label: String(i + 1),
+            value: String(i + 1),
+            default: i + 1 === cycles,
+          })),
+        ),
+    );
+}
+
+export function usageModal(
+  stock: HollowStock[],
+  cycles: number,
+  hollow?: string,
+) {
+  const select = new StringSelectMenuBuilder()
+    .setCustomId("hollow")
+    .setRequired(true)
+    .addOptions(
+      [...HOLLOW_CATALOG]
+        .sort(
+          (a, b) =>
+            Number(stock.some((s) => s.id === b.id && s.enabled)) -
+            Number(stock.some((s) => s.id === a.id && s.enabled)),
+        )
+        .map((h) => ({
+          label: h.label,
+          value: h.id,
+          default: h.id === hollow,
+          emoji: { name: h.kind === "FIRE" ? "🔥" : "⛸️" },
+        })),
+    );
+  const modal = new ModalBuilder()
+    .setCustomId("hollows:usage-submit")
+    .setTitle("Log Sharpening")
+    .addLabelComponents(
+      new LabelBuilder()
+        .setLabel("Hollow")
+        .setStringSelectMenuComponent(select),
+      new LabelBuilder()
+        .setLabel("Pairs sharpened")
+        .setTextInputComponent(
+          new TextInputBuilder()
+            .setCustomId("uses")
+            .setStyle(1)
+            .setRequired(true)
+            .setValue("1")
+            .setMaxLength(5),
+        ),
+      cycleField(cycles),
+    );
+  return { type: 9, data: modal.toJSON() };
+}
+
+export function remainingModal(ring: HollowStock) {
+  const modal = new ModalBuilder()
+    .setCustomId(`hollows:remaining-submit:${ring.id}:${ring.generation}`)
+    .setTitle("Set Remaining Ring Life")
+    .addLabelComponents(
+      new LabelBuilder()
+        .setLabel(`Remaining cycles (0–${ring.cycle_capacity})`)
+        .setTextInputComponent(
+          new TextInputBuilder()
+            .setCustomId("remaining")
+            .setStyle(1)
+            .setRequired(true)
+            .setMaxLength(6)
+            .setValue(
+              String(Math.max(0, ring.cycle_capacity - ring.cycles_used)),
+            ),
+        ),
+    );
+  return { type: 9, data: modal.toJSON() };
+}
+
+export function ringMessage(
+  stock: HollowStock[],
+  ring: HollowStock,
+  cycles: number,
+): Message {
+  const remaining = Math.max(0, ring.cycle_capacity - ring.cycles_used);
+  const percent = Math.max(
+    0,
+    Math.min(100, Math.round((remaining / ring.cycle_capacity) * 100)),
+  );
+  const filled = Math.round(percent / 10);
+  const selector = new StringSelectMenuBuilder()
+    .setCustomId("hollows:ring")
+    .setPlaceholder("Choose a ring")
+    .addOptions(
+      HOLLOW_CATALOG.map((h) => ({
+        label: h.label,
+        value: h.id,
+        default: ring.id === h.id,
+        description: stock.some((s) => s.id === h.id && s.enabled)
+          ? "Available"
+          : "Unavailable",
+      })),
+    );
+  return richMessage(
+    hollowLabel(ring.id),
+    [
+      `**${percent}%** ${"▰".repeat(filled)}${"▱".repeat(10 - filled)}`,
+      `${remaining}/${ring.cycle_capacity} cycles · ~${Math.floor(remaining / (cycles * 2))} pairs left`,
+      `Ring ${ring.generation} · ${ring.ring_uses} pairs · ${ring.uses} lifetime`,
+      bookable(ring)
+        ? "Available for booking"
+        : ring.enabled
+          ? "Ring empty · Replace to book"
+          : "Unavailable for booking",
+    ],
+    [
+      new ActionRowBuilder<StringSelectMenuBuilder>()
+        .addComponents(selector)
+        .toJSON(),
+      {
+        type: 1,
+        components: [
+          {
+            type: 2,
+            style: 1,
+            label: "Log Sharpening",
+            custom_id: `hollows:usage:${ring.id}`,
+          },
+          {
+            type: 2,
+            style: 2,
+            label: "Replace Ring",
+            custom_id: `hollows:replace:${ring.id}:${ring.generation}`,
+          },
+          {
+            type: 2,
+            style: 2,
+            label: "Set Remaining",
+            custom_id: `hollows:remaining:${ring.id}:${ring.generation}`,
+          },
+          {
+            type: 2,
+            style: 2,
+            label: ring.enabled ? "Disable" : "Enable",
+            custom_id: `hollows:toggle:${ring.id}`,
+          },
+        ],
+      },
+    ],
+    [{ url: hollowImage(ring.id), description: hollowLabel(ring.id) }],
+  );
 }
 export function hollowModal(
   customId: string,
@@ -83,10 +442,26 @@ export function hollowModal(
   );
   if (!options.length)
     return privateMessage(
-      textMessage(
-        mode === "book"
-          ? "No hollows are available for booking."
-          : "All catalogue hollows are already available.",
+      richMessage(
+        mode === "book" ? "No hollows available" : "All hollows available",
+        [
+          mode === "book"
+            ? "Check again after a ring is replaced or enabled."
+            : "Every catalogue hollow is already in the inventory.",
+        ],
+        [
+          {
+            type: 1,
+            components: [
+              {
+                type: 2,
+                style: 2,
+                label: "Browse Hollows",
+                custom_id: "hollows:catalog:common",
+              },
+            ],
+          },
+        ],
       ),
     );
   const select = new StringSelectMenuBuilder()
@@ -99,6 +474,7 @@ export function hollowModal(
         label: h.label,
         description: COMMON_HOLLOWS.includes(h.id) ? "Common hollow" : h.kind,
         value: h.id,
+        emoji: { name: h.kind === "FIRE" ? "🔥" : "⛸️" },
         ...(mode === "configure"
           ? { default: stock.some((s) => s.id === h.id && s.enabled) }
           : {}),
@@ -148,14 +524,19 @@ export function managementMessage(
   canComplete = true,
 ): Message {
   const pending = reservations.filter((r) => !r.completed_at);
-  const components: NonNullable<Message["components"]> = [];
+  const components: MessageRows = [];
   if (pending.length && !config.cancelled && canComplete) {
     const select = new StringSelectMenuBuilder()
       .setCustomId(`sharpen:complete:${config.id}`)
       .setPlaceholder("Mark a sharpening complete")
       .addOptions(
         pending.map((r) => ({
-          label: `Slot ${r.slot + 1} · ${hollowLabel(r.hollow_id ?? "")}`,
+          label:
+            `Slot ${r.slot + 1} · ${r.user_name ?? hollowLabel(r.hollow_id ?? "")}`.slice(
+              0,
+              100,
+            ),
+          description: hollowLabel(r.hollow_id ?? ""),
           value: String(r.slot),
         })),
       );
@@ -179,17 +560,28 @@ export function managementMessage(
     });
   return richMessage(
     config.description,
-    reservations.map(
-      (r) =>
-        `${r.slot + 1}. <@${r.user_id}> · ${hollowLabel(r.hollow_id ?? "")} · ${r.completed_at ? "Complete" : "Reserved"}`,
-    ),
+    [
+      `<t:${config.startsAt}:F>`,
+      config.cancelled
+        ? "Session cancelled"
+        : `${pending.length} awaiting sharpening`,
+      ...reservations.map(
+        (r) =>
+          `${r.slot + 1}. <@${r.user_id}> · ${hollowLabel(r.hollow_id ?? "")} · ${r.completed_at ? "Complete" : "Reserved"}`,
+      ),
+    ],
     components,
   );
 }
 export function renderPanel(stock: HollowStock[]): Message {
+  const available = stock.filter(bookable);
   return richMessage(
     "Skate sharpening · Sparx 3",
-    stock.filter(bookable).map((h) => `**${hollowLabel(h.id)}**`),
+    [
+      available.length
+        ? available.map((h) => `**${hollowLabel(h.id)}**`).join(" · ")
+        : "No hollows available.",
+    ],
     [
       {
         type: 1,
@@ -199,12 +591,13 @@ export function renderPanel(stock: HollowStock[]): Message {
             style: 1,
             label: "Request a Hollow",
             custom_id: "hollows:request",
+            emoji: { name: "➕" },
           },
           {
             type: 2,
             style: 2,
-            label: "Available Hollows",
-            custom_id: "hollows:list",
+            label: "Browse Hollows",
+            custom_id: "hollows:catalog:common",
           },
           {
             type: 2,
@@ -212,10 +605,213 @@ export function renderPanel(stock: HollowStock[]): Message {
             label: "My Requests",
             custom_id: "hollows:mine",
           },
+          {
+            type: 2,
+            style: 2,
+            label: "View Sessions",
+            custom_id: "sharpen:upcoming",
+          },
         ],
       },
     ],
+    available
+      .slice(0, 4)
+      .map((h) => ({ url: hollowImage(h.id), description: hollowLabel(h.id) })),
   );
+}
+
+export function statisticsMessage(
+  snapshot: {
+    stats: {
+      reservations: number;
+      cancellations: number;
+      completed: number;
+      ringUses: number;
+      lowRings: number;
+    };
+    people: {
+      id: string;
+      reservations: number;
+      cancellations: number;
+      completed: number;
+    }[];
+    hollows: {
+      id: string;
+      enabled?: number;
+      uses?: number;
+      cycles_used?: number;
+      cycle_capacity?: number;
+    }[];
+  },
+  tab: "overview" | "hollows" | "people",
+  memberId?: string,
+): Message {
+  const stats = snapshot.stats;
+  const lines =
+    tab === "overview"
+      ? [
+          `**${stats.reservations}** reservations · **${stats.cancellations}** cancellations`,
+          `**${stats.completed}** completed bookings · **${stats.ringUses}** total pairs sharpened`,
+          `**${stats.lowRings}** rings low on life`,
+        ]
+      : tab === "hollows"
+        ? snapshot.hollows
+            .filter((h) => h.enabled || h.uses)
+            .map(
+              (h) =>
+                `**${hollowLabel(h.id)}** · ${h.uses} pairs · ${Math.max(0, (h.cycle_capacity ?? 320) - (h.cycles_used ?? 0))} cycles left`,
+            )
+        : (memberId
+            ? snapshot.people.filter((p) => p.id === memberId)
+            : snapshot.people
+          )
+            .slice(0, 20)
+            .map(
+              (p) =>
+                `<@${p.id}> · ${p.reservations} reserved · ${p.completed} completed · ${p.cancellations} cancelled`,
+            );
+  if (tab === "people" && memberId && !lines.length)
+    lines.push(`<@${memberId}> · No recorded sharpenings.`);
+  const rows: MessageRows = [];
+  if (tab === "people")
+    rows.push(
+      new ActionRowBuilder<UserSelectMenuBuilder>()
+        .addComponents(
+          new UserSelectMenuBuilder()
+            .setCustomId("sharpen:stats:member")
+            .setPlaceholder("Choose a member")
+            .setMinValues(1)
+            .setMaxValues(1),
+        )
+        .toJSON(),
+    );
+  rows.push({
+    type: 1,
+    components: [
+      {
+        type: 2,
+        style: 2,
+        label: "Overview",
+        custom_id: "sharpen:stats:overview",
+        disabled: tab === "overview",
+      },
+      {
+        type: 2,
+        style: 2,
+        label: "By Hollow",
+        custom_id: "sharpen:stats:hollows",
+        disabled: tab === "hollows",
+      },
+      {
+        type: 2,
+        style: 2,
+        label: "By Member",
+        custom_id: "sharpen:stats:people",
+        disabled: tab === "people" && !memberId,
+      },
+    ],
+  });
+  return richMessage(
+    tab === "overview"
+      ? "Sharpening statistics"
+      : tab === "hollows"
+        ? "Usage by hollow"
+        : "Usage by member",
+    lines,
+    rows,
+  );
+}
+
+export function catalogueMessage(
+  stock: HollowStock[],
+  category: "common" | "radius" | "fire" | "radius-more",
+): Message {
+  const radius = category.startsWith("radius");
+  const hollows = HOLLOW_CATALOG.filter((h) =>
+    category === "common"
+      ? COMMON_HOLLOWS.includes(h.id)
+      : !COMMON_HOLLOWS.includes(h.id) &&
+        h.kind === (radius ? "Radius" : "FIRE"),
+  );
+  if (category === "common")
+    hollows.sort(
+      (a, b) => COMMON_HOLLOWS.indexOf(a.id) - COMMON_HOLLOWS.indexOf(b.id),
+    );
+  const visible = hollows.slice(
+    category === "radius-more" ? 6 : 0,
+    category === "radius-more" ? 12 : 6,
+  );
+  const container = new ContainerBuilder()
+    .setAccentColor(0x2b9e75)
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(
+        `## ${category === "common" ? "Common hollows" : category === "fire" ? "Other FIRE hollows" : `Other radius hollows · ${category === "radius-more" ? "2" : "1"}/2`}`,
+      ),
+    );
+  for (const hollow of visible)
+    container.addSectionComponents(
+      new SectionBuilder()
+        .addTextDisplayComponents(
+          new TextDisplayBuilder().setContent(
+            `**${hollow.label}** · ${stock.some((s) => s.id === hollow.id && bookable(s)) ? "Available" : stock.some((s) => s.id === hollow.id && s.enabled) ? "Ring empty" : "By request"}`,
+          ),
+        )
+        .setThumbnailAccessory(
+          new ThumbnailBuilder()
+            .setURL(hollowImage(hollow.id))
+            .setDescription(hollow.label),
+        ),
+    );
+  container.addActionRowComponents({
+    type: 1,
+    components: [
+      {
+        type: 2,
+        style: 2,
+        label: "Common",
+        custom_id: "hollows:catalog:common",
+        disabled: category === "common",
+      },
+      {
+        type: 2,
+        style: 2,
+        label: "Other Radius",
+        custom_id: "hollows:catalog:radius",
+        disabled: category === "radius",
+      },
+      {
+        type: 2,
+        style: 2,
+        label: "Other FIRE",
+        custom_id: "hollows:catalog:fire",
+        disabled: category === "fire",
+      },
+      ...(radius
+        ? [
+            {
+              type: 2 as const,
+              style: 2 as const,
+              label: category === "radius" ? "Next" : "Previous",
+              custom_id:
+                category === "radius"
+                  ? "hollows:catalog:radius-more"
+                  : "hollows:catalog:radius",
+            },
+          ]
+        : []),
+      {
+        type: 2,
+        style: 1,
+        label: "Request a Hollow",
+        custom_id: "hollows:request",
+      },
+    ],
+  });
+  return {
+    flags: COMPONENTS_V2,
+    components: [container.toJSON()],
+    allowed_mentions: noMentions,
+  };
 }
 export function completionModal(
   sessionId: string,

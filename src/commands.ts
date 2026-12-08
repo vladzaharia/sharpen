@@ -17,19 +17,19 @@ export const commands = [
       o
         .setName("date")
         .setDescription("Date (YYYY-MM-DD, Pacific time)")
-        .setRequired(true),
+        .setRequired(false),
     )
     .addStringOption((o) =>
       o
         .setName("time")
         .setDescription("First slot (HH:mm, 24-hour Pacific time)")
-        .setRequired(true),
+        .setRequired(false),
     )
     .addStringOption((o) =>
       o
         .setName("description")
         .setDescription("Game, team, or class")
-        .setRequired(true)
+        .setRequired(false)
         .setMinLength(1)
         .setMaxLength(200),
     )
@@ -37,7 +37,7 @@ export const commands = [
       o
         .setName("slots")
         .setDescription("Number of slots")
-        .setRequired(true)
+        .setRequired(false)
         .setMinValue(1)
         .setMaxValue(20),
     )
@@ -66,6 +66,16 @@ export const commands = [
   base("hollows", "Manage Sparx hollows and recorded usage")
     .addSubcommand((o) =>
       o
+        .setName("manage")
+        .setDescription("Manage rings, remaining life, and replacement"),
+    )
+    .addSubcommand((o) =>
+      o
+        .setName("request")
+        .setDescription("Request a hollow for a future session"),
+    )
+    .addSubcommand((o) =>
+      o
         .setName("list")
         .setDescription("View available hollows and recorded uses"),
     )
@@ -85,14 +95,14 @@ export const commands = [
           f
             .setName("hollow")
             .setDescription("Hollow used")
-            .setRequired(true)
+            .setRequired(false)
             .addChoices(...hollowChoices),
         )
         .addIntegerOption((f) =>
           f
             .setName("uses")
             .setDescription("Completed sharpenings")
-            .setRequired(true)
+            .setRequired(false)
             .setMinValue(1)
             .setMaxValue(10000),
         )
@@ -104,6 +114,7 @@ export const commands = [
             .setMaxValue(20),
         ),
     ),
+  base("sharpen-stats", "View sharpening, hollow, and member statistics"),
   base("sharpen-settings", "Configure who can create and operate sessions")
     .setDefaultMemberPermissions(32n)
     .addRoleOption((o) =>

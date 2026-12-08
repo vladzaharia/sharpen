@@ -12,7 +12,7 @@ export interface Interaction {
     roles: string[];
     permissions?: string;
   };
-  message?: { id: string };
+  message?: { id: string; flags?: number };
   data?: {
     name?: string;
     custom_id?: string;
@@ -37,15 +37,12 @@ export interface ModalComponent {
   components?: ModalComponent[];
 }
 
-export interface Button {
-  type: 2;
-  style: 1 | 2;
-  label: string;
-  custom_id: string;
-  disabled?: boolean;
-}
+export type MessageRows = import("discord-api-types/v10").APIActionRowComponent<
+  import("discord-api-types/v10").APIComponentInMessageActionRow
+>[];
 
 export interface Message {
+  flags?: number;
   content?: string;
   embeds?: {
     title: string;
@@ -55,22 +52,13 @@ export interface Message {
     thumbnail?: { url: string };
   }[];
   components?: (
-    | { type: 1; components: Button[] }
-    | import("discord-api-types/v10").APIActionRowComponent<
-        import("discord-api-types/v10").APIStringSelectComponent
-      >
+    | MessageRows[number]
+    | import("discord-api-types/v10").APIContainerComponent
   )[];
   allowed_mentions: { parse: never[] };
 }
 
 export const noMentions = { parse: [] as never[] };
-
-export function privateReply(content: string) {
-  return {
-    type: 4,
-    data: { content, flags: 64, allowed_mentions: noMentions },
-  };
-}
 
 export function isSnowflake(value: unknown): value is string {
   return typeof value === "string" && /^\d{17,20}$/.test(value);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { commands } from "../src/commands";
+import { COMPONENTS_V2 } from "../src/discord-layout";
 import { HOLLOW_CATALOG, INITIAL_HOLLOWS } from "../src/hollows";
 import { parseLocalTime, parseSession, renderSession } from "../src/model";
 import { creation } from "./helpers";
@@ -37,7 +38,7 @@ describe("Pacific times and Discord contracts", () => {
       ),
     ).toThrow(/together/);
   });
-  it("keeps the largest roster inside Discord embed limits", () => {
+  it("keeps the largest roster in a rich Discord card without truncating slots", () => {
     const config = parseSession(creation(20), Date.now() / 1000);
     const message = renderSession(
       config,
@@ -48,15 +49,21 @@ describe("Pacific times and Discord contracts", () => {
       })),
       Date.now() / 1000,
     );
-    for (const embed of message.embeds ?? [])
-      for (const field of embed.fields)
-        expect(field.value.length).toBeLessThanOrEqual(1024);
-    expect(message.components?.[0]?.components[0]?.disabled).toBe(true);
+    expect(message.flags).toBe(COMPONENTS_V2);
+    expect(message.embeds).toBeUndefined();
+    const container = message.components?.[0];
+    if (container?.type !== 17) throw new Error("Expected rich container");
+    const text = container.components.find((c) => c.type === 10);
+    expect(text?.content.length).toBeLessThanOrEqual(4000);
+    expect(text?.content).toContain("20. <t:");
+    const actions = container.components.find((c) => c.type === 1);
+    expect(actions?.components[0]).toMatchObject({ disabled: true });
     expect(commands.map((c) => c.name)).toEqual([
       "sharpen",
       "sharpen-panel",
       "hollow-request",
       "hollows",
+      "sharpen-stats",
       "sharpen-settings",
     ]);
   });

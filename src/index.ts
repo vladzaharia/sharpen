@@ -3,9 +3,10 @@ import app from "../web/app.js?raw";
 import html from "../web/index.html?raw";
 import { authenticate, authRoute, validCsrf } from "./auth";
 import { discordRequest, verifyDiscordRequest } from "./discord";
+import { privateReply } from "./discord-ui";
 import type { Env } from "./env";
 import { InputError } from "./model";
-import { isInteraction, isSnowflake, privateReply } from "./protocol";
+import { isInteraction, isSnowflake } from "./protocol";
 
 export { Workshop } from "./workshop";
 
@@ -52,7 +53,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     return Response.json({
       status: configured ? "ok" : "setup_required",
       service: "sharpen",
-      version: "0.1.0",
+      version: "0.2.0",
     });
   if (url.pathname === "/" && request.method === "GET")
     return new Response(html, {

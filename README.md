@@ -4,6 +4,8 @@ Discord bookings for a Sparx 3, with a small operator dashboard on Cloudflare Wo
 
 ## Booking a sharpening
 
+`/sharpen` opens a private Discord form for the date, Pacific time, game or class, slots, and announcement timing. The form defaults to five slots (or the configured maximum) and the server’s announcement lead time. Nothing is posted until the form is submitted. The full command also works:
+
 ```text
 /sharpen date:2027-01-08 time:18:00 description:Friday game slots:5
 ```
@@ -24,7 +26,7 @@ The slash command can also schedule an announcement:
 /sharpen date:2027-01-08 time:18:00 description:Friday game slots:5 post_days_before:3
 ```
 
-Without `post_days_before`, the command posts immediately. A lead time of zero also posts immediately. If the chosen announcement time is already past, the announcement queues immediately. Sessions that have already started are never announced late.
+When using the full command, omitting `post_days_before` posts immediately. A lead time of zero also posts immediately. If the chosen announcement time is already past, the announcement queues immediately. Sessions that have already started are never announced late.
 
 ## Hollows and requests
 
@@ -37,9 +39,9 @@ The catalogue contains 17 radius hollows and four FIRE hollows from Sparx’s [c
 
 FLAT is a preparation ring and is excluded from finishing-hollow bookings. Ring thumbnails come from Sparx’s product images and include the original FIRE branding. This service is independent of Sparx Hockey.
 
-`/sharpen-panel` posts and pins a permanent service panel with **Request a Hollow**, **Available Hollows**, and **My Requests**. The bot needs Pin Messages permission. `/hollow-request` opens the request form anytime. Each member has one request per hollow; resubmitting updates their note. Requests do not reserve appointments or change inventory.
+`/sharpen-panel` posts and pins a permanent service panel with an owned-ring image gallery, **Request a Hollow**, **Browse Hollows**, and **My Requests**. The bot needs Pin Messages permission. `/hollows request` opens the private request form anytime; `/hollow-request` remains an alias. Each member has one request per hollow; resubmitting updates their note. Members can browse and withdraw their own requests. Operators review requests by hollow with pagination. Requests do not reserve appointments or change inventory.
 
-`/hollows list` shows availability and recorded usage. Operators can use `/hollows configure`, `/hollows requests`, and `/hollows log`. Availability is also configurable in the dashboard.
+`/hollows list` shows available hollows. **Browse Hollows** opens a private illustrated catalogue: common hollows first, then other radius and FIRE choices. Each hollow has a miniature ring image and availability. Operators can use `/hollows configure`, `/hollows requests`, and `/hollows log`. Availability and recorded usage are also accessible in the dashboard.
 
 The hollow screen leads with the rings you own. Availability controls group Sparx’s [six most popular hollows](https://help.sparxhockey.com/en-US/which-grinding-ring-is-right-for-me-469519) first; other radius and FIRE hollows stay collapsed.
 
@@ -51,6 +53,8 @@ Marking a booking complete records the sharpening and cycles exactly once. Reser
 
 All members may create sessions by default. Server managers can restrict creation to an organizer role using `/sharpen-settings` or the dashboard. An independent operator role controls equipment, scheduling, and dashboard access. Only server managers may change permission settings.
 
+Discord and the web dashboard control the same saved data. `/sharpen-settings` opens a private settings card with native forms for access roles, booking rules, announcements (including a channel picker), and ring defaults. `/hollows manage` opens illustrated ring controls for usage, remaining life, replacement, and availability; `/hollows log` also opens a private usage form. `/sharpen-stats` gives operators private statistics cards with overview, hollow, and member views. The pinned panel’s **View Sessions** button lists upcoming sessions in that channel.
+
 Set `priority_role` and `public_at` together on a session to offer early access to a team. Other members can reserve after `public_at`; confirmed reservations are never displaced. A default priority role can be configured. Priority is checked again when the booking modal is submitted.
 
 The dashboard uses Discord OAuth with S256 PKCE, signed secure cookies, current guild membership checks, and CSRF protection. It shows reservation and cancellation totals, completed sharpenings, usage by hollow, statistics by person, requested hollows, and scheduled posts. Statistics are cumulative. Person totals can be exported as CSV.
@@ -60,6 +64,10 @@ The dashboard uses Discord OAuth with S256 PKCE, signed secure cookies, current 
 TypeScript, Discord.js builders, native Discord HTTP interactions, and a SQLite-backed Durable Object per Discord server. Reservations, usage, requests, and schedules share one transactional store per server. No Gateway connection or privileged message-content intent is needed.
 
 Discord messages and confirmations are delivered from a persistent queue. Capacity checks, booking, cancellation, and completion happen in transactions before confirmation. Public posts are updated serially, with persisted retry times for rate limits and failures.
+
+Session posts, service panels, and confirmations use Discord Components V2: accent containers, formatted text, ring thumbnails, galleries, and embedded controls. Reservation confirmations include the exact appointment time, chosen hollow, and private cancellation button. Public browsing buttons never replace the shared announcement; catalogue navigation stays in the member’s private reply. Native Discord timestamps adapt to the reader’s timezone.
+
+Errors and empty states use the same card layouts with recovery actions. Upcoming sessions have a native session chooser. Statistics include Discord’s member picker. Management menus show member names and hollows, cancellation confirmations offer **Keep Session**, and cancelled reservations can be booked again from the confirmation.
 
 Node 24 or later is required. The package scripts cover environment preparation, command registration, local development, lint, types, runtime tests, browser checks, build, and deployment. Deployment uploads `.env` values as Worker secrets without printing them. `.env` is ignored by Git.
 

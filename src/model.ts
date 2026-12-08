@@ -1,11 +1,16 @@
-import { EmbedBuilder } from "@discordjs/builders";
 import { Temporal } from "@js-temporal/polyfill";
-import { hollowLabel } from "./hollows";
+import { richMessage } from "./discord-layout";
+import {
+  bookable,
+  type HollowStock,
+  hollowImage,
+  hollowLabel,
+} from "./hollows";
 import {
   type Interaction,
   isSnowflake,
   type Message,
-  noMentions,
+  type MessageRows,
 } from "./protocol";
 
 export const SLOT_SECONDS = 5 * 60;
@@ -33,6 +38,7 @@ export type Reservation = {
   user_id: string;
   hollow_id?: string;
   completed_at?: number | null;
+  user_name?: string;
 };
 
 export interface Delivery {
@@ -186,9 +192,7 @@ export function phase(
   return "open";
 }
 
-export function cancelButton(
-  sessionId: string,
-): NonNullable<Message["components"]> {
+export function cancelButton(sessionId: string): MessageRows {
   return [
     {
       type: 1,
@@ -208,6 +212,7 @@ export function renderSession(
   config: SessionConfig,
   reservations: Reservation[],
   now: number,
+  stock: HollowStock[] = [],
 ): Message {
   const status = phase(config, now);
   const free = config.capacity - reservations.length;
@@ -216,24 +221,25 @@ export function renderSession(
     const reservation = reservations.find((entry) => entry.slot === index);
     return `${index + 1}. <t:${config.startsAt + index * (config.slotMinutes ?? 5) * 60}:t> · ${reservation ? `<@${reservation.user_id}> · ${hollowLabel(reservation.hollow_id ?? "radius-1_2")}${reservation.completed_at ? " ✓" : ""}` : "Available"}`;
   });
-  const fields = [{ name: "Slots", value: rows.slice(0, 10).join("\n") }];
-  if (rows.length > 10)
-    fields.push({ name: "Slots 11–20", value: rows.slice(10).join("\n") });
-  if (status === "priority")
-    fields.push({
-      name: "Priority booking",
-      value: `<@&${config.priorityRoleId}> until <t:${config.publicAt}:F>`,
-    });
-  return {
-    embeds: [
-      new EmbedBuilder({
-        title: "Skate sharpening",
-        description: `${description}\n<t:${config.startsAt}:F>\n**${config.cancelled ? "Session cancelled" : status === "closed" ? "Bookings closed" : `${free} of ${config.capacity} slots available`}**`,
-        color: status === "closed" ? 0x747f8d : 0x2b9e75,
-        fields,
-      }).toJSON() as NonNullable<Message["embeds"]>[number],
+  const available = stock.filter(bookable);
+  return richMessage(
+    "⛸️ Skate sharpening",
+    [
+      description,
+      `<t:${config.startsAt}:F> · <t:${config.startsAt}:R>`,
+      `**${config.cancelled ? "Session cancelled" : status === "closed" ? "Bookings closed" : `${free} of ${config.capacity} slots available`}**`,
+      ...(status === "priority"
+        ? [
+            `🔒 <@&${config.priorityRoleId}> first · Everyone <t:${config.publicAt}:R>`,
+          ]
+        : []),
+      "",
+      ...rows,
+      ...(available.length
+        ? ["", available.map((h) => hollowLabel(h.id)).join(" · ")]
+        : []),
     ],
-    components: [
+    [
       {
         type: 1,
         components: [
@@ -242,7 +248,11 @@ export function renderSession(
             style: 1,
             label: "Reserve Slot",
             custom_id: `sharpen:reserve:${config.id}`,
-            disabled: status === "closed" || free === 0,
+            disabled:
+              status === "closed" ||
+              free === 0 ||
+              (stock.length > 0 && available.length === 0),
+            emoji: { name: "⛸️" },
           },
           {
             type: 2,
@@ -263,6 +273,20 @@ export function renderSession(
         ],
       },
     ],
-    allowed_mentions: noMentions,
-  };
+    available[0]
+      ? [
+          {
+            url: hollowImage(available[0].id),
+            description: hollowLabel(available[0].id),
+          },
+        ]
+      : [],
+    status === "closed"
+      ? 0x747f8d
+      : free === 0
+        ? 0xdb8e3c
+        : status === "priority"
+          ? 0x5865f2
+          : 0x2b9e75,
+  );
 }
