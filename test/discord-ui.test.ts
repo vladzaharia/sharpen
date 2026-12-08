@@ -53,14 +53,16 @@ describe("rich Discord interactions", () => {
     expect(json).toContain('"value":"11","default":true');
     expect(json).toContain('"label":"3 slots","value":"3","default":true');
   });
-  it("renders the owned ring gallery and every hollow as a small catalogue thumbnail", () => {
+  it("keeps the service panel compact and gives every catalogue hollow its own guidance and thumbnail", () => {
     const panel = renderPanel(stock);
     expect(panel.flags).toBe(COMPONENTS_V2);
     expect(privateMessage(panel).data.flags).toBe(COMPONENTS_V2 | 64);
     const container = panel.components?.[0];
     if (container?.type !== 17) throw new Error("Expected container");
     const gallery = container.components.find((c) => c.type === 12);
-    expect(gallery?.items).toHaveLength(4);
+    expect(gallery).toBeUndefined();
+    expect(JSON.stringify(panel)).toContain("**Radius**");
+    expect(JSON.stringify(panel)).toContain("**FIRE**");
     const titles: string[] = [];
     for (const category of [
       "common",
@@ -74,6 +76,8 @@ describe("rich Discord interactions", () => {
       const sections = container.components.filter((c) => c.type === 9);
       expect(sections.length).toBeLessThanOrEqual(6);
       for (const section of sections) {
+        expect(JSON.stringify(section)).toContain("Bite");
+        expect(JSON.stringify(section)).toContain("Glide");
         expect(section.accessory.type).toBe(11);
         if (section.accessory.type === 11) {
           expect(section.accessory.media.url).toMatch(

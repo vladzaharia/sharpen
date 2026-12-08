@@ -24,18 +24,62 @@ const radii = [
   "1-3/4",
 ];
 const fire = ["3/8", "1/2", "5/8", "3/4"];
+export const HOLLOW_GUIDE_URL =
+  "https://sparxhockey.com/pages/choose-your-grinding-ring";
+export const FIRE_GUIDE_URL =
+  "https://help.sparxhockey.com/en-US/radius-vs-fire-rings-469562";
+const fireGlide: Record<string, string> = {
+  "3/8": "9/16",
+  "1/2": "11/16",
+  "5/8": "13/16",
+  "3/4": "15/16",
+};
 export const HOLLOW_CATALOG = [
-  ...radii.map((size) => ({
+  ...radii.map((size, index) => ({
     id: `radius-${size.replaceAll("/", "_")}`,
     label: `${size}"`,
     kind: "Radius",
+    guide: {
+      position: index,
+      bite: `${size}″ radius`,
+      glide: `${size}″ radius`,
+      summary:
+        index === 0
+          ? "Deepest radius; favors bite."
+          : index === radii.length - 1
+            ? "Shallowest radius; favors glide."
+            : index < 4
+              ? "More bite, less glide than 1/2″."
+              : index === 4
+                ? "Most common starting hollow."
+                : "More glide, less bite than 1/2″.",
+      source: HOLLOW_GUIDE_URL,
+    },
   })),
   ...fire.map((size) => ({
     id: `fire-${size.replaceAll("/", "_")}`,
     label: `${size}" FIRE`,
     kind: "FIRE",
+    guide: {
+      position: radii.indexOf(size),
+      bite: `${size}″ radius`,
+      glide: `${fireGlide[size]}″ radius`,
+      summary: "Flat bottom with radius edges.",
+      source: FIRE_GUIDE_URL,
+    },
   })),
 ];
+export function hollowGuideLines(id: string): string[] {
+  const hollow = HOLLOW_CATALOG.find((entry) => entry.id === id);
+  if (!hollow) return [];
+  const guide = hollow.guide;
+  return hollow.kind === "FIRE"
+    ? [`Bite ≈ **${guide.bite}** · Glide ≈ **${guide.glide}**`, guide.summary]
+    : [
+        `Bite \`${"━".repeat(guide.position)}●${"─".repeat(16 - guide.position)}\` Glide`,
+        guide.summary,
+      ];
+}
 export const INITIAL_HOLLOWS = [
   "fire-3_8",
   "radius-1_2",

@@ -20,6 +20,7 @@ import {
   statisticsMessage,
   usageModal,
 } from "./discord-ui";
+import { textEmoji } from "./emojis";
 import type { Env } from "./env";
 import {
   bookable,
@@ -161,6 +162,13 @@ export class Workshop extends DurableObject<Env> {
           hollow.id,
           Number(INITIAL_HOLLOWS.includes(hollow.id)),
         );
+      if (ctx.storage.kv.get("messageStyle") !== "0.3.0") {
+        ctx.storage.sql.exec(
+          "UPDATE posts SET revision = revision + 1 WHERE active = 1 AND message_id IS NOT NULL",
+        );
+        ctx.storage.kv.put("messageStyle", "0.3.0");
+        await this.schedule();
+      }
     });
   }
 
@@ -293,7 +301,10 @@ export class Workshop extends DurableObject<Env> {
   }
 
   private route(i: Interaction, actor: Actor): object {
-    if (i.type === 5 && i.data?.custom_id === "sharpen:create") {
+    const createForm = /^sharpen:create(?::(\d{17,20}))?$/.exec(
+      i.data?.custom_id ?? "",
+    );
+    if (i.type === 5 && createForm) {
       const value = (id: string) => modalValue(i, id);
       return this.route(
         {
@@ -302,6 +313,9 @@ export class Workshop extends DurableObject<Env> {
           data: {
             name: "sharpen",
             options: [
+              ...(createForm[1]
+                ? [{ name: "channel", type: 7, value: createForm[1] }]
+                : []),
               { name: "date", type: 3, value: value("date")?.value ?? "" },
               { name: "time", type: 3, value: value("time")?.value ?? "" },
               {
@@ -645,7 +659,11 @@ export class Workshop extends DurableObject<Env> {
         !actor.roles.includes(settings.organizerRoleId)
       )
         throw new InputError("Only the organizer role can create sessions.");
-      if (!i.data?.options?.length) return sessionModal(settings);
+      if (!i.data?.options?.some((option) => option.name !== "channel"))
+        return sessionModal(
+          settings,
+          options.get("channel") ? String(options.get("channel")) : undefined,
+        );
       if (this.config(i.id)) return { type: 5 };
       const prepared = structuredClone(i);
       if (
@@ -662,6 +680,13 @@ export class Workshop extends DurableObject<Env> {
         parseSession(prepared, Math.floor(Date.now() / 1000)),
         settings,
       );
+      config.channelId = String(
+        options.get("channel") ||
+          settings.announcementChannelId ||
+          config.channelId,
+      );
+      if (!isSnowflake(config.channelId))
+        throw new InputError("Choose a Discord channel.");
       const days = options.get("post_days_before");
       if (
         days !== undefined &&
@@ -686,9 +711,10 @@ export class Workshop extends DurableObject<Env> {
         "session",
         config.channelId,
         config.publishAt,
-        days === undefined ? i : undefined,
+        days === undefined && config.channelId === i.channel_id ? i : undefined,
       );
-      if (days === undefined) return { type: 5 };
+      if (days === undefined && config.channelId === i.channel_id)
+        return { type: 5 };
       return this.queue(
         i,
         richMessage(
@@ -704,9 +730,17 @@ export class Workshop extends DurableObject<Env> {
               components: [
                 {
                   type: 2,
-                  style: 2,
-                  label: "Manage Session",
-                  custom_id: `sharpen:manage:${config.id}`,
+                  ...(config.channelId === i.channel_id
+                    ? {
+                        style: 2 as const,
+                        label: "Manage Session",
+                        custom_id: `sharpen:manage:${config.id}`,
+                      }
+                    : {
+                        style: 5 as const,
+                        label: "Open Channel",
+                        url: `https://discord.com/channels/${config.guildId}/${config.channelId}`,
+                      }),
                 },
               ],
             },
@@ -716,15 +750,23 @@ export class Workshop extends DurableObject<Env> {
     }
     if (i.type === 2 && name === "sharpen-panel") {
       this.operator(actor);
+      const targetChannel = String(
+        options.get("channel") ||
+          this.settings().announcementChannelId ||
+          i.channel_id,
+      );
+      if (!isSnowflake(targetChannel))
+        throw new InputError("Choose a Discord channel.");
       const permissions = i.app_permissions ?? "0";
       if (
         !/^\d+$/.test(permissions) ||
-        (BigInt(permissions) & (1n << 51n)) === 0n
+        ((BigInt(permissions) & (1n << 51n)) === 0n &&
+          targetChannel === i.channel_id)
       )
         throw new InputError(
           "Give the bot Pin Messages permission in this channel first.",
         );
-      const id = `panel:${i.channel_id}`;
+      const id = `panel:${targetChannel}`;
       const existing = this.ctx.storage.sql
         .exec<Post>("SELECT * FROM posts WHERE id = ?", id)
         .toArray()[0];
@@ -745,7 +787,7 @@ export class Workshop extends DurableObject<Env> {
                     type: 2,
                     style: 5,
                     label: "Open Panel",
-                    url: `https://discord.com/channels/${i.guild_id}/${i.channel_id}/${existing.message_id}`,
+                    url: `https://discord.com/channels/${i.guild_id}/${targetChannel}/${existing.message_id}`,
                   },
                 ],
               },
@@ -756,12 +798,19 @@ export class Workshop extends DurableObject<Env> {
       this.addPost(
         id,
         "panel",
-        i.channel_id ?? "",
+        targetChannel,
         Math.floor(Date.now() / 1000),
-        i,
+        targetChannel === i.channel_id ? i : undefined,
         true,
       );
-      return { type: 5 };
+      return targetChannel === i.channel_id
+        ? { type: 5 }
+        : this.queue(
+            i,
+            richMessage("Service panel queued", [
+              `Posting in <#${targetChannel}>.`,
+            ]),
+          );
     }
     if (
       (i.type === 2 && name === "hollow-request") ||
@@ -968,7 +1017,7 @@ export class Workshop extends DurableObject<Env> {
       return this.queue(
         i,
         this.hollowConfirmation(
-          "Sharpening complete",
+          `${textEmoji("complete")} Sharpening complete`,
           booking?.hollow_id ?? "",
           [
             {
@@ -1115,7 +1164,7 @@ export class Workshop extends DurableObject<Env> {
     this.dirty(config.id);
     const time = config.startsAt + slot * (config.slotMinutes ?? 5) * 60;
     return this.hollowConfirmation(
-      `Reserved · Slot ${slot + 1}`,
+      `${textEmoji("reserved")} Reserved · Slot ${slot + 1}`,
       hollow,
       cancelButton(config.id),
       [this.escape(config.description), `<t:${time}:F> · <t:${time}:R>`],

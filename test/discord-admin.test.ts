@@ -1,3 +1,4 @@
+import { runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { COMPONENTS_V2 } from "../src/discord-layout";
 import { settingsModal } from "../src/discord-ui";
@@ -35,6 +36,54 @@ const submit = (custom: string, fields: Record<string, string | string[]>) =>
   });
 
 describe("shared Discord and web controls", () => {
+  it("routes sessions to the configured announcement channel and honors a per-session override", async () => {
+    const destination = nextId();
+    await workshop().mutate(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "settings",
+      settings: { announcementChannelId: destination },
+    });
+    const first = creation();
+    expect(await workshop().handle(first)).toMatchObject({
+      type: 5,
+      data: { flags: 64 },
+    });
+    const override = nextId();
+    const second = creation(3, [{ name: "channel", type: 7, value: override }]);
+    await workshop().handle(second);
+    const snapshot = await workshop().dashboard(admin);
+    expect(
+      snapshot.sessions.find((session) => session.id === first.id)?.channelId,
+    ).toBe(destination);
+    expect(
+      snapshot.sessions.find((session) => session.id === second.id)?.channelId,
+    ).toBe(override);
+    const posts = await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.sql
+        .exec<{ channel_id: string; original: string | null }>(
+          "SELECT channel_id, original FROM posts",
+        )
+        .toArray(),
+    );
+    expect(posts).toEqual(
+      expect.arrayContaining([
+        { channel_id: destination, original: null },
+        { channel_id: override, original: null },
+      ]),
+    );
+    const form = await workshop().handle(
+      operator({
+        data: {
+          name: "sharpen",
+          options: [{ name: "channel", type: 7, value: override }],
+        },
+      }),
+    );
+    expect(form).toMatchObject({
+      type: 9,
+      data: { custom_id: `sharpen:create:${override}` },
+    });
+  });
   it("renders native role and channel pickers and covers every saved setting", async () => {
     for (const section of [
       "access",

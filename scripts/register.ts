@@ -1,4 +1,4 @@
-import { commands } from "../src/commands.ts";
+import { registerCommands } from "../src/registration.ts";
 
 const applicationId = process.env.DISCORD_APPLICATION_ID;
 const token = process.env.DISCORD_BOT_TOKEN;
@@ -12,23 +12,8 @@ if (!applicationId || !/^\d{17,20}$/.test(applicationId) || !token) {
   console.error("DISCORD_GUILD_ID must be a Discord server ID.");
   process.exitCode = 1;
 } else {
-  const path = guildId
-    ? `/applications/${applicationId}/guilds/${guildId}/commands`
-    : `/applications/${applicationId}/commands`;
   try {
-    for (const command of commands) {
-      const response = await fetch(`https://discord.com/api/v10${path}`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bot ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(command),
-        signal: AbortSignal.timeout(10_000),
-      });
-      if (!response.ok) throw new Error(`Discord returned ${response.status}`);
-      await response.body?.cancel();
-    }
+    await registerCommands(applicationId, token, guildId);
     const invite = new URL("https://discord.com/oauth2/authorize");
     invite.search = new URLSearchParams({
       client_id: applicationId,

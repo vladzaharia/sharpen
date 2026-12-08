@@ -6,6 +6,27 @@ import { parseLocalTime, parseSession, renderSession } from "../src/model";
 import { creation } from "./helpers";
 
 describe("Pacific times and Discord contracts", () => {
+  it("removes the roster, hollows, images, and booking actions from cancelled session messages", () => {
+    const config = {
+      ...parseSession(creation(3), Date.now() / 1000),
+      cancelled: true,
+    };
+    const message = renderSession(
+      config,
+      [{ slot: 0, user_id: "100000000000000004", hollow_id: "fire-3_8" }],
+      Date.now() / 1000,
+    );
+    const content = JSON.stringify(message);
+    expect(content).toContain("Session cancelled");
+    expect(content).toContain("\\n\\n**Session cancelled**");
+    expect(content).toContain(config.description);
+    expect(content).not.toContain("Available");
+    expect(content).not.toContain("100000000000000004");
+    expect(content).not.toContain("Reserve Slot");
+    expect(content).not.toContain("Cancel Reservation");
+    expect(content).not.toContain("FIRE");
+    expect(content).not.toContain("thumbnail");
+  });
   it("interprets winter and summer times using Pacific daylight-saving rules", () => {
     expect(parseLocalTime("2030-01-08 18:00")).toBe(
       Date.parse("2030-01-09T02:00:00Z") / 1000,

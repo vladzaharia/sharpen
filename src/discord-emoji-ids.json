@@ -1,0 +1,210 @@
+{
+  "applicationId": "1579801604780195963",
+  "emojis": {
+    "sharpen": {
+      "id": "1579813540817141840",
+      "name": "sharpen",
+      "animated": false
+    },
+    "back": {
+      "id": "1579821643075952701",
+      "name": "sharpen_back",
+      "animated": false
+    },
+    "calendar": {
+      "id": "1579821644417863811",
+      "name": "sharpen_calendar",
+      "animated": false
+    },
+    "cancel": {
+      "id": "1579821645655449631",
+      "name": "sharpen_cancel",
+      "animated": false
+    },
+    "dashboard": {
+      "id": "1579821646624071742",
+      "name": "sharpen_dashboard",
+      "animated": false
+    },
+    "denied": {
+      "id": "1579821649753145466",
+      "name": "sharpen_denied",
+      "animated": false
+    },
+    "fire_ring": {
+      "id": "1579821652248756234",
+      "name": "sharpen_fire_ring",
+      "animated": false
+    },
+    "help": {
+      "id": "1579821653813104691",
+      "name": "sharpen_help",
+      "animated": false
+    },
+    "hollow_1": {
+      "id": "1579821655243366460",
+      "name": "sharpen_hollow_1",
+      "animated": false
+    },
+    "hollow_11_16": {
+      "id": "1579821656887795863",
+      "name": "sharpen_hollow_11_16",
+      "animated": false
+    },
+    "hollow_13_16": {
+      "id": "1579821658842341478",
+      "name": "sharpen_hollow_13_16",
+      "animated": false
+    },
+    "hollow_15_16": {
+      "id": "1579821660318728213",
+      "name": "sharpen_hollow_15_16",
+      "animated": false
+    },
+    "hollow_1_1_2": {
+      "id": "1579821662465949757",
+      "name": "sharpen_hollow_1_1_2",
+      "animated": false
+    },
+    "hollow_1_1_4": {
+      "id": "1579821663967510568",
+      "name": "sharpen_hollow_1_1_4",
+      "animated": false
+    },
+    "hollow_1_1_8": {
+      "id": "1579821665255297064",
+      "name": "sharpen_hollow_1_1_8",
+      "animated": false
+    },
+    "hollow_1_2": {
+      "id": "1579821666509258903",
+      "name": "sharpen_hollow_1_2",
+      "animated": false
+    },
+    "hollow_1_3_4": {
+      "id": "1579821667881066517",
+      "name": "sharpen_hollow_1_3_4",
+      "animated": false
+    },
+    "hollow_1_4": {
+      "id": "1579821669378301978",
+      "name": "sharpen_hollow_1_4",
+      "animated": false
+    },
+    "hollow_3_4": {
+      "id": "1579821671249092638",
+      "name": "sharpen_hollow_3_4",
+      "animated": false
+    },
+    "hollow_3_8": {
+      "id": "1579821672473694208",
+      "name": "sharpen_hollow_3_8",
+      "animated": false
+    },
+    "hollow_5_16": {
+      "id": "1579821673719406742",
+      "name": "sharpen_hollow_5_16",
+      "animated": false
+    },
+    "hollow_5_8": {
+      "id": "1579821675040608256",
+      "name": "sharpen_hollow_5_8",
+      "animated": false
+    },
+    "hollow_7_16": {
+      "id": "1579821676307415210",
+      "name": "sharpen_hollow_7_16",
+      "animated": false
+    },
+    "hollow_7_8": {
+      "id": "1579821677741744178",
+      "name": "sharpen_hollow_7_8",
+      "animated": false
+    },
+    "hollow_9_16": {
+      "id": "1579821679826309271",
+      "name": "sharpen_hollow_9_16",
+      "animated": false
+    },
+    "next": {
+      "id": "1579821680732147805",
+      "name": "sharpen_next",
+      "animated": false
+    },
+    "people": {
+      "id": "1579821682552602674",
+      "name": "sharpen_people",
+      "animated": false
+    },
+    "pool": {
+      "id": "1579821683747987490",
+      "name": "sharpen_pool",
+      "animated": false
+    },
+    "privacy": {
+      "id": "1579821685438160968",
+      "name": "sharpen_privacy",
+      "animated": false
+    },
+    "radius_ring": {
+      "id": "1579821686797238357",
+      "name": "sharpen_radius_ring",
+      "animated": false
+    },
+    "servers": {
+      "id": "1579821688089088003",
+      "name": "sharpen_servers",
+      "animated": false
+    },
+    "settings": {
+      "id": "1579821689901162657",
+      "name": "sharpen_settings",
+      "animated": false
+    },
+    "stats": {
+      "id": "1579821691247399003",
+      "name": "sharpen_stats",
+      "animated": false
+    },
+    "waitlist": {
+      "id": "1579821692362948670",
+      "name": "sharpen_waitlist",
+      "animated": false
+    },
+    "blade": {
+      "id": "1579824573174779975",
+      "name": "sharpen_blade",
+      "animated": false
+    },
+    "complete": {
+      "id": "1579824574638460988",
+      "name": "sharpen_complete",
+      "animated": false
+    },
+    "fire": {
+      "id": "1579824576022454372",
+      "name": "sharpen_fire",
+      "animated": false
+    },
+    "radius": {
+      "id": "1579824577733992489",
+      "name": "sharpen_radius",
+      "animated": false
+    },
+    "request": {
+      "id": "1579824580925587466",
+      "name": "sharpen_request",
+      "animated": false
+    },
+    "reserved": {
+      "id": "1579824582653911050",
+      "name": "sharpen_reserved",
+      "animated": false
+    },
+    "ring_low": {
+      "id": "1579824583673122869",
+      "name": "sharpen_ring_low",
+      "animated": false
+    }
+  }
+}

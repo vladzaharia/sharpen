@@ -1,5 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { richMessage } from "./discord-layout";
+import { componentEmoji, textEmoji } from "./emojis";
 import {
   bookable,
   type HollowStock,
@@ -217,17 +218,38 @@ export function renderSession(
   const status = phase(config, now);
   const free = config.capacity - reservations.length;
   const description = config.description.replace(/[\\`*_~|<>]/g, "\\$&");
+  if (config.cancelled)
+    return richMessage(
+      `${textEmoji("cancel")} Skate sharpening`,
+      [description, `<t:${config.startsAt}:F>`, "", "**Session cancelled**"],
+      [
+        {
+          type: 1,
+          components: [
+            {
+              type: 2,
+              style: 2,
+              label: "Manage Session",
+              custom_id: `sharpen:manage:${config.id}`,
+              emoji: componentEmoji("settings"),
+            },
+          ],
+        },
+      ],
+      [],
+      0x747f8d,
+    );
   const rows = Array.from({ length: config.capacity }, (_, index) => {
     const reservation = reservations.find((entry) => entry.slot === index);
     return `${index + 1}. <t:${config.startsAt + index * (config.slotMinutes ?? 5) * 60}:t> · ${reservation ? `<@${reservation.user_id}> · ${hollowLabel(reservation.hollow_id ?? "radius-1_2")}${reservation.completed_at ? " ✓" : ""}` : "Available"}`;
   });
   const available = stock.filter(bookable);
   return richMessage(
-    "⛸️ Skate sharpening",
+    `${textEmoji("sharpen")} Skate sharpening`,
     [
       description,
       `<t:${config.startsAt}:F> · <t:${config.startsAt}:R>`,
-      `**${config.cancelled ? "Session cancelled" : status === "closed" ? "Bookings closed" : `${free} of ${config.capacity} slots available`}**`,
+      `**${status === "closed" ? "Bookings closed" : `${free} of ${config.capacity} slots available`}**`,
       ...(status === "priority"
         ? [
             `🔒 <@&${config.priorityRoleId}> first · Everyone <t:${config.publicAt}:R>`,
@@ -252,12 +274,13 @@ export function renderSession(
               status === "closed" ||
               free === 0 ||
               (stock.length > 0 && available.length === 0),
-            emoji: { name: "⛸️" },
+            emoji: componentEmoji("blade"),
           },
           {
             type: 2,
             style: 2,
             label: "Cancel Reservation",
+            emoji: componentEmoji("cancel"),
             custom_id: `sharpen:cancel:${config.id}`,
             disabled:
               Boolean(config.cancelled) ||
@@ -268,6 +291,7 @@ export function renderSession(
             type: 2,
             style: 2,
             label: "Manage Session",
+            emoji: componentEmoji("settings"),
             custom_id: `sharpen:manage:${config.id}`,
           },
         ],
@@ -287,6 +311,6 @@ export function renderSession(
         ? 0xdb8e3c
         : status === "priority"
           ? 0x5865f2
-          : 0x2b9e75,
+          : 0x28a07c,
   );
 }

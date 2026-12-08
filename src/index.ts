@@ -1,9 +1,21 @@
+import icon from "../assets/icon.svg?raw";
 import stylesheet from "../web/app.css?raw";
 import app from "../web/app.js?raw";
+import emojiPage from "../web/emojis.html?raw";
+import emojiScript from "../web/emojis.js?raw";
 import html from "../web/index.html?raw";
-import { authenticate, authRoute, validCsrf } from "./auth";
+import privacy from "../web/privacy.html?raw";
+import terms from "../web/terms.html?raw";
+import {
+  authenticate,
+  authRoute,
+  loginSession,
+  managedServers,
+  validCsrf,
+} from "./auth";
 import { discordRequest, verifyDiscordRequest } from "./discord";
-import { privateReply } from "./discord-ui";
+import { modalValue, privateReply } from "./discord-ui";
+import { emojiCatalogue, emojiFile } from "./emoji-gallery";
 import type { Env } from "./env";
 import { InputError } from "./model";
 import { isInteraction, isSnowflake } from "./protocol";
@@ -44,6 +56,30 @@ async function bodyText(request: Request, limit = 65536): Promise<string> {
 }
 async function route(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
+  if (request.method === "GET") {
+    if (url.pathname === "/emojis")
+      return new Response(emojiPage, {
+        headers: { "Content-Type": "text/html; charset=utf-8" },
+      });
+    if (url.pathname === "/emojis.js")
+      return new Response(emojiScript, {
+        headers: { "Content-Type": "text/javascript; charset=utf-8" },
+      });
+    if (url.pathname === "/api/emojis")
+      return Response.json({ emojis: await emojiCatalogue(env) });
+    if (url.pathname.startsWith("/emojis/")) return emojiFile(request, env);
+  }
+  if (
+    (url.pathname === "/terms" || url.pathname === "/privacy") &&
+    request.method === "GET"
+  )
+    return new Response(url.pathname === "/terms" ? terms : privacy, {
+      headers: { "Content-Type": "text/html; charset=utf-8" },
+    });
+  if (url.pathname === "/icon.svg" && request.method === "GET")
+    return new Response(icon, {
+      headers: { "Content-Type": "image/svg+xml; charset=utf-8" },
+    });
   const configured = Boolean(
     env.DISCORD_APPLICATION_ID &&
       env.DISCORD_PUBLIC_KEY &&
@@ -53,7 +89,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     return Response.json({
       status: configured ? "ok" : "setup_required",
       service: "sharpen",
-      version: "0.2.0",
+      version: "0.3.0",
     });
   if (url.pathname === "/" && request.method === "GET")
     return new Response(html, {
@@ -69,6 +105,18 @@ async function route(request: Request, env: Env): Promise<Response> {
     });
   if (url.pathname.startsWith("/auth/")) return authRoute(request, env);
   if (url.pathname.startsWith("/api/")) {
+    if (url.pathname === "/api/servers" && request.method === "GET") {
+      const session = await loginSession(request, env);
+      if (!session)
+        return Response.json(
+          { error: "Sign in with Discord." },
+          { status: 401 },
+        );
+      return Response.json({
+        servers: await managedServers(session, env),
+        installUrl: `https://discord.com/oauth2/authorize?client_id=${env.DISCORD_APPLICATION_ID}&scope=bot%20applications.commands&permissions=2251799813704704`,
+      });
+    }
     let auth: Awaited<ReturnType<typeof authenticate>>;
     try {
       auth = await authenticate(request, env);
@@ -80,7 +128,8 @@ async function route(request: Request, env: Env): Promise<Response> {
     }
     if (!auth)
       return Response.json({ error: "Sign in with Discord." }, { status: 401 });
-    const workshop = env.WORKSHOPS.getByName(env.DISCORD_GUILD_ID);
+    const guildId = auth.guildId;
+    const workshop = env.WORKSHOPS.getByName(guildId);
     if (!(await workshop.authorized(auth.actor)))
       return Response.json(
         { error: "Operator access required." },
@@ -91,13 +140,13 @@ async function route(request: Request, env: Env): Promise<Response> {
       const [channels, roles] = await Promise.all([
         discordRequest<{ id: string; name: string; type: number }[]>(
           "GET",
-          `/guilds/${env.DISCORD_GUILD_ID}/channels`,
+          `/guilds/${guildId}/channels`,
           undefined,
           env.DISCORD_BOT_TOKEN,
         ),
         discordRequest<{ id: string; name: string; managed: boolean }[]>(
           "GET",
-          `/guilds/${env.DISCORD_GUILD_ID}/roles`,
+          `/guilds/${guildId}/roles`,
           undefined,
           env.DISCORD_BOT_TOKEN,
         ),
@@ -111,7 +160,7 @@ async function route(request: Request, env: Env): Promise<Response> {
             .map((c) => ({ id: c.id, name: c.name })) ?? [],
         roles:
           roles
-            ?.filter((r) => !r.managed && r.id !== env.DISCORD_GUILD_ID)
+            ?.filter((r) => !r.managed && r.id !== guildId)
             .map((r) => ({ id: r.id, name: r.name })) ?? [],
       });
     }
@@ -146,30 +195,32 @@ async function route(request: Request, env: Env): Promise<Response> {
     }
     if (!payload || typeof payload !== "object" || Array.isArray(payload))
       return Response.json({ error: "Invalid request." }, { status: 400 });
-    if (payload.action === "schedule" || payload.action === "panel") {
-      if (!isSnowflake(payload.channelId))
+    const destination =
+      payload.action === "settings"
+        ? (payload.settings as Record<string, unknown> | undefined)
+            ?.announcementChannelId
+        : payload.action === "schedule" || payload.action === "panel"
+          ? payload.channelId
+          : undefined;
+    if (destination) {
+      if (!isSnowflake(destination))
         return Response.json(
           { error: "Choose a Discord channel." },
           { status: 400 },
         );
       const channel = await discordRequest<{ guild_id?: string; type: number }>(
         "GET",
-        `/channels/${payload.channelId}`,
+        `/channels/${destination}`,
         undefined,
         env.DISCORD_BOT_TOKEN,
       );
-      if (
-        channel?.guild_id !== env.DISCORD_GUILD_ID ||
-        ![0, 5].includes(channel.type)
-      )
+      if (channel?.guild_id !== guildId || ![0, 5].includes(channel.type))
         return Response.json(
           { error: "Choose a text channel in this server." },
           { status: 400 },
         );
     }
-    return Response.json(
-      await workshop.mutate(auth.actor, env.DISCORD_GUILD_ID, payload),
-    );
+    return Response.json(await workshop.mutate(auth.actor, guildId, payload));
   }
   if (url.pathname !== "/interactions")
     return new Response("Not found", { status: 404 });
@@ -205,10 +256,34 @@ async function route(request: Request, env: Env): Promise<Response> {
     !interaction.member
   )
     return Response.json(privateReply("Use this bot in a server channel."));
-  if (env.DISCORD_GUILD_ID && interaction.guild_id !== env.DISCORD_GUILD_ID)
-    return Response.json(
-      privateReply("This bot is not configured for this server."),
+  const destination =
+    interaction.data?.options?.find((option) => option.name === "channel")
+      ?.value ??
+    /^sharpen:create:(\d{17,20})$/.exec(
+      interaction.data?.custom_id ?? "",
+    )?.[1] ??
+    (interaction.data?.custom_id === "sharpen:settings-submit:announcements"
+      ? modalValue(interaction, "channel")?.values?.[0]
+      : undefined);
+  if (destination) {
+    if (!isSnowflake(destination))
+      return Response.json(
+        privateReply("Choose a text channel in this server."),
+      );
+    const channel = await discordRequest<{ guild_id: string; type: number }>(
+      "GET",
+      `/channels/${destination}`,
+      undefined,
+      env.DISCORD_BOT_TOKEN,
     );
+    if (
+      channel?.guild_id !== interaction.guild_id ||
+      ![0, 5].includes(channel.type)
+    )
+      return Response.json(
+        privateReply("Choose a text channel in this server."),
+      );
+  }
   try {
     return Response.json(
       await env.WORKSHOPS.getByName(interaction.guild_id).handle(interaction),

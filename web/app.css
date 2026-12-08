@@ -12,13 +12,17 @@
     --surface: #121c27;
     --line: #2b3c4c;
     --muted: #a4b5c6;
-    --accent: #9ce3bf;
+    --accent: #28a07c;
+    --accent-hover: color-mix(in oklab, var(--accent), white 14%);
+    --accent-soft: color-mix(in oklab, var(--accent) 18%, var(--surface));
+    --accent-ink: #061d16;
   }
   * {
     box-sizing: border-box;
   }
   body {
     margin: 0;
+    accent-color: var(--accent);
   }
   a {
     color: var(--accent);
@@ -74,7 +78,7 @@
   }
   button:hover,
   .button:hover {
-    border-color: #678298;
+    border-color: var(--accent);
   }
   button:disabled {
     opacity: 0.45;
@@ -84,7 +88,12 @@
   .button.primary {
     background: var(--accent);
     border-color: var(--accent);
-    color: #0c261b;
+    color: var(--accent-ink);
+  }
+  button.primary:hover,
+  .button.primary:hover {
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
   }
   input,
   select,
@@ -118,7 +127,7 @@
     flex-shrink: 0;
   }
   :focus-visible {
-    outline: 3px solid #91c9ff;
+    outline: 3px solid var(--accent);
     outline-offset: 3px;
   }
   input:user-invalid,
@@ -151,6 +160,213 @@
     background: var(--surface);
     padding: 1rem;
   }
+}
+
+.legal-links {
+  display: flex;
+  justify-content: center;
+  gap: 1.5rem;
+  padding: 1.25rem;
+  font-size: 0.875rem;
+}
+.policy {
+  max-inline-size: 48rem;
+  margin-inline: auto;
+  padding: 2rem 1.5rem;
+}
+.policy h1 {
+  margin-block: 2rem 1.5rem;
+}
+.policy p {
+  margin-block: 0.75rem 1.25rem;
+  line-height: 1.7;
+}
+.policy .legal-links {
+  justify-content: start;
+  padding-inline: 0;
+}
+.emoji-page {
+  max-inline-size: 90rem;
+  margin-inline: auto;
+}
+.hollow-guide {
+  font-size: 0.75rem;
+  color: var(--muted);
+  margin-block: 0.5rem;
+}
+.hollow-scale {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.hollow-scale code {
+  color: var(--accent);
+  font-size: 0.75rem;
+}
+.hollow-choice {
+  min-inline-size: 0;
+}
+.hollow-choice .hollow-guide {
+  padding-inline: 0.75rem;
+}
+#server {
+  inline-size: auto;
+  max-inline-size: 16rem;
+}
+.account {
+  flex-wrap: wrap;
+}
+@media (width < 560px) {
+  #dashboard .account {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  #dashboard #account-name {
+    display: none;
+  }
+  #dashboard #server {
+    inline-size: 100%;
+    max-inline-size: none;
+  }
+}
+.emoji-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 1rem;
+  margin-block-end: 1rem;
+}
+.emoji-filters label {
+  flex: 1 1 12rem;
+}
+.emoji-filters :where(label:first-child) {
+  flex-grow: 3;
+}
+#emoji-count {
+  color: var(--muted);
+  min-block-size: 1.5rem;
+  margin-block-end: 1rem;
+}
+.emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
+  gap: 0.75rem;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.emoji-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1rem 0.75rem;
+  min-inline-size: 0;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background: var(--surface);
+}
+.emoji-card img {
+  display: block;
+  inline-size: 4rem;
+  block-size: 4rem;
+  object-fit: contain;
+}
+.emoji-card code {
+  font-size: 0.75rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+  margin-block-end: auto;
+}
+.emoji-actions {
+  display: flex;
+  justify-content: center;
+  gap: 0.5rem;
+}
+.emoji-actions :is(button, .button) {
+  font-size: 0.8rem;
+  min-block-size: 2.75rem;
+  padding: 0.5rem 0.75rem;
+}
+
+@supports not (accent-color: auto) {
+  :where(.hollow-option, .hollow-card label) {
+    position: relative;
+    padding-inline-start: 2.25rem;
+  }
+  :where(.hollow-option, .hollow-card label) input[type="checkbox"] {
+    position: absolute;
+    clip-path: inset(50%);
+    overflow: hidden;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    white-space: nowrap;
+  }
+  :where(.hollow-option, .hollow-card label) input + .ring::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: 0.25rem;
+    inset-block-start: 50%;
+    transform: translateY(-50%);
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    border: 2px solid var(--muted);
+    border-radius: 0.25rem;
+  }
+  :where(.hollow-option, .hollow-card label) input:checked + .ring::before {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+  :where(.hollow-option, .hollow-card label) input:checked + .ring::after {
+    content: "✓";
+    position: absolute;
+    inset-inline-start: 0.45rem;
+    inset-block-start: 50%;
+    transform: translateY(-50%);
+    color: var(--accent-ink);
+    font-size: 1rem;
+  }
+  :where(.hollow-option, .hollow-card label)
+    input:focus-visible
+    + .ring::before {
+    outline: 3px solid var(--accent);
+    outline-offset: 3px;
+  }
+}
+@media (forced-colors: active) {
+  :root {
+    --accent: LinkText;
+    --accent-hover: LinkText;
+    --accent-soft: Canvas;
+    --accent-ink: Canvas;
+    --surface: Canvas;
+    --line: ButtonText;
+    --muted: GrayText;
+  }
+  nav button[aria-current="page"] {
+    outline: 2px solid Highlight;
+  }
+}
+
+.ring-card meter::-webkit-meter-bar {
+  background: var(--line);
+  border: 0;
+  border-radius: 1rem;
+}
+.ring-card meter::-webkit-meter-optimum-value {
+  background: var(--accent);
+}
+.ring-card meter::-webkit-meter-suboptimum-value {
+  background: #ffcd8e;
+}
+.ring-card meter::-webkit-meter-even-less-good-value {
+  background: #ffb1a9;
+}
+.ring-card meter::-moz-meter-bar {
+  background: var(--accent);
 }
 @layer layout {
   .topbar {
@@ -215,7 +431,7 @@
   }
   nav button[aria-current="page"] {
     color: var(--accent);
-    background: #173329;
+    background: var(--accent-soft);
   }
   .timezone {
     font-size: 0.875rem;
@@ -293,16 +509,14 @@
     font-size: 2.25rem;
   }
   .brand-mark {
-    display: grid;
-    place-items: center;
+    display: block;
     block-size: 4rem;
     inline-size: 4rem;
-    background: var(--accent);
-    color: #0c261b;
     border-radius: 1rem;
-    font-size: 2.5rem;
-    font-weight: 800;
-    transform: skew(-8deg);
+  }
+  .brand-icon {
+    border-radius: 0.45rem;
+    flex: 0 0 2rem;
   }
   @media (width < 900px) {
     .workspace {
@@ -478,7 +692,7 @@
     min-inline-size: 0;
   }
   .hollow-card:has(input:checked) {
-    border-color: #71bc97;
+    border-color: var(--accent);
   }
   .hollow-card label {
     flex-direction: row;
@@ -544,9 +758,9 @@
   }
   .status:not(:empty) {
     padding: 1rem 1.25rem;
-    background: #d9f5e6;
-    color: #0c261b;
-    border: 1px solid #9ce3bf;
+    background: color-mix(in oklab, var(--accent), white 85%);
+    color: var(--accent-ink);
+    border: 1px solid var(--accent);
     border-radius: 0.6rem;
     box-shadow: 0 0.5rem 2rem #0005;
   }
@@ -707,7 +921,7 @@
   border-radius: 0.4rem;
 }
 .hollow-option:has(input:checked) {
-  background: #173329;
+  background: var(--accent-soft);
 }
 .hollow-option .ring img {
   inline-size: 2rem;

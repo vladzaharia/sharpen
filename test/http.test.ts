@@ -8,6 +8,7 @@ import {
   creation,
   guildId,
   interaction,
+  namespace,
   nextId,
   userId,
   workshop,
@@ -189,12 +190,13 @@ describe("signed Discord HTTP interactions", () => {
         ?.hollow_id,
     ).toBe("fire-3_8");
   });
-  it("rejects cross-server interactions and caps unsigned bodies", async () => {
+  it("accepts installation in another server and caps unsigned bodies", async () => {
     const cross = creation();
     cross.guild_id = nextId();
     expect(await (await SELF.fetch(await signed(cross))).json()).toMatchObject({
-      type: 4,
+      type: 5,
     });
+    expect((await workshop().dashboard(admin)).sessions).toHaveLength(0);
     expect(
       (
         await SELF.fetch("https://sharpen.example/interactions", {
@@ -207,6 +209,70 @@ describe("signed Discord HTTP interactions", () => {
 });
 
 describe("dashboard authentication", () => {
+  it("lists managed servers and scopes every dashboard and mutation to the selected server", async () => {
+    const second = nextId();
+    const outsider = nextId();
+    const cookie = await sessionCookie();
+    outbound.mockImplementation(async (input) => {
+      const path = new URL(String(input)).pathname;
+      if (path === "/api/v10/users/@me/guilds")
+        return Response.json([
+          { id: guildId, name: "First team" },
+          { id: second, name: "Second team" },
+          { id: outsider, name: "Other team" },
+        ]);
+      if (path.includes(`/guilds/${outsider}`))
+        return new Response(null, { status: 404 });
+      const guild = path.includes(`/guilds/${second}`) ? second : guildId;
+      if (path.endsWith(`/members/${userId}`))
+        return Response.json({ roles: [], user: { username: "Manager" } });
+      if (path.endsWith("/roles"))
+        return Response.json([
+          { id: guild, name: "everyone", permissions: "32" },
+        ]);
+      if (path.endsWith("/channels")) return Response.json([]);
+      if (path.endsWith(`/guilds/${guild}`))
+        return Response.json({ owner_id: outsider });
+      throw new Error("Unexpected network request");
+    });
+    const servers = await (
+      await SELF.fetch("https://sharpen.example/api/servers", {
+        headers: { Cookie: cookie },
+      })
+    ).json<{ servers: { id: string }[] }>();
+    expect(servers.servers.map((server) => server.id)).toEqual([
+      guildId,
+      second,
+    ]);
+    const response = await SELF.fetch("https://sharpen.example/api/action", {
+      method: "POST",
+      headers: {
+        Cookie: cookie,
+        "X-Sharpen-Guild": second,
+        Origin: "https://sharpen.example",
+        "X-CSRF-Token": csrf,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        requestId: crypto.randomUUID(),
+        action: "usage",
+        hollow: "radius-1_2",
+        uses: 2,
+      }),
+    });
+    expect(response.status).toBe(200);
+    expect(
+      (await namespace().getByName(second).dashboard(admin)).stats.ringUses,
+    ).toBe(2);
+    expect((await workshop().dashboard(admin)).stats.ringUses).toBe(0);
+    expect(
+      (
+        await SELF.fetch("https://sharpen.example/api/dashboard", {
+          headers: { Cookie: cookie, "X-Sharpen-Guild": outsider },
+        })
+      ).status,
+    ).toBe(401);
+  });
   it("revokes dashboard access when an operator loses their Discord role", async () => {
     const role = nextId();
     await workshop().mutate(admin, guildId, {

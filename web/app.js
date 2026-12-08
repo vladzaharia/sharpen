@@ -1,5 +1,7 @@
 let data;
 let page = "overview";
+let guildId = "";
+let serversLoaded = false;
 const $ = (selector) => document.querySelector(selector);
 const el = (tag, text, className) => {
   const element = document.createElement(tag);
@@ -30,6 +32,33 @@ function ring(hollow) {
   image.loading = "lazy";
   wrapper.append(image, el("span", hollow.label));
   return wrapper;
+}
+function hollowGuide(hollow) {
+  if (!hollow.guide) return el("span");
+  const guide = el("div", undefined, "hollow-guide");
+  if (hollow.kind === "FIRE")
+    guide.append(
+      el("div", `Bite ≈ ${hollow.guide.bite}`),
+      el("div", `Glide ≈ ${hollow.guide.glide}`),
+    );
+  else {
+    const scale = el("div", undefined, "hollow-scale");
+    scale.append(
+      el("span", "Bite"),
+      el(
+        "code",
+        `${"━".repeat(hollow.guide.position)}●${"─".repeat(16 - hollow.guide.position)}`,
+      ),
+      el("span", "Glide"),
+    );
+    guide.append(scale);
+  }
+  const source = el("a", hollow.guide.summary);
+  source.href = hollow.guide.source;
+  source.target = "_blank";
+  source.rel = "noreferrer";
+  guide.append(source);
+  return guide;
 }
 function button(label, handler) {
   const b = el("button", label);
@@ -112,6 +141,7 @@ function renderRings() {
         "life-count",
       ),
     );
+    card.append(hollowGuide(hollow));
     const controls = el("div", undefined, "ring-controls");
     controls.append(
       button("Replace ring", (event) => {
@@ -331,13 +361,15 @@ function render() {
     checkbox.value = hollow.id;
     checkbox.checked = Boolean(hollow.enabled);
     label.append(checkbox, ring(hollow));
+    const choice = el("div", undefined, "hollow-choice");
+    choice.append(label, hollowGuide(hollow));
     $(
       hollow.common
         ? "#common-hollows"
         : hollow.kind === "FIRE"
           ? "#other-fire"
           : "#other-radius",
-    ).append(label);
+    ).append(choice);
   }
   $("#usage-hollow").replaceChildren(
     ...data.hollows
@@ -415,6 +447,7 @@ function render() {
   showPage(page);
 }
 function showPage(next) {
+  status("");
   page = next;
   for (const section of document.querySelectorAll("main>section"))
     section.hidden = section.id !== page;
@@ -424,7 +457,36 @@ function showPage(next) {
   }
 }
 async function load() {
-  const response = await fetch("/api/dashboard", { cache: "no-store" });
+  if (!serversLoaded) {
+    const response = await fetch("/api/servers", { cache: "no-store" });
+    if (response.status === 401) return;
+    const result = await response.json();
+    if (!response.ok)
+      throw new Error(result.error || "Unable to load servers.");
+    if (!result.servers.length) {
+      $("#login").hidden = true;
+      $("#dashboard").hidden = true;
+      $("#no-servers").hidden = false;
+      $("#install").href = result.installUrl;
+      return;
+    }
+    let saved;
+    try {
+      saved = localStorage.getItem("sharpen-server");
+    } catch {}
+    guildId =
+      result.servers.find((server) => server.id === saved)?.id ??
+      result.servers[0].id;
+    $("#server").replaceChildren(
+      ...result.servers.map((server) => new Option(server.name, server.id)),
+    );
+    $("#server").value = guildId;
+    serversLoaded = true;
+  }
+  const response = await fetch("/api/dashboard", {
+    cache: "no-store",
+    headers: { "X-Sharpen-Guild": guildId },
+  });
   if (response.status === 401 || response.status === 403) {
     $("#login").hidden = false;
     $("#dashboard").hidden = true;
@@ -438,7 +500,11 @@ async function load() {
 async function mutate(payload) {
   const response = await fetch("/api/action", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-CSRF-Token": data.csrf },
+    headers: {
+      "Content-Type": "application/json",
+      "X-CSRF-Token": data.csrf,
+      "X-Sharpen-Guild": guildId,
+    },
     body: JSON.stringify({ requestId: crypto.randomUUID(), ...payload }),
   });
   const body = await response.json();
@@ -448,6 +514,7 @@ async function mutate(payload) {
 }
 async function runButton(b, action, success) {
   b.disabled = true;
+  $("#server").disabled = true;
   try {
     await action();
     status(success);
@@ -455,6 +522,7 @@ async function runButton(b, action, success) {
     status(error.message, true);
   } finally {
     b.disabled = false;
+    $("#server").disabled = false;
   }
 }
 function handleForm(selector, action, success) {
@@ -467,6 +535,30 @@ function handleForm(selector, action, success) {
 }
 for (const nav of document.querySelectorAll("nav button"))
   nav.addEventListener("click", () => showPage(nav.dataset.page));
+$("#server").addEventListener("change", async (event) => {
+  const previous = guildId;
+  guildId = event.currentTarget.value;
+  $("#main").inert = true;
+  $("#server").disabled = true;
+  try {
+    for (const form of document.querySelectorAll("main form")) form.reset();
+    for (const select of document.querySelectorAll(
+      "select.channels, select.roles",
+    ))
+      select.value = "";
+    await load();
+    try {
+      localStorage.setItem("sharpen-server", guildId);
+    } catch {}
+  } catch (error) {
+    guildId = previous;
+    $("#server").value = previous;
+    status(error.message, true);
+  } finally {
+    $("#main").inert = false;
+    $("#server").disabled = false;
+  }
+});
 $("#refresh").addEventListener("click", (event) =>
   runButton(event.currentTarget, load, "Updated."),
 );
@@ -579,6 +671,7 @@ $("#logout").addEventListener("click", (event) =>
         headers: {
           "Content-Type": "application/json",
           "X-CSRF-Token": data.csrf,
+          "X-Sharpen-Guild": guildId,
         },
         body: "{}",
       });

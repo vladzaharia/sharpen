@@ -13,14 +13,18 @@ import {
   UserSelectMenuBuilder,
 } from "@discordjs/builders";
 import { COMPONENTS_V2, richMessage } from "./discord-layout";
+import { componentEmoji, hollowSizeEmoji, textEmoji } from "./emojis";
 
 export { richMessage } from "./discord-layout";
 
 import {
   bookable,
   COMMON_HOLLOWS,
+  FIRE_GUIDE_URL,
   HOLLOW_CATALOG,
+  HOLLOW_GUIDE_URL,
   type HollowStock,
+  hollowGuideLines,
   hollowImage,
   hollowLabel,
 } from "./hollows";
@@ -42,7 +46,7 @@ export function privateReply(content: string, rows: MessageRows = []) {
     richMessage("Unable to complete", [content], rows, [], 0xdb8e3c),
   );
 }
-export function sessionModal(settings: Settings) {
+export function sessionModal(settings: Settings, channelId?: string) {
   const input = (
     id: string,
     label: string,
@@ -84,7 +88,7 @@ export function sessionModal(settings: Settings) {
         })),
     );
   const modal = new ModalBuilder()
-    .setCustomId("sharpen:create")
+    .setCustomId(`sharpen:create${channelId ? `:${channelId}` : ""}`)
     .setTitle("Create Sharpening Session")
     .addLabelComponents(
       input("date", "Date", 10, "YYYY-MM-DD"),
@@ -300,7 +304,7 @@ export function usageModal(
           label: h.label,
           value: h.id,
           default: h.id === hollow,
-          emoji: { name: h.kind === "FIRE" ? "🔥" : "⛸️" },
+          emoji: hollowSizeEmoji(h.id),
         })),
     );
   const modal = new ModalBuilder()
@@ -365,13 +369,14 @@ export function ringMessage(
         label: h.label,
         value: h.id,
         default: ring.id === h.id,
+        emoji: hollowSizeEmoji(h.id),
         description: stock.some((s) => s.id === h.id && s.enabled)
           ? "Available"
           : "Unavailable",
       })),
     );
   return richMessage(
-    hollowLabel(ring.id),
+    `${textEmoji(ring.id.startsWith("fire-") ? "fire_ring" : "radius_ring")} ${hollowLabel(ring.id)}`,
     [
       `**${percent}%** ${"▰".repeat(filled)}${"▱".repeat(10 - filled)}`,
       `${remaining}/${ring.cycle_capacity} cycles · ~${Math.floor(remaining / (cycles * 2))} pairs left`,
@@ -474,7 +479,7 @@ export function hollowModal(
         label: h.label,
         description: COMMON_HOLLOWS.includes(h.id) ? "Common hollow" : h.kind,
         value: h.id,
-        emoji: { name: h.kind === "FIRE" ? "🔥" : "⛸️" },
+        emoji: hollowSizeEmoji(h.id),
         ...(mode === "configure"
           ? { default: stock.some((s) => s.id === h.id && s.enabled) }
           : {}),
@@ -576,11 +581,20 @@ export function managementMessage(
 export function renderPanel(stock: HollowStock[]): Message {
   const available = stock.filter(bookable);
   return richMessage(
-    "Skate sharpening · Sparx 3",
+    `${textEmoji("sharpen")} Skate sharpening · Sparx 3`,
     [
-      available.length
-        ? available.map((h) => `**${hollowLabel(h.id)}**`).join(" · ")
-        : "No hollows available.",
+      ...(["radius", "fire"] as const).flatMap((kind) => {
+        const sizes = available
+          .filter((hollow) => hollow.id.startsWith(`${kind}-`))
+          .map((hollow) => hollowLabel(hollow.id).replace(" FIRE", ""));
+        return sizes.length
+          ? [
+              `${textEmoji(kind === "fire" ? "fire_ring" : "radius_ring")} **${kind === "fire" ? "FIRE" : "Radius"}** · ${sizes.join(" · ")}`,
+            ]
+          : [];
+      }),
+      ...(!available.length ? ["No hollows available."] : []),
+      "-# [Terms](https://sharpen.vlad.gg/terms) · [Privacy](https://sharpen.vlad.gg/privacy)",
     ],
     [
       {
@@ -591,7 +605,7 @@ export function renderPanel(stock: HollowStock[]): Message {
             style: 1,
             label: "Request a Hollow",
             custom_id: "hollows:request",
-            emoji: { name: "➕" },
+            emoji: componentEmoji("request"),
           },
           {
             type: 2,
@@ -614,9 +628,6 @@ export function renderPanel(stock: HollowStock[]): Message {
         ],
       },
     ],
-    available
-      .slice(0, 4)
-      .map((h) => ({ url: hollowImage(h.id), description: hollowLabel(h.id) })),
   );
 }
 
@@ -742,10 +753,10 @@ export function catalogueMessage(
     category === "radius-more" ? 12 : 6,
   );
   const container = new ContainerBuilder()
-    .setAccentColor(0x2b9e75)
+    .setAccentColor(0x28a07c)
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(
-        `## ${category === "common" ? "Common hollows" : category === "fire" ? "Other FIRE hollows" : `Other radius hollows · ${category === "radius-more" ? "2" : "1"}/2`}`,
+        `## ${category === "common" ? "Common hollows" : category === "fire" ? "Other FIRE hollows" : `Other radius hollows · ${category === "radius-more" ? "2" : "1"}/2`}\n-# [Sparx bite / glide guide](${HOLLOW_GUIDE_URL}) · [FIRE comparisons](${FIRE_GUIDE_URL})`,
       ),
     );
   for (const hollow of visible)
@@ -753,7 +764,7 @@ export function catalogueMessage(
       new SectionBuilder()
         .addTextDisplayComponents(
           new TextDisplayBuilder().setContent(
-            `**${hollow.label}** · ${stock.some((s) => s.id === hollow.id && bookable(s)) ? "Available" : stock.some((s) => s.id === hollow.id && s.enabled) ? "Ring empty" : "By request"}`,
+            `**${hollow.label}** · ${stock.some((s) => s.id === hollow.id && bookable(s)) ? "Available" : stock.some((s) => s.id === hollow.id && s.enabled) ? "Ring empty" : "By request"}\n${hollowGuideLines(hollow.id).join("\n")}`,
           ),
         )
         .setThumbnailAccessory(
