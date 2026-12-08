@@ -44,7 +44,6 @@ if (missing.length) {
       throw new Error("Set SESSION_SECRET before the first deployment.");
     names.push("SESSION_SECRET");
   }
-  if (process.env.DISCORD_GUILD_ID) names.push("DISCORD_GUILD_ID");
   const temporary = await fs.mkdtemp(
     path.join(os.tmpdir(), "sharpen-secrets-"),
   );
