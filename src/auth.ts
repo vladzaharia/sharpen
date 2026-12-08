@@ -187,7 +187,7 @@ export async function guildActor(
       discordRequest<{
         roles: string[];
         nick?: string;
-        user: { username: string; global_name?: string };
+        user: { username: string; global_name?: string; bot?: boolean };
       }>(
         "GET",
         `/guilds/${guildId}/members/${session.id}`,
@@ -207,7 +207,7 @@ export async function guildActor(
         env.DISCORD_BOT_TOKEN,
       ),
     ]);
-    if (!member || !roles || !guild) return null;
+    if (!member || !roles || !guild || member.user.bot) return null;
     const permissions =
       guild.owner_id === session.id
         ? 8n
@@ -234,6 +234,7 @@ export async function guildActor(
 export async function managedServers(
   session: Pick<LoginSession, "id">,
   env: Env,
+  includeMembers = false,
 ) {
   const installed: { id: string; name: string; icon?: string | null }[] = [];
   let after = "";
@@ -264,7 +265,8 @@ export async function managedServers(
       installed.slice(offset, offset + 4).map(async (guild) => {
         const actor = await guildActor(session, guild.id, env);
         return actor &&
-          (await env.WORKSHOPS.getByName(guild.id).authorized(actor))
+          (includeMembers ||
+            (await env.WORKSHOPS.getByName(guild.id).authorized(actor)))
           ? { ...guild, manager: isAdmin(actor) }
           : null;
       }),
@@ -322,7 +324,12 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
       code_challenge_method: "S256",
     }).toString();
     const signed = await signCookie(
-      { verifier, state, expires: Date.now() + 10 * 60_000 },
+      {
+        verifier,
+        state,
+        next: safeReturnPath(url.searchParams.get("next")),
+        expires: Date.now() + 10 * 60_000,
+      },
       env.SESSION_SECRET,
     );
     return new Response(null, {
@@ -338,6 +345,7 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
     return new Response("Not found", { status: 404 });
   const login = await readCookie<{
     verifier: string;
+    next?: string;
     state: string;
     expires: number;
   }>(cookie(request, "sharpen_login"), env.SESSION_SECRET);
@@ -388,7 +396,10 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
       },
       env.SESSION_SECRET,
     );
-    const headers = new Headers({ Location: "/", "Cache-Control": "no-store" });
+    const headers = new Headers({
+      Location: safeReturnPath(login.next),
+      "Cache-Control": "no-store",
+    });
     headers.append(
       "Set-Cookie",
       cookieHeader("sharpen_session", signed, 43200),
@@ -415,4 +426,13 @@ export async function validCsrf(
     encoder.encode(expected),
   );
   return crypto.subtle.verify("HMAC", key, signature, encoder.encode(token));
+}
+
+export function safeReturnPath(value: unknown) {
+  if (typeof value !== "string" || value.length > 300 || /[\r\n\\]/.test(value))
+    return "/";
+  return /^\/(?:profile|profiles|teams|labels|scan)(?:\?[^#]*)?$/.test(value) ||
+    /^\/[sS]\/[0-9A-HJKMNP-TV-Z]{12}$/i.test(value)
+    ? value
+    : "/";
 }

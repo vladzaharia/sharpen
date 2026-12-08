@@ -225,6 +225,96 @@
       "id": "1579829727731122348",
       "name": "sharpen_skipped",
       "animated": false
+    },
+    "number_0": {
+      "id": "1579982933480181781",
+      "name": "number_0",
+      "animated": false
+    },
+    "number_1": {
+      "id": "1579982936780963991",
+      "name": "number_1",
+      "animated": false
+    },
+    "number_2": {
+      "id": "1579982939385626771",
+      "name": "number_2",
+      "animated": false
+    },
+    "number_3": {
+      "id": "1579982943152242798",
+      "name": "number_3",
+      "animated": false
+    },
+    "number_4": {
+      "id": "1579982946054439042",
+      "name": "number_4",
+      "animated": false
+    },
+    "number_5": {
+      "id": "1579982949162553607",
+      "name": "number_5",
+      "animated": false
+    },
+    "number_6": {
+      "id": "1579982958847332504",
+      "name": "number_6",
+      "animated": false
+    },
+    "number_7": {
+      "id": "1579982966392758353",
+      "name": "number_7",
+      "animated": false
+    },
+    "number_8": {
+      "id": "1579982969647534080",
+      "name": "number_8",
+      "animated": false
+    },
+    "number_9": {
+      "id": "1579982972373700690",
+      "name": "number_9",
+      "animated": false
+    },
+    "history": {
+      "id": "1579942010737922129",
+      "name": "sharpen_history",
+      "animated": false
+    },
+    "label": {
+      "id": "1579942011992014891",
+      "name": "sharpen_label",
+      "animated": false
+    },
+    "left_skate": {
+      "id": "1579942013569073217",
+      "name": "sharpen_left_skate",
+      "animated": false
+    },
+    "register": {
+      "id": "1579942014772842548",
+      "name": "sharpen_register",
+      "animated": false
+    },
+    "right_skate": {
+      "id": "1579942016899489863",
+      "name": "sharpen_right_skate",
+      "animated": false
+    },
+    "scan": {
+      "id": "1579942018744844338",
+      "name": "sharpen_scan",
+      "animated": false
+    },
+    "team": {
+      "id": "1579942020107997287",
+      "name": "sharpen_team",
+      "animated": false
+    },
+    "warning": {
+      "id": "1579942021475336363",
+      "name": "sharpen_warning",
+      "animated": false
     }
   }
 }

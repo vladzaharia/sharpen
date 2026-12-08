@@ -15,6 +15,8 @@ import {
   interaction,
   namespace,
   nextId,
+  registeredHandle,
+  registerPlayer,
   workshop,
 } from "./helpers";
 
@@ -40,7 +42,19 @@ describe("shared and separate equipment", () => {
     };
     await workshop().handle(firstSession);
     await second.handle(secondSession);
-    await workshop().handle(action(firstSession.id, "book"));
+    await registeredHandle(action(firstSession.id, "book"));
+    await second.profileMutation(
+      { ...admin, id: secondUser },
+      {
+        ...change("profile-save"),
+        name: "Other skater",
+        number: "9",
+        team: "Independent",
+        preferredHollow: "radius-1_2",
+        currentHollow: "radius-1_2",
+        currentHollowConfirmed: true,
+      },
+    );
     await second.handle({
       ...action(secondSession.id, "book", secondUser),
       guild_id: secondId,
@@ -97,6 +111,31 @@ describe("shared and separate equipment", () => {
     ).toBe(3);
   });
 
+  it("records profile sharpening once in a shared pool and preserves server-local history", async () => {
+    await registerPlayer();
+    const secondId = nextId(),
+      second = namespace().getByName(secondId);
+    const shared = await workshop().equipmentDescriptor(admin, guildId);
+    await second.connectEquipment(admin, secondId, shared);
+    const payload = change("profile-sharpen", {
+      profileId: admin.id,
+      hollow: "radius-1_2",
+      cyclesPerBlade: 4,
+      equipmentEpoch: shared.epoch,
+    });
+    await Promise.all([
+      workshop().profileMutation(admin, payload),
+      workshop().profileMutation(admin, payload),
+    ]);
+    expect(
+      (await second.dashboard(admin, secondId)).hollows.find(
+        (h) => h.id === "radius-1_2",
+      ),
+    ).toMatchObject({ uses: 1, cycles_used: 8 });
+    expect((await workshop().profile(admin)).history).toHaveLength(1);
+    expect((await second.profileDirectory(admin)).total).toBe(0);
+  });
+
   it("keeps shared pool identity stable when its original server switches to separate equipment", async () => {
     const secondId = nextId(),
       second = namespace().getByName(secondId);
@@ -122,7 +161,7 @@ describe("shared and separate equipment", () => {
   it("recovers a committed confirmation after the pool applies it but its acknowledgement is lost", async () => {
     const session = creation();
     await workshop().handle(session);
-    await workshop().handle(action(session.id, "book"));
+    await registeredHandle(action(session.id, "book"));
     const finish = interaction({
       type: 5,
       member: { user: { id: admin.id }, roles: [], permissions: "32" },
@@ -172,7 +211,7 @@ describe("shared and separate equipment", () => {
       second = namespace().getByName(secondId);
     const session = creation();
     await workshop().handle(session);
-    await workshop().handle(action(session.id, "book"));
+    await registeredHandle(action(session.id, "book"));
     const shared = await workshop().equipmentDescriptor(admin, guildId);
     await second.connectEquipment(admin, secondId, shared);
     await workshop().handle(

@@ -7,6 +7,7 @@ import {
   creation,
   guildId,
   interaction,
+  registeredHandle,
   reservations,
   workshop,
 } from "./helpers";
@@ -14,15 +15,16 @@ import {
 describe("actual sharpening confirmations", () => {
   it("preserves the request, charges the actual hollow and pairs once, and records who confirmed", async () => {
     const session = creation();
-    await workshop().handle(session);
-    await workshop().handle(action(session.id, "book"));
+    await registeredHandle(session);
+    await registeredHandle(action(session.id, "book"));
     const confirmation = {
       action: "complete",
       sessionId: session.id,
       slot: 0,
       actualHollow: "fire-3_8",
       pairs: 2,
-      cyclesPerBlade: 5,
+      cyclesPerBlade: 10,
+      hollowChangeConfirmed: true,
       note: "Changed at the rink",
     };
     await Promise.all(
@@ -39,7 +41,7 @@ describe("actual sharpening confirmations", () => {
       hollow_id: "radius-1_2",
       actual_hollow_id: "fire-3_8",
       actual_pairs: 2,
-      actual_cycles_per_blade: 5,
+      actual_cycles_per_blade: 10,
       confirmed_by: admin.id,
       confirmation_note: "Changed at the rink",
       outcome: "sharpened",
@@ -47,7 +49,7 @@ describe("actual sharpening confirmations", () => {
     const snapshot = await workshop().dashboard(admin);
     expect(
       snapshot.hollows.find((hollow) => hollow.id === "fire-3_8"),
-    ).toMatchObject({ uses: 2, cycles_used: 20, reserved: 0, completed: 1 });
+    ).toMatchObject({ uses: 2, cycles_used: 40, reserved: 0, completed: 1 });
     expect(
       snapshot.hollows.find((hollow) => hollow.id === "radius-1_2"),
     ).toMatchObject({ uses: 0, reserved: 1, completed: 0 });
@@ -55,8 +57,8 @@ describe("actual sharpening confirmations", () => {
   });
   it("records a not-sharpened outcome without consuming ring life or counting completed work", async () => {
     const session = creation();
-    await workshop().handle(session);
-    await workshop().handle(action(session.id, "book"));
+    await registeredHandle(session);
+    await registeredHandle(action(session.id, "book"));
     await workshop().mutate(admin, guildId, {
       requestId: crypto.randomUUID(),
       action: "complete",
@@ -76,8 +78,8 @@ describe("actual sharpening confirmations", () => {
   });
   it("validates actual work before changing a booking and supports the same fields in native Discord forms", async () => {
     const session = creation();
-    await workshop().handle(session);
-    await workshop().handle(action(session.id, "book"));
+    await registeredHandle(session);
+    await registeredHandle(action(session.id, "book"));
     const rejection = await runInDurableObject(
       workshop(),
       async (instance: Workshop) => {
@@ -103,7 +105,7 @@ describe("actual sharpening confirmations", () => {
       member: { user: { id: admin.id }, roles: [], permissions: "32" },
       data: { custom_id: `sharpen:complete:${session.id}`, values: ["0"] },
     });
-    const modal = await workshop().handle(opening);
+    const modal = await registeredHandle(opening);
     expect(modal).toMatchObject({
       type: 9,
       data: {
@@ -133,14 +135,21 @@ describe("actual sharpening confirmations", () => {
         ],
       },
     });
-    expect(await workshop().handle(submit)).toMatchObject({ type: 5 });
+    expect(await registeredHandle(submit)).toMatchObject({ type: 5 });
+    expect((await reservations(session.id))[0]?.completed_at).toBeNull();
+    const confirmation = interaction({
+      type: 3,
+      member: opening.member,
+      data: { custom_id: `sharpen:finish-confirm:${submit.id}` },
+    });
+    await workshop().handle(confirmation);
     expect(
       (await workshop().dashboard(admin)).sessions[0]?.reservations[0],
     ).toMatchObject({
       hollow_id: "radius-1_2",
       actual_hollow_id: "radius-5_8",
       actual_pairs: 1,
-      actual_cycles_per_blade: 3,
+      actual_cycles_per_blade: 10,
     });
   });
 });

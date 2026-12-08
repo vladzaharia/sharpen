@@ -5,6 +5,7 @@ import {
   creation,
   guildId,
   nextId,
+  registeredHandle,
   reservations,
   workshop,
 } from "./helpers";
@@ -12,8 +13,8 @@ import {
 describe("replaceable ring life", () => {
   it("uses the 320-cycle rating and records actual cycles for both blades", async () => {
     const create = creation();
-    await workshop().handle(create);
-    await workshop().handle(action(create.id, "book"));
+    await registeredHandle(create);
+    await registeredHandle(action(create.id, "book"));
     await workshop().mutate(admin, guildId, {
       requestId: crypto.randomUUID(),
       action: "complete",
@@ -45,8 +46,8 @@ describe("replaceable ring life", () => {
   });
   it("resets only the current ring and retains completion statistics and replacement history", async () => {
     const create = creation();
-    await workshop().handle(create);
-    await workshop().handle(action(create.id, "book"));
+    await registeredHandle(create);
+    await registeredHandle(action(create.id, "book"));
     await workshop().mutate(admin, guildId, {
       requestId: crypto.randomUUID(),
       action: "complete",
@@ -98,9 +99,9 @@ describe("replaceable ring life", () => {
       generation: 1,
     });
     const create = creation();
-    await workshop().handle(create);
+    await registeredHandle(create);
     expect(
-      await workshop().handle(action(create.id, "book", nextId())),
+      await registeredHandle(action(create.id, "book", nextId())),
     ).toMatchObject({ type: 4 });
     expect(await reservations(create.id)).toHaveLength(0);
     await workshop().mutate(admin, guildId, {
@@ -110,7 +111,7 @@ describe("replaceable ring life", () => {
       generation: 1,
     });
     expect(
-      await workshop().handle(action(create.id, "book", nextId())),
+      await registeredHandle(action(create.id, "book", nextId())),
     ).toMatchObject({ type: 5 });
   });
 });

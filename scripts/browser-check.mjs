@@ -125,7 +125,7 @@ try {
     await page
       .getByRole("dialog", { name: "Confirm sharpening", exact: true })
       .waitFor();
-    await page.locator("#completion-hollow").selectOption("fire-3_8");
+    await page.locator("#completion-hollow").selectOption("radius-5_8");
     await page.locator("#completion-pairs").fill("2");
     await page.locator("#completion-cycles").fill("5");
     await page.screenshot({
@@ -137,12 +137,19 @@ try {
       .getByRole("button", { name: "Confirm sharpening", exact: true })
       .click();
     await page
+      .getByRole("dialog", { name: "Hollow changed", exact: true })
+      .waitFor();
+    await page
+      .getByRole("button", { name: "Confirm 10 passes", exact: true })
+      .click();
+    await page
       .getByRole("status")
       .filter({ hasText: "Sharpening confirmed." })
       .waitFor();
-    assert.equal(writes.at(-1).actualHollow, "fire-3_8");
+    assert.equal(writes.at(-1).actualHollow, "radius-5_8");
     assert.equal(writes.at(-1).pairs, 2);
-    assert.equal(writes.at(-1).cyclesPerBlade, 5);
+    assert.equal(writes.at(-1).cyclesPerBlade, 10);
+    assert.equal(writes.at(-1).hollowChangeConfirmed, true);
     assert.equal(await page.locator("#completion-dialog").isVisible(), false);
     await page
       .locator("#schedule-form")

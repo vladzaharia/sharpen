@@ -20,6 +20,22 @@ The session post contains **Reserve Slot**, **Cancel Reservation**, and **Manage
 
 Booking deadlines, cancellation deadlines, and slot duration are configurable. Completed sharpenings cannot be cancelled.
 
+## Profiles and teams
+
+`/register` saves a member's name, team, jersey number, and preferred hollow. Registration is required before the first reservation or hollow request. `/profile` shows the member's reservations, past hollows, and completed sharpenings. Profiles are created automatically for non-bot server members; membership sync runs every six hours. **Discord Profile** opens the same private profile editor and history inside Discord. Changing the preferred hollow asks for confirmation when the next sharpening needs ten passes; the recorded current hollow stays separate. The operator dashboard stays restricted to server managers and the configured operator role.
+
+Operators configure Teams independently through `/teams` or the portal. Each team can map to a Discord role and have a logo emoji. The matching role suggests the team during registration; members can confirm it or enter a different team. Confirmed names and teams stay separate from Discord display names and roles. Logos are registered dynamically as `team_<lowercase_name>`; jersey numbers use the ten `number_0`–`number_9` emojis.
+
+Bookings confirm the hollow currently on the skates when it is unknown. Choosing a different hollow or “Change / not sure” opens a confirmation with the 10-pass requirement and a heads-up that the sharpening may take longer and will be done last. Going back creates no reservation. Confirmed hollow changes appear after standard bookings and default to ten passes per blade when completed.
+
+## Skate labels
+
+The operator portal manages QR labels separately from profiles. Generate and print unassigned batches, then scan a sticker to link it to a player. A profile can have separate left- and right-skate labels. Codes can be reassigned or permanently revoked without changing sharpening history.
+
+Labels use `https://sharpen.vlad.gg/s/<code>` with twelve random Crockford Base32 characters. A shared registry rejects collisions across servers and preserves the route through profile changes. Scanning requires current operator access and opens the player's profile, preferred hollow, reservation, and completion controls. Operators can complete the reservation or record walk-in work. Changing hollows requires confirmation of ten passes per blade; it updates the recorded/current hollow while keeping the preference.
+
+Bulk printing defaults to a **1¼″ square** QR label. After linking a registered player, **2¼″ × 1¼″** name/number labels become available; adding a team logo enables **2¾″ × 1¼″** team labels with a complementary team accent on the dark background. All designs also offer 1″ and 1½″ heights. SVG downloads preserve the physical dimensions, embedded jersey font, logo, and QR quiet zone. Print at actual size.
+
 ## Scheduling
 
 The dashboard supports single sessions, weekly sessions, and importing a game schedule. Each server can choose its announcement channel in **Settings → Announcements**. `/sharpen` and `/sharpen-panel` use that channel, with an optional `channel` override. `/sharpen channel:#ice-time` opens the private session form with a destination selected. The web scheduler also includes a channel picker. Pending posts and retries survive restarts.

@@ -1,6 +1,7 @@
 import { apiFetch, isActivity, prepareDiscord } from "/discord.js";
 
 let activityGuild;
+let memberChecked = false;
 let data;
 let page = "overview";
 let guildId = "";
@@ -114,18 +115,21 @@ function openCompletion(session, booking) {
   completing = {
     sessionId: session.id,
     slot: booking.slot,
+    requestedHollow: booking.hollow_id,
     equipmentEpoch: data.equipment?.epoch ?? 0,
   };
   const form = $("#completion-form");
   form.reset();
   $("#completion-error").textContent = "";
   $("#completion-person").textContent =
-    `${booking.name} · Requested ${data.hollows.find((hollow) => hollow.id === booking.hollow_id)?.label ?? ""}`;
+    `${booking.name} · Requested ${data.hollows.find((hollow) => hollow.id === booking.hollow_id)?.label ?? ""}${booking.hollow_change ? " · Hollow change · 10 passes per blade" : ""}`;
   $("#completion-hollow").replaceChildren(
     ...data.hollows.map((hollow) => new Option(hollow.label, hollow.id)),
   );
   form.elements.actualHollow.value = booking.hollow_id;
-  form.elements.cyclesPerBlade.value = data.settings.cyclesPerBlade;
+  form.elements.cyclesPerBlade.value = booking.hollow_change
+    ? 10
+    : data.settings.cyclesPerBlade;
   $("#completion-dialog").showModal();
 }
 function table(target, caption, headers, rows) {
@@ -274,6 +278,11 @@ function render() {
   $("#login").hidden = true;
   $("#dashboard").hidden = false;
   $("#account-name").textContent = data.actor.name;
+  for (const link of document.querySelectorAll("[data-portal-link]")) {
+    const target = new URL(link.getAttribute("href"), location.origin);
+    target.searchParams.set("guild", guildId);
+    link.href = target;
+  }
   $("#metrics").replaceChildren(
     ...[
       [data.stats.reservations, "Reservations"],
@@ -508,6 +517,17 @@ function showPage(next) {
   }
 }
 async function load(retry = true) {
+  if (activityGuild && !memberChecked) {
+    const own = await apiFetch(`/api/profile?guild=${activityGuild}`);
+    if (own.ok && !(await own.json()).operator) {
+      const target = new URL("/profile", location.href);
+      target.search = location.search;
+      target.searchParams.set("guild", activityGuild);
+      location.replace(target);
+      return;
+    }
+    memberChecked = true;
+  }
   if (!serversLoaded) {
     const response = await apiFetch("/api/servers", { cache: "no-store" });
     if (response.status === 401) return;
@@ -515,6 +535,11 @@ async function load(retry = true) {
     if (!response.ok)
       throw new Error(result.error || "Unable to load servers.");
     if (!result.servers.length) {
+      const memberships = await apiFetch("/api/profile-servers");
+      if (memberships.ok && (await memberships.json()).servers.length) {
+        location.replace("/profile");
+        return;
+      }
       $("#login").hidden = true;
       $("#dashboard").hidden = true;
       $("#no-servers").hidden = false;
@@ -793,8 +818,30 @@ $("#completion-form").addEventListener("submit", async (event) => {
   $("#server").disabled = true;
   try {
     const values = new FormData(form);
+    const changed =
+      Number(values.get("pairs")) > 0 &&
+      values.get("actualHollow") !== completing.requestedHollow;
+    if (changed) {
+      const dialog = $("#hollow-change-dialog");
+      dialog.returnValue = "cancel";
+      const confirmed = await new Promise((resolve) => {
+        dialog.addEventListener(
+          "close",
+          () => resolve(dialog.returnValue === "confirm"),
+          { once: true },
+        );
+        dialog.showModal();
+      });
+      if (!confirmed) return;
+      values.set(
+        "cyclesPerBlade",
+        String(Math.max(10, Number(values.get("cyclesPerBlade")))),
+      );
+      form.elements.cyclesPerBlade.value = values.get("cyclesPerBlade");
+    }
     await mutate({
       action: "complete",
+      hollowChangeConfirmed: changed,
       ...completing,
       actualHollow: values.get("actualHollow"),
       pairs: Number(values.get("pairs")),

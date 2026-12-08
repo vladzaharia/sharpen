@@ -77,6 +77,55 @@ describe("Discord Activities", () => {
       (await SELF.fetch("https://sharpen.example/api/dashboard", { headers }))
         .status,
     ).toBe(403);
+    const own = await SELF.fetch(
+      `https://sharpen.example/api/profile?guild=${guildId}`,
+      { headers },
+    );
+    expect(own.status).toBe(200);
+    expect(await own.json()).toMatchObject({
+      operator: false,
+      profile: { discord_id: userId, codes: [] },
+    });
+    expect(
+      (
+        await SELF.fetch(
+          `https://sharpen.example/api/profile?guild=${guildId}&id=100000000000000098`,
+          { headers },
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await SELF.fetch(
+          `https://sharpen.example/api/profile-action?guild=${guildId}`,
+          {
+            method: "POST",
+            headers: {
+              ...headers,
+              Origin: origin,
+              "Content-Type": "application/json",
+              "X-CSRF-Token": auth.csrf,
+            },
+            body: JSON.stringify({
+              action: "profile-save",
+              requestId: crypto.randomUUID(),
+              name: "Alex",
+              number: "87",
+              team: "Ice Owls",
+              preferredHollow: "radius-5_8",
+            }),
+          },
+        )
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await SELF.fetch(
+          `https://sharpen.example/api/profile?guild=${guildId}`,
+          { headers },
+        )
+      ).status,
+    ).toBe(200);
     expect(
       (
         await SELF.fetch("https://sharpen.example/api/dashboard", {
@@ -127,12 +176,19 @@ describe("Discord Activities", () => {
       ),
     ).toContain("frame-ancestors 'none'");
   });
-  it("uses Discord's native Activity launch response only for operators", async () => {
+  it("gates the operator Activity while allowing members to launch their own profile", async () => {
     const component = interaction({
       type: 3,
       data: { custom_id: "sharpen:activity" },
     });
     expect(await workshop().handle(component)).toMatchObject({ type: 4 });
+    expect(
+      await workshop().handle({
+        ...component,
+        id: "100000000000009998",
+        data: { custom_id: "profile:activity" },
+      }),
+    ).toEqual({ type: 12 });
     if (component.member) component.member.permissions = admin.permissions;
     component.id = "100000000000009999";
     expect(await workshop().handle(component)).toEqual({ type: 12 });

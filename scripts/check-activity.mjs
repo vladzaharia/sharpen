@@ -10,6 +10,28 @@ export async function checkActivity(browser, origin, fixture, output) {
   const page = await context.newPage();
   const errors = [];
   const writes = [];
+  let operator = true;
+  const own = {
+    discord_id: "100000000000000010",
+    discord_name: "Operator",
+    person: { name: "Alex Skater", number: "87", team_override: "Ice Owls" },
+    team: null,
+    team_name: "Ice Owls",
+    registered_at: 1,
+    preferred_hollow: "radius-1_2",
+    current_hollow: "radius-1_2",
+    codes: [],
+    reservations: [],
+    used_hollows: [{ hollow_id: "radius-1_2", completed: 1 }],
+    history: [
+      {
+        created_at: 1893499200000,
+        hollow_id: "radius-1_2",
+        description: "Friday game",
+        cycles: 8,
+      },
+    ],
+  };
   page.on("pageerror", (error) => errors.push(error.message));
   await page.route(`${embedded}/**`, async (route) => {
     const request = route.request();
@@ -48,6 +70,24 @@ export async function checkActivity(browser, origin, fixture, output) {
           },
         });
       assert.equal(request.headers().authorization, "Bearer activity-session");
+      if (url.pathname === "/api/profile")
+        return route.fulfill({
+          json: {
+            profile: own,
+            operator,
+            guildId: "100000000000000009",
+            csrf: "activity-csrf",
+            hollows: fixture.hollows,
+            teams: [],
+          },
+        });
+      if (url.pathname === "/api/profile-action") {
+        assert.equal(request.headers()["x-csrf-token"], "activity-csrf");
+        const payload = request.postDataJSON();
+        writes.push(payload);
+        own.preferred_hollow = payload.preferredHollow;
+        return route.fulfill({ json: { saved: true } });
+      }
       if (url.pathname === "/api/servers")
         return route.fulfill({
           json: {
@@ -118,14 +158,17 @@ window.addEventListener('message', (event) => {
       .getByRole("button", { name: "Confirm sharpening", exact: true })
       .first()
       .click();
-    await frame.locator("#completion-hollow").selectOption("fire-3_8");
+    await frame.locator("#completion-hollow").selectOption("radius-5_8");
     await frame.locator("#completion-pairs").fill("2");
     await frame.locator("#completion-form button[type=submit]").click();
+    await frame
+      .locator('#hollow-change-dialog button[value="confirm"]')
+      .click();
     await frame
       .getByRole("status")
       .filter({ hasText: "Sharpening confirmed." })
       .waitFor();
-    assert.equal(writes.at(-1).actualHollow, "fire-3_8");
+    assert.equal(writes.at(-1).actualHollow, "radius-5_8");
     assert.equal(writes.at(-1).pairs, 2);
     await page.screenshot({
       path: `${output}/activity-dashboard.png`,
@@ -146,11 +189,79 @@ window.addEventListener('message', (event) => {
     await frame
       .getByRole("heading", { name: "Overview", exact: true })
       .waitFor();
+    await frame.getByRole("link", { name: "My Profile", exact: true }).click();
+    await frame
+      .locator("#person-card")
+      .getByText("Alex Skater", { exact: true })
+      .waitFor();
+    assert.equal(
+      await frame
+        .locator("#profile-history")
+        .getByText("Friday game", { exact: false })
+        .count(),
+      1,
+    );
+    await frame.locator("#edit-profile summary").click();
+    await frame.locator("#person-hollow").selectOption("radius-5_8");
+    const before = writes.length;
+    await frame
+      .getByRole("button", { name: "Save profile", exact: true })
+      .click();
+    await frame
+      .locator('#preference-confirmation button[value="cancel"]')
+      .click();
+    await frame
+      .locator('#profile-form button[type="submit"]:enabled')
+      .waitFor();
+    assert.equal(writes.length, before);
+    assert.equal(
+      await frame.locator("#person-hollow").inputValue(),
+      "radius-1_2",
+    );
+    await frame.locator("#person-hollow").selectOption("radius-5_8");
+    await frame
+      .getByRole("button", { name: "Save profile", exact: true })
+      .click();
+    await frame
+      .locator('#preference-confirmation button[value="confirm"]')
+      .click();
+    await frame
+      .getByRole("status")
+      .filter({ hasText: "Profile saved." })
+      .waitFor();
+    assert.equal(writes.at(-1).action, "profile-save");
+    assert.equal(writes.at(-1).preferredHollow, "radius-5_8");
+    assert.equal(await frame.locator("#preference-warning").isVisible(), true);
+    assert.equal(
+      await frame.locator("#person-current-hollow").inputValue(),
+      "radius-1_2",
+    );
+    await page.screenshot({
+      path: `${output}/activity-profile.png`,
+      fullPage: true,
+    });
+    operator = false;
+    const memberNavigation = page.waitForEvent("framenavigated", {
+      predicate: (f) => f.url().startsWith(`${embedded}/profile?`),
+    });
+    await frame.getByRole("link", { name: "Dashboard", exact: true }).click();
+    await memberNavigation;
+    await frame
+      .locator("#person-card")
+      .getByText("Alex Skater", { exact: true })
+      .waitFor();
+    assert.equal(await frame.locator("[data-operator]:visible").count(), 0);
+    assert.equal(await frame.locator("#profile-history").isVisible(), true);
+    await page.screenshot({
+      path: `${output}/activity-member-profile.png`,
+      fullPage: true,
+    });
     assert.deepEqual(errors, []);
     console.log(
-      "Activity: real SDK handshake, PKCE, server selection, and sharpening confirmation passed",
+      "Activity: real SDK handshake, PKCE, operator confirmation, own-profile editing, warnings, and member access passed",
     );
   } finally {
+    await page.unrouteAll({ behavior: "wait" });
     await context.close();
   }
 }

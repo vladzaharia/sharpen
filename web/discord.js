@@ -35,7 +35,9 @@ export async function prepareDiscord() {
         return;
       if (
         target.origin === location.origin &&
-        ["/", "/profiles", "/emojis"].includes(target.pathname)
+        ["/", "/profile", "/profiles", "/teams", "/emojis"].includes(
+          target.pathname,
+        )
       ) {
         // Preserve Discord's frame context when navigating between app pages.
         for (const [name, value] of new URLSearchParams(location.search))
