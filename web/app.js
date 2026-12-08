@@ -1,3 +1,6 @@
+import { apiFetch, isActivity, prepareDiscord } from "/discord.js";
+
+let activityGuild;
 let data;
 let page = "overview";
 let guildId = "";
@@ -27,7 +30,7 @@ function status(message, error = false) {
 function ring(hollow) {
   const wrapper = el("span", undefined, "ring");
   const image = el("img");
-  image.src = hollow.image;
+  image.src = isActivity ? `/hollow-images/${hollow.id}` : hollow.image;
   image.alt = "";
   image.width = 48;
   image.height = 48;
@@ -108,7 +111,11 @@ function renderServerPicker() {
   if (server) $("#server-fallback").replaceChildren(serverAvatar(server));
 }
 function openCompletion(session, booking) {
-  completing = { sessionId: session.id, slot: booking.slot };
+  completing = {
+    sessionId: session.id,
+    slot: booking.slot,
+    equipmentEpoch: data.equipment?.epoch ?? 0,
+  };
   const form = $("#completion-form");
   form.reset();
   $("#completion-error").textContent = "";
@@ -450,7 +457,7 @@ function render() {
     populateSelect(
       select,
       data.roles,
-      select.name === "organizerRoleId"
+      ["organizerRoleId", "bookingRoleId"].includes(select.name)
         ? "Every member"
         : select.name === "operatorRoleId"
           ? "Server managers"
@@ -458,6 +465,25 @@ function render() {
       select.value,
     );
   const settingsForm = $("#settings-form");
+  const members = data.equipment?.members ?? [guildId];
+  $("#pool-status").textContent =
+    members.length > 1 ? `Shared · ${members.length} servers` : "Own equipment";
+  const sources = servers.filter(
+    (server) => server.id !== guildId && server.manager !== false,
+  );
+  $("#pool-source").replaceChildren(
+    new Option("Choose equipment", ""),
+    new Option("Own equipment", "own"),
+    ...sources.map(
+      (server) => new Option(`Share with ${server.name}`, server.id),
+    ),
+  );
+  $("#pool-source").value =
+    members.length > 1
+      ? (sources.find((server) => members.includes(server.id))?.id ?? "")
+      : "own";
+  for (const control of $("#pool-form").elements)
+    control.disabled = !data.actor.admin;
   for (const [key, value] of Object.entries(data.settings)) {
     const input = settingsForm.elements.namedItem(key);
     if (input) input.value = value;
@@ -481,9 +507,9 @@ function showPage(next) {
     else nav.removeAttribute("aria-current");
   }
 }
-async function load() {
+async function load(retry = true) {
   if (!serversLoaded) {
-    const response = await fetch("/api/servers", { cache: "no-store" });
+    const response = await apiFetch("/api/servers", { cache: "no-store" });
     if (response.status === 401) return;
     const result = await response.json();
     if (!response.ok)
@@ -501,16 +527,22 @@ async function load() {
       saved = localStorage.getItem("sharpen-server");
     } catch {}
     guildId =
+      result.servers.find((server) => server.id === activityGuild)?.id ??
       result.servers.find((server) => server.id === saved)?.id ??
       result.servers[0].id;
     renderServerPicker();
     serversLoaded = true;
   }
-  const response = await fetch("/api/dashboard", {
+  const response = await apiFetch("/api/dashboard", {
     cache: "no-store",
     headers: { "X-Sharpen-Guild": guildId },
   });
   if (response.status === 401 || response.status === 403) {
+    if (retry) {
+      serversLoaded = false;
+      activityGuild = null;
+      return load(false);
+    }
     $("#login").hidden = false;
     $("#dashboard").hidden = true;
     return;
@@ -521,7 +553,7 @@ async function load() {
   render();
 }
 async function mutate(payload) {
-  const response = await fetch("/api/action", {
+  const response = await apiFetch("/api/action", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -610,6 +642,15 @@ handleForm(
   "Service panel queued for posting and pinning.",
 );
 handleForm(
+  "#pool-form",
+  (values) =>
+    mutate({
+      action: "equipment-pool",
+      sourceGuildId: values.get("sourceGuildId"),
+    }),
+  "Equipment pool saved.",
+);
+handleForm(
   "#settings-form",
   (f) => {
     const settings = Object.fromEntries(f);
@@ -692,7 +733,7 @@ $("#logout").addEventListener("click", (event) =>
   runButton(
     event.currentTarget,
     async () => {
-      const response = await fetch("/api/logout", {
+      const response = await apiFetch("/api/logout", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -734,7 +775,12 @@ $("#export").addEventListener("click", () => {
   a.click();
   URL.revokeObjectURL(href);
 });
-load().catch((error) => status(error.message, true));
+prepareDiscord()
+  .then((hint) => {
+    activityGuild = hint;
+    return load();
+  })
+  .catch((error) => status(error.message, true));
 
 $("#completion-cancel").addEventListener("click", () =>
   $("#completion-dialog").close(),

@@ -1,3 +1,8 @@
+import { prepareDiscord } from "/discord.js";
+
+prepareDiscord().catch((error) => {
+  document.querySelector("#status").textContent = error.message;
+});
 const grid = document.querySelector("#emoji-grid");
 const search = document.querySelector("#emoji-search");
 const group = document.querySelector("#emoji-group");

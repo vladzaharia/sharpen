@@ -6,11 +6,18 @@ export default defineConfig({
     domains: ["sharpen.vlad.gg"],
     entrypoint: "./src/index.ts",
     compatibilityDate: "2026-12-07",
-    exports: { Workshop: exports.durableObject({ storage: "sqlite" }) },
+    exports: {
+      Workshop: exports.durableObject({ storage: "sqlite" }),
+      EquipmentPool: exports.durableObject({ storage: "sqlite" }),
+    },
     env: {
       WORKSHOPS: bindings.durableObject({
         worker: "sharpen",
         exportName: "Workshop",
+      }),
+      EQUIPMENT_POOLS: bindings.durableObject({
+        worker: "sharpen",
+        exportName: "EquipmentPool",
       }),
       DISCORD_APPLICATION_ID: bindings.secret(),
       DISCORD_PUBLIC_KEY: bindings.secret(),

@@ -12,6 +12,7 @@ import { type Message, type MessageRows, noMentions } from "./protocol";
 export const COMPONENTS_V2 = 1 << 15;
 export type MessageImage = { url: string; description: string };
 function titleEmoji(title: string): EmojiName {
+  if (/pool/i.test(title)) return "pool";
   if (/not sharpened|skipped/i.test(title)) return "skipped";
   if (/unable|denied|expired|unavailable/i.test(title)) return "denied";
   if (/cancel|withdraw/i.test(title)) return "cancel";

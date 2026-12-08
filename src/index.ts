@@ -1,25 +1,32 @@
 import icon from "../assets/icon.svg?raw";
 import stylesheet from "../web/app.css?raw";
 import app from "../web/app.js?raw";
+import discordScript from "../web/discord.js?raw";
 import emojiPage from "../web/emojis.html?raw";
 import emojiScript from "../web/emojis.js?raw";
+import activity from "../web/generated/activity.js?raw";
 import html from "../web/index.html?raw";
 import privacy from "../web/privacy.html?raw";
 import terms from "../web/terms.html?raw";
 import {
+  activityLogin,
   authenticate,
   authRoute,
   loginSession,
   managedServers,
   validCsrf,
+  validOrigin,
 } from "./auth";
 import { discordRequest, verifyDiscordRequest } from "./discord";
 import { modalValue, privateReply } from "./discord-ui";
 import { emojiCatalogue, emojiFile } from "./emoji-gallery";
 import type { Env } from "./env";
+import { connectEquipment } from "./equipment-controls";
+import { HOLLOW_CATALOG, hollowImage } from "./hollows";
 import { InputError } from "./model";
 import { isInteraction, isSnowflake } from "./protocol";
 
+export { EquipmentPool } from "./equipment";
 export { Workshop } from "./workshop";
 
 const security = {
@@ -56,6 +63,53 @@ async function bodyText(request: Request, limit = 65536): Promise<string> {
 }
 async function route(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
+  if (url.pathname === "/auth/activity") {
+    if (request.method !== "POST")
+      return new Response("Method not allowed", { status: 405 });
+    if (
+      !validOrigin(request, env) ||
+      !request.headers.get("Content-Type")?.startsWith("application/json")
+    )
+      return Response.json(
+        { error: "Invalid request origin." },
+        { status: 403 },
+      );
+    let payload: unknown;
+    try {
+      payload = JSON.parse(await bodyText(request, 8192));
+    } catch {
+      return Response.json(
+        { error: "Invalid authorization request." },
+        { status: 400 },
+      );
+    }
+    return activityLogin(payload, env);
+  }
+  if (url.pathname === "/api/config" && request.method === "GET")
+    return Response.json({ applicationId: env.DISCORD_APPLICATION_ID });
+  if (
+    ["/activity.js", "/discord.js"].includes(url.pathname) &&
+    request.method === "GET"
+  )
+    return new Response(
+      url.pathname === "/activity.js" ? activity : discordScript,
+      { headers: { "Content-Type": "text/javascript; charset=utf-8" } },
+    );
+  if (url.pathname.startsWith("/hollow-images/") && request.method === "GET") {
+    const hollow = HOLLOW_CATALOG.find(
+      (item) => `/hollow-images/${item.id}` === url.pathname,
+    );
+    if (!hollow) return new Response("Not found", { status: 404 });
+    const response = await fetch(hollowImage(hollow.id), {
+      signal: AbortSignal.timeout(5000),
+    });
+    return new Response(response.body, {
+      status: response.status,
+      headers: {
+        "Content-Type": response.headers.get("Content-Type") || "image/png",
+      },
+    });
+  }
   const guildIcon =
     /^\/guild-icons\/(\d{17,20})\/((?:a_)?[a-f\d]{32})\.png$/.exec(
       url.pathname,
@@ -103,7 +157,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     return Response.json({
       status: configured ? "ok" : "setup_required",
       service: "sharpen",
-      version: "0.4.0",
+      version: "0.5.0",
     });
   if (url.pathname === "/" && request.method === "GET")
     return new Response(html, {
@@ -150,7 +204,7 @@ async function route(request: Request, env: Env): Promise<Response> {
         { status: 403 },
       );
     if (request.method === "GET" && url.pathname === "/api/dashboard") {
-      const dashboard = await workshop.dashboard(auth.actor);
+      const dashboard = await workshop.dashboard(auth.actor, guildId);
       const [channels, roles] = await Promise.all([
         discordRequest<{ id: string; name: string; type: number }[]>(
           "GET",
@@ -181,7 +235,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     if (request.method !== "POST")
       return Response.json({ error: "Method not allowed." }, { status: 405 });
     if (
-      request.headers.get("Origin") !== url.origin ||
+      !validOrigin(request, env) ||
       !(await validCsrf(request, auth.csrf)) ||
       !request.headers.get("Content-Type")?.startsWith("application/json")
     )
@@ -209,6 +263,16 @@ async function route(request: Request, env: Env): Promise<Response> {
     }
     if (!payload || typeof payload !== "object" || Array.isArray(payload))
       return Response.json({ error: "Invalid request." }, { status: 400 });
+    if (payload.action === "equipment-pool")
+      return Response.json(
+        await connectEquipment(
+          auth.actor,
+          guildId,
+          payload.sourceGuildId,
+          env,
+          payload.requestId,
+        ),
+      );
     const destination =
       payload.action === "settings"
         ? (payload.settings as Record<string, unknown> | undefined)
@@ -299,10 +363,23 @@ async function route(request: Request, env: Env): Promise<Response> {
       );
   }
   try {
+    if (
+      interaction.type === 3 &&
+      /^sharpen:equipment(?::\d{1,3}|-select)?$/.test(
+        interaction.data?.custom_id ?? "",
+      )
+    )
+      return Response.json(
+        await env.WORKSHOPS.getByName(interaction.guild_id).deferEquipment(
+          interaction,
+        ),
+      );
     return Response.json(
       await env.WORKSHOPS.getByName(interaction.guild_id).handle(interaction),
     );
-  } catch {
+  } catch (error) {
+    if (error instanceof Error && error.name === "InputError")
+      return Response.json(privateReply(error.message));
     console.error(JSON.stringify({ event: "interaction_failed" }));
     return Response.json(
       privateReply("Couldn’t complete that request. Please try again."),
@@ -337,6 +414,14 @@ export default {
     const secured = new Response(head ? null : response.body, response);
     for (const [name, value] of Object.entries(security))
       secured.headers.set(name, value);
+    if (["/", "/profiles", "/emojis"].includes(new URL(request.url).pathname))
+      secured.headers.set(
+        "Content-Security-Policy",
+        security["Content-Security-Policy"].replace(
+          "frame-ancestors 'none'",
+          "frame-ancestors 'self' https://discord.com https://ptb.discord.com https://canary.discord.com https://discordapp.com https://ptb.discordapp.com https://canary.discordapp.com",
+        ),
+      );
     return secured;
   },
 } satisfies ExportedHandler<Env>;
