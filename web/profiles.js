@@ -208,7 +208,7 @@ async function loadProfile(id, code) {
     currentProfile.reservations.map((r) =>
       record(
         `${when(r.starts_at)} · ${r.description}`,
-        `${hollow(r.hollow_id)}${r.actual_hollow_id && r.actual_hollow_id !== r.hollow_id ? ` → ${hollow(r.actual_hollow_id)}` : ""} · ${r.outcome === "not-sharpened" ? "Not sharpened" : r.completed_at ? "Complete" : r.cancelled ? "Cancelled" : r.starts_at < Date.now() / 1000 ? "Past" : "Reserved"}`,
+        `${hollow(r.hollow_id)}${r.actual_hollow_id && r.actual_hollow_id !== r.hollow_id ? ` → ${hollow(r.actual_hollow_id)}` : ""}${r.hollow_change && !r.completed_at ? " · Hollow change · 10 passes" : ""} · ${r.outcome === "not-sharpened" ? "Not sharpened" : r.completed_at ? "Complete" : r.cancelled ? "Cancelled" : r.starts_at < Date.now() / 1000 ? "Past" : "Reserved"}`,
       ),
     ),
   );
