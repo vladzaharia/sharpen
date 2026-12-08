@@ -1,0 +1,268 @@
+import { EmbedBuilder } from "@discordjs/builders";
+import { Temporal } from "@js-temporal/polyfill";
+import { hollowLabel } from "./hollows";
+import {
+  type Interaction,
+  isSnowflake,
+  type Message,
+  noMentions,
+} from "./protocol";
+
+export const SLOT_SECONDS = 5 * 60;
+export const DEFAULT_TIMEZONE = "America/Los_Angeles";
+
+export interface SessionConfig {
+  id: string;
+  guildId: string;
+  channelId: string;
+  creatorId: string;
+  description: string;
+  startsAt: number;
+  capacity: number;
+  priorityRoleId: string | null;
+  publicAt: number | null;
+  slotMinutes?: number;
+  bookingCloseAt?: number;
+  cancellationCloseAt?: number;
+  publishAt?: number;
+  cancelled?: boolean;
+}
+
+export type Reservation = {
+  slot: number;
+  user_id: string;
+  hollow_id?: string;
+  completed_at?: number | null;
+};
+
+export interface Delivery {
+  id: string;
+  applicationId: string;
+  token: string;
+}
+
+export interface BookingAction extends Delivery {
+  action: "reserve" | "cancel";
+  guildId: string;
+  channelId: string;
+  userId: string;
+  roles: string[];
+}
+
+export class InputError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "InputError";
+  }
+}
+
+export function parseLocalTime(
+  input: string,
+  timezone = DEFAULT_TIMEZONE,
+): number {
+  if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(input)) {
+    throw new InputError(
+      "Use YYYY-MM-DD for the date and HH:mm (24-hour time) for the time.",
+    );
+  }
+  try {
+    const time = Temporal.ZonedDateTime.from(
+      `${input.replace(" ", "T")}[${timezone}]`,
+      {
+        disambiguation: "reject",
+        overflow: "reject",
+      },
+    );
+    return Math.floor(time.epochMilliseconds / 1000);
+  } catch {
+    throw new InputError(
+      "That date or time is invalid or ambiguous during the daylight-saving change. Choose another time.",
+    );
+  }
+}
+
+export function canCreate(
+  interaction: Interaction,
+  organizerRole?: string,
+): boolean {
+  if (!interaction.member) return false;
+  if (!organizerRole) return true;
+  const permissions = interaction.member.permissions ?? "0";
+  const administrator =
+    /^\d+$/.test(permissions) && (BigInt(permissions) & 8n) !== 0n;
+  return administrator || interaction.member.roles.includes(organizerRole);
+}
+
+export function parseSession(
+  interaction: Interaction,
+  now: number,
+  timezone?: string,
+): SessionConfig {
+  if (!interaction.guild_id || !interaction.channel_id || !interaction.member) {
+    throw new InputError("Use /sharpen in a server channel.");
+  }
+  const options = interaction.data?.options;
+  if (
+    !Array.isArray(options) ||
+    options.some((option) => !option || typeof option.name !== "string")
+  ) {
+    throw new InputError(
+      "Provide a date, time, description, and number of slots.",
+    );
+  }
+  const values = new Map(options.map((option) => [option.name, option.value]));
+  const date = values.get("date");
+  const time = values.get("time");
+  const description = values.get("description");
+  const capacity = values.get("slots");
+  if (
+    typeof date !== "string" ||
+    typeof time !== "string" ||
+    typeof description !== "string"
+  ) {
+    throw new InputError(
+      "Provide a date, time, description, and number of slots.",
+    );
+  }
+  if (!description.trim() || description.length > 200) {
+    throw new InputError("Keep the description between 1 and 200 characters.");
+  }
+  if (
+    typeof capacity !== "number" ||
+    !Number.isInteger(capacity) ||
+    capacity < 1 ||
+    capacity > 20
+  ) {
+    throw new InputError("Choose between 1 and 20 slots.");
+  }
+  const startsAt = parseLocalTime(`${date} ${time}`, timezone);
+  if (startsAt <= now)
+    throw new InputError("Choose a sharpening time in the future.");
+  const priorityRoleId = values.get("priority_role") ?? null;
+  const publicInput = values.get("public_at") ?? null;
+  if ((priorityRoleId === null) !== (publicInput === null)) {
+    throw new InputError(
+      "Set priority_role and public_at together, or leave both empty.",
+    );
+  }
+  if (priorityRoleId !== null && !isSnowflake(priorityRoleId)) {
+    throw new InputError("Choose a valid Discord role for priority booking.");
+  }
+  if (publicInput !== null && typeof publicInput !== "string") {
+    throw new InputError("Use YYYY-MM-DD HH:mm for public_at.");
+  }
+  const publicAt =
+    publicInput === null ? null : parseLocalTime(publicInput, timezone);
+  if (publicAt !== null && (publicAt <= now || publicAt >= startsAt)) {
+    throw new InputError(
+      "public_at must be in the future and before sharpening starts.",
+    );
+  }
+  return {
+    id: interaction.id,
+    guildId: interaction.guild_id,
+    channelId: interaction.channel_id,
+    creatorId: interaction.member.user.id,
+    description: description.trim(),
+    startsAt,
+    capacity,
+    priorityRoleId,
+    publicAt,
+  };
+}
+
+export function phase(
+  config: SessionConfig,
+  now: number,
+): "closed" | "priority" | "open" {
+  if (config.cancelled || now >= (config.bookingCloseAt ?? config.startsAt))
+    return "closed";
+  if (
+    config.priorityRoleId &&
+    config.publicAt !== null &&
+    now < config.publicAt
+  )
+    return "priority";
+  return "open";
+}
+
+export function cancelButton(
+  sessionId: string,
+): NonNullable<Message["components"]> {
+  return [
+    {
+      type: 1,
+      components: [
+        {
+          type: 2,
+          style: 2,
+          label: "Cancel Reservation",
+          custom_id: `sharpen:cancel:${sessionId}`,
+        },
+      ],
+    },
+  ];
+}
+
+export function renderSession(
+  config: SessionConfig,
+  reservations: Reservation[],
+  now: number,
+): Message {
+  const status = phase(config, now);
+  const free = config.capacity - reservations.length;
+  const description = config.description.replace(/[\\`*_~|<>]/g, "\\$&");
+  const rows = Array.from({ length: config.capacity }, (_, index) => {
+    const reservation = reservations.find((entry) => entry.slot === index);
+    return `${index + 1}. <t:${config.startsAt + index * (config.slotMinutes ?? 5) * 60}:t> · ${reservation ? `<@${reservation.user_id}> · ${hollowLabel(reservation.hollow_id ?? "radius-1_2")}${reservation.completed_at ? " ✓" : ""}` : "Available"}`;
+  });
+  const fields = [{ name: "Slots", value: rows.slice(0, 10).join("\n") }];
+  if (rows.length > 10)
+    fields.push({ name: "Slots 11–20", value: rows.slice(10).join("\n") });
+  if (status === "priority")
+    fields.push({
+      name: "Priority booking",
+      value: `<@&${config.priorityRoleId}> until <t:${config.publicAt}:F>`,
+    });
+  return {
+    embeds: [
+      new EmbedBuilder({
+        title: "Skate sharpening",
+        description: `${description}\n<t:${config.startsAt}:F>\n**${config.cancelled ? "Session cancelled" : status === "closed" ? "Bookings closed" : `${free} of ${config.capacity} slots available`}**`,
+        color: status === "closed" ? 0x747f8d : 0x2b9e75,
+        fields,
+      }).toJSON() as NonNullable<Message["embeds"]>[number],
+    ],
+    components: [
+      {
+        type: 1,
+        components: [
+          {
+            type: 2,
+            style: 1,
+            label: "Reserve Slot",
+            custom_id: `sharpen:reserve:${config.id}`,
+            disabled: status === "closed" || free === 0,
+          },
+          {
+            type: 2,
+            style: 2,
+            label: "Cancel Reservation",
+            custom_id: `sharpen:cancel:${config.id}`,
+            disabled:
+              Boolean(config.cancelled) ||
+              now >= (config.cancellationCloseAt ?? config.startsAt) ||
+              reservations.every((r) => Boolean(r.completed_at)),
+          },
+          {
+            type: 2,
+            style: 2,
+            label: "Manage Session",
+            custom_id: `sharpen:manage:${config.id}`,
+          },
+        ],
+      },
+    ],
+    allowed_mentions: noMentions,
+  };
+}

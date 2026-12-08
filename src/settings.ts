@@ -1,0 +1,74 @@
+import { InputError } from "./model";
+import { isSnowflake } from "./protocol";
+
+export const DEFAULT_SETTINGS = {
+  organizerRoleId: "",
+  operatorRoleId: "",
+  priorityRoleId: "",
+  announcementChannelId: "",
+  slotMinutes: 5,
+  maxSlots: 20,
+  announcementDaysBefore: 3,
+  bookingCloseMinutes: 0,
+  cancellationCloseMinutes: 0,
+  cyclesPerBlade: 4,
+  lowRingPercent: 20,
+};
+export type Settings = typeof DEFAULT_SETTINGS;
+export type Actor = {
+  id: string;
+  name: string;
+  roles: string[];
+  permissions: string;
+};
+
+export function isAdmin(actor: Actor): boolean {
+  return (
+    /^\d+$/.test(actor.permissions) && (BigInt(actor.permissions) & 40n) !== 0n
+  );
+}
+export function isOperator(actor: Actor, settings: Settings): boolean {
+  return (
+    isAdmin(actor) ||
+    Boolean(
+      settings.operatorRoleId && actor.roles.includes(settings.operatorRoleId),
+    )
+  );
+}
+export function validateSettings(input: unknown): Settings {
+  if (!input || typeof input !== "object")
+    throw new InputError("Invalid settings.");
+  const settings = { ...DEFAULT_SETTINGS };
+  for (const key of [
+    "organizerRoleId",
+    "operatorRoleId",
+    "priorityRoleId",
+    "announcementChannelId",
+  ] as const) {
+    const value = (input as Record<string, unknown>)[key] ?? "";
+    if (typeof value !== "string" || (value !== "" && !isSnowflake(value)))
+      throw new InputError(`Invalid ${key}.`);
+    settings[key] = value;
+  }
+  for (const [key, min, max] of [
+    ["slotMinutes", 1, 30],
+    ["maxSlots", 1, 20],
+    ["announcementDaysBefore", 0, 60],
+    ["bookingCloseMinutes", 0, 1440],
+    ["cancellationCloseMinutes", 0, 1440],
+    ["cyclesPerBlade", 1, 20],
+    ["lowRingPercent", 0, 50],
+  ] as const) {
+    const value =
+      (input as Record<string, unknown>)[key] ?? DEFAULT_SETTINGS[key];
+    if (
+      typeof value !== "number" ||
+      !Number.isInteger(value) ||
+      value < min ||
+      value > max
+    )
+      throw new InputError(`Invalid ${key}: choose ${min}–${max}.`);
+    settings[key] = value;
+  }
+  return settings;
+}

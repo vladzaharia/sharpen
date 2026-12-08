@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+import { commands } from "../src/commands";
+import { HOLLOW_CATALOG, INITIAL_HOLLOWS } from "../src/hollows";
+import { parseLocalTime, parseSession, renderSession } from "../src/model";
+import { creation } from "./helpers";
+
+describe("Pacific times and Discord contracts", () => {
+  it("interprets winter and summer times using Pacific daylight-saving rules", () => {
+    expect(parseLocalTime("2030-01-08 18:00")).toBe(
+      Date.parse("2030-01-09T02:00:00Z") / 1000,
+    );
+    expect(parseLocalTime("2030-07-08 18:00")).toBe(
+      Date.parse("2030-07-09T01:00:00Z") / 1000,
+    );
+    expect(() => parseLocalTime("2030-03-10 02:30")).toThrow();
+    expect(() => parseLocalTime("2030-11-03 01:30")).toThrow();
+    expect(() => parseLocalTime("2030-02-30 18:00")).toThrow();
+  });
+  it("has every verified finishing hollow and the four owned rings", () => {
+    expect(HOLLOW_CATALOG).toHaveLength(21);
+    expect(HOLLOW_CATALOG.filter((h) => h.kind === "FIRE")).toHaveLength(4);
+    expect(
+      INITIAL_HOLLOWS.map(
+        (id) => HOLLOW_CATALOG.find((h) => h.id === id)?.label,
+      ),
+    ).toEqual(['3/8" FIRE', '1/2"', '1/2" FIRE', '5/8"']);
+  });
+  it("validates priority settings together and bounds session capacity", () => {
+    const now = Date.now() / 1000;
+    expect(() => parseSession(creation(21), now)).toThrow();
+    expect(() =>
+      parseSession(
+        creation(3, [
+          { name: "priority_role", type: 8, value: "100000000000000099" },
+        ]),
+        now,
+      ),
+    ).toThrow(/together/);
+  });
+  it("keeps the largest roster inside Discord embed limits", () => {
+    const config = parseSession(creation(20), Date.now() / 1000);
+    const message = renderSession(
+      config,
+      Array.from({ length: 20 }, (_, slot) => ({
+        slot,
+        user_id: "100000000000000004",
+        hollow_id: "radius-1-3_4",
+      })),
+      Date.now() / 1000,
+    );
+    for (const embed of message.embeds ?? [])
+      for (const field of embed.fields)
+        expect(field.value.length).toBeLessThanOrEqual(1024);
+    expect(message.components?.[0]?.components[0]?.disabled).toBe(true);
+    expect(commands.map((c) => c.name)).toEqual([
+      "sharpen",
+      "sharpen-panel",
+      "hollow-request",
+      "hollows",
+      "sharpen-settings",
+    ]);
+  });
+});

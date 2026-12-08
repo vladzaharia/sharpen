@@ -1,0 +1,68 @@
+# Sharpen
+
+Discord bookings for a Sparx 3, with a small operator dashboard on Cloudflare Workers.
+
+## Booking a sharpening
+
+```text
+/sharpen date:2027-01-08 time:18:00 description:Friday game slots:5
+```
+
+Times are entered in **America/Los_Angeles**. Discord displays appointment timestamps in each viewer’s timezone. Each reservation receives the earliest available five-minute slot. Cancelling frees that exact slot; other appointments stay put.
+
+The session post contains **Reserve Slot**, **Cancel Reservation**, and **Manage Session** buttons. Reserve Slot opens a native Discord modal with the currently available hollows. Submitting the modal reserves one slot. Only the person who booked can cancel their reservation. The creator, server managers, and configured operators can cancel a session; only managers and operators can mark a sharpening complete.
+
+Bookings and cancellations close at the start by default. Deadlines and slot duration can be configured for new sessions. Completed sharpenings cannot be cancelled.
+
+## Scheduling
+
+The dashboard supports single sessions, weekly sessions, and importing a game schedule. Announcements post **three days before sharpening** by default. Each scheduled session has a configurable destination channel and announcement lead time. Pending posts and retries survive restarts.
+
+The slash command can also schedule an announcement:
+
+```text
+/sharpen date:2027-01-08 time:18:00 description:Friday game slots:5 post_days_before:3
+```
+
+Without `post_days_before`, the command posts immediately. A lead time of zero also posts immediately. If the chosen announcement time is already past, the announcement queues immediately. Sessions that have already started are never announced late.
+
+## Hollows and requests
+
+Initially available: **3/8″ FIRE, 1/2″, 1/2″ FIRE, and 5/8″**.
+
+The catalogue contains 17 radius hollows and four FIRE hollows from Sparx’s [current radius-ring variants](https://sparxhockey.com/products/1-2-radius-ring) and [FIRE-ring variants](https://sparxhockey.com/products/3-8-fire-ring):
+
+- Radius: 1/4″, 5/16″, 3/8″, 7/16″, 1/2″, 9/16″, 5/8″, 11/16″, 3/4″, 13/16″, 7/8″, 15/16″, 1″, 1-1/8″, 1-1/4″, 1-1/2″, 1-3/4″.
+- FIRE: 3/8″, 1/2″, 5/8″, 3/4″.
+
+FLAT is a preparation ring and is excluded from finishing-hollow bookings. Ring thumbnails come from Sparx’s product images and include the original FIRE branding. This service is independent of Sparx Hockey.
+
+`/sharpen-panel` posts and pins a permanent service panel with **Request a Hollow**, **Available Hollows**, and **My Requests**. The bot needs Pin Messages permission. `/hollow-request` opens the request form anytime. Each member has one request per hollow; resubmitting updates their note. Requests do not reserve appointments or change inventory.
+
+`/hollows list` shows availability and recorded usage. Operators can use `/hollows configure`, `/hollows requests`, and `/hollows log`. Availability is also configurable in the dashboard.
+
+The hollow screen leads with the rings you own. Availability controls group Sparx’s [six most popular hollows](https://help.sparxhockey.com/en-US/which-grinding-ring-is-right-for-me-469519) first; other radius and FIRE hollows stay collapsed.
+
+Ring life uses a **320-cycle budget**, derived from the Sparx 3 manual’s maintenance figures: four Radius or FIRE rings equal 1,280 cycles. A cycle goes out and back along one blade. Four cycles per blade consume eight per pair, giving an estimated 40 pairs per fresh ring. Actual cycle counts can be entered when completing a booking or logging manual work; the default is configurable. See the [Sparx 3 manual](https://cdn.shopify.com/s/files/1/0932/7770/files/Sparx_2025_ES300_Manual_Final_082825.pdf?v=1756397333), pages 16 and 27.
+
+Marking a booking complete records the sharpening and cycles exactly once. Reservations and cancellations consume no ring life. **Replace ring** resets the current ring, archives its usage, and preserves lifetime statistics. **Set remaining** reconciles an already-used ring. An empty ring is omitted from new booking choices until replaced or reconciled. Remaining life is a manual estimate; the bot does not read the sharpener or the ring’s microchip.
+
+## Permissions and dashboard
+
+All members may create sessions by default. Server managers can restrict creation to an organizer role using `/sharpen-settings` or the dashboard. An independent operator role controls equipment, scheduling, and dashboard access. Only server managers may change permission settings.
+
+Set `priority_role` and `public_at` together on a session to offer early access to a team. Other members can reserve after `public_at`; confirmed reservations are never displaced. A default priority role can be configured. Priority is checked again when the booking modal is submitted.
+
+The dashboard uses Discord OAuth with S256 PKCE, signed secure cookies, current guild membership checks, and CSRF protection. It shows reservation and cancellation totals, completed sharpenings, usage by hollow, statistics by person, requested hollows, and scheduled posts. Statistics are cumulative. Person totals can be exported as CSV.
+
+## Implementation
+
+TypeScript, Discord.js builders, native Discord HTTP interactions, and a SQLite-backed Durable Object per Discord server. Reservations, usage, requests, and schedules share one transactional store per server. No Gateway connection or privileged message-content intent is needed.
+
+Discord messages and confirmations are delivered from a persistent queue. Capacity checks, booking, cancellation, and completion happen in transactions before confirmation. Public posts are updated serially, with persisted retry times for rate limits and failures.
+
+Node 24 or later is required. The package scripts cover environment preparation, command registration, local development, lint, types, runtime tests, browser checks, build, and deployment. Deployment uploads `.env` values as Worker secrets without printing them. `.env` is ignored by Git.
+
+Required connection values are `DISCORD_APPLICATION_ID`, `DISCORD_PUBLIC_KEY`, `DISCORD_BOT_TOKEN`, and `DISCORD_GUILD_ID`. Environment preparation generates `SESSION_SECRET` locally. The Discord application needs the deployed `/interactions` URL and `/auth/callback` redirect URL.
+
+Operational setup and deployment instructions for the owner live in the `sharpen` project runbooks in `~/kb`.

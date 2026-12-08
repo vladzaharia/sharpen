@@ -1,0 +1,102 @@
+import { runInDurableObject } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import type { Interaction } from "../src/protocol";
+import type { Actor } from "../src/settings";
+import type { Workshop } from "../src/workshop";
+
+export const guildId = "100000000000000002";
+export const channelId = "100000000000000003";
+export const userId = "100000000000000004";
+let sequence = 1000n;
+export const nextId = () => (100000000000000000n + sequence++).toString();
+export function interaction(overrides: Partial<Interaction> = {}): Interaction {
+  return {
+    id: nextId(),
+    application_id: "100000000000000001",
+    token: "test-token",
+    type: 2,
+    guild_id: guildId,
+    channel_id: channelId,
+    member: {
+      user: { id: userId, username: "Skater" },
+      roles: [],
+      permissions: "0",
+    },
+    ...overrides,
+  };
+}
+export function creation(
+  slots = 3,
+  extras: NonNullable<Interaction["data"]>["options"] = [],
+) {
+  return interaction({
+    data: {
+      name: "sharpen",
+      options: [
+        { name: "date", type: 3, value: "2030-01-08" },
+        { name: "time", type: 3, value: "18:00" },
+        { name: "description", type: 3, value: "Friday game" },
+        { name: "slots", type: 4, value: slots },
+        ...(extras ?? []),
+      ],
+    },
+  });
+}
+export function action(
+  id: string,
+  kind: string,
+  actor = userId,
+  hollow = "radius-1_2",
+): Interaction {
+  return interaction({
+    type: kind === "book" ? 5 : 3,
+    member: {
+      user: { id: actor, username: `Skater ${actor.slice(-3)}` },
+      roles: [],
+      permissions: "0",
+    },
+    data: {
+      custom_id: `sharpen:${kind}:${id}`,
+      components: [
+        {
+          type: 18,
+          component: { type: 3, custom_id: "hollow", values: [hollow] },
+        },
+      ],
+    },
+  });
+}
+function getByName(name: string) {
+  const stub = env.WORKSHOPS.getByName(name);
+  return stub as typeof stub &
+    Pick<
+      DurableObjectStub<Workshop>,
+      "handle" | "dashboard" | "mutate" | "authorized"
+    >;
+}
+export const namespace = () => ({ getByName });
+export const workshop = () => getByName(guildId);
+export const admin: Actor = {
+  id: userId,
+  name: "Operator",
+  roles: [],
+  permissions: "32",
+};
+export async function reservations(id: string) {
+  return runInDurableObject(workshop(), (_instance, state) =>
+    state.storage.sql
+      .exec<{
+        slot: number;
+        user_id: string;
+        hollow_id: string;
+        completed_at: number | null;
+      }>("SELECT * FROM reservations WHERE session_id = ? ORDER BY slot", id)
+      .toArray(),
+  );
+}
+export async function due() {
+  await runInDurableObject(workshop(), (_instance, state) => {
+    state.storage.sql.exec("UPDATE posts SET next_attempt = 0");
+    state.storage.sql.exec("UPDATE replies SET next_attempt = 0");
+  });
+}

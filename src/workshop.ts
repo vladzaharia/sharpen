@@ -1,0 +1,1397 @@
+import { DurableObject } from "cloudflare:workers";
+import { DiscordError, discordRequest } from "./discord";
+import {
+  completionModal,
+  hollowModal,
+  managementMessage,
+  modalValue,
+  privateMessage,
+  renderPanel,
+  richMessage,
+  textMessage,
+} from "./discord-ui";
+import type { Env } from "./env";
+import {
+  bookable,
+  COMMON_HOLLOWS,
+  HOLLOW_CATALOG,
+  type HollowStock,
+  hollowImage,
+  hollowLabel,
+  INITIAL_HOLLOWS,
+  RING_CYCLE_CAPACITY,
+} from "./hollows";
+import {
+  cancelButton,
+  InputError,
+  parseSession,
+  phase,
+  type Reservation,
+  renderSession,
+  type SessionConfig,
+} from "./model";
+import {
+  type CommandOption,
+  type Interaction,
+  isSnowflake,
+  type Message,
+  privateReply,
+} from "./protocol";
+import {
+  type Actor,
+  DEFAULT_SETTINGS,
+  isAdmin,
+  isOperator,
+  type Settings,
+  validateSettings,
+} from "./settings";
+
+type Post = {
+  id: string;
+  kind: string;
+  channel_id: string;
+  message_id: string | null;
+  original: string | null;
+  expires_at: number;
+  publish_at: number;
+  revision: number;
+  published_revision: number;
+  published_phase: string;
+  next_attempt: number;
+  attempts: number;
+  active: number;
+  pin: number;
+};
+type PendingReply = {
+  id: string;
+  application_id: string;
+  token: string;
+  response: string;
+  expires_at: number;
+  next_attempt: number;
+  attempts: number;
+};
+type Event = {
+  kind: string;
+  session_id: string;
+  user_id: string;
+  hollow_id: string;
+  created_at: number;
+};
+type RequestRow = {
+  user_id: string;
+  hollow_id: string;
+  note: string;
+  created_at: number;
+  name: string;
+};
+const deferredPrivate = { type: 5, data: { flags: 64 } };
+const TOKEN_MS = 14 * 60 * 1000;
+
+export class Workshop extends DurableObject<Env> {
+  private flushing: Promise<void> | undefined;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    ctx.blockConcurrencyWhile(async () => {
+      ctx.storage.sql.exec(`
+        CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, config TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS reservations (
+          session_id TEXT NOT NULL, slot INTEGER NOT NULL CHECK (slot >= 0 AND slot < 20),
+          user_id TEXT NOT NULL, hollow_id TEXT NOT NULL, completed_at INTEGER,
+          PRIMARY KEY (session_id, slot), UNIQUE (session_id, user_id)
+        );
+        CREATE TABLE IF NOT EXISTS hollows (id TEXT PRIMARY KEY, enabled INTEGER NOT NULL, uses INTEGER NOT NULL DEFAULT 0 CHECK (uses >= 0));
+        CREATE TABLE IF NOT EXISTS requests (user_id TEXT, hollow_id TEXT, note TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (user_id, hollow_id));
+        CREATE TABLE IF NOT EXISTS members (id TEXT PRIMARY KEY, name TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, session_id TEXT NOT NULL, user_id TEXT NOT NULL, hollow_id TEXT NOT NULL, created_at INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS usage_log (id TEXT PRIMARY KEY, hollow_id TEXT NOT NULL, uses INTEGER NOT NULL, actor_id TEXT NOT NULL, created_at INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS ring_history (hollow_id TEXT, generation INTEGER, ring_uses INTEGER, cycles_used INTEGER, cycle_capacity INTEGER, installed_at INTEGER, replaced_at INTEGER, actor_id TEXT, PRIMARY KEY(hollow_id, generation));
+        CREATE TABLE IF NOT EXISTS ring_adjustments (id TEXT PRIMARY KEY, hollow_id TEXT NOT NULL, generation INTEGER NOT NULL, remaining INTEGER NOT NULL, actor_id TEXT NOT NULL, created_at INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS mutations (id TEXT PRIMARY KEY, result TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS replies (id TEXT PRIMARY KEY, application_id TEXT NOT NULL, token TEXT, response TEXT NOT NULL, expires_at INTEGER NOT NULL, next_attempt INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS posts (
+          id TEXT PRIMARY KEY, kind TEXT NOT NULL, channel_id TEXT NOT NULL, message_id TEXT, original TEXT,
+          expires_at INTEGER NOT NULL, publish_at INTEGER NOT NULL, revision INTEGER NOT NULL DEFAULT 0,
+          published_revision INTEGER NOT NULL DEFAULT -1, published_phase TEXT NOT NULL DEFAULT '',
+          next_attempt INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1, pin INTEGER NOT NULL DEFAULT 0
+        );
+      `);
+      const columns = ctx.storage.sql
+        .exec<{ name: string }>("PRAGMA table_info(hollows)")
+        .toArray()
+        .map((c) => c.name);
+      for (const [name, definition] of [
+        ["ring_uses", "INTEGER NOT NULL DEFAULT 0"],
+        ["cycles_used", "INTEGER NOT NULL DEFAULT 0"],
+        ["cycle_capacity", "INTEGER NOT NULL DEFAULT 320"],
+        ["generation", "INTEGER NOT NULL DEFAULT 1"],
+        ["installed_at", "INTEGER NOT NULL DEFAULT 0"],
+      ]) {
+        if (!columns.includes(name ?? ""))
+          ctx.storage.sql.exec(
+            `ALTER TABLE hollows ADD COLUMN ${name} ${definition}`,
+          );
+      }
+      const usageColumns = ctx.storage.sql
+        .exec<{ name: string }>("PRAGMA table_info(usage_log)")
+        .toArray()
+        .map((c) => c.name);
+      for (const [name, definition] of [
+        ["cycles", "INTEGER NOT NULL DEFAULT 0"],
+        ["generation", "INTEGER NOT NULL DEFAULT 1"],
+      ]) {
+        if (!usageColumns.includes(name ?? ""))
+          ctx.storage.sql.exec(
+            `ALTER TABLE usage_log ADD COLUMN ${name} ${definition}`,
+          );
+      }
+      for (const hollow of HOLLOW_CATALOG)
+        ctx.storage.sql.exec(
+          "INSERT OR IGNORE INTO hollows (id, enabled) VALUES (?, ?)",
+          hollow.id,
+          Number(INITIAL_HOLLOWS.includes(hollow.id)),
+        );
+    });
+  }
+
+  private settings(): Settings {
+    return {
+      ...DEFAULT_SETTINGS,
+      ...(this.ctx.storage.kv.get<Settings>("settings") ?? {
+        ...DEFAULT_SETTINGS,
+        organizerRoleId: this.env.ORGANIZER_ROLE_ID || "",
+      }),
+    };
+  }
+  private stock(): HollowStock[] {
+    return this.ctx.storage.sql
+      .exec<HollowStock>("SELECT * FROM hollows")
+      .toArray();
+  }
+  private config(id: string): SessionConfig | undefined {
+    const row = this.ctx.storage.sql
+      .exec<{ config: string }>("SELECT config FROM sessions WHERE id = ?", id)
+      .toArray()[0];
+    return row ? JSON.parse(row.config) : undefined;
+  }
+  private bookings(id: string): Reservation[] {
+    return this.ctx.storage.sql
+      .exec<Reservation>(
+        "SELECT slot, user_id, hollow_id, completed_at FROM reservations WHERE session_id = ? ORDER BY slot",
+        id,
+      )
+      .toArray();
+  }
+  private save(config: SessionConfig): void {
+    this.ctx.storage.sql.exec(
+      "INSERT INTO sessions (id, config) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET config = excluded.config",
+      config.id,
+      JSON.stringify(config),
+    );
+  }
+  private dirty(id: string): void {
+    this.ctx.storage.sql.exec(
+      "UPDATE posts SET revision = revision + 1 WHERE id = ?",
+      id,
+    );
+  }
+  private dirtyPanels(): void {
+    this.ctx.storage.sql.exec(
+      "UPDATE posts SET revision = revision + 1 WHERE kind = 'panel'",
+    );
+  }
+  private operator(actor: Actor): void {
+    if (!isOperator(actor, this.settings()))
+      throw new InputError(
+        "Only server managers and the operator role can do that.",
+      );
+  }
+  private manager(actor: Actor, config: SessionConfig): void {
+    if (actor.id !== config.creatorId) this.operator(actor);
+  }
+  private record(
+    kind: string,
+    config: SessionConfig,
+    userId: string,
+    hollowId: string,
+  ): void {
+    this.ctx.storage.sql.exec(
+      "INSERT INTO events (kind, session_id, user_id, hollow_id, created_at) VALUES (?, ?, ?, ?, ?)",
+      kind,
+      config.id,
+      userId,
+      hollowId,
+      Date.now(),
+    );
+  }
+
+  async handle(interaction: Interaction) {
+    const member = interaction.member;
+    if (!member || !interaction.guild_id || !interaction.channel_id)
+      return privateReply("Use this bot in a server channel.");
+    const actor: Actor = {
+      id: member.user.id,
+      name:
+        member.nick ||
+        member.user.global_name ||
+        member.user.username ||
+        member.user.id,
+      roles: member.roles,
+      permissions: member.permissions ?? "0",
+    };
+    let response: object;
+    try {
+      response = this.ctx.storage.transactionSync(() => {
+        this.ctx.storage.sql.exec(
+          "INSERT INTO members (id, name) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name",
+          actor.id,
+          actor.name,
+        );
+        if (
+          this.ctx.storage.sql
+            .exec("SELECT id FROM replies WHERE id = ?", interaction.id)
+            .toArray().length
+        )
+          return deferredPrivate;
+        return this.route(interaction, actor);
+      });
+    } catch (error) {
+      if (!(error instanceof InputError)) throw error;
+      response = privateReply(error.message);
+    }
+    await this.schedule();
+    return response;
+  }
+
+  private route(i: Interaction, actor: Actor): object {
+    const name = i.data?.name;
+    const options = new Map(
+      (i.data?.options ?? []).map((o) => [o.name, o.value]),
+    );
+    if (i.type === 2 && name === "sharpen") {
+      const settings = this.settings();
+      if (
+        settings.organizerRoleId &&
+        !isAdmin(actor) &&
+        !actor.roles.includes(settings.organizerRoleId)
+      )
+        throw new InputError("Only the organizer role can create sessions.");
+      if (this.config(i.id)) return { type: 5 };
+      const prepared = structuredClone(i);
+      if (
+        options.has("public_at") &&
+        !options.has("priority_role") &&
+        settings.priorityRoleId
+      )
+        prepared.data?.options?.push({
+          name: "priority_role",
+          type: 8,
+          value: settings.priorityRoleId,
+        });
+      const config = this.withSettings(
+        parseSession(prepared, Math.floor(Date.now() / 1000)),
+        settings,
+      );
+      const days = options.get("post_days_before");
+      if (
+        days !== undefined &&
+        (typeof days !== "number" ||
+          !Number.isInteger(days) ||
+          days < 0 ||
+          days > 60)
+      )
+        throw new InputError(
+          "Choose an announcement lead time from 0 to 60 days.",
+        );
+      config.publishAt =
+        days === undefined || days === 0
+          ? Math.floor(Date.now() / 1000)
+          : Math.max(
+              Math.floor(Date.now() / 1000),
+              config.startsAt - Number(days) * 86400,
+            );
+      this.save(config);
+      this.addPost(
+        config.id,
+        "session",
+        config.channelId,
+        config.publishAt,
+        days === undefined ? i : undefined,
+      );
+      if (days === undefined) return { type: 5 };
+      return this.queue(
+        i,
+        textMessage(
+          `Session scheduled. The announcement will post <t:${config.publishAt}:F>.`,
+        ),
+      );
+    }
+    if (i.type === 2 && name === "sharpen-panel") {
+      this.operator(actor);
+      const permissions = i.app_permissions ?? "0";
+      if (
+        !/^\d+$/.test(permissions) ||
+        (BigInt(permissions) & (1n << 51n)) === 0n
+      )
+        throw new InputError(
+          "Give the bot Pin Messages permission in this channel first.",
+        );
+      const id = `panel:${i.channel_id}`;
+      const existing = this.ctx.storage.sql
+        .exec<Post>("SELECT * FROM posts WHERE id = ?", id)
+        .toArray()[0];
+      if (existing?.message_id && existing.active) {
+        this.ctx.storage.sql.exec(
+          "UPDATE posts SET pin = 1, revision = revision + 1 WHERE id = ?",
+          id,
+        );
+        return privateReply(
+          `Service panel: https://discord.com/channels/${i.guild_id}/${i.channel_id}/${existing.message_id}`,
+        );
+      }
+      this.addPost(
+        id,
+        "panel",
+        i.channel_id ?? "",
+        Math.floor(Date.now() / 1000),
+        i,
+        true,
+      );
+      return { type: 5 };
+    }
+    if (
+      (i.type === 2 && name === "hollow-request") ||
+      i.data?.custom_id === "hollows:request"
+    )
+      return hollowModal(
+        "hollows:request-submit",
+        "Request a Hollow",
+        this.stock(),
+        "request",
+      );
+    if (i.type === 2 && name === "sharpen-settings") {
+      if (!isAdmin(actor))
+        throw new InputError("Only server managers can change permissions.");
+      const settings = this.settings();
+      if (
+        options.get("everyone_can_create") === true &&
+        options.has("organizer_role")
+      )
+        throw new InputError(
+          "Choose everyone_can_create or organizer_role, not both.",
+        );
+      if (options.has("organizer_role"))
+        settings.organizerRoleId = String(options.get("organizer_role"));
+      if (options.has("operator_role"))
+        settings.operatorRoleId = String(options.get("operator_role"));
+      if (options.get("everyone_can_create") === true)
+        settings.organizerRoleId = "";
+      this.ctx.storage.kv.put("settings", validateSettings(settings));
+      return this.queue(
+        i,
+        textMessage(
+          "Settings saved. More settings are available in the dashboard.",
+        ),
+      );
+    }
+    if (i.type === 2 && name === "hollows") {
+      const sub = i.data?.options?.[0];
+      if (sub?.name === "list")
+        return privateMessage(renderPanel(this.stock()));
+      this.operator(actor);
+      if (sub?.name === "configure")
+        return hollowModal(
+          "hollows:configure-submit",
+          "Available Hollows",
+          this.stock(),
+          "configure",
+        );
+      if (sub?.name === "requests")
+        return privateMessage(
+          richMessage(
+            "Hollow requests",
+            this.requestRows().map(
+              (r) =>
+                `${hollowLabel(r.hollow_id)} · <@${r.user_id}>${r.note ? ` · ${this.escape(r.note)}` : ""}`,
+            ),
+          ),
+        );
+      if (sub?.name === "log") {
+        const values = this.values(sub.options);
+        this.logUsage(
+          i.id,
+          String(values.get("hollow")),
+          Number(values.get("uses")),
+          actor.id,
+          Number(
+            values.get("cycles_per_blade") ?? this.settings().cyclesPerBlade,
+          ),
+        );
+        return this.queue(i, textMessage("Usage recorded."));
+      }
+    }
+    const custom = i.data?.custom_id ?? "";
+    if (i.type === 3 && custom === "hollows:list")
+      return privateMessage(renderPanel(this.stock()));
+    if (i.type === 3 && custom === "hollows:mine")
+      return privateMessage(
+        richMessage(
+          "My hollow requests",
+          this.requestRows()
+            .filter((r) => r.user_id === actor.id)
+            .map(
+              (r) =>
+                `${hollowLabel(r.hollow_id)}${r.note ? ` · ${this.escape(r.note)}` : ""}`,
+            ),
+        ),
+      );
+    if (i.type === 5 && custom === "hollows:request-submit") {
+      const hollow = modalValue(i, "hollow")?.values?.[0];
+      const note = modalValue(i, "note")?.value ?? "";
+      if (
+        !hollow ||
+        !HOLLOW_CATALOG.some((h) => h.id === hollow) ||
+        note.length > 200
+      )
+        throw new InputError(
+          "Choose a valid hollow and keep the note under 200 characters.",
+        );
+      if (this.stock().some((h) => h.id === hollow && bookable(h)))
+        throw new InputError("That hollow is already available for booking.");
+      this.ctx.storage.sql.exec(
+        "INSERT INTO requests VALUES (?, ?, ?, ?) ON CONFLICT(user_id, hollow_id) DO UPDATE SET note = excluded.note, created_at = excluded.created_at",
+        actor.id,
+        hollow,
+        note.trim(),
+        Date.now(),
+      );
+      return this.queue(
+        i,
+        this.hollowConfirmation("Request saved for a future session.", hollow),
+      );
+    }
+    if (i.type === 5 && custom === "hollows:configure-submit") {
+      this.operator(actor);
+      this.setInventory(modalValue(i, "hollow")?.values ?? []);
+      return this.queue(i, textMessage("Available hollows updated."));
+    }
+    const match =
+      /^sharpen:(reserve|book|cancel|manage|complete|finish|close|confirm-close):([a-zA-Z0-9-]{1,40})(?::(\d{1,2}))?$/.exec(
+        custom,
+      );
+    if (!match)
+      throw new InputError("This command or button is no longer available.");
+    const config = this.config(match[2] ?? "");
+    if (
+      !config ||
+      config.guildId !== i.guild_id ||
+      config.channelId !== i.channel_id
+    )
+      throw new InputError("This session is no longer available.");
+    const action = match[1];
+    if (i.type === 3 && action === "reserve") {
+      this.canBook(config, actor);
+      return hollowModal(
+        `sharpen:book:${config.id}`,
+        "Reserve Slot",
+        this.stock(),
+        "book",
+      );
+    }
+    if (i.type === 5 && action === "book") {
+      const hollow = modalValue(i, "hollow")?.values?.[0] ?? "";
+      const message = this.reserve(config, actor, hollow);
+      return this.queue(i, message);
+    }
+    if (i.type === 3 && action === "cancel")
+      return this.queue(i, this.cancel(config, actor.id));
+    this.manager(actor, config);
+    if (i.type === 3 && action === "manage")
+      return privateMessage(
+        managementMessage(
+          config,
+          this.bookings(config.id),
+          isOperator(actor, this.settings()),
+        ),
+      );
+    if (i.type === 3 && action === "complete") {
+      this.operator(actor);
+      const slot = Number(i.data?.values?.[0]);
+      if (
+        !Number.isInteger(slot) ||
+        !this.bookings(config.id).some(
+          (r) => r.slot === slot && !r.completed_at,
+        )
+      )
+        throw new InputError("Choose an active reservation.");
+      return completionModal(config.id, slot, this.settings().cyclesPerBlade);
+    }
+    if (i.type === 5 && action === "finish") {
+      this.operator(actor);
+      this.complete(
+        config,
+        Number(match[3]),
+        actor.id,
+        Number(modalValue(i, "cycles")?.values?.[0]),
+      );
+      return this.queue(
+        i,
+        textMessage("Sharpening complete. Ring life updated."),
+      );
+    }
+    if (i.type === 3 && action === "close")
+      return privateMessage({
+        ...textMessage("Cancel this sharpening session?"),
+        components: [
+          {
+            type: 1,
+            components: [
+              {
+                type: 2,
+                style: 2,
+                label: "Confirm Cancellation",
+                custom_id: `sharpen:confirm-close:${config.id}`,
+              },
+            ],
+          },
+        ],
+      });
+    if (i.type === 3 && action === "confirm-close") {
+      this.close(config);
+      return this.queue(i, textMessage("Session cancelled."));
+    }
+    throw new InputError("This button is no longer available.");
+  }
+
+  private values(options?: CommandOption[]) {
+    return new Map((options ?? []).map((o) => [o.name, o.value]));
+  }
+  private escape(value: string) {
+    return value.replace(/[\\`*_~|<>]/g, "\\$&");
+  }
+  private withSettings(
+    config: SessionConfig,
+    settings: Settings,
+  ): SessionConfig {
+    if (config.capacity > settings.maxSlots)
+      throw new InputError(
+        `This server allows at most ${settings.maxSlots} slots.`,
+      );
+    if (
+      config.startsAt - settings.bookingCloseMinutes * 60 <=
+      Math.floor(Date.now() / 1000)
+    )
+      throw new InputError(
+        "Choose a session whose booking deadline is still in the future.",
+      );
+    return {
+      ...config,
+      slotMinutes: settings.slotMinutes,
+      bookingCloseAt: config.startsAt - settings.bookingCloseMinutes * 60,
+      cancellationCloseAt:
+        config.startsAt - settings.cancellationCloseMinutes * 60,
+    };
+  }
+  private canBook(config: SessionConfig, actor: Actor): void {
+    const now = Math.floor(Date.now() / 1000);
+    if (phase(config, now) === "closed")
+      throw new InputError("Bookings are closed for this session.");
+    const existing = this.bookings(config.id).find(
+      (r) => r.user_id === actor.id,
+    );
+    if (existing)
+      throw new InputError(
+        `You already have slot ${existing.slot + 1}. Use Cancel Reservation to give it up.`,
+      );
+    if (
+      phase(config, now) === "priority" &&
+      config.priorityRoleId &&
+      !actor.roles.includes(config.priorityRoleId)
+    )
+      throw new InputError(
+        `Booking is open to <@&${config.priorityRoleId}> first. Everyone can book <t:${config.publicAt}:R>.`,
+      );
+    if (this.bookings(config.id).length >= config.capacity)
+      throw new InputError(
+        "This session is full. A cancellation will reopen a slot.",
+      );
+  }
+  private reserve(
+    config: SessionConfig,
+    actor: Actor,
+    hollow: string,
+  ): Message {
+    this.canBook(config, actor);
+    if (!this.stock().some((h) => h.id === hollow && bookable(h)))
+      throw new InputError(
+        "That hollow is no longer available. Open Reserve Slot again.",
+      );
+    const bookings = this.bookings(config.id);
+    const slot = Array.from(
+      { length: config.capacity },
+      (_, index) => index,
+    ).find((index) => !bookings.some((r) => r.slot === index));
+    if (slot === undefined) throw new InputError("This session is full.");
+    this.ctx.storage.sql.exec(
+      "INSERT INTO reservations (session_id, slot, user_id, hollow_id) VALUES (?, ?, ?, ?)",
+      config.id,
+      slot,
+      actor.id,
+      hollow,
+    );
+    this.record("reserved", config, actor.id, hollow);
+    this.dirty(config.id);
+    const time = config.startsAt + slot * (config.slotMinutes ?? 5) * 60;
+    return {
+      ...this.hollowConfirmation(
+        `Reserved slot ${slot + 1} · <t:${time}:f>`,
+        hollow,
+      ),
+      components: cancelButton(config.id),
+    };
+  }
+  private hollowConfirmation(title: string, hollow: string): Message {
+    const message = richMessage(title, [hollowLabel(hollow)]);
+    const embed = message.embeds?.[0];
+    if (embed) embed.thumbnail = { url: hollowImage(hollow) };
+    return message;
+  }
+  private cancel(config: SessionConfig, userId: string): Message {
+    if (
+      config.cancelled ||
+      Math.floor(Date.now() / 1000) >=
+        (config.cancellationCloseAt ?? config.startsAt)
+    )
+      throw new InputError("Cancellations are closed for this session.");
+    const booking = this.bookings(config.id).find((r) => r.user_id === userId);
+    if (!booking)
+      throw new InputError("You don’t have a reservation for this session.");
+    if (booking.completed_at)
+      throw new InputError("This sharpening is already complete.");
+    this.ctx.storage.sql.exec(
+      "DELETE FROM reservations WHERE session_id = ? AND user_id = ?",
+      config.id,
+      userId,
+    );
+    this.record("cancelled", config, userId, booking.hollow_id ?? "");
+    this.dirty(config.id);
+    return textMessage("Reservation cancelled. Your slot is available again.");
+  }
+  private complete(
+    config: SessionConfig,
+    slot: number,
+    actorId: string,
+    cyclesPerBlade = this.settings().cyclesPerBlade,
+  ): void {
+    if (config.cancelled || !Number.isInteger(slot))
+      throw new InputError("Choose an active reservation.");
+    const booking = this.bookings(config.id).find((r) => r.slot === slot);
+    if (!booking)
+      throw new InputError("That reservation is no longer available.");
+    if (booking.completed_at) return;
+    this.ctx.storage.sql.exec(
+      "UPDATE reservations SET completed_at = ? WHERE session_id = ? AND slot = ?",
+      Date.now(),
+      config.id,
+      slot,
+    );
+    this.logUsage(
+      `booking:${config.id}:${booking.user_id}`,
+      booking.hollow_id ?? "",
+      1,
+      actorId,
+      cyclesPerBlade,
+    );
+    this.record("completed", config, booking.user_id, booking.hollow_id ?? "");
+    this.dirty(config.id);
+  }
+  private close(config: SessionConfig): void {
+    if (config.cancelled) return;
+    for (const booking of this.bookings(config.id).filter(
+      (r) => !r.completed_at,
+    ))
+      this.record(
+        "cancelled",
+        config,
+        booking.user_id,
+        booking.hollow_id ?? "",
+      );
+    this.ctx.storage.sql.exec(
+      "DELETE FROM reservations WHERE session_id = ? AND completed_at IS NULL",
+      config.id,
+    );
+    config.cancelled = true;
+    this.save(config);
+    this.dirty(config.id);
+    this.ctx.storage.sql.exec(
+      "UPDATE posts SET active = 0 WHERE id = ? AND message_id IS NULL",
+      config.id,
+    );
+  }
+  private setInventory(ids: unknown): void {
+    if (
+      !Array.isArray(ids) ||
+      ids.some(
+        (id) =>
+          typeof id !== "string" || !HOLLOW_CATALOG.some((h) => h.id === id),
+      )
+    )
+      throw new InputError("Choose valid hollows.");
+    for (const hollow of HOLLOW_CATALOG)
+      this.ctx.storage.sql.exec(
+        "UPDATE hollows SET enabled = ? WHERE id = ?",
+        Number(ids.includes(hollow.id)),
+        hollow.id,
+      );
+    this.dirtyPanels();
+  }
+  private logUsage(
+    id: string,
+    hollow: string,
+    uses: number,
+    actorId: string,
+    cyclesPerBlade = this.settings().cyclesPerBlade,
+  ): void {
+    if (
+      !HOLLOW_CATALOG.some((h) => h.id === hollow) ||
+      !Number.isInteger(uses) ||
+      uses < 1 ||
+      uses > 10000 ||
+      !Number.isInteger(cyclesPerBlade) ||
+      cyclesPerBlade < 1 ||
+      cyclesPerBlade > 20
+    )
+      throw new InputError("Choose a valid hollow and 1–10000 uses.");
+    const currentRing = this.stock().find((h) => h.id === hollow);
+    if (!currentRing) throw new InputError("Unknown hollow.");
+    const cycles = uses * cyclesPerBlade * 2;
+    const inserted = this.ctx.storage.sql
+      .exec(
+        "INSERT OR IGNORE INTO usage_log (id, hollow_id, uses, actor_id, created_at, cycles, generation) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
+        id,
+        hollow,
+        uses,
+        actorId,
+        Date.now(),
+        cycles,
+        currentRing.generation,
+      )
+      .toArray();
+    if (inserted.length)
+      this.ctx.storage.sql.exec(
+        "UPDATE hollows SET uses = uses + ?, ring_uses = ring_uses + ?, cycles_used = cycles_used + ? WHERE id = ?",
+        uses,
+        uses,
+        cycles,
+        hollow,
+      );
+    this.dirtyPanels();
+  }
+  private requestRows(): RequestRow[] {
+    return this.ctx.storage.sql
+      .exec<RequestRow>(
+        "SELECT requests.*, COALESCE(members.name, requests.user_id) AS name FROM requests LEFT JOIN members ON members.id = requests.user_id ORDER BY created_at DESC LIMIT 200",
+      )
+      .toArray();
+  }
+  private replaceRing(
+    hollow: string,
+    actorId: string,
+    expectedGeneration?: number,
+  ): void {
+    const ring = this.stock().find((h) => h.id === hollow);
+    if (!ring) throw new InputError("Unknown hollow.");
+    if (
+      expectedGeneration !== undefined &&
+      ring.generation !== expectedGeneration
+    )
+      throw new InputError(
+        "The ring was already replaced. Refresh the dashboard.",
+      );
+    this.ctx.storage.sql.exec(
+      "INSERT INTO ring_history VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      hollow,
+      ring.generation,
+      ring.ring_uses,
+      ring.cycles_used,
+      ring.cycle_capacity,
+      ring.installed_at,
+      Date.now(),
+      actorId,
+    );
+    this.ctx.storage.sql.exec(
+      "UPDATE hollows SET ring_uses = 0, cycles_used = 0, cycle_capacity = ?, generation = generation + 1, installed_at = ? WHERE id = ?",
+      RING_CYCLE_CAPACITY,
+      Date.now(),
+      hollow,
+    );
+    this.dirtyPanels();
+  }
+  private adjustRing(
+    hollow: string,
+    remaining: number,
+    actorId: string,
+    requestId: string,
+  ): void {
+    const ring = this.stock().find((h) => h.id === hollow);
+    if (
+      !ring ||
+      !Number.isInteger(remaining) ||
+      remaining < 0 ||
+      remaining > ring.cycle_capacity
+    )
+      throw new InputError("Choose a valid remaining cycle count.");
+    this.ctx.storage.sql.exec(
+      "UPDATE hollows SET cycles_used = cycle_capacity - ? WHERE id = ?",
+      remaining,
+      hollow,
+    );
+    this.ctx.storage.sql.exec(
+      "INSERT INTO ring_adjustments VALUES (?, ?, ?, ?, ?, ?)",
+      requestId,
+      hollow,
+      ring.generation,
+      remaining,
+      actorId,
+      Date.now(),
+    );
+    this.dirtyPanels();
+  }
+  private queue(i: Interaction, response: Message): object {
+    this.ctx.storage.sql.exec(
+      "INSERT INTO replies (id, application_id, token, response, expires_at, next_attempt) VALUES (?, ?, ?, ?, ?, ?)",
+      i.id,
+      i.application_id,
+      i.token,
+      JSON.stringify(response),
+      Date.now() + TOKEN_MS,
+      Date.now() + 1000,
+    );
+    return deferredPrivate;
+  }
+  private addPost(
+    id: string,
+    kind: string,
+    channel: string,
+    publishAt: number,
+    original?: Interaction,
+    pin = false,
+  ): void {
+    this.ctx.storage.sql.exec(
+      "INSERT INTO posts (id, kind, channel_id, original, expires_at, publish_at, next_attempt, pin) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET message_id = CASE WHEN posts.active = 0 THEN NULL ELSE posts.message_id END, original = excluded.original, expires_at = excluded.expires_at, publish_at = excluded.publish_at, next_attempt = excluded.next_attempt, active = 1, pin = excluded.pin, revision = posts.revision + 1",
+      id,
+      kind,
+      channel,
+      original
+        ? JSON.stringify({
+            applicationId: original.application_id,
+            token: original.token,
+          })
+        : null,
+      Date.now() + TOKEN_MS,
+      publishAt * 1000,
+      Math.max(Date.now() + 1000, publishAt * 1000),
+      Number(pin),
+    );
+  }
+
+  async authorized(actor: Actor): Promise<boolean> {
+    return isOperator(actor, this.settings());
+  }
+
+  async dashboard(actor: Actor) {
+    this.operator(actor);
+    const settings = this.settings();
+    const sessions = this.ctx.storage.sql
+      .exec<{
+        config: string;
+        message_id: string | null;
+        attempts: number;
+        active: number;
+      }>(
+        "SELECT sessions.config, posts.message_id, posts.attempts, posts.active FROM sessions LEFT JOIN posts ON posts.id = sessions.id ORDER BY json_extract(config, '$.startsAt') DESC LIMIT 400",
+      )
+      .toArray()
+      .map((row) => ({
+        ...(JSON.parse(row.config) as SessionConfig),
+        messageId: row.message_id,
+        deliveryAttempts: row.attempts,
+        deliveryActive: row.active,
+        reservations: this.bookings(
+          (JSON.parse(row.config) as SessionConfig).id,
+        ).map((r) => ({
+          ...r,
+          name:
+            this.ctx.storage.sql
+              .exec<{ name: string }>(
+                "SELECT name FROM members WHERE id = ?",
+                r.user_id,
+              )
+              .toArray()[0]?.name ?? r.user_id,
+        })),
+      }));
+    const events = this.ctx.storage.sql
+      .exec<Event>(
+        "SELECT kind, session_id, user_id, hollow_id, created_at FROM events",
+      )
+      .toArray();
+    const people = this.ctx.storage.sql
+      .exec<{
+        id: string;
+        name: string;
+        reservations: number;
+        cancellations: number;
+        completed: number;
+      }>(
+        "SELECT members.id, members.name, SUM(CASE WHEN events.kind = 'reserved' THEN 1 ELSE 0 END) AS reservations, SUM(CASE WHEN events.kind = 'cancelled' THEN 1 ELSE 0 END) AS cancellations, SUM(CASE WHEN events.kind = 'completed' THEN 1 ELSE 0 END) AS completed FROM members JOIN events ON events.user_id = members.id GROUP BY members.id ORDER BY completed DESC, reservations DESC",
+      )
+      .toArray();
+    return {
+      settings,
+      actor: { id: actor.id, name: actor.name, admin: isAdmin(actor) },
+      hollows: HOLLOW_CATALOG.map((h) => ({
+        ...h,
+        common: COMMON_HOLLOWS.includes(h.id),
+        image: hollowImage(h.id),
+        ...this.stock().find((s) => s.id === h.id),
+        reserved: events.filter(
+          (e) => e.kind === "reserved" && e.hollow_id === h.id,
+        ).length,
+        completed: events.filter(
+          (e) => e.kind === "completed" && e.hollow_id === h.id,
+        ).length,
+      })),
+      sessions,
+      requests: this.requestRows(),
+      ringHistory: this.ctx.storage.sql
+        .exec("SELECT * FROM ring_history ORDER BY replaced_at DESC LIMIT 100")
+        .toArray(),
+      people,
+      stats: {
+        reservations: events.filter((e) => e.kind === "reserved").length,
+        cancellations: events.filter((e) => e.kind === "cancelled").length,
+        completed: events.filter((e) => e.kind === "completed").length,
+        ringUses: this.stock().reduce((sum, h) => sum + h.uses, 0),
+        lowRings: this.stock().filter(
+          (h) =>
+            h.enabled &&
+            ((h.cycle_capacity - h.cycles_used) / h.cycle_capacity) * 100 <=
+              settings.lowRingPercent,
+        ).length,
+      },
+    };
+  }
+
+  async mutate(
+    actor: Actor,
+    guildId: string,
+    payload: Record<string, unknown>,
+  ) {
+    this.operator(actor);
+    if (
+      typeof payload.requestId !== "string" ||
+      !/^[a-f\d-]{36}$/i.test(payload.requestId)
+    )
+      throw new InputError("Invalid request ID.");
+    const result = this.ctx.storage.transactionSync(() => {
+      const seen = this.ctx.storage.sql
+        .exec<{ result: string }>(
+          "SELECT result FROM mutations WHERE id = ?",
+          String(payload.requestId),
+        )
+        .toArray()[0];
+      if (seen)
+        return JSON.parse(seen.result) as { saved: boolean; created?: number };
+      const value = this.applyMutation(actor, guildId, payload);
+      this.ctx.storage.sql.exec(
+        "INSERT INTO mutations VALUES (?, ?)",
+        String(payload.requestId),
+        JSON.stringify(value),
+      );
+      return value;
+    });
+    await this.schedule();
+    return result;
+  }
+  private applyMutation(
+    actor: Actor,
+    guildId: string,
+    payload: Record<string, unknown>,
+  ) {
+    const settings = this.settings();
+    if (payload.action === "settings") {
+      if (!isAdmin(actor))
+        throw new InputError(
+          "Only server managers can change permissions and settings.",
+        );
+      this.ctx.storage.kv.put("settings", validateSettings(payload.settings));
+    } else if (payload.action === "inventory") this.setInventory(payload.ids);
+    else if (payload.action === "usage")
+      this.logUsage(
+        String(payload.requestId),
+        String(payload.hollow),
+        Number(payload.uses),
+        actor.id,
+        Number(payload.cyclesPerBlade ?? settings.cyclesPerBlade),
+      );
+    else if (payload.action === "replace-ring")
+      this.replaceRing(
+        String(payload.hollow),
+        actor.id,
+        Number(payload.generation),
+      );
+    else if (payload.action === "ring-remaining")
+      this.adjustRing(
+        String(payload.hollow),
+        Number(payload.remaining),
+        actor.id,
+        String(payload.requestId),
+      );
+    else if (payload.action === "schedule") {
+      if (
+        !Array.isArray(payload.sessions) ||
+        payload.sessions.length < 1 ||
+        payload.sessions.length > 60
+      )
+        throw new InputError("Schedule between 1 and 60 sessions at once.");
+      if (!isSnowflake(payload.channelId))
+        throw new InputError("Choose a Discord channel.");
+      const days = payload.daysBefore ?? settings.announcementDaysBefore;
+      if (
+        typeof days !== "number" ||
+        !Number.isInteger(days) ||
+        days < 0 ||
+        days > 60
+      )
+        throw new InputError("Choose 0–60 days before sharpening.");
+      const configs = payload.sessions.map((entry: Record<string, unknown>) => {
+        if (!entry || typeof entry !== "object" || Array.isArray(entry))
+          throw new InputError("Invalid session.");
+        if (Boolean(entry.priorityRoleId) !== Boolean(entry.publicAt))
+          throw new InputError(
+            "Choose a priority role and public opening time together.",
+          );
+        const id = crypto.randomUUID();
+        const interaction: Interaction = {
+          id,
+          type: 2,
+          application_id: this.env.DISCORD_APPLICATION_ID,
+          token: "dashboard",
+          guild_id: guildId,
+          channel_id: String(payload.channelId),
+          member: { user: { id: actor.id }, roles: actor.roles },
+          data: {
+            options: [
+              { name: "date", type: 3, value: String(entry.date ?? "") },
+              { name: "time", type: 3, value: String(entry.time ?? "") },
+              {
+                name: "description",
+                type: 3,
+                value: String(entry.description ?? ""),
+              },
+              { name: "slots", type: 4, value: Number(entry.slots) },
+              ...(entry.priorityRoleId && entry.publicAt
+                ? [
+                    {
+                      name: "priority_role",
+                      type: 8,
+                      value: String(entry.priorityRoleId),
+                    },
+                    {
+                      name: "public_at",
+                      type: 3,
+                      value: String(entry.publicAt),
+                    },
+                  ]
+                : []),
+            ],
+          },
+        };
+        const config = this.withSettings(
+          parseSession(interaction, Math.floor(Date.now() / 1000)),
+          settings,
+        );
+        config.publishAt =
+          days === 0
+            ? Math.floor(Date.now() / 1000)
+            : Math.max(
+                Math.floor(Date.now() / 1000),
+                config.startsAt - days * 86400,
+              );
+        if ((config.bookingCloseAt ?? config.startsAt) <= config.publishAt)
+          throw new InputError(
+            "The announcement must post before bookings close.",
+          );
+        this.save(config);
+        this.addPost(id, "session", config.channelId, config.publishAt);
+        return config;
+      });
+      return { created: configs.length };
+    } else if (
+      payload.action === "complete" ||
+      payload.action === "cancel-session"
+    ) {
+      const config = this.config(String(payload.sessionId));
+      if (!config) throw new InputError("Session not found.");
+      if (payload.action === "complete")
+        this.complete(
+          config,
+          Number(payload.slot),
+          actor.id,
+          Number(payload.cyclesPerBlade ?? settings.cyclesPerBlade),
+        );
+      else this.close(config);
+    } else if (payload.action === "panel") {
+      if (!isSnowflake(payload.channelId))
+        throw new InputError("Choose a Discord channel.");
+      const id = `panel:${payload.channelId}`;
+      const existing = this.ctx.storage.sql
+        .exec<Post>("SELECT * FROM posts WHERE id = ?", id)
+        .toArray()[0];
+      if (existing?.message_id && existing.active)
+        this.ctx.storage.sql.exec(
+          "UPDATE posts SET revision = revision + 1, pin = 1 WHERE id = ?",
+          id,
+        );
+      else
+        this.addPost(
+          id,
+          "panel",
+          payload.channelId,
+          Math.floor(Date.now() / 1000),
+          undefined,
+          true,
+        );
+    } else throw new InputError("Unknown action.");
+    return { saved: true };
+  }
+
+  async alarm(): Promise<void> {
+    if (!this.flushing)
+      this.flushing = this.deliver().finally(() => {
+        this.flushing = undefined;
+      });
+    await this.flushing;
+  }
+  private async deliver(): Promise<void> {
+    this.ctx.storage.sql.exec(
+      "DELETE FROM replies WHERE expires_at <= ?",
+      Date.now(),
+    );
+    for (const reply of this.ctx.storage.sql
+      .exec<PendingReply>(
+        "SELECT * FROM replies WHERE token IS NOT NULL AND next_attempt <= ? LIMIT 20",
+        Date.now(),
+      )
+      .toArray()) {
+      try {
+        await discordRequest(
+          "PATCH",
+          `/webhooks/${reply.application_id}/${reply.token}/messages/@original`,
+          JSON.parse(reply.response),
+        );
+        this.ctx.storage.sql.exec(
+          "UPDATE replies SET token = NULL WHERE id = ?",
+          reply.id,
+        );
+      } catch (error) {
+        this.ctx.storage.sql.exec(
+          "UPDATE replies SET next_attempt = ?, attempts = attempts + 1 WHERE id = ?",
+          Date.now() + this.retry(error, reply.attempts),
+          reply.id,
+        );
+      }
+    }
+    for (const post of this.ctx.storage.sql
+      .exec<Post>(
+        "SELECT * FROM posts WHERE active = 1 AND publish_at <= ? AND next_attempt <= ?",
+        Date.now(),
+        Date.now(),
+      )
+      .toArray()
+      .filter(
+        (post) =>
+          post.revision !== post.published_revision ||
+          post.published_phase !== this.postPhase(post) ||
+          post.pin === 1,
+      )
+      .slice(0, 30))
+      await this.publish(post);
+    await this.schedule();
+  }
+  private postPhase(post: Post): string {
+    const config = post.kind === "session" ? this.config(post.id) : undefined;
+    return config
+      ? `${phase(config, Math.floor(Date.now() / 1000))}:${Math.floor(Date.now() / 1000) >= (config.cancellationCloseAt ?? config.startsAt)}`
+      : "panel";
+  }
+  private async publish(post: Post): Promise<void> {
+    const currentPhase = this.postPhase(post);
+    if (
+      post.revision === post.published_revision &&
+      post.published_phase === currentPhase &&
+      post.pin !== 1
+    )
+      return;
+    const config = post.kind === "session" ? this.config(post.id) : undefined;
+    if (
+      config &&
+      !post.message_id &&
+      (config.cancelled || config.startsAt <= Math.floor(Date.now() / 1000))
+    ) {
+      this.ctx.storage.sql.exec(
+        "UPDATE posts SET active = 0, original = NULL WHERE id = ?",
+        post.id,
+      );
+      return;
+    }
+    const message = config
+      ? renderSession(
+          config,
+          this.bookings(post.id),
+          Math.floor(Date.now() / 1000),
+        )
+      : renderPanel(this.stock());
+    try {
+      let messageId = post.message_id;
+      if (
+        post.revision !== post.published_revision ||
+        post.published_phase !== currentPhase
+      ) {
+        const original =
+          post.original && post.expires_at > Date.now()
+            ? (JSON.parse(post.original) as {
+                applicationId: string;
+                token: string;
+              })
+            : null;
+        const path = post.message_id
+          ? `/channels/${post.channel_id}/messages/${post.message_id}`
+          : original
+            ? `/webhooks/${original.applicationId}/${original.token}/messages/@original`
+            : `/channels/${post.channel_id}/messages`;
+        const result = await discordRequest<{ id: string }>(
+          post.message_id || original ? "PATCH" : "POST",
+          path,
+          {
+            ...message,
+            ...(!post.message_id && !original
+              ? { nonce: post.id.slice(-25), enforce_nonce: true }
+              : {}),
+          },
+          original && !post.message_id ? undefined : this.env.DISCORD_BOT_TOKEN,
+        );
+        messageId = result?.id ?? null;
+        if (!messageId) throw new Error("Missing Discord message ID");
+        this.ctx.storage.sql.exec(
+          "UPDATE posts SET message_id = ?, original = NULL, published_revision = ?, published_phase = ?, attempts = 0, next_attempt = 0 WHERE id = ?",
+          messageId,
+          post.revision,
+          currentPhase,
+          post.id,
+        );
+      }
+      if (post.pin === 1 && messageId) {
+        try {
+          await discordRequest(
+            "PUT",
+            `/channels/${post.channel_id}/messages/pins/${messageId}`,
+            undefined,
+            this.env.DISCORD_BOT_TOKEN,
+          );
+          this.ctx.storage.sql.exec(
+            "UPDATE posts SET pin = 2 WHERE id = ?",
+            post.id,
+          );
+        } catch (error) {
+          if (
+            error instanceof DiscordError &&
+            [403, 404].includes(error.status)
+          ) {
+            this.ctx.storage.sql.exec(
+              "UPDATE posts SET pin = -1 WHERE id = ?",
+              post.id,
+            );
+            console.error(
+              JSON.stringify({
+                event: "panel_pin_failed",
+                status: error.status,
+              }),
+            );
+          } else throw error;
+        }
+      }
+    } catch (error) {
+      if (
+        post.message_id &&
+        error instanceof DiscordError &&
+        [403, 404].includes(error.status)
+      ) {
+        this.ctx.storage.sql.exec(
+          "UPDATE posts SET active = 0 WHERE id = ?",
+          post.id,
+        );
+        console.error(
+          JSON.stringify({ event: "post_unavailable", status: error.status }),
+        );
+      } else {
+        this.ctx.storage.sql.exec(
+          "UPDATE posts SET next_attempt = ?, attempts = attempts + 1 WHERE id = ?",
+          Date.now() + this.retry(error, post.attempts),
+          post.id,
+        );
+      }
+    }
+  }
+  private retry(error: unknown, attempts: number): number {
+    console.warn(
+      JSON.stringify({
+        event: "discord_delivery_retry",
+        status: error instanceof DiscordError ? error.status : 0,
+        attempt: attempts + 1,
+      }),
+    );
+    return Math.max(
+      Math.min(60_000, 1000 * 2 ** Math.min(attempts, 6)),
+      error instanceof DiscordError ? error.retryAfterMs : 0,
+    );
+  }
+  private async schedule(): Promise<void> {
+    const now = Date.now();
+    const times: number[] = [];
+    for (const post of this.ctx.storage.sql
+      .exec<Post>("SELECT * FROM posts WHERE active = 1")
+      .toArray()) {
+      if (post.publish_at > now) {
+        times.push(post.publish_at);
+        continue;
+      }
+      if (
+        post.revision !== post.published_revision ||
+        post.published_phase !== this.postPhase(post) ||
+        post.pin === 1
+      )
+        times.push(Math.max(now + 100, post.next_attempt));
+      const config = post.kind === "session" ? this.config(post.id) : undefined;
+      if (config && !config.cancelled)
+        for (const time of [
+          config.publicAt,
+          config.bookingCloseAt ?? config.startsAt,
+          config.cancellationCloseAt ?? config.startsAt,
+        ])
+          if (time !== null && time * 1000 > now) times.push(time * 1000);
+    }
+    const replies = this.ctx.storage.sql
+      .exec<{ next_attempt: number | null; expires_at: number | null }>(
+        "SELECT MIN(CASE WHEN token IS NOT NULL THEN next_attempt END) AS next_attempt, MIN(expires_at) AS expires_at FROM replies",
+      )
+      .one();
+    if (replies.next_attempt !== null)
+      times.push(Math.max(now + 100, replies.next_attempt));
+    if (replies.expires_at !== null)
+      times.push(Math.max(now + 100, replies.expires_at));
+    if (times.length) await this.ctx.storage.setAlarm(Math.min(...times));
+    else await this.ctx.storage.deleteAlarm();
+  }
+}

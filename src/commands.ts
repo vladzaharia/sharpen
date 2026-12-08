@@ -1,0 +1,126 @@
+import { SlashCommandBuilder } from "@discordjs/builders";
+import { HOLLOW_CATALOG } from "./hollows.ts";
+
+const base = (name: string, description: string) =>
+  new SlashCommandBuilder()
+    .setName(name)
+    .setDescription(description)
+    .setContexts(0)
+    .setIntegrationTypes(0);
+const hollowChoices = HOLLOW_CATALOG.map((hollow) => ({
+  name: hollow.label,
+  value: hollow.id,
+}));
+export const commands = [
+  base("sharpen", "Post or schedule a skate sharpening session")
+    .addStringOption((o) =>
+      o
+        .setName("date")
+        .setDescription("Date (YYYY-MM-DD, Pacific time)")
+        .setRequired(true),
+    )
+    .addStringOption((o) =>
+      o
+        .setName("time")
+        .setDescription("First slot (HH:mm, 24-hour Pacific time)")
+        .setRequired(true),
+    )
+    .addStringOption((o) =>
+      o
+        .setName("description")
+        .setDescription("Game, team, or class")
+        .setRequired(true)
+        .setMinLength(1)
+        .setMaxLength(200),
+    )
+    .addIntegerOption((o) =>
+      o
+        .setName("slots")
+        .setDescription("Number of slots")
+        .setRequired(true)
+        .setMinValue(1)
+        .setMaxValue(20),
+    )
+    .addRoleOption((o) =>
+      o
+        .setName("priority_role")
+        .setDescription("Role with early booking access"),
+    )
+    .addStringOption((o) =>
+      o
+        .setName("public_at")
+        .setDescription("Open to everyone (YYYY-MM-DD HH:mm, Pacific time)"),
+    )
+    .addIntegerOption((o) =>
+      o
+        .setName("post_days_before")
+        .setDescription("Post this many days before sharpening")
+        .setMinValue(0)
+        .setMaxValue(60),
+    ),
+  base(
+    "sharpen-panel",
+    "Post and pin the sharpening service panel",
+  ).setDefaultMemberPermissions(32n),
+  base("hollow-request", "Request a hollow for a future session"),
+  base("hollows", "Manage Sparx hollows and recorded usage")
+    .addSubcommand((o) =>
+      o
+        .setName("list")
+        .setDescription("View available hollows and recorded uses"),
+    )
+    .addSubcommand((o) =>
+      o
+        .setName("configure")
+        .setDescription("Choose the hollows available for booking"),
+    )
+    .addSubcommand((o) =>
+      o.setName("requests").setDescription("Review hollow requests"),
+    )
+    .addSubcommand((o) =>
+      o
+        .setName("log")
+        .setDescription("Record completed sharpenings outside a booking")
+        .addStringOption((f) =>
+          f
+            .setName("hollow")
+            .setDescription("Hollow used")
+            .setRequired(true)
+            .addChoices(...hollowChoices),
+        )
+        .addIntegerOption((f) =>
+          f
+            .setName("uses")
+            .setDescription("Completed sharpenings")
+            .setRequired(true)
+            .setMinValue(1)
+            .setMaxValue(10000),
+        )
+        .addIntegerOption((f) =>
+          f
+            .setName("cycles_per_blade")
+            .setDescription("Cycles run on each blade")
+            .setMinValue(1)
+            .setMaxValue(20),
+        ),
+    ),
+  base("sharpen-settings", "Configure who can create and operate sessions")
+    .setDefaultMemberPermissions(32n)
+    .addRoleOption((o) =>
+      o
+        .setName("organizer_role")
+        .setDescription("Restrict session creation to this role"),
+    )
+    .addRoleOption((o) =>
+      o
+        .setName("operator_role")
+        .setDescription(
+          "Allow this role to manage equipment and the dashboard",
+        ),
+    )
+    .addBooleanOption((o) =>
+      o
+        .setName("everyone_can_create")
+        .setDescription("Allow every member to create sessions"),
+    ),
+].map((command) => command.toJSON());

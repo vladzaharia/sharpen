@@ -1,0 +1,253 @@
+import { SELF } from "cloudflare:test";
+import { describe, expect, it } from "vitest";
+import { signCookie } from "../src/auth";
+import {
+  admin,
+  channelId,
+  creation,
+  guildId,
+  interaction,
+  nextId,
+  userId,
+  workshop,
+} from "./helpers";
+import { outbound } from "./setup";
+
+const secret = "test-session-secret-at-least-32-characters";
+const csrf = "test-csrf-token";
+const bytes = (hex: string) =>
+  Uint8Array.from(hex.match(/../g) ?? [], (part) => Number.parseInt(part, 16));
+async function signed(payload: object, age = 0) {
+  // RFC 8032 test vector. This key is used only by the isolated test Worker.
+  const key = await crypto.subtle.importKey(
+    "pkcs8",
+    bytes(
+      "302e020100300506032b6570042204209d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+    ),
+    "Ed25519",
+    false,
+    ["sign"],
+  );
+  const body = JSON.stringify(payload);
+  const timestamp = String(Math.floor(Date.now() / 1000) - age);
+  const signature = new Uint8Array(
+    await crypto.subtle.sign(
+      "Ed25519",
+      key,
+      new TextEncoder().encode(timestamp + body),
+    ),
+  );
+  return new Request("https://sharpen.example/interactions", {
+    method: "POST",
+    body,
+    headers: {
+      "Content-Type": "application/json",
+      "X-Signature-Timestamp": timestamp,
+      "X-Signature-Ed25519": Array.from(signature, (n) =>
+        n.toString(16).padStart(2, "0"),
+      ).join(""),
+    },
+  });
+}
+async function sessionCookie() {
+  return `sharpen_session=${await signCookie({ id: userId, name: "Operator", csrf, expires: Date.now() + 600000 }, secret)}`;
+}
+function membership(roles: string[] = [], manager = true) {
+  outbound.mockImplementation(async (input) => {
+    const url = String(input);
+    if (url.endsWith(`/members/${userId}`))
+      return Response.json({ roles, user: { username: "Operator" } });
+    if (url.endsWith("/roles"))
+      return Response.json([
+        { id: guildId, name: "everyone", permissions: manager ? "32" : "0" },
+      ]);
+    if (url.endsWith(`/guilds/${guildId}`))
+      return Response.json({ owner_id: "100000000000000099" });
+    if (url.endsWith("/channels"))
+      return Response.json([{ id: channelId, name: "team", type: 0 }]);
+    throw new Error("Unexpected network request");
+  });
+}
+
+describe("signed Discord HTTP interactions", () => {
+  it("answers a genuine ping and rejects altered or stale signed requests", async () => {
+    const ping = await SELF.fetch(await signed({ type: 1 }));
+    expect(await ping.json()).toEqual({ type: 1 });
+    const stale = await SELF.fetch(await signed({ type: 1 }, 301));
+    expect(stale.status).toBe(401);
+    const valid = await signed({ type: 1 });
+    const headers = new Headers(valid.headers);
+    const altered = await SELF.fetch("https://sharpen.example/interactions", {
+      method: "POST",
+      headers,
+      body: '{"type":2}',
+    });
+    expect(altered.status).toBe(401);
+  });
+  it("accepts a command, opens a native hollow modal, and persists the submitted booking", async () => {
+    const create = creation();
+    expect(await (await SELF.fetch(await signed(create))).json()).toEqual({
+      type: 5,
+    });
+    const reserve = interaction({
+      type: 3,
+      data: { custom_id: `sharpen:reserve:${create.id}` },
+    });
+    const modal = await (await SELF.fetch(await signed(reserve))).json();
+    expect(modal).toMatchObject({ type: 9, data: { title: "Reserve Slot" } });
+    const submit = interaction({
+      type: 5,
+      data: {
+        custom_id: `sharpen:book:${create.id}`,
+        components: [
+          {
+            type: 18,
+            component: { type: 3, custom_id: "hollow", values: ["fire-3_8"] },
+          },
+        ],
+      },
+    });
+    expect(await (await SELF.fetch(await signed(submit))).json()).toEqual({
+      type: 5,
+      data: { flags: 64 },
+    });
+    expect(
+      (await workshop().dashboard(admin)).sessions[0]?.reservations[0]
+        ?.hollow_id,
+    ).toBe("fire-3_8");
+  });
+  it("rejects cross-server interactions and caps unsigned bodies", async () => {
+    const cross = creation();
+    cross.guild_id = nextId();
+    expect(await (await SELF.fetch(await signed(cross))).json()).toMatchObject({
+      type: 4,
+    });
+    expect(
+      (
+        await SELF.fetch("https://sharpen.example/interactions", {
+          method: "POST",
+          body: "x".repeat(65537),
+        })
+      ).status,
+    ).toBe(413);
+  });
+});
+
+describe("dashboard authentication", () => {
+  it("revokes dashboard access when an operator loses their Discord role", async () => {
+    const role = nextId();
+    await workshop().mutate(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "settings",
+      settings: { operatorRoleId: role },
+    });
+    const cookie = await sessionCookie();
+    membership([role], false);
+    expect(
+      (
+        await SELF.fetch("https://sharpen.example/api/dashboard", {
+          headers: { Cookie: cookie },
+        })
+      ).status,
+    ).toBe(200);
+    membership([], false);
+    expect(
+      (
+        await SELF.fetch("https://sharpen.example/api/dashboard", {
+          headers: { Cookie: cookie },
+        })
+      ).status,
+    ).toBe(403);
+  });
+  it("rejects invalid mutation data without changing stored usage", async () => {
+    membership();
+    const cookie = await sessionCookie();
+    const response = await SELF.fetch("https://sharpen.example/api/action", {
+      method: "POST",
+      headers: {
+        Cookie: cookie,
+        "Content-Type": "application/json",
+        Origin: "https://sharpen.example",
+        "X-CSRF-Token": csrf,
+      },
+      body: JSON.stringify({
+        requestId: crypto.randomUUID(),
+        action: "usage",
+        hollow: "invalid",
+        uses: 1,
+      }),
+    });
+    expect(response.status).toBe(400);
+    expect((await workshop().dashboard(admin)).stats.ringUses).toBe(0);
+  });
+  it("keeps statistics private and applies restrictive browser headers", async () => {
+    const response = await SELF.fetch("https://sharpen.example/api/dashboard");
+    expect(response.status).toBe(401);
+    expect(outbound).not.toHaveBeenCalled();
+    const page = await SELF.fetch("https://sharpen.example/");
+    expect(page.status).toBe(200);
+    expect(page.headers.get("Content-Security-Policy")).toContain(
+      "frame-ancestors 'none'",
+    );
+  });
+  it("requires same-origin requests and the signed session's CSRF token for writes", async () => {
+    membership();
+    const cookie = await sessionCookie();
+    const payload = JSON.stringify({
+      requestId: crypto.randomUUID(),
+      action: "usage",
+      hollow: "radius-1_2",
+      uses: 2,
+    });
+    const response = await SELF.fetch("https://sharpen.example/api/action", {
+      method: "POST",
+      headers: {
+        Cookie: cookie,
+        "Content-Type": "application/json",
+        Origin: "https://attacker.example",
+        "X-CSRF-Token": csrf,
+      },
+      body: payload,
+    });
+    expect(response.status).toBe(403);
+    const ok = await SELF.fetch("https://sharpen.example/api/action", {
+      method: "POST",
+      headers: {
+        Cookie: cookie,
+        "Content-Type": "application/json",
+        Origin: "https://sharpen.example",
+        "X-CSRF-Token": csrf,
+      },
+      body: payload,
+    });
+    expect(ok.status).toBe(200);
+    expect((await workshop().dashboard(admin)).stats.ringUses).toBe(2);
+  });
+  it("uses PKCE and rejects a callback with a different state", async () => {
+    const login = await SELF.fetch("https://sharpen.example/auth/discord", {
+      redirect: "manual",
+    });
+    expect(login.status).toBe(302);
+    const target = new URL(login.headers.get("Location") ?? "");
+    expect(target.searchParams.get("code_challenge_method")).toBe("S256");
+    expect(target.searchParams.get("scope")).toBe("identify");
+    const callback = await SELF.fetch(
+      "https://sharpen.example/auth/callback?code=test&state=wrong",
+      {
+        headers: {
+          Cookie: login.headers.get("Set-Cookie")?.split(";")[0] ?? "",
+        },
+      },
+    );
+    expect(callback.status).toBe(400);
+    expect(outbound).not.toHaveBeenCalled();
+  });
+  it("rejects a tampered login cookie before making any Discord requests", async () => {
+    const cookie = await sessionCookie();
+    const bad = await SELF.fetch("https://sharpen.example/api/dashboard", {
+      headers: { Cookie: `${cookie}tampered` },
+    });
+    expect(bad.status).toBe(401);
+    expect(outbound).not.toHaveBeenCalled();
+  });
+});
