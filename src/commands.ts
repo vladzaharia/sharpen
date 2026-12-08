@@ -13,6 +13,12 @@ const hollowChoices = HOLLOW_CATALOG.map((hollow) => ({
 }));
 export const commands = [
   base("sharpen", "Post or schedule a skate sharpening session")
+    .addChannelOption((o) =>
+      o
+        .setName("channel")
+        .setDescription("Announcement channel")
+        .addChannelTypes(0, 5),
+    )
     .addStringOption((o) =>
       o
         .setName("date")
@@ -58,10 +64,14 @@ export const commands = [
         .setMinValue(0)
         .setMaxValue(60),
     ),
-  base(
-    "sharpen-panel",
-    "Post and pin the sharpening service panel",
-  ).setDefaultMemberPermissions(32n),
+  base("sharpen-panel", "Post and pin the sharpening service panel")
+    .setDefaultMemberPermissions(32n)
+    .addChannelOption((o) =>
+      o
+        .setName("channel")
+        .setDescription("Service panel channel")
+        .addChannelTypes(0, 5),
+    ),
   base("hollow-request", "Request a hollow for a future session"),
   base("hollows", "Manage Sparx hollows and recorded usage")
     .addSubcommand((o) =>

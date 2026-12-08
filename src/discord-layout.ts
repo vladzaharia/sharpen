@@ -6,6 +6,7 @@ import {
   TextDisplayBuilder,
   ThumbnailBuilder,
 } from "@discordjs/builders";
+import { componentEmoji, type EmojiName } from "./emojis";
 import { type Message, type MessageRows, noMentions } from "./protocol";
 
 export const COMPONENTS_V2 = 1 << 15;
@@ -16,7 +17,7 @@ export function richMessage(
   lines: string[],
   rows: MessageRows = [],
   images: MessageImage[] = [],
-  color = 0x2b9e75,
+  color = 0x28a07c,
 ): Message {
   const visible: string[] = [];
   let length = title.length + 4;
@@ -56,7 +57,40 @@ export function richMessage(
         ),
       );
   }
-  for (const row of rows) container.addActionRowComponents(row);
+  const buttonIcons: Record<string, EmojiName> = {
+    "Manage Session": "settings",
+    "Create Session": "calendar",
+    "View Sessions": "calendar",
+    "Cancel Session": "cancel",
+    "Cancel Reservation": "cancel",
+    "Keep Session": "reserved",
+    "Complete Sharpening": "complete",
+    "Request a Hollow": "request",
+    "My Requests": "request",
+    "Browse Hollows": "radius_ring",
+    "Available Hollows": "radius_ring",
+    "By Hollow": "radius_ring",
+    Overview: "dashboard",
+    "By Member": "people",
+    Access: "privacy",
+    Booking: "reserved",
+    Announcements: "calendar",
+    "Ring Defaults": "settings",
+    Previous: "back",
+    Next: "next",
+    "Replace Ring": "ring_low",
+    "Log Sharpening": "blade",
+  };
+  for (const row of rows)
+    container.addActionRowComponents({
+      ...row,
+      components: row.components.map((component) => {
+        if (component.type !== 2 || !("label" in component) || component.emoji)
+          return component;
+        const key = buttonIcons[component.label ?? ""];
+        return key ? { ...component, emoji: componentEmoji(key) } : component;
+      }),
+    });
   return {
     flags: COMPONENTS_V2,
     components: [container.toJSON()],

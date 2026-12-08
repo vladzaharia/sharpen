@@ -2,7 +2,9 @@
 
 Discord bookings for a Sparx 3, with a small operator dashboard on Cloudflare Workers.
 
-Dashboard: [sharpen.vlad.gg](https://sharpen.vlad.gg).
+Dashboard: [sharpen.vlad.gg](https://sharpen.vlad.gg). [Emoji gallery](https://sharpen.vlad.gg/emojis), [Terms](https://sharpen.vlad.gg/terms), and [Privacy](https://sharpen.vlad.gg/privacy) are public.
+
+The emoji gallery includes service icons, ring photos, hollow sizes, jersey numbers, and team logos as they are added. Search or filter the collection, download PNGs (GIFs for animated emojis), or copy a registered emoji for Discord. New application emojis appear automatically; local assets are discovered during builds.
 
 ## Booking a sharpening
 
@@ -20,7 +22,7 @@ Booking deadlines, cancellation deadlines, and slot duration are configurable. C
 
 ## Scheduling
 
-The dashboard supports single sessions, weekly sessions, and importing a game schedule. Each scheduled session has a configurable destination channel and announcement lead time. Pending posts and retries survive restarts.
+The dashboard supports single sessions, weekly sessions, and importing a game schedule. Each server can choose its announcement channel in **Settings → Announcements**. `/sharpen` and `/sharpen-panel` use that channel, with an optional `channel` override. `/sharpen channel:#ice-time` opens the private session form with a destination selected. The web scheduler also includes a channel picker. Pending posts and retries survive restarts.
 
 The slash command can also schedule an announcement:
 
@@ -39,9 +41,9 @@ The catalogue supports Sparx’s [radius-ring variants](https://sparxhockey.com/
 
 FLAT is a preparation ring and is excluded from finishing-hollow bookings. Ring thumbnails come from Sparx’s product images and include the original FIRE branding. This service is independent of Sparx Hockey.
 
-`/sharpen-panel` posts and pins a permanent service panel with an owned-ring image gallery, **Request a Hollow**, **Browse Hollows**, and **My Requests**. The bot needs Pin Messages permission. `/hollows request` opens the private request form anytime; `/hollow-request` remains an alias. Each member has one request per hollow; resubmitting updates their note. Members can browse and withdraw their own requests. Operators review requests by hollow with pagination. Requests do not reserve appointments or change inventory.
+`/sharpen-panel` posts and pins a permanent service panel with available radius and FIRE sizes, **Request a Hollow**, **Browse Hollows**, and **My Requests**. The bot needs Pin Messages permission. `/hollows request` opens the private request form anytime; `/hollow-request` remains an alias. Each member has one request per hollow; resubmitting updates their note. Members can browse and withdraw their own requests. Operators review requests by hollow with pagination. Requests do not reserve appointments or change inventory.
 
-`/hollows list` shows available hollows. **Browse Hollows** opens a private illustrated catalogue: common hollows first, then other radius and FIRE choices. Each hollow has a miniature ring image and availability. Operators can use `/hollows configure`, `/hollows requests`, and `/hollows log`. Availability and recorded usage are also accessible in the dashboard.
+`/hollows list` shows available hollows. **Browse Hollows** opens a private illustrated catalogue: common hollows first, then other radius and FIRE choices. Each hollow has a miniature ring image, availability, and a position on Sparx’s bite/glide chart. FIRE entries show Sparx’s equivalent radius feel for bite and glide. Operators can use `/hollows configure`, `/hollows requests`, and `/hollows log`. Availability and recorded usage are also accessible in the dashboard.
 
 The hollow screen leads with the rings you own. Availability controls group Sparx’s [six most popular hollows](https://help.sparxhockey.com/en-US/which-grinding-ring-is-right-for-me-469519) first; other radius and FIRE hollows stay collapsed.
 
@@ -50,6 +52,8 @@ Ring life uses a **320-cycle budget**, derived from the Sparx 3 manual’s maint
 Marking a booking complete records the sharpening and cycles exactly once. Reservations and cancellations consume no ring life. **Replace ring** resets the ring counters, archives its usage, and preserves lifetime statistics. **Set remaining** reconciles an already-used ring. An empty ring is omitted from new booking choices until replaced or reconciled. Remaining life is a manual estimate; the bot does not read the sharpener or the ring’s microchip.
 
 ## Permissions and dashboard
+
+Sharpen can be installed in multiple servers. The dashboard’s server selector lists the servers you can operate, and current Discord roles are checked for every request. Reservations, people, requests, schedules, and settings are separate for each server.
 
 Server managers can allow all members to create sessions or restrict creation to an organizer role using `/sharpen-settings` or the dashboard. An independent operator role controls equipment, scheduling, and dashboard access. Only server managers may change permission settings.
 
@@ -71,6 +75,6 @@ Errors and empty states use the same card layouts with recovery actions. Upcomin
 
 Node 24 or later is required. The package scripts cover environment preparation, command registration, local development, lint, types, runtime tests, browser checks, build, and deployment. Deployment uploads `.env` values as Worker secrets without printing them. `.env` is ignored by Git.
 
-Required connection values are `DISCORD_APPLICATION_ID`, `DISCORD_PUBLIC_KEY`, `DISCORD_BOT_TOKEN`, and `DISCORD_GUILD_ID`. Environment preparation generates `SESSION_SECRET` locally. The Discord application needs the deployed `/interactions` URL and `/auth/callback` redirect URL.
+Required connection values are `DISCORD_APPLICATION_ID`, `DISCORD_PUBLIC_KEY`, and `DISCORD_BOT_TOKEN`. `DISCORD_GUILD_ID` is an optional default for existing API clients. Environment preparation generates `SESSION_SECRET` locally. The Discord application needs the deployed `/interactions` URL and `/auth/callback` redirect URL.
 
 Operational setup and deployment instructions for the owner live in the `sharpen` project runbooks in `~/kb`.
