@@ -79,10 +79,16 @@ try {
     .first()
     .click();
   await page.locator("#completion-hollow").selectOption("fire-3_8");
+  await page.locator("#completion-cycles").fill("10");
   await page
     .locator("#completion-dialog")
     .screenshot({ path: path.join(scratch, "confirmation.png") });
   await page.locator("#completion-form button[type=submit]").click();
+  const change = page.locator("#hollow-change-dialog");
+  if (await change.isVisible())
+    await change
+      .getByRole("button", { name: "Confirm 10 passes", exact: true })
+      .click();
   await page
     .getByRole("status")
     .filter({ hasText: "Sharpening confirmed." })
