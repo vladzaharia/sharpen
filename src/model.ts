@@ -1,5 +1,9 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { richMessage } from "./discord-layout";
+import { InputError } from "./errors";
+
+export { InputError } from "./errors";
+
 import { componentEmoji, textEmoji } from "./emojis";
 import {
   bookable,
@@ -47,6 +51,7 @@ export type Reservation = {
   confirmation_note?: string;
   outcome?: string | null;
   user_name?: string;
+  hollow_change?: number;
 };
 
 export interface Delivery {
@@ -61,13 +66,6 @@ export interface BookingAction extends Delivery {
   channelId: string;
   userId: string;
   roles: string[];
-}
-
-export class InputError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "InputError";
-  }
 }
 
 export function parseLocalTime(
@@ -248,9 +246,19 @@ export function renderSession(
     );
   const rows = Array.from({ length: config.capacity }, (_, index) => {
     const reservation = reservations.find((entry) => entry.slot === index);
+    if (reservation?.hollow_change) return null;
     const actual = reservation?.actual_hollow_id;
-    return `${index + 1}. <t:${config.startsAt + index * (config.slotMinutes ?? 5) * 60}:t> · ${reservation ? `<@${reservation.user_id}> · ${reservation.outcome === "not-sharpened" ? "Not sharpened" : `${hollowLabel(reservation.hollow_id ?? "radius-1_2")}${actual && actual !== reservation.hollow_id ? ` → ${hollowLabel(actual)}` : ""}${reservation.completed_at ? " ✓" : ""}`}` : "Available"}`;
-  });
+    return `${index + 1}. ${reservation?.hollow_change ? "After standard slots" : `<t:${config.startsAt + index * (config.slotMinutes ?? 5) * 60}:t>`} · ${reservation ? `<@${reservation.user_id}> · ${reservation.outcome === "not-sharpened" ? "Not sharpened" : `${hollowLabel(reservation.hollow_id ?? "radius-1_2")}${actual && actual !== reservation.hollow_id ? ` → ${hollowLabel(actual)}` : ""}${reservation.hollow_change ? ` · ${textEmoji("hollow_change")} Hollow change · 10 passes` : ""}${reservation.completed_at ? " ✓" : ""}`}` : "Available"}`;
+  }).filter((row): row is string => row !== null);
+  const changes = reservations.filter((r) => r.hollow_change);
+  if (changes.length)
+    rows.push(
+      `**${textEmoji("hollow_change")} Hollow changes · 10 passes · sharpened last**`,
+      ...changes.map(
+        (r) =>
+          `<@${r.user_id}> · ${hollowLabel(r.hollow_id ?? "radius-1_2")}${r.actual_hollow_id && r.actual_hollow_id !== r.hollow_id ? ` → ${hollowLabel(r.actual_hollow_id)}` : ""}${r.completed_at ? " ✓" : ""}`,
+      ),
+    );
   const available = stock.filter(bookable);
   return richMessage(
     `${textEmoji("sharpen")} Skate sharpening`,

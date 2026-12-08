@@ -14,6 +14,7 @@ import {
   interaction,
   namespace,
   nextId,
+  registeredHandle,
   reservations,
   workshop,
 } from "./helpers";
@@ -41,7 +42,7 @@ describe("reservations and ring usage", () => {
     expect(await reservations(create.id)).toHaveLength(0);
     const eligible = action(create.id, "book");
     if (eligible.member) eligible.member.roles = [role];
-    await workshop().handle(eligible);
+    await registeredHandle(eligible);
     expect(await reservations(create.id)).toHaveLength(1);
     await workshop().handle(action(create.id, "cancel"));
     expect(await reservations(create.id)).toHaveLength(0);
@@ -55,10 +56,10 @@ describe("reservations and ring usage", () => {
   });
   it("accepts only capacity reservations under simultaneous requests", async () => {
     const create = creation(3);
-    await workshop().handle(create);
+    await registeredHandle(create);
     await Promise.all(
       Array.from({ length: 30 }, () =>
-        workshop().handle(action(create.id, "book", nextId())),
+        registeredHandle(action(create.id, "book", nextId())),
       ),
     );
     const rows = await reservations(create.id);
@@ -68,19 +69,19 @@ describe("reservations and ring usage", () => {
   });
   it("deduplicates interactions, reopens cancelled slots, and preserves other times", async () => {
     const create = creation(2);
-    await workshop().handle(create);
+    await registeredHandle(create);
     const book = action(create.id, "book");
-    await workshop().handle(book);
-    await workshop().handle(book);
+    await registeredHandle(book);
+    await registeredHandle(book);
     const other = nextId();
-    await workshop().handle(action(create.id, "book", other));
-    await workshop().handle(action(create.id, "cancel"));
-    await workshop().handle(book); // A delayed retry must not reclaim the cancelled reservation.
+    await registeredHandle(action(create.id, "book", other));
+    await registeredHandle(action(create.id, "cancel"));
+    await registeredHandle(book); // A delayed retry must not reclaim the cancelled reservation.
     expect(
       (await reservations(create.id)).map((r) => [r.slot, r.user_id]),
     ).toEqual([[1, other]]);
     const replacement = nextId();
-    await workshop().handle(action(create.id, "book", replacement));
+    await registeredHandle(action(create.id, "book", replacement));
     expect(
       (await reservations(create.id)).map((r) => [r.slot, r.user_id]),
     ).toEqual([
@@ -91,8 +92,8 @@ describe("reservations and ring usage", () => {
   });
   it("counts completed sharpenings once, including after eviction", async () => {
     const create = creation();
-    await workshop().handle(create);
-    await workshop().handle(action(create.id, "book"));
+    await registeredHandle(create);
+    await registeredHandle(action(create.id, "book"));
     await evictDurableObject(workshop());
     expect(await reservations(create.id)).toHaveLength(1);
     await workshop().mutate(admin, guildId, {
@@ -111,7 +112,7 @@ describe("reservations and ring usage", () => {
     expect(snapshot.stats.completed).toBe(1);
     expect(snapshot.hollows.find((h) => h.id === "radius-1_2")?.uses).toBe(1);
     expect(
-      (await workshop().handle(action(create.id, "cancel"))) as object,
+      (await registeredHandle(action(create.id, "cancel"))) as object,
     ).toMatchObject({ type: 4 });
   });
   it("enforces role priority and rejects a hollow disabled while the modal was open", async () => {
@@ -120,13 +121,13 @@ describe("reservations and ring usage", () => {
       { name: "priority_role", type: 8, value: role },
       { name: "public_at", type: 3, value: "2030-01-07 09:00" },
     ]);
-    await workshop().handle(create);
-    expect(await workshop().handle(action(create.id, "book"))).toMatchObject({
+    await registeredHandle(create);
+    expect(await registeredHandle(action(create.id, "book"))).toMatchObject({
       type: 4,
     });
     const teammate = action(create.id, "book");
     if (teammate.member) teammate.member.roles = [role];
-    await workshop().handle(teammate);
+    await registeredHandle(teammate);
     expect(await reservations(create.id)).toHaveLength(1);
     await workshop().mutate(admin, guildId, {
       requestId: crypto.randomUUID(),
@@ -135,7 +136,7 @@ describe("reservations and ring usage", () => {
     });
     const second = action(create.id, "book", nextId());
     if (second.member) second.member.roles = [role];
-    expect(await workshop().handle(second)).toMatchObject({ type: 4 });
+    expect(await registeredHandle(second)).toMatchObject({ type: 4 });
     expect(await reservations(create.id)).toHaveLength(1);
   });
   it("keeps requests distinct by member and hollow across sessions", async () => {
@@ -160,8 +161,8 @@ describe("reservations and ring usage", () => {
           ],
         },
       });
-    await workshop().handle(request());
-    await workshop().handle(request());
+    await registeredHandle(request());
+    await registeredHandle(request());
     const snapshot = await workshop().dashboard(admin);
     expect(snapshot.requests).toHaveLength(1);
     expect(snapshot.requests[0]?.note).toBe("Next class");
@@ -169,7 +170,7 @@ describe("reservations and ring usage", () => {
     expect((await otherGuild.dashboard(admin)).requests).toHaveLength(0);
   });
   it("restricts operators independently from who may create sessions", async () => {
-    await workshop().handle(creation());
+    await registeredHandle(creation());
     expect(await workshop().authorized({ ...admin, permissions: "0" })).toBe(
       false,
     );
@@ -179,10 +180,10 @@ describe("reservations and ring usage", () => {
       action: "settings",
       settings: { organizerRoleId: role },
     });
-    expect(await workshop().handle(creation())).toMatchObject({ type: 4 });
+    expect(await registeredHandle(creation())).toMatchObject({ type: 4 });
     const allowed = creation();
     if (allowed.member) allowed.member.roles = [role];
-    expect(await workshop().handle(allowed)).toEqual({ type: 5 });
+    expect(await registeredHandle(allowed)).toEqual({ type: 5 });
   });
 });
 
@@ -253,7 +254,7 @@ describe("durable announcements", () => {
     });
   });
   it("respects Discord rate limits and retains a pending post through eviction", async () => {
-    await workshop().handle(creation());
+    await registeredHandle(creation());
     await due();
     outbound.mockImplementationOnce(async () =>
       Response.json({ retry_after: 12 }, { status: 429 }),
@@ -282,7 +283,7 @@ describe("durable announcements", () => {
     const create = creation(3, [
       { name: "post_days_before", type: 4, value: 3 },
     ]);
-    await workshop().handle(create);
+    await registeredHandle(create);
     await workshop().mutate(admin, guildId, {
       requestId: crypto.randomUUID(),
       action: "cancel-session",

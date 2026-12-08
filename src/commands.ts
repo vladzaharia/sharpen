@@ -12,6 +12,9 @@ const hollowChoices = HOLLOW_CATALOG.map((hollow) => ({
   value: hollow.id,
 }));
 export const commands = [
+  base("register", "Register your name, team, number, and preferred hollow"),
+  base("profile", "View your profile, reservations, and sharpening history"),
+  base("teams", "Configure teams, Discord roles, and logo emojis"),
   base("sharpen", "Post or schedule a skate sharpening session")
     .addChannelOption((o) =>
       o

@@ -24,6 +24,7 @@ import type { Env } from "./env";
 import { connectEquipment } from "./equipment-controls";
 import { HOLLOW_CATALOG, hollowImage } from "./hollows";
 import { InputError } from "./model";
+import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
 
 export { EquipmentPool } from "./equipment";
@@ -31,10 +32,10 @@ export { Workshop } from "./workshop";
 
 const security = {
   "Content-Security-Policy":
-    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://cdn.shopify.com; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://cdn.shopify.com https://cdn.discordapp.com; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
-  "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+  "Permissions-Policy": "camera=(self), microphone=(), geolocation=()",
   "Cache-Control": "no-store",
 };
 async function bodyText(request: Request, limit = 65536): Promise<string> {
@@ -61,8 +62,14 @@ async function bodyText(request: Request, limit = 65536): Promise<string> {
     reader.releaseLock();
   }
 }
-async function route(request: Request, env: Env): Promise<Response> {
+async function route(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+): Promise<Response> {
   const url = new URL(request.url);
+  const profileResponse = await profileRoute(request, env);
+  if (profileResponse) return profileResponse;
   if (url.pathname === "/auth/activity") {
     if (request.method !== "POST")
       return new Response("Method not allowed", { status: 405 });
@@ -153,12 +160,17 @@ async function route(request: Request, env: Env): Promise<Response> {
       env.DISCORD_PUBLIC_KEY &&
       env.DISCORD_BOT_TOKEN,
   );
-  if (url.pathname === "/health" && request.method === "GET")
+  if (url.pathname === "/health" && request.method === "GET") {
+    if (configured)
+      ctx.waitUntil(
+        env.WORKSHOPS.getByName("member-directory").bootstrapGuildDirectory(),
+      );
     return Response.json({
       status: configured ? "ok" : "setup_required",
       service: "sharpen",
-      version: "0.5.0",
+      version: "0.6.0",
     });
+  }
   if (url.pathname === "/" && request.method === "GET")
     return new Response(html, {
       headers: { "Content-Type": "text/html; charset=utf-8" },
@@ -387,13 +399,18 @@ async function route(request: Request, env: Env): Promise<Response> {
   }
 }
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(
+    request: Request,
+    env: Env,
+    ctx: ExecutionContext,
+  ): Promise<Response> {
     const head = request.method === "HEAD";
     let response: Response;
     try {
       response = await route(
         head ? new Request(request, { method: "GET" }) : request,
         env,
+        ctx,
       );
     } catch (error) {
       // RPC errors preserve the message but not always the original prototype.
@@ -414,7 +431,22 @@ export default {
     const secured = new Response(head ? null : response.body, response);
     for (const [name, value] of Object.entries(security))
       secured.headers.set(name, value);
-    if (["/", "/profiles", "/emojis"].includes(new URL(request.url).pathname))
+    if (secured.headers.get("Content-Type") === "image/svg+xml")
+      secured.headers.set(
+        "Content-Security-Policy",
+        "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; sandbox",
+      );
+    if (
+      [
+        "/",
+        "/profile",
+        "/profiles",
+        "/teams",
+        "/labels",
+        "/scan",
+        "/emojis",
+      ].includes(new URL(request.url).pathname)
+    )
       secured.headers.set(
         "Content-Security-Policy",
         security["Content-Security-Policy"].replace(

@@ -6,6 +6,7 @@ const applicationId = process.env.DISCORD_APPLICATION_ID;
 const token = process.env.DISCORD_BOT_TOKEN;
 if (!applicationId || !/^\d{17,20}$/.test(applicationId) || !token)
   throw new Error("Set Discord application credentials in .env.");
+const replaceNumbers = process.argv.includes("--replace-numbers");
 const directory = new URL("../assets/emojis/", import.meta.url);
 const existing = await setupDiscordRequest<{
   items: { id: string; name: string; animated?: boolean }[];
@@ -35,7 +36,14 @@ for (const file of (await fs.readdir(directory))
   .filter((name) => /\.(png|gif)$/.test(name))
   .sort()) {
   const name = file.slice(0, -4);
-  let emoji = existing?.items.find((item) => item.name === name);
+  const previous =
+    replaceNumbers && /^number_[0-9]$/.test(name)
+      ? existing?.items.find((item) => item.name === name)
+      : undefined;
+  const pendingName = `${name}__next`;
+  let emoji = existing?.items.find(
+    (item) => item.name === (previous ? pendingName : name),
+  );
   if (!emoji) {
     const image = await fs.readFile(new URL(file, directory));
     const gif = file.endsWith(".gif");
@@ -59,12 +67,31 @@ for (const file of (await fs.readdir(directory))
     }>(`/applications/${applicationId}/emojis`, token, {
       method: "POST",
       body: JSON.stringify({
-        name,
+        name: previous ? pendingName : name,
         image: `data:image/${gif ? "gif" : "png"};base64,${image.toString("base64")}`,
       }),
     });
     if (!created) throw new Error(`Discord did not create ${name}`);
     emoji = created;
+  }
+  if (previous && previous.id !== emoji.id) {
+    // Upload first; keep the old artwork until a replacement exists.
+    await setupDiscordRequest(
+      `/applications/${applicationId}/emojis/${previous.id}`,
+      token,
+      { method: "DELETE" },
+    );
+    const renamed = await setupDiscordRequest<{
+      id: string;
+      name: string;
+      animated?: boolean;
+    }>(`/applications/${applicationId}/emojis/${emoji.id}`, token, {
+      method: "PATCH",
+      body: JSON.stringify({ name }),
+    });
+    if (!renamed) throw new Error(`Discord did not rename ${name}`);
+    emoji = renamed;
+    delete emojis[pendingName];
   }
   const key = name === "sharpen" ? "sharpen" : name.replace(/^sharpen_/, "");
   emojis[key] = {

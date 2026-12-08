@@ -589,7 +589,7 @@ dialog::backdrop {
     gap: 0.5rem;
     border-inline-end: 1px solid var(--line);
   }
-  nav button {
+  nav :is(button, .portal-link) {
     text-align: start;
     justify-content: flex-start;
     background: transparent;
@@ -697,7 +697,7 @@ dialog::backdrop {
       gap: 0.25rem;
       flex-wrap: wrap;
     }
-    nav button {
+    nav :is(button, .portal-link) {
       padding: 0.5rem 0.75rem;
     }
     .timezone {
@@ -734,7 +734,7 @@ dialog::backdrop {
     .section-heading {
       align-items: flex-start;
     }
-    nav button {
+    nav :is(button, .portal-link) {
       flex: 1 1 auto;
       justify-content: center;
     }

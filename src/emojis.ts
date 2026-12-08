@@ -1,6 +1,14 @@
 import registered from "./discord-emoji-ids.json" with { type: "json" };
 
 const fallback = {
+  register: "📝",
+  team: "🛡️",
+  history: "🕒",
+  scan: "📷",
+  label: "🏷️",
+  left_skate: "⛸️",
+  right_skate: "⛸️",
+  warning: "⚠️",
   sharpen: "⛸️",
   blade: "⛸️",
   radius: "⛸️",
@@ -33,7 +41,7 @@ const fallback = {
 export type EmojiName =
   | keyof typeof fallback
   | `hollow_${string}`
-  | `jersey_${string}`;
+  | `number_${string}`;
 const emojis = registered.emojis as Record<
   string,
   { id: string; name: string; animated?: boolean }
@@ -60,4 +68,12 @@ export function textHollowEmoji(id: string) {
   return textEmoji(
     `hollow_${id.replace(/^(radius|fire)-/, "").replaceAll("-", "_")}`,
   );
+}
+
+export const hollowTextEmoji = textHollowEmoji;
+export function numberEmoji(number: string) {
+  return Array.from(number, (digit) => {
+    const emoji = emojis[`number_${digit}`];
+    return emoji ? `<:${emoji.name}:${emoji.id}>` : digit;
+  }).join("");
 }

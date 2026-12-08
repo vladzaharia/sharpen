@@ -1,0 +1,387 @@
+import {
+  evictDurableObject,
+  runDurableObjectAlarm,
+  runInDurableObject,
+} from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { describe, expect, it } from "vitest";
+import { COMPONENTS_V2 } from "../src/discord-layout";
+import { newLabelCode, validCode } from "../src/profiles";
+import {
+  action,
+  admin,
+  creation,
+  guildId,
+  interaction,
+  nextId,
+  registerPlayer,
+  reservations,
+  userId,
+  workshop,
+} from "./helpers";
+import { outbound } from "./setup";
+
+async function safely<T>(
+  operation: (instance: import("../src/workshop").Workshop) => Promise<T>,
+): Promise<T> {
+  const result = await runInDurableObject(workshop(), async (instance) => {
+    try {
+      return { value: await operation(instance), error: null };
+    } catch (error) {
+      return {
+        value: undefined,
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
+  });
+  if (result.error) throw new Error(result.error);
+  return result.value as T;
+}
+const mutation = (payload: Record<string, unknown>, actor = admin) =>
+  safely((instance) =>
+    instance.profileMutation(actor, {
+      requestId: crypto.randomUUID(),
+      ...payload,
+    }),
+  );
+const register = (fields: Record<string, unknown> = {}) =>
+  mutation({
+    action: "profile-save",
+    name: "Alex Skater",
+    number: "00",
+    team: "Ice Owls",
+    preferredHollow: "radius-1_2",
+    ...fields,
+  });
+async function batch(count = 2) {
+  const payload = {
+    requestId: crypto.randomUUID(),
+    action: "label-create",
+    count,
+  };
+  await workshop().bootstrap(guildId);
+  const result = await workshop().profileMutation(admin, payload);
+  return {
+    payload,
+    result,
+    inventory: await workshop().labelInventory(admin, "", "", result.batchId),
+  };
+}
+describe("profiles and team registration", () => {
+  it("discovers installed servers and schedules their member profiles without an operator login", async () => {
+    const directory = env.WORKSHOPS.getByName(
+      "member-directory",
+    ) as DurableObjectStub<import("../src/workshop").Workshop>;
+    await directory.bootstrapGuildDirectory();
+    outbound.mockImplementation(async (input) =>
+      String(input).includes("/users/@me/guilds")
+        ? Response.json([{ id: guildId }])
+        : Response.json([
+            { user: { id: userId, username: "Skater" }, roles: [] },
+          ]),
+    );
+    await runDurableObjectAlarm(directory);
+    await runDurableObjectAlarm(workshop());
+    expect((await workshop().profileDirectory(admin)).total).toBe(1);
+    expect((await workshop().profile(admin)).registered_at).toBeNull();
+  });
+  it("requires registration on first request without reserving a slot", async () => {
+    const create = creation();
+    await workshop().handle(create);
+    expect(await workshop().handle(action(create.id, "reserve"))).toMatchObject(
+      { type: 9, data: { custom_id: `profile:register:reserve:${create.id}` } },
+    );
+    expect(await reservations(create.id)).toHaveLength(0);
+    expect(
+      await workshop().handle(
+        interaction({
+          data: { name: "hollows", options: [{ type: 1, name: "request" }] },
+        }),
+      ),
+    ).toMatchObject({
+      type: 9,
+      data: { custom_id: "profile:register:request" },
+    });
+    const form = interaction({
+      type: 5,
+      data: {
+        custom_id: `profile:register:reserve:${create.id}`,
+        components: [
+          ...[
+            ["name", "Alex"],
+            ["number", "87"],
+            ["team", "Ice Owls"],
+          ].map(([custom_id, value]) => ({
+            type: 18,
+            component: { type: 4, custom_id, value },
+          })),
+          {
+            type: 18,
+            component: {
+              type: 3,
+              custom_id: "preferred_hollow",
+              values: ["radius-1_2"],
+            },
+          },
+        ],
+      },
+    });
+    await workshop().handle(form);
+    await workshop().handle(form);
+    const profile = await workshop().profile(admin);
+    expect(profile.person.name).toBe("Alex");
+    expect(profile.codes).toEqual([]);
+    expect(await reservations(create.id)).toHaveLength(0);
+    const hollow = await workshop().handle(action(create.id, "reserve"));
+    expect(JSON.stringify(hollow)).toContain('"default":true');
+  });
+  it("suggests only unambiguous mapped teams, keeps overrides, and separates person and Discord names", async () => {
+    const role = nextId();
+    await mutation({
+      action: "team-save",
+      name: "Ice Owls",
+      roleId: role,
+      logoEmojiId: nextId(),
+      logoEmojiName: "owls",
+    });
+    const actor = { ...admin, name: "Discord Name", roles: [role] };
+    const draft = await workshop().profile(actor);
+    expect(draft.team_name).toBe("Ice Owls");
+    expect(draft.person.name).toBe("");
+    await register({ team: "Other Club" });
+    const registered = await workshop().profile({
+      ...actor,
+      name: "New Discord Name",
+      roles: [],
+    });
+    expect(registered.discord_name).toBe("New Discord Name");
+    expect(registered.person.id).toBe(draft.person.id);
+    expect(registered.person.name).toBe("Alex Skater");
+    expect(registered.person.number).toBe("00");
+    expect(registered.team_name).toBe("Other Club");
+    await expect(
+      mutation({ action: "team-save", name: "Other", roleId: role }),
+    ).rejects.toThrow("already assigned");
+  });
+  it("syncs every human, excludes bots, preserves registration, and resumes after eviction", async () => {
+    await register();
+    const other = nextId();
+    await workshop().bootstrap(guildId);
+    outbound.mockImplementation(async () =>
+      Response.json([
+        { user: { id: userId, username: "Renamed" }, roles: [] },
+        { user: { id: other, username: "Another" }, roles: [] },
+        { user: { id: nextId(), bot: true }, roles: [] },
+      ]),
+    );
+    await evictDurableObject(workshop());
+    await runDurableObjectAlarm(workshop());
+    expect((await workshop().profileDirectory(admin)).total).toBe(2);
+    expect((await workshop().profile(admin)).person.name).toBe("Alex Skater");
+    expect(
+      (await workshop().profile({ ...admin, id: other })).registered_at,
+    ).toBeNull();
+  });
+  it("confirms unknown/current hollow changes before booking and keeps them at the back", async () => {
+    await register();
+    const create = creation(3);
+    await workshop().handle(create);
+    const changing = action(create.id, "book");
+    changing.data?.components?.push({
+      type: 18,
+      component: { type: 3, custom_id: "current_hollow", values: ["change"] },
+    });
+    await workshop().handle(changing);
+    expect(await reservations(create.id)).toHaveLength(0);
+    const queued = await runInDurableObject(
+      workshop(),
+      (_i, s) =>
+        s.storage.sql
+          .exec<{ response: string }>(
+            "SELECT response FROM replies WHERE id=?",
+            changing.id,
+          )
+          .one().response,
+    );
+    expect(queued).toContain("10 passes");
+    expect(queued).toContain("Go Back");
+    const back = interaction({
+      type: 3,
+      data: { custom_id: `sharpen:revise-hollow:${changing.id}` },
+    });
+    expect(await workshop().handle(back)).toMatchObject({ type: 9 });
+    expect(await reservations(create.id)).toHaveLength(0);
+    const revised = action(create.id, "book");
+    revised.data?.components?.push({
+      type: 18,
+      component: { type: 3, custom_id: "current_hollow", values: ["change"] },
+    });
+    await workshop().handle(revised);
+    const confirm = interaction({
+      type: 3,
+      data: { custom_id: `sharpen:confirm-hollow:${revised.id}` },
+    });
+    await evictDurableObject(workshop());
+    await workshop().handle(confirm);
+    await workshop().handle(confirm);
+    const regular = nextId();
+    await registerPlayer(regular);
+    await workshop().handle(action(create.id, "book", regular));
+    expect(
+      (await reservations(create.id)).map((r) => [r.slot, r.user_id]),
+    ).toEqual([
+      [0, regular],
+      [2, userId],
+    ]);
+    await expect(
+      mutation({
+        action: "profile-complete",
+        profileId: userId,
+        sessionId: create.id,
+        slot: 2,
+        hollow: "radius-1_2",
+        cyclesPerBlade: 4,
+      }),
+    ).rejects.toThrow("10 passes");
+    await mutation({
+      action: "profile-complete",
+      profileId: userId,
+      sessionId: create.id,
+      slot: 2,
+      hollow: "radius-1_2",
+      cyclesPerBlade: 10,
+    });
+    expect((await workshop().profile(admin)).history[0]?.cycles).toBe(20);
+  });
+  it("uses actual completed hollows for history, updates current hollow, and charges 10 passes exactly once", async () => {
+    await registerPlayer();
+    const create = creation();
+    await workshop().handle(create);
+    await workshop().handle(action(create.id, "book"));
+    const payload = {
+      requestId: crypto.randomUUID(),
+      action: "profile-complete",
+      profileId: userId,
+      sessionId: create.id,
+      slot: 0,
+      hollow: "radius-5_8",
+      cyclesPerBlade: 10,
+    };
+    await expect(mutation(payload)).rejects.toThrow("Confirm 10");
+    await workshop().profileMutation(admin, {
+      ...payload,
+      hollowChangeConfirmed: true,
+    });
+    await evictDurableObject(workshop());
+    await workshop().profileMutation(admin, {
+      ...payload,
+      hollowChangeConfirmed: true,
+    });
+    const profile = await workshop().profile(admin);
+    expect(profile.history).toHaveLength(1);
+    expect(profile.history[0]).toMatchObject({
+      hollow_id: "radius-5_8",
+      cycles: 20,
+    });
+    expect(profile.used_hollows[0]?.completed).toBe(1);
+    expect(profile.preferred_hollow).toBe("radius-1_2");
+    expect(profile.current_hollow).toBe("radius-5_8");
+    expect((await workshop().dashboard(admin)).stats.ringUses).toBe(1);
+    const card = await workshop().handle(
+      interaction({ data: { name: "profile" } }),
+    );
+    expect(card).toMatchObject({
+      type: 4,
+      data: { flags: COMPONENTS_V2 | 64 },
+    });
+    expect(JSON.stringify(card)).not.toContain("QR");
+  });
+});
+describe("separate label inventory", () => {
+  it("creates unassigned batches once, survives eviction, and associates two skates with one profile", async () => {
+    await registerPlayer();
+    const { payload, result, inventory } = await batch();
+    expect(inventory.labels).toHaveLength(2);
+    expect(
+      inventory.labels.every((l) => l.profile_id === null && validCode(l.code)),
+    ).toBe(true);
+    await workshop().profileMutation(admin, payload);
+    await evictDurableObject(workshop());
+    expect((await workshop().labelInventory(admin)).labels).toHaveLength(2);
+    for (const [i, label] of inventory.labels.entries())
+      await mutation({
+        action: "label-assign",
+        code: label.code,
+        profileId: userId,
+        label: i ? "Right skate" : "Left skate",
+        expectedProfileId: null,
+      });
+    expect((await workshop().profile(admin)).codes).toHaveLength(2);
+    expect(result.batchId).toBe(payload.requestId);
+    await expect(
+      safely((instance) =>
+        instance.labelInventory({ ...admin, permissions: "0" }),
+      ),
+    ).rejects.toThrow("Only server");
+    await expect(
+      safely((instance) =>
+        instance.labelDetails(
+          { ...admin, permissions: "0" },
+          inventory.labels[0]?.code ?? "",
+        ),
+      ),
+    ).rejects.toThrow("Only server");
+  });
+  it("rejects colliding codes globally and returns stable allocations after restart", async () => {
+    const registry = env.WORKSHOPS.getByName(
+      "label-directory",
+    ) as DurableObjectStub<import("../src/workshop").Workshop>;
+    const code = newLabelCode();
+    const id = crypto.randomUUID();
+    const result = await Promise.all([
+      registry.claimLabel(code, guildId, id),
+      registry.claimLabel(code, nextId(), crypto.randomUUID()),
+    ]);
+    expect(result.filter(Boolean)).toEqual([code]);
+    await evictDurableObject(registry);
+    expect(await registry.claimLabel(newLabelCode(), guildId, id)).toBe(code);
+    expect(await registry.resolveLabel(code)).toBe(guildId);
+  });
+  it("guards concurrent assignments and permanently revokes a sticker", async () => {
+    await registerPlayer();
+    const other = nextId();
+    await registerPlayer(other);
+    const { inventory } = await batch(1);
+    const code = inventory.labels[0]?.code ?? "";
+    const results = await Promise.allSettled([
+      mutation({
+        action: "label-assign",
+        code,
+        profileId: userId,
+        label: "Left",
+        expectedProfileId: null,
+      }),
+      mutation({
+        action: "label-assign",
+        code,
+        profileId: other,
+        label: "Right",
+        expectedProfileId: null,
+      }),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    await mutation({ action: "label-revoke", code });
+    await expect(
+      safely((instance) => instance.labelDetails(admin, code)),
+    ).rejects.toThrow("revoked");
+    await expect(
+      mutation({
+        action: "label-assign",
+        code,
+        profileId: userId,
+        label: "Left",
+      }),
+    ).rejects.toThrow("revoked");
+    expect((await workshop().profile(admin)).codes).toEqual([]);
+  });
+});
