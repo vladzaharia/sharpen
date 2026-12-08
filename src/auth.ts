@@ -141,11 +141,13 @@ export async function guildActor(
   }
 }
 export async function managedServers(session: LoginSession, env: Env) {
-  const installed: { id: string; name: string }[] = [];
+  const installed: { id: string; name: string; icon?: string | null }[] = [];
   let after = "";
   while (true) {
     const page =
-      (await discordRequest<{ id: string; name: string }[]>(
+      (await discordRequest<
+        { id: string; name: string; icon?: string | null }[]
+      >(
         "GET",
         `/users/@me/guilds?limit=200${after ? `&after=${after}` : ""}`,
         undefined,
@@ -157,7 +159,7 @@ export async function managedServers(session: LoginSession, env: Env) {
     if (!next || next === after) break;
     after = next;
   }
-  const result: { id: string; name: string }[] = [];
+  const result: { id: string; name: string; icon: string | null }[] = [];
   for (let offset = 0; offset < installed.length; offset += 4) {
     const checked = await Promise.all(
       installed.slice(offset, offset + 4).map(async (guild) => {
@@ -168,7 +170,16 @@ export async function managedServers(session: LoginSession, env: Env) {
           : null;
       }),
     );
-    for (const guild of checked) if (guild) result.push(guild);
+    for (const guild of checked)
+      if (guild)
+        result.push({
+          id: guild.id,
+          name: guild.name,
+          icon:
+            guild.icon && /^(a_)?[a-f\d]{32}$/.test(guild.icon)
+              ? `/guild-icons/${guild.id}/${guild.icon}.png`
+              : null,
+        });
   }
   return result.sort((a, b) => a.name.localeCompare(b.name));
 }

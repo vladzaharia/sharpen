@@ -56,6 +56,20 @@ async function bodyText(request: Request, limit = 65536): Promise<string> {
 }
 async function route(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
+  const guildIcon =
+    /^\/guild-icons\/(\d{17,20})\/((?:a_)?[a-f\d]{32})\.png$/.exec(
+      url.pathname,
+    );
+  if (guildIcon && request.method === "GET") {
+    const response = await fetch(
+      `https://cdn.discordapp.com/icons/${guildIcon[1]}/${guildIcon[2]}.png?size=64`,
+      { signal: AbortSignal.timeout(5000) },
+    );
+    return new Response(response.body, {
+      status: response.status,
+      headers: { "Content-Type": "image/png" },
+    });
+  }
   if (request.method === "GET") {
     if (url.pathname === "/emojis")
       return new Response(emojiPage, {
@@ -89,7 +103,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     return Response.json({
       status: configured ? "ok" : "setup_required",
       service: "sharpen",
-      version: "0.3.0",
+      version: "0.4.0",
     });
   if (url.pathname === "/" && request.method === "GET")
     return new Response(html, {
@@ -297,9 +311,13 @@ async function route(request: Request, env: Env): Promise<Response> {
 }
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
+    const head = request.method === "HEAD";
     let response: Response;
     try {
-      response = await route(request, env);
+      response = await route(
+        head ? new Request(request, { method: "GET" }) : request,
+        env,
+      );
     } catch (error) {
       // RPC errors preserve the message but not always the original prototype.
       const input =
@@ -316,7 +334,7 @@ export default {
         { status: input ? 400 : 500 },
       );
     }
-    const secured = new Response(response.body, response);
+    const secured = new Response(head ? null : response.body, response);
     for (const [name, value] of Object.entries(security))
       secured.headers.set(name, value);
     return secured;

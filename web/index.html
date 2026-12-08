@@ -18,12 +18,12 @@
   </div>
   <div id="no-servers" class="login" hidden><h1>No managed servers</h1><a id="install" class="button primary" href="https://discord.com/developers/applications">Add Sharpen to Discord</a></div>
   <div id="dashboard" hidden>
-    <header class="topbar"><a class="brand" href="/"><img class="brand-icon" src="/icon.svg" alt="" width="32" height="32">Sharpen<span class="equipment">SPARX 3</span></a><div class="account"><select id="server" aria-label="Server"></select><span id="account-name"></span><button id="refresh" type="button">Refresh</button><button id="logout" type="button">Sign out</button></div></header>
+    <header class="topbar"><a class="brand" href="/"><img class="brand-icon" src="/icon.svg" alt="" width="32" height="32">Sharpen</a><div class="account"><label class="server-picker" for="server"><span id="server-label">Server</span><span class="server-control"><span id="server-fallback"></span><select id="server" name="guild" class="server-select" aria-labelledby="server-label"></select></span></label><span id="account-name"></span><button id="refresh" type="button">Refresh</button><button id="logout" type="button">Sign out</button></div></header>
     <div class="workspace">
-      <nav aria-label="Dashboard"><button type="button" data-page="overview" aria-current="page"><img src="/emojis/files/sharpen_dashboard.png" width="20" height="20" alt="">Overview</button><button type="button" data-page="sessions"><img src="/emojis/files/sharpen_calendar.png" width="20" height="20" alt="">Sessions</button><button type="button" data-page="hollows"><img src="/emojis/files/sharpen_radius_ring.png" width="20" height="20" alt="">Hollows</button><button type="button" data-page="requests"><img src="/emojis/files/sharpen_request.png" width="20" height="20" alt="">Requests</button><button type="button" data-page="settings"><img src="/emojis/files/sharpen_settings.png" width="20" height="20" alt="">Settings</button><span class="timezone">Pacific time</span></nav>
+      <nav aria-label="Dashboard"><button type="button" data-page="overview" aria-current="page"><img src="/emojis/files/sharpen_dashboard.png" width="20" height="20" alt="">Overview</button><button type="button" data-page="sessions"><img src="/emojis/files/sharpen_calendar.png" width="20" height="20" alt="">Sessions</button><button type="button" data-page="hollows"><img src="/emojis/files/radius_ring.png" width="20" height="20" alt="">Hollows</button><button type="button" data-page="requests"><img src="/emojis/files/sharpen_request.png" width="20" height="20" alt="">Requests</button><button type="button" data-page="settings"><img src="/emojis/files/sharpen_settings.png" width="20" height="20" alt="">Settings</button><span class="timezone">Pacific time</span></nav>
       <main id="main" tabindex="-1">
         <section id="overview" aria-labelledby="overview-title"><h1 id="overview-title">Overview</h1><div id="metrics" class="metrics"></div><div class="section-heading"><h2>By person</h2><button type="button" id="export">Export CSV</button></div><div id="people-table"></div><h2>By hollow</h2><div id="hollow-stats"></div></section>
-        <section id="sessions" hidden aria-labelledby="sessions-title"><div class="section-heading"><h1 id="sessions-title">Sessions</h1><span class="badge">Pacific time</span></div>
+        <section id="sessions" hidden aria-labelledby="sessions-title"><div class="section-heading"><h1 id="sessions-title" tabindex="-1">Sessions</h1><span class="badge">Pacific time</span></div>
           <details class="panel"><summary>Schedule sessions</summary><form id="schedule-form" action="/api/action" method="post" aria-label="Schedule sessions"><div class="form-grid">
             <label>Date<input name="date" type="date" required></label><label>Time<input name="time" type="time" required></label><label class="span-two">Game or class<input name="description" maxlength="200" required></label>
             <label>Slots<input name="slots" type="number" min="1" max="20" value="5" required></label><label>Weekly sessions<input name="weeks" type="number" min="1" max="52" value="1" required></label>
@@ -62,6 +62,16 @@
       </main>
     </div>
   </div>
+  <dialog id="completion-dialog" aria-labelledby="completion-title">
+    <h1 id="completion-title">Confirm sharpening</h1><p id="completion-person"></p>
+    <form id="completion-form" action="/api/action" method="post" aria-labelledby="completion-title">
+      <label for="completion-hollow">Actual hollow<select id="completion-hollow" name="actualHollow" required autofocus></select></label>
+      <div class="form-grid"><label for="completion-pairs">Pairs (0 = not sharpened)<input id="completion-pairs" name="pairs" type="number" min="0" max="20" value="1" required></label><label for="completion-cycles">Cycles per blade<input id="completion-cycles" name="cyclesPerBlade" type="number" min="1" max="20" required></label></div>
+      <label for="completion-note">Note (optional)<input id="completion-note" name="note" maxlength="200"></label>
+      <div class="actions"><button id="completion-cancel" type="button">Cancel</button><button class="primary" type="submit">Confirm sharpening</button></div>
+      <p id="completion-error" role="alert"></p>
+    </form>
+  </dialog>
   <div id="status" class="status" role="status" aria-live="polite"></div>
   <footer class="legal-links"><a href="/emojis">Emojis</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a></footer>
   <noscript>JavaScript is required for the dashboard. Discord commands remain available.</noscript>

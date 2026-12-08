@@ -48,9 +48,17 @@ try {
       .getByRole("heading", { name: "Overview", exact: true })
       .waitFor();
     assert.equal(await page.locator(".metric").count(), 4);
-    await page
-      .getByRole("combobox", { name: "Server", exact: true })
-      .selectOption("100000000000000009");
+    const serverPicker = page.getByRole("combobox", {
+      name: "Server",
+      exact: true,
+    });
+    await serverPicker.click();
+    await page.screenshot({
+      path: `${output}/${name}-server-picker.png`,
+      fullPage: true,
+    });
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
     await page.waitForFunction(() => !document.querySelector("#main").inert);
     assert.equal(
       await page
@@ -108,6 +116,33 @@ try {
     assert.equal(writes.at(-1).action, "inventory");
     assert.equal(writes.at(-1).ids.length, 4);
     await page.getByRole("button", { name: "Sessions", exact: true }).click();
+    await page.locator("#sessions-table summary").first().click();
+    await page
+      .getByRole("button", { name: "Confirm sharpening", exact: true })
+      .first()
+      .click();
+    await page
+      .getByRole("dialog", { name: "Confirm sharpening", exact: true })
+      .waitFor();
+    await page.locator("#completion-hollow").selectOption("fire-3_8");
+    await page.locator("#completion-pairs").fill("2");
+    await page.locator("#completion-cycles").fill("5");
+    await page.screenshot({
+      path: `${output}/${name}-completion.png`,
+      fullPage: true,
+    });
+    await page
+      .locator("#completion-form")
+      .getByRole("button", { name: "Confirm sharpening", exact: true })
+      .click();
+    await page
+      .getByRole("status")
+      .filter({ hasText: "Sharpening confirmed." })
+      .waitFor();
+    assert.equal(writes.at(-1).actualHollow, "fire-3_8");
+    assert.equal(writes.at(-1).pairs, 2);
+    assert.equal(writes.at(-1).cyclesPerBlade, 5);
+    assert.equal(await page.locator("#completion-dialog").isVisible(), false);
     await page
       .locator("#schedule-form")
       .locator("..")
@@ -187,12 +222,12 @@ try {
     const downloadPromise = page.waitForEvent("download");
     await page
       .getByRole("link", {
-        name: "Download sharpen_hollow_1_2 PNG",
+        name: "Download hollow_1_2 PNG",
         exact: true,
       })
       .click();
     const download = await downloadPromise;
-    assert.equal(download.suggestedFilename(), "sharpen_hollow_1_2.png");
+    assert.equal(download.suggestedFilename(), "hollow_1_2.png");
     assert.equal(await download.failure(), null);
     for (const policy of ["terms", "privacy"]) {
       await page.goto(`${origin}/${policy}`);

@@ -44,9 +44,7 @@ describe("public emoji gallery", () => {
       url: `/emojis/discord/${id}.gif`,
     });
     expect(emojis.some((emoji) => emoji.name === "rejected")).toBe(false);
-    expect(emojis.some((emoji) => emoji.name === "sharpen_hollow_1_2")).toBe(
-      true,
-    );
+    expect(emojis.some((emoji) => emoji.name === "hollow_1_2")).toBe(true);
     const png = await SELF.fetch(
       "https://sharpen.example/emojis/files/sharpen.png",
     );
@@ -81,6 +79,14 @@ describe("public emoji gallery", () => {
     );
   });
   it("serves the icon and team policies without authentication", async () => {
+    for (const path of ["/terms", "/privacy"]) {
+      const response = await SELF.fetch(`https://sharpen.example${path}`, {
+        method: "HEAD",
+      });
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Content-Type")).toContain("text/html");
+      expect(await response.text()).toBe("");
+    }
     for (const path of ["/icon.svg", "/terms", "/privacy"])
       expect((await SELF.fetch(`https://sharpen.example${path}`)).status).toBe(
         200,

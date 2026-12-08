@@ -9,6 +9,7 @@ import {
   sessionModal,
 } from "../src/discord-ui";
 import {
+  commonHollowIds,
   HOLLOW_CATALOG,
   type HollowStock,
   INITIAL_HOLLOWS,
@@ -38,6 +39,21 @@ const stock: HollowStock[] = HOLLOW_CATALOG.map((h) => ({
 }));
 
 describe("rich Discord interactions", () => {
+  it("promotes an available FIRE equivalent into Common when its radius is unavailable, without duplicates", () => {
+    expect(commonHollowIds(stock)).toContain("fire-3_8");
+    expect(commonHollowIds(stock)).not.toContain("radius-3_8");
+    const restored = stock.map((ring) =>
+      ring.id === "radius-3_8" ? { ...ring, enabled: 1 } : ring,
+    );
+    expect(commonHollowIds(restored)).toContain("radius-3_8");
+    expect(commonHollowIds(restored)).not.toContain("fire-3_8");
+    const noHalfRadius = stock.map((ring) =>
+      ring.id === "radius-1_2" ? { ...ring, enabled: 0 } : ring,
+    );
+    expect(
+      commonHollowIds(noHalfRadius).filter((id) => id === "fire-1_2"),
+    ).toHaveLength(1);
+  });
   it("offers bare slash commands and respects configured form defaults", () => {
     const command = commands.find((c) => c.name === "sharpen");
     expect(
@@ -61,13 +77,16 @@ describe("rich Discord interactions", () => {
     if (container?.type !== 17) throw new Error("Expected container");
     const gallery = container.components.find((c) => c.type === 12);
     expect(gallery).toBeUndefined();
-    expect(JSON.stringify(panel)).toContain("**Radius**");
-    expect(JSON.stringify(panel)).toContain("**FIRE**");
+    expect(JSON.stringify(panel)).toContain('**1/2\\"**');
+    expect(JSON.stringify(panel)).toContain("hollow_1_2");
+    expect(JSON.stringify(panel)).not.toContain("/terms");
+    expect(JSON.stringify(panel)).not.toContain("/privacy");
     const titles: string[] = [];
     for (const category of [
       "common",
       "radius",
       "radius-more",
+      "radius-last",
       "fire",
     ] as const) {
       const message = catalogueMessage(stock, category);

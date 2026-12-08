@@ -13,6 +13,16 @@ const existing = await setupDiscordRequest<{
 const emojis: Record<string, { id: string; name: string; animated: boolean }> =
   {};
 for (const item of existing?.items ?? []) {
+  if (!/^sharpen_(hollow_|(?:fire|radius)_ring$)/.test(item.name)) continue;
+  const name = item.name.replace(/^sharpen_/, "");
+  await setupDiscordRequest(
+    `/applications/${applicationId}/emojis/${item.id}`,
+    token,
+    { method: "PATCH", body: JSON.stringify({ name }) },
+  );
+  item.name = name;
+}
+for (const item of existing?.items ?? []) {
   const key =
     item.name === "sharpen" ? "sharpen" : item.name.replace(/^sharpen_/, "");
   emojis[key] = {
