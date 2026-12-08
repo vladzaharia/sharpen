@@ -3,6 +3,7 @@ import { bindings, defineConfig, exports } from "cf/config";
 export default defineConfig({
   worker: {
     name: "sharpen",
+    domains: ["sharpen.vlad.gg"],
     entrypoint: "./src/index.ts",
     compatibilityDate: "2026-12-07",
     exports: { Workshop: exports.durableObject({ storage: "sqlite" }) },
