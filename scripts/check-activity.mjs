@@ -210,6 +210,9 @@ window.addEventListener('message', (event) => {
     await frame
       .locator('#preference-confirmation button[value="cancel"]')
       .click();
+    await frame
+      .locator('#profile-form button[type="submit"]:enabled')
+      .waitFor();
     assert.equal(writes.length, before);
     assert.equal(
       await frame.locator("#person-hollow").inputValue(),
@@ -238,7 +241,11 @@ window.addEventListener('message', (event) => {
       fullPage: true,
     });
     operator = false;
+    const memberNavigation = page.waitForEvent("framenavigated", {
+      predicate: (f) => f.url().startsWith(`${embedded}/profile?`),
+    });
     await frame.getByRole("link", { name: "Dashboard", exact: true }).click();
+    await memberNavigation;
     await frame
       .locator("#person-card")
       .getByText("Alex Skater", { exact: true })
@@ -254,6 +261,7 @@ window.addEventListener('message', (event) => {
       "Activity: real SDK handshake, PKCE, operator confirmation, own-profile editing, warnings, and member access passed",
     );
   } finally {
+    await page.unrouteAll({ behavior: "wait" });
     await context.close();
   }
 }
