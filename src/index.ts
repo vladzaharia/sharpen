@@ -52,7 +52,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     return Response.json({
       status: configured ? "ok" : "setup_required",
       service: "sharpen",
-      version: "0.1.0",
+      version: "0.2.0",
     });
   if (url.pathname === "/" && request.method === "GET")
     return new Response(html, {

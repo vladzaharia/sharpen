@@ -1,0 +1,232 @@
+import { describe, expect, it } from "vitest";
+import { COMPONENTS_V2 } from "../src/discord-layout";
+import { settingsModal } from "../src/discord-ui";
+import type { Interaction, ModalComponent } from "../src/protocol";
+import { DEFAULT_SETTINGS } from "../src/settings";
+import {
+  admin,
+  creation,
+  guildId,
+  interaction,
+  nextId,
+  workshop,
+} from "./helpers";
+
+function operator(overrides: Partial<Interaction> = {}) {
+  const result = interaction(overrides);
+  if (result.member) result.member.permissions = "32";
+  return result;
+}
+const submit = (custom: string, fields: Record<string, string | string[]>) =>
+  operator({
+    type: 5,
+    data: {
+      custom_id: custom,
+      components: Object.entries(fields).map(
+        ([custom_id, value]): ModalComponent => ({
+          type: 18,
+          component:
+            typeof value === "string"
+              ? { type: 4, custom_id, value }
+              : { type: 3, custom_id, values: value },
+        }),
+      ),
+    },
+  });
+
+describe("shared Discord and web controls", () => {
+  it("renders native role and channel pickers and covers every saved setting", async () => {
+    for (const section of [
+      "access",
+      "booking",
+      "announcements",
+      "equipment",
+    ] as const) {
+      const form = settingsModal(DEFAULT_SETTINGS, section);
+      expect(form.data.components.length).toBeLessThanOrEqual(5);
+      if (section === "access")
+        expect(form.data.components).toMatchObject([
+          { component: { type: 6 } },
+          { component: { type: 6 } },
+          { component: { type: 6 } },
+        ]);
+      if (section === "announcements")
+        expect(form.data.components[0]).toMatchObject({
+          component: { type: 8, channel_types: [0, 5] },
+        });
+    }
+    const role = nextId();
+    await workshop().mutate(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "settings",
+      settings: { maxSlots: 3, cyclesPerBlade: 7, operatorRoleId: role },
+    });
+    const open = await workshop().handle(
+      operator({ data: { name: "sharpen-settings" } }),
+    );
+    expect(open).toMatchObject({
+      type: 4,
+      data: { flags: COMPONENTS_V2 | 64 },
+    });
+    expect(JSON.stringify(open)).toContain("3 slots maximum");
+    await workshop().handle(
+      submit("sharpen:settings-submit:booking", {
+        slotMinutes: "6",
+        maxSlots: "4",
+        bookingCloseMinutes: "15",
+        cancellationCloseMinutes: "30",
+      }),
+    );
+    expect((await workshop().dashboard(admin)).settings).toMatchObject({
+      slotMinutes: 6,
+      maxSlots: 4,
+      bookingCloseMinutes: 15,
+      cancellationCloseMinutes: 30,
+      cyclesPerBlade: 7,
+      operatorRoleId: role,
+    });
+    await workshop().handle(
+      submit("sharpen:settings-submit:access", {
+        organizer: [],
+        operator: [],
+        priority: [],
+      }),
+    );
+    expect((await workshop().dashboard(admin)).settings).toMatchObject({
+      organizerRoleId: "",
+      operatorRoleId: "",
+      maxSlots: 4,
+    });
+  });
+  it("logs, replaces, and reconciles rings through Discord using the web's inventory and history", async () => {
+    expect(
+      await workshop().handle(
+        operator({
+          data: { name: "hollows", options: [{ type: 1, name: "log" }] },
+        }),
+      ),
+    ).toMatchObject({ type: 9, data: { custom_id: "hollows:usage-submit" } });
+    const log = submit("hollows:usage-submit", {
+      hollow: ["radius-1_2"],
+      uses: "2",
+      cycles: ["4"],
+    });
+    await workshop().handle(log);
+    await workshop().handle(log);
+    let snapshot = await workshop().dashboard(admin);
+    expect(snapshot.hollows.find((h) => h.id === "radius-1_2")).toMatchObject({
+      uses: 2,
+      cycles_used: 16,
+      generation: 1,
+    });
+    expect(
+      await workshop().handle(
+        operator({
+          type: 3,
+          data: { custom_id: "hollows:replace:radius-1_2:1" },
+        }),
+      ),
+    ).toMatchObject({ type: 4 });
+    await workshop().handle(
+      operator({
+        type: 3,
+        data: { custom_id: "hollows:replace-confirm:radius-1_2:1" },
+      }),
+    );
+    snapshot = await workshop().dashboard(admin);
+    expect(snapshot.hollows.find((h) => h.id === "radius-1_2")).toMatchObject({
+      uses: 2,
+      cycles_used: 0,
+      ring_uses: 0,
+      generation: 2,
+    });
+    expect(snapshot.ringHistory).toHaveLength(1);
+    expect(
+      await workshop().handle(
+        submit("hollows:remaining-submit:radius-1_2:1", { remaining: "40" }),
+      ),
+    ).toMatchObject({
+      type: 4,
+      data: { content: expect.stringContaining("replaced") },
+    });
+    await workshop().handle(
+      submit("hollows:remaining-submit:radius-1_2:2", { remaining: "240" }),
+    );
+    snapshot = await workshop().dashboard(admin);
+    expect(snapshot.hollows.find((h) => h.id === "radius-1_2")).toMatchObject({
+      uses: 2,
+      cycles_used: 80,
+      generation: 2,
+    });
+    await workshop().mutate(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "replace-ring",
+      hollow: "radius-1_2",
+      generation: 2,
+    });
+    const ring = await workshop().handle(
+      operator({
+        type: 3,
+        data: { custom_id: "hollows:ring", values: ["radius-1_2"] },
+      }),
+    );
+    expect(ring).toMatchObject({
+      type: 4,
+      data: { flags: COMPONENTS_V2 | 64 },
+    });
+    expect(
+      (await workshop().dashboard(admin)).hollows.find(
+        (h) => h.id === "radius-1_2",
+      ),
+    ).toMatchObject({ generation: 3, uses: 2, cycles_used: 0 });
+  });
+  it("keeps stats and ring controls private and enforces current operator permissions", async () => {
+    expect(
+      await workshop().handle(interaction({ data: { name: "sharpen-stats" } })),
+    ).toMatchObject({ type: 4, data: { flags: 64 } });
+    expect(
+      await workshop().handle(
+        interaction({
+          type: 3,
+          data: { custom_id: "hollows:toggle:radius-1_2" },
+        }),
+      ),
+    ).toMatchObject({ type: 4, data: { flags: 64 } });
+    expect(
+      (await workshop().dashboard(admin)).hollows.find(
+        (h) => h.id === "radius-1_2",
+      )?.enabled,
+    ).toBe(1);
+    expect(
+      await workshop().handle(operator({ data: { name: "sharpen-stats" } })),
+    ).toMatchObject({ type: 4, data: { flags: COMPONENTS_V2 | 64 } });
+    expect(
+      await workshop().handle(
+        operator({
+          type: 3,
+          message: { id: nextId(), flags: COMPONENTS_V2 | 64 },
+          data: { custom_id: "sharpen:stats:people" },
+        }),
+      ),
+    ).toMatchObject({ type: 7 });
+  });
+  it("shows upcoming sessions from the panel's channel without exposing other channels", async () => {
+    await workshop().handle(creation());
+    const privateGame = creation();
+    privateGame.channel_id = nextId();
+    const description = privateGame.data?.options?.find(
+      (o) => o.name === "description",
+    );
+    if (description) description.value = "Private team practice";
+    await workshop().handle(privateGame);
+    const response = await workshop().handle(
+      interaction({ type: 3, data: { custom_id: "sharpen:upcoming" } }),
+    );
+    expect(response).toMatchObject({
+      type: 4,
+      data: { flags: COMPONENTS_V2 | 64 },
+    });
+    expect(JSON.stringify(response)).toContain("Friday game");
+    expect(JSON.stringify(response)).not.toContain("Private team practice");
+  });
+});

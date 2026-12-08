@@ -70,6 +70,78 @@ function membership(roles: string[] = [], manager = true) {
 }
 
 describe("signed Discord HTTP interactions", () => {
+  it("opens /sharpen privately without creating a session, then validates and schedules the form submission", async () => {
+    const command = interaction({ data: { name: "sharpen" } });
+    const response = await (await SELF.fetch(await signed(command))).json();
+    expect(response).toMatchObject({
+      type: 9,
+      data: { custom_id: "sharpen:create", components: expect.any(Array) },
+    });
+    expect(
+      (response as { data: { components: unknown[] } }).data.components,
+    ).toHaveLength(5);
+    expect((await workshop().dashboard(admin)).sessions).toHaveLength(0);
+    expect(outbound).not.toHaveBeenCalled();
+    const form = (slots: string) =>
+      interaction({
+        type: 5,
+        data: {
+          custom_id: "sharpen:create",
+          components: [
+            ...[
+              ["date", "2030-01-08"],
+              ["time", "18:00"],
+              ["description", "Team game"],
+            ].map(([custom_id, value]) => ({
+              type: 18,
+              component: { type: 4, custom_id, value },
+            })),
+            {
+              type: 18,
+              component: { type: 3, custom_id: "slots", values: [slots] },
+            },
+            {
+              type: 18,
+              component: {
+                type: 3,
+                custom_id: "post_days_before",
+                values: ["3"],
+              },
+            },
+          ],
+        },
+      });
+    expect(
+      await (await SELF.fetch(await signed(form("99")))).json(),
+    ).toMatchObject({ type: 4, data: { flags: 64 } });
+    expect((await workshop().dashboard(admin)).sessions).toHaveLength(0);
+    const submit = form("5");
+    const submitRequest = await signed(submit);
+    expect(await (await SELF.fetch(submitRequest)).json()).toEqual({
+      type: 5,
+      data: { flags: 64 },
+    });
+    await SELF.fetch(await signed(submit));
+    const sessions = (await workshop().dashboard(admin)).sessions;
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]).toMatchObject({
+      description: "Team game",
+      capacity: 5,
+      publishAt: Date.parse("2030-01-06T02:00:00Z") / 1000,
+    });
+  });
+  it("allows any member to open /hollows request without operator access", async () => {
+    const command = interaction({
+      data: { name: "hollows", options: [{ name: "request", type: 1 }] },
+    });
+    expect(
+      await (await SELF.fetch(await signed(command))).json(),
+    ).toMatchObject({
+      type: 9,
+      data: { custom_id: "hollows:request-submit", title: "Request a Hollow" },
+    });
+    expect(outbound).not.toHaveBeenCalled();
+  });
   it("answers a genuine ping and rejects altered or stale signed requests", async () => {
     const ping = await SELF.fetch(await signed({ type: 1 }));
     expect(await ping.json()).toEqual({ type: 1 });

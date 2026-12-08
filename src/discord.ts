@@ -1,3 +1,4 @@
+import { COMPONENTS_V2 } from "./discord-layout";
 import type { Message } from "./protocol";
 
 export class DiscordError extends Error {
@@ -29,6 +30,15 @@ export async function discordRequest<T>(
   payload?: unknown,
   botToken?: string,
 ): Promise<T | null> {
+  if (
+    method === "PATCH" &&
+    payload &&
+    typeof payload === "object" &&
+    "flags" in payload &&
+    typeof payload.flags === "number" &&
+    payload.flags & COMPONENTS_V2
+  )
+    payload = { ...payload, content: null, embeds: [], poll: null };
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 5000);
   try {

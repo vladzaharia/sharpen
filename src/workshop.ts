@@ -1,14 +1,23 @@
 import { DurableObject } from "cloudflare:workers";
 import { DiscordError, discordRequest } from "./discord";
 import {
+  catalogueMessage,
   completionModal,
   hollowModal,
   managementMessage,
   modalValue,
   privateMessage,
+  remainingModal,
   renderPanel,
   richMessage,
+  ringMessage,
+  type SettingsSection,
+  sessionModal,
+  settingsMessage,
+  settingsModal,
+  statisticsMessage,
   textMessage,
+  usageModal,
 } from "./discord-ui";
 import type { Env } from "./env";
 import {
@@ -198,7 +207,8 @@ export class Workshop extends DurableObject<Env> {
   }
   private dirtyPanels(): void {
     this.ctx.storage.sql.exec(
-      "UPDATE posts SET revision = revision + 1 WHERE kind = 'panel'",
+      "UPDATE posts SET revision = revision + 1 WHERE kind = 'panel' OR (kind = 'session' AND json_extract((SELECT config FROM sessions WHERE sessions.id = posts.id), '$.startsAt') > ?)",
+      Math.floor(Date.now() / 1000),
     );
   }
   private operator(actor: Actor): void {
@@ -265,10 +275,235 @@ export class Workshop extends DurableObject<Env> {
   }
 
   private route(i: Interaction, actor: Actor): object {
+    if (i.type === 5 && i.data?.custom_id === "sharpen:create") {
+      const value = (id: string) => modalValue(i, id);
+      return this.route(
+        {
+          ...i,
+          type: 2,
+          data: {
+            name: "sharpen",
+            options: [
+              { name: "date", type: 3, value: value("date")?.value ?? "" },
+              { name: "time", type: 3, value: value("time")?.value ?? "" },
+              {
+                name: "description",
+                type: 3,
+                value: value("description")?.value ?? "",
+              },
+              {
+                name: "slots",
+                type: 4,
+                value: Number(value("slots")?.values?.[0]),
+              },
+              {
+                name: "post_days_before",
+                type: 4,
+                value: Number(value("post_days_before")?.values?.[0]),
+              },
+            ],
+          },
+        },
+        actor,
+      );
+    }
     const name = i.data?.name;
     const options = new Map(
       (i.data?.options ?? []).map((o) => [o.name, o.value]),
     );
+    const custom = i.data?.custom_id ?? "";
+    const stats = /^sharpen:stats:(overview|hollows|people)$/.exec(custom);
+    if ((i.type === 2 && name === "sharpen-stats") || (i.type === 3 && stats)) {
+      this.operator(actor);
+      const message = statisticsMessage(
+        this.snapshot(actor),
+        (stats?.[1] ?? "overview") as "overview" | "hollows" | "people",
+      );
+      return (i.message?.flags ?? 0) & 64
+        ? { type: 7, data: message }
+        : privateMessage(message);
+    }
+    if (i.type === 3 && custom === "sharpen:upcoming") {
+      const sessions = this.ctx.storage.sql
+        .exec<{ config: string; message_id: string | null }>(
+          "SELECT config, message_id FROM sessions JOIN posts ON sessions.id = posts.id WHERE posts.channel_id = ? AND json_extract(config, '$.startsAt') > ? AND COALESCE(json_extract(config, '$.cancelled'), 0) = 0 ORDER BY json_extract(config, '$.startsAt') LIMIT 10",
+          i.channel_id,
+          Math.floor(Date.now() / 1000),
+        )
+        .toArray();
+      return privateMessage(
+        richMessage(
+          "Upcoming sharpening",
+          sessions.map((s) => {
+            const config: SessionConfig = JSON.parse(s.config);
+            return `${s.message_id ? `[${this.escape(config.description)}](https://discord.com/channels/${config.guildId}/${config.channelId}/${s.message_id})` : this.escape(config.description)} · <t:${config.startsAt}:f>${s.message_id ? ` · ${config.capacity - this.bookings(config.id).length} slots left` : " · Announcement scheduled"}`;
+          }),
+        ),
+      );
+    }
+    const settingsAction =
+      /^sharpen:(settings|settings-submit):(access|booking|announcements|equipment)$/.exec(
+        custom,
+      );
+    if (settingsAction && (i.type === 3 || i.type === 5)) {
+      if (!isAdmin(actor))
+        throw new InputError("Only server managers can change permissions.");
+      const current = this.settings();
+      const section = settingsAction[2] as SettingsSection;
+      if (i.type === 3 && settingsAction[1] === "settings")
+        return settingsModal(current, section);
+      if (i.type !== 5 || settingsAction[1] !== "settings-submit")
+        throw new InputError("This control is no longer available.");
+      const patch: Partial<Settings> =
+        section === "access"
+          ? {
+              organizerRoleId: modalValue(i, "organizer")?.values?.[0] ?? "",
+              operatorRoleId: modalValue(i, "operator")?.values?.[0] ?? "",
+              priorityRoleId: modalValue(i, "priority")?.values?.[0] ?? "",
+            }
+          : section === "booking"
+            ? {
+                slotMinutes: Number(modalValue(i, "slotMinutes")?.value),
+                maxSlots: Number(modalValue(i, "maxSlots")?.value),
+                bookingCloseMinutes: Number(
+                  modalValue(i, "bookingCloseMinutes")?.value,
+                ),
+                cancellationCloseMinutes: Number(
+                  modalValue(i, "cancellationCloseMinutes")?.value,
+                ),
+              }
+            : section === "announcements"
+              ? {
+                  announcementChannelId:
+                    modalValue(i, "channel")?.values?.[0] ?? "",
+                  announcementDaysBefore: Number(
+                    modalValue(i, "days")?.values?.[0],
+                  ),
+                }
+              : {
+                  cyclesPerBlade: Number(modalValue(i, "cycles")?.values?.[0]),
+                  lowRingPercent: Number(
+                    modalValue(i, "lowRingPercent")?.value,
+                  ),
+                };
+      const settings = validateSettings({ ...current, ...patch });
+      this.ctx.storage.kv.put("settings", settings);
+      return this.queue(i, settingsMessage(settings));
+    }
+    if (i.type === 5 && custom === "hollows:usage-submit") {
+      this.operator(actor);
+      const hollow = modalValue(i, "hollow")?.values?.[0] ?? "";
+      const uses = Number(modalValue(i, "uses")?.value);
+      const cycles = Number(modalValue(i, "cycles")?.values?.[0]);
+      this.logUsage(i.id, hollow, uses, actor.id, cycles);
+      return this.queue(
+        i,
+        this.hollowConfirmation(
+          "Usage recorded",
+          hollow,
+          [],
+          [`${uses} pairs · ${uses * cycles * 2} cycles`],
+        ),
+      );
+    }
+    const ringAction =
+      /^hollows:(ring|usage|replace|replace-confirm|remaining|remaining-submit|toggle)(?::([a-z0-9_-]+))?(?::(\d+))?$/.exec(
+        custom,
+      );
+    if (ringAction && (i.type === 3 || i.type === 5)) {
+      this.operator(actor);
+      const action = ringAction[1];
+      const stock = this.stock();
+      const ring = stock.find(
+        (h) => h.id === (ringAction[2] ?? i.data?.values?.[0]),
+      );
+      if (!ring) throw new InputError("Choose a valid ring.");
+      if (i.type === 3 && action === "ring") {
+        const message = ringMessage(
+          stock,
+          ring,
+          this.settings().cyclesPerBlade,
+        );
+        return (i.message?.flags ?? 0) & 64
+          ? { type: 7, data: message }
+          : privateMessage(message);
+      }
+      if (
+        [
+          "replace",
+          "replace-confirm",
+          "remaining",
+          "remaining-submit",
+        ].includes(action ?? "") &&
+        Number(ringAction[3]) !== ring.generation
+      )
+        throw new InputError(
+          "This ring was replaced. Open /hollows manage again.",
+        );
+      if (i.type === 3 && action === "usage")
+        return usageModal(stock, this.settings().cyclesPerBlade, ring.id);
+      if (i.type === 3 && action === "remaining") return remainingModal(ring);
+      if (i.type === 3 && action === "replace")
+        return privateMessage(
+          richMessage(
+            "Replace this ring?",
+            [
+              hollowLabel(ring.id),
+              "Current ring life resets. Lifetime usage is kept.",
+            ],
+            [
+              {
+                type: 1,
+                components: [
+                  {
+                    type: 2,
+                    style: 1,
+                    label: "Confirm New Ring",
+                    custom_id: `hollows:replace-confirm:${ring.id}:${ring.generation}`,
+                  },
+                ],
+              },
+            ],
+            [{ url: hollowImage(ring.id), description: hollowLabel(ring.id) }],
+          ),
+        );
+      if (i.type === 5 && action === "remaining-submit") {
+        this.adjustRing(
+          ring.id,
+          Number(modalValue(i, "remaining")?.value),
+          actor.id,
+          i.id,
+        );
+        return this.queue(
+          i,
+          ringMessage(
+            this.stock(),
+            this.stock().find((h) => h.id === ring.id) ?? ring,
+            this.settings().cyclesPerBlade,
+          ),
+        );
+      }
+      if (i.type !== 3)
+        throw new InputError("This control is no longer available.");
+      if (action === "replace-confirm")
+        this.replaceRing(ring.id, actor.id, ring.generation);
+      if (action === "toggle")
+        this.setInventory(
+          stock
+            .filter((h) => (h.id === ring.id ? !h.enabled : h.enabled))
+            .map((h) => h.id),
+        );
+      if (!["replace-confirm", "toggle", "ring"].includes(action ?? ""))
+        throw new InputError("This control is no longer available.");
+      return this.queue(
+        i,
+        ringMessage(
+          this.stock(),
+          this.stock().find((h) => h.id === ring.id) ?? ring,
+          this.settings().cyclesPerBlade,
+        ),
+      );
+    }
     if (i.type === 2 && name === "sharpen") {
       const settings = this.settings();
       if (
@@ -277,6 +512,7 @@ export class Workshop extends DurableObject<Env> {
         !actor.roles.includes(settings.organizerRoleId)
       )
         throw new InputError("Only the organizer role can create sessions.");
+      if (!i.data?.options?.length) return sessionModal(settings);
       if (this.config(i.id)) return { type: 5 };
       const prepared = structuredClone(i);
       if (
@@ -322,9 +558,11 @@ export class Workshop extends DurableObject<Env> {
       if (days === undefined) return { type: 5 };
       return this.queue(
         i,
-        textMessage(
-          `Session scheduled. The announcement will post <t:${config.publishAt}:F>.`,
-        ),
+        richMessage("Session scheduled", [
+          this.escape(config.description),
+          `<t:${config.startsAt}:F> · ${config.capacity} slots`,
+          `Announcement <t:${config.publishAt}:F> in <#${config.channelId}>`,
+        ]),
       );
     }
     if (i.type === 2 && name === "sharpen-panel") {
@@ -374,6 +612,8 @@ export class Workshop extends DurableObject<Env> {
       if (!isAdmin(actor))
         throw new InputError("Only server managers can change permissions.");
       const settings = this.settings();
+      if (!i.data?.options?.length)
+        return privateMessage(settingsMessage(settings));
       if (
         options.get("everyone_can_create") === true &&
         options.has("organizer_role")
@@ -388,18 +628,28 @@ export class Workshop extends DurableObject<Env> {
       if (options.get("everyone_can_create") === true)
         settings.organizerRoleId = "";
       this.ctx.storage.kv.put("settings", validateSettings(settings));
-      return this.queue(
-        i,
-        textMessage(
-          "Settings saved. More settings are available in the dashboard.",
-        ),
-      );
+      return this.queue(i, settingsMessage(settings));
     }
     if (i.type === 2 && name === "hollows") {
       const sub = i.data?.options?.[0];
       if (sub?.name === "list")
         return privateMessage(renderPanel(this.stock()));
+      if (sub?.name === "request")
+        return hollowModal(
+          "hollows:request-submit",
+          "Request a Hollow",
+          this.stock(),
+          "request",
+        );
       this.operator(actor);
+      if (sub?.name === "manage") {
+        const stock = this.stock();
+        const ring = stock.find((h) => h.enabled) ?? stock[0];
+        if (!ring) throw new InputError("No rings configured.");
+        return privateMessage(
+          ringMessage(stock, ring, this.settings().cyclesPerBlade),
+        );
+      }
       if (sub?.name === "configure")
         return hollowModal(
           "hollows:configure-submit",
@@ -418,6 +668,8 @@ export class Workshop extends DurableObject<Env> {
           ),
         );
       if (sub?.name === "log") {
+        if (!sub.options?.length)
+          return usageModal(this.stock(), this.settings().cyclesPerBlade);
         const values = this.values(sub.options);
         this.logUsage(
           i.id,
@@ -431,7 +683,18 @@ export class Workshop extends DurableObject<Env> {
         return this.queue(i, textMessage("Usage recorded."));
       }
     }
-    const custom = i.data?.custom_id ?? "";
+    const catalogue = /^hollows:catalog:(common|radius|fire|radius-more)$/.exec(
+      custom,
+    );
+    if (i.type === 3 && catalogue) {
+      const message = catalogueMessage(
+        this.stock(),
+        catalogue[1] as "common" | "radius" | "fire" | "radius-more",
+      );
+      return (i.message?.flags ?? 0) & 64
+        ? { type: 7, data: message }
+        : privateMessage(message);
+    }
     if (i.type === 3 && custom === "hollows:list")
       return privateMessage(renderPanel(this.stock()));
     if (i.type === 3 && custom === "hollows:mine")
@@ -529,6 +792,9 @@ export class Workshop extends DurableObject<Env> {
     }
     if (i.type === 5 && action === "finish") {
       this.operator(actor);
+      const booking = this.bookings(config.id).find(
+        (r) => r.slot === Number(match[3]),
+      );
       this.complete(
         config,
         Number(match[3]),
@@ -537,29 +803,46 @@ export class Workshop extends DurableObject<Env> {
       );
       return this.queue(
         i,
-        textMessage("Sharpening complete. Ring life updated."),
+        this.hollowConfirmation(
+          "Sharpening complete",
+          booking?.hollow_id ?? "",
+          [],
+          [
+            `<@${booking?.user_id}> · ${this.escape(config.description)}`,
+            "Ring life updated.",
+          ],
+        ),
       );
     }
     if (i.type === 3 && action === "close")
-      return privateMessage({
-        ...textMessage("Cancel this sharpening session?"),
-        components: [
-          {
-            type: 1,
-            components: [
-              {
-                type: 2,
-                style: 2,
-                label: "Confirm Cancellation",
-                custom_id: `sharpen:confirm-close:${config.id}`,
-              },
-            ],
-          },
-        ],
-      });
+      return privateMessage(
+        richMessage(
+          "Cancel this session?",
+          [this.escape(config.description), `<t:${config.startsAt}:F>`],
+          [
+            {
+              type: 1,
+              components: [
+                {
+                  type: 2,
+                  style: 2,
+                  label: "Confirm Cancellation",
+                  custom_id: `sharpen:confirm-close:${config.id}`,
+                },
+              ],
+            },
+          ],
+        ),
+      );
     if (i.type === 3 && action === "confirm-close") {
       this.close(config);
-      return this.queue(i, textMessage("Session cancelled."));
+      return this.queue(
+        i,
+        richMessage("Session cancelled", [
+          this.escape(config.description),
+          `<t:${config.startsAt}:F>`,
+        ]),
+      );
     }
     throw new InputError("This button is no longer available.");
   }
@@ -643,19 +926,22 @@ export class Workshop extends DurableObject<Env> {
     this.record("reserved", config, actor.id, hollow);
     this.dirty(config.id);
     const time = config.startsAt + slot * (config.slotMinutes ?? 5) * 60;
-    return {
-      ...this.hollowConfirmation(
-        `Reserved slot ${slot + 1} · <t:${time}:f>`,
-        hollow,
-      ),
-      components: cancelButton(config.id),
-    };
+    return this.hollowConfirmation(
+      `Reserved · Slot ${slot + 1}`,
+      hollow,
+      cancelButton(config.id),
+      [this.escape(config.description), `<t:${time}:F> · <t:${time}:R>`],
+    );
   }
-  private hollowConfirmation(title: string, hollow: string): Message {
-    const message = richMessage(title, [hollowLabel(hollow)]);
-    const embed = message.embeds?.[0];
-    if (embed) embed.thumbnail = { url: hollowImage(hollow) };
-    return message;
+  private hollowConfirmation(
+    title: string,
+    hollow: string,
+    rows: import("./protocol").MessageRows = [],
+    lines: string[] = [],
+  ): Message {
+    return richMessage(title, [...lines, `**${hollowLabel(hollow)}**`], rows, [
+      { url: hollowImage(hollow), description: hollowLabel(hollow) },
+    ]);
   }
   private cancel(config: SessionConfig, userId: string): Message {
     if (
@@ -676,7 +962,10 @@ export class Workshop extends DurableObject<Env> {
     );
     this.record("cancelled", config, userId, booking.hollow_id ?? "");
     this.dirty(config.id);
-    return textMessage("Reservation cancelled. Your slot is available again.");
+    return richMessage("Reservation cancelled", [
+      this.escape(config.description),
+      `Slot ${booking.slot + 1} is available again.`,
+    ]);
   }
   private complete(
     config: SessionConfig,
@@ -901,6 +1190,9 @@ export class Workshop extends DurableObject<Env> {
   }
 
   async dashboard(actor: Actor) {
+    return this.snapshot(actor);
+  }
+  private snapshot(actor: Actor) {
     this.operator(actor);
     const settings = this.settings();
     const sessions = this.ctx.storage.sql
@@ -1251,6 +1543,7 @@ export class Workshop extends DurableObject<Env> {
           config,
           this.bookings(post.id),
           Math.floor(Date.now() / 1000),
+          this.stock(),
         )
       : renderPanel(this.stock());
     try {
