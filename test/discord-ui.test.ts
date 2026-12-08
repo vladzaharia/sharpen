@@ -8,6 +8,7 @@ import {
   renderPanel,
   sessionModal,
 } from "../src/discord-ui";
+import { textEmoji, textHollowEmoji } from "../src/emojis";
 import {
   commonHollowIds,
   HOLLOW_CATALOG,
@@ -78,8 +79,13 @@ describe("rich Discord interactions", () => {
     if (container?.type !== 17) throw new Error("Expected container");
     const gallery = container.components.find((c) => c.type === 12);
     expect(gallery).toBeUndefined();
-    expect(JSON.stringify(panel)).toContain('**1/2\\"**');
-    expect(JSON.stringify(panel)).toContain("hollow_1_2");
+    const text = container.components.find((c) => c.type === 10)?.content;
+    expect(text?.split("\n").slice(1)).toEqual([
+      `${textEmoji("radius_ring")} ${textEmoji("hollow_1_2")}`,
+      `${textEmoji("radius_ring")} ${textEmoji("hollow_5_8")}`,
+      `${textEmoji("fire_ring")} ${textEmoji("hollow_3_8")}`,
+      `${textEmoji("fire_ring")} ${textEmoji("hollow_1_2")}`,
+    ]);
     expect(JSON.stringify(panel)).not.toContain("/terms");
     expect(JSON.stringify(panel)).not.toContain("/privacy");
     const titles: string[] = [];
@@ -103,7 +109,12 @@ describe("rich Discord interactions", () => {
           expect(section.accessory.media.url).toMatch(
             /^https:\/\/cdn.shopify.com\//,
           );
-          titles.push(section.accessory.description ?? "");
+          const description = section.accessory.description ?? "";
+          titles.push(description);
+          const hollow = HOLLOW_CATALOG.find((h) => h.label === description);
+          expect(section.components[0]?.content).toContain(
+            textHollowEmoji(hollow?.id ?? ""),
+          );
         }
       }
       // Container + title + sections (including text and accessory) + row + buttons.
@@ -163,6 +174,9 @@ describe("rich Discord interactions", () => {
     );
     const reply = JSON.parse(queued[0]?.response ?? "{}");
     expect(reply.flags).toBe(COMPONENTS_V2);
+    expect(reply.components[0].components[0].components[0].content).toContain(
+      `${textEmoji("radius_ring")} ${textEmoji("hollow_1_2")}`,
+    );
     expect(reply.components[0].components[0].accessory.type).toBe(11);
     expect(reply.components[0].components[1].components[0].custom_id).toBe(
       `sharpen:cancel:${create.id}`,

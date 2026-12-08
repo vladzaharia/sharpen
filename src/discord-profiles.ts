@@ -181,7 +181,7 @@ export function profileMessage(
             `${numberEmoji(profile.person.number)} · ${team?.logo_emoji_id ? `<:${team.logo_emoji_name}:${team.logo_emoji_id}> ` : `${textEmoji("team")} `}${escapeMarkdown(profile.team_name)}`,
           ]
         : ["Registration required"]),
-      `Preferred hollow: **${profile.preferred_hollow ? `${hollowTextEmoji(profile.preferred_hollow)} ${hollowLabel(profile.preferred_hollow)}` : "Not set"}**`,
+      `Preferred hollow: ${profile.preferred_hollow ? hollowTextEmoji(profile.preferred_hollow) : "Not set"}`,
       ...(profile.preferred_hollow &&
       profile.current_hollow &&
       profile.preferred_hollow !== profile.current_hollow
@@ -191,18 +191,18 @@ export function profileMessage(
         : []),
       ...upcoming.map(
         (r) =>
-          `${textEmoji("reserved")} <t:${r.starts_at}:f> · ${escapeMarkdown(r.description)} · ${hollowLabel(r.hollow_id)}${r.hollow_change ? ` · ${textEmoji("hollow_change")} Hollow change · 10 passes` : ""}`,
+          `${textEmoji("reserved")} <t:${r.starts_at}:f> · ${escapeMarkdown(r.description)} · ${hollowTextEmoji(r.hollow_id)}${r.hollow_change ? ` · ${textEmoji("hollow_change")} Hollow change · 10 passes` : ""}`,
       ),
       `**${profile.used_hollows.reduce((n, h) => n + h.completed, 0)} sharpenings**`,
       ...profile.history
         .slice(0, 5)
         .map(
           (h) =>
-            `${hollowTextEmoji(h.hollow_id)} <t:${Math.floor(h.created_at / 1000)}:d> · ${hollowLabel(h.hollow_id)} · ${escapeMarkdown(h.description)}`,
+            `<t:${Math.floor(h.created_at / 1000)}:d> · ${hollowTextEmoji(h.hollow_id)} · ${escapeMarkdown(h.description)}`,
         ),
       ...(profile.used_hollows.length
         ? [
-            `Used: ${profile.used_hollows.map((h) => hollowLabel(h.hollow_id)).join(" · ")}`,
+            `Used: ${profile.used_hollows.map((h) => hollowTextEmoji(h.hollow_id)).join(" · ")}`,
           ]
         : []),
     ],
@@ -237,7 +237,7 @@ export function historyMessage(profile: Profile, page: number): Message {
           .slice(offset, offset + 10)
           .map(
             (h) =>
-              `<t:${Math.floor(h.created_at / 1000)}:f> · **${hollowLabel(h.hollow_id)}**\n${escapeMarkdown(h.description)}${h.cycles ? ` · ${h.cycles} cycles` : ""}`,
+              `<t:${Math.floor(h.created_at / 1000)}:f> · ${hollowTextEmoji(h.hollow_id)}\n${escapeMarkdown(h.description)}${h.cycles ? ` · ${h.cycles} cycles` : ""}`,
           )
       : ["No completed sharpenings."],
     [

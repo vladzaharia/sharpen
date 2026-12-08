@@ -168,7 +168,7 @@ async function route(
     return Response.json({
       status: configured ? "ok" : "setup_required",
       service: "sharpen",
-      version: "0.6.0",
+      version: "0.6.1",
     });
   }
   if (url.pathname === "/" && request.method === "GET")

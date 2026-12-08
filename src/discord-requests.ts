@@ -1,6 +1,6 @@
 import { ActionRowBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
 import { richMessage } from "./discord-layout";
-import { textEmoji } from "./emojis";
+import { hollowSizeEmoji, textEmoji, textHollowEmoji } from "./emojis";
 import { hollowImage, hollowLabel } from "./hollows";
 import type { Message, MessageRows } from "./protocol";
 
@@ -32,6 +32,7 @@ export function requestsMessage(
             .addOptions(
               ids.map((id) => ({
                 label: hollowLabel(id),
+                emoji: hollowSizeEmoji(id),
                 value: id,
                 default: hollow === id,
               })),
@@ -84,7 +85,7 @@ export function requestsMessage(
     value.replace(/[\\`*_~|<>[\]()]/g, "\\$&");
   const lines = hollow
     ? [
-        `**${hollowLabel(hollow)}**${review ? ` · ${entries.length} requests${pages > 1 ? ` · ${currentPage + 1}/${pages}` : ""}` : ""}`,
+        `${textHollowEmoji(hollow)}${review ? ` · ${entries.length} requests${pages > 1 ? ` · ${currentPage + 1}/${pages}` : ""}` : ""}`,
         ...entries
           .slice(currentPage * 5, currentPage * 5 + 5)
           .map(

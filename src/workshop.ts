@@ -247,11 +247,11 @@ export class Workshop extends DurableObject<Env> {
       ctx.storage.sql.exec(
         "UPDATE reservations SET actual_hollow_id = hollow_id, actual_pairs = 1, outcome = 'sharpened' WHERE completed_at IS NOT NULL AND outcome IS NULL",
       );
-      if (ctx.storage.kv.get("messageStyle") !== "0.6.0") {
+      if (ctx.storage.kv.get("messageStyle") !== "hollow-emoji-pairs-v1") {
         ctx.storage.sql.exec(
           "UPDATE posts SET revision = revision + 1 WHERE active = 1 AND message_id IS NOT NULL",
         );
-        ctx.storage.kv.put("messageStyle", "0.6.0");
+        ctx.storage.kv.put("messageStyle", "hollow-emoji-pairs-v1");
         await this.schedule();
       }
     });
@@ -1644,7 +1644,7 @@ export class Workshop extends DurableObject<Env> {
           richMessage(
             "Replace this ring?",
             [
-              hollowLabel(ring.id),
+              textHollowEmoji(ring.id),
               "Current ring life resets. Lifetime usage is kept.",
             ],
             [
@@ -2076,7 +2076,7 @@ export class Workshop extends DurableObject<Env> {
           richMessage(
             `${textEmoji("warning")} Confirm hollow change`,
             [
-              `${profile.current_hollow ? `${hollowTextEmoji(profile.current_hollow)} ${hollowLabel(profile.current_hollow)}` : "Current hollow unconfirmed"} ${textEmoji("next")} ${hollowTextEmoji(hollow)} ${hollowLabel(hollow)}`,
+              `${profile.current_hollow ? hollowTextEmoji(profile.current_hollow) : "Current hollow unconfirmed"} ${textEmoji("next")} ${hollowTextEmoji(hollow)}`,
               "Changing hollows needs 10 passes per blade. It may take longer and will be sharpened last.",
             ],
             [
@@ -2187,7 +2187,7 @@ export class Workshop extends DurableObject<Env> {
           richMessage(
             `${textEmoji("warning")} Hollow changed`,
             [
-              `${textHollowEmoji(booking.hollow_id ?? "")} ${hollowLabel(booking.hollow_id ?? "")} ${textEmoji("next")} ${textHollowEmoji(actual)} ${hollowLabel(actual)}`,
+              `${textHollowEmoji(booking.hollow_id ?? "")} ${textEmoji("next")} ${textHollowEmoji(actual)}`,
               "Run 10 passes per blade.",
             ],
             [
@@ -2397,12 +2397,9 @@ export class Workshop extends DurableObject<Env> {
     rows: import("./protocol").MessageRows = [],
     lines: string[] = [],
   ): Message {
-    return richMessage(
-      title,
-      [...lines, `${textHollowEmoji(hollow)} **${hollowLabel(hollow)}**`],
-      rows,
-      [{ url: hollowImage(hollow), description: hollowLabel(hollow) }],
-    );
+    return richMessage(title, [...lines, textHollowEmoji(hollow)], rows, [
+      { url: hollowImage(hollow), description: hollowLabel(hollow) },
+    ]);
   }
   private cancel(config: SessionConfig, userId: string): Message {
     if (
@@ -2478,7 +2475,7 @@ export class Workshop extends DurableObject<Env> {
         skipped
           ? "No ring life used."
           : `${booking?.actual_pairs} pairs · ${booking?.actual_cycles_per_blade} passes per blade`,
-        `Requested: ${hollowLabel(booking?.hollow_id ?? "")}`,
+        `Requested: ${textHollowEmoji(booking?.hollow_id ?? "")}`,
       ],
     );
   }
