@@ -1,5 +1,9 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { richMessage } from "./discord-layout";
+import { InputError } from "./errors";
+
+export { InputError } from "./errors";
+
 import {
   bookable,
   type HollowStock,
@@ -39,6 +43,7 @@ export type Reservation = {
   hollow_id?: string;
   completed_at?: number | null;
   user_name?: string;
+  hollow_change?: number;
 };
 
 export interface Delivery {
@@ -53,13 +58,6 @@ export interface BookingAction extends Delivery {
   channelId: string;
   userId: string;
   roles: string[];
-}
-
-export class InputError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "InputError";
-  }
 }
 
 export function parseLocalTime(
@@ -219,7 +217,7 @@ export function renderSession(
   const description = config.description.replace(/[\\`*_~|<>]/g, "\\$&");
   const rows = Array.from({ length: config.capacity }, (_, index) => {
     const reservation = reservations.find((entry) => entry.slot === index);
-    return `${index + 1}. <t:${config.startsAt + index * (config.slotMinutes ?? 5) * 60}:t> · ${reservation ? `<@${reservation.user_id}> · ${hollowLabel(reservation.hollow_id ?? "radius-1_2")}${reservation.completed_at ? " ✓" : ""}` : "Available"}`;
+    return `${index + 1}. ${reservation?.hollow_change ? "After standard slots" : `<t:${config.startsAt + index * (config.slotMinutes ?? 5) * 60}:t>`} · ${reservation ? `<@${reservation.user_id}> · ${hollowLabel(reservation.hollow_id ?? "radius-1_2")}${reservation.hollow_change ? " · Hollow change · 10 passes" : ""}${reservation.completed_at ? " ✓" : ""}` : "Available"}`;
   });
   const available = stock.filter(bookable);
   return richMessage(

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Profiles · Sharpen</title>
+  <link rel="icon" href="/icon.svg">
+  <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/profiles.css">
+  <script src="/profiles.js" type="module"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><a class="brand" href="/"><img class="brand-icon" src="/icon.svg" width="32" height="32" alt="">Sharpen</a><a class="button" id="sign-in" href="/auth/discord">Sign in with Discord</a></header>
+  <div class="workspace" id="portal" hidden>
+    <nav aria-label="Profiles"><a href="/" data-portal>Dashboard</a><a href="/profiles" data-portal data-operator>People</a><a href="/teams" data-portal data-operator>Teams</a><a href="/labels" data-portal data-operator>Labels</a><a href="/scan" data-portal data-operator>Scan</a><a href="/profile" data-portal>My Profile</a><a href="/emojis">Emojis</a></nav>
+    <main id="main" tabindex="-1">
+      <section id="people-view" hidden aria-labelledby="people-title">
+        <div class="section-heading"><h1 id="people-title">People</h1><button id="sync-members" type="button">Sync members</button></div>
+        <search><form id="people-search" class="inline-form"><label>Search<input name="q" type="search"></label><button type="submit">Search</button></form></search>
+        <div id="sync-state" role="status"></div><div id="people-grid" class="profile-grid"></div>
+        <div class="actions"><button id="previous-people" type="button">Previous</button><button id="next-people" type="button">Next</button></div>
+      </section>
+      <section id="profile-view" hidden aria-labelledby="profile-title">
+        <div class="section-heading"><h1 id="profile-title">Profile</h1><a id="profile-labels" class="button" data-operator href="/labels">Labels</a></div>
+        <div id="person-card" class="person-card"></div>
+        <details class="panel" id="edit-profile"><summary>Edit profile</summary>
+          <form id="profile-form"><div class="form-grid">
+            <label>Name<input name="name" maxlength="80" autocomplete="name" required></label>
+            <label>Jersey number<input name="number" class="jersey-input" inputmode="numeric" pattern="[0-9]{1,2}" maxlength="2" required></label>
+            <label>Team<select name="teamId" id="person-team"></select></label>
+            <label>Custom team<input name="teamOverride" maxlength="80"></label>
+            <label>Preferred hollow<select name="preferredHollow" id="person-hollow"></select></label>
+            <label>Current hollow<select name="currentHollow" id="person-current-hollow"></select></label>
+          </div><button class="primary" type="submit">Save profile</button></form>
+        </details>
+        <h2>Reservations</h2><div id="profile-reservations" class="record-list"></div>
+        <h2>Past hollows</h2><div id="past-hollows" class="actions"></div>
+        <h2>Sharpening history</h2><div id="profile-history" class="record-list"></div>
+        <details class="panel" id="manual-sharpen" data-operator><summary>Record sharpening</summary><form id="person-usage" class="inline-form"><label>Hollow<select name="hollow" id="person-usage-hollow" required></select></label><label>Cycles per blade<input name="cyclesPerBlade" type="number" min="1" max="20" value="4" required></label><button type="submit">Record sharpening</button></form></details>
+      </section>
+      <section id="teams-view" hidden aria-labelledby="teams-title"><div class="section-heading"><h1 id="teams-title">Teams</h1><button id="add-team" type="button">Add team</button></div><div id="teams-grid" class="profile-grid"></div></section>
+      <section id="labels-view" hidden aria-labelledby="labels-title">
+        <div class="section-heading"><h1 id="labels-title">Labels</h1><a class="button" href="/profiles" data-portal>People</a></div>
+        <form id="label-batch-form" class="inline-form"><label>New labels<input name="count" type="number" min="1" max="200" value="50" required></label><button type="submit">Create batch</button><button id="print-batch" type="button" disabled>Print batch</button></form>
+        <search><form id="label-search" class="inline-form"><label>Find labels<input name="q" type="search"></label><label>State<select name="state"><option value="">All labels</option><option value="unused">Unused</option><option value="assigned">Assigned</option><option value="revoked">Revoked</option></select></label><label>Batch<select name="batch" id="label-batch"><option value="">All batches</option></select></label><button type="submit">Find</button></form></search>
+        <div id="label-inventory" class="record-list"></div><div class="actions"><button id="previous-labels" type="button">Previous</button><button id="next-labels" type="button">Next</button></div>
+        <div id="label-workspace" hidden>
+          <div id="label-person-card" class="person-card"></div>
+          <form id="label-player-search" class="inline-form"><label>Find player<input name="q" type="search"></label><button type="submit">Find player</button></form>
+          <form id="label-person-form" class="inline-form"><label>Player<select id="label-person" name="id"><option value="">Unassigned</option></select></label><label>Skate<input name="label" maxlength="40" value="Skates" required></label><button type="submit">Assign label</button></form>
+          <div class="inline-form"><label>QR code<input id="label-code" readonly></label><button id="revoke-code" type="button">Revoke code</button><label>Height<select id="label-size"><option value="1">1″</option><option value="1.25" selected>1¼″</option><option value="1.5">1½″</option></select></label><label>Copies<input id="label-copies" type="number" min="1" max="20" value="2"></label><button id="print-label" type="button" class="primary">Print</button></div>
+          <fieldset id="label-variants"><legend>Label design</legend><div class="label-grid"></div></fieldset>
+        </div>
+      </section>
+      <section id="scan-view" hidden aria-labelledby="scan-title"><h1 id="scan-title">Scan skate</h1>
+        <form id="scan-form" class="inline-form"><label>QR URL or code<input name="code" autocomplete="off" maxlength="200" required></label><button type="submit">Look up</button></form>
+        <div class="actions"><button id="start-camera" type="button">Use camera</button><button id="stop-camera" type="button" hidden>Stop camera</button><label class="button upload-button">Scan image<input id="scan-image" type="file" accept="image/*" capture="environment"></label></div>
+        <video id="scan-video" width="640" height="480" playsinline muted hidden aria-label="QR scanner camera"></video>
+      </section>
+      <section id="sharpen-view" hidden aria-labelledby="sharpen-title"><div class="section-heading"><h1 id="sharpen-title">Sharpen</h1><a href="/scan" class="button" data-portal>Scan next</a></div><div id="sharpen-person" class="person-card"></div><div id="sharpen-preference" class="record"></div><div id="sharpen-reservation" class="record"></div><form id="quick-sharpen-form" class="inline-form"><label>Reservation<select id="quick-reservation" name="reservation"></select></label><label>Hollow<select id="quick-hollow" name="hollow" required></select></label><label>Passes per blade<input name="cyclesPerBlade" type="number" min="1" max="20" value="4" required></label><button class="primary" id="quick-complete" type="submit">Record sharpening</button></form></section>
+    </main>
+  </div>
+  <dialog id="team-dialog" aria-labelledby="team-dialog-title"><h2 id="team-dialog-title">Team</h2><form id="team-form"><input type="hidden" name="id"><div class="form-grid">
+    <label>Name<input name="name" maxlength="80" required></label><label>Discord role<select name="roleId" id="team-role"></select></label>
+    <label>Logo emoji<select name="logoEmojiId" id="team-logo"></select></label><label>Upload logo<input id="logo-upload" type="file" accept="image/png,image/jpeg,image/gif"></label>
+    <label>Sticker color<input name="labelColor" type="color" value="#c3e8de"></label><img id="team-logo-preview" width="64" height="64" alt="Team logo" hidden>
+  </div><div class="actions"><button class="primary" type="submit">Save team</button><button type="button" id="close-team">Cancel</button><button type="button" id="delete-team">Delete team</button></div></form></dialog>
+  <div id="print-sheet" aria-hidden="true"></div>
+  <dialog id="hollow-warning" aria-labelledby="hollow-warning-title"><h2 id="hollow-warning-title">Hollow changed</h2><p>Run 10 passes per blade.</p><form method="dialog" class="actions"><button type="submit" value="cancel">Cancel</button><button class="primary" type="submit" value="confirm">Confirm 10 passes</button></form></dialog>
+  <div id="status" class="status" role="status" aria-live="polite"></div>
+  <noscript>JavaScript is required for the portal.</noscript>
+</body>
+</html>

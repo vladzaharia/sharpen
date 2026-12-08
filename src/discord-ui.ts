@@ -424,6 +424,8 @@ export function hollowModal(
   title: string,
   stock: HollowStock[],
   mode: "book" | "request" | "configure",
+  preferredHollow?: string,
+  currentHollow?: string | null,
 ) {
   const options =
     mode === "book"
@@ -477,7 +479,7 @@ export function hollowModal(
         emoji: { name: h.kind === "FIRE" ? "🔥" : "⛸️" },
         ...(mode === "configure"
           ? { default: stock.some((s) => s.id === h.id && s.enabled) }
-          : {}),
+          : { default: h.id === preferredHollow }),
       })),
     );
   const modal = new ModalBuilder()
@@ -487,6 +489,20 @@ export function hollowModal(
       new LabelBuilder()
         .setLabel(mode === "configure" ? "Available hollows" : "Hollow")
         .setStringSelectMenuComponent(select),
+    );
+  if (mode === "book" && !currentHollow)
+    modal.addLabelComponents(
+      new LabelBuilder()
+        .setLabel("Current hollow")
+        .setStringSelectMenuComponent(
+          new StringSelectMenuBuilder()
+            .setCustomId("current_hollow")
+            .setRequired(true)
+            .addOptions(
+              { label: "I already have this hollow", value: "same" },
+              { label: "Change / not sure", value: "change" },
+            ),
+        ),
     );
   if (mode === "request")
     modal.addLabelComponents(
@@ -611,6 +627,7 @@ export function renderPanel(stock: HollowStock[]): Message {
             label: "View Sessions",
             custom_id: "sharpen:upcoming",
           },
+          { type: 2, style: 2, label: "My Profile", custom_id: "profile:view" },
         ],
       },
     ],

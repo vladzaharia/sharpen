@@ -1,0 +1,492 @@
+import { HOLLOW_CATALOG } from "./hollows";
+import { InputError } from "./model";
+import { isSnowflake } from "./protocol";
+import type { Actor } from "./settings";
+
+export type Team = {
+  id: string;
+  name: string;
+  role_id: string | null;
+  logo_emoji_id: string | null;
+  logo_emoji_name: string | null;
+  label_color: string;
+};
+export type Person = {
+  id: string;
+  name: string;
+  number: string;
+  team_id: string | null;
+  team_override: string;
+};
+export type Profile = {
+  discord_id: string;
+  discord_name: string;
+  person: Person;
+  registered_at: number | null;
+  preferred_hollow: string | null;
+  current_hollow: string | null;
+  team: Team | null;
+  team_name: string;
+  codes: { id: string; code: string; label: string; created_at: number }[];
+  reservations: {
+    session_id: string;
+    description: string;
+    channel_id: string;
+    starts_at: number;
+    slot: number;
+    hollow_id: string;
+    completed_at: number | null;
+    cancelled: number;
+    hollow_change: number;
+  }[];
+  history: {
+    id: number;
+    session_id: string;
+    description: string;
+    hollow_id: string;
+    created_at: number;
+    cycles: number | null;
+  }[];
+  used_hollows: { hollow_id: string; completed: number; last_used: number }[];
+};
+export type GuildMember = {
+  user: {
+    id: string;
+    username?: string;
+    global_name?: string | null;
+    bot?: boolean;
+  };
+  nick?: string | null;
+  roles: string[];
+};
+export type SkateLabel = {
+  id: string;
+  code: string;
+  profile_id: string | null;
+  label: string;
+  created_at: number;
+  batch_id: string;
+  revoked_at: number | null;
+};
+
+const text = (value: unknown, max: number) => {
+  if (
+    typeof value !== "string" ||
+    value.length > max ||
+    Array.from(value).some(
+      (c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127,
+    )
+  )
+    throw new InputError("Enter a valid name, team, and jersey number.");
+  return value.trim();
+};
+export const validCode = (code: string) =>
+  /^[0-9A-HJKMNP-TV-Z]{12}$/.test(code);
+const validUuid = (id: string) =>
+  /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(id);
+export function newLabelCode() {
+  const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+  return Array.from(
+    crypto.getRandomValues(new Uint8Array(12)),
+    (byte) => alphabet[byte & 31],
+  ).join("");
+}
+
+// All callers run writes within the Workshop's synchronous transaction.
+export class Profiles {
+  constructor(private sql: SqlStorage) {}
+
+  initialize() {
+    this.sql.exec(`
+      CREATE TABLE IF NOT EXISTS teams (
+        id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        role_id TEXT UNIQUE, logo_emoji_id TEXT, logo_emoji_name TEXT, label_color TEXT NOT NULL DEFAULT '#C3E8DE'
+      );
+      CREATE TABLE IF NOT EXISTS people (
+        id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', number TEXT NOT NULL DEFAULT '',
+        team_id TEXT REFERENCES teams(id), team_override TEXT NOT NULL DEFAULT ''
+      );
+      CREATE TABLE IF NOT EXISTS profiles (
+        discord_id TEXT PRIMARY KEY, person_id TEXT NOT NULL UNIQUE REFERENCES people(id),
+        preferred_hollow TEXT, current_hollow TEXT, registered_at INTEGER, roles TEXT NOT NULL DEFAULT '[]'
+      );
+      CREATE TABLE IF NOT EXISTS skate_labels (
+        code TEXT PRIMARY KEY, profile_id TEXT REFERENCES profiles(discord_id),
+        label TEXT NOT NULL, created_at INTEGER NOT NULL, id TEXT NOT NULL UNIQUE,
+        batch_id TEXT NOT NULL, revoked_at INTEGER
+      );
+      CREATE INDEX IF NOT EXISTS skate_labels_owner ON skate_labels(profile_id);
+      CREATE INDEX IF NOT EXISTS skate_labels_batch ON skate_labels(batch_id);
+      CREATE INDEX IF NOT EXISTS events_person ON events(user_id, kind, created_at);
+    `);
+    // Preserve identities, reservations, requests, and history from before profiles existed.
+    this.sql.exec(`INSERT OR IGNORE INTO members(id, name)
+      SELECT user_id, user_id FROM events UNION SELECT user_id, user_id FROM reservations
+      UNION SELECT user_id, user_id FROM requests`);
+    for (const member of this.sql
+      .exec<{ id: string; name: string }>(
+        "SELECT id, name FROM members WHERE id NOT IN (SELECT discord_id FROM profiles)",
+      )
+      .toArray())
+      this.ensure({ ...member, roles: [], permissions: "0" });
+  }
+
+  ensure(actor: Actor) {
+    this.sql.exec(
+      "INSERT INTO members(id, name) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET name=excluded.name",
+      actor.id,
+      actor.name,
+    );
+    if (
+      !this.sql
+        .exec("SELECT discord_id FROM profiles WHERE discord_id=?", actor.id)
+        .toArray().length
+    ) {
+      const id = crypto.randomUUID();
+      this.sql.exec("INSERT INTO people(id) VALUES (?)", id);
+      this.sql.exec(
+        "INSERT INTO profiles(discord_id, person_id, roles) VALUES (?, ?, ?)",
+        actor.id,
+        id,
+        JSON.stringify(actor.roles),
+      );
+    } else
+      this.sql.exec(
+        "UPDATE profiles SET roles=? WHERE discord_id=?",
+        JSON.stringify(actor.roles),
+        actor.id,
+      );
+  }
+
+  importMembers(members: GuildMember[]) {
+    let count = 0;
+    for (const member of members) {
+      if (member.user.bot || !isSnowflake(member.user.id)) continue;
+      this.ensure({
+        id: member.user.id,
+        name:
+          member.nick ||
+          member.user.global_name ||
+          member.user.username ||
+          member.user.id,
+        roles: member.roles,
+        permissions: "0",
+      });
+      count++;
+    }
+    return count;
+  }
+
+  teams(): Team[] {
+    return this.sql
+      .exec<Team>("SELECT * FROM teams ORDER BY name COLLATE NOCASE")
+      .toArray();
+  }
+  saveTeam(input: Record<string, unknown>) {
+    const name = text(input.name, 80);
+    if (!name) throw new InputError("Enter a team name.");
+    const id = input.id ? String(input.id) : crypto.randomUUID();
+    if (!validUuid(id)) throw new InputError("Choose a valid team.");
+    const role = input.roleId || null;
+    if (role !== null && !isSnowflake(role))
+      throw new InputError("Choose a Discord role.");
+    const logo = input.logoEmojiId || null;
+    const logoName = logo ? text(input.logoEmojiName || "team", 32) : null;
+    if (logo && (!isSnowflake(logo) || !/^\w{2,32}$/.test(logoName ?? "")))
+      throw new InputError("Choose a custom Discord emoji.");
+    if (
+      this.teams().some(
+        (t) =>
+          t.id !== id &&
+          (t.name.toLocaleLowerCase() === name.toLocaleLowerCase() ||
+            (role && t.role_id === role)),
+      )
+    )
+      throw new InputError("That team name or role is already assigned.");
+    const color =
+      input.labelColor ??
+      this.teams().find((t) => t.id === id)?.label_color ??
+      "#C3E8DE";
+    if (typeof color !== "string" || !/^#[a-f\d]{6}$/i.test(color))
+      throw new InputError("Choose a label color.");
+    this.sql.exec(
+      "INSERT INTO teams VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, role_id=excluded.role_id, logo_emoji_id=excluded.logo_emoji_id, logo_emoji_name=excluded.logo_emoji_name, label_color=excluded.label_color",
+      id,
+      name,
+      role,
+      logo,
+      logoName,
+      color,
+    );
+    return id;
+  }
+  deleteTeam(id: string) {
+    const team = this.teams().find((t) => t.id === id);
+    if (!team) throw new InputError("Team not found.");
+    // Keep the member's confirmed team text when its configuration is removed.
+    this.sql.exec(
+      "UPDATE people SET team_override=CASE WHEN team_override='' THEN ? ELSE team_override END, team_id=NULL WHERE team_id=?",
+      team.name,
+      id,
+    );
+    this.sql.exec("DELETE FROM teams WHERE id=?", id);
+  }
+  list(query = "", offset = 0) {
+    const rows = this.sql
+      .exec<{ discord_id: string }>(
+        `SELECT profiles.discord_id FROM profiles
+      JOIN members ON members.id=profiles.discord_id JOIN people ON people.id=profiles.person_id
+      LEFT JOIN teams ON teams.id=people.team_id
+      WHERE instr(lower(members.name || ' ' || people.name || ' ' || people.number || ' ' || COALESCE(teams.name, '') || ' ' || people.team_override), lower(?)) > 0
+      ORDER BY COALESCE(NULLIF(people.name, ''), members.name) COLLATE NOCASE LIMIT 100 OFFSET ?`,
+        query.slice(0, 100),
+        Math.max(0, Math.floor(offset)),
+      )
+      .toArray();
+    return {
+      profiles: rows.map((row) => this.read(row.discord_id)),
+      total: this.sql
+        .exec<{ total: number }>("SELECT COUNT(*) AS total FROM profiles")
+        .one().total,
+    };
+  }
+  read(id: string): Profile {
+    const row = this.sql
+      .exec<{
+        discord_id: string;
+        discord_name: string;
+        person_id: string;
+        name: string;
+        number: string;
+        team_id: string | null;
+        team_override: string;
+        preferred_hollow: string | null;
+        current_hollow: string | null;
+        registered_at: number | null;
+        roles: string;
+      }>(
+        `SELECT profiles.*, members.name AS discord_name, people.name, people.number, people.team_id, people.team_override
+      FROM profiles JOIN people ON people.id=profiles.person_id JOIN members ON members.id=profiles.discord_id WHERE discord_id=?`,
+        id,
+      )
+      .toArray()[0];
+    if (!row) throw new InputError("Profile not found.");
+    const teams = this.teams();
+    const matches = teams.filter(
+      (t) =>
+        t.role_id && (JSON.parse(row.roles) as string[]).includes(t.role_id),
+    );
+    const team =
+      teams.find((t) => t.id === row.team_id) ??
+      (!row.registered_at && matches.length === 1 ? matches[0] : null) ??
+      null;
+    return {
+      discord_id: row.discord_id,
+      discord_name: row.discord_name,
+      person: {
+        id: row.person_id,
+        name: row.name,
+        number: row.number,
+        team_id: row.team_id,
+        team_override: row.team_override,
+      },
+      registered_at: row.registered_at,
+      preferred_hollow: row.preferred_hollow,
+      current_hollow: row.current_hollow,
+      team,
+      team_name: row.team_override || team?.name || "",
+      codes: this.sql
+        .exec<Profile["codes"][number]>(
+          "SELECT id, code, label, created_at FROM skate_labels WHERE profile_id=? AND revoked_at IS NULL ORDER BY created_at, code",
+          id,
+        )
+        .toArray(),
+      reservations: this.sql
+        .exec<Profile["reservations"][number]>(
+          `SELECT session_id, slot, hollow_id, completed_at, hollow_change,
+        json_extract(config, '$.description') AS description, json_extract(config, '$.channelId') AS channel_id,
+        json_extract(config, '$.startsAt') + slot * COALESCE(json_extract(config, '$.slotMinutes'), 5) * 60 AS starts_at,
+        COALESCE(json_extract(config, '$.cancelled'), 0) AS cancelled
+        FROM reservations JOIN sessions ON sessions.id=reservations.session_id WHERE user_id=? ORDER BY starts_at DESC`,
+          id,
+        )
+        .toArray(),
+      history: this.sql
+        .exec<Profile["history"][number]>(
+          `SELECT events.id, session_id, events.hollow_id, events.created_at,
+        COALESCE(json_extract(config, '$.description'), 'Manual sharpening') AS description,
+        usage_log.cycles FROM events LEFT JOIN sessions ON sessions.id=events.session_id
+        LEFT JOIN usage_log ON usage_log.id='booking:' || events.session_id || ':' || events.user_id OR usage_log.id=events.session_id
+        WHERE user_id=? AND kind='completed' ORDER BY events.created_at DESC, events.id DESC LIMIT 200`,
+          id,
+        )
+        .toArray(),
+      used_hollows: this.sql
+        .exec<Profile["used_hollows"][number]>(
+          "SELECT hollow_id, COUNT(*) AS completed, MAX(created_at) AS last_used FROM events WHERE user_id=? AND kind='completed' GROUP BY hollow_id ORDER BY last_used DESC",
+          id,
+        )
+        .toArray(),
+    };
+  }
+  byCode(code: string) {
+    const row = this.sql
+      .exec<{ profile_id: string | null }>(
+        "SELECT profile_id FROM skate_labels WHERE code=? AND revoked_at IS NULL",
+        code,
+      )
+      .toArray()[0];
+    if (!row) throw new InputError("QR code not found.");
+    if (!row.profile_id) throw new InputError("QR code is unassigned.");
+    return this.read(row.profile_id);
+  }
+  register(id: string, input: Record<string, unknown>) {
+    const profile = this.read(id);
+    const name = text(input.name, 80);
+    const number = text(input.number, 2);
+    const teamName = text(input.team, 80);
+    if (!name || !/^\d{1,2}$/.test(number) || !teamName)
+      throw new InputError("Enter your name, team, and number (0–99 or 00).");
+    const hollow = input.preferredHollow || null;
+    if (hollow !== null && !HOLLOW_CATALOG.some((h) => h.id === hollow))
+      throw new InputError("Choose a valid hollow.");
+    const current = input.currentHollow || null;
+    if (current !== null && !HOLLOW_CATALOG.some((h) => h.id === current))
+      throw new InputError("Choose a valid current hollow.");
+    if (input.currentHollowConfirmed === true)
+      this.sql.exec(
+        "UPDATE profiles SET current_hollow=? WHERE discord_id=?",
+        current,
+        id,
+      );
+    const team = this.teams().find(
+      (t) => t.name.toLocaleLowerCase() === teamName.toLocaleLowerCase(),
+    );
+    this.sql.exec(
+      "UPDATE people SET name=?, number=?, team_id=?, team_override=? WHERE id=?",
+      name,
+      number,
+      team?.id ?? null,
+      team ? "" : teamName,
+      profile.person.id,
+    );
+    this.sql.exec(
+      "UPDATE profiles SET preferred_hollow=?, registered_at=COALESCE(registered_at, ?) WHERE discord_id=?",
+      hollow,
+      Date.now(),
+      id,
+    );
+  }
+  createLabels(count: unknown, batchId: string) {
+    if (
+      typeof count !== "number" ||
+      !Number.isInteger(count) ||
+      count < 1 ||
+      count > 200
+    )
+      throw new InputError("Create 1–200 labels per batch.");
+    for (let i = 0; i < count; i++) {
+      let code = newLabelCode();
+      while (
+        this.sql
+          .exec("SELECT code FROM skate_labels WHERE code=?", code)
+          .toArray().length
+      )
+        code = newLabelCode();
+      this.sql.exec(
+        "INSERT INTO skate_labels VALUES (?, NULL, 'Skates', ?, ?, ?, NULL)",
+        code,
+        Date.now(),
+        crypto.randomUUID(),
+        batchId,
+      );
+    }
+  }
+  label(code: string) {
+    const row = this.sql
+      .exec<SkateLabel>("SELECT * FROM skate_labels WHERE code=?", code)
+      .toArray()[0];
+    if (!row) throw new InputError("QR code not found.");
+    return row;
+  }
+  labels(query = "", state = "", batch = "", offset = 0) {
+    const rows = this.sql
+      .exec<SkateLabel>(
+        `SELECT skate_labels.* FROM skate_labels LEFT JOIN people ON people.id=(SELECT person_id FROM profiles WHERE discord_id=skate_labels.profile_id)
+      WHERE instr(lower(code || ' ' || label || ' ' || COALESCE(people.name,'')),lower(?))>0
+      AND (?='' OR batch_id=?) AND (?='' OR (?='unused' AND profile_id IS NULL AND revoked_at IS NULL) OR (?='assigned' AND profile_id IS NOT NULL AND revoked_at IS NULL) OR (?='revoked' AND revoked_at IS NOT NULL))
+      ORDER BY created_at DESC, code LIMIT 100 OFFSET ?`,
+        query.slice(0, 100),
+        batch,
+        batch,
+        state,
+        state,
+        state,
+        state,
+        Math.max(0, Math.floor(offset)),
+      )
+      .toArray();
+    return {
+      labels: rows,
+      total: this.sql
+        .exec<{ total: number }>("SELECT COUNT(*) AS total FROM skate_labels")
+        .one().total,
+    };
+  }
+  batch(batchId: string) {
+    return this.sql
+      .exec<SkateLabel>(
+        "SELECT * FROM skate_labels WHERE batch_id=? ORDER BY code",
+        batchId,
+      )
+      .toArray();
+  }
+  batches() {
+    return this.sql
+      .exec<{ batch_id: string; created_at: number; count: number }>(
+        "SELECT batch_id, MIN(created_at) AS created_at, COUNT(*) AS count FROM skate_labels GROUP BY batch_id ORDER BY created_at DESC LIMIT 200",
+      )
+      .toArray();
+  }
+  assignLabel(
+    code: string,
+    profileId: string | null,
+    label: unknown,
+    expectedProfileId: unknown,
+  ) {
+    const current = this.label(code);
+    if (current.revoked_at) throw new InputError("This QR code was revoked.");
+    if (current.profile_id !== (expectedProfileId ?? null))
+      throw new InputError(
+        "This label's assignment changed. Refresh before assigning it.",
+      );
+    if (profileId) {
+      this.read(profileId);
+      if (
+        this.sql
+          .exec<{ count: number }>(
+            "SELECT COUNT(*) AS count FROM skate_labels WHERE profile_id=? AND revoked_at IS NULL AND code<>?",
+            profileId,
+            code,
+          )
+          .one().count >= 20
+      )
+        throw new InputError("A profile can have up to 20 labels.");
+    }
+    const name = text(label, 40) || "Skates";
+    this.sql.exec(
+      "UPDATE skate_labels SET profile_id=?, label=? WHERE code=?",
+      profileId,
+      name,
+      code,
+    );
+  }
+  revokeLabel(code: string) {
+    this.label(code);
+    this.sql.exec(
+      "UPDATE skate_labels SET revoked_at=COALESCE(revoked_at, ?) WHERE code=?",
+      Date.now(),
+      code,
+    );
+  }
+}

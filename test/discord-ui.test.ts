@@ -22,6 +22,7 @@ import {
   guildId,
   interaction,
   nextId,
+  registeredHandle,
   workshop,
 } from "./helpers";
 import { outbound } from "./setup";
@@ -96,20 +97,20 @@ describe("rich Discord interactions", () => {
       message: { id: nextId(), flags: COMPONENTS_V2 },
       data: { custom_id: "hollows:catalog:common" },
     });
-    expect(await workshop().handle(button)).toMatchObject({
+    expect(await registeredHandle(button)).toMatchObject({
       type: 4,
       data: { flags: COMPONENTS_V2 | 64 },
     });
     button.id = nextId();
     button.message = { id: nextId(), flags: COMPONENTS_V2 | 64 };
-    expect(await workshop().handle(button)).toMatchObject({
+    expect(await registeredHandle(button)).toMatchObject({
       type: 7,
       data: { flags: COMPONENTS_V2 },
     });
   });
   it("rechecks organizer permission when a previously opened form is submitted", async () => {
     expect(
-      await workshop().handle(interaction({ data: { name: "sharpen" } })),
+      await registeredHandle(interaction({ data: { name: "sharpen" } })),
     ).toMatchObject({ type: 9 });
     await workshop().mutate(admin, guildId, {
       requestId: crypto.randomUUID(),
@@ -120,7 +121,7 @@ describe("rich Discord interactions", () => {
       type: 5,
       data: { custom_id: "sharpen:create" },
     });
-    const denied = await workshop().handle(submit);
+    const denied = await registeredHandle(submit);
     expect(denied).toMatchObject({
       type: 4,
       data: { flags: COMPONENTS_V2 | 64 },
@@ -130,8 +131,8 @@ describe("rich Discord interactions", () => {
   });
   it("delivers illustrated reservations with their private cancellation control and upgrades message edits", async () => {
     const create = creation();
-    await workshop().handle(create);
-    await workshop().handle(action(create.id, "book"));
+    await registeredHandle(create);
+    await registeredHandle(action(create.id, "book"));
     const queued = await runInDurableObject(workshop(), (_instance, state) =>
       state.storage.sql
         .exec<{ response: string }>("SELECT response FROM replies")

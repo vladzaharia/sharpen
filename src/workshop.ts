@@ -1,5 +1,12 @@
 import { DurableObject } from "cloudflare:workers";
 import { DiscordError, discordRequest } from "./discord";
+import {
+  historyMessage,
+  profileMessage,
+  registrationModal,
+  teamModal,
+  teamsMessage,
+} from "./discord-profiles";
 import { requestsMessage } from "./discord-requests";
 import {
   catalogueMessage,
@@ -20,6 +27,7 @@ import {
   statisticsMessage,
   usageModal,
 } from "./discord-ui";
+import { componentEmoji, hollowTextEmoji, textEmoji } from "./emojis";
 import type { Env } from "./env";
 import {
   bookable,
@@ -40,6 +48,13 @@ import {
   renderSession,
   type SessionConfig,
 } from "./model";
+import {
+  type GuildMember,
+  newLabelCode,
+  Profiles,
+  type SkateLabel,
+  validCode,
+} from "./profiles";
 import {
   type CommandOption,
   type Interaction,
@@ -126,6 +141,17 @@ export class Workshop extends DurableObject<Env> {
           next_attempt INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1, pin INTEGER NOT NULL DEFAULT 0
         );
       `);
+      ctx.storage.sql.exec(
+        "CREATE TABLE IF NOT EXISTS pending_bookings (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, session_id TEXT NOT NULL, hollow_id TEXT NOT NULL, current_confirmation TEXT, expires_at INTEGER NOT NULL)",
+      );
+      const reservationColumns = ctx.storage.sql
+        .exec<{ name: string }>("PRAGMA table_info(reservations)")
+        .toArray()
+        .map((c) => c.name);
+      if (!reservationColumns.includes("hollow_change"))
+        ctx.storage.sql.exec(
+          "ALTER TABLE reservations ADD COLUMN hollow_change INTEGER NOT NULL DEFAULT 0",
+        );
       const columns = ctx.storage.sql
         .exec<{ name: string }>("PRAGMA table_info(hollows)")
         .toArray()
@@ -161,7 +187,376 @@ export class Workshop extends DurableObject<Env> {
           hollow.id,
           Number(INITIAL_HOLLOWS.includes(hollow.id)),
         );
+      ctx.storage.transactionSync(() =>
+        new Profiles(ctx.storage.sql).initialize(),
+      );
+      ctx.storage.sql.exec(
+        "CREATE TABLE IF NOT EXISTS label_routes (code TEXT PRIMARY KEY, guild_id TEXT NOT NULL, label_id TEXT NOT NULL UNIQUE)",
+      );
     });
+  }
+
+  private get profiles() {
+    return new Profiles(this.ctx.storage.sql);
+  }
+
+  async claimLabel(code: string, guildId: string, labelId: string) {
+    if (!validCode(code) || !isSnowflake(guildId))
+      throw new InputError("Invalid label.");
+    const key = `${guildId}:${labelId}`;
+    const existing = this.ctx.storage.sql
+      .exec<{ code: string }>(
+        "SELECT code FROM label_routes WHERE label_id=?",
+        key,
+      )
+      .toArray()[0];
+    if (existing) return existing.code;
+    const added = this.ctx.storage.sql
+      .exec<{ code: string }>(
+        "INSERT OR IGNORE INTO label_routes VALUES (?, ?, ?) RETURNING code",
+        code,
+        guildId,
+        key,
+      )
+      .toArray()[0];
+    return added?.code ?? null;
+  }
+  async resolveLabel(code: string) {
+    if (!validCode(code)) throw new InputError("Invalid label.");
+    return (
+      this.ctx.storage.sql
+        .exec<{ guild_id: string }>(
+          "SELECT guild_id FROM label_routes WHERE code=?",
+          code,
+        )
+        .toArray()[0]?.guild_id ?? null
+    );
+  }
+  private async publishLabels(labels: SkateLabel[], guildId: string) {
+    const registry = this.env.WORKSHOPS.getByName("label-directory");
+    for (const label of labels) {
+      let proposed = label.code;
+      let code = await registry.claimLabel(proposed, guildId, label.id);
+      while (!code) {
+        proposed = newLabelCode();
+        code = await registry.claimLabel(proposed, guildId, label.id);
+      }
+      if (code !== label.code)
+        this.ctx.storage.transactionSync(() => {
+          this.ctx.storage.sql.exec(
+            "UPDATE skate_labels SET code=? WHERE id=?",
+            code,
+            label.id,
+          );
+        });
+    }
+  }
+
+  async labelInventory(
+    actor: Actor,
+    query = "",
+    state = "",
+    batch = "",
+    offset = 0,
+  ) {
+    this.operator(actor);
+    const guildId =
+      this.ctx.storage.kv.get<string>("guild-id") ?? this.env.DISCORD_GUILD_ID;
+    const inventory = batch
+      ? {
+          labels: this.profiles.batch(batch),
+          total: this.profiles.batch(batch).length,
+        }
+      : this.profiles.labels(query, state, batch, offset);
+    await this.publishLabels(inventory.labels, guildId);
+    const result = batch
+      ? {
+          labels: this.profiles.batch(batch),
+          total: this.profiles.batch(batch).length,
+        }
+      : this.profiles.labels(query, state, batch, offset);
+    return { ...result, batches: this.profiles.batches() };
+  }
+  async labelDetails(actor: Actor, code: string) {
+    const label = this.profiles.label(code);
+    if (label.revoked_at) throw new InputError("This QR code was revoked.");
+    this.operator(actor);
+    return {
+      label,
+      profile: label.profile_id ? this.profiles.read(label.profile_id) : null,
+    };
+  }
+
+  async bootstrap(guildId = this.env.DISCORD_GUILD_ID) {
+    if (!isSnowflake(guildId)) throw new InputError("Choose a Discord server.");
+    this.ctx.storage.kv.put("guild-id", guildId);
+    if (!this.ctx.storage.kv.get("member-sync"))
+      this.ctx.storage.kv.put("member-sync", {
+        after: "0",
+        count: 0,
+        next: Date.now(),
+        completedAt: null,
+        error: null,
+      });
+    await this.schedule();
+  }
+
+  async bootstrapGuildDirectory() {
+    if (!this.ctx.storage.kv.get("guild-sync"))
+      this.ctx.storage.kv.put("guild-sync", {
+        after: "",
+        next: Date.now(),
+        error: null,
+      });
+    await this.schedule();
+  }
+  private async syncInstalledGuilds() {
+    const job = this.ctx.storage.kv.get<{
+      after: string;
+      next: number;
+      error: string | null;
+    }>("guild-sync");
+    if (!job || job.next > Date.now()) return;
+    try {
+      const guilds = await discordRequest<{ id: string }[]>(
+        "GET",
+        `/users/@me/guilds?limit=200${job.after ? `&after=${job.after}` : ""}`,
+        undefined,
+        this.env.DISCORD_BOT_TOKEN,
+      );
+      if (!Array.isArray(guilds)) throw new Error("Invalid server list");
+      for (const guild of guilds)
+        if (isSnowflake(guild.id))
+          await this.env.WORKSHOPS.getByName(guild.id).bootstrap(guild.id);
+      const last = guilds.at(-1)?.id;
+      this.ctx.storage.kv.put("guild-sync", {
+        after: guilds.length === 200 && last && last !== job.after ? last : "",
+        next: Date.now() + (guilds.length === 200 ? 1000 : 6 * 60 * 60 * 1000),
+        error: null,
+      });
+    } catch {
+      this.ctx.storage.kv.put("guild-sync", {
+        ...job,
+        next: Date.now() + 30 * 60 * 1000,
+        error: "Server discovery failed.",
+      });
+    }
+  }
+
+  async profile(
+    actor: Actor,
+    id = actor.id,
+    code?: string,
+    _guildId = this.env.DISCORD_GUILD_ID,
+  ) {
+    const profile = this.ctx.storage.transactionSync(() => {
+      this.profiles.ensure(actor);
+      const profile = code
+        ? this.profiles.byCode(code)
+        : this.profiles.read(id);
+      if (profile.discord_id !== actor.id) this.operator(actor);
+      return profile;
+    });
+    return profile;
+  }
+  async profileDirectory(actor: Actor, query = "", offset = 0) {
+    this.operator(actor);
+    return {
+      ...this.profiles.list(query, offset),
+      teams: this.profiles.teams(),
+      sync: this.ctx.storage.kv.get("member-sync") ?? null,
+    };
+  }
+  async teams(actor: Actor) {
+    this.operator(actor);
+    return this.profiles.teams();
+  }
+  async profileTeams() {
+    return this.profiles.teams();
+  }
+  async profileMutation(actor: Actor, payload: Record<string, unknown>) {
+    if (
+      typeof payload.requestId !== "string" ||
+      !/^[a-f\d-]{36}$/i.test(payload.requestId)
+    )
+      throw new InputError("Invalid request ID.");
+    const result = this.ctx.storage.transactionSync(() => {
+      this.profiles.ensure(actor);
+      const id = String(payload.profileId || actor.id);
+      if (
+        id !== actor.id ||
+        String(payload.action).startsWith("team-") ||
+        String(payload.action).startsWith("label-") ||
+        payload.action === "profile-sharpen" ||
+        payload.action === "sync-members"
+      )
+        this.operator(actor);
+      const key = `profile:${actor.id}:${payload.requestId}`;
+      const seen = this.ctx.storage.sql
+        .exec<{ result: string }>(
+          "SELECT result FROM mutations WHERE id=?",
+          key,
+        )
+        .toArray()[0];
+      if (seen)
+        return JSON.parse(seen.result) as {
+          saved: boolean;
+          batchId?: string;
+          teamId?: string;
+        };
+      let extra: { batchId?: string; teamId?: string } = {};
+      if (payload.action === "profile-save")
+        this.profiles.register(id, payload);
+      else if (payload.action === "label-create") {
+        const batchId = String(payload.requestId);
+        this.profiles.createLabels(payload.count, batchId);
+        extra = { batchId };
+      } else if (payload.action === "label-assign")
+        this.profiles.assignLabel(
+          String(payload.code),
+          payload.profileId ? String(payload.profileId) : null,
+          payload.label,
+          payload.expectedProfileId,
+        );
+      else if (payload.action === "label-revoke")
+        this.profiles.revokeLabel(String(payload.code));
+      else if (payload.action === "team-save")
+        extra = { teamId: this.profiles.saveTeam(payload) };
+      else if (payload.action === "team-delete")
+        this.profiles.deleteTeam(String(payload.id));
+      else if (payload.action === "sync-members")
+        this.ctx.storage.kv.put("member-sync", {
+          after: "0",
+          count: 0,
+          next: Date.now(),
+          completedAt: null,
+          error: null,
+        });
+      else if (
+        payload.action === "profile-sharpen" ||
+        payload.action === "profile-complete"
+      ) {
+        this.operator(actor);
+        const profile = this.profiles.read(id);
+        const cycles = Number(
+          payload.cyclesPerBlade ?? this.settings().cyclesPerBlade,
+        );
+        if (payload.action === "profile-complete") {
+          const config = this.config(String(payload.sessionId));
+          const booking =
+            config &&
+            this.bookings(config.id).find(
+              (r) => r.user_id === id && r.slot === Number(payload.slot),
+            );
+          if (!config || !booking)
+            throw new InputError("Reservation not found.");
+          this.complete(
+            config,
+            booking.slot,
+            actor.id,
+            cycles,
+            String(payload.hollow),
+            payload.hollowChangeConfirmed === true,
+          );
+        } else {
+          this.hollowChange(
+            profile.current_hollow,
+            String(payload.hollow),
+            cycles,
+            payload.hollowChangeConfirmed === true,
+          );
+          const usageId = `manual:${actor.id}:${payload.requestId}`;
+          this.logUsage(usageId, String(payload.hollow), 1, actor.id, cycles);
+          this.ctx.storage.sql.exec(
+            "UPDATE profiles SET current_hollow=? WHERE discord_id=?",
+            String(payload.hollow),
+            id,
+          );
+          this.ctx.storage.sql.exec(
+            "INSERT INTO events(kind, session_id, user_id, hollow_id, created_at) VALUES ('completed', ?, ?, ?, ?)",
+            usageId,
+            id,
+            String(payload.hollow),
+            Date.now(),
+          );
+        }
+      } else throw new InputError("Unknown action.");
+      const value = { saved: true, ...extra };
+      this.ctx.storage.sql.exec(
+        "INSERT INTO mutations VALUES (?, ?)",
+        key,
+        JSON.stringify(value),
+      );
+      return value;
+    });
+    if (payload.action === "label-create" && result.batchId)
+      await this.publishLabels(
+        this.profiles.batch(result.batchId),
+        this.ctx.storage.kv.get<string>("guild-id") ??
+          this.env.DISCORD_GUILD_ID,
+      );
+    await this.schedule();
+    return result;
+  }
+
+  private async syncMemberPage() {
+    const job = this.ctx.storage.kv.get<{
+      after: string;
+      count: number;
+      next: number;
+      completedAt: number | null;
+      error: string | null;
+    }>("member-sync");
+    if (!job || job.next > Date.now()) return;
+    try {
+      const members = await discordRequest<GuildMember[]>(
+        "GET",
+        `/guilds/${this.ctx.storage.kv.get<string>("guild-id") ?? this.env.DISCORD_GUILD_ID}/members?limit=1000&after=${job.after}`,
+        undefined,
+        this.env.DISCORD_BOT_TOKEN,
+      );
+      if (!Array.isArray(members)) throw new Error("Invalid member list");
+      this.ctx.storage.transactionSync(() => {
+        const count = job.count + this.profiles.importMembers(members);
+        const last = members.at(-1)?.user.id;
+        if (
+          members.length === 1000 &&
+          last &&
+          isSnowflake(last) &&
+          BigInt(last) > BigInt(job.after)
+        )
+          this.ctx.storage.kv.put("member-sync", {
+            ...job,
+            after: last,
+            count,
+            next: Date.now() + 1000,
+            error: null,
+          });
+        else
+          this.ctx.storage.kv.put("member-sync", {
+            after: "0",
+            count: 0,
+            imported: count,
+            next: Date.now() + 6 * 60 * 60 * 1000,
+            completedAt: Date.now(),
+            error: null,
+          });
+      });
+    } catch (error) {
+      this.ctx.storage.kv.put("member-sync", {
+        ...job,
+        next:
+          Date.now() +
+          Math.max(
+            30 * 60 * 1000,
+            error instanceof DiscordError ? error.retryAfterMs : 0,
+          ),
+        error:
+          error instanceof DiscordError && error.status === 403
+            ? "Enable Server Members Intent for the Discord application."
+            : "Discord member sync failed. Retry sync.",
+      });
+    }
   }
 
   private settings(): Settings {
@@ -187,7 +582,7 @@ export class Workshop extends DurableObject<Env> {
   private bookings(id: string): Reservation[] {
     return this.ctx.storage.sql
       .exec<Reservation>(
-        "SELECT slot, user_id, hollow_id, completed_at, (SELECT name FROM members WHERE members.id = reservations.user_id) AS user_name FROM reservations WHERE session_id = ? ORDER BY slot",
+        "SELECT slot, user_id, hollow_id, completed_at, hollow_change, (SELECT name FROM members WHERE members.id = reservations.user_id) AS user_name FROM reservations WHERE session_id = ? ORDER BY slot",
         id,
       )
       .toArray();
@@ -238,7 +633,12 @@ export class Workshop extends DurableObject<Env> {
 
   async handle(interaction: Interaction) {
     const member = interaction.member;
-    if (!member || !interaction.guild_id || !interaction.channel_id)
+    if (
+      !member ||
+      !interaction.guild_id ||
+      !interaction.channel_id ||
+      member.user.bot
+    )
       return privateReply("Use this bot in a server channel.");
     const actor: Actor = {
       id: member.user.id,
@@ -253,11 +653,7 @@ export class Workshop extends DurableObject<Env> {
     let response: object;
     try {
       response = this.ctx.storage.transactionSync(() => {
-        this.ctx.storage.sql.exec(
-          "INSERT INTO members (id, name) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name",
-          actor.id,
-          actor.name,
-        );
+        this.profiles.ensure(actor);
         if (
           this.ctx.storage.sql
             .exec("SELECT id FROM replies WHERE id = ?", interaction.id)
@@ -330,6 +726,155 @@ export class Workshop extends DurableObject<Env> {
       (i.data?.options ?? []).map((o) => [o.name, o.value]),
     );
     const custom = i.data?.custom_id ?? "";
+    const pendingAction =
+      /^sharpen:(confirm-hollow|revise-hollow):(\d{17,20})$/.exec(custom);
+    if (i.type === 3 && pendingAction) {
+      const pending = this.ctx.storage.sql
+        .exec<{
+          user_id: string;
+          session_id: string;
+          hollow_id: string;
+          current_confirmation: string | null;
+          expires_at: number;
+        }>("SELECT * FROM pending_bookings WHERE id=?", pendingAction[2])
+        .toArray()[0];
+      if (
+        !pending ||
+        pending.user_id !== actor.id ||
+        pending.expires_at <= Date.now()
+      )
+        throw new InputError(
+          "That confirmation expired. Open Reserve Slot again.",
+        );
+      const config = this.config(pending.session_id);
+      if (
+        !config ||
+        config.guildId !== i.guild_id ||
+        config.channelId !== i.channel_id
+      )
+        throw new InputError("Session not found.");
+      this.canBook(config, actor);
+      const profile = this.profiles.read(actor.id);
+      if (pendingAction[1] === "revise-hollow")
+        return hollowModal(
+          `sharpen:book:${config.id}`,
+          "Reserve Slot",
+          this.stock(),
+          "book",
+          profile.current_hollow ?? pending.hollow_id,
+          profile.current_hollow,
+        );
+      const message = this.reserve(
+        config,
+        actor,
+        pending.hollow_id,
+        pending.current_confirmation ?? undefined,
+        true,
+      );
+      this.ctx.storage.sql.exec(
+        "DELETE FROM pending_bookings WHERE id=?",
+        pendingAction[2],
+      );
+      return this.queue(i, message);
+    }
+    const registration =
+      /^profile:register(?::(request|reserve:[a-zA-Z0-9-]{1,40}))?$/.exec(
+        custom,
+      );
+    if (i.type === 5 && registration) {
+      const teamId = modalValue(i, "team")?.values?.[0];
+      const override = modalValue(i, "team_override")?.value?.trim();
+      const team =
+        override ||
+        (teamId === "custom"
+          ? "Independent"
+          : this.profiles.teams().find((t) => t.id === teamId)?.name) ||
+        modalValue(i, "team")?.value ||
+        "";
+      this.profiles.register(actor.id, {
+        name: modalValue(i, "name")?.value ?? "",
+        number: modalValue(i, "number")?.value ?? "",
+        team,
+        preferredHollow: modalValue(i, "preferred_hollow")?.values?.[0] ?? null,
+      });
+      return this.queue(
+        i,
+        profileMessage(
+          this.profiles.read(actor.id),
+          registration[1] ?? "",
+          i.guild_id,
+        ),
+      );
+    }
+    if (
+      (i.type === 2 && name === "register") ||
+      (i.type === 3 && custom === "profile:edit")
+    )
+      return registrationModal(
+        this.profiles.read(actor.id),
+        "",
+        this.profiles.teams(),
+      );
+    if (
+      (i.type === 2 && name === "profile") ||
+      (i.type === 3 && custom === "profile:view")
+    )
+      return privateMessage(
+        profileMessage(this.profiles.read(actor.id), "", i.guild_id),
+      );
+    const history = /^profile:history:(\d{1,3})$/.exec(custom);
+    if (i.type === 3 && history) {
+      const message = historyMessage(
+        this.profiles.read(actor.id),
+        Number(history[1]),
+      );
+      return (i.message?.flags ?? 0) & 64
+        ? { type: 7, data: message }
+        : privateMessage(message);
+    }
+    if (
+      (i.type === 2 && name === "teams") ||
+      (i.type === 3 && custom === "teams:list")
+    ) {
+      this.operator(actor);
+      return privateMessage(teamsMessage(this.profiles.teams()));
+    }
+    if (i.type === 3 && (custom === "teams:new" || custom === "teams:edit")) {
+      this.operator(actor);
+      const team =
+        custom === "teams:edit"
+          ? this.profiles.teams().find((t) => t.id === i.data?.values?.[0])
+          : undefined;
+      if (custom === "teams:edit" && !team)
+        throw new InputError("Team not found.");
+      return teamModal(team);
+    }
+    if (i.type === 5 && custom.startsWith("teams:save:")) {
+      this.operator(actor);
+      const logo = modalValue(i, "logo")?.value?.trim() ?? "";
+      const emoji = /^<a?:(\w{2,32}):(\d{17,20})>$/.exec(logo);
+      if (logo && !emoji)
+        throw new InputError("Use a custom Discord emoji for the logo.");
+      this.profiles.saveTeam({
+        id: custom.slice(11) === "new" ? undefined : custom.slice(11),
+        name: modalValue(i, "name")?.value,
+        roleId: modalValue(i, "role")?.values?.[0],
+        logoEmojiId: emoji?.[2],
+        logoEmojiName: emoji?.[1],
+      });
+      return this.queue(i, teamsMessage(this.profiles.teams()));
+    }
+    const requestStart =
+      (i.type === 2 &&
+        (name === "hollow-request" ||
+          (name === "hollows" && i.data?.options?.[0]?.name === "request"))) ||
+      (i.type === 3 && custom === "hollows:request");
+    if (requestStart && !this.profiles.read(actor.id).registered_at)
+      return registrationModal(
+        this.profiles.read(actor.id),
+        "request",
+        this.profiles.teams(),
+      );
     if (
       i.type === 3 &&
       (custom === "sharpen:new" || custom === "hollows:manage")
@@ -865,6 +1410,10 @@ export class Workshop extends DurableObject<Env> {
     if (i.type === 3 && custom === "hollows:mine")
       return privateMessage(requestsMessage(this.requestRows(actor.id)));
     if (i.type === 5 && custom === "hollows:request-submit") {
+      if (!this.profiles.read(actor.id).registered_at)
+        return privateMessage(
+          profileMessage(this.profiles.read(actor.id), "request"),
+        );
       const hollow = modalValue(i, "hollow")?.values?.[0];
       const note = modalValue(i, "note")?.value ?? "";
       if (
@@ -919,16 +1468,83 @@ export class Workshop extends DurableObject<Env> {
       );
     if (i.type === 3 && action === "reserve") {
       this.canBook(config, actor);
+      if (!this.profiles.read(actor.id).registered_at)
+        return registrationModal(
+          this.profiles.read(actor.id),
+          `reserve:${config.id}`,
+          this.profiles.teams(),
+        );
       return hollowModal(
         `sharpen:book:${config.id}`,
         "Reserve Slot",
         this.stock(),
         "book",
+        this.profiles.read(actor.id).preferred_hollow ?? undefined,
+        this.profiles.read(actor.id).current_hollow,
       );
     }
     if (i.type === 5 && action === "book") {
+      if (!this.profiles.read(actor.id).registered_at)
+        return privateMessage(
+          profileMessage(this.profiles.read(actor.id), `reserve:${config.id}`),
+        );
       const hollow = modalValue(i, "hollow")?.values?.[0] ?? "";
-      const message = this.reserve(config, actor, hollow);
+      const current = modalValue(i, "current_hollow")?.values?.[0];
+      const profile = this.profiles.read(actor.id);
+      this.canBook(config, actor);
+      if (!this.stock().some((h) => h.id === hollow && bookable(h)))
+        throw new InputError("Choose an available hollow.");
+      if (
+        !profile.current_hollow &&
+        !["same", "change"].includes(current ?? "")
+      )
+        throw new InputError("Confirm your current hollow in Reserve Slot.");
+      if (
+        (profile.current_hollow && profile.current_hollow !== hollow) ||
+        (!profile.current_hollow && current === "change")
+      ) {
+        this.ctx.storage.sql.exec(
+          "INSERT INTO pending_bookings VALUES (?, ?, ?, ?, ?, ?)",
+          i.id,
+          actor.id,
+          config.id,
+          hollow,
+          current ?? null,
+          Date.now() + TOKEN_MS,
+        );
+        return this.queue(
+          i,
+          richMessage(
+            `${textEmoji("warning")} Confirm hollow change`,
+            [
+              `${profile.current_hollow ? `${hollowTextEmoji(profile.current_hollow)} ${hollowLabel(profile.current_hollow)}` : "Current hollow unconfirmed"} ${textEmoji("next")} ${hollowTextEmoji(hollow)} ${hollowLabel(hollow)}`,
+              "Changing hollows needs 10 passes per blade. It may take longer and will be sharpened last.",
+            ],
+            [
+              {
+                type: 1,
+                components: [
+                  {
+                    type: 2,
+                    style: 1,
+                    label: "Confirm Reservation",
+                    emoji: componentEmoji("complete"),
+                    custom_id: `sharpen:confirm-hollow:${i.id}`,
+                  },
+                  {
+                    type: 2,
+                    style: 2,
+                    label: "Go Back",
+                    emoji: componentEmoji("back"),
+                    custom_id: `sharpen:revise-hollow:${i.id}`,
+                  },
+                ],
+              },
+            ],
+          ),
+        );
+      }
+      const message = this.reserve(config, actor, hollow, current);
       return this.queue(i, message);
     }
     if (i.type === 3 && action === "cancel")
@@ -952,7 +1568,13 @@ export class Workshop extends DurableObject<Env> {
         )
       )
         throw new InputError("Choose an active reservation.");
-      return completionModal(config.id, slot, this.settings().cyclesPerBlade);
+      return completionModal(
+        config.id,
+        slot,
+        this.bookings(config.id).find((r) => r.slot === slot)?.hollow_change
+          ? 10
+          : this.settings().cyclesPerBlade,
+      );
     }
     if (i.type === 5 && action === "finish") {
       this.operator(actor);
@@ -1092,24 +1714,45 @@ export class Workshop extends DurableObject<Env> {
     config: SessionConfig,
     actor: Actor,
     hollow: string,
+    currentConfirmation?: string,
+    changeConfirmed = false,
   ): Message {
     this.canBook(config, actor);
+    const profile = this.profiles.read(actor.id);
+    if (
+      !profile.current_hollow &&
+      !["same", "change"].includes(currentConfirmation ?? "")
+    )
+      throw new InputError("Confirm your current hollow in Reserve Slot.");
+    const change = profile.current_hollow
+      ? profile.current_hollow !== hollow
+      : currentConfirmation === "change";
+    if (change && !changeConfirmed)
+      throw new InputError("Confirm the hollow change first.");
+    if (!profile.current_hollow && currentConfirmation === "same")
+      this.ctx.storage.sql.exec(
+        "UPDATE profiles SET current_hollow=? WHERE discord_id=?",
+        hollow,
+        actor.id,
+      );
     if (!this.stock().some((h) => h.id === hollow && bookable(h)))
       throw new InputError(
         "That hollow is no longer available. Open Reserve Slot again.",
       );
     const bookings = this.bookings(config.id);
-    const slot = Array.from(
+    const freeSlots = Array.from(
       { length: config.capacity },
       (_, index) => index,
-    ).find((index) => !bookings.some((r) => r.slot === index));
+    ).filter((index) => !bookings.some((r) => r.slot === index));
+    const slot = change ? freeSlots.at(-1) : freeSlots[0];
     if (slot === undefined) throw new InputError("This session is full.");
     this.ctx.storage.sql.exec(
-      "INSERT INTO reservations (session_id, slot, user_id, hollow_id) VALUES (?, ?, ?, ?)",
+      "INSERT INTO reservations (session_id, slot, user_id, hollow_id, hollow_change) VALUES (?, ?, ?, ?, ?)",
       config.id,
       slot,
       actor.id,
       hollow,
+      Number(change),
     );
     this.record("reserved", config, actor.id, hollow);
     this.dirty(config.id);
@@ -1118,7 +1761,15 @@ export class Workshop extends DurableObject<Env> {
       `Reserved · Slot ${slot + 1}`,
       hollow,
       cancelButton(config.id),
-      [this.escape(config.description), `<t:${time}:F> · <t:${time}:R>`],
+      [
+        this.escape(config.description),
+        ...(change
+          ? [
+              "Hollow change · Sharpened last",
+              "May take longer · 10 passes per blade",
+            ]
+          : [`<t:${time}:F> · <t:${time}:R>`]),
+      ],
     );
   }
   private hollowConfirmation(
@@ -1178,6 +1829,8 @@ export class Workshop extends DurableObject<Env> {
     slot: number,
     actorId: string,
     cyclesPerBlade = this.settings().cyclesPerBlade,
+    hollowOverride?: string,
+    hollowChangeConfirmed = false,
   ): void {
     if (config.cancelled || !Number.isInteger(slot))
       throw new InputError("Choose an active reservation.");
@@ -1185,21 +1838,45 @@ export class Workshop extends DurableObject<Env> {
     if (!booking)
       throw new InputError("That reservation is no longer available.");
     if (booking.completed_at) return;
+    if (booking.hollow_change && cyclesPerBlade < 10)
+      throw new InputError("Hollow change: run 10 passes per blade.");
+    const hollow = hollowOverride ?? booking.hollow_id ?? "";
+    this.hollowChange(
+      booking.hollow_id ?? null,
+      hollow,
+      cyclesPerBlade,
+      hollowChangeConfirmed,
+    );
     this.ctx.storage.sql.exec(
-      "UPDATE reservations SET completed_at = ? WHERE session_id = ? AND slot = ?",
+      "UPDATE reservations SET completed_at = ?, hollow_id=? WHERE session_id = ? AND slot = ?",
       Date.now(),
+      hollow,
       config.id,
       slot,
     );
     this.logUsage(
       `booking:${config.id}:${booking.user_id}`,
-      booking.hollow_id ?? "",
+      hollow,
       1,
       actorId,
       cyclesPerBlade,
     );
-    this.record("completed", config, booking.user_id, booking.hollow_id ?? "");
+    this.record("completed", config, booking.user_id, hollow);
+    this.ctx.storage.sql.exec(
+      "UPDATE profiles SET current_hollow=? WHERE discord_id=?",
+      hollow,
+      booking.user_id,
+    );
     this.dirty(config.id);
+  }
+  private hollowChange(
+    original: string | null,
+    hollow: string,
+    cycles: number,
+    confirmed: boolean,
+  ) {
+    if ((!original || original !== hollow) && (!confirmed || cycles < 10))
+      throw new InputError("Hollow changed. Confirm 10 passes per blade.");
   }
   private close(config: SessionConfig): void {
     if (config.cancelled) return;
@@ -1675,6 +2352,12 @@ export class Workshop extends DurableObject<Env> {
     await this.flushing;
   }
   private async deliver(): Promise<void> {
+    await this.syncInstalledGuilds();
+    await this.syncMemberPage();
+    this.ctx.storage.sql.exec(
+      "DELETE FROM pending_bookings WHERE expires_at<=?",
+      Date.now(),
+    );
     this.ctx.storage.sql.exec(
       "DELETE FROM replies WHERE expires_at <= ?",
       Date.now(),
@@ -1861,6 +2544,10 @@ export class Workshop extends DurableObject<Env> {
   private async schedule(): Promise<void> {
     const now = Date.now();
     const times: number[] = [];
+    const sync = this.ctx.storage.kv.get<{ next: number }>("member-sync");
+    if (sync) times.push(Math.max(now + 100, sync.next));
+    const guildSync = this.ctx.storage.kv.get<{ next: number }>("guild-sync");
+    if (guildSync) times.push(Math.max(now + 100, guildSync.next));
     for (const post of this.ctx.storage.sql
       .exec<Post>("SELECT * FROM posts WHERE active = 1")
       .toArray()) {

@@ -4,7 +4,15 @@ import { commands } from "../src/commands";
 import { COMPONENTS_V2 } from "../src/discord-layout";
 import { requestsMessage } from "../src/discord-requests";
 import type { Message } from "../src/protocol";
-import { admin, due, interaction, nextId, userId, workshop } from "./helpers";
+import {
+  admin,
+  due,
+  interaction,
+  nextId,
+  registeredHandle,
+  userId,
+  workshop,
+} from "./helpers";
 import { outbound } from "./setup";
 
 const entrypoints = commands.flatMap((command) => {
@@ -37,11 +45,14 @@ describe("every registered Discord command", () => {
         data: { name: command, options: sub ? [{ name: sub, type: 1 }] : [] },
       });
       if (input.member) input.member.permissions = "32";
-      const result = (await workshop().handle(input)) as unknown as {
+      const result = (await registeredHandle(input)) as unknown as {
         type: number;
         data?: Message & { components: unknown[] };
       };
-      if (forms.has(`${command}${sub ? ` ${sub}` : ""}`)) {
+      if (
+        command === "register" ||
+        forms.has(`${command}${sub ? ` ${sub}` : ""}`)
+      ) {
         expect(result.type).toBe(9);
         expect(result.data?.components.length).toBeLessThanOrEqual(5);
         return;
@@ -74,7 +85,7 @@ describe("rich empty states, errors, and request controls", () => {
       interaction({ data: { name: "sharpen-stats" } }),
       interaction({ member: undefined }),
     ]) {
-      const result = (await workshop().handle(input)) as unknown as {
+      const result = (await registeredHandle(input)) as unknown as {
         type: number;
         data: Message;
       };
@@ -82,7 +93,7 @@ describe("rich empty states, errors, and request controls", () => {
       expectRich(result.data);
       expect((result.data.flags ?? 0) & 64).toBe(64);
     }
-    const empty = (await workshop().handle(
+    const empty = (await registeredHandle(
       interaction({ type: 3, data: { custom_id: "hollows:mine" } }),
     )) as unknown as { data: Message };
     expectRich(empty.data);
@@ -108,18 +119,18 @@ describe("rich empty states, errors, and request controls", () => {
         },
       });
     const other = nextId();
-    await workshop().handle(request(userId));
-    await workshop().handle(request(other));
+    await registeredHandle(request(userId));
+    await registeredHandle(request(other));
     const withdraw = interaction({
       type: 3,
       data: { custom_id: "hollows:withdraw:radius-3_8" },
     });
-    await workshop().handle(withdraw);
-    await workshop().handle(withdraw);
+    await registeredHandle(withdraw);
+    await registeredHandle(withdraw);
     const snapshot = await workshop().dashboard(admin);
     expect(snapshot.requests).toHaveLength(1);
     expect(snapshot.requests[0]?.user_id).toBe(other);
-    const own = await workshop().handle(
+    const own = await registeredHandle(
       interaction({ type: 3, data: { custom_id: "hollows:mine" } }),
     );
     expect(JSON.stringify(own)).not.toContain(other);
@@ -152,7 +163,7 @@ describe("rich empty states, errors, and request controls", () => {
       data: { custom_id: "sharpen:stats:member", values: [userId] },
     });
     if (input.member) input.member.permissions = "32";
-    const result = (await workshop().handle(input)) as unknown as {
+    const result = (await registeredHandle(input)) as unknown as {
       type: number;
       data: Message;
     };

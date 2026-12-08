@@ -9,6 +9,7 @@ import {
   guildId,
   interaction,
   nextId,
+  registerPlayer,
   userId,
   workshop,
 } from "./helpers";
@@ -139,7 +140,7 @@ describe("signed Discord HTTP interactions", () => {
       await (await SELF.fetch(await signed(command))).json(),
     ).toMatchObject({
       type: 9,
-      data: { custom_id: "hollows:request-submit", title: "Request a Hollow" },
+      data: { custom_id: "profile:register:request", title: "Register" },
     });
     expect(outbound).not.toHaveBeenCalled();
   });
@@ -162,6 +163,7 @@ describe("signed Discord HTTP interactions", () => {
     expect(await (await SELF.fetch(await signed(create))).json()).toEqual({
       type: 5,
     });
+    await registerPlayer(userId, "fire-3_8");
     const reserve = interaction({
       type: 3,
       data: { custom_id: `sharpen:reserve:${create.id}` },

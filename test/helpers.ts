@@ -68,11 +68,7 @@ export function action(
 }
 function getByName(name: string) {
   const stub = env.WORKSHOPS.getByName(name);
-  return stub as typeof stub &
-    Pick<
-      DurableObjectStub<Workshop>,
-      "handle" | "dashboard" | "mutate" | "authorized"
-    >;
+  return stub as DurableObjectStub<Workshop>;
 }
 export const namespace = () => ({ getByName });
 export const workshop = () => getByName(guildId);
@@ -82,6 +78,41 @@ export const admin: Actor = {
   roles: [],
   permissions: "32",
 };
+export async function registerPlayer(id = userId, hollow = "radius-1_2") {
+  const actor = {
+    ...admin,
+    id,
+    name: `Skater ${id.slice(-3)}`,
+    permissions: "0",
+  };
+  await workshop().profileMutation(actor, {
+    requestId: crypto.randomUUID(),
+    action: "profile-save",
+    name: actor.name,
+    number: "87",
+    team: "Independent",
+    preferredHollow: hollow,
+    currentHollow: hollow,
+    currentHollowConfirmed: true,
+  });
+}
+// Legacy reservation tests start with registered players; registration itself is tested separately.
+export async function registeredHandle(input: Interaction) {
+  if (
+    input.member &&
+    /^(sharpen:book:|hollows:request-submit)/.test(input.data?.custom_id ?? "")
+  ) {
+    const actor = { ...admin, id: input.member.user.id, permissions: "0" };
+    const profile = await workshop().profile(actor);
+    if (!profile.registered_at) {
+      const hollow = input.data?.components?.find(
+        (c) => c.component?.custom_id === "hollow",
+      )?.component?.values?.[0];
+      await registerPlayer(actor.id, hollow);
+    }
+  }
+  return workshop().handle(input);
+}
 export async function reservations(id: string) {
   return runInDurableObject(workshop(), (_instance, state) =>
     state.storage.sql

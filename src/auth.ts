@@ -97,7 +97,7 @@ export async function authenticate(
     discordRequest<{
       roles: string[];
       nick?: string;
-      user: { username: string; global_name?: string };
+      user: { username: string; global_name?: string; bot?: boolean };
     }>(
       "GET",
       `/guilds/${env.DISCORD_GUILD_ID}/members/${session.id}`,
@@ -117,7 +117,7 @@ export async function authenticate(
       env.DISCORD_BOT_TOKEN,
     ),
   ]);
-  if (!member || !roles || !guild) return null;
+  if (!member || !roles || !guild || member.user.bot) return null;
   const permissions =
     guild.owner_id === session.id
       ? 8n
@@ -143,8 +143,7 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
   if (
     !env.SESSION_SECRET ||
     env.SESSION_SECRET.length < 32 ||
-    !env.DISCORD_APPLICATION_ID ||
-    !env.DISCORD_GUILD_ID
+    !env.DISCORD_APPLICATION_ID
   )
     return new Response("Discord sign-in setup required", { status: 503 });
   if (url.pathname === "/auth/discord") {
@@ -166,7 +165,12 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
       code_challenge_method: "S256",
     }).toString();
     const signed = await signCookie(
-      { verifier, state, expires: Date.now() + 10 * 60_000 },
+      {
+        verifier,
+        state,
+        next: safeReturnPath(url.searchParams.get("next")),
+        expires: Date.now() + 10 * 60_000,
+      },
       env.SESSION_SECRET,
     );
     return new Response(null, {
@@ -184,6 +188,7 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
     verifier: string;
     state: string;
     expires: number;
+    next?: string;
   }>(cookie(request, "sharpen_login"), env.SESSION_SECRET);
   if (
     !login ||
@@ -232,7 +237,10 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
       },
       env.SESSION_SECRET,
     );
-    const headers = new Headers({ Location: "/", "Cache-Control": "no-store" });
+    const headers = new Headers({
+      Location: safeReturnPath(login.next),
+      "Cache-Control": "no-store",
+    });
     headers.append(
       "Set-Cookie",
       cookieHeader("sharpen_session", signed, 43200),
@@ -244,6 +252,15 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
       status: 502,
     });
   }
+}
+
+export function safeReturnPath(value: unknown) {
+  if (typeof value !== "string" || value.length > 300 || /[\r\n\\]/.test(value))
+    return "/";
+  return /^\/(?:profile|profiles|teams|labels|scan)(?:\?[^#]*)?$/.test(value) ||
+    /^\/[sS]\/[0-9A-HJKMNP-TV-Z]{12}$/i.test(value)
+    ? value
+    : "/";
 }
 
 export async function validCsrf(
