@@ -68,11 +68,7 @@ export function action(
 }
 function getByName(name: string) {
   const stub = env.WORKSHOPS.getByName(name);
-  return stub as typeof stub &
-    Pick<
-      DurableObjectStub<Workshop>,
-      "handle" | "dashboard" | "mutate" | "authorized"
-    >;
+  return stub as DurableObjectStub<Workshop>;
 }
 export const namespace = () => ({ getByName });
 export const workshop = () => getByName(guildId);

@@ -101,6 +101,21 @@ export const RING_CYCLE_CAPACITY = 320;
 export function bookable(hollow: HollowStock): boolean {
   return Boolean(hollow.enabled) && hollow.cycles_used < hollow.cycle_capacity;
 }
+export function commonHollowIds(stock: HollowStock[]): string[] {
+  const available = new Set(stock.filter(bookable).map((hollow) => hollow.id));
+  return [
+    ...new Set(
+      COMMON_HOLLOWS.map((id) => {
+        const alternate = id.replace(/^radius-/, "fire-");
+        return id.startsWith("radius-") &&
+          !available.has(id) &&
+          available.has(alternate)
+          ? alternate
+          : id;
+      }),
+    ),
+  ];
+}
 export function hollowImage(id: string): string {
   return (images as Record<string, string>)[id] ?? "";
 }

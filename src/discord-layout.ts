@@ -6,11 +6,24 @@ import {
   TextDisplayBuilder,
   ThumbnailBuilder,
 } from "@discordjs/builders";
-import { componentEmoji, type EmojiName } from "./emojis";
+import { componentEmoji, type EmojiName, textEmoji } from "./emojis";
 import { type Message, type MessageRows, noMentions } from "./protocol";
 
 export const COMPONENTS_V2 = 1 << 15;
 export type MessageImage = { url: string; description: string };
+function titleEmoji(title: string): EmojiName {
+  if (/not sharpened|skipped/i.test(title)) return "skipped";
+  if (/unable|denied|expired|unavailable/i.test(title)) return "denied";
+  if (/cancel|withdraw/i.test(title)) return "cancel";
+  if (/complet|confirmed|saved|updated/i.test(title)) return "complete";
+  if (/request/i.test(title)) return "request";
+  if (/statistics|usage by|sharpenings recorded/i.test(title)) return "stats";
+  if (/settings|manage/i.test(title)) return "settings";
+  if (/ring|hollow/i.test(title)) return "radius_ring";
+  if (/scheduled|upcoming|session/i.test(title)) return "calendar";
+  if (/reserv|slot/i.test(title)) return "reserved";
+  return "sharpen";
+}
 
 export function richMessage(
   title: string,
@@ -19,6 +32,8 @@ export function richMessage(
   images: MessageImage[] = [],
   color = 0x28a07c,
 ): Message {
+  if (!/^<(?:a)?:/.test(title))
+    title = `${textEmoji(titleEmoji(title))} ${title}`;
   const visible: string[] = [];
   let length = title.length + 4;
   for (const line of lines) {
@@ -80,6 +95,12 @@ export function richMessage(
     Next: "next",
     "Replace Ring": "ring_low",
     "Log Sharpening": "blade",
+    "View Ring": "radius_ring",
+    "Set Remaining": "cycles",
+    "Open Panel": "dashboard",
+    "Open Channel": "calendar",
+    "Confirm Sharpening": "complete",
+    "Launch Dashboard": "activity",
   };
   for (const row of rows)
     container.addActionRowComponents({

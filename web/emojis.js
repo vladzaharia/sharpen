@@ -6,7 +6,7 @@ const refresh = document.querySelector("#emoji-refresh");
 const status = document.querySelector("#status");
 let emojis = [];
 const category = (name) => {
-  if (/(^|_)hollow_/.test(name)) return "hollows";
+  if (/(^|_)hollow_\d/.test(name)) return "hollows";
   if (/(^|_)jersey_/.test(name)) return "jerseys";
   if (/(^|_)team_/.test(name)) return "teams";
   if (name.endsWith("_ring")) return "rings";

@@ -13,13 +13,18 @@ import {
   UserSelectMenuBuilder,
 } from "@discordjs/builders";
 import { COMPONENTS_V2, richMessage } from "./discord-layout";
-import { componentEmoji, hollowSizeEmoji, textEmoji } from "./emojis";
+import {
+  componentEmoji,
+  hollowSizeEmoji,
+  textEmoji,
+  textHollowEmoji,
+} from "./emojis";
 
 export { richMessage } from "./discord-layout";
 
 import {
   bookable,
-  COMMON_HOLLOWS,
+  commonHollowIds,
   FIRE_GUIDE_URL,
   HOLLOW_CATALOG,
   HOLLOW_GUIDE_URL,
@@ -379,7 +384,7 @@ export function ringMessage(
     `${textEmoji(ring.id.startsWith("fire-") ? "fire_ring" : "radius_ring")} ${hollowLabel(ring.id)}`,
     [
       `**${percent}%** ${"▰".repeat(filled)}${"▱".repeat(10 - filled)}`,
-      `${remaining}/${ring.cycle_capacity} cycles · ~${Math.floor(remaining / (cycles * 2))} pairs left`,
+      `${textEmoji("cycles")} ${remaining}/${ring.cycle_capacity} cycles · ~${Math.floor(remaining / (cycles * 2))} pairs left`,
       `Ring ${ring.generation} · ${ring.ring_uses} pairs · ${ring.uses} lifetime`,
       bookable(ring)
         ? "Available for booking"
@@ -430,6 +435,7 @@ export function hollowModal(
   stock: HollowStock[],
   mode: "book" | "request" | "configure",
 ) {
+  const common = commonHollowIds(stock);
   const options =
     mode === "book"
       ? HOLLOW_CATALOG.filter((h) =>
@@ -441,9 +447,7 @@ export function hollowModal(
           )
         : [...HOLLOW_CATALOG];
   options.sort(
-    (a, b) =>
-      Number(COMMON_HOLLOWS.includes(b.id)) -
-      Number(COMMON_HOLLOWS.includes(a.id)),
+    (a, b) => Number(common.includes(b.id)) - Number(common.includes(a.id)),
   );
   if (!options.length)
     return privateMessage(
@@ -477,7 +481,7 @@ export function hollowModal(
     .addOptions(
       options.map((h) => ({
         label: h.label,
-        description: COMMON_HOLLOWS.includes(h.id) ? "Common hollow" : h.kind,
+        description: common.includes(h.id) ? "Common hollow" : h.kind,
         value: h.id,
         emoji: hollowSizeEmoji(h.id),
         ...(mode === "configure"
@@ -533,7 +537,7 @@ export function managementMessage(
   if (pending.length && !config.cancelled && canComplete) {
     const select = new StringSelectMenuBuilder()
       .setCustomId(`sharpen:complete:${config.id}`)
-      .setPlaceholder("Mark a sharpening complete")
+      .setPlaceholder("Confirm actual sharpening")
       .addOptions(
         pending.map((r) => ({
           label:
@@ -543,6 +547,7 @@ export function managementMessage(
             ),
           description: hollowLabel(r.hollow_id ?? ""),
           value: String(r.slot),
+          emoji: hollowSizeEmoji(r.hollow_id ?? ""),
         })),
       );
     components.push(
@@ -572,7 +577,7 @@ export function managementMessage(
         : `${pending.length} awaiting sharpening`,
       ...reservations.map(
         (r) =>
-          `${r.slot + 1}. <@${r.user_id}> · ${hollowLabel(r.hollow_id ?? "")} · ${r.completed_at ? "Complete" : "Reserved"}`,
+          `${r.slot + 1}. <@${r.user_id}> · Requested ${hollowLabel(r.hollow_id ?? "")}${r.completed_at ? (r.outcome === "not-sharpened" ? " · Not sharpened" : ` · Actual ${hollowLabel(r.actual_hollow_id ?? r.hollow_id ?? "")} · ${r.actual_pairs ?? 1} pair(s) ✓`) : " · Reserved"}`,
       ),
     ],
     components,
@@ -581,20 +586,13 @@ export function managementMessage(
 export function renderPanel(stock: HollowStock[]): Message {
   const available = stock.filter(bookable);
   return richMessage(
-    `${textEmoji("sharpen")} Skate sharpening · Sparx 3`,
+    `${textEmoji("sharpen")} Skate sharpening`,
     [
-      ...(["radius", "fire"] as const).flatMap((kind) => {
-        const sizes = available
-          .filter((hollow) => hollow.id.startsWith(`${kind}-`))
-          .map((hollow) => hollowLabel(hollow.id).replace(" FIRE", ""));
-        return sizes.length
-          ? [
-              `${textEmoji(kind === "fire" ? "fire_ring" : "radius_ring")} **${kind === "fire" ? "FIRE" : "Radius"}** · ${sizes.join(" · ")}`,
-            ]
-          : [];
-      }),
+      ...available.map(
+        (hollow) =>
+          `${textHollowEmoji(hollow.id)} **${hollowLabel(hollow.id)}**`,
+      ),
       ...(!available.length ? ["No hollows available."] : []),
-      "-# [Terms](https://sharpen.vlad.gg/terms) · [Privacy](https://sharpen.vlad.gg/privacy)",
     ],
     [
       {
@@ -735,28 +733,29 @@ export function statisticsMessage(
 
 export function catalogueMessage(
   stock: HollowStock[],
-  category: "common" | "radius" | "fire" | "radius-more",
+  category: "common" | "radius" | "fire" | "radius-more" | "radius-last",
 ): Message {
+  const common = commonHollowIds(stock);
   const radius = category.startsWith("radius");
-  const hollows = HOLLOW_CATALOG.filter((h) =>
+  const hollows = HOLLOW_CATALOG.filter((hollow) =>
     category === "common"
-      ? COMMON_HOLLOWS.includes(h.id)
-      : !COMMON_HOLLOWS.includes(h.id) &&
-        h.kind === (radius ? "Radius" : "FIRE"),
+      ? common.includes(hollow.id)
+      : !common.includes(hollow.id) &&
+        hollow.kind === (radius ? "Radius" : "FIRE"),
   );
   if (category === "common")
-    hollows.sort(
-      (a, b) => COMMON_HOLLOWS.indexOf(a.id) - COMMON_HOLLOWS.indexOf(b.id),
-    );
-  const visible = hollows.slice(
-    category === "radius-more" ? 6 : 0,
-    category === "radius-more" ? 12 : 6,
+    hollows.sort((a, b) => common.indexOf(a.id) - common.indexOf(b.id));
+  const pages = Math.max(1, Math.ceil(hollows.length / 6));
+  const page = Math.min(
+    pages - 1,
+    category === "radius-last" ? 2 : category === "radius-more" ? 1 : 0,
   );
+  const visible = hollows.slice(page * 6, (page + 1) * 6);
   const container = new ContainerBuilder()
     .setAccentColor(0x28a07c)
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(
-        `## ${category === "common" ? "Common hollows" : category === "fire" ? "Other FIRE hollows" : `Other radius hollows · ${category === "radius-more" ? "2" : "1"}/2`}\n-# [Sparx bite / glide guide](${HOLLOW_GUIDE_URL}) · [FIRE comparisons](${FIRE_GUIDE_URL})`,
+        `## ${textEmoji(category === "fire" ? "fire_ring" : "radius_ring")} ${category === "common" ? "Common hollows" : category === "fire" ? "Other FIRE hollows" : `Other radius hollows · ${page + 1}/${pages}`}\n-# [Sparx bite / glide guide](${HOLLOW_GUIDE_URL}) · [FIRE comparisons](${FIRE_GUIDE_URL})`,
       ),
     );
   for (const hollow of visible)
@@ -764,7 +763,7 @@ export function catalogueMessage(
       new SectionBuilder()
         .addTextDisplayComponents(
           new TextDisplayBuilder().setContent(
-            `**${hollow.label}** · ${stock.some((s) => s.id === hollow.id && bookable(s)) ? "Available" : stock.some((s) => s.id === hollow.id && s.enabled) ? "Ring empty" : "By request"}\n${hollowGuideLines(hollow.id).join("\n")}`,
+            `${textHollowEmoji(hollow.id)} **${hollow.label}** · ${stock.some((item) => item.id === hollow.id && bookable(item)) ? "Available" : stock.some((item) => item.id === hollow.id && item.enabled) ? "Ring empty" : "By request"}\n${hollowGuideLines(hollow.id).join("\n")}`,
           ),
         )
         .setThumbnailAccessory(
@@ -782,13 +781,15 @@ export function catalogueMessage(
         label: "Common",
         custom_id: "hollows:catalog:common",
         disabled: category === "common",
+        emoji: componentEmoji("dashboard"),
       },
       {
         type: 2,
         style: 2,
         label: "Other Radius",
         custom_id: "hollows:catalog:radius",
-        disabled: category === "radius",
+        disabled: radius && page === 0,
+        emoji: componentEmoji("radius_ring"),
       },
       {
         type: 2,
@@ -796,17 +797,34 @@ export function catalogueMessage(
         label: "Other FIRE",
         custom_id: "hollows:catalog:fire",
         disabled: category === "fire",
+        emoji: componentEmoji("fire_ring"),
       },
-      ...(radius
+    ],
+  });
+  const pageId = (index: number) =>
+    ["radius", "radius-more", "radius-last"][index] ?? "radius";
+  container.addActionRowComponents({
+    type: 1,
+    components: [
+      ...(radius && page > 0
         ? [
             {
               type: 2 as const,
               style: 2 as const,
-              label: category === "radius" ? "Next" : "Previous",
-              custom_id:
-                category === "radius"
-                  ? "hollows:catalog:radius-more"
-                  : "hollows:catalog:radius",
+              label: "Previous",
+              custom_id: `hollows:catalog:${pageId(page - 1)}`,
+              emoji: componentEmoji("back"),
+            },
+          ]
+        : []),
+      ...(radius && page < pages - 1
+        ? [
+            {
+              type: 2 as const,
+              style: 2 as const,
+              label: "Next",
+              custom_id: `hollows:catalog:${pageId(page + 1)}`,
+              emoji: componentEmoji("next"),
             },
           ]
         : []),
@@ -815,6 +833,7 @@ export function catalogueMessage(
         style: 1,
         label: "Request a Hollow",
         custom_id: "hollows:request",
+        emoji: componentEmoji("request"),
       },
     ],
   });
@@ -828,6 +847,7 @@ export function completionModal(
   sessionId: string,
   slot: number,
   cyclesPerBlade: number,
+  requestedHollow?: string,
 ) {
   const select = new StringSelectMenuBuilder()
     .setCustomId("cycles")
@@ -841,11 +861,43 @@ export function completionModal(
     );
   const modal = new ModalBuilder()
     .setCustomId(`sharpen:finish:${sessionId}:${slot}`)
-    .setTitle("Complete Sharpening")
+    .setTitle("Confirm Actual Sharpening")
     .addLabelComponents(
+      new LabelBuilder().setLabel("Actual hollow").setStringSelectMenuComponent(
+        new StringSelectMenuBuilder()
+          .setCustomId("actual_hollow")
+          .setRequired(true)
+          .addOptions(
+            HOLLOW_CATALOG.map((hollow) => ({
+              label: hollow.label,
+              value: hollow.id,
+              default: hollow.id === requestedHollow,
+              emoji: hollowSizeEmoji(hollow.id),
+            })),
+          ),
+      ),
+      new LabelBuilder()
+        .setLabel("Pairs sharpened (0 = not sharpened)")
+        .setTextInputComponent(
+          new TextInputBuilder()
+            .setCustomId("pairs")
+            .setStyle(1)
+            .setRequired(true)
+            .setValue("1")
+            .setMaxLength(2),
+        ),
       new LabelBuilder()
         .setLabel("Cycles per blade")
         .setStringSelectMenuComponent(select),
+      new LabelBuilder()
+        .setLabel("Note (optional)")
+        .setTextInputComponent(
+          new TextInputBuilder()
+            .setCustomId("note")
+            .setStyle(1)
+            .setRequired(false)
+            .setMaxLength(200),
+        ),
     );
   return { type: 9, data: modal.toJSON() };
 }

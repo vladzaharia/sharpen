@@ -39,6 +39,12 @@ export type Reservation = {
   user_id: string;
   hollow_id?: string;
   completed_at?: number | null;
+  actual_hollow_id?: string | null;
+  actual_pairs?: number | null;
+  actual_cycles_per_blade?: number | null;
+  confirmed_by?: string | null;
+  confirmation_note?: string;
+  outcome?: string | null;
   user_name?: string;
 };
 
@@ -241,7 +247,8 @@ export function renderSession(
     );
   const rows = Array.from({ length: config.capacity }, (_, index) => {
     const reservation = reservations.find((entry) => entry.slot === index);
-    return `${index + 1}. <t:${config.startsAt + index * (config.slotMinutes ?? 5) * 60}:t> · ${reservation ? `<@${reservation.user_id}> · ${hollowLabel(reservation.hollow_id ?? "radius-1_2")}${reservation.completed_at ? " ✓" : ""}` : "Available"}`;
+    const actual = reservation?.actual_hollow_id;
+    return `${index + 1}. <t:${config.startsAt + index * (config.slotMinutes ?? 5) * 60}:t> · ${reservation ? `<@${reservation.user_id}> · ${reservation.outcome === "not-sharpened" ? "Not sharpened" : `${hollowLabel(reservation.hollow_id ?? "radius-1_2")}${actual && actual !== reservation.hollow_id ? ` → ${hollowLabel(actual)}` : ""}${reservation.completed_at ? " ✓" : ""}`}` : "Available"}`;
   });
   const available = stock.filter(bookable);
   return richMessage(

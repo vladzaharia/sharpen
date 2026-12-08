@@ -25,6 +25,10 @@ const fallback = {
   servers: "🖥️",
   radius_ring: "⛸️",
   fire_ring: "🔥",
+  cycles: "🔄",
+  skipped: "⏭️",
+  activity: "🖥️",
+  hollow_change: "↔️",
 };
 export type EmojiName =
   | keyof typeof fallback
@@ -49,6 +53,11 @@ export function textEmoji(key: EmojiName) {
 
 export function hollowSizeEmoji(id: string) {
   return componentEmoji(
+    `hollow_${id.replace(/^(radius|fire)-/, "").replaceAll("-", "_")}`,
+  );
+}
+export function textHollowEmoji(id: string) {
+  return textEmoji(
     `hollow_${id.replace(/^(radius|fire)-/, "").replaceAll("-", "_")}`,
   );
 }
