@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { guildActor } from "./auth";
 import { DiscordError, discordRequest } from "./discord";
 import { requestsMessage } from "./discord-requests";
 import {
@@ -22,6 +23,13 @@ import {
 } from "./discord-ui";
 import { textEmoji, textHollowEmoji } from "./emojis";
 import type { Env } from "./env";
+import {
+  type EquipmentOperation,
+  type EquipmentSnapshot,
+  freshEquipment,
+  type RingHistory,
+} from "./equipment";
+import { equipmentInteraction } from "./equipment-controls";
 import {
   bookable,
   commonHollowIds,
@@ -95,6 +103,15 @@ type RequestRow = {
   created_at: number;
   name: string;
 };
+type EquipmentJob = {
+  id: string;
+  pool_id: string;
+  kind: EquipmentOperation["kind"];
+  payload: string;
+  reply_id: string | null;
+  next_attempt: number;
+  attempts: number;
+};
 const deferredPrivate = { type: 5, data: { flags: 64 } };
 const TOKEN_MS = 14 * 60 * 1000;
 
@@ -119,6 +136,7 @@ export class Workshop extends DurableObject<Env> {
         CREATE TABLE IF NOT EXISTS ring_history (hollow_id TEXT, generation INTEGER, ring_uses INTEGER, cycles_used INTEGER, cycle_capacity INTEGER, installed_at INTEGER, replaced_at INTEGER, actor_id TEXT, PRIMARY KEY(hollow_id, generation));
         CREATE TABLE IF NOT EXISTS ring_adjustments (id TEXT PRIMARY KEY, hollow_id TEXT NOT NULL, generation INTEGER NOT NULL, remaining INTEGER NOT NULL, actor_id TEXT NOT NULL, created_at INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS mutations (id TEXT PRIMARY KEY, result TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS equipment_jobs (id TEXT PRIMARY KEY, pool_id TEXT NOT NULL, kind TEXT NOT NULL, payload TEXT NOT NULL, reply_id TEXT, next_attempt INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS replies (id TEXT PRIMARY KEY, application_id TEXT NOT NULL, token TEXT, response TEXT NOT NULL, expires_at INTEGER NOT NULL, next_attempt INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS posts (
           id TEXT PRIMARY KEY, kind TEXT NOT NULL, channel_id TEXT NOT NULL, message_id TEXT, original TEXT,
@@ -205,6 +223,299 @@ export class Workshop extends DurableObject<Env> {
       .exec<HollowStock>("SELECT * FROM hollows")
       .toArray();
   }
+  private saveSettings(settings: Settings): void {
+    const previous = this.settings();
+    this.ctx.storage.kv.put("settings", settings);
+    if (previous.bookingRoleId !== settings.bookingRoleId) {
+      this.ctx.storage.sql.exec(
+        "UPDATE sessions SET config=json_set(config,'$.bookingRoleId',?) WHERE json_extract(config,'$.startsAt')>?",
+        settings.bookingRoleId || null,
+        Math.floor(Date.now() / 1000),
+      );
+      this.dirtyPanels();
+    }
+  }
+  private equipmentId(): string {
+    return (
+      this.ctx.storage.kv.get<string>("equipment-pool") ??
+      `private:${this.ctx.storage.kv.get<string>("guild-id") ?? this.env.DISCORD_GUILD_ID}`
+    );
+  }
+  private installEquipment(poolId: string, snapshot: EquipmentSnapshot): void {
+    if (poolId !== this.equipmentId()) return;
+    const cache = this.ctx.storage.kv.get<{ id: string; revision: number }>(
+      "equipment-cache",
+    );
+    if (cache?.id === poolId && cache.revision > snapshot.revision) return;
+    this.ctx.storage.kv.put("equipment-members", snapshot.members);
+    if (cache?.id === poolId && cache.revision === snapshot.revision) return;
+    this.ctx.storage.transactionSync(() => {
+      for (const ring of snapshot.rings)
+        this.ctx.storage.sql.exec(
+          "UPDATE hollows SET enabled=?, uses=?, ring_uses=?, cycles_used=?, cycle_capacity=?, generation=?, installed_at=? WHERE id=?",
+          ring.enabled,
+          ring.uses,
+          ring.ring_uses,
+          ring.cycles_used,
+          ring.cycle_capacity,
+          ring.generation,
+          ring.installed_at,
+          ring.id,
+        );
+      this.ctx.storage.sql.exec("DELETE FROM ring_history");
+      for (const ring of snapshot.history)
+        this.ctx.storage.sql.exec(
+          "INSERT INTO ring_history VALUES (?,?,?,?,?,?,?,?)",
+          ring.hollow_id,
+          ring.generation,
+          ring.ring_uses,
+          ring.cycles_used,
+          ring.cycle_capacity,
+          ring.installed_at,
+          ring.replaced_at,
+          ring.actor_id,
+        );
+      this.ctx.storage.kv.put("equipment-cache", {
+        id: poolId,
+        revision: snapshot.revision,
+      });
+      this.ctx.storage.kv.put("equipment-members", snapshot.members);
+      this.dirtyPanels();
+    });
+  }
+  private equipmentJob(
+    kind: EquipmentJob["kind"],
+    payload: Record<string, unknown>,
+    id: string = crypto.randomUUID(),
+  ) {
+    this.ctx.storage.sql.exec(
+      "INSERT OR IGNORE INTO equipment_jobs(id,pool_id,kind,payload) VALUES (?,?,?,?)",
+      id,
+      this.equipmentId(),
+      kind,
+      JSON.stringify(payload),
+    );
+  }
+  private async flushEquipment(force = false): Promise<void> {
+    const guildId = this.ctx.storage.kv.get<string>("guild-id");
+    if (!guildId) return;
+    for (const job of this.ctx.storage.sql
+      .exec<EquipmentJob>(
+        "SELECT * FROM equipment_jobs WHERE next_attempt<=? ORDER BY rowid LIMIT 50",
+        force ? Number.MAX_SAFE_INTEGER : Date.now(),
+      )
+      .toArray()) {
+      try {
+        const result = await this.env.EQUIPMENT_POOLS.getByName(
+          job.pool_id,
+        ).apply({
+          id: `${guildId}:${job.id}`,
+          guildId,
+          kind: job.kind,
+          payload: JSON.parse(job.payload),
+        });
+        this.installEquipment(job.pool_id, result.snapshot);
+        this.ctx.storage.transactionSync(() => {
+          this.ctx.storage.sql.exec(
+            "DELETE FROM equipment_jobs WHERE id=?",
+            job.id,
+          );
+          if (result.error && job.reply_id) {
+            this.ctx.storage.sql.exec(
+              "UPDATE replies SET response=? WHERE id=?",
+              JSON.stringify(richMessage("Ring changed", [result.error])),
+              job.reply_id,
+            );
+            this.ctx.storage.sql.exec(
+              "UPDATE mutations SET result=? WHERE id=?",
+              JSON.stringify({ saved: false, error: result.error }),
+              job.reply_id,
+            );
+          }
+        });
+      } catch {
+        this.ctx.storage.sql.exec(
+          "UPDATE equipment_jobs SET attempts=attempts+1,next_attempt=? WHERE id=?",
+          Date.now() + Math.min(60_000, 1000 * 2 ** Math.min(job.attempts, 6)),
+          job.id,
+        );
+        if (force) {
+          await this.schedule();
+          throw new Error(
+            "Equipment synchronization is pending. Refresh to check its status.",
+          );
+        }
+      }
+    }
+  }
+  private async syncEquipment(
+    guildId = this.ctx.storage.kv.get<string>("guild-id") ??
+      this.env.DISCORD_GUILD_ID,
+  ): Promise<void> {
+    if (!isSnowflake(guildId)) {
+      guildId =
+        this.ctx.storage.sql
+          .exec<{ guild_id: string }>(
+            "SELECT json_extract(config,'$.guildId') AS guild_id FROM sessions LIMIT 1",
+          )
+          .toArray()[0]?.guild_id ?? "";
+      if (!isSnowflake(guildId)) {
+        const channelId = this.ctx.storage.sql
+          .exec<{ channel_id: string }>("SELECT channel_id FROM posts LIMIT 1")
+          .toArray()[0]?.channel_id;
+        if (channelId)
+          guildId =
+            (
+              await discordRequest<{ guild_id: string }>(
+                "GET",
+                `/channels/${channelId}`,
+                undefined,
+                this.env.DISCORD_BOT_TOKEN,
+              )
+            )?.guild_id ?? "";
+      }
+    }
+    if (!isSnowflake(guildId)) throw new InputError("Choose a server.");
+    this.ctx.storage.kv.put("guild-id", guildId);
+    await this.resumeEquipmentLink();
+    const poolId = this.equipmentId();
+    const pool = this.env.EQUIPMENT_POOLS.getByName(poolId);
+    const initial = await pool.open(
+      guildId,
+      this.ctx.storage.kv.get("equipment-opened") === poolId
+        ? undefined
+        : {
+            rings: this.stock(),
+            history: this.ctx.storage.sql
+              .exec<RingHistory>("SELECT * FROM ring_history")
+              .toArray(),
+          },
+    );
+    this.ctx.storage.kv.put("equipment-opened", poolId);
+    this.ctx.storage.kv.put("equipment-pool", poolId);
+    if (!this.ctx.storage.kv.get("private-equipment-pool"))
+      this.ctx.storage.kv.put("private-equipment-pool", poolId);
+    await this.flushEquipment(true);
+    this.installEquipment(poolId, initial);
+  }
+  private async resumeEquipmentLink(): Promise<void> {
+    const link = this.ctx.storage.kv.get<{
+      from: string;
+      to: string;
+      sourceGuildId: string;
+      guildId: string;
+      own: boolean;
+      phase: string;
+      requestKey?: string;
+    }>("equipment-link");
+    if (!link) return;
+    if (link.phase === "attach") {
+      if (
+        !(await this.env.EQUIPMENT_POOLS.getByName(link.to).attach(
+          link.sourceGuildId,
+          link.guildId,
+        ))
+      ) {
+        this.ctx.storage.kv.delete("equipment-link");
+        throw new InputError(
+          "The source server changed equipment pools. Choose it again.",
+        );
+      }
+      this.ctx.storage.transactionSync(() => {
+        this.ctx.storage.kv.put("equipment-pool", link.to);
+        if (link.own)
+          this.ctx.storage.kv.put("private-equipment-pool", link.to);
+        this.ctx.storage.kv.put(
+          "equipment-epoch",
+          (this.ctx.storage.kv.get<number>("equipment-epoch") ?? 0) + 1,
+        );
+        this.ctx.storage.kv.put("equipment-link", { ...link, phase: "detach" });
+      });
+    }
+    if (link.from !== link.to)
+      await this.env.EQUIPMENT_POOLS.getByName(link.from).detach(link.guildId);
+    this.ctx.storage.transactionSync(() => {
+      this.ctx.storage.kv.delete("equipment-link");
+      if (link.requestKey)
+        this.ctx.storage.sql.exec(
+          "INSERT OR IGNORE INTO mutations VALUES (?,?)",
+          link.requestKey,
+          JSON.stringify({ saved: true }),
+        );
+    });
+  }
+  async equipmentDescriptor(actor: Actor, guildId: string) {
+    this.operator(actor);
+    await this.syncEquipment(guildId);
+    return {
+      id: this.equipmentId(),
+      guildId,
+      members: this.ctx.storage.kv.get<string[]>("equipment-members") ?? [
+        guildId,
+      ],
+      epoch: this.ctx.storage.kv.get<number>("equipment-epoch") ?? 0,
+    };
+  }
+  async connectEquipment(
+    actor: Actor,
+    guildId: string,
+    source?: { id: string; guildId: string },
+    requestId: string = crypto.randomUUID(),
+  ) {
+    if (!isAdmin(actor))
+      throw new InputError("Only server managers can connect equipment pools.");
+    return this.ctx.blockConcurrencyWhile(async () => {
+      await this.syncEquipment(guildId);
+      const requestKey = `equipment:${actor.id}:${requestId}`;
+      if (
+        this.ctx.storage.sql
+          .exec("SELECT id FROM mutations WHERE id=?", requestKey)
+          .toArray().length
+      )
+        return { saved: true };
+      const from = this.equipmentId();
+      let to = source?.id;
+      if (!to) {
+        const own =
+          this.ctx.storage.kv.get<string>("private-equipment-pool") ??
+          `private:${guildId}`;
+        if (await this.env.EQUIPMENT_POOLS.getByName(own).claimOwn(guildId))
+          to = own;
+        else {
+          to = `equipment:${crypto.randomUUID()}`;
+          await this.env.EQUIPMENT_POOLS.getByName(to).open(
+            guildId,
+            freshEquipment(false),
+          );
+        }
+      }
+      if (from !== to) {
+        this.ctx.storage.kv.put("equipment-link", {
+          from,
+          to,
+          guildId,
+          sourceGuildId: source?.guildId ?? guildId,
+          own: !source,
+          phase: "attach",
+          requestKey,
+        });
+        await this.resumeEquipmentLink();
+        await this.syncEquipment(guildId);
+      }
+      this.ctx.storage.sql.exec(
+        "INSERT OR IGNORE INTO mutations VALUES (?,?)",
+        requestKey,
+        JSON.stringify({ saved: true }),
+      );
+      await this.schedule();
+      return { saved: true };
+    });
+  }
+  async refreshEquipment(): Promise<void> {
+    await this.syncEquipment();
+    this.dirtyPanels();
+    await this.schedule();
+  }
   private config(id: string): SessionConfig | undefined {
     const row = this.ctx.storage.sql
       .exec<{ config: string }>("SELECT config FROM sessions WHERE id = ?", id)
@@ -263,6 +574,31 @@ export class Workshop extends DurableObject<Env> {
     );
   }
 
+  async deferEquipment(interaction: Interaction) {
+    if (
+      !interaction.member ||
+      !interaction.guild_id ||
+      !isAdmin({
+        id: interaction.member.user.id,
+        name: "",
+        roles: interaction.member.roles,
+        permissions: interaction.member.permissions ?? "0",
+      })
+    )
+      return privateReply("Only server managers can connect equipment pools.");
+    this.ctx.storage.kv.put("guild-id", interaction.guild_id);
+    this.ctx.storage.sql.exec(
+      "INSERT OR IGNORE INTO replies (id,application_id,token,response,expires_at,next_attempt) VALUES (?,?,?,?,?,?)",
+      interaction.id,
+      interaction.application_id,
+      interaction.token,
+      JSON.stringify({ equipmentControl: interaction }),
+      Date.now() + TOKEN_MS,
+      Date.now() + 1000,
+    );
+    await this.schedule();
+    return deferredPrivate;
+  }
   async handle(interaction: Interaction) {
     const member = interaction.member;
     if (!member || !interaction.guild_id || !interaction.channel_id)
@@ -277,6 +613,7 @@ export class Workshop extends DurableObject<Env> {
       roles: member.roles,
       permissions: member.permissions ?? "0",
     };
+    await this.syncEquipment(interaction.guild_id);
     let response: object;
     try {
       response = this.ctx.storage.transactionSync(() => {
@@ -291,7 +628,12 @@ export class Workshop extends DurableObject<Env> {
             .toArray().length
         )
           return deferredPrivate;
-        return this.route(interaction, actor);
+        const result = this.route(interaction, actor);
+        this.ctx.storage.sql.exec(
+          "UPDATE equipment_jobs SET reply_id=? WHERE reply_id IS NULL",
+          interaction.id,
+        );
+        return result;
       });
     } catch (error) {
       if (!(error instanceof InputError)) throw error;
@@ -363,6 +705,10 @@ export class Workshop extends DurableObject<Env> {
       (i.data?.options ?? []).map((o) => [o.name, o.value]),
     );
     const custom = i.data?.custom_id ?? "";
+    if (i.type === 3 && custom === "sharpen:activity") {
+      this.operator(actor);
+      return { type: 12 };
+    }
     if (
       i.type === 3 &&
       (custom === "sharpen:new" || custom === "hollows:manage")
@@ -526,6 +872,7 @@ export class Workshop extends DurableObject<Env> {
               organizerRoleId: modalValue(i, "organizer")?.values?.[0] ?? "",
               operatorRoleId: modalValue(i, "operator")?.values?.[0] ?? "",
               priorityRoleId: modalValue(i, "priority")?.values?.[0] ?? "",
+              bookingRoleId: modalValue(i, "booking")?.values?.[0] ?? "",
             }
           : section === "booking"
             ? {
@@ -553,7 +900,7 @@ export class Workshop extends DurableObject<Env> {
                   ),
                 };
       const settings = validateSettings({ ...current, ...patch });
-      this.ctx.storage.kv.put("settings", settings);
+      this.saveSettings(settings);
       return this.queue(i, settingsMessage(settings));
     }
     if (i.type === 5 && custom === "hollows:usage-submit") {
@@ -860,7 +1207,7 @@ export class Workshop extends DurableObject<Env> {
         settings.operatorRoleId = String(options.get("operator_role"));
       if (options.get("everyone_can_create") === true)
         settings.organizerRoleId = "";
-      this.ctx.storage.kv.put("settings", validateSettings(settings));
+      this.saveSettings(validateSettings(settings));
       return this.queue(i, settingsMessage(settings));
     }
     if (i.type === 2 && name === "hollows") {
@@ -969,7 +1316,7 @@ export class Workshop extends DurableObject<Env> {
       return this.queue(i, renderPanel(this.stock()));
     }
     const match =
-      /^sharpen:(view|reserve|book|cancel|manage|complete|finish|close|confirm-close):([a-zA-Z0-9-]{1,40})(?::(\d{1,2}))?$/.exec(
+      /^sharpen:(view|reserve|book|cancel|manage|complete|finish|close|confirm-close):([a-zA-Z0-9-]{1,40})(?::(\d{1,2}))?(?::e(\d{1,9}))?$/.exec(
         custom,
       );
     if (!match)
@@ -1032,10 +1379,19 @@ export class Workshop extends DurableObject<Env> {
         this.settings().cyclesPerBlade,
         this.bookings(config.id).find((booking) => booking.slot === slot)
           ?.hollow_id,
+        this.ctx.storage.kv.get<number>("equipment-epoch") ?? 0,
       );
     }
     if (i.type === 5 && action === "finish") {
       this.operator(actor);
+      if (
+        match[4] !== undefined &&
+        Number(match[4]) !==
+          (this.ctx.storage.kv.get<number>("equipment-epoch") ?? 0)
+      )
+        throw new InputError(
+          "The equipment pool changed. Reopen the confirmation form.",
+        );
       const booking = this.bookings(config.id).find(
         (r) => r.slot === Number(match[3]),
       );
@@ -1147,6 +1503,7 @@ export class Workshop extends DurableObject<Env> {
       );
     return {
       ...config,
+      bookingRoleId: config.bookingRoleId ?? (settings.bookingRoleId || null),
       slotMinutes: settings.slotMinutes,
       bookingCloseAt: config.startsAt - settings.bookingCloseMinutes * 60,
       cancellationCloseAt:
@@ -1154,6 +1511,10 @@ export class Workshop extends DurableObject<Env> {
     };
   }
   private canBook(config: SessionConfig, actor: Actor): void {
+    if (config.bookingRoleId && !actor.roles.includes(config.bookingRoleId))
+      throw new InputError(
+        `Booking is restricted to <@&${config.bookingRoleId}>.`,
+      );
     const now = Math.floor(Date.now() / 1000);
     if (phase(config, now) === "closed")
       throw new InputError("Bookings are closed for this session.");
@@ -1355,6 +1716,7 @@ export class Workshop extends DurableObject<Env> {
       )
     )
       throw new InputError("Choose valid hollows.");
+    this.equipmentJob("inventory", { ids });
     for (const hollow of HOLLOW_CATALOG)
       this.ctx.storage.sql.exec(
         "UPDATE hollows SET enabled = ? WHERE id = ?",
@@ -1395,7 +1757,12 @@ export class Workshop extends DurableObject<Env> {
         currentRing.generation,
       )
       .toArray();
-    if (inserted.length)
+    if (inserted.length) {
+      this.equipmentJob(
+        "usage",
+        { hollow, uses, cycles, generation: currentRing.generation },
+        `usage:${id}`,
+      );
       this.ctx.storage.sql.exec(
         "UPDATE hollows SET uses = uses + ?, ring_uses = ring_uses + ?, cycles_used = cycles_used + ? WHERE id = ?",
         uses,
@@ -1403,6 +1770,7 @@ export class Workshop extends DurableObject<Env> {
         cycles,
         hollow,
       );
+    }
     this.dirtyPanels();
   }
   private requestRows(userId?: string): RequestRow[] {
@@ -1428,6 +1796,11 @@ export class Workshop extends DurableObject<Env> {
       throw new InputError(
         "The ring was already replaced. Refresh the dashboard.",
       );
+    this.equipmentJob(
+      "replace",
+      { hollow, generation: ring.generation, actorId, at: Date.now() },
+      `replace:${hollow}:${ring.generation}`,
+    );
     this.ctx.storage.sql.exec(
       "INSERT INTO ring_history VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
       hollow,
@@ -1461,6 +1834,11 @@ export class Workshop extends DurableObject<Env> {
       remaining > ring.cycle_capacity
     )
       throw new InputError("Choose a valid remaining cycle count.");
+    this.equipmentJob(
+      "remaining",
+      { hollow, remaining, generation: ring.generation, actorId },
+      `remaining:${requestId}`,
+    );
     this.ctx.storage.sql.exec(
       "UPDATE hollows SET cycles_used = cycle_capacity - ? WHERE id = ?",
       remaining,
@@ -1519,7 +1897,9 @@ export class Workshop extends DurableObject<Env> {
     return isOperator(actor, this.settings());
   }
 
-  async dashboard(actor: Actor) {
+  async dashboard(actor: Actor, guildId?: string) {
+    this.operator(actor);
+    await this.syncEquipment(guildId);
     return this.snapshot(actor);
   }
   private snapshot(actor: Actor) {
@@ -1570,6 +1950,11 @@ export class Workshop extends DurableObject<Env> {
       )
       .toArray();
     return {
+      equipment: {
+        id: this.equipmentId(),
+        members: this.ctx.storage.kv.get<string[]>("equipment-members") ?? [],
+        epoch: this.ctx.storage.kv.get<number>("equipment-epoch") ?? 0,
+      },
       settings,
       actor: { id: actor.id, name: actor.name, admin: isAdmin(actor) },
       hollows: HOLLOW_CATALOG.map((h) => ({
@@ -1594,7 +1979,11 @@ export class Workshop extends DurableObject<Env> {
         reservations: events.filter((e) => e.kind === "reserved").length,
         cancellations: events.filter((e) => e.kind === "cancelled").length,
         completed: events.filter((e) => e.kind === "completed").length,
-        ringUses: this.stock().reduce((sum, h) => sum + h.uses, 0),
+        ringUses: this.ctx.storage.sql
+          .exec<{ total: number }>(
+            "SELECT COALESCE(SUM(uses),0) AS total FROM usage_log",
+          )
+          .one().total,
         lowRings: this.stock().filter(
           (h) =>
             h.enabled &&
@@ -1611,6 +2000,7 @@ export class Workshop extends DurableObject<Env> {
     payload: Record<string, unknown>,
   ) {
     this.operator(actor);
+    await this.syncEquipment(guildId);
     if (
       typeof payload.requestId !== "string" ||
       !/^[a-f\d-]{36}$/i.test(payload.requestId)
@@ -1624,17 +2014,40 @@ export class Workshop extends DurableObject<Env> {
         )
         .toArray()[0];
       if (seen)
-        return JSON.parse(seen.result) as { saved: boolean; created?: number };
+        return JSON.parse(seen.result) as {
+          saved: boolean;
+          created?: number;
+          error?: string;
+        };
       const value = this.applyMutation(actor, guildId, payload);
       this.ctx.storage.sql.exec(
         "INSERT INTO mutations VALUES (?, ?)",
         String(payload.requestId),
         JSON.stringify(value),
       );
+      this.ctx.storage.sql.exec(
+        "UPDATE equipment_jobs SET reply_id=? WHERE reply_id IS NULL",
+        String(payload.requestId),
+      );
       return value;
     });
-    await this.schedule();
-    return result;
+    try {
+      await this.flushEquipment(true);
+    } finally {
+      await this.schedule();
+    }
+    const canonical = this.ctx.storage.sql
+      .exec<{ result: string }>(
+        "SELECT result FROM mutations WHERE id=?",
+        String(payload.requestId),
+      )
+      .toArray()[0];
+    const saved = canonical
+      ? (JSON.parse(canonical.result) as typeof result)
+      : result;
+    if ("error" in saved && saved.error)
+      throw new InputError(String(saved.error));
+    return saved;
   }
   private applyMutation(
     actor: Actor,
@@ -1647,7 +2060,7 @@ export class Workshop extends DurableObject<Env> {
         throw new InputError(
           "Only server managers can change permissions and settings.",
         );
-      this.ctx.storage.kv.put("settings", validateSettings(payload.settings));
+      this.saveSettings(validateSettings(payload.settings));
     } else if (payload.action === "inventory") this.setInventory(payload.ids);
     else if (payload.action === "usage")
       this.logUsage(
@@ -1757,6 +2170,15 @@ export class Workshop extends DurableObject<Env> {
       const config = this.config(String(payload.sessionId));
       if (!config) throw new InputError("Session not found.");
       if (payload.action === "complete")
+        if (
+          payload.equipmentEpoch !== undefined &&
+          Number(payload.equipmentEpoch) !==
+            (this.ctx.storage.kv.get<number>("equipment-epoch") ?? 0)
+        )
+          throw new InputError(
+            "The equipment pool changed. Reopen the confirmation form.",
+          );
+      if (payload.action === "complete")
         this.complete(
           config,
           Number(payload.slot),
@@ -1802,6 +2224,14 @@ export class Workshop extends DurableObject<Env> {
     await this.flushing;
   }
   private async deliver(): Promise<void> {
+    try {
+      await this.syncEquipment();
+      this.ctx.storage.kv.delete("equipment-retry");
+    } catch {
+      this.ctx.storage.kv.put("equipment-retry", Date.now() + 5000);
+      await this.schedule();
+      return;
+    }
     this.ctx.storage.sql.exec(
       "DELETE FROM replies WHERE expires_at <= ?",
       Date.now(),
@@ -1813,10 +2243,44 @@ export class Workshop extends DurableObject<Env> {
       )
       .toArray()) {
       try {
+        let message = JSON.parse(reply.response);
+        if (message.equipmentControl) {
+          const interaction = message.equipmentControl as Interaction;
+          try {
+            const actor = await guildActor(
+              { id: interaction.member?.user.id ?? "" },
+              interaction.guild_id ?? "",
+              this.env,
+            );
+            if (!actor || !isAdmin(actor))
+              throw new InputError(
+                "Only server managers can connect equipment pools.",
+              );
+            if (interaction.member) {
+              interaction.member.roles = actor.roles;
+              interaction.member.permissions = actor.permissions;
+            }
+            const rendered = (await equipmentInteraction(
+              interaction,
+              this.env,
+            )) as { data?: Message } | null;
+            message =
+              rendered?.data ?? privateReply("Reopen equipment settings.").data;
+          } catch (error) {
+            if (!(error instanceof Error) || error.name !== "InputError")
+              throw error;
+            message = privateReply(error.message).data;
+          }
+          this.ctx.storage.sql.exec(
+            "UPDATE replies SET response=? WHERE id=?",
+            JSON.stringify(message),
+            reply.id,
+          );
+        }
         await discordRequest(
           "PATCH",
           `/webhooks/${reply.application_id}/${reply.token}/messages/@original`,
-          JSON.parse(reply.response),
+          message,
         );
         this.ctx.storage.sql.exec(
           "UPDATE replies SET token = NULL WHERE id = ?",
@@ -1988,6 +2452,15 @@ export class Workshop extends DurableObject<Env> {
   private async schedule(): Promise<void> {
     const now = Date.now();
     const times: number[] = [];
+    const retry = this.ctx.storage.kv.get<number>("equipment-retry");
+    if (retry) times.push(Math.max(now + 100, retry));
+    const equipment = this.ctx.storage.sql
+      .exec<{ next: number | null }>(
+        "SELECT MIN(next_attempt) AS next FROM equipment_jobs",
+      )
+      .one();
+    if (equipment.next !== null)
+      times.push(Math.max(now + 100, equipment.next));
     for (const post of this.ctx.storage.sql
       .exec<Post>("SELECT * FROM posts WHERE active = 1")
       .toArray()) {

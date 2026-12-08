@@ -326,7 +326,7 @@ describe("dashboard authentication", () => {
     const page = await SELF.fetch("https://sharpen.example/");
     expect(page.status).toBe(200);
     expect(page.headers.get("Content-Security-Policy")).toContain(
-      "frame-ancestors 'none'",
+      "frame-ancestors 'self' https://discord.com",
     );
   });
   it("requires same-origin requests and the signed session's CSRF token for writes", async () => {

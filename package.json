@@ -1,12 +1,18 @@
 {
   "name": "sharpen",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
+    "predev": "node scripts/build-client.mjs",
+    "prebuild": "node scripts/build-client.mjs",
+    "pretest": "node scripts/build-client.mjs",
+    "pretest:browser": "node scripts/build-client.mjs",
+    "pretypecheck": "node scripts/build-client.mjs",
+    "predeploy": "node scripts/build-client.mjs",
     "dev": "cf dev",
     "build": "cf build",
     "deploy": "node --env-file-if-exists=.env scripts/deploy.mjs",
@@ -21,6 +27,7 @@
     "register:emojis": "node --env-file-if-exists=.env scripts/register-emojis.ts"
   },
   "dependencies": {
+    "@discord/embedded-app-sdk": "^2.5.0",
     "@discordjs/builders": "^1.15.0",
     "@js-temporal/polyfill": "^0.5.1",
     "discord-api-types": "^0.38.62"
@@ -32,6 +39,7 @@
     "@cloudflare/workers-types": "latest",
     "@types/node": "^24.0.0",
     "cf": "1.0.0-rc.9",
+    "esbuild": "^0.28.2",
     "playwright": "^1.65.2",
     "typescript": "^5.9.0",
     "vite": "latest",

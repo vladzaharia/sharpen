@@ -2,6 +2,7 @@ node_modules/
 .cloudflare/
 .wrangler/
 dist/
+web/generated/
 coverage/
 .env
 .env.*

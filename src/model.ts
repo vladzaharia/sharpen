@@ -26,6 +26,7 @@ export interface SessionConfig {
   startsAt: number;
   capacity: number;
   priorityRoleId: string | null;
+  bookingRoleId?: string | null;
   publicAt: number | null;
   slotMinutes?: number;
   bookingCloseAt?: number;
@@ -261,6 +262,9 @@ export function renderSession(
         ? [
             `🔒 <@&${config.priorityRoleId}> first · Everyone <t:${config.publicAt}:R>`,
           ]
+        : []),
+      ...(config.bookingRoleId
+        ? [`${textEmoji("privacy")} Booking role: <@&${config.bookingRoleId}>`]
         : []),
       "",
       ...rows,

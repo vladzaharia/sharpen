@@ -98,6 +98,7 @@ describe("shared Discord and web controls", () => {
           { component: { type: 6 } },
           { component: { type: 6 } },
           { component: { type: 6 } },
+          { component: { type: 6 } },
         ]);
       if (section === "announcements")
         expect(form.data.components[0]).toMatchObject({

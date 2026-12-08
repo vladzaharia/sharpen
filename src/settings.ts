@@ -5,6 +5,7 @@ export const DEFAULT_SETTINGS = {
   organizerRoleId: "",
   operatorRoleId: "",
   priorityRoleId: "",
+  bookingRoleId: "",
   announcementChannelId: "",
   slotMinutes: 5,
   maxSlots: 20,
@@ -43,6 +44,7 @@ export function validateSettings(input: unknown): Settings {
     "organizerRoleId",
     "operatorRoleId",
     "priorityRoleId",
+    "bookingRoleId",
     "announcementChannelId",
   ] as const) {
     const value = (input as Record<string, unknown>)[key] ?? "";

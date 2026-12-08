@@ -790,6 +790,9 @@ dialog::backdrop {
     border-spacing: 0;
     font-size: 0.875rem;
   }
+  #sessions-table summary {
+    white-space: nowrap;
+  }
   caption {
     text-align: start;
     padding: 1rem;

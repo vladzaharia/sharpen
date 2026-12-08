@@ -57,13 +57,19 @@ Operators confirm the actual hollow, number of pairs, cycles per blade, and an o
 
 Sharpen can be installed in multiple servers. The dashboard’s server selector lists the servers you can operate, and current Discord roles are checked for every request. Reservations, people, requests, schedules, and settings are separate for each server.
 
+Each server can use its own equipment or share another server’s ring inventory and remaining life. Managers must manage both servers to connect them, using **Equipment Pool** in Discord settings or the dashboard. Shared usage and replacements update every connected server. Changing pools preserves both pools’ histories; choosing separate equipment creates an empty inventory if the original equipment is still shared.
+
 Server managers can allow all members to create sessions or restrict creation to an organizer role using `/sharpen-settings` or the dashboard. An independent operator role controls equipment, scheduling, and dashboard access. Only server managers may change permission settings.
+
+**Who can reserve** can restrict bookings to a role permanently. Priority access is a separate setting. Members can still cancel their existing reservations after losing the booking role.
 
 Discord and the web dashboard control the same saved data. `/sharpen-settings` opens a private settings card with native forms for access roles, booking rules, announcements (including a channel picker), and ring defaults. `/hollows manage` opens illustrated ring controls for usage, remaining life, replacement, and availability; `/hollows log` also opens a private usage form. `/sharpen-stats` gives operators private statistics cards with overview, hollow, and member views. The pinned panel’s **View Sessions** button lists upcoming sessions in that channel.
 
 Set `priority_role` and `public_at` together on a session to offer early access to a team. Other members can reserve after `public_at`; confirmed reservations are never displaced. A default priority role can be configured. Priority is checked again when the booking modal is submitted.
 
 The dashboard uses Discord OAuth with S256 PKCE, signed secure cookies, guild membership checks, and CSRF protection. It shows reservation and cancellation totals, completed sharpenings, usage by hollow, statistics by person, requested hollows, and scheduled posts. Statistics are cumulative. Person totals can be exported as CSV.
+
+Discord Activities embeds the same dashboard, including server selection, actual sharpening confirmation, schedules, and equipment controls. **Launch Dashboard** appears in operator messages. Activity sign-in uses the official Embedded App SDK and S256 PKCE; session tokens stay in memory. Current server permissions apply in both interfaces. Discord requires the application’s Activity to be enabled and mapped to this website; unverified Activity access follows Discord’s developer and tester restrictions.
 
 ## Implementation
 
