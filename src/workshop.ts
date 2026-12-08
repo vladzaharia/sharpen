@@ -27,11 +27,16 @@ import {
   statisticsMessage,
   usageModal,
 } from "./discord-ui";
-import { componentEmoji, hollowTextEmoji, textEmoji } from "./emojis";
+import {
+  componentEmoji,
+  hollowTextEmoji,
+  textEmoji,
+  textHollowEmoji,
+} from "./emojis";
 import type { Env } from "./env";
 import {
   bookable,
-  COMMON_HOLLOWS,
+  commonHollowIds,
   HOLLOW_CATALOG,
   type HollowStock,
   hollowImage,
@@ -142,13 +147,16 @@ export class Workshop extends DurableObject<Env> {
         );
       `);
       ctx.storage.sql.exec(
+        "CREATE TABLE IF NOT EXISTS pending_completions(id TEXT PRIMARY KEY, user_id TEXT NOT NULL, session_id TEXT NOT NULL, slot INTEGER NOT NULL, hollow_id TEXT NOT NULL, cycles INTEGER NOT NULL, pairs INTEGER NOT NULL, note TEXT NOT NULL, expires_at INTEGER NOT NULL)",
+      );
+      ctx.storage.sql.exec(
         "CREATE TABLE IF NOT EXISTS pending_bookings (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, session_id TEXT NOT NULL, hollow_id TEXT NOT NULL, current_confirmation TEXT, expires_at INTEGER NOT NULL)",
       );
-      const reservationColumns = ctx.storage.sql
+      const profileReservationColumns = ctx.storage.sql
         .exec<{ name: string }>("PRAGMA table_info(reservations)")
         .toArray()
         .map((c) => c.name);
-      if (!reservationColumns.includes("hollow_change"))
+      if (!profileReservationColumns.includes("hollow_change"))
         ctx.storage.sql.exec(
           "ALTER TABLE reservations ADD COLUMN hollow_change INTEGER NOT NULL DEFAULT 0",
         );
@@ -193,6 +201,32 @@ export class Workshop extends DurableObject<Env> {
       ctx.storage.sql.exec(
         "CREATE TABLE IF NOT EXISTS label_routes (code TEXT PRIMARY KEY, guild_id TEXT NOT NULL, label_id TEXT NOT NULL UNIQUE)",
       );
+      const reservationColumns = ctx.storage.sql
+        .exec<{ name: string }>("PRAGMA table_info(reservations)")
+        .toArray()
+        .map((column) => column.name);
+      for (const [name, definition] of [
+        ["actual_hollow_id", "TEXT"],
+        ["actual_pairs", "INTEGER"],
+        ["actual_cycles_per_blade", "INTEGER"],
+        ["confirmed_by", "TEXT"],
+        ["confirmation_note", "TEXT NOT NULL DEFAULT ''"],
+        ["outcome", "TEXT"],
+      ])
+        if (!reservationColumns.includes(name ?? ""))
+          ctx.storage.sql.exec(
+            `ALTER TABLE reservations ADD COLUMN ${name} ${definition}`,
+          );
+      ctx.storage.sql.exec(
+        "UPDATE reservations SET actual_hollow_id = hollow_id, actual_pairs = 1, outcome = 'sharpened' WHERE completed_at IS NOT NULL AND outcome IS NULL",
+      );
+      if (ctx.storage.kv.get("messageStyle") !== "0.5.0") {
+        ctx.storage.sql.exec(
+          "UPDATE posts SET revision = revision + 1 WHERE active = 1 AND message_id IS NOT NULL",
+        );
+        ctx.storage.kv.put("messageStyle", "0.5.0");
+        await this.schedule();
+      }
     });
   }
 
@@ -456,6 +490,8 @@ export class Workshop extends DurableObject<Env> {
             actor.id,
             cycles,
             String(payload.hollow),
+            1,
+            "",
             payload.hollowChangeConfirmed === true,
           );
         } else {
@@ -582,7 +618,7 @@ export class Workshop extends DurableObject<Env> {
   private bookings(id: string): Reservation[] {
     return this.ctx.storage.sql
       .exec<Reservation>(
-        "SELECT slot, user_id, hollow_id, completed_at, hollow_change, (SELECT name FROM members WHERE members.id = reservations.user_id) AS user_name FROM reservations WHERE session_id = ? ORDER BY slot",
+        "SELECT *, (SELECT name FROM members WHERE members.id = reservations.user_id) AS user_name FROM reservations WHERE session_id = ? ORDER BY hollow_change, CASE WHEN hollow_change THEN (SELECT MAX(events.id) FROM events WHERE events.session_id=reservations.session_id AND events.user_id=reservations.user_id AND events.kind='reserved') ELSE slot END",
         id,
       )
       .toArray();
@@ -689,7 +725,10 @@ export class Workshop extends DurableObject<Env> {
   }
 
   private route(i: Interaction, actor: Actor): object {
-    if (i.type === 5 && i.data?.custom_id === "sharpen:create") {
+    const createForm = /^sharpen:create(?::(\d{17,20}))?$/.exec(
+      i.data?.custom_id ?? "",
+    );
+    if (i.type === 5 && createForm) {
       const value = (id: string) => modalValue(i, id);
       return this.route(
         {
@@ -698,6 +737,9 @@ export class Workshop extends DurableObject<Env> {
           data: {
             name: "sharpen",
             options: [
+              ...(createForm[1]
+                ? [{ name: "channel", type: 7, value: createForm[1] }]
+                : []),
               { name: "date", type: 3, value: value("date")?.value ?? "" },
               { name: "time", type: 3, value: value("time")?.value ?? "" },
               {
@@ -726,6 +768,81 @@ export class Workshop extends DurableObject<Env> {
       (i.data?.options ?? []).map((o) => [o.name, o.value]),
     );
     const custom = i.data?.custom_id ?? "";
+    const finishAction =
+      /^sharpen:finish-(confirm|back|cancel):(\d{17,20})$/.exec(custom);
+    if (i.type === 3 && finishAction) {
+      this.operator(actor);
+      const pending = this.ctx.storage.sql
+        .exec<{
+          user_id: string;
+          session_id: string;
+          slot: number;
+          hollow_id: string;
+          cycles: number;
+          pairs: number;
+          note: string;
+          expires_at: number;
+        }>("SELECT * FROM pending_completions WHERE id=?", finishAction[2])
+        .toArray()[0];
+      const config = pending && this.config(pending.session_id);
+      if (
+        !pending ||
+        !config ||
+        pending.user_id !== actor.id ||
+        pending.expires_at <= Date.now() ||
+        config.guildId !== i.guild_id ||
+        config.channelId !== i.channel_id
+      )
+        throw new InputError(
+          "That confirmation expired. Open the reservation again.",
+        );
+      this.ctx.storage.sql.exec(
+        "DELETE FROM pending_completions WHERE id=?",
+        finishAction[2],
+      );
+      if (finishAction[1] === "back")
+        return completionModal(
+          config.id,
+          pending.slot,
+          this.bookings(config.id).find((r) => r.slot === pending.slot)
+            ?.hollow_change
+            ? 10
+            : this.settings().cyclesPerBlade,
+          this.bookings(config.id).find((r) => r.slot === pending.slot)
+            ?.hollow_id,
+        );
+      if (finishAction[1] === "cancel")
+        return privateMessage(
+          richMessage(
+            "Confirmation cancelled",
+            [this.escape(config.description)],
+            [
+              {
+                type: 1,
+                components: [
+                  {
+                    type: 2,
+                    style: 2,
+                    label: "Manage Session",
+                    custom_id: `sharpen:manage:${config.id}`,
+                  },
+                ],
+              },
+            ],
+          ),
+        );
+      this.complete(
+        config,
+        pending.slot,
+        actor.id,
+        pending.cycles,
+        pending.hollow_id,
+        pending.pairs,
+        pending.note,
+        true,
+      );
+      return this.queue(i, this.completionResult(config, pending.slot));
+    }
     const pendingAction =
       /^sharpen:(confirm-hollow|revise-hollow):(\d{17,20})$/.exec(custom);
     if (i.type === 3 && pendingAction) {
@@ -755,7 +872,11 @@ export class Workshop extends DurableObject<Env> {
         throw new InputError("Session not found.");
       this.canBook(config, actor);
       const profile = this.profiles.read(actor.id);
-      if (pendingAction[1] === "revise-hollow")
+      if (pendingAction[1] === "revise-hollow") {
+        this.ctx.storage.sql.exec(
+          "DELETE FROM pending_bookings WHERE id=?",
+          pendingAction[2],
+        );
         return hollowModal(
           `sharpen:book:${config.id}`,
           "Reserve Slot",
@@ -764,6 +885,7 @@ export class Workshop extends DurableObject<Env> {
           profile.current_hollow ?? pending.hollow_id,
           profile.current_hollow,
         );
+      }
       const message = this.reserve(
         config,
         actor,
@@ -1190,7 +1312,11 @@ export class Workshop extends DurableObject<Env> {
         !actor.roles.includes(settings.organizerRoleId)
       )
         throw new InputError("Only the organizer role can create sessions.");
-      if (!i.data?.options?.length) return sessionModal(settings);
+      if (!i.data?.options?.some((option) => option.name !== "channel"))
+        return sessionModal(
+          settings,
+          options.get("channel") ? String(options.get("channel")) : undefined,
+        );
       if (this.config(i.id)) return { type: 5 };
       const prepared = structuredClone(i);
       if (
@@ -1207,6 +1333,13 @@ export class Workshop extends DurableObject<Env> {
         parseSession(prepared, Math.floor(Date.now() / 1000)),
         settings,
       );
+      config.channelId = String(
+        options.get("channel") ||
+          settings.announcementChannelId ||
+          config.channelId,
+      );
+      if (!isSnowflake(config.channelId))
+        throw new InputError("Choose a Discord channel.");
       const days = options.get("post_days_before");
       if (
         days !== undefined &&
@@ -1231,9 +1364,10 @@ export class Workshop extends DurableObject<Env> {
         "session",
         config.channelId,
         config.publishAt,
-        days === undefined ? i : undefined,
+        days === undefined && config.channelId === i.channel_id ? i : undefined,
       );
-      if (days === undefined) return { type: 5 };
+      if (days === undefined && config.channelId === i.channel_id)
+        return { type: 5 };
       return this.queue(
         i,
         richMessage(
@@ -1249,9 +1383,17 @@ export class Workshop extends DurableObject<Env> {
               components: [
                 {
                   type: 2,
-                  style: 2,
-                  label: "Manage Session",
-                  custom_id: `sharpen:manage:${config.id}`,
+                  ...(config.channelId === i.channel_id
+                    ? {
+                        style: 2 as const,
+                        label: "Manage Session",
+                        custom_id: `sharpen:manage:${config.id}`,
+                      }
+                    : {
+                        style: 5 as const,
+                        label: "Open Channel",
+                        url: `https://discord.com/channels/${config.guildId}/${config.channelId}`,
+                      }),
                 },
               ],
             },
@@ -1261,15 +1403,23 @@ export class Workshop extends DurableObject<Env> {
     }
     if (i.type === 2 && name === "sharpen-panel") {
       this.operator(actor);
+      const targetChannel = String(
+        options.get("channel") ||
+          this.settings().announcementChannelId ||
+          i.channel_id,
+      );
+      if (!isSnowflake(targetChannel))
+        throw new InputError("Choose a Discord channel.");
       const permissions = i.app_permissions ?? "0";
       if (
         !/^\d+$/.test(permissions) ||
-        (BigInt(permissions) & (1n << 51n)) === 0n
+        ((BigInt(permissions) & (1n << 51n)) === 0n &&
+          targetChannel === i.channel_id)
       )
         throw new InputError(
           "Give the bot Pin Messages permission in this channel first.",
         );
-      const id = `panel:${i.channel_id}`;
+      const id = `panel:${targetChannel}`;
       const existing = this.ctx.storage.sql
         .exec<Post>("SELECT * FROM posts WHERE id = ?", id)
         .toArray()[0];
@@ -1290,7 +1440,7 @@ export class Workshop extends DurableObject<Env> {
                     type: 2,
                     style: 5,
                     label: "Open Panel",
-                    url: `https://discord.com/channels/${i.guild_id}/${i.channel_id}/${existing.message_id}`,
+                    url: `https://discord.com/channels/${i.guild_id}/${targetChannel}/${existing.message_id}`,
                   },
                 ],
               },
@@ -1301,12 +1451,19 @@ export class Workshop extends DurableObject<Env> {
       this.addPost(
         id,
         "panel",
-        i.channel_id ?? "",
+        targetChannel,
         Math.floor(Date.now() / 1000),
-        i,
+        targetChannel === i.channel_id ? i : undefined,
         true,
       );
-      return { type: 5 };
+      return targetChannel === i.channel_id
+        ? { type: 5 }
+        : this.queue(
+            i,
+            richMessage("Service panel queued", [
+              `Posting in <#${targetChannel}>.`,
+            ]),
+          );
     }
     if (
       (i.type === 2 && name === "hollow-request") ||
@@ -1393,13 +1550,19 @@ export class Workshop extends DurableObject<Env> {
         );
       }
     }
-    const catalogue = /^hollows:catalog:(common|radius|fire|radius-more)$/.exec(
-      custom,
-    );
+    const catalogue =
+      /^hollows:catalog:(common|radius|fire|radius-more|radius-last)$/.exec(
+        custom,
+      );
     if (i.type === 3 && catalogue) {
       const message = catalogueMessage(
         this.stock(),
-        catalogue[1] as "common" | "radius" | "fire" | "radius-more",
+        catalogue[1] as
+          | "common"
+          | "radius"
+          | "fire"
+          | "radius-more"
+          | "radius-last",
       );
       return (i.message?.flags ?? 0) & 64
         ? { type: 7, data: message }
@@ -1574,6 +1737,8 @@ export class Workshop extends DurableObject<Env> {
         this.bookings(config.id).find((r) => r.slot === slot)?.hollow_change
           ? 10
           : this.settings().cyclesPerBlade,
+        this.bookings(config.id).find((booking) => booking.slot === slot)
+          ?.hollow_id,
       );
     }
     if (i.type === 5 && action === "finish") {
@@ -1581,42 +1746,85 @@ export class Workshop extends DurableObject<Env> {
       const booking = this.bookings(config.id).find(
         (r) => r.slot === Number(match[3]),
       );
+      const actual =
+        modalValue(i, "actual_hollow")?.values?.[0] ?? booking?.hollow_id ?? "";
+      const cycles = Number(modalValue(i, "cycles")?.values?.[0]);
+      const pairs = Number(modalValue(i, "pairs")?.value ?? 1);
+      const note = modalValue(i, "note")?.value ?? "";
+      if (
+        !booking ||
+        !Number.isInteger(pairs) ||
+        pairs < 0 ||
+        pairs > 20 ||
+        !HOLLOW_CATALOG.some((h) => h.id === actual) ||
+        !Number.isInteger(cycles) ||
+        cycles < 1 ||
+        cycles > 20 ||
+        note.length > 200
+      )
+        throw new InputError("Enter valid actual work.");
+      if (pairs && actual !== booking.hollow_id && !booking.completed_at) {
+        this.ctx.storage.sql.exec(
+          "INSERT INTO pending_completions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          i.id,
+          actor.id,
+          config.id,
+          booking.slot,
+          actual,
+          Math.max(10, cycles),
+          pairs,
+          note,
+          Date.now() + TOKEN_MS,
+        );
+        return this.queue(
+          i,
+          richMessage(
+            `${textEmoji("warning")} Hollow changed`,
+            [
+              `${textHollowEmoji(booking.hollow_id ?? "")} ${hollowLabel(booking.hollow_id ?? "")} ${textEmoji("next")} ${textHollowEmoji(actual)} ${hollowLabel(actual)}`,
+              "Run 10 passes per blade.",
+            ],
+            [
+              {
+                type: 1,
+                components: [
+                  {
+                    type: 2,
+                    style: 1,
+                    label: "Confirm 10 Passes",
+                    emoji: componentEmoji("complete"),
+                    custom_id: `sharpen:finish-confirm:${i.id}`,
+                  },
+                  {
+                    type: 2,
+                    style: 2,
+                    label: "Go Back",
+                    emoji: componentEmoji("back"),
+                    custom_id: `sharpen:finish-back:${i.id}`,
+                  },
+                  {
+                    type: 2,
+                    style: 2,
+                    label: "Cancel",
+                    emoji: componentEmoji("cancel"),
+                    custom_id: `sharpen:finish-cancel:${i.id}`,
+                  },
+                ],
+              },
+            ],
+          ),
+        );
+      }
       this.complete(
         config,
         Number(match[3]),
         actor.id,
         Number(modalValue(i, "cycles")?.values?.[0]),
+        modalValue(i, "actual_hollow")?.values?.[0],
+        Number(modalValue(i, "pairs")?.value ?? 1),
+        modalValue(i, "note")?.value ?? "",
       );
-      return this.queue(
-        i,
-        this.hollowConfirmation(
-          "Sharpening complete",
-          booking?.hollow_id ?? "",
-          [
-            {
-              type: 1,
-              components: [
-                {
-                  type: 2,
-                  style: 2,
-                  label: "Manage Session",
-                  custom_id: `sharpen:manage:${config.id}`,
-                },
-                {
-                  type: 2,
-                  style: 2,
-                  label: "View Ring",
-                  custom_id: `hollows:ring:${booking?.hollow_id}`,
-                },
-              ],
-            },
-          ],
-          [
-            `<@${booking?.user_id}> · ${this.escape(config.description)}`,
-            "Ring life updated.",
-          ],
-        ),
-      );
+      return this.queue(i, this.completionResult(config, Number(match[3])));
     }
     if (i.type === 3 && action === "close")
       return privateMessage(
@@ -1758,7 +1966,7 @@ export class Workshop extends DurableObject<Env> {
     this.dirty(config.id);
     const time = config.startsAt + slot * (config.slotMinutes ?? 5) * 60;
     return this.hollowConfirmation(
-      `Reserved · Slot ${slot + 1}`,
+      `${textEmoji("reserved")} Reserved · ${change ? "Hollow change" : `Slot ${slot + 1}`}`,
       hollow,
       cancelButton(config.id),
       [
@@ -1778,9 +1986,12 @@ export class Workshop extends DurableObject<Env> {
     rows: import("./protocol").MessageRows = [],
     lines: string[] = [],
   ): Message {
-    return richMessage(title, [...lines, `**${hollowLabel(hollow)}**`], rows, [
-      { url: hollowImage(hollow), description: hollowLabel(hollow) },
-    ]);
+    return richMessage(
+      title,
+      [...lines, `${textHollowEmoji(hollow)} **${hollowLabel(hollow)}**`],
+      rows,
+      [{ url: hollowImage(hollow), description: hollowLabel(hollow) }],
+    );
   }
   private cancel(config: SessionConfig, userId: string): Message {
     if (
@@ -1824,12 +2035,50 @@ export class Workshop extends DurableObject<Env> {
           ],
     );
   }
+  private completionResult(config: SessionConfig, slot: number): Message {
+    const booking = this.bookings(config.id).find((r) => r.slot === slot);
+    const skipped = booking?.outcome === "not-sharpened";
+    return this.hollowConfirmation(
+      `${textEmoji(skipped ? "skipped" : "complete")} ${skipped ? "Not sharpened" : "Sharpening confirmed"}`,
+      booking?.actual_hollow_id ?? booking?.hollow_id ?? "",
+      [
+        {
+          type: 1,
+          components: [
+            {
+              type: 2,
+              style: 2,
+              label: "Manage Session",
+              emoji: componentEmoji("calendar"),
+              custom_id: `sharpen:manage:${config.id}`,
+            },
+            {
+              type: 2,
+              style: 2,
+              label: "View Ring",
+              emoji: componentEmoji("radius_ring"),
+              custom_id: `hollows:ring:${booking?.actual_hollow_id ?? booking?.hollow_id}`,
+            },
+          ],
+        },
+      ],
+      [
+        `<@${booking?.user_id}> · ${this.escape(config.description)}`,
+        skipped
+          ? "No ring life used."
+          : `${booking?.actual_pairs} pairs · ${booking?.actual_cycles_per_blade} passes per blade`,
+        `Requested: ${hollowLabel(booking?.hollow_id ?? "")}`,
+      ],
+    );
+  }
   private complete(
     config: SessionConfig,
     slot: number,
     actorId: string,
     cyclesPerBlade = this.settings().cyclesPerBlade,
-    hollowOverride?: string,
+    actualHollow?: string,
+    pairs = 1,
+    note = "",
     hollowChangeConfirmed = false,
   ): void {
     if (config.cancelled || !Number.isInteger(slot))
@@ -1838,35 +2087,63 @@ export class Workshop extends DurableObject<Env> {
     if (!booking)
       throw new InputError("That reservation is no longer available.");
     if (booking.completed_at) return;
-    if (booking.hollow_change && cyclesPerBlade < 10)
-      throw new InputError("Hollow change: run 10 passes per blade.");
-    const hollow = hollowOverride ?? booking.hollow_id ?? "";
-    this.hollowChange(
-      booking.hollow_id ?? null,
-      hollow,
-      cyclesPerBlade,
-      hollowChangeConfirmed,
-    );
+    const hollow = actualHollow ?? booking.hollow_id ?? "";
+    if (!Number.isInteger(pairs) || pairs < 0 || pairs > 20)
+      throw new InputError("Choose 0–20 pairs (0 means not sharpened).");
+    if (typeof note !== "string" || note.length > 200)
+      throw new InputError("Keep the confirmation note under 200 characters.");
+    if (
+      pairs &&
+      (!HOLLOW_CATALOG.some((entry) => entry.id === hollow) ||
+        !Number.isInteger(cyclesPerBlade) ||
+        cyclesPerBlade < 1 ||
+        cyclesPerBlade > 20)
+    )
+      throw new InputError(
+        "Choose an actual hollow and 1–20 cycles per blade.",
+      );
+    if (pairs) {
+      if (booking.hollow_change && cyclesPerBlade < 10)
+        throw new InputError("Hollow change: run 10 passes per blade.");
+      this.hollowChange(
+        booking.hollow_id ?? null,
+        hollow,
+        cyclesPerBlade,
+        hollowChangeConfirmed,
+      );
+    }
     this.ctx.storage.sql.exec(
-      "UPDATE reservations SET completed_at = ?, hollow_id=? WHERE session_id = ? AND slot = ?",
+      "UPDATE reservations SET completed_at = ?, actual_hollow_id = ?, actual_pairs = ?, actual_cycles_per_blade = ?, confirmed_by = ?, confirmation_note = ?, outcome = ? WHERE session_id = ? AND slot = ?",
       Date.now(),
-      hollow,
+      pairs ? hollow : null,
+      pairs,
+      pairs ? cyclesPerBlade : 0,
+      actorId,
+      note.trim(),
+      pairs ? "sharpened" : "not-sharpened",
       config.id,
       slot,
     );
-    this.logUsage(
-      `booking:${config.id}:${booking.user_id}`,
-      hollow,
-      1,
-      actorId,
-      cyclesPerBlade,
-    );
-    this.record("completed", config, booking.user_id, hollow);
-    this.ctx.storage.sql.exec(
-      "UPDATE profiles SET current_hollow=? WHERE discord_id=?",
-      hollow,
+    if (pairs)
+      this.logUsage(
+        `booking:${config.id}:${booking.user_id}`,
+        hollow,
+        pairs,
+        actorId,
+        cyclesPerBlade,
+      );
+    this.record(
+      pairs ? "completed" : "not-sharpened",
+      config,
       booking.user_id,
+      pairs ? hollow : (booking.hollow_id ?? ""),
     );
+    if (pairs)
+      this.ctx.storage.sql.exec(
+        "UPDATE profiles SET current_hollow=? WHERE discord_id=?",
+        hollow,
+        booking.user_id,
+      );
     this.dirty(config.id);
   }
   private hollowChange(
@@ -2129,7 +2406,7 @@ export class Workshop extends DurableObject<Env> {
       actor: { id: actor.id, name: actor.name, admin: isAdmin(actor) },
       hollows: HOLLOW_CATALOG.map((h) => ({
         ...h,
-        common: COMMON_HOLLOWS.includes(h.id),
+        common: commonHollowIds(this.stock()).includes(h.id),
         image: hollowImage(h.id),
         ...this.stock().find((s) => s.id === h.id),
         reserved: events.filter(
@@ -2317,6 +2594,12 @@ export class Workshop extends DurableObject<Env> {
           Number(payload.slot),
           actor.id,
           Number(payload.cyclesPerBlade ?? settings.cyclesPerBlade),
+          payload.actualHollow === undefined
+            ? undefined
+            : String(payload.actualHollow),
+          Number(payload.pairs ?? 1),
+          String(payload.note ?? ""),
+          payload.hollowChangeConfirmed === true,
         );
       else this.close(config);
     } else if (payload.action === "panel") {
@@ -2354,6 +2637,10 @@ export class Workshop extends DurableObject<Env> {
   private async deliver(): Promise<void> {
     await this.syncInstalledGuilds();
     await this.syncMemberPage();
+    this.ctx.storage.sql.exec(
+      "DELETE FROM pending_completions WHERE expires_at<=?",
+      Date.now(),
+    );
     this.ctx.storage.sql.exec(
       "DELETE FROM pending_bookings WHERE expires_at<=?",
       Date.now(),

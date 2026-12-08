@@ -211,9 +211,15 @@ describe("profiles and team registration", () => {
     });
     expect(await workshop().handle(back)).toMatchObject({ type: 9 });
     expect(await reservations(create.id)).toHaveLength(0);
+    const revised = action(create.id, "book");
+    revised.data?.components?.push({
+      type: 18,
+      component: { type: 3, custom_id: "current_hollow", values: ["change"] },
+    });
+    await workshop().handle(revised);
     const confirm = interaction({
       type: 3,
-      data: { custom_id: `sharpen:confirm-hollow:${changing.id}` },
+      data: { custom_id: `sharpen:confirm-hollow:${revised.id}` },
     });
     await evictDurableObject(workshop());
     await workshop().handle(confirm);

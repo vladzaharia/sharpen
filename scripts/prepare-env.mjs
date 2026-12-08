@@ -24,7 +24,6 @@ const missing = [
   "DISCORD_APPLICATION_ID",
   "DISCORD_PUBLIC_KEY",
   "DISCORD_BOT_TOKEN",
-  "DISCORD_GUILD_ID",
 ].filter((name) => !new RegExp(`^${name}=.+$`, "m").test(contents));
 console.log(
   missing.length

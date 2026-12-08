@@ -1,0 +1,96 @@
+import { SELF } from "cloudflare:test";
+import { describe, expect, it, vi } from "vitest";
+import { outbound } from "./setup";
+
+describe("public emoji gallery", () => {
+  it("combines local assets with live application emojis and preserves animated downloads", async () => {
+    const id = "100000000000000700";
+    outbound.mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/applications/100000000000000001/emojis"))
+        return Response.json({
+          items: [
+            { id, name: "team_test", animated: true },
+            { id: "invalid", name: "rejected" },
+            { id: "100000000000000701", name: "sharpen", animated: false },
+          ],
+        });
+      if (url.startsWith(`https://cdn.discordapp.com/emojis/${id}.gif`)) {
+        expect(init?.headers).toBeUndefined();
+        return new Response("GIF89a", {
+          headers: { "Content-Type": "image/gif" },
+        });
+      }
+      throw new Error("Unexpected network request");
+    });
+    const page = await SELF.fetch("https://sharpen.example/emojis");
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain("<h1>Emojis</h1>");
+    const catalogue = await SELF.fetch("https://sharpen.example/api/emojis");
+    expect(catalogue.status).toBe(200);
+    const { emojis } = await catalogue.json<{
+      emojis: { name: string; id?: string; animated: boolean; url: string }[];
+    }>();
+    expect(emojis.filter((emoji) => emoji.name === "sharpen")).toEqual([
+      {
+        name: "sharpen",
+        id: "100000000000000701",
+        animated: false,
+        url: "/emojis/files/sharpen.png",
+      },
+    ]);
+    expect(emojis.find((emoji) => emoji.name === "team_test")).toMatchObject({
+      animated: true,
+      url: `/emojis/discord/${id}.gif`,
+    });
+    expect(emojis.some((emoji) => emoji.name === "rejected")).toBe(false);
+    expect(emojis.some((emoji) => emoji.name === "hollow_1_2")).toBe(true);
+    const png = await SELF.fetch(
+      "https://sharpen.example/emojis/files/sharpen.png",
+    );
+    expect(png.headers.get("Content-Type")).toBe("image/png");
+    expect([...new Uint8Array(await png.arrayBuffer()).slice(0, 8)]).toEqual([
+      137, 80, 78, 71, 13, 10, 26, 10,
+    ]);
+    const gif = await SELF.fetch(
+      `https://sharpen.example/emojis/discord/${id}.gif`,
+    );
+    expect(gif.headers.get("Content-Type")).toBe("image/gif");
+    expect(gif.headers.get("Content-Disposition")).toContain("team_test.gif");
+    expect(new TextDecoder().decode(await gif.arrayBuffer())).toBe("GIF89a");
+    expect(
+      (await SELF.fetch(`https://sharpen.example/emojis/discord/${id}.png`))
+        .status,
+    ).toBe(404);
+    expect(
+      (
+        await SELF.fetch(
+          "https://sharpen.example/emojis/discord/100000000000000799.gif",
+        )
+      ).status,
+    ).toBe(404);
+    vi.advanceTimersByTime(61_000);
+    outbound.mockRejectedValue(new Error("Discord unavailable"));
+    const fallback = await (
+      await SELF.fetch("https://sharpen.example/api/emojis")
+    ).json<{ emojis: { name: string }[] }>();
+    expect(fallback.emojis.some((emoji) => emoji.name === "sharpen")).toBe(
+      true,
+    );
+  });
+  it("serves the icon and team policies without authentication", async () => {
+    for (const path of ["/terms", "/privacy"]) {
+      const response = await SELF.fetch(`https://sharpen.example${path}`, {
+        method: "HEAD",
+      });
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Content-Type")).toContain("text/html");
+      expect(await response.text()).toBe("");
+    }
+    for (const path of ["/icon.svg", "/terms", "/privacy"])
+      expect((await SELF.fetch(`https://sharpen.example${path}`)).status).toBe(
+        200,
+      );
+    expect(outbound).not.toHaveBeenCalled();
+  });
+});

@@ -1,6 +1,6 @@
 {
   "name": "sharpen",
-  "version": "0.2.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -15,11 +15,14 @@
     "lint": "biome check .",
     "format": "biome check --write .",
     "test": "vitest run",
-    "test:browser": "node scripts/browser-check.mjs",
+    "test:browser": "node scripts/browser-check.mjs && node scripts/profile-browser-check.mjs",
     "check": "npm run lint && npm run typecheck && npm test && npm run build",
     "register": "node --env-file-if-exists=.env scripts/register.ts",
+    "register:emojis": "node --env-file-if-exists=.env scripts/register-emojis.ts",
     "generate:jerseys": "node scripts/generate-jerseys.mjs",
-    "configure:profiles": "node --env-file-if-exists=.env scripts/configure-profiles.ts"
+    "configure:profiles": "node --env-file-if-exists=.env scripts/configure-profiles.ts",
+    "generate:profile-emojis": "node scripts/generate-profile-emojis.mjs",
+    "test:profiles:browser": "node scripts/profile-browser-check.mjs"
   },
   "dependencies": {
     "@discordjs/builders": "^1.15.0",
@@ -33,12 +36,12 @@
     "@cloudflare/vite-plugin": "^2.0.0-rc.10",
     "@cloudflare/vitest-plugin": "^1.10.4",
     "@cloudflare/workers-types": "latest",
-    "@resvg/resvg-js": "^2.6.2",
     "@types/node": "^24.0.0",
     "cf": "1.0.0-rc.9",
     "playwright": "^1.65.2",
     "typescript": "^5.9.0",
     "vite": "latest",
-    "vitest": "^4.1.0"
+    "vitest": "^4.1.0",
+    "@resvg/resvg-js": "^2.6.2"
   }
 }

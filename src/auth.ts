@@ -1,4 +1,4 @@
-import { discordRequest } from "./discord";
+import { DiscordError, discordRequest } from "./discord";
 import type { Env } from "./env";
 import { isSnowflake } from "./protocol";
 import type { Actor } from "./settings";
@@ -78,65 +78,122 @@ export interface LoginSession {
   csrf: string;
   expires: number;
 }
-export async function authenticate(
-  request: Request,
-  env: Env,
-): Promise<{ actor: Actor; csrf: string } | null> {
+export async function loginSession(request: Request, env: Env) {
   const session = await readCookie<LoginSession>(
     cookie(request, "sharpen_session"),
     env.SESSION_SECRET,
   );
-  if (
-    !session ||
-    !isSnowflake(session.id) ||
-    !isSnowflake(env.DISCORD_GUILD_ID)
-  )
-    return null;
-  // Check current membership and permissions on every request, including after a role is revoked.
-  const [member, roles, guild] = await Promise.all([
-    discordRequest<{
-      roles: string[];
-      nick?: string;
-      user: { username: string; global_name?: string; bot?: boolean };
-    }>(
-      "GET",
-      `/guilds/${env.DISCORD_GUILD_ID}/members/${session.id}`,
-      undefined,
-      env.DISCORD_BOT_TOKEN,
-    ),
-    discordRequest<{ id: string; permissions: string }[]>(
-      "GET",
-      `/guilds/${env.DISCORD_GUILD_ID}/roles`,
-      undefined,
-      env.DISCORD_BOT_TOKEN,
-    ),
-    discordRequest<{ owner_id: string }>(
-      "GET",
-      `/guilds/${env.DISCORD_GUILD_ID}`,
-      undefined,
-      env.DISCORD_BOT_TOKEN,
-    ),
-  ]);
-  if (!member || !roles || !guild || member.user.bot) return null;
-  const permissions =
-    guild.owner_id === session.id
-      ? 8n
-      : roles
-          .filter(
-            (role) =>
-              role.id === env.DISCORD_GUILD_ID ||
-              member.roles.includes(role.id),
-          )
-          .reduce((bits, role) => bits | BigInt(role.permissions), 0n);
-  return {
-    actor: {
+  return session && isSnowflake(session.id) ? session : null;
+}
+export async function guildActor(
+  session: LoginSession,
+  guildId: string,
+  env: Env,
+): Promise<Actor | null> {
+  if (!isSnowflake(guildId)) return null;
+  try {
+    const [member, roles, guild] = await Promise.all([
+      discordRequest<{
+        roles: string[];
+        nick?: string;
+        user: { username: string; global_name?: string; bot?: boolean };
+      }>(
+        "GET",
+        `/guilds/${guildId}/members/${session.id}`,
+        undefined,
+        env.DISCORD_BOT_TOKEN,
+      ),
+      discordRequest<{ id: string; permissions: string }[]>(
+        "GET",
+        `/guilds/${guildId}/roles`,
+        undefined,
+        env.DISCORD_BOT_TOKEN,
+      ),
+      discordRequest<{ owner_id: string }>(
+        "GET",
+        `/guilds/${guildId}`,
+        undefined,
+        env.DISCORD_BOT_TOKEN,
+      ),
+    ]);
+    if (!member || !roles || !guild || member.user.bot) return null;
+    const permissions =
+      guild.owner_id === session.id
+        ? 8n
+        : roles
+            .filter(
+              (role) => role.id === guildId || member.roles.includes(role.id),
+            )
+            .reduce((bits, role) => bits | BigInt(role.permissions), 0n);
+    return {
       id: session.id,
       name: member.nick || member.user.global_name || member.user.username,
       roles: member.roles,
       permissions: permissions.toString(),
-    },
-    csrf: session.csrf,
-  };
+    };
+  } catch (error) {
+    if (
+      error instanceof DiscordError &&
+      (error.status === 403 || error.status === 404)
+    )
+      return null;
+    throw error;
+  }
+}
+export async function managedServers(session: LoginSession, env: Env) {
+  const installed: { id: string; name: string; icon?: string | null }[] = [];
+  let after = "";
+  while (true) {
+    const page =
+      (await discordRequest<
+        { id: string; name: string; icon?: string | null }[]
+      >(
+        "GET",
+        `/users/@me/guilds?limit=200${after ? `&after=${after}` : ""}`,
+        undefined,
+        env.DISCORD_BOT_TOKEN,
+      )) ?? [];
+    installed.push(...page);
+    if (page.length < 200) break;
+    const next = page.at(-1)?.id ?? "";
+    if (!next || next === after) break;
+    after = next;
+  }
+  const result: { id: string; name: string; icon: string | null }[] = [];
+  for (let offset = 0; offset < installed.length; offset += 4) {
+    const checked = await Promise.all(
+      installed.slice(offset, offset + 4).map(async (guild) => {
+        const actor = await guildActor(session, guild.id, env);
+        return actor &&
+          (await env.WORKSHOPS.getByName(guild.id).authorized(actor))
+          ? guild
+          : null;
+      }),
+    );
+    for (const guild of checked)
+      if (guild)
+        result.push({
+          id: guild.id,
+          name: guild.name,
+          icon:
+            guild.icon && /^(a_)?[a-f\d]{32}$/.test(guild.icon)
+              ? `/guild-icons/${guild.id}/${guild.icon}.png`
+              : null,
+        });
+  }
+  return result.sort((a, b) => a.name.localeCompare(b.name));
+}
+export async function authenticate(
+  request: Request,
+  env: Env,
+): Promise<{ actor: Actor; csrf: string; guildId: string } | null> {
+  const session = await loginSession(request, env);
+  const guildId =
+    request.headers.get("X-Sharpen-Guild") || env.DISCORD_GUILD_ID;
+  if (!session || !isSnowflake(guildId)) return null;
+  // Check current membership and permissions on every request, including after a role is revoked.
+  const actor = await guildActor(session, guildId, env);
+  return actor ? { actor, csrf: session.csrf, guildId } : null;
 }
 export async function authRoute(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
@@ -186,9 +243,9 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
     return new Response("Not found", { status: 404 });
   const login = await readCookie<{
     verifier: string;
+    next?: string;
     state: string;
     expires: number;
-    next?: string;
   }>(cookie(request, "sharpen_login"), env.SESSION_SECRET);
   if (
     !login ||
@@ -254,15 +311,6 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
   }
 }
 
-export function safeReturnPath(value: unknown) {
-  if (typeof value !== "string" || value.length > 300 || /[\r\n\\]/.test(value))
-    return "/";
-  return /^\/(?:profile|profiles|teams|labels|scan)(?:\?[^#]*)?$/.test(value) ||
-    /^\/[sS]\/[0-9A-HJKMNP-TV-Z]{12}$/i.test(value)
-    ? value
-    : "/";
-}
-
 export async function validCsrf(
   request: Request,
   expected: string,
@@ -276,4 +324,13 @@ export async function validCsrf(
     encoder.encode(expected),
   );
   return crypto.subtle.verify("HMAC", key, signature, encoder.encode(token));
+}
+
+export function safeReturnPath(value: unknown) {
+  if (typeof value !== "string" || value.length > 300 || /[\r\n\\]/.test(value))
+    return "/";
+  return /^\/(?:profile|profiles|teams|labels|scan)(?:\?[^#]*)?$/.test(value) ||
+    /^\/[sS]\/[0-9A-HJKMNP-TV-Z]{12}$/i.test(value)
+    ? value
+    : "/";
 }

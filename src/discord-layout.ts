@@ -6,18 +6,34 @@ import {
   TextDisplayBuilder,
   ThumbnailBuilder,
 } from "@discordjs/builders";
+import { componentEmoji, type EmojiName, textEmoji } from "./emojis";
 import { type Message, type MessageRows, noMentions } from "./protocol";
 
 export const COMPONENTS_V2 = 1 << 15;
 export type MessageImage = { url: string; description: string };
+function titleEmoji(title: string): EmojiName {
+  if (/not sharpened|skipped/i.test(title)) return "skipped";
+  if (/unable|denied|expired|unavailable/i.test(title)) return "denied";
+  if (/cancel|withdraw/i.test(title)) return "cancel";
+  if (/complet|confirmed|saved|updated/i.test(title)) return "complete";
+  if (/request/i.test(title)) return "request";
+  if (/statistics|usage by|sharpenings recorded/i.test(title)) return "stats";
+  if (/settings|manage/i.test(title)) return "settings";
+  if (/ring|hollow/i.test(title)) return "radius_ring";
+  if (/scheduled|upcoming|session/i.test(title)) return "calendar";
+  if (/reserv|slot/i.test(title)) return "reserved";
+  return "sharpen";
+}
 
 export function richMessage(
   title: string,
   lines: string[],
   rows: MessageRows = [],
   images: MessageImage[] = [],
-  color = 0x2b9e75,
+  color = 0x28a07c,
 ): Message {
+  if (!/^<(?:a)?:/.test(title))
+    title = `${textEmoji(titleEmoji(title))} ${title}`;
   const visible: string[] = [];
   let length = title.length + 4;
   for (const line of lines) {
@@ -56,7 +72,46 @@ export function richMessage(
         ),
       );
   }
-  for (const row of rows) container.addActionRowComponents(row);
+  const buttonIcons: Record<string, EmojiName> = {
+    "Manage Session": "settings",
+    "Create Session": "calendar",
+    "View Sessions": "calendar",
+    "Cancel Session": "cancel",
+    "Cancel Reservation": "cancel",
+    "Keep Session": "reserved",
+    "Complete Sharpening": "complete",
+    "Request a Hollow": "request",
+    "My Requests": "request",
+    "Browse Hollows": "radius_ring",
+    "Available Hollows": "radius_ring",
+    "By Hollow": "radius_ring",
+    Overview: "dashboard",
+    "By Member": "people",
+    Access: "privacy",
+    Booking: "reserved",
+    Announcements: "calendar",
+    "Ring Defaults": "settings",
+    Previous: "back",
+    Next: "next",
+    "Replace Ring": "ring_low",
+    "Log Sharpening": "blade",
+    "View Ring": "radius_ring",
+    "Set Remaining": "cycles",
+    "Open Panel": "dashboard",
+    "Open Channel": "calendar",
+    "Confirm Sharpening": "complete",
+    "Launch Dashboard": "activity",
+  };
+  for (const row of rows)
+    container.addActionRowComponents({
+      ...row,
+      components: row.components.map((component) => {
+        if (component.type !== 2 || !("label" in component) || component.emoji)
+          return component;
+        const key = buttonIcons[component.label ?? ""];
+        return key ? { ...component, emoji: componentEmoji(key) } : component;
+      }),
+    });
   return {
     flags: COMPONENTS_V2,
     components: [container.toJSON()],

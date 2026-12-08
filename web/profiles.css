@@ -103,6 +103,30 @@ nav a {
   max-block-size: 13rem;
   object-fit: contain;
 }
+.label-option > label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-block-size: 3rem;
+  cursor: pointer;
+}
+:where(.label-option input[type="radio"]) {
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  min-block-size: 0;
+  min-inline-size: 1.125rem;
+  margin: 0;
+  padding: 0;
+  flex: none;
+  cursor: pointer;
+}
+.label-option > label:has(input:disabled) {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+:where(.label-option input:disabled) {
+  cursor: not-allowed;
+}
 .label-option:has(input:checked) {
   border-color: var(--accent);
 }

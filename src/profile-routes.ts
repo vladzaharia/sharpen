@@ -1,12 +1,14 @@
+import encoder from "uqr?raw";
 import decoder from "jsqr/dist/jsQR.js?raw";
 import profileCss from "../web/profiles.css?raw";
 import profileHtml from "../web/profiles.html?raw";
 import profileJs from "../web/profiles.js?raw";
-import { authenticate, validCsrf } from "./auth";
+import { type authenticate, guildActor, loginSession, validCsrf } from "./auth";
 import { discordRequest } from "./discord";
 import type { Env } from "./env";
 import { HOLLOW_CATALOG } from "./hollows";
 import font from "./jersey-font.json";
+import labelIcon from "./label-icon.json";
 import { type LabelHeight, type LabelVariant, labelSvg, qrSvg } from "./labels";
 import { InputError } from "./model";
 import { validCode } from "./profiles";
@@ -68,6 +70,7 @@ export async function profileRoute(
       ["/profiles.js", profileJs, "text/javascript"],
       ["/profiles.css", profileCss, "text/css"],
       ["/qr-decoder.js", decoder, "text/javascript"],
+      ["/qr-encoder.js", encoder, "text/javascript"],
     ])
       if (url.pathname === path)
         return new Response(body, {
@@ -101,11 +104,16 @@ export async function profileRoute(
     "/api/label-details",
   ];
   if (!paths.includes(url.pathname)) return null;
-  const guildId = url.searchParams.get("guild") || env.DISCORD_GUILD_ID;
+  const guildId =
+    url.searchParams.get("guild") ||
+    request.headers.get("X-Sharpen-Guild") ||
+    env.DISCORD_GUILD_ID;
   if (!isSnowflake(guildId)) return jsonError("Choose a Discord server.");
   let auth: Awaited<ReturnType<typeof authenticate>>;
   try {
-    auth = await authenticate(request, { ...env, DISCORD_GUILD_ID: guildId });
+    const session = await loginSession(request, env);
+    const actor = session ? await guildActor(session, guildId, env) : null;
+    auth = session && actor ? { actor, csrf: session.csrf, guildId } : null;
   } catch {
     return jsonError("Unable to verify Discord membership.", 503);
   }
@@ -154,6 +162,7 @@ export async function profileRoute(
     if (!operator) return jsonError("Operator access required.", 403);
     if (url.pathname === "/api/labels")
       return Response.json({
+        labelIcon: labelIcon.data,
         ...(await workshop.labelInventory(
           auth.actor,
           url.searchParams.get("q") ?? "",

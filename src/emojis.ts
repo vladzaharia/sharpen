@@ -6,7 +6,6 @@ const fallback = {
   history: "🕒",
   scan: "📷",
   label: "🏷️",
-  hollow_change: "➡️",
   left_skate: "⛸️",
   right_skate: "⛸️",
   warning: "⚠️",
@@ -34,6 +33,10 @@ const fallback = {
   servers: "🖥️",
   radius_ring: "⛸️",
   fire_ring: "🔥",
+  cycles: "🔄",
+  skipped: "⏭️",
+  activity: "🖥️",
+  hollow_change: "↔️",
 };
 export type EmojiName =
   | keyof typeof fallback
@@ -61,15 +64,16 @@ export function hollowSizeEmoji(id: string) {
     `hollow_${id.replace(/^(radius|fire)-/, "").replaceAll("-", "_")}`,
   );
 }
+export function textHollowEmoji(id: string) {
+  return textEmoji(
+    `hollow_${id.replace(/^(radius|fire)-/, "").replaceAll("-", "_")}`,
+  );
+}
 
+export const hollowTextEmoji = textHollowEmoji;
 export function numberEmoji(number: string) {
   return Array.from(number, (digit) => {
     const emoji = emojis[`number_${digit}`];
     return emoji ? `<:${emoji.name}:${emoji.id}>` : digit;
   }).join("");
-}
-export function hollowTextEmoji(id: string) {
-  return textEmoji(
-    `hollow_${id.replace(/^(radius|fire)-/, "").replaceAll("-", "_")}`,
-  );
 }

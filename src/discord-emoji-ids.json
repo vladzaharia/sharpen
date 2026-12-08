@@ -33,7 +33,7 @@
     },
     "fire_ring": {
       "id": "1579821652248756234",
-      "name": "sharpen_fire_ring",
+      "name": "fire_ring",
       "animated": false
     },
     "help": {
@@ -43,87 +43,87 @@
     },
     "hollow_1": {
       "id": "1579821655243366460",
-      "name": "sharpen_hollow_1",
+      "name": "hollow_1",
       "animated": false
     },
     "hollow_11_16": {
       "id": "1579821656887795863",
-      "name": "sharpen_hollow_11_16",
+      "name": "hollow_11_16",
       "animated": false
     },
     "hollow_13_16": {
       "id": "1579821658842341478",
-      "name": "sharpen_hollow_13_16",
+      "name": "hollow_13_16",
       "animated": false
     },
     "hollow_15_16": {
       "id": "1579821660318728213",
-      "name": "sharpen_hollow_15_16",
+      "name": "hollow_15_16",
       "animated": false
     },
     "hollow_1_1_2": {
       "id": "1579821662465949757",
-      "name": "sharpen_hollow_1_1_2",
+      "name": "hollow_1_1_2",
       "animated": false
     },
     "hollow_1_1_4": {
       "id": "1579821663967510568",
-      "name": "sharpen_hollow_1_1_4",
+      "name": "hollow_1_1_4",
       "animated": false
     },
     "hollow_1_1_8": {
       "id": "1579821665255297064",
-      "name": "sharpen_hollow_1_1_8",
+      "name": "hollow_1_1_8",
       "animated": false
     },
     "hollow_1_2": {
       "id": "1579821666509258903",
-      "name": "sharpen_hollow_1_2",
+      "name": "hollow_1_2",
       "animated": false
     },
     "hollow_1_3_4": {
       "id": "1579821667881066517",
-      "name": "sharpen_hollow_1_3_4",
+      "name": "hollow_1_3_4",
       "animated": false
     },
     "hollow_1_4": {
       "id": "1579821669378301978",
-      "name": "sharpen_hollow_1_4",
+      "name": "hollow_1_4",
       "animated": false
     },
     "hollow_3_4": {
       "id": "1579821671249092638",
-      "name": "sharpen_hollow_3_4",
+      "name": "hollow_3_4",
       "animated": false
     },
     "hollow_3_8": {
       "id": "1579821672473694208",
-      "name": "sharpen_hollow_3_8",
+      "name": "hollow_3_8",
       "animated": false
     },
     "hollow_5_16": {
       "id": "1579821673719406742",
-      "name": "sharpen_hollow_5_16",
+      "name": "hollow_5_16",
       "animated": false
     },
     "hollow_5_8": {
       "id": "1579821675040608256",
-      "name": "sharpen_hollow_5_8",
+      "name": "hollow_5_8",
       "animated": false
     },
     "hollow_7_16": {
       "id": "1579821676307415210",
-      "name": "sharpen_hollow_7_16",
+      "name": "hollow_7_16",
       "animated": false
     },
     "hollow_7_8": {
       "id": "1579821677741744178",
-      "name": "sharpen_hollow_7_8",
+      "name": "hollow_7_8",
       "animated": false
     },
     "hollow_9_16": {
       "id": "1579821679826309271",
-      "name": "sharpen_hollow_9_16",
+      "name": "hollow_9_16",
       "animated": false
     },
     "next": {
@@ -148,7 +148,7 @@
     },
     "radius_ring": {
       "id": "1579821686797238357",
-      "name": "sharpen_radius_ring",
+      "name": "radius_ring",
       "animated": false
     },
     "servers": {
@@ -204,6 +204,116 @@
     "ring_low": {
       "id": "1579824583673122869",
       "name": "sharpen_ring_low",
+      "animated": false
+    },
+    "activity": {
+      "id": "1579829722873856101",
+      "name": "sharpen_activity",
+      "animated": false
+    },
+    "cycles": {
+      "id": "1579829724241203221",
+      "name": "sharpen_cycles",
+      "animated": false
+    },
+    "hollow_change": {
+      "id": "1579829726133092403",
+      "name": "hollow_change",
+      "animated": false
+    },
+    "skipped": {
+      "id": "1579829727731122348",
+      "name": "sharpen_skipped",
+      "animated": false
+    },
+    "number_0": {
+      "id": "1579941983114240173",
+      "name": "number_0",
+      "animated": false
+    },
+    "number_1": {
+      "id": "1579941984515133582",
+      "name": "number_1",
+      "animated": false
+    },
+    "number_2": {
+      "id": "1579941985853382746",
+      "name": "number_2",
+      "animated": false
+    },
+    "number_3": {
+      "id": "1579941987082182789",
+      "name": "number_3",
+      "animated": false
+    },
+    "number_4": {
+      "id": "1579941988835393727",
+      "name": "number_4",
+      "animated": false
+    },
+    "number_5": {
+      "id": "1579941991813353482",
+      "name": "number_5",
+      "animated": false
+    },
+    "number_6": {
+      "id": "1579941993310851192",
+      "name": "number_6",
+      "animated": false
+    },
+    "number_7": {
+      "id": "1579941995785490472",
+      "name": "number_7",
+      "animated": false
+    },
+    "number_8": {
+      "id": "1579941997307764846",
+      "name": "number_8",
+      "animated": false
+    },
+    "number_9": {
+      "id": "1579942009072918701",
+      "name": "number_9",
+      "animated": false
+    },
+    "history": {
+      "id": "1579942010737922129",
+      "name": "sharpen_history",
+      "animated": false
+    },
+    "label": {
+      "id": "1579942011992014891",
+      "name": "sharpen_label",
+      "animated": false
+    },
+    "left_skate": {
+      "id": "1579942013569073217",
+      "name": "sharpen_left_skate",
+      "animated": false
+    },
+    "register": {
+      "id": "1579942014772842548",
+      "name": "sharpen_register",
+      "animated": false
+    },
+    "right_skate": {
+      "id": "1579942016899489863",
+      "name": "sharpen_right_skate",
+      "animated": false
+    },
+    "scan": {
+      "id": "1579942018744844338",
+      "name": "sharpen_scan",
+      "animated": false
+    },
+    "team": {
+      "id": "1579942020107997287",
+      "name": "sharpen_team",
+      "animated": false
+    },
+    "warning": {
+      "id": "1579942021475336363",
+      "name": "sharpen_warning",
       "animated": false
     }
   }

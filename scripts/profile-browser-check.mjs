@@ -5,7 +5,7 @@ import jsQR from "jsqr";
 import { chromium } from "playwright";
 import { labelSize, labelSvg } from "../src/labels.ts";
 
-const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8795";
+const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output =
   process.env.SHARPEN_SCREENSHOTS || "/private/tmp/sharpen-profile-review";
 await fs.mkdir(output, { recursive: true });
@@ -16,6 +16,9 @@ const fixture = JSON.parse(
   ),
 );
 const guildId = "100000000000000002";
+const labelIcon = (
+  await fs.readFile(new URL("../assets/icon-128.png", import.meta.url))
+).toString("base64");
 const logo = `data:image/png;base64,${(await fs.readFile(new URL("../assets/emojis/sharpen_team.png", import.meta.url))).toString("base64")}`;
 const team = {
   id: "5c4533ae-612f-4a56-9e89-249a55dac16c",
@@ -169,7 +172,7 @@ try {
         return route.fulfill({ json: { guildId } });
       if (u.pathname === "/api/labels")
         return route.fulfill({
-          json: { ...common, labels, total: labels.length },
+          json: { ...common, labels, labelIcon, total: labels.length },
         });
       if (u.pathname === "/api/label-details") {
         const label =
@@ -246,6 +249,44 @@ try {
         fullPage: true,
       });
     }
+    await page.goto(`${origin}/labels?guild=${guildId}`, {
+      waitUntil: "networkidle",
+    });
+    await page
+      .getByRole("button", { name: "Create batch", exact: true })
+      .click();
+    await page
+      .getByRole("status")
+      .filter({ hasText: "Label batch created." })
+      .waitFor();
+    await page.evaluate(() => {
+      window.print = () => {
+        window.__printed = true;
+      };
+    });
+    await page
+      .getByRole("button", { name: "Print batch", exact: true })
+      .click();
+    await page.waitForFunction(() => window.__printed === true);
+    assert.equal(await page.locator("#print-sheet img").count(), 2);
+    const source = await page
+      .locator("#print-sheet img")
+      .first()
+      .getAttribute("src");
+    assert.ok(source.startsWith("data:image/svg+xml;base64,"));
+    const printed = new Resvg(Buffer.from(source.split(",")[1], "base64"), {
+      fitTo: { mode: "height", value: 375 },
+    }).render();
+    assert.equal(
+      jsQR(new Uint8ClampedArray(printed.pixels), printed.width, printed.height)
+        ?.data,
+      `HTTPS://SHARPEN.VLAD.GG/S/${labels[0].code}`,
+    );
+    await page.emulateMedia({ media: "print" });
+    const bounds = await page.locator("#print-sheet img").first().boundingBox();
+    assert.equal(Math.round(bounds.width), 120);
+    assert.equal(Math.round(bounds.height), 120);
+    await page.emulateMedia({ media: "screen" });
     await page.goto(`${origin}/s/${labels[1].code}`, {
       waitUntil: "networkidle",
     });

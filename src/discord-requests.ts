@@ -1,5 +1,6 @@
 import { ActionRowBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
 import { richMessage } from "./discord-layout";
+import { textEmoji } from "./emojis";
 import { hollowImage, hollowLabel } from "./hollows";
 import type { Message, MessageRows } from "./protocol";
 
@@ -93,7 +94,7 @@ export function requestsMessage(
       ]
     : ["No requests yet."];
   return richMessage(
-    review ? "Hollow requests" : "My hollow requests",
+    `${textEmoji("request")} ${review ? "Hollow requests" : "My hollow requests"}`,
     lines,
     rows,
     hollow

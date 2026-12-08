@@ -26,6 +26,16 @@ try {
     const page = await context.newPage();
     const writes = [];
     page.on("pageerror", (error) => failures.push(error.message));
+    await page.route(`${origin}/api/servers`, (route) =>
+      route.fulfill({
+        json: {
+          servers: [
+            { id: "100000000000000002", name: "Team" },
+            { id: "100000000000000009", name: "Second team" },
+          ],
+        },
+      }),
+    );
     await page.route(`${origin}/api/dashboard`, (route) =>
       route.fulfill({ json: fixture }),
     );
@@ -38,6 +48,24 @@ try {
       .getByRole("heading", { name: "Overview", exact: true })
       .waitFor();
     assert.equal(await page.locator(".metric").count(), 4);
+    const serverPicker = page.getByRole("combobox", {
+      name: "Server",
+      exact: true,
+    });
+    await serverPicker.click();
+    await page.screenshot({
+      path: `${output}/${name}-server-picker.png`,
+      fullPage: true,
+    });
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => !document.querySelector("#main").inert);
+    assert.equal(
+      await page
+        .getByRole("combobox", { name: "Server", exact: true })
+        .inputValue(),
+      "100000000000000009",
+    );
     assert.equal(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -88,6 +116,40 @@ try {
     assert.equal(writes.at(-1).action, "inventory");
     assert.equal(writes.at(-1).ids.length, 4);
     await page.getByRole("button", { name: "Sessions", exact: true }).click();
+    await page.locator("#sessions-table summary").first().click();
+    await page
+      .getByRole("button", { name: "Confirm sharpening", exact: true })
+      .first()
+      .click();
+    await page
+      .getByRole("dialog", { name: "Confirm sharpening", exact: true })
+      .waitFor();
+    await page.locator("#completion-hollow").selectOption("radius-5_8");
+    await page.locator("#completion-pairs").fill("2");
+    await page.locator("#completion-cycles").fill("5");
+    await page.screenshot({
+      path: `${output}/${name}-completion.png`,
+      fullPage: true,
+    });
+    await page
+      .locator("#completion-form")
+      .getByRole("button", { name: "Confirm sharpening", exact: true })
+      .click();
+    await page
+      .getByRole("dialog", { name: "Hollow changed", exact: true })
+      .waitFor();
+    await page
+      .getByRole("button", { name: "Confirm 10 passes", exact: true })
+      .click();
+    await page
+      .getByRole("status")
+      .filter({ hasText: "Sharpening confirmed." })
+      .waitFor();
+    assert.equal(writes.at(-1).actualHollow, "radius-5_8");
+    assert.equal(writes.at(-1).pairs, 2);
+    assert.equal(writes.at(-1).cyclesPerBlade, 10);
+    assert.equal(writes.at(-1).hollowChangeConfirmed, true);
+    assert.equal(await page.locator("#completion-dialog").isVisible(), false);
     await page
       .locator("#schedule-form")
       .locator("..")
@@ -140,6 +202,54 @@ try {
       path: `${output}/${name}-settings.png`,
       fullPage: true,
     });
+    await page.goto(`${origin}/emojis`, { waitUntil: "networkidle" });
+    await page.locator("#emoji-grid li").first().waitFor();
+    assert.ok((await page.locator("#emoji-grid li").count()) >= 41);
+    assert.equal(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      true,
+      `${name}: emoji gallery overflow`,
+    );
+    await page.locator("#emoji-grid img").evaluateAll(async (images) => {
+      for (const image of images) image.loading = "eager";
+      await Promise.all(images.map((image) => image.decode()));
+    });
+    await page.screenshot({
+      path: `${output}/${name}-emojis.png`,
+      fullPage: true,
+    });
+    await page
+      .getByRole("combobox", { name: "Group", exact: true })
+      .selectOption("hollows");
+    assert.equal(await page.locator("#emoji-grid li").count(), 17);
+    await page.getByLabel("Search", { exact: true }).fill("hollow_1_2");
+    assert.equal(await page.locator("#emoji-grid li").count(), 1);
+    const downloadPromise = page.waitForEvent("download");
+    await page
+      .getByRole("link", {
+        name: "Download hollow_1_2 PNG",
+        exact: true,
+      })
+      .click();
+    const download = await downloadPromise;
+    assert.equal(download.suggestedFilename(), "hollow_1_2.png");
+    assert.equal(await download.failure(), null);
+    for (const policy of ["terms", "privacy"]) {
+      await page.goto(`${origin}/${policy}`);
+      assert.equal(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        true,
+        `${name}: ${policy} overflow`,
+      );
+      await page.screenshot({
+        path: `${output}/${name}-${policy}.png`,
+        fullPage: true,
+      });
+    }
     await context.close();
     console.log(
       `${name}: layout, availability, scheduling, validation, and settings passed`,

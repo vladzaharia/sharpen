@@ -1,30 +1,49 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
 
 const names = [
   "DISCORD_APPLICATION_ID",
   "DISCORD_PUBLIC_KEY",
   "DISCORD_BOT_TOKEN",
-  "DISCORD_GUILD_ID",
-  "SESSION_SECRET",
 ];
 const missing = names.filter((name) => !process.env[name]);
 if (missing.length) {
   console.error(`Missing deployment values in .env: ${missing.join(", ")}.`);
   process.exitCode = 1;
 } else if (
-  process.env.SESSION_SECRET.length < 32 ||
   !/^[a-f\d]{64}$/i.test(process.env.DISCORD_PUBLIC_KEY) ||
   !/^\d{17,20}$/.test(process.env.DISCORD_APPLICATION_ID) ||
-  !/^\d{17,20}$/.test(process.env.DISCORD_GUILD_ID)
+  (process.env.DISCORD_GUILD_ID &&
+    !/^\d{17,20}$/.test(process.env.DISCORD_GUILD_ID))
 ) {
   console.error(
     "Check the Discord IDs, public key, and session secret format in .env.",
   );
   process.exitCode = 1;
 } else {
+  let existing = [];
+  try {
+    const { stdout } = await promisify(execFile)("cf", [
+      "workers",
+      "secrets",
+      "list",
+      "--worker",
+      "sharpen",
+      "--quiet",
+    ]);
+    existing = JSON.parse(stdout);
+  } catch (error) {
+    if (!/404|not found/i.test(String(error.stderr ?? "")))
+      throw new Error("Unable to inspect deployed secret names.");
+  }
+  if (!existing.some((secret) => secret.name === "SESSION_SECRET")) {
+    if (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 32)
+      throw new Error("Set SESSION_SECRET before the first deployment.");
+    names.push("SESSION_SECRET");
+  }
   const temporary = await fs.mkdtemp(
     path.join(os.tmpdir(), "sharpen-secrets-"),
   );

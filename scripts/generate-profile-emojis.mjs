@@ -12,8 +12,6 @@ const shapes = {
   scan: '<path d="M5 23V5h18m18 0h18v18m0 18v18H41M23 59H5V41" fill="none" stroke="white" stroke-width="6"/><path d="M13 15h10v10H13zm28 0h10v10H41zM13 39h10v10H13z" fill="white"/><path d="M32 14v34m8-15h12v18H31M2 32h60" fill="none" stroke="#28a07c" stroke-width="5"/>',
   label:
     '<path d="M4 7h32l25 25-29 29L4 33z" fill="white"/><circle cx="17" cy="20" r="6" fill="#28a07c"/><path d="m32 32 12 12m-6-18 12 12m-24 0 12 12" stroke="#28a07c" stroke-width="5"/>',
-  hollow_change:
-    '<path d="M12 22a22 22 0 0 1 39 0m0 20a22 22 0 0 1-39 0" fill="none" stroke="white" stroke-width="6"/><path d="M39 5v19h20M25 59V40H5" fill="none" stroke="#28a07c" stroke-width="6"/>',
   left_skate:
     '<path d="M23 5h22v26l13 9v11H14V32h9z" fill="white"/><path d="M10 57h49" stroke="#28a07c" stroke-width="6"/><path d="M26 13v14h9" fill="none" stroke="#28a07c" stroke-width="4"/>',
   right_skate:

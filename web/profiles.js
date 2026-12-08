@@ -6,6 +6,10 @@ const el = (tag, text, cls) => {
   return n;
 };
 let guildId = new URLSearchParams(location.search).get("guild") || "";
+if (!guildId)
+  try {
+    guildId = localStorage.getItem("sharpen-server") || "";
+  } catch {}
 let context;
 let currentProfile;
 let teamData;
@@ -17,6 +21,7 @@ let currentLabel;
 let currentBatch = "";
 let inventoryOffset = 0;
 let batchLabels = [];
+let labelIconData = "";
 const hollow = (id) =>
   context?.hollows?.find((h) => h.id === id)?.label || id || "Not set";
 const when = (seconds) =>
@@ -189,7 +194,7 @@ async function loadProfile(id, code) {
     currentProfile.reservations.map((r) =>
       record(
         `${when(r.starts_at)} · ${r.description}`,
-        `${hollow(r.hollow_id)} · ${r.completed_at ? "Complete" : r.cancelled ? "Cancelled" : r.starts_at < Date.now() / 1000 ? "Past" : "Reserved"}`,
+        `${hollow(r.hollow_id)}${r.actual_hollow_id && r.actual_hollow_id !== r.hollow_id ? ` → ${hollow(r.actual_hollow_id)}` : ""} · ${r.outcome === "not-sharpened" ? "Not sharpened" : r.completed_at ? "Complete" : r.cancelled ? "Cancelled" : r.starts_at < Date.now() / 1000 ? "Past" : "Reserved"}`,
       ),
     ),
   );
@@ -355,6 +360,7 @@ async function loadLabels(code) {
   });
   context = { ...context, operator: true, csrf: inventory.csrf };
   guildId = inventory.guildId;
+  labelIconData = inventory.labelIcon || labelIconData;
   $("#label-batch").replaceChildren(
     new Option("All batches", ""),
     ...(inventory.batches || []).map(
@@ -816,13 +822,10 @@ $("#print-label").addEventListener("click", (e) =>
 );
 $("#print-batch").addEventListener("click", (e) =>
   busy(e.currentTarget, async () => {
+    const { encode } = await import("/qr-encoder.js");
     const images = batchLabels.map((l) => {
       const img = el("img");
-      img.src = endpoint("/api/profile-label", {
-        code: l.code,
-        variant: "compact",
-        size: "1.25",
-      });
+      img.src = `data:image/svg+xml;base64,${btoa(compactBatchSvg(l.code, encode, labelIconData))}`;
       img.alt = l.code;
       img.className = "compact size-125";
       return img;
@@ -832,6 +835,27 @@ $("#print-batch").addEventListener("click", (e) =>
     window.print();
   }),
 );
+function compactBatchSvg(code, encode, icon) {
+  if (
+    !/^[0-9A-HJKMNP-TV-Z]{12}$/.test(code) ||
+    !/^[A-Za-z0-9+/]+=*$/.test(icon)
+  )
+    throw new Error("Invalid label data.");
+  const qr = encode(`HTTPS://SHARPEN.VLAD.GG/S/${code}`, {
+    ecc: "H",
+    border: 4,
+    boostEcc: false,
+  });
+  const modules = [];
+  for (let y = 0; y < qr.size; y++)
+    for (let x = 0; x < qr.size; x++)
+      if (qr.data[y][x])
+        modules.push(
+          `<rect x="${x}" y="${y}" width="1" height="1"${qr.types[y][x] === 0 ? ' rx="0.12"' : ""}/>`,
+        );
+  const center = qr.size / 2;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="31.75mm" height="31.75mm" viewBox="0 0 317.5 317.5"><rect width="317.5" height="317.5" rx="15" fill="white"/><svg x="17" y="4" width="283.5" height="283.5" viewBox="0 0 ${qr.size} ${qr.size}"><rect width="${qr.size}" height="${qr.size}" fill="white"/><g fill="#102236">${modules.join("")}</g><rect x="${center - 3.5}" y="${center - 3.5}" width="7" height="7" rx="1" fill="white"/><image x="${center - 2.5}" y="${center - 2.5}" width="5" height="5" href="data:image/png;base64,${icon}"/></svg><text x="158.75" y="305.5" font-size="11" font-family="Arial,sans-serif" letter-spacing="1.5" text-anchor="middle" fill="#102236">${code}</text></svg>`;
+}
 bindForm("#scan-form", async (f) => lookup(String(f.get("code"))));
 $("#start-camera").addEventListener("click", (e) =>
   busy(e.currentTarget, async () => {
@@ -910,6 +934,16 @@ async function init() {
     `/auth/discord?next=${encodeURIComponent(location.pathname + location.search)}`;
   const scanned = /^\/s\/([0-9A-HJKMNP-TV-Z]{12})$/i.exec(location.pathname);
   if (scanned) return lookup(scanned[1]);
+  if (!guildId) {
+    const response = await fetch("/api/servers");
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Sign in with Discord.");
+    guildId = result.servers[0]?.id || "";
+    if (!guildId) throw new Error("Open your profile from Discord.");
+  }
+  try {
+    localStorage.setItem("sharpen-server", guildId);
+  } catch {}
   const id = new URLSearchParams(location.search).get("id");
   if (location.pathname === "/profiles") return loadPeople();
   if (location.pathname === "/teams") return loadTeams();
