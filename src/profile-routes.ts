@@ -3,7 +3,14 @@ import decoder from "jsqr/dist/jsQR.js?raw";
 import profileCss from "../web/profiles.css?raw";
 import profileHtml from "../web/profiles.html?raw";
 import profileJs from "../web/profiles.js?raw";
-import { type authenticate, guildActor, loginSession, validCsrf } from "./auth";
+import {
+  type authenticate,
+  guildActor,
+  loginSession,
+  managedServers,
+  validCsrf,
+  validOrigin,
+} from "./auth";
 import { discordRequest } from "./discord";
 import type { Env } from "./env";
 import { HOLLOW_CATALOG } from "./hollows";
@@ -91,6 +98,11 @@ export async function profileRoute(
         : jsonError("QR code not found.", 404);
     }
   }
+  if (url.pathname === "/api/profile-servers" && request.method === "GET") {
+    const session = await loginSession(request, env);
+    if (!session) return jsonError("Sign in with Discord.", 401);
+    return Response.json({ servers: await managedServers(session, env, true) });
+  }
   const paths = [
     "/api/profile",
     "/api/profiles",
@@ -150,6 +162,9 @@ export async function profileRoute(
       );
       return Response.json({
         profile: operator ? profile : { ...profile, codes: [] },
+        equipment: operator
+          ? await workshop.equipmentDescriptor(auth.actor, guildId)
+          : undefined,
         teams: operator
           ? await workshop.teams(auth.actor)
           : await workshop.profileTeams(),
@@ -282,7 +297,7 @@ export async function profileRoute(
   }
   if (request.method !== "POST") return jsonError("Method not allowed.", 405);
   if (
-    request.headers.get("Origin") !== url.origin ||
+    !validOrigin(request, env) ||
     !(await validCsrf(request, auth.csrf)) ||
     !request.headers.get("Content-Type")?.startsWith("application/json")
   )

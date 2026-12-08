@@ -21,6 +21,39 @@ import {
 import { outbound } from "./setup";
 
 describe("reservations and ring usage", () => {
+  it("restricts bookings to the configured role and still lets a former role holder cancel", async () => {
+    const role = nextId();
+    const create = creation();
+    await workshop().handle(create);
+    expect(await workshop().handle(action(create.id, "reserve"))).toMatchObject(
+      { type: 9 },
+    );
+    await workshop().mutate(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "settings",
+      settings: { bookingRoleId: role },
+    });
+    expect(await workshop().handle(action(create.id, "reserve"))).toMatchObject(
+      { type: 4 },
+    );
+    expect(await workshop().handle(action(create.id, "book"))).toMatchObject({
+      type: 4,
+    });
+    expect(await reservations(create.id)).toHaveLength(0);
+    const eligible = action(create.id, "book");
+    if (eligible.member) eligible.member.roles = [role];
+    await registeredHandle(eligible);
+    expect(await reservations(create.id)).toHaveLength(1);
+    await workshop().handle(action(create.id, "cancel"));
+    expect(await reservations(create.id)).toHaveLength(0);
+    await workshop().mutate(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "settings",
+      settings: { bookingRoleId: "" },
+    });
+    await workshop().handle(action(create.id, "book"));
+    expect(await reservations(create.id)).toHaveLength(1);
+  });
   it("accepts only capacity reservations under simultaneous requests", async () => {
     const create = creation(3);
     await registeredHandle(create);

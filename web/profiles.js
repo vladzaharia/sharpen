@@ -1,3 +1,5 @@
+import { apiFetch, isActivity, prepareDiscord } from "/discord.js";
+
 const $ = (s) => document.querySelector(s);
 const el = (tag, text, cls) => {
   const n = document.createElement(tag);
@@ -45,7 +47,7 @@ const endpoint = (path, values = {}) => {
   return url;
 };
 async function api(path, values, payload) {
-  const response = await fetch(endpoint(path, values), {
+  const response = await apiFetch(endpoint(path, values), {
     cache: "no-store",
     ...(payload
       ? {
@@ -69,7 +71,11 @@ const mutate = (payload) =>
   api(
     "/api/profile-action",
     {},
-    { requestId: crypto.randomUUID(), ...payload },
+    {
+      requestId: crypto.randomUUID(),
+      equipmentEpoch: context?.equipment?.epoch,
+      ...payload,
+    },
   );
 async function busy(button, action) {
   button.disabled = true;
@@ -188,6 +194,14 @@ async function loadProfile(id, code) {
   );
   if (currentProfile.preferred_hollow)
     $("#person-usage-hollow").value = currentProfile.preferred_hollow;
+  $("#person-current-hollow").disabled = Boolean(
+    currentProfile.current_hollow && !context.operator,
+  );
+  $("#preference-warning").hidden = !(
+    currentProfile.preferred_hollow &&
+    currentProfile.current_hollow &&
+    currentProfile.preferred_hollow !== currentProfile.current_hollow
+  );
   $("#edit-profile").open = !currentProfile.registered_at;
   records(
     "#profile-reservations",
@@ -485,7 +499,11 @@ async function lookup(value) {
   stopCamera();
   const route = await api("/api/label", { code });
   guildId = route.guildId;
-  history.replaceState(null, "", `/s/${code}`);
+  if (isActivity) {
+    const target = new URL(location.href);
+    target.pathname = `/s/${code}`;
+    history.replaceState(null, "", target.href);
+  } else history.replaceState(null, "", `/s/${code}`);
   const details = await api("/api/label-details", { code });
   if (!details.profile) {
     await loadLabels(code);
@@ -546,8 +564,8 @@ function updateQuickReservation() {
     : "No reservation";
 }
 $("#quick-reservation").addEventListener("change", updateQuickReservation);
-function confirmHollowChange() {
-  const dialog = $("#hollow-warning");
+function confirmHollowChange(selector = "#hollow-warning") {
+  const dialog = $(selector);
   dialog.returnValue = "cancel";
   return new Promise((resolve) => {
     dialog.addEventListener(
@@ -615,6 +633,17 @@ async function decodeFrame(source, width, height) {
   return (await getDecoder())(pixels.data, pixels.width, pixels.height)?.data;
 }
 bindForm("#profile-form", async (f) => {
+  const preferred = f.get("preferredHollow");
+  const current = f.get("currentHollow") ?? currentProfile.current_hollow;
+  if (
+    preferred &&
+    preferred !== currentProfile.preferred_hollow &&
+    preferred !== current &&
+    !(await confirmHollowChange("#preference-confirmation"))
+  ) {
+    $("#person-hollow").value = currentProfile.preferred_hollow || "";
+    return;
+  }
   const team = context.teams.find((t) => t.id === f.get("teamId"));
   await mutate({
     action: "profile-save",
@@ -623,7 +652,7 @@ bindForm("#profile-form", async (f) => {
     number: f.get("number"),
     team: f.get("teamOverride") || team?.name || "Independent",
     preferredHollow: f.get("preferredHollow"),
-    currentHollow: f.get("currentHollow"),
+    currentHollow: current,
     currentHollowConfirmed: true,
   });
   await loadProfile(currentProfile.discord_id);
@@ -930,12 +959,14 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) stopCamera();
 });
 async function init() {
+  const activityGuild = await prepareDiscord();
+  if (activityGuild) guildId = activityGuild;
   $("#sign-in").href =
     `/auth/discord?next=${encodeURIComponent(location.pathname + location.search)}`;
   const scanned = /^\/s\/([0-9A-HJKMNP-TV-Z]{12})$/i.exec(location.pathname);
   if (scanned) return lookup(scanned[1]);
   if (!guildId) {
-    const response = await fetch("/api/servers");
+    const response = await apiFetch("/api/profile-servers");
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Sign in with Discord.");
     guildId = result.servers[0]?.id || "";

@@ -131,6 +131,13 @@ export function profileMessage(
           emoji: componentEmoji("people"),
           url: `https://sharpen.vlad.gg/profile${guildId ? `?guild=${guildId}` : ""}`,
         },
+        {
+          type: 2,
+          style: 2,
+          label: "Discord Profile",
+          custom_id: "profile:activity",
+          emoji: componentEmoji("dashboard"),
+        },
       ],
     },
   ];
@@ -175,6 +182,13 @@ export function profileMessage(
           ]
         : ["Registration required"]),
       `Preferred hollow: **${profile.preferred_hollow ? `${hollowTextEmoji(profile.preferred_hollow)} ${hollowLabel(profile.preferred_hollow)}` : "Not set"}**`,
+      ...(profile.preferred_hollow &&
+      profile.current_hollow &&
+      profile.preferred_hollow !== profile.current_hollow
+        ? [
+            `${textEmoji("warning")} Hollow change · 10 passes next time. May take longer and be done last.`,
+          ]
+        : []),
       ...upcoming.map(
         (r) =>
           `${textEmoji("reserved")} <t:${r.starts_at}:f> · ${escapeMarkdown(r.description)} · ${hollowLabel(r.hollow_id)}${r.hollow_change ? ` · ${textEmoji("hollow_change")} Hollow change · 10 passes` : ""}`,

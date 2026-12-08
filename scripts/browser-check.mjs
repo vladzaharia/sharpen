@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { chromium } from "playwright";
+import { checkActivity } from "./check-activity.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output = process.env.SHARPEN_SCREENSHOTS || "/private/tmp/sharpen-review";
@@ -191,6 +192,14 @@ try {
       .filter({ hasText: "Settings saved." })
       .waitFor();
     assert.equal(writes.at(-1).settings.slotMinutes, 6);
+    await page.locator("#pool-source").selectOption("100000000000000002");
+    await page.locator("#pool-form button[type=submit]").click();
+    await page
+      .getByRole("status")
+      .filter({ hasText: "Equipment pool saved." })
+      .waitFor();
+    assert.equal(writes.at(-1).action, "equipment-pool");
+    assert.equal(writes.at(-1).sourceGuildId, "100000000000000002");
     assert.equal(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -261,6 +270,7 @@ try {
   await page.getByRole("link", { name: "Sign in with Discord" }).waitFor();
   assert.equal(await page.locator("#dashboard").isHidden(), true);
   await context.close();
+  await checkActivity(browser, origin, fixture, output);
   assert.deepEqual(failures, []);
   console.log(`Screenshots: ${output}`);
 } finally {

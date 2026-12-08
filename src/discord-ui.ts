@@ -121,6 +121,7 @@ export function settingsMessage(settings: Settings): Message {
       `Creators: ${settings.organizerRoleId ? `<@&${settings.organizerRoleId}>` : "Everyone"}`,
       `Operators: ${settings.operatorRoleId ? `<@&${settings.operatorRoleId}> + managers` : "Server managers"}`,
       `Priority: ${settings.priorityRoleId ? `<@&${settings.priorityRoleId}>` : "None"}`,
+      `Bookings: ${settings.bookingRoleId ? `<@&${settings.bookingRoleId}>` : "Every member"}`,
       `${settings.maxSlots} slots maximum · ${settings.slotMinutes} minutes each`,
       `Booking closes ${settings.bookingCloseMinutes} min before · Cancellation ${settings.cancellationCloseMinutes} min before`,
       `Announcements: ${settings.announcementDaysBefore} days before${settings.announcementChannelId ? ` · <#${settings.announcementChannelId}>` : ""}`,
@@ -153,6 +154,24 @@ export function settingsMessage(settings: Settings): Message {
             style: 2,
             label: "Ring Defaults",
             custom_id: "sharpen:settings:equipment",
+          },
+          {
+            type: 2,
+            style: 2,
+            label: "Equipment Pool",
+            custom_id: "sharpen:equipment",
+            emoji: componentEmoji("pool"),
+          },
+        ],
+      },
+      {
+        type: 1,
+        components: [
+          {
+            type: 2,
+            style: 2,
+            label: "Launch Dashboard",
+            custom_id: "sharpen:activity",
           },
         ],
       },
@@ -225,6 +244,12 @@ export function settingsModal(
         "Default priority role",
         settings.priorityRoleId,
         "No priority role",
+      ),
+      role(
+        "booking",
+        "Who can reserve",
+        settings.bookingRoleId,
+        "Every member",
       ),
     );
   if (section === "booking")
@@ -423,6 +448,12 @@ export function ringMessage(
             label: ring.enabled ? "Disable" : "Enable",
             custom_id: `hollows:toggle:${ring.id}`,
           },
+          {
+            type: 2,
+            style: 2,
+            label: "Launch Dashboard",
+            custom_id: "sharpen:activity",
+          },
         ],
       },
     ],
@@ -584,6 +615,18 @@ export function managementMessage(
         },
       ],
     });
+  if (canComplete)
+    components.push({
+      type: 1,
+      components: [
+        {
+          type: 2,
+          style: 2,
+          label: "Launch Dashboard",
+          custom_id: "sharpen:activity",
+        },
+      ],
+    });
   return richMessage(
     config.description,
     [
@@ -735,6 +778,12 @@ export function statisticsMessage(
         custom_id: "sharpen:stats:people",
         disabled: tab === "people" && !memberId,
       },
+      {
+        type: 2,
+        style: 2,
+        label: "Launch Dashboard",
+        custom_id: "sharpen:activity",
+      },
     ],
   });
   return richMessage(
@@ -865,6 +914,7 @@ export function completionModal(
   slot: number,
   cyclesPerBlade: number,
   requestedHollow?: string,
+  equipmentEpoch?: number,
 ) {
   const select = new StringSelectMenuBuilder()
     .setCustomId("cycles")
@@ -877,7 +927,9 @@ export function completionModal(
       })),
     );
   const modal = new ModalBuilder()
-    .setCustomId(`sharpen:finish:${sessionId}:${slot}`)
+    .setCustomId(
+      `sharpen:finish:${sessionId}:${slot}${equipmentEpoch === undefined ? "" : `:e${equipmentEpoch}`}`,
+    )
     .setTitle("Confirm Actual Sharpening")
     .addLabelComponents(
       new LabelBuilder().setLabel("Actual hollow").setStringSelectMenuComponent(

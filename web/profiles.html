@@ -24,7 +24,7 @@
       </section>
       <section id="profile-view" hidden aria-labelledby="profile-title">
         <div class="section-heading"><h1 id="profile-title">Profile</h1><a id="profile-labels" class="button" data-operator href="/labels">Labels</a></div>
-        <div id="person-card" class="person-card"></div>
+        <div id="person-card" class="person-card"></div><p id="preference-warning" class="badge" hidden>Hollow change · 10 passes next time · May take longer and be done last.</p>
         <details class="panel" id="edit-profile"><summary>Edit profile</summary>
           <form id="profile-form"><div class="form-grid">
             <label>Name<input name="name" maxlength="80" autocomplete="name" required></label>
@@ -68,7 +68,8 @@
     <label>Sticker color<input name="labelColor" type="color" value="#c3e8de"></label><img id="team-logo-preview" width="64" height="64" alt="Team logo" hidden>
   </div><div class="actions"><button class="primary" type="submit">Save team</button><button type="button" id="close-team">Cancel</button><button type="button" id="delete-team">Delete team</button></div></form></dialog>
   <div id="print-sheet" aria-hidden="true"></div>
-  <dialog id="hollow-warning" aria-labelledby="hollow-warning-title"><h2 id="hollow-warning-title">Hollow changed</h2><p>Run 10 passes per blade.</p><form method="dialog" class="actions"><button type="submit" value="cancel">Cancel</button><button class="primary" type="submit" value="confirm">Confirm 10 passes</button></form></dialog>
+  <dialog id="hollow-warning" aria-labelledby="hollow-warning-title"><h2 id="hollow-warning-title">Hollow changed</h2><p>Run 10 passes per blade.</p><form method="dialog" class="actions"><button type="submit" value="cancel" autofocus>Cancel</button><button class="primary" type="submit" value="confirm">Confirm 10 passes</button></form></dialog>
+  <dialog id="preference-confirmation" aria-labelledby="preference-confirmation-title"><h2 id="preference-confirmation-title">Change preferred hollow?</h2><p>Your next sharpening needs 10 passes per blade. It may take longer and be done last.</p><form method="dialog" class="actions"><button type="submit" value="cancel" autofocus>Go back</button><button class="primary" type="submit" value="confirm">Confirm change</button></form></dialog>
   <div id="status" class="status" role="status" aria-live="polite"></div>
   <noscript>JavaScript is required for the portal.</noscript>
 </body>
