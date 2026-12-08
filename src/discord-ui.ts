@@ -10,6 +10,7 @@ import {
   TextDisplayBuilder,
   TextInputBuilder,
   ThumbnailBuilder,
+  UserSelectMenuBuilder,
 } from "@discordjs/builders";
 import { COMPONENTS_V2, richMessage } from "./discord-layout";
 
@@ -36,8 +37,10 @@ import type { Settings } from "./settings";
 export function privateMessage(message: Message) {
   return { type: 4, data: { ...message, flags: (message.flags ?? 0) | 64 } };
 }
-export function textMessage(content: string): Message {
-  return { content, components: [], allowed_mentions: noMentions };
+export function privateReply(content: string, rows: MessageRows = []) {
+  return privateMessage(
+    richMessage("Unable to complete", [content], rows, [], 0xdb8e3c),
+  );
 }
 export function sessionModal(settings: Settings) {
   const input = (
@@ -439,10 +442,26 @@ export function hollowModal(
   );
   if (!options.length)
     return privateMessage(
-      textMessage(
-        mode === "book"
-          ? "No hollows are available for booking."
-          : "All catalogue hollows are already available.",
+      richMessage(
+        mode === "book" ? "No hollows available" : "All hollows available",
+        [
+          mode === "book"
+            ? "Check again after a ring is replaced or enabled."
+            : "Every catalogue hollow is already in the inventory.",
+        ],
+        [
+          {
+            type: 1,
+            components: [
+              {
+                type: 2,
+                style: 2,
+                label: "Browse Hollows",
+                custom_id: "hollows:catalog:common",
+              },
+            ],
+          },
+        ],
       ),
     );
   const select = new StringSelectMenuBuilder()
@@ -512,7 +531,12 @@ export function managementMessage(
       .setPlaceholder("Mark a sharpening complete")
       .addOptions(
         pending.map((r) => ({
-          label: `Slot ${r.slot + 1} · ${hollowLabel(r.hollow_id ?? "")}`,
+          label:
+            `Slot ${r.slot + 1} · ${r.user_name ?? hollowLabel(r.hollow_id ?? "")}`.slice(
+              0,
+              100,
+            ),
+          description: hollowLabel(r.hollow_id ?? ""),
           value: String(r.slot),
         })),
       );
@@ -536,10 +560,16 @@ export function managementMessage(
     });
   return richMessage(
     config.description,
-    reservations.map(
-      (r) =>
-        `${r.slot + 1}. <@${r.user_id}> · ${hollowLabel(r.hollow_id ?? "")} · ${r.completed_at ? "Complete" : "Reserved"}`,
-    ),
+    [
+      `<t:${config.startsAt}:F>`,
+      config.cancelled
+        ? "Session cancelled"
+        : `${pending.length} awaiting sharpening`,
+      ...reservations.map(
+        (r) =>
+          `${r.slot + 1}. <@${r.user_id}> · ${hollowLabel(r.hollow_id ?? "")} · ${r.completed_at ? "Complete" : "Reserved"}`,
+      ),
+    ],
     components,
   );
 }
@@ -614,6 +644,7 @@ export function statisticsMessage(
     }[];
   },
   tab: "overview" | "hollows" | "people",
+  memberId?: string,
 ): Message {
   const stats = snapshot.stats;
   const lines =
@@ -630,12 +661,56 @@ export function statisticsMessage(
               (h) =>
                 `**${hollowLabel(h.id)}** · ${h.uses} pairs · ${Math.max(0, (h.cycle_capacity ?? 320) - (h.cycles_used ?? 0))} cycles left`,
             )
-        : snapshot.people
+        : (memberId
+            ? snapshot.people.filter((p) => p.id === memberId)
+            : snapshot.people
+          )
             .slice(0, 20)
             .map(
               (p) =>
                 `<@${p.id}> · ${p.reservations} reserved · ${p.completed} completed · ${p.cancellations} cancelled`,
             );
+  if (tab === "people" && memberId && !lines.length)
+    lines.push(`<@${memberId}> · No recorded sharpenings.`);
+  const rows: MessageRows = [];
+  if (tab === "people")
+    rows.push(
+      new ActionRowBuilder<UserSelectMenuBuilder>()
+        .addComponents(
+          new UserSelectMenuBuilder()
+            .setCustomId("sharpen:stats:member")
+            .setPlaceholder("Choose a member")
+            .setMinValues(1)
+            .setMaxValues(1),
+        )
+        .toJSON(),
+    );
+  rows.push({
+    type: 1,
+    components: [
+      {
+        type: 2,
+        style: 2,
+        label: "Overview",
+        custom_id: "sharpen:stats:overview",
+        disabled: tab === "overview",
+      },
+      {
+        type: 2,
+        style: 2,
+        label: "By Hollow",
+        custom_id: "sharpen:stats:hollows",
+        disabled: tab === "hollows",
+      },
+      {
+        type: 2,
+        style: 2,
+        label: "By Member",
+        custom_id: "sharpen:stats:people",
+        disabled: tab === "people" && !memberId,
+      },
+    ],
+  });
   return richMessage(
     tab === "overview"
       ? "Sharpening statistics"
@@ -643,34 +718,7 @@ export function statisticsMessage(
         ? "Usage by hollow"
         : "Usage by member",
     lines,
-    [
-      {
-        type: 1,
-        components: [
-          {
-            type: 2,
-            style: 2,
-            label: "Overview",
-            custom_id: "sharpen:stats:overview",
-            disabled: tab === "overview",
-          },
-          {
-            type: 2,
-            style: 2,
-            label: "By Hollow",
-            custom_id: "sharpen:stats:hollows",
-            disabled: tab === "hollows",
-          },
-          {
-            type: 2,
-            style: 2,
-            label: "By Member",
-            custom_id: "sharpen:stats:people",
-            disabled: tab === "people",
-          },
-        ],
-      },
-    ],
+    rows,
   );
 }
 
@@ -685,6 +733,10 @@ export function catalogueMessage(
       : !COMMON_HOLLOWS.includes(h.id) &&
         h.kind === (radius ? "Radius" : "FIRE"),
   );
+  if (category === "common")
+    hollows.sort(
+      (a, b) => COMMON_HOLLOWS.indexOf(a.id) - COMMON_HOLLOWS.indexOf(b.id),
+    );
   const visible = hollows.slice(
     category === "radius-more" ? 6 : 0,
     category === "radius-more" ? 12 : 6,
@@ -701,7 +753,7 @@ export function catalogueMessage(
       new SectionBuilder()
         .addTextDisplayComponents(
           new TextDisplayBuilder().setContent(
-            `**${hollow.label}** · ${stock.some((s) => s.id === hollow.id && bookable(s)) ? "Available" : "By request"}`,
+            `**${hollow.label}** · ${stock.some((s) => s.id === hollow.id && bookable(s)) ? "Available" : stock.some((s) => s.id === hollow.id && s.enabled) ? "Ring empty" : "By request"}`,
           ),
         )
         .setThumbnailAccessory(

@@ -120,10 +120,12 @@ describe("rich Discord interactions", () => {
       type: 5,
       data: { custom_id: "sharpen:create" },
     });
-    expect(await workshop().handle(submit)).toMatchObject({
+    const denied = await workshop().handle(submit);
+    expect(denied).toMatchObject({
       type: 4,
-      data: { flags: 64, content: expect.stringContaining("organizer") },
+      data: { flags: COMPONENTS_V2 | 64 },
     });
+    expect(JSON.stringify(denied)).toContain("organizer");
     expect((await workshop().dashboard(admin)).sessions).toHaveLength(0);
   });
   it("delivers illustrated reservations with their private cancellation control and upgrades message edits", async () => {

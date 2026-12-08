@@ -38,6 +38,7 @@ export type Reservation = {
   user_id: string;
   hollow_id?: string;
   completed_at?: number | null;
+  user_name?: string;
 };
 
 export interface Delivery {
@@ -280,6 +281,12 @@ export function renderSession(
           },
         ]
       : [],
-    status === "closed" ? 0x747f8d : 0x2b9e75,
+    status === "closed"
+      ? 0x747f8d
+      : free === 0
+        ? 0xdb8e3c
+        : status === "priority"
+          ? 0x5865f2
+          : 0x2b9e75,
   );
 }

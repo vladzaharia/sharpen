@@ -60,13 +60,6 @@ export interface Message {
 
 export const noMentions = { parse: [] as never[] };
 
-export function privateReply(content: string) {
-  return {
-    type: 4,
-    data: { content, flags: 64, allowed_mentions: noMentions },
-  };
-}
-
 export function isSnowflake(value: unknown): value is string {
   return typeof value === "string" && /^\d{17,20}$/.test(value);
 }

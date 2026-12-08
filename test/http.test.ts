@@ -1,6 +1,7 @@
 import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { signCookie } from "../src/auth";
+import { COMPONENTS_V2 } from "../src/discord-layout";
 import {
   admin,
   channelId,
@@ -113,7 +114,7 @@ describe("signed Discord HTTP interactions", () => {
       });
     expect(
       await (await SELF.fetch(await signed(form("99")))).json(),
-    ).toMatchObject({ type: 4, data: { flags: 64 } });
+    ).toMatchObject({ type: 4, data: { flags: COMPONENTS_V2 | 64 } });
     expect((await workshop().dashboard(admin)).sessions).toHaveLength(0);
     const submit = form("5");
     const submitRequest = await signed(submit);

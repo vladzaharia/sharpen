@@ -39,7 +39,7 @@ The catalogue contains 17 radius hollows and four FIRE hollows from Sparx’s [c
 
 FLAT is a preparation ring and is excluded from finishing-hollow bookings. Ring thumbnails come from Sparx’s product images and include the original FIRE branding. This service is independent of Sparx Hockey.
 
-`/sharpen-panel` posts and pins a permanent service panel with an owned-ring image gallery, **Request a Hollow**, **Browse Hollows**, and **My Requests**. The bot needs Pin Messages permission. `/hollows request` opens the private request form anytime; `/hollow-request` remains an alias. Each member has one request per hollow; resubmitting updates their note. Requests do not reserve appointments or change inventory.
+`/sharpen-panel` posts and pins a permanent service panel with an owned-ring image gallery, **Request a Hollow**, **Browse Hollows**, and **My Requests**. The bot needs Pin Messages permission. `/hollows request` opens the private request form anytime; `/hollow-request` remains an alias. Each member has one request per hollow; resubmitting updates their note. Members can browse and withdraw their own requests. Operators review requests by hollow with pagination. Requests do not reserve appointments or change inventory.
 
 `/hollows list` shows available hollows. **Browse Hollows** opens a private illustrated catalogue: common hollows first, then other radius and FIRE choices. Each hollow has a miniature ring image and availability. Operators can use `/hollows configure`, `/hollows requests`, and `/hollows log`. Availability and recorded usage are also accessible in the dashboard.
 
@@ -66,6 +66,8 @@ TypeScript, Discord.js builders, native Discord HTTP interactions, and a SQLite-
 Discord messages and confirmations are delivered from a persistent queue. Capacity checks, booking, cancellation, and completion happen in transactions before confirmation. Public posts are updated serially, with persisted retry times for rate limits and failures.
 
 Session posts, service panels, and confirmations use Discord Components V2: accent containers, formatted text, ring thumbnails, galleries, and embedded controls. Reservation confirmations include the exact appointment time, chosen hollow, and private cancellation button. Public browsing buttons never replace the shared announcement; catalogue navigation stays in the member’s private reply. Native Discord timestamps adapt to the reader’s timezone.
+
+Errors and empty states use the same card layouts with recovery actions. Upcoming sessions have a native session chooser. Statistics include Discord’s member picker. Management menus show member names and hollows, cancellation confirmations offer **Keep Session**, and cancelled reservations can be booked again from the confirmation.
 
 Node 24 or later is required. The package scripts cover environment preparation, command registration, local development, lint, types, runtime tests, browser checks, build, and deployment. Deployment uploads `.env` values as Worker secrets without printing them. `.env` is ignored by Git.
 

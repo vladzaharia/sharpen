@@ -141,14 +141,14 @@ describe("shared Discord and web controls", () => {
       generation: 2,
     });
     expect(snapshot.ringHistory).toHaveLength(1);
-    expect(
-      await workshop().handle(
-        submit("hollows:remaining-submit:radius-1_2:1", { remaining: "40" }),
-      ),
-    ).toMatchObject({
+    const stale = await workshop().handle(
+      submit("hollows:remaining-submit:radius-1_2:1", { remaining: "40" }),
+    );
+    expect(stale).toMatchObject({
       type: 4,
-      data: { content: expect.stringContaining("replaced") },
+      data: { flags: COMPONENTS_V2 | 64 },
     });
+    expect(JSON.stringify(stale)).toContain("replaced");
     await workshop().handle(
       submit("hollows:remaining-submit:radius-1_2:2", { remaining: "240" }),
     );
@@ -183,7 +183,7 @@ describe("shared Discord and web controls", () => {
   it("keeps stats and ring controls private and enforces current operator permissions", async () => {
     expect(
       await workshop().handle(interaction({ data: { name: "sharpen-stats" } })),
-    ).toMatchObject({ type: 4, data: { flags: 64 } });
+    ).toMatchObject({ type: 4, data: { flags: COMPONENTS_V2 | 64 } });
     expect(
       await workshop().handle(
         interaction({
@@ -191,7 +191,7 @@ describe("shared Discord and web controls", () => {
           data: { custom_id: "hollows:toggle:radius-1_2" },
         }),
       ),
-    ).toMatchObject({ type: 4, data: { flags: 64 } });
+    ).toMatchObject({ type: 4, data: { flags: COMPONENTS_V2 | 64 } });
     expect(
       (await workshop().dashboard(admin)).hollows.find(
         (h) => h.id === "radius-1_2",

@@ -3,9 +3,10 @@ import app from "../web/app.js?raw";
 import html from "../web/index.html?raw";
 import { authenticate, authRoute, validCsrf } from "./auth";
 import { discordRequest, verifyDiscordRequest } from "./discord";
+import { privateReply } from "./discord-ui";
 import type { Env } from "./env";
 import { InputError } from "./model";
-import { isInteraction, isSnowflake, privateReply } from "./protocol";
+import { isInteraction, isSnowflake } from "./protocol";
 
 export { Workshop } from "./workshop";
 
