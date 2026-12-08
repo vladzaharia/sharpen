@@ -223,6 +223,18 @@ export class Workshop extends DurableObject<Env> {
       .exec<HollowStock>("SELECT * FROM hollows")
       .toArray();
   }
+  private saveSettings(settings: Settings): void {
+    const previous = this.settings();
+    this.ctx.storage.kv.put("settings", settings);
+    if (previous.bookingRoleId !== settings.bookingRoleId) {
+      this.ctx.storage.sql.exec(
+        "UPDATE sessions SET config=json_set(config,'$.bookingRoleId',?) WHERE json_extract(config,'$.startsAt')>?",
+        settings.bookingRoleId || null,
+        Math.floor(Date.now() / 1000),
+      );
+      this.dirtyPanels();
+    }
+  }
   private equipmentId(): string {
     return (
       this.ctx.storage.kv.get<string>("equipment-pool") ??
@@ -888,7 +900,7 @@ export class Workshop extends DurableObject<Env> {
                   ),
                 };
       const settings = validateSettings({ ...current, ...patch });
-      this.ctx.storage.kv.put("settings", settings);
+      this.saveSettings(settings);
       return this.queue(i, settingsMessage(settings));
     }
     if (i.type === 5 && custom === "hollows:usage-submit") {
@@ -1195,7 +1207,7 @@ export class Workshop extends DurableObject<Env> {
         settings.operatorRoleId = String(options.get("operator_role"));
       if (options.get("everyone_can_create") === true)
         settings.organizerRoleId = "";
-      this.ctx.storage.kv.put("settings", validateSettings(settings));
+      this.saveSettings(validateSettings(settings));
       return this.queue(i, settingsMessage(settings));
     }
     if (i.type === 2 && name === "hollows") {
@@ -2048,7 +2060,7 @@ export class Workshop extends DurableObject<Env> {
         throw new InputError(
           "Only server managers can change permissions and settings.",
         );
-      this.ctx.storage.kv.put("settings", validateSettings(payload.settings));
+      this.saveSettings(validateSettings(payload.settings));
     } else if (payload.action === "inventory") this.setInventory(payload.ids);
     else if (payload.action === "usage")
       this.logUsage(
