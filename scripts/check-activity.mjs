@@ -35,6 +35,18 @@ export async function checkActivity(browser, origin, fixture, output) {
       });
     }
     if (url.pathname.startsWith("/api/")) {
+      if (url.pathname === "/api/emojis")
+        return route.fulfill({
+          json: {
+            emojis: [
+              {
+                name: "sharpen",
+                animated: false,
+                url: "/emojis/files/sharpen.png",
+              },
+            ],
+          },
+        });
       assert.equal(request.headers().authorization, "Bearer activity-session");
       if (url.pathname === "/api/servers")
         return route.fulfill({
@@ -128,6 +140,12 @@ window.addEventListener('message', (event) => {
       );
     assert.equal(storage.includes("activity-session"), false);
     assert.equal(storage.includes("activity-access"), false);
+    await frame.getByRole("link", { name: "Emojis", exact: true }).click();
+    await frame.locator("#emoji-grid li").first().waitFor();
+    await frame.getByRole("link", { name: "Dashboard", exact: true }).click();
+    await frame
+      .getByRole("heading", { name: "Overview", exact: true })
+      .waitFor();
     assert.deepEqual(errors, []);
     console.log(
       "Activity: real SDK handshake, PKCE, server selection, and sharpening confirmation passed",

@@ -2,6 +2,7 @@ export const isActivity = new URLSearchParams(location.search).has("frame_id");
 let auth;
 let activity;
 let pending;
+let navigationReady = false;
 async function authorize() {
   if (!isActivity) return null;
   if (auth && auth.expires > Date.now() + 30_000) return auth;
@@ -19,8 +20,8 @@ async function authorize() {
   return pending;
 }
 export async function prepareDiscord() {
-  const session = await authorize();
-  if (isActivity) {
+  if (isActivity && !navigationReady) {
+    navigationReady = true;
     document.querySelector("#logout")?.setAttribute("hidden", "");
     document.addEventListener("click", (event) => {
       const anchor = event.target.closest?.("a[href]");
@@ -44,16 +45,19 @@ export async function prepareDiscord() {
       } else if (["https:", "http:"].includes(target.protocol)) {
         event.preventDefault();
         if (target.origin === location.origin) target.host = "sharpen.vlad.gg";
-        activity.openExternal(target.href).catch(() => {});
+        authorize()
+          .then(() => activity.openExternal(target.href))
+          .catch(() => {});
       }
     });
   }
-  return session?.guildId;
+  return (await authorize())?.guildId;
 }
 export async function apiFetch(path, options = {}) {
   // Never attach the in-memory bearer to a third-party URL.
   const target = new URL(path, location.href);
-  if (target.origin !== location.origin) throw new Error("Invalid API origin.");
+  if (target.origin === "null" || target.origin !== location.origin)
+    throw new Error("Invalid API origin.");
   const session = await authorize();
   const headers = new Headers(options.headers);
   if (session) {
