@@ -7,7 +7,8 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { HOLLOW_CHANGE_NEEDS } from "../src/copy";
 import { COMPONENTS_V2 } from "../src/discord-layout";
-import { newLabelCode, validCode } from "../src/profiles";
+import { profileMessage } from "../src/discord-profiles";
+import { newLabelCode, type Profile, validCode } from "../src/profiles";
 import {
   action,
   admin,
@@ -405,7 +406,7 @@ describe("profiles and team registration", () => {
           .one().response,
     );
     expect(queued).toContain("10 passes");
-    expect(queued).toContain("Go back");
+    expect(queued).toContain("Go Back");
     const back = interaction({
       type: 3,
       data: { custom_id: `sharpen:revise-hollow:${changing.id}` },
@@ -584,5 +585,38 @@ describe("separate label inventory", () => {
       }),
     ).rejects.toThrow("revoked");
     expect((await workshop().profile(admin)).codes).toEqual([]);
+  });
+});
+describe("profile card team line", () => {
+  const profile = (name: string, number: string): Profile => ({
+    discord_id: "100000000000000004",
+    discord_name: "jamie",
+    person: {
+      id: "p1",
+      name: "Jamie Park",
+      number,
+      team_id: null,
+      team_override: "",
+    } as Profile["person"],
+    registered_at: 1,
+    preferred_hollow: null,
+    current_hollow: null,
+    team: null,
+    team_name: name,
+    codes: [],
+    reservations: [],
+    history: [],
+    used_hollows: [],
+  });
+  const lines = (p: Profile) => {
+    const container = profileMessage(p).components?.[0];
+    if (container?.type !== 17) throw new Error("Expected rich container");
+    return container.components.find((c) => c.type === 10)?.content ?? "";
+  };
+  it("joins team and number without a stray separator or hash", () => {
+    expect(lines(profile("Seals", "17"))).toContain(" Seals #17\n");
+    expect(lines(profile("", "17"))).toContain(" #17\n");
+    expect(lines(profile("", "17"))).not.toContain("  #17");
+    expect(lines(profile("Seals", ""))).not.toMatch(/\n[^\n]*#\d/);
   });
 });

@@ -1,4 +1,5 @@
 import registered from "./discord-emoji-ids.json" with { type: "json" };
+import { hollowLabel } from "./hollows";
 
 const fallback = {
   register: "📝",
@@ -200,6 +201,11 @@ export function textHollowEmoji(id: string) {
     `hollow_${id.replace(/^(radius|fire)-/, "").replaceAll("-", "_")}`,
   );
   return `${ring} ${size}`;
+}
+/** A hollow's emojis with its size in words: the emoji pair alone does not carry the size on every theme. */
+export const hollowSize = (id: string) => hollowLabel(id).replace('"', "″");
+export function hollowWords(id: string) {
+  return `${textHollowEmoji(id)} ${hollowSize(id)}`;
 }
 
 export const hollowTextEmoji = textHollowEmoji;

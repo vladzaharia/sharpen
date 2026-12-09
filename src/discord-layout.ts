@@ -243,12 +243,12 @@ export function messageRows(rows: MessageRows): MessageRows {
         button = {
           type: 2,
           style: 5,
-          label: "Open dashboard",
+          label: "Open Dashboard",
           url: webUrl("/dashboard"),
           emoji: componentEmoji("dashboard"),
         };
       else if ("custom_id" in button && id === "profile:activity")
-        button = { ...button, label: "Open profile" };
+        button = { ...button, label: "Open Profile" };
       const label = "label" in button ? (button.label ?? "") : "";
       if ("custom_id" in button) {
         if (destructive.test(label)) button = { ...button, style: 4 };

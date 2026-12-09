@@ -30,8 +30,9 @@ import {
 import {
   componentEmoji,
   hollowRingEmoji,
+  hollowSize,
+  hollowWords,
   textEmoji,
-  textHollowEmoji,
 } from "./emojis";
 
 export { richMessage } from "./discord-layout";
@@ -61,11 +62,15 @@ import type { Settings } from "./settings";
 export function privateMessage(message: Message) {
   return { type: 4, data: { ...message, flags: (message.flags ?? 0) | 64 } };
 }
-export function privateReply(content: string, rows: MessageRows = []) {
+export function privateReply(
+  content: string,
+  rows: MessageRows = [],
+  body?: string,
+) {
   return privateMessage(
     richMessage(
-      `${textEmoji("denied")} Unable to complete`,
-      [content],
+      `${textEmoji("denied")} ${content.replace(/\.$/, "")}`,
+      body ? [body] : [],
       rows,
       [],
       0xc9463d,
@@ -140,16 +145,18 @@ export function settingsMessage(settings: Settings): Message {
   return richMessage(
     `${textEmoji("settings")} Settings`,
     [
-      `Creators: ${settings.organizerRoleId ? `<@&${settings.organizerRoleId}>` : "Everyone"}`,
-      `Sharpeners: ${settings.operatorRoleId ? `<@&${settings.operatorRoleId}> + managers` : "Server managers"}`,
+      `Create sessions · ${settings.organizerRoleId ? `<@&${settings.organizerRoleId}>` : "everyone"}`,
+      `Run equipment · ${settings.operatorRoleId ? `<@&${settings.operatorRoleId}> + managers` : "server managers"}`,
       `Managers: ${settings.managerRoleIds.length ? settings.managerRoleIds.map((id) => `<@&${id}>`).join(" ") : "None"}`,
       `Captain: ${settings.captainRoleId ? `<@&${settings.captainRoleId}>` : "None"} · Alternate: ${settings.alternateRoleId ? `<@&${settings.alternateRoleId}>` : "None"}`,
-      `Priority: ${settings.priorityRoleId ? `<@&${settings.priorityRoleId}>` : "None"}`,
-      `Bookings: ${settings.bookingRoleId ? `<@&${settings.bookingRoleId}>` : "Every member"}`,
-      `${settings.maxSlots} slots maximum · ${settings.slotMinutes} minutes each · ${settings.timeZone}`,
-      `Booking closes ${settings.bookingCloseMinutes} min before · Cancellation ${settings.cancellationCloseMinutes} min before`,
-      `Announcements: ${settings.announcementDaysBefore} days before${settings.announcementChannelId ? ` · <#${settings.announcementChannelId}>` : ""}`,
-      `${passesPerBlade(settings.cyclesPerBlade)} · Low ring at ${settings.lowRingPercent}%`,
+      `Books first · ${settings.priorityRoleId ? `<@&${settings.priorityRoleId}>` : "no role"}`,
+      `Can reserve · ${settings.bookingRoleId ? `<@&${settings.bookingRoleId}>` : "every member"}`,
+      `Up to ${settings.maxSlots} slots · ${settings.slotMinutes} minutes each · ${settings.timeZone}`,
+      settings.bookingCloseMinutes || settings.cancellationCloseMinutes
+        ? `Reservations close ${settings.bookingCloseMinutes ? `${settings.bookingCloseMinutes} min before` : "at the start"} · cancellations ${settings.cancellationCloseMinutes ? `${settings.cancellationCloseMinutes} min before` : "at the start"}`
+        : "Reservations close at the start · cancellations close at the start",
+      `Posts ${counted(settings.announcementDaysBefore, "day")} before${settings.announcementChannelId ? ` in <#${settings.announcementChannelId}>` : ""}`,
+      `${passesPerBlade(settings.cyclesPerBlade)} · ring low at ${settings.lowRingPercent}%`,
     ],
     [
       {
@@ -182,7 +189,7 @@ export function settingsMessage(settings: Settings): Message {
           {
             type: 2,
             style: 2,
-            label: "Ring defaults",
+            label: "Ring Defaults",
             custom_id: "sharpen:settings:equipment",
           },
         ],
@@ -193,19 +200,19 @@ export function settingsMessage(settings: Settings): Message {
           {
             type: 2,
             style: 2,
-            label: "Manage rings",
+            label: "Manage Rings",
             custom_id: "hollows:manage",
           },
           {
             type: 2,
             style: 2,
-            label: "Available hollows",
+            label: "Available Hollows",
             custom_id: "hollows:configure",
           },
           {
             type: 2,
             style: 2,
-            label: "Hollow requests",
+            label: "Hollow Requests",
             custom_id: "hollows:requests",
           },
           { type: 2, style: 2, label: "Teams", custom_id: "teams:list" },
@@ -223,13 +230,13 @@ export function settingsMessage(settings: Settings): Message {
           {
             type: 2,
             style: 2,
-            label: "Equipment pool",
+            label: "Equipment Pool",
             custom_id: "sharpen:equipment",
           },
           {
             type: 2,
             style: 2,
-            label: "Open dashboard",
+            label: "Open Dashboard",
             custom_id: "sharpen:activity",
           },
         ],
@@ -507,16 +514,16 @@ export function ringMessage(
         ? `${textEmoji("ring_low")} `
         : "";
   return richMessage(
-    textHollowEmoji(ring.id),
+    `${hollowWords(ring.id)} ring`,
     [
-      `${life}**${percent}%** ${"▰".repeat(filled)}${"▱".repeat(10 - filled)}`,
-      `${textEmoji("cycles")} ${remaining}/${ring.cycle_capacity} ${CYCLES_LEFT.toLowerCase()} · ~${pairs(Math.floor(remaining / (cycles * 2)))}`,
-      `Ring ${ring.generation} · ${pairs(ring.ring_uses)} · ${pairs(ring.uses)} lifetime`,
+      `${life}Ring life **${percent}%**${remaining === 0 ? " · empty" : percent <= lowRingPercent ? " · low" : ""} ${"▰".repeat(filled)}${"▱".repeat(10 - filled)}`,
+      `${textEmoji("cycles")} ${remaining} of ${ring.cycle_capacity} ${CYCLES_LEFT.toLowerCase()} · about ${pairs(Math.floor(remaining / (cycles * 2)))}`,
+      `Ring ${ring.generation} · ${pairs(ring.ring_uses)} on this ring · ${ring.uses} in all`,
       bookable(ring)
-        ? "Available for booking"
+        ? "Available to reserve"
         : ring.enabled
           ? "Ring empty"
-          : "Unavailable for booking",
+          : "Unavailable to reserve",
     ],
     [
       new ActionRowBuilder<StringSelectMenuBuilder>()
@@ -528,19 +535,19 @@ export function ringMessage(
           {
             type: 2,
             style: 1,
-            label: "Log sharpening",
+            label: "Log Sharpening",
             custom_id: `hollows:usage:${ring.id}`,
           },
           {
             type: 2,
             style: 2,
-            label: "Replace ring",
+            label: "Replace Ring",
             custom_id: `hollows:replace:${ring.id}:${ring.generation}`,
           },
           {
             type: 2,
             style: 2,
-            label: "Set ring life",
+            label: "Set Ring Life",
             custom_id: `hollows:remaining:${ring.id}:${ring.generation}`,
           },
           {
@@ -552,7 +559,7 @@ export function ringMessage(
           {
             type: 2,
             style: 2,
-            label: "Open dashboard",
+            label: "Open Dashboard",
             custom_id: "sharpen:activity",
           },
         ],
@@ -595,7 +602,7 @@ export function hollowModal(
               {
                 type: 2,
                 style: 2,
-                label: "Browse hollows",
+                label: "Browse Hollows",
                 custom_id: "hollows:catalog:common",
               },
             ],
@@ -713,7 +720,7 @@ export function managementMessage(
         {
           type: 2,
           style: 2,
-          label: "Cancel session",
+          label: "Cancel Session",
           custom_id: `sharpen:close:${config.id}`,
         },
       ],
@@ -725,13 +732,13 @@ export function managementMessage(
         ? {
             type: 2,
             style: 2,
-            label: "Open dashboard",
+            label: "Open Dashboard",
             custom_id: "sharpen:activity",
           }
         : {
             type: 2,
             style: 2,
-            label: "View session",
+            label: "View Session",
             custom_id: `sharpen:view:${config.id}`,
           },
     ],
@@ -747,16 +754,26 @@ export function managementMessage(
   return richMessage(
     `${mark}${escapeMarkdown(config.description)}`,
     [
-      `<t:${config.startsAt}:F>`,
+      `Starts <t:${config.startsAt}:F>`,
       status === "cancelled"
         ? "Session cancelled"
         : status === "complete"
           ? "Session complete"
-          : `${pending.length} awaiting sharpening`,
-      ...reservations.map(
-        (r) =>
-          `${r.slot + 1}. <@${r.user_id}> · ${textHollowEmoji(r.hollow_id ?? "")}${r.completed_at ? (r.outcome === "not-sharpened" ? ` · ${textEmoji("skipped")} Not sharpened` : `${r.actual_hollow_id && r.actual_hollow_id !== r.hollow_id ? ` ${textEmoji("next")} ${textHollowEmoji(r.actual_hollow_id)}` : ""} · ${pairs(r.actual_pairs ?? 1)} ${textEmoji("complete")}`) : ""}`,
-      ),
+          : `${pending.length} left to sharpen`,
+      ...reservations.map((r) => {
+        const hollow = hollowWords(r.hollow_id ?? "");
+        const changed =
+          r.actual_hollow_id && r.actual_hollow_id !== r.hollow_id
+            ? `, changed from ${hollowSize(r.hollow_id ?? "")}`
+            : "";
+        const row = `${r.slot + 1}. <@${r.user_id}> · `;
+        if (!r.completed_at) return `${row}${hollow} · waiting`;
+        if (r.outcome === "not-sharpened")
+          return `${row}${hollow} · ${textEmoji("skipped")} Not sharpened`;
+        return r.actual_hollow_id && r.actual_hollow_id !== r.hollow_id
+          ? `${row}${textEmoji("complete")} ${pairs(r.actual_pairs ?? 1)} sharpened · ${hollowSize(r.actual_hollow_id)}${changed}`
+          : `${row}${hollow} · ${textEmoji("complete")} ${pairs(r.actual_pairs ?? 1)} sharpened`;
+      }),
     ],
     components,
   );
@@ -764,10 +781,11 @@ export function managementMessage(
 export function renderPanel(stock: HollowStock[]): Message {
   const available = stock.filter(bookable);
   return richMessage(
-    "Hollows",
+    "Available hollows",
     [
-      ...available.map((hollow) => textHollowEmoji(hollow.id)),
-      ...(!available.length ? ["No hollows available."] : []),
+      available.length
+        ? available.map((hollow) => hollowWords(hollow.id)).join(" · ")
+        : "None yet",
     ],
     [
       {
@@ -776,28 +794,28 @@ export function renderPanel(stock: HollowStock[]): Message {
           {
             type: 2,
             style: 1,
-            label: "Request a hollow",
+            label: "Request a Hollow",
             custom_id: "hollows:request",
           },
           {
             type: 2,
             style: 2,
-            label: "Browse hollows",
+            label: "Browse Hollows",
             custom_id: "hollows:catalog:common",
           },
           {
             type: 2,
             style: 2,
-            label: "My requests",
+            label: "My Requests",
             custom_id: "hollows:mine",
           },
           {
             type: 2,
             style: 2,
-            label: "View sessions",
+            label: "View Sessions",
             custom_id: "sharpen:upcoming",
           },
-          { type: 2, style: 2, label: "My profile", custom_id: "profile:view" },
+          { type: 2, style: 2, label: "My Profile", custom_id: "profile:view" },
         ],
       },
     ],
@@ -838,7 +856,7 @@ export function statisticsMessage(
           `**${counted(stats.completed, "sharpening")}** · **${pairs(stats.ringUses)}**`,
           ...(stats.lowRings
             ? [
-                `${textEmoji("ring_low")} **${counted(stats.lowRings, "ring")}** low`,
+                `${textEmoji("ring_low")} ${counted(stats.lowRings, "ring")} low`,
               ]
             : []),
         ]
@@ -847,7 +865,7 @@ export function statisticsMessage(
             .filter((h) => h.enabled || h.uses)
             .map(
               (h) =>
-                `${textHollowEmoji(h.id)} · ${pairs(h.uses ?? 0)} · ${cyclesLeft(Math.max(0, (h.cycle_capacity ?? 320) - (h.cycles_used ?? 0)))}`,
+                `${hollowWords(h.id)} · ${pairs(h.uses ?? 0)} · ${cyclesLeft(Math.max(0, (h.cycle_capacity ?? 320) - (h.cycles_used ?? 0)))}`,
             )
         : (memberId
             ? snapshot.people.filter((p) => p.id === memberId)
@@ -901,7 +919,7 @@ export function statisticsMessage(
       {
         type: 2,
         style: 2,
-        label: "Open dashboard",
+        label: "Open Dashboard",
         custom_id: "sharpen:activity",
       },
     ],
@@ -949,7 +967,7 @@ export function catalogueMessage(
       new SectionBuilder()
         .addTextDisplayComponents(
           new TextDisplayBuilder().setContent(
-            `${textHollowEmoji(hollow.id)} · ${stock.some((item) => item.id === hollow.id && bookable(item)) ? "Available" : stock.some((item) => item.id === hollow.id && item.enabled) ? "Ring empty" : "By request"}\n${hollowGuideLines(hollow.id).join("\n")}`,
+            `${hollowWords(hollow.id)} · ${stock.some((item) => item.id === hollow.id && bookable(item)) ? "Available" : stock.some((item) => item.id === hollow.id && item.enabled) ? "Ring empty" : "By request"}\n${hollowGuideLines(hollow.id).join("\n")}`,
           ),
         )
         .setThumbnailAccessory(
@@ -986,7 +1004,7 @@ export function catalogueMessage(
         {
           type: 2,
           style: 1,
-          label: "Request a hollow",
+          label: "Request a Hollow",
           custom_id: "hollows:request",
         },
       ],

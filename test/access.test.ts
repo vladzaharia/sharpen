@@ -137,7 +137,7 @@ describe("role settings", () => {
   it("refuses the same role as Captain and Alternate", () => {
     expect(() =>
       validateSettings({ captainRoleId: captain, alternateRoleId: captain }),
-    ).toThrow("Captain and Alternate need different roles.");
+    ).toThrow("Captain and Alternate need different roles");
   });
   it("refuses a rank role linked to a team", () => {
     const linked = new Map([[captain, "Blue Team"]]);

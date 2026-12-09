@@ -1,7 +1,7 @@
 import { ActionRowBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
 import { counted } from "./copy";
 import { escapeMarkdown, richMessage } from "./discord-layout";
-import { hollowRingEmoji, textEmoji, textHollowEmoji } from "./emojis";
+import { hollowRingEmoji, hollowWords, textEmoji } from "./emojis";
 import { hollowImage, hollowLabel } from "./hollows";
 import type { Message, MessageRows } from "./protocol";
 
@@ -46,7 +46,7 @@ export function requestsMessage(
     actions.components.push({
       type: 2,
       style: 2,
-      label: "Withdraw request",
+      label: "Withdraw Request",
       custom_id: `hollows:withdraw:${hollow}`,
     });
   if (review && hollow && pages > 1)
@@ -71,25 +71,25 @@ export function requestsMessage(
       ? {
           type: 2,
           style: 2,
-          label: "Manage rings",
+          label: "Manage Rings",
           custom_id: "hollows:manage",
         }
       : {
           type: 2,
           style: 1,
-          label: "Request a hollow",
+          label: "Request a Hollow",
           custom_id: "hollows:request",
         },
   );
   rows.push(actions);
   const lines = hollow
     ? [
-        `${textHollowEmoji(hollow)}${review ? ` · ${counted(entries.length, "request")}${pages > 1 ? ` · ${currentPage + 1}/${pages}` : ""}` : ""}`,
+        `${hollowWords(hollow)}${review ? ` · ${counted(entries.length, "request")}${pages > 1 ? ` · page ${currentPage + 1} of ${pages}` : ""}` : ""}`,
         ...entries
           .slice(currentPage * 5, currentPage * 5 + 5)
           .map(
             (r) =>
-              `${review ? `<@${r.user_id}> · ` : ""}<t:${Math.floor(r.created_at / 1000)}:d>${r.note ? `\n${escapeMarkdown(r.note)}` : ""}`,
+              `${review ? `<@${r.user_id}> · ` : ""}Requested <t:${Math.floor(r.created_at / 1000)}:d>${r.note ? `\n${escapeMarkdown(r.note)}` : ""}`,
           ),
       ]
     : ["No requests yet."];

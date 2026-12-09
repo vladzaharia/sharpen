@@ -23,10 +23,33 @@ describe("Pacific times and Discord contracts", () => {
     expect(content).toContain(config.description);
     expect(content).not.toContain("Available");
     expect(content).not.toContain("100000000000000004");
-    expect(content).not.toContain("Reserve slot");
-    expect(content).not.toContain("Cancel reservation");
+    expect(content).not.toContain("Reserve Slot");
+    expect(content).not.toContain("Cancel Reservation");
     expect(content).not.toContain("FIRE");
     expect(content).not.toContain("thumbnail");
+  });
+  it("writes each hollow size in words beside its emojis", () => {
+    const config = parseSession(creation(2), Date.now() / 1000);
+    const content = JSON.stringify(
+      renderSession(
+        config,
+        [
+          { slot: 0, user_id: "100000000000000004", hollow_id: "fire-3_8" },
+          {
+            slot: 1,
+            user_id: "100000000000000005",
+            hollow_id: "fire-3_8",
+            actual_hollow_id: "radius-1_2",
+            completed_at: 1,
+          },
+        ],
+        Date.now() / 1000,
+      ),
+    );
+    expect(content).toContain("3/8″ FIRE");
+    expect(content).toContain("Sharpened · ");
+    expect(content).toContain("changed from 3/8″ FIRE");
+    expect(content).toContain("**Full** · 2 slots");
   });
   it("interprets winter and summer times using Pacific daylight-saving rules", () => {
     expect(parseLocalTime("2030-01-08 18:00")).toBe(
