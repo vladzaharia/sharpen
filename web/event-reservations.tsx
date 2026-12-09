@@ -5,8 +5,10 @@ import { type EventRoster, get, workspaceKey } from "./client";
 import { JerseyNumber } from "./player";
 import { Avatar, Badge, Empty, HollowValue, when } from "./ui";
 
-export function useEventRoster(guild: string, eventId: string) {
+export function useEventRoster(guild: string, eventId: string, enabled = true) {
   return useQuery({
+    enabled,
+    refetchInterval: 15_000,
     queryKey: [...workspaceKey(guild), "event-roster", eventId],
     queryFn: ({ signal }) =>
       get<EventRoster>("/api/event-roster", {
@@ -31,7 +33,8 @@ export function ReservationRows({
   expanded?: boolean;
   onSelect: (id: string) => void;
 }) {
-  if (!event.reservations.length) return <Empty>No reservations.</Empty>;
+  if (!event.reservations.length && !event.walkups.length)
+    return <Empty>No reservations.</Empty>;
   const reservations = [...event.reservations].sort(
     (a, b) => serviceOrder(a) - serviceOrder(b) || a.slot - b.slot,
   );
@@ -87,6 +90,26 @@ export function ReservationRows({
             </Badge>
             <ChevronRight size={17} aria-hidden />
           </button>
+        </li>
+      ))}
+      {event.walkups.map((w) => (
+        <li key={`walkup:${w.user_id}`}>
+          <div className="record">
+            <Avatar
+              name={w.name}
+              size={40}
+              src={
+                w.avatar ? `/avatars/${w.user_id}/${w.avatar}.png` : undefined
+              }
+            />
+            <span className="record-label">
+              <strong>
+                {w.number && <JerseyNumber number={w.number} />} {w.name}
+              </strong>
+              <HollowValue id={w.hollow_id} catalog={HOLLOW_CATALOG} />
+            </span>
+            <Badge tone="success">Walk-up</Badge>
+          </div>
         </li>
       ))}
     </ul>
