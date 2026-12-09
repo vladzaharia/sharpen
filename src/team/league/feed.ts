@@ -184,7 +184,7 @@ export const budgetValue = (value: unknown, fallback: number) => {
 };
 
 /** Seconds or an HTTP date; 15 minutes when absent or unreadable. */
-function retryAfter(value: string | null, now: number): number {
+export function retryAfter(value: string | null, now: number): number {
   if (value !== null && value.trim() !== "") {
     const seconds = Number(value);
     if (Number.isFinite(seconds) && seconds >= 0)
@@ -196,7 +196,7 @@ function retryAfter(value: string | null, now: number): number {
   return 15 * MINUTE;
 }
 
-async function readBody(
+export async function readBody(
   response: Response,
   limit: number,
 ): Promise<Uint8Array | null> {
