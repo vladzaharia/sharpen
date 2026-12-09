@@ -16,6 +16,7 @@ import {
   CYCLES_LEFT,
   counted,
   cyclesLeft,
+  MODULE_NAMES,
   PASSES_PER_BLADE,
   pairs,
   passesPerBlade,
@@ -232,6 +233,12 @@ export function settingsMessage(settings: Settings): Message {
             style: 2,
             label: "Equipment Pool",
             custom_id: "sharpen:equipment",
+          },
+          {
+            type: 2,
+            style: 2,
+            label: MODULE_NAMES["stick-puck"],
+            custom_id: "sharpen:settings:stick-puck",
           },
           {
             type: 2,
