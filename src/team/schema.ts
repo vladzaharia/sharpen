@@ -54,4 +54,18 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    name: "team-0003-ranks",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS team_rank_overrides (
+          team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+          person_id TEXT NOT NULL REFERENCES people(id),
+          rank TEXT NOT NULL CHECK (rank IN ('captain','alternate','player')),
+          set_by TEXT NOT NULL, set_at INTEGER NOT NULL,
+          PRIMARY KEY (team_id, person_id)
+        );
+      `);
+    },
+  },
 ];
