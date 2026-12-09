@@ -471,6 +471,8 @@ export class Workshop extends DurableObject<Env> {
       let extra: { batchId?: string; teamId?: string } = {};
       if (payload.action === "profile-save")
         this.profiles.register(id, payload);
+      else if (payload.action === "profile-preference")
+        this.profiles.setPreferredHollow(id, payload.preferredHollow);
       else if (payload.action === "label-create") {
         const batchId = String(payload.requestId);
         this.profiles.createLabels(payload.count, batchId);
@@ -1059,6 +1061,7 @@ export class Workshop extends DurableObject<Env> {
         member.user.username ||
         member.user.id,
       roles: member.roles,
+      avatar: member.user.avatar,
       permissions: member.permissions ?? "0",
     };
     await this.syncEquipment(interaction.guild_id);
@@ -2850,7 +2853,12 @@ export class Workshop extends DurableObject<Env> {
         epoch: this.ctx.storage.kv.get<number>("equipment-epoch") ?? 0,
       },
       settings,
-      actor: { id: actor.id, name: actor.name, admin: isAdmin(actor) },
+      actor: {
+        id: actor.id,
+        name: actor.name,
+        avatar: actor.avatar,
+        admin: isAdmin(actor),
+      },
       hollows: HOLLOW_CATALOG.map((h) => ({
         ...h,
         common: commonHollowIds(this.stock()).includes(h.id),

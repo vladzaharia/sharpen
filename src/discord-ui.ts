@@ -15,7 +15,7 @@ import {
 import { COMPONENTS_V2, messageRows, richMessage } from "./discord-layout";
 import {
   componentEmoji,
-  hollowSizeEmoji,
+  hollowRingEmoji,
   textEmoji,
   textHollowEmoji,
 } from "./emojis";
@@ -370,7 +370,7 @@ export function usageModal(
           label: h.label,
           value: h.id,
           default: h.id === hollow,
-          emoji: hollowSizeEmoji(h.id),
+          emoji: hollowRingEmoji(h.id),
         })),
     );
   const modal = new ModalBuilder()
@@ -435,7 +435,7 @@ export function ringMessage(
         label: h.label,
         value: h.id,
         default: ring.id === h.id,
-        emoji: hollowSizeEmoji(h.id),
+        emoji: hollowRingEmoji(h.id),
         description: stock.some((s) => s.id === h.id && s.enabled)
           ? "Available"
           : "Unavailable",
@@ -552,7 +552,7 @@ export function hollowModal(
         label: h.label,
         description: common.includes(h.id) ? "Common hollow" : h.kind,
         value: h.id,
-        emoji: hollowSizeEmoji(h.id),
+        emoji: hollowRingEmoji(h.id),
         ...(mode === "configure"
           ? { default: stock.some((s) => s.id === h.id && s.enabled) }
           : { default: h.id === preferredHollow }),
@@ -630,7 +630,7 @@ export function managementMessage(
             ),
           description: hollowLabel(r.hollow_id ?? ""),
           value: String(r.slot),
-          emoji: hollowSizeEmoji(r.hollow_id ?? ""),
+          emoji: hollowRingEmoji(r.hollow_id ?? ""),
         })),
       );
     components.push(
@@ -988,7 +988,7 @@ export function completionModal(
               label: hollow.label,
               value: hollow.id,
               default: hollow.id === requestedHollow,
-              emoji: hollowSizeEmoji(hollow.id),
+              emoji: hollowRingEmoji(hollow.id),
             })),
           ),
       ),

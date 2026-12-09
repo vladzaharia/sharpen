@@ -1,8 +1,9 @@
 import { DiscordError, discordRequest } from "./discord";
 import type { Env } from "./env";
-import { isSnowflake } from "./protocol";
+import { avatarHash, isSnowflake } from "./protocol";
 import type { Actor } from "./settings";
 import { isAdmin } from "./settings";
+import { accessError, dashboardPage } from "./web-routes";
 
 const encoder = new TextEncoder();
 export function base64url(bytes: Uint8Array): string {
@@ -11,7 +12,7 @@ export function base64url(bytes: Uint8Array): string {
     .replaceAll("/", "_")
     .replace(/=+$/, "");
 }
-function unbase64(value: string): Uint8Array {
+function unbase64(value: string): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(
     atob(value.replaceAll("-", "+").replaceAll("_", "/")),
     (c) => c.charCodeAt(0),
@@ -180,14 +181,21 @@ export async function guildActor(
   session: Pick<LoginSession, "id">,
   guildId: string,
   env: Env,
-): Promise<Actor | null> {
+): Promise<
+  (Actor & { server: { id: string; name: string; icon: string | null } }) | null
+> {
   if (!isSnowflake(guildId)) return null;
   try {
     const [member, roles, guild] = await Promise.all([
       discordRequest<{
         roles: string[];
         nick?: string;
-        user: { username: string; global_name?: string; bot?: boolean };
+        user: {
+          username: string;
+          global_name?: string;
+          bot?: boolean;
+          avatar?: string | null;
+        };
       }>(
         "GET",
         `/guilds/${guildId}/members/${session.id}`,
@@ -200,7 +208,7 @@ export async function guildActor(
         undefined,
         env.DISCORD_BOT_TOKEN,
       ),
-      discordRequest<{ owner_id: string }>(
+      discordRequest<{ owner_id: string; name?: string; icon?: string | null }>(
         "GET",
         `/guilds/${guildId}`,
         undefined,
@@ -219,6 +227,14 @@ export async function guildActor(
     return {
       id: session.id,
       name: member.nick || member.user.global_name || member.user.username,
+      avatar: avatarHash(member.user.avatar),
+      server: {
+        id: guildId,
+        name: guild.name || "",
+        icon: avatarHash(guild.icon)
+          ? `/guild-icons/${guildId}/${guild.icon}.png`
+          : null,
+      },
       roles: member.roles,
       permissions: permissions.toString(),
     };
@@ -304,7 +320,11 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
     env.SESSION_SECRET.length < 32 ||
     !env.DISCORD_APPLICATION_ID
   )
-    return new Response("Discord sign-in setup required", { status: 503 });
+    return accessError(
+      "setup",
+      503,
+      safeReturnPath(url.searchParams.get("next")),
+    );
   if (url.pathname === "/auth/discord") {
     const verifier = randomToken();
     const state = randomToken();
@@ -353,7 +373,7 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
     expires: number;
   }>(cookie(request, "sharpen_login"), env.SESSION_SECRET);
   if (!login || url.searchParams.get("state") !== login.state)
-    return new Response("Sign-in expired. Start again.", { status: 400 });
+    return accessError("expired", 400);
   if (
     login.silent &&
     ["consent_required", "login_required", "interaction_required"].includes(
@@ -366,7 +386,7 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
     return Response.redirect(target.toString(), 302);
   }
   if (!url.searchParams.get("code"))
-    return new Response("Discord sign-in was cancelled.", { status: 400 });
+    return accessError("cancelled", 400, safeReturnPath(login.next));
   try {
     // Discord supports public-client S256 PKCE: no client secret is needed.
     const tokenResponse = await fetch("https://discord.com/api/oauth2/token", {
@@ -419,9 +439,7 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
     headers.append("Set-Cookie", cookieHeader("sharpen_login", "", 0));
     return new Response(null, { status: 302, headers });
   } catch {
-    return new Response("Discord sign-in failed. Start again.", {
-      status: 502,
-    });
+    return accessError("discord", 502, safeReturnPath(login.next));
   }
 }
 
@@ -443,8 +461,6 @@ export async function validCsrf(
 export function safeReturnPath(value: unknown) {
   if (typeof value !== "string" || value.length > 300 || /[\r\n\\]/.test(value))
     return "/";
-  return /^\/(?:profile|profiles|teams|labels|scan)(?:\?[^#]*)?$/.test(value) ||
-    /^\/[sS]\/[0-9A-HJKMNP-TV-Z]{12}$/i.test(value)
-    ? value
-    : "/";
+  const path = /^[^?#]+/.exec(value)?.[0];
+  return path && !value.includes("#") && dashboardPage(path) ? value : "/";
 }

@@ -114,6 +114,97 @@ describe("profile and label HTTP boundaries", () => {
       });
     },
   );
+  it("changes an owner's preference transactionally without changing the physical hollow", async () => {
+    await registerPlayer();
+    const cookie = await login(false);
+    const url = `https://sharpen.example/api/profile-action?guild=${guildId}`;
+    const requestId = crypto.randomUUID();
+    const change = (id: string, preferredHollow: string) =>
+      SELF.fetch(url, {
+        method: "POST",
+        headers: {
+          Cookie: cookie,
+          Origin: "https://sharpen.example",
+          "Content-Type": "application/json",
+          "X-CSRF-Token": csrf,
+        },
+        body: JSON.stringify({
+          action: "profile-preference",
+          profileId: id,
+          preferredHollow,
+          currentHollow: preferredHollow,
+          currentHollowConfirmed: true,
+          requestId,
+        }),
+      });
+    expect((await change("100000000000000019", "fire-1_2")).status).toBe(403);
+    expect((await change(userId, "unknown")).status).toBe(400);
+    expect((await change(userId, "fire-1_2")).status).toBe(200);
+    expect((await change(userId, "radius-5_8")).status).toBe(200);
+    const saved = await workshop().profile(admin, userId);
+    expect(saved.preferred_hollow).toBe("fire-1_2");
+    expect(saved.current_hollow).toBe("radius-1_2");
+    expect(saved.person.number).toBe("87");
+  });
+  it("replaces uploaded team logos and reuses a completed upload on retry", async () => {
+    const cookie = await login();
+    const membership = outbound.getMockImplementation();
+    if (!membership) throw new Error("Missing membership fixture");
+    const items = [{ id: "100000000000000007", name: "team_ice_owls" }];
+    outbound.mockImplementation(async (input, init) => {
+      if (!String(input).endsWith("/emojis")) return membership(input, init);
+      if (init?.method === "GET") return Response.json({ items });
+      const { name } = JSON.parse(String(init?.body));
+      const emoji = {
+        id: String(100000000000000007n + BigInt(items.length)),
+        name,
+      };
+      items.push(emoji);
+      return Response.json(emoji);
+    });
+    const upload = async (image: string) => {
+      const response = await SELF.fetch(
+        `https://sharpen.example/api/team-logo?guild=${guildId}`,
+        {
+          method: "POST",
+          headers: {
+            Cookie: cookie,
+            Origin: "https://sharpen.example",
+            "Content-Type": "application/json",
+            "X-CSRF-Token": csrf,
+          },
+          body: JSON.stringify({
+            teamName: "Ice Owls",
+            image: `data:image/png;base64,${image}`,
+          }),
+        },
+      );
+      expect(response.status).toBe(200);
+      return ((await response.json()) as { emoji: { id: string } }).emoji.id;
+    };
+    const first = await upload("YQ==");
+    expect(await upload("YQ==")).toBe(first);
+    expect(await upload("Yg==")).not.toBe(first);
+    expect(items).toHaveLength(3);
+  });
+  it("lets a signed-in member sign out with their CSRF token", async () => {
+    const cookie = await login(false);
+    const signOut = (token: string) =>
+      SELF.fetch("https://sharpen.example/api/logout", {
+        method: "POST",
+        headers: {
+          Cookie: cookie,
+          Origin: "https://sharpen.example",
+          "Content-Type": "application/json",
+          "X-CSRF-Token": token,
+        },
+      });
+    expect((await signOut("invalid")).status).toBe(403);
+    const response = await signOut(csrf);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Set-Cookie")).toContain("Max-Age=0");
+    expect(outbound).not.toHaveBeenCalled();
+  });
   it("requires operator access for QR workflows even when scanning one's own sticker", async () => {
     await registerPlayer();
     const code = await inventory();

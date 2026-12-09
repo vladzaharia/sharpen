@@ -1,6 +1,6 @@
 import { HOLLOW_CATALOG } from "./hollows";
 import { InputError } from "./model";
-import { isSnowflake } from "./protocol";
+import { avatarHash, isSnowflake } from "./protocol";
 import type { Actor } from "./settings";
 
 export type Team = {
@@ -21,6 +21,7 @@ export type Person = {
 export type Profile = {
   discord_id: string;
   discord_name: string;
+  avatar?: string | null;
   person: Person;
   registered_at: number | null;
   preferred_hollow: string | null;
@@ -56,6 +57,7 @@ export type GuildMember = {
     id: string;
     username?: string;
     global_name?: string | null;
+    avatar?: string | null;
     bot?: boolean;
   };
   nick?: string | null;
@@ -86,6 +88,12 @@ export const validCode = (code: string) =>
   /^[0-9A-HJKMNP-TV-Z]{12}$/.test(code);
 const validUuid = (id: string) =>
   /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(id);
+function preference(value: unknown) {
+  if (!value) return null;
+  const hollow = HOLLOW_CATALOG.find((entry) => entry.id === value);
+  if (!hollow) throw new InputError("Choose a valid hollow.");
+  return hollow.id;
+}
 export function newLabelCode() {
   const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
   return Array.from(
@@ -99,6 +107,13 @@ export class Profiles {
   constructor(private sql: SqlStorage) {}
 
   initialize() {
+    if (
+      !this.sql
+        .exec<{ name: string }>("PRAGMA table_info(members)")
+        .toArray()
+        .some((column) => column.name === "avatar")
+    )
+      this.sql.exec("ALTER TABLE members ADD COLUMN avatar TEXT");
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS teams (
         id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE,
@@ -139,6 +154,9 @@ export class Profiles {
       actor.id,
       actor.name,
     );
+    const avatar = avatarHash(actor.avatar);
+    if (avatar !== undefined)
+      this.sql.exec("UPDATE members SET avatar=? WHERE id=?", avatar, actor.id);
     if (
       !this.sql
         .exec("SELECT discord_id FROM profiles WHERE discord_id=?", actor.id)
@@ -172,6 +190,7 @@ export class Profiles {
           member.user.username ||
           member.user.id,
         roles: member.roles,
+        avatar: avatarHash(member.user.avatar),
         permissions: "0",
       });
       count++;
@@ -257,6 +276,7 @@ export class Profiles {
       .exec<{
         discord_id: string;
         discord_name: string;
+        avatar: string | null;
         person_id: string;
         name: string;
         number: string;
@@ -267,7 +287,7 @@ export class Profiles {
         registered_at: number | null;
         roles: string;
       }>(
-        `SELECT profiles.*, members.name AS discord_name, people.name, people.number, people.team_id, people.team_override
+        `SELECT profiles.*, members.name AS discord_name, members.avatar, people.name, people.number, people.team_id, people.team_override
       FROM profiles JOIN people ON people.id=profiles.person_id JOIN members ON members.id=profiles.discord_id WHERE discord_id=?`,
         id,
       )
@@ -285,6 +305,7 @@ export class Profiles {
     return {
       discord_id: row.discord_id,
       discord_name: row.discord_name,
+      avatar: row.avatar,
       person: {
         id: row.person_id,
         name: row.name,
@@ -349,9 +370,10 @@ export class Profiles {
     const teamName = text(input.team, 80);
     if (!name || !/^\d{1,2}$/.test(number) || !teamName)
       throw new InputError("Enter your name, team, and number (0–99 or 00).");
-    const hollow = input.preferredHollow || null;
-    if (hollow !== null && !HOLLOW_CATALOG.some((h) => h.id === hollow))
-      throw new InputError("Choose a valid hollow.");
+    const hollow =
+      input.preferredHollow === undefined
+        ? profile.preferred_hollow
+        : preference(input.preferredHollow);
     const current = input.currentHollow || null;
     if (current !== null && !HOLLOW_CATALOG.some((h) => h.id === current))
       throw new InputError("Choose a valid current hollow.");
@@ -378,6 +400,16 @@ export class Profiles {
       Date.now(),
       id,
     );
+  }
+  setPreferredHollow(id: string, value: unknown) {
+    const saved = this.sql
+      .exec<{ discord_id: string }>(
+        "UPDATE profiles SET preferred_hollow=? WHERE discord_id=? AND registered_at IS NOT NULL RETURNING discord_id",
+        preference(value),
+        id,
+      )
+      .toArray();
+    if (!saved.length) throw new InputError("Create a player profile first.");
   }
   createLabels(count: unknown, batchId: string) {
     if (

@@ -19,6 +19,7 @@ export type Settings = typeof DEFAULT_SETTINGS;
 export type Actor = {
   id: string;
   name: string;
+  avatar?: string | null;
   roles: string[];
   permissions: string;
 };

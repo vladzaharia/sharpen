@@ -6,6 +6,12 @@ export default defineConfig({
     cloudflareTest({
       config: "./cloudflare.config.ts",
       miniflare: {
+        serviceBindings: {
+          ASSETS: () =>
+            new Response("<!doctype html><title>Sharpen</title>", {
+              headers: { "Content-Type": "text/html; charset=utf-8" },
+            }),
+        },
         bindings: {
           DISCORD_APPLICATION_ID: "100000000000000001",
           DISCORD_PUBLIC_KEY:

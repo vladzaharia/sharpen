@@ -1,0 +1,659 @@
+import { Select } from "@base-ui/react/select";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Link,
+  Navigate,
+  Outlet,
+  useLocation,
+  useNavigate,
+  useSearch,
+} from "@tanstack/react-router";
+import {
+  Check,
+  ChevronDown,
+  CircleUser,
+  Grid2X2,
+  LayoutDashboard,
+  ListChecks,
+  LogOut,
+  Menu,
+  MessageSquare,
+  RotateCw,
+  ScanLine,
+  Settings,
+  Shield,
+  Tags,
+  Users,
+} from "lucide-react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
+import {
+  ApiError,
+  embedded,
+  hostSession,
+  openOutside,
+  post,
+  profileQuery,
+  rememberedServer,
+  rememberServer,
+  type Server,
+  serversQuery,
+  workspaceKey,
+} from "./client";
+import type { Search } from "./router";
+import {
+  Avatar,
+  Button,
+  Failure,
+  IconButton,
+  Notice,
+  Panel,
+  Pending,
+  Sheet,
+} from "./ui";
+
+type Scope = { guild: string; operator: boolean; server?: Server };
+const WorkspaceContext = createContext<Scope>({ guild: "", operator: false });
+export const useWorkspace = () => useContext(WorkspaceContext);
+
+export function scopedSearch(
+  search: Search,
+  guild: string,
+  values: Search = {},
+) {
+  const context = Object.fromEntries(
+    embedded
+      ? Object.entries(search).filter(([key]) =>
+          [
+            "frame_id",
+            "instance_id",
+            "guild_id",
+            "channel_id",
+            "platform",
+            "location_id",
+            "custom_id",
+            "mobile_orientation",
+            "parent_origin",
+          ].includes(key),
+        )
+      : [],
+  );
+  return { ...context, guild: guild || undefined, ...values };
+}
+
+export function ExternalLink({
+  href,
+  children,
+  className,
+}: {
+  href: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <a
+      className={className}
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      onClick={
+        embedded
+          ? (event) => {
+              event.preventDefault();
+              void openOutside(href);
+            }
+          : undefined
+      }
+    >
+      {children}
+    </a>
+  );
+}
+
+export function SignIn() {
+  const { pathname, searchStr } = useLocation();
+  return embedded ? (
+    <Notice tone="error">Open Sharpen from a Discord server.</Notice>
+  ) : (
+    <a
+      className="button button--primary"
+      href={`/auth/discord?next=${encodeURIComponent(pathname + searchStr)}`}
+    >
+      Sign in with Discord
+    </a>
+  );
+}
+
+function Entry({
+  title = "Sign in to Sharpen",
+  children,
+}: {
+  title?: string;
+  children: ReactNode;
+}) {
+  return (
+    <main id="main" className="entry stack">
+      <Panel className="entry-card">
+        <img src="/icon.svg" width="46" height="46" alt="Sharpen" />
+        <h1>{title}</h1>
+        {children}
+        <nav className="legal" aria-label="Legal">
+          <a href="/privacy">Privacy</a>
+          <a href="/terms">Terms</a>
+        </nav>
+      </Panel>
+    </main>
+  );
+}
+
+export function Workspace() {
+  const { pathname, searchStr } = useLocation();
+  const search = useSearch({ strict: false });
+  const self = pathname === "/profile" && !search.id;
+  const scanner = pathname === "/scan" || /^\/s\//i.test(pathname);
+  const directScan = /^\/s\//i.test(pathname);
+  const host = useQuery({
+    queryKey: ["activity"],
+    queryFn: () => hostSession().then((result) => result?.guildId ?? null),
+    enabled: embedded,
+    staleTime: Infinity,
+  });
+  const operators = useQuery({
+    ...serversQuery(),
+    enabled:
+      (!embedded || Boolean(host.data)) &&
+      !self &&
+      !directScan &&
+      !(embedded && pathname === "/"),
+  });
+  const members = useQuery({
+    ...serversQuery(true),
+    enabled:
+      !embedded &&
+      !directScan &&
+      (self || operators.data?.servers.length === 0),
+  });
+  const servers = operators.data?.servers ?? [];
+  const available = self ? (members.data?.servers ?? []) : servers;
+  const selected =
+    [search.guild, rememberedServer()].flatMap((id) =>
+      available.filter((server) => server.id === id),
+    )[0] ?? available[0];
+  const guild = embedded ? host.data || "" : selected?.id || "";
+  const needOwn = Boolean(guild) && (embedded || self) && !directScan;
+  const own = useQuery({
+    ...profileQuery(guild),
+    enabled: needOwn,
+  });
+  const error =
+    host.error ||
+    operators.error ||
+    members.error ||
+    (needOwn ? own.error : null);
+  const retry = () => {
+    if (host.error) void host.refetch();
+    if (operators.error) void operators.refetch();
+    if (members.error) void members.refetch();
+    if (own.error) void own.refetch();
+  };
+  const server = own.data?.server?.name
+    ? own.data.server
+    : available.find((candidate) => candidate.id === guild);
+  const operator = needOwn
+    ? (own.data?.operator ?? false)
+    : !self && Boolean(server);
+
+  useEffect(() => {
+    if (self && !embedded && error instanceof ApiError && error.status === 401)
+      location.replace(
+        `/auth/discord?next=${encodeURIComponent(pathname + searchStr)}`,
+      );
+  }, [self, error, pathname, searchStr]);
+
+  if (embedded && pathname === "/")
+    return <Navigate to="/profile" search={scopedSearch(search, "")} replace />;
+  // The scanner owns its camera and all of its entry and error states.
+  if (scanner)
+    return (
+      <WorkspaceContext.Provider
+        value={{ guild: guild || search.guild || "", operator, server }}
+      >
+        <Outlet />
+      </WorkspaceContext.Provider>
+    );
+  if (error)
+    return (
+      <Entry
+        title={
+          error instanceof ApiError && error.status === 401
+            ? "Sign in to Sharpen"
+            : error instanceof ApiError && error.status === 403
+              ? "Access required"
+              : "Sharpen is unavailable"
+        }
+      >
+        {error instanceof ApiError && error.status === 401 ? (
+          <SignIn />
+        ) : (
+          <Failure error={error} retry={retry} />
+        )}
+      </Entry>
+    );
+  if (
+    (embedded && (host.isPending || !host.data || own.isPending)) ||
+    (!embedded && (self ? members.isPending : operators.isPending)) ||
+    (self && Boolean(guild) && own.isPending)
+  ) {
+    if (embedded && host.isSuccess && !host.data)
+      return (
+        <Entry>
+          <SignIn />
+        </Entry>
+      );
+    return (
+      <Entry title="Sharpen">
+        <Pending />
+      </Entry>
+    );
+  }
+  if (
+    !self &&
+    ((embedded && !operator) ||
+      (!guild && !embedded && members.data?.servers.length))
+  )
+    return (
+      <Navigate to="/profile" search={scopedSearch(search, guild)} replace />
+    );
+  if (!self && operators.data?.servers.length === 0 && members.isPending)
+    return (
+      <Entry title="Sharpen">
+        <Pending />
+      </Entry>
+    );
+  if (!guild)
+    return (
+      <Entry title="No Sharpen servers">
+        {operators.data?.installUrl && (
+          <ExternalLink
+            className="button button--primary"
+            href={operators.data.installUrl}
+          >
+            Add Sharpen
+          </ExternalLink>
+        )}
+      </Entry>
+    );
+  return (
+    <WorkspaceContext.Provider value={{ guild, operator, server }}>
+      <DashboardShell
+        key={guild}
+        servers={servers}
+        self={self}
+        viewer={own.data?.profile}
+      >
+        <Outlet />
+      </DashboardShell>
+    </WorkspaceContext.Provider>
+  );
+}
+
+const overview = {
+  to: "/dashboard",
+  label: "Overview",
+  icon: LayoutDashboard,
+} as const;
+const scan = { to: "/scan", label: "Scan", icon: ScanLine } as const;
+const sessions = {
+  to: "/sessions",
+  label: "Sessions",
+  icon: ListChecks,
+} as const;
+const people = { to: "/profiles", label: "People", icon: Users } as const;
+const profile = {
+  to: "/profile",
+  label: "My Profile",
+  icon: CircleUser,
+} as const;
+const groups = [
+  [overview, sessions, people],
+  [
+    { to: "/hollows", label: "Hollows", icon: Grid2X2 },
+    { to: "/requests", label: "Requests", icon: MessageSquare },
+  ],
+  [
+    { to: "/teams", label: "Teams", icon: Shield },
+    { to: "/labels", label: "Labels", icon: Tags },
+    { to: "/settings", label: "Settings", icon: Settings },
+  ],
+] as const;
+type Destination =
+  | (typeof groups)[number][number]
+  | typeof scan
+  | typeof profile;
+
+function NavigationLink({
+  item,
+  onClick,
+  className = "",
+  photo,
+}: {
+  item: Destination;
+  onClick?: () => void;
+  className?: string;
+  photo?: { name: string; id: string; avatar?: string | null };
+}) {
+  const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const pathname = useLocation({ select: (location) => location.pathname });
+  if (embedded && item === scan)
+    return (
+      <ExternalLink
+        className={`nav-link ${className}`}
+        href={`https://sharpen.vlad.gg/scan?guild=${guild}`}
+      >
+        <ScanLine size={18} aria-hidden />
+        <span>Scan</span>
+      </ExternalLink>
+    );
+  return (
+    <Link
+      to={item.to}
+      search={scopedSearch(search, guild)}
+      activeOptions={{ exact: true, includeSearch: false }}
+      onClick={onClick}
+      className={`nav-link ${className}`}
+      aria-current={item === overview && pathname === "/" ? "page" : undefined}
+    >
+      {photo ? (
+        <Avatar
+          name={photo.name}
+          src={
+            photo.avatar
+              ? `/avatars/${photo.id}/${photo.avatar}.png`
+              : undefined
+          }
+        />
+      ) : (
+        <item.icon size={18} aria-hidden />
+      )}
+      <span>{item.label}</span>
+    </Link>
+  );
+}
+
+function DashboardShell({
+  servers,
+  self,
+  children,
+  viewer,
+}: {
+  servers: Server[];
+  self: boolean;
+  children: ReactNode;
+  viewer?: { discord_id: string; discord_name: string; avatar?: string | null };
+}) {
+  const { guild, operator, server } = useWorkspace();
+  const queryClient = useQueryClient();
+  const search = useSearch({ strict: false });
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const [menu, setMenu] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState<Error>();
+  const [signingOut, setSigningOut] = useState(false);
+  const viewerAccount = useQuery({ ...profileQuery(guild), enabled: operator });
+  const user = viewer ?? viewerAccount.data?.profile;
+  const photo = user && {
+    name: user.discord_name,
+    id: user.discord_id,
+    avatar: user.avatar,
+  };
+  async function refresh() {
+    setRefreshing(true);
+    setNotice("");
+    try {
+      await queryClient.invalidateQueries({ queryKey: workspaceKey(guild) });
+      setNotice("Updated.");
+    } finally {
+      setRefreshing(false);
+    }
+  }
+  async function signOut() {
+    setSigningOut(true);
+    try {
+      const context = await queryClient.fetchQuery(profileQuery(guild));
+      await post("/api/logout", guild, context.csrf, {});
+      queryClient.clear();
+      location.assign("/");
+    } catch (failure) {
+      setError(
+        failure instanceof Error ? failure : new Error("Unable to sign out."),
+      );
+      setSigningOut(false);
+    }
+  }
+  const brand = (
+    <Link
+      className="brand"
+      to={operator ? "/dashboard" : "/profile"}
+      search={scopedSearch(search, guild)}
+    >
+      <img src="/icon.svg" width="30" height="30" alt="" />{" "}
+      <strong>Sharpen</strong>
+    </Link>
+  );
+  const selectServer = (id: string) => {
+    rememberServer(id);
+    setMenu(false);
+    const destination = pathname === "/profile" ? "/profiles" : pathname;
+    void navigate({ to: destination, search: scopedSearch(search, id) });
+  };
+  const serverPicker =
+    !self && !embedded && servers.length > 1 ? (
+      <Select.Root
+        value={guild}
+        onValueChange={(value) => {
+          if (value) selectServer(value);
+        }}
+      >
+        <Select.Trigger className="select-trigger" aria-label="Server">
+          {server && <Avatar name={server.name} src={server.icon} size={26} />}
+          <span>{server?.name ?? "Server"}</span>
+          <ChevronDown size={17} aria-hidden />
+        </Select.Trigger>
+        <Select.Portal>
+          <Select.Positioner
+            className="select-positioner"
+            alignItemWithTrigger={false}
+            sideOffset={5}
+          >
+            <Select.Popup className="select-popup">
+              <Select.List>
+                {servers.map((server) => (
+                  <Select.Item
+                    key={server.id}
+                    value={server.id}
+                    label={server.name}
+                    className="select-item"
+                  >
+                    <Select.ItemText className="actions">
+                      <Avatar name={server.name} src={server.icon} size={26} />
+                      {server.name}
+                    </Select.ItemText>
+                    <Select.ItemIndicator>
+                      <Check size={16} aria-hidden />
+                    </Select.ItemIndicator>
+                  </Select.Item>
+                ))}
+              </Select.List>
+            </Select.Popup>
+          </Select.Positioner>
+        </Select.Portal>
+      </Select.Root>
+    ) : (
+      server && (
+        <span className="server-name actions">
+          <Avatar name={server.name} src={server.icon} size={24} />
+          <span>{server.name}</span>
+        </span>
+      )
+    );
+  const galleryParams = new URLSearchParams();
+  for (const [key, value] of Object.entries(scopedSearch(search, guild)))
+    if (value) galleryParams.set(key, value);
+  const resourceLinks = (
+    <nav className="legal" aria-label="Resources">
+      <a href={`/emojis?${galleryParams}`}>Emojis</a>
+      {embedded ? (
+        <>
+          <ExternalLink href="https://sharpen.vlad.gg/terms">
+            Terms
+          </ExternalLink>
+          <ExternalLink href="https://sharpen.vlad.gg/privacy">
+            Privacy
+          </ExternalLink>
+        </>
+      ) : (
+        <>
+          <a href="/terms">Terms</a>
+          <a href="/privacy">Privacy</a>
+        </>
+      )}
+    </nav>
+  );
+  return (
+    <div className={operator ? "app-shell" : "app-shell app-shell--member"}>
+      <a className="skip-link" href="#main">
+        Skip to content
+      </a>
+      {operator && (
+        <aside className="sidebar">
+          {brand}
+          <nav aria-label="Dashboard" className="sidebar-nav">
+            <NavigationLink item={scan} className="nav-scan" />
+            {groups.map((group) => (
+              <ul key={group[0].to}>
+                {group.map((item) => (
+                  <li key={item.to}>
+                    <NavigationLink item={item} />
+                  </li>
+                ))}
+              </ul>
+            ))}
+          </nav>
+          {resourceLinks}
+        </aside>
+      )}
+      <header className="utility">
+        <div className="utility-context">{serverPicker}</div>
+        <div className="utility-actions">
+          <IconButton
+            label="Refresh"
+            variant="quiet"
+            disabled={refreshing}
+            onClick={() => void refresh()}
+          >
+            <RotateCw size={18} aria-hidden />
+          </IconButton>
+          {operator && (
+            <NavigationLink
+              item={profile}
+              className="utility-profile"
+              photo={photo}
+            />
+          )}
+          {!embedded && (
+            <IconButton
+              className="utility-signout"
+              label="Sign out"
+              variant="quiet"
+              disabled={signingOut}
+              onClick={() => void signOut()}
+            >
+              <LogOut size={18} aria-hidden />
+            </IconButton>
+          )}
+        </div>
+        <Button
+          className="menu-trigger"
+          variant="quiet"
+          aria-haspopup="dialog"
+          aria-expanded={menu}
+          onClick={() => setMenu(true)}
+        >
+          <Menu size={18} aria-hidden /> Menu
+        </Button>
+      </header>
+      <main id="main" className="page" tabIndex={-1}>
+        {notice && (
+          <p className="sr-only" role="status">
+            {notice}
+          </p>
+        )}
+        {error && <Failure error={error} />}
+        {children}
+      </main>
+      {menu && (
+        <Sheet title="Menu" onClose={() => setMenu(false)}>
+          <nav aria-label="Dashboard" className="menu-links">
+            {operator && (
+              <NavigationLink
+                item={scan}
+                className="nav-scan"
+                onClick={() => setMenu(false)}
+              />
+            )}
+            {operator &&
+              groups.map((group) => (
+                <ul key={group[0].to}>
+                  {group.map((item) => (
+                    <li key={item.to}>
+                      <NavigationLink
+                        item={item}
+                        onClick={() => setMenu(false)}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              ))}
+            <ul>
+              <li>
+                <NavigationLink
+                  item={profile}
+                  onClick={() => setMenu(false)}
+                  photo={photo}
+                />
+              </li>
+            </ul>
+          </nav>
+          <div className="actions menu-account">
+            {serverPicker}
+            <Button
+              variant="quiet"
+              disabled={refreshing}
+              onClick={() => void refresh()}
+            >
+              <RotateCw size={18} aria-hidden /> Refresh
+            </Button>
+            {!embedded && (
+              <Button
+                variant="quiet"
+                onClick={() => void signOut()}
+                disabled={signingOut}
+              >
+                <LogOut size={18} aria-hidden /> Sign out
+              </Button>
+            )}
+          </div>
+          {resourceLinks}
+        </Sheet>
+      )}
+    </div>
+  );
+}

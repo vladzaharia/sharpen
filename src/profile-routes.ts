@@ -1,8 +1,3 @@
-import encoder from "uqr?raw";
-import decoder from "jsqr/dist/jsQR.js?raw";
-import profileCss from "../web/profiles.css?raw";
-import profileHtml from "../web/profiles.html?raw";
-import profileJs from "../web/profiles.js?raw";
 import {
   type authenticate,
   guildActor,
@@ -14,7 +9,6 @@ import {
 import { discordRequest } from "./discord";
 import type { Env } from "./env";
 import { HOLLOW_CATALOG } from "./hollows";
-import font from "./jersey-font.json";
 import labelIcon from "./label-icon.json";
 import { type LabelHeight, type LabelVariant, labelSvg, qrSvg } from "./labels";
 import { InputError } from "./model";
@@ -64,30 +58,6 @@ export async function profileRoute(
 ): Promise<Response | null> {
   const url = new URL(request.url);
   if (request.method === "GET") {
-    if (
-      ["/profile", "/profiles", "/teams", "/labels", "/scan"].includes(
-        url.pathname,
-      ) ||
-      /^\/[sS]\/[0-9A-HJKMNP-TV-Z]{12}$/i.test(url.pathname)
-    )
-      return new Response(profileHtml, {
-        headers: { "Content-Type": "text/html; charset=utf-8" },
-      });
-    for (const [path, body, type] of [
-      ["/profiles.js", profileJs, "text/javascript"],
-      ["/profiles.css", profileCss, "text/css"],
-      ["/qr-decoder.js", decoder, "text/javascript"],
-      ["/qr-encoder.js", encoder, "text/javascript"],
-    ])
-      if (url.pathname === path)
-        return new Response(body, {
-          headers: { "Content-Type": `${type}; charset=utf-8` },
-        });
-    if (url.pathname === "/jersey.ttf")
-      return new Response(
-        Uint8Array.from(atob(font.data), (c) => c.charCodeAt(0)),
-        { headers: { "Content-Type": "font/ttf" } },
-      );
     if (url.pathname === "/api/label") {
       const code = (url.searchParams.get("code") ?? "").toUpperCase();
       if (!validCode(code)) return jsonError("Invalid label.");
@@ -121,7 +91,9 @@ export async function profileRoute(
     request.headers.get("X-Sharpen-Guild") ||
     env.DISCORD_GUILD_ID;
   if (!isSnowflake(guildId)) return jsonError("Choose a Discord server.");
-  let auth: Awaited<ReturnType<typeof authenticate>>;
+  let auth: NonNullable<Awaited<ReturnType<typeof authenticate>>> & {
+    actor: NonNullable<Awaited<ReturnType<typeof guildActor>>>;
+  };
   try {
     const session = await loginSession(request, env);
     if (!session) return jsonError("Sign in with Discord.", 401);
@@ -146,6 +118,7 @@ export async function profileRoute(
         csrf: auth.csrf,
         operator,
         guildId,
+        server: auth.actor.server,
       });
     if (url.pathname === "/api/profile") {
       if (
@@ -173,6 +146,7 @@ export async function profileRoute(
         csrf: auth.csrf,
         operator,
         guildId,
+        server: auth.actor.server,
       });
     }
     if (!operator) return jsonError("Operator access required.", 403);
@@ -307,7 +281,8 @@ export async function profileRoute(
   if (url.pathname === "/api/profile-action") {
     if (
       !operator &&
-      (payload.action !== "profile-save" ||
+      ((payload.action !== "profile-save" &&
+        payload.action !== "profile-preference") ||
         (payload.profileId && payload.profileId !== auth.actor.id))
     )
       return jsonError("Operator access required.", 403);
@@ -344,11 +319,20 @@ export async function profileRoute(
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "_")
       .replace(/^_+|_+$/g, "")
-      .slice(0, 27)
+      .slice(0, 16)
       .replace(/_+$/g, "");
     if (!slug)
       throw new InputError("Enter a team name before uploading its logo.");
-    const emojiName = `team_${slug}`;
+    // Discord cannot replace an emoji image in place. A content-derived name
+    // keeps previous references valid and reuses the image on upload retries.
+    const digest = await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(payload.image),
+    );
+    const revision = Array.from(new Uint8Array(digest, 0, 5), (byte) =>
+      byte.toString(16).padStart(2, "0"),
+    ).join("");
+    const emojiName = `team_${slug}_${revision}`;
     const existing = await discordRequest<{
       items: { id: string; name: string }[];
     }>(
@@ -357,10 +341,8 @@ export async function profileRoute(
       undefined,
       env.DISCORD_BOT_TOKEN,
     );
-    if (existing?.items.some((e) => e.name === emojiName))
-      throw new InputError(
-        "This team's emoji already exists. Select it from Logo emoji.",
-      );
+    const uploaded = existing?.items.find((item) => item.name === emojiName);
+    if (uploaded) return Response.json({ emoji: uploaded });
     const emoji = await discordRequest<{
       id: string;
       name: string;

@@ -1,0 +1,108 @@
+import {
+  createRootRoute,
+  createRoute,
+  createRouter,
+  lazyRouteComponent,
+} from "@tanstack/react-router";
+import { Workspace } from "./workspace";
+
+export type Search = Record<string, string | undefined>;
+const root = createRootRoute({
+  validateSearch: (search: Search): Search => search,
+  component: Workspace,
+  notFoundComponent: () => <p>Page not found.</p>,
+});
+const overview = createRoute({
+  getParentRoute: () => root,
+  path: "/",
+  component: lazyRouteComponent(() => import("./operations"), "Overview"),
+});
+const dashboard = createRoute({
+  getParentRoute: () => root,
+  path: "/dashboard",
+  component: lazyRouteComponent(() => import("./operations"), "Overview"),
+});
+const sessions = createRoute({
+  getParentRoute: () => root,
+  path: "/sessions",
+  component: lazyRouteComponent(() => import("./operations"), "Sessions"),
+});
+const hollows = createRoute({
+  getParentRoute: () => root,
+  path: "/hollows",
+  component: lazyRouteComponent(() => import("./equipment"), "Hollows"),
+});
+const requests = createRoute({
+  getParentRoute: () => root,
+  path: "/requests",
+  component: lazyRouteComponent(() => import("./equipment"), "Requests"),
+});
+const settings = createRoute({
+  getParentRoute: () => root,
+  path: "/settings",
+  component: lazyRouteComponent(() => import("./equipment"), "Settings"),
+});
+const people = createRoute({
+  getParentRoute: () => root,
+  path: "/profiles",
+  component: lazyRouteComponent(() => import("./people"), "People"),
+});
+const profile = createRoute({
+  getParentRoute: () => root,
+  path: "/profile",
+  component: lazyRouteComponent(() => import("./people"), "PlayerProfile"),
+});
+const teams = createRoute({
+  getParentRoute: () => root,
+  path: "/teams",
+  component: lazyRouteComponent(() => import("./teams"), "TeamsPage"),
+});
+const labels = createRoute({
+  getParentRoute: () => root,
+  path: "/labels",
+  component: lazyRouteComponent(() => import("./labels"), "Labels"),
+});
+const scan = createRoute({
+  getParentRoute: () => root,
+  path: "/scan",
+  component: lazyRouteComponent(() => import("./scanner"), "Scanner"),
+});
+const labelScan = createRoute({
+  getParentRoute: () => root,
+  path: "/s/$code",
+  caseSensitive: false,
+  component: lazyRouteComponent(() => import("./scanner"), "Scanner"),
+});
+
+export const router = createRouter({
+  routeTree: root.addChildren([
+    overview,
+    dashboard,
+    sessions,
+    hollows,
+    requests,
+    settings,
+    people,
+    profile,
+    teams,
+    labels,
+    scan,
+    labelScan,
+  ]),
+  // Discord snowflakes must remain strings, including when passed in a URL.
+  parseSearch: (value) => Object.fromEntries(new URLSearchParams(value)),
+  stringifySearch: (values: Search) => {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(values))
+      if (value !== undefined) query.set(key, value);
+    return query.size ? `?${query}` : "";
+  },
+  defaultPreload: "intent",
+  scrollRestoration: true,
+});
+
+declare module "@tanstack/react-router" {
+  interface Register {
+    router: typeof router;
+  }
+}

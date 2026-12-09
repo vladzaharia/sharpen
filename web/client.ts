@@ -1,0 +1,239 @@
+import { queryOptions } from "@tanstack/react-query";
+import type { HOLLOW_CATALOG } from "../src/hollows";
+import type { Profile, Team } from "../src/profiles";
+import type { Workshop } from "../src/workshop";
+
+export type Hollow = (typeof HOLLOW_CATALOG)[number];
+export type Choice = { id: string; name: string };
+export type Server = Choice & { icon?: string | null; manager?: boolean };
+type Rpc<Key extends keyof Workshop> = Workshop[Key] extends (
+  ...args: never[]
+) => infer Result
+  ? Awaited<Result>
+  : never;
+export type Dashboard = Omit<Rpc<"dashboard">, "ringHistory"> & {
+  channels: Choice[];
+  roles: Choice[];
+  csrf: string;
+  ringHistory: {
+    hollow_id: string;
+    ring_uses: number;
+    cycles_used: number;
+    cycle_capacity: number;
+    replaced_at: number;
+  }[];
+};
+export type ProfileContext = {
+  profile: Profile;
+  teams: Team[];
+  hollows: Hollow[];
+  equipment?: Rpc<"equipmentDescriptor">;
+  csrf: string;
+  operator: boolean;
+  guildId: string;
+  server?: Server;
+};
+export type Directory = Omit<Rpc<"profileDirectory">, "sync"> & {
+  guildId: string;
+  csrf: string;
+  sync: {
+    count: number;
+    completedAt: number | null;
+    error: string | null;
+  } | null;
+  hollows: Hollow[];
+};
+export type Teams = {
+  teams: Team[];
+  roles: Choice[];
+  emojis: Choice[];
+  csrf: string;
+};
+export type LabelInventory = Rpc<"labelInventory"> & { csrf: string };
+export type LabelDetails = Rpc<"labelDetails"> & {
+  csrf: string;
+  guildId: string;
+};
+
+type ActivityAuth = {
+  session: string;
+  csrf: string;
+  expires: number;
+  guildId: string | null;
+};
+type ActivityModule = {
+  authorize(id: string): Promise<ActivityAuth>;
+  openExternal(url: string): Promise<unknown>;
+};
+
+export const embedded = new URLSearchParams(location.search).has("frame_id");
+let activity: ActivityModule | undefined;
+let activityAuth: ActivityAuth | undefined;
+let authorization: Promise<ActivityAuth> | undefined;
+
+export function hostSession() {
+  if (!embedded) return Promise.resolve(undefined);
+  if (activityAuth && activityAuth.expires > Date.now() + 30_000)
+    return Promise.resolve(activityAuth);
+  authorization ??= (async () => {
+    const response = await fetch("/api/config");
+    if (!response.ok) throw new Error("Discord setup required.");
+    const { applicationId } = (await response.json()) as {
+      applicationId: string;
+    };
+    const entry = "/activity.js";
+    activity ??= await import(/* @vite-ignore */ entry);
+    if (!activity) throw new Error("Discord Activity unavailable.");
+    activityAuth = await activity.authorize(applicationId);
+    return activityAuth;
+  })().finally(() => {
+    authorization = undefined;
+  });
+  return authorization;
+}
+
+export async function openOutside(url: string) {
+  if (!embedded) {
+    window.open(url, "_blank", "noopener,noreferrer");
+    return;
+  }
+  await hostSession();
+  await activity?.openExternal(url);
+}
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+type Parameter = string | number | null | undefined;
+export function endpoint(
+  path: string,
+  guild?: string,
+  parameters: Record<string, Parameter> = {},
+) {
+  const url = new URL(path, location.origin);
+  if (url.origin !== location.origin)
+    throw new Error("Invalid request origin.");
+  if (guild) url.searchParams.set("guild", guild);
+  for (const [name, value] of Object.entries(parameters))
+    if (value !== undefined && value !== null && value !== "")
+      url.searchParams.set(name, String(value));
+  return url;
+}
+
+export async function request(
+  path: string | URL,
+  options: RequestInit = {},
+  guild?: string,
+) {
+  const url = new URL(path, location.origin);
+  if (url.origin !== location.origin)
+    throw new Error("Invalid request origin.");
+  const session = await hostSession();
+  const headers = new Headers(options.headers);
+  if (guild) headers.set("X-Sharpen-Guild", guild);
+  if (session) {
+    headers.set("Authorization", `Bearer ${session.session}`);
+    if (options.method === "POST") headers.set("X-CSRF-Token", session.csrf);
+  }
+  const response = await fetch(url, { cache: "no-store", ...options, headers });
+  if (!response.ok) {
+    const body = await response.json<{ error?: string }>().catch(() => null);
+    throw new ApiError(body?.error || "Request failed.", response.status);
+  }
+  return response;
+}
+
+export async function get<T>(
+  path: string,
+  {
+    guild,
+    values,
+    signal,
+  }: {
+    guild?: string;
+    values?: Record<string, Parameter>;
+    signal?: AbortSignal;
+  } = {},
+): Promise<T> {
+  return (
+    await request(endpoint(path, guild, values), { signal }, guild)
+  ).json();
+}
+
+export async function post<T>(
+  path: string,
+  guild: string,
+  csrf: string,
+  payload: object,
+): Promise<T> {
+  return (
+    await request(
+      endpoint(path, guild),
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+        body: JSON.stringify(payload),
+      },
+      guild,
+    )
+  ).json();
+}
+
+export const serversQuery = (member = false) =>
+  queryOptions({
+    queryKey: ["servers", member],
+    queryFn: ({ signal }) =>
+      get<{ servers: Server[]; installUrl?: string }>(
+        member ? "/api/profile-servers" : "/api/servers",
+        { signal },
+      ),
+  });
+export const workspaceKey = (guild: string) => ["workshop", guild] as const;
+export const dashboardQuery = (guild: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(guild), "dashboard"],
+    queryFn: ({ signal }) =>
+      get<Dashboard>("/api/dashboard", { guild, signal }),
+  });
+export const profileQuery = (guild: string, id?: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(guild), "profile", id || "self"],
+    queryFn: ({ signal }) =>
+      get<ProfileContext>("/api/profile", { guild, values: { id }, signal }),
+  });
+export const directoryQuery = (guild: string, q = "", offset = 0) =>
+  queryOptions({
+    queryKey: [...workspaceKey(guild), "people", q, offset],
+    queryFn: ({ signal }) =>
+      get<Directory>("/api/profiles", { guild, values: { q, offset }, signal }),
+  });
+export const labelQuery = (guild: string, code: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(guild), "label", code],
+    queryFn: ({ signal }) =>
+      get<LabelDetails>("/api/label-details", {
+        guild,
+        values: { code },
+        signal,
+      }),
+  });
+
+export function rememberedServer() {
+  try {
+    return localStorage.getItem("sharpen-server") || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function rememberServer(id: string) {
+  try {
+    localStorage.setItem("sharpen-server", id);
+  } catch {}
+}
