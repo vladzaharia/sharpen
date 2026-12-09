@@ -2220,7 +2220,13 @@ export function planJobs(
         .toArray().length;
       if (!active) continue;
       const base = `suspensions:${league.provider}:${league.league_ref}`;
-      const plan = (id: string, due: number, cls: number, round: string) => {
+      const plan = (
+        id: string,
+        due: number,
+        cls: number,
+        round: string,
+        pageNumber = 1,
+      ) => {
         wanted.add(id);
         sql.exec(
           "INSERT OR IGNORE INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, updated_at) VALUES (?, ?, 'suspensions', ?, ?, ?, 'due', ?)",
@@ -2231,7 +2237,7 @@ export function planJobs(
             leagueRef: league.league_ref,
             seasonRef: league.season_ref,
             leagueTeamRef: "",
-            pageNumber: 1,
+            pageNumber,
             round,
           } satisfies JobPayload),
           due,
@@ -2247,22 +2253,51 @@ export function planJobs(
         )
         .toArray().length;
       const at = nextLeagueTime(now, CHECK_HOUR);
-      // A first run the feed refused (budget) sent nothing: it is planned again for the next daily time.
-      const started = sql
-        .exec(
-          "SELECT 1 FROM league_jobs WHERE id GLOB ? AND state <> 'skipped' LIMIT 1",
+      // The first run is its jobs: a page that was refused or failed is read again where it stopped, never from page 1.
+      const first = sql
+        .exec<{ id: string; state: string; updated_at: number; page: number }>(
+          "SELECT id, state, updated_at, COALESCE(json_extract(payload, '$.pageNumber'), 1) AS page FROM league_jobs WHERE id GLOB ?",
           `${base}:first:*`,
         )
-        .toArray().length;
-      if (!stored && !started) {
-        const refused = sql.exec(
-          "DELETE FROM league_jobs WHERE id GLOB ? AND state = 'skipped'",
+        .toArray();
+      const running = first.filter((job) =>
+        ["due", "waiting"].includes(job.state),
+      );
+      for (const job of running) wanted.add(job.id);
+      const stopped = first.filter((job) =>
+        ["skipped", "failed"].includes(job.state),
+      );
+      if (!first.length && !stored) plan(`${base}:first:p1`, now, 0, "first");
+      else if (!running.length && stopped.length) {
+        const next =
+          Math.max(
+            0,
+            ...first
+              .filter((job) => job.state === "done")
+              .map((job) => job.page),
+          ) + 1;
+        const failed = stopped.some((job) => job.state === "failed");
+        // Refused by the budget: asked again in an hour. Failed five times: once more at the next daily time, with a fresh count.
+        const due = failed
+          ? at
+          : Math.max(
+              now,
+              Math.max(...stopped.map((job) => job.updated_at)) + HOUR_S,
+            );
+        sql.exec(
+          "DELETE FROM league_jobs WHERE id GLOB ? AND state IN ('skipped','failed')",
           `${base}:first:*`,
-        ).rowsWritten;
-        plan(`${base}:first:p1`, refused ? at : now, 0, "first");
+        );
+        if (failed)
+          core.storage.kv.delete(
+            `league-fail:${league.team_id}:${league.season_ref}:suspensions`,
+          );
+        plan(`${base}:first:p${next}`, due, 0, "first", next);
       }
-      wanted.add(`${base}:first:p1`);
-      plan(`${base}:d${leagueDate(at)}:p1`, at, 5, `d${leagueDate(at)}`);
+      // The daily run waits for the first page of the first run.
+      const read = first.some((job) => job.state === "done");
+      if (read || stored)
+        plan(`${base}:d${leagueDate(at)}:p1`, at, 5, `d${leagueDate(at)}`);
     }
   // A planned job no longer wanted (a moved game, a lower scope, a disallowed page) goes before it is due; retries and Sync Now stay.
   const teams = new Set(links.map((link) => link.team_id));

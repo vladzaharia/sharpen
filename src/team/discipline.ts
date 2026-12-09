@@ -898,10 +898,21 @@ export type Standing = {
   remaining: number;
   openEnded: boolean;
   covered: string[];
-  warnings: ("origin-unknown" | "held")[];
+  warnings: ("origin-unknown" | "held" | "list-incomplete")[];
 };
 
 const FIFO = "ORDER BY on_date, created_at, id";
+
+/** The first read of a league's suspensions list has not reached its end (a page refused, failed or still to come). */
+function listIncomplete(sql: Sql) {
+  return (
+    sql
+      .exec(
+        "SELECT 1 FROM league_jobs WHERE kind = 'suspensions' AND id GLOB 'suspensions:*:first:*' AND state <> 'done' LIMIT 1",
+      )
+      .toArray().length > 0
+  );
+}
 
 /** What a person owes now: active suspensions and their served games (the recount writes those). */
 export function standing(sql: Sql, personId: string): Standing {
@@ -964,6 +975,8 @@ export function standing(sql: Sql, personId: string): Standing {
       .toArray().length
   )
     warnings.push("held");
+  // The league's list has not been read to its start yet: a suspension of the league's may be missing, so the league decides.
+  if (listIncomplete(sql)) warnings.push("list-incomplete");
   return {
     owed,
     served,

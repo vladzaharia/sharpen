@@ -371,7 +371,7 @@ export function leagueJobResponse(
 
 /** Rows on a full page of the league's suspensions list. */
 const SUSPENSIONS_PAGE_ROWS = 25;
-/** Pages one daily run reads at most, and the first run. */
+/** Pages one daily run reads at most, and the first run; Sync Now reads one extra page. */
 const SUSPENSIONS_PAGES = 5;
 const SUSPENSIONS_FIRST_PAGES = 20;
 /** A stored row this many days before the newest stored Date: older pages are already known. */
@@ -468,7 +468,12 @@ function suspensionsResponse(
         ? "known"
         : first && start !== null && oldest !== null && oldest < start
           ? "season"
-          : page >= (first ? SUSPENSIONS_FIRST_PAGES : SUSPENSIONS_PAGES)
+          : page >=
+              (first
+                ? SUSPENSIONS_FIRST_PAGES
+                : payload.round?.startsWith("now")
+                  ? 1
+                  : SUSPENSIONS_PAGES)
             ? "limit"
             : null;
   log(
@@ -489,10 +494,11 @@ function suspensionsResponse(
   // One fetch for a page: none when a job for it is already queued.
   const queued = sql
     .exec(
-      "SELECT 1 FROM league_jobs WHERE kind = 'suspensions' AND state IN ('due','waiting') AND json_extract(payload, '$.provider') = ? AND json_extract(payload, '$.leagueRef') = ? AND json_extract(payload, '$.pageNumber') = ? LIMIT 1",
+      "SELECT 1 FROM league_jobs WHERE kind = 'suspensions' AND state IN ('due','waiting') AND json_extract(payload, '$.provider') = ? AND json_extract(payload, '$.leagueRef') = ? AND json_extract(payload, '$.pageNumber') = ? AND json_extract(payload, '$.round') = ? LIMIT 1",
       league.provider,
       league.leagueRef,
       page + 1,
+      payload.round,
     )
     .toArray().length;
   if (!queued)
@@ -854,6 +860,33 @@ export function syncNow(
       teamId,
       kind,
       JSON.stringify(kind === "results" ? { ...base, step } : base),
+      now,
+      who.actorId,
+      now,
+    );
+  // At full scope, one extra page of the league's suspensions, at most once an hour.
+  if (
+    scope === "full" &&
+    !disallowed.has("suspensions") &&
+    status.all.budget - status.all.sent - status.all.reserve > kinds.length &&
+    !core.storage.sql
+      .exec(
+        "SELECT 1 FROM league_jobs WHERE id GLOB ? AND due_at > ? LIMIT 1",
+        `suspensions:${link.provider}:${link.league_ref}:now*`,
+        now - HOUR,
+      )
+      .toArray().length
+  )
+    core.storage.sql.exec(
+      "INSERT OR IGNORE INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, requested_by, updated_at) VALUES (?, ?, 'suspensions', ?, ?, 2, 'due', ?, ?)",
+      `suspensions:${link.provider}:${link.league_ref}:now${nowMs}:p1`,
+      teamId,
+      JSON.stringify({
+        ...base,
+        leagueTeamRef: "",
+        pageNumber: 1,
+        round: `now${nowMs}`,
+      } satisfies JobPayload),
       now,
       who.actorId,
       now,

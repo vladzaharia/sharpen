@@ -14,9 +14,9 @@ import {
   recountPerson,
   recountServed,
   type SuspensionChange,
+  standing,
 } from "../src/team/discipline";
 import { applyGamedayOp } from "../src/team/gameday";
-import { linkAccount, unlinkAccount } from "../src/team/merge";
 import {
   deleteGame,
   onChanged,
@@ -28,10 +28,12 @@ import {
   type LeaguePort,
   leagueJobResponse,
   runLeagueJobs,
+  syncNow,
 } from "../src/team/league/jobs";
 import type { FeedResponse } from "../src/team/league/provider";
 import { takeDressed } from "../src/team/league/sheet";
 import { decideReview } from "../src/team/league/sync";
+import { linkAccount, unlinkAccount } from "../src/team/merge";
 import { teamModule } from "../src/team/module";
 import { applyRuleAction } from "../src/team/rules/actions";
 import { KHL_2026_09_15 } from "../src/team/rules/seed/khl-2026-09-15";
@@ -1145,21 +1147,78 @@ describe("the suspensions job", () => {
       expect(await run(JAN1 + 2000)).toEqual([]);
     }));
 
-  it("budget exhaustion: a refused page plans no next page, and the first run waits for the next daily time", () =>
+  it("budget exhaustion at page 1: no next page, asked again in an hour", () =>
     withFeed(async ({ run, answer, jobs, rows }) => {
       const p1 = only(await run(JAN1));
       answer(p1, "", JAN1, { status: 0, refused: "budget" });
       expect(rows()).toBe(0);
       expect(jobs().map((job) => job.id)).toEqual([
-        "suspensions:khl:9941:d2030-01-02:p1",
         "suspensions:khl:9941:first:p1",
       ]);
-      // Nothing is sent again before the next daily time, and no page 2 is planned.
+      // Not before the hour, and the daily run waits for the first page.
+      expect(await run(JAN1 + HOUR - 1000)).toEqual([]);
+      expect((await run(JAN1 + HOUR)).map((one) => one.jobId)).toEqual([
+        "suspensions:khl:9941:first:p1",
+      ]);
+    }));
+
+  it("a first run refused partway resumes at the page it stopped at and never reads a page twice", () =>
+    withFeed(async ({ run, answer, jobs, sent, sql }) => {
+      answer(only(await run(JAN1)), listPage(1000, 25, "2030-01-01"), JAN1);
+      const p2 = only(await run(JAN1 + 1000));
+      answer(p2, "", JAN1 + 1000, { status: 0, refused: "budget" });
+      const standingOf = () => standing(sql, "p-none").warnings;
+      expect(standingOf()).toContain("list-incomplete");
       expect(await run(JAN1 + HOUR)).toEqual([]);
-      expect((await run(JAN2)).map((one) => one.jobId).sort()).toEqual([
-        "suspensions:khl:9941:d2030-01-02:p1",
-        "suspensions:khl:9941:first:p1",
+      const again = only(await run(JAN1 + 1000 + HOUR));
+      expect(again.jobId).toBe("suspensions:khl:9941:first:p2");
+      answer(again, listPage(2000, 25, "2030-01-01"), JAN1 + 1000 + HOUR);
+      const p3 = only(await run(JAN1 + 2000 + HOUR));
+      expect(p3.jobId).toBe("suspensions:khl:9941:first:p3");
+      answer(p3, listPage(3000, 5, "2029-12-20"), JAN1 + 2000 + HOUR);
+      expect(standingOf()).not.toContain("list-incomplete");
+      expect(
+        sent
+          .filter((one) => one.jobId.startsWith("suspensions:"))
+          .map((one) => one.key),
+      ).toEqual([
+        "khl:suspensions:1",
+        "khl:suspensions:2",
+        "khl:suspensions:2",
+        "khl:suspensions:3",
       ]);
+      expect(jobs().filter((job) => job.id.includes(":first:"))).toEqual([
+        { id: "suspensions:khl:9941:first:p1", state: "done" },
+        { id: "suspensions:khl:9941:first:p2", state: "done" },
+        { id: "suspensions:khl:9941:first:p3", state: "done" },
+      ]);
+    }));
+
+  it("a first run whose page failed five times resumes at that page the next daily time", () =>
+    withFeed(async ({ run, answer, sent }) => {
+      answer(only(await run(JAN1)), listPage(1000, 25, "2030-01-01"), JAN1);
+      let at = JAN1 + 1000;
+      const firstOnly = async (ms: number) =>
+        (await run(ms)).filter((one) => one.jobId.includes(":first:"));
+      // A layout change is a failed attempt: five of them, each with its backoff, then the job is failed.
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const page = only(await firstOnly(at));
+        expect(page.jobId).toBe("suspensions:khl:9941:first:p2");
+        answer(page, "<html>changed</html>", at);
+        at += 7 * HOUR;
+      }
+      // Planned again for the next daily time, not sent before it.
+      expect(await firstOnly(at - 6 * HOUR)).toEqual([]);
+      // The next daily time: page 2 again with a fresh count, page 1 not read again.
+      const next = await firstOnly(JAN2 + 24 * HOUR);
+      expect(next.map((one) => one.jobId)).toEqual([
+        "suspensions:khl:9941:first:p2",
+      ]);
+      expect(
+        sent.filter(
+          (one) => one.jobId.includes(":first:") && one.key.endsWith(":1"),
+        ),
+      ).toHaveLength(1);
     }));
 
   it("a duplicate delivery and a restart mid-run fetch each page once", () =>
@@ -1190,18 +1249,58 @@ describe("the suspensions job", () => {
       ]);
     }));
 
+  it("Sync Now reads one extra page of the list, at most once an hour", () =>
+    withFeed(async ({ run, answer, jobs, sql, core }) => {
+      answer(only(await run(JAN1)), listPage(1000, 5, "2030-01-01"), JAN1);
+      const team = sql.exec<{ id: string }>("SELECT id FROM teams").one().id;
+      const status: FeedStatus = {
+        day: "2030-01-01",
+        fetch: "full",
+        server: { sent: 0, reserve: 0, budget: 1000 },
+        all: { sent: 0, reserve: 0, budget: 10000 },
+        hold: null,
+        paused: false,
+        disallowed: [],
+        robotsReadAt: 0,
+      };
+      const now = (ms: number) =>
+        syncNow(core, manager, team, status, ZONE, ms);
+      const extra = () => jobs().filter((job) => job.id.includes(":now"));
+      now(JAN1 + 1000);
+      expect(extra()).toHaveLength(1);
+      now(JAN1 + 20 * 60 * 1000);
+      expect(extra()).toHaveLength(1);
+      const sent = (await run(JAN1 + 21 * 60 * 1000)).filter((one) =>
+        one.jobId.includes(":now"),
+      );
+      expect(sent).toMatchObject([{ key: "khl:suspensions:1", cls: 2 }]);
+      // A full page: the extra read still stops after its one page.
+      answer(
+        only(sent),
+        listPage(2000, 25, "2030-01-01"),
+        JAN1 + 21 * 60 * 1000,
+      );
+      expect(
+        jobs().filter(
+          (job) => job.id.includes(":now") && job.id.endsWith(":p2"),
+        ),
+      ).toEqual([]);
+      now(JAN1 + HOUR + 2000);
+      expect(extra()).toHaveLength(2);
+    }));
+
   it("plans no extra fetch for a page already queued", () =>
     withFeed(async ({ run, answer, jobs, sql }) => {
       const p1 = only(await run(JAN1));
       sql.exec(
-        "INSERT INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, updated_at) VALUES ('suspensions:khl:9941:other:p2', NULL, 'suspensions', ?, ?, 5, 'due', 0)",
+        "INSERT INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, updated_at) VALUES ('suspensions:khl:9941:first:p2x', NULL, 'suspensions', ?, ?, 5, 'due', 0)",
         JSON.stringify({
           provider: "khl",
           leagueRef: LEAGUE,
           seasonRef: SEASON,
           leagueTeamRef: "",
           pageNumber: 2,
-          round: "other",
+          round: "first",
         }),
         s(JAN1),
       );
