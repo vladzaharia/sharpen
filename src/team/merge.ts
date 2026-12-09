@@ -1,3 +1,4 @@
+import { counted } from "../copy";
 import { InputError } from "../errors";
 import { repointProfile } from "../profiles";
 import type { Who } from "./games";
@@ -28,7 +29,8 @@ export const DEFAULT_CHOICES: MergeChoices = {
 /**
  * A team-module table keyed by a person. `key` with the person names a row; `unique` with the person
  * must stay unique (defaults to `key`). A row of `from` that collides keeps `to`'s and is recorded:
- * deleted, or for a lineup slot vacated. Position ranks move as one ranking.
+ * deleted, or for a lineup slot vacated. Position ranks move as one ranking. `remap` rewrites a column
+ * that only names the person (`vacated_by`).
  */
 type Spec = {
   table: string;
@@ -39,6 +41,7 @@ type Spec = {
   where?: string;
   collide?: "delete" | "vacate";
   whole?: boolean;
+  remap?: boolean;
 };
 const ROWS: Spec[] = [
   { table: "team_players", column: "person_id", key: ["team_id"] },
@@ -60,17 +63,25 @@ const ROWS: Spec[] = [
     collide: "vacate",
   },
   {
+    table: "roster_slots",
+    column: "vacated_by",
+    key: ["game_id", "slot"],
+    remap: true,
+  },
+  {
     table: "player_league_links",
     column: "person_id",
     key: ["provider", "league_ref"],
   },
+  // The next match run deletes a suggestion for a player who is linked, and computes it again.
   {
     table: "link_suggestions",
     column: "subject_id",
     key: ["kind", "target_ref"],
     where: "kind IN ('player-account','player-league')",
   },
-  { table: "review_flags", column: "subject", key: [], prefix: "person:" },
+  // review_flags (Ignore, Keep) are not moved: they describe the account's old person, who stays as the
+  // tombstone, and they would hide the league player.
   { table: "suspensions", column: "person_id", key: ["id"] },
   { table: "suspension_games", column: "person_id", key: ["game_id"] },
   {
@@ -85,8 +96,67 @@ const ROWS: Spec[] = [
   },
   { table: "ca_alerts", column: "claimed_by", key: ["id"] },
 ];
+/** Every `table.column` a merge rewrites; the guard in the tests checks no person-keyed column is missing. */
+export const MERGED_COLUMNS = [
+  ...ROWS.map((s) => `${s.table}.${s.column}`),
+  "rosters.published_slots",
+];
 
-type Moved = { table: string; key: Row };
+/** The word for what Unlink could not restore, by table, in the order a message lists them. */
+const KINDS = [
+  ["teams", "team", "teams"],
+  ["ranks", "rank change", "rank changes"],
+  ["positions", "position ranking", "position rankings"],
+  ["answers", "answer", "answers"],
+  ["nudges", "nudge", "nudges"],
+  ["lineups", "lineup spot", "lineup spots"],
+  ["links", "league link", "league links"],
+  ["matches", "match", "matches"],
+  ["suspensions", "suspension", "suspensions"],
+  ["approvals", "approval", "approvals"],
+  ["exemptions", "exemption", "exemptions"],
+  ["alerts", "alert", "alerts"],
+] as const;
+const KIND_OF: Record<string, (typeof KINDS)[number][0]> = {
+  team_players: "teams",
+  team_rank_overrides: "ranks",
+  position_ranks: "positions",
+  availability: "answers",
+  availability_log: "answers",
+  nudges: "nudges",
+  roster_slots: "lineups",
+  rosters: "lineups",
+  player_league_links: "links",
+  link_suggestions: "matches",
+  suspensions: "suspensions",
+  suspension_games: "suspensions",
+  league_approvals: "approvals",
+  playoff_exemptions: "exemptions",
+  ca_alerts: "alerts",
+};
+/** "1 answer and 2 lineup spots were not restored." */
+export function notRestoredMessage(lost: Record<string, number>) {
+  const parts = KINDS.filter(([kind]) => lost[kind]).map(([kind, one, many]) =>
+    counted(lost[kind] ?? 0, one, many),
+  );
+  if (!parts.length) return "";
+  const total = Object.values(lost).reduce((sum, n) => sum + n, 0);
+  const list =
+    parts.length > 1
+      ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`
+      : parts[0];
+  return `${list} ${total === 1 ? "was" : "were"} not restored.`;
+}
+
+/** A published lineup is rewritten whole: `originals` are the entries it changed, `opened` the slots left open. */
+type Moved = {
+  table: string;
+  column?: string;
+  key: Row;
+  originals?: Stored[];
+  opened?: string[];
+};
+type Stored = { slot: string; personId: string | null; rankUsed?: unknown };
 type Dropped = { table: string; row: Row; vacated?: true };
 type Fields = {
   name: string;
@@ -112,8 +182,10 @@ const exists = (sql: Sql, table: string) =>
       table,
     )
     .toArray().length > 0;
-const spec = (table: string) => {
-  const found = ROWS.find((s) => s.table === table);
+const spec = (table: string, column?: string) => {
+  const found = ROWS.find(
+    (s) => s.table === table && (!column || s.column === column),
+  );
   if (!found) throw new Error(`No merge rule for ${table}`);
   return found;
 };
@@ -140,6 +212,19 @@ export const teamText = (f: {
   team_name: string | null;
 }) => f.team_override || f.team_name || "";
 
+const RANK_SOURCES = ["self", "ca", "import"];
+/** How a person's ranking ranks: the best source among its rows, lower is better. */
+function ownRank(sql: Sql, s: Spec, personId: string) {
+  const sources = sql
+    .exec<{ source: string }>(
+      `SELECT DISTINCT source FROM ${s.table} WHERE ${s.column} = ?`,
+      personId,
+    )
+    .toArray()
+    .map((row) => RANK_SOURCES.indexOf(row.source));
+  return Math.min(...sources.map((i) => (i < 0 ? RANK_SOURCES.length : i)));
+}
+
 /** Moves `from`'s rows of one table to `to`, recording what moved and what collided. */
 function moveRows(
   sql: Sql,
@@ -157,7 +242,20 @@ function moveRows(
     )
     .toArray();
   if (!rows.length) return;
-  const held =
+  if (s.remap) {
+    for (const row of rows) {
+      const key = match(s.key, row);
+      sql.exec(
+        `UPDATE ${s.table} SET ${s.column} = ? WHERE ${s.column} = ?${key.sql}`,
+        to,
+        from,
+        ...key.values,
+      );
+      moved.push({ table: s.table, column: s.column, key: pick(row, s.key) });
+    }
+    return;
+  }
+  let held =
     s.whole &&
     sql
       .exec(
@@ -165,6 +263,23 @@ function moveRows(
         personValue(s, to),
       )
       .toArray().length > 0;
+  // A whole ranking: the person's own beats a Captain's beats an import; the account holder's wins a tie.
+  if (held && ownRank(sql, s, from) <= ownRank(sql, s, to)) {
+    for (const row of sql
+      .exec<Row>(
+        `SELECT * FROM ${s.table} WHERE ${s.column} = ?${where}`,
+        personValue(s, to),
+      )
+      .toArray()) {
+      sql.exec(
+        `DELETE FROM ${s.table} WHERE ${s.column} = ?${where}${match(s.key, row).sql}`,
+        personValue(s, to),
+        ...match(s.key, row).values,
+      );
+      dropped.push({ table: s.table, row });
+    }
+    held = false;
+  }
   for (const row of rows) {
     const key = match(s.key, row);
     const unique = match(s.unique ?? s.key, row);
@@ -201,6 +316,71 @@ function moveRows(
       dropped.push({ table: s.table, row });
     }
   }
+}
+
+/**
+ * The published lineup names people in JSON, so every game's snapshot is rewritten: the account's person
+ * becomes the player, or the spot is left open where the player already holds one.
+ */
+function rewritePublished(sql: Sql, from: string, to: string, moved: Moved[]) {
+  for (const row of sql
+    .exec<{ game_id: string; published_slots: string }>(
+      "SELECT game_id, published_slots FROM rosters WHERE published_slots IS NOT NULL AND instr(published_slots, ?) > 0",
+      JSON.stringify(from),
+    )
+    .toArray()) {
+    const slots = JSON.parse(row.published_slots) as Stored[];
+    const has = slots.some((slot) => slot.personId === to);
+    const originals: Stored[] = [];
+    const opened: string[] = [];
+    for (const [i, slot] of slots.entries()) {
+      if (slot.personId !== from) continue;
+      originals.push(slot);
+      if (has) {
+        opened.push(slot.slot);
+        slots[i] = { ...slot, personId: null, rankUsed: null };
+      } else slots[i] = { ...slot, personId: to };
+    }
+    if (!originals.length) continue;
+    sql.exec(
+      "UPDATE rosters SET published_slots = ? WHERE game_id = ?",
+      JSON.stringify(slots),
+      row.game_id,
+    );
+    moved.push({
+      table: "rosters",
+      column: "published_slots",
+      key: { game_id: row.game_id },
+      originals,
+      opened,
+    });
+  }
+}
+
+/** Puts back the entries the merge rewrote, where they still stand as the merge left them. Returns how many could not return. */
+function restorePublished(sql: Sql, item: Moved, to: string) {
+  const gameId = item.key.game_id;
+  const row = sql
+    .exec<{ published_slots: string | null }>(
+      "SELECT published_slots FROM rosters WHERE game_id = ?",
+      gameId,
+    )
+    .toArray()[0];
+  if (!row?.published_slots) return item.originals?.length ?? 0;
+  const slots = JSON.parse(row.published_slots) as Stored[];
+  let lost = 0;
+  for (const original of item.originals ?? []) {
+    const i = slots.findIndex((slot) => slot.slot === original.slot);
+    const expected = item.opened?.includes(original.slot) ? null : to;
+    if (i >= 0 && slots[i]?.personId === expected) slots[i] = original;
+    else lost++;
+  }
+  sql.exec(
+    "UPDATE rosters SET published_slots = ? WHERE game_id = ?",
+    JSON.stringify(slots),
+    gameId,
+  );
+  return lost;
 }
 
 /** Whether every row a recorded row refers to is still there. */
@@ -287,6 +467,7 @@ export function linkAccount(
   const dropped: Dropped[] = [];
   for (const s of ROWS)
     if (exists(sql, s.table)) moveRows(sql, s, from, personId, moved, dropped);
+  if (exists(sql, "rosters")) rewritePublished(sql, from, personId, moved);
   const team =
     resolveField(choices.team, teamText(account), teamText(player)) ===
       teamText(account) && teamText(account)
@@ -351,40 +532,78 @@ export function unlinkAccount(
   if (!merge) throw new InputError("That account is not merged.");
   const from = merge.from_person;
   const to = merge.to_person;
+  const lost: Record<string, number> = {};
+  const miss = (table: string, count = 1) => {
+    const kind = KIND_OF[table];
+    if (kind && count) lost[kind] = (lost[kind] ?? 0) + count;
+  };
   sql.exec(
     "UPDATE people SET merged_into = NULL, merged_at = NULL WHERE id = ?",
     from,
   );
+  // What the account did as the player after the merge goes back with the account, so nobody is
+  // asked or sent a second nudge or game-day DM.
+  for (const [table, query] of [
+    [
+      "availability",
+      "UPDATE OR IGNORE availability SET person_id = ? WHERE person_id = ? AND set_by = ? AND first_set_at >= ?",
+    ],
+    [
+      "availability_log",
+      "UPDATE OR IGNORE availability_log SET person_id = ? WHERE person_id = ? AND set_by = ? AND at >= ?",
+    ],
+  ] as const)
+    if (exists(sql, table)) sql.exec(query, from, to, discordId, merge.at);
+  if (exists(sql, "nudges"))
+    sql.exec(
+      "UPDATE OR IGNORE nudges SET person_id = ? WHERE person_id = ? AND at >= ?",
+      from,
+      to,
+      merge.at,
+    );
   for (const item of JSON.parse(merge.moved) as Moved[]) {
     if (!exists(sql, item.table)) continue;
-    const s = spec(item.table);
+    if (item.table === "rosters") {
+      miss(item.table, restorePublished(sql, item, to));
+      continue;
+    }
+    const s = spec(item.table, item.column);
     const where = s.where ? ` AND ${s.where}` : "";
     const key = match(Object.keys(item.key), item.key);
-    sql.exec(
-      `UPDATE OR IGNORE ${s.table} SET ${s.column} = ? WHERE ${s.column} = ?${where}${key.sql}`,
-      personValue(s, from),
-      personValue(s, to),
-      ...key.values,
-    );
+    if (
+      !sql.exec(
+        `UPDATE OR IGNORE ${s.table} SET ${s.column} = ? WHERE ${s.column} = ?${where}${key.sql}`,
+        personValue(s, from),
+        personValue(s, to),
+        ...key.values,
+      ).rowsWritten
+    )
+      miss(item.table);
   }
   for (const item of JSON.parse(merge.dropped) as Dropped[]) {
     if (!exists(sql, item.table)) continue;
     const s = spec(item.table);
     if (item.vacated) {
       const key = match(s.key, item.row);
-      sql.exec(
-        `UPDATE OR IGNORE ${s.table} SET ${s.column} = ? WHERE ${s.column} IS NULL${key.sql}`,
-        personValue(s, from),
-        ...key.values,
-      );
+      if (
+        !sql.exec(
+          `UPDATE OR IGNORE ${s.table} SET ${s.column} = ? WHERE ${s.column} IS NULL${key.sql}`,
+          personValue(s, from),
+          ...key.values,
+        ).rowsWritten
+      )
+        miss(item.table);
       continue;
     }
-    if (!referencesHold(sql, s.table, item.row)) continue;
     const columns = Object.keys(item.row);
-    sql.exec(
-      `INSERT OR IGNORE INTO ${s.table} (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`,
-      ...columns.map((c) => item.row[c] as SqlStorageValue),
-    );
+    if (
+      !referencesHold(sql, s.table, item.row) ||
+      !sql.exec(
+        `INSERT OR IGNORE INTO ${s.table} (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`,
+        ...columns.map((c) => item.row[c] as SqlStorageValue),
+      ).rowsWritten
+    )
+      miss(item.table);
   }
   const prior = JSON.parse(merge.fields) as Fields;
   sql.exec(
@@ -408,11 +627,12 @@ export function unlinkAccount(
   audit(
     sql,
     to,
-    JSON.stringify({ merge: merge.id, from, discordId }),
+    JSON.stringify({ merge: merge.id, from, discordId, notRestored: lost }),
     null,
     actorId,
   );
-  return { personId: from };
+  const message = notRestoredMessage(lost);
+  return { personId: from, notRestored: lost, ...(message ? { message } : {}) };
 }
 
 /** The account merged into each player, for the Players page. */

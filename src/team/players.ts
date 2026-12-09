@@ -591,6 +591,17 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
             name: p.name || p.member || "",
             number: p.number,
             team: teamText(p),
+            // The league player the account is linked to in each league, which Link account would replace.
+            leagueLinks: Object.fromEntries(
+              links
+                .filter((l) => l.person_id === p.id)
+                .map((l) => [
+                  `${l.provider}:${l.league_ref}`,
+                  leaguePlayer(
+                    playerTarget(l.provider, l.league_ref, l.player_ref),
+                  ).name,
+                ]),
+            ),
           }))
           .sort((a, b) =>
             a.name.localeCompare(b.name, "en", { sensitivity: "base" }),

@@ -1509,16 +1509,17 @@ try {
     await page.locator(".toast").first().waitFor({ state: "detached" });
     await screenshot("players-merged");
     await sheet
-      .getByRole("button", { name: "Unlink", exact: true })
-      .last()
+      .getByRole("button", { name: "Undo merge", exact: true })
       .click();
     const unlinkDialog = page.getByRole("dialog", {
-      name: "Unlink Jamie Holt?",
+      name: "Undo merge with Jamie H?",
     });
-    await unlinkDialog.getByText("Restores the earlier profile.").waitFor();
+    await unlinkDialog
+      .getByText("Jamie H gets back their own answers and lineup spots.")
+      .waitFor();
     await screenshot("players-account-unlink");
     await unlinkDialog
-      .getByRole("button", { name: "Unlink", exact: true })
+      .getByRole("button", { name: "Undo merge", exact: true })
       .click();
     assert.deepEqual(writes.at(-1), {
       ...writes.at(-1),
@@ -1531,6 +1532,24 @@ try {
     await sheet.getByRole("combobox", { name: "Link account" }).waitFor();
     await page.keyboard.press("Escape");
     await sheet.waitFor({ state: "detached" });
+    // Link account on a league-only row asks first, naming the link it replaces.
+    await players.getByRole("button", { name: "Sam Ilves" }).first().click();
+    const leagueSheet = page.getByRole("dialog", { name: "Sam Ilves" });
+    await leagueSheet.waitFor();
+    const writesBefore = writes.length;
+    await leagueSheet.getByRole("combobox", { name: "Link account" }).click();
+    await page.getByRole("option", { name: "Rae Holm", exact: true }).click();
+    const linkDialog = page.getByRole("dialog", {
+      name: "Link Rae Holm to Sam Ilves?",
+    });
+    await linkDialog.getByText("Replaces Rae Holm.").waitFor();
+    assert.equal(writes.length, writesBefore);
+    await screenshot("players-link-confirm");
+    await linkDialog.getByRole("button", { name: "Cancel" }).click();
+    await linkDialog.waitFor({ state: "detached" });
+    assert.equal(writes.length, writesBefore);
+    await page.keyboard.press("Escape");
+    await leagueSheet.waitFor({ state: "detached" });
     playersEmpty = true;
     await page.reload();
     await page.getByText("No players.", { exact: true }).waitFor();

@@ -1,5 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
+import {
+  linkAccountReplaces,
+  linkAccountTitle,
+  UNDO_MERGE,
+  UNLINK_LEAGUE,
+  undoMergeBody,
+  undoMergeTitle,
+} from "../../src/copy";
 import type { PlayerRow, playersView, Status } from "../../src/team/players";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent } from "../dashboard";
@@ -517,6 +525,7 @@ function PlayerSheet({
   const [unlinking, setUnlinking] = useState<string | null>(null);
   const [merging, setMerging] = useState<Account | null>(null);
   const [unmerging, setUnmerging] = useState(false);
+  const [linking, setLinking] = useState<Account | null>(null);
   const name = row.name || row.discord?.name || "Player";
   const personId = row.personId;
   const leagueOnly = !personId;
@@ -526,15 +535,11 @@ function PlayerSheet({
     const account = accounts.find((a) => a.discordId === discordId);
     if (!account) return;
     if (personId) setMerging(account);
-    else if (target)
-      run(
-        {
-          action: "player-link",
-          items: [{ personId: account.personId, targetRef: target }],
-        },
-        onClose,
-      );
+    else if (target) setLinking(account);
   };
+  const replaced = linking
+    ? linking.leagueLinks[target?.split(":").slice(0, 2).join(":") ?? ""]
+    : undefined;
   return (
     <Sheet title={name} onClose={onClose} busy={busy}>
       {(row.status || row.suspended) && (
@@ -573,7 +578,7 @@ function PlayerSheet({
                 disabled={busy}
                 onClick={() => setUnlinking(link.ref)}
               >
-                Unlink
+                {UNLINK_LEAGUE}
               </Button>
             )}
           </span>
@@ -588,7 +593,7 @@ function PlayerSheet({
               disabled={busy}
               onClick={() => setUnmerging(true)}
             >
-              Unlink
+              {UNDO_MERGE}
             </Button>
           </span>
         </div>
@@ -800,8 +805,8 @@ function PlayerSheet({
       ) : null}
       {unlinking && (
         <ConfirmDialog
-          title={`Unlink ${name}?`}
-          confirm="Unlink"
+          title={`${UNLINK_LEAGUE} ${name} from the league?`}
+          confirm={UNLINK_LEAGUE}
           tone="danger"
           busy={busy}
           onClose={() => setUnlinking(null)}
@@ -838,10 +843,32 @@ function PlayerSheet({
           }
         />
       )}
+      {linking && target && (
+        <ConfirmDialog
+          title={linkAccountTitle(linking.name || "the account", name)}
+          confirm="Link"
+          busy={busy}
+          onClose={() => setLinking(null)}
+          onConfirm={() =>
+            run(
+              {
+                action: "player-link",
+                items: [{ personId: linking.personId, targetRef: target }],
+              },
+              () => {
+                setLinking(null);
+                onClose();
+              },
+            )
+          }
+        >
+          {replaced && <p>{linkAccountReplaces(replaced)}</p>}
+        </ConfirmDialog>
+      )}
       {unmerging && row.merge && (
         <ConfirmDialog
-          title={`Unlink ${name}?`}
-          confirm="Unlink"
+          title={undoMergeTitle(row.merge.name || "the account")}
+          confirm={UNDO_MERGE}
           tone="danger"
           busy={busy}
           onClose={() => setUnmerging(false)}
@@ -858,7 +885,7 @@ function PlayerSheet({
             )
           }
         >
-          <p>Restores the earlier profile.</p>
+          <p>{undoMergeBody(row.merge.name || "The account")}</p>
         </ConfirmDialog>
       )}
       {moving && (
@@ -940,11 +967,6 @@ function MergeModal({
           onMerge(fields);
         }}
       >
-        {differ.length === 0 && (
-          <p>
-            {account.name || "Discord account"} · {row.name || "Player"}
-          </p>
-        )}
         {differ.map(({ field, label }) => (
           <fieldset className="work-choice" key={field}>
             <legend>{label}</legend>

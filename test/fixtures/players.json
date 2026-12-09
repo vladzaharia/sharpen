@@ -375,49 +375,58 @@
       "personId": "pc",
       "name": "Cara Lind",
       "number": "12",
-      "team": "Blue Team"
+      "team": "Blue Team",
+      "leagueLinks": {}
     },
     {
       "discordId": "100000000000000407",
       "personId": "pj",
       "name": "Jamie H",
       "number": "",
-      "team": "Red Team"
+      "team": "Red Team",
+      "leagueLinks": {}
     },
     {
       "discordId": "100000000000000004",
       "personId": "pa",
       "name": "Jane Doe",
       "number": "17",
-      "team": "Blue Team"
+      "team": "Blue Team",
+      "leagueLinks": {}
     },
     {
       "discordId": "100000000000000406",
       "personId": "pd",
       "name": "Mika Rowan",
       "number": "22",
-      "team": "Red Team"
+      "team": "Red Team",
+      "leagueLinks": {}
     },
     {
       "discordId": "100000000000000405",
       "personId": "pe",
       "name": "Mika Rowan",
       "number": "",
-      "team": ""
+      "team": "",
+      "leagueLinks": {}
     },
     {
       "discordId": "100000000000000404",
       "personId": "pm",
       "name": "Rae Holm",
       "number": "",
-      "team": "Red Team"
+      "team": "Red Team",
+      "leagueLinks": {
+        "khl:990001": "Rae Holm"
+      }
     },
     {
       "discordId": "100000000000000402",
       "personId": "pb",
       "name": "Theodore Brandt",
       "number": "",
-      "team": ""
+      "team": "",
+      "leagueLinks": {}
     }
   ]
 }

@@ -3,7 +3,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Actor } from "../src/settings";
 import type { Who } from "../src/team/games";
-import { applyMergeAction, linkAccount } from "../src/team/merge";
+import {
+  applyMergeAction,
+  linkAccount,
+  MERGED_COLUMNS,
+} from "../src/team/merge";
 import { teamModule } from "../src/team/module";
 import { playersView } from "../src/team/players";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
@@ -314,7 +318,7 @@ describe("merging an account into a player", () => {
       seed(sql);
       const before = snapshot(sql);
       const result = act(sql, manager, merge());
-      expect(result).toMatchObject({ moved: 5, dropped: 6 });
+      expect(result).toMatchObject({ moved: 6, dropped: 5 });
       expect(
         rows(
           sql,
@@ -331,10 +335,16 @@ describe("merging an account into a player", () => {
         { game_id: "g1", person_id: "px", status: "out" },
         { game_id: "g2", person_id: "px", status: "in" },
       ]);
-      // A ranking moves whole: the player already had one.
+      // A ranking moves whole: both are the person's own, so the account holder's wins.
       expect(
-        rows(sql, "SELECT person_id, position FROM position_ranks"),
-      ).toEqual([{ person_id: "px", position: "W" }]);
+        rows(
+          sql,
+          "SELECT person_id, position FROM position_ranks ORDER BY position",
+        ),
+      ).toEqual([
+        { person_id: "px", position: "C" },
+        { person_id: "px", position: "D" },
+      ]);
       // A lineup holds a person once: the account's slot is vacated.
       expect(
         rows(sql, "SELECT slot, person_id FROM roster_slots ORDER BY slot"),
@@ -354,8 +364,9 @@ describe("merging an account into a player", () => {
       expect(rows(sql, "SELECT claimed_by FROM ca_alerts")).toEqual([
         { claimed_by: "px" },
       ]);
+      // A flag on the account's old person does not apply to the player.
       expect(rows(sql, "SELECT subject FROM review_flags")).toEqual([
-        { subject: "person:px" },
+        { subject: "person:pa" },
       ]);
       const [record] = rows(sql, "SELECT * FROM player_merges");
       expect(record).toMatchObject({
@@ -372,7 +383,6 @@ describe("merging an account into a player", () => {
       expect(dropped.map((d) => d.table).sort()).toEqual([
         "availability",
         "link_suggestions",
-        "position_ranks",
         "position_ranks",
         "roster_slots",
         "team_players",
@@ -397,7 +407,10 @@ describe("Unlink", () => {
       const before = snapshot(sql);
       act(sql, manager, merge({ name: "player" }));
       expect(snapshot(sql)).not.toEqual(before);
-      expect(act(sql, manager, unlink)).toEqual({ personId: "pa" });
+      expect(act(sql, manager, unlink)).toEqual({
+        personId: "pa",
+        notRestored: {},
+      });
       expect(snapshot(sql)).toEqual(before);
       expect(rows(sql, "SELECT undone_at FROM player_merges")).toEqual([
         { undone_at: NOW },
@@ -478,6 +491,301 @@ describe("Unlink", () => {
   });
 });
 
+const PUBLISHED = JSON.stringify([
+  { slot: "C1", personId: "pa", rankUsed: 1 },
+  { slot: "W1", personId: "px", rankUsed: 1 },
+  { slot: "D1", personId: null, rankUsed: null },
+]);
+const published = (sql: Sql, gameId: string) =>
+  JSON.parse(
+    String(
+      rows(
+        sql,
+        "SELECT published_slots FROM rosters WHERE game_id = ?",
+        gameId,
+      )[0]?.published_slots,
+    ),
+  ) as { slot: string; personId: string | null; rankUsed: number | null }[];
+
+describe("the published lineup", () => {
+  /** g1: both people in the published lineup. g2: only the account's person, and a slot it vacated. */
+  function publish(sql: Sql) {
+    sql.exec(
+      "UPDATE rosters SET state = 'published', published_slots = ? WHERE game_id = 'g1'",
+      PUBLISHED,
+    );
+    sql.exec("INSERT INTO rosters (game_id, updated_at) VALUES ('g2', 1)");
+    sql.exec(
+      "UPDATE rosters SET state = 'published', published_slots = ? WHERE game_id = 'g2'",
+      JSON.stringify([{ slot: "C1", personId: "pa", rankUsed: 2 }]),
+    );
+    sql.exec(
+      "INSERT INTO roster_slots (game_id, slot, person_id, position, line, vacated_by) VALUES ('g2', 'C1', 'pa', 'C', 1, NULL), ('g2', 'W1', NULL, 'W', 1, 'pa')",
+    );
+  }
+
+  it("names the merged person, opens a duplicate spot, and is restored by Unlink", () =>
+    inServer((sql) => {
+      seed(sql);
+      publish(sql);
+      const before = snapshot(sql);
+      act(sql, manager, merge());
+      expect(published(sql, "g1")).toEqual([
+        { slot: "C1", personId: null, rankUsed: null },
+        { slot: "W1", personId: "px", rankUsed: 1 },
+        { slot: "D1", personId: null, rankUsed: null },
+      ]);
+      expect(published(sql, "g2")).toEqual([
+        { slot: "C1", personId: "px", rankUsed: 2 },
+      ]);
+      expect(
+        rows(
+          sql,
+          "SELECT slot, vacated_by FROM roster_slots WHERE game_id = 'g2' AND vacated_by IS NOT NULL",
+        ),
+      ).toEqual([{ slot: "W1", vacated_by: "px" }]);
+      act(sql, manager, unlink);
+      expect(snapshot(sql)).toEqual(before);
+    }));
+
+  it("restores only the spots still where the merge put them", () =>
+    inServer((sql) => {
+      seed(sql);
+      publish(sql);
+      act(sql, manager, merge());
+      // A lineup published after the merge fills C1 with someone else.
+      sql.exec(
+        "UPDATE rosters SET published_slots = ? WHERE game_id = 'g1'",
+        JSON.stringify([
+          { slot: "C1", personId: "pb", rankUsed: 1 },
+          { slot: "W1", personId: "px", rankUsed: 1 },
+        ]),
+      );
+      const result = act(sql, manager, unlink);
+      expect(published(sql, "g1")[0]).toEqual({
+        slot: "C1",
+        personId: "pb",
+        rankUsed: 1,
+      });
+      expect(published(sql, "g2")).toEqual([
+        { slot: "C1", personId: "pa", rankUsed: 2 },
+      ]);
+      expect(result).toMatchObject({ notRestored: { lineups: 1 } });
+    }));
+});
+
+describe("a whole ranking", () => {
+  const give = (sql: Sql, who: string, position: string, source: string) =>
+    sql.exec(
+      "INSERT INTO position_ranks (person_id, position, rank, source, updated_by, updated_at) VALUES (?, ?, 1, ?, 'test', 1)",
+      who,
+      position,
+      source,
+    );
+  const owner = (sql: Sql, position: string) =>
+    rows(
+      sql,
+      "SELECT person_id FROM position_ranks WHERE position = ?",
+      position,
+    );
+  /** The account's ranking is G and the player's is W. */
+  const run = (account: string, player: string, winner: "G" | "W") =>
+    inServer((sql) => {
+      seed(sql);
+      sql.exec("DELETE FROM position_ranks");
+      give(sql, "pa", "G", account);
+      give(sql, "px", "W", player);
+      const before = snapshot(sql);
+      act(sql, manager, merge());
+      expect(owner(sql, winner)).toEqual([{ person_id: "px" }]);
+      expect(owner(sql, winner === "G" ? "W" : "G")).toEqual([]);
+      act(sql, manager, unlink);
+      expect(snapshot(sql)).toEqual(before);
+    });
+  it("keeps the account's own over an imported one", () =>
+    run("self", "import", "G"));
+  it("keeps the player's own over an imported one", () =>
+    run("import", "self", "W"));
+  it("keeps a Captain's over an imported one", () => run("import", "ca", "W"));
+  it("keeps the player's own over a Captain's", () => run("ca", "self", "W"));
+  it("takes the account holder's when both have the same source", () =>
+    run("ca", "ca", "G"));
+});
+
+describe("Unlink reports what it could not restore", () => {
+  it("counts an answer for a deleted game", () =>
+    inServer((sql) => {
+      seed(sql);
+      act(sql, manager, merge());
+      sql.exec("DELETE FROM roster_slots WHERE game_id = 'g1'");
+      sql.exec("DELETE FROM rosters WHERE game_id = 'g1'");
+      sql.exec("DELETE FROM availability WHERE game_id = 'g1'");
+      sql.exec("DELETE FROM sharpen_offers");
+      sql.exec("DELETE FROM games WHERE id = 'g1'");
+      const result = act(sql, manager, unlink);
+      expect(result).toMatchObject({
+        notRestored: { answers: 1, lineups: 1 },
+        message: "1 answer and 1 lineup spot were not restored.",
+      });
+      expect(
+        rows(sql, "SELECT before FROM team_audit ORDER BY id DESC LIMIT 1"),
+      ).toEqual([
+        {
+          before: expect.stringContaining(
+            '"notRestored":{"answers":1,"lineups":1}',
+          ),
+        },
+      ]);
+    }));
+
+  it("counts a lineup spot someone else took", () =>
+    inServer((sql) => {
+      seed(sql);
+      act(sql, manager, merge());
+      sql.exec("UPDATE roster_slots SET person_id = 'pb' WHERE slot = 'C1'");
+      expect(act(sql, manager, unlink)).toMatchObject({
+        notRestored: { lineups: 1 },
+        message: "1 lineup spot was not restored.",
+      });
+    }));
+
+  it("has no message when everything came back", () =>
+    inServer((sql) => {
+      seed(sql);
+      act(sql, manager, merge());
+      expect(act(sql, manager, unlink)).not.toHaveProperty("message");
+    }));
+
+  it("drops a team the player had before the merge once it is deleted", () =>
+    inServer((sql) => {
+      seed(sql);
+      sql.exec("UPDATE people SET team_id = 'red' WHERE id = 'px'");
+      act(sql, manager, merge());
+      sql.exec("UPDATE people SET team_id = NULL WHERE id = 'px'");
+      sql.exec("DELETE FROM team_players WHERE team_id = 'red'");
+      sql.exec("DELETE FROM teams WHERE id = 'red'");
+      act(sql, manager, unlink);
+      expect(rows(sql, "SELECT team_id FROM people WHERE id = 'px'")).toEqual([
+        { team_id: null },
+      ]);
+    }));
+});
+
+describe("a merge after the account was active", () => {
+  it("sends answers and nudges the account made back with it", () =>
+    inServer((sql) => {
+      seed(sql);
+      act(sql, manager, merge());
+      game(sql, "g3");
+      sql.exec(
+        "INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at) VALUES ('g3', 'px', 'in', 'web', ?, ?, ?)",
+        userId,
+        NOW + 5,
+        NOW + 5,
+      );
+      sql.exec(
+        "INSERT INTO availability_log (game_id, person_id, status, timing, source, set_by, at) VALUES ('g3', 'px', 'in', 'ontime', 'web', ?, ?)",
+        userId,
+        NOW + 5,
+      );
+      sql.exec(
+        "INSERT INTO nudges (game_id, person_id, at, by) VALUES ('g3', 'px', ?, 'auto')",
+        NOW + 6,
+      );
+      // The captain's answer for the league player stays with the player.
+      answer(sql, "g3", "pb", "in");
+      act(sql, manager, unlink);
+      for (const table of ["availability", "availability_log", "nudges"])
+        expect(
+          rows(
+            sql,
+            `SELECT person_id FROM ${table} WHERE game_id = 'g3' AND person_id <> 'pb'`,
+          ),
+        ).toEqual([{ person_id: "pa" }]);
+    }));
+});
+
+describe("every table that names a person", () => {
+  /** Stays where it is, and why. */
+  const STAYS: Record<string, string> = {
+    "profiles.person_id": "the merge repoints the profile itself",
+    "profiles.discord_id": "the account keeps its Discord id",
+    "people.merged_into": "the tombstone's own pointer",
+    "player_merges.from_person": "the merge's own record",
+    "player_merges.to_person": "the merge's own record",
+    "player_merges.discord_id": "the merge's own record",
+    "team_audit.person_id":
+      "the audit trail names the person it was written for",
+    "review_flags.subject":
+      "a flag on the old person does not apply to the player, and returns with the account",
+    "suspensions.replaced_by": "a suspension id",
+    "league_review.subject": "a league player or team reference",
+    "posts.subject": "the game or team a post is about",
+    "team_audit.subject": "the kind of change",
+    "ca_thread_members.user_id": "Discord id",
+    "dm_channels.user_id": "Discord id",
+    "events.user_id": "Discord id: sharpening",
+    "notices.user_id": "Discord id: queued messages",
+    "offer_messages.user_id": "Discord id: sharpening",
+    "offer_tokens.user_id": "Discord id: sharpening",
+    "pending_bookings.user_id": "Discord id: sharpening",
+    "pending_completions.user_id": "Discord id: sharpening",
+    "requests.user_id": "Discord id: sharpening",
+    "reservations.user_id": "Discord id: sharpening",
+    "sharpen_offers.user_id": "Discord id: sharpening",
+    "game_changes.actor_id": "Discord id of who made the change",
+    "ring_adjustments.actor_id": "Discord id of who made the change",
+    "ring_history.actor_id": "Discord id of who made the change",
+    "usage_log.actor_id": "Discord id of who made the change",
+    "team_audit.actor_id": "Discord id of who made the change",
+    "player_merges.actor_id": "Discord id of who made the change",
+  };
+  /** A column of "whoever did it": a Discord id, kept as written. */
+  const ACTOR = /(^|_)by$/;
+  const NAMED =
+    /^(person_id|subject_id|subject|user_id|discord_id|actor_id|claimed_by|vacated_by|from_person|to_person|merged_into)$/;
+
+  it("is moved by a merge or stays with a reason", () =>
+    inServer((sql) => {
+      const found = new Set<string>();
+      for (const { name } of rows(
+        sql,
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'",
+      )) {
+        for (const c of rows(
+          sql,
+          `SELECT name FROM pragma_table_info('${name}')`,
+        ))
+          if (NAMED.test(String(c.name)) || ACTOR.test(String(c.name)))
+            found.add(`${name}.${c.name}`);
+        for (const fk of rows(
+          sql,
+          `SELECT "from" AS col FROM pragma_foreign_key_list('${name}') WHERE "table" = 'people'`,
+        ))
+          found.add(`${name}.${fk.col}`);
+      }
+      const unclassified = [...found]
+        .filter(
+          (column) =>
+            !MERGED_COLUMNS.includes(column) &&
+            !(column in STAYS) &&
+            !(
+              ACTOR.test(column.split(".")[1] ?? "") &&
+              !NAMED.test(column.split(".")[1] ?? "")
+            ),
+        )
+        .sort();
+      expect(unclassified).toEqual([]);
+      // Neither list names a column that is gone.
+      expect(
+        [...MERGED_COLUMNS, ...Object.keys(STAYS)].filter(
+          (column) =>
+            !found.has(column) && column !== "rosters.published_slots",
+        ),
+      ).toEqual([]);
+    }));
+});
+
 const actor = (id: string, roles: string[]): Actor => ({
   id,
   name: "Skater",
@@ -542,7 +850,7 @@ describe("the team action route", () => {
     const payload = { requestId: crypto.randomUUID(), ...merge() };
     const first = await workshop().submitTeam(boss, payload);
     expect(first).toMatchObject({
-      result: { saved: true, moved: 5, dropped: 6 },
+      result: { saved: true, moved: 6, dropped: 5 },
     });
     expect(await workshop().submitTeam(boss, payload)).toEqual(first);
     expect(
