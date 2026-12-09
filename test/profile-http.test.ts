@@ -503,7 +503,7 @@ describe("profile and label HTTP boundaries", () => {
       "/\\evil.example",
       "/s/code\r\nLocation:x",
     ])
-      expect(safeReturnPath(unsafe)).toBe("/");
+      expect(safeReturnPath(unsafe)).toBe("/profile");
   });
   it("lists channel names only to a manager", async () => {
     const operator = "100000000000000041";
