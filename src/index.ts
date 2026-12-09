@@ -30,6 +30,7 @@ import { InputError } from "./model";
 import { CANONICAL_ORIGIN } from "./origin";
 import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
+import { dmGuild } from "./team/dm";
 import { dashboardPage } from "./web-routes";
 
 export { EquipmentPool } from "./equipment";
@@ -71,6 +72,19 @@ async function bodyText(request: Request, limit = 65536): Promise<string> {
     reader.releaseLock();
   }
 }
+const openSharpen = (origin: string) => [
+  {
+    type: 1 as const,
+    components: [
+      {
+        type: 2 as const,
+        style: 5 as const,
+        label: "Open Sharpen",
+        url: origin,
+      },
+    ],
+  },
+];
 async function route(
   request: Request,
   env: Env,
@@ -434,20 +448,33 @@ async function route(
   if (interaction.type === 1) return Response.json({ type: 1 });
   if (interaction.application_id !== env.DISCORD_APPLICATION_ID)
     return new Response("Wrong application", { status: 403 });
+  // A team button in a direct message carries its server: only those reach a Workshop from a DM.
+  const dmServer = dmGuild(interaction);
+  if (dmServer)
+    try {
+      return Response.json(
+        await env.WORKSHOPS.getByName(dmServer).handleDm(
+          interaction,
+          url.origin,
+        ),
+      );
+    } catch {
+      console.error(JSON.stringify({ event: "interaction_failed" }));
+      return Response.json(
+        privateReply(
+          "Couldn’t complete that",
+          openSharpen(url.origin),
+          "Try again",
+        ),
+      );
+    }
   if (
     !isSnowflake(interaction.guild_id) ||
     !isSnowflake(interaction.channel_id) ||
     !interaction.member
   )
     return Response.json(
-      privateReply("Use Sharpen in a server channel", [
-        {
-          type: 1,
-          components: [
-            { type: 2, style: 5, label: "Open Sharpen", url: url.origin },
-          ],
-        },
-      ]),
+      privateReply("Use Sharpen in a server channel", openSharpen(url.origin)),
     );
   try {
     if (

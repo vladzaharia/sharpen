@@ -18,6 +18,14 @@ export interface Interaction {
     roles: string[];
     permissions?: string;
   };
+  /** Set instead of `member` in a direct message. */
+  user?: {
+    id: string;
+    username?: string;
+    global_name?: string | null;
+    avatar?: string | null;
+    bot?: boolean;
+  };
   message?: { id: string; flags?: number };
   data?: {
     name?: string;
@@ -98,6 +106,7 @@ export function isInteraction(value: unknown): value is Interaction {
       (isSnowflake(data.member.user?.id) &&
         Array.isArray(data.member.roles) &&
         data.member.roles.every(isSnowflake))) &&
+    (!data.user || isSnowflake(data.user.id)) &&
     (!data.data || typeof data.data === "object")
   );
 }

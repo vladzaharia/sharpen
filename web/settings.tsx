@@ -1,7 +1,119 @@
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Power } from "lucide-react";
 import { useState } from "react";
+import { counted, TEAMS_UNAVAILABLE_NOTICE } from "../src/copy";
 import type { Choice, Dashboard } from "./client";
-import { Button, Modal, Panel, SelectField } from "./ui";
+import {
+  Button,
+  ConfirmDialog,
+  Modal,
+  Notice,
+  Panel,
+  SelectField,
+  toast,
+} from "./ui";
+import { useWrite } from "./use-write";
+import { useWorkspace } from "./workspace";
+
+/** The Teams switch: Set up, Turn on teams and Turn off, for administrators (design 7.1, 11.2). */
+export function TeamsModule({ data }: { data: Dashboard }) {
+  const { guild } = useWorkspace();
+  const write = useWrite(guild, data.csrf);
+  const [confirming, setConfirming] = useState<"on" | "off">();
+  const status = data.teamModule;
+  const locked = !data.actor.admin || status.broken || write.isPending;
+  const change = (state: "setup" | "on" | "off") =>
+    write.mutate(
+      { action: "module-state", state },
+      {
+        onSuccess: () => {
+          setConfirming(undefined);
+          toast(
+            state === "off"
+              ? "Teams turned off."
+              : state === "on"
+                ? "Teams turned on."
+                : "Teams set up.",
+          );
+        },
+        onError: (error) => {
+          if (state === "setup") toast(error.message, "error");
+        },
+      },
+    );
+  return (
+    <>
+      <div className="record-list panel-grid-row">
+        {status.broken && data.actor.admin && (
+          <Notice tone="error">{TEAMS_UNAVAILABLE_NOTICE}</Notice>
+        )}
+        <div className="record">
+          <div className="record-label">
+            <strong>Teams</strong>
+          </div>
+          {status.state === "off" ? (
+            <Button disabled={locked} onClick={() => change("setup")}>
+              Set up
+            </Button>
+          ) : (
+            <>
+              {status.state === "setup" && (
+                <Button
+                  variant="primary"
+                  disabled={locked || status.withRole === 0}
+                  onClick={() => {
+                    write.reset();
+                    setConfirming("on");
+                  }}
+                >
+                  Turn on teams
+                </Button>
+              )}
+              <Button
+                variant="danger"
+                disabled={locked}
+                onClick={() => {
+                  write.reset();
+                  setConfirming("off");
+                }}
+              >
+                <Power size={17} aria-hidden="true" />
+                Turn off
+              </Button>
+            </>
+          )}
+        </div>
+      </div>
+      {confirming === "on" && (
+        <ConfirmDialog
+          title="Turn on teams?"
+          confirm="Turn on teams"
+          busy={write.isPending}
+          error={write.error}
+          onClose={() => setConfirming(undefined)}
+          onConfirm={() => change("on")}
+        >
+          <p>{counted(status.withRole, "team")}</p>
+          {status.noChannel.map((name) => (
+            <p key={name}>{name}: no channel</p>
+          ))}
+        </ConfirmDialog>
+      )}
+      {confirming === "off" && (
+        <ConfirmDialog
+          title="Turn off teams?"
+          tone="danger"
+          confirm="Turn off"
+          busy={write.isPending}
+          error={write.error}
+          onClose={() => setConfirming(undefined)}
+          onConfirm={() => change("off")}
+        >
+          <p>Scheduled posts stop. Posted messages stay.</p>
+        </ConfirmDialog>
+      )}
+    </>
+  );
+}
 
 const MAX_MANAGERS = 5;
 const ROLES = [

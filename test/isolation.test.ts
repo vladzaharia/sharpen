@@ -96,6 +96,7 @@ describe("failure isolation", () => {
       "module_tick_failed",
       "module_wake_failed",
       "post_render_failed",
+      "module_route_failed",
     );
     await workshop().profileDirectory(admin);
     await runInDurableObject(workshop(), (_instance, state) => {
@@ -135,6 +136,7 @@ describe("failure isolation", () => {
       "module_tick_failed",
       "module_wake_failed",
       "post_render_failed",
+      "module_route_failed",
     );
     await teamRows("team-card");
     posted();
@@ -162,6 +164,7 @@ describe("failure isolation", () => {
       "module_tick_failed",
       "module_wake_failed",
       "post_render_failed",
+      "module_route_failed",
     );
     await teamRows("team-render");
     posted();
@@ -192,6 +195,7 @@ describe("failure isolation", () => {
       "module_tick_failed",
       "module_wake_failed",
       "post_render_failed",
+      "module_route_failed",
     );
     await teamRows("team-gone");
     posted();
@@ -203,7 +207,11 @@ describe("failure isolation", () => {
 
   it("a module whose enabled() throws counts as disabled, is logged once and its posts are skipped", async () => {
     stubState.enabled = false;
-    expectLogs("module_migration_failed", "module_enabled_failed");
+    expectLogs(
+      "module_migration_failed",
+      "module_enabled_failed",
+      "module_route_failed",
+    );
     const errors = vi.spyOn(console, "error");
     await teamRows("team-render");
     posted();
@@ -231,6 +239,7 @@ describe("failure isolation", () => {
       "module_tick_failed",
       "module_wake_failed",
       "post_render_failed",
+      "module_route_failed",
     );
     await teamRows("team-card");
     posted();

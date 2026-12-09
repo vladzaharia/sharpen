@@ -1,4 +1,7 @@
-import type { AllowedMentions, Message } from "../protocol";
+import type { AllowedMentions, Interaction, Message } from "../protocol";
+import type { Actor } from "../settings";
+import { teamModule } from "../team/module";
+import type { Access } from "./access";
 import type { Migration } from "./migrations";
 
 /** A row of `posts`. */
@@ -40,12 +43,16 @@ export interface PostKind {
   repost?(core: Core, post: Post): boolean;
 }
 
-/** The contract grows per package (design 2.3, 13.4): T02b adds wake, tick, mentions and repost; owns, route, profileSection and apps arrive with their packages, each added to the broken stub in test/team-stub.ts. */
+/** The contract grows per package (design 2.3, 13.4): T02b adds wake, tick, mentions and repost, T06 owns and route; profileSection and apps arrive with their packages, each added to the broken stub in test/team-stub.ts. */
 export interface Module {
   id: "sharpening" | "team";
   /** Run after the core list, isolated per module. */
   migrations: Migration[];
   enabled(core: Core): boolean;
+  /** True for the interactions this module answers: its custom id prefix or command name. A throw counts as false. */
+  owns(i: Interaction): boolean;
+  /** Answers an owned interaction inside handle()'s transaction; a throw fails that interaction only. */
+  route(core: Core, i: Interaction, actor: Actor, access: Access): object;
   /** Post kind name to renderer. */
   posts: Record<string, PostKind>;
   /** Epoch ms at which the alarm must run for this module. Isolated: a throw backs off. */
@@ -54,8 +61,8 @@ export interface Module {
   tick(core: Core): Promise<void>;
 }
 
-/** Modules besides sharpening. The team module joins here when it lands. */
-export const MODULES: Module[] = [];
+/** Modules besides sharpening. */
+export const MODULES: Module[] = [teamModule];
 
 export function postKinds(modules: Module[]): Map<string, PostKind> {
   const kinds = new Map<string, PostKind>();
