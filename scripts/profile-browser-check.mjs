@@ -611,7 +611,7 @@ try {
         assert.equal(writes.at(-1).items[0].teamId, team2.id);
         await page.getByRole("button", { name: "Roles of Ice Owls" }).click();
         const rolesDialog = page.getByRole("dialog", {
-          name: "Roles",
+          name: "Ice Owls roles",
           exact: true,
         });
         await rolesDialog.waitFor();
@@ -625,7 +625,7 @@ try {
         assert.equal(writes.at(-1).expected, "s1");
         await page.getByRole("button", { name: "Channel of Ice Owls" }).click();
         const channelDialog = page.getByRole("dialog", {
-          name: "Channel",
+          name: "Ice Owls channel",
           exact: true,
         });
         await channelDialog.waitFor();

@@ -14,26 +14,76 @@ import {
 import { useWrite } from "./use-write";
 import { useWorkspace } from "./workspace";
 
+/** Turn on teams: the button and its confirmation, shared by Settings and the Teams page. */
+export function TurnOnTeams({
+  csrf,
+  withRole,
+  noChannel,
+  disabled,
+}: {
+  csrf: string;
+  withRole: number;
+  noChannel: string[];
+  disabled?: boolean;
+}) {
+  const { guild } = useWorkspace();
+  const write = useWrite(guild, csrf);
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button
+        variant="primary"
+        disabled={disabled || withRole === 0 || write.isPending}
+        onClick={() => {
+          write.reset();
+          setOpen(true);
+        }}
+      >
+        Turn on teams
+      </Button>
+      {open && (
+        <ConfirmDialog
+          title="Turn on teams?"
+          confirm="Turn on teams"
+          busy={write.isPending}
+          error={write.error}
+          onClose={() => setOpen(false)}
+          onConfirm={() =>
+            write.mutate(
+              { action: "module-state", state: "on" },
+              {
+                onSuccess: () => {
+                  setOpen(false);
+                  toast("Teams turned on.");
+                },
+              },
+            )
+          }
+        >
+          <p>{counted(withRole, "team")} with a role</p>
+          {noChannel.map((name) => (
+            <p key={name}>{name} has no channel</p>
+          ))}
+        </ConfirmDialog>
+      )}
+    </>
+  );
+}
+
 /** The Teams switch: Set up, Turn on teams and Turn off, for administrators (design 7.1, 11.2). */
 export function TeamsModule({ data }: { data: Dashboard }) {
   const { guild } = useWorkspace();
   const write = useWrite(guild, data.csrf);
-  const [confirming, setConfirming] = useState<"on" | "off">();
+  const [confirming, setConfirming] = useState<"setup" | "off">();
   const status = data.teamModule;
   const locked = !data.actor.admin || status.broken || write.isPending;
-  const change = (state: "setup" | "on" | "off") =>
+  const change = (state: "setup" | "off") =>
     write.mutate(
       { action: "module-state", state },
       {
         onSuccess: () => {
           setConfirming(undefined);
-          toast(
-            state === "off"
-              ? "Teams turned off."
-              : state === "on"
-                ? "Teams turned on."
-                : "Teams set up.",
-          );
+          toast(state === "off" ? "Teams turned off." : "Teams set up.");
         },
         onError: (error) => {
           if (state === "setup") toast(error.message, "error");
@@ -55,21 +105,18 @@ export function TeamsModule({ data }: { data: Dashboard }) {
               Set up
             </Button>
           ) : (
-            <>
+            <div className="record-actions">
               {status.state === "setup" && (
-                <Button
-                  variant="primary"
-                  disabled={locked || status.withRole === 0}
-                  onClick={() => {
-                    write.reset();
-                    setConfirming("on");
-                  }}
-                >
-                  Turn on teams
-                </Button>
+                <TurnOnTeams
+                  csrf={data.csrf}
+                  withRole={status.withRole}
+                  noChannel={status.noChannel}
+                  disabled={locked}
+                />
               )}
               <Button
-                variant="danger"
+                variant={status.state === "setup" ? "quiet" : "danger"}
+                className={status.state === "setup" ? "is-danger" : ""}
                 disabled={locked}
                 onClick={() => {
                   write.reset();
@@ -79,25 +126,10 @@ export function TeamsModule({ data }: { data: Dashboard }) {
                 <Power size={17} aria-hidden="true" />
                 Turn off
               </Button>
-            </>
+            </div>
           )}
         </div>
       </div>
-      {confirming === "on" && (
-        <ConfirmDialog
-          title="Turn on teams?"
-          confirm="Turn on teams"
-          busy={write.isPending}
-          error={write.error}
-          onClose={() => setConfirming(undefined)}
-          onConfirm={() => change("on")}
-        >
-          <p>{counted(status.withRole, "team")}</p>
-          {status.noChannel.map((name) => (
-            <p key={name}>{name}: no channel</p>
-          ))}
-        </ConfirmDialog>
-      )}
       {confirming === "off" && (
         <ConfirmDialog
           title="Turn off teams?"

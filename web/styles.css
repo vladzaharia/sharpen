@@ -1070,6 +1070,12 @@
     margin: 0;
     font-weight: var(--weight-regular);
   }
+  @media (max-width: 850px) {
+    /* Below the app bar, so a receipt never hides the server name or Menu. */
+    .toast-viewport {
+      inset-block-start: calc(max(0.5rem, env(safe-area-inset-top)) + 3.5rem);
+    }
+  }
   @media (min-width: 851px) {
     .toast-viewport {
       inset-block-start: 1rem;
@@ -2419,6 +2425,9 @@
     margin-inline: auto;
     padding-inline: 1rem;
   }
+  .policy .legal-links {
+    padding-inline: 0;
+  }
 }
 
 /* profile: shell, access cards, launch, profile view */
@@ -2564,11 +2573,7 @@
     }
   }
   @media (max-width: 600px) {
-    .heading-action {
-      inline-size: var(--control-height);
-      padding-inline: 0;
-    }
-    .heading-action > span {
+    .heading-action > svg {
       display: none;
     }
     .page-heading > h1 {
@@ -2771,24 +2776,20 @@
   .link-chip {
     display: inline-flex;
     align-items: center;
-    gap: 0.3rem;
     max-inline-size: 100%;
-    padding: 0.1rem 0.45rem;
-    border: 1px solid var(--line);
-    border-radius: calc(var(--radius-control) - 0.15rem);
-    background: var(--raised);
     overflow-wrap: anywhere;
   }
   .link-chip--suggested {
-    border-style: dashed;
-    border-color: var(--line-strong);
+    padding: 0.1rem 0.45rem;
+    border: 1px dashed var(--line-strong);
+    border-radius: calc(var(--radius-control) - 0.15rem);
     background: transparent;
     color: var(--muted);
+    min-block-size: 0;
+    margin-inline-start: 0;
   }
   .link-chip--deleted {
-    background: transparent;
     color: var(--muted);
-    text-decoration: line-through;
   }
   .link-suggestion {
     display: inline-flex;
@@ -2796,20 +2797,21 @@
     align-items: center;
     gap: 0.35rem;
   }
-  .link-suggestion-actions {
-    display: inline-flex;
-  }
-  .link-suggestion-actions > .icon-button {
-    inline-size: 2.2rem;
+  .record-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-sm);
   }
   .note {
     color: var(--muted);
     font-size: var(--text-sm);
   }
   .problem-cell {
-    display: grid;
-    justify-items: start;
-    gap: 0.35rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
   }
   .table-scroll td .link-value,
   .table-scroll td .link-empty {
@@ -2874,7 +2876,6 @@
     .table-scroll--wide td .link-value,
     .table-scroll--wide td .problem-cell {
       justify-content: flex-end;
-      justify-items: end;
     }
     .table-scroll--wide td .link-value {
       margin-inline: 0;

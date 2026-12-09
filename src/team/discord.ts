@@ -118,7 +118,9 @@ function teamCommand(core: Core, actor: Actor) {
     return privateMessage(richMessage("Not on a team", [], rows));
   const [only] = teams;
   if (teams.length === 1 && only)
-    return privateMessage(richMessage(teamTitle(only), ["No games yet"], rows));
+    return privateMessage(
+      richMessage(escapeMarkdown(only.name), ["No games yet"], rows),
+    );
   return privateMessage(
     richMessage(
       "Your teams",

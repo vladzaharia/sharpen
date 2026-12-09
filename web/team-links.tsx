@@ -18,12 +18,12 @@ export type Link = Teams["links"][number];
 export type Suggestion = Teams["suggestions"][number];
 
 const REASONS: Record<string, string> = {
-  name: "Name",
-  number: "Number",
-  role: "Role",
-  "role-access": "Role access",
+  name: "Same name",
+  number: "Same number",
+  role: "Same role",
+  "role-access": "Only this team can see it",
   "same-team": "Same team",
-  "last-season": "Last season",
+  "last-season": "Linked last season",
 };
 export const reasons = (evidence: string[]) =>
   evidence.map((item) => REASONS[item] ?? item).join(", ");
@@ -112,17 +112,23 @@ export function RolesDialog({
   data,
   team,
   link,
+  preselect,
   onClose,
 }: {
   data: Teams;
   team: Team;
   link: Link;
+  preselect?: string;
   onClose: () => void;
 }) {
   const current = link.roles
     .filter((role) => !roleGone(data, role))
     .map((role) => role.id);
-  const [chosen, setChosen] = useState<string[]>(current);
+  const [chosen, setChosen] = useState<string[]>(
+    preselect && !current.includes(preselect)
+      ? [...current, preselect]
+      : current,
+  );
   const [query, setQuery] = useState("");
   const { write, run } = useLinkWrite(data.csrf, onClose);
   const suggested = new Map(
@@ -131,18 +137,18 @@ export function RolesDialog({
       .map((item) => [item.targetRef, item.evidence]),
   );
   const order = (id: string) =>
-    data.rankRoleIds.includes(id)
-      ? 4
-      : current.includes(id)
-        ? 0
-        : suggested.has(id)
-          ? 1
-          : holders(data, team, id)
-            ? 3
-            : 2;
+    current.includes(id)
+      ? 0
+      : suggested.has(id)
+        ? 1
+        : holders(data, team, id)
+          ? 3
+          : 2;
   const options = data.roles
-    .filter((role) =>
-      role.name.toLowerCase().includes(query.trim().toLowerCase()),
+    .filter(
+      (role) =>
+        !data.rankRoleIds.includes(role.id) &&
+        role.name.toLowerCase().includes(query.trim().toLowerCase()),
     )
     .sort((a, b) => order(a.id) - order(b.id) || a.name.localeCompare(b.name));
   const taken = chosen.flatMap((id) => {
@@ -169,7 +175,7 @@ export function RolesDialog({
   const busy = write.isPending;
   return (
     <Modal
-      title="Roles"
+      title={`${team.name} roles`}
       onClose={onClose}
       busy={busy}
       footer={
@@ -219,14 +225,13 @@ export function RolesDialog({
       <div className="option-list">
         {options.map((role) => {
           const holder = holders(data, team, role.id);
-          const rank = data.rankRoleIds.includes(role.id);
           const evidence = suggested.get(role.id);
           return (
             <label className="option-row" key={role.id}>
               <input
                 type="checkbox"
                 checked={chosen.includes(role.id)}
-                disabled={rank || busy}
+                disabled={busy}
                 onChange={(event) =>
                   setChosen(
                     event.target.checked
@@ -242,10 +247,31 @@ export function RolesDialog({
                 />
                 @{role.name}
               </span>
-              {holder && <Badge tone="warning">{holder.name}</Badge>}
-              {(rank || evidence) && (
+              {evidence && (
+                <Button
+                  variant="quiet"
+                  disabled={busy}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    void run(
+                      {
+                        action: "team-suggestion-dismiss",
+                        kind: "team-role",
+                        teamId: team.id,
+                        targetRef: role.id,
+                      },
+                      "Suggestion dismissed.",
+                    );
+                  }}
+                >
+                  Dismiss
+                </Button>
+              )}
+              {(holder || evidence) && (
                 <span className="note">
-                  {rank ? "Rank" : evidence && reasons(evidence)}
+                  {[holder?.name, evidence ? reasons(evidence) : ""]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </span>
               )}
             </label>
@@ -278,16 +304,18 @@ export function ChannelDialog({
   data,
   team,
   link,
+  preselect,
   onClose,
   retry,
 }: {
   data: Teams;
   team: Team;
   link: Link;
+  preselect?: string;
   onClose: () => void;
   retry: () => void;
 }) {
-  const [chosen, setChosen] = useState(link.channelId ?? "");
+  const [chosen, setChosen] = useState(preselect ?? link.channelId ?? "");
   const [query, setQuery] = useState("");
   const [confirming, setConfirming] = useState<"clear" | "move">();
   const { write, run } = useLinkWrite(data.csrf, onClose);
@@ -373,7 +401,7 @@ export function ChannelDialog({
     );
   return (
     <Modal
-      title="Channel"
+      title={`${team.name} channel`}
       onClose={onClose}
       busy={busy}
       footer={
@@ -419,6 +447,26 @@ export function ChannelDialog({
                     onChange={() => setChosen(channel.id)}
                   />
                   <span className="option-name">#{channel.name}</span>
+                  {suggested.has(channel.id) && (
+                    <Button
+                      variant="quiet"
+                      disabled={busy}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        void run(
+                          {
+                            action: "team-suggestion-dismiss",
+                            kind: "team-channel",
+                            teamId: team.id,
+                            targetRef: channel.id,
+                          },
+                          "Suggestion dismissed.",
+                        );
+                      }}
+                    >
+                      Dismiss
+                    </Button>
+                  )}
                   {channel.state === "public" && (
                     <Badge tone="warning">Public</Badge>
                   )}
@@ -439,12 +487,6 @@ export function ChannelDialog({
           </div>
           {other && (
             <Notice tone="warning">{other.name} keeps no channel.</Notice>
-          )}
-          {selected?.state === "public" && (
-            <Notice tone="warning">Visible to everyone.</Notice>
-          )}
-          {selected?.state === "no-access" && (
-            <Notice tone="warning">The bot can’t post there.</Notice>
           )}
         </>
       ) : (

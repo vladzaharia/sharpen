@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { Check, CheckCheck, Plus, Shield, X } from "lucide-react";
+import { CheckCheck, Plus, Shield } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import type { Team } from "../src/profiles";
 import {
@@ -13,12 +13,12 @@ import {
   workspaceKey,
 } from "./client";
 import { QueryContent } from "./dashboard";
+import { TurnOnTeams } from "./settings";
 import {
   AcceptDialog,
   ChannelDialog,
   channelName,
   RolesDialog,
-  reasons,
   roleGone,
   roleName,
   type Suggestion,
@@ -31,10 +31,10 @@ import {
   Button,
   ConfirmDialog,
   Empty,
+  Failure,
   Field,
   Form,
   formData,
-  IconButton,
   Modal,
   Notice,
   Options,
@@ -94,31 +94,20 @@ export function TeamsPage() {
 
 type Dialog =
   | { kind: "edit"; team?: Team }
-  | { kind: "roles" | "channel"; team: Team }
+  | { kind: "roles" | "channel"; team: Team; preselect?: string }
   | { kind: "accept" };
 
-function Chips({
-  data,
-  team,
-  link,
-}: {
-  data: Teams;
-  team: Team;
-  link: TeamLink;
-}) {
+function Chips({ data, link }: { data: Teams; link: TeamLink }) {
   return (
     <>
       {link.roles.map((role) =>
         roleGone(data, role) ? (
-          <span className="link-cell" key={role.id}>
-            <span className="link-chip link-chip--deleted">
-              @{roleName(data, role.id) ?? "Role"}
-            </span>
-            <Badge tone="warning">Deleted</Badge>
+          <span className="link-chip link-chip--deleted" key={role.id}>
+            Deleted role
           </span>
         ) : (
           <span className="link-chip" key={role.id}>
-            @{roleName(data, role.id) ?? team.name}
+            @{roleName(data, role.id)}
           </span>
         ),
       )}
@@ -130,50 +119,49 @@ function SuggestionCell({
   data,
   suggestion,
   text,
+  label,
+  onOpen,
 }: {
   data: Teams;
   suggestion: Suggestion;
   text: string;
+  label: string;
+  onOpen: () => void;
 }) {
   const { act, busy } = useLinkAction(data);
-  const key = {
-    kind: suggestion.kind,
-    teamId: suggestion.teamId,
-    targetRef: suggestion.targetRef,
-  };
   return (
     <span className="link-suggestion">
-      <span className="link-chip link-chip--suggested">{text}</span>
-      <span className="note">{reasons(suggestion.evidence)}</span>
-      <span className="link-suggestion-actions">
-        <IconButton
-          label={`Accept ${text}`}
-          variant="quiet"
-          disabled={busy || !data.manager}
-          onClick={() =>
-            void act(
-              {
-                action: "team-suggestions-accept",
-                items: [key],
-                strongOnly: false,
-              },
-              "Link saved.",
-            )
-          }
-        >
-          <Check size={17} aria-hidden />
-        </IconButton>
-        <IconButton
-          label={`Dismiss ${text}`}
-          variant="quiet"
-          disabled={busy || !data.manager}
-          onClick={() =>
-            void act({ action: "team-suggestion-dismiss", ...key })
-          }
-        >
-          <X size={17} aria-hidden />
-        </IconButton>
-      </span>
+      <button
+        type="button"
+        className="link-value link-chip link-chip--suggested"
+        aria-label={label}
+        onClick={onOpen}
+      >
+        {text}
+      </button>
+      <Button
+        variant="quiet"
+        aria-label={`Accept ${text}`}
+        disabled={busy}
+        onClick={() =>
+          void act(
+            {
+              action: "team-suggestions-accept",
+              items: [
+                {
+                  kind: suggestion.kind,
+                  teamId: suggestion.teamId,
+                  targetRef: suggestion.targetRef,
+                },
+              ],
+              strongOnly: false,
+            },
+            "Link saved.",
+          )
+        }
+      >
+        Accept
+      </Button>
     </span>
   );
 }
@@ -239,6 +227,7 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
       )
     : [];
   const close = () => setDialog(undefined);
+  const anyProblem = data.teams.some((team) => teamProblem(data, linkOf(team)));
   const withRole = data.teams.filter((team) => team.role_ids.length > 0).length;
   const rank = (id: string) => {
     const name = roleName(data, id);
@@ -257,13 +246,12 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
             onClick={() => setDialog({ kind: "accept" })}
           >
             <CheckCheck size={17} aria-hidden />{" "}
-            <span>Accept suggestions ({strong.length})</span>
+            <span>Accept all ({strong.length})</span>
           </Button>
         )}
         <Button
           className="heading-action"
           variant="primary"
-          aria-label="Add team"
           onClick={() => setDialog({ kind: "edit" })}
         >
           <Plus size={17} aria-hidden /> <span>Add team</span>
@@ -285,37 +273,37 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                 {ranks.length ? "Change" : "Map roles"}
               </Link>
             </div>
+            {data.teams.length > 0 && (
+              <div className="record">
+                <div className="record-label">
+                  <strong>Teams</strong>
+                  <span>
+                    {withRole} of {data.teams.length} with a role
+                  </span>
+                </div>
+              </div>
+            )}
             <div className="record">
               <div className="record-label">
-                <strong>Teams</strong>
-                <span>
-                  {withRole} of {data.teams.length} with a role
-                </span>
+                <strong>Turn on</strong>
               </div>
-              <Button
-                disabled={data.teams.length === 0}
-                onClick={() =>
-                  document
-                    .getElementById("teams-table")
-                    ?.scrollIntoView({ block: "start" })
-                }
-              >
-                Review
-              </Button>
+              <TurnOnTeams
+                csrf={data.csrf}
+                withRole={withRole}
+                noChannel={data.teams
+                  .filter(
+                    (team) =>
+                      team.role_ids.length > 0 && !linkOf(team).channelId,
+                  )
+                  .map((team) => team.name)}
+              />
             </div>
           </div>
         </Panel>
       )}
-      {data.teams.length === 0 && (
-        <Empty
-          action={
-            <Button onClick={() => setDialog({ kind: "edit" })}>
-              Add team
-            </Button>
-          }
-        >
-          No teams.
-        </Empty>
+      {data.teams.length === 0 && <Empty>No teams.</Empty>}
+      {!data.channels && data.teams.length > 0 && (
+        <Failure error={new Error("Unable to load channels.")} retry={retry} />
       )}
       {data.teams.length > 0 && (
         <Panel className="teams-panel">
@@ -323,7 +311,12 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
             <Table
               label="Teams"
               wide
-              headers={["Team", "Roles", "Channel", "Problem"]}
+              headers={[
+                "Team",
+                "Roles",
+                "Channel",
+                ...(anyProblem ? ["Problem"] : []),
+              ]}
               rows={data.teams.map((team) => {
                 const link = linkOf(team);
                 const problem = teamProblem(data, link);
@@ -357,12 +350,22 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                       <TeamLogo id={team.logo_emoji_id} size={32} />
                       {team.name}
                     </button>,
-                    link.roles.length === 0 && roleSuggestion ? (
+                    data.manager &&
+                    link.roles.length === 0 &&
+                    roleSuggestion ? (
                       <SuggestionCell
                         key="roles"
                         data={data}
                         suggestion={roleSuggestion}
                         text={`@${roleName(data, roleSuggestion.targetRef)}`}
+                        label={`Roles of ${team.name}`}
+                        onOpen={() =>
+                          setDialog({
+                            kind: "roles",
+                            team,
+                            preselect: roleSuggestion.targetRef,
+                          })
+                        }
                       />
                     ) : (
                       <LinkCell
@@ -372,7 +375,7 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                         onOpen={() => setDialog({ kind: "roles", team })}
                       >
                         {link.roles.length ? (
-                          <Chips data={data} team={team} link={link} />
+                          <Chips data={data} link={link} />
                         ) : (
                           <span className="link-empty">
                             {data.manager ? "Link" : "None"}
@@ -380,12 +383,20 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                         )}
                       </LinkCell>
                     ),
-                    !link.channelId && channelSuggestion ? (
+                    data.manager && !link.channelId && channelSuggestion ? (
                       <SuggestionCell
                         key="channel"
                         data={data}
                         suggestion={channelSuggestion}
                         text={`#${channelName(data, channelSuggestion.targetRef)}`}
+                        label={`Channel of ${team.name}`}
+                        onOpen={() =>
+                          setDialog({
+                            kind: "channel",
+                            team,
+                            preselect: channelSuggestion.targetRef,
+                          })
+                        }
                       />
                     ) : (
                       <LinkCell
@@ -395,11 +406,13 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                         onOpen={() => setDialog({ kind: "channel", team })}
                       >
                         {link.channelId ? (
-                          channel || !data.channels ? (
-                            <span>{channel ? `#${channel}` : "Channel"}</span>
+                          !data.channels ? (
+                            <span className="link-empty">Unavailable</span>
+                          ) : channel ? (
+                            <span>#{channel}</span>
                           ) : (
                             <span className="link-chip link-chip--deleted">
-                              Channel
+                              Deleted channel
                             </span>
                           )
                         ) : (
@@ -409,28 +422,34 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                         )}
                       </LinkCell>
                     ),
-                    problem ? (
-                      <span className="problem-cell" key="problem">
-                        <Badge
-                          tone={problem === "Can't post" ? "error" : "warning"}
-                        >
-                          {problem}
-                        </Badge>
-                        {problem === "Can't post" && data.manager && (
-                          <Button
-                            disabled={busy}
-                            onClick={() =>
-                              void act({
-                                action: "team-link-check",
-                                teamId: team.id,
-                              })
-                            }
-                          >
-                            Check again
-                          </Button>
-                        )}
-                      </span>
-                    ) : null,
+                    ...(!anyProblem
+                      ? []
+                      : [
+                          problem ? (
+                            <span className="problem-cell" key="problem">
+                              <Badge
+                                tone={
+                                  problem === "Can't post" ? "error" : "warning"
+                                }
+                              >
+                                {problem}
+                              </Badge>
+                              {problem === "Can't post" && data.manager && (
+                                <Button
+                                  disabled={busy}
+                                  onClick={() =>
+                                    void act({
+                                      action: "team-link-check",
+                                      teamId: team.id,
+                                    })
+                                  }
+                                >
+                                  Check again
+                                </Button>
+                              )}
+                            </span>
+                          ) : null,
+                        ]),
                   ],
                 };
               })}
@@ -454,6 +473,7 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
           data={data}
           team={dialog.team}
           link={linkOf(dialog.team)}
+          preselect={dialog.preselect}
           onClose={close}
         />
       )}
@@ -462,6 +482,7 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
           data={data}
           team={dialog.team}
           link={linkOf(dialog.team)}
+          preselect={dialog.preselect}
           onClose={close}
           retry={retry}
         />
@@ -582,13 +603,12 @@ function TeamEditor({
     }
   }
   async function save(event: FormEvent<HTMLFormElement>) {
-    const values = formData(event);
+    formData(event);
     try {
       await write.mutateAsync({
         action: "team-save",
         id: team?.id,
         name,
-        roleId: values.get("roleId") || null,
         logoEmojiId: logo?.id,
         logoEmojiName: logo?.name,
         labelColor: color,
@@ -655,14 +675,6 @@ function TeamEditor({
               onChange={(e) => setName(e.target.value)}
               maxLength={80}
               required
-            />
-          </Field>
-          <Field label="Discord role">
-            <Options
-              name="roleId"
-              options={data.roles}
-              empty="None"
-              defaultValue={team?.role_ids[0] ?? ""}
             />
           </Field>
         </div>
