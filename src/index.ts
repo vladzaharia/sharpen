@@ -10,8 +10,11 @@ import {
   activityLogin,
   authenticate,
   authRoute,
+  forgetServers,
   loginSession,
   managedServers,
+  signIns,
+  tooManyRequests,
   validCsrf,
   validOrigin,
 } from "./auth";
@@ -35,6 +38,7 @@ const security = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
   "Permissions-Policy": "camera=(self), microphone=(), geolocation=()",
+  "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
   "Cache-Control": "no-store",
 };
 async function bodyText(request: Request, limit = 65536): Promise<string> {
@@ -200,6 +204,7 @@ async function route(
           { error: "Invalid request origin or CSRF token." },
           { status: 403 },
         );
+      await signIns(env).revokeSession(session.key, session.expires);
       return Response.json(
         { signedOut: true },
         {
@@ -217,8 +222,10 @@ async function route(
           { error: "Sign in with Discord." },
           { status: 401 },
         );
+      const servers = await managedServers(session, env);
+      if (!servers) return tooManyRequests();
       return Response.json({
-        servers: await managedServers(session, env),
+        servers,
         installUrl: `https://discord.com/oauth2/authorize?client_id=${env.DISCORD_APPLICATION_ID}&scope=bot%20applications.commands&permissions=2251799813704704`,
       });
     }
@@ -231,15 +238,29 @@ async function route(
         { status: 503 },
       );
     }
-    if (!auth)
+    if (auth === null)
       return Response.json({ error: "Sign in with Discord." }, { status: 401 });
+    if (!auth)
+      return Response.json(
+        { error: "Discord server access required." },
+        { status: 403 },
+      );
     const guildId = auth.guildId;
     const workshop = env.WORKSHOPS.getByName(guildId);
-    if (!(await workshop.authorized(auth.actor)))
+    const operator = await workshop.authorized(auth.actor);
+    const operatorRequired = async () => {
+      await forgetServers(auth.session, env);
       return Response.json(
         { error: "Operator access required." },
         { status: 403 },
       );
+    };
+    // Organizers without operator access may only schedule; mutate applies that gate.
+    if (
+      !operator &&
+      (request.method !== "POST" || url.pathname !== "/api/action")
+    )
+      return operatorRequired();
     if (request.method === "GET" && url.pathname === "/api/dashboard") {
       const dashboard = await workshop.dashboard(auth.actor, guildId);
       const [channels, roles] = await Promise.all([
@@ -290,6 +311,7 @@ async function route(
     }
     if (!payload || typeof payload !== "object" || Array.isArray(payload))
       return Response.json({ error: "Invalid request." }, { status: 400 });
+    if (!operator && payload.action !== "schedule") return operatorRequired();
     if (payload.action === "equipment-pool")
       return Response.json(
         await connectEquipment(

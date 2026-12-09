@@ -21,6 +21,11 @@ function unbase64(value: string): Uint8Array<ArrayBuffer> {
 export function randomToken(): string {
   return base64url(crypto.getRandomValues(new Uint8Array(32)));
 }
+export function hex(bytes: Uint8Array): string {
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join(
+    "",
+  );
+}
 async function hmac(secret: string) {
   return crypto.subtle.importKey(
     "raw",
@@ -81,19 +86,105 @@ export interface LoginSession {
   expires: number;
   audience?: "activity";
 }
-export async function loginSession(request: Request, env: Env) {
+export type SignedIn = LoginSession & { key: string };
+export type ServerList = {
+  id: string;
+  name: string;
+  icon: string | null;
+  manager: boolean;
+}[];
+const SERVER_LIST_MS = 30_000;
+const LISTING_WINDOW_MS = 60_000;
+const LISTINGS_PER_WINDOW = 10;
+// Signed sessions are stateless, so sign-out records the token's hash until it
+// expires. The same store keeps each session's server list for a few seconds:
+// authorization never reads that list, every server-scoped request rechecks
+// Discord, and a fresh denial or a sign-out drops the session's lists.
+export class SignIns {
+  constructor(private readonly sql: SqlStorage) {
+    sql.exec(
+      `CREATE TABLE IF NOT EXISTS sign_ins (key TEXT PRIMARY KEY, value TEXT NOT NULL, expires_at INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS sign_ins_expiry ON sign_ins (expires_at)`,
+    );
+  }
+  private row(key: string) {
+    return this.sql
+      .exec<{ value: string; expires_at: number }>(
+        "SELECT value, expires_at FROM sign_ins WHERE key=? AND expires_at > ?",
+        key,
+        Date.now(),
+      )
+      .toArray()[0];
+  }
+  private put(key: string, value: string, expiresAt: number) {
+    this.sql.exec("DELETE FROM sign_ins WHERE expires_at <= ?", Date.now());
+    this.sql.exec(
+      "INSERT OR REPLACE INTO sign_ins VALUES (?, ?, ?)",
+      key,
+      value,
+      expiresAt,
+    );
+  }
+  revoked(session: string) {
+    return Boolean(this.row(`revoked:${session}`));
+  }
+  revoke(session: string, expires: number) {
+    this.forget(session);
+    this.put(`revoked:${session}`, "", expires);
+  }
+  // Returns a fresh cached list, or claims one uncached lookup from the window.
+  servers(session: string, scope: string) {
+    const cached = this.row(`servers:${session}:${scope}`);
+    if (cached) return { servers: JSON.parse(cached.value) as ServerList };
+    const window = this.row(`rate:${session}`);
+    const count = Number(window?.value ?? 0);
+    if (count >= LISTINGS_PER_WINDOW) return { limited: true };
+    this.put(
+      `rate:${session}`,
+      String(count + 1),
+      window?.expires_at ?? Date.now() + LISTING_WINDOW_MS,
+    );
+    return {};
+  }
+  remember(session: string, scope: string, servers: ServerList) {
+    this.put(
+      `servers:${session}:${scope}`,
+      JSON.stringify(servers),
+      Date.now() + SERVER_LIST_MS,
+    );
+  }
+  forget(session: string) {
+    this.sql.exec(
+      "DELETE FROM sign_ins WHERE key >= ? AND key < ?",
+      `servers:${session}:`,
+      `servers:${session};`,
+    );
+  }
+}
+export const signIns = (env: Env) =>
+  env.WORKSHOPS.getByName("session-directory");
+export async function loginSession(
+  request: Request,
+  env: Env,
+): Promise<SignedIn | null> {
   const bearer = request.headers
     .get("Authorization")
     ?.match(/^Bearer (\S+)$/)?.[1];
-  const session = await readCookie<LoginSession>(
-    bearer || cookie(request, "sharpen_session"),
-    env.SESSION_SECRET,
+  const token = bearer || cookie(request, "sharpen_session");
+  const session = await readCookie<LoginSession>(token, env.SESSION_SECRET);
+  if (
+    !token ||
+    !session ||
+    !isSnowflake(session.id) ||
+    (bearer ? session.audience !== "activity" : session.audience)
+  )
+    return null;
+  const key = hex(
+    new Uint8Array(
+      await crypto.subtle.digest("SHA-256", encoder.encode(token)),
+    ),
   );
-  return session &&
-    isSnowflake(session.id) &&
-    (bearer ? session.audience === "activity" : !session.audience)
-    ? session
-    : null;
+  return (await signIns(env).sessionRevoked(key)) ? null : { ...session, key };
 }
 export function validOrigin(request: Request, env: Env): boolean {
   const origin = request.headers.get("Origin");
@@ -206,6 +297,8 @@ export async function guildActor(
     const member = await discordRequest<{
       roles: string[];
       nick?: string;
+      pending?: boolean;
+      communication_disabled_until?: string | null;
       user: {
         username: string;
         global_name?: string;
@@ -218,7 +311,14 @@ export async function guildActor(
       undefined,
       env.DISCORD_BOT_TOKEN,
     );
-    if (!member || member.user.bot) return null;
+    // Discord blocks timed-out members and those yet to pass membership screening.
+    if (
+      !member ||
+      member.user.bot ||
+      member.pending ||
+      Date.parse(member.communication_disabled_until ?? "") > Date.now()
+    )
+      return null;
     const [roles, guild] = await guildDetails(guildId, env);
     if (!roles || !guild) return null;
     const permissions =
@@ -252,11 +352,30 @@ export async function guildActor(
     throw error;
   }
 }
+// Returns null when the session has used up its uncached lookups for the minute.
+// With a session key the list is cached briefly and lookups are rate limited:
+// null means the session is over its limit.
 export async function managedServers(
-  session: Pick<LoginSession, "id">,
+  session: Pick<SignedIn, "id" | "key">,
+  env: Env,
+  includeMembers?: boolean,
+): Promise<ServerList | null>;
+export async function managedServers(
+  session: { id: string },
+  env: Env,
+  includeMembers?: boolean,
+): Promise<ServerList>;
+export async function managedServers(
+  session: { id: string; key?: string },
   env: Env,
   includeMembers = false,
-) {
+): Promise<ServerList | null> {
+  const scope = includeMembers ? "members" : "operators";
+  if (session.key) {
+    const cached = await signIns(env).sessionServers(session.key, scope);
+    if (cached.servers) return cached.servers;
+    if (cached.limited) return null;
+  }
   const installed: { id: string; name: string; icon?: string | null }[] = [];
   let after = "";
   while (true) {
@@ -275,12 +394,7 @@ export async function managedServers(
     if (!next || next === after) break;
     after = next;
   }
-  const result: {
-    id: string;
-    name: string;
-    icon: string | null;
-    manager: boolean;
-  }[] = [];
+  const result: ServerList = [];
   for (let offset = 0; offset < installed.length; offset += 4) {
     const checked = await Promise.all(
       installed.slice(offset, offset + 4).map(async (guild) => {
@@ -304,19 +418,38 @@ export async function managedServers(
           manager: guild.manager,
         });
   }
-  return result.sort((a, b) => a.name.localeCompare(b.name));
+  result.sort((a, b) => a.name.localeCompare(b.name));
+  if (session.key)
+    await signIns(env).rememberSessionServers(session.key, scope, result);
+  return result;
 }
+export const tooManyRequests = () =>
+  Response.json(
+    { error: "Too many requests. Try again in a minute." },
+    { status: 429, headers: { "Retry-After": "60" } },
+  );
+export async function forgetServers(session: Pick<SignedIn, "key">, env: Env) {
+  await signIns(env).forgetSessionServers(session.key);
+}
+// null: not signed in. false: signed in without access to the server.
 export async function authenticate(
   request: Request,
   env: Env,
-): Promise<{ actor: Actor; csrf: string; guildId: string } | null> {
+): Promise<
+  | { actor: Actor; csrf: string; guildId: string; session: SignedIn }
+  | false
+  | null
+> {
   const session = await loginSession(request, env);
+  if (!session) return null;
   const guildId =
     request.headers.get("X-Sharpen-Guild") || env.DISCORD_GUILD_ID;
-  if (!session || !isSnowflake(guildId)) return null;
   // Check current membership and permissions on every request, including after a role is revoked.
-  const actor = await guildActor(session, guildId, env);
-  return actor ? { actor, csrf: session.csrf, guildId } : null;
+  const actor =
+    isSnowflake(guildId) && (await guildActor(session, guildId, env));
+  if (actor) return { actor, csrf: session.csrf, guildId, session };
+  await forgetServers(session, env);
+  return false;
 }
 export async function authRoute(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);

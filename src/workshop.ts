@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { guildActor } from "./auth";
+import { guildActor, type ServerList, SignIns } from "./auth";
 import { DiscordError, discordRequest } from "./discord";
 import {
   historyMessage,
@@ -3010,6 +3010,26 @@ export class Workshop extends DurableObject<Env> {
   async authorized(actor: Actor): Promise<boolean> {
     return isOperator(actor, this.settings());
   }
+  // Session directory instance only: see SignIns.
+  async sessionRevoked(key: string) {
+    return new SignIns(this.ctx.storage.sql).revoked(key);
+  }
+  async revokeSession(key: string, expires: number) {
+    new SignIns(this.ctx.storage.sql).revoke(key, expires);
+  }
+  async sessionServers(key: string, scope: string) {
+    return new SignIns(this.ctx.storage.sql).servers(key, scope);
+  }
+  async rememberSessionServers(
+    key: string,
+    scope: string,
+    servers: ServerList,
+  ) {
+    new SignIns(this.ctx.storage.sql).remember(key, scope, servers);
+  }
+  async forgetSessionServers(key: string) {
+    new SignIns(this.ctx.storage.sql).forget(key);
+  }
 
   async dashboard(actor: Actor, guildId?: string) {
     this.operator(actor);
@@ -3126,7 +3146,11 @@ export class Workshop extends DurableObject<Env> {
     guildId: string,
     payload: Record<string, unknown>,
   ) {
-    this.operator(actor);
+    // Scheduling uses the /sharpen organizer gate; everything else needs an operator.
+    const { organizerRoleId } = this.settings();
+    if (payload.action !== "schedule" || !organizerRoleId) this.operator(actor);
+    else if (!isAdmin(actor) && !actor.roles.includes(organizerRoleId))
+      throw new InputError("Only the organizer role can create sessions.");
     await this.syncEquipment(guildId);
     if (
       typeof payload.requestId !== "string" ||
