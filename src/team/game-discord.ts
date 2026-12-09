@@ -30,13 +30,13 @@ import {
   GAME_SQL,
   gameName,
   positionsRow,
-  profileRow,
   rankRoles,
   teamLogo,
   versus,
 } from "./card";
 import type { TeamContext, TeamHandler } from "./discord";
 import { personOf, readRanking } from "./positions";
+import { dmRows } from "./dm";
 import { cardPostId } from "./posts";
 import { effectiveRank } from "./ranks";
 
@@ -119,7 +119,7 @@ function confirmation(
   );
 }
 
-const refuse = (title: string) => privateReply(title, [profileRow()]);
+const refuse = (title: string) => privateReply(title, dmRows());
 
 type Standing = { personId: string; who: Answerer };
 /** The person behind the account and how they rank on teams; null for someone with no profile. */
