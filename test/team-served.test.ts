@@ -1312,29 +1312,42 @@ describe("the suspensions job", () => {
 });
 
 describe("Teams off", () => {
-  it("counts nothing and plans no suspensions job", async () => {
+  it("counts nothing more and plans no suspensions job", async () => {
     await workshop().bootstrap(guildId);
+    const rows = () =>
+      runInDurableObject(workshop(), (_, state) =>
+        state.storage.sql
+          .exec(
+            "SELECT game_id, state FROM suspension_games UNION ALL SELECT id, kind FROM league_jobs WHERE kind = 'suspensions'",
+          )
+          .toArray(),
+      );
     await runInDurableObject(workshop(), (_, state) => {
       const sql = state.storage.sql;
-      turnTeamsOff(state.storage);
       sql.exec("INSERT OR IGNORE INTO teams (id, name) VALUES ('t9', 'Owls')");
       sql.exec(
         "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES ('t9', 'khl', '9941', '2143', '11260', 'm', 0)",
       );
+      sql.exec("INSERT OR IGNORE INTO people (id, name) VALUES ('p9', 'Pat')");
+      sql.exec(
+        "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES ('t9', ?, 'test', 0)",
+        BLUE_ROLE,
+      );
+      sql.exec(
+        "INSERT INTO profiles (discord_id, person_id, roles) VALUES ('100000000000009', 'p9', ?)",
+        JSON.stringify([BLUE_ROLE]),
+      );
       addGame(sql, "t9", "g77", 2, { confirmed: true });
+      enter(sql, "t9", "p9", 1, 2);
     });
-    await runInDurableObject(workshop(), (_, state) =>
-      state.storage.setAlarm(Date.now()),
-    );
+    const counted = await rows();
+    expect(counted).toEqual([{ game_id: "g77", state: "served" }]);
+    await runInDurableObject(workshop(), (_, state) => {
+      turnTeamsOff(state.storage);
+      addGame(state.storage.sql, "t9", "g78", 3, { confirmed: true });
+      state.storage.setAlarm(Date.now());
+    });
     await runDurableObjectAlarm(workshop());
-    expect(
-      await runInDurableObject(workshop(), (_, state) =>
-        state.storage.sql
-          .exec(
-            "SELECT id FROM league_jobs WHERE kind = 'suspensions' UNION ALL SELECT game_id FROM suspension_games",
-          )
-          .toArray(),
-      ),
-    ).toEqual([]);
+    expect(await rows()).toEqual(counted);
   });
 });
