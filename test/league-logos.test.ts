@@ -35,7 +35,6 @@ afterAll(() => restore());
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
 /** Tuesday 1 January 2030, 12:00 league time. */
 const NOW = Date.UTC(2030, 0, 1, 20);
 const s = (ms: number) => Math.floor(ms / 1000);

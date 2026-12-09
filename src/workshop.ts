@@ -180,8 +180,8 @@ import {
   syncNowStatus,
   uploadFile,
 } from "./team/league/jobs";
-import { leagueView } from "./team/league/page";
 import { leagueLogoStates, retryLogo } from "./team/league/logos";
+import { leagueView } from "./team/league/page";
 import type { FeedResponse } from "./team/league/provider";
 import { decideReview } from "./team/league/sync";
 import { teamMessages } from "./team/messages";

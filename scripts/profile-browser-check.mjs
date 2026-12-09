@@ -529,7 +529,7 @@ try {
       emojiId: "100000000000000007",
       emojiName: "team_ice_owls",
     };
-    let leagueState = "no-link";
+    let logoLeagueState = "no-link";
     let signedIn = true;
     let operator = true;
     const friday = profile.reservations[0].session_id;
@@ -850,7 +850,7 @@ try {
             emojis: [{ id: team.logo_emoji_id, name: team.logo_emoji_name }],
             teamModule: tilesOn,
             logos: { [team.id]: logoState },
-            leagueLogos: { [team.id]: leagueState },
+            leagueLogos: { [team.id]: logoLeagueState },
             manager: true,
             rankRoleIds: ["100000000000000502"],
             links: [
@@ -1174,7 +1174,7 @@ try {
           ["ready", null],
         ]) {
           await page.keyboard.press("Escape");
-          leagueState = state;
+          logoLeagueState = state;
           await page.reload();
           await page.getByRole("button", { name: "Edit Ice Owls" }).click();
           await tileDialog.locator(".logo-tiles").waitFor();
@@ -1185,7 +1185,7 @@ try {
           );
           if (label)
             assert.equal(
-              await tileDialog.locator(".logo-tile .badge").innerText(),
+              await tileDialog.locator(".logo-tile .badge").textContent(),
               label,
             );
           assert.equal(

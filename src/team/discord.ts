@@ -10,17 +10,17 @@ import type { Actor } from "../settings";
 import { rankRoles } from "./card";
 import { DM_ID, refusalRows } from "./dm";
 import { DM_GAME_HANDLERS, GAME_HANDLERS, nextGame } from "./game-discord";
+import { alertSync } from "./league/discord";
 import { ANSWER_FOR, MANAGE_HANDLERS } from "./manage-discord";
 import { personOf } from "./positions";
-import { alertSync } from "./league/discord";
 import {
   dmRanks,
   dmRanksSubmit,
   meRanks,
   meRanksSubmit,
 } from "./positions-discord";
-import { dmReminders, dmRemindersSubmit } from "./reminders";
 import { effectiveRank } from "./ranks";
+import { dmReminders, dmRemindersSubmit } from "./reminders";
 import { rulesAutocomplete, rulesCommand, rulesMore } from "./rules/discord";
 import { DEFAULT_TEAM_SETTINGS, type TeamState } from "./settings";
 

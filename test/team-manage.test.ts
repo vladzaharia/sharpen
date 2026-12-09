@@ -2,7 +2,7 @@ import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { teamModule } from "../src/team/module";
 import { gameSettings } from "../src/team/settings";
-import { channelId, interaction, userId, workshop } from "./helpers";
+import { channelId, guildId, interaction, userId, workshop } from "./helpers";
 import { useTeamModule } from "./team-stub";
 
 // The real team module in both modes; broken mode's stub steps aside for this file.
@@ -68,6 +68,7 @@ async function seed() {
     );
   });
   await runInDurableObject(workshop(), (_, state) => {
+    state.storage.kv.put("guild-id", guildId);
     const stored = state.storage.kv.get<Record<string, unknown>>("settings");
     state.storage.kv.put("settings", {
       ...stored,
@@ -251,14 +252,45 @@ describe("Nudge Now", () => {
       "Nobody to nudge",
     );
     expect(await nudges()).toHaveLength(2);
-    // The cooldown is stored: it holds for the next request and ends 12 hours after the nudge.
+    // The cooldown is stored, and a player is nudged once per start time: 13 hours on, still nobody.
     await inServer((sql) =>
       sql.exec("UPDATE nudges SET at = at - ?", 13 * 3600),
     );
     expect(text(await send(click(`tm:game:${id}:nudge-send`)))).toContain(
-      "Nudged 2 players",
+      "Nobody to nudge",
     );
-    expect(await nudges()).toHaveLength(4);
+    expect(await nudges()).toHaveLength(2);
+  });
+
+  it("a game-day DM does not start the nudge cooldown", async () => {
+    await seed();
+    const id = await game();
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO nudges (game_id, person_id, at, by) VALUES (?, 'pl', ?, 'gameday')",
+        id,
+        nowSeconds() - 60,
+      ),
+    );
+    const sent = text(await send(click(`tm:game:${id}:nudge-send`)));
+    expect(sent).toContain("Nudged 2 players");
+  });
+
+  it("keeps the tabs in one order whichever is active", async () => {
+    await seed();
+    const id = await game();
+    const order = (body: string) =>
+      [...body.matchAll(/"custom_id":"tm:game:\w+:(answers|game)"/g)].map(
+        (m) => m[1],
+      );
+    expect(order(text(await send(click(`tm:game:${id}:answers`))))).toEqual([
+      "answers",
+      "game",
+    ]);
+    expect(order(text(await send(click(`tm:game:${id}:game`))))).toEqual([
+      "answers",
+      "game",
+    ]);
   });
 
   it("nudges only the people picked, and not players who answered", async () => {

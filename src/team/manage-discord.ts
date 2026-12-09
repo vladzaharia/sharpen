@@ -30,8 +30,7 @@ import {
 import type { TeamContext, TeamHandler } from "./discord";
 import { refusalRows } from "./dm";
 import { standing } from "./game-discord";
-import { lastNudges, NUDGE_COOLDOWN, nudgeable, recordNudges } from "./nudge";
-import { enqueueNudgeDms } from "./nudge-notice";
+import { lastNudges, NUDGE_COOLDOWN, nudgeable, queueNudge } from "./nudges";
 import { cardPostId } from "./posts";
 import { gameSettings, saveGameSettings } from "./settings";
 
@@ -131,8 +130,9 @@ const header = (core: TeamContext["core"], game: CardGame) => {
 const tabs = (gameId: string, active: Tab): MessageRows[number] => ({
   type: 1,
   components: [
-    button(gameId, "answers", "Answers", active === "answers" ? 1 : 2),
-    button(gameId, "game", "Game", active === "game" ? 1 : 2),
+    // Fixed order; the layout moves primary buttons first, so the open tab is disabled instead.
+    { ...button(gameId, "answers", "Answers"), disabled: active === "answers" },
+    { ...button(gameId, "game", "Game"), disabled: active === "game" },
   ],
 });
 
@@ -402,7 +402,7 @@ const pickNudges: TeamHandler = (context) => {
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-/** Send Nudge: records it, enforces the cooldown per player, and hands the people to the notice seam. */
+/** Send Nudge: records it, enforces the cooldown per player, and queues the DMs through `queueNudge`. */
 const sendNudge: TeamHandler = (context) => {
   const { core, i, actor, target } = context;
   const sql = core.storage.sql;
@@ -423,21 +423,12 @@ const sendNudge: TeamHandler = (context) => {
         .filter(
           (id) => !last.has(id) || now - (last.get(id) ?? 0) >= NUDGE_COOLDOWN,
         );
-    const result = recordNudges(sql, now, {
-      gameId: game.id,
-      teamId: game.team_id,
-      personIds: picked,
-      by: seat.personId,
-    });
-    if (result.sent.length)
-      enqueueNudgeDms(core, game.id, result.sent, seat.personId);
+    const queued = queueNudge(core, game.id, seat.personId, picked, now);
     core.storage.kv.delete(key);
     return update(
       answersTab(context, game, now, {
         notice: `${textEmoji("reminder")} ${
-          result.sent.length
-            ? `Nudged ${plural(result.sent.length, "player")}`
-            : "Nobody to nudge"
+          queued ? `Nudged ${plural(queued, "player")}` : "Nobody to nudge"
         }`,
       }),
     );

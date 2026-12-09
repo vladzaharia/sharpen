@@ -33,6 +33,39 @@ export const nudgeNoticeId = (
 export const gameDayNoticeId = (gameId: string, userId: string) =>
   `game:${gameId}:gameday:${userId}`;
 
+/** A player is nudged again at most every 12 hours, whoever sends it (design 8.6). */
+export const NUDGE_COOLDOWN = 12 * 60 * 60;
+
+/** When each person was last nudged for a game, in seconds; game-day DMs are not nudges. */
+export function lastNudges(sql: Sql, gameId: string): Map<string, number> {
+  return new Map(
+    sql
+      .exec<{ person_id: string; at: number }>(
+        "SELECT person_id, MAX(at) AS at FROM nudges WHERE game_id = ? AND by != ? GROUP BY person_id",
+        gameId,
+        GAME_DAY,
+      )
+      .toArray()
+      .map((row) => [row.person_id, row.at]),
+  );
+}
+
+/** The team's people a nudge can reach: no reply or Maybe, with a Discord account. */
+export function nudgeable(sql: Sql, gameId: string, teamId: string): string[] {
+  const answered = new Map(
+    answersFor(sql, gameId).map((row) => [row.person_id, row.status]),
+  );
+  const accounts = new Set(
+    sql
+      .exec<{ person_id: string }>("SELECT person_id FROM profiles")
+      .toArray()
+      .map((row) => row.person_id),
+  );
+  return teamMemberIds(sql, teamId).filter(
+    (id) => accounts.has(id) && (answered.get(id) ?? "maybe") === "maybe",
+  );
+}
+
 const guildOf = (core: Core) => core.storage.kv.get<string>("guild-id");
 
 const live = (game: Game, now: number) =>
