@@ -1,6 +1,7 @@
 import type { Access } from "../core/access";
 import { InputError } from "../errors";
 import { withdrawGameOffers } from "./offer-store";
+import { cardOpensAt } from "./posts";
 import type { Rank } from "./ranks";
 import { gameSettings } from "./settings";
 import { localInstant, quietAdjust } from "./timing";
@@ -619,23 +620,7 @@ export function gamePosts(
           error: null,
         });
     };
-    const previous = sql
-      .exec<{ ends_at: number }>(
-        "SELECT MAX(ends_at) AS ends_at FROM games WHERE team_id = ? AND ends_at <= ? AND id != ? AND archived_at IS NULL AND status != 'cancelled'",
-        game.team_id,
-        game.starts_at,
-        game.id,
-      )
-      .toArray()[0]?.ends_at;
-    planned(
-      "whos-in",
-      "Who's in",
-      Math.max(
-        game.starts_at - settings.open_days * 86400,
-        previous ?? 0,
-        game.created_at,
-      ),
-    );
+    planned("whos-in", "Who's in", cardOpensAt(sql, game, time));
     if (settings.gameday !== "off") {
       const day = game.local_date;
       const noon =

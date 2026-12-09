@@ -1,6 +1,7 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Core } from "../src/core/module";
+import { type GameRow, gamePosts } from "../src/team/games";
 import { teamModule } from "../src/team/module";
 import { cardPostId, nextPlanning, planGamePosts } from "../src/team/posts";
 import { gameSettings } from "../src/team/settings";
@@ -105,7 +106,49 @@ const plan = (now = nowSeconds()) =>
 const openDays = () =>
   inServer((_, sql) => gameSettings(sql, "t1").open_days * DAY);
 
+/** What the Game page and the Messages panel list as the card's time. */
+const listedAt = (id: string) =>
+  inServer((_, sql) => {
+    const row = sql.exec<GameRow>("SELECT * FROM games WHERE id = ?", id).one();
+    const post = gamePosts(sql, row, {
+      timeZone: "America/Los_Angeles",
+      team: { quietStart: "22:00", quietEnd: "08:00" },
+    }).find((p) => p.key === "whos-in");
+    return post?.at;
+  });
+
 describe("game card planner", () => {
+  it("the planner, the Game page and the Messages panel give the same open time, quiet hours included", async () => {
+    await seed();
+    const lead = await openDays();
+    // The card opens at 23:00 in Los Angeles: inside quiet hours.
+    const opens = utc("2030-01-05T07:00:00Z");
+    const id = await game(opens + lead);
+    const listed = await listedAt(id);
+    await plan(opens - DAY);
+    const planned = (await posts())[0]?.publish_at ?? 0;
+    expect(planned).toBe(utc("2030-01-05T16:00:00Z") * 1000);
+    expect(listed).toBe(planned / 1000);
+  });
+
+  it("an archived previous game moves the open time on both surfaces alike", async () => {
+    await seed();
+    const lead = await openDays();
+    const opens = utc("2030-01-05T20:00:00Z");
+    await inServer((_, sql) =>
+      sql.exec(
+        "INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, archived_at, created_at, updated_at) VALUES ('old', 't1', ?, ?, 'America/Los_Angeles', '2030-01-01', '12:00', 'Wolves', 'manual', 'scheduled', 1, 0, 0)",
+        opens + 3600 - 7200,
+        opens + 3600,
+      ),
+    );
+    const id = await game(opens + lead);
+    const listed = await listedAt(id);
+    await plan(opens - DAY);
+    const planned = (await posts())[0]?.publish_at ?? 0;
+    expect(listed).toBe(planned / 1000);
+  });
+
   it("run twice posts once", async () => {
     await seed();
     const id = await game(nowSeconds() + DAY);

@@ -12,8 +12,8 @@ import {
   it,
   vi,
 } from "vitest";
-import { postNonce } from "../src/core/delivery";
-import type { Module, PostKind } from "../src/core/module";
+import { postNonce, runModuleStep } from "../src/core/delivery";
+import type { Core, Module, PostKind } from "../src/core/module";
 import { noMentions } from "../src/protocol";
 import { creation, due, nextId, registeredHandle, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
@@ -21,7 +21,7 @@ import { useTeamModule } from "./team-stub";
 
 // A working team module whose hooks the tests steer; in broken mode the throwing stub steps aside for this file.
 const control = {
-  tick: vi.fn<() => Promise<void>>(),
+  tick: vi.fn<(core: Core) => Promise<void>>(),
   wake: vi.fn<() => number[]>(),
   phase: "a",
   repost: false,
@@ -45,7 +45,7 @@ const working: Module = {
   route: () => ({}),
   posts: { "test-card": kind },
   wake: () => control.wake(),
-  tick: () => control.tick(),
+  tick: (core) => control.tick(core),
 };
 let restore = () => {};
 beforeAll(() => {
@@ -203,6 +203,32 @@ describe("module tick and wake", () => {
     const tick = await backoff("tick");
     expect(tick?.until).toBeGreaterThan(Date.now());
     expect(await alarmAt()).toBeGreaterThanOrEqual(tick?.until ?? Infinity);
+  });
+
+  it("a permanently failing step with an overdue wake yields a bounded number of alarms in an hour", async () => {
+    expectLogs("module_tick_failed");
+    discord();
+    let runs = 0;
+    control.tick.mockImplementation((core) =>
+      runModuleStep(core.storage, "team", "tick:offers", async () => {
+        runs++;
+        throw new Error("boom");
+      }),
+    );
+    // The step's work is always overdue, as an unplanned card or an expired offer is.
+    control.wake.mockImplementation(() => [Date.now() - 1000]);
+    const end = Date.now() + 3_600_000;
+    let alarms = 0;
+    while (Date.now() < end && alarms < 100) {
+      await run();
+      alarms++;
+      const next = await alarmAt();
+      if (next === null || next > end) break;
+      vi.setSystemTime(Math.max(next, Date.now() + 1));
+    }
+    expect(alarms).toBeLessThan(15);
+    expect(runs).toBeLessThan(10);
+    expect(runs).toBeGreaterThan(1);
   });
 
   it("a throwing tick survives a restart still backed off", async () => {

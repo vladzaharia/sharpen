@@ -12,7 +12,8 @@ import {
   it,
   vi,
 } from "vitest";
-import { OFFER_SWEEP_KEY, offerCounts } from "../src/core/offers";
+import { OFFER_SWEEP_KEY, OFFERS_LIVE, offerCounts } from "../src/core/offers";
+import { escapeMarkdown } from "../src/discord-layout";
 import { Profiles } from "../src/profiles";
 import { DEFAULT_SETTINGS, validateSettings } from "../src/settings";
 import { type Answerer, answer } from "../src/team/availability";
@@ -21,6 +22,8 @@ import { teamModule } from "../src/team/module";
 import {
   answerWithOffer,
   declineOffer,
+  offerGeneration,
+  offerMessage,
   offerTick,
   offerWakes,
 } from "../src/team/offer-store";
@@ -35,7 +38,7 @@ import {
   registerPlayer,
   workshop,
 } from "./helpers";
-import { outbound } from "./setup";
+import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -146,10 +149,16 @@ const inside = <T>(run: (storage: DurableObjectStorage) => T) =>
   );
 const say = (s: Setup, player: string, status: "in" | "out" | "maybe") =>
   inside((storage) =>
-    answerWithOffer(storage, as(s.people[player] ?? ""), seconds(), {
-      gameId: s.gameId,
-      status,
-    }),
+    answerWithOffer(
+      storage,
+      as(s.people[player] ?? ""),
+      seconds(),
+      {
+        gameId: s.gameId,
+        status,
+      },
+      true,
+    ),
   );
 const rawIn = (s: Setup, player: string) =>
   inside((storage) =>
@@ -175,7 +184,7 @@ const offers = () =>
   );
 const counts = (sessionId: string) =>
   inside((storage) => offerCounts(storage.sql, sessionId));
-const tick = () => inside((storage) => offerTick(storage, Date.now()));
+const tick = () => inside((storage) => offerTick(storage, Date.now(), true));
 const ledger = () =>
   inside((storage) => ({
     reservations: storage.sql
@@ -242,7 +251,9 @@ describe("offer at the In answer", () => {
     expect(
       await inside((storage) => storage.kv.get(OFFER_SWEEP_KEY)),
     ).toBeUndefined();
-    expect(await inside((storage) => offerWakes(storage))).toEqual([]);
+    expect(
+      await inside((storage) => offerWakes(storage, Date.now(), true)),
+    ).toEqual([]);
   });
 
   it("an Out answer withdraws the offer and asks for a sweep", async () => {
@@ -444,7 +455,9 @@ describe("the sweep", () => {
     expect(await offers()).toEqual([]);
     // The session is at 02:00 UTC on Jan 9; the sweep window opens 24 hours before.
     const opens = Date.UTC(2030, 0, 8, 2);
-    expect(await inside((storage) => offerWakes(storage))).toContain(opens);
+    expect(
+      await inside((storage) => offerWakes(storage, Date.now(), true)),
+    ).toContain(opens);
     vi.setSystemTime(opens);
     await tick();
     await tick();
@@ -477,9 +490,9 @@ describe("the sweep", () => {
     vi.setSystemTime(Date.UTC(2030, 0, 8, 7)); // 23:00 PST
     await tick();
     expect(await offers()).toEqual([]);
-    expect(await inside((storage) => offerWakes(storage))).toContain(
-      Date.UTC(2030, 0, 8, 16),
-    );
+    expect(
+      await inside((storage) => offerWakes(storage, Date.now(), true)),
+    ).toContain(Date.UTC(2030, 0, 8, 16));
     vi.setSystemTime(Date.UTC(2030, 0, 8, 16));
     await tick();
     expect(await offers()).toHaveLength(1);
@@ -568,5 +581,141 @@ describe("offer settings", () => {
         previous,
       ),
     ).toThrow("Offer before session: choose 6–72.");
+  });
+});
+
+describe("review fixes", () => {
+  it("offers stay dormant by default: no offer, no wake, no tick work", async () => {
+    expect(OFFERS_LIVE).toBe(false);
+    const s = await setup();
+    const result = await inside((storage) =>
+      answerWithOffer(
+        storage,
+        as(s.people[s.players[0] ?? ""] ?? ""),
+        seconds(),
+        {
+          gameId: s.gameId,
+          status: "in",
+        },
+      ),
+    );
+    expect(result.changed).toBe(true);
+    expect(result.offer).toBeNull();
+    await inside((storage) => offerTick(storage, Date.now()));
+    expect(await offers()).toEqual([]);
+    expect(await offerNotices()).toEqual([]);
+    expect(await inside((storage) => offerWakes(storage))).toEqual([]);
+  });
+
+  it("an error in the offer step keeps the In answer and logs it", async () => {
+    expectLogs("offer_step_failed");
+    const s = await setup({ players: 2 });
+    // A bad stored value breaks the offer step's read of the team, not the answer.
+    await inside((storage) =>
+      storage.sql.exec(
+        "UPDATE profiles SET roles = 'not json' WHERE discord_id = ?",
+        s.players[1],
+      ),
+    );
+    const result = await say(s, s.players[0] ?? "", "in");
+    expect(result.changed).toBe(true);
+    expect(result.offer).toBeNull();
+    expect(await offers()).toEqual([]);
+    const saved = await inside((storage) =>
+      storage.sql
+        .exec<{ status: string }>(
+          "SELECT status FROM availability WHERE game_id = ?",
+          s.gameId,
+        )
+        .toArray(),
+    );
+    expect(saved).toEqual([{ status: "in" }]);
+  });
+
+  it("a withdrawal in the same second as the last sweep still starts the next sweep", async () => {
+    const s = await setup({ players: 1 });
+    vi.setSystemTime(START + 200);
+    await startSweeps();
+    vi.setSystemTime(START + 500);
+    await inside((storage) => {
+      const game = storage.sql
+        .exec<{ team_id: string }>(
+          "SELECT team_id FROM games WHERE id = ?",
+          s.gameId,
+        )
+        .one();
+      storage.sql.exec(
+        "INSERT INTO sharpen_offers (session_id, user_id, team_id, game_id, score, via, shown_at, expires_at, outcome, decided_at) VALUES (?, ?, ?, ?, 1, 'dm', 1, ?, 'withdrawn', ?)",
+        s.sessionId,
+        s.players[0],
+        game.team_id,
+        s.gameId,
+        seconds() + 3600,
+        seconds(),
+      );
+    });
+    expect(
+      await inside((storage) => offerWakes(storage, Date.now(), true)),
+    ).toContain(Date.now());
+  });
+
+  it("editing a session so it ends after the game withdraws the game's offers", async () => {
+    const s = await setup({ gameTime: "18:30" });
+    await say(s, s.players[0] ?? "", "in");
+    expect((await offers())[0]?.outcome).toBeNull();
+    await workshop().mutate(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "session-edit",
+      sessionId: s.sessionId,
+      description: "Game night",
+      date: "2030-01-08",
+      time: "18:00",
+      slots: 20,
+    });
+    expect((await offers())[0]?.outcome).toBe("withdrawn");
+  });
+
+  it("escapes the session name in the offer DM", () => {
+    const text = JSON.stringify(
+      offerMessage(
+        { guildId: "1" },
+        { id: "x", description: "Fast*_night", startsAt: 1 } as never,
+        1,
+        null,
+      ),
+    );
+    expect(text).toContain(
+      JSON.stringify(escapeMarkdown("Fast*_night")).slice(1, -1),
+    );
+    expect(text).not.toContain("**Fast*_night**");
+  });
+
+  it("a re-offer after a withdrawal has its own message nonce generation", async () => {
+    const s = await setup({ players: 1 });
+    const id = `offer:${s.sessionId}:${s.players[0]}`;
+    const generation = () => inside((storage) => offerGeneration(storage, id));
+    expect(await generation()).toBe(0);
+    await say(s, s.players[0] ?? "", "in");
+    const first = await generation();
+    expect(first).toBe(seconds());
+    await say(s, s.players[0] ?? "", "out");
+    vi.setSystemTime(Date.now() + 60_000);
+    await say(s, s.players[0] ?? "", "in");
+    expect(await generation()).toBeGreaterThan(first);
+  });
+
+  it("at the In answer the share follows the registered members, not those who have not answered", async () => {
+    const s = await setup({ players: 3, slots: 3 });
+    const [recent = ""] = s.players;
+    // Sharpened 20 days ago: outside the hold, but behind the two who never sharpened.
+    await inside((storage) =>
+      storage.sql.exec(
+        "INSERT INTO events (kind, session_id, user_id, hollow_id, created_at) VALUES ('completed', 'old', ?, 'radius-1_2', ?)",
+        recent,
+        Date.now() - 20 * 86400_000,
+      ),
+    );
+    expect((await say(s, recent, "in")).offer).toBeNull();
+    expect(await offers()).toEqual([]);
   });
 });

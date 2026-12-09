@@ -5,9 +5,11 @@ import { numberEmoji, positionEmoji, textEmoji } from "../emojis";
 import type { Message, MessageRows } from "../protocol";
 import {
   type AnswerRow,
+  answerCounts,
   answersFor,
   isLate,
   leavesEarly,
+  noReply,
 } from "./availability";
 import { buildLineup, type LineupPlayer } from "./lineup";
 import { POSITIONS, type Position, readRanking } from "./positions";
@@ -266,10 +268,8 @@ export function cardMessage(core: Core, game: CardGame, now: number): Message {
   };
   const ins = answers.filter((row) => row.status === "in");
   const maybes = answers.filter((row) => row.status === "maybe");
-  const outs = answers.filter((row) => row.status === "out").length;
-  const noReply = teamMemberIds(sql, game.team_id).filter(
-    (id) => !answers.some((row) => row.person_id === id),
-  ).length;
+  const counts = answerCounts(sql, game.id);
+  const silent = noReply(sql, game.id, teamMemberIds(sql, game.team_id)).length;
 
   const lines = [
     `${textEmoji("game")} <t:${game.starts_at}:F> · <t:${game.starts_at}:R>`,
@@ -281,9 +281,7 @@ export function cardMessage(core: Core, game: CardGame, now: number): Message {
   else {
     const state = lineupState(core, game, ins);
     if (open && state.tone === "short") color = AMBER;
-    lines.push(
-      `**${textEmoji("answer_in")} In ${ins.length}** · ${state.text}`,
-    );
+    lines.push(`**${textEmoji("answer_in")} In ${counts.in}** · ${state.text}`);
     const groups = new Map<Position | "any", AnswerRow[]>();
     for (const row of ins) {
       const first = readRanking(sql, row.person_id)?.ranking;
@@ -299,10 +297,10 @@ export function cardMessage(core: Core, game: CardGame, now: number): Message {
     }
     if (maybes.length)
       lines.push(
-        `**${textEmoji("answer_maybe")} Maybe ${maybes.length}** · ${maybes.map(entry).join(" · ")}`,
+        `**${textEmoji("answer_maybe")} Maybe ${counts.maybe}** · ${maybes.map(entry).join(" · ")}`,
       );
     lines.push(
-      `**${textEmoji("answer_out")} Out ${outs}** · **${textEmoji("answer_none")} No reply ${noReply}**`,
+      `**${textEmoji("answer_out")} Out ${counts.out}** · **${textEmoji("answer_none")} No reply ${silent}**`,
     );
   }
   // Seams: My Games (T14b), the lineup, moved and cancelled states (T15 to T17) add rows here.

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Plus } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { CYCLES, cyclesLeft } from "../src/copy";
+import { OFFERS_LIVE } from "../src/core/offers";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { type Dashboard, serversQuery } from "./client";
 import { DashboardContent } from "./dashboard";
@@ -771,7 +772,7 @@ function SettingsContent({ data }: { data: Dashboard }) {
               {numeric(numbers.slice(5))}
             </fieldset>
           </Panel>
-          {data.teamModule.state !== "off" && (
+          {OFFERS_LIVE && data.teamModule.state !== "off" && (
             <Panel title="Offers">
               <fieldset disabled={locked} className="form-grid">
                 {offerNumbers.map(([name, label, suffix, min, max]) => (
