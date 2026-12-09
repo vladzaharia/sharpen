@@ -64,5 +64,10 @@
     "esbuild": true,
     "fsevents": true,
     "workerd": true
+  },
+  "overrides": {
+    "@discord/embedded-app-sdk": {
+      "zod": "^4.6.6"
+    }
   }
 }
