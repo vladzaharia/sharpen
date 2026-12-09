@@ -5,6 +5,7 @@ import {
   SELF,
 } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
+import { validateSettings } from "../src/settings";
 import {
   action,
   admin,
@@ -466,13 +467,9 @@ describe("Discord delivery", () => {
     expect(JSON.stringify(await workshop().handle(command))).toContain(
       "other than @everyone",
     );
-    await expect(
-      workshop().mutate(admin, guildId, {
-        requestId: crypto.randomUUID(),
-        action: "settings",
-        settings: { bookingRoleId: guildId },
-      }),
-    ).rejects.toThrow("other than @everyone");
+    expect(() => validateSettings({ bookingRoleId: guildId }, guildId)).toThrow(
+      "other than @everyone",
+    );
   });
   it("sends a DiscordBot user agent", async () => {
     await registeredHandle(creation());
