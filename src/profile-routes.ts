@@ -31,12 +31,16 @@ import { InputError } from "./model";
 import { validCode } from "./profiles";
 import { isSnowflake } from "./protocol";
 import type { Actor } from "./settings";
+import { REFUSAL_STATUS, type RefusalCode } from "./team/gameday";
 import { PROVIDERS } from "./team/league/feed";
 import type { ChannelState } from "./team-links";
 import type { Workshop } from "./workshop";
 
 const jsonError = (error: string, status = 400) =>
   Response.json({ error }, { status });
+/** Every Game Day refusal: a sentence for a person and the code a client queue branches on. */
+const gamedayRefusal = (error: string, code: RefusalCode) =>
+  Response.json({ error, code }, { status: REFUSAL_STATUS[code] });
 /** The league logo bytes by hash, from whichever league provider holds them. */
 async function leagueImage(env: Env, hash: string) {
   if (!hash) return null;
@@ -382,10 +386,10 @@ export async function profileRoute(
       url.pathname === "/api/gameday/game"
     ) {
       const off = await workshop.teamRefusal();
-      if (off) throw new InputError(off);
+      if (off) return gamedayRefusal(off, "teams-off");
       if (url.pathname === "/api/gameday/today") {
         const { view, timeZone } = await workshop.gamedayToday(auth.actor);
-        if (!view) return jsonError(`${CA_ONLY}.`, 403);
+        if (!view) return gamedayRefusal(`${CA_ONLY}.`, "not-captain");
         return Response.json({ ...view, timeZone, csrf: auth.csrf, guildId });
       }
       const since = Number(url.searchParams.get("since") ?? "");
@@ -394,8 +398,7 @@ export async function profileRoute(
         url.searchParams.get("id") ?? "",
         url.searchParams.get("since") && Number.isInteger(since) ? since : null,
       );
-      if (read.error) return jsonError(read.error, 403);
-      if (!read.game) return jsonError("Game not found.", 404);
+      if (read.code) return gamedayRefusal(read.error, read.code);
       return Response.json({
         ...read.game,
         timeZone: await workshop.timeZone(),
@@ -655,7 +658,14 @@ export async function profileRoute(
     !request.headers.get("Content-Type")?.startsWith("application/json")
   )
     return jsonError("This page is out of date.", 403);
-  const payload = await input(request);
+  let payload: Record<string, unknown>;
+  try {
+    payload = await input(request);
+  } catch (error) {
+    if (url.pathname === "/api/gameday/action" && error instanceof InputError)
+      return gamedayRefusal(error.message, "bad-input");
+    throw error;
+  }
   if (url.pathname === "/api/team/upload") {
     const outcome = await workshop.teamUpload(auth.actor, payload);
     if ("error" in outcome) throw new InputError(outcome.error, outcome.field);
@@ -663,7 +673,7 @@ export async function profileRoute(
   }
   if (url.pathname === "/api/gameday/action") {
     const outcome = await workshop.submitGameday(auth.actor, payload);
-    if ("error" in outcome) throw new InputError(outcome.error, outcome.field);
+    if ("error" in outcome) return gamedayRefusal(outcome.error, outcome.code);
     return Response.json(outcome.result);
   }
   if (url.pathname === "/api/team/action") {

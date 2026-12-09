@@ -1366,7 +1366,7 @@ function takeLeagueField(
 }
 
 /** Answers, their log, nudges, roll call, MVP and notices follow the game that survives; where both have an answer for a person, the one set last stays. */
-function moveDependents(sql: Sql, from: string, to: string) {
+export function moveDependents(sql: Sql, from: string, to: string) {
   sql.exec(
     "DELETE FROM availability WHERE game_id = ? AND EXISTS (SELECT 1 FROM availability l WHERE l.game_id = ? AND l.person_id = availability.person_id AND l.set_at > availability.set_at)",
     to,
@@ -1391,7 +1391,19 @@ function moveDependents(sql: Sql, from: string, to: string) {
   sql.exec("DELETE FROM nudges WHERE game_id = ?", from);
   moveRoster(sql, from, to);
   sql.exec("UPDATE ca_alerts SET game_id = ? WHERE game_id = ?", to, from);
-  for (const table of ["attendance", "game_awards"]) {
+  // Where both games have a row, a real mark beats a cleared one whichever side it is on, then the higher version; a tie keeps the surviving game's.
+  for (const [table, key, value] of [
+    ["attendance", "person_id", "status"],
+    ["game_awards", "award", "person_id"],
+  ]) {
+    sql.exec(
+      `DELETE FROM ${table} WHERE game_id = ?1 AND EXISTS (
+         SELECT 1 FROM ${table} f WHERE f.game_id = ?2 AND f.${key} = ${table}.${key}
+           AND (((${table}.${value} IS NULL) AND (f.${value} IS NOT NULL))
+             OR (((${table}.${value} IS NULL) = (f.${value} IS NULL)) AND f.version > ${table}.version)))`,
+      to,
+      from,
+    );
     sql.exec(
       `UPDATE OR IGNORE ${table} SET game_id = ? WHERE game_id = ?`,
       to,
@@ -1399,6 +1411,18 @@ function moveDependents(sql: Sql, from: string, to: string) {
     );
     sql.exec(`DELETE FROM ${table} WHERE game_id = ?`, from);
   }
+  // Ops a device still has queued for the absorbed id follow the game that survives, for as long as the ledger keeps rows (7 days).
+  sql.exec(
+    "UPDATE gameday_ops SET result = ? WHERE id LIKE 'redirect:%' AND result = ?",
+    JSON.stringify({ to }),
+    JSON.stringify({ to: from }),
+  );
+  sql.exec(
+    "INSERT OR REPLACE INTO gameday_ops (id, result, created_at) VALUES (?, ?, ?)",
+    `redirect:${from}`,
+    JSON.stringify({ to }),
+    Date.now(),
+  );
   sql.exec(
     "UPDATE OR IGNORE sharpen_offers SET game_id = ? WHERE game_id = ?",
     to,

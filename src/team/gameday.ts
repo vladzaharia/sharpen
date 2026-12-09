@@ -7,7 +7,40 @@ import { readRoster, slotKind } from "./roster";
 
 type Sql = Pick<SqlStorage, "exec">;
 
-/** Game Day ops (design 10.6). The format is fixed from T22 on: later packages add actions, never rename one. */
+/**
+ * Game Day contract (design 10.6), fixed from T22 on: later packages add
+ * actions and fields, never rename or remove one.
+ *
+ * Routes (session cookie, same guild gate as /api/team/*):
+ *   GET  /api/gameday/today        the current game of each team the caller is Captain or Alternate of
+ *   GET  /api/gameday/game?id&since   one game, or {unchanged, revision} when `since` is current
+ *   POST /api/gameday/action       one op: {opId (uuid), action, gameId, ...}
+ *
+ * Actions (all need Captain or Alternate of the game's team, read when applied):
+ *   attendance-mark         {personId, status | null, expectedVersion | null, deviceAt?}
+ *   attendance-confirm      {}
+ *   attendance-all-showed   {noShow?: personId[] (at most 100)}
+ *   mvp-set                 {personId | null, expectedVersion | null}
+ * `deviceAt` is epoch milliseconds (an integer), kept only from 48 h before to
+ * 5 minutes after server time, otherwise ignored; it decides nothing.
+ *
+ * Results (HTTP 200):
+ *   {saved: true, changed, current, revision}
+ *     all-showed `current`: {marked, skipped: personId[], rows: [{personId, status, version}], confirmed}
+ *     skipped = noShow ids that are not in the lineup; they are ignored, never a refusal
+ *   {conflict: {current, by, at}, revision}   the stored value differs from the one the device saw
+ * A replay of an opId answers what it first answered, a conflict included.
+ *
+ * Refusals: {error: sentence for a person, code}. A client queue decides on `code`:
+ *   not-captain     403  not, or no longer, Captain or Alternate of that team   keep and retry
+ *   teams-off       403  Teams is off                                           keep and retry
+ *   unknown-action  400  this server does not know the action                   keep until 48 h
+ *   unknown-game    404  no such game (a merged game is followed to its survivor) drop
+ *   game-closed     409  cancelled, postponed, archived, or more than 18 h ahead  drop
+ *   bad-input       400  a value the action does not accept                     drop
+ *   not-on-roster   409  the player is not on the game's team or lineup list     drop
+ * A refusal is not stored: the same opId can be sent again and applies if it now may.
+ */
 export const GAMEDAY_ACTIONS = [
   "attendance-mark",
   "attendance-confirm",
@@ -21,8 +54,33 @@ export type Attendance = (typeof ATTENDANCE)[number];
 const CURRENT_SECONDS = 18 * 3600;
 /** Ledger rows older than this are pruned by the team tick; the device drops its ops after 48 h. */
 export const OP_AGE_MS = 7 * 86400_000;
-const OP_ID = /^[a-f\d-]{36}$/i;
+const OP_ID = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i;
 const CA_REFUSAL = `${CA_ONLY}.`;
+/** A device mark time is kept within this long before server time, and this long after it. */
+const DEVICE_BEFORE_MS = 48 * 3600_000;
+const DEVICE_AFTER_MS = 5 * 60_000;
+/** How many merges an absorbed game id is followed through; the redirect rows age out with the ledger (7 days). */
+const MAX_REDIRECTS = 5;
+
+export const REFUSAL_STATUS = {
+  "not-captain": 403,
+  "teams-off": 403,
+  "unknown-game": 404,
+  "game-closed": 409,
+  "unknown-action": 400,
+  "bad-input": 400,
+  "not-on-roster": 409,
+} as const;
+export type RefusalCode = keyof typeof REFUSAL_STATUS;
+
+/** A refusal a client queue can classify by `code` (see the contract above). */
+export class GamedayRefusal extends InputError {
+  code: RefusalCode;
+  constructor(message: string, code: RefusalCode) {
+    super(message);
+    this.code = code;
+  }
+}
 
 /** The verified caller, its rank read live when the op is applied. */
 export type GamedayCaller = {
@@ -94,15 +152,43 @@ const revisionOf = (sql: Sql, gameId: string) =>
     )
     .one().gameday_revision;
 
+/** The game an id names, following the redirect a merge left when the id was absorbed into another game. */
+function resolveGame(sql: Sql, gameId: unknown): Game | undefined {
+  let id = gameId;
+  for (let hop = 0; hop <= MAX_REDIRECTS && typeof id === "string"; hop += 1) {
+    const game = findGame(sql, id);
+    if (game) return game;
+    const moved = sql
+      .exec<{ result: string }>(
+        "SELECT result FROM gameday_ops WHERE id = ?",
+        `redirect:${id}`,
+      )
+      .toArray()[0];
+    id = moved ? (JSON.parse(moved.result) as { to: string }).to : null;
+  }
+  return undefined;
+}
+
 /** The game an op is for, refused unless the caller is Captain or Alternate of its team right now and the game is on. */
-function opGame(sql: Sql, caller: GamedayCaller, gameId: unknown): Game {
-  const game = typeof gameId === "string" ? findGame(sql, gameId) : undefined;
-  if (!game) throw new InputError("Game not found.", "gameId");
+function opGame(
+  sql: Sql,
+  caller: GamedayCaller,
+  now: number,
+  gameId: unknown,
+): Game {
+  const game = resolveGame(sql, gameId);
+  if (!game) throw new GamedayRefusal("Game not found.", "unknown-game");
   // Never a tier: administrators and managers have no path to roll call or MVP (design 4.3).
-  if (!isCa(caller.rank(game.team_id))) throw new InputError(CA_REFUSAL);
-  if (game.status === "cancelled") throw new InputError("Game cancelled.");
-  if (game.status === "postponed") throw new InputError("Game postponed.");
-  if (game.archived_at) throw new InputError("Game not found.", "gameId");
+  if (!isCa(caller.rank(game.team_id)))
+    throw new GamedayRefusal(CA_REFUSAL, "not-captain");
+  if (game.status === "cancelled")
+    throw new GamedayRefusal("Game cancelled.", "game-closed");
+  if (game.status === "postponed")
+    throw new GamedayRefusal("Game postponed.", "game-closed");
+  if (game.archived_at)
+    throw new GamedayRefusal("Game is closed.", "game-closed");
+  if (game.starts_at > now + CURRENT_SECONDS)
+    throw new GamedayRefusal("Roll call opens on game day.", "game-closed");
   return game;
 }
 
@@ -125,7 +211,10 @@ function gamePeople(sql: Sql, game: Pick<Game, "id" | "team_id">): string[] {
 
 function inGame(sql: Sql, game: Game, personId: unknown): string {
   if (typeof personId !== "string" || !gamePeople(sql, game).includes(personId))
-    throw new InputError("That player is not on this team.", "personId");
+    throw new GamedayRefusal(
+      "That player is not on this team.",
+      "not-on-roster",
+    );
   return personId;
 }
 
@@ -135,7 +224,7 @@ function expected(payload: Record<string, unknown>): number | null {
   if (value === null) return null;
   if (typeof value === "number" && Number.isInteger(value) && value >= 0)
     return value;
-  throw new InputError("This request is out of date.", "expectedVersion");
+  throw new GamedayRefusal("This request is out of date.", "bad-input");
 }
 
 const attendanceOf = (sql: Sql, gameId: string, personId: string) =>
@@ -221,15 +310,21 @@ function markAttendance(
   now: number,
   payload: Record<string, unknown>,
 ): OpResult {
-  const game = opGame(sql, caller, payload.gameId);
+  const game = opGame(sql, caller, now, payload.gameId);
   const personId = inGame(sql, game, payload.personId);
   const status = payload.status;
   if (status !== null && !ATTENDANCE.includes(status as Attendance))
-    throw new InputError("Choose Here, Late, No-show or Excused.", "status");
+    throw new GamedayRefusal(
+      "Choose Here, Late, No-show or Excused.",
+      "bad-input",
+    );
   const version = expected(payload);
   const deviceAt =
-    typeof payload.deviceAt === "number" && Number.isFinite(payload.deviceAt)
-      ? Math.floor(payload.deviceAt)
+    typeof payload.deviceAt === "number" &&
+    Number.isInteger(payload.deviceAt) &&
+    payload.deviceAt >= now * 1000 - DEVICE_BEFORE_MS &&
+    payload.deviceAt <= now * 1000 + DEVICE_AFTER_MS
+      ? payload.deviceAt
       : null;
   const before = attendanceOf(sql, game.id, personId);
   const same = (before?.status ?? null) === status;
@@ -305,17 +400,19 @@ function allShowed(
   now: number,
   payload: Record<string, unknown>,
 ): OpResult {
-  const game = opGame(sql, caller, payload.gameId);
+  const game = opGame(sql, caller, now, payload.gameId);
   const noShow = payload.noShow ?? [];
   if (
     !Array.isArray(noShow) ||
     noShow.some((id) => typeof id !== "string") ||
     noShow.length > 100
   )
-    throw new InputError("This request is out of date.", "noShow");
+    throw new GamedayRefusal("This request is out of date.", "bad-input");
   const lineup = lineupPeople(sql, game.id);
-  if (noShow.some((id) => !lineup.includes(id)))
-    throw new InputError("That player is not in the lineup.", "noShow");
+  // Someone who left the lineup since the device queued this is reported, not a reason to lose the rest.
+  const skipped = [...new Set(noShow as string[])].filter(
+    (id) => !lineup.includes(id),
+  );
   let marked = 0;
   for (const personId of lineup) {
     // Only rows with no mark: a mark someone set is never overwritten.
@@ -338,7 +435,17 @@ function allShowed(
   return {
     saved: true,
     changed: marked > 0 || confirmed,
-    current: { marked, confirmed: confirmedView(sql, game.id) },
+    current: {
+      marked,
+      skipped,
+      rows: lineup.flatMap((personId) => {
+        const row = attendanceOf(sql, game.id, personId);
+        return row
+          ? [{ personId, status: row.status, version: row.version }]
+          : [];
+      }),
+      confirmed: confirmedView(sql, game.id),
+    },
     revision: revisionOf(sql, game.id),
   };
 }
@@ -349,7 +456,7 @@ function setMvp(
   now: number,
   payload: Record<string, unknown>,
 ): OpResult {
-  const game = opGame(sql, caller, payload.gameId);
+  const game = opGame(sql, caller, now, payload.gameId);
   const personId =
     payload.personId === null ? null : inGame(sql, game, payload.personId);
   const version = expected(payload);
@@ -389,7 +496,7 @@ export function gamedayOpKey(
   payload: Record<string, unknown>,
 ) {
   if (typeof payload.opId !== "string" || !OP_ID.test(payload.opId))
-    throw new InputError("This request is out of date.", "opId");
+    throw new GamedayRefusal("This request is out of date.", "bad-input");
   return `gameday:${discordId}:${payload.opId}`;
 }
 
@@ -412,7 +519,7 @@ export function applyGamedayOp(
     return allShowed(sql, caller, now, payload);
   if (action === "mvp-set") return setMvp(sql, caller, now, payload);
   if (action === "attendance-confirm") {
-    const game = opGame(sql, caller, payload.gameId);
+    const game = opGame(sql, caller, now, payload.gameId);
     const changed = confirm(sql, game, caller.discordId, now);
     return {
       saved: true,
@@ -421,22 +528,61 @@ export function applyGamedayOp(
       revision: revisionOf(sql, game.id),
     };
   }
-  throw new InputError("Unknown action.", "action");
+  throw new GamedayRefusal("Unknown action.", "unknown-action");
 }
 
-/** The ledger rows older than 7 days go (the team tick). */
+/** The ledger rows older than 7 days go, in one statement (the team tick). */
 export function pruneGamedayOps(sql: Sql, nowMs: number) {
   sql.exec("DELETE FROM gameday_ops WHERE created_at < ?", nowMs - OP_AGE_MS);
 }
 
-/** When the oldest ledger row is due for pruning; reads storage only. */
+const DAY_MS = 86400_000;
+
+/**
+ * One wake: the first day boundary after the oldest ledger row is due. The
+ * prune at that boundary removes every row of that day, so there is at most one
+ * wake a day however many ops are stored, and a later op never moves it earlier.
+ * Reads storage only.
+ */
 export function gamedayWake(sql: Sql): number[] {
   const oldest = sql
     .exec<{ at: number | null }>(
       "SELECT MIN(created_at) AS at FROM gameday_ops",
     )
     .one().at;
-  return oldest === null ? [] : [oldest + OP_AGE_MS];
+  return oldest === null
+    ? []
+    : [(Math.floor((oldest + OP_AGE_MS) / DAY_MS) + 1) * DAY_MS];
+}
+
+/**
+ * Account merge (T32): moves a person's attendance and MVP awards to another
+ * person inside the caller's transaction. Where both have a row for the same
+ * game the target's row stays; the dropped rows are returned so the merge can
+ * record and restore them. An award is keyed by game, not person, so none drop.
+ */
+export function moveGamedayPerson(sql: Sql, from: string, to: string) {
+  const attendance = sql
+    .exec<AttendanceRow>(
+      `SELECT * FROM attendance WHERE person_id = ?1
+         AND game_id IN (SELECT game_id FROM attendance WHERE person_id = ?2)`,
+      from,
+      to,
+    )
+    .toArray();
+  sql.exec(
+    `DELETE FROM attendance WHERE person_id = ?1
+       AND game_id IN (SELECT game_id FROM attendance WHERE person_id = ?2)`,
+    from,
+    to,
+  );
+  sql.exec("UPDATE attendance SET person_id = ? WHERE person_id = ?", to, from);
+  sql.exec(
+    "UPDATE game_awards SET person_id = ? WHERE person_id = ?",
+    to,
+    from,
+  );
+  return { attendance };
 }
 
 /** The teams the caller is Captain or Alternate of, right now. */
@@ -599,7 +745,8 @@ export function gamedayGame(
 ): GamedaySnapshot | { unchanged: true; revision: number } | null {
   const game = findGame(sql, gameId);
   if (!game || game.archived_at) return null;
-  if (!isCa(caller.rank(game.team_id))) throw new InputError(CA_REFUSAL);
+  if (!isCa(caller.rank(game.team_id)))
+    throw new GamedayRefusal(CA_REFUSAL, "not-captain");
   if (since !== null && since === game.gameday_revision)
     return { unchanged: true, revision: game.gameday_revision };
   return gamedaySnapshot(sql, gameId, zone);

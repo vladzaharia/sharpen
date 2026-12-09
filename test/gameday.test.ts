@@ -7,10 +7,16 @@ import {
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { signCookie } from "../src/auth";
 import type { Actor } from "../src/settings";
-import { gamedayWake, OP_AGE_MS } from "../src/team/gameday";
+import {
+  gamedayWake,
+  moveGamedayPerson,
+  OP_AGE_MS,
+  pruneGamedayOps,
+} from "../src/team/gameday";
+import { moveDependents } from "../src/team/league/sync";
 import { teamModule } from "../src/team/module";
 import { guildId, interaction, userId, workshop } from "./helpers";
-import { expectLogs, outbound } from "./setup";
+import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -283,15 +289,6 @@ describe("attendance-confirm and attendance-all-showed", () => {
         );
     });
     await result(op(captain, mark(g, "me", "late", null)));
-    expect(
-      await refusal(
-        op(captain, {
-          action: "attendance-all-showed",
-          gameId: g,
-          noShow: ["cap"],
-        }),
-      ),
-    ).toBe("That player is not in the lineup.");
     const all = await result(
       op(alternate, {
         action: "attendance-all-showed",
@@ -302,7 +299,11 @@ describe("attendance-confirm and attendance-all-showed", () => {
     expect(all).toMatchObject({
       saved: true,
       changed: true,
-      current: { marked: 1, confirmed: { by: "Alt", at: nowSeconds() } },
+      current: {
+        marked: 1,
+        skipped: [],
+        confirmed: { by: "Alt", at: nowSeconds() },
+      },
     });
     expect(
       await inServer((sql) =>
@@ -472,12 +473,12 @@ describe("opId", () => {
 
   it("prunes ops after 7 days from the team tick", async () => {
     await seed();
-    const g = await game(nowSeconds() + 30 * 86400);
+    const g = await game(nowSeconds());
     const id = crypto.randomUUID();
     await op(captain, mark(g, "me", "here", null), id);
     const created = Date.now();
     expect(await inServer((sql) => gamedayWake(sql))).toEqual([
-      created + OP_AGE_MS,
+      (Math.floor((created + OP_AGE_MS) / 86400_000) + 1) * 86400_000,
     ]);
     const alarm = async () => {
       await inServer((_, storage) => storage.setAlarm(Date.now()));
@@ -545,6 +546,7 @@ describe("the game", () => {
     const start = await revision(g);
     expect(await read(start)).toEqual({
       error: null,
+      code: null,
       game: { unchanged: true, revision: start },
     });
     await workshop().handle(
@@ -588,10 +590,12 @@ describe("the game", () => {
     expect(await read(now)).toMatchObject({ game: { unchanged: true } });
     expect(await workshop().gamedayGame(player, g, null)).toEqual({
       error: "Captains and Alternates only.",
+      code: "not-captain",
       game: null,
     });
     expect(await workshop().gamedayGame(captain, "nope", null)).toEqual({
-      error: null,
+      error: "Game not found.",
+      code: "unknown-game",
       game: null,
     });
   });
@@ -690,7 +694,6 @@ describe("/api/gameday", () => {
   };
 
   it("returns the shared refusal while Teams is off and leaves sharpening alone", async () => {
-    expectLogs("request_failed:input");
     vi.setSystemTime(Date.now() + 61_000);
     mockDiscord([teamRole, captainRole]);
     await seed(false);
@@ -703,8 +706,11 @@ describe("/api/gameday", () => {
         ...mark(g, "me", "here", null),
       }),
     ]) {
-      expect(response.status).toBe(400);
-      expect(JSON.stringify(await response.json())).toContain("Teams are off.");
+      expect(response.status).toBe(403);
+      expect(await response.json()).toMatchObject({
+        error: "Teams are off.",
+        code: "teams-off",
+      });
     }
     expect(await rows("attendance")).toEqual([]);
     const profile = await call("/api/profile");
@@ -761,14 +767,489 @@ describe("/api/gameday", () => {
     const g = await game(nowSeconds() + HOUR);
     expect((await call("/api/gameday/today")).status).toBe(403);
     expect((await call(`/api/gameday/game?id=${g}`)).status).toBe(403);
-    expectLogs("request_failed:input");
     const action = await call("/api/gameday/action", {
       opId: crypto.randomUUID(),
       ...mark(g, "me", "here", null),
     });
-    expect(action.status).toBe(400);
-    expect(await action.json()).toMatchObject({
+    expect(action.status).toBe(403);
+    expect(await action.json()).toEqual({
       error: "Captains and Alternates only.",
+      code: "not-captain",
     });
+  });
+});
+
+const refused = async (outcome: ReturnType<typeof op>) => {
+  const value = await outcome;
+  if (!("error" in value)) throw new Error("expected a refusal");
+  return value as { error: string; code: string };
+};
+const lineup = (g: string, ...people: string[]) =>
+  inServer((sql) => {
+    for (const person of people)
+      sql.exec(
+        "INSERT INTO availability (game_id, person_id, status, set_by, set_at, first_set_at, source) VALUES (?, ?, 'in', ?, 0, 0, 'web')",
+        g,
+        person,
+        person,
+      );
+  });
+const allShowed = (gameId: string, noShow?: unknown) => ({
+  action: "attendance-all-showed",
+  gameId,
+  noShow,
+});
+
+describe("refusal codes", () => {
+  it("names every refusal with a stable code and a sentence for a person", async () => {
+    await seed();
+    const g = await game(nowSeconds());
+    const cancelled = await game(nowSeconds(), "t1", { status: "cancelled" });
+    const postponed = await game(nowSeconds(), "t1", { status: "postponed" });
+    const archived = await game(nowSeconds(), "t1");
+    await inServer((sql) =>
+      sql.exec("UPDATE games SET archived_at = 1 WHERE id = ?", archived),
+    );
+    const far = await game(nowSeconds() + 3 * 86400);
+    const codes = async (body: Record<string, unknown>, who = captain) =>
+      (await refused(op(who, body))).code;
+    expect(await codes(mark(g, "me", "here", null), player)).toBe(
+      "not-captain",
+    );
+    expect(await codes(mark("nope", "me", "here", null))).toBe("unknown-game");
+    expect(await codes({ action: "attendance-confirm" })).toBe("unknown-game");
+    for (const closed of [cancelled, postponed, archived, far])
+      expect(await codes(mark(closed, "me", "here", null))).toBe("game-closed");
+    expect(await codes({ action: "lineup-swap", gameId: g })).toBe(
+      "unknown-action",
+    );
+    expect(await codes(mark(g, "me", "present", null))).toBe("bad-input");
+    expect(await codes(mark(g, "me", "here", -1))).toBe("bad-input");
+    expect(await codes(allShowed(g, "cap"))).toBe("bad-input");
+    expect(await codes(mark(g, "sub", "here", null))).toBe("not-on-roster");
+    expect(await codes(mark(g, "riv", "here", null))).toBe("not-on-roster");
+    for (const opId of ["not-a-uuid", "-".repeat(36), "x".repeat(36)])
+      expect(
+        (
+          await refused(
+            workshop().submitGameday(captain, {
+              opId,
+              ...mark(g, "me", "here", null),
+            }),
+          )
+        ).code,
+      ).toBe("bad-input");
+    for (const sentence of [
+      await refused(op(captain, mark(g, "me", "present", null))),
+      await refused(op(captain, mark(g, "me", "here", -1))),
+      await refused(op(captain, { action: "x", gameId: g })),
+    ])
+      expect(sentence.error).not.toMatch(
+        /expectedVersion|personId|gameId|noShow|opId|deviceAt/,
+      );
+    expect(await rows("gameday_ops")).toEqual([]);
+  });
+
+  it("refuses with teams-off while Teams is off", async () => {
+    await seed(false);
+    const g = await game(nowSeconds());
+    expect(await refused(op(captain, mark(g, "me", "here", null)))).toEqual({
+      error: "Teams are off.",
+      code: "teams-off",
+    });
+  });
+
+  it("keeps a refused op retryable: promoted, the same opId applies; a saved op replays after rank loss", async () => {
+    await seed();
+    const g = await game(nowSeconds());
+    const id = crypto.randomUUID();
+    const demoted = { ...captain, roles: [teamRole] };
+    expect(
+      (await refused(op(demoted, mark(g, "me", "here", null), id))).code,
+    ).toBe("not-captain");
+    const applied = await op(captain, mark(g, "me", "here", null), id);
+    expect(applied).toMatchObject({ result: { saved: true, changed: true } });
+    expect(await op(demoted, mark(g, "me", "here", null), id)).toEqual(applied);
+    expect(await rows("attendance")).toHaveLength(1);
+  });
+
+  it("answers over HTTP with the status of the code; a conflict stays a 200", async () => {
+    vi.setSystemTime(Date.now() + 61_000);
+    const csrf = "gameday-csrf";
+    const roleList = [teamRole, captainRole];
+    let roles = roleList;
+    outbound.mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith(`/members/${userId}`))
+        return Response.json({ roles, user: { username: "Skater" } });
+      if (url.endsWith("/roles"))
+        return Response.json([
+          { id: guildId, name: "everyone", permissions: "0" },
+        ]);
+      if (url.endsWith(`/guilds/${guildId}`))
+        return Response.json({ owner_id: "100000000000000099" });
+      throw new Error("Unexpected network request");
+    });
+    const call = async (
+      path: string,
+      body?: Record<string, unknown>,
+      token = csrf,
+    ) => {
+      const cookie = `sharpen_session=${await signCookie({ id: userId, name: "Skater", csrf, expires: Date.now() + 600000 }, "test-session-secret-at-least-32-characters")}`;
+      return SELF.fetch(`https://sharpen.example${path}&guild=${guildId}`, {
+        method: body ? "POST" : "GET",
+        headers: {
+          Cookie: cookie,
+          Origin: "https://sharpen.example",
+          "Content-Type": "application/json",
+          "X-CSRF-Token": token,
+        },
+        body: body && JSON.stringify(body),
+      });
+    };
+    await seed();
+    await inServer((sql) => {
+      sql.exec("DELETE FROM profiles WHERE discord_id = ?", captain.id);
+      sql.exec(
+        "UPDATE profiles SET person_id = 'cap' WHERE discord_id = ?",
+        userId,
+      );
+    });
+    const g = await game(nowSeconds());
+    const post = (body: Record<string, unknown>) =>
+      call("/api/gameday/action?x=1", { opId: crypto.randomUUID(), ...body });
+    const closed = await game(nowSeconds(), "t1", { status: "cancelled" });
+    const cases: [Record<string, unknown>, number, string][] = [
+      [mark("nope", "alt", "here", null), 404, "unknown-game"],
+      [mark(closed, "alt", "here", null), 409, "game-closed"],
+      [{ action: "nope", gameId: g }, 400, "unknown-action"],
+      [mark(g, "alt", "bad", null), 400, "bad-input"],
+      [mark(g, "sub", "here", null), 409, "not-on-roster"],
+    ];
+    for (const [body, status, code] of cases) {
+      const response = await post(body);
+      expect(response.status).toBe(status);
+      expect(await response.json()).toMatchObject({ code });
+    }
+    expect((await post(mark(g, "alt", "here", null))).status).toBe(200);
+    await inServer((sql) =>
+      sql.exec("UPDATE attendance SET version = 5 WHERE game_id = ?", g),
+    );
+    const conflict = await post(mark(g, "alt", "late", 0));
+    expect(conflict.status).toBe(200);
+    expect(await conflict.json()).toMatchObject({ conflict: { by: "Cap" } });
+    // A rival Captain and a manager read nothing.
+    for (const other of [[otherRole, captainRole], [managerRole]]) {
+      roles = other;
+      vi.setSystemTime(Date.now() + 61_000);
+      expect((await call(`/api/gameday/game?id=${g}`)).status).toBe(403);
+    }
+    roles = roleList;
+    vi.setSystemTime(Date.now() + 61_000);
+    const before = await rows("attendance");
+    const stale = await call(
+      "/api/gameday/action?x=1",
+      { opId: crypto.randomUUID(), ...mark(g, "alt", "here", null) },
+      "old-token",
+    );
+    expect(stale.status).toBe(403);
+    expect(await rows("attendance")).toEqual(before);
+    expect(await rows("gameday_ops")).toHaveLength(2);
+  });
+});
+
+describe("deviceAt", () => {
+  it("is epoch milliseconds, kept only within 48 hours before and 5 minutes after, and decides nothing", async () => {
+    await seed();
+    const g = await game(nowSeconds());
+    const at = (personId: string, deviceAt: unknown) =>
+      result(op(captain, { ...mark(g, personId, "here", null), deviceAt }));
+    const now = Date.now();
+    const kept = await at("me", now - 3600_000);
+    expect(kept.current).toMatchObject({ deviceAt: now - 3600_000 });
+    expect((await at("alt", now - 49 * 3600_000)).current).toMatchObject({
+      deviceAt: null,
+    });
+    expect((await at("cap", now + 6 * 60_000)).current).toMatchObject({
+      deviceAt: null,
+    });
+    await result(op(captain, mark(g, "sub", "here", null))).catch(() => {});
+    for (const bad of [Math.floor(now / 1000), 0, -5, now - 1.5, "1", NaN])
+      expect(
+        (
+          await result(
+            op(captain, { ...mark(g, "me", "late", 0), deviceAt: bad }),
+          )
+        ).saved,
+      ).toBe(true);
+    const row = (await rows("attendance")).find((r) => r.person_id === "me");
+    expect(row).toMatchObject({ status: "late", device_at: null });
+    expect(await rows("attendance")).toHaveLength(3);
+  });
+});
+
+describe("attendance-all-showed", () => {
+  it("applies to the lineup, reports skipped ids and returns per-row versions", async () => {
+    await seed();
+    const g = await game(nowSeconds() - HOUR);
+    await lineup(g, "me", "alt", "cap");
+    await result(op(captain, mark(g, "cap", "late", null)));
+    const all = await result(
+      op(captain, allShowed(g, ["alt", "riv", "sub", "gone", "alt"])),
+    );
+    expect(all.current).toMatchObject({
+      marked: 2,
+      skipped: ["riv", "sub", "gone"],
+      rows: [
+        { personId: "alt", status: "no_show", version: 0 },
+        { personId: "cap", status: "late", version: 0 },
+        { personId: "me", status: "here", version: 0 },
+      ],
+    });
+    // The version a queued correction carries is the one all-showed returned.
+    const fixed = await result(op(captain, mark(g, "me", "late", 0)));
+    expect(fixed.current).toMatchObject({ status: "late", version: 1 });
+  });
+
+  it("replays, caps noShow at 100 and refuses a non-array", async () => {
+    await seed();
+    const g = await game(nowSeconds() - HOUR);
+    await lineup(g, "me");
+    const id = crypto.randomUUID();
+    const first = await op(captain, allShowed(g), id);
+    expect(await op(captain, allShowed(g, ["me"]), id)).toEqual(first);
+    expect(await rows("attendance")).toHaveLength(1);
+    const ids = Array.from({ length: 101 }, (_, i) => `p${i}`);
+    expect((await refused(op(captain, allShowed(g, ids)))).code).toBe(
+      "bad-input",
+    );
+    expect((await refused(op(captain, allShowed(g, { a: 1 })))).code).toBe(
+      "bad-input",
+    );
+    expect(
+      (await result(op(captain, allShowed(g, ids.slice(0, 100))))).saved,
+    ).toBe(true);
+  });
+});
+
+describe("ledger wake", () => {
+  const DAY = 86400_000;
+  const addOp = (id: string, createdAt: number) =>
+    inServer((sql) =>
+      sql.exec(
+        "INSERT INTO gameday_ops (id, result, created_at) VALUES (?, '{}', ?)",
+        id,
+        createdAt,
+      ),
+    );
+  it("is one time that never moves earlier as ops are added and cannot loop", async () => {
+    await seed();
+    const start = Date.now();
+    await addOp("a", start);
+    const first = await inServer((sql) => gamedayWake(sql));
+    expect(first).toHaveLength(1);
+    expect(first[0]).toBeGreaterThan(start + OP_AGE_MS);
+    expect(first[0]).toBeLessThanOrEqual(start + OP_AGE_MS + DAY);
+    for (let i = 1; i <= 40; i += 1) {
+      await addOp(`b${i}`, start + i * 60_000);
+      expect(await inServer((sql) => gamedayWake(sql))).toEqual(first);
+    }
+    // After the wake, one prune statement leaves the next wake in the future.
+    const prunedAt = first[0] as number;
+    await inServer((sql) => pruneGamedayOps(sql, prunedAt));
+    const next = await inServer((sql) => gamedayWake(sql));
+    expect(next.every((time) => time > prunedAt)).toBe(true);
+    expect(next.length).toBeLessThanOrEqual(1);
+  });
+});
+
+describe("a game that merged away", () => {
+  const attend = (
+    sql: SqlStorage,
+    g: string,
+    p: string,
+    status: string | null,
+    version: number,
+  ) =>
+    sql.exec(
+      "INSERT INTO attendance (game_id, person_id, status, source, recorded_by, recorded_at, version) VALUES (?, ?, ?, 'roll-call', 'cap', 0, ?)",
+      g,
+      p,
+      status,
+      version,
+    );
+  const award = (
+    sql: SqlStorage,
+    g: string,
+    p: string | null,
+    version: number,
+  ) =>
+    sql.exec(
+      "INSERT INTO game_awards (game_id, award, person_id, set_by, set_at, version) VALUES (?, 'mvp', ?, 'cap', 0, ?)",
+      g,
+      p,
+      version,
+    );
+
+  it("keeps a real mark over a cleared one whichever side it is on, then the higher version", async () => {
+    await seed();
+    const manual = await game(nowSeconds());
+    const league = await game(nowSeconds());
+    await inServer((sql) => {
+      attend(sql, manual, "me", null, 3);
+      attend(sql, league, "me", "here", 0);
+      attend(sql, manual, "alt", "late", 0);
+      attend(sql, league, "alt", null, 4);
+      attend(sql, manual, "cap", "late", 1);
+      attend(sql, league, "cap", "excused", 2);
+      attend(sql, manual, "sub", "here", 0);
+      attend(sql, league, "sub", "late", 0);
+      award(sql, manual, null, 2);
+      moveDependents(sql, league, manual);
+      sql.exec("DELETE FROM games WHERE id = ?", league);
+    });
+    expect(
+      await inServer((sql) =>
+        sql
+          .exec(
+            "SELECT person_id, status, version FROM attendance WHERE game_id = ? ORDER BY person_id",
+            manual,
+          )
+          .toArray(),
+      ),
+    ).toEqual([
+      { person_id: "alt", status: "late", version: 0 },
+      { person_id: "cap", status: "excused", version: 2 },
+      { person_id: "me", status: "here", version: 0 },
+      { person_id: "sub", status: "here", version: 0 },
+    ]);
+  });
+
+  it("keeps a real MVP over a cleared one", async () => {
+    await seed();
+    const manual = await game(nowSeconds());
+    const league = await game(nowSeconds());
+    await inServer((sql) => {
+      award(sql, manual, null, 1);
+      award(sql, league, "me", 0);
+      moveDependents(sql, league, manual);
+      sql.exec("DELETE FROM games WHERE id = ?", league);
+    });
+    expect(
+      await inServer((sql) =>
+        sql.exec("SELECT game_id, person_id FROM game_awards").toArray(),
+      ),
+    ).toEqual([{ game_id: manual, person_id: "me" }]);
+  });
+
+  it("answers ops still queued for the absorbed game against the survivor", async () => {
+    await seed();
+    const manual = await game(nowSeconds());
+    const league = await game(nowSeconds());
+    await inServer((sql) => {
+      moveDependents(sql, league, manual);
+      sql.exec("DELETE FROM games WHERE id = ?", league);
+    });
+    const moved = await result(op(captain, mark(league, "me", "here", null)));
+    expect(moved.saved).toBe(true);
+    expect((await rows("attendance"))[0]).toMatchObject({
+      game_id: manual,
+      person_id: "me",
+    });
+    // Chains follow, and the redirect goes with the 7-day prune.
+    const third = await game(nowSeconds());
+    await inServer((sql) => {
+      moveDependents(sql, manual, third);
+      sql.exec("DELETE FROM attendance WHERE game_id = ?", manual);
+      sql.exec("DELETE FROM games WHERE id = ?", manual);
+    });
+    expect(
+      (await result(op(captain, mark(league, "alt", "here", null)))).saved,
+    ).toBe(true);
+    vi.setSystemTime(Date.now() + OP_AGE_MS + 2 * DAY_MS);
+    await inServer((sql) => pruneGamedayOps(sql, Date.now()));
+    expect(
+      (await refused(op(captain, mark(league, "cap", "here", null)))).code,
+    ).toBe("unknown-game");
+  });
+});
+const DAY_MS = 86400_000;
+
+describe("moveGamedayPerson", () => {
+  it("moves attendance and awards, keeps the target's row on a collision and returns the dropped rows", async () => {
+    await seed();
+    const g1 = await game(nowSeconds());
+    const g2 = await game(nowSeconds());
+    const dropped = await inServer((sql) => {
+      for (const [g, p, status] of [
+        [g1, "alt", "late"],
+        [g1, "me", "here"],
+        [g2, "alt", "excused"],
+      ])
+        sql.exec(
+          "INSERT INTO attendance (game_id, person_id, status, source, recorded_by, recorded_at, version) VALUES (?, ?, ?, 'roll-call', 'cap', 0, 0)",
+          g,
+          p,
+          status,
+        );
+      sql.exec(
+        "INSERT INTO game_awards (game_id, award, person_id, set_by, set_at) VALUES (?, 'mvp', 'alt', 'cap', 0)",
+        g1,
+      );
+      return moveGamedayPerson(sql, "alt", "me");
+    });
+    expect(dropped.attendance).toMatchObject([
+      { game_id: g1, person_id: "alt", status: "late" },
+    ]);
+    expect(
+      await inServer((sql) =>
+        sql
+          .exec(
+            "SELECT game_id, person_id, status FROM attendance ORDER BY game_id",
+          )
+          .toArray(),
+      ),
+    ).toEqual([
+      { game_id: g1, person_id: "me", status: "here" },
+      { game_id: g2, person_id: "me", status: "excused" },
+    ]);
+    expect(await rows("game_awards")).toMatchObject([{ person_id: "me" }]);
+  });
+});
+
+describe("triggers and the ledger", () => {
+  it("moves the poll revision on rosters, alerts and a deleted answer", async () => {
+    await seed();
+    const g = await game(nowSeconds() + HOUR);
+    const bumped = async (change: (sql: SqlStorage) => void) => {
+      const before = await revision(g);
+      await inServer((sql) => change(sql));
+      expect(await revision(g)).toBeGreaterThan(before);
+    };
+    await bumped((sql) =>
+      sql.exec(
+        "INSERT INTO rosters (game_id, state, revision, updated_by, updated_at) VALUES (?, 'draft', 1, 'cap', 0)",
+        g,
+      ),
+    );
+    await bumped((sql) =>
+      sql.exec("UPDATE rosters SET revision = 2 WHERE game_id = ?", g),
+    );
+    await lineup(g, "me");
+    await bumped((sql) =>
+      sql.exec("DELETE FROM availability WHERE game_id = ?", g),
+    );
+  });
+
+  it("does not prune while Teams is off", async () => {
+    await seed(false);
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO gameday_ops (id, result, created_at) VALUES ('old', '{}', 1)",
+      ),
+    );
+    await inServer((_, storage) => storage.setAlarm(Date.now()));
+    await runDurableObjectAlarm(workshop());
+    expect(await rows("gameday_ops")).toHaveLength(1);
   });
 });

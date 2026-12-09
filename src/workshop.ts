@@ -167,10 +167,12 @@ import { teamBroken, teamState } from "./team/discord";
 import { DM_ID, dmGuild, dmRows } from "./team/dm";
 import {
   applyGamedayOp,
+  GamedayRefusal,
   gamedayGame,
   gamedayOpKey,
   gamedayToday,
   type OpResult,
+  type RefusalCode,
 } from "./team/gameday";
 import {
   addGame,
@@ -836,23 +838,27 @@ export class Workshop extends DurableObject<Env> {
       ),
     };
   }
-  /** `/api/gameday/game`: null for a game that is missing; refused for anyone but its team's C/A. */
+  /** `/api/gameday/game`: a refusal with its code for a missing game or anyone but its team's C/A. */
   async gamedayGame(actor: Actor, id: string, since: number | null) {
     const who = this.teamGamesWho(actor);
     try {
-      return {
-        error: null,
-        game: gamedayGame(
-          this.ctx.storage.sql,
-          { discordId: actor.id, rank: who.rank },
-          id,
-          since,
-          this.settings().timeZone,
-        ),
-      };
+      const game = gamedayGame(
+        this.ctx.storage.sql,
+        { discordId: actor.id, rank: who.rank },
+        id,
+        since,
+        this.settings().timeZone,
+      );
+      if (!game)
+        return {
+          error: "Game not found.",
+          code: "unknown-game" as RefusalCode,
+          game: null,
+        };
+      return { error: null, code: null, game };
     } catch (error) {
-      if (error instanceof InputError)
-        return { error: error.message, game: null };
+      if (error instanceof GamedayRefusal)
+        return { error: error.message, code: error.code, game: null };
       throw error;
     }
   }
@@ -863,10 +869,10 @@ export class Workshop extends DurableObject<Env> {
   async submitGameday(
     actor: Actor,
     payload: Record<string, unknown>,
-  ): Promise<{ error: string; field?: string } | { result: OpResult }> {
+  ): Promise<{ error: string; code: RefusalCode } | { result: OpResult }> {
     try {
       const off = this.teamOff();
-      if (off) throw new InputError(off);
+      if (off) throw new GamedayRefusal(off, "teams-off");
       const key = gamedayOpKey(actor.id, payload);
       const result = runMutation(this.ctx.storage, "gameday_ops", key, () => {
         this.profiles.ensure(actor);
@@ -881,8 +887,8 @@ export class Workshop extends DurableObject<Env> {
       await this.schedule();
       return { result };
     } catch (error) {
-      if (error instanceof InputError)
-        return { error: error.message, field: error.field };
+      if (error instanceof GamedayRefusal)
+        return { error: error.message, code: error.code };
       throw error;
     }
   }
