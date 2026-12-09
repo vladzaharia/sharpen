@@ -537,11 +537,12 @@ describe("results", () => {
       expect(gameId(ctx, "880001").status).toBe("final");
       const late = ctx.job(`results:${game.id}:${game.ends_at}:late`);
       expect(late).toMatchObject({ cls: 2, due_at: game.ends_at + 48 * 3600 });
-      // With the day's check for the game still to come.
-      expect(kinds(await ctx.run(end + 48 * HOUR))).toEqual([
-        "schedule-check:schedule:5",
-        "results:schedule:2",
-      ]);
+      // With the day's check for the game still to come. The game sheet has its own plan (league-sheet tests).
+      expect(
+        kinds(await ctx.run(end + 48 * HOUR)).filter(
+          (kind) => !kind.startsWith("game-sheet"),
+        ),
+      ).toEqual(["schedule-check:schedule:5", "results:schedule:2"]);
     });
   });
 
@@ -576,11 +577,16 @@ describe("results", () => {
         day3,
       );
       expect(gameId(ctx, "880004").status).toBe("final");
-      // No future game and no missing result: no more checks, only the probe for the next season.
+      // No future game and no missing result: no more checks, only the probe for the next season and the sheet, backfilled as the game is from before the link.
       expect(
         ctx
           .jobs()
-          .filter((row) => row.state === "due" && row.kind !== "season-probe"),
+          .filter(
+            (row) =>
+              row.state === "due" &&
+              row.kind !== "season-probe" &&
+              row.kind !== "sheet-backfill",
+          ),
       ).toEqual([]);
     });
     await inServer(async (ctx) => {
@@ -591,10 +597,16 @@ describe("results", () => {
         exportOf([{ ref: "880005", date: "Dec 10, 2029" }]),
         NOW,
       );
+      // A game before the link only gets its sheet backfilled.
       expect(
         ctx
           .jobs()
-          .filter((row) => row.state === "due" && row.kind !== "season-probe"),
+          .filter(
+            (row) =>
+              row.state === "due" &&
+              row.kind !== "season-probe" &&
+              row.kind !== "sheet-backfill",
+          ),
       ).toEqual([]);
     });
   });

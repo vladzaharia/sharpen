@@ -28,6 +28,7 @@ import type { TeamHandler } from "./discord";
 import { refusalRows } from "./dm";
 import { standing } from "./game-discord";
 import { CALLED_OFF, retryGamePost } from "./games";
+import { chooseSheet } from "./league/sheet";
 import { header, MANAGE_HANDLERS, publishFillLineup } from "./manage-discord";
 import { cardPostId, gameSeasonStarted, quietTimes } from "./posts";
 import { effectiveRank } from "./ranks";
@@ -342,6 +343,7 @@ const TITLE_EMOJI: Partial<Record<AlertKind, EmojiName>> = {
   "cant-post": "warning",
   "late-out": "warning",
   "late-in": "answer_in",
+  "sheet-differs": "link_conflict",
 };
 
 /** The title as shown: a kind with an emoji gets it unless the alert is resolved or the title already carries one; a filled late out shows the published lineup. */
@@ -606,44 +608,69 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
             url: webUrl(`/games/${game.id}`),
           },
         ]
-      : game && !resolved && LATE_KINDS.includes(alert.kind)
-        ? lateButtons(core, alert, game.id, ref, dm)
-        : game && GAME_KINDS.includes(alert.kind) && !dm
-          ? [
-              {
-                type: 2,
-                style: 2,
-                label: "Manage Game",
-                custom_id: `tm:alert:${ref}:manage`,
-              },
-            ]
-          : game && GAME_KINDS.includes(alert.kind) && dm
+      : alert.kind === "sheet-differs" && game && !resolved
+        ? [
+            ...(dm
+              ? []
+              : [
+                  {
+                    type: 2 as const,
+                    style: 1 as const,
+                    label: "Use Sheet",
+                    custom_id: `tm:alert:${ref}:use-sheet`,
+                  },
+                  {
+                    type: 2 as const,
+                    style: 2 as const,
+                    label: "Keep Mine",
+                    custom_id: `tm:alert:${ref}:keep-mine`,
+                  },
+                ]),
+            {
+              type: 2,
+              style: 5,
+              label: "Game Day",
+              url: webUrl(`/apps/gameday/${game.id}`),
+            },
+          ]
+        : game && !resolved && LATE_KINDS.includes(alert.kind)
+          ? lateButtons(core, alert, game.id, ref, dm)
+          : game && GAME_KINDS.includes(alert.kind) && !dm
             ? [
                 {
                   type: 2,
                   style: 2,
-                  label: "I'm On It",
+                  label: "Manage Game",
                   custom_id: `tm:alert:${ref}:manage`,
                 },
-                {
-                  type: 2,
-                  style: 5,
-                  label: "Open Game",
-                  url: webUrl(`/games/${game.id}`),
-                },
               ]
-            : [
-                {
-                  type: 2,
-                  style: 5,
-                  label: game && dm ? "Open Game" : "Open Dashboard",
-                  url: webUrl(
-                    game && dm
-                      ? `/games/${game.id}`
-                      : `/teams/${alert.team_id}`,
-                  ),
-                },
-              ];
+            : game && GAME_KINDS.includes(alert.kind) && dm
+              ? [
+                  {
+                    type: 2,
+                    style: 2,
+                    label: "I'm On It",
+                    custom_id: `tm:alert:${ref}:manage`,
+                  },
+                  {
+                    type: 2,
+                    style: 5,
+                    label: "Open Game",
+                    url: webUrl(`/games/${game.id}`),
+                  },
+                ]
+              : [
+                  {
+                    type: 2,
+                    style: 5,
+                    label: game && dm ? "Open Game" : "Open Dashboard",
+                    url: webUrl(
+                      game && dm
+                        ? `/games/${game.id}`
+                        : `/teams/${alert.team_id}`,
+                    ),
+                  },
+                ];
   const message = richMessage(
     title,
     lines,
@@ -1783,6 +1810,55 @@ const findByRef = (core: Core, ref: string) =>
     .exec<AlertRow>("SELECT * FROM ca_alerts ORDER BY created_at DESC, id DESC")
     .toArray()
     .find((row) => alertRef(row.id) === ref);
+
+/**
+ * Use Sheet or Keep Mine on an Attendance differs alert (`tm:alert:<ref>:use-sheet|keep-mine`): the mark follows the
+ * sheet, or stays and is recorded as checked; either resolves the alert. Only the team's Captain or Alternate.
+ */
+export const alertSheet: TeamHandler = (context) => {
+  const { core, i, actor, target } = context;
+  const sql = core.storage.sql;
+  return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
+    const alert = findByRef(core, target.subject);
+    if (!alert?.game_id || alert.kind !== "sheet-differs")
+      return privateReply("Alert not found", refusalRows(context.dm));
+    const seat = standing(context, actor);
+    const rank = seat
+      ? effectiveRank(
+          sql,
+          rankRoles(core),
+          seat.personId,
+          alert.team_id,
+          actor.roles,
+        )
+      : null;
+    if (!seat || (rank !== "captain" && rank !== "alternate"))
+      return privateReply(CA_ONLY, refusalRows(context.dm));
+    const now = Math.floor(Date.now() / 1000);
+    const choice = target.action === "use-sheet" ? "use-sheet" : "keep-mine";
+    const done = chooseSheet(
+      sql,
+      alert.game_id,
+      detailOf(alert).key ?? "",
+      choice,
+      seat.personId,
+      now,
+    );
+    if (alert.resolved_at === null) resolveAlert(core, alert.id, now);
+    if (!done) return privateReply("Already decided", refusalRows(context.dm));
+    return privateMessage(
+      richMessage(
+        done === "kept"
+          ? `${textEmoji("complete")} Mark kept`
+          : `${textEmoji(done === "here" ? "roll_here" : "roll_noshow")} Marked ${done === "here" ? "here" : "no-show"}`,
+        [],
+        [],
+        [],
+        GREY,
+      ),
+    );
+  });
+};
 
 /** Retry on a Could not post alert (`tm:alert:<ref>:retry`): the failed card is queued again; only the team's Captain or Alternate. */
 export const alertRetry: TeamHandler = (context) => {
