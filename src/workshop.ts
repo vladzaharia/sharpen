@@ -1792,7 +1792,7 @@ export class Workshop extends DurableObject<Env> {
     } catch (error) {
       if (error instanceof DiscordError && error.status === 404)
         return refuse("member", "Not in this server");
-      return refuse("unavailable", "Couldn’t check your team", "Try again");
+      return refuse("unavailable", "Couldn’t check your team");
     }
     if (!member) return refuse("member", "Not in this server");
     const actor: Actor = {

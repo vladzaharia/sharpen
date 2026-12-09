@@ -122,11 +122,7 @@ function teamCommand(core: Core, actor: Actor) {
       richMessage(escapeMarkdown(only.name), ["No games yet"], rows),
     );
   return privateMessage(
-    richMessage(
-      "Your teams",
-      teams.map((team) => `${teamTitle(team)} · No games yet`),
-      rows,
-    ),
+    richMessage("Your teams", [...teams.map(teamTitle), "No games yet"], rows),
   );
 }
 
