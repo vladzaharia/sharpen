@@ -38,6 +38,7 @@ export type Profile = {
     hollow_id: string;
     completed_at: number | null;
     actual_hollow_id: string | null;
+    actual_cycles_per_blade: number | null;
     outcome: string | null;
     cancelled: number;
     hollow_change: number;
@@ -89,7 +90,7 @@ export const validCode = (code: string) =>
 const validUuid = (id: string) =>
   /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(id);
 function preference(value: unknown) {
-  if (!value) return null;
+  if (value === undefined || value === null || value === "") return null;
   const hollow = HOLLOW_CATALOG.find((entry) => entry.id === value);
   if (!hollow) throw new InputError("Choose a valid hollow.");
   return hollow.id;
@@ -326,7 +327,7 @@ export class Profiles {
         .toArray(),
       reservations: this.sql
         .exec<Profile["reservations"][number]>(
-          `SELECT session_id, slot, hollow_id, completed_at, hollow_change, actual_hollow_id, outcome,
+          `SELECT session_id, slot, hollow_id, completed_at, hollow_change, actual_hollow_id, actual_cycles_per_blade, outcome,
         json_extract(config, '$.description') AS description, json_extract(config, '$.channelId') AS channel_id,
         json_extract(config, '$.startsAt') + slot * COALESCE(json_extract(config, '$.slotMinutes'), 5) * 60 AS starts_at,
         COALESCE(json_extract(config, '$.cancelled'), 0) AS cancelled
@@ -410,6 +411,43 @@ export class Profiles {
       )
       .toArray();
     if (!saved.length) throw new InputError("Create a player profile first.");
+  }
+  confirmHollows(id: string, input: Record<string, unknown>) {
+    if (
+      input.currentHollow === undefined ||
+      input.preferredHollow === undefined ||
+      input.expectedCurrentHollow === undefined ||
+      input.expectedPreferredHollow === undefined
+    )
+      throw new InputError("Confirm the hollow on the skates.");
+    const current = preference(input.currentHollow);
+    const preferred = preference(input.preferredHollow);
+    if (!current || !preferred)
+      throw new InputError("Choose the preferred and current hollows.");
+    const saved = this.sql
+      .exec(
+        `UPDATE profiles SET current_hollow=?, preferred_hollow=? WHERE discord_id=?
+       AND current_hollow IS ? AND preferred_hollow IS ? RETURNING discord_id`,
+        current,
+        preferred,
+        id,
+        preference(input.expectedCurrentHollow),
+        preference(input.expectedPreferredHollow),
+      )
+      .toArray();
+    if (!saved.length)
+      throw new InputError("Hollows changed. Reopen this player to review.");
+    if (current === input.expectedCurrentHollow) return [];
+    return this.sql
+      .exec<{ session_id: string }>(
+        `UPDATE reservations SET hollow_change=CASE WHEN hollow_id=? THEN 0 ELSE 1 END
+       WHERE user_id=? AND completed_at IS NULL AND hollow_change IS NOT (CASE WHEN hollow_id=? THEN 0 ELSE 1 END)
+       RETURNING session_id`,
+        current,
+        id,
+        current,
+      )
+      .toArray();
   }
   createLabels(count: unknown, batchId: string) {
     if (

@@ -199,6 +199,107 @@ describe("profiles and team registration", () => {
       (await workshop().profile({ ...admin, id: other })).registered_at,
     ).toBeNull();
   });
+  it("asks for and saves the existing cut on the first reservation", async () => {
+    await register();
+    const session = creation(3);
+    await workshop().handle(session);
+    const first = await workshop().handle(action(session.id, "reserve"));
+    expect(JSON.stringify(first)).toContain("Hollow on your skates");
+    const booking = action(session.id, "book");
+    booking.data?.components?.push({
+      type: 18,
+      component: { type: 3, custom_id: "current_hollow", values: ["fire-3_8"] },
+    });
+    await workshop().handle(booking);
+    expect(await reservations(session.id)).toHaveLength(0);
+    await workshop().handle(
+      interaction({
+        type: 3,
+        data: { custom_id: `sharpen:confirm-hollow:${booking.id}` },
+      }),
+    );
+    const saved = await workshop().profile(admin);
+    expect(saved.current_hollow).toBe("fire-3_8");
+    expect(saved.reservations[0]?.hollow_change).toBe(1);
+    expect((await workshop().dashboard(admin)).stats.ringUses).toBe(0);
+  });
+  it("lets only an operator correct both hollows and rejects stale corrections", async () => {
+    await registerPlayer();
+    const session = creation();
+    await workshop().handle(session);
+    await workshop().handle(action(session.id, "book"));
+    const edit = {
+      action: "profile-hollows",
+      profileId: userId,
+      currentHollow: "fire-1_2",
+      preferredHollow: "radius-5_8",
+      expectedCurrentHollow: "radius-1_2",
+      expectedPreferredHollow: "radius-1_2",
+      requestId: crypto.randomUUID(),
+    };
+    await expect(
+      mutation(edit, { ...admin, permissions: "0" }),
+    ).rejects.toThrow();
+    await mutation(edit);
+    await evictDurableObject(workshop());
+    await mutation(edit);
+    await expect(
+      mutation({ ...edit, requestId: crypto.randomUUID() }),
+    ).rejects.toThrow("Hollows changed");
+    const profile = await workshop().profile(admin);
+    expect(profile).toMatchObject({
+      current_hollow: "fire-1_2",
+      preferred_hollow: "radius-5_8",
+      history: [],
+    });
+    expect(profile.reservations[0]?.hollow_change).toBe(1);
+    expect((await workshop().dashboard(admin)).stats.ringUses).toBe(0);
+    await expect(
+      mutation({
+        ...edit,
+        currentHollow: null,
+        expectedCurrentHollow: "fire-1_2",
+        expectedPreferredHollow: "radius-5_8",
+        requestId: crypto.randomUUID(),
+      }),
+    ).rejects.toThrow("Choose the preferred and current hollows");
+  });
+  it("records a first walk-in and both hollow fields in one transaction", async () => {
+    await register({ preferredHollow: null });
+    const service = {
+      action: "profile-sharpen",
+      profileId: userId,
+      confirmProfileHollows: true,
+      expectedCurrentHollow: null,
+      expectedPreferredHollow: null,
+      currentHollow: "radius-1_2",
+      preferredHollow: "radius-5_8",
+      hollow: "radius-5_8",
+      hollowChangeConfirmed: true,
+      cyclesPerBlade: 10,
+      requestId: crypto.randomUUID(),
+    };
+    await expect(mutation({ ...service, preferredHollow: "" })).rejects.toThrow(
+      "Choose the preferred",
+    );
+    await expect(mutation({ ...service, cyclesPerBlade: 4 })).rejects.toThrow(
+      "Confirm 10",
+    );
+    expect(await workshop().profile(admin)).toMatchObject({
+      preferred_hollow: null,
+      current_hollow: null,
+      history: [],
+    });
+    await mutation(service);
+    await mutation(service);
+    const saved = await workshop().profile(admin);
+    expect(saved).toMatchObject({
+      preferred_hollow: "radius-5_8",
+      current_hollow: "radius-5_8",
+    });
+    expect(saved.history).toHaveLength(1);
+    expect((await workshop().dashboard(admin)).stats.ringUses).toBe(1);
+  });
   it("confirms unknown/current hollow changes before booking and keeps them at the back", async () => {
     await register();
     const create = creation(3);

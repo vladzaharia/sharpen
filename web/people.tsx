@@ -188,7 +188,7 @@ function ProfileView({ data, self }: { data: ProfileContext; self: boolean }) {
         )}
         {data.operator && (
           <Link
-            className="button button--secondary"
+            className="button button--secondary desktop-only"
             to="/labels"
             search={scopedSearch(search, guildId, { id: profile.discord_id })}
           >

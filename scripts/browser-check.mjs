@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { chromium } from "playwright";
+import { fixtureMedia, serverIcon } from "./browser-media.mjs";
 import { checkActivity } from "./check-activity.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
@@ -23,16 +24,22 @@ try {
     const context = await browser.newContext({
       viewport: { width, height },
       reducedMotion: "reduce",
+      hasTouch: width <= 850,
     });
     const page = await context.newPage();
+    await fixtureMedia(page);
     const writes = [];
     page.on("pageerror", (error) => failures.push(error.message));
     await page.route(`${origin}/api/servers`, (route) =>
       route.fulfill({
         json: {
           servers: [
-            { id: "100000000000000002", name: "Team" },
-            { id: "100000000000000009", name: "Second team" },
+            { id: "100000000000000002", name: "North Shore" },
+            {
+              id: "100000000000000009",
+              name: "Harbor Hockey",
+              icon: serverIcon,
+            },
           ],
         },
       }),
@@ -62,7 +69,7 @@ try {
       if (compact) await menu.click();
       await page.getByRole("link", { name: label, exact: true }).click();
     }
-    async function screenshot(label) {
+    async function screenshot(label, fullPage = false) {
       assert.equal(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,
@@ -72,7 +79,7 @@ try {
       );
       await page.screenshot({
         path: `${output}/${name}-${label}.png`,
-        fullPage: true,
+        fullPage,
       });
     }
     if (compact) {
@@ -86,7 +93,33 @@ try {
           .count(),
         0,
       );
-      await menu.click();
+      await menu.tap();
+      const dialog = page.getByRole("dialog", { name: "Menu", exact: true });
+      await dialog.waitFor();
+      if (name === "phone") {
+        const box = await dialog.boundingBox();
+        assert.deepEqual(
+          [box.x, box.y, box.width, box.height],
+          [0, 0, width, height],
+        );
+        await page.setViewportSize({ width: 320, height: 568 });
+        await dialog
+          .getByRole("link", { name: "Privacy" })
+          .scrollIntoViewIfNeeded();
+        const end = await dialog
+          .getByRole("link", { name: "Privacy" })
+          .boundingBox();
+        assert.ok(end.y >= 0 && end.y + end.height <= 569);
+        await dialog.getByRole("button", { name: "Close menu" }).tap();
+        await dialog.waitFor({ state: "hidden" });
+        await menu.tap();
+        await dialog.waitFor();
+        await page.goBack();
+        await dialog.waitFor({ state: "hidden" });
+        await page.setViewportSize({ width, height });
+        await menu.tap();
+        await dialog.waitFor();
+      }
       await screenshot("menu");
     }
     const serverPicker = page.getByRole("combobox", {
@@ -95,7 +128,7 @@ try {
     });
     await serverPicker.click();
     await page
-      .getByRole("option", { name: "Second team", exact: true })
+      .getByRole("option", { name: "Harbor Hockey", exact: true })
       .click();
     await page.waitForURL(
       (url) => url.searchParams.get("guild") === "100000000000000009",
@@ -128,7 +161,10 @@ try {
     assert.equal(writes.at(-1).ids.length, 4);
 
     await navigation("Sessions");
+    await page.locator(".session summary").first().waitFor();
+    await screenshot("sessions");
     await page.locator(".session summary").first().click();
+    await screenshot("roster");
     await page
       .getByRole("button", { name: "Confirm sharpening", exact: true })
       .first()
@@ -142,7 +178,7 @@ try {
       (hollow) => hollow.id === "radius-5_8",
     ).label;
     await page.getByRole("option", { name: targetHollow, exact: true }).click();
-    await completion.locator('[name="pairs"]').fill("2");
+    assert.equal(await completion.getByLabel("Result").inputValue(), "1");
     await completion.locator('[name="cyclesPerBlade"]').fill("5");
     await screenshot("completion");
     await completion
@@ -157,7 +193,7 @@ try {
       .filter({ hasText: "Sharpening confirmed." })
       .waitFor();
     assert.equal(writes.at(-1).actualHollow, "radius-5_8");
-    assert.equal(writes.at(-1).pairs, 2);
+    assert.equal(writes.at(-1).pairs, 1);
     assert.equal(writes.at(-1).cyclesPerBlade, 10);
     assert.equal(writes.at(-1).hollowChangeConfirmed, true);
 
@@ -180,6 +216,7 @@ try {
       .locator('[name="priorityRoleId"]')
       .selectOption(fixture.roles[0].id);
     await form.locator('[name="publicAt"]').fill("2030-02-01T09:00");
+    await screenshot("schedule");
     await form
       .getByRole("button", { name: "Schedule sessions", exact: true })
       .click();
@@ -198,7 +235,14 @@ try {
       ["2030-02-01 09:00", "2030-02-08 09:00", "2030-02-15 09:00"],
     );
 
+    await navigation("Requests");
+    await page
+      .getByRole("heading", { name: "Hollow requests", exact: true })
+      .waitFor();
+    await screenshot("requests");
     await navigation("Settings");
+    await page.locator('[name="slotMinutes"]').waitFor();
+    await screenshot("settings", true);
     await page.locator('[name="slotMinutes"]').fill("6");
     await page.getByRole("button", { name: "Save settings" }).click();
     await page
@@ -216,7 +260,6 @@ try {
       .waitFor();
     assert.equal(writes.at(-1).action, "equipment-pool");
     assert.equal(writes.at(-1).sourceGuildId, "100000000000000002");
-    await screenshot("settings");
 
     await page.goto(`${origin}/emojis`, { waitUntil: "networkidle" });
     await page.locator("#emoji-grid li").first().waitFor();
@@ -286,6 +329,51 @@ try {
     .getByRole("heading", { name: "Page not found", exact: true })
     .waitFor();
   await page.screenshot({ path: `${output}/error-missing.png` });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(origin);
+  await page.getByRole("link", { name: "Sign in with Discord" }).waitFor();
+  await page.screenshot({ path: `${output}/phone-sign-in.png` });
+  const callback = await page.goto(`${origin}/auth/callback`);
+  const configured = callback.status() === 400;
+  await page
+    .getByRole("heading", {
+      name: configured ? "Sign in again" : "Sign-in unavailable",
+      exact: true,
+    })
+    .waitFor();
+  await page.screenshot({ path: `${output}/phone-auth-recovery.png` });
+  if (configured) {
+    const oauth = await context.request.get(
+      `${origin}/auth/discord?interactive=1`,
+      { maxRedirects: 0 },
+    );
+    assert.equal(oauth.status(), 302);
+    const state = new URL(oauth.headers().location).searchParams.get("state");
+    await page.goto(
+      `${origin}/auth/callback?${new URLSearchParams({ error: "access_denied", state })}`,
+    );
+    await page
+      .getByRole("heading", { name: "Discord sign-in cancelled" })
+      .waitFor();
+    await page.screenshot({ path: `${output}/phone-auth-cancelled.png` });
+  }
+  await page.route(`${origin}/api/profile-servers`, (route) =>
+    route.fulfill({ json: { servers: [] } }),
+  );
+  await page.route(`${origin}/api/servers`, (route) =>
+    route.fulfill({
+      json: { servers: [], installUrl: "https://discord.com/oauth2/authorize" },
+    }),
+  );
+  await page.goto(origin);
+  await page.getByRole("heading", { name: "No Sharpen servers" }).waitFor();
+  await page.screenshot({ path: `${output}/phone-no-servers.png` });
+  await page.route(`${origin}/api/servers`, (route) =>
+    route.fulfill({ status: 503, json: { error: "Unable to load servers." } }),
+  );
+  await page.reload();
+  await page.getByRole("heading", { name: "Sharpen is unavailable" }).waitFor();
+  await page.screenshot({ path: `${output}/phone-unavailable.png` });
   await context.close();
   await checkActivity(browser, origin, fixture, output);
   assert.deepEqual(failures, []);

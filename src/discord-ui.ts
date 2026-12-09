@@ -569,14 +569,19 @@ export function hollowModal(
   if (mode === "book" && !currentHollow)
     modal.addLabelComponents(
       new LabelBuilder()
-        .setLabel("Current hollow")
+        .setLabel("Hollow on your skates")
         .setStringSelectMenuComponent(
           new StringSelectMenuBuilder()
             .setCustomId("current_hollow")
             .setRequired(true)
             .addOptions(
-              { label: "I already have this hollow", value: "same" },
-              { label: "Change / not sure", value: "change" },
+              { label: "Same as requested", value: "same" },
+              { label: "I don’t know", value: "change" },
+              ...HOLLOW_CATALOG.map((ring) => ({
+                label: ring.label,
+                value: ring.id,
+                emoji: hollowRingEmoji(ring.id),
+              })),
             ),
         ),
     );
@@ -993,17 +998,18 @@ export function completionModal(
           ),
       ),
       new LabelBuilder()
-        .setLabel("Pairs sharpened (0 = not sharpened)")
-        .setTextInputComponent(
-          new TextInputBuilder()
+        .setLabel("Result")
+        .setStringSelectMenuComponent(
+          new StringSelectMenuBuilder()
             .setCustomId("pairs")
-            .setStyle(1)
             .setRequired(true)
-            .setValue("1")
-            .setMaxLength(2),
+            .addOptions(
+              { label: "Sharpened · 2 skates", value: "1", default: true },
+              { label: "Not sharpened", value: "0" },
+            ),
         ),
       new LabelBuilder()
-        .setLabel("Cycles per blade")
+        .setLabel("Passes per blade")
         .setStringSelectMenuComponent(select),
       new LabelBuilder()
         .setLabel("Note (optional)")

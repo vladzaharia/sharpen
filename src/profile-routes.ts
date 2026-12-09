@@ -300,7 +300,16 @@ export async function profileRoute(
       )
         throw new InputError("Choose a role in this server.");
     }
-    return Response.json(await workshop.profileMutation(auth.actor, payload));
+    const result = await workshop.profileMutation(auth.actor, payload);
+    if (payload.action === "profile-hollows")
+      return Response.json({
+        ...result,
+        profile: await workshop.profile(
+          auth.actor,
+          String(payload.profileId || auth.actor.id),
+        ),
+      });
+    return Response.json(result);
   }
   if (url.pathname === "/api/team-logo") {
     if (!operator) return jsonError("Operator access required.", 403);

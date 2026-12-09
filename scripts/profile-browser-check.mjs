@@ -4,6 +4,12 @@ import { Resvg } from "@resvg/resvg-js";
 import jsQR from "jsqr";
 import { chromium } from "playwright";
 import { labelSize, labelSvg } from "../src/labels.ts";
+import {
+  avatarHash,
+  fixtureMedia,
+  serverIcon,
+  teamImage,
+} from "./browser-media.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output =
@@ -19,7 +25,7 @@ const guildId = "100000000000000002";
 const labelIcon = (
   await fs.readFile(new URL("../assets/icon-128.png", import.meta.url))
 ).toString("base64");
-const logo = `data:image/png;base64,${(await fs.readFile(new URL("../assets/emojis/sharpen_team.png", import.meta.url))).toString("base64")}`;
+const logo = `data:image/png;base64,${(await fs.readFile(teamImage)).toString("base64")}`;
 const team = {
   id: "5c4533ae-612f-4a56-9e89-249a55dac16c",
   name: "Ice Owls",
@@ -51,6 +57,7 @@ const labels = [
 const profile = {
   discord_id: "100000000000000004",
   discord_name: "Alex S",
+  avatar: avatarHash,
   person: {
     id: "431ea52a-0001-4000-8000-000000000001",
     name: "Alex Skater",
@@ -59,7 +66,7 @@ const profile = {
     team_override: "",
   },
   registered_at: 1893499200000,
-  preferred_hollow: "radius-5_8",
+  preferred_hollow: "fire-5_8",
   current_hollow: "radius-1_2",
   team,
   team_name: team.name,
@@ -148,13 +155,7 @@ try {
     const inventory = structuredClone(labels);
     let writeFailure = false;
     let signedIn = true;
-    await page.route(`${origin}/team-logos/**`, (route) =>
-      route.fulfill({
-        path: new URL("../assets/emojis/sharpen_team.png", import.meta.url)
-          .pathname,
-        contentType: "image/png",
-      }),
-    );
+    await fixtureMedia(page);
     await page.route(`${origin}/api/**`, async (route) => {
       const u = new URL(route.request().url());
       const common = { csrf: "fixture-csrf", guildId, operator: true };
@@ -165,7 +166,7 @@ try {
         return route.fulfill({
           status: signedIn ? 200 : 401,
           json: signedIn
-            ? { servers: [{ id: guildId, name: "Ice Owls" }] }
+            ? { servers: [{ id: guildId, name: "Ice Owls", icon: serverIcon }] }
             : { error: "Sign in with Discord." },
         });
       if (u.pathname === "/api/profile") {
@@ -187,6 +188,7 @@ try {
           json: {
             ...common,
             profile: profileFixture,
+            equipment: { epoch: 0, cyclesPerBlade: 6 },
             teams: [team],
             hollows: fixture.hollows,
           },
@@ -279,6 +281,43 @@ try {
             json: { error: "Unable to confirm sharpening." },
           });
         }
+        if (payload.action === "profile-hollows") {
+          assert.equal(
+            payload.expectedCurrentHollow,
+            profileFixture.current_hollow,
+          );
+          assert.equal(
+            payload.expectedPreferredHollow,
+            profileFixture.preferred_hollow,
+          );
+          profileFixture = {
+            ...profileFixture,
+            current_hollow: payload.currentHollow,
+            preferred_hollow: payload.preferredHollow,
+          };
+          return route.fulfill({
+            json: { saved: true, profile: profileFixture },
+          });
+        }
+        if (payload.action === "profile-complete") {
+          profileFixture = {
+            ...profileFixture,
+            current_hollow: payload.hollow,
+            preferred_hollow: payload.preferredHollow,
+            reservations: profileFixture.reservations.map((booking) =>
+              booking.session_id === payload.sessionId &&
+              booking.slot === payload.slot
+                ? {
+                    ...booking,
+                    completed_at: Date.now(),
+                    actual_cycles_per_blade: payload.cyclesPerBlade,
+                    actual_hollow_id: payload.hollow,
+                    outcome: "sharpened",
+                  }
+                : booking,
+            ),
+          };
+        }
         if (payload.action === "label-assign") {
           const label = inventory.find((l) => l.code === payload.code);
           label.profile_id = payload.profileId;
@@ -300,7 +339,7 @@ try {
       );
       await page.screenshot({
         path: `${output}/${device}-${name}.png`,
-        fullPage: true,
+        fullPage: false,
       });
     }
     for (const [path, heading] of [
@@ -326,6 +365,25 @@ try {
           await page.locator(".profile-summary .hollow-value img").count(),
           1,
         );
+        if (device === "phone") {
+          assert.equal(
+            await page
+              .getByRole("link", { name: "Labels", exact: true })
+              .count(),
+            0,
+          );
+          await page.getByRole("button", { name: "Menu", exact: true }).click();
+          const menu = page.getByRole("dialog", { name: "Menu" });
+          const target = await menu
+            .getByRole("link", { name: "Labels", exact: true })
+            .getAttribute("href");
+          assert.equal(
+            new URL(target, origin).searchParams.get("id"),
+            profile.discord_id,
+          );
+          await menu.getByRole("button", { name: "Close menu" }).click();
+          await menu.waitFor({ state: "hidden" });
+        }
       }
       if (path === "teams") {
         await page.getByRole("button", { name: "Edit team" }).click();
@@ -335,12 +393,7 @@ try {
         });
         assert.equal(await teamDialog.locator(".team-logo").count(), 1);
         await screenshot("team-logo");
-        await teamDialog
-          .locator('input[type="file"]')
-          .setInputFiles(
-            new URL("../assets/emojis/sharpen_team.png", import.meta.url)
-              .pathname,
-          );
+        await teamDialog.locator('input[type="file"]').setInputFiles(teamImage);
         await teamDialog.getByText("Logo uploaded.", { exact: true }).waitFor();
         assert.equal(
           await teamDialog.locator(".team-logo").getAttribute("src"),
@@ -433,10 +486,62 @@ try {
 
     await page.goto(`${origin}/s/${labels[0].code}`);
     const review = page.getByRole("dialog", {
-      name: "Alex Skater",
+      name: "Jersey 87 · Alex Skater",
       exact: true,
     });
     await review.waitFor();
+    const instructions = review.getByRole("region", {
+      name: "Sharpening instructions",
+    });
+    const displayedRing = instructions.locator("img");
+    const displayedPasses = instructions.locator(".scan-passes dd");
+    assert.equal(await review.locator(".scan-jersey").textContent(), "#87");
+    assert.equal(
+      await review.getByText("Left skate", { exact: true }).count(),
+      0,
+    );
+    assert.equal(
+      await displayedRing.getAttribute("src"),
+      "/ring-icons/radius-5_8.webp",
+    );
+    assert.equal(await displayedPasses.textContent(), "10");
+    assert.equal(
+      await instructions.locator(".scan-ring dt").textContent(),
+      "Reservation hollow",
+    );
+    const size = await instructions
+      .locator(".scan-ring strong")
+      .evaluate((text) => parseFloat(getComputedStyle(text).fontSize));
+    assert.ok(size >= 39);
+    assert.ok((await displayedRing.boundingBox()).width >= 55);
+    await screenshot("scan-booking");
+    const preferredField = review.getByRole("combobox", {
+      name: "Preferred hollow",
+      exact: true,
+    });
+    const currentField = review.getByRole("combobox", {
+      name: "Current hollow",
+      exact: true,
+    });
+    const preferredBox = await preferredField.boundingBox();
+    const currentBox = await currentField.boundingBox();
+    assert.equal(preferredBox.y, currentBox.y);
+    assert.ok(currentBox.x >= preferredBox.x + preferredBox.width);
+    assert.equal(await preferredField.getAttribute("aria-required"), "true");
+    assert.equal(await currentField.getAttribute("aria-required"), "true");
+    if (device === "phone") {
+      await page.setViewportSize({ width: 320, height: 568 });
+      assert.equal(
+        (await preferredField.boundingBox()).y,
+        (await currentField.boundingBox()).y,
+      );
+      await screenshot("small-scan-booking");
+      await page.setViewportSize({ width, height });
+    }
+    await preferredField.click();
+    await screenshot("scan-edit-hollows");
+    await page.keyboard.press("Escape");
+    await review.getByText("Sharpening details", { exact: true }).click();
     assert.equal(
       await review.getByLabel("Passes per blade").inputValue(),
       "10",
@@ -448,6 +553,14 @@ try {
         exact: true,
       })
       .click();
+    assert.equal(
+      await displayedRing.getAttribute("src"),
+      "/ring-icons/fire-1_2.webp",
+    );
+    assert.equal(
+      await instructions.locator(".scan-ring dt").textContent(),
+      "Actual hollow",
+    );
     const before = writes.length;
     await review.getByRole("button", { name: "Complete reservation" }).click();
     await review.getByRole("button", { name: "Back", exact: true }).click();
@@ -466,7 +579,46 @@ try {
     assert.equal(writes.at(-1).cyclesPerBlade, 10);
     assert.equal(writes.at(-1).hollowChangeConfirmed, true);
     assert.equal(writes.at(-1).requestId, writes.at(-2).requestId);
+    const afterBooking = writes.length;
+    profileFixture.reservations.push({
+      ...profile.reservations[0],
+      session_id: "100000000000000051",
+      starts_at: Date.now() / 1000 + 86400,
+    });
+    await page.goto(`${origin}/s/${labels[1].code}`);
+    await review.getByText("Complete", { exact: true }).waitFor();
+    assert.equal(await displayedPasses.textContent(), "10");
+    assert.equal(
+      await review.getByText("Right skate", { exact: true }).count(),
+      0,
+    );
+    assert.equal(
+      await review
+        .getByRole("button", { name: "Complete reservation" })
+        .count(),
+      0,
+    );
+    await screenshot("scan-completed");
+    await review
+      .getByRole("button", { name: "Review next reservation" })
+      .click();
+    await review
+      .getByRole("button", { name: "Complete reservation" })
+      .waitFor();
+    assert.equal(writes.length, afterBooking);
+    profileFixture = structuredClone(profile);
 
+    await page.goto(`${origin}/scan?guild=${guildId}`);
+    await page.locator('input[aria-label="Scan label image"]').setInputFiles({
+      name: "skate-label.png",
+      mimeType: "image/png",
+      buffer: new Resvg(labelSvg(null, labels[0].code, "compact"), {
+        fitTo: { mode: "width", value: 480 },
+      })
+        .render()
+        .asPng(),
+    });
+    await review.waitFor();
     await page.addInitScript(() => {
       class Detector {
         static async getSupportedFormats() {
@@ -485,10 +637,18 @@ try {
           const canvas = document.createElement("canvas");
           canvas.width = 390;
           canvas.height = 844;
-          const stream = canvas.captureStream(10);
           const context = canvas.getContext("2d");
-          context.fillStyle = "#243c4b";
-          context.fillRect(0, 0, 390, 844);
+          const scene = new Image();
+          scene.src = "/__test-media/camera.webp";
+          await scene.decode();
+          context.drawImage(scene, 0, 0, canvas.width, canvas.height);
+          const stream = canvas.captureStream(10);
+          const paint = () => {
+            if (!stream.active) return;
+            context.drawImage(scene, 0, 0, canvas.width, canvas.height);
+            requestAnimationFrame(paint);
+          };
+          requestAnimationFrame(paint);
           window.testCamera = stream;
           return stream;
         },
@@ -512,6 +672,7 @@ try {
       window.testQr = code;
     }, labels[0].code);
     await review.waitFor();
+    await screenshot("scanner-live-result");
     await review.getByRole("button", { name: "Close", exact: true }).click();
     await page
       .getByRole("status")
@@ -532,6 +693,7 @@ try {
     });
     await search.fill("Ice Owls");
     await lookup.getByRole("button", { name: /Alex Skater/ }).waitFor();
+    await screenshot("scanner-lookup");
     await search.press("ArrowDown");
     await page.keyboard.press("Enter");
     await review.waitFor();
@@ -544,6 +706,46 @@ try {
       await page.evaluate(() => window.testCamera.getTracks()[0].readyState),
       "ended",
     );
+    profileFixture = {
+      ...profileFixture,
+      current_hollow: null,
+      preferred_hollow: "fire-1_2",
+      reservations: [],
+    };
+    await page.goto(`${origin}/s/${labels[0].code}`);
+    await currentField.waitFor();
+    const recordWork = review.getByRole("button", {
+      name: "Record sharpening",
+      exact: true,
+    });
+    assert(await recordWork.isDisabled());
+    assert.equal(
+      await displayedRing.getAttribute("src"),
+      "/ring-icons/fire-1_2.webp",
+    );
+    assert.equal(await displayedPasses.textContent(), "—");
+    await screenshot("scan-first-walk-in");
+    await currentField.click();
+    await page.getByRole("option", { name: '1/2" FIRE', exact: true }).click();
+    await review.getByRole("button", { name: "Save hollows" }).click();
+    await review.getByText("Hollows saved.", { exact: true }).waitFor();
+    assert.equal(writes.at(-1).action, "profile-hollows");
+    assert.equal(writes.at(-1).currentHollow, "fire-1_2");
+    assert(await recordWork.isEnabled());
+    assert.equal(await displayedPasses.textContent(), "6");
+    assert.equal(
+      await instructions.locator(".scan-ring dt").textContent(),
+      "Preferred hollow",
+    );
+    await screenshot("scan-confirmed-walk-in");
+    await preferredField.click();
+    await page.getByRole("option", { name: '5/8"', exact: true }).click();
+    await recordWork.click();
+    await review.getByRole("button", { name: "Confirm 10 passes" }).click();
+    await review.waitFor({ state: "hidden" });
+    assert.equal(writes.at(-1).preferredHollow, "radius-5_8");
+    assert.equal(writes.at(-1).confirmProfileHollows, true);
+    assert.equal(writes.at(-1).action, "profile-sharpen");
 
     profileFixture = {
       ...profileFixture,

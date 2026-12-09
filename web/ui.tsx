@@ -213,6 +213,23 @@ export function Options({
   );
 }
 
+export function RingImage({
+  ring,
+  size = 28,
+}: {
+  ring: Hollow;
+  size?: number;
+}) {
+  return (
+    <img
+      src={`/ring-icons/${ring.id}.webp`}
+      alt=""
+      width={size}
+      height={size}
+    />
+  );
+}
+
 export function HollowValue({
   id,
   catalog,
@@ -226,13 +243,7 @@ export function HollowValue({
   if (!hollow) return <span>{id || empty}</span>;
   return (
     <span className="hollow-value">
-      <img
-        src={`/ring-icons/${hollow.id}.webp`}
-        alt=""
-        width="28"
-        height="28"
-        loading="lazy"
-      />
+      <RingImage ring={hollow} />
       <span>{hollow.label}</span>
     </span>
   );
@@ -268,7 +279,11 @@ export function HollowSelect({
         required={required}
         disabled={disabled}
       >
-        <Select.Trigger className="select-trigger" aria-labelledby={labelId}>
+        <Select.Trigger
+          className="select-trigger"
+          aria-labelledby={labelId}
+          aria-required={required}
+        >
           <HollowValue id={value} catalog={catalog} empty={empty} />
           <Select.Icon>
             <ChevronDown size={16} aria-hidden />

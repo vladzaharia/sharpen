@@ -276,7 +276,9 @@ function SessionsContent({ data }: { data: Dashboard }) {
                               id={booking.actual_hollow_id ?? booking.hollow_id}
                               catalog={data.hollows}
                             />
-                            <span>{booking.actual_pairs ?? 1} pair(s)</span>
+                            <span>
+                              {(booking.actual_pairs ?? 1) * 2} skates
+                            </span>
                           </>
                         )}
                       {booking.hollow_change && !booking.completed_at ? (
@@ -443,18 +445,17 @@ function Completion({
           required={pairs > 0}
         />
         <div className="form-grid">
-          <Field label="Pairs (0 = not sharpened)">
-            <input
+          <Field label="Result">
+            <select
               name="pairs"
-              type="number"
-              min="0"
-              max="20"
               value={pairs}
               onChange={(e) => setPairs(Number(e.target.value))}
-              required
-            />
+            >
+              <option value="1">Sharpened · 2 skates</option>
+              <option value="0">Not sharpened</option>
+            </select>
           </Field>
-          <Field label="Cycles per blade">
+          <Field label="Passes per blade">
             <input
               name="cyclesPerBlade"
               type="number"

@@ -111,6 +111,7 @@ describe("profile and label HTTP boundaries", () => {
         operator,
         guildId,
         profile: { discord_id: userId, registered_at: null },
+        ...(operator ? { equipment: { cyclesPerBlade: 4 } } : {}),
       });
     },
   );

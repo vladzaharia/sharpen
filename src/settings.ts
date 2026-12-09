@@ -1,4 +1,4 @@
-import { InputError } from "./model";
+import { InputError } from "./errors";
 import { isSnowflake } from "./protocol";
 
 export const DEFAULT_SETTINGS = {

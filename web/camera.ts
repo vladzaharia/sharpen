@@ -80,6 +80,7 @@ export function useCamera(
     }
     let disposed = false;
     let stream: MediaStream | undefined;
+    let firstFrame: number | undefined;
     setError("");
     previous.current = "";
     async function open(target: HTMLVideoElement) {
@@ -99,8 +100,13 @@ export function useCamera(
       }
       stream = granted;
       target.srcObject = granted;
+      const ready = () => {
+        if (!disposed) setReady(true);
+      };
+      if (typeof target.requestVideoFrameCallback === "function")
+        firstFrame = target.requestVideoFrameCallback(ready);
       await target.play();
-      if (!disposed) setReady(true);
+      if (firstFrame === undefined) ready();
     }
     void open(element).catch(() => {
       if (disposed) return;
@@ -111,6 +117,8 @@ export function useCamera(
     });
     return () => {
       disposed = true;
+      if (firstFrame !== undefined)
+        element.cancelVideoFrameCallback(firstFrame);
       for (const track of stream?.getTracks() ?? []) track.stop();
       element.srcObject = null;
     };

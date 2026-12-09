@@ -99,6 +99,13 @@ type Post = {
   active: number;
   pin: number;
 };
+function reportedCut(answer: string | undefined, requested: string) {
+  if (answer === "same") return requested;
+  if (answer === "change") return null;
+  if (answer && HOLLOW_CATALOG.some((ring) => ring.id === answer))
+    return answer;
+  throw new InputError("Confirm your current hollow in Reserve Slot.");
+}
 type PendingReply = {
   id: string;
   application_id: string;
@@ -473,7 +480,9 @@ export class Workshop extends DurableObject<Env> {
         this.profiles.register(id, payload);
       else if (payload.action === "profile-preference")
         this.profiles.setPreferredHollow(id, payload.preferredHollow);
-      else if (payload.action === "label-create") {
+      else if (payload.action === "profile-hollows") {
+        this.confirmScanHollows(actor, id, payload);
+      } else if (payload.action === "label-create") {
         const batchId = String(payload.requestId);
         this.profiles.createLabels(payload.count, batchId);
         extra = { batchId };
@@ -511,7 +520,6 @@ export class Workshop extends DurableObject<Env> {
           throw new InputError(
             "The equipment pool changed. Reopen the profile.",
           );
-        const profile = this.profiles.read(id);
         const cycles = Number(
           payload.cyclesPerBlade ?? this.settings().cyclesPerBlade,
         );
@@ -524,6 +532,8 @@ export class Workshop extends DurableObject<Env> {
             );
           if (!config || !booking)
             throw new InputError("Reservation not found.");
+          if (!booking.completed_at && payload.confirmProfileHollows === true)
+            this.confirmScanHollows(actor, id, payload);
           this.complete(
             config,
             booking.slot,
@@ -535,8 +545,10 @@ export class Workshop extends DurableObject<Env> {
             payload.hollowChangeConfirmed === true,
           );
         } else {
+          if (payload.confirmProfileHollows === true)
+            this.confirmScanHollows(actor, id, payload);
           this.hollowChange(
-            profile.current_hollow,
+            this.profiles.read(id).current_hollow,
             String(payload.hollow),
             cycles,
             payload.hollowChangeConfirmed === true,
@@ -594,6 +606,15 @@ export class Workshop extends DurableObject<Env> {
     return saved;
   }
 
+  private confirmScanHollows(
+    actor: Actor,
+    id: string,
+    payload: Record<string, unknown>,
+  ) {
+    this.operator(actor);
+    for (const session of this.profiles.confirmHollows(id, payload))
+      this.dirty(session.session_id);
+  }
   private async syncMemberPage() {
     const job = this.ctx.storage.kv.get<{
       after: string;
@@ -895,6 +916,7 @@ export class Workshop extends DurableObject<Env> {
     return {
       id: this.equipmentId(),
       guildId,
+      cyclesPerBlade: this.settings().cyclesPerBlade,
       members: this.ctx.storage.kv.get<string[]>("equipment-members") ?? [
         guildId,
       ],
@@ -2071,15 +2093,8 @@ export class Workshop extends DurableObject<Env> {
       this.canBook(config, actor);
       if (!this.stock().some((h) => h.id === hollow && bookable(h)))
         throw new InputError("Choose an available hollow.");
-      if (
-        !profile.current_hollow &&
-        !["same", "change"].includes(current ?? "")
-      )
-        throw new InputError("Confirm your current hollow in Reserve Slot.");
-      if (
-        (profile.current_hollow && profile.current_hollow !== hollow) ||
-        (!profile.current_hollow && current === "change")
-      ) {
+      const baseline = profile.current_hollow ?? reportedCut(current, hollow);
+      if (baseline !== hollow) {
         this.ctx.storage.sql.exec(
           "INSERT INTO pending_bookings VALUES (?, ?, ?, ?, ?, ?)",
           i.id,
@@ -2094,7 +2109,7 @@ export class Workshop extends DurableObject<Env> {
           richMessage(
             `${textEmoji("warning")} Confirm hollow change`,
             [
-              `${profile.current_hollow ? hollowTextEmoji(profile.current_hollow) : "Current hollow unconfirmed"} ${textEmoji("next")} ${hollowTextEmoji(hollow)}`,
+              `${baseline ? hollowTextEmoji(baseline) : "Hollow on skates unknown"} ${textEmoji("next")} ${hollowTextEmoji(hollow)}`,
               "Changing hollows needs 10 passes per blade. It may take longer and will be sharpened last.",
             ],
             [
@@ -2172,7 +2187,8 @@ export class Workshop extends DurableObject<Env> {
       const actual =
         modalValue(i, "actual_hollow")?.values?.[0] ?? booking?.hollow_id ?? "";
       const cycles = Number(modalValue(i, "cycles")?.values?.[0]);
-      const pairs = Number(modalValue(i, "pairs")?.value ?? 1);
+      const result = modalValue(i, "pairs");
+      const pairs = Number(result?.values?.[0] ?? result?.value ?? 1);
       const note = modalValue(i, "note")?.value ?? "";
       if (
         !booking ||
@@ -2243,10 +2259,10 @@ export class Workshop extends DurableObject<Env> {
         config,
         Number(match[3]),
         actor.id,
-        Number(modalValue(i, "cycles")?.values?.[0]),
-        modalValue(i, "actual_hollow")?.values?.[0],
-        Number(modalValue(i, "pairs")?.value ?? 1),
-        modalValue(i, "note")?.value ?? "",
+        cycles,
+        actual,
+        pairs,
+        note,
       );
       return this.queue(i, this.completionResult(config, Number(match[3])));
     }
@@ -2356,20 +2372,15 @@ export class Workshop extends DurableObject<Env> {
   ): Message {
     this.canBook(config, actor);
     const profile = this.profiles.read(actor.id);
-    if (
-      !profile.current_hollow &&
-      !["same", "change"].includes(currentConfirmation ?? "")
-    )
-      throw new InputError("Confirm your current hollow in Reserve Slot.");
-    const change = profile.current_hollow
-      ? profile.current_hollow !== hollow
-      : currentConfirmation === "change";
+    const baseline =
+      profile.current_hollow ?? reportedCut(currentConfirmation, hollow);
+    const change = baseline !== hollow;
     if (change && !changeConfirmed)
       throw new InputError("Confirm the hollow change first.");
-    if (!profile.current_hollow && currentConfirmation === "same")
+    if (!profile.current_hollow && baseline)
       this.ctx.storage.sql.exec(
         "UPDATE profiles SET current_hollow=? WHERE discord_id=?",
-        hollow,
+        baseline,
         actor.id,
       );
     if (!this.stock().some((h) => h.id === hollow && bookable(h)))
@@ -2492,7 +2503,7 @@ export class Workshop extends DurableObject<Env> {
         `<@${booking?.user_id}> · ${this.escape(config.description)}`,
         skipped
           ? "No ring life used."
-          : `${booking?.actual_pairs} pairs · ${booking?.actual_cycles_per_blade} passes per blade`,
+          : `${(booking?.actual_pairs ?? 1) * 2} skates · ${booking?.actual_cycles_per_blade} passes per blade`,
         `Requested: ${textHollowEmoji(booking?.hollow_id ?? "")}`,
       ],
     );
@@ -2503,7 +2514,7 @@ export class Workshop extends DurableObject<Env> {
     actorId: string,
     cyclesPerBlade = this.settings().cyclesPerBlade,
     actualHollow?: string,
-    pairs = 1,
+    reportedPairs = 1,
     note = "",
     hollowChangeConfirmed = false,
   ): void {
@@ -2514,8 +2525,14 @@ export class Workshop extends DurableObject<Env> {
       throw new InputError("That reservation is no longer available.");
     if (booking.completed_at) return;
     const hollow = actualHollow ?? booking.hollow_id ?? "";
-    if (!Number.isInteger(pairs) || pairs < 0 || pairs > 20)
-      throw new InputError("Choose 0–20 pairs (0 means not sharpened).");
+    if (
+      !Number.isInteger(reportedPairs) ||
+      reportedPairs < 0 ||
+      reportedPairs > 20
+    )
+      throw new InputError("Choose sharpened or not sharpened.");
+    // Previously issued forms and pending confirmations can report multiple pairs.
+    const pairs = reportedPairs === 0 ? 0 : 1;
     if (typeof note !== "string" || note.length > 200)
       throw new InputError("Keep the confirmation note under 200 characters.");
     if (

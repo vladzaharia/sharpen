@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { avatarHash, fixtureMedia, serverIcon } from "./browser-media.mjs";
 
 export async function checkActivity(browser, origin, fixture, output) {
   const appId = "100000000000000001";
@@ -14,8 +15,9 @@ export async function checkActivity(browser, origin, fixture, output) {
   const own = {
     discord_id: "100000000000000010",
     discord_name: "Operator",
-    person: { name: "Alex Skater", number: "87", team_override: "Ice Owls" },
-    team: null,
+    avatar: avatarHash,
+    person: { name: "Alex Skater", number: "87", team_override: "" },
+    team: { id: "club", name: "Ice Owls", logo_emoji_id: "100000000000000007" },
     team_name: "Ice Owls",
     registered_at: 1,
     preferred_hollow: "radius-1_2",
@@ -80,7 +82,11 @@ export async function checkActivity(browser, origin, fixture, output) {
             csrf: "activity-csrf",
             hollows: fixture.hollows,
             teams: [],
-            server: { id: "100000000000000009", name: "Second team" },
+            server: {
+              id: "100000000000000009",
+              name: "Harbor Hockey",
+              icon: serverIcon,
+            },
           },
         });
       }
@@ -139,6 +145,7 @@ window.addEventListener('message', (event) => {
 </script></body></html>`,
     }),
   );
+  await fixtureMedia(page);
   try {
     await page.goto("https://discord.com/sharpen-test");
     const frame = page.frameLocator('iframe[title="Sharpen"]');
@@ -151,7 +158,7 @@ window.addEventListener('message', (event) => {
         .count(),
       0,
     );
-    await frame.getByText("Second team", { exact: true }).waitFor();
+    await frame.getByText("Harbor Hockey", { exact: true }).waitFor();
     assert.equal(
       await frame.locator(".profile-hollows dt").textContent(),
       "Hollow",
@@ -183,7 +190,7 @@ window.addEventListener('message', (event) => {
         exact: true,
       })
       .click();
-    await complete.locator('[name="pairs"]').fill("2");
+    assert.equal(await complete.getByLabel("Result").inputValue(), "1");
     await complete
       .getByRole("button", { name: "Confirm sharpening", exact: true })
       .click();
@@ -195,7 +202,7 @@ window.addEventListener('message', (event) => {
       .filter({ hasText: "Sharpening confirmed." })
       .waitFor();
     assert.equal(writes.at(-1).actualHollow, "radius-5_8");
-    assert.equal(writes.at(-1).pairs, 2);
+    assert.equal(writes.at(-1).pairs, 1);
     await page.screenshot({ path: `${output}/activity-dashboard.png` });
     const storage = await frame
       .locator("body")
@@ -283,22 +290,33 @@ window.addEventListener('message', (event) => {
     );
     await page.screenshot({ path: `${output}/activity-profile.png` });
     operator = false;
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.locator('iframe[title="Sharpen"]').evaluate((element) => {
       element.src += "&reopen=1";
     });
     await frame
+      .locator(".app-shell--member")
       .getByRole("heading", { name: "My Profile", exact: true })
       .waitFor();
     await frame
-      .getByRole("link", { name: "Dashboard", exact: true })
-      .waitFor({ state: "hidden" });
+      .getByRole("button", { name: "Change hollow", exact: true })
+      .waitFor();
+    await page.screenshot({ path: `${output}/activity-member-profile.png` });
+    await frame.getByRole("button", { name: "Menu", exact: true }).click();
+    const memberMenu = frame.getByRole("dialog", { name: "Menu", exact: true });
+    await memberMenu.getByText("Harbor Hockey", { exact: true }).waitFor();
+    assert.equal(
+      await memberMenu
+        .getByRole("link", { name: "Overview", exact: true })
+        .count(),
+      0,
+    );
     assert.equal(
       await frame
         .getByRole("combobox", { name: "Server", exact: true })
         .count(),
       0,
     );
-    await page.screenshot({ path: `${output}/activity-member-profile.png` });
     assert.deepEqual(errors, []);
     console.log(
       "Activity: real SDK handshake, PKCE, operator confirmation, own-profile editing, warnings, and member access passed",

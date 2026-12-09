@@ -24,9 +24,8 @@ import {
   rememberedServer,
   serversQuery,
 } from "./client";
-import { HollowReadout, Identity, PlayerPicker, SharpenForm } from "./player";
+import { Identity, PlayerPicker, SharpenForm } from "./player";
 import {
-  Badge,
   Button,
   Field,
   formData,
@@ -43,7 +42,7 @@ type ScannerView =
   | { kind: "invalid"; message: string; status?: number }
   | { kind: "switch"; code: string; guild: string; name: string }
   | { kind: "unassigned"; code: string; guild: string }
-  | { kind: "review"; context: ProfileContext; label?: string };
+  | { kind: "review"; context: ProfileContext };
 
 function parseCode(input: string) {
   const text = input.trim();
@@ -148,8 +147,7 @@ function ScannerExperience({
         values: { id: data.profile.discord_id },
         signal,
       });
-      if (!signal.aborted)
-        setView({ kind: "review", context, label: data.label.label });
+      if (!signal.aborted) setView({ kind: "review", context });
     }
   }
   async function lookup(value: string, direct = false) {
@@ -462,25 +460,25 @@ function ScannerExperience({
       )}
       {!embedded && guild && view.kind === "review" && (
         <Sheet
-          title={
+          title={[
+            view.context.profile.person.number &&
+              `Jersey ${view.context.profile.person.number}`,
             view.context.profile.person.name ||
-            view.context.profile.discord_name
-          }
+              view.context.profile.discord_name,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
           onClose={dismiss}
           busy={busy}
           titleContent={
             <div className="scan-identity">
-              <Identity profile={view.context.profile} />
-              {view.label && <Badge tone="neutral">{view.label}</Badge>}
+              <Identity profile={view.context.profile} jerseyFirst />
               {server && <span className="sr-only">{server.name}</span>}
             </div>
           }
         >
-          <HollowReadout
-            profile={view.context.profile}
-            catalog={view.context.hollows}
-          />
           <SharpenForm
+            scan
             context={view.context}
             onSaved={(message) => {
               setReceipt(message);

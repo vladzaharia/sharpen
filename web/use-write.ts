@@ -1,8 +1,14 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
+import type { Profile } from "../src/profiles";
 import { ApiError, post, workspaceKey } from "./client";
 
-type Saved = { saved: boolean; batchId?: string; teamId?: string };
+type Saved = {
+  saved: boolean;
+  batchId?: string;
+  teamId?: string;
+  profile?: Profile;
+};
 
 export function useWrite(guild: string, csrf: string, profile = false) {
   const queryClient = useQueryClient();
