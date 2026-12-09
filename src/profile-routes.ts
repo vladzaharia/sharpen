@@ -351,7 +351,7 @@ export async function profileRoute(
     !(await validCsrf(request, auth.csrf)) ||
     !request.headers.get("Content-Type")?.startsWith("application/json")
   )
-    return jsonError("Invalid request origin or CSRF token.", 403);
+    return jsonError("This page is out of date.", 403);
   const payload = await input(request);
   if (url.pathname === "/api/profile-action") {
     if (

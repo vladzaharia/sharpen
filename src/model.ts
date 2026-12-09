@@ -2,7 +2,7 @@ import { counted, HOLLOW_CHANGE_ORDER, HOLLOW_CHANGE_RULE } from "./copy";
 import { escapeMarkdown, richMessage } from "./discord-layout";
 import { InputError } from "./errors";
 import { parseLocalTime } from "./local-time";
-import { sessionStatus, workOpen } from "./session-state";
+import { sessionLifecycle, sessionStatus } from "./session-state";
 
 export { InputError } from "./errors";
 export { parseLocalTime } from "./local-time";
@@ -253,7 +253,7 @@ export function renderSession(
   const free = config.capacity - reservations.length;
   const description = escapeMarkdown(config.description);
   const lifecycle = sessionStatus(config, now);
-  const working = lifecycle === "complete" && workOpen(config, now);
+  const working = sessionLifecycle(config, now) === "working";
   const manage: MessageRows =
     canManage === undefined
       ? [

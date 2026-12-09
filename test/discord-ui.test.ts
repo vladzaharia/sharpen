@@ -330,6 +330,27 @@ describe("player flows in Discord", () => {
     expect(done).toContain("Session complete");
     expect(done).toContain(`<@${userId}>`);
   });
+  it("agrees with the public post while sharpening is still open", () => {
+    const booked = [{ slot: 0, user_id: userId, hollow_id: "radius-1_2" }];
+    const now = config.startsAt + 60;
+    const manage = text(managementMessage(config, booked, true, now));
+    expect(manage).not.toContain("Session complete");
+    expect(manage).toContain("1 awaiting sharpening");
+    expect(text(renderSession(config, booked, now, stock))).toContain(
+      "In progress",
+    );
+    expect(
+      text(managementMessage(config, booked, true, config.startsAt + 3 * 3600)),
+    ).toContain("Session complete");
+  });
+  it("gives a non-operator organizer controls once the session has started", () => {
+    const message = text(
+      managementMessage(config, [], false, config.startsAt + 60),
+    );
+    expect(message).toContain(`sharpen:view:${config.id}`);
+    expect(message).not.toContain("sharpen:activity");
+    expect(message).not.toContain("sharpen:complete");
+  });
   it("labels queue entries by jersey number and profile name like the web", () => {
     const message = text(
       managementMessage(config, [

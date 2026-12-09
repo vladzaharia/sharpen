@@ -605,7 +605,9 @@ export function SharpenForm({
         )}
         {latest ? (
           <>
-            <Notice tone="warning">
+            <Notice
+              tone={latest.outcome === "not-sharpened" ? "neutral" : "warning"}
+            >
               {latest.outcome === "not-sharpened"
                 ? `Not sharpened at ${recordedAt}`
                 : `Already recorded at ${recordedAt}`}

@@ -31,6 +31,17 @@ export function WriteError({
     window.addEventListener("focus", back, { once: true });
     return () => window.removeEventListener("focus", back);
   }, [expired, guild, queryClient, reset]);
+  if (
+    error instanceof ApiError &&
+    error.status === 403 &&
+    error.message === "This page is out of date."
+  )
+    return (
+      <div className="notice notice--error write-expired" role="alert">
+        <span>{error.message}</span>
+        <Button onClick={() => location.reload()}>Reload</Button>
+      </div>
+    );
   if (!expired) return <Notice tone="error">{error.message}</Notice>;
   return (
     <div className="notice notice--error write-expired" role="alert">

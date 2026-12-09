@@ -242,6 +242,11 @@ export function profileMessage(
         },
       ],
     });
+  const changeNext = Boolean(
+    profile.preferred_hollow &&
+      profile.current_hollow &&
+      profile.preferred_hollow !== profile.current_hollow,
+  );
   return richMessage(
     `${profile.person.number ? `${numberEmoji(profile.person.number)} ` : ""}${profile.person.name ? escapeMarkdown(profile.person.name) : "My profile"}`,
     [
@@ -249,16 +254,14 @@ export function profileMessage(
         ? [`${teamText(team)} ${escapeMarkdown(profile.team_name)}`]
         : []),
       `Hollow: ${hollow ? hollowTextEmoji(hollow) : "Not set"}`,
-      ...(profile.preferred_hollow &&
-      profile.current_hollow &&
-      profile.preferred_hollow !== profile.current_hollow
+      ...(changeNext
         ? [
             `${textEmoji("hollow_change")} ${HOLLOW_CHANGE_RULE} next time. ${HOLLOW_CHANGE_ORDER}`,
           ]
         : []),
       ...upcoming.map(
         (r) =>
-          `${textEmoji("reserved")} <t:${r.starts_at}:f> · ${r.session_starts_at <= Date.now() / 1000 ? "In progress · " : ""}${escapeMarkdown(r.description)} · ${hollowTextEmoji(r.hollow_id)}${r.hollow_change ? ` · ${textEmoji("hollow_change")} ${HOLLOW_CHANGE_RULE}` : ""}`,
+          `${textEmoji("reserved")} <t:${r.starts_at}:f> · ${r.session_starts_at <= Date.now() / 1000 ? "In progress · " : ""}${escapeMarkdown(r.description)} · ${hollowTextEmoji(r.hollow_id)}${r.hollow_change && !changeNext ? ` · ${textEmoji("hollow_change")} ${HOLLOW_CHANGE_RULE}` : ""}`,
       ),
       `**${counted(
         profile.used_hollows.reduce((n, h) => n + h.completed, 0),

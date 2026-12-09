@@ -731,7 +731,7 @@ function SettingsContent({ data }: { data: Dashboard }) {
             </fieldset>
           </Panel>
         </Form>
-        <Panel title="Equipment pool">
+        <Panel title="Equipment pool" className="panel--wide">
           {data.equipment.exclusive && (
             <div className="record">
               <strong>Own equipment</strong>

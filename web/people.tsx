@@ -1,6 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { ChevronRight, Pencil, RotateCw, Search } from "lucide-react";
+import {
+  ArrowRight,
+  ChevronRight,
+  Pencil,
+  RotateCw,
+  Search,
+} from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import {
   HOLLOW_CHANGE_BADGE,
@@ -279,7 +285,7 @@ function ProfileView({ data, self }: { data: ProfileContext; self: boolean }) {
             {profile.reservations.map((r) => (
               <ReservationRow
                 key={`${r.session_id}:${r.slot}`}
-                slot={r.slot}
+                slot={r.slot + 1}
                 name={r.description}
                 meta={`${when(r.starts_at, data.timeZone)}${r.hollow_change ? ` · ${HOLLOW_CHANGE_BADGE}` : ""}`}
                 hollow={
@@ -288,7 +294,7 @@ function ProfileView({ data, self }: { data: ProfileContext; self: boolean }) {
                     {r.actual_hollow_id &&
                       r.actual_hollow_id !== r.hollow_id && (
                         <>
-                          <span aria-hidden>→</span>
+                          <ArrowRight aria-hidden size={14} />
                           <HollowValue
                             id={r.actual_hollow_id}
                             catalog={hollows}

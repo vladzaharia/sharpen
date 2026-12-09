@@ -54,7 +54,7 @@ import {
   type ModalComponent,
   noMentions,
 } from "./protocol";
-import { sessionStatus } from "./session-state";
+import { sessionLifecycle } from "./session-state";
 import type { Settings } from "./settings";
 
 export function privateMessage(message: Message) {
@@ -67,7 +67,7 @@ export function privateReply(content: string, rows: MessageRows = []) {
       [content],
       rows,
       [],
-      0xdb8e3c,
+      0xc9463d,
     ),
   );
 }
@@ -652,9 +652,10 @@ export function managementMessage(
   config: SessionConfig,
   reservations: Reservation[],
   canComplete = true,
+  now = Date.now() / 1000,
 ): Message {
   const pending = reservations.filter((r) => !r.completed_at);
-  const status = sessionStatus(config);
+  const status = sessionLifecycle(config, now);
   const components: MessageRows = [];
   if (pending.length && !config.cancelled && canComplete) {
     const select = new StringSelectMenuBuilder()
@@ -689,24 +690,32 @@ export function managementMessage(
         },
       ],
     });
-  if (canComplete)
-    components.push({
-      type: 1,
-      components: [
-        {
-          type: 2,
-          style: 2,
-          label: "Open dashboard",
-          custom_id: "sharpen:activity",
-        },
-      ],
-    });
+  components.push({
+    type: 1,
+    components: [
+      canComplete
+        ? {
+            type: 2,
+            style: 2,
+            label: "Open dashboard",
+            custom_id: "sharpen:activity",
+          }
+        : {
+            type: 2,
+            style: 2,
+            label: "View session",
+            custom_id: `sharpen:view:${config.id}`,
+          },
+    ],
+  });
   const mark =
     status === "cancelled"
       ? `${textEmoji("cancel")} `
       : status === "complete"
         ? `${textEmoji("complete")} `
-        : "";
+        : status === "working"
+          ? `${textEmoji("blade")} `
+          : "";
   return richMessage(
     `${mark}${escapeMarkdown(config.description)}`,
     [

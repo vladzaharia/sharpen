@@ -203,7 +203,7 @@ export function errorControls(customId = ""): MessageRows {
     custom_id,
   });
   const session =
-    /^sharpen:(?:view|reserve|change|book|cancel|manage|close|confirm-close|finish):([a-zA-Z0-9-]{1,40})/.exec(
+    /^sharpen:(?:view|reserve|change|book|cancel|manage|close|confirm-close|complete|finish):([a-zA-Z0-9-]{1,40})/.exec(
       customId,
     )?.[1];
   const components = session
@@ -211,11 +211,17 @@ export function errorControls(customId = ""): MessageRows {
     : /^(?:profile|teams):/.test(customId)
       ? [button("My profile", "profile:view")]
       : /^hollows:/.test(customId)
-        ? [button("Browse hollows", "hollows:list")]
-        : [
-            button("View sessions", "sharpen:upcoming"),
-            button("Browse hollows", "hollows:list"),
-          ];
+        ? [button("Hollows", "hollows:list")]
+        : /^sharpen:settings/.test(customId)
+          ? [button("Settings", "sharpen:settings:access")]
+          : /^sharpen:stats/.test(customId)
+            ? [button("Stats", "sharpen:stats:overview")]
+            : /^sharpen:equipment/.test(customId)
+              ? [button("Equipment pool", "sharpen:equipment")]
+              : [
+                  button("View sessions", "sharpen:upcoming"),
+                  button("Hollows", "hollows:list"),
+                ];
   return [{ type: 1, components }];
 }
 // The channel an interaction will post in, when it names one.
@@ -384,7 +390,7 @@ export class Workshop extends DurableObject<Env> {
 
   async claimLabel(code: string, guildId: string, labelId: string) {
     if (!validCode(code) || !isSnowflake(guildId))
-      throw new InputError("Invalid label.");
+      throw new InputError("This label is not recognised.");
     const key = `${guildId}:${labelId}`;
     const existing = this.ctx.storage.sql
       .exec<{ code: string }>(
@@ -404,7 +410,7 @@ export class Workshop extends DurableObject<Env> {
     return added?.code ?? null;
   }
   async resolveLabel(code: string) {
-    if (!validCode(code)) throw new InputError("Invalid label.");
+    if (!validCode(code)) throw new InputError("This label is not recognised.");
     return (
       this.ctx.storage.sql
         .exec<{ guild_id: string }>(
@@ -561,7 +567,7 @@ export class Workshop extends DurableObject<Env> {
       typeof payload.requestId !== "string" ||
       !/^[a-f\d-]{36}$/i.test(payload.requestId)
     )
-      throw new InputError("Invalid request ID.");
+      throw new InputError("This request is out of date.");
     await this.syncEquipment(
       this.ctx.storage.kv.get<string>("guild-id") ?? this.env.DISCORD_GUILD_ID,
     );
@@ -1941,7 +1947,7 @@ export class Workshop extends DurableObject<Env> {
       if (finishAction[1] === "cancel")
         return privateMessage(
           richMessage(
-            `${textEmoji("cancel")} Confirmation cancelled`,
+            "Confirmation cancelled",
             [this.escape(config.description)],
             [
               {
@@ -2670,7 +2676,7 @@ export class Workshop extends DurableObject<Env> {
         options.has("organizer_role")
       )
         throw new InputError(
-          "Choose everyone_can_create or organizer_role, not both.",
+          "Restrict session creation to a role or allow every member, not both.",
         );
       if (options.has("organizer_role"))
         settings.organizerRoleId = String(options.get("organizer_role"));
@@ -2800,8 +2806,7 @@ export class Workshop extends DurableObject<Env> {
       /^sharpen:(view|reserve|change|book|cancel|manage|complete|finish|close|confirm-close):([a-zA-Z0-9-]{1,40})(?::(\d{1,2}))?(?::e(\d{1,9}))?$/.exec(
         custom,
       );
-    if (!match)
-      throw new InputError("This command or button is no longer available.");
+    if (!match) throw new InputError("This control is no longer available.");
     const config = this.config(match[2] ?? "");
     const action = match[1];
     if (
@@ -3082,7 +3087,7 @@ export class Workshop extends DurableObject<Env> {
         ),
       );
     }
-    throw new InputError("This button is no longer available.");
+    throw new InputError("This control is no longer available.");
   }
 
   private values(options?: CommandOption[]) {
@@ -3929,7 +3934,7 @@ export class Workshop extends DurableObject<Env> {
       typeof payload.requestId !== "string" ||
       !/^[a-f\d-]{36}$/i.test(payload.requestId)
     )
-      throw new InputError("Invalid request ID.");
+      throw new InputError("This request is out of date.");
     const replay =
       this.ctx.storage.sql
         .exec("SELECT id FROM mutations WHERE id = ?", payload.requestId)
@@ -4120,15 +4125,13 @@ export class Workshop extends DurableObject<Env> {
     const settings = this.settings();
     if (payload.action === "settings") {
       if (!isAdmin(actor))
-        throw new InputError(
-          "Only server managers can change permissions and settings.",
-        );
+        throw new InputError("Only server managers can change settings.");
       if (
         !payload.settings ||
         typeof payload.settings !== "object" ||
         Array.isArray(payload.settings)
       )
-        throw new InputError("Invalid settings.");
+        throw new InputError("These settings are not recognised.");
       this.saveSettings(
         validateSettings(
           {
@@ -4184,7 +4187,7 @@ export class Workshop extends DurableObject<Env> {
         throw new InputError("Choose one starting session to repeat.");
       const configs = payload.sessions.map((entry: Record<string, unknown>) => {
         if (!entry || typeof entry !== "object" || Array.isArray(entry))
-          throw new InputError("Invalid session.");
+          throw new InputError("This session is not recognised.");
         if (Boolean(entry.priorityRoleId) !== Boolean(entry.publicAt))
           throw new InputError(
             "Choose a priority role and public opening time together.",
@@ -4372,7 +4375,9 @@ export class Workshop extends DurableObject<Env> {
         `request-${outcome}:${hollow}:${payload.userId}:${request.created_at}`,
         payload.userId,
         richMessage(
-          `${textEmoji("request")} ${outcome === "resolved" ? "Request resolved" : "Request dismissed"}`,
+          outcome === "resolved"
+            ? `${textEmoji("complete")} Request resolved`
+            : "Request dismissed",
           [textHollowEmoji(hollow)],
           this.noticeLink(
             "Open server",

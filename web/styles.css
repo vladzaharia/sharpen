@@ -1886,6 +1886,9 @@
   .settings-form {
     display: contents;
   }
+  .panel-grid > .panel--wide {
+    grid-column: 1 / -1;
+  }
   @media (max-width: 1030px) {
     .metrics {
       grid-template-columns: repeat(2, minmax(0, 1fr));

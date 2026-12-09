@@ -103,7 +103,6 @@ export const ACTION_EMOJI: Record<
   "sharpen:cancel": "cancel",
   "sharpen:close": "cancel",
   "sharpen:confirm-close": "cancel",
-  "sharpen:finish-cancel": "cancel",
   "hollows:withdraw": "cancel",
   "sharpen:confirm-hollow": "reserved",
   "sharpen:finish-confirm": "complete",

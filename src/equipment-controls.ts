@@ -34,7 +34,7 @@ export async function connectEquipment(
     typeof requestId !== "string" ||
     (!isSnowflake(requestId) && !/^[a-f\d-]{36}$/i.test(requestId))
   )
-    throw new InputError("Invalid request ID.");
+    throw new InputError("This request is out of date.");
   if (!isAdmin(actor))
     throw new InputError("Only server managers can connect equipment pools.");
   let source: { id: string; guildId: string } | undefined;
