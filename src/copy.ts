@@ -122,3 +122,6 @@ export const GOING = "Going";
 export const IM_GOING = "I'm going";
 export const CONTINUED = "continued";
 export const ARENA_SITE = "Arena site";
+export const STICK_PUCK_UNAVAILABLE = "Stick and Puck is unavailable";
+/** A setting that is not set yet. */
+export const MISSING = "Missing";
