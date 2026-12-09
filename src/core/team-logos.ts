@@ -314,6 +314,35 @@ async function reclaim(
   await remove(env, oldId);
 }
 
+/**
+ * Commits a team's new logo state. When the commit refuses or throws, the
+ * emoji just created for it is deleted unless something still references it;
+ * a failed cleanup is logged and never replaces the original error.
+ */
+async function commitLogo(
+  env: Env,
+  ports: LogoPorts,
+  teamId: string,
+  expect: string | null,
+  next: Parameters<LogoPorts["commit"]>[2],
+) {
+  try {
+    await ports.commit(teamId, expect, next);
+  } catch (error) {
+    if (next.emoji && next.emoji.id !== expect) {
+      try {
+        const current = await ports.state(teamId);
+        const used = await ports.used();
+        if (current?.emojiId !== next.emoji.id && !used.includes(next.emoji.id))
+          await remove(env, next.emoji.id);
+      } catch (cleanup) {
+        console.error("Couldn’t delete an unused team emoji", cleanup);
+      }
+    }
+    throw error;
+  }
+}
+
 /** A legacy upload has no stored bytes: copy the emoji's image before it is reclaimed. */
 async function keepUpload(ports: LogoPorts, state: LogoState) {
   if (state.upload || !state.emojiId) return state.upload;
@@ -350,7 +379,7 @@ export async function uploadTeamLogo(
   );
   await ports.store(hash, bytes.buffer as ArrayBuffer, mime);
   if (teamId && state) {
-    await ports.commit(teamId, state.emojiId, {
+    await commitLogo(env, ports, teamId, state.emojiId, {
       source: "upload",
       upload: hash,
       emoji,
@@ -395,7 +424,11 @@ export async function selectTeamLogo(
     dataUrl(stored.bytes, stored.mime),
     () => ports.used(),
   );
-  await ports.commit(teamId, state.emojiId, { source, upload, emoji });
+  await commitLogo(env, ports, teamId, state.emojiId, {
+    source,
+    upload,
+    emoji,
+  });
   await reclaim(env, ports, state.emojiId, emoji.id);
   return ports.state(teamId);
 }
@@ -424,14 +457,14 @@ export async function removeUploadedLogo(
           () => ports.used(),
         )
       : null;
-    await ports.commit(teamId, state.emojiId, {
+    await commitLogo(env, ports, teamId, state.emojiId, {
       source: "league",
       upload: null,
       emoji,
     });
     await reclaim(env, ports, state.emojiId, emoji?.id ?? null);
   } else {
-    await ports.commit(teamId, state.emojiId, {
+    await commitLogo(env, ports, teamId, state.emojiId, {
       source: "league",
       upload: null,
       emoji: state.emojiId

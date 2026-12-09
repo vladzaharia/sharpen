@@ -464,6 +464,9 @@
     color: var(--danger);
     font-size: var(--text-sm);
   }
+  .field-error--reserved {
+    min-block-size: 1.5em;
+  }
   .form-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
@@ -1904,7 +1907,9 @@
     text-decoration: underline;
   }
   .app-footer {
-    justify-content: center;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
   }
   .app-dock {
     position: absolute;
@@ -2292,7 +2297,7 @@
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     grid-template-rows: auto 1fr;
-    align-items: center;
+    align-items: start;
     gap: 0.5rem 0.75rem;
     padding: 0.7rem;
     border: 1px solid var(--line);
@@ -2335,7 +2340,7 @@
     grid-column: 1 / -1;
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: 0.5rem;
   }
   .logo-drop {
@@ -3082,6 +3087,24 @@
   }
   .rank-select {
     inline-size: 10rem;
+  }
+  .rank-extra {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  @container table (max-width: 36rem) {
+    .table-scroll td:has(.rank-extra) {
+      align-items: flex-start;
+    }
+    .table-scroll td:has(.rank-extra)::before {
+      line-height: var(--control-height);
+    }
+    .table-scroll td .rank-cell {
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 0.25rem;
+    }
   }
   .rank-note {
     color: var(--muted);

@@ -99,6 +99,63 @@ function ranked(context: AppContext): AppTeam[] {
     }));
 }
 
+const plural = (count: number, one: string) =>
+  `${count} ${one}${count === 1 ? "" : "s"}`;
+
+/** The next game of these teams, as the launcher's one line, and whether a game is on today. */
+function gameLine(
+  { sql, settings, now }: AppContext,
+  teams: AppTeam[],
+): { context: string; today: boolean } {
+  const names = teams.map((team) => team.name).join(" · ");
+  const marks = teams.map(() => "?").join(",");
+  const games = sql
+    .exec<{ team: string; opponent: string; startsAt: number }>(
+      `SELECT teams.name AS team, games.opponent AS opponent, games.starts_at AS startsAt
+        FROM games JOIN teams ON teams.id = games.team_id
+        WHERE games.team_id IN (${marks}) AND games.archived_at IS NULL
+        AND games.status IN ('scheduled','postponed') AND games.ends_at >= ?
+        ORDER BY games.starts_at, teams.name COLLATE NOCASE LIMIT 20`,
+      ...teams.map((team) => team.id),
+      now,
+    )
+    .toArray();
+  const zone = settings.timeZone;
+  const day = (seconds: number) =>
+    Temporal.Instant.fromEpochMilliseconds(seconds * 1000)
+      .toZonedDateTimeISO(zone)
+      .toPlainDate();
+  const today = day(now);
+  const next = games[0];
+  if (!next) return { context: names, today: false };
+  const onToday = games.filter((game) => day(game.startsAt).equals(today));
+  if (onToday.length > 1)
+    return {
+      context: `${[...new Set(onToday.map((game) => game.team))].join(" · ")} · ${plural(onToday.length, "game")} today`,
+      today: true,
+    };
+  const date = day(next.startsAt);
+  const hour = Temporal.Instant.fromEpochMilliseconds(
+    next.startsAt * 1000,
+  ).toZonedDateTimeISO(zone).hour;
+  const when = date.equals(today)
+    ? hour >= 17
+      ? "Tonight"
+      : "Today"
+    : date.equals(today.add({ days: 1 }))
+      ? "Tomorrow"
+      : new Intl.DateTimeFormat("en-US", {
+          timeZone: zone,
+          weekday: "short",
+          month: "short",
+          day: "numeric",
+        }).format(next.startsAt * 1000);
+  return {
+    context: `${next.team} vs ${next.opponent} · ${when} ${clock(next.startsAt, zone)}`,
+    today: date.equals(today),
+  };
+}
+
 /** Sharpening and Game Day, in the order the launcher lists them. */
 export const APPS: AppDefinition[] = [
   {
@@ -111,11 +168,7 @@ export const APPS: AppDefinition[] = [
       if (!context.modules.has("team")) return null;
       const teams = ranked(context);
       if (!teams.length) return null;
-      return {
-        teams,
-        context: teams.map((team) => team.name).join(" · "),
-        today: false,
-      };
+      return { teams, ...gameLine(context, teams) };
     },
   },
   {

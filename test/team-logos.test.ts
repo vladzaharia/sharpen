@@ -2,7 +2,12 @@ import { runInDurableObject, SELF } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
 import { signCookie } from "../src/auth";
-import { effectiveLogo } from "../src/core/team-logos";
+import {
+  effectiveLogo,
+  type LogoPorts,
+  uploadTeamLogo,
+} from "../src/core/team-logos";
+import type { Env } from "../src/env";
 import { storeImage } from "../src/team/league/images";
 import { admin, failure, guildId, userId, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
@@ -291,5 +296,37 @@ describe("team logo tiles", () => {
     });
     await d.upload(first, png(2));
     expect(d.items.some((item) => item.id === shared.emoji.id)).toBe(true);
+  });
+
+  it("deletes the emoji a refused save created, so two concurrent saves leave one", async () => {
+    const d = await discord();
+    const id = await team();
+    const results = await runInDurableObject(workshop(), (instance) => {
+      const ports: LogoPorts = {
+        state: async (teamId) => instance.logoState(admin, teamId),
+        store: (hash, bytes, mime) =>
+          instance.logoStore(admin, hash, bytes, mime),
+        image: async (hash) => instance.logoImage(admin, hash),
+        leagueImage: async () => null,
+        used: async () => instance.logoUsed(admin),
+        commit: async (teamId, expected, next) =>
+          instance.logoCommit(admin, teamId, expected, next),
+      };
+      const save = (bytes: Uint8Array) =>
+        uploadTeamLogo(
+          env as unknown as Env,
+          guildId,
+          ports,
+          id,
+          "Owls",
+          dataUrl(bytes),
+        );
+      return Promise.allSettled([save(png(1)), save(png(2))]).then((all) =>
+        all.map((r) => r.status).sort(),
+      );
+    });
+    expect(results).toEqual(["fulfilled", "rejected"]);
+    const now = await state(id);
+    expect(d.items.map((item) => item.id)).toEqual([now?.emojiId]);
   });
 });

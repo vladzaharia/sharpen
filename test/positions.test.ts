@@ -8,6 +8,7 @@ import {
   saveRanking,
   validateRanking,
 } from "../src/team/positions";
+import { positionsModal } from "../src/team/positions-discord";
 import {
   admin,
   failure,
@@ -211,6 +212,13 @@ describe("Positions in Discord", () => {
     expect(text(await workshop().handle(press("tm:me:-:ranks")))).toContain(
       "Teams are off",
     );
+  });
+
+  it("gives no select option an emoji", () => {
+    const { data } = positionsModal("x", null);
+    const options = JSON.stringify(data).match(/"label":"(1st|No)"[^}]*/g);
+    expect(options?.length).toBeGreaterThan(0);
+    expect(JSON.stringify(data)).not.toContain('"emoji"');
   });
 
   it("opens the modal, saves a swap, and shows the ranking on the profile card", async () => {

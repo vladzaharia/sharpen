@@ -80,7 +80,10 @@ export function Launcher() {
   return (
     <AppShell app="launcher" title="Apps" label="Apps" brand>
       <div className="app-page">
-        <section className="panel app-launcher" aria-label="Apps">
+        <section
+          className={`app-launcher${apps.error && !target ? "" : " panel"}`}
+          aria-label="Apps"
+        >
           {apps.error && !target ? (
             <Failure
               error={

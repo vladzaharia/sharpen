@@ -48,7 +48,12 @@ const cases = {
   several: {
     apps: [
       gameday(
-        server(first, "North Shore", "Blue · Purple"),
+        server(
+          first,
+          "North Shore",
+          "Blue Team vs Wolves · Tonight 10:15 PM",
+          true,
+        ),
         server(second, "Harbor Hockey", "Ice Owls"),
       ),
       sharpening(

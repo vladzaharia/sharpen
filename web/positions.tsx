@@ -91,6 +91,7 @@ export function PositionsPanel({
               value={values[position]}
               options={OPTIONS}
               empty="Choose"
+              required
               disabled={write.isPending}
               onValueChange={(value) => {
                 setValues({ ...values, [position]: value });
@@ -99,9 +100,9 @@ export function PositionsPanel({
             />
           ))}
         </div>
-        {!incomplete && dirty && problem && (
-          <p className="field-error">{problem}</p>
-        )}
+        <p className="field-error field-error--reserved" role="status">
+          {!incomplete && dirty && problem}
+        </p>
         {write.error && (
           <WriteError
             error={write.error}

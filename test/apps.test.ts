@@ -6,6 +6,7 @@ import { confirm } from "../src/core/links";
 import { runMigrations } from "../src/core/migrations";
 import { Profiles } from "../src/profiles";
 import type { Actor, Settings } from "../src/settings";
+import { addGame } from "../src/team/games";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { admin, guildId, namespace, userId, workshop } from "./helpers";
 
@@ -24,7 +25,14 @@ const member = (roles: string[], id = "100000000000000050"): Actor => ({
 let sequence = 0;
 
 /** A bare server with Blue (role b) and an archived-free team list, for rank grants. */
-function grants(actor: Actor, { modules = ["team"], sharpener = false } = {}) {
+function grants(
+  actor: Actor,
+  {
+    modules = ["team"],
+    sharpener = false,
+    games = [] as [string, string, string, string][],
+  } = {},
+) {
   return runInDurableObject(
     namespace().getByName(`apps-${sequence++}`),
     async (_, state) => {
@@ -36,6 +44,19 @@ function grants(actor: Actor, { modules = ["team"], sharpener = false } = {}) {
       confirm(sql, "team-role", blue, "b", "admin");
       confirm(sql, "team-role", purple, "p", "admin");
       profiles.ensure(actor);
+      for (const [team, date, time, opponent] of games)
+        addGame(
+          sql,
+          { access: { manager: true }, rank: () => null, actorId: actor.id },
+          settings.timeZone,
+          1_900_000_000,
+          {
+            teamId: team === "blue" ? blue : purple,
+            date,
+            time,
+            opponent,
+          },
+        );
       return appGrants({
         sql,
         settings,
@@ -61,6 +82,33 @@ describe("app grants", () => {
     expect(alternate.apps[0]?.grant.teams?.map((team) => team.name)).toEqual([
       "Purple Team",
     ]);
+  });
+
+  it("shows the next game of the person's teams, and whether one is on today", async () => {
+    const tonight = await grants(member(["b", "p", "cap"]), {
+      games: [["blue", "2030-03-17", "22:15", "Wolves"]],
+    });
+    expect(tonight.apps[0]?.grant).toMatchObject({
+      context: "Blue Team vs Wolves · Tonight 10:15 PM",
+      today: true,
+    });
+    const later = await grants(member(["b", "cap"]), {
+      games: [["blue", "2030-03-19", "19:00", "Wolves"]],
+    });
+    expect(later.apps[0]?.grant).toMatchObject({
+      context: "Blue Team vs Wolves · Tue, Mar 19 7:00 PM",
+      today: false,
+    });
+    const two = await grants(member(["b", "p", "cap"]), {
+      games: [
+        ["blue", "2030-03-17", "22:15", "Wolves"],
+        ["purple", "2030-03-17", "21:00", "Owls"],
+      ],
+    });
+    expect(two.apps[0]?.grant).toMatchObject({
+      context: "Purple Team · Blue Team · 2 games today",
+      today: true,
+    });
   });
 
   it("gives Game Day to nobody who is only a player, or an administrator without a rank", async () => {

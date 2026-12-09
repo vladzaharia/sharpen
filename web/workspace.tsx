@@ -495,9 +495,10 @@ function WorkspaceScope() {
         retry={retry}
       />
     );
-  // The launcher is every signed-in person's, so it never redirects.
+  // The launcher is every signed-in person's, and a team page is open to its Captain and Alternates; the server decides who may read which team.
   if (
     pathname !== "/apps" &&
+    !pathname.startsWith("/teams/") &&
     ((!operator && !self) || (embedded && pathname === "/"))
   )
     return <OwnProfileRedirect guild={guild} />;
@@ -527,7 +528,7 @@ function WorkspaceScope() {
         servers={available}
         viewer={own.data?.profile}
       >
-        {operator ? (
+        {operator || pathname.startsWith("/teams/") ? (
           <Outlet />
         ) : (
           <Suspense fallback={<Pending />}>

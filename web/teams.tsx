@@ -709,7 +709,7 @@ function TeamEditor({
           <TeamLogo
             id={source === "league" ? stored?.emojiId : undefined}
             size={48}
-            src={tileImage("league")}
+            src={hasLeague ? tileImage("league") : undefined}
           />
         </div>
       </ConfirmDialog>
@@ -797,7 +797,7 @@ function TeamEditor({
                 <TeamLogo
                   id={source === "league" ? shown : undefined}
                   size={64}
-                  src={tileImage("league")}
+                  src={hasLeague ? tileImage("league") : undefined}
                 />
               </div>
               <div className="logo-tile">

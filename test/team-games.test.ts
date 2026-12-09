@@ -604,6 +604,39 @@ describe("quiet hours", () => {
     ).toBe("Pick another time.");
   });
 
+  it("checks stored quiet hours only when they or the time zone change", () => {
+    const utc = { ...DEFAULT_SETTINGS, timeZone: "UTC" };
+    const stored = validateSettings({
+      ...utc,
+      team: { quietStart: "02:30", quietEnd: "08:00" },
+    });
+    // An unrelated save keeps hours that would fail in another zone, without converting them.
+    expect(
+      validateSettings(
+        { ...utc, slotMinutes: 5, team: {} },
+        undefined,
+        new Map(),
+        stored,
+      ).team.quietStart,
+    ).toBe("02:30");
+    // A zone change that breaks the stored hours names the quiet hours on that field.
+    let error: unknown;
+    try {
+      validateSettings(
+        { ...DEFAULT_SETTINGS, team: {} },
+        undefined,
+        new Map(),
+        stored,
+      );
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toMatchObject({
+      message: expect.stringContaining("Quiet hours"),
+      field: "quietStart",
+    });
+  });
+
   it("is checked on save in the server zone, with defaults when unset", () => {
     expect(validateSettings({ ...DEFAULT_SETTINGS }).team).toMatchObject({
       state: "off",

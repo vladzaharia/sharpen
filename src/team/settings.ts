@@ -21,6 +21,7 @@ export function validateTeamSettings(
   input: unknown,
   previous?: TeamSettings,
   timeZone: string = DEFAULT_TIMEZONE,
+  previousZone?: string,
 ): TeamSettings {
   const given =
     input && typeof input === "object"
@@ -29,13 +30,26 @@ export function validateTeamSettings(
   const state = previous?.state ?? given.state ?? DEFAULT_TEAM_SETTINGS.state;
   if (!TEAM_STATES.includes(state as TeamState))
     throw new InputError("Couldn’t change teams. Try again.", "team");
-  const quiet = validateQuietHours(
+  const start =
     given.quietStart ??
-      previous?.quietStart ??
-      DEFAULT_TEAM_SETTINGS.quietStart,
-    given.quietEnd ?? previous?.quietEnd ?? DEFAULT_TEAM_SETTINGS.quietEnd,
-    timeZone,
-  );
+    previous?.quietStart ??
+    DEFAULT_TEAM_SETTINGS.quietStart;
+  const end =
+    given.quietEnd ?? previous?.quietEnd ?? DEFAULT_TEAM_SETTINGS.quietEnd;
+  const unchanged =
+    previous && start === previous.quietStart && end === previous.quietEnd;
+  // The conversions are costly: run them only when the hours or the zone change.
+  let quiet = { quietStart: start as string, quietEnd: end as string };
+  if (!unchanged || (previousZone !== undefined && previousZone !== timeZone))
+    try {
+      quiet = validateQuietHours(start, end, timeZone);
+    } catch (error) {
+      if (!(unchanged && error instanceof InputError)) throw error;
+      throw new InputError(
+        "Quiet hours: pick another time for this time zone.",
+        error.field,
+      );
+    }
   return { ...DEFAULT_TEAM_SETTINGS, state: state as TeamState, ...quiet };
 }
 

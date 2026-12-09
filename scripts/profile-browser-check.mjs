@@ -450,7 +450,7 @@ try {
               name: team.name,
               logo_emoji_id: team.logo_emoji_id,
             },
-            administrator: true,
+            administrator: operator,
             timeZone: "America/Los_Angeles",
             members: teamMembers,
             history: teamHistory,
@@ -1448,6 +1448,29 @@ try {
     await panel.getByText("Use each rank once", { exact: true }).waitFor();
     assert.equal(await save.isDisabled(), true);
     await screenshot("positions-error");
+    // A Captain who is not an operator opens the team page, read-only, in the member shell.
+    await page.goto(`${origin}/teams/${team.id}?guild=${guildId}`);
+    await page
+      .getByRole("heading", { name: team.name, exact: true })
+      .waitFor()
+      .catch(async (error) => {
+        throw new Error(
+          `Captain team page opened ${page.url()}: ${await page.locator("main").textContent()}`,
+          { cause: error },
+        );
+      });
+    assert.equal(new URL(page.url()).pathname, `/teams/${team.id}`);
+    assert.equal(
+      await page
+        .getByRole("navigation", { name: "Dashboard", exact: true })
+        .count(),
+      0,
+    );
+    assert.equal(
+      await page.getByRole("combobox", { name: /^Rank of/ }).count(),
+      0,
+    );
+    await screenshot("team-captain");
     await page.close();
   }
   assert.deepEqual(errors, []);

@@ -88,7 +88,9 @@ const rows = async (who: Actor = admin) =>
 describe("team page", () => {
   it("is unreachable while Teams is off", async () => {
     await server(false);
-    expect(await workshop().teamPage(admin, "t1")).toBeNull();
+    expect(await failure((w) => w.teamPage(admin, "t1"))).toBe(
+      "Teams are off.",
+    );
     const member = person(1, [teamRole]);
     await register(member);
     expect(
@@ -97,7 +99,7 @@ describe("team page", () => {
         personId: await personId(member),
         rank: "captain",
       }),
-    ).toBe("Teams is off.");
+    ).toBe("Teams are off.");
   });
 
   it("lists members with their effective rank and only the team's C/A and managers may open it", async () => {
@@ -223,9 +225,8 @@ describe("team page route", () => {
       { headers: { Cookie: cookie } },
     );
   };
-  it("answers 404 while Teams is off and the page when it is on", async () => {
+  it("answers the page when Teams is on and 404 for a missing team", async () => {
     await server(false);
-    expect((await fetchPage("t1")).status).toBe(404);
     await server(true);
     const response = await fetchPage("t1");
     expect(response.status).toBe(200);

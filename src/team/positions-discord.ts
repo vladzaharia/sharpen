@@ -7,7 +7,6 @@ import { POSITION_NAMES, RANK_WORDS } from "../copy";
 import { richMessage } from "../discord-layout";
 import { profileMessage } from "../discord-profiles";
 import { modalValue, privateReply } from "../discord-ui";
-import { componentEmoji, positionEmoji } from "../emojis";
 import { InputError } from "../errors";
 import { Profiles } from "../profiles";
 import type { MessageRows } from "../protocol";
@@ -45,7 +44,6 @@ export function positionsModal(customId: string, current: Ranking | null) {
             ...RANK_WORDS.map((label, at) => ({
               label,
               value: String(at + 1),
-              emoji: componentEmoji(positionEmoji(position, at > 0)),
               default: current?.[position] === at + 1,
             })),
             {

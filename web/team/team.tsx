@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useParams } from "@tanstack/react-router";
+import { Link, useParams, useSearch } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import type { Member, TeamPage as TeamData } from "../../src/team/page";
 import type { Rank } from "../../src/team/ranks";
@@ -9,6 +9,7 @@ import {
   Avatar,
   Badge,
   Button,
+  Failure,
   PageHeading,
   Panel,
   SelectField,
@@ -17,7 +18,7 @@ import {
   when,
 } from "../ui";
 import { useWrite } from "../use-write";
-import { useWorkspace } from "../workspace";
+import { scopedSearch, useWorkspace } from "../workspace";
 
 type Page = TeamData & { csrf: string; timeZone?: string };
 
@@ -31,7 +32,8 @@ const rankLabel = (rank: Rank | null) =>
 
 export function TeamPage() {
   const { teamId } = useParams({ from: "/teams/$teamId" });
-  const { guild } = useWorkspace();
+  const { guild, operator } = useWorkspace();
+  const search = useSearch({ strict: false });
   const query = useQuery({
     queryKey: [...workspaceKey(guild), "team", teamId],
     queryFn: ({ signal }) =>
@@ -39,6 +41,22 @@ export function TeamPage() {
     retry: (count, error) =>
       !(error instanceof ApiError && error.status < 500) && count < 2,
   });
+  if (query.isError && query.data === undefined)
+    return (
+      <Failure
+        error={query.error}
+        retry={() => void query.refetch()}
+        action={
+          <Link
+            className="button"
+            to={operator ? "/teams" : "/profile"}
+            search={scopedSearch(search, guild)}
+          >
+            {operator ? "Teams" : "My profile"}
+          </Link>
+        }
+      />
+    );
   return (
     <QueryContent query={query}>{(data) => <Team data={data} />}</QueryContent>
   );
@@ -173,7 +191,7 @@ function RankCell({
         }}
       />
       {member.override && (
-        <>
+        <span className="rank-extra">
           <span className="rank-note">
             Roles: {rankLabel(member.fromRoles) || "None"}
           </span>
@@ -187,7 +205,7 @@ function RankCell({
           >
             Use roles
           </Button>
-        </>
+        </span>
       )}
     </span>
   );

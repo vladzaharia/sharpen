@@ -20,6 +20,7 @@ import {
   pairs,
   passesPerBlade,
   ROLES_NOT_CHECKED,
+  TEAMS_OFF,
   TEAMS_UNAVAILABLE,
   TEAMS_UNAVAILABLE_NOTICE,
 } from "./copy";
@@ -554,8 +555,8 @@ export class Workshop extends DurableObject<Env> {
   private teamOff(): string | null {
     if (this.enabledModules().has("team")) return null;
     return teamBroken({ storage: this.ctx.storage })
-      ? "Teams are unavailable."
-      : "Teams are off.";
+      ? `${TEAMS_UNAVAILABLE}.`
+      : `${TEAMS_OFF}.`;
   }
   private teamGamesWho(actor: Actor): Who {
     const off = this.teamOff();
@@ -597,7 +598,8 @@ export class Workshop extends DurableObject<Env> {
   }
   /** One team's members, ranks and history; null for a team that is missing and for anyone but its C/A and managers. */
   async teamPage(actor: Actor, teamId: string) {
-    if (this.teamOff()) return null;
+    const off = this.teamOff();
+    if (off) throw new InputError(off);
     const settings = this.settings();
     return teamPage(
       this.ctx.storage.sql,
@@ -695,8 +697,8 @@ export class Workshop extends DurableObject<Env> {
         payload.action === "team-rank-set" ||
         payload.action === "team-rank-clear"
       ) {
-        if (!this.enabledModules().has("team"))
-          throw new InputError("Teams is off.");
+        const off = this.teamOff();
+        if (off) throw new InputError(off);
         writeRank(
           this.ctx.storage.sql,
           computeAccess(actor, this.settings()),
