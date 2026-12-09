@@ -218,7 +218,7 @@ describe("team action emoji", () => {
     ]);
     const [a, b] = rows[0]?.components ?? [];
     expect(a && "emoji" in a).toBe(false);
-    expect(b && "emoji" in b).toBe(false);
+    expect(b && "emoji" in b).toBe(true);
   });
   it("maps link buttons by their destination, others carry none", () => {
     expect(linkEmoji("League Profile")).toBe("league");
@@ -246,7 +246,7 @@ describe("team action emoji", () => {
       },
     ]);
     const [profile, open] = rows[0]?.components ?? [];
-    expect(profile && "emoji" in profile).toBe(false);
+    expect(profile && "emoji" in profile).toBe(true);
     expect(open && "emoji" in open).toBe(false);
   });
 });

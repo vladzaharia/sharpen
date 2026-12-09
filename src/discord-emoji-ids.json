@@ -7,12 +7,12 @@
       "animated": false
     },
     "back": {
-      "id": "1579821643075952701",
+      "id": "1580191566830633057",
       "name": "sharpen_back",
       "animated": false
     },
     "calendar": {
-      "id": "1579821644417863811",
+      "id": "1580191570114641940",
       "name": "sharpen_calendar",
       "animated": false
     },
@@ -127,12 +127,12 @@
       "animated": false
     },
     "next": {
-      "id": "1579821680732147805",
+      "id": "1580191608215699466",
       "name": "sharpen_next",
       "animated": false
     },
     "people": {
-      "id": "1579821682552602674",
+      "id": "1580191612728901743",
       "name": "sharpen_people",
       "animated": false
     },
@@ -142,7 +142,7 @@
       "animated": false
     },
     "privacy": {
-      "id": "1579821685438160968",
+      "id": "1580191617149575191",
       "name": "sharpen_privacy",
       "animated": false
     },
@@ -162,7 +162,7 @@
       "animated": false
     },
     "stats": {
-      "id": "1579821691247399003",
+      "id": "1580191655082860554",
       "name": "sharpen_stats",
       "animated": false
     },
@@ -207,7 +207,7 @@
       "animated": false
     },
     "activity": {
-      "id": "1579829722873856101",
+      "id": "1580191561634029609",
       "name": "sharpen_activity",
       "animated": false
     },
@@ -257,63 +257,1053 @@
       "animated": false
     },
     "team": {
-      "id": "1579942020107997287",
+      "id": "1580191661277839361",
       "name": "sharpen_team",
       "animated": false
     },
     "warning": {
-      "id": "1579942021475336363",
+      "id": "1580191664839073864",
       "name": "sharpen_warning",
       "animated": false
     },
     "number_0": {
-      "id": "1579982933480181781",
+      "id": "1580191303055052860",
       "name": "number_0",
       "animated": false
     },
     "number_1": {
-      "id": "1579982936780963991",
+      "id": "1580191322059313172",
       "name": "number_1",
       "animated": false
     },
     "number_2": {
-      "id": "1579982939385626771",
+      "id": "1580191339952476254",
       "name": "number_2",
       "animated": false
     },
     "number_3": {
-      "id": "1579982943152242798",
+      "id": "1580191357866344540",
       "name": "number_3",
       "animated": false
     },
     "number_4": {
-      "id": "1579982946054439042",
+      "id": "1580191377046765628",
       "name": "number_4",
       "animated": false
     },
     "number_5": {
-      "id": "1579982949162553607",
+      "id": "1580191396764197066",
       "name": "number_5",
       "animated": false
     },
     "number_6": {
-      "id": "1579982958847332504",
+      "id": "1580191415797813329",
       "name": "number_6",
       "animated": false
     },
     "number_7": {
-      "id": "1579982966392758353",
+      "id": "1580191433451634709",
       "name": "number_7",
       "animated": false
     },
     "number_8": {
-      "id": "1579982969647534080",
+      "id": "1580191463893897309",
       "name": "number_8",
       "animated": false
     },
     "number_9": {
-      "id": "1579982972373700690",
+      "id": "1580191491953795084",
       "name": "number_9",
+      "animated": false
+    },
+    "answer_early": {
+      "id": "1580191269454356591",
+      "name": "answer_early",
+      "animated": false
+    },
+    "answer_in": {
+      "id": "1580191271073357874",
+      "name": "answer_in",
+      "animated": false
+    },
+    "answer_late": {
+      "id": "1580191272449085501",
+      "name": "answer_late",
+      "animated": false
+    },
+    "answer_maybe": {
+      "id": "1580191273745256518",
+      "name": "answer_maybe",
+      "animated": false
+    },
+    "answer_none": {
+      "id": "1580191275196612718",
+      "name": "answer_none",
+      "animated": false
+    },
+    "answer_out": {
+      "id": "1580191276605902868",
+      "name": "answer_out",
+      "animated": false
+    },
+    "elig_approved": {
+      "id": "1580191277910196314",
+      "name": "elig_approved",
+      "animated": false
+    },
+    "elig_division": {
+      "id": "1580191279696978042",
+      "name": "elig_division",
+      "animated": false
+    },
+    "elig_playoff": {
+      "id": "1580191280930095205",
+      "name": "elig_playoff",
+      "animated": false
+    },
+    "elig_restricted": {
+      "id": "1580191281991389266",
+      "name": "elig_restricted",
+      "animated": false
+    },
+    "elig_roster": {
+      "id": "1580191283954319504",
+      "name": "elig_roster",
+      "animated": false
+    },
+    "jersey_dark": {
+      "id": "1580191285346574476",
+      "name": "jersey_dark",
+      "animated": false
+    },
+    "jersey_light": {
+      "id": "1580191287989239978",
+      "name": "jersey_light",
+      "animated": false
+    },
+    "line_1": {
+      "id": "1580191289172037775",
+      "name": "line_1",
+      "animated": false
+    },
+    "line_2": {
+      "id": "1580191290480402474",
+      "name": "line_2",
+      "animated": false
+    },
+    "line_3": {
+      "id": "1580191292678348850",
+      "name": "line_3",
+      "animated": false
+    },
+    "line_4": {
+      "id": "1580191293924049032",
+      "name": "line_4",
+      "animated": false
+    },
+    "link_conflict": {
+      "id": "1580191295891312750",
+      "name": "link_conflict",
+      "animated": false
+    },
+    "link_linked": {
+      "id": "1580191297422229636",
+      "name": "link_linked",
+      "animated": false
+    },
+    "link_suggested": {
+      "id": "1580191299112280126",
+      "name": "link_suggested",
+      "animated": false
+    },
+    "link_unlinked": {
+      "id": "1580191301595439144",
+      "name": "link_unlinked",
+      "animated": false
+    },
+    "number_00": {
+      "id": "1580191306112565308",
+      "name": "number_00",
+      "animated": false
+    },
+    "number_01": {
+      "id": "1580191307597349091",
+      "name": "number_01",
+      "animated": false
+    },
+    "number_02": {
+      "id": "1580191309476659233",
+      "name": "number_02",
+      "animated": false
+    },
+    "number_03": {
+      "id": "1580191311036944466",
+      "name": "number_03",
+      "animated": false
+    },
+    "number_04": {
+      "id": "1580191312844693524",
+      "name": "number_04",
+      "animated": false
+    },
+    "number_05": {
+      "id": "1580191314501173269",
+      "name": "number_05",
+      "animated": false
+    },
+    "number_06": {
+      "id": "1580191316405391444",
+      "name": "number_06",
+      "animated": false
+    },
+    "number_07": {
+      "id": "1580191317789646990",
+      "name": "number_07",
+      "animated": false
+    },
+    "number_08": {
+      "id": "1580191319051997187",
+      "name": "number_08",
+      "animated": false
+    },
+    "number_09": {
+      "id": "1580191320239247514",
+      "name": "number_09",
+      "animated": false
+    },
+    "number_10": {
+      "id": "1580191324794003606",
+      "name": "number_10",
+      "animated": false
+    },
+    "number_11": {
+      "id": "1580191325884653700",
+      "name": "number_11",
+      "animated": false
+    },
+    "number_12": {
+      "id": "1580191327642058862",
+      "name": "number_12",
+      "animated": false
+    },
+    "number_13": {
+      "id": "1580191329508528289",
+      "name": "number_13",
+      "animated": false
+    },
+    "number_14": {
+      "id": "1580191330972205157",
+      "name": "number_14",
+      "animated": false
+    },
+    "number_15": {
+      "id": "1580191332310196275",
+      "name": "number_15",
+      "animated": false
+    },
+    "number_16": {
+      "id": "1580191334088573059",
+      "name": "number_16",
+      "animated": false
+    },
+    "number_17": {
+      "id": "1580191335741267968",
+      "name": "number_17",
+      "animated": false
+    },
+    "number_18": {
+      "id": "1580191336856817797",
+      "name": "number_18",
+      "animated": false
+    },
+    "number_19": {
+      "id": "1580191338622885909",
+      "name": "number_19",
+      "animated": false
+    },
+    "number_20": {
+      "id": "1580191343056134238",
+      "name": "number_20",
+      "animated": false
+    },
+    "number_21": {
+      "id": "1580191344616542279",
+      "name": "number_21",
+      "animated": false
+    },
+    "number_22": {
+      "id": "1580191345983754390",
+      "name": "number_22",
+      "animated": false
+    },
+    "number_23": {
+      "id": "1580191347355164743",
+      "name": "number_23",
+      "animated": false
+    },
+    "number_24": {
+      "id": "1580191349096058950",
+      "name": "number_24",
+      "animated": false
+    },
+    "number_25": {
+      "id": "1580191350563930142",
+      "name": "number_25",
+      "animated": false
+    },
+    "number_26": {
+      "id": "1580191352086335509",
+      "name": "number_26",
+      "animated": false
+    },
+    "number_27": {
+      "id": "1580191353487237231",
+      "name": "number_27",
+      "animated": false
+    },
+    "number_28": {
+      "id": "1580191355081195520",
+      "name": "number_28",
+      "animated": false
+    },
+    "number_29": {
+      "id": "1580191356448678008",
+      "name": "number_29",
+      "animated": false
+    },
+    "number_30": {
+      "id": "1580191362672889856",
+      "name": "number_30",
+      "animated": false
+    },
+    "number_31": {
+      "id": "1580191364442759359",
+      "name": "number_31",
+      "animated": false
+    },
+    "number_32": {
+      "id": "1580191365784936598",
+      "name": "number_32",
+      "animated": false
+    },
+    "number_33": {
+      "id": "1580191367101939774",
+      "name": "number_33",
+      "animated": false
+    },
+    "number_34": {
+      "id": "1580191368599310458",
+      "name": "number_34",
+      "animated": false
+    },
+    "number_35": {
+      "id": "1580191369878708264",
+      "name": "number_35",
+      "animated": false
+    },
+    "number_36": {
+      "id": "1580191371237654609",
+      "name": "number_36",
+      "animated": false
+    },
+    "number_37": {
+      "id": "1580191372466593885",
+      "name": "number_37",
+      "animated": false
+    },
+    "number_38": {
+      "id": "1580191374337380363",
+      "name": "number_38",
+      "animated": false
+    },
+    "number_39": {
+      "id": "1580191375612448941",
+      "name": "number_39",
+      "animated": false
+    },
+    "number_40": {
+      "id": "1580191380347551915",
+      "name": "number_40",
+      "animated": false
+    },
+    "number_41": {
+      "id": "1580191381878738954",
+      "name": "number_41",
+      "animated": false
+    },
+    "number_42": {
+      "id": "1580191383442948098",
+      "name": "number_42",
+      "animated": false
+    },
+    "number_43": {
+      "id": "1580191385011626105",
+      "name": "number_43",
+      "animated": false
+    },
+    "number_44": {
+      "id": "1580191387364622486",
+      "name": "number_44",
+      "animated": false
+    },
+    "number_45": {
+      "id": "1580191388601950255",
+      "name": "number_45",
+      "animated": false
+    },
+    "number_46": {
+      "id": "1580191390141513758",
+      "name": "number_46",
+      "animated": false
+    },
+    "number_47": {
+      "id": "1580191391529705482",
+      "name": "number_47",
+      "animated": false
+    },
+    "number_48": {
+      "id": "1580191393874186301",
+      "name": "number_48",
+      "animated": false
+    },
+    "number_49": {
+      "id": "1580191395308900484",
+      "name": "number_49",
+      "animated": false
+    },
+    "number_50": {
+      "id": "1580191399662583809",
+      "name": "number_50",
+      "animated": false
+    },
+    "number_51": {
+      "id": "1580191401046446141",
+      "name": "number_51",
+      "animated": false
+    },
+    "number_52": {
+      "id": "1580191402329899243",
+      "name": "number_52",
+      "animated": false
+    },
+    "number_53": {
+      "id": "1580191404121133067",
+      "name": "number_53",
+      "animated": false
+    },
+    "number_54": {
+      "id": "1580191406398382122",
+      "name": "number_54",
+      "animated": false
+    },
+    "number_55": {
+      "id": "1580191408248193094",
+      "name": "number_55",
+      "animated": false
+    },
+    "number_56": {
+      "id": "1580191409426796578",
+      "name": "number_56",
+      "animated": false
+    },
+    "number_57": {
+      "id": "1580191411226153010",
+      "name": "number_57",
+      "animated": false
+    },
+    "number_58": {
+      "id": "1580191412241309717",
+      "name": "number_58",
+      "animated": false
+    },
+    "number_59": {
+      "id": "1580191414376071188",
+      "name": "number_59",
+      "animated": false
+    },
+    "number_60": {
+      "id": "1580191419006586930",
+      "name": "number_60",
+      "animated": false
+    },
+    "number_61": {
+      "id": "1580191420403155025",
+      "name": "number_61",
+      "animated": false
+    },
+    "number_62": {
+      "id": "1580191421770768404",
+      "name": "number_62",
+      "animated": false
+    },
+    "number_63": {
+      "id": "1580191423032983612",
+      "name": "number_63",
+      "animated": false
+    },
+    "number_64": {
+      "id": "1580191424232558675",
+      "name": "number_64",
+      "animated": false
+    },
+    "number_65": {
+      "id": "1580191425855881237",
+      "name": "number_65",
+      "animated": false
+    },
+    "number_66": {
+      "id": "1580191427487334423",
+      "name": "number_66",
+      "animated": false
+    },
+    "number_67": {
+      "id": "1580191429156929667",
+      "name": "number_67",
+      "animated": false
+    },
+    "number_68": {
+      "id": "1580191430679461888",
+      "name": "number_68",
+      "animated": false
+    },
+    "number_69": {
+      "id": "1580191432009056348",
+      "name": "number_69",
+      "animated": false
+    },
+    "number_70": {
+      "id": "1580191436199166023",
+      "name": "number_70",
+      "animated": false
+    },
+    "number_71": {
+      "id": "1580191437700464770",
+      "name": "number_71",
+      "animated": false
+    },
+    "number_72": {
+      "id": "1580191448777621574",
+      "name": "number_72",
+      "animated": false
+    },
+    "number_73": {
+      "id": "1580191451822952608",
+      "name": "number_73",
+      "animated": false
+    },
+    "number_74": {
+      "id": "1580191453299343433",
+      "name": "number_74",
+      "animated": false
+    },
+    "number_75": {
+      "id": "1580191455295709194",
+      "name": "number_75",
+      "animated": false
+    },
+    "number_76": {
+      "id": "1580191456755191808",
+      "name": "number_76",
+      "animated": false
+    },
+    "number_77": {
+      "id": "1580191458458345563",
+      "name": "number_77",
+      "animated": false
+    },
+    "number_78": {
+      "id": "1580191459850854482",
+      "name": "number_78",
+      "animated": false
+    },
+    "number_79": {
+      "id": "1580191461511532564",
+      "name": "number_79",
+      "animated": false
+    },
+    "number_80": {
+      "id": "1580191476539850773",
+      "name": "number_80",
+      "animated": false
+    },
+    "number_81": {
+      "id": "1580191478020579329",
+      "name": "number_81",
+      "animated": false
+    },
+    "number_82": {
+      "id": "1580191480059003001",
+      "name": "number_82",
+      "animated": false
+    },
+    "number_83": {
+      "id": "1580191481224896564",
+      "name": "number_83",
+      "animated": false
+    },
+    "number_84": {
+      "id": "1580191483024121978",
+      "name": "number_84",
+      "animated": false
+    },
+    "number_85": {
+      "id": "1580191484806824027",
+      "name": "number_85",
+      "animated": false
+    },
+    "number_86": {
+      "id": "1580191486371430533",
+      "name": "number_86",
+      "animated": false
+    },
+    "number_87": {
+      "id": "1580191487851892879",
+      "name": "number_87",
+      "animated": false
+    },
+    "number_88": {
+      "id": "1580191489156448287",
+      "name": "number_88",
+      "animated": false
+    },
+    "number_89": {
+      "id": "1580191490624327762",
+      "name": "number_89",
+      "animated": false
+    },
+    "number_90": {
+      "id": "1580191495133073429",
+      "name": "number_90",
+      "animated": false
+    },
+    "number_91": {
+      "id": "1580191496378912788",
+      "name": "number_91",
+      "animated": false
+    },
+    "number_92": {
+      "id": "1580191497741926531",
+      "name": "number_92",
+      "animated": false
+    },
+    "number_93": {
+      "id": "1580191498807546000",
+      "name": "number_93",
+      "animated": false
+    },
+    "number_94": {
+      "id": "1580191500682403870",
+      "name": "number_94",
+      "animated": false
+    },
+    "number_95": {
+      "id": "1580191502183960626",
+      "name": "number_95",
+      "animated": false
+    },
+    "number_96": {
+      "id": "1580191503714877471",
+      "name": "number_96",
+      "animated": false
+    },
+    "number_97": {
+      "id": "1580191505325494272",
+      "name": "number_97",
+      "animated": false
+    },
+    "number_98": {
+      "id": "1580191506558623816",
+      "name": "number_98",
+      "animated": false
+    },
+    "number_99": {
+      "id": "1580191508089278476",
+      "name": "number_99",
+      "animated": false
+    },
+    "pair_1": {
+      "id": "1580191509498568815",
+      "name": "pair_1",
+      "animated": false
+    },
+    "pair_2": {
+      "id": "1580191510945730641",
+      "name": "pair_2",
+      "animated": false
+    },
+    "pair_3": {
+      "id": "1580191512388702359",
+      "name": "pair_3",
+      "animated": false
+    },
+    "pen_bench": {
+      "id": "1580191513982275725",
+      "name": "pen_bench",
+      "animated": false
+    },
+    "pen_double": {
+      "id": "1580191515433762836",
+      "name": "pen_double",
+      "animated": false
+    },
+    "pen_game": {
+      "id": "1580191516951838760",
+      "name": "pen_game",
+      "animated": false
+    },
+    "pen_major": {
+      "id": "1580191518382231573",
+      "name": "pen_major",
+      "animated": false
+    },
+    "pen_match": {
+      "id": "1580191520315674724",
+      "name": "pen_match",
+      "animated": false
+    },
+    "pen_minor": {
+      "id": "1580191521775558657",
+      "name": "pen_minor",
+      "animated": false
+    },
+    "pen_misconduct": {
+      "id": "1580191523423920168",
+      "name": "pen_misconduct",
+      "animated": false
+    },
+    "pen_shot": {
+      "id": "1580191525101637743",
+      "name": "pen_shot",
+      "animated": false
+    },
+    "pen_unknown": {
+      "id": "1580191526603194399",
+      "name": "pen_unknown",
+      "animated": false
+    },
+    "pos_any": {
+      "id": "1580191527555178548",
+      "name": "pos_any",
+      "animated": false
+    },
+    "pos_c": {
+      "id": "1580191529027248282",
+      "name": "pos_c",
+      "animated": false
+    },
+    "pos_c_alt": {
+      "id": "1580191530902098032",
+      "name": "pos_c_alt",
+      "animated": false
+    },
+    "pos_d": {
+      "id": "1580191532445733017",
+      "name": "pos_d",
+      "animated": false
+    },
+    "pos_d_alt": {
+      "id": "1580191534274453545",
+      "name": "pos_d_alt",
+      "animated": false
+    },
+    "pos_g": {
+      "id": "1580191535998443671",
+      "name": "pos_g",
+      "animated": false
+    },
+    "pos_g_alt": {
+      "id": "1580191537428562000",
+      "name": "pos_g_alt",
+      "animated": false
+    },
+    "pos_s": {
+      "id": "1580191538674405388",
+      "name": "pos_s",
+      "animated": false
+    },
+    "pos_w": {
+      "id": "1580191540674826250",
+      "name": "pos_w",
+      "animated": false
+    },
+    "pos_w_alt": {
+      "id": "1580191542021193808",
+      "name": "pos_w_alt",
+      "animated": false
+    },
+    "rank_a": {
+      "id": "1580191543422230598",
+      "name": "rank_a",
+      "animated": false
+    },
+    "rank_c": {
+      "id": "1580191545360126133",
+      "name": "rank_c",
+      "animated": false
+    },
+    "result_loss": {
+      "id": "1580191546622611566",
+      "name": "result_loss",
+      "animated": false
+    },
+    "result_otl": {
+      "id": "1580191548115521667",
+      "name": "result_otl",
+      "animated": false
+    },
+    "result_otw": {
+      "id": "1580191549852225606",
+      "name": "result_otw",
+      "animated": false
+    },
+    "result_tie": {
+      "id": "1580191551236341800",
+      "name": "result_tie",
+      "animated": false
+    },
+    "result_win": {
+      "id": "1580191552779853915",
+      "name": "result_win",
+      "animated": false
+    },
+    "roll_excused": {
+      "id": "1580191554306441438",
+      "name": "roll_excused",
+      "animated": false
+    },
+    "roll_here": {
+      "id": "1580191555774316674",
+      "name": "roll_here",
+      "animated": false
+    },
+    "roll_late": {
+      "id": "1580191556919496859",
+      "name": "roll_late",
+      "animated": false
+    },
+    "roll_noshow": {
+      "id": "1580191558475452419",
+      "name": "roll_noshow",
+      "animated": false
+    },
+    "roll_unmarked": {
+      "id": "1580191560501567559",
+      "name": "roll_unmarked",
+      "animated": false
+    },
+    "appeal": {
+      "id": "1580191565379272806",
+      "name": "sharpen_appeal",
+      "animated": false
+    },
+    "dm_blocked": {
+      "id": "1580191573449375804",
+      "name": "sharpen_dm_blocked",
+      "animated": false
+    },
+    "ejected": {
+      "id": "1580191574577643642",
+      "name": "sharpen_ejected",
+      "animated": false
+    },
+    "game": {
+      "id": "1580191576469282856",
+      "name": "sharpen_game",
+      "animated": false
+    },
+    "game_away": {
+      "id": "1580191578423693423",
+      "name": "sharpen_game_away",
+      "animated": false
+    },
+    "game_cancelled": {
+      "id": "1580191580055150712",
+      "name": "sharpen_game_cancelled",
+      "animated": false
+    },
+    "game_day": {
+      "id": "1580191582475526275",
+      "name": "sharpen_game_day",
+      "animated": false
+    },
+    "game_final": {
+      "id": "1580191583867772938",
+      "name": "sharpen_game_final",
+      "animated": false
+    },
+    "game_forfeit": {
+      "id": "1580191585310867516",
+      "name": "sharpen_game_forfeit",
+      "animated": false
+    },
+    "game_home": {
+      "id": "1580191587718271006",
+      "name": "sharpen_game_home",
+      "animated": false
+    },
+    "game_live": {
+      "id": "1580191590071140413",
+      "name": "sharpen_game_live",
+      "animated": false
+    },
+    "game_manage": {
+      "id": "1580191592139063347",
+      "name": "sharpen_game_manage",
+      "animated": false
+    },
+    "game_moved": {
+      "id": "1580191593514926151",
+      "name": "sharpen_game_moved",
+      "animated": false
+    },
+    "goalie_start": {
+      "id": "1580191595041390684",
+      "name": "sharpen_goalie_start",
+      "animated": false
+    },
+    "league": {
+      "id": "1580191596391964774",
+      "name": "sharpen_league",
+      "animated": false
+    },
+    "league_decides": {
+      "id": "1580191597725753465",
+      "name": "sharpen_league_decides",
+      "animated": false
+    },
+    "lineup_draft": {
+      "id": "1580191599353139240",
+      "name": "sharpen_lineup_draft",
+      "animated": false
+    },
+    "lineup_published": {
+      "id": "1580191600682991717",
+      "name": "sharpen_lineup_published",
+      "animated": false
+    },
+    "lineup_rebuild": {
+      "id": "1580191603115425812",
+      "name": "sharpen_lineup_rebuild",
+      "animated": false
+    },
+    "locker": {
+      "id": "1580191604923301929",
+      "name": "sharpen_locker",
+      "animated": false
+    },
+    "mvp": {
+      "id": "1580191606567342192",
+      "name": "sharpen_mvp",
+      "animated": false
+    },
+    "note": {
+      "id": "1580191611332333658",
+      "name": "sharpen_note",
+      "animated": false
+    },
+    "positions": {
+      "id": "1580191615904129024",
+      "name": "sharpen_positions",
+      "animated": false
+    },
+    "quiet": {
+      "id": "1580191620828102696",
+      "name": "sharpen_quiet",
+      "animated": false
+    },
+    "reminder": {
+      "id": "1580191623906590822",
+      "name": "sharpen_reminder",
+      "animated": false
+    },
+    "reminder_off": {
+      "id": "1580191625605550213",
+      "name": "sharpen_reminder_off",
+      "animated": false
+    },
+    "rink": {
+      "id": "1580191634824626217",
+      "name": "sharpen_rink",
+      "animated": false
+    },
+    "roster_full": {
+      "id": "1580191636070072342",
+      "name": "sharpen_roster_full",
+      "animated": false
+    },
+    "roster_scratch": {
+      "id": "1580191638855229540",
+      "name": "sharpen_roster_scratch",
+      "animated": false
+    },
+    "roster_short": {
+      "id": "1580191640398602330",
+      "name": "sharpen_roster_short",
+      "animated": false
+    },
+    "roster_spare": {
+      "id": "1580191642827235410",
+      "name": "sharpen_roster_spare",
+      "animated": false
+    },
+    "roster_sub": {
+      "id": "1580191644282527754",
+      "name": "sharpen_roster_sub",
+      "animated": false
+    },
+    "rules": {
+      "id": "1580191645817643008",
+      "name": "sharpen_rules",
+      "animated": false
+    },
+    "stat_assist": {
+      "id": "1580191647331913750",
+      "name": "sharpen_stat_assist",
+      "animated": false
+    },
+    "stat_goal": {
+      "id": "1580191649017892965",
+      "name": "sharpen_stat_goal",
+      "animated": false
+    },
+    "stat_penalty": {
+      "id": "1580191650607534205",
+      "name": "sharpen_stat_penalty",
+      "animated": false
+    },
+    "stat_save": {
+      "id": "1580191651937255525",
+      "name": "sharpen_stat_save",
+      "animated": false
+    },
+    "stat_shutout": {
+      "id": "1580191653690613780",
+      "name": "sharpen_stat_shutout",
+      "animated": false
+    },
+    "sync": {
+      "id": "1580191658044035194",
+      "name": "sharpen_sync",
+      "animated": false
+    },
+    "sync_failed": {
+      "id": "1580191659902246913",
+      "name": "sharpen_sync_failed",
+      "animated": false
+    },
+    "susp_active": {
+      "id": "1580191667762241637",
+      "name": "susp_active",
+      "animated": false
+    },
+    "susp_likely": {
+      "id": "1580191669599604756",
+      "name": "susp_likely",
+      "animated": false
+    },
+    "susp_served": {
+      "id": "1580191671218339950",
+      "name": "susp_served",
       "animated": false
     }
   }
