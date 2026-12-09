@@ -1985,6 +1985,17 @@ export class Workshop extends DurableObject<Env> {
       };
       let cached = false;
       try {
+        // A scheduled DM is re-checked from stored state first; a throw retries it with its backoff.
+        if (notice.team && !offer) {
+          const team = this.modules.find((module) => module.id === "team");
+          if (
+            team?.noticeReady?.({ storage: this.ctx.storage }, notice.id) ===
+            "drop"
+          ) {
+            drop();
+            continue;
+          }
+        }
         let channelId: string | undefined;
         if (notice.team) {
           const row = sql

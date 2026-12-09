@@ -38,6 +38,7 @@ export const teamStub: Module = {
   route: broken("route"),
   wake: broken("wake"),
   tick: broken("tick"),
+  noticeReady: broken("noticeReady"),
   league: broken("league"),
   profileSection: broken("profileSection"),
   posts: {

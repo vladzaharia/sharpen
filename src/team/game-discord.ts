@@ -35,6 +35,7 @@ import {
 } from "./card";
 import type { TeamContext, TeamHandler } from "./discord";
 import { dmRows } from "./dm";
+import { type DmGame, nudgeMessage } from "./dm-messages";
 import { answerWithOffer } from "./offer-store";
 import { personOf, readRanking } from "./positions";
 import { cardPostId } from "./posts";
@@ -179,6 +180,8 @@ function check(context: TeamContext, gameId: string, now: number): Checked {
 
 type Change = {
   status: Answer;
+  /** Refused unless the player's current answer is this one (Running Late is for an In player). */
+  requires?: Answer;
   late?: boolean;
   early?: boolean;
   note?: string;
@@ -195,9 +198,16 @@ function record(context: TeamContext, gameId: string, change: Change) {
     const { game, seat } = checked;
     try {
       // The offer is written in this transaction; T38c shows it in the confirmation.
+      const { requires, ...answer } = change;
+      if (
+        requires &&
+        answerOf(sql, game.id, seat.personId)?.status !== requires
+      )
+        return refuse(`You're not ${requires === "in" ? "In" : requires}`);
       const result = answerWithOffer(core.storage, seat.who, now, {
         gameId,
-        ...change,
+        ...answer,
+        ...(context.dm ? { source: "dm" as const } : {}),
       });
       if (result.changed)
         sql.exec(
@@ -208,6 +218,16 @@ function record(context: TeamContext, gameId: string, change: Change) {
       if (!(error instanceof InputError)) throw error;
       return refuse(error.message);
     }
+    // In a direct message the press edits the DM into the nudge form, which shows the answer.
+    if (context.dm)
+      return {
+        type: 7,
+        data: nudgeMessage(
+          find(sql, gameId) as DmGame,
+          i.data?.custom_id?.split(":")[2] ?? "",
+          answerOf(sql, game.id, seat.personId),
+        ),
+      };
     return confirmation(sql, game, seat.personId, change.status, now);
   });
 }
@@ -220,7 +240,11 @@ const TIMINGS: [Timing, string][] = [
 ];
 
 /** The Note modal: the answer, when the player arrives and leaves, and a short note. */
-function noteModal(game: CardGame, current: AnswerRow | null) {
+function noteModal(
+  game: CardGame,
+  current: AnswerRow | null,
+  submitId: string,
+) {
   const select = (
     id: string,
     label: string,
@@ -242,7 +266,7 @@ function noteModal(game: CardGame, current: AnswerRow | null) {
   return {
     type: 9,
     data: new ModalBuilder()
-      .setCustomId(`tm:game:${game.id}:note-submit`)
+      .setCustomId(submitId)
       .setTitle(`Note ${versus(game)}`.slice(0, 45))
       .addLabelComponents(
         select(
@@ -279,7 +303,13 @@ function openNote(context: TeamContext) {
   const checked = check(context, target.subject, Date.now() / 1000);
   if ("error" in checked) return checked.error;
   const { game, seat } = checked;
-  return noteModal(game, answerOf(core.storage.sql, game.id, seat.personId));
+  return noteModal(
+    game,
+    answerOf(core.storage.sql, game.id, seat.personId),
+    context.dm
+      ? `tm:dm:${context.i.data?.custom_id?.split(":")[2]}:${game.id}:note-submit`
+      : `tm:game:${game.id}:note-submit`,
+  );
 }
 
 function submitNote(context: TeamContext) {
@@ -303,6 +333,21 @@ export const GAME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   out: answerHandler("out"),
   // The Out vs another game button of a clash: the same answer for that game.
   "out-other": answerHandler("out"),
+  note: openNote,
+  "note-submit": submitNote,
+};
+
+/** `tm:dm:<guildId>:<gameId>:<action>` in the nudge and game-day DMs; the player answers only for themself. */
+export const DM_GAME_HANDLERS: Partial<Record<string, TeamHandler>> = {
+  in: answerHandler("in"),
+  maybe: answerHandler("maybe"),
+  out: answerHandler("out"),
+  late: (context) =>
+    record(context, context.target.subject, {
+      status: "in",
+      late: true,
+      requires: "in",
+    }),
   note: openNote,
   "note-submit": submitNote,
 };
