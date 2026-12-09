@@ -373,6 +373,7 @@ function assignOwnSide(
   }
   if (common?.size !== 1) {
     batch.warnings.push("schedule: own team not determined from the rows");
+    batch.coverage.complete = false;
     return;
   }
   const [name] = [...common] as [string];
@@ -685,13 +686,16 @@ function parseKhl(
       return gate("schedule:", (body) => parseScheduleCsv(body, ctx));
     case "results": {
       const csv = gate("schedule:", (body) => parseScheduleCsv(body, ctx));
-      const ticker = gate("ticker", (body) => parseTicker(body, ctx));
+      const ticker = gate("ticker", (body) =>
+        parseTicker(body, { ...ctx, seasonRef: "" }),
+      );
       if (!csv.games)
         return { ...ticker, warnings: [...csv.warnings, ...ticker.warnings] };
       return overlayTicker(csv, ticker);
     }
     case "season-probe": {
-      const batch = emptyBatch(ctx.seasonRef, ctx.leagueTeamRef);
+      // Season "": the batch never counts misses for the last known season.
+      const batch = emptyBatch("", ctx.leagueTeamRef);
       batch.coverage.complete = true;
       batch.seasons = [];
       batch.games = [];

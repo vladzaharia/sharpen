@@ -212,7 +212,8 @@ function parseSheetTemplate(text: string, ctx: ParseContext): SyncBatch {
             saves: saved,
             minutes,
           });
-        } else {
+        }
+        if (!(saves || against || minutes) || goals || assists || pims) {
           sheet.players.push({
             side,
             playerRef,

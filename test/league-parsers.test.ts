@@ -126,6 +126,7 @@ describe("schedule CSV", () => {
     expect(batch.warnings).toContain(
       "schedule: own team not determined from the rows",
     );
+    expect(batch.coverage.complete).toBe(false);
   });
 
   it("drops unreadable rows and reports the batch incomplete", () => {
@@ -588,6 +589,7 @@ describe("khl parse by job", () => {
       {},
     );
     expect(batch.games).toHaveLength(5);
+    expect(batch.coverage.season).toBe("");
     expect(batch.warnings.some((w) => w.includes("status 503"))).toBe(true);
   });
 
@@ -622,15 +624,19 @@ describe("khl parse by job", () => {
       { kind: "season-probe", seasonRef: "2143", leagueTeamRef: "20890" },
       [
         input("khl:schedule:2144:20890", header),
-        input("khl:schedule:2145:20890", csvSample),
+        input(
+          "khl:schedule:2145:20890",
+          csvSample.split("\n").slice(0, 3).join("\n"),
+        ),
         input("khl:schedule:2146:20890", header),
       ],
       {},
     );
     expect(batch.seasons).toEqual([{ seasonRef: "2145" }]);
-    expect(batch.games).toHaveLength(4);
+    expect(batch.games).toHaveLength(2);
     expect(batch.games?.[0]?.seasonRef).toBe("2145");
     expect(batch.coverage.complete).toBe(true);
+    expect(batch.coverage.season).toBe("");
   });
 });
 
@@ -707,6 +713,16 @@ describe("upload", () => {
     ]);
     expect(batch.coverage.complete).toBe(false);
     expect(batch.warnings).toHaveLength(4);
+  });
+
+  it("keeps the goals, assists and PIM of a goalie row", () => {
+    const batch = upload("player,Goalie G,1,1,0,2,22,3,60:00", {
+      gameRef: "1",
+    });
+    expect(batch.sheet?.goalies).toHaveLength(1);
+    expect(
+      batch.sheet?.players.map((p) => [p.playerRef, p.goals, p.assists, p.pim]),
+    ).toEqual([["name:goalie g", 1, 0, 2]]);
   });
 
   it("parses the game sheet template: players, goalies, goals, penalties", () => {

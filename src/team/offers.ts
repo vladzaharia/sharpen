@@ -162,18 +162,23 @@ export function shareOffers(
       shares.set(t.teamId, 1);
     return shares;
   }
-  for (const t of live) shares.set(t.teamId, 1);
-  left -= live.length;
-
   const total = live.reduce((sum, t) => sum + t.scores.length, 0);
-  const base = left;
   for (const t of live) {
-    const extra = Math.min(
-      Math.floor((base * t.scores.length) / total),
-      t.scores.length - 1,
+    const share = Math.max(
+      1,
+      Math.min(t.scores.length, Math.floor((left * t.scores.length) / total)),
     );
-    shares.set(t.teamId, 1 + extra);
-    left -= extra;
+    shares.set(t.teamId, share);
+  }
+  left -= [...shares.values()].reduce((sum, n) => sum + n, 0);
+  // The minimum of 1 can overshoot capacity: take back from the largest shares.
+  while (left < 0) {
+    const biggest = [...live].sort(
+      (a, b) =>
+        (shares.get(b.teamId) as number) - (shares.get(a.teamId) as number),
+    )[0] as (typeof live)[number];
+    shares.set(biggest.teamId, (shares.get(biggest.teamId) as number) - 1);
+    left++;
   }
   while (left > 0) {
     const open = live.filter(

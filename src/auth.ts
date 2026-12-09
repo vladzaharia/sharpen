@@ -94,6 +94,8 @@ export type ServerList = {
   manager: boolean;
   // Holds only the organizer role: the dashboard offers scheduling alone.
   scheduler?: true;
+  // Reaches team management only: no sharpening access.
+  member?: true;
 }[];
 const SERVER_LIST_MS = 30_000;
 const LISTING_WINDOW_MS = 60_000;
@@ -466,7 +468,12 @@ export async function managedServers(
         // Managers, Captains and Alternates reach team management in servers where they hold no sharpening access.
         const tiers = await workshop.accessTiers(actor);
         return tiers.manager || tiers.captain || tiers.alternate
-          ? { ...guild, manager: isAdmin(actor), scheduler: false }
+          ? {
+              ...guild,
+              manager: isAdmin(actor),
+              scheduler: false,
+              member: true,
+            }
           : null;
       }),
     );
@@ -481,6 +488,9 @@ export async function managedServers(
               : null,
           manager: guild.manager,
           ...(guild.scheduler ? { scheduler: true as const } : {}),
+          ...("member" in guild && guild.member
+            ? { member: true as const }
+            : {}),
         });
   }
   result.sort((a, b) => a.name.localeCompare(b.name));

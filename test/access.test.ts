@@ -1,7 +1,7 @@
 import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
-import { guildActor } from "../src/auth";
+import { guildActor, managedServers } from "../src/auth";
 import { computeAccess, linkedTeamRoles } from "../src/core/access";
 import type { Env } from "../src/env";
 import { DEFAULT_SETTINGS, validateSettings } from "../src/settings";
@@ -184,6 +184,19 @@ describe("role settings", () => {
     expect(await refused(actor([manager]), { managerRoleIds: [manager] })).toBe(
       "Only server managers and the operator role can do that.",
     );
+    // A Sharpener who is not an administrator cannot widen tiers.
+    const sharpening = { ...actor([sharpener]) };
+    await workshop().mutate(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "settings",
+      settings: { operatorRoleId: sharpener },
+    });
+    expect(await refused(sharpening, { managerRoleIds: [sharpener] })).toBe(
+      "Only server managers can change settings.",
+    );
+    expect(await refused(sharpening, { captainRoleId: sharpener })).toBe(
+      "Only server managers can change settings.",
+    );
     await workshop().mutate(admin, guildId, {
       requestId: crypto.randomUUID(),
       action: "settings",
@@ -197,6 +210,37 @@ describe("role settings", () => {
     expect(
       await workshop().accessTiers({ ...holder, roles: [] }),
     ).toMatchObject({ manager: false, captain: false });
+  });
+});
+
+describe("managedServers", () => {
+  it("marks servers reached only through a team tier as member", async () => {
+    await workshop().mutate(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "settings",
+      settings: { captainRoleId: captain },
+    });
+    const user = nextId();
+    outbound.mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/users/@me/guilds"))
+        return Response.json([{ id: guildId, name: "Rink", icon: null }]);
+      if (url.endsWith(`/members/${user}`))
+        return Response.json({
+          roles: [captain],
+          user: { id: user, username: "Skater" },
+        });
+      if (url.endsWith("/roles"))
+        return Response.json([
+          { id: guildId, name: "everyone", permissions: "0" },
+        ]);
+      if (url.endsWith(`/guilds/${guildId}`))
+        return Response.json({ owner_id: nextId(), name: "Rink" });
+      throw new Error("Unexpected network request");
+    });
+    expect(await managedServers({ id: user }, bindings)).toEqual([
+      { id: guildId, name: "Rink", icon: null, manager: false, member: true },
+    ]);
   });
 });
 

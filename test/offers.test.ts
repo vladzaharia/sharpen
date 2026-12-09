@@ -214,13 +214,14 @@ describe("shareOffers", () => {
     });
   });
 
-  it("two teams, three slots: one each, remainder to the highest unserved score", () => {
+  it("two teams, three slots: proportional to members, the remainder to the highest unserved score", () => {
     const a = team("a", [0.9, 0.2, 0.1, 0.1]);
     const b = team("b", [0.8, 0.7]);
-    // after one each: a's next 0.2, b's next 0.7 -> b
-    expect(obj(shareOffers(3, [a, b]))).toEqual({ a: 1, b: 2 });
-    const a2 = team("a", [0.9, 0.85, 0.1, 0.1]);
-    expect(obj(shareOffers(3, [a2, b]))).toEqual({ a: 2, b: 1 });
+    // floor(3*4/6)=2 and floor(3*2/6)=1: no remainder, the larger team gets more
+    expect(obj(shareOffers(3, [a, b]))).toEqual({ a: 2, b: 1 });
+    // 4 slots over 3 and 2 members: floors 2 and 1, the remainder goes to b's 0.7
+    const c = team("c", [0.9, 0.2, 0.1]);
+    expect(obj(shareOffers(4, [c, b]))).toEqual({ c: 2, b: 2 });
   });
 
   it("three teams, three slots: one each by the at-least-one rule", () => {
@@ -254,6 +255,18 @@ describe("shareOffers", () => {
     const r = obj(shareOffers(10, [big, small]));
     expect(r.big).toBe(8);
     expect(r.small).toBe(2);
+  });
+
+  it("splits the whole capacity in proportion to registered members", () => {
+    const a = team("a", [0.5, 0.4, 0.3, 0.2, 0.1, 0.05]);
+    const b = team("b", [0.9, 0.8, 0.7, 0.6]);
+    expect(obj(shareOffers(5, [a, b]))).toEqual({ a: 3, b: 2 });
+    // The minimum of 1 never pushes the total over capacity.
+    const tiny = team("tiny", [0.1]);
+    const r = obj(
+      shareOffers(3, [team("big", [0.9, 0.8, 0.7, 0.6, 0.5]), tiny]),
+    );
+    expect(r).toEqual({ big: 2, tiny: 1 });
   });
 
   it("never exceeds capacity and is independent of team order", () => {
