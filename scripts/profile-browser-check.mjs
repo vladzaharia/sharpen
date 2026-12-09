@@ -121,43 +121,46 @@ const profile = {
   ],
 };
 // Decode every physical size and variant, including the smallest print at 150 DPI.
-for (const height of [1, 1.25, 1.5])
-  for (const variant of ["compact", "player", "team"]) {
-    const svg = labelSvg(
-      profile,
-      labels[0].code,
-      variant,
-      logo,
-      undefined,
-      height,
-    );
-    for (const dpi of [150, 300]) {
-      const png = new Resvg(svg, {
-        fitTo: { mode: "height", value: Math.round(height * dpi) },
-        font: {
-          fontFiles: [
-            new URL("../assets/fonts/Jersey93.ttf", import.meta.url).pathname,
-          ],
-          loadSystemFonts: true,
-        },
-      }).render();
-      const result = jsQR(
-        new Uint8ClampedArray(png.pixels),
-        png.width,
-        png.height,
+for (const theme of ["dark", "light"])
+  for (const height of [1, 1.25, 1.5])
+    for (const variant of ["compact", "player", "team"]) {
+      const svg = labelSvg(
+        profile,
+        labels[0].code,
+        variant,
+        logo,
+        undefined,
+        height,
+        undefined,
+        theme,
       );
-      assert.equal(
-        result?.data,
-        `HTTPS://SHARPEN.VLAD.GG/S/${labels[0].code}`,
-        `${height}in ${variant} ${dpi}dpi QR decode`,
-      );
-      if (dpi === 300)
-        await fs.writeFile(
-          `${output}/label-${variant}-${height}.png`,
-          png.asPng(),
+      for (const dpi of [150, 300]) {
+        const png = new Resvg(svg, {
+          fitTo: { mode: "height", value: Math.round(height * dpi) },
+          font: {
+            fontFiles: [
+              new URL("../assets/fonts/Jersey93.ttf", import.meta.url).pathname,
+            ],
+            loadSystemFonts: true,
+          },
+        }).render();
+        const result = jsQR(
+          new Uint8ClampedArray(png.pixels),
+          png.width,
+          png.height,
         );
+        assert.equal(
+          result?.data,
+          `HTTPS://SHARPEN.VLAD.GG/S/${labels[0].code}`,
+          `${theme} ${height}in ${variant} ${dpi}dpi QR decode`,
+        );
+        if (dpi === 300)
+          await fs.writeFile(
+            `${output}/label-${theme}-${variant}-${height}.png`,
+            png.asPng(),
+          );
+      }
     }
-  }
 const browser = await chromium.launch({ headless: true });
 const errors = [];
 try {
@@ -401,6 +404,8 @@ try {
             logo,
             undefined,
             Number(u.searchParams.get("size") || 1.25),
+            undefined,
+            u.searchParams.get("theme") === "light" ? "light" : "dark",
           ),
         });
       }

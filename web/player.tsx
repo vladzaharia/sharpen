@@ -25,7 +25,6 @@ import { ScanFooter } from "./scan-result";
 import { WorkChoice, type WorkTarget } from "./sharpening";
 import {
   Avatar,
-  Badge,
   Button,
   ConfirmDialog,
   Empty,
@@ -38,6 +37,7 @@ import {
   Pending,
   RingImage,
   Sheet,
+  StatusBadge,
   toast,
   when,
 } from "./ui";
@@ -613,11 +613,11 @@ export function SharpenForm({
                 <span>{when(latest.starts_at, context.timeZone)}</span>
               </span>
               {!scan && <HollowValue id={latest.hollow} catalog={hollows} />}
-              <Badge tone="success">
-                {latest.outcome === "not-sharpened"
-                  ? "Not sharpened"
-                  : "Complete"}
-              </Badge>
+              {latest.outcome === "not-sharpened" ? (
+                <StatusBadge status="not-sharpened" />
+              ) : (
+                <StatusBadge status="sharpened">Complete</StatusBadge>
+              )}
             </div>
             {target.kind === "adhoc" && (
               <Button onClick={() => setExtra(true)}>Sharpen again</Button>

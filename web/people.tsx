@@ -2,6 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronRight, Pencil, RotateCw, Search } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
+import {
+  HOLLOW_CHANGE_BADGE,
+  HOLLOW_CHANGE_PASSES,
+  passes,
+  passesPerBlade,
+} from "../src/copy";
 import { playerHollow } from "../src/hollows";
 import {
   type Directory,
@@ -192,7 +198,7 @@ export function PlayerProfile({
   );
 }
 
-const CHANGE_RULE = "10 passes per blade";
+const CHANGE_RULE = passesPerBlade(HOLLOW_CHANGE_PASSES);
 
 function reservationStatus(
   r: ProfileContext["profile"]["reservations"][number],
@@ -277,7 +283,7 @@ function ProfileView({ data, self }: { data: ProfileContext; self: boolean }) {
                 key={`${r.session_id}:${r.slot}`}
                 slot={r.slot}
                 name={r.description}
-                meta={`${when(r.starts_at, data.timeZone)}${r.hollow_change ? " · 10 passes" : ""}`}
+                meta={`${when(r.starts_at, data.timeZone)}${r.hollow_change ? ` · ${HOLLOW_CHANGE_BADGE}` : ""}`}
                 hollow={
                   <span className="actions hollow-transition">
                     <HollowValue id={r.hollow_id} catalog={hollows} />
@@ -325,7 +331,11 @@ function ProfileView({ data, self }: { data: ProfileContext; self: boolean }) {
                   <span>{when(event.created_at / 1000, data.timeZone)}</span>
                 </span>
                 <HollowValue id={event.hollow_id} catalog={hollows} />
-                {event.cycles ? <Badge>{event.cycles} passes</Badge> : <span />}
+                {event.passes_per_blade ? (
+                  <Badge>{passes(Math.round(event.passes_per_blade))}</Badge>
+                ) : (
+                  <span />
+                )}
               </div>
             ))}
           </div>
@@ -421,6 +431,7 @@ function EditProfile({
               defaultValue={profile.person.number}
               inputMode="numeric"
               pattern="[0-9]{1,2}"
+              data-invalid="Use 0 to 99."
               maxLength={2}
               required
             />

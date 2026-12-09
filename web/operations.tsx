@@ -8,6 +8,13 @@ import {
   Plus,
 } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import {
+  CYCLES_LEFT,
+  confirmPasses,
+  HOLLOW_CHANGE_BADGE,
+  HOLLOW_CHANGE_NEEDS,
+  HOLLOW_CHANGE_PASSES,
+} from "../src/copy";
 import { parseRepeat, type RepeatRule } from "../src/recurrence";
 import { sessionStatus, workEndsAt } from "../src/session-state";
 import { DEFAULT_TIMEZONE } from "../src/zones";
@@ -159,7 +166,7 @@ function OverviewContent({ data }: { data: Dashboard }) {
         <Panel title="Usage by hollow">
           <Table
             label="Usage by hollow"
-            headers={["Hollow", "Reserved", "Completed", "Cycles left"]}
+            headers={["Hollow", "Reserved", "Completed", CYCLES_LEFT]}
             numeric={[1, 2, 3]}
             rows={data.hollows
               .filter((h) => h.enabled || h.uses || h.reserved)
@@ -340,7 +347,9 @@ function SessionsContent({ data }: { data: Dashboard }) {
                         <StatusBadge status="not-sharpened" />
                       )
                     ) : booking.hollow_change ? (
-                      <StatusBadge status="in-progress">10 passes</StatusBadge>
+                      <StatusBadge status="in-progress">
+                        {HOLLOW_CHANGE_BADGE}
+                      </StatusBadge>
                     ) : (
                       <StatusBadge status="reserved" />
                     )
@@ -758,7 +767,7 @@ function Completion({
       actualHollow: hollow,
       pairs,
       cyclesPerBlade: changed
-        ? Math.max(Number(values.get("cyclesPerBlade")), 10)
+        ? Math.max(Number(values.get("cyclesPerBlade")), HOLLOW_CHANGE_PASSES)
         : Number(values.get("cyclesPerBlade")),
       note: values.get("note"),
       hollowChangeConfirmed: changed,
@@ -813,7 +822,9 @@ function Completion({
               min="1"
               max="20"
               defaultValue={
-                booking.hollow_change ? 10 : data.settings.cyclesPerBlade
+                booking.hollow_change
+                  ? HOLLOW_CHANGE_PASSES
+                  : data.settings.cyclesPerBlade
               }
               required
             />
@@ -827,14 +838,14 @@ function Completion({
       {confirm && (
         <ConfirmDialog
           title="Hollow changed"
-          confirm="Confirm 10 passes"
+          confirm={confirmPasses(HOLLOW_CHANGE_PASSES)}
           cancel="Back"
           busy={busy}
           error={error}
           onClose={() => setConfirm(undefined)}
           onConfirm={() => void save(confirm)}
         >
-          <p>Run at least 10 passes per blade.</p>
+          <p>{HOLLOW_CHANGE_NEEDS}</p>
         </ConfirmDialog>
       )}
     </Modal>

@@ -52,6 +52,7 @@ import {
   workspaceKey,
 } from "./client";
 import type { Search } from "./router";
+import { labelFailure } from "./scan-result";
 import {
   AccessCard,
   Avatar,
@@ -290,11 +291,24 @@ function NoServers({
   );
 }
 
-function LabelAccess({ message, search }: { message: string; search: Search }) {
+function LabelAccess({
+  message,
+  status,
+  search,
+}: {
+  message: string;
+  status?: number;
+  search: Search;
+}) {
   const { pending, signOut } = useSignOut();
+  const failure = labelFailure(status, message);
   return (
-    <AccessCard title="Skate label" onSignOut={signOut} signingOut={pending}>
-      <Notice tone="error">{message}</Notice>
+    <AccessCard
+      title={failure.title === "Scanner" ? "Skate label" : failure.title}
+      onSignOut={signOut}
+      signingOut={pending}
+    >
+      <Notice tone="error">{failure.text}</Notice>
       <Link className="button button--primary" to="/scan" search={search}>
         Open scanner
       </Link>
@@ -472,6 +486,9 @@ export function Workspace() {
       <LabelAccess
         message={
           label.error?.message || "Operator access required for this label."
+        }
+        status={
+          label.error instanceof ApiError ? label.error.status : undefined
         }
         search={scopedSearch(search, guild)}
       />

@@ -1557,7 +1557,6 @@
   }
   .ring-guide {
     font-size: var(--text-sm);
-    gap: 0.3rem;
   }
   .ring-choices {
     display: grid;
@@ -1759,7 +1758,7 @@
     margin-inline: auto;
   }
   .label-preview {
-    min-block-size: 8rem;
+    min-block-size: 11rem;
     background: var(--input);
     border-radius: var(--radius-panel);
     display: grid;
@@ -2128,9 +2127,6 @@
       var(--weight-strong) var(--text-md) ui-monospace,
       monospace;
     letter-spacing: 0.035em;
-  }
-  .label-preview {
-    min-block-size: 11rem;
   }
   .label-preview img {
     max-block-size: 9rem;

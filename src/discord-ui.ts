@@ -12,7 +12,7 @@ import {
   ThumbnailBuilder,
   UserSelectMenuBuilder,
 } from "@discordjs/builders";
-import { PASSES_PER_BLADE } from "./copy";
+import { CYCLES, PASSES_PER_BLADE, passesPerBlade } from "./copy";
 import {
   COMPONENTS_V2,
   escapeMarkdown,
@@ -132,7 +132,7 @@ export function settingsMessage(settings: Settings): Message {
       `${settings.maxSlots} slots maximum · ${settings.slotMinutes} minutes each · ${settings.timeZone}`,
       `Booking closes ${settings.bookingCloseMinutes} min before · Cancellation ${settings.cancellationCloseMinutes} min before`,
       `Announcements: ${settings.announcementDaysBefore} days before${settings.announcementChannelId ? ` · <#${settings.announcementChannelId}>` : ""}`,
-      `${settings.cyclesPerBlade} cycles per blade · Low ring at ${settings.lowRingPercent}%`,
+      `${passesPerBlade(settings.cyclesPerBlade)} · Low ring at ${settings.lowRingPercent}%`,
     ],
     [
       {
@@ -418,7 +418,7 @@ export function remainingModal(ring: HollowStock) {
     .setTitle("Set Remaining Ring Life")
     .addLabelComponents(
       new LabelBuilder()
-        .setLabel(`Remaining cycles (0–${ring.cycle_capacity})`)
+        .setLabel(`Remaining ${CYCLES} (0–${ring.cycle_capacity})`)
         .setTextInputComponent(
           new TextInputBuilder()
             .setCustomId("remaining")
@@ -462,7 +462,7 @@ export function ringMessage(
     textHollowEmoji(ring.id),
     [
       `**${percent}%** ${"▰".repeat(filled)}${"▱".repeat(10 - filled)}`,
-      `${textEmoji("cycles")} ${remaining}/${ring.cycle_capacity} cycles · ~${Math.floor(remaining / (cycles * 2))} pairs left`,
+      `${textEmoji("cycles")} ${remaining}/${ring.cycle_capacity} ${CYCLES} · ~${Math.floor(remaining / (cycles * 2))} pairs left`,
       `Ring ${ring.generation} · ${ring.ring_uses} pairs · ${ring.uses} lifetime`,
       bookable(ring)
         ? "Available for booking"
@@ -797,7 +797,7 @@ export function statisticsMessage(
             .filter((h) => h.enabled || h.uses)
             .map(
               (h) =>
-                `${textHollowEmoji(h.id)} · ${h.uses} pairs · ${Math.max(0, (h.cycle_capacity ?? 320) - (h.cycles_used ?? 0))} cycles left`,
+                `${textHollowEmoji(h.id)} · ${h.uses} pairs · ${Math.max(0, (h.cycle_capacity ?? 320) - (h.cycles_used ?? 0))} ${CYCLES} left`,
             )
         : (memberId
             ? snapshot.people.filter((p) => p.id === memberId)

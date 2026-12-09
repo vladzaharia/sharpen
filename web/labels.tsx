@@ -196,7 +196,7 @@ function LabelList({
         code: label.code,
         width,
         height,
-        source: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(labelSvg(null, label.code, "compact", undefined, undefined, 1.25, label.label))}`,
+        source: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(labelSvg(null, label.code, "compact", undefined, undefined, 1.25, label.label, "light"))}`,
       }));
     });
   }
@@ -472,11 +472,12 @@ function LabelEditor({
     (variant === "player" && !profile?.registered_at)
       ? "compact"
       : variant;
-  const url = () =>
+  const url = (theme?: "light") =>
     endpoint("/api/profile-label", guildId, {
       code: label.code,
       variant: active,
       size,
+      theme,
     });
   const preview = useQuery({
     queryKey: [
@@ -513,8 +514,10 @@ function LabelEditor({
     }
     setCopiesError("");
     await sheet.print(async () => {
-      const source = preview.data;
-      if (!source) throw new Error("Wait for the label preview.");
+      if (!preview.data) throw new Error("Wait for the label preview.");
+      const source = await imageData(
+        await (await request(url("light"))).blob(),
+      );
       const [width, height] = labelSize(active, size);
       return Array.from({ length: count }, () => ({
         key: crypto.randomUUID(),

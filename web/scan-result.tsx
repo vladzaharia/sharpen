@@ -64,3 +64,16 @@ export function ScanResult({
     </Sheet>
   );
 }
+
+/** One wording for a label that cannot be opened, in the scanner and on a direct link. */
+export function labelFailure(status: number | undefined, message: string) {
+  return {
+    title:
+      status === 403
+        ? "Label unavailable"
+        : status === 404
+          ? "Unknown label"
+          : "Scanner",
+    text: status === 404 ? "Code not recognised." : message,
+  };
+}

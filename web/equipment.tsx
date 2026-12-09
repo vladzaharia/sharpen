@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Plus } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import { CYCLES, cyclesLeft } from "../src/copy";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { type Dashboard, serversQuery } from "./client";
 import { DashboardContent } from "./dashboard";
@@ -151,7 +152,7 @@ function HollowInventory({ data }: { data: Dashboard }) {
               </div>
               <div className="ring-life">
                 <strong>
-                  {left} / {capacity} cycles
+                  {left} / {capacity} {CYCLES}
                 </strong>
                 <span className="muted">
                   ≈{Math.floor(left / (data.settings.cyclesPerBlade * 2))} pairs
@@ -163,7 +164,7 @@ function HollowInventory({ data }: { data: Dashboard }) {
                 low={(capacity * data.settings.lowRingPercent) / 100}
                 optimum={capacity}
                 value={left}
-                aria-label={`${ring.label} remaining cycles`}
+                aria-label={`${ring.label} remaining ${CYCLES}`}
               />
               <Guide ring={ring} />
               <div className="actions">
@@ -226,7 +227,7 @@ function HollowInventory({ data }: { data: Dashboard }) {
             <StatusBadge
               status={lifeStatus(action.ring, data.settings.lowRingPercent)}
             >
-              {remaining(action.ring)} cycles left
+              {cyclesLeft(remaining(action.ring))}
             </StatusBadge>
           </div>
         </ConfirmDialog>
@@ -329,12 +330,12 @@ function HollowInventory({ data }: { data: Dashboard }) {
               <>
                 <div className="record">
                   <HollowValue id={action.ring.id} catalog={data.hollows} />
-                  <Badge>{remaining(action.ring)} cycles left</Badge>
+                  <Badge>{cyclesLeft(remaining(action.ring))}</Badge>
                 </div>
                 <NumberField
                   name="remaining"
                   label="Remaining"
-                  suffix="cycles"
+                  suffix={CYCLES}
                   min={0}
                   max={action.ring.cycle_capacity ?? 320}
                   value={remaining(action.ring)}

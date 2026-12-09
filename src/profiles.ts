@@ -453,6 +453,20 @@ export class Profiles {
       .toArray();
     return changed.length ? this.updateReservationHollows(id, hollow) : [];
   }
+  // Puts back the hollow a completion replaced, unless the profile moved on since.
+  restoreCut(id: string, expected: string, prior: string | null) {
+    const restored = this.sql
+      .exec(
+        "UPDATE profiles SET current_hollow=? WHERE discord_id=? AND current_hollow IS ? RETURNING discord_id",
+        prior,
+        id,
+        expected,
+      )
+      .toArray();
+    return restored.length && prior
+      ? this.updateReservationHollows(id, prior)
+      : [];
+  }
   private updateReservationHollows(id: string, current: string) {
     return this.sql
       .exec<{ session_id: string }>(

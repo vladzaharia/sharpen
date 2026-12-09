@@ -401,6 +401,41 @@ describe("operator flows", () => {
       cycles_used: 8,
     });
   });
+  it("restores the player's previous recorded hollow when a sharpened outcome is corrected", async () => {
+    const hollowOf = async () =>
+      (
+        await sql<{ current_hollow: string | null }>(
+          "SELECT current_hollow FROM profiles WHERE discord_id='100000000000000004'",
+        )
+      )[0]?.current_hollow;
+    const session = await booked();
+    await sql(
+      "UPDATE profiles SET current_hollow='radius-3_8' WHERE discord_id='100000000000000004'",
+    );
+    await complete({
+      sessionId: session.id,
+      hollow: "radius-1_2",
+      cyclesPerBlade: 10,
+      hollowChangeConfirmed: true,
+    });
+    expect(await hollowOf()).toBe("radius-1_2");
+    await complete({ sessionId: session.id, pairs: 0, correct: true });
+    expect(await hollowOf()).toBe("radius-3_8");
+    // A later change to the profile is not overwritten by a correction.
+    await complete({
+      sessionId: session.id,
+      hollow: "radius-1_2",
+      cyclesPerBlade: 10,
+      hollowChangeConfirmed: true,
+      correct: true,
+    });
+    expect(await hollowOf()).toBe("radius-1_2");
+    await sql(
+      "UPDATE profiles SET current_hollow='radius-5_8' WHERE discord_id='100000000000000004'",
+    );
+    await complete({ sessionId: session.id, pairs: 0, correct: true });
+    expect(await hollowOf()).toBe("radius-5_8");
+  });
   it("completes once when the dashboard and the scanner race, and tells the second caller", async () => {
     const session = await booked();
     const results = await Promise.all([

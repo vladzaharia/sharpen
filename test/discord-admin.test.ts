@@ -328,4 +328,61 @@ describe("shared Discord and web controls", () => {
       "no longer available",
     );
   });
+  it("re-checks channel visibility on reserve and cancel for a session in another channel", async () => {
+    await workshop().handle(creation());
+    const privateGame = creation();
+    privateGame.channel_id = nextId();
+    const description = privateGame.data?.options?.find(
+      (o) => o.name === "description",
+    );
+    if (description) description.value = "Private team practice";
+    await workshop().handle(privateGame);
+    const privateId = await runInDurableObject(
+      workshop(),
+      (_i, state) =>
+        state.storage.sql
+          .exec<{ id: string }>(
+            "SELECT id FROM sessions WHERE json_extract(config, '$.description') = 'Private team practice'",
+          )
+          .one().id,
+    );
+    let hidden = true;
+    outbound.mockImplementation(async (url) =>
+      Response.json(
+        String(url).endsWith("/roles")
+          ? [{ id: guildId, permissions: "1024" }]
+          : [
+              { id: channelId, permission_overwrites: [] },
+              {
+                id: privateGame.channel_id,
+                permission_overwrites: hidden
+                  ? [{ id: guildId, type: 0, allow: "0", deny: "1024" }]
+                  : [],
+              },
+            ],
+      ),
+    );
+    for (const action of ["view", "reserve", "change", "cancel"])
+      expect(
+        JSON.stringify(
+          await workshop().handle(
+            interaction({
+              type: 3,
+              data: { custom_id: `sharpen:${action}:${privateId}` },
+            }),
+          ),
+        ),
+      ).toContain("no longer available");
+    hidden = false;
+    expect(
+      JSON.stringify(
+        await workshop().handle(
+          interaction({
+            type: 3,
+            data: { custom_id: `sharpen:view:${privateId}` },
+          }),
+        ),
+      ),
+    ).not.toContain("no longer available");
+  });
 });

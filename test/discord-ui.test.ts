@@ -1,5 +1,5 @@
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { commands } from "../src/commands";
 import { COMPONENTS_V2 } from "../src/discord-layout";
 import {
@@ -287,6 +287,20 @@ async function reserved() {
 }
 
 describe("player flows in Discord", () => {
+  beforeEach(() => {
+    // Players can view every channel, so session posts in other channels stay reachable.
+    outbound.mockImplementation(async (url) => {
+      const path = String(url);
+      if (path.endsWith("/roles"))
+        return Response.json([{ id: guildId, permissions: "1024" }]);
+      if (path.endsWith("/channels"))
+        return Response.json([
+          { id: channelId, permission_overwrites: [] },
+          { id: "100000000000000999", permission_overwrites: [] },
+        ]);
+      throw new Error("Unexpected network request in test");
+    });
+  });
   it("escapes link and heading syntax and shows Manage Session only to those who can use it", () => {
     const stockAll = stock;
     const post = text(renderSession(config, [], 1_900_000_000, stockAll));

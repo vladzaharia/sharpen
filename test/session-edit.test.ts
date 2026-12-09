@@ -256,8 +256,41 @@ describe("live event roster", () => {
       reservations: [],
     });
     expect(outbound.mock.calls.length).toBe(verified);
-    vi.setSystemTime(Date.now() + 3 * 60_000);
+    vi.setSystemTime(Date.now() + 30_000);
     await SELF.fetch(url(true), { headers });
+    expect(outbound.mock.calls.length).toBeGreaterThan(verified);
+  });
+  it("stops live polling at once when the operator's role is revoked", async () => {
+    const session = creation();
+    await registeredHandle(session);
+    const headers = { Cookie: await cookie() };
+    const url = `https://sharpen.example/api/event-roster?guild=${guildId}&event=${session.id}&live=1`;
+    discord();
+    expect((await SELF.fetch(url, { headers })).status).toBe(200);
+    const verified = outbound.mock.calls.length;
+    expect((await SELF.fetch(url, { headers })).status).toBe(200);
+    expect(outbound.mock.calls.length).toBe(verified);
+    // The server list refresh checks access with the member's current roles.
+    outbound.mockImplementation(async (input) => {
+      const target = String(input);
+      if (target.endsWith(`/members/${userId}`))
+        return Response.json({ roles: [], user: { username: "Skater" } });
+      if (target.endsWith("/roles"))
+        return Response.json([
+          { id: guildId, name: "everyone", permissions: "0" },
+        ]);
+      if (target.endsWith(`/guilds/${guildId}`))
+        return Response.json({ owner_id: "100000000000000099" });
+      throw new Error("Unexpected network request");
+    });
+    await workshop().access({
+      id: userId,
+      name: "Skater",
+      roles: [],
+      permissions: "0",
+    });
+    const next = await SELF.fetch(url, { headers });
+    expect(next.status).toBe(403);
     expect(outbound.mock.calls.length).toBeGreaterThan(verified);
   });
   it("refuses a live poll from a caller never verified as an operator", async () => {

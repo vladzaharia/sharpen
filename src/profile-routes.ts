@@ -317,6 +317,7 @@ export async function profileRoute(
           undefined,
           height as LabelHeight,
           label.label,
+          url.searchParams.get("theme") === "light" ? "light" : "dark",
         );
       }
       return new Response(svg, {

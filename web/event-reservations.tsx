@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { HOLLOW_CHANGE_BADGE } from "../src/copy";
 import { HOLLOW_CATALOG } from "../src/hollows";
 import { type EventRoster, get, workspaceKey } from "./client";
 import { JerseyNumber } from "./player";
@@ -109,7 +110,9 @@ export function ReservationRows({
                   <StatusBadge status="sharpened">Complete</StatusBadge>
                 )
               ) : r.hollow_change ? (
-                <StatusBadge status="in-progress">10 passes</StatusBadge>
+                <StatusBadge status="in-progress">
+                  {HOLLOW_CHANGE_BADGE}
+                </StatusBadge>
               ) : (
                 <StatusBadge status="reserved" />
               )

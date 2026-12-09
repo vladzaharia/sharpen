@@ -29,7 +29,7 @@ import {
 } from "./client";
 import { serviceOrder, useEventRoster } from "./event-reservations";
 import { PlayerPicker, PlayerWorkSheet } from "./player";
-import { ScanResult } from "./scan-result";
+import { labelFailure, ScanResult } from "./scan-result";
 import type { WorkTarget } from "./sharpening";
 import {
   Button,
@@ -444,18 +444,12 @@ export function ScannerExperience({
       )}
       {view.kind === "invalid" && (
         <ScanResult
-          title={
-            view.status === 403
-              ? "Label unavailable"
-              : view.status === 404
-                ? "Unknown label"
-                : "Scanner"
-          }
+          title={labelFailure(view.status, view.message).title}
           primary={view.status === 401 ? <SignIn /> : next}
           {...result}
         >
           <Notice tone="error">
-            {view.status === 404 ? "Code not recognised." : view.message}
+            {labelFailure(view.status, view.message).text}
           </Notice>
         </ScanResult>
       )}

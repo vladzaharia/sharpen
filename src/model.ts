@@ -51,6 +51,9 @@ export type Reservation = {
   confirmed_by?: string | null;
   confirmation_note?: string;
   outcome?: string | null;
+  // The player's recorded hollow before this completion, kept to restore on correction.
+  prior_hollow?: string | null;
+  prior_known?: number;
   user_name?: string;
   player_name?: string | null;
   player_number?: string | null;

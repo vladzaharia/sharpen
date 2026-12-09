@@ -12,6 +12,7 @@ import {
   HOLLOW_CHANGE_ORDER,
   HOLLOW_CHANGE_RULE,
   PASSES,
+  passesPerBlade,
 } from "./copy";
 import { DiscordError, discordRequest } from "./discord";
 import { escapeMarkdown, withWebOrigin } from "./discord-layout";
@@ -169,8 +170,11 @@ type EquipmentJob = {
 // About 15 minutes of backoff before an unpublished post is dead-lettered.
 const POST_ATTEMPTS = 20;
 const deferredPrivate = { type: 5, data: { flags: 64 } };
+const SESSION_ACTION =
+  /^sharpen:(view|reserve|change|book|cancel):([a-zA-Z0-9-]{1,40})/;
 const TOKEN_MS = 14 * 60 * 1000;
-const LIVE_ROSTER_TRUST_MS = 2 * 60 * 1000;
+// How long a live roster poll may trust an earlier operator check.
+const LIVE_ROSTER_TRUST_MS = 15 * 1000;
 // Every error card offers the member a way on.
 export const ERROR_CONTROLS: MessageRows = [
   {
@@ -315,6 +319,8 @@ export class Workshop extends DurableObject<Env> {
         ["confirmed_by", "TEXT"],
         ["confirmation_note", "TEXT NOT NULL DEFAULT ''"],
         ["outcome", "TEXT"],
+        ["prior_hollow", "TEXT"],
+        ["prior_known", "INTEGER NOT NULL DEFAULT 0"],
       ])
         if (!reservationColumns.includes(name ?? ""))
           ctx.storage.sql.exec(
@@ -817,6 +823,9 @@ export class Workshop extends DurableObject<Env> {
       user_id?: string;
       completed_at?: number | null;
       outcome?: string | null;
+      actual_hollow_id?: string | null;
+      prior_hollow?: string | null;
+      prior_known?: number;
     },
     correct: boolean,
     pairs: number,
@@ -826,14 +835,23 @@ export class Workshop extends DurableObject<Env> {
     if (!correct || wasSharpened === pairs > 0)
       throw new InputError("This reservation is already recorded.");
     const userId = String(booking.user_id);
-    if (wasSharpened) this.reverseUsage(config.id, userId);
+    if (wasSharpened) {
+      this.reverseUsage(config.id, userId);
+      if (booking.prior_known && booking.actual_hollow_id)
+        for (const session of this.profiles.restoreCut(
+          userId,
+          booking.actual_hollow_id,
+          booking.prior_hollow ?? null,
+        ))
+          this.dirty(session.session_id);
+    }
     this.ctx.storage.sql.exec(
       "DELETE FROM events WHERE kind IN ('completed', 'not-sharpened') AND session_id = ? AND user_id = ?",
       config.id,
       userId,
     );
     this.ctx.storage.sql.exec(
-      "UPDATE reservations SET completed_at = NULL, actual_hollow_id = NULL, actual_pairs = NULL, actual_cycles_per_blade = NULL, confirmed_by = NULL, confirmation_note = '', outcome = NULL WHERE session_id = ? AND slot = ?",
+      "UPDATE reservations SET completed_at = NULL, actual_hollow_id = NULL, actual_pairs = NULL, actual_cycles_per_blade = NULL, confirmed_by = NULL, confirmation_note = '', outcome = NULL, prior_hollow = NULL, prior_known = 0 WHERE session_id = ? AND slot = ?",
       config.id,
       booking.slot,
     );
@@ -1666,11 +1684,15 @@ export class Workshop extends DurableObject<Env> {
       await this.schedule();
       return this.inPlace(interaction) ? { type: 6 } : deferredPrivate;
     }
+    this.viewable = undefined;
+    const custom = interaction.data?.custom_id ?? "";
+    // A session post opened from another channel is checked against the member's view of its channel.
+    const target = SESSION_ACTION.exec(custom);
     if (
-      interaction.type === 3 &&
-      ["sharpen:upcoming", "sharpen:choose-session"].includes(
-        interaction.data?.custom_id ?? "",
-      )
+      (interaction.type === 3 &&
+        ["sharpen:upcoming", "sharpen:choose-session"].includes(custom)) ||
+      (target &&
+        this.config(target[2] ?? "")?.channelId !== interaction.channel_id)
     )
       this.viewable = await this.visibleChannels(interaction, actor);
     let response: object;
@@ -2715,6 +2737,12 @@ export class Workshop extends DurableObject<Env> {
         !["view", "reserve", "change", "book", "cancel"].includes(action ?? ""))
     )
       throw new InputError("This session is no longer available.");
+    if (
+      config.channelId !== i.channel_id &&
+      ["view", "reserve", "change", "book", "cancel"].includes(action ?? "") &&
+      !this.viewable?.has(config.channelId)
+    )
+      throw new InputError("This session is no longer available.");
     if (i.type === 3 && action === "view") {
       const view = renderSession(
         config,
@@ -3229,7 +3257,7 @@ export class Workshop extends DurableObject<Env> {
         `<@${booking?.user_id}> · ${this.escape(config.description)}`,
         skipped
           ? "No ring life used."
-          : `${(booking?.actual_pairs ?? 1) * 2} skates · ${booking?.actual_cycles_per_blade} passes per blade`,
+          : `${(booking?.actual_pairs ?? 1) * 2} skates · ${passesPerBlade(booking?.actual_cycles_per_blade ?? 0)}`,
         `Requested: ${textHollowEmoji(booking?.hollow_id ?? "")}`,
       ],
     );
@@ -3283,7 +3311,7 @@ export class Workshop extends DurableObject<Env> {
       );
     }
     this.ctx.storage.sql.exec(
-      "UPDATE reservations SET completed_at = ?, actual_hollow_id = ?, actual_pairs = ?, actual_cycles_per_blade = ?, confirmed_by = ?, confirmation_note = ?, outcome = ? WHERE session_id = ? AND slot = ?",
+      "UPDATE reservations SET completed_at = ?, actual_hollow_id = ?, actual_pairs = ?, actual_cycles_per_blade = ?, confirmed_by = ?, confirmation_note = ?, outcome = ?, prior_hollow = ?, prior_known = ? WHERE session_id = ? AND slot = ?",
       Date.now(),
       pairs ? hollow : null,
       pairs,
@@ -3291,6 +3319,8 @@ export class Workshop extends DurableObject<Env> {
       actorId,
       note.trim(),
       pairs ? "sharpened" : "not-sharpened",
+      pairs ? this.profiles.read(booking.user_id).current_hollow : null,
+      pairs ? 1 : 0,
       config.id,
       slot,
     );
@@ -3318,7 +3348,7 @@ export class Workshop extends DurableObject<Env> {
         [
           this.escape(config.description),
           ...(pairs
-            ? [textHollowEmoji(hollow), `${cyclesPerBlade} passes per blade`]
+            ? [textHollowEmoji(hollow), `${passesPerBlade(cyclesPerBlade)}`]
             : []),
         ],
         this.noticeLink(
@@ -3571,12 +3601,16 @@ export class Workshop extends DurableObject<Env> {
   }
 
   async authorized(actor: Actor): Promise<boolean> {
-    return isOperator(actor, this.settings());
+    const operator = isOperator(actor, this.settings());
+    if (!operator) this.rosterOperators.delete(actor.id);
+    return operator;
   }
   // "organizer": holds the configured organizer role; "creator": no organizer role is set, so any member may schedule.
   async access(actor: Actor) {
     const settings = this.settings();
     if (isOperator(actor, settings)) return "operator";
+    // Every server list refresh asks here, so a lost role ends live roster polling at once.
+    this.rosterOperators.delete(actor.id);
     if (!canSchedule(actor, settings)) return null;
     return settings.organizerRoleId ? "organizer" : "creator";
   }
