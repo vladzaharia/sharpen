@@ -7,7 +7,7 @@ import {
   dispatchAlerts,
 } from "./alerts";
 import { autoPublish, autoPublishWakes } from "./auto-publish";
-import { routeTeam, teamBroken, teamOwns, teamState } from "./discord";
+import { routeTeam, teamBroken, teamOn, teamOwns } from "./discord";
 import { gamedayWake, pruneGamedayOps } from "./gameday";
 import { onGameChanged } from "./games";
 import { leagueAlert } from "./league/alerts";
@@ -31,11 +31,11 @@ onGameChanged(({ sql, gameId, now, kind }) => {
   if (kind === "moved") markTimeChanged(sql, gameId);
 });
 
-/** Team management. Off on every server until an administrator sets it up (design 7.1, 13.6). */
+/** Team management. On by default; a manager turns it off in Settings (settings design 2.2). */
 export const teamModule: Module = {
   id: "team",
   migrations: TEAM_SCHEMA_MIGRATIONS,
-  enabled: (core) => teamState(core) !== "off" && !teamBroken(core),
+  enabled: (core) => teamOn(core) && !teamBroken(core),
   owns: teamOwns,
   route: routeTeam,
   posts: { "game-card": gameCard, "league-alert": leagueAlert, ...ALERT_POSTS },

@@ -16,7 +16,14 @@ import { saveRanking } from "../src/team/positions";
 import { cardPostId } from "../src/team/posts";
 import { fillFor, readRoster } from "../src/team/roster";
 import { saveGameSettings } from "../src/team/settings";
-import { channelId, guildId, interaction, userId, workshop } from "./helpers";
+import {
+  channelId,
+  guildId,
+  interaction,
+  turnTeamsOff,
+  userId,
+  workshop,
+} from "./helpers";
 import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -84,7 +91,7 @@ async function seed(shape = { max_lines: 3, max_pairs: 2, goalies: 1 }) {
       ...stored,
       captainRoleId: captainRole,
       alternateRoleId: "",
-      team: { state: "on", quietStart: hour(3), quietEnd: hour(4) },
+      team: { quietStart: hour(3), quietEnd: hour(4) },
     });
   });
 }
@@ -589,8 +596,7 @@ describe("before the season starts, and with teams off", () => {
   it("is not enabled when teams are off", async () => {
     await seed();
     await runInDurableObject(workshop(), (_, state) => {
-      const stored = state.storage.kv.get<{ team: object }>("settings");
-      state.storage.kv.put("settings", { ...stored, team: { state: "off" } });
+      turnTeamsOff(state.storage);
     });
     expect(await inServer((_, core) => teamModule.enabled(core))).toBe(false);
   });
@@ -988,7 +994,7 @@ describe("Lineup changed timing", () => {
       const stored = state.storage.kv.get<{ team: object }>("settings");
       state.storage.kv.put("settings", {
         ...stored,
-        team: { state: "on", quietStart: "04:00", quietEnd: "06:00" },
+        team: { quietStart: "04:00", quietEnd: "06:00" },
       });
     });
     const end = Date.parse("2030-01-01T14:00:00Z");
@@ -1172,8 +1178,7 @@ describe("drop out from a DM, and with teams off", () => {
     const [alert] = await alerts();
     const move = (await moveIdOf(alert?.id as string)) as string;
     await runInDurableObject(workshop(), (_, state) => {
-      const stored = state.storage.kv.get<{ team: object }>("settings");
-      state.storage.kv.put("settings", { ...stored, team: { state: "off" } });
+      turnTeamsOff(state.storage);
     });
     const before = await roster(g);
     await pressId(move);
@@ -1377,6 +1382,63 @@ describe("with the Game Day API", () => {
           .one().n,
     );
     expect(published).toBeGreaterThanOrEqual(1);
+  });
+
+  it("publishes nothing while Teams is off, and once with no alarm loop when on again", async () => {
+    await seed();
+    await setMinutes(60);
+    const soon = await game(nowSeconds() + 2 * 3600);
+    await players(soon, ...full);
+    await open(soon);
+    let next = 0;
+    outbound.mockReset().mockImplementation(async () =>
+      Response.json({
+        id: `20000000000000${String(++next).padStart(4, "0")}`,
+      }),
+    );
+    const setTeams = (on: boolean) =>
+      runInDurableObject(workshop(), (_, state) =>
+        state.storage.kv.put("modules", { team: { on, at: 0, by: "test" } }),
+      );
+    const alarmAt = () =>
+      runInDurableObject(workshop(), (_, state) => state.storage.getAlarm());
+    const runAlarm = async () => {
+      await runInDurableObject(workshop(), (_, state) =>
+        state.storage.setAlarm(Date.now()),
+      );
+      await runDurableObjectAlarm(workshop());
+    };
+    const published = () =>
+      inServer(
+        (sql) =>
+          sql
+            .exec<{ n: number }>(
+              "SELECT COUNT(*) AS n FROM rosters WHERE state = 'published'",
+            )
+            .one().n,
+      );
+    await setTeams(false);
+    // Past the publish time, with Teams off.
+    vi.setSystemTime(Date.now() + 90 * 60 * 1000);
+    await runAlarm();
+    expect(await published()).toBe(0);
+    expect(outbound).not.toHaveBeenCalled();
+    const idle = await alarmAt();
+    expect(idle === null || idle > Date.now()).toBe(true);
+    await setTeams(true);
+    await runAlarm();
+    let runs = 0;
+    for (
+      let at = await alarmAt();
+      at !== null && at <= Date.now() && runs < 5;
+      at = await alarmAt()
+    ) {
+      await runDurableObjectAlarm(workshop());
+      runs++;
+    }
+    expect(runs).toBeLessThanOrEqual(1);
+    expect(await published()).toBe(1);
+    expect((await roster(soon))?.publishes).toBe(1);
   });
 
   it("clamps an overdue module wake to the last run plus a minute", async () => {

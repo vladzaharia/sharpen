@@ -23,7 +23,7 @@ import {
 } from "../src/team/season";
 import { DEFAULT_TEAM_SETTINGS } from "../src/team/settings";
 import schedule from "./fixtures/khl/schedule_export.sample.csv?raw";
-import { admin, guildId, namespace, workshop } from "./helpers";
+import { admin, guildId, namespace, turnTeamsOff, workshop } from "./helpers";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -136,7 +136,6 @@ function inServer<T>(run: (ctx: Ctx) => Promise<T> | T): Promise<T> {
         timeZone: "America/Los_Angeles",
         team: {
           ...DEFAULT_TEAM_SETTINGS,
-          state: "on",
           alertsChannelId: CHANNEL,
           ...team,
         },
@@ -592,7 +591,7 @@ describe("start season on the team action route", () => {
       state.storage.kv.put("settings", {
         ...stored,
         managerRoleIds: ["100000000000000043"],
-        team: { ...DEFAULT_TEAM_SETTINGS, state: "on" },
+        team: { ...DEFAULT_TEAM_SETTINGS },
       });
     });
   }
@@ -750,11 +749,7 @@ describe("start season on the team action route", () => {
   it("is unreachable while teams are off", async () => {
     await seeded();
     await runInDurableObject(workshop(), (_, state) => {
-      const stored = state.storage.kv.get<{ team?: object }>("settings") ?? {};
-      state.storage.kv.put("settings", {
-        ...stored,
-        team: { ...stored.team, state: "off" },
-      });
+      turnTeamsOff(state.storage);
     });
     const outcome = await submit(admin, { action: "season-start" });
     expect("error" in outcome).toBe(true);
