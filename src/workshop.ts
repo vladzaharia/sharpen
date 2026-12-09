@@ -1776,7 +1776,10 @@ export class Workshop extends DurableObject<Env> {
       String(action),
       "writes",
     );
-    if (off) throw new InputError(off === "team" ? TEAMS_OFF : SHARPENING_OFF);
+    if (off)
+      throw new InputError(
+        off === "team" ? (this.teamOff() ?? `${TEAMS_OFF}.`) : SHARPENING_OFF,
+      );
   }
   private settings(): Settings {
     const settings = {
@@ -3321,9 +3324,7 @@ export class Workshop extends DurableObject<Env> {
       const message = statisticsMessage(
         this.snapshot(actor),
         (stats?.[1] === "member" ? "people" : (stats?.[1] ?? "overview")) as
-          | "overview"
-          | "hollows"
-          | "people",
+          "overview" | "hollows" | "people",
         stats?.[1] === "member" ? i.data?.values?.[0] : undefined,
       );
       return (i.message?.flags ?? 0) & 64
@@ -3928,11 +3929,7 @@ export class Workshop extends DurableObject<Env> {
       const message = catalogueMessage(
         this.stock(),
         catalogue[1] as
-          | "common"
-          | "radius"
-          | "fire"
-          | "radius-more"
-          | "radius-last",
+          "common" | "radius" | "fire" | "radius-more" | "radius-last",
       );
       return (i.message?.flags ?? 0) & 64
         ? { type: 7, data: message }
@@ -4475,8 +4472,7 @@ export class Workshop extends DurableObject<Env> {
     action: string,
     pendingId: string,
     pending:
-      | { hollow_id: string; current_confirmation: string | null }
-      | undefined,
+      { hollow_id: string; current_confirmation: string | null } | undefined,
     confirming: boolean,
     onOffer: boolean,
   ): object {

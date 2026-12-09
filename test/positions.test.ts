@@ -1,3 +1,4 @@
+import { TEAMS_OFF } from "../src/copy";
 import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { InputError } from "../src/errors";
@@ -91,12 +92,10 @@ const submit = (
     message: { flags: 64 } as never,
     data: {
       custom_id,
-      components: Object.entries(values).map(
-        ([id, value]): ModalComponent => ({
-          type: 18,
-          component: { type: 3, custom_id: id, values: [value] },
-        }),
-      ),
+      components: Object.entries(values).map(([id, value]): ModalComponent => ({
+        type: 18,
+        component: { type: 3, custom_id: id, values: [value] },
+      })),
     },
   });
 const all = (c: string, w: string, d: string, g: string) => ({
@@ -357,7 +356,7 @@ describe("Positions on the web profile", () => {
         action: "positions-save",
         positions: ranking(1, 2, 3, 4),
       }),
-    ).toEqual({ error: "Positions are unavailable." });
+    ).toEqual({ error: `${TEAMS_OFF}.` });
   });
 
   it("saves the member's own ranking and reads it back", async () => {

@@ -729,12 +729,7 @@ describe("switching", () => {
 
 // Every team write: the actions teamMutation dispatches, and the discipline, rule and player tables.
 const raw = import.meta.glob<string>(
-  [
-    "../src/workshop.ts",
-    "../src/team/discipline.ts",
-    "../src/team/players.ts",
-    "../src/team/rules/actions.ts",
-  ],
+  "../src/{workshop.ts,team/discipline.ts,team/players.ts,team/rules/actions.ts}",
   { query: "?raw", import: "default", eager: true },
 );
 function teamWrites(): string[] {
