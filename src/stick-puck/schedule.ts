@@ -22,7 +22,7 @@ export function publishAt(
 }
 
 /** The Mondays of the weeks around now: this one, the next and the one after. */
-const mondays = (now: number, pack: Pack) => {
+export const weekStarts = (now: number, pack: Pack) => {
   const current = mondayOf(localDate(Math.floor(now / 1000), pack.timeZone));
   return [current, addDays(current, 7), addDays(current, 14)];
 };
@@ -34,7 +34,7 @@ export function dueWeeks(
   pack: Pack,
   serverZone: string,
 ): string[] {
-  return mondays(now, pack).filter(
+  return weekStarts(now, pack).filter(
     (monday) =>
       publishAt(monday, s.postDay, s.postHour, serverZone) <= now &&
       now < weekBounds(monday, pack.timeZone).end * 1000,
@@ -48,7 +48,7 @@ export function pullWeeks(
   pack: Pack,
   serverZone: string,
 ): string[] {
-  const [current, next] = mondays(now, pack) as [string, string];
+  const [current, next] = weekStarts(now, pack) as [string, string];
   const weeks = [current];
   if (now >= publishAt(next, s.postDay, s.postHour, serverZone) - HOUR)
     weeks.push(next);

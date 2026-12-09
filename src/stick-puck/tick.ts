@@ -1,0 +1,91 @@
+import { runModuleStep } from "../core/delivery";
+import type { Core } from "../core/module";
+import { packOf } from "./packs";
+import { syncArenaPosts } from "./posts";
+import { dueWeeks, publishAt, pullWeeks, weekStarts } from "./schedule";
+import { serverZone, spChannel, spSettings } from "./settings";
+import { localDate, mondayOf } from "./time";
+import type { WeekSnapshot } from "./types";
+
+const HOUR = 3_600_000;
+const LATE_MS = 15 * 60_000;
+
+/** Pulls the weeks and posts what is due. Does nothing, and asks no one, until an area and a channel are set. */
+export async function stickPuckTick(core: Core): Promise<void> {
+  const s = spSettings(core.storage.sql);
+  const pack = packOf(s.area);
+  if (!pack || !spChannel(core)) return;
+  const sql = core.storage.sql;
+  await runModuleStep(core.storage, "stick-puck", "tick:pull", async () => {
+    if (!core.rinks) return;
+    const now = Date.now();
+    const pulled: WeekSnapshot[] = [];
+    for (const monday of pullWeeks(now, s, pack, serverZone(core)))
+      pulled.push(await core.rinks.feed(pack.id).week(monday));
+    core.storage.transactionSync(() => {
+      for (const snapshot of pulled) {
+        const stored = sql
+          .exec<{ version: string }>(
+            "SELECT version FROM sp_weeks WHERE pack_id = ? AND week_start = ?",
+            pack.id,
+            snapshot.from,
+          )
+          .toArray()[0];
+        if (stored?.version === snapshot.version) continue;
+        sql.exec(
+          "INSERT INTO sp_weeks (pack_id, week_start, snapshot, version, fetched_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(pack_id, week_start) DO UPDATE SET snapshot = excluded.snapshot, version = excluded.version, fetched_at = excluded.fetched_at",
+          pack.id,
+          snapshot.from,
+          JSON.stringify(snapshot),
+          snapshot.version,
+          now,
+        );
+      }
+      syncArenaPosts(core, now);
+    });
+  });
+  await runModuleStep(core.storage, "stick-puck", "tick:prune", async () => {
+    const current = mondayOf(
+      localDate(Math.floor(Date.now() / 1000), pack.timeZone),
+    );
+    for (const table of ["sp_weeks", "sp_arenas", "sp_going"])
+      sql.exec(`DELETE FROM ${table} WHERE week_start < ?`, current);
+  });
+}
+
+/** The next whole hour, the next pull and post times, and now while a due week has no rows. */
+export function stickPuckWake(core: Core): number[] {
+  const s = spSettings(core.storage.sql);
+  const pack = packOf(s.area);
+  if (!pack || !spChannel(core)) return [];
+  const now = Date.now();
+  const zone = serverZone(core);
+  const times = [(Math.floor(now / HOUR) + 1) * HOUR];
+  for (const monday of weekStarts(now, pack)) {
+    const at = publishAt(monday, s.postDay, s.postHour, zone);
+    if (at - HOUR > now) times.push(at - HOUR);
+    if (at > now) times.push(at);
+  }
+  for (const monday of dueWeeks(now, s, pack, zone)) {
+    const sql = core.storage.sql;
+    const rows = sql
+      .exec<{ n: number }>(
+        "SELECT COUNT(*) AS n FROM sp_arenas WHERE pack_id = ? AND week_start = ?",
+        pack.id,
+        monday,
+      )
+      .one().n;
+    if (rows) continue;
+    // A week whose rinks have not loaded waits for the late post time; one never pulled is pulled now.
+    const pulled = sql
+      .exec(
+        "SELECT 1 FROM sp_weeks WHERE pack_id = ? AND week_start = ?",
+        pack.id,
+        monday,
+      )
+      .toArray().length;
+    const late = publishAt(monday, s.postDay, s.postHour, zone) + LATE_MS;
+    times.push(pulled && late > now ? late : now);
+  }
+  return times;
+}
