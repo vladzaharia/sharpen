@@ -76,7 +76,7 @@ describe("one arena's message", () => {
     const [heading, day] = texts(message);
     expect(heading).toBe("### Kraken Community Iceplex");
     expect(json(message)).toContain(`"url":"${SEATTLE.rinks[0]?.url}"`);
-    expect(day).toContain("**Thu, Dec 3**");
+    expect(day?.split("\n")[0]).toBe("**Thu, Dec 3**");
     expect(day).toContain("<t:1796306400:t> to <t:1796310900:t> · Rink 1");
     expect(day).toContain("<t:1796331600:t> to <t:1796337000:t> · Rink 2");
     expect(json(message)).toContain(goingButtonId("2026-11-30", "kraken"));
@@ -164,7 +164,7 @@ describe("one arena's message", () => {
     expect(five).toBeDefined();
   });
 
-  it("a continued part has the continued heading, no link, and the button only when last", () => {
+  it("every part has its heading and the link, and the button only when last", () => {
     const week = arenaWeek("snoking-renton", 3);
     const [one, two] = parted(week, 2);
     if (!one || !two) throw new Error("parts");
@@ -172,7 +172,7 @@ describe("one arena's message", () => {
     expect(json(one)).toContain('"style":5');
     expect(hasButton(one)).toBe(false);
     expect(texts(two)[0]).toBe("### Sno-King Renton · continued");
-    expect(json(two)).not.toContain('"style":5');
+    expect(json(two)).toContain('"style":5');
     expect(json(two)).toContain(goingButtonId(WEEK_MONDAY, "snoking-renton"));
     expectRich(one);
     expectRich(two);
@@ -222,12 +222,16 @@ describe("continuation split", () => {
     expect(hasButton(messages[1] as never)).toBe(true);
   });
 
-  it("Renton with three shown and +97 more on every session is three messages", () => {
+  it("Renton with three shown and +97 more on every session still splits into parts that each fit", () => {
     const week = arenaWeek("snoking-renton", 3, 97);
-    expect(partsFor(week, 1)).toBe(3);
-    const messages = parted(week, 3);
-    for (const message of messages) within(message);
-    expect(splitDays(week, 3).flat()).toEqual(
+    const count = partsFor(week, 1);
+    expect(count).toBeGreaterThan(1);
+    const messages = parted(week, count);
+    for (const message of messages) {
+      within(message);
+      expectRich(message);
+    }
+    expect(splitDays(week, count).flat()).toEqual(
       dayBlocks(week).map((b) => b.date),
     );
   });

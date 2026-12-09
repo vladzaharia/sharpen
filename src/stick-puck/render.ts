@@ -98,7 +98,7 @@ export function dayBlocks(week: ArenaWeek): { date: string; text: string }[] {
       (a, b) => a.startsAt - b.startsAt || a.endsAt - b.endsAt,
     );
     const surfaces = new Set(sessions.map((s) => s.surface ?? ""));
-    const lines = [`${textEmoji("calendar")} **${dayLabel(date)}**`.trim()];
+    const lines = [`**${dayLabel(date)}**`];
     for (const session of sessions) {
       const surface =
         surfaces.size > 1 && session.surface
@@ -143,7 +143,7 @@ export function arenaMessage(
   const shown = blocks.filter((b) => days.includes(b.date));
   return linkedMessage(
     part === 1 ? name : `${name} · ${CONTINUED}`,
-    part === 1 ? link : null,
+    link,
     shown.map((b) => b.text),
     part === total
       ? [
