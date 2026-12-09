@@ -23,6 +23,7 @@ import {
 } from "./client";
 import { QueryContent } from "./dashboard";
 import { HollowReadout, Identity, SharpenForm } from "./player";
+import { PositionsPanel } from "./positions";
 import {
   Badge,
   Button,
@@ -278,6 +279,9 @@ function ProfileView({ data, self }: { data: ProfileContext; self: boolean }) {
           <Notice tone="warning">Next sharpening: {CHANGE_RULE}</Notice>
         )}
       </Panel>
+      {self && data.positions && (
+        <PositionsPanel data={data} ranking={data.positions.ranking} />
+      )}
       <div className="panel-grid">
         <Panel title="Reservations">
           {!profile.reservations.length && <Empty>No reservations.</Empty>}

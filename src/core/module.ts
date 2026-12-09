@@ -1,4 +1,9 @@
-import type { AllowedMentions, Interaction, Message } from "../protocol";
+import type {
+  AllowedMentions,
+  Interaction,
+  Message,
+  MessageRows,
+} from "../protocol";
 import type { Actor } from "../settings";
 import type { FeedResponse } from "../team/league/provider";
 import { teamModule } from "../team/module";
@@ -24,6 +29,12 @@ export type Post = {
   module: string;
   generation: number;
   repost: number;
+};
+
+/** Lines and buttons a module adds to the Discord profile card. */
+export type ProfileSection = {
+  lines: string[];
+  buttons: MessageRows[number]["components"];
 };
 
 /** What a module may reach in the Workshop that hosts it. */
@@ -62,6 +73,12 @@ export interface Module {
   tick(core: Core): Promise<void>;
   /** A league response for one of this module's jobs, in one transaction; a throw rolls it back and `LeagueFeed` retries the delivery. */
   league?(core: Core, jobId: string, response: FeedResponse): void;
+  /** Lines and buttons for one person's profile card; null adds nothing. Isolated: a throw leaves the card as it was. */
+  profileSection?(
+    core: Core,
+    personId: string,
+    access: Access,
+  ): ProfileSection | null;
 }
 
 /** Modules besides sharpening. */

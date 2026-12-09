@@ -39,6 +39,8 @@ export type ProfileContext = {
   profile: Profile;
   events?: Rpc<"sharpeningSessions">;
   teams: Team[];
+  /** The member's own ranking, present only on their own profile while teams are on. */
+  positions?: Rpc<"profilePositions">;
   hollows: Hollow[];
   equipment?: Rpc<"equipmentDescriptor">;
   csrf: string;

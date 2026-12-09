@@ -271,6 +271,10 @@ export async function profileRoute(
         teams: operator
           ? await workshop.teams(auth.actor)
           : await workshop.profileTeams(),
+        positions:
+          profile.discord_id === auth.actor.id
+            ? await workshop.profilePositions(auth.actor)
+            : undefined,
         hollows: HOLLOW_CATALOG,
         csrf: auth.csrf,
         operator,
@@ -465,7 +469,8 @@ export async function profileRoute(
       !operator &&
       !(linking && (await workshop.accessTiers(auth.actor)).manager) &&
       ((payload.action !== "profile-save" &&
-        payload.action !== "profile-preference") ||
+        payload.action !== "profile-preference" &&
+        payload.action !== "positions-save") ||
         (payload.profileId && payload.profileId !== auth.actor.id))
     )
       return jsonError("Operator access required.", 403);

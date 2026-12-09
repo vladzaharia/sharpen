@@ -274,6 +274,7 @@ describe("emoji carry meaning", () => {
         "tm:alert",
         "tm:dm",
         "tm:game",
+        "tm:me",
         "tm:offer",
         "tm:rules",
       ].sort(),

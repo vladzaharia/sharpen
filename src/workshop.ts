@@ -38,6 +38,7 @@ import {
   type Module,
   type Post,
   type PostKind,
+  type ProfileSection,
   postKinds,
 } from "./core/module";
 import { DiscordError, discordRequest } from "./discord";
@@ -140,6 +141,7 @@ import { sharpeningModule } from "./sharpening/module";
 import { teamBroken } from "./team/discord";
 import { dmGuild, dmRows } from "./team/dm";
 import type { FeedResponse } from "./team/league/provider";
+import { personOf, readRanking, saveRanking } from "./team/positions";
 import { DEFAULT_TEAM_SETTINGS, teamTransition } from "./team/settings";
 import {
   acceptSuggestions,
@@ -449,6 +451,16 @@ export class Workshop extends DurableObject<Env> {
     });
     return profile;
   }
+  /** The member's own position ranking for the web profile; undefined while the team module is off. */
+  async profilePositions(actor: Actor) {
+    if (!this.enabledModules().has("team")) return undefined;
+    const personId = personOf(this.ctx.storage.sql, actor.id);
+    return {
+      ranking: personId
+        ? (readRanking(this.ctx.storage.sql, personId)?.ranking ?? null)
+        : null,
+    };
+  }
   async profileDirectory(actor: Actor, query = "", offset = 0) {
     this.operator(actor);
     return {
@@ -529,7 +541,17 @@ export class Workshop extends DurableObject<Env> {
       let extra: { batchId?: string; teamId?: string; applied?: number } = {};
       if (payload.action === "profile-save")
         this.profiles.register(id, payload);
-      else if (payload.action === "profile-preference")
+      else if (payload.action === "positions-save") {
+        if (id !== actor.id || !this.enabledModules().has("team"))
+          throw new InputError("Positions are unavailable.");
+        saveRanking(
+          this.ctx.storage.sql,
+          personOf(this.ctx.storage.sql, actor.id) ?? "",
+          payload.positions,
+          "self",
+          actor.id,
+        );
+      } else if (payload.action === "profile-preference")
         this.profiles.setPreferredHollow(id, payload.preferredHollow);
       else if (payload.action === "profile-hollows") {
         this.confirmScanHollows(actor, id, payload);
@@ -2129,6 +2151,7 @@ export class Workshop extends DurableObject<Env> {
           registration[1] ?? "",
           i.guild_id,
           isOperator(actor, this.settings()),
+          this.profileSection(actor),
         ),
       );
     }
@@ -2151,6 +2174,7 @@ export class Workshop extends DurableObject<Env> {
           "",
           i.guild_id,
           isOperator(actor, this.settings()),
+          this.profileSection(actor),
         ),
       );
     if (i.type === 3 && custom === "profile:reservation") {
@@ -4982,6 +5006,38 @@ export class Workshop extends DurableObject<Env> {
   }
   private readonly enabledFailed = new Set<string>();
   /** Modules whose posts may run; a throwing enabled() counts as disabled and is logged once. */
+  /** What the enabled modules add to this member's profile card; a module that throws adds nothing. */
+  private profileSection(actor: Actor): ProfileSection | null {
+    const enabled = this.enabledModules();
+    const sections: ProfileSection[] = [];
+    for (const module of this.modules) {
+      if (!module.profileSection || !enabled.has(module.id)) continue;
+      try {
+        const personId = personOf(this.ctx.storage.sql, actor.id);
+        if (!personId) continue;
+        const section = module.profileSection(
+          { storage: this.ctx.storage },
+          personId,
+          computeAccess(actor, this.settings()),
+        );
+        if (section) sections.push(section);
+      } catch (error) {
+        console.error(
+          JSON.stringify({
+            event: "module_profile_failed",
+            module: module.id,
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        );
+      }
+    }
+    return sections.length
+      ? {
+          lines: sections.flatMap((section) => section.lines),
+          buttons: sections.flatMap((section) => section.buttons),
+        }
+      : null;
+  }
   private enabledModules(): Set<string> {
     const ids = new Set<string>();
     for (const module of this.modules) {

@@ -250,6 +250,7 @@ try {
         endsAt: sundayStarts + 7200,
       },
     ];
+    let positions = { ranking: { C: 1, W: 2, D: 3, G: null } };
     await fixtureMedia(page);
     await page.route(`${origin}/api/**`, async (route) => {
       const u = new URL(route.request().url());
@@ -334,6 +335,7 @@ try {
               },
             ],
             teams: [team],
+            positions: u.searchParams.has("id") ? undefined : positions,
             hollows: fixture.hollows,
           },
         });
@@ -539,6 +541,8 @@ try {
         }
         if (payload.action === "profile-preference")
           profileFixture.preferred_hollow = payload.preferredHollow;
+        if (payload.action === "positions-save")
+          positions = { ranking: payload.positions };
         return route.fulfill({ json: { saved: true, batchId: "batch" } });
       }
       throw new Error(`Unexpected route ${u.pathname}`);
@@ -1200,6 +1204,34 @@ try {
       );
     }
     await screenshot("member-only");
+    await page.goto(`${origin}/profile?guild=${guildId}`);
+    const panel = page.locator("section.panel", {
+      has: page.getByRole("heading", { name: "Positions", exact: true }),
+    });
+    const pick = async (position, rank) => {
+      await panel
+        .getByRole("combobox", { name: position, exact: true })
+        .click();
+      await page.getByRole("option", { name: rank, exact: true }).click();
+    };
+    const save = panel.getByRole("button", { name: "Save", exact: true });
+    assert.equal(await save.isDisabled(), true);
+    await screenshot("positions");
+    // A first and second swap is one save of the whole ranking.
+    await pick("Center", "2nd");
+    await pick("Wing", "1st");
+    assert.equal(await save.isDisabled(), false);
+    await screenshot("positions-swapped");
+    await save.click();
+    await page
+      .getByRole("status")
+      .filter({ hasText: "Positions saved." })
+      .waitFor();
+    assert.deepEqual(writes.at(-1).positions, { C: 2, W: 1, D: 3, G: null });
+    await pick("Goalie", "1st");
+    await panel.getByText("Use each rank once", { exact: true }).waitFor();
+    assert.equal(await save.isDisabled(), true);
+    await screenshot("positions-error");
     await page.close();
   }
   assert.deepEqual(errors, []);
