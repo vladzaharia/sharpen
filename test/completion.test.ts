@@ -115,7 +115,7 @@ describe("actual sharpening confirmations", () => {
     expect(modal).toMatchObject({
       type: 9,
       data: {
-        title: "Confirm Actual Sharpening",
+        title: "Confirm sharpening",
         components: expect.any(Array),
       },
     });

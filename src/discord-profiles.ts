@@ -5,7 +5,12 @@ import {
   StringSelectMenuBuilder,
   TextInputBuilder,
 } from "@discordjs/builders";
-import { HOLLOW_CHANGE_ORDER, HOLLOW_CHANGE_RULE, passes } from "./copy";
+import {
+  counted,
+  HOLLOW_CHANGE_ORDER,
+  HOLLOW_CHANGE_RULE,
+  passes,
+} from "./copy";
 import { escapeMarkdown, richMessage, webUrl } from "./discord-layout";
 import {
   componentEmoji,
@@ -24,6 +29,15 @@ import type { Profile, Team } from "./profiles";
 import type { Message, MessageRows } from "./protocol";
 import { WORK_GRACE_SECONDS } from "./session-state";
 
+// A team is shown by its logo, or the team emoji when it has none.
+const teamEmoji = (team: Team) =>
+  team.logo_emoji_id
+    ? { id: team.logo_emoji_id, name: team.logo_emoji_name ?? "team" }
+    : componentEmoji("team");
+const teamText = (team?: Team | null) =>
+  team?.logo_emoji_id
+    ? `<:${team.logo_emoji_name}:${team.logo_emoji_id}>`
+    : textEmoji("team");
 const input = (
   id: string,
   label: string,
@@ -71,11 +85,7 @@ export function registrationModal(
         label: t.name,
         value: t.id,
         default: !profile.person.team_override && t.id === profile.team?.id,
-        ...(t.logo_emoji_id
-          ? {
-              emoji: { id: t.logo_emoji_id, name: t.logo_emoji_name ?? "team" },
-            }
-          : {}),
+        emoji: teamEmoji(t),
       })),
       {
         label: "Other / Independent",
@@ -87,7 +97,7 @@ export function registrationModal(
     type: 9,
     data: new ModalBuilder()
       .setCustomId(`profile:register${continuation ? `:${continuation}` : ""}`)
-      .setTitle(profile.registered_at ? "Edit Profile" : "Register")
+      .setTitle(profile.registered_at ? "Edit profile" : "Register")
       .addLabelComponents(
         input("name", "Name", profile.person.name, 80),
         input("number", "Jersey number", profile.person.number, 2),
@@ -121,30 +131,26 @@ export function profileMessage(
         {
           type: 2,
           style: profile.registered_at ? 2 : 1,
-          label: profile.registered_at ? "Edit Profile" : "Register",
+          label: profile.registered_at ? "Edit profile" : "Register",
           custom_id: "profile:edit",
-          emoji: componentEmoji("register"),
         },
         {
           type: 2,
           style: 2,
           label: "History",
           custom_id: "profile:history:0",
-          emoji: componentEmoji("history"),
         },
         {
           type: 2,
           style: 2,
-          label: "View Sessions",
+          label: "View sessions",
           custom_id: "sharpen:upcoming",
-          emoji: componentEmoji("calendar"),
         },
         {
           type: 2,
           style: 2,
-          label: "Open Profile",
+          label: "Open profile",
           custom_id: "profile:activity",
-          emoji: componentEmoji("dashboard"),
         },
       ],
     },
@@ -156,7 +162,7 @@ export function profileMessage(
         {
           type: 2,
           style: 2,
-          label: "Manage Rings",
+          label: "Manage rings",
           custom_id: "hollows:manage",
         },
         { type: 2, style: 2, label: "Teams", custom_id: "teams:list" },
@@ -169,7 +175,7 @@ export function profileMessage(
         {
           type: 2,
           style: 2,
-          label: "Hollow Requests",
+          label: "Hollow requests",
           custom_id: "hollows:requests",
         },
       ],
@@ -180,8 +186,9 @@ export function profileMessage(
         {
           type: 2,
           style: 5,
-          label: "Open Dashboard",
+          label: "Open dashboard",
           url: webUrl("/dashboard", guildId || undefined),
+          emoji: componentEmoji("dashboard"),
         },
       ],
     });
@@ -193,9 +200,8 @@ export function profileMessage(
         {
           type: 2,
           style: 1,
-          label: "Request a Hollow",
+          label: "Request a hollow",
           custom_id: "hollows:request",
-          emoji: componentEmoji("request"),
         },
       ],
     });
@@ -206,8 +212,7 @@ export function profileMessage(
         {
           type: 2,
           style: 1,
-          label: "Choose Hollow",
-          emoji: componentEmoji("radius_ring"),
+          label: "Choose hollow",
           custom_id: `sharpen:reserve:${continuation.slice(8)}`,
         },
       ],
@@ -238,26 +243,27 @@ export function profileMessage(
       ],
     });
   return richMessage(
-    `${textEmoji("people")} ${profile.person.name ? escapeMarkdown(profile.person.name) : "My Profile"}`,
+    `${profile.person.number ? `${numberEmoji(profile.person.number)} ` : ""}${profile.person.name ? escapeMarkdown(profile.person.name) : "My profile"}`,
     [
       ...(profile.person.number
-        ? [
-            `${numberEmoji(profile.person.number)} · ${team?.logo_emoji_id ? `<:${team.logo_emoji_name}:${team.logo_emoji_id}> ` : `${textEmoji("team")} `}${escapeMarkdown(profile.team_name)}`,
-          ]
-        : ["Registration required"]),
+        ? [`${teamText(team)} ${escapeMarkdown(profile.team_name)}`]
+        : []),
       `Hollow: ${hollow ? hollowTextEmoji(hollow) : "Not set"}`,
       ...(profile.preferred_hollow &&
       profile.current_hollow &&
       profile.preferred_hollow !== profile.current_hollow
         ? [
-            `${textEmoji("warning")} ${HOLLOW_CHANGE_RULE} next time. ${HOLLOW_CHANGE_ORDER}`,
+            `${textEmoji("hollow_change")} ${HOLLOW_CHANGE_RULE} next time. ${HOLLOW_CHANGE_ORDER}`,
           ]
         : []),
       ...upcoming.map(
         (r) =>
           `${textEmoji("reserved")} <t:${r.starts_at}:f> · ${r.session_starts_at <= Date.now() / 1000 ? "In progress · " : ""}${escapeMarkdown(r.description)} · ${hollowTextEmoji(r.hollow_id)}${r.hollow_change ? ` · ${textEmoji("hollow_change")} ${HOLLOW_CHANGE_RULE}` : ""}`,
       ),
-      `**${profile.used_hollows.reduce((n, h) => n + h.completed, 0)} sharpenings**`,
+      `**${counted(
+        profile.used_hollows.reduce((n, h) => n + h.completed, 0),
+        "sharpening",
+      )}**`,
       ...profile.history
         .slice(0, 5)
         .map(
@@ -295,7 +301,7 @@ export function historyMessage(profile: Profile, page: number): Message {
       Math.max(0, Math.ceil(profile.history.length / 10) - 1),
     ) * 10;
   return richMessage(
-    "Sharpening History",
+    `${textEmoji("history")} Sharpening history`,
     profile.history.length
       ? profile.history
           .slice(offset, offset + 10)
@@ -303,7 +309,7 @@ export function historyMessage(profile: Profile, page: number): Message {
             (h) =>
               `<t:${Math.floor(h.created_at / 1000)}:f> · ${hollowTextEmoji(h.hollow_id)}\n${escapeMarkdown(h.description)}${h.passes_per_blade ? ` · ${passes(Math.round(h.passes_per_blade))}` : ""}`,
           )
-      : ["No completed sharpenings."],
+      : ["No sharpenings yet."],
     [
       {
         type: 1,
@@ -322,7 +328,7 @@ export function historyMessage(profile: Profile, page: number): Message {
             custom_id: `profile:history:${offset / 10 + 1}`,
             disabled: offset + 10 >= profile.history.length,
           },
-          { type: 2, style: 2, label: "My Profile", custom_id: "profile:view" },
+          { type: 2, style: 2, label: "My profile", custom_id: "profile:view" },
         ],
       },
     ],
@@ -339,7 +345,7 @@ export function teamModal(team?: Team) {
     type: 9,
     data: new ModalBuilder()
       .setCustomId(`teams:save:${team?.id ?? "new"}`)
-      .setTitle(team ? "Edit Team" : "Add Team")
+      .setTitle(team ? "Edit team" : "Add team")
       .addLabelComponents(
         input("name", "Team name", team?.name ?? "", 80),
         new LabelBuilder()
@@ -363,11 +369,11 @@ export function teamsMessage(teams: Team[]): Message {
     {
       type: 1,
       components: [
-        { type: 2, style: 1, label: "Add Team", custom_id: "teams:new" },
+        { type: 2, style: 1, label: "Add team", custom_id: "teams:new" },
         {
           type: 2,
           style: 5,
-          label: "Manage Teams",
+          label: "Manage teams",
           url: webUrl("/teams"),
         },
       ],
@@ -384,26 +390,19 @@ export function teamsMessage(teams: Team[]): Message {
           options: teams.slice(0, 25).map((t) => ({
             label: t.name,
             value: t.id,
-            ...(t.logo_emoji_id
-              ? {
-                  emoji: {
-                    id: t.logo_emoji_id,
-                    name: t.logo_emoji_name ?? "team",
-                  },
-                }
-              : {}),
+            emoji: teamEmoji(t),
           })),
         },
       ],
     });
   return richMessage(
-    "Teams",
+    `${textEmoji("team")} Teams`,
     teams.length
       ? teams.map(
           (t) =>
-            `${t.logo_emoji_id ? `<:${t.logo_emoji_name}:${t.logo_emoji_id}> ` : ""}**${escapeMarkdown(t.name)}**${t.role_id ? ` · <@&${t.role_id}>` : ""}`,
+            `${teamText(t)} **${escapeMarkdown(t.name)}**${t.role_id ? ` · <@&${t.role_id}>` : ""}`,
         )
-      : ["No teams configured."],
+      : ["No teams yet."],
     rows,
   );
 }

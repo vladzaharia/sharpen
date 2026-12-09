@@ -211,7 +211,7 @@ describe("signed Discord HTTP interactions", () => {
       data: { custom_id: `sharpen:reserve:${create.id}` },
     });
     const modal = await (await SELF.fetch(await signed(reserve))).json();
-    expect(modal).toMatchObject({ type: 9, data: { title: "Reserve Slot" } });
+    expect(modal).toMatchObject({ type: 9, data: { title: "Reserve slot" } });
     const submit = interaction({
       type: 5,
       data: {

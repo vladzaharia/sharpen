@@ -20,3 +20,11 @@ export const CYCLES_LEFT = "Cycles left";
 export const cycles = (count: number) => `${count} ${CYCLES}`;
 export const cyclesLeft = (count: number) => `${cycles(count)} left`;
 export const passesPerBlade = (count: number) => `${passes(count)} per blade`;
+
+/** A count with its noun, singular for one: "1 pair", "3 pairs". */
+export const counted = (count: number, noun: string, many = `${noun}s`) =>
+  `${count} ${count === 1 ? noun : many}`;
+export const pairs = (count: number) => counted(count, "pair");
+
+/** The one name for sharpening outside a session. */
+export const WALK_IN = "Walk-in";
