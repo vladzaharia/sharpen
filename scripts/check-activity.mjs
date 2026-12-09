@@ -188,6 +188,10 @@ window.addEventListener('message', (event) => {
     await page.goto("https://discord.com/sharpen-test");
     const frame = page.frameLocator('iframe[title="Sharpen"]');
     await frame
+      .getByRole("heading", { name: "My Profile", exact: true })
+      .waitFor();
+    await frame.getByRole("link", { name: "Overview", exact: true }).click();
+    await frame
       .getByRole("heading", { name: "Overview", exact: true })
       .waitFor();
     assert.equal(

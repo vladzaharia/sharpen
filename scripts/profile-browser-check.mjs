@@ -230,11 +230,13 @@ try {
         id: friday,
         description: "Friday game",
         startsAt: fridayStarts,
+        endsAt: fridayStarts + 7200,
       },
       {
         id: sunday,
         description: "Sunday practice",
         startsAt: sundayStarts,
+        endsAt: sundayStarts + 7200,
       },
     ];
     await fixtureMedia(page);
@@ -269,6 +271,7 @@ try {
           json: {
             ...event,
             status: "scheduled",
+            workOpen: true,
             reservations: [profileFixture, jordan, sam]
               .flatMap((p) =>
                 p.reservations
@@ -315,6 +318,7 @@ try {
                 id: "100000000000000085",
                 description: "Sunday practice",
                 startsAt: sundayStarts,
+                endsAt: sundayStarts + 7200,
               },
             ],
             teams: [team],

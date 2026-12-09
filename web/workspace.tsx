@@ -299,7 +299,8 @@ export function Workspace() {
         )}
       </Entry>
     );
-  if (!operator && !self) return <OwnProfileRedirect guild={guild} />;
+  if ((!operator && !self) || (embedded && pathname === "/"))
+    return <OwnProfileRedirect guild={guild} />;
   if (directScan && !embedded && (label.error || label.data?.guildId !== guild))
     return (
       <Entry title="Skate label">

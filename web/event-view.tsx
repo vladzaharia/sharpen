@@ -71,7 +71,7 @@ function Roster({ event }: { event: EventRoster }) {
   return (
     <>
       <PageHeading title={event.description}>
-        {event.status === "scheduled" &&
+        {event.workOpen &&
           (embedded ? (
             <ExternalLink
               className="button button--primary"

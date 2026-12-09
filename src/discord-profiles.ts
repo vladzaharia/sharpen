@@ -21,6 +21,7 @@ import {
 } from "./hollows";
 import type { Profile, Team } from "./profiles";
 import type { Message, MessageRows } from "./protocol";
+import { WORK_GRACE_SECONDS } from "./session-state";
 
 const escapeMarkdown = (s: string) => s.replace(/[\\`*_~|<>]/g, "\\$&");
 const input = (
@@ -209,7 +210,7 @@ export function profileMessage(
       (r) =>
         !r.cancelled &&
         !r.completed_at &&
-        r.session_starts_at > Date.now() / 1000,
+        r.starts_at + WORK_GRACE_SECONDS > Date.now() / 1000,
     )
     .slice(0, 5);
   return richMessage(
@@ -230,7 +231,7 @@ export function profileMessage(
         : []),
       ...upcoming.map(
         (r) =>
-          `${textEmoji("reserved")} <t:${r.starts_at}:f> · ${escapeMarkdown(r.description)} · ${hollowTextEmoji(r.hollow_id)}${r.hollow_change ? ` · ${textEmoji("hollow_change")} Hollow change · 10 passes` : ""}`,
+          `${textEmoji("reserved")} <t:${r.starts_at}:f> · ${r.session_starts_at <= Date.now() / 1000 ? "In progress · " : ""}${escapeMarkdown(r.description)} · ${hollowTextEmoji(r.hollow_id)}${r.hollow_change ? ` · ${textEmoji("hollow_change")} Hollow change · 10 passes` : ""}`,
       ),
       `**${profile.used_hollows.reduce((n, h) => n + h.completed, 0)} sharpenings**`,
       ...profile.history
