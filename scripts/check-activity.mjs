@@ -34,6 +34,27 @@ export async function checkActivity(browser, origin, fixture, output) {
       },
     ],
   };
+  const game = fixture.sessions[0];
+  const booking = game.reservations.find((r) => r.name === "Yuki");
+  const rosterPlayer = {
+    ...own,
+    discord_id: booking.user_id,
+    discord_name: booking.name,
+    avatar: null,
+    person: { ...own.person, name: booking.name, number: "19" },
+    current_hollow: booking.hollow_id,
+    preferred_hollow: booking.hollow_id,
+    reservations: [
+      {
+        ...booking,
+        session_id: game.id,
+        description: game.description,
+        starts_at: game.startsAt,
+        cancelled: 0,
+      },
+    ],
+    history: [],
+  };
   page.on("pageerror", (error) => errors.push(error.message));
   await page.route(`${embedded}/**`, async (route) => {
     const request = route.request();
@@ -76,7 +97,10 @@ export async function checkActivity(browser, origin, fixture, output) {
         assert.equal(url.searchParams.get("guild"), "100000000000000009");
         return route.fulfill({
           json: {
-            profile: own,
+            profile:
+              url.searchParams.get("id") === rosterPlayer.discord_id
+                ? rosterPlayer
+                : own,
             operator,
             guildId: "100000000000000009",
             csrf: "activity-csrf",
@@ -107,6 +131,20 @@ export async function checkActivity(browser, origin, fixture, output) {
           },
         });
       assert.equal(request.headers()["x-sharpen-guild"], "100000000000000009");
+      if (url.pathname === "/api/event-roster") {
+        assert.equal(url.searchParams.get("event"), game.id);
+        return route.fulfill({
+          json: {
+            ...game,
+            status: "scheduled",
+            reservations: game.reservations.map((r) => ({
+              ...r,
+              number: r.user_id === booking.user_id ? "19" : "",
+              avatar: null,
+            })),
+          },
+        });
+      }
       if (url.pathname === "/api/dashboard")
         return route.fulfill({ json: fixture });
       if (url.pathname === "/api/action") {
@@ -199,11 +237,35 @@ window.addEventListener('message', (event) => {
     assert.equal(storage.includes("activity-session"), false);
     assert.equal(storage.includes("activity-access"), false);
 
-    await frame.getByRole("link", { name: "Scan", exact: true }).click();
-    await page.waitForFunction(() =>
-      window.externalUrl?.startsWith(
-        "https://sharpen.vlad.gg/scan?guild=100000000000000009",
-      ),
+    const beforePicking = writes.length;
+    await frame.getByRole("link", { name: /Yuki/ }).click();
+    const eventSheet = frame.getByRole("dialog", {
+      name: "Jersey 19 · Yuki",
+      exact: true,
+    });
+    await eventSheet.getByText(game.description, { exact: true }).waitFor();
+    await eventSheet
+      .getByRole("button", { name: "Complete reservation", exact: true })
+      .waitFor();
+    await page.screenshot({ path: `${output}/activity-event-reservation.png` });
+    await eventSheet
+      .getByRole("button", { name: "Close", exact: true })
+      .click();
+    await eventSheet.waitFor({ state: "hidden" });
+    await frame
+      .getByRole("list", { name: "Reservations" })
+      .getByRole("button", { name: /Yuki/ })
+      .waitFor();
+    assert.equal(writes.length, beforePicking);
+    await frame
+      .locator("#main")
+      .getByRole("link", { name: "Scan", exact: true })
+      .click();
+    await page.waitForFunction(
+      (eventId) =>
+        window.externalUrl ===
+        `https://sharpen.vlad.gg/scan?guild=100000000000000009&event=${eventId}`,
+      game.id,
     );
     await frame.getByRole("link", { name: "Emojis", exact: true }).click();
     await frame.locator("#emoji-grid li").first().waitFor();

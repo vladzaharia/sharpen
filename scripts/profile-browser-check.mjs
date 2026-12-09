@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
+import { Temporal } from "@js-temporal/polyfill";
 import { Resvg } from "@resvg/resvg-js";
 import jsQR from "jsqr";
 import { chromium } from "playwright";
@@ -54,6 +55,27 @@ const labels = [
     revoked_at: null,
   },
 ];
+function nextGame(weekday) {
+  const now = Temporal.Now.zonedDateTimeISO(
+    fixture.settings.timeZone ?? "America/Los_Angeles",
+  );
+  const date = now
+    .toPlainDate()
+    .add({ days: (weekday - now.dayOfWeek + 7) % 7 });
+  const game = date.toZonedDateTime({
+    timeZone: now.timeZoneId,
+    plainTime: "18:00",
+  });
+  return (
+    (game.epochMilliseconds > now.epochMilliseconds
+      ? game
+      : game.add({ weeks: 1 })
+    ).epochMilliseconds / 1000
+  );
+}
+const fridayStarts = nextGame(5);
+const sundayStarts = nextGame(7);
+const slotSeconds = 5 * 60;
 const profile = {
   discord_id: "100000000000000004",
   discord_name: "Alex S",
@@ -76,7 +98,7 @@ const profile = {
       session_id: "100000000000000050",
       description: "Friday game",
       channel_id: "100000000000000003",
-      starts_at: Date.now() / 1000 + 3600,
+      starts_at: fridayStarts + 2 * slotSeconds,
       slot: 2,
       hollow_id: "radius-5_8",
       completed_at: null,
@@ -158,16 +180,61 @@ try {
     let operator = true;
     const friday = profile.reservations[0].session_id;
     const sunday = "100000000000000085";
+    const jordanId = "100000000000000099";
+    const jordanBooking = {
+      ...profileFixture.reservations[0],
+      session_id: sunday,
+      description: "Sunday practice",
+      slot: 0,
+      starts_at: sundayStarts,
+      hollow_id: "fire-1_2",
+      hollow_change: 0,
+      completed_at: Date.now(),
+      actual_hollow_id: "fire-1_2",
+      actual_cycles_per_blade: 6,
+      outcome: "sharpened",
+    };
+    const jordan = {
+      ...profileFixture,
+      discord_id: jordanId,
+      discord_name: "Jordan",
+      avatar: null,
+      person: { ...profileFixture.person, name: "Jordan Reed", number: "12" },
+      preferred_hollow: "fire-1_2",
+      current_hollow: "fire-1_2",
+      reservations: [jordanBooking],
+      history: [],
+    };
+    const sam = {
+      ...jordan,
+      discord_id: "100000000000000097",
+      discord_name: "Sam",
+      person: { ...jordan.person, name: "Sam Chen", number: "31" },
+      preferred_hollow: "radius-1_2",
+      current_hollow: "radius-1_2",
+      reservations: [
+        {
+          ...jordanBooking,
+          hollow_id: "radius-1_2",
+          slot: 1,
+          starts_at: sundayStarts + slotSeconds,
+          completed_at: null,
+          actual_hollow_id: null,
+          actual_cycles_per_blade: null,
+          outcome: null,
+        },
+      ],
+    };
     const upcoming = [
       {
         id: friday,
         description: "Friday game",
-        startsAt: Math.floor(profile.reservations[0].starts_at),
+        startsAt: fridayStarts,
       },
       {
         id: sunday,
         description: "Sunday practice",
-        startsAt: Math.floor(Date.now() / 1000) + 86400,
+        startsAt: sundayStarts,
       },
     ];
     await fixtureMedia(page);
@@ -202,27 +269,19 @@ try {
           json: {
             ...event,
             status: "scheduled",
-            reservations: [
-              {
-                ...profileFixture.reservations.find(
-                  (r) => r.session_id === event.id,
-                ),
-                user_id: profile.discord_id,
-                name: profile.person.name,
-                number: profile.person.number,
-                avatar: profile.avatar,
-              },
-              {
-                user_id: "100000000000000099",
-                name: "Jordan Reed",
-                number: "12",
-                slot: 3,
-                hollow_id: "fire-1_2",
-                hollow_change: 0,
-                completed_at: Date.now(),
-                outcome: "sharpened",
-              },
-            ],
+            reservations: [profileFixture, jordan, sam]
+              .flatMap((p) =>
+                p.reservations
+                  .filter((r) => r.session_id === event.id)
+                  .map((r) => ({
+                    ...r,
+                    user_id: p.discord_id,
+                    name: p.person.name,
+                    number: p.person.number,
+                    avatar: p.avatar,
+                  })),
+              )
+              .sort((a, b) => a.slot - b.slot),
           },
         });
       }
@@ -235,7 +294,9 @@ try {
         profileRequests.push(u);
         if (
           u.searchParams.has("id") &&
-          u.searchParams.get("id") !== profile.discord_id
+          ![profile.discord_id, jordanId, sam.discord_id].includes(
+            u.searchParams.get("id"),
+          )
         )
           return route.fulfill({
             status: 400,
@@ -244,13 +305,16 @@ try {
         return route.fulfill({
           json: {
             ...common,
-            profile: profileFixture,
+            profile:
+              [jordan, sam].find(
+                (p) => p.discord_id === u.searchParams.get("id"),
+              ) ?? profileFixture,
             equipment: { epoch: 0, cyclesPerBlade: 6 },
             events: [
               {
                 id: "100000000000000085",
                 description: "Sunday practice",
-                startsAt: Math.floor(Date.now() / 1000) + 86400,
+                startsAt: sundayStarts,
               },
             ],
             teams: [team],
@@ -842,9 +906,51 @@ try {
       session_id: sunday,
       description: "Sunday practice",
       slot: 3,
+      starts_at: sundayStarts + 3 * slotSeconds,
       hollow_id: "fire-1_2",
     });
-    await page.goto(`${origin}/events/${sunday}?guild=${guildId}`);
+    await page.goto(`${origin}/scan?guild=${guildId}`);
+    const runSetup = page.getByRole("dialog", { name: "Sharpen", exact: true });
+    await runSetup.getByRole("radio", { name: "Event", exact: true }).check();
+    const selector = runSetup.getByRole("combobox", {
+      name: "Event",
+      exact: true,
+    });
+    await selector.selectOption(friday);
+    const runRoster = runSetup.getByRole("list", { name: "Reservations" });
+    await runRoster.getByRole("button", { name: /Alex Skater/ }).waitFor();
+    assert.equal(
+      await runRoster.getByRole("button", { name: /Jordan Reed/ }).count(),
+      0,
+    );
+    await selector.selectOption(sunday);
+    await runRoster.getByRole("button", { name: /Jordan Reed/ }).waitFor();
+    assert.deepEqual(
+      (
+        await runRoster.locator("li .record-label strong").allTextContents()
+      ).map((name) => name.trim()),
+      ["Sam Chen", "Alex Skater", "Jordan Reed"],
+    );
+    await screenshot("event-reservation-picker");
+    const beforePick = writes.length;
+    await runRoster.getByRole("button", { name: /Jordan Reed/ }).click();
+    const jordanSheet = page.getByRole("dialog", {
+      name: "Jersey 12 · Jordan Reed",
+      exact: true,
+    });
+    await jordanSheet.getByText("Sunday practice", { exact: true }).waitFor();
+    assert.equal(
+      await jordanSheet
+        .getByRole("button", { name: "Complete reservation" })
+        .count(),
+      0,
+    );
+    await jordanSheet
+      .getByRole("button", { name: "Close", exact: true })
+      .click();
+    await jordanSheet.waitFor({ state: "hidden" });
+    assert.equal(writes.length, beforePick);
+    assert.equal(new URL(page.url()).searchParams.has("reservation"), false);
     await page
       .getByRole("heading", { name: "Sunday practice", exact: true })
       .waitFor();
@@ -869,6 +975,10 @@ try {
     await page
       .getByRole("status")
       .filter({ hasText: "Reservation completed." })
+      .waitFor();
+    await page
+      .getByRole("list", { name: "Reservations" })
+      .getByRole("button", { name: /Alex Skater.*Complete/ })
       .waitFor();
     profileFixture = {
       ...profileFixture,

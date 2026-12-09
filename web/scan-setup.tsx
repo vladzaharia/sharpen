@@ -16,6 +16,8 @@ import {
   type SharpeningEvents,
   workspaceKey,
 } from "./client";
+import { QueryContent } from "./dashboard";
+import { ReservationRows, useEventRoster } from "./event-reservations";
 import { type EntryMode, type Run, ScannerExperience } from "./scanner";
 import { useSessionClock } from "./session-clock";
 import { WorkChoice, type WorkTarget } from "./sharpening";
@@ -226,19 +228,60 @@ function RunSetup({
               </Button>
             </div>
           )}
-          {valid && choice?.kind === "event" && (
-            <Link
-              className="button button--quiet"
-              to="/events/$eventId"
-              params={{ eventId: choice.id }}
-              search={scopedSearch(search, guild)}
-              onClick={() => rememberRun(storeKey, choice, data.timeZone)}
-            >
-              <CalendarDays size={18} aria-hidden /> Event view
-            </Link>
-          )}
         </form>
+        {valid && choice?.kind === "event" && !directCode && (
+          <RunReservations
+            guild={guild}
+            eventId={choice.id}
+            onOpen={() => rememberRun(storeKey, choice, data.timeZone)}
+          />
+        )}
       </Sheet>
     </main>
+  );
+}
+
+function RunReservations({
+  guild,
+  eventId,
+  onOpen,
+}: {
+  guild: string;
+  eventId: string;
+  onOpen: () => void;
+}) {
+  const search = useSearch({ strict: false });
+  const navigate = useNavigate();
+  const query = useEventRoster(guild, eventId);
+  return (
+    <section className="run-reservations" aria-label="Event reservations">
+      <div className="actions spread">
+        <h3>Reservations</h3>
+        <Link
+          className="button button--quiet"
+          to="/events/$eventId"
+          params={{ eventId }}
+          search={scopedSearch(search, guild)}
+          onClick={onOpen}
+        >
+          <CalendarDays size={17} aria-hidden /> Event view
+        </Link>
+      </div>
+      <QueryContent query={query}>
+        {(event) => (
+          <ReservationRows
+            event={event}
+            onSelect={(reservation) => {
+              onOpen();
+              void navigate({
+                to: "/events/$eventId",
+                params: { eventId },
+                search: scopedSearch(search, guild, { reservation }),
+              });
+            }}
+          />
+        )}
+      </QueryContent>
+    </section>
   );
 }

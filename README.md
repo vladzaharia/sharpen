@@ -36,7 +36,7 @@ Open **Scan** and choose an upcoming event or **Ad-hoc** before starting the cam
 
 The sheet identifies the player by jersey number and shows the ring, hollow type, and passes per blade. An event uses its matching reservation. A walk-in or ad-hoc job uses the player’s preferred hollow. Operators can confirm both current and preferred hollows inline. A hollow change requires at least ten passes per blade. Recording work counts two skates and updates ring usage. An unreserved event sharpening adds work to the roster without taking a reservation slot. Dismissing or completing the sheet rearms the camera. A repeat scan identifies work already recorded for that event.
 
-Open **Event view** from Sessions or scanner setup to select any reservation directly. The player sheet is bound to that event and returns to the roster after saving.
+Choosing an event in scanner setup shows its reservations immediately. Tap a reservation there, in **Event view**, or in an expanded session to open the same player sheet as a QR scan. The sheet uses the selected event and returns to its roster after saving or dismissal.
 
 Bulk printing defaults to a **1¼″ square** QR label. After linking a registered player, **2¼″ × 1¼″** name/number labels become available; adding a team logo enables **2¾″ × 1¼″** team labels with a complementary team accent on the dark background. All designs also offer 1″ and 1½″ heights. SVG downloads preserve the physical dimensions, embedded jersey font, logo, and QR quiet zone. Print at actual size.
 
