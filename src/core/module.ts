@@ -5,6 +5,7 @@ import type {
   MessageRows,
 } from "../protocol";
 import type { Actor } from "../settings";
+import type { LeaguePort } from "../team/league/jobs";
 import type { FeedResponse } from "../team/league/provider";
 import { teamModule } from "../team/module";
 import type { Access } from "./access";
@@ -40,6 +41,8 @@ export type ProfileSection = {
 /** What a module may reach in the Workshop that hosts it. */
 export interface Core {
   storage: DurableObjectStorage;
+  /** `LeagueFeed`, for the tick and the league hook. */
+  league?: LeaguePort;
 }
 
 export interface PostKind {

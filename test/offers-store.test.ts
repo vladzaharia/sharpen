@@ -1,0 +1,721 @@
+import {
+  evictDurableObject,
+  runDurableObjectAlarm,
+  runInDurableObject,
+} from "cloudflare:test";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { OFFER_SWEEP_KEY, OFFERS_LIVE, offerCounts } from "../src/core/offers";
+import { escapeMarkdown } from "../src/discord-layout";
+import { Profiles } from "../src/profiles";
+import { DEFAULT_SETTINGS, validateSettings } from "../src/settings";
+import { type Answerer, answer } from "../src/team/availability";
+import { addGame, cancelGame, editGame } from "../src/team/games";
+import { teamModule } from "../src/team/module";
+import {
+  answerWithOffer,
+  declineOffer,
+  offerGeneration,
+  offerMessage,
+  offerTick,
+  offerWakes,
+} from "../src/team/offer-store";
+import {
+  action,
+  admin,
+  failure,
+  guildId,
+  interaction,
+  nextId,
+  registeredHandle,
+  registerPlayer,
+  workshop,
+} from "./helpers";
+import { expectLogs, outbound } from "./setup";
+import { useTeamModule } from "./team-stub";
+
+let restore = () => {};
+beforeAll(() => {
+  restore = useTeamModule(teamModule);
+});
+afterAll(() => restore());
+
+const TZ = "America/Los_Angeles";
+/** Noon in Los Angeles the day before the session: outside quiet hours, before the sweep window. */
+const START = Date.UTC(2030, 0, 7, 20);
+beforeEach(() => {
+  vi.setSystemTime(START);
+});
+const seconds = () => Math.floor(Date.now() / 1000);
+const MINUTE = 60_000;
+
+const manager = {
+  access: { manager: true },
+  actorId: "m",
+  rank: () => null,
+};
+const as = (personId: string): Answerer => ({
+  personId,
+  rank: () => "player",
+  onTeam: () => true,
+});
+
+function sessionAt(date: string, time: string, slots: number) {
+  return interaction({
+    data: {
+      name: "sharpen",
+      options: [
+        { name: "date", type: 3, value: date },
+        { name: "time", type: 3, value: time },
+        { name: "description", type: 3, value: "Game night" },
+        { name: "slots", type: 4, value: slots },
+      ],
+    },
+  });
+}
+
+type Setup = {
+  sessionId: string;
+  gameId: string;
+  players: string[];
+  people: Record<string, string>;
+};
+
+/** A session, a team whose role every player holds, and its game after the session. */
+async function setup({
+  players = 3,
+  slots = 3,
+  date = "2030-01-08",
+  time = "18:00",
+  gameTime = "20:00",
+  state = "on",
+}: {
+  players?: number;
+  slots?: number;
+  date?: string;
+  time?: string;
+  gameTime?: string;
+  state?: string;
+} = {}): Promise<Setup> {
+  const session = sessionAt(date, time, slots);
+  await registeredHandle(session);
+  const ids = Array.from({ length: players }, () => nextId());
+  for (const id of ids) await registerPlayer(id);
+  return runInDurableObject(workshop(), (_, storage) => {
+    const sql = storage.storage.sql;
+    const stored = storage.storage.kv.get<Record<string, unknown>>("settings");
+    storage.storage.kv.put("settings", {
+      ...DEFAULT_SETTINGS,
+      ...stored,
+      team: { ...DEFAULT_SETTINGS.team, state },
+    });
+    const team = new Profiles(sql).saveTeam({ name: `Team ${nextId()}` });
+    sql.exec(
+      "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES (?, 'R1', 'm', 0)",
+      team,
+    );
+    for (const id of ids)
+      sql.exec(
+        "UPDATE profiles SET roles = '[\"R1\"]' WHERE discord_id = ?",
+        id,
+      );
+    const game = addGame(sql, manager, TZ, seconds(), {
+      teamId: team,
+      date,
+      time: gameTime,
+    });
+    const people = Object.fromEntries(
+      sql
+        .exec<{ discord_id: string; person_id: string }>(
+          "SELECT discord_id, person_id FROM profiles",
+        )
+        .toArray()
+        .map((row) => [row.discord_id, row.person_id]),
+    );
+    return { sessionId: session.id, gameId: game.id, players: ids, people };
+  });
+}
+
+const inside = <T>(run: (storage: DurableObjectStorage) => T) =>
+  runInDurableObject(workshop(), (_, state) =>
+    state.storage.transactionSync(() => run(state.storage)),
+  );
+const say = (s: Setup, player: string, status: "in" | "out" | "maybe") =>
+  inside((storage) =>
+    answerWithOffer(
+      storage,
+      as(s.people[player] ?? ""),
+      seconds(),
+      {
+        gameId: s.gameId,
+        status,
+      },
+      true,
+    ),
+  );
+const rawIn = (s: Setup, player: string) =>
+  inside((storage) =>
+    answer(storage.sql, as(s.people[player] ?? ""), seconds(), {
+      gameId: s.gameId,
+      status: "in",
+    }),
+  );
+type Row = {
+  session_id: string;
+  user_id: string;
+  via: string;
+  score: number;
+  shown_at: number;
+  expires_at: number;
+  outcome: string | null;
+};
+const offers = () =>
+  inside((storage) =>
+    storage.sql
+      .exec<Row>("SELECT * FROM sharpen_offers ORDER BY user_id")
+      .toArray(),
+  );
+const counts = (sessionId: string) =>
+  inside((storage) => offerCounts(storage.sql, sessionId));
+const tick = () => inside((storage) => offerTick(storage, Date.now(), true));
+const ledger = () =>
+  inside((storage) => ({
+    reservations: storage.sql
+      .exec<{ user_id: string }>("SELECT user_id FROM reservations")
+      .toArray()
+      .map((r) => r.user_id),
+    usage: storage.sql
+      .exec<{ n: number }>("SELECT COUNT(*) AS n FROM usage_log")
+      .one().n,
+    reserved: storage.sql
+      .exec<{ n: number }>(
+        "SELECT COUNT(*) AS n FROM events WHERE kind = 'reserved'",
+      )
+      .one().n,
+  }));
+const book = (s: Setup, player: string) =>
+  registeredHandle(action(s.sessionId, "book", player));
+const offerNotices = () =>
+  inside((storage) =>
+    storage.sql
+      .exec<{ id: string; next_attempt: number }>(
+        "SELECT id, next_attempt FROM notices WHERE id LIKE 'offer:%' ORDER BY id",
+      )
+      .toArray(),
+  );
+/** The first tick only marks the start of sweeps. */
+const startSweeps = () => tick();
+
+describe("offer at the In answer", () => {
+  it("writes a 14-minute confirmation offer for the target session, never a reservation or usage", async () => {
+    const s = await setup();
+    const result = await say(s, s.players[0] ?? "", "in");
+    expect(result.offer).toEqual({
+      sessionId: s.sessionId,
+      expiresAt: seconds() + 14 * 60,
+      freeSlots: 3,
+    });
+    expect(await offers()).toMatchObject([
+      { session_id: s.sessionId, via: "confirmation", outcome: null },
+    ]);
+    expect(await ledger()).toEqual({ reservations: [], usage: 0, reserved: 0 });
+    // A repeated answer changes nothing and writes no second offer.
+    expect((await say(s, s.players[0] ?? "", "in")).offer).toBeNull();
+    expect(await offers()).toHaveLength(1);
+  });
+
+  it("concurrent In answers never hold more offers than free slots", async () => {
+    const s = await setup({ players: 4, slots: 2 });
+    const results = await Promise.all(
+      s.players.map((player) => say(s, player, "in")),
+    );
+    const open = (await offers()).filter((row) => row.outcome === null);
+    expect(open.length).toBeGreaterThan(0);
+    expect(open.length).toBeLessThanOrEqual(2);
+    expect(results.filter((r) => r.offer).length).toBe(open.length);
+  });
+
+  it("writes nothing while teams are set up but not on, and sharpening is unchanged", async () => {
+    const s = await setup({ state: "setup" });
+    expect((await say(s, s.players[0] ?? "", "in")).offer).toBeNull();
+    await book(s, s.players[0] ?? "");
+    expect((await ledger()).reservations).toEqual([s.players[0]]);
+    expect(await offers()).toEqual([]);
+    expect(
+      await inside((storage) => storage.kv.get(OFFER_SWEEP_KEY)),
+    ).toBeUndefined();
+    expect(
+      await inside((storage) => offerWakes(storage, Date.now(), true)),
+    ).toEqual([]);
+  });
+
+  it("an Out answer withdraws the offer and asks for a sweep", async () => {
+    const s = await setup();
+    await say(s, s.players[0] ?? "", "in");
+    await say(s, s.players[0] ?? "", "out");
+    expect((await offers())[0]?.outcome).toBe("withdrawn");
+    expect(
+      await inside((storage) => storage.kv.get(OFFER_SWEEP_KEY)),
+    ).toBeDefined();
+  });
+});
+
+describe("reservations close offers", () => {
+  it("a reservation turns the member's offer to reserved and shows on the session", async () => {
+    const s = await setup();
+    const player = s.players[0] ?? "";
+    await say(s, player, "in");
+    await book(s, player);
+    expect(await offers()).toMatchObject([{ outcome: "reserved" }]);
+    expect(await counts(s.sessionId)).toEqual({
+      sent: 1,
+      reserved: 1,
+      open: 0,
+    });
+    expect((await workshop().eventRoster(admin, s.sessionId)).offers).toEqual({
+      sent: 1,
+      reserved: 1,
+      open: 0,
+    });
+    expect(await ledger()).toMatchObject({ usage: 0, reserved: 1 });
+  });
+
+  it("two reservations racing for the last slot against an open offer leave no offer without a slot", async () => {
+    const s = await setup({ players: 1, slots: 1 });
+    const offered = s.players[0] ?? "";
+    expect((await say(s, offered, "in")).offer).not.toBeNull();
+    const other = nextId();
+    await registerPlayer(other);
+    await Promise.all([book(s, offered), book(s, other)]);
+    const { reservations } = await ledger();
+    expect(reservations).toHaveLength(1);
+    const [row] = await offers();
+    expect(row?.outcome).toBe(
+      reservations[0] === offered ? "reserved" : "withdrawn",
+    );
+  });
+
+  it("surplus offers are withdrawn lowest score first when a slot goes", async () => {
+    const s = await setup({ players: 2, slots: 2 });
+    const [high = "", low = ""] = s.players;
+    await inside((storage) => {
+      for (const [user, score] of [
+        [high, 5],
+        [low, 1],
+      ] as const)
+        storage.sql.exec(
+          "INSERT INTO sharpen_offers (session_id, user_id, team_id, game_id, score, via, shown_at, expires_at) VALUES (?, ?, 't', ?, ?, 'dm', ?, ?)",
+          s.sessionId,
+          user,
+          s.gameId,
+          score,
+          seconds(),
+          seconds() + 3600,
+        );
+    });
+    const walkIn = nextId();
+    await registerPlayer(walkIn);
+    await book(s, walkIn);
+    const rows = await offers();
+    expect(rows.find((r) => r.user_id === low)?.outcome).toBe("withdrawn");
+    expect(rows.find((r) => r.user_id === high)?.outcome).toBeNull();
+  });
+});
+
+describe("withdrawal", () => {
+  it("a cancelled session withdraws its offers", async () => {
+    const s = await setup();
+    await say(s, s.players[0] ?? "", "in");
+    expect(
+      await failure((w) =>
+        w.mutate(admin, guildId, {
+          requestId: crypto.randomUUID(),
+          action: "cancel-session",
+          sessionId: s.sessionId,
+        }),
+      ),
+    ).toBe("");
+    expect((await offers())[0]?.outcome).toBe("withdrawn");
+  });
+
+  it("a game moved before the session's last slot withdraws its offers", async () => {
+    const moved = await setup();
+    await say(moved, moved.players[0] ?? "", "in");
+    await inside((storage) =>
+      editGame(storage.sql, manager, seconds(), moved.gameId, {
+        time: "18:05",
+      }),
+    );
+    expect((await offers())[0]?.outcome).toBe("withdrawn");
+  });
+
+  it("a cancelled game withdraws its offers", async () => {
+    const cancelled = await setup();
+    await say(cancelled, cancelled.players[0] ?? "", "in");
+    await inside((storage) =>
+      cancelGame(storage.sql, manager, seconds(), cancelled.gameId),
+    );
+    expect(
+      (await offers()).find((r) => r.session_id === cancelled.sessionId)
+        ?.outcome,
+    ).toBe("withdrawn");
+  });
+});
+
+describe("the confirmation conversion", () => {
+  it("at 14 minutes a still-In member's offer becomes a DM offer, and survives a restart", async () => {
+    const s = await setup();
+    const player = s.players[0] ?? "";
+    await say(s, player, "in");
+    await startSweeps();
+    await evictDurableObject(workshop());
+    vi.setSystemTime(START + 14 * MINUTE);
+    await tick();
+    const [row] = await offers();
+    expect(row).toMatchObject({
+      via: "dm",
+      outcome: null,
+      shown_at: seconds(),
+      expires_at: seconds() + 12 * 3600,
+    });
+    expect(await offerNotices()).toEqual([
+      { id: `offer:${s.sessionId}:${player}`, next_attempt: Date.now() },
+    ]);
+  });
+
+  it("expires for a member who only wants essentials", async () => {
+    const s = await setup();
+    const player = s.players[0] ?? "";
+    await say(s, player, "in");
+    await inside((storage) =>
+      storage.sql.exec(
+        "UPDATE profiles SET reminders = 'essentials' WHERE discord_id = ?",
+        player,
+      ),
+    );
+    vi.setSystemTime(START + 14 * MINUTE);
+    await tick();
+    expect((await offers())[0]?.outcome).toBe("expired");
+    expect(await offerNotices()).toEqual([]);
+  });
+
+  // 2030-03-10 is the spring-forward night in Los Angeles: quiet hours end at 08:00 PDT, 15:00 UTC.
+  it("in quiet hours on a DST night it waits for their end, and expires when that is within an hour of the cutoff", async () => {
+    vi.setSystemTime(Date.UTC(2030, 2, 10, 6, 46)); // 22:46 PST, Mar 9
+    const fits = await setup({
+      date: "2030-03-10",
+      time: "09:00",
+      gameTime: "11:00",
+    });
+    await say(fits, fits.players[0] ?? "", "in");
+    vi.setSystemTime(Date.UTC(2030, 2, 10, 7, 0));
+    await tick();
+    expect((await offers())[0]).toMatchObject({
+      via: "dm",
+      shown_at: Date.UTC(2030, 2, 10, 15) / 1000,
+    });
+    expect((await offerNotices())[0]?.next_attempt).toBe(
+      Date.UTC(2030, 2, 10, 15),
+    );
+  });
+
+  it("expires when quiet hours end later than an hour before the cutoff", async () => {
+    vi.setSystemTime(Date.UTC(2030, 2, 10, 6, 46));
+    const late = await setup({
+      date: "2030-03-10",
+      time: "08:30",
+      gameTime: "11:00",
+    });
+    await say(late, late.players[0] ?? "", "in");
+    vi.setSystemTime(Date.UTC(2030, 2, 10, 7, 0));
+    await tick();
+    expect((await offers())[0]?.outcome).toBe("expired");
+  });
+});
+
+describe("the sweep", () => {
+  it("opens offerSweepHours before the session, offers In members by DM once, and rolls a declined offer once", async () => {
+    const s = await setup({ players: 3, slots: 1 });
+    const [a = "", b = "", essentials = ""] = s.players;
+    for (const player of s.players) await rawIn(s, player);
+    await inside((storage) =>
+      storage.sql.exec(
+        "UPDATE profiles SET reminders = 'essentials' WHERE discord_id = ?",
+        essentials,
+      ),
+    );
+    await startSweeps();
+    expect(await offers()).toEqual([]);
+    // The session is at 02:00 UTC on Jan 9; the sweep window opens 24 hours before.
+    const opens = Date.UTC(2030, 0, 8, 2);
+    expect(
+      await inside((storage) => offerWakes(storage, Date.now(), true)),
+    ).toContain(opens);
+    vi.setSystemTime(opens);
+    await tick();
+    await tick();
+    const first = (await offers()).filter((r) => r.outcome === null);
+    expect(first).toHaveLength(1);
+    expect(first[0]?.via).toBe("dm");
+    expect(await offerNotices()).toHaveLength(1);
+    const firstUser = first[0]?.user_id ?? "";
+    expect([a, b]).toContain(firstUser);
+
+    await inside((storage) =>
+      declineOffer(storage, s.sessionId, firstUser, seconds()),
+    );
+    await tick();
+    const second = (await offers()).filter((r) => r.outcome === null);
+    expect(second.map((r) => r.user_id)).toEqual([firstUser === a ? b : a]);
+    await inside((storage) =>
+      declineOffer(storage, s.sessionId, second[0]?.user_id ?? "", seconds()),
+    );
+    await tick();
+    expect((await offers()).filter((r) => r.outcome === null)).toEqual([]);
+    expect(await ledger()).toEqual({ reservations: [], usage: 0, reserved: 0 });
+  });
+
+  it("is held through quiet hours and wakes at their end", async () => {
+    const s = await setup({ players: 1 });
+    await rawIn(s, s.players[0] ?? "");
+    await startSweeps();
+    await inside((storage) => storage.kv.put(OFFER_SWEEP_KEY, Date.now()));
+    vi.setSystemTime(Date.UTC(2030, 0, 8, 7)); // 23:00 PST
+    await tick();
+    expect(await offers()).toEqual([]);
+    expect(
+      await inside((storage) => offerWakes(storage, Date.now(), true)),
+    ).toContain(Date.UTC(2030, 0, 8, 16));
+    vi.setSystemTime(Date.UTC(2030, 0, 8, 16));
+    await tick();
+    expect(await offers()).toHaveLength(1);
+  });
+
+  it("delivers an offer DM once, from the delivery time", async () => {
+    const s = await setup({ players: 1 });
+    const player = s.players[0] ?? "";
+    await rawIn(s, player);
+    await startSweeps();
+    vi.setSystemTime(Date.UTC(2030, 0, 8, 2));
+    await tick();
+    const sent: string[] = [];
+    outbound.mockImplementation(async (url, init) => {
+      if (String(init?.body).includes("Sharpen before the game?"))
+        sent.push(String(url));
+      return Response.json({ id: nextId() });
+    });
+    vi.setSystemTime(Date.UTC(2030, 0, 8, 2, 5));
+    await runDurableObjectAlarm(workshop());
+    await runDurableObjectAlarm(workshop());
+    expect(sent).toHaveLength(1);
+    expect((await offers())[0]).toMatchObject({
+      shown_at: seconds(),
+      expires_at: seconds() + 12 * 3600,
+      outcome: null,
+    });
+    expect(await offerNotices()).toEqual([]);
+  });
+});
+
+describe("redeploy", () => {
+  it("reconciles offers left by a version without them before any sweep", async () => {
+    const s = await setup({ players: 2 });
+    const [reserved = "", stale = ""] = s.players;
+    await say(s, reserved, "in");
+    await say(s, stale, "in");
+    // The previous version booked without closing the offer.
+    await inside((storage) => {
+      storage.sql.exec(
+        "INSERT INTO reservations (session_id, slot, user_id, hollow_id) VALUES (?, 2, ?, 'radius-1_2')",
+        s.sessionId,
+        reserved,
+      );
+      storage.sql.exec(
+        "UPDATE sharpen_offers SET expires_at = ? WHERE user_id = ?",
+        seconds() - 1,
+        stale,
+      );
+      storage.sql.exec(
+        "UPDATE profiles SET reminders = 'essentials' WHERE discord_id = ?",
+        stale,
+      );
+    });
+    await tick();
+    const rows = await offers();
+    expect(rows.find((r) => r.user_id === reserved)?.outcome).toBe("reserved");
+    expect(rows.find((r) => r.user_id === stale)?.outcome).toBe("expired");
+  });
+});
+
+describe("offer settings", () => {
+  it("validates ranges and keeps stored values when absent", () => {
+    const previous = DEFAULT_SETTINGS;
+    expect(
+      validateSettings(
+        { ...DEFAULT_SETTINGS, sharpening: { offerExtra: 2 } },
+        guildId,
+        new Map(),
+        previous,
+      ).sharpening,
+    ).toEqual({ offerHoldDays: 14, offerExtra: 2, offerSweepHours: 24 });
+    expect(() =>
+      validateSettings(
+        { ...DEFAULT_SETTINGS, sharpening: { offerExtra: 4 } },
+        guildId,
+        new Map(),
+        previous,
+      ),
+    ).toThrow("Extra offers: choose 0–3.");
+    expect(() =>
+      validateSettings(
+        { ...DEFAULT_SETTINGS, sharpening: { offerSweepHours: 5 } },
+        guildId,
+        new Map(),
+        previous,
+      ),
+    ).toThrow("Offer before session: choose 6–72.");
+  });
+});
+
+describe("review fixes", () => {
+  it("offers stay dormant by default: no offer, no wake, no tick work", async () => {
+    expect(OFFERS_LIVE).toBe(false);
+    const s = await setup();
+    const result = await inside((storage) =>
+      answerWithOffer(
+        storage,
+        as(s.people[s.players[0] ?? ""] ?? ""),
+        seconds(),
+        {
+          gameId: s.gameId,
+          status: "in",
+        },
+      ),
+    );
+    expect(result.changed).toBe(true);
+    expect(result.offer).toBeNull();
+    await inside((storage) => offerTick(storage, Date.now()));
+    expect(await offers()).toEqual([]);
+    expect(await offerNotices()).toEqual([]);
+    expect(await inside((storage) => offerWakes(storage))).toEqual([]);
+  });
+
+  it("an error in the offer step keeps the In answer and logs it", async () => {
+    expectLogs("offer_step_failed");
+    const s = await setup({ players: 2 });
+    // A bad stored value breaks the offer step's read of the team, not the answer.
+    await inside((storage) =>
+      storage.sql.exec(
+        "UPDATE profiles SET roles = 'not json' WHERE discord_id = ?",
+        s.players[1],
+      ),
+    );
+    const result = await say(s, s.players[0] ?? "", "in");
+    expect(result.changed).toBe(true);
+    expect(result.offer).toBeNull();
+    expect(await offers()).toEqual([]);
+    const saved = await inside((storage) =>
+      storage.sql
+        .exec<{ status: string }>(
+          "SELECT status FROM availability WHERE game_id = ?",
+          s.gameId,
+        )
+        .toArray(),
+    );
+    expect(saved).toEqual([{ status: "in" }]);
+  });
+
+  it("a withdrawal in the same second as the last sweep still starts the next sweep", async () => {
+    const s = await setup({ players: 1 });
+    vi.setSystemTime(START + 200);
+    await startSweeps();
+    vi.setSystemTime(START + 500);
+    await inside((storage) => {
+      const game = storage.sql
+        .exec<{ team_id: string }>(
+          "SELECT team_id FROM games WHERE id = ?",
+          s.gameId,
+        )
+        .one();
+      storage.sql.exec(
+        "INSERT INTO sharpen_offers (session_id, user_id, team_id, game_id, score, via, shown_at, expires_at, outcome, decided_at) VALUES (?, ?, ?, ?, 1, 'dm', 1, ?, 'withdrawn', ?)",
+        s.sessionId,
+        s.players[0],
+        game.team_id,
+        s.gameId,
+        seconds() + 3600,
+        seconds(),
+      );
+    });
+    expect(
+      await inside((storage) => offerWakes(storage, Date.now(), true)),
+    ).toContain(Date.now());
+  });
+
+  it("editing a session so it ends after the game withdraws the game's offers", async () => {
+    const s = await setup({ gameTime: "18:30" });
+    await say(s, s.players[0] ?? "", "in");
+    expect((await offers())[0]?.outcome).toBeNull();
+    await workshop().mutate(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "session-edit",
+      sessionId: s.sessionId,
+      description: "Game night",
+      date: "2030-01-08",
+      time: "18:00",
+      slots: 20,
+    });
+    expect((await offers())[0]?.outcome).toBe("withdrawn");
+  });
+
+  it("escapes the session name in the offer DM", () => {
+    const text = JSON.stringify(
+      offerMessage(
+        { guildId: "1" },
+        { id: "x", description: "Fast*_night", startsAt: 1 } as never,
+        1,
+        null,
+      ),
+    );
+    expect(text).toContain(
+      JSON.stringify(escapeMarkdown("Fast*_night")).slice(1, -1),
+    );
+    expect(text).not.toContain("**Fast*_night**");
+  });
+
+  it("a re-offer after a withdrawal has its own message nonce generation", async () => {
+    const s = await setup({ players: 1 });
+    const id = `offer:${s.sessionId}:${s.players[0]}`;
+    const generation = () => inside((storage) => offerGeneration(storage, id));
+    expect(await generation()).toBe(0);
+    await say(s, s.players[0] ?? "", "in");
+    const first = await generation();
+    expect(first).toBe(seconds());
+    await say(s, s.players[0] ?? "", "out");
+    vi.setSystemTime(Date.now() + 60_000);
+    await say(s, s.players[0] ?? "", "in");
+    expect(await generation()).toBeGreaterThan(first);
+  });
+
+  it("at the In answer the share follows the registered members, not those who have not answered", async () => {
+    const s = await setup({ players: 3, slots: 3 });
+    const [recent = ""] = s.players;
+    // Sharpened 20 days ago: outside the hold, but behind the two who never sharpened.
+    await inside((storage) =>
+      storage.sql.exec(
+        "INSERT INTO events (kind, session_id, user_id, hollow_id, created_at) VALUES ('completed', 'old', ?, 'radius-1_2', ?)",
+        recent,
+        Date.now() - 20 * 86400_000,
+      ),
+    );
+    expect((await say(s, recent, "in")).offer).toBeNull();
+    expect(await offers()).toEqual([]);
+  });
+});

@@ -19,8 +19,14 @@ import {
 } from "../ui";
 import { useWrite } from "../use-write";
 import { scopedSearch, useWorkspace } from "../workspace";
+import { type MessagesData, MessagesPanel } from "./messages";
 
-type Page = TeamData & { csrf: string; timeZone?: string };
+type Page = TeamData & {
+  csrf: string;
+  guildId?: string;
+  timeZone?: string;
+  messages: MessagesData | null;
+};
 
 const RANKS: { value: Rank; label: string }[] = [
   { value: "captain", label: "Captain" },
@@ -112,6 +118,17 @@ function Team({ data }: { data: Page }) {
           }))}
         />
       </Panel>
+      {data.messages && (
+        <MessagesPanel
+          teamId={data.team.id}
+          teamName={data.team.name}
+          messages={data.messages}
+          csrf={data.csrf}
+          timeZone={data.timeZone}
+          guildId={data.guildId}
+          editable={data.administrator}
+        />
+      )}
       <details className="panel disclosure">
         <summary>
           History

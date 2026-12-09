@@ -120,14 +120,20 @@ export function IconButton({
 
 export function PageHeading({
   title,
+  leading,
   children,
 }: {
   title: string;
+  /** A logo or picture that names the page's subject. */
+  leading?: ReactNode;
   children?: ReactNode;
 }) {
   return (
     <header className="page-heading">
-      <h1>{title}</h1>
+      <h1 className={leading ? "logo-name" : undefined}>
+        {leading}
+        {title}
+      </h1>
       {children && <div className="actions">{children}</div>}
     </header>
   );
@@ -942,11 +948,14 @@ export function Table({
   empty = "None yet.",
   numeric = [],
   wide = false,
+  widths,
 }: {
   wide?: boolean;
+  /** Fixed column widths, one per header, so tables stacked on a page line up; also keeps the columns down to tablet width. */
+  widths?: string[];
   label: string;
   headers: string[];
-  rows: { key: string | number; cells: ReactNode[] }[];
+  rows: { key: string | number; cells: ReactNode[]; className?: string }[];
   empty?: ReactNode;
   numeric?: number[];
 }) {
@@ -955,12 +964,21 @@ export function Table({
     numeric.includes(index) ? "num" : undefined;
   return (
     <section
-      className={`table-scroll ${wide ? "table-scroll--wide" : ""}`}
+      className={`table-scroll ${wide ? "table-scroll--wide" : ""} ${
+        widths ? "table-scroll--fixed table-scroll--roomy" : ""
+      }`}
       aria-label={label}
       // biome-ignore lint/a11y/noNoninteractiveTabindex: the scroll region is keyboard scrollable.
       tabIndex={0}
     >
       <table>
+        {widths && (
+          <colgroup>
+            {widths.map((width, index) => (
+              <col key={headers[index]} style={{ inlineSize: width }} />
+            ))}
+          </colgroup>
+        )}
         <thead>
           <tr>
             {headers.map((header, index) => (
@@ -971,8 +989,8 @@ export function Table({
           </tr>
         </thead>
         <tbody>
-          {rows.map(({ key, cells }) => (
-            <tr key={key}>
+          {rows.map(({ key, cells, className }) => (
+            <tr key={key} className={className}>
               {cells.map((cell, index) =>
                 index === 0 ? (
                   <th key={headers[index]} scope="row">

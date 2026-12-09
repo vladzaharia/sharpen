@@ -2,10 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Plus } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { CYCLES, cyclesLeft } from "../src/copy";
+import { OFFERS_LIVE } from "../src/core/offers";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { type Dashboard, serversQuery } from "./client";
 import { DashboardContent } from "./dashboard";
 import { AccessPanel, TeamsModule } from "./settings";
+import { MessageDefaultsPanel, QuietHoursPanel } from "./team/messages";
 import {
   Badge,
   Button,
@@ -517,6 +519,12 @@ const numbers = [
   ["lowRingPercent", "Low ring", "%", 0, 50],
 ] as const;
 
+const offerNumbers = [
+  ["offerHoldDays", "Offer hold", "days", 7, 28],
+  ["offerExtra", "Extra offers", "", 0, 3],
+  ["offerSweepHours", "Offer before session", "hours", 6, 72],
+] as const;
+
 function NumberField({
   name,
   label,
@@ -624,6 +632,21 @@ function SettingsContent({ data }: { data: Dashboard }) {
       {!admin && <Notice>Server managers can change settings.</Notice>}
       <div className="panel-grid">
         <TeamsModule data={data} />
+        {data.messageDefaults && (
+          <>
+            <QuietHoursPanel
+              csrf={data.csrf}
+              start={data.settings.team.quietStart}
+              end={data.settings.team.quietEnd}
+              editable={admin}
+            />
+            <MessageDefaultsPanel
+              csrf={data.csrf}
+              defaults={data.messageDefaults}
+              editable={admin}
+            />
+          </>
+        )}
         <Form
           id="settings-form"
           className="settings-form"
@@ -633,6 +656,8 @@ function SettingsContent({ data }: { data: Dashboard }) {
             const integers = Object.fromEntries(
               numbers.map(([name]) => [name, Number(form.get(name))]),
             );
+            const offers = offerNumbers.filter(([name]) => form.has(name));
+            for (const [name] of offerNumbers) delete values[name];
             save.mutate(
               {
                 action: "settings",
@@ -640,6 +665,11 @@ function SettingsContent({ data }: { data: Dashboard }) {
                   ...values,
                   ...integers,
                   managerRoleIds: form.getAll("managerRoleIds"),
+                  ...(offers.length && {
+                    sharpening: Object.fromEntries(
+                      offers.map(([name]) => [name, Number(form.get(name))]),
+                    ),
+                  }),
                 },
               },
               {
@@ -742,6 +772,23 @@ function SettingsContent({ data }: { data: Dashboard }) {
               {numeric(numbers.slice(5))}
             </fieldset>
           </Panel>
+          {OFFERS_LIVE && data.teamModule.state !== "off" && (
+            <Panel title="Offers">
+              <fieldset disabled={locked} className="form-grid">
+                {offerNumbers.map(([name, label, suffix, min, max]) => (
+                  <NumberField
+                    key={name}
+                    name={name}
+                    label={label}
+                    suffix={suffix}
+                    min={min}
+                    max={max}
+                    value={data.settings.sharpening[name]}
+                  />
+                ))}
+              </fieldset>
+            </Panel>
+          )}
         </Form>
         <Panel title="Equipment pool" className="panel--wide">
           {data.equipment.exclusive && (

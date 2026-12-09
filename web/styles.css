@@ -834,8 +834,9 @@
     font-weight: var(--weight-strong);
   }
   .logo-placeholder {
-    width: 47px;
-    height: 47px;
+    display: inline-grid;
+    place-items: center;
+    flex: none;
   }
   .team-name {
     display: flex;
@@ -2950,6 +2951,9 @@
   .table-scroll--wide tbody th {
     min-inline-size: 11rem;
   }
+  .table-scroll--fixed table {
+    table-layout: fixed;
+  }
   .table-scroll--wide tbody th .link-value {
     font-weight: var(--weight-strong);
   }
@@ -2967,27 +2971,27 @@
   }
   /* Wide tables stack below 52rem instead of scrolling sideways. */
   @container table (max-width: 52rem) {
-    .table-scroll--wide table,
-    .table-scroll--wide tbody,
-    .table-scroll--wide tr,
-    .table-scroll--wide :is(th, td) {
+    .table-scroll--wide:not(.table-scroll--roomy) table,
+    .table-scroll--wide:not(.table-scroll--roomy) tbody,
+    .table-scroll--wide:not(.table-scroll--roomy) tr,
+    .table-scroll--wide:not(.table-scroll--roomy) :is(th, td) {
       display: block;
     }
-    .table-scroll--wide thead {
+    .table-scroll--wide:not(.table-scroll--roomy) thead {
       position: absolute;
       inline-size: 1px;
       block-size: 1px;
       overflow: hidden;
       clip-path: inset(50%);
     }
-    .table-scroll--wide tr {
+    .table-scroll--wide:not(.table-scroll--roomy) tr {
       padding-block: 0.5rem;
     }
-    .table-scroll--wide tbody th {
+    .table-scroll--wide:not(.table-scroll--roomy) tbody th {
       padding: 0.25rem 0;
       font-size: var(--text-md);
     }
-    .table-scroll--wide td {
+    .table-scroll--wide:not(.table-scroll--roomy) td {
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -2995,22 +2999,73 @@
       padding: 0.25rem 0;
       text-align: end;
     }
-    .table-scroll--wide td:empty {
+    .table-scroll--wide:not(.table-scroll--roomy) td:empty {
       display: none;
     }
-    .table-scroll--wide td::before {
+    .table-scroll--wide:not(.table-scroll--roomy) td::before {
       content: attr(data-label);
       color: var(--muted);
       font-size: var(--text-sm);
       text-align: start;
       white-space: nowrap;
     }
-    .table-scroll--wide td :is(.link-cell, .link-suggestion),
-    .table-scroll--wide td .link-value,
-    .table-scroll--wide td .problem-cell {
+    .table-scroll--wide:not(.table-scroll--roomy)
+      td
+      :is(.link-cell, .link-suggestion),
+    .table-scroll--wide:not(.table-scroll--roomy) td .link-value,
+    .table-scroll--wide:not(.table-scroll--roomy) td .problem-cell {
       justify-content: flex-end;
     }
-    .table-scroll--wide td .link-value {
+    .table-scroll--wide:not(.table-scroll--roomy) td .link-value {
+      margin-inline: 0;
+    }
+  }
+  /* Roomy tables keep their columns down to 43rem. */
+  @container table (max-width: 43rem) {
+    .table-scroll--roomy table,
+    .table-scroll--roomy tbody,
+    .table-scroll--roomy tr,
+    .table-scroll--roomy :is(th, td) {
+      display: block;
+    }
+    .table-scroll--roomy thead {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .table-scroll--roomy tr {
+      padding-block: 0.5rem;
+    }
+    .table-scroll--roomy tbody th {
+      padding: 0.25rem 0;
+      font-size: var(--text-md);
+    }
+    .table-scroll--roomy td {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: var(--space);
+      padding: 0.25rem 0;
+      text-align: end;
+    }
+    .table-scroll--roomy td:empty {
+      display: none;
+    }
+    .table-scroll--roomy td::before {
+      content: attr(data-label);
+      color: var(--muted);
+      font-size: var(--text-sm);
+      text-align: start;
+      white-space: nowrap;
+    }
+    .table-scroll--roomy td :is(.link-cell, .link-suggestion),
+    .table-scroll--roomy td .link-value,
+    .table-scroll--roomy td .problem-cell {
+      justify-content: flex-end;
+    }
+    .table-scroll--roomy td .link-value {
       margin-inline: 0;
     }
   }
@@ -3108,5 +3163,125 @@
   }
   .rank-note {
     color: var(--muted);
+  }
+}
+
+/* Games and message settings */
+@layer features {
+  .logo-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-inline-size: 0;
+  }
+  .game-filters {
+    display: grid;
+    grid-template-columns: minmax(9rem, 1fr) minmax(9rem, 1fr) auto minmax(
+        10rem,
+        1.4fr
+      );
+    gap: 0.65rem;
+    align-items: end;
+    margin-block-end: var(--space);
+  }
+  .segmented {
+    display: inline-flex;
+    block-size: var(--control-height);
+    padding: 2px;
+    gap: 2px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    background: var(--input);
+  }
+  .segmented > .button {
+    flex: 1 1 auto;
+    block-size: calc(var(--control-height) - 6px);
+    min-block-size: 0;
+    border-color: transparent;
+    background: transparent;
+  }
+  .segmented > .button[aria-pressed="true"] {
+    background: var(--raised);
+    color: var(--accent);
+  }
+  .form-grid--two {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fieldset-plain {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-inline-size: 0;
+  }
+  .game-when {
+    display: grid;
+    color: inherit;
+    text-decoration: none;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .game-when:hover > :first-child {
+    text-decoration: underline;
+  }
+  .row--next > :first-child {
+    border-left: 3px solid var(--accent);
+    padding-left: 9px;
+  }
+  .row--cancelled .game-when > span,
+  .struck {
+    text-decoration: line-through;
+    color: var(--muted);
+  }
+  .result {
+    display: grid;
+    justify-items: end;
+    white-space: nowrap;
+  }
+  .result > span:not(.muted) {
+    font-weight: var(--weight-strong);
+  }
+  .record-value {
+    display: grid;
+    justify-items: end;
+    text-align: end;
+  }
+  .record-value > .muted {
+    font-size: var(--text-sm);
+  }
+  .details {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.5rem 1rem;
+    margin: 0;
+  }
+  .details dt {
+    color: var(--muted);
+  }
+  .details dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .notice:has(.button) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+  }
+  .page-heading > h1.logo-name {
+    gap: 0.65rem;
+  }
+  @media (max-width: 760px) {
+    .game-filters {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .game-filters > :last-child {
+      grid-column: 1 / -1;
+    }
+  }
+  @media (max-width: 460px) {
+    .form-grid--two {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 }

@@ -19,11 +19,13 @@ export function TurnOnTeams({
   csrf,
   withRole,
   noChannel,
+  counts,
   disabled,
 }: {
   csrf: string;
   withRole: number;
   noChannel: string[];
+  counts?: Dashboard["teamModule"]["counts"];
   disabled?: boolean;
 }) {
   const { guild } = useWorkspace();
@@ -60,7 +62,27 @@ export function TurnOnTeams({
             )
           }
         >
-          <p>{counted(withRole, "team")} with a role</p>
+          {counts && counts.games > 0 ? (
+            <>
+              <p>
+                {counted(counts.games, "game")} ·{" "}
+                {counted(counts.teams, "team")}
+              </p>
+              <p>
+                {counted(counts.posts, "post")} in{" "}
+                {counted(counts.channels, "channel")}
+              </p>
+              {counts.now > 0 && (
+                <p>
+                  {counts.now === 1
+                    ? "1 post goes out now"
+                    : `${counts.now} posts go out now`}
+                </p>
+              )}
+            </>
+          ) : (
+            <p>{counted(withRole, "team")} with a role</p>
+          )}
           {noChannel.map((name) => (
             <p key={name}>{name} has no channel</p>
           ))}
@@ -111,6 +133,7 @@ export function TeamsModule({ data }: { data: Dashboard }) {
                   csrf={data.csrf}
                   withRole={status.withRole}
                   noChannel={status.noChannel}
+                  counts={status.counts}
                   disabled={locked}
                 />
               )}

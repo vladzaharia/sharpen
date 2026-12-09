@@ -86,7 +86,11 @@ export function TeamLogo({
       onError={() => setFailed(url)}
     />
   ) : (
-    <span className="logo-placeholder" aria-hidden>
+    <span
+      className="logo-placeholder"
+      style={{ width: size, height: size }}
+      aria-hidden
+    >
       <Shield size={Math.min(20, size)} />
     </span>
   );

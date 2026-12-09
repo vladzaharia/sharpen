@@ -1,0 +1,333 @@
+import {
+  LabelBuilder,
+  ModalBuilder,
+  StringSelectMenuBuilder,
+  TextInputBuilder,
+} from "@discordjs/builders";
+import { ANSWERS_CLOSED } from "../copy";
+import { runMutation } from "../core/ledger";
+import { escapeMarkdown, richMessage } from "../discord-layout";
+import { modalValue, privateMessage, privateReply } from "../discord-ui";
+import { type EmojiName, textEmoji } from "../emojis";
+import { InputError } from "../errors";
+import type { MessageRows } from "../protocol";
+import type { Actor } from "../settings";
+import {
+  ANSWERS,
+  type Answer,
+  type Answerer,
+  type AnswerRow,
+  answerOf,
+  answersOpen,
+  isLate,
+  leavesEarly,
+  type Timing,
+} from "./availability";
+import {
+  answerRow,
+  type CardGame,
+  GAME_SQL,
+  gameName,
+  positionsRow,
+  rankRoles,
+  teamLogo,
+  versus,
+} from "./card";
+import type { TeamContext, TeamHandler } from "./discord";
+import { dmRows } from "./dm";
+import { answerWithOffer } from "./offer-store";
+import { personOf, readRanking } from "./positions";
+import { cardPostId } from "./posts";
+import { effectiveRank } from "./ranks";
+
+/** A player's own clash window: another game they are In for starting within three hours. */
+const CLASH = 3 * 60 * 60;
+
+type Sql = SqlStorage;
+const find = (sql: Sql, gameId: string) =>
+  sql.exec<CardGame>(`${GAME_SQL} WHERE games.id = ?`, gameId).toArray()[0];
+
+const TITLES: Record<Answer, [EmojiName, string]> = {
+  in: ["answer_in", "You're in"],
+  maybe: ["answer_maybe", "You're a Maybe"],
+  out: ["answer_out", "You're out"],
+};
+const WHEN = (game: CardGame) =>
+  `<t:${game.starts_at}:f> · <t:${game.starts_at}:R>`;
+
+const button = (customId: string, label: string) =>
+  ({ type: 2, style: 2, label, custom_id: customId }) as const;
+const gameButton = (gameId: string, action: string, label: string) =>
+  button(`tm:game:${gameId}:${action}`, label);
+
+/** The other game the player is In for within three hours of this one. */
+function clashWith(sql: Sql, personId: string, game: CardGame, now: number) {
+  return sql
+    .exec<CardGame>(
+      `${GAME_SQL} JOIN availability ON availability.game_id = games.id
+       WHERE availability.person_id = ? AND availability.status = 'in' AND games.id <> ?
+         AND games.status IN ('scheduled', 'postponed') AND games.archived_at IS NULL
+         AND games.starts_at > ? AND ABS(games.starts_at - ?) < ?
+       ORDER BY ABS(games.starts_at - ?), games.id LIMIT 1`,
+      personId,
+      game.id,
+      now,
+      game.starts_at,
+      CLASH,
+      game.starts_at,
+    )
+    .toArray()[0];
+}
+
+/** The private reply after an answer (design 8.6): what was recorded, and the controls that follow from it. */
+function confirmation(
+  sql: Sql,
+  game: CardGame,
+  personId: string,
+  status: Answer,
+  now: number,
+) {
+  const [emoji, title] = TITLES[status];
+  const lines = [`${teamLogo(game)} ${gameName(game)} · ${WHEN(game)}`];
+  const mine = answerOf(sql, game.id, personId);
+  const recorded = [
+    mine && isLate(mine.timing)
+      ? `${textEmoji("answer_late")} Running late`
+      : "",
+    mine && leavesEarly(mine.timing)
+      ? `${textEmoji("answer_early")} Leaves early`
+      : "",
+  ].filter(Boolean);
+  if (mine?.note) recorded.push(`Note: ${escapeMarkdown(mine.note)}`);
+  if (recorded.length) lines.push(recorded.join(" · "));
+  const unranked = status !== "out" && !readRanking(sql, personId);
+  if (unranked) lines.push(`${textEmoji("pos_any")} No positions set`);
+  const clash =
+    status === "in" ? clashWith(sql, personId, game, now) : undefined;
+  if (clash)
+    lines.push(
+      `${textEmoji("warning")} Same day · ${teamLogo(clash)} ${gameName(clash)} <t:${clash.starts_at}:t>`,
+    );
+  const note = gameButton(game.id, "note", "Note");
+  const out = gameButton(game.id, "out", "Out");
+  const again = gameButton(game.id, "in", "In");
+  const [positions] = positionsRow().components;
+  // The player's positions follow In and lead when none are saved. Seams: T13 adds Manage Game for the team's
+  // Captains and Alternates; T38c adds the sharpening offer container after an In.
+  const row: MessageRows[number]["components"] = {
+    in: unranked ? [positions, note, out] : [note, out, positions],
+    maybe: unranked ? [positions, again, out, note] : [again, out, note],
+    out: [again, note],
+  }[status] as MessageRows[number]["components"];
+  if (clash)
+    row.push(
+      gameButton(
+        clash.id,
+        "out-other",
+        (versus(clash) === versus(game)
+          ? "Out of other game"
+          : `Out ${versus(clash)}`
+        ).slice(0, 80),
+      ),
+    );
+  // Green is for what was done for the team; leaving is neutral.
+  return privateMessage(
+    richMessage(
+      `${textEmoji(emoji)} ${title}`,
+      lines,
+      [{ type: 1, components: row }] as MessageRows,
+      [],
+      status === "out" ? 0x747f8d : undefined,
+    ),
+  );
+}
+
+const refuse = (title: string) => privateReply(title, dmRows());
+
+type Standing = { personId: string; who: Answerer };
+/** The person behind the account and how they rank on teams; null for someone with no profile. */
+function standing(context: TeamContext, actor: Actor): Standing | undefined {
+  const sql = context.core.storage.sql;
+  const personId = personOf(sql, actor.id);
+  if (!personId) return undefined;
+  const roles = rankRoles(context.core);
+  return {
+    personId,
+    who: {
+      personId,
+      rank: (teamId) =>
+        effectiveRank(sql, roles, personId, teamId, actor.roles),
+      onTeam: (teamId, id) => effectiveRank(sql, roles, id, teamId) !== null,
+    },
+  };
+}
+
+type Checked = { game: CardGame; seat: Standing } | { error: object };
+/** The game and the player, or the card that explains why they cannot answer. */
+function check(context: TeamContext, gameId: string, now: number): Checked {
+  const sql = context.core.storage.sql;
+  const game = find(sql, gameId);
+  if (!game) return { error: refuse("Game not found") };
+  const seat = standing(context, context.actor);
+  if (!seat?.who.rank(game.team_id))
+    return { error: refuse(`Not on ${escapeMarkdown(game.team_name)}`) };
+  if (game.status === "cancelled") return { error: refuse("Game cancelled") };
+  if (!answersOpen({ ...game, archived_at: null }, now))
+    return { error: refuse(ANSWERS_CLOSED) };
+  return { game, seat };
+}
+
+type Change = {
+  status: Answer;
+  late?: boolean;
+  early?: boolean;
+  note?: string;
+};
+/** Records the answer and wakes the card; a repeat of the same answer writes nothing. */
+function record(context: TeamContext, gameId: string, change: Change) {
+  const { core, i } = context;
+  const sql = core.storage.sql;
+  // A redelivered interaction replays its first reply and writes nothing more.
+  return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
+    const now = Math.floor(Date.now() / 1000);
+    const checked = check(context, gameId, now);
+    if ("error" in checked) return checked.error;
+    const { game, seat } = checked;
+    try {
+      // The offer is written in this transaction; T38c shows it in the confirmation.
+      const result = answerWithOffer(core.storage, seat.who, now, {
+        gameId,
+        ...change,
+      });
+      if (result.changed)
+        sql.exec(
+          "UPDATE posts SET revision = revision + 1 WHERE id = ?",
+          cardPostId(game.id),
+        );
+    } catch (error) {
+      if (!(error instanceof InputError)) throw error;
+      return refuse(error.message);
+    }
+    return confirmation(sql, game, seat.personId, change.status, now);
+  });
+}
+
+const TIMINGS: [Timing, string][] = [
+  ["on_time", "On time"],
+  ["late", "Running late"],
+  ["early", "Leaves early"],
+  ["late_early", "Running late, leaves early"],
+];
+
+/** The Note modal: the answer, when the player arrives and leaves, and a short note. */
+function noteModal(game: CardGame, current: AnswerRow | null) {
+  const select = (
+    id: string,
+    label: string,
+    options: [string, string][],
+    chosen: string,
+  ) =>
+    new LabelBuilder().setLabel(label).setStringSelectMenuComponent(
+      new StringSelectMenuBuilder()
+        .setCustomId(id)
+        .setRequired(true)
+        .addOptions(
+          options.map(([value, text]) => ({
+            label: text,
+            value,
+            default: value === chosen,
+          })),
+        ),
+    );
+  return {
+    type: 9,
+    data: new ModalBuilder()
+      .setCustomId(`tm:game:${game.id}:note-submit`)
+      .setTitle(`Note ${versus(game)}`.slice(0, 45))
+      .addLabelComponents(
+        select(
+          "answer",
+          "Answer",
+          [
+            ["in", "In"],
+            ["maybe", "Maybe"],
+            ["out", "Out"],
+          ],
+          current?.status ?? "in",
+        ),
+        select("timing", "Timing", TIMINGS, current?.timing ?? "on_time"),
+        new LabelBuilder().setLabel("Note").setTextInputComponent(
+          new TextInputBuilder()
+            .setCustomId("note")
+            .setStyle(1)
+            .setRequired(false)
+            .setMaxLength(60)
+            .setValue(current?.note ?? ""),
+        ),
+      )
+      .toJSON(),
+  };
+}
+
+const answerHandler =
+  (status: Answer): TeamHandler =>
+  (context) =>
+    record(context, context.target.subject, { status });
+
+function openNote(context: TeamContext) {
+  const { core, target } = context;
+  const checked = check(context, target.subject, Date.now() / 1000);
+  if ("error" in checked) return checked.error;
+  const { game, seat } = checked;
+  return noteModal(game, answerOf(core.storage.sql, game.id, seat.personId));
+}
+
+function submitNote(context: TeamContext) {
+  const { i, target } = context;
+  const status = modalValue(i, "answer")?.values?.[0] as Answer;
+  if (!ANSWERS.includes(status))
+    throw new InputError("Choose In, Maybe or Out.");
+  const timing = modalValue(i, "timing")?.values?.[0] as Timing | undefined;
+  return record(context, target.subject, {
+    status,
+    late: isLate(timing ?? "on_time"),
+    early: leavesEarly(timing ?? "on_time"),
+    note: modalValue(i, "note")?.value ?? "",
+  });
+}
+
+/** `tm:game:<gameId>:<action>` on the shared card and in its private replies, by action. */
+export const GAME_HANDLERS: Partial<Record<string, TeamHandler>> = {
+  in: answerHandler("in"),
+  maybe: answerHandler("maybe"),
+  out: answerHandler("out"),
+  // The Out vs another game button of a clash: the same answer for that game.
+  "out-other": answerHandler("out"),
+  note: openNote,
+  "note-submit": submitNote,
+};
+
+/** The member's next game on a team and where they stand on it, for `/team`. */
+export function nextGame(sql: Sql, teamId: string, actor: Actor) {
+  const game = sql
+    .exec<CardGame>(
+      `${GAME_SQL} WHERE games.team_id = ? AND games.status IN ('scheduled', 'postponed') AND games.archived_at IS NULL AND games.starts_at > ? ORDER BY games.starts_at, games.id LIMIT 1`,
+      teamId,
+      Math.floor(Date.now() / 1000),
+    )
+    .toArray()[0];
+  if (!game) return undefined;
+  const personId = personOf(sql, actor.id);
+  const mine = personId ? answerOf(sql, game.id, personId) : null;
+  const [emoji, title] = mine
+    ? TITLES[mine.status]
+    : (["answer_none", "You haven't answered"] as const);
+  return {
+    game,
+    lines: [
+      `${textEmoji("game")} Next · ${escapeMarkdown(versus(game))} ${WHEN(game)}`,
+      `${textEmoji(emoji)} ${title}`,
+    ],
+    rows: [answerRow(game.id), positionsRow()] as MessageRows,
+  };
+}

@@ -1,0 +1,1240 @@
+import {
+  evictDurableObject,
+  runDurableObjectAlarm,
+  runInDurableObject,
+} from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
+import type { Core } from "../src/core/module";
+import { Profiles } from "../src/profiles";
+import type { Who } from "../src/team/games";
+import type { FeedStatus, LeagueFeed } from "../src/team/league/feed";
+import {
+  type LeaguePort,
+  leagueJobResponse,
+  leagueReserve,
+  leagueWake,
+  runLeagueJobs,
+  SYNC_PAUSED,
+  syncNow,
+  uploadFile,
+} from "../src/team/league/jobs";
+import type { FeedResponse, Scope } from "../src/team/league/provider";
+import { teamModule } from "../src/team/module";
+import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
+import schedule from "./fixtures/khl/schedule_export.sample.csv?raw";
+import ticker from "./fixtures/khl/ticker_api.sample.json?raw";
+import { admin, guildId, namespace, workshop } from "./helpers";
+import { outbound } from "./setup";
+import { useTeamModule } from "./team-stub";
+
+let restore = () => {};
+beforeAll(() => {
+  restore = useTeamModule(teamModule);
+});
+afterAll(() => restore());
+
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+/** Tuesday 1 January 2030, 12:00 league time. */
+const NOW = Date.UTC(2030, 0, 1, 20);
+const at = (iso: string) => Date.parse(iso);
+const s = (ms: number) => Math.floor(ms / 1000);
+const LEAGUE = "9941";
+const SEASON = "77";
+const OURS = "990001";
+const ZONE = "America/Los_Angeles";
+
+type Row = {
+  ref: string;
+  date?: string;
+  time?: string;
+  opponent?: string;
+  home?: boolean;
+  score?: [number, number];
+};
+const HEADER = schedule.split("\n")[0] as string;
+const ANCHOR: Row = {
+  ref: "889999",
+  date: "Mar 7, 2027",
+  opponent: "Pine Hawks",
+};
+function exportOf(rows: Row[]) {
+  const lines = [...rows, ANCHOR].map((row) => {
+    const ours = "Ice Owls";
+    const them = row.opponent ?? "Night Ferns";
+    const [home, away] = row.home === false ? [them, ours] : [ours, them];
+    const [homeScore, awayScore] = row.score
+      ? row.home === false
+        ? [row.score[1], row.score[0]]
+        : row.score
+      : ["", ""];
+    const final = row.score !== undefined;
+    const base = "https://krakenhockeyleague.com";
+    return [
+      "",
+      `"${row.date ?? "Jan 2, 2030"}"`,
+      row.time ?? "3:00 PM",
+      "",
+      "",
+      "North Rink",
+      away,
+      awayScore,
+      home,
+      homeScore,
+      "Division 7C",
+      "Division 7C",
+      `${base}/${final ? "scoresheet-complete" : "scoresheet"}/${row.ref}`,
+      final ? "" : `${base}/game/${row.ref}/preview`,
+      final ? "REG" : "",
+      final ? `${base}/game/${row.ref}/summary` : "",
+      "",
+    ].join(",");
+  });
+  return [HEADER, ...lines].join("\n");
+}
+/** Tomorrow's game (inside the 2-day horizon) and one three weeks out. */
+const SEASON_ROWS: Row[] = [
+  { ref: "880001", date: "Jan 2, 2030" },
+  { ref: "880002", date: "Jan 20, 2030" },
+];
+const rosterHtml = `<html><body><table>
+<tr><th>#</th><th>Name</th><th>Pos</th></tr>
+<tr><td>9</td><td><a href="https://krakenhockeyleague.com/player/900001/home?team=${OURS}">Ada Pine</a></td><td>Skater</td></tr>
+<tr><td>31</td><td><a href="https://krakenhockeyleague.com/player/900002/home?team=${OURS}">Bo Fern</a></td><td>Goalie</td></tr>
+</table></body></html>`;
+
+type Sent = { jobId: string; key: string; page: string; cls: number };
+type Fake = {
+  port: LeaguePort;
+  sent: Sent[];
+  reserves: [string, number][];
+  scopes: Scope[];
+  status: FeedStatus;
+};
+function fake(fetch = "full"): Fake {
+  const sent: Sent[] = [];
+  const reserves: [string, number][] = [];
+  const scopes: Scope[] = [];
+  const status: FeedStatus = {
+    day: "2030-01-01",
+    fetch: "full",
+    server: { sent: 0, reserve: 0, budget: 200 },
+    all: { sent: 0, reserve: 0, budget: 1000 },
+    hold: null,
+    paused: false,
+    disallowed: [],
+    robotsReadAt: 0,
+  };
+  const feed = {
+    request: async (_guild: string, jobId: string, request: Sent) => {
+      sent.push({
+        jobId,
+        key: request.key,
+        page: request.page,
+        cls: request.cls,
+      });
+    },
+    reserve: async (_guild: string, day: string, count: number) => {
+      reserves.push([day, count]);
+    },
+    scope: async (_guild: string, scope: Scope) => {
+      scopes.push(scope);
+    },
+    status: async () => structuredClone(status),
+  } as unknown as Pick<LeagueFeed, "request" | "reserve" | "scope" | "status">;
+  return {
+    port: { guildId: "g", fetch, feed: () => feed },
+    sent,
+    reserves,
+    scopes,
+    status,
+  };
+}
+
+type Job = {
+  id: string;
+  kind: string;
+  due_at: number;
+  cls: number;
+  state: string;
+  attempts: number;
+  last_error: string | null;
+  request_key: string | null;
+};
+type Ctx = {
+  core: Core;
+  sql: SqlStorage;
+  team: string;
+  feed: Fake;
+  link: (sync?: "auto" | "manual") => void;
+  jobs: () => Job[];
+  job: (id: string) => Job | undefined;
+  run: (ms: number) => Promise<Sent[]>;
+  answer: (sent: Sent, body: string, ms: number, status?: number) => void;
+};
+let sequence = 0;
+async function inServer<T>(
+  run: (ctx: Ctx) => Promise<T> | T,
+  options: { fetch?: string } = {},
+): Promise<T> {
+  const stub = namespace().getByName(`league-jobs-${sequence++}`);
+  return runInDurableObject(stub, async (_, state) => {
+    runMigrations(state.storage, CORE_MIGRATIONS);
+    runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
+    const sql = state.storage.sql;
+    sql.exec("DELETE FROM games");
+    const team = new Profiles(sql).saveTeam({ name: "Ice Owls" });
+    const feed = fake(options.fetch);
+    const core: Core = { storage: state.storage, league: feed.port };
+    const jobs = () =>
+      sql.exec<Job>("SELECT * FROM league_jobs ORDER BY due_at, id").toArray();
+    return run({
+      core,
+      sql,
+      team,
+      feed,
+      link: (sync = "auto") =>
+        sql.exec(
+          "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at, sync) VALUES (?, 'khl', ?, ?, ?, 'm', ?, ?)",
+          team,
+          LEAGUE,
+          SEASON,
+          OURS,
+          s(NOW),
+          sync,
+        ),
+      jobs,
+      job: (id) => jobs().find((row) => row.id === id),
+      run: async (ms) => {
+        const before = feed.sent.length;
+        await runLeagueJobs(core, ms);
+        return feed.sent.slice(before);
+      },
+      answer: (sent, body, ms, status = 200) =>
+        state.storage.transactionSync(() =>
+          leagueJobResponse(
+            core,
+            sent.jobId,
+            {
+              key: sent.key,
+              status,
+              body,
+              fetchedAt: ms,
+              fromCache: false,
+            } satisfies FeedResponse,
+            s(ms),
+          ),
+        ),
+    });
+  });
+}
+const manager: Who = {
+  access: { manager: true },
+  actorId: "m",
+  rank: () => null,
+};
+const player: Who = {
+  access: { manager: false },
+  actorId: "p",
+  rank: () => "player",
+};
+const kinds = (sent: Sent[]) =>
+  sent.map((one) => `${one.jobId.split(":")[0]}:${one.page}:${one.cls}`);
+const fails = (run: () => unknown) => {
+  try {
+    run();
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  return "";
+};
+/** Imports the season at NOW and returns the planned jobs. */
+async function imported(ctx: Ctx, linked = false) {
+  if (!linked) ctx.link();
+  const sent = await ctx.run(NOW);
+  const csv = sent.find((one) => one.page === "schedule") as Sent;
+  ctx.answer(csv, exportOf(SEASON_ROWS), NOW);
+  const roster = sent.find((one) => one.page === "roster");
+  if (roster) ctx.answer(roster, rosterHtml, NOW);
+  return sent;
+}
+const gameId = (ctx: Ctx, ref: string) =>
+  ctx.sql
+    .exec<{ id: string; starts_at: number; ends_at: number; status: string }>(
+      "SELECT id, starts_at, ends_at, status FROM games WHERE game_ref = ?",
+      ref,
+    )
+    .one();
+
+describe("season import", () => {
+  it("fetches the season and its roster once when a link is confirmed, then plans only inside the horizon", async () => {
+    await inServer(async (ctx) => {
+      expect(leagueWake(ctx.core, NOW)).toEqual([]);
+      ctx.link();
+      // A new link wakes the alarm at once.
+      expect(leagueWake(ctx.core, NOW)).toContain(NOW);
+      const sent = await imported(ctx, true);
+      expect(kinds(sent)).toEqual([
+        "season-import:schedule:5",
+        "roster:roster:3",
+      ]);
+      expect(
+        ctx.sql
+          .exec<{ n: number }>(
+            "SELECT COUNT(*) n FROM games WHERE game_ref IN ('880001','880002')",
+          )
+          .one().n,
+      ).toBe(2);
+      expect(
+        ctx.sql
+          .exec<{ n: number }>(
+            "SELECT COUNT(*) n FROM league_roster WHERE removed_at IS NULL",
+          )
+          .one().n,
+      ).toBe(2);
+      // Planning creates no posts, and nothing for the game three weeks out.
+      expect(
+        ctx.sql.exec<{ n: number }>("SELECT COUNT(*) n FROM posts").one().n,
+      ).toBe(0);
+      const tomorrow = gameId(ctx, "880001");
+      const later = gameId(ctx, "880002");
+      const planned = ctx.jobs().filter((row) => row.state === "due");
+      expect(planned.some((row) => row.id.includes(later.id))).toBe(false);
+      expect(planned.every((row) => row.due_at <= s(NOW) + 7 * 86_400)).toBe(
+        true,
+      );
+      expect(
+        planned.map((row) => [
+          row.id.replace(tomorrow.id, "G").replace(ctx.team, "T"),
+          row.due_at,
+          row.cls,
+        ]),
+      ).toEqual([
+        // The daily check at 06:00 league time.
+        ["schedule-check:T:77:d2030-01-02", s(at("2030-01-02T14:00:00Z")), 5],
+        // Six hours before tomorrow's 3:00 PM game.
+        [
+          `schedule-check:T:77:pre:G:${tomorrow.starts_at}`,
+          tomorrow.starts_at - 6 * 3600,
+          5,
+        ],
+        // The ticker 30 minutes after it ends.
+        [`results:G:${tomorrow.ends_at}:t1`, tomorrow.ends_at + 1800, 5],
+        // The weekly roster on Monday at 06:00.
+        ["roster:T:77:w2030-01-07", s(at("2030-01-07T14:00:00Z")), 3],
+      ]);
+      // A tick before anything is due fetches nothing.
+      expect(await ctx.run(NOW + 10 * MINUTE)).toEqual([]);
+      expect(leagueWake(ctx.core, NOW + 10 * MINUTE)).toContain(
+        at("2030-01-02T14:00:00Z"),
+      );
+    });
+  });
+
+  it("is a no-op when planned twice or delivered twice", async () => {
+    await inServer(async (ctx) => {
+      const sent = await imported(ctx);
+      const before = ctx.jobs();
+      const games = ctx.sql.exec("SELECT * FROM games ORDER BY id").toArray();
+      expect(await ctx.run(NOW + SECOND)).toEqual([]);
+      // The same response again, and a late one for a job that is done.
+      ctx.answer(sent[0] as Sent, exportOf(SEASON_ROWS), NOW + 2 * SECOND);
+      ctx.answer(
+        sent[0] as Sent,
+        exportOf([{ ref: "880003", date: "Jan 9, 2030" }]),
+        NOW + 3 * SECOND,
+      );
+      expect(ctx.jobs()).toEqual(before);
+      expect(ctx.sql.exec("SELECT * FROM games ORDER BY id").toArray()).toEqual(
+        games,
+      );
+    });
+  });
+
+  it("sends each due job once when two ticks overlap", async () => {
+    await inServer(async (ctx) => {
+      ctx.link();
+      await Promise.all([ctx.run(NOW), ctx.run(NOW)]);
+      expect(ctx.feed.sent.map((one) => one.jobId).sort()).toEqual(
+        ctx
+          .jobs()
+          .map((row) => row.id)
+          .sort(),
+      );
+      expect(ctx.feed.sent).toHaveLength(2);
+    });
+  });
+
+  it("asks again for a request the feed has not answered within an hour", async () => {
+    await inServer(async (ctx) => {
+      ctx.link();
+      const first = await ctx.run(NOW);
+      expect(await ctx.run(NOW + 30 * MINUTE)).toEqual([]);
+      expect(leagueWake(ctx.core, NOW + 30 * MINUTE)).toContain(NOW + HOUR);
+      // An hour without an answer is an attempt, and the next send waits out its backoff.
+      expect(await ctx.run(NOW + HOUR)).toEqual([]);
+      expect(ctx.job((first[0] as Sent).jobId)).toMatchObject({
+        state: "due",
+        attempts: 1,
+      });
+      const again = await ctx.run(NOW + HOUR + 5 * MINUTE);
+      expect(again.map((one) => one.key)).toEqual(first.map((one) => one.key));
+      // The answer to either request settles the job once.
+      ctx.answer(again[0] as Sent, exportOf(SEASON_ROWS), NOW + HOUR);
+      expect(ctx.job((again[0] as Sent).jobId)?.state).toBe("done");
+    });
+  });
+
+  it("plans only the import and the roster for a manually synced link", async () => {
+    await inServer(async (ctx) => {
+      ctx.link("manual");
+      const sent = await ctx.run(NOW);
+      ctx.answer(sent[0] as Sent, exportOf(SEASON_ROWS), NOW);
+      expect(ctx.jobs().filter((row) => row.state === "due")).toEqual([]);
+    });
+  });
+});
+
+describe("scope and robots.txt", () => {
+  it("plans no roster at schedule scope and nothing when off", async () => {
+    await inServer(
+      async (ctx) => {
+        ctx.link();
+        expect(kinds(await ctx.run(NOW))).toEqual(["season-import:schedule:5"]);
+      },
+      { fetch: "schedule" },
+    );
+    await inServer(
+      async (ctx) => {
+        ctx.link();
+        expect(await ctx.run(NOW)).toEqual([]);
+        expect(ctx.jobs()).toEqual([]);
+        // Off: only league midnight wakes the alarm.
+        expect(leagueWake(ctx.core, NOW)).toEqual([at("2030-01-02T08:00:00Z")]);
+      },
+      { fetch: "off" },
+    );
+  });
+
+  it("follows the server's own lower scope and tells the feed when it changes", async () => {
+    await inServer(async (ctx) => {
+      await imported(ctx);
+      ctx.core.storage.kv.put("settings", { team: { fetchScope: "schedule" } });
+      expect(await ctx.run(NOW + MINUTE)).toEqual([]);
+      expect(ctx.feed.scopes).toEqual(["schedule"]);
+      // The weekly roster is gone before it was due.
+      expect(ctx.jobs().some((row) => row.id.includes(":w2030"))).toBe(false);
+      ctx.core.storage.kv.put("settings", { team: { fetchScope: "off" } });
+      expect(await ctx.run(at("2030-01-02T14:00:00Z"))).toEqual([]);
+      expect(ctx.feed.scopes).toEqual(["schedule", "off"]);
+    });
+  });
+
+  it("plans nothing on a page robots.txt disallows", async () => {
+    await inServer(async (ctx) => {
+      ctx.feed.status.disallowed = ["roster"];
+      await imported(ctx);
+      expect(ctx.jobs().some((row) => row.kind === "roster")).toBe(false);
+      ctx.feed.status.disallowed = ["roster", "schedule", "ticker"];
+      expect(await ctx.run(NOW + MINUTE)).toEqual([]);
+      expect(ctx.jobs().filter((row) => row.state === "due")).toEqual([]);
+    });
+  });
+
+  it("settles a refused request as skipped, never as a failure", async () => {
+    await inServer(async (ctx) => {
+      ctx.link();
+      const [csv] = await ctx.run(NOW);
+      ctx.core.storage.transactionSync(() =>
+        leagueJobResponse(
+          ctx.core,
+          (csv as Sent).jobId,
+          {
+            key: (csv as Sent).key,
+            status: 0,
+            body: "",
+            fetchedAt: NOW,
+            fromCache: false,
+            refused: "budget",
+          },
+          s(NOW),
+        ),
+      );
+      expect(ctx.job((csv as Sent).jobId)).toMatchObject({
+        state: "skipped",
+        last_error: "budget",
+        attempts: 0,
+      });
+    });
+  });
+});
+
+describe("results", () => {
+  it("reads the ticker after the game, then the CSV, then the CSV again 48 hours later", async () => {
+    await inServer(async (ctx) => {
+      await imported(ctx);
+      const game = gameId(ctx, "880001");
+      const end = game.ends_at * 1000;
+      // Before the end nothing about results is sent.
+      const checks = await ctx.run(game.starts_at * 1000 - 6 * HOUR);
+      // The daily and the pre-game check: one page, which the feed fetches once.
+      expect(kinds(checks)).toEqual([
+        "schedule-check:schedule:5",
+        "schedule-check:schedule:5",
+      ]);
+      expect(new Set(checks.map((one) => one.key)).size).toBe(1);
+      ctx.answer(
+        checks[0] as Sent,
+        exportOf(SEASON_ROWS),
+        game.starts_at * 1000 - 6 * HOUR,
+      );
+      const t1 = await ctx.run(end + 30 * MINUTE);
+      expect(kinds(t1)).toEqual(["results:ticker:5"]);
+      // The ticker does not show it final: the next step 90 minutes after the end.
+      ctx.answer(t1[0] as Sent, ticker, end + 30 * MINUTE);
+      expect(ctx.job(`results:${game.id}:${game.ends_at}:t2`)?.due_at).toBe(
+        game.ends_at + 90 * 60,
+      );
+      const t2 = await ctx.run(end + 90 * MINUTE);
+      ctx.answer(t2[0] as Sent, ticker, end + 90 * MINUTE);
+      const t3 = await ctx.run(end + 3 * HOUR);
+      expect(kinds(t3)).toEqual(["results:ticker:5"]);
+      ctx.answer(t3[0] as Sent, ticker, end + 3 * HOUR);
+      // After the last ticker step, the CSV at once.
+      const csv = await ctx.run(end + 3 * HOUR + SECOND);
+      expect(kinds(csv)).toEqual(["results:schedule:5"]);
+      ctx.answer(
+        csv[0] as Sent,
+        exportOf([
+          { ...(SEASON_ROWS[0] as Row), score: [4, 2] },
+          SEASON_ROWS[1] as Row,
+        ]),
+        end + 3 * HOUR + SECOND,
+      );
+      expect(gameId(ctx, "880001").status).toBe("final");
+      const late = ctx.job(`results:${game.id}:${game.ends_at}:late`);
+      expect(late).toMatchObject({ cls: 2, due_at: game.ends_at + 48 * 3600 });
+      // With the day's check for the game still to come.
+      expect(kinds(await ctx.run(end + 48 * HOUR))).toEqual([
+        "schedule-check:schedule:5",
+        "results:schedule:2",
+      ]);
+    });
+  });
+
+  it("keeps a daily check for a result still missing after 48 hours, and stops 14 days after the game", async () => {
+    await inServer(async (ctx) => {
+      ctx.link();
+      const sent = await ctx.run(NOW);
+      ctx.answer(sent[1] as Sent, rosterHtml, NOW);
+      // Only a past game left, played four days ago with no result.
+      ctx.answer(
+        sent[0] as Sent,
+        exportOf([{ ref: "880004", date: "Dec 28, 2029" }]),
+        NOW,
+      );
+      const check = `schedule-check:${ctx.team}:77:d2030-01-02`;
+      expect(ctx.job(check)).toMatchObject({ cls: 2 });
+      // Three days on, the CSV now carries the result.
+      const day3 = at("2030-01-04T14:00:00Z");
+      for (const day of ["2030-01-02", "2030-01-03"]) {
+        const [one] = await ctx.run(at(`${day}T14:00:00Z`));
+        ctx.answer(
+          one as Sent,
+          exportOf([{ ref: "880004", date: "Dec 28, 2029" }]),
+          at(`${day}T14:00:00Z`),
+        );
+      }
+      const [third] = await ctx.run(day3);
+      expect(kinds([third as Sent])).toEqual(["schedule-check:schedule:2"]);
+      ctx.answer(
+        third as Sent,
+        exportOf([{ ref: "880004", date: "Dec 28, 2029", score: [3, 1] }]),
+        day3,
+      );
+      expect(gameId(ctx, "880004").status).toBe("final");
+      // No future game and no missing result: no more checks.
+      expect(ctx.jobs().filter((row) => row.state === "due")).toEqual([]);
+    });
+    await inServer(async (ctx) => {
+      ctx.link();
+      const sent = await ctx.run(NOW);
+      ctx.answer(
+        sent[0] as Sent,
+        exportOf([{ ref: "880005", date: "Dec 10, 2029" }]),
+        NOW,
+      );
+      expect(ctx.jobs().filter((row) => row.state === "due")).toEqual([]);
+    });
+  });
+});
+
+describe("failures", () => {
+  it("backs off 5 minutes doubling, fails after five, and prunes settled jobs after 30 days", async () => {
+    await inServer(async (ctx) => {
+      ctx.link();
+      let now = NOW;
+      let [csv] = await ctx.run(now);
+      const id = (csv as Sent).jobId;
+      const delays: number[] = [];
+      for (let i = 0; i < 5; i++) {
+        ctx.answer(csv as Sent, "", now, 503);
+        const row = ctx.job(id) as Job;
+        if (row.state === "failed") break;
+        delays.push(row.due_at - s(now));
+        now = row.due_at * 1000;
+        [csv] = (await ctx.run(now)).filter((one) => one.jobId === id);
+      }
+      expect(delays).toEqual([300, 600, 1200, 2400]);
+      expect(ctx.job(id)).toMatchObject({ state: "failed", attempts: 5 });
+      expect(await ctx.run(now + DAY)).toEqual(
+        expect.not.arrayContaining([expect.objectContaining({ jobId: id })]),
+      );
+      // Settled and failed rows go 30 days after they settled; the link's own import and roster stay, because they are never sent again.
+      const roster = ctx.jobs().find((row) => row.kind === "roster") as Job;
+      ctx.sql.exec(
+        "UPDATE league_jobs SET state = 'done', updated_at = ? WHERE id = ?",
+        s(NOW),
+        roster.id,
+      );
+      ctx.sql.exec(
+        "INSERT INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, updated_at) VALUES ('results:g:1:t1', ?, 'results', '{}', 1, 5, 'done', ?)",
+        ctx.team,
+        s(NOW),
+      );
+      ctx.sql.exec(
+        "INSERT INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, updated_at) VALUES ('results:g:2:t1', ?, 'results', '{}', 1, 5, 'failed', ?)",
+        ctx.team,
+        s(NOW),
+      );
+      expect(await ctx.run(NOW + 31 * DAY)).toEqual([]);
+      expect(ctx.job("results:g:1:t1")).toBeUndefined();
+      expect(ctx.job(roster.id)?.state).toBe("done");
+      expect(ctx.job(id)?.state).toBe("failed");
+      expect(ctx.job("results:g:2:t1")).toBeUndefined();
+    });
+  });
+});
+
+describe("reserve", () => {
+  it("reports the protected requests still planned today once, and again when the count changes", async () => {
+    await inServer(async (ctx) => {
+      await imported(ctx);
+      // The import, while it waits.
+      expect(ctx.feed.reserves).toEqual([["2030-01-01", 1]]);
+      await ctx.run(NOW + MINUTE);
+      await ctx.run(NOW + 2 * MINUTE);
+      expect(ctx.feed.reserves).toEqual([
+        ["2030-01-01", 1],
+        ["2030-01-01", 0],
+      ]);
+      // Tomorrow: the daily and pre-game checks and the game's result CSV.
+      const tomorrow = at("2030-01-02T08:30:00Z");
+      expect(leagueReserve(ctx.core, s(tomorrow))).toBe(3);
+    });
+  });
+});
+
+describe("Sync Now", () => {
+  it("allows a manager, a Captain or an Alternate, with a 15-minute cooldown and 6 a day", async () => {
+    await inServer(async (ctx) => {
+      await imported(ctx);
+      const status = ctx.feed.status;
+      expect(
+        fails(() => syncNow(ctx.core, player, ctx.team, status, ZONE, NOW)),
+      ).toBe("Only a Captain, an Alternate or a manager can sync this team.");
+      syncNow(ctx.core, manager, ctx.team, status, ZONE, NOW + MINUTE);
+      const sent = await ctx.run(NOW + MINUTE);
+      expect(kinds(sent).sort()).toEqual([
+        "sync:roster:5",
+        "sync:schedule:5",
+        "sync:ticker:5",
+      ]);
+      expect(
+        fails(() =>
+          syncNow(ctx.core, manager, ctx.team, status, ZONE, NOW + 10 * MINUTE),
+        ),
+      ).toBe("Synced at 12:01. Try again after 12:16.");
+      let now = NOW + MINUTE;
+      for (let i = 1; i < 6; i++) {
+        now += 15 * MINUTE;
+        syncNow(ctx.core, manager, ctx.team, status, ZONE, now);
+      }
+      expect(
+        fails(() =>
+          syncNow(ctx.core, manager, ctx.team, status, ZONE, now + HOUR),
+        ),
+      ).toBe("Synced 6 times today. Try again tomorrow.");
+      // A new league day starts the count again.
+      syncNow(
+        ctx.core,
+        manager,
+        ctx.team,
+        status,
+        ZONE,
+        at("2030-01-02T08:30:00Z"),
+      );
+    });
+  });
+
+  it("refuses when the budget left cannot hold it, when sync is off, and without a link", async () => {
+    await inServer(async (ctx) => {
+      expect(
+        fails(() =>
+          syncNow(ctx.core, manager, ctx.team, ctx.feed.status, ZONE, NOW),
+        ),
+      ).toBe("Link this team to a league season first.");
+      ctx.link();
+      const status = structuredClone(ctx.feed.status);
+      status.server = { sent: 190, reserve: 9, budget: 200 };
+      expect(
+        fails(() => syncNow(ctx.core, manager, ctx.team, status, ZONE, NOW)),
+      ).toBe(SYNC_PAUSED);
+      status.server = { sent: 0, reserve: 0, budget: 200 };
+      status.paused = true;
+      expect(
+        fails(() => syncNow(ctx.core, manager, ctx.team, status, ZONE, NOW)),
+      ).toBe(SYNC_PAUSED);
+      expect(
+        fails(() => syncNow(ctx.core, manager, ctx.team, null, ZONE, NOW)),
+      ).toBe("League sync is off.");
+      expect(ctx.jobs()).toEqual([]);
+    });
+  });
+
+  it("runs a failed job again", async () => {
+    await inServer(async (ctx) => {
+      ctx.link();
+      const [csv] = await ctx.run(NOW);
+      ctx.sql.exec(
+        "UPDATE league_jobs SET state = 'failed', attempts = 5 WHERE id = ?",
+        (csv as Sent).jobId,
+      );
+      syncNow(ctx.core, manager, ctx.team, ctx.feed.status, ZONE, NOW + MINUTE);
+      expect(ctx.job((csv as Sent).jobId)).toMatchObject({
+        state: "due",
+        attempts: 0,
+      });
+    });
+  });
+});
+
+describe("upload", () => {
+  it("applies a schedule and a roster to a linked team, and refuses the wrong file", async () => {
+    await inServer(async (ctx) => {
+      const body = (kind: string, text: string) => ({
+        teamId: ctx.team,
+        kind,
+        text,
+      });
+      expect(
+        fails(() =>
+          uploadFile(ctx.core, manager, body("schedule", exportOf([])), NOW),
+        ),
+      ).toBe("Link this team to a league season first.");
+      ctx.link();
+      expect(
+        fails(() =>
+          uploadFile(ctx.core, player, body("schedule", exportOf([])), NOW),
+        ),
+      ).toBe("Only a manager can upload.");
+      const games = uploadFile(
+        ctx.core,
+        manager,
+        body(
+          "schedule",
+          "date,time,rink,opponent,home\n2030-01-09,7:00 PM,North Rink,Night Ferns,yes\n",
+        ),
+        NOW,
+      );
+      expect(games).toMatchObject({
+        inserted: [expect.any(String)],
+        complete: true,
+      });
+      const roster = uploadFile(
+        ctx.core,
+        manager,
+        body(
+          "roster",
+          "number,name,position,id\n9,Ada Pine,Skater,900001\n31,Bo Fern,Goalie,\n",
+        ),
+        NOW,
+      );
+      expect(roster.complete).toBe(true);
+      expect(
+        ctx.sql
+          .exec<{ n: number }>("SELECT COUNT(*) n FROM league_roster")
+          .one().n,
+      ).toBe(2);
+      expect(
+        fails(() =>
+          uploadFile(
+            ctx.core,
+            manager,
+            body("roster", exportOf(SEASON_ROWS)),
+            NOW,
+          ),
+        ),
+      ).toBe("That file isn't a roster.");
+      expect(
+        fails(() =>
+          uploadFile(
+            ctx.core,
+            manager,
+            body("schedule", "number,name,position\n"),
+            NOW,
+          ),
+        ),
+      ).toBe("That file isn't a schedule.");
+      // An upload wakes planning; the league's export then replaces it.
+      expect(leagueWake(ctx.core, NOW)).toContain(NOW);
+    });
+  });
+});
+
+describe("through the Workshop and the league feed", () => {
+  const ORIGIN = "https://krakenhockeyleague.com";
+  const WWW = "https://www.krakenhockeyleague.com";
+  const feedStub = () =>
+    env.LEAGUE_FEEDS.getByName("khl") as DurableObjectStub<LeagueFeed>;
+  const calls: string[] = [];
+  beforeEach(() => {
+    calls.length = 0;
+    vi.setSystemTime(NOW);
+    outbound.mockImplementation(async (input) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (!url.startsWith(`${ORIGIN}/`) && url !== `${WWW}/robots.txt`)
+        throw new Error("Unexpected network request in test");
+      calls.push(url);
+      if (url.endsWith("/robots.txt"))
+        return new Response("User-agent: *\nAllow: /\n");
+      if (url.includes("schedule_export"))
+        return new Response(exportOf(SEASON_ROWS));
+      return new Response(rosterHtml);
+    });
+  });
+  async function server(on: boolean) {
+    await workshop().bootstrap(guildId);
+    await runInDurableObject(workshop(), (_, state) => {
+      const sql = state.storage.sql;
+      sql.exec("DELETE FROM games");
+      sql.exec("DELETE FROM league_jobs");
+      sql.exec("DELETE FROM team_league_links");
+      state.storage.kv.delete("league-plan");
+      sql.exec(
+        "INSERT OR IGNORE INTO teams (id, name) VALUES ('t1', 'Ice Owls')",
+      );
+      sql.exec(
+        "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES ('t1', 'khl', ?, ?, ?, 'm', ?)",
+        LEAGUE,
+        SEASON,
+        OURS,
+        s(NOW),
+      );
+      const stored = state.storage.kv.get<object>("settings") ?? {};
+      state.storage.kv.put("settings", {
+        ...stored,
+        team: { state: on ? "on" : "off" },
+      });
+    });
+    await runInDurableObject(workshop(), (instance) =>
+      (instance as unknown as { schedule(): Promise<void> }).schedule(),
+    );
+  }
+  const alarmAt = (stub: DurableObjectStub) =>
+    runInDurableObject(stub, (_, state) => state.storage.getAlarm());
+  async function drain(until: number) {
+    for (let i = 0; i < 100; i++) {
+      const next = [await alarmAt(feedStub()), await alarmAt(workshop())]
+        .filter((at): at is number => at !== null && at <= until)
+        .sort((a, b) => a - b)[0];
+      if (next === undefined) return;
+      if (next > Date.now()) vi.setSystemTime(next);
+      const feedAt = await alarmAt(feedStub());
+      if (feedAt !== null && feedAt <= Date.now())
+        await runDurableObjectAlarm(feedStub());
+      const shopAt = await alarmAt(workshop());
+      if (shopAt !== null && shopAt <= Date.now())
+        await runDurableObjectAlarm(workshop());
+    }
+    throw new Error("Never settled");
+  }
+  const states = () =>
+    runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql
+        .exec<{ kind: string; state: string }>(
+          "SELECT kind, state FROM league_jobs WHERE kind IN ('season-import','roster') AND id NOT LIKE '%:w%' ORDER BY kind",
+        )
+        .toArray(),
+    );
+
+  it("imports a linked season across a restart of both objects, one fetch per page", async () => {
+    await server(true);
+    await runDurableObjectAlarm(workshop());
+    await evictDurableObject(workshop());
+    await evictDurableObject(feedStub());
+    await drain(NOW + 5 * MINUTE);
+    expect(await states()).toEqual([
+      { kind: "roster", state: "done" },
+      { kind: "season-import", state: "done" },
+    ]);
+    expect(calls.filter((url) => !url.endsWith("/robots.txt"))).toHaveLength(2);
+    expect(
+      await runInDurableObject(
+        workshop(),
+        (_, state) =>
+          state.storage.sql
+            .exec<{ n: number }>(
+              "SELECT COUNT(*) n FROM games WHERE game_ref IN ('880001','880002')",
+            )
+            .one().n,
+      ),
+    ).toBe(2);
+  });
+
+  it("runs Sync Now and uploads as team actions, once per request", async () => {
+    await server(true);
+    await runDurableObjectAlarm(workshop());
+    await drain(NOW + 5 * MINUTE);
+    const requestId = crypto.randomUUID();
+    const sync = { action: "sync-now", teamId: "t1", requestId };
+    const first = await workshop().submitTeam(admin, sync);
+    expect(first).toHaveProperty("result");
+    expect(await workshop().submitTeam(admin, sync)).toEqual(first);
+    expect(
+      await workshop().submitTeam(admin, {
+        ...sync,
+        requestId: crypto.randomUUID(),
+      }),
+    ).toMatchObject({ error: expect.stringMatching(/^Synced at /) });
+    const sent = calls.length;
+    await drain(Date.now() + 5 * MINUTE);
+    // Within the 10-minute copy: served from the feed's cache, no new fetch but the ticker.
+    expect(calls.slice(sent).filter((url) => !url.includes("ticker"))).toEqual(
+      [],
+    );
+    const upload = {
+      requestId: crypto.randomUUID(),
+      teamId: "t1",
+      kind: "schedule",
+      text: "date,time,rink,opponent,home\n2030-01-09,7:00 PM,North Rink,Night Ferns,yes\n",
+    };
+    const uploaded = await workshop().teamUpload(admin, upload);
+    expect(uploaded).toMatchObject({
+      result: { inserted: [expect.any(String)] },
+    });
+    expect(await workshop().teamUpload(admin, upload)).toEqual(uploaded);
+  });
+
+  it("plans and fetches nothing while Teams is off", async () => {
+    await server(false);
+    await runDurableObjectAlarm(workshop());
+    await drain(NOW + HOUR);
+    expect(calls).toEqual([]);
+    expect(await states()).toEqual([]);
+    expect(
+      await workshop().teamUpload(admin, {
+        requestId: crypto.randomUUID(),
+        teamId: "t1",
+        kind: "schedule",
+        text: "x",
+      }),
+    ).toEqual({ error: "Teams are off." });
+  });
+});
+
+describe("review fixes", () => {
+  const trigger = (ctx: Ctx) =>
+    ctx.sql.exec(
+      "CREATE TRIGGER refuse_games BEFORE INSERT ON games BEGIN SELECT RAISE(ABORT, 'refused row'); END",
+    );
+
+  it("counts an apply that throws like a failed fetch and never sends the job again after five", async () => {
+    await inServer(async (ctx) => {
+      trigger(ctx);
+      ctx.link();
+      let now = NOW;
+      let [csv] = await ctx.run(now);
+      const id = (csv as Sent).jobId;
+      let sends = 1;
+      for (let i = 0; i < 5; i++) {
+        ctx.answer(csv as Sent, exportOf(SEASON_ROWS), now);
+        const row = ctx.job(id) as Job;
+        expect(row.last_error).toContain("refused row");
+        if (row.state === "failed") break;
+        now = row.due_at * 1000;
+        [csv] = (await ctx.run(now)).filter((one) => one.jobId === id);
+        sends++;
+      }
+      expect(ctx.job(id)).toMatchObject({ state: "failed", attempts: 5 });
+      expect(sends).toBe(5);
+      expect(
+        (await ctx.run(now + 3 * DAY)).filter((one) => one.jobId === id),
+      ).toEqual([]);
+    });
+  });
+
+  it("counts every hour without an answer as an attempt, then stops sending", async () => {
+    await inServer(async (ctx) => {
+      ctx.link();
+      let now = NOW;
+      let total = 0;
+      for (let i = 0; i < 40; i++) {
+        total += (await ctx.run(now)).filter((one) =>
+          one.jobId.startsWith("season-import"),
+        ).length;
+        now += HOUR;
+      }
+      expect(total).toBe(5);
+      expect(
+        ctx.jobs().find((row) => row.kind === "season-import"),
+      ).toMatchObject({ state: "failed", attempts: 5 });
+    });
+  });
+
+  it("does not send a new job for a page that already failed five times", async () => {
+    await inServer(async (ctx) => {
+      ctx.link();
+      let now = NOW;
+      let [csv] = await ctx.run(now);
+      for (let i = 0; i < 5; i++) {
+        ctx.answer(csv as Sent, "", now, 503);
+        const row = ctx.job((csv as Sent).jobId) as Job;
+        if (row.state === "failed") break;
+        now = row.due_at * 1000;
+        [csv] = (await ctx.run(now)).filter(
+          (one) => one.jobId === (csv as Sent).jobId,
+        );
+      }
+      const payload = ctx.sql
+        .exec<{ payload: string }>(
+          "SELECT payload FROM league_jobs WHERE id = ?",
+          (csv as Sent).jobId,
+        )
+        .one().payload;
+      ctx.sql.exec(
+        "INSERT INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, updated_at) VALUES ('schedule-check:next', ?, 'schedule-check', ?, ?, 5, 'due', ?)",
+        ctx.team,
+        payload,
+        s(now),
+        s(now),
+      );
+      expect(
+        (await ctx.run(now + MINUTE)).filter(
+          (one) => one.jobId === "schedule-check:next",
+        ),
+      ).toEqual([]);
+      expect(ctx.job("schedule-check:next")?.state).toBe("failed");
+      // Sync Now is the way back.
+      syncNow(ctx.core, manager, ctx.team, ctx.feed.status, ZONE, now + HOUR);
+      expect(ctx.job("schedule-check:next")?.state).toBe("due");
+      expect((await ctx.run(now + HOUR)).map((one) => one.jobId)).toContain(
+        "schedule-check:next",
+      );
+    });
+  });
+
+  it("refuses Sync Now when the global budget cannot hold it", async () => {
+    await inServer(async (ctx) => {
+      ctx.link();
+      const status = structuredClone(ctx.feed.status);
+      status.all = { sent: 997, reserve: 1, budget: 1000 };
+      expect(
+        fails(() => syncNow(ctx.core, manager, ctx.team, status, ZONE, NOW)),
+      ).toBe(SYNC_PAUSED);
+      status.all = { sent: 900, reserve: 50, budget: 1000 };
+      syncNow(ctx.core, manager, ctx.team, status, ZONE, NOW);
+    });
+  });
+
+  it("revives only this season's failed jobs and the last week's on Sync Now", async () => {
+    await inServer(async (ctx) => {
+      ctx.link();
+      const add = (id: string, season: string, updated: number) =>
+        ctx.sql.exec(
+          "INSERT INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, attempts, updated_at) VALUES (?, ?, 'schedule-check', ?, 1, 5, 'failed', 5, ?)",
+          id,
+          ctx.team,
+          JSON.stringify({ seasonRef: season }),
+          updated,
+        );
+      add("old-season", "12", s(NOW) - 10 * 86400);
+      add("recent-season", "12", s(NOW) - 86400);
+      add("old-current", SEASON, s(NOW) - 10 * 86400);
+      syncNow(ctx.core, manager, ctx.team, ctx.feed.status, ZONE, NOW);
+      expect(ctx.job("old-season")?.state).toBe("failed");
+      expect(ctx.job("recent-season")?.state).toBe("due");
+      expect(ctx.job("old-current")?.state).toBe("due");
+    });
+  });
+
+  it("lets the results CSV go on after a failed ticker step", async () => {
+    await inServer(async (ctx) => {
+      await imported(ctx);
+      const game = gameId(ctx, "880001");
+      const end = game.ends_at * 1000;
+      const t1 = (await ctx.run(end + 30 * MINUTE)).find((one) =>
+        one.jobId.startsWith("results"),
+      );
+      ctx.answer(t1 as Sent, "", end + 30 * MINUTE, 503);
+      ctx.sql.exec(
+        "UPDATE league_jobs SET state = 'failed' WHERE id = ?",
+        (t1 as Sent).jobId,
+      );
+      ctx.sql.exec("UPDATE games SET status = 'final' WHERE id = ?", game.id);
+      await ctx.run(end + 31 * MINUTE);
+      expect(ctx.job(`results:${game.id}:${game.ends_at}:csv`)).toBeDefined();
+    });
+  });
+
+  it("plans one results chain a day for a game whose time is edited again and again", async () => {
+    await inServer(async (ctx) => {
+      await imported(ctx);
+      const game = gameId(ctx, "880001");
+      const end = game.ends_at * 1000;
+      const t1 = (await ctx.run(end + 30 * MINUTE)).find((one) =>
+        one.jobId.startsWith("results"),
+      );
+      ctx.answer(t1 as Sent, ticker, end + 30 * MINUTE);
+      for (const shift of [600, 1200]) {
+        ctx.sql.exec(
+          "UPDATE games SET starts_at = starts_at + 600, ends_at = ends_at + 600 WHERE id = ?",
+          game.id,
+        );
+        await ctx.run(end + 31 * MINUTE + shift * SECOND);
+        void shift;
+      }
+      const chains = new Set(
+        ctx
+          .jobs()
+          .filter((row) => row.id.startsWith(`results:${game.id}:`))
+          .map((row) => row.id.split(":")[2]),
+      );
+      expect(chains.size).toBe(1);
+    });
+  });
+
+  it("plans a skipped import and roster again the next day", async () => {
+    await inServer(async (ctx) => {
+      ctx.link();
+      const sent = await ctx.run(NOW);
+      ctx.sql.exec(
+        "UPDATE league_jobs SET state = 'skipped', last_error = 'budget', request_key = NULL WHERE state = 'waiting'",
+      );
+      expect(await ctx.run(NOW + HOUR)).toEqual([]);
+      const next = await ctx.run(NOW + DAY);
+      expect(next.map((one) => one.jobId).sort()).toEqual(
+        sent.map((one) => one.jobId).sort(),
+      );
+    });
+  });
+
+  it("refuses an upload with too many rows", async () => {
+    await inServer(async (ctx) => {
+      ctx.link();
+      const rows = Array.from(
+        { length: 501 },
+        (_, i) =>
+          `2031-01-01,7:${String(i % 60).padStart(2, "0")} PM,North Rink,Team ${i},yes`,
+      );
+      expect(
+        fails(() =>
+          uploadFile(
+            ctx.core,
+            manager,
+            {
+              teamId: ctx.team,
+              kind: "schedule",
+              text: `date,time,rink,opponent,home\n${rows.join("\n")}\n`,
+            },
+            NOW,
+          ),
+        ),
+      ).toBe("That file has too many rows.");
+    });
+  });
+
+  it("wakes for nothing when the only link names a provider that is not known", async () => {
+    await inServer(async (ctx) => {
+      ctx.sql.exec(
+        "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES (?, 'zzz', ?, ?, ?, 'm', ?)",
+        ctx.team,
+        LEAGUE,
+        SEASON,
+        OURS,
+        s(NOW),
+      );
+      expect(leagueWake(ctx.core, NOW)).toEqual([]);
+    });
+  });
+
+  it("keeps an uploaded game as a manual game the league's own data adopts, and never cancels a league game", async () => {
+    await inServer(async (ctx) => {
+      await imported(ctx);
+      const upload = (rows: string) =>
+        uploadFile(
+          ctx.core,
+          manager,
+          {
+            teamId: ctx.team,
+            kind: "schedule",
+            text: `date,time,rink,opponent,home\n${rows}\n`,
+          },
+          NOW,
+        );
+      const typed = "2030-01-09,7:00 PM,North Rink,Night Ferns,yes";
+      // The league already has this game: nothing is added next to it.
+      const first = upload(
+        `2030-01-02,3:00 PM,North Rink,Night Ferns,yes\n${typed}`,
+      );
+      expect(first.inserted).toHaveLength(1);
+      upload(typed);
+      upload(typed);
+      const games = () =>
+        ctx.sql
+          .exec<{
+            id: string;
+            source: string;
+            status: string;
+            game_ref: string | null;
+            provider: string | null;
+          }>(
+            "SELECT id, source, status, game_ref, provider FROM games ORDER BY starts_at",
+          )
+          .toArray();
+      expect(games()).toHaveLength(4);
+      expect(games().filter((game) => game.source === "manual")).toEqual([
+        expect.objectContaining({ game_ref: null, provider: null }),
+      ]);
+      expect(games().filter((game) => game.status === "cancelled")).toEqual([]);
+      const [uploaded] = games().filter((game) => game.source === "manual");
+      // The league's export then carries the game: it adopts the typed one.
+      const [check] = await ctx.run(at("2030-01-02T14:00:00Z"));
+      ctx.answer(
+        check as Sent,
+        exportOf([
+          ...SEASON_ROWS,
+          { ref: "880003", date: "Jan 9, 2030", time: "7:00 PM" },
+        ]),
+        at("2030-01-02T14:00:00Z"),
+      );
+      expect(games()).toHaveLength(4);
+      expect(games().find((game) => game.id === uploaded?.id)).toMatchObject({
+        source: "league",
+        game_ref: "880003",
+      });
+    });
+  });
+});

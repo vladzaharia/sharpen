@@ -1,0 +1,524 @@
+import { runInDurableObject } from "cloudflare:test";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Core } from "../src/core/module";
+import { type GameRow, gamePosts } from "../src/team/games";
+import { teamModule } from "../src/team/module";
+import { cardPostId, nextPlanning, planGamePosts } from "../src/team/posts";
+import { gameSettings } from "../src/team/settings";
+import { admin, channelId, interaction, userId, workshop } from "./helpers";
+import { useTeamModule } from "./team-stub";
+
+// The real team module in both modes; broken mode's stub steps aside for this file.
+let restore = () => {};
+beforeAll(() => {
+  restore = useTeamModule(teamModule);
+});
+afterAll(() => restore());
+
+const DAY = 86400;
+const member = {
+  user: { id: userId, username: "Skater" },
+  roles: ["100000000000000031"],
+  permissions: "0",
+};
+const role = "100000000000000031";
+const text = (response: unknown) => JSON.stringify(response);
+const utc = (iso: string) => Date.parse(iso) / 1000;
+const nowSeconds = () => Math.floor(Date.now() / 1000);
+
+type Sql = SqlStorage;
+const inServer = <T>(run: (core: Core, sql: Sql) => T | Promise<T>) =>
+  runInDurableObject(workshop(), async (_, state) =>
+    run({ storage: state.storage } as Core, state.storage.sql),
+  );
+
+/** Teams on, one team with a role, and a confirmed channel unless told otherwise. */
+const seed = (
+  options: { on?: boolean; channel?: boolean; zone?: string } = {},
+) =>
+  inServer((_, sql) => {
+    sql.exec("INSERT INTO teams (id, name) VALUES ('t1', 'Blue Team')");
+    sql.exec(
+      "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES ('t1', ?, 'test', 0)",
+      role,
+    );
+    if (options.channel !== false)
+      sql.exec(
+        "UPDATE teams SET channel_id = ?, channel_confirmed_at = 1 WHERE id = 't1'",
+        channelId,
+      );
+    sql.exec("INSERT INTO people (id, name) VALUES ('me', 'Skater')");
+    sql.exec(
+      "INSERT INTO profiles (discord_id, person_id, roles) VALUES (?, 'me', ?)",
+      userId,
+      JSON.stringify([role]),
+    );
+  }).then(() => setTeams(options.on !== false, options.zone));
+
+const setTeams = (on: boolean, zone = "America/Los_Angeles") =>
+  runInDurableObject(workshop(), (_, state) => {
+    const stored = state.storage.kv.get<Record<string, unknown>>("settings");
+    state.storage.kv.put("settings", {
+      ...stored,
+      timeZone: zone,
+      captainRoleId: "",
+      alternateRoleId: "",
+      team: {
+        state: on ? "on" : "off",
+        quietStart: "22:00",
+        quietEnd: "08:00",
+      },
+    });
+  });
+
+let games = 0;
+const game = (
+  startsAt: number,
+  extra: { status?: string; season?: boolean; issue?: string } = {},
+) =>
+  inServer((_, sql) => {
+    const id = `g${++games}`;
+    sql.exec(
+      `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, time_issue, provider, league_ref, season_ref, created_at, updated_at)
+       VALUES (?, 't1', ?, ?, 'America/Los_Angeles', '2030-01-01', '12:00', 'Wolves', 'manual', ?, ?, ?, ?, ?, 0, 0)`,
+      id,
+      startsAt,
+      startsAt + 3600,
+      extra.status ?? "scheduled",
+      extra.issue ?? null,
+      extra.season === undefined ? null : "p",
+      extra.season === undefined ? null : "l",
+      extra.season === undefined ? null : "s",
+    );
+    return id;
+  });
+
+const posts = () =>
+  inServer((_, sql) =>
+    sql
+      .exec<{ id: string; publish_at: number; active: number }>(
+        "SELECT id, publish_at, active FROM posts WHERE module = 'team' ORDER BY id",
+      )
+      .toArray(),
+  );
+const plan = (now = nowSeconds()) =>
+  inServer((core) => planGamePosts(core, now));
+const openDays = () =>
+  inServer((_, sql) => gameSettings(sql, "t1").open_days * DAY);
+
+/** What the Game page and the Messages panel list as the card's time. */
+const listedAt = (id: string) =>
+  inServer((_, sql) => {
+    const row = sql.exec<GameRow>("SELECT * FROM games WHERE id = ?", id).one();
+    const post = gamePosts(sql, row, {
+      timeZone: "America/Los_Angeles",
+      team: { quietStart: "22:00", quietEnd: "08:00" },
+    }).find((p) => p.key === "whos-in");
+    return post?.at;
+  });
+
+describe("game card planner", () => {
+  it("the planner, the Game page and the Messages panel give the same open time, quiet hours included", async () => {
+    await seed();
+    const lead = await openDays();
+    // The card opens at 23:00 in Los Angeles: inside quiet hours.
+    const opens = utc("2030-01-05T07:00:00Z");
+    const id = await game(opens + lead);
+    const listed = await listedAt(id);
+    await plan(opens - DAY);
+    const planned = (await posts())[0]?.publish_at ?? 0;
+    expect(planned).toBe(utc("2030-01-05T16:00:00Z") * 1000);
+    expect(listed).toBe(planned / 1000);
+  });
+
+  it("an archived previous game moves the open time on both surfaces alike", async () => {
+    await seed();
+    const lead = await openDays();
+    const opens = utc("2030-01-05T20:00:00Z");
+    await inServer((_, sql) =>
+      sql.exec(
+        "INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, archived_at, created_at, updated_at) VALUES ('old', 't1', ?, ?, 'America/Los_Angeles', '2030-01-01', '12:00', 'Wolves', 'manual', 'scheduled', 1, 0, 0)",
+        opens + 3600 - 7200,
+        opens + 3600,
+      ),
+    );
+    const id = await game(opens + lead);
+    const listed = await listedAt(id);
+    await plan(opens - DAY);
+    const planned = (await posts())[0]?.publish_at ?? 0;
+    expect(listed).toBe(planned / 1000);
+  });
+
+  it("run twice posts once", async () => {
+    await seed();
+    const id = await game(nowSeconds() + DAY);
+    expect(await plan()).toBe(1);
+    expect(await plan()).toBe(0);
+    const rows = await posts();
+    expect(rows.map((row) => row.id)).toEqual([cardPostId(id)]);
+    expect(rows[0]?.active).toBe(1);
+  });
+
+  it("plans only inside the two-day horizon", async () => {
+    await seed();
+    const lead = await openDays();
+    // The far game opens ten days from now, after the near game has ended.
+    const far = await game(nowSeconds() + lead + 10 * DAY);
+    const near = await game(nowSeconds() + lead + DAY);
+    expect(await plan()).toBe(1);
+    expect((await posts()).map((row) => row.id)).toEqual([cardPostId(near)]);
+    // The far card is planned when its open time comes within two days.
+    expect(await inServer((core) => nextPlanning(core, nowSeconds()))).toEqual([
+      (nowSeconds() + 8 * DAY) * 1000,
+    ]);
+    expect(await plan(nowSeconds() + 8 * DAY)).toBe(1);
+    expect((await posts()).map((row) => row.id)).toContain(cardPostId(far));
+  });
+
+  it("opens open_days before the game, and not before the previous game ended", async () => {
+    await seed();
+    const first = await game(nowSeconds() + DAY);
+    await game(nowSeconds() + 2 * DAY);
+    await plan();
+    const rows = await posts();
+    expect(rows).toHaveLength(2);
+    // The second game's own open time is long past; it waits for the first to end.
+    const second = rows.find((row) => row.id !== cardPostId(first));
+    expect(second?.publish_at ?? 0).toBeGreaterThanOrEqual(
+      (nowSeconds() + DAY + 3600) * 1000,
+    );
+  });
+
+  it("a game added late opens at once", async () => {
+    await seed();
+    // 12:00 in Los Angeles, outside quiet hours.
+    const now = utc("2030-01-01T20:00:00Z");
+    await game(utc("2030-01-02T20:00:00Z"));
+    await plan(now);
+    expect((await posts())[0]?.publish_at).toBe(now * 1000);
+  });
+
+  it("skips games that are not eligible", async () => {
+    await seed();
+    await game(nowSeconds() + DAY, { status: "cancelled" });
+    await game(nowSeconds() + DAY, { issue: "time" });
+    await game(nowSeconds() + DAY, { season: true });
+    await game(nowSeconds() - 3600);
+    expect(await plan()).toBe(0);
+    await inServer((_, sql) =>
+      sql.exec(
+        "INSERT INTO league_seasons (provider, league_ref, season_ref, discovered_at, started_at) VALUES ('p', 'l', 's', 0, 1)",
+      ),
+    );
+    expect(await plan()).toBe(1);
+  });
+
+  it("posts nothing without a confirmed channel or while teams are off", async () => {
+    await seed({ channel: false });
+    await game(nowSeconds() + DAY);
+    expect(await plan()).toBe(0);
+    await inServer((_, sql) =>
+      sql.exec(
+        "UPDATE teams SET channel_id = ?, channel_confirmed_at = 1",
+        channelId,
+      ),
+    );
+    await setTeams(false);
+    expect(await plan()).toBe(0);
+    expect(await inServer((core) => nextPlanning(core, nowSeconds()))).toEqual(
+      [],
+    );
+    await setTeams(true);
+    expect(await plan()).toBe(1);
+  });
+
+  it("recovers after a restart: the row stays, and a retired unsent row returns", async () => {
+    await seed();
+    const id = await game(nowSeconds() + DAY);
+    await plan();
+    expect(await plan()).toBe(0);
+    await inServer((_, sql) =>
+      sql.exec("UPDATE posts SET active = 0 WHERE id = ?", cardPostId(id)),
+    );
+    await plan();
+    expect((await posts())[0]?.active).toBe(1);
+    // A card that failed for good stays retired.
+    await inServer((_, sql) =>
+      sql.exec(
+        "UPDATE posts SET active = 0, last_error = 'gone' WHERE id = ?",
+        cardPostId(id),
+      ),
+    );
+    await plan();
+    expect((await posts())[0]?.active).toBe(0);
+  });
+});
+
+describe("quiet hours on a daylight saving night", () => {
+  const at = async (now: number, startsAt: number) => {
+    await seed();
+    await game(startsAt);
+    await plan(now);
+    return (await posts())[0]?.publish_at;
+  };
+
+  it("waits for 08:00 local after the clocks go forward", async () => {
+    // 2027-03-13 22:30 PST; the game is 18:00 PDT on the 14th.
+    expect(
+      await at(utc("2027-03-14T06:30:00Z"), utc("2027-03-15T01:00:00Z")),
+    ).toBe(utc("2027-03-14T15:00:00Z") * 1000);
+  });
+
+  it("waits for 08:00 local after the clocks go back", async () => {
+    // 2027-11-06 22:30 PDT; the game is 18:00 PST on the 7th.
+    expect(
+      await at(utc("2027-11-07T05:30:00Z"), utc("2027-11-08T02:00:00Z")),
+    ).toBe(utc("2027-11-07T16:00:00Z") * 1000);
+  });
+
+  it("never waits past an hour before the game", async () => {
+    // 22:30 PST; the game starts at 23:00 PST, so the card cannot wait for the morning.
+    const now = utc("2027-01-13T06:30:00Z");
+    const published = await at(now, utc("2027-01-13T07:00:00Z"));
+    expect(published).toBeLessThanOrEqual(now * 1000 + 1);
+  });
+});
+
+const click = (customId: string, id?: string) =>
+  interaction({
+    ...(id ? { id } : {}),
+    member,
+    type: 3,
+    message: { id: "100000000000000050", flags: 64 },
+    data: { custom_id: customId },
+  });
+const answers = () =>
+  inServer((_, sql) =>
+    sql
+      .exec<{ game_id: string; status: string }>(
+        "SELECT game_id, status FROM availability ORDER BY game_id",
+      )
+      .toArray(),
+  );
+
+describe("answers", () => {
+  it("records In, Maybe and Out with a private confirmation and bumps the card", async () => {
+    await seed();
+    const id = await game(nowSeconds() + DAY);
+    await plan();
+    const revision = () =>
+      inServer((_, sql) =>
+        sql
+          .exec<{ revision: number }>("SELECT revision FROM posts")
+          .toArray()
+          .map((row) => row.revision),
+      );
+    const before = await revision();
+    const reply = text(await workshop().handle(click(`tm:game:${id}:in`)));
+    expect(reply).toContain("You're in");
+    expect(reply).toContain("No positions set");
+    expect(reply).toContain('"flags":');
+    expect(await answers()).toEqual([{ game_id: id, status: "in" }]);
+    expect((await revision())[0]).toBe((before[0] ?? 0) + 1);
+    expect(
+      text(await workshop().handle(click(`tm:game:${id}:maybe`))),
+    ).toContain("You're a Maybe");
+    expect(text(await workshop().handle(click(`tm:game:${id}:out`)))).toContain(
+      "You're out",
+    );
+    expect(await answers()).toEqual([{ game_id: id, status: "out" }]);
+  });
+
+  it("a redelivered interaction replays its reply and writes nothing", async () => {
+    await seed();
+    const id = await game(nowSeconds() + DAY);
+    await plan();
+    const first = interaction({
+      member,
+      type: 3,
+      message: { id: "100000000000000050", flags: 64 },
+      data: { custom_id: `tm:game:${id}:in` },
+    });
+    const one = text(await workshop().handle(first));
+    const revision = () =>
+      inServer(
+        (_, sql) =>
+          sql.exec<{ revision: number }>("SELECT revision FROM posts").one()
+            .revision,
+      );
+    const after = await revision();
+    // Another interaction changes the answer; the redelivery must not undo it.
+    await workshop().handle(click(`tm:game:${id}:out`));
+    const outRevision = await revision();
+    const two = text(await workshop().handle(first));
+    expect(two).toBe(one);
+    expect(await answers()).toEqual([{ game_id: id, status: "out" }]);
+    expect(await revision()).toBe(outRevision);
+    expect(after).toBeLessThan(outRevision);
+  });
+
+  it("explains why an answer cannot be taken", async () => {
+    await seed();
+    const past = await game(nowSeconds() + 3600);
+    const cancelled = await game(nowSeconds() + DAY, { status: "cancelled" });
+    await inServer((_, sql) =>
+      sql.exec(
+        "UPDATE games SET starts_at = ? WHERE id = ?",
+        nowSeconds() - 1,
+        past,
+      ),
+    );
+    expect(text(await workshop().handle(click("tm:game:nope:in")))).toContain(
+      "Game not found",
+    );
+    expect(
+      text(await workshop().handle(click(`tm:game:${cancelled}:in`))),
+    ).toContain("Game cancelled");
+    expect(
+      text(await workshop().handle(click(`tm:game:${past}:in`))),
+    ).toContain("Answers closed");
+    await inServer((_, sql) => sql.exec("DELETE FROM team_roles"));
+    const open = await game(nowSeconds() + DAY);
+    expect(
+      text(await workshop().handle(click(`tm:game:${open}:in`))),
+    ).toContain("Not on Blue Team");
+    expect(await answers()).toEqual([]);
+  });
+
+  it("warns about a clash and answers Out for the other game", async () => {
+    await seed();
+    const one = await game(nowSeconds() + DAY);
+    const two = await game(nowSeconds() + DAY + 3600);
+    await workshop().handle(click(`tm:game:${one}:in`));
+    const reply = text(await workshop().handle(click(`tm:game:${two}:in`)));
+    expect(reply).toContain("Same day");
+    expect(reply).toContain(`tm:game:${one}:out-other`);
+    await workshop().handle(click(`tm:game:${one}:out-other`));
+    expect(await answers()).toEqual([
+      { game_id: one, status: "out" },
+      { game_id: two, status: "in" },
+    ]);
+  });
+
+  it("opens the Note modal and records timing and a note", async () => {
+    await seed();
+    const id = await game(nowSeconds() + DAY);
+    const modal = text(await workshop().handle(click(`tm:game:${id}:note`)));
+    expect(modal).toContain(`tm:game:${id}:note-submit`);
+    const submit = interaction({
+      member,
+      type: 5,
+      data: {
+        custom_id: `tm:game:${id}:note-submit`,
+        components: [
+          {
+            type: 18,
+            component: { type: 3, custom_id: "answer", values: ["in"] },
+          },
+          {
+            type: 18,
+            component: { type: 3, custom_id: "timing", values: ["late"] },
+          },
+          {
+            type: 18,
+            component: { type: 4, custom_id: "note", value: "Parking" },
+          },
+        ],
+      },
+    } as never);
+    const reply = text(await workshop().handle(submit));
+    expect(reply).toContain("You're in");
+    expect(reply).toContain("Running late");
+    expect(reply).toContain("Note: Parking");
+    const row = await inServer((_, sql) =>
+      sql
+        .exec<{ timing: string; note: string }>(
+          "SELECT timing, note FROM availability",
+        )
+        .one(),
+    );
+    expect(row).toEqual({ timing: "late", note: "Parking" });
+  });
+});
+
+describe("the card", () => {
+  it("shows role counts and the lineup state", async () => {
+    await seed();
+    const id = await game(nowSeconds() + DAY);
+    await plan();
+    await workshop().handle(click(`tm:game:${id}:in`));
+    const card = await inServer((core) => {
+      const post = core.storage.sql
+        .exec<never>("SELECT * FROM posts WHERE id = ?", cardPostId(id))
+        .one();
+      return teamModule.posts?.["game-card"]?.render(core, post);
+    });
+    const body = text(card);
+    expect(body).toContain("Blue Team vs Wolves");
+    expect(body).toContain("In 1");
+    expect(body).toContain("Need ");
+    expect(body).toContain("Out 0");
+    expect(body).toContain("No reply 0");
+    expect(body).toContain(`tm:game:${id}:in`);
+  });
+
+  it("is retired when its game is cancelled", async () => {
+    await seed();
+    const id = await game(nowSeconds() + DAY);
+    await plan();
+    await inServer((_, sql) =>
+      sql.exec("UPDATE games SET status = 'cancelled' WHERE id = ?", id),
+    );
+    const card = await inServer((core) => {
+      const post = core.storage.sql
+        .exec<never>("SELECT * FROM posts WHERE id = ?", cardPostId(id))
+        .one();
+      return teamModule.posts?.["game-card"]?.render(core, post);
+    });
+    expect(card).toBeNull();
+  });
+});
+
+describe("/team", () => {
+  const team = () => interaction({ member, data: { name: "team" } });
+
+  it("lists the next game and where the player stands", async () => {
+    await seed();
+    const id = await game(nowSeconds() + DAY);
+    const before = text(await workshop().handle(team()));
+    expect(before).toContain("Blue Team");
+    expect(before).toContain("Next");
+    expect(before).toContain("You haven't answered");
+    expect(before).toContain(`tm:game:${id}:in`);
+    await workshop().handle(click(`tm:game:${id}:maybe`));
+    expect(text(await workshop().handle(team()))).toContain("You're a Maybe");
+  });
+
+  it("says so when there are no games, and nothing is reachable with teams off", async () => {
+    await seed();
+    expect(text(await workshop().handle(team()))).toContain("No games yet");
+    const id = await game(nowSeconds() + DAY);
+    await setTeams(false);
+    expect(text(await workshop().handle(team()))).toContain("Teams are off");
+    expect(text(await workshop().handle(click(`tm:game:${id}:in`)))).toContain(
+      "Teams are off",
+    );
+    expect(await answers()).toEqual([]);
+  });
+});
+
+describe("Turn on counts", () => {
+  it("counts the games and posts that turning teams on starts", async () => {
+    await seed({ on: false });
+    await game(nowSeconds() + DAY);
+    await game(nowSeconds() + 5 * DAY);
+    const dashboard = await workshop().dashboard(admin);
+    expect(dashboard.teamModule.counts).toEqual({
+      games: 2,
+      teams: 1,
+      posts: 2,
+      channels: 1,
+      now: 1,
+    });
+  });
+});

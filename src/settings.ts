@@ -22,6 +22,7 @@ export const DEFAULT_SETTINGS = {
   cyclesPerBlade: 4,
   lowRingPercent: 20,
   team: DEFAULT_TEAM_SETTINGS,
+  sharpening: { offerHoldDays: 14, offerExtra: 0, offerSweepHours: 24 },
 };
 export type Settings = typeof DEFAULT_SETTINGS;
 export type Actor = {
@@ -142,6 +143,29 @@ export function validateSettings(
     )
       throw new InputError(`${name}: choose ${min}–${max}.`);
     settings[key] = value;
+  }
+  // Absent offer fields keep the stored ones, so a save from a screen without them changes nothing.
+  const offer = (input as Record<string, unknown>).sharpening;
+  const given =
+    offer && typeof offer === "object"
+      ? (offer as Record<string, unknown>)
+      : {};
+  const stored = previous?.sharpening ?? DEFAULT_SETTINGS.sharpening;
+  settings.sharpening = { ...stored };
+  for (const [key, name, min, max] of [
+    ["offerHoldDays", "Offer hold", 7, 28],
+    ["offerExtra", "Extra offers", 0, 3],
+    ["offerSweepHours", "Offer before session", 6, 72],
+  ] as const) {
+    const value = given[key] ?? stored[key];
+    if (
+      typeof value !== "number" ||
+      !Number.isInteger(value) ||
+      value < min ||
+      value > max
+    )
+      throw new InputError(`${name}: choose ${min}–${max}.`, key);
+    settings.sharpening[key] = value;
   }
   settings.team = validateTeamSettings(
     (input as Record<string, unknown>).team,

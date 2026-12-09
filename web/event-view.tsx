@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-router";
 import { ScanLine } from "lucide-react";
 import { useState } from "react";
+import { OFFERS_LIVE } from "../src/core/offers";
 import { CANONICAL_ORIGIN } from "../src/origin";
 import { ApiError, type EventRoster, embedded, profileQuery } from "./client";
 import { ReservationRows, useEventRoster } from "./event-reservations";
@@ -143,6 +144,12 @@ function Roster({ event }: { event: EventRoster }) {
       >
         <div className="actions muted event-when">
           {when(event.startsAt, event.timeZone)}
+          {OFFERS_LIVE && event.offers.sent > 0 && (
+            <span>
+              Offers: {event.offers.sent} sent, {event.offers.reserved}{" "}
+              reserved, {event.offers.open} open
+            </span>
+          )}
           {event.status === "cancelled" && (
             <Badge tone="error">Cancelled</Badge>
           )}

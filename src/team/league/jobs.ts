@@ -1,0 +1,691 @@
+import { Temporal } from "@js-temporal/polyfill";
+import type { Core } from "../../core/module";
+import { InputError } from "../../errors";
+import type { Who } from "../games";
+import { type FeedStatus, type LeagueFeed, leagueDay } from "./feed";
+import { khlProvider, parseTicker } from "./khl";
+import type {
+  FeedRequest,
+  FeedResponse,
+  JobKind,
+  LeagueProvider,
+  Scope,
+  SyncBatch,
+} from "./provider";
+import {
+  type ApplyResult,
+  applyBatch,
+  type JobPayload,
+  jobPage,
+  type PlanGate,
+  planJobs,
+} from "./sync";
+import { uploadProvider } from "./upload";
+
+/** Running the planned league jobs (design 5.3, 5.5): send what is due through `LeagueFeed`, apply what it delivers, Sync Now and uploads. */
+
+/** The Workshop's way to `LeagueFeed`; absent where a hook runs without it. */
+export type LeaguePort = {
+  guildId: string;
+  /** `LEAGUE_FETCH`, the global kill switch. */
+  fetch: string;
+  feed(
+    provider: string,
+  ): Pick<LeagueFeed, "request" | "reserve" | "scope" | "status">;
+};
+
+type JobRow = {
+  id: string;
+  team_id: string | null;
+  kind: string;
+  payload: string;
+  due_at: number;
+  cls: number;
+  state: string;
+  request_key: string | null;
+  attempts: number;
+};
+/** What the last tick learned from the feed, for the league hook and wake(), which cannot ask. */
+type PlanState = PlanGate & { day: string };
+
+const MINUTE = 60;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+const FAILED_AFTER = 5;
+const RETRY_BASE = 5 * MINUTE;
+const RETRY_CAP = 6 * HOUR;
+/** A request the feed has not answered in this long is asked for again; the feed keeps one per page, so this never adds a fetch. */
+const RE_REQUEST = HOUR;
+const PRUNE_AFTER = 30 * DAY;
+const DISPATCH_BATCH = 20;
+const SYNC_COOLDOWN = 15 * MINUTE;
+const SYNC_PER_DAY = 6;
+const UPLOAD_GAMES = 500;
+const UPLOAD_PLAYERS = 100;
+const SCOPES: Scope[] = ["off", "schedule", "full"];
+const PROVIDERS: Record<string, LeagueProvider> = { khl: khlProvider };
+const PLAN_KEY = "league-plan";
+const RESERVE_KEY = "league-reserve";
+const REPLAN_KEY = "league-replan";
+const syncKey = (teamId: string) => `league-sync-now:${teamId}`;
+
+export const SYNC_PAUSED = "League sync paused for today. Resumes at 12:00 AM";
+
+const seconds = () => Math.floor(Date.now() / 1000);
+const payloadOf = (row: JobRow) => JSON.parse(row.payload) as JobPayload;
+const lower = (a: Scope, b: Scope) =>
+  SCOPES[Math.min(SCOPES.indexOf(a), SCOPES.indexOf(b))] as Scope;
+
+/** The lower of the server's `settings.team.fetchScope` (default full) and `LEAGUE_FETCH` (5.1). */
+export function effectiveScope(core: Core, fetch: string): Scope {
+  const global = (SCOPES as string[]).includes(fetch)
+    ? (fetch as Scope)
+    : "off";
+  const stored = core.storage.kv.get<{ team?: { fetchScope?: string } }>(
+    "settings",
+  )?.team?.fetchScope;
+  const own = (SCOPES as string[]).includes(stored ?? "")
+    ? (stored as Scope)
+    : "full";
+  return lower(own, global);
+}
+
+const planState = (core: Core) => core.storage.kv.get<PlanState>(PLAN_KEY);
+
+function log(
+  core: Core,
+  row: JobRow,
+  outcome: string,
+  detail: Record<string, unknown>,
+  now: number,
+) {
+  core.storage.sql.exec(
+    "INSERT INTO league_sync_log (job_id, team_id, kind, outcome, detail, at) VALUES (?, ?, ?, ?, ?, ?)",
+    row.id,
+    row.team_id,
+    row.kind,
+    outcome,
+    JSON.stringify(detail),
+    now,
+  );
+  core.storage.sql.exec(
+    "DELETE FROM league_sync_log WHERE id <= (SELECT id FROM league_sync_log ORDER BY id DESC LIMIT 1 OFFSET 500)",
+  );
+}
+
+/** Settles a job that may not be sent: outside the scope, disallowed by robots.txt or shed by the budget. Never a failure. */
+function skip(core: Core, row: JobRow, reason: string, now: number) {
+  core.storage.sql.exec(
+    "UPDATE league_jobs SET state = 'skipped', last_error = ?, updated_at = ? WHERE id = ?",
+    reason,
+    now,
+    row.id,
+  );
+  log(core, row, "skipped", { reason }, now);
+}
+
+/** Consecutive failures of one team, season and page, shared by that page's jobs from day to day (5.5), so a page that fails for good is not tried five times again by every new job. */
+const streakKey = (row: JobRow) => {
+  const payload = payloadOf(row);
+  return `league-fail:${row.team_id}:${payload.seasonRef}:${jobPage(row.kind, payload)}`;
+};
+const streakOf = (core: Core, row: JobRow) =>
+  core.storage.kv.get<number>(streakKey(row)) ?? 0;
+
+/** Attempts +1 and `due_at = now + min(6 h, 5 min × 2^attempts)`; the fifth failure in a row is final until Sync Now. */
+function fail(core: Core, row: JobRow, error: string, now: number) {
+  const attempts = streakOf(core, row) + 1;
+  core.storage.kv.put(streakKey(row), attempts);
+  const failed = attempts >= FAILED_AFTER;
+  core.storage.sql.exec(
+    "UPDATE league_jobs SET state = ?, attempts = ?, last_error = ?, request_key = NULL, due_at = ?, updated_at = ? WHERE id = ?",
+    failed ? "failed" : "due",
+    attempts,
+    error,
+    failed
+      ? row.due_at
+      : now + Math.min(RETRY_CAP, RETRY_BASE * 2 ** (attempts - 1)),
+    now,
+    row.id,
+  );
+  log(core, row, failed ? "failed" : "retry", { error, attempts }, now);
+}
+
+/** The one request a job sends: the provider's plan for it, narrowed to the job's page. */
+function requestFor(row: JobRow, scope: Scope): FeedRequest | null {
+  const payload = payloadOf(row);
+  const provider = PROVIDERS[payload.provider];
+  if (!provider || row.kind === "upload") return null;
+  const page = jobPage(row.kind, payload);
+  return (
+    provider
+      .plan(
+        {
+          kind: row.kind as JobKind,
+          seasonRef: payload.seasonRef,
+          leagueTeamRef: payload.leagueTeamRef,
+        },
+        { scope },
+      )
+      .find((request) => request.page === page) ?? null
+  );
+}
+
+function parse(row: JobRow, response: FeedResponse): SyncBatch {
+  const payload = payloadOf(row);
+  if (jobPage(row.kind, payload) === "ticker")
+    return parseTicker(response.body, { seasonRef: "" });
+  const provider = PROVIDERS[payload.provider] ?? khlProvider;
+  return provider.parse(
+    {
+      kind: row.kind === "roster" ? "roster" : "schedule-check",
+      seasonRef: payload.seasonRef,
+      leagueTeamRef: payload.leagueTeamRef,
+    },
+    [response],
+    { seasonRef: payload.seasonRef, leagueTeamRef: payload.leagueTeamRef },
+  );
+}
+
+/**
+ * The league hook: one response for every job of this server waiting on that
+ * page. A job applies it only while it is `waiting` with that request key, so
+ * a duplicate or late delivery is a no-op; the next jobs are planned in the
+ * same transaction.
+ */
+export function leagueJobResponse(
+  core: Core,
+  jobId: string,
+  response: FeedResponse,
+  now = seconds(),
+): void {
+  const sql = core.storage.sql;
+  const rows = sql
+    .exec<JobRow>(
+      "SELECT * FROM league_jobs WHERE state = 'waiting' AND request_key = ? ORDER BY id = ? DESC, id",
+      response.key,
+      jobId,
+    )
+    .toArray();
+  for (const row of rows) {
+    if (response.refused || response.status === 0) {
+      skip(core, row, response.refused ?? "not sent", now);
+      continue;
+    }
+    if (response.status !== 200) {
+      fail(core, row, `status ${response.status}`, now);
+      continue;
+    }
+    const payload = payloadOf(row);
+    const job = {
+      kind: row.kind as JobKind,
+      seasonRef: payload.seasonRef,
+      leagueTeamRef: payload.leagueTeamRef,
+      provider: payload.provider,
+      leagueRef: payload.leagueRef,
+    };
+    try {
+      const batch = parse(row, response);
+      if (!batch.coverage.complete) {
+        // What parsed still applies (an incomplete batch never counts a miss); the job retries.
+        applyBatch(core, job, batch, now);
+        fail(core, row, batch.warnings[0] ?? "incomplete", now);
+        continue;
+      }
+      applyBatch(core, { ...job, id: row.id }, batch, now);
+      core.storage.kv.delete(streakKey(row));
+    } catch (error) {
+      // A response that cannot be applied counts like a failed fetch: backoff, then failed.
+      fail(
+        core,
+        row,
+        error instanceof Error ? error.message : String(error),
+        now,
+      );
+    }
+  }
+  const state = planState(core);
+  if (rows.length && state) planJobs(core, now, state);
+}
+
+/** When the alarm must run for league work: the next due job, the next re-request, a new link or upload, and league midnight for the day's reserve. */
+export function leagueWake(core: Core, nowMs = Date.now()): number[] {
+  const sql = core.storage.sql;
+  const state = planState(core);
+  // Only a link whose provider is known is ever planned, so only it may wake the alarm.
+  const known = Object.keys(PROVIDERS);
+  const inKnown = `provider IN (${known.map(() => "?").join(",")})`;
+  const linked =
+    sql
+      .exec(
+        `SELECT 1 FROM team_league_links WHERE conflict IS NULL AND ${inKnown} LIMIT 1`,
+        ...known,
+      )
+      .toArray().length > 0;
+  if (state?.scope === "off") return linked ? [leagueDay(nowMs).endsAt] : [];
+  const times: number[] = [];
+  const { due } = sql
+    .exec<{ due: number | null }>(
+      "SELECT MIN(due_at) AS due FROM league_jobs WHERE state = 'due'",
+    )
+    .one();
+  if (due !== null) times.push(due * 1000);
+  const { waiting } = sql
+    .exec<{ waiting: number | null }>(
+      "SELECT MIN(updated_at) AS waiting FROM league_jobs WHERE state = 'waiting'",
+    )
+    .one();
+  if (waiting !== null) times.push((waiting + RE_REQUEST) * 1000);
+  if (linked) {
+    times.push(leagueDay(nowMs).endsAt);
+    if (core.storage.kv.get(REPLAN_KEY) !== undefined) times.push(nowMs);
+    // A link with no import planned yet: planning has not seen it.
+    else if (
+      !state ||
+      (!state.disallowed.includes("schedule") &&
+        sql
+          .exec(
+            `SELECT 1 FROM team_league_links l WHERE conflict IS NULL AND ${inKnown} AND NOT EXISTS (SELECT 1 FROM league_jobs j WHERE j.id = 'season-import:' || l.team_id || ':' || l.season_ref || ':' || l.confirmed_at) LIMIT 1`,
+            ...known,
+          )
+          .toArray().length > 0)
+    )
+      times.push(nowMs);
+  }
+  return times;
+}
+
+/** Sends one due job's request; it is `waiting` before the feed is asked, so an answer that comes back at once finds it. */
+async function dispatch(
+  core: Core,
+  league: LeaguePort,
+  row: JobRow,
+  scope: Scope,
+  disallowed: readonly string[],
+  now: number,
+) {
+  const sql = core.storage.sql;
+  const request = requestFor(row, scope);
+  if (streakOf(core, row) >= FAILED_AFTER) {
+    // The page already failed five times in a row: a new job for it is not sent until Sync Now.
+    core.storage.transactionSync(() => {
+      sql.exec(
+        "UPDATE league_jobs SET state = 'failed', attempts = ?, last_error = ?, request_key = NULL, updated_at = ? WHERE id = ?",
+        FAILED_AFTER,
+        "failed earlier",
+        now,
+        row.id,
+      );
+      log(core, row, "failed", { error: "failed earlier" }, now);
+    });
+    return;
+  }
+  if (!request || disallowed.includes(request.page)) {
+    core.storage.transactionSync(() =>
+      skip(core, row, request ? "disallowed" : "scope", now),
+    );
+    return;
+  }
+  const claimed = core.storage.transactionSync(
+    () =>
+      sql.exec(
+        "UPDATE league_jobs SET state = 'waiting', request_key = ?, updated_at = ? WHERE id = ? AND state = ?",
+        request.key,
+        now,
+        row.id,
+        row.state,
+      ).rowsWritten > 0,
+  );
+  if (!claimed) return;
+  const payload = payloadOf(row);
+  try {
+    await league.feed(payload.provider).request(
+      league.guildId,
+      row.id,
+      {
+        ...request,
+        cls: row.cls as 0 | 1 | 2 | 3 | 4 | 5,
+        ...(payload.syncNow ? { bypassTtl: true } : {}),
+      },
+      scope,
+    );
+  } catch (error) {
+    core.storage.transactionSync(() => {
+      const current = sql
+        .exec<JobRow>(
+          "SELECT * FROM league_jobs WHERE id = ? AND state = 'waiting'",
+          row.id,
+        )
+        .toArray()[0];
+      if (current)
+        fail(
+          core,
+          current,
+          error instanceof Error ? error.message : String(error),
+          now,
+        );
+    });
+  }
+}
+
+/** The protected requests still planned today that are charged to this server (5.1 rule 8): due checks and result CSVs, and one CSV for each of today's games whose results have not reached it. */
+export function leagueReserve(core: Core, now: number): number {
+  const sql = core.storage.sql;
+  const { endsAt } = leagueDay(now * 1000);
+  const end = endsAt / 1000;
+  const planned = sql
+    .exec<JobRow>(
+      "SELECT * FROM league_jobs WHERE state IN ('due','waiting') AND cls = 5 AND due_at < ?",
+      end,
+    )
+    .toArray()
+    .filter((row) => jobPage(row.kind, payloadOf(row)) !== "ticker").length;
+  const { games } = sql
+    .exec<{ games: number }>(
+      "SELECT COUNT(*) AS games FROM games g WHERE g.provider IS NOT NULL AND g.status = 'scheduled' AND g.archived_at IS NULL AND g.ends_at < ? AND g.ends_at >= ? AND EXISTS (SELECT 1 FROM team_league_links l WHERE l.team_id = g.team_id AND l.provider = g.provider AND l.league_ref = g.league_ref AND l.season_ref = g.season_ref AND l.conflict IS NULL AND l.sync = 'auto') AND NOT EXISTS (SELECT 1 FROM league_jobs j WHERE j.id = 'results:' || g.id || ':' || g.ends_at || ':csv')",
+      end,
+      now - 3 * HOUR,
+    )
+    .one();
+  return planned + games;
+}
+
+/** The team tick's league work: prune, plan, send what is due, ask again for what the feed has not answered, and report the day's reserve. */
+export async function runLeagueJobs(core: Core, nowMs = Date.now()) {
+  const league = core.league;
+  if (!league) return;
+  const sql = core.storage.sql;
+  const now = Math.floor(nowMs / 1000);
+  // The import and roster of a link confirmation stay: their ids would be planned again.
+  sql.exec(
+    "DELETE FROM league_jobs WHERE state IN ('done','skipped','failed') AND updated_at < ? AND NOT (id GLOB 'season-import:*' OR (id GLOB 'roster:*' AND id NOT GLOB 'roster:*:w*'))",
+    now - PRUNE_AFTER,
+  );
+  core.storage.kv.delete(REPLAN_KEY);
+  const providers = sql
+    .exec<{ provider: string }>(
+      "SELECT DISTINCT provider FROM team_league_links WHERE conflict IS NULL",
+    )
+    .toArray()
+    .map((row) => row.provider)
+    .filter((provider) => PROVIDERS[provider]);
+  const scope = effectiveScope(core, league.fetch);
+  const previous = planState(core);
+  const { day } = leagueDay(nowMs);
+  if (!providers.length || scope === "off") {
+    if (previous?.scope !== scope && previous)
+      for (const provider of Object.keys(PROVIDERS))
+        await league.feed(provider).scope(league.guildId, scope);
+    core.storage.kv.put(PLAN_KEY, {
+      scope,
+      disallowed: previous?.disallowed ?? [],
+      day,
+    } satisfies PlanState);
+    return;
+  }
+  const disallowed = new Set<FeedStatus["disallowed"][number]>();
+  let paused = false;
+  for (const provider of providers) {
+    const status = await league.feed(provider).status(league.guildId);
+    paused ||= status.paused;
+    for (const kind of status.disallowed) disallowed.add(kind);
+  }
+  const gate: PlanState = { scope, disallowed: [...disallowed], day };
+  if (previous && previous.scope !== scope)
+    for (const provider of providers)
+      await league.feed(provider).scope(league.guildId, scope);
+  core.storage.transactionSync(() => {
+    core.storage.kv.put(PLAN_KEY, gate);
+    planJobs(core, now, gate);
+  });
+  for (const row of sql
+    .exec<JobRow>(
+      "SELECT * FROM league_jobs WHERE state = 'due' AND due_at <= ? ORDER BY cls DESC, due_at, id LIMIT ?",
+      now,
+      DISPATCH_BATCH,
+    )
+    .toArray())
+    await dispatch(core, league, row, scope, gate.disallowed, now);
+  // The feed has not answered in an hour: that is an attempt, with the backoff of a failed fetch, never a free re-send.
+  for (const row of paused
+    ? []
+    : sql
+        .exec<JobRow>(
+          "SELECT * FROM league_jobs WHERE state = 'waiting' AND updated_at <= ? ORDER BY updated_at LIMIT ?",
+          now - RE_REQUEST,
+          DISPATCH_BATCH,
+        )
+        .toArray())
+    core.storage.transactionSync(() => {
+      const current = sql
+        .exec<JobRow>(
+          "SELECT * FROM league_jobs WHERE id = ? AND state = 'waiting' AND request_key IS ?",
+          row.id,
+          row.request_key,
+        )
+        .toArray()[0];
+      if (current) fail(core, current, "no answer", now);
+    });
+  const count = leagueReserve(core, now);
+  const reported = `${day}:${count}`;
+  if (core.storage.kv.get(RESERVE_KEY) !== reported) {
+    for (const provider of providers)
+      await league.feed(provider).reserve(league.guildId, day, count);
+    core.storage.kv.put(RESERVE_KEY, reported);
+  }
+}
+
+type SyncState = { day: string; count: number; at: number };
+type LinkRow = {
+  provider: string;
+  league_ref: string;
+  season_ref: string;
+  league_team_ref: string;
+};
+
+/** The team's league link, the latest confirmed one when it has several seasons. */
+function linkOf(core: Core, teamId: string, season?: string): LinkRow | null {
+  return (
+    core.storage.sql
+      .exec<LinkRow>(
+        `SELECT provider, league_ref, season_ref, league_team_ref FROM team_league_links WHERE team_id = ? AND conflict IS NULL${season ? " AND season_ref = ?" : ""} ORDER BY confirmed_at DESC LIMIT 1`,
+        teamId,
+        ...(season ? [season] : []),
+      )
+      .toArray()[0] ?? null
+  );
+}
+
+/** Sync Now asks the feed for the day's counts before its transaction. */
+export async function syncNowStatus(
+  core: Core,
+  teamId: string,
+): Promise<FeedStatus | null> {
+  const link = linkOf(core, teamId);
+  if (!core.league || !link || !PROVIDERS[link.provider]) return null;
+  return core.league.feed(link.provider).status(core.league.guildId);
+}
+
+const clock = (ms: number, timeZone: string) => {
+  const time =
+    Temporal.Instant.fromEpochMilliseconds(ms).toZonedDateTimeISO(timeZone);
+  return `${time.hour % 12 || 12}:${String(time.minute).padStart(2, "0")}`;
+};
+
+/**
+ * Sync Now for one team (5.5): its schedule check and the ticker, and at
+ * full scope its roster, past the page TTL. A 15-minute cooldown, at most 6
+ * a day, and refused when its requests do not fit in what is left of the
+ * server's budget.
+ */
+export function syncNow(
+  core: Core,
+  who: Who,
+  teamId: string,
+  status: FeedStatus | null,
+  timeZone: string,
+  nowMs = Date.now(),
+): { syncedAt: number } {
+  if (
+    !who.access.manager &&
+    who.rank(teamId) !== "captain" &&
+    who.rank(teamId) !== "alternate"
+  )
+    throw new InputError(
+      "Only a Captain, an Alternate or a manager can sync this team.",
+    );
+  const link = linkOf(core, teamId);
+  if (!link) throw new InputError("Link this team to a league season first.");
+  const scope = effectiveScope(core, core.league?.fetch ?? "off");
+  if (scope === "off" || !status) throw new InputError("League sync is off.");
+  const { day } = leagueDay(nowMs);
+  const stored = core.storage.kv.get<SyncState>(syncKey(teamId));
+  const today = stored?.day === day ? stored : { day, count: 0, at: 0 };
+  if (stored && nowMs - stored.at < SYNC_COOLDOWN * 1000)
+    throw new InputError(
+      `Synced at ${clock(stored.at, timeZone)}. Try again after ${clock(stored.at + SYNC_COOLDOWN * 1000, timeZone)}.`,
+    );
+  if (today.count >= SYNC_PER_DAY)
+    throw new InputError(
+      `Synced ${SYNC_PER_DAY} times today. Try again tomorrow.`,
+    );
+  const disallowed = new Set<string>(status.disallowed);
+  const kinds = (
+    [
+      ["schedule-check", "csv", "schedule"],
+      ["results", "ticker", "ticker"],
+      ["roster", "csv", "roster"],
+    ] as const
+  ).filter(
+    ([, , page]) =>
+      (page !== "roster" || scope === "full") && !disallowed.has(page),
+  );
+  // The ticker is league-wide: it counts toward the global ceiling, not the server's budget.
+  const charged = kinds.filter(([, , page]) => page !== "ticker").length;
+  const left =
+    status.server.budget - status.server.sent - status.server.reserve;
+  // Every request counts toward the global ceiling, the ticker too.
+  const globalLeft = status.all.budget - status.all.sent - status.all.reserve;
+  if (status.paused || left < charged || globalLeft < kinds.length)
+    throw new InputError(SYNC_PAUSED);
+  const now = Math.floor(nowMs / 1000);
+  const base: JobPayload = {
+    provider: link.provider,
+    leagueRef: link.league_ref,
+    seasonRef: link.season_ref,
+    leagueTeamRef: link.league_team_ref,
+    syncNow: true,
+  };
+  for (const [kind, step, page] of kinds)
+    core.storage.sql.exec(
+      "INSERT OR IGNORE INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, requested_by, updated_at) VALUES (?, ?, ?, ?, ?, 5, 'due', ?, ?)",
+      `sync:${teamId}:${link.season_ref}:${nowMs}:${page}`,
+      teamId,
+      kind,
+      JSON.stringify(kind === "results" ? { ...base, step } : base),
+      now,
+      who.actorId,
+      now,
+    );
+  // Sync Now is also the person's Retry: a failed job of this season, or from the last week, runs again.
+  core.storage.sql.exec(
+    "UPDATE league_jobs SET state = 'due', attempts = 0, due_at = ?, updated_at = ? WHERE team_id = ? AND state = 'failed' AND (json_extract(payload, '$.seasonRef') = ? OR updated_at >= ?)",
+    now,
+    now,
+    teamId,
+    link.season_ref,
+    now - 7 * DAY,
+  );
+  for (const key of core.storage.kv.list({ prefix: `league-fail:${teamId}:` }))
+    core.storage.kv.delete(key[0]);
+  core.storage.kv.put(syncKey(teamId), {
+    day,
+    count: today.count + 1,
+    at: nowMs,
+  } satisfies SyncState);
+  return { syncedAt: nowMs };
+}
+
+export type UploadKind = "schedule" | "roster";
+
+/**
+ * Applies an uploaded schedule (the KHL export or the schedule template) or
+ * roster template to a linked team, through the same parser and apply
+ * engine as a fetched page (5.8: the league's version replaces it later).
+ */
+export function uploadFile(
+  core: Core,
+  who: Who,
+  payload: Record<string, unknown>,
+  nowMs = Date.now(),
+): Omit<ApplyResult, "applied"> & { complete: boolean } {
+  if (!who.access.manager) throw new InputError("Only a manager can upload.");
+  const teamId = String(payload.teamId ?? "");
+  const kind = payload.kind;
+  if (kind !== "schedule" && kind !== "roster")
+    throw new InputError("Choose a schedule or a roster.");
+  const text = typeof payload.text === "string" ? payload.text : "";
+  if (!text.trim()) throw new InputError("Choose a file.", "file");
+  const team = core.storage.sql
+    .exec<{ name: string }>("SELECT name FROM teams WHERE id = ?", teamId)
+    .toArray()[0];
+  if (!team) throw new InputError("Team not found.");
+  const season =
+    typeof payload.season === "string" && payload.season
+      ? payload.season
+      : undefined;
+  const link = linkOf(core, teamId, season);
+  if (!link) throw new InputError("Link this team to a league season first.");
+  const now = Math.floor(nowMs / 1000);
+  const batch = uploadProvider.parse(
+    { kind: "upload", seasonRef: link.season_ref },
+    [
+      {
+        key: "upload",
+        status: 200,
+        body: text,
+        fetchedAt: nowMs,
+        fromCache: false,
+      },
+    ],
+    {
+      seasonRef: link.season_ref,
+      leagueTeamRef: link.league_team_ref,
+      teamName: team.name,
+    },
+  );
+  const fits =
+    kind === "schedule"
+      ? Array.isArray(batch.games)
+      : Array.isArray(batch.roster);
+  if (
+    (batch.games?.length ?? 0) > UPLOAD_GAMES ||
+    (batch.roster?.length ?? 0) > UPLOAD_PLAYERS
+  )
+    throw new InputError("That file has too many rows.", "file");
+  if (!fits || batch.sheet)
+    throw new InputError(
+      kind === "schedule"
+        ? "That file isn't a schedule."
+        : "That file isn't a roster.",
+      "file",
+    );
+  const { applied: _applied, ...result } = applyBatch(
+    core,
+    {
+      kind: "upload",
+      seasonRef: link.season_ref,
+      leagueTeamRef: link.league_team_ref,
+      provider: link.provider,
+      leagueRef: link.league_ref,
+    },
+    batch,
+    now,
+  );
+  core.storage.kv.put(REPLAN_KEY, now);
+  return {
+    ...result,
+    warnings: [...batch.warnings, ...result.warnings],
+    complete: batch.coverage.complete,
+  };
+}

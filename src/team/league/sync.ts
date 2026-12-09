@@ -4,8 +4,11 @@ import { InputError } from "../../errors";
 import type { GameRow, Who } from "../games";
 import { gameSettings } from "../settings";
 import type {
+  JobKind,
   LeagueGameRecord,
   LeagueRosterRecord,
+  PageKind,
+  Scope,
   Side,
   SyncBatch,
   SyncJob,
@@ -73,12 +76,14 @@ type Detail = {
   [extra: string]: unknown;
 };
 
-type Run = {
+export type Run = {
   sql: Sql;
   provider: string;
   league: string;
   now: number;
   result: ApplyResult;
+  /** An uploaded file, which never removes what the league published. */
+  upload?: boolean;
 };
 
 const same = (a: unknown, b: unknown) =>
@@ -251,7 +256,7 @@ function change(
 
 // Review rows (design 3.3, 5.8).
 
-type Held = {
+export type Held = {
   kind: ReviewKind;
   subject: string;
   field?: string;
@@ -261,7 +266,12 @@ type Held = {
   extra?: Record<string, unknown>;
 };
 
-const openRow = (sql: Sql, kind: string, subject: string, field: string) =>
+export const openRow = (
+  sql: Sql,
+  kind: string,
+  subject: string,
+  field: string,
+) =>
   sql
     .exec<ReviewRow>(
       "SELECT * FROM league_review WHERE kind = ? AND subject = ? AND field = ? AND decision IS NULL",
@@ -271,7 +281,7 @@ const openRow = (sql: Sql, kind: string, subject: string, field: string) =>
     )
     .toArray()[0];
 
-function closeRow(run: Run, row: ReviewRow) {
+export function closeRow(run: Run, row: ReviewRow) {
   run.sql.exec(
     "UPDATE league_review SET decision = 'closed', decided_by = 'league', decided_at = ?, updated_at = ? WHERE id = ?",
     run.now,
@@ -286,7 +296,7 @@ function closeRow(run: Run, row: ReviewRow) {
  * raised again ("kept"); otherwise the one open row is created or updated in
  * place ("held").
  */
-function review(
+export function review(
   run: Run,
   held: Held,
   league: unknown,
@@ -474,7 +484,13 @@ function applyRoster(run: Run, batch: SyncBatch, season: string) {
       );
   }
   const teamRef = batch.coverage.team;
-  if (!batch.coverage.complete || !teamRef || !season || !records.length)
+  if (
+    run.upload ||
+    !batch.coverage.complete ||
+    !teamRef ||
+    !season ||
+    !records.length
+  )
     return;
   const present = new Set(records.map((record) => record.playerRef));
   const team = linkedTeam(run, season, teamRef);
@@ -882,6 +898,58 @@ function addLeagueGame(
     );
 }
 
+/** A template row has no league reference of its own; the upload invents one, which is never stored. */
+const synthetic = (ref: string) => ref.startsWith("upload:");
+
+/** An uploaded game is a manual game the league's own data adopts later (5.8); it never touches or duplicates a game that is already there. */
+function addUploadedGame(
+  run: Run,
+  teamId: string,
+  record: LeagueGameRecord,
+  side: Side,
+  season: string,
+) {
+  const values = valuesFor(run, record, side, season);
+  if (!values) return;
+  const present = run.sql
+    .exec<GameRow>(
+      "SELECT * FROM games WHERE team_id = ? AND local_date = ? AND status IN ('scheduled','postponed') AND archived_at IS NULL",
+      teamId,
+      values.local_date,
+    )
+    .toArray()
+    .some(
+      (game) =>
+        Math.abs(game.starts_at - values.starts_at) <= ADOPT_SECONDS &&
+        (game.opponent === "" ||
+          normalizeName(game.opponent) === normalizeName(values.opponent)),
+    );
+  if (present) return;
+  const id = crypto.randomUUID();
+  const minutes = gameSettings(run.sql, teamId).game_minutes ?? DEFAULT_MINUTES;
+  run.sql.exec(
+    `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, time_issue, rink, opponent,
+       opponent_team_id, home, kind, source, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual', ?, ?)`,
+    id,
+    teamId,
+    values.starts_at,
+    values.starts_at + minutes * 60,
+    LEAGUE_ZONE,
+    values.local_date,
+    values.local_time,
+    values.time_issue,
+    values.rink,
+    values.opponent,
+    values.opponent_team_id,
+    values.home,
+    values.kind,
+    run.now,
+    run.now,
+  );
+  run.result.inserted.push(id);
+}
+
 function applyGames(run: Run, batch: SyncBatch, season: string) {
   for (const record of batch.games ?? []) {
     const recordSeason = record.seasonRef || season;
@@ -918,6 +986,10 @@ function applyGames(run: Run, batch: SyncBatch, season: string) {
           teamId,
         )
         .toArray()[0];
+      if (synthetic(record.gameRef)) {
+        addUploadedGame(run, teamId, record, side, recordSeason);
+        continue;
+      }
       if (row) applyToRow(run, row, record, recordSeason, false);
       else addLeagueGame(run, teamId, record, side, recordSeason);
     }
@@ -927,6 +999,8 @@ function applyGames(run: Run, batch: SyncBatch, season: string) {
 /** Step 5: a future game absent from a complete batch counts a miss; two in a row hold it, or cancel it before the season starts (7.5). */
 function countMisses(run: Run, batch: SyncBatch, season: string) {
   if (!batch.coverage.complete || !season || !batch.games) return;
+  // A template lists what a person typed, not what the league published: it proves no game missing.
+  if (batch.games.some((game) => synthetic(game.gameRef))) return;
   const present = new Set(batch.games.map((game) => game.gameRef));
   const teamRef = batch.coverage.team;
   const teams = teamRef
@@ -1083,6 +1157,7 @@ export function applyBatch(
       league: job.leagueRef,
       now,
       result,
+      upload: job.kind === "upload",
     };
     const season = batch.coverage.season || job.seasonRef || "";
     applySeasons(run, batch, season);
@@ -1279,6 +1354,9 @@ export function decideReview(
     .exec<ReviewRow>("SELECT * FROM league_review WHERE id = ?", id)
     .toArray()[0];
   if (!row) throw new InputError("Change not found.");
+  // Suspension rows are decided with the suspension (`susp-review`, design 18.6).
+  if (row.kind === "suspension")
+    throw new InputError("That change can't be decided here.");
   allowDecision(who, row, row.team_id);
   if (row.decision) throw new InputError("Already decided.");
   const detail = JSON.parse(row.detail) as Detail;
@@ -1370,4 +1448,300 @@ export function decideReview(
   return sql
     .exec<ReviewRow>("SELECT * FROM league_review WHERE id = ?", id)
     .toArray()[0] as ReviewRow;
+}
+
+// Planning (design 5.5). Times are seconds; league days and hours are league time.
+
+const MINUTE_S = 60;
+const HOUR_S = 60 * MINUTE_S;
+const DAY_S = 24 * HOUR_S;
+/** Pre-game checks and results are planned only for games inside this window, like posts (8.4). */
+export const JOB_HORIZON = 2 * DAY_S;
+/** The daily check keeps running while a game this recent has no final result. */
+const LATE_RESULT_DAYS = 14;
+/** The ticker after a game's scheduled end, until it shows the game final. */
+const TICKER_STEPS = [30 * MINUTE_S, 90 * MINUTE_S, 3 * HOUR_S] as const;
+const CORRECTION_AFTER = 48 * HOUR_S;
+const PRE_GAME = 6 * HOUR_S;
+const CHECK_HOUR = 6;
+
+/** What planning may use: the effective fetch scope and the page kinds robots.txt disallows. */
+export type PlanGate = { scope: Scope; disallowed: readonly PageKind[] };
+/** `league_jobs.payload`. */
+export type JobPayload = {
+  provider: string;
+  leagueRef: string;
+  seasonRef: string;
+  leagueTeamRef: string;
+  /** results: which request this step sends. */
+  step?: "ticker" | "csv";
+  gameId?: string;
+  /** Sync Now: the TTL is skipped; a copy under 10 minutes old serves it. */
+  syncNow?: true;
+};
+type LinkRow = {
+  team_id: string;
+  provider: string;
+  league_ref: string;
+  season_ref: string;
+  league_team_ref: string;
+  confirmed_at: number;
+  sync: "auto" | "manual";
+};
+type PlanGame = {
+  id: string;
+  starts_at: number;
+  ends_at: number;
+  status: GameRow["status"];
+};
+
+/** The page a job's request reads. */
+export function jobPage(kind: string, payload: JobPayload): PageKind {
+  if (kind === "roster") return "roster";
+  if (kind === "results" && payload.step === "ticker") return "ticker";
+  return "schedule";
+}
+
+/** The next instant after `now` at `hour`:00 league time, on `weekday` (1 Monday) when given. */
+export function nextLeagueTime(
+  now: number,
+  hour: number,
+  weekday?: number,
+): number {
+  let date = Temporal.Instant.fromEpochMilliseconds(now * 1000)
+    .toZonedDateTimeISO(LEAGUE_ZONE)
+    .toPlainDate();
+  for (;;) {
+    const at =
+      date.toZonedDateTime({
+        timeZone: LEAGUE_ZONE,
+        plainTime: Temporal.PlainTime.from({ hour }),
+      }).epochMilliseconds / 1000;
+    if (at > now && (weekday === undefined || date.dayOfWeek === weekday))
+      return at;
+    date = date.add({ days: 1 });
+  }
+}
+const leagueDate = (at: number) =>
+  Temporal.Instant.fromEpochMilliseconds(at * 1000)
+    .toZonedDateTimeISO(LEAGUE_ZONE)
+    .toPlainDate()
+    .toString();
+
+/**
+ * Plans the league jobs of every linked team-season, or of one team (design
+ * 5.5). Ids are derived from what they are for, so planning twice adds
+ * nothing and a job that already ran is never planned again. A job outside
+ * the scope or on a page robots.txt disallows is not planned, and a planned
+ * one that is no longer wanted is removed before it is due.
+ */
+export function planJobs(
+  core: Core,
+  now: number,
+  gate: PlanGate,
+  teamId?: string,
+): void {
+  if (gate.scope === "off") return;
+  const sql = core.storage.sql;
+  const may = (page: PageKind) =>
+    (page !== "roster" || gate.scope === "full") &&
+    !gate.disallowed.includes(page);
+  const links = sql
+    .exec<LinkRow>(
+      `SELECT team_id, provider, league_ref, season_ref, league_team_ref, confirmed_at, sync FROM team_league_links WHERE conflict IS NULL${teamId ? " AND team_id = ?" : ""}`,
+      ...(teamId ? [teamId] : []),
+    )
+    .toArray();
+  const wanted = new Set<string>();
+  const states = new Map<string, string>();
+  const stateOf = (id: string) => {
+    if (!states.has(id))
+      states.set(
+        id,
+        sql
+          .exec<{ state: string }>(
+            "SELECT state FROM league_jobs WHERE id = ?",
+            id,
+          )
+          .toArray()[0]?.state ?? "",
+      );
+    return states.get(id) ?? "";
+  };
+  // A failed ticker step also lets the chain, and the results CSV, go on.
+  const settled = (id: string) =>
+    ["done", "skipped", "failed"].includes(stateOf(id));
+  const today = Temporal.Instant.fromEpochMilliseconds(now * 1000)
+    .toZonedDateTimeISO(LEAGUE_ZONE)
+    .startOfDay().epochMilliseconds;
+  // A job skipped on an earlier day (budget, robots) that may be sent again today is retried (5.5).
+  const retry = (id: string) => {
+    sql.exec(
+      "UPDATE league_jobs SET state = 'due', due_at = ?, request_key = NULL, last_error = NULL, updated_at = ? WHERE id = ? AND state = 'skipped' AND updated_at < ?",
+      now,
+      now,
+      id,
+      today / 1000,
+    );
+    states.delete(id);
+  };
+  for (const link of links) {
+    const base: JobPayload = {
+      provider: link.provider,
+      leagueRef: link.league_ref,
+      seasonRef: link.season_ref,
+      leagueTeamRef: link.league_team_ref,
+    };
+    const add = (
+      id: string,
+      kind: JobKind,
+      due: number,
+      cls: number,
+      extra: Partial<JobPayload> = {},
+    ) => {
+      wanted.add(id);
+      sql.exec(
+        "INSERT OR IGNORE INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'due', ?)",
+        id,
+        link.team_id,
+        kind,
+        JSON.stringify({ ...base, ...extra }),
+        due,
+        cls,
+        now,
+      );
+      states.delete(id);
+    };
+    const key = `${link.team_id}:${link.season_ref}`;
+    // On confirming the link: the season at once, and its roster at full scope.
+    if (may("schedule")) {
+      retry(`season-import:${key}:${link.confirmed_at}`);
+      add(`season-import:${key}:${link.confirmed_at}`, "season-import", now, 5);
+    }
+    if (may("roster")) {
+      retry(`roster:${key}:${link.confirmed_at}`);
+      add(`roster:${key}:${link.confirmed_at}`, "roster", now, 3);
+    }
+    if (link.sync !== "auto") continue;
+    const games = sql
+      .exec<PlanGame>(
+        "SELECT id, starts_at, ends_at, status FROM games WHERE team_id = ? AND provider = ? AND league_ref = ? AND season_ref = ? AND archived_at IS NULL",
+        link.team_id,
+        link.provider,
+        link.league_ref,
+        link.season_ref,
+      )
+      .toArray();
+    const future = games.some(
+      (game) =>
+        game.starts_at > now &&
+        (game.status === "scheduled" || game.status === "postponed"),
+    );
+    const late = games.some(
+      (game) =>
+        game.status === "scheduled" &&
+        game.starts_at <= now &&
+        game.starts_at >= now - LATE_RESULT_DAYS * DAY_S,
+    );
+    if (may("schedule") && (future || late)) {
+      const at = nextLeagueTime(now, CHECK_HOUR);
+      add(
+        `schedule-check:${key}:d${leagueDate(at)}`,
+        "schedule-check",
+        at,
+        future ? 5 : 2,
+      );
+    }
+    if (may("roster") && future) {
+      const at = nextLeagueTime(now, CHECK_HOUR, 1);
+      add(`roster:${key}:w${leagueDate(at)}`, "roster", at, 3);
+    }
+    for (const game of games) {
+      if (
+        may("schedule") &&
+        game.status === "scheduled" &&
+        game.starts_at > now &&
+        game.starts_at <= now + JOB_HORIZON
+      ) {
+        const id = `schedule-check:${key}:pre:${game.id}:${game.starts_at}`;
+        // Inside the 6 hours already (a new or moved game): the apply that brought it is fresher.
+        if (game.starts_at - PRE_GAME >= now)
+          add(id, "schedule-check", game.starts_at - PRE_GAME, 5);
+        else wanted.add(id);
+      }
+      if (
+        (game.status !== "scheduled" && game.status !== "final") ||
+        game.ends_at < now - 3 * DAY_S ||
+        game.ends_at > now + JOB_HORIZON
+      )
+        continue;
+      const results = `results:${game.id}:${game.ends_at}`;
+      // An edit of a game that just ended starts a new chain only when no other chain ran in the last day.
+      if (
+        sql
+          .exec(
+            "SELECT 1 FROM league_jobs WHERE id LIKE ? AND id != ? AND state != 'due' AND updated_at >= ? LIMIT 1",
+            `results:${game.id}:%:t1`,
+            `${results}:t1`,
+            now - DAY_S,
+          )
+          .toArray().length
+      )
+        continue;
+      const ticker = TICKER_STEPS.map((_, i) => `${results}:t${i + 1}`);
+      if (may("ticker")) for (const id of ticker) wanted.add(id);
+      if (may("schedule"))
+        for (const id of [`${results}:csv`, `${results}:late`]) wanted.add(id);
+      if (
+        game.status === "scheduled" &&
+        game.ends_at >= now - DAY_S &&
+        may("ticker")
+      )
+        for (const [i, id] of ticker.entries()) {
+          if (!stateOf(id)) {
+            if (i === 0 || settled(ticker[i - 1] as string))
+              add(id, "results", game.ends_at + (TICKER_STEPS[i] ?? 0), 5, {
+                step: "ticker",
+                gameId: game.id,
+              });
+            break;
+          }
+          if (!settled(id)) break;
+        }
+      // The CSV once, when the ticker shows the game final or after its last attempt; then +48 h for corrections.
+      if (
+        may("schedule") &&
+        settled(ticker[0] as string) &&
+        (game.status === "final" || settled(ticker[2] as string))
+      ) {
+        add(`${results}:csv`, "results", now, 5, {
+          step: "csv",
+          gameId: game.id,
+        });
+        if (settled(`${results}:csv`))
+          add(
+            `${results}:late`,
+            "results",
+            game.ends_at + CORRECTION_AFTER,
+            2,
+            {
+              step: "csv",
+              gameId: game.id,
+            },
+          );
+      }
+    }
+  }
+  // A planned job no longer wanted (a moved game, a lower scope, a disallowed page) goes before it is due; retries and Sync Now stay.
+  const teams = new Set(links.map((link) => link.team_id));
+  for (const row of sql
+    .exec<{ id: string; team_id: string | null }>(
+      "SELECT id, team_id FROM league_jobs WHERE state = 'due' AND attempts = 0 AND due_at > ? AND id NOT LIKE 'sync:%'",
+      now,
+    )
+    .toArray())
+    if (
+      (teamId ? row.team_id === teamId : true) &&
+      (!row.team_id || !teams.has(row.team_id) || !wanted.has(row.id))
+    )
+      sql.exec("DELETE FROM league_jobs WHERE id = ?", row.id);
 }

@@ -1,0 +1,1559 @@
+import { Temporal } from "@js-temporal/polyfill";
+import { InputError } from "../errors";
+import type { Who } from "./games";
+import type { LeagueSuspensionRecord } from "./league/provider";
+import {
+  type ApplyResult,
+  closeRow,
+  type Held,
+  openRow,
+  type ReviewRow,
+  type Run,
+  review,
+} from "./league/sync";
+import { rankDetail } from "./ranks";
+import { boundSets, ruleValue } from "./rules/store";
+
+type Sql = Pick<SqlStorage, "exec">;
+
+/** One suspension (design 3.3, 18.6). */
+export type SuspensionRow = {
+  id: string;
+  person_id: string;
+  provider: string | null;
+  league_ref: string | null;
+  team_id: string | null;
+  source: "league" | "entered";
+  league_key: string | null;
+  state: "active" | "lifted" | "replaced";
+  on_date: string;
+  games: number | null;
+  open_ended: 0 | 1;
+  edited: string;
+  note: string;
+  appeal_sent_on: string | null;
+  lift_reason: "league" | "appeal" | "other" | null;
+  lifted_at: number | null;
+  replaced_by: string | null;
+  entered_by: string;
+  created_at: number;
+  updated_by: string | null;
+  updated_at: number | null;
+  version: number;
+};
+/** One row of the league's suspensions page that concerns this server. */
+export type LeagueSuspensionRow = {
+  provider: string;
+  league_ref: string;
+  league_key: string;
+  player_ref: string;
+  league_team_ref: string;
+  season_ref: string;
+  on_date: string;
+  division: string;
+  games: number;
+  first_seen: number;
+  last_seen: number;
+  missing_at: number | null;
+};
+export type SuspensionChange = {
+  kind:
+    | "created"
+    | "edited"
+    | "league"
+    | "lifted"
+    | "restored"
+    | "replaced"
+    | "appeal"
+    | "marked";
+  suspension: SuspensionRow;
+  before: SuspensionRow | null;
+  actorId: string;
+  /** Set for a served-game mark. */
+  gameId?: string;
+};
+type Listener = (sql: Sql, change: SuspensionChange) => void;
+
+const listeners: Listener[] = [];
+/**
+ * Called inside the transaction of every suspension write, once per write, so
+ * a listener's own writes commit or roll back with it. Returns the undo.
+ */
+export function onSuspensionChanged(listener: Listener): () => void {
+  listeners.push(listener);
+  return () => {
+    const at = listeners.indexOf(listener);
+    if (at !== -1) listeners.splice(at, 1);
+  };
+}
+function emit(sql: Sql, change: SuspensionChange) {
+  for (const listener of [...listeners]) listener(sql, change);
+}
+
+const KIND = "suspension";
+const PAIR_DAYS = 7;
+const ENTRY_DAYS = 14;
+const APPEAL_ENTRY_DAYS = 7;
+const NOTE_LENGTH = 60;
+const LIFT_REASONS = ["league", "appeal", "other"] as const;
+const MARK_STATES = ["served", "not-served", "league-decides"] as const;
+const NO_RANKS = { captainRoleId: "", alternateRoleId: "" };
+
+const subjectOf = (key: string) => `row:${key}`;
+const edits = (row: SuspensionRow) => JSON.parse(row.edited) as string[];
+const plain = (date: string) => Temporal.PlainDate.from(date);
+const apart = (a: string, b: string) =>
+  Math.abs(plain(a).until(plain(b), { largestUnit: "days" }).days);
+const todayIn = (now: number, zone: string) =>
+  Temporal.Instant.fromEpochMilliseconds(now * 1000)
+    .toZonedDateTimeISO(zone)
+    .toPlainDate();
+
+const suspension = (sql: Sql, id: string) =>
+  sql
+    .exec<SuspensionRow>("SELECT * FROM suspensions WHERE id = ?", id)
+    .toArray()[0];
+const leagueSuspension = (
+  sql: Sql,
+  provider: string,
+  league: string,
+  key: string,
+) =>
+  sql
+    .exec<SuspensionRow>(
+      "SELECT * FROM suspensions WHERE provider = ? AND league_ref = ? AND league_key = ?",
+      provider,
+      league,
+      key,
+    )
+    .toArray()[0];
+const leagueRow = (sql: Sql, provider: string, league: string, key: string) =>
+  sql
+    .exec<LeagueSuspensionRow>(
+      "SELECT * FROM league_suspension_rows WHERE provider = ? AND league_ref = ? AND league_key = ?",
+      provider,
+      league,
+      key,
+    )
+    .toArray()[0];
+
+/** Whether the person is on the team (design 4.4), by the cached roles. */
+export const onTeam = (sql: Sql, personId: string, teamId: string) =>
+  rankDetail(sql, NO_RANKS, personId, teamId).onTeam;
+
+function audit(
+  sql: Sql,
+  row: SuspensionRow,
+  before: SuspensionRow | null,
+  actorId: string,
+  now: number,
+) {
+  sql.exec(
+    "INSERT INTO team_audit (team_id, person_id, subject, before, after, actor_id, at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    row.team_id,
+    row.person_id,
+    `discipline:${row.id}`,
+    before ? JSON.stringify(before) : null,
+    JSON.stringify(row),
+    actorId,
+    now * 1000,
+  );
+}
+
+/** Writes the changed columns, bumps the version, audits and tells the listeners; all in the caller's transaction. */
+function update(
+  sql: Sql,
+  before: SuspensionRow,
+  set: Partial<SuspensionRow>,
+  kind: SuspensionChange["kind"],
+  actorId: string,
+  now: number,
+): SuspensionRow {
+  const values: Record<string, unknown> = {
+    ...set,
+    updated_by: actorId,
+    updated_at: now,
+    version: before.version + 1,
+  };
+  const keys = Object.keys(values);
+  sql.exec(
+    `UPDATE suspensions SET ${keys.map((key) => `${key} = ?`).join(", ")} WHERE id = ?`,
+    ...keys.map((key) => (values[key] ?? null) as string | number | null),
+    before.id,
+  );
+  const after = suspension(sql, before.id) as SuspensionRow;
+  audit(sql, after, before, actorId, now);
+  emit(sql, { kind, suspension: after, before, actorId });
+  return after;
+}
+
+function insert(
+  sql: Sql,
+  row: Omit<
+    SuspensionRow,
+    | "id"
+    | "version"
+    | "updated_by"
+    | "updated_at"
+    | "lift_reason"
+    | "lifted_at"
+    | "replaced_by"
+    | "state"
+  >,
+  actorId: string,
+): SuspensionRow {
+  const id = crypto.randomUUID();
+  sql.exec(
+    `INSERT INTO suspensions (id, person_id, provider, league_ref, team_id, source, league_key, state, on_date, games, open_ended, edited, note, appeal_sent_on, entered_by, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?)`,
+    id,
+    row.person_id,
+    row.provider,
+    row.league_ref,
+    row.team_id,
+    row.source,
+    row.league_key,
+    row.on_date,
+    row.games,
+    row.open_ended,
+    row.edited,
+    row.note,
+    row.appeal_sent_on,
+    row.entered_by,
+    row.created_at,
+  );
+  const after = suspension(sql, id) as SuspensionRow;
+  audit(sql, after, null, actorId, row.created_at);
+  emit(sql, { kind: "created", suspension: after, before: null, actorId });
+  return after;
+}
+
+// League suspensions (design 18.6, 1).
+
+export type SuspensionsInput = {
+  coverage: { complete: boolean };
+  suspensions: LeagueSuspensionRecord[];
+};
+export type SuspensionsApplied = {
+  /** Suspensions created. */
+  created: string[];
+  /** Suspensions the league changed. */
+  changed: string[];
+  /** League rows whose player has no link yet. */
+  waiting: string[];
+  /** Review rows opened or updated. */
+  held: string[];
+  /** League rows no longer listed. */
+  missing: string[];
+  /** Page rows that concern nobody on this server. */
+  skipped: number;
+};
+
+const runOf = (
+  sql: Sql,
+  provider: string,
+  league: string,
+  now: number,
+): Run => ({
+  sql,
+  provider,
+  league,
+  now,
+  result: {
+    applied: true,
+    inserted: [],
+    changed: [],
+    adopted: [],
+    held: [],
+    warnings: [],
+  } satisfies ApplyResult,
+});
+
+/** The player has a league link here, is on a linked team's league roster, or the row's team is linked (18.6). */
+function concerns(run: Run, record: LeagueSuspensionRecord) {
+  return (
+    run.sql
+      .exec(
+        `SELECT 1 WHERE EXISTS (SELECT 1 FROM player_league_links WHERE provider = ?1 AND league_ref = ?2 AND player_ref = ?3)
+           OR EXISTS (SELECT 1 FROM league_roster r JOIN team_league_links l ON l.provider = r.provider AND l.league_ref = r.league_ref AND l.season_ref = r.season_ref AND l.league_team_ref = r.league_team_ref
+                      WHERE r.provider = ?1 AND r.league_ref = ?2 AND r.player_ref = ?3 AND r.removed_at IS NULL)
+           OR EXISTS (SELECT 1 FROM team_league_links WHERE provider = ?1 AND league_ref = ?2 AND season_ref = ?4 AND league_team_ref = ?5)`,
+        run.provider,
+        run.league,
+        record.playerRef,
+        record.seasonRef,
+        record.leagueTeamRef,
+      )
+      .toArray().length > 0
+  );
+}
+
+/** The target of the last standing decision on a held field (person, origin, pair). */
+function chosen(sql: Sql, key: string, field: string): string | null {
+  const row = sql
+    .exec<{ detail: string }>(
+      "SELECT detail FROM league_review WHERE kind = ? AND subject = ? AND field = ? AND decision = 'apply' AND json_extract(detail, '$.superseded') IS NULL ORDER BY decided_at DESC, rowid DESC LIMIT 1",
+      KIND,
+      subjectOf(key),
+      field,
+    )
+    .toArray()[0];
+  if (!row) return null;
+  const target = (JSON.parse(row.detail) as { target?: unknown }).target;
+  return typeof target === "string" ? target : null;
+}
+
+const held = (
+  row: LeagueSuspensionRow,
+  field: string,
+  teamId: string | null,
+  extra: Record<string, unknown>,
+): Held => ({
+  kind: KIND,
+  subject: subjectOf(row.league_key),
+  field,
+  teamId: teamId ?? undefined,
+  playerRef: row.player_ref,
+  extra: {
+    key: row.league_key,
+    provider: row.provider,
+    leagueRef: row.league_ref,
+    ...extra,
+  },
+});
+
+/** Closes the rows that stood in for a suspension not yet made. */
+function closePending(run: Run, key: string) {
+  for (const field of ["person", "origin", "pair", "games"]) {
+    const open = openRow(run.sql, KIND, subjectOf(key), field);
+    if (open) closeRow(run, open);
+  }
+}
+
+function personOf(
+  run: Run,
+  row: LeagueSuspensionRow,
+): { personId?: string; waiting?: boolean; people?: string[] } {
+  const picked = chosen(run.sql, row.league_key, "person");
+  if (picked) return { personId: picked };
+  const link = run.sql
+    .exec<{ person_id: string; conflict: string | null }>(
+      "SELECT person_id, conflict FROM player_league_links WHERE provider = ? AND league_ref = ? AND player_ref = ?",
+      row.provider,
+      row.league_ref,
+      row.player_ref,
+    )
+    .toArray()[0];
+  if (!link) return { waiting: true };
+  if (link.conflict !== null) return { people: [link.person_id] };
+  return { personId: link.person_id };
+}
+
+/** The origin team: the server team linked to the row's league team for its season; null when none is; ambiguous when the link is in conflict. */
+function originOf(
+  run: Run,
+  row: LeagueSuspensionRow,
+): { teamId: string | null } | { teams: string[] } {
+  const picked = chosen(run.sql, row.league_key, "origin");
+  if (picked) return { teamId: picked };
+  const links = run.sql
+    .exec<{ team_id: string; conflict: string | null }>(
+      "SELECT team_id, conflict FROM team_league_links WHERE provider = ? AND league_ref = ? AND season_ref = ? AND league_team_ref = ? ORDER BY team_id",
+      row.provider,
+      row.league_ref,
+      row.season_ref,
+      row.league_team_ref,
+    )
+    .toArray();
+  if (links.length === 0) return { teamId: null };
+  const [only] = links;
+  if (links.length === 1 && only && only.conflict === null)
+    return { teamId: only.team_id };
+  return { teams: links.map((link) => link.team_id) };
+}
+
+const owedOf = (row: SuspensionRow) => (row.open_ended ? null : row.games);
+
+/** Active entered suspensions of the person on the team within 7 days of the date, nearest first and then equal games first. */
+function candidates(
+  run: Run,
+  personId: string,
+  teamId: string,
+  row: LeagueSuspensionRow,
+) {
+  return run.sql
+    .exec<SuspensionRow>(
+      "SELECT * FROM suspensions WHERE person_id = ? AND team_id = ? AND source = 'entered' AND state = 'active' ORDER BY on_date, created_at, id",
+      personId,
+      teamId,
+    )
+    .toArray()
+    .filter((entry) => apart(entry.on_date, row.on_date) <= PAIR_DAYS)
+    .filter(
+      // An entry another league row is already paired with or held against is not free.
+      (entry) =>
+        run.sql
+          .exec(
+            "SELECT 1 FROM league_review WHERE kind = ?2 AND subject <> ?3 AND decision IS NULL AND (json_extract(detail, '$.entryId') = ?1 OR EXISTS (SELECT 1 FROM json_each(league_review.detail, '$.yours') WHERE value = ?1))",
+            entry.id,
+            KIND,
+            subjectOf(row.league_key),
+          )
+          .toArray().length === 0,
+    )
+    .map((entry) => ({
+      entry,
+      distance: apart(entry.on_date, row.on_date),
+      equal: owedOf(entry) === row.games ? 0 : 1,
+    }))
+    .sort((a, b) => a.distance - b.distance || a.equal - b.equal);
+}
+
+/** Makes the league suspension of a row; a paired entry becomes `replaced` and its served games and appeal follow. */
+function create(
+  run: Run,
+  row: LeagueSuspensionRow,
+  personId: string,
+  teamId: string | null,
+  entry: SuspensionRow | null,
+  kept: boolean,
+): SuspensionRow {
+  const made = insert(
+    run.sql,
+    {
+      person_id: personId,
+      provider: row.provider,
+      league_ref: row.league_ref,
+      team_id: teamId,
+      source: "league",
+      league_key: row.league_key,
+      on_date: row.on_date,
+      games: kept && entry ? entry.games : row.games,
+      open_ended: kept && entry ? entry.open_ended : 0,
+      edited: JSON.stringify(kept ? ["games"] : []),
+      note: entry?.note ?? "",
+      appeal_sent_on: entry?.appeal_sent_on ?? null,
+      entered_by: "league",
+      created_at: run.now,
+    },
+    "league",
+  );
+  if (entry) {
+    update(
+      run.sql,
+      entry,
+      { state: "replaced", replaced_by: made.id },
+      "replaced",
+      "league",
+      run.now,
+    );
+    run.sql.exec(
+      "UPDATE suspension_games SET suspension_id = ? WHERE suspension_id = ?",
+      made.id,
+      entry.id,
+    );
+  }
+  closePending(run, row.league_key);
+  return made;
+}
+
+type Outcome = "created" | "changed" | "waiting" | "held" | "same";
+
+/** A row with no suspension yet: resolve the person and the origin, pair with an entry, then create. */
+function settleNew(run: Run, row: LeagueSuspensionRow): Outcome {
+  const origin = originOf(run, row);
+  const knownTeam = "teamId" in origin ? (origin.teamId ?? null) : null;
+  const person = personOf(run, row);
+  if (person.waiting) return "waiting";
+  if (!person.personId) {
+    review(
+      run,
+      held(row, "person", knownTeam, {
+        people: person.people,
+        leagueDecides: true,
+      }),
+      row.player_ref,
+      null,
+    );
+    return "held";
+  }
+  const personId = person.personId;
+  if (!("teamId" in origin)) {
+    review(
+      run,
+      held(row, "origin", origin.teams[0] ?? null, {
+        personId,
+        teams: origin.teams,
+        leagueDecides: true,
+      }),
+      row.league_team_ref,
+      null,
+    );
+    return "held";
+  }
+  const teamId = origin.teamId;
+  if (teamId === null) {
+    create(run, row, personId, null, null, false);
+    return "created";
+  }
+  const pairing = chosen(run.sql, row.league_key, "pair");
+  let entry: SuspensionRow | null = null;
+  if (pairing === "none") entry = null;
+  else if (pairing) {
+    const picked = suspension(run.sql, pairing);
+    entry = picked?.state === "active" ? picked : null;
+  } else {
+    const found = candidates(run, personId, teamId, row);
+    const [first, second] = found;
+    if (
+      first &&
+      second &&
+      first.distance === second.distance &&
+      first.equal === second.equal
+    ) {
+      review(
+        run,
+        held(row, "pair", teamId, { personId }),
+        { games: row.games, onDate: row.on_date },
+        found
+          .filter(
+            (c) => c.distance === first.distance && c.equal === first.equal,
+          )
+          .map((c) => c.entry.id),
+      );
+      return "held";
+    }
+    entry = first?.entry ?? null;
+  }
+  if (entry && owedOf(entry) !== row.games) {
+    const outcome = review(
+      run,
+      held(row, "games", teamId, { personId, entryId: entry.id }),
+      row.games,
+      owedOf(entry),
+    );
+    if (outcome === "held") return "held";
+    create(run, row, personId, teamId, entry, outcome === "kept");
+    return "created";
+  }
+  create(run, row, personId, teamId, entry, false);
+  return "created";
+}
+
+/** A known row: league values apply, except a field a person edited, which is held (design 5.8 rules). */
+function settleKnown(
+  run: Run,
+  row: LeagueSuspensionRow,
+  known: SuspensionRow,
+): Outcome {
+  let current = known;
+  let changed = false;
+  // A listed row agrees with "listed" again, closing a "No longer listed" row.
+  review(
+    run,
+    held(row, "listed", current.team_id, { suspensionId: current.id }),
+    true,
+    true,
+  );
+  if (current.team_id === null) {
+    const origin = originOf(run, row);
+    if ("teamId" in origin && origin.teamId) {
+      current = update(
+        run.sql,
+        current,
+        { team_id: origin.teamId },
+        "league",
+        "league",
+        run.now,
+      );
+      changed = true;
+    }
+  }
+  const fields = [
+    { field: "games", league: row.games as unknown, yours: owedOf(current) },
+    { field: "on_date", league: row.on_date, yours: current.on_date },
+  ];
+  for (const { field, league, yours } of fields) {
+    const edited = edits(current);
+    if (!edited.includes(field)) {
+      if (league === yours) continue;
+      current = update(
+        run.sql,
+        current,
+        field === "games"
+          ? { games: row.games, open_ended: 0 }
+          : { on_date: row.on_date },
+        "league",
+        "league",
+        run.now,
+      );
+      changed = true;
+      continue;
+    }
+    const outcome = review(
+      run,
+      held(row, field, current.team_id, {
+        personId: current.person_id,
+        suspensionId: current.id,
+      }),
+      league,
+      yours,
+    );
+    if (outcome === "agree")
+      current = update(
+        run.sql,
+        current,
+        { edited: JSON.stringify(edited.filter((name) => name !== field)) },
+        "league",
+        "league",
+        run.now,
+      );
+  }
+  return changed ? "changed" : "same";
+}
+
+function settle(run: Run, row: LeagueSuspensionRow): Outcome {
+  const known = leagueSuspension(
+    run.sql,
+    row.provider,
+    row.league_ref,
+    row.league_key,
+  );
+  return known ? settleKnown(run, row, known) : settleNew(run, row);
+}
+
+/**
+ * Applies a parsed suspensions page (design 18.6) inside the caller's
+ * transaction. Rows that concern nobody here are skipped; each kept row is
+ * stored in `league_suspension_rows` and settled into `suspensions` or held
+ * in `league_review`. On a complete page, a known row newer than the page's
+ * oldest date that is no longer listed is held as "No longer listed".
+ * Applying the same page again only moves `last_seen`.
+ */
+export function applySuspensions(
+  sql: Sql,
+  league: { provider: string; leagueRef: string },
+  page: SuspensionsInput,
+  now: number,
+): SuspensionsApplied {
+  const run = runOf(sql, league.provider, league.leagueRef, now);
+  const out: SuspensionsApplied = {
+    created: [],
+    changed: [],
+    waiting: [],
+    held: [],
+    missing: [],
+    skipped: 0,
+  };
+  const listed = new Set(page.suspensions.map((record) => record.leagueKey));
+  const records = [...page.suspensions].sort(
+    (a, b) =>
+      a.onDate.localeCompare(b.onDate) ||
+      a.leagueKey.localeCompare(b.leagueKey),
+  );
+  for (const record of records) {
+    const stored = leagueRow(
+      sql,
+      league.provider,
+      league.leagueRef,
+      record.leagueKey,
+    );
+    if (!stored && !concerns(run, record)) {
+      out.skipped++;
+      continue;
+    }
+    if (record.games < 1) continue;
+    sql.exec(
+      `INSERT INTO league_suspension_rows (provider, league_ref, league_key, player_ref, league_team_ref, season_ref, on_date, division, games, first_seen, last_seen)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (provider, league_ref, league_key) DO UPDATE SET
+         player_ref = excluded.player_ref, league_team_ref = excluded.league_team_ref, season_ref = excluded.season_ref,
+         on_date = excluded.on_date, division = excluded.division, games = excluded.games,
+         last_seen = excluded.last_seen, missing_at = NULL`,
+      league.provider,
+      league.leagueRef,
+      record.leagueKey,
+      record.playerRef,
+      record.leagueTeamRef,
+      record.seasonRef,
+      record.onDate,
+      record.division,
+      record.games,
+      now,
+      now,
+    );
+    const row = leagueRow(
+      sql,
+      league.provider,
+      league.leagueRef,
+      record.leagueKey,
+    ) as LeagueSuspensionRow;
+    const outcome = settle(run, row);
+    if (outcome === "created") {
+      const made = leagueSuspension(
+        sql,
+        league.provider,
+        league.leagueRef,
+        record.leagueKey,
+      );
+      if (made) out.created.push(made.id);
+    } else if (outcome === "changed") {
+      const known = leagueSuspension(
+        sql,
+        league.provider,
+        league.leagueRef,
+        record.leagueKey,
+      );
+      if (known) out.changed.push(known.id);
+    } else if (outcome === "waiting") out.waiting.push(record.leagueKey);
+  }
+  const oldest = records[0]?.onDate;
+  if (page.coverage.complete && oldest) {
+    // A row older than the page's window may simply have scrolled off, so only newer rows count as missing.
+    const gone = sql
+      .exec<LeagueSuspensionRow>(
+        "SELECT * FROM league_suspension_rows WHERE provider = ? AND league_ref = ? AND on_date > ? ORDER BY on_date, league_key",
+        league.provider,
+        league.leagueRef,
+        oldest,
+      )
+      .toArray()
+      .filter((row) => !listed.has(row.league_key));
+    for (const row of gone) {
+      if (row.missing_at === null)
+        sql.exec(
+          "UPDATE league_suspension_rows SET missing_at = ? WHERE provider = ? AND league_ref = ? AND league_key = ?",
+          now,
+          row.provider,
+          row.league_ref,
+          row.league_key,
+        );
+      out.missing.push(row.league_key);
+      const known = leagueSuspension(
+        sql,
+        row.provider,
+        row.league_ref,
+        row.league_key,
+      );
+      if (known?.state === "active")
+        review(
+          run,
+          held(row, "listed", known.team_id, {
+            personId: known.person_id,
+            suspensionId: known.id,
+          }),
+          false,
+          true,
+        );
+    }
+  }
+  out.held = [...new Set(run.result.held)];
+  return out;
+}
+
+/** A player's league link was confirmed: the rows that waited for it are settled now, in the caller's transaction. */
+export function leagueLinkConfirmed(
+  sql: Sql,
+  provider: string,
+  leagueRef: string,
+  playerRef: string,
+  now: number,
+): string[] {
+  const run = runOf(sql, provider, leagueRef, now);
+  const rows = sql
+    .exec<LeagueSuspensionRow>(
+      "SELECT * FROM league_suspension_rows WHERE provider = ? AND league_ref = ? AND player_ref = ? ORDER BY on_date, league_key",
+      provider,
+      leagueRef,
+      playerRef,
+    )
+    .toArray();
+  const created: string[] = [];
+  for (const row of rows)
+    if (!leagueSuspension(sql, provider, leagueRef, row.league_key)) {
+      if (settle(run, row) === "created") {
+        const made = leagueSuspension(sql, provider, leagueRef, row.league_key);
+        if (made) created.push(made.id);
+      }
+    }
+  return created;
+}
+
+// Standing (design 18.6).
+
+export type Standing = {
+  owed: number;
+  served: number;
+  remaining: number;
+  openEnded: boolean;
+  covered: string[];
+  warnings: ("origin-unknown" | "held")[];
+};
+
+const FIFO = "ORDER BY on_date, created_at, id";
+
+/** What a person owes now: active suspensions and their served games (the recount writes those). */
+export function standing(sql: Sql, personId: string): Standing {
+  const active = sql
+    .exec<SuspensionRow>(
+      `SELECT * FROM suspensions WHERE person_id = ? AND state = 'active' ${FIFO}`,
+      personId,
+    )
+    .toArray();
+  const servedOf = (id: string) =>
+    sql
+      .exec<{ n: number }>(
+        "SELECT COUNT(*) n FROM suspension_games WHERE suspension_id = ? AND state = 'served'",
+        id,
+      )
+      .one().n;
+  let owed = 0;
+  let served = 0;
+  let remaining = 0;
+  const covered: string[] = [];
+  const taken = new Map<string, Set<string>>();
+  for (const row of active) {
+    const done = servedOf(row.id);
+    served += done;
+    const left = row.open_ended ? null : Math.max(0, (row.games ?? 0) - done);
+    if (!row.open_ended) {
+      owed += row.games ?? 0;
+      remaining += left ?? 0;
+    }
+    if (!row.team_id || left === 0) continue;
+    const used = taken.get(row.team_id) ?? new Set<string>();
+    taken.set(row.team_id, used);
+    const next = sql
+      .exec<{ id: string }>(
+        `SELECT id FROM games WHERE team_id = ? AND kind IN ('game','playoff') AND status = 'scheduled' AND archived_at IS NULL AND local_date > ?
+           AND id NOT IN (SELECT game_id FROM suspension_games WHERE person_id = ?)
+         ORDER BY starts_at, id`,
+        row.team_id,
+        row.on_date,
+        personId,
+      )
+      .toArray()
+      .map((game) => game.id)
+      .filter((id) => !used.has(id));
+    for (const id of left === null ? next : next.slice(0, left)) {
+      used.add(id);
+      covered.push(id);
+    }
+  }
+  const warnings: Standing["warnings"] = [];
+  if (active.some((row) => row.team_id === null))
+    warnings.push("origin-unknown");
+  if (
+    sql
+      .exec(
+        "SELECT 1 FROM league_review WHERE kind = ? AND decision IS NULL AND json_extract(detail, '$.personId') = ? LIMIT 1",
+        KIND,
+        personId,
+      )
+      .toArray().length
+  )
+    warnings.push("held");
+  return {
+    owed,
+    served,
+    remaining,
+    openEnded: active.some((row) => row.open_ended === 1),
+    covered,
+    warnings,
+  };
+}
+
+/** The appeal deadline: the Date plus `appeal_days`, when the suspension is long enough to appeal; null otherwise. */
+function appealOf(sql: Sql, row: SuspensionRow) {
+  const sets = boundSets(sql, seasonOf(sql, row));
+  const minimum = ruleValue<{ games: number }>(
+    sql,
+    sets,
+    "appeal_minimum_games",
+  )?.games;
+  const days = ruleValue<{ days: number }>(sql, sets, "appeal_days")?.days;
+  const appealable =
+    row.open_ended === 1 || minimum == null || (row.games ?? 0) >= minimum;
+  return {
+    appealable,
+    deadline:
+      appealable && days != null
+        ? plain(row.on_date).add({ days }).toString()
+        : null,
+  };
+}
+
+function seasonOf(sql: Sql, row: SuspensionRow): string | null {
+  if (!row.provider || !row.league_ref) return null;
+  const season = row.league_key
+    ? leagueRow(sql, row.provider, row.league_ref, row.league_key)?.season_ref
+    : sql
+        .exec<{ season_ref: string }>(
+          "SELECT season_ref FROM team_league_links WHERE team_id = ? AND provider = ? AND league_ref = ? ORDER BY confirmed_at DESC LIMIT 1",
+          row.team_id,
+          row.provider,
+          row.league_ref,
+        )
+        .toArray()[0]?.season_ref;
+  return season ? `${row.provider}:${row.league_ref}:${season}` : null;
+}
+
+// Who may act (design 15.6).
+
+const leads = (who: Who, teamId: string | null) => {
+  if (!teamId) return false;
+  const rank = who.rank(teamId);
+  return rank === "captain" || rank === "alternate";
+};
+/** The teams a person is on, by role. */
+function teamsOf(sql: Sql, personId: string): string[] {
+  return sql
+    .exec<{ id: string }>("SELECT id FROM teams ORDER BY id")
+    .toArray()
+    .map((team) => team.id)
+    .filter((teamId) => onTeam(sql, personId, teamId));
+}
+/** A manager, or a C/A of the origin team; with no origin, a manager, or for setting the origin alone a C/A of a team the person is on (18.6). */
+function mayChange(
+  sql: Sql,
+  who: Who,
+  row: SuspensionRow,
+  originOnly: boolean,
+) {
+  if (who.access.manager) return true;
+  if (row.team_id) return leads(who, row.team_id);
+  return (
+    originOnly &&
+    teamsOf(sql, row.person_id).some((teamId) => leads(who, teamId))
+  );
+}
+
+const ONLY = "Only a Captain, an Alternate or a manager can change this.";
+
+function load(sql: Sql, payload: Payload) {
+  const row = suspension(sql, String(payload.id ?? ""));
+  if (!row) throw new InputError("Suspension not found.");
+  return row;
+}
+function expectVersion(row: SuspensionRow, payload: Payload) {
+  if (payload.expectedVersion !== row.version)
+    throw new InputError("This suspension changed. Reload and try again.");
+}
+function gamesOf(payload: Payload) {
+  if (payload.openEnded === true)
+    return { games: null, open_ended: 1 as const };
+  const games = Number(payload.games);
+  if (!Number.isInteger(games) || games < 1 || games > 99)
+    throw new InputError("Choose 1 to 99 games.", "games");
+  return { games, open_ended: 0 as const };
+}
+/** A date in the server zone within the last `days` days; today when omitted. */
+function dateOf(
+  value: unknown,
+  now: number,
+  zone: string,
+  days: number | null,
+): string {
+  const today = todayIn(now, zone);
+  if (value === undefined || value === null || value === "")
+    return today.toString();
+  let date: Temporal.PlainDate;
+  try {
+    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))
+      throw new Error("format");
+    date = Temporal.PlainDate.from(value, { overflow: "reject" });
+  } catch {
+    throw new InputError("Choose a date.", "date");
+  }
+  if (Temporal.PlainDate.compare(date, today) > 0)
+    throw new InputError("Choose a date that has passed.", "date");
+  if (
+    days !== null &&
+    Temporal.PlainDate.compare(date, today.subtract({ days })) < 0
+  )
+    throw new InputError(`Choose a date in the last ${days} days.`, "date");
+  return date.toString();
+}
+function noteOf(value: unknown) {
+  const note = typeof value === "string" ? value.trim() : "";
+  if (note.length > NOTE_LENGTH)
+    throw new InputError(`Keep the note to ${NOTE_LENGTH} characters.`, "note");
+  return note;
+}
+
+type Payload = Record<string, unknown>;
+export type DisciplineContext = {
+  sql: Sql;
+  who: Who;
+  /** The acting member's person id, when they have a profile. */
+  personId: string | undefined;
+  now: number;
+  zone: string;
+};
+
+const ACTIONS = [
+  "susp-add",
+  "susp-edit",
+  "susp-lift",
+  "susp-restore",
+  "susp-appeal",
+  "susp-game-mark",
+  "susp-review",
+] as const;
+export const isDisciplineAction = (action: string) =>
+  (ACTIONS as readonly string[]).includes(action);
+
+/** The `susp-*` actions of design 15.6, inside the Workshop's transaction. */
+export function applyDisciplineAction(
+  ctx: DisciplineContext,
+  payload: Payload,
+): Record<string, unknown> {
+  const { sql, who, now, zone } = ctx;
+  const action = String(payload.action);
+  if (action === "susp-add")
+    return { suspensionId: addSuspension(ctx, payload) };
+  if (action === "susp-game-mark") {
+    markGame(ctx, payload);
+    return {};
+  }
+  if (action === "susp-review") {
+    decideSuspension(ctx, payload);
+    return {};
+  }
+  const row = load(sql, payload);
+  if (action === "susp-appeal") {
+    const own = ctx.personId !== undefined && ctx.personId === row.person_id;
+    if (!own && !who.access.manager && !leads(who, row.team_id))
+      throw new InputError(
+        "Only the player, a Captain, an Alternate or a manager can record this.",
+      );
+  } else if (
+    !mayChange(
+      sql,
+      who,
+      row,
+      action === "susp-edit" &&
+        payload.teamId !== undefined &&
+        ["games", "openEnded", "date", "note"].every(
+          (field) => payload[field] === undefined,
+        ),
+    )
+  )
+    throw new InputError(ONLY);
+  expectVersion(row, payload);
+  if (action === "susp-edit") {
+    if (row.state !== "active")
+      throw new InputError("Only an active suspension can be edited.");
+    const set: Partial<SuspensionRow> = {};
+    const edited = new Set(edits(row));
+    if (payload.games !== undefined || payload.openEnded !== undefined) {
+      const next = gamesOf(payload);
+      if (next.games !== row.games || next.open_ended !== row.open_ended) {
+        Object.assign(set, next);
+        edited.add("games");
+      }
+    }
+    if (payload.date !== undefined) {
+      const date = dateOf(payload.date, now, zone, null);
+      if (date !== row.on_date) {
+        set.on_date = date;
+        edited.add("on_date");
+      }
+    }
+    if (payload.note !== undefined) {
+      const note = noteOf(payload.note);
+      if (note !== row.note) set.note = note;
+    }
+    if (payload.teamId !== undefined) {
+      const teamId = String(payload.teamId);
+      if (row.team_id !== null)
+        throw new InputError("This suspension already has its team.");
+      if (!onTeam(sql, row.person_id, teamId))
+        throw new InputError("Choose a team the player is on.", "teamId");
+      if (!who.access.manager && !leads(who, teamId))
+        throw new InputError(ONLY);
+      set.team_id = teamId;
+    }
+    if (Object.keys(set).length === 0) return { version: row.version };
+    if (row.source === "league") set.edited = JSON.stringify([...edited]);
+    return {
+      version: update(sql, row, set, "edited", who.actorId, now).version,
+    };
+  }
+  if (action === "susp-lift") {
+    if (row.state !== "active")
+      throw new InputError("Only an active suspension can be lifted.");
+    const reason = String(payload.reason ?? "");
+    if (!(LIFT_REASONS as readonly string[]).includes(reason))
+      throw new InputError("Choose a reason.", "reason");
+    return {
+      version: update(
+        sql,
+        row,
+        {
+          state: "lifted",
+          lift_reason: reason as SuspensionRow["lift_reason"],
+          lifted_at: now,
+        },
+        "lifted",
+        who.actorId,
+        now,
+      ).version,
+    };
+  }
+  if (action === "susp-restore") {
+    if (row.state !== "lifted")
+      throw new InputError("Only a lifted suspension can be restored.");
+    return {
+      version: update(
+        sql,
+        row,
+        { state: "active", lift_reason: null, lifted_at: null },
+        "restored",
+        who.actorId,
+        now,
+      ).version,
+    };
+  }
+  // susp-appeal
+  if (row.state !== "active")
+    throw new InputError("Only an active suspension can be appealed.");
+  if (!appealOf(sql, row).appealable)
+    throw new InputError("This suspension is too short to appeal.");
+  const date = dateOf(payload.date, now, zone, APPEAL_ENTRY_DAYS);
+  return {
+    version: update(
+      sql,
+      row,
+      { appeal_sent_on: date },
+      "appeal",
+      who.actorId,
+      now,
+    ).version,
+  };
+}
+
+function addSuspension(ctx: DisciplineContext, payload: Payload): string {
+  const { sql, who, now, zone } = ctx;
+  const teamId = String(payload.teamId ?? "");
+  if (!who.access.manager && !leads(who, teamId)) throw new InputError(ONLY);
+  if (!sql.exec("SELECT 1 FROM teams WHERE id = ?", teamId).toArray().length)
+    throw new InputError("Team not found.");
+  const personId = String(payload.personId ?? "");
+  if (!personId || !onTeam(sql, personId, teamId))
+    throw new InputError("Choose a player on the team.", "personId");
+  const length = gamesOf(payload);
+  const league = sql
+    .exec<{ provider: string; league_ref: string }>(
+      "SELECT provider, league_ref FROM team_league_links WHERE team_id = ? ORDER BY confirmed_at DESC LIMIT 1",
+      teamId,
+    )
+    .toArray()[0];
+  return insert(
+    sql,
+    {
+      person_id: personId,
+      provider: league?.provider ?? null,
+      league_ref: league?.league_ref ?? null,
+      team_id: teamId,
+      source: "entered",
+      league_key: null,
+      on_date: dateOf(payload.date, now, zone, ENTRY_DAYS),
+      ...length,
+      edited: "[]",
+      note: noteOf(payload.note),
+      appeal_sent_on: null,
+      entered_by: who.actorId,
+      created_at: now,
+    },
+    who.actorId,
+  ).id;
+}
+
+/** A C/A's served mark for one game (`source='ca'`); the recount never overwrites it. */
+function markGame(ctx: DisciplineContext, payload: Payload) {
+  const { sql, who, now } = ctx;
+  const game = sql
+    .exec<{ id: string; team_id: string; kind: string; local_date: string }>(
+      "SELECT id, team_id, kind, local_date FROM games WHERE id = ?",
+      String(payload.gameId ?? ""),
+    )
+    .toArray()[0];
+  if (!game) throw new InputError("Game not found.");
+  if (!who.access.manager && !leads(who, game.team_id))
+    throw new InputError(ONLY);
+  if (!onTeam(sql, String(payload.personId ?? ""), game.team_id))
+    throw new InputError("Choose a player on the team.", "personId");
+  const state = String(payload.state ?? "");
+  if (!(MARK_STATES as readonly string[]).includes(state))
+    throw new InputError(
+      "Choose served, not served or league decides.",
+      "state",
+    );
+  const personId = String(payload.personId ?? "");
+  const existing = sql
+    .exec<{
+      suspension_id: string | null;
+      state: string;
+      source: string;
+      version: number;
+    }>(
+      "SELECT suspension_id, state, source, version FROM suspension_games WHERE person_id = ? AND game_id = ?",
+      personId,
+      game.id,
+    )
+    .toArray()[0];
+  if ((payload.expectedVersion ?? 0) !== (existing?.version ?? 0))
+    throw new InputError("This game changed. Reload and try again.");
+  const owner = existing?.suspension_id
+    ? suspension(sql, existing.suspension_id)
+    : sql
+        .exec<SuspensionRow>(
+          `SELECT * FROM suspensions WHERE person_id = ? AND team_id = ? AND state IN ('active','lifted') AND on_date < ? ${FIFO} LIMIT 1`,
+          personId,
+          game.team_id,
+          game.local_date,
+        )
+        .toArray()[0];
+  if (!owner || !["game", "playoff"].includes(game.kind))
+    throw new InputError("No suspension counts this game.");
+  if (existing && existing.state === state && existing.source === "ca") return;
+  sql.exec(
+    `INSERT INTO suspension_games (person_id, game_id, suspension_id, state, source, reason, marked_by, marked_at, version)
+     VALUES (?, ?, ?, ?, 'ca', '', ?, ?, 1)
+     ON CONFLICT (person_id, game_id) DO UPDATE SET suspension_id = excluded.suspension_id, state = excluded.state,
+       source = 'ca', reason = '', marked_by = excluded.marked_by, marked_at = excluded.marked_at, version = version + 1`,
+    personId,
+    game.id,
+    owner.id,
+    state,
+    who.actorId,
+    now,
+  );
+  sql.exec(
+    "INSERT INTO team_audit (team_id, person_id, subject, before, after, actor_id, at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    game.team_id,
+    personId,
+    `discipline:${owner.id}`,
+    existing
+      ? JSON.stringify({ gameId: game.id, state: existing.state })
+      : null,
+    JSON.stringify({ gameId: game.id, state }),
+    who.actorId,
+    now * 1000,
+  );
+  emit(sql, {
+    kind: "marked",
+    suspension: owner,
+    before: null,
+    actorId: who.actorId,
+    gameId: game.id,
+  });
+}
+
+type ReviewDetail = {
+  league: unknown;
+  yours: unknown;
+  key: string;
+  provider: string;
+  leagueRef: string;
+  personId?: string;
+  suspensionId?: string;
+  entryId?: string;
+  teams?: string[];
+  people?: string[];
+};
+
+/** A manager, or a C/A of the row's team, of a candidate team, or (no team) of a team the person is on. */
+function mayDecide(sql: Sql, who: Who, row: ReviewRow, detail: ReviewDetail) {
+  if (who.access.manager) return true;
+  // A C/A of any candidate team may pick the origin among them.
+  if (
+    row.field === "origin" &&
+    detail.teams?.some((teamId) => leads(who, teamId))
+  )
+    return true;
+  if (row.team_id) return leads(who, row.team_id);
+  if (detail.teams?.some((teamId) => leads(who, teamId))) return true;
+  return detail.personId
+    ? teamsOf(sql, detail.personId).some((teamId) => leads(who, teamId))
+    : false;
+}
+
+/**
+ * Decides a held suspension row: "apply" is Use league (or Lift for a row no
+ * longer listed, or the chosen person, team or entry), "keep" is Keep mine.
+ * Keep records the league value, so the same value is never raised again.
+ */
+function decideSuspension(ctx: DisciplineContext, payload: Payload) {
+  const { sql, who, now } = ctx;
+  const row = sql
+    .exec<ReviewRow>(
+      "SELECT * FROM league_review WHERE id = ? AND kind = ?",
+      String(payload.reviewId ?? ""),
+      KIND,
+    )
+    .toArray()[0];
+  if (!row) throw new InputError("Change not found.");
+  const detail = JSON.parse(row.detail) as ReviewDetail;
+  if (!mayDecide(sql, who, row, detail))
+    throw new InputError(
+      "Only a Captain, an Alternate or a manager can decide this.",
+    );
+  if (row.decision) throw new InputError("Already decided.");
+  const decision =
+    payload.decision === "keep"
+      ? "keep"
+      : payload.decision === "apply"
+        ? "apply"
+        : null;
+  if (!decision) throw new InputError("Choose a decision.", "decision");
+  const target = typeof payload.target === "string" ? payload.target : "";
+  const league = leagueRow(sql, detail.provider, detail.leagueRef, detail.key);
+  if (!league) throw new InputError("Change not found.");
+  const run = runOf(sql, detail.provider, detail.leagueRef, now);
+  let stored: Record<string, unknown> = { ...detail };
+  let resettle = false;
+  if (["person", "origin", "pair"].includes(row.field)) {
+    if (decision !== "apply") throw new InputError("Choose one.", "target");
+    if (row.field === "person") {
+      if (
+        !sql.exec("SELECT 1 FROM people WHERE id = ?", target).toArray().length
+      )
+        throw new InputError("Choose a player.", "target");
+      if (
+        !who.access.manager &&
+        row.team_id &&
+        !onTeam(sql, target, row.team_id)
+      )
+        throw new InputError("Choose a player on the team.", "target");
+    } else if (row.field === "origin") {
+      if (!(detail.teams ?? []).includes(target))
+        throw new InputError("Choose a team.", "target");
+      if (!who.access.manager && !leads(who, target))
+        throw new InputError(ONLY);
+    } else if (
+      target !== "none" &&
+      !(detail.yours as string[]).includes(target)
+    )
+      throw new InputError("Choose a suspension.", "target");
+    stored = { ...detail, target };
+    resettle = true;
+  } else if (detail.entryId) {
+    // A league row paired with an entry of different length: no suspension exists yet.
+    const entry = suspension(sql, detail.entryId);
+    if (entry?.state !== "active")
+      throw new InputError("That suspension can't be paired any more.");
+    if (decision === "keep") stored = { ...detail, kept: detail.league };
+    closeDecided(sql, row.id, decision, who.actorId, now, stored);
+    create(
+      run,
+      league,
+      entry.person_id,
+      entry.team_id,
+      entry,
+      decision === "keep",
+    );
+    return;
+  } else {
+    const known = detail.suspensionId
+      ? suspension(sql, detail.suspensionId)
+      : undefined;
+    if (!known) throw new InputError("Suspension not found.");
+    if (decision === "keep") stored = { ...detail, kept: detail.league };
+    else if (row.field === "listed") {
+      if (known.state === "active")
+        update(
+          sql,
+          known,
+          { state: "lifted", lift_reason: "league", lifted_at: now },
+          "lifted",
+          who.actorId,
+          now,
+        );
+    } else if (row.field === "games" || row.field === "on_date") {
+      const edited = edits(known).filter((name) => name !== row.field);
+      update(
+        sql,
+        known,
+        row.field === "games"
+          ? {
+              games: league.games,
+              open_ended: 0,
+              edited: JSON.stringify(edited),
+            }
+          : { on_date: league.on_date, edited: JSON.stringify(edited) },
+        "league",
+        who.actorId,
+        now,
+      );
+    }
+  }
+  closeDecided(sql, row.id, decision, who.actorId, now, stored);
+  if (resettle) settle(run, league);
+}
+
+function closeDecided(
+  sql: Sql,
+  id: string,
+  decision: "apply" | "keep",
+  actorId: string,
+  now: number,
+  detail: Record<string, unknown>,
+) {
+  sql.exec(
+    "UPDATE league_review SET decision = ?, decided_by = ?, decided_at = ?, updated_at = ?, detail = ? WHERE id = ?",
+    decision,
+    actorId,
+    now,
+    now,
+    JSON.stringify(detail),
+    id,
+  );
+}
+
+// The read (`/api/team/discipline?team=`, design 18.12).
+
+/** The values a held row compares: games, a date, a league id, listed or not, the entries to pair, or the row's length and date. */
+type HeldValue =
+  | string
+  | number
+  | boolean
+  | null
+  | string[]
+  | { games: number; onDate: string };
+
+export type SuspensionView = {
+  id: string;
+  personId: string;
+  name: string;
+  teamId: string | null;
+  /** The league team's name when the origin is not a server team. */
+  leagueTeam: string | null;
+  source: SuspensionRow["source"];
+  state: SuspensionRow["state"];
+  onDate: string;
+  games: number | null;
+  openEnded: boolean;
+  edited: string[];
+  note: string;
+  appealSentOn: string | null;
+  appealDeadline: string | null;
+  liftReason: SuspensionRow["lift_reason"];
+  version: number;
+  served: { gameId: string; state: string; source: string; version: number }[];
+};
+
+/**
+ * One team's suspensions for its Captains, Alternates and managers: those of
+ * the people on the team, whatever their origin, and those that arose on the
+ * team; with each person's standing and the held league rows. Null for anyone
+ * else and for a team that does not exist.
+ */
+export function disciplineView(sql: Sql, who: Who, teamId: string) {
+  if (!sql.exec("SELECT 1 FROM teams WHERE id = ?", teamId).toArray().length)
+    return null;
+  if (!who.access.manager && !leads(who, teamId)) return null;
+  const rows = sql
+    .exec<SuspensionRow & { name: string }>(
+      `SELECT s.*, p.name FROM suspensions s JOIN people p ON p.id = s.person_id WHERE s.state <> 'replaced' ORDER BY s.on_date DESC, s.created_at DESC, s.id`,
+    )
+    .toArray()
+    .filter(
+      (row) => row.team_id === teamId || onTeam(sql, row.person_id, teamId),
+    );
+  const people = [...new Set(rows.map((row) => row.person_id))];
+  const suspensions: SuspensionView[] = rows.map((row) => ({
+    id: row.id,
+    personId: row.person_id,
+    name: row.name,
+    teamId: row.team_id,
+    leagueTeam:
+      row.team_id === null && row.provider && row.league_key
+        ? leagueTeamName(sql, row)
+        : null,
+    source: row.source,
+    state: row.state,
+    onDate: row.on_date,
+    games: row.games,
+    openEnded: row.open_ended === 1,
+    edited: edits(row),
+    note: row.note,
+    appealSentOn: row.appeal_sent_on,
+    appealDeadline: row.state === "active" ? appealOf(sql, row).deadline : null,
+    liftReason: row.lift_reason,
+    version: row.version,
+    served: sql
+      .exec<{
+        game_id: string;
+        state: string;
+        source: string;
+        version: number;
+      }>(
+        "SELECT g.game_id, g.state, g.source, g.version FROM suspension_games g JOIN games ON games.id = g.game_id WHERE g.suspension_id = ? ORDER BY games.starts_at, g.game_id",
+        row.id,
+      )
+      .toArray()
+      .map((game) => ({
+        gameId: game.game_id,
+        state: game.state,
+        source: game.source,
+        version: game.version,
+      })),
+  }));
+  const reviews = sql
+    .exec<ReviewRow>(
+      "SELECT * FROM league_review WHERE kind = ? AND decision IS NULL ORDER BY created_at, id",
+      KIND,
+    )
+    .toArray()
+    .filter((row) => {
+      const detail = JSON.parse(row.detail) as ReviewDetail;
+      return (
+        row.team_id === teamId ||
+        detail.teams?.includes(teamId) ||
+        (detail.personId !== undefined && onTeam(sql, detail.personId, teamId))
+      );
+    })
+    .map((row) => {
+      const detail = JSON.parse(row.detail) as ReviewDetail;
+      return {
+        id: row.id,
+        field: row.field,
+        personId: detail.personId ?? null,
+        suspensionId: detail.suspensionId ?? detail.entryId ?? null,
+        league: detail.league as HeldValue,
+        yours: detail.yours as HeldValue,
+        teams: detail.teams ?? null,
+      };
+    });
+  return {
+    teamId,
+    suspensions,
+    reviews,
+    standing: Object.fromEntries(
+      people.map((personId) => [personId, standing(sql, personId)]),
+    ),
+  };
+}
+
+function leagueTeamName(sql: Sql, row: SuspensionRow) {
+  const league = leagueRow(
+    sql,
+    row.provider as string,
+    row.league_ref as string,
+    row.league_key as string,
+  );
+  if (!league) return null;
+  return (
+    sql
+      .exec<{ name: string }>(
+        "SELECT name FROM league_teams WHERE provider = ? AND league_ref = ? AND season_ref = ? AND league_team_ref = ?",
+        league.provider,
+        league.league_ref,
+        league.season_ref,
+        league.league_team_ref,
+      )
+      .toArray()[0]?.name ?? null
+  );
+}

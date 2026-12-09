@@ -202,9 +202,11 @@ export async function profileRoute(
     "/api/team/games",
     "/api/team/game",
     "/api/team/team",
+    "/api/team/discipline",
     "/api/profile-action",
     "/api/team/rules",
     "/api/team/action",
+    "/api/team/upload",
     "/api/profile-qr",
     "/api/profile-label",
     "/api/team-logo",
@@ -294,19 +296,34 @@ export async function profileRoute(
           guildId,
         });
       }
+      if (url.pathname === "/api/team/discipline") {
+        const view = await workshop.teamDiscipline(auth.actor, team ?? "");
+        if (!view) return jsonError("Team not found.", 404);
+        return Response.json({ ...view, csrf: auth.csrf, guildId });
+      }
       if (url.pathname === "/api/team/overview")
         return Response.json(await workshop.teamOverview(auth.actor));
+      const meta = {
+        timeZone: await workshop.timeZone(),
+        csrf: auth.csrf,
+        guildId,
+      };
       if (url.pathname === "/api/team/game")
-        return Response.json(
-          await workshop.teamGame(auth.actor, url.searchParams.get("id") ?? ""),
-        );
-      return Response.json(
-        await workshop.teamGames(auth.actor, {
+        return Response.json({
+          ...(await workshop.teamGame(
+            auth.actor,
+            url.searchParams.get("id") ?? "",
+          )),
+          ...meta,
+        });
+      return Response.json({
+        ...(await workshop.teamGamesView(auth.actor, {
           team,
           season: season ?? undefined,
           when: when === "upcoming" || when === "past" ? when : undefined,
-        }),
-      );
+        })),
+        ...meta,
+      });
     }
     if (url.pathname === "/api/label-details" && !operator)
       return jsonError("Operator access required.", 403);
@@ -559,6 +576,11 @@ export async function profileRoute(
   )
     return jsonError("This page is out of date.", 403);
   const payload = await input(request);
+  if (url.pathname === "/api/team/upload") {
+    const outcome = await workshop.teamUpload(auth.actor, payload);
+    if ("error" in outcome) throw new InputError(outcome.error, outcome.field);
+    return Response.json(outcome.result);
+  }
   if (url.pathname === "/api/team/action") {
     const off = await workshop.teamRefusal();
     if (off) throw new InputError(off);

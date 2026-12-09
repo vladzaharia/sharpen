@@ -1,8 +1,11 @@
 import type { Access } from "../core/access";
+import { postDelivery } from "../core/post-state";
 import { InputError } from "../errors";
+import { withdrawGameOffers } from "./offer-store";
+import { cardOpensAt } from "./posts";
 import type { Rank } from "./ranks";
 import { gameSettings } from "./settings";
-import { localInstant } from "./timing";
+import { localInstant, quietAdjust } from "./timing";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -179,7 +182,7 @@ export function addGame(
     throw new InputError("Choose a kind.", "kind");
   const minutes = minutesOf(input.minutes);
   const startsAt = localInstant(input.date, input.time, zone, input.pick);
-  if (startsAt <= now) throw new InputError("In the past.", "time");
+  if (startsAt <= now) throw new InputError("That time has passed.", "time");
   const endsAt = startsAt + minutes * 60;
   const near = sql
     .exec(
@@ -273,7 +276,7 @@ export function editGame(
         ? game.ends_at - game.starts_at
         : minutesOf(edit.minutes) * 60);
     if (startsAt !== game.starts_at && startsAt <= now)
-      throw new InputError("In the past.", "time");
+      throw new InputError("That time has passed.", "time");
     if (startsAt !== game.starts_at) touched.add("time");
     if (endsAt - startsAt !== game.ends_at - game.starts_at)
       touched.add("minutes");
@@ -331,6 +334,7 @@ export function editGame(
     ...columns.map((column) => set[column]),
     id,
   );
+  if (touched.has("time")) withdrawGameOffers(sql, id, now);
   const before = game as unknown as Record<string, unknown>;
   for (const [field, column] of [
     ["time", "starts_at"],
@@ -380,7 +384,43 @@ export function cancelGame(
   );
   change(sql, id, now, "status", game.status, "cancelled", who.actorId);
   stopUnposted(sql, id);
+  withdrawGameOffers(sql, id, now);
   return find(sql, id);
+}
+
+/** Queues a failed post of a game again, as Repost does for a session. */
+export function retryGamePost(
+  sql: Sql,
+  who: Who,
+  now: number,
+  gameId: string,
+  key: string,
+) {
+  const game = find(sql, gameId);
+  allow(who, game.team_id);
+  const id = `game:${gameId}:${key}`;
+  const row = sql
+    .exec<{ active: number; attempts: number; last_error: string | null }>(
+      "SELECT active, attempts, last_error FROM posts WHERE module = 'team' AND id = ? AND message_id IS NULL",
+      id,
+    )
+    .toArray()[0];
+  if (!row) throw new InputError("Post not found.");
+  const state = postDelivery({
+    error: row.last_error,
+    active: row.active,
+    attempts: row.attempts,
+  });
+  if (state === "retrying")
+    throw new InputError("This post is still retrying.");
+  if (state !== "failed") throw new InputError("Post not found.");
+  if (game.status === "cancelled" || (key !== "result" && game.ends_at <= now))
+    throw new InputError("This post can no longer be sent.");
+  sql.exec(
+    "UPDATE posts SET active = 1, attempts = 0, last_error = NULL, next_attempt = ?, revision = revision + 1 WHERE id = ?",
+    Math.max(now * 1000, Date.now()) + 1000,
+    id,
+  );
 }
 
 /** A cancelled manual game comes back as scheduled; the planner plans its posts again. */
@@ -439,6 +479,7 @@ export function deleteGame(sql: Sql, who: Who, id: string) {
       sql.exec(`DELETE FROM ${table} WHERE game_id = ?`, id);
   sql.exec("DELETE FROM game_changes WHERE game_id = ?", id);
   sql.exec("DELETE FROM games WHERE id = ?", id);
+  withdrawGameOffers(sql, id, Math.floor(Date.now() / 1000));
 }
 
 /**
@@ -536,21 +577,227 @@ export function listGames(sql: Sql, who: Who, now: number, filter: GameFilter) {
     .map((game) => ({ ...game, edited: JSON.parse(game.edited) as string[] }));
 }
 
-/** `/api/team/game` (design 15.6): the game, its change history and the team's settings. */
-export function readGame(sql: Sql, who: Who, id: string) {
+type TimeSettings = {
+  timeZone: string;
+  team: { quietStart: string; quietEnd: string };
+};
+
+export type GamePost = {
+  key: string;
+  label: string;
+  /** When it goes out, or is due; null for one that follows the game. */
+  at: number | null;
+  state: "planned" | "posted" | "failed" | "retrying";
+  channelId: string | null;
+  messageId: string | null;
+  error: string | null;
+};
+
+/**
+ * What the game's posts are: the ones stored for it with their state, then the
+ * ones its message settings will plan, timed as the planner times them (design 8.4).
+ */
+export function gamePosts(
+  sql: Sql,
+  game: GameRow,
+  time: TimeSettings,
+): GamePost[] {
+  const settings = gameSettings(sql, game.team_id);
+  const stored = sql
+    .exec<{
+      id: string;
+      channel_id: string;
+      message_id: string | null;
+      publish_at: number;
+      attempts: number;
+      last_error: string | null;
+      active: number;
+    }>(
+      "SELECT id, channel_id, message_id, publish_at, attempts, last_error, active FROM posts WHERE module = 'team' AND id LIKE ?",
+      `game:${game.id}:%`,
+    )
+    .toArray();
+  const out: GamePost[] = [];
+  const known = new Set<string>();
+  for (const row of stored) {
+    const key = row.id.split(":")[2] ?? row.id;
+    known.add(key);
+    const posted = row.message_id !== null;
+    if (!posted && !row.active && !row.last_error) continue;
+    out.push({
+      key,
+      label: key === "result" ? "Result" : "Who's in",
+      at: row.publish_at,
+      state: posted
+        ? "posted"
+        : (postDelivery({
+            error: row.last_error,
+            active: row.active,
+            attempts: row.attempts,
+          }) ?? "planned"),
+      channelId: row.channel_id,
+      messageId: row.message_id,
+      error: row.last_error,
+    });
+  }
+  const live = game.status === "scheduled" || game.status === "postponed";
+  if (live && game.kind !== "practice") {
+    const adjust = (instant: number, latest?: number) =>
+      quietAdjust(
+        instant,
+        latest,
+        time.timeZone,
+        time.team.quietStart,
+        time.team.quietEnd,
+      );
+    const planned = (key: string, label: string, at: number | null) => {
+      if (!known.has(key) && !known.has(label))
+        out.push({
+          key,
+          label,
+          at,
+          state: "planned",
+          channelId: null,
+          messageId: null,
+          error: null,
+        });
+    };
+    planned("whos-in", "Who's in", cardOpensAt(sql, game, time));
+    if (settings.gameday !== "off") {
+      const day = game.local_date;
+      const noon =
+        settings.gameday === "noon"
+          ? localInstant(day, "12:00", game.time_zone, "earlier")
+          : game.starts_at - 3 * 3600;
+      planned("game-day", "Game day", adjust(noon, game.starts_at - 3600));
+    }
+    planned("result", "Result", null);
+  }
+  return out.sort(
+    (a, b) =>
+      (a.at ?? Number.MAX_SAFE_INTEGER) - (b.at ?? Number.MAX_SAFE_INTEGER),
+  );
+}
+
+/** `/api/team/game` (design 15.6): the game, its change history, posts and the team's settings. */
+export function readGame(sql: Sql, who: Who, id: string, time?: TimeSettings) {
   const game = find(sql, id);
   if (!mayWrite(who, game.team_id))
     throw new InputError(
       "Only a Captain, an Alternate or a manager can see games.",
     );
+  const team = sql
+    .exec<{ id: string; name: string; logo_emoji_id: string | null }>(
+      "SELECT id, name, logo_emoji_id FROM teams WHERE id = ?",
+      game.team_id,
+    )
+    .toArray()[0];
+  const opponent = game.opponent_team_id
+    ? (sql
+        .exec<{ id: string; name: string; logo_emoji_id: string | null }>(
+          "SELECT id, name, logo_emoji_id FROM teams WHERE id = ?",
+          game.opponent_team_id,
+        )
+        .toArray()[0] ?? null)
+    : null;
+  const season = game.season_ref
+    ? (sql
+        .exec<{ name: string }>(
+          "SELECT name FROM league_seasons WHERE season_ref = ? LIMIT 1",
+          game.season_ref,
+        )
+        .toArray()[0]?.name ?? game.season_ref)
+    : null;
+  const posted = sql
+    .exec(
+      "SELECT 1 FROM posts WHERE module = 'team' AND message_id IS NOT NULL AND id LIKE ?",
+      `game:${id}:%`,
+    )
+    .toArray().length;
   return {
     ...withSettings(sql, game),
+    team: team ?? null,
+    opponentTeam: opponent,
+    season,
+    posts: time ? gamePosts(sql, game, time) : [],
+    /** A manual game with nothing posted can be deleted. */
+    deletable: game.source === "manual" && !posted,
     changes: sql
       .exec(
         "SELECT at, source, field, before, after, actor_id FROM game_changes WHERE game_id = ? ORDER BY id",
         id,
       )
       .toArray(),
+  };
+}
+
+/** `/api/team/games` for the Games page: the games with what the list shows beside each, the teams the caller reads and the seasons. */
+export function gamesView(sql: Sql, who: Who, now: number, filter: GameFilter) {
+  const games = listGames(sql, who, now, filter);
+  const teamIds = readableTeams(sql, who);
+  const teams = sql
+    .exec<{
+      id: string;
+      name: string;
+      logo_emoji_id: string | null;
+      channel_id: string | null;
+    }>(
+      `SELECT id, name, logo_emoji_id, channel_id FROM teams WHERE archived_at IS NULL AND id IN (${teamIds.map(() => "?").join(",") || "NULL"}) ORDER BY name`,
+      ...teamIds,
+    )
+    .toArray();
+  const channel = new Map(teams.map((team) => [team.id, team.channel_id]));
+  const problems = new Map<string, "failed" | "held" | "channel">();
+  const ids = games.map((game) => game.id);
+  const mark = (rows: { id: string }[], problem: "failed" | "held") => {
+    for (const row of rows) problems.set(row.id, problem);
+  };
+  if (ids.length) {
+    mark(
+      sql
+        .exec<{ id: string }>(
+          "SELECT DISTINCT substr(id, 6, 36) AS id FROM posts WHERE module = 'team' AND id LIKE 'game:%' AND message_id IS NULL AND active = 1 AND attempts > 0",
+        )
+        .toArray(),
+      "failed",
+    );
+    mark(
+      sql
+        .exec<{ id: string }>(
+          "SELECT DISTINCT game_id AS id FROM league_review WHERE decision IS NULL AND game_id IS NOT NULL",
+        )
+        .toArray(),
+      "held",
+    );
+  }
+  const seasons = sql
+    .exec<{ ref: string; name: string; started: number | null }>(
+      "SELECT season_ref AS ref, name, started_at AS started FROM league_seasons WHERE state != 'archived' ORDER BY COALESCE(started_at, first_game_at, discovered_at) DESC",
+    )
+    .toArray();
+  const used = new Set(games.map((game) => game.season_ref));
+  const shown = seasons.filter((season) => used.has(season.ref));
+  const active = shown.find((season) => season.started) ?? shown[0];
+  return {
+    manager: who.access.manager,
+    now,
+    teams: teams.map(({ channel_id: _, ...team }) => team),
+    seasons: shown.map((season) => ({
+      ref: season.ref,
+      name: season.name || season.ref,
+    })),
+    season: active?.ref ?? null,
+    games: games.map((game) => {
+      const live = game.status === "scheduled" || game.status === "postponed";
+      return {
+        ...game,
+        problem:
+          problems.get(game.id) ??
+          (live && game.ends_at >= now && !channel.get(game.team_id)
+            ? "channel"
+            : null),
+      };
+    }),
   };
 }
 

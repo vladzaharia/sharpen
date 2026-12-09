@@ -20,3 +20,21 @@ export const dmRows = (): MessageRows => [
     ],
   },
 ];
+
+/** The control of a refusal: Open Profile in a server, the web app in a direct message. */
+export const refusalRows = (dm: boolean): MessageRows =>
+  dm
+    ? dmRows()
+    : [
+        {
+          type: 1,
+          components: [
+            {
+              type: 2,
+              style: 2,
+              label: "Open Profile",
+              custom_id: "profile:activity",
+            },
+          ],
+        },
+      ];

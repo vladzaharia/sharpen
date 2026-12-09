@@ -1,0 +1,341 @@
+import { POSITION_NAMES } from "../copy";
+import type { Core } from "../core/module";
+import { escapeMarkdown, richMessage } from "../discord-layout";
+import { numberEmoji, positionEmoji, textEmoji } from "../emojis";
+import type { Message, MessageRows } from "../protocol";
+import {
+  type AnswerRow,
+  answerCounts,
+  answersFor,
+  isLate,
+  leavesEarly,
+  noReply,
+} from "./availability";
+import { buildLineup, type LineupPlayer } from "./lineup";
+import { POSITIONS, type Position, readRanking } from "./positions";
+import { effectiveRank } from "./ranks";
+import { gameSettings } from "./settings";
+
+const GREEN = 0x28a07c;
+const AMBER = 0xdb8e3c;
+const GREY = 0x747f8d;
+
+/** The columns of a game and its team that a card or its private replies read. */
+export type CardGame = {
+  id: string;
+  team_id: string;
+  starts_at: number;
+  ends_at: number;
+  status: string;
+  kind: string;
+  opponent: string;
+  rink: string;
+  home: number | null;
+  jersey: string | null;
+  team_name: string;
+  logo_emoji_id: string | null;
+  logo_emoji_name: string | null;
+};
+
+export const GAME_SQL =
+  "SELECT games.*, teams.name AS team_name, teams.logo_emoji_id, teams.logo_emoji_name FROM games JOIN teams ON teams.id = games.team_id";
+
+export const teamLogo = (
+  game: Pick<CardGame, "logo_emoji_id" | "logo_emoji_name">,
+) =>
+  game.logo_emoji_id
+    ? `<:${game.logo_emoji_name ?? "team"}:${game.logo_emoji_id}>`
+    : textEmoji("team");
+
+const KIND_WORD: Record<string, string> = {
+  game: "game",
+  playoff: "playoff game",
+  scrimmage: "scrimmage",
+  practice: "practice",
+};
+/** "Blue Team vs Wolves"; without an opponent, "Blue Team practice". */
+export const gameName = (game: CardGame) =>
+  game.opponent
+    ? `${escapeMarkdown(game.team_name)} vs ${escapeMarkdown(game.opponent)}`
+    : `${escapeMarkdown(game.team_name)} ${KIND_WORD[game.kind] ?? "game"}`;
+
+/** The opponent half of a game's name, for a button ("Out vs Pucks"). */
+export const versus = (game: CardGame) =>
+  game.opponent ? `vs ${game.opponent}` : (KIND_WORD[game.kind] ?? "game");
+
+const PLURAL: Record<Position, string> = {
+  C: "Centers",
+  W: "Wings",
+  D: "Defense",
+  G: "Goalies",
+};
+
+type Person = { name: string; number: string };
+function people(sql: SqlStorage): Map<string, Person> {
+  return new Map(
+    sql
+      .exec<{
+        id: string;
+        name: string;
+        number: string;
+        member_name: string | null;
+      }>(
+        `SELECT people.id, people.name, people.number, members.name AS member_name
+         FROM people LEFT JOIN profiles ON profiles.person_id = people.id LEFT JOIN members ON members.id = profiles.discord_id
+         WHERE people.merged_into IS NULL`,
+      )
+      .toArray()
+      .map((row) => [
+        row.id,
+        { name: row.name || row.member_name || "Player", number: row.number },
+      ]),
+  );
+}
+
+/** The people on a team through a role or the roster: the audience of No reply. */
+export function teamMemberIds(sql: SqlStorage, teamId: string): string[] {
+  const roleIds = new Set(
+    sql
+      .exec<{ role_id: string }>(
+        "SELECT role_id FROM team_roles WHERE team_id = ?",
+        teamId,
+      )
+      .toArray()
+      .map((row) => row.role_id),
+  );
+  const ids = new Set<string>();
+  for (const row of sql
+    .exec<{ person_id: string; roles: string }>(
+      "SELECT person_id, roles FROM profiles",
+    )
+    .toArray())
+    if ((JSON.parse(row.roles) as string[]).some((id) => roleIds.has(id)))
+      ids.add(row.person_id);
+  for (const row of sql
+    .exec<{ person_id: string }>(
+      "SELECT person_id FROM team_players WHERE team_id = ?",
+      teamId,
+    )
+    .toArray())
+    ids.add(row.person_id);
+  return [...ids];
+}
+
+type RankRoles = { captainRoleId: string; alternateRoleId: string };
+export const rankRoles = (core: Core): RankRoles => {
+  const stored = core.storage.kv.get<Partial<RankRoles>>("settings");
+  return {
+    captainRoleId: stored?.captainRoleId ?? "",
+    alternateRoleId: stored?.alternateRoleId ?? "",
+  };
+};
+
+/** The lineup state of the people In: the suffix of the In line and the card's accent. */
+export function lineupState(
+  core: Core,
+  game: CardGame,
+  inIds: AnswerRow[],
+): { text: string; tone: "full" | "short" } {
+  const sql = core.storage.sql;
+  const settings = gameSettings(sql, game.team_id);
+  if (inIds.length < settings.min_dressed)
+    return {
+      text: `${textEmoji("warning")} Need ${settings.min_dressed} to play`,
+      tone: "short",
+    };
+  const players: LineupPlayer[] = inIds.map((row) => {
+    const saved = readRanking(sql, row.person_id)?.ranking;
+    return {
+      personId: row.person_id,
+      // No ranking saved: unranked, which the lineup treats as a weak fit rather than a No.
+      ranks: saved
+        ? Object.fromEntries(
+            POSITIONS.map((p) => [
+              p,
+              (saved[p] as 1 | 2 | 3 | 4 | null) ?? null,
+            ]),
+          )
+        : {},
+      answeredAt: row.first_set_at,
+      debt: 0,
+    };
+  });
+  const result = buildLineup({
+    gameId: game.id,
+    players,
+    template: {
+      lines: settings.max_lines as 1 | 2 | 3 | 4,
+      pairs: settings.max_pairs as 2 | 3,
+      goalies: settings.goalies,
+    },
+    locked: [],
+  });
+  if (!result.short.length)
+    return { text: `${textEmoji("roster_full")} Full lineup`, tone: "full" };
+  const parts = POSITIONS.flatMap((p) => {
+    const n = result.short.filter((s) => s === p).length;
+    return n ? [`${n} ${n === 1 ? POSITION_NAMES[p] : PLURAL[p]}`] : [];
+  });
+  return {
+    text: `${textEmoji("roster_short")} Short ${parts.join(", ")}`,
+    tone: "short",
+  };
+}
+
+const answerButton = (
+  gameId: string,
+  action: "in" | "maybe" | "out" | "note",
+  label: string,
+  style = 2,
+) =>
+  ({
+    type: 2,
+    style,
+    label,
+    custom_id: `tm:game:${gameId}:${action}`,
+  }) as const;
+
+/** In, Maybe, Out and Note in their fixed order; In alone is green. */
+export const answerRow = (gameId: string): MessageRows[number] => ({
+  type: 1,
+  components: [
+    answerButton(gameId, "in", "In", 3),
+    answerButton(gameId, "maybe", "Maybe"),
+    answerButton(gameId, "out", "Out"),
+    answerButton(gameId, "note", "Note"),
+  ],
+});
+
+export const positionsRow = (): MessageRows[number] => ({
+  type: 1,
+  components: [
+    { type: 2, style: 2, label: "Positions", custom_id: "tm:me:-:ranks" },
+  ],
+});
+
+export const profileRow = (): MessageRows[number] => ({
+  type: 1,
+  components: [
+    { type: 2, style: 2, label: "Open Profile", custom_id: "profile:activity" },
+  ],
+});
+
+/** Positions and Open Profile share one row. */
+const toolsRow = (): MessageRows[number] => ({
+  type: 1,
+  components: [...positionsRow().components, ...profileRow().components],
+});
+
+/** Where and in what: the rink, home or away, and the jerseys, only for what is known. */
+function detailLine(game: CardGame): string | null {
+  const parts = [
+    game.rink ? `${textEmoji("rink")} ${escapeMarkdown(game.rink)}` : "",
+    game.home === 1
+      ? `${textEmoji("game_home")} Home`
+      : game.home === 0
+        ? `${textEmoji("game_away")} Away`
+        : "",
+    game.jersey === "dark"
+      ? `${textEmoji("jersey_dark")} Dark jerseys`
+      : game.jersey === "light"
+        ? `${textEmoji("jersey_light")} Light jerseys`
+        : "",
+  ].filter(Boolean);
+  return parts.length ? parts.join(" · ") : null;
+}
+
+/** The Who's in card (design 8.5), open before the game and without answer buttons once it starts. */
+export function cardMessage(core: Core, game: CardGame, now: number): Message {
+  const sql = core.storage.sql;
+  const settings = gameSettings(sql, game.team_id);
+  const answers = answersFor(sql, game.id);
+  const named = people(sql);
+  const roles = rankRoles(core);
+  const open = now < game.starts_at;
+  const entry = (row: AnswerRow) => {
+    const person = named.get(row.person_id);
+    const rank = effectiveRank(sql, roles, row.person_id, game.team_id);
+    return [
+      person?.number
+        ? `${numberEmoji(person.number)} ${escapeMarkdown(person.name)}`
+        : escapeMarkdown(person?.name ?? "Player"),
+      rank === "captain"
+        ? textEmoji("rank_c")
+        : rank === "alternate"
+          ? textEmoji("rank_a")
+          : "",
+      isLate(row.timing) ? `${textEmoji("answer_late")} late` : "",
+      leavesEarly(row.timing)
+        ? `${textEmoji("answer_early")} leaves early`
+        : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+  };
+  const ins = answers.filter((row) => row.status === "in");
+  const maybes = answers.filter((row) => row.status === "maybe");
+  const counts = answerCounts(sql, game.id);
+  const silent = noReply(sql, game.id, teamMemberIds(sql, game.team_id)).length;
+
+  const lines = [
+    `${textEmoji("game")} <t:${game.starts_at}:F> · <t:${game.starts_at}:R>`,
+  ];
+  const detail = detailLine(game);
+  if (detail) lines.push(detail);
+  let color = open ? GREEN : GREY;
+  if (!answers.length) lines.push("No answers yet");
+  else {
+    const state = lineupState(core, game, ins);
+    if (open && state.tone === "short") color = AMBER;
+    lines.push(`**${textEmoji("answer_in")} In ${counts.in}** · ${state.text}`);
+    const groups = new Map<Position | "any", AnswerRow[]>();
+    for (const row of ins) {
+      const first = readRanking(sql, row.person_id)?.ranking;
+      const group = POSITIONS.find((p) => first?.[p] === 1) ?? ("any" as const);
+      groups.set(group, [...(groups.get(group) ?? []), row]);
+    }
+    for (const group of [...POSITIONS, "any" as const]) {
+      const rows = groups.get(group);
+      if (!rows) continue;
+      lines.push(
+        `${textEmoji(positionEmoji(group))} ${group === "any" ? "Any position" : POSITION_NAMES[group]} · ${rows.map(entry).join(" · ")}`,
+      );
+    }
+    if (maybes.length)
+      lines.push(
+        `**${textEmoji("answer_maybe")} Maybe ${counts.maybe}** · ${maybes.map(entry).join(" · ")}`,
+      );
+    lines.push(
+      `**${textEmoji("answer_out")} Out ${counts.out}** · **${textEmoji("answer_none")} No reply ${silent}**`,
+    );
+  }
+  // Seams: My Games (T14b), the lineup, moved and cancelled states (T15 to T17) add rows here.
+  const rows: MessageRows = open
+    ? [answerRow(game.id), toolsRow()]
+    : [profileRow()];
+  const message = richMessage(
+    `${teamLogo(game)} ${gameName(game)}`,
+    lines,
+    rows,
+    [],
+    color,
+  );
+  const roleIds = settings.ping_role
+    ? sql
+        .exec<{ role_id: string }>(
+          "SELECT role_id FROM team_roles WHERE team_id = ?",
+          game.team_id,
+        )
+        .toArray()
+        .map((row) => `<@&${row.role_id}>`)
+    : [];
+  if (!roleIds.length) return message;
+  // The ping is text above the card; only the first publish may notify (the post kind's mentions).
+  return {
+    ...message,
+    components: [
+      { type: 10, content: roleIds.join(" ") },
+      ...(message.components ?? []),
+    ] as Message["components"],
+  };
+}
