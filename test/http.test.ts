@@ -14,7 +14,7 @@ import {
   userId,
   workshop,
 } from "./helpers";
-import { outbound } from "./setup";
+import { expectLogs, outbound } from "./setup";
 
 const secret = "test-session-secret-at-least-32-characters";
 const csrf = "test-csrf-token";
@@ -342,6 +342,7 @@ describe("dashboard authentication", () => {
     ).toBe(403);
   });
   it("rejects invalid mutation data without changing stored usage", async () => {
+    expectLogs("request_failed");
     membership();
     const cookie = await sessionCookie();
     const response = await SELF.fetch("https://sharpen.example/api/action", {
@@ -488,6 +489,7 @@ describe("dashboard access control", () => {
     expect((await dashboard({ Cookie: cookie })).status).toBe(200);
   });
   it("applies the /sharpen organizer gate to dashboard scheduling", async () => {
+    expectLogs("request_failed");
     const organizer = nextId();
     const operatorRole = nextId();
     await workshop().mutate(admin, guildId, {

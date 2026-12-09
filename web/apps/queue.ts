@@ -1,29 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "../client";
 import { useWrite } from "../use-write";
+import {
+  appendOp,
+  indexedDbStore,
+  loadOps,
+  type Op,
+  type QueueStore,
+  removeOp,
+} from "./queue-store";
 
-type Op = { opId: string; at: number; payload: object };
-
-const MAX_AGE = 48 * 3600 * 1000;
 const key = (app: string, guild: string) => `sharpen-queue:${app}:${guild}`;
-
-function load(name: string, expired?: (count: number) => void): Op[] {
-  try {
-    const ops = JSON.parse(localStorage.getItem(name) || "[]") as Op[];
-    const live = ops.filter((op) => Date.now() - op.at < MAX_AGE);
-    if (live.length < ops.length) expired?.(ops.length - live.length);
-    return live;
-  } catch {
-    return [];
-  }
-}
-function save(name: string, ops: Op[]) {
-  try {
-    localStorage.setItem(name, JSON.stringify(ops));
-  } catch {
-    /* The queue then lives only while the page is open. */
-  }
-}
+const defaultStore = indexedDbStore();
 
 const MIN_BACKOFF = 2000;
 const MAX_BACKOFF = 60000;
@@ -40,10 +28,11 @@ export function useQueuedWrite(
   guild: string,
   csrf: string,
   profile = false,
+  store: QueueStore = defaultStore,
 ) {
   const write = useWrite(guild, csrf, profile);
   const name = key(app, guild);
-  const [queue, setQueue] = useState<Op[]>(() => load(name));
+  const [queue, setQueue] = useState<Op[]>([]);
   const [rejected, setRejected] = useState(0);
   const { mutateAsync } = write;
   const running = useRef(false);
@@ -55,12 +44,14 @@ export function useQueuedWrite(
     running.current = true;
     clearTimeout(timer.current);
     try {
-      const expired = (count: number) => {
-        setRejected((total) => total + count);
-        save(name, load(name));
-      };
-      load(name, expired);
-      for (let op = load(name)[0]; op && navigator.onLine; op = load(name)[0]) {
+      const first = await loadOps(store, name);
+      if (first.expired) setRejected((total) => total + first.expired);
+      setQueue(first.ops);
+      for (
+        let op = first.ops[0];
+        op && navigator.onLine;
+        op = (await loadOps(store, name)).ops[0]
+      ) {
         try {
           await mutateAsync({ ...op.payload, requestId: op.opId });
         } catch (error) {
@@ -72,14 +63,12 @@ export function useQueuedWrite(
           setRejected((count) => count + 1);
         }
         delay.current = MIN_BACKOFF;
-        const rest = load(name).filter((item) => item.opId !== op.opId);
-        save(name, rest);
-        setQueue(rest);
+        setQueue(await removeOp(store, name, op.opId));
       }
     } finally {
       running.current = false;
     }
-  }, [mutateAsync, name]);
+  }, [mutateAsync, name, store]);
 
   useEffect(() => {
     void replay();
@@ -101,9 +90,7 @@ export function useQueuedWrite(
         if (error instanceof ApiError && error.status < 500) throw error;
       }
     }
-    const ops = [...load(name), { opId, at: Date.now(), payload }];
-    save(name, ops);
-    setQueue(ops);
+    setQueue(await appendOp(store, name, { opId, at: Date.now(), payload }));
     if (navigator.onLine) void replay();
   }
   return {

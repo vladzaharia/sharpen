@@ -37,7 +37,6 @@ const NO_COST = 1000;
 const MOVE_COST = 3;
 const FAIRNESS_CAP = 5;
 const FAIRNESS_STEP = 2;
-const SCALE = 100000;
 const POSITIONS: Position[] = ["C", "W", "D", "G"];
 
 function fnv1a(text: string): number {
@@ -249,6 +248,9 @@ export function buildLineup(input: LineupInput): LineupResult {
   const rows = skaters.length;
   const cols = free.length;
   const n = Math.max(rows, cols);
+  // The tie-break adds less than n * (n - 1)^2 over any assignment, so a scale
+  // above that keeps it strictly below one unit of real cost for any size.
+  const scale = n * n * n + 1;
   const matrix: number[][] = [];
   for (let i = 0; i < n; i++) {
     const row: number[] = [];
@@ -262,7 +264,7 @@ export function buildLineup(input: LineupInput): LineupResult {
           value += MOVE_COST;
       }
       // Earlier players get the earlier slots on equal cost.
-      row.push(value * SCALE + (n - 1 - i) * j);
+      row.push(value * scale + (n - 1 - i) * j);
     }
     matrix.push(row);
   }

@@ -1,11 +1,24 @@
+import {
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
+import { labelScanCaseSensitive, routePaths } from "../web/routes";
 
 describe("client routes", () => {
-  it("resolves /s/<code> and /apps/sharpening into the Sharpening routes, case-insensitively", async () => {
-    Object.assign(globalThis, {
-      location: new URL("https://sharpen.here/"),
+  it("resolves /s/<code> and /apps/sharpening into the Sharpening routes, case-insensitively", () => {
+    const root = createRootRoute();
+    const router = createRouter({
+      routeTree: root.addChildren([
+        createRoute({ getParentRoute: () => root, path: routePaths.scan }),
+        createRoute({
+          getParentRoute: () => root,
+          path: routePaths.labelScan,
+          caseSensitive: labelScanCaseSensitive,
+        }),
+      ]),
     });
-    const { router } = await import("../web/router");
     for (const [path, id] of [
       ["/s/0123456789AB", "/s/$code"],
       ["/s/0123456789ab", "/s/$code"],

@@ -18,7 +18,7 @@ import {
   userId,
   workshop,
 } from "./helpers";
-import { outbound } from "./setup";
+import { expectLogs, outbound } from "./setup";
 
 describe("equipment pool permissions", () => {
   it("acknowledges native controls without network access and resumes their private reply after a restart", async () => {
@@ -62,6 +62,7 @@ describe("equipment pool permissions", () => {
     expect(reply?.body).not.toContain("equipmentControl");
   });
   it("requires current management permission in both servers before linking their equipment", async () => {
+    expectLogs("request_failed");
     const secondId = nextId();
     let sourceManager = false;
     outbound.mockImplementation(async (input) => {

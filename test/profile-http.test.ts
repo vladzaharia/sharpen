@@ -2,7 +2,7 @@ import { SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { safeReturnPath, signCookie } from "../src/auth";
 import { admin, guildId, registerPlayer, userId, workshop } from "./helpers";
-import { outbound } from "./setup";
+import { expectLogs, outbound } from "./setup";
 
 const csrf = "test-profile-csrf";
 async function login(operator = true) {
@@ -116,6 +116,7 @@ describe("profile and label HTTP boundaries", () => {
     },
   );
   it("changes an owner's preference transactionally without changing the physical hollow", async () => {
+    expectLogs("request_failed");
     await registerPlayer();
     const cookie = await login(false);
     const url = `https://sharpen.example/api/profile-action?guild=${guildId}`;
@@ -181,6 +182,7 @@ describe("profile and label HTTP boundaries", () => {
     );
   });
   it("caps each server's team logo emojis and lists only that server's logos", async () => {
+    expectLogs("request_failed");
     const cookie = await login();
     const membership = outbound.getMockImplementation();
     if (!membership) throw new Error("Missing membership fixture");
@@ -398,6 +400,7 @@ describe("profile and label HTTP boundaries", () => {
     expect(response.status).toBe(403);
   });
   it("prints unassigned square labels but requires a linked registered player for personalized labels", async () => {
+    expectLogs("request_failed");
     const code = await inventory();
     const cookie = await login();
     const square = await SELF.fetch(

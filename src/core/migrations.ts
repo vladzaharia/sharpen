@@ -181,5 +181,9 @@ export function runMigrations(
       return;
     }
   }
-  storage.kv.delete(`module-broken:${module}`);
+  if (
+    module !== "core" &&
+    storage.kv.get(`module-broken:${module}`) !== undefined
+  )
+    storage.kv.delete(`module-broken:${module}`);
 }

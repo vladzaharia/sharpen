@@ -466,6 +466,14 @@ describe("buildLineup stability", () => {
   });
 });
 
+const costOf = (p: LineupPlayer, position: Position) => {
+  const rank = p.ranks[position];
+  if (rank === undefined) return 45;
+  if (rank === null) return 1000;
+  const base = [0, 0, 10, 30, 60][rank] ?? 0;
+  return rank <= 2 ? base - 2 * Math.min(p.debt, 5) : base;
+};
+
 describe("buildLineup properties over generated inputs", () => {
   // Small deterministic generator (test-only, seeded).
   function rng(seed: number) {
@@ -485,13 +493,6 @@ describe("buildLineup properties over generated inputs", () => {
     if (next() < 0.8) ranks.G = null;
     return ranks;
   }
-  const costOf = (p: LineupPlayer, position: Position) => {
-    const rank = p.ranks[position];
-    if (rank === undefined) return 45;
-    if (rank === null) return 1000;
-    const base = [0, 0, 10, 30, 60][rank] ?? 0;
-    return rank <= 2 ? base - 2 * Math.min(p.debt, 5) : base;
-  };
 
   for (let seed = 1; seed <= 40; seed++) {
     it(`seed ${seed}`, () => {
@@ -533,6 +534,18 @@ describe("buildLineup properties over generated inputs", () => {
           expect(swapped).toBeGreaterThanOrEqual(now);
         }
       }
+      // Swapping a placed skater with a spare never lowers total cost.
+      for (const a of unlocked) {
+        const pa = byId.get(a.personId as string) as LineupPlayer;
+        for (const spareId of result.spares) {
+          const spare = byId.get(spareId) as LineupPlayer;
+          // Players ranking G first or second are goalies, never skaters.
+          if (spare.ranks.G === 1 || spare.ranks.G === 2) continue;
+          expect(costOf(spare, a.position)).toBeGreaterThanOrEqual(
+            costOf(pa, a.position),
+          );
+        }
+      }
       // Nobody on No while a non-No slot or a spare spot was available is covered by the swap check; a No is always flagged.
       for (const s of result.slots) {
         if (!s.personId || s.locked) continue;
@@ -545,4 +558,31 @@ describe("buildLineup properties over generated inputs", () => {
       }
     });
   }
+});
+
+describe("buildLineup large inputs", () => {
+  it("60 skaters: a real cost difference is never overridden by the tie-break", () => {
+    const players = Array.from({ length: 60 }, (_, i) =>
+      player(
+        `p${String(i).padStart(2, "0")}`,
+        first(["C", "W", "D"][i % 3] as Position),
+        {
+          answeredAt: i,
+        },
+      ),
+    );
+    const result = run(players, template3);
+    // 3 lines and 3 pairs hold 15 skaters; the rest are spares.
+    expect(result.spares).toHaveLength(45);
+    const byId = new Map(players.map((p) => [p.personId, p]));
+    const placed = result.slots.filter((s) => s.personId);
+    const total = placed.reduce(
+      (sum, s) =>
+        sum +
+        costOf(byId.get(s.personId as string) as LineupPlayer, s.position),
+      0,
+    );
+    // 5 of each position prefer it first; an optimal fill costs 0 at rank 1.
+    expect(total).toBe(0);
+  });
 });

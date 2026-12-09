@@ -7,6 +7,7 @@ import {
 } from "../src/core/migrations";
 import { HOLLOW_CATALOG } from "../src/hollows";
 import { admin, namespace, workshop } from "./helpers";
+import { expectLogs } from "./setup";
 
 const schema = (storage: DurableObjectStorage) =>
   storage.sql
@@ -127,15 +128,66 @@ describe("migrations", () => {
       expect(applied(state.storage)).toEqual([
         { name: "core-0000-baseline", module: "core" },
       ]);
-      const at = state.storage.sql
-        .exec<{ applied_at: number }>("SELECT applied_at FROM _migrations")
-        .one().applied_at;
-      runMigrations(state.storage, CORE_MIGRATIONS);
+      // The baseline recreates a dropped table only if its body runs again.
+      state.storage.sql.exec("DROP TABLE label_routes");
+    });
+    await evictDurableObject(workshop());
+    await runInDurableObject(workshop(), async (_, state) => {
       expect(
         state.storage.sql
-          .exec<{ applied_at: number }>("SELECT applied_at FROM _migrations")
-          .one().applied_at,
-      ).toBe(at);
+          .exec("SELECT name FROM sqlite_schema WHERE name = 'label_routes'")
+          .toArray(),
+      ).toHaveLength(0);
+      expect(applied(state.storage)).toHaveLength(1);
+    });
+  });
+
+  it("runs a migration appended to the list on an object that already applied the baseline", async () => {
+    await workshop().profileDirectory(admin);
+    const extra: Migration = {
+      name: "core-0001-appended",
+      run: (sql) => sql.exec("CREATE TABLE appended_marker (id TEXT)"),
+    };
+    CORE_MIGRATIONS.push(extra);
+    try {
+      await evictDurableObject(workshop());
+      await runInDurableObject(workshop(), async (_, state) => {
+        expect(applied(state.storage).map((row) => row.name)).toEqual([
+          "core-0000-baseline",
+          "core-0001-appended",
+        ]);
+        expect(
+          state.storage.sql
+            .exec(
+              "SELECT name FROM sqlite_schema WHERE name = 'appended_marker'",
+            )
+            .toArray(),
+        ).toHaveLength(1);
+      });
+    } finally {
+      CORE_MIGRATIONS.pop();
+    }
+  });
+
+  it("does not touch module-broken keys for the core list or a healthy module", async () => {
+    await runInDurableObject(workshop(), async (_, state) => {
+      let writes = 0;
+      const kv = state.storage.kv;
+      const original = kv.delete.bind(kv);
+      kv.delete = (key: string) => {
+        writes++;
+        return original(key);
+      };
+      try {
+        runMigrations(state.storage, CORE_MIGRATIONS);
+        runMigrations(state.storage, [], "team");
+        expect(writes).toBe(0);
+        kv.put("module-broken:team", "x");
+        runMigrations(state.storage, [], "team");
+        expect(writes).toBe(1);
+      } finally {
+        kv.delete = original;
+      }
     });
   });
 
@@ -213,6 +265,7 @@ describe("migrations", () => {
   });
 
   it("isolates a failing module migration and stops that module's list", async () => {
+    expectLogs("module_migration_failed");
     await runInDurableObject(workshop(), async (_, state) => {
       const ran: string[] = [];
       const list: Migration[] = [
