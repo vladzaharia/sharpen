@@ -10,6 +10,7 @@ import {
   Upload,
 } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
+import { NO_THREAD } from "../src/copy";
 import type { Team } from "../src/profiles";
 import {
   type Choice,
@@ -22,7 +23,6 @@ import {
   workspaceKey,
 } from "./client";
 import { QueryContent } from "./dashboard";
-import { TurnOnTeams } from "./settings";
 import {
   AcceptDialog,
   ChannelDialog,
@@ -56,7 +56,7 @@ import {
   toast,
 } from "./ui";
 import { useWrite } from "./use-write";
-import { scopedSearch, useWorkspace } from "./workspace";
+import { ExternalLink, scopedSearch, useWorkspace } from "./workspace";
 
 export function imageData(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -227,6 +227,7 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
   const { act, busy } = useLinkAction(data);
   const search = useSearch({ strict: false });
   const { guild } = useWorkspace();
+  const threadCheck = useWrite(guild, data.csrf, "team");
   const linkOf = (team: Team) =>
     data.links.find((link) => link.id === team.id) ?? {
       id: team.id,
@@ -235,6 +236,7 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
       roles: [],
       stamp: "",
       posts: 0,
+      thread: null,
     };
   const taken = (item: Suggestion) =>
     item.kind === "team-role"
@@ -313,21 +315,6 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                 </div>
               </div>
             )}
-            <div className="record">
-              <div className="record-label">
-                <strong>Turn on</strong>
-              </div>
-              <TurnOnTeams
-                csrf={data.csrf}
-                withRole={withRole}
-                noChannel={data.teams
-                  .filter(
-                    (team) =>
-                      team.role_ids.length > 0 && !linkOf(team).channelId,
-                  )
-                  .map((team) => team.name)}
-              />
-            </div>
           </div>
         </Panel>
       )}
@@ -345,7 +332,7 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                 "Team",
                 "Roles",
                 "Channel",
-                ...(data.setup ? [] : ["Members"]),
+                ...(data.teamModule ? ["Members"] : []),
                 ...(anyProblem ? ["Problem"] : []),
               ]}
               rows={data.teams.map((team) => {
@@ -453,9 +440,8 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                         )}
                       </LinkCell>
                     ),
-                    ...(data.setup
-                      ? []
-                      : [
+                    ...(data.teamModule
+                      ? [
                           <Link
                             key="members"
                             className="button"
@@ -465,7 +451,8 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                           >
                             Open
                           </Link>,
-                        ]),
+                        ]
+                      : []),
                     ...(!anyProblem
                       ? []
                       : [
@@ -490,6 +477,35 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                                 >
                                   Check again
                                 </Button>
+                              )}
+                              {problem === NO_THREAD && data.manager && (
+                                <>
+                                  {data.reinstallUrl && (
+                                    <ExternalLink
+                                      className="button"
+                                      href={data.reinstallUrl}
+                                    >
+                                      Reinstall
+                                    </ExternalLink>
+                                  )}
+                                  <Button
+                                    disabled={threadCheck.isPending}
+                                    onClick={() =>
+                                      threadCheck.mutate(
+                                        {
+                                          action: "thread-check",
+                                          teamId: team.id,
+                                        },
+                                        {
+                                          onError: (error) =>
+                                            toast(error.message, "error"),
+                                        },
+                                      )
+                                    }
+                                  >
+                                    Check again
+                                  </Button>
+                                </>
                               )}
                             </span>
                           ) : null,

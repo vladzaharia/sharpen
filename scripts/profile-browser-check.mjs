@@ -45,6 +45,8 @@ const team = {
   label_color: "#E6D3C3",
 };
 let teamsOn = false;
+// The Captains thread note of the first team: null, "permission" or "channel".
+let threadNote = null;
 // Whether the signed-in reader is a manager: the League nav item and page are theirs.
 let teamsManager = true;
 // Whether Players is in the navigation for the signed-in reader.
@@ -902,16 +904,19 @@ try {
                     offerSweepHours: 24,
                   },
                   team: {
-                    state: "on",
                     quietStart: "22:00",
                     quietEnd: "07:00",
                     fetchScope: "full",
                   },
                 },
-                teamModule: { ...fixture.teamModule, state: "on" },
                 messageDefaults: defaultMessages,
               }
-            : fixture,
+            : {
+                ...fixture,
+                enabledModules: fixture.enabledModules.filter(
+                  (id) => id !== "team",
+                ),
+              },
         });
       if (u.pathname === "/api/label")
         return route.fulfill({ json: { guildId } });
@@ -987,7 +992,10 @@ try {
                 guildId,
               },
             })
-          : route.fulfill({ status: 400, json: { error: "Teams are off." } });
+          : route.fulfill({
+              status: 400,
+              json: { error: "Team management is off." },
+            });
       if (u.pathname === "/api/team/overview")
         return teamsOn
           ? route.fulfill({
@@ -998,7 +1006,10 @@ try {
                 games: ledTeams.length > 0 || teamsManager,
               },
             })
-          : route.fulfill({ status: 400, json: { error: "Teams are off." } });
+          : route.fulfill({
+              status: 400,
+              json: { error: "Team management is off." },
+            });
       if (u.pathname === "/api/team/league")
         return route.fulfill({ json: leagueState });
       if (u.pathname === "/api/team/season")
@@ -1100,6 +1111,7 @@ try {
                 roles: [{ id: team.role_ids[0], conflict: null }],
                 stamp: "s1",
                 posts: 0,
+                thread: threadNote,
               },
               {
                 id: team2.id,
@@ -1128,6 +1140,7 @@ try {
                 strong: false,
               },
             ],
+            reinstallUrl: `https://discord.com/oauth2/authorize?client_id=100000000000000001&scope=bot+applications.commands&permissions=2252143411088384&guild_id=${guildId}&disable_guild_select=true`,
             setup: teamsOn
               ? null
               : { captainRoleId: "100000000000000502", alternateRoleId: "" },
@@ -1542,8 +1555,32 @@ try {
         );
         await removeDialog.waitFor({ state: "hidden" });
         assert.equal(removed.action, "team-logo-remove");
-        tilesOn = false;
+        tilesOn = true;
         teamsOn = true;
+        // A team whose Captains thread could not be made: No thread, Reinstall for this server, Check again.
+        threadNote = "permission";
+        await page.goto(`${origin}/teams?guild=${guildId}`);
+        await page.getByText("No thread", { exact: true }).waitFor();
+        const reinstall = new URL(
+          await page
+            .getByRole("link", { name: "Reinstall", exact: true })
+            .getAttribute("href"),
+        );
+        assert.equal(reinstall.searchParams.get("guild_id"), guildId);
+        assert.equal(
+          reinstall.searchParams.get("permissions"),
+          "2252143411088384",
+        );
+        await screenshot("teams-no-thread");
+        const threadCheck = await written(() =>
+          page
+            .locator(".problem-cell")
+            .getByRole("button", { name: "Check again", exact: true })
+            .click(),
+        );
+        assert.equal(threadCheck.action, "thread-check");
+        assert.equal(threadCheck.teamId, team.id);
+        threadNote = null;
         await page.goto(`${origin}/teams?guild=${guildId}`);
         await page
           .getByRole("link", { name: "Open", exact: true })

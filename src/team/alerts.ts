@@ -1146,11 +1146,6 @@ export const caThreadNote = (
 ): RouteState["note"] | undefined =>
   core.storage.kv.get<RouteState>(stateKey(teamId))?.note;
 
-/** Check again: forget a missing permission so the next tick tries the thread. */
-export const checkThreadAgain = (core: Core, teamId: string) => {
-  core.storage.kv.delete(stateKey(teamId));
-};
-
 const threadRow = (core: Core, teamId: string) =>
   core.storage.sql
     .exec<{ thread_id: string }>(
@@ -1607,6 +1602,40 @@ function releaseHeld(core: Core, now: number) {
       now * 1000,
     );
   }
+}
+
+/** Check again presses closer together than this are refused quietly, per team. */
+const CHECK_EVERY = 60;
+
+/**
+ * Check again: the same look at the channel and the bot's permissions that the
+ * dispatcher takes, for one team, now. It records why the thread cannot be made,
+ * or makes it, so the badge shows the fresh result. One press is one Discord
+ * round, and a team is looked at once a minute at most; a press inside that
+ * window changes nothing.
+ */
+export async function checkThreadAgain(
+  core: Core,
+  teamId: string,
+  now: number,
+): Promise<void> {
+  const team = confirmedTeam(core, teamId);
+  const last = core.storage.kv.get<number>(`ca-check:${teamId}`);
+  if (!team || (last !== undefined && now - last < CHECK_EVERY)) return;
+  core.storage.kv.put(`ca-check:${teamId}`, now);
+  const before = core.storage.kv.get<RouteState>(stateKey(teamId));
+  core.storage.kv.delete(stateKey(teamId));
+  try {
+    await ensureThread(core, team, now);
+  } catch {
+    // Discord could not answer: the earlier note stands.
+  }
+  if (
+    before &&
+    !core.storage.kv.get(stateKey(teamId)) &&
+    !threadRow(core, teamId)
+  )
+    core.storage.kv.put(stateKey(teamId), before);
 }
 
 /** Sends what is pending: posts in the Captains thread, DMs where the thread cannot be used. */
