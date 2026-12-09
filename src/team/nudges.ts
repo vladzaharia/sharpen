@@ -7,10 +7,12 @@ import {
   answeredForMessage,
   type DmGame,
   gameDayMessage,
+  lineupChangedMessage,
   nudgeMessage,
 } from "./dm-messages";
 import { candidates, quietTimes } from "./posts";
 import { reminderLevel } from "./reminders";
+import { type PublishedSlot, publishedSpot } from "./roster";
 import { gameSettings } from "./settings";
 import { quietAdjust } from "./timing";
 
@@ -191,7 +193,13 @@ function queue(
       message:
         kind === "nudge"
           ? nudgeMessage(game, guildId, mine)
-          : gameDayMessage(game, guildId, cardUrl(core, guildId, game.id)),
+          : gameDayMessage(
+              game,
+              guildId,
+              cardUrl(core, guildId, game.id),
+              null,
+              publishedSpot(sql, game.id, who.personId),
+            ),
     });
     sql.exec(
       "INSERT OR IGNORE INTO nudges (game_id, person_id, at, by) VALUES (?, ?, ?, ?)",
@@ -362,6 +370,8 @@ export function noticeReady(
   noticeId: string,
   nowMs = Date.now(),
 ): "send" | "drop" {
+  const lineup = LINEUP_ID.exec(noticeId);
+  if (lineup) return lineupReady(core, lineup, nowMs);
   const nudge = NUDGE.exec(noticeId);
   const match = nudge ?? GAME_DAY_ID.exec(noticeId);
   if (!match) return "send";
@@ -392,7 +402,92 @@ export function noticeReady(
     JSON.stringify(
       kind === "nudge"
         ? nudgeMessage(game, guildId, mine)
-        : gameDayMessage(game, guildId, cardUrl(core, guildId, game.id)),
+        : gameDayMessage(
+            game,
+            guildId,
+            cardUrl(core, guildId, game.id),
+            null,
+            publishedSpot(sql, game.id, who.personId),
+          ),
+    ),
+    noticeId,
+  );
+  return "send";
+}
+
+export const lineupNoticeId = (
+  gameId: string,
+  startsAt: number,
+  userId: string,
+) => `game:${gameId}:lineup:${startsAt}:${userId}`;
+const LINEUP_ID = /^game:([^:]+):lineup:(\d+):(.+)$/;
+/** Lineup changed is an essential (8.4): every level gets it. */
+const LINEUP_LEVELS: readonly string[] = ["all", "gameday", "essentials"];
+
+const isToday = (game: Game, now: number) =>
+  Temporal.Instant.fromEpochMilliseconds(now * 1000)
+    .toZonedDateTimeISO(game.time_zone)
+    .toPlainDate()
+    .toString() === game.local_date;
+
+/** Lineup changed DMs (design 8.7) to the players an update moved, added or removed; one per player, replaced while unsent. */
+export function queueLineupChanged(
+  core: Core,
+  gameId: string,
+  moved: { personId: string; after: PublishedSlot | null }[],
+  now: number,
+): number {
+  const sql = core.storage.sql;
+  const guildId = guildOf(core);
+  const game = findGame(sql, gameId);
+  if (!guildId || !game || !live(game, now)) return 0;
+  const team = members(sql, game.team_id);
+  let queued = 0;
+  for (const change of moved) {
+    const who = team.find((m) => m.personId === change.personId);
+    if (!who || blocked(sql, who.discordId)) continue;
+    if (!LINEUP_LEVELS.includes(reminderLevel(sql, who.personId))) continue;
+    enqueueNotice(core.storage, {
+      id: lineupNoticeId(game.id, game.starts_at, who.discordId),
+      userId: who.discordId,
+      module: "team",
+      replace: true,
+      message: lineupChangedMessage(
+        game,
+        guildId,
+        cardUrl(core, guildId, game.id),
+        change.after,
+        isToday(game, now),
+      ),
+    });
+    queued++;
+  }
+  return queued;
+}
+
+/** Before a Lineup changed DM goes: dropped when the game is over, moved or cancelled or the player left; otherwise it says their spot as published now. */
+function lineupReady(core: Core, match: RegExpExecArray, nowMs: number) {
+  const [noticeId, gameId = "", startsAt, discordId = ""] = match;
+  const sql = core.storage.sql;
+  const now = Math.floor(nowMs / 1000);
+  const game = findGame(sql, gameId);
+  const guildId = guildOf(core);
+  if (!game || !guildId || !live(game, now)) return "drop";
+  if (Number(startsAt) !== game.starts_at) return "drop";
+  const who = members(sql, game.team_id).find((m) => m.discordId === discordId);
+  if (!who) return "drop";
+  const spot = publishedSpot(sql, game.id, who.personId);
+  if (spot === undefined) return "drop";
+  sql.exec(
+    "UPDATE notices SET message = ? WHERE id = ?",
+    JSON.stringify(
+      lineupChangedMessage(
+        game,
+        guildId,
+        cardUrl(core, guildId, game.id),
+        spot,
+        isToday(game, now),
+      ),
     ),
     noticeId,
   );

@@ -1,5 +1,6 @@
 import { NO_FIRST_CHOICE, POSITION_NAMES, RANK_TWICE } from "../copy";
 import { InputError } from "../errors";
+import { rosterRanked } from "./roster";
 
 export const POSITIONS = ["C", "W", "D", "G"] as const;
 export type Position = (typeof POSITIONS)[number];
@@ -101,6 +102,7 @@ export function saveRanking(
       actorId,
       now,
     );
+  rosterRanked(sql, personId, now);
   return true;
 }
 

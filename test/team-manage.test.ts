@@ -292,17 +292,15 @@ describe("Nudge Now", () => {
     await seed();
     const id = await game();
     const order = (body: string) =>
-      [...body.matchAll(/"custom_id":"tm:game:\w+:(answers|game)"/g)].map(
-        (m) => m[1],
-      );
-    expect(order(text(await send(click(`tm:game:${id}:answers`))))).toEqual([
-      "answers",
-      "game",
-    ]);
-    expect(order(text(await send(click(`tm:game:${id}:game`))))).toEqual([
-      "answers",
-      "game",
-    ]);
+      [
+        ...body.matchAll(/"custom_id":"tm:game:\w+:(answers|lineup|game)"/g),
+      ].map((m) => m[1]);
+    for (const tab of ["answers", "lineup", "game"])
+      expect(order(text(await send(click(`tm:game:${id}:${tab}`))))).toEqual([
+        "answers",
+        "lineup",
+        "game",
+      ]);
   });
 
   it("lays the Answers tab out as tabs, Nudge, Send Nudge, Answer for, with the open tab primary", async () => {

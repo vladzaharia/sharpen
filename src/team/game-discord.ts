@@ -49,6 +49,7 @@ import { answerWithOffer } from "./offer-store";
 import { personOf, readRanking } from "./positions";
 import { cardPostId } from "./posts";
 import { effectiveRank } from "./ranks";
+import { publishedSpot } from "./roster";
 
 /** A player's own clash window: another game they are In for starting within three hours. */
 const CLASH = 3 * 60 * 60;
@@ -290,6 +291,7 @@ function record(context: TeamContext, gameId: string, change: Change) {
                 guildId,
                 cardUrl(core, guildId, game.id),
                 mine,
+                publishedSpot(sql, game.id, seat.personId),
               )
             : kind === "af" && mine
               ? answeredForMessage(

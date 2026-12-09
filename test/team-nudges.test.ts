@@ -10,6 +10,7 @@ import { teamModule } from "../src/team/module";
 import {
   gameDayDueAt,
   gameDayNoticeId,
+  lineupNoticeId,
   noticeReady,
   noticeWakes,
   nudgeDueAt,
@@ -17,6 +18,7 @@ import {
   planNotices,
   prunePicks,
   queueAnsweredFor,
+  queueLineupChanged,
   queueNudge,
 } from "../src/team/nudges";
 import { quietTimes } from "../src/team/posts";
@@ -180,19 +182,25 @@ describe("nudge and game-day planning", () => {
       });
       for (const p of players) await level(p.id, value);
       await plan(AFTER);
+      // A published lineup that moves the In player tells them at every level.
+      await inServer((core) =>
+        queueLineupChanged(core, g, [{ personId: pc.id, after: null }], AFTER),
+      );
       return notices();
     };
+    const lineup = lineupNoticeId(g, GAME, pc.discord);
     expect(await got("all")).toEqual(
       [
         nudgeId(g, GAME, pa),
         nudgeId(g, GAME, pb),
         gameDayNoticeId(g, GAME, pc.discord),
+        lineup,
       ].sort(),
     );
-    expect(await got("gameday")).toEqual([
-      gameDayNoticeId(g, GAME, pc.discord),
-    ]);
-    expect(await got("essentials")).toEqual([]);
+    expect(await got("gameday")).toEqual(
+      [gameDayNoticeId(g, GAME, pc.discord), lineup].sort(),
+    );
+    expect(await got("essentials")).toEqual([lineup]);
   });
 
   it("times the game-day DM at noon, or three hours before when noon is too late", async () => {

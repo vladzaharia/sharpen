@@ -1,6 +1,7 @@
 import { ANSWERS_CLOSED, CA_ONLY } from "../copy";
 import { InputError } from "../errors";
 import type { Rank } from "./ranks";
+import { rosterAnswered } from "./roster";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -223,6 +224,7 @@ export function answer(
     who.personId,
     now,
   );
+  rosterAnswered(sql, game.id, target, now);
   const saved = answerOf(sql, game.id, target);
   if (!saved) throw new InputError("Answers changed.");
   return { answer: saved, changed: true, forOther };

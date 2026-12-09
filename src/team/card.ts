@@ -1,4 +1,4 @@
-import { POSITION_NAMES } from "../copy";
+import { POSITION_NAMES, RANK_WORDS } from "../copy";
 import type { Core } from "../core/module";
 import {
   escapeMarkdown,
@@ -6,7 +6,13 @@ import {
   richMessage,
   webUrl,
 } from "../discord-layout";
-import { numberEmoji, positionEmoji, textEmoji } from "../emojis";
+import {
+  lineEmoji,
+  numberEmoji,
+  pairEmoji,
+  positionEmoji,
+  textEmoji,
+} from "../emojis";
 import type { Message, MessageRows } from "../protocol";
 import {
   type AnswerRow,
@@ -20,6 +26,13 @@ import { IMAGE_EXTENSION, type ImageMime } from "./league/images";
 import { buildLineup, type LineupPlayer } from "./lineup";
 import { POSITIONS, type Position, readRanking } from "./positions";
 import { effectiveRank } from "./ranks";
+import {
+  readRoster,
+  slotKind,
+  slotLine,
+  slotOrder,
+  slotPosition,
+} from "./roster";
 import { gameSettings } from "./settings";
 
 const GREEN = 0x28a07c;
@@ -224,6 +237,58 @@ export function lineupState(
   };
 }
 
+type Shown = { slot: string; personId: string | null; rankUsed: number | null };
+
+/**
+ * A lineup as it stands on the ice: one row per line (wing, center, wing), per pair (left, right), the
+ * goalies, then the spares. `choices` marks a player placed below their first choice (the Lineup tab).
+ */
+export function lineupLines(
+  slots: Shown[],
+  mark: (personId: string) => string,
+  choices = false,
+): string[] {
+  const groups = new Map<string, Shown[]>();
+  for (const s of [...slots].sort((a, b) => slotOrder(a.slot, b.slot))) {
+    const kind = slotKind(s.slot);
+    if (!s.personId && !["line", "pair", "goal"].includes(kind)) continue;
+    const key = ["line", "pair", "goal"].includes(kind)
+      ? `${kind}:${slotLine(s.slot)}`
+      : kind;
+    groups.set(key, [...(groups.get(key) ?? []), s]);
+  }
+  const who = (s: Shown) => {
+    if (!s.personId) return `${textEmoji("roster_short")} open`;
+    const position = slotPosition(s.slot);
+    const below =
+      choices && position !== "X" && s.rankUsed && s.rankUsed > 1
+        ? ` ${textEmoji(positionEmoji(position, true))} ${RANK_WORDS[s.rankUsed - 1]} choice`
+        : "";
+    return `${mark(s.personId)}${below}`;
+  };
+  return [...groups].map(([key, group]) => {
+    const [kind, number] = key.split(":");
+    const n = Number(number);
+    const list = group.map(who).join(" · ");
+    switch (kind) {
+      case "line":
+        return `${textEmoji(lineEmoji(n))} Line ${n} · ${list}`;
+      case "pair":
+        return `${textEmoji(pairEmoji(n))} D pair ${n} · ${list}`;
+      case "goal":
+        return n === 1
+          ? `${textEmoji("goalie_start")} Goalie · ${list}`
+          : `${textEmoji("pos_g")} Backup goalie · ${list}`;
+      case "spare":
+        return `${textEmoji("roster_spare")} Spare · ${list}`;
+      case "unplaced":
+        return `${textEmoji("answer_in")} Not placed · ${list}`;
+      default:
+        return `${textEmoji("roster_scratch")} Not playing · ${list}`;
+    }
+  });
+}
+
 const answerButton = (
   gameId: string,
   action: "in" | "maybe" | "out" | "note",
@@ -294,9 +359,9 @@ export function cardMessage(core: Core, game: CardGame, now: number): Message {
   const named = people(sql);
   const roles = rankRoles(core);
   const open = now < game.starts_at;
-  const entry = (row: AnswerRow) => {
-    const person = named.get(row.person_id);
-    const rank = effectiveRank(sql, roles, row.person_id, game.team_id);
+  const mark = (personId: string) => {
+    const person = named.get(personId);
+    const rank = effectiveRank(sql, roles, personId, game.team_id);
     return [
       person?.number
         ? `${numberEmoji(person.number)} ${escapeMarkdown(person.name)}`
@@ -306,6 +371,13 @@ export function cardMessage(core: Core, game: CardGame, now: number): Message {
         : rank === "alternate"
           ? textEmoji("rank_a")
           : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+  };
+  const entry = (row: AnswerRow) => {
+    return [
+      mark(row.person_id),
       isLate(row.timing) ? `${textEmoji("answer_late")} late` : "",
       leavesEarly(row.timing)
         ? `${textEmoji("answer_early")} leaves early`
@@ -325,7 +397,15 @@ export function cardMessage(core: Core, game: CardGame, now: number): Message {
   const detail = detailLine(game);
   if (detail) lines.push(detail);
   let color = open ? GREEN : GREY;
-  if (!answers.length) lines.push("No answers yet");
+  const roster = readRoster(sql, game.id);
+  if (roster?.state === "published") {
+    // The Lineup phase (8.5): the lineup as published; staged edits show after Update Lineup.
+    lines.push(
+      `**${textEmoji("lineup_published")} ${roster.publishes > 1 ? "Lineup changed" : "Lineup"}**`,
+      ...lineupLines(roster.publishedSlots ?? [], mark),
+      `**${textEmoji("answer_out")} Out ${counts.out}** · **${textEmoji("answer_none")} No reply ${silent}**`,
+    );
+  } else if (!answers.length) lines.push("No answers yet");
   else {
     const state = lineupState(core, game, ins);
     if (open && state.tone === "short") color = AMBER;
@@ -351,7 +431,7 @@ export function cardMessage(core: Core, game: CardGame, now: number): Message {
       `**${textEmoji("answer_out")} Out ${counts.out}** · **${textEmoji("answer_none")} No reply ${silent}**`,
     );
   }
-  // Seams: My Games (T14b), the lineup, moved and cancelled states (T15 to T17) add rows here.
+  // Seams: My Games (T14b), moved and cancelled states (T15) add rows here.
   const rows: MessageRows = open
     ? [answerRow(game.id), toolsRow()]
     : [profileRow()];

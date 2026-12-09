@@ -65,19 +65,20 @@ export const REMINDER_LEVELS = [
     value: "all",
     label: "All",
     emoji: "reminder",
-    description: "Nudge if no answer or Maybe, and the game-day DM",
+    description:
+      "Nudge if no answer or Maybe, the game-day DM and lineup changes",
   },
   {
     value: "gameday",
     label: "Game day only",
     emoji: "game_day",
-    description: "Game-day DM. No nudge",
+    description: "Game-day DM and lineup changes. No nudge",
   },
   {
     value: "essentials",
     label: "Essentials only",
     emoji: "reminder_off",
-    description: "No nudge and no game-day DM",
+    description: "Lineup changes only. No nudge or game-day DM",
   },
 ] as const;
 /** Said above the levels: what does not fit in an option description. */

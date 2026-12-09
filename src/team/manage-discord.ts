@@ -22,6 +22,7 @@ import {
   type CardGame,
   GAME_SQL,
   gameName,
+  lineupLines,
   lineupState,
   people,
   teamLogo,
@@ -31,9 +32,29 @@ import type { TeamContext, TeamHandler } from "./discord";
 import { refusalRows } from "./dm";
 import { standing } from "./game-discord";
 import { effectiveScope } from "./league/jobs";
-import { lastNudges, nudgeable, queueAnsweredFor, queueNudge } from "./nudges";
-import { cardPostId } from "./posts";
+import {
+  lastNudges,
+  nudgeable,
+  queueAnsweredFor,
+  queueLineupChanged,
+  queueNudge,
+} from "./nudges";
+import { cardPostId, quietTimes } from "./posts";
+import {
+  ensureRoster,
+  moveSlot,
+  publishRoster,
+  type Roster,
+  readRoster,
+  rebuildRoster,
+  SCRATCH,
+  SPARE,
+  slotKind,
+  slotWords,
+  stagedChanges,
+} from "./roster";
 import { gameSettings, saveGameSettings } from "./settings";
+import { quietAdjust } from "./timing";
 
 type Sql = SqlStorage;
 const MAX_OPTIONS = 25;
@@ -60,7 +81,7 @@ const update = (message: Message) => ({
   data: privateMessage(message).data,
 });
 
-type Tab = "answers" | "game";
+type Tab = "answers" | "lineup" | "game";
 type Name = { label: string; mark: string; account: boolean };
 
 type Allowed =
@@ -114,7 +135,13 @@ const ago = (seconds: number) =>
     ? counted(Math.max(1, Math.floor(seconds / 60)), "minute")
     : counted(Math.floor(seconds / 3600), "hour");
 
-const header = (core: TeamContext["core"], game: CardGame, open = true) => {
+/** `lineup` false on the Lineup tab, whose own status line says it. */
+const header = (
+  core: TeamContext["core"],
+  game: CardGame,
+  open = true,
+  lineup = true,
+) => {
   const sql = core.storage.sql;
   const rows = answersFor(sql, game.id);
   const counts = answerCounts(sql, game.id);
@@ -124,6 +151,7 @@ const header = (core: TeamContext["core"], game: CardGame, open = true) => {
     game,
     rows.filter((row) => row.status === "in"),
   );
+  const roster = lineup ? readRoster(sql, game.id) : null;
   return {
     title: `${teamLogo(game)} ${gameName(game)} · <t:${game.starts_at}:f>`,
     status: [
@@ -131,6 +159,11 @@ const header = (core: TeamContext["core"], game: CardGame, open = true) => {
       state.text,
       silent ? `${textEmoji("answer_none")} No reply ${silent}` : "",
       open ? "" : `${textEmoji("denied")} ${ANSWERS_CLOSED}`,
+      roster?.state === "published"
+        ? `${textEmoji("lineup_published")} Lineup out`
+        : roster
+          ? `${textEmoji("lineup_draft")} Lineup draft`
+          : "",
     ]
       .filter(Boolean)
       .join(" · "),
@@ -142,6 +175,7 @@ const tabs = (gameId: string, active: Tab): MessageRows[number] => ({
   type: 1,
   components: [
     button(gameId, "answers", "Answers", active === "answers" ? 1 : 2),
+    button(gameId, "lineup", "Lineup", active === "lineup" ? 1 : 2),
     button(gameId, "game", "Game", active === "game" ? 1 : 2),
   ],
 });
@@ -385,6 +419,345 @@ function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
     GREY,
   );
 }
+
+const moveKey = (gameId: string, actorId: string) =>
+  `tm-move:${gameId}:${actorId}`;
+type Pick = { slot: string; revision: number };
+
+/** The Lineup tab (8.6): the draft or the published lineup with what is staged, Move… then Move to…, Publish or Update, Rebuild. */
+function lineupTab(
+  context: TeamContext,
+  game: CardGame,
+  roster: Roster,
+  now: number,
+  panel: Panel = {},
+) {
+  const { core, actor } = context;
+  const sql = core.storage.sql;
+  const open = isOpen(game, now);
+  const { title, status } = header(core, game, open, false);
+  const placed = roster.slots.filter((s) => s.personId);
+  const label = names(
+    sql,
+    placed.map((s) => s.personId as string),
+  );
+  const staged = stagedChanges(roster);
+  const lines = [status];
+  if (panel.notice) lines.push(panel.notice);
+  lines.push(
+    roster.state === "draft"
+      ? `**${textEmoji("lineup_draft")} Draft** · built <t:${roster.updatedAt}:R>`
+      : `**${textEmoji("lineup_published")} Lineup out** <t:${roster.publishedAt}:t>${
+          staged ? ` · ${counted(staged, "change")} not published` : ""
+        }`,
+  );
+  for (const note of roster.needsReview)
+    lines.push(`${textEmoji("warning")} ${escapeMarkdown(note)}`);
+  if (!placed.length) lines.push("Nobody is In yet");
+  else
+    lines.push(
+      ...lineupLines(
+        roster.slots,
+        (id) => label.get(id)?.mark ?? "Player",
+        true,
+      ),
+    );
+  const out: MessageRows = [tabs(game.id, "lineup")];
+  if (open && placed.length) {
+    const stored = core.storage.kv.get<Pick>(moveKey(game.id, actor.id));
+    const picked =
+      stored?.revision === roster.revision
+        ? placed.find((s) => s.slot === stored.slot)
+        : undefined;
+    out.push({
+      type: 1,
+      components: [
+        {
+          type: 3,
+          custom_id: customId(`tm:game:${game.id}:move:${roster.revision}`),
+          placeholder: "Move…",
+          options: placed.slice(0, MAX_OPTIONS).map((s) => ({
+            label: (label.get(s.personId as string)?.label ?? "Player").slice(
+              0,
+              100,
+            ),
+            value: s.slot.toLowerCase(),
+            description: slotWords(s.slot),
+            default: s === picked,
+          })),
+        },
+      ],
+    });
+    if (picked) {
+      const kind = slotKind(picked.slot);
+      const places = roster.slots
+        .filter((s) => s.position !== "X" && s !== picked)
+        .map((s) => ({
+          label: slotWords(s.slot),
+          value: s.slot.toLowerCase(),
+          description: s.personId
+            ? `Swap with ${label.get(s.personId)?.label ?? "Player"}`.slice(
+                0,
+                100,
+              )
+            : "Open slot",
+        }));
+      out.push({
+        type: 1,
+        components: [
+          {
+            type: 3,
+            custom_id: customId(
+              `tm:game:${game.id}:move-to:${roster.revision}`,
+            ),
+            placeholder: "Move to…",
+            options: [
+              ...places.slice(0, MAX_OPTIONS - 2),
+              ...(kind === "spare" ? [] : [{ label: "Spare", value: SPARE }]),
+              ...(kind === "scratch"
+                ? []
+                : [
+                    {
+                      label: "Scratch",
+                      value: SCRATCH,
+                      description: "Not playing",
+                    },
+                  ]),
+            ],
+          },
+        ],
+      });
+    }
+  }
+  if (open)
+    out.push({
+      type: 1,
+      components: [
+        roster.state === "draft"
+          ? {
+              ...button(
+                game.id,
+                customId(`publish:${roster.revision}`),
+                "Publish Lineup",
+                1,
+              ),
+              disabled: !placed.length,
+            }
+          : {
+              ...button(
+                game.id,
+                `update:${roster.revision}`,
+                "Update Lineup",
+                1,
+              ),
+              disabled: !staged,
+            },
+        {
+          ...button(game.id, `rebuild:${roster.revision}`, "Rebuild"),
+          disabled: !placed.length,
+        },
+      ],
+    });
+  return richMessage(title, lines, keepOrder(out), [], GREY);
+}
+
+/** Rebuild asks first; the moves a Captain or Alternate made stay. */
+function rebuildConfirm(context: TeamContext, game: CardGame, roster: Roster) {
+  const { title, status } = header(context.core, game, true, false);
+  return richMessage(
+    title,
+    [status, `${textEmoji("lineup_rebuild")} Rebuild lineup?`],
+    keepOrder([
+      {
+        type: 1,
+        components: [
+          button(
+            game.id,
+            `rebuild-confirm:${roster.revision}`,
+            "Rebuild Lineup",
+            1,
+          ),
+          button(game.id, "lineup", "Keep Lineup"),
+        ],
+      },
+    ]),
+    [],
+    GREY,
+  );
+}
+
+const revisionOf = (context: TeamContext) => Number(context.target.arg ?? -1);
+const picked = (context: TeamContext) =>
+  (context.i.data as { values?: string[] } | undefined)?.values?.[0] ?? "";
+
+/** Runs a lineup write for the game's Captain or Alternate: once per interaction, refused once the game starts; a refusal re-renders the tab and says why. */
+const lineupWrite =
+  (
+    write: (
+      context: TeamContext,
+      game: CardGame,
+      seat: NonNullable<ReturnType<typeof standing>>,
+      now: number,
+    ) => { notice?: string; message?: object } | undefined,
+  ): TeamHandler =>
+  (context) => {
+    const { core, i, target } = context;
+    const sql = core.storage.sql;
+    return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
+      const checked = allowed(context, target.subject);
+      if ("error" in checked) return checked.error;
+      const { game, seat } = checked;
+      const now = nowSeconds();
+      let notice: string | undefined;
+      try {
+        if (!isOpen(game, now)) throw new InputError("The game has started");
+        const result = write(context, game, seat, now);
+        if (result?.message) return result.message;
+        notice = result?.notice;
+      } catch (error) {
+        if (!(error instanceof InputError)) throw error;
+        notice = `${textEmoji("warning")} ${error.message}`;
+      }
+      const roster = ensureRoster(sql, game.id, seat.personId, now);
+      return update(lineupTab(context, game, roster, now, { notice }));
+    });
+  };
+
+/** The Lineup tab: the draft is created or brought up to date on the way in. */
+const openLineup: TeamHandler = (context) => {
+  const { core, i, target } = context;
+  return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
+    const checked = allowed(context, target.subject);
+    if ("error" in checked) return checked.error;
+    const now = nowSeconds();
+    const roster = ensureRoster(
+      core.storage.sql,
+      checked.game.id,
+      checked.seat.personId,
+      now,
+    );
+    return update(lineupTab(context, checked.game, roster, now));
+  });
+};
+
+const currentRoster = (context: TeamContext, game: CardGame) => {
+  const roster = readRoster(context.core.storage.sql, game.id);
+  if (!roster) throw new InputError("Lineup changed");
+  return roster;
+};
+const stale = (context: TeamContext, roster: Roster) => {
+  if (roster.revision === revisionOf(context)) return;
+  const by = roster.updatedBy
+    ? names(context.core.storage.sql, [roster.updatedBy]).get(roster.updatedBy)
+        ?.label
+    : undefined;
+  throw new InputError(by ? `Lineup changed by ${by}` : "Lineup changed");
+};
+
+/** Move…: keeps the player picked for Move to…, at the revision it was picked from. */
+const pickMove = lineupWrite((context, game) => {
+  const roster = currentRoster(context, game);
+  stale(context, roster);
+  context.core.storage.kv.put(moveKey(game.id, context.actor.id), {
+    slot: picked(context).toUpperCase(),
+    revision: roster.revision,
+  } satisfies Pick);
+  return undefined;
+});
+
+/** Move to…: the move, checked against the revision the panel showed. */
+const moveTo = lineupWrite((context, game, seat, now) => {
+  const { core, actor } = context;
+  const sql = core.storage.sql;
+  const key = moveKey(game.id, actor.id);
+  const pick = core.storage.kv.get<Pick>(key);
+  core.storage.kv.delete(key);
+  const value = picked(context);
+  const to = value === SPARE || value === SCRATCH ? value : value.toUpperCase();
+  const roster = currentRoster(context, game);
+  stale(context, roster);
+  const who = roster.slots.find((s) => s.slot === pick?.slot)?.personId;
+  if (!pick || !who) throw new InputError("Choose a player to move");
+  try {
+    moveSlot(sql, game.id, seat.personId, pick.slot, to, roster.revision, now);
+  } catch (error) {
+    if (error instanceof InputError)
+      stale(context, currentRoster(context, game));
+    throw error;
+  }
+  const name = names(sql, [who]).get(who)?.label ?? "Player";
+  const where =
+    to === SPARE ? "Spare" : to === SCRATCH ? "Not playing" : slotWords(to);
+  return { notice: `${escapeMarkdown(name)} moved to ${where}` };
+});
+
+/** Rebuild: the confirmation, before anything is written. */
+const askRebuild = lineupWrite((context, game) => {
+  const roster = currentRoster(context, game);
+  stale(context, roster);
+  return { message: update(rebuildConfirm(context, game, roster)) };
+});
+
+const confirmRebuild = lineupWrite((context, game, seat, now) => {
+  const roster = currentRoster(context, game);
+  stale(context, roster);
+  rebuildRoster(
+    context.core.storage.sql,
+    game.id,
+    seat.personId,
+    roster.revision,
+    now,
+  );
+  return { notice: `${textEmoji("lineup_rebuild")} Lineup rebuilt` };
+});
+
+/** In quiet hours the card is edited in place instead of reposted (8.5). */
+const quiet = (context: TeamContext, now: number) => {
+  const time = quietTimes(context.core);
+  return (
+    !!time &&
+    quietAdjust(
+      now,
+      undefined,
+      time.timeZone,
+      time.team.quietStart,
+      time.team.quietEnd,
+    ) !== now
+  );
+};
+
+/**
+ * Publish Lineup and Update Lineup: the lineup, the card's revision (and its repost on the first publish)
+ * and the Lineup changed DMs are one transaction, so a restart before the card is edited finishes the edit,
+ * and a redelivered or repeated press changes nothing.
+ */
+const publish = lineupWrite((context, game, seat, now) => {
+  const { core } = context;
+  const sql = core.storage.sql;
+  currentRoster(context, game);
+  const result = publishRoster(
+    sql,
+    game.id,
+    seat.personId,
+    revisionOf(context),
+    now,
+  );
+  // The same lineup is already out: nothing to say beyond the status line.
+  if (!result.changed) return undefined;
+  sql.exec(
+    "UPDATE posts SET revision = revision + 1, repost = CASE WHEN ? THEN 1 ELSE repost END WHERE id = ?",
+    result.first && !quiet(context, now) ? 1 : 0,
+    cardPostId(game.id),
+  );
+  // The status line says Lineup out; the first publish needs no notice of its own.
+  if (result.first) return undefined;
+  const told = queueLineupChanged(core, game.id, result.moved, now);
+  return {
+    notice: `${textEmoji("lineup_published")} Lineup updated${
+      told ? ` · ${counted(told, "player")} told` : ""
+    }`,
+  };
+});
 
 const tabHandler =
   (tab: Tab): TeamHandler =>
@@ -646,6 +1019,13 @@ export const MANAGE_HANDLERS: Partial<Record<string, TeamHandler>> = {
   answers: tabHandler("answers"),
   back: tabHandler("answers"),
   game: tabHandler("game"),
+  lineup: openLineup,
+  move: pickMove,
+  "move-to": moveTo,
+  publish,
+  update: publish,
+  rebuild: askRebuild,
+  "rebuild-confirm": confirmRebuild,
   for: pickPlayer,
   nudge: pickNudges,
   "nudge-send": sendNudge,
