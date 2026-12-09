@@ -1,8 +1,10 @@
 import {
-  type authenticate,
+  forgetServers,
   guildActor,
+  hex,
   loginSession,
   managedServers,
+  tooManyRequests,
   validCsrf,
   validOrigin,
 } from "./auth";
@@ -17,6 +19,17 @@ import { isSnowflake } from "./protocol";
 
 const jsonError = (error: string, status = 400) =>
   Response.json({ error }, { status });
+// Application emojis are shared by every server, so team logos carry a server
+// tag that scopes listing and the per-server cap.
+const TEAM_LOGOS_PER_SERVER = 25;
+const APPLICATION_EMOJI_RESERVE = 1900;
+async function teamLogoPrefix(guildId: string) {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(guildId),
+  );
+  return `t${hex(new Uint8Array(digest, 0, 5))}_`;
+}
 async function input(request: Request) {
   const reader = request.body?.getReader();
   if (!reader) throw new InputError("Invalid request.");
@@ -71,7 +84,8 @@ export async function profileRoute(
   if (url.pathname === "/api/profile-servers" && request.method === "GET") {
     const session = await loginSession(request, env);
     if (!session) return jsonError("Sign in with Discord.", 401);
-    return Response.json({ servers: await managedServers(session, env, true) });
+    const servers = await managedServers(session, env, true);
+    return servers ? Response.json({ servers }) : tooManyRequests();
   }
   const paths = [
     "/api/profile",
@@ -93,14 +107,19 @@ export async function profileRoute(
     request.headers.get("X-Sharpen-Guild") ||
     env.DISCORD_GUILD_ID;
   if (!isSnowflake(guildId)) return jsonError("Choose a Discord server.");
-  let auth: NonNullable<Awaited<ReturnType<typeof authenticate>>> & {
+  let auth: {
     actor: NonNullable<Awaited<ReturnType<typeof guildActor>>>;
+    csrf: string;
+    guildId: string;
   };
   try {
     const session = await loginSession(request, env);
     if (!session) return jsonError("Sign in with Discord.", 401);
     const actor = await guildActor(session, guildId, env);
-    if (!actor) return jsonError("Discord server access required.", 403);
+    if (!actor) {
+      await forgetServers(session, env);
+      return jsonError("Discord server access required.", 403);
+    }
     auth = { actor, csrf: session.csrf, guildId };
   } catch {
     return jsonError("Unable to verify Discord membership.", 503);
@@ -196,7 +215,7 @@ export async function profileRoute(
         guildId,
       });
     if (url.pathname === "/api/teams") {
-      const [roles, appEmojis, guildEmojis] = await Promise.all([
+      const [roles, appEmojis, guildEmojis, teams, prefix] = await Promise.all([
         discordRequest<{ id: string; name: string; managed: boolean }[]>(
           "GET",
           `/guilds/${guildId}/roles`,
@@ -217,11 +236,20 @@ export async function profileRoute(
           undefined,
           env.DISCORD_BOT_TOKEN,
         ),
+        workshop.teams(auth.actor),
+        teamLogoPrefix(guildId),
       ]);
+      // Untagged logos from before the server tag stay visible where a team uses them.
+      const logos = new Set(teams.map((team) => team.logo_emoji_id));
       return Response.json({
-        teams: await workshop.teams(auth.actor),
+        teams,
         roles: roles?.filter((r) => !r.managed && r.id !== guildId) ?? [],
-        emojis: [...(appEmojis?.items ?? []), ...(guildEmojis ?? [])],
+        emojis: [
+          ...(appEmojis?.items ?? []).filter(
+            (emoji) => emoji.name.startsWith(prefix) || logos.has(emoji.id),
+          ),
+          ...(guildEmojis ?? []),
+        ],
         csrf: auth.csrf,
         guildId,
       });
@@ -307,6 +335,11 @@ export async function profileRoute(
         (payload.profileId && payload.profileId !== auth.actor.id))
     )
       return jsonError("Operator access required.", 403);
+    // A player sets only their preference: a sharpener records the physical cut.
+    if (!operator) {
+      delete payload.currentHollow;
+      delete payload.currentHollowConfirmed;
+    }
     if (payload.action === "team-save" && payload.roleId) {
       const roles = await discordRequest<{ id: string; managed: boolean }[]>(
         "GET",
@@ -349,7 +382,7 @@ export async function profileRoute(
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "_")
       .replace(/^_+|_+$/g, "")
-      .slice(0, 16)
+      .slice(0, 11)
       .replace(/_+$/g, "");
     if (!slug)
       throw new InputError("Enter a team name before uploading its logo.");
@@ -359,10 +392,8 @@ export async function profileRoute(
       "SHA-256",
       new TextEncoder().encode(payload.image),
     );
-    const revision = Array.from(new Uint8Array(digest, 0, 5), (byte) =>
-      byte.toString(16).padStart(2, "0"),
-    ).join("");
-    const emojiName = `team_${slug}_${revision}`;
+    const prefix = await teamLogoPrefix(guildId);
+    const emojiName = `${prefix}${slug}_${hex(new Uint8Array(digest, 0, 4))}`;
     const existing = await discordRequest<{
       items: { id: string; name: string }[];
     }>(
@@ -373,6 +404,14 @@ export async function profileRoute(
     );
     const uploaded = existing?.items.find((item) => item.name === emojiName);
     if (uploaded) return Response.json({ emoji: uploaded });
+    const items = existing?.items ?? [];
+    if (
+      items.filter((item) => item.name.startsWith(prefix)).length >=
+      TEAM_LOGOS_PER_SERVER
+    )
+      throw new InputError("This server has reached its team logo limit.");
+    if (items.length >= APPLICATION_EMOJI_RESERVE)
+      throw new InputError("Team logo uploads are unavailable right now.");
     const emoji = await discordRequest<{
       id: string;
       name: string;
