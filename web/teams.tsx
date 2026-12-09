@@ -315,6 +315,7 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                 "Team",
                 "Roles",
                 "Channel",
+                ...(data.setup ? [] : ["Members"]),
                 ...(anyProblem ? ["Problem"] : []),
               ]}
               rows={data.teams.map((team) => {
@@ -422,6 +423,19 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                         )}
                       </LinkCell>
                     ),
+                    ...(data.setup
+                      ? []
+                      : [
+                          <Link
+                            key="members"
+                            className="button"
+                            to="/teams/$teamId"
+                            params={{ teamId: team.id }}
+                            search={scopedSearch(search, guild)}
+                          >
+                            Open
+                          </Link>,
+                        ]),
                     ...(!anyProblem
                       ? []
                       : [

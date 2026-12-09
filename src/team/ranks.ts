@@ -66,6 +66,44 @@ function override(sql: Sql, teamId: string, personId: string) {
     .toArray()[0]?.rank;
 }
 
+export type RankDetail = {
+  account: boolean;
+  onTeam: boolean;
+  /** The stored override, applied or not. */
+  override: Rank | null;
+  /** The rank the roles give, ignoring any override; null without a team role. */
+  fromRoles: Rank | null;
+  effective: Rank | null;
+};
+
+/** Every step of design 4.4 for one member, kept apart so a screen can show the override beside the role default. */
+export function rankDetail(
+  sql: Sql,
+  settings: RankRoles,
+  personId: string,
+  teamId: string,
+  roles?: string[],
+  leagueRoster?: LeagueRoster,
+): RankDetail {
+  const who = standing(sql, personId, teamId, roles, leagueRoster);
+  const set = override(sql, teamId, personId) ?? null;
+  const holds = (id: string) => Boolean(id) && who.roles.includes(id);
+  const fromRoles: Rank | null = !who.byRole
+    ? null
+    : holds(settings.captainRoleId)
+      ? "captain"
+      : holds(settings.alternateRoleId)
+        ? "alternate"
+        : "player";
+  return {
+    account: who.account,
+    onTeam: who.onTeam,
+    override: set,
+    fromRoles,
+    effective: who.account && who.onTeam ? (set ?? fromRoles) : null,
+  };
+}
+
 /**
  * The one rank a member holds on a team (design 4.4). `roles` are the live
  * roles of the acting member; omitted, the cached roles are used (background work).
@@ -78,15 +116,8 @@ export function effectiveRank(
   roles?: string[],
   leagueRoster?: LeagueRoster,
 ): Rank | null {
-  const who = standing(sql, personId, teamId, roles, leagueRoster);
-  if (!who.account || !who.onTeam) return null;
-  const set = override(sql, teamId, personId);
-  if (set) return set;
-  if (!who.byRole) return null;
-  const holds = (id: string) => Boolean(id) && who.roles.includes(id);
-  if (holds(settings.captainRoleId)) return "captain";
-  if (holds(settings.alternateRoleId)) return "alternate";
-  return "player";
+  return rankDetail(sql, settings, personId, teamId, roles, leagueRoster)
+    .effective;
 }
 
 /**

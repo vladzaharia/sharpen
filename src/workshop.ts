@@ -140,6 +140,7 @@ import { sharpeningModule } from "./sharpening/module";
 import { teamBroken } from "./team/discord";
 import { dmGuild, dmRows } from "./team/dm";
 import type { FeedResponse } from "./team/league/provider";
+import { teamPage, writeRank } from "./team/page";
 import { DEFAULT_TEAM_SETTINGS, teamTransition } from "./team/settings";
 import {
   acceptSuggestions,
@@ -476,6 +477,18 @@ export class Workshop extends DurableObject<Env> {
       this.enabledModules().has("team"),
     );
   }
+  /** One team's members, ranks and history; null while Teams is off, for a team that is missing and for anyone but its C/A and managers. */
+  async teamPage(actor: Actor, teamId: string) {
+    if (!this.enabledModules().has("team")) return null;
+    const settings = this.settings();
+    return teamPage(
+      this.ctx.storage.sql,
+      computeAccess(actor, settings),
+      settings,
+      actor,
+      teamId,
+    );
+  }
   private teamLinkWrite(actor: Actor, payload: Record<string, unknown>) {
     const sql = this.ctx.storage.sql;
     const settings = this.settings();
@@ -550,7 +563,19 @@ export class Workshop extends DurableObject<Env> {
         extra = { teamId: this.profiles.saveTeam(payload) };
       else if (payload.action === "team-delete")
         this.profiles.deleteTeam(String(payload.id));
-      else if (String(payload.action).startsWith("team-link"))
+      else if (
+        payload.action === "team-rank-set" ||
+        payload.action === "team-rank-clear"
+      ) {
+        if (!this.enabledModules().has("team"))
+          throw new InputError("Teams is off.");
+        writeRank(
+          this.ctx.storage.sql,
+          computeAccess(actor, this.settings()),
+          actor,
+          payload,
+        );
+      } else if (String(payload.action).startsWith("team-link"))
         extra = this.teamLinkWrite(actor, payload);
       else if (String(payload.action).startsWith("team-suggestion")) {
         const access = computeAccess(actor, this.settings());

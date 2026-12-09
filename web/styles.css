@@ -2824,12 +2824,15 @@
     font-weight: var(--weight-strong);
   }
   @container table (max-width: 36rem) {
-    .table-scroll td :is(.link-cell, .link-suggestion),
+    .table-scroll td :is(.link-cell, .link-suggestion, .rank-cell),
     .table-scroll td .link-value {
       justify-content: flex-end;
     }
     .table-scroll td .link-value {
       margin-inline: 0;
+    }
+    .table-scroll td .rank-cell {
+      flex: 1;
     }
   }
   /* Wide tables stack below 52rem instead of scrolling sideways. */
@@ -2936,5 +2939,26 @@
   }
   .button--quiet.is-danger {
     color: var(--danger);
+  }
+}
+
+/* team page: members and rank cells */
+@layer features {
+  .member-name,
+  .rank-cell {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-inline-size: 0;
+  }
+  .rank-cell {
+    flex-wrap: wrap;
+    min-inline-size: 0;
+  }
+  .rank-select {
+    inline-size: 10rem;
+  }
+  .rank-note {
+    color: var(--muted);
   }
 }

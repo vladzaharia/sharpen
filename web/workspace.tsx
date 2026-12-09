@@ -597,7 +597,8 @@ function NavigationLink({
       className={`nav-link ${className}`}
       aria-current={
         (item === overview && pathname === "/") ||
-        (item === sessions && pathname.startsWith("/events/"))
+        (item === sessions && pathname.startsWith("/events/")) ||
+        (item.to === "/teams" && pathname.startsWith("/teams/"))
           ? "page"
           : undefined
       }

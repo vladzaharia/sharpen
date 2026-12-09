@@ -178,6 +178,7 @@ export async function profileRoute(
     "/api/event-roster",
     "/api/profiles",
     "/api/teams",
+    "/api/team/team",
     "/api/profile-action",
     "/api/profile-qr",
     "/api/profile-label",
@@ -276,6 +277,20 @@ export async function profileRoute(
         operator,
         guildId,
         server: auth.actor.server,
+      });
+    }
+    // A team's C/A open its page without the operator role; the Workshop decides who may see which team.
+    if (url.pathname === "/api/team/team") {
+      const page = await workshop.teamPage(
+        auth.actor,
+        url.searchParams.get("id") ?? "",
+      );
+      if (!page) return jsonError("Team not found.", 404);
+      return Response.json({
+        ...page,
+        timeZone: await workshop.timeZone(),
+        csrf: auth.csrf,
+        guildId,
       });
     }
     // Managers own team links, so the Teams page opens for them without the operator role.

@@ -18,6 +18,7 @@ export function dashboardPage(path: string) {
     operatorPages.includes(path) ||
     path === "/profile" ||
     /^\/events\/[A-Za-z0-9_-]{1,100}$/.test(path) ||
+    /^\/teams\/[A-Za-z0-9_-]{1,100}$/.test(path) ||
     /^\/apps\/gameday\/[A-Za-z0-9_-]{1,100}$/.test(path) ||
     /^\/s\/[0-9A-HJKMNP-TV-Z]{12}$/i.test(path)
   );
