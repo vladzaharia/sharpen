@@ -1,63 +1,193 @@
 import registered from "./discord-emoji-ids.json" with { type: "json" };
 import { hollowLabel } from "./hollows";
 
-const fallback = {
-  register: "📝",
-  team: "🛡️",
-  history: "🕒",
-  scan: "📷",
-  label: "🏷️",
-  left_skate: "⛸️",
-  right_skate: "⛸️",
-  warning: "⚠️",
-  sharpen: "⛸️",
-  blade: "⛸️",
-  radius: "⛸️",
-  fire: "🔥",
-  reserved: "📅",
-  complete: "✅",
-  request: "➕",
-  ring_low: "⚠️",
-  dashboard: "📊",
-  settings: "⚙️",
-  calendar: "📅",
-  people: "👥",
-  stats: "📊",
-  privacy: "🔒",
-  cancel: "✖️",
-  back: "⬅️",
-  next: "➡️",
-  denied: "⛔",
-  waitlist: "⏱️",
-  help: "❔",
-  pool: "🔗",
-  servers: "🖥️",
-  radius_ring: "⛸️",
-  fire_ring: "🔥",
-  cycles: "🔄",
-  skipped: "⏭️",
-  activity: "🖥️",
-  hollow_change: "↔️",
+const registeredNames = [
+  "register",
+  "team",
+  "history",
+  "scan",
+  "label",
+  "left_skate",
+  "right_skate",
+  "warning",
+  "sharpen",
+  "blade",
+  "radius",
+  "fire",
+  "reserved",
+  "complete",
+  "request",
+  "ring_low",
+  "dashboard",
+  "settings",
+  "calendar",
+  "people",
+  "stats",
+  "privacy",
+  "cancel",
+  "back",
+  "next",
+  "denied",
+  "waitlist",
+  "help",
+  "pool",
+  "servers",
+  "radius_ring",
+  "fire_ring",
+  "cycles",
+  "skipped",
+  "activity",
+  "hollow_change",
+  "answer_in",
+  "answer_maybe",
+  "answer_out",
+  "answer_none",
+  "answer_late",
+  "answer_early",
+  "roll_here",
+  "roll_late",
+  "roll_noshow",
+  "roll_excused",
+  "roll_unmarked",
+  "pos_c",
+  "pos_c_alt",
+  "pos_w",
+  "pos_w_alt",
+  "pos_d",
+  "pos_d_alt",
+  "pos_g",
+  "pos_g_alt",
+  "pos_s",
+  "pos_any",
+  "positions",
+  "rank_c",
+  "rank_a",
+  "result_win",
+  "result_loss",
+  "result_tie",
+  "result_otw",
+  "result_otl",
+  "line_1",
+  "line_2",
+  "line_3",
+  "line_4",
+  "pair_1",
+  "pair_2",
+  "pair_3",
+  "jersey_dark",
+  "jersey_light",
+  "link_linked",
+  "link_suggested",
+  "link_conflict",
+  "link_unlinked",
+  "game",
+  "game_manage",
+  "game_day",
+  "game_live",
+  "game_final",
+  "game_forfeit",
+  "game_cancelled",
+  "game_moved",
+  "game_home",
+  "game_away",
+  "rink",
+  "locker",
+  "lineup_draft",
+  "lineup_published",
+  "lineup_rebuild",
+  "goalie_start",
+  "roster_spare",
+  "roster_sub",
+  "roster_short",
+  "roster_full",
+  "roster_scratch",
+  "mvp",
+  "stat_goal",
+  "stat_assist",
+  "stat_penalty",
+  "stat_save",
+  "stat_shutout",
+  "sync",
+  "sync_failed",
+  "reminder",
+  "reminder_off",
+  "quiet",
+  "dm_blocked",
+  "note",
+  "rules",
+  "appeal",
+  "pen_minor",
+  "pen_double",
+  "pen_bench",
+  "pen_shot",
+  "pen_major",
+  "pen_misconduct",
+  "pen_game",
+  "pen_match",
+  "pen_unknown",
+  "ejected",
+  "susp_active",
+  "susp_likely",
+  "susp_served",
+  "league",
+  "league_decides",
+  "elig_roster",
+  "elig_approved",
+  "elig_restricted",
+  "elig_playoff",
+  "elig_division",
+] as const;
+// Where no emoji is registered, inline text is the plain word or nothing: the words beside an emoji already state
+// the fact. A fallback is never a Unicode glyph, and no two keys share one (jersey `#7` and score `7` differ).
+const textFallback: Record<string, string> = {
+  result_win: "W",
+  rank_c: "C",
+  rank_a: "A",
+  pen_minor: "Min",
+  pen_double: "2×Min",
+  pen_major: "Maj",
+  pen_misconduct: "Mis",
+  pen_game: "GM",
+  pen_match: "Match",
+  pen_bench: "Bench",
+  pen_shot: "PS",
 };
 export type EmojiName =
-  | keyof typeof fallback
+  | (typeof registeredNames)[number]
   | `hollow_${string}`
-  | `number_${string}`;
+  | `number_${string}`
+  | `pos_${string}`
+  | `line_${number}`
+  | `pair_${number}`
+  | `result_${string}`
+  | `rank_${string}`
+  | `pen_${string}`
+  | `susp_${string}`
+  | `elig_${string}`;
 const emojis = registered.emojis as Record<
   string,
   { id: string; name: string; animated?: boolean }
 >;
+// Jersey 7 is `number_07` and reads #7; jersey 00 reads #00. A score digit reads as the digit.
+const numberText = (key: string) => {
+  const digits = /^number_(\d+)$/.exec(key)?.[1];
+  if (digits === undefined) return undefined;
+  return digits.length === 1
+    ? digits
+    : `#${digits === "00" ? digits : Number(digits)}`;
+};
+/** The registered emoji, or none: a button without a registered emoji carries no emoji. */
 export function componentEmoji(key: EmojiName) {
   const emoji = emojis[key];
-  return emoji
+  return emoji?.id
     ? { id: emoji.id, name: emoji.name, animated: emoji.animated ?? false }
-    : { name: fallback[key as keyof typeof fallback] ?? "⛸️" };
+    : undefined;
 }
 export function textEmoji(key: EmojiName) {
   const emoji = emojis[key];
-  return emoji
+  return emoji?.id
     ? `<${emoji.animated ? "a" : ""}:${emoji.name}:${emoji.id}>`
-    : (fallback[key as keyof typeof fallback] ?? "⛸️");
+    : (textFallback[key] ?? numberText(key) ?? "");
 }
 
 export function hollowRingEmoji(id: string) {
@@ -68,12 +198,12 @@ export function textHollowEmoji(id: string) {
   const size = textEmoji(
     `hollow_${id.replace(/^(radius|fire)-/, "").replaceAll("-", "_")}`,
   );
-  return `${ring} ${size}`;
+  return [ring, size].filter(Boolean).join(" ");
 }
 /** A hollow's emojis with its size in words: the emoji pair alone does not carry the size on every theme. */
 export const hollowSize = (id: string) => hollowLabel(id).replace('"', "″");
 export function hollowWords(id: string) {
-  return `${textHollowEmoji(id)} ${hollowSize(id)}`;
+  return [textHollowEmoji(id), hollowSize(id)].filter(Boolean).join(" ");
 }
 
 export const hollowTextEmoji = textHollowEmoji;
@@ -83,3 +213,25 @@ export function numberEmoji(number: string) {
     return emoji ? `<:${emoji.name}:${emoji.id}>` : digit;
   }).join("");
 }
+
+const position = /^(?:c|w|d|g)$/;
+export const positionEmoji = (position_: string, lower = false): EmojiName => {
+  const key = position_.toLowerCase();
+  return key === "s" || key === "any"
+    ? `pos_${key}`
+    : position.test(key)
+      ? `pos_${key}${lower ? "_alt" : ""}`
+      : "pos_any";
+};
+export const lineEmoji = (line: number): EmojiName => `line_${line}`;
+export const pairEmoji = (pair: number): EmojiName => `pair_${pair}`;
+export const answerEmoji = (
+  answer: "in" | "maybe" | "out" | "none" | "late" | "early",
+): EmojiName => `answer_${answer}` as EmojiName;
+export const rollEmoji = (
+  state: "here" | "late" | "noshow" | "excused" | "unmarked",
+): EmojiName => `roll_${state}` as EmojiName;
+export const resultEmoji = (
+  result: "win" | "loss" | "tie" | "otw" | "otl",
+): EmojiName => `result_${result}`;
+export const rankEmoji = (rank: "c" | "a"): EmojiName => `rank_${rank}`;

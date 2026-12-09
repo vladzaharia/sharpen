@@ -586,3 +586,138 @@ describe("buildLineup large inputs", () => {
     expect(at(result, "L1C")).toBe("p499");
   });
 });
+
+describe("buildLineup four forward lines (T16b)", () => {
+  const cases: {
+    name: string;
+    players: LineupPlayer[];
+    template: LineupInput["template"];
+    expected: { lines: number; pairs: number; spares: number };
+  }[] = [
+    {
+      name: "18 + 1, lines 4",
+      players: crowd(4, 8, 6, 1),
+      template: { lines: 4, pairs: 3, goalies: 1 },
+      expected: { lines: 4, pairs: 3, spares: 0 },
+    },
+    {
+      name: "21 + 1, lines 4",
+      players: crowd(5, 10, 6, 1),
+      template: { lines: 4, pairs: 3, goalies: 1 },
+      expected: { lines: 4, pairs: 3, spares: 3 },
+    },
+    {
+      name: "12 + 1, lines 1 pairs 2",
+      players: crowd(3, 5, 4, 1),
+      template: { lines: 1, pairs: 2, goalies: 1 },
+      expected: { lines: 1, pairs: 2, spares: 5 },
+    },
+    {
+      name: "6 + 1, lines 4 pairs 2: the cap never adds a line",
+      players: crowd(2, 2, 2, 1),
+      template: { lines: 4, pairs: 2, goalies: 1 },
+      expected: { lines: 1, pairs: 1, spares: 1 },
+    },
+    {
+      name: "18 + 1, lines 3 keeps three spares",
+      players: crowd(4, 8, 6, 1),
+      template: { lines: 3, pairs: 3, goalies: 1 },
+      expected: { lines: 3, pairs: 3, spares: 3 },
+    },
+  ];
+  for (const row of cases) {
+    it(row.name, () => {
+      const result = run(row.players, row.template);
+      expect(shape(result)).toEqual(row.expected);
+      expect(result.spares).toHaveLength(row.expected.spares);
+      expect(result.issues).toEqual([]);
+      expect(result.slots.some((s) => s.slot === "L4C")).toBe(
+        row.expected.lines === 4,
+      );
+    });
+  }
+});
+
+describe("buildLineup properties over lines 1 to 4", () => {
+  // Deterministic mulberry32 generator.
+  const rng = (seed: number) => () => {
+    seed = (seed + 0x6d2b79f5) >>> 0;
+    let t = seed;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const ranksFor = (next: () => number): Pref => {
+    const pick = (): Rank => {
+      const r = next();
+      return r < 0.2 ? 1 : r < 0.45 ? 2 : r < 0.65 ? 3 : r < 0.8 ? 4 : null;
+    };
+    return { C: pick(), W: pick(), D: pick(), G: next() < 0.1 ? 1 : null };
+  };
+  const linesOptions = [1, 2, 3, 4] as const;
+  const pairsOptions = [2, 3] as const;
+
+  it("holds for 400 generated inputs", () => {
+    const next = rng(20260101);
+    for (let iteration = 0; iteration < 400; iteration++) {
+      const lines = linesOptions[Math.floor(next() * 4)] as 1 | 2 | 3 | 4;
+      const pairs = pairsOptions[Math.floor(next() * 2)] as 2 | 3;
+      const count = Math.floor(next() * 30);
+      const players = Array.from({ length: count }, (_, i) =>
+        player(`p${i}`, ranksFor(next), {
+          answeredAt: Math.floor(next() * 5),
+          debt: Math.floor(next() * 4),
+        }),
+      );
+      const template = { lines, pairs, goalies: 1 };
+      const result = run(players, template);
+
+      const centres = result.slots.filter((s) => s.position === "C").length;
+      expect(centres).toBeGreaterThanOrEqual(1);
+      expect(centres).toBeLessThanOrEqual(lines);
+      const defence = result.slots.filter((s) => s.position === "D").length;
+      expect(defence / 2).toBeLessThanOrEqual(pairs);
+      expect(result.slots.filter((s) => s.position === "W")).toHaveLength(
+        centres * 2,
+      );
+
+      // Everyone appears exactly once, in a slot or as a spare.
+      const placed = result.slots.flatMap((s) =>
+        s.personId ? [s.personId] : [],
+      );
+      const everyone = [...placed, ...result.spares];
+      expect(new Set(everyone).size).toBe(everyone.length);
+      expect(everyone.sort()).toEqual(players.map((p) => p.personId).sort());
+
+      // No spare while a skater slot stays open, and no extra line the skaters cannot fill.
+      const skaterSlots = result.slots.filter((s) => s.position !== "G");
+      const skaterCount = players.filter((p) => p.ranks.G !== 1).length;
+      if (skaterCount >= skaterSlots.length) {
+        expect(skaterSlots.every((s) => s.personId)).toBe(true);
+      }
+      if (lines < 4 && skaterCount >= 2 * pairs + 3 * (lines + 1)) {
+        expect(centres).toBe(lines);
+      }
+
+      // Pure and deterministic.
+      expect(run(players, template)).toEqual(result);
+    }
+  });
+
+  it("a larger line cap only adds slots, never removes any", () => {
+    const next = rng(77);
+    for (let iteration = 0; iteration < 100; iteration++) {
+      const players = Array.from(
+        { length: 6 + Math.floor(next() * 24) },
+        (_, i) => player(`p${i}`, ranksFor(next), { answeredAt: i }),
+      );
+      let previous = 0;
+      for (const lines of linesOptions) {
+        const result = run(players, { lines, pairs: 3, goalies: 1 });
+        const centres = result.slots.filter((s) => s.position === "C").length;
+        expect(centres).toBeGreaterThanOrEqual(previous);
+        previous = centres;
+      }
+    }
+  });
+});

@@ -23,7 +23,9 @@ const jsonError = (error: string, status = 400) =>
 // Application emojis are shared by every server, so team logos carry a server
 // tag that scopes listing and the per-server cap.
 const TEAM_LOGOS_PER_SERVER = 25;
-const APPLICATION_EMOJI_RESERVE = 1900;
+// The application holds 2000 emojis: 261 built in, up to 1689 team logos, and 50 spare.
+const TEAM_LOGO_BUDGET = 2000 - 261 - 50;
+const TEAM_LOGO_NAME = /^t[a-f\d]{10}_/;
 async function teamLogoPrefix(guildId: string) {
   const digest = await crypto.subtle.digest(
     "SHA-256",
@@ -458,7 +460,10 @@ export async function profileRoute(
           if (!(error instanceof DiscordError && error.status === 404))
             throw error;
         });
-    } else if (items.length >= APPLICATION_EMOJI_RESERVE)
+    } else if (
+      items.filter((item) => TEAM_LOGO_NAME.test(item.name)).length >=
+      TEAM_LOGO_BUDGET
+    )
       throw new InputError("Team logo uploads are unavailable right now.");
     const emoji = await discordRequest<{
       id: string;

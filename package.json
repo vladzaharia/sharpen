@@ -28,6 +28,7 @@
     "generate:jerseys": "node scripts/generate-jerseys.mjs",
     "configure:profiles": "node --env-file-if-exists=.env scripts/configure-profiles.ts",
     "generate:profile-emojis": "node scripts/generate-profile-emojis.mjs",
+    "generate:team-emojis": "node scripts/generate-team-emojis.mjs",
     "test:profiles:browser": "node scripts/profile-browser-check.mjs"
   },
   "dependencies": {

@@ -280,6 +280,56 @@ describe("profile and label HTTP boundaries", () => {
       25,
     );
   });
+  it("counts only team logos against the logo budget", async () => {
+    expectLogs("request_failed:input");
+    const cookie = await login();
+    const membership = outbound.getMockImplementation();
+    if (!membership) throw new Error("Missing membership fixture");
+    const builtIn = Array.from({ length: 261 }, (_, i) => ({
+      id: String(200000000000000000n + BigInt(i)),
+      name: `built_in_${i}`,
+    }));
+    const logos = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({
+        id: String(300000000000000000n + BigInt(i)),
+        name: `t${(i % 0xfffffffff).toString(16).padStart(10, "0")}_x_${i}`,
+      }));
+    let items = [...builtIn, ...logos(1688)];
+    outbound.mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith(`/guilds/${guildId}/emojis`)) return Response.json([]);
+      if (!url.endsWith("/emojis")) return membership(input, init);
+      if (init?.method === "GET") return Response.json({ items });
+      const emoji = {
+        id: "400000000000000000",
+        name: JSON.parse(String(init?.body)).name,
+      };
+      items = [...items, emoji];
+      return Response.json(emoji);
+    });
+    const upload = (image: string) =>
+      SELF.fetch(`https://sharpen.example/api/team-logo?guild=${guildId}`, {
+        method: "POST",
+        headers: {
+          Cookie: cookie,
+          Origin: "https://sharpen.example",
+          "Content-Type": "application/json",
+          "X-CSRF-Token": csrf,
+        },
+        body: JSON.stringify({
+          teamName: "Ice Owls",
+          image: `data:image/png;base64,${image}`,
+        }),
+      });
+    // 1688 logos plus 261 built in: the 1689th logo still fits.
+    expect((await upload("YQ==")).status).toBe(200);
+    // 1689 logos: the budget is spent.
+    const full = await upload("Yg==");
+    expect(full.status).toBe(400);
+    expect(await full.json()).toEqual({
+      error: "Team logo uploads are unavailable right now.",
+    });
+  });
   it("replaces uploaded team logos and reuses a completed upload on retry", async () => {
     const cookie = await login();
     const membership = outbound.getMockImplementation();

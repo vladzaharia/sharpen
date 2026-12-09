@@ -262,11 +262,11 @@ describe("roster", () => {
     expect(
       batch.roster?.map((r) => [r.number, r.playerRef, r.name, r.position]),
     ).toEqual([
-      ["0", "685226", "Player 1", "Goalie"],
-      ["0", "365295", "Player 2", "Skater"],
-      ["1", "406269", "Player 3", "Goalie"],
+      ["0", "910001", "Player 1", "Goalie"],
+      ["0", "910002", "Player 2", "Skater"],
+      ["1", "910003", "Player 3", "Goalie"],
       ["3", "7530", "Player 4", "Skater"],
-      ["4", "639214", "Player 5", "Skater"],
+      ["4", "910005", "Player 5", "Skater"],
     ]);
     expect(
       batch.roster?.every(
