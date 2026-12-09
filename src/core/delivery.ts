@@ -1,4 +1,5 @@
 import { POST_NOT_SENT } from "../copy";
+import type { Message } from "../protocol";
 import type { Module, Post } from "./module";
 
 export type KindResult<T> =
@@ -61,6 +62,30 @@ export async function postNonce(id: string, generation: number) {
     .replace(/\//g, "_")
     .replace(/=+$/, "")
     .slice(0, 25);
+}
+
+/** Queues a DM in the outbox. The id always names the recipient for a team notice; a repeated id is ignored, or with `replace` rewrites the message while it is undelivered (the debounce). */
+export function enqueueNotice(
+  storage: DurableObjectStorage,
+  notice: {
+    id: string;
+    userId: string;
+    message: Message;
+    module?: string;
+    replace?: boolean;
+    at?: number;
+  },
+) {
+  storage.sql.exec(
+    notice.replace
+      ? "INSERT INTO notices (id, user_id, message, next_attempt, module) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET message = excluded.message, next_attempt = excluded.next_attempt"
+      : "INSERT OR IGNORE INTO notices (id, user_id, message, next_attempt, module) VALUES (?, ?, ?, ?, ?)",
+    notice.id,
+    notice.userId,
+    JSON.stringify(notice.message),
+    notice.at ?? Date.now(),
+    notice.module ?? "sharpening",
+  );
 }
 
 type Backoff = { until: number; n: number };

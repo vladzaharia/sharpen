@@ -236,10 +236,21 @@ function peopleTeams(sql: SqlStorage) {
   `);
 }
 
+/** Notices carry their module; dm_channels caches DM channels and records blocked recipients. The old Worker's notice inserts name their columns, so they keep working. */
+function notices(sql: SqlStorage) {
+  addColumns(sql, "notices", [
+    ["module", "TEXT NOT NULL DEFAULT 'sharpening'"],
+  ]);
+  sql.exec(
+    "CREATE TABLE IF NOT EXISTS dm_channels (user_id TEXT PRIMARY KEY, channel_id TEXT, blocked_at INTEGER, checked_at INTEGER NOT NULL)",
+  );
+}
+
 export const CORE_MIGRATIONS: Migration[] = [
   { name: "core-0000-baseline", run: baseline },
   { name: "core-0001-posts", run: posts },
   { name: "core-0002-people-teams", run: peopleTeams },
+  { name: "core-0003-notices", run: notices },
 ];
 
 /**

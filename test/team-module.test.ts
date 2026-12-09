@@ -162,8 +162,24 @@ describe("team module switch", () => {
           Date.now() + 86_400_000,
         );
     });
+    await runInDurableObject(workshop(), (_, state) => {
+      for (const [id, module] of [
+        ["game:g:gameday:1", "team"],
+        ["sharpen:1", "sharpening"],
+      ])
+        state.storage.sql.exec(
+          "INSERT INTO notices (id, user_id, message, next_attempt, module) VALUES (?, 'u', '{}', 0, ?)",
+          id,
+          module,
+        );
+    });
     expect(await setState("off")).toBe("");
     await runInDurableObject(workshop(), (_, state) => {
+      expect(
+        state.storage.sql
+          .exec<{ id: string }>("SELECT id FROM notices")
+          .toArray(),
+      ).toEqual([{ id: "sharpen:1" }]);
       expect(
         state.storage.sql
           .exec<{ id: string; active: number }>(

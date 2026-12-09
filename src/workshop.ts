@@ -26,6 +26,7 @@ import {
 import { type Access, computeAccess, linkedTeamRoles } from "./core/access";
 import {
   callKind,
+  enqueueNotice,
   type KindResult,
   moduleWake,
   postNonce,
@@ -1411,14 +1412,13 @@ export class Workshop extends DurableObject<Env> {
       Math.floor(Date.now() / 1000),
     );
   }
-  private notify(id: string, userId: string, message: Message): void {
-    this.ctx.storage.sql.exec(
-      "INSERT OR IGNORE INTO notices (id, user_id, message, next_attempt) VALUES (?, ?, ?, ?)",
-      id,
-      userId,
-      JSON.stringify(message),
-      Date.now(),
-    );
+  private notify(
+    id: string,
+    userId: string,
+    message: Message,
+    module = "sharpening",
+  ): void {
+    enqueueNotice(this.ctx.storage, { id, userId, message, module });
   }
   private noticeLink(
     label: string,
@@ -1494,51 +1494,106 @@ export class Workshop extends DurableObject<Env> {
       );
     }
   }
+  /** Sharpening notices go first, then at most 10 team notices; a hold stops both. */
   private async deliverNotices(): Promise<void> {
-    for (const notice of this.ctx.storage.sql
-      .exec<{
-        id: string;
-        user_id: string;
-        message: string;
-        attempts: number;
-      }>(
-        "SELECT * FROM notices WHERE next_attempt <= ? ORDER BY next_attempt LIMIT 10",
-        Date.now(),
-      )
-      .toArray()) {
+    const sql = this.ctx.storage.sql;
+    const team = this.enabledModules().has("team");
+    const due = (module: string) =>
+      sql
+        .exec<{
+          id: string;
+          user_id: string;
+          message: string;
+          attempts: number;
+        }>(
+          "SELECT * FROM notices WHERE module = ? AND next_attempt <= ? ORDER BY next_attempt LIMIT 10",
+          module,
+          Date.now(),
+        )
+        .toArray();
+    const batch = due("sharpening").map((notice) => ({
+      ...notice,
+      team: false,
+    }));
+    if (team)
+      for (const notice of due("team")) batch.push({ ...notice, team: true });
+    for (const notice of batch) {
+      if (this.discordHold() > Date.now()) return;
+      const drop = () =>
+        sql.exec("DELETE FROM notices WHERE id = ?", notice.id);
+      let cached = false;
       try {
-        const channel = await discordRequest<{ id: string }>(
-          "POST",
-          "/users/@me/channels",
-          { recipient_id: notice.user_id },
-          this.env.DISCORD_BOT_TOKEN,
-        );
+        let channelId: string | undefined;
+        if (notice.team) {
+          const row = sql
+            .exec<{ channel_id: string | null; blocked_at: number | null }>(
+              "SELECT channel_id, blocked_at FROM dm_channels WHERE user_id = ?",
+              notice.user_id,
+            )
+            .toArray()[0];
+          if (row?.blocked_at) {
+            drop();
+            continue;
+          }
+          channelId = row?.channel_id ?? undefined;
+          cached = channelId !== undefined;
+        }
+        if (!channelId) {
+          const channel = await discordRequest<{ id: string }>(
+            "POST",
+            "/users/@me/channels",
+            { recipient_id: notice.user_id },
+            this.env.DISCORD_BOT_TOKEN,
+          );
+          channelId = channel?.id;
+          if (notice.team && channelId)
+            sql.exec(
+              "INSERT INTO dm_channels (user_id, channel_id, checked_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET channel_id = excluded.channel_id, checked_at = excluded.checked_at",
+              notice.user_id,
+              channelId,
+              Date.now(),
+            );
+        }
         await discordRequest(
           "POST",
-          `/channels/${channel?.id}/messages`,
+          `/channels/${channelId}/messages`,
           {
             ...JSON.parse(notice.message),
-            nonce: notice.id.slice(-25),
+            nonce: notice.team
+              ? await postNonce(notice.id, 0)
+              : notice.id.slice(-25),
             enforce_nonce: true,
           },
           this.env.DISCORD_BOT_TOKEN,
         );
-        this.ctx.storage.sql.exec(
-          "DELETE FROM notices WHERE id = ?",
-          notice.id,
-        );
+        drop();
       } catch (error) {
-        if (
+        if (error instanceof DiscordError && error.status === 403)
+          sql.exec(
+            "INSERT INTO dm_channels (user_id, blocked_at, checked_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET blocked_at = excluded.blocked_at, checked_at = excluded.checked_at",
+            notice.user_id,
+            Date.now(),
+            Date.now(),
+          );
+        // A cached channel Discord no longer knows is forgotten and tried again.
+        if (cached && error instanceof DiscordError && error.status === 404) {
+          sql.exec(
+            "UPDATE dm_channels SET channel_id = NULL WHERE user_id = ?",
+            notice.user_id,
+          );
+          sql.exec(
+            "UPDATE notices SET next_attempt = ? WHERE id = ?",
+            Date.now(),
+            notice.id,
+          );
+        } else if (
           (error instanceof DiscordError &&
             [400, 403, 404].includes(error.status)) ||
           notice.attempts >= 8
         )
-          this.ctx.storage.sql.exec(
-            "DELETE FROM notices WHERE id = ?",
-            notice.id,
-          );
+          drop();
         else
-          this.ctx.storage.sql.exec(
+          sql.exec(
             "UPDATE notices SET next_attempt = ?, attempts = attempts + 1 WHERE id = ?",
             Date.now() + this.retry(error, notice.attempts),
             notice.id,
@@ -4941,10 +4996,12 @@ export class Workshop extends DurableObject<Env> {
     if (to === from) return;
     this.saveSettings({ ...settings, team: { ...settings.team, state: to } });
     // Published team posts stay as they are; nothing unpublished goes out.
-    if (to === "off")
+    if (to === "off") {
       this.ctx.storage.sql.exec(
         "UPDATE posts SET active = 0 WHERE module = 'team' AND message_id IS NULL AND active = 1",
       );
+      this.ctx.storage.sql.exec("DELETE FROM notices WHERE module = 'team'");
+    }
   }
   /** What Settings shows on the Teams row. */
   private teamModuleStatus(assignable: Assignable) {
@@ -5321,10 +5378,12 @@ export class Workshop extends DurableObject<Env> {
           times.push(Math.max(now + 100, time));
     const notices = this.ctx.storage.sql
       .exec<{ next: number | null }>(
-        "SELECT MIN(next_attempt) AS next FROM notices",
+        `SELECT MIN(next_attempt) AS next FROM notices WHERE module IN (${[...enabled].map(() => "?").join(",")})`,
+        ...enabled,
       )
       .one();
-    if (notices.next !== null) times.push(Math.max(now + 100, notices.next));
+    if (notices.next !== null)
+      times.push(Math.max(now + 100, notices.next, this.discordHold()));
     const replies = this.ctx.storage.sql
       .exec<{ next_attempt: number | null; expires_at: number | null }>(
         "SELECT MIN(CASE WHEN token IS NOT NULL THEN next_attempt END) AS next_attempt, MIN(expires_at) AS expires_at FROM replies",
