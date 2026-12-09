@@ -9,9 +9,10 @@ import {
   weekBounds,
   zonedEpoch,
 } from "../src/stick-puck/time";
+import { rectimes } from "../src/stick-puck/adapters/rectimes";
 import { daysmart } from "../src/stick-puck/adapters/daysmart";
 import { sessionKey } from "../src/stick-puck/types";
-import { krakenDoc, snokingDoc } from "./stick-puck-fixtures";
+import { krakenDoc, rectimesBookings, snokingDoc } from "./stick-puck-fixtures";
 
 const LA = "America/Los_Angeles";
 
@@ -163,5 +164,55 @@ describe("daysmart adapter", () => {
 
   it("throws on {}", () => {
     expect(() => daysmart.parse(kraken, "{}", SEATTLE)).toThrow();
+  });
+});
+
+describe("rectimes adapter", () => {
+  const rinks = SEATTLE.rinks.filter((r) => r.source.adapter === "rectimes");
+  const parse = (bookings: unknown) => rectimes.parse(rinks, JSON.stringify(bookings), SEATTLE);
+  const booking = (over: Record<string, unknown>) => ({ ...rectimesBookings()[0], ...over });
+
+  it("sample gives 3 Lynnwood and 1 Olympicview sessions, SJHA dropped", () => {
+    const sessions = parse(rectimesBookings());
+    expect(sessions.map((s) => [s.rinkId, s.ref])).toEqual([
+      ["lynnwood", "8979383"],
+      ["lynnwood", "8082019"],
+      ["lynnwood", "8084480"],
+      ["olympicview", "9333431"],
+    ]);
+    expect(sessions[0]).toMatchObject({ startsAt: 1796133600, endsAt: 1796144400 });
+    expect(sessions[3]).toMatchObject({ startsAt: 1798059600, endsAt: 1798069500 });
+  });
+
+  it("keeps ' stick & PUCK ', drops hidden and Adult Drop in", () => {
+    expect(parse([booking({ groupName: " stick & PUCK " })])).toHaveLength(1);
+    expect(parse([booking({ hiddenFromPublic: true })])).toEqual([]);
+    expect(parse([booking({ groupName: "Adult Drop in" })])).toEqual([]);
+  });
+
+  it("drops nonexistent and ambiguous times and logs each", () => {
+    expectLogs("rink_session_rejected");
+    expect(
+      parse([
+        booking({ startTimeLocal: "2027-03-14T02:30:00", endTimeLocal: "2027-03-14T04:00:00" }),
+        booking({ startTimeLocal: "2027-11-07T01:30:00", endTimeLocal: "2027-11-07T03:00:00" }),
+      ]),
+    ).toEqual([]);
+  });
+
+  it("plans one POST", () => {
+    const requests = rectimes.plan(rinks, { from: "2026-12-01", to: "2026-12-15" });
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({
+      key: "rectimes:ova",
+      rinkIds: ["olympicview", "lynnwood"],
+      method: "POST",
+      url: "https://api.rectimes.com/api/v1/facilities/ova/bookings/get_for_calendar",
+      body: '{"venueIds":[1145,1146],"startTimeLocal":"2026-12-01T00:00:00Z","endTimeLocal":"2026-12-16T00:00:00Z"}',
+    });
+  });
+
+  it("throws unless the body is an array", () => {
+    expect(() => parse({})).toThrow();
   });
 });
