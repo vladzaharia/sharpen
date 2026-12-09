@@ -33,6 +33,9 @@ let remote:
     }
   | undefined;
 let loading: Promise<RemoteEmoji[]> | undefined;
+// Team logos belong to one server each (legacy team_ names, then server-tagged
+// t<hex>_ names), so the public gallery never lists or serves them.
+const TEAM_LOGO = /^(team_|t[a-f\d]{10}_)/;
 
 async function applicationEmojis(env: Env): Promise<RemoteEmoji[]> {
   if (!env.DISCORD_APPLICATION_ID || !env.DISCORD_BOT_TOKEN) return [];
@@ -52,7 +55,9 @@ async function applicationEmojis(env: Env): Promise<RemoteEmoji[]> {
       );
       const items = (result?.items ?? []).filter(
         (item) =>
-          /^\d{17,20}$/.test(item.id) && /^[a-zA-Z0-9_]{2,32}$/.test(item.name),
+          /^\d{17,20}$/.test(item.id) &&
+          /^[a-zA-Z0-9_]{2,32}$/.test(item.name) &&
+          !TEAM_LOGO.test(item.name),
       );
       remote = {
         applicationId: env.DISCORD_APPLICATION_ID,

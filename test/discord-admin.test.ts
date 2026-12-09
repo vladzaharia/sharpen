@@ -1,4 +1,4 @@
-import { runInDurableObject } from "cloudflare:test";
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { COMPONENTS_V2 } from "../src/discord-layout";
 import { settingsModal } from "../src/discord-ui";
@@ -12,6 +12,7 @@ import {
   nextId,
   workshop,
 } from "./helpers";
+import { outbound } from "./setup";
 
 function operator(overrides: Partial<Interaction> = {}) {
   const result = interaction(overrides);
@@ -50,7 +51,20 @@ describe("shared Discord and web controls", () => {
     });
     const override = nextId();
     const second = creation(3, [{ name: "channel", type: 7, value: override }]);
-    await workshop().handle(second);
+    // Another channel is acknowledged first and routed once Discord confirms it.
+    expect(await workshop().handle(second)).toEqual({
+      type: 5,
+      data: { flags: 64 },
+    });
+    outbound.mockImplementation(async (url) =>
+      String(url).endsWith(`/channels/${override}`)
+        ? Response.json({ id: override, guild_id: guildId, type: 0 })
+        : Response.json({ id: nextId() }),
+    );
+    await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.sql.exec("UPDATE replies SET next_attempt = 0"),
+    );
+    await runDurableObjectAlarm(workshop());
     const snapshot = await workshop().dashboard(admin);
     expect(
       snapshot.sessions.find((session) => session.id === first.id)?.channelId,
