@@ -4,6 +4,7 @@ import { textEmoji } from "../../emojis";
 import type { Message, MessageRows } from "../../protocol";
 import { DEFAULT_TIMEZONE } from "../../zones";
 import { teamLogo } from "../card";
+import { seasonAlertMessage, seasonAlertPhase } from "../season";
 import { quietAdjust } from "../timing";
 import type { FeedStatus } from "./feed";
 
@@ -26,8 +27,8 @@ type Settings = {
     state?: string;
     quietStart?: string;
     quietEnd?: string;
-    /** Set by the Alerts channel setting (T30); no alert is created until it is. */
-    alertsChannelId?: string;
+    /** Set by the Alerts channel setting; no alert is created until it is. */
+    alertsChannelId?: string | null;
   };
 };
 
@@ -39,7 +40,13 @@ export const STOP_COPY: Record<StopReason, string> = {
   pages: "League site disallows game pages",
 };
 
-function create(core: Core, id: string, subject: string, now: number): boolean {
+/** One active alert per subject, in the Alerts channel, deferred to the end of quiet hours; none without that channel. */
+export function createAlert(
+  core: Core,
+  id: string,
+  subject: string,
+  now: number,
+): boolean {
   const settings = core.storage.kv.get<Settings>("settings");
   const channel = settings?.team?.alertsChannelId;
   if (!channel || settings?.team?.state !== "on") return false;
@@ -75,7 +82,7 @@ export function raiseSyncFailed(
   // The first failed page of a team: an alert left from an earlier failure is over.
   const failed = core.storage.sql
     .exec<{ n: number }>(
-      "SELECT COUNT(*) AS n FROM league_jobs WHERE team_id = ? AND state = 'failed' AND kind NOT IN ('logo', 'preview')",
+      "SELECT COUNT(*) AS n FROM league_jobs WHERE team_id = ? AND state = 'failed' AND kind NOT IN ('logo', 'preview', 'season-probe')",
       teamId,
     )
     .one().n;
@@ -85,7 +92,7 @@ export function raiseSyncFailed(
       KIND,
       `failed:${teamId}`,
     );
-  create(core, `league:failed:${teamId}:${now}`, `failed:${teamId}`, now);
+  createAlert(core, `league:failed:${teamId}:${now}`, `failed:${teamId}`, now);
 }
 
 /** Raises an alert when fetching newly stops and clears the memory when it resumes, so a stop is told once. */
@@ -107,7 +114,7 @@ export function syncStoppedAlerts(
     const key = `${provider}:${reason}`;
     next.add(key);
     if (!open.has(key))
-      create(core, `league:stopped:${key}:${now}`, `stopped:${key}`, now);
+      createAlert(core, `league:stopped:${key}:${now}`, `stopped:${key}`, now);
   }
   if (next.size !== open.size || [...next].some((key) => !open.has(key)))
     core.storage.kv.put(openKey, [...next]);
@@ -132,7 +139,7 @@ function stillFailed(core: Core, teamId: string): boolean {
   if (
     sql
       .exec(
-        "SELECT 1 FROM league_jobs WHERE team_id = ? AND state = 'failed' AND kind NOT IN ('logo', 'preview') LIMIT 1",
+        "SELECT 1 FROM league_jobs WHERE team_id = ? AND state = 'failed' AND kind NOT IN ('logo', 'preview', 'season-probe') LIMIT 1",
         teamId,
       )
       .toArray().length
@@ -140,7 +147,7 @@ function stillFailed(core: Core, teamId: string): boolean {
     return true;
   const failed = sql
     .exec<{ at: number | null }>(
-      "SELECT MAX(at) AS at FROM league_sync_log WHERE team_id = ? AND outcome = 'failed' AND kind NOT IN ('logo', 'preview')",
+      "SELECT MAX(at) AS at FROM league_sync_log WHERE team_id = ? AND outcome = 'failed' AND kind NOT IN ('logo', 'preview', 'season-probe')",
       teamId,
     )
     .one().at;
@@ -148,7 +155,7 @@ function stillFailed(core: Core, teamId: string): boolean {
   return (
     sql
       .exec(
-        "SELECT 1 FROM league_sync_log WHERE team_id = ? AND outcome = 'applied' AND kind NOT IN ('logo', 'preview') AND at >= ? LIMIT 1",
+        "SELECT 1 FROM league_sync_log WHERE team_id = ? AND outcome = 'applied' AND kind NOT IN ('logo', 'preview', 'season-probe') AND at >= ? LIMIT 1",
         teamId,
         failed,
       )
@@ -167,7 +174,7 @@ function failedMessage(core: Core, teamId: string): Message | null {
   if (!team) return null;
   const failed = sql
     .exec<{ at: number }>(
-      "SELECT MAX(at) AS at FROM league_sync_log WHERE team_id = ? AND outcome = 'failed' AND kind NOT IN ('logo', 'preview')",
+      "SELECT MAX(at) AS at FROM league_sync_log WHERE team_id = ? AND outcome = 'failed' AND kind NOT IN ('logo', 'preview', 'season-probe')",
       teamId,
     )
     .one().at;
@@ -229,10 +236,12 @@ export const leagueAlert: PostKind = {
     const subject = subjectOf(core, post);
     if (subject.startsWith("failed:"))
       return failedMessage(core, subject.slice(7));
+    if (subject.startsWith("season:")) return seasonAlertMessage(core, subject);
     return stoppedMessage(post);
   },
   phase(core, post) {
     const subject = subjectOf(core, post);
+    if (subject.startsWith("season:")) return seasonAlertPhase(core, subject);
     if (!subject.startsWith("failed:")) return "stopped";
     return stillFailed(core, subject.slice(7)) ? "failed" : "recovered";
   },

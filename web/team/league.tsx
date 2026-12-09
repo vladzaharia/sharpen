@@ -1,5 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { ChevronRight, Upload } from "lucide-react";
 import { useState } from "react";
 import type { LeagueView } from "../../src/team/league/page";
@@ -22,7 +23,7 @@ import {
   toast,
 } from "../ui";
 import { useWrite } from "../use-write";
-import { useWorkspace } from "../workspace";
+import { scopedSearch, useWorkspace } from "../workspace";
 import { clock, dayLabel, plural, stamp } from "./format";
 import { Segmented } from "./segmented";
 
@@ -114,6 +115,18 @@ function League({ data }: { data: View }) {
           </Notice>
         ))}
         {limit && <Notice tone="warning">{limit}</Notice>}
+        {data.newSeason && (
+          <Notice>
+            New season found: {data.newSeason.name}.{" "}
+            <Link
+              to="/league/seasons/$seasonId"
+              params={{ seasonId: data.newSeason.id }}
+              search={scopedSearch({}, guild)}
+            >
+              Set up season
+            </Link>
+          </Notice>
+        )}
         {data.teams.length === 0 ? (
           <Panel>
             <Empty>No teams linked to a league.</Empty>
@@ -186,6 +199,31 @@ function League({ data }: { data: View }) {
                 }))}
               />
             </Panel>
+            {data.seasons.length > 0 && (
+              <Panel title="Seasons">
+                <Table
+                  label="Seasons"
+                  widths={["40%", "60%"]}
+                  headers={["Season", "Games"]}
+                  rows={data.seasons.map((season) => ({
+                    key: season.id,
+                    cells: [
+                      <Link
+                        key="season"
+                        to="/league/seasons/$seasonId"
+                        params={{ seasonId: season.id }}
+                        search={scopedSearch({}, guild)}
+                      >
+                        {season.name}
+                      </Link>,
+                      season.first !== null && season.last !== null
+                        ? `${dayLabel(season.first, data.timeZone).slice(4)} – ${dayLabel(season.last, data.timeZone).slice(4)}`
+                        : "",
+                    ],
+                  }))}
+                />
+              </Panel>
+            )}
             {data.runs.length > 0 && (
               <details className="panel disclosure">
                 <summary>

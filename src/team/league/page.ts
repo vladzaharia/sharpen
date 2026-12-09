@@ -1,4 +1,5 @@
 import type { Core } from "../../core/module";
+import { leagueSeasons, seasonName } from "../season";
 import { providerHost } from "./alerts";
 import type { FeedStatus } from "./feed";
 import { effectiveScope, SYNC_PAUSED, syncOpensAt } from "./jobs";
@@ -18,6 +19,7 @@ type TeamRow = {
   season_ref: string;
   league_team: string | null;
   season: string | null;
+  season_first: number | null;
   sync: string;
   last_sync: number | null;
   failed: number;
@@ -44,8 +46,9 @@ export function leagueView(
       `SELECT t.id, t.name, l.provider, l.season_ref, l.sync,
          (SELECT name FROM league_teams x WHERE x.provider = l.provider AND x.league_ref = l.league_ref AND x.season_ref = l.season_ref AND x.league_team_ref = l.league_team_ref) AS league_team,
          (SELECT name FROM league_seasons s WHERE s.provider = l.provider AND s.league_ref = l.league_ref AND s.season_ref = l.season_ref) AS season,
+         (SELECT first_game_at FROM league_seasons s WHERE s.provider = l.provider AND s.league_ref = l.league_ref AND s.season_ref = l.season_ref) AS season_first,
          (SELECT MAX(at) FROM league_sync_log g WHERE g.team_id = t.id AND g.outcome = 'applied') AS last_sync,
-         EXISTS (SELECT 1 FROM league_jobs j WHERE j.team_id = t.id AND j.state = 'failed') AS failed,
+         EXISTS (SELECT 1 FROM league_jobs j WHERE j.team_id = t.id AND j.state = 'failed' AND j.kind != 'season-probe') AS failed,
          (SELECT MIN(due_at) FROM league_jobs j WHERE j.team_id = t.id AND j.state = 'due' AND j.attempts > 0) AS retry_at,
          EXISTS (SELECT 1 FROM games g WHERE g.team_id = t.id AND g.status = 'scheduled' AND g.starts_at BETWEEN ? AND ?) AS upcoming
        FROM teams t JOIN team_league_links l ON l.team_id = t.id AND l.conflict IS NULL
@@ -60,7 +63,14 @@ export function leagueView(
     id: row.id,
     name: row.name,
     leagueTeam: row.league_team,
-    season: row.season,
+    season:
+      row.season === null
+        ? null
+        : seasonName({
+            name: row.season,
+            first_game_at: row.season_first,
+            season_ref: row.season_ref,
+          }),
     lastSync: row.last_sync,
     /** Seconds when Sync Now opens again, or null while it is open. */
     syncOpensAt:
@@ -183,6 +193,7 @@ export function leagueView(
       text: "League site disallows game pages",
     });
   if (status?.paused) notices.push({ tone: "warning", text: SYNC_PAUSED });
+  const { seasons, newSeason } = leagueSeasons(sql);
   const provider = rows[0]?.provider ?? null;
   return {
     connection: {
@@ -203,6 +214,8 @@ export function leagueView(
     teams,
     held,
     runs,
+    seasons,
+    newSeason,
   };
 }
 

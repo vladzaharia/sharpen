@@ -1156,6 +1156,31 @@ function seasonSpan(run: Run, season: string) {
   );
 }
 
+/** A found season has no games here until a team links to it: its dates come from the probe's records. */
+function probeSpan(run: Run, batch: SyncBatch) {
+  for (const record of batch.seasons ?? []) {
+    const times = (batch.games ?? [])
+      .filter((game) => game.seasonRef === record.seasonRef)
+      .map((game) => leagueInstant(game.localDate, game.localTime)?.at)
+      .filter((at): at is number => at !== undefined);
+    if (!times.length) continue;
+    const [first, last] = [Math.min(...times), Math.max(...times)];
+    run.sql.exec(
+      `UPDATE league_seasons SET first_game_at = ?, last_game_at = ?
+       WHERE provider = ? AND league_ref = ? AND season_ref = ?
+         AND NOT EXISTS (SELECT 1 FROM games WHERE provider = ? AND league_ref = ? AND season_ref = ?)`,
+      first,
+      last,
+      run.provider,
+      run.league,
+      record.seasonRef,
+      run.provider,
+      run.league,
+      record.seasonRef,
+    );
+  }
+}
+
 /** Step 9: the job is done and the log keeps its last 500 rows. Planning the next jobs is `planJobs` (T28b). */
 function finish(run: Run, job: ApplyJob, batch: SyncBatch, season: string) {
   const team = batch.coverage.team
@@ -1233,7 +1258,11 @@ export function applyBatch(
       result,
       upload: job.kind === "upload",
     };
-    const season = batch.coverage.season || job.seasonRef || "";
+    // A probe asks for later seasons: it never counts misses for, or widens, the season it was planned from.
+    const season =
+      job.kind === "season-probe"
+        ? ""
+        : batch.coverage.season || job.seasonRef || "";
     if (batch.logo && "hash" in batch.logo)
       core.storage.kv.put(
         `league-logo-mime:${batch.logo.hash}`,
@@ -1245,6 +1274,7 @@ export function applyBatch(
     applyGames(run, batch, season);
     countMisses(run, batch, season);
     if (season) seasonSpan(run, season);
+    if (job.kind === "season-probe") probeSpan(run, batch);
     finish(run, job, batch, season);
     return result;
   });
@@ -1561,6 +1591,8 @@ export type JobPayload = {
   gameRef?: string;
   /** Sync Now: the TTL is skipped; a copy under 10 minutes old serves it. */
   syncNow?: true;
+  /** season-probe: which season after `seasonRef` this job asks for (1 to 3). */
+  probe?: number;
 };
 type LinkRow = {
   team_id: string;
@@ -1607,6 +1639,10 @@ export function nextLeagueTime(
     date = date.add({ days: 1 });
   }
 }
+/** Probing for the next season starts this long before the current one's last game. */
+const PROBE_BEFORE = 14 * DAY_S;
+/** Weekly probes for this long after the last game; monthly after that. */
+const PROBE_WEEKLY = 56 * DAY_S;
 /** Games this far ahead get their opponent's logo and preview. */
 const LOGO_HORIZON = 8 * DAY_S;
 const leagueDate = (at: number) =>
@@ -1736,6 +1772,35 @@ export function planJobs(
       add(`roster:${key}:${link.confirmed_at}`, "roster", now, 3);
     }
     if (link.sync !== "auto") continue;
+    // The next season: from 14 days before the last game, each Monday at 06:00, then monthly 8 weeks after it (5.5).
+    if (may("schedule") && /^\d+$/.test(link.season_ref)) {
+      const span = sql
+        .exec<{ last: number | null }>(
+          `SELECT s.last_game_at AS last FROM league_seasons s WHERE s.provider = ? AND s.league_ref = ? AND s.season_ref = ?
+             AND NOT EXISTS (SELECT 1 FROM league_seasons n WHERE n.provider = s.provider AND n.league_ref = s.league_ref
+               AND CAST(n.season_ref AS INTEGER) > CAST(s.season_ref AS INTEGER)
+               AND (n.started_at IS NOT NULL OR EXISTS (SELECT 1 FROM league_teams t WHERE t.provider = n.provider AND t.league_ref = n.league_ref AND t.season_ref = n.season_ref AND t.league_team_ref = ?)))`,
+          link.provider,
+          link.league_ref,
+          link.season_ref,
+          link.league_team_ref,
+        )
+        .toArray()[0];
+      if (span?.last != null && now >= span.last - PROBE_BEFORE) {
+        let at = nextLeagueTime(now, CHECK_HOUR, 1);
+        if (now >= span.last + PROBE_WEEKLY)
+          while (Number(leagueDate(at).slice(8)) > 7)
+            at = nextLeagueTime(at, CHECK_HOUR, 1);
+        for (const probe of [1, 2, 3])
+          add(
+            `season-probe:${key}:+${probe}:${leagueDate(at)}`,
+            "season-probe",
+            at,
+            1,
+            { probe },
+          );
+      }
+    }
     const games = sql
       .exec<PlanGame>(
         "SELECT id, starts_at, ends_at, status FROM games WHERE team_id = ? AND provider = ? AND league_ref = ? AND season_ref = ? AND archived_at IS NULL",

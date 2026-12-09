@@ -203,6 +203,8 @@ export async function profileRoute(
     "/api/team/game",
     "/api/team/team",
     "/api/team/discipline",
+    "/api/team/league",
+    "/api/team/season",
     "/api/profile-action",
     "/api/team/rules",
     "/api/team/action",
@@ -304,6 +306,21 @@ export async function profileRoute(
       if (url.pathname === "/api/team/league") {
         const view = await workshop.teamLeague(auth.actor);
         if (!view) return jsonError("Only a manager can see this.", 403);
+        return Response.json({
+          ...view,
+          timeZone: await workshop.timeZone(),
+          csrf: auth.csrf,
+          guildId,
+        });
+      }
+      if (url.pathname === "/api/team/season") {
+        const view = await workshop.teamSeason(
+          auth.actor,
+          url.searchParams.get("id") ?? "",
+        );
+        if (view === "forbidden")
+          return jsonError("Only a manager can see this.", 403);
+        if (!view) return jsonError("Season not found.", 404);
         return Response.json({
           ...view,
           timeZone: await workshop.timeZone(),
@@ -596,6 +613,22 @@ export async function profileRoute(
   if (url.pathname === "/api/team/action") {
     const off = await workshop.teamRefusal();
     if (off) throw new InputError(off);
+    // The Alerts channel must be one the bot can read in this server; the Workshop checks the tier.
+    if (payload.action === "alerts-channel" && payload.channelId) {
+      const roles = await discordRequest<GuildRole[]>(
+        "GET",
+        `/guilds/${guildId}/roles`,
+        undefined,
+        env.DISCORD_BOT_TOKEN,
+      );
+      const channels = await readChannels(env, guildId, roles ?? []).catch(
+        () => {
+          throw new InputError("Couldn’t check that channel. Try again.");
+        },
+      );
+      if (!channels.some((channel) => channel.id === payload.channelId))
+        throw new InputError("Choose a channel in this server.", "channelId");
+    }
     const outcome = await workshop.submitTeam(auth.actor, payload);
     if ("error" in outcome) throw new InputError(outcome.error, outcome.field);
     return Response.json(outcome.result);

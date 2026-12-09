@@ -576,8 +576,12 @@ describe("results", () => {
         day3,
       );
       expect(gameId(ctx, "880004").status).toBe("final");
-      // No future game and no missing result: no more checks.
-      expect(ctx.jobs().filter((row) => row.state === "due")).toEqual([]);
+      // No future game and no missing result: no more checks, only the probe for the next season.
+      expect(
+        ctx
+          .jobs()
+          .filter((row) => row.state === "due" && row.kind !== "season-probe"),
+      ).toEqual([]);
     });
     await inServer(async (ctx) => {
       ctx.link();
@@ -587,7 +591,11 @@ describe("results", () => {
         exportOf([{ ref: "880005", date: "Dec 10, 2029" }]),
         NOW,
       );
-      expect(ctx.jobs().filter((row) => row.state === "due")).toEqual([]);
+      expect(
+        ctx
+          .jobs()
+          .filter((row) => row.state === "due" && row.kind !== "season-probe"),
+      ).toEqual([]);
     });
   });
 });

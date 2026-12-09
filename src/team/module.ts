@@ -10,6 +10,7 @@ import { gameCard, nextPlanning, planGamePosts } from "./posts";
 import { teamProfileSection } from "./profile";
 import { seedRules } from "./rules/store";
 import { TEAM_SCHEMA_MIGRATIONS } from "./schema";
+import { seasonTick } from "./season";
 
 /** Team management. Off on every server until an administrator sets it up (design 7.1, 13.6). */
 export const teamModule: Module = {
@@ -47,6 +48,10 @@ export const teamModule: Module = {
   },
   tick: async (core) => {
     seedRules(core.storage);
+    // Before planning: an archived season plans nothing, a started one plans its cards.
+    await runModuleStep(core.storage, "team", "tick:season", async () => {
+      seasonTick(core, Math.floor(Date.now() / 1000));
+    });
     await runModuleStep(core.storage, "team", "tick:plan", async () => {
       planGamePosts(core, Math.floor(Date.now() / 1000));
     });
