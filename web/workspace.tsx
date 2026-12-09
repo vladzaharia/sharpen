@@ -376,7 +376,9 @@ function WorkspaceScope() {
   const { pathname, searchStr } = useLocation();
   const search = useSearch({ strict: false });
   const self = pathname === "/profile" && !search.id;
-  const scanner = pathname === "/apps/sharpening" || /^\/s\//i.test(pathname);
+  const gameday = /^\/apps\/gameday(\/|$)/.test(pathname);
+  const scanner =
+    pathname === "/apps/sharpening" || /^\/s\//i.test(pathname) || gameday;
   const directScan = /^\/s\//i.test(pathname);
   const host = useQuery({
     queryKey: ["activity"],
@@ -501,6 +503,7 @@ function WorkspaceScope() {
   // The launcher is every signed-in person's, and a team page is open to its Captain and Alternates; the server decides who may read which team.
   if (
     pathname !== "/apps" &&
+    !gameday &&
     !pathname.startsWith("/teams/") &&
     !teamGames(pathname) &&
     ((!operator && !self) || (embedded && pathname === "/"))

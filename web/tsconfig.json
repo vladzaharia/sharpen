@@ -10,6 +10,7 @@
     "./**/*.ts",
     "./**/*.tsx",
     "../test/queue.test.ts",
+    "../test/gameday-queue.test.ts",
     "../.cloudflare/types/index.d.ts"
   ]
 }
