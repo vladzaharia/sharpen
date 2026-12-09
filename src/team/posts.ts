@@ -34,7 +34,7 @@ type Candidate = {
  * started or the game is manual, it is scheduled or postponed, not archived, without
  * a time issue, and its team is not archived. Games already started are not candidates.
  */
-function candidates(core: Core, now: number): Candidate[] {
+export function candidates(core: Core, now: number): Candidate[] {
   return core.storage.sql
     .exec<Candidate>(
       `SELECT g.id, g.team_id, g.starts_at,
@@ -94,6 +94,19 @@ export function cardOpensAt(
   );
 }
 
+/** The zone and quiet hours of a server with teams on; undefined while they are not. */
+export function quietTimes(core: Core): QuietTimes | undefined {
+  const settings = settingsOf(core);
+  if (settings?.team?.state !== "on") return undefined;
+  return {
+    timeZone: settings.timeZone ?? DEFAULT_TIMEZONE,
+    team: {
+      quietStart: settings.team.quietStart ?? "22:00",
+      quietEnd: settings.team.quietEnd ?? "08:00",
+    },
+  };
+}
+
 /**
  * Creates the card post of every eligible game whose open time is within two
  * days (design 7.3, 8.4). Safe to run again: a game with a post row is skipped,
@@ -101,15 +114,8 @@ export function cardOpensAt(
  * failed. `now` is epoch seconds. Returns the number of rows created.
  */
 export function planGamePosts(core: Core, now: number): number {
-  const settings = settingsOf(core);
-  if (settings?.team?.state !== "on") return 0;
-  const time = {
-    timeZone: settings.timeZone ?? DEFAULT_TIMEZONE,
-    team: {
-      quietStart: settings.team.quietStart ?? "22:00",
-      quietEnd: settings.team.quietEnd ?? "08:00",
-    },
-  };
+  const time = quietTimes(core);
+  if (!time) return 0;
   let created = 0;
   for (const game of candidates(core, now)) {
     if (!game.channel_id) continue;

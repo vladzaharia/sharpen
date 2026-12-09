@@ -1,7 +1,10 @@
 import { runModuleStep } from "../core/delivery";
 import type { Module } from "../core/module";
 import { routeTeam, teamBroken, teamOwns, teamState } from "./discord";
+import { leagueAlert } from "./league/alerts";
 import { leagueJobResponse, leagueWake, runLeagueJobs } from "./league/jobs";
+import { leagueLogoWake, syncLeagueLogos } from "./league/logos";
+import { noticeReady, noticeWakes, planNotices, prunePicks } from "./nudges";
 import { offerTick, offerWakes } from "./offer-store";
 import { matchTick } from "./players-discord";
 import { gameCard, nextPlanning, planGamePosts } from "./posts";
@@ -16,7 +19,7 @@ export const teamModule: Module = {
   enabled: (core) => teamState(core) !== "off" && !teamBroken(core),
   owns: teamOwns,
   route: routeTeam,
-  posts: { "game-card": gameCard },
+  posts: { "game-card": gameCard, "league-alert": leagueAlert },
   wake: (core) => {
     // One failing source must not hide the other's wake; retry the failed one in a minute.
     const retry = Date.now() + 60_000;
@@ -24,6 +27,8 @@ export const teamModule: Module = {
     for (const source of [
       () => nextPlanning(core, Math.floor(Date.now() / 1000)),
       () => leagueWake(core),
+      () => noticeWakes(core, Math.floor(Date.now() / 1000)),
+      () => leagueLogoWake(core),
       () => offerWakes(core.storage),
     ]) {
       try {
@@ -46,16 +51,24 @@ export const teamModule: Module = {
     await runModuleStep(core.storage, "team", "tick:plan", async () => {
       planGamePosts(core, Math.floor(Date.now() / 1000));
     });
+    await runModuleStep(core.storage, "team", "tick:notices", async () => {
+      planNotices(core, Math.floor(Date.now() / 1000));
+      prunePicks(core, Math.floor(Date.now() / 1000));
+    });
     await runModuleStep(core.storage, "team", "tick:league", () =>
       runLeagueJobs(core),
     );
     await runModuleStep(core.storage, "team", "tick:match", async () => {
       matchTick(core);
     });
+    await runModuleStep(core.storage, "team", "tick:logos", () =>
+      syncLeagueLogos(core),
+    );
     await runModuleStep(core.storage, "team", "tick:offers", async () => {
       offerTick(core.storage);
     });
   },
+  noticeReady: (core, noticeId) => noticeReady(core, noticeId),
   league: (core, jobId, response) => leagueJobResponse(core, jobId, response),
   profileSection: (core, personId) => teamProfileSection(core, personId),
 };

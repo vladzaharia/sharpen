@@ -2,6 +2,7 @@ import { hex } from "../auth";
 import { DiscordError, discordRequest } from "../discord";
 import type { Env } from "../env";
 import { InputError } from "../model";
+import { imageProblem } from "../team/league/util";
 
 // Application emojis are shared by every server, so team logos carry a server
 // tag that scopes listing and the per-server cap.
@@ -302,6 +303,14 @@ export async function ensureTeamEmoji(
   return emoji;
 }
 
+/** A league image as a data URL; league bytes are untrusted, so type, size and dimensions are checked before any upload. */
+function leagueDataUrl(stored: { bytes: ArrayBuffer; mime: string }) {
+  const problem = imageProblem(new Uint8Array(stored.bytes));
+  if (problem || !/^image\/(png|jpeg|gif)$/.test(stored.mime))
+    throw new InputError("The league logo can't be used.");
+  return dataUrl(stored.bytes, stored.mime);
+}
+
 /** Reclaims an emoji a team just left, unless another team holds it. */
 async function reclaim(
   env: Env,
@@ -421,7 +430,9 @@ export async function selectTeamLogo(
     env,
     guildId,
     teamName,
-    dataUrl(stored.bytes, stored.mime),
+    source === "league"
+      ? leagueDataUrl(stored)
+      : dataUrl(stored.bytes, stored.mime),
     () => ports.used(),
   );
   await commitLogo(env, ports, teamId, state.emojiId, {
@@ -453,7 +464,7 @@ export async function removeUploadedLogo(
           env,
           guildId,
           teamName,
-          dataUrl(stored.bytes, stored.mime),
+          leagueDataUrl(stored),
           () => ports.used(),
         )
       : null;
@@ -472,5 +483,45 @@ export async function removeUploadedLogo(
         : null,
     });
   }
+  return ports.state(teamId);
+}
+
+/**
+ * The league image of a team on the league source becomes its emoji after a
+ * sync. Only the previous league emoji of this server is reclaimed, and only
+ * when no team holds it: a built-in, an untagged or an uploaded emoji is never
+ * deleted.
+ */
+export async function refreshLeagueLogo(
+  env: Env,
+  guildId: string,
+  ports: LogoPorts,
+  teamId: string,
+  teamName: string,
+) {
+  const state = await ports.state(teamId);
+  if (!state?.league) return state;
+  const fromLeague =
+    state.source === "league" ||
+    (state.source === "upload" && !state.upload && !state.emojiId);
+  if (!fromLeague) return state;
+  const stored = await ports.leagueImage(state.league);
+  if (!stored) throw new InputError("No league logo to use.");
+  const emoji = await ensureTeamEmoji(
+    env,
+    guildId,
+    teamName,
+    leagueDataUrl(stored),
+    () => ports.used(),
+  );
+  if (emoji.id === state.emojiId && state.source === "league") return state;
+  await commitLogo(env, ports, teamId, state.emojiId, {
+    source: "league",
+    upload: state.upload,
+    emoji,
+  });
+  const prefix = await teamLogoPrefix(guildId);
+  if (state.emojiName?.startsWith(prefix))
+    await reclaim(env, ports, state.emojiId, emoji.id);
   return ports.state(teamId);
 }

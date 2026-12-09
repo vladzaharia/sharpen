@@ -14,7 +14,7 @@ import type { TeamContext } from "./discord";
 import { DM_ID, dmRows, refusalRows } from "./dm";
 import { nextGame } from "./game-discord";
 import { refreshPlayerSuggestions } from "./league/matching";
-import { claimPlayer, dismissClaim } from "./players";
+import { claimPlayer, dismissClaim, linkHolder } from "./players";
 import {
   fromServerSubject,
   jersey,
@@ -154,13 +154,26 @@ function claim(context: TeamContext, target: string): Reply {
       actor,
       Math.floor(Date.now() / 1000),
     );
-    if (result === "taken")
+    if (result === "taken") {
+      const row = rosterRow(sql, target);
+      const lines = row
+        ? [
+            `${logo(teamOf(sql, row.team_id))} ${escapeMarkdown(row.league_team ?? "")} roster · ${jersey(row.roster_number, row.name)}`,
+          ]
+        : [];
+      const rows = [
+        ...(row && leagueButton(row).length
+          ? [{ type: 1, components: leagueButton(row) }]
+          : []),
+        ...refusalRows(dm),
+      ] as MessageRows;
       return {
         type: dm ? 7 : 4,
         data: dm
-          ? richMessage("Linked to someone else", [], dmRows())
-          : privateReply("Linked to someone else", refusalRows(false)).data,
+          ? richMessage("Already linked to someone else", lines, rows)
+          : privateReply("Already linked to someone else", rows, lines[0]).data,
       } as Reply;
+    }
     if (result === "claimed") {
       const row = rosterRow(sql, target);
       const lines = row
@@ -190,6 +203,20 @@ function notMe(context: TeamContext, target: string): Reply {
   return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
     const personId = personOf(sql, actor.id);
     if (!personId) throw new InputError("Profile not found.");
+    // Not Me from the member the player is linked to changes nothing: say so.
+    if (linkHolder(sql, target) === personId) {
+      const row = rosterRow(sql, target);
+      if (dm)
+        return {
+          type: 7,
+          data: richMessage(
+            `${textEmoji("link_linked")} Already linked to you`,
+            row ? [jersey(row.roster_number, row.name)] : [],
+            dmRows(),
+          ),
+        };
+      return profileAgain(context, personId);
+    }
     dismissClaim(sql, personId, target, actor.id);
     if (dm)
       return {

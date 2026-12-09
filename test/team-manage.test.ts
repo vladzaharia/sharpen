@@ -1,0 +1,514 @@
+import { runInDurableObject } from "cloudflare:test";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { customId } from "../src/team/manage-discord";
+import { teamModule } from "../src/team/module";
+import { gameSettings } from "../src/team/settings";
+import { channelId, guildId, interaction, userId, workshop } from "./helpers";
+import { useTeamModule } from "./team-stub";
+
+// The real team module in both modes; broken mode's stub steps aside for this file.
+let restore = () => {};
+beforeAll(() => {
+  restore = useTeamModule(teamModule);
+});
+afterAll(() => restore());
+
+const DAY = 86400;
+const teamRole = "100000000000000031";
+const captainRole = "100000000000000032";
+const playerId = "100000000000000005";
+const captain = {
+  user: { id: userId, username: "Skater" },
+  roles: [teamRole, captainRole],
+  permissions: "0",
+};
+const player = {
+  user: { id: playerId, username: "Rookie" },
+  roles: [teamRole],
+  permissions: "0",
+};
+const outsider = {
+  user: { id: "100000000000000006", username: "Fan" },
+  roles: [],
+  permissions: "0",
+};
+const text = (response: unknown) => JSON.stringify(response);
+const nowSeconds = () => Math.floor(Date.now() / 1000);
+const inServer = <T>(run: (sql: SqlStorage) => T) =>
+  runInDurableObject(workshop(), async (_, state) => run(state.storage.sql));
+
+/** Teams on; Blue Team with a Captain, a player with no reply, and a roster player with no Discord. */
+async function seed() {
+  await inServer((sql) => {
+    sql.exec("INSERT INTO teams (id, name) VALUES ('t1', 'Blue Team')");
+    sql.exec(
+      "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES ('t1', ?, 'test', 0)",
+      teamRole,
+    );
+    for (const [id, name, discord] of [
+      ["cap", "Skater", userId],
+      ["pl", "Rookie", playerId],
+      ["nodisc", "Kim", ""],
+    ] as const) {
+      sql.exec(
+        "INSERT INTO people (id, name, number) VALUES (?, ?, ?)",
+        id,
+        name,
+        id === "pl" ? "9" : "",
+      );
+      if (discord)
+        sql.exec(
+          "INSERT INTO profiles (discord_id, person_id, roles) VALUES (?, ?, ?)",
+          discord,
+          id,
+          JSON.stringify(id === "cap" ? [teamRole, captainRole] : [teamRole]),
+        );
+    }
+    sql.exec(
+      "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES ('t1', 'nodisc', 'test', 0)",
+    );
+  });
+  await runInDurableObject(workshop(), (_, state) => {
+    state.storage.kv.put("guild-id", guildId);
+    const stored = state.storage.kv.get<Record<string, unknown>>("settings");
+    state.storage.kv.put("settings", {
+      ...stored,
+      captainRoleId: captainRole,
+      alternateRoleId: "",
+      team: { state: "on", quietStart: "22:00", quietEnd: "08:00" },
+    });
+  });
+}
+
+let games = 0;
+const game = (startsAt = nowSeconds() + DAY) =>
+  inServer((sql) => {
+    const id = `g${++games}`;
+    sql.exec(
+      `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at)
+       VALUES (?, 't1', ?, ?, 'America/Los_Angeles', '2030-01-01', '12:00', 'Wolves', 'manual', 'scheduled', 0, 0)`,
+      id,
+      startsAt,
+      startsAt + 3600,
+    );
+    return id;
+  });
+
+const click = (
+  customId: string,
+  who = captain,
+  extra: { id?: string; values?: string[] } = {},
+) =>
+  interaction({
+    ...(extra.id ? { id: extra.id } : {}),
+    member: who,
+    channel_id: channelId,
+    type: 3,
+    message: { id: "100000000000000050", flags: 64 },
+    data: {
+      custom_id: customId,
+      ...(extra.values ? { values: extra.values } : {}),
+    },
+  });
+const send = (request: ReturnType<typeof interaction>) =>
+  workshop().handle(request);
+const answerRows = () =>
+  inServer((sql) =>
+    sql
+      .exec<{
+        person_id: string;
+        status: string;
+        source: string;
+        set_by: string;
+      }>(
+        "SELECT person_id, status, source, set_by FROM availability ORDER BY person_id",
+      )
+      .toArray(),
+  );
+const nudges = () =>
+  inServer((sql) =>
+    sql
+      .exec<{ person_id: string; by: string }>(
+        "SELECT person_id, by FROM nudges ORDER BY person_id",
+      )
+      .toArray(),
+  );
+const settings = () => inServer((sql) => gameSettings(sql, "t1"));
+
+const settingsForm = (id: string, values: Record<string, string>) =>
+  interaction({
+    member: captain,
+    type: 5,
+    message: { id: "100000000000000050", flags: 64 },
+    data: {
+      custom_id: `tm:game:${id}:settings-submit`,
+      components: Object.entries(values).map(([custom_id, value]) => ({
+        type: 18,
+        component: { type: 3, custom_id, values: [value] },
+      })),
+    },
+  });
+
+describe("Manage Game access", () => {
+  it("opens for the team's Captain in place, and refuses a player and an outsider", async () => {
+    await seed();
+    const id = await game();
+    const open = (await send(click(`tm:game:${id}:manage`))) as unknown as {
+      type: number;
+    };
+    expect(open.type).toBe(7);
+    const body = text(open);
+    expect(body).toContain("Rookie");
+    expect(body).toContain("No reply");
+    expect(body).toContain("(no Discord)");
+    expect(body).toContain(`tm:game:${id}:answers`);
+    const refused = text(await send(click(`tm:game:${id}:manage`, player)));
+    expect(refused).toContain("Captains and Alternates only");
+    expect(refused).toContain("Open Profile");
+    expect(text(await send(click(`tm:game:${id}:game`, player)))).toContain(
+      "Captains and Alternates only",
+    );
+    expect(text(await send(click(`tm:game:${id}:manage`, outsider)))).toContain(
+      "Not on Blue Team",
+    );
+    expect(text(await send(click(`tm:game:nope:manage`)))).toContain(
+      "Game not found",
+    );
+  });
+
+  it("is offered on the answer confirmation to the Captain only", async () => {
+    await seed();
+    const id = await game();
+    expect(text(await send(click(`tm:game:${id}:in`)))).toContain(
+      `tm:game:${id}:manage`,
+    );
+    expect(text(await send(click(`tm:game:${id}:in`, player)))).not.toContain(
+      `:manage`,
+    );
+  });
+});
+
+describe("answer for", () => {
+  it("lets the Captain answer for a player and records who did it", async () => {
+    await seed();
+    const id = await game();
+    const picked = await send(
+      click(`tm:game:${id}:for`, captain, { values: ["pl"] }),
+    );
+    expect(text(picked)).toContain(`tm:game:${id}:in:pl`);
+    const done = await send(click(`tm:game:${id}:in:pl`));
+    expect((done as unknown as { type: number }).type).toBe(7);
+    expect(await answerRows()).toEqual([
+      { person_id: "pl", status: "in", source: "ca", set_by: "cap" },
+    ]);
+  });
+
+  it("refuses a player, closes at the start and leaves nothing written", async () => {
+    await seed();
+    const id = await game();
+    expect(text(await send(click(`tm:game:${id}:in:cap`, player)))).toContain(
+      "Captains and Alternates only",
+    );
+    expect(
+      text(await send(click(`tm:game:${id}:for`, player, { values: ["cap"] }))),
+    ).toContain("Captains and Alternates only");
+    const started = await game(nowSeconds() + 3600);
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE games SET starts_at = ? WHERE id = ?",
+        nowSeconds() - 1,
+        started,
+      ),
+    );
+    const closed = text(await send(click(`tm:game:${started}:in:pl`)));
+    expect(closed).toContain("Answers closed");
+    expect(closed).toContain(`tm:game:${started}:manage`);
+    expect(closed).not.toContain("profile:activity");
+    expect(await answerRows()).toEqual([]);
+  });
+
+  it("a redelivered interaction replays its reply and writes nothing", async () => {
+    await seed();
+    const id = await game();
+    const first = click(`tm:game:${id}:maybe:pl`);
+    const one = text(await send(first));
+    await send(click(`tm:game:${id}:out:pl`));
+    expect(text(await send(first))).toBe(one);
+    expect(await answerRows()).toEqual([
+      { person_id: "pl", status: "out", source: "ca", set_by: "cap" },
+    ]);
+  });
+});
+
+describe("Nudge Now", () => {
+  // Ten in the morning in Los Angeles: outside quiet hours.
+  beforeEach(() => {
+    vi.setSystemTime(new Date("2030-01-01T18:00:00Z"));
+  });
+
+  it("records once per player in 12 hours and says so", async () => {
+    await seed();
+    const id = await game();
+    const sent = text(await send(click(`tm:game:${id}:nudge-send`)));
+    expect(sent).toContain("Nudged 1 player");
+    expect(await nudges()).toEqual([{ person_id: "pl", by: "cap" }]);
+    expect(text(await send(click(`tm:game:${id}:nudge-send`)))).toContain(
+      "Already nudged",
+    );
+    expect(await nudges()).toHaveLength(1);
+    // The cooldown is stored, and a player is nudged once per start time: 13 hours on, still nobody.
+    await inServer((sql) =>
+      sql.exec("UPDATE nudges SET at = at - ?", 13 * 3600),
+    );
+    expect(text(await send(click(`tm:game:${id}:nudge-send`)))).toContain(
+      "Already nudged",
+    );
+    expect(await nudges()).toHaveLength(1);
+  });
+
+  it("a game-day DM does not start the nudge cooldown", async () => {
+    await seed();
+    const id = await game();
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO nudges (game_id, person_id, at, by) VALUES (?, 'pl', ?, 'gameday')",
+        id,
+        nowSeconds() - 60,
+      ),
+    );
+    const sent = text(await send(click(`tm:game:${id}:nudge-send`)));
+    expect(sent).toContain("Nudged 1 player");
+  });
+
+  it("keeps the tabs in one order whichever is active", async () => {
+    await seed();
+    const id = await game();
+    const order = (body: string) =>
+      [...body.matchAll(/"custom_id":"tm:game:\w+:(answers|game)"/g)].map(
+        (m) => m[1],
+      );
+    expect(order(text(await send(click(`tm:game:${id}:answers`))))).toEqual([
+      "answers",
+      "game",
+    ]);
+    expect(order(text(await send(click(`tm:game:${id}:game`))))).toEqual([
+      "answers",
+      "game",
+    ]);
+  });
+
+  it("lays the Answers tab out as tabs, Nudge, Send Nudge, Answer for, with the open tab primary", async () => {
+    await seed();
+    const id = await game();
+    const body = text(await send(click(`tm:game:${id}:answers`)));
+    const at = (needle: string) => body.indexOf(needle);
+    expect(at(`tm:game:${id}:answers`)).toBeLessThan(
+      at(`tm:game:${id}:nudge"`),
+    );
+    expect(at(`tm:game:${id}:nudge"`)).toBeLessThan(at(`:nudge-send`));
+    expect(at(`:nudge-send`)).toBeLessThan(at(`tm:game:${id}:for`));
+    expect(body).toMatch(/"style":1,"label":"Answers"/);
+    expect(body).not.toContain('"disabled":true,"style":1');
+    const game_ = text(await send(click(`tm:game:${id}:game`)));
+    expect(game_).toMatch(/"style":2,"label":"Answers"/);
+    expect(game_).toMatch(/"style":1,"label":"Game"/);
+  });
+
+  it("does not offer the Captain who is sending", async () => {
+    await seed();
+    const id = await game();
+    const body = text(await send(click(`tm:game:${id}:answers`)));
+    const select = body
+      .slice(body.indexOf(`tm:game:${id}:nudge"`))
+      .split(`:for"`)[0];
+    expect(select).not.toContain('"value":"cap"');
+    expect(select).toContain('"value":"pl"');
+  });
+
+  it("nudges only the people picked, and not players who answered", async () => {
+    await seed();
+    const id = await game();
+    await send(click(`tm:game:${id}:in:cap`));
+    const picked = text(
+      await send(
+        click(`tm:game:${id}:nudge`, captain, { values: ["pl", "cap"] }),
+      ),
+    );
+    expect(picked).toContain(`tm:game:${id}:nudge-send`);
+    await send(click(`tm:game:${id}:nudge-send`));
+    expect(await nudges()).toEqual([{ person_id: "pl", by: "cap" }]);
+  });
+
+  it("refuses a player and a game that has started", async () => {
+    await seed();
+    const id = await game();
+    expect(
+      text(await send(click(`tm:game:${id}:nudge-send`, player))),
+    ).toContain("Captains and Alternates only");
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE games SET starts_at = ? WHERE id = ?",
+        nowSeconds() - 1,
+        id,
+      ),
+    );
+    expect(text(await send(click(`tm:game:${id}:nudge-send`)))).toContain(
+      "Answers closed",
+    );
+    expect(await nudges()).toEqual([]);
+  });
+
+  it("a redelivered Send Nudge replays its reply and records nothing more", async () => {
+    await seed();
+    const id = await game();
+    const first = click(`tm:game:${id}:nudge-send`);
+    const one = text(await send(first));
+    expect(text(await send(first))).toBe(one);
+    expect(await nudges()).toHaveLength(1);
+  });
+});
+
+describe("Team settings", () => {
+  it("opens a modal with the current values and saves Forward lines 1 to 4", async () => {
+    await seed();
+    const id = await game();
+    const modal = text(await send(click(`tm:game:${id}:settings`)));
+    expect(modal).toContain(`tm:game:${id}:settings-submit`);
+    expect(modal).toContain("Forward lines");
+    expect(modal).toContain("Defense pairs");
+    for (const lines of [1, 2, 3, 4]) {
+      const reply = await send(
+        settingsForm(id, { max_lines: String(lines), max_pairs: "2" }),
+      );
+      expect((reply as unknown as { type: number }).type).toBe(7);
+      expect((await settings()).max_lines).toBe(lines);
+    }
+    expect((await settings()).max_pairs).toBe(2);
+    expect(text(await send(click(`tm:game:${id}:game`)))).toContain(
+      "4 forward lines",
+    );
+  });
+
+  it("saves the nudge, game day and Who's in choices, and refuses a value outside the options", async () => {
+    await seed();
+    const id = await game();
+    await send(settingsForm(id, { open_days: "5", nudge: "0", gameday: "3h" }));
+    expect(await settings()).toMatchObject({
+      open_days: 5,
+      nudge: false,
+      gameday: "3h",
+    });
+    expect(text(await send(settingsForm(id, { max_lines: "5" })))).toContain(
+      "Forward lines",
+    );
+    expect((await settings()).max_lines).toBe(3);
+  });
+
+  it("is refused to a player, and a redelivered save writes once", async () => {
+    await seed();
+    const id = await game();
+    expect(text(await send(click(`tm:game:${id}:settings`, player)))).toContain(
+      "Captains and Alternates only",
+    );
+    const save = settingsForm(id, { max_lines: "4" });
+    const one = text(await send(save));
+    await send(settingsForm(id, { max_lines: "2" }));
+    expect(text(await send(save))).toBe(one);
+    expect((await settings()).max_lines).toBe(2);
+  });
+});
+
+describe("Nudge Now in quiet hours", () => {
+  const at = (iso: string) => vi.setSystemTime(new Date(iso));
+  it("holds the nudges until morning and says how many", async () => {
+    await seed();
+    at("2030-01-02T07:30:00Z"); // 23:30 in Los Angeles
+    const id = await game(Date.parse("2030-01-02T20:00:00Z") / 1000);
+    const sent = text(await send(click(`tm:game:${id}:nudge-send`)));
+    expect(sent).toContain("1 nudge held until <t:1893600000:t>");
+    expect(sent).not.toContain("Nudged 1 player");
+    expect(await nudges()).toHaveLength(1);
+  });
+
+  it("sends nothing when the game is too close to wait, and says so", async () => {
+    await seed();
+    at("2030-01-02T07:30:00Z");
+    const id = await game(Date.parse("2030-01-02T15:00:00Z") / 1000);
+    const sent = text(await send(click(`tm:game:${id}:nudge-send`)));
+    expect(sent).toContain("Not sent. Quiet hours, and the game is too close");
+    expect(await nudges()).toEqual([]);
+  });
+});
+
+describe("Nudge picks and Answered for you", () => {
+  beforeEach(() => {
+    vi.setSystemTime(new Date("2030-01-01T18:00:00Z"));
+  });
+  const pick = (id: string) =>
+    runInDurableObject(workshop(), async (_, state) =>
+      state.storage.kv.get<string[]>(`tm-pick:${id}:${userId}`),
+    );
+  const notices = (user: string) =>
+    inServer((sql) =>
+      sql
+        .exec<{ id: string }>("SELECT id FROM notices WHERE user_id = ?", user)
+        .toArray()
+        .map((r) => r.id),
+    );
+
+  it("keeps only picks the Captain could have chosen", async () => {
+    await seed();
+    const id = await game();
+    await send(
+      click(`tm:game:${id}:nudge`, captain, { values: ["pl", "nodisc", "x"] }),
+    );
+    expect(await pick(id)).toEqual(["pl"]);
+  });
+
+  it("DMs the player an Answered for you, unless they chose fewer DMs", async () => {
+    await seed();
+    const id = await game();
+    await send(click(`tm:game:${id}:in:pl`));
+    expect(await notices(playerId)).toHaveLength(1);
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE profiles SET reminders = 'essentials' WHERE person_id = 'pl'",
+      ),
+    );
+    await send(click(`tm:game:${id}:out:pl`));
+    expect(await notices(playerId)).toHaveLength(1);
+  });
+});
+
+describe("Sync Now on the Game tab", () => {
+  it("is offered only for a team linked to the league", async () => {
+    await seed();
+    const id = await game();
+    expect(text(await send(click(`tm:game:${id}:game`)))).not.toContain(
+      `tm:game:${id}:sync`,
+    );
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES ('t1', 'khl', '1', '2', '3', 'm', 0)",
+      ),
+    );
+    expect(text(await send(click(`tm:game:${id}:game`)))).toContain(
+      `tm:game:${id}:sync`,
+    );
+  });
+});
+
+describe("custom ids", () => {
+  it("throws on an id over 100 characters instead of cutting it", () => {
+    expect(customId("a".repeat(100))).toHaveLength(100);
+    expect(() => customId("a".repeat(101))).toThrow("too long");
+  });
+});

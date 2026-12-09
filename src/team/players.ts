@@ -102,6 +102,11 @@ export function playerTeams(sql: Sql, who: Who): TeamRef[] {
   return who.access.manager ? teams : teams.filter((t) => leads(who, t.id));
 }
 
+/** The one rule for who may open the Players page; the server and the navigation both use it. */
+export function canSeePlayers(sql: Sql, who: Who) {
+  return who.access.manager || playerTeams(sql, who).length > 0;
+}
+
 const positionsText = (sql: Sql, personId: string) => {
   const ranking = readRanking(sql, personId)?.ranking;
   const ranked = ranking ? rankedPositions(ranking) : [];
@@ -124,8 +129,8 @@ type PersonRow = {
  * current roster, and anyone with a league link or an open suggestion. Null for anyone but managers and C/A.
  */
 export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
+  if (!canSeePlayers(sql, who)) return null;
   const visibleTeams = playerTeams(sql, who);
-  if (!who.access.manager && !visibleTeams.length) return null;
   const mine = new Set(visibleTeams.map((t) => t.id));
   const roster = currentRoster(sql);
   const onRoster = new Map<string, RosterRow[]>();
@@ -784,6 +789,19 @@ function seasonLink(
   return { targetRef: target };
 }
 
+/** The person linked to a league player, if any. */
+export function linkHolder(sql: Sql, target: string) {
+  const ref = leagueRef("player-league", target);
+  return sql
+    .exec<{ person_id: string }>(
+      "SELECT person_id FROM player_league_links WHERE provider = ? AND league_ref = ? AND player_ref = ?",
+      ref.provider,
+      ref.league,
+      ref.player,
+    )
+    .toArray()[0]?.person_id;
+}
+
 /** Whether the person may claim the league player at once (6.2); otherwise the claim waits for C/A. */
 export type ClaimResult = "linked" | "claimed" | "taken";
 
@@ -799,7 +817,6 @@ export function claimPlayer(
   actor: { id: string; roles: string[] },
   now: number,
 ): ClaimResult {
-  const ref = leagueRef("player-league", target);
   const offered = sql
     .exec<{ evidence: string }>(
       "SELECT evidence FROM link_suggestions WHERE kind = 'player-league' AND subject_id = ? AND target_ref = ? AND dismissed_at IS NULL",
@@ -807,15 +824,10 @@ export function claimPlayer(
       target,
     )
     .toArray()[0];
+  const holder = linkHolder(sql, target);
+  // The slower of two members who claim at once lost its suggestion to the faster one's link.
+  if (!offered && holder && holder !== personId) return "taken";
   if (!offered) throw new InputError("This control is no longer available.");
-  const holder = sql
-    .exec<{ person_id: string }>(
-      "SELECT person_id FROM player_league_links WHERE provider = ? AND league_ref = ? AND player_ref = ?",
-      ref.provider,
-      ref.league,
-      ref.player,
-    )
-    .toArray()[0]?.person_id;
   if (holder === personId) return "linked";
   if (holder) return "taken";
   const competing =

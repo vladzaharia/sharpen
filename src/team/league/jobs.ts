@@ -2,6 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import type { Core } from "../../core/module";
 import { InputError } from "../../errors";
 import type { Who } from "../games";
+import { raiseSyncFailed, syncStoppedAlerts } from "./alerts";
 import { type FeedStatus, type LeagueFeed, leagueDay } from "./feed";
 import { khlProvider, parseTicker } from "./khl";
 import type {
@@ -15,8 +16,10 @@ import type {
 import {
   type ApplyResult,
   applyBatch,
+  FAILED_AFTER,
   type JobPayload,
   jobPage,
+  jobStreakKey,
   type PlanGate,
   planJobs,
 } from "./sync";
@@ -31,7 +34,7 @@ export type LeaguePort = {
   fetch: string;
   feed(
     provider: string,
-  ): Pick<LeagueFeed, "request" | "reserve" | "scope" | "status">;
+  ): Pick<LeagueFeed, "request" | "reserve" | "scope" | "status" | "image">;
 };
 
 type JobRow = {
@@ -51,7 +54,6 @@ type PlanState = PlanGate & { day: string };
 const MINUTE = 60;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
-const FAILED_AFTER = 5;
 const RETRY_BASE = 5 * MINUTE;
 const RETRY_CAP = 6 * HOUR;
 /** A request the feed has not answered in this long is asked for again; the feed keeps one per page, so this never adds a fetch. */
@@ -68,6 +70,11 @@ const PLAN_KEY = "league-plan";
 const RESERVE_KEY = "league-reserve";
 const REPLAN_KEY = "league-replan";
 const syncKey = (teamId: string) => `league-sync-now:${teamId}`;
+
+/** The fetch scope changed: the next tick tells the feed, even from Off. */
+export function requestReplan(core: Core, now = Math.floor(Date.now() / 1000)) {
+  core.storage.kv.put(REPLAN_KEY, now);
+}
 
 export const SYNC_PAUSED = "League sync paused for today. Resumes at 12:00 AM";
 
@@ -126,6 +133,9 @@ function skip(core: Core, row: JobRow, reason: string, now: number) {
 
 /** Consecutive failures of one team, season and page, shared by that page's jobs from day to day (5.5), so a page that fails for good is not tried five times again by every new job. */
 const streakKey = (row: JobRow) => {
+  // A logo or preview is one file or game: its failures are its own, never the team's.
+  if (row.kind === "logo" || row.kind === "preview")
+    return jobStreakKey(row.id);
   const payload = payloadOf(row);
   return `league-fail:${row.team_id}:${payload.seasonRef}:${jobPage(row.kind, payload)}`;
 };
@@ -149,6 +159,9 @@ function fail(core: Core, row: JobRow, error: string, now: number) {
     row.id,
   );
   log(core, row, failed ? "failed" : "retry", { error, attempts }, now);
+  // A picture that cannot be fetched shows on the League tile; it never pages the team.
+  if (failed && row.kind !== "logo" && row.kind !== "preview")
+    raiseSyncFailed(core, row.team_id, now);
 }
 
 /** The one request a job sends: the provider's plan for it, narrowed to the job's page. */
@@ -164,6 +177,8 @@ function requestFor(row: JobRow, scope: Scope): FeedRequest | null {
           kind: row.kind as JobKind,
           seasonRef: payload.seasonRef,
           leagueTeamRef: payload.leagueTeamRef,
+          file: payload.file,
+          gameRef: payload.gameRef,
         },
         { scope },
       )
@@ -176,14 +191,24 @@ function parse(row: JobRow, response: FeedResponse): SyncBatch {
   if (jobPage(row.kind, payload) === "ticker")
     return parseTicker(response.body, { seasonRef: "" });
   const provider = PROVIDERS[payload.provider] ?? khlProvider;
+  const kind =
+    row.kind === "roster" || row.kind === "logo" || row.kind === "preview"
+      ? row.kind
+      : "schedule-check";
   return provider.parse(
     {
-      kind: row.kind === "roster" ? "roster" : "schedule-check",
+      kind,
       seasonRef: payload.seasonRef,
       leagueTeamRef: payload.leagueTeamRef,
+      file: payload.file,
+      gameRef: payload.gameRef,
     },
     [response],
-    { seasonRef: payload.seasonRef, leagueTeamRef: payload.leagueTeamRef },
+    {
+      seasonRef: payload.seasonRef,
+      leagueTeamRef: payload.leagueTeamRef,
+      gameRef: payload.gameRef,
+    },
   );
 }
 
@@ -212,7 +237,20 @@ export function leagueJobResponse(
       skip(core, row, response.refused ?? "not sent", now);
       continue;
     }
-    if (response.status !== 200) {
+    if (row.kind === "logo" && [404, 410].includes(response.status)) {
+      // A team with no logo file on the site: settled, not a failure ("No image" on the tile).
+      sql.exec(
+        "UPDATE league_jobs SET state = 'done', last_error = 'no image', request_key = NULL, updated_at = ? WHERE id = ?",
+        now,
+        row.id,
+      );
+      log(core, row, "applied", { error: "no image" }, now);
+      continue;
+    }
+    if (
+      response.status !== 200 &&
+      !(row.kind === "logo" && response.status === 304)
+    ) {
       fail(core, row, `status ${response.status}`, now);
       continue;
     }
@@ -221,6 +259,8 @@ export function leagueJobResponse(
       kind: row.kind as JobKind,
       seasonRef: payload.seasonRef,
       leagueTeamRef: payload.leagueTeamRef,
+      file: payload.file,
+      gameRef: payload.gameRef,
       provider: payload.provider,
       leagueRef: payload.leagueRef,
     };
@@ -262,7 +302,13 @@ export function leagueWake(core: Core, nowMs = Date.now()): number[] {
         ...known,
       )
       .toArray().length > 0;
-  if (state?.scope === "off") return linked ? [leagueDay(nowMs).endsAt] : [];
+  if (state?.scope === "off")
+    return linked
+      ? [
+          leagueDay(nowMs).endsAt,
+          ...(core.storage.kv.get(REPLAN_KEY) !== undefined ? [nowMs] : []),
+        ]
+      : [];
   const times: number[] = [];
   const { due } = sql
     .exec<{ due: number | null }>(
@@ -398,7 +444,7 @@ export async function runLeagueJobs(core: Core, nowMs = Date.now()) {
   const now = Math.floor(nowMs / 1000);
   // The import and roster of a link confirmation stay: their ids would be planned again.
   sql.exec(
-    "DELETE FROM league_jobs WHERE state IN ('done','skipped','failed') AND updated_at < ? AND NOT (id GLOB 'season-import:*' OR (id GLOB 'roster:*' AND id NOT GLOB 'roster:*:w*'))",
+    "DELETE FROM league_jobs WHERE state IN ('done','skipped','failed') AND updated_at < ? AND NOT (id GLOB 'season-import:*' OR (id GLOB 'logo:*' AND id NOT GLOB 'logo:*:w[0-9][0-9][0-9][0-9]-*') OR (id GLOB 'roster:*' AND id NOT GLOB 'roster:*:w*'))",
     now - PRUNE_AFTER,
   );
   core.storage.kv.delete(REPLAN_KEY);
@@ -428,6 +474,7 @@ export async function runLeagueJobs(core: Core, nowMs = Date.now()) {
   for (const provider of providers) {
     const status = await league.feed(provider).status(league.guildId);
     paused ||= status.paused;
+    syncStoppedAlerts(core, provider, status, now);
     for (const kind of status.disallowed) disallowed.add(kind);
   }
   const gate: PlanState = { scope, disallowed: [...disallowed], day };
@@ -688,4 +735,11 @@ export function uploadFile(
     warnings: [...batch.warnings, ...result.warnings],
     complete: batch.coverage.complete,
   };
+}
+
+/** When Sync Now opens again for a team after its last run, in ms, or null when it is open. */
+export function syncOpensAt(core: Core, teamId: string, nowMs: number) {
+  const stored = core.storage.kv.get<SyncState>(syncKey(teamId));
+  const opens = stored ? stored.at + SYNC_COOLDOWN * 1000 : 0;
+  return opens > nowMs ? opens : null;
 }

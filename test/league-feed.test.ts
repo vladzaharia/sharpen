@@ -738,8 +738,10 @@ describe("pages", () => {
   });
 
   it("serves stored league logos with immutable caching and nothing else", async () => {
+    // A PNG header for a 100 by 100 image: the store reads the size from the bytes.
     const png = Uint8Array.from([
-      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3,
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48,
+      0x44, 0x52, 0, 0, 0, 100, 0, 0, 0, 100, 8, 6, 0, 0, 0, 1, 2, 3,
     ]);
     site.page = () =>
       new Response(png, { headers: { "Content-Type": "image/png" } });
@@ -771,6 +773,7 @@ describe("pages", () => {
     );
     expect(served.status).toBe(200);
     expect(served.headers.get("Content-Type")).toBe("image/png");
+    expect(served.headers.get("X-Content-Type-Options")).toBe("nosniff");
     expect(served.headers.get("Cache-Control")).toBe(
       "public, max-age=31536000, immutable",
     );
@@ -784,6 +787,32 @@ describe("pages", () => {
       expect(missing.status).toBe(404);
       expect(missing.headers.get("Cache-Control")).toBe("no-store");
     }
+  });
+});
+
+describe("logo requests", () => {
+  it("fetches one logo once for two servers asking at the same time", async () => {
+    const png = Uint8Array.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 4, 5, 6,
+    ]);
+    site.page = () =>
+      new Response(png, { headers: { "Content-Type": "image/png" } });
+    const first = await server();
+    const second = await server();
+    const ask = () =>
+      request("/hockey/images/teamlogos100/shared.png", {
+        page: "logo",
+        accept: "image",
+        cls: 1,
+      });
+    await Promise.all([
+      feed().request(first, "logo-a", ask()),
+      feed().request(second, "logo-b", ask()),
+    ]);
+    await drain();
+    expect(pages()).toHaveLength(1);
+    expect(responses()).toHaveLength(2);
+    expect(responses().every((one) => one.status === 200)).toBe(true);
   });
 });
 

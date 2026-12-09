@@ -6,10 +6,15 @@ import { validateQuietHours } from "./timing";
 export type TeamState = "off" | "setup" | "on";
 export const TEAM_STATES: readonly TeamState[] = ["off", "setup", "on"];
 
+/** How much of the league's site this server may read: nothing, the schedule, or everything (5.1). */
+export type FetchScope = "off" | "schedule" | "full";
+export const FETCH_SCOPES: readonly FetchScope[] = ["off", "schedule", "full"];
+
 export const DEFAULT_TEAM_SETTINGS = {
   state: "off" as TeamState,
   quietStart: "22:00",
   quietEnd: "08:00",
+  fetchScope: "full" as FetchScope,
 };
 export type TeamSettings = typeof DEFAULT_TEAM_SETTINGS;
 
@@ -50,7 +55,18 @@ export function validateTeamSettings(
         error.field,
       );
     }
-  return { ...DEFAULT_TEAM_SETTINGS, state: state as TeamState, ...quiet };
+  const scope =
+    given.fetchScope ??
+    previous?.fetchScope ??
+    DEFAULT_TEAM_SETTINGS.fetchScope;
+  if (!FETCH_SCOPES.includes(scope as FetchScope))
+    throw new InputError("Pick Off, Schedule or Full.", "fetchScope");
+  return {
+    ...DEFAULT_TEAM_SETTINGS,
+    state: state as TeamState,
+    ...quiet,
+    fetchScope: scope as FetchScope,
+  };
 }
 
 /** The administrator's Set up, Turn on teams and Turn off; refuses a step out of order. */

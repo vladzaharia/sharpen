@@ -1,5 +1,6 @@
 import { ExternalLink } from "lucide-react";
 import { useState } from "react";
+import { DEFENSE_PAIRS, FORWARD_LINES } from "../../src/copy";
 import type { GameSettings } from "../../src/team/settings";
 import { Button, Field, Form, Modal, Panel, SelectField, toast } from "../ui";
 import { useWrite } from "../use-write";
@@ -46,6 +47,7 @@ export const describe = {
       ? "Captain or Alternate"
       : `${span(s.roster_publish_minutes)} before`,
   max_lines: (s: GameSettings) => String(s.max_lines),
+  max_pairs: (s: GameSettings) => String(s.max_pairs),
   min_dressed: (s: GameSettings) => plural(s.min_dressed, "player"),
   max_dressed: (s: GameSettings) =>
     s.max_dressed === null ? "No limit" : plural(s.max_dressed, "player"),
@@ -91,9 +93,15 @@ const ROWS: Row[] = [
   },
   {
     key: "max_lines",
-    label: "Lines",
+    label: FORWARD_LINES,
     columns: ["max_lines"],
     text: describe.max_lines,
+  },
+  {
+    key: "max_pairs",
+    label: DEFENSE_PAIRS,
+    columns: ["max_pairs"],
+    text: describe.max_pairs,
   },
   {
     key: "min_dressed",
@@ -117,6 +125,7 @@ type Values = {
   gameday: string;
   roster: string;
   max_lines: string;
+  max_pairs: string;
   min_dressed: string;
   max_dressed: string;
 };
@@ -131,6 +140,7 @@ const toValues = (s: GameSettings): Values => ({
       ? "hand"
       : String(s.roster_publish_minutes),
   max_lines: String(s.max_lines),
+  max_pairs: String(s.max_pairs),
   min_dressed: String(s.min_dressed),
   max_dressed: s.max_dressed === null ? "" : String(s.max_dressed),
 });
@@ -153,6 +163,8 @@ function patchOf(from: GameSettings, values: Values) {
       values.roster === "hand" ? null : Number(values.roster);
   if (values.max_lines !== next.max_lines)
     patch.max_lines = Number(values.max_lines);
+  if (values.max_pairs !== next.max_pairs)
+    patch.max_pairs = Number(values.max_pairs);
   if (values.min_dressed !== next.min_dressed)
     patch.min_dressed = Number(values.min_dressed);
   if (values.max_dressed !== next.max_dressed)
@@ -248,12 +260,21 @@ function MessageFields({
         ]}
       />
       <SelectField
-        label="Lines"
+        label={FORWARD_LINES}
         value={values.max_lines}
         onValueChange={set("max_lines")}
         options={[1, 2, 3, 4].map((lines) => ({
           value: String(lines),
           label: String(lines),
+        }))}
+      />
+      <SelectField
+        label={DEFENSE_PAIRS}
+        value={values.max_pairs}
+        onValueChange={set("max_pairs")}
+        options={[2, 3].map((pairs) => ({
+          value: String(pairs),
+          label: String(pairs),
         }))}
       />
       <Field label="Minimum" suffix="players" error={problem("min_dressed")}>

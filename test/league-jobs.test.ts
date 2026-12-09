@@ -14,15 +14,17 @@ import {
   vi,
 } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
-import type { Core } from "../src/core/module";
+import type { Core, Post } from "../src/core/module";
 import { Profiles } from "../src/profiles";
 import type { Who } from "../src/team/games";
+import { leagueAlert, syncStoppedAlerts } from "../src/team/league/alerts";
 import type { FeedStatus, LeagueFeed } from "../src/team/league/feed";
 import {
   type LeaguePort,
   leagueJobResponse,
   leagueReserve,
   leagueWake,
+  requestReplan,
   runLeagueJobs,
   SYNC_PAUSED,
   syncNow,
@@ -139,6 +141,8 @@ function fake(fetch = "full"): Fake {
   };
   const feed = {
     request: async (_guild: string, jobId: string, request: Sent) => {
+      // Logos and previews are covered in league-logos.test.ts; here they are not counted.
+      if (request.page === "preview" || request.page === "logo") return;
       sent.push({
         jobId,
         key: request.key,
@@ -153,7 +157,10 @@ function fake(fetch = "full"): Fake {
       scopes.push(scope);
     },
     status: async () => structuredClone(status),
-  } as unknown as Pick<LeagueFeed, "request" | "reserve" | "scope" | "status">;
+  } as unknown as Pick<
+    LeagueFeed,
+    "request" | "reserve" | "scope" | "status" | "image"
+  >;
   return {
     port: { guildId: "g", fetch, feed: () => feed },
     sent,
@@ -199,7 +206,11 @@ async function inServer<T>(
     const feed = fake(options.fetch);
     const core: Core = { storage: state.storage, league: feed.port };
     const jobs = () =>
-      sql.exec<Job>("SELECT * FROM league_jobs ORDER BY due_at, id").toArray();
+      sql
+        .exec<Job>(
+          "SELECT * FROM league_jobs WHERE kind NOT IN ('logo', 'preview') ORDER BY due_at, id",
+        )
+        .toArray();
     return run({
       core,
       sql,
@@ -817,6 +828,8 @@ describe("through the Workshop and the league feed", () => {
       const url = String(input instanceof Request ? input.url : input);
       if (!url.startsWith(`${ORIGIN}/`) && url !== `${WWW}/robots.txt`)
         throw new Error("Unexpected network request in test");
+      // The preview of a game is covered in league-logos.test.ts.
+      if (url.endsWith("/preview")) return new Response("", { status: 404 });
       calls.push(url);
       if (url.endsWith("/robots.txt"))
         return new Response("User-agent: *\nAllow: /\n");
@@ -1236,5 +1249,133 @@ describe("review fixes", () => {
         game_ref: "880003",
       });
     });
+  });
+});
+
+describe("league alerts", () => {
+  const settle = (ctx: Ctx, channel: string | null = "alerts") =>
+    ctx.core.storage.kv.put("settings", {
+      timeZone: ZONE,
+      team: { state: "on", ...(channel ? { alertsChannelId: channel } : {}) },
+    });
+  const alerts = (ctx: Ctx) =>
+    ctx.sql
+      .exec<{ id: string; subject: string; channel_id: string }>(
+        "SELECT id, subject, channel_id FROM posts WHERE kind = 'league-alert' AND active = 1 ORDER BY id",
+      )
+      .toArray();
+  async function failFive(ctx: Ctx) {
+    ctx.link();
+    let now = NOW;
+    let [csv] = await ctx.run(now);
+    const id = (csv as Sent).jobId;
+    for (let i = 0; i < 5; i++) {
+      ctx.answer(csv as Sent, "", now, 503);
+      const row = ctx.job(id) as Job;
+      if (row.state === "failed") break;
+      now = row.due_at * 1000;
+      [csv] = (await ctx.run(now)).filter((one) => one.jobId === id);
+    }
+    return id;
+  }
+
+  it("raises one alert in the Alerts channel when a team's page fails for good", async () => {
+    await inServer(async (ctx) => {
+      settle(ctx);
+      await failFive(ctx);
+      expect(alerts(ctx)).toEqual([
+        expect.objectContaining({
+          subject: `failed:${ctx.team}`,
+          channel_id: "alerts",
+        }),
+      ]);
+      const post = ctx.sql
+        .exec<Post>("SELECT * FROM posts WHERE kind = 'league-alert'")
+        .one();
+      const message = JSON.stringify(leagueAlert.render(ctx.core, post));
+      expect(message).toContain(`tm:alert:${ctx.team}:sync`);
+      expect(message).toContain("Ice Owls");
+      expect(message).toContain("League sync failed <t:");
+      expect(message).toContain("Open League");
+      expect(leagueAlert.phase(ctx.core, post)).toBe("failed");
+      // Sync Now revives the page: the same message turns into a recovery, never a second post.
+      syncNow(ctx.core, manager, ctx.team, ctx.feed.status, ZONE, NOW + DAY);
+      // Still failed: the jobs are due again, but nothing has been applied yet.
+      expect(leagueAlert.phase(ctx.core, post)).toBe("failed");
+      const retried = (await ctx.run(NOW + DAY)).find(
+        (one) => one.page === "schedule",
+      ) as Sent;
+      ctx.answer(retried, exportOf(SEASON_ROWS), NOW + DAY);
+      expect(leagueAlert.phase(ctx.core, post)).toBe("recovered");
+      expect(alerts(ctx)).toHaveLength(1);
+    });
+  });
+
+  it("creates no alert while no Alerts channel is set", async () => {
+    await inServer(async (ctx) => {
+      settle(ctx, null);
+      await failFive(ctx);
+      expect(alerts(ctx)).toEqual([]);
+    });
+  });
+
+  it("tells a refusal, a day's pause and disallowed pages once each until fetching resumes", async () => {
+    await inServer(async (ctx) => {
+      settle(ctx);
+      ctx.link();
+      ctx.feed.status.hold = { until: s(NOW) * 1000 + DAY, reason: "refused" };
+      ctx.feed.status.paused = true;
+      ctx.feed.status.disallowed = ["roster"];
+      await ctx.run(NOW);
+      await ctx.run(NOW + MINUTE);
+      expect(alerts(ctx).map((row) => row.subject)).toEqual([
+        "stopped:khl:budget",
+        "stopped:khl:pages",
+        "stopped:khl:refused",
+      ]);
+      const refused = ctx.sql
+        .exec<Post>("SELECT * FROM posts WHERE subject = 'stopped:khl:refused'")
+        .one();
+      const text = JSON.stringify(leagueAlert.render(ctx.core, refused));
+      expect(text).toContain("krakenhockeyleague.com");
+      expect(text).toContain("League site refused Sharpen");
+      expect(text).toContain("Stopped <t:");
+      expect(text).toContain("Open League");
+      expect(text).not.toContain("Open Dashboard");
+      ctx.feed.status.hold = null;
+      await ctx.run(NOW + 2 * MINUTE);
+      ctx.feed.status.hold = { until: s(NOW) * 1000 + DAY, reason: "refused" };
+      await ctx.run(NOW + 3 * MINUTE);
+      expect(alerts(ctx)).toHaveLength(3);
+    });
+  });
+
+  it("keeps each provider's stopped alerts apart, so one provider resuming does not repeat another's", async () => {
+    await inServer(async (ctx) => {
+      settle(ctx);
+      const refused = {
+        ...ctx.feed.status,
+        hold: { until: s(NOW) * 1000 + DAY, reason: "refused" as const },
+      };
+      syncStoppedAlerts(ctx.core, "khl", refused, s(NOW));
+      syncStoppedAlerts(ctx.core, "other", ctx.feed.status, s(NOW) + 1);
+      syncStoppedAlerts(ctx.core, "khl", refused, s(NOW) + 2);
+      expect(alerts(ctx).map((row) => row.subject)).toEqual([
+        "stopped:khl:refused",
+      ]);
+    });
+  });
+
+  it("wakes the alarm for a fetch scope change even from Off", async () => {
+    await inServer(
+      async (ctx) => {
+        ctx.link();
+        await ctx.run(NOW);
+        expect(leagueWake(ctx.core, NOW)).not.toContain(NOW);
+        requestReplan(ctx.core);
+        expect(leagueWake(ctx.core, NOW)).toContain(NOW);
+      },
+      { fetch: "off" },
+    );
   });
 });

@@ -55,7 +55,7 @@ import {
 } from "./core/offers";
 import { TeamLogos } from "./core/team-logos";
 import { DiscordError, discordRequest } from "./discord";
-import { escapeMarkdown, withWebOrigin } from "./discord-layout";
+import { escapeMarkdown, webUrl, withWebOrigin } from "./discord-layout";
 import {
   historyMessage,
   profileMessage,
@@ -151,6 +151,7 @@ import {
   validateSettings,
 } from "./settings";
 import { sharpeningModule } from "./sharpening/module";
+import { opponentLogoPath } from "./team/card";
 import {
   applyDisciplineAction,
   disciplineView,
@@ -173,8 +174,17 @@ import {
   retryGamePost,
   type Who,
 } from "./team/games";
-import { syncNow, syncNowStatus, uploadFile } from "./team/league/jobs";
+import type { FeedStatus } from "./team/league/feed";
+import {
+  requestReplan,
+  syncNow,
+  syncNowStatus,
+  uploadFile,
+} from "./team/league/jobs";
+import { leagueLogoStates, retryLogo } from "./team/league/logos";
+import { leagueView } from "./team/league/page";
 import type { FeedResponse } from "./team/league/provider";
+import { decideReview } from "./team/league/sync";
 import { teamMessages } from "./team/messages";
 import {
   offerDelivered,
@@ -186,6 +196,7 @@ import {
 import { teamPage, writeRank } from "./team/page";
 import {
   applyPlayerAction,
+  canSeePlayers,
   isPlayerAction,
   type PlayerFilter,
   playersView,
@@ -284,22 +295,38 @@ export function errorControls(customId = ""): MessageRows {
     /^sharpen:(?:view|reserve|change|book|cancel|manage|close|confirm-close|complete|finish):([a-zA-Z0-9-]{1,40})/.exec(
       customId,
     )?.[1];
+  // A refusal from Manage Game's own controls leads back to Manage Game.
+  const game =
+    /^tm:game:([0-9a-z._-]{1,40}):(?:sync|manage|answers|game|back|for|nudge|nudge-send|settings|settings-submit|(?:in|maybe|out):[0-9a-z._-]+)$/.exec(
+      customId,
+    )?.[1];
   const components = session
     ? [button("View session", `sharpen:view:${session}`)]
-    : /^(?:profile|teams|tm):/.test(customId)
-      ? [button("My profile", "profile:view")]
-      : /^hollows:/.test(customId)
-        ? [button("Hollows", "hollows:list")]
-        : /^sharpen:settings/.test(customId)
-          ? [button("Settings", "sharpen:settings:access")]
-          : /^sharpen:stats/.test(customId)
-            ? [button("Stats", "sharpen:stats:overview")]
-            : /^sharpen:equipment/.test(customId)
-              ? [button("Equipment pool", "sharpen:equipment")]
-              : [
-                  button("View sessions", "sharpen:upcoming"),
-                  button("Hollows", "hollows:list"),
-                ];
+    : /^tm:alert:/.test(customId)
+      ? [
+          {
+            type: 2 as const,
+            style: 5 as const,
+            label: "Open League",
+            url: webUrl("/league"),
+          },
+        ]
+      : game
+        ? [button("Manage Game", `tm:game:${game}:manage`)]
+        : /^(?:profile|teams|tm):/.test(customId)
+          ? [button("My profile", "profile:view")]
+          : /^hollows:/.test(customId)
+            ? [button("Hollows", "hollows:list")]
+            : /^sharpen:settings/.test(customId)
+              ? [button("Settings", "sharpen:settings:access")]
+              : /^sharpen:stats/.test(customId)
+                ? [button("Stats", "sharpen:stats:overview")]
+                : /^sharpen:equipment/.test(customId)
+                  ? [button("Equipment pool", "sharpen:equipment")]
+                  : [
+                      button("View sessions", "sharpen:upcoming"),
+                      button("Hollows", "hollows:list"),
+                    ];
   return [{ type: 1, components }];
 }
 // The channel an interaction will post in, when it names one.
@@ -540,10 +567,18 @@ export class Workshop extends DurableObject<Env> {
   /** Logo sources of every team, and whether the Teams module shows the tiles. */
   async teamLogos(actor: Actor) {
     this.teamReader(actor);
+    const on = this.enabledModules().has("team");
     return {
-      on: this.enabledModules().has("team"),
+      on,
       logos: new TeamLogos(this.ctx.storage.sql).all(),
+      leagueLogos: on ? leagueLogoStates(this.leagueCore()) : {},
     };
+  }
+  /** Retry after a failed league logo fetch (managers). */
+  async logoRetry(actor: Actor, teamId: string) {
+    this.teamReader(actor);
+    retryLogo(this.leagueCore(), teamId, Math.floor(Date.now() / 1000));
+    await this.schedule();
   }
   async logoState(actor: Actor, teamId: string) {
     this.teamReader(actor);
@@ -642,6 +677,7 @@ export class Workshop extends DurableObject<Env> {
   private leagueCore(): Core {
     return {
       storage: this.ctx.storage,
+      env: this.env,
       league: {
         guildId:
           this.ctx.storage.kv.get<string>("guild-id") ??
@@ -651,6 +687,33 @@ export class Workshop extends DurableObject<Env> {
         feed: (provider) => this.env.LEAGUE_FEEDS.getByName(provider),
       },
     };
+  }
+  /** The League page (design 8.3): managers only; the feed's counts are read here, before the synchronous part. */
+  async teamLeague(actor: Actor) {
+    const off = this.teamOff();
+    if (off) throw new InputError(off);
+    const settings = this.settings();
+    const access = computeAccess(actor, settings);
+    if (!access.manager) return null;
+    const core = this.leagueCore();
+    const provider = this.ctx.storage.sql
+      .exec<{ provider: string }>(
+        "SELECT provider FROM team_league_links WHERE conflict IS NULL ORDER BY confirmed_at DESC LIMIT 1",
+      )
+      .toArray()[0]?.provider;
+    let status: FeedStatus | null = null;
+    if (provider && core.league)
+      try {
+        status = await core.league.feed(provider).status(core.league.guildId);
+      } catch {
+        status = null;
+      }
+    return leagueView(
+      core,
+      status,
+      access.administrator,
+      Math.floor(Date.now() / 1000),
+    );
   }
   /** `/api/team/upload`: a schedule or roster file for a linked team, applied like a fetched page (5.8). */
   async teamUpload(
@@ -707,11 +770,11 @@ export class Workshop extends DurableObject<Env> {
     };
   }
   async teamOverview(actor: Actor) {
-    return overview(
-      this.ctx.storage.sql,
-      this.teamGamesWho(actor),
-      Math.floor(Date.now() / 1000),
-    );
+    const who = this.teamGamesWho(actor);
+    return {
+      ...overview(this.ctx.storage.sql, who, Math.floor(Date.now() / 1000)),
+      players: canSeePlayers(this.ctx.storage.sql, who),
+    };
   }
   async teamGames(actor: Actor, filter: GameFilter) {
     return listGames(
@@ -731,12 +794,13 @@ export class Workshop extends DurableObject<Env> {
     );
   }
   async teamGame(actor: Actor, id: string) {
-    return readGame(
+    const game = readGame(
       this.ctx.storage.sql,
       this.teamGamesWho(actor),
       id,
       this.settings(),
     );
+    return { ...game, opponentLogo: opponentLogoPath(this.leagueCore(), game) };
   }
   /** One team's suspensions; null for a team that is missing and for anyone but its C/A and managers (design 18.12). */
   async teamDiscipline(actor: Actor, teamId: string) {
@@ -889,6 +953,29 @@ export class Workshop extends DurableObject<Env> {
             settings.timeZone,
           ),
         });
+      } else if (action === "league-scope") {
+        deny(access.administrator, "Only an administrator can change this.");
+        this.saveSettings({
+          ...settings,
+          team: validateTeamSettings(
+            { fetchScope: payload.scope },
+            settings.team,
+            settings.timeZone,
+          ),
+        });
+        requestReplan(this.leagueCore(), now);
+      } else if (action === "league-decide") {
+        const decision = payload.decision;
+        if (decision !== "apply" && decision !== "keep")
+          throw new InputError("Choose Use league or Keep mine.");
+        decideReview(
+          sql,
+          who,
+          now,
+          String(payload.id ?? ""),
+          decision,
+          typeof payload.target === "string" ? payload.target : undefined,
+        );
       } else if (action === "sync-now")
         extra = syncNow(
           this.leagueCore(),
@@ -1998,6 +2085,17 @@ export class Workshop extends DurableObject<Env> {
       };
       let cached = false;
       try {
+        // A scheduled DM is re-checked from stored state first; a throw retries it with its backoff.
+        if (notice.team && !offer) {
+          const team = this.modules.find((module) => module.id === "team");
+          if (
+            team?.noticeReady?.({ storage: this.ctx.storage }, notice.id) ===
+            "drop"
+          ) {
+            drop();
+            continue;
+          }
+        }
         let channelId: string | undefined;
         if (notice.team) {
           const row = sql
@@ -2268,6 +2366,8 @@ export class Workshop extends DurableObject<Env> {
         this.config(target[2] ?? "")?.channelId !== interaction.channel_id)
     )
       this.viewable = await this.visibleChannels(interaction, actor);
+    // Sync Now from a button needs the day's league counts, read before the synchronous route.
+    this.syncStatus = await this.syncStatusFor(custom);
     let response: object;
     try {
       response = this.ctx.storage.transactionSync(() => {
@@ -2306,6 +2406,8 @@ export class Workshop extends DurableObject<Env> {
   async handleDm(interaction: Interaction, origin?: string) {
     const guildId = dmGuild(interaction);
     const user = interaction.user;
+    // The last button's league counts belong to that interaction, never to this one.
+    this.syncStatus = null;
     const reply = (title: string, body?: string) =>
       withWebOrigin(origin, "", () => privateReply(title, dmRows(), body));
     const refuse = (reason: string, title: string, body?: string) => {
@@ -2457,11 +2559,34 @@ export class Workshop extends DurableObject<Env> {
     return message;
   }
 
+  private syncStatus: FeedStatus | null = null;
+  /** The feed's counts for a `tm:alert:<team>:sync` or `tm:game:<game>:sync` button; none for anything else. */
+  private async syncStatusFor(custom: string): Promise<FeedStatus | null> {
+    const match = /^tm:(alert|game):([0-9a-z._-]{1,40}):sync$/.exec(custom);
+    if (!match || this.teamOff()) return null;
+    const subject = match[2] as string;
+    const teamId =
+      match[1] === "game"
+        ? this.ctx.storage.sql
+            .exec<{ team_id: string }>(
+              "SELECT team_id FROM games WHERE id = ?",
+              subject,
+            )
+            .toArray()[0]?.team_id
+        : subject;
+    if (!teamId) return null;
+    try {
+      return await syncNowStatus(this.leagueCore(), teamId);
+    } catch {
+      return null;
+    }
+  }
+
   private route(i: Interaction, actor: Actor): object {
     const owner = this.moduleFor(i);
     if (owner)
       return owner.route(
-        { storage: this.ctx.storage },
+        { storage: this.ctx.storage, syncStatus: this.syncStatus },
         i,
         actor,
         computeAccess(actor, this.settings()),

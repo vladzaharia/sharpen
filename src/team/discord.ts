@@ -7,8 +7,11 @@ import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { Interaction, MessageRows } from "../protocol";
 import type { Actor } from "../settings";
+import { rankRoles } from "./card";
 import { DM_ID, refusalRows } from "./dm";
-import { GAME_HANDLERS, nextGame } from "./game-discord";
+import { DM_GAME_HANDLERS, GAME_HANDLERS, nextGame } from "./game-discord";
+import { alertSync } from "./league/discord";
+import { ANSWER_FOR, MANAGE_HANDLERS } from "./manage-discord";
 import {
   dmClaim,
   dmNotMe,
@@ -17,12 +20,15 @@ import {
   meLink,
   meNotMe,
 } from "./players-discord";
+import { personOf } from "./positions";
 import {
   dmRanks,
   dmRanksSubmit,
   meRanks,
   meRanksSubmit,
 } from "./positions-discord";
+import { effectiveRank } from "./ranks";
+import { dmReminders, dmRemindersSubmit } from "./reminders";
 import { rulesAutocomplete, rulesCommand, rulesMore } from "./rules/discord";
 import { DEFAULT_TEAM_SETTINGS, type TeamState } from "./settings";
 
@@ -54,9 +60,17 @@ export type TeamHandler = (context: TeamContext) => object;
 /** Server scope handlers; T38c registers `offer`, the game, alert and rules packages theirs. */
 export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
   game: (context) => {
-    const handler = GAME_HANDLERS[context.target.action ?? ""];
+    const { action = "", arg } = context.target;
+    const handler =
+      (arg ? ANSWER_FOR[action] : undefined) ??
+      GAME_HANDLERS[action] ??
+      MANAGE_HANDLERS[action];
     if (!handler) throw unknownControl();
     return handler(context);
+  },
+  alert: (context) => {
+    if (context.target.action !== "sync") throw unknownControl();
+    return alertSync(context);
   },
   rules: (context) => {
     if (context.target.action !== "more") throw unknownControl();
@@ -80,10 +94,13 @@ export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
 };
 /** Direct-message handlers, by the action at the end of `tm:dm:<guildId>:<subject>:<action>`. */
 export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
+  ...DM_GAME_HANDLERS,
   ranks: dmRanks,
   "ranks-submit": dmRanksSubmit,
   claim: dmClaim,
   "not-me": dmNotMe,
+  reminders: dmReminders,
+  "reminders-submit": dmRemindersSubmit,
 };
 
 export function parseTeamId(customId: string): TeamTarget | null {
@@ -149,7 +166,17 @@ function teamCommand(core: Core, actor: Actor, picked?: string) {
   const shown = teams.find((team) => team.id === picked) ?? teams[0];
   if (!shown)
     return privateMessage(richMessage("No team access yet", [], rows));
-  const next = nextGame(core.storage.sql, shown.id, actor);
+  const sql = core.storage.sql;
+  const personId = personOf(sql, actor.id);
+  const rank = personId
+    ? effectiveRank(sql, rankRoles(core), personId, shown.id, actor.roles)
+    : null;
+  const next = nextGame(
+    sql,
+    shown.id,
+    actor,
+    rank === "captain" || rank === "alternate",
+  );
   const select: MessageRows =
     teams.length > 1
       ? [

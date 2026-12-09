@@ -756,10 +756,29 @@ describe("Is this you?", () => {
       replies.map(text).filter((r) => r.includes("Linked as")),
     ).toHaveLength(1);
     expect(
-      replies
-        .map(text)
-        .filter((r) => /Linked to someone else|no longer available/.test(r)),
+      replies.map(text).filter((r) => /Already linked to someone else/.test(r)),
     ).toHaveLength(1);
+    const loser = replies.map(text).find((r) => !r.includes("Linked as"));
+    expect(loser).not.toContain("no longer available");
+    expect(loser).toContain("Already linked to someone else");
+    expect(loser).toContain("League Profile");
+  });
+
+  it("tells the member a player is linked to that Not Me changes nothing", async () => {
+    await liveServer();
+    await teamsOn();
+    await tick();
+    const subject = target("900001");
+    await workshop().handleDm(
+      dmPress(`tm:dm:${guildId}:${subject}:claim`, userId),
+    );
+    expect(await storedLinks()).toEqual(["pa=900001"]);
+    const reply = await workshop().handleDm(
+      dmPress(`tm:dm:${guildId}:${subject}:not-me`, userId),
+    );
+    expect(text(reply)).toContain("Already linked to you");
+    expect(text(reply)).not.toContain("Not linked");
+    expect(await storedLinks()).toEqual(["pa=900001"]);
   });
 
   it("dismisses on Not Me and stays quiet after", async () => {

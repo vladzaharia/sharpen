@@ -25,6 +25,7 @@ import { pickOf, type ScheduleError, ScheduleErrors } from "./games";
 import { Segmented } from "./segmented";
 
 type Game = ReturnType<typeof readGame> & {
+  opponentLogo: string | null;
   timeZone: string;
   csrf: string;
   guildId: string;
@@ -121,6 +122,8 @@ function GameView({ data }: { data: Game }) {
         leading={
           data.opponentTeam ? (
             <TeamLogo id={data.opponentTeam.logo_emoji_id} size={40} />
+          ) : data.opponentLogo ? (
+            <TeamLogo src={data.opponentLogo} size={40} />
           ) : undefined
         }
       >
