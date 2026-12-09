@@ -517,14 +517,12 @@ describe("Discord delivery", () => {
       ),
     ).toContain("other than @everyone");
     expect(
-      String(
-        await workshop()
-          .mutate(admin, guildId, {
-            requestId: crypto.randomUUID(),
-            action: "settings",
-            settings: { priorityRoleId: guildId },
-          })
-          .catch((error: unknown) => error),
+      JSON.stringify(
+        await workshop().submit(admin, guildId, {
+          requestId: crypto.randomUUID(),
+          action: "settings",
+          settings: { priorityRoleId: guildId },
+        }),
       ),
     ).toContain("other than @everyone");
     expect(

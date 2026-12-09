@@ -381,7 +381,9 @@ async function route(
           { status: 400 },
         );
     }
-    return Response.json(await workshop.mutate(auth.actor, guildId, payload));
+    const outcome = await workshop.submit(auth.actor, guildId, payload);
+    if ("error" in outcome) throw new InputError(outcome.error);
+    return Response.json(outcome.result);
   }
   if (url.pathname !== "/interactions")
     return request.method === "GET" &&
