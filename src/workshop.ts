@@ -38,6 +38,7 @@ import {
 import { runMutation } from "./core/ledger";
 import { CORE_MIGRATIONS, runMigrations, seedOnStart } from "./core/migrations";
 import {
+  type Core,
   MODULES,
   type Module,
   type Post,
@@ -159,6 +160,7 @@ import {
   restoreGame,
   type Who,
 } from "./team/games";
+import { syncNow, syncNowStatus, uploadFile } from "./team/league/jobs";
 import type { FeedResponse } from "./team/league/provider";
 import { teamMessages } from "./team/messages";
 import { teamPage, writeRank } from "./team/page";
@@ -610,6 +612,54 @@ export class Workshop extends DurableObject<Env> {
   async teamRefusal(): Promise<string | null> {
     return this.teamOff();
   }
+  /** A module's core with this server's way to `LeagueFeed` (design 5.3). */
+  private leagueCore(): Core {
+    return {
+      storage: this.ctx.storage,
+      league: {
+        guildId:
+          this.ctx.storage.kv.get<string>("guild-id") ??
+          this.ctx.id.name ??
+          this.env.DISCORD_GUILD_ID,
+        fetch: String(this.env.LEAGUE_FETCH ?? "full"),
+        feed: (provider) => this.env.LEAGUE_FEEDS.getByName(provider),
+      },
+    };
+  }
+  /** `/api/team/upload`: a schedule or roster file for a linked team, applied like a fetched page (5.8). */
+  async teamUpload(
+    actor: Actor,
+    payload: Record<string, unknown>,
+  ): Promise<{ error: string; field?: string } | { result: object }> {
+    try {
+      const off = this.teamOff();
+      if (off) throw new InputError(off);
+      if (
+        typeof payload.requestId !== "string" ||
+        !/^[a-f\d-]{36}$/i.test(payload.requestId)
+      )
+        throw new InputError("This request is out of date.");
+      const result = runMutation(
+        this.ctx.storage,
+        "mutations",
+        `team-upload:${actor.id}:${payload.requestId}`,
+        () => {
+          this.profiles.ensure(actor);
+          return uploadFile(
+            this.leagueCore(),
+            this.teamGamesWho(actor),
+            payload,
+          );
+        },
+      );
+      await this.schedule();
+      return { result };
+    } catch (error) {
+      if (error instanceof InputError)
+        return { error: error.message, field: error.field };
+      throw error;
+    }
+  }
   private teamGamesWho(actor: Actor): Who {
     const off = this.teamOff();
     if (off) throw new InputError(off);
@@ -725,84 +775,96 @@ export class Workshop extends DurableObject<Env> {
     )
       throw new InputError("This request is out of date.");
     const action = String(payload.action);
-    const result = runMutation(
-      this.ctx.storage,
-      "mutations",
-      `team:${actor.id}:${payload.requestId}`,
-      () => {
-        // A replay is answered before this, so a request that already ran is never refused later.
-        const sql = this.ctx.storage.sql;
-        const settings = this.settings();
-        const access = computeAccess(actor, settings);
-        const who = this.teamGamesWho(actor);
-        const now = Math.floor(Date.now() / 1000);
-        const teamId = String(payload.teamId ?? "");
-        const staff = (id: string) =>
-          access.manager ||
-          who.rank(id) === "captain" ||
-          who.rank(id) === "alternate";
-        const gameId = String(payload.id ?? "");
-        const patch =
-          payload.patch &&
-          typeof payload.patch === "object" &&
-          !Array.isArray(payload.patch)
-            ? (payload.patch as Record<string, unknown>)
-            : {};
-        const deny = (ok: boolean, message: string) => {
-          if (!ok) throw new InputError(message);
-        };
-        let extra: Record<string, unknown> = {};
-        this.profiles.ensure(actor);
-        if (action === "rank-set" || action === "rank-clear")
-          writeRank(sql, access, actor, payload);
-        else if (action === "positions") {
-          const person = personOf(sql, actor.id);
-          if (!person) throw new InputError("Positions are unavailable.");
-          saveRanking(sql, person, payload.positions, "self", actor.id);
-        } else if (action === "game-add") {
-          const game = addGame(
-            sql,
-            who,
+    const key = `team:${actor.id}:${payload.requestId}`;
+    // Sync Now needs the day's league counts, read before the transaction; a replay never asks.
+    const feedStatus =
+      action === "sync-now" &&
+      this.ctx.storage.sql
+        .exec("SELECT 1 FROM mutations WHERE id = ?", key)
+        .toArray().length === 0
+        ? await syncNowStatus(this.leagueCore(), String(payload.teamId ?? ""))
+        : null;
+    const result = runMutation(this.ctx.storage, "mutations", key, () => {
+      // A replay is answered before this, so a request that already ran is never refused later.
+      const sql = this.ctx.storage.sql;
+      const settings = this.settings();
+      const access = computeAccess(actor, settings);
+      const who = this.teamGamesWho(actor);
+      const now = Math.floor(Date.now() / 1000);
+      const teamId = String(payload.teamId ?? "");
+      const staff = (id: string) =>
+        access.manager ||
+        who.rank(id) === "captain" ||
+        who.rank(id) === "alternate";
+      const gameId = String(payload.id ?? "");
+      const patch =
+        payload.patch &&
+        typeof payload.patch === "object" &&
+        !Array.isArray(payload.patch)
+          ? (payload.patch as Record<string, unknown>)
+          : {};
+      const deny = (ok: boolean, message: string) => {
+        if (!ok) throw new InputError(message);
+      };
+      let extra: Record<string, unknown> = {};
+      this.profiles.ensure(actor);
+      if (action === "rank-set" || action === "rank-clear")
+        writeRank(sql, access, actor, payload);
+      else if (action === "positions") {
+        const person = personOf(sql, actor.id);
+        if (!person) throw new InputError("Positions are unavailable.");
+        saveRanking(sql, person, payload.positions, "self", actor.id);
+      } else if (action === "game-add") {
+        const game = addGame(
+          sql,
+          who,
+          settings.timeZone,
+          now,
+          payload as unknown as NewGame,
+        );
+        extra = { gameId: game.id };
+      } else if (action === "game-edit")
+        editGame(sql, who, now, gameId, payload);
+      else if (action === "game-cancel") cancelGame(sql, who, now, gameId);
+      else if (action === "game-restore") restoreGame(sql, who, now, gameId);
+      else if (action === "game-delete") deleteGame(sql, who, gameId);
+      else if (action === "settings-team") {
+        deny(
+          staff(teamId),
+          "Only a Captain, an Alternate or a manager can change this.",
+        );
+        if (payload.useDefaults === true) clearGameSettings(sql, teamId);
+        else saveGameSettings(sql, teamId, patch);
+      } else if (action === "settings-defaults") {
+        deny(access.manager, "Only a manager can change this.");
+        saveGameSettings(sql, "*", patch);
+      } else if (action === "quiet-hours") {
+        deny(access.manager, "Only a manager can change this.");
+        this.saveSettings({
+          ...settings,
+          team: validateTeamSettings(
+            {
+              quietStart: payload.quietStart,
+              quietEnd: payload.quietEnd,
+            },
+            settings.team,
             settings.timeZone,
-            now,
-            payload as unknown as NewGame,
-          );
-          extra = { gameId: game.id };
-        } else if (action === "game-edit")
-          editGame(sql, who, now, gameId, payload);
-        else if (action === "game-cancel") cancelGame(sql, who, now, gameId);
-        else if (action === "game-restore") restoreGame(sql, who, now, gameId);
-        else if (action === "game-delete") deleteGame(sql, who, gameId);
-        else if (action === "settings-team") {
-          deny(
-            staff(teamId),
-            "Only a Captain, an Alternate or a manager can change this.",
-          );
-          if (payload.useDefaults === true) clearGameSettings(sql, teamId);
-          else saveGameSettings(sql, teamId, patch);
-        } else if (action === "settings-defaults") {
-          deny(access.manager, "Only a manager can change this.");
-          saveGameSettings(sql, "*", patch);
-        } else if (action === "quiet-hours") {
-          deny(access.manager, "Only a manager can change this.");
-          this.saveSettings({
-            ...settings,
-            team: validateTeamSettings(
-              {
-                quietStart: payload.quietStart,
-                quietEnd: payload.quietEnd,
-              },
-              settings.team,
-              settings.timeZone,
-            ),
-          });
-        } else if (isRuleAction(action)) {
-          seedRules(this.ctx.storage);
-          extra = applyRuleAction(sql, access, actor.id, payload);
-        } else throw new InputError("Unknown action.");
-        return { saved: true, ...extra };
-      },
-    );
+          ),
+        });
+      } else if (action === "sync-now")
+        extra = syncNow(
+          this.leagueCore(),
+          who,
+          teamId,
+          feedStatus,
+          settings.timeZone,
+        );
+      else if (isRuleAction(action)) {
+        seedRules(this.ctx.storage);
+        extra = applyRuleAction(sql, access, actor.id, payload);
+      } else throw new InputError("Unknown action.");
+      return { saved: true, ...extra };
+    });
     await this.schedule();
     return result;
   }
@@ -1703,7 +1765,7 @@ export class Workshop extends DurableObject<Env> {
       if (!module.league || !enabled.has(module.id)) continue;
       try {
         this.ctx.storage.transactionSync(() =>
-          module.league?.({ storage: this.ctx.storage }, jobId, response),
+          module.league?.(this.leagueCore(), jobId, response),
         );
       } catch (error) {
         applied = false;
@@ -4606,6 +4668,16 @@ export class Workshop extends DurableObject<Env> {
         undefined,
         this.env.DISCORD_BOT_TOKEN,
       ).catch(() => {});
+    // Teams off: the league feed refuses whatever this server still has queued (5.1), and nothing new is planned.
+    if (
+      payload.action === "module-state" &&
+      !this.enabledModules().has("team")
+    ) {
+      this.ctx.storage.kv.delete("league-plan");
+      await this.env.LEAGUE_FEEDS.getByName("khl")
+        .scope(guildId, "off")
+        .catch(() => {});
+    }
     try {
       await this.flushEquipment();
     } finally {
@@ -5302,7 +5374,7 @@ export class Workshop extends DurableObject<Env> {
     for (const module of this.modules)
       if (enabled.has(module.id))
         await runModuleStep(this.ctx.storage, module.id, "tick", () =>
-          module.tick({ storage: this.ctx.storage }),
+          module.tick(this.leagueCore()),
         );
     await this.schedule();
   }

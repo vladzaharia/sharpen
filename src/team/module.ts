@@ -1,6 +1,8 @@
+import { runModuleStep } from "../core/delivery";
 import type { Module } from "../core/module";
 import { routeTeam, teamBroken, teamOwns, teamState } from "./discord";
 import { gameCard, nextPlanning, planGamePosts } from "./posts";
+import { leagueJobResponse, leagueWake, runLeagueJobs } from "./league/jobs";
 import { teamProfileSection } from "./profile";
 import { seedRules } from "./rules/store";
 import { TEAM_SCHEMA_MIGRATIONS } from "./schema";
@@ -13,10 +15,37 @@ export const teamModule: Module = {
   owns: teamOwns,
   route: routeTeam,
   posts: { "game-card": gameCard },
-  wake: (core) => nextPlanning(core, Math.floor(Date.now() / 1000)),
-  tick: async (core) => {
+  wake: (core) => {
+    // One failing source must not hide the other's wake; retry the failed one in a minute.
+    const retry = Date.now() + 60_000;
+    const times: number[] = [];
+    for (const source of [
+      () => nextPlanning(core, Math.floor(Date.now() / 1000)),
+      () => leagueWake(core),
+    ]) {
+      try {
+        times.push(...source());
+      } catch (error) {
+        console.error(
+          JSON.stringify({
+            event: "module_wake_failed",
+            module: "team",
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        );
+        times.push(retry);
+      }
+    }
+    return times;
+  },  tick: async (core) => {
     seedRules(core.storage);
-    planGamePosts(core, Math.floor(Date.now() / 1000));
+    await runModuleStep(core.storage, "team", "tick:plan", async () => {
+      planGamePosts(core, Math.floor(Date.now() / 1000));
+    });
+    await runModuleStep(core.storage, "team", "tick:league", () =>
+      runLeagueJobs(core),
+    );
   },
+  league: (core, jobId, response) => leagueJobResponse(core, jobId, response),
   profileSection: (core, personId) => teamProfileSection(core, personId),
 };
