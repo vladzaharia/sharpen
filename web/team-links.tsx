@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
+import { NO_THREAD } from "../src/copy";
 import type { Team } from "../src/profiles";
 import { type ChannelChoice, type Teams, workspaceKey } from "./client";
 import {
@@ -48,10 +49,11 @@ export function channelBroken(data: Teams, link: Link) {
 export function teamProblem(
   data: Teams,
   link: Link,
-): "Can't post" | "No channel" | "No roles" | undefined {
+): "Can't post" | "No channel" | "No roles" | typeof NO_THREAD | undefined {
   if (link.channelId && channelBroken(data, link)) return "Can't post";
   if (!link.channelId) return "No channel";
   if (!link.roles.some((role) => !roleGone(data, role))) return "No roles";
+  if (link.thread) return NO_THREAD;
   return undefined;
 }
 

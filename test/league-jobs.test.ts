@@ -867,8 +867,9 @@ describe("through the Workshop and the league feed", () => {
       const stored = state.storage.kv.get<object>("settings") ?? {};
       state.storage.kv.put("settings", {
         ...stored,
-        team: { state: on ? "on" : "off" },
+        team: {},
       });
+      state.storage.kv.put("modules", { team: { on, at: 0, by: "test" } });
     });
     await runInDurableObject(workshop(), (instance) =>
       (instance as unknown as { schedule(): Promise<void> }).schedule(),
@@ -1264,7 +1265,7 @@ describe("league alerts", () => {
   const settle = (ctx: Ctx, channel: string | null = "alerts") =>
     ctx.core.storage.kv.put("settings", {
       timeZone: ZONE,
-      team: { state: "on", ...(channel ? { alertsChannelId: channel } : {}) },
+      team: { ...(channel ? { alertsChannelId: channel } : {}) },
     });
   const alerts = (ctx: Ctx) =>
     ctx.sql

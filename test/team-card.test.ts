@@ -64,11 +64,11 @@ const setTeams = (on: boolean, zone = "America/Los_Angeles") =>
       captainRoleId: "",
       alternateRoleId: "",
       team: {
-        state: on ? "on" : "off",
         quietStart: "22:00",
         quietEnd: "08:00",
       },
     });
+    state.storage.kv.put("modules", { team: { on, at: 0, by: "test" } });
   });
 
 let games = 0;

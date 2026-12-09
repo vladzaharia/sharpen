@@ -4,7 +4,13 @@ import type { Core } from "../src/core/module";
 import { teamModule } from "../src/team/module";
 import { CLASH, clashWith } from "../src/team/my-games";
 import { planNotices, queueNudge } from "../src/team/nudges";
-import { guildId, interaction, userId, workshop } from "./helpers";
+import {
+  guildId,
+  interaction,
+  turnTeamsOff,
+  userId,
+  workshop,
+} from "./helpers";
 import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -65,7 +71,7 @@ const seed = () =>
         timeZone: "America/Los_Angeles",
         captainRoleId: "",
         alternateRoleId: "",
-        team: { state: "on", quietStart: "22:00", quietEnd: "08:00" },
+        team: { quietStart: "22:00", quietEnd: "08:00" },
       });
     }),
   );
@@ -201,11 +207,7 @@ describe("My Games", () => {
   it("is unreachable with teams off", async () => {
     await seed();
     await runInDurableObject(workshop(), (_, state) => {
-      const stored = state.storage.kv.get<Record<string, unknown>>("settings");
-      state.storage.kv.put("settings", {
-        ...stored,
-        team: { state: "off", quietStart: "22:00", quietEnd: "08:00" },
-      });
+      turnTeamsOff(state.storage);
     });
     expect(text(await workshop().handle(click("tm:me:-:my-games")))).toContain(
       "Teams are off",

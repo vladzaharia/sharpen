@@ -13,12 +13,14 @@
     "bookingCloseMinutes": 0,
     "cancellationCloseMinutes": 0,
     "cyclesPerBlade": 4,
-    "lowRingPercent": 20
+    "lowRingPercent": 20,
+    "sharpening": { "offerHoldDays": 14, "offerExtra": 0, "offerSweepHours": 24 }
   },
   "actor": {
     "id": "100000000000000010",
     "name": "Vlad",
-    "admin": true
+    "admin": true,
+    "manager": true
   },
   "hollows": [
     {
@@ -641,8 +643,8 @@
     }
   ],
   "ringHistory": [],
+  "modules": {},
   "teamModule": {
-    "state": "off",
     "broken": false,
     "teams": 0,
     "withRole": 0,

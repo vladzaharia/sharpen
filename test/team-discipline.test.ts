@@ -852,11 +852,11 @@ describe("workshop", () => {
         alternateRoleId: "100000000000000042",
         managerRoleIds: [managerRole],
         team: {
-          state: on ? "on" : "off",
           quietStart: "22:00",
           quietEnd: "08:00",
         },
       });
+      state.storage.kv.put("modules", { team: { on, at: 0, by: "test" } });
     });
     for (const who of [captain, player, boss, rival])
       await workshop().profileMutation(who, {

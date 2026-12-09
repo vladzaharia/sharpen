@@ -1,4 +1,5 @@
 import type { Core, Post, PostKind } from "../core/module";
+import { moduleOn, modulesOf } from "../core/module-registry";
 import type { AllowedMentions } from "../protocol";
 import { DEFAULT_TIMEZONE } from "../zones";
 import {
@@ -136,15 +137,15 @@ export function cardOpensAt(
   );
 }
 
-/** The zone and quiet hours of a server with teams on; undefined while they are not. */
+/** The zone and quiet hours of a server with Teams on; undefined while it is off. */
 export function quietTimes(core: Core): QuietTimes | undefined {
+  if (!moduleOn(modulesOf(core.storage), "team")) return undefined;
   const settings = settingsOf(core);
-  if (settings?.team?.state !== "on") return undefined;
   return {
-    timeZone: settings.timeZone ?? DEFAULT_TIMEZONE,
+    timeZone: settings?.timeZone ?? DEFAULT_TIMEZONE,
     team: {
-      quietStart: settings.team.quietStart ?? "22:00",
-      quietEnd: settings.team.quietEnd ?? "08:00",
+      quietStart: settings?.team?.quietStart ?? "22:00",
+      quietEnd: settings?.team?.quietEnd ?? "08:00",
     },
   };
 }
@@ -188,7 +189,7 @@ export function planGamePosts(core: Core, now: number): number {
 
 /** Epoch ms of the next planning: when the earliest unplanned card comes within the horizon; none when teams are not on. */
 export function nextPlanning(core: Core, now: number): number[] {
-  if (settingsOf(core)?.team?.state !== "on") return [];
+  if (!moduleOn(modulesOf(core.storage), "team")) return [];
   let next = Infinity;
   for (const game of candidates(core, now)) {
     if (game.planned || !game.channel_id) continue;
@@ -210,7 +211,7 @@ export type TurnOnCounts = {
   now: number;
 };
 
-/** What Turn on teams will start (design 7.2, step 5), counted from the planner's own rules. */
+/** What Turn on team management will start (design 7.2, step 5), counted from the planner's own rules. */
 export function turnOnCounts(core: Core, now: number): TurnOnCounts {
   const all = candidates(core, now);
   const teams = new Set(all.map((game) => game.team_id));

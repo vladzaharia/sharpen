@@ -1,4 +1,5 @@
 import type { SessionConfig } from "../model";
+import { moduleOn, modulesOf } from "./module-registry";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -13,11 +14,15 @@ export const offerNoticeId = (sessionId: string, userId: string) =>
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 
-/** Asks the team tick for a sweep; only while teams are on, so nothing changes for a server without them. */
+/** Offers need both modules on (settings design 2.1). */
+export const offersOn = (storage: Pick<DurableObjectStorage, "kv">) => {
+  const source = modulesOf(storage);
+  return moduleOn(source, "team") && moduleOn(source, "sharpening");
+};
+
+/** Asks the team tick for a sweep; only while offers are on, so nothing changes for a server without them. */
 export function requestOfferSweep(storage: DurableObjectStorage) {
-  const state = storage.kv.get<{ team?: { state?: string } }>("settings")?.team
-    ?.state;
-  if (state === "on") storage.kv.put(OFFER_SWEEP_KEY, Date.now());
+  if (offersOn(storage)) storage.kv.put(OFFER_SWEEP_KEY, Date.now());
 }
 
 /** Ends offers and drops the DM notices not yet delivered for them. */

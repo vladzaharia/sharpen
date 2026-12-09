@@ -18,7 +18,14 @@ import {
 } from "../src/team/rules/store";
 import { validateValue } from "../src/team/rules/values";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
-import { admin, guildId, namespace, userId, workshop } from "./helpers";
+import {
+  admin,
+  guildId,
+  namespace,
+  teamsOff,
+  userId,
+  workshop,
+} from "./helpers";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -686,6 +693,7 @@ describe("through the Workshop", () => {
     });
 
   it("is unreachable while Teams is off", async () => {
+    await teamsOff();
     expect(await copy()).toEqual({ error: "Teams are off." });
     expect(await workshop().teamRules(admin, {})).toEqual({
       error: "Teams are off.",
@@ -760,6 +768,7 @@ describe("HTTP", () => {
   }
   it("lets any member read once Teams is on and nothing before", async () => {
     expectLogs("request_failed:input");
+    await teamsOff();
     const cookie = await login();
     const get = (query = "") =>
       SELF.fetch(
@@ -787,6 +796,7 @@ describe("HTTP", () => {
   });
   it("sits the rule writes behind the Teams gate and the member tier", async () => {
     expectLogs("request_failed:input");
+    await teamsOff();
     const cookie = await login();
     const post = (action: string) =>
       SELF.fetch(`https://sharpen.example/api/team/action?guild=${guildId}`, {

@@ -32,6 +32,7 @@ import {
   guildId,
   interaction,
   namespace,
+  teamsOff,
   userId,
   workshop,
 } from "./helpers";
@@ -937,6 +938,7 @@ describe("/api/team/players and the team action route", () => {
   it("is behind the Teams gate and refused to a member", async () => {
     expectLogs("request_failed:input");
     await liveServer();
+    await teamsOff();
     const csrf = "players-csrf";
     const cookie = `sharpen_session=${await signCookie({ id: USER_B, name: "Skater", csrf, expires: Date.now() + 600000 }, "test-session-secret-at-least-32-characters")}`;
     const get = () =>

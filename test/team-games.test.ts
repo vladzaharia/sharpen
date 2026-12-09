@@ -27,7 +27,7 @@ import {
   saveGameSettings,
 } from "../src/team/settings";
 import { quietAdjust, validateQuietHours } from "../src/team/timing";
-import { admin, failure, namespace, workshop } from "./helpers";
+import { admin, failure, namespace, teamsOff, workshop } from "./helpers";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -644,7 +644,6 @@ describe("quiet hours", () => {
 
   it("is checked on save in the server zone, with defaults when unset", () => {
     expect(validateSettings({ ...DEFAULT_SETTINGS }).team).toMatchObject({
-      state: "off",
       quietStart: "22:00",
       quietEnd: "08:00",
     });
@@ -685,6 +684,7 @@ describe("quiet hours", () => {
 
 describe("team games API", () => {
   it("is unreachable while teams are off, and readable once on by a manager only", async () => {
+    await teamsOff();
     expect(await failure((w) => w.teamGames(admin, {}))).toBe("Teams are off.");
     expect(await failure((w) => w.teamOverview(admin))).toBe("Teams are off.");
     expect(await failure((w) => w.teamGame(admin, "x"))).toBe("Teams are off.");

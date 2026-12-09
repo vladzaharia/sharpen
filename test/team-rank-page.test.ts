@@ -42,8 +42,9 @@ async function server(on: boolean) {
       captainRoleId: captainRole,
       alternateRoleId: alternateRole,
       managerRoleIds: [managerRole],
-      team: { state: on ? "on" : "off" },
+      team: {},
     });
+    state.storage.kv.put("modules", { team: { on, at: 0, by: "test" } });
   });
 }
 const register = (actor: Actor) =>

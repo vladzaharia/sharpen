@@ -45,6 +45,7 @@ import {
   nextId,
   registeredHandle,
   registerPlayer,
+  turnTeamsOff,
   workshop,
 } from "./helpers";
 import { expectLogs, outbound } from "./setup";
@@ -104,14 +105,14 @@ async function setup({
   date = "2030-01-08",
   time = "18:00",
   gameTime = "20:00",
-  state = "on",
+  on = true,
 }: {
   players?: number;
   slots?: number;
   date?: string;
   time?: string;
   gameTime?: string;
-  state?: string;
+  on?: boolean;
 } = {}): Promise<Setup> {
   const session = sessionAt(date, time, slots);
   await registeredHandle(session);
@@ -123,8 +124,9 @@ async function setup({
     storage.storage.kv.put("settings", {
       ...DEFAULT_SETTINGS,
       ...stored,
-      team: { ...DEFAULT_SETTINGS.team, state },
+      team: { ...DEFAULT_SETTINGS.team },
     });
+    if (!on) turnTeamsOff(storage.storage);
     const team = new Profiles(sql).saveTeam({ name: `Team ${nextId()}` });
     sql.exec(
       "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES (?, 'R1', 'm', 0)",
@@ -253,8 +255,8 @@ describe("offer at the In answer", () => {
     expect(results.filter((r) => r.offer).length).toBe(open.length);
   });
 
-  it("writes nothing while teams are set up but not on, and sharpening is unchanged", async () => {
-    const s = await setup({ state: "setup" });
+  it("writes nothing while Teams is off, and sharpening is unchanged", async () => {
+    const s = await setup({ on: false });
     expect((await say(s, s.players[0] ?? "", "in")).offer).toBeNull();
     await book(s, s.players[0] ?? "");
     expect((await ledger()).reservations).toEqual([s.players[0]]);

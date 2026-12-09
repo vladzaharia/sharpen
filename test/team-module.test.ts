@@ -1,5 +1,6 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { moduleOn } from "../src/core/module-registry";
 import { type Actor, validateSettings } from "../src/settings";
 import { DM_HANDLERS, TEAM_ID } from "../src/team/discord";
 import { teamModule } from "../src/team/module";
@@ -10,6 +11,7 @@ import {
   guildId,
   interaction,
   nextId,
+  turnTeamsOff,
   userId,
   workshop,
 } from "./helpers";
@@ -38,14 +40,27 @@ const team = (name = "Blue Team", id = "t1") =>
       role,
     );
   });
-/** The Settings write; resolves to the refusal, or "" when it applied. */
-const setState = (state: string, who: Actor = admin) =>
+/** The Teams switch on Settings; resolves to the refusal, or "" when it applied. */
+const setTeams = (
+  on: boolean,
+  who: Actor = admin,
+  requestId: string = crypto.randomUUID(),
+) =>
   failure((instance) =>
     instance.mutate(who, guildId, {
-      requestId: crypto.randomUUID(),
+      requestId,
       action: "module-state",
-      state,
+      module: "team",
+      on,
     }),
+  );
+const audits = () =>
+  runInDurableObject(workshop(), (_, state) =>
+    state.storage.sql
+      .exec<{ before: string; after: string; actor_id: string }>(
+        "SELECT before, after, actor_id FROM team_audit WHERE subject = 'module:team' ORDER BY id",
+      )
+      .toArray(),
   );
 const teamCommand = (roles: string[] = []) =>
   interaction({
@@ -73,81 +88,138 @@ const dmId = (action: string, server = guildId) =>
   `tm:dm:${server}:-:${action}`;
 
 describe("team module switch", () => {
-  it("ships off: /team answers that teams are off and tm: is refused", async () => {
+  it("ships on: a fresh server has Teams on", async () => {
+    const dashboard = await workshop().dashboard(admin);
+    expect(moduleOn(dashboard, "team")).toBe(true);
+    expect(dashboard.teamModule).toMatchObject({ broken: false });
+    expect(text(await workshop().handle(teamCommand()))).not.toContain(
+      "Teams are off",
+    );
+  });
+
+  it.each(["off", "setup"])(
+    "reads a stored legacy %s state as on",
+    async (legacy) => {
+      await runInDurableObject(workshop(), (_, state) => {
+        const settings =
+          state.storage.kv.get<Record<string, unknown>>("settings");
+        state.storage.kv.put("settings", {
+          ...settings,
+          team: { state: legacy },
+        });
+      });
+      expect(moduleOn(await workshop().dashboard(admin), "team")).toBe(true);
+      expect(text(await workshop().handle(teamCommand()))).not.toContain(
+        "Teams are off",
+      );
+    },
+  );
+
+  it("turning off refuses /team and tm:, and turning on restores them", async () => {
+    expect(await setTeams(false)).toBe("");
     expect(text(await workshop().handle(teamCommand()))).toContain(
       "Teams are off",
     );
     expect(
       text(await workshop().handle(component("tm:game:g1:card"))),
     ).toContain("Teams are off");
-    expect((await workshop().dashboard(admin)).teamModule).toMatchObject({
-      state: "off",
-      broken: false,
-    });
-  });
-
-  it("set up keeps /team off; turning on needs a linked team", async () => {
-    expect(await setState("setup")).toBe("");
-    expect(text(await workshop().handle(teamCommand()))).toContain(
+    const off = await workshop().dashboard(admin);
+    expect(moduleOn(off, "team")).toBe(false);
+    expect(off.modules.team).toMatchObject({ on: false, by: admin.id });
+    expect(await setTeams(true)).toBe("");
+    expect(text(await workshop().handle(teamCommand()))).not.toContain(
       "Teams are off",
     );
-    expect(await setState("on")).toBe("Link a team to a role first.");
-    await team();
-    guildRoles([{ id: role }]);
-    expect(await setState("on")).toBe("");
-    expect((await workshop().dashboard(admin)).teamModule).toMatchObject({
-      state: "on",
-      withRole: 1,
-      noChannel: ["Blue Team"],
-    });
   });
 
-  it("refuses a step out of order", async () => {
-    expect(await setState("on")).toBe("Set up teams first.");
-    expect(await setState("setup")).toBe("");
-    await team();
-    guildRoles([{ id: role }]);
-    expect(await setState("on")).toBe("");
-    expect(await setState("setup")).toBe("Teams are already on.");
-    expect(await setState("everything")).toBe(
-      "Couldn’t change teams. Try again.",
+  it("accepts the legacy state body from an open tab", async () => {
+    const legacy = (state: string) =>
+      failure((instance) =>
+        instance.mutate(admin, guildId, {
+          requestId: crypto.randomUUID(),
+          action: "module-state",
+          state,
+        }),
+      );
+    expect(await legacy("off")).toBe("");
+    expect(moduleOn(await workshop().dashboard(admin), "team")).toBe(false);
+    expect(await legacy("setup")).toBe("");
+    expect(moduleOn(await workshop().dashboard(admin), "team")).toBe(true);
+    expect(await legacy("everything")).toBe(
+      "Couldn’t change modules. Try again.",
     );
   });
 
-  it("only a server manager changes the state", async () => {
+  it("switches only Teams", async () => {
+    const other = (module: string) =>
+      failure((instance) =>
+        instance.mutate(admin, guildId, {
+          requestId: crypto.randomUUID(),
+          action: "module-state",
+          module,
+          on: false,
+        }),
+      );
+    expect(await other("sharpening")).toBe(
+      "Couldn’t change modules. Try again.",
+    );
+    expect(await other("nope")).toBe("Couldn’t change modules. Try again.");
+    expect(moduleOn(await workshop().dashboard(admin), "sharpening")).toBe(
+      true,
+    );
+  });
+
+  it("only a manager changes the switch", async () => {
     const sharpener = "100000000000000032";
+    const managerRole = "100000000000000033";
     await workshop().mutate(admin, guildId, {
       requestId: crypto.randomUUID(),
       action: "settings",
-      settings: { operatorRoleId: sharpener },
+      settings: { operatorRoleId: sharpener, managerRoleIds: [managerRole] },
     });
     expect(
-      await setState("setup", {
+      await setTeams(false, { ...admin, roles: [sharpener], permissions: "0" }),
+    ).toBe("Only a manager can change this.");
+    expect(moduleOn(await workshop().dashboard(admin), "team")).toBe(true);
+    expect(await audits()).toEqual([]);
+    expect(
+      await setTeams(false, {
         ...admin,
-        roles: [sharpener],
+        roles: [sharpener, managerRole],
         permissions: "0",
       }),
-    ).toBe("Only server managers can change settings.");
-    expect((await workshop().dashboard(admin)).teamModule.state).toBe("off");
+    ).toBe("");
+    expect(moduleOn(await workshop().dashboard(admin), "team")).toBe(false);
   });
 
-  it("a settings save keeps the state", async () => {
-    expect(await setState("setup")).toBe("");
+  it("audits each change once; a duplicate delivery or a repeat is a no-op", async () => {
+    const requestId = crypto.randomUUID();
+    expect(await setTeams(false, admin, requestId)).toBe("");
+    const first = (await workshop().dashboard(admin)).modules.team;
+    expect(await setTeams(false, admin, requestId)).toBe("");
+    expect(await setTeams(false)).toBe("");
+    expect((await workshop().dashboard(admin)).modules.team).toEqual(first);
+    expect(await audits()).toEqual([
+      { before: "on", after: "off", actor_id: admin.id },
+    ]);
+    expect(await setTeams(true)).toBe("");
+    expect(await audits()).toHaveLength(2);
+  });
+
+  it("a settings save keeps the switch", async () => {
+    expect(await setTeams(false)).toBe("");
     const { settings } = await workshop().dashboard(admin);
     await workshop().mutate(admin, guildId, {
       requestId: crypto.randomUUID(),
       action: "settings",
-      settings: { ...settings, team: { state: "on" } },
+      settings: { ...settings, team: {} },
     });
-    expect((await workshop().dashboard(admin)).teamModule.state).toBe("setup");
-    expect(validateSettings({}).team).toMatchObject({ state: "off" });
+    expect(moduleOn(await workshop().dashboard(admin), "team")).toBe(false);
+    expect(validateSettings({}).team).not.toHaveProperty("state");
   });
 
   it("turning off stops unpublished team posts and keeps posted ones", async () => {
-    expect(await setState("setup")).toBe("");
     await team();
-    guildRoles([{ id: role }]);
-    expect(await setState("on")).toBe("");
     await runInDurableObject(workshop(), (_, state) => {
       for (const [id, message] of [
         ["queued", null],
@@ -173,7 +245,7 @@ describe("team module switch", () => {
           module,
         );
     });
-    expect(await setState("off")).toBe("");
+    expect(await setTeams(false)).toBe("");
     await runInDurableObject(workshop(), (_, state) => {
       expect(
         state.storage.sql
@@ -190,6 +262,10 @@ describe("team module switch", () => {
         { id: "posted", active: 1 },
         { id: "queued", active: 0 },
       ]);
+      // Nothing is deleted: the team and its role stay for turning on again.
+      expect(
+        state.storage.sql.exec("SELECT 1 FROM team_roles").toArray(),
+      ).toHaveLength(1);
     });
   });
 });
@@ -209,29 +285,23 @@ function guildRoles(roles: { id: string; managed?: boolean }[]) {
   });
 }
 
-describe("turning teams on", () => {
+describe("Teams switch counts", () => {
   it("counts only links to a role the guild has and can give", async () => {
-    expect(await setState("setup")).toBe("");
     await team();
     guildRoles([]);
-    expect(await setState("on")).toBe("Link a team to a role first.");
+    expect(
+      (await workshop().dashboard(admin, guildId)).teamModule.withRole,
+    ).toBe(0);
     guildRoles([{ id: role, managed: true }]);
-    expect(await setState("on")).toBe("Link a team to a role first.");
+    expect(
+      (await workshop().dashboard(admin, guildId)).teamModule.withRole,
+    ).toBe(0);
     guildRoles([{ id: role }]);
-    expect(await setState("on")).toBe("");
-  });
-
-  it("refuses when the role lookup fails, leaving the state and counting nothing", async () => {
-    expect(await setState("setup")).toBe("");
-    await team();
-    vi.setSystemTime(Date.now() + 61_000);
-    outbound.mockImplementation(
-      async () => new Response("{}", { status: 500 }),
-    );
-    expect(await setState("on")).toBe("Couldn’t check roles. Try again.");
-    expect((await workshop().dashboard(admin)).teamModule).toMatchObject({
-      state: "setup",
-      withRole: 0,
+    expect(
+      (await workshop().dashboard(admin, guildId)).teamModule,
+    ).toMatchObject({
+      withRole: 1,
+      noChannel: ["Blue Team"],
     });
   });
 });
@@ -304,6 +374,38 @@ describe("team link access", () => {
   });
 });
 
+describe("No thread", () => {
+  it("shows why a team has no Captains thread, and Check again clears it for managers only", async () => {
+    await team();
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.kv.put("ca-thread-state:t1", { note: "permission" }),
+    );
+    expect((await workshop().teamLinks(admin)).links[0]?.thread).toBe(
+      "permission",
+    );
+    const sharpener = "100000000000000034";
+    await workshop().mutate(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "settings",
+      settings: { operatorRoleId: sharpener },
+    });
+    const check = (who: Actor) =>
+      workshop().submitTeam(who, {
+        requestId: crypto.randomUUID(),
+        action: "thread-check",
+        teamId: "t1",
+      });
+    expect(
+      await check({ ...admin, roles: [sharpener], permissions: "0" }),
+    ).toMatchObject({ error: "Only a manager can do this." });
+    expect((await workshop().teamLinks(admin)).links[0]?.thread).toBe(
+      "permission",
+    );
+    expect(await check(admin)).not.toHaveProperty("error");
+    expect((await workshop().teamLinks(admin)).links[0]?.thread).toBeNull();
+  });
+});
+
 describe("tm: custom ids", () => {
   it("never accepts an id past Discord's 100 character limit", () => {
     const longest = `tm:${"a".repeat(20)}:${"b".repeat(40)}:${"c".repeat(20)}:${"d".repeat(14)}`;
@@ -315,12 +417,7 @@ describe("tm: custom ids", () => {
 });
 
 describe("/team and tm: routing", () => {
-  const on = async () => {
-    expect(await setState("setup")).toBe("");
-    await team();
-    guildRoles([{ id: role }]);
-    expect(await setState("on")).toBe("");
-  };
+  const on = () => team();
 
   it("shows the member's team when on", async () => {
     await on();
@@ -355,17 +452,14 @@ describe("/team and tm: routing", () => {
     expect(
       text(await workshop().handle(component("tm:game:g1:card"))),
     ).toContain("Teams are unavailable");
-    expect(await setState("off")).toBe("Teams are unavailable on this server.");
+    expect(await setTeams(false)).toBe("");
+    expect(await setTeams(true)).toBe("Teams are unavailable on this server.");
   });
 });
 
 describe("direct messages", () => {
   const on = async () => {
-    expect(await setState("setup")).toBe("");
     await team();
-    guildRoles([{ id: role }]);
-    expect(await setState("on")).toBe("");
-    // Turning on reads the guild's roles; what follows is counted from here.
     outbound.mockClear();
   };
   const member = (roles: string[]) =>
@@ -441,7 +535,9 @@ describe("direct messages", () => {
   it("answers teams are off and an unknown DM action", async () => {
     const press = dm(dmId("check"));
     member([role]);
+    expect(await setTeams(false)).toBe("");
     expect(text(await workshop().handleDm(press))).toContain("Teams are off");
+    expect(await setTeams(true)).toBe("");
     await on();
     member([role]);
     expect(
@@ -487,6 +583,9 @@ async function signed(payload: object) {
 
 describe("direct-message entry", () => {
   it("sends a tm:dm: press to its server and keeps every other DM refused", async () => {
+    await runInDurableObject(workshop(), (_, state) =>
+      turnTeamsOff(state.storage),
+    );
     const press = dm(dmId("check"));
     outbound.mockImplementation(async () => Response.json({ roles: [] }));
     const routed = await SELF.fetch(await signed(press));

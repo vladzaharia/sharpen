@@ -1,7 +1,14 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { teamModule } from "../src/team/module";
-import { admin, guildId, interaction, userId, workshop } from "./helpers";
+import {
+  admin,
+  guildId,
+  interaction,
+  teamsOff,
+  userId,
+  workshop,
+} from "./helpers";
 import { useTeamModule } from "./team-stub";
 
 // The real team module in both modes; broken mode's stub steps aside for this file.
@@ -48,6 +55,7 @@ const flat = (value: unknown): Record<string, unknown>[] => {
 
 describe("/rules", () => {
   it("is quiet while teams are off", async () => {
+    await teamsOff();
     expect(text(await workshop().handle(search("appeal")))).toContain(
       "Teams are off",
     );
