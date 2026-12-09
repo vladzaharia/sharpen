@@ -1,0 +1,1177 @@
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
+import type { Core } from "../src/core/module";
+import { Profiles } from "../src/profiles";
+import {
+  applyDisciplineAction,
+  applySuspensions,
+  leagueLinkConfirmed,
+  onSuspensionChanged,
+  type RecountInput,
+  recountPerson,
+  recountServed,
+  type SuspensionChange,
+} from "../src/team/discipline";
+import { applyGamedayOp } from "../src/team/gameday";
+import { onChanged, type Who } from "../src/team/games";
+import type { FeedStatus, LeagueFeed } from "../src/team/league/feed";
+import {
+  type LeaguePort,
+  leagueJobResponse,
+  runLeagueJobs,
+} from "../src/team/league/jobs";
+import type { FeedResponse } from "../src/team/league/provider";
+import { takeDressed } from "../src/team/league/sheet";
+import { decideReview } from "../src/team/league/sync";
+import { teamModule } from "../src/team/module";
+import { applyRuleAction } from "../src/team/rules/actions";
+import { KHL_2026_09_15 } from "../src/team/rules/seed/khl-2026-09-15";
+import { seedRules } from "../src/team/rules/store";
+import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
+import { seasonTick } from "../src/team/season";
+import { guildId, namespace, workshop } from "./helpers";
+import { useTeamModule } from "./team-stub";
+
+let restore = () => {};
+beforeAll(() => {
+  restore = useTeamModule(teamModule);
+});
+afterAll(() => restore());
+
+// The pure rules (design 18.6).
+
+type Susp = RecountInput["suspensions"][number];
+type Game = RecountInput["games"][number];
+const susp = (id: string, extra: Partial<Susp> = {}): Susp => ({
+  id,
+  teamId: "t1",
+  onDate: "2026-12-01",
+  createdAt: 100,
+  games: 2,
+  state: "active",
+  liftedAt: null,
+  ...extra,
+});
+const day = (n: number) => `2026-12-${String(n).padStart(2, "0")}`;
+/** A final game on December `n` with no evidence yet. */
+const game = (id: string, n: number, extra: Partial<Game> = {}): Game => ({
+  id,
+  kind: "game",
+  localDate: day(n),
+  startsAt: n * 1000,
+  status: "final",
+  sheet: "none",
+  onSheet: false,
+  attendance: "unmarked",
+  confirmed: false,
+  ...extra,
+});
+const absent = { confirmed: true, attendance: "absent" } as const;
+const recount = (
+  suspensions: Susp[],
+  games: Game[],
+  marks: RecountInput["marks"] = [],
+  servedOnForfeit: RecountInput["values"]["servedOnForfeit"] = null,
+) =>
+  recountServed({
+    suspensions,
+    games,
+    marks,
+    values: { servedOnForfeit },
+  }).rows.map((row) => [row.gameId, row.suspensionId, row.state, row.reason]);
+
+describe("recountServed", () => {
+  it("serves suspensions first in, first out by Date, then creation, then id", () => {
+    const rows = recount(
+      [
+        susp("b", { onDate: "2026-12-01", createdAt: 200, games: 1 }),
+        susp("c", { onDate: "2026-12-01", createdAt: 200, games: 1 }),
+        susp("a", { onDate: "2026-12-01", createdAt: 300, games: 1 }),
+        susp("z", { onDate: "2026-11-30", createdAt: 900, games: 1 }),
+      ],
+      [1, 2, 3, 4, 5].map((n) => game(`g${n}`, n + 1, absent)),
+    );
+    expect(rows.map((row) => row[1])).toEqual(["z", "b", "c", "a"]);
+  });
+
+  it("gives a replaced suspension nothing and its successor its place", () => {
+    expect(
+      recount(
+        [
+          susp("old", { state: "replaced", createdAt: 1 }),
+          susp("new", { onDate: "2026-12-01", createdAt: 5, games: 1 }),
+        ],
+        [game("g2", 2, absent)],
+      ),
+    ).toEqual([["g2", "new", "served", "absent"]]);
+  });
+
+  it("counts games and playoffs only, after the Date, in start order", () => {
+    expect(
+      recount(
+        [susp("s", { games: 3 })],
+        [
+          game("g5", 5, { ...absent, kind: "playoff" }),
+          game("g0", 0, absent),
+          game("g2", 2, { ...absent, kind: "scrimmage" }),
+          game("g3", 3, { ...absent, kind: "practice" }),
+          game("g4", 4, absent),
+        ],
+      ),
+    ).toEqual([
+      ["g4", "s", "served", "absent"],
+      ["g5", "s", "served", "absent"],
+    ]);
+  });
+
+  it("same-day: a game on the Date is league decides and counts nothing", () => {
+    expect(
+      recount(
+        [susp("s", { games: 1 })],
+        [game("g1", 1, absent), game("g2", 2, absent)],
+      ),
+    ).toEqual([
+      ["g1", "s", "league-decides", "same-day"],
+      ["g2", "s", "served", "absent"],
+    ]);
+  });
+
+  it("carries to the next season's games of the team", () => {
+    // Every game of the origin team counts, whatever its season.
+    expect(
+      recount(
+        [susp("s", { games: 2 })],
+        [game("g2", 2, absent), game("next", 20, absent)],
+      ),
+    ).toEqual([
+      ["g2", "s", "served", "absent"],
+      ["next", "s", "served", "absent"],
+    ]);
+  });
+
+  it("played: on the sheet, or marked Here or Late, is not served", () => {
+    expect(
+      recount(
+        [susp("s", { games: 3 })],
+        [
+          game("g2", 2, { onSheet: true, sheet: "complete" }),
+          game("g3", 3, { attendance: "here", confirmed: true }),
+          game("g4", 4, { attendance: "late" }),
+        ],
+      ),
+    ).toEqual([
+      ["g2", "s", "not-served", "played"],
+      ["g3", "s", "not-served", "played"],
+      ["g4", "s", "not-served", "played"],
+    ]);
+  });
+
+  it("absent: a complete sheet without the person, or confirmed attendance without Here or Late, is served", () => {
+    expect(
+      recount(
+        [susp("s", { games: 3 })],
+        [
+          game("g2", 2, { sheet: "complete" }),
+          game("g3", 3, { confirmed: true, attendance: "unmarked" }),
+          game("g4", 4, { confirmed: true, attendance: "absent" }),
+        ],
+      ),
+    ).toEqual([
+      ["g2", "s", "served", "absent"],
+      ["g3", "s", "served", "absent"],
+      ["g4", "s", "served", "absent"],
+    ]);
+  });
+
+  it("no-evidence: no sheet and unconfirmed attendance, or a partial sheet only, is league decides", () => {
+    expect(
+      recount(
+        [susp("s", { games: 1 })],
+        [
+          game("g2", 2),
+          game("g3", 3, { sheet: "partial" }),
+          game("g4", 4, { attendance: "absent" }),
+        ],
+      ),
+    ).toEqual([
+      ["g2", "s", "league-decides", "no-evidence"],
+      ["g3", "s", "league-decides", "no-evidence"],
+      ["g4", "s", "league-decides", "no-evidence"],
+    ]);
+  });
+
+  it("forfeit: follows served_on_forfeit, and league decides while it is unset", () => {
+    const forfeit = [game("g2", 2, { ...absent, status: "forfeit" })];
+    expect(recount([susp("s")], forfeit, [], "served")).toEqual([
+      ["g2", "s", "served", "forfeit"],
+    ]);
+    expect(recount([susp("s")], forfeit, [], "not-served")).toEqual([
+      ["g2", "s", "not-served", "forfeit"],
+    ]);
+    expect(recount([susp("s")], forfeit, [], null)).toEqual([
+      ["g2", "s", "league-decides", "forfeit"],
+    ]);
+  });
+
+  it("scheduled, cancelled and postponed games get no row", () => {
+    expect(
+      recount(
+        [susp("s")],
+        (["scheduled", "cancelled", "postponed"] as const).map((status, at) =>
+          game(`g${at + 2}`, at + 2, { ...absent, status }),
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  it("only served reduces what is owed", () => {
+    expect(
+      recount(
+        [susp("s", { games: 1 }), susp("t", { createdAt: 200, games: 1 })],
+        [
+          game("g2", 2, { attendance: "here" }),
+          game("g3", 3),
+          game("g4", 4, absent),
+          game("g5", 5, absent),
+          game("g6", 6, absent),
+        ],
+      ),
+    ).toEqual([
+      ["g2", "s", "not-served", "played"],
+      ["g3", "s", "league-decides", "no-evidence"],
+      ["g4", "s", "served", "absent"],
+      ["g5", "t", "served", "absent"],
+    ]);
+  });
+
+  it("a C/A mark is never overwritten and counts as its state does", () => {
+    expect(
+      recount(
+        [susp("s", { games: 1 }), susp("t", { createdAt: 200, games: 1 })],
+        [game("g2", 2, { attendance: "here" }), game("g3", 3, absent)],
+        [
+          { suspensionId: "s", gameId: "g2", state: "served" },
+          { suspensionId: "gone", gameId: "g9", state: "served" },
+        ],
+      ),
+    ).toEqual([
+      ["g2", "s", "served", "ca"],
+      ["g3", "t", "served", "absent"],
+    ]);
+  });
+
+  it("a lifted suspension keeps the games before the lift and is assigned no later one", () => {
+    expect(
+      recount(
+        [
+          susp("s", { games: 3, state: "lifted", liftedAt: 3500 }),
+          susp("t", { createdAt: 200, games: 1 }),
+        ],
+        [game("g2", 2, absent), game("g3", 3, absent), game("g4", 4, absent)],
+      ),
+    ).toEqual([
+      ["g2", "s", "served", "absent"],
+      ["g3", "s", "served", "absent"],
+      ["g4", "t", "served", "absent"],
+    ]);
+  });
+
+  it("once nothing remains, later games go to the next suspension, or to none", () => {
+    expect(
+      recount(
+        [susp("s", { games: 1 }), susp("t", { onDate: day(3), games: 1 })],
+        [game("g2", 2, absent), game("g4", 4, absent), game("g5", 5, absent)],
+      ),
+    ).toEqual([
+      ["g2", "s", "served", "absent"],
+      ["g4", "t", "served", "absent"],
+    ]);
+  });
+
+  it("a suspension until the league rules owes until it is lifted", () => {
+    const games = [2, 3, 4, 5].map((n) => game(`g${n}`, n, absent));
+    expect(recount([susp("s", { games: null })], games)).toHaveLength(4);
+    expect(
+      recount(
+        [susp("s", { games: null, state: "lifted", liftedAt: 3500 })],
+        games,
+      ),
+    ).toHaveLength(2);
+  });
+});
+
+// In the Workshop: the diff-write and every trigger.
+
+const NOW = Date.UTC(2026, 11, 9, 20) / 1000;
+const ZONE = "America/Los_Angeles";
+const BLUE_ROLE = "200000000000000001";
+const RED_ROLE = "200000000000000002";
+const manager: Who = {
+  access: { manager: true },
+  actorId: "100000000000000300",
+  rank: () => null,
+};
+const captainOf = (teamId: string) => ({
+  discordId: "100000000000000301",
+  rank: (id: string) => (id === teamId ? ("captain" as const) : null),
+});
+
+type Ctx = {
+  sql: SqlStorage;
+  storage: DurableObjectStorage;
+  blue: string;
+  red: string;
+};
+let sequence = 0;
+function inServer<T>(run: (ctx: Ctx) => T | Promise<T>): Promise<T> {
+  return runInDurableObject(
+    namespace().getByName(`team-served-${sequence++}`),
+    async (_, state) => {
+      runMigrations(state.storage, CORE_MIGRATIONS);
+      runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
+      const sql = state.storage.sql;
+      const teams = new Profiles(sql);
+      const blue = teams.saveTeam({ name: "Blue Team" });
+      const red = teams.saveTeam({ name: "Red Team" });
+      for (const [team, role] of [
+        [blue, BLUE_ROLE],
+        [red, RED_ROLE],
+      ])
+        sql.exec(
+          "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES (?, ?, 'test', 0)",
+          team,
+          role,
+        );
+      for (const [n, role] of [
+        [1, BLUE_ROLE],
+        [2, BLUE_ROLE],
+        [3, RED_ROLE],
+      ] as const) {
+        sql.exec(
+          "INSERT INTO people (id, name) VALUES (?, ?)",
+          `p${n}`,
+          `Skater ${n}`,
+        );
+        sql.exec(
+          "INSERT INTO profiles (discord_id, person_id, roles) VALUES (?, ?, ?)",
+          `10000000000000040${n}`,
+          `p${n}`,
+          JSON.stringify([role]),
+        );
+      }
+      sql.exec(
+        "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES (?, 'khl', '9941', '2143', '11260', 'test', 0)",
+        blue,
+      );
+      return run({ sql, storage: state.storage, blue, red });
+    },
+  );
+}
+
+/** 19:00 league time on a December day. */
+const startOf = (n: number) => Date.UTC(2026, 11, n, 27) / 1000;
+function addGame(
+  sql: SqlStorage,
+  teamId: string,
+  id: string,
+  n: number,
+  extra: {
+    status?: string;
+    kind?: string;
+    confirmed?: boolean;
+    season?: string;
+    source?: "league" | "manual";
+  } = {},
+) {
+  const source = extra.source ?? "league";
+  sql.exec(
+    `INSERT INTO games (id, team_id, provider, league_ref, season_ref, game_ref, starts_at, ends_at, time_zone, local_date, local_time, kind, status, source, roll_call_confirmed_at, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '19:00', ?, ?, ?, ?, 0, 0)`,
+    id,
+    teamId,
+    source === "league" ? "khl" : null,
+    source === "league" ? "9941" : null,
+    source === "league" ? (extra.season ?? "2143") : null,
+    source === "league" ? id.replace(/\D/g, "") || "1" : null,
+    startOf(n),
+    startOf(n) + 3600,
+    ZONE,
+    day(n),
+    extra.kind ?? "game",
+    extra.status ?? "final",
+    source,
+    extra.confirmed ? startOf(n) + 3600 : null,
+  );
+}
+const act = (sql: SqlStorage, payload: Record<string, unknown>) =>
+  applyDisciplineAction(
+    { sql, who: manager, now: NOW, zone: ZONE },
+    payload,
+  ) as { suspensionId?: string; version?: number };
+const enter = (
+  sql: SqlStorage,
+  teamId: string,
+  personId: string,
+  n: number,
+  games: number,
+) =>
+  act(sql, { action: "susp-add", teamId, personId, date: day(n), games })
+    .suspensionId as string;
+const served = (sql: SqlStorage) =>
+  sql
+    .exec<{
+      person_id: string;
+      game_id: string;
+      suspension_id: string;
+      state: string;
+      source: string;
+      reason: string;
+    }>(
+      "SELECT person_id, game_id, suspension_id, state, source, reason FROM suspension_games ORDER BY person_id, game_id",
+    )
+    .toArray();
+const brief = (sql: SqlStorage) =>
+  served(sql).map((row) => `${row.person_id} ${row.game_id} ${row.state}`);
+const version = (sql: SqlStorage, id: string) =>
+  sql
+    .exec<{ version: number }>(
+      "SELECT version FROM suspensions WHERE id = ?",
+      id,
+    )
+    .one().version;
+const gameRow = (sql: SqlStorage, id: string) =>
+  sql.exec("SELECT * FROM games WHERE id = ?", id).one() as never;
+function listen() {
+  const changes: SuspensionChange[] = [];
+  const stop = onSuspensionChanged((_, change) => {
+    if (change.kind === "served") changes.push(change);
+  });
+  return { changes, stop };
+}
+/** A row no recount of Blue may touch: Red's game, Red's player. */
+const bystander = (sql: SqlStorage, red: string) => {
+  addGame(sql, red, "r1", 2);
+  sql.exec(
+    "INSERT INTO suspension_games (person_id, game_id, suspension_id, state, source, reason, marked_by, marked_at) VALUES ('p3', 'r1', NULL, 'served', 'system', 'stale', 'system', 0)",
+  );
+};
+
+describe("served counting in the Workshop", () => {
+  it("writes the rows of a new suspension, and a second recount changes nothing and tells nobody", () =>
+    inServer(({ sql, blue }) => {
+      addGame(sql, blue, "g1", 1, { confirmed: true });
+      addGame(sql, blue, "g2", 2, { confirmed: true });
+      addGame(sql, blue, "g3", 3, { kind: "scrimmage", confirmed: true });
+      addGame(sql, blue, "g4", 4);
+      addGame(sql, blue, "g5", 5, { confirmed: true });
+      addGame(sql, blue, "g6", 6, { confirmed: true });
+      const { changes, stop } = listen();
+      const id = enter(sql, blue, "p1", 1, 2);
+      expect(served(sql)).toEqual([
+        {
+          person_id: "p1",
+          game_id: "g1",
+          suspension_id: id,
+          state: "league-decides",
+          source: "system",
+          reason: "same-day",
+        },
+        expect.objectContaining({ game_id: "g2", state: "served" }),
+        expect.objectContaining({ game_id: "g4", state: "league-decides" }),
+        expect.objectContaining({ game_id: "g5", state: "served" }),
+      ]);
+      expect(changes.map((change) => change.served)).toEqual([
+        { before: null, after: "league-decides" },
+        { before: null, after: "served" },
+        { before: null, after: "league-decides" },
+        { before: null, after: "served" },
+      ]);
+      const before = sql.exec("SELECT * FROM suspension_games").toArray();
+      recountPerson(sql, "p1", NOW + 60);
+      recountPerson(sql, "p1", NOW + 120);
+      expect(sql.exec("SELECT * FROM suspension_games").toArray()).toEqual(
+        before,
+      );
+      expect(changes).toHaveLength(4);
+      stop();
+    }));
+
+  it("recounts on a game change, only for the people of that game's team", () =>
+    inServer(({ sql, blue, red }) => {
+      bystander(sql, red);
+      addGame(sql, blue, "g2", 2, { status: "scheduled" });
+      enter(sql, blue, "p1", 1, 2);
+      expect(brief(sql)).toEqual(["p3 r1 served"]);
+      const before = gameRow(sql, "g2");
+      sql.exec(
+        "UPDATE games SET status = 'final', roll_call_confirmed_at = ? WHERE id = 'g2'",
+        NOW,
+      );
+      onChanged(sql, "g2", before, NOW);
+      expect(brief(sql)).toEqual(["p1 g2 served", "p3 r1 served"]);
+      // A cancellation takes the row away again.
+      const final = gameRow(sql, "g2");
+      sql.exec("UPDATE games SET status = 'cancelled' WHERE id = 'g2'");
+      onChanged(sql, "g2", final, NOW);
+      expect(brief(sql)).toEqual(["p3 r1 served"]);
+    }));
+
+  it("recounts on a Game Day mark and confirmation", () =>
+    inServer(({ sql, blue, red }) => {
+      bystander(sql, red);
+      sql.exec(
+        "INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, status, source, created_at, updated_at) VALUES ('g9', ?, ?, ?, ?, '2026-12-09', '11:00', 'scheduled', 'manual', 0, 0)",
+        blue,
+        NOW - 3600,
+        NOW,
+        ZONE,
+      );
+      enter(sql, blue, "p1", 1, 2);
+      sql.exec("UPDATE games SET status = 'final' WHERE id = 'g9'");
+      expect(brief(sql)).toEqual(["p3 r1 served"]);
+      applyGamedayOp(sql, captainOf(blue), NOW, {
+        action: "attendance-mark",
+        gameId: "g9",
+        personId: "p1",
+        status: "here",
+        expectedVersion: null,
+      });
+      expect(brief(sql)).toEqual(["p1 g9 not-served", "p3 r1 served"]);
+      applyGamedayOp(sql, captainOf(blue), NOW, {
+        action: "attendance-mark",
+        gameId: "g9",
+        personId: "p1",
+        status: "no_show",
+        expectedVersion: 0,
+      });
+      expect(brief(sql)).toEqual(["p1 g9 league-decides", "p3 r1 served"]);
+      applyGamedayOp(sql, captainOf(blue), NOW, {
+        action: "attendance-confirm",
+        gameId: "g9",
+      });
+      expect(brief(sql)).toEqual(["p1 g9 served", "p3 r1 served"]);
+    }));
+
+  it("recounts when a sheet puts the player in the game", () =>
+    inServer(({ sql, blue, red }) => {
+      bystander(sql, red);
+      sql.exec(
+        "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES (?, 'p1', 'm', 0)",
+        blue,
+      );
+      addGame(sql, blue, "g2", 2, { confirmed: true });
+      enter(sql, blue, "p1", 1, 2);
+      expect(brief(sql)).toEqual(["p1 g2 served", "p3 r1 served"]);
+      takeDressed(sql, "g2", blue, "p1", NOW);
+      expect(brief(sql)).toEqual(["p1 g2 not-served", "p3 r1 served"]);
+    }));
+
+  it("recounts after a C/A mark and never overwrites it", () =>
+    inServer(({ sql, blue }) => {
+      addGame(sql, blue, "g2", 2);
+      addGame(sql, blue, "g3", 3, { confirmed: true });
+      addGame(sql, blue, "g4", 4, { confirmed: true });
+      const id = enter(sql, blue, "p1", 1, 2);
+      expect(brief(sql)).toEqual([
+        "p1 g2 league-decides",
+        "p1 g3 served",
+        "p1 g4 served",
+      ]);
+      act(sql, {
+        action: "susp-game-mark",
+        gameId: "g2",
+        personId: "p1",
+        state: "served",
+        expectedVersion: 0,
+      });
+      expect(served(sql)).toEqual([
+        expect.objectContaining({
+          game_id: "g2",
+          source: "ca",
+          state: "served",
+        }),
+        expect.objectContaining({ game_id: "g3", state: "served" }),
+      ]);
+      recountPerson(sql, "p1", NOW);
+      act(sql, {
+        action: "susp-edit",
+        id,
+        expectedVersion: version(sql, id),
+        games: 3,
+      });
+      expect(served(sql).map((row) => [row.game_id, row.source])).toEqual([
+        ["g2", "ca"],
+        ["g3", "system"],
+        ["g4", "system"],
+      ]);
+    }));
+
+  it("recounts every suspended player when served_on_forfeit changes", () =>
+    inServer(({ sql, storage, blue }) => {
+      seedRules(storage, 1000);
+      addGame(sql, blue, "g2", 2, { status: "forfeit" });
+      enter(sql, blue, "p1", 1, 2);
+      expect(brief(sql)).toEqual(["p1 g2 league-decides"]);
+      applyRuleAction(
+        sql,
+        { administrator: true, manager: true },
+        "admin1",
+        {
+          action: "rule-value-set",
+          setId: KHL_2026_09_15.id,
+          key: "served_on_forfeit",
+          value: true,
+          entryKey: "match",
+          expectedVersion: 0,
+        },
+        NOW * 1000,
+      );
+      expect(served(sql)).toEqual([
+        expect.objectContaining({
+          game_id: "g2",
+          state: "served",
+          reason: "forfeit",
+        }),
+      ]);
+    }));
+
+  it("recounts when a league link is confirmed for the person", () =>
+    inServer(({ sql, blue }) => {
+      addGame(sql, blue, "g4", 4, { confirmed: true });
+      applySuspensions(
+        sql,
+        { provider: "khl", leagueRef: "9941" },
+        {
+          coverage: { complete: false },
+          suspensions: [
+            {
+              leagueKey: "9901",
+              playerRef: "900037",
+              leagueTeamRef: "11260",
+              seasonRef: "2143",
+              onDate: day(3),
+              division: "Division 1",
+              games: 1,
+            },
+          ],
+        },
+        NOW,
+      );
+      expect(served(sql)).toEqual([]);
+      sql.exec(
+        "INSERT INTO player_league_links (person_id, provider, league_ref, player_ref, confirmed_by, confirmed_at) VALUES ('p2', 'khl', '9941', '900037', 'test', 0)",
+      );
+      leagueLinkConfirmed(sql, "khl", "9941", "900037", NOW);
+      expect(brief(sql)).toEqual(["p2 g4 served"]);
+    }));
+
+  it("a lift after the fact keeps the games before it, and a restore counts again", () =>
+    inServer(({ sql, blue }) => {
+      addGame(sql, blue, "g2", 2, { confirmed: true });
+      addGame(sql, blue, "g3", 3, { confirmed: true });
+      addGame(sql, blue, "g10", 10, { confirmed: true });
+      addGame(sql, blue, "g11", 11, { confirmed: true });
+      const first = enter(sql, blue, "p1", 1, 3);
+      const second = enter(sql, blue, "p1", 2, 1);
+      expect(
+        served(sql).map((row) => [row.game_id, row.suspension_id]),
+      ).toEqual([
+        ["g10", first],
+        ["g11", second],
+        ["g2", first],
+        ["g3", first],
+      ]);
+      // Lifted now: the two games already played stay, the later ones move on.
+      act(sql, {
+        action: "susp-lift",
+        id: first,
+        expectedVersion: version(sql, first),
+        reason: "appeal",
+      });
+      expect(
+        served(sql).map((row) => [row.game_id, row.suspension_id]),
+      ).toEqual([
+        ["g10", second],
+        ["g2", first],
+        ["g3", first],
+      ]);
+      act(sql, {
+        action: "susp-restore",
+        id: first,
+        expectedVersion: version(sql, first),
+      });
+      expect(
+        served(sql).map((row) => [row.game_id, row.suspension_id]),
+      ).toEqual([
+        ["g10", first],
+        ["g11", second],
+        ["g2", first],
+        ["g3", first],
+      ]);
+    }));
+
+  it("a league row that replaces an entry takes its games from its own Date", () =>
+    inServer(({ sql, blue }) => {
+      sql.exec(
+        "INSERT INTO player_league_links (person_id, provider, league_ref, player_ref, confirmed_by, confirmed_at) VALUES ('p1', 'khl', '9941', '900036', 'test', 0)",
+      );
+      addGame(sql, blue, "g2", 2, { confirmed: true });
+      addGame(sql, blue, "g4", 4, { confirmed: true });
+      addGame(sql, blue, "g5", 5, { confirmed: true });
+      const entry = enter(sql, blue, "p1", 1, 2);
+      expect(brief(sql)).toEqual(["p1 g2 served", "p1 g4 served"]);
+      applySuspensions(
+        sql,
+        { provider: "khl", leagueRef: "9941" },
+        {
+          coverage: { complete: false },
+          suspensions: [
+            {
+              leagueKey: "9901",
+              playerRef: "900036",
+              leagueTeamRef: "11260",
+              seasonRef: "2143",
+              onDate: day(3),
+              division: "Division 1",
+              games: 2,
+            },
+          ],
+        },
+        NOW,
+      );
+      const made = sql
+        .exec<{ id: string }>(
+          "SELECT id FROM suspensions WHERE league_key = '9901'",
+        )
+        .one().id;
+      expect(
+        sql
+          .exec<{ state: string }>(
+            "SELECT state FROM suspensions WHERE id = ?",
+            entry,
+          )
+          .one().state,
+      ).toBe("replaced");
+      expect(
+        served(sql).map((row) => [row.game_id, row.suspension_id]),
+      ).toEqual([
+        ["g4", made],
+        ["g5", made],
+      ]);
+    }));
+
+  it("a merge of a league game into a manual one keeps the C/A mark and recounts", () =>
+    inServer(({ sql, blue }) => {
+      addGame(sql, blue, "g4", 4, { status: "scheduled", source: "manual" });
+      addGame(sql, blue, "g44", 4, { confirmed: true });
+      addGame(sql, blue, "g5", 5, { confirmed: true });
+      enter(sql, blue, "p1", 1, 1);
+      act(sql, {
+        action: "susp-game-mark",
+        gameId: "g44",
+        personId: "p1",
+        state: "not-served",
+        expectedVersion: 0,
+      });
+      expect(brief(sql)).toEqual(["p1 g44 not-served", "p1 g5 served"]);
+      sql.exec(
+        "INSERT INTO league_review (id, kind, game_id, team_id, subject, field, detail, created_at, updated_at) VALUES ('adopt1', 'adopt', 'g44', ?, 'game:g44', '', ?, 0, 0)",
+        blue,
+        JSON.stringify({ yours: ["g4"] }),
+      );
+      decideReview(sql, manager, NOW, "adopt1", "apply", "g4");
+      expect(served(sql)).toEqual([
+        expect.objectContaining({
+          game_id: "g4",
+          state: "not-served",
+          source: "ca",
+        }),
+        expect.objectContaining({ game_id: "g5", state: "served" }),
+      ]);
+    }));
+
+  it("a game moved before the suspension's Date stops counting and the next one takes its place", () =>
+    inServer(({ sql, blue }) => {
+      addGame(sql, blue, "g4", 4, { confirmed: true });
+      addGame(sql, blue, "g6", 6, { confirmed: true });
+      enter(sql, blue, "p1", 3, 1);
+      expect(brief(sql)).toEqual(["p1 g4 served"]);
+      const before = gameRow(sql, "g4");
+      sql.exec(
+        "UPDATE games SET local_date = ?, starts_at = ? WHERE id = 'g4'",
+        day(2),
+        startOf(2),
+      );
+      onChanged(sql, "g4", before, NOW);
+      expect(brief(sql)).toEqual(["p1 g6 served"]);
+      const moved = gameRow(sql, "g4");
+      sql.exec(
+        "UPDATE games SET local_date = ?, starts_at = ? WHERE id = 'g4'",
+        day(4),
+        startOf(4),
+      );
+      onChanged(sql, "g4", moved, NOW);
+      expect(brief(sql)).toEqual(["p1 g4 served"]);
+    }));
+
+  it("a season archive recounts: what is still owed carries to the next season", () =>
+    inServer(({ sql, storage, blue }) => {
+      for (const [season, started] of [
+        ["2143", 1],
+        ["2144", 2],
+      ])
+        sql.exec(
+          "INSERT INTO league_seasons (provider, league_ref, season_ref, started_at, started_by, discovered_at) VALUES ('khl', '9941', ?, ?, 'm', 0)",
+          season,
+          started,
+        );
+      addGame(sql, blue, "g2", 2, { confirmed: true });
+      enter(sql, blue, "p1", 1, 2);
+      // The next season's game arrived without a recount.
+      addGame(sql, blue, "g30", 8, { confirmed: true, season: "2144" });
+      sql.exec("UPDATE games SET ends_at = ? WHERE id = 'g30'", NOW + 86400);
+      expect(brief(sql)).toEqual(["p1 g2 served"]);
+      seasonTick({ storage } as Core, NOW);
+      expect(
+        sql
+          .exec<{ state: string }>(
+            "SELECT state FROM league_seasons WHERE season_ref = '2143'",
+          )
+          .one().state,
+      ).toBe("archived");
+      expect(brief(sql)).toEqual(["p1 g2 served", "p1 g30 served"]);
+    }));
+});
+
+// The suspensions job (design 5.5).
+
+const HOUR = 3600 * 1000;
+/** Tuesday 1 January 2030, 12:00 league time. */
+const JAN1 = Date.UTC(2030, 0, 1, 20);
+/** Wednesday 2 January 2030, 06:00 league time: the daily run. */
+const JAN2 = Date.UTC(2030, 0, 2, 14);
+const s = (ms: number) => Math.floor(ms / 1000);
+const LEAGUE = "9941";
+const SEASON = "77";
+const OURS = "9939";
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun"];
+const MONTHS2 = ["Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const shown = (date: string) => {
+  const [y, m, d] = date.split("-").map(Number) as [number, number, number];
+  return `${[...MONTHS, ...MONTHS2][m - 1]} ${d}, ${y}`;
+};
+/** `n` rows from key `from`, all on `date`, for players of ours not linked yet. */
+const listRows = (from: number, n: number, date: string) =>
+  Array.from(
+    { length: n },
+    (_, at) =>
+      `<tr><td>${shown(date)}</td><td><a href="/player/7${from + at}/home/?team=${OURS}&season=${SEASON}">Player ${from + at}</a></td><td><a href="/team/${OURS}/home/?season=${SEASON}">Ice Owls</a></td><td>Division 1</td><td>2</td><td><a href="/suspension-details/${from + at}">Details</a></td></tr>`,
+  ).join("");
+const table = (rows: string) =>
+  `<table><thead><tr><th>Date</th><th>Player</th><th>Team</th><th>Division</th><th>Games</th><th>Details</th></tr></thead><tbody>${rows}</tbody></table>`;
+/** A page of the list with `n` rows on one date. */
+const listPage = (from: number, n: number, date: string) =>
+  table(listRows(from, n, date));
+
+type Sent = { jobId: string; key: string; page: string; cls: number };
+type Feed = {
+  core: Core;
+  sql: SqlStorage;
+  sent: Sent[];
+  run: (ms: number) => Promise<Sent[]>;
+  answer: (sent: Sent, body: string, ms: number, extra?: object) => void;
+  jobs: () => { id: string; state: string }[];
+  rows: () => number;
+};
+let feedSequence = 0;
+function withFeed<T>(body: (ctx: Feed) => Promise<T>): Promise<T> {
+  return runInDurableObject(
+    namespace().getByName(`team-served-job-${feedSequence++}`),
+    async (_, state) => {
+      runMigrations(state.storage, CORE_MIGRATIONS);
+      runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
+      const sql = state.storage.sql;
+      const team = new Profiles(sql).saveTeam({ name: "Ice Owls" });
+      const sent: Sent[] = [];
+      const status: FeedStatus = {
+        day: "2030-01-01",
+        fetch: "full",
+        server: { sent: 0, reserve: 0, budget: 1000 },
+        all: { sent: 0, reserve: 0, budget: 10000 },
+        hold: null,
+        paused: false,
+        disallowed: [],
+        robotsReadAt: 0,
+      };
+      const feed = {
+        request: async (_guild: string, jobId: string, request: Sent) => {
+          sent.push({
+            jobId,
+            key: request.key,
+            page: request.page,
+            cls: request.cls,
+          });
+        },
+        reserve: async () => {},
+        scope: async () => {},
+        status: async () => structuredClone(status),
+      } as unknown as Pick<
+        LeagueFeed,
+        "request" | "reserve" | "scope" | "status" | "image"
+      >;
+      const port: LeaguePort = {
+        guildId: "g",
+        fetch: "full",
+        feed: () => feed,
+      };
+      const core: Core = { storage: state.storage, league: port };
+      state.storage.kv.put("settings", { team: { state: "on" } });
+      sql.exec(
+        "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at, sync) VALUES (?, 'khl', ?, ?, ?, 'm', ?, 'auto')",
+        team,
+        LEAGUE,
+        SEASON,
+        OURS,
+        s(JAN1 - 30 * 24 * HOUR),
+      );
+      sql.exec(
+        `INSERT INTO games (id, team_id, provider, league_ref, season_ref, game_ref, starts_at, ends_at, time_zone, local_date, local_time, opponent, home, source, status, created_at, updated_at)
+         VALUES ('g1', ?, 'khl', ?, ?, '53470', ?, ?, 'America/Los_Angeles', '2030-01-01', '10:00', 'Orcas', 0, 'league', 'scheduled', 0, 0)`,
+        team,
+        LEAGUE,
+        SEASON,
+        s(JAN1 + 4 * HOUR),
+        s(JAN1 + 5 * HOUR),
+      );
+      const run = async (ms: number) => {
+        const before = sent.length;
+        await runLeagueJobs(core, ms);
+        return sent
+          .slice(before)
+          .filter((one) => one.jobId.startsWith("suspensions:"));
+      };
+      return body({
+        core,
+        sql,
+        sent,
+        run,
+        answer: (one, text, ms, extra = {}) =>
+          state.storage.transactionSync(() =>
+            leagueJobResponse(
+              core,
+              one.jobId,
+              {
+                key: one.key,
+                status: 200,
+                body: text,
+                fetchedAt: ms,
+                fromCache: false,
+                ...extra,
+              } satisfies FeedResponse,
+              s(ms),
+            ),
+          ),
+        jobs: () =>
+          sql
+            .exec<{ id: string; state: string }>(
+              "SELECT id, state FROM league_jobs WHERE kind = 'suspensions' ORDER BY id",
+            )
+            .toArray(),
+        rows: () =>
+          sql
+            .exec<{ n: number }>(
+              "SELECT COUNT(*) n FROM league_suspension_rows",
+            )
+            .one().n,
+      });
+    },
+  );
+}
+const only = (sent: Sent[]) => {
+  expect(sent).toHaveLength(1);
+  return sent[0] as Sent;
+};
+
+describe("the suspensions job", () => {
+  it("first run: reads page after page back to the season's first game, and counts every page", () =>
+    withFeed(async ({ run, answer, jobs, rows, core }) => {
+      const p1 = only(await run(JAN1));
+      expect(p1).toMatchObject({
+        jobId: "suspensions:khl:9941:first:p1",
+        key: "khl:suspensions:1",
+        page: "suspensions",
+        cls: 0,
+      });
+      answer(p1, listPage(1000, 25, "2030-01-01"), JAN1);
+      const p2 = only(await run(JAN1 + 1000));
+      expect(p2).toMatchObject({
+        jobId: "suspensions:khl:9941:first:p2",
+        key: "khl:suspensions:2",
+      });
+      // Before the first game of the season: the run stops here.
+      answer(p2, listPage(2000, 25, "2029-12-20"), JAN1 + 1000);
+      expect(await run(JAN1 + 2000)).toEqual([]);
+      expect(rows()).toBe(50);
+      expect(jobs()).toEqual([
+        { id: "suspensions:khl:9941:d2030-01-02:p1", state: "due" },
+        { id: "suspensions:khl:9941:first:p1", state: "done" },
+        { id: "suspensions:khl:9941:first:p2", state: "done" },
+      ]);
+      expect([
+        ...core.storage.kv.list({ prefix: "league-susp-listed:" }),
+      ]).toEqual([]);
+    }));
+
+  it("daily run: stops at a page with an older row already seen, marking nothing missing across pages", () =>
+    withFeed(async ({ run, answer, sql, jobs }) => {
+      const first = only(await run(JAN1));
+      // Short: the first run ends on its first page; the newest Date stored is 31 December.
+      answer(
+        first,
+        table(
+          listRows(1000, 10, "2029-12-31") + listRows(1100, 10, "2029-12-20"),
+        ),
+        JAN1,
+      );
+      expect(await run(JAN1 + 1000)).toEqual([]);
+      const p1 = only(await run(JAN2));
+      expect(p1).toMatchObject({
+        jobId: "suspensions:khl:9941:d2030-01-02:p1",
+        cls: 5,
+      });
+      answer(p1, listPage(3000, 25, "2030-01-02"), JAN2);
+      const p2 = only(await run(JAN2 + 1000));
+      answer(p2, listPage(4000, 25, "2030-01-01"), JAN2 + 1000);
+      const p3 = only(await run(JAN2 + 2000));
+      // Holds a stored row a week or more before the newest: the rest is known.
+      answer(
+        p3,
+        table(
+          listRows(1000, 10, "2029-12-31") +
+            listRows(1100, 10, "2029-12-20") +
+            listRows(6000, 5, "2029-12-20"),
+        ),
+        JAN2 + 2000,
+      );
+      expect(await run(JAN2 + 3000)).toEqual([]);
+      expect(jobs().filter((job) => job.id.includes(":d2030-01-02:"))).toEqual([
+        { id: "suspensions:khl:9941:d2030-01-02:p1", state: "done" },
+        { id: "suspensions:khl:9941:d2030-01-02:p2", state: "done" },
+        { id: "suspensions:khl:9941:d2030-01-02:p3", state: "done" },
+      ]);
+      expect(
+        sql
+          .exec<{ n: number }>(
+            "SELECT COUNT(*) n FROM league_suspension_rows WHERE missing_at IS NOT NULL",
+          )
+          .one().n,
+      ).toBe(0);
+    }));
+
+  it("an empty page after a full one ends the run", () =>
+    withFeed(async ({ run, answer, jobs }) => {
+      answer(only(await run(JAN1)), listPage(1000, 25, "2030-01-01"), JAN1);
+      const p2 = only(await run(JAN1 + 1000));
+      answer(p2, listPage(0, 0, "2030-01-01"), JAN1 + 1000);
+      expect(jobs().find((job) => job.id.endsWith(":first:p2"))?.state).toBe(
+        "done",
+      );
+      expect(await run(JAN1 + 2000)).toEqual([]);
+    }));
+
+  it("budget exhaustion: a refused page plans no next page, and the first run waits for the next daily time", () =>
+    withFeed(async ({ run, answer, jobs, rows }) => {
+      const p1 = only(await run(JAN1));
+      answer(p1, "", JAN1, { status: 0, refused: "budget" });
+      expect(rows()).toBe(0);
+      expect(jobs().map((job) => job.id)).toEqual([
+        "suspensions:khl:9941:d2030-01-02:p1",
+        "suspensions:khl:9941:first:p1",
+      ]);
+      // Nothing is sent again before the next daily time, and no page 2 is planned.
+      expect(await run(JAN1 + HOUR)).toEqual([]);
+      expect((await run(JAN2)).map((one) => one.jobId).sort()).toEqual([
+        "suspensions:khl:9941:d2030-01-02:p1",
+        "suspensions:khl:9941:first:p1",
+      ]);
+    }));
+
+  it("a duplicate delivery and a restart mid-run fetch each page once", () =>
+    withFeed(async ({ run, answer, jobs, sent, sql }) => {
+      const p1 = only(await run(JAN1));
+      const page = listPage(1000, 25, "2030-01-01");
+      answer(p1, page, JAN1);
+      const after = sql.exec("SELECT * FROM league_suspension_rows").toArray();
+      answer(p1, page, JAN1 + 10);
+      expect(
+        sql.exec("SELECT * FROM league_suspension_rows").toArray(),
+      ).toEqual(after);
+      const p2 = only(await run(JAN1 + 1000));
+      // A restart: the alarm runs again while page 2 is in flight.
+      expect(await run(JAN1 + 2000)).toEqual([]);
+      expect(await run(JAN1 + 3000)).toEqual([]);
+      answer(p2, listPage(2000, 10, "2029-12-31"), JAN1 + 4000);
+      answer(p2, listPage(2000, 10, "2029-12-31"), JAN1 + 5000);
+      expect(await run(JAN1 + 6000)).toEqual([]);
+      expect(
+        sent
+          .filter((one) => one.jobId.startsWith("suspensions:"))
+          .map((one) => one.key),
+      ).toEqual(["khl:suspensions:1", "khl:suspensions:2"]);
+      expect(jobs().filter((job) => job.id.includes(":first:"))).toEqual([
+        { id: "suspensions:khl:9941:first:p1", state: "done" },
+        { id: "suspensions:khl:9941:first:p2", state: "done" },
+      ]);
+    }));
+
+  it("plans no extra fetch for a page already queued", () =>
+    withFeed(async ({ run, answer, jobs, sql }) => {
+      const p1 = only(await run(JAN1));
+      sql.exec(
+        "INSERT INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, updated_at) VALUES ('suspensions:khl:9941:other:p2', NULL, 'suspensions', ?, ?, 5, 'due', 0)",
+        JSON.stringify({
+          provider: "khl",
+          leagueRef: LEAGUE,
+          seasonRef: SEASON,
+          leagueTeamRef: "",
+          pageNumber: 2,
+          round: "other",
+        }),
+        s(JAN1),
+      );
+      answer(p1, listPage(1000, 25, "2030-01-01"), JAN1);
+      expect(jobs().map((job) => job.id)).not.toContain(
+        "suspensions:khl:9941:first:p2",
+      );
+    }));
+});
+
+describe("Teams off", () => {
+  it("counts nothing and plans no suspensions job", async () => {
+    await workshop().bootstrap(guildId);
+    await runInDurableObject(workshop(), (_, state) => {
+      const sql = state.storage.sql;
+      const stored = state.storage.kv.get<object>("settings") ?? {};
+      state.storage.kv.put("settings", { ...stored, team: { state: "off" } });
+      sql.exec("INSERT OR IGNORE INTO teams (id, name) VALUES ('t9', 'Owls')");
+      sql.exec(
+        "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES ('t9', 'khl', '9941', '2143', '11260', 'm', 0)",
+      );
+      addGame(sql, "t9", "g77", 2, { confirmed: true });
+    });
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.setAlarm(Date.now()),
+    );
+    await runDurableObjectAlarm(workshop());
+    expect(
+      await runInDurableObject(workshop(), (_, state) =>
+        state.storage.sql
+          .exec(
+            "SELECT id FROM league_jobs WHERE kind = 'suspensions' UNION ALL SELECT game_id FROM suspension_games",
+          )
+          .toArray(),
+      ),
+    ).toEqual([]);
+  });
+});

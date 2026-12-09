@@ -2,6 +2,7 @@ import type { Access } from "../core/access";
 import { postDelivery } from "../core/post-state";
 import { InputError } from "../errors";
 import { requestReconfirm } from "./availability";
+import { recountGame } from "./discipline";
 import { forgetUnsent, queueCancelled, queueMoved } from "./nudges";
 import { withdrawGameOffers } from "./offer-store";
 import { cardOpensAt } from "./posts";
@@ -213,6 +214,7 @@ export function onChanged(
 ) {
   const game = one(sql, gameId);
   if (!game) return;
+  recountGame(sql, gameId, now);
   const told = game.starts_at > now && seasonStarted(sql, game);
   const live = game.status === "scheduled";
   const restored = CALLED_OFF.includes(before.status) && live;
@@ -580,6 +582,7 @@ const GAME_DEPENDENTS = [
   "ca_alerts",
   "attendance",
   "game_awards",
+  "suspension_games",
 ];
 const tableExists = (sql: Sql, name: string) =>
   sql.exec("SELECT 1 FROM sqlite_master WHERE name = ?", name).toArray()

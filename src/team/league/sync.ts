@@ -1413,6 +1413,22 @@ export function moveDependents(sql: Sql, from: string, to: string) {
     );
     sql.exec(`DELETE FROM ${table} WHERE game_id = ?`, from);
   }
+  // Served rows: a C/A mark follows the surviving game unless it has one; the recount in onChanged rebuilds the rest.
+  sql.exec(
+    "DELETE FROM suspension_games WHERE game_id = ? AND source = 'system'",
+    from,
+  );
+  sql.exec(
+    "DELETE FROM suspension_games WHERE game_id = ? AND source = 'system' AND person_id IN (SELECT person_id FROM suspension_games WHERE game_id = ?)",
+    to,
+    from,
+  );
+  sql.exec(
+    "UPDATE OR IGNORE suspension_games SET game_id = ? WHERE game_id = ?",
+    to,
+    from,
+  );
+  sql.exec("DELETE FROM suspension_games WHERE game_id = ?", from);
   // Ops a device still has queued for the absorbed id follow the game that survives, for as long as the ledger keeps rows (7 days).
   sql.exec(
     "UPDATE gameday_ops SET result = ? WHERE id LIKE 'redirect:%' AND result = ?",
@@ -1647,6 +1663,9 @@ export type JobPayload = {
   /** game-sheet and sheet-backfill: the page this job reads, and which check it is (final, r12, r48, late-<date>, backfill). */
   page?: "summary" | "scoresheet" | "team-stats";
   round?: string;
+  /** suspensions: the page of the list, from 1, and the newest Date stored when the run began. */
+  pageNumber?: number;
+  newest?: string;
 };
 type LinkRow = {
   team_id: string;
@@ -1672,6 +1691,7 @@ export function jobPage(kind: string, payload: JobPayload): PageKind {
   if (kind === "results" && payload.step === "ticker") return "ticker";
   if ((kind === "game-sheet" || kind === "sheet-backfill") && payload.page)
     return payload.page;
+  if (kind === "suspensions") return "suspensions";
   return "schedule";
 }
 
@@ -1750,7 +1770,14 @@ export function planJobs(
   if (gate.scope === "off") return;
   const sql = core.storage.sql;
   const may = (page: PageKind) =>
-    (["roster", "preview", "summary", "scoresheet", "team-stats"].includes(page)
+    ([
+      "roster",
+      "preview",
+      "summary",
+      "scoresheet",
+      "team-stats",
+      "suspensions",
+    ].includes(page)
       ? gate.scope === "full"
       : true) && !gate.disallowed.includes(page);
   const links = sql
@@ -2116,6 +2143,74 @@ export function planJobs(
       }
     }
   }
+  // The league's suspensions list (5.5), league-wide: daily at 06:00 while a linked season has games; the first run reads further back at class 0.
+  if (may("suspensions"))
+    for (const league of sql
+      .exec<{
+        provider: string;
+        league_ref: string;
+        team_id: string;
+        season_ref: string;
+      }>(
+        `SELECT provider, league_ref, MIN(team_id) AS team_id, MAX(season_ref) AS season_ref FROM team_league_links
+          WHERE conflict IS NULL AND sync = 'auto' GROUP BY provider, league_ref`,
+      )
+      .toArray()) {
+      const active = sql
+        .exec(
+          `SELECT 1 FROM games g WHERE g.provider = ? AND g.league_ref = ? AND g.archived_at IS NULL
+             AND EXISTS (SELECT 1 FROM team_league_links l WHERE l.team_id = g.team_id AND l.provider = g.provider AND l.league_ref = g.league_ref AND l.season_ref = g.season_ref AND l.conflict IS NULL)
+           LIMIT 1`,
+          league.provider,
+          league.league_ref,
+        )
+        .toArray().length;
+      if (!active) continue;
+      const base = `suspensions:${league.provider}:${league.league_ref}`;
+      const plan = (id: string, due: number, cls: number, round: string) => {
+        wanted.add(id);
+        sql.exec(
+          "INSERT OR IGNORE INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, updated_at) VALUES (?, ?, 'suspensions', ?, ?, ?, 'due', ?)",
+          id,
+          league.team_id,
+          JSON.stringify({
+            provider: league.provider,
+            leagueRef: league.league_ref,
+            seasonRef: league.season_ref,
+            leagueTeamRef: "",
+            pageNumber: 1,
+            round,
+          } satisfies JobPayload),
+          due,
+          cls,
+          now,
+        );
+      };
+      const stored = sql
+        .exec(
+          "SELECT 1 FROM league_suspension_rows WHERE provider = ? AND league_ref = ? LIMIT 1",
+          league.provider,
+          league.league_ref,
+        )
+        .toArray().length;
+      const at = nextLeagueTime(now, CHECK_HOUR);
+      // A first run the feed refused (budget) sent nothing: it is planned again for the next daily time.
+      const started = sql
+        .exec(
+          "SELECT 1 FROM league_jobs WHERE id GLOB ? AND state <> 'skipped' LIMIT 1",
+          `${base}:first:*`,
+        )
+        .toArray().length;
+      if (!stored && !started) {
+        const refused = sql.exec(
+          "DELETE FROM league_jobs WHERE id GLOB ? AND state = 'skipped'",
+          `${base}:first:*`,
+        ).rowsWritten;
+        plan(`${base}:first:p1`, refused ? at : now, 0, "first");
+      }
+      wanted.add(`${base}:first:p1`);
+      plan(`${base}:d${leagueDate(at)}:p1`, at, 5, `d${leagueDate(at)}`);
+    }
   // A planned job no longer wanted (a moved game, a lower scope, a disallowed page) goes before it is due; retries and Sync Now stay.
   const teams = new Set(links.map((link) => link.team_id));
   for (const row of sql
