@@ -22,7 +22,14 @@ import {
 } from "../ui";
 import { useWrite } from "../use-write";
 import { scopedSearch, useWorkspace } from "../workspace";
-import { clock, dayLabel, monthLabel } from "./format";
+import {
+  clock,
+  dayLabel,
+  foldChoices,
+  monthLabel,
+  plural,
+  zoneLabel,
+} from "./format";
 import { Segmented } from "./segmented";
 
 type View = ReturnType<typeof gamesView> & {
@@ -32,9 +39,6 @@ type View = ReturnType<typeof gamesView> & {
 };
 type Game = View["games"][number];
 type TeamRef = View["teams"][number];
-
-const plural = (count: number, one: string) =>
-  `${count} ${one}${count === 1 ? "" : "s"}`;
 
 const PROBLEMS = {
   failed: { label: "Failed", tone: "error" },
@@ -67,8 +71,8 @@ function Games({ data }: { data: View }) {
   const { guild } = useWorkspace();
   const [team, setTeam] = useState("");
   const [season, setSeason] = useState(data.season ?? "");
-  const [upcoming, setUpcoming] = useState(true);
-  const [past, setPast] = useState(true);
+  const [show, setShow] = useState<"upcoming" | "past">("upcoming");
+  const upcoming = show === "upcoming";
   const [search, setSearch] = useState("");
   const [adding, setAdding] = useState(false);
   const logo = useMemo(
@@ -85,7 +89,7 @@ function Games({ data }: { data: View }) {
       if (team && game.team_id !== team) return false;
       if (season && game.season_ref && game.season_ref !== season) return false;
       const over = game.ends_at < data.now;
-      if (over ? !past : !upcoming) return false;
+      if (over === upcoming) return false;
       return (
         !needle ||
         game.opponent.toLowerCase().includes(needle) ||
@@ -93,7 +97,7 @@ function Games({ data }: { data: View }) {
       );
     });
     return upcoming ? rows : [...rows].reverse();
-  }, [data.games, data.now, team, season, upcoming, past, needle]);
+  }, [data.games, data.now, team, season, upcoming, needle]);
   const nextId = shown.find(
     (game) =>
       game.ends_at >= data.now &&
@@ -118,6 +122,15 @@ function Games({ data }: { data: View }) {
       ?.scrollIntoView({ block: "center" });
   }, [nextId]);
   const oneTeam = Boolean(team);
+  if (data.teams.length === 0)
+    return (
+      <>
+        <PageHeading title="Games" />
+        <Panel>
+          <Empty>No games.</Empty>
+        </Panel>
+      </>
+    );
   return (
     <>
       <PageHeading title="Games">
@@ -156,13 +169,10 @@ function Games({ data }: { data: View }) {
           }))}
         />
         <Segmented label="Show">
-          <Button
-            aria-pressed={upcoming}
-            onClick={() => setUpcoming(!upcoming)}
-          >
+          <Button aria-pressed={upcoming} onClick={() => setShow("upcoming")}>
             Upcoming
           </Button>
-          <Button aria-pressed={past} onClick={() => setPast(!past)}>
+          <Button aria-pressed={!upcoming} onClick={() => setShow("past")}>
             Past
           </Button>
         </Segmented>
@@ -197,6 +207,11 @@ function Games({ data }: { data: View }) {
               <Table
                 label={month}
                 wide
+                widths={
+                  oneTeam
+                    ? ["20%", "30%", "20%", "14%", "16%"]
+                    : ["14%", "20%", "23%", "15%", "14%", "14%"]
+                }
                 headers={[
                   "When",
                   ...(oneTeam ? [] : ["Team"]),
@@ -312,12 +327,12 @@ export function Opponent({
 
 function Outcome({ game }: { game: Game }) {
   if (game.status === "cancelled")
-    return <span className="muted">Cancelled</span>;
+    return <Badge tone="neutral">Cancelled</Badge>;
   if (game.goals_for === null || game.goals_against === null) return null;
   return (
     <span className="result">
       <span>
-        {game.result ?? ""} {game.goals_for}-{game.goals_against}
+        {game.result ?? ""} {game.goals_for}–{game.goals_against}
       </span>
       {game.result_source !== "league" && (
         <span className="muted">Unofficial</span>
@@ -331,14 +346,6 @@ const KINDS = [
   { value: "practice", label: "Practice" },
   { value: "game", label: "Game" },
 ];
-
-function zoneName(timeZone: string) {
-  return (
-    new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "short" })
-      .formatToParts(new Date())
-      .find((part) => part.type === "timeZoneName")?.value ?? timeZone
-  );
-}
 
 function AddGame({
   data,
@@ -356,6 +363,7 @@ function AddGame({
   const [kind, setKind] = useState("scrimmage");
   const [opponentTeam, setOpponentTeam] = useState("");
   const [pick, setPick] = useState("");
+  const [time, setTime] = useState("");
   const error = write.error as ScheduleError;
   const abbreviations = pickOf(error);
   const others = data.teams.filter((item) => item.id !== team);
@@ -474,10 +482,20 @@ function AddGame({
           </Field>
           <Field
             label="Time"
-            suffix={zoneName(data.timeZone)}
-            error={error?.field === "time" ? error.message : null}
+            suffix={zoneLabel(data.timeZone)}
+            error={
+              error?.field === "time" || error?.field === "pick"
+                ? error.message
+                : null
+            }
           >
-            <input name="time" type="time" required />
+            <input
+              name="time"
+              type="time"
+              required
+              value={time}
+              onChange={(event) => setTime(event.target.value)}
+            />
           </Field>
           <Field label="Length" suffix="min">
             <input
@@ -495,6 +513,7 @@ function AddGame({
         </div>
         <ScheduleErrors
           error={error}
+          time={time}
           pick={pick}
           setPick={setPick}
           pending={write.isPending}
@@ -521,7 +540,9 @@ export function ScheduleErrors({
   setPick,
   pending,
   onForce,
+  time,
 }: {
+  time: string;
   error: ScheduleError;
   pick: string;
   setPick: (value: string) => void;
@@ -529,18 +550,21 @@ export function ScheduleErrors({
   onForce: () => void;
 }) {
   const names = pickOf(error);
+  const choices = foldChoices(time, [names?.[1] ?? "", names?.[2] ?? ""]);
   return (
     <>
       {error?.field === "pick" && names && (
         <SelectField
-          label="Which one"
+          label="Time zone"
           required
           value={pick}
           onValueChange={setPick}
-          options={[names[1], names[2]].map((name) => ({
-            value: name ?? "",
-            label: name ?? "",
-          }))}
+          options={choices}
+          renderValue={(value) => (
+            <span>
+              {choices.find((choice) => choice.value === value)?.label ?? ""}
+            </span>
+          )}
         />
       )}
       {error?.field === "force" && (

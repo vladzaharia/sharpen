@@ -7,7 +7,7 @@ import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { Interaction, MessageRows } from "../protocol";
 import type { Actor } from "../settings";
-import { DM_ID, dmRows } from "./dm";
+import { DM_ID, refusalRows } from "./dm";
 import { GAME_HANDLERS, nextGame } from "./game-discord";
 import {
   dmRanks,
@@ -64,6 +64,7 @@ export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
 export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   ranks: meRanks,
   "ranks-submit": meRanksSubmit,
+  team: pickTeam,
 };
 /** Direct-message handlers, by the action at the end of `tm:dm:<guildId>:<subject>:<action>`. */
 export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
@@ -106,22 +107,7 @@ export function teamState(core: Core): TeamState {
 export const teamBroken = (core: Core) =>
   core.storage.kv.get("module-broken:team") !== undefined;
 
-const profileRow = (dm: boolean): MessageRows =>
-  dm
-    ? dmRows()
-    : [
-        {
-          type: 1,
-          components: [
-            {
-              type: 2,
-              style: 2,
-              label: "Open Profile",
-              custom_id: "profile:activity",
-            },
-          ],
-        },
-      ];
+const profileRow = refusalRows;
 
 type MemberTeam = {
   id: string;
@@ -142,35 +128,46 @@ function memberTeams(core: Core, actor: Actor): MemberTeam[] {
 const teamTitle = (team: MemberTeam) =>
   `${team.logo_emoji_id ? `<:${team.logo_emoji_name ?? "team"}:${team.logo_emoji_id}>` : textEmoji("team")} ${escapeMarkdown(team.name)}`;
 
-/** `/team`: the member's teams and the next game of each; with one team, its answer buttons too. */
-function teamCommand(core: Core, actor: Actor) {
+/** `/team`: the next game of the member's team with its answer buttons; with several teams, a select picks which. */
+function teamCommand(core: Core, actor: Actor, picked?: string) {
   const teams = memberTeams(core, actor);
   const rows = profileRow(false);
-  if (!teams.length)
-    return privateMessage(richMessage("Not on a team", [], rows));
-  const sql = core.storage.sql;
-  const nexts = teams.map((team) => nextGame(sql, team.id, actor));
-  const [only] = teams;
-  if (teams.length === 1 && only) {
-    const next = nexts[0];
-    return privateMessage(
-      richMessage(
-        escapeMarkdown(only.name),
-        next ? next.lines : ["No games yet"],
-        next ? [...next.rows, ...rows] : rows,
-      ),
-    );
-  }
+  const shown = teams.find((team) => team.id === picked) ?? teams[0];
+  if (!shown)
+    return privateMessage(richMessage("No team access yet", [], rows));
+  const next = nextGame(core.storage.sql, shown.id, actor);
+  const select: MessageRows =
+    teams.length > 1
+      ? [
+          {
+            type: 1,
+            components: [
+              {
+                type: 3,
+                custom_id: "tm:me:-:team",
+                options: teams.map((team) => ({
+                  label: team.name.slice(0, 100),
+                  value: team.id,
+                  default: team.id === shown.id,
+                })),
+              },
+            ],
+          },
+        ]
+      : [];
   return privateMessage(
-    richMessage(
-      "Your teams",
-      teams.flatMap((team, at) => [
-        teamTitle(team),
-        ...(nexts[at]?.lines ?? ["No games yet"]),
-      ]),
-      rows,
-    ),
+    richMessage(teamTitle(shown), next ? next.lines : ["No games yet"], [
+      ...select,
+      ...(next ? next.rows : []),
+      ...rows,
+    ]),
   );
+}
+
+/** The team select of `/team`: the same message for the team picked, in place. */
+function pickTeam({ core, i, actor }: TeamContext) {
+  const [value] = (i.data as { values?: string[] } | undefined)?.values ?? [];
+  return { type: 7, data: teamCommand(core, actor, value).data };
 }
 
 /** Every `tm:` interaction and `/team`, in a server or (with `dm`) in a direct message. */

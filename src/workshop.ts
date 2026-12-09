@@ -170,6 +170,7 @@ import {
   overview,
   readGame,
   restoreGame,
+  retryGamePost,
   type Who,
 } from "./team/games";
 import { syncNow, syncNowStatus, uploadFile } from "./team/league/jobs";
@@ -851,6 +852,8 @@ export class Workshop extends DurableObject<Env> {
       else if (action === "game-cancel") cancelGame(sql, who, now, gameId);
       else if (action === "game-restore") restoreGame(sql, who, now, gameId);
       else if (action === "game-delete") deleteGame(sql, who, gameId);
+      else if (action === "post-retry")
+        retryGamePost(sql, who, now, gameId, String(payload.key ?? ""));
       else if (action === "settings-team") {
         deny(
           staff(teamId),

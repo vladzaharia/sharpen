@@ -85,7 +85,10 @@ export function validateQuietHours(
           .toPlainDateTime({ hour, minute })
           .toZonedDateTime(zone, { disambiguation: "reject" });
       } catch {
-        throw new InputError("Pick another time.", field);
+        throw new InputError(
+          "Clocks change at this time. Pick another.",
+          field,
+        );
       }
   }
   return { quietStart: start as string, quietEnd: end as string };

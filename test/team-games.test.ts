@@ -13,6 +13,7 @@ import {
   overview,
   readGame,
   restoreGame,
+  retryGamePost,
   type Who,
 } from "../src/team/games";
 import { teamMessages } from "../src/team/messages";
@@ -189,7 +190,9 @@ describe("manual games", () => {
         fails(() =>
           addGame(sql, manager, ZONE, NOW, { teamId: blue, ...game, ...extra }),
         );
-      expect(add({ date: "2026-12-09", time: "03:00" })).toBe("In the past.");
+      expect(add({ date: "2026-12-09", time: "03:00" })).toBe(
+        "That time has passed.",
+      );
       const starts = Date.UTC(2027, 0, 13, 4, 30) / 1000;
       sql.exec(
         `INSERT INTO games (id, team_id, provider, league_ref, game_ref, starts_at, ends_at, time_zone, local_date, local_time, source, created_at, updated_at)
@@ -318,7 +321,7 @@ describe("editing, cancelling and deleting", () => {
             date: "2026-12-01",
           }),
         ),
-      ).toBe("In the past.");
+      ).toBe("That time has passed.");
     }));
 
   it("remembers what a person changed on a league game", () =>
@@ -572,10 +575,10 @@ describe("quiet hours", () => {
     });
     // 02:30 is skipped on Mar 14, 2027 and 01:30 happens twice on Nov 7, 2027; both are inside 400 days of Dec 9, 2026.
     expect(fails(() => validateQuietHours("02:30", "08:00", ZONE, from))).toBe(
-      "Pick another time.",
+      "Clocks change at this time. Pick another.",
     );
     expect(fails(() => validateQuietHours("22:00", "01:30", ZONE, from))).toBe(
-      "Pick another time.",
+      "Clocks change at this time. Pick another.",
     );
     expect(fails(() => validateQuietHours("22:00", "7:00", ZONE, from))).toBe(
       "Pick another time.",
@@ -593,7 +596,7 @@ describe("quiet hours", () => {
           Date.UTC(2027, 2, 15, 12) / 1000,
         ),
       ),
-    ).toBe("Pick another time.");
+    ).toBe("Clocks change at this time. Pick another.");
     expect(
       fails(() =>
         validateQuietHours(
@@ -603,7 +606,7 @@ describe("quiet hours", () => {
           Date.UTC(2027, 2, 14, 20) / 1000 + 400 * 86400,
         ),
       ),
-    ).toBe("Pick another time.");
+    ).toBe("Clocks change at this time. Pick another.");
   });
 
   it("checks stored quiet hours only when they or the time zone change", () => {
@@ -652,7 +655,7 @@ describe("quiet hours", () => {
           team: { quietStart: "02:30" },
         }),
       ),
-    ).toBe("Pick another time.");
+    ).toBe("Clocks change at this time. Pick another.");
     const kept = validateSettings({
       ...DEFAULT_SETTINGS,
       team: { quietStart: "21:00", quietEnd: "07:30" },
@@ -708,6 +711,63 @@ describe("team games API", () => {
       manager: false,
     });
   });
+});
+
+describe("retrying a failed post", () => {
+  const fail = (sql: SqlStorage, id: string, active: number) => {
+    if (!sql.exec("SELECT 1 FROM posts WHERE id = ?", id).toArray().length)
+      plan(sql, id);
+    sql.exec(
+      "UPDATE posts SET attempts = 20, active = ?, last_error = 'Discord denied access to the channel.' WHERE id = ?",
+      active,
+      id,
+    );
+  };
+  it("lists a stopped post as failed and queues it again for its team's Captain or a manager", () =>
+    inServer(({ sql, blue, red }) => {
+      const { id } = addGame(sql, manager, ZONE, NOW, {
+        teamId: blue,
+        ...game,
+      });
+      fail(sql, `game:${id}:card`, 0);
+      const time = {
+        timeZone: ZONE,
+        team: { quietStart: "22:00", quietEnd: "08:00" },
+      };
+      const state = () =>
+        readGame(sql, manager, id, time).posts.find(
+          (post) => post.key === "card",
+        )?.state;
+      expect(state()).toBe("failed");
+      expect(() =>
+        retryGamePost(sql, as(rankOn(red, "captain")), NOW, id, "card"),
+      ).toThrow("Only a Captain, an Alternate or a manager");
+      expect(() =>
+        retryGamePost(sql, as(rankOn(blue, "player")), NOW, id, "card"),
+      ).toThrow("Only a Captain, an Alternate or a manager");
+      retryGamePost(sql, as(rankOn(blue, "captain")), NOW, id, "card");
+      expect(
+        sql
+          .exec<{
+            active: number;
+            attempts: number;
+            last_error: string | null;
+          }>(
+            "SELECT active, attempts, last_error FROM posts WHERE id = ?",
+            `game:${id}:card`,
+          )
+          .one(),
+      ).toEqual({ active: 1, attempts: 0, last_error: null });
+      expect(state()).toBe("planned");
+      expect(() => retryGamePost(sql, manager, NOW, id, "card")).toThrow(
+        "Post not found.",
+      );
+      fail(sql, `game:${id}:card`, 1);
+      expect(state()).toBe("retrying");
+      expect(() => retryGamePost(sql, manager, NOW, id, "card")).toThrow(
+        "still retrying",
+      );
+    }));
 });
 
 describe("games page data", () => {

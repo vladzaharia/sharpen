@@ -383,7 +383,10 @@ describe("answers", () => {
         ],
       },
     } as never);
-    expect(text(await workshop().handle(submit))).toContain("You're in");
+    const reply = text(await workshop().handle(submit));
+    expect(reply).toContain("You're in");
+    expect(reply).toContain("Running late");
+    expect(reply).toContain("Note: Parking");
     const row = await inServer((_, sql) =>
       sql
         .exec<{ timing: string; note: string }>(

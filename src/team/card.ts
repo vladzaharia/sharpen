@@ -218,6 +218,12 @@ export const profileRow = (): MessageRows[number] => ({
   ],
 });
 
+/** Positions and Open Profile share one row. */
+const toolsRow = (): MessageRows[number] => ({
+  type: 1,
+  components: [...positionsRow().components, ...profileRow().components],
+});
+
 /** Where and in what: the rink, home or away, and the jerseys, only for what is known. */
 function detailLine(game: CardGame): string | null {
   const parts = [
@@ -307,7 +313,7 @@ export function cardMessage(core: Core, game: CardGame, now: number): Message {
   }
   // Seams: My Games (T14b), the lineup, moved and cancelled states (T15 to T17) add rows here.
   const rows: MessageRows = open
-    ? [answerRow(game.id), positionsRow(), profileRow()]
+    ? [answerRow(game.id), toolsRow()]
     : [profileRow()];
   const message = richMessage(
     `${teamLogo(game)} ${gameName(game)}`,

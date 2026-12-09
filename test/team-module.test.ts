@@ -325,7 +325,7 @@ describe("/team and tm: routing", () => {
   it("shows the member's team when on", async () => {
     await on();
     expect(text(await workshop().handle(teamCommand()))).toContain(
-      "Not on a team",
+      "No team access yet",
     );
     const card = text(await workshop().handle(teamCommand([role])));
     expect(card).toContain("Blue Team");

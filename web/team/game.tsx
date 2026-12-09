@@ -20,7 +20,7 @@ import {
 } from "../ui";
 import { useWrite } from "../use-write";
 import { scopedSearch, useWorkspace } from "../workspace";
-import { clock, dayLabel, stamp } from "./format";
+import { clock, dayLabel, stamp, zoneLabel } from "./format";
 import { pickOf, type ScheduleError, ScheduleErrors } from "./games";
 import { Segmented } from "./segmented";
 
@@ -95,6 +95,14 @@ function GameView({ data }: { data: Game }) {
   const scheduled = data.posts.filter(
     (post) => post.state === "planned" && post.key !== "result",
   ).length;
+  // A cancelled game lists what was posted; what was only planned is gone.
+  const visible = cancelled
+    ? data.posts.filter((post) => post.state !== "planned")
+    : data.posts;
+  const mayRetry = !cancelled && data.status !== "final";
+  const cardPosted = data.posts.some(
+    (post) => post.key !== "result" && post.state === "posted",
+  );
   const act = (payload: object, done: string, close = true) =>
     write.mutate(
       { id: data.id, ...payload },
@@ -128,6 +136,7 @@ function GameView({ data }: { data: Game }) {
             </Button>
           </>
         )}
+        {cancelled && <Badge tone="neutral">Cancelled</Badge>}
         {cancelled && data.source === "manual" && (
           <Button
             variant="primary"
@@ -145,7 +154,6 @@ function GameView({ data }: { data: Game }) {
             <dd className={cancelled ? "struck" : undefined}>
               {dayLabel(data.starts_at, data.timeZone)},{" "}
               {clock(data.starts_at, data.timeZone)}
-              {cancelled && <span className="muted"> Cancelled</span>}
             </dd>
             {data.rink && (
               <>
@@ -158,6 +166,17 @@ function GameView({ data }: { data: Game }) {
               {KINDS[data.kind] ?? data.kind}
               {data.home !== null && ` · ${data.home ? "Home" : "Away"}`}
             </dd>
+            {data.goals_for !== null && data.goals_against !== null && (
+              <>
+                <dt>Result</dt>
+                <dd>
+                  {data.result ?? ""} {data.goals_for}–{data.goals_against}
+                  {data.result_source !== "league" && (
+                    <span className="muted"> Unofficial</span>
+                  )}
+                </dd>
+              </>
+            )}
             {data.season && (
               <>
                 <dt>Season</dt>
@@ -167,22 +186,43 @@ function GameView({ data }: { data: Game }) {
           </dl>
         </Panel>
         <Panel title="Posts">
-          {cancelled || data.posts.length === 0 ? (
+          {visible.length === 0 ? (
             <p className="empty">No posts.</p>
           ) : (
             <div className="record-list">
-              {data.posts.map((post) => (
+              {visible.map((post) => (
                 <div className="record" key={post.key}>
                   <span className="record-label">
                     <strong>{post.label}</strong>
                     <span className="muted">
-                      {post.at === null
-                        ? "After final"
-                        : stamp(post.at, data.timeZone)}
+                      {post.state === "failed" && post.error
+                        ? post.error
+                        : post.at === null
+                          ? "After final"
+                          : stamp(post.at, data.timeZone)}
                     </span>
                   </span>
                   {post.state === "failed" && (
-                    <Badge tone="error">Failed</Badge>
+                    <span className="actions">
+                      <Badge tone="error">Post failed</Badge>
+                      {mayRetry && (
+                        <Button
+                          disabled={write.isPending}
+                          onClick={() =>
+                            act(
+                              { action: "post-retry", key: post.key },
+                              "Post queued.",
+                              false,
+                            )
+                          }
+                        >
+                          Retry
+                        </Button>
+                      )}
+                    </span>
+                  )}
+                  {post.state === "retrying" && (
+                    <Badge tone="warning">Retrying</Badge>
                   )}
                   {post.state === "posted" &&
                     post.channelId &&
@@ -225,10 +265,11 @@ function GameView({ data }: { data: Game }) {
           onClose={() => setDialog(undefined)}
           onConfirm={() => act({ action: "game-cancel" }, "Game cancelled.")}
         >
-          {scheduled > 0 && (
+          {(cardPosted || scheduled > 0) && (
             <p>
-              {scheduled} scheduled{" "}
-              {scheduled === 1 ? "post stops" : "posts stop"}.
+              {cardPosted && "Who's in is marked Cancelled. "}
+              {scheduled > 0 &&
+                `${scheduled} scheduled ${scheduled === 1 ? "post stops" : "posts stop"}.`}
             </p>
           )}
         </ConfirmDialog>
@@ -259,6 +300,7 @@ function EditGame({
   const remove = useWrite(guild, data.csrf, "team");
   const [kind, setKind] = useState(data.kind);
   const [pick, setPick] = useState("");
+  const [time, setTime] = useState(data.local_time);
   const [confirming, setConfirming] = useState(false);
   const error = write.error as ScheduleError;
   const length = Math.round((data.ends_at - data.starts_at) / 60);
@@ -354,14 +396,15 @@ function EditGame({
             </Field>
             <Field
               label="Time"
-              suffix={zone(data.timeZone)}
+              suffix={zoneLabel(data.timeZone, data.local_date)}
               error={error?.field === "time" ? error.message : null}
             >
               <input
                 name="time"
                 type="time"
                 required
-                defaultValue={data.local_time}
+                value={time}
+                onChange={(event) => setTime(event.target.value)}
               />
             </Field>
             <Field label="Rink">
@@ -391,6 +434,7 @@ function EditGame({
           </div>
           <ScheduleErrors
             error={error}
+            time={time}
             pick={pick}
             setPick={setPick}
             pending={write.isPending}
@@ -421,13 +465,5 @@ function EditGame({
         />
       )}
     </>
-  );
-}
-
-function zone(timeZone: string) {
-  return (
-    new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "short" })
-      .formatToParts(new Date())
-      .find((part) => part.type === "timeZoneName")?.value ?? timeZone
   );
 }

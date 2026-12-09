@@ -89,6 +89,17 @@ function confirmation(
 ) {
   const [emoji, title] = TITLES[status];
   const lines = [`${teamLogo(game)} ${gameName(game)} · ${WHEN(game)}`];
+  const mine = answerOf(sql, game.id, personId);
+  const recorded = [
+    mine && isLate(mine.timing)
+      ? `${textEmoji("answer_late")} Running late`
+      : "",
+    mine && leavesEarly(mine.timing)
+      ? `${textEmoji("answer_early")} Leaves early`
+      : "",
+  ].filter(Boolean);
+  if (mine?.note) recorded.push(`Note: ${escapeMarkdown(mine.note)}`);
+  if (recorded.length) lines.push(recorded.join(" · "));
   const unranked = status !== "out" && !readRanking(sql, personId);
   if (unranked) lines.push(`${textEmoji("pos_any")} No positions set`);
   const clash =
@@ -110,12 +121,24 @@ function confirmation(
   }[status] as MessageRows[number]["components"];
   if (clash)
     row.push(
-      gameButton(clash.id, "out-other", `Out ${versus(clash)}`.slice(0, 80)),
+      gameButton(
+        clash.id,
+        "out-other",
+        (versus(clash) === versus(game)
+          ? "Out of other game"
+          : `Out ${versus(clash)}`
+        ).slice(0, 80),
+      ),
     );
+  // Green is for what was done for the team; leaving is neutral.
   return privateMessage(
-    richMessage(`${textEmoji(emoji)} ${title}`, lines, [
-      { type: 1, components: row },
-    ] as MessageRows),
+    richMessage(
+      `${textEmoji(emoji)} ${title}`,
+      lines,
+      [{ type: 1, components: row }] as MessageRows,
+      [],
+      status === "out" ? 0x747f8d : undefined,
+    ),
   );
 }
 

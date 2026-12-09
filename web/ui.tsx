@@ -948,8 +948,11 @@ export function Table({
   empty = "None yet.",
   numeric = [],
   wide = false,
+  widths,
 }: {
   wide?: boolean;
+  /** Fixed column widths, one per header, so tables stacked on a page line up; also keeps the columns down to tablet width. */
+  widths?: string[];
   label: string;
   headers: string[];
   rows: { key: string | number; cells: ReactNode[]; className?: string }[];
@@ -961,12 +964,21 @@ export function Table({
     numeric.includes(index) ? "num" : undefined;
   return (
     <section
-      className={`table-scroll ${wide ? "table-scroll--wide" : ""}`}
+      className={`table-scroll ${wide ? "table-scroll--wide" : ""} ${
+        widths ? "table-scroll--fixed table-scroll--roomy" : ""
+      }`}
       aria-label={label}
       // biome-ignore lint/a11y/noNoninteractiveTabindex: the scroll region is keyboard scrollable.
       tabIndex={0}
     >
       <table>
+        {widths && (
+          <colgroup>
+            {widths.map((width, index) => (
+              <col key={headers[index]} style={{ inlineSize: width }} />
+            ))}
+          </colgroup>
+        )}
         <thead>
           <tr>
             {headers.map((header, index) => (
