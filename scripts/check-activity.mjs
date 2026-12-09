@@ -218,7 +218,8 @@ async function checkActivityAt(
 <html><body style="margin:0"><iframe title="Sharpen" src="${frameUrl}" style="width:100vw;height:100vh;border:0"></iframe>
 <script>
 window.addEventListener('message', (event) => {
-  if (event.origin !== '${embedded}') return;
+  // A message sent just before the frame navigated arrives with no source: nobody left to answer.
+  if (event.origin !== '${embedded}' || !event.source) return;
   const [opcode, payload] = event.data;
   if (opcode === 0) return event.source.postMessage([1, {cmd:'DISPATCH',evt:'READY',nonce:null,
     data:{v:1,config:{api_endpoint:'//discord.com/api',environment:'production'}}}], event.origin);
