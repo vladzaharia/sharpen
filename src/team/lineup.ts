@@ -20,7 +20,7 @@ export type Slot = {
 export type LineupInput = {
   gameId: string;
   players: LineupPlayer[];
-  template: { lines: 2 | 3; pairs: 2 | 3; goalies: number };
+  template: { lines: 1 | 2 | 3 | 4; pairs: 2 | 3; goalies: number };
   locked: { slot: string; personId: string | null }[];
 };
 
