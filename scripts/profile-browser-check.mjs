@@ -2825,7 +2825,7 @@ try {
         new URL(page.url()).searchParams.get("next"),
         `/profile?guild=${guildId}`,
       );
-      await page.getByRole("link", { name: "Sign in with Discord" }).click();
+      await page.getByRole("link", { name: "Continue with Discord" }).click();
       await page.waitForURL((url) => url.pathname === "/auth/discord");
       assert.equal(
         new URL(page.url()).searchParams.get("next"),

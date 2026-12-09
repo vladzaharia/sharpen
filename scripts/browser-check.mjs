@@ -447,7 +447,7 @@ try {
         .waitFor();
       const links = page.locator("main a");
       assert.deepEqual(await links.allInnerTexts(), [
-        "Sign in with Discord",
+        "Continue with Discord",
         "Apps",
         "Dashboard",
         "Privacy",
@@ -489,14 +489,14 @@ try {
       order.push(await page.evaluate(() => document.activeElement.textContent));
     }
     assert.deepEqual(order, [
-      "Sign in with Discord",
+      "Continue with Discord",
       "Apps",
       "Dashboard",
       "Privacy",
       "Terms",
     ]);
     for (const [entry, target] of [
-      ["Sign in with Discord", "%2Fprofile"],
+      ["Continue with Discord", "%2Fprofile"],
       ["Apps", "%2Fapps"],
       ["Dashboard", "%2Fdashboard"],
     ]) {
@@ -518,7 +518,7 @@ try {
   const page = await context.newPage();
   page.on("pageerror", (error) => failures.push(error.message));
   await page.goto(origin);
-  await page.getByRole("link", { name: "Sign in with Discord" }).waitFor();
+  await page.getByRole("link", { name: "Continue with Discord" }).waitFor();
   assert.equal(
     await page.getByRole("button", { name: "Menu", exact: true }).count(),
     0,
@@ -532,7 +532,7 @@ try {
   await page.screenshot({ path: `${output}/error-missing.png` });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(origin);
-  await page.getByRole("link", { name: "Sign in with Discord" }).waitFor();
+  await page.getByRole("link", { name: "Continue with Discord" }).waitFor();
   await page.screenshot({ path: `${output}/phone-sign-in.png` });
   const callback = await page.goto(`${origin}/auth/callback`);
   const configured = callback.status() === 400;

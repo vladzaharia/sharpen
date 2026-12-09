@@ -120,11 +120,12 @@ async function route(
       (url.pathname === "/" && !url.searchParams.has("frame_id")))
   ) {
     // A signed-in person never sees the sign-in screen.
-    if (await loginSession(request, env).catch(() => null))
+    // Checked against the directory, not the isolate's cache, so a revoked session cannot bounce between this screen and the app.
+    if (await loginSession(request, env, true).catch(() => null))
       return Response.redirect(
         new URL(
           url.pathname === "/signin"
-            ? DEFAULT_RETURN
+            ? safeReturnPath(url.searchParams.get("next"))
             : `${DEFAULT_RETURN}${url.search}`,
           url,
         ).href,
@@ -645,7 +646,10 @@ export default {
         "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; sandbox",
       );
     const { pathname } = new URL(request.url);
-    if (dashboardPage(pathname) || pathname === "/emojis")
+    // The sign-in page at / is not the activity root: only /?frame_id is framed.
+    const activityRoot =
+      pathname !== "/" || new URL(request.url).searchParams.has("frame_id");
+    if ((dashboardPage(pathname) && activityRoot) || pathname === "/emojis")
       secured.headers.set(
         "Content-Security-Policy",
         security["Content-Security-Policy"].replace(

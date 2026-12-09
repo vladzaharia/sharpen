@@ -53,7 +53,7 @@ const entryBody = (action: string, next: string, signOutToken?: string) =>
   `<div class="access-actions"><a class="button button--primary" href="${login(next)}">${action}</a></div><div class="access-links"><a class="button button--secondary" href="${login("/apps")}">Apps</a><a class="button button--secondary" href="${login("/dashboard")}">Dashboard</a></div>${signOut(signOutToken)}`;
 /** The one sign-in screen for a signed-out person. `next` is already validated. */
 export function signInPage(next = DEFAULT_RETURN) {
-  return shell("Sign in", entryBody("Sign in with Discord", next), 200);
+  return shell("Sign in", entryBody("Continue with Discord", next), 200);
 }
 export function accessError(
   kind: AccessError,

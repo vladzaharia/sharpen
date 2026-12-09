@@ -173,8 +173,8 @@ export const signIns = (env: Env, key: string) =>
 // takes effect here within NOT_REVOKED_MS, and at once in this isolate.
 const NOT_REVOKED_MS = 10_000;
 const notRevoked = new Map<string, number>();
-async function revoked(env: Env, key: string) {
-  if ((notRevoked.get(key) ?? 0) > Date.now()) return false;
+async function revoked(env: Env, key: string, fresh = false) {
+  if (!fresh && (notRevoked.get(key) ?? 0) > Date.now()) return false;
   if (await signIns(env, key).sessionRevoked(key)) return true;
   if (notRevoked.size >= 10_000) notRevoked.clear();
   notRevoked.set(key, Date.now() + NOT_REVOKED_MS);
@@ -190,6 +190,7 @@ export async function revokeSession(
 export async function loginSession(
   request: Request,
   env: Env,
+  fresh = false,
 ): Promise<SignedIn | null> {
   const bearer = request.headers
     .get("Authorization")
@@ -208,7 +209,7 @@ export async function loginSession(
       await crypto.subtle.digest("SHA-256", encoder.encode(token)),
     ),
   );
-  return (await revoked(env, key)) ? null : { ...session, key };
+  return (await revoked(env, key, fresh)) ? null : { ...session, key };
 }
 export function validOrigin(request: Request, env: Env): boolean {
   const origin = request.headers.get("Origin");
@@ -571,6 +572,11 @@ async function formLogout(request: Request, env: Env): Promise<Response> {
     },
   });
 }
+// A finished or failed attempt leaves nothing to replay.
+function withoutLogin(response: Response) {
+  response.headers.append("Set-Cookie", cookieHeader("sharpen_login", "", 0));
+  return response;
+}
 export async function authRoute(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   if (url.pathname === "/auth/logout" && request.method === "POST")
@@ -633,7 +639,7 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
     expires: number;
   }>(cookie(request, "sharpen_login"), env.SESSION_SECRET);
   if (!login || url.searchParams.get("state") !== login.state)
-    return accessPage(request, env, "expired", 400);
+    return withoutLogin(await accessPage(request, env, "expired", 400));
   if (
     login.silent &&
     ["consent_required", "login_required", "interaction_required"].includes(
@@ -646,12 +652,14 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
     return Response.redirect(target.toString(), 302);
   }
   if (!url.searchParams.get("code"))
-    return accessPage(
-      request,
-      env,
-      "cancelled",
-      400,
-      safeReturnPath(login.next),
+    return withoutLogin(
+      await accessPage(
+        request,
+        env,
+        "cancelled",
+        400,
+        safeReturnPath(login.next),
+      ),
     );
   try {
     // Discord supports public-client S256 PKCE: no client secret is needed.
@@ -705,7 +713,15 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
     headers.append("Set-Cookie", cookieHeader("sharpen_login", "", 0));
     return new Response(null, { status: 302, headers });
   } catch {
-    return accessPage(request, env, "discord", 502, safeReturnPath(login.next));
+    return withoutLogin(
+      await accessPage(
+        request,
+        env,
+        "discord",
+        502,
+        safeReturnPath(login.next),
+      ),
+    );
   }
 }
 
@@ -745,8 +761,10 @@ export function safeReturnPath(value: unknown) {
     const parsed = new URL(value, "https://sharpen.invalid");
     if (parsed.origin !== "https://sharpen.invalid" || parsed.pathname !== path)
       return DEFAULT_RETURN;
+    // A link must not put the app into Discord activity mode.
+    if (parsed.searchParams.has("frame_id")) return DEFAULT_RETURN;
   } catch {
     return DEFAULT_RETURN;
   }
-  return value;
+  return path === "/" ? `${DEFAULT_RETURN}${value.slice(1)}` : value;
 }

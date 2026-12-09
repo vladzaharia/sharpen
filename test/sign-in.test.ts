@@ -1,6 +1,8 @@
-import { SELF } from "cloudflare:test";
+import { env, SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { safeReturnPath, signCookie } from "../src/auth";
+import { loginSession, safeReturnPath, signCookie, signIns } from "../src/auth";
+import type { Env } from "../src/env";
+import { outbound } from "./setup";
 
 const secret = "test-session-secret-at-least-32-characters";
 const origin = "https://sharpen.example";
@@ -25,6 +27,83 @@ const carried = async (next: string) => {
   });
   return response.text();
 };
+
+// A login cookie signed directly, as a stale or leaked one would be.
+const forged = async (next: string, silent = false) =>
+  `sharpen_login=${await signCookie({ verifier: "v".repeat(43), state: "s1", silent, next, expires: Date.now() + 600000 }, secret)}`;
+const hostileNext = [
+  "//evil.example",
+  "/\\evil",
+  "https://evil.example",
+  "/dashboard#x",
+];
+const discordOk = () =>
+  outbound.mockImplementation(async (input) =>
+    String(input).endsWith("/oauth2/token")
+      ? Response.json({ access_token: "t" })
+      : Response.json({ id: "100000000000000041", username: "Skater" }),
+  );
+
+describe("callback re-validates the stored destination", () => {
+  it("cancelled links to My profile", async () => {
+    for (const next of hostileNext) {
+      const response = await SELF.fetch(`${origin}/auth/callback?state=s1`, {
+        headers: { Cookie: await forged(next) },
+      });
+      expect(await response.text(), next).toContain(
+        'href="/auth/discord?next=%2Fprofile"',
+      );
+    }
+  });
+  it("silent retry goes back to My profile", async () => {
+    for (const next of hostileNext) {
+      const response = await SELF.fetch(
+        `${origin}/auth/callback?state=s1&error=login_required`,
+        { headers: { Cookie: await forged(next, true) }, redirect: "manual" },
+      );
+      expect(response.headers.get("Location"), next).toBe(
+        `${origin}/auth/discord?interactive=1&next=%2Fprofile`,
+      );
+    }
+  });
+  it("success redirects to My profile", async () => {
+    discordOk();
+    for (const next of hostileNext) {
+      const response = await SELF.fetch(
+        `${origin}/auth/callback?state=s1&code=c`,
+        { headers: { Cookie: await forged(next) }, redirect: "manual" },
+      );
+      expect(response.status, next).toBe(302);
+      expect(response.headers.get("Location"), next).toBe("/profile");
+    }
+  });
+  it("success redirects to a valid stored destination", async () => {
+    discordOk();
+    const response = await SELF.fetch(
+      `${origin}/auth/callback?state=s1&code=c`,
+      { headers: { Cookie: await forged("/apps?x=1") }, redirect: "manual" },
+    );
+    expect(response.headers.get("Location")).toBe("/apps?x=1");
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+  });
+  it("clears the login cookie when sign-in fails or is cancelled", async () => {
+    const cleared = (response: Response) =>
+      expect(response.headers.get("Set-Cookie")).toContain(
+        "sharpen_login=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0",
+      );
+    cleared(
+      await SELF.fetch(`${origin}/auth/callback?state=s1`, {
+        headers: { Cookie: await forged("/apps") },
+      }),
+    );
+    outbound.mockResolvedValue(new Response("no", { status: 400 }));
+    cleared(
+      await SELF.fetch(`${origin}/auth/callback?state=s1&code=c`, {
+        headers: { Cookie: await forged("/apps") },
+      }),
+    );
+  });
+});
 
 describe("return destination", () => {
   it("keeps in-app paths", () => {
@@ -85,6 +164,24 @@ describe("return destination", () => {
         'href="/auth/discord?next=%2Fprofile"',
       );
   });
+  it("refuses activity parameters and sends / to My profile", () => {
+    expect(safeReturnPath("/profile?frame_id=1")).toBe("/profile");
+    expect(safeReturnPath("/apps?a=1&frame_id=1")).toBe("/profile");
+    expect(safeReturnPath("/")).toBe("/profile");
+    expect(safeReturnPath("/?a=1")).toBe("/profile?a=1");
+    for (const value of [
+      "/./profile",
+      "/PROFILE",
+      "/profile/",
+      "/..;/x",
+      "/profile@evil.example",
+      "/%252F%252Fevil",
+      "/auth/discord?next=/x",
+      "/api/session",
+      "/signin",
+    ])
+      expect(safeReturnPath(value), value).toBe("/profile");
+  });
   it("passes a valid destination through", async () => {
     expect(await carried(encodeURIComponent("/apps"))).toContain(
       'href="/auth/discord?next=%2Fapps"',
@@ -103,12 +200,27 @@ describe("sign-in screen", () => {
       ...html.matchAll(/<a [^>]*href="([^"]+)"[^>]*>([^<]+)</g),
     ].map((match) => [match[2], match[1]]);
     expect(links).toEqual([
-      ["Sign in with Discord", "/auth/discord?next=%2Fprofile"],
+      ["Continue with Discord", "/auth/discord?next=%2Fprofile"],
       ["Apps", "/auth/discord?next=%2Fapps"],
       ["Dashboard", "/auth/discord?next=%2Fdashboard"],
       ["Privacy", "/privacy"],
       ["Terms", "/terms"],
     ]);
+  });
+  it("is not stored or framed", async () => {
+    const response = await SELF.fetch(`${origin}/signin`);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(response.headers.get("Content-Security-Policy")).toContain(
+      "frame-ancestors 'none'",
+    );
+    const root = await SELF.fetch(`${origin}/`);
+    expect(root.headers.get("Content-Security-Policy")).toContain(
+      "frame-ancestors 'none'",
+    );
+    const activity = await SELF.fetch(`${origin}/?frame_id=1`);
+    expect(activity.headers.get("Content-Security-Policy")).toContain(
+      "https://discord.com",
+    );
   });
   it("is the landing for a signed-out visit to the root", async () => {
     expect(await (await SELF.fetch(`${origin}/`)).text()).toContain(
@@ -156,16 +268,40 @@ describe("sign-in screen", () => {
 describe("signed-in visitors", () => {
   it("skip the sign-in screen", async () => {
     const headers = { Cookie: await session() };
-    for (const path of ["/", "/signin", "/signin?next=%2Fapps"]) {
+    for (const [path, target] of [
+      ["/", "/profile"],
+      ["/signin", "/profile"],
+      ["/signin?next=%2Fapps", "/apps"],
+      ["/signin?next=%2F", "/profile"],
+      ["/signin?next=%2F%2Fevil.example", "/profile"],
+      ["/signin?next=%2Fprofile%3Fframe_id%3D1", "/profile"],
+    ]) {
       const response = await SELF.fetch(`${origin}${path}`, {
         headers,
         redirect: "manual",
       });
       expect(response.status, path).toBe(302);
-      expect(new URL(response.headers.get("Location") ?? "").pathname).toBe(
-        "/profile",
-      );
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+      const location = new URL(response.headers.get("Location") ?? "");
+      expect(location.pathname + location.search, path).toBe(target);
     }
+  });
+  it("see the sign-in screen once the session is revoked, even if this isolate cached it", async () => {
+    const headers = { Cookie: await session() };
+    const signed = await loginSession(
+      new Request(`${origin}/api/session`, { headers }),
+      env as unknown as Env,
+    );
+    expect(signed).not.toBeNull();
+    await signIns(env as unknown as Env, signed?.key ?? "").revokeSession(
+      signed?.key ?? "",
+      Date.now() + 600000,
+    );
+    const response = await SELF.fetch(`${origin}/signin`, {
+      headers,
+      redirect: "manual",
+    });
+    expect(response.status).toBe(200);
   });
   it("keep direct access to the dashboard pages", async () => {
     const headers = { Cookie: await session() };
