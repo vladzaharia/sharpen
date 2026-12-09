@@ -3285,3 +3285,48 @@
     }
   }
 }
+
+/* players: selection, row picks */
+@layer features {
+  .player-filters {
+    grid-template-columns: minmax(9rem, 1fr) minmax(9rem, 1fr) minmax(
+        10rem,
+        1.4fr
+      );
+  }
+  .selection-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space);
+    border-block-end: 1px solid var(--line);
+  }
+  .selection-bar > strong {
+    margin-inline-end: auto;
+  }
+  .row-select {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-inline-size: 0;
+  }
+  .row-select > input {
+    inline-size: 1.1rem;
+    block-size: 1.1rem;
+    flex: none;
+    cursor: pointer;
+  }
+  .row-select-gap {
+    inline-size: 1.1rem;
+    flex: none;
+  }
+  .link-suggestion-actions {
+    display: inline-flex;
+    gap: 0.15rem;
+  }
+  .table-more {
+    justify-content: center;
+    padding: var(--space-sm);
+  }
+}

@@ -1,6 +1,7 @@
 import { POSITION_NAMES, RANK_WORDS } from "../copy";
 import type { Core, ProfileSection } from "../core/module";
 import { positionEmoji, textEmoji } from "../emojis";
+import { linkSection } from "./players-card";
 import { type Ranking, rankedPositions, readRanking } from "./positions";
 
 /** The words and glyphs of a ranking: "Center 1st · Wing 2nd"; a green board for a first choice, white for lower. */
@@ -27,15 +28,17 @@ export const positionsButton = (customId = "tm:me:-:ranks") => ({
   custom_id: customId,
 });
 
-/** What the team module adds to the profile card: the positions line and the Positions button. */
+/** What the team module adds to the profile card: the positions line and button, then the league link line (12). */
 export function teamProfileSection(
   core: Core,
   personId: string,
 ): ProfileSection {
+  const link = linkSection(core, personId);
   return {
     lines: [
       positionsLine(readRanking(core.storage.sql, personId)?.ranking ?? null),
+      ...link.lines,
     ],
-    buttons: [positionsButton()],
+    buttons: [positionsButton(), ...link.buttons],
   };
 }

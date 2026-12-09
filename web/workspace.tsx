@@ -12,6 +12,7 @@ import {
 import {
   CircleUser,
   Grid2X2,
+  IdCard,
   LayoutDashboard,
   LayoutGrid,
   ListChecks,
@@ -542,9 +543,11 @@ function WorkspaceScope() {
   );
 }
 
-// The games pages are open to a team's Captain and Alternates; the server decides who may read which game.
+// The games and players pages are open to a team's Captain and Alternates; the server decides what they may read.
 const teamGames = (pathname: string) =>
-  pathname === "/games" || pathname.startsWith("/games/");
+  pathname === "/games" ||
+  pathname === "/players" ||
+  pathname.startsWith("/games/");
 
 const overview = {
   to: "/dashboard",
@@ -565,6 +568,7 @@ const profile = {
   icon: CircleUser,
 } as const;
 const games = { to: "/games", label: "Games", icon: Trophy } as const;
+const players = { to: "/players", label: "Players", icon: IdCard } as const;
 const groups = [
   [overview, sessions, people],
   [
@@ -580,6 +584,7 @@ const groups = [
 type Destination =
   | (typeof groups)[number][number]
   | typeof games
+  | typeof players
   | typeof scan
   | typeof apps
   | typeof profile;
@@ -675,7 +680,7 @@ function DashboardShell({
     server?.scheduler
       ? [[sessions]]
       : teamsOn.isSuccess
-        ? [groups[0], groups[1], [games], groups[2]]
+        ? [groups[0], groups[1], [games, players], groups[2]]
         : groups;
   const queryClient = useQueryClient();
   const search = useSearch({ strict: false });

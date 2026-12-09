@@ -1,0 +1,460 @@
+import { type Candidate, suggest } from "../../core/links";
+import type { LeagueRoster } from "../ranks";
+
+type Sql = Pick<SqlStorage, "exec">;
+
+/**
+ * Why a league player may be a person (design 6.2): `name` (a similar name), `number` (the same roster
+ * number), `role` (holds one of the team's roles), `last-season` (the same league player was linked last season).
+ */
+export type Evidence = "name" | "number" | "role" | "last-season";
+
+/** Strong (design 11.6): two of number, name and role, or last season alone. Only a strong match is in Confirm N. */
+export function isStrongMatch(evidence: readonly string[]): boolean {
+  if (evidence.includes("last-season")) return true;
+  return (
+    (["name", "number", "role"] as const).filter((e) => evidence.includes(e))
+      .length >= 2
+  );
+}
+
+/** A name match counts as evidence from this similarity on; a claim confirms at once from it too (6.2). */
+export const NAME_EVIDENCE = 0.6;
+/** Below this, a name is not a candidate unless the role and the number both agree. */
+const NAME_CANDIDATE = 0.5;
+const ROLE_AND_NUMBER_NAME = 0.3;
+/** Name-only matches of a name more than one person or league player has. */
+const COMMON_CAP = 0.6;
+
+const NICKNAMES: Record<string, string> = {
+  mike: "michael",
+  mikey: "michael",
+  mick: "michael",
+  alex: "alexander",
+  al: "alexander",
+  bob: "robert",
+  bobby: "robert",
+  rob: "robert",
+  robbie: "robert",
+  bill: "william",
+  billy: "william",
+  will: "william",
+  liam: "william",
+  jim: "james",
+  jimmy: "james",
+  jamie: "james",
+  tom: "thomas",
+  tommy: "thomas",
+  dave: "david",
+  dan: "daniel",
+  danny: "daniel",
+  chris: "christopher",
+  matt: "matthew",
+  nick: "nicholas",
+  steve: "steven",
+  stephen: "steven",
+  joe: "joseph",
+  joey: "joseph",
+  tony: "anthony",
+  ben: "benjamin",
+  benny: "benjamin",
+  sam: "samuel",
+  jake: "jacob",
+  kate: "katherine",
+  katie: "katherine",
+  kathy: "katherine",
+  liz: "elizabeth",
+  beth: "elizabeth",
+  jen: "jennifer",
+  jenny: "jennifer",
+  andy: "andrew",
+  drew: "andrew",
+  greg: "gregory",
+  jeff: "jeffrey",
+  ken: "kenneth",
+  larry: "lawrence",
+  pat: "patrick",
+  rick: "richard",
+  rich: "richard",
+  dick: "richard",
+  ted: "edward",
+  ed: "edward",
+  eddie: "edward",
+  tim: "timothy",
+  zach: "zachary",
+};
+const SUFFIXES = new Set(["jr", "sr", "ii", "iii", "iv"]);
+
+/** Lower case, no accents or punctuation, no "Jr", the first name through the nickname table. */
+export function normalizeName(name: string): string {
+  const words = name
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, "")
+    .replace(/-/g, " ")
+    .split(/\s+/)
+    .filter((word) => word && !SUFFIXES.has(word));
+  if (words[0]) words[0] = NICKNAMES[words[0]] ?? words[0];
+  return words.join(" ");
+}
+
+function bigrams(text: string) {
+  const compact = text.replace(/\s/g, "");
+  const grams = new Map<string, number>();
+  for (let at = 0; at < compact.length - 1; at++) {
+    const gram = compact.slice(at, at + 2);
+    grams.set(gram, (grams.get(gram) ?? 0) + 1);
+  }
+  return grams;
+}
+
+/** 0 to 1: equal names 1, an initial and the same last name 0.8, a shared first-name start and the same last name 0.7, otherwise letter-pair overlap. */
+export function nameScore(a: string, b: string): number {
+  const x = normalizeName(a);
+  const y = normalizeName(b);
+  if (!x || !y) return 0;
+  if (x === y) return 1;
+  const xs = x.split(" ");
+  const ys = y.split(" ");
+  const [xFirst = "", xLast = ""] = [xs[0], xs.at(-1)];
+  const [yFirst = "", yLast = ""] = [ys[0], ys.at(-1)];
+  if (xs.length > 1 && ys.length > 1 && xLast === yLast) {
+    if ((xFirst.length === 1 || yFirst.length === 1) && xFirst[0] === yFirst[0])
+      return 0.8;
+    const shared = Math.min(xFirst.length, yFirst.length);
+    if (shared >= 3 && xFirst.slice(0, 3) === yFirst.slice(0, 3)) return 0.7;
+  }
+  const left = bigrams(x);
+  const right = bigrams(y);
+  let both = 0;
+  let total = 0;
+  for (const count of left.values()) total += count;
+  for (const count of right.values()) total += count;
+  for (const [gram, count] of left)
+    both += Math.min(count, right.get(gram) ?? 0);
+  return total ? Math.round(((2 * both) / total) * 100) / 100 : 0;
+}
+
+export type Person = {
+  id: string;
+  /** `people.name`, then the Discord display name. */
+  names: string[];
+  number: string;
+  /** Holds one of the roster team's roles. */
+  role: boolean;
+};
+export type RosterPlayer = { name: string; number: string };
+export type Scored = { confidence: number; evidence: Evidence[] };
+
+const sameNumber = (a: string, b: string) => {
+  const x = a.replace(/^0+(?=\d)/, "").trim();
+  const y = b.replace(/^0+(?=\d)/, "").trim();
+  return x !== "" && x === y;
+};
+
+/**
+ * One person against one league roster row, or null when they are not a candidate. An equal number adds a
+ * little and never decides; a name-only match of a common name is capped at 0.6.
+ */
+export function scoreCandidate(
+  person: Person,
+  player: RosterPlayer,
+  common: boolean,
+): Scored | null {
+  const score = Math.max(
+    0,
+    ...person.names.map((n) => nameScore(n, player.name)),
+  );
+  const number = sameNumber(person.number, player.number);
+  const candidate =
+    score >= NAME_CANDIDATE ||
+    (person.role && number && score >= ROLE_AND_NUMBER_NAME);
+  if (!candidate) return null;
+  const evidence: Evidence[] = [];
+  if (score >= NAME_EVIDENCE) evidence.push("name");
+  if (number) evidence.push("number");
+  if (person.role) evidence.push("role");
+  let confidence = Math.min(
+    1,
+    score + (number ? 0.05 : 0) + (person.role ? 0.1 : 0),
+  );
+  if (common && !person.role) confidence = Math.min(confidence, COMMON_CAP);
+  return { confidence: Math.round(confidence * 100) / 100, evidence };
+}
+
+/** `provider:league:player`, the target of a player-league link. */
+export const playerTarget = (
+  provider: string,
+  league: string,
+  player: string,
+) => `${provider}:${league}:${player}`;
+
+export type CurrentLink = {
+  team_id: string;
+  provider: string;
+  league_ref: string;
+  season_ref: string;
+  league_team_ref: string;
+};
+/** Each team's current league link: the latest confirmed season without a conflict. */
+export function currentLinks(sql: Sql): CurrentLink[] {
+  return sql
+    .exec<CurrentLink>(
+      `SELECT l.team_id, l.provider, l.league_ref, l.season_ref, l.league_team_ref FROM team_league_links l
+       JOIN teams t ON t.id = l.team_id AND t.archived_at IS NULL
+       WHERE l.conflict IS NULL AND l.confirmed_at = (SELECT MAX(m.confirmed_at) FROM team_league_links m WHERE m.team_id = l.team_id AND m.conflict IS NULL)
+       ORDER BY t.name, l.team_id`,
+    )
+    .toArray();
+}
+
+export type RosterRow = {
+  team_id: string;
+  provider: string;
+  league_ref: string;
+  season_ref: string;
+  league_team_ref: string;
+  player_ref: string;
+  roster_number: string;
+  name: string;
+  league_team: string | null;
+};
+/** The rows on the current league rosters of linked teams; a removal held for review still counts (6.2). */
+export function currentRoster(sql: Sql): RosterRow[] {
+  return sql
+    .exec<RosterRow>(
+      `SELECT l.team_id, r.provider, r.league_ref, r.season_ref, r.league_team_ref, r.player_ref, r.roster_number,
+              COALESCE(p.name, '') AS name, lt.name AS league_team
+       FROM team_league_links l
+       JOIN teams t ON t.id = l.team_id AND t.archived_at IS NULL
+       JOIN league_roster r ON r.provider = l.provider AND r.league_ref = l.league_ref AND r.season_ref = l.season_ref AND r.league_team_ref = l.league_team_ref AND r.removed_at IS NULL
+       LEFT JOIN league_players p ON p.provider = r.provider AND p.league_ref = r.league_ref AND p.player_ref = r.player_ref
+       LEFT JOIN league_teams lt ON lt.provider = r.provider AND lt.league_ref = r.league_ref AND lt.season_ref = r.season_ref AND lt.league_team_ref = r.league_team_ref
+       WHERE l.conflict IS NULL AND l.confirmed_at = (SELECT MAX(m.confirmed_at) FROM team_league_links m WHERE m.team_id = l.team_id AND m.conflict IS NULL)
+       ORDER BY t.name, r.roster_number, r.player_ref`,
+    )
+    .toArray();
+}
+
+/** Whether the person's confirmed league player is on the team's current league roster (design 6.4, D17). */
+export function leagueRoster(sql: Sql): LeagueRoster {
+  return (personId, teamId) =>
+    sql
+      .exec(
+        `SELECT 1 FROM player_league_links pl
+         JOIN team_league_links l ON l.team_id = ? AND l.provider = pl.provider AND l.league_ref = pl.league_ref AND l.conflict IS NULL
+           AND l.confirmed_at = (SELECT MAX(m.confirmed_at) FROM team_league_links m WHERE m.team_id = l.team_id AND m.conflict IS NULL)
+         JOIN league_roster r ON r.provider = l.provider AND r.league_ref = l.league_ref AND r.season_ref = l.season_ref AND r.league_team_ref = l.league_team_ref AND r.player_ref = pl.player_ref AND r.removed_at IS NULL
+         WHERE pl.person_id = ? AND pl.conflict IS NULL LIMIT 1`,
+        teamId,
+        personId,
+      )
+      .toArray().length > 0;
+}
+
+export type Membership = {
+  personId: string;
+  /** Holds one of the team's roles: access, the channel, Who's in, rank. */
+  discord: boolean;
+  /** The linked league player is on the team's current league roster: eligibility, rosters, statistics. */
+  league: boolean;
+  /** A `team_players` row (no Discord account). */
+  manual: boolean;
+};
+
+/** Every player of a team with the three flags of design 6.4. `people.team_id` is never used. */
+export function teamMembership(sql: Sql, teamId: string): Membership[] {
+  const roles = sql
+    .exec<{ role_id: string }>(
+      "SELECT role_id FROM team_roles WHERE team_id = ?",
+      teamId,
+    )
+    .toArray()
+    .map((row) => row.role_id);
+  const byId = new Map<string, Membership>();
+  const entry = (personId: string) => {
+    let found = byId.get(personId);
+    if (!found) {
+      found = { personId, discord: false, league: false, manual: false };
+      byId.set(personId, found);
+    }
+    return found;
+  };
+  if (roles.length)
+    for (const row of sql
+      .exec<{ person_id: string; roles: string }>(
+        "SELECT profiles.person_id, profiles.roles FROM profiles JOIN people ON people.id = profiles.person_id WHERE people.merged_into IS NULL",
+      )
+      .toArray())
+      if ((JSON.parse(row.roles) as string[]).some((r) => roles.includes(r)))
+        entry(row.person_id).discord = true;
+  const onRoster = leagueRoster(sql);
+  for (const row of sql
+    .exec<{ person_id: string }>(
+      "SELECT DISTINCT pl.person_id FROM player_league_links pl JOIN people ON people.id = pl.person_id WHERE people.merged_into IS NULL",
+    )
+    .toArray())
+    if (onRoster(row.person_id, teamId)) entry(row.person_id).league = true;
+  for (const row of sql
+    .exec<{ person_id: string }>(
+      "SELECT team_players.person_id FROM team_players JOIN people ON people.id = team_players.person_id WHERE team_players.team_id = ? AND people.merged_into IS NULL",
+      teamId,
+    )
+    .toArray())
+    entry(row.person_id).manual = true;
+  return [...byId.values()];
+}
+
+type Pool = {
+  id: string;
+  name: string;
+  number: string;
+  member: string | null;
+  roles: string | null;
+};
+
+/**
+ * Matching for every unlinked row of the current league rosters (6.2): each person's open suggestions are
+ * replaced by the candidates found now, claims kept. Nothing is confirmed. Returns the suggestions that are
+ * new, for the Is this you? DM.
+ */
+export function refreshPlayerSuggestions(
+  sql: Sql,
+): { personId: string; targetRef: string }[] {
+  const roster = currentRoster(sql);
+  const ignored = new Set(
+    sql
+      .exec<{ subject: string }>(
+        "SELECT subject FROM review_flags WHERE flag = 'ignore'",
+      )
+      .toArray()
+      .map((row) => row.subject),
+  );
+  const linkedPlayers = new Set(
+    sql
+      .exec<{ ref: string }>(
+        "SELECT provider || ':' || league_ref || ':' || player_ref AS ref FROM player_league_links",
+      )
+      .toArray()
+      .map((row) => row.ref),
+  );
+  // A person linked in a league is a candidate for no other player of it.
+  const linkedIn = new Set(
+    sql
+      .exec<{ key: string }>(
+        "SELECT person_id || ':' || provider || ':' || league_ref AS key FROM player_league_links",
+      )
+      .toArray()
+      .map((row) => row.key),
+  );
+  const pool = sql
+    .exec<Pool>(
+      `SELECT people.id, people.name, people.number, members.name AS member, profiles.roles
+       FROM people LEFT JOIN profiles ON profiles.person_id = people.id LEFT JOIN members ON members.id = profiles.discord_id
+       WHERE people.merged_into IS NULL`,
+    )
+    .toArray()
+    .filter((person) => !ignored.has(`person:${person.id}`));
+  const teamRoles = new Map<string, string[]>();
+  for (const row of sql
+    .exec<{ team_id: string; role_id: string }>(
+      "SELECT team_id, role_id FROM team_roles",
+    )
+    .toArray())
+    teamRoles.set(row.team_id, [
+      ...(teamRoles.get(row.team_id) ?? []),
+      row.role_id,
+    ]);
+  const heldRoles = new Map(
+    pool.map((person) => [
+      person.id,
+      person.roles ? (JSON.parse(person.roles) as string[]) : [],
+    ]),
+  );
+  // A name more than one person or league player carries.
+  const counts = new Map<string, number>();
+  const count = (name: string) => {
+    const key = normalizeName(name);
+    if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
+  };
+  for (const person of pool) count(person.name || person.member || "");
+  for (const name of new Set(
+    roster.map((row) => `${row.provider}:${row.player_ref}\u0000${row.name}`),
+  ))
+    count(name.split("\u0000")[1] ?? "");
+  const found = new Map<string, Candidate[]>();
+  for (const row of roster) {
+    const target = playerTarget(row.provider, row.league_ref, row.player_ref);
+    if (linkedPlayers.has(target) || ignored.has(`league:${target}`)) continue;
+    const roles = teamRoles.get(row.team_id) ?? [];
+    const common = (counts.get(normalizeName(row.name)) ?? 0) > 1;
+    for (const person of pool) {
+      if (linkedIn.has(`${person.id}:${row.provider}:${row.league_ref}`))
+        continue;
+      const scored = scoreCandidate(
+        {
+          id: person.id,
+          names: [person.name, person.member ?? ""].filter(Boolean),
+          number: person.number,
+          role: (heldRoles.get(person.id) ?? []).some((r) => roles.includes(r)),
+        },
+        { name: row.name, number: row.roster_number },
+        common,
+      );
+      if (!scored) continue;
+      const list = found.get(person.id) ?? [];
+      // The same league player on two linked teams counts once, with the better reasons.
+      const twin = list.find((c) => c.targetRef === target);
+      if (twin && twin.confidence >= scored.confidence) continue;
+      found.set(person.id, [
+        ...list.filter((c) => c.targetRef !== target),
+        { targetRef: target, ...scored },
+      ]);
+    }
+  }
+  const before = new Map<string, string[]>();
+  const claims = new Map<string, Candidate[]>();
+  for (const row of sql
+    .exec<{
+      subject_id: string;
+      target_ref: string;
+      source: string;
+      confidence: number;
+      evidence: string;
+      dismissed_at: number | null;
+    }>(
+      "SELECT subject_id, target_ref, source, confidence, evidence, dismissed_at FROM link_suggestions WHERE kind = 'player-league'",
+    )
+    .toArray()) {
+    before.set(row.subject_id, [
+      ...(before.get(row.subject_id) ?? []),
+      row.target_ref,
+    ]);
+    if (row.source === "claim" && row.dismissed_at === null)
+      claims.set(row.subject_id, [
+        ...(claims.get(row.subject_id) ?? []),
+        {
+          targetRef: row.target_ref,
+          confidence: row.confidence,
+          evidence: JSON.parse(row.evidence) as string[],
+          source: "claim",
+        },
+      ]);
+  }
+  const added: { personId: string; targetRef: string }[] = [];
+  const live = new Set(pool.map((person) => person.id));
+  for (const personId of new Set([...found.keys(), ...before.keys()])) {
+    if (!live.has(personId)) continue;
+    const fresh = found.get(personId) ?? [];
+    const kept = (claims.get(personId) ?? []).filter(
+      (claim) => !fresh.some((c) => c.targetRef === claim.targetRef),
+    );
+    const had = new Set(before.get(personId));
+    suggest(sql, "player-league", personId, [...fresh, ...kept]);
+    for (const candidate of fresh)
+      if (!had.has(candidate.targetRef))
+        added.push({ personId, targetRef: candidate.targetRef });
+  }
+  return added;
+}

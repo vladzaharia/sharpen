@@ -10,6 +10,14 @@ import type { Actor } from "../settings";
 import { DM_ID, refusalRows } from "./dm";
 import { GAME_HANDLERS, nextGame } from "./game-discord";
 import {
+  dmClaim,
+  dmNotMe,
+  meAskAccess,
+  meClaim,
+  meLink,
+  meNotMe,
+} from "./players-discord";
+import {
   dmRanks,
   dmRanksSubmit,
   meRanks,
@@ -65,11 +73,17 @@ export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   ranks: meRanks,
   "ranks-submit": meRanksSubmit,
   team: pickTeam,
+  claim: meClaim,
+  "not-me": meNotMe,
+  link: meLink,
+  "ask-access": meAskAccess,
 };
 /** Direct-message handlers, by the action at the end of `tm:dm:<guildId>:<subject>:<action>`. */
 export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
   ranks: dmRanks,
   "ranks-submit": dmRanksSubmit,
+  claim: dmClaim,
+  "not-me": dmNotMe,
 };
 
 export function parseTeamId(customId: string): TeamTarget | null {

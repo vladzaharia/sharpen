@@ -184,6 +184,12 @@ import {
   withdrawMisfitOffers,
 } from "./team/offer-store";
 import { teamPage, writeRank } from "./team/page";
+import {
+  applyPlayerAction,
+  isPlayerAction,
+  type PlayerFilter,
+  playersView,
+} from "./team/players";
 import { personOf, readRanking, saveRanking } from "./team/positions";
 import { turnOnCounts } from "./team/posts";
 import { effectiveRank } from "./team/ranks";
@@ -738,6 +744,10 @@ export class Workshop extends DurableObject<Env> {
     seedRules(this.ctx.storage);
     return disciplineView(this.ctx.storage.sql, who, teamId);
   }
+  /** The Players page; null for anyone but managers and C/A (design 11.6). */
+  async teamPlayers(actor: Actor, filter: PlayerFilter) {
+    return playersView(this.ctx.storage.sql, this.teamGamesWho(actor), filter);
+  }
   /** One team's members, ranks and history; null for a team that is missing and for anyone but its C/A and managers. */
   async teamPage(actor: Actor, teamId: string) {
     const off = this.teamOff();
@@ -902,6 +912,9 @@ export class Workshop extends DurableObject<Env> {
           },
           payload,
         );
+      } else if (isPlayerAction(action)) {
+        seedRules(this.ctx.storage);
+        extra = applyPlayerAction({ sql, who, now }, payload);
       } else throw new InputError("Unknown action.");
       return { saved: true, ...extra };
     });

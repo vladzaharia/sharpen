@@ -3,6 +3,7 @@ import type { Module } from "../core/module";
 import { routeTeam, teamBroken, teamOwns, teamState } from "./discord";
 import { leagueJobResponse, leagueWake, runLeagueJobs } from "./league/jobs";
 import { offerTick, offerWakes } from "./offer-store";
+import { matchTick } from "./players-discord";
 import { gameCard, nextPlanning, planGamePosts } from "./posts";
 import { teamProfileSection } from "./profile";
 import { seedRules } from "./rules/store";
@@ -48,6 +49,9 @@ export const teamModule: Module = {
     await runModuleStep(core.storage, "team", "tick:league", () =>
       runLeagueJobs(core),
     );
+    await runModuleStep(core.storage, "team", "tick:match", async () => {
+      matchTick(core);
+    });
     await runModuleStep(core.storage, "team", "tick:offers", async () => {
       offerTick(core.storage);
     });

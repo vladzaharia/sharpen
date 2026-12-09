@@ -1,0 +1,353 @@
+import { enqueueNotice } from "../core/delivery";
+import { runMutation } from "../core/ledger";
+import { leagueRef } from "../core/links";
+import type { Core } from "../core/module";
+import { escapeMarkdown, richMessage } from "../discord-layout";
+import { profileMessage } from "../discord-profiles";
+import { privateReply } from "../discord-ui";
+import { textEmoji } from "../emojis";
+import { InputError } from "../errors";
+import { Profiles } from "../profiles";
+import type { Message, MessageRows } from "../protocol";
+import type { Settings } from "../settings";
+import type { TeamContext } from "./discord";
+import { dmRows, refusalRows } from "./dm";
+import { nextGame } from "./game-discord";
+import { refreshPlayerSuggestions } from "./league/matching";
+import { claimPlayer, dismissClaim } from "./players";
+import {
+  fromServerSubject,
+  jersey,
+  leagueButton,
+  logo,
+  noAccessTeams,
+  openSuggestions,
+  playerLines,
+  rosterRow,
+  teamOf,
+} from "./players-card";
+import { personOf, readRanking } from "./positions";
+import { positionsButton, positionsLine, teamProfileSection } from "./profile";
+import { effectiveRank } from "./ranks";
+
+type Sql = Pick<SqlStorage, "exec">;
+
+/** Is this you? (design 12): sent once, when a player suggestion first appears. */
+export function isThisYouMessage(
+  sql: Sql,
+  guildId: string,
+  target: string,
+): Message | null {
+  const row = rosterRow(sql, target);
+  if (!row) return null;
+  const id = (action: string) => `tm:dm:${guildId}:${target}:${action}`;
+  return richMessage(
+    `${textEmoji("link_suggested")} Is this you?`,
+    playerLines(sql, row),
+    [
+      {
+        type: 1,
+        components: [
+          { type: 2, style: 1, label: "That's Me", custom_id: id("claim") },
+          { type: 2, style: 2, label: "Not Me", custom_id: id("not-me") },
+          ...leagueButton(row),
+        ],
+      },
+    ] as MessageRows,
+  );
+}
+
+/**
+ * The tick's matching step: suggestions are refreshed from the current rosters, and a member with a Discord
+ * account gets Is this you? once for the first suggestion that appears for them. One transaction.
+ */
+export function matchTick(core: Core) {
+  const { storage } = core;
+  const guildId = storage.kv.get<string>("guild-id");
+  storage.transactionSync(() => {
+    const added = refreshPlayerSuggestions(storage.sql);
+    if (!guildId) return;
+    const asked = new Set<string>();
+    for (const { personId, targetRef } of added) {
+      if (asked.has(personId)) continue;
+      const discordId = storage.sql
+        .exec<{ discord_id: string }>(
+          "SELECT discord_id FROM profiles WHERE person_id = ?",
+          personId,
+        )
+        .toArray()[0]?.discord_id;
+      if (!discordId) continue;
+      const marker = `link-asked:${targetRef}:${discordId}`;
+      if (storage.kv.get(marker) !== undefined) continue;
+      const message = isThisYouMessage(storage.sql, guildId, targetRef);
+      if (!message) continue;
+      asked.add(personId);
+      storage.kv.put(marker, Date.now());
+      enqueueNotice(storage, {
+        id: `link:${targetRef}:${discordId}`,
+        userId: discordId,
+        module: "team",
+        message,
+      });
+    }
+  });
+}
+
+type Reply = { type: number; data: Message };
+
+/** After That's Me: the team, the link and the positions, with the next game when there is one. */
+function welcome(context: TeamContext, personId: string, target: string) {
+  const sql = context.core.storage.sql;
+  const row = rosterRow(sql, target);
+  const team = row ? teamOf(sql, row.team_id) : undefined;
+  const next = team ? nextGame(sql, team.id, context.actor) : undefined;
+  const guildId = context.i.data?.custom_id?.split(":")[2] ?? "";
+  return richMessage(
+    team ? `${logo(team)} ${escapeMarkdown(team.name)}` : "Linked",
+    [
+      `${textEmoji("link_linked")} Linked as ${jersey(row?.roster_number ?? "", row?.name ?? "")}`,
+      positionsLine(readRanking(sql, personId)?.ranking ?? null),
+      ...(next ? next.lines.slice(0, 1) : []),
+    ],
+    [
+      {
+        type: 1,
+        components: [positionsButton(`tm:dm:${guildId}:-:ranks`)],
+      },
+      ...dmRows(),
+    ] as MessageRows,
+  );
+}
+
+/** The card a server claim or Not Me leaves: the profile again, with the link line updated. */
+function profileAgain(context: TeamContext, personId: string): Reply {
+  const { core, i, actor, access } = context;
+  return {
+    type: 7,
+    data: profileMessage(
+      new Profiles(core.storage.sql).read(actor.id),
+      "",
+      i.guild_id,
+      access.sharpener,
+      teamProfileSection(core, personId),
+    ),
+  };
+}
+
+function claim(context: TeamContext, target: string): Reply {
+  const { core, i, actor, dm } = context;
+  const sql = core.storage.sql;
+  // A redelivered interaction replays its first reply and writes nothing more.
+  return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
+    const personId = personOf(sql, actor.id);
+    if (!personId) throw new InputError("Profile not found.");
+    const result = claimPlayer(
+      sql,
+      personId,
+      target,
+      actor,
+      Math.floor(Date.now() / 1000),
+    );
+    if (result === "taken")
+      return {
+        type: dm ? 7 : 4,
+        data: dm
+          ? richMessage("Linked to someone else", [], dmRows())
+          : privateReply("Linked to someone else", refusalRows(false)).data,
+      } as Reply;
+    if (result === "claimed") {
+      const row = rosterRow(sql, target);
+      const lines = row
+        ? [
+            `${logo(teamOf(sql, row.team_id))} ${escapeMarkdown(row.league_team ?? "")} roster · ${jersey(row.roster_number, row.name)}`,
+          ]
+        : [];
+      if (dm)
+        return {
+          type: 7,
+          data: richMessage(
+            `${textEmoji("link_suggested")} Waiting for your Captain`,
+            lines,
+            dmRows(),
+          ),
+        };
+      return profileAgain(context, personId);
+    }
+    if (dm) return { type: 7, data: welcome(context, personId, target) };
+    return profileAgain(context, personId);
+  });
+}
+
+function notMe(context: TeamContext, target: string): Reply {
+  const { core, i, actor, dm } = context;
+  const sql = core.storage.sql;
+  return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
+    const personId = personOf(sql, actor.id);
+    if (!personId) throw new InputError("Profile not found.");
+    dismissClaim(sql, personId, target, actor.id);
+    if (dm)
+      return {
+        type: 7,
+        data: richMessage(
+          `${textEmoji("link_unlinked")} Not linked`,
+          [],
+          dmRows(),
+        ),
+      };
+    return profileAgain(context, personId);
+  });
+}
+
+const dmTarget = (context: TeamContext) => {
+  const target = context.target.subject;
+  leagueRef("player-league", target);
+  return target;
+};
+/** `tm:dm:<guild>:<provider:league:player>:claim` and `:not-me`, from Is this you?. */
+export const dmClaim = (context: TeamContext) =>
+  claim(context, dmTarget(context));
+export const dmNotMe = (context: TeamContext) =>
+  notMe(context, dmTarget(context));
+
+/** The league player of a server control: the subject, or the value picked in Which one are you?. */
+function meTarget(context: TeamContext) {
+  const [picked] =
+    (context.i.data as { values?: string[] } | undefined)?.values ?? [];
+  const target =
+    context.target.subject === "-"
+      ? (picked ?? "")
+      : fromServerSubject(context.target.subject);
+  leagueRef("player-league", target);
+  return target;
+}
+export const meClaim = (context: TeamContext) =>
+  claim(context, meTarget(context));
+export const meNotMe = (context: TeamContext) =>
+  notMe(context, meTarget(context));
+
+/** Is This Me?: Which one are you?, a pick among the member's open suggestions, in place. */
+export function meLink(context: TeamContext): Reply {
+  const sql = context.core.storage.sql;
+  const personId = personOf(sql, context.actor.id);
+  const targets = personId ? openSuggestions(sql, personId) : [];
+  if (!targets.length)
+    return {
+      type: 7,
+      data: richMessage("No league players to choose", [], refusalRows(false)),
+    };
+  const rows = targets.flatMap((target) => {
+    const row = rosterRow(sql, target);
+    return row ? [{ target, row }] : [];
+  });
+  return {
+    type: 7,
+    data: richMessage(
+      "Which one are you?",
+      rows.map(
+        ({ row }) =>
+          `${logo(teamOf(sql, row.team_id))} ${escapeMarkdown(row.league_team ?? "")} roster · ${jersey(row.roster_number, row.name)}`,
+      ),
+      [
+        {
+          type: 1,
+          components: [
+            {
+              type: 3,
+              custom_id: "tm:me:-:claim",
+              placeholder: "Pick yourself",
+              options: rows.slice(0, 25).map(({ target, row }) => ({
+                label: [
+                  row.name,
+                  row.roster_number ? `#${row.roster_number}` : "",
+                  row.league_team ?? "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
+                  .slice(0, 100),
+                value: target,
+              })),
+            },
+          ],
+        },
+        ...refusalRows(false),
+      ] as MessageRows,
+    ),
+  };
+}
+
+const ASK_EVERY = 7 * 24 * 60 * 60 * 1000;
+
+/** Ask for Access (D17): each Captain and Alternate of the team hears once per 7 days per member. */
+export function meAskAccess(context: TeamContext): Reply {
+  const { core, actor } = context;
+  const { storage } = core;
+  const sql = storage.sql;
+  const personId = personOf(sql, actor.id);
+  const teamId = context.target.subject;
+  const match = personId
+    ? noAccessTeams(sql, personId).find((t) => t.team.id === teamId)
+    : undefined;
+  if (!personId || !match)
+    throw new InputError("This control is no longer available.");
+  const marker = `access-asked:${teamId}:${actor.id}`;
+  const last = storage.kv.get<number>(marker);
+  const done = () => ({
+    type: 7,
+    data: richMessage(
+      `${textEmoji("link_suggested")} Access asked`,
+      [`${logo(match.team)} ${escapeMarkdown(match.team.name)}`],
+      refusalRows(false),
+    ),
+  });
+  if (last !== undefined && Date.now() - last < ASK_EVERY) return done();
+  const settings = storage.kv.get<Partial<Settings>>("settings") ?? {};
+  const rankRoles = {
+    captainRoleId: settings.captainRoleId ?? "",
+    alternateRoleId: settings.alternateRoleId ?? "",
+  };
+  const leads = sql
+    .exec<{ person_id: string; discord_id: string }>(
+      "SELECT person_id, discord_id FROM profiles",
+    )
+    .toArray()
+    .filter((p) => {
+      const rank = effectiveRank(sql, rankRoles, p.person_id, teamId);
+      return rank === "captain" || rank === "alternate";
+    });
+  const name =
+    sql
+      .exec<{ name: string }>("SELECT name FROM people WHERE id = ?", personId)
+      .toArray()[0]?.name || actor.name;
+  const position = positionsLine(readRanking(sql, personId)?.ranking ?? null);
+  const at = Date.now();
+  storage.transactionSync(() => {
+    storage.kv.put(marker, at);
+    for (const lead of leads)
+      enqueueNotice(storage, {
+        id: `access:${teamId}:${actor.id}:${lead.discord_id}:${at}`,
+        userId: lead.discord_id,
+        module: "team",
+        message: richMessage(
+          `${textEmoji("link_suggested")} ${escapeMarkdown(name)} asks for access`,
+          [
+            `${logo(match.team)} On the ${escapeMarkdown(match.team.name)} roster · ${jersey(match.row.roster_number, match.row.name)}`,
+            position,
+          ],
+          [
+            {
+              type: 1,
+              components: [
+                {
+                  type: 2,
+                  style: 5,
+                  label: "Open in Discord",
+                  url: `https://discord.com/users/${actor.id}`,
+                },
+              ],
+            },
+          ] as MessageRows,
+        ),
+      });
+  });
+  return done();
+}
