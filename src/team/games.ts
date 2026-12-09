@@ -2,7 +2,7 @@ import type { Access } from "../core/access";
 import { postDelivery } from "../core/post-state";
 import { InputError } from "../errors";
 import { requestReconfirm } from "./availability";
-import { recountGame } from "./discipline";
+import { recountGame, recountTeamPeople } from "./discipline";
 import { forgetUnsent, queueCancelled, queueMoved } from "./nudges";
 import { withdrawGameOffers } from "./offer-store";
 import { cardOpensAt } from "./posts";
@@ -619,7 +619,10 @@ export function deleteGame(sql: Sql, who: Who, id: string) {
       sql.exec(`DELETE FROM ${table} WHERE game_id = ?`, id);
   sql.exec("DELETE FROM game_changes WHERE game_id = ?", id);
   sql.exec("DELETE FROM games WHERE id = ?", id);
-  withdrawGameOffers(sql, id, Math.floor(Date.now() / 1000));
+  const now = Math.floor(Date.now() / 1000);
+  withdrawGameOffers(sql, id, now);
+  if (tableExists(sql, "suspensions"))
+    recountTeamPeople(sql, game.team_id, now);
 }
 
 /**
@@ -660,8 +663,9 @@ export function removeTeamGames(sql: Sql, teamId: string) {
     teamId,
   );
   sql.exec("DELETE FROM games WHERE team_id = ?", teamId);
-  for (const id of ids)
-    withdrawGameOffers(sql, id, Math.floor(Date.now() / 1000));
+  const now = Math.floor(Date.now() / 1000);
+  for (const id of ids) withdrawGameOffers(sql, id, now);
+  if (tableExists(sql, "suspensions")) recountTeamPeople(sql, teamId, now);
   sql.exec("DELETE FROM team_game_settings WHERE team_id = ?", teamId);
 }
 

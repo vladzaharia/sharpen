@@ -1,6 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import type { Core } from "../../core/module";
 import { InputError } from "../../errors";
+import { recountGame, recountOnce } from "../discipline";
 import { type GameRow, onChanged, type Who } from "../games";
 import { withdrawGameOffers } from "../offer-store";
 import { moveRoster } from "../roster";
@@ -961,6 +962,8 @@ function addLeagueGame(
     ...keys.map((key) => row[key] ?? null),
   );
   run.result.inserted.push(id);
+  // A game that arrives already played counts for a suspension (18.6).
+  if (league.status !== "scheduled") recountGame(run.sql, id, run.now);
   if (candidates.length)
     review(
       run,
@@ -1235,53 +1238,55 @@ export function applyBatch(
   batch: SyncBatch,
   now: number,
 ): ApplyResult {
-  return core.storage.transactionSync(() => {
-    const result: ApplyResult = {
-      applied: true,
-      inserted: [],
-      changed: [],
-      adopted: [],
-      held: [],
-      warnings: [],
-    };
-    const sql = core.storage.sql;
-    if (job.id) {
-      const state = sql
-        .exec<{ state: string }>(
-          "SELECT state FROM league_jobs WHERE id = ?",
-          job.id,
-        )
-        .toArray()[0]?.state;
-      if (state === "done") return { ...result, applied: false };
-    }
-    const run: Run = {
-      sql,
-      provider: job.provider,
-      league: job.leagueRef,
-      now,
-      result,
-      upload: job.kind === "upload",
-    };
-    // A probe asks for later seasons: it never counts misses for, or widens, the season it was planned from.
-    const season =
-      job.kind === "season-probe"
-        ? ""
-        : batch.coverage.season || job.seasonRef || "";
-    if (batch.logo && "hash" in batch.logo)
-      core.storage.kv.put(
-        `league-logo-mime:${batch.logo.hash}`,
-        batch.logo.mime,
-      );
-    applySeasons(run, batch, season);
-    applyPreview(run, batch, job, season);
-    applyRoster(run, batch, season);
-    applyGames(run, batch, season);
-    countMisses(run, batch, season);
-    if (season) seasonSpan(run, season);
-    if (job.kind === "season-probe") probeSpan(run, batch);
-    finish(run, job, batch, season);
-    return result;
-  });
+  return core.storage.transactionSync(() =>
+    recountOnce(core.storage.sql, now, () => {
+      const result: ApplyResult = {
+        applied: true,
+        inserted: [],
+        changed: [],
+        adopted: [],
+        held: [],
+        warnings: [],
+      };
+      const sql = core.storage.sql;
+      if (job.id) {
+        const state = sql
+          .exec<{ state: string }>(
+            "SELECT state FROM league_jobs WHERE id = ?",
+            job.id,
+          )
+          .toArray()[0]?.state;
+        if (state === "done") return { ...result, applied: false };
+      }
+      const run: Run = {
+        sql,
+        provider: job.provider,
+        league: job.leagueRef,
+        now,
+        result,
+        upload: job.kind === "upload",
+      };
+      // A probe asks for later seasons: it never counts misses for, or widens, the season it was planned from.
+      const season =
+        job.kind === "season-probe"
+          ? ""
+          : batch.coverage.season || job.seasonRef || "";
+      if (batch.logo && "hash" in batch.logo)
+        core.storage.kv.put(
+          `league-logo-mime:${batch.logo.hash}`,
+          batch.logo.mime,
+        );
+      applySeasons(run, batch, season);
+      applyPreview(run, batch, job, season);
+      applyRoster(run, batch, season);
+      applyGames(run, batch, season);
+      countMisses(run, batch, season);
+      if (season) seasonSpan(run, season);
+      if (job.kind === "season-probe") probeSpan(run, batch);
+      finish(run, job, batch, season);
+      return result;
+    }),
+  );
 }
 
 // Decisions (Use league, Keep mine and their per-kind names).

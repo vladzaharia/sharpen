@@ -321,6 +321,27 @@ describe("apply steps", () => {
     });
   });
 
+  it("counts a game that arrives already played for a suspended player", async () => {
+    await inServer(({ sql, blue, apply, link, start, games }) => {
+      link(blue, OURS);
+      start();
+      sql.exec("INSERT INTO people (id, name) VALUES ('p1', 'Skater')");
+      sql.exec(
+        "INSERT INTO suspensions (id, person_id, team_id, source, state, on_date, games, entered_by, created_at) VALUES ('s1', 'p1', ?, 'entered', 'active', '2026-12-01', 1, 'm', 0)",
+        blue,
+      );
+      apply(teamBatch([{ ref: "880001", date: "Jan 3, 2027", score: [3, 2] }]));
+      const [first] = games(blue);
+      expect(
+        sql
+          .exec("SELECT person_id, game_id, state FROM suspension_games")
+          .toArray(),
+      ).toEqual([
+        { person_id: "p1", game_id: first?.id, state: "league-decides" },
+      ]);
+    });
+  });
+
   it("changes nothing when the same batch arrives twice", async () => {
     await inServer(({ sql, blue, apply, link, start, games }) => {
       link(blue, OURS);

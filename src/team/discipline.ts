@@ -1285,12 +1285,49 @@ export function recountPerson(sql: Sql, personId: string, now: number) {
   logRecount(changed);
 }
 
+/** The origin teams whose recount waits for the end of a batch of game writes; null outside one. */
+let deferred: Set<string> | null = null;
+
+/** Runs a batch of game writes, then recounts each affected team once, in the caller's transaction (18.6). */
+export function recountOnce<T>(sql: Sql, now: number, write: () => T): T {
+  if (deferred) return write();
+  const teams = new Set<string>();
+  deferred = teams;
+  let result: T;
+  try {
+    result = write();
+  } finally {
+    deferred = null;
+  }
+  for (const teamId of teams) recountTeamPeople(sql, teamId, now);
+  return result;
+}
+
+/** Recounts everyone a team's games can count for: suspended on it, or holding a row for one of its games. */
+export function recountTeamPeople(sql: Sql, teamId: string, now: number) {
+  let changed = 0;
+  for (const { person_id } of sql
+    .exec<{ person_id: string }>(
+      `SELECT person_id FROM suspensions WHERE team_id = ? AND state IN ('active','lifted')
+       UNION SELECT suspension_games.person_id FROM suspension_games JOIN games ON games.id = suspension_games.game_id WHERE games.team_id = ?`,
+      teamId,
+      teamId,
+    )
+    .toArray())
+    changed += recountTeam(sql, person_id, teamId, now);
+  logRecount(changed);
+}
+
 /** Recounts the people a game can count for: suspended on its team, or already holding a row for it. */
 export function recountGame(sql: Sql, gameId: string, now: number) {
   const game = sql
     .exec<{ team_id: string }>("SELECT team_id FROM games WHERE id = ?", gameId)
     .toArray()[0];
   if (!game) return;
+  if (deferred) {
+    deferred.add(game.team_id);
+    return;
+  }
   const people = sql
     .exec<{ person_id: string }>(
       `SELECT person_id FROM suspensions WHERE team_id = ? AND state IN ('active','lifted')

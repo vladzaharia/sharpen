@@ -9,12 +9,20 @@ import {
   leagueLinkConfirmed,
   onSuspensionChanged,
   type RecountInput,
+  recountGame,
+  recountOnce,
   recountPerson,
   recountServed,
   type SuspensionChange,
 } from "../src/team/discipline";
 import { applyGamedayOp } from "../src/team/gameday";
-import { onChanged, type Who } from "../src/team/games";
+import { linkAccount, unlinkAccount } from "../src/team/merge";
+import {
+  deleteGame,
+  onChanged,
+  removeTeamGames,
+  type Who,
+} from "../src/team/games";
 import type { FeedStatus, LeagueFeed } from "../src/team/league/feed";
 import {
   type LeaguePort,
@@ -30,7 +38,7 @@ import { KHL_2026_09_15 } from "../src/team/rules/seed/khl-2026-09-15";
 import { seedRules } from "../src/team/rules/store";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { seasonTick } from "../src/team/season";
-import { guildId, namespace, workshop } from "./helpers";
+import { guildId, namespace, turnTeamsOff, workshop } from "./helpers";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -815,6 +823,63 @@ describe("served counting in the Workshop", () => {
       expect(brief(sql)).toEqual(["p1 g4 served"]);
     }));
 
+  it("an account merge and Unlink recount both people", () =>
+    inServer(({ sql, blue }) => {
+      addGame(sql, blue, "g1", 2, { confirmed: true });
+      addGame(sql, blue, "g2", 3, { confirmed: true });
+      sql.exec("INSERT INTO people (id, name) VALUES ('px', 'Placeholder')");
+      // A placeholder holds the suspension, as when a league row waits for its player.
+      enter(sql, blue, "p2", 1, 1);
+      sql.exec("UPDATE suspensions SET person_id = 'px'");
+      sql.exec("DELETE FROM suspension_games");
+      recountPerson(sql, "px", NOW);
+      expect(brief(sql)).toEqual(["px g1 served"]);
+      sql.exec(
+        "INSERT INTO attendance (game_id, person_id, status, source, recorded_by, recorded_at) VALUES ('g1', 'p1', 'here', 'roll-call', 'p1', 1)",
+      );
+      const choices = {
+        name: "account",
+        number: "account",
+        team: "account",
+      } as const;
+      const account = "100000000000000401";
+      linkAccount(sql, account, "px", choices, "m", NOW);
+      expect(brief(sql)).toEqual(["px g1 not-served", "px g2 served"]);
+      unlinkAccount(sql, account, "m", NOW);
+      expect(brief(sql)).toEqual(["px g1 served"]);
+    }));
+
+  it("deleting a game recounts: the next game takes its place", () =>
+    inServer(({ sql, blue }) => {
+      for (const [id, n] of [
+        ["g1", 2],
+        ["g2", 3],
+        ["g3", 4],
+      ] as const)
+        addGame(sql, blue, id, n, { confirmed: true, source: "manual" });
+      enter(sql, blue, "p1", 1, 1);
+      expect(brief(sql)).toEqual(["p1 g1 served"]);
+      deleteGame(sql, manager, "g1");
+      expect(brief(sql)).toEqual(["p1 g2 served"]);
+      sql.exec("UPDATE games SET status = 'cancelled' WHERE id = 'g3'");
+      removeTeamGames(sql, blue);
+      expect(brief(sql)).toEqual([]);
+    }));
+
+  it("a batch of game writes recounts once, at its end", () =>
+    inServer(({ sql, blue }) => {
+      addGame(sql, blue, "g1", 2, { confirmed: true });
+      addGame(sql, blue, "g2", 3, { confirmed: true });
+      enter(sql, blue, "p1", 1, 1);
+      sql.exec("UPDATE games SET status = 'cancelled' WHERE id = 'g1'");
+      recountOnce(sql, NOW, () => {
+        recountGame(sql, "g1", NOW);
+        recountGame(sql, "g2", NOW);
+        expect(brief(sql)).toEqual(["p1 g1 served"]);
+      });
+      expect(brief(sql)).toEqual(["p1 g2 served"]);
+    }));
+
   it("a season archive recounts: what is still owed carries to the next season", () =>
     inServer(({ sql, storage, blue }) => {
       for (const [season, started] of [
@@ -1152,8 +1217,7 @@ describe("Teams off", () => {
     await workshop().bootstrap(guildId);
     await runInDurableObject(workshop(), (_, state) => {
       const sql = state.storage.sql;
-      const stored = state.storage.kv.get<object>("settings") ?? {};
-      state.storage.kv.put("settings", { ...stored, team: { state: "off" } });
+      turnTeamsOff(state.storage);
       sql.exec("INSERT OR IGNORE INTO teams (id, name) VALUES ('t9', 'Owls')");
       sql.exec(
         "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES ('t9', 'khl', '9941', '2143', '11260', 'm', 0)",
