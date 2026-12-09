@@ -18,6 +18,7 @@ import {
 import { teamModule } from "../src/team/module";
 import { lineupNoticeId, noticeReady } from "../src/team/nudges";
 import { saveRanking } from "../src/team/positions";
+import { importPositions } from "../src/team/positions-import";
 import { cardPostId } from "../src/team/posts";
 import { publishedSpot, readRoster } from "../src/team/roster";
 import { saveGameSettings } from "../src/team/settings";
@@ -808,5 +809,114 @@ describe("lineup publish", () => {
     const spot = await slotOf(g, ids[0] as string);
     expect(await dm(ids[0] as string)).toContain(`Line ${spot?.[1]} · `);
     expect(await dm(ids[10] as string)).toContain("starting goalie");
+  });
+});
+
+describe("positions import and lineups", () => {
+  const importAs = (names: string[], c: string, w: string) =>
+    inServer((sql) => {
+      sql.exec("UPDATE position_ranks SET source = 'import'");
+      return importPositions(
+        sql,
+        `Name,Center,Wing,Defense,Goalie\n${names.map((n) => `${n},${c},${w},No,No`).join("\n")}`,
+        "mgr",
+        false,
+      );
+    });
+
+  it("an import rebuilds an open draft", async () => {
+    await seed();
+    const g = await game();
+    const ids = await players(g, ...full);
+    await open(g);
+    const before = (await roster(g))?.revision ?? 0;
+    const moved = ids[10] as string;
+    const name = await inServer(
+      (sql) =>
+        sql
+          .exec<{ name: string }>("SELECT name FROM people WHERE id = ?", moved)
+          .one().name,
+    );
+    const done = await importAs([name], "1", "2");
+    expect(done.imported).toBe(1);
+    expect((await roster(g))?.revision).toBeGreaterThan(before);
+    expect(await slotOf(g, moved)).not.toBe("G1");
+  });
+
+  it("a staged publish clears the positions note and keeps other review notes", async () => {
+    await seed();
+    const g = await game();
+    const ids = await players(g, ...full);
+    await open(g);
+    await publish(g);
+    await reply(g, ids[0] as string, "out");
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE rosters SET needs_review = ? WHERE game_id = ?",
+        JSON.stringify(["Pat Lee: positions changed", "Someone: Out"]),
+        g,
+      ),
+    );
+    const staged = (await roster(g))?.revision;
+    await publish(g, "update");
+    const after = await roster(g);
+    expect(after?.publishedRevision).toBe(staged);
+    expect(after?.needsReview).toEqual(["Someone: Out"]);
+  });
+
+  it("a published lineup asks to be looked at, and publishing clears it", async () => {
+    await seed();
+    const g = await game();
+    const ids = await players(g, ...full);
+    await open(g);
+    await publish(g);
+    const published = await roster(g);
+    expect(published?.state).toBe("published");
+    const name = await inServer(
+      (sql) =>
+        sql
+          .exec<{ name: string }>(
+            "SELECT name FROM people WHERE id = ?",
+            ids[0],
+          )
+          .one().name,
+    );
+    await importAs([name], "2", "1");
+    const after = await roster(g);
+    expect(after?.needsReview).toEqual([`${name}: positions changed`]);
+    expect(after?.revision).toBe(published?.revision);
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE rosters SET needs_review = ? WHERE game_id = ?",
+        JSON.stringify([...(after?.needsReview ?? []), "Someone: Out"]),
+        g,
+      ),
+    );
+    await publish(g, "update");
+    const cleared = await roster(g);
+    expect(cleared?.needsReview).toEqual(["Someone: Out"]);
+    expect(cleared?.revision).toBe(published?.revision);
+    expect(cleared?.slots).toEqual(published?.slots);
+  });
+
+  it("raises each open card once per import, and no card of another game", async () => {
+    await seed();
+    const g = await game();
+    const other = await game();
+    const ids = await players(g, ...full);
+    await open(g);
+    const before = (await post(g)).revision;
+    const otherBefore = (await post(other)).revision;
+    const names = await inServer((sql) =>
+      [ids[0], ids[1], ids[2]].map(
+        (id) =>
+          sql
+            .exec<{ name: string }>("SELECT name FROM people WHERE id = ?", id)
+            .one().name,
+      ),
+    );
+    await importAs(names, "1", "2");
+    expect((await post(g)).revision).toBe(before + 1);
+    expect((await post(other)).revision).toBe(otherBefore);
   });
 });

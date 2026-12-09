@@ -13,6 +13,21 @@ export type SavedRanking = {
 };
 type Sql = Pick<SqlStorage, "exec">;
 
+/** Whose ranking wins, best first: the player's own, then a Captain's, then an import. */
+export const RANK_SOURCES: readonly SavedRanking["source"][] = [
+  "self",
+  "ca",
+  "import",
+];
+/** A source's place in the precedence, lower is better; an unknown source ranks last. */
+export function sourcePrecedence(source: string) {
+  const at = RANK_SOURCES.indexOf(source as SavedRanking["source"]);
+  return at < 0 ? RANK_SOURCES.length : at;
+}
+/** An import may only fill a missing ranking or replace an earlier import. */
+export const importMayReplace = (saved: { source: string } | null) =>
+  !saved || sourcePrecedence(saved.source) >= sourcePrecedence("import");
+
 /** One ranking rule for every surface (design 9.1): each position 1 to 4 or No, ranks distinct, a 1st choice. */
 export function validateRanking(raw: unknown): Ranking {
   const input = (raw ?? {}) as Record<string, unknown>;
@@ -75,7 +90,8 @@ export function readRanking(sql: Sql, personId: string): SavedRanking | null {
 /**
  * Writes the whole ranking at once: the four rows are deleted and inserted, so swapping 1st and 2nd never
  * meets the unique index half-way. Runs in the caller's transaction. An import never replaces a ranking
- * a person or a Captain entered; it returns false then.
+ * a person or a Captain entered; it returns false then. A bulk caller passes `refresh` false and calls
+ * `rosterRankedMany` once afterwards.
  */
 export function saveRanking(
   sql: Sql,
@@ -84,13 +100,11 @@ export function saveRanking(
   source: SavedRanking["source"],
   actorId: string,
   now = Date.now(),
+  refresh = true,
 ): boolean {
   const ranking = validateRanking(raw);
-  if (
-    source === "import" &&
-    (readRanking(sql, personId)?.source ?? "import") !== "import"
-  )
-    return false;
+  const saved = source === "import" ? readRanking(sql, personId) : null;
+  if (!importMayReplace(saved)) return false;
   sql.exec("DELETE FROM position_ranks WHERE person_id = ?", personId);
   for (const position of POSITIONS)
     sql.exec(
@@ -102,7 +116,7 @@ export function saveRanking(
       actorId,
       now,
     );
-  rosterRanked(sql, personId, now);
+  if (refresh) rosterRanked(sql, personId, now);
   return true;
 }
 

@@ -609,23 +609,74 @@ export function rosterAnswered(
   });
 }
 
-/** A ranking changed: the drafts of the person's coming games that they are In for rebuild. */
+const POSITIONS_CHANGED = ": positions changed";
+/** A review note that only says a ranking changed: the Captain clears it by pressing Update Lineup. */
+export const isPositionsNote = (note: string) =>
+  note.endsWith(POSITIONS_CHANGED);
+
+/** A ranking changed: see `rosterRankedMany`. */
 export function rosterRanked(sql: Sql, personId: string, now: number) {
-  if (!hasRosters(sql)) return;
+  rosterRankedMany(sql, [personId], now);
+}
+
+/**
+ * Rankings changed for these people, in one pass: each coming game they are In for that has no published
+ * lineup has its card's revision raised once and its draft rebuilt once; a published lineup they are in asks
+ * to be looked at, once per roster.
+ */
+export function rosterRankedMany(
+  sql: Sql,
+  personIds: Iterable<string>,
+  now: number,
+) {
+  const changed = new Set(personIds);
+  if (!changed.size || !hasRosters(sql)) return;
+  const seconds = Math.floor(now / 1000);
   for (const { game_id } of sql
     .exec<{ game_id: string }>(
-      `SELECT rosters.game_id FROM rosters JOIN availability a ON a.game_id = rosters.game_id
-       JOIN games ON games.id = rosters.game_id
-       WHERE rosters.state = 'draft' AND a.person_id = ? AND a.status = 'in' AND a.reconfirm = 0 AND games.starts_at > ?`,
-      personId,
-      Math.floor(now / 1000),
+      `SELECT rosters.game_id FROM rosters JOIN games ON games.id = rosters.game_id
+       WHERE rosters.state = 'published' AND games.starts_at > ?`,
+      seconds,
+    )
+    .toArray()) {
+    const roster = readRoster(sql, game_id) as Roster;
+    const notes = (roster.publishedSlots ?? [])
+      .flatMap((slot) =>
+        slot.personId && changed.has(slot.personId) ? [slot.personId] : [],
+      )
+      .map((id) => `${nameOf(sql, id)}${POSITIONS_CHANGED}`)
+      .filter((note) => !roster.needsReview.includes(note));
+    if (notes.length)
+      sql.exec(
+        "UPDATE rosters SET needs_review = ? WHERE game_id = ?",
+        JSON.stringify([...roster.needsReview, ...new Set(notes)]),
+        game_id,
+      );
+  }
+  const open = new Map<string, boolean>();
+  for (const row of sql
+    .exec<{ game_id: string; person_id: string; draft: number }>(
+      `SELECT a.game_id, a.person_id, (r.state = 'draft' AND a.reconfirm = 0) AS draft
+       FROM availability a JOIN games ON games.id = a.game_id
+       LEFT JOIN rosters r ON r.game_id = a.game_id
+       WHERE a.status = 'in' AND games.starts_at > ? AND (r.state IS NULL OR r.state = 'draft')`,
+      seconds,
     )
     .toArray())
-    rebuild(sql, game_id, () => {
-      const roster = readRoster(sql, game_id) as Roster;
-      const next = generate(sql, findGame(sql, game_id), roster.slots);
-      save(sql, roster, next.slots, null, Math.floor(now / 1000), next.hash);
-    });
+    if (changed.has(row.person_id))
+      open.set(row.game_id, (open.get(row.game_id) ?? false) || !!row.draft);
+  for (const [game_id, draft] of open) {
+    sql.exec(
+      "UPDATE posts SET revision = revision + 1 WHERE module = 'team' AND id = ?",
+      `game:${game_id}:card`,
+    );
+    if (draft)
+      rebuild(sql, game_id, () => {
+        const roster = readRoster(sql, game_id) as Roster;
+        const next = generate(sql, findGame(sql, game_id), roster.slots);
+        save(sql, roster, next.slots, null, seconds, next.hash);
+      });
+  }
 }
 
 /** A stale write is refused with who changed the lineup since. */
@@ -785,8 +836,23 @@ export function publishRoster(
   const roster = required(sql, gameId);
   const snapshot = filled(roster.slots);
   const first = roster.state === "draft";
-  if (!first && !stagedChanges(roster))
+  if (!first && !stagedChanges(roster)) {
+    // Only positions notes pending: reviewing them clears them; the lineup stays as it is.
+    if (roster.needsReview.some(isPositionsNote)) {
+      sql.exec(
+        "UPDATE rosters SET needs_review = ? WHERE game_id = ?",
+        JSON.stringify(roster.needsReview.filter((n) => !isPositionsNote(n))),
+        gameId,
+      );
+      return {
+        roster: readRoster(sql, gameId) as Roster,
+        changed: false,
+        first: false,
+        moved: [],
+      };
+    }
     return { roster, changed: false, first: false, moved: [] };
+  }
   checkRevision(sql, roster, revision);
   if (!snapshot.length) throw new InputError("Nobody is In yet");
   sql.exec(
@@ -803,7 +869,11 @@ export function publishRoster(
       })),
     ]),
     now,
-    JSON.stringify(roster.needsReview.filter((note) => note !== TIME_CHANGED)),
+    JSON.stringify(
+      roster.needsReview.filter(
+        (note) => note !== TIME_CHANGED && !isPositionsNote(note),
+      ),
+    ),
     gameId,
   );
   return {
