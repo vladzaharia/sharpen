@@ -124,38 +124,37 @@ export function profileMessage(
 ): Message {
   const team = profile.person.team_override ? null : profile.team;
   const hollow = playerHollow(profile);
-  const rows: MessageRows = [
+  // A row holds five buttons; a module's buttons can make the card longer.
+  const buttons: MessageRows[number]["components"] = [
     {
-      type: 1,
-      components: [
-        {
-          type: 2,
-          style: profile.registered_at ? 2 : 1,
-          label: profile.registered_at ? "Edit Profile" : "Register",
-          custom_id: "profile:edit",
-        },
-        ...(section?.buttons ?? []),
-        {
-          type: 2,
-          style: 2,
-          label: "History",
-          custom_id: "profile:history:0",
-        },
-        {
-          type: 2,
-          style: 2,
-          label: "View Sessions",
-          custom_id: "sharpen:upcoming",
-        },
-        {
-          type: 2,
-          style: 2,
-          label: "Open Profile",
-          custom_id: "profile:activity",
-        },
-      ],
+      type: 2,
+      style: profile.registered_at ? 2 : 1,
+      label: profile.registered_at ? "Edit Profile" : "Register",
+      custom_id: "profile:edit",
+    },
+    ...(section?.buttons ?? []),
+    {
+      type: 2,
+      style: 2,
+      label: "History",
+      custom_id: "profile:history:0",
+    },
+    {
+      type: 2,
+      style: 2,
+      label: "View Sessions",
+      custom_id: "sharpen:upcoming",
+    },
+    {
+      type: 2,
+      style: 2,
+      label: "Open Profile",
+      custom_id: "profile:activity",
     },
   ];
+  const rows: MessageRows = [];
+  for (let at = 0; at < buttons.length; at += 5)
+    rows.push({ type: 1, components: buttons.slice(at, at + 5) });
   if (operator) {
     rows.push({
       type: 1,

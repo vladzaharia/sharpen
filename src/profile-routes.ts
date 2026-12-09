@@ -199,6 +199,7 @@ export async function profileRoute(
     "/api/profiles",
     "/api/teams",
     "/api/team/overview",
+    "/api/team/me",
     "/api/team/games",
     "/api/team/game",
     "/api/team/team",
@@ -311,6 +312,12 @@ export async function profileRoute(
           guildId,
         });
       }
+      if (url.pathname === "/api/team/me")
+        return Response.json({
+          ...(await workshop.teamMe(auth.actor)),
+          timeZone: await workshop.timeZone(),
+          guildId,
+        });
       if (url.pathname === "/api/team/overview")
         return Response.json(await workshop.teamOverview(auth.actor));
       const meta = {

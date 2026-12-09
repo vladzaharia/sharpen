@@ -4,6 +4,7 @@ import type { Message, MessageRows } from "../protocol";
 import type { Answer, AnswerRow } from "./availability";
 import { isLate, leavesEarly } from "./availability";
 import { type CardGame, gameName, teamLogo } from "./card";
+import { myGamesId } from "./my-games";
 import { reminderIds } from "./reminders";
 
 /** A game as the player DMs read it. */
@@ -39,9 +40,9 @@ const cardLink = (url: string | undefined): MessageRows =>
     : [];
 
 /** Which DM a press came from: a nudge, the game-day DM (`gd:`) or the Answered for you DM (`af:`); the id of the game follows. */
-export const DM_KINDS = ["gd", "af"] as const;
+export const DM_KINDS = ["gd", "af", "mg"] as const;
 export const dmSubject = (subject: string) => {
-  const [, kind, id] = /^(gd|af):(.+)$/.exec(subject) ?? [];
+  const [, kind, id] = /^(gd|af|mg):(.+)$/.exec(subject) ?? [];
   return {
     kind: kind as (typeof DM_KINDS)[number] | undefined,
     id: id ?? subject,
@@ -86,6 +87,30 @@ const remindersButton = (guildId: string): MessageRows[number] => ({
     },
   ],
 });
+
+/** My Games, for the DMs that lead the player to their games. */
+const myGamesButton = (guildId: string) =>
+  ({
+    type: 2,
+    style: 2,
+    label: "My Games",
+    custom_id: myGamesId({ dm: true, guildId }),
+  }) as const;
+
+/** The Test DM (design 8.8): what a player gets after asking whether DMs reach them. */
+export function testDmMessage(guildId: string): Message {
+  return richMessage(
+    "Test DM",
+    [`${textEmoji("reminder")} DMs from your teams reach you here`],
+    keepOrder([
+      {
+        type: 1,
+        components: [myGamesButton(guildId)],
+      },
+      remindersButton(guildId),
+    ]),
+  );
+}
 
 /** Where and in what: only what is set. */
 function details(game: DmGame): string | null {
@@ -143,7 +168,13 @@ export function nudgeMessage(
     lines,
     keepOrder([
       answerButtons(guildId, game.id, mine?.status),
-      remindersButton(guildId),
+      {
+        type: 1,
+        components: [
+          myGamesButton(guildId),
+          ...remindersButton(guildId).components,
+        ],
+      },
     ]),
   );
 }

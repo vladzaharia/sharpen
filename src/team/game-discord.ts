@@ -5,12 +5,13 @@ import {
   TextInputBuilder,
 } from "@discordjs/builders";
 import { ANSWERS_CLOSED } from "../copy";
+import { enqueueNotice } from "../core/delivery";
 import { runMutation } from "../core/ledger";
 import { escapeMarkdown, richMessage } from "../discord-layout";
 import { modalValue, privateMessage, privateReply } from "../discord-ui";
 import { type EmojiName, textEmoji } from "../emojis";
 import { InputError } from "../errors";
-import type { MessageRows } from "../protocol";
+import type { Message, MessageRows } from "../protocol";
 import type { Actor } from "../settings";
 import {
   ANSWERS,
@@ -35,23 +36,28 @@ import {
   versus,
 } from "./card";
 import type { TeamContext, TeamHandler } from "./discord";
-import { dmRows } from "./dm";
+import { dmRows, refusalRows } from "./dm";
 import {
   answeredForMessage,
   type DmGame,
   dmSubject,
   gameDayMessage,
   nudgeMessage,
+  testDmMessage,
 } from "./dm-messages";
 import { gameSync } from "./league/discord";
+import {
+  clashWith,
+  myGamesId,
+  myGamesMessage,
+  skipGames,
+  skipModal,
+} from "./my-games";
 import { cardUrl } from "./nudges";
 import { answerWithOffer } from "./offer-store";
 import { personOf, readRanking } from "./positions";
 import { cardPostId } from "./posts";
 import { effectiveRank } from "./ranks";
-
-/** A player's own clash window: another game they are In for starting within three hours. */
-const CLASH = 3 * 60 * 60;
 
 type Sql = SqlStorage;
 const find = (sql: Sql, gameId: string) =>
@@ -69,25 +75,6 @@ const button = (customId: string, label: string) =>
   ({ type: 2, style: 2, label, custom_id: customId }) as const;
 const gameButton = (gameId: string, action: string, label: string) =>
   button(`tm:game:${gameId}:${action}`, label);
-
-/** The other game the player is In for within three hours of this one. */
-function clashWith(sql: Sql, personId: string, game: CardGame, now: number) {
-  return sql
-    .exec<CardGame>(
-      `${GAME_SQL} JOIN availability ON availability.game_id = games.id
-       WHERE availability.person_id = ? AND availability.status = 'in' AND games.id <> ?
-         AND games.status IN ('scheduled', 'postponed') AND games.archived_at IS NULL
-         AND games.starts_at > ? AND ABS(games.starts_at - ?) < ?
-       ORDER BY ABS(games.starts_at - ?), games.id LIMIT 1`,
-      personId,
-      game.id,
-      now,
-      game.starts_at,
-      CLASH,
-      game.starts_at,
-    )
-    .toArray()[0];
-}
 
 /** The private reply after an answer (design 8.6): what was recorded, and the controls that follow from it. */
 function confirmation(
@@ -227,7 +214,13 @@ function setter(
 const gameOf = (context: TeamContext) => dmSubject(context.target.subject).id;
 
 /** Records the answer and wakes the card; a repeat of the same answer writes nothing. */
-function record(context: TeamContext, gameId: string, change: Change) {
+function record(
+  context: TeamContext,
+  gameId: string,
+  change: Change,
+  /** The message that replaces the one the press came from, when it is not the plain confirmation (My Games). */
+  view?: (seat: Standing, now: number) => object,
+) {
   const { core, i } = context;
   const sql = core.storage.sql;
   // A redelivered interaction replays its first reply and writes nothing more.
@@ -275,6 +268,7 @@ function record(context: TeamContext, gameId: string, change: Change) {
       if (!(error instanceof InputError)) throw error;
       return refuse(error.message);
     }
+    if (view) return { type: 7, data: view(seat, now) };
     // In a direct message the press edits the same DM in place: its game and controls stay, and it shows the answer.
     if (context.dm) {
       const mine = answerOf(sql, game.id, seat.personId);
@@ -374,10 +368,29 @@ function noteModal(
   };
 }
 
+/** What a press on a My Games message edits that message into: My Games again. */
+const myGamesView = (context: TeamContext) => (seat: Standing, now: number) =>
+  myGamesMessage(
+    context.core.storage.sql,
+    seat.personId,
+    seat.who.rank,
+    { dm: context.dm, guildId: guildOf(context) },
+    now,
+  );
+/** A press on a My Games message: the server's `tm:me:<gameId>:<answer>` or a DM's `tm:dm:<guildId>:mg:<gameId>:<answer>`. */
+const onMyGames = (context: TeamContext) =>
+  context.target.scope === "me" ||
+  dmSubject(context.target.subject).kind === "mg";
+
 const answerHandler =
   (status: Answer): TeamHandler =>
   (context) =>
-    record(context, gameOf(context), { status });
+    record(
+      context,
+      gameOf(context),
+      { status },
+      onMyGames(context) ? myGamesView(context) : undefined,
+    );
 
 function openNote(context: TeamContext) {
   const { core, target } = context;
@@ -407,6 +420,119 @@ function submitNote(context: TeamContext) {
   });
 }
 
+const ids = (context: TeamContext) => ({
+  skip: context.dm
+    ? `tm:dm:${guildOf(context)}:-:away-submit`
+    : "tm:me:-:away-submit",
+});
+const nowSeconds = () => Math.floor(Date.now() / 1000);
+const needProfile = (context: TeamContext) => {
+  const seat = standing(context, context.actor);
+  return seat ?? undefined;
+};
+
+/** My Games, from a button in a server or in a DM: a new private message, never an edit of the one pressed. */
+function openMyGames(context: TeamContext) {
+  const seat = needProfile(context);
+  if (!seat) return refuse("Profile not found", refusalRows(context.dm));
+  return privateMessage(myGamesView(context)(seat, nowSeconds()) as Message);
+}
+
+/** Skip Games: the modal of the next 25 games. */
+function openSkip(context: TeamContext) {
+  const seat = needProfile(context);
+  if (!seat) return refuse("Profile not found", refusalRows(context.dm));
+  return (
+    skipModal(
+      context.core.storage.sql,
+      seat.who.rank,
+      ids(context).skip,
+      nowSeconds(),
+    ) ?? privateMessage(richMessage("No games yet", [], [positionsRow()]))
+  );
+}
+
+/** Marks the chosen games Out as away answers; the My Games message the modal came from shows the result in place. */
+function submitSkip(context: TeamContext) {
+  const { core, i } = context;
+  return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
+    const seat = needProfile(context);
+    if (!seat) return refuse("Profile not found", refusalRows(context.dm));
+    const now = nowSeconds();
+    let done: ReturnType<typeof skipGames>;
+    try {
+      done = skipGames(
+        core.storage.sql,
+        seat.who,
+        now,
+        modalValue(i, "games")?.values ?? [],
+      );
+    } catch (error) {
+      if (!(error instanceof InputError)) throw error;
+      return refuse(error.message, refusalRows(context.dm));
+    }
+    if (!done.skipped)
+      return refuse(
+        done.message || "Choose the games to skip",
+        refusalRows(context.dm),
+      );
+    const view = myGamesView(context)(seat, now) as Message;
+    return i.message ? { type: 7, data: view } : privateMessage(view);
+  });
+}
+
+/** Test DM: clears the blocked mark and sends a DM; if Discord still refuses, the mark returns with that attempt. */
+function testDm(context: TeamContext) {
+  const { core, i, actor } = context;
+  return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
+    const sql = core.storage.sql;
+    if (!personOf(sql, actor.id))
+      return refuse("Profile not found", refusalRows(context.dm));
+    const guildId = i.guild_id ?? guildOf(context);
+    sql.exec(
+      "UPDATE dm_channels SET blocked_at = NULL WHERE user_id = ?",
+      actor.id,
+    );
+    enqueueNotice(core.storage, {
+      id: `test:${i.id}:${actor.id}`,
+      userId: actor.id,
+      module: "team",
+      message: testDmMessage(guildId),
+    });
+    return privateMessage(
+      richMessage(
+        "Test DM sent",
+        [],
+        [
+          {
+            type: 1,
+            components: [
+              {
+                type: 2,
+                style: 2,
+                label: "My Games",
+                custom_id: myGamesId({ dm: context.dm, guildId }),
+              },
+            ],
+          },
+          ...refusalRows(context.dm),
+        ],
+      ),
+    );
+  });
+}
+
+/** The member's own controls, `tm:me:<subject>:<action>`: My Games and what it offers. */
+export const ME_GAME_HANDLERS: Partial<Record<string, TeamHandler>> = {
+  "my-games": openMyGames,
+  games: openSkip,
+  "away-submit": submitSkip,
+  testdm: testDm,
+  in: answerHandler("in"),
+  maybe: answerHandler("maybe"),
+  out: answerHandler("out"),
+};
+
 /** `tm:game:<gameId>:<action>` on the shared card and in its private replies, by action. */
 export const GAME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   in: answerHandler("in"),
@@ -432,6 +558,10 @@ export const DM_GAME_HANDLERS: Partial<Record<string, TeamHandler>> = {
     }),
   note: openNote,
   "note-submit": submitNote,
+  "my-games": openMyGames,
+  games: openSkip,
+  "away-submit": submitSkip,
+  testdm: testDm,
 };
 
 /** The member's next game on a team and where they stand on it, for `/team`. */
