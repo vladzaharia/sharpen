@@ -90,11 +90,14 @@ describe("rich Discord interactions", () => {
     const gallery = container.components.find((c) => c.type === 12);
     expect(gallery).toBeUndefined();
     const text = container.components.find((c) => c.type === 10)?.content;
-    expect(text?.split("\n").slice(1)).toEqual([
-      `${textEmoji("radius_ring")} ${textEmoji("hollow_1_2")}`,
-      `${textEmoji("radius_ring")} ${textEmoji("hollow_5_8")}`,
-      `${textEmoji("fire_ring")} ${textEmoji("hollow_3_8")}`,
-      `${textEmoji("fire_ring")} ${textEmoji("hollow_1_2")}`,
+    expect(text?.split("\n")).toEqual([
+      "## Available hollows",
+      [
+        `${textEmoji("radius_ring")} ${textEmoji("hollow_1_2")} 1/2″`,
+        `${textEmoji("radius_ring")} ${textEmoji("hollow_5_8")} 5/8″`,
+        `${textEmoji("fire_ring")} ${textEmoji("hollow_3_8")} 3/8″ FIRE`,
+        `${textEmoji("fire_ring")} ${textEmoji("hollow_1_2")} 1/2″ FIRE`,
+      ].join(" · "),
     ]);
     expect(JSON.stringify(panel)).not.toContain("/terms");
     expect(JSON.stringify(panel)).not.toContain("/privacy");
@@ -170,7 +173,7 @@ describe("rich Discord interactions", () => {
       type: 4,
       data: { flags: COMPONENTS_V2 | 64 },
     });
-    expect(JSON.stringify(denied)).toContain("organizer");
+    expect(JSON.stringify(denied)).toContain("can create sessions");
     expect((await workshop().dashboard(admin)).sessions).toHaveLength(0);
   });
   it("delivers illustrated reservations with their private cancellation control and upgrades message edits", async () => {
@@ -335,7 +338,7 @@ describe("player flows in Discord", () => {
     const now = config.startsAt + 60;
     const manage = text(managementMessage(config, booked, true, now));
     expect(manage).not.toContain("Session complete");
-    expect(manage).toContain("1 awaiting sharpening");
+    expect(manage).toContain("1 left to sharpen");
     expect(text(renderSession(config, booked, now, stock))).toContain(
       "In progress",
     );
@@ -388,14 +391,14 @@ describe("player flows in Discord", () => {
       }),
     );
     const button = text(response).match(
-      /"style":(\d),"label":"Confirm new ring"/,
+      /"style":(\d),"label":"Confirm New Ring"/,
     );
     expect(button?.[1]).toBe("4");
   });
   it("lets a player change a reservation from any channel instead of dead-ending, once per delivery", async () => {
     const id = await reserved();
     const again = await workshop().handle(card(`sharpen:reserve:${id}`));
-    expect(text(again)).toContain("Change hollow");
+    expect(text(again)).toContain("Change Hollow");
     expect(text(again)).toContain(`sharpen:cancel:${id}`);
     const change = submitBook(id, "fire-3_8");
     const pending = await workshop().handle(change);
@@ -493,7 +496,7 @@ describe("player flows in Discord", () => {
     const open = card("profile:reservation");
     open.data = { ...open.data, values: [id] };
     expect(await workshop().handle(open)).toMatchObject({ type: 6 });
-    expect(text(await queued())).toContain("Change hollow");
+    expect(text(await queued())).toContain("Change Hollow");
     outbound.mockImplementation(async () => Response.json({ id: nextId() }));
     await due();
     await runDurableObjectAlarm(workshop());
@@ -612,6 +615,6 @@ describe("player flows in Discord", () => {
       ids: [...INITIAL_HOLLOWS, "radius-3_8"],
     });
     expect(text(await notices())).toContain("Open server");
-    expect(text(await notices())).not.toContain("Reserve slot");
+    expect(text(await notices())).not.toContain("Reserve Slot");
   });
 });

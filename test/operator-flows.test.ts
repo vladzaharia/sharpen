@@ -333,8 +333,8 @@ describe("operator flows", () => {
       [b, "request-dismissed"],
       [a, "request-resolved"],
     ]);
-    expect(notices[0]?.message).toContain("Request dismissed");
-    expect(notices[1]?.message).toContain("Request resolved");
+    expect(notices[0]?.message).toContain("Hollow request dismissed");
+    expect(notices[1]?.message).toContain("Hollow request done");
     expect(
       await attempt((i) =>
         i.mutate(admin, guildId, {

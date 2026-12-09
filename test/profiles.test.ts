@@ -341,7 +341,7 @@ describe("profiles and team registration", () => {
       (await workshop().sharpeningSessions(admin, userId)).map((e) => e.id),
     ).not.toContain(event.id);
     await expect(mutation({ ...work, eventId: "missing" })).rejects.toThrow(
-      "Choose an upcoming event",
+      "Choose an upcoming session",
     );
     await expect(mutation({ ...work, eventId: reserved.id })).rejects.toThrow(
       "has a reservation",
@@ -405,7 +405,7 @@ describe("profiles and team registration", () => {
           .one().response,
     );
     expect(queued).toContain("10 passes");
-    expect(queued).toContain("Go back");
+    expect(queued).toContain("Go Back");
     const back = interaction({
       type: 3,
       data: { custom_id: `sharpen:revise-hollow:${changing.id}` },

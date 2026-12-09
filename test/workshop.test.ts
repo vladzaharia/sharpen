@@ -58,7 +58,7 @@ describe("reservations and ring usage", () => {
     expect(edits("In progress")).toHaveLength(1);
     expect(edits("In progress")[0]?.[1]?.method).toBe("PATCH");
     expect(String(edits("In progress")[0]?.[1]?.body)).not.toContain(
-      "Reserve slot",
+      "Reserve Slot",
     );
     expect(edits("Session complete")).toHaveLength(0);
     const workEnd = (session.startsAt + 3 * 5 * 60 + 30 * 60) * 1000;
@@ -73,7 +73,7 @@ describe("reservations and ring usage", () => {
     const expired = await workshop().handle(
       action(create.id, "book", nextId()),
     );
-    expect(JSON.stringify(expired)).toContain("Session complete");
+    expect(JSON.stringify(expired)).toContain("Session over");
     const saved = (await workshop().dashboard(admin)).sessions[0];
     if (!saved) throw new Error("Completed session missing");
     expect(saved.status).toBe("complete");

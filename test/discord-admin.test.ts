@@ -134,7 +134,7 @@ describe("shared Discord and web controls", () => {
       type: 4,
       data: { flags: COMPONENTS_V2 | 64 },
     });
-    expect(JSON.stringify(open)).toContain("3 slots maximum");
+    expect(JSON.stringify(open)).toContain("Up to 3 slots");
     await workshop().handle(
       submit("sharpen:settings-submit:booking", {
         slotMinutes: "6",
@@ -194,7 +194,7 @@ describe("shared Discord and web controls", () => {
           }),
         ),
       ),
-    ).toContain("Captain and Alternate need different roles.");
+    ).toContain("Captain and Alternate need different roles");
   });
   it("logs, replaces, and reconciles rings through Discord using the web's inventory and history", async () => {
     expect(

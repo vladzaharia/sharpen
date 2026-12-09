@@ -7,7 +7,7 @@ import { sessionLifecycle, sessionStatus } from "./session-state";
 export { InputError } from "./errors";
 export { parseLocalTime } from "./local-time";
 
-import { componentEmoji, textEmoji, textHollowEmoji } from "./emojis";
+import { componentEmoji, hollowSize, hollowWords, textEmoji } from "./emojis";
 import { bookable, type HollowStock } from "./hollows";
 import {
   type Interaction,
@@ -161,7 +161,7 @@ export function cancelButton(sessionId: string): MessageRows {
         {
           type: 2,
           style: 2,
-          label: "Cancel reservation",
+          label: "Cancel Reservation",
           custom_id: `sharpen:cancel:${sessionId}`,
         },
       ],
@@ -184,16 +184,18 @@ export function reservationCard(
   const changeable =
     !reservation.completed_at && phase(config, now) !== "closed";
   return richMessage(
-    `${textEmoji("reserved")} Your reservation`,
+    `${textEmoji("reserved")} Reserved`,
     [
-      escapeMarkdown(config.description),
+      reservation.hollow_change
+        ? `**${escapeMarkdown(config.description)}**`
+        : `**${escapeMarkdown(config.description)}** · <t:${time}:F> · <t:${time}:R>`,
       ...(reservation.hollow_change
         ? [
             `${textEmoji("hollow_change")} ${HOLLOW_CHANGE_RULE}`,
             HOLLOW_CHANGE_ORDER,
           ]
-        : [`<t:${time}:F> · <t:${time}:R>`]),
-      textHollowEmoji(reservation.hollow_id ?? "radius-1_2"),
+        : []),
+      `Hollow · ${hollowWords(reservation.hollow_id ?? "radius-1_2")}`,
     ],
     [
       {
@@ -204,7 +206,7 @@ export function reservationCard(
                 {
                   type: 2 as const,
                   style: 1 as const,
-                  label: "Change hollow",
+                  label: "Change Hollow",
                   custom_id: `sharpen:change:${config.id}`,
                 },
               ]
@@ -214,7 +216,7 @@ export function reservationCard(
                 {
                   type: 2 as const,
                   style: 2 as const,
-                  label: "Cancel reservation",
+                  label: "Cancel Reservation",
                   custom_id: `sharpen:cancel:${config.id}`,
                 },
               ]
@@ -222,7 +224,7 @@ export function reservationCard(
           {
             type: 2 as const,
             style: 2 as const,
-            label: "My profile",
+            label: "My Profile",
             custom_id: "profile:view",
           },
           ...(messageUrl
@@ -230,7 +232,7 @@ export function reservationCard(
                 {
                   type: 2 as const,
                   style: 5 as const,
-                  label: "Open post",
+                  label: "Open Post",
                   url: messageUrl,
                   emoji: componentEmoji("calendar"),
                 },
@@ -263,7 +265,7 @@ export function renderSession(
               {
                 type: 2,
                 style: 2,
-                label: "View session",
+                label: "View Session",
                 custom_id: `sharpen:view:${config.id}`,
               },
             ],
@@ -277,7 +279,7 @@ export function renderSession(
                 {
                   type: 2,
                   style: 2,
-                  label: "Manage session",
+                  label: "Manage Session",
                   custom_id: `sharpen:manage:${config.id}`,
                 },
               ],
@@ -293,10 +295,15 @@ export function renderSession(
       0x747f8d,
     );
   // The hollow a reservation ended on: the requested one, then the one actually sharpened, then the outcome.
-  const result = (r: Reservation) =>
-    r.outcome === "not-sharpened"
-      ? `${textEmoji("skipped")} Not sharpened`
-      : `${textHollowEmoji(r.hollow_id ?? "radius-1_2")}${r.actual_hollow_id && r.actual_hollow_id !== r.hollow_id ? ` ${textEmoji("next")} ${textHollowEmoji(r.actual_hollow_id)}` : ""}${r.completed_at ? ` ${textEmoji("complete")}` : ""}`;
+  const result = (r: Reservation) => {
+    const requested = r.hollow_id ?? "radius-1_2";
+    if (r.outcome === "not-sharpened")
+      return `${textEmoji("skipped")} Not sharpened`;
+    if (!r.completed_at) return hollowWords(requested);
+    return r.actual_hollow_id && r.actual_hollow_id !== r.hollow_id
+      ? `${textEmoji("complete")} Sharpened · ${hollowWords(r.actual_hollow_id)}, changed from ${hollowSize(requested)}`
+      : `${textEmoji("complete")} Sharpened · ${hollowWords(requested)}`;
+  };
   const roster = Array.from({ length: config.capacity }, (_, index) => {
     const reservation = reservations.find((entry) => entry.slot === index);
     if (reservation?.hollow_change) return null;
@@ -306,7 +313,10 @@ export function renderSession(
   if (changes.length)
     roster.push(
       `**${textEmoji("hollow_change")} ${HOLLOW_CHANGE_RULE} · sharpened last**`,
-      ...changes.map((r) => `<@${r.user_id}> · ${result(r)}`),
+      ...changes.map(
+        (r) =>
+          `<@${r.user_id}> · ${r.completed_at || r.outcome === "not-sharpened" ? result(r) : `to ${hollowWords(r.hollow_id ?? "radius-1_2")}`}`,
+      ),
     );
   if (lifecycle === "complete" || working)
     return richMessage(
@@ -326,19 +336,28 @@ export function renderSession(
     `${textEmoji("calendar")} ${description}`,
     [
       `<t:${config.startsAt}:F> · <t:${config.startsAt}:R>`,
-      `**${status === "closed" ? "Bookings closed" : `${free} of ${counted(config.capacity, "slot")} available`}**`,
+      status === "closed"
+        ? "**Reservations closed**"
+        : free === 0
+          ? `**Full** · ${counted(config.capacity, "slot")}`
+          : `**${free} of ${counted(config.capacity, "slot")} left**`,
       ...(status === "priority"
         ? [
-            `${textEmoji("privacy")} <@&${config.priorityRoleId}> first · Everyone <t:${config.publicAt}:R>`,
+            `${textEmoji("privacy")} <@&${config.priorityRoleId}> books first · everyone <t:${config.publicAt}:R>`,
           ]
         : []),
       ...(config.bookingRoleId
-        ? [`${textEmoji("privacy")} Booking role: <@&${config.bookingRoleId}>`]
+        ? [
+            `${textEmoji("privacy")} Only <@&${config.bookingRoleId}> can reserve`,
+          ]
         : []),
       "",
       ...roster,
       ...(available.length
-        ? ["", ...available.map((h) => textHollowEmoji(h.id))]
+        ? [
+            "",
+            `Hollows · ${available.map((h) => hollowWords(h.id)).join(" · ")}`,
+          ]
         : []),
     ],
     [
@@ -348,7 +367,7 @@ export function renderSession(
           {
             type: 2,
             style: 1,
-            label: "Reserve slot",
+            label: "Reserve Slot",
             custom_id: `sharpen:reserve:${config.id}`,
             disabled:
               status === "closed" ||
@@ -358,7 +377,7 @@ export function renderSession(
           {
             type: 2,
             style: 2,
-            label: "Cancel reservation",
+            label: "Cancel Reservation",
             custom_id: `sharpen:cancel:${config.id}`,
             disabled:
               Boolean(config.cancelled) ||

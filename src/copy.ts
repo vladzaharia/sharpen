@@ -20,6 +20,7 @@ export const CYCLES_LEFT = "Cycles left";
 export const cycles = (count: number) => `${count} ${CYCLES}`;
 export const cyclesLeft = (count: number) => `${cycles(count)} left`;
 export const passesPerBlade = (count: number) => `${passes(count)} per blade`;
+export const HOLLOW_CHANGE_DETAIL = `${passesPerBlade(HOLLOW_CHANGE_PASSES)} · takes longer · sharpened last`;
 
 /** A count with its noun, singular for one: "1 pair", "3 pairs". */
 export const counted = (count: number, noun: string, many = `${noun}s`) =>
