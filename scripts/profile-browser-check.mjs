@@ -674,6 +674,13 @@ try {
     });
     page.on("pageerror", (e) => errors.push(e.message));
     const writes = [];
+    const writeWaiters = [];
+    // Resolves with the write the trigger causes, once the route handler has recorded it.
+    const written = async (trigger) => {
+      const landed = new Promise((resolve) => writeWaiters.push(resolve));
+      await trigger();
+      return landed;
+    };
     const profileRequests = [];
     let profileFixture = structuredClone(profile);
     const inventory = structuredClone(labels);
@@ -1136,6 +1143,7 @@ try {
       ) {
         const payload = route.request().postDataJSON();
         writes.push(payload);
+        for (const resolve of writeWaiters.splice(0)) resolve(payload);
         if (writeError) {
           const error = writeError;
           writeError = null;
@@ -1481,19 +1489,24 @@ try {
         );
         await screenshot("team-members");
         await page.getByRole("combobox", { name: "Rank of Grace Liu" }).click();
-        await page.getByRole("option", { name: "Captain" }).click();
-
-        assert.equal(writes.at(-1).action, "rank-set");
-        assert.equal(writes.at(-1).personId, "p4");
-        assert.equal(writes.at(-1).rank, "captain");
-        await page
-          .getByRole("button", { name: "Use roles for Nadia Okafor" })
-          .click();
-        assert.equal(writes.at(-1).action, "rank-clear");
-        await page
-          .getByRole("button", { name: "Clear rank of Ivan Petrov" })
-          .click();
-        assert.equal(writes.at(-1).personId, "p7");
+        const rankSet = await written(() =>
+          page.getByRole("option", { name: "Captain" }).click(),
+        );
+        assert.equal(rankSet.action, "rank-set");
+        assert.equal(rankSet.personId, "p4");
+        assert.equal(rankSet.rank, "captain");
+        const rankUse = await written(() =>
+          page
+            .getByRole("button", { name: "Use roles for Nadia Okafor" })
+            .click(),
+        );
+        assert.equal(rankUse.action, "rank-clear");
+        const rankClear = await written(() =>
+          page
+            .getByRole("button", { name: "Clear rank of Ivan Petrov" })
+            .click(),
+        );
+        assert.equal(rankClear.personId, "p7");
         await page.getByText("History", { exact: true }).click();
         await page.getByRole("region", { name: "History" }).waitFor();
         await screenshot("team-history");
@@ -1528,11 +1541,13 @@ try {
       .click();
     await page.getByRole("dialog").getByText("Blue Team 2").waitFor();
     await screenshot("players-confirm");
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Confirm", exact: true })
-      .click();
-    assert.equal(writes.at(-1)?.action, "player-confirm-strong");
+    const confirmed = await written(() =>
+      page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Confirm", exact: true })
+        .click(),
+    );
+    assert.equal(confirmed.action, "player-confirm-strong");
     await page.getByRole("dialog").waitFor({ state: "detached" });
     for (const [name, shot] of [
       ["Theodore Brandt", "players-suggested"],

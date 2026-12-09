@@ -1,6 +1,11 @@
-import { evictDurableObject, runInDurableObject } from "cloudflare:test";
+import {
+  evictDurableObject,
+  runDurableObjectAlarm,
+  runInDurableObject,
+} from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { Core, Post } from "../src/core/module";
+import { moduleWake } from "../src/core/delivery";
+import type { Core, Module, Post } from "../src/core/module";
 import { ALERT_POSTS, alertRef, detectAlerts } from "../src/team/alerts";
 import { autoPublish, autoPublishWakes } from "../src/team/auto-publish";
 import { answer } from "../src/team/availability";
@@ -1206,5 +1211,76 @@ describe("with the Game Day API", () => {
     await inServer((_, core) => autoPublish(core, nowSeconds()));
     const later = await inServer((_, core) => teamModule.wake?.(core) ?? []);
     expect(later.filter((time) => time < Date.now())).toEqual([]);
+  });
+
+  it("runs the alarm through a simulated day with both wake sources active, without looping", async () => {
+    await seed();
+    await setMinutes(60);
+    const soon = await game(nowSeconds() + 2 * 3600);
+    await players(soon, ...full);
+    await open(soon);
+    await game(nowSeconds() + 5 * 3600);
+    await game(nowSeconds() + 30 * 3600);
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO gameday_ops (id, result, created_at) VALUES ('old', '{}', ?)",
+        Date.now(),
+      ),
+    );
+    // The repo's Discord fake: every call succeeds with a message or channel.
+    let next = 0;
+    outbound.mockReset().mockImplementation(async () =>
+      Response.json({
+        id: `20000000000000${String(++next).padStart(4, "0")}`,
+      }),
+    );
+    const alarmAt = () =>
+      runInDurableObject(workshop(), (_, state) => state.storage.getAlarm());
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.setAlarm(Date.now()),
+    );
+    const end = Date.now() + DAY * 1000;
+    let runs = 0;
+    let pastInARow = 0;
+    let worstPastInARow = 0;
+    let last = Date.now();
+    while (runs < 5000) {
+      await runDurableObjectAlarm(workshop());
+      runs++;
+      const at = await alarmAt();
+      if (at === null) break;
+      pastInARow = at <= Date.now() ? pastInARow + 1 : 0;
+      worstPastInARow = Math.max(worstPastInARow, pastInARow);
+      if (at > end) break;
+      last = Date.now();
+      vi.setSystemTime(Math.max(at, Date.now()));
+    }
+    expect(last).toBeLessThanOrEqual(end);
+    expect(worstPastInARow).toBeLessThanOrEqual(1);
+    // The module tick runs at most once a minute, so a day is at most 1440 runs.
+    expect(runs).toBeLessThan(1440);
+    const published = await inServer(
+      (sql) =>
+        sql
+          .exec<{ n: number }>(
+            "SELECT COUNT(*) AS n FROM rosters WHERE state = 'published'",
+          )
+          .one().n,
+    );
+    expect(published).toBeGreaterThanOrEqual(1);
+  });
+
+  it("clamps an overdue module wake to the last run plus a minute", async () => {
+    const overdue: Module = {
+      ...teamModule,
+      id: "team",
+      wake: () => [Date.now() - 5000],
+    };
+    const result = await runInDurableObject(workshop(), (_, state) => {
+      const ran = Date.now() - 10_000;
+      state.storage.kv.put("module-ran:team:tick", ran);
+      return { ran, wake: moduleWake(state.storage, overdue) };
+    });
+    expect(result.wake).toEqual([result.ran + 60_000]);
   });
 });
