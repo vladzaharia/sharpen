@@ -44,6 +44,8 @@ const receiver: Module = {
   id: "team",
   migrations: [],
   enabled: () => true,
+  owns: () => false,
+  route: () => ({}),
   posts: {},
   wake: () => [],
   tick: async () => {},

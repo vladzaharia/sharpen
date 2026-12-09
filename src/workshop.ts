@@ -136,7 +136,10 @@ import {
   validateSettings,
 } from "./settings";
 import { sharpeningModule } from "./sharpening/module";
+import { teamBroken } from "./team/discord";
+import { dmGuild, dmRows } from "./team/dm";
 import type { FeedResponse } from "./team/league/provider";
+import { DEFAULT_TEAM_SETTINGS, teamTransition } from "./team/settings";
 import {
   acceptSuggestions,
   type ChannelState,
@@ -146,9 +149,6 @@ import {
   saveRoles,
   teamLinks,
 } from "./team-links";
-import { teamBroken } from "./team/discord";
-import { dmGuild, dmRows } from "./team/dm";
-import { DEFAULT_TEAM_SETTINGS, teamTransition } from "./team/settings";
 
 // Discord rejects these for good, so retrying only burns the invalid-request budget.
 const PERMANENT = [400, 403, 404];

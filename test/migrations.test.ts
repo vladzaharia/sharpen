@@ -75,6 +75,7 @@ describe("migrations", () => {
         "link_suggestions",
         "review_flags",
         "team_audit",
+        "team_rank_overrides",
       ])
         sql.exec(`DROP TABLE IF EXISTS ${table}`);
       sql.exec("DROP TABLE skate_labels");

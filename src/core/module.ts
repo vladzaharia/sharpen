@@ -1,7 +1,7 @@
 import type { AllowedMentions, Interaction, Message } from "../protocol";
 import type { Actor } from "../settings";
-import { teamModule } from "../team/module";
 import type { FeedResponse } from "../team/league/provider";
+import { teamModule } from "../team/module";
 import type { Access } from "./access";
 import type { Migration } from "./migrations";
 

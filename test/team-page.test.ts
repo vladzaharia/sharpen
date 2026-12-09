@@ -31,6 +31,14 @@ async function inServer<T>(
   return runInDurableObject(stub, async (_, state) => {
     runMigrations(state.storage, CORE_MIGRATIONS);
     if (withTeams) runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
+    // The registered team module migrates every new server; a server without the tables is one it could not migrate.
+    else
+      for (const table of [
+        "team_rank_overrides",
+        "link_suggestions",
+        "team_audit",
+      ])
+        state.storage.sql.exec(`DROP TABLE IF EXISTS ${table}`);
     const profiles = new Profiles(state.storage.sql);
     const blue = profiles.saveTeam({ name: "Blue" });
     const red = profiles.saveTeam({ name: "Red" });

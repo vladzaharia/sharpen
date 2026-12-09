@@ -31,6 +31,7 @@ import { InputError } from "./model";
 import { CANONICAL_ORIGIN } from "./origin";
 import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
+import { dmGuild } from "./team/dm";
 import {
   budgetValue,
   DEFAULT_DAILY_BUDGET,
@@ -40,7 +41,6 @@ import {
   USER_AGENT,
 } from "./team/league/feed";
 import { IMAGE_EXTENSION } from "./team/league/images";
-import { dmGuild } from "./team/dm";
 import { dashboardPage } from "./web-routes";
 
 export { EquipmentPool } from "./equipment";

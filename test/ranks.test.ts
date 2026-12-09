@@ -1,7 +1,7 @@
 import { runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { confirm } from "../src/core/links";
-import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
+import { runMigrations } from "../src/core/migrations";
 import { Profiles } from "../src/profiles";
 import {
   effectiveRank,
