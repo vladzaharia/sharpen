@@ -517,6 +517,13 @@ function showPage(next) {
   }
 }
 async function load(retry = true) {
+  if (isActivity && location.pathname !== "/dashboard") {
+    const target = new URL("/profile", location.href);
+    target.search = location.search;
+    if (activityGuild) target.searchParams.set("guild", activityGuild);
+    location.replace(target);
+    return;
+  }
   if (activityGuild && !memberChecked) {
     const own = await apiFetch(`/api/profile?guild=${activityGuild}`);
     if (own.ok && !(await own.json()).operator) {
@@ -553,6 +560,10 @@ async function load(retry = true) {
     } catch {}
     guildId =
       result.servers.find((server) => server.id === activityGuild)?.id ??
+      result.servers.find(
+        (server) =>
+          server.id === new URLSearchParams(location.search).get("guild"),
+      )?.id ??
       result.servers.find((server) => server.id === saved)?.id ??
       result.servers[0].id;
     renderServerPicker();

@@ -36,6 +36,15 @@ export async function setupDiscordRequest<T>(
   }
 }
 
+export const retiredCommands = [
+  "register",
+  "teams",
+  "sharpen-panel",
+  "hollow-request",
+  "hollows",
+  "sharpen-stats",
+];
+
 export async function registerCommands(
   applicationId: string,
   token: string,
@@ -56,4 +65,19 @@ export async function registerCommands(
       pause,
     );
   }
+
+  const existing = await setupDiscordRequest<
+    { id: string; name: string; type: number }[]
+  >(path, token, { method: "GET" }, request, pause);
+  if (!Array.isArray(existing))
+    throw new Error("Invalid command list from Discord");
+  for (const command of existing)
+    if (command.type === 1 && retiredCommands.includes(command.name))
+      await setupDiscordRequest(
+        `${path}/${command.id}`,
+        token,
+        { method: "DELETE" },
+        request,
+        pause,
+      );
 }

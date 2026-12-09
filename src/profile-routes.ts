@@ -124,12 +124,13 @@ export async function profileRoute(
   let auth: Awaited<ReturnType<typeof authenticate>>;
   try {
     const session = await loginSession(request, env);
-    const actor = session ? await guildActor(session, guildId, env) : null;
-    auth = session && actor ? { actor, csrf: session.csrf, guildId } : null;
+    if (!session) return jsonError("Sign in with Discord.", 401);
+    const actor = await guildActor(session, guildId, env);
+    if (!actor) return jsonError("Discord server access required.", 403);
+    auth = { actor, csrf: session.csrf, guildId };
   } catch {
     return jsonError("Unable to verify Discord membership.", 503);
   }
-  if (!auth) return jsonError("Sign in with Discord.", 401);
   const workshop = env.WORKSHOPS.getByName(guildId);
   const operator = await workshop.authorized(auth.actor);
   await workshop.bootstrap(guildId);

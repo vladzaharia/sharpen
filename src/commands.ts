@@ -1,5 +1,4 @@
 import { SlashCommandBuilder } from "@discordjs/builders";
-import { HOLLOW_CATALOG } from "./hollows.ts";
 
 const base = (name: string, description: string) =>
   new SlashCommandBuilder()
@@ -7,15 +6,10 @@ const base = (name: string, description: string) =>
     .setDescription(description)
     .setContexts(0)
     .setIntegrationTypes(0);
-const hollowChoices = HOLLOW_CATALOG.map((hollow) => ({
-  name: hollow.label,
-  value: hollow.id,
-}));
 export const commands = [
-  base("register", "Register your name, team, number, and preferred hollow"),
-  base("profile", "View your profile, reservations, and sharpening history"),
-  base("teams", "Configure teams, Discord roles, and logo emojis"),
-  base("sharpen", "Post or schedule a skate sharpening session")
+  base("sharpen-profile", "Open your profile"),
+  base("profile", "Open your profile"),
+  base("sharpen", "Set up sharpening")
     .addChannelOption((o) =>
       o
         .setName("channel")
@@ -67,7 +61,7 @@ export const commands = [
         .setMinValue(0)
         .setMaxValue(60),
     ),
-  base("sharpen-panel", "Post and pin the sharpening service panel")
+  base("sharpen-setup", "Set up the pinned message")
     .setDefaultMemberPermissions(32n)
     .addChannelOption((o) =>
       o
@@ -75,59 +69,6 @@ export const commands = [
         .setDescription("Service panel channel")
         .addChannelTypes(0, 5),
     ),
-  base("hollow-request", "Request a hollow for a future session"),
-  base("hollows", "Manage Sparx hollows and recorded usage")
-    .addSubcommand((o) =>
-      o
-        .setName("manage")
-        .setDescription("Manage rings, remaining life, and replacement"),
-    )
-    .addSubcommand((o) =>
-      o
-        .setName("request")
-        .setDescription("Request a hollow for a future session"),
-    )
-    .addSubcommand((o) =>
-      o
-        .setName("list")
-        .setDescription("View available hollows and recorded uses"),
-    )
-    .addSubcommand((o) =>
-      o
-        .setName("configure")
-        .setDescription("Choose the hollows available for booking"),
-    )
-    .addSubcommand((o) =>
-      o.setName("requests").setDescription("Review hollow requests"),
-    )
-    .addSubcommand((o) =>
-      o
-        .setName("log")
-        .setDescription("Record completed sharpenings outside a booking")
-        .addStringOption((f) =>
-          f
-            .setName("hollow")
-            .setDescription("Hollow used")
-            .setRequired(false)
-            .addChoices(...hollowChoices),
-        )
-        .addIntegerOption((f) =>
-          f
-            .setName("uses")
-            .setDescription("Completed sharpenings")
-            .setRequired(false)
-            .setMinValue(1)
-            .setMaxValue(10000),
-        )
-        .addIntegerOption((f) =>
-          f
-            .setName("cycles_per_blade")
-            .setDescription("Cycles run on each blade")
-            .setMinValue(1)
-            .setMaxValue(20),
-        ),
-    ),
-  base("sharpen-stats", "View sharpening, hollow, and member statistics"),
   base("sharpen-settings", "Configure who can create and operate sessions")
     .setDefaultMemberPermissions(32n)
     .addRoleOption((o) =>

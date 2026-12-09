@@ -104,6 +104,7 @@ export function profileMessage(
   profile: Profile,
   continuation = "",
   guildId = "",
+  operator = false,
 ): Message {
   const team = profile.team;
   const rows: MessageRows = [
@@ -112,7 +113,7 @@ export function profileMessage(
       components: [
         {
           type: 2,
-          style: 1,
+          style: profile.registered_at ? 2 : 1,
           label: profile.registered_at ? "Edit Profile" : "Register",
           custom_id: "profile:edit",
           emoji: componentEmoji("register"),
@@ -126,21 +127,51 @@ export function profileMessage(
         },
         {
           type: 2,
-          style: 5,
-          label: "Open Profile",
-          emoji: componentEmoji("people"),
-          url: `https://sharpen.vlad.gg/profile${guildId ? `?guild=${guildId}` : ""}`,
-        },
-        {
-          type: 2,
           style: 2,
-          label: "Discord Profile",
+          label: "Open Profile",
           custom_id: "profile:activity",
           emoji: componentEmoji("dashboard"),
         },
       ],
     },
   ];
+  if (operator) {
+    rows.push({
+      type: 1,
+      components: [
+        {
+          type: 2,
+          style: 2,
+          label: "Manage Rings",
+          custom_id: "hollows:manage",
+        },
+        { type: 2, style: 2, label: "Teams", custom_id: "teams:list" },
+        {
+          type: 2,
+          style: 2,
+          label: "Statistics",
+          custom_id: "sharpen:stats:overview",
+        },
+        {
+          type: 2,
+          style: 2,
+          label: "Hollow Requests",
+          custom_id: "hollows:requests",
+        },
+      ],
+    });
+    rows.push({
+      type: 1,
+      components: [
+        {
+          type: 2,
+          style: 5,
+          label: "Open Dashboard",
+          url: `https://sharpen.vlad.gg/dashboard${guildId ? `?guild=${guildId}` : ""}`,
+        },
+      ],
+    });
+  }
   if (continuation === "request")
     rows.push({
       type: 1,
@@ -175,7 +206,6 @@ export function profileMessage(
   return richMessage(
     `${textEmoji("people")} ${profile.person.name ? escapeMarkdown(profile.person.name) : "My Profile"}`,
     [
-      `<@${profile.discord_id}>`,
       ...(profile.person.number
         ? [
             `${numberEmoji(profile.person.number)} · ${team?.logo_emoji_id ? `<:${team.logo_emoji_name}:${team.logo_emoji_id}> ` : `${textEmoji("team")} `}${escapeMarkdown(profile.team_name)}`,

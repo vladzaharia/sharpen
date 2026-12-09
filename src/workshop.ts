@@ -247,11 +247,11 @@ export class Workshop extends DurableObject<Env> {
       ctx.storage.sql.exec(
         "UPDATE reservations SET actual_hollow_id = hollow_id, actual_pairs = 1, outcome = 'sharpened' WHERE completed_at IS NOT NULL AND outcome IS NULL",
       );
-      if (ctx.storage.kv.get("messageStyle") !== "hollow-emoji-pairs-v1") {
+      if (ctx.storage.kv.get("messageStyle") !== "profile-actions-v1") {
         ctx.storage.sql.exec(
           "UPDATE posts SET revision = revision + 1 WHERE active = 1 AND message_id IS NOT NULL",
         );
-        ctx.storage.kv.put("messageStyle", "hollow-emoji-pairs-v1");
+        ctx.storage.kv.put("messageStyle", "profile-actions-v1");
         await this.schedule();
       }
     });
@@ -1315,6 +1315,7 @@ export class Workshop extends DurableObject<Env> {
           this.profiles.read(actor.id),
           registration[1] ?? "",
           i.guild_id,
+          isOperator(actor, this.settings()),
         ),
       );
     }
@@ -1328,11 +1329,16 @@ export class Workshop extends DurableObject<Env> {
         this.profiles.teams(),
       );
     if (
-      (i.type === 2 && name === "profile") ||
+      (i.type === 2 && (name === "profile" || name === "sharpen-profile")) ||
       (i.type === 3 && custom === "profile:view")
     )
       return privateMessage(
-        profileMessage(this.profiles.read(actor.id), "", i.guild_id),
+        profileMessage(
+          this.profiles.read(actor.id),
+          "",
+          i.guild_id,
+          isOperator(actor, this.settings()),
+        ),
       );
     const history = /^profile:history:(\d{1,3})$/.exec(custom);
     if (i.type === 3 && history) {
@@ -1394,7 +1400,10 @@ export class Workshop extends DurableObject<Env> {
     }
     if (
       i.type === 3 &&
-      (custom === "sharpen:new" || custom === "hollows:manage")
+      (custom === "sharpen:new" ||
+        ["hollows:manage", "hollows:configure", "hollows:requests"].includes(
+          custom,
+        ))
     )
       return this.route(
         {
@@ -1403,7 +1412,10 @@ export class Workshop extends DurableObject<Env> {
           data:
             custom === "sharpen:new"
               ? { name: "sharpen" }
-              : { name: "hollows", options: [{ name: "manage", type: 1 }] },
+              : {
+                  name: "hollows",
+                  options: [{ name: custom.slice(8), type: 1 }],
+                },
         },
         actor,
       );
@@ -1634,7 +1646,7 @@ export class Workshop extends DurableObject<Env> {
         Number(ringAction[3]) !== ring.generation
       )
         throw new InputError(
-          "This ring was replaced. Open /hollows manage again.",
+          "This ring was replaced. Open Manage Rings again.",
         );
       if (i.type === 3 && action === "usage")
         return usageModal(stock, this.settings().cyclesPerBlade, ring.id);
@@ -1797,7 +1809,10 @@ export class Workshop extends DurableObject<Env> {
         ),
       );
     }
-    if (i.type === 2 && name === "sharpen-panel") {
+    if (
+      i.type === 2 &&
+      (name === "sharpen-setup" || name === "sharpen-panel")
+    ) {
       this.operator(actor);
       const targetChannel = String(
         options.get("channel") ||

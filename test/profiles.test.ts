@@ -68,6 +68,23 @@ async function batch(count = 2) {
   };
 }
 describe("profiles and team registration", () => {
+  it.each(["profile", "sharpen-profile"])(
+    "opens /%s privately without displaying the Discord username",
+    async (name) => {
+      await register();
+      const result = await workshop().handle(interaction({ data: { name } }));
+      expect(result).toMatchObject({
+        type: 4,
+        data: { flags: COMPONENTS_V2 | 64 },
+      });
+      const json = JSON.stringify(result);
+      expect(json).toContain("Alex Skater");
+      expect(json).not.toContain(`<@${userId}>`);
+      expect(json).toContain('"custom_id":"profile:activity"');
+      expect(json).not.toContain("Discord Profile");
+      expect(json).not.toContain("https://sharpen.vlad.gg/profile");
+    },
+  );
   it("discovers installed servers and schedules their member profiles without an operator login", async () => {
     const directory = env.WORKSHOPS.getByName(
       "member-directory",

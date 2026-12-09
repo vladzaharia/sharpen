@@ -73,49 +73,150 @@ export function richMessage(
         ),
       );
   }
-  const buttonIcons: Record<string, EmojiName> = {
-    "Manage Session": "settings",
-    "Create Session": "calendar",
-    "View Sessions": "calendar",
-    "Cancel Session": "cancel",
-    "Cancel Reservation": "cancel",
-    "Keep Session": "reserved",
-    "Complete Sharpening": "complete",
-    "Request a Hollow": "request",
-    "My Requests": "request",
-    "Browse Hollows": "radius_ring",
-    "Available Hollows": "radius_ring",
-    "By Hollow": "radius_ring",
-    Overview: "dashboard",
-    "By Member": "people",
-    Access: "privacy",
-    Booking: "reserved",
-    Announcements: "calendar",
-    "Ring Defaults": "settings",
-    Previous: "back",
-    Next: "next",
-    "Replace Ring": "ring_low",
-    "Log Sharpening": "blade",
-    "View Ring": "radius_ring",
-    "Set Remaining": "cycles",
-    "Open Panel": "dashboard",
-    "Open Channel": "calendar",
-    "Confirm Sharpening": "complete",
-    "Launch Dashboard": "activity",
-  };
-  for (const row of rows)
-    container.addActionRowComponents({
-      ...row,
-      components: row.components.map((component) => {
-        if (component.type !== 2 || !("label" in component) || component.emoji)
-          return component;
-        const key = buttonIcons[component.label ?? ""];
-        return key ? { ...component, emoji: componentEmoji(key) } : component;
-      }),
-    });
+  for (const row of messageRows(rows)) container.addActionRowComponents(row);
   return {
     flags: COMPONENTS_V2,
     components: [container.toJSON()],
     allowed_mentions: noMentions,
   };
+}
+
+const buttonIcons: Record<string, EmojiName> = {
+  "Manage Session": "settings",
+  "Create Session": "calendar",
+  "View Sessions": "calendar",
+  "Cancel Session": "cancel",
+  "Cancel Reservation": "cancel",
+  "Keep Session": "reserved",
+  "Complete Sharpening": "complete",
+  "Request a Hollow": "request",
+  "My Requests": "request",
+  "Browse Hollows": "radius_ring",
+  "Available Hollows": "radius_ring",
+  "By Hollow": "radius_ring",
+  Overview: "dashboard",
+  "By Member": "people",
+  Access: "privacy",
+  Booking: "reserved",
+  Announcements: "calendar",
+  "Ring Defaults": "settings",
+  Previous: "back",
+  Next: "next",
+  "Replace Ring": "ring_low",
+  "Log Sharpening": "blade",
+  "View Ring": "radius_ring",
+  "Set Remaining": "cycles",
+  "Open Panel": "dashboard",
+  "Open Channel": "calendar",
+  "Confirm Sharpening": "complete",
+  "Launch Dashboard": "activity",
+  "Open Dashboard": "dashboard",
+  "Open Profile": "activity",
+  "Edit Profile": "register",
+  Register: "register",
+  History: "history",
+  "My Profile": "people",
+  "Choose Hollow": "radius_ring",
+  "Manage Rings": "radius_ring",
+  "Hollow Requests": "request",
+  Teams: "team",
+  Statistics: "stats",
+  "Add Team": "request",
+  "Manage Teams": "team",
+  "Confirm New Ring": "ring_low",
+  "Confirm Reservation": "complete",
+  "Confirm Cancellation": "cancel",
+  "Confirm 10 Passes": "complete",
+  "Reserve Again": "reserved",
+  "Withdraw Request": "cancel",
+  "Go Back": "back",
+  Cancel: "back",
+  Enable: "complete",
+  Disable: "denied",
+};
+
+type Button = Extract<MessageRows[number]["components"][number], { type: 2 }>;
+const navigation =
+  /^(?:View |Browse |Manage |My |History$|Previous$|Next$|Go Back$|Back$|Common$|Other |Overview$|By |Access$|Booking$|Announcements$|Ring Defaults$|Equipment Pool$|Teams$|Statistics$|Hollow Requests$)/;
+const destructive =
+  /^(?:Cancel Session|Cancel Reservation|Confirm Cancellation|Confirm New Ring)$/;
+
+export function messageRows(rows: MessageRows): MessageRows {
+  const selectors: MessageRows = [];
+  const internal: MessageRows = [];
+  const links: Button[] = [];
+  for (const row of rows) {
+    if (!row.components.every((c) => c.type === 2)) {
+      selectors.push(row);
+      continue;
+    }
+    const buttons: Button[] = [];
+    for (const component of row.components) {
+      if (component.type !== 2) continue;
+      let button: Button = component;
+      const id = "custom_id" in button ? button.custom_id : "";
+      if (id === "sharpen:activity")
+        button = {
+          type: 2,
+          style: 5,
+          label: "Open Dashboard",
+          url: "https://sharpen.vlad.gg/dashboard",
+        };
+      else if ("custom_id" in button && id === "profile:activity")
+        button = {
+          ...button,
+          label: "Open Profile",
+          emoji: componentEmoji("activity"),
+        };
+      const label = "label" in button ? (button.label ?? "") : "";
+      const icon =
+        buttonIcons[label] ??
+        (id.startsWith("teams:")
+          ? "team"
+          : id.startsWith("profile:")
+            ? "people"
+            : id.startsWith("hollows:")
+              ? "radius_ring"
+              : titleEmoji(label));
+      if ("label" in button)
+        button = { ...button, emoji: button.emoji ?? componentEmoji(icon) };
+      if (button.style === 5 || id === "profile:activity") links.push(button);
+      else {
+        if ("custom_id" in button) {
+          if (destructive.test(label)) button = { ...button, style: 4 };
+          else if (navigation.test(label)) button = { ...button, style: 2 };
+        }
+        buttons.push(button);
+      }
+    }
+    if (buttons.length)
+      internal.push({
+        type: 1,
+        components: buttons.toSorted(
+          (a, b) => Number(b.style === 1) - Number(a.style === 1),
+        ),
+      });
+  }
+  const primary = (row: MessageRows[number]) =>
+    row.components.some((c) => c.type === 2 && c.style === 1);
+  const result = [
+    ...selectors,
+    ...internal.toSorted((a, b) => Number(primary(b)) - Number(primary(a))),
+  ];
+  if (
+    !links.some(
+      (button) =>
+        "custom_id" in button && button.custom_id === "profile:activity",
+    )
+  )
+    links.unshift({
+      type: 2,
+      style: 2,
+      label: "Open Profile",
+      custom_id: "profile:activity",
+      emoji: componentEmoji("activity"),
+    });
+  for (let offset = 0; offset < links.length; offset += 5)
+    result.push({ type: 1, components: links.slice(offset, offset + 5) });
+  return result;
 }

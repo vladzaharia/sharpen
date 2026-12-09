@@ -322,11 +322,13 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
       state,
       code_challenge: challenge,
       code_challenge_method: "S256",
+      prompt: url.searchParams.get("interactive") === "1" ? "consent" : "none",
     }).toString();
     const signed = await signCookie(
       {
         verifier,
         state,
+        silent: url.searchParams.get("interactive") !== "1",
         next: safeReturnPath(url.searchParams.get("next")),
         expires: Date.now() + 10 * 60_000,
       },
@@ -347,14 +349,24 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
     verifier: string;
     next?: string;
     state: string;
+    silent?: boolean;
     expires: number;
   }>(cookie(request, "sharpen_login"), env.SESSION_SECRET);
-  if (
-    !login ||
-    !url.searchParams.get("code") ||
-    url.searchParams.get("state") !== login.state
-  )
+  if (!login || url.searchParams.get("state") !== login.state)
     return new Response("Sign-in expired. Start again.", { status: 400 });
+  if (
+    login.silent &&
+    ["consent_required", "login_required", "interaction_required"].includes(
+      url.searchParams.get("error") ?? "",
+    )
+  ) {
+    const target = new URL("/auth/discord", url.origin);
+    target.searchParams.set("interactive", "1");
+    target.searchParams.set("next", safeReturnPath(login.next));
+    return Response.redirect(target.toString(), 302);
+  }
+  if (!url.searchParams.get("code"))
+    return new Response("Discord sign-in was cancelled.", { status: 400 });
   try {
     // Discord supports public-client S256 PKCE: no client secret is needed.
     const tokenResponse = await fetch("https://discord.com/api/oauth2/token", {
