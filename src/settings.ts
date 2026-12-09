@@ -60,6 +60,7 @@ export function validateSettings(
   input: unknown,
   guildId?: string,
   linkedRoles: ReadonlyMap<string, string> = new Map(),
+  previous?: Settings,
 ): Settings {
   if (!input || typeof input !== "object")
     throw new InputError("Couldn’t read those settings. Try again.");
@@ -80,10 +81,10 @@ export function validateSettings(
   ] as const) {
     const value = (input as Record<string, unknown>)[key] ?? "";
     if (typeof value !== "string" || (value !== "" && !isSnowflake(value)))
-      throw new InputError("Choose a role or channel from the list.");
+      throw new InputError("Choose a role or channel from the list.", key);
     // @everyone shares the guild id and is never in a member's roles.
     if (value !== "" && value === guildId && key.endsWith("RoleId"))
-      throw new InputError("Choose a role other than @everyone.");
+      throw new InputError("Choose a role other than @everyone.", key);
     settings[key] = value;
   }
   const managers = (input as Record<string, unknown>).managerRoleIds ?? [];
@@ -95,19 +96,30 @@ export function validateSettings(
       (id) => typeof id !== "string" || !isSnowflake(id) || id === guildId,
     )
   )
-    throw new InputError("Choose up to 5 roles from the list.");
+    throw new InputError(
+      "Choose up to 5 roles from the list.",
+      "managerRoleIds",
+    );
   settings.managerRoleIds = managers;
   if (
     settings.captainRoleId &&
     settings.captainRoleId === settings.alternateRoleId
   )
-    throw new InputError("Captain and Alternate need different roles.");
-  for (const id of [
-    ...RANK_ROLES.map((key) => settings[key]),
-    ...settings.managerRoleIds,
-  ]) {
+    throw new InputError(
+      "Captain and Alternate need different roles.",
+      "alternateRoleId",
+    );
+  // Only a role setting that changes is refused for a team link, so an unrelated save never is.
+  for (const key of RANK_ROLES) {
+    const id = settings[key];
     const team = linkedRoles.get(id);
-    if (id && team) throw new InputError(`Linked to ${team}.`);
+    if (id && team && id !== previous?.[key])
+      throw new InputError(`Linked to ${team}.`, key);
+  }
+  for (const id of settings.managerRoleIds) {
+    const team = linkedRoles.get(id);
+    if (team && !previous?.managerRoleIds.includes(id))
+      throw new InputError(`Linked to ${team}.`, "managerRoleIds");
   }
   for (const [key, name, min, max] of [
     ["slotMinutes", "Slot length", 1, 30],

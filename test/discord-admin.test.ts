@@ -102,6 +102,7 @@ describe("shared Discord and web controls", () => {
   it("renders native role and channel pickers and covers every saved setting", async () => {
     for (const section of [
       "access",
+      "ranks",
       "booking",
       "announcements",
       "equipment",
@@ -162,6 +163,38 @@ describe("shared Discord and web controls", () => {
       operatorRoleId: "",
       maxSlots: 4,
     });
+  });
+  it("sets the manager, captain and alternate roles with the web's validation", async () => {
+    const [m1, m2, cap] = [nextId(), nextId(), nextId()];
+    const form = settingsModal(DEFAULT_SETTINGS, "ranks");
+    expect(form.data.components).toMatchObject([
+      { label: "Manager roles", component: { type: 6, max_values: 5 } },
+      { label: "Captain role", component: { type: 6 } },
+      { label: "Alternate role", component: { type: 6 } },
+    ]);
+    await workshop().handle(
+      submit("sharpen:settings-submit:ranks", {
+        managers: [m1, m2],
+        captain: [cap],
+        alternate: [],
+      }),
+    );
+    expect((await workshop().dashboard(admin)).settings).toMatchObject({
+      managerRoleIds: [m1, m2],
+      captainRoleId: cap,
+      alternateRoleId: "",
+    });
+    expect(
+      JSON.stringify(
+        await workshop().handle(
+          submit("sharpen:settings-submit:ranks", {
+            managers: [],
+            captain: [cap],
+            alternate: [cap],
+          }),
+        ),
+      ),
+    ).toContain("Captain and Alternate need different roles.");
   });
   it("logs, replaces, and reconciles rings through Discord using the web's inventory and history", async () => {
     expect(

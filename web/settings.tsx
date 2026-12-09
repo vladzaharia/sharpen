@@ -53,11 +53,13 @@ function ManagerRoles({
   value,
   onChange,
   disabled,
+  error,
 }: {
   roles: Choice[];
   value: string[];
   onChange: (value: string[]) => void;
   disabled: boolean;
+  error?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(value);
@@ -84,6 +86,7 @@ function ManagerRoles({
         </span>
         <ChevronDown size={16} aria-hidden />
       </button>
+      {error && <p className="field-error">{error}</p>}
       {value.map((id) => (
         <input key={id} type="hidden" name="managerRoleIds" value={id} />
       ))}
@@ -138,7 +141,7 @@ export function AccessPanel({
 }: {
   data: Dashboard;
   locked: boolean;
-  error?: string;
+  error?: { message: string; field?: string };
 }) {
   const [roles, setRoles] = useState<Record<string, string>>(() =>
     Object.fromEntries(
@@ -148,11 +151,13 @@ export function AccessPanel({
   const [managers, setManagers] = useState(data.settings.managerRoleIds);
   const same =
     roles.captainRoleId && roles.captainRoleId === roles.alternateRoleId;
-  const refusal = same
-    ? "Captain and Alternate need different roles."
-    : error && /^(Linked to|Choose a role)/.test(error)
-      ? error
-      : undefined;
+  const sameMessage = "Captain and Alternate need different roles.";
+  const refusal = (key: string) =>
+    key === "alternateRoleId" && same
+      ? sameMessage
+      : error?.field === key
+        ? error.message
+        : undefined;
   const pick = (key: string) => (value: string) =>
     setRoles((current) => ({ ...current, [key]: value }));
   return (
@@ -168,6 +173,7 @@ export function AccessPanel({
             value={roles[key] ?? ""}
             onChange={pick(key)}
             disabled={locked}
+            error={refusal(key)}
           />
         ))}
         <ManagerRoles
@@ -175,6 +181,7 @@ export function AccessPanel({
           value={managers}
           onChange={setManagers}
           disabled={locked}
+          error={refusal("managerRoleIds")}
         />
         {RANKS.map(([key, label]) => (
           <RoleSelect
@@ -186,7 +193,7 @@ export function AccessPanel({
             value={roles[key] ?? ""}
             onChange={pick(key)}
             disabled={locked}
-            error={key === "alternateRoleId" ? refusal : undefined}
+            error={refusal(key)}
           />
         ))}
       </div>

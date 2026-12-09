@@ -11,6 +11,11 @@ export type OfferMember = {
   registered: boolean;
   /** Epoch ms of the In answer; only read for registered members. */
   answeredAt: number | null;
+  /**
+   * May receive an offer now (booking role and window, no reservation, no offer yet). An
+   * ineligible member is still ranked, so it shapes the percentiles, but is never returned.
+   */
+  eligible: boolean;
 };
 
 export type OfferSettings = {
@@ -37,13 +42,13 @@ function wholeDays(
   timeZone: string,
 ): number {
   if (lastSharpenAt === null) return OFFER_MAX_DAYS;
-  const from =
-    Temporal.Instant.fromEpochMilliseconds(lastSharpenAt).toZonedDateTimeISO(
-      timeZone,
-    );
-  const to =
-    Temporal.Instant.fromEpochMilliseconds(now).toZonedDateTimeISO(timeZone);
-  const days = from.until(to, { largestUnit: "days" }).days;
+  const local = (ms: number) =>
+    Temporal.Instant.fromEpochMilliseconds(ms)
+      .toZonedDateTimeISO(timeZone)
+      .toPlainDate();
+  const days = local(lastSharpenAt).until(local(now), {
+    largestUnit: "days",
+  }).days;
   return Math.min(OFFER_MAX_DAYS, Math.max(0, days));
 }
 
@@ -64,8 +69,10 @@ function percentiles(days: number[]): number[] {
 }
 
 /**
- * Orders the eligible members of one team for an offer, best first. Members inside the hold
- * (fewer than offerHoldDays whole days since their last sharpen) are left out. Order: score
+ * Orders the members of one team who may receive an offer, best first. Percentiles are taken
+ * over every member passed in (pTeam) and every member who answered In (pIn), eligible or not.
+ * Ineligible members and those inside the hold (fewer than offerHoldDays calendar days in the
+ * server time zone since their last sharpen) are ranked but never returned. Order: score
  * descending, longer days, earlier In answer, user id.
  */
 export function rankOffers(
@@ -73,12 +80,10 @@ export function rankOffers(
   now: number,
   settings: OfferSettings,
 ): RankedOffer[] {
-  const pool = members
-    .map((m) => ({
-      m,
-      days: wholeDays(m.lastSharpenAt, now, settings.timeZone),
-    }))
-    .filter((x) => x.days >= settings.offerHoldDays);
+  const pool = members.map((m) => ({
+    m,
+    days: wholeDays(m.lastSharpenAt, now, settings.timeZone),
+  }));
   const teamP = percentiles(pool.map((x) => x.days));
   const registered = pool.filter((x) => x.m.registered);
   const inP = percentiles(registered.map((x) => x.days));
@@ -86,24 +91,27 @@ export function rankOffers(
     registered.map((x, i) => [x.m.userId, inP[i] as number]),
   );
 
-  const ranked = pool.map((x, i) => {
+  const ranked = pool.flatMap((x, i) => {
+    if (!x.m.eligible || x.days < settings.offerHoldDays) return [];
     const pTeam = teamP[i] as number;
     const pIn = inByUser.get(x.m.userId) ?? pTeam;
     const score =
       WEIGHT_T * (x.days / OFFER_MAX_DAYS) +
       WEIGHT_IN * pIn +
       WEIGHT_TEAM * pTeam;
-    return {
-      userId: x.m.userId,
-      days: x.days,
-      pTeam,
-      pIn,
-      score,
-      registered: x.m.registered,
-      answeredAt: x.m.registered
-        ? (x.m.answeredAt ?? Number.POSITIVE_INFINITY)
-        : Number.POSITIVE_INFINITY,
-    };
+    return [
+      {
+        userId: x.m.userId,
+        days: x.days,
+        pTeam,
+        pIn,
+        score,
+        registered: x.m.registered,
+        answeredAt: x.m.registered
+          ? (x.m.answeredAt ?? Number.POSITIVE_INFINITY)
+          : Number.POSITIVE_INFINITY,
+      },
+    ];
   });
   ranked.sort(
     (a, b) =>

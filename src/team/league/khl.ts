@@ -340,7 +340,8 @@ export function parseScheduleCsv(text: string, ctx: ParseContext): SyncBatch {
           : final
             ? "final"
             : "scheduled",
-      ...(scored
+      // A scheduled game carries a placeholder 0-0: only a finished or forfeited row has a result.
+      ...(scored && (final || FORFEIT.test(away) || FORFEIT.test(home))
         ? { score: { home: Number(homeScore), away: Number(awayScore) } }
         : {}),
       ...(type === "REG" || type === "OT" || type === "SO"
@@ -527,9 +528,17 @@ export function parseRoster(html: string, ctx: ParseContext): SyncBatch {
     }
     if (!position.startsWith("goal") && !position.startsWith("skat")) {
       batch.warnings.push(`roster: player ${playerRef} position unknown`);
+      complete = false;
     }
     seen.add(playerRef);
-    teamRef ??= /[?&](?:amp;)?team=(\d+)/.exec(link[0])?.[1];
+    const linkTeam = /[?&](?:amp;)?team=(\d+)/.exec(link[0])?.[1];
+    teamRef ??= linkTeam;
+    if (linkTeam && linkTeam !== teamRef) {
+      batch.warnings.push(
+        `roster: player ${playerRef} is on team ${linkTeam}, not ${teamRef}`,
+      );
+      complete = false;
+    }
     roster.push({
       leagueTeamRef: "",
       seasonRef: ctx.seasonRef ?? "",

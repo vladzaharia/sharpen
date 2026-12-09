@@ -651,7 +651,14 @@ function SettingsContent({ data }: { data: Dashboard }) {
           <AccessPanel
             data={data}
             locked={locked}
-            error={save.error?.message}
+            error={
+              save.error
+                ? {
+                    message: save.error.message,
+                    field: (save.error as { field?: string }).field,
+                  }
+                : undefined
+            }
           />
           <Panel title="Bookings">
             <fieldset disabled={locked} className="form-grid">

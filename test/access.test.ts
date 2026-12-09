@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { guildActor, managedServers } from "../src/auth";
 import { computeAccess, linkedTeamRoles } from "../src/core/access";
 import type { Env } from "../src/env";
+import type { InputError } from "../src/errors";
 import { DEFAULT_SETTINGS, validateSettings } from "../src/settings";
 import { admin, guildId, nextId, workshop } from "./helpers";
 import { outbound } from "./setup";
@@ -159,6 +160,47 @@ describe("role settings", () => {
         .organizerRoleId,
     ).toBe(captain);
   });
+  it("refuses a team-linked role only when the setting changes", () => {
+    const linked = new Map([[captain, "Blue Team"]]);
+    const previous = validateSettings({ captainRoleId: captain });
+    expect(
+      validateSettings({ ...previous, maxSlots: 7 }, guildId, linked, previous)
+        .maxSlots,
+    ).toBe(7);
+    expect(() =>
+      validateSettings(
+        { ...previous, operatorRoleId: captain },
+        guildId,
+        linked,
+        previous,
+      ),
+    ).toThrow("Linked to Blue Team.");
+    const managers = validateSettings({ managerRoleIds: [captain] });
+    expect(
+      validateSettings(managers, guildId, linked, managers).managerRoleIds,
+    ).toEqual([captain]);
+  });
+  it("names the field that caused a refusal", async () => {
+    const field = (patch: object) => {
+      try {
+        validateSettings(patch, guildId);
+      } catch (error) {
+        return (error as InputError).field;
+      }
+    };
+    expect(field({ captainRoleId: guildId })).toBe("captainRoleId");
+    expect(field({ managerRoleIds: [guildId] })).toBe("managerRoleIds");
+    expect(field({ captainRoleId: captain, alternateRoleId: captain })).toBe(
+      "alternateRoleId",
+    );
+    expect(
+      await workshop().submit(admin, guildId, {
+        requestId: crypto.randomUUID(),
+        action: "settings",
+        settings: { alternateRoleId: "x" },
+      }),
+    ).toMatchObject({ field: "alternateRoleId" });
+  });
   it("reads team role links once the team roles table exists", async () => {
     await runInDurableObject(workshop(), (_, state) => {
       expect(linkedTeamRoles(state.storage.sql).size).toBe(0);
@@ -288,7 +330,7 @@ describe("guild details cache and role loss", () => {
     await guildActor({ id: user }, id, bindings);
     expect(detailCalls()).toBe(4);
   });
-  it("keeps guilds apart and never caches a failed lookup", async () => {
+  it("keeps guilds apart", async () => {
     const [one, two] = [nextId(), nextId()];
     const user = nextId();
     guild(one, user, () => []);
@@ -296,7 +338,11 @@ describe("guild details cache and role loss", () => {
     guild(two, user, () => []);
     await guildActor({ id: user }, two, bindings);
     expect(detailCalls()).toBe(4);
+  });
+  it("never caches a failed lookup: the details are fetched again", async () => {
+    // A guild id no other test uses, so the shared cache cannot answer for it.
     const missing = nextId();
+    const user = nextId();
     outbound
       .mockReset()
       .mockImplementation(async (input) =>
@@ -305,6 +351,32 @@ describe("guild details cache and role loss", () => {
           : new Response("{}", { status: 500 }),
       );
     await expect(guildActor({ id: user }, missing, bindings)).rejects.toThrow();
+    const failed = detailCalls();
+    expect(failed).toBeGreaterThan(0);
+    await expect(guildActor({ id: user }, missing, bindings)).rejects.toThrow();
+    expect(detailCalls()).toBeGreaterThan(failed);
+    guild(missing, user, () => []);
+    outbound.mockClear();
+    expect(await guildActor({ id: user }, missing, bindings)).toMatchObject({
+      id: user,
+    });
+    expect(detailCalls()).toBe(2);
+  });
+  it("never caches an empty result: the details are fetched again", async () => {
+    const empty = nextId();
+    const user = nextId();
+    outbound
+      .mockReset()
+      .mockImplementation(async (input) =>
+        String(input).includes("/members/")
+          ? Response.json(member(user, []))
+          : new Response(null, { status: 204 }),
+      );
+    expect(await guildActor({ id: user }, empty, bindings)).toBeNull();
+    const first = detailCalls();
+    expect(first).toBeGreaterThan(0);
+    expect(await guildActor({ id: user }, empty, bindings)).toBeNull();
+    expect(detailCalls()).toBe(first * 2);
   });
   it("applies a lost role on the next request despite the cache", async () => {
     const id = nextId();

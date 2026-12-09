@@ -115,6 +115,24 @@ describe("schedule CSV", () => {
     });
   });
 
+  it("gives a scheduled row with placeholder 0-0 scores no result", () => {
+    const csv = [
+      "Date,Time,Arena,Away Team,Away Score,Home Team,Home Score,Scoresheet,Summary",
+      '"Sep 2, 2026",8:15 PM,R,Them,0,Us,0,https://x/scoresheet/1,',
+      '"Sep 9, 2026",8:15 PM,R,Them,0,Us,0,https://x/scoresheet/2,https://x/game/2/summary',
+      '"Sep 16, 2026",8:15 PM,R,Them,0,Us,0,https://x/scoresheet-complete/3,',
+    ].join("\n");
+    const games = parseScheduleCsv(csv, {}).games;
+    expect(games?.map((g) => g.status)).toEqual([
+      "scheduled",
+      "final",
+      "final",
+    ]);
+    expect(games?.[0]?.score).toBeUndefined();
+    expect(games?.[1]?.score).toEqual({ home: 0, away: 0 });
+    expect(games?.[2]?.score).toEqual({ home: 0, away: 0 });
+  });
+
   it("does not guess the own side when two names are in every row", () => {
     const batch = parseScheduleCsv(
       csvSample.split("\n").slice(0, 2).join("\n"),
@@ -277,6 +295,29 @@ describe("roster", () => {
     ]);
     expect(batch.coverage.complete).toBe(false);
     expect(batch.warnings).toHaveLength(2);
+  });
+
+  it("flags an unrecognized position instead of silently calling it Skater", () => {
+    const html = `<table>
+      <tr><td>7</td><td><a href="/player/11/home/?team=5">Player 1</a></td><td>Coach</td></tr>
+    </table>`;
+    const batch = parseRoster(html, { leagueTeamRef: "5" });
+    expect(batch.coverage.complete).toBe(false);
+    expect(batch.warnings).toEqual(["roster: player 11 position unknown"]);
+  });
+
+  it("flags a page whose players name another team than the one requested", () => {
+    const html = `<table>
+      <tr><td>7</td><td><a href="/player/11/home/?team=5">Player 1</a></td><td>Skater</td></tr>
+      <tr><td>8</td><td><a href="/player/12/home/?team=9">Player 2</a></td><td>Skater</td></tr>
+    </table>`;
+    const batch = parseRoster(html, { leagueTeamRef: "5" });
+    expect(batch.coverage.complete).toBe(false);
+    expect(batch.warnings).toEqual(["roster: player 12 is on team 9, not 5"]);
+    const other = parseRoster(html.replace("team=5", "team=9"), {
+      leagueTeamRef: "5",
+    });
+    expect(other.coverage.complete).toBe(false);
   });
 
   it("treats an empty table as an empty roster and a page without one as missing", () => {

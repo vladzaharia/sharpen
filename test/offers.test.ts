@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { describe, expect, it } from "vitest";
 import {
   OFFER_MAX_DAYS,
@@ -22,6 +23,7 @@ function member(
     lastSharpenAt: daysAgo === null ? null : NOW - daysAgo * DAY,
     registered: true,
     answeredAt: 1000,
+    eligible: true,
     ...extra,
   };
 }
@@ -65,13 +67,31 @@ describe("rankOffers", () => {
     expect(ids(r)).toEqual(["edge"]);
   });
 
-  it("counts whole days, not elapsed hours: 13 days 23 hours is inside the hold", () => {
+  it("counts calendar days in the server time zone, not elapsed hours", () => {
+    // 23:30 local 14 calendar days ago is 13 days 12 hours ago: already outside the hold.
+    const lastSharpenAt = Temporal.ZonedDateTime.from(
+      "2026-06-01T23:30:00[America/Los_Angeles]",
+    ).epochMilliseconds;
+    const r = rankOffers([{ ...member("a", 0), lastSharpenAt }], NOW, settings);
+    expect(r[0]?.days).toBe(14);
+  });
+
+  it("applies the hold boundary on local dates across a DST day", () => {
+    const at = (iso: string) =>
+      Temporal.ZonedDateTime.from(`${iso}[America/Los_Angeles]`)
+        .epochMilliseconds;
+    // Clocks go back on 2026-11-01: 13 calendar days is 13 days 2 hours elapsed here.
+    const now = at("2026-11-02T00:30:00");
     const r = rankOffers(
-      [{ ...member("a", 0), lastSharpenAt: NOW - 14 * DAY + 3_600_000 }],
-      NOW,
+      [
+        { ...member("edge", 0), lastSharpenAt: at("2026-10-19T23:30:00") },
+        { ...member("in", 0), lastSharpenAt: at("2026-10-20T23:30:00") },
+      ],
+      now,
       settings,
     );
-    expect(r).toEqual([]);
+    expect(ids(r)).toEqual(["edge"]);
+    expect(r[0]?.days).toBe(14);
   });
 
   it("scores a lone registered member with percentile 1", () => {
@@ -143,18 +163,59 @@ describe("rankOffers", () => {
     expect(ids(answered)).toEqual(["b", "a"]);
   });
 
-  it("breaks a score tie by longer days", () => {
-    // all days >= 56 equal; use a registered/not-registered pair crafted to tie on score
+  it("breaks a real score tie by longer days", () => {
+    // Only the 20 and 16 day members answered In. The 34 day member (not In) and the 20 day
+    // member score the same although their days differ.
+    const members = [
+      member("long", 34, { registered: false, answeredAt: null }),
+      member("short", 20),
+      member("p", 34, { registered: false, answeredAt: null }),
+      member("q", 39, { registered: false, answeredAt: null }),
+      member("r", 53, { registered: false, answeredAt: null }),
+      member("s", 16),
+      member("t", 48, { registered: false, answeredAt: null }),
+    ];
+    const r = rankOffers(members, NOW, settings);
+    const by = Object.fromEntries(r.map((x) => [x.userId, x]));
+    expect(by.long?.score).toBe(by.short?.score);
+    expect(by.long?.days).toBeGreaterThan(by.short?.days as number);
+    expect(ids(r).indexOf("long")).toBeLessThan(ids(r).indexOf("short"));
+  });
+
+  it("ranks one registered member among several with pIn 1 and a lower pTeam", () => {
     const r = rankOffers(
       [
-        member("a", 56),
-        member("b", 56, { registered: false, answeredAt: null }),
+        member("a", 20, { registered: false, answeredAt: null }),
+        member("b", 30),
+        member("c", 40, { registered: false, answeredAt: null }),
       ],
       NOW,
       settings,
     );
-    expect(r.map((x) => x.days)).toEqual([56, 56]);
-    expect(ids(r)).toEqual(["a", "b"]);
+    const b = r.find((x) => x.userId === "b");
+    expect(b).toMatchObject({ pIn: 1, pTeam: 0.5 });
+  });
+
+  it("ranks ineligible members but never returns them", () => {
+    const eligible = [member("a", 20), member("b", 30)];
+    const alone = rankOffers(eligible, NOW, settings);
+    expect(alone.find((x) => x.userId === "b")?.pTeam).toBe(1);
+    const withOthers = rankOffers(
+      [
+        ...eligible,
+        member("held", 50, { eligible: false }),
+        member("recent", 2),
+      ],
+      NOW,
+      settings,
+    );
+    expect(ids(withOthers)).toEqual(["b", "a"]);
+    const by = Object.fromEntries(withOthers.map((x) => [x.userId, x]));
+    // a: 2 of 4 below... ranks recent 0, a 1/3, b 2/3, held 1
+    expect(by.a?.pTeam).toBeCloseTo(1 / 3, 10);
+    expect(by.b?.pTeam).toBeCloseTo(2 / 3, 10);
+    // the ineligible In answer also counts in pIn
+    expect(by.b?.pIn).toBeCloseTo(2 / 3, 10);
   });
 
   it("is deterministic for equal input in any input order", () => {

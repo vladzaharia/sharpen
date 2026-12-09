@@ -2176,7 +2176,7 @@ export class Workshop extends DurableObject<Env> {
       );
     }
     const settingsAction =
-      /^sharpen:(settings|settings-submit):(access|booking|announcements|equipment)$/.exec(
+      /^sharpen:(settings|settings-submit):(access|ranks|booking|announcements|equipment)$/.exec(
         custom,
       );
     if (settingsAction && (i.type === 3 || i.type === 5)) {
@@ -2196,36 +2196,46 @@ export class Workshop extends DurableObject<Env> {
               priorityRoleId: modalValue(i, "priority")?.values?.[0] ?? "",
               bookingRoleId: modalValue(i, "booking")?.values?.[0] ?? "",
             }
-          : section === "booking"
+          : section === "ranks"
             ? {
-                slotMinutes: Number(modalValue(i, "slotMinutes")?.value),
-                maxSlots: Number(modalValue(i, "maxSlots")?.value),
-                timeZone: modalValue(i, "timeZone")?.value ?? current.timeZone,
-                bookingCloseMinutes: Number(
-                  modalValue(i, "bookingCloseMinutes")?.value,
-                ),
-                cancellationCloseMinutes: Number(
-                  modalValue(i, "cancellationCloseMinutes")?.value,
-                ),
+                managerRoleIds: modalValue(i, "managers")?.values ?? [],
+                captainRoleId: modalValue(i, "captain")?.values?.[0] ?? "",
+                alternateRoleId: modalValue(i, "alternate")?.values?.[0] ?? "",
               }
-            : section === "announcements"
+            : section === "booking"
               ? {
-                  announcementChannelId:
-                    modalValue(i, "channel")?.values?.[0] ?? "",
-                  announcementDaysBefore: Number(
-                    modalValue(i, "days")?.values?.[0],
+                  slotMinutes: Number(modalValue(i, "slotMinutes")?.value),
+                  maxSlots: Number(modalValue(i, "maxSlots")?.value),
+                  timeZone:
+                    modalValue(i, "timeZone")?.value ?? current.timeZone,
+                  bookingCloseMinutes: Number(
+                    modalValue(i, "bookingCloseMinutes")?.value,
+                  ),
+                  cancellationCloseMinutes: Number(
+                    modalValue(i, "cancellationCloseMinutes")?.value,
                   ),
                 }
-              : {
-                  cyclesPerBlade: Number(modalValue(i, "cycles")?.values?.[0]),
-                  lowRingPercent: Number(
-                    modalValue(i, "lowRingPercent")?.value,
-                  ),
-                };
+              : section === "announcements"
+                ? {
+                    announcementChannelId:
+                      modalValue(i, "channel")?.values?.[0] ?? "",
+                    announcementDaysBefore: Number(
+                      modalValue(i, "days")?.values?.[0],
+                    ),
+                  }
+                : {
+                    cyclesPerBlade: Number(
+                      modalValue(i, "cycles")?.values?.[0],
+                    ),
+                    lowRingPercent: Number(
+                      modalValue(i, "lowRingPercent")?.value,
+                    ),
+                  };
       const settings = validateSettings(
         { ...current, ...patch },
         i.guild_id,
         linkedTeamRoles(this.ctx.storage.sql),
+        current,
       );
       this.saveSettings(settings);
       return this.queue(i, settingsMessage(settings));
@@ -2568,6 +2578,7 @@ export class Workshop extends DurableObject<Env> {
           settings,
           i.guild_id,
           linkedTeamRoles(this.ctx.storage.sql),
+          this.settings(),
         ),
       );
       return this.queue(i, settingsMessage(settings));
@@ -3783,12 +3794,14 @@ export class Workshop extends DurableObject<Env> {
     guildId: string,
     payload: Record<string, unknown>,
   ): Promise<
-    { error: string } | { result: Awaited<ReturnType<Workshop["mutate"]>> }
+    | { error: string; field?: string }
+    | { result: Awaited<ReturnType<Workshop["mutate"]>> }
   > {
     try {
       return { result: await this.mutate(actor, guildId, payload) };
     } catch (error) {
-      if (error instanceof InputError) return { error: error.message };
+      if (error instanceof InputError)
+        return { error: error.message, field: error.field };
       throw error;
     }
   }
@@ -4028,6 +4041,7 @@ export class Workshop extends DurableObject<Env> {
           },
           guildId,
           linkedTeamRoles(this.ctx.storage.sql),
+          settings,
         ),
       );
     } else if (payload.action === "inventory") this.setInventory(payload.ids);
