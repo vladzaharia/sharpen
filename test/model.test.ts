@@ -115,6 +115,7 @@ describe("Pacific times and Discord contracts", () => {
       "sharpen-setup",
       "sharpen-settings",
       "team",
+      "rules",
     ]);
   });
 });

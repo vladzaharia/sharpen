@@ -575,7 +575,10 @@ try {
           ),
         });
       }
-      if (u.pathname === "/api/profile-action") {
+      if (
+        u.pathname === "/api/profile-action" ||
+        u.pathname === "/api/team/action"
+      ) {
         const payload = route.request().postDataJSON();
         writes.push(payload);
         if (writeFailure) {
@@ -640,7 +643,7 @@ try {
         }
         if (payload.action === "profile-preference")
           profileFixture.preferred_hollow = payload.preferredHollow;
-        if (payload.action === "positions-save")
+        if (payload.action === "positions")
           positions = { ranking: payload.positions };
         return route.fulfill({ json: { saved: true, batchId: "batch" } });
       }
@@ -853,13 +856,13 @@ try {
         await page.getByRole("combobox", { name: "Rank of Grace Liu" }).click();
         await page.getByRole("option", { name: "Captain" }).click();
 
-        assert.equal(writes.at(-1).action, "team-rank-set");
+        assert.equal(writes.at(-1).action, "rank-set");
         assert.equal(writes.at(-1).personId, "p4");
         assert.equal(writes.at(-1).rank, "captain");
         await page
           .getByRole("button", { name: "Use roles for Nadia Okafor" })
           .click();
-        assert.equal(writes.at(-1).action, "team-rank-clear");
+        assert.equal(writes.at(-1).action, "rank-clear");
         await page
           .getByRole("button", { name: "Clear rank of Ivan Petrov" })
           .click();

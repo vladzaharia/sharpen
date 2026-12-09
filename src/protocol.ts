@@ -40,6 +40,7 @@ export interface CommandOption {
   name: string;
   type: number;
   value?: string | number | boolean;
+  focused?: boolean;
   options?: CommandOption[];
 }
 export interface ModalComponent {
@@ -97,7 +98,10 @@ export function isInteraction(value: unknown): value is Interaction {
   const data = value as Partial<Interaction>;
   if (data.type === 1) return true;
   return (
-    (data.type === 2 || data.type === 3 || data.type === 5) &&
+    (data.type === 2 ||
+      data.type === 3 ||
+      data.type === 4 ||
+      data.type === 5) &&
     isSnowflake(data.id) &&
     isSnowflake(data.application_id) &&
     typeof data.token === "string" &&

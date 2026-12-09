@@ -35,6 +35,7 @@ import {
   recordKindFailure,
   runModuleStep,
 } from "./core/delivery";
+import { runMutation } from "./core/ledger";
 import { CORE_MIGRATIONS, runMigrations, seedOnStart } from "./core/migrations";
 import {
   MODULES,
@@ -145,17 +146,32 @@ import { sharpeningModule } from "./sharpening/module";
 import { teamBroken } from "./team/discord";
 import { dmGuild, dmRows } from "./team/dm";
 import {
+  addGame,
+  cancelGame,
+  deleteGame,
+  editGame,
   type GameFilter,
   listGames,
+  type NewGame,
   overview,
   readGame,
+  restoreGame,
   type Who,
 } from "./team/games";
 import type { FeedResponse } from "./team/league/provider";
 import { teamPage, writeRank } from "./team/page";
 import { personOf, readRanking, saveRanking } from "./team/positions";
 import { effectiveRank } from "./team/ranks";
-import { DEFAULT_TEAM_SETTINGS, teamTransition } from "./team/settings";
+import { applyRuleAction, isRuleAction } from "./team/rules/actions";
+import { rulesView } from "./team/rules/api";
+import { seedRules } from "./team/rules/store";
+import {
+  clearGameSettings,
+  DEFAULT_TEAM_SETTINGS,
+  saveGameSettings,
+  teamTransition,
+  validateTeamSettings,
+} from "./team/settings";
 import {
   acceptSuggestions,
   type ChannelState,
@@ -551,12 +567,35 @@ export class Workshop extends DurableObject<Env> {
       this.enabledModules().has("team"),
     );
   }
+  /** The rules reference for any member while Teams is on (design 18.9). */
+  async teamRules(
+    actor: Actor,
+    query: { season?: string; set?: string; q?: string; topic?: string },
+  ) {
+    const off = this.teamOff();
+    if (off) return { error: off };
+    seedRules(this.ctx.storage);
+    try {
+      return rulesView(
+        this.ctx.storage.sql,
+        computeAccess(actor, this.settings()),
+        query,
+      );
+    } catch (error) {
+      if (error instanceof InputError) return { error: error.message };
+      throw error;
+    }
+  }
   /** The one gate for every `/api/team/*` read: why teams cannot be reached right now, or null while the module is on and healthy. */
   private teamOff(): string | null {
     if (this.enabledModules().has("team")) return null;
     return teamBroken({ storage: this.ctx.storage })
       ? `${TEAMS_UNAVAILABLE}.`
       : `${TEAMS_OFF}.`;
+  }
+  /** The route asks before a read, so a refusal returns as a value and does not throw across the RPC boundary. */
+  async teamRefusal(): Promise<string | null> {
+    return this.teamOff();
   }
   private teamGamesWho(actor: Actor): Who {
     const off = this.teamOff();
@@ -624,6 +663,112 @@ export class Workshop extends DurableObject<Env> {
     else throw new InputError("Choose a team link.");
     return {};
   }
+  /**
+   * The one dispatcher for team writes (`/api/team/action`). The tier of each
+   * action is checked here, inside the transaction, from the verified actor.
+   */
+  async submitTeam(
+    actor: Actor,
+    payload: Record<string, unknown>,
+  ): Promise<{ error: string; field?: string } | { result: object }> {
+    try {
+      return { result: await this.teamMutation(actor, payload) };
+    } catch (error) {
+      if (error instanceof InputError)
+        return { error: error.message, field: error.field };
+      throw error;
+    }
+  }
+  private async teamMutation(actor: Actor, payload: Record<string, unknown>) {
+    const off = this.teamOff();
+    if (off) throw new InputError(off);
+    if (
+      typeof payload.requestId !== "string" ||
+      !/^[a-f\d-]{36}$/i.test(payload.requestId)
+    )
+      throw new InputError("This request is out of date.");
+    const action = String(payload.action);
+    const result = runMutation(
+      this.ctx.storage,
+      "mutations",
+      `team:${actor.id}:${payload.requestId}`,
+      () => {
+        // A replay is answered before this, so a request that already ran is never refused later.
+        const sql = this.ctx.storage.sql;
+        const settings = this.settings();
+        const access = computeAccess(actor, settings);
+        const who = this.teamGamesWho(actor);
+        const now = Math.floor(Date.now() / 1000);
+        const teamId = String(payload.teamId ?? "");
+        const staff = (id: string) =>
+          access.manager ||
+          who.rank(id) === "captain" ||
+          who.rank(id) === "alternate";
+        const gameId = String(payload.id ?? "");
+        const patch =
+          payload.patch &&
+          typeof payload.patch === "object" &&
+          !Array.isArray(payload.patch)
+            ? (payload.patch as Record<string, unknown>)
+            : {};
+        const deny = (ok: boolean, message: string) => {
+          if (!ok) throw new InputError(message);
+        };
+        let extra: Record<string, unknown> = {};
+        this.profiles.ensure(actor);
+        if (action === "rank-set" || action === "rank-clear")
+          writeRank(sql, access, actor, payload);
+        else if (action === "positions") {
+          const person = personOf(sql, actor.id);
+          if (!person) throw new InputError("Positions are unavailable.");
+          saveRanking(sql, person, payload.positions, "self", actor.id);
+        } else if (action === "game-add") {
+          const game = addGame(
+            sql,
+            who,
+            settings.timeZone,
+            now,
+            payload as unknown as NewGame,
+          );
+          extra = { gameId: game.id };
+        } else if (action === "game-edit")
+          editGame(sql, who, now, gameId, payload);
+        else if (action === "game-cancel") cancelGame(sql, who, now, gameId);
+        else if (action === "game-restore") restoreGame(sql, who, now, gameId);
+        else if (action === "game-delete") deleteGame(sql, who, gameId);
+        else if (action === "settings-team") {
+          deny(
+            staff(teamId),
+            "Only a Captain, an Alternate or a manager can change this.",
+          );
+          if (payload.useDefaults === true) clearGameSettings(sql, teamId);
+          else saveGameSettings(sql, teamId, patch);
+        } else if (action === "settings-defaults") {
+          deny(access.manager, "Only a manager can change this.");
+          saveGameSettings(sql, "*", patch);
+        } else if (action === "quiet-hours") {
+          deny(access.manager, "Only a manager can change this.");
+          this.saveSettings({
+            ...settings,
+            team: validateTeamSettings(
+              {
+                quietStart: payload.quietStart,
+                quietEnd: payload.quietEnd,
+              },
+              settings.team,
+              settings.timeZone,
+            ),
+          });
+        } else if (isRuleAction(action)) {
+          seedRules(this.ctx.storage);
+          extra = applyRuleAction(sql, access, actor.id, payload);
+        } else throw new InputError("Unknown action.");
+        return { saved: true, ...extra };
+      },
+    );
+    await this.schedule();
+    return result;
+  }
   async profileMutation(actor: Actor, payload: Record<string, unknown>) {
     if (
       typeof payload.requestId !== "string" ||
@@ -659,7 +804,12 @@ export class Workshop extends DurableObject<Env> {
           batchId?: string;
           teamId?: string;
         };
-      let extra: { batchId?: string; teamId?: string; applied?: number } = {};
+      let extra: {
+        batchId?: string;
+        teamId?: string;
+        applied?: number;
+        setId?: string;
+      } = {};
       if (payload.action === "profile-save")
         this.profiles.register(id, payload);
       else if (payload.action === "positions-save") {
@@ -1874,6 +2024,18 @@ export class Workshop extends DurableObject<Env> {
       avatar: member.user.avatar,
       permissions: member.permissions ?? "0",
     };
+    // Typing in an option: answered at once from stored state, with no pool sync, ledger or profile write.
+    if (interaction.type === 4) {
+      const owner = this.moduleFor(interaction);
+      return owner
+        ? owner.route(
+            { storage: this.ctx.storage },
+            interaction,
+            actor,
+            computeAccess(actor, this.settings()),
+          )
+        : { type: 8, data: { choices: [] } };
+    }
     // The pool is another object, so nothing waits for it before acknowledging;
     // routing uses the local equipment state and the alarm retries a failed sync.
     this.syncEquipment(interaction.guild_id).catch(async (error) => {

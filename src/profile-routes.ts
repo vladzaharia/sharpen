@@ -203,6 +203,8 @@ export async function profileRoute(
     "/api/team/game",
     "/api/team/team",
     "/api/profile-action",
+    "/api/team/rules",
+    "/api/team/action",
     "/api/profile-qr",
     "/api/profile-label",
     "/api/team-logo",
@@ -257,11 +259,27 @@ export async function profileRoute(
   const operator = await workshop.authorized(auth.actor);
   await workshop.bootstrap(guildId);
   if (request.method === "GET") {
+    // Any member reads the rules while Teams is on.
+    if (url.pathname === "/api/team/rules") {
+      const off = await workshop.teamRefusal();
+      if (off) throw new InputError(off);
+      const { searchParams } = url;
+      const view = await workshop.teamRules(auth.actor, {
+        season: searchParams.get("season") ?? undefined,
+        set: searchParams.get("set") ?? undefined,
+        q: searchParams.get("q") ?? undefined,
+        topic: searchParams.get("topic") ?? undefined,
+      });
+      if ("error" in view) return jsonError(view.error, 404);
+      return Response.json({ ...view, csrf: auth.csrf, guildId });
+    }
     // Team games are read by Captains, Alternates and managers, with or without the operator role.
     if (url.pathname.startsWith("/api/team/")) {
       const team = url.searchParams.get("team") ?? undefined;
       const when = url.searchParams.get("when");
       const season = url.searchParams.get("season");
+      const off = await workshop.teamRefusal();
+      if (off) throw new InputError(off);
       // A team's C/A open its page without the operator role; the Workshop decides who may see which team.
       if (url.pathname === "/api/team/team") {
         const page = await workshop.teamPage(
@@ -541,6 +559,13 @@ export async function profileRoute(
   )
     return jsonError("This page is out of date.", 403);
   const payload = await input(request);
+  if (url.pathname === "/api/team/action") {
+    const off = await workshop.teamRefusal();
+    if (off) throw new InputError(off);
+    const outcome = await workshop.submitTeam(auth.actor, payload);
+    if ("error" in outcome) throw new InputError(outcome.error, outcome.field);
+    return Response.json(outcome.result);
+  }
   if (url.pathname === "/api/profile-action") {
     const linking = /^team-(link|suggestion|logo)/.test(String(payload.action));
     if (

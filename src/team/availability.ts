@@ -1,0 +1,273 @@
+import { ANSWERS_CLOSED, CA_ONLY } from "../copy";
+import { InputError } from "../errors";
+import type { Rank } from "./ranks";
+
+type Sql = Pick<SqlStorage, "exec">;
+
+export const ANSWERS = ["in", "maybe", "out"] as const;
+export type Answer = (typeof ANSWERS)[number];
+export type Timing = "on_time" | "late" | "early" | "late_early";
+/** Where an answer came from; a Captain or Alternate answering for a player is `ca`. */
+export type AnswerSource = "card" | "dm" | "web" | "ca" | "away" | "gameday";
+const OWN_SOURCES: readonly AnswerSource[] = ["card", "dm", "web"];
+const FOR_SOURCES: readonly AnswerSource[] = ["ca", "gameday"];
+const NOTE_MAX = 60;
+
+export type AnswerRow = {
+  game_id: string;
+  person_id: string;
+  status: Answer;
+  timing: Timing;
+  note: string;
+  running_late_at: number | null;
+  guest: number;
+  source: AnswerSource;
+  set_by: string;
+  set_at: number;
+  first_set_at: number;
+  after_publish: number;
+  reconfirm: number;
+  version: number;
+};
+
+/** The verified caller, resolved by the route from the session or interaction. */
+export type Answerer = {
+  personId: string;
+  /** The caller's rank on a team; null when they are not on it. */
+  rank: (teamId: string) => Rank | null;
+  /** Whether another person is on the team (a role or a roster entry). */
+  onTeam: (teamId: string, personId: string) => boolean;
+};
+
+export type AnswerInput = {
+  gameId: string;
+  /** Another player's id for an answer-for; omitted or the caller's own for a player's own answer. */
+  personId?: string;
+  status: Answer;
+  /** Omitted keeps the stored value; an Out answer has neither. */
+  late?: boolean;
+  early?: boolean;
+  /** Omitted keeps the stored note. */
+  note?: string;
+  source?: AnswerSource;
+  /** The version the caller saw; null for "no answer yet". A mismatch is refused. */
+  expectedVersion?: number | null;
+};
+
+type Game = {
+  id: string;
+  team_id: string;
+  starts_at: number;
+  status: string;
+  archived_at: number | null;
+};
+
+function findGame(sql: Sql, id: string): Game {
+  const game = sql
+    .exec<Game>(
+      "SELECT id, team_id, starts_at, status, archived_at FROM games WHERE id = ?",
+      id,
+    )
+    .toArray()[0];
+  if (!game) throw new InputError("Game not found.");
+  return game;
+}
+
+/** Answers close at the game's start (design 8.4). */
+export const answersOpen = (
+  game: Pick<Game, "starts_at" | "status" | "archived_at">,
+  now: number,
+) => game.status === "scheduled" && !game.archived_at && now < game.starts_at;
+
+export const timingOf = (late: boolean, early: boolean): Timing =>
+  late ? (early ? "late_early" : "late") : early ? "early" : "on_time";
+
+export const isLate = (timing: Timing) =>
+  timing === "late" || timing === "late_early";
+export const leavesEarly = (timing: Timing) =>
+  timing === "early" || timing === "late_early";
+
+function cleanNote(value: unknown): string {
+  if (typeof value !== "string" || value.length > NOTE_MAX)
+    throw new InputError(`Keep it under ${NOTE_MAX} characters.`, "note");
+  return value.trim();
+}
+
+const rosterPublished = (sql: Sql, gameId: string) => {
+  const table = sql
+    .exec("SELECT 1 FROM sqlite_master WHERE name = 'rosters'")
+    .toArray();
+  if (!table.length) return false;
+  return (
+    sql
+      .exec(
+        "SELECT 1 FROM rosters WHERE game_id = ? AND state = 'published'",
+        gameId,
+      )
+      .toArray().length > 0
+  );
+};
+
+export function answerOf(
+  sql: Sql,
+  gameId: string,
+  personId: string,
+): AnswerRow | null {
+  return (
+    sql
+      .exec<AnswerRow>(
+        "SELECT * FROM availability WHERE game_id = ? AND person_id = ?",
+        gameId,
+        personId,
+      )
+      .toArray()[0] ?? null
+  );
+}
+
+export type AnswerResult = {
+  answer: AnswerRow;
+  /** False when the request repeated what was already stored. */
+  changed: boolean;
+  /** The caller answered for someone else. */
+  forOther: boolean;
+};
+
+/**
+ * Records one answer. A player answers only for themselves; a Captain or
+ * Alternate of the game's team may answer for a player, recorded in `set_by`
+ * and `source`. Checks first, then one write, so the caller's transaction
+ * holds either all of it or nothing. A repeated request changes nothing.
+ */
+export function answer(
+  sql: Sql,
+  who: Answerer,
+  now: number,
+  input: AnswerInput,
+): AnswerResult {
+  const game = findGame(sql, input.gameId);
+  const target = input.personId ?? who.personId;
+  const forOther = target !== who.personId;
+  if (!ANSWERS.includes(input.status))
+    throw new InputError("Choose In, Maybe or Out.", "status");
+  if (forOther) {
+    const rank = who.rank(game.team_id);
+    if (rank !== "captain" && rank !== "alternate")
+      throw new InputError(CA_ONLY);
+    if (!who.onTeam(game.team_id, target))
+      throw new InputError("That player is not on this team.");
+  } else if (!who.rank(game.team_id)) {
+    throw new InputError("You are not on this team.");
+  }
+  const source = input.source ?? (forOther ? "ca" : "card");
+  if (!(forOther ? FOR_SOURCES : OWN_SOURCES).includes(source))
+    throw new InputError("This request is out of date.", "source");
+  if (!answersOpen(game, now)) throw new InputError(ANSWERS_CLOSED);
+  const person = sql
+    .exec("SELECT 1 FROM people WHERE id = ?", target)
+    .toArray();
+  if (!person.length) throw new InputError("Player not found.");
+
+  const before = answerOf(sql, game.id, target);
+  if (
+    input.expectedVersion !== undefined &&
+    input.expectedVersion !== (before ? before.version : null)
+  )
+    throw new InputError("Answers changed.");
+  const note = input.note === undefined ? undefined : cleanNote(input.note);
+  const timing: Timing =
+    input.status === "out"
+      ? "on_time"
+      : input.late === undefined && input.early === undefined
+        ? (before?.timing ?? "on_time")
+        : timingOf(
+            input.late ?? (before ? isLate(before.timing) : false),
+            input.early ?? (before ? leavesEarly(before.timing) : false),
+          );
+  const stored = note ?? before?.note ?? "";
+  if (
+    before &&
+    before.status === input.status &&
+    before.timing === timing &&
+    before.note === stored &&
+    !before.reconfirm
+  )
+    return { answer: before, changed: false, forOther };
+
+  const afterPublish = rosterPublished(sql, game.id) ? 1 : 0;
+  sql.exec(
+    `INSERT INTO availability (game_id, person_id, status, timing, note, source, set_by, set_at, first_set_at, after_publish, version)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+     ON CONFLICT (game_id, person_id) DO UPDATE SET
+       status = excluded.status, timing = excluded.timing, note = excluded.note,
+       source = excluded.source, set_by = excluded.set_by, set_at = excluded.set_at,
+       after_publish = MAX(availability.after_publish, excluded.after_publish),
+       reconfirm = 0, version = availability.version + 1`,
+    game.id,
+    target,
+    input.status,
+    timing,
+    stored,
+    source,
+    who.personId,
+    now,
+    now,
+    afterPublish,
+  );
+  sql.exec(
+    "INSERT INTO availability_log (game_id, person_id, status, timing, source, set_by, at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    game.id,
+    target,
+    input.status,
+    timing,
+    source,
+    who.personId,
+    now,
+  );
+  const saved = answerOf(sql, game.id, target);
+  if (!saved) throw new InputError("Answers changed.");
+  return { answer: saved, changed: true, forOther };
+}
+
+/** Every answer to a game, earliest first. */
+export function answersFor(sql: Sql, gameId: string): AnswerRow[] {
+  return sql
+    .exec<AnswerRow>(
+      "SELECT * FROM availability WHERE game_id = ? ORDER BY first_set_at, person_id",
+      gameId,
+    )
+    .toArray();
+}
+
+export function answerCounts(sql: Sql, gameId: string): Record<Answer, number> {
+  const counts: Record<Answer, number> = { in: 0, maybe: 0, out: 0 };
+  for (const row of sql
+    .exec<{ status: Answer; n: number }>(
+      "SELECT status, COUNT(*) AS n FROM availability WHERE game_id = ? GROUP BY status",
+      gameId,
+    )
+    .toArray())
+    counts[row.status] = row.n;
+  return counts;
+}
+
+/** The people who answered In: "registered" for a sharpening offer (decision D29) and the lineup's pool. */
+export function registeredFor(sql: Sql, gameId: string): string[] {
+  return sql
+    .exec<{ person_id: string }>(
+      "SELECT person_id FROM availability WHERE game_id = ? AND status = 'in' ORDER BY first_set_at, person_id",
+      gameId,
+    )
+    .toArray()
+    .map((row) => row.person_id);
+}
+
+/** Members who have not answered; `members` are the team's person ids. */
+export function noReply(sql: Sql, gameId: string, members: string[]): string[] {
+  const answered = new Set(answersFor(sql, gameId).map((row) => row.person_id));
+  return members.filter((id) => !answered.has(id));
+}
+
+/** Marks every answer to a game for reconfirmation after a date change (design 8.4, moves). */
+export function requestReconfirm(sql: Sql, gameId: string) {
+  sql.exec("UPDATE availability SET reconfirm = 1 WHERE game_id = ?", gameId);
+}

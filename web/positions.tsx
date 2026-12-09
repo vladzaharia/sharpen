@@ -33,7 +33,7 @@ export function PositionsPanel({
     POSITIONS.map((p) => [p, toValue(ranking?.[p])]),
   ) as Record<Position, string>;
   const [values, setValues] = useState(saved);
-  const write = useWrite(data.guildId, data.csrf, true);
+  const write = useWrite(data.guildId, data.csrf, "team");
   const dirty = POSITIONS.some((p) => values[p] !== saved[p]);
   let problem = "";
   try {
@@ -49,8 +49,7 @@ export function PositionsPanel({
   async function save() {
     try {
       await write.mutateAsync({
-        action: "positions-save",
-        profileId: data.profile.discord_id,
+        action: "positions",
         positions: Object.fromEntries(
           POSITIONS.map((p) => [
             p,

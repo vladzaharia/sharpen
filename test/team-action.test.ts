@@ -1,0 +1,344 @@
+import { runInDurableObject, SELF } from "cloudflare:test";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { signCookie } from "../src/auth";
+import type { Actor } from "../src/settings";
+import { teamModule } from "../src/team/module";
+import { admin, failure, guildId, userId, workshop } from "./helpers";
+import { expectLogs, outbound } from "./setup";
+import { useTeamModule } from "./team-stub";
+
+let restore = () => {};
+beforeAll(() => {
+  restore = useTeamModule(teamModule);
+});
+afterAll(() => restore());
+
+const teamRole = "100000000000000031";
+const otherRole = "100000000000000032";
+const captainRole = "100000000000000041";
+const alternateRole = "100000000000000042";
+const managerRole = "100000000000000043";
+const person = (n: number, roles: string[]): Actor => ({
+  id: `1000000000000002${String(n).padStart(2, "0")}`,
+  name: `Player ${n}`,
+  roles,
+  permissions: "0",
+});
+const captain = person(1, [teamRole, captainRole]);
+const player = person(2, [teamRole]);
+const manager = person(3, [managerRole]);
+const rival = person(4, [otherRole, captainRole]);
+
+async function server(on: boolean) {
+  await workshop().bootstrap(guildId);
+  await runInDurableObject(workshop(), (_, state) => {
+    const sql = state.storage.sql;
+    sql.exec("DELETE FROM games");
+    sql.exec(
+      "INSERT OR IGNORE INTO teams (id, name) VALUES ('t1', 'Blue Team')",
+    );
+    sql.exec(
+      "INSERT OR IGNORE INTO teams (id, name) VALUES ('t2', 'Red Team')",
+    );
+    for (const [team, role] of [
+      ["t1", teamRole],
+      ["t2", otherRole],
+    ])
+      sql.exec(
+        "INSERT OR IGNORE INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES (?, ?, 'test', 0)",
+        team,
+        role,
+      );
+    const stored = state.storage.kv.get<object>("settings") ?? {};
+    state.storage.kv.put("settings", {
+      ...stored,
+      captainRoleId: captainRole,
+      alternateRoleId: alternateRole,
+      managerRoleIds: [managerRole],
+      team: {
+        state: on ? "on" : "off",
+        quietStart: "22:00",
+        quietEnd: "08:00",
+      },
+    });
+  });
+}
+const register = (actor: Actor) =>
+  workshop().profileMutation(actor, {
+    requestId: crypto.randomUUID(),
+    action: "profile-save",
+    name: actor.name,
+    number: "9",
+    team: "Independent",
+    preferredHollow: "radius-1_2",
+    currentHollow: "radius-1_2",
+    currentHollowConfirmed: true,
+  });
+const send = (who: Actor, body: Record<string, unknown>, requestId?: string) =>
+  workshop().submitTeam(who, {
+    requestId: requestId ?? crypto.randomUUID(),
+    ...body,
+  });
+const refused = async (who: Actor, body: Record<string, unknown>) => {
+  const outcome = await send(who, body);
+  return "error" in outcome ? outcome.error : "";
+};
+const gameCount = () =>
+  runInDurableObject(
+    workshop(),
+    (_, state) =>
+      state.storage.sql
+        .exec<{ n: number }>("SELECT COUNT(*) n FROM games")
+        .one().n,
+  );
+const newGame = (teamId: string) => ({
+  action: "game-add",
+  teamId,
+  date: "2030-01-15",
+  time: "19:00",
+  opponent: "Visitors",
+  rink: "Rink 1",
+});
+
+describe("team action dispatcher", () => {
+  it("refuses everything while Teams is off", async () => {
+    await server(false);
+    for (const action of ["game-add", "rank-set", "positions", "quiet-hours"])
+      expect(await refused(admin, { action })).toBe("Teams are off.");
+  });
+
+  it("checks the tier of each game write", async () => {
+    await server(true);
+    for (const who of [captain, player, manager, rival]) await register(who);
+    expect(await refused(player, newGame("t1"))).toContain("Captain");
+    expect(await refused(rival, newGame("t1"))).toContain("Captain");
+    const added = await send(captain, newGame("t1"));
+    expect(added).toMatchObject({ result: { saved: true } });
+    const gameId = (added as { result: { gameId: string } }).result.gameId;
+    expect(
+      await refused(rival, { action: "game-cancel", id: gameId }),
+    ).toContain("Captain");
+    expect(
+      await refused(captain, {
+        action: "game-edit",
+        id: gameId,
+        rink: "Rink 2",
+      }),
+    ).toBe("");
+    expect(await refused(captain, { action: "game-cancel", id: gameId })).toBe(
+      "",
+    );
+    expect(await refused(manager, { action: "game-restore", id: gameId })).toBe(
+      "",
+    );
+    expect(await refused(manager, { action: "game-cancel", id: gameId })).toBe(
+      "",
+    );
+    expect(await refused(manager, { action: "game-delete", id: gameId })).toBe(
+      "",
+    );
+    expect(await gameCount()).toBe(0);
+    expect(await refused(manager, newGame("t2"))).toBe("");
+  });
+
+  it("answers a duplicate request once", async () => {
+    await server(true);
+    await register(captain);
+    const id = crypto.randomUUID();
+    const first = await send(captain, newGame("t1"), id);
+    const again = await send(captain, newGame("t1"), id);
+    expect(again).toEqual(first);
+    expect(await gameCount()).toBe(1);
+    expect(await refused(captain, { ...newGame("t1"), requestId: "x" })).toBe(
+      "This request is out of date.",
+    );
+  });
+
+  it("refuses an unknown action and a stale edit of a deleted game", async () => {
+    await server(true);
+    await register(captain);
+    expect(await refused(captain, { action: "nope" })).toBe("Unknown action.");
+    expect(await refused(captain, { action: "game-edit", id: "gone" })).toBe(
+      "Game not found.",
+    );
+  });
+
+  it("limits quiet hours and server defaults to managers, and team settings to the team's C/A", async () => {
+    await server(true);
+    for (const who of [captain, manager, rival]) await register(who);
+    const hours = {
+      action: "quiet-hours",
+      quietStart: "23:00",
+      quietEnd: "07:00",
+    };
+    expect(await refused(captain, hours)).toContain("manager");
+    expect(await refused(manager, hours)).toBe("");
+    const stored = await runInDurableObject(
+      workshop(),
+      (_, state) =>
+        state.storage.kv.get<{ team: { quietStart: string } }>("settings")?.team
+          .quietStart,
+    );
+    expect(stored).toBe("23:00");
+    expect(
+      await refused(captain, {
+        action: "settings-defaults",
+        patch: { max_lines: 2 },
+      }),
+    ).toContain("manager");
+    expect(
+      await refused(manager, {
+        action: "settings-defaults",
+        patch: { max_lines: 2 },
+      }),
+    ).toBe("");
+    const own = {
+      action: "settings-team",
+      teamId: "t1",
+      patch: { max_lines: 3 },
+    };
+    expect(await refused(rival, own)).toContain("Captain");
+    expect(await refused(captain, own)).toBe("");
+    expect(
+      await refused(captain, {
+        action: "settings-team",
+        teamId: "t1",
+        useDefaults: true,
+      }),
+    ).toBe("");
+  });
+
+  it("moves rank and positions writes here and still answers the old names", async () => {
+    await server(true);
+    await register(player);
+    const personId = await runInDurableObject(
+      workshop(),
+      (_, state) =>
+        state.storage.sql
+          .exec<{ person_id: string }>(
+            "SELECT person_id FROM profiles WHERE discord_id = ?",
+            player.id,
+          )
+          .one().person_id,
+    );
+    const set = { teamId: "t1", personId, rank: "alternate" };
+    expect(await refused(captain, { action: "rank-set", ...set })).not.toBe("");
+    expect(await refused(admin, { action: "rank-set", ...set })).toBe("");
+    expect(
+      await refused(admin, { action: "rank-clear", teamId: "t1", personId }),
+    ).toBe("");
+    expect(
+      await failure((w) =>
+        w.profileMutation(admin, {
+          requestId: crypto.randomUUID(),
+          action: "team-rank-set",
+          ...set,
+        }),
+      ),
+    ).toBe("");
+    const positions = { C: 1, W: 2, D: 3, G: null };
+    expect(await refused(player, { action: "positions", positions })).toBe("");
+    expect(
+      await failure((w) =>
+        w.profileMutation(player, {
+          requestId: crypto.randomUUID(),
+          action: "positions-save",
+          positions,
+        }),
+      ),
+    ).toBe("");
+  });
+});
+
+describe("deleting a team that has games", () => {
+  const remove = (id: string) =>
+    failure((w) =>
+      w.profileMutation(admin, {
+        requestId: crypto.randomUUID(),
+        action: "team-delete",
+        id,
+      }),
+    );
+  it("refuses while a game is still to be played, then deletes the finished ones with the team", async () => {
+    await server(true);
+    await register(captain);
+    const added = await send(captain, newGame("t1"));
+    const gameId = (added as { result: { gameId: string } }).result.gameId;
+    expect(await remove("t1")).toBe(
+      "Finish or cancel this team's games first.",
+    );
+    expect(await gameCount()).toBe(1);
+    await send(captain, { action: "game-cancel", id: gameId });
+    expect(await remove("t1")).toBe("");
+    expect(await gameCount()).toBe(0);
+    const teams = await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql.exec("SELECT 1 FROM teams WHERE id = 't1'").toArray(),
+    );
+    expect(teams).toHaveLength(0);
+  });
+});
+
+describe("team routes while Teams is off", () => {
+  const csrf = "team-action-csrf";
+  const call = async (path: string, method = "GET") => {
+    vi.setSystemTime(Date.now() + 61_000);
+    outbound.mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith(`/members/${userId}`))
+        return Response.json({ roles: [], user: { username: "Skater" } });
+      if (url.endsWith("/roles"))
+        return Response.json([
+          { id: guildId, name: "everyone", permissions: "32" },
+        ]);
+      if (url.endsWith(`/guilds/${guildId}`))
+        return Response.json({ owner_id: "100000000000000099" });
+      throw new Error("Unexpected network request");
+    });
+    const cookie = `sharpen_session=${await signCookie({ id: userId, name: "Skater", csrf, expires: Date.now() + 600000 }, "test-session-secret-at-least-32-characters")}`;
+    return SELF.fetch(`https://sharpen.example${path}&guild=${guildId}`, {
+      method,
+      headers: {
+        Cookie: cookie,
+        ...(method === "POST"
+          ? {
+              Origin: "https://sharpen.example",
+              "Content-Type": "application/json",
+              "X-CSRF-Token": csrf,
+            }
+          : {}),
+      },
+      ...(method === "POST"
+        ? {
+            body: JSON.stringify({
+              requestId: crypto.randomUUID(),
+              action: "game-add",
+            }),
+          }
+        : {}),
+    });
+  };
+  it("answers 400 Teams are off on every route", async () => {
+    await server(false);
+    const routes: [string, string][] = [
+      ["/api/team/overview?", "GET"],
+      ["/api/team/games?", "GET"],
+      ["/api/team/game?id=x", "GET"],
+      ["/api/team/team?id=t1", "GET"],
+      ["/api/team/action?", "POST"],
+    ];
+    for (const [path, method] of routes) {
+      expectLogs("request_failed:input");
+      const response = await call(path, method);
+      expect([path, response.status]).toEqual([path, 400]);
+      expect(await response.json()).toMatchObject({ error: "Teams are off." });
+    }
+  });
+  it("names the field of a refused action", async () => {
+    await server(true);
+    expectLogs("request_failed:input");
+    const response = await call("/api/team/action?", "POST");
+    expect(response.status).toBe(400);
+    const body = (await response.json()) as { field?: string };
+    expect(typeof body.field).toBe("string");
+  });
+});

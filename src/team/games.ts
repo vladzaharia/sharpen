@@ -368,9 +368,14 @@ export function cancelGame(
   if (game.status === "cancelled") return game;
   if (game.status === "final" || game.status === "forfeit")
     throw new InputError("This game is over.");
+  // On a league game the cancel is a person's edit: the league cannot undo it (design 5.8).
+  const edited = JSON.stringify([
+    ...new Set([...(JSON.parse(game.edited) as string[]), "status"]),
+  ]);
   sql.exec(
-    "UPDATE games SET status = 'cancelled', revision = revision + 1, updated_at = ? WHERE id = ?",
+    `UPDATE games SET status = 'cancelled', revision = revision + 1, updated_at = ?${game.source === "league" ? ", edited = ?" : ""} WHERE id = ?`,
     now,
+    ...(game.source === "league" ? [edited] : []),
     id,
   );
   change(sql, id, now, "status", game.status, "cancelled", who.actorId);
@@ -434,6 +439,47 @@ export function deleteGame(sql: Sql, who: Who, id: string) {
       sql.exec(`DELETE FROM ${table} WHERE game_id = ?`, id);
   sql.exec("DELETE FROM game_changes WHERE game_id = ?", id);
   sql.exec("DELETE FROM games WHERE id = ?", id);
+}
+
+/**
+ * A team is deleted only when none of its games is still to be played; its
+ * finished and cancelled games go with it, and another team's row that named it
+ * as the opponent keeps the opponent's name (design: silent, so the history
+ * follows the team). Runs in the caller's transaction.
+ */
+export function removeTeamGames(sql: Sql, teamId: string) {
+  if (!tableExists(sql, "games")) return;
+  const open = sql
+    .exec(
+      "SELECT 1 FROM games WHERE team_id = ? AND status IN ('scheduled','postponed') AND archived_at IS NULL LIMIT 1",
+      teamId,
+    )
+    .toArray();
+  if (open.length)
+    throw new InputError("Finish or cancel this team's games first.");
+  const ids = sql
+    .exec<{ id: string }>("SELECT id FROM games WHERE team_id = ?", teamId)
+    .toArray()
+    .map((row) => row.id);
+  for (const id of ids) {
+    stopUnposted(sql, id);
+    sql.exec(
+      "DELETE FROM notices WHERE id LIKE ? OR id LIKE ? OR id LIKE ?",
+      `game:${id}:%`,
+      `lineup:${id}:%`,
+      `ca:${id}:%`,
+    );
+    for (const table of GAME_DEPENDENTS)
+      if (tableExists(sql, table))
+        sql.exec(`DELETE FROM ${table} WHERE game_id = ?`, id);
+    sql.exec("DELETE FROM game_changes WHERE game_id = ?", id);
+  }
+  sql.exec(
+    "UPDATE games SET opponent_team_id = NULL WHERE opponent_team_id = ?",
+    teamId,
+  );
+  sql.exec("DELETE FROM games WHERE team_id = ?", teamId);
+  sql.exec("DELETE FROM team_game_settings WHERE team_id = ?", teamId);
 }
 
 /** The teams a caller reads games of: every team for a manager, else those they are Captain or Alternate of. */
