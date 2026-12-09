@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { chromium } from "playwright";
 import {
+  assertReadable,
   assertToastClear,
   fixtureMedia,
   serverIcon,
@@ -403,7 +404,11 @@ try {
       await t.page.goto(url());
       const open_ = t.page.getByRole("button", { name: "Open" });
       await open_.waitFor();
-      assert.ok(await open_.isDisabled(), "Open waits for a choice");
+      assert.ok(
+        await t.page.getByRole("radio", { name: /Wolves/ }).isChecked(),
+        "the soonest game is preselected",
+      );
+      assert.ok(await open_.isEnabled(), "Open is ready");
       await shot(t, "chooser-several");
       await t.page.getByRole("radio", { name: /Hawks/ }).check();
       await open_.click();
@@ -465,6 +470,31 @@ try {
       const kim = t.page.locator(".player-row-label", { hasText: "Kim Lee" });
       await kim.waitFor();
       await t.page.getByText("Running late").waitFor();
+      await assertReadable(
+        t.page,
+        ".jersey-number > [aria-hidden]",
+        "jersey number",
+      );
+      // The rink test: every mark is a named button of at least 44 px.
+      for (const name of [
+        "Mark Kim Lee here",
+        "Mark Jo Park late",
+        "Mark Dana Cruz here",
+      ]) {
+        const box = await t.page.getByRole("button", { name }).boundingBox();
+        assert.ok(box && box.height >= 44, `${name} is ${box?.height}px tall`);
+      }
+      const more = await t.page
+        .getByRole("button", { name: "More for Kim Lee" })
+        .boundingBox();
+      assert.ok(more && more.width >= 44 && more.height >= 44);
+      await t.page.getByText("Here 0 of 6").waitFor();
+      assert.equal(
+        await t.page.locator(".player-panel").count(),
+        1,
+        "one panel for the list",
+      );
+      assert.equal(await t.page.locator(".chip").count(), 0);
       await shot(t, "rollcall");
       const first = await t.written(() => kim.click());
       assert.deepEqual(
@@ -483,6 +513,10 @@ try {
       );
       assert.match(first.opId, /^[0-9a-f-]{36}$/);
       await t.page.getByText("#19 Kim Lee · Here").waitFor();
+      await t.page.getByText("Here 1 of 6").waitFor();
+      // A double tap is one mark, not a mark and a clear.
+      await kim.click();
+      assert.equal(await kim.getAttribute("aria-pressed"), "true");
       await kim.and(t.page.locator("[aria-pressed=true]")).waitFor();
       // A running-late player is marked Late with one tap.
       const jo = await t.written(() =>
@@ -496,7 +530,9 @@ try {
         t.page.getByRole("button", { name: "No-show" }).click(),
       );
       assert.equal(noShow.status, "no_show");
-      await t.page.locator(".badge", { hasText: "No-show" }).waitFor();
+      const badge = t.page.locator(".badge", { hasText: "No-show" });
+      await badge.waitFor();
+      assert.match(await badge.getAttribute("class"), /badge--neutral/);
       const undo = await t.written(() =>
         t.page.getByRole("button", { name: "Undo" }).click(),
       );
@@ -512,7 +548,26 @@ try {
           .count(),
         0,
       );
-      await t.page.getByRole("button", { name: "All", exact: true }).click();
+      await t.page.getByRole("button", { name: /^All 6/ }).click();
+      // An Out player who shows up is asked first.
+      await t.page.locator("summary", { hasText: "Out" }).click();
+      await t.page.getByRole("button", { name: "Mark Max Hill here" }).click();
+      const anyway = t.page.getByRole("dialog", { name: "Here anyway?" });
+      await anyway.waitFor();
+      await shot(t, "rollcall-anyway");
+      await anyway.getByRole("button", { name: "Cancel" }).click();
+      await anyway.waitFor({ state: "detached" });
+      const max = await t.written(async () => {
+        await t.page
+          .getByRole("button", { name: "Mark Max Hill here" })
+          .click();
+        await t.page
+          .getByRole("dialog", { name: "Here anyway?" })
+          .getByRole("button", { name: "Mark Here" })
+          .click();
+      });
+      assert.equal(max.personId, "p7");
+      assert.equal(max.status, "here");
       await t.page.getByRole("button", { name: "Options" }).click();
       await t.page
         .getByRole("button", { name: "All showed", exact: true })
@@ -560,6 +615,15 @@ try {
         .locator(".player-row-label", { hasText: "Sam Ortiz" })
         .click();
       await t.page.getByText("Offline · 2 not saved").waitFor();
+      // A mark that is not saved yet is drawn differently from a saved one.
+      assert.equal(await t.page.locator(".player-row.is-queued").count(), 2);
+      assert.equal(
+        await t.page
+          .locator(".player-row.is-queued .roll-mark")
+          .first()
+          .evaluate((node) => getComputedStyle(node).borderStyle),
+        "dashed",
+      );
       await shot(t, "rollcall-offline");
       const before = t.writes.length;
       await t.context.setOffline(false);
@@ -572,6 +636,7 @@ try {
       );
       assert.equal(new Set(seen.map((p) => p.opId)).size, 2);
       await t.page.getByText("Offline").waitFor({ state: "detached" });
+      assert.equal(await t.page.locator(".player-row.is-queued").count(), 0);
       await t.context.close();
     }
 
@@ -611,6 +676,10 @@ try {
       await t.page.goto(url("/g1"));
       await t.page.locator(".player-row-label", { hasText: "Kim Lee" }).click();
       await t.page.getByText("1 change not applied").waitFor();
+      await t.page
+        .locator(".player-row", { hasText: "Kim Lee" })
+        .locator(".badge", { hasText: "Not applied" })
+        .waitFor();
       await t.page.getByRole("button", { name: "Review" }).click();
       await t.page.getByText("Sam marked Late").waitFor();
       await t.page.getByText("You marked Here").waitFor();

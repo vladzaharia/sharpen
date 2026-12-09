@@ -2212,20 +2212,7 @@
   .jersey-number {
     display: inline-flex;
     align-items: center;
-  }
-  .jersey-digit {
-    inline-size: 0.64em;
-    block-size: 1em;
-    background: currentColor;
-    mask-position: center;
-    mask-size: auto 100%;
-    mask-repeat: no-repeat;
-  }
-  @media (forced-colors: active) {
-    .jersey-digit {
-      background: CanvasText;
-      forced-color-adjust: none;
-    }
+    font-variant-numeric: tabular-nums;
   }
   .identity--scan .avatar {
     inline-size: 2.15rem;
@@ -3475,45 +3462,57 @@
     color: var(--muted);
     font-size: var(--text-sm);
   }
-  .filter-chips {
-    display: flex;
-    gap: var(--space-sm);
-    flex-wrap: wrap;
-  }
-  .chip {
-    min-block-size: var(--control-height);
-    padding: 0 0.85rem;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-control);
-    background: var(--input);
-    color: inherit;
-    font: inherit;
-    cursor: pointer;
-  }
-  .chip[aria-pressed="true"] {
-    border-color: var(--accent);
-    background: var(--tone-success);
-  }
-  .roster-group {
+  .work-option-label {
     display: grid;
-    gap: 0.25rem;
+    min-inline-size: 0;
   }
-  .roster-group h3,
-  .roster-fold summary {
+  .work-option-label small {
+    color: var(--muted);
+  }
+  .filter-chips {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-inline-size: 0;
+  }
+  .filter-chips .segmented {
+    display: flex;
+  }
+  .filter-chips .segmented > .button {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    padding-inline: 0.3rem;
+  }
+  .filter-chips .segmented > .button > b {
+    font-variant-numeric: tabular-nums;
+  }
+  .player-panel {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    background: var(--surface);
+    overflow: clip;
+  }
+  .player-section + .player-section {
+    border-block-start: 1px solid var(--line);
+  }
+  .player-group {
+    display: block;
+    margin: 0;
+    padding: 0.35rem 0.85rem;
+    background: var(--raised);
     color: var(--muted);
     font-size: var(--text-sm);
-    cursor: pointer;
+    font-weight: var(--weight-strong);
   }
-  .roster-group h3 {
-    cursor: default;
+  summary.player-group {
+    cursor: pointer;
+    min-block-size: var(--control-height);
+    align-content: center;
   }
   .player-rows {
     list-style: none;
     margin: 0;
     padding: 0;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-panel);
-    background: var(--surface);
   }
   .player-row {
     display: flex;
@@ -3542,7 +3541,7 @@
   }
   .player-row-label .jersey-number {
     flex: none;
-    inline-size: 2.6rem;
+    min-inline-size: 2.6rem;
     justify-content: center;
   }
   .player-name {
@@ -3554,33 +3553,57 @@
     color: var(--muted);
     font-size: var(--text-sm);
   }
+  .player-row--running .player-name small {
+    color: var(--warning);
+  }
+  .player-row.is-exception .player-name small {
+    color: var(--warning);
+  }
+  /* The mark: filled when saved, an outline with a dashed edge while it is not. */
   .roll-mark {
     flex: none;
-    inline-size: 1.25rem;
-    block-size: 1.25rem;
+    display: inline-grid;
+    place-items: center;
+    inline-size: 2.15rem;
+    block-size: 2.15rem;
     border: 2px solid var(--line-strong);
     border-radius: 50%;
+    color: var(--muted);
   }
   .player-row--here .roll-mark {
     border-color: var(--accent);
     background: var(--accent);
+    color: var(--background);
   }
-  .player-row--running .roll-mark,
   .player-row--late .roll-mark {
     border-color: var(--warning);
+    background: var(--warning);
+    color: var(--background);
   }
-  .player-row--no_show .roll-mark {
-    border-color: var(--danger);
+  .player-row--running .roll-mark {
+    border-color: var(--warning);
+    color: var(--warning);
   }
+  .player-row--no_show .roll-mark,
   .player-row--excused .roll-mark {
     border-color: var(--muted);
+    color: var(--ink);
   }
   .player-row.is-queued .roll-mark {
     border-style: dashed;
+    background: transparent;
   }
-  .roster-fold {
-    display: grid;
-    gap: 0.25rem;
+  .player-row--here.is-queued .roll-mark {
+    color: var(--accent);
+  }
+  .player-row--late.is-queued .roll-mark {
+    color: var(--warning);
+  }
+  .player-row.is-exception .roll-mark {
+    border-style: dotted;
+    border-color: var(--warning);
+    background: transparent;
+    color: var(--warning);
   }
   .dock-line {
     flex: 1 1 100%;
@@ -3601,13 +3624,6 @@
   }
   .work-choice--list {
     flex-direction: column;
-  }
-  .work-option-label {
-    display: grid;
-    min-inline-size: 0;
-  }
-  .work-option-label small {
-    color: var(--muted);
   }
   .conflict-list {
     list-style: none;

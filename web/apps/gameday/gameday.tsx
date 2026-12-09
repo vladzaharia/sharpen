@@ -130,9 +130,12 @@ function Chooser({
 }) {
   const navigate = useNavigate();
   const search = useSearch({ strict: false });
-  const [chosen, setChosen] = useState("");
+  const [picked, setPicked] = useState("");
   const key = runKey("gameday", "self", guild);
   const games = list.data?.games ?? [];
+  // The soonest game is preselected.
+  const chosen =
+    picked || [...games].sort((a, b) => a.startsAt - b.startsAt)[0]?.id || "";
   const open = useCallback(
     (id: string, remember = true) => {
       if (remember) rememberRun(key, { gameId: id }, list.data?.timeZone);
@@ -235,7 +238,7 @@ function Chooser({
               name="game"
               value={game.id}
               checked={chosen === game.id}
-              onChange={() => setChosen(game.id)}
+              onChange={() => setPicked(game.id)}
             />
             <span className="work-option-label">
               <strong>{gameTitle(game)}</strong>
