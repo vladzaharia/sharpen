@@ -292,4 +292,100 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    name: "team-0015-discipline",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS league_suspension_rows (
+          provider TEXT NOT NULL, league_ref TEXT NOT NULL,
+          league_key TEXT NOT NULL,
+          player_ref TEXT NOT NULL, league_team_ref TEXT NOT NULL, season_ref TEXT NOT NULL,
+          on_date TEXT NOT NULL,
+          division TEXT NOT NULL DEFAULT '', games INTEGER NOT NULL CHECK (games >= 1),
+          first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL, missing_at INTEGER,
+          PRIMARY KEY (provider, league_ref, league_key)
+        );
+        CREATE INDEX IF NOT EXISTS league_suspension_rows_player ON league_suspension_rows(player_ref);
+        CREATE TABLE IF NOT EXISTS suspensions (
+          id TEXT PRIMARY KEY,
+          person_id TEXT NOT NULL REFERENCES people(id),
+          provider TEXT, league_ref TEXT,
+          team_id TEXT REFERENCES teams(id),
+          source TEXT NOT NULL CHECK (source IN ('league','entered')),
+          league_key TEXT,
+          state TEXT NOT NULL CHECK (state IN ('active','lifted','replaced')),
+          on_date TEXT NOT NULL,
+          games INTEGER CHECK (games BETWEEN 1 AND 99),
+          open_ended INTEGER NOT NULL DEFAULT 0 CHECK (open_ended IN (0,1)),
+          edited TEXT NOT NULL DEFAULT '[]',
+          note TEXT NOT NULL DEFAULT '' CHECK (length(note) <= 60),
+          appeal_sent_on TEXT,
+          lift_reason TEXT CHECK (lift_reason IN ('league','appeal','other')), lifted_at INTEGER,
+          replaced_by TEXT REFERENCES suspensions(id),
+          entered_by TEXT NOT NULL,
+          created_at INTEGER NOT NULL, updated_by TEXT, updated_at INTEGER, version INTEGER NOT NULL DEFAULT 0,
+          CHECK (games IS NOT NULL OR open_ended = 1),
+          CHECK ((source = 'league') = (league_key IS NOT NULL)),
+          CHECK (source = 'league' OR team_id IS NOT NULL)
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS suspensions_league ON suspensions(provider, league_ref, league_key) WHERE league_key IS NOT NULL;
+        CREATE INDEX IF NOT EXISTS suspensions_person ON suspensions(person_id, state);
+        CREATE TABLE IF NOT EXISTS suspension_games (
+          person_id TEXT NOT NULL REFERENCES people(id),
+          game_id TEXT NOT NULL REFERENCES games(id),
+          suspension_id TEXT REFERENCES suspensions(id),
+          state TEXT NOT NULL CHECK (state IN ('served','not-served','league-decides')),
+          source TEXT NOT NULL CHECK (source IN ('system','ca')),
+          reason TEXT NOT NULL DEFAULT '',
+          marked_by TEXT NOT NULL, marked_at INTEGER NOT NULL, version INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY (person_id, game_id)
+        );
+        CREATE TABLE IF NOT EXISTS league_approvals (
+          team_id TEXT NOT NULL REFERENCES teams(id), person_id TEXT NOT NULL REFERENCES people(id),
+          season_ref TEXT NOT NULL, game_id TEXT NOT NULL DEFAULT '*',
+          note TEXT NOT NULL DEFAULT '' CHECK (length(note) <= 60),
+          noted_by TEXT NOT NULL, noted_at INTEGER NOT NULL,
+          PRIMARY KEY (team_id, person_id, season_ref, game_id)
+        );
+        CREATE TABLE IF NOT EXISTS playoff_exemptions (
+          team_id TEXT NOT NULL REFERENCES teams(id), person_id TEXT NOT NULL REFERENCES people(id),
+          season_ref TEXT NOT NULL, noted_by TEXT NOT NULL, noted_at INTEGER NOT NULL,
+          PRIMARY KEY (team_id, person_id, season_ref)
+        );
+      `);
+      // ADD COLUMN has no IF NOT EXISTS, so a rerun skips the columns already there.
+      const columns: [string, string, string][] = [
+        [
+          "games",
+          "forfeit_reason",
+          "TEXT CHECK (forfeit_reason IN ('ineligible','short','other'))",
+        ],
+        ["games", "forfeit_reason_by", "TEXT"],
+        [
+          "league_seasons",
+          "season_type",
+          "TEXT CHECK (season_type IN ('fw','summer'))",
+        ],
+        ["league_seasons", "regular_ref", "TEXT"],
+        ["league_seasons", "roster_locked_on", "TEXT"],
+        [
+          "league_teams",
+          "division_number",
+          "INTEGER CHECK (division_number BETWEEN 1 AND 20)",
+        ],
+        ["league_teams", "division_number_by", "TEXT"],
+      ];
+      for (const [table, column, type] of columns)
+        if (
+          !sql
+            .exec(
+              "SELECT 1 FROM pragma_table_info(?) WHERE name = ?",
+              table,
+              column,
+            )
+            .toArray().length
+        )
+          sql.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+    },
+  },
 ];

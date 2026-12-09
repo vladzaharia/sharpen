@@ -202,6 +202,7 @@ export async function profileRoute(
     "/api/team/games",
     "/api/team/game",
     "/api/team/team",
+    "/api/team/discipline",
     "/api/profile-action",
     "/api/team/rules",
     "/api/team/action",
@@ -294,6 +295,11 @@ export async function profileRoute(
           csrf: auth.csrf,
           guildId,
         });
+      }
+      if (url.pathname === "/api/team/discipline") {
+        const view = await workshop.teamDiscipline(auth.actor, team ?? "");
+        if (!view) return jsonError("Team not found.", 404);
+        return Response.json({ ...view, csrf: auth.csrf, guildId });
       }
       if (url.pathname === "/api/team/overview")
         return Response.json(await workshop.teamOverview(auth.actor));
