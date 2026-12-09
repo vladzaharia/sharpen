@@ -1474,6 +1474,8 @@ try {
               .filter({ hasText: "The league image could not be fetched." })
               .first()
               .waitFor();
+            await assertToastClear(page, `${device} toast over a dialog`);
+            await screenshot("toast-over-dialog");
             await tileDialog.getByRole("button", { name: "Retry" }).click();
             assert.equal(writes.at(-1).action, "team-logo-retry");
             assert.equal(writes.at(-1).teamId, team.id);
@@ -1621,7 +1623,6 @@ try {
       await page.getByRole("dialog").waitFor({ state: "detached" });
     }
     // Link account on a league-only player: the Merge profiles choice, then Unlink.
-    await page.locator(".toast").first().waitFor({ state: "detached" });
     await players.getByRole("button", { name: "Jamie Holt" }).first().click();
     const sheet = page.getByRole("dialog", { name: "Jamie Holt" });
     await sheet.waitFor();
@@ -1663,7 +1664,6 @@ try {
       await sheet.getByRole("combobox", { name: "Link account" }).count(),
       0,
     );
-    await page.locator(".toast").first().waitFor({ state: "detached" });
     await screenshot("players-merged");
     await sheet
       .getByRole("button", { name: "Undo merge", exact: true })

@@ -2,6 +2,7 @@ import { counted } from "../copy";
 import { InputError } from "../errors";
 import { repointProfile } from "../profiles";
 import type { Who } from "./games";
+import { sourcePrecedence } from "./positions";
 
 type Sql = Pick<SqlStorage, "exec">;
 type Row = Record<string, SqlStorageValue>;
@@ -212,7 +213,6 @@ export const teamText = (f: {
   team_name: string | null;
 }) => f.team_override || f.team_name || "";
 
-const RANK_SOURCES = ["self", "ca", "import"];
 /** How a person's ranking ranks: the best source among its rows, lower is better. */
 function ownRank(sql: Sql, s: Spec, personId: string) {
   const sources = sql
@@ -221,8 +221,8 @@ function ownRank(sql: Sql, s: Spec, personId: string) {
       personId,
     )
     .toArray()
-    .map((row) => RANK_SOURCES.indexOf(row.source));
-  return Math.min(...sources.map((i) => (i < 0 ? RANK_SOURCES.length : i)));
+    .map((row) => sourcePrecedence(row.source));
+  return Math.min(...sources);
 }
 
 /** Moves `from`'s rows of one table to `to`, recording what moved and what collided. */

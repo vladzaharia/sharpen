@@ -13,6 +13,21 @@ export type SavedRanking = {
 };
 type Sql = Pick<SqlStorage, "exec">;
 
+/** Whose ranking wins, best first: the player's own, then a Captain's, then an import. */
+export const RANK_SOURCES: readonly SavedRanking["source"][] = [
+  "self",
+  "ca",
+  "import",
+];
+/** A source's place in the precedence, lower is better; an unknown source ranks last. */
+export function sourcePrecedence(source: string) {
+  const at = RANK_SOURCES.indexOf(source as SavedRanking["source"]);
+  return at < 0 ? RANK_SOURCES.length : at;
+}
+/** An import may only fill a missing ranking or replace an earlier import. */
+export const importMayReplace = (saved: { source: string } | null) =>
+  !saved || sourcePrecedence(saved.source) >= sourcePrecedence("import");
+
 /** One ranking rule for every surface (design 9.1): each position 1 to 4 or No, ranks distinct, a 1st choice. */
 export function validateRanking(raw: unknown): Ranking {
   const input = (raw ?? {}) as Record<string, unknown>;
@@ -89,7 +104,7 @@ export function saveRanking(
 ): boolean {
   const ranking = validateRanking(raw);
   const saved = source === "import" ? readRanking(sql, personId) : null;
-  if (saved && saved.source !== "import") return false;
+  if (!importMayReplace(saved)) return false;
   sql.exec("DELETE FROM position_ranks WHERE person_id = ?", personId);
   for (const position of POSITIONS)
     sql.exec(

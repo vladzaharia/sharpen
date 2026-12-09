@@ -2,6 +2,7 @@ import { NO_FIRST_CHOICE, RANK_TWICE } from "../copy";
 import { InputError } from "../errors";
 import { normalizeName, scoreCandidate } from "./league/matching";
 import {
+  importMayReplace,
   POSITIONS,
   type Position,
   type Ranking,
@@ -27,6 +28,13 @@ const COLUMNS: Record<string, string> = {
   player: "name",
   playername: "name",
   fullname: "name",
+  first: "first",
+  firstname: "first",
+  givenname: "first",
+  last: "last",
+  lastname: "last",
+  surname: "last",
+  familyname: "last",
   number: "number",
   num: "number",
   jersey: "number",
@@ -122,7 +130,8 @@ export function parsePositionsCsv(input: unknown): CsvRow[] {
     (cell) => COLUMNS[cell.toLowerCase().replace(/[^a-z]/g, "")] ?? "",
   );
   const at = (column: string) => header.indexOf(column);
-  if ((at("name") < 0 && at("discord") < 0) || POSITIONS.some((p) => at(p) < 0))
+  const named = at("name") >= 0 || at("first") >= 0 || at("last") >= 0;
+  if ((!named && at("discord") < 0) || POSITIONS.some((p) => at(p) < 0))
     throw new InputError(
       "Add columns for name, center, wing, defense and goalie.",
     );
@@ -134,7 +143,10 @@ export function parsePositionsCsv(input: unknown): CsvRow[] {
     const get = (column: string) => clean(raw[at(column)] ?? "");
     rows.push({
       line,
-      name: get("name"),
+      name:
+        at("name") >= 0
+          ? get("name")
+          : [get("first"), get("last")].filter(Boolean).join(" "),
       number: get("number"),
       discord: get("discord"),
       cells: Object.fromEntries(POSITIONS.map((p) => [p, get(p)])) as Record<
@@ -156,7 +168,14 @@ function rankOf(cell: string): string | null {
   return rank;
 }
 
-type Pool = { id: string; name: string; number: string; member: string | null };
+type Pool = {
+  id: string;
+  name: string;
+  number: string;
+  member: string | null;
+  /** The names of people merged into this one: a row naming them reaches this person. */
+  merged?: string[];
+};
 type Index = {
   words: Map<string, Pool[]>;
   discord: Map<string, Pool[]>;
@@ -172,12 +191,47 @@ const push = (map: Map<string, Pool[]>, key: string, person: Pool) => {
 };
 const folded = (text: string) => text.trim().toLowerCase();
 
+/** Everyone an import can reach: people not merged away, each carrying the names of those merged into them. */
+function livePool(sql: Sql): Pool[] {
+  const live = sql
+    .exec<Omit<Pool, "merged">>(
+      `SELECT people.id, people.name, people.number, members.name AS member
+       FROM people LEFT JOIN profiles ON profiles.person_id = people.id LEFT JOIN members ON members.id = profiles.discord_id
+       WHERE people.merged_into IS NULL
+         AND NOT EXISTS (SELECT 1 FROM review_flags WHERE subject = 'person:' || people.id AND flag = 'ignore')`,
+    )
+    .toArray();
+  const pool: Pool[] = live;
+  const byId = new Map(pool.map((person) => [person.id, person]));
+  const into = new Map(
+    sql
+      .exec<{ id: string; name: string; merged_into: string }>(
+        "SELECT id, name, merged_into FROM people WHERE merged_into IS NOT NULL",
+      )
+      .toArray()
+      .map((row) => [row.id, row] as const),
+  );
+  for (const row of into.values()) {
+    let target: string | undefined = row.merged_into;
+    for (let hops = 0; target && into.has(target) && hops < 50; hops++)
+      target = into.get(target)?.merged_into;
+    const survivor = target ? byId.get(target) : undefined;
+    if (survivor && row.name)
+      survivor.merged = [...(survivor.merged ?? []), row.name];
+  }
+  return pool;
+}
+
 /** The pool indexed once per import: by every word of a name, and by Discord name. */
 function indexOf(all: Pool[]): Index {
   const index: Index = { words: new Map(), discord: new Map(), all };
   for (const person of all) {
     const seen = new Set<string>();
-    for (const text of [person.name, person.member ?? ""])
+    for (const text of [
+      person.name,
+      person.member ?? "",
+      ...(person.merged ?? []),
+    ])
       for (const word of wordsOf(text))
         if (!seen.has(word)) {
           seen.add(word);
@@ -215,7 +269,11 @@ function match(index: Index, row: CsvRow): { id: string } | { reason: string } {
         scoreCandidate(
           {
             id: person.id,
-            names: [person.name, person.member ?? ""].filter(Boolean),
+            names: [
+              person.name,
+              person.member ?? "",
+              ...(person.merged ?? []),
+            ].filter(Boolean),
             number: person.number,
             role: false,
           },
@@ -270,16 +328,7 @@ export function importPositions(
   now = Date.now(),
 ): PositionsImport {
   const parsed = parsePositionsCsv(csv);
-  const index = indexOf(
-    sql
-      .exec<Pool>(
-        `SELECT people.id, people.name, people.number, members.name AS member
-         FROM people LEFT JOIN profiles ON profiles.person_id = people.id LEFT JOIN members ON members.id = profiles.discord_id
-         WHERE people.merged_into IS NULL
-           AND NOT EXISTS (SELECT 1 FROM review_flags WHERE subject = 'person:' || people.id AND flag = 'ignore')`,
-      )
-      .toArray(),
-  );
+  const index = indexOf(livePool(sql));
   const result: PositionsImport = {
     matched: 0,
     kept: 0,
@@ -341,7 +390,7 @@ export function importPositions(
       skip(row, "Listed twice");
     }
     const saved = readRanking(sql, id);
-    if (saved && saved.source !== "import") {
+    if (!importMayReplace(saved)) {
       result.kept++;
       continue;
     }

@@ -23,9 +23,14 @@ export async function fixtureMedia(page) {
   }
 }
 
-/** A toast must not sit on top of a control: no control's visible area lies under it. */
+/**
+ * A toast must not sit over a control. The toast owns an opaque lane at the bottom of the screen: page
+ * content that scrolls under the lane is hidden by it, and an open Modal, Sheet or ConfirmDialog ends above
+ * it. So at the toast's rectangle no button, input, select or link is exposed (hit-testing the middle of
+ * any control's overlap with the toast lands on the lane, not the control) and no dialog's rectangle
+ * intersects the toast's. Checked at the top, middle and bottom of the page, with or without a dialog open.
+ */
 export async function assertToastClear(page, label) {
-  // At the top, mid-page and the bottom: a fixed toast sits over different controls at each.
   for (const at of [0, 0.5, 1]) {
     await page.evaluate((fraction) => {
       const max = document.documentElement.scrollHeight - innerHeight;
@@ -40,29 +45,43 @@ async function assertToastClearHere(page, label) {
     const toast = document.querySelector(".toast");
     if (!toast) return ["no toast is showing"];
     const box = toast.getBoundingClientRect();
+    const lane = toast.closest(".toast-viewport")?.getBoundingClientRect();
+    const overlap = (rect, other) => {
+      const left = Math.max(rect.left, other.left);
+      const right = Math.min(rect.right, other.right);
+      const top = Math.max(rect.top, other.top);
+      const bottom = Math.min(rect.bottom, other.bottom);
+      return right > left && bottom > top
+        ? { x: (left + right) / 2, y: (top + bottom) / 2 }
+        : null;
+    };
+    const named = (control) =>
+      control.textContent?.trim() ||
+      control.getAttribute("name") ||
+      control.getAttribute("aria-label") ||
+      control.tagName;
     const controls = document.querySelectorAll(
-      "a[href], button, input, select, textarea, [role=button], [role=combobox], [role=switch], [role=checkbox]",
+      "a[href], button, input, select, textarea, [role=button], [role=combobox], [role=switch], [role=checkbox], [role=radio]",
     );
-    return [...controls].flatMap((control) => {
+    const exposed = [...controls].flatMap((control) => {
       if (toast.contains(control)) return [];
+      const style = getComputedStyle(control);
+      if (style.visibility === "hidden" || style.display === "none") return [];
       const rect = control.getBoundingClientRect();
-      const left = Math.max(rect.left, box.left);
-      const right = Math.min(rect.right, box.right);
-      const top = Math.max(rect.top, box.top);
-      const bottom = Math.min(rect.bottom, box.bottom);
-      if (right <= left || bottom <= top) return [];
-      const hit = document.elementFromPoint(
-        (left + right) / 2,
-        (top + bottom) / 2,
-      );
-      return hit && toast.contains(hit)
-        ? [
-            control.textContent?.trim() ||
-              control.getAttribute("name") ||
-              control.tagName,
-          ]
+      const at = overlap(rect, lane ?? box);
+      if (!at) return [];
+      const hit = document.elementFromPoint(at.x, at.y);
+      return hit && (control === hit || control.contains(hit))
+        ? [named(control)]
         : [];
     });
+    const dialogs = [...document.querySelectorAll("[role=dialog]")].flatMap(
+      (dialog) =>
+        overlap(dialog.getBoundingClientRect(), lane ?? box)
+          ? [dialog.getAttribute("aria-label") || "dialog"]
+          : [],
+    );
+    return [...exposed, ...dialogs.map((name) => `${name} (dialog)`)];
   });
   if (covered.length)
     throw new Error(`${label}: the toast covers ${covered.join(", ")}`);

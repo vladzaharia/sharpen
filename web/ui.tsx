@@ -43,6 +43,13 @@ export function toast(title: string, tone: "success" | "error" = "success") {
 
 function ToastRegion() {
   const { toasts } = Toast.useToastManager();
+  const showing = toasts.length > 0;
+  useEffect(() => {
+    document.documentElement.toggleAttribute("data-toast", showing);
+    return () => {
+      document.documentElement.removeAttribute("data-toast");
+    };
+  }, [showing]);
   return (
     <Toast.Portal>
       <Toast.Viewport className="toast-viewport" aria-label="Notifications">

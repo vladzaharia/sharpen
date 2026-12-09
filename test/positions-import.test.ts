@@ -112,6 +112,17 @@ describe("positions CSV", () => {
     expect(row).toMatchObject({ discord: "jdoe", number: "12", name: "Jane" });
   });
 
+  it("joins separate First name and Last name columns, tolerating case, spaces and punctuation", () => {
+    const rows = parsePositionsCsv(
+      "FIRST  NAME,last_name,Center,Wing,Defense,Goalie\nJane,Doe,1,2,3,4\n,Solo,1,2,3,4",
+    );
+    expect(rows.map((r) => r.name)).toEqual(["Jane Doe", "Solo"]);
+    const [single] = parsePositionsCsv(
+      "Name,First name,Center,Wing,Defense,Goalie\nJane Doe,Ignored,1,2,3,4",
+    );
+    expect(single?.name).toBe("Jane Doe");
+  });
+
   it("refuses a missing column, an empty file and a file too big", () => {
     for (const bad of [
       "Name,Center,Wing\nJane,1,2",
@@ -384,6 +395,30 @@ describe("positions import action", () => {
     expect(audit).toHaveLength(1);
     expect(audit[0]?.actor_id).toBe(manager.id);
     expect(JSON.parse(audit[0]?.after ?? "")).toMatchObject({ imported: 1 });
+  });
+
+  it("sends a row naming a merged-away person to the surviving record", async () => {
+    await server();
+    await inServer((sql) => {
+      sql.exec("INSERT INTO people (id, name) VALUES ('gone', 'Janet Old')");
+      sql.exec(
+        "UPDATE people SET merged_into = ?, merged_at = 1 WHERE id = 'gone'",
+        person2(sql, "Jane Doe"),
+      );
+    });
+    const result = await run(`${HEADER}\nJanet Old,4,3,2,1`);
+    expect(result).toMatchObject({ matched: 1, imported: 1, unmatched: 0 });
+    expect(await ranking("Jane Doe")).toMatchObject({
+      ranking: { C: 4, W: 3, D: 2, G: 1 },
+    });
+    expect(
+      await inServer(
+        (sql) =>
+          sql
+            .exec("SELECT 1 FROM position_ranks WHERE person_id = 'gone'")
+            .toArray().length,
+      ),
+    ).toBe(0);
   });
 
   it("previews without writing, and refuses a bad file", async () => {
