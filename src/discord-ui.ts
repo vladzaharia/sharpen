@@ -155,7 +155,7 @@ export function settingsMessage(settings: Settings): Message {
       settings.bookingCloseMinutes || settings.cancellationCloseMinutes
         ? `Reservations close ${settings.bookingCloseMinutes ? `${settings.bookingCloseMinutes} min before` : "at the start"} · cancellations ${settings.cancellationCloseMinutes ? `${settings.cancellationCloseMinutes} min before` : "at the start"}`
         : "Reservations close at the start · cancellations close at the start",
-      `Posts ${settings.announcementDaysBefore ? `${counted(settings.announcementDaysBefore, "day")} before` : "now"}${settings.announcementChannelId ? ` in <#${settings.announcementChannelId}>` : ""}`,
+      `Posts ${counted(settings.announcementDaysBefore, "day")} before${settings.announcementChannelId ? ` in <#${settings.announcementChannelId}>` : ""}`,
       `${passesPerBlade(settings.cyclesPerBlade)} · ring low at ${settings.lowRingPercent}%`,
     ],
     [
@@ -754,7 +754,7 @@ export function managementMessage(
   return richMessage(
     `${mark}${escapeMarkdown(config.description)}`,
     [
-      `<t:${config.startsAt}:F>`,
+      `Starts <t:${config.startsAt}:F>`,
       status === "cancelled"
         ? "Session cancelled"
         : status === "complete"

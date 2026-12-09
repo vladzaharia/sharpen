@@ -627,7 +627,7 @@ export class Workshop extends DurableObject<Env> {
   }
   private roster(eventId: string) {
     const event = this.config(eventId);
-    if (!event) throw new InputError("Session not found.");
+    if (!event) throw new InputError("Event not found.");
     const reservations = this.ctx.storage.sql
       .exec<{
         user_id: string;
@@ -695,7 +695,7 @@ export class Workshop extends DurableObject<Env> {
         return;
       const event = this.config(eventId);
       if (!event || !workOpen(event))
-        throw new InputError("Choose an upcoming session.");
+        throw new InputError("Choose an upcoming event.");
       if (this.bookings(eventId).some((booking) => booking.user_id === id))
         throw new InputError(
           "This player has a reservation. Reopen the player to confirm it.",
@@ -1638,7 +1638,10 @@ export class Workshop extends DurableObject<Env> {
       });
     } catch (error) {
       if (!(error instanceof InputError)) throw error;
-      response = privateReply(error.message, this.errorControlsFor(custom));
+      response = privateReply(
+        error.discord ?? error.message,
+        this.errorControlsFor(custom),
+      );
     }
     await this.schedule();
     return response;
@@ -1711,7 +1714,7 @@ export class Workshop extends DurableObject<Env> {
     } catch (error) {
       if (!(error instanceof InputError)) throw error;
       message = privateReply(
-        error.message,
+        error.discord ?? error.message,
         this.errorControlsFor(interaction.data?.custom_id),
       ).data;
     }
@@ -1870,7 +1873,11 @@ export class Workshop extends DurableObject<Env> {
         pending.user_id !== actor.id ||
         pending.expires_at <= Date.now()
       )
-        throw new InputError("Confirmation expired");
+        throw new InputError(
+          "That confirmation expired. Reserve again.",
+          undefined,
+          "Confirmation expired",
+        );
       const config = this.config(pending.session_id);
       if (!config || config.guildId !== i.guild_id)
         throw new InputError("Session not found.");
@@ -1961,7 +1968,11 @@ export class Workshop extends DurableObject<Env> {
         ? this.bookings(config.id).find((r) => r.user_id === actor.id)
         : undefined;
       if (!config || config.guildId !== i.guild_id || !own)
-        throw new InputError("No reservation for this session");
+        throw new InputError(
+          "You don’t have a reservation for this session.",
+          undefined,
+          "No reservation for this session",
+        );
       const card = reservationCard(config, own, this.postUrl(config));
       return this.inPlace(i) ? this.respond(i, card) : privateMessage(card);
     }
@@ -2154,7 +2165,7 @@ export class Workshop extends DurableObject<Env> {
           sessions.length
             ? sessions.map((s) => {
                 const config: SessionConfig = JSON.parse(s.config);
-                return `${s.message_id ? `[${this.escape(config.description)}](https://discord.com/channels/${config.guildId}/${config.channelId}/${s.message_id})` : this.escape(config.description)} · <t:${config.startsAt}:f>${s.message_id ? ` · ${counted(config.capacity - this.bookings(config.id).length, "slot")} left` : config.publishAt ? ` · Posts <t:${config.publishAt}:R>` : ""}`;
+                return `${s.message_id ? `[${this.escape(config.description)}](https://discord.com/channels/${config.guildId}/${config.channelId}/${s.message_id})` : this.escape(config.description)} · Starts <t:${config.startsAt}:f>${s.message_id ? ` · ${counted(config.capacity - this.bookings(config.id).length, "slot")} left` : config.publishAt ? ` · Posts <t:${config.publishAt}:R>` : ""}`;
               })
             : ["No upcoming sessions"],
           components,
@@ -2189,7 +2200,11 @@ export class Workshop extends DurableObject<Env> {
       if (i.type === 3 && settingsAction[1] === "settings")
         return settingsModal(current, section);
       if (i.type !== 5 || settingsAction[1] !== "settings-submit")
-        throw new InputError("This button expired");
+        throw new InputError(
+          "This control is no longer available.",
+          undefined,
+          "This button expired",
+        );
       const patch: Partial<Settings> =
         section === "access"
           ? {
@@ -2354,7 +2369,12 @@ export class Workshop extends DurableObject<Env> {
           ),
         );
       }
-      if (i.type !== 3) throw new InputError("This button expired");
+      if (i.type !== 3)
+        throw new InputError(
+          "This control is no longer available.",
+          undefined,
+          "This button expired",
+        );
       if (action === "replace-confirm")
         this.replaceRing(ring.id, actor.id, ring.generation);
       if (action === "toggle")
@@ -2364,7 +2384,11 @@ export class Workshop extends DurableObject<Env> {
             .map((h) => h.id),
         );
       if (!["replace-confirm", "toggle", "ring"].includes(action ?? ""))
-        throw new InputError("This button expired");
+        throw new InputError(
+          "This control is no longer available.",
+          undefined,
+          "This button expired",
+        );
       return this.queue(
         i,
         ringMessage(
@@ -2379,6 +2403,8 @@ export class Workshop extends DurableObject<Env> {
       const settings = this.settings();
       if (!canSchedule(actor, settings))
         throw new InputError(
+          "Only the organizer role can create sessions.",
+          undefined,
           `Only ${settings.organizerRoleId ? `<@&${settings.organizerRoleId}>` : "server managers"} can create sessions`,
         );
       if (!i.data?.options?.some((option) => option.name !== "channel"))
@@ -2447,7 +2473,7 @@ export class Workshop extends DurableObject<Env> {
           `${textEmoji("calendar")} Session scheduled`,
           [
             this.escape(config.description),
-            `<t:${config.startsAt}:F> · ${counted(config.capacity, "slot")}`,
+            `Starts <t:${config.startsAt}:F> · ${counted(config.capacity, "slot")}`,
             `Posts <t:${config.publishAt}:F> in <#${config.channelId}>`,
           ],
           [
@@ -2704,7 +2730,12 @@ export class Workshop extends DurableObject<Env> {
       /^sharpen:(view|reserve|change|book|cancel|manage|complete|finish|close|confirm-close):([a-zA-Z0-9-]{1,40})(?::(\d{1,2}))?(?::e(\d{1,9}))?$/.exec(
         custom,
       );
-    if (!match) throw new InputError("This button expired");
+    if (!match)
+      throw new InputError(
+        "This control is no longer available.",
+        undefined,
+        "This button expired",
+      );
     const config = this.config(match[2] ?? "");
     const action = match[1];
     if (
@@ -2940,7 +2971,7 @@ export class Workshop extends DurableObject<Env> {
       return privateMessage(
         richMessage(
           `${textEmoji("cancel")} Cancel this session?`,
-          [this.escape(config.description), `<t:${config.startsAt}:F>`],
+          [this.escape(config.description), `Starts <t:${config.startsAt}:F>`],
           [
             {
               type: 1,
@@ -2968,7 +2999,7 @@ export class Workshop extends DurableObject<Env> {
         i,
         richMessage(
           `${textEmoji("cancel")} Session cancelled`,
-          [this.escape(config.description), `<t:${config.startsAt}:F>`],
+          [this.escape(config.description), `Was <t:${config.startsAt}:F>`],
           [
             {
               type: 1,
@@ -2985,7 +3016,11 @@ export class Workshop extends DurableObject<Env> {
         ),
       );
     }
-    throw new InputError("This button expired");
+    throw new InputError(
+      "This control is no longer available.",
+      undefined,
+      "This button expired",
+    );
   }
 
   private values(options?: CommandOption[]) {
@@ -3009,7 +3044,7 @@ export class Workshop extends DurableObject<Env> {
         Math.floor(Date.now() / 1000)
     )
       throw new InputError(
-        "Choose a session whose reservation deadline is still in the future.",
+        "Choose a session whose booking deadline is still in the future.",
       );
     return {
       ...config,
@@ -3026,7 +3061,11 @@ export class Workshop extends DurableObject<Env> {
     replacing = false,
   ): void {
     if (sessionStatus(config) === "complete")
-      throw new InputError("Session over");
+      throw new InputError(
+        "Session complete. Reservations are closed.",
+        undefined,
+        "Session over",
+      );
     const everyone =
       this.ctx.storage.kv.get<string>("guild-id") ?? this.env.DISCORD_GUILD_ID;
     if (
@@ -3034,10 +3073,18 @@ export class Workshop extends DurableObject<Env> {
       config.bookingRoleId !== everyone &&
       !actor.roles.includes(config.bookingRoleId)
     )
-      throw new InputError(`Only <@&${config.bookingRoleId}> can reserve`);
+      throw new InputError(
+        `Booking is restricted to <@&${config.bookingRoleId}>.`,
+        undefined,
+        `Only <@&${config.bookingRoleId}> can reserve`,
+      );
     const now = Math.floor(Date.now() / 1000);
     if (phase(config, now) === "closed")
-      throw new InputError("Reservations closed");
+      throw new InputError(
+        "Bookings are closed for this session.",
+        undefined,
+        "Reservations closed",
+      );
     if (
       this.ctx.storage.sql
         .exec(
@@ -3046,12 +3093,20 @@ export class Workshop extends DurableObject<Env> {
         )
         .toArray().length
     )
-      throw new InputError("Already sharpened this session");
+      throw new InputError(
+        "Your sharpening for this event is already recorded.",
+        undefined,
+        "Already sharpened this session",
+      );
     const existing = this.bookings(config.id).find(
       (r) => r.user_id === actor.id,
     );
     if (existing && !replacing)
-      throw new InputError(`You already have slot ${existing.slot + 1}`);
+      throw new InputError(
+        `You already have slot ${existing.slot + 1}.`,
+        undefined,
+        `You already have slot ${existing.slot + 1}`,
+      );
     if (
       phase(config, now) === "priority" &&
       config.priorityRoleId &&
@@ -3059,13 +3114,15 @@ export class Workshop extends DurableObject<Env> {
       !actor.roles.includes(config.priorityRoleId)
     )
       throw new InputError(
+        `Booking is open to <@&${config.priorityRoleId}> first. Everyone can book <t:${config.publicAt}:R>.`,
+        undefined,
         `<@&${config.priorityRoleId}> reserves first · everyone <t:${config.publicAt}:R>`,
       );
     if (
       this.bookings(config.id).filter((r) => r.user_id !== actor.id).length >=
       config.capacity
     )
-      throw new InputError("Session full");
+      throw new InputError("This session is full.", undefined, "Session full");
   }
   private reserve(
     config: SessionConfig,
@@ -3094,7 +3151,11 @@ export class Workshop extends DurableObject<Env> {
         actor.id,
       );
     if (!this.stock().some((h) => h.id === hollow && bookable(h)))
-      throw new InputError("Hollow no longer available");
+      throw new InputError(
+        "That hollow is no longer available. Reserve again.",
+        undefined,
+        "Hollow no longer available",
+      );
     if (previous)
       this.ctx.storage.sql.exec(
         "DELETE FROM reservations WHERE session_id = ? AND user_id = ?",
@@ -3107,7 +3168,8 @@ export class Workshop extends DurableObject<Env> {
       (_, index) => index,
     ).filter((index) => !bookings.some((r) => r.slot === index));
     const slot = change ? freeSlots.at(-1) : freeSlots[0];
-    if (slot === undefined) throw new InputError("Session full");
+    if (slot === undefined)
+      throw new InputError("This session is full.", undefined, "Session full");
     this.ctx.storage.sql.exec(
       "INSERT INTO reservations (session_id, slot, user_id, hollow_id, hollow_change) VALUES (?, ?, ?, ?, ?)",
       config.id,
@@ -3133,11 +3195,10 @@ export class Workshop extends DurableObject<Env> {
       [
         change
           ? `**${this.escape(config.description)}**`
-          : `**${this.escape(config.description)}** · <t:${time}:F> · <t:${time}:R>`,
+          : `**${this.escape(config.description)}** · Starts <t:${time}:F> · <t:${time}:R>`,
         ...(change
           ? [
-              `${textEmoji("hollow_change")} ${HOLLOW_CHANGE_RULE}`,
-              HOLLOW_CHANGE_ORDER,
+              `${textEmoji("hollow_change")} ${HOLLOW_CHANGE_RULE} · ${HOLLOW_CHANGE_ORDER}`,
             ]
           : []),
       ],
@@ -3173,9 +3234,18 @@ export class Workshop extends DurableObject<Env> {
       Math.floor(Date.now() / 1000) >=
         (config.cancellationCloseAt ?? config.startsAt)
     )
-      throw new InputError("Cancellations closed");
+      throw new InputError(
+        "Cancellations are closed for this session.",
+        undefined,
+        "Cancellations closed",
+      );
     const booking = this.bookings(config.id).find((r) => r.user_id === userId);
-    if (!booking) throw new InputError("No reservation for this session");
+    if (!booking)
+      throw new InputError(
+        "You don’t have a reservation for this session.",
+        undefined,
+        "No reservation for this session",
+      );
     if (booking.completed_at)
       throw new InputError("This sharpening is already complete.");
     this.ctx.storage.sql.exec(
@@ -3340,7 +3410,7 @@ export class Workshop extends DurableObject<Env> {
           ? `${textEmoji("complete")} Skates sharpened`
           : `${textEmoji("skipped")} Not sharpened`,
         [
-          `${this.escape(config.description)} · <t:${config.startsAt}:f>`,
+          `${this.escape(config.description)} · Held <t:${config.startsAt}:f>`,
           ...(pairs ? [`Hollow · ${hollowWords(hollow)}`] : []),
         ],
         this.noticeLink(
@@ -4146,7 +4216,7 @@ export class Workshop extends DurableObject<Env> {
               );
         if ((config.bookingCloseAt ?? config.startsAt) <= config.publishAt)
           throw new InputError(
-            "The announcement must post before reservations close.",
+            "The announcement must post before bookings close.",
           );
         if (payload.repeat) {
           const anchor = String(entry.date);
@@ -4407,9 +4477,7 @@ export class Workshop extends DurableObject<Env> {
       !posted &&
       (next.bookingCloseAt ?? next.startsAt) <= (next.publishAt ?? now)
     )
-      throw new InputError(
-        "The announcement must post before reservations close.",
-      );
+      throw new InputError("The announcement must post before bookings close.");
     this.save(next);
     if (posted) {
       this.dirty(old.id);

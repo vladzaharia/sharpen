@@ -7,7 +7,7 @@ import {
 } from "@discordjs/builders";
 import {
   counted,
-  HOLLOW_CHANGE_PASSES,
+  HOLLOW_CHANGE_DETAIL,
   HOLLOW_CHANGE_RULE,
   passesPerBlade,
 } from "./copy";
@@ -251,18 +251,23 @@ export function profileMessage(
     [
       ...(profile.person.number
         ? [
-            `${teamText(team)} ${escapeMarkdown(profile.team_name)} #${profile.person.number}`,
+            `${teamText(team)} ${[
+              profile.team_name && escapeMarkdown(profile.team_name),
+              `#${profile.person.number}`,
+            ]
+              .filter(Boolean)
+              .join(" ")}`,
           ]
         : []),
       `Hollow · ${hollow ? hollowWords(hollow) : "not set"}`,
       ...(changeNext
         ? [
-            `${textEmoji("hollow_change")} Hollow change next time · ${passesPerBlade(HOLLOW_CHANGE_PASSES)} · sharpened last`,
+            `${textEmoji("hollow_change")} Hollow change next time · ${HOLLOW_CHANGE_DETAIL}`,
           ]
         : []),
       ...upcoming.map(
         (r) =>
-          `${textEmoji("reserved")} Reserved · ${escapeMarkdown(r.description)} <t:${r.starts_at}:f>${r.session_starts_at <= Date.now() / 1000 ? " · in progress" : ""}${r.hollow_change && !changeNext ? ` · ${textEmoji("hollow_change")} ${HOLLOW_CHANGE_RULE}` : ""}`,
+          `${textEmoji("reserved")} Reserved · ${escapeMarkdown(r.description)} · Starts <t:${r.starts_at}:f>${r.session_starts_at <= Date.now() / 1000 ? " · in progress" : ""}${r.hollow_change && !changeNext ? ` · ${textEmoji("hollow_change")} ${HOLLOW_CHANGE_RULE}` : ""}`,
       ),
       counted(
         profile.used_hollows.reduce((n, h) => n + h.completed, 0),
@@ -271,8 +276,8 @@ export function profileMessage(
       ...profile.history
         .slice(0, 5)
         .map(
-          (h, index) =>
-            `${index ? "" : "Last sharpened · "}${escapeMarkdown(h.description)} <t:${Math.floor(h.created_at / 1000)}:d> · ${hollowWords(h.hollow_id)}`,
+          (h) =>
+            `${escapeMarkdown(h.description)} · Sharpened <t:${Math.floor(h.created_at / 1000)}:d> · ${hollowWords(h.hollow_id)}`,
         ),
       ...(profile.used_hollows.length
         ? [
@@ -311,7 +316,7 @@ export function historyMessage(profile: Profile, page: number): Message {
           .slice(offset, offset + 10)
           .map(
             (h) =>
-              `<t:${Math.floor(h.created_at / 1000)}:f> · ${hollowWords(h.hollow_id)}\n${escapeMarkdown(h.description)}${h.passes_per_blade ? ` · ${passesPerBlade(Math.round(h.passes_per_blade))}` : ""}`,
+              `Sharpened <t:${Math.floor(h.created_at / 1000)}:f> · ${hollowWords(h.hollow_id)}\n${escapeMarkdown(h.description)}${h.passes_per_blade ? ` · ${passesPerBlade(Math.round(h.passes_per_blade))}` : ""}`,
           )
       : ["No sharpenings yet."],
     [

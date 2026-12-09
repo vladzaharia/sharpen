@@ -188,11 +188,10 @@ export function reservationCard(
     [
       reservation.hollow_change
         ? `**${escapeMarkdown(config.description)}**`
-        : `**${escapeMarkdown(config.description)}** · <t:${time}:F> · <t:${time}:R>`,
+        : `**${escapeMarkdown(config.description)}** · Starts <t:${time}:F> · <t:${time}:R>`,
       ...(reservation.hollow_change
         ? [
-            `${textEmoji("hollow_change")} ${HOLLOW_CHANGE_RULE}`,
-            HOLLOW_CHANGE_ORDER,
+            `${textEmoji("hollow_change")} ${HOLLOW_CHANGE_RULE} · ${HOLLOW_CHANGE_ORDER}`,
           ]
         : []),
       `Hollow · ${hollowWords(reservation.hollow_id ?? "radius-1_2")}`,
@@ -289,7 +288,7 @@ export function renderSession(
   if (lifecycle === "cancelled")
     return richMessage(
       `${textEmoji("cancel")} ${description}`,
-      [`<t:${config.startsAt}:F>`, "", "**Session cancelled**"],
+      [`Was <t:${config.startsAt}:F>`, "", "**Session cancelled**"],
       manage,
       [],
       0x747f8d,
@@ -322,7 +321,7 @@ export function renderSession(
     return richMessage(
       `${textEmoji(working ? "blade" : "complete")} ${description}`,
       [
-        `<t:${config.startsAt}:F>`,
+        `Starts <t:${config.startsAt}:F>`,
         working ? "**In progress**" : "**Session complete**",
         "",
         ...roster,
@@ -335,7 +334,7 @@ export function renderSession(
   return richMessage(
     `${textEmoji("calendar")} ${description}`,
     [
-      `<t:${config.startsAt}:F> · <t:${config.startsAt}:R>`,
+      `Starts <t:${config.startsAt}:F> · <t:${config.startsAt}:R>`,
       status === "closed"
         ? "**Reservations closed**"
         : free === 0
