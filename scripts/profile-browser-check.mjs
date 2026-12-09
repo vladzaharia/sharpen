@@ -143,6 +143,9 @@ try {
     });
     page.on("pageerror", (e) => errors.push(e.message));
     const writes = [];
+    const profileRequests = [];
+    let profileFixture = profile;
+    let signedIn = true;
     await page.route("https://cdn.discordapp.com/**", (route) =>
       route.fulfill({
         path: new URL("../assets/emojis/sharpen_team.png", import.meta.url)
@@ -153,10 +156,30 @@ try {
     await page.route(`${origin}/api/**`, async (route) => {
       const u = new URL(route.request().url());
       const common = { csrf: "fixture-csrf", guildId, operator: true };
-      if (u.pathname === "/api/profile")
+      if (u.pathname === "/api/profile") {
+        if (!signedIn)
+          return route.fulfill({
+            status: 401,
+            json: { error: "Sign in with Discord." },
+          });
+        profileRequests.push(u);
+        if (
+          u.searchParams.has("id") &&
+          u.searchParams.get("id") !== profile.discord_id
+        )
+          return route.fulfill({
+            status: 400,
+            json: { error: "Profile not found." },
+          });
         return route.fulfill({
-          json: { ...common, profile, teams: [team], hollows: fixture.hollows },
+          json: {
+            ...common,
+            profile: profileFixture,
+            teams: [team],
+            hollows: fixture.hollows,
+          },
         });
+      }
       if (u.pathname === "/api/profiles")
         return route.fulfill({
           json: {
@@ -220,6 +243,12 @@ try {
       await page.goto(`${origin}/${path}?guild=${guildId}`, {
         waitUntil: "networkidle",
       });
+      if (path === "profile")
+        assert.equal(
+          profileRequests.at(-1)?.searchParams.has("id"),
+          false,
+          "The own-profile link must omit a missing target ID",
+        );
       await page.locator("#portal").waitFor();
       assert.equal(
         await page.evaluate(
@@ -357,6 +386,49 @@ try {
       .locator("#scan-image")
       .setInputFiles(`${output}/label-compact-1.25.png`);
     await page.locator("#sharpen-view").waitFor();
+    profileFixture = {
+      ...profile,
+      person: { ...profile.person, name: "", number: "" },
+      registered_at: null,
+      preferred_hollow: null,
+      current_hollow: null,
+      team: null,
+      team_name: "",
+      codes: [],
+      reservations: [],
+      history: [],
+      used_hollows: [],
+    };
+    await page.goto(`${origin}/profile?guild=${guildId}`, {
+      waitUntil: "networkidle",
+    });
+    await page
+      .getByRole("heading", { name: "My Profile", exact: true })
+      .waitFor();
+    assert.equal(
+      (await page.locator("#profile-view").textContent()).includes(
+        profile.discord_name,
+      ),
+      false,
+    );
+    assert.equal(await page.locator("#edit-profile").getAttribute("open"), "");
+    await page.screenshot({
+      path: `${output}/${device}-new-profile.png`,
+      fullPage: true,
+    });
+    signedIn = false;
+    await page.route(`${origin}/auth/discord**`, (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: "Signing in with Discord",
+      }),
+    );
+    await page.goto(`${origin}/profile?guild=${guildId}`);
+    await page.waitForURL(`${origin}/auth/discord**`);
+    assert.equal(
+      new URL(page.url()).searchParams.get("next"),
+      `/profile?guild=${guildId}`,
+    );
     await page.close();
   }
   assert.deepEqual(errors, []);

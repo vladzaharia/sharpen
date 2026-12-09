@@ -34,6 +34,30 @@ function expectRich(message: Message) {
   expect(message.embeds).toBeUndefined();
   expect(message.components?.[0]?.type).toBe(17);
   expect(message.allowed_mentions.parse).toEqual([]);
+  expect(
+    JSON.stringify(message).match(/"custom_id":"profile:activity"/g),
+  ).toHaveLength(1);
+  for (const container of message.components ?? []) {
+    if (container.type !== 17) continue;
+    let external = false;
+    for (const row of container.components) {
+      if (row.type !== 1) continue;
+      expect(row.components.length).toBeLessThanOrEqual(5);
+      for (const button of row.components) {
+        if (button.type !== 2 || !("label" in button)) continue;
+        expect(button.emoji).toBeDefined();
+        const isExternal =
+          button.style === 5 ||
+          ("custom_id" in button && button.custom_id === "profile:activity");
+        if (isExternal) external = true;
+        else
+          expect(
+            external,
+            "External links must occupy the final separate row",
+          ).toBe(false);
+      }
+    }
+  }
 }
 
 describe("every registered Discord command", () => {
@@ -57,7 +81,7 @@ describe("every registered Discord command", () => {
         expect(result.data?.components.length).toBeLessThanOrEqual(5);
         return;
       }
-      if (command === "sharpen-panel") {
+      if (command === "sharpen-setup") {
         expect(result.type).toBe(5);
         outbound.mockImplementation(async (_url, options) =>
           options?.method === "PUT"
@@ -79,6 +103,26 @@ describe("every registered Discord command", () => {
 });
 
 describe("rich empty states, errors, and request controls", () => {
+  it.each([
+    "hollows:manage",
+    "hollows:configure",
+    "hollows:requests",
+    "teams:list",
+    "sharpen:stats:overview",
+  ])("keeps %s available through operator buttons", async (custom_id) => {
+    const result = (await registeredHandle(
+      interaction({
+        type: 3,
+        member: { user: { id: userId }, roles: [], permissions: "32" },
+        data: { custom_id },
+      }),
+    )) as unknown as { type: number; data: Message };
+    if (custom_id === "hollows:configure") expect(result.type).toBe(9);
+    else {
+      expect(result.type).toBe(4);
+      expectRich(result.data);
+    }
+  });
   it("uses private cards with recovery actions for unavailable controls and denied commands", async () => {
     for (const input of [
       interaction({ type: 3, data: { custom_id: "obsolete" } }),

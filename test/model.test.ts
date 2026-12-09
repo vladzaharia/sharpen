@@ -86,14 +86,10 @@ describe("Pacific times and Discord contracts", () => {
     const actions = container.components.find((c) => c.type === 1);
     expect(actions?.components[0]).toMatchObject({ disabled: true });
     expect(commands.map((c) => c.name)).toEqual([
-      "register",
+      "sharpen-profile",
       "profile",
-      "teams",
       "sharpen",
-      "sharpen-panel",
-      "hollow-request",
-      "hollows",
-      "sharpen-stats",
+      "sharpen-setup",
       "sharpen-settings",
     ]);
   });

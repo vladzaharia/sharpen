@@ -12,7 +12,7 @@ import {
   ThumbnailBuilder,
   UserSelectMenuBuilder,
 } from "@discordjs/builders";
-import { COMPONENTS_V2, richMessage } from "./discord-layout";
+import { COMPONENTS_V2, messageRows, richMessage } from "./discord-layout";
 import {
   componentEmoji,
   hollowSizeEmoji,
@@ -167,6 +167,42 @@ export function settingsMessage(settings: Settings): Message {
       {
         type: 1,
         components: [
+          {
+            type: 2,
+            style: 2,
+            label: "Manage Rings",
+            custom_id: "hollows:manage",
+          },
+          {
+            type: 2,
+            style: 2,
+            label: "Available Hollows",
+            custom_id: "hollows:configure",
+          },
+          {
+            type: 2,
+            style: 2,
+            label: "Hollow Requests",
+            custom_id: "hollows:requests",
+          },
+          { type: 2, style: 2, label: "Teams", custom_id: "teams:list" },
+          {
+            type: 2,
+            style: 2,
+            label: "Statistics",
+            custom_id: "sharpen:stats:overview",
+          },
+        ],
+      },
+      {
+        type: 1,
+        components: [
+          {
+            type: 2,
+            style: 2,
+            label: "Open Profile",
+            custom_id: "profile:activity",
+          },
           {
             type: 2,
             style: 2,
@@ -682,6 +718,17 @@ export function renderPanel(stock: HollowStock[]): Message {
           { type: 2, style: 2, label: "My Profile", custom_id: "profile:view" },
         ],
       },
+      {
+        type: 1,
+        components: [
+          {
+            type: 2,
+            style: 2,
+            label: "Open Profile",
+            custom_id: "profile:activity",
+          },
+        ],
+      },
     ],
   );
 }
@@ -835,38 +882,40 @@ export function catalogueMessage(
             .setDescription(hollow.label),
         ),
     );
-  container.addActionRowComponents({
-    type: 1,
-    components: [
-      {
-        type: 2,
-        style: 2,
-        label: "Common",
-        custom_id: "hollows:catalog:common",
-        disabled: category === "common",
-        emoji: componentEmoji("dashboard"),
-      },
-      {
-        type: 2,
-        style: 2,
-        label: "Other Radius",
-        custom_id: "hollows:catalog:radius",
-        disabled: radius && page === 0,
-        emoji: componentEmoji("radius_ring"),
-      },
-      {
-        type: 2,
-        style: 2,
-        label: "Other FIRE",
-        custom_id: "hollows:catalog:fire",
-        disabled: category === "fire",
-        emoji: componentEmoji("fire_ring"),
-      },
-    ],
-  });
+  const rows: MessageRows = [
+    {
+      type: 1,
+      components: [
+        {
+          type: 2,
+          style: 2,
+          label: "Common",
+          custom_id: "hollows:catalog:common",
+          disabled: category === "common",
+          emoji: componentEmoji("dashboard"),
+        },
+        {
+          type: 2,
+          style: 2,
+          label: "Other Radius",
+          custom_id: "hollows:catalog:radius",
+          disabled: radius && page === 0,
+          emoji: componentEmoji("radius_ring"),
+        },
+        {
+          type: 2,
+          style: 2,
+          label: "Other FIRE",
+          custom_id: "hollows:catalog:fire",
+          disabled: category === "fire",
+          emoji: componentEmoji("fire_ring"),
+        },
+      ],
+    },
+  ];
   const pageId = (index: number) =>
     ["radius", "radius-more", "radius-last"][index] ?? "radius";
-  container.addActionRowComponents({
+  rows.push({
     type: 1,
     components: [
       ...(radius && page > 0
@@ -900,6 +949,7 @@ export function catalogueMessage(
       },
     ],
   });
+  for (const row of messageRows(rows)) container.addActionRowComponents(row);
   return {
     flags: COMPONENTS_V2,
     components: [container.toJSON()],

@@ -13,6 +13,7 @@ if (!guildId)
     guildId = localStorage.getItem("sharpen-server") || "";
   } catch {}
 let context;
+let signingIn = false;
 let currentProfile;
 let teamData;
 let peopleOffset = 0;
@@ -43,7 +44,8 @@ const endpoint = (path, values = {}) => {
   const url = new URL(path, location.origin);
   if (guildId) url.searchParams.set("guild", guildId);
   for (const [key, value] of Object.entries(values))
-    if (value !== undefined && value !== "") url.searchParams.set(key, value);
+    if (value !== undefined && value !== null && value !== "")
+      url.searchParams.set(key, value);
   return url;
 };
 async function api(path, values, payload) {
@@ -62,7 +64,13 @@ async function api(path, values, payload) {
   });
   const body = await response.json();
   if (!response.ok) {
-    if (response.status === 401) $("#sign-in").hidden = false;
+    if (response.status === 401) {
+      $("#sign-in").hidden = false;
+      if (!isActivity && location.pathname === "/profile") {
+        signingIn = true;
+        location.replace($("#sign-in").href);
+      }
+    }
     throw new Error(body.error || "Request failed.");
   }
   return body;
@@ -115,13 +123,15 @@ function image(id, size = 48) {
   n.height = size;
   return n;
 }
-function card(profile) {
+function card(profile, includeDiscordName = true) {
   const n = el("div", undefined, "person-card");
   n.append(el("span", profile.person.number || "—", "jersey"));
   if (profile.team?.logo_emoji_id) n.append(image(profile.team.logo_emoji_id));
   const info = el("div", undefined, "person-info");
+  const name =
+    profile.person.name || (includeDiscordName ? profile.discord_name : "");
+  if (name) info.append(el("strong", name));
   info.append(
-    el("strong", profile.person.name || profile.discord_name),
     el("span", profile.team_name || "Unregistered"),
     el(
       "span",
@@ -164,9 +174,8 @@ async function loadProfile(id, code) {
   currentProfile = context.profile;
   guildId = context.guildId;
   show("profile-view");
-  $("#profile-title").textContent =
-    currentProfile.person.name || currentProfile.discord_name;
-  $("#person-card").replaceChildren(...card(currentProfile).childNodes);
+  $("#profile-title").textContent = currentProfile.person.name || "My Profile";
+  $("#person-card").replaceChildren(...card(currentProfile, false).childNodes);
   $("#profile-labels").href = endpoint("/labels", {
     id: currentProfile.discord_id,
   });
@@ -966,9 +975,7 @@ async function init() {
   const scanned = /^\/s\/([0-9A-HJKMNP-TV-Z]{12})$/i.exec(location.pathname);
   if (scanned) return lookup(scanned[1]);
   if (!guildId) {
-    const response = await apiFetch("/api/profile-servers");
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "Sign in with Discord.");
+    const result = await api("/api/profile-servers");
     guildId = result.servers[0]?.id || "";
     if (!guildId) throw new Error("Open your profile from Discord.");
   }
@@ -996,4 +1003,6 @@ async function init() {
   }
   return loadProfile(id);
 }
-init().catch((error) => notify(error.message, true));
+init().catch((error) => {
+  if (!signingIn) notify(error.message, true);
+});

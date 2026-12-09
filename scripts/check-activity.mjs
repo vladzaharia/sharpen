@@ -145,6 +145,19 @@ window.addEventListener('message', (event) => {
     await page.goto("https://discord.com/sharpen-test");
     const frame = page.frameLocator('iframe[title="Sharpen"]');
     await frame
+      .locator("#person-card")
+      .getByText("Alex Skater", { exact: true })
+      .waitFor();
+    assert.equal(
+      await frame.locator("#profile-title").textContent(),
+      "Alex Skater",
+    );
+    await page.screenshot({
+      path: `${output}/activity-default-profile.png`,
+      fullPage: true,
+    });
+    await frame.getByRole("link", { name: "Dashboard", exact: true }).click();
+    await frame
       .getByRole("heading", { name: "Overview", exact: true })
       .waitFor();
     assert.equal(await frame.locator("#logout").isHidden(), true);

@@ -168,10 +168,10 @@ async function route(
     return Response.json({
       status: configured ? "ok" : "setup_required",
       service: "sharpen",
-      version: "0.6.1",
+      version: "0.6.2",
     });
   }
-  if (url.pathname === "/" && request.method === "GET")
+  if (["/", "/dashboard"].includes(url.pathname) && request.method === "GET")
     return new Response(html, {
       headers: { "Content-Type": "text/html; charset=utf-8" },
     });
@@ -439,6 +439,7 @@ export default {
     if (
       [
         "/",
+        "/dashboard",
         "/profile",
         "/profiles",
         "/teams",
