@@ -2,6 +2,7 @@
 
 @layer tokens {
   :root {
+    --toast-size: calc(4.5rem + env(safe-area-inset-bottom));
     color-scheme: dark;
     /* Colour */
     --canvas: #101216;
@@ -902,7 +903,7 @@
   .modal-viewport,
   .sheet-viewport {
     position: fixed;
-    inset: 0;
+    inset: 0 0 var(--toast-size);
     z-index: 21;
     display: grid;
     align-items: start;
@@ -916,7 +917,12 @@
     display: flex;
     flex-direction: column;
     inline-size: min(100%, 34rem);
-    max-block-size: calc(100dvh - max(0.75rem, 6dvh) - 0.75rem);
+    max-block-size: calc(
+      100dvh -
+      var(--toast-size) -
+      max(0.75rem, 6dvh) -
+      0.75rem
+    );
     overflow: auto;
     overscroll-behavior: contain;
     scroll-padding-block: 4.5rem;
@@ -999,8 +1005,8 @@
     .modal,
     .modal--wide {
       inline-size: 100%;
-      block-size: 100dvh;
-      max-block-size: 100dvh;
+      block-size: calc(100dvh - var(--toast-size));
+      max-block-size: calc(100dvh - var(--toast-size));
       border: 0;
       border-radius: 0;
       padding-inline: max(var(--layer-pad), env(safe-area-inset-left))
@@ -1024,14 +1030,14 @@
   /* Sheet: full height on phones, a side panel from 600px up. */
   .sheet-viewport {
     padding: 0;
-    inset-block-end: var(--sheet-bottom, 0px);
+    inset-block-end: calc(var(--sheet-bottom, 0px) + var(--toast-size));
     align-items: stretch;
     justify-items: end;
   }
   .sheet {
     inline-size: min(100%, 32rem);
-    block-size: var(--sheet-height, 100dvh);
-    max-block-size: var(--sheet-height, 100dvh);
+    block-size: calc(var(--sheet-height, 100dvh) - var(--toast-size));
+    max-block-size: calc(var(--sheet-height, 100dvh) - var(--toast-size));
     border-block: 0;
     border-inline-end: 0;
     border-radius: 0;
@@ -1049,28 +1055,37 @@
     }
   }
 
-  /* Toast region for receipts */
+  /* Toast lane: a receipt owns a strip at the bottom of the screen while it shows. Page content
+     scrolls under the strip (it is opaque) and every full-height Modal and Sheet always ends above
+     it, whether or not a toast shows, so nothing moves when one arrives and no control sits behind it. */
   .toast-viewport {
     position: fixed;
     z-index: 60;
-    /* Top, so a receipt never covers a sheet's or dialog's actions. */
-    inset-block: max(0.5rem, env(safe-area-inset-top)) auto;
-    inset-inline: 0.5rem;
+    inset: auto 0 0;
+    block-size: var(--toast-size);
+    box-sizing: border-box;
     display: grid;
+    align-items: center;
     justify-items: center;
-    gap: var(--space-sm);
     margin: 0;
-    padding: 0;
+    padding: 0.5rem 0.5rem max(0.5rem, env(safe-area-inset-bottom));
+    background: var(--background);
+    overflow: clip;
     outline: 0;
-    pointer-events: none;
+  }
+  html:not([data-toast]) .toast-viewport {
+    display: none;
+  }
+  /* Over a dialog the scrim already blocks the page, so the lane is clear. */
+  html:has(.scrim) .toast-viewport {
+    background: transparent;
   }
   .toast {
-    /* A receipt never takes a tap from the control under it; only an error's Dismiss does. */
-    pointer-events: none;
     display: flex;
     align-items: center;
     gap: var(--space-sm);
     inline-size: min(100%, 24rem);
+    max-block-size: 100%;
     min-block-size: calc(var(--control-height) + 0.5rem);
     padding: 0.25rem 0.25rem 0.25rem 0.9rem;
     background: var(--overlay);
@@ -1078,15 +1093,13 @@
     border: 1px solid var(--line);
     border-inline-start: 3px solid var(--accent);
     border-radius: var(--radius-control);
-    box-shadow: 0 12px 32px #03070c99;
-  }
-  .toast .icon-button {
-    pointer-events: auto;
+    box-shadow: 0 12px 32px #03070c80;
   }
   .toast--error {
     border-inline-start-color: var(--danger);
   }
   .toast > svg {
+    flex: none;
     color: var(--accent);
   }
   .toast--error > svg {
@@ -1094,20 +1107,21 @@
   }
   .toast-title {
     flex: 1 1 auto;
+    min-inline-size: 0;
     margin: 0;
     font-weight: var(--weight-regular);
-  }
-  @media (max-width: 850px) {
-    /* At the bottom of the screen: the app bar and the page's own controls stay clear at the top. */
-    .toast-viewport {
-      inset-block: auto max(0.5rem, env(safe-area-inset-bottom));
-    }
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
   }
   @media (min-width: 851px) {
     .toast-viewport {
-      inset-block-start: 1rem;
-      inset-inline: auto 1rem;
+      inset-inline-start: auto;
+      inline-size: 26rem;
+      max-inline-size: 100%;
       justify-items: end;
+      padding-inline: 1rem;
     }
   }
   @media (prefers-reduced-motion: no-preference) {
@@ -1119,7 +1133,7 @@
     .toast[data-starting-style],
     .toast[data-ending-style] {
       opacity: 0;
-      translate: 0 -0.5rem;
+      translate: 0 0.5rem;
     }
   }
 
@@ -1362,7 +1376,7 @@
     width: 100%;
     max-width: 86rem;
     margin-inline: auto;
-    padding: 2rem;
+    padding: 2rem 2rem 5rem;
     display: grid;
     align-content: start;
     gap: var(--space);

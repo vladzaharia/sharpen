@@ -201,6 +201,7 @@ import { leagueLogoStates, retryLogo } from "./team/league/logos";
 import { leagueView } from "./team/league/page";
 import type { FeedResponse } from "./team/league/provider";
 import { decideReview } from "./team/league/sync";
+import { applyMergeAction, isMergeAction } from "./team/merge";
 import { teamMessages } from "./team/messages";
 import { meView } from "./team/my-games";
 import {
@@ -231,6 +232,7 @@ import {
 } from "./team/players";
 import { queueClaimOutcomes } from "./team/players-discord";
 import { personOf, readRanking, saveRanking } from "./team/positions";
+import { importPositions } from "./team/positions-import";
 import { turnOnCounts } from "./team/posts";
 import { effectiveRank } from "./team/ranks";
 import { registerRosterStorage } from "./team/roster";
@@ -1040,6 +1042,16 @@ export class Workshop extends DurableObject<Env> {
         const person = personOf(sql, actor.id);
         if (!person) throw new InputError("Positions are unavailable.");
         saveRanking(sql, person, payload.positions, "self", actor.id);
+      } else if (action === "positions-import") {
+        deny(access.manager, "Only a manager can do this.");
+        extra = {
+          positions: importPositions(
+            sql,
+            payload.csv,
+            actor.id,
+            payload.dryRun === true,
+          ),
+        };
       } else if (action === "game-add") {
         const game = addGame(
           sql,
@@ -1153,6 +1165,8 @@ export class Workshop extends DurableObject<Env> {
           (claimOutcomes ?? []) as ClaimOutcome[],
         );
         extra = rest;
+      } else if (isMergeAction(action)) {
+        extra = applyMergeAction({ sql, who, now }, payload);
       } else throw new InputError("Unknown action.");
       return { saved: true, ...extra };
     });

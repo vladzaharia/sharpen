@@ -92,3 +92,14 @@ export type ReminderLevel = (typeof REMINDER_LEVELS)[number]["value"];
 /** The lineup shapes, one name on every surface. */
 export const FORWARD_LINES = "Forward lines";
 export const DEFENSE_PAIRS = "Defense pairs";
+
+/** Players page: removing a league link and undoing a merge are two different actions. */
+export const UNLINK_LEAGUE = "Unlink";
+export const UNDO_MERGE = "Undo merge";
+export const undoMergeTitle = (account: string) =>
+  `Undo merge with ${account}?`;
+export const undoMergeBody = (account: string) =>
+  `${account} gets back their own answers and lineup spots.`;
+export const linkAccountTitle = (account: string, player: string) =>
+  `Link ${account} to ${player}?`;
+export const linkAccountReplaces = (player: string) => `Replaces ${player}.`;
