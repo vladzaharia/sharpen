@@ -953,6 +953,7 @@ describe("refusal codes", () => {
       "old-token",
     );
     expect(stale.status).toBe(403);
+    expect(await stale.json()).toMatchObject({ code: "stale-page" });
     expect(await rows("attendance")).toEqual(before);
     expect(await rows("gameday_ops")).toHaveLength(2);
   });

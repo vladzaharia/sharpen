@@ -34,6 +34,7 @@ type Sql = Pick<SqlStorage, "exec">;
  * Refusals: {error: sentence for a person, code}. A client queue decides on `code`:
  *   not-captain     403  not, or no longer, Captain or Alternate of that team   keep and retry
  *   teams-off       403  Teams is off                                           keep and retry
+ *   stale-page      403  CSRF or origin check failed (page out of date)         keep and retry after reload
  *   unknown-action  400  this server does not know the action                   keep until 48 h
  *   unknown-game    404  no such game (a merged game is followed to its survivor) drop
  *   game-closed     409  cancelled, postponed, archived, or more than 18 h ahead  drop
@@ -65,6 +66,7 @@ const MAX_REDIRECTS = 5;
 export const REFUSAL_STATUS = {
   "not-captain": 403,
   "teams-off": 403,
+  "stale-page": 403,
   "unknown-game": 404,
   "game-closed": 409,
   "unknown-action": 400,

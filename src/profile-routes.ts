@@ -657,7 +657,9 @@ export async function profileRoute(
     !(await validCsrf(request, auth.csrf)) ||
     !request.headers.get("Content-Type")?.startsWith("application/json")
   )
-    return jsonError("This page is out of date.", 403);
+    return url.pathname === "/api/gameday/action"
+      ? gamedayRefusal("This page is out of date.", "stale-page")
+      : jsonError("This page is out of date.", 403);
   let payload: Record<string, unknown>;
   try {
     payload = await input(request);

@@ -1069,3 +1069,142 @@ describe("drop out from a DM, and with teams off", () => {
     expect(after?.publishes).toBe(before?.publishes);
   });
 });
+
+describe("with the Game Day API", () => {
+  const dayCaptain = {
+    id: userId,
+    name: "Skater",
+    roles: [teamRole, captainRole],
+    permissions: "0",
+  };
+  const revisionOf = (gameId: string) =>
+    inServer(
+      (sql) =>
+        sql
+          .exec<{ r: number }>(
+            "SELECT gameday_revision r FROM games WHERE id = ?",
+            gameId,
+          )
+          .one().r,
+    );
+  const setMinutes = (minutes: number | null) =>
+    inServer((sql) =>
+      saveGameSettings(sql, "t1", { roster_publish_minutes: minutes }),
+    );
+  /** Runs one write and checks that a poll with the revision from before sees it. */
+  const seen = async (gameId: string, write: () => Promise<unknown>) => {
+    const before = await revisionOf(gameId);
+    await write();
+    const poll = await workshop().gamedayGame(dayCaptain, gameId, before);
+    expect(await revisionOf(gameId)).toBeGreaterThan(before);
+    expect(poll.game).not.toMatchObject({ unchanged: true });
+  };
+
+  it("moves the poll revision for an automatic publish, a drop out, a fill and a late In placement", async () => {
+    await seed(small);
+    const g = await game();
+    const ids = await players(g, ...tenth);
+    await open(g);
+    await setMinutes(1500);
+    await seen(g, () => inServer((_, core) => autoPublish(core, nowSeconds())));
+    expect((await roster(g))?.state).toBe("published");
+    await seen(g, () => reply(g, ids[1] as string, "out"));
+    await detect();
+    const [alert] = await alerts();
+    const move = (await moveIdOf(alert?.id as string)) as string;
+    await seen(g, () => pressId(move, captain, "300000000000000010"));
+    const [late] = await players(g, C);
+    await inServer((sql) =>
+      sql.exec("DELETE FROM availability WHERE person_id = ?", late),
+    );
+    await reply(g, late as string, "in");
+    await detect();
+    const lateIn = (await alerts()).find((a) => a.kind === "late-in");
+    await seen(g, () =>
+      send(
+        click(`tm:alert:${alertRef(lateIn?.id as string)}:add-spare`, captain, {
+          id: "300000000000000011",
+        }),
+      ),
+    );
+  });
+
+  it("raises, publishes and fills nothing for a cancelled game, and the Game Day API calls it closed", async () => {
+    await seed(small);
+    const g = await game();
+    const ids = await players(g, ...tenth);
+    await open(g);
+    await publish(g);
+    await setMinutes(1500);
+    const second = await game();
+    await players(second, ...tenth);
+    await open(second);
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE games SET status = 'cancelled' WHERE id IN (?, ?)",
+        g,
+        second,
+      ),
+    );
+    const published = (await roster(g))?.publishes;
+    await inServer((sql) => {
+      sql.exec(
+        "UPDATE availability SET status = 'out' WHERE game_id = ? AND person_id = ?",
+        g,
+        ids[1],
+      );
+    });
+    await detect();
+    expect(await alerts()).toEqual([]);
+    expect(await inServer((_, core) => autoPublish(core, nowSeconds()))).toBe(
+      0,
+    );
+    expect((await roster(second))?.state).not.toBe("published");
+    expect((await roster(g))?.publishes).toBe(published);
+    expect(
+      await inServer((_, core) => autoPublishWakes(core, nowSeconds())),
+    ).toEqual([]);
+    expect(
+      await workshop().submitGameday(dayCaptain, {
+        opId: crypto.randomUUID(),
+        action: "attendance-mark",
+        gameId: g,
+        personId: ids[0],
+        status: "here",
+        expectedVersion: null,
+      }),
+    ).toMatchObject({ code: "game-closed" });
+  });
+
+  it("keeps one alarm at the earliest wake of every source and never a time in the past", async () => {
+    await seed();
+    await setMinutes(60);
+    const g = await game(nowSeconds() + 7200);
+    await game(nowSeconds() + 1800);
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO gameday_ops (id, result, created_at) VALUES ('old', '{}', ?)",
+        Date.now(),
+      ),
+    );
+    const now = Date.now();
+    const wakes = await inServer((_, core) => teamModule.wake?.(core) ?? []);
+    const startsAt = await inServer(
+      (sql) =>
+        sql
+          .exec<{ starts_at: number }>(
+            "SELECT starts_at FROM games WHERE id = ?",
+            g,
+          )
+          .one().starts_at,
+    );
+    expect(wakes).toContain((startsAt - 3600) * 1000);
+    expect(wakes.filter((time) => time < now)).toEqual([]);
+    expect(wakes.length).toBeGreaterThan(1);
+    // Time reaches the publish: it goes out, and no source offers a time already past.
+    vi.setSystemTime((startsAt - 3600) * 1000);
+    await inServer((_, core) => autoPublish(core, nowSeconds()));
+    const later = await inServer((_, core) => teamModule.wake?.(core) ?? []);
+    expect(later.filter((time) => time < Date.now())).toEqual([]);
+  });
+});
