@@ -177,11 +177,13 @@ export function reservationCard(
 ): Message {
   const time =
     config.startsAt + reservation.slot * (config.slotMinutes ?? 5) * 60;
+  const now = Math.floor(Date.now() / 1000);
   const open =
     !reservation.completed_at &&
     !config.cancelled &&
-    Math.floor(Date.now() / 1000) <
-      (config.cancellationCloseAt ?? config.startsAt);
+    now < (config.cancellationCloseAt ?? config.startsAt);
+  const changeable =
+    !reservation.completed_at && phase(config, now) !== "closed";
   return richMessage(
     `${textEmoji("reserved")} Your reservation`,
     [
@@ -195,7 +197,7 @@ export function reservationCard(
       {
         type: 1,
         components: [
-          ...(open
+          ...(changeable
             ? [
                 {
                   type: 2 as const,
@@ -204,6 +206,10 @@ export function reservationCard(
                   custom_id: `sharpen:change:${config.id}`,
                   emoji: componentEmoji("blade"),
                 },
+              ]
+            : []),
+          ...(open
+            ? [
                 {
                   type: 2 as const,
                   style: 2 as const,

@@ -162,6 +162,8 @@ async function checkActivityAt(
           json: {
             ...game,
             status: "scheduled",
+            workOpen: true,
+            walkups: [],
             reservations: game.reservations.map((r) => ({
               ...r,
               number: r.user_id === booking.user_id ? "19" : "",
@@ -202,7 +204,10 @@ window.addEventListener('message', (event) => {
   if (payload.cmd === 'AUTHENTICATE') data = {access_token:'activity-access',scopes:['identify'],
     expires:'2030-01-01T12:00:00Z', user:{id:'100000000000000010',username:'Operator',discriminator:'0',public_flags:0},
     application:{id:'${appId}',description:'',name:'Sharpen'}};
-  if (payload.cmd === 'OPEN_EXTERNAL_LINK') {window.externalUrl = payload.args.url; data={opened:true};}
+  if (payload.cmd === 'OPEN_EXTERNAL_LINK') {
+    if (window.failExternal) return event.source.postMessage([1,{cmd:payload.cmd,evt:'ERROR',nonce:payload.nonce,data:{code:1000,message:'Blocked'}}],event.origin);
+    window.externalUrl = payload.args.url; data={opened:true};
+  }
   event.source.postMessage([1,{cmd:payload.cmd,evt:null,nonce:payload.nonce,data}],event.origin);
 });
 </script></body></html>`,
@@ -215,7 +220,10 @@ window.addEventListener('message', (event) => {
     const go = async (label) => {
       if (width <= 850)
         await frame.getByRole("button", { name: "Menu", exact: true }).click();
-      await frame.getByRole("link", { name: label, exact: true }).click();
+      await frame
+        .getByRole("link", { name: label, exact: true })
+        .and(frame.locator(label === "Scan" ? ".nav-scan" : "a"))
+        .click();
     };
     await frame
       .getByRole("heading", { name: "My Profile", exact: true })
@@ -231,7 +239,11 @@ window.addEventListener('message', (event) => {
       0,
     );
     await go("Sessions");
-    await frame.locator(".session summary").first().click();
+    await frame
+      .locator(".session")
+      .filter({ has: frame.getByText("Sunday team game", { exact: true }) })
+      .locator("summary")
+      .click();
     await frame
       .getByRole("button", { name: "Confirm sharpening", exact: true })
       .first()
@@ -293,6 +305,30 @@ window.addEventListener('message', (event) => {
       .getByRole("button", { name: /Yuki/ })
       .waitFor();
     assert.equal(writes.length, beforePicking);
+    await frame
+      .locator("#main")
+      .getByRole("link", { name: "Scan", exact: true })
+      .click();
+    await page.waitForFunction(
+      (eventId) =>
+        window.externalUrl ===
+        `https://sharpen.vlad.gg/scan?guild=100000000000000009&event=${eventId}`,
+      game.id,
+    );
+    await page.evaluate(() => {
+      window.failExternal = true;
+    });
+    await frame
+      .locator("#main")
+      .getByRole("link", { name: "Scan", exact: true })
+      .click();
+    await frame
+      .getByRole("status")
+      .filter({ hasText: "Unable to open the link." })
+      .waitFor();
+    await page.evaluate(() => {
+      window.failExternal = false;
+    });
     await go("Scan");
     await page.waitForFunction(
       () =>

@@ -6,12 +6,14 @@ import type { Interaction, ModalComponent } from "../src/protocol";
 import { DEFAULT_SETTINGS } from "../src/settings";
 import {
   admin,
+  channelId,
   creation,
   guildId,
   interaction,
   nextId,
   workshop,
 } from "./helpers";
+import { outbound } from "./setup";
 
 function operator(overrides: Partial<Interaction> = {}) {
   const result = interaction(overrides);
@@ -260,7 +262,7 @@ describe("shared Discord and web controls", () => {
       ),
     ).toMatchObject({ type: 7 });
   });
-  it("lists upcoming sessions for the whole server, from any channel", async () => {
+  it("lists upcoming sessions from channels the member can see", async () => {
     await workshop().handle(creation());
     const privateGame = creation();
     privateGame.channel_id = nextId();
@@ -269,6 +271,21 @@ describe("shared Discord and web controls", () => {
     );
     if (description) description.value = "Private team practice";
     await workshop().handle(privateGame);
+    outbound.mockImplementation(async (url) =>
+      Response.json(
+        String(url).endsWith("/roles")
+          ? [{ id: guildId, permissions: "1024" }]
+          : [
+              { id: channelId, permission_overwrites: [] },
+              {
+                id: privateGame.channel_id,
+                permission_overwrites: [
+                  { id: guildId, type: 0, allow: "0", deny: "1024" },
+                ],
+              },
+            ],
+      ),
+    );
     const response = await workshop().handle(
       interaction({ type: 3, data: { custom_id: "sharpen:upcoming" } }),
     );
@@ -277,6 +294,25 @@ describe("shared Discord and web controls", () => {
       data: { flags: COMPONENTS_V2 | 64 },
     });
     expect(JSON.stringify(response)).toContain("Friday game");
-    expect(JSON.stringify(response)).toContain("Private team practice");
+    expect(JSON.stringify(response)).not.toContain("Private team practice");
+    const privateId = await runInDurableObject(
+      workshop(),
+      (_i, state) =>
+        state.storage.sql
+          .exec<{ id: string }>(
+            "SELECT id FROM sessions WHERE json_extract(config, '$.description') = 'Private team practice'",
+          )
+          .one().id,
+    );
+    await runInDurableObject(workshop(), (_i, state) =>
+      state.storage.sql.exec("UPDATE posts SET message_id = '555'"),
+    );
+    const choose = interaction({
+      type: 3,
+      data: { custom_id: "sharpen:choose-session", values: [privateId] },
+    });
+    expect(JSON.stringify(await workshop().handle(choose))).toContain(
+      "no longer available",
+    );
   });
 });

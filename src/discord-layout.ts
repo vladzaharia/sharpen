@@ -51,6 +51,7 @@ export function richMessage(
   rows: MessageRows = [],
   images: MessageImage[] = [],
   color = 0x28a07c,
+  dm = false,
 ): Message {
   if (!/^<(?:a)?:/.test(title))
     title = `${textEmoji(titleEmoji(title))} ${title}`;
@@ -92,7 +93,8 @@ export function richMessage(
         ),
       );
   }
-  for (const row of messageRows(rows)) container.addActionRowComponents(row);
+  for (const row of messageRows(rows, dm))
+    container.addActionRowComponents(row);
   return {
     flags: COMPONENTS_V2,
     components: [container.toJSON()],
@@ -160,7 +162,7 @@ const navigation =
 const destructive =
   /^(?:Cancel Session|Cancel Reservation|Confirm Cancellation|Confirm New Ring)$/;
 
-export function messageRows(rows: MessageRows): MessageRows {
+export function messageRows(rows: MessageRows, dm = false): MessageRows {
   const selectors: MessageRows = [];
   const internal: MessageRows = [];
   const links: Button[] = [];
@@ -223,6 +225,7 @@ export function messageRows(rows: MessageRows): MessageRows {
     ...internal.toSorted((a, b) => Number(primary(b)) - Number(primary(a))),
   ];
   if (
+    !dm &&
     !links.some(
       (button) =>
         "custom_id" in button && button.custom_id === "profile:activity",

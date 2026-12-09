@@ -102,7 +102,14 @@ export function hostSession() {
     return Promise.resolve(activityAuth);
   authorization ??= (async () => {
     const { host, applicationId } = await loadActivity();
-    activityAuth = await host.authorize(applicationId);
+    try {
+      activityAuth = await host.authorize(applicationId);
+    } catch (error) {
+      // A handshake timeout is shown after one wait; Retry sends a new handshake.
+      if ((error as { code?: string }).code === "handshake-timeout")
+        throw new ApiError((error as Error).message, 408);
+      throw error;
+    }
     return activityAuth;
   })().finally(() => {
     authorization = undefined;

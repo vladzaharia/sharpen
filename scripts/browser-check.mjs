@@ -19,6 +19,7 @@ fixture.equipment ??= {
   shared: false,
   exclusive: false,
 };
+fixture.panels ??= [];
 fixture.sessions.push({
   ...fixture.sessions[0],
   id: "100000000000000083",
@@ -208,7 +209,11 @@ try {
     await screenshot("session-complete");
     await closed.locator("summary").click();
     await screenshot("sessions");
-    await page.locator(".session summary").first().click();
+    await page
+      .locator(".session")
+      .filter({ has: page.getByText("Sunday team game", { exact: true }) })
+      .locator("summary")
+      .click();
     await screenshot("roster");
     await page
       .getByRole("button", { name: "Confirm sharpening", exact: true })

@@ -272,6 +272,7 @@ try {
             ...event,
             status: "scheduled",
             workOpen: true,
+            walkups: [],
             reservations: [profileFixture, jordan, sam]
               .flatMap((p) =>
                 p.reservations

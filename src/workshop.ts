@@ -2,6 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import { guildActor, type ServerList, SignIns } from "./auth";
 import {
   type ChannelOverwrite,
+  canViewChannel,
   channelPermissions,
   hasPanelPermissions,
 } from "./channel-permissions";
@@ -278,6 +279,15 @@ export class Workshop extends DurableObject<Env> {
           ctx.storage.sql.exec(
             `ALTER TABLE reservations ADD COLUMN ${name} ${definition}`,
           );
+      if (
+        !ctx.storage.sql
+          .exec<{ name: string }>("PRAGMA table_info(replies)")
+          .toArray()
+          .some((column) => column.name === "in_place")
+      )
+        ctx.storage.sql.exec(
+          "ALTER TABLE replies ADD COLUMN in_place INTEGER NOT NULL DEFAULT 0",
+        );
       if (
         !ctx.storage.sql
           .exec<{ name: string }>("PRAGMA table_info(posts)")
@@ -1271,12 +1281,21 @@ export class Workshop extends DurableObject<Env> {
       )
       .toArray()
       .filter((r) => open.has(r.hollow_id))) {
+      const now = Math.floor(Date.now() / 1000);
       const next = this.ctx.storage.sql
         .exec<{ config: string; message_id: string }>(
-          "SELECT config, message_id FROM sessions JOIN posts ON sessions.id = posts.id WHERE posts.active = 1 AND posts.message_id IS NOT NULL AND json_extract(config, '$.startsAt') > ? AND COALESCE(json_extract(config, '$.cancelled'), 0) = 0 ORDER BY json_extract(config, '$.startsAt') LIMIT 1",
-          Math.floor(Date.now() / 1000),
+          "SELECT config, message_id FROM sessions JOIN posts ON sessions.id = posts.id WHERE posts.active = 1 AND posts.message_id IS NOT NULL AND json_extract(config, '$.startsAt') > ? AND COALESCE(json_extract(config, '$.cancelled'), 0) = 0 ORDER BY json_extract(config, '$.startsAt')",
+          now,
         )
-        .toArray()[0];
+        .toArray()
+        .find((row) => {
+          const candidate: SessionConfig = JSON.parse(row.config);
+          return (
+            !candidate.bookingRoleId &&
+            phase(candidate, now) === "open" &&
+            this.bookings(candidate.id).length < candidate.capacity
+          );
+        });
       const session: SessionConfig | undefined = next
         ? JSON.parse(next.config)
         : undefined;
@@ -1298,6 +1317,8 @@ export class Workshop extends DurableObject<Env> {
               description: hollowLabel(request.hollow_id),
             },
           ],
+          undefined,
+          true,
         ),
       );
       this.ctx.storage.sql.exec(
@@ -1409,6 +1430,44 @@ export class Workshop extends DurableObject<Env> {
     await this.schedule();
     return deferredPrivate;
   }
+  // Channels the member can see, set just before a route lists or opens sessions.
+  private viewable?: Set<string>;
+  private async visibleChannels(
+    i: Interaction,
+    actor: Actor,
+  ): Promise<Set<string>> {
+    const visible = new Set<string>(i.channel_id ? [i.channel_id] : []);
+    const token = this.env.DISCORD_BOT_TOKEN;
+    try {
+      const [roles, channels] = await Promise.all([
+        discordRequest<{ id: string; permissions: string }[]>(
+          "GET",
+          `/guilds/${i.guild_id}/roles`,
+          undefined,
+          token,
+        ),
+        discordRequest<
+          { id: string; permission_overwrites?: ChannelOverwrite[] }[]
+        >("GET", `/guilds/${i.guild_id}/channels`, undefined, token),
+      ]);
+      for (const channel of channels ?? [])
+        if (
+          canViewChannel(
+            channelPermissions(
+              i.guild_id ?? "",
+              actor.id,
+              actor.roles,
+              roles ?? [],
+              channel.permission_overwrites ?? [],
+            ),
+          )
+        )
+          visible.add(channel.id);
+    } catch {
+      // Without the guild's channels, only the current channel is known to be visible.
+    }
+    return visible;
+  }
   async handle(interaction: Interaction, origin?: string) {
     const member = interaction.member;
     if (
@@ -1455,16 +1514,24 @@ export class Workshop extends DurableObject<Env> {
     } finally {
       clearTimeout(timer);
     }
+    if (
+      interaction.type === 3 &&
+      ["sharpen:upcoming", "sharpen:choose-session"].includes(
+        interaction.data?.custom_id ?? "",
+      )
+    )
+      this.viewable = await this.visibleChannels(interaction, actor);
     let response: object;
     try {
       response = this.ctx.storage.transactionSync(() => {
         this.profiles.ensure(actor);
-        if (
-          this.ctx.storage.sql
-            .exec("SELECT id FROM replies WHERE id = ?", interaction.id)
-            .toArray().length
-        )
-          return this.inPlace(interaction) ? { type: 6 } : deferredPrivate;
+        const prior = this.ctx.storage.sql
+          .exec<{ in_place: number }>(
+            "SELECT in_place FROM replies WHERE id = ?",
+            interaction.id,
+          )
+          .toArray()[0];
+        if (prior) return prior.in_place ? { type: 6 } : deferredPrivate;
         const result = withWebOrigin(origin, interaction.guild_id, () =>
           this.route(interaction, actor),
         );
@@ -1880,10 +1947,12 @@ export class Workshop extends DurableObject<Env> {
     if (i.type === 3 && custom === "sharpen:upcoming") {
       const sessions = this.ctx.storage.sql
         .exec<{ config: string; message_id: string | null }>(
-          "SELECT config, message_id FROM sessions JOIN posts ON sessions.id = posts.id WHERE posts.active = 1 AND json_extract(config, '$.startsAt') > ? AND COALESCE(json_extract(config, '$.cancelled'), 0) = 0 ORDER BY json_extract(config, '$.startsAt') LIMIT 10",
+          "SELECT config, message_id FROM sessions JOIN posts ON sessions.id = posts.id WHERE posts.active = 1 AND json_extract(config, '$.startsAt') > ? AND COALESCE(json_extract(config, '$.cancelled'), 0) = 0 ORDER BY json_extract(config, '$.startsAt')",
           Math.floor(Date.now() / 1000),
         )
-        .toArray();
+        .toArray()
+        .filter((s) => this.viewable?.has(JSON.parse(s.config).channelId))
+        .slice(0, 10);
       const choices = sessions.filter((s) => s.message_id);
       const components: import("./protocol").MessageRows = [];
       if (choices.length)
@@ -1942,7 +2011,9 @@ export class Workshop extends DurableObject<Env> {
           id ?? "",
         )
         .toArray()[0];
-      if (!post) throw new InputError("This session is no longer available.");
+      const listed = post && this.config(post.id);
+      if (!listed || !this.viewable?.has(listed.channelId))
+        throw new InputError("This session is no longer available.");
       return this.route(
         { ...i, data: { custom_id: `sharpen:view:${post.id}` } },
         actor,
@@ -2443,7 +2514,8 @@ export class Workshop extends DurableObject<Env> {
         this.bookings(config.id),
         Math.floor(Date.now() / 1000),
         this.stock(),
-        actor.id === config.creatorId || isOperator(actor, this.settings()),
+        config.channelId === i.channel_id &&
+          (actor.id === config.creatorId || isOperator(actor, this.settings())),
       );
       return this.inPlace(i) ? this.respond(i, view) : privateMessage(view);
     }
@@ -2825,6 +2897,13 @@ export class Workshop extends DurableObject<Env> {
       hollow,
       Number(change),
     );
+    // A change replaces the booking's event, so statistics count it once.
+    if (previous)
+      this.ctx.storage.sql.exec(
+        "DELETE FROM events WHERE id = (SELECT MAX(id) FROM events WHERE kind = 'reserved' AND session_id = ? AND user_id = ?)",
+        config.id,
+        actor.id,
+      );
     this.record("reserved", config, actor.id, hollow);
     this.dirty(config.id);
     const time = config.startsAt + slot * (config.slotMinutes ?? 5) * 60;
@@ -3036,6 +3115,8 @@ export class Workshop extends DurableObject<Env> {
         pairs
           ? [{ url: hollowImage(hollow), description: hollowLabel(hollow) }]
           : [],
+        undefined,
+        true,
       ),
     );
   }
@@ -3229,7 +3310,12 @@ export class Workshop extends DurableObject<Env> {
   // Private cards update where they stand; anything else opens a new private message.
   private respond(i: Interaction, response: Message): object {
     this.queue(i, response);
-    return this.inPlace(i) ? { type: 6 } : deferredPrivate;
+    if (!this.inPlace(i)) return deferredPrivate;
+    this.ctx.storage.sql.exec(
+      "UPDATE replies SET in_place = 1 WHERE id = ?",
+      i.id,
+    );
+    return { type: 6 };
   }
   private queue(i: Interaction, response: Message): object {
     this.ctx.storage.sql.exec(

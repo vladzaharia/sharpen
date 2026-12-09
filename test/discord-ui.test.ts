@@ -16,11 +16,16 @@ import {
   type HollowStock,
   INITIAL_HOLLOWS,
 } from "../src/hollows";
-import { renderSession, type SessionConfig } from "../src/model";
+import {
+  renderSession,
+  reservationCard,
+  type SessionConfig,
+} from "../src/model";
 import { DEFAULT_SETTINGS } from "../src/settings";
 import {
   action,
   admin,
+  channelId,
   creation,
   due,
   guildId,
@@ -256,6 +261,15 @@ const queued = () =>
       )
       .toArray(),
   );
+const reservedEvents = (id: string) =>
+  runInDurableObject(workshop(), (_instance, state) =>
+    state.storage.sql
+      .exec<{ hollow_id: string }>(
+        "SELECT hollow_id FROM events WHERE kind = 'reserved' AND session_id = ? ORDER BY id",
+        id,
+      )
+      .toArray(),
+  );
 const notices = () =>
   runInDurableObject(workshop(), (_instance, state) =>
     state.storage.sql
@@ -360,6 +374,61 @@ describe("player flows in Discord", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ hollow_id: "fire-3_8", user_id: userId });
     expect(text(await queued())).toContain("Reserved");
+    expect(await reservedEvents(id)).toEqual([{ hollow_id: "fire-3_8" }]);
+  });
+  it("opens the hollow form from Change Hollow and counts a changed booking once", async () => {
+    const id = await reserved();
+    const change = card(`sharpen:change:${id}`);
+    const form = await workshop().handle(change);
+    expect(form).toMatchObject({ type: 9 });
+    expect(text(form)).toContain(`sharpen:book:${id}`);
+    const same = submitBook(id, "radius-1_2");
+    expect(await workshop().handle(same)).toMatchObject({ type: 6 });
+    expect(await reservations(id)).toHaveLength(1);
+    expect(await reservedEvents(id)).toEqual([{ hollow_id: "radius-1_2" }]);
+    await workshop().handle(card(`sharpen:cancel:${id}`));
+    await workshop().handle(submitBook(id, "radius-1_2"));
+    expect(await reservedEvents(id)).toHaveLength(2);
+  });
+  it("shows Change Hollow only while bookings are open", () => {
+    const closed = {
+      ...config,
+      bookingCloseAt: 1_000_000_000,
+      cancellationCloseAt: 1_999_999_999,
+    };
+    const booking = { slot: 0, user_id: userId, hollow_id: "radius-1_2" };
+    const card = text(reservationCard(closed, booking as never));
+    expect(card).not.toContain("sharpen:change");
+    expect(card).toContain("sharpen:cancel");
+    expect(
+      text(
+        reservationCard(
+          { ...closed, bookingCloseAt: 1_999_999_000 },
+          booking as never,
+        ),
+      ),
+    ).toContain("sharpen:change");
+  });
+  it("answers a duplicate delivery with the first response type", async () => {
+    const withdraw = card("hollows:withdraw:radius-1_2");
+    expect(await workshop().handle(withdraw)).toMatchObject({ type: 5 });
+    expect(await workshop().handle(withdraw)).toMatchObject({ type: 5 });
+    const id = await reserved();
+    const view = card(`sharpen:view:${id}`);
+    expect(await workshop().handle(view)).toMatchObject({ type: 6 });
+    expect(await workshop().handle(view)).toMatchObject({ type: 6 });
+  });
+  it("shows Manage Session only in the session's own channel", async () => {
+    const id = await reserved();
+    const operator = (channel: string) => {
+      const input = card(`sharpen:view:${id}`, userId, channel);
+      input.message = undefined;
+      return input;
+    };
+    const elsewhere = await workshop().handle(operator("100000000000000999"));
+    expect(text(elsewhere)).not.toContain("sharpen:manage");
+    const home = await workshop().handle(operator(channelId));
+    expect(text(home)).toContain("sharpen:manage");
   });
   it("updates the confirmation and reserved cards in place and cancels from another channel exactly once", async () => {
     const id = await reserved();
@@ -392,6 +461,13 @@ describe("player flows in Discord", () => {
     outbound.mockImplementation(async () => Response.json({ id: nextId() }));
     await due();
     await runDurableObjectAlarm(workshop());
+    outbound.mockImplementation(async (url) =>
+      Response.json(
+        String(url).endsWith("/roles")
+          ? [{ id: guildId, permissions: "1024" }]
+          : [{ id: channelId, permission_overwrites: [] }],
+      ),
+    );
     const list = await workshop().handle(card("sharpen:upcoming"));
     expect(text(list)).toContain("sharpen:choose-session");
     const choose = card("sharpen:choose-session");
@@ -415,6 +491,7 @@ describe("player flows in Discord", () => {
       requestId: crypto.randomUUID(),
     });
     expect(await notices()).toHaveLength(1);
+    expect(text(await notices())).not.toContain("profile:activity");
     outbound.mockImplementation(async (url) =>
       Response.json({
         id: String(url).includes("/users/@me/channels")
@@ -456,6 +533,43 @@ describe("player flows in Discord", () => {
     const sent = await notices();
     expect(sent).toHaveLength(1);
     expect(sent[0]?.user_id).toBe(userId);
+    expect(text(sent)).not.toContain("profile:activity");
     expect((await workshop().dashboard(admin)).requests).toHaveLength(0);
+  });
+  it("links a hollow-available notice only to a session the requester can book", async () => {
+    const create = creation();
+    await registeredHandle(create);
+    await runInDurableObject(workshop(), (_instance, state) => {
+      state.storage.sql.exec("UPDATE posts SET message_id = '555'");
+      state.storage.sql.exec(
+        "UPDATE sessions SET config = json_set(config, '$.bookingRoleId', '100000000000000888')",
+      );
+    });
+    await registeredHandle(
+      interaction({
+        type: 5,
+        data: {
+          custom_id: "hollows:request-submit",
+          components: [
+            {
+              type: 18,
+              component: {
+                type: 3,
+                custom_id: "hollow",
+                values: ["radius-3_8"],
+              },
+            },
+            { type: 18, component: { type: 4, custom_id: "note", value: "" } },
+          ],
+        },
+      }),
+    );
+    await workshop().mutate(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "inventory",
+      ids: [...INITIAL_HOLLOWS, "radius-3_8"],
+    });
+    expect(text(await notices())).toContain("Open Server");
+    expect(text(await notices())).not.toContain("Reserve Slot");
   });
 });
