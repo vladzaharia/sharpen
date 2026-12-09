@@ -1174,6 +1174,27 @@ try {
             json: { error: "Unable to confirm sharpening." },
           });
         }
+        if (payload.action === "positions-import") {
+          assert.match(payload.csv, /^Name,/);
+          const imported = payload.dryRun ? 0 : 3;
+          return route.fulfill({
+            json: {
+              saved: true,
+              positions: {
+                matched: 3,
+                kept: 1,
+                unmatched: 2,
+                invalid: 1,
+                imported,
+                rows: [
+                  { line: 4, name: "Jordan Pike", reason: "No match" },
+                  { line: 7, name: "Sam Ilves", reason: "More than one match" },
+                  { line: 9, name: "Alex Rowe", reason: "Rank used twice" },
+                ],
+              },
+            },
+          });
+        }
         if (payload.action === "profile-hollows") {
           assert.equal(
             payload.expectedCurrentHollow,
@@ -1562,6 +1583,31 @@ try {
       .click();
     assert.equal(writes.at(-1)?.action, "player-confirm-strong");
     await page.getByRole("dialog").waitFor({ state: "detached" });
+    // Import positions: choose the file, read the preview, import.
+    await page
+      .getByRole("button", { name: "Import positions", exact: true })
+      .click();
+    const importDialog = page.getByRole("dialog", { name: "Import positions" });
+    await importDialog.waitFor();
+    assert.equal(
+      await importDialog.getByRole("button", { name: "Import" }).isDisabled(),
+      true,
+    );
+    await screenshot("players-import");
+    await importDialog.locator('input[type="file"]').setInputFiles({
+      name: "signups.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(
+        "Name,Center,Wing,Defense,Goalie\nJane Doe,1,2,3,4\n",
+      ),
+    });
+    await importDialog.getByText("3 matched").waitFor();
+    await importDialog.getByText("Jordan Pike").waitFor();
+    await screenshot("players-import-preview");
+    await importDialog.getByRole("button", { name: "Import" }).click();
+    await importDialog.waitFor({ state: "detached" });
+    assert.equal(writes.at(-1)?.action, "positions-import");
+    assert.equal(writes.at(-1)?.dryRun, false);
     for (const [name, shot] of [
       ["Theodore Brandt", "players-suggested"],
       ["Mika Rowan", "players-conflict"],

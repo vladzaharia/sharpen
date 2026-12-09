@@ -75,7 +75,8 @@ export function readRanking(sql: Sql, personId: string): SavedRanking | null {
 /**
  * Writes the whole ranking at once: the four rows are deleted and inserted, so swapping 1st and 2nd never
  * meets the unique index half-way. Runs in the caller's transaction. An import never replaces a ranking
- * a person or a Captain entered; it returns false then.
+ * a person or a Captain entered; it returns false then. A bulk caller passes `refresh` false and calls
+ * `rosterRankedMany` once afterwards.
  */
 export function saveRanking(
   sql: Sql,
@@ -84,13 +85,11 @@ export function saveRanking(
   source: SavedRanking["source"],
   actorId: string,
   now = Date.now(),
+  refresh = true,
 ): boolean {
   const ranking = validateRanking(raw);
-  if (
-    source === "import" &&
-    (readRanking(sql, personId)?.source ?? "import") !== "import"
-  )
-    return false;
+  const saved = source === "import" ? readRanking(sql, personId) : null;
+  if (saved && saved.source !== "import") return false;
   sql.exec("DELETE FROM position_ranks WHERE person_id = ?", personId);
   for (const position of POSITIONS)
     sql.exec(
@@ -102,7 +101,7 @@ export function saveRanking(
       actorId,
       now,
     );
-  rosterRanked(sql, personId, now);
+  if (refresh) rosterRanked(sql, personId, now);
   return true;
 }
 

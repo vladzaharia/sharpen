@@ -33,6 +33,7 @@ import {
 import { useWrite } from "../use-write";
 import { useWorkspace } from "../workspace";
 import { plural } from "./format";
+import { ImportPositions } from "./positions-import";
 
 type View = NonNullable<ReturnType<typeof playersView>> & {
   csrf: string;
@@ -136,6 +137,7 @@ function Players({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [page, setPage] = useState(1);
   const teams = useMemo(
     () => new Map(data.teams.map((item) => [item.id, item])),
@@ -180,6 +182,9 @@ function Players({
   return (
     <>
       <PageHeading title="Players">
+        {data.manager && (
+          <Button onClick={() => setImporting(true)}>Import positions</Button>
+        )}
         {data.strong.count > 0 && (
           <Button
             variant="primary"
@@ -354,6 +359,13 @@ function Players({
           </div>
         )}
       </Panel>
+      {importing && (
+        <ImportPositions
+          guild={guild}
+          csrf={data.csrf}
+          onClose={() => setImporting(false)}
+        />
+      )}
       {confirming && (
         <ConfirmDialog
           title={`Confirm ${plural(data.strong.count, "match", "matches")}?`}
