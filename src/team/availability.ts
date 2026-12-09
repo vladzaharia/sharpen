@@ -10,7 +10,7 @@ export type Answer = (typeof ANSWERS)[number];
 export type Timing = "on_time" | "late" | "early" | "late_early";
 /** Where an answer came from; a Captain or Alternate answering for a player is `ca`. */
 export type AnswerSource = "card" | "dm" | "web" | "ca" | "away" | "gameday";
-const OWN_SOURCES: readonly AnswerSource[] = ["card", "dm", "web"];
+const OWN_SOURCES: readonly AnswerSource[] = ["card", "dm", "web", "away"];
 const FOR_SOURCES: readonly AnswerSource[] = ["ca", "gameday"];
 const NOTE_MAX = 60;
 

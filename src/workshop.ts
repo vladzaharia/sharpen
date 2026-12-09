@@ -186,6 +186,7 @@ import { leagueView } from "./team/league/page";
 import type { FeedResponse } from "./team/league/provider";
 import { decideReview } from "./team/league/sync";
 import { teamMessages } from "./team/messages";
+import { meView } from "./team/my-games";
 import {
   offerDelivered,
   offerGeneration,
@@ -761,6 +762,16 @@ export class Workshop extends DurableObject<Env> {
           ? effectiveRank(sql, settings, person, teamId, actor.roles)
           : null,
     };
+  }
+  /** `/api/team/me`: only the caller's own teams, games and answers. */
+  async teamMe(actor: Actor) {
+    const who = this.teamGamesWho(actor);
+    return meView(
+      this.ctx.storage.sql,
+      personOf(this.ctx.storage.sql, actor.id),
+      who.rank,
+      Math.floor(Date.now() / 1000),
+    );
   }
   async teamOverview(actor: Actor) {
     return overview(

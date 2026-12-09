@@ -10,7 +10,12 @@ import type { Actor } from "../settings";
 import { alertManage } from "./alerts";
 import { rankRoles } from "./card";
 import { DM_ID, refusalRows } from "./dm";
-import { DM_GAME_HANDLERS, GAME_HANDLERS, nextGame } from "./game-discord";
+import {
+  DM_GAME_HANDLERS,
+  GAME_HANDLERS,
+  ME_GAME_HANDLERS,
+  nextGame,
+} from "./game-discord";
 import { alertSync } from "./league/discord";
 import { ANSWER_FOR, MANAGE_HANDLERS } from "./manage-discord";
 import { personOf } from "./positions";
@@ -78,6 +83,7 @@ export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
 };
 /** The member's own controls, `tm:me:<subject>:<action>`, by action. */
 export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
+  ...ME_GAME_HANDLERS,
   ranks: meRanks,
   "ranks-submit": meRanksSubmit,
   team: pickTeam,

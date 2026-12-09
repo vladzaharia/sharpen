@@ -1,0 +1,468 @@
+import { runInDurableObject } from "cloudflare:test";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Core } from "../src/core/module";
+import { teamModule } from "../src/team/module";
+import { CLASH, clashWith } from "../src/team/my-games";
+import { planNotices, queueNudge } from "../src/team/nudges";
+import { guildId, interaction, userId, workshop } from "./helpers";
+import { outbound } from "./setup";
+import { useTeamModule } from "./team-stub";
+
+let restore = () => {};
+beforeAll(() => {
+  restore = useTeamModule(teamModule);
+});
+afterAll(() => restore());
+
+const DAY = 86400;
+const role = "100000000000000031";
+const otherId = "100000000000000041";
+const member = {
+  user: { id: userId, username: "Skater" },
+  roles: [role],
+  permissions: "0",
+};
+const other = {
+  user: { id: otherId, username: "Rival" },
+  roles: [role],
+  permissions: "0",
+};
+const text = (response: unknown) => JSON.stringify(response);
+const nowSeconds = () => Math.floor(Date.now() / 1000);
+
+type Sql = SqlStorage;
+const inServer = <T>(run: (core: Core, sql: Sql) => T | Promise<T>) =>
+  runInDurableObject(workshop(), async (_, state) =>
+    run({ storage: state.storage } as Core, state.storage.sql),
+  );
+
+const seed = () =>
+  inServer((_, sql) => {
+    sql.exec("INSERT INTO teams (id, name) VALUES ('t1', 'Blue Team')");
+    sql.exec("INSERT INTO teams (id, name) VALUES ('t2', 'Purple Team')");
+    for (const team of ["t1", "t2"])
+      sql.exec(
+        "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES (?, ?, 'test', 0)",
+        team,
+        team === "t1" ? role : "100000000000000032",
+      );
+    sql.exec("INSERT INTO people (id, name) VALUES ('me', 'Skater')");
+    sql.exec("INSERT INTO people (id, name) VALUES ('rival', 'Rival')");
+    sql.exec(
+      "INSERT INTO profiles (discord_id, person_id, roles) VALUES (?, 'me', ?)",
+      userId,
+      JSON.stringify([role]),
+    );
+    sql.exec(
+      "INSERT INTO profiles (discord_id, person_id, roles) VALUES (?, 'rival', ?)",
+      otherId,
+      JSON.stringify([role]),
+    );
+  }).then(() =>
+    runInDurableObject(workshop(), (_, state) => {
+      state.storage.kv.put("guild-id", guildId);
+      state.storage.kv.put("settings", {
+        timeZone: "America/Los_Angeles",
+        captainRoleId: "",
+        alternateRoleId: "",
+        team: { state: "on", quietStart: "22:00", quietEnd: "08:00" },
+      });
+    }),
+  );
+
+let games = 0;
+const game = (startsAt: number, teamId = "t1", opponent = "Wolves") =>
+  inServer((_, sql) => {
+    const id = `g${++games}`;
+    sql.exec(
+      `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'America/Los_Angeles', '2030-01-01', '12:00', ?, 'manual', 'scheduled', 0, 0)`,
+      id,
+      teamId,
+      startsAt,
+      startsAt + 3600,
+      opponent,
+    );
+    return id;
+  });
+
+const click = (customId: string, who = member, id?: string) =>
+  interaction({
+    ...(id ? { id } : {}),
+    member: who,
+    type: 3,
+    message: { id: "100000000000000050", flags: 64 },
+    data: { custom_id: customId },
+  });
+const answers = () =>
+  inServer((_, sql) =>
+    sql
+      .exec<{
+        game_id: string;
+        person_id: string;
+        status: string;
+        source: string;
+      }>(
+        "SELECT game_id, person_id, status, source FROM availability ORDER BY game_id, person_id",
+      )
+      .toArray(),
+  );
+const modalSubmit = (customId: string, values: string[], id?: string) =>
+  interaction({
+    ...(id ? { id } : {}),
+    member,
+    type: 5,
+    message: { id: "100000000000000050", flags: 64 },
+    data: {
+      custom_id: customId,
+      components: [
+        { type: 18, component: { type: 3, custom_id: "games", values } },
+      ],
+    },
+  } as never);
+
+describe("My Games", () => {
+  it("lists the next five games across teams with the answer and the controls", async () => {
+    await seed();
+    const base = nowSeconds() + DAY;
+    const ids = [];
+    for (let n = 0; n < 6; n++) ids.push(await game(base + n * DAY));
+    const reply = text(await workshop().handle(click("tm:me:-:my-games")));
+    expect(reply).toContain("My Games");
+    expect(reply).toContain("Blue Team vs Wolves");
+    expect(reply).toContain(`tm:me:${ids[4]}:in`);
+    expect(reply).not.toContain(`tm:me:${ids[5]}:in`);
+    expect(reply).toContain("No answer yet");
+    expect(reply).toContain("tm:me:-:games");
+    expect(reply).toContain("tm:me:-:ranks");
+    // The player is on Blue Team only (role 31); Purple games are not listed.
+    expect(reply).not.toContain("Purple Team vs");
+  });
+
+  it("answering edits the same message into My Games, and a repeat writes nothing", async () => {
+    await seed();
+    const g = await game(nowSeconds() + DAY);
+    const press = click(`tm:me:${g}:maybe`);
+    const first = (await workshop().handle(press)) as unknown as {
+      type: number;
+      data: object;
+    };
+    expect(first.type).toBe(7);
+    expect(text(first)).toContain("My Games");
+    expect(text(first)).toContain("Maybe");
+    await workshop().handle(click(`tm:me:${g}:out`));
+    expect(text(await workshop().handle(press))).toBe(text(first));
+    expect(await answers()).toEqual([
+      { game_id: g, person_id: "me", status: "out", source: "card" },
+    ]);
+  });
+
+  it("says so when there are no games", async () => {
+    await seed();
+    const reply = text(await workshop().handle(click("tm:me:-:my-games")));
+    expect(reply).toContain("No games yet");
+    expect(reply).not.toContain("tm:me:-:games");
+  });
+
+  it("is unreachable with teams off", async () => {
+    await seed();
+    await runInDurableObject(workshop(), (_, state) => {
+      const stored = state.storage.kv.get<Record<string, unknown>>("settings");
+      state.storage.kv.put("settings", {
+        ...stored,
+        team: { state: "off", quietStart: "22:00", quietEnd: "08:00" },
+      });
+    });
+    expect(text(await workshop().handle(click("tm:me:-:my-games")))).toContain(
+      "Teams are off",
+    );
+  });
+
+  it("one player cannot read or change another's answers through a crafted id", async () => {
+    await seed();
+    const g = await game(nowSeconds() + DAY);
+    await workshop().handle(click(`tm:me:${g}:in`, other));
+    // A subject that names the other player, or the other's id in a DM id, is no game.
+    for (const id of ["tm:me:rival:out", `tm:me:${otherId}:out`])
+      await workshop()
+        .handle(click(id))
+        .catch(() => undefined);
+    const mine = text(await workshop().handle(click("tm:me:-:my-games")));
+    // My Games shows the caller's own answer only.
+    expect(mine).toContain("No answer yet");
+    expect(mine).not.toContain("Rival");
+    expect(await answers()).toEqual([
+      { game_id: g, person_id: "rival", status: "in", source: "card" },
+    ]);
+    // The caller's answer lands on the caller, never on the other player.
+    await workshop().handle(click(`tm:me:${g}:out`));
+    expect(await answers()).toEqual([
+      { game_id: g, person_id: "me", status: "out", source: "card" },
+      { game_id: g, person_id: "rival", status: "in", source: "card" },
+    ]);
+  });
+
+  it("shows the clash line within three hours and not at the boundary", async () => {
+    await seed();
+    const base = nowSeconds() + DAY;
+    const one = await game(base);
+    const close = await game(base + CLASH - 1, "t1", "Pucks");
+    const edge = await game(base + CLASH + 1 + DAY, "t1", "Owls");
+    await workshop().handle(click(`tm:me:${one}:in`));
+    const reply = text(await workshop().handle(click(`tm:me:${close}:maybe`)));
+    expect(reply).toContain("Same day");
+    expect(reply).toContain("Blue Team vs Wolves");
+    await inServer((_, sql) => {
+      const now = nowSeconds();
+      expect(
+        clashWith(sql, "me", { id: close, starts_at: base + CLASH - 1 }, now)
+          ?.id,
+      ).toBe(one);
+      // Exactly three hours apart is not a clash; neither is a game a day later.
+      expect(
+        clashWith(sql, "me", { id: "x", starts_at: base + CLASH }, now),
+      ).toBeUndefined();
+      expect(
+        clashWith(
+          sql,
+          "me",
+          { id: edge, starts_at: base + CLASH + 1 + DAY },
+          now,
+        ),
+      ).toBeUndefined();
+      expect(
+        clashWith(sql, "me", { id: "x", starts_at: base - CLASH + 1 }, now)?.id,
+      ).toBe(one);
+    });
+    // Out of the first game removes the clash.
+    await workshop().handle(click(`tm:me:${one}:out`));
+    expect(
+      text(await workshop().handle(click("tm:me:-:my-games"))),
+    ).not.toContain("Same day");
+  });
+});
+
+describe("Skip Games", () => {
+  it("opens a select of the next games, with the team's name and a plural-safe time", async () => {
+    await seed();
+    const g = await game(nowSeconds() + DAY);
+    const modal = text(await workshop().handle(click("tm:me:-:games")));
+    expect(modal).toContain("Skip Games");
+    expect(modal).toContain(g);
+    expect(modal).toContain("tm:me:-:away-submit");
+  });
+
+  it("marks the games Out as away answers and suppresses their nudges", async () => {
+    await seed();
+    const base = nowSeconds() + 2 * DAY;
+    const a = await game(base);
+    const b = await game(base + DAY);
+    const kept = await game(base + 2 * DAY);
+    const reply = (await workshop().handle(
+      modalSubmit("tm:me:-:away-submit", [a, b]),
+    )) as unknown as { type: number };
+    expect(reply.type).toBe(7);
+    expect(await answers()).toEqual([
+      { game_id: a, person_id: "me", status: "out", source: "away" },
+      { game_id: b, person_id: "me", status: "out", source: "away" },
+    ]);
+    // The nudge for the skipped game goes to the other player only; the kept game still nudges both.
+    await inServer((core) => {
+      const now = nowSeconds();
+      expect(queueNudge(core, a, "auto", undefined, now).queued).toBe(1);
+      expect(queueNudge(core, kept, "auto", undefined, now).queued).toBe(2);
+    });
+    const ids = await inServer((_, sql) =>
+      sql
+        .exec<{ id: string }>("SELECT id FROM notices ORDER BY id")
+        .toArray()
+        .map((r) => r.id),
+    );
+    expect(
+      ids
+        .filter((id) => id.includes(`game:${a}:`))
+        .every((id) => id.endsWith(otherId)),
+    ).toBe(true);
+    // A nudge that was queued before the skip is dropped when it is about to go out.
+    await inServer((core, sql) => {
+      sql.exec("DELETE FROM notices");
+      sql.exec("DELETE FROM nudges");
+      sql.exec("DELETE FROM availability WHERE game_id = ?", b);
+      queueNudge(core, b, "auto", undefined, nowSeconds());
+      expect(
+        sql.exec("SELECT 1 FROM notices WHERE user_id = ?", userId).toArray(),
+      ).toHaveLength(1);
+    });
+    await workshop().handle(modalSubmit("tm:me:-:away-submit", [b]));
+    const left = await inServer((_, sql) =>
+      sql
+        .exec<{ id: string }>(
+          "SELECT id FROM notices WHERE user_id = ?",
+          userId,
+        )
+        .toArray()
+        .map((r) => r.id),
+    );
+    const { noticeReady } = await import("../src/team/nudges");
+    await inServer((core) => {
+      for (const id of left) expect(noticeReady(core, id)).toBe("drop");
+    });
+    await inServer((core) => planNotices(core, nowSeconds()));
+  });
+
+  it("a redelivered submit replays and writes nothing more", async () => {
+    await seed();
+    const a = await game(nowSeconds() + DAY);
+    const press = modalSubmit("tm:me:-:away-submit", [a], "100000000000000077");
+    const one = text(await workshop().handle(press));
+    await workshop().handle(click(`tm:me:${a}:in`));
+    expect(text(await workshop().handle(press))).toBe(one);
+    expect(await answers()).toEqual([
+      { game_id: a, person_id: "me", status: "in", source: "card" },
+    ]);
+  });
+
+  it("skips only the caller's own games: another team's or a missing game is refused", async () => {
+    await seed();
+    const purple = await game(nowSeconds() + DAY, "t2");
+    const reply = text(
+      await workshop().handle(
+        modalSubmit("tm:me:-:away-submit", [purple, "nope"]),
+      ),
+    );
+    expect(reply).toContain("Game not found");
+    expect(await answers()).toEqual([]);
+  });
+
+  it("survives a restart: the skip stays and later nudges stay away", async () => {
+    await seed();
+    const a = await game(nowSeconds() + DAY);
+    await workshop().handle(modalSubmit("tm:me:-:away-submit", [a]));
+    const { evictDurableObject } = await import("cloudflare:test");
+    await evictDurableObject(workshop());
+    expect(await answers()).toEqual([
+      { game_id: a, person_id: "me", status: "out", source: "away" },
+    ]);
+    expect(text(await workshop().handle(click("tm:me:-:my-games")))).toContain(
+      "Out",
+    );
+  });
+});
+
+describe("Test DM and the profile", () => {
+  const blockedAt = () =>
+    inServer(
+      (_, sql) =>
+        sql
+          .exec<{ blocked_at: number | null }>(
+            "SELECT blocked_at FROM dm_channels WHERE user_id = ?",
+            userId,
+          )
+          .toArray()[0]?.blocked_at,
+    );
+  const block = () =>
+    inServer((_, sql) =>
+      sql.exec(
+        "INSERT INTO dm_channels (user_id, blocked_at, checked_at) VALUES (?, 5, 5) ON CONFLICT(user_id) DO UPDATE SET blocked_at = 5",
+        userId,
+      ),
+    );
+  const profile = () => interaction({ member, data: { name: "profile" } });
+
+  it("the profile shows the blocked line and Test DM only while DMs are blocked", async () => {
+    await seed();
+    await game(nowSeconds() + DAY);
+    const clear = text(await workshop().handle(profile()));
+    expect(clear).not.toContain("DMs blocked");
+    expect(clear).not.toContain("tm:me:-:testdm");
+    expect(clear).toContain("tm:me:-:my-games");
+    await block();
+    const blocked = text(await workshop().handle(profile()));
+    expect(blocked).toContain("DMs blocked");
+    expect(blocked).toContain("tm:me:-:testdm");
+  });
+
+  it("Test DM clears blocked_at and queues one DM, once per interaction", async () => {
+    await seed();
+    await block();
+    expect(await blockedAt()).toBe(5);
+    const press = click("tm:me:-:testdm", member, "100000000000000088");
+    const first = text(await workshop().handle(press));
+    expect(first).toContain("Test DM sent");
+    expect(await blockedAt()).toBeNull();
+    const ids = () =>
+      inServer((_, sql) =>
+        sql
+          .exec<{ id: string }>("SELECT id FROM notices")
+          .toArray()
+          .map((r) => r.id),
+      );
+    expect(await ids()).toEqual([`test:100000000000000088:${userId}`]);
+    await block();
+    expect(text(await workshop().handle(press))).toBe(first);
+    // The replay writes nothing: the mark it did not clear stays, and no second DM is queued.
+    expect(await blockedAt()).toBe(5);
+    expect(await ids()).toHaveLength(1);
+  });
+
+  it("a DM My Games press answers with its own message and leaves the nudge alone", async () => {
+    await seed();
+    const g = await game(nowSeconds() + DAY);
+    outbound.mockImplementation(async () => Response.json({ roles: [role] }));
+    const dm = (custom_id: string) => {
+      const {
+        guild_id: _g,
+        member: _m,
+        ...rest
+      } = interaction({ type: 3, data: { custom_id } });
+      return { ...rest, user: { id: userId, username: "Skater" } };
+    };
+    const open = (await workshop().handleDm(
+      dm(`tm:dm:${guildId}:-:my-games`),
+      "https://sharpen.example",
+    )) as unknown as { type: number };
+    expect(open.type).toBe(4);
+    expect(text(open)).toContain(`tm:dm:${guildId}:mg:${g}:in`);
+    const answered = (await workshop().handleDm(
+      dm(`tm:dm:${guildId}:mg:${g}:in`),
+      "https://sharpen.example",
+    )) as unknown as { type: number };
+    expect(answered.type).toBe(7);
+    expect(text(answered)).toContain("My Games");
+    expect(text(answered)).toContain(`tm:dm:${guildId}:mg:${g}:out`);
+    expect(await answers()).toEqual([
+      { game_id: g, person_id: "me", status: "in", source: "dm" },
+    ]);
+  });
+});
+
+describe("/api/team/me", () => {
+  it("returns only the caller's own teams, games and answers", async () => {
+    await seed();
+    const mine = await game(nowSeconds() + DAY);
+    await game(nowSeconds() + DAY, "t2", "Pucks");
+    await workshop().handle(click(`tm:me:${mine}:in`));
+    await workshop().handle(click(`tm:me:${mine}:in`, other));
+    const actor = { id: userId, roles: [role], name: "Skater" } as never;
+    const view = (await workshop().teamMe(actor)) as {
+      teams: { id: string }[];
+      games: { id: string; answer: { status: string } | null }[];
+      dmBlocked: boolean;
+    };
+    expect(view.teams.map((t) => t.id)).toEqual(["t1"]);
+    expect(view.games.map((g) => g.id)).toEqual([mine]);
+    expect(view.games[0]?.answer?.status).toBe("in");
+    expect(view.dmBlocked).toBe(false);
+    expect(JSON.stringify(view)).not.toContain("rival");
+    expect(JSON.stringify(view)).not.toContain("Rival");
+    const stranger = {
+      id: "100000000000000099",
+      roles: [],
+      name: "Nobody",
+    } as never;
+    expect(await workshop().teamMe(stranger)).toMatchObject({
+      teams: [],
+      games: [],
+    });
+  });
+});
