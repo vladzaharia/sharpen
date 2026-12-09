@@ -940,6 +940,47 @@ describe("offer messages", () => {
     expect(patches).toHaveLength(1);
   });
 
+  it("editing ended offers waits out a Discord hold and a rate limit costs no attempt", async () => {
+    const s = await setup();
+    const player = s.players[0] ?? "";
+    await dmOffer(s, player);
+    await inside((storage) =>
+      storage.sql.exec(
+        "INSERT INTO offer_messages (session_id, user_id, channel_id, message_id) VALUES (?, ?, ?, ?)",
+        s.sessionId,
+        player,
+        CHANNEL,
+        DM_MESSAGE,
+      ),
+    );
+    await book(s, player);
+    const calls: string[] = [];
+    outbound.mockImplementation(async (url) => {
+      calls.push(String(url));
+      return Response.json({ retry_after: 1 }, { status: 429 });
+    });
+    const edit = () =>
+      runInDurableObject(workshop(), (_, state) =>
+        editEndedOffers({ storage: state.storage }),
+      );
+    await inside((storage) =>
+      storage.kv.put("discord-hold", Date.now() + 60_000),
+    );
+    await edit();
+    expect(calls).toEqual([]);
+    await inside((storage) => storage.kv.delete("discord-hold"));
+    for (let n = 0; n < 6; n++) await edit();
+    expect(calls.length).toBeGreaterThan(0);
+    const row = await inside((storage) =>
+      storage.sql
+        .exec<{ attempts: number; edited_at: number | null }>(
+          "SELECT attempts, edited_at FROM offer_messages",
+        )
+        .toArray(),
+    );
+    expect(row).toEqual([{ attempts: 0, edited_at: null }]);
+  });
+
   it("an offer DM waits out quiet hours on a DST night and records where it was delivered", async () => {
     vi.setSystemTime(Date.UTC(2030, 2, 10, 6, 46));
     const s = await setup({

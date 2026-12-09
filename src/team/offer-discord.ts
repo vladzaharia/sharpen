@@ -221,6 +221,7 @@ export async function editEndedOffers(core: Core) {
       row.user_id,
     );
   for (const row of pendingEdits(sql, 5)) {
+    if ((core.storage.kv.get<number>("discord-hold") ?? 0) > Date.now()) return;
     try {
       const path = `/channels/${row.channel_id}/messages/${row.message_id}`;
       const current = await discordRequest<{ components?: Component[] }>(
@@ -249,6 +250,7 @@ export async function editEndedOffers(core: Core) {
         );
       done(row);
     } catch (error) {
+      if (error instanceof DiscordError && error.status === 429) return;
       if (
         (error instanceof DiscordError && [403, 404].includes(error.status)) ||
         row.attempts >= 4
@@ -302,6 +304,7 @@ export async function editEphemeralOffers(core: Core) {
         });
       done(row);
     } catch (error) {
+      if (error instanceof DiscordError && error.status === 429) return;
       if (
         (error instanceof DiscordError &&
           [401, 403, 404].includes(error.status)) ||
