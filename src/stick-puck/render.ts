@@ -1,0 +1,165 @@
+import {
+  ARENA_SITE,
+  CONTINUED,
+  GOING,
+  IM_GOING,
+  noStickAndPuck,
+  SCHEDULE_NOT_AVAILABLE,
+} from "../copy";
+import { escapeMarkdown, linkedMessage } from "../discord-layout";
+import { textEmoji } from "../emojis";
+import type { Message } from "../protocol";
+import { addDays, localDate } from "./time";
+import {
+  type Pack,
+  type Rink,
+  type RinkStatus,
+  type Session,
+  sessionKey,
+} from "./types";
+
+export type ArenaWeek = {
+  pack: Pack;
+  rink: Rink;
+  monday: string;
+  today: string;
+  sessions: Session[];
+  status: RinkStatus;
+  going: Map<string, string[]>; // sessionKey → user ids in joined order
+};
+
+const GREEN = 0x28a07c;
+const GREY = 0x747f8d;
+const AMBER = 0xdb8e3c;
+const SHOWN = 3;
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+const parts = (date: string) => {
+  const [, y = "", m = "", d = ""] = /^(\d+)-(\d+)-(\d+)$/.exec(date) ?? [];
+  return { y: Number(y), m: Number(m), d: Number(d) };
+};
+/** "Dec 14 to 20", "Dec 28 to Jan 3". */
+export function weekRange(monday: string): string {
+  const first = parts(monday);
+  const last = parts(addDays(monday, 6));
+  const start = `${MONTHS[first.m - 1]} ${first.d}`;
+  return last.m === first.m
+    ? `${start} to ${last.d}`
+    : `${start} to ${MONTHS[last.m - 1]} ${last.d}`;
+}
+/** "Mon, Dec 14". */
+export function dayLabel(date: string): string {
+  const { y, m, d } = parts(date);
+  const weekday = (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7;
+  return `${WEEKDAYS[weekday]}, ${MONTHS[m - 1]} ${d}`;
+}
+export const goingButtonId = (monday: string, rinkId: string) =>
+  `sp:going:${monday}:${rinkId}`;
+
+const loaded = (week: ArenaWeek) =>
+  week.status.fetchedAt !== null && !week.status.stale;
+
+function goingLine(users: string[]): string {
+  const mentions = users.slice(0, SHOWN).map((id) => `<@${id}>`);
+  const more = users.length > SHOWN ? ` +${users.length - SHOWN} more` : "";
+  const label = [textEmoji("answer_in"), `${GOING} ${users.length}`]
+    .filter(Boolean)
+    .join(" ");
+  return `-# ${label} · ${mentions.join(" ")}${more}`;
+}
+
+/** The shown days, or [] for the empty and unavailable states. */
+export function dayBlocks(week: ArenaWeek): { date: string; text: string }[] {
+  if (!loaded(week)) return [];
+  const first = [week.today, week.monday].sort().at(-1) ?? week.monday;
+  const byDay = new Map<string, Session[]>();
+  for (const session of week.sessions) {
+    if (session.rinkId !== week.rink.id) continue;
+    const date = localDate(session.startsAt, week.pack.timeZone);
+    if (date < first || date >= addDays(week.monday, 7)) continue;
+    byDay.set(date, [...(byDay.get(date) ?? []), session]);
+  }
+  return [...byDay.keys()].sort().map((date) => {
+    const sessions = (byDay.get(date) ?? []).toSorted(
+      (a, b) => a.startsAt - b.startsAt || a.endsAt - b.endsAt,
+    );
+    const surfaces = new Set(sessions.map((s) => s.surface ?? ""));
+    const lines = [`${textEmoji("calendar")} **${dayLabel(date)}**`.trim()];
+    for (const session of sessions) {
+      const surface =
+        surfaces.size > 1 && session.surface
+          ? ` · ${escapeMarkdown(session.surface)}`
+          : "";
+      lines.push(
+        `<t:${session.startsAt}:t> to <t:${session.endsAt}:t>${surface}`,
+      );
+      const users = week.going.get(sessionKey(session)) ?? [];
+      if (users.length) lines.push(goingLine(users));
+    }
+    return { date, text: lines.join("\n") };
+  });
+}
+
+/** part: 1-based; days: the dates this part shows (all of dayBlocks when parts = 1). */
+export function arenaMessage(
+  week: ArenaWeek,
+  part: number,
+  total: number,
+  days: string[],
+): Message {
+  const name = escapeMarkdown(week.rink.name);
+  const link = { label: ARENA_SITE, url: week.rink.url };
+  if (!loaded(week))
+    return linkedMessage(
+      name,
+      link,
+      [`${textEmoji("warning")} ${SCHEDULE_NOT_AVAILABLE}`.trim()],
+      [],
+      AMBER,
+    );
+  const blocks = dayBlocks(week);
+  if (!blocks.length)
+    return linkedMessage(
+      name,
+      link,
+      [noStickAndPuck(weekRange(week.monday))],
+      [],
+      GREY,
+    );
+  const shown = blocks.filter((b) => days.includes(b.date));
+  return linkedMessage(
+    part === 1 ? name : `${name} · ${CONTINUED}`,
+    part === 1 ? link : null,
+    shown.map((b) => b.text),
+    part === total
+      ? [
+          {
+            type: 1,
+            components: [
+              {
+                type: 2,
+                style: 3,
+                label: IM_GOING,
+                custom_id: goingButtonId(week.monday, week.rink.id),
+              },
+            ],
+          },
+        ]
+      : [],
+    GREEN,
+  );
+}

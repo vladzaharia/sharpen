@@ -113,3 +113,11 @@ export const linkAccountReplaces = (player: string) => `Replaces ${player}.`;
 /** The modules, as the menu groups name them. */
 export const TEAM_MANAGEMENT = "Team management";
 export const SHARPENING_MODULE = "Sharpening";
+
+/** Stick and Puck. */
+export const noStickAndPuck = (range: string) => `No Stick and Puck ${range}`;
+export const SCHEDULE_NOT_AVAILABLE = "Schedule not available";
+export const GOING = "Going";
+export const IM_GOING = "I'm going";
+export const CONTINUED = "continued";
+export const ARENA_SITE = "Arena site";
