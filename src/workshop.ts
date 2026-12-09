@@ -200,11 +200,13 @@ import {
   swapOffer,
 } from "./team/offer-discord";
 import {
+  gameDayWithOffer,
   offerDelivered,
   offerGeneration,
   offerNoticeReady,
   offerUndelivered,
   recordOfferMessage,
+  ridesGameDay,
   withdrawMisfitOffers,
 } from "./team/offer-store";
 import { teamPage, writeRank } from "./team/page";
@@ -2082,7 +2084,16 @@ export class Workshop extends DurableObject<Env> {
       const drop = () =>
         sql.exec("DELETE FROM notices WHERE id = ?", notice.id);
       const offer = notice.team && notice.id.startsWith("offer:");
+      // An offer carried by an earlier notice of this pass is gone.
+      if (
+        offer &&
+        !sql.exec("SELECT 1 FROM notices WHERE id = ?", notice.id).toArray()
+          .length
+      )
+        continue;
       if (offer) {
+        // Due together with the game-day DM of the same game: the offer rides in that DM.
+        if (ridesGameDay(this.ctx.storage, notice.id)) continue;
         const ready = offerNoticeReady(this.ctx.storage, notice.id);
         if (ready === "wait") continue;
         if (ready === "drop") {
@@ -2116,6 +2127,10 @@ export class Workshop extends DurableObject<Env> {
               )
               .toArray()[0]?.message ?? notice.message;
         }
+        const carried = notice.team
+          ? gameDayWithOffer(this.ctx.storage, notice.id, notice.message)
+          : undefined;
+        if (carried) notice.message = carried.message;
         let channelId: string | undefined;
         if (notice.team) {
           const row = sql
@@ -2165,6 +2180,15 @@ export class Workshop extends DurableObject<Env> {
         drop();
         if (offer)
           offerDelivered(this.ctx.storage, notice.id, Date.now(), sent);
+        if (carried) {
+          sql.exec("DELETE FROM notices WHERE id = ?", carried.offerNotice);
+          offerDelivered(
+            this.ctx.storage,
+            carried.offerNotice,
+            Date.now(),
+            sent,
+          );
+        }
       } catch (error) {
         if (error instanceof DiscordError && error.status === 403)
           sql.exec(

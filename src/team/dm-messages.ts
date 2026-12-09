@@ -49,6 +49,17 @@ const cardLink = (url: string | undefined): MessageRows =>
       ]
     : [];
 
+/** The game an offer DM is for (8.7): its name and time above the offer, with the game's card. */
+export const offerGameMessage = (
+  game: CardGame,
+  cardUrl: string | undefined,
+): Message =>
+  richMessage(
+    title(game),
+    [`${textEmoji("game")} <t:${game.starts_at}:F>`],
+    cardLink(cardUrl),
+  );
+
 /** Which DM a press came from: a nudge, the game-day DM (`gd:`), the Answered for you DM (`af:`), the Moved DM of a same-day change (`mv:`) or of a date change that asks again (`mr:`); the id of the game follows. */
 export const DM_KINDS = ["gd", "af", "mv", "mr", "mg"] as const;
 export const dmSubject = (subject: string) => {

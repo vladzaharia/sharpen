@@ -12,6 +12,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { enqueueNotice } from "../src/core/delivery";
 import { OFFER_SWEEP_KEY, OFFERS_LIVE, offerCounts } from "../src/core/offers";
 import { escapeMarkdown } from "../src/discord-layout";
 import { Profiles } from "../src/profiles";
@@ -27,6 +28,7 @@ import {
   answerWithOffer,
   declineOffer,
   offerDelivered,
+  offerFor,
   offerGeneration,
   offerMessage,
   offerNoticeReady,
@@ -1277,5 +1279,92 @@ describe("offer messages", () => {
     await edits();
     expect(patches).toHaveLength(2);
     expect((await offers()).find((r) => r.user_id === a)?.outcome).toBeNull();
+  });
+
+  it("a standalone offer DM names the game it is for above the offer", async () => {
+    const s = await setup({ players: 1 });
+    const player = s.players[0] ?? "";
+    await rawIn(s, player);
+    await startSweeps();
+    vi.setSystemTime(Date.UTC(2030, 0, 8, 2));
+    await tick();
+    const bodies: string[] = [];
+    outbound.mockImplementation(async (_url, init) => {
+      if (String(init?.body).includes("Sharpen before the game?"))
+        bodies.push(String(init?.body));
+      return Response.json({ id: nextId() });
+    });
+    vi.setSystemTime(Date.UTC(2030, 0, 8, 2, 5));
+    await runDurableObjectAlarm(workshop());
+    await runDurableObjectAlarm(workshop());
+    expect(bodies).toHaveLength(1);
+    const game = await inside(
+      (storage) =>
+        storage.sql
+          .exec<{ starts_at: number }>("SELECT starts_at FROM games")
+          .one().starts_at,
+    );
+    const body = JSON.parse(bodies[0] ?? "{}") as {
+      components: { type: number }[];
+    };
+    expect(body.components.map((c) => c.type)).toEqual([17, 17]);
+    expect(JSON.stringify(body.components[0])).toContain(`<t:${game}:F>`);
+    expect(JSON.stringify(body.components[1])).toContain(
+      "Sharpen before the game?",
+    );
+  });
+
+  it("an offer due with the game-day DM rides in it as its second container", async () => {
+    const s = await setup({ players: 1 });
+    const player = s.players[0] ?? "";
+    await dmOffer(s, player);
+    const dayId = `game:${s.gameId}:gameday:${await inside(
+      (storage) =>
+        storage.sql
+          .exec<{ starts_at: number }>("SELECT starts_at FROM games")
+          .one().starts_at,
+    )}:${player}`;
+    await inside((storage) => {
+      enqueueNotice(storage, {
+        id: dayId,
+        userId: player,
+        module: "team",
+        at: Date.now(),
+        message: { components: [] } as never,
+      });
+      enqueueNotice(storage, {
+        id: `offer:${s.sessionId}:${player}`,
+        userId: player,
+        module: "team",
+        replace: true,
+        at: Date.now(),
+        message: offerFor(storage.sql, guildId, s.sessionId, player) as never,
+      });
+    });
+    const bodies: string[] = [];
+    outbound.mockImplementation(async (_url, init) => {
+      if (String(init?.body).includes("components"))
+        bodies.push(String(init?.body));
+      return Response.json({ id: nextId(), channel_id: CHANNEL });
+    });
+    await runDurableObjectAlarm(workshop());
+    await runDurableObjectAlarm(workshop());
+    expect(bodies).toHaveLength(1);
+    const body = JSON.parse(bodies[0] ?? "{}") as {
+      components: unknown[];
+    };
+    expect(JSON.stringify(body.components[0])).toContain("Today");
+    expect(JSON.stringify(body.components.at(-1))).toContain(
+      "Sharpen before the game?",
+    );
+    expect(await offerNotices()).toEqual([]);
+    expect(
+      await inside((storage) =>
+        storage.sql
+          .exec("SELECT 1 FROM offer_messages WHERE user_id = ?", player)
+          .toArray(),
+      ),
+    ).toHaveLength(1);
+    expect((await offers())[0]?.outcome).toBeNull();
   });
 });
