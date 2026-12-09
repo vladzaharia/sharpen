@@ -177,10 +177,20 @@ export async function openOutside(url: string) {
   }
 }
 
+function retryAfter(header: string | null) {
+  if (!header) return undefined;
+  const wait = /^\d+$/.test(header)
+    ? Number(header) * 1000
+    : Date.parse(header) - Date.now();
+  return Number.isFinite(wait) ? Math.max(wait, 0) : undefined;
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    /** Milliseconds the server asked to wait, from Retry-After. */
+    readonly retryAfter?: number,
   ) {
     super(message);
   }
@@ -220,7 +230,11 @@ export async function request(
   const response = await fetch(url, { cache: "no-store", ...options, headers });
   if (!response.ok) {
     const body = await response.json<{ error?: string }>().catch(() => null);
-    throw new ApiError(body?.error || "Request failed.", response.status);
+    throw new ApiError(
+      body?.error || "Request failed.",
+      response.status,
+      retryAfter(response.headers.get("Retry-After")),
+    );
   }
   return response;
 }

@@ -62,7 +62,7 @@ describe("equipment pool permissions", () => {
     expect(reply?.body).not.toContain("equipmentControl");
   });
   it("requires current management permission in both servers before linking their equipment", async () => {
-    expectLogs("request_failed");
+    expectLogs("request_failed:input");
     const secondId = nextId();
     let sourceManager = false;
     outbound.mockImplementation(async (input) => {

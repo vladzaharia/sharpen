@@ -342,7 +342,7 @@ describe("dashboard authentication", () => {
     ).toBe(403);
   });
   it("rejects invalid mutation data without changing stored usage", async () => {
-    expectLogs("request_failed");
+    expectLogs("request_failed:input");
     membership();
     const cookie = await sessionCookie();
     const response = await SELF.fetch("https://sharpen.example/api/action", {
@@ -367,6 +367,12 @@ describe("dashboard authentication", () => {
     for (const path of ["/apps/sharpening", "/s/0123456789AB"]) {
       const page = await SELF.fetch(`https://sharpen.example${path}`);
       expect(page.status, path).toBe(200);
+      expect(page.headers.get("Content-Security-Policy"), path).toContain(
+        "frame-ancestors 'self' https://discord.com",
+      );
+    }
+    for (const path of ["/apps", "/apps/gameday", "/apps/gameday/abc_123"]) {
+      const page = await SELF.fetch(`https://sharpen.example${path}`);
       expect(page.headers.get("Content-Security-Policy"), path).toContain(
         "frame-ancestors 'self' https://discord.com",
       );
@@ -489,7 +495,7 @@ describe("dashboard access control", () => {
     expect((await dashboard({ Cookie: cookie })).status).toBe(200);
   });
   it("applies the /sharpen organizer gate to dashboard scheduling", async () => {
-    expectLogs("request_failed");
+    expectLogs("request_failed:input");
     const organizer = nextId();
     const operatorRole = nextId();
     await workshop().mutate(admin, guildId, {

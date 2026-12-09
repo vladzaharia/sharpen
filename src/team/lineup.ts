@@ -35,6 +35,7 @@ const RANK_COST: Record<number, number> = { 1: 0, 2: 10, 3: 30, 4: 60 };
 const UNRANKED_COST = 45;
 const NO_COST = 1000;
 const MOVE_COST = 3;
+const COST_SCALE = 1000;
 const FAIRNESS_CAP = 5;
 const FAIRNESS_STEP = 2;
 const POSITIONS: Position[] = ["C", "W", "D", "G"];
@@ -70,8 +71,8 @@ function positionCost(player: LineupPlayer, position: Position): number {
     : base;
 }
 
-/** Minimum-cost assignment of n rows to n columns (Hungarian). Returns the column of each row. */
-function hungarian(cost: number[][]): number[] {
+/** Minimum-cost assignment of n rows to n columns (Hungarian, integer costs): the column of each row, and whether an edge lies on some optimal assignment. */
+function hungarian(cost: number[][]) {
   const n = cost.length;
   const g = (list: number[], index: number): number => list[index] ?? 0;
   const u = new Array<number>(n + 1).fill(0);
@@ -118,7 +119,13 @@ function hungarian(cost: number[][]): number[] {
   }
   const result = new Array<number>(n).fill(0);
   for (let j = 1; j <= n; j++) result[g(p, j) - 1] = j - 1;
-  return result;
+  // With integer costs the duals are integers, so an edge is on an optimal
+  // assignment exactly when its reduced cost is 0.
+  return {
+    result,
+    tight: (i: number, j: number) =>
+      g(cost[i] ?? [], j) === g(u, i + 1) + g(v, j + 1),
+  };
 }
 
 export function buildLineup(input: LineupInput): LineupResult {
@@ -248,9 +255,8 @@ export function buildLineup(input: LineupInput): LineupResult {
   const rows = skaters.length;
   const cols = free.length;
   const n = Math.max(rows, cols);
-  // The tie-break adds less than n * (n - 1)^2 over any assignment, so a scale
-  // above that keeps it strictly below one unit of real cost for any size.
-  const scale = n * n * n + 1;
+  // Costs are scaled to integers here, so the comparison below is exact even
+  // when `debt` is fractional.
   const matrix: number[][] = [];
   for (let i = 0; i < n; i++) {
     const row: number[] = [];
@@ -263,12 +269,28 @@ export function buildLineup(input: LineupInput): LineupResult {
         if (player.previous !== undefined && player.previous !== target.slot)
           value += MOVE_COST;
       }
-      // Earlier players get the earlier slots on equal cost.
-      row.push(value * scale + (n - 1 - i) * j);
+      row.push(Math.round(value * COST_SCALE));
     }
     matrix.push(row);
   }
-  const chosen = n > 0 ? hungarian(matrix) : [];
+  // Two keys, compared in order: total cost first, then the tie-break. The
+  // second pass only uses edges that lie on a minimum-cost assignment; the
+  // others cost more than any sum of tie-break values, so no real cost
+  // difference, however small, can be overridden at any size.
+  let chosen: number[] = [];
+  if (n > 0) {
+    const optimal = hungarian(matrix);
+    const forbidden = n * n * n;
+    const tieBreak = matrix.map((row, i) =>
+      row.map((_, j) =>
+        optimal.tight(i, j)
+          ? // Earlier players get the earlier slots on equal cost.
+            (n - 1 - i) * j
+          : forbidden,
+      ),
+    );
+    chosen = hungarian(tieBreak).result;
+  }
   skaters.forEach((player, i) => {
     const column = chosen[i] ?? -1;
     const target = free[column];

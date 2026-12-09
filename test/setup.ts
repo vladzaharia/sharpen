@@ -3,13 +3,20 @@ import { afterEach, beforeEach, expect, vi } from "vitest";
 
 const logged: string[] = [];
 let expectedLogs: string[] = [];
-/** Declares the log events the running test provokes on purpose; any other log output fails the test. */
+/** Declares the log events the running test provokes on purpose; any other log output fails the test. A `request_failed` is `request_failed:input` for an expected input error and `request_failed:internal` for an internal one. */
 export function expectLogs(...events: string[]) {
   expectedLogs = events;
 }
 const eventOf = (line: string) => {
   try {
-    return (JSON.parse(line) as { event?: string }).event ?? line;
+    const { event, input } = JSON.parse(line) as {
+      event?: string;
+      input?: boolean;
+    };
+    if (!event) return line;
+    return typeof input === "boolean"
+      ? `${event}:${input ? "input" : "internal"}`
+      : event;
   } catch {
     return line;
   }

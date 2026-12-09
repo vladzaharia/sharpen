@@ -561,28 +561,28 @@ describe("buildLineup properties over generated inputs", () => {
 });
 
 describe("buildLineup large inputs", () => {
-  it("60 skaters: a real cost difference is never overridden by the tie-break", () => {
-    const players = Array.from({ length: 60 }, (_, i) =>
+  it("a cost gap of 1 is never overridden by the tie-break, at any size", () => {
+    // One centre slot is open (the other is locked). Every skater ranks only
+    // centre second and moves from another slot everywhere (3 on top), so all
+    // costs are equal except at L1C: the first skater would cost 5 there, the last
+    // (previously L1C, less debt) costs 4. The gap is 1, and the tie-break would
+    // prefer the first, who answered earliest.
+    const filler = (i: number) =>
       player(
-        `p${String(i).padStart(2, "0")}`,
-        first(["C", "W", "D"][i % 3] as Position),
+        `p${String(i).padStart(3, "0")}`,
+        { C: 2 },
         {
           answeredAt: i,
+          debt: 4,
+          previous: "L9C",
         },
-      ),
-    );
-    const result = run(players, template3);
-    // 3 lines and 3 pairs hold 15 skaters; the rest are spares.
-    expect(result.spares).toHaveLength(45);
-    const byId = new Map(players.map((p) => [p.personId, p]));
-    const placed = result.slots.filter((s) => s.personId);
-    const total = placed.reduce(
-      (sum, s) =>
-        sum +
-        costOf(byId.get(s.personId as string) as LineupPlayer, s.position),
-      0,
-    );
-    // 5 of each position prefer it first; an optimal fill costs 0 at rank 1.
-    expect(total).toBe(0);
+      );
+    const players = Array.from({ length: 500 }, (_, i) => filler(i));
+    const cheap = players[499] as LineupPlayer;
+    players[499] = { ...cheap, debt: 3, previous: "L1C" };
+    const result = run(players, { lines: 2, pairs: 2, goalies: 0 }, [
+      { slot: "L2C", personId: "locked" },
+    ]);
+    expect(at(result, "L1C")).toBe("p499");
   });
 });

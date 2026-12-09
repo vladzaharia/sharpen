@@ -45,9 +45,10 @@ These hold for every screen, message and diff. A change that breaks one does not
 
 ### Discord
 
-- Messages are emoji-heavy: wherever a fact has an emoji in the custom set, show it. An emoji that carries no information is removed.
+- Emojis accent the words; they are never the content. Every fact is written in words, and its emoji from the custom set sits beside it. A line made of emojis, or of an emoji and a bare number or date, is not allowed. An emoji that carries no information is removed.
 - The custom emoji set is the icon set. One emoji, one meaning; never two emojis for one meaning or one emoji for two. No Unicode emoji or glyphs.
-- An emoji beside a fact does not replace the word a reader needs. Buttons and select options keep their text label.
+- Buttons and select options keep their text label.
+- A setting or choice that changes what someone receives says what they will receive, in a few words, where they choose it.
 - Button emoji come from the one-to-one action map keyed by custom-id action. None is guessed from label text.
 - A title carries an emoji only when it is the message's status.
 - Every message has controls that relate to it and that its reader may use. Never inject the same control into every message.
