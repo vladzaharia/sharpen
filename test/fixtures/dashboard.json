@@ -646,6 +646,7 @@
     "broken": false,
     "teams": 0,
     "withRole": 0,
+    "counts": { "games": 0, "teams": 0, "posts": 0, "channels": 0, "now": 0 },
     "noChannel": []
   }
 }

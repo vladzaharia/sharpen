@@ -42,6 +42,7 @@ export const teamStub: Module = {
   profileSection: broken("profileSection"),
   posts: {
     "team-card": brokenKind,
+    "game-card": brokenKind,
     // Only the render throws: its phase and edges work.
     "team-render": {
       ...brokenKind,
