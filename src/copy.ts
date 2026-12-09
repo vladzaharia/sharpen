@@ -50,6 +50,7 @@ export const TEAMS_UNAVAILABLE = "Teams are unavailable";
 export const MODULE_NAMES = {
   team: "Team management",
   sharpening: "Sharpening",
+  "stick-puck": "Stick and Puck",
 } as const;
 export const TEAMS_OFF = `${MODULE_NAMES.team} is off`;
 /** The Captains thread could not be made: a badge on the Teams page. */

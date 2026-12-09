@@ -1,0 +1,46 @@
+import type { Migration } from "../core/migrations";
+
+/** Stick and Puck tables. They hold only what this module reads, so a failure makes only this module unavailable. */
+export const STICK_PUCK_MIGRATIONS: Migration[] = [
+  {
+    name: "sp-0001-tables",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS sp_settings (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          area TEXT,
+          channel_id TEXT,
+          post_day INTEGER NOT NULL DEFAULT 7 CHECK (post_day BETWEEN 1 AND 7),
+          post_hour INTEGER NOT NULL DEFAULT 18 CHECK (post_hour BETWEEN 6 AND 23),
+          updated_by TEXT,
+          updated_at INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS sp_weeks (
+          pack_id TEXT NOT NULL,
+          week_start TEXT NOT NULL,
+          snapshot TEXT NOT NULL,
+          version TEXT NOT NULL,
+          fetched_at INTEGER NOT NULL,
+          PRIMARY KEY (pack_id, week_start)
+        );
+        CREATE TABLE IF NOT EXISTS sp_arenas (
+          pack_id TEXT NOT NULL,
+          week_start TEXT NOT NULL,
+          rink_id TEXT NOT NULL,
+          parts INTEGER NOT NULL DEFAULT 1,
+          going_rev INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY (pack_id, week_start, rink_id)
+        );
+        CREATE TABLE IF NOT EXISTS sp_going (
+          pack_id TEXT NOT NULL,
+          week_start TEXT NOT NULL,
+          rink_id TEXT NOT NULL,
+          session_key TEXT NOT NULL,
+          user_id TEXT NOT NULL,
+          joined_at INTEGER NOT NULL,
+          PRIMARY KEY (pack_id, session_key, user_id)
+        );
+      `);
+    },
+  },
+];
