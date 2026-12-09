@@ -14,14 +14,17 @@ import {
 import { QueryContent } from "./dashboard";
 import {
   Button,
+  ConfirmDialog,
   Empty,
   Field,
+  Form,
   formData,
   Modal,
   Notice,
   Options,
   PageHeading,
   Panel,
+  toast,
 } from "./ui";
 import { useWrite } from "./use-write";
 import { useWorkspace } from "./workspace";
@@ -74,7 +77,6 @@ export function TeamsPage() {
 
 function TeamList({ data }: { data: Teams }) {
   const [selected, setSelected] = useState<Team | "new">();
-  const [notice, setNotice] = useState("");
   return (
     <>
       <PageHeading title="Teams">
@@ -82,24 +84,33 @@ function TeamList({ data }: { data: Teams }) {
           <Plus size={17} aria-hidden /> Add team
         </Button>
       </PageHeading>
-      {notice && <Notice tone="success">{notice}</Notice>}
-      {data.teams.length === 0 && <Empty>No teams.</Empty>}
+      {data.teams.length === 0 && (
+        <Empty
+          action={
+            <Button onClick={() => setSelected("new")}>
+              <Plus size={17} aria-hidden /> Add team
+            </Button>
+          }
+        >
+          No teams.
+        </Empty>
+      )}
       <div className="panel-grid">
-        {data.teams.map((team) => (
-          <Panel key={team.id}>
-            <div className="record">
-              <TeamLogo id={team.logo_emoji_id} />
-              <div className="record-label">
-                <strong>{team.name}</strong>
-                <span>
-                  {data.roles.find((role) => role.id === team.role_id)?.name ||
-                    "No Discord role"}
-                </span>
+        {data.teams.map((team) => {
+          const role = data.roles.find((item) => item.id === team.role_id);
+          return (
+            <Panel key={team.id}>
+              <div className="record">
+                <TeamLogo id={team.logo_emoji_id} />
+                <div className="record-label">
+                  <strong>{team.name}</strong>
+                  {role && <span>{role.name}</span>}
+                </div>
+                <Button onClick={() => setSelected(team)}>Edit team</Button>
               </div>
-              <Button onClick={() => setSelected(team)}>Edit team</Button>
-            </div>
-          </Panel>
-        ))}
+            </Panel>
+          );
+        })}
       </div>
       {selected && (
         <TeamEditor
@@ -107,7 +118,7 @@ function TeamList({ data }: { data: Teams }) {
           data={data}
           onClose={() => setSelected(undefined)}
           onSaved={(message) => {
-            setNotice(message);
+            toast(message);
             setSelected(undefined);
           }}
         />
@@ -171,7 +182,6 @@ function TeamEditor({
   );
   const [color, setColor] = useState(team?.label_color ?? "#c3e8de");
   const [uploading, setUploading] = useState(false);
-  const [uploaded, setUploaded] = useState(false);
   const [fileError, setFileError] = useState("");
   const [deleting, setDeleting] = useState(false);
   const write = useWrite(guild, data.csrf, true);
@@ -180,7 +190,6 @@ function TeamEditor({
   async function changeLogo(value: string) {
     const emoji = data.emojis.find((item) => item.id === value);
     setLogo(emoji);
-    setUploaded(false);
     setFileError("");
     if (!emoji) return;
     setUploading(true);
@@ -199,7 +208,6 @@ function TeamEditor({
   async function upload(file?: File) {
     if (!file) return;
     setFileError("");
-    setUploaded(false);
     if (
       file.size > 256 * 1024 ||
       !["image/png", "image/jpeg", "image/gif"].includes(file.type)
@@ -216,7 +224,7 @@ function TeamEditor({
         { image: await imageData(file), teamName: name },
       );
       setLogo(emoji);
-      setUploaded(true);
+      toast("Logo uploaded.");
       const suggestion = await accent(file).catch(() => undefined);
       if (suggestion) setColor(suggestion);
     } catch (error) {
@@ -242,13 +250,57 @@ function TeamEditor({
       onSaved("Team saved.");
     } catch {}
   }
+  if (deleting && team)
+    return (
+      <ConfirmDialog
+        title={`Delete ${team.name}?`}
+        tone="danger"
+        confirm="Delete team"
+        busy={write.isPending}
+        error={write.error}
+        onClose={() => {
+          write.reset();
+          setDeleting(false);
+        }}
+        onConfirm={async () => {
+          try {
+            await write.mutateAsync({ action: "team-delete", id: team.id });
+            onSaved("Team deleted.");
+          } catch {}
+        }}
+      />
+    );
   return (
     <Modal
       title={team ? "Edit team" : "Add team"}
       onClose={onClose}
       busy={busy}
+      footer={
+        <>
+          {team && (
+            <Button
+              variant="danger"
+              onClick={() => {
+                write.reset();
+                setDeleting(true);
+              }}
+              disabled={busy}
+            >
+              Delete team
+            </Button>
+          )}
+          <Button
+            variant="primary"
+            type="submit"
+            form="team-form"
+            disabled={busy}
+          >
+            Save team
+          </Button>
+        </>
+      }
     >
-      <form className="stack" onSubmit={(e) => void save(e)}>
+      <Form id="team-form" className="stack" onSubmit={(e) => void save(e)}>
         <div className="form-grid">
           <Field label="Name">
             <input
@@ -268,30 +320,29 @@ function TeamEditor({
             />
           </Field>
         </div>
-        <div className="logo-editor stack">
-          <div className="actions">
+        <div className="field">
+          <span className="field-label">Logo</span>
+          <div className="logo-row">
             <TeamLogo id={logo?.id} />
-            <strong>Team logo</strong>
+            <label className="button button--secondary upload-control">
+              <input
+                className="sr-only"
+                type="file"
+                accept="image/png,image/jpeg,image/gif"
+                disabled={busy}
+                onChange={(e) => {
+                  void upload(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
+              />
+              {uploading ? "Uploading…" : logo ? "Replace logo" : "Upload logo"}
+            </label>
           </div>
-          <label className="button button--secondary upload-control">
-            <input
-              className="sr-only"
-              type="file"
-              accept="image/png,image/jpeg,image/gif"
-              disabled={busy}
-              onChange={(e) => {
-                void upload(e.target.files?.[0]);
-                e.target.value = "";
-              }}
-            />
-            {uploading ? "Uploading…" : logo ? "Replace logo" : "Upload logo"}
-          </label>
-          {fileError && <Notice tone="error">{fileError}</Notice>}
-          {uploaded && <Notice tone="success">Logo uploaded.</Notice>}
-          <details>
-            <summary>Choose a Discord emoji</summary>
+          {fileError && <p className="field-error">{fileError}</p>}
+        </div>
+        <div className="form-grid">
+          <Field label="Emoji">
             <Options
-              aria-label="Logo emoji"
               options={
                 logo && !data.emojis.some((emoji) => emoji.id === logo.id)
                   ? [...data.emojis, logo]
@@ -302,55 +353,17 @@ function TeamEditor({
               disabled={busy}
               onChange={(e) => void changeLogo(e.target.value)}
             />
-          </details>
+          </Field>
+          <Field label="Color" suffix={color}>
+            <input
+              type="color"
+              value={color}
+              onChange={(e) => setColor(e.target.value)}
+            />
+          </Field>
         </div>
-        <Field label="Label color">
-          <input
-            type="color"
-            value={color}
-            onChange={(e) => setColor(e.target.value)}
-          />
-        </Field>
         {write.error && <Notice tone="error">{write.error.message}</Notice>}
-        <div className="actions spread">
-          {team && (
-            <Button
-              variant="danger"
-              onClick={() => {
-                write.reset();
-                setDeleting(true);
-              }}
-              disabled={busy}
-            >
-              Delete team
-            </Button>
-          )}
-          <Button variant="primary" type="submit" disabled={busy}>
-            Save team
-          </Button>
-        </div>
-      </form>
-      {deleting && team && (
-        <Modal
-          title={`Delete ${team.name}?`}
-          onClose={() => setDeleting(false)}
-          busy={write.isPending}
-        >
-          {write.error && <Notice tone="error">{write.error.message}</Notice>}
-          <Button
-            variant="danger"
-            disabled={write.isPending}
-            onClick={async () => {
-              try {
-                await write.mutateAsync({ action: "team-delete", id: team.id });
-                onSaved("Team deleted.");
-              } catch {}
-            }}
-          >
-            Delete team
-          </Button>
-        </Modal>
-      )}
+      </Form>
     </Modal>
   );
 }

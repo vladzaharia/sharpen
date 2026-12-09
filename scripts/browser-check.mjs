@@ -183,7 +183,7 @@ try {
     assert.equal(await availability.locator("input:checked").count(), 4);
     await screenshot("availability");
     await availability
-      .getByRole("button", { name: "Save availability" })
+      .getByRole("button", { name: "Save", exact: true })
       .click();
     await page
       .getByRole("status")
@@ -315,7 +315,7 @@ try {
     await page
       .locator('[name="sourceGuildId"]')
       .selectOption("100000000000000002");
-    await page.getByRole("button", { name: "Save equipment pool" }).click();
+    await page.getByRole("button", { name: "Save pool" }).click();
     await page
       .getByRole("status")
       .filter({ hasText: "Equipment pool saved." })
@@ -325,7 +325,7 @@ try {
 
     await page.locator('[name="sourceGuildId"]').selectOption("own");
     const beforeLeave = writes.length;
-    await page.getByRole("button", { name: "Save equipment pool" }).click();
+    await page.getByRole("button", { name: "Save pool" }).click();
     const leave = page.getByRole("dialog", {
       name: "Permanently leave shared equipment?",
     });
@@ -333,7 +333,7 @@ try {
     await screenshot("equipment-leave");
     await leave.getByRole("button", { name: "Cancel" }).click();
     assert.equal(writes.length, beforeLeave);
-    await page.getByRole("button", { name: "Save equipment pool" }).click();
+    await page.getByRole("button", { name: "Save pool" }).click();
     await leave.getByRole("button", { name: "Leave permanently" }).click();
     await page
       .getByText("Sharing permanently disabled.", { exact: true })

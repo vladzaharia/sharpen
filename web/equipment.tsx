@@ -1,14 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { ChevronRight, Plus } from "lucide-react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { type Dashboard, serversQuery } from "./client";
 import { DashboardContent } from "./dashboard";
 import {
   Badge,
   Button,
+  ConfirmDialog,
   Empty,
   Field,
+  Form,
   formData,
   HollowSelect,
   HollowValue,
@@ -17,7 +19,10 @@ import {
   Options,
   PageHeading,
   Panel,
+  type Status,
+  StatusBadge,
   Table,
+  toast,
   when,
 } from "./ui";
 import { useWrite } from "./use-write";
@@ -32,6 +37,20 @@ function remaining(ring: Ring) {
   return Math.max(0, (ring.cycle_capacity ?? 320) - (ring.cycles_used ?? 0));
 }
 
+function lifeStatus(ring: Ring, lowPercent: number): Status {
+  const left = remaining(ring);
+  const capacity = ring.cycle_capacity ?? 320;
+  if (!left) return "empty";
+  return (left / capacity) * 100 <= lowPercent ? "low" : "ok";
+}
+
+const ACTION_TITLES = {
+  availability: "Manage availability",
+  usage: "Record usage",
+  remaining: "Set remaining",
+  replace: "Replace ring",
+} as const;
+
 export function Hollows() {
   return (
     <DashboardContent>
@@ -44,7 +63,6 @@ function HollowInventory({ data }: { data: Dashboard }) {
   const { guild } = useWorkspace();
   const write = useWrite(guild, data.csrf);
   const [action, setAction] = useState<RingAction>();
-  const [notice, setNotice] = useState("");
   const [hollow, setHollow] = useState("");
   const owned = data.hollows.filter((item) => item.enabled);
   function choose(next?: RingAction) {
@@ -61,7 +79,7 @@ function HollowInventory({ data }: { data: Dashboard }) {
           action: "inventory",
           ids: form.getAll("hollows"),
         });
-        setNotice("Availability saved.");
+        toast("Availability saved.");
       } else if (action.kind === "usage") {
         await write.mutateAsync({
           action: "usage",
@@ -69,24 +87,27 @@ function HollowInventory({ data }: { data: Dashboard }) {
           uses: Number(form.get("uses")),
           cyclesPerBlade: Number(form.get("cyclesPerBlade")),
         });
-        setNotice("Usage recorded.");
-      } else if ("ring" in action) {
+        toast("Usage recorded.");
+      } else if (action.kind === "remaining") {
         await write.mutateAsync({
-          action:
-            action.kind === "remaining" ? "ring-remaining" : "replace-ring",
+          action: "ring-remaining",
           hollow: action.ring.id,
           generation: action.ring.generation,
-          remaining:
-            action.kind === "remaining"
-              ? Number(form.get("remaining"))
-              : undefined,
+          remaining: Number(form.get("remaining")),
         });
-        setNotice(
-          action.kind === "remaining"
-            ? "Ring life updated."
-            : "New ring installed.",
-        );
+        toast("Ring life updated.");
       }
+      choose();
+    } catch {}
+  }
+  async function replace(ring: Ring) {
+    try {
+      await write.mutateAsync({
+        action: "replace-ring",
+        hollow: ring.id,
+        generation: ring.generation,
+      });
+      toast("New ring installed.");
       choose();
     } catch {}
   }
@@ -96,30 +117,46 @@ function HollowInventory({ data }: { data: Dashboard }) {
         <Button onClick={() => choose({ kind: "availability" })}>
           Manage availability
         </Button>
-        <Button variant="primary" onClick={() => choose({ kind: "usage" })}>
+        <Button
+          variant="primary"
+          disabled={!owned.length}
+          onClick={() => choose({ kind: "usage" })}
+        >
           <Plus size={17} aria-hidden /> Record usage
         </Button>
       </PageHeading>
-      {notice && <Notice tone="success">{notice}</Notice>}
-      {!owned.length && <Empty>No active rings.</Empty>}
+      {!owned.length && (
+        <Empty
+          action={
+            <Button onClick={() => choose({ kind: "availability" })}>
+              Manage availability
+            </Button>
+          }
+        >
+          No active rings.
+        </Empty>
+      )}
       <div className="ring-grid">
         {owned.map((ring) => {
           const left = remaining(ring);
           const capacity = ring.cycle_capacity ?? 320;
-          const low = (left / capacity) * 100 <= data.settings.lowRingPercent;
+          const status = lifeStatus(ring, data.settings.lowRingPercent);
           return (
-            <Panel key={ring.id} className="ring-card">
+            <Panel key={ring.id} className={`ring-card ring-card--${status}`}>
               <div className="spread">
                 <h2>
                   <HollowValue id={ring.id} catalog={data.hollows} />
                 </h2>
-                <Badge tone={low ? "warning" : "success"}>
-                  {!left ? "Empty" : low ? "Low" : "Available"}
-                </Badge>
+                <StatusBadge status={status} />
               </div>
-              <strong>
-                {left} / {capacity} cycles
-              </strong>
+              <div className="ring-life">
+                <strong>
+                  {left} / {capacity} cycles
+                </strong>
+                <span className="muted">
+                  ≈{Math.floor(left / (data.settings.cyclesPerBlade * 2))} pairs
+                </span>
+              </div>
               <meter
                 min={0}
                 max={capacity}
@@ -128,66 +165,92 @@ function HollowInventory({ data }: { data: Dashboard }) {
                 value={left}
                 aria-label={`${ring.label} remaining cycles`}
               />
-              <span className="muted">
-                ≈{Math.floor(left / (data.settings.cyclesPerBlade * 2))} pairs
-              </span>
-              <details>
-                <summary>Ring guide</summary>
-                <Guide ring={ring} />
-              </details>
+              <Guide ring={ring} />
               <div className="actions">
-                <Button onClick={() => choose({ kind: "remaining", ring })}>
-                  Set remaining
-                </Button>
                 <Button
-                  variant="quiet"
+                  variant={status === "empty" ? "primary" : "secondary"}
                   onClick={() => choose({ kind: "replace", ring })}
                 >
                   Replace ring
+                </Button>
+                <Button
+                  variant={status === "empty" ? "secondary" : "quiet"}
+                  onClick={() => choose({ kind: "remaining", ring })}
+                >
+                  Set remaining
                 </Button>
               </div>
             </Panel>
           );
         })}
       </div>
-      <details className="panel">
-        <summary>Ring history</summary>
-        <div className="disclosure-body">
-          <Table
-            label="Replaced rings"
-            headers={["Hollow", "Pairs", "Cycles used", "Replaced"]}
-            rows={data.ringHistory.map((ring) => ({
-              key: `${ring.hollow_id}:${ring.replaced_at}`,
-              cells: [
-                <HollowValue
-                  key="hollow"
-                  id={ring.hollow_id}
-                  catalog={data.hollows}
-                />,
-                ring.ring_uses,
-                `${ring.cycles_used} / ${ring.cycle_capacity}`,
-                when(ring.replaced_at / 1000, data.settings.timeZone),
-              ],
-            }))}
-          />
-        </div>
-      </details>
-      {action && (
+      {data.ringHistory.length > 0 && (
+        <details className="panel disclosure">
+          <summary>
+            Ring history
+            <ChevronRight size={17} className="disclosure-icon" aria-hidden />
+          </summary>
+          <div className="disclosure-body">
+            <Table
+              label="Replaced rings"
+              headers={["Hollow", "Pairs", "Used", "Replaced"]}
+              numeric={[1, 2]}
+              rows={data.ringHistory.map((ring) => ({
+                key: `${ring.hollow_id}:${ring.replaced_at}`,
+                cells: [
+                  <HollowValue
+                    key="hollow"
+                    id={ring.hollow_id}
+                    catalog={data.hollows}
+                  />,
+                  ring.ring_uses,
+                  `${ring.cycles_used} / ${ring.cycle_capacity}`,
+                  when(ring.replaced_at / 1000, data.settings.timeZone),
+                ],
+              }))}
+            />
+          </div>
+        </details>
+      )}
+      {action?.kind === "replace" && (
+        <ConfirmDialog
+          title={ACTION_TITLES.replace}
+          confirm="Replace ring"
+          onConfirm={() => void replace(action.ring)}
+          onClose={choose}
+          busy={write.isPending}
+          error={write.error}
+        >
+          <div className="record">
+            <HollowValue id={action.ring.id} catalog={data.hollows} />
+            <StatusBadge
+              status={lifeStatus(action.ring, data.settings.lowRingPercent)}
+            >
+              {remaining(action.ring)} cycles left
+            </StatusBadge>
+          </div>
+        </ConfirmDialog>
+      )}
+      {action && action.kind !== "replace" && (
         <Modal
-          title={
-            action.kind === "availability"
-              ? "Manage availability"
-              : action.kind === "usage"
-                ? "Record sharpenings"
-                : action.kind === "remaining"
-                  ? "Set remaining cycles"
-                  : "Replace ring"
-          }
+          title={ACTION_TITLES[action.kind]}
           onClose={choose}
           busy={write.isPending}
           wide={action.kind === "availability"}
+          footer={
+            <Button
+              type="submit"
+              form="ring-form"
+              variant="primary"
+              disabled={write.isPending}
+            >
+              {action.kind === "availability"
+                ? "Save"
+                : ACTION_TITLES[action.kind]}
+            </Button>
+          }
         >
-          <form className="stack" onSubmit={(e) => void save(e)}>
+          <Form id="ring-form" className="stack" onSubmit={(e) => void save(e)}>
             {action.kind === "availability" && (
               <>
                 <fieldset className="stack">
@@ -197,8 +260,15 @@ function HollowInventory({ data }: { data: Dashboard }) {
                     catalog={data.hollows}
                   />
                 </fieldset>
-                <details>
-                  <summary>Other radius hollows</summary>
+                <details className="disclosure">
+                  <summary>
+                    Other radius hollows
+                    <ChevronRight
+                      size={17}
+                      className="disclosure-icon"
+                      aria-hidden
+                    />
+                  </summary>
                   <RingChoices
                     rings={data.hollows.filter(
                       (ring) => !ring.common && ring.kind === "Radius",
@@ -206,8 +276,15 @@ function HollowInventory({ data }: { data: Dashboard }) {
                     catalog={data.hollows}
                   />
                 </details>
-                <details>
-                  <summary>Other FIRE hollows</summary>
+                <details className="disclosure">
+                  <summary>
+                    Other FIRE hollows
+                    <ChevronRight
+                      size={17}
+                      className="disclosure-icon"
+                      aria-hidden
+                    />
+                  </summary>
                   <RingChoices
                     rings={data.hollows.filter(
                       (ring) => !ring.common && ring.kind === "FIRE",
@@ -232,14 +309,15 @@ function HollowInventory({ data }: { data: Dashboard }) {
                 <div className="form-grid">
                   <NumberField
                     name="uses"
-                    label="Pairs sharpened"
+                    label="Pairs"
                     min={1}
                     max={10000}
                     value={1}
                   />
                   <NumberField
                     name="cyclesPerBlade"
-                    label="Passes per blade"
+                    label="Passes"
+                    suffix="per blade"
                     min={1}
                     max={20}
                     value={data.settings.cyclesPerBlade}
@@ -247,39 +325,24 @@ function HollowInventory({ data }: { data: Dashboard }) {
                 </div>
               </>
             )}
-            {"ring" in action && (
-              <div className="record">
-                <HollowValue id={action.ring.id} catalog={data.hollows} />
-                <Badge>{remaining(action.ring)} cycles left</Badge>
-              </div>
-            )}
             {action.kind === "remaining" && (
-              <NumberField
-                name="remaining"
-                label="Remaining cycles"
-                min={0}
-                max={action.ring.cycle_capacity ?? 320}
-                value={remaining(action.ring)}
-              />
-            )}
-            {action.kind === "replace" && (
-              <Notice>Current usage moves to ring history.</Notice>
+              <>
+                <div className="record">
+                  <HollowValue id={action.ring.id} catalog={data.hollows} />
+                  <Badge>{remaining(action.ring)} cycles left</Badge>
+                </div>
+                <NumberField
+                  name="remaining"
+                  label="Remaining"
+                  suffix="cycles"
+                  min={0}
+                  max={action.ring.cycle_capacity ?? 320}
+                  value={remaining(action.ring)}
+                />
+              </>
             )}
             {write.error && <Notice tone="error">{write.error.message}</Notice>}
-            <Button
-              type="submit"
-              variant={action.kind === "replace" ? "danger" : "primary"}
-              disabled={write.isPending}
-            >
-              {action.kind === "availability"
-                ? "Save availability"
-                : action.kind === "usage"
-                  ? "Record sharpenings"
-                  : action.kind === "replace"
-                    ? "Replace ring"
-                    : "Save remaining cycles"}
-            </Button>
-          </form>
+          </Form>
         </Modal>
       )}
     </>
@@ -290,8 +353,8 @@ function RingChoices({ rings, catalog }: { rings: Ring[]; catalog: Ring[] }) {
   return (
     <div className="ring-choices">
       {rings.map((ring) => (
-        <div className="ring-choice" key={ring.id}>
-          <label className="check-row">
+        <label className="ring-choice" key={ring.id}>
+          <span className="check-row">
             <input
               type="checkbox"
               name="hollows"
@@ -299,34 +362,24 @@ function RingChoices({ rings, catalog }: { rings: Ring[]; catalog: Ring[] }) {
               defaultChecked={Boolean(ring.enabled)}
             />
             <HollowValue id={ring.id} catalog={catalog} />
-          </label>
+          </span>
           <Guide ring={ring} />
-        </div>
+        </label>
       ))}
     </div>
   );
 }
 
 function Guide({ ring }: { ring: Ring }) {
-  return (
-    <div className="stack ring-guide">
-      <span className="muted">{ring.guide.summary}</span>
-      {ring.kind === "FIRE" ? (
-        <span>
-          Bite {ring.guide.bite} · Glide {ring.guide.glide}
-        </span>
-      ) : (
-        <div className="spread">
-          <span>Bite</span>
-          <meter
-            min={0}
-            max={16}
-            value={ring.guide.position}
-            aria-label="Glide"
-          />
-          <span>Glide</span>
-        </div>
-      )}
+  return ring.kind === "FIRE" ? (
+    <span className="ring-guide">
+      Bite {ring.guide.bite} · Glide {ring.guide.glide}
+    </span>
+  ) : (
+    <div className="ring-guide">
+      <span>Bite</span>
+      <meter min={0} max={16} value={ring.guide.position} aria-label="Glide" />
+      <span>Glide</span>
     </div>
   );
 }
@@ -339,9 +392,7 @@ export function Requests() {
 
 function RequestList({ data }: { data: Dashboard }) {
   const { guild } = useWorkspace();
-  const write = useWrite(guild, data.csrf);
   const resolve = useWrite(guild, data.csrf);
-  const [panel, setPanel] = useState(false);
   const settle =
     (request: (typeof data.requests)[number], outcome: string) => () => {
       void resolve
@@ -351,7 +402,12 @@ function RequestList({ data }: { data: Dashboard }) {
           userId: request.user_id,
           hollow: request.hollow_id,
         })
-        .catch(() => {});
+        .then(() =>
+          toast(
+            outcome === "resolved" ? "Request resolved." : "Request dismissed.",
+          ),
+        )
+        .catch((error: Error) => toast(error.message, "error"));
     };
   const settling = (request: (typeof data.requests)[number]) =>
     resolve.isPending &&
@@ -360,34 +416,7 @@ function RequestList({ data }: { data: Dashboard }) {
     (resolve.variables as { hollow?: string })?.hollow === request.hollow_id;
   return (
     <>
-      <PageHeading title="Hollow requests">
-        <Button
-          variant="primary"
-          onClick={() => {
-            write.reset();
-            setPanel(true);
-          }}
-        >
-          Post service panel
-        </Button>
-      </PageHeading>
-      {data.panels.map((post) => (
-        <Notice key={post.id} tone={post.last_error ? "error" : "success"}>
-          #
-          {data.channels.find((c) => c.id === post.channel_id)?.name ??
-            post.channel_id}{" "}
-          ·{" "}
-          {post.last_error ||
-            (!post.message_id
-              ? "Queued"
-              : post.pin === -1
-                ? "Posted. Pin failed."
-                : post.pin === 2
-                  ? "Posted and pinned."
-                  : "Posted")}
-        </Notice>
-      ))}
-      {resolve.error && <Notice tone="error">{resolve.error.message}</Notice>}
+      <PageHeading title="Hollow requests" />
       {data.requests.length > 0 && (
         <div className="actions">
           {data.hollows.map((ring) => {
@@ -396,7 +425,8 @@ function RequestList({ data }: { data: Dashboard }) {
             ).length;
             return count ? (
               <Badge key={ring.id}>
-                <HollowValue id={ring.id} catalog={data.hollows} /> · {count}
+                <HollowValue id={ring.id} catalog={data.hollows} /> · {count}{" "}
+                {count === 1 ? "request" : "requests"}
               </Badge>
             ) : null;
           })}
@@ -444,41 +474,6 @@ function RequestList({ data }: { data: Dashboard }) {
           }))}
         />
       </Panel>
-      {panel && (
-        <Modal
-          title="Post and pin service panel"
-          onClose={() => setPanel(false)}
-          busy={write.isPending}
-        >
-          <form
-            className="stack"
-            onSubmit={async (e) => {
-              const fields = formData(e);
-              try {
-                await write.mutateAsync({
-                  action: "panel",
-                  channelId: fields.get("channelId"),
-                });
-                setPanel(false);
-              } catch {}
-            }}
-          >
-            <Field label="Service channel">
-              <Options
-                options={data.channels}
-                name="channelId"
-                empty="Choose channel"
-                defaultValue={data.settings.announcementChannelId}
-                required
-              />
-            </Field>
-            {write.error && <Notice tone="error">{write.error.message}</Notice>}
-            <Button type="submit" variant="primary" disabled={write.isPending}>
-              Post and pin
-            </Button>
-          </form>
-        </Modal>
-      )}
     </>
   );
 }
@@ -492,30 +487,32 @@ export function Settings() {
 }
 
 const numbers = [
-  ["slotMinutes", "Minutes per slot", 1, 30],
-  ["maxSlots", "Maximum slots", 1, 20],
-  ["bookingCloseMinutes", "Booking closes (min)", 0, 1440],
-  ["cancellationCloseMinutes", "Cancellation closes (min)", 0, 1440],
-  ["announcementDaysBefore", "Post days before (0 = now)", 0, 60],
-  ["cyclesPerBlade", "Default passes per blade", 1, 20],
-  ["lowRingPercent", "Low ring life (%)", 0, 50],
+  ["slotMinutes", "Slot length", "min", 1, 30],
+  ["maxSlots", "Max slots", "", 1, 20],
+  ["bookingCloseMinutes", "Booking cutoff", "min", 0, 1440],
+  ["cancellationCloseMinutes", "Cancel cutoff", "min", 0, 1440],
+  ["announcementDaysBefore", "Post", "days before", 0, 60],
+  ["cyclesPerBlade", "Passes", "per blade", 1, 20],
+  ["lowRingPercent", "Low ring", "%", 0, 50],
 ] as const;
 
 function NumberField({
   name,
   label,
+  suffix,
   min,
   max,
   value,
 }: {
   name: string;
   label: string;
+  suffix?: string;
   min: number;
   max: number;
   value: number;
 }) {
   return (
-    <Field label={label}>
+    <Field label={label} suffix={suffix || undefined}>
       <input
         name={name}
         type="number"
@@ -529,56 +526,108 @@ function NumberField({
   );
 }
 
+const ZONES = new Set([
+  DEFAULT_TIMEZONE,
+  "UTC",
+  ...Intl.supportedValuesOf("timeZone"),
+]);
+
+function ZoneField({ defaultValue }: { defaultValue: string }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [value, setValue] = useState(defaultValue);
+  const [touched, setTouched] = useState(false);
+  const unknown = !ZONES.has(value.trim());
+  useEffect(() => {
+    input.current?.setCustomValidity(unknown ? "Unknown time zone." : "");
+  }, [unknown]);
+  return (
+    <Field
+      label="Time zone"
+      className="wide-field"
+      error={touched && unknown ? "Unknown time zone." : null}
+    >
+      <input
+        ref={input}
+        name="timeZone"
+        list="server-time-zones"
+        required
+        value={value}
+        onChange={(event) => setValue(event.target.value)}
+        onBlur={() => setTouched(true)}
+        autoComplete="off"
+        maxLength={64}
+      />
+    </Field>
+  );
+}
+
 function SettingsContent({ data }: { data: Dashboard }) {
   const { guild } = useWorkspace();
   const servers = useQuery(serversQuery());
   const save = useWrite(guild, data.csrf);
   const pool = useWrite(guild, data.csrf);
+  const panel = useWrite(guild, data.csrf);
   const [leavePool, setLeavePool] = useState<string>();
+  const [posting, setPosting] = useState(false);
   const members = data.equipment?.members ?? [];
   const sources = (servers.data?.servers ?? []).filter(
     (server) => server.id !== guild && server.manager !== false,
   );
   const source = sources.find((server) => members.includes(server.id));
   const numeric = (slice: (typeof numbers)[number][]) =>
-    slice.map(([name, label, min, max]) => (
+    slice.map(([name, label, suffix, min, max]) => (
       <NumberField
         key={name}
         name={name}
         label={label}
+        suffix={suffix}
         min={min}
         max={max}
         value={data.settings[name]}
       />
     ));
+  const admin = data.actor.admin;
   return (
     <>
-      <PageHeading title="Settings" />
-      <form
-        className="stack"
+      <PageHeading title="Settings">
+        <Button
+          type="submit"
+          form="settings-form"
+          variant="primary"
+          disabled={!admin || save.isPending}
+        >
+          Save settings
+        </Button>
+      </PageHeading>
+      {!admin && <Notice>Server managers can change settings.</Notice>}
+      <Form
+        id="settings-form"
         onSubmit={(e) => {
           const form = formData(e);
           const values = Object.fromEntries(form);
           const integers = Object.fromEntries(
             numbers.map(([name]) => [name, Number(form.get(name))]),
           );
-          save.mutate({
-            action: "settings",
-            settings: { ...values, ...integers },
-          });
+          save.mutate(
+            {
+              action: "settings",
+              settings: { ...values, ...integers },
+            },
+            {
+              onSuccess: () => toast("Settings saved."),
+              onError: (error) => toast(error.message, "error"),
+            },
+          );
         }}
       >
-        <fieldset
-          disabled={!data.actor.admin || save.isPending}
-          className="panel-grid"
-        >
+        <fieldset disabled={!admin || save.isPending} className="panel-grid">
           <Panel title="Access">
-            <div className="form-grid">
+            <div className="form-grid form-grid--roles">
               {[
-                ["organizerRoleId", "Organizer role", "Every member"],
-                ["operatorRoleId", "Operator role", "Server managers"],
-                ["priorityRoleId", "Default priority role", "None"],
-                ["bookingRoleId", "Who can reserve", "Every member"],
+                ["organizerRoleId", "Organizer", "Every member"],
+                ["operatorRoleId", "Operator", "Server managers"],
+                ["priorityRoleId", "Priority", "None"],
+                ["bookingRoleId", "Reserve", "Every member"],
               ].map(([name, label, empty]) => (
                 <Field key={name} label={label ?? ""}>
                   <Options
@@ -596,24 +645,11 @@ function SettingsContent({ data }: { data: Dashboard }) {
           <Panel title="Bookings">
             <div className="form-grid">
               {numeric(numbers.slice(0, 4))}
-              <Field label="Time zone" className="wide-field">
-                <input
-                  name="timeZone"
-                  list="server-time-zones"
-                  required
-                  defaultValue={data.settings.timeZone ?? DEFAULT_TIMEZONE}
-                  autoComplete="off"
-                  maxLength={64}
-                />
-              </Field>
+              <ZoneField
+                defaultValue={data.settings.timeZone ?? DEFAULT_TIMEZONE}
+              />
               <datalist id="server-time-zones">
-                {[
-                  ...new Set([
-                    DEFAULT_TIMEZONE,
-                    "UTC",
-                    ...Intl.supportedValuesOf("timeZone"),
-                  ]),
-                ].map((zone) => (
+                {[...ZONES].map((zone) => (
                   <option value={zone} key={zone} />
                 ))}
               </datalist>
@@ -621,7 +657,7 @@ function SettingsContent({ data }: { data: Dashboard }) {
           </Panel>
           <Panel title="Announcements">
             <div className="form-grid">
-              <Field label="Default channel">
+              <Field label="Channel">
                 <Options
                   options={data.channels}
                   name="announcementChannelId"
@@ -635,110 +671,192 @@ function SettingsContent({ data }: { data: Dashboard }) {
           <Panel title="Ring defaults">
             <div className="form-grid">{numeric(numbers.slice(5))}</div>
           </Panel>
-          <div className="actions">
-            <Button type="submit" variant="primary">
-              Save settings
-            </Button>
-          </div>
         </fieldset>
-        {!data.actor.admin && (
-          <Notice>Server managers can change settings.</Notice>
-        )}
-        {save.error && <Notice tone="error">{save.error.message}</Notice>}
-        {save.isSuccess && <Notice tone="success">Settings saved.</Notice>}
-      </form>
-      <Panel
-        title="Equipment pool"
-        actions={
-          <Badge>
-            {members.length > 1
-              ? `Shared · ${members.length} servers`
-              : "Own equipment"}
-          </Badge>
-        }
-      >
-        {data.equipment.exclusive ? (
-          <span>Sharing permanently disabled.</span>
-        ) : (
-          <form
-            className="inline-form"
-            key={data.equipment?.epoch}
-            onSubmit={(e) => {
-              const fields = formData(e);
-              if (
-                fields.get("sourceGuildId") === "own" &&
-                data.equipment.shared
-              ) {
-                setLeavePool(data.equipment.id);
-                return;
-              }
-              pool.mutate({
+      </Form>
+      <div className="panel-grid">
+        <Panel
+          title="Equipment pool"
+          actions={
+            <Badge>
+              {data.equipment.exclusive
+                ? "Own equipment · permanent"
+                : members.length > 1
+                  ? `Shared · ${members.length} servers`
+                  : "Own equipment"}
+            </Badge>
+          }
+        >
+          {!data.equipment.exclusive && (
+            <Form
+              className="inline-form"
+              key={data.equipment?.epoch}
+              onSubmit={(e) => {
+                const fields = formData(e);
+                if (
+                  fields.get("sourceGuildId") === "own" &&
+                  data.equipment.shared
+                ) {
+                  setLeavePool(data.equipment.id);
+                  return;
+                }
+                pool.mutate(
+                  {
+                    action: "equipment-pool",
+                    sourceGuildId: fields.get("sourceGuildId"),
+                  },
+                  { onSuccess: () => toast("Equipment pool saved.") },
+                );
+              }}
+            >
+              <Field label="Equipment">
+                <Options
+                  disabled={!admin || pool.isPending}
+                  options={[
+                    { id: "own", name: "Own equipment" },
+                    ...sources.map((server) => ({
+                      id: server.id,
+                      name: server.name,
+                    })),
+                  ]}
+                  name="sourceGuildId"
+                  empty="Choose equipment"
+                  defaultValue={source?.id ?? (members.length > 1 ? "" : "own")}
+                  required
+                />
+              </Field>
+              <Button type="submit" disabled={!admin || pool.isPending}>
+                Save pool
+              </Button>
+            </Form>
+          )}
+          {!leavePool && pool.error && (
+            <Notice tone="error">{pool.error.message}</Notice>
+          )}
+        </Panel>
+        <Panel
+          title="Service panel"
+          actions={
+            <Button
+              variant="primary"
+              onClick={() => {
+                panel.reset();
+                setPosting(true);
+              }}
+            >
+              Post service panel
+            </Button>
+          }
+        >
+          {data.panels.length > 0 && (
+            <div className="record-list">
+              {data.panels.map((post) => (
+                <div className="record" key={post.id}>
+                  <span className="record-label">
+                    <strong>
+                      #
+                      {data.channels.find((c) => c.id === post.channel_id)
+                        ?.name ?? post.channel_id}
+                    </strong>
+                    {post.last_error && <span>{post.last_error}</span>}
+                  </span>
+                  <Badge
+                    tone={
+                      post.last_error
+                        ? "error"
+                        : !post.message_id
+                          ? "neutral"
+                          : post.pin === -1
+                            ? "warning"
+                            : "success"
+                    }
+                  >
+                    {post.last_error
+                      ? "Failed"
+                      : !post.message_id
+                        ? "Queued"
+                        : post.pin === -1
+                          ? "Pin failed"
+                          : post.pin === 2
+                            ? "Pinned"
+                            : "Posted"}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          )}
+        </Panel>
+      </div>
+      {leavePool && (
+        <ConfirmDialog
+          title="Permanently leave shared equipment?"
+          tone="danger"
+          confirm="Leave permanently"
+          busy={pool.isPending}
+          error={pool.error}
+          onClose={() => setLeavePool(undefined)}
+          onConfirm={() =>
+            pool.mutate(
+              {
                 action: "equipment-pool",
-                sourceGuildId: fields.get("sourceGuildId"),
-              });
+                sourceGuildId: "own",
+                confirmLeavePool: leavePool,
+              },
+              {
+                onSuccess: () => {
+                  setLeavePool(undefined);
+                  toast("Sharing permanently disabled.");
+                },
+              },
+            )
+          }
+        >
+          <p>Leaving cannot be undone.</p>
+        </ConfirmDialog>
+      )}
+      {posting && (
+        <Modal
+          title="Post service panel"
+          onClose={() => setPosting(false)}
+          busy={panel.isPending}
+          footer={
+            <Button
+              type="submit"
+              form="panel-form"
+              variant="primary"
+              disabled={panel.isPending}
+            >
+              Post and pin
+            </Button>
+          }
+        >
+          <Form
+            id="panel-form"
+            className="stack"
+            onSubmit={async (e) => {
+              const fields = formData(e);
+              try {
+                await panel.mutateAsync({
+                  action: "panel",
+                  channelId: fields.get("channelId"),
+                });
+                setPosting(false);
+                toast("Service panel queued.");
+              } catch {}
             }}
           >
-            <Field label="Equipment">
+            <Field label="Channel">
               <Options
-                disabled={!data.actor.admin || pool.isPending}
-                options={[
-                  { id: "own", name: "Own equipment" },
-                  ...sources.map((server) => ({
-                    id: server.id,
-                    name: `Share with ${server.name}`,
-                  })),
-                ]}
-                name="sourceGuildId"
-                empty="Choose equipment"
-                defaultValue={source?.id ?? (members.length > 1 ? "" : "own")}
+                options={data.channels}
+                name="channelId"
+                empty="Choose channel"
+                defaultValue={data.settings.announcementChannelId}
                 required
               />
             </Field>
-            <Button
-              type="submit"
-              disabled={!data.actor.admin || pool.isPending}
-            >
-              Save equipment pool
-            </Button>
-          </form>
-        )}
-        {leavePool && (
-          <Modal
-            title="Permanently leave shared equipment?"
-            busy={pool.isPending}
-            onClose={() => setLeavePool(undefined)}
-          >
-            <p>
-              This server will use its own rings. It cannot share equipment
-              again. The shared pool keeps its ring counts and history.
-            </p>
-            {pool.error && <Notice tone="error">{pool.error.message}</Notice>}
-            <div className="actions">
-              <Button onClick={() => setLeavePool(undefined)}>Cancel</Button>
-              <Button
-                variant="danger"
-                disabled={pool.isPending}
-                onClick={() =>
-                  pool.mutate(
-                    {
-                      action: "equipment-pool",
-                      sourceGuildId: "own",
-                      confirmLeavePool: leavePool,
-                    },
-                    { onSuccess: () => setLeavePool(undefined) },
-                  )
-                }
-              >
-                Leave permanently
-              </Button>
-            </div>
-          </Modal>
-        )}
-        {pool.error && <Notice tone="error">{pool.error.message}</Notice>}
-        {pool.isSuccess && (
-          <Notice tone="success">Equipment pool saved.</Notice>
-        )}
-      </Panel>
+            {panel.error && <Notice tone="error">{panel.error.message}</Notice>}
+          </Form>
+        </Modal>
+      )}
     </>
   );
 }

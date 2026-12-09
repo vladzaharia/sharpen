@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Download, Plus, Printer, Search } from "lucide-react";
 import { type FormEvent, useState } from "react";
@@ -26,8 +26,11 @@ import { imageData } from "./teams";
 import {
   Badge,
   Button,
+  ConfirmDialog,
   Empty,
+  Failure,
   Field,
+  Form,
   formData,
   Modal,
   Notice,
@@ -35,7 +38,7 @@ import {
   PageHeading,
   Panel,
   Pending,
-  when,
+  toast,
 } from "./ui";
 import { useWrite } from "./use-write";
 import { scopedSearch, useWorkspace } from "./workspace";
@@ -47,6 +50,16 @@ type Sticker = {
   width: number;
   height: number;
 };
+function batchDate(ms: number, timeZone?: string) {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(ms);
+}
+
 function usePrint() {
   const [stickers, setStickers] = useState<Sticker[]>([]);
   const [printing, setPrinting] = useState(false);
@@ -135,7 +148,6 @@ function LabelList({
   const write = useWrite(guild, data.csrf, true);
   const sheet = usePrint();
   const [creating, setCreating] = useState(false);
-  const [notice, setNotice] = useState("");
   const offset = Number(search.offset) || 0;
   const batch = search.batch;
   const batchLabels = batch
@@ -173,7 +185,7 @@ function LabelList({
         search: scopedSearch(search, guild, { batch: result.batchId }),
       });
       setCreating(false);
-      setNotice("Label batch created.");
+      toast("Label batch created.");
     } catch {}
   }
   async function printBatch() {
@@ -207,7 +219,6 @@ function LabelList({
           <Plus size={17} aria-hidden /> Create batch
         </Button>
       </PageHeading>
-      {notice && <Notice tone="success">{notice}</Notice>}
       {sheet.error && <Notice tone="error">{sheet.error}</Notice>}
       {initialPlayer && (
         <Panel>
@@ -216,12 +227,12 @@ function LabelList({
       )}
       <Panel>
         <search>
-          <form
+          <Form
             className="label-filters"
             key={JSON.stringify([search.q, search.state, batch])}
             onSubmit={filter}
           >
-            <Field label="Find labels">
+            <Field label="Find">
               <input
                 type="search"
                 name="q"
@@ -247,7 +258,7 @@ function LabelList({
                 empty="All batches"
                 options={data.batches.map((value) => ({
                   id: value.batch_id,
-                  name: `${when(value.created_at / 1000, data.timeZone)} · ${value.count}`,
+                  name: `${value.count} · ${batchDate(value.created_at, data.timeZone)}`,
                 }))}
                 defaultValue={batch || ""}
               />
@@ -255,11 +266,41 @@ function LabelList({
             <Button type="submit">
               <Search size={16} aria-hidden /> Find
             </Button>
-          </form>
+          </Form>
         </search>
       </Panel>
       <Panel title="Label inventory">
-        {!data.labels.length && <Empty>No matching labels.</Empty>}
+        {!data.labels.length && (
+          <Empty
+            action={
+              search.q || search.state || batch ? (
+                <Link
+                  className="button button--secondary"
+                  to="/labels"
+                  search={labelSearch({
+                    q: undefined,
+                    state: undefined,
+                    batch: undefined,
+                    offset: undefined,
+                  })}
+                >
+                  Clear filters
+                </Link>
+              ) : (
+                <Button
+                  onClick={() => {
+                    write.reset();
+                    setCreating(true);
+                  }}
+                >
+                  <Plus size={17} aria-hidden /> Create batch
+                </Button>
+              )
+            }
+          >
+            No matching labels.
+          </Empty>
+        )}
         <ul className="label-inventory">
           {data.labels.map((label) => (
             <li key={label.code}>
@@ -327,9 +368,23 @@ function LabelList({
           title="Create label batch"
           onClose={() => setCreating(false)}
           busy={write.isPending}
+          footer={
+            <Button
+              type="submit"
+              form="batch-form"
+              variant="primary"
+              disabled={write.isPending}
+            >
+              Create batch
+            </Button>
+          }
         >
-          <form className="stack" onSubmit={(e) => void createBatch(e)}>
-            <Field label="New labels">
+          <Form
+            id="batch-form"
+            className="stack"
+            onSubmit={(e) => void createBatch(e)}
+          >
+            <Field label="Labels">
               <input
                 type="number"
                 name="count"
@@ -340,10 +395,7 @@ function LabelList({
               />
             </Field>
             {write.error && <Notice tone="error">{write.error.message}</Notice>}
-            <Button type="submit" variant="primary" disabled={write.isPending}>
-              Create batch
-            </Button>
-          </form>
+          </Form>
         </Modal>
       )}
       {code && (
@@ -377,16 +429,22 @@ function LabelWorkspace({
   onClose: () => void;
 }) {
   const label = useQuery(labelQuery(guild, code));
+  if (label.data)
+    return (
+      <LabelEditor
+        data={label.data}
+        initialPlayer={initialPlayer}
+        onClose={onClose}
+      />
+    );
   return (
-    <QueryContent query={label}>
-      {(data) => (
-        <LabelEditor
-          data={data}
-          initialPlayer={initialPlayer}
-          onClose={onClose}
-        />
+    <Modal title={`Label ${code}`} onClose={onClose}>
+      {label.isError ? (
+        <Failure error={label.error} retry={() => void label.refetch()} />
+      ) : (
+        <Pending />
       )}
-    </QueryContent>
+    </Modal>
   );
 }
 
@@ -401,10 +459,10 @@ function LabelEditor({
 }) {
   const { guildId, csrf, label, profile } = data;
   const [player, setPlayer] = useState(profile || initialPlayer);
-  const [status, setStatus] = useState("");
   const [variant, setVariant] = useState<LabelVariant>("compact");
   const [size, setSize] = useState<LabelHeight>(1.25);
-  const [copies, setCopies] = useState(1);
+  const [copies, setCopies] = useState("1");
+  const [copiesError, setCopiesError] = useState("");
   const [revoke, setRevoke] = useState(false);
   const write = useWrite(guildId, csrf, true);
   const sheet = usePrint();
@@ -431,7 +489,9 @@ function LabelEditor({
     ],
     queryFn: async ({ signal }) =>
       imageData(await (await request(url(), { signal })).blob()),
+    placeholderData: keepPreviousData,
   });
+  const current = preview.data && !preview.isPlaceholderData;
   async function assign(event: FormEvent<HTMLFormElement>) {
     const fields = formData(event);
     try {
@@ -442,17 +502,21 @@ function LabelEditor({
         label: fields.get("label"),
         expectedProfileId: label.profile_id,
       });
-      setStatus(player ? "Label assigned." : "Label unassigned.");
+      toast(player ? "Label assigned." : "Label saved.");
     } catch {}
   }
   async function printOne() {
+    const count = Number(copies);
+    if (!Number.isInteger(count) || count < 1 || count > 20) {
+      setCopiesError("Choose 1 to 20.");
+      return;
+    }
+    setCopiesError("");
     await sheet.print(async () => {
-      if (!Number.isInteger(copies) || copies < 1 || copies > 20)
-        throw new Error("Choose 1–20 copies.");
       const source = preview.data;
       if (!source) throw new Error("Wait for the label preview.");
       const [width, height] = labelSize(active, size);
-      return Array.from({ length: copies }, () => ({
+      return Array.from({ length: count }, () => ({
         key: crypto.randomUUID(),
         code: label.code,
         source,
@@ -476,54 +540,103 @@ function LabelEditor({
       );
     }
   }
+  if (revoke)
+    return (
+      <ConfirmDialog
+        title="Revoke label code?"
+        tone="danger"
+        confirm="Revoke code"
+        busy={write.isPending}
+        error={write.error}
+        onClose={() => {
+          write.reset();
+          setRevoke(false);
+        }}
+        onConfirm={async () => {
+          try {
+            await write.mutateAsync({
+              action: "label-revoke",
+              code: label.code,
+            });
+            toast("Label revoked.");
+            onClose();
+          } catch {}
+        }}
+      >
+        <code className="label-code">{label.code}</code>
+      </ConfirmDialog>
+    );
   return (
     <Modal
       title={`Label ${label.code}`}
       onClose={onClose}
       busy={write.isPending || sheet.printing}
       wide
+      footer={
+        <>
+          <Button
+            variant="danger"
+            disabled={write.isPending}
+            onClick={() => {
+              write.reset();
+              setRevoke(true);
+            }}
+          >
+            Revoke code
+          </Button>
+          <Button disabled={!current} onClick={() => void downloadOne()}>
+            <Download size={16} aria-hidden /> Download SVG
+          </Button>
+          <Button
+            variant="primary"
+            disabled={!current || sheet.printing}
+            onClick={() => void printOne()}
+          >
+            <Printer size={16} aria-hidden /> Print label
+          </Button>
+        </>
+      }
     >
       <div className="stack">
-        {status && <Notice tone="success">{status}</Notice>}
-        {!player && <PlayerPicker guild={guildId} onPick={setPlayer} />}
-        <form className="stack" onSubmit={(e) => void assign(e)}>
+        <div className="field">
+          <span className="field-label">Player</span>
           {player ? (
             <div className="record">
               <Identity profile={player} />
               <Button onClick={() => setPlayer(undefined)}>Clear</Button>
             </div>
           ) : (
-            <Empty>Unassigned</Empty>
+            <PlayerPicker guild={guildId} title="Player" onPick={setPlayer} />
           )}
-          <div className="inline-form">
-            <Field label="Skate">
-              <input
-                name="label"
-                defaultValue={label.label}
-                maxLength={40}
-                required
-              />
-            </Field>
-            <Button type="submit" disabled={write.isPending}>
-              {player ? "Assign label" : "Save unassigned"}
-            </Button>
-          </div>
-          {write.error && <Notice tone="error">{write.error.message}</Notice>}
-        </form>
-        <div className="label-preview">
-          {preview.isPending && <Pending />}
+        </div>
+        <Form className="inline-form" onSubmit={(e) => void assign(e)}>
+          <Field label="Name">
+            <input
+              name="label"
+              defaultValue={label.label}
+              maxLength={40}
+              required
+            />
+          </Field>
+          <Button type="submit" disabled={write.isPending}>
+            Save
+          </Button>
+        </Form>
+        {write.error && <Notice tone="error">{write.error.message}</Notice>}
+        <div className="label-preview" aria-busy={preview.isFetching}>
           {preview.data && (
             <img
               src={preview.data}
               alt="Skate label preview"
-              width={active === "compact" ? "250" : "420"}
+              data-stale={preview.isPlaceholderData || undefined}
             />
           )}
+          {!preview.data && preview.isPending && <Pending />}
           {preview.error && (
             <Notice tone="error">{preview.error.message}</Notice>
           )}
         </div>
-        <div className="form-grid">
+        <div className="form-grid form-grid--top">
           <Field label="Design">
             <select
               value={active}
@@ -543,7 +656,7 @@ function LabelEditor({
               </option>
             </select>
           </Field>
-          <Field label="Label height">
+          <Field label="Height">
             <select
               value={size}
               onChange={(e) => setSize(Number(e.target.value) as LabelHeight)}
@@ -553,67 +666,23 @@ function LabelEditor({
               <option value="1.5">1½″</option>
             </select>
           </Field>
-          <Field label="Copies">
+          <Field label="Copies" error={copiesError}>
             <input
               type="number"
               min="1"
               max="20"
               value={copies}
-              onChange={(e) => setCopies(Number(e.target.value))}
+              onChange={(e) => {
+                setCopies(e.target.value);
+                setCopiesError("");
+              }}
             />
           </Field>
         </div>
         {(downloadError || sheet.error) && (
           <Notice tone="error">{downloadError || sheet.error}</Notice>
         )}
-        <div className="actions">
-          <Button
-            variant="primary"
-            disabled={!preview.data || sheet.printing}
-            onClick={() => void printOne()}
-          >
-            <Printer size={16} aria-hidden /> Print label
-          </Button>
-          <Button disabled={!preview.data} onClick={() => void downloadOne()}>
-            <Download size={16} aria-hidden /> Download SVG
-          </Button>
-          <Button
-            variant="danger"
-            disabled={write.isPending}
-            onClick={() => {
-              write.reset();
-              setRevoke(true);
-            }}
-          >
-            Revoke code
-          </Button>
-        </div>
       </div>
-      {revoke && (
-        <Modal
-          title="Revoke label code?"
-          onClose={() => setRevoke(false)}
-          busy={write.isPending}
-        >
-          <code>{label.code}</code>
-          {write.error && <Notice tone="error">{write.error.message}</Notice>}
-          <Button
-            variant="danger"
-            disabled={write.isPending}
-            onClick={async () => {
-              try {
-                await write.mutateAsync({
-                  action: "label-revoke",
-                  code: label.code,
-                });
-                onClose();
-              } catch {}
-            }}
-          >
-            Revoke code
-          </Button>
-        </Modal>
-      )}
       {sheet.sheet}
     </Modal>
   );

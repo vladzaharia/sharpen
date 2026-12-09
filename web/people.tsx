@@ -24,6 +24,7 @@ import {
   Options,
   PageHeading,
   Panel,
+  toast,
   when,
 } from "./ui";
 import { useWrite } from "./use-write";
@@ -57,6 +58,17 @@ function PeopleList({
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
   const write = useWrite(guild, data.csrf, true);
+  const synced = data.sync?.completedAt
+    ? `Synced ${when(data.sync.completedAt / 1000, data.timeZone)}`
+    : undefined;
+  const sync = () =>
+    write.mutate(
+      { action: "sync-members" },
+      {
+        onSuccess: () => toast("Member sync queued."),
+        onError: (error) => toast(error.message, "error"),
+      },
+    );
   const nextSearch = (query: string, next = 0) =>
     scopedSearch(search, guild, {
       q: query || undefined,
@@ -68,7 +80,8 @@ function PeopleList({
       actions={
         <Button
           disabled={write.isPending}
-          onClick={() => write.mutate({ action: "sync-members" })}
+          title={synced}
+          onClick={() => sync()}
         >
           <RotateCw size={16} aria-hidden /> Sync members
         </Button>
@@ -97,17 +110,28 @@ function PeopleList({
             </Button>
           </form>
         </search>
-        {write.error && <Notice tone="error">{write.error.message}</Notice>}
-        {write.isSuccess ? (
-          <Notice tone="success">Member sync queued.</Notice>
-        ) : data.sync?.error ? (
-          <Notice tone="warning">{data.sync.error}</Notice>
-        ) : data.sync?.completedAt ? (
-          <span className="muted">
-            Synced {when(data.sync.completedAt / 1000, data.timeZone)}
-          </span>
-        ) : null}
-        {data.profiles.length === 0 && <Empty>No matching players.</Empty>}
+        {data.sync?.error && <Notice tone="warning">{data.sync.error}</Notice>}
+        {data.profiles.length === 0 && (
+          <Empty
+            action={
+              q ? (
+                <Link
+                  className="button button--secondary"
+                  to="/profiles"
+                  search={nextSearch("")}
+                >
+                  Clear search
+                </Link>
+              ) : (
+                <Button disabled={write.isPending} onClick={() => sync()}>
+                  <RotateCw size={16} aria-hidden /> Sync members
+                </Button>
+              )
+            }
+          >
+            {q ? "No matching players." : "No players yet."}
+          </Empty>
+        )}
         <div className="record-list">
           {data.profiles.map((profile) => (
             <Link
