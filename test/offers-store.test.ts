@@ -1068,6 +1068,8 @@ describe("offer messages", () => {
     );
     expect(declined).toContain("## In");
     expect(declined).not.toContain("no-thanks");
+    // A message update never carries the ephemeral flag (64).
+    expect(declined).toContain('"flags":32768');
     const ended = json(
       await workshop().handle(
         serverPress(player, `tm:offer:${s.sessionId}:no-thanks`, 3, {}, card),

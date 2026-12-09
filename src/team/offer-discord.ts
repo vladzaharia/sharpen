@@ -191,7 +191,7 @@ export function noThanks(context: TeamContext) {
     return {
       type: 7,
       data: {
-        flags: (i.message?.flags ?? 0) | COMPONENTS_V2,
+        flags: ((i.message?.flags ?? 0) & ~64) | COMPONENTS_V2,
         components: swapOffer(
           i.message?.components ?? [],
           sql,

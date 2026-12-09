@@ -3997,7 +3997,7 @@ export class Workshop extends DurableObject<Env> {
     if (!components || !hasOffer(components, sessionId)) return message;
     return {
       ...message,
-      flags: message.flags ?? i.message?.flags,
+      flags: (message.flags ?? i.message?.flags ?? 0) & ~64,
       components: swapOffer(
         components,
         this.ctx.storage.sql,
@@ -4042,7 +4042,7 @@ export class Workshop extends DurableObject<Env> {
           return {
             type: 7,
             data: {
-              flags: (i.message?.flags ?? 0) | COMPONENTS_V2,
+              flags: ((i.message?.flags ?? 0) & ~64) | COMPONENTS_V2,
               components: cancelledInDm(
                 i.message?.components ?? [],
                 sql,
@@ -4263,7 +4263,7 @@ export class Workshop extends DurableObject<Env> {
         actor.id,
       );
     return {
-      flags: (i.message?.flags ?? 0) | COMPONENTS_V2,
+      flags: ((i.message?.flags ?? 0) & ~64) | COMPONENTS_V2,
       components: swapOffer(components, sql, sessionId, actor.id, "full", dm),
     } as Message;
   }
