@@ -1,0 +1,189 @@
+import type { Core, Post, PostKind } from "../core/module";
+import type { AllowedMentions } from "../protocol";
+import { DEFAULT_TIMEZONE } from "../zones";
+import { type CardGame, cardMessage } from "./card";
+import { gameSettings } from "./settings";
+import { quietAdjust } from "./timing";
+
+const DAY = 24 * 60 * 60;
+/** A card is planned this long before it opens, like `session_series` (design 8.4). */
+const HORIZON = 2 * DAY;
+/** The latest a card may wait for quiet hours to end: an hour before the game. */
+const LATEST_BEFORE = 60 * 60;
+const TEAM_KEY = "team";
+const KIND = "game-card";
+
+export const cardPostId = (gameId: string) => `game:${gameId}:card`;
+
+type Settings = {
+  timeZone?: string;
+  team?: { state?: string; quietStart?: string; quietEnd?: string };
+};
+const settingsOf = (core: Core) => core.storage.kv.get<Settings>("settings");
+
+type Candidate = {
+  id: string;
+  team_id: string;
+  channel_id: string | null;
+  starts_at: number;
+  /** The end of the team's previous game, when it has one. */
+  previous_end: number | null;
+  planned: number;
+};
+
+/**
+ * Games that meet design 7.3 apart from the team switch and the channel: the season
+ * started or the game is manual, it is scheduled or postponed, not archived, without
+ * a time issue, and its team is not archived. Games already started are not candidates.
+ */
+function candidates(core: Core, now: number): Candidate[] {
+  return core.storage.sql
+    .exec<Candidate>(
+      `SELECT g.id, g.team_id, g.starts_at,
+         CASE WHEN t.channel_id IS NOT NULL AND t.channel_confirmed_at IS NOT NULL AND t.channel_conflict IS NULL THEN t.channel_id END AS channel_id,
+         (SELECT MAX(p.ends_at) FROM games p WHERE p.team_id = g.team_id AND p.starts_at < g.starts_at AND p.status <> 'cancelled') AS previous_end,
+         EXISTS (SELECT 1 FROM posts WHERE posts.id = 'game:' || g.id || ':card') AS planned
+       FROM games g JOIN teams t ON t.id = g.team_id
+       WHERE g.status IN ('scheduled', 'postponed') AND g.archived_at IS NULL AND g.time_issue IS NULL
+         AND g.starts_at > ? AND t.archived_at IS NULL
+         AND (g.season_ref IS NULL OR EXISTS (
+           SELECT 1 FROM league_seasons s
+           WHERE s.provider = g.provider AND s.league_ref = g.league_ref AND s.season_ref = g.season_ref AND s.started_at IS NOT NULL))`,
+      now,
+    )
+    .toArray();
+}
+
+/** When the card opens: open_days before the game, but not before the team's previous game ended (8.4). */
+function openAt(core: Core, game: Candidate): number {
+  const days = gameSettings(core.storage.sql, game.team_id).open_days;
+  return Math.max(game.starts_at - days * DAY, game.previous_end ?? 0);
+}
+
+/**
+ * Creates the card post of every eligible game whose open time is within two
+ * days (design 7.3, 8.4). Safe to run again: a game with a post row is skipped,
+ * and a row that was retired before it posted comes back only when nothing
+ * failed. `now` is epoch seconds. Returns the number of rows created.
+ */
+export function planGamePosts(core: Core, now: number): number {
+  const settings = settingsOf(core);
+  if (settings?.team?.state !== "on") return 0;
+  const zone = settings.timeZone ?? DEFAULT_TIMEZONE;
+  const quietStart = settings.team.quietStart ?? "22:00";
+  const quietEnd = settings.team.quietEnd ?? "08:00";
+  let created = 0;
+  for (const game of candidates(core, now)) {
+    if (!game.channel_id) continue;
+    const opens = openAt(core, game);
+    if (opens - now > HORIZON) continue;
+    if (game.planned) {
+      core.storage.sql.exec(
+        "UPDATE posts SET active = 1, revision = revision + 1 WHERE id = ? AND active = 0 AND message_id IS NULL AND last_error IS NULL",
+        cardPostId(game.id),
+      );
+      continue;
+    }
+    const at = Math.max(
+      quietAdjust(
+        Math.max(opens, now),
+        game.starts_at - LATEST_BEFORE,
+        zone,
+        quietStart,
+        quietEnd,
+      ),
+      now,
+    );
+    core.storage.sql.exec(
+      "INSERT OR IGNORE INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module, subject) VALUES (?, ?, ?, ?, ?, 0, ?, ?)",
+      cardPostId(game.id),
+      KIND,
+      game.channel_id,
+      game.starts_at * 1000,
+      at * 1000,
+      TEAM_KEY,
+      game.id,
+    );
+    created++;
+  }
+  return created;
+}
+
+/** Epoch ms of the next planning: when the earliest unplanned card comes within the horizon; none when teams are not on. */
+export function nextPlanning(core: Core, now: number): number[] {
+  if (settingsOf(core)?.team?.state !== "on") return [];
+  let next = Infinity;
+  for (const game of candidates(core, now)) {
+    if (game.planned || !game.channel_id) continue;
+    next = Math.min(next, openAt(core, game) - HORIZON);
+  }
+  return Number.isFinite(next) ? [next * 1000] : [];
+}
+
+export type TurnOnCounts = {
+  games: number;
+  teams: number;
+  posts: number;
+  channels: number;
+  /** Posts whose open time has already passed. */
+  now: number;
+};
+
+/** What Turn on teams will start (design 7.2, step 5), counted from the planner's own rules. */
+export function turnOnCounts(core: Core, now: number): TurnOnCounts {
+  const all = candidates(core, now);
+  const teams = new Set(all.map((game) => game.team_id));
+  const posting = all.filter((game) => game.channel_id);
+  return {
+    games: all.length,
+    teams: teams.size,
+    posts: posting.length,
+    channels: new Set(posting.map((game) => game.channel_id)).size,
+    now: posting.filter((game) => openAt(core, game) <= now).length,
+  };
+}
+
+const gameOf = (core: Core, post: Post): CardGame | undefined =>
+  core.storage.sql
+    .exec<CardGame>(
+      "SELECT games.*, teams.name AS team_name, teams.logo_emoji_id, teams.logo_emoji_name FROM games JOIN teams ON teams.id = games.team_id WHERE games.id = ?",
+      post.id.split(":")[1] ?? "",
+    )
+    .toArray()[0];
+
+const live = (game: CardGame) =>
+  game.status === "scheduled" || game.status === "postponed";
+
+/** The Who's in card (design 8.5): one message per game, edited in place by every answer. */
+export const gameCard: PostKind = {
+  render(core, post) {
+    const game = gameOf(core, post);
+    // Cancelled and moved cards belong to the game-change package.
+    if (!game || !live(game)) return null;
+    return cardMessage(core, game, Date.now() / 1000);
+  },
+  phase(core, post) {
+    const game = gameOf(core, post);
+    return game && Date.now() / 1000 >= game.starts_at ? "closed" : "open";
+  },
+  edges(core, post) {
+    const game = gameOf(core, post);
+    return game && game.starts_at * 1000 > Date.now()
+      ? [game.starts_at * 1000]
+      : [];
+  },
+  mentions(core, post): AllowedMentions {
+    const game = gameOf(core, post);
+    const roles =
+      game && gameSettings(core.storage.sql, game.team_id).ping_role
+        ? core.storage.sql
+            .exec<{ role_id: string }>(
+              "SELECT role_id FROM team_roles WHERE team_id = ?",
+              game.team_id,
+            )
+            .toArray()
+            .map((row) => row.role_id)
+        : [];
+    return roles.length ? { parse: [], roles } : { parse: [] };
+  },
+};

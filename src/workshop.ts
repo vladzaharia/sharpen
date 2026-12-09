@@ -163,6 +163,7 @@ import type { FeedResponse } from "./team/league/provider";
 import { teamMessages } from "./team/messages";
 import { teamPage, writeRank } from "./team/page";
 import { personOf, readRanking, saveRanking } from "./team/positions";
+import { turnOnCounts } from "./team/posts";
 import { effectiveRank } from "./team/ranks";
 import { applyRuleAction, isRuleAction } from "./team/rules/actions";
 import { rulesView } from "./team/rules/api";
@@ -5397,11 +5398,18 @@ export class Workshop extends DurableObject<Env> {
         )
         .map((row) => row.team_id),
     ).size;
+    const broken = teamBroken({ storage: this.ctx.storage });
     return {
       state: this.settings().team.state,
-      broken: teamBroken({ storage: this.ctx.storage }),
+      broken,
       teams: counts?.teams ?? 0,
       withRole,
+      counts: broken
+        ? { games: 0, teams: 0, posts: 0, channels: 0, now: 0 }
+        : turnOnCounts(
+            { storage: this.ctx.storage },
+            Math.floor(Date.now() / 1000),
+          ),
       noChannel: this.ctx.storage.sql
         .exec<{ name: string }>(
           "SELECT name FROM teams WHERE archived_at IS NULL AND channel_id IS NULL AND id IN (SELECT team_id FROM team_roles) ORDER BY name",

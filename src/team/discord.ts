@@ -8,6 +8,7 @@ import { InputError } from "../errors";
 import type { Interaction, MessageRows } from "../protocol";
 import type { Actor } from "../settings";
 import { DM_ID, dmRows } from "./dm";
+import { GAME_HANDLERS, nextGame } from "./game-discord";
 import {
   dmRanks,
   dmRanksSubmit,
@@ -44,6 +45,11 @@ export type TeamContext = {
 export type TeamHandler = (context: TeamContext) => object;
 /** Server scope handlers; T38c registers `offer`, the game, alert and rules packages theirs. */
 export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
+  game: (context) => {
+    const handler = GAME_HANDLERS[context.target.action ?? ""];
+    if (!handler) throw unknownControl();
+    return handler(context);
+  },
   rules: (context) => {
     if (context.target.action !== "more") throw unknownControl();
     return rulesMore(context);
@@ -136,19 +142,34 @@ function memberTeams(core: Core, actor: Actor): MemberTeam[] {
 const teamTitle = (team: MemberTeam) =>
   `${team.logo_emoji_id ? `<:${team.logo_emoji_name ?? "team"}:${team.logo_emoji_id}>` : textEmoji("team")} ${escapeMarkdown(team.name)}`;
 
-/** `/team`: the member's teams and their next game; games arrive with the games packages. */
+/** `/team`: the member's teams and the next game of each; with one team, its answer buttons too. */
 function teamCommand(core: Core, actor: Actor) {
   const teams = memberTeams(core, actor);
   const rows = profileRow(false);
   if (!teams.length)
     return privateMessage(richMessage("Not on a team", [], rows));
+  const sql = core.storage.sql;
+  const nexts = teams.map((team) => nextGame(sql, team.id, actor));
   const [only] = teams;
-  if (teams.length === 1 && only)
+  if (teams.length === 1 && only) {
+    const next = nexts[0];
     return privateMessage(
-      richMessage(escapeMarkdown(only.name), ["No games yet"], rows),
+      richMessage(
+        escapeMarkdown(only.name),
+        next ? next.lines : ["No games yet"],
+        next ? [...next.rows, ...rows] : rows,
+      ),
     );
+  }
   return privateMessage(
-    richMessage("Your teams", [...teams.map(teamTitle), "No games yet"], rows),
+    richMessage(
+      "Your teams",
+      teams.flatMap((team, at) => [
+        teamTitle(team),
+        ...(nexts[at]?.lines ?? ["No games yet"]),
+      ]),
+      rows,
+    ),
   );
 }
 
