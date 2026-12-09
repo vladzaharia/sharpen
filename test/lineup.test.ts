@@ -1,0 +1,515 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildLineup,
+  type LineupInput,
+  type LineupPlayer,
+  type Position,
+  type Rank,
+} from "../src/team/lineup";
+
+type Pref = Partial<Record<Position, Rank>>;
+
+const first = (position: Position): Pref => {
+  const ranks: Pref = { C: 2, W: 2, D: 2, G: null };
+  ranks[position] = 1;
+  if (position === "G") return { C: null, W: null, D: null, G: 1 };
+  return ranks;
+};
+
+function player(
+  id: string,
+  ranks: Pref,
+  extra: Partial<LineupPlayer> = {},
+): LineupPlayer {
+  return { personId: id, ranks, answeredAt: 1000, debt: 0, ...extra };
+}
+
+/** Balanced crowd: c centres, w wings, d defence (first choice), g goalies. */
+function crowd(c: number, w: number, d: number, g: number): LineupPlayer[] {
+  const out: LineupPlayer[] = [];
+  const add = (prefix: string, count: number, position: Position) => {
+    for (let i = 1; i <= count; i++) {
+      out.push(
+        player(`${prefix}${i}`, first(position), { answeredAt: out.length }),
+      );
+    }
+  };
+  add("c", c, "C");
+  add("w", w, "W");
+  add("d", d, "D");
+  add("g", g, "G");
+  return out;
+}
+
+const template2 = { lines: 2 as const, pairs: 2 as const, goalies: 1 };
+const template3 = { lines: 3 as const, pairs: 3 as const, goalies: 1 };
+
+function run(
+  players: LineupPlayer[],
+  template: LineupInput["template"] = template2,
+  locked: LineupInput["locked"] = [],
+  gameId = "game-1",
+) {
+  return buildLineup({ gameId, players, template, locked });
+}
+
+const shape = (result: ReturnType<typeof run>) => ({
+  lines: result.slots.filter((s) => s.position === "C").length,
+  pairs: result.slots.filter((s) => s.position === "D").length / 2,
+  spares: result.spares.length,
+});
+
+const at = (result: ReturnType<typeof run>, slot: string) =>
+  result.slots.find((s) => s.slot === slot)?.personId;
+
+describe("buildLineup shape table", () => {
+  const cases: {
+    name: string;
+    players: LineupPlayer[];
+    template: LineupInput["template"];
+    expected: { lines: number; pairs: number; spares: number };
+  }[] = [
+    {
+      name: "8 + 1",
+      players: crowd(3, 3, 2, 1),
+      template: template2,
+      expected: { lines: 1, pairs: 2, spares: 1 },
+    },
+    {
+      name: "10 + 1",
+      players: crowd(3, 4, 3, 1),
+      template: template2,
+      expected: { lines: 2, pairs: 2, spares: 0 },
+    },
+    {
+      name: "12 + 1",
+      players: crowd(4, 5, 3, 1),
+      template: template2,
+      expected: { lines: 2, pairs: 2, spares: 2 },
+    },
+    {
+      name: "13 + 1",
+      players: crowd(4, 5, 4, 1),
+      template: { lines: 2, pairs: 3, goalies: 1 },
+      expected: { lines: 2, pairs: 3, spares: 1 },
+    },
+    {
+      name: "15 + 1 (3F3D)",
+      players: crowd(5, 6, 4, 1),
+      template: template3,
+      expected: { lines: 3, pairs: 3, spares: 0 },
+    },
+    {
+      name: "18 + 1 (3F3D)",
+      players: crowd(6, 7, 5, 1),
+      template: template3,
+      expected: { lines: 3, pairs: 3, spares: 3 },
+    },
+  ];
+  for (const row of cases) {
+    it(row.name, () => {
+      const result = run(row.players, row.template);
+      expect(shape(result)).toEqual(row.expected);
+      expect(result.spares).toHaveLength(row.expected.spares);
+      expect(at(result, "G1")).toBe("g1");
+      expect(result.issues).toEqual([]);
+    });
+  }
+
+  it("8 + 1: the second pair goes to the lowest-cost non-D players", () => {
+    // 3 C, 3 W, 2 D first choice; skaters rank D second to fourth in different degrees.
+    const players = [
+      player("c1", { C: 1, W: 2, D: 4, G: null }, { answeredAt: 1 }),
+      player("c2", { C: 1, W: 2, D: 3, G: null }, { answeredAt: 2 }),
+      player("c3", { C: 1, W: 3, D: 2, G: null }, { answeredAt: 3 }),
+      player("w1", { C: 2, W: 1, D: 4, G: null }, { answeredAt: 4 }),
+      player("w2", { C: 2, W: 1, D: 3, G: null }, { answeredAt: 5 }),
+      player("w3", { C: 3, W: 1, D: 2, G: null }, { answeredAt: 6 }),
+      player("d1", { C: 3, W: 3, D: 1, G: null }, { answeredAt: 7 }),
+      player("d2", { C: 3, W: 3, D: 1, G: null }, { answeredAt: 8 }),
+      player("g1", first("G"), { answeredAt: 9 }),
+    ];
+    const result = run(players);
+    const dSlots = result.slots
+      .filter((s) => s.position === "D")
+      .map((s) => s.personId);
+    expect(dSlots).toContain("d1");
+    expect(dSlots).toContain("d2");
+    expect(dSlots).toHaveLength(4);
+    const others = dSlots.filter((id) => id !== "d1" && id !== "d2");
+    expect(others.sort()).toEqual(["c3", "w3"]);
+  });
+});
+
+describe("buildLineup goalies", () => {
+  it("15 + 0: no goalie is an issue and G1 stays open", () => {
+    const result = run(crowd(5, 6, 4, 0), template3);
+    expect(result.issues).toContain("No goalie");
+    expect(at(result, "G1")).toBeNull();
+    expect(result.short).toContain("G");
+  });
+
+  it("15 + 2: the goalie who started last game is G2", () => {
+    const players = crowd(5, 6, 4, 2).map((p) =>
+      p.personId === "g1" ? { ...p, startedLastGame: true } : p,
+    );
+    const result = run(players, { lines: 3, pairs: 3, goalies: 2 });
+    expect(at(result, "G1")).toBe("g2");
+    expect(at(result, "G2")).toBe("g1");
+  });
+
+  it("better G rank then lower debt choose the starter", () => {
+    const players = [
+      player("ga", { G: 2 }, { answeredAt: 1 }),
+      player("gb", { G: 1 }, { answeredAt: 2 }),
+      ...crowd(5, 5, 4, 0),
+    ];
+    expect(at(run(players), "G1")).toBe("gb");
+    const equal = [
+      player("ga", { G: 1 }, { answeredAt: 1, debt: 3 }),
+      player("gb", { G: 1 }, { answeredAt: 2, debt: 1 }),
+      ...crowd(5, 5, 4, 0),
+    ];
+    expect(at(run(equal), "G1")).toBe("gb");
+  });
+
+  it("a second goalie beyond the template is a spare", () => {
+    const result = run(crowd(5, 6, 4, 2), template3);
+    expect(at(result, "G1")).toBe("g1");
+    expect(result.spares).toContain("g2");
+  });
+
+  it("goalies are never placed as skaters", () => {
+    const result = run(crowd(5, 6, 4, 2), { lines: 3, pairs: 3, goalies: 2 });
+    const skaterIds = result.slots
+      .filter((s) => s.position !== "G")
+      .map((s) => s.personId);
+    expect(skaterIds).not.toContain("g1");
+    expect(skaterIds).not.toContain("g2");
+  });
+});
+
+describe("buildLineup preferences", () => {
+  it("12, all D first: 2 pairs at rank 1, forwards worse, short lists C or W", () => {
+    const players = [
+      ...Array.from({ length: 12 }, (_, i) =>
+        player(`p${i}`, { C: 2, W: 3, D: 1, G: null }, { answeredAt: i }),
+      ),
+      player("g1", first("G"), { answeredAt: 99 }),
+    ];
+    const result = run(players);
+    const defence = result.slots.filter((s) => s.position === "D");
+    expect(defence.every((s) => s.personId)).toBe(true);
+    expect(result.short).toEqual(expect.arrayContaining(["W"]));
+    expect(result.short).not.toContain("D");
+    expect(
+      result.slots.filter((s) => s.position === "C").every((s) => s.personId),
+    ).toBe(true);
+  });
+
+  it("everyone preferring one position fills the others and is short there", () => {
+    const players = [
+      ...Array.from({ length: 10 }, (_, i) =>
+        player(`p${i}`, { C: 1, W: 3, D: 4 }, { answeredAt: i }),
+      ),
+      player("g1", first("G")),
+    ];
+    const result = run(players);
+    expect(result.short).toEqual(expect.arrayContaining(["W", "D"]));
+    expect(
+      result.slots.filter((s) => s.personId && s.position !== "G"),
+    ).toHaveLength(10);
+  });
+
+  it("one No for D: that player is never placed at D while another fit exists", () => {
+    const players = crowd(3, 4, 3, 1).map((p) =>
+      p.personId === "d1"
+        ? { ...p, ranks: { C: 2 as const, W: 2 as const, D: null, G: null } }
+        : p,
+    );
+    const result = run(players);
+    const slotOfD1 = result.slots.find((s) => s.personId === "d1");
+    expect(slotOfD1?.position).not.toBe("D");
+    expect(result.issues).toEqual([]);
+  });
+
+  it("a No is used only when nothing else fits, and is flagged", () => {
+    const players = [
+      ...Array.from({ length: 4 }, (_, i) =>
+        player(`d${i}`, { C: null, W: null, D: 1 }, { answeredAt: i }),
+      ),
+      player("g1", first("G")),
+    ];
+    const result = run(players);
+    expect(result.issues.some((i) => i.includes("marked No"))).toBe(true);
+    expect(result.short).toEqual(expect.arrayContaining(["C", "W"]));
+  });
+
+  it("fewer skaters than one line leaves slots open", () => {
+    const result = run([
+      player("c1", first("C")),
+      player("w1", first("W")),
+      player("g1", first("G")),
+    ]);
+    expect(result.slots.filter((s) => s.position !== "G")).toHaveLength(5);
+    expect(result.slots.filter((s) => s.personId).length).toBe(3);
+    expect(result.short).toEqual(expect.arrayContaining(["W", "D"]));
+  });
+
+  it("more than the maximum: extras are spares, ordered by answer time", () => {
+    const players = [
+      ...Array.from({ length: 20 }, (_, i) =>
+        player(`p${i}`, { C: 1, W: 1, D: 1 }, { answeredAt: 100 - i }),
+      ),
+      player("g1", first("G")),
+    ];
+    const result = run(players, template2);
+    expect(result.spares).toHaveLength(20 - 10);
+    const placed = result.slots
+      .filter((s) => s.position !== "G")
+      .map((s) => s.personId);
+    expect(new Set([...placed, ...result.spares]).size).toBe(20);
+  });
+
+  it("debt favours the owed player at a tied rank 1", () => {
+    const players = [
+      player("a", { C: 1, W: 4, D: 4 }, { answeredAt: 1 }),
+      player("b", { C: 1, W: 4, D: 4 }, { answeredAt: 2, debt: 3 }),
+      player("g1", first("G")),
+    ];
+    // Only one C slot matters when two compete for it with 2 skaters in a 1-line shape.
+    const result = run(players);
+    expect(at(result, "L1C")).toBe("b");
+  });
+
+  it("lower cost fills line 1 first", () => {
+    const players = [
+      player("c1", { C: 3, W: 4, D: 4 }, { answeredAt: 1 }),
+      player("c2", { C: 1, W: 4, D: 4 }, { answeredAt: 2 }),
+      ...Array.from({ length: 8 }, (_, i) =>
+        player(`o${i}`, { C: 4, W: 1, D: 1 }, { answeredAt: 10 + i }),
+      ),
+      player("g1", first("G")),
+    ];
+    const result = run(players);
+    expect(at(result, "L1C")).toBe("c2");
+    expect(at(result, "L2C")).toBe("c1");
+  });
+});
+
+describe("buildLineup determinism and ties", () => {
+  it("is deterministic and independent of input order", () => {
+    const players = crowd(5, 6, 4, 1);
+    const a = run(players, template3);
+    const b = run(structuredClone(players), template3);
+    const c = run([...players].reverse(), template3);
+    expect(b).toEqual(a);
+    expect(c).toEqual(a);
+  });
+
+  it("ties go to the earlier answer", () => {
+    const players = [
+      player("late", { C: 1, W: 4, D: 4 }, { answeredAt: 50 }),
+      player("early", { C: 1, W: 4, D: 4 }, { answeredAt: 5 }),
+      player("g1", first("G")),
+    ];
+    expect(at(run(players), "L1C")).toBe("early");
+  });
+
+  it("equal answer times fall back to a hash of game and person", () => {
+    const players = [
+      player("x", { C: 1, W: 4, D: 4 }),
+      player("y", { C: 1, W: 4, D: 4 }),
+      player("g1", first("G")),
+    ];
+    const a = at(run(players, template2, [], "alpha"), "L1C");
+    const b = at(run(players, template2, [], "alpha"), "L1C");
+    expect(a).toBe(b);
+    const winners = new Set(
+      ["g-1", "g-2", "g-3", "g-4", "g-5", "g-6"].map((g) =>
+        at(run(players, template2, [], g), "L1C"),
+      ),
+    );
+    expect(winners.size).toBe(2);
+  });
+});
+
+describe("buildLineup locked slots", () => {
+  it("keeps L1C locked across availability churn", () => {
+    const base = crowd(4, 5, 3, 1);
+    const locked = [{ slot: "L1C", personId: "w1" }];
+    const withAll = run(base, template2, locked);
+    const without = run(
+      base.filter((p) => p.personId !== "c1" && p.personId !== "d2"),
+      template2,
+      locked,
+    );
+    expect(at(withAll, "L1C")).toBe("w1");
+    expect(at(without, "L1C")).toBe("w1");
+    expect(withAll.slots.find((s) => s.slot === "L1C")?.locked).toBe(true);
+    for (const result of [withAll, without]) {
+      const ids = result.slots.map((s) => s.personId).filter(Boolean);
+      expect(ids.filter((id) => id === "w1")).toHaveLength(1);
+      expect(result.spares).not.toContain("w1");
+    }
+  });
+
+  it("a locked open slot stays open", () => {
+    const result = run(crowd(4, 5, 3, 1), template2, [
+      { slot: "L1C", personId: null },
+    ]);
+    expect(at(result, "L1C")).toBeNull();
+    expect(result.short).toContain("C");
+  });
+
+  it("a locked goalie keeps G1", () => {
+    const result = run(crowd(4, 5, 3, 1), template2, [
+      { slot: "G1", personId: "d1" },
+    ]);
+    expect(at(result, "G1")).toBe("d1");
+    expect(result.issues).not.toContain("No goalie");
+    expect(result.spares).toContain("g1");
+  });
+});
+
+describe("buildLineup stability", () => {
+  it("rebuild after one Out changes only the vacated slot and at most one chain move", () => {
+    const players = crowd(5, 6, 4, 1);
+    const first1 = run(players, template3);
+    const slotOf = new Map(first1.slots.map((s) => [s.personId, s.slot]));
+    const withPrevious = players.map((p) => ({
+      ...p,
+      previous: slotOf.get(p.personId) as string | undefined,
+    }));
+    const out = "w3";
+    const rebuilt = run(
+      withPrevious.filter((p) => p.personId !== out),
+      template3,
+    );
+    const moved = rebuilt.slots.filter((s) => {
+      const before = first1.slots.find((b) => b.slot === s.slot)?.personId;
+      return before !== s.personId;
+    });
+    const vacated = slotOf.get(out) as string;
+    const others = moved.filter((s) => s.slot !== vacated);
+    expect(others.length).toBeLessThanOrEqual(1 + 1);
+    expect(
+      rebuilt.slots.flatMap((s) => (s.personId ? [s.personId] : [])),
+    ).not.toContain(out);
+  });
+
+  it("a rebuild with unchanged answers changes nothing", () => {
+    const players = crowd(5, 6, 4, 1);
+    const first1 = run(players, template3);
+    const slotOf = new Map(first1.slots.map((s) => [s.personId, s.slot]));
+    const again = run(
+      players.map((p) => ({
+        ...p,
+        previous: slotOf.get(p.personId) as string | undefined,
+      })),
+      template3,
+    );
+    expect(again.slots).toEqual(first1.slots);
+  });
+
+  it("stability when one answer changes: others stay in their slots", () => {
+    const players = crowd(5, 6, 4, 1);
+    const first1 = run(players, template3);
+    const slotOf = new Map(first1.slots.map((s) => [s.personId, s.slot]));
+    const changed = players.map((p) => ({
+      ...p,
+      previous: slotOf.get(p.personId) as string | undefined,
+      ranks:
+        p.personId === "c2"
+          ? { C: 1 as const, W: 1 as const, D: 4 as const, G: null }
+          : p.ranks,
+    }));
+    const again = run(changed, template3);
+    const moved = again.slots.filter(
+      (s) =>
+        s.personId !== first1.slots.find((b) => b.slot === s.slot)?.personId,
+    );
+    expect(moved.length).toBeLessThanOrEqual(2);
+  });
+});
+
+describe("buildLineup properties over generated inputs", () => {
+  // Small deterministic generator (test-only, seeded).
+  function rng(seed: number) {
+    let s = seed >>> 0;
+    return () => {
+      s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+      return s / 0x100000000;
+    };
+  }
+  function genRanks(next: () => number): Pref {
+    const ranks: Pref = {};
+    const order = (["C", "W", "D", "G"] as Position[]).sort(() => next() - 0.5);
+    const values: Rank[] = [1, 2, 3, 4];
+    order.forEach((position, i) => {
+      ranks[position] = next() < 0.15 ? null : values[i];
+    });
+    if (next() < 0.8) ranks.G = null;
+    return ranks;
+  }
+  const costOf = (p: LineupPlayer, position: Position) => {
+    const rank = p.ranks[position];
+    if (rank === undefined) return 45;
+    if (rank === null) return 1000;
+    const base = [0, 0, 10, 30, 60][rank] ?? 0;
+    return rank <= 2 ? base - 2 * Math.min(p.debt, 5) : base;
+  };
+
+  for (let seed = 1; seed <= 40; seed++) {
+    it(`seed ${seed}`, () => {
+      const next = rng(seed);
+      const count = 3 + Math.floor(next() * 20);
+      const players = Array.from({ length: count }, (_, i) =>
+        player(`p${i}`, genRanks(next), {
+          answeredAt: Math.floor(next() * 5),
+          debt: Math.floor(next() * 7),
+        }),
+      );
+      const locked = next() < 0.5 ? [{ slot: "L1C", personId: "p0" }] : [];
+      const result = run(players, template3, locked, `g${seed}`);
+
+      // Each player at most once.
+      const ids = [
+        ...result.slots.flatMap((s) => (s.personId ? [s.personId] : [])),
+        ...result.spares,
+      ];
+      expect(new Set(ids).size).toBe(ids.length);
+      for (const id of ids)
+        expect(players.some((p) => p.personId === id)).toBe(true);
+      // Locked unchanged.
+      for (const l of locked) expect(at(result, l.slot)).toBe(l.personId);
+      // Same input, same output.
+      expect(run(players, template3, locked, `g${seed}`)).toEqual(result);
+      // No better single swap of two unlocked skaters.
+      const unlocked = result.slots.filter(
+        (s) => s.position !== "G" && !s.locked && s.personId,
+      );
+      const byId = new Map(players.map((p) => [p.personId, p]));
+      for (const a of unlocked) {
+        for (const b of unlocked) {
+          if (a.slot >= b.slot) continue;
+          const pa = byId.get(a.personId as string) as LineupPlayer;
+          const pb = byId.get(b.personId as string) as LineupPlayer;
+          const now = costOf(pa, a.position) + costOf(pb, b.position);
+          const swapped = costOf(pa, b.position) + costOf(pb, a.position);
+          expect(swapped).toBeGreaterThanOrEqual(now);
+        }
+      }
+      // Nobody on No while a non-No slot or a spare spot was available is covered by the swap check; a No is always flagged.
+      for (const s of result.slots) {
+        if (!s.personId || s.locked) continue;
+        const p = byId.get(s.personId) as LineupPlayer;
+        if (p.ranks[s.position] === null) {
+          expect(
+            result.issues.some((i) => i.startsWith(`${s.personId} placed`)),
+          ).toBe(true);
+        }
+      }
+    });
+  }
+});
