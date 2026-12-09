@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { chromium } from "playwright";
+import { cleanServerName } from "../src/server-name.ts";
+import { signInPage } from "../src/web-routes.ts";
 import {
   assertToastClear,
   fixtureMedia,
@@ -667,6 +669,87 @@ try {
           response.headers().location.startsWith("https://discord.com/"),
         );
       assert.ok(href.endsWith(target));
+    }
+    // A server named by the link goes through sign-in and is shown nowhere before it.
+    const server = "100000000000000555";
+    const requests = [];
+    page.on("request", (request) => requests.push(request.url()));
+    await page.goto(`${origin}/signin?guild=${server}`);
+    await page.getByRole("link", { name: "Continue with Discord" }).waitFor();
+    for (const [entry, target] of [
+      ["Continue with Discord", "/profile"],
+      ["Apps", "/apps"],
+      ["Dashboard", "/dashboard"],
+    ])
+      assert.equal(
+        await page
+          .getByRole("link", { name: entry, exact: true })
+          .getAttribute("href"),
+        `/auth/discord?next=${encodeURIComponent(`${target}?guild=${server}`)}`,
+      );
+    assert.equal(await page.locator("main img").count(), 1);
+    assert.ok(!requests.some((url) => url.includes("guild-icons")));
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await page.screenshot({ path: `${output}/sign-in-server-${name}.png` });
+    await context.close();
+  }
+  // A signed link shows the server under the heading. The local preview stores no server, so the document is the one signInPage builds, served at the signed address.
+  const named = "100000000000000555";
+  const proof = "A".repeat(22);
+  const signed = `${origin}/signin?guild=${named}&sig=${proof}`;
+  const longName =
+    `${"Harbor".repeat(12)} Skate Club of the Western Shore`.slice(0, 100);
+  for (const [width, height] of [
+    [390, 844],
+    [820, 1180],
+    [1440, 900],
+  ]) {
+    const context = await browser.newContext({
+      viewport: { width, height },
+      reducedMotion: "reduce",
+    });
+    const page = await context.newPage();
+    await fixtureMedia(page);
+    page.on("pageerror", (error) => failures.push(error.message));
+    for (const [label, brand] of [
+      ["", { name: longName, icon: serverIcon }],
+      ["-no-icon", { name: "Harbor Skate Club", icon: null }],
+    ]) {
+      const body = await signInPage(
+        `/profile?guild=${named}&sig=${proof}`,
+        brand,
+      ).text();
+      await page.route(signed, (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: "text/html; charset=utf-8",
+          body,
+        }),
+      );
+      await page.goto(signed);
+      await page.getByRole("link", { name: "Continue with Discord" }).waitFor();
+      assert.equal(
+        await page.locator(".entry-server span").textContent(),
+        cleanServerName(brand.name),
+      );
+      assert.equal(await page.locator(".entry-server [title]").count(), 0);
+      assert.equal(
+        await page.locator(".entry-server img").count(),
+        brand.icon ? 1 : 0,
+      );
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+      await page.screenshot({
+        path: `${output}/sign-in-server-named${label}-${width}.png`,
+      });
+      await page.unroute(signed);
     }
     await context.close();
   }

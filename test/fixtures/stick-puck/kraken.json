@@ -1,0 +1,1116 @@
+{
+ "meta": {
+  "page": {
+   "current-page": 1,
+   "per-page": 10,
+   "from": 1,
+   "to": 9,
+   "total": 9,
+   "last-page": 1
+  }
+ },
+ "links": {},
+ "data": [
+  {
+   "type": "events",
+   "id": "405263",
+   "attributes": {
+    "repeat_id": null,
+    "resource_id": 1,
+    "resource_area_id": 0,
+    "desc": "",
+    "event_type_id": "k",
+    "sub_type": "regular",
+    "start": "2026-12-03T06:00:00",
+    "start_gmt": "2026-12-03T14:00:00",
+    "end": "2026-12-03T07:15:00",
+    "end_gmt": "2026-12-03T15:15:00",
+    "customer_id": 0,
+    "hteam_id": 14382,
+    "vteam_id": null,
+    "league_id": 3307,
+    "home_score": null,
+    "visiting_score": null,
+    "publish": true,
+    "outcome": "",
+    "register_capacity": 34,
+    "create_u": "jandrews",
+    "created_user_type": "SIT_Employee",
+    "create_d": "2026-12-01T14:00:54",
+    "mod_u": "jandrews",
+    "last_modified_user_type": "SIT_Employee",
+    "mod_d": "2026-12-02T11:57:33",
+    "is_overtime": false,
+    "booking_id": null,
+    "description": null,
+    "notice": null,
+    "last_resource_id": null,
+    "parent_event_id": null,
+    "has_gender_locker_rooms": 1,
+    "locker_room_type": null,
+    "includes_setup_time": false,
+    "includes_takedown_time": false,
+    "start_date": "2026-12-03T00:00:00",
+    "event_start_time": "06:00:00",
+    "best_description": "Stick & Puck at KCI! Players must be in full hockey gear and provide their own pucks.\u00a0"
+   },
+   "relationships": {
+    "customer": {
+     "data": null
+    },
+    "registrants": {
+     "data": null
+    },
+    "registrations": {
+     "data": null
+    },
+    "eventType": {
+     "data": null
+    },
+    "subType": {
+     "data": null
+    },
+    "homeTeam": {
+     "data": {
+      "type": "teams",
+      "id": "14382"
+     }
+    },
+    "visitingTeam": {
+     "data": null
+    },
+    "summary": {
+     "data": {
+      "type": "event-summaries",
+      "id": "405263"
+     }
+    },
+    "league": {
+     "data": null
+    },
+    "booking": {
+     "data": null
+    },
+    "parentEvent": {
+     "data": null
+    },
+    "lockers": {
+     "data": null
+    },
+    "lastResource": {
+     "data": null
+    },
+    "resource": {
+     "data": {
+      "type": "resources",
+      "id": "1"
+     }
+    },
+    "resourceArea": {
+     "data": null
+    },
+    "tasks": {
+     "data": null
+    },
+    "teamGroups": {
+     "data": null
+    },
+    "eventSeries": {
+     "data": null
+    },
+    "statEvents": {
+     "data": null
+    },
+    "fees": {
+     "data": null
+    },
+    "invoices": {
+     "data": null
+    },
+    "seriesInvoices": {
+     "data": null
+    },
+    "invoiceItems": {
+     "data": null
+    },
+    "employees": {
+     "data": null
+    },
+    "eventEmployees": {
+     "data": null
+    },
+    "additionalResources": {
+     "data": null
+    },
+    "setupEvents": {
+     "data": null
+    },
+    "takedownEvents": {
+     "data": null
+    },
+    "comments": {
+     "data": null
+    },
+    "rsvpStates": {
+     "data": null
+    }
+   },
+   "links": {
+    "self": "http://api.daysmartrecreation.com/api/v1/events/405263"
+   },
+   "meta": null
+  },
+  {
+   "type": "events",
+   "id": "405553",
+   "attributes": {
+    "repeat_id": null,
+    "resource_id": 2,
+    "resource_area_id": 0,
+    "desc": "",
+    "event_type_id": "k",
+    "sub_type": "regular",
+    "start": "2026-12-03T13:00:00",
+    "start_gmt": "2026-12-03T21:00:00",
+    "end": "2026-12-03T14:30:00",
+    "end_gmt": "2026-12-03T22:30:00",
+    "customer_id": 0,
+    "hteam_id": 14382,
+    "vteam_id": null,
+    "league_id": 3307,
+    "home_score": null,
+    "visiting_score": null,
+    "publish": true,
+    "outcome": "",
+    "register_capacity": 34,
+    "create_u": "jandrews",
+    "created_user_type": "SIT_Employee",
+    "create_d": "2026-12-02T11:59:33",
+    "mod_u": "jandrews",
+    "last_modified_user_type": "SIT_Employee",
+    "mod_d": "2026-12-02T12:05:52",
+    "is_overtime": false,
+    "booking_id": null,
+    "description": null,
+    "notice": null,
+    "last_resource_id": null,
+    "parent_event_id": null,
+    "has_gender_locker_rooms": 1,
+    "locker_room_type": null,
+    "includes_setup_time": false,
+    "includes_takedown_time": false,
+    "start_date": "2026-12-03T00:00:00",
+    "event_start_time": "13:00:00",
+    "best_description": "Stick & Puck at KCI! Players must be in full hockey gear and provide their own pucks.\u00a0"
+   },
+   "relationships": {
+    "customer": {
+     "data": null
+    },
+    "registrants": {
+     "data": null
+    },
+    "registrations": {
+     "data": null
+    },
+    "eventType": {
+     "data": null
+    },
+    "subType": {
+     "data": null
+    },
+    "homeTeam": {
+     "data": {
+      "type": "teams",
+      "id": "14382"
+     }
+    },
+    "visitingTeam": {
+     "data": null
+    },
+    "summary": {
+     "data": {
+      "type": "event-summaries",
+      "id": "405553"
+     }
+    },
+    "league": {
+     "data": null
+    },
+    "booking": {
+     "data": null
+    },
+    "parentEvent": {
+     "data": null
+    },
+    "lockers": {
+     "data": null
+    },
+    "lastResource": {
+     "data": null
+    },
+    "resource": {
+     "data": {
+      "type": "resources",
+      "id": "2"
+     }
+    },
+    "resourceArea": {
+     "data": null
+    },
+    "tasks": {
+     "data": null
+    },
+    "teamGroups": {
+     "data": null
+    },
+    "eventSeries": {
+     "data": null
+    },
+    "statEvents": {
+     "data": null
+    },
+    "fees": {
+     "data": null
+    },
+    "invoices": {
+     "data": null
+    },
+    "seriesInvoices": {
+     "data": null
+    },
+    "invoiceItems": {
+     "data": null
+    },
+    "employees": {
+     "data": null
+    },
+    "eventEmployees": {
+     "data": null
+    },
+    "additionalResources": {
+     "data": null
+    },
+    "setupEvents": {
+     "data": null
+    },
+    "takedownEvents": {
+     "data": null
+    },
+    "comments": {
+     "data": null
+    },
+    "rsvpStates": {
+     "data": null
+    }
+   },
+   "links": {
+    "self": "http://api.daysmartrecreation.com/api/v1/events/405553"
+   },
+   "meta": null
+  },
+  {
+   "type": "events",
+   "id": "406014",
+   "attributes": {
+    "repeat_id": null,
+    "resource_id": 42,
+    "resource_area_id": 0,
+    "desc": "",
+    "event_type_id": "L",
+    "sub_type": "regular",
+    "start": "2026-12-03T18:40:00",
+    "start_gmt": "2026-12-04T02:40:00",
+    "end": "2026-12-03T19:40:00",
+    "end_gmt": "2026-12-04T03:40:00",
+    "customer_id": 0,
+    "hteam_id": 14382,
+    "vteam_id": null,
+    "league_id": null,
+    "home_score": null,
+    "visiting_score": null,
+    "publish": true,
+    "outcome": "",
+    "register_capacity": 0,
+    "create_u": "jandrews",
+    "created_user_type": "SIT_Employee",
+    "create_d": "2026-12-03T11:48:34",
+    "mod_u": "jandrews",
+    "last_modified_user_type": "SIT_Employee",
+    "mod_d": "2026-12-03T11:48:34",
+    "is_overtime": false,
+    "booking_id": null,
+    "description": null,
+    "notice": null,
+    "last_resource_id": null,
+    "parent_event_id": 405265,
+    "has_gender_locker_rooms": 0,
+    "locker_room_type": "h",
+    "includes_setup_time": false,
+    "includes_takedown_time": false,
+    "start_date": "2026-12-03T00:00:00",
+    "event_start_time": "18:40:00",
+    "best_description": "Stick & Puck at KCI! Players must be in full hockey gear and provide their own pucks.\u00a0"
+   },
+   "relationships": {
+    "customer": {
+     "data": null
+    },
+    "registrants": {
+     "data": null
+    },
+    "registrations": {
+     "data": null
+    },
+    "eventType": {
+     "data": null
+    },
+    "subType": {
+     "data": null
+    },
+    "homeTeam": {
+     "data": {
+      "type": "teams",
+      "id": "14382"
+     }
+    },
+    "visitingTeam": {
+     "data": null
+    },
+    "summary": {
+     "data": {
+      "type": "event-summaries",
+      "id": "406014"
+     }
+    },
+    "league": {
+     "data": null
+    },
+    "booking": {
+     "data": null
+    },
+    "parentEvent": {
+     "data": null
+    },
+    "lockers": {
+     "data": null
+    },
+    "lastResource": {
+     "data": null
+    },
+    "resource": {
+     "data": {
+      "type": "resources",
+      "id": "42"
+     }
+    },
+    "resourceArea": {
+     "data": null
+    },
+    "tasks": {
+     "data": null
+    },
+    "teamGroups": {
+     "data": null
+    },
+    "eventSeries": {
+     "data": null
+    },
+    "statEvents": {
+     "data": null
+    },
+    "fees": {
+     "data": null
+    },
+    "invoices": {
+     "data": null
+    },
+    "seriesInvoices": {
+     "data": null
+    },
+    "invoiceItems": {
+     "data": null
+    },
+    "employees": {
+     "data": null
+    },
+    "eventEmployees": {
+     "data": null
+    },
+    "additionalResources": {
+     "data": null
+    },
+    "setupEvents": {
+     "data": null
+    },
+    "takedownEvents": {
+     "data": null
+    },
+    "comments": {
+     "data": null
+    },
+    "rsvpStates": {
+     "data": null
+    }
+   },
+   "links": {
+    "self": "http://api.daysmartrecreation.com/api/v1/events/406014"
+   },
+   "meta": null
+  }
+ ],
+ "included": [
+  {
+   "type": "teams",
+   "id": "14382",
+   "attributes": {
+    "name": "Stick & Puck",
+    "facility_id": 1,
+    "league_id": 3307,
+    "season_id": 826,
+    "product_id": 15,
+    "is_flat_fee": 0,
+    "sex": "c",
+    "num_games": 15,
+    "start_date": "2026-12-01T06:00:00",
+    "days_of_week": [
+     "s",
+     "m",
+     "t",
+     "w",
+     "th",
+     "f",
+     "sa"
+    ],
+    "team_type": "k",
+    "description": null,
+    "min_roster_size": null,
+    "max_roster_size": null,
+    "is_private": false,
+    "event_length": null,
+    "color": null,
+    "status": "active",
+    "max_free_trials": null,
+    "free_trial_cutoff": null,
+    "image_url": "https://dash-general.s3.amazonaws.com/kraken/f2418fdf-406e-4dc0-a31d-a009b6f58c6c.jpeg",
+    "free_trial_days_before": null,
+    "free_trial_opt_out": false,
+    "free_trial_hours_before": null,
+    "is_makeups_enabled": 0,
+    "makeups_max_per_event": null,
+    "makeups_above_roster_limit": null,
+    "makeups_signup_start_hours_before": null,
+    "makeups_signup_end_hours_before": null,
+    "best_description": "Stick & Puck at KCI! Players must be in full hockey gear and provide their own pucks.\u00a0",
+    "best_image_url": "https://dash-general.s3.amazonaws.com/kraken/f2418fdf-406e-4dc0-a31d-a009b6f58c6c.jpeg",
+    "has_free_trials": false,
+    "best_free_trial_cutoff": null,
+    "best_free_trial_days_before": null,
+    "best_free_trial_hours_before": null,
+    "is_registration_open": true,
+    "best_makeups_max_per_event": null,
+    "best_makeups_above_roster_limit": null,
+    "best_makeups_signup_start_hours_before": null,
+    "best_makeups_signup_end_hours_before": null,
+    "best_free_trial_customer_limit": null,
+    "best_is_makeups_enabled": false,
+    "has_upcoming_events": false
+   },
+   "relationships": {
+    "facility": {
+     "data": null
+    },
+    "league": {
+     "data": null
+    },
+    "season": {
+     "data": null
+    },
+    "product": {
+     "data": {
+      "type": "products",
+      "id": "15"
+     }
+    },
+    "skillLevel": {
+     "data": null
+    },
+    "sport": {
+     "data": null
+    },
+    "ageRange": {
+     "data": null
+    },
+    "employee": {
+     "data": null
+    },
+    "customers": {
+     "data": null
+    },
+    "registeredCustomers": {
+     "data": null
+    },
+    "managers": {
+     "data": null
+    },
+    "registrations": {
+     "data": null
+    },
+    "waitlistRegistrations": {
+     "data": null
+    },
+    "statEvents": {
+     "data": null
+    },
+    "homeEvents": {
+     "data": null
+    },
+    "visitingEvents": {
+     "data": null
+    },
+    "playoffEvents": {
+     "data": null
+    },
+    "invoices": {
+     "data": null
+    },
+    "invoiceItems": {
+     "data": null
+    },
+    "customerInvoices": {
+     "data": null
+    },
+    "notes": {
+     "data": null
+    },
+    "files": {
+     "data": null
+    },
+    "purchaseOrders": {
+     "data": null
+    },
+    "programType": {
+     "data": null
+    },
+    "customFieldAnswers": {
+     "data": null
+    },
+    "customForm": {
+     "data": null
+    },
+    "events": {
+     "data": null
+    },
+    "allEvents": {
+     "data": null
+    },
+    "registrableEvents": {
+     "data": null
+    },
+    "finances": {
+     "data": null
+    },
+    "teamMessages": {
+     "data": null
+    },
+    "rsvpStates": {
+     "data": null
+    },
+    "nextHomeEvent": {
+     "data": null
+    },
+    "nextVisitingEvent": {
+     "data": null
+    },
+    "teamRequests": {
+     "data": null
+    },
+    "registrationInfo": {
+     "data": null
+    },
+    "expenses": {
+     "data": null
+    },
+    "copiedFromTeams": {
+     "data": null
+    },
+    "copiedToTeams": {
+     "data": null
+    }
+   },
+   "links": {
+    "self": "http://api.daysmartrecreation.com/api/v1/teams/14382"
+   },
+   "meta": null
+  },
+  {
+   "type": "products",
+   "id": "15",
+   "attributes": {
+    "name": "Stick & Puck",
+    "price": 21.8,
+    "allow_end_user_cancel": false,
+    "hide_quantity": false,
+    "non_resident_price": 21.8,
+    "image_url": null,
+    "billing_cycle_length": null,
+    "billing_cycle_period": null,
+    "external_membership_type": null,
+    "hide_membership_online": 0,
+    "actual_price": 21.8,
+    "local_price": 21.8,
+    "has_location_pricing": true,
+    "icon_defaulted": "far fa-badge-dollar",
+    "image_url_default": "https://dash-platform-assets.s3.us-west-2.amazonaws.com/img/program-finder/default_ds_rec.png",
+    "billing_cycle_description": ""
+   },
+   "relationships": {
+    "teams": {
+     "data": null
+    },
+    "facilities": {
+     "data": null
+    },
+    "locations": {
+     "data": null
+    },
+    "program": {
+     "data": null
+    },
+    "availableAddons": {
+     "data": null
+    },
+    "defaultAddons": {
+     "data": null
+    },
+    "modifications": {
+     "data": null
+    },
+    "requiredMemberships": {
+     "data": null
+    },
+    "productAddons": {
+     "data": null
+    },
+    "taxes": {
+     "data": null
+    },
+    "taxedBy": {
+     "data": null
+    },
+    "generalLedgerAccount": {
+     "data": null
+    },
+    "category": {
+     "data": null
+    },
+    "subCategory": {
+     "data": null
+    },
+    "invoiceItems": {
+     "data": null
+    },
+    "size": {
+     "data": null
+    },
+    "color": {
+     "data": null
+    },
+    "sex": {
+     "data": null
+    },
+    "manufacturer": {
+     "data": null
+    },
+    "fulfillment": {
+     "data": null
+    }
+   },
+   "links": {
+    "self": "http://api.daysmartrecreation.com/api/v1/products/15"
+   },
+   "meta": null
+  },
+  {
+   "type": "event-summaries",
+   "id": "405263",
+   "attributes": {
+    "name": "Stick & Puck",
+    "start_date": "2026-12-03T06:00:00-08:00",
+    "end_date": "2026-12-03T07:15:00-08:00",
+    "code": "k",
+    "color": "#6231c4",
+    "event_type": "Camp",
+    "publish": true,
+    "balance": 0,
+    "event_not_invoiced": false,
+    "customer_balance": "0.00",
+    "customer_not_invoiced": false,
+    "booking_balance": "0.00",
+    "has_balance": false,
+    "registered_count": 2,
+    "free_trial_count": 0,
+    "team_registered_count": 212,
+    "attendance_count": 2,
+    "comment_count": 0,
+    "remaining_registration_slots": 32,
+    "remaining_roster_slots": -1,
+    "free_trial_days_before": "0",
+    "free_trial_hours_before": 0,
+    "open_slots": 32,
+    "remaining_free_trial_slots": 0,
+    "has_invoicing": false,
+    "has_roster": false,
+    "has_home_team": true,
+    "has_away_team": false,
+    "registration_status": "closed",
+    "allows_drop_ins": false,
+    "allows_makeups": false,
+    "makeups_max_per_event": 0,
+    "makeups_above_roster_limit": 0,
+    "makeups_signup_start": null,
+    "makeups_signup_end": null,
+    "makeups_count": 0,
+    "makeups_remaining_slots": 0,
+    "composite_capacity": 34,
+    "free_trials_status": null,
+    "makeups_status": null
+   },
+   "relationships": {
+    "event": {
+     "data": null
+    }
+   },
+   "links": {
+    "self": "http://api.daysmartrecreation.com/api/v1/event-summaries/405263"
+   },
+   "meta": null
+  },
+  {
+   "type": "resources",
+   "id": "1",
+   "attributes": {
+    "name": "Starbucks Rink 1",
+    "desc": "",
+    "facility_id": 1,
+    "type_id": 2,
+    "lat": 47.706104,
+    "lng": -122.325123,
+    "booking_option_id": 4,
+    "terms_and_conditions_id": null,
+    "has_agreed_terms_and_conditions": null
+   },
+   "relationships": {
+    "facility": {
+     "data": null
+    },
+    "resourceAreas": {
+     "data": null
+    },
+    "resourceGroups": {
+     "data": null
+    },
+    "resourceType": {
+     "data": null
+    },
+    "eventTypes": {
+     "data": null
+    },
+    "address": {
+     "data": null
+    },
+    "employee": {
+     "data": null
+    },
+    "inventories": {
+     "data": null
+    },
+    "amenities": {
+     "data": null
+    },
+    "files": {
+     "data": null
+    },
+    "bookingOption": {
+     "data": null
+    },
+    "termsAndConditions": {
+     "data": null
+    },
+    "termsAndConditionsResponses": {
+     "data": null
+    },
+    "blockedResources": {
+     "data": null
+    },
+    "blockedResourceAreas": {
+     "data": null
+    },
+    "blockingRules": {
+     "data": null
+    },
+    "flattenedBlockingRules": {
+     "data": null
+    }
+   },
+   "links": {
+    "self": "http://api.daysmartrecreation.com/api/v1/resources/1"
+   },
+   "meta": null
+  },
+  {
+   "type": "event-summaries",
+   "id": "405553",
+   "attributes": {
+    "name": "Stick & Puck",
+    "start_date": "2026-12-03T13:00:00-08:00",
+    "end_date": "2026-12-03T14:30:00-08:00",
+    "code": "k",
+    "color": "#6231c4",
+    "event_type": "Camp",
+    "publish": true,
+    "balance": 0,
+    "event_not_invoiced": false,
+    "customer_balance": "0.00",
+    "customer_not_invoiced": false,
+    "booking_balance": "0.00",
+    "has_balance": false,
+    "registered_count": 11,
+    "free_trial_count": 0,
+    "team_registered_count": 212,
+    "attendance_count": 9,
+    "comment_count": 0,
+    "remaining_registration_slots": 23,
+    "remaining_roster_slots": -1,
+    "free_trial_days_before": "0",
+    "free_trial_hours_before": 0,
+    "open_slots": 23,
+    "remaining_free_trial_slots": 0,
+    "has_invoicing": false,
+    "has_roster": false,
+    "has_home_team": true,
+    "has_away_team": false,
+    "registration_status": "closed",
+    "allows_drop_ins": false,
+    "allows_makeups": false,
+    "makeups_max_per_event": 0,
+    "makeups_above_roster_limit": 0,
+    "makeups_signup_start": null,
+    "makeups_signup_end": null,
+    "makeups_count": 0,
+    "makeups_remaining_slots": 0,
+    "composite_capacity": 34,
+    "free_trials_status": null,
+    "makeups_status": null
+   },
+   "relationships": {
+    "event": {
+     "data": null
+    }
+   },
+   "links": {
+    "self": "http://api.daysmartrecreation.com/api/v1/event-summaries/405553"
+   },
+   "meta": null
+  },
+  {
+   "type": "resources",
+   "id": "2",
+   "attributes": {
+    "name": "Smartsheet Rink 2",
+    "desc": "",
+    "facility_id": 1,
+    "type_id": 2,
+    "lat": 47.706104,
+    "lng": -122.325123,
+    "booking_option_id": 3,
+    "terms_and_conditions_id": null,
+    "has_agreed_terms_and_conditions": null
+   },
+   "relationships": {
+    "facility": {
+     "data": null
+    },
+    "resourceAreas": {
+     "data": null
+    },
+    "resourceGroups": {
+     "data": null
+    },
+    "resourceType": {
+     "data": null
+    },
+    "eventTypes": {
+     "data": null
+    },
+    "address": {
+     "data": null
+    },
+    "employee": {
+     "data": null
+    },
+    "inventories": {
+     "data": null
+    },
+    "amenities": {
+     "data": null
+    },
+    "files": {
+     "data": null
+    },
+    "bookingOption": {
+     "data": null
+    },
+    "termsAndConditions": {
+     "data": null
+    },
+    "termsAndConditionsResponses": {
+     "data": null
+    },
+    "blockedResources": {
+     "data": null
+    },
+    "blockedResourceAreas": {
+     "data": null
+    },
+    "blockingRules": {
+     "data": null
+    },
+    "flattenedBlockingRules": {
+     "data": null
+    }
+   },
+   "links": {
+    "self": "http://api.daysmartrecreation.com/api/v1/resources/2"
+   },
+   "meta": null
+  },
+  {
+   "type": "event-summaries",
+   "id": "406014",
+   "attributes": {
+    "name": null,
+    "start_date": "2026-12-03T18:40:00-08:00",
+    "end_date": "2026-12-03T19:40:00-08:00",
+    "code": "L",
+    "color": "#57c7cb",
+    "event_type": "Locker Room",
+    "publish": true,
+    "balance": 0,
+    "event_not_invoiced": false,
+    "customer_balance": "0.00",
+    "customer_not_invoiced": false,
+    "booking_balance": "0.00",
+    "has_balance": false,
+    "registered_count": 0,
+    "free_trial_count": 0,
+    "team_registered_count": 212,
+    "attendance_count": 0,
+    "comment_count": 0,
+    "remaining_registration_slots": -1,
+    "remaining_roster_slots": -1,
+    "free_trial_days_before": "0",
+    "free_trial_hours_before": 0,
+    "open_slots": -1,
+    "remaining_free_trial_slots": 0,
+    "has_invoicing": false,
+    "has_roster": false,
+    "has_home_team": true,
+    "has_away_team": true,
+    "registration_status": "closed",
+    "allows_drop_ins": false,
+    "allows_makeups": false,
+    "makeups_max_per_event": 0,
+    "makeups_above_roster_limit": 0,
+    "makeups_signup_start": null,
+    "makeups_signup_end": null,
+    "makeups_count": 0,
+    "makeups_remaining_slots": 0,
+    "composite_capacity": 0,
+    "free_trials_status": null,
+    "makeups_status": null
+   },
+   "relationships": {
+    "event": {
+     "data": null
+    }
+   },
+   "links": {
+    "self": "http://api.daysmartrecreation.com/api/v1/event-summaries/406014"
+   },
+   "meta": null
+  },
+  {
+   "type": "resources",
+   "id": "42",
+   "attributes": {
+    "name": "LR17",
+    "desc": "Locker Room 17",
+    "facility_id": 1,
+    "type_id": 1,
+    "lat": null,
+    "lng": null,
+    "booking_option_id": null,
+    "terms_and_conditions_id": null,
+    "has_agreed_terms_and_conditions": null
+   },
+   "relationships": {
+    "facility": {
+     "data": null
+    },
+    "resourceAreas": {
+     "data": null
+    },
+    "resourceGroups": {
+     "data": null
+    },
+    "resourceType": {
+     "data": null
+    },
+    "eventTypes": {
+     "data": null
+    },
+    "address": {
+     "data": null
+    },
+    "employee": {
+     "data": null
+    },
+    "inventories": {
+     "data": null
+    },
+    "amenities": {
+     "data": null
+    },
+    "files": {
+     "data": null
+    },
+    "bookingOption": {
+     "data": null
+    },
+    "termsAndConditions": {
+     "data": null
+    },
+    "termsAndConditionsResponses": {
+     "data": null
+    },
+    "blockedResources": {
+     "data": null
+    },
+    "blockedResourceAreas": {
+     "data": null
+    },
+    "blockingRules": {
+     "data": null
+    },
+    "flattenedBlockingRules": {
+     "data": null
+    }
+   },
+   "links": {
+    "self": "http://api.daysmartrecreation.com/api/v1/resources/42"
+   },
+   "meta": null
+  }
+ ]
+}

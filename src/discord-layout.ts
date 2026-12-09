@@ -1,4 +1,5 @@
 import {
+  ButtonBuilder,
   ContainerBuilder,
   MediaGalleryBuilder,
   MediaGalleryItemBuilder,
@@ -14,7 +15,13 @@ import {
   positionEmoji,
 } from "./emojis";
 import { CANONICAL_ORIGIN } from "./origin";
-import { type Message, type MessageRows, noMentions } from "./protocol";
+import {
+  isSnowflake,
+  type Message,
+  type MessageRows,
+  noMentions,
+} from "./protocol";
+import { linkSignature } from "./server-link";
 
 export const COMPONENTS_V2 = 1 << 15;
 export const escapeMarkdown = (value: string) =>
@@ -34,8 +41,22 @@ export function withWebOrigin<T>(
     web = previous;
   }
 }
-export const webUrl = (path: string, guildId = web.guildId) =>
-  `${web.origin}${path}${guildId ? `?guild=${guildId}` : ""}`;
+/** A message built outside an interaction (a post, an alert, a notice) links into its own server. A storage with no server of its own links to none: it never borrows the configured one. */
+export function forServer<T>(
+  storage: { kv: { get<V = unknown>(key: string): V | undefined } },
+  run: () => T,
+): T {
+  const guildId = storage.kv.get<string>("guild-id");
+  return isSnowflake(guildId)
+    ? withWebOrigin(undefined, guildId, run)
+    : withWebOrigin(undefined, "", run);
+}
+/** The one link builder for the bot. A server is named by a snowflake and the proof that Sharpen issued the link. */
+export function webUrl(path: string, guildId = web.guildId) {
+  if (!isSnowflake(guildId)) return `${web.origin}${path}`;
+  const signature = linkSignature(guildId);
+  return `${web.origin}${path}?guild=${guildId}${signature ? `&sig=${signature}` : ""}`;
+}
 export type MessageImage = { url: string; description: string };
 export function richMessage(
   title: string,
@@ -88,6 +109,67 @@ export function richMessage(
     components: [container.toJSON()],
     allowed_mentions: noMentions,
   };
+}
+
+const LINK_STYLE = 5;
+/** One container: a Section whose text is "### title" and whose accessory is a link button (when link is given),
+ *  then one text display per block, then `rows` through messageRows. No truncation: callers measure. noMentions. */
+export function linkedMessage(
+  title: string,
+  link: { label: string; url: string } | null,
+  blocks: string[],
+  rows: MessageRows = [],
+  color = 0x28a07c,
+): Message {
+  const heading = new TextDisplayBuilder().setContent(`### ${title}`);
+  const container = new ContainerBuilder().setAccentColor(color);
+  if (link) {
+    const button = new ButtonBuilder()
+      .setStyle(LINK_STYLE)
+      .setLabel(link.label)
+      .setURL(link.url);
+    const icon = linkEmoji(link.label);
+    const emoji = icon && componentEmoji(icon);
+    if (emoji) button.setEmoji(emoji);
+    container.addSectionComponents(
+      new SectionBuilder()
+        .addTextDisplayComponents(heading)
+        .setButtonAccessory(button),
+    );
+  } else container.addTextDisplayComponents(heading);
+  for (const block of blocks)
+    container.addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(block),
+    );
+  for (const row of messageRows(rows)) container.addActionRowComponents(row);
+  return {
+    flags: COMPONENTS_V2,
+    components: [container.toJSON()],
+    allowed_mentions: noMentions,
+  };
+}
+
+/** Text characters of every text display, and every component counted recursively (accessories included). */
+export function messageSize(message: Message): {
+  text: number;
+  components: number;
+} {
+  const size = { text: 0, components: 0 };
+  const visit = (node: unknown) => {
+    if (!node || typeof node !== "object") return;
+    const part = node as {
+      type?: number;
+      content?: string;
+      components?: unknown[];
+      accessory?: unknown;
+    };
+    if (typeof part.type === "number") size.components++;
+    if (part.type === 10) size.text += part.content?.length ?? 0;
+    part.components?.forEach(visit);
+    visit(part.accessory);
+  };
+  message.components?.forEach(visit);
+  return size;
 }
 
 const ring = (id = ""): EmojiName =>
@@ -177,6 +259,7 @@ const LINK_EMOJI: Record<string, EmojiName> = {
   "game sheet": "league",
   "open league": "league",
   "all rules": "rules",
+  "game day": "game_day",
 };
 export const linkEmoji = (label: string): EmojiName | undefined =>
   LINK_EMOJI[label.toLowerCase()];
@@ -197,6 +280,7 @@ export const ACTION_EMOJI: Record<string, ActionEmoji> = {
     const emoji = TEAM_ACTION[rest.at(-1) ?? ""];
     return typeof emoji === "function" ? emoji([]) : emoji;
   },
+  "sp:going": "answer_in",
   "sharpen:reserve": "reserved",
   "sharpen:new": "calendar",
   "sharpen:view": "calendar",
