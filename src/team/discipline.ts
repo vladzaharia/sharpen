@@ -769,14 +769,75 @@ export function leagueLinkConfirmed(
     )
     .toArray();
   const created: string[] = [];
-  for (const row of rows)
-    if (!leagueSuspension(sql, provider, leagueRef, row.league_key)) {
-      if (settle(run, row) === "created") {
-        const made = leagueSuspension(sql, provider, leagueRef, row.league_key);
-        if (made) created.push(made.id);
-      }
+  for (const row of rows) {
+    const known = leagueSuspension(sql, provider, leagueRef, row.league_key);
+    if (known) follow(run, row, known);
+    else if (settle(run, row) === "created") {
+      const made = leagueSuspension(sql, provider, leagueRef, row.league_key);
+      if (made) created.push(made.id);
     }
+  }
   return created;
+}
+
+const DETACHED = "unlinked";
+
+/**
+ * A league suspension follows the league player, not the person it was once linked to: it moves to the
+ * player's holder, is set aside while nobody holds the player, and comes back when someone does.
+ * A suspension a person lifted or replaced stays as it is.
+ */
+function follow(run: Run, row: LeagueSuspensionRow, known: SuspensionRow) {
+  const holder = run.sql
+    .exec<{ person_id: string }>(
+      "SELECT person_id FROM player_league_links WHERE provider = ? AND league_ref = ? AND player_ref = ? AND conflict IS NULL",
+      row.provider,
+      row.league_ref,
+      row.player_ref,
+    )
+    .toArray()[0]?.person_id;
+  const detached =
+    known.state === "lifted" &&
+    known.lift_reason === "other" &&
+    known.updated_by === DETACHED;
+  if (!holder) {
+    if (known.state === "active")
+      update(
+        run.sql,
+        known,
+        { state: "lifted", lift_reason: "other", lifted_at: run.now },
+        "lifted",
+        DETACHED,
+        run.now,
+      );
+    return;
+  }
+  if (known.state !== "active" && !detached) return;
+  let current = known;
+  if (holder !== current.person_id) {
+    run.sql.exec(
+      "UPDATE OR IGNORE suspension_games SET person_id = ? WHERE suspension_id = ?",
+      holder,
+      current.id,
+    );
+    current = update(
+      run.sql,
+      current,
+      { person_id: holder },
+      "league",
+      "league",
+      run.now,
+    );
+  }
+  if (detached)
+    update(
+      run.sql,
+      current,
+      { state: "active", lift_reason: null, lifted_at: null },
+      "restored",
+      "league",
+      run.now,
+    );
 }
 
 // Standing (design 18.6).

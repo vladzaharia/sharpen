@@ -9,20 +9,27 @@ type Sql = Pick<SqlStorage, "exec">;
  */
 export type Evidence = "name" | "number" | "role" | "last-season";
 
-/** Strong (design 11.6): two of number, name and role, or last season alone. Only a strong match is in Confirm N. */
+/**
+ * Strong (design 11.6): the name agrees and so does the number or the role, or last season alone. A number
+ * never decides (6.2), so a role and a number without the name are a suggestion only. Only a strong match is in Confirm N.
+ */
 export function isStrongMatch(evidence: readonly string[]): boolean {
   if (evidence.includes("last-season")) return true;
   return (
-    (["name", "number", "role"] as const).filter((e) => evidence.includes(e))
-      .length >= 2
+    evidence.includes("name") &&
+    (evidence.includes("number") || evidence.includes("role"))
   );
 }
 
-/** A name match counts as evidence from this similarity on; a claim confirms at once from it too (6.2). */
-export const NAME_EVIDENCE = 0.6;
+/** The name agrees: the same name, a nickname of it, or an initial with the same last name. Anything fuzzier is a suggestion. */
+export const NAME_EVIDENCE = 0.8;
+/** A claim confirms at once from this similarity on (6.2). */
+export const NAME_CLAIM = 0.6;
 /** Below this, a name is not a candidate unless the role and the number both agree. */
 const NAME_CANDIDATE = 0.5;
 const ROLE_AND_NUMBER_NAME = 0.3;
+/** A fuzzy score stays under NAME_EVIDENCE. */
+const FUZZY_CAP = 0.79;
 /** Name-only matches of a name more than one person or league player has. */
 const COMMON_CAP = 0.6;
 
@@ -85,13 +92,25 @@ const NICKNAMES: Record<string, string> = {
 };
 const SUFFIXES = new Set(["jr", "sr", "ii", "iii", "iv"]);
 
+const LETTERS: Record<string, string> = {
+  ł: "l",
+  ø: "o",
+  ß: "ss",
+  æ: "ae",
+  œ: "oe",
+  đ: "d",
+  ð: "d",
+  þ: "th",
+};
+
 /** Lower case, no accents or punctuation, no "Jr", the first name through the nickname table. */
 export function normalizeName(name: string): string {
   const words = name
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
+    .replace(/\p{M}/gu, "")
     .toLowerCase()
-    .replace(/[^a-z0-9\s-]/g, "")
+    .replace(/[łøßæœđðþ]/g, (c) => LETTERS[c] ?? c)
+    .replace(/[^\p{L}\p{N}\s-]/gu, "")
     .replace(/-/g, " ")
     .split(/\s+/)
     .filter((word) => word && !SUFFIXES.has(word));
@@ -111,6 +130,17 @@ function bigrams(text: string) {
 
 /** 0 to 1: equal names 1, an initial and the same last name 0.8, a shared first-name start and the same last name 0.7, otherwise letter-pair overlap. */
 export function nameScore(a: string, b: string): number {
+  const key = `${a}\u0000${b}`;
+  const known = scores.get(key);
+  if (known !== undefined) return known;
+  const score = scoreNames(a, b);
+  if (scores.size >= 5000) scores.clear();
+  scores.set(key, score);
+  return score;
+}
+const scores = new Map<string, number>();
+
+function scoreNames(a: string, b: string): number {
   const x = normalizeName(a);
   const y = normalizeName(b);
   if (!x || !y) return 0;
@@ -133,7 +163,9 @@ export function nameScore(a: string, b: string): number {
   for (const count of right.values()) total += count;
   for (const [gram, count] of left)
     both += Math.min(count, right.get(gram) ?? 0);
-  return total ? Math.round(((2 * both) / total) * 100) / 100 : 0;
+  return total
+    ? Math.min(FUZZY_CAP, Math.round(((2 * both) / total) * 100) / 100)
+    : 0;
 }
 
 export type Person = {
@@ -319,9 +351,12 @@ type Pool = {
  * replaced by the candidates found now, claims kept. Nothing is confirmed. Returns the suggestions that are
  * new, for the Is this you? DM.
  */
-export function refreshPlayerSuggestions(
-  sql: Sql,
-): { personId: string; targetRef: string }[] {
+export function refreshPlayerSuggestions(sql: Sql): {
+  personId: string;
+  targetRef: string;
+  confidence: number;
+  evidence: string[];
+}[] {
   const roster = currentRoster(sql);
   const ignored = new Set(
     sql
@@ -372,23 +407,30 @@ export function refreshPlayerSuggestions(
       person.roles ? (JSON.parse(person.roles) as string[]) : [],
     ]),
   );
-  // A name more than one person or league player carries.
-  const counts = new Map<string, number>();
-  const count = (name: string) => {
+  // A name more than one person, or more than one league player, carries.
+  const peopleNamed = new Map<string, number>();
+  const playersNamed = new Map<string, number>();
+  const count = (counts: Map<string, number>, name: string) => {
     const key = normalizeName(name);
     if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
   };
-  for (const person of pool) count(person.name || person.member || "");
-  for (const name of new Set(
-    roster.map((row) => `${row.provider}:${row.player_ref}\u0000${row.name}`),
-  ))
-    count(name.split("\u0000")[1] ?? "");
+  for (const person of pool)
+    count(peopleNamed, person.name || person.member || "");
+  const seenPlayers = new Set<string>();
+  for (const row of roster) {
+    const key = `${row.provider}:${row.league_ref}:${row.player_ref}`;
+    if (seenPlayers.has(key)) continue;
+    seenPlayers.add(key);
+    count(playersNamed, row.name);
+  }
   const found = new Map<string, Candidate[]>();
   for (const row of roster) {
     const target = playerTarget(row.provider, row.league_ref, row.player_ref);
     if (linkedPlayers.has(target) || ignored.has(`league:${target}`)) continue;
     const roles = teamRoles.get(row.team_id) ?? [];
-    const common = (counts.get(normalizeName(row.name)) ?? 0) > 1;
+    const named = normalizeName(row.name);
+    const common =
+      (peopleNamed.get(named) ?? 0) > 1 || (playersNamed.get(named) ?? 0) > 1;
     for (const person of pool) {
       if (linkedIn.has(`${person.id}:${row.provider}:${row.league_ref}`))
         continue;
@@ -442,7 +484,12 @@ export function refreshPlayerSuggestions(
         },
       ]);
   }
-  const added: { personId: string; targetRef: string }[] = [];
+  const added: {
+    personId: string;
+    targetRef: string;
+    confidence: number;
+    evidence: string[];
+  }[] = [];
   const live = new Set(pool.map((person) => person.id));
   for (const personId of new Set([...found.keys(), ...before.keys()])) {
     if (!live.has(personId)) continue;
@@ -454,7 +501,12 @@ export function refreshPlayerSuggestions(
     suggest(sql, "player-league", personId, [...fresh, ...kept]);
     for (const candidate of fresh)
       if (!had.has(candidate.targetRef))
-        added.push({ personId, targetRef: candidate.targetRef });
+        added.push({
+          personId,
+          targetRef: candidate.targetRef,
+          confidence: candidate.confidence,
+          evidence: candidate.evidence,
+        });
   }
   return added;
 }

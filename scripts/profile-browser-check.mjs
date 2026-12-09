@@ -45,6 +45,8 @@ const team = {
 let teamsOn = false;
 // Whether the signed-in reader is a manager: the League nav item and page are theirs.
 let teamsManager = true;
+// Whether Players is in the navigation for the signed-in reader.
+let playersNav = true;
 const nowSeconds = Math.floor(Date.now() / 1000);
 const leagueBase = {
   connection: {
@@ -801,7 +803,16 @@ try {
                       players: [],
                       strong: { count: 0, teams: [] },
                     }
-                  : playersFixture),
+                  : {
+                      ...playersFixture,
+                      strong: {
+                        count: 2,
+                        teams: [{ id: "blue", name: "Blue Team", count: 2 }],
+                      },
+                      players: playersFixture.players.map((p) =>
+                        p.name === "Jane Doe" ? { ...p, suspended: true } : p,
+                      ),
+                    }),
                 csrf: "fixture-csrf",
                 guildId,
               },
@@ -809,7 +820,9 @@ try {
           : route.fulfill({ status: 400, json: { error: "Teams are off." } });
       if (u.pathname === "/api/team/overview")
         return teamsOn
-          ? route.fulfill({ json: { teams: [], manager: teamsManager } })
+          ? route.fulfill({
+              json: { teams: [], manager: teamsManager, players: playersNav },
+            })
           : route.fulfill({ status: 400, json: { error: "Teams are off." } });
       if (u.pathname === "/api/team/league")
         return route.fulfill({ json: leagueState });
@@ -1368,11 +1381,15 @@ try {
       2,
     );
     assert.equal(await players.getByText("Review", { exact: true }).count(), 2);
+    assert.equal(
+      await players.getByText("Suspended", { exact: true }).count(),
+      1,
+    );
     await screenshot("players");
     await page
-      .getByRole("button", { name: "Confirm 1 match", exact: true })
+      .getByRole("button", { name: "Confirm 2 matches", exact: true })
       .click();
-    await page.getByRole("dialog").getByText("Blue Team 1").waitFor();
+    await page.getByRole("dialog").getByText("Blue Team 2").waitFor();
     await screenshot("players-confirm");
     await page
       .getByRole("dialog")
@@ -1537,6 +1554,15 @@ try {
       await page.locator(".nav-link", { hasText: "League" }).count(),
       0,
     );
+    // Someone who cannot open Players does not see it in navigation.
+    playersNav = false;
+    await page.reload();
+    await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
+    assert.equal(
+      await page.locator(".nav-link", { hasText: "Players" }).count(),
+      0,
+    );
+    playersNav = true;
     teamsManager = true;
     leagueState = leagueStates.healthy;
     // Games, the game page, Add game, team Messages and the settings panels.

@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { ExternalLink } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { PlayerRow, playersView, Status } from "../../src/team/players";
 import { ApiError, get, workspaceKey } from "../client";
@@ -10,7 +9,6 @@ import {
   Badge,
   Button,
   ConfirmDialog,
-  Empty,
   Failure,
   Field,
   PageHeading,
@@ -35,7 +33,7 @@ type LeaguePlayer = PlayerRow["links"][number];
 type TeamRef = View["teams"][number];
 
 const STATUS_BADGE: Record<Status, { label: string; tone: Tone }> = {
-  conflict: { label: "Conflict", tone: "error" },
+  conflict: { label: "Conflict", tone: "warning" },
   review: { label: "Review", tone: "warning" },
   "league-only": { label: "League only", tone: "neutral" },
   "not-on-league": { label: "Not on league", tone: "neutral" },
@@ -77,7 +75,16 @@ export function PlayersPage() {
       !(error instanceof ApiError && error.status < 500) && count < 2,
   });
   if (query.isError && query.data === undefined)
-    return <Failure error={query.error} retry={() => void query.refetch()} />;
+    return (
+      <Failure
+        error={query.error}
+        retry={
+          query.error instanceof ApiError && query.error.status < 500
+            ? undefined
+            : () => void query.refetch()
+        }
+      />
+    );
   return (
     <QueryContent query={query}>
       {(data) => (
@@ -162,33 +169,35 @@ function Players({
             disabled={write.isPending}
             onClick={() => setConfirming(true)}
           >
-            Confirm {plural(data.strong.count, "match")}
+            Confirm {plural(data.strong.count, "match", "matches")}
           </Button>
         )}
       </PageHeading>
       <div className="game-filters player-filters">
-        <SelectField
-          label="Team"
-          value={team}
-          onValueChange={(value) => {
-            setTeam(value);
-            setPage(1);
-          }}
-          empty="All teams"
-          options={[
-            ...data.teams.map((item) => ({
-              value: item.id,
-              label: item.name,
-              content: <TeamName team={item} />,
-            })),
-            { value: "none", label: "No team" },
-          ]}
-          renderValue={(value) => {
-            const picked = teams.get(value);
-            if (picked) return <TeamName team={picked} />;
-            return <span>{value === "none" ? "No team" : "All teams"}</span>;
-          }}
-        />
+        {data.teams.length > 1 && (
+          <SelectField
+            label="Team"
+            value={team}
+            onValueChange={(value) => {
+              setTeam(value);
+              setPage(1);
+            }}
+            empty="All teams"
+            options={[
+              ...data.teams.map((item) => ({
+                value: item.id,
+                label: item.name,
+                content: <TeamName team={item} />,
+              })),
+              { value: "none", label: "No team" },
+            ]}
+            renderValue={(value) => {
+              const picked = teams.get(value);
+              if (picked) return <TeamName team={picked} />;
+              return <span>{value === "none" ? "No team" : "All teams"}</span>;
+            }}
+          />
+        )}
         <SelectField
           label="Status"
           value={status}
@@ -309,10 +318,15 @@ function Players({
                   Not ranked
                 </span>
               ) : null,
-              row.status ? (
-                <Badge key="status" tone={STATUS_BADGE[row.status].tone}>
-                  {STATUS_BADGE[row.status].label}
-                </Badge>
+              row.status || row.suspended ? (
+                <span className="actions" key="status">
+                  {row.status && (
+                    <Badge tone={STATUS_BADGE[row.status].tone}>
+                      {STATUS_BADGE[row.status].label}
+                    </Badge>
+                  )}
+                  {row.suspended && <Badge tone="warning">Suspended</Badge>}
+                </span>
               ) : null,
             ],
           }))}
@@ -325,7 +339,7 @@ function Players({
       </Panel>
       {confirming && (
         <ConfirmDialog
-          title={`Confirm ${plural(data.strong.count, "match")}?`}
+          title={`Confirm ${plural(data.strong.count, "match", "matches")}?`}
           confirm="Confirm"
           busy={write.isPending}
           error={write.error}
@@ -355,10 +369,15 @@ function Players({
   );
 }
 
+/** A team's logo, or nothing: no placeholder is drawn on every row. */
+function Logo({ id, size }: { id?: string | null; size: number }) {
+  return id ? <TeamLogo id={id} size={size} /> : null;
+}
+
 function TeamName({ team }: { team: TeamRef }) {
   return (
     <span className="logo-name">
-      <TeamLogo id={team.logo_emoji_id} size={20} />
+      <Logo id={team.logo_emoji_id} size={20} />
       {team.name}
     </span>
   );
@@ -389,16 +408,14 @@ function PlayerCell({
         <span className="row-select-gap" />
       )}
       <button type="button" className="link-value" onClick={onOpen}>
-        {row.discord && (
-          <Avatar
-            name={name}
-            src={
-              row.discord.avatar
-                ? `/avatars/${row.discord.id}/${row.discord.avatar}.png`
-                : undefined
-            }
-          />
-        )}
+        <Avatar
+          name={name}
+          src={
+            row.discord?.avatar
+              ? `/avatars/${row.discord.id}/${row.discord.avatar}.png`
+              : undefined
+          }
+        />
         <span className="record-label">
           <strong>{name}</strong>
           {row.discord?.name && <span>@{row.discord.name}</span>}
@@ -440,7 +457,7 @@ function LeagueCell({
             className="link-value"
             onClick={onOpen}
           >
-            <TeamLogo
+            <Logo
               id={link.teamId ? teams.get(link.teamId)?.logo_emoji_id : null}
               size={20}
             />
@@ -459,7 +476,7 @@ function LeagueCell({
             className="link-chip link-chip--suggested link-value"
             onClick={onOpen}
           >
-            <TeamLogo
+            <Logo
               id={s.teamId ? teams.get(s.teamId)?.logo_emoji_id : null}
               size={20}
             />
@@ -488,24 +505,27 @@ function PlayerSheet({
   onClose: () => void;
 }) {
   const [moving, setMoving] = useState<Suggestion | null>(null);
+  const [unlinking, setUnlinking] = useState<string | null>(null);
   const name = row.name || row.discord?.name || "Player";
   const personId = row.personId;
   const leagueOnly = !personId;
   const target = row.links[0]?.ref;
   return (
     <Sheet title={name} onClose={onClose} busy={busy}>
-      {row.status && (
+      {(row.status || row.suspended) && (
         <div className="actions">
-          <Badge tone={STATUS_BADGE[row.status].tone}>
-            {STATUS_BADGE[row.status].label}
-          </Badge>
+          {row.status && (
+            <Badge tone={STATUS_BADGE[row.status].tone}>
+              {STATUS_BADGE[row.status].label}
+            </Badge>
+          )}
           {row.suspended && <Badge tone="warning">Suspended</Badge>}
         </div>
       )}
       {row.links.map((link) => (
         <div className="history-row player-pick" key={link.ref}>
           <span className="logo-name">
-            <TeamLogo
+            <Logo
               id={link.teamId ? teams.get(link.teamId)?.logo_emoji_id : null}
               size={20}
             />
@@ -519,7 +539,6 @@ function PlayerSheet({
                 target="_blank"
                 rel="noreferrer"
               >
-                <ExternalLink size={16} aria-hidden />
                 League profile
               </a>
             )}
@@ -527,12 +546,7 @@ function PlayerSheet({
               <Button
                 variant="danger"
                 disabled={busy}
-                onClick={() =>
-                  run(
-                    { action: "player-unlink", personId, targetRef: link.ref },
-                    onClose,
-                  )
-                }
+                onClick={() => setUnlinking(link.ref)}
               >
                 Unlink
               </Button>
@@ -544,7 +558,7 @@ function PlayerSheet({
         <div className="history-row player-pick" key={s.ref}>
           <span className="record-label">
             <strong className="logo-name">
-              <TeamLogo
+              <Logo
                 id={s.teamId ? teams.get(s.teamId)?.logo_emoji_id : null}
                 size={20}
               />
@@ -569,7 +583,6 @@ function PlayerSheet({
                 target="_blank"
                 rel="noreferrer"
               >
-                <ExternalLink size={16} aria-hidden />
                 League profile
               </a>
             )}
@@ -585,13 +598,15 @@ function PlayerSheet({
               Dismiss
             </Button>
             {s.holder ? (
-              <Button
-                variant="primary"
-                disabled={busy}
-                onClick={() => setMoving(s)}
-              >
-                Move link
-              </Button>
+              data.manager && (
+                <Button
+                  variant="primary"
+                  disabled={busy}
+                  onClick={() => setMoving(s)}
+                >
+                  Move link
+                </Button>
+              )
             ) : (
               <Button
                 variant="primary"
@@ -621,7 +636,7 @@ function PlayerSheet({
               run({ action: "player-add", targetRef: target }, onClose)
             }
           >
-            Create profile
+            Add as player
           </Button>
           {data.manager && (
             <Button
@@ -705,10 +720,24 @@ function PlayerSheet({
             </div>
           ))}
         </div>
-      ) : (
-        personId &&
-        !row.links.length &&
-        !row.suggestions.length && <Empty>No league player.</Empty>
+      ) : null}
+      {unlinking && (
+        <ConfirmDialog
+          title={`Unlink ${name}?`}
+          confirm="Unlink"
+          tone="danger"
+          busy={busy}
+          onClose={() => setUnlinking(null)}
+          onConfirm={() =>
+            run(
+              { action: "player-unlink", personId, targetRef: unlinking },
+              () => {
+                setUnlinking(null);
+                onClose();
+              },
+            )
+          }
+        />
       )}
       {moving && (
         <ConfirmDialog

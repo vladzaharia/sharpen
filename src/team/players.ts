@@ -6,10 +6,11 @@ import { khlProvider } from "./league/khl";
 import {
   currentRoster,
   isStrongMatch,
-  NAME_EVIDENCE,
+  NAME_CLAIM,
   nameScore,
   playerTarget,
   type RosterRow,
+  teamMembership,
 } from "./league/matching";
 import { rankedPositions, readRanking } from "./positions";
 
@@ -261,14 +262,17 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
       .toArray()
       .map((f) => [f.subject, f.flag]),
   );
-  const suspended = new Set(
-    sql
-      .exec<{ person_id: string }>(
-        "SELECT DISTINCT person_id FROM suspensions WHERE state = 'active'",
-      )
-      .toArray()
-      .map((r) => r.person_id),
-  );
+  // Where each person's active suspensions are from: a C/A sees only those of their own teams.
+  const suspendedIn = new Map<string, (string | null)[]>();
+  for (const r of sql
+    .exec<{ person_id: string; team_id: string | null }>(
+      "SELECT DISTINCT person_id, team_id FROM suspensions WHERE state = 'active'",
+    )
+    .toArray())
+    suspendedIn.set(r.person_id, [
+      ...(suspendedIn.get(r.person_id) ?? []),
+      r.team_id,
+    ]);
   const leagueSuspended = new Set(
     sql
       .exec<{ ref: string }>(
@@ -322,12 +326,14 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
         ),
       ),
     ];
-    // A C/A sees the suggestions for their own teams' league players only.
+    // A C/A sees people and league players of their own teams only, and nothing of anyone else's.
+    const ownTeams = teams.filter((t) => mine.has(t));
+    const ownLeagueTeams = leagueTeams.filter((t) => mine.has(t));
+    if (!who.access.manager && !ownTeams.length && !ownLeagueTeams.length)
+      continue;
     const seen = who.access.manager
       ? suggested
       : suggested.filter((s) => s.teamId && mine.has(s.teamId));
-    const related = [...teams, ...leagueTeams, ...seen.map((s) => s.teamId)];
-    if (!who.access.manager && !related.some((t) => t && mine.has(t))) continue;
     const ignored = flags.get(`person:${p.id}`) === "ignore";
     const keep = flags.get(`person:${p.id}`) === "non-league";
     // Judged on every suggestion the person has, so a C/A never settles a conflict they see only half of.
@@ -357,28 +363,54 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
       personId: p.id,
       name: p.name || p.member || "",
       number: p.number,
-      discord: p.discord_id
-        ? { id: p.discord_id, name: p.member ?? "", avatar: p.avatar }
-        : null,
-      links: linked,
+      discord:
+        p.discord_id && (who.access.manager || ownTeams.length)
+          ? { id: p.discord_id, name: p.member ?? "", avatar: p.avatar }
+          : null,
+      links: who.access.manager
+        ? linked
+        : linked.filter((l) => l.teamId && mine.has(l.teamId)),
       suggestions: seen,
-      teams,
-      leagueTeams,
+      teams: who.access.manager ? teams : ownTeams,
+      leagueTeams: who.access.manager ? leagueTeams : ownLeagueTeams,
       positions: positionsText(sql, p.id),
       status,
-      suspended: suspended.has(p.id),
+      suspended: (suspendedIn.get(p.id) ?? []).some(
+        (t) => who.access.manager || (t !== null && mine.has(t)),
+      ),
       likely: seen.some((s) => leagueSuspended.has(s.ref)),
       keep,
-      history: history(p.id),
+      history: who.access.manager
+        ? history(p.id)
+        : history(p.id).filter((h) =>
+            [h.before, h.after].every(
+              (ref) =>
+                ref === null ||
+                (onRoster.get(ref) ?? []).some((r) => mine.has(r.team_id)),
+            ),
+          ),
     });
   }
+  // Someone else's name only where that person is on the page too.
+  if (!who.access.manager)
+    for (const row of rows)
+      for (const s of row.suggestions) {
+        s.others = s.others.filter((o) => shownPeople.has(o.personId));
+        if (s.holder && !shownPeople.has(s.holder.personId)) s.holder = null;
+      }
   // League players on a current roster nobody is linked to or suggested for.
   for (const [target, rowsOf] of onRoster) {
     if (holderOf.has(target) || suggestedFor.has(target)) continue;
     const first = rowsOf[0] as RosterRow;
     if (!who.access.manager && !rowsOf.some((r) => mine.has(r.team_id)))
       continue;
-    const player = leaguePlayer(target);
+    const own = rowsOf.find((r) => mine.has(r.team_id));
+    const player = {
+      ...leaguePlayer(target),
+      ...(!who.access.manager && own
+        ? { teamId: own.team_id, leagueTeam: own.league_team }
+        : {}),
+    };
     rows.push({
       key: `league:${target}`,
       personId: null,
@@ -388,7 +420,13 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
       links: [{ ...player, conflict: null }],
       suggestions: [],
       teams: [],
-      leagueTeams: [...new Set(rowsOf.map((r) => r.team_id))],
+      leagueTeams: [
+        ...new Set(
+          rowsOf
+            .map((r) => r.team_id)
+            .filter((t) => who.access.manager || mine.has(t)),
+        ),
+      ],
       positions: "",
       status:
         flags.get(`league:${target}`) === "ignore" ? "ignored" : "league-only",
@@ -464,6 +502,21 @@ function mayLink(sql: Sql, who: Who, target: string) {
     rosterTeams(sql, target).some((teamId) => leads(who, teamId))
   );
 }
+/** A C/A links people of their own team to league players of it (D17); anyone else's link is a manager's. */
+function mayLinkPerson(sql: Sql, who: Who, personId: string, target: string) {
+  return (
+    who.access.manager ||
+    rosterTeams(sql, target).some(
+      (teamId) =>
+        leads(who, teamId) &&
+        teamMembership(sql, teamId).some(
+          (m) => m.personId === personId && (m.discord || m.manual),
+        ),
+    )
+  );
+}
+const LINK_REFUSED =
+  "Only a Captain, an Alternate or a manager of the team can link this player.";
 
 /** Confirms a player link and settles league suspensions that waited for it (18.6). */
 function link(
@@ -473,9 +526,20 @@ function link(
   actorId: string,
   now: number,
 ) {
-  confirm(sql, "player-league", personId, target, actorId);
   const ref = leagueRef("player-league", target);
+  const before = sql
+    .exec<{ player_ref: string }>(
+      "SELECT player_ref FROM player_league_links WHERE person_id = ? AND provider = ? AND league_ref = ?",
+      personId,
+      ref.provider,
+      ref.league,
+    )
+    .toArray()[0]?.player_ref;
+  confirm(sql, "player-league", personId, target, actorId);
   leagueLinkConfirmed(sql, ref.provider, ref.league, ref.player, now);
+  // The player it replaced lost its person: its suspensions are set aside.
+  if (before && before !== ref.player)
+    leagueLinkConfirmed(sql, ref.provider, ref.league, before, now);
 }
 
 const PLAYER_ACTIONS = [
@@ -537,9 +601,8 @@ export function applyPlayerAction(
 ): Record<string, unknown> {
   const action = String(payload.action);
   const actorId = who.actorId;
-  const manager = () => {
-    if (!who.access.manager)
-      throw new InputError("Only a manager can do this.");
+  const manager = (message = "Only a manager can do this.") => {
+    if (!who.access.manager) throw new InputError(message);
   };
   if (action === "season-link") {
     manager();
@@ -584,8 +647,9 @@ export function applyPlayerAction(
     manager();
     const personId = String(payload.personId ?? "");
     const target = String(payload.targetRef ?? "");
-    leagueRef("player-league", target);
+    const ref = leagueRef("player-league", target);
     clear(sql, "player-league", personId, actorId, target);
+    leagueLinkConfirmed(sql, ref.provider, ref.league, ref.player, now);
     return {};
   }
   if (action === "player-add") {
@@ -625,7 +689,7 @@ export function applyPlayerAction(
         ? [item.targetRef]
         : openSuggestions(sql, item.personId);
       for (const target of targets) {
-        if (!mayLink(sql, who, target))
+        if (!mayLinkPerson(sql, who, item.personId, target))
           throw new InputError(
             "Only a Captain, an Alternate or a manager of the team can do this.",
           );
@@ -659,6 +723,7 @@ export function applyPlayerAction(
             }));
     // Move link: the league player's holder is unlinked first, in the same transaction.
     const move = payload.move === true;
+    if (move) manager("Only a manager can move a link.");
     let confirmed = 0;
     let missing = 0;
     let conflicts = 0;
@@ -671,10 +736,14 @@ export function applyPlayerAction(
         missing++;
         continue;
       }
-      if (!mayLink(sql, who, target))
-        throw new InputError(
-          "Only a Captain, an Alternate or a manager of the team can link this player.",
-        );
+      if (!mayLinkPerson(sql, who, item.personId, target)) {
+        // A bulk confirm passes over what is not theirs; a named link says so.
+        if (action === "player-confirm-strong") {
+          missing++;
+          continue;
+        }
+        throw new InputError(LINK_REFUSED);
+      }
       if (action === "player-confirm-strong" && !open.includes(target)) {
         missing++;
         continue;
@@ -709,13 +778,29 @@ export function applyPlayerAction(
           .toArray().length > 0;
       const taken = holder !== undefined && holder !== item.personId;
       const elsewhere = own !== undefined && own !== ref.player;
+      // A person somewhere else on the page is a manager's to settle.
+      if (!who.access.manager) {
+        const outside = sql
+          .exec<{ subject_id: string }>(
+            "SELECT subject_id FROM link_suggestions WHERE kind = 'player-league' AND target_ref = ? AND subject_id <> ? AND dismissed_at IS NULL",
+            target,
+            item.personId,
+          )
+          .toArray()
+          .some((o) => !mayLinkPerson(sql, who, o.subject_id, target));
+        if (outside) throw new InputError("A manager has to resolve this.");
+      }
       if (contested || ((taken || elsewhere) && !move)) {
         if (wanted.length > 1 || contested) {
           conflicts++;
           continue;
         }
         if (taken)
-          throw new InputError(`Linked to ${playerName(sql, holder)}.`);
+          throw new InputError(
+            who.access.manager
+              ? `Linked to ${playerName(sql, holder)}.`
+              : "Linked to someone else.",
+          );
         throw new InputError(
           `${playerName(sql, item.personId)} is linked to another league player.`,
         );
@@ -802,13 +887,15 @@ export function linkHolder(sql: Sql, target: string) {
     .toArray()[0]?.person_id;
 }
 
-/** Whether the person may claim the league player at once (6.2); otherwise the claim waits for C/A. */
-export type ClaimResult = "linked" | "claimed" | "taken";
+/** Whether the person may claim the league player at once (6.2); otherwise the claim waits for C/A, or for a manager when someone else may match too. */
+export type ClaimResult = "linked" | "claimed" | "taken" | "contested";
 
 /**
  * A member's That's Me or pick: only for a league player they are suggested for. Confirms at once when they
- * hold one of the roster team's roles, nobody holds or claims the player, and the name confidence is 0.6 or
- * more; otherwise it becomes a claim for the C/A. Never links anyone but `personId`.
+ * hold one of the roster team's roles, nobody holds the player and nobody else is suggested for it, the
+ * person has no link in that league already, and the name confidence is 0.6 or more; otherwise it becomes a
+ * claim. A league player more than one person may match is never claimed: nothing is linked or deleted.
+ * Never links anyone but `personId`.
  */
 export function claimPlayer(
   sql: Sql,
@@ -830,14 +917,34 @@ export function claimPlayer(
   if (!offered) throw new InputError("This control is no longer available.");
   if (holder === personId) return "linked";
   if (holder) return "taken";
-  const competing =
+  const record = () =>
+    sql.exec(
+      "UPDATE link_suggestions SET source = 'claim' WHERE kind = 'player-league' AND subject_id = ? AND target_ref = ?",
+      personId,
+      target,
+    );
+  const contested =
     sql
       .exec(
-        "SELECT 1 FROM link_suggestions WHERE kind = 'player-league' AND target_ref = ? AND subject_id <> ? AND source = 'claim' AND dismissed_at IS NULL",
+        "SELECT 1 FROM link_suggestions WHERE kind = 'player-league' AND target_ref = ? AND subject_id <> ? AND dismissed_at IS NULL",
         target,
         personId,
       )
       .toArray().length > 0;
+  if (contested) {
+    record();
+    return "contested";
+  }
+  const ref = leagueRef("player-league", target);
+  // A person's own link is replaced by a manager's move, never by a claim.
+  const own = sql
+    .exec(
+      "SELECT 1 FROM player_league_links WHERE person_id = ? AND provider = ? AND league_ref = ?",
+      personId,
+      ref.provider,
+      ref.league,
+    )
+    .toArray().length;
   const rows = currentRoster(sql).filter(
     (row) =>
       playerTarget(row.provider, row.league_ref, row.player_ref) === target,
@@ -865,15 +972,11 @@ export function claimPlayer(
       .filter(Boolean)
       .map((name) => nameScore(name, leagueName)),
   );
-  if (holdsRole && !competing && score >= NAME_EVIDENCE) {
+  if (holdsRole && !own && score >= NAME_CLAIM) {
     link(sql, personId, target, actor.id, now);
     return "linked";
   }
-  sql.exec(
-    "UPDATE link_suggestions SET source = 'claim' WHERE kind = 'player-league' AND subject_id = ? AND target_ref = ?",
-    personId,
-    target,
-  );
+  record();
   return "claimed";
 }
 

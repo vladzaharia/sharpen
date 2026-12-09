@@ -12,8 +12,13 @@ import type { Message, MessageRows } from "../protocol";
 import type { Settings } from "../settings";
 import type { TeamContext } from "./discord";
 import { DM_ID, dmRows, refusalRows } from "./dm";
+import { answerButtons } from "./dm-messages";
 import { nextGame } from "./game-discord";
-import { refreshPlayerSuggestions } from "./league/matching";
+import {
+  currentRoster,
+  playerTarget,
+  refreshPlayerSuggestions,
+} from "./league/matching";
 import { claimPlayer, dismissClaim, linkHolder } from "./players";
 import {
   fromServerSubject,
@@ -27,8 +32,10 @@ import {
   teamOf,
 } from "./players-card";
 import { personOf, readRanking } from "./positions";
+import { quietTimes } from "./posts";
 import { positionsButton, positionsLine, teamProfileSection } from "./profile";
 import { effectiveRank } from "./ranks";
+import { quietAdjust } from "./timing";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -63,6 +70,23 @@ export function isThisYouMessage(
   );
 }
 
+/** When a DM may go: now, or the next end of quiet hours when teams are on (8.4), in epoch milliseconds. */
+const dmAt = (core: Core) => {
+  const now = Math.floor(Date.now() / 1000);
+  const time = quietTimes(core);
+  return (
+    (time
+      ? quietAdjust(
+          now,
+          undefined,
+          time.timeZone,
+          time.team.quietStart,
+          time.team.quietEnd,
+        )
+      : now) * 1000
+  );
+};
+
 /**
  * The tick's matching step: suggestions are refreshed from the current rosters, and a member with a Discord
  * account gets Is this you? once for the first suggestion that appears for them. One transaction.
@@ -72,9 +96,22 @@ export function matchTick(core: Core) {
   const guildId = storage.kv.get<string>("guild-id");
   storage.transactionSync(() => {
     const added = refreshPlayerSuggestions(storage.sql);
+    // A marker of a league player off every current roster is done with.
+    const current = new Set(
+      currentRoster(storage.sql).map((row) =>
+        playerTarget(row.provider, row.league_ref, row.player_ref),
+      ),
+    );
+    for (const [key] of storage.kv.list({ prefix: "link-asked:" }))
+      if (!current.has(key.slice("link-asked:".length).replace(/:[^:]*$/, "")))
+        storage.kv.delete(key);
     if (!guildId) return;
     const asked = new Set<string>();
-    for (const { personId, targetRef } of added) {
+    // The best suggestion first; a name that only resembles theirs, with no role, is not worth a DM.
+    const ranked = added
+      .filter((a) => a.evidence.includes("name") || a.evidence.includes("role"))
+      .sort((a, b) => b.confidence - a.confidence);
+    for (const { personId, targetRef } of ranked) {
       if (asked.has(personId)) continue;
       const discordId = storage.sql
         .exec<{ discord_id: string }>(
@@ -94,6 +131,7 @@ export function matchTick(core: Core) {
         userId: discordId,
         module: "team",
         message,
+        at: dmAt(core),
       });
     }
   });
@@ -108,6 +146,7 @@ function welcome(context: TeamContext, personId: string, target: string) {
   const team = row ? teamOf(sql, row.team_id) : undefined;
   const next = team ? nextGame(sql, team.id, context.actor) : undefined;
   const guildId = context.i.data?.custom_id?.split(":")[2] ?? "";
+  const answer = next ? [answerButtons(guildId, next.game.id, undefined)] : [];
   return richMessage(
     team ? `${logo(team)} ${escapeMarkdown(team.name)}` : "Linked",
     [
@@ -120,6 +159,7 @@ function welcome(context: TeamContext, personId: string, target: string) {
         type: 1,
         components: [positionsButton(`tm:dm:${guildId}:-:ranks`)],
       },
+      ...answer,
       ...dmRows(),
     ] as MessageRows,
   );
@@ -154,40 +194,45 @@ function claim(context: TeamContext, target: string): Reply {
       actor,
       Math.floor(Date.now() / 1000),
     );
-    if (result === "taken") {
-      const row = rosterRow(sql, target);
-      const lines = row
-        ? [
-            `${logo(teamOf(sql, row.team_id))} ${escapeMarkdown(row.league_team ?? "")} roster · ${jersey(row.roster_number, row.name)}`,
-          ]
-        : [];
-      const rows = [
+    const row = rosterRow(sql, target);
+    const lines = row
+      ? [
+          `${logo(teamOf(sql, row.team_id))} ${escapeMarkdown(row.league_team ?? "")} roster · ${jersey(row.roster_number, row.name)}`,
+        ]
+      : [];
+    const withProfile = (rest: MessageRows) =>
+      [
         ...(row && leagueButton(row).length
           ? [{ type: 1, components: leagueButton(row) }]
           : []),
-        ...refusalRows(dm),
+        ...rest,
       ] as MessageRows;
+    if (result === "taken" || result === "contested") {
+      const title =
+        result === "taken"
+          ? "Linked to someone else"
+          : "Someone else may match";
+      // Nothing was linked or deleted for a contested player: a Captain or manager sorts it out.
+      const body =
+        result === "taken"
+          ? lines
+          : [...lines, "A Captain or manager will sort it out"];
+      const rows = withProfile(refusalRows(dm));
       return {
         type: dm ? 7 : 4,
         data: dm
-          ? richMessage("Already linked to someone else", lines, rows)
-          : privateReply("Already linked to someone else", rows, lines[0]).data,
+          ? richMessage(`${textEmoji("link_conflict")} ${title}`, body, rows)
+          : privateReply(title, rows, body.join("\n")).data,
       } as Reply;
     }
     if (result === "claimed") {
-      const row = rosterRow(sql, target);
-      const lines = row
-        ? [
-            `${logo(teamOf(sql, row.team_id))} ${escapeMarkdown(row.league_team ?? "")} roster · ${jersey(row.roster_number, row.name)}`,
-          ]
-        : [];
       if (dm)
         return {
           type: 7,
           data: richMessage(
-            `${textEmoji("link_suggested")} Waiting for your Captain`,
+            `${textEmoji("link_suggested")} Waiting for a Captain`,
             lines,
-            dmRows(),
+            withProfile(dmRows()),
           ),
         };
       return profileAgain(context, personId);
@@ -218,15 +263,26 @@ function notMe(context: TeamContext, target: string): Reply {
       return profileAgain(context, personId);
     }
     dismissClaim(sql, personId, target, actor.id);
-    if (dm)
+    if (dm) {
+      const row = rosterRow(sql, target);
       return {
         type: 7,
         data: richMessage(
           `${textEmoji("link_unlinked")} Not linked`,
-          [],
-          dmRows(),
+          row
+            ? [
+                `${logo(teamOf(sql, row.team_id))} ${escapeMarkdown(row.league_team ?? "")} roster · ${jersey(row.roster_number, row.name)}`,
+              ]
+            : [],
+          [
+            ...(row && leagueButton(row).length
+              ? [{ type: 1, components: leagueButton(row) }]
+              : []),
+            ...dmRows(),
+          ] as MessageRows,
         ),
       };
+    }
     return profileAgain(context, personId);
   });
 }
@@ -366,6 +422,7 @@ export function meAskAccess(context: TeamContext): Reply {
         id: `access:${teamId}:${actor.id}:${lead.discord_id}:${at}`,
         userId: lead.discord_id,
         module: "team",
+        at: dmAt(core),
         message: richMessage(
           `${textEmoji("link_suggested")} ${escapeMarkdown(name)} asks for access`,
           [

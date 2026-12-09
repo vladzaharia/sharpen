@@ -155,7 +155,10 @@ export function linkSection(core: Core, personId: string): ProfileSection {
     }
     return { lines, buttons };
   }
-  const targets = openSuggestions(sql, personId);
+  // A league player whose id the control grammar cannot carry gets no buttons it could not route.
+  const targets = openSuggestions(sql, personId).filter((t) =>
+    /^[0-9a-z._-]{1,40}$/.test(serverSubject(t)),
+  );
   const [only] = targets;
   if (targets.length === 1 && only) {
     const row = rosterRow(sql, only) as RosterRow;

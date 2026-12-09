@@ -4,6 +4,7 @@ import { signCookie } from "../src/auth";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core } from "../src/core/module";
 import type { Actor } from "../src/settings";
+import type { TeamContext } from "../src/team/discord";
 import { DM_ID } from "../src/team/dm";
 import type { Who } from "../src/team/games";
 import {
@@ -22,7 +23,7 @@ import {
   playersView,
 } from "../src/team/players";
 import { linkSection } from "../src/team/players-card";
-import { matchTick } from "../src/team/players-discord";
+import { matchTick, meAskAccess } from "../src/team/players-discord";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import {
   admin,
@@ -171,18 +172,18 @@ function inServer<T>(run: (sql: Sql) => T): Promise<T> {
 }
 
 describe("the strong-match rule", () => {
-  it("needs two of number, name and role, or last season alone", () => {
+  it("needs the name and one of number or role, or last season alone", () => {
     expect(isStrongMatch([])).toBe(false);
     for (const one of ["name", "number", "role"])
       expect(isStrongMatch([one])).toBe(false);
     expect(isStrongMatch(["name", "number"])).toBe(true);
     expect(isStrongMatch(["name", "role"])).toBe(true);
-    expect(isStrongMatch(["number", "role"])).toBe(true);
+    expect(isStrongMatch(["number", "role"])).toBe(false);
     expect(isStrongMatch(["name", "number", "role"])).toBe(true);
     expect(isStrongMatch(["last-season"])).toBe(true);
   });
 
-  it("counts a name as evidence from 0.6 on, and on either side of it exactly", () => {
+  it("counts a name as evidence from 0.8 on, and on either side of it exactly", () => {
     const pairs: [string, string][] = [
       ["Jane Doe", "Jane Doe"],
       ["J. Doe", "Jane Doe"],
@@ -195,6 +196,7 @@ describe("the strong-match rule", () => {
     ];
     const scores = pairs.map(([a, b]) => nameScore(a, b));
     expect(scores.slice(0, 5)).toEqual([1, 0.8, 0.7, 1, 1]);
+    expect(NAME_EVIDENCE).toBe(0.8);
     expect(scores.some((s) => s < NAME_EVIDENCE)).toBe(true);
     expect(scores.some((s) => s >= NAME_EVIDENCE)).toBe(true);
     for (const [index, [a, b]] of pairs.entries()) {
@@ -213,14 +215,14 @@ describe("the strong-match rule", () => {
     const player = { name: "Jane Doe", number: "17" };
     const far = { id: "p", names: ["Sam Ilves"], number: "17", role: false };
     expect(scoreCandidate(far, player, false)).toBeNull();
-    // Role and number with a faint name is a candidate, strong by the rule.
+    // Role and number with a faint name is a candidate, never strong.
     const faint = scoreCandidate(
       { id: "p", names: ["Jan Dorsey"], number: "017", role: true },
       player,
       false,
     );
     expect(faint?.evidence).toEqual(["number", "role"]);
-    expect(isStrongMatch(faint?.evidence ?? [])).toBe(true);
+    expect(isStrongMatch(faint?.evidence ?? [])).toBe(false);
     const nameOnly = { id: "p", names: ["Jane Doe"], number: "", role: false };
     expect(scoreCandidate(nameOnly, player, false)).toEqual({
       confidence: 1,
@@ -240,7 +242,9 @@ describe("suggestions", () => {
       person(sql, "pa", "Jane Doe", "17", userId, [BLUE_ROLE]);
       person(sql, "pb", "Theodore Brandt", "", USER_B, []);
       const added = refreshPlayerSuggestions(sql);
-      expect(added).toEqual([
+      expect(
+        added.map(({ personId, targetRef }) => ({ personId, targetRef })),
+      ).toEqual([
         { personId: "pa", targetRef: target("900001") },
         { personId: "pb", targetRef: target("900002") },
       ]);
@@ -461,7 +465,7 @@ describe("claims", () => {
       expect(links(sql)).toEqual(["pa=900001"]);
     }));
 
-  it("turns a second claim for the same player into a conflict", () =>
+  it("leaves a claim on a player two people may match to a manager", () =>
     inServer((sql) => {
       rostered(sql, KRAKEN_RED, "900011", "Mika Rowan", "22");
       person(sql, "pd", "Mika Rowan", "22", USER_B, []);
@@ -469,8 +473,8 @@ describe("claims", () => {
       refreshPlayerSuggestions(sql);
       expect(
         claimPlayer(sql, "pd", target("900011"), { id: USER_B, roles: [] }, 1),
-      ).toBe("claimed");
-      // Role and name, but someone else claimed it first.
+      ).toBe("contested");
+      // Role and name, but someone else may match too.
       expect(
         claimPlayer(
           sql,
@@ -479,7 +483,7 @@ describe("claims", () => {
           { id: USER_E, roles: [RED_ROLE] },
           1,
         ),
-      ).toBe("claimed");
+      ).toBe("contested");
       expect(links(sql)).toEqual([]);
       expect(rowOf(sql, manager, "pe")?.status).toBe("conflict");
     }));
@@ -739,7 +743,7 @@ describe("Is this you?", () => {
     expect(audits).toBe(1);
   });
 
-  it("links one of two members who claim the same player at once", async () => {
+  it("links neither of two members who claim the same player at once", async () => {
     await liveServer();
     await teamsOn();
     await tick();
@@ -748,20 +752,24 @@ describe("Is this you?", () => {
       workshop().handleDm(dmPress(claim, CAPTAIN)),
       workshop().handleDm(dmPress(claim, USER_E)),
     ]);
-    const linked = await storedLinks();
-    expect(linked).toHaveLength(1);
-    expect(["pd=900011", "pe=900011"]).toContain(linked[0]);
-    // The other member is refused, never linked as well.
-    expect(
-      replies.map(text).filter((r) => r.includes("Linked as")),
-    ).toHaveLength(1);
-    expect(
-      replies.map(text).filter((r) => /Already linked to someone else/.test(r)),
-    ).toHaveLength(1);
-    const loser = replies.map(text).find((r) => !r.includes("Linked as"));
-    expect(loser).not.toContain("no longer available");
-    expect(loser).toContain("Already linked to someone else");
-    expect(loser).toContain("League Profile");
+    expect(await storedLinks()).toEqual([]);
+    for (const reply of replies.map(text)) {
+      expect(reply).toContain("Someone else may match");
+      expect(reply).toContain("A Captain or manager will sort it out");
+      expect(reply).not.toContain("no longer available");
+    }
+    // Nothing was deleted: both suggestions stay for the Players page.
+    const open = await runInDurableObject(
+      workshop(),
+      (_, state) =>
+        state.storage.sql
+          .exec<{ n: number }>(
+            "SELECT COUNT(*) AS n FROM link_suggestions WHERE target_ref = ? AND dismissed_at IS NULL",
+            target("900011"),
+          )
+          .one().n,
+    );
+    expect(open).toBe(2);
   });
 
   it("tells the member a player is linked to that Not Me changes nothing", async () => {
@@ -789,6 +797,9 @@ describe("Is this you?", () => {
       dmPress(`tm:dm:${guildId}:${target("900001")}:not-me`, userId),
     );
     expect(text(reply)).toContain("Not linked");
+    // The reader still sees what they declined.
+    expect(text(reply)).toContain("Jane Doe");
+    expect(text(reply)).toContain("League Profile");
     await tick();
     expect(await storedLinks()).toEqual([]);
     expect(await notices()).toHaveLength(3);
@@ -873,5 +884,491 @@ describe("/api/team/players and the team action route", () => {
         targetRef: target("900011"),
       }),
     ).toEqual({ error: "Only a manager can do this." });
+  });
+});
+
+// Review fixes for PR 39.
+const suspension = (
+  sql: Sql,
+  id: string,
+  personId: string,
+  teamId: string | null,
+) =>
+  sql.exec(
+    `INSERT INTO suspensions (id, person_id, team_id, source, state, on_date, games, entered_by, created_at)
+     VALUES (?, ?, ?, 'entered', 'active', '2030-01-01', 2, 'test', 1)`,
+    id,
+    personId,
+    teamId,
+  );
+const linkRow = (sql: Sql, personId: string, player: string) =>
+  sql.exec(
+    "INSERT INTO player_league_links (person_id, provider, league_ref, player_ref, confirmed_by, confirmed_at) VALUES (?, 'khl', ?, ?, 'test', 1)",
+    personId,
+    LEAGUE,
+    player,
+  );
+
+describe("a Captain's links stay on their team (review high 1)", () => {
+  function setup(sql: Sql) {
+    rostered(sql, KRAKEN_BLUE, "900001", "Jane Doe", "17");
+    rostered(sql, KRAKEN_BLUE, "900003", "Sam Ilves", "9");
+    rostered(sql, KRAKEN_RED, "900011", "Mika Rowan", "22");
+    person(sql, "pa", "Jane Doe", "17", userId, [BLUE_ROLE]);
+    person(sql, "pz", "Zed Outsider");
+    person(sql, "pr", "Mika Rowan", "22", USER_B, [RED_ROLE]);
+    linkRow(sql, "pr", "900011");
+  }
+  const link = (
+    sql: Sql,
+    who: Who,
+    personId: string,
+    player: string,
+    move = false,
+  ) =>
+    act(sql, who, {
+      action: "player-link",
+      items: [{ personId, targetRef: target(player) }],
+      move,
+    });
+
+  it("refuses a person who is not on the team", () =>
+    inServer((sql) => {
+      setup(sql);
+      expect(() => link(sql, captainOf("blue"), "pz", "900001")).toThrow(
+        "Only a Captain",
+      );
+      expect(links(sql)).toEqual(["pr=900011"]);
+      expect(() =>
+        act(sql, captainOf("blue"), {
+          action: "player-dismiss",
+          items: [{ personId: "pz", targetRef: target("900001") }],
+        }),
+      ).toThrow("Only a Captain");
+    }));
+
+  it("leaves moving a link, and anyone else's link, to a manager", () =>
+    inServer((sql) => {
+      setup(sql);
+      expect(() => link(sql, captainOf("blue"), "pr", "900001", true)).toThrow(
+        "Only a manager can move a link.",
+      );
+      expect(() => link(sql, captainOf("blue"), "pa", "900011")).toThrow(
+        "Only a Captain",
+      );
+      expect(links(sql)).toEqual(["pr=900011"]);
+      link(sql, captainOf("blue"), "pa", "900001");
+      expect(links(sql)).toEqual(["pa=900001", "pr=900011"]);
+      // Replacing the person's own link is a move too.
+      expect(() => link(sql, captainOf("blue"), "pa", "900003", true)).toThrow(
+        "Only a manager can move a link.",
+      );
+      expect(() => link(sql, captainOf("blue"), "pa", "900003")).toThrow(
+        "linked to another league player",
+      );
+      expect(links(sql)).toEqual(["pa=900001", "pr=900011"]);
+      expect(
+        sql
+          .exec<{ n: number }>(
+            "SELECT COUNT(*) AS n FROM team_audit WHERE subject = 'link:player-league' AND after IS NULL",
+          )
+          .one().n,
+      ).toBe(0);
+    }));
+
+  it("never replaces a link from a claim", () =>
+    inServer((sql) => {
+      setup(sql);
+      linkRow(sql, "pa", "900003");
+      sql.exec(
+        "INSERT INTO link_suggestions (kind, subject_id, target_ref, confidence, evidence, source, created_at) VALUES ('player-league', 'pa', ?, 1, '[\"name\",\"number\",\"role\"]', 'system', 1)",
+        target("900001"),
+      );
+      expect(
+        claimPlayer(
+          sql,
+          "pa",
+          target("900001"),
+          { id: userId, roles: [BLUE_ROLE] },
+          1,
+        ),
+      ).toBe("claimed");
+      expect(links(sql)).toEqual(["pa=900003", "pr=900011"]);
+    }));
+
+  it("lets a Captain add a player of their own team and a manager link anyone", () =>
+    inServer((sql) => {
+      setup(sql);
+      link(sql, manager, "pz", "900001");
+      expect(links(sql)).toEqual(["pr=900011", "pz=900001"]);
+    }));
+});
+
+describe("a conflict is never settled by a claim (review high 2)", () => {
+  it("answers 'contested', links nobody and deletes no suggestion", () =>
+    inServer((sql) => {
+      rostered(sql, KRAKEN_BLUE, "900001", "Jane Doe", "17");
+      person(sql, "pa", "Jane Doe", "17", userId, [BLUE_ROLE]);
+      person(sql, "pg", "Jane Doe", "", USER_B, [BLUE_ROLE]);
+      refreshPlayerSuggestions(sql);
+      const open = () =>
+        sql
+          .exec<{ subject_id: string }>(
+            "SELECT subject_id FROM link_suggestions WHERE dismissed_at IS NULL ORDER BY subject_id",
+          )
+          .toArray()
+          .map((r) => r.subject_id);
+      expect(open()).toEqual(["pa", "pg"]);
+      expect(
+        claimPlayer(
+          sql,
+          "pg",
+          target("900001"),
+          { id: USER_B, roles: [BLUE_ROLE] },
+          1,
+        ),
+      ).toBe("contested");
+      expect(links(sql)).toEqual([]);
+      expect(open()).toEqual(["pa", "pg"]);
+      for (const id of ["pa", "pg"]) {
+        const row = rowOf(sql, manager, id);
+        expect(row?.status).toBe("conflict");
+        expect(row?.suggestions).toHaveLength(1);
+      }
+      // Only a person with the authority settles it, by name.
+      act(sql, manager, {
+        action: "player-link",
+        items: [{ personId: "pa", targetRef: target("900001") }],
+      });
+      expect(links(sql)).toEqual(["pa=900001"]);
+    }));
+});
+
+describe("what a Captain receives (review medium 1, 18.12)", () => {
+  it("holds nothing of another team", () =>
+    inServer((sql) => {
+      rostered(sql, KRAKEN_BLUE, "900001", "Jane Doe", "17");
+      rostered(sql, KRAKEN_RED, "900011", "Mika Rowan", "22");
+      person(sql, "pa", "Jane Doe", "17", userId, [BLUE_ROLE, RED_ROLE]);
+      person(sql, "pq", "Jane Dow", "5", USER_B, [RED_ROLE]);
+      person(sql, "pl", "Rae Holm", "", USER_E, []);
+      linkRow(sql, "pl", "900001");
+      suspension(sql, "s-red", "pq", "red");
+      suspension(sql, "s-red-pa", "pa", "red");
+      refreshPlayerSuggestions(sql);
+      const blue = captainOf("blue");
+      const view = playersView(sql, blue);
+      expect(view?.players.map((r) => r.personId).sort()).toEqual(["pa", "pl"]);
+      const pa = rowOf(sql, blue, "pa");
+      expect(pa?.suspended).toBe(false);
+      expect(pa?.teams).toEqual(["blue"]);
+      expect(pa?.discord?.id).toBe(userId);
+      expect(rowOf(sql, blue, "pl")?.discord).toBeNull();
+      const everything = text(view);
+      expect(everything).not.toContain('"red"');
+      expect(everything).not.toContain(USER_B);
+      expect(everything).not.toContain("Jane Dow");
+      suspension(sql, "s-blue", "pa", "blue");
+      expect(rowOf(sql, blue, "pa")?.suspended).toBe(true);
+      expect(rowOf(sql, manager, "pq")?.suspended).toBe(true);
+      expect(rowOf(sql, manager, "pa")?.teams.sort()).toEqual(["blue", "red"]);
+    }));
+});
+
+describe("the strong match is exact (review medium 2)", () => {
+  const near: [string, string][] = [
+    ["Chris Smith", "Christine Smith"],
+    ["Dan Smith", "Danielle Smith"],
+    ["Jon Smith", "Jan Smith"],
+    ["Alex Kim", "Alexis Kim"],
+    ["Ann Lee", "Anna Lee"],
+    ["Sam Ilves", "Samantha Ilves"],
+    ["Tom Lee", "Tim Lee"],
+    ["Pat Quill", "Paul Quinn"],
+    ["Anna Smith-Jones", "Anna Jones"],
+    ["Anna Smith-Jones", "Anna Smith"],
+    ["Kim Smith", "J Smith"],
+    ["Jane Dole", "Jane Doe"],
+    ["Theodore Brandt", "Theo Brandt"],
+  ];
+  it("gives name evidence only to an equal name, a nickname or an initial", () => {
+    for (const [a, b] of near) {
+      for (const [x, y] of [
+        [a, b],
+        [b, a],
+      ] as const) {
+        expect(nameScore(x, y), `${x} / ${y}`).toBeLessThan(NAME_EVIDENCE);
+        const scored = scoreCandidate(
+          { id: "p", names: [x], number: "17", role: true },
+          { name: y, number: "17" },
+          false,
+        );
+        expect(isStrongMatch(scored?.evidence ?? []), `${x} / ${y}`).toBe(
+          false,
+        );
+      }
+    }
+    for (const [a, b] of [
+      ["Jane Doe", "Jane Doe"],
+      ["J. Doe", "Jane Doe"],
+      ["Mike Rowan", "Michael Rowan"],
+      ["Jose Núñez Jr.", "Jose Nunez"],
+      ["Søren Ødegaard", "Soren Odegaard"],
+      ["Jürgen Groß", "Jurgen Gross"],
+      ["Łukasz Wójcik", "Lukasz Wojcik"],
+      ["王伟", "王伟"],
+    ] as const)
+      expect(nameScore(a, b), `${a} / ${b}`).toBeGreaterThanOrEqual(
+        NAME_EVIDENCE,
+      );
+    expect(nameScore("王伟", "李伟")).toBeLessThan(NAME_EVIDENCE);
+    expect(nameScore("王伟", "")).toBe(0);
+  });
+
+  it("keeps a near miss a suggestion, and never links it", () =>
+    inServer((sql) => {
+      rostered(sql, KRAKEN_BLUE, "900001", "Christine Smith", "9");
+      rostered(sql, KRAKEN_BLUE, "900002", "Tim Lee", "12");
+      person(sql, "pc", "Chris Smith", "9", userId, [BLUE_ROLE]);
+      person(sql, "pt", "Tom Lee", "12", USER_B, [BLUE_ROLE]);
+      refreshPlayerSuggestions(sql);
+      for (const id of ["pc", "pt"]) {
+        expect(rowOf(sql, manager, id)?.suggestions[0]?.strong).toBe(false);
+        expect(rowOf(sql, manager, id)?.status).toBe("review");
+      }
+      expect(playersView(sql, captainOf("blue"))?.strong.count).toBe(0);
+      expect(
+        act(sql, captainOf("blue"), { action: "player-confirm-strong" }),
+      ).toMatchObject({ confirmed: 0 });
+      expect(links(sql)).toEqual([]);
+    }));
+
+  it("counts a name once, and a name nobody shares is not common", () =>
+    inServer((sql) => {
+      rostered(sql, KRAKEN_BLUE, "900001", "Kit Marsh", "3");
+      person(sql, "pk", "Kit Marsh", "", USER_B, []);
+      refreshPlayerSuggestions(sql);
+      expect(rowOf(sql, manager, "pk")?.suggestions[0]?.confidence).toBe(1);
+      rostered(sql, KRAKEN_RED, "900011", "Kit Marsh", "4");
+      refreshPlayerSuggestions(sql);
+      expect(rowOf(sql, manager, "pk")?.suggestions[0]?.confidence).toBe(0.6);
+    }));
+});
+
+describe("suspensions follow the league player (review medium 4)", () => {
+  it("leaves the person it was unlinked from and lands on the next link", () =>
+    inServer((sql) => {
+      rostered(sql, KRAKEN_BLUE, "900001", "Jane Doe", "17");
+      person(sql, "pa", "Jane Doe", "17", userId, [BLUE_ROLE]);
+      person(sql, "pg", "Jane Doe", "", USER_B, [BLUE_ROLE]);
+      sql.exec(
+        `INSERT INTO league_suspension_rows (provider, league_ref, league_key, player_ref, league_team_ref, season_ref, on_date, division, games, first_seen, last_seen)
+         VALUES ('khl', ?, 'k1', '900001', ?, ?, '2030-01-01', 'A', 2, 1, 1)`,
+        LEAGUE,
+        KRAKEN_BLUE,
+        SEASON,
+      );
+      const owner = () =>
+        sql
+          .exec<{ person_id: string; state: string }>(
+            "SELECT person_id, state FROM suspensions WHERE source = 'league'",
+          )
+          .toArray()
+          .map((r) => `${r.person_id}:${r.state}`);
+      act(sql, manager, {
+        action: "player-link",
+        items: [{ personId: "pa", targetRef: target("900001") }],
+      });
+      expect(owner()).toEqual(["pa:active"]);
+      act(sql, manager, {
+        action: "player-unlink",
+        personId: "pa",
+        targetRef: target("900001"),
+      });
+      expect(owner()).not.toContain("pa:active");
+      act(sql, manager, {
+        action: "player-link",
+        items: [{ personId: "pg", targetRef: target("900001") }],
+      });
+      expect(owner()).toEqual(["pg:active"]);
+      act(sql, manager, {
+        action: "player-link",
+        items: [{ personId: "pa", targetRef: target("900001") }],
+        move: true,
+      });
+      expect(owner()).toEqual(["pa:active"]);
+      expect(rowOf(sql, manager, "pg")?.suspended).toBe(false);
+      expect(rowOf(sql, manager, "pa")?.suspended).toBe(true);
+    }));
+});
+
+describe("review lows", () => {
+  it("keeps a dismissed suggestion when another link is confirmed", () =>
+    inServer((sql) => {
+      rostered(sql, KRAKEN_BLUE, "900001", "Jane Doe", "17");
+      rostered(sql, KRAKEN_BLUE, "900002", "Jane Dorne", "18");
+      person(sql, "pa", "Jane Doe", "17", userId, [BLUE_ROLE]);
+      refreshPlayerSuggestions(sql);
+      dismissClaim(sql, "pa", target("900002"), userId);
+      act(sql, manager, {
+        action: "player-link",
+        items: [{ personId: "pa", targetRef: target("900001") }],
+      });
+      expect(
+        sql
+          .exec(
+            "SELECT 1 FROM link_suggestions WHERE subject_id = 'pa' AND target_ref = ? AND dismissed_at IS NOT NULL",
+            target("900002"),
+          )
+          .toArray(),
+      ).toHaveLength(1);
+    }));
+
+  it("gives no profile buttons for a league player the DM grammar cannot carry", () =>
+    inServer((sql) => {
+      sql.exec(
+        "INSERT INTO league_players (provider, league_ref, player_ref, name, seen_at) VALUES ('khl', ?, 'AB_9', 'Jane Doe', 1)",
+        LEAGUE,
+      );
+      sql.exec(
+        "INSERT INTO league_roster (provider, league_ref, season_ref, league_team_ref, player_ref, roster_number, first_seen, last_seen) VALUES ('khl', ?, ?, ?, 'AB_9', '17', 1, 1)",
+        LEAGUE,
+        SEASON,
+        KRAKEN_BLUE,
+      );
+      person(sql, "pa", "Jane Doe", "17", userId, [BLUE_ROLE]);
+      sql.exec(
+        "INSERT INTO link_suggestions (kind, subject_id, target_ref, confidence, evidence, source, created_at) VALUES ('player-league', 'pa', ?, 1, '[\"name\"]', 'system', 1)",
+        target("AB_9"),
+      );
+      const section = linkSection(
+        { storage: { sql } } as unknown as Core,
+        "pa",
+      );
+      expect(section.buttons).toEqual([]);
+    }));
+});
+
+describe("the direct messages keep quiet hours (review medium 3)", () => {
+  // 02:00 in Los Angeles; quiet hours 22:00-08:00 end at 16:00 UTC.
+  const NIGHT = new Date("2030-01-15T10:00:00Z");
+  const MORNING = Date.parse("2030-01-15T16:00:00Z");
+  const due = () =>
+    runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql
+        .exec<{ id: string; next_attempt: number }>(
+          "SELECT id, next_attempt FROM notices WHERE module = 'team' ORDER BY id",
+        )
+        .toArray(),
+    );
+
+  it("holds Is this you? until the quiet hours end", async () => {
+    await liveServer();
+    await teamsOn();
+    vi.setSystemTime(NIGHT);
+    await tick();
+    const rows = await due();
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) expect(row.next_attempt).toBe(MORNING);
+  });
+
+  it("holds the access request until the quiet hours end", async () => {
+    await liveServer();
+    await teamsOn();
+    await runInDurableObject(workshop(), (_, state) => {
+      linkRow(state.storage.sql, "pb", "900011");
+      state.storage.sql.exec(
+        "UPDATE profiles SET roles = ? WHERE person_id = 'pd'",
+        JSON.stringify([RED_ROLE, CAPTAIN_ROLE]),
+      );
+    });
+    vi.setSystemTime(NIGHT);
+    await runInDurableObject(workshop(), (_, state) =>
+      meAskAccess({
+        core: { storage: state.storage },
+        actor: { id: USER_B, name: "Theo" },
+        target: { subject: "red" },
+      } as unknown as TeamContext),
+    );
+    const rows = (await due()).filter((r) => r.id.startsWith("access:"));
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) expect(row.next_attempt).toBe(MORNING);
+  });
+
+  it("sends at once in the day", async () => {
+    await liveServer();
+    await teamsOn();
+    const noon = new Date("2030-01-15T20:00:00Z");
+    vi.setSystemTime(noon);
+    await tick();
+    for (const row of await due())
+      expect(row.next_attempt).toBe(noon.getTime());
+  });
+
+  it("asks about the best suggestion first and never for a faint name alone", async () => {
+    await liveServer();
+    await teamsOn();
+    await runInDurableObject(workshop(), (_, state) => {
+      const sql = state.storage.sql;
+      rostered(sql, KRAKEN_BLUE, "900002", "Jane Dore", "3");
+    });
+    await tick();
+    const asked = (await notices()).filter((n) => n.user_id === userId);
+    expect(asked).toHaveLength(1);
+    expect(asked[0]?.id).toBe(`link:${target("900001")}:${userId}`);
+  });
+
+  it("forgets the markers of a league player who left every roster", async () => {
+    await liveServer();
+    await teamsOn();
+    await tick();
+    const markers = () =>
+      runInDurableObject(
+        workshop(),
+        (_, state) =>
+          [...state.storage.kv.list({ prefix: "link-asked:" })].length,
+      );
+    expect(await markers()).toBeGreaterThan(0);
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql.exec("UPDATE league_roster SET removed_at = 1"),
+    );
+    await tick();
+    expect(await markers()).toBe(0);
+  });
+});
+
+describe("the replies to That's Me", () => {
+  it("waits for a Captain, not only one, when the claim is held for review", async () => {
+    await liveServer();
+    await teamsOn();
+    await tick();
+    // Theo Brandt has no role in the team, so the claim is recorded for review.
+    await runInDurableObject(workshop(), (_, state) => {
+      const sql = state.storage.sql;
+      rostered(sql, KRAKEN_BLUE, "900002", "Theo Brandt", "4");
+    });
+    await tick();
+    const reply = await workshop().handleDm(
+      dmPress(`tm:dm:${guildId}:${target("900002")}:claim`, USER_B),
+    );
+    expect(text(reply)).toContain("Waiting for a Captain");
+    expect(text(reply)).toContain("League Profile");
+    expect(await storedLinks()).toEqual([]);
+  });
+
+  it("tells a member the player is linked to someone else, with the conflict emoji", async () => {
+    await liveServer();
+    await teamsOn();
+    await tick();
+    await runInDurableObject(workshop(), (_, state) =>
+      linkRow(state.storage.sql, "pe", "900011"),
+    );
+    const reply = await workshop().handleDm(
+      dmPress(`tm:dm:${guildId}:${target("900011")}:claim`, CAPTAIN),
+    );
+    expect(text(reply)).toContain("Linked to someone else");
+    expect(text(reply)).toContain("link_conflict");
+    expect(text(reply)).toContain("League Profile");
+    expect(text(reply)).toContain("Open Sharpen");
   });
 });

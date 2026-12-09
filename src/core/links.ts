@@ -244,8 +244,14 @@ export function confirm(
   assertStored(kind);
   if (kind === "player-league") {
     confirmPlayer(sql, subjectId, targetRef, actor);
+    // A suggestion the person dismissed for another player stays dismissed.
     if (tableExists(sql, "link_suggestions"))
-      dropSuggestions(sql, kind, subjectId);
+      sql.exec(
+        "DELETE FROM link_suggestions WHERE kind = ? AND subject_id = ? AND (dismissed_at IS NULL OR target_ref = ?)",
+        kind,
+        subjectId,
+        targetRef,
+      );
     return;
   }
   team(sql, subjectId);
