@@ -7,16 +7,15 @@ import {
 } from "@discordjs/builders";
 import {
   counted,
-  HOLLOW_CHANGE_ORDER,
+  HOLLOW_CHANGE_DETAIL,
   HOLLOW_CHANGE_RULE,
-  passes,
+  passesPerBlade,
 } from "./copy";
 import { escapeMarkdown, richMessage, webUrl } from "./discord-layout";
 import {
   componentEmoji,
   hollowRingEmoji,
-  hollowTextEmoji,
-  numberEmoji,
+  hollowWords,
   textEmoji,
 } from "./emojis";
 import {
@@ -131,7 +130,7 @@ export function profileMessage(
         {
           type: 2,
           style: profile.registered_at ? 2 : 1,
-          label: profile.registered_at ? "Edit profile" : "Register",
+          label: profile.registered_at ? "Edit Profile" : "Register",
           custom_id: "profile:edit",
         },
         {
@@ -143,13 +142,13 @@ export function profileMessage(
         {
           type: 2,
           style: 2,
-          label: "View sessions",
+          label: "View Sessions",
           custom_id: "sharpen:upcoming",
         },
         {
           type: 2,
           style: 2,
-          label: "Open profile",
+          label: "Open Profile",
           custom_id: "profile:activity",
         },
       ],
@@ -162,7 +161,7 @@ export function profileMessage(
         {
           type: 2,
           style: 2,
-          label: "Manage rings",
+          label: "Manage Rings",
           custom_id: "hollows:manage",
         },
         { type: 2, style: 2, label: "Teams", custom_id: "teams:list" },
@@ -175,7 +174,7 @@ export function profileMessage(
         {
           type: 2,
           style: 2,
-          label: "Hollow requests",
+          label: "Hollow Requests",
           custom_id: "hollows:requests",
         },
       ],
@@ -186,7 +185,7 @@ export function profileMessage(
         {
           type: 2,
           style: 5,
-          label: "Open dashboard",
+          label: "Open Dashboard",
           url: webUrl("/dashboard", guildId || undefined),
           emoji: componentEmoji("dashboard"),
         },
@@ -200,7 +199,7 @@ export function profileMessage(
         {
           type: 2,
           style: 1,
-          label: "Request a hollow",
+          label: "Request a Hollow",
           custom_id: "hollows:request",
         },
       ],
@@ -212,7 +211,7 @@ export function profileMessage(
         {
           type: 2,
           style: 1,
-          label: "Choose hollow",
+          label: "Choose Hollow",
           custom_id: `sharpen:reserve:${continuation.slice(8)}`,
         },
       ],
@@ -248,34 +247,41 @@ export function profileMessage(
       profile.preferred_hollow !== profile.current_hollow,
   );
   return richMessage(
-    `${profile.person.number ? `${numberEmoji(profile.person.number)} ` : ""}${profile.person.name ? escapeMarkdown(profile.person.name) : "My profile"}`,
+    profile.person.name ? escapeMarkdown(profile.person.name) : "My profile",
     [
       ...(profile.person.number
-        ? [`${teamText(team)} ${escapeMarkdown(profile.team_name)}`]
+        ? [
+            `${teamText(team)} ${[
+              profile.team_name && escapeMarkdown(profile.team_name),
+              `#${profile.person.number}`,
+            ]
+              .filter(Boolean)
+              .join(" ")}`,
+          ]
         : []),
-      `Hollow: ${hollow ? hollowTextEmoji(hollow) : "Not set"}`,
+      `Hollow · ${hollow ? hollowWords(hollow) : "not set"}`,
       ...(changeNext
         ? [
-            `${textEmoji("hollow_change")} ${HOLLOW_CHANGE_RULE} next time. ${HOLLOW_CHANGE_ORDER}`,
+            `${textEmoji("hollow_change")} Hollow change next time · ${HOLLOW_CHANGE_DETAIL}`,
           ]
         : []),
       ...upcoming.map(
         (r) =>
-          `${textEmoji("reserved")} <t:${r.starts_at}:f> · ${r.session_starts_at <= Date.now() / 1000 ? "In progress · " : ""}${escapeMarkdown(r.description)} · ${hollowTextEmoji(r.hollow_id)}${r.hollow_change && !changeNext ? ` · ${textEmoji("hollow_change")} ${HOLLOW_CHANGE_RULE}` : ""}`,
+          `${textEmoji("reserved")} Reserved · ${escapeMarkdown(r.description)} · Starts <t:${r.starts_at}:f>${r.session_starts_at <= Date.now() / 1000 ? " · in progress" : ""}${r.hollow_change && !changeNext ? ` · ${textEmoji("hollow_change")} ${HOLLOW_CHANGE_RULE}` : ""}`,
       ),
-      `**${counted(
+      counted(
         profile.used_hollows.reduce((n, h) => n + h.completed, 0),
         "sharpening",
-      )}**`,
+      ),
       ...profile.history
         .slice(0, 5)
         .map(
           (h) =>
-            `<t:${Math.floor(h.created_at / 1000)}:d> · ${hollowTextEmoji(h.hollow_id)} · ${escapeMarkdown(h.description)}`,
+            `${escapeMarkdown(h.description)} · Sharpened <t:${Math.floor(h.created_at / 1000)}:d> · ${hollowWords(h.hollow_id)}`,
         ),
       ...(profile.used_hollows.length
         ? [
-            `Used: ${profile.used_hollows.map((h) => hollowTextEmoji(h.hollow_id)).join(" · ")}`,
+            `Used · ${profile.used_hollows.map((h) => hollowWords(h.hollow_id)).join(" · ")}`,
           ]
         : []),
     ],
@@ -310,7 +316,7 @@ export function historyMessage(profile: Profile, page: number): Message {
           .slice(offset, offset + 10)
           .map(
             (h) =>
-              `<t:${Math.floor(h.created_at / 1000)}:f> · ${hollowTextEmoji(h.hollow_id)}\n${escapeMarkdown(h.description)}${h.passes_per_blade ? ` · ${passes(Math.round(h.passes_per_blade))}` : ""}`,
+              `Sharpened <t:${Math.floor(h.created_at / 1000)}:f> · ${hollowWords(h.hollow_id)}\n${escapeMarkdown(h.description)}${h.passes_per_blade ? ` · ${passesPerBlade(Math.round(h.passes_per_blade))}` : ""}`,
           )
       : ["No sharpenings yet."],
     [
@@ -331,7 +337,7 @@ export function historyMessage(profile: Profile, page: number): Message {
             custom_id: `profile:history:${offset / 10 + 1}`,
             disabled: offset + 10 >= profile.history.length,
           },
-          { type: 2, style: 2, label: "My profile", custom_id: "profile:view" },
+          { type: 2, style: 2, label: "My Profile", custom_id: "profile:view" },
         ],
       },
     ],

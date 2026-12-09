@@ -440,7 +440,7 @@ async function route(
     !interaction.member
   )
     return Response.json(
-      privateReply("Use this bot in a server channel.", [
+      privateReply("Use Sharpen in a server channel", [
         {
           type: 1,
           components: [
@@ -475,8 +475,9 @@ async function route(
     console.error(JSON.stringify({ event: "interaction_failed" }));
     return Response.json(
       privateReply(
-        "Couldn’t complete that. Try again.",
+        "Couldn’t complete that",
         errorControls(interaction.data?.custom_id),
+        "Try again",
       ),
     );
   }

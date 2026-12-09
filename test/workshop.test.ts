@@ -58,7 +58,7 @@ describe("reservations and ring usage", () => {
     expect(edits("In progress")).toHaveLength(1);
     expect(edits("In progress")[0]?.[1]?.method).toBe("PATCH");
     expect(String(edits("In progress")[0]?.[1]?.body)).not.toContain(
-      "Reserve slot",
+      "Reserve Slot",
     );
     expect(edits("Session complete")).toHaveLength(0);
     const workEnd = (session.startsAt + 3 * 5 * 60 + 30 * 60) * 1000;
@@ -73,7 +73,28 @@ describe("reservations and ring usage", () => {
     const expired = await workshop().handle(
       action(create.id, "book", nextId()),
     );
-    expect(JSON.stringify(expired)).toContain("Session complete");
+    expect(JSON.stringify(expired)).toContain("Session over");
+    // The shared refusal keeps the text the web showed before; only the Discord reply is reworded.
+    const refusal = await runInDurableObject(workshop(), (instance) => {
+      const config = (
+        instance as unknown as {
+          config(id: string): import("../src/model").SessionConfig;
+        }
+      ).config(create.id);
+      try {
+        (
+          instance as unknown as {
+            canBook(config: unknown, actor: unknown): void;
+          }
+        ).canBook(config, admin);
+      } catch (error) {
+        return error as Error & { discord?: string };
+      }
+      return undefined;
+    });
+    expect(refusal?.message).toBe("Session complete. Reservations are closed.");
+    expect(refusal?.message).not.toContain("<@");
+    expect(refusal?.discord).toBe("Session over");
     const saved = (await workshop().dashboard(admin)).sessions[0];
     if (!saved) throw new Error("Completed session missing");
     expect(saved.status).toBe("complete");
@@ -102,6 +123,28 @@ describe("reservations and ring usage", () => {
       type: 4,
     });
     expect(await reservations(create.id)).toHaveLength(0);
+    const refusal = await runInDurableObject(workshop(), (instance) => {
+      const internals = instance as unknown as {
+        config(id: string): import("../src/model").SessionConfig;
+        canBook(config: unknown, actor: unknown): void;
+      };
+      try {
+        internals.canBook(
+          {
+            ...internals.config(create.id),
+            bookingRoleId: "",
+            bookingCloseAt: 1,
+          },
+          admin,
+        );
+      } catch (error) {
+        return error as Error & { discord?: string };
+      }
+      return undefined;
+    });
+    expect(refusal?.message).toBe("Bookings are closed for this session.");
+    expect(refusal?.message).not.toContain("<@");
+    expect(refusal?.discord).toBe("Reservations closed");
     const eligible = action(create.id, "book");
     if (eligible.member) eligible.member.roles = [role];
     await registeredHandle(eligible);
