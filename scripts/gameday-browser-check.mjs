@@ -620,6 +620,121 @@ try {
         .waitFor({ state: "detached" });
       await t.context.close();
     }
+
+    // Lineup and After tabs.
+    {
+      const lineupSlots = [
+        ...slots,
+        { slot: "L2C", personId: null, position: "C", line: 2, locked: false },
+      ];
+      const t = await open(size, (s) => {
+        s.games = [
+          game("g1", {
+            team: { id: "t1", name: "Blue Team", minDressed: 5 },
+            roster: {
+              state: "published",
+              revision: 3,
+              slots: lineupSlots,
+              staged: 1,
+              published: {
+                at: now - 600,
+                by: "Vlad",
+                slots: slots.map((x) => ({
+                  slot: x.slot,
+                  personId: x.personId,
+                })),
+                open: [],
+              },
+            },
+            alerts: [
+              {
+                id: "a1",
+                kind: "late-out",
+                claimedBy: null,
+                claimedById: null,
+                claimedAt: null,
+                slot: "L1W1",
+                personId: "p2",
+                suggest: { slot: "L1W1", personId: "p7", revision: 3 },
+              },
+            ],
+          }),
+        ];
+      });
+      await t.page.goto(url("/g1"));
+      await t.page.getByRole("tab", { name: "Lineup" }).click();
+      await t.page.getByRole("heading", { name: "Line 1" }).waitFor();
+      await t.page.getByText("Sam Ortiz is out").waitFor();
+      await t.page.getByText("1 not published").waitFor();
+      await noOverflow(t, "lineup");
+      await shot(t, "lineup");
+      const claim = await t.written(() =>
+        t.page.getByRole("button", { name: "Claim" }).click(),
+      );
+      assert.equal(claim.action, "alert-claim");
+      assert.equal(claim.alertId, "a1");
+      const apply = await t.written(() =>
+        t.page.getByRole("button", { name: "Move in Max Hill" }).click(),
+      );
+      assert.equal(apply.action, "alert-apply");
+      assert.equal(apply.slot, "L1W1");
+      assert.equal(apply.revision, 3);
+      // Swap two players from the player sheet.
+      await t.page.locator(".player-row-label", { hasText: "Alex Wu" }).click();
+      await shot(t, "lineup-sheet");
+      await t.page.getByRole("button", { name: "Swap", exact: true }).click();
+      const swap = await t.written(() =>
+        t.page.locator(".player-row-label", { hasText: "Riley Fox" }).click(),
+      );
+      assert.deepEqual(
+        [swap.action, swap.from, swap.to, swap.expectedRevision],
+        ["roster-move", "P1L", "P1R", 3],
+      );
+      // Answer for a player who is out.
+      await t.page.getByRole("button", { name: /^Out 1/ }).click();
+      await t.page
+        .locator(".player-row-label", { hasText: "Max Hill" })
+        .click();
+      const answered = await t.written(() =>
+        t.page.getByRole("button", { name: "In", exact: true }).click(),
+      );
+      assert.equal(answered.action, "availability-for");
+      assert.equal(answered.status, "in");
+      assert.equal(answered.expectedVersion, 0);
+      await t.page.getByRole("button", { name: /^Out 1/ }).click();
+      const update = await t.written(() =>
+        t.page.getByRole("button", { name: "Update lineup" }).click(),
+      );
+      assert.equal(update.action, "roster-update");
+      assert.equal(update.expectedRevision, 3);
+      await t.page.getByText("Lineup updated").waitFor();
+      await assertToastClear(t.page, `lineup ${size[0]}`);
+      // After: correct a mark, then set the MVP.
+      await t.page.getByRole("tab", { name: "After" }).click();
+      await t.page.getByText(/^Here 0\/6/).waitFor();
+      await noOverflow(t, "after");
+      await shot(t, "after");
+      await t.page.locator(".player-row-label", { hasText: "Kim Lee" }).click();
+      const here = await t.written(() =>
+        t.page.getByRole("button", { name: "Here", exact: true }).click(),
+      );
+      assert.equal(here.action, "attendance-mark");
+      assert.equal(here.status, "here");
+      await t.page.getByRole("button", { name: "Set MVP" }).click();
+      await shot(t, "after-mvp");
+      const mvp = await t.written(() =>
+        t.page
+          .getByRole("dialog", { name: "MVP" })
+          .locator(".player-row-label", { hasText: "Kim Lee" })
+          .click(),
+      );
+      assert.deepEqual(
+        [mvp.action, mvp.personId, mvp.expectedVersion],
+        ["mvp-set", "p1", null],
+      );
+      await t.page.getByRole("button", { name: "MVP Kim Lee" }).waitFor();
+      await t.context.close();
+    }
   }
 } finally {
   await browser.close();

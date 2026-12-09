@@ -19,17 +19,21 @@ import { useOfflineQueue } from "../queue";
 import { MAX_AGE, type Op } from "../queue-store";
 import { rememberRun, runKey, storedRun } from "../run";
 import { AppShell } from "../shell";
+import { After } from "./after";
+import { Lineup } from "./lineup";
 import {
   applySaved,
   type Conflict,
   classifyGameday,
   conflictOf,
+  type DirectPayload,
   type Game,
   type Payload,
   replacement,
   type Today,
 } from "./ops";
 import { RollCall } from "./roll-call";
+import { type GameTab, GameTabs } from "./tabs";
 
 const REVIEW = ":review";
 const today = (guild: string) => [...workspaceKey(guild), "gameday-today"];
@@ -269,6 +273,7 @@ function GameScreen({ id }: { id: string }) {
   const csrf = useRef("");
   if (game) csrf.current = game.csrf;
 
+  const [tab, setTab] = useState<GameTab>("roll");
   const [held, setHeld] = useState<Held | null>(null);
   const [conflicts, setConflicts] = useState<Conflict[]>([]);
   const results = useRef(0);
@@ -303,6 +308,10 @@ function GameScreen({ id }: { id: string }) {
         const body = result as { conflict?: unknown };
         if (body.conflict) {
           const conflict = conflictOf(op, result as never);
+          if (!conflict)
+            toast_error(
+              `${(result as { conflict: { by: string | null } }).conflict.by ?? "Someone"} changed this first.`,
+            );
           if (conflict && handle.current.store) {
             const store = handle.current.store as unknown as {
               append: (n: string, o: Op) => Promise<void>;
@@ -397,6 +406,21 @@ function GameScreen({ id }: { id: string }) {
     [loadConflicts, offline.store, reviewName, send],
   );
 
+  /** The lineup actions only an online device does: sent now, never queued. */
+  const direct = useCallback(
+    async (payload: DirectPayload) => {
+      const result = await post("/api/gameday/action", guild, csrf.current, {
+        ...payload,
+        opId: crypto.randomUUID(),
+      });
+      await client.invalidateQueries({
+        queryKey: gameKey(guild, payload.gameId),
+      });
+      return result;
+    },
+    [client, guild],
+  );
+
   const exit = {
     to: "/apps/gameday",
     search: scopedSearch(search, guild, { pick: "1" }),
@@ -439,21 +463,46 @@ function GameScreen({ id }: { id: string }) {
     );
   }
   void pathname;
+  const signIn = `/auth/discord?next=${encodeURIComponent(pathname)}`;
   return (
-    <RollCall
-      game={game}
-      guild={guild}
-      online={online}
-      ops={offline.ops}
-      pending={pending}
-      held={held}
-      conflicts={conflicts}
-      send={send}
-      discard={discard}
-      resolve={resolve}
-      change={exit}
-      signIn={`/auth/discord?next=${encodeURIComponent(pathname)}`}
-    />
+    <>
+      <GameTabs tab={tab} onTab={setTab} />
+      {tab === "roll" ? (
+        <RollCall
+          game={game}
+          guild={guild}
+          online={online}
+          ops={offline.ops}
+          pending={pending}
+          held={held}
+          conflicts={conflicts}
+          send={send}
+          discard={discard}
+          resolve={resolve}
+          change={exit}
+          signIn={signIn}
+        />
+      ) : (
+        (() => {
+          const Screen = tab === "lineup" ? Lineup : After;
+          return (
+            <Screen
+              game={game}
+              guild={guild}
+              online={online}
+              ops={offline.ops}
+              pending={pending}
+              held={held}
+              send={send}
+              direct={direct}
+              discard={discard}
+              change={exit}
+              signIn={signIn}
+            />
+          );
+        })()
+      )}
+    </>
   );
 }
 

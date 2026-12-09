@@ -11,6 +11,7 @@
     "./**/*.tsx",
     "../test/queue.test.ts",
     "../test/gameday-queue.test.ts",
+    "../test/gameday-lineup-client.test.ts",
     "../.cloudflare/types/index.d.ts"
   ]
 }

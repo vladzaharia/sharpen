@@ -36,7 +36,55 @@ export type AllShowedPayload = {
   gameId: string;
   noShow: string[];
 };
-export type Payload = MarkPayload | ConfirmPayload | AllShowedPayload;
+export type AnswerForPayload = {
+  action: "availability-for";
+  gameId: string;
+  personId: string;
+  status: "in" | "maybe" | "out";
+  expectedVersion: number | null;
+};
+export type MovePayload = {
+  action: "roster-move";
+  gameId: string;
+  from: string;
+  to: string;
+  expectedRevision: number;
+};
+export type MvpPayload = {
+  action: "mvp-set";
+  gameId: string;
+  personId: string | null;
+  expectedVersion: number | null;
+};
+export type AlertPayload =
+  | { action: "alert-claim"; gameId: string; alertId: string }
+  | { action: "alert-add-spare"; gameId: string; alertId: string }
+  | { action: "alert-keep-off"; gameId: string; alertId: string }
+  | {
+      action: "alert-apply";
+      gameId: string;
+      alertId: string;
+      slot: string;
+      personId: string;
+      revision: number;
+    };
+/** The lineup actions a device does only online: it never queues them. */
+export type DirectPayload =
+  | {
+      action: "roster-rebuild";
+      gameId: string;
+      expectedRevision: number | null;
+    }
+  | { action: "roster-publish"; gameId: string; expectedRevision: number }
+  | { action: "roster-update"; gameId: string; expectedRevision: number };
+export type Payload =
+  | MarkPayload
+  | ConfirmPayload
+  | AllShowedPayload
+  | AnswerForPayload
+  | MovePayload
+  | MvpPayload
+  | AlertPayload;
 
 /**
  * What a failed Game Day send means (the contract in `src/team/gameday.ts`):

@@ -3582,6 +3582,76 @@
     display: grid;
     gap: 0.25rem;
   }
+  .game-tabs {
+    position: fixed;
+    inset: calc(3.3rem + env(safe-area-inset-top)) 0 auto;
+    z-index: 2;
+    border-block-end: 1px solid var(--line);
+    background: var(--surface);
+  }
+  .game-tabs [role="tablist"] {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    max-inline-size: 39rem;
+    margin-inline: auto;
+  }
+  .game-tabs [role="tab"] {
+    min-block-size: 2.75rem;
+    border: 0;
+    border-block-end: 3px solid transparent;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-weight: var(--weight-strong);
+    cursor: pointer;
+  }
+  .game-tabs [role="tab"][aria-selected="true"] {
+    border-block-end-color: var(--accent);
+    color: inherit;
+  }
+  .game-tabs ~ .app .app-page {
+    padding-block-start: calc(6.8rem + env(safe-area-inset-top));
+  }
+  .dock-alert {
+    flex: 1 1 100%;
+    display: grid;
+    gap: var(--space-sm);
+    min-inline-size: 0;
+  }
+  .alert-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    min-inline-size: 0;
+  }
+  .alert-text {
+    display: grid;
+    min-inline-size: 0;
+    font-weight: var(--weight-strong);
+  }
+  .alert-text small {
+    color: var(--muted);
+    font-weight: normal;
+  }
+  .alert-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+  }
+  .alert-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--space);
+  }
+  .jersey-number-gap {
+    flex: none;
+    inline-size: 2.6rem;
+  }
   .dock-line {
     flex: 1 1 100%;
     display: flex;
