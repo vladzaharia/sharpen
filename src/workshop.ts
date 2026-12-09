@@ -143,6 +143,11 @@ import {
   validateSettings,
 } from "./settings";
 import { sharpeningModule } from "./sharpening/module";
+import {
+  applyDisciplineAction,
+  disciplineView,
+  isDisciplineAction,
+} from "./team/discipline";
 import { teamBroken } from "./team/discord";
 import { dmGuild, dmRows } from "./team/dm";
 import {
@@ -635,6 +640,12 @@ export class Workshop extends DurableObject<Env> {
   async teamGame(actor: Actor, id: string) {
     return readGame(this.ctx.storage.sql, this.teamGamesWho(actor), id);
   }
+  /** One team's suspensions; null for a team that is missing and for anyone but its C/A and managers (design 18.12). */
+  async teamDiscipline(actor: Actor, teamId: string) {
+    const who = this.teamGamesWho(actor);
+    seedRules(this.ctx.storage);
+    return disciplineView(this.ctx.storage.sql, who, teamId);
+  }
   /** One team's members, ranks and history; null for a team that is missing and for anyone but its C/A and managers. */
   async teamPage(actor: Actor, teamId: string) {
     const off = this.teamOff();
@@ -762,6 +773,18 @@ export class Workshop extends DurableObject<Env> {
         } else if (isRuleAction(action)) {
           seedRules(this.ctx.storage);
           extra = applyRuleAction(sql, access, actor.id, payload);
+        } else if (isDisciplineAction(action)) {
+          seedRules(this.ctx.storage);
+          extra = applyDisciplineAction(
+            {
+              sql,
+              who,
+              personId: personOf(sql, actor.id),
+              now,
+              zone: settings.timeZone,
+            },
+            payload,
+          );
         } else throw new InputError("Unknown action.");
         return { saved: true, ...extra };
       },

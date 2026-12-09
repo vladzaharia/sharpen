@@ -73,7 +73,7 @@ type Detail = {
   [extra: string]: unknown;
 };
 
-type Run = {
+export type Run = {
   sql: Sql;
   provider: string;
   league: string;
@@ -251,7 +251,7 @@ function change(
 
 // Review rows (design 3.3, 5.8).
 
-type Held = {
+export type Held = {
   kind: ReviewKind;
   subject: string;
   field?: string;
@@ -261,7 +261,12 @@ type Held = {
   extra?: Record<string, unknown>;
 };
 
-const openRow = (sql: Sql, kind: string, subject: string, field: string) =>
+export const openRow = (
+  sql: Sql,
+  kind: string,
+  subject: string,
+  field: string,
+) =>
   sql
     .exec<ReviewRow>(
       "SELECT * FROM league_review WHERE kind = ? AND subject = ? AND field = ? AND decision IS NULL",
@@ -271,7 +276,7 @@ const openRow = (sql: Sql, kind: string, subject: string, field: string) =>
     )
     .toArray()[0];
 
-function closeRow(run: Run, row: ReviewRow) {
+export function closeRow(run: Run, row: ReviewRow) {
   run.sql.exec(
     "UPDATE league_review SET decision = 'closed', decided_by = 'league', decided_at = ?, updated_at = ? WHERE id = ?",
     run.now,
@@ -286,7 +291,7 @@ function closeRow(run: Run, row: ReviewRow) {
  * raised again ("kept"); otherwise the one open row is created or updated in
  * place ("held").
  */
-function review(
+export function review(
   run: Run,
   held: Held,
   league: unknown,
@@ -1279,6 +1284,9 @@ export function decideReview(
     .exec<ReviewRow>("SELECT * FROM league_review WHERE id = ?", id)
     .toArray()[0];
   if (!row) throw new InputError("Change not found.");
+  // Suspension rows are decided with the suspension (`susp-review`, design 18.6).
+  if (row.kind === "suspension")
+    throw new InputError("That change can't be decided here.");
   allowDecision(who, row, row.team_id);
   if (row.decision) throw new InputError("Already decided.");
   const detail = JSON.parse(row.detail) as Detail;
