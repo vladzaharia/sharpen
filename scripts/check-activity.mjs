@@ -188,6 +188,7 @@ async function checkActivityAt(
             status: "scheduled",
             workOpen: true,
             walkups: [],
+            offers: { sent: 0, reserved: 0, open: 0 },
             reservations: game.reservations.map((r) => ({
               ...r,
               number: r.user_id === booking.user_id ? "19" : "",

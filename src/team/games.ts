@@ -1,5 +1,6 @@
 import type { Access } from "../core/access";
 import { InputError } from "../errors";
+import { withdrawGameOffers } from "./offer-store";
 import type { Rank } from "./ranks";
 import { gameSettings } from "./settings";
 import { localInstant } from "./timing";
@@ -331,6 +332,7 @@ export function editGame(
     ...columns.map((column) => set[column]),
     id,
   );
+  if (touched.has("time")) withdrawGameOffers(sql, id, now);
   const before = game as unknown as Record<string, unknown>;
   for (const [field, column] of [
     ["time", "starts_at"],
@@ -380,6 +382,7 @@ export function cancelGame(
   );
   change(sql, id, now, "status", game.status, "cancelled", who.actorId);
   stopUnposted(sql, id);
+  withdrawGameOffers(sql, id, now);
   return find(sql, id);
 }
 
@@ -439,6 +442,7 @@ export function deleteGame(sql: Sql, who: Who, id: string) {
       sql.exec(`DELETE FROM ${table} WHERE game_id = ?`, id);
   sql.exec("DELETE FROM game_changes WHERE game_id = ?", id);
   sql.exec("DELETE FROM games WHERE id = ?", id);
+  withdrawGameOffers(sql, id, Math.floor(Date.now() / 1000));
 }
 
 /**

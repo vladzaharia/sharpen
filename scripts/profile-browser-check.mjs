@@ -347,6 +347,7 @@ try {
             status: "scheduled",
             workOpen: true,
             walkups: [],
+            offers: { sent: 0, reserved: 0, open: 0 },
             reservations: [profileFixture, jordan, sam]
               .flatMap((p) =>
                 p.reservations

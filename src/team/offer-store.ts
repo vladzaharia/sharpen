@@ -1,0 +1,1003 @@
+import { enqueueNotice } from "../core/delivery";
+import {
+  endOffers,
+  freeSlots,
+  OFFER_SWEEP_KEY,
+  offerNoticeId,
+  outstandingOffers,
+  withdrawSurplus,
+} from "../core/offers";
+import { richMessage } from "../discord-layout";
+import { hollowWords } from "../emojis";
+import { phase, type SessionConfig } from "../model";
+import type { Message } from "../protocol";
+import { DEFAULT_SETTINGS, type Settings } from "../settings";
+import {
+  type Answerer,
+  type AnswerInput,
+  type AnswerResult,
+  answer,
+} from "./availability";
+import {
+  type OfferMember,
+  offerCapacity,
+  rankOffers,
+  shareOffers,
+} from "./offers";
+import { gameSettings } from "./settings";
+import { localInstant, quietAdjust } from "./timing";
+
+type Sql = Pick<SqlStorage, "exec">;
+type Storage = DurableObjectStorage;
+
+/** A confirmation offer ends one minute inside the 15-minute interaction token (design 8.10). */
+export const CONFIRMATION_SECONDS = 14 * 60;
+/** A DM offer lasts 12 hours, never past the booking cutoff. */
+export const DM_SECONDS = 12 * 3600;
+/** No offer DM goes out later than one hour before the booking cutoff. */
+export const LAST_DM_SECONDS = 3600;
+/** When the last sweep ran, epoch ms. */
+const SWEPT_KEY = "offers-swept-at";
+const SHARPEN_COLOR = 0x28a07c;
+
+export type OfferRow = {
+  session_id: string;
+  user_id: string;
+  team_id: string;
+  game_id: string;
+  score: number;
+  via: "confirmation" | "dm";
+  shown_at: number;
+  expires_at: number;
+  outcome: "reserved" | "declined" | "expired" | "withdrawn" | null;
+  decided_at: number | null;
+};
+
+type Game = {
+  id: string;
+  team_id: string;
+  starts_at: number;
+  local_date: string;
+  time_zone: string;
+  status: string;
+  archived_at: number | null;
+};
+
+type Context = {
+  settings: Settings;
+  everyone: string | undefined;
+  guildId: string | undefined;
+};
+
+function context(storage: Storage): Context {
+  const stored = storage.kv.get<Partial<Settings>>("settings") ?? {};
+  const settings = {
+    ...DEFAULT_SETTINGS,
+    ...stored,
+    team: { ...DEFAULT_SETTINGS.team, ...stored.team },
+    sharpening: { ...DEFAULT_SETTINGS.sharpening, ...stored.sharpening },
+  } as Settings;
+  const guildId = storage.kv.get<string>("guild-id");
+  return { settings, everyone: guildId, guildId };
+}
+
+const tableExists = (sql: Sql, name: string) =>
+  sql.exec("SELECT 1 FROM sqlite_master WHERE name = ?", name).toArray()
+    .length > 0;
+
+export const cutoffOf = (config: SessionConfig) =>
+  config.bookingCloseAt ?? config.startsAt;
+const lastSlotEnd = (config: SessionConfig) =>
+  config.startsAt + config.capacity * (config.slotMinutes ?? 5) * 60;
+
+function sessionConfig(sql: Sql, id: string): SessionConfig | undefined {
+  const row = sql
+    .exec<{ config: string }>("SELECT config FROM sessions WHERE id = ?", id)
+    .toArray()[0];
+  return row ? (JSON.parse(row.config) as SessionConfig) : undefined;
+}
+
+function openSessions(sql: Sql, now: number): SessionConfig[] {
+  return sql
+    .exec<{ config: string }>(
+      "SELECT config FROM sessions WHERE json_extract(config, '$.startsAt') > ?",
+      now,
+    )
+    .toArray()
+    .map((row) => JSON.parse(row.config) as SessionConfig)
+    .filter((config) => !config.cancelled && phase(config, now) !== "closed");
+}
+
+function upcomingGames(sql: Sql, now: number): Game[] {
+  if (!tableExists(sql, "games")) return [];
+  return sql
+    .exec<Game>(
+      `SELECT g.id, g.team_id, g.starts_at, g.local_date, g.time_zone, g.status, g.archived_at
+       FROM games g JOIN teams t ON t.id = g.team_id
+       WHERE g.status = 'scheduled' AND g.archived_at IS NULL AND t.archived_at IS NULL AND g.starts_at > ?
+       ORDER BY g.starts_at, g.id`,
+      now,
+    )
+    .toArray();
+}
+
+/**
+ * The session for a game (design 8.10): the latest one whose last slot ends at
+ * or before the game starts, not cancelled and open for booking now.
+ */
+export function targetSession(
+  sessions: readonly SessionConfig[],
+  game: Pick<Game, "starts_at">,
+): SessionConfig | undefined {
+  let best: SessionConfig | undefined;
+  for (const config of sessions)
+    if (
+      lastSlotEnd(config) <= game.starts_at &&
+      (!best ||
+        config.startsAt > best.startsAt ||
+        (config.startsAt === best.startsAt && config.id > best.id))
+    )
+      best = config;
+  return best;
+}
+
+const offerCapacityOf = (sql: Sql, config: SessionConfig, extra: number) =>
+  offerCapacity({
+    freeSlots: freeSlots(sql, config),
+    offerExtra: extra,
+    outstanding: outstandingOffers(sql, config.id).length,
+  });
+
+/** Allowed to book the session now, as the reservation path checks it. */
+function canBookNow(
+  config: SessionConfig,
+  roles: readonly string[],
+  everyone: string | undefined,
+  now: number,
+) {
+  const current = phase(config, now);
+  if (current === "closed") return false;
+  const holds = (role: string | null | undefined) =>
+    !role || role === everyone || roles.includes(role);
+  if (!holds(config.bookingRoleId)) return false;
+  return current !== "priority" || holds(config.priorityRoleId);
+}
+
+type Candidate = {
+  userId: string;
+  personId: string;
+  hasProfile: boolean;
+  roles: string[];
+  reminders: string;
+  status: "in" | "out" | "maybe" | null;
+  answeredAt: number | null;
+};
+
+/** Everyone on the team (a team role, or an answer for the game), with the facts the ranking needs. */
+function candidates(sql: Sql, game: Game): Candidate[] {
+  const roleIds = new Set(
+    sql
+      .exec<{ role_id: string }>(
+        "SELECT role_id FROM team_roles WHERE team_id = ?",
+        game.team_id,
+      )
+      .toArray()
+      .map((row) => row.role_id),
+  );
+  const answers = new Map(
+    sql
+      .exec<{
+        person_id: string;
+        status: "in" | "out" | "maybe";
+        set_at: number;
+      }>(
+        "SELECT person_id, status, set_at FROM availability WHERE game_id = ?",
+        game.id,
+      )
+      .toArray()
+      .map((row) => [row.person_id, row]),
+  );
+  const out = new Map<string, Candidate>();
+  for (const row of sql
+    .exec<{
+      discord_id: string;
+      person_id: string;
+      registered_at: number | null;
+      roles: string;
+      reminders: string | null;
+    }>(
+      "SELECT discord_id, person_id, registered_at, roles, reminders FROM profiles WHERE person_id IS NOT NULL",
+    )
+    .toArray()) {
+    const roles = JSON.parse(row.roles) as string[];
+    const given = answers.get(row.person_id);
+    if (!given && !roles.some((id) => roleIds.has(id))) continue;
+    out.set(row.person_id, {
+      userId: row.discord_id,
+      personId: row.person_id,
+      hasProfile: row.registered_at !== null,
+      roles,
+      reminders: row.reminders ?? "all",
+      status: given?.status ?? null,
+      answeredAt: given ? given.set_at * 1000 : null,
+    });
+  }
+  // An In answer from someone without an account still shapes pIn.
+  for (const [personId, given] of answers)
+    if (!out.has(personId))
+      out.set(personId, {
+        userId: `person:${personId}`,
+        personId,
+        hasProfile: false,
+        roles: [],
+        reminders: "all",
+        status: given.status,
+        answeredAt: given.set_at * 1000,
+      });
+  return [...out.values()];
+}
+
+/** May receive an offer for the session and game, apart from the hold, which the ranking applies. */
+function eligible(
+  sql: Sql,
+  ctx: Context,
+  config: SessionConfig,
+  gameId: string,
+  member: Candidate,
+  now: number,
+) {
+  if (!member.hasProfile) return false;
+  if (!canBookNow(config, member.roles, ctx.everyone, now)) return false;
+  const blocked = sql
+    .exec(
+      `SELECT 1 FROM usage_log WHERE id = ?
+       UNION ALL SELECT 1 FROM reservations WHERE session_id = ? AND user_id = ?
+       UNION ALL SELECT 1 FROM sharpen_offers WHERE session_id = ? AND user_id = ? AND (outcome IS NULL OR outcome <> 'withdrawn')
+       UNION ALL SELECT 1 FROM sharpen_offers WHERE game_id = ? AND user_id = ? AND (outcome IS NULL OR outcome <> 'withdrawn')
+       LIMIT 1`,
+      `event:${config.id}:${member.userId}`,
+      config.id,
+      member.userId,
+      config.id,
+      member.userId,
+      gameId,
+      member.userId,
+    )
+    .toArray();
+  return blocked.length === 0;
+}
+
+function lastSharpens(sql: Sql) {
+  return new Map(
+    sql
+      .exec<{ user_id: string; at: number }>(
+        "SELECT user_id, MAX(created_at) AS at FROM events WHERE kind = 'completed' GROUP BY user_id",
+      )
+      .toArray()
+      .map((row) => [row.user_id, row.at]),
+  );
+}
+
+type Ranked = { game: Game; members: { userId: string; score: number }[] };
+
+/**
+ * A game's members in offer order. At the In answer the order counts members
+ * who are In or have not answered; the sweep counts only In members whose
+ * reminder level allows offer DMs.
+ */
+function rankGame(
+  sql: Sql,
+  ctx: Context,
+  config: SessionConfig,
+  game: Game,
+  mode: "answer" | "sweep",
+  last: Map<string, number>,
+  now: number,
+): Ranked {
+  const members: OfferMember[] = candidates(sql, game).map((member) => ({
+    userId: member.userId,
+    lastSharpenAt: last.get(member.userId) ?? null,
+    hasProfile: member.hasProfile,
+    registered: member.status === "in",
+    answeredAt: member.answeredAt,
+    eligible:
+      (mode === "answer"
+        ? member.status === "in" || member.status === null
+        : member.status === "in" && member.reminders !== "essentials") &&
+      eligible(sql, ctx, config, game.id, member, now),
+  }));
+  return {
+    game,
+    members: rankOffers(members, now * 1000, {
+      offerHoldDays: ctx.settings.sharpening.offerHoldDays,
+      timeZone: ctx.settings.timeZone,
+    }).map((r) => ({ userId: r.userId, score: r.score })),
+  };
+}
+
+/** Each game's members in offer order, a member counted once, for the game that starts first. */
+function shared(
+  sql: Sql,
+  ctx: Context,
+  config: SessionConfig,
+  ranked: Ranked[],
+) {
+  const capacity = offerCapacityOf(
+    sql,
+    config,
+    ctx.settings.sharpening.offerExtra,
+  );
+  const shares = shareOffers(
+    capacity,
+    ranked.map((r) => ({
+      teamId: r.game.id,
+      startsAt: r.game.starts_at * 1000,
+      members: r.members,
+    })),
+  );
+  const owner = new Map<string, string>();
+  for (const r of [...ranked].sort(
+    (a, b) =>
+      a.game.starts_at - b.game.starts_at ||
+      (a.game.id < b.game.id ? -1 : a.game.id > b.game.id ? 1 : 0),
+  ))
+    for (const m of r.members)
+      if (!owner.has(m.userId)) owner.set(m.userId, r.game.id);
+  return ranked.map((r) => ({
+    game: r.game,
+    share: shares.get(r.game.id) ?? 0,
+    members: r.members.filter((m) => owner.get(m.userId) === r.game.id),
+  }));
+}
+
+function writeOffer(sql: Sql, row: Omit<OfferRow, "outcome" | "decided_at">) {
+  // A new offer replaces only a withdrawn row; every other row is final for the session.
+  sql.exec(
+    `INSERT INTO sharpen_offers (session_id, user_id, team_id, game_id, score, via, shown_at, expires_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (session_id, user_id) DO UPDATE SET
+       team_id = excluded.team_id, game_id = excluded.game_id, score = excluded.score, via = excluded.via,
+       shown_at = excluded.shown_at, expires_at = excluded.expires_at, outcome = NULL, decided_at = NULL
+     WHERE sharpen_offers.outcome = 'withdrawn'`,
+    row.session_id,
+    row.user_id,
+    row.team_id,
+    row.game_id,
+    row.score,
+    row.via,
+    row.shown_at,
+    row.expires_at,
+  );
+}
+
+function sessionGames(
+  sql: Sql,
+  sessions: SessionConfig[],
+  now: number,
+): Map<string, Game[]> {
+  const bySession = new Map<string, Game[]>();
+  for (const game of upcomingGames(sql, now)) {
+    const target = targetSession(sessions, game);
+    if (!target) continue;
+    bySession.set(target.id, [...(bySession.get(target.id) ?? []), game]);
+  }
+  return bySession;
+}
+
+export type ShownOffer = {
+  sessionId: string;
+  expiresAt: number;
+  freeSlots: number;
+};
+
+/**
+ * The In path's one call (design 8.10): records the answer and, in the same
+ * transaction, writes the confirmation offer or withdraws the member's offer.
+ * Call it inside the interaction's or request's transactionSync. `offer` is set
+ * when the private confirmation shows the offer.
+ */
+export function answerWithOffer(
+  storage: Storage,
+  who: Answerer,
+  now: number,
+  input: AnswerInput,
+): AnswerResult & { offer: ShownOffer | null } {
+  const sql = storage.sql;
+  const result = answer(sql, who, now, input);
+  if (!result.changed) return { ...result, offer: null };
+  const ctx = context(storage);
+  const personId = result.answer.person_id;
+  const userId = sql
+    .exec<{ discord_id: string }>(
+      "SELECT discord_id FROM profiles WHERE person_id = ?",
+      personId,
+    )
+    .toArray()[0]?.discord_id;
+  if (!userId) return { ...result, offer: null };
+  if (result.answer.status !== "in") {
+    const open = sql
+      .exec<{ session_id: string; user_id: string }>(
+        "SELECT session_id, user_id FROM sharpen_offers WHERE game_id = ? AND user_id = ? AND outcome IS NULL",
+        input.gameId,
+        userId,
+      )
+      .toArray();
+    if (open.length) {
+      endOffers(sql, open, "withdrawn", now);
+      storage.kv.put(OFFER_SWEEP_KEY, Date.now());
+    }
+    return { ...result, offer: null };
+  }
+  if (result.forOther || ctx.settings.team.state !== "on")
+    return { ...result, offer: null };
+  return {
+    ...result,
+    offer: offerAtAnswer(sql, ctx, input.gameId, userId, now),
+  };
+}
+
+function offerAtAnswer(
+  sql: Sql,
+  ctx: Context,
+  gameId: string,
+  userId: string,
+  now: number,
+): ShownOffer | null {
+  const sessions = openSessions(sql, now);
+  const bySession = sessionGames(sql, sessions, now);
+  const config = sessions.find((s) =>
+    bySession.get(s.id)?.some((g) => g.id === gameId),
+  );
+  if (!config) return null;
+  const last = lastSharpens(sql);
+  const ranked = (bySession.get(config.id) ?? []).map((game) =>
+    rankGame(sql, ctx, config, game, "answer", last, now),
+  );
+  const mine = shared(sql, ctx, config, ranked).find(
+    (r) => r.game.id === gameId,
+  );
+  if (!mine) return null;
+  const place = mine.members.findIndex((m) => m.userId === userId);
+  if (place === -1 || place >= mine.share) return null;
+  const expiresAt = Math.min(now + CONFIRMATION_SECONDS, cutoffOf(config));
+  writeOffer(sql, {
+    session_id: config.id,
+    user_id: userId,
+    team_id: mine.game.team_id,
+    game_id: gameId,
+    score: mine.members[place]?.score ?? 0,
+    via: "confirmation",
+    shown_at: now,
+    expires_at: expiresAt,
+  });
+  return { sessionId: config.id, expiresAt, freeSlots: freeSlots(sql, config) };
+}
+
+/** No Thanks: the offer is declined and its capacity goes to the next sweep. */
+export function declineOffer(
+  storage: Storage,
+  sessionId: string,
+  userId: string,
+  now: number,
+): boolean {
+  const open = storage.sql
+    .exec<{ session_id: string; user_id: string }>(
+      "SELECT session_id, user_id FROM sharpen_offers WHERE session_id = ? AND user_id = ? AND outcome IS NULL",
+      sessionId,
+      userId,
+    )
+    .toArray();
+  if (!open.length) return false;
+  endOffers(storage.sql, open, "declined", now);
+  storage.kv.put(OFFER_SWEEP_KEY, Date.now());
+  return true;
+}
+
+/** Whether an offer is still outstanding, for a pressed offer control ("Offer ended" otherwise). */
+export const offerOpen = (sql: Sql, sessionId: string, userId: string) =>
+  sql
+    .exec(
+      "SELECT 1 FROM sharpen_offers WHERE session_id = ? AND user_id = ? AND outcome IS NULL",
+      sessionId,
+      userId,
+    )
+    .toArray().length > 0;
+
+/** The instant quiet hours end, or `now` outside them. */
+const quietEnd = (ctx: Context, now: number) =>
+  quietAdjust(
+    now,
+    undefined,
+    ctx.settings.timeZone,
+    ctx.settings.team.quietStart,
+    ctx.settings.team.quietEnd,
+  );
+
+/** The offer DM (8.10); T38c gives it its game container. */
+export function offerMessage(
+  ctx: { guildId: string | undefined },
+  config: SessionConfig,
+  free: number,
+  hollow: string | null,
+): Message {
+  const control = (action: string) =>
+    `tm:dm:${ctx.guildId ?? ""}:${config.id}:${action}`;
+  return richMessage(
+    "Sharpen before the game?",
+    [
+      `**${config.description}** · <t:${config.startsAt}:F> · <t:${config.startsAt}:R>`,
+      `Hollow · ${hollow ? hollowWords(hollow) : "not saved"}`,
+      `${free} ${free === 1 ? "slot" : "slots"} left`,
+    ],
+    [
+      {
+        type: 1,
+        components: [
+          {
+            type: 2,
+            style: 1,
+            label: "Reserve Slot",
+            custom_id: control("reserve"),
+          },
+          {
+            type: 2,
+            style: 2,
+            label: "No Thanks",
+            custom_id: control("no-thanks"),
+          },
+        ],
+      },
+    ],
+    [],
+    SHARPEN_COLOR,
+  );
+}
+
+function queueDm(
+  storage: Storage,
+  ctx: Context,
+  config: SessionConfig,
+  userId: string,
+  at: number,
+) {
+  const hollow =
+    storage.sql
+      .exec<{ preferred_hollow: string | null }>(
+        "SELECT preferred_hollow FROM profiles WHERE discord_id = ?",
+        userId,
+      )
+      .toArray()[0]?.preferred_hollow ?? null;
+  enqueueNotice(storage, {
+    id: offerNoticeId(config.id, userId),
+    userId,
+    module: "team",
+    replace: true,
+    at: at * 1000,
+    message: offerMessage(ctx, config, freeSlots(storage.sql, config), hollow),
+  });
+}
+
+/**
+ * The redeploy and game checks (15.7), before any sweep: offers of a passed,
+ * closed or cancelled session end; members who reserved meanwhile are
+ * `reserved`; offers of a game that is gone, not scheduled, or moved before the
+ * session's last slot are withdrawn; then surplus is withdrawn. Returns whether
+ * capacity was released.
+ */
+function reconcile(storage: Storage, ctx: Context, now: number): boolean {
+  const sql = storage.sql;
+  let released = false;
+  const rows = sql
+    .exec<OfferRow>("SELECT * FROM sharpen_offers WHERE outcome IS NULL")
+    .toArray();
+  const games = tableExists(sql, "games");
+  const sessions = new Map<string, SessionConfig | undefined>();
+  for (const row of rows) {
+    if (!sessions.has(row.session_id))
+      sessions.set(row.session_id, sessionConfig(sql, row.session_id));
+    const config = sessions.get(row.session_id);
+    if (!config || config.cancelled) {
+      endOffers(sql, [row], "withdrawn", now);
+      released = true;
+      continue;
+    }
+    if (
+      sql
+        .exec(
+          "SELECT 1 FROM reservations WHERE session_id = ? AND user_id = ?",
+          row.session_id,
+          row.user_id,
+        )
+        .toArray().length
+    ) {
+      endOffers(sql, [row], "reserved", now);
+      continue;
+    }
+    if (phase(config, now) === "closed") {
+      endOffers(sql, [row], "expired", now);
+      continue;
+    }
+    const game = games
+      ? sql
+          .exec<Game>(
+            "SELECT id, team_id, starts_at, local_date, time_zone, status, archived_at FROM games WHERE id = ?",
+            row.game_id,
+          )
+          .toArray()[0]
+      : undefined;
+    if (
+      games &&
+      (game?.status !== "scheduled" ||
+        game.archived_at ||
+        lastSlotEnd(config) > game.starts_at)
+    ) {
+      endOffers(sql, [row], "withdrawn", now);
+      released = true;
+    }
+  }
+  for (const config of sessions.values())
+    if (config && !config.cancelled)
+      withdrawSurplus(sql, config, ctx.settings.sharpening.offerExtra, now);
+  return released;
+}
+
+/**
+ * Due offers (8.10): a confirmation offer at 14 minutes becomes a DM offer
+ * while the member is still In, eligible, has room and allows offer DMs, and
+ * otherwise expires; a DM offer at its expiry expires. Returns whether
+ * capacity was released.
+ */
+function expireDue(storage: Storage, ctx: Context, now: number): boolean {
+  const sql = storage.sql;
+  let released = false;
+  for (const row of sql
+    .exec<OfferRow>(
+      "SELECT * FROM sharpen_offers WHERE outcome IS NULL AND expires_at <= ? ORDER BY expires_at, user_id",
+      now,
+    )
+    .toArray()) {
+    const config = sessionConfig(sql, row.session_id);
+    if (
+      row.via === "dm" ||
+      !config ||
+      !converts(storage, ctx, config, row, now)
+    ) {
+      endOffers(sql, [row], "expired", now);
+      released = true;
+    }
+  }
+  return released;
+}
+
+function converts(
+  storage: Storage,
+  ctx: Context,
+  config: SessionConfig,
+  row: OfferRow,
+  now: number,
+): boolean {
+  const sql = storage.sql;
+  const member = sql
+    .exec<{
+      person_id: string;
+      roles: string;
+      reminders: string | null;
+    }>(
+      "SELECT person_id, roles, reminders FROM profiles WHERE discord_id = ?",
+      row.user_id,
+    )
+    .toArray()[0];
+  if (!member || member.reminders === "essentials") return false;
+  if (!tableExists(sql, "availability")) return false;
+  const status = sql
+    .exec<{ status: string }>(
+      "SELECT status FROM availability WHERE game_id = ? AND person_id = ?",
+      row.game_id,
+      member.person_id,
+    )
+    .toArray()[0]?.status;
+  if (status !== "in") return false;
+  if (!canBookNow(config, JSON.parse(member.roles), ctx.everyone, now))
+    return false;
+  if (
+    sql
+      .exec(
+        "SELECT 1 FROM usage_log WHERE id = ? UNION ALL SELECT 1 FROM reservations WHERE session_id = ? AND user_id = ?",
+        `event:${config.id}:${row.user_id}`,
+        config.id,
+        row.user_id,
+      )
+      .toArray().length
+  )
+    return false;
+  // Room: this offer still fits within free slots + offerExtra.
+  if (
+    outstandingOffers(sql, config.id).length >
+    freeSlots(sql, config) + ctx.settings.sharpening.offerExtra
+  )
+    return false;
+  const due = quietEnd(ctx, now);
+  const cutoff = cutoffOf(config);
+  if (due > cutoff - LAST_DM_SECONDS) return false;
+  sql.exec(
+    "UPDATE sharpen_offers SET via = 'dm', shown_at = ?, expires_at = ? WHERE session_id = ? AND user_id = ?",
+    due,
+    Math.min(due + DM_SECONDS, cutoff),
+    row.session_id,
+    row.user_id,
+  );
+  queueDm(storage, ctx, config, row.user_id, due);
+  return true;
+}
+
+/** When the sweep for a game may first run: offerSweepHours before the session, or the game-day DM time if earlier. */
+function sweepOpens(
+  sql: Sql,
+  ctx: Context,
+  config: SessionConfig,
+  game: Game,
+): number[] {
+  const times = [
+    config.startsAt - ctx.settings.sharpening.offerSweepHours * 3600,
+  ];
+  const day = gameDayAt(sql, game);
+  if (day !== null) times.push(day);
+  return times;
+}
+
+/** The game-day DM time (8.4): 12:00 on the game's date, or 3 hours before. */
+function gameDayAt(sql: Sql, game: Game): number | null {
+  let setting: string;
+  try {
+    setting = gameSettings(sql, game.team_id).gameday;
+  } catch {
+    return null;
+  }
+  if (setting === "3h") return game.starts_at - 3 * 3600;
+  if (setting !== "noon") return null;
+  try {
+    const noon = localInstant(game.local_date, "12:00", game.time_zone);
+    return noon < game.starts_at ? noon : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The sweep (8.10): for every session that is a game's target and whose sweep
+ * has opened, free capacity goes to the highest-scoring In eligible members
+ * without an offer, as DM notices. Not in quiet hours, and not later than one
+ * hour before the booking cutoff.
+ */
+function sweep(storage: Storage, ctx: Context, now: number) {
+  const sql = storage.sql;
+  const sessions = openSessions(sql, now);
+  const bySession = sessionGames(sql, sessions, now);
+  const last = lastSharpens(sql);
+  for (const config of sessions) {
+    const cutoff = cutoffOf(config);
+    if (now > cutoff - LAST_DM_SECONDS) continue;
+    const games = (bySession.get(config.id) ?? []).filter((game) =>
+      sweepOpens(sql, ctx, config, game).some((t) => t <= now),
+    );
+    if (!games.length) continue;
+    if (offerCapacityOf(sql, config, ctx.settings.sharpening.offerExtra) === 0)
+      continue;
+    const ranked = games.map((game) =>
+      rankGame(sql, ctx, config, game, "sweep", last, now),
+    );
+    for (const team of shared(sql, ctx, config, ranked))
+      for (const member of team.members.slice(0, team.share)) {
+        writeOffer(sql, {
+          session_id: config.id,
+          user_id: member.userId,
+          team_id: team.game.team_id,
+          game_id: team.game.id,
+          score: member.score,
+          via: "dm",
+          shown_at: now,
+          expires_at: Math.min(now + DM_SECONDS, cutoff),
+        });
+        queueDm(storage, ctx, config, member.userId, now);
+      }
+  }
+}
+
+/** The moments a sweep is due (8.10), epoch seconds: each game's sweep opening and game-day DM time. */
+function sweepMoments(sql: Sql, ctx: Context, now: number): number[] {
+  const sessions = openSessions(sql, now);
+  const times: number[] = [];
+  for (const [sessionId, games] of sessionGames(sql, sessions, now)) {
+    const config = sessions.find((s) => s.id === sessionId);
+    if (!config) continue;
+    for (const game of games)
+      for (const t of sweepOpens(sql, ctx, config, game))
+        if (t < cutoffOf(config) - LAST_DM_SECONDS) times.push(t);
+  }
+  return times;
+}
+
+/**
+ * The offer steps of the team tick: reconcile, expiry and conversion, then the
+ * sweep when one is due and quiet hours allow. Each step runs in one
+ * transaction. Only while teams are on.
+ */
+export function offerTick(storage: Storage, nowMs = Date.now()) {
+  const ctx = context(storage);
+  if (ctx.settings.team.state !== "on") return;
+  const now = Math.floor(nowMs / 1000);
+  storage.transactionSync(() => {
+    const reconciled = reconcile(storage, ctx, now);
+    const expired = expireDue(storage, ctx, now);
+    if (reconciled || expired) storage.kv.put(OFFER_SWEEP_KEY, nowMs);
+  });
+  const swept = storage.kv.get<number>(SWEPT_KEY);
+  if (swept === undefined) {
+    // The first tick with offers marks the start; earlier moments are not replayed.
+    storage.kv.put(SWEPT_KEY, nowMs);
+    return;
+  }
+  const pending =
+    storage.kv.get<number>(OFFER_SWEEP_KEY) !== undefined ||
+    releasedSince(storage.sql, swept);
+  const moment = sweepMoments(storage.sql, ctx, now).some(
+    (t) => t * 1000 > swept && t <= now,
+  );
+  if (!pending && !moment) return;
+  if (quietEnd(ctx, now) > now) {
+    // Held for quiet end, when the sweep gives capacity to whoever ranks highest then.
+    storage.kv.put(OFFER_SWEEP_KEY, nowMs);
+    return;
+  }
+  storage.transactionSync(() => {
+    sweep(storage, ctx, now);
+    storage.kv.delete(OFFER_SWEEP_KEY);
+    storage.kv.put(SWEPT_KEY, nowMs);
+  });
+}
+
+/** Capacity released by a path with only `sql` (a game cancelled, moved or deleted) since the last sweep. */
+const releasedSince = (sql: Sql, sweptMs: number) =>
+  sql
+    .exec(
+      "SELECT 1 FROM sharpen_offers WHERE outcome IN ('withdrawn','declined','expired') AND decided_at * 1000 > ? LIMIT 1",
+      sweptMs,
+    )
+    .toArray().length > 0;
+
+/** When the team tick next has offer work, epoch ms. */
+export function offerWakes(storage: Storage, nowMs = Date.now()): number[] {
+  const ctx = context(storage);
+  if (ctx.settings.team.state !== "on") return [];
+  const now = Math.floor(nowMs / 1000);
+  const times: number[] = [];
+  const next = storage.sql
+    .exec<{ at: number | null }>(
+      "SELECT MIN(expires_at) AS at FROM sharpen_offers WHERE outcome IS NULL",
+    )
+    .one().at;
+  if (next !== null) times.push(Math.max(nowMs, next * 1000));
+  const end = quietEnd(ctx, now);
+  const swept = storage.kv.get<number>(SWEPT_KEY);
+  if (
+    storage.kv.get<number>(OFFER_SWEEP_KEY) !== undefined ||
+    (swept !== undefined && releasedSince(storage.sql, swept))
+  )
+    times.push(end > now ? end * 1000 : nowMs);
+  for (const t of sweepMoments(storage.sql, ctx, now))
+    if (t > now) times.push(Math.max(t, quietEnd(ctx, t)) * 1000);
+  return times;
+}
+
+/**
+ * Before an offer notice is sent: false drops it. An offer no longer
+ * outstanding is not sent; one due in quiet hours waits for their end; one that
+ * would go out later than an hour before the cutoff expires unsent.
+ */
+export function offerNoticeReady(
+  storage: Storage,
+  noticeId: string,
+  nowMs = Date.now(),
+): "send" | "drop" | "wait" {
+  const match = /^offer:([^:]+):(.+)$/.exec(noticeId);
+  if (!match) return "send";
+  const [, sessionId = "", userId = ""] = match;
+  const sql = storage.sql;
+  const row = sql
+    .exec<OfferRow>(
+      "SELECT * FROM sharpen_offers WHERE session_id = ? AND user_id = ?",
+      sessionId,
+      userId,
+    )
+    .toArray()[0];
+  // Not an offer this store wrote: delivered like any other notice.
+  if (!row) return "send";
+  const config = sessionConfig(sql, sessionId);
+  if (row.outcome !== null || row.via !== "dm" || !config) return "drop";
+  const ctx = context(storage);
+  const now = Math.floor(nowMs / 1000);
+  const due = quietEnd(ctx, now);
+  if (due > cutoffOf(config) - LAST_DM_SECONDS) {
+    endOffers(sql, [row], "expired", now);
+    storage.kv.put(OFFER_SWEEP_KEY, nowMs);
+    return "drop";
+  }
+  if (due > now) {
+    sql.exec(
+      "UPDATE notices SET next_attempt = ? WHERE id = ?",
+      due * 1000,
+      noticeId,
+    );
+    return "wait";
+  }
+  return "send";
+}
+
+/** After an offer DM is delivered: shown_at is the delivery time and expiry counts from it. */
+export function offerDelivered(
+  storage: Storage,
+  noticeId: string,
+  nowMs = Date.now(),
+) {
+  const match = /^offer:([^:]+):(.+)$/.exec(noticeId);
+  if (!match) return;
+  const config = sessionConfig(storage.sql, match[1] ?? "");
+  if (!config) return;
+  const now = Math.floor(nowMs / 1000);
+  storage.sql.exec(
+    "UPDATE sharpen_offers SET shown_at = ?, expires_at = ? WHERE session_id = ? AND user_id = ? AND outcome IS NULL",
+    now,
+    Math.min(now + DM_SECONDS, cutoffOf(config)),
+    match[1],
+    match[2],
+  );
+}
+
+/** An offer DM that cannot be delivered ends, and its capacity goes to the next sweep. */
+export function offerUndelivered(
+  storage: Storage,
+  noticeId: string,
+  nowMs = Date.now(),
+) {
+  const match = /^offer:([^:]+):(.+)$/.exec(noticeId);
+  if (!match) return;
+  const open = storage.sql
+    .exec<{ session_id: string; user_id: string }>(
+      "SELECT session_id, user_id FROM sharpen_offers WHERE session_id = ? AND user_id = ? AND outcome IS NULL",
+      match[1],
+      match[2],
+    )
+    .toArray();
+  if (!open.length) return;
+  endOffers(storage.sql, open, "expired", Math.floor(nowMs / 1000));
+  storage.kv.put(OFFER_SWEEP_KEY, nowMs);
+}
+
+/** A game cancelled, deleted or moved before the session's last slot withdraws its outstanding offers. Runs in the caller's transaction. */
+export function withdrawGameOffers(sql: Sql, gameId: string, now: number) {
+  const rows = sql
+    .exec<{ session_id: string; user_id: string }>(
+      "SELECT session_id, user_id FROM sharpen_offers WHERE game_id = ? AND outcome IS NULL",
+      gameId,
+    )
+    .toArray();
+  if (!rows.length) return;
+  const game = sql
+    .exec<{ starts_at: number; status: string; archived_at: number | null }>(
+      "SELECT starts_at, status, archived_at FROM games WHERE id = ?",
+      gameId,
+    )
+    .toArray()[0];
+  const startsAt =
+    game?.status === "scheduled" && !game.archived_at ? game.starts_at : null;
+  endOffers(
+    sql,
+    rows.filter((row) => {
+      if (startsAt === null) return true;
+      const config = sessionConfig(sql, row.session_id);
+      return !config || lastSlotEnd(config) > startsAt;
+    }),
+    "withdrawn",
+    now,
+  );
+}

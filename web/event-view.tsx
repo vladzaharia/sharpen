@@ -143,6 +143,12 @@ function Roster({ event }: { event: EventRoster }) {
       >
         <div className="actions muted event-when">
           {when(event.startsAt, event.timeZone)}
+          {event.offers.sent > 0 && (
+            <span>
+              Offers: {event.offers.sent} sent, {event.offers.reserved}{" "}
+              reserved, {event.offers.open} open
+            </span>
+          )}
           {event.status === "cancelled" && (
             <Badge tone="error">Cancelled</Badge>
           )}

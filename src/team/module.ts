@@ -1,5 +1,6 @@
 import type { Module } from "../core/module";
 import { routeTeam, teamBroken, teamOwns, teamState } from "./discord";
+import { offerTick, offerWakes } from "./offer-store";
 import { teamProfileSection } from "./profile";
 import { seedRules } from "./rules/store";
 import { TEAM_SCHEMA_MIGRATIONS } from "./schema";
@@ -12,9 +13,10 @@ export const teamModule: Module = {
   owns: teamOwns,
   route: routeTeam,
   posts: {},
-  wake: () => [],
+  wake: (core) => offerWakes(core.storage),
   tick: async (core) => {
     seedRules(core.storage);
+    offerTick(core.storage);
   },
   profileSection: (core, personId) => teamProfileSection(core, personId),
 };
