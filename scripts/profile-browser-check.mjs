@@ -286,7 +286,7 @@ const seasonStates = {
     ...seasonBase,
     status: "running",
     startedAt: 1897000000,
-    autoRollover: null,
+    autoRollover: false,
     teams: seasonBase.teams.map((t) => ({
       ...t,
       current: t.previous,
@@ -1681,10 +1681,12 @@ try {
       "League",
     );
     assert.equal(
-      await page
-        .getByRole("checkbox", { name: "Start automatically" })
-        .isChecked(),
-      false,
+      await page.getByRole("checkbox", { name: "Start automatically" }).count(),
+      0,
+    );
+    assert.equal(
+      await page.getByText("Not linked", { exact: true }).count(),
+      1,
     );
     await page.getByRole("region", { name: "Schedule" }).waitFor();
     await screenshot("season-not-started");
@@ -1712,21 +1714,32 @@ try {
       writes.slice(seasonBefore).map((w) => [w.action, w.season]),
       [["season-start", "78"]],
     );
-    seasonState = { ...seasonStates.open, autoRollover: true };
+    seasonState = seasonStates.running;
     await page.reload();
-    await page
-      .getByRole("button", { name: "Start now", exact: true })
-      .waitFor();
+    await page.getByRole("region", { name: "Teams" }).waitFor();
     seasonBefore = writes.length;
     await page.getByRole("checkbox", { name: "Start automatically" }).click();
     await page.waitForTimeout(150);
     assert.deepEqual(
       writes.slice(seasonBefore).map((w) => [w.action, w.on]),
-      [["season-auto", false]],
+      [["season-auto", true]],
     );
-    seasonState = seasonStates.running;
-    await page.reload();
-    await page.getByRole("region", { name: "Teams" }).waitFor();
+    await page.mouse.move(0, 0);
+    await page
+      .locator(".toast")
+      .first()
+      .waitFor({ state: "hidden", timeout: 15000 });
+    await page.getByRole("button", { name: "Rename", exact: true }).click();
+    const rename = page.getByRole("dialog", { name: "Rename season" });
+    await screenshot("season-rename");
+    await rename.getByLabel("Name").fill("Spring league");
+    seasonBefore = writes.length;
+    await rename.getByRole("button", { name: "Save" }).click();
+    await rename.waitFor({ state: "hidden" });
+    assert.deepEqual(
+      writes.slice(seasonBefore).map((w) => [w.action, w.season, w.name]),
+      [["season-name", "78", "Spring league"]],
+    );
     assert.equal(
       await page.getByRole("button", { name: "Start season" }).count(),
       0,

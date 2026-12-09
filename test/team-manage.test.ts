@@ -274,6 +274,30 @@ describe("Nudge Now", () => {
     expect(await nudges()).toHaveLength(1);
   });
 
+  it("before the season starts the button stays disabled with its label, and a press says why", async () => {
+    await seed();
+    const id = await game();
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO league_seasons (provider, league_ref, season_ref, discovered_at) VALUES ('khl', '1', '7', 0)",
+      );
+      sql.exec(
+        "UPDATE games SET provider = 'khl', league_ref = '1', season_ref = '7', source = 'league' WHERE id = ?",
+        id,
+      );
+    });
+    const tab = text(await send(click(`tm:game:${id}:answers`)));
+    expect(tab).toContain("Season not started");
+    expect(tab).toContain(
+      `"label":"Send Nudge","custom_id":"tm:game:${id}:nudge-send","disabled":true`,
+    );
+    const pressed = text(await send(click(`tm:game:${id}:nudge-send`)));
+    expect(pressed).toContain("Season not started");
+    expect(pressed).toContain("Manage Game");
+    expect(pressed).not.toContain("Nobody to nudge");
+    expect(await nudges()).toEqual([]);
+  });
+
   it("a game-day DM does not start the nudge cooldown", async () => {
     await seed();
     const id = await game();

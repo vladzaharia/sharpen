@@ -876,6 +876,86 @@ describe("a season that has not started", () => {
     ).toBeGreaterThan(0);
   });
 
+  it("sends no Answered for you DM until it starts, and drops a queued one", async () => {
+    await seed();
+    const id = await league(GAME);
+    const by = { name: "Cap", rank: "captain" as const };
+    expect(
+      await inServer((core) =>
+        queueAnsweredFor(core, id, pa.id, "in", by, AFTER),
+      ),
+    ).toBe(false);
+    expect(await notices()).toEqual([]);
+    const queued = `game:${id}:answered:${AFTER}:${pa.discord}`;
+    expect(
+      await inServer((core) => noticeReady(core, queued, AFTER * 1000)),
+    ).toBe("drop");
+    await start();
+    expect(
+      await inServer((core) =>
+        queueAnsweredFor(core, id, pa.id, "in", by, AFTER),
+      ),
+    ).toBe(true);
+    expect(
+      await inServer((core) => noticeReady(core, queued, AFTER * 1000)),
+    ).toBe("send");
+  });
+
+  it("re-checks a game-day DM at send time: dropped before the start, sent after, dropped once the player is out", async () => {
+    await seed();
+    const id = await league(GAME);
+    await answerAll(id);
+    const notice = gameDayNoticeId(id, GAME, pc.discord);
+    const ready = () =>
+      inServer((core) => noticeReady(core, notice, AFTER * 1000));
+    expect(await ready()).toBe("drop");
+    await start();
+    expect(await ready()).toBe("send");
+    await answer(id, pc.id, "out");
+    expect(await ready()).toBe("drop");
+  });
+
+  it("does not nudge the roster with the card when the season starts inside the nudge window", async () => {
+    await seed();
+    const id = await league(GAME);
+    const now = GAME - 30 * 3600; // the default nudge lead is 48 hours
+    await inServer((_, sql) =>
+      sql.exec("UPDATE league_seasons SET started_at = ?", now),
+    );
+    expect(await plan(now + 60)).toBe(0);
+    expect(await plan(now + 3 * 3600)).toBe(0);
+    expect(await notices()).toEqual([]);
+    // The manual Nudge still works for a Captain.
+    expect(
+      (
+        await inServer((core) =>
+          queueNudge(core, id, "m", undefined, GAME - 20 * 3600),
+        )
+      ).queued,
+    ).toBeGreaterThan(0);
+  });
+
+  it("nudges at its normal time when the season started before the nudge window", async () => {
+    await seed();
+    await league(GAME);
+    const started = GAME - 60 * 3600;
+    await inServer((_, sql) =>
+      sql.exec("UPDATE league_seasons SET started_at = ?", started),
+    );
+    expect(await plan(GAME - 40 * 3600)).toBeGreaterThan(0);
+  });
+
+  it("sends nothing in quiet hours after a start, and nothing at the start inside the window", async () => {
+    await seed();
+    await league(utc("2030-01-05T20:00:00Z"));
+    const night = utc("2030-01-04T07:30:00Z"); // 23:30 in Los Angeles, 36 hours before the game
+    await inServer((_, sql) =>
+      sql.exec("UPDATE league_seasons SET started_at = ?", night),
+    );
+    expect(await plan(night)).toBe(0);
+    expect(await notices()).toEqual([]);
+  });
+
   it("drops a queued notice for a season that is not started", async () => {
     await seed();
     const id = await league(GAME);

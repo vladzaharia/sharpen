@@ -48,32 +48,40 @@ type Sql = Pick<SqlStorage, "exec">;
 export const askedKey = (target: string, discordId: string) =>
   `link-asked:${target}:${discordId}`;
 
-/** Is this you? (design 12): sent once, when a player suggestion first appears. */
+/** Is this you? (design 12): sent once per person, with the first few suggestions that appear for them. */
 export function isThisYouMessage(
   sql: Sql,
   guildId: string,
-  target: string,
+  targets: string | readonly string[],
 ): Message | null {
-  const row = rosterRow(sql, target);
-  if (!row) return null;
-  const id = (action: string) => `tm:dm:${guildId}:${target}:${action}`;
-  // A league player whose id does not fit the DM grammar gets no buttons it could not route.
-  if (!DM_ID.test(id("not-me")) || id("not-me").length > 100) return null;
+  const rows = (typeof targets === "string" ? [targets] : targets).flatMap(
+    (target) => {
+      const row = rosterRow(sql, target);
+      const id = (action: string) => `tm:dm:${guildId}:${target}:${action}`;
+      // A league player whose id does not fit the DM grammar gets no buttons it could not route.
+      return row && DM_ID.test(id("not-me")) && id("not-me").length <= 100
+        ? [{ row, id }]
+        : [];
+    },
+  );
+  if (!rows.length) return null;
   return richMessage(
     `${textEmoji("link_suggested")} Is this you?`,
-    playerLines(sql, row),
-    [
-      {
-        type: 1,
-        components: [
-          { type: 2, style: 1, label: "That's Me", custom_id: id("claim") },
-          { type: 2, style: 2, label: "Not Me", custom_id: id("not-me") },
-          ...leagueButton(row),
-        ],
-      },
-    ] as MessageRows,
+    rows.flatMap(({ row }) => playerLines(sql, row)),
+    rows.map(({ row, id }) => ({
+      type: 1,
+      components: [
+        { type: 2, style: 1, label: "That's Me", custom_id: id("claim") },
+        { type: 2, style: 2, label: "Not Me", custom_id: id("not-me") },
+        ...leagueButton(row),
+      ],
+    })) as MessageRows,
   );
 }
+
+/** Most suggestions in one Is this you? message, and most people asked in one tick. */
+const MAX_PER_MESSAGE = 3;
+const MAX_PEOPLE_PER_TICK = 10;
 
 /** When a DM may go: now, or the next end of quiet hours when teams are on (8.4), in epoch milliseconds. */
 const dmAt = (core: Core) => {
@@ -111,7 +119,6 @@ export function matchTick(core: Core) {
       if (!current.has(key.slice("link-asked:".length).replace(/:[^:]*$/, "")))
         storage.kv.delete(key);
     if (!guildId) return;
-    const asked = new Set<string>();
     // The best suggestion first; a name that only resembles theirs, with no role, is not worth a DM.
     // Open suggestions, not only new ones: one found before its season started is asked once the season has.
     const ranked = storage.sql
@@ -124,43 +131,56 @@ export function matchTick(core: Core) {
         "SELECT subject_id, target_ref, confidence, evidence FROM link_suggestions WHERE kind = 'player-league' AND source != 'claim' AND dismissed_at IS NULL",
       )
       .toArray()
-      .map((row) => ({
-        personId: row.subject_id,
-        targetRef: row.target_ref,
-        confidence: row.confidence,
-        evidence: JSON.parse(row.evidence) as string[],
-      }))
-      .filter((a) => a.evidence.includes("name") || a.evidence.includes("role"))
+      .filter((row) => {
+        const evidence = JSON.parse(row.evidence) as string[];
+        return evidence.includes("name") || evidence.includes("role");
+      })
       .sort((a, b) => b.confidence - a.confidence);
-    for (const { personId, targetRef } of ranked) {
-      if (asked.has(personId)) continue;
+    // A person is asked once: anyone with a marker for any player was asked, answered or ignored.
+    const askedBefore = new Set(
+      [...storage.kv.list({ prefix: "link-asked:" })].map(
+        ([key]) => key.split(":").at(-1) ?? "",
+      ),
+    );
+    const byPerson = new Map<string, string[]>();
+    for (const { subject_id, target_ref } of ranked)
+      byPerson.set(subject_id, [
+        ...(byPerson.get(subject_id) ?? []),
+        target_ref,
+      ]);
+    let people = 0;
+    for (const [personId, targetRefs] of byPerson) {
+      if (people >= MAX_PEOPLE_PER_TICK) break;
       const discordId = storage.sql
         .exec<{ discord_id: string }>(
           "SELECT discord_id FROM profiles WHERE person_id = ?",
           personId,
         )
         .toArray()[0]?.discord_id;
-      if (!discordId) continue;
-      const marker = askedKey(targetRef, discordId);
-      if (storage.kv.get(marker) !== undefined) continue;
-      // The team's season has not started: nothing goes out for it yet.
-      const row = rosterRow(storage.sql, targetRef);
-      if (
-        !row ||
-        !seasonStarted(
-          storage.sql,
-          row.provider,
-          row.league_ref,
-          row.season_ref,
-        )
-      )
-        continue;
-      const message = isThisYouMessage(storage.sql, guildId, targetRef);
-      if (!message) continue;
-      asked.add(personId);
-      storage.kv.put(marker, Date.now());
+      if (!discordId || askedBefore.has(discordId)) continue;
+      // A team whose season has not started: nothing goes out for it yet.
+      const targets = targetRefs
+        .filter((targetRef) => {
+          const row = rosterRow(storage.sql, targetRef);
+          return (
+            row &&
+            seasonStarted(
+              storage.sql,
+              row.provider,
+              row.league_ref,
+              row.season_ref,
+            )
+          );
+        })
+        .slice(0, MAX_PER_MESSAGE);
+      const message = isThisYouMessage(storage.sql, guildId, targets);
+      const first = targets[0];
+      if (!message || !first) continue;
+      people++;
+      for (const targetRef of targets)
+        storage.kv.put(askedKey(targetRef, discordId), Date.now());
       enqueueNotice(storage, {
-        id: `link:${targetRef}:${discordId}`,
+        id: `link:${first}:${discordId}`,
         userId: discordId,
         module: "team",
         message,

@@ -738,6 +738,34 @@ describe("Is this you?", () => {
     expect(await notices()).toHaveLength(3);
   });
 
+  it("asks a person once, with every suggestion for them in that one message, and never again for a later one", async () => {
+    await liveServer();
+    await runInDurableObject(workshop(), (_, state) =>
+      rostered(state.storage.sql, KRAKEN_RED, "900002", "Jane Doe", "18"),
+    );
+    await teamsOn();
+    await tick();
+    const jane = (await notices()).filter((n) => n.user_id === userId);
+    expect(jane).toHaveLength(1);
+    expect(customIds(jane[0]?.message ?? "").sort()).toEqual(
+      [
+        `tm:dm:${guildId}:${target("900001")}:claim`,
+        `tm:dm:${guildId}:${target("900001")}:not-me`,
+        `tm:dm:${guildId}:${target("900002")}:claim`,
+        `tm:dm:${guildId}:${target("900002")}:not-me`,
+      ].sort(),
+    );
+    const total = (await notices()).length;
+    await tick();
+    expect(await notices()).toHaveLength(total);
+    // A third Jane Doe turns up later: she was asked already, so she is not asked again.
+    await runInDurableObject(workshop(), (_, state) =>
+      rostered(state.storage.sql, KRAKEN_RED, "900003", "Jane Doe", "19"),
+    );
+    await tick();
+    expect(await notices()).toHaveLength(total);
+  });
+
   it("refuses a forwarded or guessed claim and links only the member it was sent to, once", async () => {
     await liveServer();
     await teamsOn();

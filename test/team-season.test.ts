@@ -642,4 +642,121 @@ describe("start season on the team action route", () => {
     );
     expect("error" in outcome).toBe(true);
   });
+  const submit = (actor: Actor, body: Record<string, unknown>, id?: string) =>
+    workshop().submitTeam(actor, {
+      requestId: id ?? crypto.randomUUID(),
+      season: SEASON,
+      ...body,
+    });
+  const nobody: Actor = {
+    id: "100000000000000297",
+    name: "P",
+    roles: [],
+    permissions: "0",
+  };
+  const audits = () =>
+    runInDurableObject(
+      workshop(),
+      (_, state) =>
+        state.storage.sql
+          .exec<{ n: number }>("SELECT COUNT(*) AS n FROM team_audit")
+          .one().n,
+    );
+
+  it("refuses a person who is not a manager for every season action", async () => {
+    await seeded();
+    for (const body of [
+      { action: "season-name", name: "Spring" },
+      { action: "season-link" },
+      { action: "season-auto", on: true },
+      { action: "alerts-channel", channelId: "100000000000000555" },
+    ])
+      expect("error" in (await submit(nobody, body)), body.action).toBe(true);
+    expect(await audits()).toBe(0);
+  });
+
+  it("renames once and replays a duplicate delivery after a restart", async () => {
+    await seeded();
+    const id = crypto.randomUUID();
+    const first = await submit(
+      admin,
+      { action: "season-name", name: " Spring " },
+      id,
+    );
+    expect("error" in first).toBe(false);
+    await evictDurableObject(workshop());
+    expect(
+      await submit(admin, { action: "season-name", name: " Spring " }, id),
+    ).toEqual(first);
+    expect(await audits()).toBe(1);
+    const view = await workshop().teamSeason(admin, SEASON);
+    expect(view).toMatchObject({ name: "Spring" });
+  });
+
+  it("saves Start automatically once per delivery and refuses a value that is not on or off", async () => {
+    await seeded();
+    const id = crypto.randomUUID();
+    const first = await submit(admin, { action: "season-auto", on: true }, id);
+    expect("error" in first).toBe(false);
+    expect(
+      await submit(admin, { action: "season-auto", on: true }, id),
+    ).toEqual(first);
+    expect(
+      "error" in (await submit(admin, { action: "season-auto", on: "yes" })),
+    ).toBe(true);
+  });
+
+  it("links the same teams once, asks for an import, and replays a duplicate delivery", async () => {
+    await seeded();
+    await runInDurableObject(workshop(), (_, state) => {
+      const sql = state.storage.sql;
+      sql.exec("DELETE FROM team_league_links");
+      sql.exec("DELETE FROM league_teams");
+      sql.exec(
+        "INSERT INTO league_seasons (provider, league_ref, season_ref, discovered_at, started_at, started_by) VALUES ('khl', ?, '76', 0, 1, 'm')",
+        LEAGUE,
+      );
+      sql.exec(
+        "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES ('t1', 'khl', ?, '76', '5', 'm', 1)",
+        LEAGUE,
+      );
+      sql.exec(
+        "INSERT INTO league_teams (provider, league_ref, season_ref, league_team_ref, name, seen_at) VALUES ('khl', ?, ?, '5', 'Harbor', 1)",
+        LEAGUE,
+        SEASON,
+      );
+      state.storage.kv.delete("league-replan");
+    });
+    const replan = () =>
+      runInDurableObject(workshop(), (_, state) =>
+        state.storage.kv.get("league-replan"),
+      );
+    const id = crypto.randomUUID();
+    const first = await submit(admin, { action: "season-link" }, id);
+    expect(first).toMatchObject({ result: { linked: 1 } });
+    expect(await replan()).toBeDefined();
+    expect(await submit(admin, { action: "season-link" }, id)).toEqual(first);
+    expect(await audits()).toBe(1);
+  });
+
+  it("says the season is already started on a second press", async () => {
+    await seeded();
+    await submit(admin, { action: "season-start" });
+    expect(await submit(admin, { action: "season-start" })).toMatchObject({
+      result: { started: false },
+    });
+  });
+
+  it("is unreachable while teams are off", async () => {
+    await seeded();
+    await runInDurableObject(workshop(), (_, state) => {
+      const stored = state.storage.kv.get<{ team?: object }>("settings") ?? {};
+      state.storage.kv.put("settings", {
+        ...stored,
+        team: { ...stored.team, state: "off" },
+      });
+    });
+    const outcome = await submit(admin, { action: "season-start" });
+    expect("error" in outcome).toBe(true);
+  });
 });

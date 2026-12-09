@@ -152,6 +152,7 @@ function linkSameTeams(
   for (const link of linksOf(sql, previous)) {
     if (taken.has(link.team_id) || !inSeason(sql, row, link.league_team_ref))
       continue;
+    // `rowsWritten` counts index rows too: one link is one team.
     linked += sql.exec(
       "INSERT OR IGNORE INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
       link.team_id,
@@ -161,7 +162,9 @@ function linkSameTeams(
       link.league_team_ref,
       actorId,
       now,
-    ).rowsWritten;
+    ).rowsWritten
+      ? 1
+      : 0;
   }
   return linked;
 }

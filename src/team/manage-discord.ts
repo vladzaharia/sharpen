@@ -5,7 +5,12 @@ import {
 } from "@discordjs/builders";
 import { ANSWERS_CLOSED, CA_ONLY, counted } from "../copy";
 import { runMutation } from "../core/ledger";
-import { escapeMarkdown, keepOrder, richMessage } from "../discord-layout";
+import {
+  escapeMarkdown,
+  keepOrder,
+  richMessage,
+  webUrl,
+} from "../discord-layout";
 import { modalValue, privateMessage, privateReply } from "../discord-ui";
 import { numberEmoji, textEmoji } from "../emojis";
 import { InputError } from "../errors";
@@ -32,7 +37,7 @@ import { refusalRows } from "./dm";
 import { standing } from "./game-discord";
 import { effectiveScope } from "./league/jobs";
 import { lastNudges, nudgeable, queueAnsweredFor, queueNudge } from "./nudges";
-import { cardPostId } from "./posts";
+import { cardPostId, gameSeasonStarted } from "./posts";
 import { gameSettings, saveGameSettings } from "./settings";
 
 type Sql = SqlStorage;
@@ -49,6 +54,7 @@ const button = (gameId: string, action: string, label: string, style = 2) =>
     label,
     custom_id: `tm:game:${gameId}:${action}`,
   }) as const;
+const SEASON_NOT_STARTED = "Season not started";
 const refuse = (title: string) => privateReply(title, refusalRows(false));
 /** A refusal from inside a game's panel: the way back is the panel. */
 const refuseGame = (title: string, gameId: string) =>
@@ -193,6 +199,8 @@ function answersTab(
   group(textEmoji("answer_in"), "In", withStatus("in"));
   if (!rows.length && !silent.length) lines.push("No answers yet");
 
+  const started = gameSeasonStarted(sql, game.id);
+  if (open && !started) lines.push(SEASON_NOT_STARTED);
   const out: MessageRows = [tabs(game.id, "answers")];
   const reachable = reachableFor(context, game);
   const last = lastNudges(sql, game.id);
@@ -238,7 +246,7 @@ function answersTab(
       components: [
         {
           ...button(game.id, "nudge-send", "Send Nudge"),
-          disabled: chosen.length === 0,
+          disabled: chosen.length === 0 || !started,
         },
       ],
     });
@@ -499,6 +507,27 @@ const sendNudge: TeamHandler = (context) => {
       (id) => !last.has(id) && (!stored || stored.includes(id)),
     );
     const result = queueNudge(core, game.id, seat.personId, picked, now);
+    if (result.season) {
+      const season = `/league/seasons/${encodeURIComponent(game.season_ref ?? "")}`;
+      return privateReply(SEASON_NOT_STARTED, [
+        {
+          type: 1,
+          components: [
+            button(game.id, "manage", "Manage Game"),
+            ...(context.access.manager && game.season_ref
+              ? [
+                  {
+                    type: 2 as const,
+                    style: 5 as const,
+                    label: "Open Season",
+                    url: webUrl(season),
+                  },
+                ]
+              : []),
+          ],
+        },
+      ]);
+    }
     core.storage.kv.delete(key);
     const held = result.at > now;
     return update(

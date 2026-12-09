@@ -985,9 +985,12 @@ export class Workshop extends DurableObject<Env> {
             settings.timeZone,
           ),
         });
-      } else if (SEASON_ACTIONS.includes(action))
+      } else if (SEASON_ACTIONS.includes(action)) {
         extra = seasonAction(sql, access, actor.id, payload, now);
-      else if (action === "league-scope") {
+        // A newly linked team's games come with the next league plan (the feed keeps one request per page).
+        if (action === "season-link" && Number(extra.linked) > 0)
+          requestReplan(this.leagueCore(), now);
+      } else if (action === "league-scope") {
         deny(access.administrator, "Only an administrator can change this.");
         this.saveSettings({
           ...settings,

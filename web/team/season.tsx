@@ -10,6 +10,9 @@ import {
   ConfirmDialog,
   Empty,
   Failure,
+  Field,
+  Form,
+  Modal,
   Notice,
   PageHeading,
   Panel,
@@ -57,22 +60,44 @@ function Season({ data }: { data: View }) {
   const { guild } = useWorkspace();
   const write = useWrite(guild, data.csrf, "team");
   const [confirming, setConfirming] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const open = data.status === "not-started";
   const suggestions = data.teams.filter((team) => team.suggestion).length;
   const problems = data.teams.some((team) => team.suggestion || team.missing);
-  const send = (payload: object, done: string, after?: () => void) =>
+  const send = (
+    payload: object,
+    done: string | ((saved: { started?: boolean }) => string),
+    after?: () => void,
+  ) =>
     write.mutate(payload, {
-      onSuccess: () => {
-        toast(done);
+      onSuccess: (saved) => {
+        toast(typeof done === "string" ? done : done(saved));
         after?.();
       },
       onError: (error) => toast(message(error), "error"),
     });
-  const before = data.previous?.name ?? "Before";
+  const before = data.previous?.name ?? null;
+  const widths = (columns: number) =>
+    columns === 4
+      ? ["24%", "24%", "24%", "28%"]
+      : columns === 3
+        ? ["34%", "33%", "33%"]
+        : ["50%", "50%"];
+  const headers = [
+    "Team",
+    ...(before ? [before] : []),
+    data.name,
+    ...(problems ? ["Problem"] : []),
+  ];
   return (
     <>
       <PageHeading title={data.name}>
-        {open && data.autoRollover !== null && (
+        {data.status !== "archived" && (
+          <Button disabled={write.isPending} onClick={() => setRenaming(true)}>
+            Rename
+          </Button>
+        )}
+        {data.status === "running" && data.autoRollover !== null && (
           <label className="check-row">
             <input
               type="checkbox"
@@ -96,7 +121,7 @@ function Season({ data }: { data: View }) {
             disabled={write.isPending || data.start.games === 0}
             onClick={() => setConfirming(true)}
           >
-            {data.autoRollover ? "Start now" : "Start season"}
+            Start season
           </Button>
         )}
       </PageHeading>
@@ -126,26 +151,22 @@ function Season({ data }: { data: View }) {
             <Table
               label="Teams"
               wide
-              widths={
-                problems ? ["24%", "24%", "24%", "28%"] : ["34%", "33%", "33%"]
-              }
-              headers={[
-                "Team",
-                before,
-                data.name,
-                ...(problems ? ["Problem"] : []),
-              ]}
+              widths={widths(headers.length)}
+              headers={headers}
               rows={data.teams.map((team) => ({
                 key: team.id,
                 cells: [
                   team.name,
-                  team.previous ?? "None",
-                  team.current ?? team.suggestion ?? "None",
+                  ...(before ? [team.previous ?? "None"] : []),
+                  team.current ?? "None",
                   ...(problems
                     ? [
                         team.suggestion ? (
-                          <span key="problem" className="muted">
-                            Same team
+                          <span key="problem" className="actions">
+                            <Badge tone="warning">Not linked</Badge>
+                            <span className="muted">
+                              {team.suggestion} suggested
+                            </span>
                           </span>
                         ) : team.missing ? (
                           <span key="problem" className="actions">
@@ -228,6 +249,51 @@ function Season({ data }: { data: View }) {
           )}
         </Panel>
       </div>
+      {renaming && (
+        <Modal
+          title="Rename season"
+          onClose={() => setRenaming(false)}
+          busy={write.isPending}
+          footer={
+            <Button
+              type="submit"
+              form="rename-season"
+              variant="primary"
+              disabled={write.isPending}
+            >
+              Save
+            </Button>
+          }
+        >
+          <Form
+            id="rename-season"
+            className="stack"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const name = String(
+                new FormData(event.currentTarget).get("name") ?? "",
+              ).trim();
+              send(
+                { action: "season-name", season: data.id, name },
+                "Season renamed.",
+                () => setRenaming(false),
+              );
+            }}
+          >
+            <Field
+              label="Name"
+              error={write.error instanceof Error ? write.error.message : null}
+            >
+              <input
+                name="name"
+                required
+                maxLength={40}
+                defaultValue={data.name}
+              />
+            </Field>
+          </Form>
+        </Modal>
+      )}
       {confirming && (
         <ConfirmDialog
           title={`Start ${data.name}?`}
@@ -238,7 +304,10 @@ function Season({ data }: { data: View }) {
           onConfirm={() =>
             send(
               { action: "season-start", season: data.id },
-              `${data.name} started.`,
+              (saved) =>
+                saved.started === false
+                  ? "Already started."
+                  : `${data.name} started.`,
               () => setConfirming(false),
             )
           }
