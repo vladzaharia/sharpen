@@ -137,4 +137,32 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    name: "team-0006-availability",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS availability (
+          game_id TEXT NOT NULL REFERENCES games(id), person_id TEXT NOT NULL REFERENCES people(id),
+          status TEXT NOT NULL CHECK (status IN ('in','out','maybe')),
+          timing TEXT NOT NULL DEFAULT 'on_time' CHECK (timing IN ('on_time','late','early','late_early')),
+          note TEXT NOT NULL DEFAULT '', running_late_at INTEGER,
+          guest INTEGER NOT NULL DEFAULT 0,
+          source TEXT NOT NULL CHECK (source IN ('card','dm','web','ca','away','gameday')),
+          set_by TEXT NOT NULL, set_at INTEGER NOT NULL, first_set_at INTEGER NOT NULL,
+          after_publish INTEGER NOT NULL DEFAULT 0, reconfirm INTEGER NOT NULL DEFAULT 0,
+          version INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY (game_id, person_id)
+        );
+        CREATE INDEX IF NOT EXISTS availability_person ON availability(person_id);
+        CREATE TABLE IF NOT EXISTS availability_log (
+          id INTEGER PRIMARY KEY, game_id TEXT NOT NULL, person_id TEXT NOT NULL,
+          status TEXT NOT NULL, timing TEXT NOT NULL, source TEXT NOT NULL, set_by TEXT NOT NULL, at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS nudges (
+          game_id TEXT NOT NULL, person_id TEXT NOT NULL, at INTEGER NOT NULL, by TEXT NOT NULL,
+          PRIMARY KEY (game_id, person_id, at)
+        );
+      `);
+    },
+  },
 ];
