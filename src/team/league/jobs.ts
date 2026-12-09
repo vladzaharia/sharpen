@@ -2,6 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import type { Core } from "../../core/module";
 import { InputError } from "../../errors";
 import type { Who } from "../games";
+import { raiseSyncFailed, syncStoppedAlerts } from "./alerts";
 import { type FeedStatus, type LeagueFeed, leagueDay } from "./feed";
 import { khlProvider, parseTicker } from "./khl";
 import type {
@@ -68,6 +69,11 @@ const PLAN_KEY = "league-plan";
 const RESERVE_KEY = "league-reserve";
 const REPLAN_KEY = "league-replan";
 const syncKey = (teamId: string) => `league-sync-now:${teamId}`;
+
+/** The fetch scope changed: the next tick tells the feed, even from Off. */
+export function requestReplan(core: Core, now = Math.floor(Date.now() / 1000)) {
+  core.storage.kv.put(REPLAN_KEY, now);
+}
 
 export const SYNC_PAUSED = "League sync paused for today. Resumes at 12:00 AM";
 
@@ -149,6 +155,7 @@ function fail(core: Core, row: JobRow, error: string, now: number) {
     row.id,
   );
   log(core, row, failed ? "failed" : "retry", { error, attempts }, now);
+  if (failed) raiseSyncFailed(core, row.team_id, now);
 }
 
 /** The one request a job sends: the provider's plan for it, narrowed to the job's page. */
@@ -262,7 +269,13 @@ export function leagueWake(core: Core, nowMs = Date.now()): number[] {
         ...known,
       )
       .toArray().length > 0;
-  if (state?.scope === "off") return linked ? [leagueDay(nowMs).endsAt] : [];
+  if (state?.scope === "off")
+    return linked
+      ? [
+          leagueDay(nowMs).endsAt,
+          ...(core.storage.kv.get(REPLAN_KEY) !== undefined ? [nowMs] : []),
+        ]
+      : [];
   const times: number[] = [];
   const { due } = sql
     .exec<{ due: number | null }>(
@@ -428,6 +441,7 @@ export async function runLeagueJobs(core: Core, nowMs = Date.now()) {
   for (const provider of providers) {
     const status = await league.feed(provider).status(league.guildId);
     paused ||= status.paused;
+    syncStoppedAlerts(core, provider, status, now);
     for (const kind of status.disallowed) disallowed.add(kind);
   }
   const gate: PlanState = { scope, disallowed: [...disallowed], day };

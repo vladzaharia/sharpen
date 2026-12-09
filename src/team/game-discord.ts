@@ -35,6 +35,7 @@ import {
 } from "./card";
 import type { TeamContext, TeamHandler } from "./discord";
 import { dmRows } from "./dm";
+import { gameSync } from "./league/discord";
 import { answerWithOffer } from "./offer-store";
 import { personOf, readRanking } from "./positions";
 import { cardPostId } from "./posts";
@@ -305,6 +306,7 @@ export const GAME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "out-other": answerHandler("out"),
   note: openNote,
   "note-submit": submitNote,
+  sync: gameSync,
 };
 
 /** The member's next game on a team and where they stand on it, for `/team`. */
