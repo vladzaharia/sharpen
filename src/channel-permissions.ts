@@ -1,0 +1,38 @@
+export interface ChannelOverwrite {
+  id: string;
+  type: number;
+  allow: string;
+  deny: string;
+}
+
+const ADMINISTRATOR = 1n << 3n;
+const VIEW_CHANNEL = 1n << 10n;
+const SEND_MESSAGES = 1n << 11n;
+const PIN_MESSAGES = 1n << 51n;
+
+export function channelPermissions(
+  guildId: string,
+  memberId: string,
+  memberRoles: string[],
+  roles: { id: string; permissions: string }[],
+  overwrites: ChannelOverwrite[],
+): bigint {
+  let permissions = 0n;
+  for (const role of roles)
+    if (role.id === guildId || memberRoles.includes(role.id))
+      permissions |= BigInt(role.permissions);
+  if (permissions & ADMINISTRATOR) return ~0n;
+  const apply = (entries: ChannelOverwrite[]) => {
+    permissions &= ~entries.reduce((all, o) => all | BigInt(o.deny), 0n);
+    permissions |= entries.reduce((all, o) => all | BigInt(o.allow), 0n);
+  };
+  apply(overwrites.filter((o) => o.type === 0 && o.id === guildId));
+  apply(overwrites.filter((o) => o.type === 0 && memberRoles.includes(o.id)));
+  apply(overwrites.filter((o) => o.type === 1 && o.id === memberId));
+  return permissions;
+}
+
+export function hasPanelPermissions(permissions: bigint) {
+  const needed = VIEW_CHANNEL | SEND_MESSAGES | PIN_MESSAGES;
+  return (permissions & needed) === needed;
+}

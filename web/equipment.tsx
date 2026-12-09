@@ -340,7 +340,17 @@ export function Requests() {
 function RequestList({ data }: { data: Dashboard }) {
   const { guild } = useWorkspace();
   const write = useWrite(guild, data.csrf);
+  const resolve = useWrite(guild, data.csrf);
   const [panel, setPanel] = useState(false);
+  const settle = (request: (typeof data.requests)[number]) => () => {
+    void resolve
+      .mutateAsync({
+        action: "request-resolve",
+        userId: request.user_id,
+        hollow: request.hollow_id,
+      })
+      .catch(() => {});
+  };
   return (
     <>
       <PageHeading title="Hollow requests">
@@ -354,7 +364,23 @@ function RequestList({ data }: { data: Dashboard }) {
           Post service panel
         </Button>
       </PageHeading>
-      {write.isSuccess && <Notice tone="success">Service panel queued.</Notice>}
+      {data.panels.map((post) => (
+        <Notice key={post.id} tone={post.last_error ? "error" : "success"}>
+          #
+          {data.channels.find((c) => c.id === post.channel_id)?.name ??
+            post.channel_id}{" "}
+          ·{" "}
+          {post.last_error ||
+            (!post.message_id
+              ? "Queued"
+              : post.pin === -1
+                ? "Posted. Pin failed."
+                : post.pin === 2
+                  ? "Posted and pinned."
+                  : "Posted")}
+        </Notice>
+      ))}
+      {resolve.error && <Notice tone="error">{resolve.error.message}</Notice>}
       {data.requests.length > 0 && (
         <div className="actions">
           {data.hollows.map((ring) => {
@@ -372,7 +398,7 @@ function RequestList({ data }: { data: Dashboard }) {
       <Panel>
         <Table
           label="Hollow requests"
-          headers={["Hollow", "Player", "Note", "Status"]}
+          headers={["Hollow", "Player", "Note", "Status", "Actions"]}
           empty="No hollow requests."
           rows={data.requests.map((request) => ({
             key: `${request.user_id}:${request.hollow_id}`,
@@ -392,6 +418,18 @@ function RequestList({ data }: { data: Dashboard }) {
               ) : (
                 <Badge key="status">Requested</Badge>
               ),
+              <div key="actions" className="actions">
+                <Button disabled={resolve.isPending} onClick={settle(request)}>
+                  Resolve
+                </Button>
+                <Button
+                  variant="quiet"
+                  disabled={resolve.isPending}
+                  onClick={settle(request)}
+                >
+                  Dismiss
+                </Button>
+              </div>,
             ],
           }))}
         />

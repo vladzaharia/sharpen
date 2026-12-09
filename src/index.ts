@@ -219,7 +219,7 @@ async function route(
         );
       return Response.json({
         servers: await managedServers(session, env),
-        installUrl: `https://discord.com/oauth2/authorize?client_id=${env.DISCORD_APPLICATION_ID}&scope=bot%20applications.commands&permissions=2251799813704704`,
+        installUrl: `https://discord.com/oauth2/authorize?client_id=${env.DISCORD_APPLICATION_ID}&scope=bot%20applications.commands&permissions=2251799813704704${isSnowflake(url.searchParams.get("guild")) ? `&guild_id=${url.searchParams.get("guild")}&disable_guild_select=true` : ""}`,
       });
     }
     let auth: Awaited<ReturnType<typeof authenticate>>;
@@ -307,7 +307,9 @@ async function route(
       payload.action === "settings"
         ? (payload.settings as Record<string, unknown> | undefined)
             ?.announcementChannelId
-        : payload.action === "schedule" || payload.action === "panel"
+        : payload.action === "schedule" ||
+            payload.action === "panel" ||
+            payload.action === "post-channel"
           ? payload.channelId
           : undefined;
     if (destination) {
