@@ -70,8 +70,8 @@ const PLURAL: Record<Position, string> = {
   G: "Goalies",
 };
 
-type Person = { name: string; number: string };
-function people(sql: SqlStorage): Map<string, Person> {
+export type Person = { name: string; number: string };
+export function people(sql: SqlStorage): Map<string, Person> {
   return new Map(
     sql
       .exec<{

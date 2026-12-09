@@ -87,6 +87,7 @@ function confirmation(
   personId: string,
   status: Answer,
   now: number,
+  manage: boolean,
 ) {
   const [emoji, title] = TITLES[status];
   const lines = [`${teamLogo(game)} ${gameName(game)} · ${WHEN(game)}`];
@@ -113,8 +114,7 @@ function confirmation(
   const out = gameButton(game.id, "out", "Out");
   const again = gameButton(game.id, "in", "In");
   const [positions] = positionsRow().components;
-  // The player's positions follow In and lead when none are saved. Seams: T13 adds Manage Game for the team's
-  // Captains and Alternates; T38c adds the sharpening offer container after an In.
+  // The player's positions follow In and lead when none are saved. Seam: T38c adds the sharpening offer container after an In.
   const row: MessageRows[number]["components"] = {
     in: unranked ? [positions, note, out] : [note, out, positions],
     maybe: unranked ? [positions, again, out, note] : [again, out, note],
@@ -131,6 +131,7 @@ function confirmation(
         ).slice(0, 80),
       ),
     );
+  if (manage) row.push(gameButton(game.id, "manage", "Manage Game"));
   // Green is for what was done for the team; leaving is neutral.
   return privateMessage(
     richMessage(
@@ -145,9 +146,12 @@ function confirmation(
 
 const refuse = (title: string) => privateReply(title, dmRows());
 
-type Standing = { personId: string; who: Answerer };
+export type Standing = { personId: string; who: Answerer };
 /** The person behind the account and how they rank on teams; null for someone with no profile. */
-function standing(context: TeamContext, actor: Actor): Standing | undefined {
+export function standing(
+  context: TeamContext,
+  actor: Actor,
+): Standing | undefined {
   const sql = context.core.storage.sql;
   const personId = personOf(sql, actor.id);
   if (!personId) return undefined;
@@ -228,7 +232,15 @@ function record(context: TeamContext, gameId: string, change: Change) {
           answerOf(sql, game.id, seat.personId),
         ),
       };
-    return confirmation(sql, game, seat.personId, change.status, now);
+    const rank = seat.who.rank(game.team_id);
+    return confirmation(
+      sql,
+      game,
+      seat.personId,
+      change.status,
+      now,
+      rank === "captain" || rank === "alternate",
+    );
   });
 }
 
@@ -353,7 +365,12 @@ export const DM_GAME_HANDLERS: Partial<Record<string, TeamHandler>> = {
 };
 
 /** The member's next game on a team and where they stand on it, for `/team`. */
-export function nextGame(sql: Sql, teamId: string, actor: Actor) {
+export function nextGame(
+  sql: Sql,
+  teamId: string,
+  actor: Actor,
+  manage = false,
+) {
   const game = sql
     .exec<CardGame>(
       `${GAME_SQL} WHERE games.team_id = ? AND games.status IN ('scheduled', 'postponed') AND games.archived_at IS NULL AND games.starts_at > ? ORDER BY games.starts_at, games.id LIMIT 1`,
@@ -373,6 +390,17 @@ export function nextGame(sql: Sql, teamId: string, actor: Actor) {
       `${textEmoji("game")} Next · ${escapeMarkdown(versus(game))} ${WHEN(game)}`,
       `${textEmoji(emoji)} ${title}`,
     ],
-    rows: [answerRow(game.id), positionsRow()] as MessageRows,
+    rows: [
+      answerRow(game.id),
+      positionsRow(),
+      ...(manage
+        ? [
+            {
+              type: 1,
+              components: [gameButton(game.id, "manage", "Manage Game")],
+            },
+          ]
+        : []),
+    ] as MessageRows,
   };
 }
