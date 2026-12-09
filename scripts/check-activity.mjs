@@ -355,7 +355,7 @@ window.addEventListener('message', (event) => {
     });
     assert.equal(
       await preference
-        .getByRole("button", { name: "Save hollow", exact: true })
+        .getByRole("button", { name: "Save", exact: true })
         .isDisabled(),
       true,
     );
@@ -386,12 +386,10 @@ window.addEventListener('message', (event) => {
         exact: true,
       })
       .check();
-    await preference
-      .getByRole("button", { name: "Save hollow", exact: true })
-      .click();
+    await preference.getByRole("button", { name: "Save", exact: true }).click();
     await frame
       .getByRole("status")
-      .filter({ hasText: "Hollow preference saved." })
+      .filter({ hasText: "Hollow saved." })
       .waitFor();
     assert.equal(writes.at(-1).action, "profile-preference");
     assert.equal(writes.at(-1).preferredHollow, "radius-5_8");

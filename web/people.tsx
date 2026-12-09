@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { ChevronDown, ChevronRight, RotateCw, Search } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { ChevronRight, Pencil, RotateCw, Search } from "lucide-react";
+import { type FormEvent, useId, useState } from "react";
 import { playerHollow } from "../src/hollows";
 import {
   type Directory,
@@ -16,19 +16,22 @@ import {
   Button,
   Empty,
   Field,
+  Form,
   formData,
   HollowSelect,
   HollowValue,
   Modal,
   Notice,
-  Options,
   PageHeading,
   Panel,
+  ReservationRow,
+  SelectField,
   toast,
   when,
 } from "./ui";
 import { useWrite } from "./use-write";
 import { scopedSearch, useWorkspace } from "./workspace";
+import { WriteError } from "./write-error";
 
 export function People() {
   const { guild } = useWorkspace();
@@ -189,16 +192,34 @@ export function PlayerProfile({
   );
 }
 
+const CHANGE_RULE = "10 passes per blade";
+
+function reservationStatus(
+  r: ProfileContext["profile"]["reservations"][number],
+) {
+  if (r.outcome === "not-sharpened") return "not-sharpened" as const;
+  if (r.completed_at) return "sharpened" as const;
+  if (r.cancelled) return <Badge>Cancelled</Badge>;
+  if ((r.session_starts_at ?? r.starts_at) <= Date.now() / 1000)
+    return <Badge>Ended</Badge>;
+  return "reserved" as const;
+}
+
 function ProfileView({ data, self }: { data: ProfileContext; self: boolean }) {
   const { profile, guildId, hollows } = data;
   const search = useSearch({ strict: false });
   const [mode, setMode] = useState<"edit" | "hollow" | "sharpen">();
-  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const done = (message: string) => {
-    setNotice(message);
+    toast(message);
     setMode(undefined);
   };
+  const registered = Boolean(profile.registered_at);
+  const edit = registered ? "Edit profile" : "Set up profile";
+  const pending =
+    profile.preferred_hollow &&
+    profile.current_hollow &&
+    profile.preferred_hollow !== profile.current_hollow;
   return (
     <>
       <PageHeading title={self ? "My Profile" : "Player profile"}>
@@ -220,72 +241,60 @@ function ProfileView({ data, self }: { data: ProfileContext; self: boolean }) {
             Labels
           </Link>
         )}
-        <Button onClick={() => setMode("edit")}>
-          {profile.registered_at ? "Edit profile" : "Set up profile"}
+        <Button
+          className="heading-action"
+          variant={registered ? "secondary" : "primary"}
+          aria-label={edit}
+          onClick={() => setMode("edit")}
+        >
+          <Pencil size={16} aria-hidden />
+          <span>{edit}</span>
         </Button>
       </PageHeading>
-      {notice && <Notice tone="success">{notice}</Notice>}
       <Panel className="profile-summary">
         <Identity profile={profile} />
         <div className="profile-hollows">
           <HollowReadout profile={profile} catalog={hollows} />
-          <Button
-            variant="primary"
-            onClick={() => setMode(profile.registered_at ? "hollow" : "edit")}
-          >
-            Change hollow
-          </Button>
-        </div>
-        {profile.preferred_hollow &&
-          profile.current_hollow &&
-          profile.preferred_hollow !== profile.current_hollow && (
-            <Notice tone="warning">
-              Hollow change on next sharpening · 10 passes per blade
-            </Notice>
+          {registered && (
+            <Button
+              variant={playerHollow(profile) ? "secondary" : "primary"}
+              onClick={() => setMode("hollow")}
+            >
+              {playerHollow(profile) ? "Change hollow" : "Set hollow"}
+            </Button>
           )}
+        </div>
+        {pending && (
+          <Notice tone="warning">Next sharpening: {CHANGE_RULE}</Notice>
+        )}
       </Panel>
       <div className="panel-grid">
         <Panel title="Reservations">
           {!profile.reservations.length && <Empty>No reservations.</Empty>}
           <div className="record-list">
             {profile.reservations.map((r) => (
-              <div className="record" key={`${r.session_id}:${r.slot}`}>
-                <span className="record-label">
-                  <strong>{r.description}</strong>
-                  <span>{when(r.starts_at, data.timeZone)}</span>
-                </span>
-                <span className="actions">
-                  <HollowValue id={r.hollow_id} catalog={hollows} />
-                  {r.actual_hollow_id && r.actual_hollow_id !== r.hollow_id && (
-                    <>
-                      <span aria-hidden>→</span>
-                      <HollowValue id={r.actual_hollow_id} catalog={hollows} />
-                    </>
-                  )}
-                </span>
-                <Badge
-                  tone={
-                    r.completed_at
-                      ? "success"
-                      : r.hollow_change
-                        ? "warning"
-                        : "neutral"
-                  }
-                >
-                  {r.outcome === "not-sharpened"
-                    ? "Not sharpened"
-                    : r.completed_at
-                      ? "Complete"
-                      : r.cancelled
-                        ? "Cancelled"
-                        : (r.session_starts_at ?? r.starts_at) <=
-                            Date.now() / 1000
-                          ? "Session complete"
-                          : r.hollow_change
-                            ? "10 passes"
-                            : "Reserved"}
-                </Badge>
-              </div>
+              <ReservationRow
+                key={`${r.session_id}:${r.slot}`}
+                slot={r.slot}
+                name={r.description}
+                meta={`${when(r.starts_at, data.timeZone)}${r.hollow_change ? " · 10 passes" : ""}`}
+                hollow={
+                  <span className="actions hollow-transition">
+                    <HollowValue id={r.hollow_id} catalog={hollows} />
+                    {r.actual_hollow_id &&
+                      r.actual_hollow_id !== r.hollow_id && (
+                        <>
+                          <span aria-hidden>→</span>
+                          <HollowValue
+                            id={r.actual_hollow_id}
+                            catalog={hollows}
+                          />
+                        </>
+                      )}
+                  </span>
+                }
+                status={reservationStatus(r)}
+              />
             ))}
           </div>
         </Panel>
@@ -301,8 +310,8 @@ function ProfileView({ data, self }: { data: ProfileContext; self: boolean }) {
             <div className="actions history-hollows">
               {profile.used_hollows.map((use) => (
                 <Badge key={use.hollow_id}>
-                  <HollowValue id={use.hollow_id} catalog={hollows} /> ·{" "}
-                  {use.completed}
+                  <HollowValue id={use.hollow_id} catalog={hollows} />{" "}
+                  {use.completed}×
                 </Badge>
               ))}
             </div>
@@ -310,13 +319,13 @@ function ProfileView({ data, self }: { data: ProfileContext; self: boolean }) {
           {!profile.history.length && <Empty>No sharpenings.</Empty>}
           <div className="record-list">
             {profile.history.map((event, i) => (
-              <div className="record" key={event.id ?? i}>
+              <div className="history-row" key={event.id ?? i}>
                 <span className="record-label">
                   <strong>{event.description}</strong>
                   <span>{when(event.created_at / 1000, data.timeZone)}</span>
                 </span>
                 <HollowValue id={event.hollow_id} catalog={hollows} />
-                {event.cycles ? <Badge>{event.cycles} cycles</Badge> : null}
+                {event.cycles ? <Badge>{event.cycles} passes</Badge> : <span />}
               </div>
             ))}
           </div>
@@ -345,6 +354,8 @@ function ProfileView({ data, self }: { data: ProfileContext; self: boolean }) {
   );
 }
 
+const OTHER = "other";
+
 function EditProfile({
   data,
   onClose,
@@ -355,8 +366,11 @@ function EditProfile({
   onSaved: (message: string) => void;
 }) {
   const { profile, guildId, teams, hollows } = data;
+  const form = useId();
   const [preferred, setPreferred] = useState(playerHollow(profile) || "");
-  const [team, setTeam] = useState(profile.team?.id || "");
+  const [team, setTeam] = useState(
+    profile.team?.id || (profile.person.team_override ? OTHER : ""),
+  );
   const write = useWrite(guildId, data.csrf, true);
   async function save(event: FormEvent<HTMLFormElement>) {
     const fields = formData(event);
@@ -367,9 +381,9 @@ function EditProfile({
         name: fields.get("name"),
         number: fields.get("number"),
         team:
-          teams.find((t) => t.id === team)?.name ||
-          fields.get("teamOverride") ||
-          "Independent",
+          team === OTHER
+            ? fields.get("teamOverride")
+            : teams.find((t) => t.id === team)?.name || "Independent",
         preferredHollow: profile.registered_at ? undefined : preferred,
       });
       onSaved("Profile saved.");
@@ -380,8 +394,18 @@ function EditProfile({
       title={profile.registered_at ? "Edit profile" : "Set up profile"}
       onClose={onClose}
       busy={write.isPending}
+      footer={
+        <Button
+          variant="primary"
+          type="submit"
+          form={form}
+          disabled={write.isPending}
+        >
+          Save
+        </Button>
+      }
     >
-      <form className="stack" onSubmit={(e) => void save(e)}>
+      <Form id={form} className="stack" onSubmit={(e) => void save(e)}>
         <Field label="Name">
           <input
             name="name"
@@ -391,7 +415,7 @@ function EditProfile({
           />
         </Field>
         <div className="form-grid">
-          <Field label="Jersey number">
+          <Field label="Number">
             <input
               name="number"
               defaultValue={profile.person.number}
@@ -401,22 +425,27 @@ function EditProfile({
               required
             />
           </Field>
-          <Field label="Team">
-            <Options
-              options={teams}
-              value={team}
-              onChange={(e) => setTeam(e.target.value)}
-              empty="Independent / custom"
+          <SelectField
+            label="Team"
+            value={team}
+            onValueChange={setTeam}
+            empty="Independent"
+            options={[
+              ...teams.map((t) => ({ value: t.id, label: t.name })),
+              { value: OTHER, label: "Other" },
+            ]}
+          />
+        </div>
+        {team === OTHER && (
+          <Field label="Team name">
+            <input
+              name="teamOverride"
+              defaultValue={profile.person.team_override}
+              maxLength={80}
+              required
             />
           </Field>
-        </div>
-        <Field label="Custom team name">
-          <input
-            name="teamOverride"
-            defaultValue={profile.person.team_override}
-            maxLength={80}
-          />
-        </Field>
+        )}
         {!profile.registered_at && (
           <HollowSelect
             label="Hollow"
@@ -426,11 +455,10 @@ function EditProfile({
             empty="Not set"
           />
         )}
-        {write.error && <Notice tone="error">{write.error.message}</Notice>}
-        <Button variant="primary" type="submit" disabled={write.isPending}>
-          Save profile
-        </Button>
-      </form>
+        {write.error && (
+          <WriteError error={write.error} guild={guildId} reset={write.reset} />
+        )}
+      </Form>
     </Modal>
   );
 }
@@ -445,6 +473,7 @@ function Preference({
   onSaved: (message: string) => void;
 }) {
   const { profile, guildId, hollows } = data;
+  const form = useId();
   const savedHollow = playerHollow(profile) || "";
   const [preferred, setPreferred] = useState(savedHollow);
   const write = useWrite(guildId, data.csrf, true);
@@ -469,12 +498,26 @@ function Preference({
         profileId: profile.discord_id,
         preferredHollow: preferred,
       });
-      onSaved("Hollow preference saved.");
+      onSaved("Hollow saved.");
     } catch {}
   }
   return (
-    <Modal title="Change hollow" onClose={onClose} busy={write.isPending}>
-      <form className="stack" onSubmit={(e) => void save(e)}>
+    <Modal
+      title={savedHollow ? "Change hollow" : "Set hollow"}
+      onClose={onClose}
+      busy={write.isPending}
+      footer={
+        <Button
+          variant="primary"
+          type="submit"
+          form={form}
+          disabled={write.isPending || !preferred || preferred === savedHollow}
+        >
+          Save
+        </Button>
+      }
+    >
+      <Form id={form} className="stack" onSubmit={(e) => void save(e)}>
         <fieldset className="quick-hollows">
           <legend>Quick picks</legend>
           {quick.map((id) => (
@@ -489,36 +532,22 @@ function Preference({
             </label>
           ))}
         </fieldset>
-        <details>
-          <summary>
-            All hollows <ChevronDown size={17} aria-hidden />
-          </summary>
-          <div className="disclosure-body">
-            <HollowSelect
-              label="Hollow"
-              catalog={hollows}
-              value={preferred}
-              onChange={setPreferred}
-              required
-            />
-          </div>
-        </details>
+        <HollowSelect
+          label="All hollows"
+          catalog={hollows}
+          value={preferred}
+          onChange={setPreferred}
+          required
+        />
         {preferred &&
           profile.current_hollow &&
           preferred !== profile.current_hollow && (
-            <Notice tone="warning">
-              Next sharpening · 10 passes per blade
-            </Notice>
+            <Notice tone="warning">Next sharpening: {CHANGE_RULE}</Notice>
           )}
-        {write.error && <Notice tone="error">{write.error.message}</Notice>}
-        <Button
-          variant="primary"
-          type="submit"
-          disabled={write.isPending || !preferred || preferred === savedHollow}
-        >
-          Save hollow
-        </Button>
-      </form>
+        {write.error && (
+          <WriteError error={write.error} guild={guildId} reset={write.reset} />
+        )}
+      </Form>
     </Modal>
   );
 }

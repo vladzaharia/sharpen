@@ -1,5 +1,4 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { Select } from "@base-ui/react/select";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Link,
@@ -10,8 +9,6 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import {
-  Check,
-  ChevronDown,
   CircleUser,
   Grid2X2,
   LayoutDashboard,
@@ -36,30 +33,37 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import {
   ApiError,
+  activityStage,
   embedded,
   get,
   hostSession,
   openOutside,
-  post,
   profileQuery,
   rememberedServer,
   rememberServer,
   type Server,
   serversQuery,
+  signOut as signOutRequest,
+  subscribeStage,
   workspaceKey,
 } from "./client";
 import type { Search } from "./router";
 import {
+  AccessCard,
   Avatar,
   Button,
+  Empty,
   Failure,
   IconButton,
   Notice,
-  Panel,
+  PageHeading,
   Pending,
+  SelectField,
+  toast,
 } from "./ui";
 
 const MemberProfile = lazy(async () => ({
@@ -134,7 +138,7 @@ export function ExternalLink({
 export function SignIn() {
   const { pathname, searchStr } = useLocation();
   return embedded ? (
-    <Notice tone="error">Open Sharpen from a Discord server.</Notice>
+    <Notice>Open Sharpen from a Discord server.</Notice>
   ) : (
     <a
       className="button button--primary"
@@ -145,25 +149,179 @@ export function SignIn() {
   );
 }
 
-function Entry({
-  title = "Sign in to Sharpen",
-  children,
-}: {
-  title?: string;
-  children: ReactNode;
-}) {
+/** Ends the session from any state, including cards that have no server. */
+function useSignOut() {
+  const queryClient = useQueryClient();
+  const [pending, setPending] = useState(false);
+  async function signOut() {
+    setPending(true);
+    try {
+      await signOutRequest();
+      queryClient.clear();
+      location.assign("/");
+    } catch (failure) {
+      toast(
+        failure instanceof Error ? failure.message : "Unable to sign out.",
+        "error",
+      );
+      setPending(false);
+    }
+  }
+  return { pending, signOut: () => void signOut() };
+}
+
+function Retry({ onClick }: { onClick: () => void }) {
   return (
-    <main id="main" className="entry stack">
-      <Panel className="entry-card">
-        <img src="/icon.svg" width="46" height="46" alt="Sharpen" />
-        <h1>{title}</h1>
-        {children}
-        <nav className="legal" aria-label="Legal">
-          <a href="/privacy">Privacy</a>
-          <a href="/terms">Terms</a>
-        </nav>
-      </Panel>
-    </main>
+    <Button variant="primary" onClick={onClick}>
+      <RotateCw size={16} aria-hidden /> Retry
+    </Button>
+  );
+}
+
+const LAUNCH = ["Connecting to Discord…", "Signing in…", "Loading…"];
+
+/** Activity launch: the stage it is in, so a stall is never anonymous. */
+function Launch({ loading }: { loading: boolean }) {
+  const stage = useSyncExternalStore(subscribeStage, activityStage);
+  const step = loading ? 2 : stage === "signing-in" ? 1 : 0;
+  return (
+    <div className="launch" role="status">
+      <span className="launch-steps" aria-hidden>
+        {LAUNCH.map((label, index) => (
+          <span
+            key={label}
+            data-state={
+              index < step ? "done" : index === step ? "active" : undefined
+            }
+          />
+        ))}
+      </span>
+      <p className="pending">
+        <RotateCw size={16} aria-hidden /> {LAUNCH[step]}
+      </p>
+    </div>
+  );
+}
+
+function Problem({
+  error,
+  retry,
+  home,
+}: {
+  error: Error;
+  retry: () => void;
+  home: boolean;
+}) {
+  const { pending, signOut } = useSignOut();
+  const status = error instanceof ApiError ? error.status : 0;
+  if (embedded) {
+    const [title, message] =
+      status === 401
+        ? ["Sign-in failed", error.message]
+        : status === 408
+          ? ["Can't connect", error.message]
+          : status === 403
+            ? ["Access required", "You do not have access to this server."]
+            : ["Sharpen is unavailable", error.message];
+    return (
+      <AccessCard title={title}>
+        <Failure
+          error={new Error(message)}
+          action={<Retry onClick={retry} />}
+        />
+      </AccessCard>
+    );
+  }
+  if (status === 401)
+    return (
+      <AccessCard title="Sign in to Sharpen">
+        <SignIn />
+      </AccessCard>
+    );
+  const forbidden = status === 403;
+  return (
+    <AccessCard
+      title={forbidden ? "Access required" : "Sharpen is unavailable"}
+      onSignOut={signOut}
+      signingOut={pending}
+    >
+      <Failure
+        error={
+          forbidden
+            ? new Error("You do not have access to this server.")
+            : error
+        }
+        action={
+          forbidden && home ? (
+            <Link className="button button--primary" to="/profile">
+              My profile
+            </Link>
+          ) : (
+            <Retry onClick={retry} />
+          )
+        }
+      />
+    </AccessCard>
+  );
+}
+
+function NoServers({
+  installUrl,
+  retry,
+}: {
+  installUrl?: string;
+  retry: () => void;
+}) {
+  const { pending, signOut } = useSignOut();
+  return (
+    <AccessCard
+      title="No Sharpen servers"
+      onSignOut={signOut}
+      signingOut={pending}
+    >
+      {installUrl ? (
+        <ExternalLink className="button button--primary" href={installUrl}>
+          Add Sharpen
+        </ExternalLink>
+      ) : (
+        <Retry onClick={retry} />
+      )}
+    </AccessCard>
+  );
+}
+
+function LabelAccess({ message, search }: { message: string; search: Search }) {
+  const { pending, signOut } = useSignOut();
+  return (
+    <AccessCard title="Skate label" onSignOut={signOut} signingOut={pending}>
+      <Notice tone="error">{message}</Notice>
+      <Link className="button button--primary" to="/scan" search={search}>
+        Open scanner
+      </Link>
+    </AccessCard>
+  );
+}
+
+export function NotFound() {
+  const { guild } = useWorkspace();
+  const search = useSearch({ strict: false }) as Search;
+  return (
+    <>
+      <PageHeading title="Page not found" />
+      <Empty
+        action={
+          <Link
+            className="button button--primary"
+            to="/dashboard"
+            search={scopedSearch(search, guild)}
+          >
+            Overview
+          </Link>
+        }
+      >
+        This page does not exist.
+      </Empty>
+    </>
   );
 }
 
@@ -272,21 +430,11 @@ export function Workspace() {
 
   if (error)
     return (
-      <Entry
-        title={
-          error instanceof ApiError && error.status === 401
-            ? "Sign in to Sharpen"
-            : error instanceof ApiError && error.status === 403
-              ? "Access required"
-              : "Sharpen is unavailable"
-        }
-      >
-        {error instanceof ApiError && error.status === 401 ? (
-          <SignIn />
-        ) : (
-          <Failure error={error} retry={retry} />
-        )}
-      </Entry>
+      <Problem
+        error={error instanceof Error ? error : new Error("Request failed.")}
+        retry={retry}
+        home={!self}
+      />
     );
   if (
     (embedded && (host.isPending || !host.data)) ||
@@ -297,45 +445,36 @@ export function Workspace() {
   ) {
     if (embedded && host.isSuccess && !host.data)
       return (
-        <Entry>
-          <SignIn />
-        </Entry>
+        <AccessCard title="Open from a server">
+          <Retry onClick={() => void host.refetch()} />
+        </AccessCard>
       );
     return (
-      <Entry title="Sharpen">
-        <Pending />
-      </Entry>
+      <AccessCard title="Sharpen">
+        {embedded ? <Launch loading={host.isSuccess} /> : <Pending />}
+      </AccessCard>
     );
   }
   if (!guild)
     return (
-      <Entry title="No Sharpen servers">
-        {operators.data?.installUrl && (
-          <ExternalLink
-            className="button button--primary"
-            href={`${operators.data.installUrl}${install ? `&guild_id=${install}&disable_guild_select=true` : ""}`}
-          >
-            Add Sharpen
-          </ExternalLink>
-        )}
-      </Entry>
+      <NoServers
+        installUrl={
+          operators.data?.installUrl &&
+          `${operators.data.installUrl}${install ? `&guild_id=${install}&disable_guild_select=true` : ""}`
+        }
+        retry={retry}
+      />
     );
   if ((!operator && !self) || (embedded && pathname === "/"))
     return <OwnProfileRedirect guild={guild} />;
   if (directScan && !embedded && (label.error || label.data?.guildId !== guild))
     return (
-      <Entry title="Skate label">
-        <Notice tone="error">
-          {label.error?.message || "Operator access required for this label."}
-        </Notice>
-        <Link
-          className="button button--primary"
-          to="/scan"
-          search={scopedSearch(search, guild)}
-        >
-          Open scanner
-        </Link>
-      </Entry>
+      <LabelAccess
+        message={
+          label.error?.message || "Operator access required for this label."
+        }
+        search={scopedSearch(search, guild)}
+      />
     );
   const scope = { guild, operator, server, servers };
   if (scanner)
@@ -348,8 +487,7 @@ export function Workspace() {
     <WorkspaceContext.Provider value={scope}>
       <DashboardShell
         key={guild}
-        servers={servers}
-        self={self}
+        servers={available}
         viewer={own.data?.profile}
       >
         {operator ? (
@@ -437,7 +575,12 @@ function NavigationLink({
       activeOptions={{ exact: true, includeSearch: false }}
       onClick={onClick}
       className={`nav-link ${className}`}
-      aria-current={item === overview && pathname === "/" ? "page" : undefined}
+      aria-current={
+        (item === overview && pathname === "/") ||
+        (item === sessions && pathname.startsWith("/events/"))
+          ? "page"
+          : undefined
+      }
     >
       {photo ? (
         <Avatar
@@ -458,12 +601,10 @@ function NavigationLink({
 
 function DashboardShell({
   servers,
-  self,
   children,
   viewer,
 }: {
   servers: Server[];
-  self: boolean;
   children: ReactNode;
   viewer?: { discord_id: string; discord_name: string; avatar?: string | null };
 }) {
@@ -492,9 +633,7 @@ function DashboardShell({
     });
   }
   const [refreshing, setRefreshing] = useState(false);
-  const [notice, setNotice] = useState("");
-  const [error, setError] = useState<Error>();
-  const [signingOut, setSigningOut] = useState(false);
+  const { pending: signingOut, signOut } = useSignOut();
   const viewerAccount = useQuery({ ...profileQuery(guild), enabled: operator });
   const user = viewer ?? viewerAccount.data?.profile;
   const photo = user && {
@@ -504,55 +643,13 @@ function DashboardShell({
   };
   async function refresh() {
     setRefreshing(true);
-    setNotice("");
     try {
       await queryClient.invalidateQueries({ queryKey: workspaceKey(guild) });
-      setNotice("Updated.");
+      toast("Updated.");
     } finally {
       setRefreshing(false);
     }
   }
-  async function signOut() {
-    setSigningOut(true);
-    try {
-      const context = await queryClient.fetchQuery(profileQuery(guild));
-      await post("/api/logout", guild, context.csrf, {});
-      queryClient.clear();
-      location.assign("/");
-    } catch (failure) {
-      setError(
-        failure instanceof Error ? failure : new Error("Unable to sign out."),
-      );
-      setSigningOut(false);
-    }
-  }
-  if (!operator)
-    return (
-      <div className="app-shell app-shell--member">
-        <header className="utility member-header">
-          {server && (
-            <span className="actions">
-              <Avatar name={server.name} src={server.icon} size={26} />
-              {server.name}
-            </span>
-          )}
-          {!embedded && (
-            <IconButton
-              label="Sign out"
-              variant="quiet"
-              disabled={signingOut}
-              onClick={() => void signOut()}
-            >
-              <LogOut size={18} aria-hidden />
-            </IconButton>
-          )}
-        </header>
-        <main id="main" className="page" tabIndex={-1}>
-          {error && <Failure error={error} />}
-          {children}
-        </main>
-      </div>
-    );
   const brand = (
     <Link
       className="brand"
@@ -565,7 +662,8 @@ function DashboardShell({
   );
   const selectServer = (id: string) => {
     rememberServer(id);
-    const destination = pathname === "/profile" ? "/profiles" : pathname;
+    const destination =
+      pathname === "/profile" && search.id ? "/profiles" : pathname;
     void navigate({
       to: destination,
       search: scopedSearch(search, id),
@@ -573,47 +671,34 @@ function DashboardShell({
     });
   };
   const serverPicker =
-    !self && !embedded && servers.length > 1 ? (
-      <Select.Root
+    !embedded && servers.length > 1 ? (
+      <SelectField
+        className="server-picker"
+        label="Server"
+        hideLabel
         value={guild}
         onValueChange={(value) => {
-          if (value) selectServer(value);
+          if (value && value !== guild) selectServer(value);
         }}
-      >
-        <Select.Trigger className="select-trigger" aria-label="Server">
-          {server && <Avatar name={server.name} src={server.icon} size={26} />}
-          <span>{server?.name ?? "Server"}</span>
-          <ChevronDown size={17} aria-hidden />
-        </Select.Trigger>
-        <Select.Portal>
-          <Select.Positioner
-            className="select-positioner"
-            alignItemWithTrigger={false}
-            sideOffset={5}
-          >
-            <Select.Popup className="select-popup">
-              <Select.List>
-                {servers.map((server) => (
-                  <Select.Item
-                    key={server.id}
-                    value={server.id}
-                    label={server.name}
-                    className="select-item"
-                  >
-                    <Select.ItemText className="actions">
-                      <Avatar name={server.name} src={server.icon} size={26} />
-                      {server.name}
-                    </Select.ItemText>
-                    <Select.ItemIndicator>
-                      <Check size={16} aria-hidden />
-                    </Select.ItemIndicator>
-                  </Select.Item>
-                ))}
-              </Select.List>
-            </Select.Popup>
-          </Select.Positioner>
-        </Select.Portal>
-      </Select.Root>
+        options={servers.map((item) => ({
+          value: item.id,
+          label: item.name,
+          content: (
+            <span className="actions">
+              <Avatar name={item.name} src={item.icon} size={26} />
+              {item.name}
+            </span>
+          ),
+        }))}
+        renderValue={() => (
+          <span className="actions">
+            {server && (
+              <Avatar name={server.name} src={server.icon} size={26} />
+            )}
+            <span>{server?.name ?? "Server"}</span>
+          </span>
+        )}
+      />
     ) : (
       server && (
         <span className="server-name actions">
@@ -621,6 +706,33 @@ function DashboardShell({
           <span>{server.name}</span>
         </span>
       )
+    );
+  const signOutButton = !embedded && (
+    <IconButton
+      className="utility-signout"
+      label="Sign out"
+      variant="quiet"
+      disabled={signingOut}
+      onClick={signOut}
+    >
+      <LogOut size={18} aria-hidden />
+    </IconButton>
+  );
+  if (!operator)
+    return (
+      <div className="app-shell app-shell--member">
+        <a className="skip-link" href="#main">
+          Skip to content
+        </a>
+        <header className="utility member-header">
+          {brand}
+          <div className="utility-context">{serverPicker}</div>
+          {signOutButton}
+        </header>
+        <main id="main" className="page" tabIndex={-1}>
+          {children}
+        </main>
+      </div>
     );
   const galleryParams = new URLSearchParams();
   for (const [key, value] of Object.entries(scopedSearch(search, guild)))
@@ -672,6 +784,20 @@ function DashboardShell({
           </aside>
         )}
         <header className="utility">
+          <Link
+            className="utility-brand"
+            to="/dashboard"
+            search={scopedSearch(search, guild)}
+          >
+            <img src="/icon.svg" width="28" height="28" alt="" />
+            <span className="sr-only">Sharpen</span>
+            {server && (
+              <>
+                <Avatar name={server.name} src={server.icon} size={24} />
+                <span className="utility-brand-name">{server.name}</span>
+              </>
+            )}
+          </Link>
           <div className="utility-context">{serverPicker}</div>
           <div className="utility-actions">
             <IconButton
@@ -689,17 +815,7 @@ function DashboardShell({
                 photo={photo}
               />
             )}
-            {!embedded && (
-              <IconButton
-                className="utility-signout"
-                label="Sign out"
-                variant="quiet"
-                disabled={signingOut}
-                onClick={() => void signOut()}
-              >
-                <LogOut size={18} aria-hidden />
-              </IconButton>
-            )}
+            {signOutButton}
           </div>
           <Dialog.Trigger
             render={<Button className="menu-trigger" variant="quiet" />}
@@ -708,12 +824,6 @@ function DashboardShell({
           </Dialog.Trigger>
         </header>
         <main id="main" className="page" tabIndex={-1}>
-          {notice && (
-            <p className="sr-only" role="status">
-              {notice}
-            </p>
-          )}
-          {error && <Failure error={error} />}
           {children}
         </main>
         <Dialog.Portal>
@@ -759,9 +869,10 @@ function DashboardShell({
                   </li>
                 </ul>
               </nav>
-              <div className="actions menu-account">
+              <div className="menu-account">
                 {serverPicker}
                 <Button
+                  className="menu-action"
                   variant="quiet"
                   disabled={refreshing}
                   onClick={() => void refresh()}
@@ -770,8 +881,9 @@ function DashboardShell({
                 </Button>
                 {!embedded && (
                   <Button
+                    className="menu-action"
                     variant="quiet"
-                    onClick={() => void signOut()}
+                    onClick={signOut}
                     disabled={signingOut}
                   >
                     <LogOut size={18} aria-hidden /> Sign out

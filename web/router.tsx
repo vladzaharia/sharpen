@@ -4,13 +4,13 @@ import {
   createRouter,
   lazyRouteComponent,
 } from "@tanstack/react-router";
-import { Workspace } from "./workspace";
+import { NotFound, Workspace } from "./workspace";
 
 export type Search = Record<string, string | undefined>;
 const root = createRootRoute({
   validateSearch: (search: Search): Search => search,
   component: Workspace,
-  notFoundComponent: () => <p>Page not found.</p>,
+  notFoundComponent: NotFound,
 });
 const overview = createRoute({
   getParentRoute: () => root,

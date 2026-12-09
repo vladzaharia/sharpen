@@ -620,6 +620,61 @@ describe("dashboard access control", () => {
     vi.setSystemTime(Date.now() + 10_001);
     expect((await dashboard({ Cookie: other })).status).toBe(401);
   });
+  it("tells a signed-in browser its CSRF token, and a signed-out one to sign in", async () => {
+    membership();
+    const session = (headers: Record<string, string> = {}) =>
+      SELF.fetch("https://sharpen.example/api/session", { headers });
+    expect((await session()).status).toBe(401);
+    const response = await session({ Cookie: await sessionCookie() });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ csrf });
+  });
+  it("signs out from a server-rendered access page with a per-session form token", async () => {
+    membership();
+    const cookie = await sessionCookie();
+    const page = (headers: Record<string, string> = {}) =>
+      SELF.fetch("https://sharpen.example/nowhere", {
+        headers: { Accept: "text/html", ...headers },
+      });
+    const post = (
+      body: Record<string, string>,
+      headers: Record<string, string> = {},
+    ) =>
+      SELF.fetch("https://sharpen.example/auth/logout", {
+        method: "POST",
+        redirect: "manual",
+        headers: {
+          Origin: "https://sharpen.example",
+          "Content-Type": "application/x-www-form-urlencoded",
+          ...headers,
+        },
+        body: new URLSearchParams(body),
+      });
+    expect(await (await page()).text()).not.toContain("/auth/logout");
+    const html = await (await page({ Cookie: cookie })).text();
+    expect(html).toContain('action="/auth/logout"');
+    expect(html).toContain(`name="csrf" value="${csrf}"`);
+    // Wrong token, missing token and a foreign origin are refused and keep the session.
+    expect(
+      (await post({ csrf: "wrong-token!!!!" }, { Cookie: cookie })).status,
+    ).toBe(403);
+    expect((await post({}, { Cookie: cookie })).status).toBe(403);
+    expect(
+      (await post({ csrf }, { Cookie: cookie, Origin: "https://evil.example" }))
+        .status,
+    ).toBe(403);
+    expect((await post({ csrf })).status).toBe(403);
+    expect((await dashboard({ Cookie: cookie })).status).toBe(200);
+    const done = await post({ csrf }, { Cookie: cookie });
+    expect(done.status).toBe(303);
+    expect(done.headers.get("Location")).toBe("/");
+    expect(done.headers.get("Set-Cookie")).toContain("Max-Age=0");
+    expect((await dashboard({ Cookie: cookie })).status).toBe(401);
+    expect((await post({ csrf }, { Cookie: cookie })).status).toBe(403);
+    expect(await (await page({ Cookie: cookie })).text()).not.toContain(
+      "/auth/logout",
+    );
+  });
   it("serves each session's server list from a short cache while every server request rechecks Discord", async () => {
     const cookie = await sessionCookie();
     const other = `sharpen_session=${await signCookie({ id: userId, name: "Operator", csrf: "other-csrf", expires: Date.now() + 600000 }, secret)}`;

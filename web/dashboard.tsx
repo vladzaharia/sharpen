@@ -1,8 +1,8 @@
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { type Dashboard, dashboardQuery } from "./client";
+import { ApiError, type Dashboard, dashboardQuery } from "./client";
 import { Failure, Pending } from "./ui";
-import { useWorkspace } from "./workspace";
+import { SignIn, useWorkspace } from "./workspace";
 
 export function QueryContent<T>({
   query,
@@ -11,14 +11,22 @@ export function QueryContent<T>({
   query: UseQueryResult<T, Error>;
   children: (data: T) => ReactNode;
 }) {
+  const failure = query.isError && (
+    <Failure
+      error={query.error}
+      retry={() => void query.refetch()}
+      action={
+        query.error instanceof ApiError && query.error.status === 401 ? (
+          <SignIn />
+        ) : undefined
+      }
+    />
+  );
   if (query.isPending) return <Pending />;
-  if (query.isError && query.data === undefined)
-    return <Failure error={query.error} retry={() => void query.refetch()} />;
+  if (query.isError && query.data === undefined) return failure;
   return (
     <>
-      {query.isError && (
-        <Failure error={query.error} retry={() => void query.refetch()} />
-      )}
+      {failure}
       {children(query.data as T)}
     </>
   );
