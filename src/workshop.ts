@@ -134,6 +134,15 @@ import {
   validateSettings,
 } from "./settings";
 import { sharpeningModule } from "./sharpening/module";
+import {
+  acceptSuggestions,
+  type ChannelState,
+  dismissSuggestion,
+  recordChannelCheck,
+  saveChannel,
+  saveRoles,
+  teamLinks,
+} from "./team-links";
 
 // Discord rejects these for good, so retrying only burns the invalid-request budget.
 const PERMANENT = [400, 403, 404];
@@ -447,6 +456,33 @@ export class Workshop extends DurableObject<Env> {
   async profileTeams() {
     return this.profiles.teams();
   }
+  /** Links, suggestions and the setup state behind the Teams page. */
+  async teamLinks(actor: Actor) {
+    this.operator(actor);
+    const settings = this.settings();
+    return teamLinks(
+      this.ctx.storage.sql,
+      computeAccess(actor, settings),
+      settings,
+      this.modules,
+      this.enabledModules().has("team"),
+    );
+  }
+  private teamLinkWrite(actor: Actor, payload: Record<string, unknown>) {
+    const sql = this.ctx.storage.sql;
+    const settings = this.settings();
+    const access = computeAccess(actor, settings);
+    // The route read the channel from Discord and put the result here.
+    const state = payload.channelState as ChannelState | undefined;
+    if (payload.action === "team-link-roles")
+      saveRoles(sql, access, settings, actor.id, payload);
+    else if (payload.action === "team-link-channel")
+      saveChannel(sql, access, actor.id, payload, state);
+    else if (payload.action === "team-link-check" && state)
+      recordChannelCheck(sql, access, String(payload.teamId ?? ""), state);
+    else throw new InputError("Choose a team link.");
+    return {};
+  }
   async profileMutation(actor: Actor, payload: Record<string, unknown>) {
     if (
       typeof payload.requestId !== "string" ||
@@ -480,7 +516,7 @@ export class Workshop extends DurableObject<Env> {
           batchId?: string;
           teamId?: string;
         };
-      let extra: { batchId?: string; teamId?: string } = {};
+      let extra: { batchId?: string; teamId?: string; applied?: number } = {};
       if (payload.action === "profile-save")
         this.profiles.register(id, payload);
       else if (payload.action === "profile-preference")
@@ -504,7 +540,21 @@ export class Workshop extends DurableObject<Env> {
         extra = { teamId: this.profiles.saveTeam(payload, actor.id) };
       else if (payload.action === "team-delete")
         this.profiles.deleteTeam(String(payload.id));
-      else if (payload.action === "sync-members")
+      else if (String(payload.action).startsWith("team-link"))
+        extra = this.teamLinkWrite(actor, payload);
+      else if (String(payload.action).startsWith("team-suggestion")) {
+        const access = computeAccess(actor, this.settings());
+        if (payload.action === "team-suggestions-accept")
+          extra = {
+            applied: acceptSuggestions(
+              this.ctx.storage.sql,
+              access,
+              actor.id,
+              payload,
+            ),
+          };
+        else dismissSuggestion(this.ctx.storage.sql, access, actor.id, payload);
+      } else if (payload.action === "sync-members")
         this.ctx.storage.kv.put("member-sync", {
           after: "0",
           count: 0,
