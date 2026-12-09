@@ -410,6 +410,34 @@
     padding-inline: 0.3rem;
     border-radius: 0.25rem;
   }
+  .reservation-rows {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+  .reservation-rows li + li {
+    border-block-start: 1px solid var(--line);
+  }
+  .reservation-entry {
+    flex: 1 1 12rem;
+    display: flex;
+    align-items: center;
+    gap: var(--space);
+    min-inline-size: 0;
+    min-block-size: 44px;
+    color: inherit;
+    text-decoration: none;
+  }
+  :where(.reservation-entry:hover) strong {
+    text-decoration: underline;
+  }
+  .run-reservations {
+    border-block-start: 1px solid var(--line);
+    padding-block-start: 0.6rem;
+  }
+  .run-reservations .record {
+    padding-block: 0.4rem;
+  }
   .record--link:hover {
     background: var(--raised);
   }

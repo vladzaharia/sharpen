@@ -271,32 +271,44 @@ function SessionsContent({ data }: { data: Dashboard }) {
                 )}
               {session.reservations.map((booking) => (
                 <div className="record" key={booking.slot}>
-                  <span className="slot-number">{booking.slot + 1}</span>
-                  <span className="record-label">
-                    <strong>{booking.name}</strong>
-                    <span className="actions">
-                      <HollowValue
-                        id={booking.hollow_id}
-                        catalog={data.hollows}
-                      />
-                      {booking.completed_at &&
-                        booking.outcome !== "not-sharpened" && (
-                          <>
-                            <span aria-hidden>→</span>
-                            <HollowValue
-                              id={booking.actual_hollow_id ?? booking.hollow_id}
-                              catalog={data.hollows}
-                            />
-                            <span>
-                              {(booking.actual_pairs ?? 1) * 2} skates
-                            </span>
-                          </>
-                        )}
-                      {booking.hollow_change && !booking.completed_at ? (
-                        <Badge tone="warning">10 passes</Badge>
-                      ) : null}
+                  <Link
+                    className="reservation-entry"
+                    to="/events/$eventId"
+                    params={{ eventId: session.id }}
+                    search={scopedSearch(search, guild, {
+                      reservation: booking.user_id,
+                    })}
+                    aria-haspopup="dialog"
+                  >
+                    <span className="slot-number">{booking.slot + 1}</span>
+                    <span className="record-label">
+                      <strong>{booking.name}</strong>
+                      <span className="actions">
+                        <HollowValue
+                          id={booking.hollow_id}
+                          catalog={data.hollows}
+                        />
+                        {booking.completed_at &&
+                          booking.outcome !== "not-sharpened" && (
+                            <>
+                              <span aria-hidden>→</span>
+                              <HollowValue
+                                id={
+                                  booking.actual_hollow_id ?? booking.hollow_id
+                                }
+                                catalog={data.hollows}
+                              />
+                              <span>
+                                {(booking.actual_pairs ?? 1) * 2} skates
+                              </span>
+                            </>
+                          )}
+                        {booking.hollow_change && !booking.completed_at ? (
+                          <Badge tone="warning">10 passes</Badge>
+                        ) : null}
+                      </span>
                     </span>
-                  </span>
+                  </Link>
                   {booking.completed_at ? (
                     <Badge
                       tone={
