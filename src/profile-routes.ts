@@ -9,6 +9,12 @@ import {
   validCsrf,
   validOrigin,
 } from "./auth";
+import {
+  type ChannelOverwrite,
+  canViewChannel,
+  channelPermissions,
+  hasPostPermissions,
+} from "./channel-permissions";
 import { DiscordError, discordRequest } from "./discord";
 import type { Env } from "./env";
 import { HOLLOW_CATALOG } from "./hollows";
@@ -17,6 +23,7 @@ import { type LabelHeight, type LabelVariant, labelSvg, qrSvg } from "./labels";
 import { InputError } from "./model";
 import { validCode } from "./profiles";
 import { isSnowflake } from "./protocol";
+import type { ChannelState } from "./team-links";
 
 const jsonError = (error: string, status = 400) =>
   Response.json({ error }, { status });
@@ -33,6 +40,76 @@ async function teamLogoPrefix(guildId: string) {
   );
   return `t${hex(new Uint8Array(digest, 0, 5))}_`;
 }
+type GuildRole = {
+  id: string;
+  name: string;
+  managed: boolean;
+  permissions: string;
+  color: number;
+};
+type GuildChannel = {
+  id: string;
+  name: string;
+  type: number;
+  permission_overwrites?: ChannelOverwrite[];
+};
+const VIEW_CHANNEL = 1n << 10n;
+
+/** Text channels with what the bot can do in each and who can see it. */
+async function readChannels(env: Env, guildId: string, roles: GuildRole[]) {
+  const botId = env.DISCORD_APPLICATION_ID;
+  const [member, channels] = await Promise.all([
+    discordRequest<{ roles: string[] }>(
+      "GET",
+      `/guilds/${guildId}/members/${botId}`,
+      undefined,
+      env.DISCORD_BOT_TOKEN,
+    ),
+    discordRequest<GuildChannel[]>(
+      "GET",
+      `/guilds/${guildId}/channels`,
+      undefined,
+      env.DISCORD_BOT_TOKEN,
+    ),
+  ]);
+  return (channels ?? [])
+    .filter((channel) => channel.type === 0)
+    .map((channel) => {
+      const overwrites = channel.permission_overwrites ?? [];
+      const bot = channelPermissions(
+        guildId,
+        botId,
+        member?.roles ?? [],
+        roles,
+        overwrites,
+      );
+      const everyone = canViewChannel(
+        channelPermissions(guildId, "0", [], roles, overwrites),
+      );
+      const state: ChannelState = !hasPostPermissions(bot)
+        ? "no-access"
+        : everyone
+          ? "public"
+          : "ok";
+      return {
+        id: channel.id,
+        name: channel.name,
+        state,
+        // Roles an overwrite lets see a channel everyone cannot see.
+        viewRoleIds: everyone
+          ? []
+          : overwrites
+              .filter(
+                (o) =>
+                  o.type === 0 &&
+                  o.id !== guildId &&
+                  (BigInt(o.allow) & VIEW_CHANNEL) === VIEW_CHANNEL,
+              )
+              .map((o) => o.id),
+      };
+    });
+}
+
 async function input(request: Request) {
   const reader = request.body?.getReader();
   if (!reader) throw new InputError("Couldn’t read that. Try again.");
@@ -242,35 +319,52 @@ export async function profileRoute(
         guildId,
       });
     if (url.pathname === "/api/teams") {
-      const [roles, appEmojis, guildEmojis, teams, prefix] = await Promise.all([
-        discordRequest<{ id: string; name: string; managed: boolean }[]>(
-          "GET",
-          `/guilds/${guildId}/roles`,
-          undefined,
-          env.DISCORD_BOT_TOKEN,
-        ),
-        discordRequest<{
-          items: { id: string; name: string; animated?: boolean }[];
-        }>(
-          "GET",
-          `/applications/${env.DISCORD_APPLICATION_ID}/emojis`,
-          undefined,
-          env.DISCORD_BOT_TOKEN,
-        ),
-        discordRequest<{ id: string; name: string; animated?: boolean }[]>(
-          "GET",
-          `/guilds/${guildId}/emojis`,
-          undefined,
-          env.DISCORD_BOT_TOKEN,
-        ),
-        workshop.teams(auth.actor),
-        teamLogoPrefix(guildId),
-      ]);
+      const [roles, appEmojis, guildEmojis, teams, links, prefix] =
+        await Promise.all([
+          discordRequest<GuildRole[]>(
+            "GET",
+            `/guilds/${guildId}/roles`,
+            undefined,
+            env.DISCORD_BOT_TOKEN,
+          ),
+          discordRequest<{
+            items: { id: string; name: string; animated?: boolean }[];
+          }>(
+            "GET",
+            `/applications/${env.DISCORD_APPLICATION_ID}/emojis`,
+            undefined,
+            env.DISCORD_BOT_TOKEN,
+          ),
+          discordRequest<{ id: string; name: string; animated?: boolean }[]>(
+            "GET",
+            `/guilds/${guildId}/emojis`,
+            undefined,
+            env.DISCORD_BOT_TOKEN,
+          ),
+          workshop.teams(auth.actor),
+          workshop.teamLinks(auth.actor),
+          teamLogoPrefix(guildId),
+        ]);
+      const guildRoles = roles ?? [];
+      // A failed channel read leaves the page usable; the link dialog says so.
+      const channels = await readChannels(env, guildId, guildRoles).catch(
+        () => null,
+      );
       // Untagged logos from before the server tag stay visible where a team uses them.
       const logos = new Set(teams.map((team) => team.logo_emoji_id));
       return Response.json({
         teams,
-        roles: roles?.filter((r) => !r.managed && r.id !== guildId) ?? [],
+        ...links,
+        roles: guildRoles
+          .filter((r) => !r.managed && r.id !== guildId)
+          .map((r) => ({
+            id: r.id,
+            name: r.name,
+            color: r.color ? `#${r.color.toString(16).padStart(6, "0")}` : null,
+          })),
+        // The roles the guild no longer has, so a stored link to one shows as deleted.
+        guildRoleIds: guildRoles.map((r) => r.id),
+        channels,
         emojis: [
           ...(appEmojis?.items ?? []).filter(
             (emoji) => emoji.name.startsWith(prefix) || logos.has(emoji.id),
@@ -368,7 +462,10 @@ export async function profileRoute(
       delete payload.currentHollow;
       delete payload.currentHollowConfirmed;
     }
-    if (payload.action === "team-save" && payload.roleId) {
+    const action = String(payload.action);
+    if (action === "team-save" && payload.roleId) {
+      if (!(await workshop.accessTiers(auth.actor)).manager)
+        return jsonError("Only a manager can link a role.", 403);
       const roles = await discordRequest<{ id: string; managed: boolean }[]>(
         "GET",
         `/guilds/${guildId}/roles`,
@@ -381,6 +478,48 @@ export async function profileRoute(
         )
       )
         throw new InputError("Choose a role in this server.");
+    }
+    if (action === "team-link-roles") {
+      const wanted = Array.isArray(payload.roleIds) ? payload.roleIds : [];
+      const roles = await discordRequest<GuildRole[]>(
+        "GET",
+        `/guilds/${guildId}/roles`,
+        undefined,
+        env.DISCORD_BOT_TOKEN,
+      );
+      if (
+        wanted.some(
+          (id) =>
+            !roles?.some((r) => r.id === id && r.id !== guildId && !r.managed),
+        )
+      )
+        throw new InputError("Choose a role in this server.");
+    }
+    if (action === "team-link-channel" || action === "team-link-check") {
+      let channelId = payload.channelId ? String(payload.channelId) : null;
+      if (action === "team-link-check")
+        channelId =
+          (await workshop.teamLinks(auth.actor)).links.find(
+            (link) => link.id === payload.teamId,
+          )?.channelId ?? null;
+      delete payload.channelState;
+      if (channelId) {
+        const roles = await discordRequest<GuildRole[]>(
+          "GET",
+          `/guilds/${guildId}/roles`,
+          undefined,
+          env.DISCORD_BOT_TOKEN,
+        );
+        const channels = await readChannels(env, guildId, roles ?? []).catch(
+          () => {
+            throw new InputError("Couldn’t check that channel. Try again.");
+          },
+        );
+        const found = channels.find((channel) => channel.id === channelId);
+        if (!found && action === "team-link-channel")
+          throw new InputError("Choose a channel in this server.");
+        payload.channelState = found?.state ?? "missing";
+      }
     }
     const outcome = await workshop.submitProfile(auth.actor, payload);
     if ("error" in outcome) throw new InputError(outcome.error);

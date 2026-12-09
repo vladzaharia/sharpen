@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Shield } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { Link, useSearch } from "@tanstack/react-router";
+import { Check, CheckCheck, Plus, Shield, X } from "lucide-react";
+import { type FormEvent, type ReactNode, useState } from "react";
 import type { Team } from "../src/profiles";
 import {
   type Choice,
@@ -13,21 +14,37 @@ import {
 } from "./client";
 import { QueryContent } from "./dashboard";
 import {
+  AcceptDialog,
+  ChannelDialog,
+  channelName,
+  RolesDialog,
+  reasons,
+  roleGone,
+  roleName,
+  type Suggestion,
+  type Link as TeamLink,
+  teamProblem,
+  useLinkAction,
+} from "./team-links";
+import {
+  Badge,
   Button,
   ConfirmDialog,
   Empty,
   Field,
   Form,
   formData,
+  IconButton,
   Modal,
   Notice,
   Options,
   PageHeading,
   Panel,
+  Table,
   toast,
 } from "./ui";
 import { useWrite } from "./use-write";
-import { useWorkspace } from "./workspace";
+import { scopedSearch, useWorkspace } from "./workspace";
 
 export function imageData(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -70,25 +87,230 @@ export function TeamsPage() {
   });
   return (
     <QueryContent query={teams}>
-      {(data) => <TeamList data={data} />}
+      {(data) => <TeamList data={data} retry={() => void teams.refetch()} />}
     </QueryContent>
   );
 }
 
-function TeamList({ data }: { data: Teams }) {
-  const [selected, setSelected] = useState<Team | "new">();
+type Dialog =
+  | { kind: "edit"; team?: Team }
+  | { kind: "roles" | "channel"; team: Team }
+  | { kind: "accept" };
+
+function Chips({
+  data,
+  team,
+  link,
+}: {
+  data: Teams;
+  team: Team;
+  link: TeamLink;
+}) {
+  return (
+    <>
+      {link.roles.map((role) =>
+        roleGone(data, role) ? (
+          <span className="link-cell" key={role.id}>
+            <span className="link-chip link-chip--deleted">
+              @{roleName(data, role.id) ?? "Role"}
+            </span>
+            <Badge tone="warning">Deleted</Badge>
+          </span>
+        ) : (
+          <span className="link-chip" key={role.id}>
+            @{roleName(data, role.id) ?? team.name}
+          </span>
+        ),
+      )}
+    </>
+  );
+}
+
+function SuggestionCell({
+  data,
+  suggestion,
+  text,
+}: {
+  data: Teams;
+  suggestion: Suggestion;
+  text: string;
+}) {
+  const { act, busy } = useLinkAction(data);
+  const key = {
+    kind: suggestion.kind,
+    teamId: suggestion.teamId,
+    targetRef: suggestion.targetRef,
+  };
+  return (
+    <span className="link-suggestion">
+      <span className="link-chip link-chip--suggested">{text}</span>
+      <span className="note">{reasons(suggestion.evidence)}</span>
+      <span className="link-suggestion-actions">
+        <IconButton
+          label={`Accept ${text}`}
+          variant="quiet"
+          disabled={busy || !data.manager}
+          onClick={() =>
+            void act(
+              {
+                action: "team-suggestions-accept",
+                items: [key],
+                strongOnly: false,
+              },
+              "Link saved.",
+            )
+          }
+        >
+          <Check size={17} aria-hidden />
+        </IconButton>
+        <IconButton
+          label={`Dismiss ${text}`}
+          variant="quiet"
+          disabled={busy || !data.manager}
+          onClick={() =>
+            void act({ action: "team-suggestion-dismiss", ...key })
+          }
+        >
+          <X size={17} aria-hidden />
+        </IconButton>
+      </span>
+    </span>
+  );
+}
+
+/** A table cell that opens a link dialog for managers and reads as plain content otherwise. */
+function LinkCell({
+  manager,
+  label,
+  onOpen,
+  children,
+}: {
+  manager: boolean;
+  label: string;
+  onOpen: () => void;
+  children: ReactNode;
+}) {
+  return manager ? (
+    <button
+      type="button"
+      className="link-value"
+      aria-label={label}
+      onClick={onOpen}
+    >
+      {children}
+    </button>
+  ) : (
+    <span className="link-cell">{children}</span>
+  );
+}
+
+function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
+  const [dialog, setDialog] = useState<Dialog>();
+  const { act, busy } = useLinkAction(data);
+  const search = useSearch({ strict: false });
+  const { guild } = useWorkspace();
+  const linkOf = (team: Team) =>
+    data.links.find((link) => link.id === team.id) ?? {
+      id: team.id,
+      channelId: null,
+      channelConflict: null,
+      roles: [],
+      stamp: "",
+      posts: 0,
+    };
+  const taken = (item: Suggestion) =>
+    item.kind === "team-role"
+      ? data.teams.some(
+          (team) =>
+            team.id !== item.teamId && team.role_ids.includes(item.targetRef),
+        )
+      : data.links.some(
+          (link) =>
+            link.id !== item.teamId && link.channelId === item.targetRef,
+        );
+  const strong = data.manager
+    ? data.suggestions.filter(
+        (item) =>
+          item.strong &&
+          !taken(item) &&
+          (item.kind === "team-role"
+            ? roleName(data, item.targetRef)
+            : channelName(data, item.targetRef)),
+      )
+    : [];
+  const close = () => setDialog(undefined);
+  const withRole = data.teams.filter((team) => team.role_ids.length > 0).length;
+  const rank = (id: string) => {
+    const name = roleName(data, id);
+    return name ? [`@${name}`] : [];
+  };
+  const ranks = [
+    ...rank(data.setup?.captainRoleId ?? ""),
+    ...rank(data.setup?.alternateRoleId ?? ""),
+  ];
   return (
     <>
       <PageHeading title="Teams">
-        <Button variant="primary" onClick={() => setSelected("new")}>
-          <Plus size={17} aria-hidden /> Add team
+        {strong.length > 0 && (
+          <Button
+            className="heading-action"
+            onClick={() => setDialog({ kind: "accept" })}
+          >
+            <CheckCheck size={17} aria-hidden />{" "}
+            <span>Accept suggestions ({strong.length})</span>
+          </Button>
+        )}
+        <Button
+          className="heading-action"
+          variant="primary"
+          aria-label="Add team"
+          onClick={() => setDialog({ kind: "edit" })}
+        >
+          <Plus size={17} aria-hidden /> <span>Add team</span>
         </Button>
       </PageHeading>
+      {data.setup && data.manager && (
+        <Panel title="Setup">
+          <div className="record-list">
+            <div className="record">
+              <div className="record-label">
+                <strong>Roles</strong>
+                <span>{ranks.length ? ranks.join(" ") : "None"}</span>
+              </div>
+              <Link
+                className="button"
+                to="/settings"
+                search={scopedSearch(search, guild)}
+              >
+                {ranks.length ? "Change" : "Map roles"}
+              </Link>
+            </div>
+            <div className="record">
+              <div className="record-label">
+                <strong>Teams</strong>
+                <span>
+                  {withRole} of {data.teams.length} with a role
+                </span>
+              </div>
+              <Button
+                disabled={data.teams.length === 0}
+                onClick={() =>
+                  document
+                    .getElementById("teams-table")
+                    ?.scrollIntoView({ block: "start" })
+                }
+              >
+                Review
+              </Button>
+            </div>
+          </div>
+        </Panel>
+      )}
       {data.teams.length === 0 && (
         <Empty
           action={
-            <Button onClick={() => setSelected("new")}>
-              <Plus size={17} aria-hidden /> Add team
+            <Button onClick={() => setDialog({ kind: "edit" })}>
+              Add team
             </Button>
           }
         >
@@ -96,36 +318,156 @@ function TeamList({ data }: { data: Teams }) {
         </Empty>
       )}
       {data.teams.length > 0 && (
-        <Panel>
-          <div className="record-list">
-            {data.teams.map((team) => {
-              const roles = team.role_ids
-                .map((id) => data.roles.find((item) => item.id === id)?.name)
-                .filter((name): name is string => !!name && name !== team.name);
-              return (
-                <div className="record" key={team.id}>
-                  <TeamLogo id={team.logo_emoji_id} />
-                  <div className="record-label">
-                    <strong>{team.name}</strong>
-                    {roles.length > 0 && <span>{roles.join(", ")}</span>}
-                  </div>
-                  <Button onClick={() => setSelected(team)}>Edit team</Button>
-                </div>
-              );
-            })}
+        <Panel className="teams-panel">
+          <div id="teams-table">
+            <Table
+              label="Teams"
+              wide
+              headers={["Team", "Roles", "Channel", "Problem"]}
+              rows={data.teams.map((team) => {
+                const link = linkOf(team);
+                const problem = teamProblem(data, link);
+                const roleSuggestion = data.suggestions.find(
+                  (item) =>
+                    item.kind === "team-role" &&
+                    item.teamId === team.id &&
+                    roleName(data, item.targetRef) &&
+                    !taken(item),
+                );
+                const channelSuggestion = data.suggestions.find(
+                  (item) =>
+                    item.kind === "team-channel" &&
+                    item.teamId === team.id &&
+                    channelName(data, item.targetRef) &&
+                    !taken(item),
+                );
+                const channel = link.channelId
+                  ? channelName(data, link.channelId)
+                  : undefined;
+                return {
+                  key: team.id,
+                  cells: [
+                    <button
+                      type="button"
+                      className="link-value"
+                      key="team"
+                      aria-label={`Edit ${team.name}`}
+                      onClick={() => setDialog({ kind: "edit", team })}
+                    >
+                      <TeamLogo id={team.logo_emoji_id} size={32} />
+                      {team.name}
+                    </button>,
+                    link.roles.length === 0 && roleSuggestion ? (
+                      <SuggestionCell
+                        key="roles"
+                        data={data}
+                        suggestion={roleSuggestion}
+                        text={`@${roleName(data, roleSuggestion.targetRef)}`}
+                      />
+                    ) : (
+                      <LinkCell
+                        key="roles"
+                        manager={data.manager}
+                        label={`Roles of ${team.name}`}
+                        onOpen={() => setDialog({ kind: "roles", team })}
+                      >
+                        {link.roles.length ? (
+                          <Chips data={data} team={team} link={link} />
+                        ) : (
+                          <span className="link-empty">
+                            {data.manager ? "Link" : "None"}
+                          </span>
+                        )}
+                      </LinkCell>
+                    ),
+                    !link.channelId && channelSuggestion ? (
+                      <SuggestionCell
+                        key="channel"
+                        data={data}
+                        suggestion={channelSuggestion}
+                        text={`#${channelName(data, channelSuggestion.targetRef)}`}
+                      />
+                    ) : (
+                      <LinkCell
+                        key="channel"
+                        manager={data.manager}
+                        label={`Channel of ${team.name}`}
+                        onOpen={() => setDialog({ kind: "channel", team })}
+                      >
+                        {link.channelId ? (
+                          channel || !data.channels ? (
+                            <span>{channel ? `#${channel}` : "Channel"}</span>
+                          ) : (
+                            <span className="link-chip link-chip--deleted">
+                              Channel
+                            </span>
+                          )
+                        ) : (
+                          <span className="link-empty">
+                            {data.manager ? "Link" : "None"}
+                          </span>
+                        )}
+                      </LinkCell>
+                    ),
+                    problem ? (
+                      <span className="problem-cell" key="problem">
+                        <Badge
+                          tone={problem === "Can't post" ? "error" : "warning"}
+                        >
+                          {problem}
+                        </Badge>
+                        {problem === "Can't post" && data.manager && (
+                          <Button
+                            disabled={busy}
+                            onClick={() =>
+                              void act({
+                                action: "team-link-check",
+                                teamId: team.id,
+                              })
+                            }
+                          >
+                            Check again
+                          </Button>
+                        )}
+                      </span>
+                    ) : null,
+                  ],
+                };
+              })}
+            />
           </div>
         </Panel>
       )}
-      {selected && (
+      {dialog?.kind === "edit" && (
         <TeamEditor
-          team={selected === "new" ? undefined : selected}
+          team={dialog.team}
           data={data}
-          onClose={() => setSelected(undefined)}
+          onClose={close}
           onSaved={(message) => {
             toast(message);
-            setSelected(undefined);
+            close();
           }}
         />
+      )}
+      {dialog?.kind === "roles" && (
+        <RolesDialog
+          data={data}
+          team={dialog.team}
+          link={linkOf(dialog.team)}
+          onClose={close}
+        />
+      )}
+      {dialog?.kind === "channel" && (
+        <ChannelDialog
+          data={data}
+          team={dialog.team}
+          link={linkOf(dialog.team)}
+          onClose={close}
+          retry={retry}
+        />
+      )}
+      {dialog?.kind === "accept" && (
+        <AcceptDialog data={data} items={strong} onClose={close} />
       )}
     </>
   );
