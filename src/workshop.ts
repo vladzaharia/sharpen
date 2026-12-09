@@ -151,6 +151,7 @@ import {
   deleteGame,
   editGame,
   type GameFilter,
+  gamesView,
   listGames,
   type NewGame,
   overview,
@@ -159,6 +160,7 @@ import {
   type Who,
 } from "./team/games";
 import type { FeedResponse } from "./team/league/provider";
+import { teamMessages } from "./team/messages";
 import { teamPage, writeRank } from "./team/page";
 import { personOf, readRanking, saveRanking } from "./team/positions";
 import { effectiveRank } from "./team/ranks";
@@ -168,6 +170,7 @@ import { seedRules } from "./team/rules/store";
 import {
   clearGameSettings,
   DEFAULT_TEAM_SETTINGS,
+  gameSettings,
   saveGameSettings,
   teamTransition,
   validateTeamSettings,
@@ -587,6 +590,15 @@ export class Workshop extends DurableObject<Env> {
     }
   }
   /** The one gate for every `/api/team/*` read: why teams cannot be reached right now, or null while the module is on and healthy. */
+  /** The server's message defaults; null while teams are off or unavailable. */
+  private messageDefaults() {
+    if (!this.enabledModules().has("team")) return null;
+    try {
+      return gameSettings(this.ctx.storage.sql, "*");
+    } catch {
+      return null;
+    }
+  }
   private teamOff(): string | null {
     if (this.enabledModules().has("team")) return null;
     return teamBroken({ storage: this.ctx.storage })
@@ -632,21 +644,45 @@ export class Workshop extends DurableObject<Env> {
       filter,
     );
   }
+  /** The Games page: the games with their list problems, the teams the caller reads and the seasons. */
+  async teamGamesView(actor: Actor, filter: GameFilter) {
+    return gamesView(
+      this.ctx.storage.sql,
+      this.teamGamesWho(actor),
+      Math.floor(Date.now() / 1000),
+      filter,
+    );
+  }
   async teamGame(actor: Actor, id: string) {
-    return readGame(this.ctx.storage.sql, this.teamGamesWho(actor), id);
+    return readGame(
+      this.ctx.storage.sql,
+      this.teamGamesWho(actor),
+      id,
+      this.settings(),
+    );
   }
   /** One team's members, ranks and history; null for a team that is missing and for anyone but its C/A and managers. */
   async teamPage(actor: Actor, teamId: string) {
     const off = this.teamOff();
     if (off) throw new InputError(off);
     const settings = this.settings();
-    return teamPage(
+    const page = teamPage(
       this.ctx.storage.sql,
       computeAccess(actor, settings),
       settings,
       actor,
       teamId,
     );
+    if (!page) return null;
+    return {
+      ...page,
+      messages: teamMessages(
+        this.ctx.storage.sql,
+        teamId,
+        settings,
+        Math.floor(Date.now() / 1000),
+      ),
+    };
   }
   private teamLinkWrite(actor: Actor, payload: Record<string, unknown>) {
     const sql = this.ctx.storage.sql;
@@ -4403,6 +4439,8 @@ export class Workshop extends DurableObject<Env> {
       },
       settings,
       teamModule: this.teamModuleStatus(assignable),
+      /** The server's message defaults, for Settings; null while teams are off. */
+      messageDefaults: this.messageDefaults(),
       actor: {
         id: actor.id,
         name: actor.name,

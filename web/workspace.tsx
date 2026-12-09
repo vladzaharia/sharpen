@@ -23,6 +23,7 @@ import {
   Settings,
   Shield,
   Tags,
+  Trophy,
   Users,
   X,
 } from "lucide-react";
@@ -499,6 +500,7 @@ function WorkspaceScope() {
   if (
     pathname !== "/apps" &&
     !pathname.startsWith("/teams/") &&
+    !teamGames(pathname) &&
     ((!operator && !self) || (embedded && pathname === "/"))
   )
     return <OwnProfileRedirect guild={guild} />;
@@ -528,7 +530,7 @@ function WorkspaceScope() {
         servers={available}
         viewer={own.data?.profile}
       >
-        {operator || pathname.startsWith("/teams/") ? (
+        {operator || pathname.startsWith("/teams/") || teamGames(pathname) ? (
           <Outlet />
         ) : (
           <Suspense fallback={<Pending />}>
@@ -539,6 +541,10 @@ function WorkspaceScope() {
     </WorkspaceContext.Provider>
   );
 }
+
+// The games pages are open to a team's Captain and Alternates; the server decides who may read which game.
+const teamGames = (pathname: string) =>
+  pathname === "/games" || pathname.startsWith("/games/");
 
 const overview = {
   to: "/dashboard",
@@ -558,6 +564,7 @@ const profile = {
   label: "My Profile",
   icon: CircleUser,
 } as const;
+const games = { to: "/games", label: "Games", icon: Trophy } as const;
 const groups = [
   [overview, sessions, people],
   [
@@ -572,6 +579,7 @@ const groups = [
 ] as const;
 type Destination =
   | (typeof groups)[number][number]
+  | typeof games
   | typeof scan
   | typeof apps
   | typeof profile;
@@ -622,7 +630,8 @@ function NavigationLink({
       aria-current={
         (item === overview && pathname === "/") ||
         (item === sessions && pathname.startsWith("/events/")) ||
-        (item.to === "/teams" && pathname.startsWith("/teams/"))
+        (item.to === "/teams" && pathname.startsWith("/teams/")) ||
+        (item === games && pathname.startsWith("/games/"))
           ? "page"
           : undefined
       }
@@ -655,8 +664,19 @@ function DashboardShell({
 }) {
   const { guild, operator, server } = useWorkspace();
   // Organizer-only members may schedule and nothing else.
+  // Games appear only while Teams is on: the server refuses the read otherwise.
+  const teamsOn = useQuery({
+    queryKey: [...workspaceKey(guild), "team-overview"],
+    queryFn: ({ signal }) => get("/api/team/overview", { guild, signal }),
+    enabled: operator,
+    retry: false,
+  });
   const navigation: readonly (readonly [Destination, ...Destination[]])[] =
-    server?.scheduler ? [[sessions]] : groups;
+    server?.scheduler
+      ? [[sessions]]
+      : teamsOn.isSuccess
+        ? [groups[0], groups[1], [games], groups[2]]
+        : groups;
   const queryClient = useQueryClient();
   const search = useSearch({ strict: false });
   const navigate = useNavigate();

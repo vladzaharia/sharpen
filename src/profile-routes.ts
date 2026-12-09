@@ -296,17 +296,27 @@ export async function profileRoute(
       }
       if (url.pathname === "/api/team/overview")
         return Response.json(await workshop.teamOverview(auth.actor));
+      const meta = {
+        timeZone: await workshop.timeZone(),
+        csrf: auth.csrf,
+        guildId,
+      };
       if (url.pathname === "/api/team/game")
-        return Response.json(
-          await workshop.teamGame(auth.actor, url.searchParams.get("id") ?? ""),
-        );
-      return Response.json(
-        await workshop.teamGames(auth.actor, {
+        return Response.json({
+          ...(await workshop.teamGame(
+            auth.actor,
+            url.searchParams.get("id") ?? "",
+          )),
+          ...meta,
+        });
+      return Response.json({
+        ...(await workshop.teamGamesView(auth.actor, {
           team,
           season: season ?? undefined,
           when: when === "upcoming" || when === "past" ? when : undefined,
-        }),
-      );
+        })),
+        ...meta,
+      });
     }
     if (url.pathname === "/api/label-details" && !operator)
       return jsonError("Operator access required.", 403);

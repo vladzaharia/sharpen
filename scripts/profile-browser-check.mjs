@@ -37,6 +37,7 @@ const team = {
   label_color: "#E6D3C3",
 };
 let teamsOn = false;
+
 const member = (id, name, number, rank, extra = {}) => ({
   personId: id,
   name,
@@ -89,6 +90,158 @@ const team2 = {
   logo_emoji_id: null,
   logo_emoji_name: null,
   label_color: "#C3D3E6",
+};
+const gameDay = (offsetDays, time = "18:00") => {
+  const zone = fixture.settings.timeZone ?? "America/Los_Angeles";
+  const day = Temporal.Now.zonedDateTimeISO(zone)
+    .toPlainDate()
+    .add({ days: offsetDays });
+  const start = day.toZonedDateTime({ timeZone: zone, plainTime: time });
+  return {
+    starts: start.epochMilliseconds / 1000,
+    date: day.toString(),
+    time,
+  };
+};
+const gameRow = (id, offsetDays, extra = {}) => {
+  const when = gameDay(offsetDays, extra.time ?? "19:15");
+  return {
+    id,
+    team_id: team.id,
+    season_ref: "s1",
+    starts_at: when.starts,
+    ends_at: when.starts + 4500,
+    time_zone: "America/Los_Angeles",
+    local_date: when.date,
+    local_time: when.time,
+    rink: "Kraken Iceplex, Rink 2",
+    opponent: "Fog Hawks",
+    opponent_team_id: team2.id,
+    home: 1,
+    kind: "game",
+    status: "scheduled",
+    goals_for: null,
+    goals_against: null,
+    result: null,
+    result_source: null,
+    source: "league",
+    edited: [],
+    problem: null,
+    ...extra,
+  };
+};
+const gamesFixture = [
+  gameRow("g-old", -40, {
+    status: "final",
+    goals_for: 4,
+    goals_against: 2,
+    result: "W",
+    result_source: "league",
+    home: 0,
+  }),
+  gameRow("g-last", -9, {
+    status: "final",
+    goals_for: 1,
+    goals_against: 3,
+    result: "L",
+    result_source: "manual",
+    opponent: "Wolves",
+    opponent_team_id: null,
+    source: "manual",
+    kind: "scrimmage",
+  }),
+  gameRow("g-next", 3, { problem: "failed" }),
+  gameRow("g-held", 10, {
+    opponent: "Orcas",
+    opponent_team_id: null,
+    problem: "held",
+    home: 0,
+  }),
+  gameRow("g-channel", 12, {
+    opponent: "",
+    kind: "practice",
+    source: "manual",
+    problem: "channel",
+    rink: "",
+  }),
+  gameRow("g-cancelled", 40, {
+    status: "cancelled",
+    opponent: "Wolves",
+    opponent_team_id: null,
+  }),
+];
+const gameDetail = (id) => {
+  const row = gamesFixture.find((item) => item.id === id);
+  const at = row.starts_at;
+  return {
+    ...row,
+    settings: {},
+    team: { id: team.id, name: team.name, logo_emoji_id: team.logo_emoji_id },
+    opponentTeam: row.opponent_team_id
+      ? { id: team2.id, name: team2.name, logo_emoji_id: null }
+      : null,
+    season: "Fall 2026",
+    deletable: row.source === "manual",
+    changes: [],
+    posts: [
+      {
+        key: "whos-in",
+        label: "Who's in",
+        at: at - 5 * 86400,
+        state: "posted",
+        channelId: "100000000000000600",
+        messageId: "100000000000000700",
+        error: null,
+      },
+      {
+        key: "game-day",
+        label: "Game day",
+        at: at - 7 * 3600,
+        state: row.problem === "failed" ? "failed" : "planned",
+        channelId: null,
+        messageId: null,
+        error: null,
+      },
+      {
+        key: "result",
+        label: "Result",
+        at: null,
+        state: "planned",
+        channelId: null,
+        messageId: null,
+        error: null,
+      },
+    ],
+  };
+};
+const defaultMessages = {
+  open_days: 7,
+  ping_role: true,
+  nudge: false,
+  nudge_minutes: 60,
+  gameday: "noon",
+  roster_publish_minutes: null,
+  max_lines: 3,
+  max_pairs: 3,
+  goalies: 1,
+  min_dressed: 8,
+  max_dressed: null,
+  game_minutes: 75,
+};
+const nextTimes = gameDay(3, "19:15").starts;
+const messagesFixture = {
+  settings: { ...defaultMessages, open_days: 5 },
+  defaults: defaultMessages,
+  overrides: ["open_days"],
+  next: {
+    id: "g-next",
+    opponent: "Fog Hawks",
+    starts_at: nextTimes,
+    times: [
+      { key: "whos-in", label: "Who's in", at: nextTimes - 5 * 86400 },
+      { key: "game-day", label: "Game day", at: nextTimes - 7 * 3600 },
+    ],
+  },
 };
 const labels = [
   {
@@ -234,6 +387,7 @@ try {
     let profileFixture = structuredClone(profile);
     const inventory = structuredClone(labels);
     let writeFailure = false;
+    let writeError = null;
     // Logo tiles: the Teams module on, and the logo state the server would hold.
     let tilesOn = false;
     let logoState = {
@@ -413,7 +567,27 @@ try {
           },
         });
       if (u.pathname === "/api/dashboard")
-        return route.fulfill({ json: fixture });
+        return route.fulfill({
+          json: teamsOn
+            ? {
+                ...fixture,
+                panels: [],
+                equipment: {
+                  id: "fixture-pool",
+                  epoch: 0,
+                  members: [guildId],
+                  shared: false,
+                  exclusive: false,
+                },
+                settings: {
+                  ...fixture.settings,
+                  team: { state: "on", quietStart: "22:00", quietEnd: "07:00" },
+                },
+                teamModule: { ...fixture.teamModule, state: "on" },
+                messageDefaults: defaultMessages,
+              }
+            : fixture,
+        });
       if (u.pathname === "/api/label")
         return route.fulfill({ json: { guildId } });
       if (u.pathname === "/api/labels")
@@ -440,6 +614,40 @@ try {
           },
         });
       }
+      if (u.pathname === "/api/team/overview")
+        return teamsOn
+          ? route.fulfill({ json: { teams: [], manager: true } })
+          : route.fulfill({ status: 400, json: { error: "Teams are off." } });
+      if (u.pathname === "/api/team/games")
+        return route.fulfill({
+          json: {
+            manager: operator,
+            now: Date.now() / 1000,
+            teams: [
+              {
+                id: team.id,
+                name: team.name,
+                logo_emoji_id: team.logo_emoji_id,
+              },
+              { id: team2.id, name: team2.name, logo_emoji_id: null },
+            ],
+            seasons: [{ ref: "s1", name: "Fall 2026" }],
+            season: "s1",
+            games: gamesFixture,
+            timeZone: "America/Los_Angeles",
+            csrf: "fixture-csrf",
+            guildId,
+          },
+        });
+      if (u.pathname === "/api/team/game")
+        return route.fulfill({
+          json: {
+            ...gameDetail(u.searchParams.get("id")),
+            timeZone: "America/Los_Angeles",
+            csrf: "fixture-csrf",
+            guildId,
+          },
+        });
       if (u.pathname === "/api/team/team") {
         assert.equal(u.searchParams.get("id"), team.id);
         return route.fulfill({
@@ -454,6 +662,7 @@ try {
             timeZone: "America/Los_Angeles",
             members: teamMembers,
             history: teamHistory,
+            messages: messagesFixture,
           },
         });
       }
@@ -581,6 +790,11 @@ try {
       ) {
         const payload = route.request().postDataJSON();
         writes.push(payload);
+        if (writeError) {
+          const error = writeError;
+          writeError = null;
+          return route.fulfill({ status: 400, json: error });
+        }
         if (writeFailure) {
           writeFailure = false;
           return route.fulfill({
@@ -876,6 +1090,174 @@ try {
       }
       await screenshot(path);
     }
+    // Games, the game page, Add game, team Messages and the settings panels.
+    teamsOn = true;
+    await page.goto(`${origin}/games?guild=${guildId}`);
+    await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
+    await page
+      .getByRole("region", { name: /^[A-Z][a-z]+ \d{4}$/ })
+      .first()
+      .waitFor();
+    assert.equal(
+      await page
+        .locator(".nav-link[aria-current=page]")
+        .textContent()
+        .then((t) => t.trim()),
+      "Games",
+    );
+    assert.equal(
+      (await page.getByRole("columnheader", { name: "Team" }).count()) > 0,
+      true,
+    );
+    assert.equal(await page.locator(".row--next").count(), 1);
+    assert.equal(await page.getByText("Failed", { exact: true }).count(), 1);
+    assert.equal(await page.getByText("Held", { exact: true }).count(), 1);
+    assert.equal(
+      await page.getByText("No channel", { exact: true }).count(),
+      1,
+    );
+    assert.equal(
+      await page.getByText("Unofficial", { exact: true }).count(),
+      1,
+    );
+    await screenshot("games");
+    await page.getByRole("combobox", { name: "Team", exact: true }).click();
+    await page.getByRole("option", { name: team.name }).click();
+    assert.equal(
+      await page.getByRole("columnheader", { name: "Team" }).count(),
+      0,
+    );
+    await page.getByRole("button", { name: "Past", exact: true }).click();
+    assert.equal(await page.locator(".row--next").count(), 1);
+    assert.equal((await page.getByText("Wolves").count()) > 0, true);
+    await page.getByRole("button", { name: "Past", exact: true }).click();
+    await page.getByRole("searchbox", { name: "Search" }).fill("orcas");
+    assert.equal(await page.locator("tbody tr").count(), 1);
+    await screenshot("games-filtered");
+    await page.getByRole("searchbox", { name: "Search" }).fill("zzz");
+    await page.getByText("No games.").waitFor();
+    await screenshot("games-empty");
+    await page.getByRole("searchbox", { name: "Search" }).fill("");
+    await page
+      .getByRole("button", { name: "Add game", exact: true })
+      .first()
+      .click();
+    const adding = page.getByRole("dialog", { name: "Add game" });
+    await adding.waitFor();
+    await adding.getByRole("button", { name: "Game", exact: true }).click();
+    await adding.getByLabel("Team name").fill("Wolves");
+    await adding.getByLabel("Date").fill("2031-03-09");
+    await adding.getByLabel("Time").fill("02:30");
+    writeError = {
+      error: "That time happens twice on Nov 2. Pick PDT or PST.",
+      field: "pick",
+    };
+    await adding.getByRole("button", { name: "Add game", exact: true }).click();
+    await adding.getByRole("combobox", { name: "Which one" }).waitFor();
+    await screenshot("game-add");
+    await adding.getByRole("combobox", { name: "Which one" }).click();
+    await page.getByRole("option", { name: "PST" }).click();
+    await adding.getByRole("button", { name: "Add game", exact: true }).click();
+    await adding.waitFor({ state: "hidden" });
+    assert.equal(writes.at(-1).action, "game-add");
+    assert.equal(writes.at(-1).pick, "PST");
+    assert.equal(writes.at(-1).opponent, "Wolves");
+    assert.equal(writes.at(-1).kind, "game");
+    assert.equal(writes.at(-1).teamId, team.id);
+    await page
+      .getByRole("link", { name: /Fog Hawks|\d{2}:\d{2}/ })
+      .first()
+      .waitFor();
+    await page.goto(`${origin}/games/g-next?guild=${guildId}`);
+    await page
+      .getByRole("heading", { name: "Ice Owls vs Fog Hawks", exact: true })
+      .waitFor();
+    assert.equal(await page.title(), "Ice Owls vs Fog Hawks · Sharpen");
+    await page.getByRole("link", { name: "Open in Discord" }).waitFor();
+    await screenshot("game");
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    const editing = page.getByRole("dialog");
+    await editing.getByLabel("Rink").fill("Rink 4");
+    await screenshot("game-edit");
+    await editing.getByRole("button", { name: "Save", exact: true }).click();
+    await editing.waitFor({ state: "hidden" });
+    assert.equal(writes.at(-1).action, "game-edit");
+    assert.equal(writes.at(-1).id, "g-next");
+    assert.equal(writes.at(-1).rink, "Rink 4");
+    assert.equal("date" in writes.at(-1), false);
+    await page
+      .getByRole("button", { name: "Cancel game", exact: true })
+      .click();
+    const cancelling = page.getByRole("dialog", {
+      name: "Cancel Ice Owls vs Fog Hawks?",
+    });
+    await cancelling.waitFor();
+    await screenshot("game-cancel");
+    await cancelling.getByRole("button", { name: "Cancel game" }).click();
+    await cancelling.waitFor({ state: "hidden" });
+    assert.equal(writes.at(-1).action, "game-cancel");
+    await page.goto(`${origin}/games/g-channel?guild=${guildId}`);
+    await page
+      .getByRole("heading", { name: "Ice Owls practice", exact: true })
+      .waitFor();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await page.getByRole("button", { name: "Delete game" }).click();
+    await page.getByRole("dialog", { name: "Delete this game?" }).waitFor();
+    await screenshot("game-delete");
+    await page
+      .getByRole("dialog", { name: "Delete this game?" })
+      .getByRole("button", { name: "Delete game" })
+      .click();
+    await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
+    assert.equal(writes.at(-1).action, "game-delete");
+    await page.goto(`${origin}/teams/${team.id}?guild=${guildId}`);
+    const messagesPanel = page.getByRole("region", { name: "Messages" });
+    await page
+      .getByRole("heading", { name: "Messages", exact: true })
+      .waitFor();
+    await page.getByText("Default 7 days before").waitFor();
+    await screenshot("team-messages");
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    const messages = page.getByRole("dialog", { name: "Messages · Ice Owls" });
+    await messages.waitFor();
+    await messages.getByRole("combobox", { name: "Who's in" }).click();
+    await page.getByRole("option", { name: "3 days before" }).click();
+    await screenshot("team-messages-edit");
+    await messages.getByRole("button", { name: "Save", exact: true }).click();
+    await messages.waitFor({ state: "hidden" });
+    assert.equal(writes.at(-1).action, "settings-team");
+    assert.deepEqual(writes.at(-1).patch, { open_days: 3 });
+    await page.getByRole("button", { name: "Use defaults" }).click();
+    await page.waitForFunction(() => true);
+    assert.equal(writes.at(-1).useDefaults, true);
+    void messagesPanel;
+    await page.goto(`${origin}/settings?guild=${guildId}`);
+    await page
+      .getByRole("heading", { name: "Quiet hours", exact: true })
+      .waitFor({ timeout: 5000 });
+    await page.getByLabel("Quiet from").fill("23:00");
+    await page
+      .locator("section.panel", {
+        has: page.getByRole("heading", { name: "Quiet hours" }),
+      })
+      .getByRole("button", { name: "Save", exact: true })
+      .click();
+    await page.waitForFunction(() => true);
+    assert.equal(writes.at(-1).action, "quiet-hours");
+    assert.equal(writes.at(-1).quietStart, "23:00");
+    const defaults = page.locator("section.panel", {
+      has: page.getByRole("heading", { name: "Message defaults" }),
+    });
+    await defaults.getByRole("combobox", { name: "Lines" }).click();
+    await page.getByRole("option", { name: "2", exact: true }).click();
+    await screenshot("settings-messages");
+    await defaults.getByRole("button", { name: "Save", exact: true }).click();
+    await page.waitForFunction(() => true);
+    assert.equal(writes.at(-1).action, "settings-defaults");
+    assert.deepEqual(writes.at(-1).patch, { max_lines: 2 });
+    teamsOn = false;
+    await page.goto(`${origin}/labels?guild=${guildId}`);
+    await page.getByRole("heading", { name: "Labels", exact: true }).waitFor();
     await page.evaluate(() => {
       window.print = () => {
         window.didPrint = true;
@@ -883,11 +1265,7 @@ try {
     });
     await page
       .getByRole("button", { name: "Create batch", exact: true })
-      .click()
-      .catch(async (error) => {
-        console.error(await page.locator("body").textContent());
-        throw error;
-      });
+      .click();
     const create = page.getByRole("dialog", {
       name: "Create label batch",
       exact: true,
@@ -1474,6 +1852,14 @@ try {
       0,
     );
     await screenshot("team-captain");
+    await page.goto(`${origin}/games?guild=${guildId}`);
+    await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
+    assert.equal(
+      await page
+        .getByRole("navigation", { name: "Dashboard", exact: true })
+        .count(),
+      0,
+    );
     await page.close();
   }
   assert.deepEqual(errors, []);

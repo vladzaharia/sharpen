@@ -58,6 +58,16 @@ const teams = createRoute({
   path: "/teams",
   component: lazyRouteComponent(() => import("./teams"), "TeamsPage"),
 });
+const games = createRoute({
+  getParentRoute: () => root,
+  path: "/games",
+  component: lazyRouteComponent(() => import("./team/games"), "GamesPage"),
+});
+const game = createRoute({
+  getParentRoute: () => root,
+  path: "/games/$gameId",
+  component: lazyRouteComponent(() => import("./team/game"), "GamePage"),
+});
 const team = createRoute({
   getParentRoute: () => root,
   path: "/teams/$teamId",
@@ -108,6 +118,8 @@ export const router = createRouter({
     profile,
     teams,
     team,
+    games,
+    game,
     labels,
     scan,
     eventView,
