@@ -1,0 +1,220 @@
+import type { Core, Post, PostKind } from "../../core/module";
+import { richMessage, webUrl } from "../../discord-layout";
+import { textEmoji } from "../../emojis";
+import type { Message, MessageRows } from "../../protocol";
+import { DEFAULT_TIMEZONE } from "../../zones";
+import { teamLogo } from "../card";
+import { quietAdjust } from "../timing";
+import type { FeedStatus } from "./feed";
+
+const KIND = "league-alert";
+const WEEK = 7 * 24 * 60 * 60 * 1000;
+const OPEN_KEY = "league-alerts-open";
+const AMBER = 0xdb8e3c;
+const RED = 0xd9534f;
+
+/** The league site each provider reads, for the name on an alert and the League page. */
+export const PROVIDER_HOSTS: Record<string, string> = {
+  khl: "krakenhockeyleague.com",
+};
+export const providerHost = (provider: string) =>
+  PROVIDER_HOSTS[provider] ?? provider;
+
+type Settings = {
+  timeZone?: string;
+  team?: {
+    state?: string;
+    quietStart?: string;
+    quietEnd?: string;
+    /** Set by the Alerts channel setting (T30); no alert is created until it is. */
+    alertsChannelId?: string;
+  };
+};
+
+/** Why fetching stopped, in the words managers read. */
+export type StopReason = "refused" | "budget" | "pages";
+export const STOP_COPY: Record<StopReason, string> = {
+  refused: "League site refused Sharpen.",
+  budget: "League sync paused for today.",
+  pages: "League site disallows game pages.",
+};
+
+function create(core: Core, id: string, subject: string, now: number): boolean {
+  const settings = core.storage.kv.get<Settings>("settings");
+  const channel = settings?.team?.alertsChannelId;
+  if (!channel || settings?.team?.state !== "on") return false;
+  const at = quietAdjust(
+    now,
+    undefined,
+    settings.timeZone ?? DEFAULT_TIMEZONE,
+    settings.team.quietStart ?? "22:00",
+    settings.team.quietEnd ?? "08:00",
+  );
+  const added = core.storage.sql.exec(
+    `INSERT OR IGNORE INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module, subject)
+     SELECT ?, ?, ?, ?, ?, 0, 'team', ? WHERE NOT EXISTS (SELECT 1 FROM posts WHERE kind = ? AND subject = ? AND active = 1)`,
+    id,
+    KIND,
+    channel,
+    now * 1000 + WEEK,
+    at * 1000,
+    subject,
+    KIND,
+    subject,
+  );
+  return added.rowsWritten > 0;
+}
+
+/** A team's page failed for good: one alert while it stays failed. Called inside the job's transaction. */
+export function raiseSyncFailed(
+  core: Core,
+  teamId: string | null,
+  now: number,
+) {
+  if (!teamId) return;
+  // The first failed page of a team: an alert left from an earlier failure is over.
+  const failed = core.storage.sql
+    .exec<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM league_jobs WHERE team_id = ? AND state = 'failed'",
+      teamId,
+    )
+    .one().n;
+  if (failed <= 1)
+    core.storage.sql.exec(
+      "UPDATE posts SET active = 0 WHERE kind = ? AND subject = ?",
+      KIND,
+      `failed:${teamId}`,
+    );
+  create(core, `league:failed:${teamId}:${now}`, `failed:${teamId}`, now);
+}
+
+/** Raises an alert when fetching newly stops and clears the memory when it resumes, so a stop is told once. */
+export function syncStoppedAlerts(
+  core: Core,
+  provider: string,
+  status: FeedStatus,
+  now: number,
+) {
+  const now_: StopReason[] = [];
+  if (status.hold?.reason === "refused") now_.push("refused");
+  if (status.paused) now_.push("budget");
+  if (status.disallowed.length) now_.push("pages");
+  const open = new Set(core.storage.kv.get<string[]>(OPEN_KEY) ?? []);
+  const next = new Set<string>();
+  for (const reason of now_) {
+    const key = `${provider}:${reason}`;
+    next.add(key);
+    if (!open.has(key))
+      create(core, `league:stopped:${key}:${now}`, `stopped:${key}`, now);
+  }
+  if (next.size !== open.size || [...next].some((key) => !open.has(key)))
+    core.storage.kv.put(OPEN_KEY, [...next]);
+}
+
+type TeamRow = {
+  name: string;
+  logo_emoji_id: string | null;
+  logo_emoji_name: string | null;
+};
+
+const dashboard = (): MessageRows[number]["components"][number] => ({
+  type: 2,
+  style: 5,
+  label: "Open Dashboard",
+  url: webUrl("/league"),
+});
+
+function failedMessage(core: Core, teamId: string): Message | null {
+  const sql = core.storage.sql;
+  const team = sql
+    .exec<TeamRow>(
+      "SELECT name, logo_emoji_id, logo_emoji_name FROM teams WHERE id = ? AND archived_at IS NULL",
+      teamId,
+    )
+    .toArray()[0];
+  if (!team) return null;
+  const failed = sql
+    .exec<{ at: number }>(
+      "SELECT MAX(at) AS at FROM league_sync_log WHERE team_id = ? AND outcome = 'failed'",
+      teamId,
+    )
+    .one().at;
+  const still =
+    sql
+      .exec(
+        "SELECT 1 FROM league_jobs WHERE team_id = ? AND state = 'failed'",
+        teamId,
+      )
+      .toArray().length > 0;
+  const title = `${textEmoji(still ? "sync_failed" : "sync")} ${teamLogo(team)} ${team.name}`;
+  if (!still)
+    return richMessage(
+      title,
+      ["League sync is back."],
+      [{ type: 1, components: [dashboard()] }],
+    );
+  return richMessage(
+    title,
+    [failed ? `<t:${failed}:f>` : "League sync failed."],
+    [
+      {
+        type: 1,
+        components: [
+          {
+            type: 2,
+            style: 2,
+            label: "Sync Now",
+            custom_id: `tm:alert:${teamId}:sync`,
+          },
+          dashboard(),
+        ],
+      },
+    ],
+    [],
+    RED,
+  );
+}
+
+function stoppedMessage(post: Post): Message {
+  const [, , provider = "", reason = "refused", at = ""] = post.id.split(":");
+  return richMessage(
+    `${textEmoji("sync_failed")} ${providerHost(provider)}`,
+    [STOP_COPY[reason as StopReason] ?? STOP_COPY.refused, `<t:${at}:f>`],
+    [{ type: 1, components: [dashboard()] }],
+    [],
+    AMBER,
+  );
+}
+
+const subjectOf = (core: Core, post: Post) =>
+  core.storage.sql
+    .exec<{ subject: string | null }>(
+      "SELECT subject FROM posts WHERE id = ?",
+      post.id,
+    )
+    .toArray()[0]?.subject ?? "";
+
+/** The alert for a failed sync or for fetching that stopped (design 8.3); a failed one is edited in place when the sync works again, never reposted. */
+export const leagueAlert: PostKind = {
+  render(core, post) {
+    const subject = subjectOf(core, post);
+    if (subject.startsWith("failed:"))
+      return failedMessage(core, subject.slice(7));
+    return stoppedMessage(post);
+  },
+  phase(core, post) {
+    const subject = subjectOf(core, post);
+    if (!subject.startsWith("failed:")) return "stopped";
+    return core.storage.sql
+      .exec(
+        "SELECT 1 FROM league_jobs WHERE team_id = ? AND state = 'failed'",
+        subject.slice(7),
+      )
+      .toArray().length
+      ? "failed"
+      : "recovered";
+  },
+  edges: () => [],
+  mentions: () => ({ parse: [] }),
+  repost: () => false,
+};

@@ -5,6 +5,7 @@ import type {
   MessageRows,
 } from "../protocol";
 import type { Actor } from "../settings";
+import type { FeedStatus } from "../team/league/feed";
 import type { LeaguePort } from "../team/league/jobs";
 import type { FeedResponse } from "../team/league/provider";
 import { teamModule } from "../team/module";
@@ -43,6 +44,8 @@ export interface Core {
   storage: DurableObjectStorage;
   /** `LeagueFeed`, for the tick and the league hook. */
   league?: LeaguePort;
+  /** The feed's counts for a Sync Now button, read before the synchronous route; null for any other interaction. */
+  syncStatus?: FeedStatus | null;
 }
 
 export interface PostKind {

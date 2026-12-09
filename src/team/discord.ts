@@ -12,6 +12,7 @@ import { DM_ID, refusalRows } from "./dm";
 import { DM_GAME_HANDLERS, GAME_HANDLERS, nextGame } from "./game-discord";
 import { ANSWER_FOR, MANAGE_HANDLERS } from "./manage-discord";
 import { personOf } from "./positions";
+import { alertSync } from "./league/discord";
 import {
   dmRanks,
   dmRanksSubmit,
@@ -58,6 +59,10 @@ export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
       MANAGE_HANDLERS[action];
     if (!handler) throw unknownControl();
     return handler(context);
+  },
+  alert: (context) => {
+    if (context.target.action !== "sync") throw unknownControl();
+    return alertSync(context);
   },
   rules: (context) => {
     if (context.target.action !== "more") throw unknownControl();

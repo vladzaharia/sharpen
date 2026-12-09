@@ -1,6 +1,7 @@
 import { runModuleStep } from "../core/delivery";
 import type { Module } from "../core/module";
 import { routeTeam, teamBroken, teamOwns, teamState } from "./discord";
+import { leagueAlert } from "./league/alerts";
 import { leagueJobResponse, leagueWake, runLeagueJobs } from "./league/jobs";
 import { noticeReady, noticeWakes, planNotices } from "./nudges";
 import { offerTick, offerWakes } from "./offer-store";
@@ -16,7 +17,7 @@ export const teamModule: Module = {
   enabled: (core) => teamState(core) !== "off" && !teamBroken(core),
   owns: teamOwns,
   route: routeTeam,
-  posts: { "game-card": gameCard },
+  posts: { "game-card": gameCard, "league-alert": leagueAlert },
   wake: (core) => {
     // One failing source must not hide the other's wake; retry the failed one in a minute.
     const retry = Date.now() + 60_000;

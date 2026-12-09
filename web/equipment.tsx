@@ -7,6 +7,7 @@ import { DEFAULT_TIMEZONE } from "../src/zones";
 import { type Dashboard, serversQuery } from "./client";
 import { DashboardContent } from "./dashboard";
 import { AccessPanel, TeamsModule } from "./settings";
+import { LeagueConnectionPanel } from "./team/league";
 import { MessageDefaultsPanel, QuietHoursPanel } from "./team/messages";
 import {
   Badge,
@@ -643,6 +644,11 @@ function SettingsContent({ data }: { data: Dashboard }) {
             <MessageDefaultsPanel
               csrf={data.csrf}
               defaults={data.messageDefaults}
+              editable={admin}
+            />
+            <LeagueConnectionPanel
+              csrf={data.csrf}
+              scope={data.settings.team.fetchScope}
               editable={admin}
             />
           </>

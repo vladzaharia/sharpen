@@ -11,6 +11,7 @@ import {
 } from "@tanstack/react-router";
 import {
   CircleUser,
+  Globe,
   Grid2X2,
   LayoutDashboard,
   LayoutGrid,
@@ -565,6 +566,7 @@ const profile = {
   icon: CircleUser,
 } as const;
 const games = { to: "/games", label: "Games", icon: Trophy } as const;
+const league = { to: "/league", label: "League", icon: Globe } as const;
 const groups = [
   [overview, sessions, people],
   [
@@ -580,6 +582,7 @@ const groups = [
 type Destination =
   | (typeof groups)[number][number]
   | typeof games
+  | typeof league
   | typeof scan
   | typeof apps
   | typeof profile;
@@ -675,7 +678,7 @@ function DashboardShell({
     server?.scheduler
       ? [[sessions]]
       : teamsOn.isSuccess
-        ? [groups[0], groups[1], [games], groups[2]]
+        ? [groups[0], groups[1], [games, league], groups[2]]
         : groups;
   const queryClient = useQueryClient();
   const search = useSearch({ strict: false });

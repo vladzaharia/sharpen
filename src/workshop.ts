@@ -173,8 +173,16 @@ import {
   retryGamePost,
   type Who,
 } from "./team/games";
-import { syncNow, syncNowStatus, uploadFile } from "./team/league/jobs";
+import type { FeedStatus } from "./team/league/feed";
+import {
+  requestReplan,
+  syncNow,
+  syncNowStatus,
+  uploadFile,
+} from "./team/league/jobs";
+import { leagueView } from "./team/league/page";
 import type { FeedResponse } from "./team/league/provider";
+import { decideReview } from "./team/league/sync";
 import { teamMessages } from "./team/messages";
 import {
   offerDelivered,
@@ -646,6 +654,33 @@ export class Workshop extends DurableObject<Env> {
       },
     };
   }
+  /** The League page (design 8.3): managers only; the feed's counts are read here, before the synchronous part. */
+  async teamLeague(actor: Actor) {
+    const off = this.teamOff();
+    if (off) throw new InputError(off);
+    const settings = this.settings();
+    const access = computeAccess(actor, settings);
+    if (!access.manager) return null;
+    const core = this.leagueCore();
+    const provider = this.ctx.storage.sql
+      .exec<{ provider: string }>(
+        "SELECT provider FROM team_league_links WHERE conflict IS NULL ORDER BY confirmed_at DESC LIMIT 1",
+      )
+      .toArray()[0]?.provider;
+    let status: FeedStatus | null = null;
+    if (provider && core.league)
+      try {
+        status = await core.league.feed(provider).status(core.league.guildId);
+      } catch {
+        status = null;
+      }
+    return leagueView(
+      core,
+      status,
+      access.administrator,
+      Math.floor(Date.now() / 1000),
+    );
+  }
   /** `/api/team/upload`: a schedule or roster file for a linked team, applied like a fetched page (5.8). */
   async teamUpload(
     actor: Actor,
@@ -879,6 +914,29 @@ export class Workshop extends DurableObject<Env> {
             settings.timeZone,
           ),
         });
+      } else if (action === "league-scope") {
+        deny(access.administrator, "Only an administrator can change this.");
+        this.saveSettings({
+          ...settings,
+          team: validateTeamSettings(
+            { fetchScope: payload.scope },
+            settings.team,
+            settings.timeZone,
+          ),
+        });
+        requestReplan(this.leagueCore(), now);
+      } else if (action === "league-decide") {
+        const decision = payload.decision;
+        if (decision !== "apply" && decision !== "keep")
+          throw new InputError("Choose Use league or Keep mine.");
+        decideReview(
+          sql,
+          who,
+          now,
+          String(payload.id ?? ""),
+          decision,
+          typeof payload.target === "string" ? payload.target : undefined,
+        );
       } else if (action === "sync-now")
         extra = syncNow(
           this.leagueCore(),
@@ -2266,6 +2324,8 @@ export class Workshop extends DurableObject<Env> {
         this.config(target[2] ?? "")?.channelId !== interaction.channel_id)
     )
       this.viewable = await this.visibleChannels(interaction, actor);
+    // Sync Now from a button needs the day's league counts, read before the synchronous route.
+    this.syncStatus = await this.syncStatusFor(custom);
     let response: object;
     try {
       response = this.ctx.storage.transactionSync(() => {
@@ -2455,11 +2515,34 @@ export class Workshop extends DurableObject<Env> {
     return message;
   }
 
+  private syncStatus: FeedStatus | null = null;
+  /** The feed's counts for a `tm:alert:<team>:sync` or `tm:game:<game>:sync` button; none for anything else. */
+  private async syncStatusFor(custom: string): Promise<FeedStatus | null> {
+    const match = /^tm:(alert|game):([0-9a-z._-]{1,40}):sync$/.exec(custom);
+    if (!match || this.teamOff()) return null;
+    const subject = match[2] as string;
+    const teamId =
+      match[1] === "game"
+        ? this.ctx.storage.sql
+            .exec<{ team_id: string }>(
+              "SELECT team_id FROM games WHERE id = ?",
+              subject,
+            )
+            .toArray()[0]?.team_id
+        : subject;
+    if (!teamId) return null;
+    try {
+      return await syncNowStatus(this.leagueCore(), teamId);
+    } catch {
+      return null;
+    }
+  }
+
   private route(i: Interaction, actor: Actor): object {
     const owner = this.moduleFor(i);
     if (owner)
       return owner.route(
-        { storage: this.ctx.storage },
+        { storage: this.ctx.storage, syncStatus: this.syncStatus },
         i,
         actor,
         computeAccess(actor, this.settings()),

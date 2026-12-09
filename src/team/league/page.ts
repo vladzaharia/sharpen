@@ -1,0 +1,206 @@
+import type { Core } from "../../core/module";
+import { providerHost } from "./alerts";
+import type { FeedStatus } from "./feed";
+import { effectiveScope, SYNC_PAUSED } from "./jobs";
+
+const DAY = 24 * 60 * 60;
+const RUNS = 50;
+/** The kinds a manager decides on the League page; the others belong to their own pages. */
+const HELD_KINDS = ["edited", "result", "missing", "adopt", "roster_removed"];
+
+type Held = string | string[] | Record<string, string | number | null>;
+export type LeagueNotice = { tone: "warning" | "error"; text: string };
+
+type TeamRow = {
+  id: string;
+  name: string;
+  provider: string;
+  season_ref: string;
+  league_team: string | null;
+  season: string | null;
+  sync: string;
+  last_sync: number | null;
+  failed: number;
+  retry_at: number | null;
+  upcoming: number;
+};
+
+/** Every state the page shows is read here; the feed's counts come in as `status`, read before. */
+export function leagueView(
+  core: Core,
+  status: FeedStatus | null,
+  admin: boolean,
+  now: number,
+) {
+  const sql = core.storage.sql;
+  const settings = core.storage.kv.get<{ team?: { fetchScope?: string } }>(
+    "settings",
+  );
+  const own = settings?.team?.fetchScope ?? "full";
+  const globalScope = core.league?.fetch ?? "off";
+  const effective = effectiveScope(core, globalScope);
+  const rows = sql
+    .exec<TeamRow>(
+      `SELECT t.id, t.name, l.provider, l.season_ref, l.sync,
+         (SELECT name FROM league_teams x WHERE x.provider = l.provider AND x.league_ref = l.league_ref AND x.season_ref = l.season_ref AND x.league_team_ref = l.league_team_ref) AS league_team,
+         (SELECT name FROM league_seasons s WHERE s.provider = l.provider AND s.league_ref = l.league_ref AND s.season_ref = l.season_ref) AS season,
+         (SELECT MAX(at) FROM league_sync_log g WHERE g.team_id = t.id AND g.outcome = 'applied') AS last_sync,
+         EXISTS (SELECT 1 FROM league_jobs j WHERE j.team_id = t.id AND j.state = 'failed') AS failed,
+         (SELECT MIN(due_at) FROM league_jobs j WHERE j.team_id = t.id AND j.state = 'due' AND j.attempts > 0) AS retry_at,
+         EXISTS (SELECT 1 FROM games g WHERE g.team_id = t.id AND g.status = 'scheduled' AND g.starts_at BETWEEN ? AND ?) AS upcoming
+       FROM teams t JOIN team_league_links l ON l.team_id = t.id AND l.conflict IS NULL
+       WHERE t.archived_at IS NULL
+         AND l.confirmed_at = (SELECT MAX(confirmed_at) FROM team_league_links m WHERE m.team_id = t.id AND m.conflict IS NULL)
+       ORDER BY t.name COLLATE NOCASE`,
+      now,
+      now + 14 * DAY,
+    )
+    .toArray();
+  const teams = rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    leagueTeam: row.league_team,
+    season: row.season,
+    lastSync: row.last_sync,
+    problem: row.failed
+      ? { kind: "failed" as const }
+      : row.retry_at !== null
+        ? { kind: "retrying" as const, at: row.retry_at }
+        : effective !== "off" &&
+            row.sync === "auto" &&
+            row.upcoming &&
+            row.last_sync !== null &&
+            row.last_sync < now - 2 * DAY
+          ? { kind: "stale" as const }
+          : null,
+  }));
+  const names = new Map(rows.map((row) => [row.id, row.name]));
+  const held = sql
+    .exec<{
+      id: string;
+      kind: string;
+      team_id: string | null;
+      field: string;
+      detail: string;
+      created_at: number;
+      opponent: string | null;
+      starts_at: number | null;
+      player: string | null;
+    }>(
+      `SELECT r.id, r.kind, r.team_id, r.field, r.detail, r.created_at, g.opponent, g.starts_at,
+         (SELECT name FROM league_players p WHERE r.player_ref IS NOT NULL AND p.player_ref = r.player_ref LIMIT 1) AS player
+       FROM league_review r LEFT JOIN games g ON g.id = r.game_id
+       WHERE r.decision IS NULL AND r.kind IN (${HELD_KINDS.map(() => "?").join(",")})
+       ORDER BY r.created_at, r.id LIMIT 200`,
+      ...HELD_KINDS,
+    )
+    .toArray()
+    .map((row) => {
+      const detail = JSON.parse(row.detail) as {
+        league: Held;
+        yours: Held;
+      };
+      const candidates =
+        row.kind === "adopt" && Array.isArray(detail.yours)
+          ? detail.yours.flatMap((id) => {
+              const game = sql
+                .exec<{ starts_at: number; opponent: string }>(
+                  "SELECT starts_at, opponent FROM games WHERE id = ?",
+                  id,
+                )
+                .toArray()[0];
+              return game
+                ? [{ id, startsAt: game.starts_at, opponent: game.opponent }]
+                : [];
+            })
+          : [];
+      return {
+        id: row.id,
+        kind: row.kind,
+        candidates,
+        team: row.team_id ? (names.get(row.team_id) ?? null) : null,
+        field: row.field,
+        opponent: row.opponent,
+        startsAt: row.starts_at,
+        player: row.player,
+        league: detail.league,
+        yours: detail.yours,
+      };
+    });
+  const runs = sql
+    .exec<{
+      at: number;
+      team_id: string | null;
+      kind: string;
+      outcome: string;
+      detail: string;
+      requested_by: string | null;
+    }>(
+      `SELECT g.at, g.team_id, g.kind, g.outcome, g.detail, j.requested_by
+       FROM league_sync_log g LEFT JOIN league_jobs j ON j.id = g.job_id
+       ORDER BY g.id DESC LIMIT ?`,
+      RUNS,
+    )
+    .toArray()
+    .map((row) => {
+      const detail = JSON.parse(row.detail) as {
+        inserted?: number;
+        changed?: number;
+        adopted?: number;
+        held?: number;
+      };
+      return {
+        at: row.at,
+        team: row.team_id ? (names.get(row.team_id) ?? null) : null,
+        trigger:
+          row.kind === "upload"
+            ? "Upload"
+            : row.requested_by
+              ? "Sync Now"
+              : "Automatic",
+        outcome: row.outcome,
+        changes:
+          (detail.inserted ?? 0) +
+          (detail.changed ?? 0) +
+          (detail.adopted ?? 0),
+        held: detail.held ?? 0,
+      };
+    });
+  const notices: LeagueNotice[] = [];
+  if (globalScope === "off")
+    notices.push({
+      tone: "warning",
+      text: "Fetching is off for every server.",
+    });
+  if (status?.hold?.reason === "refused")
+    notices.push({ tone: "error", text: "League site refused Sharpen." });
+  if (status?.disallowed.length)
+    notices.push({
+      tone: "warning",
+      text: "League site disallows game pages.",
+    });
+  if (status?.paused)
+    notices.push({ tone: "warning", text: `${SYNC_PAUSED}.` });
+  const provider = rows[0]?.provider ?? null;
+  return {
+    connection: {
+      host: provider ? providerHost(provider) : null,
+      scope: own,
+      global: globalScope,
+      effective,
+      admin,
+    },
+    requests: status
+      ? {
+          server: { sent: status.server.sent, budget: status.server.budget },
+          all: { sent: status.all.sent, budget: status.all.budget },
+        }
+      : null,
+    notices,
+    teams,
+    held,
+    runs,
+  };
+}
+
+export type LeagueView = ReturnType<typeof leagueView>;

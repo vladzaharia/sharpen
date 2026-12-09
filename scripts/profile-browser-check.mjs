@@ -37,6 +37,138 @@ const team = {
   label_color: "#E6D3C3",
 };
 let teamsOn = false;
+const nowSeconds = Math.floor(Date.now() / 1000);
+const leagueBase = {
+  connection: {
+    host: "krakenhockeyleague.com",
+    scope: "full",
+    global: "full",
+    effective: "full",
+    admin: true,
+  },
+  requests: {
+    server: { sent: 41, budget: 150 },
+    all: { sent: 612, budget: 2000 },
+  },
+  notices: [],
+  teams: [
+    {
+      id: team.id,
+      name: team.name,
+      leagueTeam: "Ice Owls",
+      season: "Fall 2026",
+      lastSync: nowSeconds - 3600,
+      problem: null,
+    },
+    {
+      id: "t-blue",
+      name: "Blue Team",
+      leagueTeam: "Blue Line",
+      season: "Fall 2026",
+      lastSync: nowSeconds - 7200,
+      problem: null,
+    },
+  ],
+  held: [],
+  runs: [
+    {
+      at: nowSeconds - 3600,
+      team: "Ice Owls",
+      trigger: "Automatic",
+      outcome: "applied",
+      changes: 2,
+      held: 0,
+    },
+    {
+      at: nowSeconds - 7200,
+      team: "Blue Team",
+      trigger: "Sync Now",
+      outcome: "applied",
+      changes: 0,
+      held: 1,
+    },
+  ],
+  timeZone: "America/Los_Angeles",
+  csrf: "fixture-csrf",
+  guildId,
+};
+const heldRow = (id, kind, extra) => ({
+  id,
+  kind,
+  candidates: [],
+  team: "Ice Owls",
+  field: "",
+  opponent: "Wolves",
+  startsAt: nowSeconds + 86400,
+  player: null,
+  league: null,
+  yours: null,
+  ...extra,
+});
+const leagueStates = {
+  healthy: leagueBase,
+  failed: {
+    ...leagueBase,
+    teams: [
+      { ...leagueBase.teams[0], problem: { kind: "failed" } },
+      {
+        ...leagueBase.teams[1],
+        problem: { kind: "retrying", at: nowSeconds + 1200 },
+      },
+    ],
+    runs: [
+      { ...leagueBase.runs[0], outcome: "failed", changes: 0 },
+      { ...leagueBase.runs[1], outcome: "retry", changes: 0, held: 0 },
+    ],
+  },
+  stopped: {
+    ...leagueBase,
+    notices: [
+      { tone: "error", text: "League site refused Sharpen." },
+      { tone: "warning", text: "League site disallows game pages." },
+    ],
+  },
+  review: {
+    ...leagueBase,
+    held: [
+      heldRow("r1", "edited", {
+        field: "time",
+        league: "2026-12-12 20:30",
+        yours: "2026-12-12 21:00",
+      }),
+      heldRow("r2", "result", {
+        league: { for: 3, against: 2 },
+        yours: { for: 2, against: 3 },
+      }),
+      heldRow("r3", "missing", {}),
+      heldRow("r4", "adopt", {
+        candidates: [
+          { id: "g1", startsAt: nowSeconds + 90000, opponent: "Wolves" },
+          { id: "g2", startsAt: nowSeconds + 180000, opponent: "Wolves" },
+        ],
+      }),
+      heldRow("r5", "roster_removed", {
+        opponent: null,
+        startsAt: null,
+        player: "Marco Ruiz",
+      }),
+    ],
+  },
+  paused: {
+    ...leagueBase,
+    notices: [
+      {
+        tone: "warning",
+        text: "League sync paused for today. Resumes at 12:00 AM.",
+      },
+    ],
+    requests: {
+      server: { sent: 150, budget: 150 },
+      all: { sent: 612, budget: 2000 },
+    },
+  },
+};
+let leagueState = leagueStates.healthy;
 
 const member = (id, name, number, rank, extra = {}) => ({
   personId: id,
@@ -587,7 +719,12 @@ try {
                     offerExtra: 0,
                     offerSweepHours: 24,
                   },
-                  team: { state: "on", quietStart: "22:00", quietEnd: "07:00" },
+                  team: {
+                    state: "on",
+                    quietStart: "22:00",
+                    quietEnd: "07:00",
+                    fetchScope: "full",
+                  },
                 },
                 teamModule: { ...fixture.teamModule, state: "on" },
                 messageDefaults: defaultMessages,
@@ -624,6 +761,8 @@ try {
         return teamsOn
           ? route.fulfill({ json: { teams: [], manager: true } })
           : route.fulfill({ status: 400, json: { error: "Teams are off." } });
+      if (u.pathname === "/api/team/league")
+        return route.fulfill({ json: leagueState });
       if (u.pathname === "/api/team/games")
         return route.fulfill({
           json: {
@@ -1098,6 +1237,63 @@ try {
     }
     // Games, the game page, Add game, team Messages and the settings panels.
     teamsOn = true;
+    // League page: healthy, failed, fetching stopped, changes to review, refusals.
+    leagueState = leagueStates.healthy;
+    await page.goto(`${origin}/league?guild=${guildId}`);
+    await page.getByRole("heading", { name: "League", exact: true }).waitFor();
+    await page.getByRole("region", { name: "Teams" }).waitFor();
+    assert.equal(
+      await page
+        .locator(".nav-link[aria-current=page]")
+        .textContent()
+        .then((t) => t.trim()),
+      "League",
+    );
+    assert.equal(await page.locator(".badge").count(), 0);
+    await page.getByText("This server 41 of 150").waitFor();
+    await screenshot("league");
+    await page.getByText("Runs", { exact: true }).click();
+    await screenshot("league-runs");
+    // Sync Now shows the cooldown refusal as it is.
+    writeError = { error: "Synced at 7:10 AM. Try again after 7:25 AM." };
+    await page.getByRole("button", { name: "Sync Now" }).first().click();
+    await page.getByText("Try again after 7:25 AM.").first().waitFor();
+    await screenshot("league-cooldown");
+    leagueState = leagueStates.paused;
+    await page.goto(`${origin}/league?guild=${guildId}`);
+    await page.getByText("Resumes at 12:00 AM.").waitFor();
+    writeError = { error: "League sync paused for today. Resumes at 12:00 AM" };
+    await page.getByRole("button", { name: "Sync Now" }).first().click();
+    await page
+      .getByText("League sync paused for today. Resumes at 12:00 AM", {
+        exact: true,
+      })
+      .first()
+      .waitFor();
+    await screenshot("league-budget");
+    leagueState = leagueStates.failed;
+    await page.goto(`${origin}/league?guild=${guildId}`);
+    await page.getByText("Failed", { exact: true }).first().waitFor();
+    assert.equal((await page.getByText(/^Retrying \d/).count()) > 0, true);
+    await screenshot("league-failed");
+    leagueState = leagueStates.stopped;
+    await page.goto(`${origin}/league?guild=${guildId}`);
+    await page.getByText("League site refused Sharpen.").waitFor();
+    await page.getByText("League site disallows game pages.").waitFor();
+    await screenshot("league-stopped");
+    leagueState = leagueStates.review;
+    await page.goto(`${origin}/league?guild=${guildId}`);
+    await page.getByRole("region", { name: "Changes to review" }).waitFor();
+    await page.getByText("League 20:30 · Yours 21:00").waitFor();
+    await screenshot("league-review");
+    const leagueBefore = writes.length;
+    await page.getByRole("button", { name: "Use league" }).first().click();
+    await page.waitForTimeout(150);
+    assert.deepEqual(
+      writes.slice(leagueBefore).map((w) => [w.action, w.id, w.decision]),
+      [["league-decide", "r1", "apply"]],
+    );
+    leagueState = leagueStates.healthy;
     await page.goto(`${origin}/games?guild=${guildId}`);
     await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
     await page
@@ -1277,6 +1473,23 @@ try {
     await page.waitForFunction(() => true);
     assert.equal(writes.at(-1).action, "settings-defaults");
     assert.deepEqual(writes.at(-1).patch, { max_lines: 2 });
+    const connection = page.locator("section.panel", {
+      has: page.getByRole("heading", { name: "League connection" }),
+    });
+    await connection.waitFor();
+    assert.equal(
+      await connection
+        .getByRole("button", { name: "Full", exact: true })
+        .getAttribute("aria-pressed"),
+      "true",
+    );
+    await screenshot("settings-league");
+    await connection
+      .getByRole("button", { name: "Schedule", exact: true })
+      .click();
+    await page.waitForFunction(() => true);
+    assert.equal(writes.at(-1).action, "league-scope");
+    assert.equal(writes.at(-1).scope, "schedule");
     teamsOn = false;
     await page.goto(`${origin}/labels?guild=${guildId}`);
     await page.getByRole("heading", { name: "Labels", exact: true }).waitFor();

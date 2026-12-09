@@ -36,6 +36,7 @@ import {
 import type { TeamContext, TeamHandler } from "./discord";
 import { dmRows } from "./dm";
 import { type DmGame, nudgeMessage } from "./dm-messages";
+import { gameSync } from "./league/discord";
 import { answerWithOffer } from "./offer-store";
 import { personOf, readRanking } from "./positions";
 import { cardPostId } from "./posts";
@@ -347,6 +348,7 @@ export const GAME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "out-other": answerHandler("out"),
   note: openNote,
   "note-submit": submitNote,
+  sync: gameSync,
 };
 
 /** `tm:dm:<guildId>:<gameId>:<action>` in the nudge and game-day DMs; the player answers only for themself. */

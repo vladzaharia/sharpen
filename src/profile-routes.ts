@@ -301,6 +301,16 @@ export async function profileRoute(
         if (!view) return jsonError("Team not found.", 404);
         return Response.json({ ...view, csrf: auth.csrf, guildId });
       }
+      if (url.pathname === "/api/team/league") {
+        const view = await workshop.teamLeague(auth.actor);
+        if (!view) return jsonError("Only a manager can see this.", 403);
+        return Response.json({
+          ...view,
+          timeZone: await workshop.timeZone(),
+          csrf: auth.csrf,
+          guildId,
+        });
+      }
       if (url.pathname === "/api/team/overview")
         return Response.json(await workshop.teamOverview(auth.actor));
       const meta = {
