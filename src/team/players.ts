@@ -1,4 +1,8 @@
 import { clear, confirm, leagueRef, PASSED_OVER } from "../core/links";
+
+/** The team_audit subject of a declined claim: before = the league player, actor = who declined it. */
+const DECLINED = "declined:player-league";
+
 import { InputError } from "../errors";
 import { leagueLinkConfirmed, suspensionShownTo } from "./discipline";
 import type { Who } from "./games";
@@ -92,6 +96,8 @@ export type PlayerRow = {
   passedOver: { at: number; by: string; target: string; chosen: string }[];
   /** Someone may match this league player: a manager settles it. */
   contested: boolean;
+  /** Managers only: the people who may match a contested league player. */
+  candidates: { personId: string; name: string }[];
 };
 
 const leads = (who: Who, teamId: string) =>
@@ -453,6 +459,7 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
           ),
       passedOver,
       contested: false,
+      candidates: [],
     });
   }
   // Someone else's name only where that person is on the page too.
@@ -496,13 +503,23 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
       ],
       positions: "",
       status:
-        flags.get(`league:${target}`) === "ignore" ? "ignored" : "league-only",
+        flags.get(`league:${target}`) === "ignore"
+          ? "ignored"
+          : suggestedFor.has(target)
+            ? "conflict"
+            : "league-only",
       suspended: false,
       likely: leagueSuspended.has(target),
       keep: false,
       history: [],
       passedOver: [],
       contested: suggestedFor.has(target),
+      candidates: who.access.manager
+        ? (suggestedFor.get(target) ?? []).map((personId) => ({
+            personId,
+            name: display(personId),
+          }))
+        : [],
     });
   }
   const team = filter.team ?? "";
@@ -820,6 +837,15 @@ export function applyPlayerAction(
             target,
             outcome: "declined",
           });
+        // The decision is the person's history: who declined, whose claim, which league player, when.
+        sql.exec(
+          "INSERT INTO team_audit (team_id, person_id, subject, before, after, actor_id, at) VALUES (NULL, ?, ?, ?, NULL, ?, ?)",
+          item.personId,
+          DECLINED,
+          target,
+          actorId,
+          Date.now(),
+        );
         sql.exec(
           "UPDATE link_suggestions SET dismissed_by = ?, dismissed_at = ? WHERE kind = 'player-league' AND subject_id = ? AND target_ref = ? AND dismissed_at IS NULL",
           actorId,

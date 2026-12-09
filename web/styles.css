@@ -2649,6 +2649,12 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .member-links {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-inline-size: 0;
+  }
   .utility.member-header .utility-context {
     display: flex;
     min-inline-size: 0;
@@ -2723,6 +2729,17 @@
     }
     .utility.member-header {
       padding-inline: 0.8rem;
+    }
+    .app-shell:not(.app-shell--bare)
+      .utility.member-header
+      :is(.utility-context, .member-links, .utility-signout) {
+      display: none;
+    }
+    .utility.member-header .menu-trigger {
+      display: inline-flex;
+    }
+    .menu-links .member-apps {
+      inline-size: 100%;
     }
   }
   @media (max-width: 600px) {

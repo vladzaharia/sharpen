@@ -813,44 +813,116 @@ function DashboardShell({
       <LogOut size={18} aria-hidden />
     </IconButton>
   );
-  if (!operator)
+  if (!operator) {
+    const teamLinks = leadTeams.map((team) => (
+      <Link
+        key={team.id}
+        to="/teams/$teamId"
+        params={{ teamId: team.id }}
+        search={scopedSearch(search, guild)}
+        className="nav-link member-apps"
+        aria-current={pathname === `/teams/${team.id}` ? "page" : undefined}
+      >
+        <Shield size={18} aria-hidden />
+        <span>{team.name}</span>
+      </Link>
+    ));
+    // Apps alone fits the header; more links than that move into the Menu at phone width.
+    const hasLinks =
+      !!teamsOn.data?.games || !!teamsOn.data?.players || leadTeams.length > 0;
     return (
-      <div className="app-shell app-shell--member">
-        <a className="skip-link" href="#main">
-          Skip to content
-        </a>
-        <header className="utility member-header">
-          {brand}
-          <div className="utility-context">{serverPicker}</div>
-          {teamsOn.data?.games && (
-            <NavigationLink item={games} className="member-apps" />
-          )}
-          {teamsOn.data?.players && (
-            <NavigationLink item={players} className="member-apps" />
-          )}
-          {leadTeams.map((team) => (
-            <Link
-              key={team.id}
-              to="/teams/$teamId"
-              params={{ teamId: team.id }}
-              search={scopedSearch(search, guild)}
-              className="nav-link member-apps"
-              aria-current={
-                pathname === `/teams/${team.id}` ? "page" : undefined
-              }
-            >
-              <Shield size={18} aria-hidden />
-              <span>{team.name}</span>
-            </Link>
-          ))}
-          {appsLink && <NavigationLink item={apps} className="member-apps" />}
-          {signOutButton}
-        </header>
-        <main id="main" className="page" tabIndex={-1}>
-          {children}
-        </main>
-      </div>
+      <Dialog.Root open={menu} onOpenChange={setMenu}>
+        <div
+          className={
+            hasLinks
+              ? "app-shell app-shell--member"
+              : "app-shell app-shell--member app-shell--bare"
+          }
+        >
+          <a className="skip-link" href="#main">
+            Skip to content
+          </a>
+          <header className="utility member-header">
+            {brand}
+            <div className="utility-context">{serverPicker}</div>
+            <nav className="member-links" aria-label="Pages">
+              {teamsOn.data?.games && (
+                <NavigationLink item={games} className="member-apps" />
+              )}
+              {teamsOn.data?.players && (
+                <NavigationLink item={players} className="member-apps" />
+              )}
+              {teamLinks}
+              {appsLink && (
+                <NavigationLink item={apps} className="member-apps" />
+              )}
+            </nav>
+            {signOutButton}
+            {hasLinks && (
+              <Dialog.Trigger
+                render={<Button className="menu-trigger" variant="quiet" />}
+              >
+                <Menu size={18} aria-hidden /> Menu
+              </Dialog.Trigger>
+            )}
+          </header>
+          <main id="main" className="page" tabIndex={-1}>
+            {children}
+          </main>
+          <Dialog.Portal>
+            <Dialog.Backdrop className="scrim" />
+            <Dialog.Popup className="mobile-navigation">
+              <header className="mobile-navigation-heading">
+                <Dialog.Title>Menu</Dialog.Title>
+                <Dialog.Close
+                  render={<IconButton label="Close menu" variant="quiet" />}
+                >
+                  <X size={20} aria-hidden />
+                </Dialog.Close>
+              </header>
+              <div className="mobile-navigation-body">
+                <nav aria-label="Pages" className="menu-links">
+                  <ul>
+                    {teamsOn.data?.games && (
+                      <li>
+                        <NavigationLink item={games} />
+                      </li>
+                    )}
+                    {teamsOn.data?.players && (
+                      <li>
+                        <NavigationLink item={players} />
+                      </li>
+                    )}
+                    {leadTeams.map((team, i) => (
+                      <li key={team.id}>{teamLinks[i]}</li>
+                    ))}
+                    {appsLink && (
+                      <li>
+                        <NavigationLink item={apps} />
+                      </li>
+                    )}
+                  </ul>
+                </nav>
+                <div className="menu-account">
+                  {serverPicker}
+                  {!embedded && (
+                    <Button
+                      className="menu-action"
+                      variant="quiet"
+                      onClick={signOut}
+                      disabled={signingOut}
+                    >
+                      <LogOut size={18} aria-hidden /> Sign out
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </Dialog.Popup>
+          </Dialog.Portal>
+        </div>
+      </Dialog.Root>
     );
+  }
   const galleryParams = new URLSearchParams();
   for (const [key, value] of Object.entries(scopedSearch(search, guild)))
     if (value) galleryParams.set(key, value);

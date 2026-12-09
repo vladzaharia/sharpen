@@ -627,6 +627,11 @@ function PlayerSheet({
           </span>
         </div>
       ))}
+      {leagueOnly && data.manager && row.candidates.length > 0 && (
+        <p>
+          Possible matches: {row.candidates.map((item) => item.name).join(", ")}
+        </p>
+      )}
       {leagueOnly && target && (
         <div className="actions">
           {(data.manager || !row.contested) && (

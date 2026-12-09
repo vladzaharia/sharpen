@@ -42,7 +42,8 @@
       "keep": false,
       "history": [],
       "passedOver": [],
-      "contested": false
+      "contested": false,
+      "candidates": []
     },
     {
       "key": "pa",
@@ -92,7 +93,8 @@
           "chosen": "Mika Rowan"
         }
       ],
-      "contested": false
+      "contested": false,
+      "candidates": []
     },
     {
       "key": "pd",
@@ -141,7 +143,8 @@
       "keep": false,
       "history": [],
       "passedOver": [],
-      "contested": false
+      "contested": false,
+      "candidates": []
     },
     {
       "key": "pe",
@@ -186,7 +189,8 @@
       "keep": false,
       "history": [],
       "passedOver": [],
-      "contested": false
+      "contested": false,
+      "candidates": []
     },
     {
       "key": "pm",
@@ -211,7 +215,8 @@
       "keep": false,
       "history": [],
       "passedOver": [],
-      "contested": false
+      "contested": false,
+      "candidates": []
     },
     {
       "key": "league:khl:990001:900003",
@@ -236,13 +241,16 @@
         "blue"
       ],
       "positions": "",
-      "status": "league-only",
+      "status": "conflict",
       "suspended": false,
       "likely": false,
       "keep": false,
       "history": [],
       "passedOver": [],
-      "contested": true
+      "contested": true,
+      "candidates": [
+        { "personId": "pq", "name": "Jane Dow" }
+      ]
     },
     {
       "key": "pb",
@@ -282,7 +290,8 @@
       "keep": false,
       "history": [],
       "passedOver": [],
-      "contested": false
+      "contested": false,
+      "candidates": []
     }
   ],
   "teams": [

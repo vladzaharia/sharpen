@@ -24,7 +24,7 @@ export const logo = (team: Team | undefined) =>
     ? `<:${team.logo_emoji_name ?? "team"}:${team.logo_emoji_id}>`
     : textEmoji("team");
 export const jersey = (number: string, name: string) =>
-  [number ? numberEmoji(number) : "", escapeMarkdown(name)]
+  [number ? `${numberEmoji(number)} #${number}` : "", escapeMarkdown(name)]
     .filter(Boolean)
     .join(" ");
 

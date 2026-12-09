@@ -1385,7 +1385,7 @@ try {
     );
     assert.equal(
       await players.getByText("Conflict", { exact: true }).count(),
-      2,
+      3,
     );
     assert.equal(await players.getByText("Review", { exact: true }).count(), 2);
     assert.equal(
@@ -2330,9 +2330,16 @@ try {
     ledTeams = [{ id: "blue", name: "Blue Team", rank: "captain", next: null }];
     await page.goto(`${origin}/profile?guild=${guildId}`);
     const header = page.locator(".member-header");
+    // At phone width the links live in the Menu sheet.
+    const links = width <= 850 ? page.getByRole("dialog") : header;
+    const openLinks = async () => {
+      if (width <= 850)
+        await header.getByRole("button", { name: "Menu" }).click();
+    };
+    await openLinks();
     for (const name of ["Games", "Players", "Blue Team"])
-      await header.getByRole("link", { name, exact: true }).waitFor();
-    await header.getByRole("link", { name: "Players", exact: true }).click();
+      await links.getByRole("link", { name, exact: true }).waitFor();
+    await links.getByRole("link", { name: "Players", exact: true }).click();
     await page.getByRole("heading", { name: "Players", exact: true }).waitFor();
     ledTeams = [];
     await page.goto(`${origin}/profile?guild=${guildId}`);
@@ -2393,6 +2400,36 @@ try {
       0,
     );
     await screenshot("team-captain");
+    teamsOn = true;
+    teamsManager = false;
+    ledTeams = [{ id: "blue", name: "Blue Team", rank: "captain", next: null }];
+    for (const path of [
+      "/games",
+      "/games/g-next",
+      "/players",
+      `/teams/${team.id}`,
+    ]) {
+      await page.goto(`${origin}${path}?guild=${guildId}`);
+      await page
+        .locator("main :is(h1, h2)")
+        .first()
+        .waitFor()
+        .catch((error) => {
+          throw new Error(`${device} ${path} has no heading`, { cause: error });
+        });
+      await page.waitForLoadState("networkidle");
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+        `${device} ${path} is wider than the viewport`,
+      );
+      await screenshot(
+        `member-${path.split("/")[1]}${path.split("/").length > 2 ? "-detail" : ""}`,
+      );
+    }
+    teamsManager = true;
+    teamsOn = false;
     await page.goto(`${origin}/games?guild=${guildId}`);
     await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
     assert.equal(

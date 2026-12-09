@@ -948,6 +948,41 @@ describe("a Captain's links stay on their team (review high 1)", () => {
       ).toThrow("Only a Captain");
     }));
 
+  it("audits a declined claim: who, whose claim, which league player, when", () =>
+    inServer((sql) => {
+      setup(sql);
+      sql.exec(
+        "INSERT INTO link_suggestions (kind, subject_id, target_ref, confidence, evidence, source, created_at) VALUES ('player-league', 'pa', ?, 1, '[\"name\"]', 'claim', 1)",
+        target("900001"),
+      );
+      const who = captainOf("blue");
+      act(sql, who, {
+        action: "player-dismiss",
+        items: [{ personId: "pa", targetRef: target("900001") }],
+      });
+      expect(
+        sql
+          .exec<{
+            person_id: string;
+            before: string;
+            after: string | null;
+            actor_id: string;
+            at: number;
+          }>(
+            "SELECT person_id, before, after, actor_id, at FROM team_audit WHERE subject = 'declined:player-league'",
+          )
+          .toArray(),
+      ).toEqual([
+        {
+          person_id: "pa",
+          before: target("900001"),
+          after: null,
+          actor_id: who.actorId,
+          at: expect.any(Number),
+        },
+      ]);
+    }));
+
   it("leaves moving a link, and anyone else's link, to a manager", () =>
     inServer((sql) => {
       setup(sql);
@@ -1530,7 +1565,9 @@ describe("second re-review of 88559d5", () => {
       const row = view?.players.find(
         (r) => r.key === `league:${target("900001")}`,
       );
-      expect(row?.status).toBe("league-only");
+      expect(row?.status).toBe("conflict");
+      expect(row?.contested).toBe(true);
+      expect(row?.candidates).toEqual([]);
       expect(text(view)).not.toContain("Jane Dow");
       expect(text(view)).not.toContain(USER_B);
       expect(() =>
