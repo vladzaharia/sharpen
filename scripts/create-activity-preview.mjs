@@ -1,163 +1,159 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFile, mkdir, mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium } from "playwright";
+import { Resvg } from "@resvg/resvg-js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const origin = process.env.SHARPEN_PREVIEW_URL || "https://sharpen.vlad.gg";
 const output = path.join(root, "assets/activity/preview.mp4");
 const scratch = await mkdtemp(
-  path.join(os.tmpdir(), "sharpen-activity-preview-"),
+  path.join(os.tmpdir(), "sharpen-activity-promo-"),
 );
-const fixture = JSON.parse(
-  await readFile(path.join(root, "test/fixtures/dashboard.json"), "utf8"),
-);
-fixture.actor.name = "Sharpener";
-for (const [index, person] of fixture.people.entries())
-  person.name = `Skater ${index + 1}`;
-for (const session of fixture.sessions)
-  for (const booking of session.reservations)
-    booking.name = `Skater ${booking.slot + 1}`;
-fixture.sessions[0].description = "Team game";
-fixture.sessions[0].reservations[0].hollow_id = "radius-1_2";
-fixture.sessions[0].reservations = fixture.sessions[0].reservations.slice(0, 2);
-fixture.sessions = fixture.sessions.slice(0, 1);
-const errors = [];
-const browser = await chromium.launch({ headless: true });
-try {
-  const context = await browser.newContext({
-    viewport: { width: 1024, height: 576 },
-    reducedMotion: "reduce",
-  });
-  const page = await context.newPage();
-  page.on("pageerror", (error) => errors.push(error.message));
-  // Every API request is intercepted. No sign-in, real team data, or production writes.
-  await page.route(`${origin}/api/**`, async (route) => {
-    const request = route.request();
-    const pathname = new URL(request.url()).pathname;
-    if (pathname === "/api/servers")
-      return route.fulfill({
-        json: { servers: [{ id: "100000000000000002", name: "Hockey team" }] },
-      });
-    if (pathname === "/api/dashboard") return route.fulfill({ json: fixture });
-    if (pathname === "/api/action") {
-      const input = request.postDataJSON();
-      assert.equal(input.action, "complete");
-      const booking = fixture.sessions[0].reservations[0];
-      Object.assign(booking, {
-        completed_at: Date.now(),
-        actual_hollow_id: input.actualHollow,
-        actual_pairs: input.pairs,
-        actual_cycles_per_blade: input.cyclesPerBlade,
-        outcome: "sharpened",
-      });
-      const ring = fixture.hollows.find(
-        (hollow) => hollow.id === input.actualHollow,
-      );
-      ring.cycles_used += input.pairs * input.cyclesPerBlade * 2;
-      fixture.stats.completed++;
-      return route.fulfill({ json: { saved: true } });
-    }
-    return route.fulfill({
-      status: 403,
-      json: { error: "Demo capture blocks this API." },
-    });
-  });
-  const response = await page.goto(origin, { waitUntil: "networkidle" });
-  assert.equal(response.status(), 200);
-  await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
-  await page.getByRole("button", { name: "Sessions", exact: true }).click();
-  await page.locator("#sessions-table summary").first().click();
-  await page
-    .locator("#sessions-table .table-wrapper")
-    .screenshot({ path: path.join(scratch, "sessions.png") });
-  await page
-    .getByRole("button", { name: "Confirm sharpening", exact: true })
-    .first()
-    .click();
-  await page.locator("#completion-hollow").selectOption("fire-3_8");
-  await page.locator("#completion-cycles").fill("10");
-  await page
-    .locator("#completion-dialog")
-    .screenshot({ path: path.join(scratch, "confirmation.png") });
-  await page.locator("#completion-form button[type=submit]").click();
-  const change = page.locator("#hollow-change-dialog");
-  if (await change.isVisible())
-    await change
-      .getByRole("button", { name: "Confirm 10 passes", exact: true })
-      .click();
-  await page
-    .getByRole("status")
-    .filter({ hasText: "Sharpening confirmed." })
-    .waitFor();
-  await page.getByRole("button", { name: "Hollows", exact: true }).click();
-  await page.locator("#current-rings img").evaluateAll(async (images) => {
-    await Promise.all(images.map((image) => image.decode()));
-  });
-  await page
-    .locator("#current-rings article")
-    .filter({ hasText: '3/8" FIRE' })
-    .screenshot({ path: path.join(scratch, "hollows.png") });
-  assert.deepEqual(errors, []);
-  await context.close();
+const fps = 24;
+const frameCount = 239;
+const navy = "#0b1118";
+const teal = "#28a07c";
+const white = "#f3f6f8";
+const readImage = async (file) =>
+  `data:image/png;base64,${(await readFile(path.join(root, file))).toString("base64")}`;
+const [art, cover, radius, fire, half, fiveEighths, threeEighths] =
+  await Promise.all(
+    [
+      "assets/activity/promo-art.png",
+      "assets/activity/cover.png",
+      "assets/emojis/radius_ring.png",
+      "assets/emojis/fire_ring.png",
+      "assets/emojis/hollow_1_2.png",
+      "assets/emojis/hollow_5_8.png",
+      "assets/emojis/hollow_3_8.png",
+    ].map(readImage),
+  );
+const clamp = (n) => Math.max(0, Math.min(1, n));
+const ease = (n) => 1 - (1 - clamp(n)) ** 3;
+const enter = (time, start, duration = 0.4) => ease((time - start) / duration);
+const visibility = (time, start, end) =>
+  clamp((time - start) / 0.22) * clamp((end - time) / 0.22);
+const image = (source, x, y, width, height) =>
+  `<image href="${source}" x="${x}" y="${y}" width="${width}" height="${height}"/>`;
+const text = (copy, x, y, size, fill = white, spacing = -1.2) =>
+  `<text x="${x}" y="${y}" fill="${fill}" font-size="${size}" font-weight="700" letter-spacing="${spacing}" font-family="Arial, DejaVu Sans, sans-serif">${copy}</text>`;
+const check = (x, y, progress, color = white, scale = 1) =>
+  `<path d="M0 0l8 8 16-19" transform="translate(${x} ${y}) scale(${scale})" fill="none" stroke="${color}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="40" stroke-dashoffset="${40 * (1 - clamp(progress))}"/>`;
 
-  const cover = path.join(root, "assets/activity/cover.png");
-  const scenes = [
-    cover,
-    path.join(scratch, "sessions.png"),
-    path.join(scratch, "confirmation.png"),
-    path.join(scratch, "hollows.png"),
-    cover,
+function frame(time) {
+  const intro = visibility(time + 0.22, 0, 2.68);
+  const hollows = visibility(time, 2.28, 5.09);
+  const slots = visibility(time, 4.87, 7.97);
+  const end = enter(time, 7.62, 0.36);
+  const zoom = 1.045 + 0.018 * Math.sin((time / 10) * Math.PI);
+  const background = `<g transform="translate(${320 - 320 * zoom} ${180 - 180 * zoom}) scale(${zoom})">${image(art, 0, 0, 640, 360)}</g>`;
+  const copyIn = enter(time, 0.08);
+  let content = `<g opacity="${intro}"><g transform="translate(${(1 - copyIn) * -18} 0)" opacity="${copyIn}">
+    <rect x="44" y="80" width="${40 + enter(time, 0.15) * 30}" height="3" rx="1.5" fill="${teal}"/>
+    ${text("GAME DAY.", 40, 145, 57)}
+    <g opacity="${enter(time, 0.48)}" transform="translate(0 ${(1 - enter(time, 0.48)) * 12})">${text("GET AN EDGE.", 43, 191, 36, white, -0.8)}</g>
+  </g></g>`;
+  const hollowTime = time - 2.28;
+  content += `<g opacity="${hollows}"><rect width="640" height="360" fill="${navy}" opacity="0.55"/>
+    <g transform="translate(0 ${(1 - enter(hollowTime, 0)) * 14})">${text("YOUR HOLLOW.", 43, 112, 43)}</g>`;
+  const choices = [
+    [radius, half],
+    [radius, fiveEighths],
+    [fire, threeEighths],
   ];
-  const durations = [1.2, 2.6, 2.6, 2.6, 1.8];
-  const inputs = scenes.flatMap((scene, index) => [
-    "-loop",
-    "1",
-    "-framerate",
-    "24",
-    "-t",
-    String(durations[index]),
-    "-i",
-    scene,
+  for (const [index, [ring, size]] of choices.entries()) {
+    const appear = enter(hollowTime, 0.13 + index * 0.1);
+    const x = 44 + index * 176;
+    const selected = enter(hollowTime, 0.95);
+    content += `<g opacity="${appear}" transform="translate(0 ${(1 - appear) * 20})">
+      <rect x="${x}" y="150" width="152" height="102" rx="17" fill="${navy}" fill-opacity="0.86" stroke="${index === 0 && selected ? teal : "#2b3d4b"}" stroke-width="${index === 0 ? 1 + selected * 1.5 : 1}"/>
+      ${image(ring, x + 12, 170, 65, 65)}${image(size, x + 79, 171, 60, 60)}
+      ${index === 0 ? `<g opacity="${selected}"><circle cx="${x + 137}" cy="245" r="13" fill="${teal}"/>${check(x + 129, 247, selected, white, 0.65)}</g>` : ""}
+    </g>`;
+  }
+  content += `</g>`;
+  const slotTime = time - 4.87;
+  content += `<g opacity="${slots}"><rect width="640" height="360" fill="${navy}" opacity="0.25"/>
+    <g transform="translate(${(1 - enter(slotTime, 0)) * -18} 0)">
+      ${text("RESERVE", 42, 119, 51)}${text("YOUR SLOT.", 42, 174, 51)}
+    </g>`;
+  for (let index = 0; index < 3; index++) {
+    const x = 44 + index * 105;
+    const appear = enter(slotTime, 0.18 + index * 0.09);
+    const selected = index === 1 ? enter(slotTime, 1.05) : 0;
+    content += `<g opacity="${appear}" transform="translate(0 ${(1 - appear) * 14})">
+      <rect x="${x}" y="214" width="88" height="62" rx="13" fill="${selected ? teal : navy}" fill-opacity="${selected ? 1 : 0.9}" stroke="${selected ? teal : "#486171"}" stroke-width="${selected ? 2 : 1}"/>
+      <g opacity="${1 - selected}">${text(`0${index + 1}`, x + 25, 255, 27, "#becbd3", 1)}</g>
+      <g opacity="${selected}">${check(x + 31, 247, selected)}</g>
+    </g>`;
+  }
+  content += `</g>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 640 360">
+    <defs><linearGradient id="shade"><stop stop-color="${navy}" stop-opacity="0.18"/><stop offset="0.8" stop-color="${navy}" stop-opacity="0"/></linearGradient></defs>
+    <rect width="640" height="360" fill="${navy}"/>${background}<rect width="640" height="360" fill="url(#shade)"/>
+    ${content}<g opacity="${end}">${image(cover, 0, 0, 640, 360)}</g>
+  </svg>`;
+}
+
+try {
+  const reviewFrames = new Map([
+    [30, "game-day"],
+    [89, "your-hollow"],
+    [161, "reserve-slot"],
+    [221, "sharpen"],
   ]);
-  const filters = scenes.map(
-    (_, index) =>
-      `[${index}:v]scale=640:360:force_original_aspect_ratio=decrease:flags=lanczos,pad=640:360:(ow-iw)/2:(oh-ih)/2:color=0x0b1118,setsar=1,format=yuv420p,settb=AVTB[v${index}]`,
-  );
-  filters.push(
-    "[v0][v1]xfade=transition=fade:duration=0.2:offset=1.0[x1]",
-    "[x1][v2]xfade=transition=fade:duration=0.2:offset=3.4[x2]",
-    "[x2][v3]xfade=transition=fade:duration=0.2:offset=5.8[x3]",
-    "[x3][v4]xfade=transition=fade:duration=0.2:offset=8.2[video]",
-  );
+  for (let index = 0; index < frameCount; index++) {
+    const png = new Resvg(frame(index / fps)).render().asPng();
+    const destination = path.join(
+      scratch,
+      `${String(index).padStart(4, "0")}.png`,
+    );
+    await writeFile(destination, png);
+    if (process.env.SHARPEN_ART_REVIEW_DIR && reviewFrames.has(index)) {
+      await mkdir(process.env.SHARPEN_ART_REVIEW_DIR, { recursive: true });
+      await copyFile(
+        destination,
+        path.join(
+          process.env.SHARPEN_ART_REVIEW_DIR,
+          `${reviewFrames.get(index)}.png`,
+        ),
+      );
+    }
+  }
   const common = [
     "-hide_banner",
     "-loglevel",
     "error",
     "-y",
-    ...inputs,
-    "-filter_complex",
-    filters.join(";"),
-    "-map",
-    "[video]",
+    "-framerate",
+    String(fps),
+    "-i",
+    path.join(scratch, "%04d.png"),
+    "-vf",
+    "scale=640:360:flags=lanczos,format=yuv420p",
     "-an",
     "-frames:v",
-    "239",
+    String(frameCount),
     "-r",
-    "24",
+    String(fps),
     "-c:v",
     "libx264",
     "-preset",
     "slow",
-    "-pix_fmt",
-    "yuv420p",
     "-profile:v",
     "main",
     "-b:v",
-    "320k",
+    "340k",
     "-passlogfile",
     path.join(scratch, "encode"),
   ];
@@ -168,6 +164,8 @@ try {
     "2",
     "-movflags",
     "+faststart",
+    "-metadata",
+    "title=Sharpen — Game day. Get an edge.",
     output,
   ]);
   const details = JSON.parse(
@@ -177,7 +175,7 @@ try {
         "-v",
         "error",
         "-show_entries",
-        "stream=codec_name,width,height,pix_fmt:format=duration,size",
+        "stream=codec_name,width,height,pix_fmt,nb_frames:format=duration,size",
         "-of",
         "json",
         output,
@@ -189,6 +187,8 @@ try {
   assert.equal(details.streams[0].codec_name, "h264");
   assert.equal(details.streams[0].width, 640);
   assert.equal(details.streams[0].height, 360);
+  assert.equal(details.streams[0].pix_fmt, "yuv420p");
+  assert.equal(Number(details.streams[0].nb_frames), frameCount);
   assert.ok(
     Number(details.format.duration) > 9.9 &&
       Number(details.format.duration) < 10,
@@ -197,18 +197,9 @@ try {
     (await stat(output)).size < 500000,
     "Preview must fit Discord's 0.5 MB limit",
   );
-  if (process.env.SHARPEN_ART_REVIEW_DIR) {
-    await mkdir(process.env.SHARPEN_ART_REVIEW_DIR, { recursive: true });
-    for (const name of ["sessions", "confirmation", "hollows"])
-      await copyFile(
-        path.join(scratch, `${name}.png`),
-        path.join(process.env.SHARPEN_ART_REVIEW_DIR, `${name}.png`),
-      );
-  }
   console.log(
     `Created ${output}: 640×360, ${details.format.duration} seconds, ${details.format.size} bytes`,
   );
 } finally {
-  await browser.close();
   await rm(scratch, { recursive: true, force: true });
 }

@@ -6,6 +6,35 @@
   "coverPlacement": "Refine this existing Sharpen cover by changing ONLY the wordmark position and scale. The user wants Sharpen further DOWN and LEFT so it occupies the empty dark space cleanly. Place the wordmark in the middle-left negative space, not near the top: its left edge should be at roughly 7% of the image width and its top edge at roughly 36% of the image height. Let the word span about 45% of the canvas width, ending around x=52%, with the same clean bold white typography and exact spelling Sharpen. It should visually fill the broad dark pocket on the left while keeping a generous clean dark gap from the diagonal skate blade. Do not center the word across the full image. Preserve the entire skate, grinding ring, dark navy background, teal lighting, crop and all other artwork exactly. No additional text or logos. Keep the existing 16:9 landscape composition.",
   "coverVerticalAdjustment": {
     "passes": 2,
-    "prompt": "Make exactly one small adjustment: move the existing white word Sharpen straight UP by another 20 pixels on a 1024×576 canvas, about 3.5% of the image height. Preserve its current left alignment, horizontal position, size, font, spelling, proportions and color exactly. Preserve the skate, grinding ring, dark background, teal lighting, crop and every other image detail unchanged. No other changes. Keep the 16:9 landscape composition."
+    "prompt": "Make exactly one small adjustment: move the existing white word Sharpen straight UP by another 20 pixels on a 1024\u00d7576 canvas, about 3.5% of the image height. Preserve its current left alignment, horizontal position, size, font, spelling, proportions and color exactly. Preserve the skate, grinding ring, dark background, teal lighting, crop and every other image detail unchanged. No other changes. Keep the 16:9 landscape composition."
+  },
+  "promoArt": "Use case: ads-marketing / precise-object-edit. Edit target: the approved Sharpen cover. Create a matching clean artwork layer for a short premium hockey skate-sharpening marketing video. Remove only the white word Sharpen and fill that exact area with the same uninterrupted dark near-black navy background. Preserve the hockey skate runner, grinding ring, steel geometry, camera angle, crop, texture, teal reflected lighting, contrast and all other image details. No text, logo, watermark, interface or additional elements. Preserve the 16:9 composition and #0b1118 / #28a07c art direction. The approved cover remains unchanged.",
+  "video": {
+    "style": "Animated marketing promo; generated skate artwork, vector motion graphics and kinetic type.",
+    "timeline": [
+      {
+        "seconds": "0\u20132.5",
+        "copy": ["GAME DAY.", "GET AN EDGE."],
+        "motion": "Slow camera push; staggered type reveal."
+      },
+      {
+        "seconds": "2.3\u20135.2",
+        "copy": ["YOUR HOLLOW."],
+        "motion": "Ring-type and size emoji pairs slide in; selection confirms."
+      },
+      {
+        "seconds": "4.9\u20138.0",
+        "copy": ["RESERVE", "YOUR SLOT."],
+        "motion": "Three slots appear; a check confirms the selected slot."
+      },
+      {
+        "seconds": "7.6\u20139.958",
+        "copy": ["Sharpen"],
+        "motion": "Crossfade to the approved cover."
+      }
+    ],
+    "artTool": "Built-in image_gen",
+    "motionRenderer": "SVG / resvg",
+    "encoder": "FFmpeg H.264, two-pass, silent"
   }
 }
