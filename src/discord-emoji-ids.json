@@ -2,27 +2,17 @@
   "applicationId": "1579801604780195963",
   "emojis": {
     "sharpen": {
-      "id": "1579813540817141840",
+      "id": "1580242945196564561",
       "name": "sharpen",
       "animated": false
     },
-    "back": {
-      "id": "1580191566830633057",
-      "name": "sharpen_back",
-      "animated": false
-    },
-    "calendar": {
-      "id": "1580191570114641940",
-      "name": "sharpen_calendar",
-      "animated": false
-    },
     "cancel": {
-      "id": "1579821645655449631",
+      "id": "1580242953073594479",
       "name": "sharpen_cancel",
       "animated": false
     },
     "dashboard": {
-      "id": "1579821646624071742",
+      "id": "1580242960375881928",
       "name": "sharpen_dashboard",
       "animated": false
     },
@@ -37,113 +27,98 @@
       "animated": false
     },
     "help": {
-      "id": "1579821653813104691",
+      "id": "1580242963584393388",
       "name": "sharpen_help",
       "animated": false
     },
     "hollow_1": {
-      "id": "1579821655243366460",
+      "id": "1580242460934930493",
       "name": "hollow_1",
       "animated": false
     },
     "hollow_11_16": {
-      "id": "1579821656887795863",
+      "id": "1580242463753502742",
       "name": "hollow_11_16",
       "animated": false
     },
     "hollow_13_16": {
-      "id": "1579821658842341478",
+      "id": "1580242467020865706",
       "name": "hollow_13_16",
       "animated": false
     },
     "hollow_15_16": {
-      "id": "1579821660318728213",
+      "id": "1580242470766387402",
       "name": "hollow_15_16",
       "animated": false
     },
     "hollow_1_1_2": {
-      "id": "1579821662465949757",
+      "id": "1580242474947973180",
       "name": "hollow_1_1_2",
       "animated": false
     },
     "hollow_1_1_4": {
-      "id": "1579821663967510568",
+      "id": "1580242480149045268",
       "name": "hollow_1_1_4",
       "animated": false
     },
     "hollow_1_1_8": {
-      "id": "1579821665255297064",
+      "id": "1580242486394355884",
       "name": "hollow_1_1_8",
       "animated": false
     },
     "hollow_1_2": {
-      "id": "1579821666509258903",
+      "id": "1580242493654704141",
       "name": "hollow_1_2",
       "animated": false
     },
     "hollow_1_3_4": {
-      "id": "1579821667881066517",
+      "id": "1580242497416732722",
       "name": "hollow_1_3_4",
       "animated": false
     },
     "hollow_1_4": {
-      "id": "1579821669378301978",
+      "id": "1580242500642152670",
       "name": "hollow_1_4",
       "animated": false
     },
     "hollow_3_4": {
-      "id": "1579821671249092638",
+      "id": "1580242505000296498",
       "name": "hollow_3_4",
       "animated": false
     },
     "hollow_3_8": {
-      "id": "1579821672473694208",
+      "id": "1580242508179574979",
       "name": "hollow_3_8",
       "animated": false
     },
     "hollow_5_16": {
-      "id": "1579821673719406742",
+      "id": "1580242512503898375",
       "name": "hollow_5_16",
       "animated": false
     },
     "hollow_5_8": {
-      "id": "1579821675040608256",
+      "id": "1580242515632722040",
       "name": "hollow_5_8",
       "animated": false
     },
     "hollow_7_16": {
-      "id": "1579821676307415210",
+      "id": "1580242518342246411",
       "name": "hollow_7_16",
       "animated": false
     },
     "hollow_7_8": {
-      "id": "1579821677741744178",
+      "id": "1580242521672388620",
       "name": "hollow_7_8",
       "animated": false
     },
     "hollow_9_16": {
-      "id": "1579821679826309271",
+      "id": "1580242524990349363",
       "name": "hollow_9_16",
       "animated": false
     },
-    "next": {
-      "id": "1580191608215699466",
-      "name": "sharpen_next",
-      "animated": false
-    },
-    "people": {
-      "id": "1580191612728901743",
-      "name": "sharpen_people",
-      "animated": false
-    },
     "pool": {
-      "id": "1579821683747987490",
+      "id": "1580242975974236170",
       "name": "sharpen_pool",
-      "animated": false
-    },
-    "privacy": {
-      "id": "1580191617149575191",
-      "name": "sharpen_privacy",
       "animated": false
     },
     "radius_ring": {
@@ -152,27 +127,22 @@
       "animated": false
     },
     "servers": {
-      "id": "1579821688089088003",
+      "id": "1580243004432851045",
       "name": "sharpen_servers",
       "animated": false
     },
     "settings": {
-      "id": "1579821689901162657",
+      "id": "1580243008945786971",
       "name": "sharpen_settings",
       "animated": false
     },
-    "stats": {
-      "id": "1580191655082860554",
-      "name": "sharpen_stats",
-      "animated": false
-    },
     "waitlist": {
-      "id": "1579821692362948670",
+      "id": "1580243016910770277",
       "name": "sharpen_waitlist",
       "animated": false
     },
     "blade": {
-      "id": "1579824573174779975",
+      "id": "1580242949042741328",
       "name": "sharpen_blade",
       "animated": false
     },
@@ -187,133 +157,68 @@
       "animated": false
     },
     "radius": {
-      "id": "1579824577733992489",
+      "id": "1580242979531259975",
       "name": "sharpen_radius",
       "animated": false
     },
     "request": {
-      "id": "1579824580925587466",
+      "id": "1580242987764551680",
       "name": "sharpen_request",
       "animated": false
     },
     "reserved": {
-      "id": "1579824582653911050",
+      "id": "1580242991094702230",
       "name": "sharpen_reserved",
       "animated": false
     },
     "ring_low": {
-      "id": "1579824583673122869",
+      "id": "1580242998028017765",
       "name": "sharpen_ring_low",
       "animated": false
     },
-    "activity": {
-      "id": "1580191561634029609",
-      "name": "sharpen_activity",
-      "animated": false
-    },
     "cycles": {
-      "id": "1579829724241203221",
+      "id": "1580242957187948727",
       "name": "sharpen_cycles",
       "animated": false
     },
     "hollow_change": {
-      "id": "1579829726133092403",
+      "id": "1580242528060440698",
       "name": "hollow_change",
       "animated": false
     },
     "skipped": {
-      "id": "1579829727731122348",
+      "id": "1580243012997480459",
       "name": "sharpen_skipped",
       "animated": false
     },
     "history": {
-      "id": "1579942010737922129",
+      "id": "1580242966436651039",
       "name": "sharpen_history",
       "animated": false
     },
     "label": {
-      "id": "1579942011992014891",
+      "id": "1580242969896951940",
       "name": "sharpen_label",
       "animated": false
     },
     "left_skate": {
-      "id": "1579942013569073217",
+      "id": "1580242973008994457",
       "name": "sharpen_left_skate",
       "animated": false
     },
     "register": {
-      "id": "1579942014772842548",
+      "id": "1580242984337674421",
       "name": "sharpen_register",
       "animated": false
     },
     "right_skate": {
-      "id": "1579942016899489863",
+      "id": "1580242994672705669",
       "name": "sharpen_right_skate",
       "animated": false
     },
     "scan": {
-      "id": "1579942018744844338",
+      "id": "1580243001031004171",
       "name": "sharpen_scan",
-      "animated": false
-    },
-    "team": {
-      "id": "1580191661277839361",
-      "name": "sharpen_team",
-      "animated": false
-    },
-    "warning": {
-      "id": "1580191664839073864",
-      "name": "sharpen_warning",
-      "animated": false
-    },
-    "number_0": {
-      "id": "1580191303055052860",
-      "name": "number_0",
-      "animated": false
-    },
-    "number_1": {
-      "id": "1580191322059313172",
-      "name": "number_1",
-      "animated": false
-    },
-    "number_2": {
-      "id": "1580191339952476254",
-      "name": "number_2",
-      "animated": false
-    },
-    "number_3": {
-      "id": "1580191357866344540",
-      "name": "number_3",
-      "animated": false
-    },
-    "number_4": {
-      "id": "1580191377046765628",
-      "name": "number_4",
-      "animated": false
-    },
-    "number_5": {
-      "id": "1580191396764197066",
-      "name": "number_5",
-      "animated": false
-    },
-    "number_6": {
-      "id": "1580191415797813329",
-      "name": "number_6",
-      "animated": false
-    },
-    "number_7": {
-      "id": "1580191433451634709",
-      "name": "number_7",
-      "animated": false
-    },
-    "number_8": {
-      "id": "1580191463893897309",
-      "name": "number_8",
-      "animated": false
-    },
-    "number_9": {
-      "id": "1580191491953795084",
-      "name": "number_9",
       "animated": false
     },
     "answer_early": {
@@ -421,503 +326,553 @@
       "name": "link_unlinked",
       "animated": false
     },
+    "number_0": {
+      "id": "1580191303055052860",
+      "name": "number_0",
+      "animated": false
+    },
     "number_00": {
-      "id": "1580191306112565308",
+      "id": "1580242531042459658",
       "name": "number_00",
       "animated": false
     },
     "number_01": {
-      "id": "1580191307597349091",
+      "id": "1580242534205104279",
       "name": "number_01",
       "animated": false
     },
     "number_02": {
-      "id": "1580191309476659233",
+      "id": "1580242537590030356",
       "name": "number_02",
       "animated": false
     },
     "number_03": {
-      "id": "1580191311036944466",
+      "id": "1580242541104857149",
       "name": "number_03",
       "animated": false
     },
     "number_04": {
-      "id": "1580191312844693524",
+      "id": "1580242544581673131",
       "name": "number_04",
       "animated": false
     },
     "number_05": {
-      "id": "1580191314501173269",
+      "id": "1580242547559899186",
       "name": "number_05",
       "animated": false
     },
     "number_06": {
-      "id": "1580191316405391444",
+      "id": "1580242550743105546",
       "name": "number_06",
       "animated": false
     },
     "number_07": {
-      "id": "1580191317789646990",
+      "id": "1580242553905750036",
       "name": "number_07",
       "animated": false
     },
     "number_08": {
-      "id": "1580191319051997187",
+      "id": "1580242558448308254",
       "name": "number_08",
       "animated": false
     },
     "number_09": {
-      "id": "1580191320239247514",
+      "id": "1580242561434390732",
       "name": "number_09",
       "animated": false
     },
+    "number_1": {
+      "id": "1580191322059313172",
+      "name": "number_1",
+      "animated": false
+    },
     "number_10": {
-      "id": "1580191324794003606",
+      "id": "1580242564869791782",
       "name": "number_10",
       "animated": false
     },
     "number_11": {
-      "id": "1580191325884653700",
+      "id": "1580242576307396788",
       "name": "number_11",
       "animated": false
     },
     "number_12": {
-      "id": "1580191327642058862",
+      "id": "1580242580246106356",
       "name": "number_12",
       "animated": false
     },
     "number_13": {
-      "id": "1580191329508528289",
+      "id": "1580242584217976862",
       "name": "number_13",
       "animated": false
     },
     "number_14": {
-      "id": "1580191330972205157",
+      "id": "1580242588122873908",
       "name": "number_14",
       "animated": false
     },
     "number_15": {
-      "id": "1580191332310196275",
+      "id": "1580242591352619138",
       "name": "number_15",
       "animated": false
     },
     "number_16": {
-      "id": "1580191334088573059",
+      "id": "1580242594364002468",
       "name": "number_16",
       "animated": false
     },
     "number_17": {
-      "id": "1580191335741267968",
+      "id": "1580242597140496515",
       "name": "number_17",
       "animated": false
     },
     "number_18": {
-      "id": "1580191336856817797",
+      "id": "1580242601007775905",
       "name": "number_18",
       "animated": false
     },
     "number_19": {
-      "id": "1580191338622885909",
+      "id": "1580242604317216878",
       "name": "number_19",
       "animated": false
     },
+    "number_2": {
+      "id": "1580191339952476254",
+      "name": "number_2",
+      "animated": false
+    },
     "number_20": {
-      "id": "1580191343056134238",
+      "id": "1580242607727186004",
       "name": "number_20",
       "animated": false
     },
     "number_21": {
-      "id": "1580191344616542279",
+      "id": "1580242611849928785",
       "name": "number_21",
       "animated": false
     },
     "number_22": {
-      "id": "1580191345983754390",
+      "id": "1580242615096320145",
       "name": "number_22",
       "animated": false
     },
     "number_23": {
-      "id": "1580191347355164743",
+      "id": "1580242618900807802",
       "name": "number_23",
       "animated": false
     },
     "number_24": {
-      "id": "1580191349096058950",
+      "id": "1580242623468277770",
       "name": "number_24",
       "animated": false
     },
     "number_25": {
-      "id": "1580191350563930142",
+      "id": "1580242628048457828",
       "name": "number_25",
       "animated": false
     },
     "number_26": {
-      "id": "1580191352086335509",
+      "id": "1580242632120991834",
       "name": "number_26",
       "animated": false
     },
     "number_27": {
-      "id": "1580191353487237231",
+      "id": "1580242635497410571",
       "name": "number_27",
       "animated": false
     },
     "number_28": {
-      "id": "1580191355081195520",
+      "id": "1580242638651662528",
       "name": "number_28",
       "animated": false
     },
     "number_29": {
-      "id": "1580191356448678008",
+      "id": "1580242641734598798",
       "name": "number_29",
       "animated": false
     },
+    "number_3": {
+      "id": "1580191357866344540",
+      "name": "number_3",
+      "animated": false
+    },
     "number_30": {
-      "id": "1580191362672889856",
+      "id": "1580242646385950822",
       "name": "number_30",
       "animated": false
     },
     "number_31": {
-      "id": "1580191364442759359",
+      "id": "1580242649280159785",
       "name": "number_31",
       "animated": false
     },
     "number_32": {
-      "id": "1580191365784936598",
+      "id": "1580242653403021465",
       "name": "number_32",
       "animated": false
     },
     "number_33": {
-      "id": "1580191367101939774",
+      "id": "1580242657639141377",
       "name": "number_33",
       "animated": false
     },
     "number_34": {
-      "id": "1580191368599310458",
+      "id": "1580242660772421762",
       "name": "number_34",
       "animated": false
     },
     "number_35": {
-      "id": "1580191369878708264",
+      "id": "1580242664157216858",
       "name": "number_35",
       "animated": false
     },
     "number_36": {
-      "id": "1580191371237654609",
+      "id": "1580242667533635735",
       "name": "number_36",
       "animated": false
     },
     "number_37": {
-      "id": "1580191372466593885",
+      "id": "1580242671681798264",
       "name": "number_37",
       "animated": false
     },
     "number_38": {
-      "id": "1580191374337380363",
+      "id": "1580242674915745833",
       "name": "number_38",
       "animated": false
     },
     "number_39": {
-      "id": "1580191375612448941",
+      "id": "1580242679168634992",
       "name": "number_39",
       "animated": false
     },
+    "number_4": {
+      "id": "1580191377046765628",
+      "name": "number_4",
+      "animated": false
+    },
     "number_40": {
-      "id": "1580191380347551915",
+      "id": "1580242682499047486",
       "name": "number_40",
       "animated": false
     },
     "number_41": {
-      "id": "1580191381878738954",
+      "id": "1580242685174882387",
       "name": "number_41",
       "animated": false
     },
     "number_42": {
-      "id": "1580191383442948098",
+      "id": "1580242688433725521",
       "name": "number_42",
       "animated": false
     },
     "number_43": {
-      "id": "1580191385011626105",
+      "id": "1580242692816900176",
       "name": "number_43",
       "animated": false
     },
     "number_44": {
-      "id": "1580191387364622486",
+      "id": "1580242696461623406",
       "name": "number_44",
       "animated": false
     },
     "number_45": {
-      "id": "1580191388601950255",
+      "id": "1580242710709665892",
       "name": "number_45",
       "animated": false
     },
     "number_46": {
-      "id": "1580191390141513758",
+      "id": "1580242716720373942",
       "name": "number_46",
       "animated": false
     },
     "number_47": {
-      "id": "1580191391529705482",
+      "id": "1580242722160255210",
       "name": "number_47",
       "animated": false
     },
     "number_48": {
-      "id": "1580191393874186301",
+      "id": "1580242725679276203",
       "name": "number_48",
       "animated": false
     },
     "number_49": {
-      "id": "1580191395308900484",
+      "id": "1580242729768849613",
       "name": "number_49",
       "animated": false
     },
+    "number_5": {
+      "id": "1580191396764197066",
+      "name": "number_5",
+      "animated": false
+    },
     "number_50": {
-      "id": "1580191399662583809",
+      "id": "1580242733132681227",
       "name": "number_50",
       "animated": false
     },
     "number_51": {
-      "id": "1580191401046446141",
+      "id": "1580242736542515351",
       "name": "number_51",
       "animated": false
     },
     "number_52": {
-      "id": "1580191402329899243",
+      "id": "1580242740053283037",
       "name": "number_52",
       "animated": false
     },
     "number_53": {
-      "id": "1580191404121133067",
+      "id": "1580242743211327609",
       "name": "number_53",
       "animated": false
     },
     "number_54": {
-      "id": "1580191406398382122",
+      "id": "1580242747502231562",
       "name": "number_54",
       "animated": false
     },
     "number_55": {
-      "id": "1580191408248193094",
+      "id": "1580242751721570536",
       "name": "number_55",
       "animated": false
     },
     "number_56": {
-      "id": "1580191409426796578",
+      "id": "1580242754577895444",
       "name": "number_56",
       "animated": false
     },
     "number_57": {
-      "id": "1580191411226153010",
+      "id": "1580242757459644426",
       "name": "number_57",
       "animated": false
     },
     "number_58": {
-      "id": "1580191412241309717",
+      "id": "1580242760886124584",
       "name": "number_58",
       "animated": false
     },
     "number_59": {
-      "id": "1580191414376071188",
+      "id": "1580242763939713156",
       "name": "number_59",
       "animated": false
     },
+    "number_6": {
+      "id": "1580191415797813329",
+      "name": "number_6",
+      "animated": false
+    },
     "number_60": {
-      "id": "1580191419006586930",
+      "id": "1580242766892372138",
       "name": "number_60",
       "animated": false
     },
     "number_61": {
-      "id": "1580191420403155025",
+      "id": "1580242770113859634",
       "name": "number_61",
       "animated": false
     },
     "number_62": {
-      "id": "1580191421770768404",
+      "id": "1580242773401931947",
       "name": "number_62",
       "animated": false
     },
     "number_63": {
-      "id": "1580191423032983612",
+      "id": "1580242780771455086",
       "name": "number_63",
       "animated": false
     },
     "number_64": {
-      "id": "1580191424232558675",
+      "id": "1580242784315637831",
       "name": "number_64",
       "animated": false
     },
     "number_65": {
-      "id": "1580191425855881237",
+      "id": "1580242787209715763",
       "name": "number_65",
       "animated": false
     },
     "number_66": {
-      "id": "1580191427487334423",
+      "id": "1580242791806541966",
       "name": "number_66",
       "animated": false
     },
     "number_67": {
-      "id": "1580191429156929667",
+      "id": "1580242795166433472",
       "name": "number_67",
       "animated": false
     },
     "number_68": {
-      "id": "1580191430679461888",
+      "id": "1580242798815481956",
       "name": "number_68",
       "animated": false
     },
     "number_69": {
-      "id": "1580191432009056348",
+      "id": "1580242801818345663",
       "name": "number_69",
       "animated": false
     },
+    "number_7": {
+      "id": "1580191433451634709",
+      "name": "number_7",
+      "animated": false
+    },
     "number_70": {
-      "id": "1580191436199166023",
+      "id": "1580242806109110322",
       "name": "number_70",
       "animated": false
     },
     "number_71": {
-      "id": "1580191437700464770",
+      "id": "1580242809380933692",
       "name": "number_71",
       "animated": false
     },
     "number_72": {
-      "id": "1580191448777621574",
+      "id": "1580242812421546064",
       "name": "number_72",
       "animated": false
     },
     "number_73": {
-      "id": "1580191451822952608",
+      "id": "1580242816641269771",
       "name": "number_73",
       "animated": false
     },
     "number_74": {
-      "id": "1580191453299343433",
+      "id": "1580242824325103646",
       "name": "number_74",
       "animated": false
     },
     "number_75": {
-      "id": "1580191455295709194",
+      "id": "1580242826845888533",
       "name": "number_75",
       "animated": false
     },
     "number_76": {
-      "id": "1580191456755191808",
+      "id": "1580242830276956343",
       "name": "number_76",
       "animated": false
     },
     "number_77": {
-      "id": "1580191458458345563",
+      "id": "1580242834294841364",
       "name": "number_77",
       "animated": false
     },
     "number_78": {
-      "id": "1580191459850854482",
+      "id": "1580242837595889876",
       "name": "number_78",
       "animated": false
     },
     "number_79": {
-      "id": "1580191461511532564",
+      "id": "1580242840938750106",
       "name": "number_79",
       "animated": false
     },
+    "number_8": {
+      "id": "1580191463893897309",
+      "name": "number_8",
+      "animated": false
+    },
     "number_80": {
-      "id": "1580191476539850773",
+      "id": "1580242843908178022",
       "name": "number_80",
       "animated": false
     },
     "number_81": {
-      "id": "1580191478020579329",
+      "id": "1580242847171477574",
       "name": "number_81",
       "animated": false
     },
     "number_82": {
-      "id": "1580191480059003001",
+      "id": "1580242850283790406",
       "name": "number_82",
       "animated": false
     },
     "number_83": {
-      "id": "1580191481224896564",
+      "id": "1580242853706342480",
       "name": "number_83",
       "animated": false
     },
     "number_84": {
-      "id": "1580191483024121978",
+      "id": "1580242857841791086",
       "name": "number_84",
       "animated": false
     },
     "number_85": {
-      "id": "1580191484806824027",
+      "id": "1580242860933128374",
       "name": "number_85",
       "animated": false
     },
     "number_86": {
-      "id": "1580191486371430533",
+      "id": "1580242864926105782",
       "name": "number_86",
       "animated": false
     },
     "number_87": {
-      "id": "1580191487851892879",
+      "id": "1580242869124473003",
       "name": "number_87",
       "animated": false
     },
     "number_88": {
-      "id": "1580191489156448287",
+      "id": "1580242873125830870",
       "name": "number_88",
       "animated": false
     },
     "number_89": {
-      "id": "1580191490624327762",
+      "id": "1580242876426756196",
       "name": "number_89",
       "animated": false
     },
+    "number_9": {
+      "id": "1580191491953795084",
+      "name": "number_9",
+      "animated": false
+    },
     "number_90": {
-      "id": "1580191495133073429",
+      "id": "1580242881367638028",
       "name": "number_90",
       "animated": false
     },
     "number_91": {
-      "id": "1580191496378912788",
+      "id": "1580242885377392670",
       "name": "number_91",
       "animated": false
     },
     "number_92": {
-      "id": "1580191497741926531",
+      "id": "1580242889584148601",
       "name": "number_92",
       "animated": false
     },
     "number_93": {
-      "id": "1580191498807546000",
+      "id": "1580242893451427853",
       "name": "number_93",
       "animated": false
     },
     "number_94": {
-      "id": "1580191500682403870",
+      "id": "1580242896957874236",
       "name": "number_94",
       "animated": false
     },
     "number_95": {
-      "id": "1580191502183960626",
+      "id": "1580242901773062236",
       "name": "number_95",
       "animated": false
     },
     "number_96": {
-      "id": "1580191503714877471",
+      "id": "1580242904750887064",
       "name": "number_96",
       "animated": false
     },
     "number_97": {
-      "id": "1580191505325494272",
+      "id": "1580242921276440738",
       "name": "number_97",
       "animated": false
     },
     "number_98": {
-      "id": "1580191506558623816",
+      "id": "1580242924489150555",
       "name": "number_98",
       "animated": false
     },
     "number_99": {
-      "id": "1580191508089278476",
+      "id": "1580242942289780787",
       "name": "number_99",
       "animated": false
     },
@@ -1091,9 +1046,24 @@
       "name": "roll_unmarked",
       "animated": false
     },
+    "activity": {
+      "id": "1580191561634029609",
+      "name": "sharpen_activity",
+      "animated": false
+    },
     "appeal": {
       "id": "1580191565379272806",
       "name": "sharpen_appeal",
+      "animated": false
+    },
+    "back": {
+      "id": "1580191566830633057",
+      "name": "sharpen_back",
+      "animated": false
+    },
+    "calendar": {
+      "id": "1580191570114641940",
+      "name": "sharpen_calendar",
       "animated": false
     },
     "dm_blocked": {
@@ -1196,14 +1166,29 @@
       "name": "sharpen_mvp",
       "animated": false
     },
+    "next": {
+      "id": "1580191608215699466",
+      "name": "sharpen_next",
+      "animated": false
+    },
     "note": {
       "id": "1580191611332333658",
       "name": "sharpen_note",
       "animated": false
     },
+    "people": {
+      "id": "1580191612728901743",
+      "name": "sharpen_people",
+      "animated": false
+    },
     "positions": {
       "id": "1580191615904129024",
       "name": "sharpen_positions",
+      "animated": false
+    },
+    "privacy": {
+      "id": "1580191617149575191",
+      "name": "sharpen_privacy",
       "animated": false
     },
     "quiet": {
@@ -1281,6 +1266,11 @@
       "name": "sharpen_stat_shutout",
       "animated": false
     },
+    "stats": {
+      "id": "1580191655082860554",
+      "name": "sharpen_stats",
+      "animated": false
+    },
     "sync": {
       "id": "1580191658044035194",
       "name": "sharpen_sync",
@@ -1289,6 +1279,16 @@
     "sync_failed": {
       "id": "1580191659902246913",
       "name": "sharpen_sync_failed",
+      "animated": false
+    },
+    "team": {
+      "id": "1580191661277839361",
+      "name": "sharpen_team",
+      "animated": false
+    },
+    "warning": {
+      "id": "1580191664839073864",
+      "name": "sharpen_warning",
       "animated": false
     },
     "susp_active": {
