@@ -313,7 +313,7 @@ window.addEventListener('message', (event) => {
     await page.waitForFunction(
       ([origin, eventId]) =>
         window.externalUrl ===
-        `${origin}/scan?guild=100000000000000009&event=${eventId}`,
+        `${origin}/apps/sharpening?guild=100000000000000009&event=${eventId}`,
       [CANONICAL_ORIGIN, game.id],
     );
     await page.evaluate(() => {
@@ -333,7 +333,8 @@ window.addEventListener('message', (event) => {
     await go("Scan");
     await page.waitForFunction(
       (origin) =>
-        window.externalUrl === `${origin}/scan?guild=100000000000000009`,
+        window.externalUrl ===
+        `${origin}/apps/sharpening?guild=100000000000000009`,
       CANONICAL_ORIGIN,
     );
     await go("Emojis");

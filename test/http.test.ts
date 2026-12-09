@@ -362,6 +362,25 @@ describe("dashboard authentication", () => {
     expect(response.status).toBe(400);
     expect((await workshop().dashboard(admin)).stats.ringUses).toBe(0);
   });
+  it("serves the Sharpening app and label links, and answers /scan with 404", async () => {
+    for (const path of [
+      "/apps/sharpening",
+      "/apps/gameday",
+      "/apps/gameday/abc123",
+      "/s/0123456789AB",
+    ]) {
+      const page = await SELF.fetch(`https://sharpen.example${path}`);
+      expect(page.status, path).toBe(200);
+      expect(page.headers.get("Content-Security-Policy"), path).toContain(
+        "frame-ancestors 'self' https://discord.com",
+      );
+    }
+    const scan = await SELF.fetch("https://sharpen.example/scan?guild=1", {
+      redirect: "manual",
+    });
+    expect(scan.status).toBe(404);
+    expect(scan.headers.get("Location")).toBeNull();
+  });
   it("keeps statistics private and applies restrictive browser headers", async () => {
     const response = await SELF.fetch("https://sharpen.example/api/dashboard");
     expect(response.status).toBe(401);

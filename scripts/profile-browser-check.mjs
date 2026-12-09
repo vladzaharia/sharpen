@@ -768,7 +768,7 @@ try {
     assert.equal(writes.length, afterBooking);
     profileFixture = structuredClone(profile);
 
-    await page.goto(`${origin}/scan?guild=${guildId}`);
+    await page.goto(`${origin}/apps/sharpening?guild=${guildId}`);
     await chooseRun("Event", friday, "Options");
     await page.locator('input[aria-label="Scan label image"]').setInputFiles({
       name: "skate-label.png",
@@ -815,18 +815,18 @@ try {
         },
       });
     });
-    await page.goto(`${origin}/scan?guild=${guildId}`);
+    await page.goto(`${origin}/apps/sharpening?guild=${guildId}`);
     assert.equal(await page.evaluate(() => Boolean(window.testCamera)), false);
     await chooseRun("Event", friday, "Start camera", "scan-start-event");
     await page.waitForFunction(
       () =>
-        document.querySelector(".scanner video")?.srcObject &&
+        document.querySelector(".app video")?.srcObject &&
         document.querySelector(".scanner-status[role=status]")?.textContent ===
           "",
     );
     await screenshot("scanner-camera");
     assert.deepEqual(
-      await page.locator(".scanner video").evaluate((video) => {
+      await page.locator(".app video").evaluate((video) => {
         const box = video.getBoundingClientRect();
         return [box.width, box.height];
       }),
@@ -840,7 +840,7 @@ try {
     await review.getByRole("button", { name: "Close", exact: true }).click();
     await page.waitForFunction(
       () =>
-        document.querySelector(".scanner video")?.srcObject &&
+        document.querySelector(".app video")?.srcObject &&
         document.querySelector(".scanner-status[role=status]")?.textContent ===
           "",
     );
@@ -934,7 +934,7 @@ try {
     assert.equal(writes.at(-1).action, "profile-sharpen");
 
     assert.equal(writes.at(-1).eventId, undefined);
-    await page.goto(`${origin}/scan?guild=${guildId}`);
+    await page.goto(`${origin}/apps/sharpening?guild=${guildId}`);
     await chooseRun("Event", sunday, "Options");
     await page.goto(`${origin}/s/${labels[0].code}`);
     await review.getByText("Sunday practice", { exact: true }).waitFor();
@@ -954,7 +954,7 @@ try {
       starts_at: sundayStarts + 3 * slotSeconds,
       hollow_id: "fire-1_2",
     });
-    await page.goto(`${origin}/scan?guild=${guildId}`);
+    await page.goto(`${origin}/apps/sharpening?guild=${guildId}`);
     const runSetup = page.getByRole("dialog", {
       name: "Scan setup",
       exact: true,
@@ -1061,7 +1061,7 @@ try {
     for (const entry of [
       "/",
       "/settings",
-      "/scan",
+      "/apps/sharpening",
       `/events/${sunday}`,
       "/profile?id=100000000000000099",
       `/s/${labels[0].code}`,

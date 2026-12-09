@@ -18,21 +18,20 @@ import {
   useRef,
   useState,
 } from "react";
-import { labelCode } from "../src/labels";
-import { CANONICAL_ORIGIN } from "../src/origin";
-import type { Profile } from "../src/profiles";
-import { type CameraFault, decodeQr, useCamera } from "./camera";
+import { labelCode } from "../../../src/labels";
+import { CANONICAL_ORIGIN } from "../../../src/origin";
+import type { Profile } from "../../../src/profiles";
 import {
   ApiError,
   get,
   type LabelDetails,
   type ProfileContext,
   type Server,
-} from "./client";
-import { serviceOrder, useEventRoster } from "./event-reservations";
-import { PlayerPicker, PlayerWorkSheet } from "./player";
-import { labelFailure, ScanResult } from "./scan-result";
-import type { WorkTarget } from "./sharpening";
+} from "../../client";
+import { serviceOrder, useEventRoster } from "../../event-reservations";
+import { PlayerPicker, PlayerWorkSheet } from "../../player";
+import { labelFailure, ScanResult } from "../../scan-result";
+import type { WorkTarget } from "../../sharpening";
 import {
   Button,
   Field,
@@ -42,8 +41,10 @@ import {
   Pending,
   Sheet,
   toast,
-} from "./ui";
-import { SignIn, scopedSearch } from "./workspace";
+} from "../../ui";
+import { SignIn, scopedSearch } from "../../workspace";
+import { AppShell } from "../shell";
+import { type CameraFault, decodeQr, useCamera } from "./camera";
 
 type ScannerView =
   | { kind: "options" | "people" | "code" | "idle" | "loading" }
@@ -347,9 +348,48 @@ export function ScannerExperience({
       </Button>
     </>
   );
+  const dock =
+    view.kind === "idle" ? (
+      <>
+        <span className="scanner-status" role="status">
+          {receipt ? (
+            <>
+              <Check size={17} aria-hidden /> {receipt}
+            </>
+          ) : camera.ready ? null : (
+            "Starting camera…"
+          )}
+        </span>
+        {run.target.kind === "event" && (
+          <span className="scanner-status">
+            {roster
+              ? `${eventName} · ${done + roster.walkups.length} / ${roster.reservations.length + roster.walkups.length}${nextUp ? ` · Next ${nextUp.number ? `${nextUp.number} ` : ""}${nextUp.name}` : ""}`
+              : `${eventName} · …`}
+          </span>
+        )}
+        <div className="scan-footer">
+          <Button onClick={toPeople}>
+            <Search size={17} aria-hidden /> Find player
+          </Button>
+          <Button onClick={toOptions}>
+            <SlidersHorizontal size={17} aria-hidden /> Options
+          </Button>
+        </div>
+      </>
+    ) : undefined;
   const result = { onFind: toPeople, onOptions: toOptions, onClose: dismiss };
   return (
-    <main className="scanner" id="main" aria-label="Skate label scanner">
+    <AppShell
+      app="sharpening"
+      title="Sharpening"
+      label="Skate label scanner"
+      dock={dock}
+      options={
+        view.kind === "options"
+          ? { title: "Scan skates", onClose: dismiss, children: options }
+          : undefined
+      }
+    >
       <video ref={camera.video} playsInline muted autoPlay aria-hidden />
       <input
         ref={image}
@@ -360,39 +400,6 @@ export function ScannerExperience({
         onChange={(event) => void loadImage(event)}
         aria-label="Scan label image"
       />
-      {view.kind === "idle" && (
-        <div className="scanner-dock">
-          <span className="scanner-status" role="status">
-            {receipt ? (
-              <>
-                <Check size={17} aria-hidden /> {receipt}
-              </>
-            ) : camera.ready ? null : (
-              "Starting camera…"
-            )}
-          </span>
-          {run.target.kind === "event" && (
-            <span className="scanner-status">
-              {roster
-                ? `${eventName} · ${done + roster.walkups.length} / ${roster.reservations.length + roster.walkups.length}${nextUp ? ` · Next ${nextUp.number ? `${nextUp.number} ` : ""}${nextUp.name}` : ""}`
-                : `${eventName} · …`}
-            </span>
-          )}
-          <div className="scan-footer">
-            <Button onClick={toPeople}>
-              <Search size={17} aria-hidden /> Find player
-            </Button>
-            <Button onClick={toOptions}>
-              <SlidersHorizontal size={17} aria-hidden /> Options
-            </Button>
-          </div>
-        </div>
-      )}
-      {view.kind === "options" && (
-        <Sheet title="Scan skates" onClose={dismiss}>
-          {options}
-        </Sheet>
-      )}
       {view.kind === "people" && (
         <Sheet title="Find player" onClose={dismiss}>
           <PlayerPicker
@@ -530,6 +537,6 @@ export function ScannerExperience({
           onOptions={toOptions}
         />
       )}
-    </main>
+    </AppShell>
   );
 }
