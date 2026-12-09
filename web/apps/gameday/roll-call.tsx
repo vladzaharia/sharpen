@@ -36,7 +36,9 @@ import {
   markWord,
   type Payload,
   type RollRow,
+  type RowState,
   rollGroups,
+  tapBounced,
 } from "./ops";
 
 type Filter = "all" | "missing" | "here" | "late";
@@ -59,9 +61,6 @@ const MARK_ICON = {
   no_show: X,
   excused: MessageSquareX,
 } as const;
-/** A second tap on the same row inside this window is a bounce, not a clear. */
-const BOUNCE_MS = 600;
-
 const minutes = (seconds: number) => {
   const m = Math.round(seconds / 60);
   if (m < 60) return `${m} min`;
@@ -75,8 +74,6 @@ export function RollCall({
   live,
   held,
   conflicts,
-  heldIds = [],
-  viewer = null,
   send,
   discard,
   resolve,
@@ -91,10 +88,6 @@ export function RollCall({
   live: Live;
   held: Held | null;
   conflicts: Conflict[];
-  /** People whose queued mark the sync is holding; wired from the queue's held head. */
-  heldIds?: string[];
-  /** The signed-in person's name, so their own marks do not say "Marked by". */
-  viewer?: string | null;
   send: (payload: Payload) => Promise<void>;
   discard: () => Promise<void>;
   resolve: (conflict: Conflict, replace: boolean) => Promise<void>;
@@ -117,8 +110,6 @@ export function RollCall({
   } | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  // Whoever this device marked: their rows say nothing about who wrote them.
-  const mine = useRef(new Set<string>());
   useEffect(() => {
     const tick = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(tick);
@@ -168,11 +159,9 @@ export function RollCall({
       .filter((row) => row.runningLateAt)
       .map((row) => row.person.id),
   );
-  const conflicted = new Set(conflicts.map((conflict) => conflict.personId));
 
   const mark = (row: RollRow, status: Mark) => {
     const before = statusOf(row.person.id);
-    mine.current.add(row.person.id);
     const payload: MarkPayload = {
       action: "attendance-mark",
       gameId: game.id,
@@ -202,8 +191,7 @@ export function RollCall({
     bounce.current.set(row.person.id, Date.now());
   };
   const tap = (row: RollRow) => {
-    if (Date.now() - (bounce.current.get(row.person.id) ?? 0) < BOUNCE_MS)
-      return;
+    if (tapBounced(bounce.current.get(row.person.id), Date.now())) return;
     const current = statusOf(row.person.id);
     request(row, current ? null : row.runningLateAt ? "late" : "here");
   };
@@ -232,11 +220,8 @@ export function RollCall({
   const rowProps: RowProps = {
     marks,
     game,
-    mine: mine.current,
     online,
-    held: new Set(heldIds),
-    conflicted,
-    viewer,
+    viewer: game.viewer?.discordId ?? null,
     onTap: tap,
     onMore: setMore,
   };
@@ -366,13 +351,32 @@ export function RollCall({
       <div className="app-page game-page">
         <div className="game-body">
           <header className="game-header">
-            <h2>{gameTitle(game)}</h2>
-            <p>
-              {started ? "Started" : "Starts"}{" "}
-              {clock(game.startsAt, game.timeZone)}
-              {!started && ` · in ${minutes(game.startsAt - now / 1000)}`}
-              {game.rink ? ` · ${game.rink}` : ""}
-            </p>
+            {(game.team?.logo || game.opponentLogo) && (
+              <span className="game-logos">
+                {[game.team?.logo, game.opponentLogo].map(
+                  (src) =>
+                    src && (
+                      <img
+                        key={src}
+                        className="team-logo"
+                        src={src}
+                        width={36}
+                        height={36}
+                        alt=""
+                      />
+                    ),
+                )}
+              </span>
+            )}
+            <div className="game-title">
+              <h2>{gameTitle(game)}</h2>
+              <p>
+                {started ? "Started" : "Starts"}{" "}
+                {clock(game.startsAt, game.timeZone)}
+                {!started && ` · in ${minutes(game.startsAt - now / 1000)}`}
+                {game.rink ? ` · ${game.rink}` : ""}
+              </p>
+            </div>
           </header>
           {closed ? (
             <Empty
@@ -584,12 +588,9 @@ export function RollCall({
 }
 
 type RowProps = {
-  marks: ReturnType<typeof effectiveMarks>;
+  marks: Map<string, RowState>;
   game: Game;
-  mine: Set<string>;
   online: boolean;
-  held: Set<string>;
-  conflicted: Set<string>;
   viewer: string | null;
   onTap: (row: RollRow) => void;
   onMore: (row: RollRow) => void;
@@ -599,10 +600,7 @@ function Rows({
   rows,
   marks,
   game,
-  mine,
   online,
-  held,
-  conflicted,
   viewer,
   onTap,
   onMore,
@@ -614,13 +612,15 @@ function Rows({
         const state = marks.get(person.id);
         const status = state?.status ?? null;
         const saved = game.attendance.find((a) => a.personId === person.id);
-        const exception = conflicted.has(person.id)
-          ? "Not applied"
-          : held.has(person.id)
-            ? "Not saved"
-            : null;
+        const sync = state?.state ?? "saved";
+        const exception =
+          sync === "conflict"
+            ? "Not applied"
+            : sync === "held"
+              ? "Not saved"
+              : null;
         const badge = status && status !== "here" ? BADGE[status] : undefined;
-        const waiting = state?.queued && !exception;
+        const waiting = sync === "queued" || sync === "sending";
         const note =
           row.runningLateAt && !status
             ? `Running late · ${clock(row.runningLateAt, game.timeZone)}`
@@ -628,10 +628,7 @@ function Rows({
               ? online
                 ? "Saving"
                 : "Saves when online"
-              : saved?.by &&
-                  status &&
-                  !mine.has(person.id) &&
-                  saved.by !== viewer
+              : saved?.by && status && !exception && saved.byId !== viewer
                 ? `Marked by ${saved.by}`
                 : undefined;
         const Icon = status
@@ -643,7 +640,7 @@ function Rows({
         return (
           <li
             key={person.id}
-            className={`player-row player-row--${status ?? (row.runningLateAt ? "running" : "none")}${waiting ? " is-queued" : ""}${exception ? " is-exception" : ""}`}
+            className={`player-row player-row--${status ?? (row.runningLateAt ? "running" : "none")}${waiting ? " is-queued" : ""}${sync === "sending" && online ? " is-sending" : ""}${exception ? " is-exception" : ""}`}
           >
             <button
               type="button"

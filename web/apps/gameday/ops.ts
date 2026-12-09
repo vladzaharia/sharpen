@@ -88,6 +88,11 @@ export const holdKind = (error: unknown) => {
       : "refused";
 };
 
+/** A second tap on one row this soon after the last is a bounce, not a clear. */
+export const BOUNCE_MS = 600;
+export const tapBounced = (last: number | undefined, now: number) =>
+  last !== undefined && now - last < BOUNCE_MS;
+
 /** Where a row's mark is: on the server, waiting, on the wire, held, or in conflict. */
 export type SyncState = "saved" | "queued" | "sending" | "held" | "conflict";
 

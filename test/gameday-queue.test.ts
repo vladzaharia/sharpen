@@ -14,6 +14,7 @@ import {
   resultWords,
   sendFresh,
   stampMark,
+  tapBounced,
 } from "../web/apps/gameday/ops";
 import {
   createQueue,
@@ -750,5 +751,13 @@ describe("game day sending", () => {
     await settle();
     expect(t.holds).toEqual(["op1"]);
     t.server.post = post;
+  });
+});
+
+describe("tap bounce guard", () => {
+  it("ignores a second tap on a row inside the window, by the timestamps given", () => {
+    expect(tapBounced(undefined, 10_000)).toBe(false);
+    expect(tapBounced(10_000, 10_599)).toBe(true);
+    expect(tapBounced(10_000, 10_600)).toBe(false);
   });
 });

@@ -3453,6 +3453,28 @@
     min-inline-size: 0;
     padding-block-start: var(--space-sm);
   }
+  .game-header {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-inline-size: 0;
+  }
+  .game-header .game-logos {
+    display: flex;
+    flex: none;
+  }
+  .game-header .game-logos > .team-logo {
+    inline-size: 2.25rem;
+    block-size: 2.25rem;
+  }
+  .game-header .game-logos > .team-logo + .team-logo {
+    margin-inline-start: -0.5rem;
+    box-shadow: 0 0 0 2px var(--background);
+  }
+  .game-header .game-title {
+    display: grid;
+    min-inline-size: 0;
+  }
   .game-header h2 {
     font-size: var(--text-lg);
   }
@@ -3598,6 +3620,16 @@
   }
   .player-row--late.is-queued .roll-mark {
     color: var(--warning);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .player-row.is-sending .roll-mark {
+      animation: roll-sending 1s ease-in-out infinite alternate;
+    }
+  }
+  @keyframes roll-sending {
+    to {
+      opacity: 0.45;
+    }
   }
   .player-row.is-exception .roll-mark {
     border-style: dotted;
