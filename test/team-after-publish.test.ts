@@ -1,16 +1,18 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { Core } from "../src/core/module";
-import { alertRef, detectAlerts } from "../src/team/alerts";
-import { autoPublish } from "../src/team/auto-publish";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { Core, Post } from "../src/core/module";
+import { ALERT_POSTS, alertRef, detectAlerts } from "../src/team/alerts";
+import { autoPublish, autoPublishWakes } from "../src/team/auto-publish";
 import { answer } from "../src/team/availability";
 import { cardMessage } from "../src/team/card";
 import { teamModule } from "../src/team/module";
+import { noticeReady } from "../src/team/nudges";
 import { saveRanking } from "../src/team/positions";
 import { cardPostId } from "../src/team/posts";
-import { readRoster } from "../src/team/roster";
+import { fillFor, readRoster } from "../src/team/roster";
 import { saveGameSettings } from "../src/team/settings";
 import { channelId, guildId, interaction, userId, workshop } from "./helpers";
+import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 // The real team module in both modes; broken mode's stub steps aside for this file.
@@ -251,12 +253,46 @@ const alerts = () =>
       .toArray(),
   );
 const detect = () => inServer((_, core) => detectAlerts(core, nowSeconds()));
-const slotArg = (slot: string) =>
-  slot.startsWith("L")
-    ? `line-${slot[1]}`
-    : slot.startsWith("P")
-      ? `pair-${slot[1]}`
-      : "g";
+/** The alert's message as the Captains thread shows it. */
+const rendered = (alertId: string) =>
+  inServer((_, core) =>
+    text(ALERT_POSTS["ca-alert"].render(core, { id: `ca:${alertId}` } as Post)),
+  );
+const moveIdOf = async (alertId: string) =>
+  /tm:alert:[0-9a-f]{16}:apply:[0-9a-z._-]+/.exec(await rendered(alertId))?.[0];
+/** The rows of a message's text, without the mention row. */
+const rowsOf = (body: string) =>
+  [...body.matchAll(/"content":"((?:[^"\\]|\\.)*)"/g)]
+    .flatMap((m) => (JSON.parse(`"${m[1]}"`) as string).split("\n"))
+    .filter((row) => !row.startsWith("<@"))
+    .map((row) => row.replace(/^## /, ""));
+const shown = (row: string) =>
+  row.replace(/<a?:\w+:\d+>/g, "E").replace(/<t:\d+:\w>/g, "00:00 PM").length;
+const suggestion = (alertId: string) =>
+  inServer(
+    (sql) =>
+      (
+        JSON.parse(
+          sql
+            .exec<{ detail: string }>(
+              "SELECT detail FROM ca_alerts WHERE id = ?",
+              alertId,
+            )
+            .one().detail,
+        ) as { suggest?: { personId: string; slot: string } }
+      ).suggest,
+  );
+const pressId = (customId: string, who = captain, id?: string) =>
+  send(click(customId, who, id ? { id } : {}));
+const kinds = (kind: string) =>
+  inServer((sql) =>
+    sql
+      .exec<{ id: string; resolved_at: number | null }>(
+        "SELECT id, resolved_at FROM ca_alerts WHERE kind = ? ORDER BY id",
+        kind,
+      )
+      .toArray(),
+  );
 
 describe("staged edits and Update Lineup", () => {
   it("tells each affected player once however many updates ran", async () => {
@@ -277,7 +313,7 @@ describe("staged edits and Update Lineup", () => {
     expect(new Set(rows.map((row) => row.id)).size).toBe(3);
     // Held back for the debounce, not sent at once.
     for (const row of rows)
-      expect(row.next_attempt).toBeGreaterThan(Date.now());
+      expect(row.next_attempt).toBe((nowSeconds() + 300) * 1000);
     expect((await roster(g))?.publishes).toBe(3);
   });
 
@@ -354,14 +390,9 @@ describe("drop out after publish", () => {
     await reply(g, who, "out");
     await detect();
     const [alert] = await alerts();
-    const press1 = () =>
-      send(
-        click(
-          `tm:alert:${alertRef(alert?.id as string)}:apply:${slotArg(was)}`,
-          captain,
-          { id: "300000000000000002" },
-        ),
-      );
+    const id = (await moveIdOf(alert?.id as string)) as string;
+    expect(id).toContain(`:apply:line-1.`);
+    const press1 = () => pressId(id, captain, "300000000000000002");
     expect(await press1()).toContain("Lineup updated");
     await press1();
     const r = await roster(g);
@@ -411,7 +442,7 @@ describe("drop out after publish", () => {
 });
 
 describe("over the maximum", () => {
-  it("suggests scratches, spares first, and Apply or Choose applies them", async () => {
+  it("suggests scratches, the latest answers first, and Apply or Choose applies them", async () => {
     await seed(small);
     await inServer((sql) =>
       saveGameSettings(sql, "t1", { min_dressed: 4, max_dressed: 8 }),
@@ -557,5 +588,484 @@ describe("before the season starts, and with teams off", () => {
       state.storage.kv.put("settings", { ...stored, team: { state: "off" } });
     });
     expect(await inServer((_, core) => teamModule.enabled(core))).toBe(false);
+  });
+});
+
+describe("late alerts", () => {
+  const lateOuts = async () =>
+    (await alerts()).filter((a) => a.kind === "late-out");
+
+  it("Move In on one late out publishes only that fill, and the other stays open until its place is filled", async () => {
+    await seed(small);
+    const g = await game();
+    const ids = await players(g, ...tenth);
+    await open(g);
+    await publish(g);
+    const [a, b] = [ids[1] as string, ids[4] as string];
+    const [holeA, holeB] = [
+      (await slotOf(g, a)) as string,
+      (await slotOf(g, b)) as string,
+    ];
+    await reply(g, a, "out");
+    await reply(g, b, "out");
+    await detect();
+    const [first, second] = await lateOuts();
+    // One player per alert: the two offers never name the same spare.
+    const [offerA, offerB] = [
+      await suggestion(first?.id as string),
+      await suggestion(second?.id as string),
+    ];
+    expect(offerA?.slot).toBe(holeA);
+    expect(offerB?.slot).toBe(holeB);
+    expect(offerA?.personId).not.toBe(offerB?.personId);
+    const before = rowsOf(await rendered(first?.id as string));
+    expect(before.some((row) => row.includes("dropped out"))).toBe(true);
+    expect(before.some((row) => row.includes("Spare"))).toBe(true);
+    expect(before.some((row) => /→ .*Line 1 Wing/.test(row))).toBe(true);
+    for (const row of before) expect(shown(row), row).toBeLessThan(40);
+
+    expect(
+      await pressId((await moveIdOf(first?.id as string)) as string),
+    ).toContain("Lineup updated");
+    const r = await roster(g);
+    expect(r?.publishes).toBe(2);
+    // Only the fill went out: B still stands where the players were last told.
+    expect(r?.publishedSlots?.find((s) => s.slot === holeA)?.personId).toBe(
+      offerA?.personId,
+    );
+    expect(r?.publishedSlots?.find((s) => s.slot === holeB)?.personId).toBe(b);
+    expect(r?.slots.find((s) => s.slot === holeB)?.personId).toBeNull();
+    await detect();
+    let now = await lateOuts();
+    expect(now[0]?.resolved_at).not.toBeNull();
+    expect(now[1]?.resolved_at).toBeNull();
+    const done = rowsOf(await rendered(first?.id as string));
+    expect(done[0]).toContain("lineup_published");
+    expect(done[0]).toContain("Late out filled · vs Wolves");
+    expect(done.some((row) => row.includes("Skater moved Player in"))).toBe(
+      true,
+    );
+    for (const row of done) expect(shown(row), row).toBeLessThan(40);
+
+    // A full Update with the place still open does not clear its alert.
+    await publish(g, "update");
+    await detect();
+    now = await lateOuts();
+    expect(now[1]?.resolved_at).toBeNull();
+    expect(
+      await pressId((await moveIdOf(second?.id as string)) as string),
+    ).toContain("Lineup updated");
+    await detect();
+    expect((await lateOuts()).every((x) => x.resolved_at !== null)).toBe(true);
+    expect(
+      (await roster(g))?.slots.find((s) => s.slot === holeB)?.personId,
+    ).toBe(offerB?.personId);
+  });
+
+  it("names one player, refuses a press from a lineup that moved on and offers it again", async () => {
+    await seed(small);
+    const g = await game();
+    const ids = await players(g, ...tenth.slice(0, 9));
+    await open(g);
+    await publish(g);
+    await reply(g, ids[1] as string, "out");
+    await reply(g, ids[2] as string, "out");
+    await detect();
+    const [first, second] = await lateOuts();
+    // One spare, two places: only one alert offers them.
+    const moves = [
+      await moveIdOf(first?.id as string),
+      await moveIdOf(second?.id as string),
+    ];
+    expect(moves.filter(Boolean)).toHaveLength(1);
+    const offered = (moves[0] ? first : second)?.id as string;
+    const stale = (moves[0] ?? moves[1]) as string;
+    const spare = (await suggestion(offered))?.personId;
+    // A player is refused.
+    expect(await pressId(stale, playerOf(ids[3] as string))).toContain(
+      "Captains and Alternates only",
+    );
+    await reply(g, ids[0] as string, "out");
+    const body = await pressId(stale);
+    expect(body).toContain("Lineup changed");
+    expect((await roster(g))?.publishes).toBe(1);
+    const fresh = await moveIdOf(offered);
+    expect(fresh).toBeDefined();
+    expect(fresh).not.toBe(stale);
+    expect((await suggestion(offered))?.personId).toBe(spare);
+    expect(await pressId(fresh as string)).toContain("Lineup updated");
+    const r = await roster(g);
+    expect(r?.publishes).toBe(2);
+    expect(r?.slots.find((s) => s.personId === spare)?.slot).toBe(
+      (await suggestion(offered))?.slot,
+    );
+  });
+
+  it("fills a goal only with someone who ranked Goalie, and a goalie hole raises one alert", async () => {
+    await seed(small);
+    const g = await game();
+    const ids = await players(g, C, W, W, D, D, D, D, G, W, { W: 1, G: 3 });
+    await open(g);
+    await publish(g);
+    const goalie = ids[7] as string;
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO availability_log (game_id, person_id, status, timing, source, set_by, at) VALUES (?, ?, 'in', 'on_time', 'card', ?, 0)",
+        g,
+        goalie,
+        goalie,
+      ),
+    );
+    await reply(g, goalie, "out");
+    await detect();
+    expect(await kinds("goalie-out")).toHaveLength(1);
+    expect(await lateOuts()).toEqual([]);
+    expect(
+      await inServer(
+        (sql) =>
+          fillFor(sql, readRoster(sql, g) as never, "G1")?.personId ?? null,
+      ),
+    ).toBe(ids[9]);
+  });
+
+  it("a player who drops out and comes back is offered their place, and a second drop out is raised again", async () => {
+    await seed(small);
+    const g = await game();
+    const ids = await players(g, ...tenth);
+    await open(g);
+    await publish(g);
+    const who = ids[1] as string;
+    const was = (await slotOf(g, who)) as string;
+    await reply(g, who, "out");
+    await detect();
+    await reply(g, who, "in");
+    await detect();
+    expect((await kinds("late-out"))[0]?.resolved_at).not.toBeNull();
+    const [back] = await kinds("late-in");
+    expect(back?.resolved_at).toBeNull();
+    expect((await suggestion(back?.id as string))?.slot).toBe(was);
+    const rows = rowsOf(await rendered(back?.id as string));
+    expect(rows.some((row) => row.includes("Not placed"))).toBe(true);
+    expect(rows.some((row) => /→ .*Line 1 Wing/.test(row))).toBe(true);
+    // The title and the "Lineup out" line are the spec's; the player rows stay short.
+    for (const row of rows.slice(2)) expect(shown(row), row).toBeLessThan(40);
+    const body = await rendered(back?.id as string);
+    expect(body).toContain("Add as Spare");
+    expect(
+      await pressId((await moveIdOf(back?.id as string)) as string),
+    ).toContain("Lineup updated");
+    expect(await slotOf(g, who)).toBe(was);
+    expect((await roster(g))?.publishes).toBe(2);
+    await detect();
+    expect((await kinds("late-in"))[0]?.resolved_at).not.toBeNull();
+    await reply(g, who, "out");
+    await detect();
+    const outs = await kinds("late-out");
+    expect(outs).toHaveLength(2);
+    expect(outs[1]?.resolved_at).toBeNull();
+  });
+
+  it("refuses players on Add as Spare, Keep Off and Scratch", async () => {
+    await seed();
+    await inServer((sql) =>
+      saveGameSettings(sql, "t1", { min_dressed: 4, max_dressed: 11 }),
+    );
+    const g = await game();
+    const ids = await players(g, ...full);
+    await open(g);
+    await publish(g);
+    const [late] = await players(g, C);
+    await inServer((sql) =>
+      sql.exec("DELETE FROM availability WHERE person_id = ?", late),
+    );
+    await reply(g, late as string, "in");
+    await detect();
+    const [alert] = await kinds("late-in");
+    const player = playerOf(ids[0] as string);
+    for (const action of ["add-spare", "keep-off"])
+      expect(
+        await pressId(
+          `tm:alert:${alertRef(alert?.id as string)}:${action}`,
+          player,
+        ),
+      ).toContain("Captains and Alternates only");
+    const rev = (await roster(g))?.revision;
+    expect(await press(g, `scratch:${rev}`, player)).not.toContain(
+      "Not playing",
+    );
+    expect((await roster(g))?.slots.some((s) => s.slot.startsWith("SC"))).toBe(
+      false,
+    );
+    expect((await kinds("late-in"))[0]?.resolved_at).toBeNull();
+  });
+
+  it("a Move In before the season starts tells no player", async () => {
+    await seed(small);
+    const g = await game();
+    const ids = await players(g, ...tenth);
+    await open(g);
+    await publish(g);
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO league_seasons (provider, league_ref, season_ref, discovered_at) VALUES ('khl', '1', '7', 0)",
+      );
+      sql.exec(
+        "UPDATE games SET provider = 'khl', league_ref = '1', season_ref = '7' WHERE id = ?",
+        g,
+      );
+    });
+    await reply(g, ids[1] as string, "out");
+    await detect();
+    const [alert] = await lateOuts();
+    expect(
+      await pressId((await moveIdOf(alert?.id as string)) as string),
+    ).toContain("Lineup updated");
+    expect((await roster(g))?.publishes).toBe(2);
+    expect(await notices()).toEqual([]);
+  });
+});
+
+describe("Lineup changed timing", () => {
+  it("one player moved twice in the window gets one notice, held from the last move, with the latest spot", async () => {
+    await seed(small);
+    const g = await game();
+    const ids = await players(g, ...tenth);
+    await open(g);
+    await publish(g);
+    const who = ids[0] as string;
+    await _move(g, "L1C", "spare", (await roster(g))?.revision as number);
+    await publish(g, "update");
+    vi.setSystemTime(Date.now() + 60_000);
+    const spare = (await slotOf(g, who)) as string;
+    await _move(g, spare, "L1C", (await roster(g))?.revision as number);
+    await publish(g, "update");
+    const mine = (await notices()).filter((n) => n.id.endsWith(discordOf(who)));
+    expect(mine).toHaveLength(1);
+    expect(mine[0]?.next_attempt).toBe((nowSeconds() + 300) * 1000);
+    const message = await inServer((sql, core) => {
+      expect(noticeReady(core, mine[0]?.id as string)).toBe("send");
+      return sql
+        .exec<{ message: string }>(
+          "SELECT message FROM notices WHERE id = ?",
+          mine[0]?.id,
+        )
+        .one().message;
+    });
+    expect(message).toContain("on Line 1");
+    expect(message).not.toContain("a spare");
+  });
+
+  it("never holds past a minute before the game", async () => {
+    await seed();
+    const g = await game(nowSeconds() + 180);
+    const ids = await players(g, ...full);
+    await open(g);
+    await publish(g);
+    await reply(g, ids[0] as string, "out");
+    await publish(g, "update");
+    const [row] = await notices();
+    expect(row?.next_attempt).toBe((nowSeconds() + 120) * 1000);
+  });
+
+  it("waits for the end of quiet hours, and drops it if the game has started by then", async () => {
+    await seed();
+    // Quiet from now (four in the morning in Los Angeles) until six.
+    await runInDurableObject(workshop(), (_, state) => {
+      const stored = state.storage.kv.get<{ team: object }>("settings");
+      state.storage.kv.put("settings", {
+        ...stored,
+        team: { state: "on", quietStart: "04:00", quietEnd: "06:00" },
+      });
+    });
+    const end = Date.parse("2030-01-01T14:00:00Z");
+    const later = await game();
+    const soon = await game(nowSeconds() + 3600);
+    for (const g of [later, soon]) {
+      const ids = await players(g, ...full);
+      await open(g);
+      await publish(g);
+      await reply(g, ids[0] as string, "out");
+      await publish(g, "update");
+    }
+    const rows = await notices();
+    expect(rows).toHaveLength(2);
+    for (const row of rows) expect(row.next_attempt).toBe(end);
+    const ready = await inServer((_, core) =>
+      rows.map((row) => [row.id.split(":")[1], noticeReady(core, row.id, end)]),
+    );
+    expect(Object.fromEntries(ready)).toEqual({
+      [later]: "send",
+      [soon]: "drop",
+    });
+  });
+});
+
+describe("automatic publish, wakes and races", () => {
+  const setMinutes = (minutes: number | null) =>
+    inServer((sql) =>
+      saveGameSettings(sql, "t1", { roster_publish_minutes: minutes }),
+    );
+  const auto = () => inServer((_, core) => autoPublish(core, nowSeconds()));
+
+  it("an empty lineup waits, then goes out with the first In", async () => {
+    await seed();
+    await setMinutes(1500);
+    const g = await game();
+    expect(await auto()).toBe(0);
+    await players(g, ...full);
+    expect(await auto()).toBe(1);
+    expect((await roster(g))?.state).toBe("published");
+  });
+
+  it("wakes only for publishes still to come, so an overdue one never loops the alarm", async () => {
+    await seed();
+    await setMinutes(60);
+    const later = await game();
+    const overdue = await game(nowSeconds() + 1800);
+    const wakes = await inServer((_, core) => ({
+      auto: autoPublishWakes(core, nowSeconds()),
+      module: teamModule.wake?.(core) ?? [],
+    }));
+    const startsAt = await inServer(
+      (sql) =>
+        sql
+          .exec<{ starts_at: number }>(
+            "SELECT starts_at FROM games WHERE id = ?",
+            later,
+          )
+          .one().starts_at,
+    );
+    expect(wakes.auto).toEqual([(startsAt - 3600) * 1000]);
+    // The overdue publish is never offered as a wake, so the alarm cannot spin on it.
+    const overdueAt =
+      (await inServer(
+        (sql) =>
+          sql
+            .exec<{ starts_at: number }>(
+              "SELECT starts_at FROM games WHERE id = ?",
+              overdue,
+            )
+            .one().starts_at,
+      )) - 3600;
+    expect(wakes.module).not.toContain(overdueAt * 1000);
+    expect(wakes.module).toContain((startsAt - 3600) * 1000);
+  });
+
+  it("a Captain's Publish racing the automatic publish puts the lineup out once", async () => {
+    await seed();
+    const g = await game();
+    await players(g, ...full);
+    const seen = await open(g);
+    await setMinutes(1500);
+    expect(await auto()).toBe(1);
+    const body = await send(click(`tm:game:${g}:publish:${seen}`));
+    expect(body).not.toContain("Lineup published");
+    expect((await roster(g))?.publishes).toBe(1);
+    expect(await notices()).toEqual([]);
+  });
+});
+
+describe("over the maximum, subs and stale views", () => {
+  it("suggests a sub first, in words, and refuses a stale Apply", async () => {
+    await seed(small);
+    await inServer((sql) =>
+      saveGameSettings(sql, "t1", { min_dressed: 4, max_dressed: 9 }),
+    );
+    const g = await game();
+    const ids = await players(g, ...tenth);
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE availability SET guest = 1 WHERE game_id = ? AND person_id = ?",
+        g,
+        ids[0],
+      ),
+    );
+    const stale = await open(g);
+    const tab = await send(click(`tm:game:${g}:lineup`));
+    const guest = await inServer(
+      (sql) =>
+        sql
+          .exec<{ name: string }>(
+            "SELECT name FROM people WHERE id = ?",
+            ids[0],
+          )
+          .one().name,
+    );
+    expect(tab).toMatch(new RegExp(`Suggested scratch · \\d+ ${guest}\\\\n`));
+    await reply(g, ids[2] as string, "out");
+    expect(await press(g, `scratch:${stale}`)).toContain("Lineup changed");
+    expect((await roster(g))?.slots.some((s) => s.slot.startsWith("SC"))).toBe(
+      false,
+    );
+  });
+});
+
+describe("drop out from a DM, and with teams off", () => {
+  const dm = (g: string, action: string, discord: string) => {
+    const {
+      guild_id: _g,
+      member: _m,
+      ...rest
+    } = interaction({
+      type: 3,
+      data: { custom_id: `tm:dm:${guildId}:${g}:${action}` },
+    });
+    return { ...rest, user: { id: discord, username: "Player" } };
+  };
+
+  it("Drop Out and Drop to Maybe in a DM leave the place open", async () => {
+    await seed(small);
+    const g = await game();
+    const ids = await players(g, ...tenth);
+    await open(g);
+    await publish(g);
+    outbound.mockImplementation(async () =>
+      Response.json({ roles: [teamRole] }),
+    );
+    for (const [n, action, status] of [
+      [1, "drop", "out"],
+      [2, "drop-maybe", "maybe"],
+    ] as const) {
+      const who = ids[n] as string;
+      const was = (await slotOf(g, who)) as string;
+      await workshop().handleDm(dm(g, action, discordOf(who)) as never);
+      expect(
+        await inServer(
+          (sql) =>
+            sql
+              .exec<{ status: string }>(
+                "SELECT status FROM availability WHERE game_id = ? AND person_id = ?",
+                g,
+                who,
+              )
+              .one().status,
+        ),
+      ).toBe(status);
+      expect(
+        (await roster(g))?.slots.find((s) => s.slot === was)?.personId,
+      ).toBeNull();
+    }
+  });
+
+  it("Move In and Drop Out do nothing while teams are off", async () => {
+    await seed(small);
+    const g = await game();
+    const ids = await players(g, ...tenth);
+    await open(g);
+    await publish(g);
+    await reply(g, ids[1] as string, "out");
+    await detect();
+    const [alert] = await alerts();
+    const move = (await moveIdOf(alert?.id as string)) as string;
+    await runInDurableObject(workshop(), (_, state) => {
+      const stored = state.storage.kv.get<{ team: object }>("settings");
+      state.storage.kv.put("settings", { ...stored, team: { state: "off" } });
+    });
+    const before = await roster(g);
+    await pressId(move);
+    await send(click(`tm:game:${g}:drop:out`, playerOf(ids[2] as string)));
+    const after = await roster(g);
+    expect(after?.revision).toBe(before?.revision);
+    expect(after?.publishes).toBe(before?.publishes);
   });
 });

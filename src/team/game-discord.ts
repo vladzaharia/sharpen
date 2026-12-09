@@ -112,7 +112,7 @@ function confirmation(
       (s) => s.personId === personId && slotKind(s.slot) === "scratch",
     )
   )
-    lines.push(`${textEmoji("roster_scratch")} Lineup is full`);
+    lines.push(`${textEmoji("roster_full")} Lineup is full`);
   const unranked = status !== "out" && !readRanking(sql, personId);
   if (unranked) lines.push(`${textEmoji("pos_any")} No positions set`);
   const clash =

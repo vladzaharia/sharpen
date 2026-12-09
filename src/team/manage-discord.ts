@@ -53,6 +53,7 @@ import {
   ensureRoster,
   moveSlot,
   overMaximum,
+  publishFill,
   publishRoster,
   type Roster,
   readRoster,
@@ -484,7 +485,7 @@ function lineupTab(
       `${textEmoji("warning")} ${over.over} more than the ${over.limit} allowed`,
       ...over.suggested.map(
         (slot) =>
-          `${textEmoji("roster_scratch")} ${label.get(roster.slots.find((s) => s.slot === slot)?.personId as string)?.mark ?? "Player"}`,
+          `${textEmoji("roster_scratch")} Suggested scratch · ${label.get(roster.slots.find((s) => s.slot === slot)?.personId as string)?.mark ?? "Player"}`,
       ),
     );
   if (!placed.length) lines.push("Nobody is In yet");
@@ -839,6 +840,25 @@ export function publishLineup(
       ? 0
       : queueLineupChanged(core, gameId, result.moved, now),
   };
+}
+
+/** Move In on a late alert: one fill published, the card edited and the players it moved told, in the caller's transaction. */
+export function publishFillLineup(
+  core: Core,
+  gameId: string,
+  by: string,
+  revision: number,
+  slot: string,
+  personId: string,
+  now: number,
+): number {
+  const sql = core.storage.sql;
+  const result = publishFill(sql, gameId, by, revision, slot, personId, now);
+  sql.exec(
+    "UPDATE posts SET revision = revision + 1 WHERE id = ?",
+    cardPostId(gameId),
+  );
+  return queueLineupChanged(core, gameId, result.moved, now);
 }
 
 const publish = lineupWrite((context, game, seat, now) => {

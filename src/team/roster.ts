@@ -40,6 +40,8 @@ export type Roster = {
   publishedSlots: PublishedSlot[] | null;
   /** The slots on the ice nobody filled when it was published (none for a lineup published before they were kept). */
   publishedOpen: string[];
+  /** The players who left a place after an earlier publish that was still open at this one: their late out still stands. */
+  publishedOut: string[];
   publishes: number;
   updatedBy: string | null;
   updatedAt: number;
@@ -153,7 +155,11 @@ type SlotRow = {
 };
 
 /** The snapshot is one JSON list: filled slots as the players were told them, then the open ones with a null player. */
-type Stored = Omit<PublishedSlot, "personId"> & { personId: string | null };
+type Stored = Omit<PublishedSlot, "personId"> & {
+  personId: string | null;
+  /** On an open slot: the player who left it after an earlier publish. */
+  vacatedBy?: string;
+};
 const stored = (json: string) => JSON.parse(json) as Stored[];
 const publishedFilled = (json: string) =>
   stored(json).filter((s): s is PublishedSlot => s.personId !== null);
@@ -201,6 +207,11 @@ export function readRoster(sql: Sql, gameId: string): Roster | null {
       : null,
     publishedOpen: row.published_slots
       ? publishedOpen(row.published_slots)
+      : [],
+    publishedOut: row.published_slots
+      ? stored(row.published_slots).flatMap((s) =>
+          s.personId === null && s.vacatedBy ? [s.vacatedBy] : [],
+        )
       : [],
     publishes: row.publishes,
     updatedBy: row.updated_by,
@@ -630,12 +641,21 @@ export function rosterRanked(sql: Sql, personId: string, now: number) {
 
 /** A stale write is refused with who changed the lineup since. */
 function checkRevision(sql: Sql, roster: Roster, revision: number) {
-  if (roster.revision === revision) return;
-  throw new InputError(
-    roster.updatedBy
-      ? `Lineup changed by ${nameOf(sql, roster.updatedBy)}`
-      : "Lineup changed",
-  );
+  if (roster.revision !== revision)
+    throw new InputError(changedBy(sql, roster));
+}
+
+/** "Lineup changed by Kim", or "Lineup changed" when nobody moved it (an answer, the automatic publish). */
+export function changedBy(sql: Sql, roster: Roster) {
+  const name =
+    roster.updatedBy &&
+    sql
+      .exec<{ name: string }>(
+        "SELECT name FROM people WHERE id = ?",
+        roster.updatedBy,
+      )
+      .toArray()[0]?.name;
+  return name ? `Lineup changed by ${name}` : "Lineup changed";
 }
 
 const required = (sql: Sql, gameId: string) => {
@@ -789,6 +809,11 @@ export function publishRoster(
     return { roster, changed: false, first: false, moved: [] };
   checkRevision(sql, roster, revision);
   if (!snapshot.length) throw new InputError("Nobody is In yet");
+  // A place left after the last publish and still open stays a late out: publishing does not fill it.
+  const told = new Set([
+    ...(roster.publishedSlots ?? []).map((s) => s.personId),
+    ...roster.publishedOut,
+  ]);
   sql.exec(
     `UPDATE rosters SET state = 'published', published_revision = revision, published_by = ?, published_at = ?,
        published_slots = ?, publishes = publishes + 1, updated_at = ?, needs_review = ? WHERE game_id = ?`,
@@ -796,11 +821,16 @@ export function publishRoster(
     now,
     JSON.stringify([
       ...snapshot,
-      ...openSlots(roster.slots).map((slot) => ({
-        slot,
-        personId: null,
-        rankUsed: null,
-      })),
+      ...roster.slots
+        .filter((s) => s.position !== "X" && !s.personId)
+        .map((s) => ({
+          slot: s.slot,
+          personId: null,
+          rankUsed: null,
+          ...(!first && s.vacatedBy && told.has(s.vacatedBy)
+            ? { vacatedBy: s.vacatedBy }
+            : {}),
+        })),
     ]),
     now,
     JSON.stringify(roster.needsReview.filter((note) => note !== TIME_CHANGED)),
@@ -841,56 +871,133 @@ export type LateChange = {
   slot: string;
 };
 
-/** The late changes staged on a published lineup, read from the lineup itself so a repeat finds the same ones. */
+/**
+ * The late changes on a published lineup, read from the lineup itself so a repeat finds the same ones.
+ * A late out stands while its place is open and the player who left holds no other slot (one who
+ * answered In again waits as a late In); a late In stands while the player waits not placed.
+ */
 export function lateChanges(roster: Roster): LateChange[] {
   if (roster.state !== "published") return [];
-  const out = new Set((roster.publishedSlots ?? []).map((s) => s.personId));
+  const told = new Set([
+    ...(roster.publishedSlots ?? []).map((s) => s.personId),
+    ...roster.publishedOut,
+  ]);
+  const placed = new Set(roster.slots.flatMap((s) => s.personId ?? []));
   return roster.slots.flatMap((s): LateChange[] =>
-    !s.personId && s.vacatedBy && s.position !== "X" && out.has(s.vacatedBy)
+    !s.personId &&
+    s.vacatedBy &&
+    s.position !== "X" &&
+    told.has(s.vacatedBy) &&
+    !placed.has(s.vacatedBy)
       ? [{ kind: "late-out", personId: s.vacatedBy, slot: s.slot }]
-      : s.personId && slotKind(s.slot) === "unplaced" && !out.has(s.personId)
+      : s.personId && slotKind(s.slot) === "unplaced"
         ? [{ kind: "late-in", personId: s.personId, slot: s.slot }]
         : [],
   );
 }
 
-/** The player who best fills an open place: a spare first, then someone not placed, the one nearest their first choice. */
+/**
+ * The players free to fill an open place, best first: spares, then players not placed, each the one who
+ * ranked the place's position highest. A goal is filled only by someone who ranked Goalie.
+ */
+export function fillCandidates(
+  sql: Sql,
+  roster: Roster,
+  slot: string,
+): { from: string; personId: string }[] {
+  const open = roster.slots.find((s) => s.slot === slot);
+  if (!open || open.personId || open.position === "X") return [];
+  const cost = (s: RosterSlot) =>
+    rankAt(ranksOf(sql, s.personId as string), open.position) ?? 9;
+  return (["spare", "unplaced"] as const).flatMap((kind) =>
+    roster.slots
+      .filter(
+        (s) =>
+          s.personId &&
+          slotKind(s.slot) === kind &&
+          (open.position !== "G" || cost(s) < 9),
+      )
+      .sort((a, b) => cost(a) - cost(b) || slotOrder(a.slot, b.slot))
+      .map((s) => ({ from: s.slot, personId: s.personId as string })),
+  );
+}
+
+/** The best fill for an open place among the players not already offered elsewhere. */
 export function fillFor(
   sql: Sql,
   roster: Roster,
   slot: string,
+  taken: ReadonlySet<string> = new Set(),
 ): { from: string; personId: string } | null {
-  const open = roster.slots.find((s) => s.slot === slot);
-  if (!open || open.personId || open.position === "X") return null;
-  const cost = (s: RosterSlot) =>
-    rankAt(ranksOf(sql, s.personId as string), open.position) ?? 9;
-  for (const kind of ["spare", "unplaced"] as const) {
-    const [best] = roster.slots
-      .filter((s) => s.personId && slotKind(s.slot) === kind)
-      .sort((a, b) => cost(a) - cost(b) || slotOrder(a.slot, b.slot));
-    if (best?.personId) return { from: best.slot, personId: best.personId };
-  }
-  return null;
+  return (
+    fillCandidates(sql, roster, slot).find((c) => !taken.has(c.personId)) ??
+    null
+  );
 }
 
-/** Moves the best fit into an open place; the lineup stays staged until Update Lineup. */
-export function applyFill(
+/**
+ * Move In on a late alert: one player from Spare or Not placed into one open place, and only that
+ * change published. Every other staged edit stays staged, and every other open place stays open.
+ */
+export function publishFill(
   sql: Sql,
   gameId: string,
   by: string,
   revision: number,
   slot: string,
+  personId: string,
   now: number,
-) {
+): PublishResult {
   const roster = required(sql, gameId);
   checkRevision(sql, roster, revision);
-  const fit = fillFor(sql, roster, slot);
-  if (!fit) throw new InputError("Nobody is free to move in");
-  moveSlot(sql, gameId, by, fit.from, slot, revision, now);
-  return fit;
+  const hole = roster.slots.find((s) => s.slot === slot);
+  const from = roster.slots.find((s) => s.personId === personId);
+  if (
+    roster.state !== "published" ||
+    !hole ||
+    hole.personId ||
+    hole.position === "X" ||
+    !from ||
+    !["spare", "unplaced"].includes(slotKind(from.slot))
+  )
+    throw new InputError(changedBy(sql, roster));
+  const after = moveSlot(sql, gameId, by, from.slot, slot, revision, now);
+  const json = sql
+    .exec<{ published_slots: string }>(
+      "SELECT published_slots FROM rosters WHERE game_id = ?",
+      gameId,
+    )
+    .one().published_slots;
+  const before = stored(json);
+  const next: Stored[] = [
+    ...before.filter((s) => s.slot !== slot && s.personId !== personId),
+    {
+      slot,
+      personId,
+      rankUsed: after.slots.find((s) => s.slot === slot)?.rankUsed ?? null,
+    },
+  ].sort(
+    (a, b) =>
+      Number(a.personId === null) - Number(b.personId === null) ||
+      slotOrder(a.slot, b.slot),
+  );
+  const text = JSON.stringify(next);
+  sql.exec(
+    "UPDATE rosters SET published_by = ?, published_at = ?, published_slots = ?, publishes = publishes + 1 WHERE game_id = ?",
+    by,
+    now,
+    text,
+    gameId,
+  );
+  return {
+    roster: readRoster(sql, gameId) as Roster,
+    changed: true,
+    first: false,
+    moved: spotChanges(publishedFilled(json), publishedFilled(text)),
+  };
 }
 
-/** More people dressed than the team's maximum (D11): how many too many, and who to scratch (spares, then the latest answers). */
+/** More people dressed than the team's maximum (D11): how many too many, and who to scratch (subs first, then the latest answers). */
 export function overMaximum(
   sql: Sql,
   roster: Roster,
@@ -902,18 +1009,18 @@ export function overMaximum(
   );
   if (limit === null || dressed.length <= limit) return null;
   const over = dressed.length - limit;
-  const answered = new Map(
-    registeredAnswers(sql, roster.gameId).map((row) => [
-      row.person_id,
-      row.first_set_at,
-    ]),
+  const answers = new Map(
+    registeredAnswers(sql, roster.gameId).map((row) => [row.person_id, row]),
   );
-  const rank = (s: RosterSlot) =>
-    slotKind(s.slot) === "spare" ? 0 : slotKind(s.slot) === "unplaced" ? 1 : 2;
+  const answered = new Map(
+    [...answers].map(([id, row]) => [id, row.first_set_at]),
+  );
+  const sub = (s: RosterSlot) =>
+    answers.get(s.personId as string)?.guest ? 0 : 1;
   const suggested = [...dressed]
     .sort(
       (a, b) =>
-        rank(a) - rank(b) ||
+        sub(a) - sub(b) ||
         (answered.get(b.personId as string) ?? 0) -
           (answered.get(a.personId as string) ?? 0) ||
         slotOrder(b.slot, a.slot),

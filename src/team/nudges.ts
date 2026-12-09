@@ -19,7 +19,7 @@ import {
 } from "./dm-messages";
 import { candidates, gameSeasonStarted, quietTimes } from "./posts";
 import { reminderLevel } from "./reminders";
-import { type PublishedSlot, publishedSpot } from "./roster";
+import { type PublishedSlot, publishedSpot, slotKind } from "./roster";
 import { gameSettings } from "./settings";
 import { quietAdjust } from "./timing";
 
@@ -594,17 +594,40 @@ export const LINEUP_DEBOUNCE = 300;
 export function queueLineupChanged(
   core: Core,
   gameId: string,
-  moved: { personId: string; after: PublishedSlot | null }[],
+  moved: {
+    personId: string;
+    before?: PublishedSlot | null;
+    after: PublishedSlot | null;
+  }[],
   now: number,
 ): number {
   const sql = core.storage.sql;
   const guildId = guildOf(core);
   const game = findGame(sql, gameId);
-  if (!guildId || !game || !live(game, now)) return 0;
+  const time = quietTimes(core);
+  if (!guildId || !game || !time || !live(game, now)) return 0;
   if (!gameSeasonStarted(sql, game.id)) return 0;
   const team = members(sql, game.team_id);
+  const unplaced = (spot: PublishedSlot | null) =>
+    !spot || slotKind(spot.slot) === "unplaced";
+  // Trailing, never later than a minute before the game, and held to the end of quiet hours
+  // (dropped at send time if the game has started by then).
+  const at = quietAdjust(
+    now + Math.min(LINEUP_DEBOUNCE, Math.max(0, game.starts_at - now - 60)),
+    undefined,
+    time.timeZone,
+    time.team.quietStart,
+    time.team.quietEnd,
+  );
   let queued = 0;
   for (const change of moved) {
+    // Still without a spot: there is nothing new to tell them.
+    if (
+      change.before !== undefined &&
+      unplaced(change.before) &&
+      unplaced(change.after)
+    )
+      continue;
     const who = team.find((m) => m.personId === change.personId);
     if (!who || blocked(sql, who.discordId)) continue;
     if (!LINEUP_LEVELS.includes(reminderLevel(sql, who.personId))) continue;
@@ -613,11 +636,7 @@ export function queueLineupChanged(
       userId: who.discordId,
       module: "team",
       replace: true,
-      // Never later than a minute before the game, when it would be dropped.
-      at:
-        (now +
-          Math.min(LINEUP_DEBOUNCE, Math.max(0, game.starts_at - now - 60))) *
-        1000,
+      at: at * 1000,
       message: lineupChangedMessage(
         game,
         guildId,
