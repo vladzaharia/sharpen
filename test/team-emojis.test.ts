@@ -225,6 +225,7 @@ describe("team action emoji", () => {
     expect(linkEmoji("League Profile")).toBe("league");
     expect(linkEmoji("Game Sheet")).toBe("league");
     expect(linkEmoji("All Rules")).toBe("rules");
+    expect(linkEmoji("Open League")).toBe("league");
     for (const label of ["Open Dashboard", "Open in Discord"])
       expect(linkEmoji(label)).toBeUndefined();
     const rows = messageRows([

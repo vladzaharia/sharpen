@@ -34,9 +34,9 @@ type Settings = {
 /** Why fetching stopped, in the words managers read. */
 export type StopReason = "refused" | "budget" | "pages";
 export const STOP_COPY: Record<StopReason, string> = {
-  refused: "League site refused Sharpen.",
-  budget: "League sync paused for today.",
-  pages: "League site disallows game pages.",
+  refused: "League site refused Sharpen",
+  budget: "League sync paused for today",
+  pages: "League site disallows game pages",
 };
 
 function create(core: Core, id: string, subject: string, now: number): boolean {
@@ -122,7 +122,7 @@ type TeamRow = {
 const dashboard = (): MessageRows[number]["components"][number] => ({
   type: 2,
   style: 5,
-  label: "Open Dashboard",
+  label: "Open League",
   url: webUrl("/league"),
 });
 
@@ -176,12 +176,12 @@ function failedMessage(core: Core, teamId: string): Message | null {
   if (!still)
     return richMessage(
       title,
-      ["League sync is back."],
+      ["League sync is back"],
       [{ type: 1, components: [dashboard()] }],
     );
   return richMessage(
     title,
-    [failed ? `<t:${failed}:f>` : "League sync failed."],
+    [failed ? `League sync failed <t:${failed}:R>` : "League sync failed"],
     [
       {
         type: 1,
@@ -205,7 +205,10 @@ function stoppedMessage(post: Post): Message {
   const [, , provider = "", reason = "refused", at = ""] = post.id.split(":");
   return richMessage(
     `${textEmoji("sync_failed")} ${providerHost(provider)}`,
-    [STOP_COPY[reason as StopReason] ?? STOP_COPY.refused, `<t:${at}:f>`],
+    [
+      STOP_COPY[reason as StopReason] ?? STOP_COPY.refused,
+      `Stopped <t:${at}:R>`,
+    ],
     [{ type: 1, components: [dashboard()] }],
     [],
     AMBER,

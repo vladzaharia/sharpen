@@ -563,6 +563,25 @@
     min-block-size: var(--control-height);
   }
 
+  .in-flight {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .in-flight > svg {
+      animation: in-flight-turn 1s linear infinite;
+    }
+  }
+  @keyframes in-flight-turn {
+    to {
+      rotate: 360deg;
+    }
+  }
+
   /* One tone map for badges and notices */
   .badge {
     display: inline-flex;
@@ -2323,9 +2342,15 @@
   .logo-tile > .logo-tile-head {
     grid-column: 1 / -1;
     display: flex;
+    flex-wrap: wrap;
+    min-inline-size: 0;
     align-items: center;
     gap: 0.5rem;
     font-weight: var(--weight-strong);
+  }
+  .logo-tile-head .badge {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   .logo-tile input[type="radio"]:not(:disabled) {
     cursor: pointer;
@@ -3197,6 +3222,15 @@
     border-color: transparent;
     background: transparent;
   }
+  .segmented {
+    max-inline-size: 100%;
+    flex-wrap: wrap;
+    block-size: auto;
+    min-block-size: var(--control-height);
+  }
+  .segmented > .button {
+    white-space: nowrap;
+  }
   .segmented > .button[aria-pressed="true"] {
     background: var(--raised);
     color: var(--accent);
@@ -3211,8 +3245,8 @@
     gap: 0.4rem;
     justify-content: flex-end;
   }
-  .league-requests {
-    margin: 0;
+  .league-actions .button {
+    white-space: nowrap;
   }
   .form-grid--two {
     grid-template-columns: repeat(2, minmax(0, 1fr));

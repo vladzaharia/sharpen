@@ -1,4 +1,4 @@
-import { escapeMarkdown, richMessage } from "../discord-layout";
+import { escapeMarkdown, keepOrder, richMessage } from "../discord-layout";
 import { componentEmoji, type EmojiName, textEmoji } from "../emojis";
 import type { Message, MessageRows } from "../protocol";
 import type { Answer, AnswerRow } from "./availability";
@@ -38,18 +38,31 @@ const cardLink = (url: string | undefined): MessageRows =>
       ]
     : [];
 
-/** In, Maybe, Out and Note; the player's current answer is the primary button. */
+/** Which DM a press came from: a nudge, the game-day DM (`gd:`) or the Answered for you DM (`af:`); the id of the game follows. */
+export const DM_KINDS = ["gd", "af"] as const;
+export const dmSubject = (subject: string) => {
+  const [, kind, id] = /^(gd|af):(.+)$/.exec(subject) ?? [];
+  return {
+    kind: kind as (typeof DM_KINDS)[number] | undefined,
+    id: id ?? subject,
+  };
+};
+const withKind = (kind: string | undefined, gameId: string) =>
+  kind ? `${kind}:${gameId}` : gameId;
+
+/** In, Maybe, Out and Note in that order; the player's current answer is the primary button. */
 function answerButtons(
   guildId: string,
   gameId: string,
   current: Answer | undefined,
+  kind?: "af",
 ): MessageRows[number] {
   const button = (action: Answer | "note", label: string) =>
     ({
       type: 2,
       style: action === current ? 1 : 2,
       label,
-      custom_id: dmId(guildId, gameId, action),
+      custom_id: dmId(guildId, withKind(kind, gameId), action),
     }) as const;
   return {
     type: 1,
@@ -125,17 +138,22 @@ export function nudgeMessage(
     ? `${textEmoji("rink")} ${escapeMarkdown(game.rink)}`
     : null;
   if (where) lines.push(where);
-  return richMessage(title(game), lines, [
-    answerButtons(guildId, game.id, mine?.status),
-    remindersButton(guildId),
-  ]);
+  return richMessage(
+    title(game),
+    lines,
+    keepOrder([
+      answerButtons(guildId, game.id, mine?.status),
+      remindersButton(guildId),
+    ]),
+  );
 }
 
-/** The game-day DM (design 8.7). The lineup line is the draft state until lineups exist. */
+/** The game-day DM (design 8.7). The lineup line is the draft state until lineups exist; `mine` shows the answer after a press, with the game, the card link and the buttons kept. */
 export function gameDayMessage(
   game: DmGame,
   guildId: string,
   cardUrl: string | undefined,
+  mine?: Pick<AnswerRow, "status" | "timing"> | null,
 ): Message {
   const lines = [
     `${textEmoji("game_day")} Today <t:${game.starts_at}:t> · <t:${game.starts_at}:R>`,
@@ -143,49 +161,71 @@ export function gameDayMessage(
   const detail = details(game);
   if (detail) lines.push(detail);
   lines.push(`${textEmoji("lineup_draft")} Lineup not out yet`);
-  const row: MessageRows[number] = {
-    type: 1,
-    components: [
-      {
-        type: 2,
-        style: 2,
-        label: "Running Late",
-        custom_id: dmId(guildId, game.id, "late"),
-      },
-      {
-        type: 2,
-        style: 2,
-        label: "Can't Make It",
-        custom_id: dmId(guildId, game.id, "out"),
-      },
-    ],
-  };
-  return richMessage(title(game), lines, [row, ...cardLink(cardUrl)]);
+  const late = mine ? isLate(mine.timing) : false;
+  if (mine?.status === "out")
+    lines.push(`${textEmoji("answer_out")} You're out`);
+  else if (late || (mine && leavesEarly(mine.timing)))
+    lines.push(
+      [
+        late ? `${textEmoji("answer_late")} Running late` : "",
+        mine && leavesEarly(mine.timing)
+          ? `${textEmoji("answer_early")} Leaves early`
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    );
+  const id = (action: string) => dmId(guildId, withKind("gd", game.id), action);
+  const row: MessageRows[number] =
+    mine?.status === "out"
+      ? {
+          type: 1,
+          components: [{ type: 2, style: 2, label: "In", custom_id: id("in") }],
+        }
+      : {
+          type: 1,
+          components: [
+            {
+              type: 2,
+              style: late ? 1 : 2,
+              label: "Running Late",
+              custom_id: id("late"),
+            },
+            { type: 2, style: 2, label: "Can't Make It", custom_id: id("out") },
+          ],
+        };
+  return richMessage(
+    title(game),
+    lines,
+    keepOrder([row, ...cardLink(cardUrl), remindersButton(guildId)]),
+  );
 }
 
-/** A Captain or Alternate marked the player's answer (design 8.7): who did it and what, then the two other answers. */
+/** A Captain or Alternate marked the player's answer (design 8.7): who did it and what, then the two other answers. After the player changes it the facts stay and the line says what they are now. */
 export function answeredForMessage(
   game: DmGame,
   guildId: string,
   status: Answer,
-  by: { name: string; rank: "captain" | "alternate" },
+  by: { name: string; rank: "captain" | "alternate" } | undefined,
 ): Message {
-  const [emoji] = STATES[status];
+  const [emoji, state] = STATES[status];
   const word = { in: "In", maybe: "Maybe", out: "Out" }[status];
   const button = (action: Answer | "note", label: string) =>
     ({
       type: 2,
       style: 2,
       label,
-      custom_id: dmId(guildId, game.id, action),
+      custom_id: dmId(guildId, withKind("af", game.id), action),
     }) as const;
   return richMessage(
     title(game),
     [
-      `${textEmoji(emoji)} ${escapeMarkdown(by.name)} ${textEmoji(by.rank === "captain" ? "rank_c" : "rank_a")} marked you ${word}`,
+      by
+        ? `${textEmoji(emoji)} ${escapeMarkdown(by.name)} ${textEmoji(by.rank === "captain" ? "rank_c" : "rank_a")} marked you ${word}`
+        : `${textEmoji(emoji)} ${state}`,
       `${textEmoji("game")} <t:${game.starts_at}:f>`,
     ],
-    [
+    keepOrder([
       {
         type: 1,
         components: [
@@ -197,6 +237,6 @@ export function answeredForMessage(
           button("note", "Note"),
         ],
       },
-    ],
+    ]),
   );
 }

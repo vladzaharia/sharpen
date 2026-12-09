@@ -1,7 +1,7 @@
 import type { Core } from "../../core/module";
 import { providerHost } from "./alerts";
 import type { FeedStatus } from "./feed";
-import { effectiveScope, SYNC_PAUSED } from "./jobs";
+import { effectiveScope, SYNC_PAUSED, syncOpensAt } from "./jobs";
 
 const DAY = 24 * 60 * 60;
 const RUNS = 50;
@@ -62,6 +62,9 @@ export function leagueView(
     leagueTeam: row.league_team,
     season: row.season,
     lastSync: row.last_sync,
+    /** Seconds when Sync Now opens again, or null while it is open. */
+    syncOpensAt:
+      Math.ceil((syncOpensAt(core, row.id, now * 1000) ?? 0) / 1000) || null,
     problem: row.failed
       ? { kind: "failed" as const }
       : row.retry_at !== null
@@ -156,7 +159,7 @@ export function leagueView(
           row.kind === "upload"
             ? "Upload"
             : row.requested_by
-              ? "Sync Now"
+              ? "Sync now"
               : "Automatic",
         outcome: row.outcome,
         changes:
@@ -170,17 +173,16 @@ export function leagueView(
   if (globalScope === "off")
     notices.push({
       tone: "warning",
-      text: "Fetching is off for every server.",
+      text: "Fetching is off for every server",
     });
   if (status?.hold?.reason === "refused")
-    notices.push({ tone: "error", text: "League site refused Sharpen." });
+    notices.push({ tone: "error", text: "League site refused Sharpen" });
   if (status?.disallowed.length)
     notices.push({
       tone: "warning",
-      text: "League site disallows game pages.",
+      text: "League site disallows game pages",
     });
-  if (status?.paused)
-    notices.push({ tone: "warning", text: `${SYNC_PAUSED}.` });
+  if (status?.paused) notices.push({ tone: "warning", text: SYNC_PAUSED });
   const provider = rows[0]?.provider ?? null;
   return {
     connection: {
@@ -197,6 +199,7 @@ export function leagueView(
         }
       : null,
     notices,
+    paused: Boolean(status?.paused),
     teams,
     held,
     runs,

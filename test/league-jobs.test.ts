@@ -1295,6 +1295,8 @@ describe("league alerts", () => {
       const message = JSON.stringify(leagueAlert.render(ctx.core, post));
       expect(message).toContain(`tm:alert:${ctx.team}:sync`);
       expect(message).toContain("Ice Owls");
+      expect(message).toContain("League sync failed <t:");
+      expect(message).toContain("Open League");
       expect(leagueAlert.phase(ctx.core, post)).toBe("failed");
       // Sync Now revives the page: the same message turns into a recovery, never a second post.
       syncNow(ctx.core, manager, ctx.team, ctx.feed.status, ZONE, NOW + DAY);
@@ -1336,7 +1338,10 @@ describe("league alerts", () => {
         .one();
       const text = JSON.stringify(leagueAlert.render(ctx.core, refused));
       expect(text).toContain("krakenhockeyleague.com");
-      expect(text).toContain("League site refused Sharpen.");
+      expect(text).toContain("League site refused Sharpen");
+      expect(text).toContain("Stopped <t:");
+      expect(text).toContain("Open League");
+      expect(text).not.toContain("Open Dashboard");
       ctx.feed.status.hold = null;
       await ctx.run(NOW + 2 * MINUTE);
       ctx.feed.status.hold = { until: s(NOW) * 1000 + DAY, reason: "refused" };

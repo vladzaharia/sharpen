@@ -721,6 +721,76 @@ describe("DM answer buttons", () => {
     expect((await status(g, pa.id))?.timing).toMatch(/late/);
   });
 
+  it("tells Out players to answer In first, with the In button on the refusal", async () => {
+    await seed();
+    const g = await game(nowSeconds() + 86400);
+    member([role]);
+    await workshop().handleDm(press("out", g));
+    const refused = text(await workshop().handleDm(press("late", g)));
+    expect(refused).toContain("Answer In first");
+    expect(refused).toContain(`tm:dm:${guildId}:${g}:in`);
+    expect(refused).not.toContain("Open Sharpen");
+  });
+
+  it("keeps the game-day DM as it was when its buttons are pressed", async () => {
+    await seed();
+    const g = await game(nowSeconds() + 86400);
+    await answer(g, pa.id, "in");
+    member([role]);
+    const late = text(await workshop().handleDm(press(`late`, `gd:${g}`)));
+    for (const kept of ["Today", "Lineup not out yet", "Running late"])
+      expect(late).toContain(kept);
+    expect(late).not.toContain("You haven't answered");
+    expect(late).toContain(`tm:dm:${guildId}:gd:${g}:out`);
+    const out = text(await workshop().handleDm(press(`out`, `gd:${g}`)));
+    expect(out).toContain("Today");
+    expect(out).toContain("You're out");
+    expect(out).toContain(`tm:dm:${guildId}:gd:${g}:in`);
+    expect((await status(g, pa.id))?.status).toBe("out");
+  });
+
+  it("keeps the order of In, Maybe, Out and Note whichever answer is set", async () => {
+    await seed();
+    const g = await game(nowSeconds() + 86400);
+    member([role]);
+    const order = (body: string) =>
+      [...body.matchAll(/"label":"(In|Maybe|Out|Note)"/g)].map((m) => m[1]);
+    for (const action of ["in", "maybe", "out"])
+      expect(order(text(await workshop().handleDm(press(action, g))))).toEqual([
+        "In",
+        "Maybe",
+        "Out",
+        "Note",
+      ]);
+  });
+
+  it("answers a saved Reminders level privately and leaves the DM alone", async () => {
+    await seed();
+    member([role]);
+    const {
+      guild_id: _g,
+      member: _m,
+      ...rest
+    } = interaction({
+      type: 5,
+      data: {
+        custom_id: `tm:dm:${guildId}:-:reminders-submit`,
+        components: [
+          {
+            type: 18,
+            component: { type: 3, custom_id: "level", values: ["essentials"] },
+          },
+        ],
+      },
+    });
+    const saved = (await workshop().handleDm({
+      ...rest,
+      user: { id: pa.discord, username: "Skater" },
+    } as never)) as unknown as { type: number; data: { flags: number } };
+    expect(saved.type).toBe(4);
+    expect(saved.data.flags & 64).toBe(64);
+  });
+
   it("opens the Reminders chooser with each level's description and saves the choice", async () => {
     await seed();
     member([role]);

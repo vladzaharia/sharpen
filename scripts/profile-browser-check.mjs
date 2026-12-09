@@ -37,6 +37,8 @@ const team = {
   label_color: "#E6D3C3",
 };
 let teamsOn = false;
+// Whether the signed-in reader is a manager: the League nav item and page are theirs.
+let teamsManager = true;
 const nowSeconds = Math.floor(Date.now() / 1000);
 const leagueBase = {
   connection: {
@@ -51,6 +53,7 @@ const leagueBase = {
     all: { sent: 612, budget: 2000 },
   },
   notices: [],
+  paused: false,
   teams: [
     {
       id: team.id,
@@ -58,6 +61,7 @@ const leagueBase = {
       leagueTeam: "Ice Owls",
       season: "Fall 2026",
       lastSync: nowSeconds - 3600,
+      syncOpensAt: null,
       problem: null,
     },
     {
@@ -66,6 +70,7 @@ const leagueBase = {
       leagueTeam: "Blue Line",
       season: "Fall 2026",
       lastSync: nowSeconds - 7200,
+      syncOpensAt: null,
       problem: null,
     },
   ],
@@ -82,7 +87,7 @@ const leagueBase = {
     {
       at: nowSeconds - 7200,
       team: "Blue Team",
-      trigger: "Sync Now",
+      trigger: "Sync now",
       outcome: "applied",
       changes: 0,
       held: 1,
@@ -124,8 +129,8 @@ const leagueStates = {
   stopped: {
     ...leagueBase,
     notices: [
-      { tone: "error", text: "League site refused Sharpen." },
-      { tone: "warning", text: "League site disallows game pages." },
+      { tone: "error", text: "League site refused Sharpen" },
+      { tone: "warning", text: "League site disallows game pages" },
     ],
   },
   review: {
@@ -136,9 +141,14 @@ const leagueStates = {
         league: "2026-12-12 20:30",
         yours: "2026-12-12 21:00",
       }),
+      heldRow("r1b", "edited", {
+        field: "status",
+        league: "postponed",
+        yours: "scheduled",
+      }),
       heldRow("r2", "result", {
-        league: { for: 3, against: 2 },
-        yours: { for: 2, against: 3 },
+        league: { for: 3, against: 2, decidedIn: null, result: "W" },
+        yours: { for: 2, against: 3, decidedIn: null, result: "L" },
       }),
       heldRow("r3", "missing", {}),
       heldRow("r4", "adopt", {
@@ -156,16 +166,24 @@ const leagueStates = {
   },
   paused: {
     ...leagueBase,
+    paused: true,
     notices: [
       {
         tone: "warning",
-        text: "League sync paused for today. Resumes at 12:00 AM.",
+        text: "League sync paused for today. Resumes at 12:00 AM",
       },
     ],
     requests: {
       server: { sent: 150, budget: 150 },
       all: { sent: 612, budget: 2000 },
     },
+  },
+  cooling: {
+    ...leagueBase,
+    teams: [
+      { ...leagueBase.teams[0], syncOpensAt: nowSeconds + 900 },
+      leagueBase.teams[1],
+    ],
   },
 };
 let leagueState = leagueStates.healthy;
@@ -313,6 +331,11 @@ const gameDetail = (id) => {
       ? { id: team2.id, name: team2.name, logo_emoji_id: null }
       : null,
     season: "Fall 2026",
+    // A league opponent's stored logo; a game without one shows none.
+    opponentLogo:
+      id === "g-last"
+        ? "/league-logos/kraken/0000000000000000000000000000000000000000000000000000000000000000.png"
+        : null,
     deletable: row.source === "manual",
     changes: [],
     posts: [
@@ -595,6 +618,9 @@ try {
     ];
     let positions = { ranking: { C: 1, W: 2, D: 3, G: null } };
     await fixtureMedia(page);
+    await page.route(`${origin}/league-logos/**`, (route) =>
+      route.fulfill({ contentType: "image/png", body: tileImageBytes }),
+    );
     await page.route(`${origin}/team-logos/*`, (route) =>
       route.fulfill({
         contentType: "image/png",
@@ -760,7 +786,7 @@ try {
       }
       if (u.pathname === "/api/team/overview")
         return teamsOn
-          ? route.fulfill({ json: { teams: [], manager: true } })
+          ? route.fulfill({ json: { teams: [], manager: teamsManager } })
           : route.fulfill({ status: 400, json: { error: "Teams are off." } });
       if (u.pathname === "/api/team/league")
         return route.fulfill({ json: leagueState });
@@ -1166,11 +1192,11 @@ try {
         await screenshot("team-logo-tiles");
         // League tile states: a badge only for an exception, Retry only after a failure.
         for (const [state, label] of [
-          ["pending", "Pending"],
+          ["pending", null],
           ["no-image", "No image"],
           ["failed", "Failed"],
           ["no-emoji", "Not in Discord"],
-          ["upload-only", "Upload only"],
+          ["upload-only", "League has no logo"],
           ["ready", null],
         ]) {
           await page.keyboard.press("Escape");
@@ -1188,6 +1214,26 @@ try {
               await tileDialog.locator(".logo-tile .badge").textContent(),
               label,
             );
+          // A fetch in flight is an indicator, never a badge.
+          assert.equal(
+            await tileDialog.locator(".logo-tile .in-flight").count(),
+            state === "pending" ? 1 : 0,
+            `${state} indicator`,
+          );
+          // A badge stays inside its tile.
+          assert.equal(
+            await page.evaluate(() =>
+              [...document.querySelectorAll(".logo-tile")].every((tile) => {
+                const box = tile.getBoundingClientRect();
+                return [...tile.querySelectorAll(".badge")].every((badge) => {
+                  const inner = badge.getBoundingClientRect();
+                  return inner.left >= box.left && inner.right <= box.right;
+                });
+              }),
+            ),
+            true,
+            `${state} badge inside tile`,
+          );
           assert.equal(
             await tileDialog.getByRole("button", { name: "Retry" }).count(),
             state === "failed" ? 1 : 0,
@@ -1199,6 +1245,13 @@ try {
           );
           await screenshot(`team-logo-league-${state}`);
           if (state === "failed") {
+            writeError = { error: "The league image could not be fetched." };
+            await tileDialog.getByRole("button", { name: "Retry" }).click();
+            await page
+              .getByRole("alert")
+              .filter({ hasText: "The league image could not be fetched." })
+              .first()
+              .waitFor();
             await tileDialog.getByRole("button", { name: "Retry" }).click();
             assert.equal(writes.at(-1).action, "team-logo-retry");
             assert.equal(writes.at(-1).teamId, team.id);
@@ -1292,26 +1345,59 @@ try {
       "League",
     );
     assert.equal(await page.locator(".badge").count(), 0);
-    await page.getByText("This server 41 of 150").waitFor();
+    // Columns with nothing in them are left out; the budget shows only near its limit.
+    assert.equal(
+      await page.getByRole("columnheader", { name: "Problem" }).count(),
+      0,
+    );
+    assert.equal(await page.getByText("41 of 150").count(), 0);
+    assert.equal(
+      await page.getByRole("button", { name: "Sync now" }).first().isEnabled(),
+      true,
+    );
+    // The nav shows League only to a manager.
+    assert.equal(
+      (await page.locator(".nav-link", { hasText: "League" }).count()) > 0,
+      true,
+    );
     await screenshot("league");
     await page.getByText("Runs", { exact: true }).click();
+    assert.equal(
+      await page.getByRole("columnheader", { name: "Result" }).count(),
+      0,
+    );
     await screenshot("league-runs");
     // Sync Now shows the cooldown refusal as it is.
     writeError = { error: "Synced at 7:10 AM. Try again after 7:25 AM." };
-    await page.getByRole("button", { name: "Sync Now" }).first().click();
+    await page.getByRole("button", { name: "Sync now" }).first().click();
     await page.getByText("Try again after 7:25 AM.").first().waitFor();
     await screenshot("league-cooldown");
+    // A team on cooldown keeps its label and looks disabled.
+    leagueState = leagueStates.cooling;
+    await page.goto(`${origin}/league?guild=${guildId}`);
+    await page.getByRole("region", { name: "Teams" }).waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: "Sync now" }).first().isDisabled(),
+      true,
+    );
+    assert.equal(
+      await page.getByRole("button", { name: "Sync now" }).last().isEnabled(),
+      true,
+    );
     leagueState = leagueStates.paused;
     await page.goto(`${origin}/league?guild=${guildId}`);
-    await page.getByText("Resumes at 12:00 AM.").waitFor();
-    writeError = { error: "League sync paused for today. Resumes at 12:00 AM" };
-    await page.getByRole("button", { name: "Sync Now" }).first().click();
     await page
       .getByText("League sync paused for today. Resumes at 12:00 AM", {
         exact: true,
       })
-      .first()
       .waitFor();
+    await page
+      .getByText("This server has used 150 of 150 requests today")
+      .waitFor();
+    for (const button of await page
+      .getByRole("button", { name: /^Sync (now|all)$/ })
+      .all())
+      assert.equal(await button.isDisabled(), true);
     await screenshot("league-budget");
     leagueState = leagueStates.failed;
     await page.goto(`${origin}/league?guild=${guildId}`);
@@ -1320,14 +1406,50 @@ try {
     await screenshot("league-failed");
     leagueState = leagueStates.stopped;
     await page.goto(`${origin}/league?guild=${guildId}`);
-    await page.getByText("League site refused Sharpen.").waitFor();
-    await page.getByText("League site disallows game pages.").waitFor();
+    await page
+      .getByText("League site refused Sharpen", { exact: true })
+      .waitFor();
+    await page
+      .getByText("League site disallows game pages", { exact: true })
+      .waitFor();
     await screenshot("league-stopped");
     leagueState = leagueStates.review;
     await page.goto(`${origin}/league?guild=${guildId}`);
     await page.getByRole("region", { name: "Changes to review" }).waitFor();
-    await page.getByText("League 20:30 · Yours 21:00").waitFor();
+    await page.getByText("League: 8:30 PM · Yours: 9:00 PM").waitFor();
+    await page.getByText("League: Postponed · Yours: Scheduled").waitFor();
+    await page.getByText("League: Won 3–2 · Yours: Lost 2–3").waitFor();
+    // Cancel game and Remove from team are destructive.
+    for (const name of ["Cancel game", "Remove from team"])
+      assert.match(
+        (await page.getByRole("button", { name }).getAttribute("class")) ?? "",
+        /button--danger/,
+      );
+    assert.match(
+      (await page
+        .getByRole("button", { name: "Use league" })
+        .first()
+        .getAttribute("class")) ?? "",
+      /button--primary/,
+    );
+    // A time keeps its AM or PM with it.
+    assert.equal(
+      (await page.locator(".league-game").first().textContent()).includes(
+        "\u00a0",
+      ),
+      true,
+    );
     await screenshot("league-review");
+    // Upload: the segmented control is the Type, the file is the File.
+    await page
+      .getByRole("button", { name: "Upload", exact: true })
+      .first()
+      .click();
+    const uploadDialog = page.getByRole("dialog", { name: "Upload" });
+    await uploadDialog.getByRole("group", { name: "Type" }).waitFor();
+    await screenshot("league-upload");
+    await page.keyboard.press("Escape");
+    await uploadDialog.waitFor({ state: "hidden" });
     const leagueBefore = writes.length;
     await page.getByRole("button", { name: "Use league" }).first().click();
     await page.waitForTimeout(150);
@@ -1335,6 +1457,19 @@ try {
       writes.slice(leagueBefore).map((w) => [w.action, w.id, w.decision]),
       [["league-decide", "r1", "apply"]],
     );
+    // An operator who is not a manager has Games and no League.
+    teamsManager = false;
+    await page.goto(`${origin}/games?guild=${guildId}`);
+    await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
+    assert.equal(
+      (await page.locator(".nav-link", { hasText: "Games" }).count()) > 0,
+      true,
+    );
+    assert.equal(
+      await page.locator(".nav-link", { hasText: "League" }).count(),
+      0,
+    );
+    teamsManager = true;
     leagueState = leagueStates.healthy;
     await page.goto(`${origin}/games?guild=${guildId}`);
     await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
@@ -1422,12 +1557,17 @@ try {
       .getByRole("link", { name: /Fog Hawks|\d{1,2}:\d{2}/ })
       .first()
       .waitFor();
+    // A league opponent's stored logo sits beside the title; a game without one shows none.
+    await page.goto(`${origin}/games/g-last?guild=${guildId}`);
+    await page.locator("img[src*='/league-logos/']").waitFor();
+    await screenshot("game-opponent-logo");
     await page.goto(`${origin}/games/g-next?guild=${guildId}`);
     await page
       .getByRole("heading", { name: "Ice Owls vs Fog Hawks", exact: true })
       .waitFor();
     assert.equal(await page.title(), "Ice Owls vs Fog Hawks · Sharpen");
     await page.getByRole("link", { name: "Open in Discord" }).waitFor();
+    assert.equal(await page.locator("img[src*='/league-logos/']").count(), 0);
     await page.getByText("The channel is missing.").waitFor();
     await page.getByText("Post failed", { exact: true }).waitFor();
     await screenshot("game");
@@ -1508,7 +1648,8 @@ try {
     const defaults = page.locator("section.panel", {
       has: page.getByRole("heading", { name: "Message defaults" }),
     });
-    await defaults.getByRole("combobox", { name: "Lines" }).click();
+    await defaults.getByRole("combobox", { name: "Defense pairs" }).waitFor();
+    await defaults.getByRole("combobox", { name: "Forward lines" }).click();
     await page.getByRole("option", { name: "2", exact: true }).click();
     await screenshot("settings-messages");
     await defaults.getByRole("button", { name: "Save", exact: true }).click();
@@ -1521,13 +1662,16 @@ try {
     await connection.waitFor();
     assert.equal(
       await connection
-        .getByRole("button", { name: "Full", exact: true })
+        .getByRole("button", {
+          name: "Schedule, rosters and results",
+          exact: true,
+        })
         .getAttribute("aria-pressed"),
       "true",
     );
     await screenshot("settings-league");
     await connection
-      .getByRole("button", { name: "Schedule", exact: true })
+      .getByRole("button", { name: "Schedule only", exact: true })
       .click();
     await page.waitForFunction(() => true);
     assert.equal(writes.at(-1).action, "league-scope");

@@ -136,7 +136,7 @@ const sentBy = (sql: Sql, game: Game, personId: string, kind: Kind) =>
     )
     .toArray()[0]?.by;
 
-const cardUrl = (core: Core, guildId: string, gameId: string) => {
+export const cardUrl = (core: Core, guildId: string, gameId: string) => {
   const post = core.storage.sql
     .exec<{ channel_id: string; message_id: string }>(
       "SELECT channel_id, message_id FROM posts WHERE id = ? AND message_id IS NOT NULL",

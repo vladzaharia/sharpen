@@ -62,14 +62,14 @@ function syncReply(context: TeamContext, teamId: string): object {
     {
       type: 1,
       components: [
-        { type: 2, style: 5, label: "Open Dashboard", url: webUrl("/league") },
+        { type: 2, style: 5, label: "Open League", url: webUrl("/league") },
       ],
     },
   ];
   return privateMessage(
     richMessage(
       `${textEmoji("sync")} ${teamLogo(team)} ${team.name}`,
-      ["Checking the league for changes."],
+      ["Checking the league for changes"],
       rows,
     ),
   );

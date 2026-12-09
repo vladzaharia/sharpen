@@ -736,3 +736,10 @@ export function uploadFile(
     complete: batch.coverage.complete,
   };
 }
+
+/** When Sync Now opens again for a team after its last run, in ms, or null when it is open. */
+export function syncOpensAt(core: Core, teamId: string, nowMs: number) {
+  const stored = core.storage.kv.get<SyncState>(syncKey(teamId));
+  const opens = stored ? stored.at + SYNC_COOLDOWN * 1000 : 0;
+  return opens > nowMs ? opens : null;
+}

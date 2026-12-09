@@ -2,14 +2,14 @@ import {
   LabelBuilder,
   ModalBuilder,
   StringSelectMenuBuilder,
+  TextDisplayBuilder,
 } from "@discordjs/builders";
-import { REMINDER_LEVELS, type ReminderLevel } from "../copy";
+import { REMINDER_LEVELS, REMINDERS_ALSO, type ReminderLevel } from "../copy";
 import { richMessage } from "../discord-layout";
-import { modalValue } from "../discord-ui";
+import { modalValue, privateMessage } from "../discord-ui";
 import { componentEmoji, textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { TeamContext } from "./discord";
-import { dmRows } from "./dm";
 import { personOf } from "./positions";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -34,6 +34,9 @@ export function remindersModal(submitId: string, current: ReminderLevel) {
     data: new ModalBuilder()
       .setCustomId(submitId)
       .setTitle("Reminders")
+      .addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(REMINDERS_ALSO),
+      )
       .addLabelComponents(
         new LabelBuilder()
           .setLabel("Game reminders")
@@ -75,7 +78,7 @@ export function dmReminders(context: TeamContext) {
   );
 }
 
-/** `tm:dm:<guildId>:-:reminders-submit` saves the level and edits the DM to say what it sends. */
+/** `tm:dm:<guildId>:-:reminders-submit` saves the level and answers privately; the DM it came from stays as it was. */
 export function dmRemindersSubmit(context: TeamContext) {
   const { core, i, actor } = context;
   const level = REMINDER_LEVELS.find(
@@ -89,11 +92,10 @@ export function dmRemindersSubmit(context: TeamContext) {
     level.value,
     actor.id,
   );
-  return {
-    type: 7,
-    data: richMessage(
+  return privateMessage(
+    richMessage(
       "Reminders saved",
-      [`${textEmoji(level.emoji)} ${level.label}`, level.description],
+      [`${textEmoji(level.emoji)} ${level.label} · ${level.description}`],
       [
         {
           type: 1,
@@ -106,8 +108,7 @@ export function dmRemindersSubmit(context: TeamContext) {
             },
           ],
         },
-        ...dmRows(),
       ],
     ),
-  };
+  );
 }

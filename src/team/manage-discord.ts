@@ -3,9 +3,9 @@ import {
   ModalBuilder,
   StringSelectMenuBuilder,
 } from "@discordjs/builders";
-import { ANSWERS_CLOSED, CA_ONLY } from "../copy";
+import { ANSWERS_CLOSED, CA_ONLY, counted } from "../copy";
 import { runMutation } from "../core/ledger";
-import { escapeMarkdown, richMessage } from "../discord-layout";
+import { escapeMarkdown, keepOrder, richMessage } from "../discord-layout";
 import { modalValue, privateMessage, privateReply } from "../discord-ui";
 import { numberEmoji, textEmoji } from "../emojis";
 import { InputError } from "../errors";
@@ -21,11 +21,11 @@ import {
 import {
   type CardGame,
   GAME_SQL,
+  gameName,
   lineupState,
   people,
   teamLogo,
   teamMemberIds,
-  versus,
 } from "./card";
 import type { TeamContext, TeamHandler } from "./discord";
 import { refusalRows } from "./dm";
@@ -50,13 +50,18 @@ const button = (gameId: string, action: string, label: string, style = 2) =>
     custom_id: `tm:game:${gameId}:${action}`,
   }) as const;
 const refuse = (title: string) => privateReply(title, refusalRows(false));
+/** A refusal from inside a game's panel: the way back is the panel. */
+const refuseGame = (title: string, gameId: string) =>
+  privateReply(title, [
+    { type: 1, components: [button(gameId, "manage", "Manage Game")] },
+  ]);
 const update = (message: Message) => ({
   type: 7,
   data: privateMessage(message).data,
 });
 
 type Tab = "answers" | "game";
-type Name = { label: string; mark: string };
+type Name = { label: string; mark: string; account: boolean };
 
 type Allowed =
   | { game: CardGame; seat: NonNullable<ReturnType<typeof standing>> }
@@ -89,6 +94,7 @@ function names(sql: Sql, ids: string[]) {
     const person = named.get(id);
     const account = accounts.has(id);
     result.set(id, {
+      account,
       label: person?.name ?? "Player",
       mark: [
         person?.number ? numberEmoji(person.number) : "",
@@ -105,10 +111,10 @@ function names(sql: Sql, ids: string[]) {
 
 const ago = (seconds: number) =>
   seconds < 3600
-    ? `${Math.max(1, Math.floor(seconds / 60))} min`
-    : `${Math.floor(seconds / 3600)} h`;
+    ? counted(Math.max(1, Math.floor(seconds / 60)), "minute")
+    : counted(Math.floor(seconds / 3600), "hour");
 
-const header = (core: TeamContext["core"], game: CardGame) => {
+const header = (core: TeamContext["core"], game: CardGame, open = true) => {
   const sql = core.storage.sql;
   const rows = answersFor(sql, game.id);
   const counts = answerCounts(sql, game.id);
@@ -119,25 +125,41 @@ const header = (core: TeamContext["core"], game: CardGame) => {
     rows.filter((row) => row.status === "in"),
   );
   return {
-    title: `${teamLogo(game)} ${escapeMarkdown(versus(game))} · <t:${game.starts_at}:f>`,
+    title: `${teamLogo(game)} ${gameName(game)} · <t:${game.starts_at}:f>`,
     status: [
-      `${textEmoji("answer_in")} In ${counts.in}`,
+      counts.in ? `${textEmoji("answer_in")} In ${counts.in}` : "",
       state.text,
-      `${textEmoji("answer_none")} No reply ${silent}`,
-    ].join(" · "),
+      silent ? `${textEmoji("answer_none")} No reply ${silent}` : "",
+      open ? "" : `${textEmoji("denied")} ${ANSWERS_CLOSED}`,
+    ]
+      .filter(Boolean)
+      .join(" · "),
   };
 };
 
+/** The tabs in a fixed order; the open one is primary. */
 const tabs = (gameId: string, active: Tab): MessageRows[number] => ({
   type: 1,
   components: [
-    // Fixed order; the layout moves primary buttons first, so the open tab is disabled instead.
-    { ...button(gameId, "answers", "Answers"), disabled: active === "answers" },
-    { ...button(gameId, "game", "Game"), disabled: active === "game" },
+    button(gameId, "answers", "Answers", active === "answers" ? 1 : 2),
+    button(gameId, "game", "Game", active === "game" ? 1 : 2),
   ],
 });
 
-type Panel = { notice?: string; answeringFor?: string };
+const nowSeconds = () => Math.floor(Date.now() / 1000);
+
+type Panel = { notice?: string };
+
+const isOpen = (game: CardGame, now: number) =>
+  game.status === "scheduled" && now < game.starts_at;
+
+/** The players a nudge can reach: not the Captain or Alternate who is sending it. */
+const reachableFor = (context: TeamContext, game: CardGame) => {
+  const self = standing(context, context.actor)?.personId;
+  return nudgeable(context.core.storage.sql, game.id, game.team_id)
+    .filter((id) => id !== self)
+    .slice(0, MAX_OPTIONS);
+};
 
 /** The Answers tab: who has answered what, the nudge, and Answer for. */
 function answersTab(
@@ -148,7 +170,8 @@ function answersTab(
 ) {
   const { core, actor } = context;
   const sql = core.storage.sql;
-  const { title, status } = header(core, game);
+  const open = isOpen(game, now);
+  const { title, status } = header(core, game, open);
   const rows = answersFor(sql, game.id);
   const members = teamMemberIds(sql, game.team_id);
   const everyone = [...new Set([...members, ...rows.map((r) => r.person_id)])];
@@ -171,18 +194,18 @@ function answersTab(
   if (!rows.length && !silent.length) lines.push("No answers yet");
 
   const out: MessageRows = [tabs(game.id, "answers")];
-  const open = game.status === "scheduled" && now < game.starts_at;
-  const reachable = nudgeable(sql, game.id, game.team_id);
+  const reachable = reachableFor(context, game);
   const last = lastNudges(sql, game.id);
   const ready = (id: string) => !last.has(id);
+  const waiting = [...silent, ...withStatus("maybe")];
   if (open && reachable.length) {
     const stored = core.storage.kv.get<string[]>(
       `tm-pick:${game.id}:${actor.id}`,
     );
-    const options = reachable.slice(0, MAX_OPTIONS);
-    const chosen = options.filter((id) =>
+    const chosen = reachable.filter((id) =>
       stored ? stored.includes(id) && ready(id) : ready(id),
     );
+    if (!reachable.some(ready)) lines.push("Already nudged");
     out.push({
       type: 1,
       components: [
@@ -191,8 +214,8 @@ function answersTab(
           custom_id: `tm:game:${game.id}:nudge`,
           placeholder: "Nudge",
           min_values: 0,
-          max_values: options.length,
-          options: options.map((id) => {
+          max_values: reachable.length,
+          options: reachable.map((id) => {
             const at = last.get(id);
             const answered = rows.find((r) => r.person_id === id);
             return {
@@ -219,8 +242,14 @@ function answersTab(
         },
       ],
     });
-  } else if (open && !silent.length && !withStatus("maybe").length)
-    lines.push("Everyone answered");
+  } else if (open && !waiting.length) lines.push("Everyone answered");
+  else if (open) {
+    const none = waiting.filter((id) => label.get(id)?.account === false);
+    if (none.length)
+      lines.push(
+        `${counted(none.length, "player")} ${none.length === 1 ? "has" : "have"} no Discord`,
+      );
+  }
   if (open) {
     const pickable = members
       .filter((id) => standingOnTeam(context, game, id))
@@ -250,7 +279,7 @@ function answersTab(
         ],
       });
   }
-  return richMessage(title, lines, out, [], GREY);
+  return richMessage(title, lines, keepOrder(out), [], GREY);
 }
 
 const standingOnTeam = (context: TeamContext, game: CardGame, id: string) =>
@@ -273,7 +302,7 @@ function answerForPanel(
   personId: string,
 ) {
   const sql = context.core.storage.sql;
-  const { title } = header(context.core, game);
+  const { title } = header(context.core, game, isOpen(game, nowSeconds()));
   const who = names(sql, [personId]).get(personId);
   const current = answersFor(sql, game.id).find(
     (r) => r.person_id === personId,
@@ -284,14 +313,14 @@ function answerForPanel(
   const lines = [`${who?.mark ?? "Player"} · ${current ? word : "No reply"}`];
   const choose = (action: Answer, text: string) => ({
     type: 2 as const,
-    style: 2 as const,
+    style: current?.status === action ? (1 as const) : (2 as const),
     label: text,
     custom_id: customId(`tm:game:${game.id}:${action}:${personId}`),
   });
   return richMessage(
     title,
     lines,
-    [
+    keepOrder([
       {
         type: 1,
         components: [
@@ -301,7 +330,7 @@ function answerForPanel(
           button(game.id, "back", "Back"),
         ],
       },
-    ],
+    ]),
     [],
     GREY,
   );
@@ -324,7 +353,11 @@ const syncable = (core: TeamContext["core"], teamId: string) =>
 /** The Game tab: the team's game settings in words, and the way to change them. */
 function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
   const sql = context.core.storage.sql;
-  const { title, status } = header(context.core, game);
+  const { title, status } = header(
+    context.core,
+    game,
+    isOpen(game, nowSeconds()),
+  );
   const settings = gameSettings(sql, game.team_id);
   const lines = [status];
   if (panel.notice) lines.push(panel.notice);
@@ -336,7 +369,7 @@ function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
   return richMessage(
     title,
     lines,
-    [
+    keepOrder([
       tabs(game.id, "game"),
       {
         type: 1,
@@ -347,13 +380,11 @@ function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
           button(game.id, "settings", "Team Settings"),
         ],
       },
-    ],
+    ]),
     [],
     GREY,
   );
 }
-
-const nowSeconds = () => Math.floor(Date.now() / 1000);
 
 const tabHandler =
   (tab: Tab): TeamHandler =>
@@ -391,6 +422,7 @@ export const answerForHandler =
       if ("error" in checked) return checked.error;
       const { game, seat } = checked;
       const now = nowSeconds();
+      let notice = "";
       try {
         const result = answer(sql, seat.who, now, {
           gameId: game.id,
@@ -419,11 +451,16 @@ export const answerForHandler =
             cardPostId(game.id),
           );
         }
+        const who = target.arg
+          ? (names(sql, [target.arg]).get(target.arg)?.mark ?? "Player")
+          : "Player";
+        const word = { in: "In", maybe: "Maybe", out: "Out" }[status];
+        notice = `${who} ${result.changed ? "marked" : "is already"} ${word}`;
       } catch (error) {
         if (!(error instanceof InputError)) throw error;
-        return refuse(error.message);
+        return refuseGame(error.message, game.id);
       }
-      return update(answersTab(context, game, now));
+      return update(answersTab(context, game, now, { notice }));
     });
   };
 
@@ -434,12 +471,7 @@ const pickNudges: TeamHandler = (context) => {
     const checked = allowed(context, target.subject);
     if ("error" in checked) return checked.error;
     const values = (i.data as { values?: string[] } | undefined)?.values ?? [];
-    const reachable = new Set(
-      nudgeable(core.storage.sql, checked.game.id, checked.game.team_id).slice(
-        0,
-        MAX_OPTIONS,
-      ),
-    );
+    const reachable = new Set(reachableFor(context, checked.game));
     core.storage.kv.put(
       `tm-pick:${checked.game.id}:${actor.id}`,
       values.filter((id) => reachable.has(id)),
@@ -459,14 +491,13 @@ const sendNudge: TeamHandler = (context) => {
     if ("error" in checked) return checked.error;
     const { game, seat } = checked;
     const now = nowSeconds();
-    if (!(game.status === "scheduled" && now < game.starts_at))
-      return refuse(ANSWERS_CLOSED);
+    if (!isOpen(game, now)) return refuseGame(ANSWERS_CLOSED, game.id);
     const key = `tm-pick:${game.id}:${actor.id}`;
     const stored = core.storage.kv.get<string[]>(key);
     const last = lastNudges(sql, game.id);
-    const picked = nudgeable(sql, game.id, game.team_id)
-      .slice(0, MAX_OPTIONS)
-      .filter((id) => !last.has(id) && (!stored || stored.includes(id)));
+    const picked = reachableFor(context, game).filter(
+      (id) => !last.has(id) && (!stored || stored.includes(id)),
+    );
     const result = queueNudge(core, game.id, seat.personId, picked, now);
     core.storage.kv.delete(key);
     const held = result.at > now;
@@ -476,7 +507,10 @@ const sendNudge: TeamHandler = (context) => {
           result.quiet
             ? "Not sent. Quiet hours, and the game is too close to wait"
             : !result.queued
-              ? "Nobody to nudge"
+              ? last.size &&
+                !reachableFor(context, game).some((id) => !last.has(id))
+                ? "Already nudged"
+                : "Nobody to nudge"
               : held
                 ? `${plural(result.queued, "nudge")} held until <t:${result.at}:t>`
                 : `Nudged ${plural(result.queued, "player")}`
@@ -518,19 +552,15 @@ function settingsModal(sql: Sql, game: CardGame) {
         select(
           "open_days",
           "Who's in",
-          [7, 6, 5, 3].map((n) => [
-            String(n),
-            `${n} days before`,
-            `The Who's in card opens ${n} days before the game`,
-          ]),
+          [7, 6, 5, 3].map((n) => [String(n), `${n} days before`]),
           String(settings.open_days),
         ),
         select(
           "nudge",
           "Nudge",
           [
-            ["1", "On", "Players with no reply get a nudge"],
-            ["0", "Off", "No nudge for players with no reply"],
+            ["1", "On"],
+            ["0", "Off"],
           ],
           settings.nudge ? "1" : "0",
         ),
@@ -604,7 +634,7 @@ const saveSettings: TeamHandler = (context) => {
       }
     } catch (error) {
       if (!(error instanceof InputError)) throw error;
-      return refuse(error.message);
+      return refuseGame(error.message, game.id);
     }
     return update(gameTab(context, game));
   });

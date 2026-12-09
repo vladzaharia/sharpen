@@ -63,13 +63,14 @@ export const REMINDER_LEVELS = [
     label: "All",
     emoji: "reminder",
     description:
-      "Nudge if you haven't answered or said Maybe, game-day DM, sharpening offers, essentials",
+      "Nudge if no answer or Maybe, game-day DM, offers, game changes, lineup, sub and suspension notices",
   },
   {
     value: "gameday",
     label: "Game day only",
     emoji: "game_day",
-    description: "Game-day DM, sharpening offers, essentials. No nudge.",
+    description:
+      "Game-day DM, offers, game changes, lineup, sub and suspension notices. No nudge",
   },
   {
     value: "essentials",
@@ -79,4 +80,11 @@ export const REMINDER_LEVELS = [
       "Moved or cancelled games, your lineup spot, sub and suspension notices",
   },
 ] as const;
+/** Said above the levels: what does not fit in an option description. */
+export const REMINDERS_ALSO =
+  "Answers a Captain sets for you come with All and Game day only";
 export type ReminderLevel = (typeof REMINDER_LEVELS)[number]["value"];
+
+/** The lineup shapes, one name on every surface. */
+export const FORWARD_LINES = "Forward lines";
+export const DEFENSE_PAIRS = "Defense pairs";

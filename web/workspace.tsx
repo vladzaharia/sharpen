@@ -670,7 +670,8 @@ function DashboardShell({
   // Games appear only while Teams is on: the server refuses the read otherwise.
   const teamsOn = useQuery({
     queryKey: [...workspaceKey(guild), "team-overview"],
-    queryFn: ({ signal }) => get("/api/team/overview", { guild, signal }),
+    queryFn: ({ signal }) =>
+      get<{ manager: boolean }>("/api/team/overview", { guild, signal }),
     enabled: operator,
     retry: false,
   });
@@ -678,7 +679,12 @@ function DashboardShell({
     server?.scheduler
       ? [[sessions]]
       : teamsOn.isSuccess
-        ? [groups[0], groups[1], [games, league], groups[2]]
+        ? [
+            groups[0],
+            groups[1],
+            teamsOn.data.manager ? [games, league] : [games],
+            groups[2],
+          ]
         : groups;
   const queryClient = useQueryClient();
   const search = useSearch({ strict: false });

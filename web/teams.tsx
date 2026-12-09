@@ -45,6 +45,7 @@ import {
   Form,
   formData,
   IconButton,
+  InFlight,
   Modal,
   Notice,
   Options,
@@ -71,8 +72,7 @@ const LEAGUE_BADGE: Partial<
 > = {
   "no-link": { label: "No link", tone: "neutral" },
   "no-image": { label: "No image", tone: "neutral" },
-  pending: { label: "Pending", tone: "neutral" },
-  "upload-only": { label: "Upload only", tone: "neutral" },
+  "upload-only": { label: "League has no logo", tone: "neutral" },
   failed: { label: "Failed", tone: "error" },
   "no-emoji": { label: "Not in Discord", tone: "warning" },
 };
@@ -809,6 +809,7 @@ function TeamEditor({
                     onChange={() => void choose("league")}
                   />
                   League
+                  {leagueState === "pending" && <InFlight>Fetching</InFlight>}
                   {leagueBadge && (
                     <Badge tone={leagueBadge.tone}>{leagueBadge.label}</Badge>
                   )}
@@ -827,7 +828,14 @@ function TeamEditor({
                           action: "team-logo-retry",
                           teamId: team.id,
                         })
-                        .catch(() => {})
+                        .catch((error: unknown) =>
+                          toast(
+                            error instanceof Error
+                              ? error.message
+                              : "Couldn’t do that. Try again.",
+                            "error",
+                          ),
+                        )
                     }
                   >
                     Retry

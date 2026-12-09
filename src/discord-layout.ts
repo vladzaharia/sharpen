@@ -166,6 +166,7 @@ const teamAction =
 const LINK_EMOJI: Record<string, EmojiName> = {
   "league profile": "league",
   "game sheet": "league",
+  "open league": "league",
   "all rules": "rules",
 };
 export const linkEmoji = (label: string): EmojiName | undefined =>
@@ -224,6 +225,13 @@ export function actionEmoji(customId: string): EmojiName | undefined {
   return typeof emoji === "function" ? emoji(rest) : emoji;
 }
 
+// A message whose rows must stay in the order they were written (tabs first, a button under its select, a fixed answer order).
+const KEEP_ORDER = new WeakSet<object>();
+export const keepOrder = (rows: MessageRows): MessageRows => {
+  KEEP_ORDER.add(rows);
+  return rows;
+};
+
 type Button = Extract<MessageRows[number]["components"][number], { type: 2 }>;
 const navigation =
   /^(?:View |Browse |Manage |My |History$|Previous$|Next$|Go back$|Back$|Common$|Other |Overview$|By |Access$|Ranks$|Booking$|Announcements$|Ring defaults$|Equipment pool$|Teams$|Statistics$|Hollow requests$)/i;
@@ -232,12 +240,14 @@ const destructive =
   /^(?:Cancel session|Cancel reservation|Confirm cancellation|Confirm new ring)$/i;
 
 export function messageRows(rows: MessageRows): MessageRows {
+  const keep = KEEP_ORDER.has(rows);
+  const ordered: MessageRows = [];
   const selectors: MessageRows = [];
   const internal: MessageRows = [];
   const links: Button[] = [];
   for (const row of rows) {
     if (!row.components.every((c) => c.type === 2)) {
-      selectors.push(row);
+      (keep ? ordered : selectors).push(row);
       continue;
     }
     const buttons: Button[] = [];
@@ -275,16 +285,19 @@ export function messageRows(rows: MessageRows): MessageRows {
       else buttons.push(button);
     }
     if (buttons.length)
-      internal.push({
+      (keep ? ordered : internal).push({
         type: 1,
-        components: buttons.toSorted(
-          (a, b) => Number(b.style === 1) - Number(a.style === 1),
-        ),
+        components: keep
+          ? buttons
+          : buttons.toSorted(
+              (a, b) => Number(b.style === 1) - Number(a.style === 1),
+            ),
       });
   }
   const primary = (row: MessageRows[number]) =>
     row.components.some((c) => c.type === 2 && c.style === 1);
   const result = [
+    ...ordered,
     ...selectors,
     ...internal.toSorted((a, b) => Number(primary(b)) - Number(primary(a))),
   ];

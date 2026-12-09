@@ -48,9 +48,15 @@ export type CardGame = {
   opponent_ref?: string | null;
 };
 
-/** The opponent's logo from the image store, once it is stored; nothing otherwise (the card never fetches). */
-function opponentImage(core: Core, game: CardGame): MessageImage[] {
-  if (!game.provider || !game.opponent_ref) return [];
+/** The path of the opponent's logo in the image store, once it is stored; null otherwise (the card never fetches). */
+export function opponentLogoPath(
+  core: Core,
+  game: Pick<
+    CardGame,
+    "provider" | "league_ref" | "season_ref" | "opponent_ref"
+  >,
+): string | null {
+  if (!game.provider || !game.opponent_ref) return null;
   const row = core.storage.sql
     .exec<{ logo_hash: string | null }>(
       "SELECT logo_hash FROM league_teams WHERE provider = ? AND league_ref = ? AND season_ref = ? AND league_team_ref = ?",
@@ -60,19 +66,17 @@ function opponentImage(core: Core, game: CardGame): MessageImage[] {
       game.opponent_ref,
     )
     .toArray()[0];
-  if (!row?.logo_hash) return [];
+  if (!row?.logo_hash) return null;
   const mime = core.storage.kv.get<string>(`league-logo-mime:${row.logo_hash}`);
   const extension = mime ? IMAGE_EXTENSION[mime as ImageMime] : undefined;
-  if (!extension) return [];
-  return [
-    {
-      url: webUrl(
-        `/league-logos/${game.provider}/${row.logo_hash}.${extension}`,
-        "",
-      ),
-      description: game.opponent,
-    },
-  ];
+  if (!extension) return null;
+  return `/league-logos/${game.provider}/${row.logo_hash}.${extension}`;
+}
+
+/** The opponent's logo as a card image; nothing until it is stored. */
+function opponentImage(core: Core, game: CardGame): MessageImage[] {
+  const path = opponentLogoPath(core, game);
+  return path ? [{ url: webUrl(path, ""), description: game.opponent }] : [];
 }
 
 export const GAME_SQL =

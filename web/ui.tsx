@@ -190,6 +190,15 @@ export function Pending() {
   );
 }
 
+/** An in-flight process: it turns while work is under way and holds still for reduced motion. */
+export function InFlight({ children }: { children: ReactNode }) {
+  return (
+    <span className="in-flight" role="status">
+      <RotateCw size={14} aria-hidden /> {children}
+    </span>
+  );
+}
+
 export function Failure({
   error,
   retry,

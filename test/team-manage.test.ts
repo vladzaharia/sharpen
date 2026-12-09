@@ -170,9 +170,9 @@ describe("Manage Game access", () => {
     expect(body).toContain("No reply");
     expect(body).toContain("(no Discord)");
     expect(body).toContain(`tm:game:${id}:answers`);
-    expect(text(await send(click(`tm:game:${id}:manage`, player)))).toContain(
-      "Captains and Alternates only",
-    );
+    const refused = text(await send(click(`tm:game:${id}:manage`, player)));
+    expect(refused).toContain("Captains and Alternates only");
+    expect(refused).toContain("Open Profile");
     expect(text(await send(click(`tm:game:${id}:game`, player)))).toContain(
       "Captains and Alternates only",
     );
@@ -228,9 +228,10 @@ describe("answer for", () => {
         started,
       ),
     );
-    expect(text(await send(click(`tm:game:${started}:in:pl`)))).toContain(
-      "Answers closed",
-    );
+    const closed = text(await send(click(`tm:game:${started}:in:pl`)));
+    expect(closed).toContain("Answers closed");
+    expect(closed).toContain(`tm:game:${started}:manage`);
+    expect(closed).not.toContain("profile:activity");
     expect(await answerRows()).toEqual([]);
   });
 
@@ -257,23 +258,20 @@ describe("Nudge Now", () => {
     await seed();
     const id = await game();
     const sent = text(await send(click(`tm:game:${id}:nudge-send`)));
-    expect(sent).toContain("Nudged 2 players");
-    expect(await nudges()).toEqual([
-      { person_id: "cap", by: "cap" },
-      { person_id: "pl", by: "cap" },
-    ]);
+    expect(sent).toContain("Nudged 1 player");
+    expect(await nudges()).toEqual([{ person_id: "pl", by: "cap" }]);
     expect(text(await send(click(`tm:game:${id}:nudge-send`)))).toContain(
-      "Nobody to nudge",
+      "Already nudged",
     );
-    expect(await nudges()).toHaveLength(2);
+    expect(await nudges()).toHaveLength(1);
     // The cooldown is stored, and a player is nudged once per start time: 13 hours on, still nobody.
     await inServer((sql) =>
       sql.exec("UPDATE nudges SET at = at - ?", 13 * 3600),
     );
     expect(text(await send(click(`tm:game:${id}:nudge-send`)))).toContain(
-      "Nobody to nudge",
+      "Already nudged",
     );
-    expect(await nudges()).toHaveLength(2);
+    expect(await nudges()).toHaveLength(1);
   });
 
   it("a game-day DM does not start the nudge cooldown", async () => {
@@ -287,7 +285,7 @@ describe("Nudge Now", () => {
       ),
     );
     const sent = text(await send(click(`tm:game:${id}:nudge-send`)));
-    expect(sent).toContain("Nudged 2 players");
+    expect(sent).toContain("Nudged 1 player");
   });
 
   it("keeps the tabs in one order whichever is active", async () => {
@@ -305,6 +303,34 @@ describe("Nudge Now", () => {
       "answers",
       "game",
     ]);
+  });
+
+  it("lays the Answers tab out as tabs, Nudge, Send Nudge, Answer for, with the open tab primary", async () => {
+    await seed();
+    const id = await game();
+    const body = text(await send(click(`tm:game:${id}:answers`)));
+    const at = (needle: string) => body.indexOf(needle);
+    expect(at(`tm:game:${id}:answers`)).toBeLessThan(
+      at(`tm:game:${id}:nudge"`),
+    );
+    expect(at(`tm:game:${id}:nudge"`)).toBeLessThan(at(`:nudge-send`));
+    expect(at(`:nudge-send`)).toBeLessThan(at(`tm:game:${id}:for`));
+    expect(body).toMatch(/"style":1,"label":"Answers"/);
+    expect(body).not.toContain('"disabled":true,"style":1');
+    const game_ = text(await send(click(`tm:game:${id}:game`)));
+    expect(game_).toMatch(/"style":2,"label":"Answers"/);
+    expect(game_).toMatch(/"style":1,"label":"Game"/);
+  });
+
+  it("does not offer the Captain who is sending", async () => {
+    await seed();
+    const id = await game();
+    const body = text(await send(click(`tm:game:${id}:answers`)));
+    const select = body
+      .slice(body.indexOf(`tm:game:${id}:nudge"`))
+      .split(`:for"`)[0];
+    expect(select).not.toContain('"value":"cap"');
+    expect(select).toContain('"value":"pl"');
   });
 
   it("nudges only the people picked, and not players who answered", async () => {
@@ -346,7 +372,7 @@ describe("Nudge Now", () => {
     const first = click(`tm:game:${id}:nudge-send`);
     const one = text(await send(first));
     expect(text(await send(first))).toBe(one);
-    expect(await nudges()).toHaveLength(2);
+    expect(await nudges()).toHaveLength(1);
   });
 });
 
@@ -407,9 +433,9 @@ describe("Nudge Now in quiet hours", () => {
     at("2030-01-02T07:30:00Z"); // 23:30 in Los Angeles
     const id = await game(Date.parse("2030-01-02T20:00:00Z") / 1000);
     const sent = text(await send(click(`tm:game:${id}:nudge-send`)));
-    expect(sent).toContain("2 nudges held until <t:1893600000:t>");
-    expect(sent).not.toContain("Nudged 2 players");
-    expect(await nudges()).toHaveLength(2);
+    expect(sent).toContain("1 nudge held until <t:1893600000:t>");
+    expect(sent).not.toContain("Nudged 1 player");
+    expect(await nudges()).toHaveLength(1);
   });
 
   it("sends nothing when the game is too close to wait, and says so", async () => {

@@ -28,10 +28,10 @@ export function dayLabel(seconds: number, timeZone = DEFAULT_TIMEZONE) {
   return `${DAYS[zoned.dayOfWeek - 1]} ${MONTHS[zoned.month - 1]?.slice(0, 3)} ${zoned.day}`;
 }
 
-/** "7:15 PM": the game's own wall clock, hours unpadded. */
+/** "7:15 PM": the game's own wall clock, hours unpadded; a non-breaking space keeps AM and PM with the time. */
 export function clock(seconds: number, timeZone = DEFAULT_TIMEZONE) {
   const zoned = at(seconds, timeZone);
-  return `${zoned.hour % 12 || 12}:${String(zoned.minute).padStart(2, "0")} ${
+  return `${zoned.hour % 12 || 12}:${String(zoned.minute).padStart(2, "0")}\u00a0${
     zoned.hour < 12 ? "AM" : "PM"
   }`;
 }

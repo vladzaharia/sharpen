@@ -55,7 +55,7 @@ import {
 } from "./core/offers";
 import { TeamLogos } from "./core/team-logos";
 import { DiscordError, discordRequest } from "./discord";
-import { escapeMarkdown, withWebOrigin } from "./discord-layout";
+import { escapeMarkdown, webUrl, withWebOrigin } from "./discord-layout";
 import {
   historyMessage,
   profileMessage,
@@ -151,6 +151,7 @@ import {
   validateSettings,
 } from "./settings";
 import { sharpeningModule } from "./sharpening/module";
+import { opponentLogoPath } from "./team/card";
 import {
   applyDisciplineAction,
   disciplineView,
@@ -287,22 +288,38 @@ export function errorControls(customId = ""): MessageRows {
     /^sharpen:(?:view|reserve|change|book|cancel|manage|close|confirm-close|complete|finish):([a-zA-Z0-9-]{1,40})/.exec(
       customId,
     )?.[1];
+  // A refusal from Manage Game's own controls leads back to Manage Game.
+  const game =
+    /^tm:game:([0-9a-z._-]{1,40}):(?:sync|manage|answers|game|back|for|nudge|nudge-send|settings|settings-submit|(?:in|maybe|out):[0-9a-z._-]+)$/.exec(
+      customId,
+    )?.[1];
   const components = session
     ? [button("View session", `sharpen:view:${session}`)]
-    : /^(?:profile|teams|tm):/.test(customId)
-      ? [button("My profile", "profile:view")]
-      : /^hollows:/.test(customId)
-        ? [button("Hollows", "hollows:list")]
-        : /^sharpen:settings/.test(customId)
-          ? [button("Settings", "sharpen:settings:access")]
-          : /^sharpen:stats/.test(customId)
-            ? [button("Stats", "sharpen:stats:overview")]
-            : /^sharpen:equipment/.test(customId)
-              ? [button("Equipment pool", "sharpen:equipment")]
-              : [
-                  button("View sessions", "sharpen:upcoming"),
-                  button("Hollows", "hollows:list"),
-                ];
+    : /^tm:alert:/.test(customId)
+      ? [
+          {
+            type: 2 as const,
+            style: 5 as const,
+            label: "Open League",
+            url: webUrl("/league"),
+          },
+        ]
+      : game
+        ? [button("Manage Game", `tm:game:${game}:manage`)]
+        : /^(?:profile|teams|tm):/.test(customId)
+          ? [button("My profile", "profile:view")]
+          : /^hollows:/.test(customId)
+            ? [button("Hollows", "hollows:list")]
+            : /^sharpen:settings/.test(customId)
+              ? [button("Settings", "sharpen:settings:access")]
+              : /^sharpen:stats/.test(customId)
+                ? [button("Stats", "sharpen:stats:overview")]
+                : /^sharpen:equipment/.test(customId)
+                  ? [button("Equipment pool", "sharpen:equipment")]
+                  : [
+                      button("View sessions", "sharpen:upcoming"),
+                      button("Hollows", "hollows:list"),
+                    ];
   return [{ type: 1, components }];
 }
 // The channel an interaction will post in, when it names one.
@@ -770,12 +787,13 @@ export class Workshop extends DurableObject<Env> {
     );
   }
   async teamGame(actor: Actor, id: string) {
-    return readGame(
+    const game = readGame(
       this.ctx.storage.sql,
       this.teamGamesWho(actor),
       id,
       this.settings(),
     );
+    return { ...game, opponentLogo: opponentLogoPath(this.leagueCore(), game) };
   }
   /** One team's suspensions; null for a team that is missing and for anyone but its C/A and managers (design 18.12). */
   async teamDiscipline(actor: Actor, teamId: string) {
