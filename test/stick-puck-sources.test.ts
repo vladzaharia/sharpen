@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { excludedTitle } from "../src/stick-puck/exclude";
 import { PACKS, packOf, SEATTLE } from "../src/stick-puck/packs";
 import {
   addDays,
@@ -65,4 +66,20 @@ describe("Seattle pack", () => {
       "a:5:Rink 1",
     );
   });
+});
+
+describe("excludedTitle", () => {
+  it.each([
+    "🥅 YOUTH Stick & Puck (13 & Under, Parents Welcome)",
+    "LTP Family Stick & Puck (14 and under)",
+    "Stick & Puck (Female only)",
+    "SJHA STICK & PUCK",
+  ])("excludes %s", (title) => expect(excludedTitle(title)).toBe(true));
+  it.each([
+    "Stick & Puck",
+    "Beginner Stick & Puck",
+    "🥅 Stick & Puck (LR 1 & 3) (HALF-ICE 6am-7am)",
+    "December 9 - Stick N Puck",
+    "Kraken Day Stick & Puck",
+  ])("keeps %s", (title) => expect(excludedTitle(title)).toBe(false));
 });
