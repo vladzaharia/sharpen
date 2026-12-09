@@ -73,7 +73,7 @@ const withKind = (kind: string | undefined, gameId: string) =>
   kind ? `${kind}:${gameId}` : gameId;
 
 /** In, Maybe, Out and Note in that order; the player's current answer is the primary button. */
-function answerButtons(
+export function answerButtons(
   guildId: string,
   gameId: string,
   current: Answer | undefined,

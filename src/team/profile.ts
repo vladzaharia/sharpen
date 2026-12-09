@@ -2,6 +2,7 @@ import { POSITION_NAMES, RANK_WORDS } from "../copy";
 import type { Core, ProfileSection } from "../core/module";
 import { positionEmoji, textEmoji } from "../emojis";
 import { teamMemberIds } from "./card";
+import { linkSection } from "./players-card";
 import { type Ranking, rankedPositions, readRanking } from "./positions";
 
 /** The words and glyphs of a ranking: "Center 1st · Wing 2nd"; a green board for a first choice, white for lower. */
@@ -50,10 +51,12 @@ export function teamProfileSection(
 ): ProfileSection {
   const sql = core.storage.sql;
   const blocked = dmBlocked(sql, personId);
+  const link = linkSection(core, personId);
   return {
     lines: [
       positionsLine(readRanking(sql, personId)?.ranking ?? null),
       ...(blocked ? [`${textEmoji("dm_blocked")} DMs blocked`] : []),
+      ...link.lines,
     ],
     buttons: [
       positionsButton(),
@@ -77,6 +80,7 @@ export function teamProfileSection(
             },
           ]
         : []),
+      ...link.buttons,
     ],
   };
 }

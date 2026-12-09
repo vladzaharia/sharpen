@@ -2650,6 +2650,12 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .member-links {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-inline-size: 0;
+  }
   .utility.member-header .utility-context {
     display: flex;
     min-inline-size: 0;
@@ -2724,6 +2730,17 @@
     }
     .utility.member-header {
       padding-inline: 0.8rem;
+    }
+    .app-shell:not(.app-shell--bare)
+      .utility.member-header
+      :is(.utility-context, .member-links, .utility-signout) {
+      display: none;
+    }
+    .utility.member-header .menu-trigger {
+      display: inline-flex;
+    }
+    .menu-links .member-apps {
+      inline-size: 100%;
     }
   }
   @media (max-width: 600px) {
@@ -3356,6 +3373,64 @@
   @media (max-width: 460px) {
     .form-grid--two {
       grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}
+
+/* players: selection, row picks */
+@layer features {
+  .player-filters {
+    grid-template-columns: minmax(9rem, 1fr) minmax(9rem, 1fr) minmax(
+        10rem,
+        1.4fr
+      );
+  }
+  .selection-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space);
+    border-block-end: 1px solid var(--line);
+  }
+  .selection-bar > strong {
+    margin-inline-end: auto;
+  }
+  .row-select {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-inline-size: 0;
+  }
+  .row-select > input {
+    inline-size: 1.1rem;
+    block-size: 1.1rem;
+    flex: none;
+    cursor: pointer;
+  }
+  .row-select-gap {
+    inline-size: 1.1rem;
+    flex: none;
+  }
+  .row-select > .link-value,
+  .player-league .link-value {
+    flex-wrap: nowrap;
+  }
+  .player-pick {
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: 0.5rem;
+  }
+  .player-pick > .actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+  .table-more {
+    justify-content: center;
+    padding: var(--space-sm);
+  }
+  @media (max-width: 760px) {
+    .player-filters {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
 }

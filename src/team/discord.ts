@@ -19,6 +19,14 @@ import {
 import { alertSync } from "./league/discord";
 import { ANSWER_FOR, MANAGE_HANDLERS } from "./manage-discord";
 import { noThanks } from "./offer-discord";
+import {
+  dmClaim,
+  dmNotMe,
+  meAskAccess,
+  meClaim,
+  meLink,
+  meNotMe,
+} from "./players-discord";
 import { personOf } from "./positions";
 import {
   dmRanks,
@@ -95,6 +103,10 @@ export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "reminders-submit": dmRemindersSubmit,
   "ranks-submit": meRanksSubmit,
   team: pickTeam,
+  claim: meClaim,
+  "not-me": meNotMe,
+  link: meLink,
+  "ask-access": meAskAccess,
 };
 /** Direct-message handlers, by the action at the end of `tm:dm:<guildId>:<subject>:<action>`. */
 export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
@@ -102,6 +114,8 @@ export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "no-thanks": noThanks,
   ranks: dmRanks,
   "ranks-submit": dmRanksSubmit,
+  claim: dmClaim,
+  "not-me": dmNotMe,
   reminders: dmReminders,
   "reminders-submit": dmRemindersSubmit,
 };

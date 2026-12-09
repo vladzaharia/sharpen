@@ -65,8 +65,8 @@ export function zoneLabel(timeZone: string, date?: string) {
 }
 
 /** "1 game", "2 games". */
-export const plural = (count: number, one: string) =>
-  `${count} ${one}${count === 1 ? "" : "s"}`;
+export const plural = (count: number, one: string, many = `${one}s`) =>
+  `${count} ${count === 1 ? one : many}`;
 
 /** "13:30" -> "1:30": the wall time a person typed, hours unpadded. */
 const wall = (time: string) => {

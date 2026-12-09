@@ -24,6 +24,12 @@ const fixture = JSON.parse(
   ),
 );
 const guildId = "100000000000000002";
+const playersFixture = JSON.parse(
+  await fs.readFile(
+    new URL("../test/fixtures/players.json", import.meta.url),
+    "utf8",
+  ),
+);
 const labelIcon = (
   await fs.readFile(new URL("../assets/icon-128.png", import.meta.url))
 ).toString("base64");
@@ -40,6 +46,10 @@ const team = {
 let teamsOn = false;
 // Whether the signed-in reader is a manager: the League nav item and page are theirs.
 let teamsManager = true;
+// Whether Players is in the navigation for the signed-in reader.
+let playersNav = true;
+// The teams the signed-in reader leads, for a Captain who is not an operator.
+let ledTeams = [];
 const nowSeconds = Math.floor(Date.now() / 1000);
 const leagueBase = {
   connection: {
@@ -634,6 +644,7 @@ try {
       },
     ];
     let positions = { ranking: { C: 1, W: 2, D: 3, G: null } };
+    let playersEmpty = false;
     await fixtureMedia(page);
     await page.route(`${origin}/league-logos/**`, (route) =>
       route.fulfill({ contentType: "image/png", body: tileImageBytes }),
@@ -803,9 +814,41 @@ try {
           },
         });
       }
+      if (u.pathname === "/api/team/players")
+        return teamsOn
+          ? route.fulfill({
+              json: {
+                ...(playersEmpty
+                  ? {
+                      ...playersFixture,
+                      players: [],
+                      strong: { count: 0, teams: [] },
+                    }
+                  : {
+                      ...playersFixture,
+                      strong: {
+                        count: 2,
+                        teams: [{ id: "blue", name: "Blue Team", count: 2 }],
+                      },
+                      players: playersFixture.players.map((p) =>
+                        p.name === "Jane Doe" ? { ...p, suspended: true } : p,
+                      ),
+                    }),
+                csrf: "fixture-csrf",
+                guildId,
+              },
+            })
+          : route.fulfill({ status: 400, json: { error: "Teams are off." } });
       if (u.pathname === "/api/team/overview")
         return teamsOn
-          ? route.fulfill({ json: { teams: [], manager: teamsManager } })
+          ? route.fulfill({
+              json: {
+                teams: ledTeams,
+                manager: teamsManager,
+                players: playersNav,
+                games: ledTeams.length > 0 || teamsManager,
+              },
+            })
           : route.fulfill({ status: 400, json: { error: "Teams are off." } });
       if (u.pathname === "/api/team/league")
         return route.fulfill({ json: leagueState });
@@ -1349,8 +1392,57 @@ try {
       }
       await screenshot(path);
     }
-    // Games, the game page, Add game, team Messages and the settings panels.
+    // Players: matched, suggested, conflict, unlinked and empty.
     teamsOn = true;
+    await page.goto(`${origin}/players?guild=${guildId}`);
+    await page.getByRole("heading", { name: "Players", exact: true }).waitFor();
+    const players = page.getByRole("region", { name: "Players" });
+    await players.waitFor();
+    assert.equal(
+      await players.locator("tbody tr").count(),
+      playersFixture.players.length,
+    );
+    assert.equal(
+      await players.getByText("Conflict", { exact: true }).count(),
+      3,
+    );
+    assert.equal(await players.getByText("Review", { exact: true }).count(), 2);
+    assert.equal(
+      await players.getByText("Suspended", { exact: true }).count(),
+      1,
+    );
+    await screenshot("players");
+    await page
+      .getByRole("button", { name: "Confirm 2 matches", exact: true })
+      .click();
+    await page.getByRole("dialog").getByText("Blue Team 2").waitFor();
+    await screenshot("players-confirm");
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Confirm", exact: true })
+      .click();
+    assert.equal(writes.at(-1)?.action, "player-confirm-strong");
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    for (const [name, shot] of [
+      ["Theodore Brandt", "players-suggested"],
+      ["Mika Rowan", "players-conflict"],
+      ["Jane Doe", "players-matched"],
+      ["Sam Ilves", "players-unlinked"],
+    ]) {
+      await players.getByRole("button", { name }).first().click();
+      await page.getByRole("dialog").waitFor();
+      await screenshot(shot);
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+    }
+    playersEmpty = true;
+    await page.reload();
+    await page.getByText("No players.", { exact: true }).waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: /^Confirm \d/ }).count(),
+      0,
+    );
+    await screenshot("players-empty");
     // League page: healthy, failed, fetching stopped, changes to review, refusals.
     leagueState = leagueStates.healthy;
     await page.goto(`${origin}/league?guild=${guildId}`);
@@ -1488,8 +1580,18 @@ try {
       await page.locator(".nav-link", { hasText: "League" }).count(),
       0,
     );
+    // Someone who cannot open Players does not see it in navigation.
+    playersNav = false;
+    await page.reload();
+    await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
+    assert.equal(
+      await page.locator(".nav-link", { hasText: "Players" }).count(),
+      0,
+    );
+    playersNav = true;
     teamsManager = true;
     leagueState = leagueStates.healthy;
+    // Games, the game page, Add game, team Messages and the settings panels.
     await page.goto(`${origin}/games?guild=${guildId}`);
     await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
     await page
@@ -2289,6 +2391,31 @@ try {
       );
     }
     await screenshot("member-only");
+    // A Captain who is not an operator reaches Games, Players and their team from the header.
+    teamsOn = true;
+    teamsManager = false;
+    ledTeams = [{ id: "blue", name: "Blue Team", rank: "captain", next: null }];
+    await page.goto(`${origin}/profile?guild=${guildId}`);
+    const header = page.locator(".member-header");
+    // At phone width the links live in the Menu sheet.
+    const links = width <= 850 ? page.getByRole("dialog") : header;
+    const openLinks = async () => {
+      if (width <= 850)
+        await header.getByRole("button", { name: "Menu" }).click();
+    };
+    await openLinks();
+    for (const name of ["Games", "Players", "Blue Team"])
+      await links.getByRole("link", { name, exact: true }).waitFor();
+    await links.getByRole("link", { name: "Players", exact: true }).click();
+    await page.getByRole("heading", { name: "Players", exact: true }).waitFor();
+    ledTeams = [];
+    await page.goto(`${origin}/profile?guild=${guildId}`);
+    await page
+      .getByRole("heading", { name: "My Profile", exact: true })
+      .waitFor();
+    assert.equal(await header.getByRole("link", { name: "Games" }).count(), 0);
+    teamsManager = true;
+    teamsOn = false;
     await page.goto(`${origin}/profile?guild=${guildId}`);
     const panel = page.locator("section.panel", {
       has: page.getByRole("heading", { name: "Positions", exact: true }),
@@ -2340,6 +2467,36 @@ try {
       0,
     );
     await screenshot("team-captain");
+    teamsOn = true;
+    teamsManager = false;
+    ledTeams = [{ id: "blue", name: "Blue Team", rank: "captain", next: null }];
+    for (const path of [
+      "/games",
+      "/games/g-next",
+      "/players",
+      `/teams/${team.id}`,
+    ]) {
+      await page.goto(`${origin}${path}?guild=${guildId}`);
+      await page
+        .locator("main :is(h1, h2)")
+        .first()
+        .waitFor()
+        .catch((error) => {
+          throw new Error(`${device} ${path} has no heading`, { cause: error });
+        });
+      await page.waitForLoadState("networkidle");
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+        `${device} ${path} is wider than the viewport`,
+      );
+      await screenshot(
+        `member-${path.split("/")[1]}${path.split("/").length > 2 ? "-detail" : ""}`,
+      );
+    }
+    teamsManager = true;
+    teamsOn = false;
     await page.goto(`${origin}/games?guild=${guildId}`);
     await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
     assert.equal(

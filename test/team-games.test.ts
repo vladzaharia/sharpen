@@ -709,6 +709,8 @@ describe("team games API", () => {
     expect(await workshop().teamOverview(player)).toMatchObject({
       teams: [],
       manager: false,
+      games: false,
+      players: false,
     });
   });
 });
