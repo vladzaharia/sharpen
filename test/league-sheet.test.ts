@@ -935,6 +935,62 @@ describe("uploads", () => {
       expect(ctx.review("sheet")).toEqual([]);
     });
   });
+
+  it("treats a sheet line that differs only by case, spacing or punctuation as the same player", async () => {
+    await inServer(async (ctx) => {
+      await ctx.night(NOW);
+      const text = ctx
+        .stats()
+        .filter((r) => r.league_team_ref === OURS)
+        .map((r) =>
+          r.goals === null
+            ? `player,${r.sheet_name},,0,0,0,${Number(r.saves) || 1},${r.goals_against},`
+            : `player,${r.sheet_name},,${r.goals},${r.assists},${r.pim}`,
+        )
+        .map((line) =>
+          line.replace(
+            /^player,([^,]*)/,
+            (_m, name: string) =>
+              `player, ${name.toUpperCase().replace(" ", " . ")}  `,
+          ),
+        )
+        .concat(
+          ctx.sql
+            .exec<{ period: string; clock: string; line: string }>(
+              `SELECT g.period, g.clock,
+                 lower(COALESCE((SELECT sheet_name FROM game_player_stats WHERE player_ref = g.scorer_ref AND game_ref = g.game_ref), '')) ||
+                 COALESCE(',' || (SELECT lower(sheet_name) FROM game_player_stats WHERE player_ref = g.assist1_ref AND game_ref = g.game_ref), '') ||
+                 COALESCE(',' || (SELECT lower(sheet_name) FROM game_player_stats WHERE player_ref = g.assist2_ref AND game_ref = g.game_ref), '') AS line
+               FROM game_goals g WHERE g.league_team_ref = ? ORDER BY g.seq`,
+              OURS,
+            )
+            .toArray()
+            .map((g) => `goal,${g.period},${g.clock},${g.line}`),
+        )
+        .join("\n");
+      addGame(ctx.sql, ctx.team, "g2", "53471", s(NOW - HOUR));
+      uploadFile(
+        ctx.core,
+        captain,
+        { teamId: ctx.team, kind: "sheet", gameId: "g2", text },
+        NOW,
+      );
+      const swap = (html: string) => html.replaceAll(GAME_REF, "53471");
+      await ctx.night(NOW + 1000, {
+        summary: swap(summary),
+        scoresheet: swap(scoresheet),
+        "team-stats": swap(teamStats),
+      });
+      expect(ctx.review("sheet")).toEqual([]);
+      expect(
+        ctx.sql
+          .exec(
+            "SELECT DISTINCT source FROM game_player_stats WHERE game_ref = '53471'",
+          )
+          .toArray(),
+      ).toEqual([{ source: "league" }]);
+    });
+  });
 });
 
 describe("backfill", () => {
@@ -989,6 +1045,63 @@ describe("backfill", () => {
         expect(seen.size).toBe(135);
         // Settled backfill is never planned again, even weeks later.
         expect(await drain(NOW + 20 * DAY)).toEqual([]);
+      },
+      { confirmedAt: s(NOW - 2 * HOUR) },
+    );
+  });
+
+  it("asks for the older season's pages before the newer season's", async () => {
+    await inServer(
+      async (ctx) => {
+        ctx.sql.exec("DELETE FROM games");
+        ctx.sql.exec(
+          "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at, sync) VALUES (?, 'khl', ?, '50', ?, 'm', ?, 'auto')",
+          ctx.team,
+          LEAGUE,
+          OURS,
+          s(NOW - 2 * HOUR),
+        );
+        ctx.sql.exec(
+          "INSERT INTO league_seasons (provider, league_ref, season_ref, started_at, started_by, discovered_at) VALUES ('khl', ?, '50', ?, 'm', 0)",
+          LEAGUE,
+          s(NOW - 60 * DAY),
+        );
+        for (let n = 0; n < 10; n++) {
+          addGame(
+            ctx.sql,
+            ctx.team,
+            `new${n}`,
+            String(800000 + n),
+            s(NOW - 40 * DAY - n * DAY),
+          );
+          addGame(
+            ctx.sql,
+            ctx.team,
+            `old${n}`,
+            String(700000 + n),
+            s(NOW - 40 * DAY - n * DAY),
+          );
+          ctx.sql.exec(
+            "UPDATE games SET season_ref = '50' WHERE id = ?",
+            `old${n}`,
+          );
+        }
+        const asked: Sent[] = [];
+        for (let i = 0; i < 20; i++) {
+          const batch = (await ctx.run(NOW + i * 1000)).filter((one) =>
+            one.jobId.startsWith("sheet-backfill:"),
+          );
+          if (!batch.length && i > 0) break;
+          asked.push(...batch);
+        }
+        expect(asked).toHaveLength(40);
+        expect(asked.filter((one) => one.jobId.includes(":old"))).toHaveLength(
+          30,
+        );
+        // The 40 a day go to the older season first: all of its pages, then the newer season's newest.
+        expect(asked.filter((one) => one.jobId.includes(":new"))).toHaveLength(
+          10,
+        );
       },
       { confirmedAt: s(NOW - 2 * HOUR) },
     );
