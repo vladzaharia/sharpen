@@ -14,7 +14,5 @@ export function timeZoneName(value: unknown) {
       /* Ask for a named zone. */
     }
   }
-  throw new InputError(
-    "Choose a valid IANA time zone, such as America/New_York.",
-  );
+  throw new InputError("Unknown time zone.");
 }

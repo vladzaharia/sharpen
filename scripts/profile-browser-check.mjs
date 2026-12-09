@@ -527,7 +527,10 @@ try {
         assert.equal(await teamDialog.locator(".team-logo").count(), 1);
         await screenshot("team-logo");
         await teamDialog.locator('input[type="file"]').setInputFiles(teamImage);
-        await teamDialog.getByText("Logo uploaded.", { exact: true }).waitFor();
+        await page
+          .getByRole("status")
+          .filter({ hasText: "Logo uploaded." })
+          .waitFor();
         assert.equal(
           await teamDialog.locator(".team-logo").getAttribute("src"),
           "/team-logos/100000000000000008.png",
@@ -557,7 +560,7 @@ try {
       exact: true,
     });
     await create
-      .getByRole("spinbutton", { name: "New labels", exact: true })
+      .getByRole("spinbutton", { name: "Labels", exact: true })
       .fill("2");
     await create
       .getByRole("button", { name: "Create batch", exact: true })
@@ -600,14 +603,12 @@ try {
       exact: true,
     });
     await editor
-      .getByRole("searchbox", { name: "Search for a player" })
+      .getByRole("searchbox", { name: "Player", exact: true })
       .fill("87");
     await editor.getByRole("button", { name: /Alex Skater/ }).click();
-    await editor.getByLabel("Skate", { exact: true }).fill("Right skate");
-    await editor
-      .getByRole("button", { name: "Assign label", exact: true })
-      .click();
-    await editor
+    await editor.getByLabel("Name", { exact: true }).fill("Right skate");
+    await editor.getByRole("button", { name: "Save", exact: true }).click();
+    await page
       .getByRole("status")
       .filter({ hasText: "Label assigned." })
       .waitFor();

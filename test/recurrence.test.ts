@@ -59,7 +59,9 @@ describe("calendar repeats", () => {
     expect(() =>
       parseRepeat({ ...weekly, weekdays: [] }, "2030-01-08"),
     ).toThrow("weekday");
-    expect(() => validateSettings({ timeZone: "Moon/Base" })).toThrow("IANA");
+    expect(() => validateSettings({ timeZone: "Moon/Base" })).toThrow(
+      "Unknown time zone",
+    );
     expect(
       nextDate("2030-01-08", "2030-01-11", {
         ...weekly,
