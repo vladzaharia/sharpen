@@ -222,6 +222,7 @@ import {
 } from "./team/players";
 import { queueClaimOutcomes } from "./team/players-discord";
 import { personOf, readRanking, saveRanking } from "./team/positions";
+import { importPositions } from "./team/positions-import";
 import { turnOnCounts } from "./team/posts";
 import { effectiveRank } from "./team/ranks";
 import { registerRosterStorage } from "./team/roster";
@@ -949,6 +950,16 @@ export class Workshop extends DurableObject<Env> {
         const person = personOf(sql, actor.id);
         if (!person) throw new InputError("Positions are unavailable.");
         saveRanking(sql, person, payload.positions, "self", actor.id);
+      } else if (action === "positions-import") {
+        deny(access.manager, "Only a manager can do this.");
+        extra = {
+          positions: importPositions(
+            sql,
+            payload.csv,
+            actor.id,
+            payload.dryRun === true,
+          ),
+        };
       } else if (action === "game-add") {
         const game = addGame(
           sql,

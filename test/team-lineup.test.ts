@@ -18,6 +18,7 @@ import {
 import { teamModule } from "../src/team/module";
 import { lineupNoticeId, noticeReady } from "../src/team/nudges";
 import { saveRanking } from "../src/team/positions";
+import { importPositions } from "../src/team/positions-import";
 import { cardPostId } from "../src/team/posts";
 import { publishedSpot, readRoster } from "../src/team/roster";
 import { saveGameSettings } from "../src/team/settings";
@@ -808,5 +809,60 @@ describe("lineup publish", () => {
     const spot = await slotOf(g, ids[0] as string);
     expect(await dm(ids[0] as string)).toContain(`Line ${spot?.[1]} · `);
     expect(await dm(ids[10] as string)).toContain("starting goalie");
+  });
+});
+
+describe("positions import and lineups", () => {
+  const importAs = (names: string[], c: string, w: string) =>
+    inServer((sql) => {
+      sql.exec("UPDATE position_ranks SET source = 'import'");
+      return importPositions(
+        sql,
+        `Name,Center,Wing,Defense,Goalie\n${names.map((n) => `${n},${c},${w},No,No`).join("\n")}`,
+        "mgr",
+        false,
+      );
+    });
+
+  it("an import rebuilds an open draft", async () => {
+    await seed();
+    const g = await game();
+    const ids = await players(g, ...full);
+    await open(g);
+    const before = (await roster(g))?.revision ?? 0;
+    const moved = ids[10] as string;
+    const name = await inServer(
+      (sql) =>
+        sql
+          .exec<{ name: string }>("SELECT name FROM people WHERE id = ?", moved)
+          .one().name,
+    );
+    const done = await importAs([name], "1", "2");
+    expect(done.imported).toBe(1);
+    expect((await roster(g))?.revision).toBeGreaterThan(before);
+    expect(await slotOf(g, moved)).not.toBe("G1");
+  });
+
+  it("a published lineup asks to be looked at, and publishing clears it", async () => {
+    await seed();
+    const g = await game();
+    const ids = await players(g, ...full);
+    await open(g);
+    await publish(g);
+    const published = await roster(g);
+    expect(published?.state).toBe("published");
+    const name = await inServer(
+      (sql) =>
+        sql
+          .exec<{ name: string }>(
+            "SELECT name FROM people WHERE id = ?",
+            ids[0],
+          )
+          .one().name,
+    );
+    await importAs([name], "2", "1");
+    const after = await roster(g);
+    expect(after?.needsReview).toEqual([`${name}: positions changed`]);
+    expect(after?.revision).toBe(published?.revision);
   });
 });
