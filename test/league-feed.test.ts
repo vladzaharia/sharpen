@@ -274,6 +274,34 @@ describe("robots.txt", () => {
     expect(await queued()).toHaveLength(0);
   });
 
+  it("spaces the robots.txt re-read from the request before it by the crawl delay", async () => {
+    site.robots = () =>
+      new Response("User-agent: *\nCrawl-delay: 10\nAllow: /\n");
+    const guild = await server();
+    await warm(guild);
+    const readAt = await runInDurableObject(
+      feed(),
+      (_instance, state) =>
+        state.storage.kv.get<{ readAt: number }>("robots")?.readAt ?? 0,
+    );
+    vi.setSystemTime(readAt + DAY - 5 * SECOND);
+    await feed().request(guild, "a", schedule("a"));
+    await drain(Date.now() + MINUTE);
+    vi.setSystemTime(Date.now() + 6 * SECOND);
+    await feed().request(guild, "b", schedule("b"));
+    await drain(Date.now() + MINUTE);
+    expect(site.calls.map((call) => call.url)).toEqual([
+      schedule("a").url,
+      `${ORIGIN}/robots.txt`,
+      schedule("b").url,
+    ]);
+    for (const [i, call] of site.calls.entries())
+      if (i > 0)
+        expect(call.at - (site.calls[i - 1]?.at ?? 0)).toBeGreaterThanOrEqual(
+          10 * SECOND,
+        );
+  });
+
   it("is read again after 24 hours, and a newly disallowed page stops", async () => {
     const guild = await server();
     await warm(guild);

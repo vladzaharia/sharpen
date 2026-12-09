@@ -1,6 +1,7 @@
 import { counted } from "../copy";
 import { InputError } from "../errors";
 import { repointProfile } from "../profiles";
+import { moveGamedayPerson } from "./gameday";
 import type { Who } from "./games";
 import { sourcePrecedence } from "./positions";
 
@@ -43,6 +44,8 @@ type Spec = {
   collide?: "delete" | "vacate";
   whole?: boolean;
   remap?: boolean;
+  /** Moved by its own module's function (`moveGamedayPerson`), not by `moveRows`; listed for Unlink and the guard. */
+  external?: boolean;
 };
 const ROWS: Spec[] = [
   { table: "team_players", column: "person_id", key: ["team_id"] },
@@ -96,6 +99,18 @@ const ROWS: Spec[] = [
     key: ["team_id", "season_ref"],
   },
   { table: "ca_alerts", column: "claimed_by", key: ["id"] },
+  {
+    table: "attendance",
+    column: "person_id",
+    key: ["game_id"],
+    external: true,
+  },
+  {
+    table: "game_awards",
+    column: "person_id",
+    key: ["game_id", "award"],
+    external: true,
+  },
 ];
 /** Every `table.column` a merge rewrites; the guard in the tests checks no person-keyed column is missing. */
 export const MERGED_COLUMNS = [
@@ -117,6 +132,8 @@ const KINDS = [
   ["approvals", "approval", "approvals"],
   ["exemptions", "exemption", "exemptions"],
   ["alerts", "alert", "alerts"],
+  ["attendance", "attendance record", "attendance records"],
+  ["awards", "award", "awards"],
 ] as const;
 const KIND_OF: Record<string, (typeof KINDS)[number][0]> = {
   team_players: "teams",
@@ -134,6 +151,8 @@ const KIND_OF: Record<string, (typeof KINDS)[number][0]> = {
   league_approvals: "approvals",
   playoff_exemptions: "exemptions",
   ca_alerts: "alerts",
+  attendance: "attendance",
+  game_awards: "awards",
 };
 /** "1 answer and 2 lineup spots were not restored." */
 export function notRestoredMessage(lost: Record<string, number>) {
@@ -318,6 +337,72 @@ function moveRows(
   }
 }
 
+/** Game Day: attendance and awards move with the person; where both have a row for a game, `to`'s stays. */
+function moveGameday(
+  sql: Sql,
+  from: string,
+  to: string,
+  moved: Moved[],
+  dropped: Dropped[],
+) {
+  if (!exists(sql, "attendance") || !exists(sql, "game_awards")) return;
+  const attendance = sql
+    .exec<Row>("SELECT * FROM attendance WHERE person_id = ?", from)
+    .toArray();
+  const awards = sql
+    .exec<Row>("SELECT * FROM game_awards WHERE person_id = ?", from)
+    .toArray();
+  const result = moveGamedayPerson(sql, from, to);
+  const lost = new Set(result.attendance.map((row) => row.game_id));
+  for (const row of result.attendance)
+    dropped.push({ table: "attendance", row: row as unknown as Row });
+  for (const row of attendance)
+    if (!lost.has(row.game_id as string))
+      moved.push({ table: "attendance", key: pick(row, ["game_id"]) });
+  for (const row of awards)
+    moved.push({ table: "game_awards", key: pick(row, ["game_id", "award"]) });
+}
+
+/**
+ * An alert's detail names the person in its key (`<person>:<log row>`) and in its Move In suggestion. The key
+ * follows the person, and the suggestion is dropped so Apply cannot act on the merged-away person: the next
+ * detection offers a fresh one, and the post is drawn again.
+ */
+function rewriteAlerts(sql: Sql, from: string, to: string) {
+  if (!exists(sql, "ca_alerts")) return;
+  for (const row of sql
+    .exec<{ id: string; detail: string }>(
+      "SELECT id, detail FROM ca_alerts WHERE instr(detail, ?) > 0",
+      from,
+    )
+    .toArray()) {
+    const detail = JSON.parse(row.detail) as {
+      key?: string;
+      suggest?: { personId?: string };
+    };
+    let changed = false;
+    if (detail.key?.startsWith(`${from}:`)) {
+      detail.key = `${to}${detail.key.slice(from.length)}`;
+      changed = true;
+    }
+    if (detail.suggest?.personId === from) {
+      delete detail.suggest;
+      changed = true;
+    }
+    if (!changed) continue;
+    sql.exec(
+      "UPDATE ca_alerts SET detail = ? WHERE id = ?",
+      JSON.stringify(detail),
+      row.id,
+    );
+    if (exists(sql, "posts"))
+      sql.exec(
+        "UPDATE posts SET revision = revision + 1 WHERE id = ?",
+        `ca:${row.id}`,
+      );
+  }
+}
+
 /**
  * The published lineup names people in JSON, so every game's snapshot is rewritten: the account's person
  * becomes the player, or the spot is left open where the player already holds one.
@@ -466,7 +551,10 @@ export function linkAccount(
   const moved: Moved[] = [];
   const dropped: Dropped[] = [];
   for (const s of ROWS)
-    if (exists(sql, s.table)) moveRows(sql, s, from, personId, moved, dropped);
+    if (!s.external && exists(sql, s.table))
+      moveRows(sql, s, from, personId, moved, dropped);
+  moveGameday(sql, from, personId, moved, dropped);
+  rewriteAlerts(sql, from, personId);
   if (exists(sql, "rosters")) rewritePublished(sql, from, personId, moved);
   const team =
     resolveField(choices.team, teamText(account), teamText(player)) ===

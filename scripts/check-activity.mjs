@@ -37,6 +37,13 @@ async function checkActivityAt(
   const page = await context.newPage();
   const errors = [];
   const writes = [];
+  const writeWaiters = [];
+  // Resolves with the write the trigger causes, once the route handler has recorded it.
+  const written = async (trigger) => {
+    const landed = new Promise((resolve) => writeWaiters.push(resolve));
+    await trigger();
+    return landed;
+  };
   let operator = true;
   const own = {
     discord_id: "100000000000000010",
@@ -167,6 +174,7 @@ async function checkActivityAt(
         assert.equal(request.headers()["x-csrf-token"], "activity-csrf");
         const payload = request.postDataJSON();
         writes.push(payload);
+        for (const resolve of writeWaiters.splice(0)) resolve(payload);
         own.preferred_hollow = payload.preferredHollow;
         return route.fulfill({ json: { saved: true } });
       }
@@ -201,7 +209,9 @@ async function checkActivityAt(
         return route.fulfill({ json: fixture });
       if (url.pathname === "/api/action") {
         assert.equal(request.headers()["x-csrf-token"], "activity-csrf");
-        writes.push(request.postDataJSON());
+        const payload = request.postDataJSON();
+        writes.push(payload);
+        for (const resolve of writeWaiters.splice(0)) resolve(payload);
         return route.fulfill({ json: { saved: true } });
       }
     }
@@ -294,15 +304,17 @@ window.addEventListener('message', (event) => {
     await complete
       .getByRole("button", { name: "Complete", exact: true })
       .click();
-    await frame
-      .getByRole("button", { name: "Confirm 10 passes", exact: true })
-      .click();
+    const sharpened = await written(() =>
+      frame
+        .getByRole("button", { name: "Confirm 10 passes", exact: true })
+        .click(),
+    );
     await frame
       .getByRole("status")
       .filter({ hasText: "Sharpening saved." })
       .waitFor();
-    assert.equal(writes.at(-1).actualHollow, "radius-5_8");
-    assert.equal(writes.at(-1).pairs, 1);
+    assert.equal(sharpened.actualHollow, "radius-5_8");
+    assert.equal(sharpened.pairs, 1);
     await page.screenshot({ path: `${output}/activity-dashboard-${name}.png` });
     const storage = await frame
       .locator("body")
@@ -418,14 +430,16 @@ window.addEventListener('message', (event) => {
         exact: true,
       })
       .check();
-    await preference.getByRole("button", { name: "Save", exact: true }).click();
+    const preferred = await written(() =>
+      preference.getByRole("button", { name: "Save", exact: true }).click(),
+    );
     await frame
       .getByRole("status")
       .filter({ hasText: "Hollow saved." })
       .waitFor();
-    assert.equal(writes.at(-1).action, "profile-preference");
-    assert.equal(writes.at(-1).preferredHollow, "radius-5_8");
-    assert.equal(writes.at(-1).currentHollow, undefined);
+    assert.equal(preferred.action, "profile-preference");
+    assert.equal(preferred.preferredHollow, "radius-5_8");
+    assert.equal(preferred.currentHollow, undefined);
     assert.deepEqual(
       await frame.locator(".profile-hollows dt").allTextContents(),
       ["Hollow"],

@@ -179,7 +179,7 @@ function build(job: SyncJob, full: boolean): FeedRequest[] {
             request(
               job,
               `roster:${leagueTeamRef}:${seasonRef}`,
-              `/team/${leagueTeamRef}/roster?season=${seasonRef}`,
+              `/team/${leagueTeamRef}/roster/?season=${seasonRef}`,
               "roster",
               "html",
               24 * HOUR,

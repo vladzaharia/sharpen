@@ -676,9 +676,15 @@ try {
     page.on("pageerror", (e) => errors.push(e.message));
     const writes = [];
     const writeWaiters = [];
-    // Resolves with the write the trigger causes, once the route handler has recorded it.
-    const written = async (trigger) => {
-      const landed = new Promise((resolve) => writeWaiters.push(resolve));
+    // Resolves with the write the trigger causes (the first one `match` accepts), once the route handler has recorded it.
+    const written = async (trigger, match = () => true) => {
+      const landed = new Promise((resolve) =>
+        writeWaiters.push((payload) => {
+          if (!match(payload)) return false;
+          resolve(payload);
+          return true;
+        }),
+      );
       await trigger();
       return landed;
     };
@@ -1170,7 +1176,9 @@ try {
       ) {
         const payload = route.request().postDataJSON();
         writes.push(payload);
-        for (const resolve of writeWaiters.splice(0)) resolve(payload);
+        for (const waiter of [...writeWaiters])
+          if (waiter(payload))
+            writeWaiters.splice(writeWaiters.indexOf(waiter), 1);
         if (writeError) {
           const error = writeError;
           writeError = null;
@@ -1326,13 +1334,15 @@ try {
       if (path === "teams") {
         await page.getByRole("region", { name: "Teams" }).waitFor();
         await screenshot("teams-table");
-        await page.getByRole("button", { name: "Accept @Fog Hawks" }).click();
+        const accepted = await written(() =>
+          page.getByRole("button", { name: "Accept @Fog Hawks" }).click(),
+        );
         await page
           .getByRole("status")
           .filter({ hasText: "Link saved." })
           .waitFor();
-        assert.equal(writes.at(-1).action, "team-suggestions-accept");
-        assert.equal(writes.at(-1).items[0].teamId, team2.id);
+        assert.equal(accepted.action, "team-suggestions-accept");
+        assert.equal(accepted.items[0].teamId, team2.id);
         await page.getByRole("button", { name: "Roles of Ice Owls" }).click();
         const rolesDialog = page.getByRole("dialog", {
           name: "Ice Owls roles",
@@ -1341,12 +1351,12 @@ try {
         await rolesDialog.waitFor();
         await screenshot("teams-roles");
         await rolesDialog.getByRole("checkbox", { name: /Fog Hawks/ }).check();
-        await rolesDialog
-          .getByRole("button", { name: /Move link|Save/ })
-          .click();
+        const rolesSaved = await written(() =>
+          rolesDialog.getByRole("button", { name: /Move link|Save/ }).click(),
+        );
         await rolesDialog.waitFor({ state: "hidden" });
-        assert.equal(writes.at(-1).action, "team-link-roles");
-        assert.equal(writes.at(-1).expected, "s1");
+        assert.equal(rolesSaved.action, "team-link-roles");
+        assert.equal(rolesSaved.expected, "s1");
         await page.getByRole("button", { name: "Channel of Ice Owls" }).click();
         const channelDialog = page.getByRole("dialog", {
           name: "Ice Owls channel",
@@ -1381,11 +1391,13 @@ try {
           await teamDialog.locator(".team-logo").getAttribute("src"),
           "/team-logos/100000000000000008.png",
         );
-        await teamDialog
-          .getByRole("button", { name: "Save team", exact: true })
-          .click();
+        const teamSaved = await written(() =>
+          teamDialog
+            .getByRole("button", { name: "Save team", exact: true })
+            .click(),
+        );
         await teamDialog.waitFor({ state: "hidden" });
-        assert.equal(writes.at(-1).logoEmojiId, "100000000000000008");
+        assert.equal(teamSaved.logoEmojiId, "100000000000000008");
         // Logo tiles: only an upload and no league link.
         tilesOn = true;
         await page.reload();
@@ -1496,19 +1508,23 @@ try {
                 .count(),
               1,
             );
-            await tileDialog.getByRole("button", { name: "Retry" }).click();
-            assert.equal(writes.at(-1).action, "team-logo-retry");
-            assert.equal(writes.at(-1).teamId, team.id);
+            const retried = await written(() =>
+              tileDialog.getByRole("button", { name: "Retry" }).click(),
+            );
+            assert.equal(retried.action, "team-logo-retry");
+            assert.equal(retried.teamId, team.id);
           }
         }
-        await tileDialog.getByRole("radio", { name: "League" }).click();
+        const sourced = await written(() =>
+          tileDialog.getByRole("radio", { name: "League" }).click(),
+        );
         await page
           .locator(".logo-tile:has(:checked)")
           .filter({ hasText: "League" })
           .waitFor();
-        assert.equal(writes.at(-1).action, "team-logo-source");
-        assert.equal(writes.at(-1).source, "league");
-        assert.equal(writes.at(-1).teamId, team.id);
+        assert.equal(sourced.action, "team-logo-source");
+        assert.equal(sourced.source, "league");
+        assert.equal(sourced.teamId, team.id);
         await tileDialog.getByRole("button", { name: "Remove logo" }).click();
         const removeDialog = page.getByRole("dialog", {
           name: "Remove uploaded logo?",
@@ -1521,9 +1537,11 @@ try {
           ].every((image) => image.complete),
         );
         await screenshot("team-logo-remove");
-        await removeDialog.getByRole("button", { name: "Remove" }).click();
+        const removed = await written(() =>
+          removeDialog.getByRole("button", { name: "Remove" }).click(),
+        );
         await removeDialog.waitFor({ state: "hidden" });
-        assert.equal(writes.at(-1).action, "team-logo-remove");
+        assert.equal(removed.action, "team-logo-remove");
         tilesOn = false;
         teamsOn = true;
         await page.goto(`${origin}/teams?guild=${guildId}`);
@@ -1633,10 +1651,12 @@ try {
     await importDialog.getByText("3 matched").waitFor();
     await importDialog.getByText("Jordan Pike").waitFor();
     await screenshot("players-import-preview");
-    await importDialog.getByRole("button", { name: "Import" }).click();
+    const imported = await written(() =>
+      importDialog.getByRole("button", { name: "Import" }).click(),
+    );
     await importDialog.waitFor({ state: "detached" });
-    assert.equal(writes.at(-1)?.action, "positions-import");
-    assert.equal(writes.at(-1)?.dryRun, false);
+    assert.equal(imported.action, "positions-import");
+    assert.equal(imported.dryRun, false);
     for (const [name, shot] of [
       ["Theodore Brandt", "players-suggested"],
       ["Mika Rowan", "players-conflict"],
@@ -1672,11 +1692,11 @@ try {
     );
     await mergeDialog.getByText("Jamie Holt", { exact: true }).click();
     await screenshot("players-merge");
-    await mergeDialog
-      .getByRole("button", { name: "Merge", exact: true })
-      .click();
-    assert.deepEqual(writes.at(-1), {
-      ...writes.at(-1),
+    const merged = await written(() =>
+      mergeDialog.getByRole("button", { name: "Merge", exact: true }).click(),
+    );
+    assert.deepEqual(merged, {
+      ...merged,
       action: "player-merge",
       personId: "px",
       discordId: "100000000000000407",
@@ -1705,11 +1725,13 @@ try {
       .getByText("Jamie H gets back their own answers and lineup spots.")
       .waitFor();
     await screenshot("players-account-unlink");
-    await unlinkDialog
-      .getByRole("button", { name: "Undo merge", exact: true })
-      .click();
-    assert.deepEqual(writes.at(-1), {
-      ...writes.at(-1),
+    const unlinked = await written(() =>
+      unlinkDialog
+        .getByRole("button", { name: "Undo merge", exact: true })
+        .click(),
+    );
+    assert.deepEqual(unlinked, {
+      ...unlinked,
       action: "player-account-unlink",
       discordId: "100000000000000407",
     });
@@ -1863,12 +1885,12 @@ try {
     await screenshot("league-upload");
     await page.keyboard.press("Escape");
     await uploadDialog.waitFor({ state: "hidden" });
-    const leagueBefore = writes.length;
-    await page.getByRole("button", { name: "Use league" }).first().click();
-    await page.waitForTimeout(150);
+    const decided = await written(() =>
+      page.getByRole("button", { name: "Use league" }).first().click(),
+    );
     assert.deepEqual(
-      writes.slice(leagueBefore).map((w) => [w.action, w.id, w.decision]),
-      [["league-decide", "r1", "apply"]],
+      [decided.action, decided.id, decided.decision],
+      ["league-decide", "r1", "apply"],
     );
     // A found season: the League page links to its Season page.
     leagueState = {
@@ -1902,12 +1924,12 @@ try {
     );
     await page.getByRole("region", { name: "Schedule" }).waitFor();
     await screenshot("season-not-started");
-    let seasonBefore = writes.length;
-    await page.getByRole("button", { name: "Accept suggestions (1)" }).click();
-    await page.waitForTimeout(150);
+    const seasonLinked = await written(() =>
+      page.getByRole("button", { name: "Accept suggestions (1)" }).click(),
+    );
     assert.deepEqual(
-      writes.slice(seasonBefore).map((w) => [w.action, w.season]),
-      [["season-link", "78"]],
+      [seasonLinked.action, seasonLinked.season],
+      ["season-link", "78"],
     );
     await page
       .getByRole("button", { name: "Start season", exact: true })
@@ -1919,25 +1941,23 @@ try {
     await startDialog.getByText("26 posts in 2 channels").waitFor();
     await startDialog.getByText("Winter 2030: 7 games left").waitFor();
     await screenshot("season-start");
-    seasonBefore = writes.length;
-    await startDialog.getByRole("button", { name: "Start season" }).click();
+    const seasonStarted = await written(() =>
+      startDialog.getByRole("button", { name: "Start season" }).click(),
+    );
     await startDialog.waitFor({ state: "hidden" });
     assert.deepEqual(
-      writes.slice(seasonBefore).map((w) => [w.action, w.season]),
-      [["season-start", "78"]],
+      [seasonStarted.action, seasonStarted.season],
+      ["season-start", "78"],
     );
     seasonState = seasonStates.running;
     await page.reload();
     await page.getByRole("region", { name: "Teams" }).waitFor();
-    seasonBefore = writes.length;
-    await page
-      .getByRole("checkbox", { name: "Start next season automatically" })
-      .click();
-    await page.waitForTimeout(150);
-    assert.deepEqual(
-      writes.slice(seasonBefore).map((w) => [w.action, w.on]),
-      [["season-auto", true]],
+    const seasonAuto = await written(() =>
+      page
+        .getByRole("checkbox", { name: "Start next season automatically" })
+        .click(),
     );
+    assert.deepEqual([seasonAuto.action, seasonAuto.on], ["season-auto", true]);
     await page.mouse.move(0, 0);
     await page
       .locator(".toast")
@@ -1947,12 +1967,13 @@ try {
     const rename = page.getByRole("dialog", { name: "Rename season" });
     await screenshot("season-rename");
     await rename.getByLabel("Name").fill("Spring league");
-    seasonBefore = writes.length;
-    await rename.getByRole("button", { name: "Save" }).click();
+    const seasonRenamed = await written(() =>
+      rename.getByRole("button", { name: "Save" }).click(),
+    );
     await rename.waitFor({ state: "hidden" });
     assert.deepEqual(
-      writes.slice(seasonBefore).map((w) => [w.action, w.season, w.name]),
-      [["season-name", "78", "Spring league"]],
+      [seasonRenamed.action, seasonRenamed.season, seasonRenamed.name],
+      ["season-name", "78", "Spring league"],
     );
     assert.equal(
       await page.getByRole("button", { name: "Start season" }).count(),
@@ -2074,13 +2095,15 @@ try {
     await screenshot("game-add");
     await adding.getByRole("combobox", { name: "Time zone" }).click();
     await page.getByRole("option", { name: /PST \(second\)/ }).click();
-    await adding.getByRole("button", { name: "Add game", exact: true }).click();
+    const gameAdded = await written(() =>
+      adding.getByRole("button", { name: "Add game", exact: true }).click(),
+    );
     await adding.waitFor({ state: "hidden" });
-    assert.equal(writes.at(-1).action, "game-add");
-    assert.equal(writes.at(-1).pick, "PST");
-    assert.equal(writes.at(-1).opponent, "Wolves");
-    assert.equal(writes.at(-1).kind, "game");
-    assert.equal(writes.at(-1).teamId, team.id);
+    assert.equal(gameAdded.action, "game-add");
+    assert.equal(gameAdded.pick, "PST");
+    assert.equal(gameAdded.opponent, "Wolves");
+    assert.equal(gameAdded.kind, "game");
+    assert.equal(gameAdded.teamId, team.id);
     await page
       .getByRole("link", { name: /Fog Hawks|\d{1,2}:\d{2}/ })
       .first()
@@ -2099,22 +2122,26 @@ try {
     await page.getByText("The channel is missing.").waitFor();
     await page.getByText("Post failed", { exact: true }).waitFor();
     await screenshot("game");
-    await page.getByRole("button", { name: "Retry", exact: true }).click();
+    const postRetried = await written(() =>
+      page.getByRole("button", { name: "Retry", exact: true }).click(),
+    );
     await page.getByText("Retrying.").waitFor();
     await assertToastClear(page, `${device} game toast`);
     await screenshot("game-toast");
-    assert.equal(writes.at(-1).action, "post-retry");
-    assert.equal(writes.at(-1).key, "game-day");
+    assert.equal(postRetried.action, "post-retry");
+    assert.equal(postRetried.key, "game-day");
     await page.getByRole("button", { name: "Edit", exact: true }).click();
     const editing = page.getByRole("dialog");
     await editing.getByLabel("Rink").fill("Rink 4");
     await screenshot("game-edit");
-    await editing.getByRole("button", { name: "Save", exact: true }).click();
+    const gameEdited = await written(() =>
+      editing.getByRole("button", { name: "Save", exact: true }).click(),
+    );
     await editing.waitFor({ state: "hidden" });
-    assert.equal(writes.at(-1).action, "game-edit");
-    assert.equal(writes.at(-1).id, "g-next");
-    assert.equal(writes.at(-1).rink, "Rink 4");
-    assert.equal("date" in writes.at(-1), false);
+    assert.equal(gameEdited.action, "game-edit");
+    assert.equal(gameEdited.id, "g-next");
+    assert.equal(gameEdited.rink, "Rink 4");
+    assert.equal("date" in gameEdited, false);
     await page
       .getByRole("button", { name: "Cancel game", exact: true })
       .click();
@@ -2123,9 +2150,11 @@ try {
     });
     await cancelling.waitFor();
     await screenshot("game-cancel");
-    await cancelling.getByRole("button", { name: "Cancel game" }).click();
+    const gameCancelled = await written(() =>
+      cancelling.getByRole("button", { name: "Cancel game" }).click(),
+    );
     await cancelling.waitFor({ state: "hidden" });
-    assert.equal(writes.at(-1).action, "game-cancel");
+    assert.equal(gameCancelled.action, "game-cancel");
     await page.goto(`${origin}/games/g-cancelled?guild=${guildId}`);
     await page
       .getByRole("button", { name: "Restore game", exact: true })
@@ -2135,9 +2164,11 @@ try {
     });
     await restoring.waitFor();
     await screenshot("game-restore");
-    await restoring.getByRole("button", { name: "Restore game" }).click();
+    const gameRestored = await written(() =>
+      restoring.getByRole("button", { name: "Restore game" }).click(),
+    );
     await restoring.waitFor({ state: "hidden" });
-    assert.equal(writes.at(-1).action, "game-restore");
+    assert.equal(gameRestored.action, "game-restore");
     // A postponed game is restored, never cancelled or edited.
     await page.goto(`${origin}/games/g-postponed?guild=${guildId}`);
     await page.getByText("Postponed", { exact: true }).waitFor();
@@ -2169,12 +2200,14 @@ try {
     await page.getByRole("button", { name: "Delete game" }).click();
     await page.getByRole("dialog", { name: "Delete this game?" }).waitFor();
     await screenshot("game-delete");
-    await page
-      .getByRole("dialog", { name: "Delete this game?" })
-      .getByRole("button", { name: "Delete game" })
-      .click();
+    const gameDeleted = await written(() =>
+      page
+        .getByRole("dialog", { name: "Delete this game?" })
+        .getByRole("button", { name: "Delete game" })
+        .click(),
+    );
     await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
-    assert.equal(writes.at(-1).action, "game-delete");
+    assert.equal(gameDeleted.action, "game-delete");
     await page.goto(`${origin}/teams/${team.id}?guild=${guildId}`);
     const messagesPanel = page.getByRole("region", { name: "Messages" });
     await page
@@ -2188,40 +2221,45 @@ try {
     await messages.getByRole("combobox", { name: "Who's in" }).click();
     await page.getByRole("option", { name: "3 days before" }).click();
     await screenshot("team-messages-edit");
-    await messages.getByRole("button", { name: "Save", exact: true }).click();
+    const teamSettings = await written(() =>
+      messages.getByRole("button", { name: "Save", exact: true }).click(),
+    );
     await messages.waitFor({ state: "hidden" });
-    assert.equal(writes.at(-1).action, "settings-team");
-    assert.deepEqual(writes.at(-1).patch, { open_days: 3 });
-    await page.getByRole("button", { name: "Use defaults" }).click();
-    await page.waitForFunction(() => true);
-    assert.equal(writes.at(-1).useDefaults, true);
+    assert.equal(teamSettings.action, "settings-team");
+    assert.deepEqual(teamSettings.patch, { open_days: 3 });
+    const usedDefaults = await written(() =>
+      page.getByRole("button", { name: "Use defaults" }).click(),
+    );
+    assert.equal(usedDefaults.useDefaults, true);
     void messagesPanel;
     await page.goto(`${origin}/settings?guild=${guildId}`);
     await page
       .getByRole("heading", { name: "Time and alerts", exact: true })
       .waitFor({ timeout: 5000 });
     await page.getByLabel("Quiet from").fill("23:00");
-    await page
-      .locator("section.panel", {
-        has: page.getByRole("heading", { name: "Time and alerts" }),
-      })
-      .getByRole("button", { name: "Save", exact: true })
-      .click();
-    await page.waitForFunction(() => true);
-    assert.equal(writes.at(-1).action, "quiet-hours");
-    assert.equal(writes.at(-1).quietStart, "23:00");
-    await page.getByLabel("Alerts channel").selectOption("100000000000000003");
-    await page
-      .locator("section.panel", {
-        has: page.getByRole("heading", { name: "Time and alerts" }),
-      })
-      .getByRole("button", { name: "Save", exact: true })
-      .click();
-    await page.waitForTimeout(150);
-    assert.equal(
-      writes.findLast((w) => w.action === "alerts-channel")?.channelId,
-      "100000000000000003",
+    const quiet = await written(() =>
+      page
+        .locator("section.panel", {
+          has: page.getByRole("heading", { name: "Time and alerts" }),
+        })
+        .getByRole("button", { name: "Save", exact: true })
+        .click(),
     );
+    assert.equal(quiet.action, "quiet-hours");
+    assert.equal(quiet.quietStart, "23:00");
+    await page.getByLabel("Alerts channel").selectOption("100000000000000003");
+    const alertsChannel = await written(
+      () =>
+        page
+          .locator("section.panel", {
+            has: page.getByRole("heading", { name: "Time and alerts" }),
+          })
+          .getByRole("button", { name: "Save", exact: true })
+          .click(),
+      (payload) => payload.action === "alerts-channel",
+    );
+    assert.equal(alertsChannel.action, "alerts-channel");
+    assert.equal(alertsChannel.channelId, "100000000000000003");
     await screenshot("settings-alerts");
     const defaults = page.locator("section.panel", {
       has: page.getByRole("heading", { name: "Message defaults" }),
@@ -2230,10 +2268,11 @@ try {
     await defaults.getByRole("combobox", { name: "Forward lines" }).click();
     await page.getByRole("option", { name: "2", exact: true }).click();
     await screenshot("settings-messages");
-    await defaults.getByRole("button", { name: "Save", exact: true }).click();
-    await page.waitForFunction(() => true);
-    assert.equal(writes.at(-1).action, "settings-defaults");
-    assert.deepEqual(writes.at(-1).patch, { max_lines: 2 });
+    const defaultsSaved = await written(() =>
+      defaults.getByRole("button", { name: "Save", exact: true }).click(),
+    );
+    assert.equal(defaultsSaved.action, "settings-defaults");
+    assert.deepEqual(defaultsSaved.patch, { max_lines: 2 });
     const connection = page.locator("section.panel", {
       has: page.getByRole("heading", { name: "League connection" }),
     });
@@ -2248,12 +2287,13 @@ try {
       "true",
     );
     await screenshot("settings-league");
-    await connection
-      .getByRole("button", { name: "Schedule only", exact: true })
-      .click();
-    await page.waitForFunction(() => true);
-    assert.equal(writes.at(-1).action, "league-scope");
-    assert.equal(writes.at(-1).scope, "schedule");
+    const scoped = await written(() =>
+      connection
+        .getByRole("button", { name: "Schedule only", exact: true })
+        .click(),
+    );
+    assert.equal(scoped.action, "league-scope");
+    assert.equal(scoped.scope, "schedule");
     await page.goto(`${origin}/settings?guild=${guildId}`);
     const offersPanel = page.locator("section.panel", {
       has: page.getByRole("heading", { name: "Offers", exact: true }),
@@ -2327,13 +2367,15 @@ try {
       .fill("87");
     await editor.getByRole("button", { name: /Alex Skater/ }).click();
     await editor.getByLabel("Name", { exact: true }).fill("Right skate");
-    await editor.getByRole("button", { name: "Save", exact: true }).click();
+    const assigned = await written(() =>
+      editor.getByRole("button", { name: "Save", exact: true }).click(),
+    );
     await page
       .getByRole("status")
       .filter({ hasText: "Label assigned." })
       .waitFor();
-    assert.equal(writes.at(-1).action, "label-assign");
-    assert.equal(writes.at(-1).expectedProfileId, null);
+    assert.equal(assigned.action, "label-assign");
+    assert.equal(assigned.expectedProfileId, null);
     await editor.getByLabel("Design", { exact: true }).selectOption("team");
     await editor.getByRole("img", { name: "Skate label preview" }).waitFor();
     await screenshot("label-design");
@@ -2445,21 +2487,21 @@ try {
     await review.getByRole("button", { name: "Complete reservation" }).click();
     await screenshot("scanner-confirm-passes");
     writeFailure = true;
-    await hollowChanged
-      .getByRole("button", { name: "Confirm 10 passes" })
-      .click();
+    const failedBooking = await written(() =>
+      hollowChanged.getByRole("button", { name: "Confirm 10 passes" }).click(),
+    );
     await hollowChanged
       .getByRole("alert")
       .filter({ hasText: "Unable to confirm" })
       .waitFor();
-    await hollowChanged
-      .getByRole("button", { name: "Confirm 10 passes" })
-      .click();
+    const booked = await written(() =>
+      hollowChanged.getByRole("button", { name: "Confirm 10 passes" }).click(),
+    );
     await review.waitFor({ state: "hidden" });
-    assert.equal(writes.at(-1).hollow, "fire-1_2");
-    assert.equal(writes.at(-1).cyclesPerBlade, 10);
-    assert.equal(writes.at(-1).hollowChangeConfirmed, true);
-    assert.equal(writes.at(-1).requestId, writes.at(-2).requestId);
+    assert.equal(booked.hollow, "fire-1_2");
+    assert.equal(booked.cyclesPerBlade, 10);
+    assert.equal(booked.hollowChangeConfirmed, true);
+    assert.equal(booked.requestId, failedBooking.requestId);
     const afterBooking = writes.length;
     profileFixture.reservations.push({
       ...profile.reservations[0],
@@ -2630,13 +2672,15 @@ try {
     await screenshot("scan-first-walk-in");
     await currentField.click();
     await page.getByRole("option", { name: '1/2" FIRE', exact: true }).click();
-    await review.getByRole("button", { name: "Save hollows" }).click();
+    const hollowsSaved = await written(() =>
+      review.getByRole("button", { name: "Save hollows" }).click(),
+    );
     await page
       .getByRole("status")
       .filter({ hasText: "Hollows saved." })
       .waitFor();
-    assert.equal(writes.at(-1).action, "profile-hollows");
-    assert.equal(writes.at(-1).currentHollow, "fire-1_2");
+    assert.equal(hollowsSaved.action, "profile-hollows");
+    assert.equal(hollowsSaved.currentHollow, "fire-1_2");
     assert(await recordWork.isEnabled());
     assert.equal(await displayedPasses.textContent(), "6");
     assert.equal(
@@ -2647,25 +2691,27 @@ try {
     await preferredField.click();
     await page.getByRole("option", { name: '5/8"', exact: true }).click();
     await recordWork.click();
-    await hollowChanged
-      .getByRole("button", { name: "Confirm 10 passes" })
-      .click();
+    const sharpened = await written(() =>
+      hollowChanged.getByRole("button", { name: "Confirm 10 passes" }).click(),
+    );
     await review.waitFor({ state: "hidden" });
-    assert.equal(writes.at(-1).preferredHollow, "radius-5_8");
-    assert.equal(writes.at(-1).confirmProfileHollows, true);
-    assert.equal(writes.at(-1).action, "profile-sharpen");
+    assert.equal(sharpened.preferredHollow, "radius-5_8");
+    assert.equal(sharpened.confirmProfileHollows, true);
+    assert.equal(sharpened.action, "profile-sharpen");
 
-    assert.equal(writes.at(-1).eventId, undefined);
+    assert.equal(sharpened.eventId, undefined);
     await page.goto(`${origin}/apps/sharpening?guild=${guildId}`);
     await chooseRun("Event", sunday, "Options");
     await page.goto(`${origin}/s/${labels[0].code}`);
     await review.getByText("Sunday practice", { exact: true }).waitFor();
-    await review
-      .getByRole("button", { name: "Record sharpening", exact: true })
-      .click();
+    const recorded = await written(() =>
+      review
+        .getByRole("button", { name: "Record sharpening", exact: true })
+        .click(),
+    );
     await review.waitFor({ state: "hidden" });
-    assert.equal(writes.at(-1).eventId, "100000000000000085");
-    assert.equal(writes.at(-1).sessionId, undefined);
+    assert.equal(recorded.eventId, "100000000000000085");
+    assert.equal(recorded.sessionId, undefined);
 
     profileFixture = structuredClone(profile);
     profileFixture.reservations.push({
@@ -2738,12 +2784,14 @@ try {
     await review
       .getByRole("button", { name: "Complete reservation", exact: true })
       .click();
-    await hollowChanged
-      .getByRole("button", { name: "Confirm 10 passes", exact: true })
-      .click();
+    const completed = await written(() =>
+      hollowChanged
+        .getByRole("button", { name: "Confirm 10 passes", exact: true })
+        .click(),
+    );
     await review.waitFor({ state: "hidden" });
-    assert.equal(writes.at(-1).sessionId, sunday);
-    assert.equal(writes.at(-1).slot, 3);
+    assert.equal(completed.sessionId, sunday);
+    assert.equal(completed.slot, 3);
     await page
       .getByRole("status")
       .filter({ hasText: "Reservation completed." })
@@ -2853,12 +2901,12 @@ try {
     await pick("Wing", "1st");
     assert.equal(await save.isDisabled(), false);
     await screenshot("positions-swapped");
-    await save.click();
+    const positionsSaved = await written(() => save.click());
     await page
       .getByRole("status")
       .filter({ hasText: "Positions saved." })
       .waitFor();
-    assert.deepEqual(writes.at(-1).positions, { C: 2, W: 1, D: 3, G: null });
+    assert.deepEqual(positionsSaved.positions, { C: 2, W: 1, D: 3, G: null });
     await pick("Goalie", "1st");
     await panel.getByText("Use each rank once", { exact: true }).waitFor();
     assert.equal(await save.isDisabled(), true);

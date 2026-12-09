@@ -152,6 +152,23 @@ function seed(sql: Sql) {
   sql.exec(
     "INSERT INTO review_flags (subject, flag, set_by, set_at) VALUES ('person:pa', 'non-league', 'test', 1)",
   );
+  // Game Day: both people have attendance for g1 (the player's stays), the account's alone for g2.
+  for (const [gameId, who, status] of [
+    ["g1", "pa", "late"],
+    ["g1", "px", "here"],
+    ["g2", "pa", "here"],
+  ])
+    sql.exec(
+      "INSERT INTO attendance (game_id, person_id, status, source, recorded_by, recorded_at) VALUES (?, ?, ?, 'roll-call', ?, 1)",
+      gameId,
+      who,
+      status,
+      CAPTAIN,
+    );
+  sql.exec(
+    "INSERT INTO game_awards (game_id, person_id, set_by, set_at) VALUES ('g2', 'pa', ?, 1)",
+    CAPTAIN,
+  );
   // Sharpening data is keyed by the account and never moves.
   sql.exec(
     "INSERT INTO reservations (session_id, slot, user_id, hollow_id) VALUES ('s1', 0, ?, 'h1')",
@@ -196,7 +213,8 @@ function snapshot(sql: Sql) {
       sql
         .exec<Record<string, SqlStorageValue>>(`SELECT * FROM ${name}`)
         .toArray()
-        .map((row) => JSON.stringify(row))
+        // The poll revision moves with every write, a merge and its Unlink included.
+        .map(({ gameday_revision: _, ...row }) => JSON.stringify(row))
         .sort(),
     ]),
   );
@@ -318,7 +336,7 @@ describe("merging an account into a player", () => {
       seed(sql);
       const before = snapshot(sql);
       const result = act(sql, manager, merge());
-      expect(result).toMatchObject({ moved: 6, dropped: 5 });
+      expect(result).toMatchObject({ moved: 8, dropped: 6 });
       expect(
         rows(
           sql,
@@ -381,6 +399,7 @@ describe("merging an account into a player", () => {
         table: string;
       }[];
       expect(dropped.map((d) => d.table).sort()).toEqual([
+        "attendance",
         "availability",
         "link_suggestions",
         "position_ranks",
@@ -444,6 +463,7 @@ describe("Unlink", () => {
       sql.exec("DELETE FROM roster_slots WHERE game_id = 'g1'");
       sql.exec("DELETE FROM rosters WHERE game_id = 'g1'");
       sql.exec("DELETE FROM availability WHERE game_id = 'g1'");
+      sql.exec("DELETE FROM attendance WHERE game_id = 'g1'");
       sql.exec("DELETE FROM sharpen_offers");
       sql.exec("DELETE FROM games WHERE id = 'g1'");
       act(sql, manager, unlink);
@@ -620,19 +640,21 @@ describe("Unlink reports what it could not restore", () => {
       sql.exec("DELETE FROM roster_slots WHERE game_id = 'g1'");
       sql.exec("DELETE FROM rosters WHERE game_id = 'g1'");
       sql.exec("DELETE FROM availability WHERE game_id = 'g1'");
+      sql.exec("DELETE FROM attendance WHERE game_id = 'g1'");
       sql.exec("DELETE FROM sharpen_offers");
       sql.exec("DELETE FROM games WHERE id = 'g1'");
       const result = act(sql, manager, unlink);
       expect(result).toMatchObject({
-        notRestored: { answers: 1, lineups: 1 },
-        message: "1 answer and 1 lineup spot were not restored.",
+        notRestored: { answers: 1, lineups: 1, attendance: 1 },
+        message:
+          "1 answer, 1 lineup spot and 1 attendance record were not restored.",
       });
       expect(
         rows(sql, "SELECT before FROM team_audit ORDER BY id DESC LIMIT 1"),
       ).toEqual([
         {
           before: expect.stringContaining(
-            '"notRestored":{"answers":1,"lineups":1}',
+            '"notRestored":{"answers":1,"lineups":1,"attendance":1}',
           ),
         },
       ]);
@@ -668,6 +690,63 @@ describe("Unlink reports what it could not restore", () => {
       expect(rows(sql, "SELECT team_id FROM people WHERE id = 'px'")).toEqual([
         { team_id: null },
       ]);
+    }));
+});
+
+describe("Game Day after a merge", () => {
+  it("moves attendance and awards, keeps the player's row and restores on unlink", () =>
+    inServer((sql) => {
+      seed(sql);
+      const before = snapshot(sql);
+      act(sql, manager, merge());
+      expect(
+        rows(
+          sql,
+          "SELECT game_id, person_id, status FROM attendance ORDER BY game_id",
+        ),
+      ).toEqual([
+        { game_id: "g1", person_id: "px", status: "here" },
+        { game_id: "g2", person_id: "px", status: "here" },
+      ]);
+      expect(rows(sql, "SELECT person_id FROM game_awards")).toEqual([
+        { person_id: "px" },
+      ]);
+      const result = act(sql, manager, unlink);
+      expect(result).not.toHaveProperty("message");
+      expect(snapshot(sql)).toEqual(before);
+    }));
+
+  it("rewrites a late alert's key and drops its Move In suggestion", () =>
+    inServer((sql) => {
+      seed(sql);
+      const detail = (key: string, suggest?: string) =>
+        JSON.stringify({
+          title: "t",
+          lines: [],
+          key,
+          ...(suggest
+            ? { suggest: { slot: "C1", personId: suggest, revision: 1 } }
+            : {}),
+        });
+      sql.exec(
+        "INSERT INTO ca_alerts (id, team_id, game_id, kind, detail, mention, created_at) VALUES ('late-out:g1:1', 'blue', 'g1', 'late-out', ?, 1, 1), ('late-out:g2:1', 'blue', 'g2', 'late-out', ?, 1, 1)",
+        detail("pb:7", "pa"),
+        detail("pa:8", "pb"),
+      );
+      act(sql, manager, merge());
+      const parsed = (id: string) =>
+        JSON.parse(
+          String(
+            rows(sql, "SELECT detail FROM ca_alerts WHERE id = ?", id)[0]
+              ?.detail,
+          ),
+        );
+      expect(parsed("late-out:g1:1")).toMatchObject({ key: "pb:7" });
+      expect(parsed("late-out:g1:1")).not.toHaveProperty("suggest");
+      expect(parsed("late-out:g2:1")).toMatchObject({
+        key: "px:8",
+        suggest: { personId: "pb" },
+      });
     }));
 });
 
@@ -714,6 +793,10 @@ describe("every table that names a person", () => {
     "player_merges.from_person": "the merge's own record",
     "player_merges.to_person": "the merge's own record",
     "player_merges.discord_id": "the merge's own record",
+    "attendance.recorded_by": "Discord id of who recorded it",
+    "attendance.resolved_by": "Discord id of who resolved it",
+    "game_awards.set_by": "Discord id of who set it",
+    "games.roll_call_confirmed_by": "Discord id of who confirmed the roll call",
     "team_audit.person_id":
       "the audit trail names the person it was written for",
     "review_flags.subject":
@@ -850,7 +933,7 @@ describe("the team action route", () => {
     const payload = { requestId: crypto.randomUUID(), ...merge() };
     const first = await workshop().submitTeam(boss, payload);
     expect(first).toMatchObject({
-      result: { saved: true, moved: 6, dropped: 5 },
+      result: { saved: true, moved: 8, dropped: 6 },
     });
     expect(await workshop().submitTeam(boss, payload)).toEqual(first);
     expect(
