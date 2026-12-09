@@ -832,3 +832,124 @@ export function publishedSpot(
     null
   );
 }
+
+/** A change to a published lineup that nobody has dealt with: a rostered player went Out, or a player went In after it came out. */
+export type LateChange = {
+  kind: "late-out" | "late-in";
+  personId: string;
+  /** The place left open, or the not-placed slot the late player waits in. */
+  slot: string;
+};
+
+/** The late changes staged on a published lineup, read from the lineup itself so a repeat finds the same ones. */
+export function lateChanges(roster: Roster): LateChange[] {
+  if (roster.state !== "published") return [];
+  const out = new Set((roster.publishedSlots ?? []).map((s) => s.personId));
+  return roster.slots.flatMap((s): LateChange[] =>
+    !s.personId && s.vacatedBy && s.position !== "X" && out.has(s.vacatedBy)
+      ? [{ kind: "late-out", personId: s.vacatedBy, slot: s.slot }]
+      : s.personId && slotKind(s.slot) === "unplaced" && !out.has(s.personId)
+        ? [{ kind: "late-in", personId: s.personId, slot: s.slot }]
+        : [],
+  );
+}
+
+/** The player who best fills an open place: a spare first, then someone not placed, the one nearest their first choice. */
+export function fillFor(
+  sql: Sql,
+  roster: Roster,
+  slot: string,
+): { from: string; personId: string } | null {
+  const open = roster.slots.find((s) => s.slot === slot);
+  if (!open || open.personId || open.position === "X") return null;
+  const cost = (s: RosterSlot) =>
+    rankAt(ranksOf(sql, s.personId as string), open.position) ?? 9;
+  for (const kind of ["spare", "unplaced"] as const) {
+    const [best] = roster.slots
+      .filter((s) => s.personId && slotKind(s.slot) === kind)
+      .sort((a, b) => cost(a) - cost(b) || slotOrder(a.slot, b.slot));
+    if (best?.personId) return { from: best.slot, personId: best.personId };
+  }
+  return null;
+}
+
+/** Moves the best fit into an open place; the lineup stays staged until Update Lineup. */
+export function applyFill(
+  sql: Sql,
+  gameId: string,
+  by: string,
+  revision: number,
+  slot: string,
+  now: number,
+) {
+  const roster = required(sql, gameId);
+  checkRevision(sql, roster, revision);
+  const fit = fillFor(sql, roster, slot);
+  if (!fit) throw new InputError("Nobody is free to move in");
+  moveSlot(sql, gameId, by, fit.from, slot, revision, now);
+  return fit;
+}
+
+/** More people dressed than the team's maximum (D11): how many too many, and who to scratch (spares, then the latest answers). */
+export function overMaximum(
+  sql: Sql,
+  roster: Roster,
+): { limit: number; over: number; suggested: string[] } | null {
+  const game = findGame(sql, roster.gameId);
+  const limit = gameSettings(sql, game.team_id).max_dressed;
+  const dressed = roster.slots.filter(
+    (s) => s.personId && slotKind(s.slot) !== "scratch",
+  );
+  if (limit === null || dressed.length <= limit) return null;
+  const over = dressed.length - limit;
+  const answered = new Map(
+    registeredAnswers(sql, roster.gameId).map((row) => [
+      row.person_id,
+      row.first_set_at,
+    ]),
+  );
+  const rank = (s: RosterSlot) =>
+    slotKind(s.slot) === "spare" ? 0 : slotKind(s.slot) === "unplaced" ? 1 : 2;
+  const suggested = [...dressed]
+    .sort(
+      (a, b) =>
+        rank(a) - rank(b) ||
+        (answered.get(b.personId as string) ?? 0) -
+          (answered.get(a.personId as string) ?? 0) ||
+        slotOrder(b.slot, a.slot),
+    )
+    .slice(0, over)
+    .map((s) => s.slot);
+  return { limit, over, suggested };
+}
+
+/** Scratches the players in the given slots (Apply, or the ones a Captain or Alternate chose), one revision at a time. */
+export function scratchSlots(
+  sql: Sql,
+  gameId: string,
+  by: string,
+  revision: number,
+  slots: string[],
+  now: number,
+) {
+  let roster = required(sql, gameId);
+  checkRevision(sql, roster, revision);
+  const who = slots.flatMap((slot) => {
+    const s = roster.slots.find((x) => x.slot === slot);
+    return s?.personId ? [s.personId] : [];
+  });
+  for (const personId of who) {
+    const from = roster.slots.find((s) => s.personId === personId);
+    if (!from) continue;
+    roster = moveSlot(
+      sql,
+      gameId,
+      by,
+      from.slot,
+      SCRATCH,
+      roster.revision,
+      now,
+    );
+  }
+  return roster;
+}

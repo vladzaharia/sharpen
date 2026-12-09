@@ -188,7 +188,6 @@ describe("team action emoji", () => {
   });
   it("carries none for the actions listed without one", () => {
     for (const action of [
-      "keep-off",
       "settings",
       "dismiss",
       "no-thanks",

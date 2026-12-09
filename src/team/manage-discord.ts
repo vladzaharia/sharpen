@@ -5,6 +5,7 @@ import {
 } from "@discordjs/builders";
 import { ANSWERS_CLOSED, CA_ONLY, counted } from "../copy";
 import { runMutation } from "../core/ledger";
+import type { Core } from "../core/module";
 import {
   escapeMarkdown,
   keepOrder,
@@ -51,12 +52,14 @@ import { cardPostId, gameSeasonStarted, quietTimes } from "./posts";
 import {
   ensureRoster,
   moveSlot,
+  overMaximum,
   publishRoster,
   type Roster,
   readRoster,
   rebuildRoster,
   SCRATCH,
   SPARE,
+  scratchSlots,
   slotKind,
   slotWords,
   stagedChanges,
@@ -475,6 +478,15 @@ function lineupTab(
   );
   for (const note of roster.needsReview)
     lines.push(`${textEmoji("warning")} ${escapeMarkdown(note)}`);
+  const over = overMaximum(sql, roster);
+  if (over)
+    lines.push(
+      `${textEmoji("warning")} ${over.over} more than the ${over.limit} allowed`,
+      ...over.suggested.map(
+        (slot) =>
+          `${textEmoji("roster_scratch")} ${label.get(roster.slots.find((s) => s.slot === slot)?.personId as string)?.mark ?? "Player"}`,
+      ),
+    );
   if (!placed.length) lines.push("Nobody is In yet");
   else
     lines.push(
@@ -551,6 +563,37 @@ function lineupTab(
       });
     }
   }
+  if (open && over)
+    out.push(
+      {
+        type: 1,
+        components: [
+          {
+            type: 3,
+            custom_id: customId(
+              `tm:game:${game.id}:scratch-pick:${roster.revision}`,
+            ),
+            placeholder: "Choose…",
+            min_values: 1,
+            max_values: Math.min(over.over, MAX_OPTIONS),
+            options: placed
+              .filter((s) => slotKind(s.slot) !== "scratch")
+              .slice(0, MAX_OPTIONS)
+              .map((s) => ({
+                label: (
+                  label.get(s.personId as string)?.label ?? "Player"
+                ).slice(0, 100),
+                value: s.slot.toLowerCase(),
+                description: slotWords(s.slot),
+              })),
+          },
+        ],
+      },
+      {
+        type: 1,
+        components: [button(game.id, `scratch:${roster.revision}`, "Apply", 1)],
+      },
+    );
   if (open)
     out.push({
       type: 1,
@@ -715,6 +758,25 @@ const moveTo = lineupWrite((context, game, seat, now) => {
   return { notice: `${escapeMarkdown(name)} moved to ${where}` };
 });
 
+/** Over the maximum: Apply scratches the suggested players, Choose… the ones picked. */
+const scratch = (chosen: boolean) =>
+  lineupWrite((context, game, seat, now) => {
+    const sql = context.core.storage.sql;
+    const roster = currentRoster(context, game);
+    stale(context, roster);
+    const over = overMaximum(sql, roster);
+    if (!over) throw new InputError("Nobody is over the maximum");
+    const slots = chosen
+      ? ((context.i.data as { values?: string[] } | undefined)?.values ?? [])
+          .map((v) => v.toUpperCase())
+          .slice(0, over.over)
+      : over.suggested;
+    scratchSlots(sql, game.id, seat.personId, roster.revision, slots, now);
+    return {
+      notice: `${textEmoji("roster_scratch")} ${counted(slots.length, "player")} scratched`,
+    };
+  });
+
 /** Rebuild: the confirmation, before anything is written. */
 const askRebuild = lineupWrite((context, game) => {
   const roster = currentRoster(context, game);
@@ -736,8 +798,8 @@ const confirmRebuild = lineupWrite((context, game, seat, now) => {
 });
 
 /** In quiet hours the card is edited in place instead of reposted (8.5). */
-const quiet = (context: TeamContext, now: number) => {
-  const time = quietTimes(context.core);
+const quiet = (core: Core, now: number) => {
+  const time = quietTimes(core);
   return (
     !!time &&
     quietAdjust(
@@ -753,14 +815,36 @@ const quiet = (context: TeamContext, now: number) => {
 /**
  * Publish Lineup and Update Lineup: the lineup, the card's revision (and its repost on the first publish)
  * and the Lineup changed DMs are one transaction, so a restart before the card is edited finishes the edit,
- * and a redelivered or repeated press changes nothing.
+ * and a redelivered or repeated press changes nothing. Automatic publish and Apply on a late alert use it too.
  */
-const publish = lineupWrite((context, game, seat, now) => {
-  const { core } = context;
+export function publishLineup(
+  core: Core,
+  gameId: string,
+  by: string,
+  revision: number,
+  now: number,
+): { changed: boolean; first: boolean; told: number } {
   const sql = core.storage.sql;
+  const result = publishRoster(sql, gameId, by, revision, now);
+  if (!result.changed) return { changed: false, first: false, told: 0 };
+  sql.exec(
+    "UPDATE posts SET revision = revision + 1, repost = CASE WHEN ? THEN 1 ELSE repost END WHERE id = ?",
+    result.first && !quiet(core, now) ? 1 : 0,
+    cardPostId(gameId),
+  );
+  return {
+    changed: true,
+    first: result.first,
+    told: result.first
+      ? 0
+      : queueLineupChanged(core, gameId, result.moved, now),
+  };
+}
+
+const publish = lineupWrite((context, game, seat, now) => {
   currentRoster(context, game);
-  const result = publishRoster(
-    sql,
+  const result = publishLineup(
+    context.core,
     game.id,
     seat.personId,
     revisionOf(context),
@@ -768,17 +852,11 @@ const publish = lineupWrite((context, game, seat, now) => {
   );
   // The same lineup is already out: nothing to say beyond the status line.
   if (!result.changed) return { notice: "No changes since publish" };
-  sql.exec(
-    "UPDATE posts SET revision = revision + 1, repost = CASE WHEN ? THEN 1 ELSE repost END WHERE id = ?",
-    result.first && !quiet(context, now) ? 1 : 0,
-    cardPostId(game.id),
-  );
   if (result.first)
     return { notice: `${textEmoji("lineup_published")} Lineup published` };
-  const told = queueLineupChanged(core, game.id, result.moved, now);
   return {
     notice: `${textEmoji("lineup_published")} Lineup updated${
-      told ? ` · ${counted(told, "player")} told` : ""
+      result.told ? ` · ${counted(result.told, "player")} told` : ""
     }`,
   };
 });
@@ -1149,6 +1227,8 @@ export const MANAGE_HANDLERS: Partial<Record<string, TeamHandler>> = {
   update: publish,
   rebuild: askRebuild,
   "rebuild-confirm": confirmRebuild,
+  scratch: scratch(false),
+  "scratch-pick": scratch(true),
   for: pickPlayer,
   nudge: pickNudges,
   "nudge-send": sendNudge,

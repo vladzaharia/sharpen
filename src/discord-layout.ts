@@ -105,6 +105,7 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
     "sub-decline",
     "drop",
     "drop-confirm",
+    "drop-maybe",
     "games",
     "out-other",
   ]),
@@ -126,6 +127,7 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
       rest[0] === "out" ? "lineup_published" : "lineup_draft",
   ],
   ...anyOf("roster_spare", ["add-spare"]),
+  ...anyOf("roster_scratch", ["scratch", "keep-off"]),
   ...anyOf("roster_sub", [
     "find-sub",
     "find-goalie",

@@ -587,7 +587,10 @@ export const isToday = (
     .toPlainDate()
     .toString() === game.local_date;
 
-/** Lineup changed DMs (design 8.7) to the players an update moved, added or removed; one per player, replaced while unsent. */
+/** Lineup changed waits this long after the last update, so a run of updates tells each player once. */
+export const LINEUP_DEBOUNCE = 300;
+
+/** Lineup changed DMs (design 8.7) to the players an update moved, added or removed; one per player, replaced and held back again while unsent. */
 export function queueLineupChanged(
   core: Core,
   gameId: string,
@@ -610,6 +613,11 @@ export function queueLineupChanged(
       userId: who.discordId,
       module: "team",
       replace: true,
+      // Never later than a minute before the game, when it would be dropped.
+      at:
+        (now +
+          Math.min(LINEUP_DEBOUNCE, Math.max(0, game.starts_at - now - 60))) *
+        1000,
       message: lineupChangedMessage(
         game,
         guildId,
