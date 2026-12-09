@@ -1,49 +1,83 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { DEFAULT_TIMEZONE } from "../../src/zones";
 
-const cache = new Map<string, Intl.DateTimeFormat>();
-function parts(seconds: number, timeZone: string) {
-  let format = cache.get(timeZone);
-  if (!format) {
-    format = new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    });
-    cache.set(timeZone, format);
-  }
-  return Object.fromEntries(
-    format.formatToParts(seconds * 1000).map((part) => [part.type, part.value]),
-  ) as Record<string, string>;
-}
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+const at = (seconds: number, timeZone: string) =>
+  Temporal.Instant.fromEpochMilliseconds(seconds * 1000).toZonedDateTimeISO(
+    timeZone,
+  );
 
 /** "Sat Dec 12" */
 export function dayLabel(seconds: number, timeZone = DEFAULT_TIMEZONE) {
-  const p = parts(seconds, timeZone);
-  return `${p.weekday} ${p.month} ${p.day}`;
+  const zoned = at(seconds, timeZone);
+  return `${DAYS[zoned.dayOfWeek - 1]} ${MONTHS[zoned.month - 1]?.slice(0, 3)} ${zoned.day}`;
 }
 
-/** "19:15" */
+/** "7:15 PM": the game's own wall clock, hours unpadded. */
 export function clock(seconds: number, timeZone = DEFAULT_TIMEZONE) {
-  const p = parts(seconds, timeZone);
-  return `${p.hour}:${p.minute}`;
+  const zoned = at(seconds, timeZone);
+  return `${zoned.hour % 12 || 12}:${String(zoned.minute).padStart(2, "0")} ${
+    zoned.hour < 12 ? "AM" : "PM"
+  }`;
 }
 
-/** "Mon Dec 7, 19:15" */
+/** "Mon Dec 7, 7:15 PM" */
 export function stamp(seconds: number, timeZone = DEFAULT_TIMEZONE) {
   return `${dayLabel(seconds, timeZone)}, ${clock(seconds, timeZone)}`;
 }
 
 /** "September 2026" */
 export function monthLabel(seconds: number, timeZone = DEFAULT_TIMEZONE) {
-  const p = parts(seconds, timeZone);
-  const month = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    month: "long",
-  }).format(seconds * 1000);
-  return `${month} ${p.year}`;
+  const zoned = at(seconds, timeZone);
+  return `${MONTHS[zoned.month - 1]} ${zoned.year}`;
+}
+
+/** "PT": the zone's name for a game date, without the daylight or standard variant. */
+export function zoneLabel(timeZone: string, date?: string) {
+  const day = date
+    ? Temporal.PlainDate.from(date)
+    : Temporal.Now.plainDateISO(timeZone);
+  return (
+    new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "shortGeneric" })
+      .formatToParts(
+        new Date(
+          day.toZonedDateTime({ timeZone, plainTime: "12:00" })
+            .epochMilliseconds,
+        ),
+      )
+      .find((part) => part.type === "timeZoneName")?.value ?? timeZone
+  );
+}
+
+/** "1 game", "2 games". */
+export const plural = (count: number, one: string) =>
+  `${count} ${one}${count === 1 ? "" : "s"}`;
+
+/** "13:30" -> "1:30": the wall time a person typed, hours unpadded. */
+const wall = (time: string) => {
+  const [hour = 0, minute = "00"] = time.split(":");
+  return `${Number(hour) % 12 || 12}:${minute}`;
+};
+
+/** The two readings of a time that happens twice, from the server's "Pick PDT or PST." */
+export function foldChoices(time: string, names: string[]) {
+  return [
+    { value: names[0] ?? "", label: `${wall(time)} ${names[0]} (first)` },
+    { value: names[1] ?? "", label: `${wall(time)} ${names[1]} (second)` },
+  ];
 }

@@ -1,9 +1,10 @@
+import { ExternalLink } from "lucide-react";
 import { useState } from "react";
 import type { GameSettings } from "../../src/team/settings";
 import { Button, Field, Form, Modal, Panel, SelectField, toast } from "../ui";
 import { useWrite } from "../use-write";
 import { useWorkspace } from "../workspace";
-import { dayLabel, stamp } from "./format";
+import { dayLabel, plural, stamp } from "./format";
 
 export type MessageSettings = GameSettings;
 export type MessagesData = {
@@ -14,12 +15,15 @@ export type MessagesData = {
     id: string;
     opponent: string;
     starts_at: number;
-    times: { key: string; label: string; at: number | null }[];
+    times: {
+      key: string;
+      label: string;
+      at: number | null;
+      channelId: string | null;
+      messageId: string | null;
+    }[];
   } | null;
 };
-
-const plural = (count: number, one: string) =>
-  `${count} ${one}${count === 1 ? "" : "s"}`;
 
 /** "30 minutes", "1 hour", "2 hours", "1 day". */
 function span(minutes: number) {
@@ -69,13 +73,13 @@ const ROWS: Row[] = [
   },
   {
     key: "nudge",
-    label: "Nudge",
+    label: "Nudge players who haven't answered",
     columns: ["nudge", "nudge_minutes"],
     text: describe.nudge,
   },
   {
     key: "gameday",
-    label: "Game day",
+    label: "Game-day reminder",
     columns: ["gameday"],
     text: describe.gameday,
   },
@@ -203,23 +207,23 @@ function MessageFields({
         ]}
       />
       <SelectField
-        label="Nudge"
+        label="Nudge players who haven't answered"
         value={values.nudge}
         onValueChange={set("nudge")}
         options={[
           { value: "off", label: "Off" },
           ...withCurrent(
-            [30, 60, 120, 180].map((value) => ({
+            [1440, 2880, 4320].map((value) => ({
               value: String(value),
               label: `${span(value)} before`,
             })),
-            values.nudge === "off" ? "60" : values.nudge,
+            values.nudge === "off" ? "2880" : values.nudge,
             (value) => `${minutes(value)} before`,
           ),
         ]}
       />
       <SelectField
-        label="Game day"
+        label="Game-day reminder"
         value={values.gameday}
         onValueChange={set("gameday")}
         options={Object.entries(GAMEDAY).map(([value, label]) => ({
@@ -285,8 +289,10 @@ export function MessagesPanel({
   messages,
   csrf,
   timeZone,
+  guildId,
   editable,
 }: {
+  guildId?: string;
   teamId: string;
   teamName: string;
   messages: MessagesData;
@@ -380,6 +386,17 @@ export function MessagesPanel({
               <span className="record-value">
                 {time.at === null ? "After the game" : stamp(time.at, timeZone)}
               </span>
+              {guildId && time.channelId && time.messageId && (
+                <a
+                  className="button"
+                  href={`https://discord.com/channels/${guildId}/${time.channelId}/${time.messageId}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <ExternalLink size={16} aria-hidden />
+                  Open in Discord
+                </a>
+              )}
             </div>
           ))}
         </div>
@@ -443,51 +460,55 @@ export function QuietHoursPanel({
 }) {
   const { guild } = useWorkspace();
   const write = useWrite(guild, csrf, "team");
+  const [from, setFrom] = useState(start);
+  const [until, setUntil] = useState(end);
+  const failed = write.error as (Error & { field?: string }) | null;
+  const problem = (field: string) =>
+    failed?.field === field ? failed.message : null;
   return (
     <Panel title="Quiet hours">
       <Form
         className="form-grid"
         onSubmit={(event) => {
           event.preventDefault();
-          const form = new FormData(event.currentTarget);
           write.mutate(
-            {
-              action: "quiet-hours",
-              quietStart: form.get("quietStart"),
-              quietEnd: form.get("quietEnd"),
-            },
-            {
-              onSuccess: () => toast("Quiet hours saved."),
-              onError: (error) => toast(error.message, "error"),
-            },
+            { action: "quiet-hours", quietStart: from, quietEnd: until },
+            { onSuccess: () => toast("Quiet hours saved.") },
           );
         }}
       >
-        <Field label="Quiet from">
+        <Field label="Quiet from" error={problem("quietStart")}>
           <input
             name="quietStart"
             type="time"
             required
-            defaultValue={start}
+            value={from}
+            onChange={(event) => setFrom(event.target.value)}
             disabled={!editable}
           />
         </Field>
-        <Field label="Quiet until">
+        <Field label="Quiet until" error={problem("quietEnd")}>
           <input
             name="quietEnd"
             type="time"
             required
-            defaultValue={end}
+            value={until}
+            onChange={(event) => setUntil(event.target.value)}
             disabled={!editable}
           />
         </Field>
         <Button
           type="submit"
           variant="primary"
-          disabled={!editable || write.isPending}
+          disabled={
+            !editable || write.isPending || (from === start && until === end)
+          }
         >
           Save
         </Button>
+        {failed && !failed.field && (
+          <p className="field-error">{failed.message}</p>
+        )}
       </Form>
     </Panel>
   );

@@ -23,6 +23,7 @@ import { type MessagesData, MessagesPanel } from "./messages";
 
 type Page = TeamData & {
   csrf: string;
+  guildId?: string;
   timeZone?: string;
   messages: MessagesData | null;
 };
@@ -124,6 +125,7 @@ function Team({ data }: { data: Page }) {
           messages={data.messages}
           csrf={data.csrf}
           timeZone={data.timeZone}
+          guildId={data.guildId}
           editable={data.administrator}
         />
       )}

@@ -1,4 +1,5 @@
 import type { Access } from "../core/access";
+import { postDelivery } from "../core/post-state";
 import { InputError } from "../errors";
 import { withdrawGameOffers } from "./offer-store";
 import { cardOpensAt } from "./posts";
@@ -181,7 +182,7 @@ export function addGame(
     throw new InputError("Choose a kind.", "kind");
   const minutes = minutesOf(input.minutes);
   const startsAt = localInstant(input.date, input.time, zone, input.pick);
-  if (startsAt <= now) throw new InputError("In the past.", "time");
+  if (startsAt <= now) throw new InputError("That time has passed.", "time");
   const endsAt = startsAt + minutes * 60;
   const near = sql
     .exec(
@@ -275,7 +276,7 @@ export function editGame(
         ? game.ends_at - game.starts_at
         : minutesOf(edit.minutes) * 60);
     if (startsAt !== game.starts_at && startsAt <= now)
-      throw new InputError("In the past.", "time");
+      throw new InputError("That time has passed.", "time");
     if (startsAt !== game.starts_at) touched.add("time");
     if (endsAt - startsAt !== game.ends_at - game.starts_at)
       touched.add("minutes");
@@ -385,6 +386,41 @@ export function cancelGame(
   stopUnposted(sql, id);
   withdrawGameOffers(sql, id, now);
   return find(sql, id);
+}
+
+/** Queues a failed post of a game again, as Repost does for a session. */
+export function retryGamePost(
+  sql: Sql,
+  who: Who,
+  now: number,
+  gameId: string,
+  key: string,
+) {
+  const game = find(sql, gameId);
+  allow(who, game.team_id);
+  const id = `game:${gameId}:${key}`;
+  const row = sql
+    .exec<{ active: number; attempts: number; last_error: string | null }>(
+      "SELECT active, attempts, last_error FROM posts WHERE module = 'team' AND id = ? AND message_id IS NULL",
+      id,
+    )
+    .toArray()[0];
+  if (!row) throw new InputError("Post not found.");
+  const state = postDelivery({
+    error: row.last_error,
+    active: row.active,
+    attempts: row.attempts,
+  });
+  if (state === "retrying")
+    throw new InputError("This post is still retrying.");
+  if (state !== "failed") throw new InputError("Post not found.");
+  if (game.status === "cancelled" || (key !== "result" && game.ends_at <= now))
+    throw new InputError("This post can no longer be sent.");
+  sql.exec(
+    "UPDATE posts SET active = 1, attempts = 0, last_error = NULL, next_attempt = ?, revision = revision + 1 WHERE id = ?",
+    Math.max(now * 1000, Date.now()) + 1000,
+    id,
+  );
 }
 
 /** A cancelled manual game comes back as scheduled; the planner plans its posts again. */
@@ -551,7 +587,7 @@ export type GamePost = {
   label: string;
   /** When it goes out, or is due; null for one that follows the game. */
   at: number | null;
-  state: "planned" | "posted" | "failed";
+  state: "planned" | "posted" | "failed" | "retrying";
   channelId: string | null;
   messageId: string | null;
   error: string | null;
@@ -587,12 +623,18 @@ export function gamePosts(
     const key = row.id.split(":")[2] ?? row.id;
     known.add(key);
     const posted = row.message_id !== null;
-    if (!posted && !row.active) continue;
+    if (!posted && !row.active && !row.last_error) continue;
     out.push({
       key,
       label: key === "result" ? "Result" : "Who's in",
       at: row.publish_at,
-      state: posted ? "posted" : row.attempts > 0 ? "failed" : "planned",
+      state: posted
+        ? "posted"
+        : (postDelivery({
+            error: row.last_error,
+            active: row.active,
+            attempts: row.attempts,
+          }) ?? "planned"),
       channelId: row.channel_id,
       messageId: row.message_id,
       error: row.last_error,

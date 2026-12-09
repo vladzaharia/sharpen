@@ -9,6 +9,7 @@ import {
   HOLLOW_CHANGE_NEEDS,
   HOLLOW_CHANGE_PASSES,
 } from "../src/copy";
+import { postDelivery } from "../src/core/post-state";
 import { parseRepeat, type RepeatRule } from "../src/recurrence";
 import { sessionStatus, workEndsAt } from "../src/session-state";
 import { DEFAULT_TIMEZONE } from "../src/zones";
@@ -234,9 +235,13 @@ function SessionState({
   if (session.cancelled) return <Badge tone="error">Cancelled</Badge>;
   if (sessionStatus(session, now) === "complete" || session.messageId)
     return null;
-  if (session.deliveryError && !session.deliveryActive)
-    return <Badge tone="error">Post failed</Badge>;
-  if (session.deliveryAttempts)
+  const delivery = postDelivery({
+    error: session.deliveryError,
+    active: session.deliveryActive,
+    attempts: session.deliveryAttempts,
+  });
+  if (delivery === "failed") return <Badge tone="error">Post failed</Badge>;
+  if (delivery === "retrying")
     return <Badge tone="warning">Retrying · {session.deliveryAttempts}</Badge>;
   return (
     <Badge>Posts {day(session.publishAt ?? session.startsAt, zone)}</Badge>
@@ -268,7 +273,12 @@ function SessionsContent({ data }: { data: Dashboard }) {
   };
   const renderSession = (session: Session) => {
     const scheduled = sessionStatus(session, now) === "scheduled";
-    const failed = session.deliveryError && !session.deliveryActive;
+    const failed =
+      postDelivery({
+        error: session.deliveryError,
+        active: session.deliveryActive,
+        attempts: session.deliveryAttempts,
+      }) === "failed";
     return (
       <details
         className="session"

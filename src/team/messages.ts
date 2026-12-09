@@ -29,7 +29,10 @@ export function teamMessages(
         },
       ]
     : [];
-  const posts: Pick<GamePost, "key" | "label" | "at" | "state">[] = next
+  const posts: Pick<
+    GamePost,
+    "key" | "label" | "at" | "state" | "channelId" | "messageId"
+  >[] = next
     ? gamePosts(sql, next, time).filter((post) => post.key !== "result")
     : [];
   const settings = gameSettings(sql, teamId);
@@ -43,8 +46,20 @@ export function teamMessages(
           opponent: next.opponent,
           starts_at: next.starts_at,
           times: [
-            ...posts.map(({ key, label, at }) => ({ key, label, at })),
-            ...(settings.nudge ? nudge : []),
+            ...posts.map(({ key, label, at, channelId, messageId }) => ({
+              key,
+              label,
+              at,
+              channelId,
+              messageId,
+            })),
+            ...(settings.nudge
+              ? nudge.map((item) => ({
+                  ...item,
+                  channelId: null,
+                  messageId: null,
+                }))
+              : []),
           ].sort((a, b) => (a.at ?? 0) - (b.at ?? 0)),
         }
       : null,

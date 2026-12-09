@@ -200,7 +200,7 @@ const gameDetail = (id) => {
         state: row.problem === "failed" ? "failed" : "planned",
         channelId: null,
         messageId: null,
-        error: null,
+        error: row.problem === "failed" ? "The channel is missing." : null,
       },
       {
         key: "result",
@@ -1122,10 +1122,6 @@ try {
       await page.getByText("No channel", { exact: true }).count(),
       1,
     );
-    assert.equal(
-      await page.getByText("Unofficial", { exact: true }).count(),
-      1,
-    );
     await screenshot("games");
     await page.getByRole("combobox", { name: "Team", exact: true }).click();
     await page.getByRole("option", { name: team.name }).click();
@@ -1133,10 +1129,24 @@ try {
       await page.getByRole("columnheader", { name: "Team" }).count(),
       0,
     );
-    await page.getByRole("button", { name: "Past", exact: true }).click();
     assert.equal(await page.locator(".row--next").count(), 1);
+    const upcomingButton = page.getByRole("button", {
+      name: "Upcoming",
+      exact: true,
+    });
+    const pastButton = page.getByRole("button", { name: "Past", exact: true });
+    assert.equal(await upcomingButton.getAttribute("aria-pressed"), "true");
+    await pastButton.click();
+    assert.equal(await pastButton.getAttribute("aria-pressed"), "true");
+    assert.equal(await upcomingButton.getAttribute("aria-pressed"), "false");
+    assert.equal(await page.locator(".row--next").count(), 0);
+    assert.equal(
+      await page.getByText("Unofficial", { exact: true }).count(),
+      1,
+    );
     assert.equal((await page.getByText("Wolves").count()) > 0, true);
-    await page.getByRole("button", { name: "Past", exact: true }).click();
+    await upcomingButton.click();
+    assert.equal(await page.locator(".row--next").count(), 1);
     await page.getByRole("searchbox", { name: "Search" }).fill("orcas");
     assert.equal(await page.locator("tbody tr").count(), 1);
     await screenshot("games-filtered");
@@ -1159,10 +1169,10 @@ try {
       field: "pick",
     };
     await adding.getByRole("button", { name: "Add game", exact: true }).click();
-    await adding.getByRole("combobox", { name: "Which one" }).waitFor();
+    await adding.getByRole("combobox", { name: "Time zone" }).waitFor();
     await screenshot("game-add");
-    await adding.getByRole("combobox", { name: "Which one" }).click();
-    await page.getByRole("option", { name: "PST" }).click();
+    await adding.getByRole("combobox", { name: "Time zone" }).click();
+    await page.getByRole("option", { name: /PST \(second\)/ }).click();
     await adding.getByRole("button", { name: "Add game", exact: true }).click();
     await adding.waitFor({ state: "hidden" });
     assert.equal(writes.at(-1).action, "game-add");
@@ -1171,7 +1181,7 @@ try {
     assert.equal(writes.at(-1).kind, "game");
     assert.equal(writes.at(-1).teamId, team.id);
     await page
-      .getByRole("link", { name: /Fog Hawks|\d{2}:\d{2}/ })
+      .getByRole("link", { name: /Fog Hawks|\d{1,2}:\d{2}/ })
       .first()
       .waitFor();
     await page.goto(`${origin}/games/g-next?guild=${guildId}`);
@@ -1180,7 +1190,13 @@ try {
       .waitFor();
     assert.equal(await page.title(), "Ice Owls vs Fog Hawks · Sharpen");
     await page.getByRole("link", { name: "Open in Discord" }).waitFor();
+    await page.getByText("The channel is missing.").waitFor();
+    await page.getByText("Post failed", { exact: true }).waitFor();
     await screenshot("game");
+    await page.getByRole("button", { name: "Retry", exact: true }).click();
+    await page.getByText("Post queued.").waitFor();
+    assert.equal(writes.at(-1).action, "post-retry");
+    assert.equal(writes.at(-1).key, "game-day");
     await page.getByRole("button", { name: "Edit", exact: true }).click();
     const editing = page.getByRole("dialog");
     await editing.getByLabel("Rink").fill("Rink 4");
