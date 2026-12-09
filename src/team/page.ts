@@ -195,7 +195,10 @@ export function writeRank(
   actor: Actor,
   payload: Record<string, unknown>,
 ) {
-  const rank = payload.action === "team-rank-clear" ? null : payload.rank;
+  const rank =
+    payload.action === "team-rank-clear" || payload.action === "rank-clear"
+      ? null
+      : payload.rank;
   if (rank !== null && typeof rank !== "string")
     throw new InputError("Choose a rank.");
   setOverride(

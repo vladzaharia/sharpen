@@ -4,6 +4,7 @@ import { HOLLOW_CATALOG } from "./hollows";
 import { InputError } from "./model";
 import { avatarHash, isSnowflake } from "./protocol";
 import type { Actor } from "./settings";
+import { removeTeamGames } from "./team/games";
 
 export type Team = {
   id: string;
@@ -279,6 +280,7 @@ export class Profiles {
   deleteTeam(id: string) {
     const team = this.teams().find((t) => t.id === id);
     if (!team) throw new InputError("Team not found.");
+    removeTeamGames(this.sql, id);
     // Keep the member's confirmed team text when its configuration is removed.
     this.sql.exec(
       "UPDATE people SET team_override=CASE WHEN team_override='' THEN ? ELSE team_override END, team_id=NULL WHERE team_id=?",

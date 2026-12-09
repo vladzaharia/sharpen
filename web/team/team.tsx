@@ -64,7 +64,7 @@ export function TeamPage() {
 
 function Team({ data }: { data: Page }) {
   const { guild } = useWorkspace();
-  const write = useWrite(guild, data.csrf, true);
+  const write = useWrite(guild, data.csrf, "team");
   const act = async (payload: object) => {
     try {
       await write.mutateAsync({ teamId: data.team.id, ...payload });
@@ -157,7 +157,7 @@ function RankCell({
             disabled={busy}
             aria-label={`Clear rank of ${member.name}`}
             onClick={() =>
-              void act({ action: "team-rank-clear", personId: member.personId })
+              void act({ action: "rank-clear", personId: member.personId })
             }
           >
             Clear
@@ -184,7 +184,7 @@ function RankCell({
         onValueChange={(rank) => {
           if (rank && rank !== member.rank)
             void act({
-              action: "team-rank-set",
+              action: "rank-set",
               personId: member.personId,
               rank,
             });
@@ -200,7 +200,7 @@ function RankCell({
             disabled={busy}
             aria-label={`Use roles for ${member.name}`}
             onClick={() =>
-              void act({ action: "team-rank-clear", personId: member.personId })
+              void act({ action: "rank-clear", personId: member.personId })
             }
           >
             Use roles
