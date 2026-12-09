@@ -676,13 +676,19 @@ function DashboardShell({
   const teamsOn = useQuery({
     queryKey: [...workspaceKey(guild), "team-overview"],
     queryFn: ({ signal }) =>
-      get<{ manager: boolean; players: boolean }>("/api/team/overview", {
-        guild,
-        signal,
-      }),
-    enabled: operator,
+      get<{
+        manager: boolean;
+        players: boolean;
+        games: boolean;
+        teams: { id: string; name: string; rank: string }[];
+      }>("/api/team/overview", { guild, signal }),
+    enabled: true,
     retry: false,
   });
+  // A Captain or Alternate who is not an operator reaches their pages from the header; the server's rank decides.
+  const leadTeams = (teamsOn.data?.teams ?? []).filter(
+    (team) => team.rank === "captain" || team.rank === "alternate",
+  );
   const navigation: readonly (readonly [Destination, ...Destination[]])[] =
     server?.scheduler
       ? [[sessions]]
@@ -816,6 +822,27 @@ function DashboardShell({
         <header className="utility member-header">
           {brand}
           <div className="utility-context">{serverPicker}</div>
+          {teamsOn.data?.games && (
+            <NavigationLink item={games} className="member-apps" />
+          )}
+          {teamsOn.data?.players && (
+            <NavigationLink item={players} className="member-apps" />
+          )}
+          {leadTeams.map((team) => (
+            <Link
+              key={team.id}
+              to="/teams/$teamId"
+              params={{ teamId: team.id }}
+              search={scopedSearch(search, guild)}
+              className="nav-link member-apps"
+              aria-current={
+                pathname === `/teams/${team.id}` ? "page" : undefined
+              }
+            >
+              <Shield size={18} aria-hidden />
+              <span>{team.name}</span>
+            </Link>
+          ))}
           {appsLink && <NavigationLink item={apps} className="member-apps" />}
           {signOutButton}
         </header>

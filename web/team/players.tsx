@@ -595,7 +595,7 @@ function PlayerSheet({
                 })
               }
             >
-              Dismiss
+              {s.claim ? "Decline" : "Dismiss"}
             </Button>
             {s.holder ? (
               data.manager && (
@@ -629,15 +629,17 @@ function PlayerSheet({
       ))}
       {leagueOnly && target && (
         <div className="actions">
-          <Button
-            variant="primary"
-            disabled={busy}
-            onClick={() =>
-              run({ action: "player-add", targetRef: target }, onClose)
-            }
-          >
-            Add as player
-          </Button>
+          {(data.manager || !row.contested) && (
+            <Button
+              variant="primary"
+              disabled={busy}
+              onClick={() =>
+                run({ action: "player-add", targetRef: target }, onClose)
+              }
+            >
+              Add as player
+            </Button>
+          )}
           {data.manager && (
             <Button
               variant="quiet"
@@ -710,6 +712,16 @@ function PlayerSheet({
         <p>
           <span className="muted">Positions</span> {row.positions}
         </p>
+      )}
+      {row.passedOver.length > 0 && (
+        <div className="record-list">
+          {row.passedOver.map((item) => (
+            <div className="history-row" key={`${item.at}-${item.chosen}`}>
+              <span>{`Passed over for ${item.chosen} by ${item.by}`}</span>
+              <span className="muted">{when(item.at / 1000)}</span>
+            </div>
+          ))}
+        </div>
       )}
       {row.history.length > 0 ? (
         <div className="record-list">

@@ -169,6 +169,7 @@ import {
   listGames,
   type NewGame,
   overview,
+  readableTeams,
   readGame,
   restoreGame,
   retryGamePost,
@@ -196,11 +197,13 @@ import {
 import { teamPage, writeRank } from "./team/page";
 import {
   applyPlayerAction,
+  type ClaimOutcome,
   canSeePlayers,
   isPlayerAction,
   type PlayerFilter,
   playersView,
 } from "./team/players";
+import { queueClaimOutcomes } from "./team/players-discord";
 import { personOf, readRanking, saveRanking } from "./team/positions";
 import { turnOnCounts } from "./team/posts";
 import { effectiveRank } from "./team/ranks";
@@ -771,9 +774,12 @@ export class Workshop extends DurableObject<Env> {
   }
   async teamOverview(actor: Actor) {
     const who = this.teamGamesWho(actor);
+    const sql = this.ctx.storage.sql;
+    // Each item derives from the rule its page enforces, so navigation never offers a page that refuses.
     return {
-      ...overview(this.ctx.storage.sql, who, Math.floor(Date.now() / 1000)),
-      players: canSeePlayers(this.ctx.storage.sql, who),
+      ...overview(sql, who, Math.floor(Date.now() / 1000)),
+      players: canSeePlayers(sql, who),
+      games: readableTeams(sql, who).length > 0,
     };
   }
   async teamGames(actor: Actor, filter: GameFilter) {
@@ -1001,7 +1007,15 @@ export class Workshop extends DurableObject<Env> {
         );
       } else if (isPlayerAction(action)) {
         seedRules(this.ctx.storage);
-        extra = applyPlayerAction({ sql, who, now }, payload);
+        const { claimOutcomes, ...rest } = applyPlayerAction(
+          { sql, who, now },
+          payload,
+        );
+        queueClaimOutcomes(
+          this.leagueCore(),
+          (claimOutcomes ?? []) as ClaimOutcome[],
+        );
+        extra = rest;
       } else throw new InputError("Unknown action.");
       return { saved: true, ...extra };
     });

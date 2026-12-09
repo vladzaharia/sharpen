@@ -19,7 +19,12 @@ import {
   playerTarget,
   refreshPlayerSuggestions,
 } from "./league/matching";
-import { claimPlayer, dismissClaim, linkHolder } from "./players";
+import {
+  type ClaimOutcome,
+  claimPlayer,
+  dismissClaim,
+  linkHolder,
+} from "./players";
 import {
   fromServerSubject,
   jersey,
@@ -371,6 +376,43 @@ export function meLink(context: TeamContext): Reply {
 }
 
 const ASK_EVERY = 7 * 24 * 60 * 60 * 1000;
+
+const OUTCOMES = {
+  linked: { emoji: "link_linked", title: "Linked" },
+  declined: { emoji: "link_unlinked", title: "Not linked" },
+  passed: { emoji: "link_conflict", title: "Linked to someone else" },
+} as const;
+
+/** Tells each claimant what a Captain, an Alternate or a manager decided about their That's Me (6.2). */
+export function queueClaimOutcomes(core: Core, outcomes: ClaimOutcome[]) {
+  const { storage } = core;
+  const sql = storage.sql;
+  const at = Date.now();
+  for (const { personId, target, outcome } of outcomes) {
+    const discordId = sql
+      .exec<{ discord_id: string }>(
+        "SELECT discord_id FROM profiles WHERE person_id = ?",
+        personId,
+      )
+      .toArray()[0]?.discord_id;
+    const row = rosterRow(sql, target);
+    if (!discordId || !row) continue;
+    const { emoji, title } = OUTCOMES[outcome];
+    enqueueNotice(storage, {
+      id: `claim-outcome:${target}:${discordId}:${outcome}:${at}`,
+      userId: discordId,
+      module: "team",
+      at: dmAt(core),
+      message: richMessage(
+        `${textEmoji(emoji)} ${title}`,
+        [
+          `${logo(teamOf(sql, row.team_id))} ${escapeMarkdown(row.league_team ?? "")} roster · ${jersey(row.roster_number, row.name)}`,
+        ],
+        refusalRows(false),
+      ),
+    });
+  }
+}
 
 /** Ask for Access (D17): each Captain and Alternate of the team hears once per 7 days per member. */
 export function meAskAccess(context: TeamContext): Reply {

@@ -21,7 +21,7 @@ export function isStrongMatch(evidence: readonly string[]): boolean {
   );
 }
 
-/** The name agrees: the same name, a nickname of it, or an initial with the same last name. Anything fuzzier is a suggestion. */
+/** The name agrees: the same name or a nickname with its formal name. An initial, a different suffix or anything fuzzier is a suggestion. */
 export const NAME_EVIDENCE = 0.8;
 /** A claim confirms at once from this similarity on (6.2). */
 export const NAME_CLAIM = 0.6;
@@ -30,9 +30,12 @@ const NAME_CANDIDATE = 0.5;
 const ROLE_AND_NUMBER_NAME = 0.3;
 /** A fuzzy score stays under NAME_EVIDENCE. */
 const FUZZY_CAP = 0.79;
+/** An initial with the same surname. */
+const INITIAL_SCORE = 0.75;
 /** Name-only matches of a name more than one person or league player has. */
 const COMMON_CAP = 0.6;
 
+/** A nickname and the formal name it is short for. Two nicknames of one name never match each other. */
 const NICKNAMES: Record<string, string> = {
   mike: "michael",
   mikey: "michael",
@@ -59,7 +62,6 @@ const NICKNAMES: Record<string, string> = {
   matt: "matthew",
   nick: "nicholas",
   steve: "steven",
-  stephen: "steven",
   joe: "joseph",
   joey: "joseph",
   tony: "anthony",
@@ -90,6 +92,8 @@ const NICKNAMES: Record<string, string> = {
   tim: "timothy",
   zach: "zachary",
 };
+/** Spellings of one formal name. */
+const SPELLINGS: Record<string, string> = { stephen: "steven" };
 const SUFFIXES = new Set(["jr", "sr", "ii", "iii", "iv"]);
 
 const LETTERS: Record<string, string> = {
@@ -103,9 +107,11 @@ const LETTERS: Record<string, string> = {
   þ: "th",
 };
 
-/** Lower case, no accents or punctuation, no "Jr", the first name through the nickname table. */
-export function normalizeName(name: string): string {
-  const words = name
+type Parsed = { first: string; rest: string; suffix: string; text: string };
+
+/** Lower case, no accents or punctuation; a generational suffix is kept apart, the first name as written. */
+function parseName(name: string): Parsed {
+  const all = name
     .normalize("NFD")
     .replace(/\p{M}/gu, "")
     .toLowerCase()
@@ -113,9 +119,31 @@ export function normalizeName(name: string): string {
     .replace(/[^\p{L}\p{N}\s-]/gu, "")
     .replace(/-/g, " ")
     .split(/\s+/)
-    .filter((word) => word && !SUFFIXES.has(word));
-  if (words[0]) words[0] = NICKNAMES[words[0]] ?? words[0];
-  return words.join(" ");
+    .filter(Boolean);
+  const words = all.filter((word) => !SUFFIXES.has(word));
+  const suffix = all.find((word) => SUFFIXES.has(word)) ?? "";
+  return {
+    first: words[0] ?? "",
+    rest: words.slice(1).join(" "),
+    suffix,
+    text: words.join(" "),
+  };
+}
+
+/** A name as one key: folded case, accents and punctuation, suffix kept. */
+export function normalizeName(name: string): string {
+  const parsed = parseName(name);
+  return [parsed.text, parsed.suffix].filter(Boolean).join(" ");
+}
+
+/** The same first name, or a nickname with its own formal name (never two nicknames). */
+function sameFirst(a: string, b: string) {
+  const x = SPELLINGS[a] ?? a;
+  const y = SPELLINGS[b] ?? b;
+  if (x === y) return true;
+  const formal = (nickname: string, other: string) =>
+    NICKNAMES[nickname] === other && !(other in NICKNAMES);
+  return formal(x, y) || formal(y, x);
 }
 
 function bigrams(text: string) {
@@ -128,7 +156,7 @@ function bigrams(text: string) {
   return grams;
 }
 
-/** 0 to 1: equal names 1, an initial and the same last name 0.8, a shared first-name start and the same last name 0.7, otherwise letter-pair overlap. */
+/** 0 to 1: equal names (or a nickname and its formal name) 1, an initial and the same last name 0.75, a shared first-name start and the same last name 0.7, otherwise letter-pair overlap. */
 export function nameScore(a: string, b: string): number {
   const key = `${a}\u0000${b}`;
   const known = scores.get(key);
@@ -141,17 +169,25 @@ export function nameScore(a: string, b: string): number {
 const scores = new Map<string, number>();
 
 function scoreNames(a: string, b: string): number {
-  const x = normalizeName(a);
-  const y = normalizeName(b);
+  const p = parseName(a);
+  const q = parseName(b);
+  const x = p.text;
+  const y = q.text;
   if (!x || !y) return 0;
-  if (x === y) return 1;
+  const bothSuffixes = p.suffix && q.suffix;
+  if (p.rest === q.rest && sameFirst(p.first, q.first)) {
+    // Jr and Sr, or II, may be a father and a son: a suggestion only.
+    if (bothSuffixes && p.suffix !== q.suffix) return 0.7;
+    return 1;
+  }
   const xs = x.split(" ");
   const ys = y.split(" ");
   const [xFirst = "", xLast = ""] = [xs[0], xs.at(-1)];
   const [yFirst = "", yLast = ""] = [ys[0], ys.at(-1)];
   if (xs.length > 1 && ys.length > 1 && xLast === yLast) {
+    // An initial may be a relative who shares the surname: a suggestion, never evidence.
     if ((xFirst.length === 1 || yFirst.length === 1) && xFirst[0] === yFirst[0])
-      return 0.8;
+      return INITIAL_SCORE;
     const shared = Math.min(xFirst.length, yFirst.length);
     if (shared >= 3 && xFirst.slice(0, 3) === yFirst.slice(0, 3)) return 0.7;
   }

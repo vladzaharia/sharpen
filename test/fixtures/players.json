@@ -26,7 +26,7 @@
             "role"
           ],
           "strong": true,
-          "claim": false,
+          "claim": true,
           "others": [],
           "holder": null
         }
@@ -40,7 +40,9 @@
       "suspended": false,
       "likely": false,
       "keep": false,
-      "history": []
+      "history": [],
+      "passedOver": [],
+      "contested": false
     },
     {
       "key": "pa",
@@ -81,7 +83,16 @@
           "before": null,
           "after": "khl:990001:900001"
         }
-      ]
+      ],
+      "passedOver": [
+        {
+          "at": 1893499200000,
+          "by": "Theo Brandt",
+          "target": "khl:990001:900001",
+          "chosen": "Mika Rowan"
+        }
+      ],
+      "contested": false
     },
     {
       "key": "pd",
@@ -128,7 +139,9 @@
       "suspended": false,
       "likely": false,
       "keep": false,
-      "history": []
+      "history": [],
+      "passedOver": [],
+      "contested": false
     },
     {
       "key": "pe",
@@ -171,7 +184,9 @@
       "suspended": false,
       "likely": false,
       "keep": false,
-      "history": []
+      "history": [],
+      "passedOver": [],
+      "contested": false
     },
     {
       "key": "pm",
@@ -194,7 +209,9 @@
       "suspended": false,
       "likely": false,
       "keep": false,
-      "history": []
+      "history": [],
+      "passedOver": [],
+      "contested": false
     },
     {
       "key": "league:khl:990001:900003",
@@ -223,7 +240,9 @@
       "suspended": false,
       "likely": false,
       "keep": false,
-      "history": []
+      "history": [],
+      "passedOver": [],
+      "contested": true
     },
     {
       "key": "pb",
@@ -261,7 +280,9 @@
       "suspended": false,
       "likely": false,
       "keep": false,
-      "history": []
+      "history": [],
+      "passedOver": [],
+      "contested": false
     }
   ],
   "teams": [

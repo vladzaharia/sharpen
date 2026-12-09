@@ -1,6 +1,6 @@
-import { clear, confirm, leagueRef } from "../core/links";
+import { clear, confirm, leagueRef, PASSED_OVER } from "../core/links";
 import { InputError } from "../errors";
-import { leagueLinkConfirmed } from "./discipline";
+import { leagueLinkConfirmed, suspensionShownTo } from "./discipline";
 import type { Who } from "./games";
 import { khlProvider } from "./league/khl";
 import {
@@ -88,6 +88,10 @@ export type PlayerRow = {
   likely: boolean;
   keep: boolean;
   history: { at: number; after: string | null; before: string | null }[];
+  /** Managers only: who was passed over for which league player, by whom and when. */
+  passedOver: { at: number; by: string; target: string; chosen: string }[];
+  /** Someone may match this league player: a manager settles it. */
+  contested: boolean;
 };
 
 const leads = (who: Who, teamId: string) =>
@@ -140,7 +144,10 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
     onRoster.set(target, [...(onRoster.get(target) ?? []), row]);
   }
   const leaguePlayer = (target: string): LeaguePlayer => {
-    const here = onRoster.get(target)?.[0];
+    // A player on two rosters carries the caller's own team.
+    const rows = onRoster.get(target) ?? [];
+    const here =
+      (!who.access.manager && rows.find((r) => mine.has(r.team_id))) || rows[0];
     if (here)
       return {
         ref: target,
@@ -262,7 +269,7 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
       .toArray()
       .map((f) => [f.subject, f.flag]),
   );
-  // Where each person's active suspensions are from: a C/A sees only those of their own teams.
+  // Where each person's active suspensions are from; the discipline view's rule says which a C/A sees (18.12).
   const suspendedIn = new Map<string, (string | null)[]>();
   for (const r of sql
     .exec<{ person_id: string; team_id: string | null }>(
@@ -273,6 +280,48 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
       ...(suspendedIn.get(r.person_id) ?? []),
       r.team_id,
     ]);
+  const suspendedFor = (personId: string) =>
+    (suspendedIn.get(personId) ?? []).some(
+      (origin) =>
+        who.access.manager ||
+        visibleTeams.some((t) =>
+          suspensionShownTo(
+            sql,
+            { person_id: personId, team_id: origin },
+            t.id,
+          ),
+        ),
+    );
+  const profileOf = (discordId: string) =>
+    sql
+      .exec<{ person_id: string }>(
+        "SELECT person_id FROM profiles WHERE discord_id = ?",
+        discordId,
+      )
+      .toArray()[0]?.person_id;
+  const passedOf = (personId: string) =>
+    who.access.manager
+      ? sql
+          .exec<{
+            at: number;
+            actor_id: string;
+            before: string;
+            after: string;
+          }>(
+            "SELECT at, actor_id, before, after FROM team_audit WHERE person_id = ? AND subject = ? ORDER BY at DESC, id DESC LIMIT 10",
+            personId,
+            PASSED_OVER,
+          )
+          .toArray()
+          .map((r) => ({
+            at: r.at,
+            by: byId.get(profileOf(r.actor_id) ?? "")
+              ? display(profileOf(r.actor_id) ?? "")
+              : r.actor_id,
+            target: r.before,
+            chosen: display(r.after),
+          }))
+      : [];
   const leagueSuspended = new Set(
     sql
       .exec<{ ref: string }>(
@@ -296,7 +345,14 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
     const teams = [...new Set(held.flatMap((r) => roleTeams.get(r) ?? []))];
     const mineLinks = links.filter((l) => l.person_id === p.id);
     const mineSuggestions = suggestions.filter((s) => s.subject_id === p.id);
-    if (!teams.length && !mineLinks.length && !mineSuggestions.length) continue;
+    const passedOver = passedOf(p.id);
+    if (
+      !teams.length &&
+      !mineLinks.length &&
+      !mineSuggestions.length &&
+      !passedOver.length
+    )
+      continue;
     const linked = mineLinks.map((l) => ({
       ...leaguePlayer(playerTarget(l.provider, l.league_ref, l.player_ref)),
       conflict: l.conflict,
@@ -329,11 +385,18 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
     // A C/A sees people and league players of their own teams only, and nothing of anyone else's.
     const ownTeams = teams.filter((t) => mine.has(t));
     const ownLeagueTeams = leagueTeams.filter((t) => mine.has(t));
-    if (!who.access.manager && !ownTeams.length && !ownLeagueTeams.length)
-      continue;
     const seen = who.access.manager
       ? suggested
       : suggested.filter((s) => s.teamId && mine.has(s.teamId));
+    // A claim on a player of their team is theirs to confirm or decline, whoever the member is (6.2, D17).
+    const ownClaims = seen.filter((s) => s.claim);
+    if (
+      !who.access.manager &&
+      !ownTeams.length &&
+      !ownLeagueTeams.length &&
+      !ownClaims.length
+    )
+      continue;
     const ignored = flags.get(`person:${p.id}`) === "ignore";
     const keep = flags.get(`person:${p.id}`) === "non-league";
     // Judged on every suggestion the person has, so a C/A never settles a conflict they see only half of.
@@ -364,7 +427,8 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
       name: p.name || p.member || "",
       number: p.number,
       discord:
-        p.discord_id && (who.access.manager || ownTeams.length)
+        p.discord_id &&
+        (who.access.manager || ownTeams.length || ownClaims.length)
           ? { id: p.discord_id, name: p.member ?? "", avatar: p.avatar }
           : null,
       links: who.access.manager
@@ -375,9 +439,7 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
       leagueTeams: who.access.manager ? leagueTeams : ownLeagueTeams,
       positions: positionsText(sql, p.id),
       status,
-      suspended: (suspendedIn.get(p.id) ?? []).some(
-        (t) => who.access.manager || (t !== null && mine.has(t)),
-      ),
+      suspended: suspendedFor(p.id),
       likely: seen.some((s) => leagueSuspended.has(s.ref)),
       keep,
       history: who.access.manager
@@ -389,6 +451,8 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
                 (onRoster.get(ref) ?? []).some((r) => mine.has(r.team_id)),
             ),
           ),
+      passedOver,
+      contested: false,
     });
   }
   // Someone else's name only where that person is on the page too.
@@ -398,9 +462,12 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
         s.others = s.others.filter((o) => shownPeople.has(o.personId));
         if (s.holder && !shownPeople.has(s.holder.personId)) s.holder = null;
       }
-  // League players on a current roster nobody is linked to or suggested for.
+  // League players on a current roster nobody is linked to or this caller sees a suggestion for.
+  const shownTargets = new Set(
+    rows.flatMap((row) => row.suggestions.map((s) => s.ref)),
+  );
   for (const [target, rowsOf] of onRoster) {
-    if (holderOf.has(target) || suggestedFor.has(target)) continue;
+    if (holderOf.has(target) || shownTargets.has(target)) continue;
     const first = rowsOf[0] as RosterRow;
     if (!who.access.manager && !rowsOf.some((r) => mine.has(r.team_id)))
       continue;
@@ -434,6 +501,8 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
       likely: leagueSuspended.has(target),
       keep: false,
       history: [],
+      passedOver: [],
+      contested: suggestedFor.has(target),
     });
   }
   const team = filter.team ?? "";
@@ -504,17 +573,32 @@ function mayLink(sql: Sql, who: Who, target: string) {
 }
 /** A C/A links people of their own team to league players of it (D17); anyone else's link is a manager's. */
 function mayLinkPerson(sql: Sql, who: Who, personId: string, target: string) {
-  return (
-    who.access.manager ||
-    rosterTeams(sql, target).some(
-      (teamId) =>
-        leads(who, teamId) &&
+  if (who.access.manager) return true;
+  // A claim on a player of their team is the C/A's to settle, whatever the claimant holds (6.2, D17).
+  const claimed = claimants(sql, target).includes(personId);
+  return rosterTeams(sql, target).some(
+    (teamId) =>
+      leads(who, teamId) &&
+      (claimed ||
         teamMembership(sql, teamId).some(
           (m) => m.personId === personId && (m.discord || m.manual),
-        ),
-    )
+        )),
   );
 }
+/** The people with an open claim (That's Me) on a league player. */
+const claimants = (sql: Sql, target: string) =>
+  sql
+    .exec<{ subject_id: string }>(
+      "SELECT subject_id FROM link_suggestions WHERE kind = 'player-league' AND target_ref = ? AND source = 'claim' AND dismissed_at IS NULL",
+      target,
+    )
+    .toArray()
+    .map((row) => row.subject_id);
+export type ClaimOutcome = {
+  personId: string;
+  target: string;
+  outcome: "linked" | "declined" | "passed";
+};
 const LINK_REFUSED =
   "Only a Captain, an Alternate or a manager of the team can link this player.";
 
@@ -589,6 +673,17 @@ const playerName = (sql: Sql, personId: string) =>
     .toArray()
     .map((row) => row.name || row.member || "Player")[0] ?? "Player";
 
+/** The open claims on a league player other than `except`'s, with the outcome they will get. */
+const claimOutcomes = (
+  sql: Sql,
+  target: string,
+  outcome: ClaimOutcome["outcome"],
+  except?: string,
+): ClaimOutcome[] =>
+  claimants(sql, target)
+    .filter((id) => id !== except)
+    .map((personId) => ({ personId, target, outcome }));
+
 const counted = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
 
@@ -648,6 +743,19 @@ export function applyPlayerAction(
     const personId = String(payload.personId ?? "");
     const target = String(payload.targetRef ?? "");
     const ref = leagueRef("player-league", target);
+    // The link named must be the one the person holds in that league; anything else changes nothing.
+    const held = sql
+      .exec<{ player_ref: string }>(
+        "SELECT player_ref FROM player_league_links WHERE person_id = ? AND provider = ? AND league_ref = ?",
+        personId,
+        ref.provider,
+        ref.league,
+      )
+      .toArray()[0]?.player_ref;
+    if (held !== ref.player)
+      throw new InputError(
+        `${playerName(sql, personId)} is not linked to that league player.`,
+      );
     clear(sql, "player-league", personId, actorId, target);
     leagueLinkConfirmed(sql, ref.provider, ref.league, ref.player, now);
     return {};
@@ -668,6 +776,18 @@ export function applyPlayerAction(
       )
       .toArray().length;
     if (holder) throw new InputError("That league player is linked.");
+    // A player someone may match is a manager's to settle; adding would pass them over.
+    const candidates = claimOutcomes(sql, target, "passed");
+    if (
+      !who.access.manager &&
+      sql
+        .exec(
+          "SELECT 1 FROM link_suggestions WHERE kind = 'player-league' AND target_ref = ? AND dismissed_at IS NULL",
+          target,
+        )
+        .toArray().length
+    )
+      throw new InputError("A manager has to resolve this.");
     const row = currentRoster(sql).find(
       (r) => playerTarget(r.provider, r.league_ref, r.player_ref) === target,
     );
@@ -680,10 +800,11 @@ export function applyPlayerAction(
       row.roster_number,
     );
     link(sql, id, target, actorId, now);
-    return { personId: id };
+    return { personId: id, claimOutcomes: candidates };
   }
   if (action === "player-dismiss") {
     let dismissed = 0;
+    const outcomes: ClaimOutcome[] = [];
     for (const item of items(payload)) {
       const targets = item.targetRef
         ? [item.targetRef]
@@ -693,6 +814,12 @@ export function applyPlayerAction(
           throw new InputError(
             "Only a Captain, an Alternate or a manager of the team can do this.",
           );
+        if (claimants(sql, target).includes(item.personId))
+          outcomes.push({
+            personId: item.personId,
+            target,
+            outcome: "declined",
+          });
         sql.exec(
           "UPDATE link_suggestions SET dismissed_by = ?, dismissed_at = ? WHERE kind = 'player-league' AND subject_id = ? AND target_ref = ? AND dismissed_at IS NULL",
           actorId,
@@ -703,7 +830,7 @@ export function applyPlayerAction(
         dismissed++;
       }
     }
-    return { dismissed };
+    return { dismissed, claimOutcomes: outcomes };
   }
   if (action === "player-link" || action === "player-confirm-strong") {
     const wanted: Item[] =
@@ -727,6 +854,7 @@ export function applyPlayerAction(
     let confirmed = 0;
     let missing = 0;
     let conflicts = 0;
+    const outcomes: ClaimOutcome[] = [];
     for (const item of wanted) {
       const open = openSuggestions(sql, item.personId);
       // Without a named target, only a person's single suggestion is confirmed; a choice is never made for them.
@@ -806,6 +934,18 @@ export function applyPlayerAction(
         );
       }
       if (taken && move) clear(sql, "player-league", holder, actorId, target);
+      outcomes.push(
+        ...claimOutcomes(sql, target, "passed", item.personId),
+        ...(claimants(sql, target).includes(item.personId)
+          ? [
+              {
+                personId: item.personId,
+                target,
+                outcome: "linked" as const,
+              },
+            ]
+          : []),
+      );
       link(sql, item.personId, target, actorId, now);
       confirmed++;
     }
@@ -827,7 +967,7 @@ export function applyPlayerAction(
     ]
       .filter(Boolean)
       .join(" ");
-    return { confirmed, missing, conflicts, message };
+    return { confirmed, missing, conflicts, message, claimOutcomes: outcomes };
   }
   throw new InputError("Unknown action.");
 }

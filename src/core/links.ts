@@ -21,6 +21,9 @@ const tableExists = (sql: Sql, name: string) =>
   sql.exec("SELECT 1 FROM sqlite_master WHERE name = ?", name).toArray()
     .length > 0;
 
+/** The team_audit subject of a person passed over for a league player: before = the league player, after = the person chosen. */
+export const PASSED_OVER = "passed-over:player-league";
+
 function audit(
   sql: Sql,
   kind: LinkKind,
@@ -155,6 +158,28 @@ function confirmPlayer(
     actor,
   );
   // Nobody else is suggested for a player who is linked now; a competing claim stays, as a conflict.
+  // Whoever is passed over is recorded first, so nothing about a candidate goes without a trace.
+  if (tableExists(sql, "link_suggestions") && tableExists(sql, "team_audit"))
+    for (const passed of sql
+      .exec<{ subject_id: string }>(
+        "SELECT subject_id FROM link_suggestions WHERE kind = 'player-league' AND target_ref = ? AND subject_id <> ? AND dismissed_at IS NULL",
+        targetRef,
+        personId,
+      )
+      .toArray())
+      sql.exec(
+        "INSERT INTO team_audit (team_id, person_id, subject, before, after, actor_id, at) SELECT NULL, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM team_audit WHERE subject = ? AND person_id = ? AND before = ? AND after = ?)",
+        passed.subject_id,
+        PASSED_OVER,
+        targetRef,
+        personId,
+        actor,
+        Date.now(),
+        PASSED_OVER,
+        passed.subject_id,
+        targetRef,
+        personId,
+      );
   if (tableExists(sql, "link_suggestions"))
     sql.exec(
       "DELETE FROM link_suggestions WHERE kind = 'player-league' AND target_ref = ? AND subject_id <> ? AND source = 'system' AND dismissed_at IS NULL",

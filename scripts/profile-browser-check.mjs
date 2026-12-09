@@ -47,6 +47,8 @@ let teamsOn = false;
 let teamsManager = true;
 // Whether Players is in the navigation for the signed-in reader.
 let playersNav = true;
+// The teams the signed-in reader leads, for a Captain who is not an operator.
+let ledTeams = [];
 const nowSeconds = Math.floor(Date.now() / 1000);
 const leagueBase = {
   connection: {
@@ -821,7 +823,12 @@ try {
       if (u.pathname === "/api/team/overview")
         return teamsOn
           ? route.fulfill({
-              json: { teams: [], manager: teamsManager, players: playersNav },
+              json: {
+                teams: ledTeams,
+                manager: teamsManager,
+                players: playersNav,
+                games: ledTeams.length > 0 || teamsManager,
+              },
             })
           : route.fulfill({ status: 400, json: { error: "Teams are off." } });
       if (u.pathname === "/api/team/league")
@@ -2317,6 +2324,24 @@ try {
       );
     }
     await screenshot("member-only");
+    // A Captain who is not an operator reaches Games, Players and their team from the header.
+    teamsOn = true;
+    teamsManager = false;
+    ledTeams = [{ id: "blue", name: "Blue Team", rank: "captain", next: null }];
+    await page.goto(`${origin}/profile?guild=${guildId}`);
+    const header = page.locator(".member-header");
+    for (const name of ["Games", "Players", "Blue Team"])
+      await header.getByRole("link", { name, exact: true }).waitFor();
+    await header.getByRole("link", { name: "Players", exact: true }).click();
+    await page.getByRole("heading", { name: "Players", exact: true }).waitFor();
+    ledTeams = [];
+    await page.goto(`${origin}/profile?guild=${guildId}`);
+    await page
+      .getByRole("heading", { name: "My Profile", exact: true })
+      .waitFor();
+    assert.equal(await header.getByRole("link", { name: "Games" }).count(), 0);
+    teamsManager = true;
+    teamsOn = false;
     await page.goto(`${origin}/profile?guild=${guildId}`);
     const panel = page.locator("section.panel", {
       has: page.getByRole("heading", { name: "Positions", exact: true }),

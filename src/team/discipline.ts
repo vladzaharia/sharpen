@@ -540,6 +540,12 @@ function settleNew(run: Run, row: LeagueSuspensionRow): Outcome {
   return "created";
 }
 
+const DETACHED = "unlinked";
+const detachedRow = (row: SuspensionRow) =>
+  row.state === "lifted" &&
+  row.lift_reason === "other" &&
+  row.updated_by === DETACHED;
+
 /** A known row: league values apply, except a field a person edited, which is held (design 5.8 rules). */
 function settleKnown(
   run: Run,
@@ -548,6 +554,8 @@ function settleKnown(
 ): Outcome {
   let current = known;
   let changed = false;
+  // A row set aside keeps that mark through league updates, so relinking brings it back.
+  const by = detachedRow(known) ? DETACHED : "league";
   // A listed row agrees with "listed" again, closing a "No longer listed" row.
   review(
     run,
@@ -563,7 +571,7 @@ function settleKnown(
         current,
         { team_id: origin.teamId },
         "league",
-        "league",
+        by,
         run.now,
       );
       changed = true;
@@ -584,7 +592,7 @@ function settleKnown(
           ? { games: row.games, open_ended: 0 }
           : { on_date: row.on_date },
         "league",
-        "league",
+        by,
         run.now,
       );
       changed = true;
@@ -605,7 +613,7 @@ function settleKnown(
         current,
         { edited: JSON.stringify(edited.filter((name) => name !== field)) },
         "league",
-        "league",
+        by,
         run.now,
       );
   }
@@ -780,8 +788,6 @@ export function leagueLinkConfirmed(
   return created;
 }
 
-const DETACHED = "unlinked";
-
 /**
  * A league suspension follows the league player, not the person it was once linked to: it moves to the
  * player's holder, is set aside while nobody holds the player, and comes back when someone does.
@@ -796,10 +802,7 @@ function follow(run: Run, row: LeagueSuspensionRow, known: SuspensionRow) {
       row.player_ref,
     )
     .toArray()[0]?.person_id;
-  const detached =
-    known.state === "lifted" &&
-    known.lift_reason === "other" &&
-    known.updated_by === DETACHED;
+  const detached = detachedRow(known);
   if (!holder) {
     if (known.state === "active")
       update(
@@ -815,8 +818,14 @@ function follow(run: Run, row: LeagueSuspensionRow, known: SuspensionRow) {
   if (known.state !== "active" && !detached) return;
   let current = known;
   if (holder !== current.person_id) {
+    // A game the holder already has a row for is counted once, under the holder's own row.
     run.sql.exec(
-      "UPDATE OR IGNORE suspension_games SET person_id = ? WHERE suspension_id = ?",
+      "DELETE FROM suspension_games WHERE suspension_id = ? AND game_id IN (SELECT game_id FROM suspension_games WHERE person_id = ?)",
+      current.id,
+      holder,
+    );
+    run.sql.exec(
+      "UPDATE suspension_games SET person_id = ? WHERE suspension_id = ?",
       holder,
       current.id,
     );
@@ -1505,6 +1514,13 @@ export type SuspensionView = {
   served: { gameId: string; state: string; source: string; version: number }[];
 };
 
+/** Whether a team's Captains and Alternates see a suspension: it arose on the team, or its person is on the team (18.12). */
+export const suspensionShownTo = (
+  sql: Sql,
+  row: { person_id: string; team_id: string | null },
+  teamId: string,
+) => row.team_id === teamId || onTeam(sql, row.person_id, teamId);
+
 /**
  * One team's suspensions for its Captains, Alternates and managers: those of
  * the people on the team, whatever their origin, and those that arose on the
@@ -1520,9 +1536,7 @@ export function disciplineView(sql: Sql, who: Who, teamId: string) {
       `SELECT s.*, p.name FROM suspensions s JOIN people p ON p.id = s.person_id WHERE s.state <> 'replaced' ORDER BY s.on_date DESC, s.created_at DESC, s.id`,
     )
     .toArray()
-    .filter(
-      (row) => row.team_id === teamId || onTeam(sql, row.person_id, teamId),
-    );
+    .filter((row) => suspensionShownTo(sql, row, teamId));
   const people = [...new Set(rows.map((row) => row.person_id))];
   const suspensions: SuspensionView[] = rows.map((row) => ({
     id: row.id,
