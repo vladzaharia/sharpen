@@ -271,6 +271,11 @@ describe("emoji carry meaning", () => {
         "sharpen:view",
         "teams:list",
         "teams:new",
+        "tm:alert",
+        "tm:dm",
+        "tm:game",
+        "tm:offer",
+        "tm:rules",
       ].sort(),
     );
     expect(

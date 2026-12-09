@@ -6,7 +6,14 @@ const applicationId = process.env.DISCORD_APPLICATION_ID;
 const token = process.env.DISCORD_BOT_TOKEN;
 if (!applicationId || !/^\d{17,20}$/.test(applicationId) || !token)
   throw new Error("Set Discord application credentials in .env.");
-const replaceNumbers = process.argv.includes("--replace-numbers");
+// --replace <regex> re-uploads the registered emojis whose name matches.
+const replaceAt = process.argv.indexOf("--replace");
+const replacePattern = replaceAt < 0 ? undefined : process.argv[replaceAt + 1];
+if (replaceAt >= 0 && !replacePattern)
+  throw new Error("--replace needs a regular expression.");
+const replace = replacePattern ? new RegExp(replacePattern) : undefined;
+// Runtime team logos (`t<10 hex>_...`) belong to servers, not to this file.
+const teamLogo = /^t[a-f\d]{10}_/;
 const directory = new URL("../assets/emojis/", import.meta.url);
 const existing = await setupDiscordRequest<{
   items: { id: string; name: string; animated?: boolean }[];
@@ -24,6 +31,7 @@ for (const item of existing?.items ?? []) {
   item.name = name;
 }
 for (const item of existing?.items ?? []) {
+  if (teamLogo.test(item.name)) continue;
   const key =
     item.name === "sharpen" ? "sharpen" : item.name.replace(/^sharpen_/, "");
   emojis[key] = {
@@ -36,10 +44,9 @@ for (const file of (await fs.readdir(directory))
   .filter((name) => /\.(png|gif)$/.test(name))
   .sort()) {
   const name = file.slice(0, -4);
-  const previous =
-    replaceNumbers && /^number_[0-9]$/.test(name)
-      ? existing?.items.find((item) => item.name === name)
-      : undefined;
+  const previous = replace?.test(name)
+    ? existing?.items.find((item) => item.name === name)
+    : undefined;
   const pendingName = `${name}__next`;
   let emoji = existing?.items.find(
     (item) => item.name === (previous ? pendingName : name),

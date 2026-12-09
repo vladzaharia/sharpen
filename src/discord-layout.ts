@@ -6,7 +6,13 @@ import {
   TextDisplayBuilder,
   ThumbnailBuilder,
 } from "@discordjs/builders";
-import { componentEmoji, type EmojiName } from "./emojis";
+import {
+  componentEmoji,
+  type EmojiName,
+  lineEmoji,
+  pairEmoji,
+  positionEmoji,
+} from "./emojis";
 import { CANONICAL_ORIGIN } from "./origin";
 import { type Message, type MessageRows, noMentions } from "./protocol";
 
@@ -86,16 +92,95 @@ export function richMessage(
 
 const ring = (id = ""): EmojiName =>
   id.startsWith("fire") ? "fire_ring" : "radius_ring";
+type ActionEmoji = EmojiName | ((rest: string[]) => EmojiName | undefined);
+const anyOf = (emoji: EmojiName, actions: string[]) =>
+  actions.map((action) => [action, emoji] as const);
+// Team components are `tm:<scope>:<subject>:<action>[:<arg>]`, and in a DM `tm:dm:<guildId>:<subject>:<action>`.
+// `apply` shows its destination slot: a position, `line-<n>` or `pair-<n>`.
+const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
+  ...anyOf("answer_in", ["in", "still-in", "stay", "sub-accept"]),
+  ...anyOf("answer_maybe", ["maybe"]),
+  ...anyOf("answer_out", [
+    "out",
+    "sub-decline",
+    "drop",
+    "drop-confirm",
+    "games",
+    "out-other",
+  ]),
+  ...anyOf("answer_late", ["late"]),
+  ...anyOf("note", ["note"]),
+  ...anyOf("calendar", ["my-games"]),
+  ...anyOf("positions", ["ranks"]),
+  ...anyOf("reminder", ["reminders", "nudge", "nudge-send", "testdm"]),
+  ...anyOf("game_manage", ["manage"]),
+  ...anyOf("game_day", ["gameday"]),
+  ...anyOf("game", ["card"]),
+  ...anyOf("lineup_published", ["publish", "update", "publish-anyway"]),
+  ...anyOf("lineup_rebuild", ["rebuild"]),
+  ...anyOf("roster_spare", ["add-spare"]),
+  ...anyOf("roster_sub", [
+    "find-sub",
+    "find-goalie",
+    "add-sub",
+    "ask-selected",
+    "ask-more",
+    "add-walkin",
+  ]),
+  ...anyOf("mvp", ["mvp"]),
+  ...anyOf("roll_here", ["confirm-roll", "use-sheet"]),
+  ...anyOf("roll_noshow", ["keep-mine"]),
+  ...anyOf("sync", ["sync"]),
+  ...anyOf("link_linked", ["claim", "link"]),
+  ...anyOf("link_unlinked", ["not-me", "unlink"]),
+  ...anyOf("link_suggested", ["ask-access"]),
+  ...anyOf("stats", ["stats", "season"]),
+  ...anyOf("next", ["next"]),
+  ...anyOf("back", ["back"]),
+  ...anyOf("activity", ["profile"]),
+  ...anyOf("rules", ["rules", "appeals"]),
+  ...anyOf("susp_active", ["add-susp"]),
+  ...anyOf("elig_approved", ["approve"]),
+  ...anyOf("appeal", ["appeal-sent"]),
+  ...anyOf("reserved", ["reserve"]),
+  [
+    "apply",
+    (slot: string[]) => {
+      const [, kind, number] = /^(line|pair)-(\d)$/.exec(slot[0] ?? "") ?? [];
+      if (kind)
+        return (kind === "line" ? lineEmoji : pairEmoji)(Number(number));
+      return /^(?:[cwdgs]|any)$/.test(slot[0] ?? "")
+        ? positionEmoji(slot[0] as string)
+        : undefined;
+    },
+  ],
+]);
+const teamAction =
+  (at: number): ActionEmoji =>
+  (rest) => {
+    const emoji = TEAM_ACTION[rest[at] ?? ""];
+    return typeof emoji === "function" ? emoji(rest.slice(at + 1)) : emoji;
+  };
+// Link buttons carry no custom id, so their emoji comes from here, by label.
+const LINK_EMOJI: Record<string, EmojiName> = {
+  "league profile": "league",
+  "game sheet": "league",
+  "all rules": "rules",
+};
+export const linkEmoji = (label: string): EmojiName | undefined =>
+  LINK_EMOJI[label.toLowerCase()];
 /**
  * The one emoji for each control, keyed by its custom id's action (the first two segments); the rest of the id
  * can pick the specific hollow. Every emoji depicts the thing or state the control is about and means one thing.
  * Controls with no such emoji (generic navigation, Back, Previous, Next, settings sections) get none, and no
  * emoji is ever read from a label.
  */
-export const ACTION_EMOJI: Record<
-  string,
-  EmojiName | ((rest: string[]) => EmojiName | undefined)
-> = {
+export const ACTION_EMOJI: Record<string, ActionEmoji> = {
+  "tm:game": teamAction(1),
+  "tm:alert": teamAction(1),
+  "tm:rules": teamAction(1),
+  "tm:offer": teamAction(1),
+  "tm:dm": teamAction(2),
   "sharpen:reserve": "reserved",
   "sharpen:new": "calendar",
   "sharpen:view": "calendar",
@@ -174,6 +259,9 @@ export function messageRows(rows: MessageRows): MessageRows {
         // Page buttons reuse their view's id, and paging is plain navigation.
         const icon = paging.test(label) ? undefined : actionEmoji(id);
         button = icon ? { ...plain, emoji: componentEmoji(icon) } : plain;
+      } else if (button.style === 5 && !button.emoji) {
+        const icon = linkEmoji(label);
+        if (icon) button = { ...button, emoji: componentEmoji(icon) };
       }
       if (button.style === 5 || id === "profile:activity") links.push(button);
       else buttons.push(button);

@@ -23,7 +23,8 @@ const jsonError = (error: string, status = 400) =>
 // Application emojis are shared by every server, so team logos carry a server
 // tag that scopes listing and the per-server cap.
 const TEAM_LOGOS_PER_SERVER = 25;
-const APPLICATION_EMOJI_RESERVE = 1900;
+// 2000 less the 261 built-in emojis and 50 spare.
+const APPLICATION_EMOJI_RESERVE = 2000 - 261 - 50;
 async function teamLogoPrefix(guildId: string) {
   const digest = await crypto.subtle.digest(
     "SHA-256",
