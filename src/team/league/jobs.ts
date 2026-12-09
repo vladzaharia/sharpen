@@ -143,7 +143,12 @@ const streakKey = (row: JobRow) => {
   // A probe asks for a season that may not exist yet: its misses never stop the team's own page.
   if (row.kind === "season-probe")
     return `league-fail:${row.team_id}:${payload.seasonRef}+${payload.probe ?? 1}:probe`;
-  return `league-fail:${row.team_id}:${payload.seasonRef}:${jobPage(row.kind, payload)}`;
+  // A game sheet page fails per game: one page that never parses does not stop the team's other games.
+  const game =
+    row.kind === "game-sheet" || row.kind === "sheet-backfill"
+      ? `:${payload.gameId}`
+      : "";
+  return `league-fail:${row.team_id}:${payload.seasonRef}:${jobPage(row.kind, payload)}${game}`;
 };
 const streakOf = (core: Core, row: JobRow) =>
   core.storage.kv.get<number>(streakKey(row)) ?? 0;

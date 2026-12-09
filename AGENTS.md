@@ -37,7 +37,7 @@ These hold for every screen, message and diff. A change that breaks one does not
 
 ### Web
 
-- One accent plus the semantic tones. No gradients, no purple, no background blobs or blur.
+- One accent plus the semantic tones. No gradients, no purple, no background blobs or blur. The one exception is the button that starts Discord sign-in, which uses Discord's colour and logo.
 - Monospace only for copyable codes. Shadows only on overlays (popover, modal, sheet, toast).
 - A list of like items is one panel with dividers, never a grid of identical bordered cards. No bordered box inside a panel, and no panel holding a single row or button.
 - Icons come from lucide-react only: at most one per button or nav item, never repeated on every row. No Unicode emoji in headings or controls.

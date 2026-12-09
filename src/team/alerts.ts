@@ -629,8 +629,8 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
             {
               type: 2,
               style: 5,
-              label: "Open Game",
-              url: webUrl(`/games/${game.id}`),
+              label: "Game Day",
+              url: webUrl(`/apps/gameday/${game.id}`),
             },
           ]
         : game && !resolved && LATE_KINDS.includes(alert.kind)

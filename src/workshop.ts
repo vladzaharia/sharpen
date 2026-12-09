@@ -1130,6 +1130,7 @@ export class Workshop extends DurableObject<Env> {
           String(payload.id ?? ""),
           decision,
           typeof payload.target === "string" ? payload.target : undefined,
+          this.leagueCore(),
         );
       } else if (action === "sync-now")
         extra = syncNow(

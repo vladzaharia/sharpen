@@ -406,7 +406,7 @@ function addGame(
 }
 const act = (sql: SqlStorage, payload: Record<string, unknown>) =>
   applyDisciplineAction(
-    { sql, who: manager, now: NOW, zone: ZONE },
+    { sql, who: manager, personId: undefined, now: NOW, zone: ZONE },
     payload,
   ) as { suspensionId?: string; version?: number };
 const enter = (

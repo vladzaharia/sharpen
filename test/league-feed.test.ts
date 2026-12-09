@@ -523,6 +523,42 @@ describe("cache", () => {
     expect((await feed().status(a ?? "")).server.sent).toBe(1);
   });
 
+  it("shares a page that is not published yet across servers for the hour, then asks again", async () => {
+    site.page = () => new Response("", { status: 404 });
+    const [a, b, c, d] = await Promise.all([
+      server(),
+      server(),
+      server(),
+      server(),
+    ]);
+    const sheet = request("/game/7/summary", {
+      page: "summary",
+      accept: "html",
+    });
+    await feed().request(a ?? "", "a", sheet, "full");
+    await feed().request(b ?? "", "b", sheet, "full");
+    await drain();
+    expect(pages()).toHaveLength(1);
+    expect(responses(a)).toMatchObject([{ status: 404 }]);
+    expect(responses(b)).toMatchObject([{ status: 404 }]);
+    vi.setSystemTime(Date.now() + 30 * MINUTE);
+    await feed().request(c ?? "", "c", sheet, "full");
+    await drain();
+    expect(pages()).toHaveLength(1);
+    expect(responses(c)).toMatchObject([{ status: 404 }]);
+    vi.setSystemTime(Date.now() + 31 * MINUTE);
+    await feed().request(d ?? "", "d", sheet, "full");
+    await drain();
+    expect(pages()).toHaveLength(2);
+  });
+
+  it("keeps the higher class when the same page is queued again by another job", async () => {
+    const guild = await server();
+    await feed().request(guild, "final", schedule("cls", { cls: 5 }));
+    await feed().request(guild, "backfill", schedule("cls", { cls: 0 }));
+    expect(await queued()).toMatchObject([{ cls: 5 }]);
+  });
+
   it("sends conditional headers after the TTL and serves the stored body on a 304", async () => {
     const guild = await server();
     await feed().request(guild, "a", schedule("a"));

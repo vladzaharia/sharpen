@@ -5,6 +5,7 @@ import { InputError } from "../../errors";
 import { raiseAlert, resolveAlert } from "../alerts";
 import { recountGame } from "../discipline";
 import { teamBroken, teamState } from "../discord";
+import { writeMark } from "../gameday";
 import { gameSeasonStarted } from "../posts";
 import {
   parseScoresheet,
@@ -45,6 +46,7 @@ type SheetGame = {
   game_ref: string;
   home: number;
   opponent_ref: string | null;
+  roll_call_confirmed_at: number | null;
 };
 type Mark = {
   person_id: string;
@@ -70,7 +72,7 @@ function gameOf(sql: Sql, id: string | undefined): SheetGame | undefined {
   return id
     ? sql
         .exec<SheetGame>(
-          "SELECT id, team_id, provider, league_ref, season_ref, game_ref, home, opponent_ref FROM games WHERE id = ? AND game_ref IS NOT NULL AND provider IS NOT NULL",
+          "SELECT id, team_id, provider, league_ref, season_ref, game_ref, home, opponent_ref, roll_call_confirmed_at FROM games WHERE id = ? AND game_ref IS NOT NULL AND provider IS NOT NULL",
           id,
         )
         .toArray()[0]
@@ -186,22 +188,43 @@ function stagedComplete(staged: Staged) {
   );
 }
 
-/** A player's line as the league and an upload are compared on: by name, since an upload has no league ids. */
+/**
+ * A sheet's lines as the league and an upload are compared on: players and goals, with names normalised the way
+ * player matching does so case and spacing never make a difference.
+ */
 function linesOf(sheet: LeagueSheetRecord, side: Side) {
+  const name = normalizeName;
   const lines = new Map<string, string>();
   for (const p of sheet.players.filter((p) => p.side === side))
     lines.set(
       normalizeName(p.name),
-      `${p.name} ${p.goals} G ${p.assists} A ${p.pim} PIM`,
+      `${name(p.name)} ${p.goals} G ${p.assists} A ${p.pim} PIM`,
     );
   for (const g of sheet.goalies.filter((g) => g.side === side))
     if (!lines.has(normalizeName(g.name)))
-      lines.set(normalizeName(g.name), `${g.name} ${g.goalsAgainst} GA`);
-  return [...lines.values()].sort();
+      lines.set(normalizeName(g.name), `${name(g.name)} ${g.goalsAgainst} GA`);
+  const names = new Map<string, string>();
+  for (const p of [...sheet.players, ...sheet.goalies])
+    names.set(p.playerRef, p.name);
+  const nameOf = (ref: string | undefined) =>
+    ref ? name(names.get(ref) ?? ref.replace(/^name:/, "")) : "";
+  // Goals for our side only: an upload has no rows for the other team.
+  const goals = sheet.goals
+    .filter((g) => g.side === side)
+    .map(
+      (g) =>
+        `${g.period} ${g.clock} ${nameOf(g.scorerRef)} ${g.assistRefs.map(nameOf).join(", ")}`,
+    );
+  return [...lines.values()].sort().concat(goals.sort());
 }
 
 /** The statistics and goals as stored, so a stored upload can be compared with the league's sheet. */
-function storedSheet(sql: Sql, game: SheetGame, side: Side): LeagueSheetRecord {
+function storedSheet(
+  sql: Sql,
+  game: SheetGame,
+  side: Side,
+  ourRef: string,
+): LeagueSheetRecord {
   const rows = sql
     .exec<{
       player_ref: string;
@@ -247,10 +270,37 @@ function storedSheet(sql: Sql, game: SheetGame, side: Side): LeagueSheetRecord {
         saves: 0,
         minutes: "",
       })),
-    goals: [],
+    goals: sql
+      .exec<{
+        seq: number;
+        league_team_ref: string;
+        period: string;
+        clock: string;
+        scorer_ref: string | null;
+        assist1_ref: string | null;
+        assist2_ref: string | null;
+      }>(
+        "SELECT seq, league_team_ref, period, clock, scorer_ref, assist1_ref, assist2_ref FROM game_goals WHERE provider = ? AND league_ref = ? AND game_ref = ? ORDER BY seq",
+        game.provider,
+        game.league_ref,
+        game.game_ref,
+      )
+      .toArray()
+      .map((g) => ({
+        seq: g.seq,
+        side: g.league_team_ref === ourRef ? side : other(side),
+        period: g.period as "1" | "2" | "3" | "OT" | "",
+        clock: g.clock,
+        ...(g.scorer_ref ? { scorerRef: g.scorer_ref } : {}),
+        assistRefs: [g.assist1_ref, g.assist2_ref].filter(
+          (r): r is string => r !== null,
+        ),
+      })),
     penalties: [],
   };
 }
+
+const other = (side: Side): Side => (side === "home" ? "away" : "home");
 
 const sourceOf = (sql: Sql, game: SheetGame) =>
   sql
@@ -484,7 +534,15 @@ export function sheetAlertText(
   status: NonNullable<Mark["status"]>,
   disagreement: NonNullable<Mark["disagreement"]>,
 ) {
-  const short = name.length > 16 ? `${name.slice(0, 15)}…` : name;
+  // Cut on whole characters: a code unit cut would split an emoji or an accent.
+  const chars = [...new Intl.Segmenter().segment(name)];
+  const short =
+    chars.length > 16
+      ? `${chars
+          .slice(0, 15)
+          .map((c) => c.segment)
+          .join("")}…`
+      : name;
   return {
     title: `Attendance differs · ${escapeMarkdown(short)}`,
     lines: [
@@ -542,28 +600,42 @@ function applyAttendance(
       .toArray()
       .map((m) => [m.person_id, m]),
   );
-  // A re-check replaces the sheet's own rows: a player no longer on it loses the mark the sheet gave.
+  // A re-check clears the mark the sheet gave a player no longer on it. The row stays, through the same write the
+  // Game Day API uses, so its version moves and a queued Captain op conflicts.
   for (const m of marks.values())
     if (m.source === "game-sheet" && !played.has(m.person_id)) {
+      writeMark(
+        sql,
+        game,
+        m.person_id,
+        null,
+        "game-sheet",
+        "league",
+        now,
+        null,
+      );
       sql.exec(
-        "DELETE FROM attendance WHERE game_id = ? AND person_id = ? AND source = 'game-sheet'",
+        "UPDATE attendance SET sheet_played = ?, disagreement = NULL WHERE game_id = ? AND person_id = ?",
+        unsure ? null : 0,
         game.id,
         m.person_id,
       );
-      marks.delete(m.person_id);
+      marks.set(m.person_id, {
+        ...m,
+        status: null,
+        sheet_played: unsure ? null : 0,
+        disagreement: null,
+      });
     }
   for (const person of played) {
     const m = marks.get(person);
     if (m && m.status !== null && m.source !== "game-sheet") continue;
     if (m?.status === "here" && m.sheet_played === 1) continue;
+    writeMark(sql, game, person, "here", "game-sheet", "league", now, null);
     sql.exec(
-      `INSERT INTO attendance (game_id, person_id, status, source, recorded_by, recorded_at, sheet_played, version)
-       VALUES (?, ?, 'here', 'game-sheet', 'league', ?, 1, 0)
-       ON CONFLICT (game_id, person_id) DO UPDATE SET status = 'here', source = 'game-sheet', recorded_by = 'league',
-         recorded_at = excluded.recorded_at, sheet_played = 1, disagreement = NULL, version = attendance.version + 1`,
+      "UPDATE attendance SET sheet_played = 1, disagreement = NULL WHERE game_id = ? AND person_id = ?",
       game.id,
       person,
-      now,
     );
   }
   const alerts = alertsOn(core, game.id);
@@ -619,7 +691,7 @@ function applyAttendance(
 /**
  * Applies a sheet to one team's game in the caller's transaction. A league sheet replaces an upload it equals and is
  * held as one `sheet` review row when it differs (5.8); names that match no one, or more than one, become `dressed`
- * rows and are never guessed. The same sheet again changes nothing.
+ * rows and are never guessed. The same sheet again changes nothing. A `decided` sheet (Use league) skips the hold.
  */
 export function applySheet(
   core: Core,
@@ -629,6 +701,7 @@ export function applySheet(
   complete: boolean,
   now: number,
   staged: Staged = {},
+  decided = false,
 ): ApplyResult {
   const sql = core.storage.sql;
   const result = emptyResult();
@@ -649,9 +722,14 @@ export function applySheet(
   }
   // An incomplete sheet changes nothing (5.7): what is stored stays until the whole sheet is in.
   if (!complete) return result;
-  if (source === "league") {
+  if (source === "league" && !decided) {
     const open = openRow(sql, "sheet", game.id, "");
     if (sourceOf(sql, game) === "upload" || open) {
+      const league = linesOf(sheet, refs.side);
+      const yours = linesOf(
+        storedSheet(sql, game, refs.side, refs.ours),
+        refs.side,
+      );
       const held = review(
         run,
         {
@@ -661,10 +739,8 @@ export function applySheet(
           teamId: game.team_id,
           extra: { sheet, complete },
         },
-        linesOf(sheet, refs.side),
-        open
-          ? (JSON.parse(open.detail) as { yours: unknown }).yours
-          : linesOf(storedSheet(sql, game, refs.side), refs.side),
+        league,
+        yours,
       );
       if (held !== "agree") return result;
     }
@@ -739,38 +815,70 @@ export function sheetResponse(
   const hash = hashOf(response.body);
   const page = payload.page as SheetPage;
   let changed = false;
+  // A page that does not fully parse is a failed attempt: the throw rolls everything back, so nothing is staged or
+  // applied, the job system counts it and retries, and the next attempt parses again even though the hash is unchanged.
+  const whole = <T extends { coverage: { complete: boolean } }>(
+    parsed: T,
+  ): T => {
+    if (!parsed.coverage.complete)
+      throw new Error(`${page} page did not fully parse`);
+    return parsed;
+  };
   if (page === "summary") {
-    changed = staged.summary?.hash !== hash;
-    if (changed) staged.summary = { hash, page: parseSummary(response.body) };
+    changed =
+      staged.summary?.hash !== hash || !staged.summary.page.coverage.complete;
+    if (changed)
+      staged.summary = { hash, page: whole(parseSummary(response.body)) };
   } else if (page === "scoresheet") {
     changed = staged.scoresheet?.hash !== hash;
     if (changed)
-      staged.scoresheet = { hash, page: parseScoresheet(response.body) };
+      staged.scoresheet = {
+        hash,
+        page: whole(parseScoresheet(response.body)),
+      };
   } else {
     changed = staged.teamStats?.hash !== hash;
     if (changed)
       staged.teamStats = {
         hash,
-        page: parseTeamStats(response.body, refsOf(sql, game, staged).sides),
+        page: whole(
+          parseTeamStats(response.body, refsOf(sql, game, staged).sides),
+        ),
       };
   }
   core.storage.kv.put(key, staged);
   const round = payload.round ?? "final";
+  // A changed sheet is asked for again for every game in this server that it belongs to (both teams when both are
+  // here); the feed shares the one fetch.
   if (page === "summary" && round !== "final" && round !== "backfill")
-    for (const other of ["scoresheet", "team-stats"] as const) {
-      const have =
-        other === "scoresheet" ? staged.scoresheet : staged.teamStats;
-      if (!changed && have) continue;
-      sql.exec(
-        "INSERT OR IGNORE INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, updated_at) VALUES (?, ?, ?, ?, ?, 2, 'due', ?)",
-        `${kind}:${game.id}:${round}:${other}`,
-        game.team_id,
-        kind,
-        JSON.stringify({ ...payload, page: other }),
-        now,
-        now,
-      );
-    }
+    for (const mine of sql
+      .exec<SheetGame>(
+        "SELECT id, team_id, provider, league_ref, season_ref, game_ref, home, opponent_ref, roll_call_confirmed_at FROM games WHERE provider = ? AND league_ref = ? AND game_ref = ? AND archived_at IS NULL",
+        game.provider,
+        game.league_ref,
+        game.game_ref,
+      )
+      .toArray())
+      for (const other of ["scoresheet", "team-stats"] as const) {
+        const have =
+          other === "scoresheet" ? staged.scoresheet : staged.teamStats;
+        if (!changed && have) continue;
+        sql.exec(
+          "INSERT OR IGNORE INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, updated_at) VALUES (?, ?, ?, ?, ?, 2, 'due', ?)",
+          `${kind}:${mine.id}:${round}:${other}`,
+          mine.team_id,
+          kind,
+          JSON.stringify({
+            ...payload,
+            leagueTeamRef: refsOf(sql, mine, staged).ours,
+            seasonRef: mine.season_ref ?? payload.seasonRef,
+            gameId: mine.id,
+            page: other,
+          }),
+          now,
+          now,
+        );
+      }
   const sheet = composeSheet(game.game_ref, staged);
   applySheet(core, game, sheet, "league", stagedComplete(staged), now, staged);
   return null;
@@ -802,17 +910,17 @@ export function sheetGame(sql: Sql, gameId: string, teamId: string) {
   };
 }
 
-/** Use league on a held `sheet` row: the league's statistics and goals replace the upload. */
+/** Use league on a held `sheet` row: the whole sheet is applied as an automatic apply would, past the hold. */
 export function takeLeagueSheet(
-  sql: Sql,
+  core: Core,
   gameId: string | null,
   sheet: LeagueSheetRecord,
+  complete: boolean,
   now: number,
 ) {
-  const game = gameOf(sql, gameId ?? undefined);
+  const game = gameOf(core.storage.sql, gameId ?? undefined);
   if (!game) throw new InputError("Game not found.");
-  const refs = refsOf(sql, game, {});
-  writeStats(sql, game, sheet, "league", refs.ref, now);
+  applySheet(core, game, sheet, "league", complete, now, {}, true);
 }
 
 /** Use league on a `dressed` row: the person picked is marked here from the sheet, unless a Captain already marked them. */
@@ -832,23 +940,28 @@ export function takeDressed(
     )
     .toArray().length;
   if (!member) throw new InputError("Choose a player.", "target");
+  const game = gameOf(sql, gameId);
+  if (!game) throw new InputError("Game not found.");
+  const row = sql
+    .exec<Mark>(
+      "SELECT person_id, status, source, sheet_played, disagreement FROM attendance WHERE game_id = ? AND person_id = ?",
+      gameId,
+      personId,
+    )
+    .toArray()[0];
+  if (!row || row.status === null || row.source === "game-sheet")
+    writeMark(sql, game, personId, "here", "game-sheet", "league", now, null);
   sql.exec(
-    `INSERT INTO attendance (game_id, person_id, status, source, recorded_by, recorded_at, sheet_played, version)
-     VALUES (?, ?, 'here', 'game-sheet', 'league', ?, 1, 0)
-     ON CONFLICT (game_id, person_id) DO UPDATE SET sheet_played = 1,
-       status = CASE WHEN attendance.status IS NULL OR attendance.source = 'game-sheet' THEN 'here' ELSE attendance.status END,
-       source = CASE WHEN attendance.status IS NULL THEN 'game-sheet' ELSE attendance.source END,
-       version = attendance.version + 1`,
+    "UPDATE attendance SET sheet_played = 1 WHERE game_id = ? AND person_id = ?",
     gameId,
     personId,
-    now,
   );
   recountGame(sql, gameId, now);
 }
 
 /**
- * Use Sheet or Keep Mine on a sheet-differs alert: Use Sheet sets the mark to what the sheet says (here, or no-show
- * for a player not on it); either choice records who resolved it and when. False when there is nothing to decide.
+ * Use Sheet or Keep Mine on a sheet-differs alert: Use Sheet marks a player the sheet says dressed as here and leaves
+ * a player it does not list as marked; either choice records who resolved it and when. False when there is nothing to decide.
  */
 export function chooseSheet(
   sql: Sql,
@@ -857,7 +970,7 @@ export function chooseSheet(
   choice: "use-sheet" | "keep-mine",
   actorId: string,
   now: number,
-): "here" | "no_show" | "kept" | null {
+): "here" | "kept" | null {
   const at = key.lastIndexOf(":");
   const personId = key.slice(0, at);
   const disagreement = key.slice(at + 1);
@@ -880,10 +993,19 @@ export function chooseSheet(
     );
     return "kept";
   }
-  const status = disagreement === "sheet-played" ? "here" : "no_show";
+  // A player the sheet leaves off is never made a no-show by it: only a line saying they dressed changes a mark.
+  if (disagreement !== "sheet-played") {
+    sql.exec(
+      "UPDATE attendance SET resolved_by = ?, resolved_at = ? WHERE game_id = ? AND person_id = ?",
+      actorId,
+      now,
+      gameId,
+      personId,
+    );
+    return "kept";
+  }
   sql.exec(
-    "UPDATE attendance SET status = ?, recorded_by = ?, recorded_at = ?, resolved_by = ?, resolved_at = ?, version = version + 1 WHERE game_id = ? AND person_id = ?",
-    status,
+    "UPDATE attendance SET status = 'here', recorded_by = ?, recorded_at = ?, resolved_by = ?, resolved_at = ?, version = version + 1 WHERE game_id = ? AND person_id = ?",
     actorId,
     now,
     actorId,
@@ -892,5 +1014,5 @@ export function chooseSheet(
     personId,
   );
   recountGame(sql, gameId, now);
-  return status;
+  return "here";
 }

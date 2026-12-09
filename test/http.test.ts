@@ -387,7 +387,7 @@ describe("dashboard authentication", () => {
     const response = await SELF.fetch("https://sharpen.example/api/dashboard");
     expect(response.status).toBe(401);
     expect(outbound).not.toHaveBeenCalled();
-    const page = await SELF.fetch("https://sharpen.example/");
+    const page = await SELF.fetch("https://sharpen.example/?frame_id=1");
     expect(page.status).toBe(200);
     expect(page.headers.get("Content-Security-Policy")).toContain(
       "frame-ancestors 'self' https://discord.com",
