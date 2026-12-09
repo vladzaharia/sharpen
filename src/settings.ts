@@ -40,7 +40,7 @@ export function isOperator(actor: Actor, settings: Settings): boolean {
     )
   );
 }
-export function validateSettings(input: unknown): Settings {
+export function validateSettings(input: unknown, guildId?: string): Settings {
   if (!input || typeof input !== "object")
     throw new InputError("Invalid settings.");
   const settings = {
@@ -59,6 +59,9 @@ export function validateSettings(input: unknown): Settings {
     const value = (input as Record<string, unknown>)[key] ?? "";
     if (typeof value !== "string" || (value !== "" && !isSnowflake(value)))
       throw new InputError(`Invalid ${key}.`);
+    // @everyone shares the guild id and is never in a member's roles.
+    if (value !== "" && value === guildId && key.endsWith("RoleId"))
+      throw new InputError("Choose a role other than @everyone.");
     settings[key] = value;
   }
   for (const [key, min, max] of [

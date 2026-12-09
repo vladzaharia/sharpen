@@ -20,9 +20,6 @@ import {
   type MessageRows,
 } from "./protocol";
 
-export const SLOT_SECONDS = 5 * 60;
-export { DEFAULT_TIMEZONE } from "./zones";
-
 export interface SessionConfig {
   seriesId?: string;
   id: string;
@@ -56,32 +53,6 @@ export type Reservation = {
   user_name?: string;
   hollow_change?: number;
 };
-
-export interface Delivery {
-  id: string;
-  applicationId: string;
-  token: string;
-}
-
-export interface BookingAction extends Delivery {
-  action: "reserve" | "cancel";
-  guildId: string;
-  channelId: string;
-  userId: string;
-  roles: string[];
-}
-
-export function canCreate(
-  interaction: Interaction,
-  organizerRole?: string,
-): boolean {
-  if (!interaction.member) return false;
-  if (!organizerRole) return true;
-  const permissions = interaction.member.permissions ?? "0";
-  const administrator =
-    /^\d+$/.test(permissions) && (BigInt(permissions) & 8n) !== 0n;
-  return administrator || interaction.member.roles.includes(organizerRole);
-}
 
 export function parseSession(
   interaction: Interaction,
@@ -138,6 +109,8 @@ export function parseSession(
   if (priorityRoleId !== null && !isSnowflake(priorityRoleId)) {
     throw new InputError("Choose a valid Discord role for priority booking.");
   }
+  if (priorityRoleId === interaction.guild_id)
+    throw new InputError("Choose a role other than @everyone.");
   if (publicInput !== null && typeof publicInput !== "string") {
     throw new InputError("Use YYYY-MM-DD HH:mm for public_at.");
   }
