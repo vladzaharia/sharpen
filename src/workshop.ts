@@ -140,6 +140,9 @@ import { sharpeningModule } from "./sharpening/module";
 import { teamBroken } from "./team/discord";
 import { dmGuild, dmRows } from "./team/dm";
 import type { FeedResponse } from "./team/league/provider";
+import { applyRuleAction, isRuleAction } from "./team/rules/actions";
+import { rulesView } from "./team/rules/api";
+import { seedRules } from "./team/rules/store";
 import { DEFAULT_TEAM_SETTINGS, teamTransition } from "./team/settings";
 import {
   acceptSuggestions,
@@ -476,6 +479,24 @@ export class Workshop extends DurableObject<Env> {
       this.enabledModules().has("team"),
     );
   }
+  /** The rules reference for any member while Teams is on (design 18.9). */
+  async teamRules(
+    actor: Actor,
+    query: { season?: string; set?: string; q?: string; topic?: string },
+  ) {
+    if (!this.enabledModules().has("team")) return { error: "Teams are off." };
+    seedRules(this.ctx.storage);
+    try {
+      return rulesView(
+        this.ctx.storage.sql,
+        computeAccess(actor, this.settings()),
+        query,
+      );
+    } catch (error) {
+      if (error instanceof InputError) return { error: error.message };
+      throw error;
+    }
+  }
   private teamLinkWrite(actor: Actor, payload: Record<string, unknown>) {
     const sql = this.ctx.storage.sql;
     const settings = this.settings();
@@ -526,7 +547,12 @@ export class Workshop extends DurableObject<Env> {
           batchId?: string;
           teamId?: string;
         };
-      let extra: { batchId?: string; teamId?: string; applied?: number } = {};
+      let extra: {
+        batchId?: string;
+        teamId?: string;
+        applied?: number;
+        setId?: string;
+      } = {};
       if (payload.action === "profile-save")
         this.profiles.register(id, payload);
       else if (payload.action === "profile-preference")
@@ -565,6 +591,16 @@ export class Workshop extends DurableObject<Env> {
             ),
           };
         else dismissSuggestion(this.ctx.storage.sql, access, actor.id, payload);
+      } else if (isRuleAction(payload.action)) {
+        if (!this.enabledModules().has("team"))
+          throw new InputError("Teams are off.");
+        seedRules(this.ctx.storage);
+        extra = applyRuleAction(
+          this.ctx.storage.sql,
+          computeAccess(actor, this.settings()),
+          actor.id,
+          payload,
+        );
       } else if (payload.action === "sync-members")
         this.ctx.storage.kv.put("member-sync", {
           after: "0",

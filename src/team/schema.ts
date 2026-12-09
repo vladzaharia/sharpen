@@ -68,4 +68,53 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    name: "team-0014-rules",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS rule_sets (
+          id TEXT PRIMARY KEY,
+          authority TEXT NOT NULL CHECK (authority IN ('league','usah')),
+          provider TEXT, league_ref TEXT,
+          title TEXT NOT NULL, revision_label TEXT NOT NULL,
+          source_url TEXT NOT NULL, source_sha256 TEXT NOT NULL,
+          page_offset INTEGER NOT NULL DEFAULT 0,
+          state TEXT NOT NULL CHECK (state IN ('draft','published','retired')),
+          seed TEXT,
+          created_by TEXT NOT NULL, created_at INTEGER NOT NULL, published_by TEXT, published_at INTEGER,
+          version INTEGER NOT NULL DEFAULT 0,
+          CHECK ((authority = 'usah') = (provider IS NULL))
+        );
+        CREATE TABLE IF NOT EXISTS rule_entries (
+          rule_set_id TEXT NOT NULL REFERENCES rule_sets(id) ON DELETE CASCADE,
+          key TEXT NOT NULL CHECK (length(key) <= 40),
+          topic TEXT NOT NULL CHECK (topic IN ('captains','eligibility','roster','subs','game','penalties',
+                                               'suspensions','forfeits','appeals','equipment','conduct')),
+          title TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 60),
+          body TEXT NOT NULL CHECK (length(body) BETWEEN 1 AND 300),
+          citation TEXT NOT NULL, page INTEGER NOT NULL CHECK (page > 0),
+          league_decides INTEGER NOT NULL DEFAULT 0 CHECK (league_decides IN (0,1)),
+          overrides TEXT,
+          sort INTEGER NOT NULL,
+          seed_title TEXT, seed_body TEXT,
+          edited_by TEXT, edited_at INTEGER, version INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY (rule_set_id, key)
+        );
+        CREATE TABLE IF NOT EXISTS rule_values (
+          rule_set_id TEXT NOT NULL REFERENCES rule_sets(id) ON DELETE CASCADE,
+          key TEXT NOT NULL,
+          value TEXT,
+          entry_key TEXT NOT NULL,
+          set_by TEXT NOT NULL, set_at INTEGER NOT NULL,
+          PRIMARY KEY (rule_set_id, key)
+        );
+        CREATE TABLE IF NOT EXISTS season_rule_sets (
+          provider TEXT NOT NULL, league_ref TEXT NOT NULL, season_ref TEXT NOT NULL,
+          rule_set_id TEXT NOT NULL REFERENCES rule_sets(id),
+          set_by TEXT NOT NULL, set_at INTEGER NOT NULL,
+          PRIMARY KEY (provider, league_ref, season_ref)
+        );
+      `);
+    },
+  },
 ];

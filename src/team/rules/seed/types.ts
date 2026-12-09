@@ -1,0 +1,45 @@
+export const RULE_TOPICS = [
+  "captains",
+  "eligibility",
+  "roster",
+  "subs",
+  "game",
+  "penalties",
+  "suspensions",
+  "forfeits",
+  "appeals",
+  "equipment",
+  "conduct",
+] as const;
+export type RuleTopic = (typeof RULE_TOPICS)[number];
+
+export type SeedEntry = {
+  key: string;
+  topic: RuleTopic;
+  title: string;
+  /** A short paraphrase, never the document's own text at length. */
+  body: string;
+  /** The document's own reference, without the document name. */
+  citation: string;
+  /** The printed page the entry starts on. */
+  page: number;
+  leagueDecides?: boolean;
+  /** The USA Hockey key this league entry replaces. */
+  overrides?: string;
+};
+
+export type SeedValue = { key: string; value: unknown; entryKey: string };
+
+export type SeedSet = {
+  id: string;
+  authority: "league" | "usah";
+  provider: string | null;
+  leagueRef: string | null;
+  title: string;
+  revisionLabel: string;
+  sourceUrl: string;
+  sourceSha256: string;
+  pageOffset: number;
+  entries: SeedEntry[];
+  values: SeedValue[];
+};

@@ -179,6 +179,7 @@ export async function profileRoute(
     "/api/profiles",
     "/api/teams",
     "/api/profile-action",
+    "/api/team/rules",
     "/api/profile-qr",
     "/api/profile-label",
     "/api/team-logo",
@@ -277,6 +278,18 @@ export async function profileRoute(
         guildId,
         server: auth.actor.server,
       });
+    }
+    // Any member reads the rules while Teams is on; the Workshop refuses otherwise.
+    if (url.pathname === "/api/team/rules") {
+      const { searchParams } = url;
+      const view = await workshop.teamRules(auth.actor, {
+        season: searchParams.get("season") ?? undefined,
+        set: searchParams.get("set") ?? undefined,
+        q: searchParams.get("q") ?? undefined,
+        topic: searchParams.get("topic") ?? undefined,
+      });
+      if ("error" in view) return jsonError(view.error, 404);
+      return Response.json({ ...view, csrf: auth.csrf, guildId });
     }
     // Managers own team links, so the Teams page opens for them without the operator role.
     if (
@@ -460,7 +473,9 @@ export async function profileRoute(
     return jsonError("This page is out of date.", 403);
   const payload = await input(request);
   if (url.pathname === "/api/profile-action") {
-    const linking = /^team-(link|suggestion)/.test(String(payload.action));
+    const linking = /^(team-(link|suggestion)|rule-|season-rules$)/.test(
+      String(payload.action),
+    );
     if (
       !operator &&
       !(linking && (await workshop.accessTiers(auth.actor)).manager) &&

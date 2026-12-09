@@ -1,0 +1,694 @@
+import { runInDurableObject, SELF } from "cloudflare:test";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { signCookie } from "../src/auth";
+import { runMigrations } from "../src/core/migrations";
+import { teamModule } from "../src/team/module";
+import { applyRuleAction } from "../src/team/rules/actions";
+import { rulesView } from "../src/team/rules/api";
+import { searchRules } from "../src/team/rules/search";
+import { KHL_2026_09_15 } from "../src/team/rules/seed/khl-2026-09-15";
+import { USAH_2025_29 } from "../src/team/rules/seed/usah-2025-29";
+import {
+  boundSets,
+  listRules,
+  ruleFor,
+  ruleValue,
+  ruleValues,
+  seedRules,
+} from "../src/team/rules/store";
+import { validateValue } from "../src/team/rules/values";
+import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
+import { admin, guildId, namespace, userId, workshop } from "./helpers";
+import { outbound } from "./setup";
+import { useTeamModule } from "./team-stub";
+
+let restore = () => {};
+beforeAll(() => {
+  restore = useTeamModule(teamModule);
+});
+afterAll(() => restore());
+
+const root = { administrator: true, manager: true };
+const manager = { administrator: false, manager: true };
+const member = { administrator: false, manager: false };
+let sequence = 0;
+async function inServer<T>(
+  run: (storage: DurableObjectStorage, sql: SqlStorage) => T,
+): Promise<T> {
+  const stub = namespace().getByName(`rules-${sequence++}`);
+  return runInDurableObject(stub, async (_, state) => {
+    runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
+    return run(state.storage, state.storage.sql);
+  });
+}
+const seeded = (
+  run: (sql: SqlStorage, storage: DurableObjectStorage) => void,
+) =>
+  inServer((storage, sql) => {
+    seedRules(storage, 1000);
+    run(sql, storage);
+  });
+const act = (
+  sql: SqlStorage,
+  access: typeof root,
+  payload: Record<string, unknown>,
+  actor = "admin1",
+) => applyRuleAction(sql, access, actor, payload, 5000);
+const refusal = (run: () => unknown) => {
+  try {
+    run();
+  } catch (error) {
+    return (error as Error).message;
+  }
+  return "";
+};
+const khl = KHL_2026_09_15.id;
+
+describe("seed", () => {
+  it("fits the entry limits and keeps the spec's keys, pages and numbers", () => {
+    for (const set of [KHL_2026_09_15, USAH_2025_29])
+      for (const e of set.entries) {
+        expect(e.title.length).toBeLessThanOrEqual(60);
+        expect(e.body.length).toBeLessThanOrEqual(300);
+        expect(e.key.length).toBeLessThanOrEqual(40);
+        expect(e.page).toBeGreaterThan(0);
+      }
+    expect(KHL_2026_09_15.entries).toHaveLength(43);
+    expect(USAH_2025_29.entries).toHaveLength(13);
+    expect(USAH_2025_29.pageOffset).toBe(34);
+    expect(new Set(KHL_2026_09_15.entries.map((e) => e.key)).size).toBe(43);
+    const body = (key: string) =>
+      KHL_2026_09_15.entries.find((e) => e.key === key)?.body ?? "";
+    expect(body("three-penalty-ladder")).toContain(
+      "3rd, 1 game; 4th, 2; 5th, 4; 6th, 8",
+    );
+    expect(body("penalty-lengths")).toContain(
+      "minor 3:00, major 7:00, misconduct 10:00",
+    );
+  });
+
+  it("inserts published sets once and never over an edit", async () => {
+    await inServer((storage, sql) => {
+      seedRules(storage, 1000);
+      seedRules(storage, 2000);
+      expect(
+        sql
+          .exec<{ id: string; state: string; published_at: number }>(
+            "SELECT id, state, published_at FROM rule_sets ORDER BY id",
+          )
+          .toArray(),
+      ).toEqual([
+        { id: khl, state: "published", published_at: 1000 },
+        { id: "usah:2025-29", state: "published", published_at: 1000 },
+      ]);
+      expect(
+        sql
+          .exec("SELECT 1 FROM rule_entries WHERE rule_set_id = ?", khl)
+          .toArray(),
+      ).toHaveLength(43);
+      act(sql, root, {
+        action: "rule-entry-save",
+        setId: khl,
+        key: "dues",
+        title: "Team dues",
+        body: "Changed text.",
+        citation: "p.5",
+        page: 5,
+        leagueDecides: false,
+        expectedVersion: 0,
+      });
+      sql.exec(
+        "DELETE FROM rule_entries WHERE rule_set_id = ? AND key = 'jerseys'",
+        khl,
+      );
+      seedRules(storage, 3000);
+      expect(
+        sql
+          .exec<{ title: string }>(
+            "SELECT title FROM rule_entries WHERE rule_set_id = ? AND key = 'dues'",
+            khl,
+          )
+          .one().title,
+      ).toBe("Team dues");
+      // The set exists, so a missing entry is not put back either.
+      expect(
+        sql
+          .exec(
+            "SELECT 1 FROM rule_entries WHERE rule_set_id = ? AND key = 'jerseys'",
+            khl,
+          )
+          .toArray(),
+      ).toHaveLength(0);
+    });
+  });
+
+  it("inserts a seed as a draft when the league already has a published set", async () => {
+    await inServer((storage, sql) => {
+      sql.exec(
+        `INSERT INTO rule_sets (id, authority, provider, league_ref, title, revision_label, source_url, source_sha256, state, created_by, created_at, published_at)
+         VALUES ('other', 'league', 'khl', '9941', 'Other', 'rev 1/5/2027', 'https://x.test/a.pdf', 'aa', 'published', 'me', 1, 1)`,
+      );
+      seedRules(storage, 2000);
+      expect(
+        sql
+          .exec<{ state: string }>(
+            "SELECT state FROM rule_sets WHERE id = ?",
+            khl,
+          )
+          .one().state,
+      ).toBe("draft");
+    });
+  });
+
+  it("seeds the stated values and leaves unanswered ones unset", async () => {
+    await seeded((sql) => {
+      const sets = boundSets(sql);
+      expect(ruleValue(sql, sets, "major_minimum")).toEqual({ games: 2 });
+      expect(ruleValue(sql, sets, "playoff_minimum_games")).toEqual({
+        fallWinter: 8,
+        summer: 4,
+      });
+      expect(ruleValue(sql, sets, "roster_skaters")).toEqual({
+        min: 9,
+        max: 24,
+      });
+      expect(ruleValue(sql, sets, "penalty_length")).toMatchObject({
+        early: { minor: 180, major: 420, misconduct: 600 },
+        late: { minor: 120, major: 300, misconduct: 600 },
+      });
+      for (const key of [
+        "served_on_forfeit",
+        "served_across_teams",
+        "count_game_misconduct_with_major",
+        "count_match",
+        "reentry_window",
+      ])
+        expect(ruleValue(sql, sets, key)).toBeNull();
+      const all = ruleValues(sql, khl);
+      expect(
+        all.filter((v) => v.value === null).map((v) => v.key),
+      ).toHaveLength(5);
+    });
+  });
+});
+
+describe("precedence and listing", () => {
+  it("lists league entries by topic then sort, then USA Hockey", async () => {
+    await seeded((sql) => {
+      const listed = listRules(sql, boundSets(sql));
+      expect(listed[0]?.key).toBe("captains");
+      const firstUsah = listed.findIndex((e) => e.group === "usah");
+      expect(
+        listed.slice(0, firstUsah).every((e) => e.group === "league"),
+      ).toBe(true);
+      expect(listed.slice(firstUsah).every((e) => e.group === "usah")).toBe(
+        true,
+      );
+      const league = listed.slice(0, firstUsah);
+      const topics = league.map((e) => e.topic);
+      expect(topics.indexOf("penalties")).toBeLessThan(
+        topics.indexOf("suspensions"),
+      );
+      expect(
+        listed.find((e) => e.key === "three-penalty-ejection")?.replaces,
+      ).toBe("401(b)");
+      expect(listed.find((e) => e.key === "registration")?.url).toBe(
+        `${KHL_2026_09_15.sourceUrl}#page=4`,
+      );
+      expect(listed.find((e) => e.key === "timeout")?.url).toBe(
+        `${USAH_2025_29.sourceUrl}#page=${206 + 34}`,
+      );
+    });
+  });
+
+  it("hides a USA Hockey entry a league entry replaces and prefers the league's", async () => {
+    await seeded((sql) => {
+      expect(ruleFor(sql, boundSets(sql), "game-misconduct")?.group).toBe(
+        "usah",
+      );
+      const copy = act(sql, root, {
+        action: "rule-set-copy",
+        setId: khl,
+        revisionLabel: "rev 1/5/2027",
+      }).setId;
+      sql.exec(
+        "INSERT INTO rule_entries (rule_set_id, key, topic, title, body, citation, page, overrides, sort) VALUES (?, 'gm-league', 'suspensions', 'Game misconduct', 'League text.', 'p.1', 1, 'game-misconduct', 5)",
+        copy,
+      );
+      act(sql, root, {
+        action: "rule-set-publish",
+        setId: copy,
+        expectedVersion: 0,
+      });
+      const sets = boundSets(sql);
+      expect(sets.league?.id).toBe(copy);
+      const listed = listRules(sql, sets);
+      expect(listed.some((e) => e.key === "game-misconduct")).toBe(false);
+      expect(ruleFor(sql, sets, "gm-league")?.group).toBe("league");
+      expect(ruleFor(sql, sets, "timeout")?.group).toBe("usah");
+    });
+  });
+
+  it("answers from a season's own binding", async () => {
+    await seeded((sql) => {
+      const copy = act(sql, root, {
+        action: "rule-set-copy",
+        setId: khl,
+        revisionLabel: "rev 1/5/2027",
+      }).setId;
+      act(sql, root, {
+        action: "rule-set-publish",
+        setId: copy,
+        expectedVersion: 0,
+      });
+      expect(boundSets(sql, "khl:9941:2143").league?.id).toBe(copy);
+      act(sql, manager, {
+        action: "season-rules",
+        season: "khl:9941:2143",
+        setId: khl,
+      });
+      expect(boundSets(sql, "khl:9941:2143").league?.id).toBe(khl);
+      expect(boundSets(sql, "khl:9941:2150").league?.id).toBe(copy);
+      act(sql, manager, {
+        action: "season-rules",
+        season: "khl:9941:2143",
+        setId: null,
+      });
+      expect(boundSets(sql, "khl:9941:2143").league?.id).toBe(copy);
+    });
+  });
+});
+
+describe("search", () => {
+  it("matches word prefixes in title, text, citation and topic", async () => {
+    await seeded((sql) => {
+      const all = listRules(sql, boundSets(sql));
+      const keys = (q: string) => searchRules(all, q).map((e) => e.key);
+      expect(keys("jers")).toContain("jerseys");
+      expect(keys("appeal")).toContain("appeals");
+      expect(keys("equipment")).toContain("face-protection");
+      expect(keys("p.13")).toContain("three-penalty-ejection");
+      expect(keys("three penalties")).toContain("three-penalty-ejection");
+      expect(keys("zzzz")).toEqual([]);
+      expect(searchRules(all, "  ")).toEqual(all);
+    });
+  });
+
+  it("knows pim, ejection, sub and gm", async () => {
+    await seeded((sql) => {
+      const all = listRules(sql, boundSets(sql));
+      const keys = (q: string) => searchRules(all, q).map((e) => e.key);
+      expect(keys("pim")).toContain("tiebreakers");
+      expect(keys("ejection")).toContain("three-penalty-ejection");
+      expect(keys("sub")).toContain("unapproved-players");
+      expect(keys("gm")).toContain("game-misconduct");
+    });
+  });
+});
+
+describe("values", () => {
+  it("validates each key's shape and unsets on null", () => {
+    expect(validateValue("major_minimum", { games: 2 })).toBe('{"games":2}');
+    expect(validateValue("count_match", true)).toBe("true");
+    expect(validateValue("count_match", null)).toBeNull();
+    expect(refusal(() => validateValue("major_minimum", { games: 0 }))).toMatch(
+      /needs/,
+    );
+    expect(
+      refusal(() => validateValue("major_minimum", { games: 2, extra: 1 })),
+    ).toMatch(/needs/);
+    expect(refusal(() => validateValue("count_match", "yes"))).toMatch(/needs/);
+    expect(
+      refusal(() => validateValue("roster_skaters", { min: 30, max: 24 })),
+    ).toMatch(/needs/);
+    expect(
+      refusal(() =>
+        validateValue("three_penalty_ladder", {
+          steps: [{ occurrence: 3, games: 1 }],
+          committeeFrom: 3,
+        }),
+      ),
+    ).toMatch(/needs/);
+    expect(refusal(() => validateValue("nope", 1))).toBe(
+      "Choose a rule value.",
+    );
+  });
+});
+
+describe("actions", () => {
+  const save = (version: number, over: Record<string, unknown> = {}) => ({
+    action: "rule-entry-save",
+    setId: khl,
+    key: "dues",
+    title: "Team dues",
+    body: "Edited text.",
+    citation: "p.5",
+    page: 5,
+    leagueDecides: true,
+    expectedVersion: version,
+    ...over,
+  });
+
+  it("edits and restores an entry and audits both", async () => {
+    await seeded((sql) => {
+      act(sql, root, save(0));
+      const read = () =>
+        listRules(sql, boundSets(sql)).find((e) => e.key === "dues");
+      expect(read()).toMatchObject({
+        title: "Team dues",
+        edited: true,
+        league_decides: 1,
+        version: 1,
+      });
+      act(sql, root, {
+        action: "rule-entry-restore",
+        setId: khl,
+        key: "dues",
+        expectedVersion: 1,
+      });
+      expect(read()).toMatchObject({
+        title: "Dues",
+        edited: false,
+        version: 2,
+      });
+      expect(
+        sql
+          .exec<{ subject: string; actor_id: string }>(
+            "SELECT subject, actor_id FROM team_audit ORDER BY id",
+          )
+          .toArray(),
+      ).toEqual([
+        { subject: `rule:${khl}:dues`, actor_id: "admin1" },
+        { subject: `rule:${khl}:dues`, actor_id: "admin1" },
+      ]);
+    });
+  });
+
+  it("refuses a stale version, a bad field and anyone but an administrator", async () => {
+    await seeded((sql) => {
+      act(sql, root, save(0));
+      expect(refusal(() => act(sql, root, save(0)))).toBe(
+        "This rule changed. Reload and try again.",
+      );
+      expect(
+        refusal(() => act(sql, root, save(1, { body: "x".repeat(301) }))),
+      ).toBe("Text is 1 to 300 characters.");
+      expect(refusal(() => act(sql, root, save(1, { title: "" })))).toBe(
+        "Title is 1 to 60 characters.",
+      );
+      expect(refusal(() => act(sql, root, save(1, { page: 0 })))).toBe(
+        "Page is a number from 1.",
+      );
+      expect(refusal(() => act(sql, manager, save(1)))).toBe(
+        "Only an administrator can change the rules.",
+      );
+      expect(refusal(() => act(sql, member, save(1)))).toBe(
+        "Only an administrator can change the rules.",
+      );
+      expect(
+        refusal(() =>
+          act(sql, member, {
+            action: "season-rules",
+            season: "khl:9941:1",
+            setId: null,
+          }),
+        ),
+      ).toBe("Only a manager can choose a season's rules.");
+    });
+  });
+
+  it("sets, corrects and unsets a value, audited", async () => {
+    await seeded((sql) => {
+      act(sql, root, {
+        action: "rule-value-set",
+        setId: khl,
+        key: "count_match",
+        value: true,
+        entryKey: "match",
+      });
+      expect(ruleValue(sql, boundSets(sql), "count_match")).toBe(true);
+      act(sql, root, {
+        action: "rule-value-set",
+        setId: khl,
+        key: "major_minimum",
+        value: { games: 3 },
+      });
+      expect(ruleValue(sql, boundSets(sql), "major_minimum")).toEqual({
+        games: 3,
+      });
+      act(sql, root, {
+        action: "rule-value-set",
+        setId: khl,
+        key: "count_match",
+        value: null,
+      });
+      expect(ruleValue(sql, boundSets(sql), "count_match")).toBeNull();
+      expect(
+        refusal(() =>
+          act(sql, root, {
+            action: "rule-value-set",
+            setId: khl,
+            key: "served_on_forfeit",
+            value: true,
+          }),
+        ),
+      ).toBe("Choose the rule this value comes from.");
+      expect(
+        refusal(() =>
+          act(sql, root, {
+            action: "rule-value-set",
+            setId: khl,
+            key: "major_minimum",
+            value: { games: "2" },
+          }),
+        ),
+      ).toMatch(/needs/);
+      expect(
+        sql
+          .exec("SELECT 1 FROM team_audit WHERE subject LIKE 'rule-value:%'")
+          .toArray(),
+      ).toHaveLength(3);
+    });
+  });
+
+  it("copies a set as a draft, publishes it and retires the old one", async () => {
+    await seeded((sql) => {
+      const copy = act(sql, root, {
+        action: "rule-set-copy",
+        setId: khl,
+        revisionLabel: "rev 1/5/2027",
+      }).setId as string;
+      const row = sql
+        .exec<{ state: string; seed: string | null; revision_label: string }>(
+          "SELECT state, seed, revision_label FROM rule_sets WHERE id = ?",
+          copy,
+        )
+        .one();
+      expect(row).toEqual({
+        state: "draft",
+        seed: null,
+        revision_label: "rev 1/5/2027",
+      });
+      expect(
+        sql
+          .exec("SELECT 1 FROM rule_entries WHERE rule_set_id = ?", copy)
+          .toArray(),
+      ).toHaveLength(43);
+      expect(
+        sql
+          .exec("SELECT 1 FROM rule_values WHERE rule_set_id = ?", copy)
+          .toArray(),
+      ).toHaveLength(20);
+      // A draft is not a season's choice and is not what readers see.
+      expect(boundSets(sql).league?.id).toBe(khl);
+      expect(
+        refusal(() =>
+          act(sql, manager, {
+            action: "season-rules",
+            season: "khl:9941:1",
+            setId: copy,
+          }),
+        ),
+      ).toBe("Choose a published version for this league.");
+      expect(
+        refusal(() =>
+          act(sql, root, {
+            action: "rule-set-publish",
+            setId: copy,
+            expectedVersion: 5,
+          }),
+        ),
+      ).toBe("This rule changed. Reload and try again.");
+      act(sql, root, {
+        action: "rule-set-publish",
+        setId: copy,
+        expectedVersion: 0,
+      });
+      expect(boundSets(sql).league?.id).toBe(copy);
+      expect(
+        sql
+          .exec<{ state: string }>(
+            "SELECT state FROM rule_sets WHERE id = ?",
+            khl,
+          )
+          .one().state,
+      ).toBe("retired");
+      expect(refusal(() => act(sql, root, save(0)))).toBe(
+        "That version is retired.",
+      );
+      expect(boundSets(sql).usah?.id).toBe("usah:2025-29");
+      expect(
+        refusal(() =>
+          act(sql, root, {
+            action: "rule-set-copy",
+            setId: copy,
+            revisionLabel: "",
+          }),
+        ),
+      ).toBe("Revision is 1 to 40 characters.");
+    });
+  });
+
+  it("serves the reference per tier", async () => {
+    await seeded((sql) => {
+      const copy = act(sql, root, {
+        action: "rule-set-copy",
+        setId: khl,
+        revisionLabel: "rev 1/5/2027",
+      }).setId as string;
+      const reader = rulesView(sql, member, { q: "appeal" });
+      expect(reader.entries.map((e) => e.key)).toContain("appeals");
+      expect(reader.values).toEqual([]);
+      expect(reader.sets.map((s) => s.id)).not.toContain(copy);
+      expect(refusal(() => rulesView(sql, member, { set: copy }))).toBe(
+        "Rule set not found.",
+      );
+      const editor = rulesView(sql, root, { set: copy, topic: "appeals" });
+      expect(editor.league?.id).toBe(copy);
+      expect(editor.values.length).toBeGreaterThan(20);
+      expect(
+        new Set(
+          editor.entries
+            .filter((e) => e.group === "league")
+            .map((e) => e.topic),
+        ),
+      ).toEqual(new Set(["appeals"]));
+    });
+  });
+});
+
+describe("through the Workshop", () => {
+  const setup = () =>
+    workshop().mutate(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "module-state",
+      state: "setup",
+    });
+  const copy = (requestId = crypto.randomUUID()) =>
+    workshop().submitProfile(admin, {
+      requestId,
+      action: "rule-set-copy",
+      setId: khl,
+      revisionLabel: "rev 1/5/2027",
+    });
+
+  it("is unreachable while Teams is off", async () => {
+    expect(await copy()).toEqual({ error: "Teams are off." });
+    expect(await workshop().teamRules(admin, {})).toEqual({
+      error: "Teams are off.",
+    });
+  });
+
+  it("seeds on first read, then writes once per request id and refuses a stale edit", async () => {
+    await setup();
+    const read = await workshop().teamRules(admin, {});
+    if ("error" in read) throw new Error(read.error);
+    expect(read.league?.id).toBe(khl);
+    expect(read.entries.length).toBe(43 + 13);
+    const id = crypto.randomUUID();
+    const [first, second] = await Promise.all([copy(id), copy(id)]);
+    expect(first).toEqual(second);
+    const sets = await runInDurableObject(
+      workshop(),
+      (_, state) =>
+        state.storage.sql.exec("SELECT 1 FROM rule_sets").toArray().length,
+    );
+    expect(sets).toBe(3);
+    const edit = (title: string) =>
+      workshop().submitProfile(admin, {
+        requestId: crypto.randomUUID(),
+        action: "rule-entry-save",
+        setId: khl,
+        key: "dues",
+        title,
+        body: "Text.",
+        citation: "p.5",
+        page: 5,
+        leagueDecides: false,
+        expectedVersion: 0,
+      });
+    const results = await Promise.all([edit("One"), edit("Two")]);
+    expect(results.filter((r) => "error" in r)).toEqual([
+      { error: "This rule changed. Reload and try again." },
+    ]);
+  });
+
+  it("refuses an actor without the tier", async () => {
+    await setup();
+    const sharpener = { ...admin, id: "100000000000000077", permissions: "0" };
+    expect(
+      await workshop().submitProfile(sharpener, {
+        requestId: crypto.randomUUID(),
+        action: "rule-set-copy",
+        setId: khl,
+        revisionLabel: "x",
+      }),
+    ).toEqual({ error: "Only an administrator can change the rules." });
+  });
+});
+
+describe("HTTP", () => {
+  const csrf = "rules-csrf";
+  async function login() {
+    vi.setSystemTime(Date.now() + 61_000);
+    outbound.mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith(`/members/${userId}`))
+        return Response.json({ roles: [], user: { username: "Skater" } });
+      if (url.endsWith("/roles"))
+        return Response.json([
+          { id: guildId, name: "everyone", permissions: "0" },
+        ]);
+      if (url.endsWith(`/guilds/${guildId}`))
+        return Response.json({ owner_id: "100000000000000099" });
+      throw new Error("Unexpected network request");
+    });
+    return `sharpen_session=${await signCookie({ id: userId, name: "Skater", csrf, expires: Date.now() + 600000 }, "test-session-secret-at-least-32-characters")}`;
+  }
+  it("lets any member read once Teams is on and nothing before", async () => {
+    const cookie = await login();
+    const get = (query = "") =>
+      SELF.fetch(
+        `https://sharpen.example/api/team/rules?guild=${guildId}${query}`,
+        {
+          headers: { Cookie: cookie },
+        },
+      );
+    const off = await get();
+    expect(off.status).toBeGreaterThanOrEqual(400);
+    expect(JSON.stringify(await off.json())).toContain("Teams are off.");
+    await workshop().mutate(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "module-state",
+      state: "setup",
+    });
+    const on = await get("&q=appeal");
+    expect(on.status).toBe(200);
+    const body = (await on.json()) as {
+      entries: { key: string }[];
+      canEdit: boolean;
+    };
+    expect(body.entries.map((e) => e.key)).toContain("appeals");
+    expect(body.canEdit).toBe(false);
+  });
+});
