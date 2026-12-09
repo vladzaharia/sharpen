@@ -7,6 +7,7 @@ import {
   dispatchAlerts,
 } from "./alerts";
 import { routeTeam, teamBroken, teamOwns, teamState } from "./discord";
+import { gamedayWake, pruneGamedayOps } from "./gameday";
 import { onGameChanged } from "./games";
 import { leagueAlert } from "./league/alerts";
 import { leagueJobResponse, leagueWake, runLeagueJobs } from "./league/jobs";
@@ -48,6 +49,7 @@ export const teamModule: Module = {
       () => leagueLogoWake(core),
       () => offerWakes(core.storage),
       () => alertWakes(core, Math.floor(Date.now() / 1000)),
+      () => gamedayWake(core.storage.sql),
     ]) {
       try {
         times.push(...source());
@@ -100,6 +102,9 @@ export const teamModule: Module = {
         await editEphemeralOffers(core);
       })(),
     );
+    await runModuleStep(core.storage, "team", "tick:gameday", async () => {
+      pruneGamedayOps(core.storage.sql, Date.now());
+    });
   },
   noticeReady: (core, noticeId) =>
     noticeId.startsWith("ca:")

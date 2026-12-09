@@ -166,6 +166,13 @@ import {
 import { teamBroken, teamState } from "./team/discord";
 import { DM_ID, dmGuild, dmRows } from "./team/dm";
 import {
+  applyGamedayOp,
+  gamedayGame,
+  gamedayOpKey,
+  gamedayToday,
+  type OpResult,
+} from "./team/gameday";
+import {
   addGame,
   cancelGame,
   deleteGame,
@@ -814,6 +821,70 @@ export class Workshop extends DurableObject<Env> {
       who.rank,
       Math.floor(Date.now() / 1000),
     );
+  }
+  /** `/api/gameday/today`: null when the caller is Captain or Alternate of no team. */
+  async gamedayToday(actor: Actor) {
+    const who = this.teamGamesWho(actor);
+    const zone = this.settings().timeZone;
+    return {
+      timeZone: zone,
+      view: gamedayToday(
+        this.ctx.storage.sql,
+        { discordId: actor.id, rank: who.rank },
+        Math.floor(Date.now() / 1000),
+        zone,
+      ),
+    };
+  }
+  /** `/api/gameday/game`: null for a game that is missing; refused for anyone but its team's C/A. */
+  async gamedayGame(actor: Actor, id: string, since: number | null) {
+    const who = this.teamGamesWho(actor);
+    try {
+      return {
+        error: null,
+        game: gamedayGame(
+          this.ctx.storage.sql,
+          { discordId: actor.id, rank: who.rank },
+          id,
+          since,
+          this.settings().timeZone,
+        ),
+      };
+    } catch (error) {
+      if (error instanceof InputError)
+        return { error: error.message, game: null };
+      throw error;
+    }
+  }
+  /**
+   * `/api/gameday/action`: one Game Day op, replayed by `opId`. Rank is read
+   * inside the transaction, so an op queued before a demotion is refused.
+   */
+  async submitGameday(
+    actor: Actor,
+    payload: Record<string, unknown>,
+  ): Promise<{ error: string; field?: string } | { result: OpResult }> {
+    try {
+      const off = this.teamOff();
+      if (off) throw new InputError(off);
+      const key = gamedayOpKey(actor.id, payload);
+      const result = runMutation(this.ctx.storage, "gameday_ops", key, () => {
+        this.profiles.ensure(actor);
+        const who = this.teamGamesWho(actor);
+        return applyGamedayOp(
+          this.ctx.storage.sql,
+          { discordId: actor.id, rank: who.rank },
+          Math.floor(Date.now() / 1000),
+          payload,
+        );
+      });
+      await this.schedule();
+      return { result };
+    } catch (error) {
+      if (error instanceof InputError)
+        return { error: error.message, field: error.field };
+      throw error;
+    }
   }
   async teamOverview(actor: Actor) {
     const who = this.teamGamesWho(actor);

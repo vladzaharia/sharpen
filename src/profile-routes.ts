@@ -14,6 +14,7 @@ import {
   channelPermissions,
   hasPostPermissions,
 } from "./channel-permissions";
+import { CA_ONLY } from "./copy";
 import {
   type LogoPorts,
   removeUploadedLogo,
@@ -211,6 +212,9 @@ export async function profileRoute(
     "/api/team/rules",
     "/api/team/action",
     "/api/team/upload",
+    "/api/gameday/today",
+    "/api/gameday/game",
+    "/api/gameday/action",
     "/api/profile-qr",
     "/api/profile-label",
     "/api/team-logo",
@@ -370,6 +374,33 @@ export async function profileRoute(
           when: when === "upcoming" || when === "past" ? when : undefined,
         })),
         ...meta,
+      });
+    }
+    // Game Day reads: the Workshop answers only for teams the caller is Captain or Alternate of.
+    if (
+      url.pathname === "/api/gameday/today" ||
+      url.pathname === "/api/gameday/game"
+    ) {
+      const off = await workshop.teamRefusal();
+      if (off) throw new InputError(off);
+      if (url.pathname === "/api/gameday/today") {
+        const { view, timeZone } = await workshop.gamedayToday(auth.actor);
+        if (!view) return jsonError(`${CA_ONLY}.`, 403);
+        return Response.json({ ...view, timeZone, csrf: auth.csrf, guildId });
+      }
+      const since = Number(url.searchParams.get("since") ?? "");
+      const read = await workshop.gamedayGame(
+        auth.actor,
+        url.searchParams.get("id") ?? "",
+        url.searchParams.get("since") && Number.isInteger(since) ? since : null,
+      );
+      if (read.error) return jsonError(read.error, 403);
+      if (!read.game) return jsonError("Game not found.", 404);
+      return Response.json({
+        ...read.game,
+        timeZone: await workshop.timeZone(),
+        csrf: auth.csrf,
+        guildId,
       });
     }
     if (url.pathname === "/api/label-details" && !operator)
@@ -627,6 +658,11 @@ export async function profileRoute(
   const payload = await input(request);
   if (url.pathname === "/api/team/upload") {
     const outcome = await workshop.teamUpload(auth.actor, payload);
+    if ("error" in outcome) throw new InputError(outcome.error, outcome.field);
+    return Response.json(outcome.result);
+  }
+  if (url.pathname === "/api/gameday/action") {
+    const outcome = await workshop.submitGameday(auth.actor, payload);
     if ("error" in outcome) throw new InputError(outcome.error, outcome.field);
     return Response.json(outcome.result);
   }
