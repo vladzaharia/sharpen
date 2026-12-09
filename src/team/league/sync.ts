@@ -1503,6 +1503,7 @@ export function decideReview(
   id: string,
   decision: "apply" | "keep",
   target?: string,
+  core?: Core,
 ): ReviewRow {
   const row = sql
     .exec<ReviewRow>("SELECT * FROM league_review WHERE id = ?", id)
@@ -1586,7 +1587,14 @@ export function decideReview(
       );
     } else if (row.kind === "sheet") {
       // The league's sheet replaces the upload's statistics and goals.
-      takeLeagueSheet(sql, row.game_id, detail.sheet as LeagueSheetRecord, now);
+      if (!core) throw new InputError("That change can't be decided here.");
+      takeLeagueSheet(
+        core,
+        row.game_id,
+        detail.sheet as LeagueSheetRecord,
+        detail.complete !== false,
+        now,
+      );
     } else if (row.kind === "dressed") {
       takeDressed(sql, row.game_id, row.team_id, target, now);
     } else throw new InputError("That change can't be decided here.");
@@ -1755,7 +1763,7 @@ export function planJobs(
       : true) && !gate.disallowed.includes(page);
   const links = sql
     .exec<LinkRow>(
-      `SELECT team_id, provider, league_ref, season_ref, league_team_ref, confirmed_at, sync FROM team_league_links WHERE conflict IS NULL${teamId ? " AND team_id = ?" : ""}`,
+      `SELECT team_id, provider, league_ref, season_ref, league_team_ref, confirmed_at, sync FROM team_league_links WHERE conflict IS NULL${teamId ? " AND team_id = ?" : ""} ORDER BY CAST(season_ref AS INTEGER), season_ref`,
       ...(teamId ? [teamId] : []),
     )
     .toArray();
@@ -1791,6 +1799,21 @@ export function planJobs(
     );
     states.delete(id);
   };
+  // The server's backfill for today: the jobs waiting or already tried since the league day began (at most 40 a day).
+  let backfillUsed = sql
+    .exec<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM league_jobs WHERE kind = 'sheet-backfill' AND (state IN ('due', 'waiting') OR updated_at >= ?)",
+      today / 1000,
+    )
+    .one().n;
+  const triedToday = (id: string) =>
+    sql
+      .exec(
+        "SELECT 1 FROM league_jobs WHERE id = ? AND updated_at >= ?",
+        id,
+        today / 1000,
+      )
+      .toArray().length > 0;
   for (const link of links) {
     const base: JobPayload = {
       provider: link.provider,
@@ -2042,16 +2065,34 @@ export function planJobs(
           link.season_ref,
         )
         .toArray();
-      let backfill = 0;
+      const fetched = (ref: string) =>
+        sql
+          .exec(
+            "SELECT 1 FROM game_player_stats WHERE provider = ? AND league_ref = ? AND game_ref = ? AND source = 'league' LIMIT 1",
+            link.provider,
+            link.league_ref,
+            ref,
+          )
+          .toArray().length > 0;
       for (const game of finals) {
         const extra = { gameId: game.id, gameRef: game.game_ref };
         if (game.ends_at <= link.confirmed_at) {
-          // Games played before the link: once each, newest first, at most 40 a day at class 0.
-          if (backfill >= SHEET_BACKFILL_DAY) continue;
-          backfill++;
+          // Games played before the link, oldest season first and the newest game first within it: at most 40 sheet
+          // requests a day for the server, at class 0. A settled page, or a game whose league sheet is in, is never asked for again.
+          if (fetched(game.game_ref)) continue;
           for (const page of SHEET_PAGES) {
             const id = `sheet-backfill:${game.id}:${link.confirmed_at}:${page}`;
-            retry(id);
+            const state = stateOf(id);
+            if (state === "done" || state === "failed") continue;
+            const counted =
+              state === "due" ||
+              state === "waiting" ||
+              (state === "skipped" && triedToday(id));
+            if (!counted) {
+              if (backfillUsed >= SHEET_BACKFILL_DAY) continue;
+              backfillUsed++;
+              retry(id);
+            }
             add(id, "sheet-backfill", now, 0, {
               ...extra,
               page,
@@ -2100,6 +2141,13 @@ export function planJobs(
               link.provider,
               link.league_ref,
               game.game_ref,
+            )
+            .toArray().length &&
+          // A league sheet held against an upload is waiting for a person, not for another fetch.
+          !sql
+            .exec(
+              "SELECT 1 FROM league_review WHERE kind = 'sheet' AND game_id = ? AND decision IS NULL LIMIT 1",
+              game.id,
             )
             .toArray().length
         ) {

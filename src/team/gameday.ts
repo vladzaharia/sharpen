@@ -286,9 +286,9 @@ const awardView = (sql: Sql, row: AwardRow) => ({
 });
 
 /** Writes one attendance mark (a clear keeps the row and moves its version). Returns whether anything changed. */
-function writeMark(
+export function writeMark(
   sql: Sql,
-  game: Game,
+  game: Pick<Game, "id" | "roll_call_confirmed_at">,
   personId: string,
   status: Attendance | null,
   source: AttendanceRow["source"],

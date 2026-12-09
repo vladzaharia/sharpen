@@ -4,6 +4,7 @@ import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core, Post } from "../src/core/module";
 import { Profiles } from "../src/profiles";
 import { alertTitle, resolveAlert } from "../src/team/alerts";
+import { applyGamedayOp } from "../src/team/gameday";
 import type { Who } from "../src/team/games";
 import type { FeedStatus, LeagueFeed } from "../src/team/league/feed";
 import {
@@ -482,6 +483,12 @@ describe("game sheet apply", () => {
     );
   });
 
+  it("cuts a long name on a whole character, never inside an emoji", () => {
+    const name = `${"A".repeat(14)}\u{1F3D2}\u{1F3D2}\u{1F3D2}`;
+    const { title } = sheetAlertText(name, "here", "sheet-played");
+    expect(title.endsWith(`${"A".repeat(14)}\u{1F3D2}\u2026`)).toBe(true);
+  });
+
   it("raises no alert while Teams is off or before the season starts", async () => {
     for (const options of [{ state: "off" }, { started: false }])
       await inServer(async (ctx) => {
@@ -572,9 +579,70 @@ describe("game sheet apply", () => {
         scoresheet: scoresheet.replace("Player 19", "Zed Quill"),
         "team-stats": teamStats,
       });
+      // The row stays, cleared, so Game Day sees a version move rather than a missing row.
       expect(ctx.attendance()).toMatchObject([
-        { person_id: "b", status: "here", source: "roll-call" },
+        { person_id: "a", status: null, source: "game-sheet", version: 1 },
+        { person_id: "b", status: "here", source: "roll-call", version: 0 },
       ]);
+    });
+  });
+
+  it("moves the Game Day revision when a sheet clears a mark, and a queued op that saw no row conflicts", async () => {
+    await inServer(async (ctx) => {
+      ctx.person("a", "Ann", "900019");
+      await ctx.night(NOW);
+      const revision = () =>
+        ctx.sql
+          .exec<{ r: number }>(
+            "SELECT gameday_revision AS r FROM games WHERE id = ?",
+            GAME,
+          )
+          .one().r;
+      const before = revision();
+      await ctx.night(NOW + 12 * HOUR, {
+        summary: summary.replace("Player 30", "Player 30 "),
+      });
+      await ctx.night(NOW + 12 * HOUR + 1000, {
+        scoresheet: scoresheet.replace("Player 19", "Zed Quill"),
+        "team-stats": teamStats,
+      });
+      expect(revision()).toBeGreaterThan(before);
+      const result = applyGamedayOp(
+        ctx.sql,
+        { discordId: "cap", rank: () => "captain" },
+        s(NOW + 13 * HOUR),
+        {
+          action: "attendance-mark",
+          gameId: GAME,
+          personId: "a",
+          status: "late",
+          expectedVersion: null,
+        },
+      );
+      expect(result).toHaveProperty("conflict");
+    });
+  });
+
+  it("fills a mark a Captain cleared, like any unmarked player", async () => {
+    await inServer(async (ctx) => {
+      ctx.person("a", "Ann", "900019");
+      ctx.sql.exec(
+        "INSERT INTO attendance (game_id, person_id, status, source, recorded_by, recorded_at, version) VALUES (?, 'a', NULL, 'roll-call', 'cap', ?, 2)",
+        GAME,
+        s(NOW),
+      );
+      await ctx.night(NOW);
+      expect(ctx.attendance()).toMatchObject([
+        { person_id: "a", status: "here", source: "game-sheet", version: 3 },
+      ]);
+    });
+  });
+
+  it("never marks a player the sheet leaves off, and only a sheet line that says played changes a mark", async () => {
+    await inServer(async (ctx) => {
+      ctx.person("d", "Dee", "900778");
+      await ctx.night(NOW);
+      expect(ctx.attendance()).toEqual([]);
     });
   });
 });
@@ -626,10 +694,123 @@ describe("delivery", () => {
   });
 });
 
+describe("a page that does not fully parse", () => {
+  const BAD = "<html></html>";
+  const job = (ctx: Ctx, page: string) =>
+    ctx.sql
+      .exec<{ state: string; attempts: number; last_error: string | null }>(
+        "SELECT state, attempts, last_error FROM league_jobs WHERE id LIKE ? ORDER BY id",
+        `game-sheet:${GAME}:final:${page}`,
+      )
+      .one();
+
+  it("counts as a failed attempt, stages and applies nothing, and a later attempt parses the same page again", async () => {
+    await inServer(async (ctx) => {
+      ctx.person("a", "Ann", "900019");
+      await ctx.night(NOW, { ...FULL, "team-stats": BAD });
+      expect(job(ctx, "team-stats")).toMatchObject({
+        state: "due",
+        attempts: 1,
+      });
+      expect(job(ctx, "team-stats").last_error).toContain(
+        "did not fully parse",
+      );
+      expect(ctx.stats()).toEqual([]);
+      // The same bad page again is a second attempt, not a skipped hash match.
+      await ctx.night(NOW + HOUR, { "team-stats": BAD });
+      expect(job(ctx, "team-stats").attempts).toBe(2);
+      await ctx.night(NOW + 2 * HOUR, { "team-stats": teamStats });
+      expect(job(ctx, "team-stats").state).toBe("done");
+      expect(ctx.stats().length).toBeGreaterThan(0);
+      expect(ctx.attendance()).toMatchObject([
+        { person_id: "a", status: "here" },
+      ]);
+    });
+  });
+
+  it("ends as failed after five attempts, alerts the managers once, and is not fetched again", async () => {
+    await inServer(async (ctx) => {
+      ctx.storage.kv.put("settings", {
+        team: { state: "on", alertsChannelId: "c1" },
+      });
+      for (let i = 0; i < 5; i++)
+        await ctx.night(NOW + i * 7 * HOUR, { ...FULL, "team-stats": BAD });
+      expect(job(ctx, "team-stats")).toMatchObject({
+        state: "failed",
+        attempts: 5,
+      });
+      const alerts = () =>
+        ctx.sql
+          .exec(
+            "SELECT id FROM posts WHERE kind = 'league-alert' AND subject LIKE 'failed:%'",
+          )
+          .toArray();
+      expect(alerts()).toHaveLength(1);
+      const later = await ctx.night(NOW + 3 * DAY, { "team-stats": BAD });
+      expect(later.filter((one) => one.page === "team-stats")).toEqual([]);
+      expect(alerts()).toHaveLength(1);
+    });
+  });
+
+  it("takes the team stats before the summary on a game whose other side is not known yet", async () => {
+    await inServer(async (ctx) => {
+      ctx.sql.exec("UPDATE games SET opponent_ref = NULL");
+      await ctx.night(NOW, {
+        "team-stats": teamStats,
+        summary: null,
+        scoresheet: null,
+      });
+      expect(ctx.stats()).toEqual([]);
+      await ctx.night(NOW + 12 * HOUR, FULL);
+      await ctx.night(NOW + 13 * HOUR, FULL);
+      expect(ctx.stats().length).toBeGreaterThan(0);
+    });
+  });
+});
+
+describe("a game both teams of this server play", () => {
+  it("queues the follow-up pages for each team's game when the summary changed", async () => {
+    await inServer(async (ctx) => {
+      const other = new Profiles(ctx.sql).saveTeam({ name: "Ice Cubs" });
+      ctx.sql.exec(
+        "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at, sync) VALUES (?, 'khl', ?, ?, ?, 'm', ?, 'auto')",
+        other,
+        LEAGUE,
+        SEASON,
+        THEIRS,
+        s(NOW - 30 * DAY),
+      );
+      addGame(ctx.sql, other, "g9", GAME_REF, s(NOW - HOUR));
+      ctx.sql.exec(
+        "UPDATE games SET home = 1, opponent_ref = ? WHERE id = 'g9'",
+        OURS,
+      );
+      await ctx.night(NOW);
+      await ctx.night(NOW + 48 * HOUR, {
+        ...FULL,
+        summary: summary.replace("Player 30", "Player 30 "),
+      });
+      const queued = ctx.sql
+        .exec<{ id: string }>(
+          "SELECT id FROM league_jobs WHERE id LIKE 'game-sheet:%' AND id NOT LIKE '%:final:%' AND id NOT LIKE '%:summary' ORDER BY id",
+        )
+        .toArray()
+        .map((r) => r.id);
+      expect(queued).toEqual([
+        `game-sheet:${GAME}:r12:scoresheet`,
+        `game-sheet:${GAME}:r12:team-stats`,
+        "game-sheet:g9:r12:scoresheet",
+        "game-sheet:g9:r12:team-stats",
+      ]);
+    });
+  });
+});
+
 describe("uploads", () => {
   it("lets a Captain upload a sheet, holds a league sheet that differs as one row, and Use league replaces it", async () => {
     await inServer(async (ctx) => {
       ctx.person("a", "Ann", "900019");
+      ctx.person("b", "Bea", "900003");
       ctx.sql.exec(
         "INSERT INTO league_players (provider, league_ref, player_ref, name, seen_at) VALUES ('khl', ?, '900019', 'Player 19', 0)",
         LEAGUE,
@@ -667,9 +848,31 @@ describe("uploads", () => {
       // A re-check with the same lines keeps the one row.
       await ctx.night(NOW + 12 * HOUR);
       expect(ctx.review("sheet")).toHaveLength(1);
-      decideReview(ctx.sql, captain, s(NOW), rows[0]?.id as string, "apply");
+      // While it waits for a person, the daily check does not fetch again.
+      await ctx.night(NOW + 48 * HOUR);
+      expect(await ctx.night(NOW + 4 * DAY)).toEqual([]);
+      expect(ctx.attendance().map((a) => a.person_id)).toEqual(["a"]);
+      decideReview(
+        ctx.sql,
+        captain,
+        s(NOW),
+        rows[0]?.id as string,
+        "apply",
+        undefined,
+        ctx.core,
+      );
       expect(ctx.stats().every((r) => r.source === "league")).toBe(true);
       expect(ctx.stats().length).toBeGreaterThan(20);
+      // The whole sheet came in: goals, and attendance for the players it lists.
+      expect(
+        ctx.sql
+          .exec(
+            "SELECT DISTINCT source FROM game_goals WHERE game_ref = ?",
+            GAME_REF,
+          )
+          .toArray(),
+      ).toEqual([{ source: "league" }]);
+      expect(ctx.attendance().map((a) => a.person_id)).toEqual(["a", "b"]);
       expect(() => upload(captain)).toThrow(
         "The league's sheet is already in.",
       );
@@ -687,6 +890,25 @@ describe("uploads", () => {
           r.goals === null
             ? `player,${r.sheet_name},,0,0,0,${Number(r.saves) || 1},${r.goals_against},`
             : `player,${r.sheet_name},,${r.goals},${r.assists},${r.pim}`,
+        )
+        .map((line) =>
+          line.replace(
+            /^player,([^,]*)/,
+            (_m, name: string) => `player,  ${name.toUpperCase()} `,
+          ),
+        )
+        .concat(
+          ctx.sql
+            .exec<{ period: string; clock: string; line: string }>(
+              `SELECT g.period, g.clock,
+                 lower(COALESCE((SELECT sheet_name FROM game_player_stats WHERE player_ref = g.scorer_ref AND game_ref = g.game_ref), '')) ||
+                 COALESCE(',' || (SELECT lower(sheet_name) FROM game_player_stats WHERE player_ref = g.assist1_ref AND game_ref = g.game_ref), '') ||
+                 COALESCE(',' || (SELECT lower(sheet_name) FROM game_player_stats WHERE player_ref = g.assist2_ref AND game_ref = g.game_ref), '') AS line
+               FROM game_goals g WHERE g.league_team_ref = ? ORDER BY g.seq`,
+              OURS,
+            )
+            .toArray()
+            .map((g) => `goal,${g.period},${g.clock},${g.line}`),
         )
         .join("\n");
       addGame(ctx.sql, ctx.team, "g2", "53471", s(NOW - HOUR));
@@ -716,7 +938,7 @@ describe("uploads", () => {
 });
 
 describe("backfill", () => {
-  it("plans the 40 newest games before the link at class 0 and continues the next day after the budget sheds them", async () => {
+  it("asks for at most 40 sheet pages a day across all games before the link, newest first, until every game has been asked", async () => {
     await inServer(
       async (ctx) => {
         ctx.sql.exec("DELETE FROM games");
@@ -740,45 +962,33 @@ describe("backfill", () => {
           }
           return out;
         };
-        const sent = await drain(NOW);
-        expect(sent).toHaveLength(120);
-        expect(new Set(sent.map((one) => one.cls))).toEqual(new Set([0]));
-        // The newest 40: old0 to old39.
-        expect(sent.some((one) => one.jobId.includes(":old44:"))).toBe(false);
-        // The feed sends 40 today and sheds the rest as budget.
-        for (const [i, one] of sent.entries())
-          if (i < 40) ctx.answer(one, "", NOW, 404);
-          else
-            ctx.storage.transactionSync(() =>
-              leagueJobResponse(
-                ctx.core,
-                one.jobId,
-                {
-                  key: one.key,
-                  status: 0,
-                  refused: "budget",
-                  body: "",
-                  fetchedAt: NOW,
-                  fromCache: false,
-                },
-                s(NOW),
-              ),
-            );
+        const first = await drain(NOW);
+        expect(first).toHaveLength(40);
+        expect(new Set(first.map((one) => one.cls))).toEqual(new Set([0]));
+        // Newest first: the 13 newest games, and one page of the next.
+        expect(first.some((one) => one.jobId.includes(":old13:"))).toBe(true);
+        expect(first.some((one) => one.jobId.includes(":old14:"))).toBe(false);
+        for (const one of first) ctx.answer(one, "", NOW, 404);
         // Later the same day: nothing again.
-        expect(
-          (await ctx.run(NOW + HOUR)).filter((one) =>
-            one.jobId.startsWith("sheet-backfill:"),
-          ),
-        ).toEqual([]);
-        const next = await drain(NOW + DAY);
-        expect(next).toHaveLength(80);
-        for (const one of next) ctx.answer(one, "", NOW + DAY, 404);
+        expect(await drain(NOW + HOUR)).toEqual([]);
+        const seen = new Set(first.map((one) => one.jobId));
+        // Every later day asks for the next 40, until the 135 pages are all asked for.
+        for (const [day, count] of [
+          [1, 40],
+          [2, 40],
+          [3, 15],
+        ] as const) {
+          const next = await drain(NOW + day * DAY);
+          expect(next).toHaveLength(count);
+          for (const one of next) {
+            expect(seen.has(one.jobId)).toBe(false);
+            seen.add(one.jobId);
+            ctx.answer(one, "", NOW + day * DAY, 404);
+          }
+        }
+        expect(seen.size).toBe(135);
         // Settled backfill is never planned again, even weeks later.
-        expect(
-          (await ctx.run(NOW + 20 * DAY)).filter((one) =>
-            one.jobId.startsWith("sheet-backfill:"),
-          ),
-        ).toEqual([]);
+        expect(await drain(NOW + 20 * DAY)).toEqual([]);
       },
       { confirmedAt: s(NOW - 2 * HOUR) },
     );
@@ -801,7 +1011,10 @@ describe("Use Sheet and Keep Mine", () => {
       const shown = render();
       expect(shown).toContain(":use-sheet");
       expect(shown).toContain(":keep-mine");
-      expect(shown).toContain(`/games/${GAME}`);
+      expect(shown).toContain(`/apps/gameday/${GAME}`);
+      expect(shown).toContain('"label":"Game Day"');
+      expect(shown).toContain("sharpen_game_day");
+      expect(shown).not.toContain("Open Game");
       expect(shown).toContain("Marked no-show");
       expect(shown).not.toMatch(/\p{Extended_Pictographic}/u);
       resolveAlert(ctx.core, alert?.id as string, s(NOW));
@@ -849,6 +1062,33 @@ describe("Use Sheet and Keep Mine", () => {
       expect(ctx.attendance()).toMatchObject([
         { person_id: "b", status: "here", resolved_by: "cap", version: 1 },
         { person_id: "c", status: "here", resolved_by: "cap", version: 0 },
+      ]);
+    });
+  });
+
+  it("does not make a no-show of a player the sheet leaves off when Use Sheet is pressed", async () => {
+    await inServer(async (ctx) => {
+      ctx.person("c", "Cy", "900777");
+      ctx.mark("c", "here");
+      await ctx.night(NOW);
+      expect(
+        chooseSheet(
+          ctx.sql,
+          GAME,
+          "c:sheet-absent",
+          "use-sheet",
+          "cap",
+          s(NOW),
+        ),
+      ).toBe("kept");
+      expect(ctx.attendance()).toMatchObject([
+        {
+          person_id: "c",
+          status: "here",
+          source: "roll-call",
+          resolved_by: "cap",
+          version: 0,
+        },
       ]);
     });
   });

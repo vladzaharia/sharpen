@@ -177,6 +177,7 @@ const LINK_EMOJI: Record<string, EmojiName> = {
   "game sheet": "league",
   "open league": "league",
   "all rules": "rules",
+  "game day": "game_day",
 };
 export const linkEmoji = (label: string): EmojiName | undefined =>
   LINK_EMOJI[label.toLowerCase()];
