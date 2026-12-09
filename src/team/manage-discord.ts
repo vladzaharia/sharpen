@@ -136,7 +136,7 @@ const ago = (seconds: number) =>
     : counted(Math.floor(seconds / 3600), "hour");
 
 /** `lineup` false on the Lineup tab, whose own status line says it. */
-const header = (
+export const header = (
   core: TeamContext["core"],
   game: CardGame,
   open = true,
