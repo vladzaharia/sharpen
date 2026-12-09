@@ -72,13 +72,18 @@ try {
       }),
     );
     let equipment = { ...fixture.equipment };
+    let enabledModules = [...fixture.enabledModules];
     await page.route(`${origin}/api/dashboard**`, (route) =>
-      route.fulfill({ json: { ...fixture, equipment } }),
+      route.fulfill({ json: { ...fixture, equipment, enabledModules } }),
     );
     await page.route(`${origin}/api/action**`, async (route) => {
       const payload = route.request().postDataJSON();
       writes.push(payload);
       for (const resolve of writeWaiters.splice(0)) resolve(payload);
+      if (payload.action === "module-state")
+        enabledModules = payload.on
+          ? [...new Set([...enabledModules, payload.module])]
+          : enabledModules.filter((id) => id !== payload.module);
       if (payload.action === "equipment-pool")
         equipment =
           payload.sourceGuildId === "own"
@@ -312,8 +317,42 @@ try {
     await screenshot("requests");
     await navigation("Settings");
     await page.locator('[name="slotMinutes"]').waitFor();
-    await page.getByRole("button", { name: "Set up", exact: true }).waitFor();
+    // Teams ships on: the switch turns it off after saying what stops.
+    const teamsOff = page.getByRole("button", {
+      name: "Turn off",
+      exact: true,
+    });
+    await teamsOff.waitFor();
     await screenshot("settings", true);
+    await teamsOff.click();
+    const offDialog = page.getByRole("dialog", {
+      name: "Turn off team management?",
+    });
+    await offDialog
+      .getByText("Cards, reminders and alerts stop. Posted messages stay.")
+      .waitFor();
+    await screenshot("teams-off-confirm");
+    const switched = await written(() =>
+      offDialog.getByRole("button", { name: "Turn off", exact: true }).click(),
+    );
+    assert.equal(switched.action, "module-state");
+    assert.equal(switched.module, "team");
+    assert.equal(switched.on, false);
+    await page
+      .getByRole("status")
+      .filter({ hasText: "Team management turned off." })
+      .waitFor();
+    const teamsOn = page.getByRole("button", { name: "Turn on", exact: true });
+    await teamsOn.waitFor();
+    await teamsOn.click();
+    const onDialog = page.getByRole("dialog", {
+      name: "Turn on team management?",
+    });
+    const switchedOn = await written(() =>
+      onDialog.getByRole("button", { name: "Turn on", exact: true }).click(),
+    );
+    assert.equal(switchedOn.on, true);
+    await teamsOff.waitFor();
     await page.locator('[name="slotMinutes"]').fill("6");
     const zoneField = page.getByLabel("Time zone", { exact: true });
     await zoneField.fill("America/Toronto");

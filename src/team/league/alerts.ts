@@ -1,4 +1,5 @@
 import type { Core, Post, PostKind } from "../../core/module";
+import { moduleOn, modulesOf } from "../../core/module-registry";
 import { richMessage, webUrl } from "../../discord-layout";
 import { textEmoji } from "../../emojis";
 import type { Message, MessageRows } from "../../protocol";
@@ -49,13 +50,13 @@ export function createAlert(
 ): boolean {
   const settings = core.storage.kv.get<Settings>("settings");
   const channel = settings?.team?.alertsChannelId;
-  if (!channel || settings?.team?.state !== "on") return false;
+  if (!channel || !moduleOn(modulesOf(core.storage), "team")) return false;
   const at = quietAdjust(
     now,
     undefined,
     settings.timeZone ?? DEFAULT_TIMEZONE,
-    settings.team.quietStart ?? "22:00",
-    settings.team.quietEnd ?? "08:00",
+    settings.team?.quietStart ?? "22:00",
+    settings.team?.quietEnd ?? "08:00",
   );
   const added = core.storage.sql.exec(
     `INSERT OR IGNORE INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module, subject)
