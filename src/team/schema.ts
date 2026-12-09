@@ -166,6 +166,30 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   {
+    name: "team-0008-alerts",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS ca_threads (
+          team_id TEXT PRIMARY KEY REFERENCES teams(id) ON DELETE CASCADE,
+          thread_id TEXT NOT NULL, created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS ca_thread_members (
+          team_id TEXT NOT NULL, user_id TEXT NOT NULL, PRIMARY KEY (team_id, user_id)
+        );
+        CREATE TABLE IF NOT EXISTS ca_alerts (
+          id TEXT PRIMARY KEY,
+          team_id TEXT NOT NULL, game_id TEXT,
+          kind TEXT NOT NULL CHECK (kind IN ('goalie-out','below-min','late-out','late-in','moved','cancelled',
+                                             'cant-post','sheet-differs','access-request',
+                                             'suspension','eligibility','below-start','roster-size',
+                                             'forfeits','appeal-due','penalty-check')),
+          detail TEXT NOT NULL, mention INTEGER NOT NULL,
+          claimed_by TEXT, claimed_at INTEGER, resolved_at INTEGER, created_at INTEGER NOT NULL
+        );
+      `);
+    },
+  },
+  {
     name: "team-0010-league",
     run(sql) {
       sql.exec(`

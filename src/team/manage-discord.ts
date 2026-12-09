@@ -114,7 +114,11 @@ const ago = (seconds: number) =>
     ? counted(Math.max(1, Math.floor(seconds / 60)), "minute")
     : counted(Math.floor(seconds / 3600), "hour");
 
-const header = (core: TeamContext["core"], game: CardGame, open = true) => {
+export const header = (
+  core: TeamContext["core"],
+  game: CardGame,
+  open = true,
+) => {
   const sql = core.storage.sql;
   const rows = answersFor(sql, game.id);
   const counts = answerCounts(sql, game.id);

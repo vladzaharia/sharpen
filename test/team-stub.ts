@@ -45,6 +45,8 @@ export const teamStub: Module = {
     "team-card": brokenKind,
     "game-card": brokenKind,
     "league-alert": brokenKind,
+    "ca-status": brokenKind,
+    "ca-alert": brokenKind,
     // Only the render throws: its phase and edges work.
     "team-render": {
       ...brokenKind,

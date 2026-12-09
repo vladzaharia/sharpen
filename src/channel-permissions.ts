@@ -44,3 +44,14 @@ export function hasPostPermissions(permissions: bigint) {
   const needed = VIEW_CHANNEL | SEND_MESSAGES;
   return (permissions & needed) === needed;
 }
+
+const MANAGE_THREADS = 1n << 34n;
+const CREATE_PRIVATE_THREADS = 1n << 36n;
+const SEND_IN_THREADS = 1n << 38n;
+
+/** What the Captains thread needs: a private thread, people added to it, and messages inside it. */
+export function hasThreadPermissions(permissions: bigint) {
+  const needed =
+    VIEW_CHANNEL | CREATE_PRIVATE_THREADS | SEND_IN_THREADS | MANAGE_THREADS;
+  return (permissions & needed) === needed;
+}

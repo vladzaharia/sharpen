@@ -7,6 +7,7 @@ import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { Interaction, MessageRows } from "../protocol";
 import type { Actor } from "../settings";
+import { alertManage } from "./alerts";
 import { rankRoles } from "./card";
 import { DM_ID, refusalRows } from "./dm";
 import { DM_GAME_HANDLERS, GAME_HANDLERS, nextGame } from "./game-discord";
@@ -61,6 +62,7 @@ export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
     return handler(context);
   },
   alert: (context) => {
+    if (context.target.action === "manage") return alertManage(context);
     if (context.target.action !== "sync") throw unknownControl();
     return alertSync(context);
   },

@@ -1,5 +1,11 @@
 import { runModuleStep } from "../core/delivery";
 import type { Module } from "../core/module";
+import {
+  ALERT_POSTS,
+  alertNoticeReady,
+  alertWakes,
+  dispatchAlerts,
+} from "./alerts";
 import { routeTeam, teamBroken, teamOwns, teamState } from "./discord";
 import { leagueAlert } from "./league/alerts";
 import { leagueJobResponse, leagueWake, runLeagueJobs } from "./league/jobs";
@@ -18,7 +24,7 @@ export const teamModule: Module = {
   enabled: (core) => teamState(core) !== "off" && !teamBroken(core),
   owns: teamOwns,
   route: routeTeam,
-  posts: { "game-card": gameCard, "league-alert": leagueAlert },
+  posts: { "game-card": gameCard, "league-alert": leagueAlert, ...ALERT_POSTS },
   wake: (core) => {
     // One failing source must not hide the other's wake; retry the failed one in a minute.
     const retry = Date.now() + 60_000;
@@ -29,6 +35,7 @@ export const teamModule: Module = {
       () => noticeWakes(core, Math.floor(Date.now() / 1000)),
       () => leagueLogoWake(core),
       () => offerWakes(core.storage),
+      () => alertWakes(core, Math.floor(Date.now() / 1000)),
     ]) {
       try {
         times.push(...source());
@@ -63,8 +70,14 @@ export const teamModule: Module = {
     await runModuleStep(core.storage, "team", "tick:offers", async () => {
       offerTick(core.storage);
     });
+    await runModuleStep(core.storage, "team", "tick:alerts", () =>
+      dispatchAlerts(core, Math.floor(Date.now() / 1000)),
+    );
   },
-  noticeReady: (core, noticeId) => noticeReady(core, noticeId),
+  noticeReady: (core, noticeId) =>
+    noticeId.startsWith("ca:")
+      ? alertNoticeReady(core, noticeId)
+      : noticeReady(core, noticeId),
   league: (core, jobId, response) => leagueJobResponse(core, jobId, response),
   profileSection: (core, personId) => teamProfileSection(core, personId),
 };
