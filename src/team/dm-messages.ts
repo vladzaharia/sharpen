@@ -1,10 +1,18 @@
 import { escapeMarkdown, keepOrder, richMessage } from "../discord-layout";
-import { componentEmoji, type EmojiName, textEmoji } from "../emojis";
+import {
+  componentEmoji,
+  type EmojiName,
+  lineEmoji,
+  pairEmoji,
+  textEmoji,
+} from "../emojis";
 import type { Message, MessageRows } from "../protocol";
 import type { Answer, AnswerRow } from "./availability";
 import { isLate, leavesEarly } from "./availability";
-import { type CardGame, gameName, teamLogo } from "./card";
+import { type CardGame, calledOffWord, gameName, teamLogo } from "./card";
+import { myGamesId } from "./my-games";
 import { reminderIds } from "./reminders";
+import { type Spot, slotKind, slotLine, slotPosition } from "./roster";
 
 /** A game as the player DMs read it. */
 export type DmGame = CardGame & { locker_room: string };
@@ -14,6 +22,9 @@ const STATES: Record<Answer, [EmojiName, string]> = {
   maybe: ["answer_maybe", "You said Maybe"],
   out: ["answer_out", "You're out"],
 };
+
+const GREY = 0x747f8d;
+const AMBER = 0xdb8e3c;
 
 const dmId = (guildId: string, subject: string, action: string) =>
   `tm:dm:${guildId}:${subject}:${action}`;
@@ -38,10 +49,21 @@ const cardLink = (url: string | undefined): MessageRows =>
       ]
     : [];
 
-/** Which DM a press came from: a nudge, the game-day DM (`gd:`) or the Answered for you DM (`af:`); the id of the game follows. */
-export const DM_KINDS = ["gd", "af"] as const;
+/** The game an offer DM is for (8.7): its name and time above the offer, with the game's card. */
+export const offerGameMessage = (
+  game: CardGame,
+  cardUrl: string | undefined,
+): Message =>
+  richMessage(
+    title(game),
+    [`${textEmoji("game")} <t:${game.starts_at}:F>`],
+    cardLink(cardUrl),
+  );
+
+/** Which DM a press came from: a nudge, the game-day DM (`gd:`), the Answered for you DM (`af:`), the Moved DM of a same-day change (`mv:`) or of a date change that asks again (`mr:`), Lineup changed (`lc:`); the id of the game follows. */
+export const DM_KINDS = ["gd", "af", "mv", "mr", "mg", "lc"] as const;
 export const dmSubject = (subject: string) => {
-  const [, kind, id] = /^(gd|af):(.+)$/.exec(subject) ?? [];
+  const [, kind, id] = /^(gd|af|mv|mr|mg|lc):(.+)$/.exec(subject) ?? [];
   return {
     kind: kind as (typeof DM_KINDS)[number] | undefined,
     id: id ?? subject,
@@ -86,6 +108,30 @@ const remindersButton = (guildId: string): MessageRows[number] => ({
     },
   ],
 });
+
+/** My Games, for the DMs that lead the player to their games. */
+const myGamesButton = (guildId: string) =>
+  ({
+    type: 2,
+    style: 2,
+    label: "My Games",
+    custom_id: myGamesId({ dm: true, guildId }),
+  }) as const;
+
+/** The Test DM (design 8.8): what a player gets after asking whether DMs reach them. */
+export function testDmMessage(guildId: string): Message {
+  return richMessage(
+    "Test DM",
+    [`${textEmoji("reminder")} DMs from your teams reach you here`],
+    keepOrder([
+      {
+        type: 1,
+        components: [myGamesButton(guildId)],
+      },
+      remindersButton(guildId),
+    ]),
+  );
+}
 
 /** Where and in what: only what is set. */
 function details(game: DmGame): string | null {
@@ -143,24 +189,62 @@ export function nudgeMessage(
     lines,
     keepOrder([
       answerButtons(guildId, game.id, mine?.status),
-      remindersButton(guildId),
+      {
+        type: 1,
+        components: [
+          myGamesButton(guildId),
+          ...remindersButton(guildId).components,
+        ],
+      },
     ]),
   );
 }
 
-/** The game-day DM (design 8.7). The lineup line is the draft state until lineups exist; `mine` shows the answer after a press, with the game, the card link and the buttons kept. */
+/** The player's spot in words: "You're on Line 2 · Wing"; `changed` words it as news ("You're now on"). */
+export function spotLine(spot: Spot, changed = false): string {
+  const now = changed ? "now " : "";
+  if (!spot) return `${textEmoji("roster_scratch")} You're out of the lineup`;
+  const n = slotLine(spot.slot);
+  const position = slotPosition(spot.slot);
+  switch (slotKind(spot.slot)) {
+    case "line":
+      return position === "C"
+        ? `${textEmoji(lineEmoji(n))} You're ${now}on Line ${n} · ${textEmoji("pos_c")} Center`
+        : `${textEmoji(lineEmoji(n))} You're ${now}on Line ${n} · ${textEmoji("pos_w")} Wing`;
+    case "pair":
+      return `${textEmoji(pairEmoji(n))} You're ${now}on D pair ${n} · ${textEmoji("pos_d")} Defense`;
+    case "goal":
+      return n === 1
+        ? `${textEmoji("goalie_start")} You're ${now}the starting goalie`
+        : `${textEmoji("pos_g")} You're ${now}the backup goalie`;
+    case "spare":
+      return `${textEmoji("roster_spare")} You're ${now}a spare`;
+    case "unplaced":
+      return `${textEmoji("lineup_draft")} Your spot is not set yet`;
+    case "scratch":
+      return `${textEmoji("roster_scratch")} You're out of the lineup`;
+  }
+}
+
+/** The game-day DM (design 8.7). The lineup line is the player's published spot, or that the lineup is not out yet (`spot` undefined); `mine` shows the answer after a press, with the game, the card link and the buttons kept. */
 export function gameDayMessage(
   game: DmGame,
   guildId: string,
   cardUrl: string | undefined,
   mine?: Pick<AnswerRow, "status" | "timing"> | null,
+  spot?: Spot,
 ): Message {
   const lines = [
     `${textEmoji("game_day")} Today <t:${game.starts_at}:t> · <t:${game.starts_at}:R>`,
   ];
   const detail = details(game);
   if (detail) lines.push(detail);
-  lines.push(`${textEmoji("lineup_draft")} Lineup not out yet`);
+  if (mine?.status !== "out")
+    lines.push(
+      spot === undefined
+        ? `${textEmoji("lineup_draft")} Lineup not out yet`
+        : spotLine(spot),
+    );
   const late = mine ? isLate(mine.timing) : false;
   if (mine?.status === "out")
     lines.push(`${textEmoji("answer_out")} You're out`);
@@ -237,6 +321,122 @@ export function answeredForMessage(
           button("note", "Note"),
         ],
       },
+      {
+        type: 1,
+        components: [
+          myGamesButton(guildId),
+          ...remindersButton(guildId).components,
+        ],
+      },
+    ]),
+  );
+}
+
+/** The Cancelled DM (design 8.7): what was called off and when it was, with the player's own games. */
+export function cancelledMessage(game: DmGame, guildId: string): Message {
+  return richMessage(
+    title(game),
+    [
+      `${textEmoji("game_cancelled")} ${calledOffWord(game)} · <t:${game.starts_at}:f>`,
+    ],
+    keepOrder([{ type: 1, components: [myGamesButton(guildId)] }]),
+    [],
+    GREY,
+  );
+}
+
+/** What the Moved DM knows of the player: their answer, and whether a date change still waits for it. */
+export type MovedState = Pick<AnswerRow, "status" | "reconfirm"> | null;
+
+/**
+ * The Moved DM (design 8.7). A date change asks again: Still In keeps what the
+ * player said and Out drops them. A change on the same day keeps the answers,
+ * so Out and the card are what is left. After an answer the DM shows it and
+ * keeps the other choice; it is never turned into another message.
+ */
+export function movedMessage(
+  game: DmGame & { previous_starts_at: number | null },
+  guildId: string,
+  reask: boolean,
+  cardUrl: string | undefined,
+  mine: MovedState = null,
+): Message {
+  const kind = reask ? "mr" : "mv";
+  const answered = reask && mine !== null && !mine.reconfirm;
+  const lines = [`${textEmoji("game_moved")} Moved to <t:${game.starts_at}:F>`];
+  if (game.previous_starts_at !== null)
+    lines.push(`Was <t:${game.previous_starts_at}:f>`);
+  if (answered && mine) {
+    const [emoji, state] = STATES[mine.status];
+    lines.push(`${textEmoji(emoji)} ${state}`);
+  }
+  const button = (action: "still-in" | "in" | "out", label: string) =>
+    ({
+      type: 2,
+      style: 2,
+      label,
+      custom_id: dmId(guildId, withKind(kind, game.id), action),
+    }) as const;
+  const choices =
+    reask && !answered
+      ? [button("still-in", "Still In"), button("out", "Out")]
+      : mine?.status === "out"
+        ? [button("in", "In")]
+        : [button("out", "Out")];
+  return richMessage(
+    title(game),
+    lines,
+    keepOrder([
+      { type: 1, components: choices },
+      ...(reask ? [] : cardLink(cardUrl)),
+    ]),
+    [],
+    AMBER,
+  );
+}
+
+/**
+ * Lineup changed (design 8.7): an update moved, added or removed the player. It shows the player's spot and their
+ * line or pair as it stands (`row`). Today's game shows its time; a later one its date. Can't Make It answers Out
+ * from here and the DM stays Lineup changed: it keeps its facts and shows the answer (`mine`).
+ */
+export function lineupChangedMessage(
+  game: DmGame,
+  guildId: string,
+  cardUrl: string | undefined,
+  spot: Spot,
+  today: boolean,
+  row: string | null = null,
+  mine: Pick<AnswerRow, "status"> | null = null,
+): Message {
+  const out = mine?.status === "out";
+  const id = (action: string) => dmId(guildId, withKind("lc", game.id), action);
+  return richMessage(
+    `${textEmoji("lineup_published")} Lineup changed`,
+    [
+      `${teamLogo(game)} ${gameName(game)}`,
+      spotLine(spot, true),
+      ...(row ? [row] : []),
+      today
+        ? `${textEmoji("game_day")} Today <t:${game.starts_at}:t>`
+        : `${textEmoji("game")} <t:${game.starts_at}:f>`,
+      ...(out ? [`${textEmoji("answer_out")} You're out`] : []),
+    ],
+    keepOrder([
+      {
+        type: 1,
+        components: [
+          out
+            ? { type: 2, style: 2, label: "In", custom_id: id("in") }
+            : {
+                type: 2,
+                style: 2,
+                label: "Can't Make It",
+                custom_id: id("out"),
+              },
+          ...cardLink(cardUrl).flatMap((link) => link.components),
+        ],
+      } as MessageRows[number],
     ]),
   );
 }

@@ -48,6 +48,7 @@ import {
 } from "./core/module";
 import {
   closeOfferOnReservation,
+  endOffers,
   offerCounts,
   requestOfferSweep,
   withdrawSessionOffers,
@@ -55,7 +56,12 @@ import {
 } from "./core/offers";
 import { TeamLogos } from "./core/team-logos";
 import { DiscordError, discordRequest } from "./discord";
-import { escapeMarkdown, webUrl, withWebOrigin } from "./discord-layout";
+import {
+  COMPONENTS_V2,
+  escapeMarkdown,
+  webUrl,
+  withWebOrigin,
+} from "./discord-layout";
 import {
   historyMessage,
   profileMessage,
@@ -157,8 +163,8 @@ import {
   disciplineView,
   isDisciplineAction,
 } from "./team/discipline";
-import { teamBroken } from "./team/discord";
-import { dmGuild, dmRows } from "./team/dm";
+import { teamBroken, teamState } from "./team/discord";
+import { DM_ID, dmGuild, dmRows } from "./team/dm";
 import {
   addGame,
   cancelGame,
@@ -187,11 +193,22 @@ import { leagueView } from "./team/league/page";
 import type { FeedResponse } from "./team/league/provider";
 import { decideReview } from "./team/league/sync";
 import { teamMessages } from "./team/messages";
+import { meView } from "./team/my-games";
 import {
+  cancelledInDm,
+  hasOffer,
+  offerEnded,
+  reservedMessage,
+  swapOffer,
+} from "./team/offer-discord";
+import {
+  gameDayWithOffer,
   offerDelivered,
   offerGeneration,
   offerNoticeReady,
   offerUndelivered,
+  recordOfferMessage,
+  ridesGameDay,
   withdrawMisfitOffers,
 } from "./team/offer-store";
 import { teamPage, writeRank } from "./team/page";
@@ -207,6 +224,7 @@ import { queueClaimOutcomes } from "./team/players-discord";
 import { personOf, readRanking, saveRanking } from "./team/positions";
 import { turnOnCounts } from "./team/posts";
 import { effectiveRank } from "./team/ranks";
+import { registerRosterStorage } from "./team/roster";
 import { applyRuleAction, isRuleAction } from "./team/rules/actions";
 import { rulesView } from "./team/rules/api";
 import { seedRules } from "./team/rules/store";
@@ -356,6 +374,7 @@ export class Workshop extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    registerRosterStorage(ctx.storage);
     this.modules = [
       sharpeningModule({
         config: (id) => this.config(id),
@@ -785,6 +804,16 @@ export class Workshop extends DurableObject<Env> {
           ? effectiveRank(sql, settings, person, teamId, actor.roles)
           : null,
     };
+  }
+  /** `/api/team/me`: only the caller's own teams, games and answers. */
+  async teamMe(actor: Actor) {
+    const who = this.teamGamesWho(actor);
+    return meView(
+      this.ctx.storage.sql,
+      personOf(this.ctx.storage.sql, actor.id),
+      who.rank,
+      Math.floor(Date.now() / 1000),
+    );
   }
   async teamOverview(actor: Actor) {
     const who = this.teamGamesWho(actor);
@@ -2115,7 +2144,16 @@ export class Workshop extends DurableObject<Env> {
       const drop = () =>
         sql.exec("DELETE FROM notices WHERE id = ?", notice.id);
       const offer = notice.team && notice.id.startsWith("offer:");
+      // An offer carried by an earlier notice of this pass is gone.
+      if (
+        offer &&
+        !sql.exec("SELECT 1 FROM notices WHERE id = ?", notice.id).toArray()
+          .length
+      )
+        continue;
       if (offer) {
+        // Due together with the game-day DM of the same game: the offer rides in that DM.
+        if (ridesGameDay(this.ctx.storage, notice.id)) continue;
         const ready = offerNoticeReady(this.ctx.storage, notice.id);
         if (ready === "wait") continue;
         if (ready === "drop") {
@@ -2140,7 +2178,19 @@ export class Workshop extends DurableObject<Env> {
             drop();
             continue;
           }
+          // The check may have rebuilt the message from the stored game.
+          notice.message =
+            sql
+              .exec<{ message: string }>(
+                "SELECT message FROM notices WHERE id = ?",
+                notice.id,
+              )
+              .toArray()[0]?.message ?? notice.message;
         }
+        const carried = notice.team
+          ? gameDayWithOffer(this.ctx.storage, notice.id, notice.message)
+          : undefined;
+        if (carried) notice.message = carried.message;
         let channelId: string | undefined;
         if (notice.team) {
           const row = sql
@@ -2149,7 +2199,8 @@ export class Workshop extends DurableObject<Env> {
               notice.user_id,
             )
             .toArray()[0];
-          if (row?.blocked_at) {
+          // A test DM tries a blocked person on purpose: its delivery is what proves the block is gone.
+          if (row?.blocked_at && !notice.id.startsWith("test:")) {
             undeliverable();
             continue;
           }
@@ -2172,7 +2223,7 @@ export class Workshop extends DurableObject<Env> {
               Date.now(),
             );
         }
-        await discordRequest(
+        const sent = await discordRequest<{ id?: string; channel_id?: string }>(
           "POST",
           `/channels/${channelId}/messages`,
           {
@@ -2188,7 +2239,23 @@ export class Workshop extends DurableObject<Env> {
           this.env.DISCORD_BOT_TOKEN,
         );
         drop();
-        if (offer) offerDelivered(this.ctx.storage, notice.id);
+        // Discord accepted a DM: the person can be reached, whatever was marked before.
+        if (notice.team)
+          sql.exec(
+            "UPDATE dm_channels SET blocked_at = NULL WHERE user_id = ? AND blocked_at IS NOT NULL",
+            notice.user_id,
+          );
+        if (offer)
+          offerDelivered(this.ctx.storage, notice.id, Date.now(), sent);
+        if (carried) {
+          sql.exec("DELETE FROM notices WHERE id = ?", carried.offerNotice);
+          offerDelivered(
+            this.ctx.storage,
+            carried.offerNotice,
+            Date.now(),
+            sent,
+          );
+        }
       } catch (error) {
         if (error instanceof DiscordError && error.status === 403)
           sql.exec(
@@ -2506,6 +2573,8 @@ export class Workshop extends DurableObject<Env> {
         if (again) return again.in_place ? { type: 6 } : deferredPrivate;
         const owner = this.moduleFor(interaction);
         if (owner?.id !== "team") return reply(TEAMS_UNAVAILABLE);
+        const reserving = this.dmReserve(interaction, actor, guildId);
+        if (reserving) return reserving;
         return withWebOrigin(origin, guildId, () =>
           owner.route(
             { storage: this.ctx.storage },
@@ -3691,59 +3760,78 @@ export class Workshop extends DurableObject<Env> {
       );
     }
     if (i.type === 5 && action === "book") {
-      this.canBook(config, actor, true);
-      if (!this.profiles.read(actor.id).registered_at)
-        return privateMessage(
-          profileMessage(this.profiles.read(actor.id), `reserve:${config.id}`),
-        );
-      const hollow = modalValue(i, "hollow")?.values?.[0] ?? "";
-      const current = modalValue(i, "current_hollow")?.values?.[0];
-      const profile = this.profiles.read(actor.id);
-      if (!this.stock().some((h) => h.id === hollow && bookable(h)))
-        throw new InputError("Choose an available hollow.");
-      const baseline = profile.current_hollow ?? reportedCut(current, hollow);
-      if (baseline !== hollow) {
-        this.ctx.storage.sql.exec(
-          "INSERT INTO pending_bookings VALUES (?, ?, ?, ?, ?, ?)",
-          i.id,
-          actor.id,
-          config.id,
+      try {
+        this.canBook(config, actor, true);
+        if (!this.profiles.read(actor.id).registered_at)
+          return privateMessage(
+            profileMessage(
+              this.profiles.read(actor.id),
+              `reserve:${config.id}`,
+            ),
+          );
+        const hollow = modalValue(i, "hollow")?.values?.[0] ?? "";
+        const current = modalValue(i, "current_hollow")?.values?.[0];
+        const profile = this.profiles.read(actor.id);
+        if (!this.stock().some((h) => h.id === hollow && bookable(h)))
+          throw new InputError("Choose an available hollow.");
+        const baseline = profile.current_hollow ?? reportedCut(current, hollow);
+        if (baseline !== hollow) {
+          this.ctx.storage.sql.exec(
+            "INSERT INTO pending_bookings VALUES (?, ?, ?, ?, ?, ?)",
+            i.id,
+            actor.id,
+            config.id,
+            hollow,
+            current ?? null,
+            Date.now() + TOKEN_MS,
+          );
+          return this.respond(
+            i,
+            richMessage(
+              `${textEmoji("hollow_change")} Confirm hollow change`,
+              [
+                `${baseline ? hollowWords(baseline) : "Hollow on skates unknown"} ${textEmoji("next")} ${hollowWords(hollow)}`,
+                HOLLOW_CHANGE_DETAIL,
+              ],
+              [
+                {
+                  type: 1,
+                  components: [
+                    {
+                      type: 2,
+                      style: 1,
+                      label: "Confirm Reservation",
+                      custom_id: `sharpen:confirm-hollow:${i.id}`,
+                    },
+                    {
+                      type: 2,
+                      style: 2,
+                      label: "Go Back",
+                      custom_id: `sharpen:revise-hollow:${i.id}`,
+                    },
+                  ],
+                },
+              ],
+            ),
+          );
+        }
+        const message = this.reserve(
+          config,
+          actor,
           hollow,
-          current ?? null,
-          Date.now() + TOKEN_MS,
+          current,
+          false,
+          true,
         );
         return this.respond(
           i,
-          richMessage(
-            `${textEmoji("hollow_change")} Confirm hollow change`,
-            [
-              `${baseline ? hollowWords(baseline) : "Hollow on skates unknown"} ${textEmoji("next")} ${hollowWords(hollow)}`,
-              HOLLOW_CHANGE_DETAIL,
-            ],
-            [
-              {
-                type: 1,
-                components: [
-                  {
-                    type: 2,
-                    style: 1,
-                    label: "Confirm Reservation",
-                    custom_id: `sharpen:confirm-hollow:${i.id}`,
-                  },
-                  {
-                    type: 2,
-                    style: 2,
-                    label: "Go Back",
-                    custom_id: `sharpen:revise-hollow:${i.id}`,
-                  },
-                ],
-              },
-            ],
-          ),
+          this.inOffer(i, config.id, actor.id, message, false),
         );
+      } catch (error) {
+        const full = this.fullOffer(i, actor, config.id, error, false);
+        if (!full) throw error;
+        return this.respond(i, full);
       }
-      const message = this.reserve(config, actor, hollow, current, false, true);
-      return this.respond(i, message);
     }
     if (i.type === 3 && action === "cancel")
       return this.respond(i, this.cancel(config, actor.id));
@@ -3962,6 +4050,289 @@ export class Workshop extends DurableObject<Env> {
       cancellationCloseAt:
         config.startsAt - settings.cancellationCloseMinutes * 60,
     };
+  }
+  /** A Reserve Slot answer inside an offer message keeps the rest of that message and swaps only the offer for the reservation. */
+  private inOffer(
+    i: Interaction,
+    sessionId: string,
+    userId: string,
+    message: Message,
+    dm: boolean,
+  ): Message {
+    const components = i.message?.components;
+    if (!components || !hasOffer(components, sessionId)) return message;
+    return {
+      ...message,
+      flags: (message.flags ?? i.message?.flags ?? 0) & ~64,
+      components: swapOffer(
+        components,
+        this.ctx.storage.sql,
+        sessionId,
+        userId,
+        "reserved",
+        dm,
+      ),
+    } as Message;
+  }
+  /**
+   * Reserve Slot from an offer DM: the same hollow modal and `reserve()` as the
+   * server, closing the offer as reserved in this transaction. Undefined for
+   * any other press.
+   */
+  private dmReserve(
+    i: Interaction,
+    actor: Actor,
+    guildId: string,
+  ): object | undefined {
+    const match = DM_ID.exec(i.data?.custom_id ?? "");
+    // Go Back on the confirmation reopens the form, as Reserve does; it has its own action so its emoji is its own.
+    const action =
+      match?.[3] === "revise-hollow" ? "reserve" : (match?.[3] ?? "");
+    if (
+      !["reserve", "reserve-submit", "reserve-confirm", "cancel"].includes(
+        action,
+      )
+    )
+      return undefined;
+    const core = { storage: this.ctx.storage };
+    if (teamBroken(core) || teamState(core) === "off") return undefined;
+    const sql = this.ctx.storage.sql;
+    if (action === "cancel") {
+      const config = this.config(match?.[2] ?? "");
+      if (!config || config.guildId !== guildId)
+        throw new InputError("This session is no longer available.");
+      return runMutation(
+        this.ctx.storage,
+        "mutations",
+        `tm-int:${i.id}`,
+        () => {
+          this.cancel(config, actor.id);
+          return {
+            type: 7,
+            data: {
+              flags: ((i.message?.flags ?? 0) & ~64) | COMPONENTS_V2,
+              components: cancelledInDm(
+                i.message?.components ?? [],
+                sql,
+                config.id,
+              ),
+            },
+          };
+        },
+      );
+    }
+    // A redelivered submit replays its first answer, even once the offer it closed is over.
+    const replay = sql
+      .exec<{ result: string }>(
+        "SELECT result FROM mutations WHERE id = ?",
+        `tm-int:${i.id}`,
+      )
+      .toArray()[0];
+    if (replay) return JSON.parse(replay.result);
+    const confirming = action === "reserve-confirm";
+    const pending = confirming
+      ? sql
+          .exec<{
+            user_id: string;
+            session_id: string;
+            hollow_id: string;
+            current_confirmation: string | null;
+            expires_at: number;
+          }>("SELECT * FROM pending_bookings WHERE id = ?", match?.[2] ?? "")
+          .toArray()[0]
+      : undefined;
+    if (
+      confirming &&
+      (!pending ||
+        pending.user_id !== actor.id ||
+        pending.expires_at <= Date.now())
+    )
+      throw new InputError(
+        "That confirmation expired. Reserve again.",
+        undefined,
+        "Confirmation expired",
+      );
+    const sessionId = pending?.session_id ?? match?.[2] ?? "";
+    const config = this.config(sessionId);
+    // The offer is the presser's own: a forwarded or guessed id finds none of theirs.
+    if (
+      !config ||
+      config.guildId !== guildId ||
+      !sql
+        .exec(
+          "SELECT 1 FROM sharpen_offers WHERE session_id = ? AND user_id = ? AND outcome IS NULL",
+          sessionId,
+          actor.id,
+        )
+        .toArray().length
+    )
+      return offerEnded(sql, sessionId, actor.id, true);
+    // Only a press on the offer message itself says where the offer is; a confirmation or Go Back is another message.
+    const onOffer = hasOffer(i.message?.components ?? [], sessionId);
+    if (onOffer && i.message?.id && i.channel_id)
+      recordOfferMessage(sql, sessionId, actor.id, i.channel_id, i.message.id);
+    try {
+      return this.dmReserveOpen(
+        i,
+        actor,
+        guildId,
+        config,
+        sessionId,
+        action,
+        match?.[2] ?? "",
+        pending,
+        confirming,
+        onOffer,
+      );
+    } catch (error) {
+      const full = this.fullOffer(i, actor, sessionId, error, true);
+      if (!full) throw error;
+      return { type: 7, data: full };
+    }
+  }
+  private dmReserveOpen(
+    i: Interaction,
+    actor: Actor,
+    guildId: string,
+    config: SessionConfig,
+    sessionId: string,
+    action: string,
+    pendingId: string,
+    pending:
+      | { hollow_id: string; current_confirmation: string | null }
+      | undefined,
+    confirming: boolean,
+    onOffer: boolean,
+  ): object {
+    const sql = this.ctx.storage.sql;
+    const here = `tm:dm:${guildId}:${sessionId}`;
+    const profile = this.profiles.read(actor.id);
+    this.canBook(config, actor, false);
+    if (!profile.registered_at)
+      throw new InputError("Open Sharpen to finish your profile.");
+    if (action === "reserve")
+      return hollowModal(
+        `${here}:reserve-submit`,
+        "Reserve slot",
+        this.stock(),
+        "book",
+        profile.preferred_hollow ?? undefined,
+        profile.current_hollow,
+      );
+    return runMutation(this.ctx.storage, "mutations", `tm-int:${i.id}`, () => {
+      const finish = (message: Message) => {
+        // The offer message itself was replaced; otherwise the tick edits it.
+        if (onOffer)
+          sql.exec(
+            "UPDATE offer_messages SET edited_at = ? WHERE session_id = ? AND user_id = ?",
+            Math.floor(Date.now() / 1000),
+            sessionId,
+            actor.id,
+          );
+        return {
+          type: 7,
+          data: confirming
+            ? message
+            : this.inOffer(i, sessionId, actor.id, message, true),
+        };
+      };
+      if (pending) {
+        this.reserve(
+          config,
+          actor,
+          pending.hollow_id,
+          pending.current_confirmation ?? undefined,
+          true,
+          false,
+        );
+        sql.exec("DELETE FROM pending_bookings WHERE id = ?", pendingId);
+        return finish(reservedMessage(sql, sessionId, actor.id, true));
+      }
+      const hollow = modalValue(i, "hollow")?.values?.[0] ?? "";
+      const current = modalValue(i, "current_hollow")?.values?.[0];
+      if (!this.stock().some((h) => h.id === hollow && bookable(h)))
+        throw new InputError("Choose an available hollow.");
+      const baseline = profile.current_hollow ?? reportedCut(current, hollow);
+      if (baseline !== hollow) {
+        sql.exec(
+          "INSERT INTO pending_bookings VALUES (?, ?, ?, ?, ?, ?)",
+          i.id,
+          actor.id,
+          sessionId,
+          hollow,
+          current ?? null,
+          Date.now() + TOKEN_MS,
+        );
+        return {
+          type: 4,
+          data: richMessage(
+            `${textEmoji("hollow_change")} Confirm hollow change`,
+            [
+              `${baseline ? hollowWords(baseline) : "Hollow on skates unknown"} ${textEmoji("next")} ${hollowWords(hollow)}`,
+              HOLLOW_CHANGE_DETAIL,
+            ],
+            [
+              {
+                type: 1,
+                components: [
+                  {
+                    type: 2,
+                    style: 1,
+                    label: "Confirm Reservation",
+                    custom_id: `tm:dm:${guildId}:${i.id}:reserve-confirm`,
+                  },
+                  {
+                    type: 2,
+                    style: 2,
+                    label: "Go Back",
+                    custom_id: `${here}:revise-hollow`,
+                  },
+                ],
+              },
+            ],
+          ),
+        };
+      }
+      this.reserve(config, actor, hollow, current, false, false);
+      return finish(reservedMessage(sql, sessionId, actor.id, true));
+    });
+  }
+  /**
+   * A Reserve Slot submit that finds the session full ends the member's own
+   * offer as expired (8.10) and answers with the offer swapped for Session full.
+   * Undefined when the refusal is anything else.
+   */
+  private fullOffer(
+    i: Interaction,
+    actor: Actor,
+    sessionId: string,
+    error: unknown,
+    dm: boolean,
+  ): Message | undefined {
+    if (!(error instanceof InputError) || error.discord !== "Session full")
+      return undefined;
+    const sql = this.ctx.storage.sql;
+    const open = sql
+      .exec<{ session_id: string; user_id: string }>(
+        "SELECT session_id, user_id FROM sharpen_offers WHERE session_id = ? AND user_id = ? AND outcome IS NULL",
+        sessionId,
+        actor.id,
+      )
+      .toArray();
+    if (!open.length) return undefined;
+    endOffers(sql, open, "expired");
+    const components = i.message?.components ?? [];
+    if (hasOffer(components, sessionId))
+      sql.exec(
+        "UPDATE offer_messages SET edited_at = ? WHERE session_id = ? AND user_id = ?",
+        Math.floor(Date.now() / 1000),
+        sessionId,
+        actor.id,
+      );
+    return {
+      flags: ((i.message?.flags ?? 0) & ~64) | COMPONENTS_V2,
+      components: swapOffer(components, sql, sessionId, actor.id, "full", dm),
+    } as Message;
   }
   private canBook(
     config: SessionConfig,

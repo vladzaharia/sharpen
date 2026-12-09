@@ -1,16 +1,25 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { enqueueNotice } from "../core/delivery";
 import type { Core } from "../core/module";
-import { type Answer, answersFor } from "./availability";
-import { GAME_SQL, teamMemberIds } from "./card";
+import {
+  type Answer,
+  answerOf,
+  answersFor,
+  heldAnswersFor,
+} from "./availability";
+import { GAME_SQL, lineupRowFor, teamMemberIds } from "./card";
 import {
   answeredForMessage,
+  cancelledMessage,
   type DmGame,
   gameDayMessage,
+  lineupChangedMessage,
+  movedMessage,
   nudgeMessage,
 } from "./dm-messages";
 import { candidates, gameSeasonStarted, quietTimes } from "./posts";
 import { reminderLevel } from "./reminders";
+import { type PublishedSlot, publishedSpot } from "./roster";
 import { gameSettings } from "./settings";
 import { quietAdjust } from "./timing";
 
@@ -21,12 +30,14 @@ const GAME_DAY_LEAD = 3 * 60 * 60;
 const GAME_DAY = "gameday";
 const AUTO = "auto";
 
-type Sql = SqlStorage;
+type Sql = Pick<SqlStorage, "exec">;
 type Kind = "nudge" | "gameday";
 type Game = DmGame & {
   time_zone: string;
   local_date: string;
   moved_at: number | null;
+  previous_starts_at: number | null;
+  revision: number;
   archived_at: number | null;
 };
 
@@ -82,9 +93,7 @@ export function nudgeable(sql: Sql, gameId: string, teamId: string): string[] {
 const guildOf = (core: Core) => core.storage.kv.get<string>("guild-id");
 
 const live = (game: Game, now: number) =>
-  ["scheduled", "postponed"].includes(game.status) &&
-  !game.archived_at &&
-  now < game.starts_at;
+  game.status === "scheduled" && !game.archived_at && now < game.starts_at;
 
 const findGame = (sql: Sql, gameId: string) =>
   sql.exec<Game>(`${GAME_SQL} WHERE games.id = ?`, gameId).toArray()[0];
@@ -191,7 +200,13 @@ function queue(
       message:
         kind === "nudge"
           ? nudgeMessage(game, guildId, mine)
-          : gameDayMessage(game, guildId, cardUrl(core, guildId, game.id)),
+          : gameDayMessage(
+              game,
+              guildId,
+              cardUrl(core, guildId, game.id),
+              null,
+              publishedSpot(sql, game.id, who.personId),
+            ),
     });
     sql.exec(
       "INSERT OR IGNORE INTO nudges (game_id, person_id, at, by) VALUES (?, ?, ?, ?)",
@@ -331,8 +346,43 @@ export function gameDayDueAt(
   );
 }
 
+/** A Moved or Cancelled DM waits at this time until the team tick, which knows the quiet hours, sets its send time. */
+const HOLD = 4_102_444_800_000;
+
+/**
+ * Sets the send time of the Moved and Cancelled DMs a change queued (design 8.4). Inside quiet
+ * hours they wait for the end of them, unless the game starts before that: a change to a game
+ * that begins before quiet hours end goes at once, or waiting would make it useless.
+ */
+function releaseChanges(core: Core, now: number) {
+  const time = quietTimes(core);
+  const sql = core.storage.sql;
+  for (const { id } of sql
+    .exec<{ id: string }>(
+      "SELECT id FROM notices WHERE module = 'team' AND next_attempt = ?",
+      HOLD,
+    )
+    .toArray()) {
+    const match = MOVED.exec(id) ?? CANCELLED.exec(id);
+    const game = match ? findGame(sql, match[1] ?? "") : undefined;
+    let at = now;
+    if (time && game) {
+      const quiet = quietAdjust(
+        now,
+        undefined,
+        time.timeZone,
+        time.team.quietStart,
+        time.team.quietEnd,
+      );
+      if (quiet < game.starts_at) at = quiet;
+    }
+    sql.exec("UPDATE notices SET next_attempt = ? WHERE id = ?", at * 1000, id);
+  }
+}
+
 /** Queues the nudges and game-day DMs that are due. Safe to run again. Returns how many were queued. */
 export function planNotices(core: Core, now: number): number {
+  releaseChanges(core, now);
   const time = quietTimes(core);
   if (!time) return 0;
   const sql = core.storage.sql;
@@ -357,6 +407,13 @@ export function planNotices(core: Core, now: number): number {
 
 /** Epoch ms at which the next nudge or game-day DM falls due. */
 export function noticeWakes(core: Core, now: number): number[] {
+  const held = core.storage.sql
+    .exec(
+      "SELECT 1 FROM notices WHERE module = 'team' AND next_attempt = ?",
+      HOLD,
+    )
+    .toArray();
+  if (held.length) return [now * 1000];
   const time = quietTimes(core);
   if (!time) return [];
   const sql = core.storage.sql;
@@ -373,9 +430,78 @@ export function noticeWakes(core: Core, now: number): number[] {
   return Number.isFinite(next) ? [next * 1000] : [];
 }
 
+/**
+ * Takes back the record of a nudge or game-day DM that was queued and never sent, so a
+ * game that is called off and restored is nudged again (one nudge per start time means one sent).
+ */
+export function forgetUnsent(sql: Sql, gameId: string) {
+  for (const [pattern, gameDay] of [
+    [`game:${gameId}:nudge:%`, 0],
+    [`game:${gameId}:gameday:%`, 1],
+  ] as const)
+    sql.exec(
+      "DELETE FROM nudges WHERE game_id = ? AND (by = ?) = ? AND person_id IN (SELECT person_id FROM profiles WHERE person_id IS NOT NULL AND discord_id IN (SELECT user_id FROM notices WHERE id LIKE ?))",
+      gameId,
+      GAME_DAY,
+      gameDay,
+      pattern,
+    );
+}
+
+const MOVED = /^game:([^:]+):moved:(\d+):([rs]):(.+)$/;
+const CANCELLED = /^game:([^:]+):cancelled:\d+:(.+)$/;
 const NUDGE = /^game:([^:]+):nudge:(\d+):(.+)$/;
 const GAME_DAY_ID = /^game:([^:]+):gameday:(?:(\d+):)?(.+)$/;
 const ANSWERED_ID = /^game:([^:]+):answered:/;
+
+/**
+ * The Moved and Cancelled DMs are rebuilt from the stored game when they go out, and
+ * dropped when the change no longer holds: the game moved again or came back, the
+ * player left, or answered since. Undefined for any other notice.
+ */
+function changeReady(
+  core: Core,
+  noticeId: string,
+  nowMs: number,
+): "send" | "drop" | undefined {
+  const moved = MOVED.exec(noticeId);
+  const cancelled = moved ? null : CANCELLED.exec(noticeId);
+  if (!moved && !cancelled) return undefined;
+  const sql = core.storage.sql;
+  const gameId = (moved ?? cancelled)?.[1] ?? "";
+  const discordId = moved ? (moved[4] ?? "") : (cancelled?.[2] ?? "");
+  const game = findGame(sql, gameId);
+  const guildId = guildOf(core);
+  if (!game || !guildId || game.archived_at) return "drop";
+  const who = members(sql, game.team_id).find((m) => m.discordId === discordId);
+  if (!who) return "drop";
+  if (cancelled) {
+    if (!["cancelled", "postponed"].includes(game.status)) return "drop";
+    sql.exec(
+      "UPDATE notices SET message = ? WHERE id = ?",
+      JSON.stringify(cancelledMessage(game, guildId)),
+      noticeId,
+    );
+    return "send";
+  }
+  const reask = moved?.[3] === "r";
+  if (
+    !live(game, Math.floor(nowMs / 1000)) ||
+    Number(moved?.[2]) !== game.starts_at
+  )
+    return "drop";
+  const mine = answerOf(sql, game.id, who.personId);
+  // A player who has already said again is not asked; a same-day move tells only those still In or Maybe.
+  if (reask ? mine && !mine.reconfirm : mine?.status === "out") return "drop";
+  sql.exec(
+    "UPDATE notices SET message = ? WHERE id = ?",
+    JSON.stringify(
+      movedMessage(game, guildId, reask, cardUrl(core, guildId, game.id), mine),
+    ),
+    noticeId,
+  );
+  return "send";
+}
 
 /**
  * Before a scheduled DM goes out (design 8.4, 8.7): it is re-checked from the stored state,
@@ -388,6 +514,10 @@ export function noticeReady(
   noticeId: string,
   nowMs = Date.now(),
 ): "send" | "drop" {
+  const changed = changeReady(core, noticeId, nowMs);
+  if (changed) return changed;
+  const lineup = LINEUP_ID.exec(noticeId);
+  if (lineup) return lineupReady(core, lineup, nowMs);
   const answered = ANSWERED_ID.exec(noticeId);
   // Answered for you follows the same season gate as every other notice of a team.
   if (answered)
@@ -426,7 +556,97 @@ export function noticeReady(
     JSON.stringify(
       kind === "nudge"
         ? nudgeMessage(game, guildId, mine)
-        : gameDayMessage(game, guildId, cardUrl(core, guildId, game.id)),
+        : gameDayMessage(
+            game,
+            guildId,
+            cardUrl(core, guildId, game.id),
+            null,
+            publishedSpot(sql, game.id, who.personId),
+          ),
+    ),
+    noticeId,
+  );
+  return "send";
+}
+
+export const lineupNoticeId = (
+  gameId: string,
+  startsAt: number,
+  userId: string,
+) => `game:${gameId}:lineup:${startsAt}:${userId}`;
+const LINEUP_ID = /^game:([^:]+):lineup:(\d+):(.+)$/;
+/** Lineup changed is an essential (8.4): every level gets it. */
+const LINEUP_LEVELS: readonly string[] = ["all", "gameday", "essentials"];
+
+export const isToday = (
+  game: { time_zone: string; local_date: string },
+  now: number,
+) =>
+  Temporal.Instant.fromEpochMilliseconds(now * 1000)
+    .toZonedDateTimeISO(game.time_zone)
+    .toPlainDate()
+    .toString() === game.local_date;
+
+/** Lineup changed DMs (design 8.7) to the players an update moved, added or removed; one per player, replaced while unsent. */
+export function queueLineupChanged(
+  core: Core,
+  gameId: string,
+  moved: { personId: string; after: PublishedSlot | null }[],
+  now: number,
+): number {
+  const sql = core.storage.sql;
+  const guildId = guildOf(core);
+  const game = findGame(sql, gameId);
+  if (!guildId || !game || !live(game, now)) return 0;
+  const team = members(sql, game.team_id);
+  let queued = 0;
+  for (const change of moved) {
+    const who = team.find((m) => m.personId === change.personId);
+    if (!who || blocked(sql, who.discordId)) continue;
+    if (!LINEUP_LEVELS.includes(reminderLevel(sql, who.personId))) continue;
+    enqueueNotice(core.storage, {
+      id: lineupNoticeId(game.id, game.starts_at, who.discordId),
+      userId: who.discordId,
+      module: "team",
+      replace: true,
+      message: lineupChangedMessage(
+        game,
+        guildId,
+        cardUrl(core, guildId, game.id),
+        change.after,
+        isToday(game, now),
+        lineupRowFor(core, game, change.after?.slot),
+      ),
+    });
+    queued++;
+  }
+  return queued;
+}
+
+/** Before a Lineup changed DM goes: dropped when the game is over, moved or cancelled or the player left; otherwise it says their spot as published now. */
+function lineupReady(core: Core, match: RegExpExecArray, nowMs: number) {
+  const [noticeId, gameId = "", startsAt, discordId = ""] = match;
+  const sql = core.storage.sql;
+  const now = Math.floor(nowMs / 1000);
+  const game = findGame(sql, gameId);
+  const guildId = guildOf(core);
+  if (!game || !guildId || !live(game, now)) return "drop";
+  if (Number(startsAt) !== game.starts_at) return "drop";
+  const who = members(sql, game.team_id).find((m) => m.discordId === discordId);
+  if (!who) return "drop";
+  const spot = publishedSpot(sql, game.id, who.personId);
+  if (spot === undefined) return "drop";
+  sql.exec(
+    "UPDATE notices SET message = ? WHERE id = ?",
+    JSON.stringify(
+      lineupChangedMessage(
+        game,
+        guildId,
+        cardUrl(core, guildId, game.id),
+        spot,
+        isToday(game, now),
+        lineupRowFor(core, game, spot?.slot),
+      ),
     ),
     noticeId,
   );
@@ -439,6 +659,81 @@ export function prunePicks(core: Core, now: number): void {
     const game = findGame(core.storage.sql, key.split(":")[1] ?? "");
     if (!game || !live(game, now)) core.storage.kv.delete(key);
   }
+}
+
+export const movedNoticeId = (
+  gameId: string,
+  startsAt: number,
+  reask: boolean,
+  userId: string,
+) => `game:${gameId}:moved:${startsAt}:${reask ? "r" : "s"}:${userId}`;
+export const cancelledNoticeId = (
+  gameId: string,
+  revision: number,
+  userId: string,
+) => `game:${gameId}:cancelled:${revision}:${userId}`;
+
+/** Every level sends the Moved and Cancelled DMs: Essentials only exists for them (design 8.4). */
+const CHANGE_LEVELS: readonly string[] = ["all", "gameday", "essentials"];
+
+/**
+ * The people a game's change tells: In and Maybe as last given, with an account and an
+ * unblocked DM. An answer waiting to be asked again after a date change still counts, so
+ * a second move or a cancellation reaches those who have not answered again.
+ */
+function told(sql: Sql, game: Game): Recipient[] {
+  const answers = new Map(
+    heldAnswersFor(sql, game.id).map((row) => [row.person_id, row.status]),
+  );
+  return members(sql, game.team_id).filter(
+    (who) =>
+      ["in", "maybe"].includes(answers.get(who.personId) ?? "") &&
+      !blocked(sql, who.discordId) &&
+      CHANGE_LEVELS.includes(reminderLevel(sql, who.personId)),
+  );
+}
+
+/**
+ * Queues the Moved DM of a game's new start time. The message is rebuilt with the
+ * server and the card when it goes out (`noticeReady`); the id holds the new start,
+ * so a repeat of the same change adds nothing. Runs in the change's transaction,
+ * before a date change marks the answers to be asked again.
+ */
+export function queueMoved(sql: Sql, gameId: string, reask: boolean): number {
+  const game = findGame(sql, gameId);
+  if (!game) return 0;
+  const to = told(sql, game);
+  for (const who of to)
+    enqueueNotice(
+      { sql },
+      {
+        id: movedNoticeId(game.id, game.starts_at, reask, who.discordId),
+        userId: who.discordId,
+        module: "team",
+        at: HOLD,
+        message: movedMessage(game, "", reask, undefined),
+      },
+    );
+  return to.length;
+}
+
+/** Queues the Cancelled DM, one per player and cancellation (the id holds the game's revision). */
+export function queueCancelled(sql: Sql, gameId: string): number {
+  const game = findGame(sql, gameId);
+  if (!game) return 0;
+  const to = told(sql, game);
+  for (const who of to)
+    enqueueNotice(
+      { sql },
+      {
+        id: cancelledNoticeId(game.id, game.revision, who.discordId),
+        userId: who.discordId,
+        module: "team",
+        at: HOLD,
+        message: cancelledMessage(game, ""),
+      },
+    );
+  return to.length;
 }
 
 /** The Answered for you DM (design 8.7): to a player with an account on level All or Game day only, never to a blocked one. */

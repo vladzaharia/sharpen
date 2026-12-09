@@ -6,6 +6,7 @@ import jsQR from "jsqr";
 import { chromium } from "playwright";
 import { labelSize, labelSvg } from "../src/labels.ts";
 import {
+  assertToastClear,
   avatarHash,
   fixtureMedia,
   serverIcon,
@@ -396,6 +397,8 @@ const gameRow = (id, offsetDays, extra = {}) => {
     source: "league",
     edited: [],
     problem: null,
+    previous_starts_at: null,
+    moved_at: null,
     ...extra,
   };
 };
@@ -433,8 +436,22 @@ const gamesFixture = [
     problem: "channel",
     rink: "",
   }),
+  gameRow("g-postponed", 20, {
+    status: "postponed",
+    source: "manual",
+    opponent: "Wolves",
+    opponent_team_id: null,
+  }),
+  gameRow("g-moved", 25, {
+    source: "manual",
+    opponent: "Sharks",
+    opponent_team_id: null,
+    previous_starts_at: gameDay(24, "19:00").starts,
+    moved_at: gameDay(-1).starts,
+  }),
   gameRow("g-cancelled", 40, {
     status: "cancelled",
+    source: "manual",
     opponent: "Wolves",
     opponent_team_id: null,
   }),
@@ -780,7 +797,9 @@ try {
             status: "scheduled",
             workOpen: true,
             walkups: [],
-            offers: { sent: 0, reserved: 0, open: 0 },
+            offers: teamsOn
+              ? { sent: 3, reserved: 1, open: 1 }
+              : { sent: 0, reserved: 0, open: 0 },
             reservations: [profileFixture, jordan, sam]
               .flatMap((p) =>
                 p.reservations
@@ -1802,6 +1821,7 @@ try {
       true,
     );
     assert.equal(await page.locator(".row--next").count(), 1);
+    assert.equal(await page.getByText("Postponed", { exact: true }).count(), 1);
     assert.equal(await page.getByText("Failed", { exact: true }).count(), 1);
     assert.equal(await page.getByText("Held", { exact: true }).count(), 1);
     assert.equal(
@@ -1885,7 +1905,9 @@ try {
     await page.getByText("Post failed", { exact: true }).waitFor();
     await screenshot("game");
     await page.getByRole("button", { name: "Retry", exact: true }).click();
-    await page.getByText("Post queued.").waitFor();
+    await page.getByText("Retrying.").waitFor();
+    await assertToastClear(page, `${device} game toast`);
+    await screenshot("game-toast");
     assert.equal(writes.at(-1).action, "post-retry");
     assert.equal(writes.at(-1).key, "game-day");
     await page.getByRole("button", { name: "Edit", exact: true }).click();
@@ -1909,6 +1931,41 @@ try {
     await cancelling.getByRole("button", { name: "Cancel game" }).click();
     await cancelling.waitFor({ state: "hidden" });
     assert.equal(writes.at(-1).action, "game-cancel");
+    await page.goto(`${origin}/games/g-cancelled?guild=${guildId}`);
+    await page
+      .getByRole("button", { name: "Restore game", exact: true })
+      .click();
+    const restoring = page.getByRole("dialog", {
+      name: "Restore Ice Owls vs Wolves?",
+    });
+    await restoring.waitFor();
+    await screenshot("game-restore");
+    await restoring.getByRole("button", { name: "Restore game" }).click();
+    await restoring.waitFor({ state: "hidden" });
+    assert.equal(writes.at(-1).action, "game-restore");
+    // A postponed game is restored, never cancelled or edited.
+    await page.goto(`${origin}/games/g-postponed?guild=${guildId}`);
+    await page.getByText("Postponed", { exact: true }).waitFor();
+    for (const name of ["Cancel game", "Edit"])
+      assert.equal(
+        await page.getByRole("button", { name, exact: true }).count(),
+        0,
+      );
+    await screenshot("game-postponed");
+    await page
+      .getByRole("button", { name: "Restore game", exact: true })
+      .click();
+    const unpostponing = page.getByRole("dialog", {
+      name: "Restore Ice Owls vs Wolves?",
+    });
+    await unpostponing.waitFor();
+    await unpostponing.getByRole("button", { name: "Keep postponed" }).click();
+    await unpostponing.waitFor({ state: "hidden" });
+    // A moved game says where it was.
+    await page.goto(`${origin}/games/g-moved?guild=${guildId}`);
+    await page.getByText(/^Moved from \w{3} \w{3} \d+, 7:00\sPM$/).waitFor();
+    assert.equal(await page.getByText("Postponed").count(), 0);
+    await screenshot("game-moved");
     await page.goto(`${origin}/games/g-channel?guild=${guildId}`);
     await page
       .getByRole("heading", { name: "Ice Owls practice", exact: true })
@@ -2002,6 +2059,16 @@ try {
     await page.waitForFunction(() => true);
     assert.equal(writes.at(-1).action, "league-scope");
     assert.equal(writes.at(-1).scope, "schedule");
+    await page.goto(`${origin}/settings?guild=${guildId}`);
+    const offersPanel = page.locator("section.panel", {
+      has: page.getByRole("heading", { name: "Offers", exact: true }),
+    });
+    await offersPanel.waitFor();
+    await offersPanel.scrollIntoViewIfNeeded();
+    await screenshot("settings-offers");
+    await page.goto(`${origin}/events/${sunday}?guild=${guildId}`);
+    await page.getByText("Offers: 3 sent, 1 reserved, 1 open").waitFor();
+    await screenshot("event-offers");
     teamsOn = false;
     await page.goto(`${origin}/labels?guild=${guildId}`);
     await page.getByRole("heading", { name: "Labels", exact: true }).waitFor();

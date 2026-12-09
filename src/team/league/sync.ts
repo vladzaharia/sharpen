@@ -1,7 +1,9 @@
 import { Temporal } from "@js-temporal/polyfill";
 import type { Core } from "../../core/module";
 import { InputError } from "../../errors";
-import type { GameRow, Who } from "../games";
+import { type GameRow, onChanged, type Who } from "../games";
+import { withdrawGameOffers } from "../offer-store";
+import { moveRoster } from "../roster";
 import { gameSettings } from "../settings";
 import type {
   JobKind,
@@ -853,7 +855,7 @@ function applyToRow(
   for (const [field, before, after] of changes)
     change(run.sql, row.id, run.now, field, before, after);
   if (visible) {
-    touchPosts(run.sql, row.id, set.status === "cancelled");
+    onChanged(run.sql, row.id, row, run.now);
     run.result.changed.push(row.id);
   }
 }
@@ -936,7 +938,7 @@ function addLeagueGame(
       only.id,
     );
     change(run.sql, only.id, run.now, "adopted", null, record.gameRef);
-    touchPosts(run.sql, only.id, false);
+    onChanged(run.sql, only.id, only, run.now);
     run.result.adopted.push(only.id);
     return;
   }
@@ -1125,7 +1127,7 @@ function countMisses(run: Run, batch: SyncBatch, season: string) {
         row.id,
       );
       change(run.sql, row.id, run.now, "status", row.status, "cancelled");
-      touchPosts(run.sql, row.id, true);
+      onChanged(run.sql, row.id, row, run.now);
       run.result.changed.push(row.id);
     }
   }
@@ -1360,7 +1362,7 @@ function takeLeagueField(
     change(sql, game.id, now, field, game[field], value, actor);
   }
   updateGame(sql, game, now, set);
-  touchPosts(sql, game.id, false);
+  onChanged(sql, game.id, game, now);
 }
 
 /** Answers, their log, nudges and notices follow the game that survives; where both have an answer for a person, the one set last stays. */
@@ -1387,6 +1389,13 @@ function moveDependents(sql: Sql, from: string, to: string) {
     from,
   );
   sql.exec("DELETE FROM nudges WHERE game_id = ?", from);
+  moveRoster(sql, from, to);
+  sql.exec("UPDATE ca_alerts SET game_id = ? WHERE game_id = ?", to, from);
+  sql.exec(
+    "UPDATE OR IGNORE sharpen_offers SET game_id = ? WHERE game_id = ?",
+    to,
+    from,
+  );
   for (const prefix of ["game", "lineup", "ca"]) {
     sql.exec(
       "UPDATE OR IGNORE notices SET id = ? || substr(id, ?) WHERE id LIKE ?",
@@ -1409,6 +1418,7 @@ function merge(sql: Sql, leagueGame: GameRow, manual: GameRow, now: number) {
   moveDependents(sql, leagueGame.id, manual.id);
   sql.exec("DELETE FROM game_changes WHERE game_id = ?", leagueGame.id);
   sql.exec("DELETE FROM games WHERE id = ?", leagueGame.id);
+  withdrawGameOffers(sql, leagueGame.id, now);
   const set: Record<string, string | number | null> = {};
   for (const key of [
     "provider",
@@ -1443,7 +1453,7 @@ function merge(sql: Sql, leagueGame: GameRow, manual: GameRow, now: number) {
     set.moved_at = now;
   }
   updateGame(sql, manual, now, set);
-  touchPosts(sql, manual.id, false);
+  onChanged(sql, manual.id, manual, now);
 }
 
 /**
@@ -1500,7 +1510,7 @@ export function decideReview(
         `${league.for}-${league.against}`,
         who.actorId,
       );
-      touchPosts(sql, game.id, false);
+      onChanged(sql, game.id, game, now);
     } else if (row.kind === "missing") {
       const game = gameOf(sql, row.game_id);
       updateGame(sql, game, now, { status: "cancelled" });
@@ -1513,7 +1523,7 @@ export function decideReview(
         "cancelled",
         who.actorId,
       );
-      touchPosts(sql, game.id, true);
+      onChanged(sql, game.id, game, now);
     } else if (row.kind === "adopt") {
       const candidates = detail.yours as string[];
       const pick = target ?? (candidates.length === 1 ? candidates[0] : "");

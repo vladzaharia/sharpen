@@ -265,12 +265,34 @@ function offers(sql: SqlStorage) {
   `);
 }
 
+/** Where an offer DM was delivered, and the token of the private confirmation that showed one, so each can be edited when the offer ends. */
+function offerMessages(sql: SqlStorage) {
+  sql.exec(`
+    CREATE TABLE IF NOT EXISTS offer_messages (
+      session_id TEXT NOT NULL, user_id TEXT NOT NULL,
+      channel_id TEXT NOT NULL, message_id TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      edited_at INTEGER,
+      PRIMARY KEY (session_id, user_id)
+    );
+    CREATE TABLE IF NOT EXISTS offer_tokens (
+      session_id TEXT NOT NULL, user_id TEXT NOT NULL,
+      application_id TEXT NOT NULL, token TEXT NOT NULL,
+      issued_at INTEGER NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      edited_at INTEGER,
+      PRIMARY KEY (session_id, user_id)
+    );
+  `);
+}
+
 export const CORE_MIGRATIONS: Migration[] = [
   { name: "core-0000-baseline", run: baseline },
   { name: "core-0001-posts", run: posts },
   { name: "core-0002-people-teams", run: peopleTeams },
   { name: "core-0003-notices", run: notices },
   { name: "core-0004-offers", run: offers },
+  { name: "core-0005-offer-messages", run: offerMessages },
 ];
 
 /**

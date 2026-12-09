@@ -59,13 +59,15 @@ function ToastRegion() {
               <CheckCircle2 size={18} aria-hidden />
             )}
             <Toast.Title className="toast-title" />
-            <Toast.Close
-              render={
-                <IconButton label="Dismiss" variant="quiet">
-                  <X size={17} aria-hidden />
-                </IconButton>
-              }
-            />
+            {item.type === "error" && (
+              <Toast.Close
+                render={
+                  <IconButton label="Dismiss" variant="quiet">
+                    <X size={17} aria-hidden />
+                  </IconButton>
+                }
+              />
+            )}
           </Toast.Root>
         ))}
       </Toast.Viewport>

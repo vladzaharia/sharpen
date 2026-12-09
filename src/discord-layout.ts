@@ -118,7 +118,13 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   ...anyOf("game_day", ["gameday"]),
   ...anyOf("game", ["card"]),
   ...anyOf("lineup_published", ["publish", "update", "publish-anyway"]),
-  ...anyOf("lineup_rebuild", ["rebuild"]),
+  ...anyOf("lineup_rebuild", ["rebuild", "rebuild-confirm"]),
+  // The Lineup tab shows the published emoji once the lineup is out (`lineup:out`).
+  [
+    "lineup",
+    (rest: string[]) =>
+      rest[0] === "out" ? "lineup_published" : "lineup_draft",
+  ],
   ...anyOf("roster_spare", ["add-spare"]),
   ...anyOf("roster_sub", [
     "find-sub",
@@ -131,7 +137,7 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   ...anyOf("mvp", ["mvp"]),
   ...anyOf("roll_here", ["confirm-roll", "use-sheet"]),
   ...anyOf("roll_noshow", ["keep-mine"]),
-  ...anyOf("sync", ["sync"]),
+  ...anyOf("sync", ["sync", "retry"]),
   ...anyOf("link_linked", ["claim", "link"]),
   ...anyOf("link_unlinked", ["not-me", "unlink"]),
   ...anyOf("link_suggested", ["ask-access"]),
@@ -143,7 +149,7 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   ...anyOf("susp_active", ["add-susp"]),
   ...anyOf("elig_approved", ["approve"]),
   ...anyOf("appeal", ["appeal-sent"]),
-  ...anyOf("reserved", ["reserve"]),
+  ...anyOf("reserved", ["reserve", "reserve-confirm"]),
   [
     "apply",
     (slot: string[]) => {
