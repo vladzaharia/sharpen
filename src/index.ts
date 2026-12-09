@@ -24,6 +24,7 @@ import {
   validCsrf,
   validOrigin,
 } from "./auth";
+import { installUrl } from "./channel-permissions";
 import { discordRequest, verifyDiscordRequest } from "./discord";
 import { webUrl, withWebOrigin } from "./discord-layout";
 import { privateReply } from "./discord-ui";
@@ -366,7 +367,12 @@ async function route(
       if (!servers) return tooManyRequests();
       return Response.json({
         servers,
-        installUrl: `https://discord.com/oauth2/authorize?client_id=${env.DISCORD_APPLICATION_ID}&scope=bot%20applications.commands&permissions=2251799813704704${isSnowflake(url.searchParams.get("guild")) ? `&guild_id=${url.searchParams.get("guild")}&disable_guild_select=true` : ""}`,
+        installUrl: installUrl(
+          env.DISCORD_APPLICATION_ID,
+          isSnowflake(url.searchParams.get("guild"))
+            ? url.searchParams.get("guild")
+            : null,
+        ),
       });
     }
     if (url.pathname === "/api/apps" && request.method === "GET") {

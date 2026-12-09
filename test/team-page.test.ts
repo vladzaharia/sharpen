@@ -45,8 +45,8 @@ async function inServer<T>(
     return run(state.storage.sql, [blue, red]);
   });
 }
-const view = (sql: SqlStorage, access = manager, on = false) =>
-  teamLinks(sql, access, settings, [], on);
+const view = (sql: SqlStorage, access = manager) =>
+  teamLinks(sql, access, settings, []);
 const stampOf = (sql: SqlStorage, id: string) =>
   view(sql).links.find((link) => link.id === id)?.stamp;
 const suggestion = (
@@ -254,18 +254,18 @@ describe("team page links", () => {
       expect(() => dismissSuggestion(sql, manager, "a", {})).not.toThrow();
     }));
 
-  it("shows the checklist only while the registered team module is off", () =>
-    inServer(true, (sql) => {
+  it("shows the checklist only while no team of the registered module has a role", () =>
+    inServer(true, (sql, [blue]) => {
       const teamModule = [{ id: "team" }] as never;
-      expect(teamLinks(sql, manager, settings, [], false).setup).toBeNull();
-      expect(
-        teamLinks(sql, manager, settings, teamModule, false).setup,
-      ).toEqual({
+      expect(teamLinks(sql, manager, settings, []).setup).toBeNull();
+      expect(teamLinks(sql, manager, settings, teamModule).setup).toEqual({
         captainRoleId: settings.captainRoleId,
         alternateRoleId: "",
       });
-      expect(
-        teamLinks(sql, manager, settings, teamModule, true).setup,
-      ).toBeNull();
+      sql.exec(
+        "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES (?, '100000000000000077', 'test', 0)",
+        blue,
+      );
+      expect(teamLinks(sql, manager, settings, teamModule).setup).toBeNull();
     }));
 });

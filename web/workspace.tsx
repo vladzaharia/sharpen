@@ -11,22 +11,12 @@ import {
 } from "@tanstack/react-router";
 import {
   CircleUser,
-  Globe,
-  Grid2X2,
-  IdCard,
-  LayoutDashboard,
   LayoutGrid,
-  ListChecks,
   LogOut,
   Menu,
-  MessageSquare,
   RotateCw,
   ScanLine,
-  Settings,
   Shield,
-  Tags,
-  Trophy,
-  Users,
   X,
 } from "lucide-react";
 import {
@@ -36,6 +26,7 @@ import {
   Suspense,
   useContext,
   useEffect,
+  useId,
   useRef,
   useState,
   useSyncExternalStore,
@@ -58,6 +49,17 @@ import {
   subscribeStage,
   workspaceKey,
 } from "./client";
+import {
+  games,
+  league,
+  type NavGroup,
+  type NavItem,
+  operatorGroups,
+  overview,
+  players,
+  scan,
+  sessions,
+} from "./navigation";
 import type { Search } from "./router";
 import { labelFailure } from "./scan-result";
 import {
@@ -567,47 +569,42 @@ const teamGames = (pathname: string) =>
   pathname === "/players" ||
   pathname.startsWith("/games/");
 
-const overview = {
-  to: "/dashboard",
-  label: "Overview",
-  icon: LayoutDashboard,
-} as const;
-const scan = { to: "/apps/sharpening", label: "Scan", icon: ScanLine } as const;
+type Destination = NavItem | typeof apps | typeof profile;
 const apps = { to: "/apps", label: "Apps", icon: LayoutGrid } as const;
-const sessions = {
-  to: "/sessions",
-  label: "Sessions",
-  icon: ListChecks,
-} as const;
-const people = { to: "/profiles", label: "People", icon: Users } as const;
 const profile = {
   to: "/profile",
   label: "My Profile",
   icon: CircleUser,
 } as const;
-const games = { to: "/games", label: "Games", icon: Trophy } as const;
-const players = { to: "/players", label: "Players", icon: IdCard } as const;
-const league = { to: "/league", label: "League", icon: Globe } as const;
-const groups = [
-  [overview, sessions, people],
-  [
-    { to: "/hollows", label: "Hollows", icon: Grid2X2 },
-    { to: "/requests", label: "Requests", icon: MessageSquare },
-  ],
-  [
-    { to: "/teams", label: "Teams", icon: Shield },
-    { to: "/labels", label: "Labels", icon: Tags },
-    { to: "/settings", label: "Settings", icon: Settings },
-  ],
-] as const;
-type Destination =
-  | (typeof groups)[number][number]
-  | typeof games
-  | typeof players
-  | typeof league
-  | typeof scan
-  | typeof apps
-  | typeof profile;
+
+/** One module's links under its heading; the heading names the group and is neither a link nor focusable. */
+function NavigationGroup({
+  group,
+  children,
+}: {
+  group: NavGroup;
+  children: (item: NavItem) => ReactNode;
+}) {
+  const id = useId();
+  const list = (
+    <ul>
+      {group.items.map((item) => (
+        <li key={item.to}>{children(item)}</li>
+      ))}
+    </ul>
+  );
+  if (!group.heading) return list;
+  return (
+    // A fieldset would be a form control group; this is a labelled group of links.
+    // biome-ignore lint/a11y/useSemanticElements: no semantic element names a group of links
+    <div role="group" aria-labelledby={id} className="nav-group">
+      <p id={id} className="nav-heading">
+        {group.heading}
+      </p>
+      {list}
+    </div>
+  );
+}
 
 function NavigationLink({
   item,
@@ -707,21 +704,15 @@ function DashboardShell({
   const leadTeams = (teamsOn.data?.teams ?? []).filter(
     (team) => team.rank === "captain" || team.rank === "alternate",
   );
-  const navigation: readonly (readonly [Destination, ...Destination[]])[] =
-    server?.scheduler
-      ? [[sessions]]
-      : teamsOn.isSuccess
-        ? [
-            groups[0],
-            groups[1],
-            [
-              games,
-              ...(teamsOn.data.players ? [players] : []),
-              ...(teamsOn.data.manager ? [league] : []),
-            ],
-            groups[2],
-          ]
-        : groups;
+  const navigation = operatorGroups({
+    scheduler: !!server?.scheduler,
+    teams: {
+      // The one place the menu reads whether Teams is on: the server refuses the overview while it is off.
+      on: !teamsOn.isError,
+      players: !!teamsOn.data?.players,
+      manager: !!teamsOn.data?.manager,
+    },
+  });
   const queryClient = useQueryClient();
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
@@ -972,9 +963,6 @@ function DashboardShell({
           <aside className="sidebar">
             {brand}
             <nav aria-label="Dashboard" className="sidebar-nav">
-              {!server?.scheduler && (
-                <NavigationLink item={scan} className="nav-scan" />
-              )}
               {appsLink && (
                 <ul>
                   <li>
@@ -983,13 +971,12 @@ function DashboardShell({
                 </ul>
               )}
               {navigation.map((group) => (
-                <ul key={group[0].to}>
-                  {group.map((item) => (
-                    <li key={item.to}>
-                      <NavigationLink item={item} />
-                    </li>
-                  ))}
-                </ul>
+                <NavigationGroup
+                  key={`${group.module}-${group.items[0]?.to}`}
+                  group={group}
+                >
+                  {(item) => <NavigationLink item={item} />}
+                </NavigationGroup>
               ))}
             </nav>
             {resourceLinks}
@@ -1051,29 +1038,28 @@ function DashboardShell({
             </header>
             <div className="mobile-navigation-body">
               <nav aria-label="Dashboard" className="menu-links">
-                {operator && !server?.scheduler && (
-                  <NavigationLink
-                    item={scan}
-                    className="nav-scan"
-                    onClick={embedded ? () => setMenu(false) : undefined}
-                  />
-                )}
                 {operator &&
                   navigation.map((group) => (
-                    <ul key={group[0].to}>
-                      {group.map((item) => (
-                        <li key={item.to}>
-                          <NavigationLink
-                            item={item}
-                            profileId={
-                              pathname === "/profile"
-                                ? search.id || user?.discord_id
-                                : undefined
-                            }
-                          />
-                        </li>
-                      ))}
-                    </ul>
+                    <NavigationGroup
+                      key={`${group.module}-${group.items[0]?.to}`}
+                      group={group}
+                    >
+                      {(item) => (
+                        <NavigationLink
+                          item={item}
+                          onClick={
+                            embedded && item === scan
+                              ? () => setMenu(false)
+                              : undefined
+                          }
+                          profileId={
+                            pathname === "/profile"
+                              ? search.id || user?.discord_id
+                              : undefined
+                          }
+                        />
+                      )}
+                    </NavigationGroup>
                   ))}
                 <ul>
                   {appsLink && (

@@ -1325,6 +1325,20 @@
     padding: 0.55rem 0;
     border-block-start: 1px solid var(--line);
   }
+  .nav-group {
+    border-block-start: 1px solid var(--line);
+  }
+  .nav-group ul {
+    border-block-start: 0;
+    padding-block-start: 0;
+  }
+  .nav-heading {
+    margin: 0;
+    padding: 0.7rem 0.7rem 0.3rem;
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+  }
   .nav-link {
     display: flex;
     align-items: center;
@@ -1346,11 +1360,8 @@
   .nav-link[data-status="active"] {
     box-shadow: inset 2px 0 var(--accent);
   }
-  :is(.nav-link[aria-current="page"], .nav-scan) svg {
+  .nav-link[aria-current="page"] svg {
     color: var(--accent);
-  }
-  .nav-scan {
-    margin-block-end: 0.55rem;
   }
   .utility {
     grid-area: utility;
