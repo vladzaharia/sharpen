@@ -1,0 +1,301 @@
+import { describe, expect, it } from "vitest";
+import {
+  createQueue,
+  MAX_RETRY_AFTER,
+  MIN_BACKOFF,
+  type QueueState,
+} from "../web/apps/queue-controller";
+import {
+  indexedDbStore,
+  loadOps,
+  MAX_AGE,
+  memoryStore,
+  type Op,
+  type QueueStore,
+} from "../web/apps/queue-store";
+
+const op = (opId: string, at: number): Op => ({ opId, at, payload: { opId } });
+const ids = (ops: Op[]) => ops.map((o) => o.opId);
+
+describe("offline queue store", () => {
+  it("keeps operations in enqueue order, per queue name", async () => {
+    const store = memoryStore();
+    await store.append("a", op("1", 1000));
+    await store.append("a", op("2", 2000));
+    await store.append("b", op("3", 3000));
+    expect(ids(await store.list("a"))).toEqual(["1", "2"]);
+    expect(ids(await store.list("b"))).toEqual(["3"]);
+  });
+
+  it("removes only the sent operation", async () => {
+    const store = memoryStore();
+    await store.append("a", op("1", 1000));
+    await store.append("a", op("2", 1001));
+    await store.remove("a", "1");
+    expect(ids(await store.list("a"))).toEqual(["2"]);
+  });
+
+  it("drops operations older than 48 hours, counts them and removes them", async () => {
+    const store = memoryStore();
+    await store.append("a", op("old", 0));
+    await store.append("a", op("new", MAX_AGE));
+    const loaded = await loadOps(store, "a", MAX_AGE + 1);
+    expect(loaded.expired).toBe(1);
+    expect(ids(loaded.ops)).toEqual(["new"]);
+    expect(ids(await store.list("a"))).toEqual(["new"]);
+  });
+
+  it("falls back to memory when IndexedDB is unavailable, with the same behaviour", async () => {
+    // The Workers runtime has no IndexedDB, so this is the fallback path for real.
+    expect(typeof indexedDB).toBe("undefined");
+    const store = indexedDbStore();
+    await store.append("a", op("1", 1000));
+    await store.append("a", op("2", 1001));
+    await store.remove("a", "1");
+    expect(ids(await store.list("a"))).toEqual(["2"]);
+  });
+});
+
+class Failure extends Error {
+  constructor(
+    readonly status?: number,
+    readonly retryAfter?: number,
+  ) {
+    super("failure");
+  }
+}
+
+type Call = { payload: object; requestId: string };
+
+function setup(
+  options: {
+    store?: QueueStore;
+    post?: (call: Call, calls: Call[]) => Promise<unknown>;
+  } = {},
+) {
+  const store = options.store ?? memoryStore();
+  const calls: Call[] = [];
+  const timers: { run: () => void; ms: number; live: boolean }[] = [];
+  const state: { current: QueueState } = {
+    current: { queued: 0, rejected: 0 },
+  };
+  let online = true;
+  let id = 0;
+  const queue = createQueue({
+    store,
+    name: "q",
+    post: async (payload, requestId) => {
+      const call = { payload, requestId };
+      calls.push(call);
+      return options.post ? options.post(call, calls) : "saved";
+    },
+    online: () => online,
+    now: () => 5000,
+    setTimer: (run, ms) => {
+      const timer = { run, ms, live: true };
+      timers.push(timer);
+      return timer;
+    },
+    clearTimer: (handle) => {
+      if (handle) (handle as { live: boolean }).live = false;
+    },
+    newId: () => `op${++id}`,
+    onChange: (next) => {
+      state.current = next;
+    },
+  });
+  const pendingTimers = () => timers.filter((timer) => timer.live);
+  return {
+    queue,
+    store,
+    calls,
+    state,
+    pendingTimers,
+    setOnline: (value: boolean) => {
+      online = value;
+    },
+  };
+}
+
+/** Lets every pending microtask run; the injected store and fetch never wait on real time. */
+const settle = async () => {
+  for (let i = 0; i < 50; i++) await Promise.resolve();
+};
+
+describe("offline queue controller", () => {
+  it("sends online with an empty queue as a plain write under a fresh id", async () => {
+    const t = setup();
+    expect(await t.queue.send({ a: 1 })).toBe("saved");
+    expect(t.calls).toEqual([{ payload: { a: 1 }, requestId: "op1" }]);
+    expect(await t.store.list("q")).toEqual([]);
+  });
+
+  it("stores offline writes and replays them in enqueue order when back online", async () => {
+    const t = setup();
+    t.setOnline(false);
+    await t.queue.send({ n: 1 });
+    await t.queue.send({ n: 2 });
+    await t.queue.send({ n: 3 });
+    expect(t.calls).toEqual([]);
+    expect(t.state.current.queued).toBe(3);
+    t.setOnline(true);
+    await t.queue.replay();
+    expect(t.calls.map((c) => [c.payload, c.requestId])).toEqual([
+      [{ n: 1 }, "op1"],
+      [{ n: 2 }, "op2"],
+      [{ n: 3 }, "op3"],
+    ]);
+    expect(t.state.current).toEqual({ queued: 0, rejected: 0 });
+  });
+
+  it("queues behind existing operations so order is kept", async () => {
+    const t = setup();
+    t.setOnline(false);
+    await t.queue.send({ n: 1 });
+    t.setOnline(true);
+    await t.queue.send({ n: 2 });
+    await settle();
+    expect(t.calls.map((c) => c.payload)).toEqual([{ n: 1 }, { n: 2 }]);
+  });
+
+  it("retries a failed operation under the same id with doubling backoff", async () => {
+    let fail = 2;
+    const t = setup({
+      post: async () => {
+        if (fail-- > 0) throw new Failure(503);
+        return "saved";
+      },
+    });
+    t.setOnline(false);
+    await t.queue.send({ n: 1 });
+    t.setOnline(true);
+    await t.queue.replay();
+    expect(t.pendingTimers().map((x) => x.ms)).toEqual([MIN_BACKOFF]);
+    t.pendingTimers()[0]?.run();
+    await settle();
+    expect(t.pendingTimers().map((x) => x.ms)).toEqual([MIN_BACKOFF * 2]);
+    t.pendingTimers()[0]?.run();
+    await settle();
+    expect(t.calls.map((c) => c.requestId)).toEqual(["op1", "op1", "op1"]);
+    expect(t.state.current.queued).toBe(0);
+    expect(t.pendingTimers()).toEqual([]);
+  });
+
+  it("retries a failed live write under the same id instead of losing it", async () => {
+    let fail = true;
+    const t = setup({
+      post: async () => {
+        if (fail) throw new TypeError("offline");
+        return "saved";
+      },
+    });
+    await t.queue.send({ n: 1 });
+    expect(t.state.current.queued).toBe(1);
+    fail = false;
+    t.pendingTimers()[0]?.run();
+    await settle();
+    expect(t.calls.map((c) => c.requestId)).toEqual(["op1", "op1"]);
+    expect(t.state.current.queued).toBe(0);
+  });
+
+  it.each([[500], [503], [408], [429]])(
+    "retries a %i instead of dropping the operation",
+    async (status) => {
+      const t = setup({
+        post: async () => {
+          throw new Failure(status);
+        },
+      });
+      await t.queue.send({ n: 1 });
+      expect(t.state.current).toEqual({ queued: 1, rejected: 0 });
+      expect(t.pendingTimers()).toHaveLength(1);
+    },
+  );
+
+  it("waits for Retry-After when the server sends it, up to five minutes", async () => {
+    let wait = 7000;
+    const t = setup({
+      post: async () => {
+        throw new Failure(429, wait);
+      },
+    });
+    await t.queue.send({ n: 1 });
+    expect(t.pendingTimers().map((x) => x.ms)).toEqual([7000]);
+    wait = 3_600_000;
+    t.pendingTimers()[0]?.run();
+    await settle();
+    expect(t.pendingTimers().map((x) => x.ms)).toEqual([MAX_RETRY_AFTER]);
+  });
+
+  it("rejects other 4xx: a live write throws and a queued one is dropped and counted", async () => {
+    const t = setup({
+      post: async () => {
+        throw new Failure(422);
+      },
+    });
+    await expect(t.queue.send({ n: 1 })).rejects.toMatchObject({ status: 422 });
+    expect(await t.store.list("q")).toEqual([]);
+    t.setOnline(false);
+    await t.queue.send({ n: 2 });
+    t.setOnline(true);
+    await t.queue.replay();
+    expect(t.state.current).toEqual({ queued: 0, rejected: 1 });
+    expect(t.pendingTimers()).toEqual([]);
+    t.queue.dismiss();
+    expect(t.state.current.rejected).toBe(0);
+  });
+
+  it("loses nothing when an operation is appended while a replay is sending", async () => {
+    let release: () => void = () => {};
+    const t = setup({
+      post: (_call, calls) =>
+        calls.length === 1
+          ? new Promise((resolve) => {
+              release = () => resolve("saved");
+            })
+          : Promise.resolve("saved"),
+    });
+    t.setOnline(false);
+    await t.queue.send({ n: 1 });
+    t.setOnline(true);
+    const replaying = t.queue.replay();
+    await settle();
+    expect(t.calls).toHaveLength(1);
+    await t.queue.send({ n: 2 });
+    release();
+    await replaying;
+    await settle();
+    expect(t.calls.map((c) => c.payload)).toEqual([{ n: 1 }, { n: 2 }]);
+    expect(await t.store.list("q")).toEqual([]);
+  });
+
+  it("keeps the operation and retries later when the store fails", async () => {
+    const inner = memoryStore();
+    let broken = true;
+    const store: QueueStore = {
+      ...inner,
+      list: (name) =>
+        broken ? Promise.reject(new Error("quota")) : inner.list(name),
+    };
+    const t = setup({ store });
+    await inner.append("q", op("kept", 5000));
+    await t.queue.replay();
+    expect(t.calls).toEqual([]);
+    expect(t.pendingTimers()).toHaveLength(1);
+    broken = false;
+    t.pendingTimers()[0]?.run();
+    await settle();
+    expect(t.calls.map((c) => c.requestId)).toEqual(["kept"]);
+  });
+
+  it("stops scheduling retries once disposed", async () => {
+    const t = setup({
+      post: async () => {
+        throw new Failure(503);
+      },
+    });
+    await t.queue.send({ n: 1 });
+    t.queue.dispose();
+    expect(t.pendingTimers()).toEqual([]);
+  });
+});

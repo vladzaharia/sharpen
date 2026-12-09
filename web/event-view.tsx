@@ -98,14 +98,14 @@ function Roster({ event }: { event: EventRoster }) {
           (embedded ? (
             <ExternalLink
               className="button button--primary"
-              href={`${CANONICAL_ORIGIN}/scan?guild=${guild}&event=${event.id}`}
+              href={`${CANONICAL_ORIGIN}/apps/sharpening?guild=${guild}&event=${event.id}`}
             >
               {scanButton}
             </ExternalLink>
           ) : (
             <Link
               className="button button--primary"
-              to="/scan"
+              to="/apps/sharpening"
               search={scopedSearch(search, guild, { event: event.id })}
             >
               {scanButton}

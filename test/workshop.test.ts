@@ -23,7 +23,7 @@ import {
   userId,
   workshop,
 } from "./helpers";
-import { outbound } from "./setup";
+import { expectLogs, outbound } from "./setup";
 
 describe("reservations and ring usage", () => {
   it("publishes a completed session at game time, preserving its roster after eviction and repeated alarms", async () => {
@@ -320,6 +320,7 @@ describe("durable announcements", () => {
     });
   });
   it("respects Discord rate limits and retains a pending post through eviction", async () => {
+    expectLogs("discord_delivery_retry");
     await registeredHandle(creation());
     await due();
     outbound.mockImplementationOnce(async () =>
@@ -601,6 +602,7 @@ describe("Discord delivery", () => {
     expect(headers.get("User-Agent")).toMatch(/^DiscordBot \(/);
   });
   it("replaces a rejected reply with an error card instead of retrying", async () => {
+    expectLogs("reply_rejected");
     await workshop().handle(settingsCommand());
     outbound.mockImplementation(async (url, init) =>
       String(url).includes("/webhooks/") &&
@@ -624,6 +626,7 @@ describe("Discord delivery", () => {
     expect(webhooks()).toHaveLength(sent);
   });
   it("deactivates a first post the channel rejects instead of retrying", async () => {
+    expectLogs("post_unavailable");
     await registeredHandle(creation());
     await runInDurableObject(workshop(), (_instance, state) => {
       state.storage.sql.exec("DELETE FROM replies");
@@ -645,6 +648,7 @@ describe("Discord delivery", () => {
     expect(channelPosts()).toHaveLength(1);
   });
   it("tells the requester when the first post is rejected", async () => {
+    expectLogs("post_unavailable");
     await registeredHandle(creation());
     await runInDurableObject(workshop(), (_instance, state) =>
       state.storage.sql.exec("DELETE FROM replies"),
@@ -663,6 +667,7 @@ describe("Discord delivery", () => {
     ]);
   });
   it("dead-letters a reply that keeps failing once its token expires", async () => {
+    expectLogs("discord_delivery_retry");
     await workshop().handle(settingsCommand());
     outbound.mockImplementation(
       async () => new Response("{}", { status: 500 }),
@@ -696,6 +701,7 @@ describe("Discord delivery", () => {
     ).toHaveLength(1);
   });
   it("honours a non-JSON global 429 and stops sending to other routes", async () => {
+    expectLogs("discord_delivery_retry");
     await workshop().handle(settingsCommand());
     await workshop().handle(settingsCommand());
     outbound.mockImplementation(
@@ -714,6 +720,7 @@ describe("Discord delivery", () => {
     expect(alarm).toBeGreaterThanOrEqual(Date.now() + 30_000);
   });
   it("waits a second on a global 429 that gives no delay", async () => {
+    expectLogs("discord_delivery_retry");
     await workshop().handle(settingsCommand());
     outbound.mockImplementation(async () =>
       Response.json({ global: true }, { status: 429 }),
@@ -788,6 +795,7 @@ describe("Discord delivery", () => {
     ).toHaveLength(1);
   });
   it("retries the channel check when Discord fails, without routing twice", async () => {
+    expectLogs("discord_delivery_retry");
     const other = nextId();
     const create = creation(3, [{ name: "channel", type: 7, value: other }]);
     await workshop().handle(create);
@@ -874,6 +882,11 @@ describe("Discord delivery", () => {
     expect(outbound).not.toHaveBeenCalled();
   });
   it("dead-letters a first post after repeated failures and keeps a full pin list from stopping the panel", async () => {
+    expectLogs(
+      "discord_delivery_retry",
+      "panel_pin_failed",
+      "post_unavailable",
+    );
     await registeredHandle(creation());
     await runInDurableObject(workshop(), (_instance, state) => {
       state.storage.sql.exec("DELETE FROM replies");

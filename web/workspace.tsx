@@ -306,7 +306,11 @@ function LabelAccess({
   return (
     <AccessCard title={failure.title} onSignOut={signOut} signingOut={pending}>
       {failure.text && <Notice tone="error">{failure.text}</Notice>}
-      <Link className="button button--primary" to="/scan" search={search}>
+      <Link
+        className="button button--primary"
+        to="/apps/sharpening"
+        search={search}
+      >
         Open scanner
       </Link>
     </AccessCard>
@@ -356,7 +360,7 @@ export function Workspace() {
   const { pathname, searchStr } = useLocation();
   const search = useSearch({ strict: false });
   const self = pathname === "/profile" && !search.id;
-  const scanner = pathname === "/scan" || /^\/s\//i.test(pathname);
+  const scanner = pathname === "/apps/sharpening" || /^\/s\//i.test(pathname);
   const directScan = /^\/s\//i.test(pathname);
   const host = useQuery({
     queryKey: ["activity"],
@@ -521,7 +525,7 @@ const overview = {
   label: "Overview",
   icon: LayoutDashboard,
 } as const;
-const scan = { to: "/scan", label: "Scan", icon: ScanLine } as const;
+const scan = { to: "/apps/sharpening", label: "Scan", icon: ScanLine } as const;
 const sessions = {
   to: "/sessions",
   label: "Sessions",
@@ -570,7 +574,7 @@ function NavigationLink({
     return (
       <ExternalLink
         className={`nav-link ${className}`}
-        href={`${CANONICAL_ORIGIN}/scan?guild=${guild}`}
+        href={`${CANONICAL_ORIGIN}/apps/sharpening?guild=${guild}`}
         onOpen={onClick}
       >
         <ScanLine size={18} aria-hidden />

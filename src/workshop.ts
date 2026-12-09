@@ -19,6 +19,7 @@ import {
   pairs,
   passesPerBlade,
 } from "./copy";
+import { CORE_MIGRATIONS, runMigrations, seedOnStart } from "./core/migrations";
 import { DiscordError, discordRequest } from "./discord";
 import { escapeMarkdown, withWebOrigin } from "./discord-layout";
 import {
@@ -70,7 +71,6 @@ import {
   type HollowStock,
   hollowImage,
   hollowLabel,
-  INITIAL_HOLLOWS,
   RING_CYCLE_CAPACITY,
 } from "./hollows";
 import {
@@ -246,135 +246,8 @@ export class Workshop extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
-      ctx.storage.sql.exec(`
-        CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, config TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS reservations (
-          session_id TEXT NOT NULL, slot INTEGER NOT NULL CHECK (slot >= 0 AND slot < 20),
-          user_id TEXT NOT NULL, hollow_id TEXT NOT NULL, completed_at INTEGER,
-          PRIMARY KEY (session_id, slot), UNIQUE (session_id, user_id)
-        );
-        CREATE TABLE IF NOT EXISTS hollows (id TEXT PRIMARY KEY, enabled INTEGER NOT NULL, uses INTEGER NOT NULL DEFAULT 0 CHECK (uses >= 0));
-        CREATE TABLE IF NOT EXISTS requests (user_id TEXT, hollow_id TEXT, note TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (user_id, hollow_id));
-        CREATE TABLE IF NOT EXISTS members (id TEXT PRIMARY KEY, name TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS session_series(id TEXT PRIMARY KEY, template TEXT NOT NULL, cursor TEXT NOT NULL, generated INTEGER NOT NULL, wake_at INTEGER NOT NULL);
-        CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, session_id TEXT NOT NULL, user_id TEXT NOT NULL, hollow_id TEXT NOT NULL, created_at INTEGER NOT NULL);
-        CREATE TABLE IF NOT EXISTS usage_log (id TEXT PRIMARY KEY, hollow_id TEXT NOT NULL, uses INTEGER NOT NULL, actor_id TEXT NOT NULL, created_at INTEGER NOT NULL);
-        CREATE TABLE IF NOT EXISTS ring_history (hollow_id TEXT, generation INTEGER, ring_uses INTEGER, cycles_used INTEGER, cycle_capacity INTEGER, installed_at INTEGER, replaced_at INTEGER, actor_id TEXT, PRIMARY KEY(hollow_id, generation));
-        CREATE TABLE IF NOT EXISTS ring_adjustments (id TEXT PRIMARY KEY, hollow_id TEXT NOT NULL, generation INTEGER NOT NULL, remaining INTEGER NOT NULL, actor_id TEXT NOT NULL, created_at INTEGER NOT NULL);
-        CREATE TABLE IF NOT EXISTS mutations (id TEXT PRIMARY KEY, result TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS equipment_jobs (id TEXT PRIMARY KEY, pool_id TEXT NOT NULL, kind TEXT NOT NULL, payload TEXT NOT NULL, reply_id TEXT, next_attempt INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0);
-        CREATE TABLE IF NOT EXISTS replies (id TEXT PRIMARY KEY, application_id TEXT NOT NULL, token TEXT, response TEXT NOT NULL, expires_at INTEGER NOT NULL, next_attempt INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0);
-        CREATE TABLE IF NOT EXISTS posts (
-          id TEXT PRIMARY KEY, kind TEXT NOT NULL, channel_id TEXT NOT NULL, message_id TEXT, original TEXT,
-          expires_at INTEGER NOT NULL, publish_at INTEGER NOT NULL, revision INTEGER NOT NULL DEFAULT 0,
-          published_revision INTEGER NOT NULL DEFAULT -1, published_phase TEXT NOT NULL DEFAULT '',
-          next_attempt INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1, pin INTEGER NOT NULL DEFAULT 0
-        );
-      `);
-      ctx.storage.sql.exec(
-        "CREATE TABLE IF NOT EXISTS pending_completions(id TEXT PRIMARY KEY, user_id TEXT NOT NULL, session_id TEXT NOT NULL, slot INTEGER NOT NULL, hollow_id TEXT NOT NULL, cycles INTEGER NOT NULL, pairs INTEGER NOT NULL, note TEXT NOT NULL, expires_at INTEGER NOT NULL)",
-      );
-      if (
-        !ctx.storage.sql
-          .exec<{ name: string }>("PRAGMA table_info(pending_completions)")
-          .toArray()
-          .some((c) => c.name === "equipment_epoch")
-      )
-        ctx.storage.sql.exec(
-          "ALTER TABLE pending_completions ADD COLUMN equipment_epoch INTEGER NOT NULL DEFAULT 0",
-        );
-      ctx.storage.sql.exec(
-        "CREATE TABLE IF NOT EXISTS notices (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, message TEXT NOT NULL, next_attempt INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0)",
-      );
-      ctx.storage.sql.exec(
-        "CREATE TABLE IF NOT EXISTS pending_bookings (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, session_id TEXT NOT NULL, hollow_id TEXT NOT NULL, current_confirmation TEXT, expires_at INTEGER NOT NULL)",
-      );
-      const profileReservationColumns = ctx.storage.sql
-        .exec<{ name: string }>("PRAGMA table_info(reservations)")
-        .toArray()
-        .map((c) => c.name);
-      if (!profileReservationColumns.includes("hollow_change"))
-        ctx.storage.sql.exec(
-          "ALTER TABLE reservations ADD COLUMN hollow_change INTEGER NOT NULL DEFAULT 0",
-        );
-      const columns = ctx.storage.sql
-        .exec<{ name: string }>("PRAGMA table_info(hollows)")
-        .toArray()
-        .map((c) => c.name);
-      for (const [name, definition] of [
-        ["ring_uses", "INTEGER NOT NULL DEFAULT 0"],
-        ["cycles_used", "INTEGER NOT NULL DEFAULT 0"],
-        ["cycle_capacity", "INTEGER NOT NULL DEFAULT 320"],
-        ["generation", "INTEGER NOT NULL DEFAULT 1"],
-        ["installed_at", "INTEGER NOT NULL DEFAULT 0"],
-      ]) {
-        if (!columns.includes(name ?? ""))
-          ctx.storage.sql.exec(
-            `ALTER TABLE hollows ADD COLUMN ${name} ${definition}`,
-          );
-      }
-      const usageColumns = ctx.storage.sql
-        .exec<{ name: string }>("PRAGMA table_info(usage_log)")
-        .toArray()
-        .map((c) => c.name);
-      for (const [name, definition] of [
-        ["cycles", "INTEGER NOT NULL DEFAULT 0"],
-        ["generation", "INTEGER NOT NULL DEFAULT 1"],
-      ]) {
-        if (!usageColumns.includes(name ?? ""))
-          ctx.storage.sql.exec(
-            `ALTER TABLE usage_log ADD COLUMN ${name} ${definition}`,
-          );
-      }
-      for (const hollow of HOLLOW_CATALOG)
-        ctx.storage.sql.exec(
-          "INSERT OR IGNORE INTO hollows (id, enabled) VALUES (?, ?)",
-          hollow.id,
-          Number(INITIAL_HOLLOWS.includes(hollow.id)),
-        );
-      ctx.storage.transactionSync(() =>
-        new Profiles(ctx.storage.sql).initialize(),
-      );
-      ctx.storage.sql.exec(
-        "CREATE TABLE IF NOT EXISTS label_routes (code TEXT PRIMARY KEY, guild_id TEXT NOT NULL, label_id TEXT NOT NULL UNIQUE)",
-      );
-      const reservationColumns = ctx.storage.sql
-        .exec<{ name: string }>("PRAGMA table_info(reservations)")
-        .toArray()
-        .map((column) => column.name);
-      for (const [name, definition] of [
-        ["actual_hollow_id", "TEXT"],
-        ["actual_pairs", "INTEGER"],
-        ["actual_cycles_per_blade", "INTEGER"],
-        ["confirmed_by", "TEXT"],
-        ["confirmation_note", "TEXT NOT NULL DEFAULT ''"],
-        ["outcome", "TEXT"],
-        ["prior_hollow", "TEXT"],
-        ["prior_known", "INTEGER NOT NULL DEFAULT 0"],
-      ])
-        if (!reservationColumns.includes(name ?? ""))
-          ctx.storage.sql.exec(
-            `ALTER TABLE reservations ADD COLUMN ${name} ${definition}`,
-          );
-      if (
-        !ctx.storage.sql
-          .exec<{ name: string }>("PRAGMA table_info(replies)")
-          .toArray()
-          .some((column) => column.name === "in_place")
-      )
-        ctx.storage.sql.exec(
-          "ALTER TABLE replies ADD COLUMN in_place INTEGER NOT NULL DEFAULT 0",
-        );
-      if (
-        !ctx.storage.sql
-          .exec<{ name: string }>("PRAGMA table_info(posts)")
-          .toArray()
-          .some((column) => column.name === "last_error")
-      )
-        ctx.storage.sql.exec("ALTER TABLE posts ADD COLUMN last_error TEXT");
-      ctx.storage.sql.exec(
-        "UPDATE reservations SET actual_hollow_id = hollow_id, actual_pairs = 1, outcome = 'sharpened' WHERE completed_at IS NOT NULL AND outcome IS NULL",
-      );
+      runMigrations(ctx.storage, CORE_MIGRATIONS);
+      seedOnStart(ctx.storage.sql);
       if (ctx.storage.kv.get("messageStyle") !== "profile-actions-v1") {
         ctx.storage.sql.exec(
           "UPDATE posts SET revision = revision + 1 WHERE active = 1 AND message_id IS NOT NULL",

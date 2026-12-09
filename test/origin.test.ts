@@ -9,7 +9,9 @@ describe("canonical origin", () => {
     expect(labelUrl("0123456789AB")).toBe(
       "https://sharpen.here/s/0123456789AB",
     );
-    expect(webUrl("/scan", "123")).toBe("https://sharpen.here/scan?guild=123");
+    expect(webUrl("/apps/sharpening", "123")).toBe(
+      "https://sharpen.here/apps/sharpening?guild=123",
+    );
   });
   it("accepts label URLs on allowed origins and refuses other hosts", () => {
     const allowed = [CANONICAL_ORIGIN, "http://127.0.0.1:8813"];

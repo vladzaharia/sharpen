@@ -4,6 +4,7 @@ import {
   createRouter,
   lazyRouteComponent,
 } from "@tanstack/react-router";
+import { labelScanCaseSensitive, routePaths } from "./routes";
 import { NotFound, Workspace } from "./workspace";
 
 export type Search = Record<string, string | undefined>;
@@ -64,8 +65,11 @@ const labels = createRoute({
 });
 const scan = createRoute({
   getParentRoute: () => root,
-  path: "/scan",
-  component: lazyRouteComponent(() => import("./scan-setup"), "Scanner"),
+  path: routePaths.scan,
+  component: lazyRouteComponent(
+    () => import("./apps/sharpening/scan-setup"),
+    "Scanner",
+  ),
 });
 const eventView = createRoute({
   getParentRoute: () => root,
@@ -74,9 +78,12 @@ const eventView = createRoute({
 });
 const labelScan = createRoute({
   getParentRoute: () => root,
-  path: "/s/$code",
-  caseSensitive: false,
-  component: lazyRouteComponent(() => import("./scan-setup"), "Scanner"),
+  path: routePaths.labelScan,
+  caseSensitive: labelScanCaseSensitive,
+  component: lazyRouteComponent(
+    () => import("./apps/sharpening/scan-setup"),
+    "Scanner",
+  ),
 });
 
 export const router = createRouter({
