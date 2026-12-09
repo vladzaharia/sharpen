@@ -69,6 +69,7 @@ import { DiscordError, discordRequest } from "./discord";
 import {
   COMPONENTS_V2,
   escapeMarkdown,
+  forServer,
   webUrl,
   withWebOrigin,
 } from "./discord-layout";
@@ -142,6 +143,7 @@ import {
 } from "./profiles";
 import {
   type AllowedMentions,
+  avatarHash,
   type CommandOption,
   type Interaction,
   isSnowflake,
@@ -156,6 +158,7 @@ import {
   parseRepeat,
   type RepeatSchedule,
 } from "./recurrence";
+import { cleanServerName } from "./server-name";
 import { sessionStatus, WORK_GRACE_SECONDS, workOpen } from "./session-state";
 import {
   type Actor,
@@ -267,6 +270,7 @@ import {
   saveRoles,
   teamLinks,
 } from "./team-links";
+import type { ServerBrand } from "./web-routes";
 
 // Discord rejects these for good, so retrying only burns the invalid-request budget.
 const PERMANENT = [400, 403, 404];
@@ -410,6 +414,14 @@ export class Workshop extends DurableObject<Env> {
       for (const module of this.modules)
         runMigrations(ctx.storage, module.migrations, module.id);
       seedOnStart(ctx.storage.sql);
+      // The configured server's own Workshop knows its server; no other one borrows it.
+      if (
+        !ctx.storage.kv.get("guild-id") &&
+        ctx.id.name &&
+        ctx.id.name === env.DISCORD_GUILD_ID &&
+        isSnowflake(ctx.id.name)
+      )
+        ctx.storage.kv.put("guild-id", ctx.id.name);
       if (ctx.storage.kv.get("messageStyle") !== "profile-actions-v1") {
         ctx.storage.sql.exec(
           "UPDATE posts SET revision = revision + 1 WHERE active = 1 AND message_id IS NOT NULL",
@@ -511,9 +523,22 @@ export class Workshop extends DurableObject<Env> {
     };
   }
 
-  async bootstrap(guildId = this.env.DISCORD_GUILD_ID) {
+  async bootstrap(
+    guildId = this.env.DISCORD_GUILD_ID,
+    brand?: { name?: unknown; icon?: unknown },
+  ) {
     if (!isSnowflake(guildId)) throw new InputError("Choose a Discord server.");
     this.ctx.storage.kv.put("guild-id", guildId);
+    // The name and icon Discord lists for the server, kept for the sign-in screen. A name that may not be shown clears the old one.
+    if (brand) {
+      const name = cleanServerName(brand.name);
+      if (name)
+        this.ctx.storage.kv.put("server-brand", {
+          name,
+          icon: avatarHash(brand.icon) ?? null,
+        });
+      else this.ctx.storage.kv.delete("server-brand");
+    }
     if (!this.ctx.storage.kv.get("member-sync"))
       this.ctx.storage.kv.put("member-sync", {
         after: "0",
@@ -523,6 +548,26 @@ export class Workshop extends DurableObject<Env> {
         error: null,
       });
     await this.schedule();
+  }
+
+  /** The server's name and icon as stored, or null when nothing is known or the name may not be shown. Reads storage only. */
+  serverBrand(): ServerBrand | null {
+    const guildId = this.ctx.storage.kv.get<string>("guild-id");
+    const brand = this.ctx.storage.kv.get<{
+      name: string;
+      icon: string | null;
+    }>("server-brand");
+    const name = cleanServerName(brand?.name);
+    return guildId && brand && name
+      ? {
+          name,
+          icon: brand.icon ? `/guild-icons/${guildId}/${brand.icon}.png` : null,
+        }
+      : null;
+  }
+  /** The bot is no longer in this server: its name and icon are no longer kept. */
+  forgetServer() {
+    this.ctx.storage.kv.delete("server-brand");
   }
 
   async bootstrapGuildDirectory() {
@@ -542,7 +587,9 @@ export class Workshop extends DurableObject<Env> {
     }>("guild-sync");
     if (!job || job.next > Date.now()) return;
     try {
-      const guilds = await discordRequest<{ id: string }[]>(
+      const guilds = await discordRequest<
+        { id: string; name?: string; icon?: string | null }[]
+      >(
         "GET",
         `/users/@me/guilds?limit=200${job.after ? `&after=${job.after}` : ""}`,
         undefined,
@@ -551,10 +598,27 @@ export class Workshop extends DurableObject<Env> {
       if (!Array.isArray(guilds)) throw new Error("Invalid server list");
       for (const guild of guilds)
         if (isSnowflake(guild.id))
-          await this.env.WORKSHOPS.getByName(guild.id).bootstrap(guild.id);
+          await this.env.WORKSHOPS.getByName(guild.id).bootstrap(
+            guild.id,
+            guild,
+          );
       const last = guilds.at(-1)?.id;
+      const more = guilds.length === 200 && last && last !== job.after;
+      const seen = new Set([
+        ...(this.ctx.storage.kv.get<string[]>("guild-seen") ?? []),
+        ...guilds.map((guild) => guild.id),
+      ]);
+      if (more) this.ctx.storage.kv.put("guild-seen", [...seen]);
+      else {
+        // A whole pass is done: a server it did not list is one the bot has left.
+        for (const id of this.ctx.storage.kv.get<string[]>("guild-known") ?? [])
+          if (!seen.has(id) && isSnowflake(id))
+            await this.env.WORKSHOPS.getByName(id).forgetServer();
+        this.ctx.storage.kv.put("guild-known", [...seen]);
+        this.ctx.storage.kv.delete("guild-seen");
+      }
       this.ctx.storage.kv.put("guild-sync", {
-        after: guilds.length === 200 && last && last !== job.after ? last : "",
+        after: more ? last : "",
         next: Date.now() + (guilds.length === 200 ? 1000 : 6 * 60 * 60 * 1000),
         error: null,
       });
@@ -2649,6 +2713,7 @@ export class Workshop extends DurableObject<Env> {
     const user = interaction.user;
     // The last button's league counts belong to that interaction, never to this one.
     this.syncStatus = null;
+    // A refusal never names a server: the person may not belong to the one the button carries.
     const reply = (title: string, body?: string) =>
       withWebOrigin(origin, "", () => privateReply(title, dmRows(), body));
     const refuse = (reason: string, title: string, body?: string) => {
@@ -6343,8 +6408,11 @@ export class Workshop extends DurableObject<Env> {
       post.pin !== 1
     )
       return;
+    // Every post links into its own server, whatever its kind.
     const rendered = callKind(() =>
-      this.kind(post).render({ storage: this.ctx.storage }, post),
+      forServer(this.ctx.storage, () =>
+        this.kind(post).render({ storage: this.ctx.storage }, post),
+      ),
     );
     if (!rendered.ok) {
       recordKindFailure(this.ctx.storage, post, rendered.error);

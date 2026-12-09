@@ -15,7 +15,13 @@ import {
   positionEmoji,
 } from "./emojis";
 import { CANONICAL_ORIGIN } from "./origin";
-import { type Message, type MessageRows, noMentions } from "./protocol";
+import {
+  isSnowflake,
+  type Message,
+  type MessageRows,
+  noMentions,
+} from "./protocol";
+import { linkSignature } from "./server-link";
 
 export const COMPONENTS_V2 = 1 << 15;
 export const escapeMarkdown = (value: string) =>
@@ -35,8 +41,22 @@ export function withWebOrigin<T>(
     web = previous;
   }
 }
-export const webUrl = (path: string, guildId = web.guildId) =>
-  `${web.origin}${path}${guildId ? `?guild=${guildId}` : ""}`;
+/** A message built outside an interaction (a post, an alert, a notice) links into its own server. A storage with no server of its own links to none: it never borrows the configured one. */
+export function forServer<T>(
+  storage: { kv: { get<V = unknown>(key: string): V | undefined } },
+  run: () => T,
+): T {
+  const guildId = storage.kv.get<string>("guild-id");
+  return isSnowflake(guildId)
+    ? withWebOrigin(undefined, guildId, run)
+    : withWebOrigin(undefined, "", run);
+}
+/** The one link builder for the bot. A server is named by a snowflake and the proof that Sharpen issued the link. */
+export function webUrl(path: string, guildId = web.guildId) {
+  if (!isSnowflake(guildId)) return `${web.origin}${path}`;
+  const signature = linkSignature(guildId);
+  return `${web.origin}${path}?guild=${guildId}${signature ? `&sig=${signature}` : ""}`;
+}
 export type MessageImage = { url: string; description: string };
 export function richMessage(
   title: string,
