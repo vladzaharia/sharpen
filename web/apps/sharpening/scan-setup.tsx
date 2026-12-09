@@ -71,7 +71,10 @@ export function Scanner() {
     refetchOnMount: "always",
   });
   const exit = () =>
-    void navigate({ to: "/dashboard", search: scopedSearch(search, guild) });
+    void navigate({
+      to: code ? "/apps/sharpening" : "/dashboard",
+      search: scopedSearch(search, guild),
+    });
   if (embedded || !events.data)
     return (
       <AppShell app="sharpening" title="Sharpening" label="Sharpening">
@@ -152,7 +155,10 @@ function RunSetup({
     (choice?.kind === "event" && upcoming.some((e) => e.id === choice.id));
   function exit() {
     rememberRun(storeKey);
-    void navigate({ to: "/dashboard", search: scopedSearch(search, guild) });
+    void navigate({
+      to: directCode ? "/apps/sharpening" : "/dashboard",
+      search: scopedSearch(search, guild),
+    });
   }
   function start(entry: EntryMode) {
     if (!choice || !valid) return;
