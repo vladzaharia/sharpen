@@ -46,6 +46,13 @@ import {
   type ProfileSection,
   postKinds,
 } from "./core/module";
+import {
+  closeOfferOnReservation,
+  offerCounts,
+  requestOfferSweep,
+  withdrawSessionOffers,
+  withdrawSurplus,
+} from "./core/offers";
 import { TeamLogos } from "./core/team-logos";
 import { DiscordError, discordRequest } from "./discord";
 import { escapeMarkdown, withWebOrigin } from "./discord-layout";
@@ -168,6 +175,11 @@ import {
 import { syncNow, syncNowStatus, uploadFile } from "./team/league/jobs";
 import type { FeedResponse } from "./team/league/provider";
 import { teamMessages } from "./team/messages";
+import {
+  offerDelivered,
+  offerNoticeReady,
+  offerUndelivered,
+} from "./team/offer-store";
 import { teamPage, writeRank } from "./team/page";
 import { personOf, readRanking, saveRanking } from "./team/positions";
 import { turnOnCounts } from "./team/posts";
@@ -1153,6 +1165,7 @@ export class Workshop extends DurableObject<Env> {
       status: sessionStatus(event),
       workOpen: workOpen(event),
       reservations,
+      offers: offerCounts(this.ctx.storage.sql, event.id),
       walkups: this.ctx.storage.sql
         .exec<{
           user_id: string;
@@ -1394,6 +1407,10 @@ export class Workshop extends DurableObject<Env> {
       }),
     };
     settings.team = { ...DEFAULT_TEAM_SETTINGS, ...settings.team };
+    settings.sharpening = {
+      ...DEFAULT_SETTINGS.sharpening,
+      ...settings.sharpening,
+    };
     // Older guilds stored @everyone (the guild id), which no member holds: read it as unset.
     const everyone =
       this.ctx.storage.kv.get<string>("guild-id") ?? this.env.DISCORD_GUILD_ID;
@@ -1947,6 +1964,20 @@ export class Workshop extends DurableObject<Env> {
       if (this.discordHold() > Date.now()) return;
       const drop = () =>
         sql.exec("DELETE FROM notices WHERE id = ?", notice.id);
+      const offer = notice.team && notice.id.startsWith("offer:");
+      if (offer) {
+        const ready = offerNoticeReady(this.ctx.storage, notice.id);
+        if (ready === "wait") continue;
+        if (ready === "drop") {
+          drop();
+          continue;
+        }
+      }
+      // An offer DM that cannot be delivered ends, so the sweep can pass its slot on.
+      const undeliverable = () => {
+        drop();
+        if (offer) offerUndelivered(this.ctx.storage, notice.id);
+      };
       let cached = false;
       try {
         let channelId: string | undefined;
@@ -1958,7 +1989,7 @@ export class Workshop extends DurableObject<Env> {
             )
             .toArray()[0];
           if (row?.blocked_at) {
-            drop();
+            undeliverable();
             continue;
           }
           channelId = row?.channel_id ?? undefined;
@@ -1993,6 +2024,7 @@ export class Workshop extends DurableObject<Env> {
           this.env.DISCORD_BOT_TOKEN,
         );
         drop();
+        if (offer) offerDelivered(this.ctx.storage, notice.id);
       } catch (error) {
         if (error instanceof DiscordError && error.status === 403)
           sql.exec(
@@ -2017,7 +2049,7 @@ export class Workshop extends DurableObject<Env> {
             [400, 403, 404].includes(error.status)) ||
           notice.attempts >= 8
         )
-          drop();
+          undeliverable();
         else
           sql.exec(
             "UPDATE notices SET next_attempt = ?, attempts = attempts + 1 WHERE id = ?",
@@ -3871,6 +3903,12 @@ export class Workshop extends DurableObject<Env> {
         actor.id,
       );
     this.record("reserved", config, actor.id, hollow);
+    closeOfferOnReservation(
+      this.ctx.storage.sql,
+      config,
+      actor.id,
+      this.settings().sharpening.offerExtra,
+    );
     this.dirty(config.id);
     const time = config.startsAt + slot * (config.slotMinutes ?? 5) * 60;
     return this.hollowConfirmation(
@@ -3939,6 +3977,7 @@ export class Workshop extends DurableObject<Env> {
       userId,
     );
     this.record("cancelled", config, userId, booking.hollow_id ?? "");
+    requestOfferSweep(this.ctx.storage);
     this.dirty(config.id);
     return richMessage(
       `${textEmoji("cancel")} Reservation cancelled`,
@@ -4138,6 +4177,8 @@ export class Workshop extends DurableObject<Env> {
     );
     config.cancelled = true;
     this.save(config);
+    withdrawSessionOffers(this.ctx.storage.sql, config.id);
+    requestOfferSweep(this.ctx.storage);
     this.dirty(config.id);
     this.ctx.storage.sql.exec(
       "UPDATE posts SET active = 0 WHERE id = ? AND message_id IS NULL",
@@ -5219,6 +5260,8 @@ export class Workshop extends DurableObject<Env> {
     )
       throw new InputError("The announcement must post before bookings close.");
     this.save(next);
+    withdrawSurplus(this.ctx.storage.sql, next, settings.sharpening.offerExtra);
+    requestOfferSweep(this.ctx.storage);
     if (posted) {
       this.dirty(old.id);
       return { saved: true };

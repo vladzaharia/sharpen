@@ -3,6 +3,7 @@ import type { Module } from "../core/module";
 import { routeTeam, teamBroken, teamOwns, teamState } from "./discord";
 import { gameCard, nextPlanning, planGamePosts } from "./posts";
 import { leagueJobResponse, leagueWake, runLeagueJobs } from "./league/jobs";
+import { offerTick, offerWakes } from "./offer-store";
 import { teamProfileSection } from "./profile";
 import { seedRules } from "./rules/store";
 import { TEAM_SCHEMA_MIGRATIONS } from "./schema";
@@ -22,6 +23,7 @@ export const teamModule: Module = {
     for (const source of [
       () => nextPlanning(core, Math.floor(Date.now() / 1000)),
       () => leagueWake(core),
+      () => offerWakes(core.storage),
     ]) {
       try {
         times.push(...source());
@@ -37,7 +39,8 @@ export const teamModule: Module = {
       }
     }
     return times;
-  },  tick: async (core) => {
+  },
+  tick: async (core) => {
     seedRules(core.storage);
     await runModuleStep(core.storage, "team", "tick:plan", async () => {
       planGamePosts(core, Math.floor(Date.now() / 1000));
@@ -45,6 +48,9 @@ export const teamModule: Module = {
     await runModuleStep(core.storage, "team", "tick:league", () =>
       runLeagueJobs(core),
     );
+    await runModuleStep(core.storage, "team", "tick:offers", async () => {
+      offerTick(core.storage);
+    });
   },
   league: (core, jobId, response) => leagueJobResponse(core, jobId, response),
   profileSection: (core, personId) => teamProfileSection(core, personId),

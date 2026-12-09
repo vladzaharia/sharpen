@@ -17,7 +17,6 @@ import {
   type Answer,
   type Answerer,
   type AnswerRow,
-  answer,
   answerOf,
   answersOpen,
   isLate,
@@ -37,6 +36,7 @@ import {
 import type { TeamContext, TeamHandler } from "./discord";
 import { personOf, readRanking } from "./positions";
 import { dmRows } from "./dm";
+import { answerWithOffer } from "./offer-store";
 import { cardPostId } from "./posts";
 import { effectiveRank } from "./ranks";
 
@@ -171,7 +171,11 @@ function record(context: TeamContext, gameId: string, change: Change) {
     if ("error" in checked) return checked.error;
     const { game, seat } = checked;
     try {
-      const result = answer(sql, seat.who, now, { gameId, ...change });
+      // The offer is written in this transaction; T38c shows it in the confirmation.
+      const result = answerWithOffer(core.storage, seat.who, now, {
+        gameId,
+        ...change,
+      });
       if (result.changed)
         sql.exec(
           "UPDATE posts SET revision = revision + 1 WHERE id = ?",

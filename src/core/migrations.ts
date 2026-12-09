@@ -246,11 +246,31 @@ function notices(sql: SqlStorage) {
   );
 }
 
+/** Sharpening offers (design 3.2, 8.10): core, because the reservation and cancellation paths write it. */
+function offers(sql: SqlStorage) {
+  sql.exec(`
+    CREATE TABLE IF NOT EXISTS sharpen_offers (
+      session_id TEXT NOT NULL, user_id TEXT NOT NULL,
+      team_id TEXT NOT NULL, game_id TEXT NOT NULL,
+      score REAL NOT NULL,
+      via TEXT NOT NULL CHECK (via IN ('confirmation','dm')),
+      shown_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
+      outcome TEXT CHECK (outcome IN ('reserved','declined','expired','withdrawn')),
+      decided_at INTEGER,
+      PRIMARY KEY (session_id, user_id)
+    );
+    CREATE INDEX IF NOT EXISTS sharpen_offers_open ON sharpen_offers(session_id) WHERE outcome IS NULL;
+    CREATE UNIQUE INDEX IF NOT EXISTS sharpen_offers_game ON sharpen_offers(game_id, user_id)
+      WHERE outcome IS NULL OR outcome IN ('reserved','declined','expired');
+  `);
+}
+
 export const CORE_MIGRATIONS: Migration[] = [
   { name: "core-0000-baseline", run: baseline },
   { name: "core-0001-posts", run: posts },
   { name: "core-0002-people-teams", run: peopleTeams },
   { name: "core-0003-notices", run: notices },
+  { name: "core-0004-offers", run: offers },
 ];
 
 /**

@@ -518,6 +518,12 @@ const numbers = [
   ["lowRingPercent", "Low ring", "%", 0, 50],
 ] as const;
 
+const offerNumbers = [
+  ["offerHoldDays", "Offer hold", "days", 7, 28],
+  ["offerExtra", "Extra offers", "", 0, 3],
+  ["offerSweepHours", "Offer before session", "hours", 6, 72],
+] as const;
+
 function NumberField({
   name,
   label,
@@ -649,6 +655,8 @@ function SettingsContent({ data }: { data: Dashboard }) {
             const integers = Object.fromEntries(
               numbers.map(([name]) => [name, Number(form.get(name))]),
             );
+            const offers = offerNumbers.filter(([name]) => form.has(name));
+            for (const [name] of offerNumbers) delete values[name];
             save.mutate(
               {
                 action: "settings",
@@ -656,6 +664,11 @@ function SettingsContent({ data }: { data: Dashboard }) {
                   ...values,
                   ...integers,
                   managerRoleIds: form.getAll("managerRoleIds"),
+                  ...(offers.length && {
+                    sharpening: Object.fromEntries(
+                      offers.map(([name]) => [name, Number(form.get(name))]),
+                    ),
+                  }),
                 },
               },
               {
@@ -758,6 +771,23 @@ function SettingsContent({ data }: { data: Dashboard }) {
               {numeric(numbers.slice(5))}
             </fieldset>
           </Panel>
+          {data.teamModule.state !== "off" && (
+            <Panel title="Offers">
+              <fieldset disabled={locked} className="form-grid">
+                {offerNumbers.map(([name, label, suffix, min, max]) => (
+                  <NumberField
+                    key={name}
+                    name={name}
+                    label={label}
+                    suffix={suffix}
+                    min={min}
+                    max={max}
+                    value={data.settings.sharpening[name]}
+                  />
+                ))}
+              </fieldset>
+            </Panel>
+          )}
         </Form>
         <Panel title="Equipment pool" className="panel--wide">
           {data.equipment.exclusive && (
