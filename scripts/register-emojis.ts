@@ -1,17 +1,13 @@
 import fs from "node:fs/promises";
 import { URL } from "node:url";
+import { parseReplace } from "../src/emoji-replace.ts";
 import { setupDiscordRequest } from "../src/registration.ts";
 
 const applicationId = process.env.DISCORD_APPLICATION_ID;
 const token = process.env.DISCORD_BOT_TOKEN;
 if (!applicationId || !/^\d{17,20}$/.test(applicationId) || !token)
   throw new Error("Set Discord application credentials in .env.");
-// --replace <regex> re-uploads the registered emojis whose name matches.
-const replaceAt = process.argv.indexOf("--replace");
-const replacePattern = replaceAt < 0 ? undefined : process.argv[replaceAt + 1];
-if (replaceAt >= 0 && !replacePattern)
-  throw new Error("--replace needs a regular expression.");
-const replace = replacePattern ? new RegExp(replacePattern) : undefined;
+const replace = parseReplace(process.argv);
 // Runtime team logos (`t<10 hex>_...`) belong to servers, not to this file.
 const teamLogo = /^t[a-f\d]{10}_/;
 const directory = new URL("../assets/emojis/", import.meta.url);

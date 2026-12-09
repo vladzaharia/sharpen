@@ -22,9 +22,12 @@ const P = "#ffcd8e"; // soft orange
 const R = "#e46b70"; // negative facts only
 
 const KEY = 2.5;
-const keyline = `<filter id="k" filterUnits="userSpaceOnUse" x="-6" y="-6" width="76" height="76"><feMorphology in="SourceAlpha" operator="dilate" radius="${KEY}" result="d"/><feFlood flood-color="${N}"/><feComposite in2="d" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
-const svg = (title, body) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><title>${title}</title><defs>${keyline}</defs><g filter="url(#k)">${body}</g></svg>`;
+const keylineOf = (radius) =>
+  `<filter id="k" filterUnits="userSpaceOnUse" x="-6" y="-6" width="76" height="76"><feMorphology in="SourceAlpha" operator="dilate" radius="${radius}" result="d"/><feFlood flood-color="${N}"/><feComposite in2="d" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
+// Bare white digits carry the keyline alone, so the jersey numbers get a heavier one (still inside the safe area).
+const KEY_NUMBER = 3.5;
+const svg = (title, body, radius = KEY) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><title>${title}</title><defs>${keylineOf(radius)}</defs><g filter="url(#k)">${body}</g></svg>`;
 const round = 'stroke-linecap="round" stroke-linejoin="round"';
 const line = (d, color = W, width = 6) =>
   `<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}" ${round}/>`;
@@ -657,9 +660,34 @@ const RETROFIT = {
   back: 1,
   warning: 0.92,
   privacy: 1,
+  // The rest of the older white-bodied set: white parts vanished on the light theme.
+  blade: 1,
+  cycles: 1,
+  dashboard: 1,
+  cancel: 1,
+  help: 1,
+  history: 1,
+  label: 1,
+  pool: 1,
+  left_skate: 1,
+  right_skate: 1,
+  radius: 1,
+  register: 1,
+  request: 1,
+  reserved: 1,
+  skipped: 1,
+  ring_low: 1,
+  servers: 1,
+  settings: 1,
+  scan: 1,
+  waitlist: 1,
+  sharpen: 1,
+  hollow_change: 1,
 };
 for (const [key, k] of Object.entries(RETROFIT)) {
-  const source = await fs.readFile(new URL(`sharpen_${key}.svg`, out), "utf8");
+  const file =
+    key === "sharpen" || key.startsWith("hollow_") ? key : `sharpen_${key}`;
+  const source = await fs.readFile(new URL(`${file}.svg`, out), "utf8");
   const title = source.match(/<title>(.*?)<\/title>/)?.[1] ?? key;
   // A glyph already retrofitted (a rerun) is unwrapped as it stands, so the keyline and the shrink apply once.
   const done = source.match(/<g filter="url\(#k\)">([\s\S]*)<\/g><\/svg>\s*$/);
@@ -669,16 +697,62 @@ for (const [key, k] of Object.entries(RETROFIT)) {
         .replace(/^[\s\S]*?<svg[^>]*>/, "")
         .replace(/<\/svg>\s*$/, "")
         .replace(/<title>.*?<\/title>/, "");
+  // The app mark is drawn on a 352-unit canvas, not 64: map it onto the set's canvas first.
+  const box = source.match(/viewBox="([-\d.]+) ([-\d.]+) ([-\d.]+) /);
+  if (!done && box && +box[3] !== 64)
+    inner = `<g transform="scale(${+(64 / +box[3]).toFixed(5)}) translate(${-box[1]} ${-box[2]})">${inner}</g>`;
   const wrapper =
     /^<g transform="translate\([^"]*\) scale\([^"]*\)">([\s\S]*)<\/g>$/;
   while (done && wrapper.test(inner)) inner = inner.replace(wrapper, "$1");
   add(
-    `sharpen_${key}`,
+    file,
     title,
     k === 1
       ? inner
       : `<g transform="translate(32 32) scale(${k}) translate(-32 -32)">${inner}</g>`,
   );
+}
+
+// Hollow sizes (T39): the fraction in white Anton with the set keyline, a green fraction bar and the inch marks. Whole number
+// on the left, numerator above, denominator below, so 1-1/2 reads as one and a half, not eleven over two.
+const HOLLOW = {
+  1: ["1 inch", "1"],
+  "1_1_2": ["1-1/2 inch", "1", "1", "2"],
+  "1_1_4": ["1-1/4 inch", "1", "1", "4"],
+  "1_1_8": ["1-1/8 inch", "1", "1", "8"],
+  "1_3_4": ["1-3/4 inch", "1", "3", "4"],
+  "1_2": ["1/2 inch", "", "1", "2"],
+  "1_4": ["1/4 inch", "", "1", "4"],
+  "3_4": ["3/4 inch", "", "3", "4"],
+  "3_8": ["3/8 inch", "", "3", "8"],
+  "5_8": ["5/8 inch", "", "5", "8"],
+  "7_8": ["7/8 inch", "", "7", "8"],
+  "5_16": ["5/16 inch", "", "5", "16"],
+  "7_16": ["7/16 inch", "", "7", "16"],
+  "9_16": ["9/16 inch", "", "9", "16"],
+  "11_16": ["11/16 inch", "", "11", "16"],
+  "13_16": ["13/16 inch", "", "13", "16"],
+  "15_16": ["15/16 inch", "", "15", "16"],
+};
+const inchMarks = line("M49 8v8M55 8v8", G, 3.5);
+for (const [key, [label, whole, num, den]] of Object.entries(HOLLOW)) {
+  let body;
+  if (!num) {
+    body = fitText(whole, { cx: 27, cy: 33, w: 30, h: 46 }) + inchMarks;
+  } else {
+    // Stacked fraction: numerator, green bar, denominator; a whole number stands to its left.
+    const cx = whole ? 41 : 29;
+    const w = whole ? 16 : 30;
+    body =
+      (whole
+        ? fitText(whole, { cx: 14, cy: 33, w: 14, h: 44, track: 20 })
+        : "") +
+      fitText(num, { cx, cy: 19, w, h: 20, track: 20 }) +
+      line(`M${cx - w / 2} 33h${w}`, G, 4) +
+      fitText(den, { cx, cy: 47, w, h: 20, track: 20 }) +
+      inchMarks;
+  }
+  add(`hollow_${key}`, `${label} hollow`, body);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -776,7 +850,11 @@ let largest = 0;
 for (const [name, [title, body]] of Object.entries(glyphs)) {
   if (name.length > 32 || !/^[a-z0-9_]+$/.test(name))
     throw new Error(`Bad emoji name ${name}`);
-  const source = svg(title, body);
+  const source = svg(
+    title,
+    body,
+    /^number_\d\d$/.test(name) ? KEY_NUMBER : KEY,
+  );
   const png = new Resvg(source, {
     fitTo: { mode: "width", value: 128 },
     font: { loadSystemFonts: false },
