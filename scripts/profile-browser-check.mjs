@@ -35,6 +35,52 @@ const team = {
   logo_emoji_name: "team_ice_owls",
   label_color: "#E6D3C3",
 };
+let teamsOn = false;
+const member = (id, name, number, rank, extra = {}) => ({
+  personId: id,
+  name,
+  number,
+  discordId: id,
+  avatar: null,
+  rank,
+  fromRoles: rank,
+  override: null,
+  inactive: false,
+  eligible: true,
+  reason: null,
+  ...extra,
+});
+const teamMembers = [
+  member("p1", "Marco Ruiz", "17", "captain"),
+  member("p2", "Priya Shah", "4", "alternate"),
+  member("p3", "Nadia Okafor", "9", "alternate", {
+    override: "alternate",
+    fromRoles: "player",
+  }),
+  member("p4", "Grace Liu", "31", "player"),
+  member("p5", "Mia Tran", "6", null, { eligible: false, reason: "role" }),
+  member("p6", "Sol Park", "16", null, {
+    discordId: null,
+    eligible: false,
+    reason: "account",
+  }),
+  member("p7", "Ivan Petrov", "44", null, {
+    rank: null,
+    override: "alternate",
+    inactive: true,
+    eligible: false,
+    reason: "role",
+  }),
+];
+const teamHistory = [
+  {
+    id: 2,
+    at: 1900000100000,
+    who: "Operator",
+    what: "Nadia Okafor set to Alternate",
+  },
+  { id: 1, at: 1900000000000, who: "Operator", what: "Roles changed" },
+];
 const team2 = {
   id: "6d5644bf-723a-4b67-8f9a-35ab66ebd27d",
   name: "Fog Hawks",
@@ -378,6 +424,23 @@ try {
           },
         });
       }
+      if (u.pathname === "/api/team/team") {
+        assert.equal(u.searchParams.get("id"), team.id);
+        return route.fulfill({
+          json: {
+            ...common,
+            team: {
+              id: team.id,
+              name: team.name,
+              logo_emoji_id: team.logo_emoji_id,
+            },
+            administrator: true,
+            timeZone: "America/Los_Angeles",
+            members: teamMembers,
+            history: teamHistory,
+          },
+        });
+      }
       if (u.pathname === "/api/teams")
         return route.fulfill({
           json: {
@@ -452,7 +515,9 @@ try {
                 strong: false,
               },
             ],
-            setup: { captainRoleId: "100000000000000502", alternateRoleId: "" },
+            setup: teamsOn
+              ? null
+              : { captainRoleId: "100000000000000502", alternateRoleId: "" },
           },
         });
       if (u.pathname === "/api/team-logo") {
@@ -661,6 +726,52 @@ try {
           .click();
         await teamDialog.waitFor({ state: "hidden" });
         assert.equal(writes.at(-1).logoEmojiId, "100000000000000008");
+        teamsOn = true;
+        await page.goto(`${origin}/teams?guild=${guildId}`);
+        await page
+          .getByRole("link", { name: "Open", exact: true })
+          .first()
+          .click();
+        await page
+          .getByRole("heading", { name: "Ice Owls", exact: true })
+          .waitFor();
+        await page.getByRole("region", { name: "Members" }).waitFor();
+        assert.equal(
+          await page
+            .locator(".nav-link[aria-current=page]")
+            .textContent()
+            .then((t) => t.trim()),
+          "Teams",
+        );
+        // The select is offered only on rows of members who are on the team with an account.
+        assert.equal(await page.getByRole("combobox").count(), 4);
+        assert.equal(
+          await page
+            .getByRole("combobox", { name: "Rank of Mia Tran" })
+            .count(),
+          0,
+        );
+        await screenshot("team-members");
+        await page.getByRole("combobox", { name: "Rank of Grace Liu" }).click();
+        await page.getByRole("option", { name: "Captain" }).click();
+
+        assert.equal(writes.at(-1).action, "team-rank-set");
+        assert.equal(writes.at(-1).personId, "p4");
+        assert.equal(writes.at(-1).rank, "captain");
+        await page
+          .getByRole("button", { name: "Use roles for Nadia Okafor" })
+          .click();
+        assert.equal(writes.at(-1).action, "team-rank-clear");
+        await page
+          .getByRole("button", { name: "Clear rank of Ivan Petrov" })
+          .click();
+        assert.equal(writes.at(-1).personId, "p7");
+        await page.getByText("History", { exact: true }).click();
+        await page.getByRole("region", { name: "History" }).waitFor();
+        await screenshot("team-history");
+        teamsOn = false;
+        await page.goto(`${origin}/teams?guild=${guildId}`);
+        await page.getByRole("region", { name: "Teams" }).waitFor();
       }
       await screenshot(path);
     }

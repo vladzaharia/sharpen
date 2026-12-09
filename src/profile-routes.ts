@@ -181,6 +181,7 @@ export async function profileRoute(
     "/api/team/overview",
     "/api/team/games",
     "/api/team/game",
+    "/api/team/team",
     "/api/profile-action",
     "/api/profile-qr",
     "/api/profile-label",
@@ -240,6 +241,20 @@ export async function profileRoute(
       const team = url.searchParams.get("team") ?? undefined;
       const when = url.searchParams.get("when");
       const season = url.searchParams.get("season");
+      // A team's C/A open its page without the operator role; the Workshop decides who may see which team.
+      if (url.pathname === "/api/team/team") {
+        const page = await workshop.teamPage(
+          auth.actor,
+          url.searchParams.get("id") ?? "",
+        );
+        if (!page) return jsonError("Team not found.", 404);
+        return Response.json({
+          ...page,
+          timeZone: await workshop.timeZone(),
+          csrf: auth.csrf,
+          guildId,
+        });
+      }
       if (url.pathname === "/api/team/overview")
         return Response.json(await workshop.teamOverview(auth.actor));
       if (url.pathname === "/api/team/game")

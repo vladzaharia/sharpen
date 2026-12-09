@@ -151,6 +151,7 @@ import {
 import type { FeedResponse } from "./team/league/provider";
 import { effectiveRank } from "./team/ranks";
 import { personOf, readRanking, saveRanking } from "./team/positions";
+import { teamPage, writeRank } from "./team/page";
 import { DEFAULT_TEAM_SETTINGS, teamTransition } from "./team/settings";
 import {
   acceptSuggestions,
@@ -497,14 +498,17 @@ export class Workshop extends DurableObject<Env> {
       this.enabledModules().has("team"),
     );
   }
-  /** Team games are reachable only while the team module is on and healthy. */
-  private teamGamesWho(actor: Actor): Who {
+  /** The one gate for every `/api/team/*` read: reachable only while the team module is on and healthy. */
+  private teamGate() {
     if (!this.enabledModules().has("team"))
       throw new InputError(
         teamBroken({ storage: this.ctx.storage })
           ? "Teams are unavailable."
           : "Teams are off.",
       );
+  }
+  private teamGamesWho(actor: Actor): Who {
+    this.teamGate();
     const sql = this.ctx.storage.sql;
     const settings = this.settings();
     const person = sql
@@ -539,6 +543,18 @@ export class Workshop extends DurableObject<Env> {
   }
   async teamGame(actor: Actor, id: string) {
     return readGame(this.ctx.storage.sql, this.teamGamesWho(actor), id);
+  }
+  /** One team's members, ranks and history; null for a team that is missing and for anyone but its C/A and managers. */
+  async teamPage(actor: Actor, teamId: string) {
+    this.teamGate();
+    const settings = this.settings();
+    return teamPage(
+      this.ctx.storage.sql,
+      computeAccess(actor, settings),
+      settings,
+      actor,
+      teamId,
+    );
   }
   private teamLinkWrite(actor: Actor, payload: Record<string, unknown>) {
     const sql = this.ctx.storage.sql;
@@ -624,7 +640,19 @@ export class Workshop extends DurableObject<Env> {
         extra = { teamId: this.profiles.saveTeam(payload) };
       else if (payload.action === "team-delete")
         this.profiles.deleteTeam(String(payload.id));
-      else if (String(payload.action).startsWith("team-link"))
+      else if (
+        payload.action === "team-rank-set" ||
+        payload.action === "team-rank-clear"
+      ) {
+        if (!this.enabledModules().has("team"))
+          throw new InputError("Teams is off.");
+        writeRank(
+          this.ctx.storage.sql,
+          computeAccess(actor, this.settings()),
+          actor,
+          payload,
+        );
+      } else if (String(payload.action).startsWith("team-link"))
         extra = this.teamLinkWrite(actor, payload);
       else if (String(payload.action).startsWith("team-suggestion")) {
         const access = computeAccess(actor, this.settings());
