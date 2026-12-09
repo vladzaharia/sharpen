@@ -95,6 +95,16 @@ describe("positions CSV", () => {
     expect(rows[1]).toMatchObject({ name: "Bob", line: 5 });
   });
 
+  it("counts physical lines, drops control and bidi characters, and caps a cell", () => {
+    const rows = parsePositionsCsv(
+      `${HEADER}\n"Jane\nDoe",1,2,3,4\nBo\u202Eb\u0007,1,2,3,4\n${"y".repeat(500)},1,2,3,4\n"open,1,2,3,4`,
+    );
+    expect(rows[0]).toMatchObject({ line: 2, name: "JaneDoe" });
+    expect(rows[1]).toMatchObject({ line: 4, name: "Bob" });
+    expect(rows[2]?.name).toHaveLength(80);
+    expect(rows[3]?.line).toBe(6);
+  });
+
   it("reads optional number and Discord name columns, and semicolons", () => {
     const [row] = parsePositionsCsv(
       "Discord name;Number;Name;Center;Wing;Defense;Goalie\njdoe;12;Jane;1;2;3;4",
@@ -144,7 +154,7 @@ describe("positions import", () => {
       expect.arrayContaining([
         "Nobody Here: No match",
         "Sam Twin: More than one match",
-        "Mara Boss: Use each rank once",
+        "Mara Boss: Rank used twice",
       ]),
     );
     expect((await ranking("Jane Doe"))?.source).toBe("import");
@@ -177,61 +187,143 @@ describe("positions import", () => {
     expect(byDiscord.matched + byDiscord.unmatched).toBe(1);
   });
 
-  it("never overwrites a newer self entry; an older one is overwritten after an import", async () => {
+  it("never replaces a self or Captain entry, on the first import or any later one", async () => {
     await server();
     const jane = await person("Jane Doe");
-    const save = (source: "self" | "ca", at: number) =>
+    const mara = await person("Mara Boss");
+    const save = (id: string, source: "self" | "ca", at: number) =>
       inServer((sql) =>
         saveRanking(
           sql,
-          jane,
+          id,
           { C: 2, W: 1, D: null, G: null },
           source,
           player.id,
           at,
         ),
       );
-    await save("self", Date.now());
-    const first = await run(`${HEADER}\nJane Doe,1,2,3,4`);
-    expect(first).toMatchObject({ newer: 1, imported: 0, matched: 0 });
+    await save(jane, "self", 1);
+    await save(mara, "ca", 1);
+    const csv = `${HEADER}\nJane Doe,1,2,3,4\nMara Boss,1,2,3,4`;
+    for (const at of [1000, 2000, 3000]) {
+      const result = await run(csv, false, at);
+      expect(result).toMatchObject({ kept: 2, imported: 0, matched: 0 });
+    }
     expect((await ranking("Jane Doe"))?.source).toBe("self");
-    // A later import: the self entry now predates the last import, so it is replaced.
-    const second = await run(
-      `${HEADER}\nJane Doe,1,2,3,4`,
-      false,
-      Date.now() + 1000,
-    );
-    expect(second).toMatchObject({ newer: 0 });
-    // The self entry was made after that first import: kept.
-    await save("ca", Date.now() + 5000);
-    const third = await run(
-      `${HEADER}\nJane Doe,4,3,2,1`,
-      false,
-      Date.now() + 6000,
-    );
-    expect(third.newer + third.imported).toBe(1);
+    expect((await ranking("Mara Boss"))?.source).toBe("ca");
   });
 
-  it("replaces a self entry made before the last import", async () => {
+  it("fills a missing ranking and replaces an earlier import", async () => {
     await server();
-    const jane = await person("Jane Doe");
-    await run(`${HEADER}\nMara Boss,1,2,3,4`, false, 1000);
-    await inServer((sql) =>
-      saveRanking(
-        sql,
-        jane,
-        { C: 2, W: 1, D: null, G: null },
-        "self",
-        "x",
-        500,
-      ),
-    );
-    const result = await run(`${HEADER}\nJane Doe,1,2,3,4`, false, 2000);
-    expect(result).toMatchObject({ imported: 1, newer: 0 });
+    await run(`${HEADER}\nJane Doe,1,2,3,4`, false, 1000);
+    const again = await run(`${HEADER}\nJane Doe,2,1,3,4`, false, 2000);
+    expect(again).toMatchObject({ imported: 1, kept: 0 });
     expect(await ranking("Jane Doe")).toMatchObject({
       source: "import",
-      ranking: { C: 1, W: 2, D: 3, G: 4 },
+      ranking: { C: 2, W: 1, D: 3, G: 4 },
     });
+  });
+
+  it("a placeholder Discord name is no evidence", async () => {
+    await server();
+    await inServer((sql) => {
+      sql.exec("INSERT INTO members (id, name) VALUES ('m9', '🏒🏒')");
+      sql.exec("INSERT INTO people (id, name) VALUES ('ben', 'Ben Other')");
+      sql.exec(
+        "INSERT INTO profiles (discord_id, person_id) VALUES ('m9', 'ben')",
+      );
+    });
+    const result = await run(
+      "Name,Discord,Center,Wing,Defense,Goalie\nJane Doe,-,1,2,3,4\nNobody Known,🏒🏒,1,2,3,4",
+    );
+    expect(result).toMatchObject({ imported: 1, unmatched: 1 });
+    expect(await ranking("Jane Doe")).not.toBeNull();
+    expect(await inServer((sql) => readRanking(sql, "ben"))).toBeNull();
+  });
+
+  it("lists a row whose name and Discord name point at different people", async () => {
+    await server();
+    await inServer((sql) => {
+      sql.exec("INSERT INTO members (id, name) VALUES ('m8', 'bob_r')");
+      sql.exec("INSERT INTO people (id, name) VALUES ('bob', 'Bob Rivers')");
+      sql.exec(
+        "INSERT INTO profiles (discord_id, person_id) VALUES ('m8', 'bob')",
+      );
+    });
+    const result = await run(
+      "Name,Discord,Center,Wing,Defense,Goalie\nJane Doe,bob_r,1,2,3,4",
+    );
+    expect(result).toMatchObject({ imported: 0, unmatched: 1 });
+    expect(rowsOf(result)).toEqual(["Jane Doe: Name and Discord name differ"]);
+    expect(await inServer((sql) => readRanking(sql, "bob"))).toBeNull();
+  });
+
+  it("imports neither of two rows for one person that disagree, and skips an x", async () => {
+    await server();
+    const result = await run(
+      `${HEADER}\nJane Doe,1,2,3,4\nJane Doe,2,1,3,4\nMara Boss,1,x,3,4`,
+    );
+    expect(result).toMatchObject({ imported: 0, unmatched: 2, invalid: 1 });
+    expect(rowsOf(result)).toContain("Mara Boss: Use 1 to 4 or No");
+  });
+
+  it("records who got which ranking from which row and what it replaced", async () => {
+    await server();
+    await run(`${HEADER}\nJane Doe,1,2,3,4`, false, 1000);
+    await run(`\n${HEADER}\nJane Doe,2,1,3,4`.trim(), false, 2000);
+    const rows = await inServer((sql) =>
+      sql
+        .exec<{ person_id: string; before: string; after: string }>(
+          "SELECT person_id, before, after FROM team_audit WHERE subject = 'positions' ORDER BY id",
+        )
+        .toArray(),
+    );
+    expect(rows).toHaveLength(2);
+    expect(rows[0]?.before).toBe("null");
+    expect(JSON.parse(rows[1]?.before ?? "")).toMatchObject({
+      source: "import",
+      ranking: { C: 1, W: 2 },
+    });
+    expect(JSON.parse(rows[1]?.after ?? "")).toMatchObject({ line: 2 });
+  });
+
+  it("a 1,000 row import against 500 people indexes the pool once", async () => {
+    await server();
+    await inServer((sql) => {
+      for (let n = 0; n < 500; n++)
+        sql.exec(
+          "INSERT INTO people (id, name) VALUES (?, ?)",
+          `p${n}`,
+          `Player${n} Surname${n}`,
+        );
+    });
+    const lines = Array.from(
+      { length: 1000 },
+      (_, n) => `Player${n % 500} Surname${n % 500},1,2,3,4`,
+    );
+    const count = await inServer((sql) => {
+      const seen: string[] = [];
+      const counted = {
+        exec: (query: string, ...args: unknown[]) => {
+          seen.push(query);
+          return sql.exec(query, ...args);
+        },
+      };
+      const result = importPositions(
+        counted as unknown as SqlStorage,
+        `${HEADER}\n${lines.join("\n")}`,
+        manager.id,
+        false,
+      );
+      expect(result.imported).toBe(500);
+      return {
+        pool: seen.filter((q) => q.includes("FROM people LEFT JOIN profiles"))
+          .length,
+        total: seen.length,
+      };
+    });
+    expect(count.pool).toBe(1);
+    expect(count.total).toBeLessThan(500 * 12);
   });
 
   it("a re-import changes nothing", async () => {

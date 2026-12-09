@@ -1045,14 +1045,14 @@ try {
               saved: true,
               positions: {
                 matched: 3,
-                newer: 1,
+                kept: 1,
                 unmatched: 2,
                 invalid: 1,
                 imported,
                 rows: [
                   { line: 4, name: "Jordan Pike", reason: "No match" },
                   { line: 7, name: "Sam Ilves", reason: "More than one match" },
-                  { line: 9, name: "Alex Rowe", reason: "Use each rank once" },
+                  { line: 9, name: "Alex Rowe", reason: "Rank used twice" },
                 ],
               },
             },

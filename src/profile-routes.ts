@@ -142,7 +142,7 @@ async function input(request: Request) {
       size += value.length;
       if (size > 400000) {
         await reader.cancel();
-        throw new InputError("Image or request too large.");
+        throw new InputError("That is too large.");
       }
       chunks.push(value);
     }

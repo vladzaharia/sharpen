@@ -50,6 +50,7 @@ import {
 import { cardPostId, quietTimes } from "./posts";
 import {
   ensureRoster,
+  isPositionsNote,
   moveSlot,
   publishRoster,
   type Roster,
@@ -569,7 +570,7 @@ function lineupTab(
                 "Update Lineup",
                 1,
               ),
-              disabled: !staged,
+              disabled: !staged && !roster.needsReview.some(isPositionsNote),
             },
         {
           ...button(game.id, `rebuild:${roster.revision}`, "Rebuild"),

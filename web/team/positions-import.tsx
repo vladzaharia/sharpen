@@ -1,10 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { PositionsImport } from "../../src/team/positions-import";
 import { post, workspaceKey } from "../client";
 import { Button, Failure, Field, Form, Modal, Table, toast } from "../ui";
 import { plural } from "./format";
 
+const MAX_BYTES = 150_000;
 type Answer = { positions: PositionsImport };
 
 /** Import positions (design D15): choose the sign-up export, see who matches, then import. */
@@ -20,6 +21,7 @@ export function ImportPositions({
   const queryClient = useQueryClient();
   const [csv, setCsv] = useState("");
   const [preview, setPreview] = useState<PositionsImport | null>(null);
+  const sending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const send = (dryRun: boolean, text = csv) =>
@@ -33,6 +35,10 @@ export function ImportPositions({
     setPreview(null);
     setError(null);
     if (!file) return;
+    if (file.size > MAX_BYTES) {
+      setError(new Error("That file is too large."));
+      return;
+    }
     setBusy(true);
     try {
       const text = await file.text();
@@ -45,16 +51,23 @@ export function ImportPositions({
     }
   };
   const run = async () => {
+    if (sending.current) return;
+    sending.current = true;
     setBusy(true);
     setError(null);
     try {
       const { positions } = await send(false);
-      toast(`${plural(positions.imported, "player")} imported.`);
+      toast(
+        positions.imported
+          ? `${plural(positions.imported, "player")} imported.`
+          : "Nothing changed.",
+      );
       await queryClient.invalidateQueries({ queryKey: workspaceKey(guild) });
       onClose();
     } catch (failure) {
       setError(failure as Error);
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   };
@@ -98,17 +111,16 @@ export function ImportPositions({
             <p>
               <strong>{preview.matched} matched</strong>
               {left > 0 && ` · ${left} not imported`}
-              {preview.newer > 0 &&
-                ` · ${plural(preview.newer, "newer entry", "newer entries")} kept`}
+              {preview.kept > 0 &&
+                ` · ${preview.kept} kept, set by the player or a Captain`}
             </p>
             {preview.rows.length > 0 && (
               <Table
                 label="Not imported"
-                headers={["Row", "Player", "Reason"]}
-                numeric={[0]}
+                headers={["Player", "Reason"]}
                 rows={preview.rows.map((row) => ({
                   key: row.line,
-                  cells: [row.line, row.name, row.reason],
+                  cells: [`${row.name} · row ${row.line}`, row.reason],
                 }))}
               />
             )}

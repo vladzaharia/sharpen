@@ -864,5 +864,38 @@ describe("positions import and lineups", () => {
     const after = await roster(g);
     expect(after?.needsReview).toEqual([`${name}: positions changed`]);
     expect(after?.revision).toBe(published?.revision);
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE rosters SET needs_review = ? WHERE game_id = ?",
+        JSON.stringify([...(after?.needsReview ?? []), "Someone: Out"]),
+        g,
+      ),
+    );
+    await publish(g, "update");
+    const cleared = await roster(g);
+    expect(cleared?.needsReview).toEqual(["Someone: Out"]);
+    expect(cleared?.revision).toBe(published?.revision);
+    expect(cleared?.slots).toEqual(published?.slots);
+  });
+
+  it("raises each open card once per import, and no card of another game", async () => {
+    await seed();
+    const g = await game();
+    const other = await game();
+    const ids = await players(g, ...full);
+    await open(g);
+    const before = (await post(g)).revision;
+    const otherBefore = (await post(other)).revision;
+    const names = await inServer((sql) =>
+      [ids[0], ids[1], ids[2]].map(
+        (id) =>
+          sql
+            .exec<{ name: string }>("SELECT name FROM people WHERE id = ?", id)
+            .one().name,
+      ),
+    );
+    await importAs(names, "1", "2");
+    expect((await post(g)).revision).toBe(before + 1);
+    expect((await post(other)).revision).toBe(otherBefore);
   });
 });
