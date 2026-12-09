@@ -26,6 +26,7 @@ const guildId = "100000000000000002";
 const labelIcon = (
   await fs.readFile(new URL("../assets/icon-128.png", import.meta.url))
 ).toString("base64");
+const tileImageBytes = await fs.readFile(teamImage);
 const logo = `data:image/png;base64,${(await fs.readFile(teamImage)).toString("base64")}`;
 const team = {
   id: "5c4533ae-612f-4a56-9e89-249a55dac16c",
@@ -233,6 +234,15 @@ try {
     let profileFixture = structuredClone(profile);
     const inventory = structuredClone(labels);
     let writeFailure = false;
+    // Logo tiles: the Teams module on, and the logo state the server would hold.
+    let tilesOn = false;
+    let logoState = {
+      source: "upload",
+      upload: null,
+      league: null,
+      emojiId: "100000000000000007",
+      emojiName: "team_ice_owls",
+    };
     let signedIn = true;
     let operator = true;
     const friday = profile.reservations[0].session_id;
@@ -298,6 +308,12 @@ try {
     ];
     let positions = { ranking: { C: 1, W: 2, D: 3, G: null } };
     await fixtureMedia(page);
+    await page.route(`${origin}/team-logos/*`, (route) =>
+      route.fulfill({
+        contentType: "image/png",
+        body: tileImageBytes,
+      }),
+    );
     await page.route(`${origin}/api/**`, async (route) => {
       const u = new URL(route.request().url());
       const common = { csrf: "fixture-csrf", guildId, operator };
@@ -477,6 +493,8 @@ try {
               },
             ],
             emojis: [{ id: team.logo_emoji_id, name: team.logo_emoji_name }],
+            teamModule: tilesOn,
+            logos: { [team.id]: logoState },
             manager: true,
             rankRoleIds: ["100000000000000502"],
             links: [
@@ -530,6 +548,11 @@ try {
           },
         });
       }
+      if (u.pathname === "/api/logo-image")
+        return route.fulfill({
+          contentType: "image/png",
+          body: tileImageBytes,
+        });
       if (u.pathname === "/api/profile-label") {
         const code = u.searchParams.get("code");
         const linked = inventory.find((l) => l.code === code)?.profile_id;
@@ -599,6 +622,17 @@ try {
             ),
           };
         }
+        if (payload.action === "team-logo-source")
+          logoState = {
+            ...logoState,
+            source: payload.source,
+            emojiId:
+              payload.source === "league"
+                ? "100000000000000009"
+                : "100000000000000007",
+          };
+        if (payload.action === "team-logo-remove")
+          logoState = { ...logoState, source: "league", upload: null };
         if (payload.action === "label-assign") {
           const label = inventory.find((l) => l.code === payload.code);
           label.profile_id = payload.profileId;
@@ -726,6 +760,70 @@ try {
           .click();
         await teamDialog.waitFor({ state: "hidden" });
         assert.equal(writes.at(-1).logoEmojiId, "100000000000000008");
+        // Logo tiles: only an upload and no league link.
+        tilesOn = true;
+        await page.reload();
+        await page.getByRole("button", { name: "Edit Ice Owls" }).click();
+        const tileDialog = page.getByRole("dialog", {
+          name: "Edit team",
+          exact: true,
+        });
+        await tileDialog.locator(".logo-tiles").waitFor();
+        assert.equal(await tileDialog.getByText("No link").count(), 1);
+        assert.equal(
+          await tileDialog.getByRole("radio", { name: "League" }).isDisabled(),
+          true,
+        );
+        assert.equal(
+          await tileDialog.getByRole("radio", { name: "Uploaded" }).isChecked(),
+          true,
+        );
+        await page.waitForFunction(() =>
+          [
+            ...document.querySelectorAll(".logo-tile img, .logo-swap img"),
+          ].every((image) => image.complete),
+        );
+        await screenshot("team-logo-tiles-no-link");
+        await page.keyboard.press("Escape");
+        // Both logos kept: choose each.
+        logoState = {
+          ...logoState,
+          league: "a".repeat(64),
+          upload: "b".repeat(64),
+        };
+        await page.reload();
+        await page.getByRole("button", { name: "Edit Ice Owls" }).click();
+        await tileDialog.locator(".logo-tiles").waitFor();
+        await page.waitForFunction(() =>
+          [
+            ...document.querySelectorAll(".logo-tile img, .logo-swap img"),
+          ].every((image) => image.complete),
+        );
+        await screenshot("team-logo-tiles");
+        await tileDialog.getByRole("radio", { name: "League" }).click();
+        await page
+          .locator(".logo-tile:has(:checked)")
+          .filter({ hasText: "League" })
+          .waitFor();
+        assert.equal(writes.at(-1).action, "team-logo-source");
+        assert.equal(writes.at(-1).source, "league");
+        assert.equal(writes.at(-1).teamId, team.id);
+        await tileDialog.getByRole("button", { name: "Remove logo" }).click();
+        const removeDialog = page.getByRole("dialog", {
+          name: "Remove uploaded logo?",
+          exact: true,
+        });
+        await removeDialog.waitFor();
+        await page.waitForFunction(() =>
+          [
+            ...document.querySelectorAll(".logo-tile img, .logo-swap img"),
+          ].every((image) => image.complete),
+        );
+        await screenshot("team-logo-remove");
+        await removeDialog.getByRole("button", { name: "Remove" }).click();
+        await removeDialog.waitFor({ state: "hidden" });
+        assert.equal(writes.at(-1).action, "team-logo-remove");
+        tilesOn = false;
         teamsOn = true;
         await page.goto(`${origin}/teams?guild=${guildId}`);
         await page

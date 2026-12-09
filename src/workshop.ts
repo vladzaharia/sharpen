@@ -42,6 +42,7 @@ import {
   type ProfileSection,
   postKinds,
 } from "./core/module";
+import { TeamLogos } from "./core/team-logos";
 import { DiscordError, discordRequest } from "./discord";
 import { escapeMarkdown, withWebOrigin } from "./discord-layout";
 import {
@@ -485,6 +486,56 @@ export class Workshop extends DurableObject<Env> {
   }
   async profileTeams() {
     return this.profiles.teams();
+  }
+  /** Logo sources of every team, and whether the Teams module shows the tiles. */
+  async teamLogos(actor: Actor) {
+    this.teamReader(actor);
+    return {
+      on: this.enabledModules().has("team"),
+      logos: new TeamLogos(this.ctx.storage.sql).all(),
+    };
+  }
+  async logoState(actor: Actor, teamId: string) {
+    this.teamReader(actor);
+    return new TeamLogos(this.ctx.storage.sql).state(teamId);
+  }
+  async logoUsed(actor: Actor) {
+    this.teamReader(actor);
+    return new TeamLogos(this.ctx.storage.sql).used();
+  }
+  async logoImage(actor: Actor, hash: string) {
+    this.teamReader(actor);
+    return new TeamLogos(this.ctx.storage.sql).image(hash);
+  }
+  async logoStore(
+    actor: Actor,
+    hash: string,
+    bytes: ArrayBuffer,
+    mime: string,
+  ) {
+    this.teamReader(actor);
+    new TeamLogos(this.ctx.storage.sql).store(hash, bytes, mime, Date.now());
+  }
+  /** Writes the logo columns of one team in a single transaction. */
+  async logoCommit(
+    actor: Actor,
+    teamId: string,
+    expect: string | null,
+    next: Parameters<TeamLogos["commit"]>[2],
+  ) {
+    this.teamReader(actor);
+    this.ctx.storage.transactionSync(() =>
+      new TeamLogos(this.ctx.storage.sql).commit(
+        teamId,
+        expect,
+        next,
+        Date.now(),
+      ),
+    );
+  }
+  /** A sync records the league image of a team without touching the chosen source. */
+  async logoLeagueImage(teamId: string, hash: string | null) {
+    new TeamLogos(this.ctx.storage.sql).setLeagueImage(teamId, hash);
   }
   /** Links, suggestions and the setup state behind the Teams page. */
   async teamLinks(actor: Actor) {

@@ -1,7 +1,6 @@
 import {
   forgetServers,
   guildActor,
-  hex,
   loginSession,
   managedServers,
   type ServerList,
@@ -15,7 +14,14 @@ import {
   channelPermissions,
   hasPostPermissions,
 } from "./channel-permissions";
-import { DiscordError, discordRequest } from "./discord";
+import {
+  type LogoPorts,
+  removeUploadedLogo,
+  selectTeamLogo,
+  teamLogoPrefix,
+  uploadTeamLogo,
+} from "./core/team-logos";
+import { discordRequest } from "./discord";
 import type { Env } from "./env";
 import { HOLLOW_CATALOG } from "./hollows";
 import labelIcon from "./label-icon.json";
@@ -23,22 +29,36 @@ import { type LabelHeight, type LabelVariant, labelSvg, qrSvg } from "./labels";
 import { InputError } from "./model";
 import { validCode } from "./profiles";
 import { isSnowflake } from "./protocol";
+import type { Actor } from "./settings";
+import { PROVIDERS } from "./team/league/feed";
 import type { ChannelState } from "./team-links";
+import type { Workshop } from "./workshop";
 
 const jsonError = (error: string, status = 400) =>
   Response.json({ error }, { status });
-// Application emojis are shared by every server, so team logos carry a server
-// tag that scopes listing and the per-server cap.
-const TEAM_LOGOS_PER_SERVER = 25;
-// The application holds 2000 emojis: 261 built in, up to 1689 team logos, and 50 spare.
-const TEAM_LOGO_BUDGET = 2000 - 261 - 50;
-const TEAM_LOGO_NAME = /^t[a-f\d]{10}_/;
-async function teamLogoPrefix(guildId: string) {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(guildId),
-  );
-  return `t${hex(new Uint8Array(digest, 0, 5))}_`;
+/** The league logo bytes by hash, from whichever league provider holds them. */
+async function leagueImage(env: Env, hash: string) {
+  if (!hash) return null;
+  for (const provider of Object.keys(PROVIDERS)) {
+    const image = await env.LEAGUE_FEEDS.getByName(provider).image(hash);
+    if (image) return { bytes: image.bytes, mime: image.mime as string };
+  }
+  return null;
+}
+function logoPorts(
+  env: Env,
+  workshop: DurableObjectStub<Workshop>,
+  actor: Actor,
+): LogoPorts {
+  return {
+    state: (teamId) => workshop.logoState(actor, teamId),
+    store: (hash, bytes, mime) => workshop.logoStore(actor, hash, bytes, mime),
+    image: (hash) => workshop.logoImage(actor, hash),
+    leagueImage: (hash) => leagueImage(env, hash),
+    used: () => workshop.logoUsed(actor),
+    commit: (teamId, expect, next) =>
+      workshop.logoCommit(actor, teamId, expect, next),
+  };
 }
 type GuildRole = {
   id: string;
@@ -187,6 +207,7 @@ export async function profileRoute(
     "/api/profile-label",
     "/api/team-logo",
     "/api/emoji-image",
+    "/api/logo-image",
     "/api/labels",
     "/api/label-details",
   ];
@@ -368,7 +389,7 @@ export async function profileRoute(
         guildId,
       });
     if (url.pathname === "/api/teams") {
-      const [roles, appEmojis, guildEmojis, teams, links, prefix] =
+      const [roles, appEmojis, guildEmojis, teams, links, prefix, logoState] =
         await Promise.all([
           discordRequest<GuildRole[]>(
             "GET",
@@ -393,6 +414,7 @@ export async function profileRoute(
           workshop.teams(auth.actor),
           workshop.teamLinks(auth.actor),
           teamLogoPrefix(guildId),
+          workshop.teamLogos(auth.actor),
         ]);
       const guildRoles = roles ?? [];
       // A failed channel read leaves the page usable; the link dialog says so.
@@ -404,6 +426,8 @@ export async function profileRoute(
       const logos = new Set(teams.map((team) => team.logo_emoji_id));
       return Response.json({
         teams,
+        teamModule: logoState.on,
+        logos: logoState.logos,
         ...links,
         suggestions: links.manager ? links.suggestions : [],
         roles: guildRoles
@@ -478,6 +502,23 @@ export async function profileRoute(
         },
       });
     }
+    if (url.pathname === "/api/logo-image") {
+      const state = await workshop.logoState(
+        auth.actor,
+        url.searchParams.get("team") ?? "",
+      );
+      const stored =
+        url.searchParams.get("source") === "league"
+          ? await leagueImage(env, state?.league ?? "")
+          : await workshop.logoImage(auth.actor, state?.upload ?? "");
+      if (!stored) return jsonError("Not found.", 404);
+      return new Response(stored.bytes, {
+        headers: {
+          "Content-Type": stored.mime,
+          "Cache-Control": "private, max-age=300",
+        },
+      });
+    }
     if (url.pathname === "/api/emoji-image") {
       const id = url.searchParams.get("id");
       if (!isSnowflake(id)) return jsonError("Choose a logo emoji.");
@@ -501,7 +542,7 @@ export async function profileRoute(
     return jsonError("This page is out of date.", 403);
   const payload = await input(request);
   if (url.pathname === "/api/profile-action") {
-    const linking = /^team-(link|suggestion)/.test(String(payload.action));
+    const linking = /^team-(link|suggestion|logo)/.test(String(payload.action));
     if (
       !operator &&
       !(linking && (await workshop.accessTiers(auth.actor)).manager) &&
@@ -517,6 +558,27 @@ export async function profileRoute(
       delete payload.currentHollowConfirmed;
     }
     const action = String(payload.action);
+    if (action === "team-logo-source" || action === "team-logo-remove") {
+      if (!operator && !(await workshop.accessTiers(auth.actor)).manager)
+        return jsonError("Operator access required.", 403);
+      const team = (await workshop.teams(auth.actor)).find(
+        (item) => item.id === payload.teamId,
+      );
+      if (!team) throw new InputError("Team not found.");
+      const ports = logoPorts(env, workshop, auth.actor);
+      const logo =
+        action === "team-logo-remove"
+          ? await removeUploadedLogo(env, guildId, ports, team.id, team.name)
+          : await selectTeamLogo(
+              env,
+              guildId,
+              ports,
+              team.id,
+              team.name,
+              payload.source === "league" ? "league" : "upload",
+            );
+      return Response.json({ logo });
+    }
     if (action === "team-link-roles") {
       const wanted = Array.isArray(payload.roleIds) ? payload.roleIds : [];
       const roles = await discordRequest<GuildRole[]>(
@@ -573,89 +635,20 @@ export async function profileRoute(
     return Response.json(result);
   }
   if (url.pathname === "/api/team-logo") {
-    if (!operator) return jsonError("Operator access required.", 403);
-    if (
-      typeof payload.image !== "string" ||
-      !/^data:image\/(png|jpeg|gif);base64,[A-Za-z\d+/]+=*$/.test(
-        payload.image,
-      ) ||
-      payload.image.length > 350000
-    )
-      return jsonError("Choose a PNG, JPEG, or GIF under 256 KB.");
+    if (!operator && !(await workshop.accessTiers(auth.actor)).manager)
+      return jsonError("Operator access required.", 403);
+    const teamId =
+      typeof payload.teamId === "string" ? payload.teamId : undefined;
     const name = typeof payload.teamName === "string" ? payload.teamName : "";
-    const slug = name
-      .normalize("NFKD")
-      .replace(/\p{Mark}/gu, "")
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "_")
-      .replace(/^_+|_+$/g, "")
-      .slice(0, 11)
-      .replace(/_+$/g, "");
-    if (!slug)
-      throw new InputError("Enter a team name before uploading its logo.");
-    // Discord cannot replace an emoji image in place. A content-derived name
-    // keeps previous references valid and reuses the image on upload retries.
-    const digest = await crypto.subtle.digest(
-      "SHA-256",
-      new TextEncoder().encode(payload.image),
+    const { emoji, hash } = await uploadTeamLogo(
+      env,
+      guildId,
+      logoPorts(env, workshop, auth.actor),
+      teamId,
+      name,
+      payload.image as string,
     );
-    const prefix = await teamLogoPrefix(guildId);
-    const emojiName = `${prefix}${slug}_${hex(new Uint8Array(digest, 0, 4))}`;
-    const existing = await discordRequest<{
-      items: { id: string; name: string }[];
-    }>(
-      "GET",
-      `/applications/${env.DISCORD_APPLICATION_ID}/emojis`,
-      undefined,
-      env.DISCORD_BOT_TOKEN,
-    );
-    const uploaded = existing?.items.find((item) => item.name === emojiName);
-    if (uploaded) return Response.json({ emoji: uploaded });
-    const items = existing?.items ?? [];
-    const tagged = items.filter((item) => item.name.startsWith(prefix));
-    const excess = tagged.length - TEAM_LOGOS_PER_SERVER + 1;
-    if (excess > 0) {
-      // Reclaim the oldest logos no team uses. The hour's grace keeps a logo
-      // uploaded for a team that is still being saved.
-      const used = new Set(
-        (await workshop.teams(auth.actor)).map((team) => team.logo_emoji_id),
-      );
-      const cutoff = BigInt(Date.now() - 3_600_000 - 1_420_070_400_000) << 22n;
-      const stale = tagged
-        .filter((item) => !used.has(item.id) && BigInt(item.id) < cutoff)
-        .sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1))
-        .slice(0, excess);
-      if (stale.length < excess)
-        throw new InputError("This server has reached its team logo limit.");
-      for (const item of stale)
-        await discordRequest(
-          "DELETE",
-          `/applications/${env.DISCORD_APPLICATION_ID}/emojis/${item.id}`,
-          undefined,
-          env.DISCORD_BOT_TOKEN,
-        ).catch((error: unknown) => {
-          if (!(error instanceof DiscordError && error.status === 404))
-            throw error;
-        });
-    } else if (
-      items.filter((item) => TEAM_LOGO_NAME.test(item.name)).length >=
-      TEAM_LOGO_BUDGET
-    )
-      throw new InputError("Team logo uploads are unavailable right now.");
-    const emoji = await discordRequest<{
-      id: string;
-      name: string;
-      animated?: boolean;
-    }>(
-      "POST",
-      `/applications/${env.DISCORD_APPLICATION_ID}/emojis`,
-      {
-        name: emojiName,
-        image: payload.image,
-      },
-      env.DISCORD_BOT_TOKEN,
-    );
-    return Response.json({ emoji });
+    return Response.json({ emoji, hash });
   }
   return jsonError("Method not allowed.", 405);
 }
