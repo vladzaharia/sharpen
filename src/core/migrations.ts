@@ -3,7 +3,7 @@ import { Profiles } from "../profiles";
 
 export type Migration = { name: string; run(sql: SqlStorage): void };
 
-/** Today's constructor SQL and Profiles.initialize, moved unchanged. Idempotent, so fresh and existing objects end identical. */
+/** Today's constructor schema SQL, moved unchanged. Idempotent, so fresh and existing objects end identical. */
 function baseline(sql: SqlStorage) {
   sql.exec(`
       CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, config TEXT NOT NULL);
@@ -81,13 +81,6 @@ function baseline(sql: SqlStorage) {
     if (!usageColumns.includes(name ?? ""))
       sql.exec(`ALTER TABLE usage_log ADD COLUMN ${name} ${definition}`);
   }
-  for (const hollow of HOLLOW_CATALOG)
-    sql.exec(
-      "INSERT OR IGNORE INTO hollows (id, enabled) VALUES (?, ?)",
-      hollow.id,
-      Number(INITIAL_HOLLOWS.includes(hollow.id)),
-    );
-  new Profiles(sql).initialize();
   sql.exec(
     "CREATE TABLE IF NOT EXISTS label_routes (code TEXT PRIMARY KEY, guild_id TEXT NOT NULL, label_id TEXT NOT NULL UNIQUE)",
   );
@@ -123,6 +116,17 @@ function baseline(sql: SqlStorage) {
       .some((column) => column.name === "last_error")
   )
     sql.exec("ALTER TABLE posts ADD COLUMN last_error TEXT");
+}
+
+/** Data steps the constructor always ran on every start: catalog rows, profile backfill, outcome backfill. Idempotent; runs after the migrations. */
+export function seedOnStart(sql: SqlStorage) {
+  for (const hollow of HOLLOW_CATALOG)
+    sql.exec(
+      "INSERT OR IGNORE INTO hollows (id, enabled) VALUES (?, ?)",
+      hollow.id,
+      Number(INITIAL_HOLLOWS.includes(hollow.id)),
+    );
+  new Profiles(sql).initialize();
   sql.exec(
     "UPDATE reservations SET actual_hollow_id = hollow_id, actual_pairs = 1, outcome = 'sharpened' WHERE completed_at IS NOT NULL AND outcome IS NULL",
   );

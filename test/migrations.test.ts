@@ -5,7 +5,8 @@ import {
   type Migration,
   runMigrations,
 } from "../src/core/migrations";
-import { admin, workshop } from "./helpers";
+import { HOLLOW_CATALOG } from "../src/hollows";
+import { admin, namespace, workshop } from "./helpers";
 
 const schema = (storage: DurableObjectStorage) =>
   storage.sql
@@ -20,7 +21,106 @@ const applied = (storage: DurableObjectStorage) =>
     )
     .toArray();
 
+const shape = (storage: DurableObjectStorage) =>
+  Object.fromEntries(
+    storage.sql
+      .exec<{ name: string }>(
+        "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE '\\_%' ESCAPE '\\' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+      )
+      .toArray()
+      .map(({ name }) => [
+        name,
+        storage.sql
+          .exec<{ name: string }>(`PRAGMA table_info(${name})`)
+          .toArray()
+          .map((column) => column.name)
+          .sort(),
+      ]),
+  );
+
 describe("migrations", () => {
+  it("seeds a catalog entry missing from an object that already has the baseline record", async () => {
+    await workshop().profileDirectory(admin);
+    const missing = HOLLOW_CATALOG[0]?.id ?? "";
+    await runInDurableObject(workshop(), async (_, state) => {
+      state.storage.sql.exec("DELETE FROM hollows WHERE id = ?", missing);
+      expect(applied(state.storage)).toHaveLength(1);
+    });
+    await evictDurableObject(workshop());
+    await runInDurableObject(workshop(), async (_, state) => {
+      expect(
+        state.storage.sql
+          .exec("SELECT id FROM hollows WHERE id = ?", missing)
+          .toArray(),
+      ).toHaveLength(1);
+    });
+  });
+
+  it("upgrades a server from before the profiles tables to today's shape", async () => {
+    const current = await runInDurableObject(workshop(), async (_, state) =>
+      shape(state.storage),
+    );
+    const old = namespace().getByName("pre-profiles-server");
+    await runInDurableObject(old, async (_, state) => {
+      const sql = state.storage.sql;
+      sql.exec("INSERT INTO members (id, name) VALUES ('keep-me', 'Kept')");
+      sql.exec("DROP TABLE skate_labels");
+      sql.exec("DROP TABLE profiles");
+      sql.exec("DROP TABLE people");
+      sql.exec("DROP TABLE teams");
+      sql.exec("DROP TABLE label_routes");
+      sql.exec("DROP INDEX IF EXISTS events_person");
+      sql.exec("ALTER TABLE members DROP COLUMN avatar");
+      sql.exec("ALTER TABLE reservations DROP COLUMN hollow_change");
+      sql.exec("ALTER TABLE hollows DROP COLUMN ring_uses");
+      sql.exec("ALTER TABLE usage_log DROP COLUMN cycles");
+      sql.exec("DROP TABLE _migrations");
+    });
+    await evictDurableObject(old);
+    await runInDurableObject(old, async (_, state) => {
+      expect(shape(state.storage)).toEqual(current);
+      expect(
+        state.storage.sql
+          .exec("SELECT name FROM members WHERE id = 'keep-me'")
+          .toArray(),
+      ).toHaveLength(1);
+      expect(applied(state.storage)).toHaveLength(1);
+    });
+  });
+
+  it("gives a fresh object and each singleton today's shape", async () => {
+    const current = await runInDurableObject(workshop(), async (_, state) =>
+      shape(state.storage),
+    );
+    for (const name of ["fresh-server", "label-directory", "member-directory"])
+      await runInDurableObject(
+        namespace().getByName(name),
+        async (_, state) => {
+          expect(shape(state.storage)).toEqual(current);
+        },
+      );
+  });
+
+  it("bumps no post revision when the messageStyle marker is already present", async () => {
+    await workshop().profileDirectory(admin);
+    await runInDurableObject(workshop(), async (_, state) => {
+      expect(state.storage.kv.get("messageStyle")).toBe("profile-actions-v1");
+      state.storage.sql.exec(
+        "INSERT INTO posts (id, kind, channel_id, message_id, expires_at, publish_at, next_attempt, active) VALUES ('p1', 'session', 'c', 'm', 1, 1, 0, 1)",
+      );
+    });
+    await evictDurableObject(workshop());
+    await runInDurableObject(workshop(), async (_, state) => {
+      expect(
+        state.storage.sql
+          .exec<{ revision: number }>(
+            "SELECT revision FROM posts WHERE id = 'p1'",
+          )
+          .one().revision,
+      ).toBe(0);
+    });
+  });
+
   it("records the baseline once and does not rerun it", async () => {
     await workshop().profileDirectory(admin);
     await runInDurableObject(workshop(), async (_, state) => {

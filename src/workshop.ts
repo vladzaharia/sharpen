@@ -19,7 +19,7 @@ import {
   pairs,
   passesPerBlade,
 } from "./copy";
-import { CORE_MIGRATIONS, runMigrations } from "./core/migrations";
+import { CORE_MIGRATIONS, runMigrations, seedOnStart } from "./core/migrations";
 import { DiscordError, discordRequest } from "./discord";
 import { escapeMarkdown, withWebOrigin } from "./discord-layout";
 import {
@@ -247,6 +247,7 @@ export class Workshop extends DurableObject<Env> {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
       runMigrations(ctx.storage, CORE_MIGRATIONS);
+      seedOnStart(ctx.storage.sql);
       if (ctx.storage.kv.get("messageStyle") !== "profile-actions-v1") {
         ctx.storage.sql.exec(
           "UPDATE posts SET revision = revision + 1 WHERE active = 1 AND message_id IS NOT NULL",
