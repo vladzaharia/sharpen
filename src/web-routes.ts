@@ -1,3 +1,5 @@
+import { cleanServerName } from "./server-name.ts";
+
 const operatorPages = [
   "/",
   "/dashboard",
@@ -53,10 +55,17 @@ export function serverOf(next: string) {
 export type ServerBrand = { name: string; icon: string | null };
 const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const entryServer = (server: ServerBrand | undefined) =>
-  server
-    ? `<div class="entry-server">${server.icon ? `<img src="${escapeHtml(server.icon)}" width="32" height="32" alt="">` : ""}<span>${escapeHtml(server.name)}</span></div>`
-    : "";
+// The icon is only ever a same-origin path built from a checked hash.
+const SERVER_ICON = /^\/guild-icons\/\d{15,25}\/(?:a_)?[a-f\d]{32}\.png$/;
+const entryServer = (server: ServerBrand | undefined) => {
+  const name = cleanServerName(server?.name);
+  if (!server || !name) return "";
+  const icon =
+    server.icon && SERVER_ICON.test(server.icon)
+      ? `<img src="${escapeHtml(server.icon)}" width="20" height="20" alt="">`
+      : "";
+  return `<div class="entry-server">${icon}<span>${escapeHtml(name)}</span></div>`;
+};
 type AccessError = "expired" | "cancelled" | "discord" | "setup" | "missing";
 const shell = (title: string, body: string, status: number) =>
   new Response(

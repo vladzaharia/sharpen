@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { chromium } from "playwright";
+import { cleanServerName } from "../src/server-name.ts";
 import { signInPage } from "../src/web-routes.ts";
 import {
   assertToastClear,
@@ -583,7 +584,8 @@ try {
   const named = "100000000000000555";
   const proof = "A".repeat(22);
   const signed = `${origin}/signin?guild=${named}&sig=${proof}`;
-  const longName = `${"Harbor".repeat(12)} Skate Club of the Western Shore`;
+  const longName =
+    `${"Harbor".repeat(12)} Skate Club of the Western Shore`.slice(0, 100);
   for (const [width, height] of [
     [390, 844],
     [820, 1180],
@@ -615,8 +617,9 @@ try {
       await page.getByRole("link", { name: "Continue with Discord" }).waitFor();
       assert.equal(
         await page.locator(".entry-server span").textContent(),
-        brand.name,
+        cleanServerName(brand.name),
       );
+      assert.equal(await page.locator(".entry-server [title]").count(), 0);
       assert.equal(
         await page.locator(".entry-server img").count(),
         brand.icon ? 1 : 0,

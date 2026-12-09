@@ -1,4 +1,3 @@
-import { env } from "cloudflare:workers";
 import {
   ContainerBuilder,
   MediaGalleryBuilder,
@@ -41,13 +40,15 @@ export function withWebOrigin<T>(
     web = previous;
   }
 }
-/** A message built outside an interaction (a post, an alert, a notice) links into its own server. */
+/** A message built outside an interaction (a post, an alert, a notice) links into its own server. A storage with no server of its own links to none: it never borrows the configured one. */
 export function forServer<T>(
   storage: { kv: { get<V = unknown>(key: string): V | undefined } },
   run: () => T,
 ): T {
-  const guildId = storage.kv.get<string>("guild-id") ?? env.DISCORD_GUILD_ID;
-  return isSnowflake(guildId) ? withWebOrigin(undefined, guildId, run) : run();
+  const guildId = storage.kv.get<string>("guild-id");
+  return isSnowflake(guildId)
+    ? withWebOrigin(undefined, guildId, run)
+    : withWebOrigin(undefined, "", run);
 }
 /** The one link builder for the bot. A server is named by a snowflake and the proof that Sharpen issued the link. */
 export function webUrl(path: string, guildId = web.guildId) {

@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { forServer, webUrl, withWebOrigin } from "../src/discord-layout";
 import { labelCode, labelUrl } from "../src/labels";
 import { CANONICAL_ORIGIN } from "../src/origin";
-import { isSnowflake } from "../src/protocol";
 import { signServer } from "../src/server-link";
 import { dmRows } from "../src/team/dm";
 import { namespace } from "./helpers";
@@ -65,14 +64,23 @@ describe("links the bot posts carry the server", () => {
       );
     });
   });
-  it("falls back to the configured server when the storage has none", async () => {
-    const stub = namespace().getByName("links-legacy-server");
+  it("never borrows the configured server: a storage with none links to none", async () => {
+    const stub = namespace().getByName("member-directory");
     await runInDurableObject(stub, async (_, state) => {
-      const configured = env.DISCORD_GUILD_ID;
-      expect(isSnowflake(configured)).toBe(true);
       expect(forServer(state.storage, () => webUrl("/games/g1"))).toBe(
-        `https://sharpen.here/games/g1?guild=${configured}&sig=${signServer(env.SESSION_SECRET, configured)}`,
+        "https://sharpen.here/games/g1",
       );
     });
+  });
+  it("knows its own server when it is the configured server's Workshop", async () => {
+    const configured = env.DISCORD_GUILD_ID;
+    await runInDurableObject(
+      namespace().getByName(configured),
+      async (_, state) => {
+        expect(forServer(state.storage, () => webUrl("/games/g1"))).toBe(
+          `https://sharpen.here/games/g1?guild=${configured}&sig=${signServer(env.SESSION_SECRET, configured)}`,
+        );
+      },
+    );
   });
 });

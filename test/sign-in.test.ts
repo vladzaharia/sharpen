@@ -501,7 +501,7 @@ describe("the server named by a signed link", () => {
     const { status, html } = await page(`guild=${guild}&sig=${sig}`);
     expect(status).toBe(200);
     expect(html).toContain(
-      `<h1>Sign in</h1><div class="entry-server"><img src="/guild-icons/${guild}/${icon}.png" width="32" height="32" alt=""><span>Harbor Skate Club</span></div>`,
+      `<h1>Sign in</h1><div class="entry-server"><img src="/guild-icons/${guild}/${icon}.png" width="20" height="20" alt=""><span>Harbor Skate Club</span></div>`,
     );
     // No call to Discord for it, and `/` shows it too.
     expect(outbound).not.toHaveBeenCalled();
@@ -646,10 +646,10 @@ describe("the server named by a signed link", () => {
     buttons(
       await carried(encodeURIComponent(`/profile?guild=${guild}&sig=${sig}`)),
     );
+    outbound.mockResolvedValue(new Response("no", { status: 400 }));
     const failed = await SELF.fetch(`${origin}/auth/callback?state=s1&code=c`, {
       headers: { Cookie: await forged(`/profile?guild=${guild}&sig=${sig}`) },
     });
-    outbound.mockResolvedValue(new Response("no", { status: 400 }));
     expect(failed.status).toBe(502);
     buttons(await failed.text());
   });

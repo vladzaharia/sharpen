@@ -1,7 +1,6 @@
 import { env, runInDurableObject, SELF } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { moduleOn } from "../src/core/module-registry";
-import { signServer } from "../src/server-link";
 import { type Actor, validateSettings } from "../src/settings";
 import { DM_HANDLERS, TEAM_ID } from "../src/team/discord";
 import { teamModule } from "../src/team/module";
@@ -646,9 +645,12 @@ describe("direct messages", () => {
     outbound.mockImplementation(
       async () => new Response("{}", { status: 404 }),
     );
-    expect(text(await workshop().handleDm(press))).toContain(
-      "Not in this server",
-    );
+    const notMember = text(await workshop().handleDm(press));
+    expect(notMember).toContain("Not in this server");
+    // Someone who is not a member is never given a link that names the server.
+    expect(notMember).toContain("https://sharpen.here/");
+    expect(notMember).not.toContain("guild=");
+    expect(notMember).not.toContain("sig=");
     expect(outbound).toHaveBeenCalledTimes(1);
     outbound.mockImplementation(
       async () => new Response("{}", { status: 500 }),
@@ -740,7 +742,7 @@ describe("direct-message entry", () => {
     expect(body).not.toContain("Team management is off");
   });
 
-  it("still opens the server when the press cannot be completed", async () => {
+  it("opens Sharpen, with no server, when the press cannot be completed", async () => {
     expectLogs("interaction_failed");
     const spy = vi.spyOn(env.WORKSHOPS, "getByName").mockReturnValue({
       handleDm: async () => {
@@ -752,9 +754,8 @@ describe("direct-message entry", () => {
         await SELF.fetch(await signed(dm(dmId("check"))))
       ).text();
       expect(body).toContain("Couldn’t complete that");
-      expect(body).toContain(
-        `https://sharpen.example/?guild=${guildId}&sig=${signServer(env.SESSION_SECRET, guildId)}`,
-      );
+      expect(body).toContain('"url":"https://sharpen.example/"');
+      expect(body).not.toContain("guild=");
     } finally {
       spy.mockRestore();
     }
