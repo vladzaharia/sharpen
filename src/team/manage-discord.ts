@@ -5,9 +5,14 @@ import {
 } from "@discordjs/builders";
 import { ANSWERS_CLOSED, CA_ONLY, counted } from "../copy";
 import { runMutation } from "../core/ledger";
-import { escapeMarkdown, keepOrder, richMessage } from "../discord-layout";
+import {
+  escapeMarkdown,
+  keepOrder,
+  richMessage,
+  webUrl,
+} from "../discord-layout";
 import { modalValue, privateMessage, privateReply } from "../discord-ui";
-import { numberEmoji, textEmoji } from "../emojis";
+import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { Message, MessageRows } from "../protocol";
 import {
@@ -20,6 +25,7 @@ import {
 } from "./availability";
 import {
   type CardGame,
+  calledOffStatus,
   GAME_SQL,
   gameName,
   lineupLines,
@@ -31,6 +37,7 @@ import {
 import type { TeamContext, TeamHandler } from "./discord";
 import { refusalRows } from "./dm";
 import { standing } from "./game-discord";
+import { restoreGame } from "./games";
 import { effectiveScope } from "./league/jobs";
 import {
   lastNudges,
@@ -118,7 +125,7 @@ function names(sql: Sql, ids: string[]) {
       account,
       label: person?.name ?? "Player",
       mark: [
-        person?.number ? numberEmoji(person.number) : "",
+        person?.number ?? "",
         escapeMarkdown(person?.name ?? "Player"),
         !account ? "(no Discord)" : "",
         account && accounts.get(id) ? `${textEmoji("dm_blocked")} no DMs` : "",
@@ -171,11 +178,22 @@ export const header = (
 };
 
 /** The tabs in a fixed order; the open one is primary. */
-const tabs = (gameId: string, active: Tab): MessageRows[number] => ({
+const tabs = (
+  core: TeamContext["core"],
+  gameId: string,
+  active: Tab,
+): MessageRows[number] => ({
   type: 1,
   components: [
     button(gameId, "answers", "Answers", active === "answers" ? 1 : 2),
-    button(gameId, "lineup", "Lineup", active === "lineup" ? 1 : 2),
+    button(
+      gameId,
+      readRoster(core.storage.sql, gameId)?.state === "published"
+        ? "lineup:out"
+        : "lineup",
+      "Lineup",
+      active === "lineup" ? 1 : 2,
+    ),
     button(gameId, "game", "Game", active === "game" ? 1 : 2),
   ],
 });
@@ -227,7 +245,7 @@ function answersTab(
   group(textEmoji("answer_in"), "In", withStatus("in"));
   if (!rows.length && !silent.length) lines.push("No answers yet");
 
-  const out: MessageRows = [tabs(game.id, "answers")];
+  const out: MessageRows = [tabs(core, game.id, "answers")];
   const reachable = reachableFor(context, game);
   const last = lastNudges(sql, game.id);
   const ready = (id: string) => !last.has(id);
@@ -398,13 +416,13 @@ function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
   lines.push(
     `Who's in opens ${settings.open_days} days before`,
     `Nudge ${settings.nudge ? "on" : "off"} · Game day ${SETTING_WORD.gameday[settings.gameday]}`,
-    `${settings.max_lines} forward ${settings.max_lines === 1 ? "line" : "lines"} · ${settings.max_pairs} defense pairs`,
+    `${counted(settings.max_lines, "forward line")} · ${counted(settings.max_pairs, "D pair")}`,
   );
   return richMessage(
     title,
     lines,
     keepOrder([
-      tabs(game.id, "game"),
+      tabs(context.core, game.id, "game"),
       {
         type: 1,
         components: [
@@ -462,7 +480,7 @@ function lineupTab(
         true,
       ),
     );
-  const out: MessageRows = [tabs(game.id, "lineup")];
+  const out: MessageRows = [tabs(core, game.id, "lineup")];
   if (open && placed.length) {
     const stored = core.storage.kv.get<Pick>(moveKey(game.id, actor.id));
     const picked =
@@ -745,14 +763,14 @@ const publish = lineupWrite((context, game, seat, now) => {
     now,
   );
   // The same lineup is already out: nothing to say beyond the status line.
-  if (!result.changed) return undefined;
+  if (!result.changed) return { notice: "No changes since publish" };
   sql.exec(
     "UPDATE posts SET revision = revision + 1, repost = CASE WHEN ? THEN 1 ELSE repost END WHERE id = ?",
     result.first && !quiet(context, now) ? 1 : 0,
     cardPostId(game.id),
   );
-  // The status line says Lineup out; the first publish needs no notice of its own.
-  if (result.first) return undefined;
+  if (result.first)
+    return { notice: `${textEmoji("lineup_published")} Lineup published` };
   const told = queueLineupChanged(core, game.id, result.moved, now);
   return {
     notice: `${textEmoji("lineup_published")} Lineup updated${
@@ -767,12 +785,88 @@ const tabHandler =
     const checked = allowed(context, context.target.subject);
     if ("error" in checked) return checked.error;
     const { game } = checked;
+    if (game.status !== "scheduled")
+      return update(calledOffPanel(context, game));
     return update(
       tab === "answers"
         ? answersTab(context, game, nowSeconds())
         : gameTab(context, game),
     );
   };
+
+/** Manage Game on a game that was called off: what happened, and the way back. */
+function calledOffPanel(context: TeamContext, game: CardGame, confirm = false) {
+  const { title } = header(context.core, game, false, false);
+  const status = `${calledOffStatus(game)} · <t:${game.starts_at}:F>`;
+  return richMessage(
+    title,
+    [status],
+    keepOrder([
+      {
+        type: 1,
+        components: confirm
+          ? [
+              button(game.id, "restore-confirm", "Restore Game", 1),
+              button(game.id, "manage", "Keep Cancelled"),
+            ]
+          : [
+              button(game.id, "restore", "Restore Game", 1),
+              {
+                type: 2,
+                style: 5,
+                label: "Open Dashboard",
+                url: webUrl(`/games/${game.id}`),
+              },
+            ],
+      },
+    ]),
+    [],
+    GREY,
+  );
+}
+
+const askRestore: TeamHandler = (context) => {
+  const checked = allowed(context, context.target.subject);
+  if ("error" in checked) return checked.error;
+  if (checked.game.status === "scheduled")
+    return update(tabHandlerMessage(context, checked.game));
+  return update(calledOffPanel(context, checked.game, true));
+};
+
+const confirmRestore: TeamHandler = (context) => {
+  const { core, i, target } = context;
+  return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
+    const checked = allowed(context, target.subject);
+    if ("error" in checked) return checked.error;
+    const { game, seat } = checked;
+    if (game.status === "scheduled")
+      return update(tabHandlerMessage(context, game));
+    try {
+      restoreGame(
+        core.storage.sql,
+        {
+          access: context.access,
+          rank: seat.who.rank,
+          actorId: context.actor.id,
+        },
+        nowSeconds(),
+        game.id,
+      );
+    } catch (error) {
+      if (error instanceof InputError)
+        return privateReply(error.message, [
+          { type: 1, components: [button(game.id, "manage", "Manage Game")] },
+        ]);
+      throw error;
+    }
+    const restored = allowed(context, game.id);
+    return "error" in restored
+      ? restored.error
+      : update(answersTab(context, restored.game, nowSeconds()));
+  });
+};
+const tabHandlerMessage = (context: TeamContext, game: CardGame) =>
+  answersTab(context, game, nowSeconds());
 
 /** The player picked under Answer for: the panel with the answer buttons. */
 const pickPlayer: TeamHandler = (context) => {
@@ -1018,6 +1112,8 @@ const saveSettings: TeamHandler = (context) => {
 /** `tm:game:<gameId>:<action>` of Manage Game, by action. */
 export const MANAGE_HANDLERS: Partial<Record<string, TeamHandler>> = {
   manage: tabHandler("answers"),
+  restore: askRestore,
+  "restore-confirm": confirmRestore,
   answers: tabHandler("answers"),
   back: tabHandler("answers"),
   game: tabHandler("game"),

@@ -20,7 +20,7 @@ import {
 } from "../ui";
 import { useWrite } from "../use-write";
 import { scopedSearch, useWorkspace } from "../workspace";
-import { clock, dayLabel, stamp, zoneLabel } from "./format";
+import { calledOffWord, clock, dayLabel, stamp, zoneLabel } from "./format";
 import { pickOf, type ScheduleError, ScheduleErrors } from "./games";
 import { Segmented } from "./segmented";
 
@@ -81,7 +81,9 @@ function GameView({ data }: { data: Game }) {
   const navigate = useNavigate();
   const write = useWrite(guild, data.csrf, "team");
   const [dialog, setDialog] = useState<"edit" | "cancel" | "restore">();
-  const cancelled = data.status === "cancelled";
+  const calledOff = calledOffWord(data.status);
+  const cancelled = calledOff !== null;
+  const postponed = data.status === "postponed";
   const restorable =
     cancelled && (data.source === "manual" || data.edited.includes("status"));
   const live = !cancelled && data.status !== "final";
@@ -129,24 +131,26 @@ function GameView({ data }: { data: Game }) {
           ) : undefined
         }
       >
-        {live && (
-          <>
-            <Button onClick={() => setDialog("edit")}>
-              <Pencil size={16} aria-hidden />
-              Edit
+        {calledOff && <Badge tone="neutral">{calledOff}</Badge>}
+        <div className="game-actions">
+          {live && (
+            <>
+              <Button onClick={() => setDialog("edit")}>
+                <Pencil size={16} aria-hidden />
+                Edit
+              </Button>
+              <Button variant="danger" onClick={() => setDialog("cancel")}>
+                <X size={16} aria-hidden />
+                Cancel game
+              </Button>
+            </>
+          )}
+          {restorable && (
+            <Button variant="primary" onClick={() => setDialog("restore")}>
+              Restore game
             </Button>
-            <Button variant="danger" onClick={() => setDialog("cancel")}>
-              <X size={16} aria-hidden />
-              Cancel game
-            </Button>
-          </>
-        )}
-        {cancelled && <Badge tone="neutral">Cancelled</Badge>}
-        {restorable && (
-          <Button variant="primary" onClick={() => setDialog("restore")}>
-            Restore game
-          </Button>
-        )}
+          )}
+        </div>
       </PageHeading>
       <div className="panel-grid">
         <Panel title="Details">
@@ -155,6 +159,11 @@ function GameView({ data }: { data: Game }) {
             <dd className={cancelled ? "struck" : undefined}>
               {dayLabel(data.starts_at, data.timeZone)},{" "}
               {clock(data.starts_at, data.timeZone)}
+              {data.previous_starts_at !== null && !cancelled && (
+                <span className="muted moved">
+                  Moved from {stamp(data.previous_starts_at, data.timeZone)}
+                </span>
+              )}
             </dd>
             {data.rink && (
               <>
@@ -259,7 +268,7 @@ function GameView({ data }: { data: Game }) {
         <ConfirmDialog
           title={`Restore ${title}?`}
           confirm="Restore game"
-          cancel="Keep cancelled"
+          cancel={postponed ? "Keep postponed" : "Keep cancelled"}
           busy={write.isPending}
           error={write.error}
           onClose={() => setDialog(undefined)}

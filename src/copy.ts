@@ -65,27 +65,21 @@ export const REMINDER_LEVELS = [
     value: "all",
     label: "All",
     emoji: "reminder",
-    description:
-      "Nudge if no answer or Maybe, game-day DM, sharpening offers, lineup changes, moves, cancellations",
+    description: "Who's in, reminders, game day, offers, changes",
   },
   {
     value: "gameday",
-    label: "Game day only",
+    label: "Game day",
     emoji: "game_day",
-    description:
-      "Game-day DM, sharpening offers, lineup changes, moves, cancellations. No nudge",
+    description: "Game day, offers, changes",
   },
   {
     value: "essentials",
-    label: "Essentials only",
+    label: "Essentials",
     emoji: "reminder_off",
-    description:
-      "Lineup changes, moves and cancellations only. No nudge, no game-day DM, no offers",
+    description: "Changes and cancellations",
   },
 ] as const;
-/** Said above the levels: what does not fit in an option description. */
-export const REMINDERS_ALSO =
-  "Answers a Captain sets for you come with All and Game day only";
 export type ReminderLevel = (typeof REMINDER_LEVELS)[number]["value"];
 
 /** The lineup shapes, one name on every surface. */

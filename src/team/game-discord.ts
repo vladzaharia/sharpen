@@ -27,8 +27,10 @@ import {
 import {
   answerRow,
   type CardGame,
+  calledOffWord,
   GAME_SQL,
   gameName,
+  lineupRowFor,
   people,
   positionsRow,
   rankRoles,
@@ -42,6 +44,7 @@ import {
   type DmGame,
   dmSubject,
   gameDayMessage,
+  lineupChangedMessage,
   movedMessage,
   nudgeMessage,
   testDmMessage,
@@ -54,7 +57,7 @@ import {
   skipGames,
   skipModal,
 } from "./my-games";
-import { cardUrl } from "./nudges";
+import { cardUrl, isToday } from "./nudges";
 import { withOffer } from "./offer-discord";
 import { answerWithOffer } from "./offer-store";
 import { personOf, readRanking } from "./positions";
@@ -177,7 +180,27 @@ function check(context: TeamContext, gameId: string, now: number): Checked {
   if (!seat?.who.rank(game.team_id))
     return { error: refuse(`Not on ${escapeMarkdown(game.team_name)}`) };
   if (game.status === "cancelled" || game.status === "postponed")
-    return { error: refuse("Game cancelled") };
+    return {
+      error: refuse(`Game ${calledOffWord(game).toLowerCase()}`, [
+        ...(seat.who.rank(game.team_id) === "captain" ||
+        seat.who.rank(game.team_id) === "alternate"
+          ? [
+              {
+                type: 1 as const,
+                components: [
+                  {
+                    type: 2 as const,
+                    style: 2 as const,
+                    label: "Manage Game",
+                    custom_id: `tm:game:${game.id}:manage`,
+                  },
+                ],
+              },
+            ]
+          : []),
+        ...refusalRows(context.dm),
+      ]),
+    };
   if (!answersOpen({ ...game, archived_at: null }, now))
     return {
       error: refuse(`${ANSWERS_CLOSED} for ${gameName(game)}`),
@@ -289,22 +312,36 @@ function record(
               cardUrl(core, guildId, game.id),
               mine,
             )
-          : kind === "gd"
-            ? gameDayMessage(
+          : kind === "lc"
+            ? lineupChangedMessage(
                 dmGame,
                 guildId,
                 cardUrl(core, guildId, game.id),
+                publishedSpot(sql, game.id, seat.personId) ?? null,
+                isToday(dmGame as never, now),
+                lineupRowFor(
+                  core,
+                  game,
+                  publishedSpot(sql, game.id, seat.personId)?.slot,
+                ),
                 mine,
-                publishedSpot(sql, game.id, seat.personId),
               )
-            : kind === "af" && mine
-              ? answeredForMessage(
+            : kind === "gd"
+              ? gameDayMessage(
                   dmGame,
                   guildId,
-                  mine.status,
-                  setter(context, game, mine.set_by, seat.personId),
+                  cardUrl(core, guildId, game.id),
+                  mine,
+                  publishedSpot(sql, game.id, seat.personId),
                 )
-              : nudgeMessage(dmGame, guildId, mine);
+              : kind === "af" && mine
+                ? answeredForMessage(
+                    dmGame,
+                    guildId,
+                    mine.status,
+                    setter(context, game, mine.set_by, seat.personId),
+                  )
+                : nudgeMessage(dmGame, guildId, mine);
       return {
         type: 7,
         data: withOffer(data, context, result?.offer ?? null, now),
@@ -467,6 +504,7 @@ function openSkip(context: TeamContext) {
       seat.who.rank,
       ids(context).skip,
       nowSeconds(),
+      seat.personId,
     ) ?? privateMessage(richMessage("No games yet", [], [positionsRow()]))
   );
 }
@@ -500,7 +538,7 @@ function submitSkip(context: TeamContext) {
   });
 }
 
-/** Test DM: clears the blocked mark and sends a DM; if Discord still refuses, the mark returns with that attempt. */
+/** Test DM: queues one DM to the person (a second press replaces it); the blocked mark clears only when Discord accepts it. */
 function testDm(context: TeamContext) {
   const { core, i, actor } = context;
   return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
@@ -508,14 +546,11 @@ function testDm(context: TeamContext) {
     if (!personOf(sql, actor.id))
       return refuse("Profile not found", refusalRows(context.dm));
     const guildId = i.guild_id ?? guildOf(context);
-    sql.exec(
-      "UPDATE dm_channels SET blocked_at = NULL WHERE user_id = ?",
-      actor.id,
-    );
     enqueueNotice(core.storage, {
-      id: `test:${i.id}:${actor.id}`,
+      id: `test:${actor.id}`,
       userId: actor.id,
       module: "team",
+      replace: true,
       message: testDmMessage(guildId),
     });
     return privateMessage(

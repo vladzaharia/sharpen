@@ -177,9 +177,13 @@ export function buildLineup(input: LineupInput): LineupResult {
   const lockedSkaters = [...lockedBySlot].filter(
     ([slot, personId]) => personId !== null && slotPosition(slot) !== "G",
   ).length;
+  // A locked slot left open (its player went Out) still counts toward the shape, so the spares fill its line.
+  const lockedOpen = [...lockedBySlot].filter(
+    ([slot, personId]) => personId === null && slotPosition(slot) !== "G",
+  ).length;
 
   // Shape.
-  const total = skaters.length + lockedSkaters;
+  const total = skaters.length + lockedSkaters + lockedOpen;
   const pairs = clamp(Math.round(total / 5), 1, template.pairs);
   const forwards = total - 2 * pairs;
   const lines = clamp(Math.floor(forwards / 3), 1, template.lines);

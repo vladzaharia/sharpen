@@ -2140,7 +2140,8 @@ export class Workshop extends DurableObject<Env> {
               notice.user_id,
             )
             .toArray()[0];
-          if (row?.blocked_at) {
+          // A test DM tries a blocked person on purpose: its delivery is what proves the block is gone.
+          if (row?.blocked_at && !notice.id.startsWith("test:")) {
             undeliverable();
             continue;
           }
@@ -2179,6 +2180,12 @@ export class Workshop extends DurableObject<Env> {
           this.env.DISCORD_BOT_TOKEN,
         );
         drop();
+        // Discord accepted a DM: the person can be reached, whatever was marked before.
+        if (notice.team)
+          sql.exec(
+            "UPDATE dm_channels SET blocked_at = NULL WHERE user_id = ? AND blocked_at IS NOT NULL",
+            notice.user_id,
+          );
         if (offer)
           offerDelivered(this.ctx.storage, notice.id, Date.now(), sent);
         if (carried) {
@@ -4019,7 +4026,9 @@ export class Workshop extends DurableObject<Env> {
     guildId: string,
   ): object | undefined {
     const match = DM_ID.exec(i.data?.custom_id ?? "");
-    const action = match?.[3] ?? "";
+    // Go Back on the confirmation reopens the form, as Reserve does; it has its own action so its emoji is its own.
+    const action =
+      match?.[3] === "revise-hollow" ? "reserve" : (match?.[3] ?? "");
     if (
       !["reserve", "reserve-submit", "reserve-confirm", "cancel"].includes(
         action,
@@ -4099,7 +4108,6 @@ export class Workshop extends DurableObject<Env> {
         .toArray().length
     )
       return offerEnded(sql, sessionId, actor.id, true);
-    const here = `tm:dm:${guildId}:${sessionId}`;
     // Only a press on the offer message itself says where the offer is; a confirmation or Go Back is another message.
     const onOffer = hasOffer(i.message?.components ?? [], sessionId);
     if (onOffer && i.message?.id && i.channel_id)
@@ -4218,7 +4226,7 @@ export class Workshop extends DurableObject<Env> {
                     type: 2,
                     style: 2,
                     label: "Go Back",
-                    custom_id: `${here}:reserve`,
+                    custom_id: `${here}:revise-hollow`,
                   },
                 ],
               },

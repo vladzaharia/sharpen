@@ -2733,6 +2733,21 @@
       flex: 1 1 0;
     }
   }
+  @media (max-width: 480px) {
+    .page-heading:has(.game-actions) > .actions {
+      display: contents;
+    }
+    .page-heading:has(.game-actions) > h1 {
+      flex: 1 1 0;
+    }
+    .game-actions {
+      flex: 1 1 100%;
+    }
+    .game-actions > * {
+      flex: 1 1 0;
+      justify-content: center;
+    }
+  }
 }
 
 /* sessions: Overview, Sessions, schedule dialogs, event view */
@@ -3248,6 +3263,9 @@
   .league-actions .button {
     white-space: nowrap;
   }
+  .form-grid--one {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .form-grid--two {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -3270,6 +3288,17 @@
   .row--next > :first-child {
     border-left: 3px solid var(--accent);
     padding-left: 9px;
+  }
+  .game-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+  }
+  .game-actions:empty {
+    display: none;
+  }
+  .moved {
+    display: block;
   }
   .row--cancelled .game-when > span,
   .struck {

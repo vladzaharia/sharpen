@@ -899,6 +899,9 @@ describe("offer messages", () => {
     )) as unknown as { type: number };
     expect(declined.type).toBe(7);
     expect(json(declined)).toContain("Offer declined");
+    // An ended offer is neutral and keeps a way on.
+    expect(json(declined)).toContain("My Games");
+    expect(json(declined)).not.toContain("denied");
     expect((await offers())[0]?.outcome).toBe("declined");
     // A second press on the ended offer is plain words with a control.
     const again = await workshop().handleDm(dmPress(s, player, "no-thanks"));

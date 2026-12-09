@@ -521,8 +521,8 @@ describe("the card", () => {
     expect(body).toContain("Blue Team vs Wolves");
     expect(body).toContain("In 1");
     expect(body).toContain("Need ");
-    expect(body).toContain("Out 0");
-    expect(body).toContain("No reply 0");
+    expect(body).not.toContain("Out 0");
+    expect(body).not.toContain("No reply 0");
     expect(body).toContain(`tm:game:${id}:in`);
   });
 
@@ -541,6 +541,9 @@ describe("the card", () => {
     });
     expect(JSON.stringify(card)).toContain("Cancelled");
     expect(JSON.stringify(card)).not.toContain(`tm:game:${id}:in`);
+    // Only My Games: the profile control belongs to My Games alone.
+    expect(JSON.stringify(card)).toContain("My Games");
+    expect(JSON.stringify(card)).not.toContain("profile:activity");
   });
 });
 

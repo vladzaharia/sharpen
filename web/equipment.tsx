@@ -521,9 +521,9 @@ const numbers = [
 ] as const;
 
 const offerNumbers = [
-  ["offerHoldDays", "Offer hold", "days", 7, 28],
-  ["offerExtra", "Extra offers", "", 0, 3],
-  ["offerSweepHours", "Offer before session", "hours", 6, 72],
+  ["offerHoldDays", "No offer for", "days after a sharpen", 7, 28],
+  ["offerExtra", "Offers beyond free slots", "", 0, 3],
+  ["offerSweepHours", "Send offers", "hours before", 6, 72],
 ] as const;
 
 function NumberField({
@@ -780,7 +780,7 @@ function SettingsContent({ data }: { data: Dashboard }) {
           </Panel>
           {OFFERS_LIVE && data.teamModule.state !== "off" && (
             <Panel title="Offers">
-              <fieldset disabled={locked} className="form-grid">
+              <fieldset disabled={locked} className="form-grid form-grid--one">
                 {offerNumbers.map(([name, label, suffix, min, max]) => (
                   <NumberField
                     key={name}

@@ -505,7 +505,7 @@ describe("lineup draft", () => {
     const g = await game();
     await players(g, C, W, D);
     const body = await send(click(`tm:game:${g}:lineup`));
-    expect(body).toContain("open");
+    expect(body).toContain("Open");
     expect(body).not.toMatch(/"label":"Publish Lineup"[^}]*"disabled":true/);
     await publish(g);
     expect((await roster(g))?.state).toBe("published");

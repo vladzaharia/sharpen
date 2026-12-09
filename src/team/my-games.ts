@@ -170,13 +170,12 @@ export function myGamesMessage(
     const buttons: MessageRows = [
       {
         type: 1,
-        components: (["in", "maybe", "out"] as const).map((status) =>
-          button(
-            meId(where, game.id, status),
-            STATE[status][1],
-            row?.status === status ? 1 : 2,
+        // The answer is said once, in the row's text; the buttons are the other answers.
+        components: (["in", "maybe", "out"] as const)
+          .filter((status) => row?.status !== status)
+          .map((status) =>
+            button(meId(where, game.id, status), STATE[status][1]),
           ),
-        ),
       },
     ];
     for (const rowOut of messageRows(keepOrder(buttons)))
@@ -190,9 +189,7 @@ export function myGamesMessage(
           ? [button(meId(where, "-", "games"), "Skip Games")]
           : []),
         button(meId(where, "-", "ranks"), "Positions"),
-        ...(where.dm
-          ? [button(meId(where, "-", "reminders"), "Reminders")]
-          : []),
+        button(meId(where, "-", "reminders"), "Reminders"),
       ],
     },
     ...refusalRows(where.dm),
@@ -225,9 +222,18 @@ export function skipModal(
   rank: (teamId: string) => Rank | null,
   submitId: string,
   now: number,
+  personId?: string,
 ) {
   const games = upcomingGames(sql, rank, now, SKIP_GAMES);
   if (!games.length) return undefined;
+  // A game already skipped stays chosen, so the modal shows what is skipped.
+  const skipped = new Set(
+    personId
+      ? [...answersOf(sql, personId, games)]
+          .filter(([, row]) => row.status === "out" && row.source === "away")
+          .map(([id]) => id)
+      : [],
+  );
   return {
     type: 9,
     data: new ModalBuilder()
@@ -248,6 +254,7 @@ export function skipModal(
                     100,
                   ),
                 value: game.id,
+                default: skipped.has(game.id),
                 emoji: game.logo_emoji_id
                   ? {
                       id: game.logo_emoji_id,
@@ -274,7 +281,7 @@ export function skipGames(
     (id): id is string => typeof id === "string",
   );
   if (!ids.length || ids.length > SKIP_GAMES)
-    throw new InputError("Choose the games to skip.");
+    throw new InputError("Choose the games to skip");
   let skipped = 0;
   let message = "";
   for (const gameId of ids) {

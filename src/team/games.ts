@@ -556,8 +556,8 @@ export function restoreGame(
   const game = find(sql, id);
   allow(who, game.team_id);
   const edited = JSON.parse(game.edited) as string[];
-  if (game.status !== "cancelled")
-    throw new InputError("Only a cancelled game can be restored.");
+  if (!CALLED_OFF.includes(game.status))
+    throw new InputError("Only a cancelled or postponed game can be restored.");
   if (game.source === "league" && !edited.includes("status"))
     throw new InputError("The league cancelled this game.");
   // The league's status applies again from here on.
@@ -567,7 +567,7 @@ export function restoreGame(
     JSON.stringify(edited.filter((field) => field !== "status")),
     id,
   );
-  change(sql, id, now, "status", "cancelled", "scheduled", who.actorId);
+  change(sql, id, now, "status", game.status, "scheduled", who.actorId);
   onChanged(sql, id, game, now);
   return find(sql, id);
 }

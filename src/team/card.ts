@@ -1,4 +1,4 @@
-import { POSITION_NAMES, RANK_WORDS } from "../copy";
+import { counted, POSITION_NAMES, RANK_WORDS } from "../copy";
 import type { Core } from "../core/module";
 import {
   escapeMarkdown,
@@ -6,13 +6,7 @@ import {
   richMessage,
   webUrl,
 } from "../discord-layout";
-import {
-  lineEmoji,
-  numberEmoji,
-  pairEmoji,
-  positionEmoji,
-  textEmoji,
-} from "../emojis";
+import { lineEmoji, pairEmoji, positionEmoji, textEmoji } from "../emojis";
 import type { Message, MessageRows } from "../protocol";
 import {
   type AnswerRow,
@@ -194,6 +188,29 @@ export const rankRoles = (core: Core): RankRoles => {
   };
 };
 
+/** A person as the lineup and the answers name them: jersey number, name, and C or A beside a Captain or Alternate. */
+export function markPerson(core: Core, teamId: string) {
+  const sql = core.storage.sql;
+  const named = people(sql);
+  const roles = rankRoles(core);
+  return (personId: string) => {
+    const person = named.get(personId);
+    const rank = effectiveRank(sql, roles, personId, teamId);
+    return [
+      person?.number
+        ? `${person.number} ${escapeMarkdown(person.name)}`
+        : escapeMarkdown(person?.name ?? "Player"),
+      rank === "captain"
+        ? textEmoji("rank_c")
+        : rank === "alternate"
+          ? textEmoji("rank_a")
+          : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+  };
+}
+
 /** The lineup state of the people In: the suffix of the In line and the card's accent. */
 export function lineupState(
   core: Core,
@@ -205,6 +222,16 @@ export function lineupState(
   if (inIds.length < settings.min_dressed)
     return {
       text: `${textEmoji("warning")} Need ${settings.min_dressed} to play`,
+      tone: "short",
+    };
+  // A lineup that exists says its own truth: a slot nobody fills is an open spot, whatever the answers would build.
+  const openSpots =
+    readRoster(sql, game.id)?.slots.filter(
+      (slot) => slot.position !== "X" && !slot.personId,
+    ).length ?? 0;
+  if (openSpots)
+    return {
+      text: `${textEmoji("roster_short")} ${counted(openSpots, "open spot")}`,
       tone: "short",
     };
   const players: LineupPlayer[] = inIds.map((row) => {
@@ -267,13 +294,15 @@ export function lineupLines(
     groups.set(key, [...(groups.get(key) ?? []), s]);
   }
   const who = (s: Shown) => {
-    if (!s.personId) return `${textEmoji("roster_short")} open`;
     const position = slotPosition(s.slot);
+    const icon =
+      position === "X" ? "" : `${textEmoji(positionEmoji(position))} `;
+    if (!s.personId) return `${icon}Open`;
     const below =
       choices && position !== "X" && s.rankUsed && s.rankUsed > 1
         ? ` ${textEmoji(positionEmoji(position, true))} ${RANK_WORDS[s.rankUsed - 1]} choice`
         : "";
-    return `${mark(s.personId)}${below}`;
+    return `${position === "G" ? "" : icon}${mark(s.personId)}${below}`;
   };
   return [...groups].map(([key, group]) => {
     const [kind, number] = key.split(":");
@@ -291,11 +320,46 @@ export function lineupLines(
       case "spare":
         return `${textEmoji("roster_spare")} Spare · ${list}`;
       case "unplaced":
-        return `${textEmoji("answer_in")} Not placed · ${list}`;
+        return `${textEmoji("lineup_draft")} Not placed · ${list}`;
       default:
         return `${textEmoji("roster_scratch")} Not playing · ${list}`;
     }
   });
+}
+
+/** Out and No reply on one line, each only when someone is in it. */
+const tally = (out: number, silent: number) => {
+  const parts = [
+    out ? `**${textEmoji("answer_out")} Out ${out}**` : "",
+    silent ? `**${textEmoji("answer_none")} No reply ${silent}**` : "",
+  ].filter(Boolean);
+  return parts.length ? [parts.join(" · ")] : [];
+};
+
+/** The published row a player stands in (their line, pair or goalie row), formatted as on the card; null for a spare or nobody. */
+export function lineupRowFor(
+  core: Core,
+  game: Pick<CardGame, "id" | "team_id">,
+  slot: string | undefined,
+): string | null {
+  if (!slot || !["line", "pair", "goal"].includes(slotKind(slot))) return null;
+  const published = readRoster(core.storage.sql, game.id)?.publishedSlots;
+  if (!published) return null;
+  const mine = published.filter(
+    (s) =>
+      slotKind(s.slot) === slotKind(slot) &&
+      slotLine(s.slot) === slotLine(slot),
+  );
+  return (
+    lineupLines(
+      mine.map((s) => ({
+        slot: s.slot,
+        personId: s.personId,
+        rankUsed: s.rankUsed,
+      })),
+      markPerson(core, game.team_id),
+    )[0] ?? null
+  );
 }
 
 const answerButton = (
@@ -371,14 +435,18 @@ function detailLine(game: CardGame): string | null {
 export const calledOffWord = (game: Pick<CardGame, "status">) =>
   game.status === "postponed" ? "Postponed" : "Cancelled";
 
+/** The status of a called-off game: Cancelled carries its emoji, Postponed has none of its own. */
+export const calledOffStatus = (game: Pick<CardGame, "status">) =>
+  game.status === "postponed"
+    ? "Postponed"
+    : `${textEmoji("game_cancelled")} Cancelled`;
+
 /** The card of a game that was called off: no answers, only the player's own games (design 8.5). */
 export function calledOffCard(game: CardGame): Message {
   return richMessage(
     `${teamLogo(game)} ${gameName(game)}`,
-    [
-      `${textEmoji("game_cancelled")} ${calledOffWord(game)} · <t:${game.starts_at}:F>`,
-    ],
-    [myGamesRow(), profileRow()],
+    [`${calledOffStatus(game)} · <t:${game.starts_at}:F>`],
+    [myGamesRow()],
     [],
     GREY,
   );
@@ -389,25 +457,8 @@ export function cardMessage(core: Core, game: CardGame, now: number): Message {
   const sql = core.storage.sql;
   const settings = gameSettings(sql, game.team_id);
   const answers = answersFor(sql, game.id);
-  const named = people(sql);
-  const roles = rankRoles(core);
   const open = now < game.starts_at;
-  const mark = (personId: string) => {
-    const person = named.get(personId);
-    const rank = effectiveRank(sql, roles, personId, game.team_id);
-    return [
-      person?.number
-        ? `${numberEmoji(person.number)} ${escapeMarkdown(person.name)}`
-        : escapeMarkdown(person?.name ?? "Player"),
-      rank === "captain"
-        ? textEmoji("rank_c")
-        : rank === "alternate"
-          ? textEmoji("rank_a")
-          : "",
-    ]
-      .filter(Boolean)
-      .join(" ");
-  };
+  const mark = markPerson(core, game.team_id);
   const entry = (row: AnswerRow) => {
     return [
       mark(row.person_id),
@@ -444,7 +495,7 @@ export function cardMessage(core: Core, game: CardGame, now: number): Message {
     lines.push(
       `**${textEmoji("lineup_published")} ${roster.publishes > 1 ? "Lineup changed" : "Lineup"}**`,
       ...lineupLines(roster.publishedSlots ?? [], mark),
-      `**${textEmoji("answer_out")} Out ${counts.out}** · **${textEmoji("answer_none")} No reply ${silent}**`,
+      ...tally(counts.out, silent),
     );
   } else if (!answers.length) lines.push("No answers yet");
   else {
@@ -468,9 +519,7 @@ export function cardMessage(core: Core, game: CardGame, now: number): Message {
       lines.push(
         `**${textEmoji("answer_maybe")} Maybe ${counts.maybe}** · ${maybes.map(entry).join(" · ")}`,
       );
-    lines.push(
-      `**${textEmoji("answer_out")} Out ${counts.out}** · **${textEmoji("answer_none")} No reply ${silent}**`,
-    );
+    lines.push(...tally(counts.out, silent));
   }
   // Seams: My Games (T14b) adds rows here.
   const rows: MessageRows = open

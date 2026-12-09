@@ -7,7 +7,7 @@ import {
   answersFor,
   heldAnswersFor,
 } from "./availability";
-import { GAME_SQL, teamMemberIds } from "./card";
+import { GAME_SQL, lineupRowFor, teamMemberIds } from "./card";
 import {
   answeredForMessage,
   cancelledMessage,
@@ -544,7 +544,10 @@ const LINEUP_ID = /^game:([^:]+):lineup:(\d+):(.+)$/;
 /** Lineup changed is an essential (8.4): every level gets it. */
 const LINEUP_LEVELS: readonly string[] = ["all", "gameday", "essentials"];
 
-const isToday = (game: Game, now: number) =>
+export const isToday = (
+  game: { time_zone: string; local_date: string },
+  now: number,
+) =>
   Temporal.Instant.fromEpochMilliseconds(now * 1000)
     .toZonedDateTimeISO(game.time_zone)
     .toPlainDate()
@@ -578,6 +581,7 @@ export function queueLineupChanged(
         cardUrl(core, guildId, game.id),
         change.after,
         isToday(game, now),
+        lineupRowFor(core, game, change.after?.slot),
       ),
     });
     queued++;
@@ -607,6 +611,7 @@ function lineupReady(core: Core, match: RegExpExecArray, nowMs: number) {
         cardUrl(core, guildId, game.id),
         spot,
         isToday(game, now),
+        lineupRowFor(core, game, spot?.slot),
       ),
     ),
     noticeId,

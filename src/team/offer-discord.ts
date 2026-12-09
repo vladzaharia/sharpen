@@ -1,8 +1,9 @@
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
+import { freeSlots } from "../core/offers";
 import { DiscordError, discordRequest } from "../discord";
 import { COMPONENTS_V2, escapeMarkdown, richMessage } from "../discord-layout";
-import { privateReply } from "../discord-ui";
+import { privateMessage } from "../discord-ui";
 import { componentEmoji, hollowWords, textEmoji } from "../emojis";
 import { cancelButton } from "../model";
 import type { Message, MessageRows } from "../protocol";
@@ -20,6 +21,7 @@ import {
   sessionConfig,
 } from "./offer-store";
 
+const GREY = 0x747f8d;
 type Sql = Pick<SqlStorage, "exec">;
 type Component = { type: number; components?: unknown[] };
 
@@ -50,7 +52,7 @@ function reservedContainer(
   return richMessage(
     `${textEmoji("reserved")} Reserved${booking ? ` · slot ${booking.slot + 1}` : ""}`,
     [
-      `**${escapeMarkdown(config?.description ?? "")}** · <t:${at}:F> · <t:${at}:R>`,
+      `${config?.description ? `**${escapeMarkdown(config.description)}** · ` : ""}<t:${at}:F> · <t:${at}:R>`,
       ...(booking ? [`Hollow · ${hollowWords(booking.hollow_id)}`] : []),
     ],
     dm
@@ -100,15 +102,39 @@ function endedContainer(
 ): Component {
   if (outcome === "reserved")
     return reservedContainer(sql, sessionId, userId, dm);
-  return richMessage(
-    outcome === "declined"
-      ? "Offer declined"
-      : outcome === "full"
-        ? "Session full"
-        : "Offer ended",
-    [],
-    dm ? dmRows() : [],
-  ).components?.[0] as Component;
+  const config = sessionConfig(sql, sessionId);
+  const reason =
+    {
+      declined: "Offer declined",
+      expired: "Offer expired",
+      withdrawn: "Offer withdrawn",
+      full: "Session full",
+    }[outcome] ?? "Offer ended";
+  const open = config ? freeSlots(sql, config) > 0 : false;
+  const button = (label: string, custom_id: string, style: 1 | 2 = 2) =>
+    ({ type: 2, style, label, custom_id }) as const;
+  const rows: MessageRows = dm
+    ? [
+        {
+          type: 1,
+          components: [
+            button("My Games", `tm:dm:${config?.guildId}:-:my-games`),
+            ...(dmRows()[0]?.components ?? []),
+          ],
+        },
+      ]
+    : [
+        {
+          type: 1,
+          components: [
+            ...(open
+              ? [button("Reserve Slot", `sharpen:reserve:${sessionId}`, 1)]
+              : []),
+            button("My Games", "tm:me:-:my-games"),
+          ],
+        },
+      ];
+  return richMessage(reason, [], rows, [], GREY).components?.[0] as Component;
 }
 
 /** A message's components with the offer container gone, or swapped for the outcome when it was the only one or the outcome is a reservation. */
@@ -167,7 +193,15 @@ export function offerEnded(
             ],
           },
         ];
-  return privateReply(reserved ? "Already reserved" : "Offer ended", rows);
+  return privateMessage(
+    richMessage(
+      reserved ? "Already reserved" : "Offer ended",
+      [],
+      rows,
+      [],
+      GREY,
+    ),
+  );
 }
 
 /** No Thanks, in a server or a DM: declines the presser's own offer, once per delivery, and removes the offer from the message. */

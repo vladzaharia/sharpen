@@ -178,6 +178,19 @@ describe("My Games", () => {
     expect(reply.match(/You're on Line/g)).toHaveLength(1);
   });
 
+  it("says the answer once: its buttons are only the other answers, and Reminders is on the server too", async () => {
+    await seed();
+    const g = await game(nowSeconds() + DAY);
+    await workshop().handle(click(`tm:me:${g}:maybe`));
+    const reply = text(await workshop().handle(click("tm:me:-:my-games")));
+    expect(reply).toContain(`tm:me:${g}:in"`);
+    expect(reply).toContain(`tm:me:${g}:out"`);
+    expect(reply).not.toContain(`tm:me:${g}:maybe"`);
+    expect(reply).toContain("tm:me:-:reminders");
+    const modal = text(await workshop().handle(click("tm:me:-:reminders")));
+    expect(modal).toContain("tm:me:-:reminders-submit");
+  });
+
   it("says so when there are no games", async () => {
     await seed();
     const reply = text(await workshop().handle(click("tm:me:-:my-games")));
@@ -403,14 +416,14 @@ describe("Test DM and the profile", () => {
     expect(blocked).toContain("tm:me:-:testdm");
   });
 
-  it("Test DM clears blocked_at and queues one DM, once per interaction", async () => {
+  it("Test DM keeps the blocked mark, queues one DM per person and clears the mark only when Discord accepts it", async () => {
     await seed();
     await block();
     expect(await blockedAt()).toBe(5);
     const press = click("tm:me:-:testdm", member, "100000000000000088");
     const first = text(await workshop().handle(press));
     expect(first).toContain("Test DM sent");
-    expect(await blockedAt()).toBeNull();
+    expect(await blockedAt()).toBe(5);
     const ids = () =>
       inServer((_, sql) =>
         sql
@@ -418,12 +431,13 @@ describe("Test DM and the profile", () => {
           .toArray()
           .map((r) => r.id),
       );
-    expect(await ids()).toEqual([`test:100000000000000088:${userId}`]);
-    await block();
+    expect(await ids()).toEqual([`test:${userId}`]);
     expect(text(await workshop().handle(press))).toBe(first);
-    // The replay writes nothing: the mark it did not clear stays, and no second DM is queued.
+    await workshop().handle(
+      click("tm:me:-:testdm", member, "100000000000000089"),
+    );
+    expect(await ids()).toEqual([`test:${userId}`]);
     expect(await blockedAt()).toBe(5);
-    expect(await ids()).toHaveLength(1);
   });
 
   it("a DM My Games press answers with its own message and leaves the nudge alone", async () => {

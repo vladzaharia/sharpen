@@ -10,12 +10,13 @@ import type { Core, Post, PostKind } from "../core/module";
 import { DiscordError, discordRequest } from "../discord";
 import { escapeMarkdown, richMessage, webUrl } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
-import { numberEmoji, textEmoji } from "../emojis";
+import { textEmoji } from "../emojis";
+import { InputError } from "../errors";
 import type { AllowedMentions, Message, MessageRows } from "../protocol";
 import { DEFAULT_TIMEZONE } from "../zones";
 import {
   type CardGame,
-  calledOffWord,
+  calledOffStatus,
   GAME_SQL,
   people,
   rankRoles,
@@ -25,7 +26,7 @@ import {
 import type { TeamHandler } from "./discord";
 import { refusalRows } from "./dm";
 import { standing } from "./game-discord";
-import { CALLED_OFF } from "./games";
+import { CALLED_OFF, retryGamePost } from "./games";
 import { header, MANAGE_HANDLERS } from "./manage-discord";
 import { cardPostId, quietTimes } from "./posts";
 import { effectiveRank } from "./ranks";
@@ -301,38 +302,77 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
   const game = gameOf(core, alert.game_id);
   const resolved = alert.resolved_at !== null;
   const lines = [...detail.lines];
+  const claimant = alert.claimed_by
+    ? (people(core.storage.sql).get(alert.claimed_by)?.name ?? "A Captain")
+    : null;
   if (alert.claimed_by && !resolved) {
     const ca = currentCa(core, alert.team_id).find(
       (c) => c.personId === alert.claimed_by,
     );
-    const name =
-      people(core.storage.sql).get(alert.claimed_by)?.name ?? "A Captain";
     lines.push(
-      `${ca ? `${rankEmoji(ca.rank)} ` : ""}${escapeMarkdown(name)} is on it · <t:${alert.claimed_at}:t>`,
+      `${ca ? `${rankEmoji(ca.rank)} ` : ""}${escapeMarkdown(claimant ?? "A Captain")} is on it · <t:${alert.claimed_at}:t>`,
     );
   }
-  if (resolved) lines.push(`Resolved · <t:${alert.resolved_at}:t>`);
-  const title = `${textEmoji(resolved ? "complete" : "warning")} ${detail.title}`;
+  if (resolved)
+    lines.push(
+      `${claimant ? `Resolved by ${escapeMarkdown(claimant)}` : "Resolved"} · <t:${alert.resolved_at}:R>`,
+    );
+  // A title that already carries its status emoji (Moved, Cancelled) gets no second one; a resolved alert has none.
+  const title =
+    resolved || detail.title.startsWith("<")
+      ? detail.title
+      : `${textEmoji("warning")} ${detail.title}`;
+  const ref = alertRef(alert.id);
   const buttons: MessageRows[number]["components"] =
-    game && GAME_KINDS.includes(alert.kind) && !dm
+    alert.kind === "cant-post" && game && !resolved
       ? [
           {
             type: 2,
             style: 2,
-            label: "Manage Game",
-            custom_id: `tm:alert:${alertRef(alert.id)}:manage`,
+            label: "Retry",
+            custom_id: `tm:alert:${ref}:retry`,
           },
-        ]
-      : [
           {
             type: 2,
             style: 5,
-            label: game && dm ? "Open Game" : "Open Dashboard",
-            url: webUrl(
-              game && dm ? `/games/${game.id}` : `/teams/${alert.team_id}`,
-            ),
+            label: "Open Sharpen",
+            url: webUrl(`/games/${game.id}`),
           },
-        ];
+        ]
+      : game && GAME_KINDS.includes(alert.kind) && !dm
+        ? [
+            {
+              type: 2,
+              style: 2,
+              label: "Manage Game",
+              custom_id: `tm:alert:${ref}:manage`,
+            },
+          ]
+        : game && GAME_KINDS.includes(alert.kind) && dm
+          ? [
+              {
+                type: 2,
+                style: 2,
+                label: "I'm On It",
+                custom_id: `tm:alert:${ref}:manage`,
+              },
+              {
+                type: 2,
+                style: 5,
+                label: "Open Game",
+                url: webUrl(`/games/${game.id}`),
+              },
+            ]
+          : [
+              {
+                type: 2,
+                style: 5,
+                label: game && dm ? "Open Game" : "Open Dashboard",
+                url: webUrl(
+                  game && dm ? `/games/${game.id}` : `/teams/${alert.team_id}`,
+                ),
+              },
+            ];
   const message = richMessage(
     title,
     lines,
@@ -340,7 +380,7 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
     [],
     resolved ? GREY : AMBER,
   );
-  if (!alert.mention || dm) return message;
+  if (!alert.mention || dm || resolved) return message;
   const users = currentCa(core, alert.team_id).map((c) => `<@${c.discordId}>`);
   if (!users.length) return message;
   return {
@@ -379,14 +419,22 @@ const alertPost: PostKind = {
 };
 
 /** The status card of a game: the Manage Game header, edited in place as answers and the lineup change. */
+const movedLine = (game: CardGame) => {
+  const { previous_starts_at: was, moved_at: at } = game as CardGame & {
+    previous_starts_at?: number | null;
+    moved_at?: number | null;
+  };
+  return game.status === "scheduled" && was && at
+    ? `${textEmoji("game_moved")} Moved from <t:${was}:f>`
+    : "";
+};
 function statusMessage(core: Core, gameId: string, dm = false): Message | null {
   const game = gameOf(core, gameId);
   if (!game) return null;
   const { title, status } = header(core, game, game.status === "scheduled");
   const lines = [
-    game.status !== "scheduled"
-      ? `${textEmoji("game_cancelled")} ${calledOffWord(game)}`
-      : status,
+    game.status !== "scheduled" ? calledOffStatus(game) : status,
+    movedLine(game),
   ].filter(Boolean);
   return richMessage(
     title,
@@ -423,7 +471,7 @@ const statusPost: PostKind = {
     const game = gameOf(core, statusGame(post));
     if (!game) return "gone";
     const { title, status } = header(core, game, game.status === "scheduled");
-    return fnv(`${title}|${status}|${game.status}`);
+    return fnv(`${title}|${status}|${game.status}|${movedLine(game)}`);
   },
   edges(core, post) {
     const game = gameOf(core, statusGame(post));
@@ -487,7 +535,7 @@ export function detectAlerts(core: Core, now: number) {
           mention: true,
           title: `Goalie out · ${vs}`,
           lines: [
-            `${textEmoji("goalie_start")} ${goalie.number ? `${numberEmoji(goalie.number)} ` : ""}${escapeMarkdown(goalie.name)} dropped out · <t:${goalie.at}:t>`,
+            `${textEmoji("goalie_start")} ${goalie.number ? `${goalie.number} ` : ""}${escapeMarkdown(goalie.name)} dropped out · <t:${goalie.at}:t>`,
           ],
         });
       }
@@ -524,7 +572,7 @@ export function detectAlerts(core: Core, now: number) {
         lines: [
           `Now <t:${game.starts_at}:F>`,
           ...(game.previous_starts_at
-            ? [`Moved from <t:${game.previous_starts_at}:f>`]
+            ? [`Was <t:${game.previous_starts_at}:f>`]
             : []),
         ],
       }).id;
@@ -545,7 +593,7 @@ export function detectAlerts(core: Core, now: number) {
         ...base,
         kind: "cancelled",
         mention: true,
-        title: `${textEmoji("game_cancelled")} ${calledOffWord(game)} · ${vs}`,
+        title: `${calledOffStatus(game)} · ${vs}`,
         lines: [`Was <t:${game.starts_at}:f>`],
       });
     }
@@ -567,10 +615,10 @@ export function detectAlerts(core: Core, now: number) {
         ...base,
         kind: "cant-post",
         mention: true,
-        title: channel
-          ? `Can't post in <#${channel}>`
-          : "Can't post in the team channel",
-        lines: [],
+        title: `Could not post · ${vs}`,
+        lines: [
+          `The Who's in card could not be posted in ${channel ? `<#${channel}>` : "the team channel"}`,
+        ],
       });
     }
   }
@@ -1089,9 +1137,47 @@ function sendDms(
   core.storage.kv.put(dmKey(subject), [...sent].sort());
 }
 
+/** An urgent alert held for quiet hours goes out as soon as its game comes within 12 h (design 8.4): the hold is judged again every tick. */
+function releaseHeld(core: Core, now: number) {
+  const sql = core.storage.sql;
+  const held = sql
+    .exec<{ id: string }>(
+      "SELECT id FROM posts WHERE module = 'team' AND kind = ? AND active = 1 AND message_id IS NULL AND publish_at > ?",
+      ALERT_POST,
+      now * 1000,
+    )
+    .toArray();
+  for (const post of held) {
+    const alertId = post.id.slice("ca:".length);
+    const alert = findAlert(core, alertId);
+    const game = alert && gameOf(core, alert.game_id);
+    if (
+      !alert ||
+      alert.resolved_at ||
+      !alert.mention ||
+      !URGENT.includes(alert.kind) ||
+      !game ||
+      game.starts_at - now > 12 * HOUR
+    )
+      continue;
+    sql.exec(
+      "UPDATE posts SET publish_at = ?, next_attempt = 0 WHERE id = ?",
+      now * 1000,
+      post.id,
+    );
+    sql.exec(
+      "UPDATE notices SET next_attempt = ? WHERE id LIKE ? AND next_attempt > ?",
+      now * 1000,
+      `ca:${alertId}:%`,
+      now * 1000,
+    );
+  }
+}
+
 /** Sends what is pending: posts in the Captains thread, DMs where the thread cannot be used. */
 export async function dispatchAlerts(core: Core, now: number) {
   detectAlerts(core, now);
+  releaseHeld(core, now);
   for (const [teamId, work] of pending(core, now)) {
     const team = confirmedTeam(core, teamId);
     if (!team) {
@@ -1260,6 +1346,51 @@ const findByRef = (core: Core, ref: string) =>
     .exec<AlertRow>("SELECT * FROM ca_alerts ORDER BY created_at DESC, id DESC")
     .toArray()
     .find((row) => alertRef(row.id) === ref);
+
+/** Retry on a Could not post alert (`tm:alert:<ref>:retry`): the failed card is queued again; only the team's Captain or Alternate. */
+export const alertRetry: TeamHandler = (context) => {
+  const { core, i, actor, target } = context;
+  const sql = core.storage.sql;
+  return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
+    const alert = findByRef(core, target.subject);
+    if (!alert?.game_id)
+      return privateReply("Alert not found", refusalRows(context.dm));
+    const seat = standing(context, actor);
+    const rank = seat
+      ? effectiveRank(
+          sql,
+          rankRoles(core),
+          seat.personId,
+          alert.team_id,
+          actor.roles,
+        )
+      : null;
+    if (!seat || (rank !== "captain" && rank !== "alternate"))
+      return privateReply(CA_ONLY, refusalRows(context.dm));
+    try {
+      retryGamePost(
+        sql,
+        { access: context.access, rank: seat.who.rank, actorId: actor.id },
+        Math.floor(Date.now() / 1000),
+        alert.game_id,
+        "card",
+      );
+    } catch (error) {
+      if (error instanceof InputError)
+        return privateReply(error.message, refusalRows(context.dm));
+      throw error;
+    }
+    return privateMessage(
+      richMessage(
+        `${textEmoji("sync")} Posting the Who's in card again`,
+        [],
+        [],
+        [],
+        GREY,
+      ),
+    );
+  });
+};
 
 /**
  * Manage Game on an alert (`tm:alert:<ref>:manage`). The first Captain or Alternate to press it

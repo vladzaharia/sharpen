@@ -1085,6 +1085,36 @@ describe("quiet hours", () => {
     // Not on the urgent list: deferred even for a game within 12 hours.
     expect(by[`ca:late-in:${soon}:1`]).toBe(quietEnd);
   });
+
+  it("judges a held alert again: it goes out once its game comes within 12 hours", async () => {
+    vi.setSystemTime(new Date("2030-01-02T07:30:00Z"));
+    await seed();
+    const later = await game(nowSeconds() + 20 * HOUR);
+    await inServer((core) =>
+      raiseAlert(core, {
+        kind: "late-out",
+        teamId: "t1",
+        gameId: later,
+        mention: true,
+        title: "late-out",
+        lines: [],
+        now: nowSeconds(),
+      }),
+    );
+    discord();
+    await dispatch();
+    const quietEnd = Date.parse("2030-01-02T16:00:00Z");
+    const held = () =>
+      caPosts().then(
+        (posts) =>
+          posts.find((p) => p.id.startsWith("ca:late-out"))?.publish_at,
+      );
+    expect(await held()).toBe(quietEnd);
+    // Inside quiet hours, but the game is now 12 h away: the hold ends.
+    vi.setSystemTime(new Date("2030-01-02T15:45:00Z"));
+    await dispatch();
+    expect(await held()).toBe(nowSeconds() * 1000);
+  });
 });
 
 describe("the status card", () => {

@@ -23,6 +23,7 @@ import {
 import { useWrite } from "../use-write";
 import { scopedSearch, useWorkspace } from "../workspace";
 import {
+  calledOffWord,
   clock,
   dayLabel,
   foldChoices,
@@ -225,7 +226,7 @@ function Games({ data }: { data: View }) {
                   key: game.id,
                   className: [
                     game.id === nextId ? "row--next" : "",
-                    game.status === "cancelled" ? "row--cancelled" : "",
+                    calledOffWord(game.status) ? "row--cancelled" : "",
                   ]
                     .filter(Boolean)
                     .join(" "),
@@ -256,7 +257,7 @@ function Games({ data }: { data: View }) {
                       }
                     />,
                     game.rink,
-                    game.status !== "cancelled" && game.problem ? (
+                    !calledOffWord(game.status) && game.problem ? (
                       <Badge key="posts" tone={PROBLEMS[game.problem].tone}>
                         {PROBLEMS[game.problem].label}
                       </Badge>
@@ -326,8 +327,8 @@ export function Opponent({
 }
 
 function Outcome({ game }: { game: Game }) {
-  if (game.status === "cancelled")
-    return <Badge tone="neutral">Cancelled</Badge>;
+  const calledOff = calledOffWord(game.status);
+  if (calledOff) return <Badge tone="neutral">{calledOff}</Badge>;
   if (game.goals_for === null || game.goals_against === null) return null;
   return (
     <span className="result">

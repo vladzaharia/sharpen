@@ -277,6 +277,8 @@ const gameRow = (id, offsetDays, extra = {}) => {
     source: "league",
     edited: [],
     problem: null,
+    previous_starts_at: null,
+    moved_at: null,
     ...extra,
   };
 };
@@ -313,6 +315,19 @@ const gamesFixture = [
     source: "manual",
     problem: "channel",
     rink: "",
+  }),
+  gameRow("g-postponed", 20, {
+    status: "postponed",
+    source: "manual",
+    opponent: "Wolves",
+    opponent_team_id: null,
+  }),
+  gameRow("g-moved", 25, {
+    source: "manual",
+    opponent: "Sharks",
+    opponent_team_id: null,
+    previous_starts_at: gameDay(24, "19:00").starts,
+    moved_at: gameDay(-1).starts,
   }),
   gameRow("g-cancelled", 40, {
     status: "cancelled",
@@ -1492,6 +1507,7 @@ try {
       true,
     );
     assert.equal(await page.locator(".row--next").count(), 1);
+    assert.equal(await page.getByText("Postponed", { exact: true }).count(), 1);
     assert.equal(await page.getByText("Failed", { exact: true }).count(), 1);
     assert.equal(await page.getByText("Held", { exact: true }).count(), 1);
     assert.equal(
@@ -1611,6 +1627,29 @@ try {
     await restoring.getByRole("button", { name: "Restore game" }).click();
     await restoring.waitFor({ state: "hidden" });
     assert.equal(writes.at(-1).action, "game-restore");
+    // A postponed game is restored, never cancelled or edited.
+    await page.goto(`${origin}/games/g-postponed?guild=${guildId}`);
+    await page.getByText("Postponed", { exact: true }).waitFor();
+    for (const name of ["Cancel game", "Edit"])
+      assert.equal(
+        await page.getByRole("button", { name, exact: true }).count(),
+        0,
+      );
+    await screenshot("game-postponed");
+    await page
+      .getByRole("button", { name: "Restore game", exact: true })
+      .click();
+    const unpostponing = page.getByRole("dialog", {
+      name: "Restore Ice Owls vs Wolves?",
+    });
+    await unpostponing.waitFor();
+    await unpostponing.getByRole("button", { name: "Keep postponed" }).click();
+    await unpostponing.waitFor({ state: "hidden" });
+    // A moved game says where it was.
+    await page.goto(`${origin}/games/g-moved?guild=${guildId}`);
+    await page.getByText(/^Moved from \w{3} \w{3} \d+, 7:00\sPM$/).waitFor();
+    assert.equal(await page.getByText("Postponed").count(), 0);
+    await screenshot("game-moved");
     await page.goto(`${origin}/games/g-channel?guild=${guildId}`);
     await page
       .getByRole("heading", { name: "Ice Owls practice", exact: true })

@@ -60,10 +60,10 @@ export const offerGameMessage = (
     cardLink(cardUrl),
   );
 
-/** Which DM a press came from: a nudge, the game-day DM (`gd:`), the Answered for you DM (`af:`), the Moved DM of a same-day change (`mv:`) or of a date change that asks again (`mr:`); the id of the game follows. */
-export const DM_KINDS = ["gd", "af", "mv", "mr", "mg"] as const;
+/** Which DM a press came from: a nudge, the game-day DM (`gd:`), the Answered for you DM (`af:`), the Moved DM of a same-day change (`mv:`) or of a date change that asks again (`mr:`), Lineup changed (`lc:`); the id of the game follows. */
+export const DM_KINDS = ["gd", "af", "mv", "mr", "mg", "lc"] as const;
 export const dmSubject = (subject: string) => {
-  const [, kind, id] = /^(gd|af|mv|mr|mg):(.+)$/.exec(subject) ?? [];
+  const [, kind, id] = /^(gd|af|mv|mr|mg|lc):(.+)$/.exec(subject) ?? [];
   return {
     kind: kind as (typeof DM_KINDS)[number] | undefined,
     id: id ?? subject,
@@ -321,6 +321,13 @@ export function answeredForMessage(
           button("note", "Note"),
         ],
       },
+      {
+        type: 1,
+        components: [
+          myGamesButton(guildId),
+          ...remindersButton(guildId).components,
+        ],
+      },
     ]),
   );
 }
@@ -356,11 +363,9 @@ export function movedMessage(
 ): Message {
   const kind = reask ? "mr" : "mv";
   const answered = reask && mine !== null && !mine.reconfirm;
-  const lines = [
-    `${textEmoji("game_moved")} Moved · now <t:${game.starts_at}:F>`,
-  ];
+  const lines = [`${textEmoji("game_moved")} Moved to <t:${game.starts_at}:F>`];
   if (game.previous_starts_at !== null)
-    lines.push(`Moved from <t:${game.previous_starts_at}:f>`);
+    lines.push(`Was <t:${game.previous_starts_at}:f>`);
   if (answered && mine) {
     const [emoji, state] = STATES[mine.status];
     lines.push(`${textEmoji(emoji)} ${state}`);
@@ -391,8 +396,9 @@ export function movedMessage(
 }
 
 /**
- * Lineup changed (design 8.7): an update moved, added or removed the player. Today's game shows its time;
- * a later one its date. Can't Make It answers Out from here, and the card is one tap away.
+ * Lineup changed (design 8.7): an update moved, added or removed the player. It shows the player's spot and their
+ * line or pair as it stands (`row`). Today's game shows its time; a later one its date. Can't Make It answers Out
+ * from here and the DM stays Lineup changed: it keeps its facts and shows the answer (`mine`).
  */
 export function lineupChangedMessage(
   game: DmGame,
@@ -400,27 +406,35 @@ export function lineupChangedMessage(
   cardUrl: string | undefined,
   spot: Spot,
   today: boolean,
+  row: string | null = null,
+  mine: Pick<AnswerRow, "status"> | null = null,
 ): Message {
+  const out = mine?.status === "out";
+  const id = (action: string) => dmId(guildId, withKind("lc", game.id), action);
   return richMessage(
     `${textEmoji("lineup_published")} Lineup changed`,
     [
       `${teamLogo(game)} ${gameName(game)}`,
       spotLine(spot, true),
+      ...(row ? [row] : []),
       today
         ? `${textEmoji("game_day")} Today <t:${game.starts_at}:t>`
         : `${textEmoji("game")} <t:${game.starts_at}:f>`,
+      ...(out ? [`${textEmoji("answer_out")} You're out`] : []),
     ],
     keepOrder([
       {
         type: 1,
         components: [
-          {
-            type: 2,
-            style: 2,
-            label: "Can't Make It",
-            custom_id: dmId(guildId, withKind("gd", game.id), "out"),
-          },
-          ...cardLink(cardUrl).flatMap((row) => row.components),
+          out
+            ? { type: 2, style: 2, label: "In", custom_id: id("in") }
+            : {
+                type: 2,
+                style: 2,
+                label: "Can't Make It",
+                custom_id: id("out"),
+              },
+          ...cardLink(cardUrl).flatMap((link) => link.components),
         ],
       } as MessageRows[number],
     ]),
