@@ -99,6 +99,11 @@ import {
   validateSettings,
 } from "./settings";
 
+// Discord rejects these for good, so retrying only burns the invalid-request budget.
+const PERMANENT = [400, 403, 404];
+// A completed session's final post is published once and never needs another pass.
+const LIVE_POSTS =
+  "(COALESCE(published_phase, '') <> 'complete' OR revision IS NOT published_revision OR pin = 1)";
 type Post = {
   id: string;
   kind: string;
@@ -130,13 +135,6 @@ type PendingReply = {
   expires_at: number;
   next_attempt: number;
   attempts: number;
-};
-type Event = {
-  kind: string;
-  session_id: string;
-  user_id: string;
-  hollow_id: string;
-  created_at: number;
 };
 type RequestRow = {
   user_id: string;
@@ -1383,8 +1381,20 @@ export class Workshop extends DurableObject<Env> {
       avatar: member.user.avatar,
       permissions: member.permissions ?? "0",
     };
+    // A slow pool must not cost the 3 s acknowledgement; the alarm retries the sync.
+    const sync = this.syncEquipment(interaction.guild_id);
+    sync.catch(() => {});
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      await this.syncEquipment(interaction.guild_id);
+      await Promise.race([
+        sync,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error("equipment sync timed out")),
+            1500,
+          );
+        }),
+      ]);
     } catch (error) {
       console.error(
         JSON.stringify({
@@ -1392,6 +1402,10 @@ export class Workshop extends DurableObject<Env> {
           error: error instanceof Error ? error.message : "unknown",
         }),
       );
+      this.ctx.storage.kv.put("equipment-retry", Date.now() + 5000);
+      await this.schedule();
+    } finally {
+      clearTimeout(timer);
     }
     let response: object;
     try {
@@ -1933,7 +1947,7 @@ export class Workshop extends DurableObject<Env> {
                     modalValue(i, "lowRingPercent")?.value,
                   ),
                 };
-      const settings = validateSettings({ ...current, ...patch });
+      const settings = validateSettings({ ...current, ...patch }, i.guild_id);
       this.saveSettings(settings);
       return this.queue(i, settingsMessage(settings));
     }
@@ -2248,7 +2262,7 @@ export class Workshop extends DurableObject<Env> {
         settings.operatorRoleId = String(options.get("operator_role"));
       if (options.get("everyone_can_create") === true)
         settings.organizerRoleId = "";
-      this.saveSettings(validateSettings(settings));
+      this.saveSettings(validateSettings(settings, i.guild_id));
       return this.queue(i, settingsMessage(settings));
     }
     if (i.type === 2 && name === "hollows") {
@@ -3226,7 +3240,7 @@ export class Workshop extends DurableObject<Env> {
         attempts: number;
         active: number;
       }>(
-        "SELECT sessions.config, posts.message_id, posts.attempts, posts.active FROM sessions LEFT JOIN posts ON posts.id = sessions.id ORDER BY json_extract(config, '$.startsAt') DESC LIMIT 400",
+        "SELECT sessions.config, posts.message_id, posts.attempts, posts.active FROM sessions LEFT JOIN posts ON posts.id = sessions.id ORDER BY json_extract(config, '$.startsAt') DESC LIMIT 100",
       )
       .toArray()
       .map((row) => {
@@ -3254,11 +3268,18 @@ export class Workshop extends DurableObject<Env> {
             .toArray(),
         };
       });
-    const events = this.ctx.storage.sql
-      .exec<Event>(
-        "SELECT kind, session_id, user_id, hollow_id, created_at FROM events",
+    const eventCounts = this.ctx.storage.sql
+      .exec<{ kind: string; hollow_id: string | null; n: number }>(
+        "SELECT kind, hollow_id, COUNT(*) AS n FROM events GROUP BY kind, hollow_id",
       )
       .toArray();
+    const eventTotal = (kind: string, hollow?: string) =>
+      eventCounts
+        .filter(
+          (e) =>
+            e.kind === kind && (hollow === undefined || e.hollow_id === hollow),
+        )
+        .reduce((sum, e) => sum + e.n, 0);
     const people = this.ctx.storage.sql
       .exec<{
         id: string;
@@ -3267,7 +3288,7 @@ export class Workshop extends DurableObject<Env> {
         cancellations: number;
         completed: number;
       }>(
-        "SELECT members.id, members.name, SUM(CASE WHEN events.kind = 'reserved' THEN 1 ELSE 0 END) AS reservations, SUM(CASE WHEN events.kind = 'cancelled' THEN 1 ELSE 0 END) AS cancellations, SUM(CASE WHEN events.kind = 'completed' THEN 1 ELSE 0 END) AS completed FROM members JOIN events ON events.user_id = members.id GROUP BY members.id ORDER BY completed DESC, reservations DESC",
+        "SELECT members.id, members.name, SUM(CASE WHEN events.kind = 'reserved' THEN 1 ELSE 0 END) AS reservations, SUM(CASE WHEN events.kind = 'cancelled' THEN 1 ELSE 0 END) AS cancellations, SUM(CASE WHEN events.kind = 'completed' THEN 1 ELSE 0 END) AS completed FROM members JOIN events ON events.user_id = members.id GROUP BY members.id ORDER BY completed DESC, reservations DESC LIMIT 200",
       )
       .toArray();
     return {
@@ -3289,12 +3310,8 @@ export class Workshop extends DurableObject<Env> {
         common: commonHollowIds(this.stock()).includes(h.id),
         image: hollowImage(h.id),
         ...this.stock().find((s) => s.id === h.id),
-        reserved: events.filter(
-          (e) => e.kind === "reserved" && e.hollow_id === h.id,
-        ).length,
-        completed: events.filter(
-          (e) => e.kind === "completed" && e.hollow_id === h.id,
-        ).length,
+        reserved: eventTotal("reserved", h.id),
+        completed: eventTotal("completed", h.id),
       })),
       sessions,
       requests: this.requestRows(),
@@ -3303,9 +3320,9 @@ export class Workshop extends DurableObject<Env> {
         .toArray(),
       people,
       stats: {
-        reservations: events.filter((e) => e.kind === "reserved").length,
-        cancellations: events.filter((e) => e.kind === "cancelled").length,
-        completed: events.filter((e) => e.kind === "completed").length,
+        reservations: eventTotal("reserved"),
+        cancellations: eventTotal("cancelled"),
+        completed: eventTotal("completed"),
         ringUses: this.ctx.storage.sql
           .exec<{ total: number }>(
             "SELECT COALESCE(SUM(uses),0) AS total FROM usage_log",
@@ -3450,10 +3467,13 @@ export class Workshop extends DurableObject<Env> {
       )
         throw new InputError("Invalid settings.");
       this.saveSettings(
-        validateSettings({
-          ...settings,
-          ...(payload.settings as object),
-        }),
+        validateSettings(
+          {
+            ...settings,
+            ...(payload.settings as object),
+          },
+          guildId,
+        ),
       );
     } else if (payload.action === "inventory") this.setInventory(payload.ids);
     else if (payload.action === "usage")
@@ -3699,6 +3719,7 @@ export class Workshop extends DurableObject<Env> {
         Date.now(),
       )
       .toArray()) {
+      if (this.discordHold() > Date.now()) break;
       try {
         let message = JSON.parse(reply.response);
         if (message.equipmentControl) {
@@ -3744,16 +3765,33 @@ export class Workshop extends DurableObject<Env> {
           reply.id,
         );
       } catch (error) {
-        this.ctx.storage.sql.exec(
-          "UPDATE replies SET next_attempt = ?, attempts = attempts + 1 WHERE id = ?",
-          Date.now() + this.retry(error, reply.attempts),
-          reply.id,
-        );
+        if (error instanceof DiscordError && PERMANENT.includes(error.status)) {
+          // Retrying a rejected payload cannot succeed; tell the user instead of leaving "thinking…".
+          this.ctx.storage.sql.exec(
+            "UPDATE replies SET token = NULL WHERE id = ?",
+            reply.id,
+          );
+          console.error(
+            JSON.stringify({ event: "reply_rejected", status: error.status }),
+          );
+          if (error.status === 400)
+            await discordRequest(
+              "PATCH",
+              `/webhooks/${reply.application_id}/${reply.token}/messages/@original`,
+              privateReply("Couldn’t complete that request. Please try again.")
+                .data,
+            ).catch(() => {});
+        } else
+          this.ctx.storage.sql.exec(
+            "UPDATE replies SET next_attempt = ?, attempts = attempts + 1 WHERE id = ?",
+            Date.now() + this.retry(error, reply.attempts),
+            reply.id,
+          );
       }
     }
     for (const post of this.ctx.storage.sql
       .exec<Post>(
-        "SELECT * FROM posts WHERE active = 1 AND publish_at <= ? AND next_attempt <= ?",
+        `SELECT * FROM posts WHERE active = 1 AND publish_at <= ? AND next_attempt <= ? AND ${LIVE_POSTS}`,
         Date.now(),
         Date.now(),
       )
@@ -3764,8 +3802,10 @@ export class Workshop extends DurableObject<Env> {
           post.published_phase !== this.postPhase(post) ||
           post.pin === 1,
       )
-      .slice(0, 30))
+      .slice(0, 30)) {
+      if (this.discordHold() > Date.now()) break;
       await this.publish(post);
+    }
     this.ctx.storage.transactionSync(() => this.fulfilRequests());
     await this.deliverNotices();
     await this.schedule();
@@ -3876,14 +3916,27 @@ export class Workshop extends DurableObject<Env> {
         }
       }
     } catch (error) {
-      if (error instanceof DiscordError && [403, 404].includes(error.status)) {
+      if (error instanceof DiscordError && PERMANENT.includes(error.status)) {
         this.ctx.storage.sql.exec(
-          "UPDATE posts SET active = 0 WHERE id = ?",
+          "UPDATE posts SET active = 0, original = NULL WHERE id = ?",
           post.id,
         );
         console.error(
           JSON.stringify({ event: "post_unavailable", status: error.status }),
         );
+        if (!post.message_id && post.original && post.expires_at > Date.now()) {
+          const original = JSON.parse(post.original) as {
+            applicationId: string;
+            token: string;
+          };
+          await discordRequest(
+            "PATCH",
+            `/webhooks/${original.applicationId}/${original.token}/messages/@original`,
+            privateReply(
+              "Couldn’t post in that channel. Check the bot’s permissions there.",
+            ).data,
+          ).catch(() => {});
+        }
       } else {
         this.ctx.storage.sql.exec(
           "UPDATE posts SET next_attempt = ?, attempts = attempts + 1 WHERE id = ?",
@@ -3893,7 +3946,12 @@ export class Workshop extends DurableObject<Env> {
       }
     }
   }
+  private discordHold(): number {
+    return this.ctx.storage.kv.get<number>("discord-hold") ?? 0;
+  }
   private retry(error: unknown, attempts: number): number {
+    if (error instanceof DiscordError && error.global)
+      this.ctx.storage.kv.put("discord-hold", Date.now() + error.retryAfterMs);
     console.warn(
       JSON.stringify({
         event: "discord_delivery_retry",
@@ -3929,7 +3987,7 @@ export class Workshop extends DurableObject<Env> {
     if (equipment.next !== null)
       times.push(Math.max(now + 100, equipment.next));
     for (const post of this.ctx.storage.sql
-      .exec<Post>("SELECT * FROM posts WHERE active = 1")
+      .exec<Post>(`SELECT * FROM posts WHERE active = 1 AND ${LIVE_POSTS}`)
       .toArray()) {
       if (post.publish_at > now) {
         times.push(post.publish_at);
@@ -3940,7 +3998,7 @@ export class Workshop extends DurableObject<Env> {
         post.published_phase !== this.postPhase(post) ||
         post.pin === 1
       )
-        times.push(Math.max(now + 100, post.next_attempt));
+        times.push(Math.max(now + 100, post.next_attempt, this.discordHold()));
       const config = post.kind === "session" ? this.config(post.id) : undefined;
       if (config && !config.cancelled)
         for (const time of [
@@ -3964,7 +4022,7 @@ export class Workshop extends DurableObject<Env> {
       )
       .one();
     if (replies.next_attempt !== null)
-      times.push(Math.max(now + 100, replies.next_attempt));
+      times.push(Math.max(now + 100, replies.next_attempt, this.discordHold()));
     if (replies.expires_at !== null)
       times.push(Math.max(now + 100, replies.expires_at));
     if (times.length) await this.ctx.storage.setAlarm(Math.min(...times));

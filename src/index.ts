@@ -388,6 +388,7 @@ async function route(
         `/channels/${destination}`,
         undefined,
         env.DISCORD_BOT_TOKEN,
+        2000,
       );
     } catch {
       return Response.json(
