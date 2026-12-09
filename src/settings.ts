@@ -146,6 +146,7 @@ export function validateSettings(
   settings.team = validateTeamSettings(
     (input as Record<string, unknown>).team,
     previous?.team,
+    settings.timeZone,
   );
   return settings;
 }

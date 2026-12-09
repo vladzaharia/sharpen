@@ -1,0 +1,676 @@
+import { runInDurableObject } from "cloudflare:test";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
+import { Profiles } from "../src/profiles";
+import { DEFAULT_SETTINGS, validateSettings } from "../src/settings";
+import {
+  addGame,
+  cancelGame,
+  deleteGame,
+  editGame,
+  listGames,
+  overview,
+  readGame,
+  restoreGame,
+  type Who,
+} from "../src/team/games";
+import { teamModule } from "../src/team/module";
+import type { Rank } from "../src/team/ranks";
+import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
+import {
+  clearGameSettings,
+  gameOverrides,
+  gameSettings,
+  saveGameSettings,
+} from "../src/team/settings";
+import { quietAdjust, validateQuietHours } from "../src/team/timing";
+import { admin, failure, namespace, workshop } from "./helpers";
+import { useTeamModule } from "./team-stub";
+
+let restore = () => {};
+beforeAll(() => {
+  restore = useTeamModule(teamModule);
+});
+afterAll(() => restore());
+
+const ZONE = "America/Los_Angeles";
+const NOW = Date.UTC(2026, 11, 9, 12) / 1000;
+const manager: Who = {
+  access: { manager: true },
+  actorId: "m",
+  rank: () => null,
+};
+const rankOn =
+  (teamId: string, rank: Rank): Who["rank"] =>
+  (id) =>
+    id === teamId ? rank : null;
+const as = (rank: Who["rank"]): Who => ({
+  access: { manager: false },
+  actorId: "c",
+  rank,
+});
+let sequence = 0;
+
+async function inServer<T>(
+  run: (ctx: { sql: SqlStorage; blue: string; red: string }) => T,
+): Promise<T> {
+  const stub = namespace().getByName(`team-games-${sequence++}`);
+  return runInDurableObject(stub, async (_, state) => {
+    runMigrations(state.storage, CORE_MIGRATIONS);
+    runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
+    const profiles = new Profiles(state.storage.sql);
+    const blue = profiles.saveTeam({ name: "Blue Team" });
+    const red = profiles.saveTeam({ name: "Red Team" });
+    return run({ sql: state.storage.sql, blue, red });
+  });
+}
+const fails = (run: () => unknown) => {
+  try {
+    run();
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  return "";
+};
+const plan = (sql: SqlStorage, id: string, message: string | null = null) =>
+  sql.exec(
+    "INSERT INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module, message_id) VALUES (?, 'game-card', 'c', 1, 1, 1, 'team', ?)",
+    id,
+    message,
+  );
+const active = (sql: SqlStorage, id: string) =>
+  sql
+    .exec<{ active: number }>("SELECT active FROM posts WHERE id = ?", id)
+    .one().active;
+const game = {
+  date: "2027-01-12",
+  time: "20:30",
+  opponent: "Wolves",
+  rink: "Rink 2",
+};
+
+describe("games table", () => {
+  it("creates every column of the specification and the server defaults, once", () =>
+    inServer(({ sql }) => {
+      TEAM_SCHEMA_MIGRATIONS.find((m) => m.name === "team-0005-games")?.run(
+        sql,
+      );
+      const columns = sql
+        .exec<{ name: string }>("PRAGMA table_info(games)")
+        .toArray()
+        .map((c) => c.name);
+      for (const name of [
+        "provider",
+        "league_ref",
+        "season_ref",
+        "game_ref",
+        "previous_starts_at",
+        "moved_at",
+        "opponent_ref",
+        "opponent_team_id",
+        "home",
+        "decided_in",
+        "result_source",
+        "result_by",
+        "edited",
+        "locker_room",
+        "jersey",
+        "league_hash",
+        "missing_syncs",
+        "time_issue",
+        "roll_call_confirmed_by",
+        "roll_call_confirmed_at",
+        "revision",
+        "gameday_revision",
+        "archived_at",
+      ])
+        expect(columns).toContain(name);
+      expect(gameSettings(sql, "*")).toMatchObject({
+        open_days: 7,
+        max_lines: 3,
+        max_pairs: 3,
+        game_minutes: 75,
+        roster_publish_minutes: null,
+      });
+      expect(
+        sql.exec("SELECT 1 FROM team_game_settings").toArray(),
+      ).toHaveLength(1);
+    }));
+});
+
+describe("manual games", () => {
+  it("converts the local date and time with Temporal in the server zone", () =>
+    inServer(({ sql, blue }) => {
+      const created = addGame(sql, manager, ZONE, NOW, {
+        teamId: blue,
+        ...game,
+      });
+      expect(created).toMatchObject({
+        source: "manual",
+        provider: null,
+        status: "scheduled",
+        kind: "game",
+        time_zone: ZONE,
+        local_date: "2027-01-12",
+        local_time: "20:30",
+        starts_at: Date.UTC(2027, 0, 13, 4, 30) / 1000,
+        ends_at: Date.UTC(2027, 0, 13, 4, 30) / 1000 + 75 * 60,
+      });
+    }));
+
+  it("refuses a time that does not exist and one that happens twice", () =>
+    inServer(({ sql, blue }) => {
+      const add = (date: string, time: string, pick?: string) =>
+        fails(() =>
+          addGame(sql, manager, ZONE, NOW, { teamId: blue, date, time, pick }),
+        );
+      expect(add("2027-03-14", "02:30")).toBe(
+        "That time doesn't exist on Mar 14.",
+      );
+      expect(add("2027-11-07", "01:30")).toBe(
+        "That time happens twice on Nov 7. Pick PDT or PST.",
+      );
+      expect(add("2027-11-07", "01:30", "PDT")).toBe("");
+      expect(add("2027-11-07", "01:30", "PST")).toBe("");
+      const [early, late] = sql
+        .exec<{ starts_at: number }>(
+          "SELECT starts_at FROM games ORDER BY starts_at",
+        )
+        .toArray();
+      expect((late?.starts_at ?? 0) - (early?.starts_at ?? 0)).toBe(3600);
+      expect(add("2027-02-30", "10:00")).toBe("That date doesn't exist.");
+    }));
+
+  it("refuses the past, and a league game within three hours unless forced", () =>
+    inServer(({ sql, blue }) => {
+      const add = (extra = {}) =>
+        fails(() =>
+          addGame(sql, manager, ZONE, NOW, { teamId: blue, ...game, ...extra }),
+        );
+      expect(add({ date: "2026-12-09", time: "03:00" })).toBe("In the past.");
+      const starts = Date.UTC(2027, 0, 13, 4, 30) / 1000;
+      sql.exec(
+        `INSERT INTO games (id, team_id, provider, league_ref, game_ref, starts_at, ends_at, time_zone, local_date, local_time, source, created_at, updated_at)
+         VALUES ('l1', ?, 'khl', '1', '9', ?, ?, ?, '2027-01-12', '21:30', 'league', 1, 1)`,
+        blue,
+        starts + 3600,
+        starts + 7200,
+        ZONE,
+      );
+      expect(add()).toBe("A league game is within 3 hours.");
+      expect(add({ force: true })).toBe("");
+    }));
+
+  it("pairs a game against a server team and keeps the length", () =>
+    inServer(({ sql, blue, red }) => {
+      const made = addGame(sql, manager, ZONE, NOW, {
+        teamId: blue,
+        ...game,
+        opponentTeamId: red,
+        minutes: 90,
+        kind: "scrimmage",
+      });
+      const rows = sql
+        .exec<{
+          team_id: string;
+          opponent: string;
+          opponent_team_id: string;
+          ends_at: number;
+          starts_at: number;
+        }>(
+          "SELECT team_id, opponent, opponent_team_id, starts_at, ends_at FROM games ORDER BY team_id",
+        )
+        .toArray();
+      expect(rows).toHaveLength(2);
+      expect(rows.find((r) => r.team_id === blue)).toMatchObject({
+        opponent: "Red Team",
+        opponent_team_id: red,
+      });
+      expect(rows.find((r) => r.team_id === red)).toMatchObject({
+        opponent: "Blue Team",
+        opponent_team_id: blue,
+      });
+      expect(made.ends_at - made.starts_at).toBe(5400);
+      expect(
+        fails(() =>
+          addGame(sql, manager, ZONE, NOW, {
+            teamId: blue,
+            ...game,
+            opponentTeamId: blue,
+          }),
+        ),
+      ).toBe("Choose another team.");
+      expect(
+        fails(() =>
+          addGame(sql, manager, ZONE, NOW, {
+            teamId: blue,
+            ...game,
+            kind: "playoff",
+          }),
+        ),
+      ).toBe("Choose a kind.");
+    }));
+
+  it("lets a Captain or Alternate write only their own team, and a player nothing", () =>
+    inServer(({ sql, blue, red }) => {
+      const input = { ...game };
+      expect(() =>
+        addGame(sql, as(rankOn(blue, "captain")), ZONE, NOW, {
+          teamId: blue,
+          ...input,
+        }),
+      ).not.toThrow();
+      expect(() =>
+        addGame(sql, as(rankOn(blue, "alternate")), ZONE, NOW, {
+          teamId: blue,
+          ...input,
+        }),
+      ).not.toThrow();
+      for (const who of [
+        as(rankOn(blue, "captain")),
+        as(rankOn(blue, "player")),
+        as(() => null),
+      ])
+        expect(
+          fails(() => addGame(sql, who, ZONE, NOW, { teamId: red, ...input })),
+        ).toBe("Only a Captain, an Alternate or a manager can change games.");
+      expect(
+        fails(() =>
+          addGame(sql, as(rankOn(blue, "player")), ZONE, NOW, {
+            teamId: blue,
+            ...input,
+          }),
+        ),
+      ).not.toBe("");
+    }));
+});
+
+describe("editing, cancelling and deleting", () => {
+  it("records a move and the changed fields", () =>
+    inServer(({ sql, blue }) => {
+      const made = addGame(sql, manager, ZONE, NOW, { teamId: blue, ...game });
+      const moved = editGame(sql, manager, NOW + 5, made.id, {
+        time: "21:00",
+        rink: "Rink 3",
+        minutes: 60,
+      });
+      expect(moved).toMatchObject({
+        local_time: "21:00",
+        rink: "Rink 3",
+        previous_starts_at: made.starts_at,
+        moved_at: NOW + 5,
+        revision: 1,
+        starts_at: made.starts_at + 1800,
+      });
+      expect(moved.ends_at - moved.starts_at).toBe(3600);
+      const fields = readGame(sql, manager, made.id).changes.map(
+        (c) => (c as { field: string }).field,
+      );
+      expect(fields.sort()).toEqual(["minutes", "rink", "time"]);
+      expect(
+        editGame(sql, manager, NOW + 6, made.id, { rink: "Rink 3" }).revision,
+      ).toBe(1);
+      expect(
+        fails(() =>
+          editGame(sql, manager, NOW + 6, made.id, {
+            date: "2026-12-01",
+          }),
+        ),
+      ).toBe("In the past.");
+    }));
+
+  it("remembers what a person changed on a league game", () =>
+    inServer(({ sql, blue }) => {
+      sql.exec(
+        `INSERT INTO games (id, team_id, provider, league_ref, game_ref, starts_at, ends_at, time_zone, local_date, local_time, source, created_at, updated_at)
+         VALUES ('l1', ?, 'khl', '1', '9', ?, ?, ?, '2027-01-12', '20:30', 'league', 1, 1)`,
+        blue,
+        Date.UTC(2027, 0, 13, 4, 30) / 1000,
+        Date.UTC(2027, 0, 13, 5, 45) / 1000,
+        ZONE,
+      );
+      editGame(sql, manager, NOW, "l1", {
+        rink: "Rink 9",
+        opponent: "Owls",
+        note: "Bring both jerseys",
+      });
+      expect(readGame(sql, manager, "l1")).toMatchObject({
+        edited: ["rink", "opponent"],
+      });
+      expect(
+        fails(() => editGame(sql, manager, NOW, "l1", { kind: "practice" })),
+      ).toBe("Choose a kind.");
+    }));
+
+  it("cancels, stops unposted posts only, and restores a manual game", () =>
+    inServer(({ sql, blue }) => {
+      const made = addGame(sql, manager, ZONE, NOW, { teamId: blue, ...game });
+      plan(sql, `game:${made.id}:card`);
+      plan(sql, `ca:${made.id}:status`, "m1");
+      plan(sql, "game:other:card");
+      expect(cancelGame(sql, manager, NOW, made.id).status).toBe("cancelled");
+      expect(active(sql, `game:${made.id}:card`)).toBe(0);
+      expect(active(sql, `ca:${made.id}:status`)).toBe(1);
+      expect(active(sql, "game:other:card")).toBe(1);
+      expect(
+        fails(() => editGame(sql, manager, NOW, made.id, { rink: "x" })),
+      ).toBe("This game can't be changed.");
+      expect(restoreGame(sql, manager, NOW, made.id).status).toBe("scheduled");
+      expect(fails(() => restoreGame(sql, manager, NOW, made.id))).toBe(
+        "Only a cancelled manual game can be restored.",
+      );
+    }));
+
+  it("deletes a manual game and retires its planned rows and notices in one go", () =>
+    inServer(({ sql, blue }) => {
+      const made = addGame(sql, manager, ZONE, NOW, { teamId: blue, ...game });
+      plan(sql, `game:${made.id}:card`);
+      plan(sql, "game:other:card");
+      for (const id of [
+        `game:${made.id}:nudge:1:u`,
+        `lineup:${made.id}:u`,
+        "game:other:nudge:1:u",
+      ])
+        sql.exec(
+          "INSERT INTO notices (id, user_id, message, next_attempt) VALUES (?, 'u', '{}', 1)",
+          id,
+        );
+      deleteGame(sql, manager, made.id);
+      expect(sql.exec("SELECT 1 FROM games").toArray()).toHaveLength(0);
+      expect(active(sql, `game:${made.id}:card`)).toBe(0);
+      expect(active(sql, "game:other:card")).toBe(1);
+      expect(
+        sql.exec<{ id: string }>("SELECT id FROM notices").toArray(),
+      ).toEqual([{ id: "game:other:nudge:1:u" }]);
+    }));
+
+  it("refuses to delete a posted game or a league game", () =>
+    inServer(({ sql, blue }) => {
+      const made = addGame(sql, manager, ZONE, NOW, { teamId: blue, ...game });
+      plan(sql, `game:${made.id}:card`, "m1");
+      expect(fails(() => deleteGame(sql, manager, made.id))).toBe(
+        "Posted games can only be cancelled.",
+      );
+      sql.exec(
+        "UPDATE games SET source = 'league', provider = 'khl', league_ref = '1', game_ref = '1' WHERE id = ?",
+        made.id,
+      );
+      expect(fails(() => deleteGame(sql, manager, made.id))).toBe(
+        "A league game can only be cancelled.",
+      );
+      expect(
+        fails(() =>
+          deleteGame(
+            sql,
+            as(() => null),
+            made.id,
+          ),
+        ),
+      ).not.toBe("");
+    }));
+});
+
+describe("reading games", () => {
+  it("shows a Captain only their team and splits upcoming from past", () =>
+    inServer(({ sql, blue, red }) => {
+      addGame(sql, manager, ZONE, NOW, { teamId: blue, ...game });
+      addGame(sql, manager, ZONE, NOW, {
+        teamId: red,
+        ...game,
+        date: "2027-01-14",
+      });
+      sql.exec(
+        `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, source, created_at, updated_at)
+         VALUES ('old', ?, 100, 200, ?, '1970-01-01', '00:01', 'manual', 1, 1)`,
+        blue,
+        ZONE,
+      );
+      const captain = as(rankOn(blue, "captain"));
+      expect(listGames(sql, captain, NOW, {}).map((g) => g.team_id)).toEqual([
+        blue,
+        blue,
+      ]);
+      expect(fails(() => listGames(sql, captain, NOW, { team: red }))).not.toBe(
+        "",
+      );
+      expect(listGames(sql, manager, NOW, { when: "upcoming" })).toHaveLength(
+        2,
+      );
+      expect(
+        listGames(sql, manager, NOW, { when: "past" }).map((g) => g.id),
+      ).toEqual(["old"]);
+      expect(listGames(sql, manager, NOW, { season: "" })).toHaveLength(3);
+      expect(listGames(sql, manager, NOW, { season: "s1" })).toHaveLength(0);
+      expect(
+        fails(() =>
+          listGames(
+            sql,
+            as(() => null),
+            NOW,
+            {},
+          ),
+        ),
+      ).not.toBe("");
+      expect(
+        fails(() => readGame(sql, as(rankOn(red, "captain")), "old")),
+      ).not.toBe("");
+    }));
+
+  it("gives a member their teams with the next game", () =>
+    inServer(({ sql, blue }) => {
+      addGame(sql, manager, ZONE, NOW, { teamId: blue, ...game });
+      const view = overview(sql, as(rankOn(blue, "player")), NOW);
+      expect(view.teams).toHaveLength(1);
+      expect(view.teams[0]).toMatchObject({
+        id: blue,
+        rank: "player",
+        next: { opponent: "Wolves" },
+      });
+      expect(
+        overview(
+          sql,
+          as(() => null),
+          NOW,
+        ).teams,
+      ).toEqual([]);
+    }));
+});
+
+describe("message settings inheritance", () => {
+  it("takes the team's own columns over the server's, and the server's for the rest", () =>
+    inServer(({ sql, blue, red }) => {
+      saveGameSettings(sql, "*", {
+        open_days: 5,
+        max_pairs: 2,
+        roster_publish_minutes: 120,
+      });
+      saveGameSettings(sql, blue, {
+        max_lines: 4,
+        nudge: false,
+        roster_publish_minutes: 60,
+      });
+      expect(gameSettings(sql, blue)).toMatchObject({
+        open_days: 5,
+        max_lines: 4,
+        max_pairs: 2,
+        nudge: false,
+        ping_role: true,
+        roster_publish_minutes: 60,
+      });
+      expect(gameSettings(sql, red)).toMatchObject({
+        open_days: 5,
+        max_lines: 3,
+        nudge: true,
+        roster_publish_minutes: 120,
+      });
+      expect(gameOverrides(sql, blue).sort()).toEqual([
+        "max_lines",
+        "nudge",
+        "roster_publish_minutes",
+      ]);
+      saveGameSettings(sql, blue, { max_lines: null });
+      expect(gameSettings(sql, blue).max_lines).toBe(3);
+      saveGameSettings(sql, "*", { max_lines: 2 });
+      expect(gameSettings(sql, blue).max_lines).toBe(2);
+      clearGameSettings(sql, blue);
+      expect(gameOverrides(sql, blue)).toEqual([]);
+      expect(gameSettings(sql, blue)).toEqual(gameSettings(sql, red));
+    }));
+
+  it("refuses forward lines outside 1 to 4 and other bad values, changing nothing", () =>
+    inServer(({ sql, blue }) => {
+      for (const bad of [0, 5, -1, 2.5, "3", Number.NaN])
+        expect(
+          fails(() => saveGameSettings(sql, blue, { max_lines: bad })),
+        ).toBe("Forward lines: choose 1–4.");
+      for (const lines of [1, 2, 3, 4])
+        saveGameSettings(sql, blue, { max_lines: lines });
+      expect(fails(() => saveGameSettings(sql, "*", { max_lines: 0 }))).toBe(
+        "Forward lines: choose 1–4.",
+      );
+      expect(fails(() => saveGameSettings(sql, blue, { max_pairs: 4 }))).toBe(
+        "Choose one of the options.",
+      );
+      expect(fails(() => saveGameSettings(sql, blue, { open_days: 4 }))).toBe(
+        "Choose one of the options.",
+      );
+      expect(
+        fails(() => saveGameSettings(sql, blue, { gameday: "never" })),
+      ).toBe("Choose one of the options.");
+      expect(fails(() => saveGameSettings(sql, "*", { open_days: null }))).toBe(
+        "Choose a value.",
+      );
+      expect(
+        fails(() => saveGameSettings(sql, "nobody", { max_lines: 2 })),
+      ).toBe("Team not found.");
+      expect(
+        fails(() =>
+          saveGameSettings(sql, blue, {
+            max_pairs: 3,
+            min_dressed: 20,
+            max_dressed: 12,
+          }),
+        ),
+      ).toBe("Minimum can't be more than Maximum.");
+      expect(gameSettings(sql, blue)).toMatchObject({
+        max_lines: 4,
+        max_pairs: 3,
+        min_dressed: 10,
+      });
+      expect(gameOverrides(sql, blue)).toEqual(["max_lines"]);
+    }));
+});
+
+describe("quiet hours", () => {
+  const from = NOW;
+  it("accepts times that exist on every day of the next 400, across both DST changes", () => {
+    expect(validateQuietHours("22:00", "08:00", ZONE, from)).toEqual({
+      quietStart: "22:00",
+      quietEnd: "08:00",
+    });
+    // 02:30 is skipped on Mar 14, 2027 and 01:30 happens twice on Nov 7, 2027; both are inside 400 days of Dec 9, 2026.
+    expect(fails(() => validateQuietHours("02:30", "08:00", ZONE, from))).toBe(
+      "Pick another time.",
+    );
+    expect(fails(() => validateQuietHours("22:00", "01:30", ZONE, from))).toBe(
+      "Pick another time.",
+    );
+    expect(fails(() => validateQuietHours("22:00", "7:00", ZONE, from))).toBe(
+      "Pick another time.",
+    );
+    expect(fails(() => validateQuietHours("22:00", 800, ZONE, from))).toBe(
+      "Pick another time.",
+    );
+    // The 401st day is not looked at: from Mar 15, 2027 the next gap is Mar 12, 2028, day 363.
+    expect(
+      fails(() =>
+        validateQuietHours(
+          "02:30",
+          "08:00",
+          ZONE,
+          Date.UTC(2027, 2, 15, 12) / 1000,
+        ),
+      ),
+    ).toBe("Pick another time.");
+    expect(
+      fails(() =>
+        validateQuietHours(
+          "02:30",
+          "08:00",
+          ZONE,
+          Date.UTC(2027, 2, 14, 20) / 1000 + 400 * 86400,
+        ),
+      ),
+    ).toBe("Pick another time.");
+  });
+
+  it("is checked on save in the server zone, with defaults when unset", () => {
+    expect(validateSettings({ ...DEFAULT_SETTINGS }).team).toMatchObject({
+      state: "off",
+      quietStart: "22:00",
+      quietEnd: "08:00",
+    });
+    expect(
+      fails(() =>
+        validateSettings({
+          ...DEFAULT_SETTINGS,
+          team: { quietStart: "02:30" },
+        }),
+      ),
+    ).toBe("Pick another time.");
+    const kept = validateSettings({
+      ...DEFAULT_SETTINGS,
+      team: { quietStart: "21:00", quietEnd: "07:30" },
+    });
+    expect(kept.team).toMatchObject({ quietStart: "21:00", quietEnd: "07:30" });
+    expect(
+      validateSettings(
+        { ...DEFAULT_SETTINGS, team: {} },
+        undefined,
+        new Map(),
+        kept,
+      ).team.quietStart,
+    ).toBe("21:00");
+  });
+
+  it("moves a post out of quiet hours, or earlier when the end is too late", () => {
+    const at = (h: number, m = 0, day = 13) =>
+      Date.UTC(2027, 0, day, h, m) / 1000; // 05:00Z = 21:00 PST
+    const adjust = (instant: number, latest?: number) =>
+      quietAdjust(instant, latest, ZONE, "22:00", "08:00");
+    expect(adjust(at(4))).toBe(at(4)); // 20:00 local
+    expect(adjust(at(7, 30))).toBe(at(16)); // 23:30 local waits for 08:00 the next day
+    expect(adjust(at(11), at(23))).toBe(at(16)); // 03:00 local waits for 08:00
+    expect(adjust(at(11), at(14))).toBe(at(5, 30)); // too late: 21:30 the evening before
+  });
+});
+
+describe("team games API", () => {
+  it("is unreachable while teams are off, and readable once on by a manager only", async () => {
+    expect(await failure((w) => w.teamGames(admin, {}))).toBe("Teams are off.");
+    expect(await failure((w) => w.teamOverview(admin))).toBe("Teams are off.");
+    expect(await failure((w) => w.teamGame(admin, "x"))).toBe("Teams are off.");
+    await workshop().mutate(admin, "100000000000000002", {
+      requestId: crypto.randomUUID(),
+      action: "module-state",
+      state: "setup",
+    });
+    expect(await failure((w) => w.teamGames(admin, {}))).toBe("");
+    expect(await failure((w) => w.teamGame(admin, "missing"))).toBe(
+      "Game not found.",
+    );
+    const player = {
+      ...admin,
+      id: "100000000000000777",
+      roles: [],
+      permissions: "0",
+    };
+    expect(await failure((w) => w.teamGames(player, {}))).toBe(
+      "Only a Captain, an Alternate or a manager can see games.",
+    );
+    expect(await workshop().teamOverview(player)).toMatchObject({
+      teams: [],
+      manager: false,
+    });
+  });
+});
