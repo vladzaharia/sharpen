@@ -6,7 +6,10 @@ import {
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
+import { ADAPTERS } from "../src/stick-puck/adapters";
 import type { RinkFeed } from "../src/stick-puck/feed";
+import { fetchSource } from "../src/stick-puck/fetch";
+import { SEATTLE } from "../src/stick-puck/packs";
 import { USER_AGENT } from "../src/team/league/feed";
 import { expectLogs, outbound } from "./setup";
 import {
@@ -34,13 +37,19 @@ const alarmAt = () =>
       ? null
       : (state.storage.kv.get<number>("alarmAt") ?? null),
   );
-/** Runs the feed's alarm at each time it asks for, up to `until`. */
+/** Runs the feed's alarm at each time it asks for, up to `until`. An alarm that sends nothing must not re-arm within the request gap. */
 async function drain(until = Date.now() + DAY) {
   for (let i = 0; i < 400; i++) {
     const at = await alarmAt();
     if (at === null || at > until) return;
     if (at > Date.now()) vi.setSystemTime(at);
+    const before = site.calls.length;
     await runDurableObjectAlarm(feed());
+    if (site.calls.length === before) {
+      const next = await alarmAt();
+      if (next !== null)
+        expect(next - Date.now()).toBeGreaterThanOrEqual(10 * SECOND);
+    }
   }
   throw new Error("The feed never settled");
 }
@@ -82,7 +91,7 @@ async function start() {
 type Call = { url: string; at: number; headers: Headers; method: string };
 const site = {
   calls: [] as Call[],
-  robots: (_host: string): Response =>
+  robots: (_host: string, _url: URL): Response =>
     new Response("User-agent: *\nAllow: /\n"),
   kraken: (): Response => Response.json(krakenDoc()),
   snoking: (_page: number): Response => Response.json(snokingDoc()),
@@ -110,7 +119,7 @@ beforeEach(() => {
       headers: new Headers(init?.headers),
       method: init?.method ?? "GET",
     });
-    if (url.pathname === "/robots.txt") return site.robots(url.host);
+    if (url.pathname === "/robots.txt") return site.robots(url.host, url);
     if (url.host === "api.daysmartrecreation.com") {
       if (url.searchParams.get("company") === "kraken") return site.kraken();
       return site.snoking(Number(url.searchParams.get("page[number]") ?? 1));
@@ -369,5 +378,356 @@ describe("week", () => {
     await runInDurableObject(feed(), (instance) =>
       expect(instance.week("2026-12-01")).rejects.toThrow("not a Monday"),
     );
+  });
+});
+
+const BOND = "schedule.bondsports.co";
+const bondRobots = (url: URL) => url.host === BOND;
+const pagedSnoking = () => {
+  const doc = snokingDoc();
+  const [first, ...rest] = doc.data;
+  const page = (data: typeof doc.data, current: number) =>
+    Response.json({
+      ...doc,
+      data,
+      meta: { page: { "current-page": current, "last-page": 2 } },
+    });
+  return (n: number) => (n === 1 ? page([first as never], 1) : page(rest, 2));
+};
+const snokingPages = () =>
+  site.calls
+    .filter((c) => c.url.includes("company=snoking"))
+    .map((c) => new URL(c.url).searchParams.get("page[number]"));
+/** Runs the alarm once at the time it asks for. */
+async function fire() {
+  const at = (await alarmAt()) as number;
+  if (at > Date.now()) vi.setSystemTime(at);
+  await runDurableObjectAlarm(feed());
+}
+const rinkIds = () =>
+  runInDurableObject(feed(), (_instance, state) =>
+    state.storage.sql
+      .exec<{ id: string }>("SELECT id FROM rinks ORDER BY id")
+      .toArray()
+      .map((row) => row.id),
+  );
+
+describe("pack changes", () => {
+  it("a rink removed from the pack loses its row and sessions and never wakes the alarm", async () => {
+    await start();
+    await drain(START + HOUR);
+    expect(await rows()).toContain("everett:5670503");
+    const index = SEATTLE.rinks.findIndex((r) => r.id === "everett");
+    const [removed] = SEATTLE.rinks.splice(index, 1);
+    try {
+      await drain(START + 8 * HOUR);
+      expect(await rinkIds()).not.toContain("everett");
+      expect(await rows()).not.toContain("everett:5670503");
+      expect(bondCalls()).toHaveLength(1);
+    } finally {
+      SEATTLE.rinks.splice(index, 0, removed as never);
+    }
+  });
+
+  it("a rink added to a group that is not due waits for the group", async () => {
+    const index = SEATTLE.rinks.findIndex((r) => r.id === "snoking-renton");
+    const [renton] = SEATTLE.rinks.splice(index, 1);
+    try {
+      await start();
+      await drain(START + HOUR);
+      SEATTLE.rinks.splice(index, 0, renton as never);
+      await feed().week(MONDAY_1);
+      vi.setSystemTime(START + HOUR + MINUTE);
+      await runDurableObjectAlarm(feed());
+      expect((await alarmAt()) as number).toBeGreaterThanOrEqual(
+        Date.now() + 10 * SECOND,
+      );
+      await drain(START + 7 * HOUR);
+      expect(site.calls.filter((c) => c.url.includes("snoking"))).toHaveLength(
+        2,
+      );
+      expect((await rinkRow("snoking-renton")).failures).toBe(0);
+    } finally {
+      if (!SEATTLE.rinks.some((r) => r.id === "snoking-renton"))
+        SEATTLE.rinks.splice(index, 0, renton as never);
+    }
+  });
+
+  it("an alarm that sends nothing re-arms at least a gap later", async () => {
+    await start();
+    await drain(START + HOUR);
+    vi.setSystemTime(START + HOUR);
+    await runDurableObjectAlarm(feed());
+    expect(site.calls).toHaveLength(7);
+    expect((await alarmAt()) as number).toBeGreaterThanOrEqual(
+      START + HOUR + 10 * SECOND,
+    );
+  });
+});
+
+describe("robots", () => {
+  it("honours the Crawl-delay of the host", async () => {
+    site.robots = (host) =>
+      new Response(
+        host === BOND
+          ? "User-agent: *\nCrawl-delay: 60\n"
+          : "User-agent: *\nAllow: /\n",
+      );
+    await start();
+    await drain(START + HOUR);
+    const bond = site.calls.filter((c) => c.url.includes(BOND));
+    expect(bond).toHaveLength(2);
+    expect((bond[1] as Call).at - (bond[0] as Call).at).toBeGreaterThanOrEqual(
+      60 * SECOND,
+    );
+    expect(site.calls).toHaveLength(7);
+  });
+
+  it("a 404 with an HTML body allows the host", async () => {
+    site.robots = (host) =>
+      host === BOND
+        ? new Response("<html><body>Not found</body></html>", {
+            status: 404,
+            headers: { "Content-Type": "text/html" },
+          })
+        : new Response("User-agent: *\nAllow: /\n");
+    await start();
+    await drain(START + HOUR);
+    expect(bondCalls()).toHaveLength(1);
+  });
+
+  it("follows one redirect to the same host", async () => {
+    site.robots = (host, url) =>
+      host === BOND && !url.search
+        ? new Response(null, {
+            status: 301,
+            headers: { Location: `https://${BOND}/robots.txt?v=2` },
+          })
+        : new Response("User-agent: *\nAllow: /\n");
+    await start();
+    await drain(START + HOUR);
+    expect(site.calls.filter((c) => bondRobots(new URL(c.url)))).toHaveLength(
+      3,
+    );
+    expect(bondCalls()).toHaveLength(1);
+  });
+
+  it("blocks the host on any other redirect until the next robots check", async () => {
+    expectLogs("rink_source_failed");
+    site.robots = (host) =>
+      host === BOND
+        ? new Response(null, {
+            status: 302,
+            headers: { Location: "https://example.com/robots.txt" },
+          })
+        : new Response("User-agent: *\nAllow: /\n");
+    await start();
+    await drain(START + 7 * HOUR);
+    expect(bondCalls()).toHaveLength(0);
+    expect((await rinkRow("everett")).last_error).toBe("robots");
+    site.robots = () => new Response("User-agent: *\nAllow: /\n");
+    await drain(START + 33 * HOUR);
+    expect(bondCalls().length).toBeGreaterThan(0);
+  });
+
+  it("blocks the host when the followed redirect redirects again", async () => {
+    expectLogs("rink_source_failed");
+    site.robots = (host) =>
+      host === BOND
+        ? new Response(null, {
+            status: 301,
+            headers: { Location: `https://${BOND}/robots.txt?v=2` },
+          })
+        : new Response("User-agent: *\nAllow: /\n");
+    await start();
+    await drain(START + HOUR);
+    expect(bondCalls()).toHaveLength(0);
+    expect((await rinkRow("everett")).last_error).toBe("robots");
+  });
+});
+
+describe("failures", () => {
+  it("a DaySmart page 2 failure keeps the old rows and marks the failure", async () => {
+    expectLogs("rink_source_failed");
+    await start();
+    await drain(START + HOUR);
+    const before = (await rows()).filter((r) => r.startsWith("snoking-"));
+    expect(before).toHaveLength(3);
+    const paged = pagedSnoking();
+    site.snoking = (n) =>
+      n === 1 ? paged(1) : new Response("down", { status: 500 });
+    await drain(START + 7 * HOUR);
+    expect((await rows()).filter((r) => r.startsWith("snoking-"))).toEqual(
+      before,
+    );
+    expect((await rinkRow("snoking-renton")).last_error).toBe("status 500");
+    expect((await rinkRow("snoking-renton")).failures).toBeGreaterThan(0);
+    expect(await cursors()).toHaveLength(0);
+  });
+
+  it("a repeated alarm after the first finished sends nothing within the gap", async () => {
+    await start();
+    await fire();
+    expect(site.calls).toHaveLength(1);
+    await runDurableObjectAlarm(feed());
+    expect(site.calls).toHaveLength(1);
+    expect((await alarmAt()) as number).toBeGreaterThanOrEqual(
+      Date.now() + 10 * SECOND,
+    );
+  });
+
+  it("an unexpected error in a pass still leaves an alarm", async () => {
+    await start();
+    vi.spyOn(ADAPTERS.daysmart, "plan").mockImplementation(() => {
+      throw new Error("boom");
+    });
+    await fire().catch(() => undefined);
+    const armed = await alarmAt();
+    expect(armed).not.toBeNull();
+    expect(armed as number).toBeGreaterThan(Date.now());
+  });
+
+  it("discards a paging cursor older than an hour and restarts from page 1", async () => {
+    site.snoking = pagedSnoking();
+    await start();
+    for (let i = 0; i < 20 && !snokingPages().length; i++) await fire();
+    expect(snokingPages()).toEqual(["1"]);
+    expect(await cursors()).toHaveLength(1);
+    vi.setSystemTime(Date.now() + 2 * HOUR);
+    await drain(Date.now() + HOUR);
+    expect(snokingPages()).toEqual(["1", "1", "2"]);
+    expect(await cursors()).toHaveLength(0);
+  });
+
+  it("with fetching switched off after sessions were stored, serves them and sends nothing", async () => {
+    await start();
+    await drain(START + HOUR);
+    const stored = await rows();
+    const calls = site.calls.length;
+    await setEnv({ RINK_FETCH: "off" });
+    await drain(START + 2 * DAY);
+    expect(site.calls).toHaveLength(calls);
+    expect(await rows()).toEqual(stored);
+    expect((await feed().week(MONDAY_1)).sessions).toHaveLength(5);
+  });
+});
+
+describe("week windows", () => {
+  const unloaded = async (from: string) => {
+    const snapshot = await feed().week(from);
+    expect(snapshot.rinks).toHaveLength(7);
+    for (const rink of snapshot.rinks) {
+      expect(rink.fetchedAt).toBeNull();
+      expect(rink.stale).toBe(false);
+    }
+    return snapshot;
+  };
+
+  it("a week beyond the fetched days or past the prune horizon is not loaded", async () => {
+    await start();
+    await drain(START + HOUR);
+    expect(
+      (await feed().week("2026-12-14")).rinks[0]?.fetchedAt,
+    ).not.toBeNull();
+    expect(
+      (await feed().week("2026-11-16")).rinks[0]?.fetchedAt,
+    ).not.toBeNull();
+    await unloaded("2026-12-21");
+    await unloaded("2026-11-09");
+  });
+
+  it("rejects a Monday more than 8 weeks away and a malformed date", async () => {
+    await runInDurableObject(feed(), async (instance) => {
+      await expect(instance.week("2027-02-01")).rejects.toThrow("too far");
+      await expect(instance.week("2026-09-28")).rejects.toThrow("too far");
+      await expect(instance.week("2027-01-25")).resolves.toBeDefined();
+      await expect(instance.week("2026-10-05")).resolves.toBeDefined();
+      await expect(instance.week("soon")).rejects.toThrow();
+    });
+  });
+
+  it.each([
+    [
+      "2027-03-10T12:00:00Z",
+      "2027-03-08",
+      "2027-03-08T08:00:00Z",
+      "2027-03-15T07:00:00Z",
+    ],
+    [
+      "2026-10-28T12:00:00Z",
+      "2026-10-26",
+      "2026-10-26T07:00:00Z",
+      "2026-11-02T08:00:00Z",
+    ],
+  ])(
+    "the week of %s runs Monday to Monday in Los Angeles",
+    async (now, monday, lo, hi) => {
+      vi.setSystemTime(Date.parse(now));
+      const start = Date.parse(lo) / 1000;
+      const end = Date.parse(hi) / 1000;
+      await runInDurableObject(feed(), (_instance, state) => {
+        for (const [ref, at] of [
+          ["before", start - 1],
+          ["first", start],
+          ["last", end - 1],
+          ["after", end],
+        ] as const)
+          state.storage.sql.exec(
+            "INSERT INTO sessions (rink_id, ref, starts_at, ends_at) VALUES ('kraken', ?, ?, ?)",
+            ref,
+            at,
+            at + 3600,
+          );
+      });
+      const snapshot = await feed().week(monday);
+      expect(snapshot.sessions.map((s) => s.ref)).toEqual(["first", "last"]);
+    },
+  );
+});
+
+describe("fetchSource", () => {
+  const request = {
+    method: "GET",
+    url: "https://example.com/x",
+    maxBytes: 10,
+  } as const;
+
+  it("does not follow a redirect", async () => {
+    outbound.mockResolvedValue(
+      new Response(null, { status: 302, headers: { Location: "/y" } }),
+    );
+    expect(await fetchSource(request)).toMatchObject({
+      ok: false,
+      reason: "status 302",
+    });
+    expect(outbound).toHaveBeenCalledTimes(1);
+    expect(outbound.mock.calls[0]?.[1]?.redirect).toBe("manual");
+  });
+
+  it("refuses a body over the cap", async () => {
+    outbound.mockResolvedValue(new Response("x".repeat(11)));
+    expect(await fetchSource(request)).toEqual({
+      ok: false,
+      reason: "too large",
+    });
+    outbound.mockResolvedValue(new Response("x".repeat(10)));
+    expect(await fetchSource(request)).toEqual({
+      ok: true,
+      body: "x".repeat(10),
+    });
+  });
+
+  it("reports a timeout after 30 s", async () => {
+    outbound.mockImplementation(
+      (_input, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () =>
+            reject(new DOMException("aborted", "AbortError")),
+          );
+        }),
+    );
+    const pending = fetchSource(request);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(await pending).toEqual({ ok: false, reason: "timeout" });
   });
 });

@@ -3,7 +3,7 @@ import type { SourceRequest } from "./types";
 
 export type Fetched =
   | { ok: true; body: string }
-  | { ok: false; reason: string; retryAfterMs?: number };
+  | { ok: false; reason: string; retryAfterMs?: number; location?: string };
 
 const TIMEOUT_MS = 30_000;
 
@@ -29,6 +29,9 @@ export async function fetchSource(
     if (response.status < 200 || response.status > 299) {
       await response.body?.cancel();
       const reason = `status ${response.status}`;
+      const location = response.headers.get("Location");
+      if (location && response.status >= 300 && response.status < 400)
+        return { ok: false, reason, location };
       return response.status === 429 || response.status === 503
         ? {
             ok: false,
@@ -44,7 +47,7 @@ export async function fetchSource(
     if (!bytes) return { ok: false, reason: "too large" };
     return { ok: true, body: new TextDecoder().decode(bytes) };
   } catch {
-    return { ok: false, reason: "network" };
+    return { ok: false, reason: abort.signal.aborted ? "timeout" : "network" };
   } finally {
     clearTimeout(timer);
   }
