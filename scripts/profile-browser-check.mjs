@@ -271,7 +271,6 @@ try {
           json: {
             ...event,
             status: "scheduled",
-            walkups: [],
             workOpen: true,
             walkups: [],
             reservations: [profileFixture, jordan, sam]
