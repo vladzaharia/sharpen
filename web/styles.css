@@ -2230,6 +2230,78 @@
     align-items: center;
     gap: var(--space);
   }
+  .logo-tiles {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+  }
+  .logo-tile {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    padding: 0.7rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    background: var(--input);
+    cursor: pointer;
+  }
+  .logo-tile.is-disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  .logo-tile:has(:checked) {
+    border-color: var(--accent);
+    background: var(--raised);
+  }
+  .logo-tile:has(:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .logo-tile > .logo-tile-head {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: var(--weight-strong);
+  }
+  .logo-tile-note {
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: normal;
+  }
+  .logo-tile input[type="radio"]:not(:disabled) {
+    cursor: pointer;
+  }
+  .logo-tile > :is(.team-logo, .logo-placeholder, .logo-drop) {
+    inline-size: 64px;
+    block-size: 64px;
+  }
+  .logo-tile .actions {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .logo-drop {
+    display: grid;
+    place-items: center;
+    border: 1px dashed var(--line-strong);
+    border-radius: var(--radius-control);
+    color: var(--muted);
+  }
+  .logo-swap {
+    display: flex;
+    align-items: center;
+    gap: var(--space);
+  }
+  @media (max-width: 360px) {
+    .logo-tiles {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
   .label-code {
     font:
       var(--weight-strong) var(--text-md) ui-monospace,

@@ -1,6 +1,14 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { CheckCheck, Plus, Shield } from "lucide-react";
+import {
+  ArrowRight,
+  CheckCheck,
+  ImagePlus,
+  Plus,
+  Shield,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import type { Team } from "../src/profiles";
 import {
@@ -35,6 +43,7 @@ import {
   Field,
   Form,
   formData,
+  IconButton,
   Modal,
   Notice,
   Options,
@@ -58,19 +67,23 @@ export function imageData(blob: Blob): Promise<string> {
 export function TeamLogo({
   id,
   size = 47,
+  src,
 }: {
   id?: string | null;
   size?: number;
+  /** An image that is not an emoji: a kept logo of an unselected source. */
+  src?: string;
 }) {
   const [failed, setFailed] = useState<string>();
-  return id && id !== failed ? (
+  const url = src ?? (id ? `/team-logos/${id}.png` : undefined);
+  return url && url !== failed ? (
     <img
       className="team-logo"
-      src={`/team-logos/${id}.png`}
+      src={url}
       width={size}
       height={size}
       alt=""
-      onError={() => setFailed(id)}
+      onError={() => setFailed(url)}
     />
   ) : (
     <span className="logo-placeholder" aria-hidden>
@@ -541,6 +554,7 @@ function TeamEditor({
   onSaved: (message: string) => void;
 }) {
   const { guild } = useWorkspace();
+  const queryClient = useQueryClient();
   const [name, setName] = useState(team?.name ?? "");
   const [logo, setLogo] = useState<Choice | undefined>(
     team?.logo_emoji_id
@@ -551,8 +565,40 @@ function TeamEditor({
   const [uploading, setUploading] = useState(false);
   const [fileError, setFileError] = useState("");
   const [deleting, setDeleting] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [adopted, setAdopted] = useState<string>();
   const write = useWrite(guild, data.csrf, true);
   const busy = uploading || write.isPending;
+  const tiles = data.teamModule;
+  // A saved team's logo is the server's: every tile action commits at once.
+  const stored = team ? data.logos[team.id] : undefined;
+  const hasUpload = Boolean(
+    stored
+      ? stored.upload || (stored.source === "upload" && stored.emojiId)
+      : adopted,
+  );
+  const source = stored?.source ?? "upload";
+  const hasLeague = Boolean(stored?.league);
+  const shown = team && tiles && stored ? stored.emojiId : logo?.id;
+  const tileImage = (kind: "upload" | "league") =>
+    team && stored && source !== kind
+      ? endpoint("/api/logo-image", guild, {
+          team: team.id,
+          source: kind,
+          v: stored[kind],
+        }).toString()
+      : undefined;
+  async function choose(next: "upload" | "league") {
+    if (!team || next === source) return;
+    setFileError("");
+    try {
+      await write.mutateAsync({
+        action: "team-logo-source",
+        teamId: team.id,
+        source: next,
+      });
+    } catch {}
+  }
 
   async function changeLogo(value: string) {
     const emoji = data.emojis.find((item) => item.id === value);
@@ -584,13 +630,16 @@ function TeamEditor({
     }
     setUploading(true);
     try {
-      const { emoji } = await post<{ emoji: Choice }>(
+      const { emoji, hash } = await post<{ emoji: Choice; hash: string }>(
         "/api/team-logo",
         guild,
         data.csrf,
-        { image: await imageData(file), teamName: name },
+        { image: await imageData(file), teamName: name, teamId: team?.id },
       );
       setLogo(emoji);
+      setAdopted(hash);
+      if (team)
+        await queryClient.invalidateQueries({ queryKey: workspaceKey(guild) });
       toast("Logo uploaded.");
       const suggestion = await accent(file).catch(() => undefined);
       if (suggestion) setColor(suggestion);
@@ -609,13 +658,48 @@ function TeamEditor({
         action: "team-save",
         id: team?.id,
         name,
-        logoEmojiId: logo?.id,
-        logoEmojiName: logo?.name,
+        logoEmojiId: team && tiles && stored ? stored.emojiId : logo?.id,
+        logoEmojiName:
+          team && tiles && stored ? (stored.emojiName ?? "team") : logo?.name,
+        logoImage: adopted && !team ? adopted : undefined,
         labelColor: color,
       });
       onSaved("Team saved.");
     } catch {}
   }
+  if (removing && team)
+    return (
+      <ConfirmDialog
+        title="Remove uploaded logo?"
+        tone="danger"
+        confirm="Remove"
+        busy={write.isPending}
+        error={write.error}
+        onClose={() => {
+          write.reset();
+          setRemoving(false);
+        }}
+        onConfirm={async () => {
+          try {
+            await write.mutateAsync({
+              action: "team-logo-remove",
+              teamId: team.id,
+            });
+            setRemoving(false);
+          } catch {}
+        }}
+      >
+        <div className="logo-swap">
+          <TeamLogo id={stored?.emojiId} size={48} src={tileImage("upload")} />
+          <ArrowRight size={18} aria-hidden />
+          <TeamLogo
+            id={source === "league" ? stored?.emojiId : undefined}
+            size={48}
+            src={tileImage("league")}
+          />
+        </div>
+      </ConfirmDialog>
+    );
   if (deleting && team)
     return (
       <ConfirmDialog
@@ -678,40 +762,134 @@ function TeamEditor({
             />
           </Field>
         </div>
-        <div className="field">
-          <span className="field-label">Logo</span>
-          <div className="logo-row">
-            <TeamLogo id={logo?.id} />
-            <label className="button button--secondary upload-control">
-              <input
-                className="sr-only"
-                type="file"
-                accept="image/png,image/jpeg,image/gif"
-                disabled={busy}
-                onChange={(e) => {
-                  void upload(e.target.files?.[0]);
-                  e.target.value = "";
-                }}
-              />
-              {uploading ? "Uploading…" : logo ? "Replace logo" : "Upload logo"}
-            </label>
+        {tiles ? (
+          <fieldset className="field">
+            <legend className="field-label">Logo</legend>
+            <div className="logo-tiles">
+              <div className={`logo-tile${hasLeague ? "" : " is-disabled"}`}>
+                <label className="logo-tile-head">
+                  <input
+                    type="radio"
+                    name="logo"
+                    checked={hasLeague && source === "league"}
+                    disabled={busy || !hasLeague || !team}
+                    onChange={() => void choose("league")}
+                  />
+                  League
+                  {!hasLeague && (
+                    <span className="logo-tile-note">No link</span>
+                  )}
+                </label>
+                <TeamLogo
+                  id={source === "league" ? shown : undefined}
+                  size={64}
+                  src={tileImage("league")}
+                />
+              </div>
+              <div className="logo-tile">
+                <label className="logo-tile-head">
+                  <input
+                    type="radio"
+                    name="logo"
+                    checked={hasUpload && source === "upload"}
+                    disabled={busy || !hasUpload || !team}
+                    onChange={() => void choose("upload")}
+                  />
+                  Uploaded
+                </label>
+                {hasUpload ? (
+                  <TeamLogo
+                    id={source === "upload" ? shown : undefined}
+                    size={64}
+                    src={tileImage("upload")}
+                  />
+                ) : (
+                  <span className="logo-drop" aria-hidden>
+                    <ImagePlus size={22} />
+                  </span>
+                )}
+                <span className="actions">
+                  <span
+                    className={`button button--secondary upload-control${busy ? " is-disabled" : ""}`}
+                  >
+                    <Upload size={17} aria-hidden />
+                    {uploading
+                      ? "Uploading…"
+                      : hasUpload
+                        ? "Replace"
+                        : "Upload logo"}
+                    <input
+                      className="sr-only"
+                      type="file"
+                      accept="image/png,image/jpeg,image/gif"
+                      disabled={busy}
+                      onChange={(e) => {
+                        void upload(e.target.files?.[0]);
+                        e.target.value = "";
+                      }}
+                    />
+                  </span>
+                  {hasUpload && team && (
+                    <IconButton
+                      label="Remove logo"
+                      variant="quiet"
+                      disabled={busy}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        write.reset();
+                        setRemoving(true);
+                      }}
+                    >
+                      <Trash2 size={18} />
+                    </IconButton>
+                  )}
+                </span>
+              </div>
+            </div>
+            {fileError && <p className="field-error">{fileError}</p>}
+          </fieldset>
+        ) : (
+          <div className="field">
+            <span className="field-label">Logo</span>
+            <div className="logo-row">
+              <TeamLogo id={logo?.id} />
+              <label className="button button--secondary upload-control">
+                <input
+                  className="sr-only"
+                  type="file"
+                  accept="image/png,image/jpeg,image/gif"
+                  disabled={busy}
+                  onChange={(e) => {
+                    void upload(e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
+                />
+                {uploading
+                  ? "Uploading…"
+                  : logo
+                    ? "Replace logo"
+                    : "Upload logo"}
+              </label>
+            </div>
+            {fileError && <p className="field-error">{fileError}</p>}
           </div>
-          {fileError && <p className="field-error">{fileError}</p>}
-        </div>
+        )}
         <div className="form-grid">
-          <Field label="Emoji">
-            <Options
-              options={
-                logo && !data.emojis.some((emoji) => emoji.id === logo.id)
-                  ? [...data.emojis, logo]
-                  : data.emojis
-              }
-              value={logo?.id ?? ""}
-              empty="None"
-              disabled={busy}
-              onChange={(e) => void changeLogo(e.target.value)}
-            />
-          </Field>
+          {(!tiles || !hasUpload) && (
+            <Field label="Emoji">
+              <Options
+                options={
+                  logo && !data.emojis.some((emoji) => emoji.id === logo.id)
+                    ? [...data.emojis, logo]
+                    : data.emojis
+                }
+                value={logo?.id ?? ""}
+                empty="None"
+                disabled={busy}
+                onChange={(e) => void changeLogo(e.target.value)}
+              />
+            </Field>
+          )}
           <Field label="Color" suffix={color}>
             <input
               type="color"

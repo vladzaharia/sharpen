@@ -1,4 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
+import type { LogoState } from "../src/core/team-logos";
 import type { HOLLOW_CATALOG } from "../src/hollows";
 import type { Profile, Team } from "../src/profiles";
 import type { Workshop } from "../src/workshop";
@@ -70,6 +71,9 @@ export type Teams = {
   /** Null when Discord could not be read. */
   channels: ChannelChoice[] | null;
   emojis: Choice[];
+  /** Whether the Teams module is on: the editor then shows the logo tiles. */
+  teamModule: boolean;
+  logos: Record<string, LogoState>;
   csrf: string;
 } & Rpc<"teamLinks">;
 export type LabelInventory = Rpc<"labelInventory"> & {
