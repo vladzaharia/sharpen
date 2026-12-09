@@ -74,6 +74,7 @@ type ActivityAuth = {
   guildId: string | null;
 };
 type ActivityModule = {
+  connect(id: string): Promise<void>;
   authorize(id: string): Promise<ActivityAuth>;
   openExternal(url: string): Promise<unknown>;
 };
@@ -83,20 +84,25 @@ let activity: ActivityModule | undefined;
 let activityAuth: ActivityAuth | undefined;
 let authorization: Promise<ActivityAuth> | undefined;
 
+async function loadActivity() {
+  const response = await fetch("/api/config");
+  if (!response.ok) throw new Error("Discord setup required.");
+  const { applicationId } = (await response.json()) as {
+    applicationId: string;
+  };
+  const entry = "/activity.js";
+  activity ??= await import(/* @vite-ignore */ entry);
+  if (!activity) throw new Error("Discord Activity unavailable.");
+  return { host: activity, applicationId };
+}
+
 export function hostSession() {
   if (!embedded) return Promise.resolve(undefined);
   if (activityAuth && activityAuth.expires > Date.now() + 30_000)
     return Promise.resolve(activityAuth);
   authorization ??= (async () => {
-    const response = await fetch("/api/config");
-    if (!response.ok) throw new Error("Discord setup required.");
-    const { applicationId } = (await response.json()) as {
-      applicationId: string;
-    };
-    const entry = "/activity.js";
-    activity ??= await import(/* @vite-ignore */ entry);
-    if (!activity) throw new Error("Discord Activity unavailable.");
-    activityAuth = await activity.authorize(applicationId);
+    const { host, applicationId } = await loadActivity();
+    activityAuth = await host.authorize(applicationId);
     return activityAuth;
   })().finally(() => {
     authorization = undefined;
@@ -109,8 +115,19 @@ export async function openOutside(url: string) {
     window.open(url, "_blank", "noopener,noreferrer");
     return;
   }
-  await hostSession();
-  await activity?.openExternal(url);
+  try {
+    const { host, applicationId } = await loadActivity();
+    await host.connect(applicationId);
+    await host.openExternal(url);
+  } catch {
+    const notice = document.createElement("div");
+    notice.setAttribute("role", "status");
+    notice.style.cssText =
+      "position:fixed;bottom:1rem;left:50%;transform:translateX(-50%);padding:.5rem 1rem;background:#222;color:#fff;border-radius:.5rem;z-index:9";
+    notice.textContent = "Unable to open the link.";
+    document.body.appendChild(notice);
+    setTimeout(() => notice.remove(), 4000);
+  }
 }
 
 export class ApiError extends Error {

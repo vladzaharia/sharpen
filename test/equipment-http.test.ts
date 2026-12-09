@@ -33,6 +33,7 @@ describe("equipment pool permissions", () => {
     });
     expect(outbound).not.toHaveBeenCalled();
     await evictDurableObject(workshop());
+    let reply: { method?: string; body: string } | undefined;
     outbound.mockImplementation(async (input, options) => {
       const path = new URL(String(input)).pathname;
       if (path.endsWith(`/members/${userId}`))
@@ -44,9 +45,7 @@ describe("equipment pool permissions", () => {
       if (path.endsWith("/users/@me/guilds"))
         return Response.json([{ id: guildId, name: "Team" }]);
       if (path.endsWith("/messages/@original")) {
-        expect(options?.method).toBe("PATCH");
-        expect(String(options?.body)).toContain("Equipment pool");
-        expect(String(options?.body)).not.toContain("equipmentControl");
+        reply = { method: options?.method, body: String(options?.body) };
         return Response.json({ id: nextId() });
       }
       throw new Error("Unexpected network request");
@@ -58,6 +57,9 @@ describe("equipment pool permissions", () => {
         String(input).endsWith("/messages/@original"),
       ),
     ).toBe(true);
+    expect(reply?.method).toBe("PATCH");
+    expect(reply?.body).toContain("Equipment pool");
+    expect(reply?.body).not.toContain("equipmentControl");
   });
   it("requires current management permission in both servers before linking their equipment", async () => {
     const secondId = nextId();

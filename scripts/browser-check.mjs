@@ -389,6 +389,7 @@ try {
   }
   const context = await browser.newContext();
   const page = await context.newPage();
+  page.on("pageerror", (error) => failures.push(error.message));
   await page.goto(origin);
   await page.getByRole("link", { name: "Sign in with Discord" }).waitFor();
   assert.equal(
