@@ -21,6 +21,7 @@ function member(
   return {
     userId,
     lastSharpenAt: daysAgo === null ? null : NOW - daysAgo * DAY,
+    hasProfile: true,
     registered: true,
     answeredAt: 1000,
     eligible: true,
@@ -218,6 +219,37 @@ describe("rankOffers", () => {
     expect(by.b?.pIn).toBeCloseTo(2 / 3, 10);
   });
 
+  it("takes pTeam over members with a profile only and never returns one without", () => {
+    const r = rankOffers(
+      [
+        member("a", 20),
+        member("b", 40),
+        member("x", 50, { hasProfile: false }),
+        member("y", 5, { hasProfile: false, registered: false }),
+      ],
+      NOW,
+      settings,
+    );
+    expect(ids(r)).toEqual(["b", "a"]);
+    const by = Object.fromEntries(r.map((x) => [x.userId, x]));
+    expect(by.a?.pTeam).toBe(0);
+    expect(by.b?.pTeam).toBe(1);
+  });
+
+  it("counts an In member without a profile as 56 days in pIn only", () => {
+    const r = rankOffers(
+      [member("a", 20), member("b", 40), member("x", 1, { hasProfile: false })],
+      NOW,
+      settings,
+    );
+    const by = Object.fromEntries(r.map((x) => [x.userId, x]));
+    // pIn over 20, 40, 56: a 0, b 0.5
+    expect(by.a?.pIn).toBe(0);
+    expect(by.b?.pIn).toBe(0.5);
+    expect(by.a?.pTeam).toBe(0);
+    expect(by.b?.pTeam).toBe(1);
+  });
+
   it("is deterministic for equal input in any input order", () => {
     const base = [
       member("a", 20),
@@ -257,7 +289,11 @@ describe("offerCapacity", () => {
 });
 
 describe("shareOffers", () => {
-  const team = (teamId: string, scores: number[]) => ({ teamId, scores });
+  const team = (teamId: string, scores: number[], startsAt = 0) => ({
+    teamId,
+    startsAt,
+    members: scores.map((score, i) => ({ userId: `${teamId}${i}`, score })),
+  });
   const obj = (m: Map<string, number>) => Object.fromEntries(m);
 
   it("gives a single team the whole capacity up to its registered members", () => {
@@ -328,6 +364,34 @@ describe("shareOffers", () => {
       shareOffers(3, [team("big", [0.9, 0.8, 0.7, 0.6, 0.5]), tiny]),
     );
     expect(r).toEqual({ big: 2, tiny: 1 });
+  });
+
+  it("counts a person on two teams once, for the team whose game starts first", () => {
+    const shared = { userId: "p", score: 0.9 };
+    const a = {
+      teamId: "a",
+      startsAt: 2000,
+      members: [shared, { userId: "a1", score: 0.5 }],
+    };
+    const b = {
+      teamId: "b",
+      startsAt: 1000,
+      members: [shared, { userId: "b1", score: 0.4 }],
+    };
+    // p belongs to b: a has 1 member, b has 2; 3 slots -> a 1, b 2
+    expect(obj(shareOffers(3, [a, b]))).toEqual({ a: 1, b: 2 });
+    expect(obj(shareOffers(3, [b, a]))).toEqual({ a: 1, b: 2 });
+    // one slot goes to the highest unserved score, which is p's, on b
+    expect(obj(shareOffers(1, [a, b]))).toEqual({ a: 0, b: 1 });
+    // equal start: the lower team id
+    expect(obj(shareOffers(3, [{ ...a, startsAt: 1000 }, b]))).toEqual({
+      a: 2,
+      b: 1,
+    });
+    // the person fills one slot only
+    const only = { teamId: "c", startsAt: 1, members: [shared] };
+    const dup = { teamId: "d", startsAt: 2, members: [shared] };
+    expect(obj(shareOffers(5, [only, dup]))).toEqual({ c: 1, d: 0 });
   });
 
   it("never exceeds capacity and is independent of team order", () => {
