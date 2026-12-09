@@ -89,6 +89,12 @@ export const INITIAL_HOLLOWS = [
 export function hollowLabel(id: string): string {
   return HOLLOW_CATALOG.find((hollow) => hollow.id === id)?.label ?? id;
 }
+export function playerHollow(profile: {
+  preferred_hollow: string | null;
+  current_hollow: string | null;
+}) {
+  return profile.preferred_hollow ?? profile.current_hollow;
+}
 export const COMMON_HOLLOWS = [
   "radius-1_2",
   "radius-5_8",

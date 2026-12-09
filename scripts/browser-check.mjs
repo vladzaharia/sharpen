@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { chromium } from "playwright";
+import { fixtureMedia, serverIcon } from "./browser-media.mjs";
 import { checkActivity } from "./check-activity.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
@@ -11,6 +12,21 @@ const fixture = JSON.parse(
     "utf8",
   ),
 );
+fixture.equipment ??= {
+  id: "fixture-pool",
+  epoch: 0,
+  members: ["100000000000000009"],
+  shared: false,
+  exclusive: false,
+};
+fixture.sessions.push({
+  ...fixture.sessions[0],
+  id: "100000000000000083",
+  description: "Tuesday game",
+  cancelled: false,
+  startsAt: Math.floor(Date.now() / 1000) - 7200,
+  reservations: fixture.sessions[0].reservations.slice(0, 1),
+});
 await fs.mkdir(output, { recursive: true });
 const browser = await chromium.launch({ headless: true });
 const failures = [];
@@ -23,194 +39,301 @@ try {
     const context = await browser.newContext({
       viewport: { width, height },
       reducedMotion: "reduce",
+      hasTouch: width <= 850,
     });
     const page = await context.newPage();
+    await fixtureMedia(page);
     const writes = [];
     page.on("pageerror", (error) => failures.push(error.message));
     await page.route(`${origin}/api/servers`, (route) =>
       route.fulfill({
         json: {
           servers: [
-            { id: "100000000000000002", name: "Team" },
-            { id: "100000000000000009", name: "Second team" },
+            { id: "100000000000000002", name: "North Shore" },
+            {
+              id: "100000000000000009",
+              name: "Harbor Hockey",
+              icon: serverIcon,
+            },
           ],
         },
       }),
     );
-    await page.route(`${origin}/api/dashboard`, (route) =>
-      route.fulfill({ json: fixture }),
+    let equipment = { ...fixture.equipment };
+    await page.route(`${origin}/api/dashboard**`, (route) =>
+      route.fulfill({ json: { ...fixture, equipment } }),
     );
-    await page.route(`${origin}/api/action`, async (route) => {
-      writes.push(route.request().postDataJSON());
+    await page.route(`${origin}/api/action**`, async (route) => {
+      const payload = route.request().postDataJSON();
+      writes.push(payload);
+      if (payload.action === "equipment-pool")
+        equipment =
+          payload.sourceGuildId === "own"
+            ? {
+                ...equipment,
+                shared: false,
+                exclusive: true,
+                members: ["100000000000000009"],
+              }
+            : {
+                ...equipment,
+                shared: true,
+                members: ["100000000000000002", "100000000000000009"],
+              };
       await route.fulfill({ json: { saved: true } });
     });
-    await page.goto(origin, { waitUntil: "networkidle" });
+    await page.route(`${origin}/api/profile?*`, (route) =>
+      route.fulfill({ status: 403, json: { error: "Profile unavailable." } }),
+    );
+    await page.goto(origin);
     await page
       .getByRole("heading", { name: "Overview", exact: true })
-      .waitFor();
+      .waitFor()
+      .catch(async (error) => {
+        console.error(await page.locator("body").textContent());
+        throw error;
+      });
     assert.equal(await page.locator(".metric").count(), 4);
+    const menu = page.getByRole("button", { name: "Menu", exact: true });
+    const compact = width <= 850;
+    async function navigation(label) {
+      if (compact) await menu.click();
+      await page.getByRole("link", { name: label, exact: true }).click();
+    }
+    async function screenshot(label, fullPage = false) {
+      assert.equal(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        true,
+        `${name}: ${label} overflow`,
+      );
+      await page.screenshot({
+        path: `${output}/${name}-${label}.png`,
+        fullPage,
+      });
+    }
+    if (compact) {
+      assert.equal(
+        await page.getByRole("link", { name: "Sessions", exact: true }).count(),
+        0,
+      );
+      assert.equal(
+        await page
+          .getByRole("combobox", { name: "Server", exact: true })
+          .count(),
+        0,
+      );
+      await menu.tap();
+      const dialog = page.getByRole("dialog", { name: "Menu", exact: true });
+      await dialog.waitFor();
+      if (name === "phone") {
+        const box = await dialog.boundingBox();
+        assert.deepEqual(
+          [box.x, box.y, box.width, box.height],
+          [0, 0, width, height],
+        );
+        await page.setViewportSize({ width: 320, height: 568 });
+        await dialog
+          .getByRole("link", { name: "Privacy" })
+          .scrollIntoViewIfNeeded();
+        const end = await dialog
+          .getByRole("link", { name: "Privacy" })
+          .boundingBox();
+        assert.ok(end.y >= 0 && end.y + end.height <= 569);
+        await dialog.getByRole("button", { name: "Close menu" }).tap();
+        await dialog.waitFor({ state: "hidden" });
+        await menu.tap();
+        await dialog.waitFor();
+        await page.goBack();
+        await dialog.waitFor({ state: "hidden" });
+        await page.setViewportSize({ width, height });
+        await menu.tap();
+        await dialog.waitFor();
+      }
+      await screenshot("menu");
+    }
     const serverPicker = page.getByRole("combobox", {
       name: "Server",
       exact: true,
     });
     await serverPicker.click();
-    await page.screenshot({
-      path: `${output}/${name}-server-picker.png`,
-      fullPage: true,
-    });
-    await page.keyboard.press("ArrowDown");
-    await page.keyboard.press("Enter");
-    await page.waitForFunction(() => !document.querySelector("#main").inert);
-    assert.equal(
-      await page
-        .getByRole("combobox", { name: "Server", exact: true })
-        .inputValue(),
-      "100000000000000009",
+    await page
+      .getByRole("option", { name: "Harbor Hockey", exact: true })
+      .click();
+    await page.waitForURL(
+      (url) => url.searchParams.get("guild") === "100000000000000009",
     );
-    assert.equal(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
-      true,
-      `${name}: horizontal overflow`,
-    );
-    await page.screenshot({
-      path: `${output}/${name}-overview.png`,
-      fullPage: true,
+    await page
+      .getByRole("heading", { name: "Overview", exact: true })
+      .waitFor();
+    await screenshot("overview");
+
+    await navigation("Hollows");
+    await page.getByRole("heading", { name: "Hollows", exact: true }).waitFor();
+    assert.equal(await page.locator(".ring-card").count(), 4);
+    await screenshot("hollows");
+    await page
+      .getByRole("button", { name: "Manage availability", exact: true })
+      .click();
+    const availability = page.getByRole("dialog", {
+      name: "Manage availability",
     });
-    await page.getByRole("button", { name: "Hollows", exact: true }).click();
-    assert.equal(await page.locator("#current-rings article").count(), 4);
-    assert.equal(
-      await page.locator("#inventory-form input:checked").count(),
-      4,
-    );
-    assert.equal(
-      await page.locator("#common-hollows label:visible").count(),
-      0,
-    );
-    await page.locator("#current-rings img").evaluateAll(async (images) => {
-      await Promise.all(images.map((img) => img.decode().catch(() => {})));
-    });
-    await page.screenshot({
-      path: `${output}/${name}-hollows.png`,
-      fullPage: true,
-    });
-    await page.locator("#availability>summary").click();
-    assert.equal(
-      await page.locator("#common-hollows label:visible").count(),
-      6,
-    );
-    assert.equal(await page.locator("#other-radius label:visible").count(), 0);
-    assert.equal(await page.locator("#other-fire label:visible").count(), 0);
-    await page.locator("#common-hollows img").evaluateAll(async (images) => {
-      await Promise.all(images.map((img) => img.decode().catch(() => {})));
-    });
-    await page.screenshot({
-      path: `${output}/${name}-availability.png`,
-      fullPage: true,
-    });
-    await page.getByRole("button", { name: "Save availability" }).click();
+    assert.equal(await availability.locator("input:checked").count(), 4);
+    await screenshot("availability");
+    await availability
+      .getByRole("button", { name: "Save availability" })
+      .click();
     await page
       .getByRole("status")
       .filter({ hasText: "Availability saved." })
       .waitFor();
     assert.equal(writes.at(-1).action, "inventory");
     assert.equal(writes.at(-1).ids.length, 4);
-    await page.getByRole("button", { name: "Sessions", exact: true }).click();
-    await page.locator("#sessions-table summary").first().click();
+
+    await navigation("Sessions");
+    await page.locator(".session summary").first().waitFor();
+    const closed = page
+      .locator(".session")
+      .filter({ has: page.getByText("Tuesday game", { exact: true }) });
+    await closed.locator("summary").click();
+    await closed
+      .locator("summary")
+      .getByText("Complete", { exact: true })
+      .waitFor();
+    assert.equal(
+      await closed.getByRole("button", { name: "Cancel session" }).count(),
+      0,
+    );
+    await screenshot("session-complete");
+    await closed.locator("summary").click();
+    await screenshot("sessions");
+    await page.locator(".session summary").first().click();
+    await screenshot("roster");
     await page
       .getByRole("button", { name: "Confirm sharpening", exact: true })
       .first()
       .click();
-    await page
-      .getByRole("dialog", { name: "Confirm sharpening", exact: true })
-      .waitFor();
-    await page.locator("#completion-hollow").selectOption("radius-5_8");
-    await page.locator("#completion-pairs").fill("2");
-    await page.locator("#completion-cycles").fill("5");
-    await page.screenshot({
-      path: `${output}/${name}-completion.png`,
-      fullPage: true,
+    const completion = page.getByRole("dialog", {
+      name: "Confirm sharpening",
+      exact: true,
     });
-    await page
-      .locator("#completion-form")
+    await completion.getByRole("combobox", { name: "Actual hollow" }).click();
+    const targetHollow = fixture.hollows.find(
+      (hollow) => hollow.id === "radius-5_8",
+    ).label;
+    await page.getByRole("option", { name: targetHollow, exact: true }).click();
+    assert.equal(await completion.getByLabel("Result").inputValue(), "1");
+    await completion.locator('[name="cyclesPerBlade"]').fill("5");
+    await screenshot("completion");
+    await completion
       .getByRole("button", { name: "Confirm sharpening", exact: true })
       .click();
-    await page
-      .getByRole("dialog", { name: "Hollow changed", exact: true })
-      .waitFor();
-    await page
-      .getByRole("button", { name: "Confirm 10 passes", exact: true })
+    const hollowChange = page.getByRole("dialog", { name: "Hollow changed" });
+    await hollowChange
+      .getByRole("button", { name: "Confirm 10 passes" })
       .click();
     await page
       .getByRole("status")
       .filter({ hasText: "Sharpening confirmed." })
       .waitFor();
     assert.equal(writes.at(-1).actualHollow, "radius-5_8");
-    assert.equal(writes.at(-1).pairs, 2);
+    assert.equal(writes.at(-1).pairs, 1);
     assert.equal(writes.at(-1).cyclesPerBlade, 10);
     assert.equal(writes.at(-1).hollowChangeConfirmed, true);
-    assert.equal(await page.locator("#completion-dialog").isVisible(), false);
-    await page
-      .locator("#schedule-form")
-      .locator("..")
-      .locator("summary")
+
+    await page.getByRole("button", { name: "Schedule", exact: true }).click();
+    const form = page.getByRole("dialog", {
+      name: "Schedule session",
+      exact: true,
+    });
+    const count = writes.length;
+    await form
+      .getByRole("button", { name: "Schedule sessions", exact: true })
       .click();
-    const form = page.locator("#schedule-form");
+    assert.equal(writes.length, count);
+    await form.locator('[name="description"]').fill("Sunday games");
     await form.locator('[name="date"]').fill("2030-02-03");
     await form.locator('[name="time"]').fill("18:00");
-    await form.locator('[name="description"]').fill("Sunday games");
-    await form.locator('[name="weeks"]').fill("3");
+    await form.getByLabel("Repeat", { exact: true }).selectOption("weekly");
+    await form.getByLabel("Ends", { exact: true }).selectOption("count");
+    await form.getByLabel("Total sessions", { exact: true }).fill("3");
+    await form
+      .getByText(/Sun, Feb 3, 2030.*Sun, Feb 10, 2030.*Sun, Feb 17, 2030/)
+      .waitFor();
+    await form.getByText("Priority booking", { exact: true }).click();
     await form
       .locator('[name="priorityRoleId"]')
-      .selectOption("100000000000000500");
+      .selectOption(fixture.roles[0].id);
     await form.locator('[name="publicAt"]').fill("2030-02-01T09:00");
-    await form.getByRole("button", { name: "Schedule", exact: true }).click();
+    await form.locator('[name="publicAt"]').blur();
+    await form.evaluate((dialog) => {
+      dialog.scrollTop = 0;
+    });
+    await screenshot("schedule");
+    await form
+      .getByRole("button", { name: "Schedule sessions", exact: true })
+      .click();
     await page
       .getByRole("status")
       .filter({ hasText: "Sessions scheduled." })
       .waitFor();
-    assert.equal(writes.at(-1).sessions.length, 3);
+    assert.equal(writes.at(-1).sessions.length, 1);
     assert.equal(writes.at(-1).daysBefore, 3);
-    assert.deepEqual(
-      writes.at(-1).sessions.map((s) => s.publicAt),
-      ["2030-02-01 09:00", "2030-02-08 09:00", "2030-02-15 09:00"],
+    assert.equal(writes.at(-1).sessions[0].publicAt, "2030-02-01 09:00");
+    assert.deepEqual(writes.at(-1).repeat.end, { kind: "count", count: 3 });
+    assert.deepEqual(writes.at(-1).repeat.weekdays, [7]);
+
+    await navigation("Requests");
+    await page
+      .getByRole("heading", { name: "Hollow requests", exact: true })
+      .waitFor();
+    await screenshot("requests");
+    await navigation("Settings");
+    await page.locator('[name="slotMinutes"]').waitFor();
+    await screenshot("settings", true);
+    await page.locator('[name="slotMinutes"]').fill("6");
+    const zoneField = page.getByLabel("Time zone", { exact: true });
+    await zoneField.fill("America/Toronto");
+    await zoneField.blur();
+    await zoneField.evaluate((input) =>
+      input.scrollIntoView({ block: "center" }),
     );
-    assert.deepEqual(
-      writes.at(-1).sessions.map((s) => s.date),
-      ["2030-02-03", "2030-02-10", "2030-02-17"],
-    );
-    const count = writes.length;
-    await form.locator('[name="description"]').fill("");
-    await form.getByRole("button", { name: "Schedule", exact: true }).click();
-    assert.equal(writes.length, count, "Invalid forms must not submit");
-    await page.getByRole("button", { name: "Settings", exact: true }).click();
-    await page.locator('#settings-form [name="slotMinutes"]').fill("6");
+    await screenshot("booking-time-zone");
     await page.getByRole("button", { name: "Save settings" }).click();
     await page
       .getByRole("status")
       .filter({ hasText: "Settings saved." })
       .waitFor();
     assert.equal(writes.at(-1).settings.slotMinutes, 6);
-    await page.locator("#pool-source").selectOption("100000000000000002");
-    await page.locator("#pool-form button[type=submit]").click();
+    assert.equal(writes.at(-1).settings.timeZone, "America/Toronto");
+    await page
+      .locator('[name="sourceGuildId"]')
+      .selectOption("100000000000000002");
+    await page.getByRole("button", { name: "Save equipment pool" }).click();
     await page
       .getByRole("status")
       .filter({ hasText: "Equipment pool saved." })
       .waitFor();
     assert.equal(writes.at(-1).action, "equipment-pool");
     assert.equal(writes.at(-1).sourceGuildId, "100000000000000002");
-    assert.equal(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
-      true,
-      `${name}: settings overflow`,
-    );
-    await page.screenshot({
-      path: `${output}/${name}-settings.png`,
-      fullPage: true,
+
+    await page.locator('[name="sourceGuildId"]').selectOption("own");
+    const beforeLeave = writes.length;
+    await page.getByRole("button", { name: "Save equipment pool" }).click();
+    const leave = page.getByRole("dialog", {
+      name: "Permanently leave shared equipment?",
     });
+    await leave.getByRole("button", { name: "Leave permanently" }).waitFor();
+    await screenshot("equipment-leave");
+    await leave.getByRole("button", { name: "Cancel" }).click();
+    assert.equal(writes.length, beforeLeave);
+    await page.getByRole("button", { name: "Save equipment pool" }).click();
+    await leave.getByRole("button", { name: "Leave permanently" }).click();
+    await page
+      .getByText("Sharing permanently disabled.", { exact: true })
+      .waitFor();
+    assert.equal(writes.at(-1).confirmLeavePool, equipment.id);
     await page.goto(`${origin}/emojis`, { waitUntil: "networkidle" });
     await page.locator("#emoji-grid li").first().waitFor();
     assert.ok((await page.locator("#emoji-grid li").count()) >= 41);
@@ -268,7 +391,62 @@ try {
   const page = await context.newPage();
   await page.goto(origin);
   await page.getByRole("link", { name: "Sign in with Discord" }).waitFor();
-  assert.equal(await page.locator("#dashboard").isHidden(), true);
+  assert.equal(
+    await page.getByRole("button", { name: "Menu", exact: true }).count(),
+    0,
+  );
+  await page.screenshot({ path: `${output}/sign-in.png` });
+  const missing = await page.goto(`${origin}/missing-dashboard-page`);
+  assert.equal(missing.status(), 404);
+  await page
+    .getByRole("heading", { name: "Page not found", exact: true })
+    .waitFor();
+  await page.screenshot({ path: `${output}/error-missing.png` });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(origin);
+  await page.getByRole("link", { name: "Sign in with Discord" }).waitFor();
+  await page.screenshot({ path: `${output}/phone-sign-in.png` });
+  const callback = await page.goto(`${origin}/auth/callback`);
+  const configured = callback.status() === 400;
+  await page
+    .getByRole("heading", {
+      name: configured ? "Sign in again" : "Sign-in unavailable",
+      exact: true,
+    })
+    .waitFor();
+  await page.screenshot({ path: `${output}/phone-auth-recovery.png` });
+  if (configured) {
+    const oauth = await context.request.get(
+      `${origin}/auth/discord?interactive=1`,
+      { maxRedirects: 0 },
+    );
+    assert.equal(oauth.status(), 302);
+    const state = new URL(oauth.headers().location).searchParams.get("state");
+    await page.goto(
+      `${origin}/auth/callback?${new URLSearchParams({ error: "access_denied", state })}`,
+    );
+    await page
+      .getByRole("heading", { name: "Discord sign-in cancelled" })
+      .waitFor();
+    await page.screenshot({ path: `${output}/phone-auth-cancelled.png` });
+  }
+  await page.route(`${origin}/api/profile-servers`, (route) =>
+    route.fulfill({ json: { servers: [] } }),
+  );
+  await page.route(`${origin}/api/servers`, (route) =>
+    route.fulfill({
+      json: { servers: [], installUrl: "https://discord.com/oauth2/authorize" },
+    }),
+  );
+  await page.goto(origin);
+  await page.getByRole("heading", { name: "No Sharpen servers" }).waitFor();
+  await page.screenshot({ path: `${output}/phone-no-servers.png` });
+  await page.route(`${origin}/api/servers`, (route) =>
+    route.fulfill({ status: 503, json: { error: "Unable to load servers." } }),
+  );
+  await page.reload();
+  await page.getByRole("heading", { name: "Sharpen is unavailable" }).waitFor();
+  await page.screenshot({ path: `${output}/phone-unavailable.png` });
   await context.close();
   await checkActivity(browser, origin, fixture, output);
   assert.deepEqual(failures, []);

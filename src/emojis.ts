@@ -59,10 +59,8 @@ export function textEmoji(key: EmojiName) {
     : (fallback[key as keyof typeof fallback] ?? "⛸️");
 }
 
-export function hollowSizeEmoji(id: string) {
-  return componentEmoji(
-    `hollow_${id.replace(/^(radius|fire)-/, "").replaceAll("-", "_")}`,
-  );
+export function hollowRingEmoji(id: string) {
+  return componentEmoji(id.startsWith("fire-") ? "fire_ring" : "radius_ring");
 }
 export function textHollowEmoji(id: string) {
   const ring = textEmoji(id.startsWith("fire-") ? "fire_ring" : "radius_ring");

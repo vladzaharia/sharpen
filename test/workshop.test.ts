@@ -3,7 +3,7 @@ import {
   runDurableObjectAlarm,
   runInDurableObject,
 } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   action,
   admin,
@@ -21,6 +21,51 @@ import {
 import { outbound } from "./setup";
 
 describe("reservations and ring usage", () => {
+  it("publishes a completed session at game time, preserving its roster after eviction and repeated alarms", async () => {
+    const create = creation();
+    await workshop().mutate(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "settings",
+      settings: { bookingCloseMinutes: 60, cancellationCloseMinutes: 30 },
+    });
+    await registeredHandle(create);
+    await registeredHandle(action(create.id, "book"));
+    const session = (await workshop().dashboard(admin)).sessions[0];
+    if (!session) throw new Error("Test session missing");
+    outbound.mockImplementation(async () => Response.json({ id: nextId() }));
+    await due();
+    await runDurableObjectAlarm(workshop());
+    vi.setSystemTime((session.startsAt - 60) * 1000);
+    await runDurableObjectAlarm(workshop());
+    expect(
+      await runInDurableObject(workshop(), (_instance, state) =>
+        state.storage.getAlarm(),
+      ),
+    ).toBe(session.startsAt * 1000);
+    await evictDurableObject(workshop());
+    vi.setSystemTime(session.startsAt * 1000);
+    outbound.mockClear();
+    await runDurableObjectAlarm(workshop());
+    const edits = () =>
+      outbound.mock.calls.filter(([, init]) =>
+        String(init?.body).includes("Session complete"),
+      );
+    expect(edits()).toHaveLength(1);
+    expect(edits()[0]?.[1]?.method).toBe("PATCH");
+    expect(String(edits()[0]?.[1]?.body)).not.toContain("Reserve Slot");
+    const expired = await workshop().handle(
+      action(create.id, "book", nextId()),
+    );
+    expect(JSON.stringify(expired)).toContain("Session complete");
+    const saved = (await workshop().dashboard(admin)).sessions[0];
+    if (!saved) throw new Error("Completed session missing");
+    expect(saved.status).toBe("complete");
+    expect(saved.reservations).toHaveLength(1);
+    expect(saved.reservations[0]?.completed_at).toBeNull();
+    expect((await workshop().dashboard(admin)).stats.ringUses).toBe(0);
+    await runDurableObjectAlarm(workshop());
+    expect(edits()).toHaveLength(1);
+  });
   it("restricts bookings to the configured role and still lets a former role holder cancel", async () => {
     const role = nextId();
     const create = creation();

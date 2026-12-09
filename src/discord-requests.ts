@@ -1,6 +1,6 @@
 import { ActionRowBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
 import { richMessage } from "./discord-layout";
-import { hollowSizeEmoji, textEmoji, textHollowEmoji } from "./emojis";
+import { hollowRingEmoji, textEmoji, textHollowEmoji } from "./emojis";
 import { hollowImage, hollowLabel } from "./hollows";
 import type { Message, MessageRows } from "./protocol";
 
@@ -32,7 +32,7 @@ export function requestsMessage(
             .addOptions(
               ids.map((id) => ({
                 label: hollowLabel(id),
-                emoji: hollowSizeEmoji(id),
+                emoji: hollowRingEmoji(id),
                 value: id,
                 default: hollow === id,
               })),

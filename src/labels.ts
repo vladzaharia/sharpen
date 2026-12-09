@@ -78,9 +78,59 @@ export function labelSvg(
   const ink = "#e9f0f3";
   const teamAccent = profile?.team?.label_color ?? "#28a07c";
   const side = height * 10;
+  const qrSize = side - 34;
   const qr = qrSvg(code, origin).replace(
     'width="480" height="480"',
-    `x="17" y="4" width="${side - 34}" height="${side - 34}"`,
+    `x="17" y="4" width="${qrSize}" height="${qrSize}"`,
   );
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}mm" height="${height}mm" viewBox="0 0 ${width * 10} ${height * 10}"><title>${xml(profile?.person.name || label)} skate label</title><defs><style>@font-face{font-family:"Jersey 93";font-weight:400;src:url(data:font/ttf;base64,${font.data}) format('truetype')}</style></defs><rect width="100%" height="100%" rx="15" fill="${color}"/>${qr}<g fill="${ink}" font-family="Arial,sans-serif">${svgText(code, side / 2, side - 12, 11, side - 40, 'text-anchor="middle" letter-spacing="1.5"')}${variant !== "compact" && profile ? `${svgText(profile.person.number, side, side * 0.4, side * 0.35, 200, 'font-family="&apos;Jersey 93&apos;,sans-serif" font-weight="400" fill="#28a07c"')}${svgText(profile.person.name, side, side * 0.62, 23, width * 10 - side - 22)}${svgText(profile.team_name, side, side * 0.77, 17, width * 10 - side - 22, `fill="${teamAccent}"`)}` : ""}</g>${variant === "team" && logoData ? `<image x="${width * 10 - 130}" y="16" width="110" height="110" href="${xml(logoData)}"/>` : ""}</svg>`;
+  const textX = side + 6;
+  const room = width * 10 - textX - 20;
+  const codeLine = svgText(
+    code,
+    side / 2,
+    side * 0.94,
+    side * 0.052,
+    side - 36,
+    'text-anchor="middle" font-family="monospace" letter-spacing="1"',
+  );
+  let player = "";
+  if (variant !== "compact" && profile) {
+    const number = profile.person.number;
+    const logoSize = side * 0.26;
+    const hasLogo = variant === "team" && logoData;
+    const numberSize = Math.min(
+      side * 0.35,
+      room / Math.max(1, number.length * 0.72),
+    );
+    const rowEnd = number || hasLogo ? side * 0.49 : side * 0.35;
+    const jersey = svgText(
+      number,
+      textX,
+      rowEnd,
+      numberSize,
+      room,
+      'font-family="&apos;Jersey 93&apos;,sans-serif" fill="#28a07c"',
+    );
+    const mark = hasLogo
+      ? `<image x="${textX + Math.min(room - logoSize, number.length * numberSize * 0.68 + (number ? 14 : 0))}" y="${rowEnd - logoSize}" width="${logoSize}" height="${logoSize}" href="${xml(logoData || "")}"/>`
+      : "";
+    const name = svgText(
+      profile.person.name,
+      textX,
+      rowEnd + side * 0.19,
+      side * 0.095,
+      room,
+      'font-weight="bold"',
+    );
+    const team = svgText(
+      profile.team_name,
+      textX,
+      rowEnd + side * 0.31,
+      side * 0.069,
+      room,
+      `fill="${teamAccent}"`,
+    );
+    player = jersey + mark + name + team;
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}mm" height="${height}mm" viewBox="0 0 ${width * 10} ${side}"><title>${xml(profile?.person.name || label)} skate label</title><defs><style>@font-face{font-family:"Jersey 93";font-weight:400;src:url(data:font/ttf;base64,${font.data}) format('truetype')}</style></defs><rect width="100%" height="100%" rx="15" fill="${color}"/>${qr}<g fill="${ink}" font-family="Arial,sans-serif">${codeLine}${player}</g></svg>`;
 }

@@ -13,7 +13,7 @@ import {
 } from "./helpers";
 
 describe("actual sharpening confirmations", () => {
-  it("preserves the request, charges the actual hollow and pairs once, and records who confirmed", async () => {
+  it("charges one pair once even for duplicated legacy multi-pair confirmations", async () => {
     const session = creation();
     await registeredHandle(session);
     await registeredHandle(action(session.id, "book"));
@@ -40,7 +40,7 @@ describe("actual sharpening confirmations", () => {
     expect(booking).toMatchObject({
       hollow_id: "radius-1_2",
       actual_hollow_id: "fire-3_8",
-      actual_pairs: 2,
+      actual_pairs: 1,
       actual_cycles_per_blade: 10,
       confirmed_by: admin.id,
       confirmation_note: "Changed at the rink",
@@ -49,7 +49,7 @@ describe("actual sharpening confirmations", () => {
     const snapshot = await workshop().dashboard(admin);
     expect(
       snapshot.hollows.find((hollow) => hollow.id === "fire-3_8"),
-    ).toMatchObject({ uses: 2, cycles_used: 40, reserved: 0, completed: 1 });
+    ).toMatchObject({ uses: 1, cycles_used: 20, reserved: 0, completed: 1 });
     expect(
       snapshot.hollows.find((hollow) => hollow.id === "radius-1_2"),
     ).toMatchObject({ uses: 0, reserved: 1, completed: 0 });
@@ -127,7 +127,10 @@ describe("actual sharpening confirmations", () => {
               values: ["radius-5_8"],
             },
           },
-          { type: 18, component: { type: 4, custom_id: "pairs", value: "1" } },
+          {
+            type: 18,
+            component: { type: 3, custom_id: "pairs", values: ["1"] },
+          },
           {
             type: 18,
             component: { type: 3, custom_id: "cycles", values: ["3"] },

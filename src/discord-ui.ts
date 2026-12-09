@@ -15,7 +15,7 @@ import {
 import { COMPONENTS_V2, messageRows, richMessage } from "./discord-layout";
 import {
   componentEmoji,
-  hollowSizeEmoji,
+  hollowRingEmoji,
   textEmoji,
   textHollowEmoji,
 } from "./emojis";
@@ -41,6 +41,7 @@ import {
   type ModalComponent,
   noMentions,
 } from "./protocol";
+import { sessionStatus } from "./session-state";
 import type { Settings } from "./settings";
 
 export function privateMessage(message: Message) {
@@ -97,7 +98,7 @@ export function sessionModal(settings: Settings, channelId?: string) {
     .setTitle("Create Sharpening Session")
     .addLabelComponents(
       input("date", "Date", 10, "YYYY-MM-DD"),
-      input("time", "Time (Pacific)", 5, "18:30"),
+      input("time", `Time (${settings.timeZone})`, 5, "18:30"),
       input("description", "Game, team, or class", 200),
       new LabelBuilder()
         .setLabel("Available slots")
@@ -122,7 +123,7 @@ export function settingsMessage(settings: Settings): Message {
       `Operators: ${settings.operatorRoleId ? `<@&${settings.operatorRoleId}> + managers` : "Server managers"}`,
       `Priority: ${settings.priorityRoleId ? `<@&${settings.priorityRoleId}>` : "None"}`,
       `Bookings: ${settings.bookingRoleId ? `<@&${settings.bookingRoleId}>` : "Every member"}`,
-      `${settings.maxSlots} slots maximum · ${settings.slotMinutes} minutes each`,
+      `${settings.maxSlots} slots maximum · ${settings.slotMinutes} minutes each · ${settings.timeZone}`,
       `Booking closes ${settings.bookingCloseMinutes} min before · Cancellation ${settings.cancellationCloseMinutes} min before`,
       `Announcements: ${settings.announcementDaysBefore} days before${settings.announcementChannelId ? ` · <#${settings.announcementChannelId}>` : ""}`,
       `${settings.cyclesPerBlade} cycles per blade · Low ring at ${settings.lowRingPercent}%`,
@@ -290,6 +291,16 @@ export function settingsModal(
     );
   if (section === "booking")
     modal.addLabelComponents(
+      new LabelBuilder()
+        .setLabel("Time zone (IANA name)")
+        .setTextInputComponent(
+          new TextInputBuilder()
+            .setCustomId("timeZone")
+            .setStyle(1)
+            .setRequired(true)
+            .setMaxLength(64)
+            .setValue(settings.timeZone),
+        ),
       number("slotMinutes", "Minutes per slot (1–30)", settings.slotMinutes),
       number("maxSlots", "Maximum slots (1–20)", settings.maxSlots),
       number(
@@ -370,7 +381,7 @@ export function usageModal(
           label: h.label,
           value: h.id,
           default: h.id === hollow,
-          emoji: hollowSizeEmoji(h.id),
+          emoji: hollowRingEmoji(h.id),
         })),
     );
   const modal = new ModalBuilder()
@@ -435,7 +446,7 @@ export function ringMessage(
         label: h.label,
         value: h.id,
         default: ring.id === h.id,
-        emoji: hollowSizeEmoji(h.id),
+        emoji: hollowRingEmoji(h.id),
         description: stock.some((s) => s.id === h.id && s.enabled)
           ? "Available"
           : "Unavailable",
@@ -552,7 +563,7 @@ export function hollowModal(
         label: h.label,
         description: common.includes(h.id) ? "Common hollow" : h.kind,
         value: h.id,
-        emoji: hollowSizeEmoji(h.id),
+        emoji: hollowRingEmoji(h.id),
         ...(mode === "configure"
           ? { default: stock.some((s) => s.id === h.id && s.enabled) }
           : { default: h.id === preferredHollow }),
@@ -569,14 +580,19 @@ export function hollowModal(
   if (mode === "book" && !currentHollow)
     modal.addLabelComponents(
       new LabelBuilder()
-        .setLabel("Current hollow")
+        .setLabel("Hollow on your skates")
         .setStringSelectMenuComponent(
           new StringSelectMenuBuilder()
             .setCustomId("current_hollow")
             .setRequired(true)
             .addOptions(
-              { label: "I already have this hollow", value: "same" },
-              { label: "Change / not sure", value: "change" },
+              { label: "Same as requested", value: "same" },
+              { label: "I don’t know", value: "change" },
+              ...HOLLOW_CATALOG.map((ring) => ({
+                label: ring.label,
+                value: ring.id,
+                emoji: hollowRingEmoji(ring.id),
+              })),
             ),
         ),
     );
@@ -616,6 +632,7 @@ export function managementMessage(
   canComplete = true,
 ): Message {
   const pending = reservations.filter((r) => !r.completed_at);
+  const status = sessionStatus(config);
   const components: MessageRows = [];
   if (pending.length && !config.cancelled && canComplete) {
     const select = new StringSelectMenuBuilder()
@@ -630,7 +647,7 @@ export function managementMessage(
             ),
           description: hollowLabel(r.hollow_id ?? ""),
           value: String(r.slot),
-          emoji: hollowSizeEmoji(r.hollow_id ?? ""),
+          emoji: hollowRingEmoji(r.hollow_id ?? ""),
         })),
       );
     components.push(
@@ -639,7 +656,7 @@ export function managementMessage(
         .toJSON(),
     );
   }
-  if (!config.cancelled)
+  if (status === "scheduled")
     components.push({
       type: 1,
       components: [
@@ -667,9 +684,11 @@ export function managementMessage(
     config.description,
     [
       `<t:${config.startsAt}:F>`,
-      config.cancelled
+      status === "cancelled"
         ? "Session cancelled"
-        : `${pending.length} awaiting sharpening`,
+        : status === "complete"
+          ? "Session complete"
+          : `${pending.length} awaiting sharpening`,
       ...reservations.map(
         (r) =>
           `${r.slot + 1}. <@${r.user_id}> · Requested ${textHollowEmoji(r.hollow_id ?? "")}${r.completed_at ? (r.outcome === "not-sharpened" ? " · Not sharpened" : ` · Actual ${textHollowEmoji(r.actual_hollow_id ?? r.hollow_id ?? "")} · ${r.actual_pairs ?? 1} pair(s) ✓`) : " · Reserved"}`,
@@ -764,7 +783,7 @@ export function statisticsMessage(
     tab === "overview"
       ? [
           `**${stats.reservations}** reservations · **${stats.cancellations}** cancellations`,
-          `**${stats.completed}** completed bookings · **${stats.ringUses}** total pairs sharpened`,
+          `**${stats.completed}** recorded sharpenings · **${stats.ringUses}** total pairs sharpened`,
           `**${stats.lowRings}** rings low on life`,
         ]
       : tab === "hollows"
@@ -988,22 +1007,23 @@ export function completionModal(
               label: hollow.label,
               value: hollow.id,
               default: hollow.id === requestedHollow,
-              emoji: hollowSizeEmoji(hollow.id),
+              emoji: hollowRingEmoji(hollow.id),
             })),
           ),
       ),
       new LabelBuilder()
-        .setLabel("Pairs sharpened (0 = not sharpened)")
-        .setTextInputComponent(
-          new TextInputBuilder()
+        .setLabel("Result")
+        .setStringSelectMenuComponent(
+          new StringSelectMenuBuilder()
             .setCustomId("pairs")
-            .setStyle(1)
             .setRequired(true)
-            .setValue("1")
-            .setMaxLength(2),
+            .addOptions(
+              { label: "Sharpened · 2 skates", value: "1", default: true },
+              { label: "Not sharpened", value: "0" },
+            ),
         ),
       new LabelBuilder()
-        .setLabel("Cycles per blade")
+        .setLabel("Passes per blade")
         .setStringSelectMenuComponent(select),
       new LabelBuilder()
         .setLabel("Note (optional)")

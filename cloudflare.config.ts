@@ -6,11 +6,13 @@ export default defineConfig({
     domains: ["sharpen.vlad.gg"],
     entrypoint: "./src/index.ts",
     compatibilityDate: "2026-12-07",
+    assets: { htmlHandling: "none", runWorkerFirst: ["/", "/index.html"] },
     exports: {
       Workshop: exports.durableObject({ storage: "sqlite" }),
       EquipmentPool: exports.durableObject({ storage: "sqlite" }),
     },
     env: {
+      ASSETS: bindings.assets(),
       WORKSHOPS: bindings.durableObject({
         worker: "sharpen",
         exportName: "Workshop",

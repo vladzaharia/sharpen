@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { avatarHash, fixtureMedia, serverIcon } from "./browser-media.mjs";
 
 export async function checkActivity(browser, origin, fixture, output) {
   const appId = "100000000000000001";
@@ -14,8 +15,9 @@ export async function checkActivity(browser, origin, fixture, output) {
   const own = {
     discord_id: "100000000000000010",
     discord_name: "Operator",
-    person: { name: "Alex Skater", number: "87", team_override: "Ice Owls" },
-    team: null,
+    avatar: avatarHash,
+    person: { name: "Alex Skater", number: "87", team_override: "" },
+    team: { id: "club", name: "Ice Owls", logo_emoji_id: "100000000000000007" },
     team_name: "Ice Owls",
     registered_at: 1,
     preferred_hollow: "radius-1_2",
@@ -70,7 +72,8 @@ export async function checkActivity(browser, origin, fixture, output) {
           },
         });
       assert.equal(request.headers().authorization, "Bearer activity-session");
-      if (url.pathname === "/api/profile")
+      if (url.pathname === "/api/profile") {
+        assert.equal(url.searchParams.get("guild"), "100000000000000009");
         return route.fulfill({
           json: {
             profile: own,
@@ -79,8 +82,14 @@ export async function checkActivity(browser, origin, fixture, output) {
             csrf: "activity-csrf",
             hollows: fixture.hollows,
             teams: [],
+            server: {
+              id: "100000000000000009",
+              name: "Harbor Hockey",
+              icon: serverIcon,
+            },
           },
         });
+      }
       if (url.pathname === "/api/profile-action") {
         assert.equal(request.headers()["x-csrf-token"], "activity-csrf");
         const payload = request.postDataJSON();
@@ -106,11 +115,6 @@ export async function checkActivity(browser, origin, fixture, output) {
         return route.fulfill({ json: { saved: true } });
       }
     }
-    if (url.pathname.startsWith("/hollow-images/"))
-      return route.fulfill({
-        contentType: "image/svg+xml",
-        body: '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><circle cx="24" cy="24" r="20" fill="#28a07c"/></svg>',
-      });
     return route.fulfill({
       response: await route.fetch({
         url: `${origin}${url.pathname}${url.search}`,
@@ -141,52 +145,50 @@ window.addEventListener('message', (event) => {
 </script></body></html>`,
     }),
   );
+  await fixtureMedia(page);
   try {
     await page.goto("https://discord.com/sharpen-test");
     const frame = page.frameLocator('iframe[title="Sharpen"]');
     await frame
-      .locator("#person-card")
-      .getByText("Alex Skater", { exact: true })
-      .waitFor();
-    assert.equal(
-      await frame.locator("#profile-title").textContent(),
-      "Alex Skater",
-    );
-    await page.screenshot({
-      path: `${output}/activity-default-profile.png`,
-      fullPage: true,
-    });
-    await frame.getByRole("link", { name: "Dashboard", exact: true }).click();
-    await frame
       .getByRole("heading", { name: "Overview", exact: true })
       .waitFor();
-    assert.equal(await frame.locator("#logout").isHidden(), true);
     assert.equal(
-      await frame.locator("#server").inputValue(),
-      "100000000000000009",
+      await frame
+        .getByRole("button", { name: "Sign out", exact: true })
+        .count(),
+      0,
     );
-    await frame.getByRole("button", { name: "Sessions", exact: true }).click();
-    await frame.locator("#sessions-table summary").first().click();
+    await frame.getByRole("link", { name: "Sessions", exact: true }).click();
+    await frame.locator(".session summary").first().click();
     await frame
       .getByRole("button", { name: "Confirm sharpening", exact: true })
       .first()
       .click();
-    await frame.locator("#completion-hollow").selectOption("radius-5_8");
-    await frame.locator("#completion-pairs").fill("2");
-    await frame.locator("#completion-form button[type=submit]").click();
+    const complete = frame.getByRole("dialog", {
+      name: "Confirm sharpening",
+      exact: true,
+    });
+    await complete.getByRole("combobox", { name: "Actual hollow" }).click();
     await frame
-      .locator('#hollow-change-dialog button[value="confirm"]')
+      .getByRole("option", {
+        name: fixture.hollows.find((h) => h.id === "radius-5_8").label,
+        exact: true,
+      })
+      .click();
+    assert.equal(await complete.getByLabel("Result").inputValue(), "1");
+    await complete
+      .getByRole("button", { name: "Confirm sharpening", exact: true })
+      .click();
+    await frame
+      .getByRole("button", { name: "Confirm 10 passes", exact: true })
       .click();
     await frame
       .getByRole("status")
       .filter({ hasText: "Sharpening confirmed." })
       .waitFor();
     assert.equal(writes.at(-1).actualHollow, "radius-5_8");
-    assert.equal(writes.at(-1).pairs, 2);
-    await page.screenshot({
-      path: `${output}/activity-dashboard.png`,
-      fullPage: true,
-    });
+    assert.equal(writes.at(-1).pairs, 1);
+    await page.screenshot({ path: `${output}/activity-dashboard.png` });
     const storage = await frame
       .locator("body")
       .evaluate(() =>
@@ -196,6 +198,13 @@ window.addEventListener('message', (event) => {
       );
     assert.equal(storage.includes("activity-session"), false);
     assert.equal(storage.includes("activity-access"), false);
+
+    await frame.getByRole("link", { name: "Scan", exact: true }).click();
+    await page.waitForFunction(() =>
+      window.externalUrl?.startsWith(
+        "https://sharpen.vlad.gg/scan?guild=100000000000000009",
+      ),
+    );
     await frame.getByRole("link", { name: "Emojis", exact: true }).click();
     await frame.locator("#emoji-grid li").first().waitFor();
     await frame.getByRole("link", { name: "Dashboard", exact: true }).click();
@@ -204,71 +213,96 @@ window.addEventListener('message', (event) => {
       .waitFor();
     await frame.getByRole("link", { name: "My Profile", exact: true }).click();
     await frame
-      .locator("#person-card")
-      .getByText("Alex Skater", { exact: true })
+      .getByRole("heading", { name: "My Profile", exact: true })
       .waitFor();
+    await frame.getByText("Friday game", { exact: true }).waitFor();
+    await frame
+      .getByRole("button", { name: "Change hollow", exact: true })
+      .click();
+    const preference = frame.getByRole("dialog", {
+      name: "Change hollow",
+      exact: true,
+    });
     assert.equal(
-      await frame
-        .locator("#profile-history")
-        .getByText("Friday game", { exact: false })
-        .count(),
-      1,
+      await preference
+        .getByRole("button", { name: "Save hollow", exact: true })
+        .isDisabled(),
+      true,
     );
-    await frame.locator("#edit-profile summary").click();
-    await frame.locator("#person-hollow").selectOption("radius-5_8");
+    await preference
+      .getByRole("radio", {
+        name: fixture.hollows.find((h) => h.id === "radius-5_8").label,
+        exact: true,
+      })
+      .check();
+    await preference
+      .getByRole("status")
+      .filter({ hasText: "10 passes per blade" })
+      .waitFor();
+    await page.screenshot({ path: `${output}/activity-hollow-warning.png` });
     const before = writes.length;
-    await frame
-      .getByRole("button", { name: "Save profile", exact: true })
+    await preference
+      .getByRole("button", { name: "Close", exact: true })
       .click();
-    await frame
-      .locator('#preference-confirmation button[value="cancel"]')
-      .click();
-    await frame
-      .locator('#profile-form button[type="submit"]:enabled')
-      .waitFor();
     assert.equal(writes.length, before);
-    assert.equal(
-      await frame.locator("#person-hollow").inputValue(),
-      "radius-1_2",
-    );
-    await frame.locator("#person-hollow").selectOption("radius-5_8");
     await frame
-      .getByRole("button", { name: "Save profile", exact: true })
+      .getByRole("button", { name: "Change hollow", exact: true })
       .click();
-    await frame
-      .locator('#preference-confirmation button[value="confirm"]')
+    await preference
+      .getByRole("radio", {
+        name: fixture.hollows.find((h) => h.id === "radius-5_8").label,
+        exact: true,
+      })
+      .check();
+    await preference
+      .getByRole("button", { name: "Save hollow", exact: true })
       .click();
     await frame
       .getByRole("status")
-      .filter({ hasText: "Profile saved." })
+      .filter({ hasText: "Hollow preference saved." })
       .waitFor();
-    assert.equal(writes.at(-1).action, "profile-save");
+    assert.equal(writes.at(-1).action, "profile-preference");
     assert.equal(writes.at(-1).preferredHollow, "radius-5_8");
-    assert.equal(await frame.locator("#preference-warning").isVisible(), true);
-    assert.equal(
-      await frame.locator("#person-current-hollow").inputValue(),
-      "radius-1_2",
+    assert.equal(writes.at(-1).currentHollow, undefined);
+    assert.deepEqual(
+      await frame.locator(".profile-hollows dt").allTextContents(),
+      ["Hollow"],
     );
-    await page.screenshot({
-      path: `${output}/activity-profile.png`,
-      fullPage: true,
-    });
+    assert.equal(await frame.locator(".profile-hollows img").count(), 1);
+    assert.equal(
+      await frame.locator(".profile-hollows img").getAttribute("src"),
+      "/ring-icons/radius-5_8.webp",
+    );
+    await page.screenshot({ path: `${output}/activity-profile.png` });
     operator = false;
-    const memberNavigation = page.waitForEvent("framenavigated", {
-      predicate: (f) => f.url().startsWith(`${embedded}/profile?`),
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('iframe[title="Sharpen"]').evaluate((element) => {
+      element.src += "&reopen=1";
     });
-    await frame.getByRole("link", { name: "Dashboard", exact: true }).click();
-    await memberNavigation;
     await frame
-      .locator("#person-card")
-      .getByText("Alex Skater", { exact: true })
+      .locator(".app-shell--member")
+      .getByRole("heading", { name: "My Profile", exact: true })
       .waitFor();
-    assert.equal(await frame.locator("[data-operator]:visible").count(), 0);
-    assert.equal(await frame.locator("#profile-history").isVisible(), true);
-    await page.screenshot({
-      path: `${output}/activity-member-profile.png`,
-      fullPage: true,
-    });
+    await frame
+      .getByRole("button", { name: "Change hollow", exact: true })
+      .waitFor();
+    await page.screenshot({ path: `${output}/activity-member-profile.png` });
+    assert.equal(
+      await frame.getByRole("button", { name: "Menu", exact: true }).count(),
+      0,
+    );
+    assert.equal(
+      await frame
+        .getByRole("navigation", { name: "Dashboard", exact: true })
+        .count(),
+      0,
+    );
+    assert.equal(
+      await frame
+        .getByRole("combobox", { name: "Server", exact: true })
+        .count(),
+      0,
+    );
     assert.deepEqual(errors, []);
     console.log(
       "Activity: real SDK handshake, PKCE, operator confirmation, own-profile editing, warnings, and member access passed",

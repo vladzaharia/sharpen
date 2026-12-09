@@ -1,6 +1,6 @@
 import { HOLLOW_CATALOG } from "./hollows";
 import { InputError } from "./model";
-import { isSnowflake } from "./protocol";
+import { avatarHash, isSnowflake } from "./protocol";
 import type { Actor } from "./settings";
 
 export type Team = {
@@ -21,6 +21,7 @@ export type Person = {
 export type Profile = {
   discord_id: string;
   discord_name: string;
+  avatar?: string | null;
   person: Person;
   registered_at: number | null;
   preferred_hollow: string | null;
@@ -33,10 +34,12 @@ export type Profile = {
     description: string;
     channel_id: string;
     starts_at: number;
+    session_starts_at: number;
     slot: number;
     hollow_id: string;
     completed_at: number | null;
     actual_hollow_id: string | null;
+    actual_cycles_per_blade: number | null;
     outcome: string | null;
     cancelled: number;
     hollow_change: number;
@@ -48,6 +51,7 @@ export type Profile = {
     hollow_id: string;
     created_at: number;
     cycles: number | null;
+    passes_per_blade?: number | null;
   }[];
   used_hollows: { hollow_id: string; completed: number; last_used: number }[];
 };
@@ -56,6 +60,7 @@ export type GuildMember = {
     id: string;
     username?: string;
     global_name?: string | null;
+    avatar?: string | null;
     bot?: boolean;
   };
   nick?: string | null;
@@ -86,6 +91,12 @@ export const validCode = (code: string) =>
   /^[0-9A-HJKMNP-TV-Z]{12}$/.test(code);
 const validUuid = (id: string) =>
   /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(id);
+function preference(value: unknown) {
+  if (value === undefined || value === null || value === "") return null;
+  const hollow = HOLLOW_CATALOG.find((entry) => entry.id === value);
+  if (!hollow) throw new InputError("Choose a valid hollow.");
+  return hollow.id;
+}
 export function newLabelCode() {
   const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
   return Array.from(
@@ -99,6 +110,13 @@ export class Profiles {
   constructor(private sql: SqlStorage) {}
 
   initialize() {
+    if (
+      !this.sql
+        .exec<{ name: string }>("PRAGMA table_info(members)")
+        .toArray()
+        .some((column) => column.name === "avatar")
+    )
+      this.sql.exec("ALTER TABLE members ADD COLUMN avatar TEXT");
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS teams (
         id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE,
@@ -139,6 +157,9 @@ export class Profiles {
       actor.id,
       actor.name,
     );
+    const avatar = avatarHash(actor.avatar);
+    if (avatar !== undefined)
+      this.sql.exec("UPDATE members SET avatar=? WHERE id=?", avatar, actor.id);
     if (
       !this.sql
         .exec("SELECT discord_id FROM profiles WHERE discord_id=?", actor.id)
@@ -172,6 +193,7 @@ export class Profiles {
           member.user.username ||
           member.user.id,
         roles: member.roles,
+        avatar: avatarHash(member.user.avatar),
         permissions: "0",
       });
       count++;
@@ -257,6 +279,7 @@ export class Profiles {
       .exec<{
         discord_id: string;
         discord_name: string;
+        avatar: string | null;
         person_id: string;
         name: string;
         number: string;
@@ -267,7 +290,7 @@ export class Profiles {
         registered_at: number | null;
         roles: string;
       }>(
-        `SELECT profiles.*, members.name AS discord_name, people.name, people.number, people.team_id, people.team_override
+        `SELECT profiles.*, members.name AS discord_name, members.avatar, people.name, people.number, people.team_id, people.team_override
       FROM profiles JOIN people ON people.id=profiles.person_id JOIN members ON members.id=profiles.discord_id WHERE discord_id=?`,
         id,
       )
@@ -285,6 +308,7 @@ export class Profiles {
     return {
       discord_id: row.discord_id,
       discord_name: row.discord_name,
+      avatar: row.avatar,
       person: {
         id: row.person_id,
         name: row.name,
@@ -305,8 +329,8 @@ export class Profiles {
         .toArray(),
       reservations: this.sql
         .exec<Profile["reservations"][number]>(
-          `SELECT session_id, slot, hollow_id, completed_at, hollow_change, actual_hollow_id, outcome,
-        json_extract(config, '$.description') AS description, json_extract(config, '$.channelId') AS channel_id,
+          `SELECT session_id, slot, hollow_id, completed_at, hollow_change, actual_hollow_id, actual_cycles_per_blade, outcome,
+        json_extract(config, '$.description') AS description, json_extract(config, '$.channelId') AS channel_id, json_extract(config, '$.startsAt') AS session_starts_at,
         json_extract(config, '$.startsAt') + slot * COALESCE(json_extract(config, '$.slotMinutes'), 5) * 60 AS starts_at,
         COALESCE(json_extract(config, '$.cancelled'), 0) AS cancelled
         FROM reservations JOIN sessions ON sessions.id=reservations.session_id WHERE user_id=? ORDER BY starts_at DESC`,
@@ -316,9 +340,9 @@ export class Profiles {
       history: this.sql
         .exec<Profile["history"][number]>(
           `SELECT events.id, session_id, events.hollow_id, events.created_at,
-        COALESCE(json_extract(config, '$.description'), 'Manual sharpening') AS description,
-        usage_log.cycles FROM events LEFT JOIN sessions ON sessions.id=events.session_id
-        LEFT JOIN usage_log ON usage_log.id='booking:' || events.session_id || ':' || events.user_id OR usage_log.id=events.session_id
+        COALESCE(json_extract(config, '$.description'), 'Ad-hoc sharpening') AS description,
+        usage_log.cycles, usage_log.cycles / NULLIF(2 * usage_log.uses,0) AS passes_per_blade FROM events LEFT JOIN sessions ON sessions.id=events.session_id
+        LEFT JOIN usage_log ON usage_log.id='booking:' || events.session_id || ':' || events.user_id OR usage_log.id='event:' || events.session_id || ':' || events.user_id OR usage_log.id=events.session_id
         WHERE user_id=? AND kind='completed' ORDER BY events.created_at DESC, events.id DESC LIMIT 200`,
           id,
         )
@@ -349,9 +373,10 @@ export class Profiles {
     const teamName = text(input.team, 80);
     if (!name || !/^\d{1,2}$/.test(number) || !teamName)
       throw new InputError("Enter your name, team, and number (0–99 or 00).");
-    const hollow = input.preferredHollow || null;
-    if (hollow !== null && !HOLLOW_CATALOG.some((h) => h.id === hollow))
-      throw new InputError("Choose a valid hollow.");
+    const hollow =
+      input.preferredHollow === undefined
+        ? profile.preferred_hollow
+        : preference(input.preferredHollow);
     const current = input.currentHollow || null;
     if (current !== null && !HOLLOW_CATALOG.some((h) => h.id === current))
       throw new InputError("Choose a valid current hollow.");
@@ -378,6 +403,67 @@ export class Profiles {
       Date.now(),
       id,
     );
+  }
+  setPreferredHollow(id: string, value: unknown) {
+    const saved = this.sql
+      .exec<{ discord_id: string }>(
+        "UPDATE profiles SET preferred_hollow=? WHERE discord_id=? AND registered_at IS NOT NULL RETURNING discord_id",
+        preference(value),
+        id,
+      )
+      .toArray();
+    if (!saved.length) throw new InputError("Create a player profile first.");
+  }
+  confirmHollows(id: string, input: Record<string, unknown>) {
+    if (
+      input.currentHollow === undefined ||
+      input.preferredHollow === undefined ||
+      input.expectedCurrentHollow === undefined ||
+      input.expectedPreferredHollow === undefined
+    )
+      throw new InputError("Confirm the hollow on the skates.");
+    const current = preference(input.currentHollow);
+    const preferred = preference(input.preferredHollow);
+    if (!current || !preferred)
+      throw new InputError("Choose the preferred and current hollows.");
+    const saved = this.sql
+      .exec(
+        `UPDATE profiles SET current_hollow=?, preferred_hollow=? WHERE discord_id=?
+       AND current_hollow IS ? AND preferred_hollow IS ? RETURNING discord_id`,
+        current,
+        preferred,
+        id,
+        preference(input.expectedCurrentHollow),
+        preference(input.expectedPreferredHollow),
+      )
+      .toArray();
+    if (!saved.length)
+      throw new InputError("Hollows changed. Reopen this player to review.");
+    if (current === input.expectedCurrentHollow) return [];
+    return this.updateReservationHollows(id, current);
+  }
+  recordCut(id: string, hollow: string) {
+    const changed = this.sql
+      .exec(
+        "UPDATE profiles SET current_hollow=? WHERE discord_id=? AND current_hollow IS NOT ? RETURNING discord_id",
+        hollow,
+        id,
+        hollow,
+      )
+      .toArray();
+    return changed.length ? this.updateReservationHollows(id, hollow) : [];
+  }
+  private updateReservationHollows(id: string, current: string) {
+    return this.sql
+      .exec<{ session_id: string }>(
+        `UPDATE reservations SET hollow_change=CASE WHEN hollow_id=? THEN 0 ELSE 1 END
+       WHERE user_id=? AND completed_at IS NULL AND hollow_change IS NOT (CASE WHEN hollow_id=? THEN 0 ELSE 1 END)
+       RETURNING session_id`,
+        current,
+        id,
+        current,
+      )
+      .toArray();
   }
   createLabels(count: unknown, batchId: string) {
     if (

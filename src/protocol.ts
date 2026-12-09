@@ -11,6 +11,7 @@ export interface Interaction {
       id: string;
       username?: string;
       global_name?: string | null;
+      avatar?: string | null;
       bot?: boolean;
     };
     nick?: string;
@@ -67,6 +68,13 @@ export const noMentions = { parse: [] as never[] };
 
 export function isSnowflake(value: unknown): value is string {
   return typeof value === "string" && /^\d{17,20}$/.test(value);
+}
+
+export function avatarHash(value: unknown) {
+  return value === null ||
+    (typeof value === "string" && /^(a_)?[a-f\d]{32}$/.test(value))
+    ? value
+    : undefined;
 }
 
 export function isInteraction(value: unknown): value is Interaction {

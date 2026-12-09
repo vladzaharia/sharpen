@@ -1,6 +1,6 @@
 {
   "name": "sharpen",
-  "version": "0.6.2",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -17,7 +17,7 @@
     "build": "cf build",
     "deploy": "node --env-file-if-exists=.env scripts/deploy.mjs",
     "setup": "node scripts/prepare-env.mjs",
-    "typecheck": "cf workers types --include-runtime=false && tsc --noEmit",
+    "typecheck": "cf workers types --include-runtime=false && tsc --noEmit && tsc -p web/tsconfig.json",
     "lint": "biome check .",
     "format": "biome check --write .",
     "test": "vitest run",
@@ -31,11 +31,17 @@
     "test:profiles:browser": "node scripts/profile-browser-check.mjs"
   },
   "dependencies": {
+    "@base-ui/react": "^1.9.0",
     "@discord/embedded-app-sdk": "^2.5.0",
     "@discordjs/builders": "^1.15.0",
     "@js-temporal/polyfill": "^0.5.1",
+    "@tanstack/react-query": "^5.108.7",
+    "@tanstack/react-router": "^1.171.0",
     "discord-api-types": "^0.38.62",
     "jsqr": "^1.4.0",
+    "lucide-react": "^1.89.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "uqr": "^0.1.3"
   },
   "devDependencies": {
@@ -43,13 +49,15 @@
     "@cloudflare/vite-plugin": "^2.0.0-rc.10",
     "@cloudflare/vitest-plugin": "^1.10.4",
     "@cloudflare/workers-types": "latest",
+    "@resvg/resvg-js": "^2.6.2",
     "@types/node": "^24.0.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "cf": "1.0.0-rc.9",
     "esbuild": "^0.28.2",
     "playwright": "^1.65.2",
     "typescript": "^5.9.0",
     "vite": "latest",
-    "vitest": "^4.1.0",
-    "@resvg/resvg-js": "^2.6.2"
+    "vitest": "^4.1.0"
   }
 }

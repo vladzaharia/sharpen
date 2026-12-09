@@ -1,12 +1,10 @@
 import icon from "../assets/icon.svg?raw";
-import stylesheet from "../web/app.css?raw";
-import app from "../web/app.js?raw";
 import discordScript from "../web/discord.js?raw";
 import emojiPage from "../web/emojis.html?raw";
 import emojiScript from "../web/emojis.js?raw";
 import activity from "../web/generated/activity.js?raw";
-import html from "../web/index.html?raw";
 import privacy from "../web/privacy.html?raw";
+import accessStyles from "../web/styles.css?raw";
 import terms from "../web/terms.html?raw";
 import {
   activityLogin,
@@ -26,6 +24,7 @@ import { HOLLOW_CATALOG, hollowImage } from "./hollows";
 import { InputError } from "./model";
 import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
+import { accessError, dashboardPage } from "./web-routes";
 
 export { EquipmentPool } from "./equipment";
 export { Workshop } from "./workshop";
@@ -68,6 +67,14 @@ async function route(
   ctx: ExecutionContext,
 ): Promise<Response> {
   const url = new URL(request.url);
+  if (request.method === "GET" && url.pathname === "/index.html")
+    return Response.redirect(new URL(`/${url.search}`, url).href, 302);
+  if (request.method === "GET" && dashboardPage(url.pathname))
+    return env.ASSETS.fetch(new Request(new URL("/index.html", url)));
+  if (request.method === "GET" && url.pathname === "/access.css")
+    return new Response(accessStyles, {
+      headers: { "Content-Type": "text/css; charset=utf-8" },
+    });
   const profileResponse = await profileRoute(request, env);
   if (profileResponse) return profileResponse;
   if (url.pathname === "/auth/activity") {
@@ -117,21 +124,25 @@ async function route(
       },
     });
   }
-  const guildIcon =
-    /^\/guild-icons\/(\d{17,20})\/((?:a_)?[a-f\d]{32})\.png$/.exec(
-      url.pathname,
-    );
-  if (guildIcon && request.method === "GET") {
-    const response = await fetch(
-      `https://cdn.discordapp.com/icons/${guildIcon[1]}/${guildIcon[2]}.png?size=64`,
-      { signal: AbortSignal.timeout(5000) },
-    );
-    return new Response(response.body, {
-      status: response.status,
-      headers: { "Content-Type": "image/png" },
-    });
-  }
   if (request.method === "GET") {
+    const photo =
+      /^\/(guild-icons|avatars)\/(\d{17,20}\/(?:a_)?[a-f\d]{32}\.png)$/.exec(
+        url.pathname,
+      );
+    const logo = /^\/team-logos\/(\d{17,20}\.png)$/.exec(url.pathname);
+    const cdnPath = photo
+      ? `${photo[1] === "avatars" ? "avatars" : "icons"}/${photo[2]}`
+      : logo && `emojis/${logo[1]}`;
+    if (cdnPath) {
+      const response = await fetch(
+        `https://cdn.discordapp.com/${cdnPath}?size=128`,
+        { signal: AbortSignal.timeout(5000) },
+      );
+      return new Response(response.body, {
+        status: response.status,
+        headers: { "Content-Type": "image/png" },
+      });
+    }
     if (url.pathname === "/emojis")
       return new Response(emojiPage, {
         headers: { "Content-Type": "text/html; charset=utf-8" },
@@ -168,23 +179,37 @@ async function route(
     return Response.json({
       status: configured ? "ok" : "setup_required",
       service: "sharpen",
-      version: "0.6.2",
+      version: "0.7.0",
     });
   }
-  if (["/", "/dashboard"].includes(url.pathname) && request.method === "GET")
-    return new Response(html, {
-      headers: { "Content-Type": "text/html; charset=utf-8" },
-    });
-  if (url.pathname === "/app.js" && request.method === "GET")
-    return new Response(app, {
-      headers: { "Content-Type": "text/javascript; charset=utf-8" },
-    });
-  if (url.pathname === "/app.css" && request.method === "GET")
-    return new Response(stylesheet, {
-      headers: { "Content-Type": "text/css; charset=utf-8" },
-    });
   if (url.pathname.startsWith("/auth/")) return authRoute(request, env);
   if (url.pathname.startsWith("/api/")) {
+    if (url.pathname === "/api/logout" && request.method === "POST") {
+      const session = await loginSession(request, env);
+      if (!session)
+        return Response.json(
+          { error: "Sign in with Discord." },
+          { status: 401 },
+        );
+      if (
+        !validOrigin(request, env) ||
+        !(await validCsrf(request, session.csrf)) ||
+        !request.headers.get("Content-Type")?.startsWith("application/json")
+      )
+        return Response.json(
+          { error: "Invalid request origin or CSRF token." },
+          { status: 403 },
+        );
+      return Response.json(
+        { signedOut: true },
+        {
+          headers: {
+            "Set-Cookie":
+              "sharpen_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0",
+          },
+        },
+      );
+    }
     if (url.pathname === "/api/servers" && request.method === "GET") {
       const session = await loginSession(request, env);
       if (!session)
@@ -255,16 +280,6 @@ async function route(
         { error: "Invalid request origin or CSRF token." },
         { status: 403 },
       );
-    if (url.pathname === "/api/logout")
-      return Response.json(
-        { signedOut: true },
-        {
-          headers: {
-            "Set-Cookie":
-              "sharpen_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0",
-          },
-        },
-      );
     if (url.pathname !== "/api/action")
       return Response.json({ error: "Not found." }, { status: 404 });
     let payload: Record<string, unknown>;
@@ -283,6 +298,9 @@ async function route(
           payload.sourceGuildId,
           env,
           payload.requestId,
+          typeof payload.confirmLeavePool === "string"
+            ? payload.confirmLeavePool
+            : undefined,
         ),
       );
     const destination =
@@ -313,7 +331,10 @@ async function route(
     return Response.json(await workshop.mutate(auth.actor, guildId, payload));
   }
   if (url.pathname !== "/interactions")
-    return new Response("Not found", { status: 404 });
+    return request.method === "GET" &&
+      request.headers.get("Accept")?.includes("text/html")
+      ? accessError("missing", 404)
+      : new Response("Not found", { status: 404 });
   if (request.method !== "POST")
     return new Response("Method not allowed", {
       status: 405,
@@ -377,7 +398,7 @@ async function route(
   try {
     if (
       interaction.type === 3 &&
-      /^sharpen:equipment(?::\d{1,3}|-select)?$/.test(
+      /^sharpen:equipment(?::\d{1,3}|-select|-leave:\d+)?$/.test(
         interaction.data?.custom_id ?? "",
       )
     )
@@ -436,18 +457,8 @@ export default {
         "Content-Security-Policy",
         "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; sandbox",
       );
-    if (
-      [
-        "/",
-        "/dashboard",
-        "/profile",
-        "/profiles",
-        "/teams",
-        "/labels",
-        "/scan",
-        "/emojis",
-      ].includes(new URL(request.url).pathname)
-    )
+    const { pathname } = new URL(request.url);
+    if (dashboardPage(pathname) || pathname === "/emojis")
       secured.headers.set(
         "Content-Security-Policy",
         security["Content-Security-Policy"].replace(

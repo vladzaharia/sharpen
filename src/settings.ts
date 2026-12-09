@@ -1,7 +1,10 @@
-import { InputError } from "./model";
+import { InputError } from "./errors";
 import { isSnowflake } from "./protocol";
 
+import { DEFAULT_TIMEZONE, timeZoneName } from "./zones";
+
 export const DEFAULT_SETTINGS = {
+  timeZone: DEFAULT_TIMEZONE,
   organizerRoleId: "",
   operatorRoleId: "",
   priorityRoleId: "",
@@ -19,6 +22,7 @@ export type Settings = typeof DEFAULT_SETTINGS;
 export type Actor = {
   id: string;
   name: string;
+  avatar?: string | null;
   roles: string[];
   permissions: string;
 };
@@ -39,7 +43,12 @@ export function isOperator(actor: Actor, settings: Settings): boolean {
 export function validateSettings(input: unknown): Settings {
   if (!input || typeof input !== "object")
     throw new InputError("Invalid settings.");
-  const settings = { ...DEFAULT_SETTINGS };
+  const settings = {
+    ...DEFAULT_SETTINGS,
+    timeZone: timeZoneName(
+      (input as Record<string, unknown>).timeZone ?? DEFAULT_TIMEZONE,
+    ),
+  };
   for (const key of [
     "organizerRoleId",
     "operatorRoleId",

@@ -1,0 +1,47 @@
+const operatorPages = [
+  "/",
+  "/dashboard",
+  "/sessions",
+  "/hollows",
+  "/requests",
+  "/settings",
+  "/profiles",
+  "/teams",
+  "/labels",
+  "/scan",
+];
+
+export function dashboardPage(path: string) {
+  return (
+    operatorPages.includes(path) ||
+    path === "/profile" ||
+    /^\/events\/[A-Za-z0-9_-]{1,100}$/.test(path) ||
+    /^\/s\/[0-9A-HJKMNP-TV-Z]{12}$/i.test(path)
+  );
+}
+
+type AccessError = "expired" | "cancelled" | "discord" | "setup" | "missing";
+export function accessError(kind: AccessError, status: number, next = "/") {
+  const title = {
+    expired: "Sign in again",
+    cancelled: "Discord sign-in cancelled",
+    discord: "Discord sign-in failed",
+    setup: "Sign-in unavailable",
+    missing: "Page not found",
+  }[kind];
+  const action =
+    kind === "missing"
+      ? "Dashboard"
+      : kind === "expired"
+        ? "Sign in with Discord"
+        : "Try again";
+  const href =
+    kind === "missing" ? "/" : `/auth/discord?next=${encodeURIComponent(next)}`;
+  return new Response(
+    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#101216"><title>${title} · Sharpen</title><link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/access.css"><main class="entry"><section class="panel entry-card"><img src="/icon.svg" width="46" height="46" alt="Sharpen"><h1>${title}</h1><a class="button button--primary" href="${href}">${action}</a><nav class="legal" aria-label="Legal"><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></section></main></html>`,
+    {
+      status,
+      headers: { "Content-Type": "text/html; charset=utf-8" },
+    },
+  );
+}

@@ -8,12 +8,17 @@ import {
 import { richMessage } from "./discord-layout";
 import {
   componentEmoji,
-  hollowSizeEmoji,
+  hollowRingEmoji,
   hollowTextEmoji,
   numberEmoji,
   textEmoji,
 } from "./emojis";
-import { HOLLOW_CATALOG, hollowImage, hollowLabel } from "./hollows";
+import {
+  HOLLOW_CATALOG,
+  hollowImage,
+  hollowLabel,
+  playerHollow,
+} from "./hollows";
 import type { Profile, Team } from "./profiles";
 import type { Message, MessageRows } from "./protocol";
 
@@ -47,8 +52,8 @@ export function registrationModal(
       HOLLOW_CATALOG.map((h) => ({
         label: h.label,
         value: h.id,
-        emoji: hollowSizeEmoji(h.id),
-        default: profile.preferred_hollow === h.id,
+        emoji: hollowRingEmoji(h.id),
+        default: playerHollow(profile) === h.id,
       })),
     );
   const choices = [...teams]
@@ -94,7 +99,7 @@ export function registrationModal(
           false,
         ),
         new LabelBuilder()
-          .setLabel("Preferred hollow")
+          .setLabel("Hollow")
           .setStringSelectMenuComponent(hollow),
       )
       .toJSON(),
@@ -106,7 +111,8 @@ export function profileMessage(
   guildId = "",
   operator = false,
 ): Message {
-  const team = profile.team;
+  const team = profile.person.team_override ? null : profile.team;
+  const hollow = playerHollow(profile);
   const rows: MessageRows = [
     {
       type: 1,
@@ -200,7 +206,10 @@ export function profileMessage(
     });
   const upcoming = profile.reservations
     .filter(
-      (r) => !r.cancelled && !r.completed_at && r.starts_at > Date.now() / 1000,
+      (r) =>
+        !r.cancelled &&
+        !r.completed_at &&
+        r.session_starts_at > Date.now() / 1000,
     )
     .slice(0, 5);
   return richMessage(
@@ -211,7 +220,7 @@ export function profileMessage(
             `${numberEmoji(profile.person.number)} · ${team?.logo_emoji_id ? `<:${team.logo_emoji_name}:${team.logo_emoji_id}> ` : `${textEmoji("team")} `}${escapeMarkdown(profile.team_name)}`,
           ]
         : ["Registration required"]),
-      `Preferred hollow: ${profile.preferred_hollow ? hollowTextEmoji(profile.preferred_hollow) : "Not set"}`,
+      `Hollow: ${hollow ? hollowTextEmoji(hollow) : "Not set"}`,
       ...(profile.preferred_hollow &&
       profile.current_hollow &&
       profile.preferred_hollow !== profile.current_hollow
@@ -244,11 +253,11 @@ export function profileMessage(
             description: team.name,
           },
         ]
-      : profile.preferred_hollow
+      : hollow
         ? [
             {
-              url: hollowImage(profile.preferred_hollow),
-              description: hollowLabel(profile.preferred_hollow),
+              url: hollowImage(hollow),
+              description: hollowLabel(hollow),
             },
           ]
         : [],

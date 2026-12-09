@@ -139,7 +139,7 @@ export class EquipmentPool extends DurableObject<Env> {
       return this.read();
     });
   }
-  async claimOwn(guildId: string): Promise<boolean> {
+  async claimOwn(guildId: string, exclusive = false): Promise<boolean> {
     const claimed = this.ctx.storage.transactionSync(() => {
       const owner = this.ctx.storage.sql
         .exec<{ owner: string }>("SELECT owner FROM pool WHERE id=1")
@@ -160,12 +160,18 @@ export class EquipmentPool extends DurableObject<Env> {
           .toArray().length
       )
         this.changed();
+      if (exclusive) this.ctx.storage.kv.put("exclusive-owner", guildId);
       return true;
     });
     await this.arm();
     return claimed;
   }
   async attach(sourceGuildId: string, targetGuildId: string): Promise<boolean> {
+    if (
+      sourceGuildId !== targetGuildId &&
+      this.ctx.storage.kv.get("exclusive-owner")
+    )
+      return false;
     if (
       !this.ctx.storage.sql
         .exec("SELECT guild_id FROM members WHERE guild_id=?", sourceGuildId)

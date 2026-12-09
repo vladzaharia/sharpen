@@ -1,8 +1,10 @@
-import { Temporal } from "@js-temporal/polyfill";
 import { richMessage } from "./discord-layout";
 import { InputError } from "./errors";
+import { parseLocalTime } from "./local-time";
+import { sessionStatus } from "./session-state";
 
 export { InputError } from "./errors";
+export { parseLocalTime } from "./local-time";
 
 import { componentEmoji, textEmoji, textHollowEmoji } from "./emojis";
 import {
@@ -19,9 +21,10 @@ import {
 } from "./protocol";
 
 export const SLOT_SECONDS = 5 * 60;
-export const DEFAULT_TIMEZONE = "America/Los_Angeles";
+export { DEFAULT_TIMEZONE } from "./zones";
 
 export interface SessionConfig {
+  seriesId?: string;
   id: string;
   guildId: string;
   channelId: string;
@@ -66,31 +69,6 @@ export interface BookingAction extends Delivery {
   channelId: string;
   userId: string;
   roles: string[];
-}
-
-export function parseLocalTime(
-  input: string,
-  timezone = DEFAULT_TIMEZONE,
-): number {
-  if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(input)) {
-    throw new InputError(
-      "Use YYYY-MM-DD for the date and HH:mm (24-hour time) for the time.",
-    );
-  }
-  try {
-    const time = Temporal.ZonedDateTime.from(
-      `${input.replace(" ", "T")}[${timezone}]`,
-      {
-        disambiguation: "reject",
-        overflow: "reject",
-      },
-    );
-    return Math.floor(time.epochMilliseconds / 1000);
-  } catch {
-    throw new InputError(
-      "That date or time is invalid or ambiguous during the daylight-saving change. Choose another time.",
-    );
-  }
 }
 
 export function canCreate(
@@ -187,7 +165,10 @@ export function phase(
   config: SessionConfig,
   now: number,
 ): "closed" | "priority" | "open" {
-  if (config.cancelled || now >= (config.bookingCloseAt ?? config.startsAt))
+  if (
+    sessionStatus(config, now) !== "scheduled" ||
+    now >= (config.bookingCloseAt ?? config.startsAt)
+  )
     return "closed";
   if (
     config.priorityRoleId &&
@@ -223,10 +204,18 @@ export function renderSession(
   const status = phase(config, now);
   const free = config.capacity - reservations.length;
   const description = config.description.replace(/[\\`*_~|<>]/g, "\\$&");
-  if (config.cancelled)
+  const lifecycle = sessionStatus(config, now);
+  if (lifecycle !== "scheduled")
     return richMessage(
-      `${textEmoji("cancel")} Skate sharpening`,
-      [description, `<t:${config.startsAt}:F>`, "", "**Session cancelled**"],
+      `${textEmoji(lifecycle === "complete" ? "complete" : "cancel")} Skate sharpening`,
+      [
+        description,
+        `<t:${config.startsAt}:F>`,
+        "",
+        lifecycle === "complete"
+          ? "**Session complete**"
+          : "**Session cancelled**",
+      ],
       [
         {
           type: 1,
@@ -242,7 +231,7 @@ export function renderSession(
         },
       ],
       [],
-      0x747f8d,
+      lifecycle === "complete" ? 0x28a07c : 0x747f8d,
     );
   const rows = Array.from({ length: config.capacity }, (_, index) => {
     const reservation = reservations.find((entry) => entry.slot === index);

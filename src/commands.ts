@@ -19,13 +19,13 @@ export const commands = [
     .addStringOption((o) =>
       o
         .setName("date")
-        .setDescription("Date (YYYY-MM-DD, Pacific time)")
+        .setDescription("Date (YYYY-MM-DD, server time)")
         .setRequired(false),
     )
     .addStringOption((o) =>
       o
         .setName("time")
-        .setDescription("First slot (HH:mm, 24-hour Pacific time)")
+        .setDescription("First slot (HH:mm, 24-hour server time)")
         .setRequired(false),
     )
     .addStringOption((o) =>
@@ -52,7 +52,7 @@ export const commands = [
     .addStringOption((o) =>
       o
         .setName("public_at")
-        .setDescription("Open to everyone (YYYY-MM-DD HH:mm, Pacific time)"),
+        .setDescription("Open to everyone (YYYY-MM-DD HH:mm, server time)"),
     )
     .addIntegerOption((o) =>
       o

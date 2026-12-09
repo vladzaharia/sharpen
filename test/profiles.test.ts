@@ -199,6 +199,164 @@ describe("profiles and team registration", () => {
       (await workshop().profile({ ...admin, id: other })).registered_at,
     ).toBeNull();
   });
+  it("asks for and saves the existing cut on the first reservation", async () => {
+    await register();
+    const session = creation(3);
+    await workshop().handle(session);
+    const first = await workshop().handle(action(session.id, "reserve"));
+    expect(JSON.stringify(first)).toContain("Hollow on your skates");
+    const booking = action(session.id, "book");
+    booking.data?.components?.push({
+      type: 18,
+      component: { type: 3, custom_id: "current_hollow", values: ["fire-3_8"] },
+    });
+    await workshop().handle(booking);
+    expect(await reservations(session.id)).toHaveLength(0);
+    await workshop().handle(
+      interaction({
+        type: 3,
+        data: { custom_id: `sharpen:confirm-hollow:${booking.id}` },
+      }),
+    );
+    const saved = await workshop().profile(admin);
+    expect(saved.current_hollow).toBe("fire-3_8");
+    expect(saved.reservations[0]?.hollow_change).toBe(1);
+    expect((await workshop().dashboard(admin)).stats.ringUses).toBe(0);
+  });
+  it("lets only an operator correct both hollows and rejects stale corrections", async () => {
+    await registerPlayer();
+    const session = creation();
+    await workshop().handle(session);
+    await workshop().handle(action(session.id, "book"));
+    const edit = {
+      action: "profile-hollows",
+      profileId: userId,
+      currentHollow: "fire-1_2",
+      preferredHollow: "radius-5_8",
+      expectedCurrentHollow: "radius-1_2",
+      expectedPreferredHollow: "radius-1_2",
+      requestId: crypto.randomUUID(),
+    };
+    await expect(
+      mutation(edit, { ...admin, permissions: "0" }),
+    ).rejects.toThrow();
+    await mutation(edit);
+    await evictDurableObject(workshop());
+    await mutation(edit);
+    await expect(
+      mutation({ ...edit, requestId: crypto.randomUUID() }),
+    ).rejects.toThrow("Hollows changed");
+    const profile = await workshop().profile(admin);
+    expect(profile).toMatchObject({
+      current_hollow: "fire-1_2",
+      preferred_hollow: "radius-5_8",
+      history: [],
+    });
+    expect(profile.reservations[0]?.hollow_change).toBe(1);
+    expect((await workshop().dashboard(admin)).stats.ringUses).toBe(0);
+    await expect(
+      mutation({
+        ...edit,
+        currentHollow: null,
+        expectedCurrentHollow: "fire-1_2",
+        expectedPreferredHollow: "radius-5_8",
+        requestId: crypto.randomUUID(),
+      }),
+    ).rejects.toThrow("Choose the preferred and current hollows");
+  });
+  it("keeps ad-hoc work independent of reservations and counts unreserved event work once across retries", async () => {
+    await registerPlayer();
+    const reserved = creation();
+    const event = creation();
+    await workshop().handle(reserved);
+    await workshop().handle(event);
+    await workshop().handle(action(reserved.id, "book"));
+    const roster = await workshop().eventRoster(admin, reserved.id);
+    expect(roster.reservations).toHaveLength(1);
+    expect(roster.reservations[0]?.user_id).toBe(userId);
+    expect(
+      (await workshop().eventRoster(admin, event.id)).reservations,
+    ).toHaveLength(0);
+    await expect(
+      safely((instance) =>
+        instance.eventRoster(
+          { ...admin, permissions: "0", roles: [] },
+          reserved.id,
+        ),
+      ),
+    ).rejects.toThrow();
+    const work = {
+      action: "profile-sharpen",
+      profileId: userId,
+      hollow: "radius-1_2",
+      cyclesPerBlade: 5,
+    };
+    await mutation(work);
+    expect((await reservations(reserved.id))[0]?.completed_at).toBeNull();
+    await Promise.all([
+      mutation({ ...work, eventId: event.id }),
+      mutation({ ...work, eventId: event.id }),
+    ]);
+    await evictDurableObject(workshop());
+    await mutation({ ...work, eventId: event.id });
+    const data = await workshop().dashboard(admin);
+    expect(data.stats.ringUses).toBe(2);
+    expect(
+      data.sessions.find((s) => s.id === event.id)?.unreservedWork,
+    ).toMatchObject([{ user_id: userId, cycles: 10 }]);
+    expect(await reservations(event.id)).toHaveLength(0);
+    expect((await reservations(reserved.id))[0]?.completed_at).toBeNull();
+    expect(
+      (await workshop().profile(admin, userId)).history
+        .map((r) => r.description)
+        .sort(),
+    ).toEqual(["Ad-hoc sharpening", "Friday game"]);
+    expect(
+      (await workshop().sharpeningSessions(admin, userId)).map((e) => e.id),
+    ).not.toContain(event.id);
+    await expect(mutation({ ...work, eventId: "missing" })).rejects.toThrow(
+      "Choose an upcoming event",
+    );
+    await expect(mutation({ ...work, eventId: reserved.id })).rejects.toThrow(
+      "has a reservation",
+    );
+  });
+  it("records a first walk-in and both hollow fields in one transaction", async () => {
+    await register({ preferredHollow: null });
+    const service = {
+      action: "profile-sharpen",
+      profileId: userId,
+      confirmProfileHollows: true,
+      expectedCurrentHollow: null,
+      expectedPreferredHollow: null,
+      currentHollow: "radius-1_2",
+      preferredHollow: "radius-5_8",
+      hollow: "radius-5_8",
+      hollowChangeConfirmed: true,
+      cyclesPerBlade: 10,
+      requestId: crypto.randomUUID(),
+    };
+    await expect(mutation({ ...service, preferredHollow: "" })).rejects.toThrow(
+      "Choose the preferred",
+    );
+    await expect(mutation({ ...service, cyclesPerBlade: 4 })).rejects.toThrow(
+      "Confirm 10",
+    );
+    expect(await workshop().profile(admin)).toMatchObject({
+      preferred_hollow: null,
+      current_hollow: null,
+      history: [],
+    });
+    await mutation(service);
+    await mutation(service);
+    const saved = await workshop().profile(admin);
+    expect(saved).toMatchObject({
+      preferred_hollow: "radius-5_8",
+      current_hollow: "radius-5_8",
+    });
+    expect(saved.history).toHaveLength(1);
+    expect((await workshop().dashboard(admin)).stats.ringUses).toBe(1);
+  });
   it("confirms unknown/current hollow changes before booking and keeps them at the back", async () => {
     await register();
     const create = creation(3);

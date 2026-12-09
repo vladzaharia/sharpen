@@ -4,6 +4,12 @@ import { Resvg } from "@resvg/resvg-js";
 import jsQR from "jsqr";
 import { chromium } from "playwright";
 import { labelSize, labelSvg } from "../src/labels.ts";
+import {
+  avatarHash,
+  fixtureMedia,
+  serverIcon,
+  teamImage,
+} from "./browser-media.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output =
@@ -19,7 +25,7 @@ const guildId = "100000000000000002";
 const labelIcon = (
   await fs.readFile(new URL("../assets/icon-128.png", import.meta.url))
 ).toString("base64");
-const logo = `data:image/png;base64,${(await fs.readFile(new URL("../assets/emojis/sharpen_team.png", import.meta.url))).toString("base64")}`;
+const logo = `data:image/png;base64,${(await fs.readFile(teamImage)).toString("base64")}`;
 const team = {
   id: "5c4533ae-612f-4a56-9e89-249a55dac16c",
   name: "Ice Owls",
@@ -51,6 +57,7 @@ const labels = [
 const profile = {
   discord_id: "100000000000000004",
   discord_name: "Alex S",
+  avatar: avatarHash,
   person: {
     id: "431ea52a-0001-4000-8000-000000000001",
     name: "Alex Skater",
@@ -59,7 +66,7 @@ const profile = {
     team_override: "",
   },
   registered_at: 1893499200000,
-  preferred_hollow: "radius-5_8",
+  preferred_hollow: "fire-5_8",
   current_hollow: "radius-1_2",
   team,
   team_name: team.name,
@@ -144,18 +151,81 @@ try {
     page.on("pageerror", (e) => errors.push(e.message));
     const writes = [];
     const profileRequests = [];
-    let profileFixture = profile;
+    let profileFixture = structuredClone(profile);
+    const inventory = structuredClone(labels);
+    let writeFailure = false;
     let signedIn = true;
-    await page.route("https://cdn.discordapp.com/**", (route) =>
-      route.fulfill({
-        path: new URL("../assets/emojis/sharpen_team.png", import.meta.url)
-          .pathname,
-        contentType: "image/png",
-      }),
-    );
+    let operator = true;
+    const friday = profile.reservations[0].session_id;
+    const sunday = "100000000000000085";
+    const upcoming = [
+      {
+        id: friday,
+        description: "Friday game",
+        startsAt: Math.floor(profile.reservations[0].starts_at),
+      },
+      {
+        id: sunday,
+        description: "Sunday practice",
+        startsAt: Math.floor(Date.now() / 1000) + 86400,
+      },
+    ];
+    await fixtureMedia(page);
     await page.route(`${origin}/api/**`, async (route) => {
       const u = new URL(route.request().url());
-      const common = { csrf: "fixture-csrf", guildId, operator: true };
+      const common = { csrf: "fixture-csrf", guildId, operator };
+      if (
+        u.pathname === "/api/servers" ||
+        u.pathname === "/api/profile-servers"
+      )
+        return route.fulfill({
+          status: signedIn ? 200 : 401,
+          json: signedIn
+            ? {
+                servers:
+                  operator || u.pathname === "/api/profile-servers"
+                    ? [{ id: guildId, name: "Ice Owls", icon: serverIcon }]
+                    : [],
+              }
+            : { error: "Sign in with Discord." },
+        });
+      if (u.pathname === "/api/sharpening-events")
+        return route.fulfill({
+          json: { operatorId: profile.discord_id, events: upcoming },
+        });
+      if (u.pathname === "/api/event-roster") {
+        const event = upcoming.find(
+          (e) => e.id === u.searchParams.get("event"),
+        );
+        assert(event);
+        return route.fulfill({
+          json: {
+            ...event,
+            status: "scheduled",
+            reservations: [
+              {
+                ...profileFixture.reservations.find(
+                  (r) => r.session_id === event.id,
+                ),
+                user_id: profile.discord_id,
+                name: profile.person.name,
+                number: profile.person.number,
+                avatar: profile.avatar,
+              },
+              {
+                user_id: "100000000000000099",
+                name: "Jordan Reed",
+                number: "12",
+                slot: 3,
+                hollow_id: "fire-1_2",
+                hollow_change: 0,
+                completed_at: Date.now(),
+                outcome: "sharpened",
+              },
+            ],
+          },
+        });
+      }
       if (u.pathname === "/api/profile") {
         if (!signedIn)
           return route.fulfill({
@@ -175,6 +245,14 @@ try {
           json: {
             ...common,
             profile: profileFixture,
+            equipment: { epoch: 0, cyclesPerBlade: 6 },
+            events: [
+              {
+                id: "100000000000000085",
+                description: "Sunday practice",
+                startsAt: Math.floor(Date.now() / 1000) + 86400,
+              },
+            ],
             teams: [team],
             hollows: fixture.hollows,
           },
@@ -190,21 +268,31 @@ try {
             sync: { completedAt: 1893499200000 },
           },
         });
+      if (u.pathname === "/api/dashboard")
+        return route.fulfill({ json: fixture });
       if (u.pathname === "/api/label")
         return route.fulfill({ json: { guildId } });
       if (u.pathname === "/api/labels")
         return route.fulfill({
-          json: { ...common, labels, labelIcon, total: labels.length },
+          json: {
+            ...common,
+            labels: inventory,
+            labelIcon,
+            total: inventory.length,
+            batches: [
+              { batch_id: "batch", created_at: 1900000000000, count: 2 },
+            ],
+          },
         });
       if (u.pathname === "/api/label-details") {
         const label =
-          labels.find((l) => l.code === u.searchParams.get("code")) ||
-          labels[0];
+          inventory.find((l) => l.code === u.searchParams.get("code")) ||
+          inventory[0];
         return route.fulfill({
           json: {
             ...common,
             label,
-            profile: label.profile_id ? profile : null,
+            profile: label.profile_id ? profileFixture : null,
           },
         });
       }
@@ -217,13 +305,28 @@ try {
             emojis: [{ id: team.logo_emoji_id, name: team.logo_emoji_name }],
           },
         });
+      if (u.pathname === "/api/team-logo") {
+        const body = route.request().postDataJSON();
+        assert.equal(body.teamName, team.name);
+        assert.equal(body.image, logo);
+        return route.fulfill({
+          json: {
+            emoji: { id: "100000000000000008", name: "team_ice_owls_new" },
+          },
+        });
+      }
       if (u.pathname === "/api/profile-label") {
         const code = u.searchParams.get("code");
-        const linked = code === labels[0].code;
+        const linked = inventory.find((l) => l.code === code)?.profile_id;
         return route.fulfill({
           contentType: "image/svg+xml",
           body: labelSvg(
-            linked ? profile : null,
+            linked
+              ? {
+                  ...profileFixture,
+                  codes: inventory.filter((l) => l.profile_id),
+                }
+              : null,
             code,
             u.searchParams.get("variant") || "compact",
             logo,
@@ -235,200 +338,596 @@ try {
       if (u.pathname === "/api/profile-action") {
         const payload = route.request().postDataJSON();
         writes.push(payload);
+        if (writeFailure) {
+          writeFailure = false;
+          return route.fulfill({
+            status: 503,
+            json: { error: "Unable to confirm sharpening." },
+          });
+        }
+        if (payload.action === "profile-hollows") {
+          assert.equal(
+            payload.expectedCurrentHollow,
+            profileFixture.current_hollow,
+          );
+          assert.equal(
+            payload.expectedPreferredHollow,
+            profileFixture.preferred_hollow,
+          );
+          profileFixture = {
+            ...profileFixture,
+            current_hollow: payload.currentHollow,
+            preferred_hollow: payload.preferredHollow,
+          };
+          return route.fulfill({
+            json: { saved: true, profile: profileFixture },
+          });
+        }
+        if (payload.action === "profile-complete") {
+          profileFixture = {
+            ...profileFixture,
+            current_hollow: payload.hollow,
+            preferred_hollow: payload.preferredHollow,
+            reservations: profileFixture.reservations.map((booking) =>
+              booking.session_id === payload.sessionId &&
+              booking.slot === payload.slot
+                ? {
+                    ...booking,
+                    completed_at: Date.now(),
+                    actual_cycles_per_blade: payload.cyclesPerBlade,
+                    actual_hollow_id: payload.hollow,
+                    outcome: "sharpened",
+                  }
+                : booking,
+            ),
+          };
+        }
+        if (payload.action === "label-assign") {
+          const label = inventory.find((l) => l.code === payload.code);
+          label.profile_id = payload.profileId;
+          label.label = payload.label;
+        }
+        if (payload.action === "profile-preference")
+          profileFixture.preferred_hollow = payload.preferredHollow;
         return route.fulfill({ json: { saved: true, batchId: "batch" } });
       }
       throw new Error(`Unexpected route ${u.pathname}`);
     });
-    for (const path of ["profiles", "profile", "teams", "labels", "scan"]) {
-      await page.goto(`${origin}/${path}?guild=${guildId}`, {
-        waitUntil: "networkidle",
-      });
-      if (path === "profile")
-        assert.equal(
-          profileRequests.at(-1)?.searchParams.has("id"),
-          false,
-          "The own-profile link must omit a missing target ID",
-        );
-      await page.locator("#portal").waitFor();
+    async function screenshot(name) {
       assert.equal(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,
         ),
         true,
-        `${device} ${path} overflow`,
-      );
-      if (path === "teams") {
-        await page.getByRole("button", { name: "Edit", exact: true }).click();
-        assert.equal(
-          await page
-            .locator("#team-dialog")
-            .evaluate((n) => n.matches(":modal")),
-          true,
-        );
-        await page.getByRole("button", { name: "Cancel", exact: true }).click();
-      }
-      assert.equal(
-        await page.locator("#status.error:visible").count(),
-        0,
-        await page.locator("#status").textContent(),
+        `${device}: ${name} overflow`,
       );
       await page.screenshot({
-        path: `${output}/${device}-${path}.png`,
-        fullPage: true,
+        path: `${output}/${device}-${name}.png`,
+        fullPage: false,
       });
     }
-    await page.goto(`${origin}/labels?guild=${guildId}`, {
-      waitUntil: "networkidle",
-    });
-    await page
-      .getByRole("button", { name: "Create batch", exact: true })
-      .click();
-    await page
-      .getByRole("status")
-      .filter({ hasText: "Label batch created." })
-      .waitFor();
+    for (const [path, heading] of [
+      ["profiles", "People"],
+      ["profile", "My Profile"],
+      ["teams", "Teams"],
+      ["labels", "Labels"],
+    ]) {
+      await page.goto(`${origin}/${path}?guild=${guildId}`);
+      await page.getByRole("heading", { name: heading, exact: true }).waitFor();
+      if (path === "profile") {
+        assert.equal(profileRequests.at(-1)?.searchParams.has("id"), false);
+        await page
+          .getByRole("button", { name: "Change hollow", exact: true })
+          .waitFor();
+        assert.equal(
+          await page
+            .getByRole("combobox", { name: "Server", exact: true })
+            .count(),
+          0,
+        );
+        assert.equal(
+          await page.locator(".profile-summary .hollow-value img").count(),
+          1,
+        );
+        if (device === "phone") {
+          assert.equal(
+            await page
+              .getByRole("link", { name: "Labels", exact: true })
+              .count(),
+            0,
+          );
+          await page.getByRole("button", { name: "Menu", exact: true }).click();
+          const menu = page.getByRole("dialog", { name: "Menu" });
+          const target = await menu
+            .getByRole("link", { name: "Labels", exact: true })
+            .getAttribute("href");
+          assert.equal(
+            new URL(target, origin).searchParams.get("id"),
+            profile.discord_id,
+          );
+          await menu.getByRole("button", { name: "Close menu" }).click();
+          await menu.waitFor({ state: "hidden" });
+        }
+      }
+      if (path === "teams") {
+        await page.getByRole("button", { name: "Edit team" }).click();
+        const teamDialog = page.getByRole("dialog", {
+          name: "Edit team",
+          exact: true,
+        });
+        assert.equal(await teamDialog.locator(".team-logo").count(), 1);
+        await screenshot("team-logo");
+        await teamDialog.locator('input[type="file"]').setInputFiles(teamImage);
+        await teamDialog.getByText("Logo uploaded.", { exact: true }).waitFor();
+        assert.equal(
+          await teamDialog.locator(".team-logo").getAttribute("src"),
+          "/team-logos/100000000000000008.png",
+        );
+        await teamDialog
+          .getByRole("button", { name: "Save team", exact: true })
+          .click();
+        await teamDialog.waitFor({ state: "hidden" });
+        assert.equal(writes.at(-1).logoEmojiId, "100000000000000008");
+      }
+      await screenshot(path);
+    }
     await page.evaluate(() => {
       window.print = () => {
-        window.__printed = true;
+        window.didPrint = true;
       };
     });
     await page
+      .getByRole("button", { name: "Create batch", exact: true })
+      .click()
+      .catch(async (error) => {
+        console.error(await page.locator("body").textContent());
+        throw error;
+      });
+    const create = page.getByRole("dialog", {
+      name: "Create label batch",
+      exact: true,
+    });
+    await create
+      .getByRole("spinbutton", { name: "New labels", exact: true })
+      .fill("2");
+    await create
+      .getByRole("button", { name: "Create batch", exact: true })
+      .click()
+      .catch(async (error) => {
+        console.error(await page.locator("body").textContent());
+        throw error;
+      });
+    await page.waitForURL((url) => url.searchParams.get("batch") === "batch");
+    await page
       .getByRole("button", { name: "Print batch", exact: true })
       .click();
-    await page.waitForFunction(() => window.__printed === true);
-    assert.equal(await page.locator("#print-sheet img").count(), 2);
+    await page.waitForFunction(() => window.didPrint === true);
+    assert.equal(await page.locator(".print-sheet img").count(), 2);
     const source = await page
-      .locator("#print-sheet img")
+      .locator(".print-sheet img")
       .first()
       .getAttribute("src");
-    assert.ok(source.startsWith("data:image/svg+xml;base64,"));
-    const printed = new Resvg(Buffer.from(source.split(",")[1], "base64"), {
-      fitTo: { mode: "height", value: 375 },
+    const svg = decodeURIComponent(source.slice(source.indexOf(",") + 1));
+    const rendered = new Resvg(svg, {
+      fitTo: { mode: "height", value: 188 },
     }).render();
     assert.equal(
-      jsQR(new Uint8ClampedArray(printed.pixels), printed.width, printed.height)
-        ?.data,
+      jsQR(
+        new Uint8ClampedArray(rendered.pixels),
+        rendered.width,
+        rendered.height,
+      )?.data,
       `HTTPS://SHARPEN.VLAD.GG/S/${labels[0].code}`,
     );
     await page.emulateMedia({ media: "print" });
-    const bounds = await page.locator("#print-sheet img").first().boundingBox();
+    const bounds = await page.locator(".print-sheet img").first().boundingBox();
     assert.equal(Math.round(bounds.width), 120);
     assert.equal(Math.round(bounds.height), 120);
     await page.emulateMedia({ media: "screen" });
-    await page.goto(`${origin}/s/${labels[1].code}`, {
-      waitUntil: "networkidle",
+
+    await page.getByRole("link", { name: "Assign label", exact: true }).click();
+    const editor = page.getByRole("dialog", {
+      name: `Label ${labels[1].code}`,
+      exact: true,
     });
-    await page.locator("#label-workspace").waitFor();
-    assert.equal(
-      await page.locator('[name="variant"][value="player"]').isDisabled(),
-      true,
-    );
-    assert.equal(
-      await page.locator('[name="variant"][value="team"]').isDisabled(),
-      true,
-    );
-    await page.locator("#label-person").selectOption(profile.discord_id);
-    await page.locator('#label-person-form [name="label"]').fill("Right skate");
-    await page.getByRole("button", { name: "Assign label" }).click();
-    await page
+    await editor
+      .getByRole("searchbox", { name: "Search for a player" })
+      .fill("87");
+    await editor.getByRole("button", { name: /Alex Skater/ }).click();
+    await editor.getByLabel("Skate", { exact: true }).fill("Right skate");
+    await editor
+      .getByRole("button", { name: "Assign label", exact: true })
+      .click();
+    await editor
       .getByRole("status")
       .filter({ hasText: "Label assigned." })
       .waitFor();
     assert.equal(writes.at(-1).action, "label-assign");
-    await page.goto(
-      `${origin}/labels?guild=${guildId}&code=${labels[0].code}`,
-      { waitUntil: "networkidle" },
-    );
-    await page.locator("#label-workspace").waitFor();
-    await page.locator(".label-option img").last().waitFor();
-    assert.equal(await page.locator(".label-option img").count(), 3);
-    assert.equal(await page.locator("#status.error:visible").count(), 0);
-    await page.screenshot({
-      path: `${output}/${device}-label-designs.png`,
-      fullPage: true,
+    assert.equal(writes.at(-1).expectedProfileId, null);
+    await editor.getByLabel("Design", { exact: true }).selectOption("team");
+    await editor.getByRole("img", { name: "Skate label preview" }).waitFor();
+    await screenshot("label-design");
+
+    async function chooseRun(kind, eventId, entry, capture) {
+      const setup = page.getByRole("dialog", { name: "Sharpen", exact: true });
+      await setup.getByRole("radio", { name: kind, exact: true }).check();
+      if (kind === "Event")
+        await setup
+          .getByRole("combobox", { name: "Event", exact: true })
+          .selectOption(eventId);
+      if (capture) await screenshot(capture);
+      await setup.getByRole("button", { name: entry, exact: true }).click();
+    }
+    await page.goto(`${origin}/s/${labels[0].code}`);
+    await chooseRun("Event", friday, "Open label", "scan-sharpen-event");
+    const review = page.getByRole("dialog", {
+      name: "Jersey 87 · Alex Skater",
+      exact: true,
     });
-    await page.goto(`${origin}/s/${labels[0].code}`, {
-      waitUntil: "networkidle",
+    await review.waitFor();
+    const instructions = review.getByRole("region", {
+      name: "Sharpening instructions",
     });
-    await page.locator("#sharpen-view").waitFor();
+    const displayedRing = instructions.locator("img");
+    const displayedPasses = instructions.locator(".scan-passes dd");
+    const jersey = review.getByRole("img", { name: "Jersey 87" });
+    assert.equal(await jersey.locator(".jersey-digit").count(), 2);
+    assert.equal(await jersey.textContent(), "");
     assert.equal(
-      await page.locator("#quick-hollow").inputValue(),
-      "radius-5_8",
+      await review.getByText("Left skate", { exact: true }).count(),
+      0,
     );
     assert.equal(
-      await page.locator('[name="cyclesPerBlade"]').last().inputValue(),
+      await displayedRing.getAttribute("src"),
+      "/ring-icons/radius-5_8.webp",
+    );
+    assert.equal(await displayedPasses.textContent(), "10");
+    assert.equal(
+      await instructions.locator(".scan-ring dt").textContent(),
+      "Reservation hollow",
+    );
+    const size = await instructions
+      .locator(".scan-ring strong")
+      .evaluate((text) => parseFloat(getComputedStyle(text).fontSize));
+    assert.ok(size >= 39);
+    assert.ok((await displayedRing.boundingBox()).width >= 55);
+    await screenshot("scan-booking");
+    const preferredField = review.getByRole("combobox", {
+      name: "Preferred hollow",
+      exact: true,
+    });
+    const currentField = review.getByRole("combobox", {
+      name: "Current hollow",
+      exact: true,
+    });
+    const preferredBox = await preferredField.boundingBox();
+    const currentBox = await currentField.boundingBox();
+    assert.equal(preferredBox.y, currentBox.y);
+    assert.ok(currentBox.x >= preferredBox.x + preferredBox.width);
+    assert.equal(await preferredField.getAttribute("aria-required"), "true");
+    assert.equal(await currentField.getAttribute("aria-required"), "true");
+    if (device === "phone") {
+      await page.setViewportSize({ width: 320, height: 568 });
+      assert.equal(
+        (await preferredField.boundingBox()).y,
+        (await currentField.boundingBox()).y,
+      );
+      await screenshot("small-scan-booking");
+      await page.setViewportSize({ width, height });
+    }
+    await preferredField.click();
+    await screenshot("scan-edit-hollows");
+    await page.keyboard.press("Escape");
+    await review.getByText("Sharpening details", { exact: true }).click();
+    assert.equal(
+      await review.getByLabel("Passes per blade").inputValue(),
       "10",
     );
-    await page.locator("#quick-hollow").selectOption("fire-1_2");
+    await review.getByRole("combobox", { name: "Actual hollow" }).click();
+    await page
+      .getByRole("option", {
+        name: fixture.hollows.find((h) => h.id === "fire-1_2").label,
+        exact: true,
+      })
+      .click();
+    assert.equal(
+      await displayedRing.getAttribute("src"),
+      "/ring-icons/fire-1_2.webp",
+    );
+    assert.equal(
+      await instructions.locator(".scan-ring dt").textContent(),
+      "Actual hollow",
+    );
     const before = writes.length;
-    await page.getByRole("button", { name: "Complete reservation" }).click();
-    await page.locator("#hollow-warning").waitFor();
-    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    assert.equal(await review.getByRole("radio").count(), 0);
+    await review.getByRole("button", { name: "Complete reservation" }).click();
+    await review.getByRole("button", { name: "Back", exact: true }).click();
     assert.equal(writes.length, before);
-    await page.getByRole("button", { name: "Complete reservation" }).click();
-    await page.getByRole("button", { name: "Confirm 10 passes" }).click();
+    await review.getByRole("button", { name: "Complete reservation" }).click();
+    await screenshot("scanner-confirm-passes");
+    writeFailure = true;
+    await review.getByRole("button", { name: "Confirm 10 passes" }).click();
+    await review
+      .getByRole("alert")
+      .filter({ hasText: "Unable to confirm" })
+      .waitFor();
+    await review.getByRole("button", { name: "Confirm 10 passes" }).click();
+    await review.waitFor({ state: "hidden" });
+    assert.equal(writes.at(-1).hollow, "fire-1_2");
+    assert.equal(writes.at(-1).cyclesPerBlade, 10);
+    assert.equal(writes.at(-1).hollowChangeConfirmed, true);
+    assert.equal(writes.at(-1).requestId, writes.at(-2).requestId);
+    const afterBooking = writes.length;
+    profileFixture.reservations.push({
+      ...profile.reservations[0],
+      session_id: "100000000000000051",
+      starts_at: Date.now() / 1000 + 86400,
+    });
+    await page.goto(`${origin}/s/${labels[1].code}`);
+    await review.getByText("Complete", { exact: true }).waitFor();
+    assert.equal(await displayedPasses.textContent(), "10");
+    assert.equal(
+      await review.getByText("Right skate", { exact: true }).count(),
+      0,
+    );
+    assert.equal(
+      await review
+        .getByRole("button", { name: "Complete reservation" })
+        .count(),
+      0,
+    );
+    await screenshot("scan-completed");
+    assert.equal(writes.length, afterBooking);
+    profileFixture = structuredClone(profile);
+
+    await page.goto(`${origin}/scan?guild=${guildId}`);
+    await chooseRun("Event", friday, "Scanner options");
+    await page.locator('input[aria-label="Scan label image"]').setInputFiles({
+      name: "skate-label.png",
+      mimeType: "image/png",
+      buffer: new Resvg(labelSvg(null, labels[0].code, "compact"), {
+        fitTo: { mode: "width", value: 480 },
+      })
+        .render()
+        .asPng(),
+    });
+    await review.waitFor();
+    await page.addInitScript(() => {
+      class Detector {
+        static async getSupportedFormats() {
+          return ["qr_code"];
+        }
+        async detect() {
+          return window.testQr ? [{ rawValue: window.testQr }] : [];
+        }
+      }
+      Object.defineProperty(globalThis, "BarcodeDetector", {
+        value: Detector,
+        configurable: true,
+      });
+      Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+        value: async () => {
+          const canvas = document.createElement("canvas");
+          canvas.width = 390;
+          canvas.height = 844;
+          const context = canvas.getContext("2d");
+          const scene = new Image();
+          scene.src = "/__test-media/camera.webp";
+          await scene.decode();
+          context.drawImage(scene, 0, 0, canvas.width, canvas.height);
+          const stream = canvas.captureStream(10);
+          const paint = () => {
+            if (!stream.active) return;
+            context.drawImage(scene, 0, 0, canvas.width, canvas.height);
+            requestAnimationFrame(paint);
+          };
+          requestAnimationFrame(paint);
+          window.testCamera = stream;
+          return stream;
+        },
+      });
+    });
+    await page.goto(`${origin}/scan?guild=${guildId}`);
+    assert.equal(await page.evaluate(() => Boolean(window.testCamera)), false);
+    await chooseRun("Event", friday, "Start camera", "scan-start-event");
+    await page
+      .getByRole("status")
+      .filter({ hasText: "Scanner ready" })
+      .waitFor();
+    await screenshot("scanner-camera");
+    assert.deepEqual(
+      await page.locator(".scanner video").evaluate((video) => {
+        const box = video.getBoundingClientRect();
+        return [box.width, box.height];
+      }),
+      [width, height],
+    );
+    await page.evaluate((code) => {
+      window.testQr = code;
+    }, labels[0].code);
+    await review.waitFor();
+    await screenshot("scanner-live-result");
+    await review.getByRole("button", { name: "Close", exact: true }).click();
+    await page
+      .getByRole("status")
+      .filter({ hasText: "Scanner ready" })
+      .waitFor();
+    await page.evaluate((code) => {
+      window.testQr = code;
+    }, labels[1].code);
+    await review.waitFor();
+    await review.getByRole("button", { name: "Close", exact: true }).click();
+    await page.keyboard.press("/");
+    const lookup = page.getByRole("dialog", {
+      name: "Find player",
+      exact: true,
+    });
+    const search = lookup.getByRole("searchbox", {
+      name: "Search for a player",
+    });
+    await search.fill("Ice Owls");
+    await lookup.getByRole("button", { name: /Alex Skater/ }).waitFor();
+    await screenshot("scanner-lookup");
+    await search.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await review.waitFor();
+    await screenshot("scanner-lookup-result");
+    await review.getByRole("button", { name: "Close", exact: true }).click();
+    await page.getByRole("button", { name: "Options", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Exit scanner", exact: true })
+      .click();
+    await page.waitForURL((url) => url.pathname === "/dashboard");
+    assert.equal(
+      await page.evaluate(() => window.testCamera.getTracks()[0].readyState),
+      "ended",
+    );
+    profileFixture = {
+      ...profileFixture,
+      current_hollow: null,
+      preferred_hollow: "fire-1_2",
+      reservations: [],
+    };
+    await page.goto(`${origin}/s/${labels[0].code}`);
+    await chooseRun("Ad-hoc", null, "Open label", "scan-sharpen-adhoc");
+    await currentField.waitFor();
+    const recordWork = review.getByRole("button", {
+      name: "Record sharpening",
+      exact: true,
+    });
+    assert(await recordWork.isDisabled());
+    assert.equal(
+      await displayedRing.getAttribute("src"),
+      "/ring-icons/fire-1_2.webp",
+    );
+    assert.equal(await displayedPasses.textContent(), "—");
+    await screenshot("scan-first-walk-in");
+    await currentField.click();
+    await page.getByRole("option", { name: '1/2" FIRE', exact: true }).click();
+    await review.getByRole("button", { name: "Save hollows" }).click();
+    await review.getByText("Hollows saved.", { exact: true }).waitFor();
+    assert.equal(writes.at(-1).action, "profile-hollows");
+    assert.equal(writes.at(-1).currentHollow, "fire-1_2");
+    assert(await recordWork.isEnabled());
+    assert.equal(await displayedPasses.textContent(), "6");
+    assert.equal(
+      await instructions.locator(".scan-ring dt").textContent(),
+      "Preferred hollow",
+    );
+    await screenshot("scan-confirmed-walk-in");
+    await preferredField.click();
+    await page.getByRole("option", { name: '5/8"', exact: true }).click();
+    await recordWork.click();
+    await review.getByRole("button", { name: "Confirm 10 passes" }).click();
+    await review.waitFor({ state: "hidden" });
+    assert.equal(writes.at(-1).preferredHollow, "radius-5_8");
+    assert.equal(writes.at(-1).confirmProfileHollows, true);
+    assert.equal(writes.at(-1).action, "profile-sharpen");
+
+    assert.equal(writes.at(-1).eventId, undefined);
+    await page.goto(`${origin}/scan?guild=${guildId}`);
+    await chooseRun("Event", sunday, "Scanner options");
+    await page.goto(`${origin}/s/${labels[0].code}`);
+    await review.getByText("Sunday practice", { exact: true }).waitFor();
+    await review
+      .getByRole("button", { name: "Record sharpening", exact: true })
+      .click();
+    await review.waitFor({ state: "hidden" });
+    assert.equal(writes.at(-1).eventId, "100000000000000085");
+    assert.equal(writes.at(-1).sessionId, undefined);
+
+    profileFixture = structuredClone(profile);
+    profileFixture.reservations.push({
+      ...profileFixture.reservations[0],
+      session_id: sunday,
+      description: "Sunday practice",
+      slot: 3,
+      hollow_id: "fire-1_2",
+    });
+    await page.goto(`${origin}/events/${sunday}?guild=${guildId}`);
+    await page
+      .getByRole("heading", { name: "Sunday practice", exact: true })
+      .waitFor();
+    await screenshot("event-view");
+    await page.getByRole("button", { name: /Alex Skater/ }).click();
+    await review.getByText("Sunday practice", { exact: true }).waitFor();
+    assert.equal(
+      await displayedRing.getAttribute("src"),
+      "/ring-icons/fire-1_2.webp",
+    );
+    assert.equal(await review.getByRole("radio").count(), 0);
+    await screenshot("event-view-sheet");
+    await review
+      .getByRole("button", { name: "Complete reservation", exact: true })
+      .click();
+    await review
+      .getByRole("button", { name: "Confirm 10 passes", exact: true })
+      .click();
+    await review.waitFor({ state: "hidden" });
+    assert.equal(writes.at(-1).sessionId, sunday);
+    assert.equal(writes.at(-1).slot, 3);
     await page
       .getByRole("status")
       .filter({ hasText: "Reservation completed." })
       .waitFor();
-    assert.equal(writes.at(-1).hollow, "fire-1_2");
-    assert.equal(writes.at(-1).cyclesPerBlade, 10);
-    assert.equal(writes.at(-1).hollowChangeConfirmed, true);
-    await page.screenshot({
-      path: `${output}/${device}-sharpen.png`,
-      fullPage: true,
-    });
-    // Scan the actual generated sticker through the upload decoder, not a mocked barcode API.
-    await page.goto(`${origin}/scan?guild=${guildId}`, {
-      waitUntil: "networkidle",
-    });
-    await page
-      .locator("#scan-image")
-      .setInputFiles(`${output}/label-compact-1.25.png`);
-    await page.locator("#sharpen-view").waitFor();
     profileFixture = {
-      ...profile,
-      person: { ...profile.person, name: "", number: "" },
+      ...profileFixture,
       registered_at: null,
+      person: { ...profileFixture.person, name: "", number: "" },
       preferred_hollow: null,
       current_hollow: null,
-      team: null,
-      team_name: "",
-      codes: [],
-      reservations: [],
-      history: [],
-      used_hollows: [],
     };
-    await page.goto(`${origin}/profile?guild=${guildId}`, {
-      waitUntil: "networkidle",
-    });
-    await page
-      .getByRole("heading", { name: "My Profile", exact: true })
-      .waitFor();
-    assert.equal(
-      (await page.locator("#profile-view").textContent()).includes(
-        profile.discord_name,
-      ),
-      false,
-    );
-    assert.equal(await page.locator("#edit-profile").getAttribute("open"), "");
-    await page.screenshot({
-      path: `${output}/${device}-new-profile.png`,
-      fullPage: true,
-    });
-    signedIn = false;
-    await page.route(`${origin}/auth/discord**`, (route) =>
-      route.fulfill({
-        contentType: "text/html",
-        body: "Signing in with Discord",
-      }),
-    );
     await page.goto(`${origin}/profile?guild=${guildId}`);
-    await page.waitForURL(`${origin}/auth/discord**`);
-    assert.equal(
-      new URL(page.url()).searchParams.get("next"),
-      `/profile?guild=${guildId}`,
-    );
+    await page
+      .getByRole("button", { name: "Set up profile", exact: true })
+      .click();
+    await page
+      .getByRole("dialog", { name: "Set up profile", exact: true })
+      .waitFor();
+    if (device === "phone") {
+      signedIn = false;
+      await page.route(`${origin}/auth/discord?*`, (route) =>
+        route.fulfill({ body: "Discord authorization" }),
+      );
+      await page.goto(`${origin}/profile?guild=${guildId}`);
+      await page.waitForURL((url) => url.pathname === "/auth/discord");
+      assert.equal(
+        new URL(page.url()).searchParams.get("next"),
+        `/profile?guild=${guildId}`,
+      );
+    }
+    signedIn = true;
+    operator = false;
+    for (const entry of [
+      "/",
+      "/settings",
+      "/scan",
+      `/events/${sunday}`,
+      "/profile?id=100000000000000099",
+      `/s/${labels[0].code}`,
+    ]) {
+      await page.goto(origin + entry);
+      await page
+        .getByRole("heading", { name: "My Profile", exact: true })
+        .waitFor()
+        .catch(async (error) => {
+          throw new Error(
+            `Member entry ${entry} opened ${page.url()}: ${await page.title()}`,
+            { cause: error },
+          );
+        });
+      assert.equal(
+        await page.getByRole("button", { name: "Menu", exact: true }).count(),
+        0,
+      );
+      assert.equal(
+        await page
+          .getByRole("navigation", { name: "Dashboard", exact: true })
+          .count(),
+        0,
+      );
+    }
+    await screenshot("member-only");
     await page.close();
   }
   assert.deepEqual(errors, []);
