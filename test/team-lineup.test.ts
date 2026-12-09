@@ -4,6 +4,7 @@ import type { Core } from "../src/core/module";
 import { answer } from "../src/team/availability";
 import { cardMessage } from "../src/team/card";
 import { type DmGame, gameDayMessage } from "../src/team/dm-messages";
+import { type GameRow, onChanged } from "../src/team/games";
 import { teamModule } from "../src/team/module";
 import { lineupNoticeId, noticeReady } from "../src/team/nudges";
 import { saveRanking } from "../src/team/positions";
@@ -230,6 +231,24 @@ const publish = async (gameId: string, action = "publish", id?: string) =>
 const full = [C, W, W, C, W, W, D, D, D, D, G];
 
 describe("lineup draft", () => {
+  it("a moved game leaves Time changed on its lineup until it is published", async () => {
+    await seed();
+    const g = await game();
+    await players(g, ...full);
+    await send(click(`tm:game:${g}:lineup`));
+    await inServer((sql) => {
+      const before = sql
+        .exec("SELECT * FROM games WHERE id = ?", g)
+        .one() as unknown as GameRow;
+      sql.exec("UPDATE games SET starts_at = starts_at + 3600 WHERE id = ?", g);
+      onChanged(sql, g, before, nowSeconds());
+    });
+    expect((await roster(g))?.needsReview).toContain("Time changed");
+    expect(await send(click(`tm:game:${g}:lineup`))).toContain("Time changed");
+    await publish(g, "publish");
+    expect((await roster(g))?.needsReview).not.toContain("Time changed");
+  });
+
   it("builds the draft from who is In when the Lineup tab opens", async () => {
     await seed();
     const g = await game();

@@ -63,7 +63,9 @@ export const teamModule: Module = {
     return times;
   },
   tick: async (core) => {
-    seedRules(core.storage);
+    await runModuleStep(core.storage, "team", "tick:rules", async () => {
+      seedRules(core.storage);
+    });
     await runModuleStep(core.storage, "team", "tick:plan", async () => {
       planGamePosts(core, Math.floor(Date.now() / 1000));
     });

@@ -3,6 +3,8 @@ import {
   channelPermissions,
   hasPanelPermissions,
   hasPostPermissions,
+  hasThreadPermissions,
+  INSTALL_PERMISSIONS,
 } from "../src/channel-permissions";
 
 const guild = "100000000000000002";
@@ -55,5 +57,14 @@ describe("channel permissions", () => {
     expect(
       hasPanelPermissions(channelPermissions(guild, bot, [], admin, [deny])),
     ).toBe(true);
+  });
+});
+
+describe("install link permissions", () => {
+  it("cover the panel, posts and the Captains thread", () => {
+    expect(hasPanelPermissions(INSTALL_PERMISSIONS)).toBe(true);
+    expect(hasPostPermissions(INSTALL_PERMISSIONS)).toBe(true);
+    expect(hasThreadPermissions(INSTALL_PERMISSIONS)).toBe(true);
+    expect(INSTALL_PERMISSIONS.toString()).toBe("2252160590957568");
   });
 });

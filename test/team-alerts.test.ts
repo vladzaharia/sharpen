@@ -438,6 +438,18 @@ describe("detection", () => {
       (await alerts()).find((a) => a.kind === "cant-post")?.resolved_at,
     ).not.toBeNull();
   });
+
+  it("a postponed game raises the cancelled alert under the card's word", async () => {
+    await seed();
+    const postponed = await game(nowSeconds() + 30 * HOUR, {
+      status: "postponed",
+    });
+    await inServer((core) => detectAlerts(core, nowSeconds()));
+    const found = (await alerts()).find((a) => a.kind === "cancelled");
+    expect(found?.id.split(":")[1]).toBe(postponed);
+    expect(found?.detail).toContain("Postponed");
+    expect(found?.detail).not.toContain("Cancelled");
+  });
 });
 
 describe("claim", () => {

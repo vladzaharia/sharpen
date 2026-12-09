@@ -20,10 +20,12 @@ import {
 } from "./availability";
 import { type CardGame, GAME_SQL, gameName, teamLogo, versus } from "./card";
 import { refusalRows } from "./dm";
+import { spotLine } from "./dm-messages";
 import { cardPostId } from "./posts";
 import { dmBlocked } from "./profile";
 import type { Rank } from "./ranks";
 import { reminderLevel } from "./reminders";
+import { publishedSpot } from "./roster";
 
 /** Two games this close are a clash (design 8.6). */
 export const CLASH = 3 * 60 * 60;
@@ -142,9 +144,15 @@ export function myGamesMessage(
             : "",
         ].filter(Boolean)
       : [];
+    // A player placed in the published lineup sees the spot in place of the answer word.
+    const spot =
+      row?.status === "out" ? null : publishedSpot(sql, game.id, personId);
     const lines = [
       `**${teamLogo(game)} ${gameName(game)}** · <t:${game.starts_at}:f>`,
-      [`${textEmoji(emoji as never)} ${word}`, ...flags].join(" · "),
+      [
+        spot ? spotLine(spot) : `${textEmoji(emoji as never)} ${word}`,
+        ...flags,
+      ].join(" · "),
     ];
     // A game already marked Out is not in a clash.
     const clash =

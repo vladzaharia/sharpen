@@ -157,6 +157,27 @@ describe("My Games", () => {
     ]);
   });
 
+  it("shows the player's published lineup spot in place of the answer word", async () => {
+    await seed();
+    const g = await game(nowSeconds() + DAY);
+    const unplaced = await game(nowSeconds() + 2 * DAY);
+    await workshop().handle(click(`tm:me:${g}:in`));
+    await workshop().handle(click(`tm:me:${unplaced}:in`));
+    await inServer((_, sql) =>
+      sql.exec(
+        "INSERT INTO rosters (game_id, state, published_slots, updated_at) VALUES (?, 'published', ?, 0)",
+        g,
+        JSON.stringify([{ slot: "L2W1", personId: "me", rankUsed: null }]),
+      ),
+    );
+    const reply = text(await workshop().handle(click("tm:me:-:my-games")));
+    expect(reply).toContain("You're on Line 2");
+    expect(reply).toContain("Wing");
+    // The game with no lineup out keeps the answer word.
+    expect(reply).toContain("In");
+    expect(reply.match(/You're on Line/g)).toHaveLength(1);
+  });
+
   it("says so when there are no games", async () => {
     await seed();
     const reply = text(await workshop().handle(click("tm:me:-:my-games")));
