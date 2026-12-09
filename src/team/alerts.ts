@@ -15,6 +15,7 @@ import type { AllowedMentions, Message, MessageRows } from "../protocol";
 import { DEFAULT_TIMEZONE } from "../zones";
 import {
   type CardGame,
+  calledOffWord,
   GAME_SQL,
   people,
   rankRoles,
@@ -24,6 +25,7 @@ import {
 import type { TeamHandler } from "./discord";
 import { refusalRows } from "./dm";
 import { standing } from "./game-discord";
+import { CALLED_OFF } from "./games";
 import { header, MANAGE_HANDLERS } from "./manage-discord";
 import { cardPostId, quietTimes } from "./posts";
 import { effectiveRank } from "./ranks";
@@ -375,8 +377,8 @@ function statusMessage(core: Core, gameId: string, dm = false): Message | null {
   if (!game) return null;
   const { title, status } = header(core, game, game.status === "scheduled");
   const lines = [
-    game.status === "cancelled"
-      ? `${textEmoji("game_cancelled")} Cancelled`
+    game.status !== "scheduled"
+      ? `${textEmoji("game_cancelled")} ${calledOffWord(game)}`
       : status,
   ].filter(Boolean);
   return richMessage(
@@ -403,7 +405,7 @@ function statusMessage(core: Core, gameId: string, dm = false): Message | null {
       },
     ],
     [],
-    game.status === "cancelled" ? GREY : AMBER,
+    game.status !== "scheduled" ? GREY : AMBER,
   );
 }
 
@@ -442,7 +444,7 @@ const upcoming = (core: Core, now: number) =>
          (SELECT message_id FROM posts WHERE posts.id = 'game:' || games.id || ':card') AS card_message
        FROM games JOIN teams ON teams.id = games.team_id
        WHERE teams.archived_at IS NULL AND games.archived_at IS NULL
-         AND (games.starts_at > ? OR games.status = 'cancelled' AND games.ends_at > ?)`,
+         AND (games.starts_at > ? OR games.status IN ('cancelled', 'postponed') AND games.ends_at > ?)`,
       now,
       now,
     )
@@ -519,13 +521,13 @@ export function detectAlerts(core: Core, now: number) {
         ],
       });
     }
-    if (game.status === "cancelled" && published) {
+    if (CALLED_OFF.includes(game.status) && published) {
       mark("cancelled", game);
       raiseAlert(core, {
         ...base,
         kind: "cancelled",
         mention: true,
-        title: `${textEmoji("game_cancelled")} Cancelled · ${vs}`,
+        title: `${textEmoji("game_cancelled")} ${calledOffWord(game)} · ${vs}`,
         lines: [`Was <t:${game.starts_at}:f>`],
       });
     }

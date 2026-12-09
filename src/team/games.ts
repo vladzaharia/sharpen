@@ -147,7 +147,34 @@ function stopUnposted(sql: Sql, gameId: string) {
   );
 }
 
-const CALLED_OFF = ["cancelled", "postponed"];
+export const CALLED_OFF = ["cancelled", "postponed"];
+
+/** What a subscriber to a game change is told. `before` is the row as it was. */
+export type GameChange = {
+  sql: Sql;
+  gameId: string;
+  before: GameRow;
+  game: GameRow;
+  now: number;
+  /** Called off (cancelled or postponed), restored, or a new start time. */
+  kind: "called-off" | "restored" | "moved";
+};
+type Listener = (change: GameChange) => void;
+const listeners: Listener[] = [];
+/**
+ * Called inside the transaction of every game change, once per change, so a
+ * subscriber's own writes commit or roll back with it. Returns the undo.
+ */
+export function onGameChanged(listener: Listener): () => void {
+  listeners.push(listener);
+  return () => {
+    const at = listeners.indexOf(listener);
+    if (at !== -1) listeners.splice(at, 1);
+  };
+}
+const emit = (change: GameChange) => {
+  for (const listener of [...listeners]) listener(change);
+};
 /** How long a card keeps its Moved line. */
 export const MOVED_LINE_SECONDS = 48 * 3600;
 
@@ -195,13 +222,14 @@ export function onChanged(
       `lineup:${gameId}:%`,
       `ca:${gameId}:%`,
     );
-    withdrawGameOffers(sql, gameId, now);
+    emit({ sql, gameId, before, game, now, kind: "called-off" });
     if (told) queueCancelled(sql, gameId);
   } else if (CALLED_OFF.includes(before.status) && live) {
     sql.exec(
       "DELETE FROM notices WHERE id LIKE ?",
       `game:${gameId}:cancelled:%`,
     );
+    emit({ sql, gameId, before, game, now, kind: "restored" });
   } else if (live && game.starts_at !== before.starts_at) {
     sql.exec(
       "UPDATE posts SET expires_at = ? WHERE module = 'team' AND id = ?",
@@ -213,7 +241,7 @@ export function onChanged(
       "DELETE FROM posts WHERE module = 'team' AND id = ? AND message_id IS NULL AND last_error IS NULL AND attempts = 0",
       `game:${gameId}:card`,
     );
-    withdrawGameOffers(sql, gameId, now);
+    emit({ sql, gameId, before, game, now, kind: "moved" });
     const again = game.local_date !== before.local_date;
     if (told) queueMoved(sql, gameId, again);
     if (again) requestReconfirm(sql, gameId);

@@ -7,16 +7,25 @@ import {
   dispatchAlerts,
 } from "./alerts";
 import { routeTeam, teamBroken, teamOwns, teamState } from "./discord";
+import { onGameChanged } from "./games";
 import { leagueAlert } from "./league/alerts";
 import { leagueJobResponse, leagueWake, runLeagueJobs } from "./league/jobs";
 import { leagueLogoWake, syncLeagueLogos } from "./league/logos";
 import { noticeReady, noticeWakes, planNotices, prunePicks } from "./nudges";
 import { editEndedOffers } from "./offer-discord";
-import { offerTick, offerWakes } from "./offer-store";
+import { offerTick, offerWakes, withdrawGameOffers } from "./offer-store";
 import { gameCard, nextPlanning, planGamePosts } from "./posts";
 import { teamProfileSection } from "./profile";
+import { markTimeChanged } from "./roster";
 import { seedRules } from "./rules/store";
 import { TEAM_SCHEMA_MIGRATIONS } from "./schema";
+
+/** What the other parts of the module do when a game is called off, restored or moved: games.onChanged tells each one. */
+onGameChanged(({ sql, gameId, now, kind }) => {
+  if (kind === "restored") return;
+  withdrawGameOffers(sql, gameId, now);
+  if (kind === "moved") markTimeChanged(sql, gameId);
+});
 
 /** Team management. Off on every server until an administrator sets it up (design 7.1, 13.6). */
 export const teamModule: Module = {

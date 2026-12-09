@@ -336,6 +336,20 @@ const nameOf = (sql: Sql, personId: string | null) =>
       .toArray()[0]?.name) ||
   "Player";
 
+/** The review note a changed start time leaves; publishing the lineup clears it (design 7.6). */
+export const TIME_CHANGED = "Time changed";
+
+/** A game's start time moved: its lineup, if one exists, asks to be looked at again. No revision change. */
+export function markTimeChanged(sql: Sql, gameId: string) {
+  const roster = readRoster(sql, gameId);
+  if (!roster || roster.needsReview.includes(TIME_CHANGED)) return;
+  sql.exec(
+    "UPDATE rosters SET needs_review = ? WHERE game_id = ?",
+    JSON.stringify([TIME_CHANGED, ...roster.needsReview]),
+    gameId,
+  );
+}
+
 const review = (sql: Sql, slots: RosterSlot[]) =>
   slots
     .filter((s) => s.vacatedBy && !s.personId)
@@ -382,7 +396,10 @@ function save(
   sql.exec(
     "UPDATE rosters SET revision = revision + 1, input_hash = ?, needs_review = ?, updated_by = ?, updated_at = ? WHERE game_id = ?",
     hash,
-    JSON.stringify(review(sql, slots)),
+    JSON.stringify([
+      ...(roster.needsReview.includes(TIME_CHANGED) ? [TIME_CHANGED] : []),
+      ...review(sql, slots),
+    ]),
     by,
     now,
     roster.gameId,
@@ -662,11 +679,12 @@ export function publishRoster(
   if (!snapshot.length) throw new InputError("Nobody is In yet");
   sql.exec(
     `UPDATE rosters SET state = 'published', published_revision = revision, published_by = ?, published_at = ?,
-       published_slots = ?, publishes = publishes + 1, updated_at = ? WHERE game_id = ?`,
+       published_slots = ?, publishes = publishes + 1, updated_at = ?, needs_review = ? WHERE game_id = ?`,
     by,
     now,
     JSON.stringify(snapshot),
     now,
+    JSON.stringify(roster.needsReview.filter((note) => note !== TIME_CHANGED)),
     gameId,
   );
   return {
