@@ -324,6 +324,7 @@ describe("team routes while Teams is off", () => {
       ["/api/team/games?", "GET"],
       ["/api/team/game?id=x", "GET"],
       ["/api/team/team?id=t1", "GET"],
+      ["/api/team/season?id=77", "GET"],
       ["/api/team/action?", "POST"],
     ];
     for (const [path, method] of routes) {

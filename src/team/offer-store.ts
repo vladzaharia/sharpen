@@ -27,6 +27,7 @@ import {
   rankOffers,
   shareOffers,
 } from "./offers";
+import { gameSeasonStarted } from "./posts";
 import { gameSettings } from "./settings";
 import { localInstant, quietAdjust } from "./timing";
 
@@ -389,7 +390,8 @@ function sessionGames(
   const bySession = new Map<string, Game[]>();
   for (const game of upcomingGames(sql, now)) {
     const target = targetSession(sessions, game);
-    if (!target) continue;
+    // An offer is a notice to a team: none before its season starts.
+    if (!target || !gameSeasonStarted(sql, game.id)) continue;
     bySession.set(target.id, [...(bySession.get(target.id) ?? []), game]);
   }
   return bySession;
@@ -894,6 +896,7 @@ function converts(
     )
     .toArray()[0];
   if (!member || member.reminders === "essentials") return false;
+  if (!gameSeasonStarted(sql, row.game_id)) return false;
   if (!tableExists(sql, "availability")) return false;
   const status = sql
     .exec<{ status: string }>(
@@ -1137,6 +1140,7 @@ export function offerNoticeReady(
   if (!row) return "send";
   const config = sessionConfig(sql, sessionId);
   if (row.outcome !== null || row.via !== "dm" || !config) return "drop";
+  if (!gameSeasonStarted(sql, row.game_id)) return "drop";
   const ctx = context(storage);
   const now = Math.floor(nowMs / 1000);
   const due = quietEnd(ctx, now);

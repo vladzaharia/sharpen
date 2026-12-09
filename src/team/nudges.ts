@@ -17,7 +17,7 @@ import {
   movedMessage,
   nudgeMessage,
 } from "./dm-messages";
-import { candidates, quietTimes } from "./posts";
+import { candidates, gameSeasonStarted, quietTimes } from "./posts";
 import { reminderLevel } from "./reminders";
 import { type PublishedSlot, publishedSpot } from "./roster";
 import { gameSettings } from "./settings";
@@ -221,7 +221,13 @@ function queue(
 }
 
 /** What a manual nudge did: how many DMs were queued, when they go out (epoch seconds), or that quiet hours left no time before the game. */
-export type NudgeResult = { queued: number; at: number; quiet: boolean };
+export type NudgeResult = {
+  queued: number;
+  at: number;
+  quiet: boolean;
+  /** True when the game's season has not started: nothing goes out for it yet. */
+  season?: boolean;
+};
 
 /**
  * A Captain's or Alternate's nudge (design 8.4, 8.7): queues the nudge DM for the game's
@@ -240,6 +246,8 @@ export function queueNudge(
 ): NudgeResult {
   const game = findGame(core.storage.sql, gameId);
   if (!game || !live(game, now)) return { queued: 0, at: now, quiet: false };
+  if (!gameSeasonStarted(core.storage.sql, game.id))
+    return { queued: 0, at: now, quiet: false, season: true };
   const time = quietTimes(core);
   const at = time
     ? quietAdjust(
@@ -266,18 +274,35 @@ export function queueNudge(
   };
 }
 
+/** When the game's league season was started, in epoch seconds; null for a manual game or a season not started. */
+const seasonStartedAt = (sql: Sql, gameId: string): number | null =>
+  sql
+    .exec<{ started_at: number | null }>(
+      "SELECT s.started_at FROM games g JOIN league_seasons s ON s.provider = g.provider AND s.league_ref = g.league_ref AND s.season_ref = g.season_ref WHERE g.id = ?",
+      gameId,
+    )
+    .toArray()[0]?.started_at ?? null;
+
 /** The adjusted time, or undefined when quiet hours leave none before the latest: the DM is not sent. */
 const allowed = (at: number, now: number) => (at < now ? undefined : at);
 
 /** When a nudge is due: the nudge time, quiet hours included; undefined when the team's nudge is off. */
 export function nudgeDueAt(
   sql: Sql,
-  game: Pick<Game, "team_id" | "starts_at">,
+  game: Pick<Game, "team_id" | "starts_at"> & { id?: string },
   time: NonNullable<ReturnType<typeof quietTimes>>,
   now: number,
 ): number | undefined {
   const settings = gameSettings(sql, game.team_id);
   if (!settings.nudge) return undefined;
+  // A season started inside the nudge window opens with the card alone: the nudge time had passed
+  // before anyone could answer, so a nudge now would land with the card, on the whole roster.
+  const started = game.id ? seasonStartedAt(sql, game.id) : null;
+  if (
+    started !== null &&
+    started > game.starts_at - settings.nudge_minutes * 60
+  )
+    return undefined;
   return allowed(
     quietAdjust(
       Math.max(game.starts_at - settings.nudge_minutes * 60, now),
@@ -427,6 +452,7 @@ const MOVED = /^game:([^:]+):moved:(\d+):([rs]):(.+)$/;
 const CANCELLED = /^game:([^:]+):cancelled:\d+:(.+)$/;
 const NUDGE = /^game:([^:]+):nudge:(\d+):(.+)$/;
 const GAME_DAY_ID = /^game:([^:]+):gameday:(?:(\d+):)?(.+)$/;
+const ANSWERED_ID = /^game:([^:]+):answered:/;
 
 /**
  * The Moved and Cancelled DMs are rebuilt from the stored game when they go out, and
@@ -492,6 +518,13 @@ export function noticeReady(
   if (changed) return changed;
   const lineup = LINEUP_ID.exec(noticeId);
   if (lineup) return lineupReady(core, lineup, nowMs);
+  const answered = ANSWERED_ID.exec(noticeId);
+  // Answered for you follows the same season gate as every other notice of a team.
+  if (answered)
+    return quietTimes(core) &&
+      gameSeasonStarted(core.storage.sql, answered[1] ?? "")
+      ? "send"
+      : "drop";
   const nudge = NUDGE.exec(noticeId);
   const match = nudge ?? GAME_DAY_ID.exec(noticeId);
   if (!match) return "send";
@@ -501,7 +534,8 @@ export function noticeReady(
   const now = Math.floor(nowMs / 1000);
   const game = findGame(sql, gameId);
   const guildId = guildOf(core);
-  if (!game || !guildId || !live(game, now)) return "drop";
+  if (!game || !guildId || !live(game, now) || !gameSeasonStarted(sql, game.id))
+    return "drop";
   // A move retires the notices of the old start time; the planner queues new ones.
   if (startsAt !== undefined && Number(startsAt) !== game.starts_at)
     return "drop";
@@ -564,6 +598,7 @@ export function queueLineupChanged(
   const guildId = guildOf(core);
   const game = findGame(sql, gameId);
   if (!guildId || !game || !live(game, now)) return 0;
+  if (!gameSeasonStarted(sql, game.id)) return 0;
   const team = members(sql, game.team_id);
   let queued = 0;
   for (const change of moved) {
@@ -597,6 +632,7 @@ function lineupReady(core: Core, match: RegExpExecArray, nowMs: number) {
   const game = findGame(sql, gameId);
   const guildId = guildOf(core);
   if (!game || !guildId || !live(game, now)) return "drop";
+  if (!gameSeasonStarted(sql, game.id)) return "drop";
   if (Number(startsAt) !== game.starts_at) return "drop";
   const who = members(sql, game.team_id).find((m) => m.discordId === discordId);
   if (!who) return "drop";
@@ -715,6 +751,7 @@ export function queueAnsweredFor(
   const guildId = guildOf(core);
   const game = findGame(sql, gameId);
   if (!guildId || !game) return false;
+  if (!quietTimes(core) || !gameSeasonStarted(sql, game.id)) return false;
   const who = members(sql, game.team_id).find((m) => m.personId === personId);
   if (!who || blocked(sql, who.discordId)) return false;
   if (!LEVELS.gameday.includes(reminderLevel(sql, personId))) return false;

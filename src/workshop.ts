@@ -228,6 +228,7 @@ import { registerRosterStorage } from "./team/roster";
 import { applyRuleAction, isRuleAction } from "./team/rules/actions";
 import { rulesView } from "./team/rules/api";
 import { seedRules } from "./team/rules/store";
+import { SEASON_ACTIONS, seasonAction, seasonView } from "./team/season";
 import {
   clearGameSettings,
   DEFAULT_TEAM_SETTINGS,
@@ -737,6 +738,19 @@ export class Workshop extends DurableObject<Env> {
       Math.floor(Date.now() / 1000),
     );
   }
+  /** The Season page (design 11.8): managers only. */
+  async teamSeason(actor: Actor, id: string) {
+    const off = this.teamOff();
+    if (off) throw new InputError(off);
+    const settings = this.settings();
+    if (!computeAccess(actor, settings).manager) return "forbidden" as const;
+    return seasonView(
+      this.ctx.storage.sql,
+      id,
+      Math.floor(Date.now() / 1000),
+      settings.team.autoRollover,
+    );
+  }
   /** `/api/team/upload`: a schedule or roster file for a linked team, applied like a fetched page (5.8). */
   async teamUpload(
     actor: Actor,
@@ -988,6 +1002,23 @@ export class Workshop extends DurableObject<Env> {
             settings.timeZone,
           ),
         });
+      } else if (action === "alerts-channel" || action === "season-auto") {
+        deny(access.manager, "Only a manager can change this.");
+        this.saveSettings({
+          ...settings,
+          team: validateTeamSettings(
+            action === "alerts-channel"
+              ? { alertsChannelId: payload.channelId || null }
+              : { autoRollover: payload.on },
+            settings.team,
+            settings.timeZone,
+          ),
+        });
+      } else if (SEASON_ACTIONS.includes(action)) {
+        extra = seasonAction(sql, access, actor.id, payload, now);
+        // A newly linked team's games come with the next league plan (the feed keeps one request per page).
+        if (action === "season-link" && Number(extra.linked) > 0)
+          requestReplan(this.leagueCore(), now);
       } else if (action === "league-scope") {
         deny(access.administrator, "Only an administrator can change this.");
         this.saveSettings({

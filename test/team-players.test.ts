@@ -61,7 +61,13 @@ const target = (player: string) => `khl:${LEAGUE}:${player}`;
 const text = (value: unknown) => JSON.stringify(value);
 
 type Sql = SqlStorage;
-function base(sql: Sql) {
+function base(sql: Sql, started = true) {
+  sql.exec(
+    "INSERT OR IGNORE INTO league_seasons (provider, league_ref, season_ref, discovered_at, started_at) VALUES ('khl', ?, ?, 0, ?)",
+    LEAGUE,
+    SEASON,
+    started ? 1 : null,
+  );
   for (const [id, name, role, ref, leagueTeam] of [
     ["blue", "Blue Team", BLUE_ROLE, KRAKEN_BLUE, "Kraken Blue"],
     ["red", "Red Team", RED_ROLE, KRAKEN_RED, "Kraken Red"],
@@ -687,6 +693,21 @@ const customIds = (message: string) =>
   [...message.matchAll(/"custom_id":"([^"]+)"/g)].map((m) => m[1] as string);
 
 describe("Is this you?", () => {
+  it("asks nobody until the team's season has started", async () => {
+    await liveServer();
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql.exec("UPDATE league_seasons SET started_at = NULL"),
+    );
+    await teamsOn();
+    await tick();
+    expect(await notices()).toEqual([]);
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql.exec("UPDATE league_seasons SET started_at = 1"),
+    );
+    await tick();
+    expect((await notices()).length).toBeGreaterThan(0);
+  });
+
   it("asks each member once, with ids that fit the DM grammar, and again never after a restart", async () => {
     await liveServer();
     await teamsOn();
@@ -715,6 +736,34 @@ describe("Is this you?", () => {
     // A later wake, in a fresh call on the same storage, sends nothing again.
     await tick();
     expect(await notices()).toHaveLength(3);
+  });
+
+  it("asks a person once, with every suggestion for them in that one message, and never again for a later one", async () => {
+    await liveServer();
+    await runInDurableObject(workshop(), (_, state) =>
+      rostered(state.storage.sql, KRAKEN_RED, "900002", "Jane Doe", "18"),
+    );
+    await teamsOn();
+    await tick();
+    const jane = (await notices()).filter((n) => n.user_id === userId);
+    expect(jane).toHaveLength(1);
+    expect(customIds(jane[0]?.message ?? "").sort()).toEqual(
+      [
+        `tm:dm:${guildId}:${target("900001")}:claim`,
+        `tm:dm:${guildId}:${target("900001")}:not-me`,
+        `tm:dm:${guildId}:${target("900002")}:claim`,
+        `tm:dm:${guildId}:${target("900002")}:not-me`,
+      ].sort(),
+    );
+    const total = (await notices()).length;
+    await tick();
+    expect(await notices()).toHaveLength(total);
+    // A third Jane Doe turns up later: she was asked already, so she is not asked again.
+    await runInDurableObject(workshop(), (_, state) =>
+      rostered(state.storage.sql, KRAKEN_RED, "900003", "Jane Doe", "19"),
+    );
+    await tick();
+    expect(await notices()).toHaveLength(total);
   });
 
   it("refuses a forwarded or guessed claim and links only the member it was sent to, once", async () => {
@@ -814,6 +863,66 @@ describe("Is this you?", () => {
           .toArray().length,
     );
     expect(open).toBe(0);
+  });
+});
+
+describe("Is this you? limits", () => {
+  const surnames = [
+    "Aldous",
+    "Bexley",
+    "Corbin",
+    "Dunmore",
+    "Ellery",
+    "Fenwick",
+    "Garrick",
+    "Hollis",
+    "Ingram",
+    "Jessup",
+    "Kendrick",
+    "Lowell",
+  ];
+  const crowd = () =>
+    runInDurableObject(workshop(), (_, state) => {
+      surnames.forEach((surname, n) => {
+        const name = `Pat ${surname}`;
+        rostered(state.storage.sql, KRAKEN_BLUE, `91${n}`, name, "");
+        person(
+          state.storage.sql,
+          `x${n}`,
+          name,
+          "",
+          `1000000000000005${String(n).padStart(2, "0")}`,
+          [BLUE_ROLE],
+        );
+      });
+    });
+
+  it("asks at most 10 people per tick and the rest on the next", async () => {
+    await liveServer();
+    await crowd();
+    await teamsOn();
+    await tick();
+    expect(await notices()).toHaveLength(10);
+    await tick();
+    expect(await notices()).toHaveLength(15);
+    await tick();
+    expect(await notices()).toHaveLength(15);
+  });
+
+  it("never asks a person who declined again, for the same player or a new one", async () => {
+    await liveServer();
+    await teamsOn();
+    await tick();
+    await workshop().handleDm(
+      dmPress(`tm:dm:${guildId}:${target("900001")}:not-me`, userId),
+    );
+    const total = (await notices()).length;
+    await runInDurableObject(workshop(), (_, state) =>
+      rostered(state.storage.sql, KRAKEN_RED, "900002", "Jane Doe", "18"),
+    );
+    await tick();
+    await tick();
+    expect(await notices()).toHaveLength(total);
   });
 });
 

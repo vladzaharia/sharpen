@@ -15,6 +15,10 @@ export const DEFAULT_TEAM_SETTINGS = {
   quietStart: "22:00",
   quietEnd: "08:00",
   fetchScope: "full" as FetchScope,
+  /** Where league alerts post; null: they don't post. */
+  alertsChannelId: null as string | null,
+  /** Start a found season by itself when every team carries over (design 8.3). */
+  autoRollover: false,
 };
 export type TeamSettings = typeof DEFAULT_TEAM_SETTINGS;
 
@@ -61,11 +65,25 @@ export function validateTeamSettings(
     DEFAULT_TEAM_SETTINGS.fetchScope;
   if (!FETCH_SCOPES.includes(scope as FetchScope))
     throw new InputError("Pick Off, Schedule or Full.", "fetchScope");
+  const channel =
+    given.alertsChannelId !== undefined
+      ? given.alertsChannelId
+      : (previous?.alertsChannelId ?? null);
+  if (
+    channel !== null &&
+    (typeof channel !== "string" || !/^\d{17,20}$/.test(channel))
+  )
+    throw new InputError("Choose a channel.", "alertsChannelId");
+  const auto = given.autoRollover ?? previous?.autoRollover ?? false;
+  if (typeof auto !== "boolean")
+    throw new InputError("Choose on or off.", "autoRollover");
   return {
     ...DEFAULT_TEAM_SETTINGS,
     state: state as TeamState,
     ...quiet,
     fetchScope: scope as FetchScope,
+    alertsChannelId: channel,
+    autoRollover: auto,
   };
 }
 

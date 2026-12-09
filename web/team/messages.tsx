@@ -2,7 +2,17 @@ import { ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { DEFENSE_PAIRS, FORWARD_LINES } from "../../src/copy";
 import type { GameSettings } from "../../src/team/settings";
-import { Button, Field, Form, Modal, Panel, SelectField, toast } from "../ui";
+import type { Choice } from "../client";
+import {
+  Button,
+  Field,
+  Form,
+  Modal,
+  Options,
+  Panel,
+  SelectField,
+  toast,
+} from "../ui";
 import { useWrite } from "../use-write";
 import { useWorkspace } from "../workspace";
 import { dayLabel, plural, stamp } from "./format";
@@ -472,30 +482,47 @@ export function QuietHoursPanel({
   csrf,
   start,
   end,
+  channel,
+  channels,
   editable,
 }: {
   csrf: string;
   start: string;
   end: string;
+  channel: string | null;
+  channels: Choice[];
   editable: boolean;
 }) {
   const { guild } = useWorkspace();
   const write = useWrite(guild, csrf, "team");
+  const alerts = useWrite(guild, csrf, "team");
   const [from, setFrom] = useState(start);
   const [until, setUntil] = useState(end);
+  const [alertsTo, setAlertsTo] = useState(channel ?? "");
+  const quietChanged = from !== start || until !== end;
+  const channelChanged = alertsTo !== (channel ?? "");
   const failed = write.error as (Error & { field?: string }) | null;
   const problem = (field: string) =>
     failed?.field === field ? failed.message : null;
   return (
-    <Panel title="Quiet hours">
+    <Panel title="Time and alerts">
       <Form
         className="form-grid"
         onSubmit={(event) => {
           event.preventDefault();
-          write.mutate(
-            { action: "quiet-hours", quietStart: from, quietEnd: until },
-            { onSuccess: () => toast("Quiet hours saved.") },
-          );
+          if (quietChanged)
+            write.mutate(
+              { action: "quiet-hours", quietStart: from, quietEnd: until },
+              { onSuccess: () => toast("Quiet hours saved.") },
+            );
+          if (channelChanged)
+            alerts.mutate(
+              { action: "alerts-channel", channelId: alertsTo || null },
+              {
+                onSuccess: () => toast("Alerts channel saved."),
+                onError: (error) => toast(error.message, "error"),
+              },
+            );
         }}
       >
         <Field label="Quiet from" error={problem("quietStart")}>
@@ -518,11 +545,24 @@ export function QuietHoursPanel({
             disabled={!editable}
           />
         </Field>
+        <Field label="Alerts channel">
+          <Options
+            name="alertsChannelId"
+            options={channels}
+            empty="None"
+            value={alertsTo}
+            onChange={(event) => setAlertsTo(event.target.value)}
+            disabled={!editable}
+          />
+        </Field>
         <Button
           type="submit"
           variant="primary"
           disabled={
-            !editable || write.isPending || (from === start && until === end)
+            !editable ||
+            write.isPending ||
+            alerts.isPending ||
+            !(quietChanged || channelChanged)
           }
         >
           Save

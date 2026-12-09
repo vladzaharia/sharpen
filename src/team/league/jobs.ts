@@ -137,6 +137,9 @@ const streakKey = (row: JobRow) => {
   if (row.kind === "logo" || row.kind === "preview")
     return jobStreakKey(row.id);
   const payload = payloadOf(row);
+  // A probe asks for a season that may not exist yet: its misses never stop the team's own page.
+  if (row.kind === "season-probe")
+    return `league-fail:${row.team_id}:${payload.seasonRef}+${payload.probe ?? 1}:probe`;
   return `league-fail:${row.team_id}:${payload.seasonRef}:${jobPage(row.kind, payload)}`;
 };
 const streakOf = (core: Core, row: JobRow) =>
@@ -159,8 +162,13 @@ function fail(core: Core, row: JobRow, error: string, now: number) {
     row.id,
   );
   log(core, row, failed ? "failed" : "retry", { error, attempts }, now);
-  // A picture that cannot be fetched shows on the League tile; it never pages the team.
-  if (failed && row.kind !== "logo" && row.kind !== "preview")
+  // A picture or a probe that cannot be fetched never pages the team.
+  if (
+    failed &&
+    row.kind !== "logo" &&
+    row.kind !== "preview" &&
+    row.kind !== "season-probe"
+  )
     raiseSyncFailed(core, row.team_id, now);
 }
 
@@ -170,20 +178,20 @@ function requestFor(row: JobRow, scope: Scope): FeedRequest | null {
   const provider = PROVIDERS[payload.provider];
   if (!provider || row.kind === "upload") return null;
   const page = jobPage(row.kind, payload);
-  return (
-    provider
-      .plan(
-        {
-          kind: row.kind as JobKind,
-          seasonRef: payload.seasonRef,
-          leagueTeamRef: payload.leagueTeamRef,
-          file: payload.file,
-          gameRef: payload.gameRef,
-        },
-        { scope },
-      )
-      .find((request) => request.page === page) ?? null
+  const plan = provider.plan(
+    {
+      kind: row.kind as JobKind,
+      seasonRef: payload.seasonRef,
+      leagueTeamRef: payload.leagueTeamRef,
+      file: payload.file,
+      gameRef: payload.gameRef,
+    },
+    { scope },
   );
+  // A probe job sends one of the plan's three requests: the season it was planned for.
+  if (row.kind === "season-probe")
+    return plan[(payload.probe ?? 1) - 1] ?? null;
+  return plan.find((request) => request.page === page) ?? null;
 }
 
 function parse(row: JobRow, response: FeedResponse): SyncBatch {
@@ -192,7 +200,10 @@ function parse(row: JobRow, response: FeedResponse): SyncBatch {
     return parseTicker(response.body, { seasonRef: "" });
   const provider = PROVIDERS[payload.provider] ?? khlProvider;
   const kind =
-    row.kind === "roster" || row.kind === "logo" || row.kind === "preview"
+    row.kind === "roster" ||
+    row.kind === "logo" ||
+    row.kind === "preview" ||
+    row.kind === "season-probe"
       ? row.kind
       : "schedule-check";
   return provider.parse(
@@ -237,14 +248,19 @@ export function leagueJobResponse(
       skip(core, row, response.refused ?? "not sent", now);
       continue;
     }
-    if (row.kind === "logo" && [404, 410].includes(response.status)) {
-      // A team with no logo file on the site: settled, not a failure ("No image" on the tile).
+    if (
+      (row.kind === "logo" || row.kind === "season-probe") &&
+      [404, 410].includes(response.status)
+    ) {
+      // A team with no logo file, or a season not on the site yet: settled, not a failure.
+      const error = row.kind === "logo" ? "no image" : "no season";
       sql.exec(
-        "UPDATE league_jobs SET state = 'done', last_error = 'no image', request_key = NULL, updated_at = ? WHERE id = ?",
+        "UPDATE league_jobs SET state = 'done', last_error = ?, request_key = NULL, updated_at = ? WHERE id = ?",
+        error,
         now,
         row.id,
       );
-      log(core, row, "applied", { error: "no image" }, now);
+      log(core, row, "applied", { error }, now);
       continue;
     }
     if (

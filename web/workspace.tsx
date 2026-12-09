@@ -639,7 +639,8 @@ function NavigationLink({
         (item === overview && pathname === "/") ||
         (item === sessions && pathname.startsWith("/events/")) ||
         (item.to === "/teams" && pathname.startsWith("/teams/")) ||
-        (item === games && pathname.startsWith("/games/"))
+        (item === games && pathname.startsWith("/games/")) ||
+        (item === league && pathname.startsWith("/league/seasons/"))
           ? "page"
           : undefined
       }

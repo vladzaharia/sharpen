@@ -27,6 +27,7 @@ import {
 import {
   answerWithOffer,
   declineOffer,
+  gameDayWithOffer,
   offerDelivered,
   offerFor,
   offerGeneration,
@@ -531,6 +532,67 @@ describe("the sweep", () => {
       outcome: null,
     });
     expect(await offerNotices()).toEqual([]);
+  });
+});
+
+describe("a season that has not started", () => {
+  const league = (s: Setup, started: number | null) =>
+    inside((storage) => {
+      storage.sql.exec(
+        "INSERT INTO league_seasons (provider, league_ref, season_ref, discovered_at, started_at) VALUES ('khl', '1', '7', 0, ?)",
+        started,
+      );
+      storage.sql.exec(
+        "UPDATE games SET provider = 'khl', league_ref = '1', season_ref = '7', source = 'league' WHERE id = ?",
+        s.gameId,
+      );
+    });
+  const setStarted = (started: number | null) =>
+    inside((storage) =>
+      storage.sql.exec("UPDATE league_seasons SET started_at = ?", started),
+    );
+
+  it("sweeps no offer for a game until its season starts", async () => {
+    const s = await setup({ players: 1 });
+    await rawIn(s, s.players[0] ?? "");
+    await league(s, null);
+    await startSweeps();
+    vi.setSystemTime(Date.UTC(2030, 0, 8, 2));
+    await tick();
+    await tick();
+    expect(await offers()).toEqual([]);
+    expect(await offerNotices()).toEqual([]);
+    await setStarted(1);
+    await tick();
+    expect(await offers()).toHaveLength(1);
+    expect(await offerNotices()).toHaveLength(1);
+  });
+
+  it("drops a queued offer DM, alone or in the game-day DM, while the season is not started", async () => {
+    const s = await setup({ players: 1 });
+    const player = s.players[0] ?? "";
+    await rawIn(s, player);
+    await league(s, 1);
+    await startSweeps();
+    vi.setSystemTime(Date.UTC(2030, 0, 8, 2));
+    await tick();
+    const id = `offer:${s.sessionId}:${player}`;
+    expect(await inside((storage) => offerNoticeReady(storage, id))).toBe(
+      "send",
+    );
+    await setStarted(null);
+    expect(await inside((storage) => offerNoticeReady(storage, id))).toBe(
+      "drop",
+    );
+    expect(
+      await inside((storage) =>
+        gameDayWithOffer(
+          storage,
+          `game:${s.gameId}:gameday:1:${player}`,
+          JSON.stringify({ components: [] }),
+        ),
+      ),
+    ).toBeUndefined();
   });
 });
 

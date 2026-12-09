@@ -1,0 +1,625 @@
+import { Temporal } from "@js-temporal/polyfill";
+import type { Access } from "../core/access";
+import type { Core } from "../core/module";
+import { richMessage, webUrl } from "../discord-layout";
+import { textEmoji } from "../emojis";
+import { InputError } from "../errors";
+import type { Message } from "../protocol";
+import { createAlert } from "./league/alerts";
+import { LEAGUE_ZONE } from "./league/sync";
+
+type Sql = Pick<SqlStorage, "exec">;
+type Payload = Record<string, unknown>;
+
+export type SeasonRow = {
+  provider: string;
+  league_ref: string;
+  season_ref: string;
+  name: string;
+  state: "discovered" | "imported" | "archived";
+  started_at: number | null;
+  started_by: string | null;
+  first_game_at: number | null;
+  last_game_at: number | null;
+  discovered_at: number;
+  archived_at: number | null;
+};
+
+/** The actor recorded when a season starts by itself. */
+export const AUTO = "auto";
+const DAY = 24 * 60 * 60;
+/** A season archives this long after its last game, unless a later season started first. */
+const ARCHIVE_AFTER = 14 * DAY;
+const SEASON_COLUMNS =
+  "provider, league_ref, season_ref, name, state, started_at, started_by, first_game_at, last_game_at, discovered_at, archived_at";
+const decidedKey = (row: SeasonRow) =>
+  `season-decided:${row.provider}:${row.league_ref}:${row.season_ref}`;
+const alertId = (row: SeasonRow) => `league:season:${row.season_ref}`;
+const subjectOf = (row: SeasonRow) =>
+  `season:${row.provider}:${row.league_ref}:${row.season_ref}`;
+const number = (ref: string) => (/^\d+$/.test(ref) ? Number(ref) : null);
+
+/** A season's name: the one a manager gave, else its months (the schedule names none). Every surface uses this. */
+export function seasonName(
+  row: Pick<SeasonRow, "name" | "first_game_at" | "season_ref">,
+): string {
+  if (row.name.trim()) return row.name.trim();
+  if (row.first_game_at === null) return `Season ${row.season_ref}`;
+  const date = Temporal.Instant.fromEpochMilliseconds(row.first_game_at * 1000)
+    .toZonedDateTimeISO(LEAGUE_ZONE)
+    .toPlainDate();
+  const month = date.month;
+  // December's games belong to the winter that ends in the next year.
+  if (month === 12) return `Winter ${date.year + 1}`;
+  if (month <= 2) return `Winter ${date.year}`;
+  if (month <= 5) return `Spring ${date.year}`;
+  if (month <= 8) return `Summer ${date.year}`;
+  return `Fall ${date.year}`;
+}
+
+const seasons = (sql: Sql, where = "1", ...args: (string | number)[]) =>
+  sql
+    .exec<SeasonRow>(
+      `SELECT ${SEASON_COLUMNS} FROM league_seasons WHERE ${where} ORDER BY provider, league_ref, CAST(season_ref AS INTEGER), season_ref`,
+      ...args,
+    )
+    .toArray();
+
+/** The season a page shows, by its league id; refused when two leagues share it. */
+export function findSeason(sql: Sql, ref: string): SeasonRow | null {
+  const rows = seasons(sql, "season_ref = ?", ref);
+  if (rows.length > 1) throw new InputError("Choose a season.");
+  return rows[0] ?? null;
+}
+
+const sameLeague = (a: SeasonRow, b: SeasonRow) =>
+  a.provider === b.provider && a.league_ref === b.league_ref;
+
+/** The latest started season before this one in its league. */
+function previousOf(sql: Sql, row: SeasonRow): SeasonRow | null {
+  const ref = number(row.season_ref);
+  if (ref === null) return null;
+  return (
+    seasons(
+      sql,
+      "provider = ? AND league_ref = ? AND started_at IS NOT NULL AND CAST(season_ref AS INTEGER) < ?",
+      row.provider,
+      row.league_ref,
+      ref,
+    ).at(-1) ?? null
+  );
+}
+
+/** A season after one that already started, and not started itself: the one a manager sets up next. */
+function isNew(sql: Sql, row: SeasonRow): boolean {
+  return (
+    row.started_at === null &&
+    row.state !== "archived" &&
+    row.first_game_at !== null &&
+    previousOf(sql, row) !== null
+  );
+}
+
+type Link = { team_id: string; league_team_ref: string };
+const linksOf = (sql: Sql, row: SeasonRow) =>
+  sql
+    .exec<Link>(
+      "SELECT team_id, league_team_ref FROM team_league_links l WHERE provider = ? AND league_ref = ? AND season_ref = ? AND conflict IS NULL AND EXISTS (SELECT 1 FROM teams t WHERE t.id = l.team_id AND t.archived_at IS NULL)",
+      row.provider,
+      row.league_ref,
+      row.season_ref,
+    )
+    .toArray();
+const inSeason = (sql: Sql, row: SeasonRow, teamRef: string) =>
+  sql
+    .exec<{ name: string }>(
+      "SELECT name FROM league_teams WHERE provider = ? AND league_ref = ? AND season_ref = ? AND league_team_ref = ?",
+      row.provider,
+      row.league_ref,
+      row.season_ref,
+      teamRef,
+    )
+    .toArray()[0]?.name ?? null;
+
+function audit(
+  sql: Sql,
+  row: SeasonRow,
+  before: unknown,
+  after: unknown,
+  actorId: string,
+  now: number,
+) {
+  sql.exec(
+    "INSERT INTO team_audit (subject, before, after, actor_id, at) VALUES (?, ?, ?, ?, ?)",
+    `season:${row.provider}:${row.league_ref}:${row.season_ref}`,
+    JSON.stringify(before),
+    JSON.stringify(after),
+    actorId,
+    now,
+  );
+}
+
+/** Links each team of the previous season to the same league team in this one; returns how many it linked. */
+function linkSameTeams(
+  sql: Sql,
+  row: SeasonRow,
+  previous: SeasonRow,
+  actorId: string,
+  now: number,
+): number {
+  let linked = 0;
+  const taken = new Set(linksOf(sql, row).map((link) => link.team_id));
+  for (const link of linksOf(sql, previous)) {
+    if (taken.has(link.team_id) || !inSeason(sql, row, link.league_team_ref))
+      continue;
+    // `rowsWritten` counts index rows too: one link is one team.
+    linked += sql.exec(
+      "INSERT OR IGNORE INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      link.team_id,
+      row.provider,
+      row.league_ref,
+      row.season_ref,
+      link.league_team_ref,
+      actorId,
+      now,
+    ).rowsWritten
+      ? 1
+      : 0;
+  }
+  return linked;
+}
+
+/** Sets `started_at` once; a second press, or a second manager, changes nothing. True when this call started it. */
+function start(sql: Sql, row: SeasonRow, actorId: string, now: number) {
+  const started =
+    sql.exec(
+      "UPDATE league_seasons SET started_at = ?, started_by = ? WHERE provider = ? AND league_ref = ? AND season_ref = ? AND started_at IS NULL AND state != 'archived'",
+      now,
+      actorId,
+      row.provider,
+      row.league_ref,
+      row.season_ref,
+    ).rowsWritten > 0;
+  if (!started) return false;
+  audit(sql, row, null, { started_at: now }, actorId, now);
+  // The season's alert is edited to say it started, and retires a day later (8.3).
+  sql.exec(
+    "UPDATE posts SET expires_at = ? WHERE id = ? AND active = 1",
+    (now + DAY) * 1000,
+    alertId(row),
+  );
+  return true;
+}
+
+/** True when every team of the previous season is in this one under the same league team id, and nothing is linked by hand yet. */
+function carriesOver(sql: Sql, row: SeasonRow, previous: SeasonRow) {
+  const before = linksOf(sql, previous);
+  return (
+    before.length > 0 &&
+    linksOf(sql, row).length === 0 &&
+    before.every((link) => inSeason(sql, row, link.league_team_ref) !== null)
+  );
+}
+
+/** Whether automatic rollover may run in this league: a season there was started by hand before. */
+const startedByHand = (sql: Sql, row: SeasonRow) =>
+  sql
+    .exec(
+      "SELECT 1 FROM league_seasons WHERE provider = ? AND league_ref = ? AND started_at IS NOT NULL AND started_by IS NOT ?",
+      row.provider,
+      row.league_ref,
+      AUTO,
+    )
+    .toArray().length > 0;
+
+/**
+ * Decides a found season once, after this league's probes settle: it starts by
+ * itself only when Start automatically is on, a season was started by hand,
+ * it is the only new season, and every team carries over with the same league
+ * team id (7.2 step 7). Otherwise one alert asks a manager.
+ */
+function decide(core: Core, now: number) {
+  const sql = core.storage.sql;
+  const auto =
+    core.storage.kv.get<{ team?: { autoRollover?: boolean } }>("settings")?.team
+      ?.autoRollover === true;
+  const found = seasons(sql).filter((row) => isNew(sql, row));
+  for (const row of found) {
+    if (core.storage.kv.get(decidedKey(row))) continue;
+    const probing = sql
+      .exec<{ payload: string }>(
+        "SELECT payload FROM league_jobs WHERE kind = 'season-probe' AND state IN ('due','waiting') AND due_at <= ?",
+        now,
+      )
+      .toArray()
+      .some((job) => {
+        const payload = JSON.parse(job.payload) as {
+          provider?: string;
+          leagueRef?: string;
+        };
+        return (
+          payload.provider === row.provider &&
+          payload.leagueRef === row.league_ref
+        );
+      });
+    if (probing) continue;
+    const previous = previousOf(sql, row);
+    const only = found.filter((other) => sameLeague(other, row)).length === 1;
+    core.storage.transactionSync(() => {
+      createAlert(core, alertId(row), subjectOf(row), now);
+      if (
+        auto &&
+        only &&
+        previous &&
+        startedByHand(sql, row) &&
+        carriesOver(sql, row, previous)
+      ) {
+        linkSameTeams(sql, row, previous, AUTO, now);
+        start(sql, row, AUTO, now);
+      }
+      core.storage.kv.put(decidedKey(row), now);
+    });
+  }
+}
+
+/** Archives a season after its last game: 14 days later, or once a later season has started (7.2 step 8). */
+function archive(core: Core, now: number) {
+  const sql = core.storage.sql;
+  for (const row of seasons(sql, "state != 'archived'")) {
+    const span = sql
+      .exec<{ last: number | null }>(
+        "SELECT MAX(ends_at) AS last FROM games WHERE provider = ? AND league_ref = ? AND season_ref = ?",
+        row.provider,
+        row.league_ref,
+        row.season_ref,
+      )
+      .one();
+    if (span.last === null || span.last > now) continue;
+    const ref = number(row.season_ref);
+    const successor =
+      ref !== null &&
+      sql
+        .exec(
+          "SELECT 1 FROM league_seasons WHERE provider = ? AND league_ref = ? AND started_at IS NOT NULL AND CAST(season_ref AS INTEGER) > ?",
+          row.provider,
+          row.league_ref,
+          ref,
+        )
+        .toArray().length > 0;
+    if (now < span.last + ARCHIVE_AFTER && !successor) continue;
+    core.storage.transactionSync(() => {
+      const games = sql
+        .exec<{ id: string }>(
+          "SELECT id FROM games WHERE provider = ? AND league_ref = ? AND season_ref = ? AND archived_at IS NULL",
+          row.provider,
+          row.league_ref,
+          row.season_ref,
+        )
+        .toArray();
+      for (const game of games) {
+        sql.exec("UPDATE games SET archived_at = ? WHERE id = ?", now, game.id);
+        // Nothing unposted goes out for it, and none of its league jobs is sent.
+        sql.exec(
+          "UPDATE posts SET active = 0 WHERE active = 1 AND message_id IS NULL AND substr(id, 1, length(?1)) = ?1",
+          `game:${game.id}:`,
+        );
+        sql.exec(
+          "DELETE FROM league_jobs WHERE state = 'due' AND (substr(id, 1, length(?1)) = ?1 OR (substr(id, 1, 15) = 'schedule-check:' AND instr(id, ?2) > 0) OR id = ?3)",
+          `results:${game.id}:`,
+          `:pre:${game.id}:`,
+          `preview:${game.id}`,
+        );
+      }
+      sql.exec(
+        "UPDATE league_seasons SET state = 'archived', archived_at = ? WHERE provider = ? AND league_ref = ? AND season_ref = ?",
+        now,
+        row.provider,
+        row.league_ref,
+        row.season_ref,
+      );
+      audit(sql, row, row.state, "archived", AUTO, now);
+    });
+  }
+}
+
+/** The team tick's season work: decide found seasons, then archive finished ones. */
+export function seasonTick(core: Core, now = Math.floor(Date.now() / 1000)) {
+  decide(core, now);
+  archive(core, now);
+}
+
+/** The manager's season writes (design 11.8). Runs inside the team mutation. */
+export function seasonAction(
+  sql: Sql,
+  access: Pick<Access, "manager">,
+  actorId: string,
+  payload: Payload,
+  now: number,
+): Record<string, unknown> {
+  if (!access.manager) throw new InputError("Only a manager can change this.");
+  const row = findSeason(sql, String(payload.season ?? ""));
+  if (!row) throw new InputError("Season not found.");
+  const action = String(payload.action);
+  if (action === "season-start") {
+    if (row.state === "archived") throw new InputError("This season is over.");
+    if (row.started_at !== null) return { started: false };
+    const games = sql
+      .exec<{ n: number }>(
+        "SELECT COUNT(*) AS n FROM games WHERE provider = ? AND league_ref = ? AND season_ref = ?",
+        row.provider,
+        row.league_ref,
+        row.season_ref,
+      )
+      .one().n;
+    if (!games) throw new InputError("Link a team to this season first.");
+    return { started: start(sql, row, actorId, now) };
+  }
+  if (action === "season-name") {
+    const name = typeof payload.name === "string" ? payload.name.trim() : "";
+    if (!name || name.length > 40)
+      throw new InputError("Name: 1–40 characters.", "name");
+    if (name === row.name) return {};
+    sql.exec(
+      "UPDATE league_seasons SET name = ? WHERE provider = ? AND league_ref = ? AND season_ref = ?",
+      name,
+      row.provider,
+      row.league_ref,
+      row.season_ref,
+    );
+    audit(sql, row, row.name, name, actorId, now);
+    return {};
+  }
+  if (action === "season-link") {
+    if (row.state === "archived") throw new InputError("This season is over.");
+    const previous = previousOf(sql, row);
+    if (!previous) throw new InputError("No earlier season to carry over.");
+    const linked = linkSameTeams(sql, row, previous, actorId, now);
+    if (linked) audit(sql, row, null, { linked }, actorId, now);
+    return { linked };
+  }
+  throw new InputError("Unknown action.");
+}
+
+export const SEASON_ACTIONS = ["season-start", "season-name", "season-link"];
+
+type Counts = { games: number; teams: number; posts: number; channels: number };
+
+/** What Start season sends: one Who's in card per coming game of a team with a channel. */
+function startCounts(sql: Sql, row: SeasonRow, now: number): Counts {
+  const games = sql
+    .exec<{ team_id: string; channel_id: string | null }>(
+      `SELECT g.team_id,
+         CASE WHEN t.channel_id IS NOT NULL AND t.channel_confirmed_at IS NOT NULL AND t.channel_conflict IS NULL THEN t.channel_id END AS channel_id
+       FROM games g JOIN teams t ON t.id = g.team_id
+       WHERE g.provider = ? AND g.league_ref = ? AND g.season_ref = ? AND g.status IN ('scheduled','postponed')
+         AND g.archived_at IS NULL AND g.time_issue IS NULL AND g.starts_at > ? AND t.archived_at IS NULL`,
+      row.provider,
+      row.league_ref,
+      row.season_ref,
+      now,
+    )
+    .toArray();
+  const posting = games.filter((game) => game.channel_id);
+  return {
+    games: games.length,
+    teams: new Set(games.map((game) => game.team_id)).size,
+    posts: posting.length,
+    channels: new Set(posting.map((game) => game.channel_id)).size,
+  };
+}
+
+const status = (row: SeasonRow) =>
+  row.state === "archived"
+    ? ("archived" as const)
+    : row.started_at !== null
+      ? ("running" as const)
+      : ("not-started" as const);
+
+/** The Season page (design 11.8): its teams against the previous season, its schedule per team, and what Start season sends. */
+export function seasonView(sql: Sql, ref: string, now: number, auto: boolean) {
+  const row = findSeason(sql, ref);
+  if (!row) return null;
+  const previous = previousOf(sql, row);
+  const linked = new Map(
+    linksOf(sql, row).map((link) => [link.team_id, link.league_team_ref]),
+  );
+  const before = new Map(
+    (previous ? linksOf(sql, previous) : []).map((link) => [
+      link.team_id,
+      link.league_team_ref,
+    ]),
+  );
+  const teamNames = new Map(
+    sql
+      .exec<{ id: string; name: string }>(
+        "SELECT id, name FROM teams WHERE archived_at IS NULL",
+      )
+      .toArray()
+      .map((team) => [team.id, team.name]),
+  );
+  const teams = [...new Set([...before.keys(), ...linked.keys()])]
+    .filter((id) => teamNames.has(id))
+    .map((id) => {
+      const was = before.get(id);
+      const now_ = linked.get(id);
+      const suggestion =
+        !now_ && was && inSeason(sql, row, was) !== null ? was : null;
+      return {
+        id,
+        name: teamNames.get(id) ?? "",
+        previous: was && previous ? inSeason(sql, previous, was) : null,
+        current: now_ ? inSeason(sql, row, now_) : null,
+        suggestion: suggestion ? inSeason(sql, row, suggestion) : null,
+        missing: !now_ && !suggestion,
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const schedule = sql
+    .exec<{
+      team_id: string;
+      name: string;
+      games: number;
+      first: number;
+      last: number;
+      overlaps: number;
+    }>(
+      `SELECT g.team_id, t.name, COUNT(*) AS games, MIN(g.starts_at) AS first, MAX(g.starts_at) AS last,
+         (SELECT COUNT(*) FROM games m WHERE m.team_id = g.team_id AND m.source = 'manual' AND m.status IN ('scheduled','postponed')
+            AND EXISTS (SELECT 1 FROM games o WHERE o.team_id = m.team_id AND o.provider = ? AND o.league_ref = ? AND o.season_ref = ? AND o.starts_at < m.ends_at AND m.starts_at < o.ends_at)) AS overlaps
+       FROM games g JOIN teams t ON t.id = g.team_id
+       WHERE g.provider = ? AND g.league_ref = ? AND g.season_ref = ? AND t.archived_at IS NULL
+       GROUP BY g.team_id ORDER BY t.name COLLATE NOCASE`,
+      row.provider,
+      row.league_ref,
+      row.season_ref,
+      row.provider,
+      row.league_ref,
+      row.season_ref,
+    )
+    .toArray()
+    .map((team) => ({
+      teamId: team.team_id,
+      name: team.name,
+      games: team.games,
+      first: team.first,
+      last: team.last,
+      overlaps: team.overlaps,
+    }));
+  const left =
+    previous &&
+    sql
+      .exec<{ n: number }>(
+        "SELECT COUNT(*) AS n FROM games WHERE provider = ? AND league_ref = ? AND season_ref = ? AND archived_at IS NULL AND status IN ('scheduled','postponed') AND starts_at > ?",
+        previous.provider,
+        previous.league_ref,
+        previous.season_ref,
+        now,
+      )
+      .one().n;
+  const rules = sql
+    .exec<{ id: string; title: string; revision_label: string }>(
+      "SELECT id, title, revision_label FROM rule_sets WHERE authority = 'league' AND state = 'published' AND provider = ? AND league_ref = ? ORDER BY published_at DESC",
+      row.provider,
+      row.league_ref,
+    )
+    .toArray();
+  const bound = sql
+    .exec<{ rule_set_id: string }>(
+      "SELECT rule_set_id FROM season_rule_sets WHERE provider = ? AND league_ref = ? AND season_ref = ?",
+      row.provider,
+      row.league_ref,
+      row.season_ref,
+    )
+    .toArray()[0]?.rule_set_id;
+  return {
+    id: row.season_ref,
+    key: `${row.provider}:${row.league_ref}:${row.season_ref}`,
+    name: seasonName(row),
+    status: status(row),
+    startedAt: row.started_at,
+    startedAutomatically: row.started_by === AUTO,
+    firstGameAt: row.first_game_at,
+    lastGameAt: row.last_game_at,
+    previous: previous
+      ? { id: previous.season_ref, name: seasonName(previous) }
+      : null,
+    /** Start automatically shows only after a season was started by hand (7.2 step 7). */
+    autoRollover: startedByHand(sql, row) ? auto : null,
+    teams,
+    schedule,
+    start: {
+      ...startCounts(sql, row, now),
+      previousLeft:
+        previous && left ? { name: seasonName(previous), games: left } : null,
+    },
+    rules: {
+      options: rules.map((set) => ({
+        id: set.id,
+        name: `${set.title} ${set.revision_label}`.trim(),
+      })),
+      value: bound ?? null,
+    },
+  };
+}
+export type SeasonView = NonNullable<ReturnType<typeof seasonView>>;
+
+/** The League page's seasons and its New season notice. */
+export function leagueSeasons(sql: Sql) {
+  const rows = seasons(sql).filter(
+    (row) =>
+      row.started_at !== null ||
+      linksOf(sql, row).length > 0 ||
+      isNew(sql, row),
+  );
+  const found = rows.filter((row) => isNew(sql, row));
+  return {
+    seasons: rows
+      .map((row) => ({
+        id: row.season_ref,
+        name: seasonName(row),
+        status: status(row),
+        first: row.first_game_at,
+        last: row.last_game_at,
+      }))
+      .reverse(),
+    newSeason: found.length
+      ? {
+          id: found[0]?.season_ref ?? "",
+          name: seasonName(found[0] as SeasonRow),
+        }
+      : null,
+  };
+}
+
+/** The Alerts post of a season: found, then edited in place once it starts (8.3). */
+export function seasonAlertMessage(
+  core: Core,
+  subject: string,
+): Message | null {
+  const [, provider = "", league = "", ref = ""] = subject.split(":");
+  const row = seasons(
+    core.storage.sql,
+    "provider = ? AND league_ref = ? AND season_ref = ?",
+    provider,
+    league,
+    ref,
+  )[0];
+  if (!row) return null;
+  const url = webUrl(`/league/seasons/${encodeURIComponent(row.season_ref)}`);
+  const lines =
+    row.started_at === null
+      ? [
+          `${textEmoji("league")} New season found`,
+          ...(row.first_game_at
+            ? [`${textEmoji("calendar")} First game <t:${row.first_game_at}:D>`]
+            : []),
+        ]
+      : [
+          `${textEmoji("league")} ${row.started_by === AUTO ? "Started automatically" : "Season started"}`,
+        ];
+  return richMessage(seasonName(row), lines, [
+    {
+      type: 1,
+      components: [
+        {
+          type: 2,
+          style: 5,
+          label: row.started_at === null ? "Set up season" : "Open season",
+          url,
+        },
+      ],
+    },
+  ]);
+}
+
+export function seasonAlertPhase(core: Core, subject: string): string {
+  const [, provider = "", league = "", ref = ""] = subject.split(":");
+  const row = seasons(
+    core.storage.sql,
+    "provider = ? AND league_ref = ? AND season_ref = ?",
+    provider,
+    league,
+    ref,
+  )[0];
+  return row?.started_at ? "started" : "found";
+}

@@ -78,7 +78,7 @@ function ToastRegion() {
 export function ComponentProvider({ children }: { children: ReactNode }) {
   return (
     <CSPProvider disableStyleElements>
-      <Toast.Provider toastManager={toastManager} limit={3}>
+      <Toast.Provider toastManager={toastManager} limit={1}>
         {children}
         <ToastRegion />
       </Toast.Provider>

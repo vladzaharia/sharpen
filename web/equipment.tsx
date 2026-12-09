@@ -651,6 +651,8 @@ function SettingsContent({ data }: { data: Dashboard }) {
               csrf={data.csrf}
               start={data.settings.team.quietStart}
               end={data.settings.team.quietEnd}
+              channel={data.settings.team.alertsChannelId ?? null}
+              channels={data.channels}
               editable={admin}
             />
             <MessageDefaultsPanel

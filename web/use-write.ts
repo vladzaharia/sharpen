@@ -7,6 +7,7 @@ type Saved = {
   saved: boolean;
   batchId?: string;
   teamId?: string;
+  started?: boolean;
   profile?: Profile;
 };
 

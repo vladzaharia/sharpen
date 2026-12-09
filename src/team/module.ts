@@ -20,6 +20,7 @@ import { teamProfileSection } from "./profile";
 import { markTimeChanged } from "./roster";
 import { seedRules } from "./rules/store";
 import { TEAM_SCHEMA_MIGRATIONS } from "./schema";
+import { seasonTick } from "./season";
 
 /** What the other parts of the module do when a game is called off, restored or moved: games.onChanged tells each one. */
 onGameChanged(({ sql, gameId, now, kind }) => {
@@ -64,6 +65,10 @@ export const teamModule: Module = {
     return times;
   },
   tick: async (core) => {
+    // Before planning: an archived season plans nothing, a started one plans its cards.
+    await runModuleStep(core.storage, "team", "tick:season", async () => {
+      seasonTick(core, Math.floor(Date.now() / 1000));
+    });
     await runModuleStep(core.storage, "team", "tick:rules", async () => {
       seedRules(core.storage);
     });
