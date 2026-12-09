@@ -61,8 +61,15 @@ export interface Message {
     | MessageRows[number]
     | import("discord-api-types/v10").APIContainerComponent
   )[];
-  allowed_mentions: { parse: never[] };
+  allowed_mentions: AllowedMentions;
 }
+
+/** Only module posts and alerts name roles or users; everything else sends `noMentions`. */
+export type AllowedMentions = {
+  parse: never[];
+  roles?: string[];
+  users?: string[];
+};
 
 export const noMentions = { parse: [] as never[] };
 

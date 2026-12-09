@@ -1,4 +1,4 @@
-import type { Message } from "../protocol";
+import type { AllowedMentions, Message } from "../protocol";
 import type { Migration } from "./migrations";
 
 /** A row of `posts`. */
@@ -18,6 +18,8 @@ export type Post = {
   active: number;
   pin: number;
   module: string;
+  generation: number;
+  repost: number;
 };
 
 /** What a module may reach in the Workshop that hosts it. */
@@ -32,9 +34,13 @@ export interface PostKind {
   phase(core: Core, post: Post): string;
   /** Future instants (epoch ms) at which the phase changes. */
   edges(core: Core, post: Post): number[];
+  /** Who the first publish may mention; reposts and edits never ping. */
+  mentions?(core: Core, post: Post): AllowedMentions;
+  /** True to delete the message and post again at this phase change. */
+  repost?(core: Core, post: Post): boolean;
 }
 
-/** The contract grows per package (design 2.3, 13.4): T02a has migrations, enabled and post kinds; owns, route, wake, tick, profileSection and apps arrive with their packages, each added to the broken stub in test/team-stub.ts. */
+/** The contract grows per package (design 2.3, 13.4): T02b adds wake, tick, mentions and repost; owns, route, profileSection and apps arrive with their packages, each added to the broken stub in test/team-stub.ts. */
 export interface Module {
   id: "sharpening" | "team";
   /** Run after the core list, isolated per module. */
@@ -42,6 +48,10 @@ export interface Module {
   enabled(core: Core): boolean;
   /** Post kind name to renderer. */
   posts: Record<string, PostKind>;
+  /** Epoch ms at which the alarm must run for this module. Isolated: a throw backs off. */
+  wake(core: Core): number[];
+  /** Alarm work after the sharpening steps. Isolated: a throw backs off and never reaches sharpening. */
+  tick(core: Core): Promise<void>;
 }
 
 /** Modules besides sharpening. The team module joins here when it lands. */

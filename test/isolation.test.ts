@@ -91,7 +91,12 @@ const posted = () =>
 
 describe("failure isolation", () => {
   it("sharpening survives a broken team module", async () => {
-    expectLogs("module_migration_failed", "post_render_failed");
+    expectLogs(
+      "module_migration_failed",
+      "module_tick_failed",
+      "module_wake_failed",
+      "post_render_failed",
+    );
     await workshop().profileDirectory(admin);
     await runInDurableObject(workshop(), (_instance, state) => {
       expect(state.storage.kv.get("module-broken:team")).toBe(
@@ -125,7 +130,12 @@ describe("failure isolation", () => {
   });
 
   it("a team post whose phase() throws is backed off and never stops sharpening", async () => {
-    expectLogs("module_migration_failed", "post_render_failed");
+    expectLogs(
+      "module_migration_failed",
+      "module_tick_failed",
+      "module_wake_failed",
+      "post_render_failed",
+    );
     await teamRows("team-card");
     posted();
     const create = creation();
@@ -147,7 +157,12 @@ describe("failure isolation", () => {
   });
 
   it("a team post whose render() throws does not stop the next post", async () => {
-    expectLogs("module_migration_failed", "post_render_failed");
+    expectLogs(
+      "module_migration_failed",
+      "module_tick_failed",
+      "module_wake_failed",
+      "post_render_failed",
+    );
     await teamRows("team-render");
     posted();
     const create = creation();
@@ -159,7 +174,7 @@ describe("failure isolation", () => {
   });
 
   it("a cold start with a throwing team post still comes up", async () => {
-    expectLogs("module_migration_failed");
+    expectLogs("module_migration_failed", "module_wake_failed");
     await workshop().profileDirectory(admin);
     await teamRows("team-card");
     await runInDurableObject(workshop(), (_instance, state) => {
@@ -172,7 +187,12 @@ describe("failure isolation", () => {
   });
 
   it("an unregistered kind is isolated like a throwing one", async () => {
-    expectLogs("module_migration_failed", "post_render_failed");
+    expectLogs(
+      "module_migration_failed",
+      "module_tick_failed",
+      "module_wake_failed",
+      "post_render_failed",
+    );
     await teamRows("team-gone");
     posted();
     await workshop().handle(creation());
@@ -206,7 +226,12 @@ describe("failure isolation", () => {
   });
 
   it("a failing post is recorded once per due attempt, never by schedule()", async () => {
-    expectLogs("module_migration_failed", "post_render_failed");
+    expectLogs(
+      "module_migration_failed",
+      "module_tick_failed",
+      "module_wake_failed",
+      "post_render_failed",
+    );
     await teamRows("team-card");
     posted();
     await workshop().handle(creation());

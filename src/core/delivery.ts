@@ -1,5 +1,5 @@
 import { POST_NOT_SENT } from "../copy";
-import type { Post } from "./module";
+import type { Module, Post } from "./module";
 
 export type KindResult<T> =
   | { ok: true; value: T }
@@ -44,4 +44,108 @@ export function recordKindFailure(
     // Recording is best effort; the stored wake time still bounds the retry.
   }
   return retryAt;
+}
+
+/** Names the message of a module post; the same (id, generation) always gives the same nonce, so a POST repeated after a restart is deduplicated by Discord. 25 characters, base64url. */
+export async function postNonce(id: string, generation: number) {
+  const digest = new Uint8Array(
+    await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(`${id}:${generation}`),
+    ),
+  );
+  let binary = "";
+  for (const byte of digest) binary += String.fromCharCode(byte);
+  return btoa(binary)
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "")
+    .slice(0, 25);
+}
+
+type Backoff = { until: number; n: number };
+const backoffKey = (module: string, step: string) =>
+  `module-backoff:${module}:${step}`;
+const activeBackoff = (
+  storage: DurableObjectStorage,
+  module: string,
+  step: string,
+) => {
+  const backoff = storage.kv.get<Backoff>(backoffKey(module, step));
+  return backoff && backoff.until > Date.now() ? backoff : undefined;
+};
+/** Logs a module failure and sets the step's backoff: now + min(1 h, 1 min * 2^n). Returns when the step may run again. */
+function failStep(
+  storage: DurableObjectStorage,
+  module: string,
+  step: string,
+  event: string,
+  error: unknown,
+): number {
+  const previous = storage.kv.get<Backoff>(backoffKey(module, step))?.n ?? 0;
+  const until =
+    Date.now() + Math.min(3_600_000, 60_000 * 2 ** Math.min(previous, 6));
+  console.error(
+    JSON.stringify({
+      event,
+      module,
+      step,
+      error: error instanceof Error ? error.message : String(error),
+    }),
+  );
+  try {
+    storage.kv.put<Backoff>(backoffKey(module, step), {
+      until,
+      n: previous + 1,
+    });
+  } catch {
+    // Best effort; the returned time still bounds this wake.
+  }
+  return until;
+}
+const clearStep = (
+  storage: DurableObjectStorage,
+  module: string,
+  step: string,
+) => {
+  if (storage.kv.get(backoffKey(module, step)) !== undefined)
+    storage.kv.delete(backoffKey(module, step));
+};
+
+/** Runs one isolated step of a module's alarm work. Skipped while backed off; a throw is logged and backs the step off, and never propagates. */
+export async function runModuleStep(
+  storage: DurableObjectStorage,
+  module: string,
+  step: string,
+  run: () => Promise<void>,
+): Promise<void> {
+  if (activeBackoff(storage, module, step)) return;
+  try {
+    await run();
+    clearStep(storage, module, step);
+  } catch (error) {
+    failStep(storage, module, step, "module_tick_failed", error);
+  }
+}
+
+/** The instants a module needs the alarm: its own wake() (backed off when it throws) and the end of a failed tick's backoff. Never throws. */
+export function moduleWake(
+  storage: DurableObjectStorage,
+  module: Module,
+): number[] {
+  const times: number[] = [];
+  const tick = activeBackoff(storage, module.id, "tick");
+  if (tick) times.push(tick.until);
+  const wake = activeBackoff(storage, module.id, "wake");
+  if (wake) return [...times, wake.until];
+  try {
+    const wakes = module.wake({ storage });
+    clearStep(storage, module.id, "wake");
+    return [...times, ...wakes.filter(Number.isFinite)];
+  } catch (error) {
+    return [
+      ...times,
+      failStep(storage, module.id, "wake", "module_wake_failed", error),
+    ];
+  }
 }
