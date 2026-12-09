@@ -487,8 +487,51 @@ export async function authenticate(
   await forgetServers(session, env);
   return false;
 }
+// A server-rendered access page offers Sign out only while the browser holds a live session.
+export async function accessPage(
+  request: Request,
+  env: Env,
+  kind: Parameters<typeof accessError>[0],
+  status: number,
+  next?: string,
+) {
+  const session = cookie(request, "sharpen_session")
+    ? await loginSession(request, env).catch(() => null)
+    : null;
+  return accessError(kind, status, next, session?.csrf);
+}
+async function formLogout(request: Request, env: Env): Promise<Response> {
+  const form = await request.formData().catch(() => null);
+  const session = await loginSession(request, env).catch(() => undefined);
+  if (session === undefined)
+    return new Response("Unable to verify the session.", { status: 503 });
+  const token = form?.get("csrf");
+  // The form token is tied to the session, and SameSite=Lax keeps the cookie off cross-site posts.
+  if (
+    !validOrigin(request, env) ||
+    !session ||
+    typeof token !== "string" ||
+    !(await csrfMatches(token, session.csrf))
+  )
+    return new Response("Invalid request origin or token.", { status: 403 });
+  try {
+    await revokeSession(session, env);
+  } catch {
+    return new Response("Unable to sign out. Try again.", { status: 503 });
+  }
+  return new Response(null, {
+    status: 303,
+    headers: {
+      Location: "/",
+      "Cache-Control": "no-store",
+      "Set-Cookie": cookieHeader("sharpen_session", "", 0),
+    },
+  });
+}
 export async function authRoute(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
+  if (url.pathname === "/auth/logout" && request.method === "POST")
+    return formLogout(request, env);
   if (
     !env.SESSION_SECRET ||
     env.SESSION_SECRET.length < 32 ||
@@ -547,7 +590,7 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
     expires: number;
   }>(cookie(request, "sharpen_login"), env.SESSION_SECRET);
   if (!login || url.searchParams.get("state") !== login.state)
-    return accessError("expired", 400);
+    return accessPage(request, env, "expired", 400);
   if (
     login.silent &&
     ["consent_required", "login_required", "interaction_required"].includes(
@@ -560,7 +603,13 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
     return Response.redirect(target.toString(), 302);
   }
   if (!url.searchParams.get("code"))
-    return accessError("cancelled", 400, safeReturnPath(login.next));
+    return accessPage(
+      request,
+      env,
+      "cancelled",
+      400,
+      safeReturnPath(login.next),
+    );
   try {
     // Discord supports public-client S256 PKCE: no client secret is needed.
     const tokenResponse = await fetch("https://discord.com/api/oauth2/token", {
@@ -613,7 +662,7 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
     headers.append("Set-Cookie", cookieHeader("sharpen_login", "", 0));
     return new Response(null, { status: 302, headers });
   } catch {
-    return accessError("discord", 502, safeReturnPath(login.next));
+    return accessPage(request, env, "discord", 502, safeReturnPath(login.next));
   }
 }
 
@@ -621,7 +670,12 @@ export async function validCsrf(
   request: Request,
   expected: string,
 ): Promise<boolean> {
-  const token = request.headers.get("X-CSRF-Token");
+  return csrfMatches(request.headers.get("X-CSRF-Token"), expected);
+}
+async function csrfMatches(
+  token: string | null | undefined,
+  expected: string,
+): Promise<boolean> {
   if (!token || token.length !== expected.length) return false;
   const key = await hmac(expected);
   const signature = await crypto.subtle.sign(
