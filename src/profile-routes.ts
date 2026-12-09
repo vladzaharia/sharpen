@@ -360,7 +360,9 @@ export async function profileRoute(
       )
         throw new InputError("Choose a role in this server.");
     }
-    const result = await workshop.profileMutation(auth.actor, payload);
+    const outcome = await workshop.submitProfile(auth.actor, payload);
+    if ("error" in outcome) throw new InputError(outcome.error);
+    const result = outcome.result;
     if (payload.action === "profile-hollows")
       return Response.json({
         ...result,

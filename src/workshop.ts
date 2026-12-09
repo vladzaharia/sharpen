@@ -3735,6 +3735,38 @@ export class Workshop extends DurableObject<Env> {
     };
   }
 
+  // Browser requests call these so an expected rejection returns as a value
+  // instead of throwing across the Durable Object RPC boundary.
+  async submit(
+    actor: Actor,
+    guildId: string,
+    payload: Record<string, unknown>,
+  ): Promise<
+    { error: string } | { result: Awaited<ReturnType<Workshop["mutate"]>> }
+  > {
+    try {
+      return { result: await this.mutate(actor, guildId, payload) };
+    } catch (error) {
+      if (error instanceof InputError) return { error: error.message };
+      throw error;
+    }
+  }
+
+  async submitProfile(
+    actor: Actor,
+    payload: Record<string, unknown>,
+  ): Promise<
+    | { error: string }
+    | { result: Awaited<ReturnType<Workshop["profileMutation"]>> }
+  > {
+    try {
+      return { result: await this.profileMutation(actor, payload) };
+    } catch (error) {
+      if (error instanceof InputError) return { error: error.message };
+      throw error;
+    }
+  }
+
   async mutate(
     actor: Actor,
     guildId: string,
