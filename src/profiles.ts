@@ -108,6 +108,34 @@ export function newLabelCode() {
   ).join("");
 }
 
+/**
+ * Points an account at another person (account merge and unlink, design 6.5). Sharpening data is keyed by
+ * the Discord id, so it stays with the account; a merged-away person is never an account's person.
+ */
+export function repointProfile(
+  sql: Pick<SqlStorage, "exec">,
+  discordId: string,
+  personId: string,
+) {
+  if (
+    !sql
+      .exec(
+        "SELECT 1 FROM people WHERE id = ? AND merged_into IS NULL",
+        personId,
+      )
+      .toArray().length
+  )
+    throw new InputError("Player not found.");
+  if (
+    !sql.exec(
+      "UPDATE profiles SET person_id = ? WHERE discord_id = ?",
+      personId,
+      discordId,
+    ).rowsWritten
+  )
+    throw new InputError("Profile not found.");
+}
+
 // All callers run writes within the Workshop's synchronous transaction.
 export class Profiles {
   constructor(private sql: SqlStorage) {}

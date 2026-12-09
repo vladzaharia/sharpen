@@ -754,6 +754,8 @@ try {
     ];
     let positions = { ranking: { C: 1, W: 2, D: 3, G: null } };
     let playersEmpty = false;
+    // Jamie H's account merged into the league player Jamie Holt, until Unlink.
+    let playersMerged = false;
     await fixtureMedia(page);
     await page.route(`${origin}/league-logos/**`, (route) =>
       route.fulfill({ contentType: "image/png", body: tileImageBytes }),
@@ -940,7 +942,31 @@ try {
                         teams: [{ id: "blue", name: "Blue Team", count: 2 }],
                       },
                       players: playersFixture.players.map((p) =>
-                        p.name === "Jane Doe" ? { ...p, suspended: true } : p,
+                        p.name === "Jane Doe"
+                          ? { ...p, suspended: true }
+                          : p.key === "px" && playersMerged
+                            ? {
+                                ...p,
+                                status: null,
+                                discord: {
+                                  id: "100000000000000407",
+                                  name: "Jamie H",
+                                  avatar: null,
+                                },
+                                merge: {
+                                  discordId: "100000000000000407",
+                                  name: "Jamie H",
+                                },
+                                history: [
+                                  {
+                                    at: Date.now(),
+                                    before: null,
+                                    after: "{}",
+                                    subject: "merge",
+                                  },
+                                ],
+                              }
+                            : p,
                       ),
                     }),
                 csrf: "fixture-csrf",
@@ -1205,6 +1231,8 @@ try {
           profileFixture.preferred_hollow = payload.preferredHollow;
         if (payload.action === "positions")
           positions = { ranking: payload.positions };
+        if (payload.action === "player-merge") playersMerged = true;
+        if (payload.action === "player-account-unlink") playersMerged = false;
         return route.fulfill({ json: { saved: true, batchId: "batch" } });
       }
       throw new Error(`Unexpected route ${u.pathname}`);
@@ -1546,6 +1574,93 @@ try {
       await page.keyboard.press("Escape");
       await page.getByRole("dialog").waitFor({ state: "detached" });
     }
+    // Link account on a league-only player: the Merge profiles choice, then Unlink.
+    await page.locator(".toast").first().waitFor({ state: "detached" });
+    await players.getByRole("button", { name: "Jamie Holt" }).first().click();
+    const sheet = page.getByRole("dialog", { name: "Jamie Holt" });
+    await sheet.waitFor();
+    await sheet.getByRole("combobox", { name: "Link account" }).click();
+    await page.getByRole("option", { name: "Jamie H", exact: true }).click();
+    const mergeDialog = page.getByRole("dialog", { name: "Merge profiles" });
+    await mergeDialog.waitFor();
+    assert.equal(await mergeDialog.locator("fieldset").count(), 2);
+    assert.equal(
+      await mergeDialog
+        .getByRole("radio", { name: "Jamie H", exact: true })
+        .isChecked(),
+      true,
+    );
+    assert.equal(
+      await mergeDialog
+        .getByRole("radio", { name: "Red Team", exact: true })
+        .isChecked(),
+      true,
+    );
+    await mergeDialog.getByText("Jamie Holt", { exact: true }).click();
+    await screenshot("players-merge");
+    await mergeDialog
+      .getByRole("button", { name: "Merge", exact: true })
+      .click();
+    assert.deepEqual(writes.at(-1), {
+      ...writes.at(-1),
+      action: "player-merge",
+      personId: "px",
+      discordId: "100000000000000407",
+      fields: { name: "player", team: "account" },
+    });
+    await mergeDialog.waitFor({ state: "detached" });
+    await sheet.waitFor({ state: "detached" });
+    await players.getByRole("button", { name: "Jamie Holt" }).first().click();
+    await sheet.waitFor();
+    await sheet.getByText("Merged", { exact: true }).waitFor();
+    assert.equal(
+      await sheet.getByRole("combobox", { name: "Link account" }).count(),
+      0,
+    );
+    await page.locator(".toast").first().waitFor({ state: "detached" });
+    await screenshot("players-merged");
+    await sheet
+      .getByRole("button", { name: "Undo merge", exact: true })
+      .click();
+    const unlinkDialog = page.getByRole("dialog", {
+      name: "Undo merge with Jamie H?",
+    });
+    await unlinkDialog
+      .getByText("Jamie H gets back their own answers and lineup spots.")
+      .waitFor();
+    await screenshot("players-account-unlink");
+    await unlinkDialog
+      .getByRole("button", { name: "Undo merge", exact: true })
+      .click();
+    assert.deepEqual(writes.at(-1), {
+      ...writes.at(-1),
+      action: "player-account-unlink",
+      discordId: "100000000000000407",
+    });
+    await unlinkDialog.waitFor({ state: "detached" });
+    await sheet.waitFor({ state: "detached" });
+    await players.getByRole("button", { name: "Jamie Holt" }).first().click();
+    await sheet.getByRole("combobox", { name: "Link account" }).waitFor();
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "detached" });
+    // Link account on a league-only row asks first, naming the link it replaces.
+    await players.getByRole("button", { name: "Sam Ilves" }).first().click();
+    const leagueSheet = page.getByRole("dialog", { name: "Sam Ilves" });
+    await leagueSheet.waitFor();
+    const writesBefore = writes.length;
+    await leagueSheet.getByRole("combobox", { name: "Link account" }).click();
+    await page.getByRole("option", { name: "Rae Holm", exact: true }).click();
+    const linkDialog = page.getByRole("dialog", {
+      name: "Link Rae Holm to Sam Ilves?",
+    });
+    await linkDialog.getByText("Replaces Rae Holm.").waitFor();
+    assert.equal(writes.length, writesBefore);
+    await screenshot("players-link-confirm");
+    await linkDialog.getByRole("button", { name: "Cancel" }).click();
+    await linkDialog.waitFor({ state: "detached" });
+    assert.equal(writes.length, writesBefore);
+    await page.keyboard.press("Escape");
+    await leagueSheet.waitFor({ state: "detached" });
     playersEmpty = true;
     await page.reload();
     await page.getByText("No players.", { exact: true }).waitFor();
