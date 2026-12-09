@@ -29,6 +29,33 @@ import {
 } from "./ui";
 import { useWrite } from "./use-write";
 
+const jerseyGlyphs = import.meta.glob<string>("../assets/emojis/number_*.png", {
+  eager: true,
+  query: "?url",
+  import: "default",
+});
+function JerseyNumber({ number, large }: { number: string; large?: boolean }) {
+  return (
+    <span
+      role="img"
+      aria-label={`Jersey ${number}`}
+      className={
+        large ? "jersey-number scan-jersey" : "jersey-number jersey-pill"
+      }
+    >
+      {Array.from(number, (digit, i) => (
+        <span
+          key={number.slice(0, i + 1)}
+          className="jersey-digit"
+          style={{
+            maskImage: `url(${jerseyGlyphs[`../assets/emojis/number_${digit}.png`]})`,
+          }}
+        />
+      ))}
+    </span>
+  );
+}
+
 export function Identity({
   profile,
   jerseyFirst = false,
@@ -40,10 +67,7 @@ export function Identity({
   return (
     <span className={jerseyFirst ? "identity identity--scan" : "identity"}>
       {jerseyFirst && profile.person.number && (
-        <strong className="scan-jersey">
-          <small>#</small>
-          {profile.person.number}
-        </strong>
+        <JerseyNumber number={profile.person.number} large />
       )}
       <Avatar
         name={name}
@@ -58,7 +82,7 @@ export function Identity({
         <strong>
           {name}{" "}
           {!jerseyFirst && profile.person.number && (
-            <span className="jersey-pill">#{profile.person.number}</span>
+            <JerseyNumber number={profile.person.number} />
           )}
         </strong>
         <span className="team-name">
@@ -203,18 +227,22 @@ export function PlayerPicker({
   );
 }
 
-type Reservation = Profile["reservations"][number];
 const rinkDay = new Intl.DateTimeFormat("en-US", {
   timeZone: "America/Los_Angeles",
 });
 function activeReservations(profile: Profile) {
   const now = Date.now() / 1000;
   return profile.reservations
-    .filter((booking) => !booking.cancelled && !booking.completed_at)
+    .filter(
+      (booking) =>
+        !booking.cancelled &&
+        !booking.completed_at &&
+        (booking.starts_at >= now ||
+          rinkDay.format(booking.starts_at * 1000) ===
+            rinkDay.format(now * 1000)),
+    )
     .sort((a, b) => Math.abs(a.starts_at - now) - Math.abs(b.starts_at - now));
 }
-const bookingId = (booking: Reservation) =>
-  `${booking.session_id}:${booking.slot}`;
 
 function ScanInstructions({
   ring,
@@ -255,13 +283,11 @@ function ScanInstructions({
 
 export function SharpenForm({
   context,
-  manual = false,
   scan = false,
   onSaved,
   busyChange,
 }: {
   context: ProfileContext;
-  manual?: boolean;
   scan?: boolean;
   onSaved: (message: string) => void;
   busyChange?: (busy: boolean) => void;
@@ -270,34 +296,62 @@ export function SharpenForm({
   const [profile, setProfile] = useState(context.profile);
   const [preferred, setPreferred] = useState(profile.preferred_hollow || "");
   const [current, setCurrent] = useState(profile.current_hollow || "");
-  const active = manual ? [] : activeReservations(profile);
-  const [selected, setSelected] = useState(
-    active[0] ? bookingId(active[0]) : "",
+  const active = activeReservations(profile);
+  const events = [
+    ...active.map((b) => ({
+      id: b.session_id,
+      name: `${b.description} · ${when(b.starts_at)}`,
+    })),
+    ...(context.events ?? [])
+      .filter((e) => !active.some((b) => b.session_id === e.id))
+      .map((e) => ({
+        id: e.id,
+        name: `${e.description} · ${when(e.startsAt)}`,
+      })),
+  ];
+  const [selected, setSelected] = useState(events[0]?.id || "");
+  const [purpose, setPurpose] = useState<"event" | "adhoc">(
+    active.length ? "event" : "adhoc",
   );
+  const [choosing, setChoosing] = useState(!scan);
   const [extra, setExtra] = useState(false);
   const [override, setOverride] = useState<string>();
   const [cycles, setCycles] = useState<string>();
   const [confirming, setConfirming] = useState(false);
   const [notice, setNotice] = useState("");
   const write = useWrite(guildId, csrf, true);
-  const booking = active.find((entry) => bookingId(entry) === selected);
-  const today = rinkDay.format(Date.now());
-  const latest =
-    !manual && !extra
-      ? profile.reservations
-          .filter(
-            (entry) =>
-              !entry.cancelled &&
-              entry.completed_at &&
-              rinkDay.format(entry.completed_at) === today,
-          )
-          .sort((a, b) => (b.completed_at ?? 0) - (a.completed_at ?? 0))[0]
+  const booking =
+    purpose === "event"
+      ? active.find((entry) => entry.session_id === selected)
       : undefined;
-  const hollow =
-    override ??
-    (booking?.hollow_id || (scan ? preferred : playerHollow(profile)) || "");
-  const baseline = scan ? current : profile.current_hollow;
-  const corrected = scan && current !== (profile.current_hollow || "");
+  const today = rinkDay.format(Date.now());
+  const completedBookings = profile.reservations
+    .filter((r) => !r.cancelled && r.completed_at)
+    .map((r) => ({
+      description: r.description,
+      starts_at: r.starts_at,
+      completed_at: r.completed_at ?? 0,
+      hollow: r.actual_hollow_id || r.hollow_id,
+      passes: r.actual_cycles_per_blade,
+      outcome: r.outcome,
+    }));
+  const history = profile.history.map((r) => ({
+    description: r.description,
+    starts_at: r.created_at / 1000,
+    completed_at: r.created_at,
+    hollow: r.hollow_id,
+    passes: r.passes_per_blade,
+    outcome: "sharpened",
+  }));
+  const latest =
+    scan && !extra
+      ? [...completedBookings, ...history]
+          .filter((r) => rinkDay.format(r.completed_at) === today)
+          .sort((a, b) => b.completed_at - a.completed_at)[0]
+      : undefined;
+  const hollow = override ?? (booking?.hollow_id || preferred || "");
+  const baseline = current;
+  const corrected = current !== (profile.current_hollow || "");
   const changed = Boolean(
     hollow && hollow !== (booking?.hollow_id || baseline),
   );
@@ -306,7 +360,7 @@ export function SharpenForm({
     Boolean(
       booking && (corrected ? current !== hollow : booking.hollow_change),
     );
-  const completeFields = !scan || Boolean(preferred && current);
+  const completeFields = Boolean(preferred && current);
   const minimumPasses = needsPasses ? 10 : 1;
   const defaultPasses = Math.max(
     minimumPasses,
@@ -342,11 +396,13 @@ export function SharpenForm({
           profileId: profile.discord_id,
           sessionId: booking?.session_id,
           slot: booking?.slot,
+          eventId: purpose === "event" && !booking ? selected : undefined,
           hollow,
           equipmentEpoch: context.equipment?.epoch,
           cyclesPerBlade: passes,
           hollowChangeConfirmed: changed,
-          ...(scan ? { confirmProfileHollows: true, ...profileFields } : {}),
+          confirmProfileHollows: true,
+          ...profileFields,
         });
         onSaved(booking ? "Reservation completed." : "Sharpening recorded.");
       }
@@ -394,70 +450,68 @@ export function SharpenForm({
       onSubmit={(e) => {
         formData(e);
         if (!completeFields || !hollow || !validPasses || latest) return;
+        if (!choosing) {
+          setChoosing(true);
+          return;
+        }
+        if (purpose === "event" && !selected) return;
         if (needsPasses && !confirming) setConfirming(true);
         else void save();
       }}
     >
       <fieldset disabled={write.isPending} className="stack">
-        {scan && (
-          <>
-            {latest?.outcome !== "not-sharpened" && (
-              <ScanInstructions
-                ring={hollows.find(
-                  (ring) =>
-                    ring.id ===
-                    (latest
-                      ? latest.actual_hollow_id || latest.hollow_id
-                      : hollow),
-                )}
-                source={
-                  latest
-                    ? "Recorded hollow"
-                    : override
-                      ? "Actual hollow"
-                      : booking
-                        ? "Reservation hollow"
-                        : "Preferred hollow"
-                }
-                passes={
-                  latest
-                    ? latest.actual_cycles_per_blade
-                    : hollow && (current || booking) && validPasses
-                      ? passes
-                      : null
-                }
-              />
+        {scan && latest?.outcome !== "not-sharpened" && (
+          <ScanInstructions
+            ring={hollows.find(
+              (ring) => ring.id === (latest ? latest.hollow : hollow),
             )}
-            <div className="form-grid scan-hollows">
-              <HollowSelect
-                label="Preferred hollow"
-                catalog={hollows}
-                value={preferred}
-                onChange={(value) => editHollow(setPreferred, value)}
-                required
-                disabled={write.isPending}
-              />
-              <HollowSelect
-                label="Current hollow"
-                catalog={hollows}
-                value={current}
-                onChange={(value) => editHollow(setCurrent, value)}
-                required
-                disabled={write.isPending}
-              />
-            </div>
-            {dirty && !confirming && (
-              <Button
-                className="inline-action"
-                disabled={!completeFields || write.isPending}
-                onClick={() => void save(true)}
-              >
-                Save hollows
-              </Button>
-            )}
-            {notice && <Notice tone="success">{notice}</Notice>}
-          </>
+            source={
+              latest
+                ? "Recorded hollow"
+                : override
+                  ? "Actual hollow"
+                  : booking
+                    ? "Reservation hollow"
+                    : "Preferred hollow"
+            }
+            passes={
+              latest
+                ? latest.passes
+                : hollow && (current || booking) && validPasses
+                  ? passes
+                  : null
+            }
+          />
         )}
+        <div className="form-grid scan-hollows">
+          <HollowSelect
+            label="Preferred hollow"
+            catalog={hollows}
+            value={preferred}
+            onChange={(value) => editHollow(setPreferred, value)}
+            required
+            disabled={write.isPending}
+          />
+          <HollowSelect
+            label="Current hollow"
+            catalog={hollows}
+            value={current}
+            onChange={(value) => editHollow(setCurrent, value)}
+            required
+            disabled={write.isPending}
+          />
+        </div>
+        {dirty && !confirming && (
+          <Button
+            className="inline-action"
+            disabled={!completeFields || write.isPending}
+            onClick={() => void save(true)}
+          >
+            Save hollows
+          </Button>
+        )}
+        {notice && <Notice tone="success">{notice}</Notice>}
+
         {latest ? (
           <>
             <div className="record">
@@ -465,44 +519,63 @@ export function SharpenForm({
                 <strong>{latest.description}</strong>
                 <span>{when(latest.starts_at)}</span>
               </span>
-              {!scan && (
-                <HollowValue
-                  id={latest.actual_hollow_id || latest.hollow_id}
-                  catalog={hollows}
-                />
-              )}
+              {!scan && <HollowValue id={latest.hollow} catalog={hollows} />}
               <Badge tone="success">
                 {latest.outcome === "not-sharpened"
                   ? "Not sharpened"
                   : "Complete"}
               </Badge>
             </div>
-            <Button onClick={() => setExtra(true)}>
-              {active.length
-                ? "Review next reservation"
-                : "Record another sharpening"}
+            <Button
+              onClick={() => {
+                setExtra(true);
+                setChoosing(true);
+              }}
+            >
+              Sharpen
             </Button>
           </>
         ) : (
           <>
-            {active.length > 1 && (
-              <Field label="Reservation">
-                <Options
-                  value={selected}
-                  options={active.map((entry) => ({
-                    id: bookingId(entry),
-                    name: `${entry.description} · ${when(entry.starts_at)}`,
-                  }))}
-                  onChange={(e) => {
-                    setSelected(e.target.value);
-                    setOverride(undefined);
-                    setCycles(undefined);
-                    setConfirming(false);
-                  }}
-                />
-              </Field>
+            {choosing && !confirming && (
+              <>
+                <fieldset className="work-choice">
+                  <legend>Sharpening for</legend>
+                  {(["event", "adhoc"] as const).map((value) => (
+                    <label className="work-option" key={value}>
+                      <input
+                        type="radio"
+                        name="purpose"
+                        checked={purpose === value}
+                        disabled={value === "event" && !events.length}
+                        onChange={() => {
+                          setPurpose(value);
+                          setOverride(undefined);
+                          setCycles(undefined);
+                          write.reset();
+                        }}
+                      />
+                      {value === "event" ? "Event" : "Ad-hoc"}
+                    </label>
+                  ))}
+                </fieldset>
+                {purpose === "event" && (
+                  <Field label="Event">
+                    <Options
+                      value={selected}
+                      options={events}
+                      required
+                      onChange={(e) => {
+                        setSelected(e.target.value);
+                        setOverride(undefined);
+                        setCycles(undefined);
+                      }}
+                    />
+                  </Field>
+                )}
+              </>
             )}
-            {booking && (
+            {booking && (!choosing || confirming) && (
               <div className="record">
                 <span className="record-label">
                   <strong>{booking.description}</strong>
@@ -546,9 +619,11 @@ export function SharpenForm({
               >
                 {confirming
                   ? `Confirm ${passes} passes`
-                  : booking
-                    ? "Complete reservation"
-                    : "Record sharpening"}
+                  : !choosing
+                    ? "Sharpen"
+                    : booking
+                      ? "Complete reservation"
+                      : "Record sharpening"}
               </Button>
               {confirming && (
                 <Button onClick={() => setConfirming(false)}>Back</Button>

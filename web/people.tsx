@@ -253,10 +253,11 @@ function ProfileView({ data, self }: { data: ProfileContext; self: boolean }) {
                       ? "Complete"
                       : r.cancelled
                         ? "Cancelled"
-                        : r.hollow_change
-                          ? "10 passes"
-                          : r.starts_at < Date.now() / 1000
-                            ? "Past"
+                        : (r.session_starts_at ?? r.starts_at) <=
+                            Date.now() / 1000
+                          ? "Session complete"
+                          : r.hollow_change
+                            ? "10 passes"
                             : "Reserved"}
                 </Badge>
               </div>
@@ -267,7 +268,7 @@ function ProfileView({ data, self }: { data: ProfileContext; self: boolean }) {
           title="Sharpening history"
           actions={
             data.operator && (
-              <Button onClick={() => setMode("sharpen")}>Log sharpening</Button>
+              <Button onClick={() => setMode("sharpen")}>Sharpen</Button>
             )
           }
         >
@@ -311,17 +312,8 @@ function ProfileView({ data, self }: { data: ProfileContext; self: boolean }) {
         />
       )}
       {mode === "sharpen" && (
-        <Modal
-          title="Log sharpening"
-          onClose={() => setMode(undefined)}
-          busy={busy}
-        >
-          <SharpenForm
-            context={data}
-            manual
-            onSaved={done}
-            busyChange={setBusy}
-          />
+        <Modal title="Sharpen" onClose={() => setMode(undefined)} busy={busy}>
+          <SharpenForm context={data} onSaved={done} busyChange={setBusy} />
         </Modal>
       )}
     </>

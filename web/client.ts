@@ -25,6 +25,7 @@ export type Dashboard = Omit<Rpc<"dashboard">, "ringHistory"> & {
 };
 export type ProfileContext = {
   profile: Profile;
+  events?: Rpc<"sharpeningSessions">;
   teams: Team[];
   hollows: Hollow[];
   equipment?: Rpc<"equipmentDescriptor">;

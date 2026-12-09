@@ -264,6 +264,49 @@ describe("profiles and team registration", () => {
       }),
     ).rejects.toThrow("Choose the preferred and current hollows");
   });
+  it("keeps ad-hoc work independent of reservations and counts unreserved event work once across retries", async () => {
+    await registerPlayer();
+    const reserved = creation();
+    const event = creation();
+    await workshop().handle(reserved);
+    await workshop().handle(event);
+    await workshop().handle(action(reserved.id, "book"));
+    const work = {
+      action: "profile-sharpen",
+      profileId: userId,
+      hollow: "radius-1_2",
+      cyclesPerBlade: 5,
+    };
+    await mutation(work);
+    expect((await reservations(reserved.id))[0]?.completed_at).toBeNull();
+    await Promise.all([
+      mutation({ ...work, eventId: event.id }),
+      mutation({ ...work, eventId: event.id }),
+    ]);
+    await evictDurableObject(workshop());
+    await mutation({ ...work, eventId: event.id });
+    const data = await workshop().dashboard(admin);
+    expect(data.stats.ringUses).toBe(2);
+    expect(
+      data.sessions.find((s) => s.id === event.id)?.unreservedWork,
+    ).toMatchObject([{ user_id: userId, cycles: 10 }]);
+    expect(await reservations(event.id)).toHaveLength(0);
+    expect((await reservations(reserved.id))[0]?.completed_at).toBeNull();
+    expect(
+      (await workshop().profile(admin, userId)).history
+        .map((r) => r.description)
+        .sort(),
+    ).toEqual(["Ad-hoc sharpening", "Friday game"]);
+    expect(
+      (await workshop().sharpeningSessions(admin, userId)).map((e) => e.id),
+    ).not.toContain(event.id);
+    await expect(mutation({ ...work, eventId: "missing" })).rejects.toThrow(
+      "Choose an upcoming event",
+    );
+    await expect(mutation({ ...work, eventId: reserved.id })).rejects.toThrow(
+      "has a reservation",
+    );
+  });
   it("records a first walk-in and both hollow fields in one transaction", async () => {
     await register({ preferredHollow: null });
     const service = {

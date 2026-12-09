@@ -7,7 +7,8 @@ import {
   Plus,
   Settings2,
 } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
+import { sessionStatus } from "../src/session-state";
 import type { Dashboard } from "./client";
 import { DashboardContent, download } from "./dashboard";
 import {
@@ -192,6 +193,26 @@ function SessionsContent({ data }: { data: Dashboard }) {
   const search = useSearch({ strict: false });
   const [action, setAction] = useState<SessionAction>();
   const [notice, setNotice] = useState("");
+  const [now, setNow] = useState(() => Date.now() / 1000);
+  useEffect(() => {
+    const update = () => setNow(Date.now() / 1000);
+    const next = Math.min(
+      ...data.sessions
+        .filter((s) => !s.cancelled && s.startsAt > now)
+        .map((s) => s.startsAt),
+    );
+    const timer = Number.isFinite(next)
+      ? window.setTimeout(
+          update,
+          Math.min(2_147_483_647, Math.max(1, next * 1000 - Date.now())),
+        )
+      : undefined;
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [data.sessions, now]);
   const { guild } = useWorkspace();
   const write = useWrite(guild, data.csrf);
   const show = (next?: SessionAction) => {
@@ -244,20 +265,23 @@ function SessionsContent({ data }: { data: Dashboard }) {
               >
                 {session.cancelled
                   ? "Cancelled"
-                  : session.messageId
-                    ? "Posted"
-                    : session.deliveryAttempts
-                      ? `Retrying · ${session.deliveryAttempts}`
-                      : session.startsAt < Date.now() / 1000
-                        ? "Unposted"
-                        : `Posts ${when(session.publishAt)}`}
+                  : sessionStatus(session, now) === "complete"
+                    ? "Complete"
+                    : session.messageId
+                      ? "Posted"
+                      : session.deliveryAttempts
+                        ? `Retrying · ${session.deliveryAttempts}`
+                        : session.startsAt < Date.now() / 1000
+                          ? "Unposted"
+                          : `Posts ${when(session.publishAt)}`}
               </Badge>
               <ChevronRight size={19} className="disclosure-icon" aria-hidden />
             </summary>
             <div className="session-body stack">
-              {session.reservations.length === 0 && (
-                <Empty>No reservations.</Empty>
-              )}
+              {session.reservations.length === 0 &&
+                !session.unreservedWork?.length && (
+                  <Empty>No reservations.</Empty>
+                )}
               {session.reservations.map((booking) => (
                 <div className="record" key={booking.slot}>
                   <span className="slot-number">{booking.slot + 1}</span>
@@ -311,6 +335,13 @@ function SessionsContent({ data }: { data: Dashboard }) {
                   )}
                 </div>
               ))}
+              {session.unreservedWork?.map((entry) => (
+                <div className="record" key={entry.user_id}>
+                  <strong>{entry.name}</strong>
+                  <HollowValue id={entry.hollow_id} catalog={data.hollows} />
+                  <Badge tone="success">Sharpened · 2 skates</Badge>
+                </div>
+              ))}
               <div className="actions">
                 {session.messageId && (
                   <ExternalLink
@@ -320,7 +351,7 @@ function SessionsContent({ data }: { data: Dashboard }) {
                     View in Discord
                   </ExternalLink>
                 )}
-                {!session.cancelled && (
+                {sessionStatus(session, now) === "scheduled" && (
                   <Button
                     variant="quiet"
                     onClick={() => show({ kind: "cancel", session })}

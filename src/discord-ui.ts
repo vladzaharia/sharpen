@@ -41,6 +41,7 @@ import {
   type ModalComponent,
   noMentions,
 } from "./protocol";
+import { sessionStatus } from "./session-state";
 import type { Settings } from "./settings";
 
 export function privateMessage(message: Message) {
@@ -621,6 +622,7 @@ export function managementMessage(
   canComplete = true,
 ): Message {
   const pending = reservations.filter((r) => !r.completed_at);
+  const status = sessionStatus(config);
   const components: MessageRows = [];
   if (pending.length && !config.cancelled && canComplete) {
     const select = new StringSelectMenuBuilder()
@@ -644,7 +646,7 @@ export function managementMessage(
         .toJSON(),
     );
   }
-  if (!config.cancelled)
+  if (status === "scheduled")
     components.push({
       type: 1,
       components: [
@@ -672,9 +674,11 @@ export function managementMessage(
     config.description,
     [
       `<t:${config.startsAt}:F>`,
-      config.cancelled
+      status === "cancelled"
         ? "Session cancelled"
-        : `${pending.length} awaiting sharpening`,
+        : status === "complete"
+          ? "Session complete"
+          : `${pending.length} awaiting sharpening`,
       ...reservations.map(
         (r) =>
           `${r.slot + 1}. <@${r.user_id}> · Requested ${textHollowEmoji(r.hollow_id ?? "")}${r.completed_at ? (r.outcome === "not-sharpened" ? " · Not sharpened" : ` · Actual ${textHollowEmoji(r.actual_hollow_id ?? r.hollow_id ?? "")} · ${r.actual_pairs ?? 1} pair(s) ✓`) : " · Reserved"}`,
@@ -769,7 +773,7 @@ export function statisticsMessage(
     tab === "overview"
       ? [
           `**${stats.reservations}** reservations · **${stats.cancellations}** cancellations`,
-          `**${stats.completed}** completed bookings · **${stats.ringUses}** total pairs sharpened`,
+          `**${stats.completed}** recorded sharpenings · **${stats.ringUses}** total pairs sharpened`,
           `**${stats.lowRings}** rings low on life`,
         ]
       : tab === "hollows"

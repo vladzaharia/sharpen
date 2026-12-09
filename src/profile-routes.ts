@@ -136,6 +136,9 @@ export async function profileRoute(
       );
       return Response.json({
         profile: operator ? profile : { ...profile, codes: [] },
+        events: operator
+          ? await workshop.sharpeningSessions(auth.actor, profile.discord_id)
+          : undefined,
         equipment: operator
           ? await workshop.equipmentDescriptor(auth.actor, guildId)
           : undefined,

@@ -189,6 +189,13 @@ try {
             ...common,
             profile: profileFixture,
             equipment: { epoch: 0, cyclesPerBlade: 6 },
+            events: [
+              {
+                id: "100000000000000085",
+                description: "Sunday practice",
+                startsAt: Math.floor(Date.now() / 1000) + 86400,
+              },
+            ],
             teams: [team],
             hollows: fixture.hollows,
           },
@@ -495,7 +502,9 @@ try {
     });
     const displayedRing = instructions.locator("img");
     const displayedPasses = instructions.locator(".scan-passes dd");
-    assert.equal(await review.locator(".scan-jersey").textContent(), "#87");
+    const jersey = review.getByRole("img", { name: "Jersey 87" });
+    assert.equal(await jersey.locator(".jersey-digit").count(), 2);
+    assert.equal(await jersey.textContent(), "");
     assert.equal(
       await review.getByText("Left skate", { exact: true }).count(),
       0,
@@ -562,6 +571,13 @@ try {
       "Actual hollow",
     );
     const before = writes.length;
+    await review.getByRole("button", { name: "Sharpen", exact: true }).click();
+    assert(
+      await review
+        .getByRole("radio", { name: "Event", exact: true })
+        .isChecked(),
+    );
+    await screenshot("scan-sharpen-event");
     await review.getByRole("button", { name: "Complete reservation" }).click();
     await review.getByRole("button", { name: "Back", exact: true }).click();
     assert.equal(writes.length, before);
@@ -599,9 +615,7 @@ try {
       0,
     );
     await screenshot("scan-completed");
-    await review
-      .getByRole("button", { name: "Review next reservation" })
-      .click();
+    await review.getByRole("button", { name: "Sharpen", exact: true }).click();
     await review
       .getByRole("button", { name: "Complete reservation" })
       .waitFor();
@@ -715,7 +729,7 @@ try {
     await page.goto(`${origin}/s/${labels[0].code}`);
     await currentField.waitFor();
     const recordWork = review.getByRole("button", {
-      name: "Record sharpening",
+      name: "Sharpen",
       exact: true,
     });
     assert(await recordWork.isDisabled());
@@ -741,11 +755,30 @@ try {
     await preferredField.click();
     await page.getByRole("option", { name: '5/8"', exact: true }).click();
     await recordWork.click();
+    assert(await review.getByRole("radio", { name: "Ad-hoc" }).isChecked());
+    await screenshot("scan-sharpen-adhoc");
+    await review
+      .getByRole("button", { name: "Record sharpening", exact: true })
+      .click();
     await review.getByRole("button", { name: "Confirm 10 passes" }).click();
     await review.waitFor({ state: "hidden" });
     assert.equal(writes.at(-1).preferredHollow, "radius-5_8");
     assert.equal(writes.at(-1).confirmProfileHollows, true);
     assert.equal(writes.at(-1).action, "profile-sharpen");
+
+    assert.equal(writes.at(-1).eventId, undefined);
+    await page.goto(`${origin}/s/${labels[0].code}`);
+    await review.getByRole("button", { name: "Sharpen", exact: true }).click();
+    await review.getByRole("radio", { name: "Event", exact: true }).check();
+    await review
+      .getByRole("combobox", { name: "Event", exact: true })
+      .selectOption("100000000000000085");
+    await review
+      .getByRole("button", { name: "Record sharpening", exact: true })
+      .click();
+    await review.waitFor({ state: "hidden" });
+    assert.equal(writes.at(-1).eventId, "100000000000000085");
+    assert.equal(writes.at(-1).sessionId, undefined);
 
     profileFixture = {
       ...profileFixture,

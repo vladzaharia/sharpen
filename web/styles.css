@@ -601,6 +601,32 @@
     display: grid;
     gap: 0.5rem;
   }
+  .work-choice {
+    display: flex;
+    gap: 0.5rem;
+  }
+  .work-choice legend {
+    margin-block-end: 0.35rem;
+  }
+  .work-option {
+    display: flex;
+    flex: 1;
+    gap: 0.55rem;
+    align-items: center;
+    min-block-size: var(--button-height);
+    padding: 0.45rem 0.65rem;
+    background: var(--input);
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+    cursor: pointer;
+  }
+  .work-option:has(:checked) {
+    border-color: var(--accent);
+  }
+  .work-option:has(:disabled) {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
   @media (prefers-reduced-motion: no-preference) {
     .sheet {
       transition: translate 180ms ease-out;
@@ -1201,9 +1227,8 @@
 }
 @layer features {
   .jersey-pill {
-    display: inline-block;
-    padding: 0.1rem 0.36rem;
-    font-size: 0.83rem;
+    padding: 0.08rem 0.3rem;
+    font-size: 1.08rem;
     border-radius: 0.3rem;
     background: var(--raised);
     vertical-align: middle;
@@ -1225,15 +1250,28 @@
   .scan-jersey {
     flex: none;
     color: var(--accent);
-    font-size: clamp(2.35rem, 1.6rem + 4vw, 3.2rem);
-    font-weight: 760;
+    font-size: clamp(3rem, 1.8rem + 5vw, 4rem);
     line-height: 1;
     letter-spacing: -0.05em;
     font-variant-numeric: tabular-nums;
   }
-  .scan-jersey small {
-    font-size: 0.55em;
-    vertical-align: 0.27em;
+  .jersey-number {
+    display: inline-flex;
+    align-items: center;
+  }
+  .jersey-digit {
+    inline-size: 0.64em;
+    block-size: 1em;
+    background: currentColor;
+    mask-position: center;
+    mask-size: auto 100%;
+    mask-repeat: no-repeat;
+  }
+  @media (forced-colors: active) {
+    .jersey-digit {
+      background: CanvasText;
+      forced-color-adjust: none;
+    }
   }
   .identity--scan .avatar {
     inline-size: 2.15rem;

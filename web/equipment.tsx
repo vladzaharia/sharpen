@@ -20,7 +20,7 @@ import {
   when,
 } from "./ui";
 import { useWrite } from "./use-write";
-import { ExternalLink, useWorkspace } from "./workspace";
+import { useWorkspace } from "./workspace";
 
 type Ring = Dashboard["hollows"][number];
 type RingAction =
@@ -171,12 +171,6 @@ function HollowInventory({ data }: { data: Dashboard }) {
           />
         </div>
       </details>
-      <ExternalLink
-        href="https://sparxhockey.com/pages/choose-your-grinding-ring"
-        className="muted"
-      >
-        Ring images by Sparx Hockey
-      </ExternalLink>
       {action && (
         <Modal
           title={
@@ -332,7 +326,6 @@ function Guide({ ring }: { ring: Ring }) {
           <span>Glide</span>
         </div>
       )}
-      <ExternalLink href={ring.guide.source}>Sparx ring guide</ExternalLink>
     </div>
   );
 }

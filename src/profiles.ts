@@ -34,6 +34,7 @@ export type Profile = {
     description: string;
     channel_id: string;
     starts_at: number;
+    session_starts_at: number;
     slot: number;
     hollow_id: string;
     completed_at: number | null;
@@ -50,6 +51,7 @@ export type Profile = {
     hollow_id: string;
     created_at: number;
     cycles: number | null;
+    passes_per_blade?: number | null;
   }[];
   used_hollows: { hollow_id: string; completed: number; last_used: number }[];
 };
@@ -328,7 +330,7 @@ export class Profiles {
       reservations: this.sql
         .exec<Profile["reservations"][number]>(
           `SELECT session_id, slot, hollow_id, completed_at, hollow_change, actual_hollow_id, actual_cycles_per_blade, outcome,
-        json_extract(config, '$.description') AS description, json_extract(config, '$.channelId') AS channel_id,
+        json_extract(config, '$.description') AS description, json_extract(config, '$.channelId') AS channel_id, json_extract(config, '$.startsAt') AS session_starts_at,
         json_extract(config, '$.startsAt') + slot * COALESCE(json_extract(config, '$.slotMinutes'), 5) * 60 AS starts_at,
         COALESCE(json_extract(config, '$.cancelled'), 0) AS cancelled
         FROM reservations JOIN sessions ON sessions.id=reservations.session_id WHERE user_id=? ORDER BY starts_at DESC`,
@@ -338,9 +340,9 @@ export class Profiles {
       history: this.sql
         .exec<Profile["history"][number]>(
           `SELECT events.id, session_id, events.hollow_id, events.created_at,
-        COALESCE(json_extract(config, '$.description'), 'Manual sharpening') AS description,
-        usage_log.cycles FROM events LEFT JOIN sessions ON sessions.id=events.session_id
-        LEFT JOIN usage_log ON usage_log.id='booking:' || events.session_id || ':' || events.user_id OR usage_log.id=events.session_id
+        COALESCE(json_extract(config, '$.description'), 'Ad-hoc sharpening') AS description,
+        usage_log.cycles, usage_log.cycles / NULLIF(2 * usage_log.uses,0) AS passes_per_blade FROM events LEFT JOIN sessions ON sessions.id=events.session_id
+        LEFT JOIN usage_log ON usage_log.id='booking:' || events.session_id || ':' || events.user_id OR usage_log.id='event:' || events.session_id || ':' || events.user_id OR usage_log.id=events.session_id
         WHERE user_id=? AND kind='completed' ORDER BY events.created_at DESC, events.id DESC LIMIT 200`,
           id,
         )
@@ -438,6 +440,20 @@ export class Profiles {
     if (!saved.length)
       throw new InputError("Hollows changed. Reopen this player to review.");
     if (current === input.expectedCurrentHollow) return [];
+    return this.updateReservationHollows(id, current);
+  }
+  recordCut(id: string, hollow: string) {
+    const changed = this.sql
+      .exec(
+        "UPDATE profiles SET current_hollow=? WHERE discord_id=? AND current_hollow IS NOT ? RETURNING discord_id",
+        hollow,
+        id,
+        hollow,
+      )
+      .toArray();
+    return changed.length ? this.updateReservationHollows(id, hollow) : [];
+  }
+  private updateReservationHollows(id: string, current: string) {
     return this.sql
       .exec<{ session_id: string }>(
         `UPDATE reservations SET hollow_change=CASE WHEN hollow_id=? THEN 0 ELSE 1 END

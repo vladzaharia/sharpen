@@ -206,7 +206,10 @@ export function profileMessage(
     });
   const upcoming = profile.reservations
     .filter(
-      (r) => !r.cancelled && !r.completed_at && r.starts_at > Date.now() / 1000,
+      (r) =>
+        !r.cancelled &&
+        !r.completed_at &&
+        r.session_starts_at > Date.now() / 1000,
     )
     .slice(0, 5);
   return richMessage(

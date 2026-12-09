@@ -12,6 +12,14 @@ const fixture = JSON.parse(
     "utf8",
   ),
 );
+fixture.sessions.push({
+  ...fixture.sessions[0],
+  id: "100000000000000083",
+  description: "Tuesday game",
+  cancelled: false,
+  startsAt: Math.floor(Date.now() / 1000) - 7200,
+  reservations: fixture.sessions[0].reservations.slice(0, 1),
+});
 await fs.mkdir(output, { recursive: true });
 const browser = await chromium.launch({ headless: true });
 const failures = [];
@@ -162,6 +170,20 @@ try {
 
     await navigation("Sessions");
     await page.locator(".session summary").first().waitFor();
+    const closed = page
+      .locator(".session")
+      .filter({ has: page.getByText("Tuesday game", { exact: true }) });
+    await closed.locator("summary").click();
+    await closed
+      .locator("summary")
+      .getByText("Complete", { exact: true })
+      .waitFor();
+    assert.equal(
+      await closed.getByRole("button", { name: "Cancel session" }).count(),
+      0,
+    );
+    await screenshot("session-complete");
+    await closed.locator("summary").click();
     await screenshot("sessions");
     await page.locator(".session summary").first().click();
     await screenshot("roster");

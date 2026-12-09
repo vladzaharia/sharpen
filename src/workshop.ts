@@ -74,6 +74,7 @@ import {
   isSnowflake,
   type Message,
 } from "./protocol";
+import { sessionStatus } from "./session-state";
 import {
   type Actor,
   DEFAULT_SETTINGS,
@@ -545,28 +546,7 @@ export class Workshop extends DurableObject<Env> {
             payload.hollowChangeConfirmed === true,
           );
         } else {
-          if (payload.confirmProfileHollows === true)
-            this.confirmScanHollows(actor, id, payload);
-          this.hollowChange(
-            this.profiles.read(id).current_hollow,
-            String(payload.hollow),
-            cycles,
-            payload.hollowChangeConfirmed === true,
-          );
-          const usageId = `manual:${actor.id}:${payload.requestId}`;
-          this.logUsage(usageId, String(payload.hollow), 1, actor.id, cycles);
-          this.ctx.storage.sql.exec(
-            "UPDATE profiles SET current_hollow=? WHERE discord_id=?",
-            String(payload.hollow),
-            id,
-          );
-          this.ctx.storage.sql.exec(
-            "INSERT INTO events(kind, session_id, user_id, hollow_id, created_at) VALUES ('completed', ?, ?, ?, ?)",
-            usageId,
-            id,
-            String(payload.hollow),
-            Date.now(),
-          );
+          this.recordProfileSharpening(actor, id, payload, cycles);
         }
       } else throw new InputError("Unknown action.");
       this.ctx.storage.sql.exec(
@@ -604,6 +584,72 @@ export class Workshop extends DurableObject<Env> {
     if ("error" in saved && saved.error)
       throw new InputError(String(saved.error));
     return saved;
+  }
+
+  async sharpeningSessions(actor: Actor, playerId: string) {
+    this.operator(actor);
+    return this.ctx.storage.sql
+      .exec<{ id: string; description: string; startsAt: number }>(
+        `SELECT s.id, json_extract(s.config, '$.description') AS description, json_extract(s.config, '$.startsAt') AS startsAt
+       FROM sessions s WHERE startsAt > ? AND COALESCE(json_extract(s.config, '$.cancelled'), 0) = 0
+       AND NOT EXISTS (SELECT 1 FROM events e WHERE e.session_id=s.id AND e.user_id=? AND e.kind='completed')
+       ORDER BY startsAt`,
+        Math.floor(Date.now() / 1000),
+        playerId,
+      )
+      .toArray();
+  }
+
+  private recordProfileSharpening(
+    actor: Actor,
+    id: string,
+    payload: Record<string, unknown>,
+    cycles: number,
+  ) {
+    const eventId =
+      payload.eventId === undefined ? undefined : String(payload.eventId);
+    const usageId =
+      eventId === undefined
+        ? `manual:${actor.id}:${payload.requestId}`
+        : `event:${eventId}:${id}`;
+    if (eventId !== undefined) {
+      if (
+        this.ctx.storage.sql
+          .exec("SELECT id FROM usage_log WHERE id=?", usageId)
+          .toArray().length
+      )
+        return;
+      const event = this.config(eventId);
+      if (!event || sessionStatus(event) !== "scheduled")
+        throw new InputError("Choose an upcoming event.");
+      if (this.bookings(eventId).some((booking) => booking.user_id === id))
+        throw new InputError(
+          "This player has a reservation. Reopen the player to confirm it.",
+        );
+    }
+    if (payload.confirmProfileHollows === true)
+      this.confirmScanHollows(actor, id, payload);
+    const hollow = String(payload.hollow);
+    this.hollowChange(
+      this.profiles.read(id).current_hollow,
+      hollow,
+      cycles,
+      payload.hollowChangeConfirmed === true,
+    );
+    this.logUsage(usageId, hollow, 1, actor.id, cycles);
+    this.recordCut(id, hollow);
+    this.ctx.storage.sql.exec(
+      "INSERT INTO events(kind, session_id, user_id, hollow_id, created_at) VALUES ('completed', ?, ?, ?, ?)",
+      eventId ?? usageId,
+      id,
+      hollow,
+      Date.now(),
+    );
+  }
+
+  private recordCut(id: string, hollow: string) {
+    for (const session of this.profiles.recordCut(id, hollow))
+      this.dirty(session.session_id);
   }
 
   private confirmScanHollows(
@@ -2083,6 +2129,7 @@ export class Workshop extends DurableObject<Env> {
       );
     }
     if (i.type === 5 && action === "book") {
+      this.canBook(config, actor);
       if (!this.profiles.read(actor.id).registered_at)
         return privateMessage(
           profileMessage(this.profiles.read(actor.id), `reserve:${config.id}`),
@@ -2090,7 +2137,6 @@ export class Workshop extends DurableObject<Env> {
       const hollow = modalValue(i, "hollow")?.values?.[0] ?? "";
       const current = modalValue(i, "current_hollow")?.values?.[0];
       const profile = this.profiles.read(actor.id);
-      this.canBook(config, actor);
       if (!this.stock().some((h) => h.id === hollow && bookable(h)))
         throw new InputError("Choose an available hollow.");
       const baseline = profile.current_hollow ?? reportedCut(current, hollow);
@@ -2266,6 +2312,12 @@ export class Workshop extends DurableObject<Env> {
       );
       return this.queue(i, this.completionResult(config, Number(match[3])));
     }
+    if (
+      i.type === 3 &&
+      action === "close" &&
+      sessionStatus(config) === "complete"
+    )
+      throw new InputError("This session is complete.");
     if (i.type === 3 && action === "close")
       return privateMessage(
         richMessage(
@@ -2336,6 +2388,8 @@ export class Workshop extends DurableObject<Env> {
     };
   }
   private canBook(config: SessionConfig, actor: Actor): void {
+    if (sessionStatus(config) === "complete")
+      throw new InputError("Session complete. Reservations are closed.");
     if (config.bookingRoleId && !actor.roles.includes(config.bookingRoleId))
       throw new InputError(
         `Booking is restricted to <@&${config.bookingRoleId}>.`,
@@ -2343,6 +2397,17 @@ export class Workshop extends DurableObject<Env> {
     const now = Math.floor(Date.now() / 1000);
     if (phase(config, now) === "closed")
       throw new InputError("Bookings are closed for this session.");
+    if (
+      this.ctx.storage.sql
+        .exec(
+          "SELECT id FROM usage_log WHERE id=?",
+          `event:${config.id}:${actor.id}`,
+        )
+        .toArray().length
+    )
+      throw new InputError(
+        "Your sharpening for this event is already recorded.",
+      );
     const existing = this.bookings(config.id).find(
       (r) => r.user_id === actor.id,
     );
@@ -2581,12 +2646,7 @@ export class Workshop extends DurableObject<Env> {
       booking.user_id,
       pairs ? hollow : (booking.hollow_id ?? ""),
     );
-    if (pairs)
-      this.ctx.storage.sql.exec(
-        "UPDATE profiles SET current_hollow=? WHERE discord_id=?",
-        hollow,
-        booking.user_id,
-      );
+    if (pairs) this.recordCut(booking.user_id, hollow);
     this.dirty(config.id);
   }
   private hollowChange(
@@ -2600,6 +2660,8 @@ export class Workshop extends DurableObject<Env> {
   }
   private close(config: SessionConfig): void {
     if (config.cancelled) return;
+    if (sessionStatus(config) === "complete")
+      throw new InputError("This session is complete.");
     for (const booking of this.bookings(config.id).filter(
       (r) => !r.completed_at,
     ))
@@ -2829,24 +2891,31 @@ export class Workshop extends DurableObject<Env> {
         "SELECT sessions.config, posts.message_id, posts.attempts, posts.active FROM sessions LEFT JOIN posts ON posts.id = sessions.id ORDER BY json_extract(config, '$.startsAt') DESC LIMIT 400",
       )
       .toArray()
-      .map((row) => ({
-        ...(JSON.parse(row.config) as SessionConfig),
-        messageId: row.message_id,
-        deliveryAttempts: row.attempts,
-        deliveryActive: row.active,
-        reservations: this.bookings(
-          (JSON.parse(row.config) as SessionConfig).id,
-        ).map((r) => ({
-          ...r,
-          name:
-            this.ctx.storage.sql
-              .exec<{ name: string }>(
-                "SELECT name FROM members WHERE id = ?",
-                r.user_id,
-              )
-              .toArray()[0]?.name ?? r.user_id,
-        })),
-      }));
+      .map((row) => {
+        const config = JSON.parse(row.config) as SessionConfig;
+        return {
+          ...config,
+          status: sessionStatus(config),
+          messageId: row.message_id,
+          deliveryAttempts: row.attempts,
+          deliveryActive: row.active,
+          reservations: this.bookings(config.id).map((r) => ({
+            ...r,
+            name: r.user_name ?? r.user_id,
+          })),
+          unreservedWork: this.ctx.storage.sql
+            .exec<{
+              user_id: string;
+              name: string;
+              hollow_id: string;
+              cycles: number;
+            }>(
+              `SELECT e.user_id, COALESCE(m.name, e.user_id) AS name, e.hollow_id, u.cycles FROM events e JOIN usage_log u ON u.id = 'event:' || e.session_id || ':' || e.user_id LEFT JOIN members m ON m.id=e.user_id WHERE e.kind='completed' AND e.session_id=? ORDER BY e.created_at`,
+              config.id,
+            )
+            .toArray(),
+        };
+      });
     const events = this.ctx.storage.sql
       .exec<Event>(
         "SELECT kind, session_id, user_id, hollow_id, created_at FROM events",
@@ -3245,6 +3314,7 @@ export class Workshop extends DurableObject<Env> {
   }
   private postPhase(post: Post): string {
     const config = post.kind === "session" ? this.config(post.id) : undefined;
+    if (config && sessionStatus(config) === "complete") return "complete";
     return config
       ? `${phase(config, Math.floor(Date.now() / 1000))}:${Math.floor(Date.now() / 1000) >= (config.cancellationCloseAt ?? config.startsAt)}`
       : "panel";
@@ -3413,6 +3483,7 @@ export class Workshop extends DurableObject<Env> {
       const config = post.kind === "session" ? this.config(post.id) : undefined;
       if (config && !config.cancelled)
         for (const time of [
+          config.startsAt,
           config.publicAt,
           config.bookingCloseAt ?? config.startsAt,
           config.cancellationCloseAt ?? config.startsAt,

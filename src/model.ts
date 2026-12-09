@@ -1,6 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { richMessage } from "./discord-layout";
 import { InputError } from "./errors";
+import { sessionStatus } from "./session-state";
 
 export { InputError } from "./errors";
 
@@ -187,7 +188,10 @@ export function phase(
   config: SessionConfig,
   now: number,
 ): "closed" | "priority" | "open" {
-  if (config.cancelled || now >= (config.bookingCloseAt ?? config.startsAt))
+  if (
+    sessionStatus(config, now) !== "scheduled" ||
+    now >= (config.bookingCloseAt ?? config.startsAt)
+  )
     return "closed";
   if (
     config.priorityRoleId &&
@@ -223,10 +227,18 @@ export function renderSession(
   const status = phase(config, now);
   const free = config.capacity - reservations.length;
   const description = config.description.replace(/[\\`*_~|<>]/g, "\\$&");
-  if (config.cancelled)
+  const lifecycle = sessionStatus(config, now);
+  if (lifecycle !== "scheduled")
     return richMessage(
-      `${textEmoji("cancel")} Skate sharpening`,
-      [description, `<t:${config.startsAt}:F>`, "", "**Session cancelled**"],
+      `${textEmoji(lifecycle === "complete" ? "complete" : "cancel")} Skate sharpening`,
+      [
+        description,
+        `<t:${config.startsAt}:F>`,
+        "",
+        lifecycle === "complete"
+          ? "**Session complete**"
+          : "**Session cancelled**",
+      ],
       [
         {
           type: 1,
@@ -242,7 +254,7 @@ export function renderSession(
         },
       ],
       [],
-      0x747f8d,
+      lifecycle === "complete" ? 0x28a07c : 0x747f8d,
     );
   const rows = Array.from({ length: config.capacity }, (_, index) => {
     const reservation = reservations.find((entry) => entry.slot === index);
