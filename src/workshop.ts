@@ -177,8 +177,10 @@ import type { FeedResponse } from "./team/league/provider";
 import { teamMessages } from "./team/messages";
 import {
   offerDelivered,
+  offerGeneration,
   offerNoticeReady,
   offerUndelivered,
+  withdrawMisfitOffers,
 } from "./team/offer-store";
 import { teamPage, writeRank } from "./team/page";
 import { personOf, readRanking, saveRanking } from "./team/positions";
@@ -2017,7 +2019,10 @@ export class Workshop extends DurableObject<Env> {
           {
             ...JSON.parse(notice.message),
             nonce: notice.team
-              ? await postNonce(notice.id, 0)
+              ? await postNonce(
+                  notice.id,
+                  offer ? offerGeneration(this.ctx.storage, notice.id) : 0,
+                )
               : notice.id.slice(-25),
             enforce_nonce: true,
           },
@@ -5261,6 +5266,7 @@ export class Workshop extends DurableObject<Env> {
       throw new InputError("The announcement must post before bookings close.");
     this.save(next);
     withdrawSurplus(this.ctx.storage.sql, next, settings.sharpening.offerExtra);
+    withdrawMisfitOffers(this.ctx.storage.sql, next);
     requestOfferSweep(this.ctx.storage);
     if (posted) {
       this.dirty(old.id);

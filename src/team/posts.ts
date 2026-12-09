@@ -26,8 +26,6 @@ type Candidate = {
   team_id: string;
   channel_id: string | null;
   starts_at: number;
-  /** The end of the team's previous game, when it has one. */
-  previous_end: number | null;
   planned: number;
 };
 
@@ -41,7 +39,6 @@ function candidates(core: Core, now: number): Candidate[] {
     .exec<Candidate>(
       `SELECT g.id, g.team_id, g.starts_at,
          CASE WHEN t.channel_id IS NOT NULL AND t.channel_confirmed_at IS NOT NULL AND t.channel_conflict IS NULL THEN t.channel_id END AS channel_id,
-         (SELECT MAX(p.ends_at) FROM games p WHERE p.team_id = g.team_id AND p.starts_at < g.starts_at AND p.status <> 'cancelled') AS previous_end,
          EXISTS (SELECT 1 FROM posts WHERE posts.id = 'game:' || g.id || ':card') AS planned
        FROM games g JOIN teams t ON t.id = g.team_id
        WHERE g.status IN ('scheduled', 'postponed') AND g.archived_at IS NULL AND g.time_issue IS NULL
@@ -54,10 +51,47 @@ function candidates(core: Core, now: number): Candidate[] {
     .toArray();
 }
 
+/** The end of the team's previous game that is not cancelled, the planner's rule. */
+const previousEnd = (sql: Pick<SqlStorage, "exec">, game: GameTimes) =>
+  sql
+    .exec<{ ends_at: number | null }>(
+      "SELECT MAX(ends_at) AS ends_at FROM games WHERE team_id = ? AND starts_at < ? AND status <> 'cancelled'",
+      game.team_id,
+      game.starts_at,
+    )
+    .one().ends_at;
+
+type GameTimes = { team_id: string; starts_at: number };
+type QuietTimes = {
+  timeZone: string;
+  team: { quietStart: string; quietEnd: string };
+};
+
 /** When the card opens: open_days before the game, but not before the team's previous game ended (8.4). */
-function openAt(core: Core, game: Candidate): number {
-  const days = gameSettings(core.storage.sql, game.team_id).open_days;
-  return Math.max(game.starts_at - days * DAY, game.previous_end ?? 0);
+function openAt(sql: Pick<SqlStorage, "exec">, game: GameTimes): number {
+  const days = gameSettings(sql, game.team_id).open_days;
+  return Math.max(game.starts_at - days * DAY, previousEnd(sql, game) ?? 0);
+}
+
+/**
+ * When a game's Who's in card goes out (8.4): the open time, quiet hours
+ * included. The planner, the Game page and the Messages panel all call this;
+ * `notBefore` is the planner's clock, so a card already open waits only for
+ * quiet hours to end.
+ */
+export function cardOpensAt(
+  sql: Pick<SqlStorage, "exec">,
+  game: GameTimes,
+  time: QuietTimes,
+  notBefore = 0,
+): number {
+  return quietAdjust(
+    Math.max(openAt(sql, game), notBefore),
+    game.starts_at - LATEST_BEFORE,
+    time.timeZone,
+    time.team.quietStart,
+    time.team.quietEnd,
+  );
 }
 
 /**
@@ -69,13 +103,17 @@ function openAt(core: Core, game: Candidate): number {
 export function planGamePosts(core: Core, now: number): number {
   const settings = settingsOf(core);
   if (settings?.team?.state !== "on") return 0;
-  const zone = settings.timeZone ?? DEFAULT_TIMEZONE;
-  const quietStart = settings.team.quietStart ?? "22:00";
-  const quietEnd = settings.team.quietEnd ?? "08:00";
+  const time = {
+    timeZone: settings.timeZone ?? DEFAULT_TIMEZONE,
+    team: {
+      quietStart: settings.team.quietStart ?? "22:00",
+      quietEnd: settings.team.quietEnd ?? "08:00",
+    },
+  };
   let created = 0;
   for (const game of candidates(core, now)) {
     if (!game.channel_id) continue;
-    const opens = openAt(core, game);
+    const opens = openAt(core.storage.sql, game);
     if (opens - now > HORIZON) continue;
     if (game.planned) {
       core.storage.sql.exec(
@@ -84,16 +122,7 @@ export function planGamePosts(core: Core, now: number): number {
       );
       continue;
     }
-    const at = Math.max(
-      quietAdjust(
-        Math.max(opens, now),
-        game.starts_at - LATEST_BEFORE,
-        zone,
-        quietStart,
-        quietEnd,
-      ),
-      now,
-    );
+    const at = Math.max(cardOpensAt(core.storage.sql, game, time, now), now);
     core.storage.sql.exec(
       "INSERT OR IGNORE INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module, subject) VALUES (?, ?, ?, ?, ?, 0, ?, ?)",
       cardPostId(game.id),
@@ -115,7 +144,11 @@ export function nextPlanning(core: Core, now: number): number[] {
   let next = Infinity;
   for (const game of candidates(core, now)) {
     if (game.planned || !game.channel_id) continue;
-    next = Math.min(next, openAt(core, game) - HORIZON);
+    // A card already within the horizon is due now, never in the past.
+    next = Math.min(
+      next,
+      Math.max(now, openAt(core.storage.sql, game) - HORIZON),
+    );
   }
   return Number.isFinite(next) ? [next * 1000] : [];
 }
@@ -139,7 +172,7 @@ export function turnOnCounts(core: Core, now: number): TurnOnCounts {
     teams: teams.size,
     posts: posting.length,
     channels: new Set(posting.map((game) => game.channel_id)).size,
-    now: posting.filter((game) => openAt(core, game) <= now).length,
+    now: posting.filter((game) => openAt(core.storage.sql, game) <= now).length,
   };
 }
 

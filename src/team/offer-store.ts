@@ -3,11 +3,12 @@ import {
   endOffers,
   freeSlots,
   OFFER_SWEEP_KEY,
+  OFFERS_LIVE,
   offerNoticeId,
   outstandingOffers,
   withdrawSurplus,
 } from "../core/offers";
-import { richMessage } from "../discord-layout";
+import { escapeMarkdown, richMessage } from "../discord-layout";
 import { hollowWords } from "../emojis";
 import { phase, type SessionConfig } from "../model";
 import type { Message } from "../protocol";
@@ -278,7 +279,10 @@ function lastSharpens(sql: Sql) {
   );
 }
 
-type Ranked = { game: Game; members: { userId: string; score: number }[] };
+type Ranked = {
+  game: Game;
+  members: { userId: string; score: number; registered: boolean }[];
+};
 
 /**
  * A game's members in offer order. At the In answer the order counts members
@@ -311,7 +315,11 @@ function rankGame(
     members: rankOffers(members, now * 1000, {
       offerHoldDays: ctx.settings.sharpening.offerHoldDays,
       timeZone: ctx.settings.timeZone,
-    }).map((r) => ({ userId: r.userId, score: r.score })),
+    }).map((r) => ({
+      userId: r.userId,
+      score: r.score,
+      registered: r.registered,
+    })),
   };
 }
 
@@ -332,7 +340,8 @@ function shared(
     ranked.map((r) => ({
       teamId: r.game.id,
       startsAt: r.game.starts_at * 1000,
-      members: r.members,
+      // The share follows the registered members; the place counts those who have not answered too (8.10).
+      members: r.members.filter((m) => m.registered),
     })),
   );
   const owner = new Map<string, string>();
@@ -401,10 +410,11 @@ export function answerWithOffer(
   who: Answerer,
   now: number,
   input: AnswerInput,
+  live = OFFERS_LIVE,
 ): AnswerResult & { offer: ShownOffer | null } {
   const sql = storage.sql;
   const result = answer(sql, who, now, input);
-  if (!result.changed) return { ...result, offer: null };
+  if (!live || !result.changed) return { ...result, offer: null };
   const ctx = context(storage);
   const personId = result.answer.person_id;
   const userId = sql
@@ -430,10 +440,23 @@ export function answerWithOffer(
   }
   if (result.forOther || ctx.settings.team.state !== "on")
     return { ...result, offer: null };
-  return {
-    ...result,
-    offer: offerAtAnswer(sql, ctx, input.gameId, userId, now),
-  };
+  // The answer is the feature; a failing offer step rolls back only itself and the next tick reconciles.
+  try {
+    return {
+      ...result,
+      offer: storage.transactionSync(() =>
+        offerAtAnswer(sql, ctx, input.gameId, userId, now),
+      ),
+    };
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        event: "offer_step_failed",
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
+    return { ...result, offer: null };
+  }
 }
 
 function offerAtAnswer(
@@ -525,7 +548,7 @@ export function offerMessage(
   return richMessage(
     "Sharpen before the game?",
     [
-      `**${config.description}** · <t:${config.startsAt}:F> · <t:${config.startsAt}:R>`,
+      `**${escapeMarkdown(config.description)}** · <t:${config.startsAt}:F> · <t:${config.startsAt}:R>`,
       `Hollow · ${hollow ? hollowWords(hollow) : "not saved"}`,
       `${free} ${free === 1 ? "slot" : "slots"} left`,
     ],
@@ -822,9 +845,13 @@ function sweepMoments(sql: Sql, ctx: Context, now: number): number[] {
  * sweep when one is due and quiet hours allow. Each step runs in one
  * transaction. Only while teams are on.
  */
-export function offerTick(storage: Storage, nowMs = Date.now()) {
+export function offerTick(
+  storage: Storage,
+  nowMs = Date.now(),
+  live = OFFERS_LIVE,
+) {
   const ctx = context(storage);
-  if (ctx.settings.team.state !== "on") return;
+  if (!live || ctx.settings.team.state !== "on") return;
   const now = Math.floor(nowMs / 1000);
   storage.transactionSync(() => {
     const reconciled = reconcile(storage, ctx, now);
@@ -860,15 +887,19 @@ export function offerTick(storage: Storage, nowMs = Date.now()) {
 const releasedSince = (sql: Sql, sweptMs: number) =>
   sql
     .exec(
-      "SELECT 1 FROM sharpen_offers WHERE outcome IN ('withdrawn','declined','expired') AND decided_at * 1000 > ? LIMIT 1",
-      sweptMs,
+      "SELECT 1 FROM sharpen_offers WHERE outcome IN ('withdrawn','declined','expired') AND decided_at >= ? LIMIT 1",
+      Math.floor(sweptMs / 1000),
     )
     .toArray().length > 0;
 
 /** When the team tick next has offer work, epoch ms. */
-export function offerWakes(storage: Storage, nowMs = Date.now()): number[] {
+export function offerWakes(
+  storage: Storage,
+  nowMs = Date.now(),
+  live = OFFERS_LIVE,
+): number[] {
   const ctx = context(storage);
-  if (ctx.settings.team.state !== "on") return [];
+  if (!live || ctx.settings.team.state !== "on") return [];
   const now = Math.floor(nowMs / 1000);
   const times: number[] = [];
   const next = storage.sql
@@ -933,6 +964,21 @@ export function offerNoticeReady(
   return "send";
 }
 
+/** The nonce generation of an offer DM: a re-offer after a withdrawal is a new message, a retry of the same offer is not. */
+export function offerGeneration(storage: Storage, noticeId: string) {
+  const match = /^offer:([^:]+):(.+)$/.exec(noticeId);
+  if (!match) return 0;
+  return (
+    storage.sql
+      .exec<{ shown_at: number }>(
+        "SELECT shown_at FROM sharpen_offers WHERE session_id = ? AND user_id = ?",
+        match[1],
+        match[2],
+      )
+      .toArray()[0]?.shown_at ?? 0
+  );
+}
+
 /** After an offer DM is delivered: shown_at is the delivery time and expiry counts from it. */
 export function offerDelivered(
   storage: Storage,
@@ -971,6 +1017,28 @@ export function offerUndelivered(
   if (!open.length) return;
   endOffers(storage.sql, open, "expired", Math.floor(nowMs / 1000));
   storage.kv.put(OFFER_SWEEP_KEY, nowMs);
+}
+
+/** A session edited so its last slot ends after a game starts withdraws that game's offers for it. Runs in the caller's transaction. */
+export function withdrawMisfitOffers(
+  sql: Sql,
+  config: SessionConfig,
+  now = Math.floor(Date.now() / 1000),
+) {
+  if (!tableExists(sql, "games")) return;
+  endOffers(
+    sql,
+    sql
+      .exec<{ session_id: string; user_id: string }>(
+        `SELECT o.session_id, o.user_id FROM sharpen_offers o JOIN games g ON g.id = o.game_id
+         WHERE o.session_id = ? AND o.outcome IS NULL AND g.starts_at < ?`,
+        config.id,
+        lastSlotEnd(config),
+      )
+      .toArray(),
+    "withdrawn",
+    now,
+  );
 }
 
 /** A game cancelled, deleted or moved before the session's last slot withdraws its outstanding offers. Runs in the caller's transaction. */

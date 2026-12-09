@@ -153,25 +153,34 @@ export async function runModuleStep(
   }
 }
 
-/** The instants a module needs the alarm: its own wake() (backed off when it throws) and the end of a failed tick's backoff. Never throws. */
+/** The earliest end among a module's running step backoffs (not the wake step's own), or 0 when none runs. */
+function earliestStepBackoff(storage: DurableObjectStorage, module: string) {
+  const now = Date.now();
+  let earliest = 0;
+  for (const [key, value] of storage.kv.list<Backoff>({
+    prefix: `module-backoff:${module}:`,
+  }))
+    if (key !== backoffKey(module, "wake") && value.until > now)
+      earliest = earliest === 0 ? value.until : Math.min(earliest, value.until);
+  return earliest;
+}
+
+/** The instants a module needs the alarm: its own wake() (backed off when it throws) and the end of a failed step's backoff. A wake is never earlier than the end of a step's backoff, and never before now. Never throws. */
 export function moduleWake(
   storage: DurableObjectStorage,
   module: Module,
 ): number[] {
-  const times: number[] = [];
-  const tick = activeBackoff(storage, module.id, "tick");
-  if (tick) times.push(tick.until);
+  const floor = earliestStepBackoff(storage, module.id);
+  const times: number[] = floor ? [floor] : [];
   const wake = activeBackoff(storage, module.id, "wake");
-  if (wake) return [...times, Math.max(wake.until, tick?.until ?? 0)];
+  if (wake) return [...times, Math.max(wake.until, floor)];
   try {
     const wakes = module.wake({ storage });
     clearStep(storage, module.id, "wake");
-    // A wake is never earlier than the end of the module's own tick backoff.
+    const now = Date.now();
     return [
       ...times,
-      ...wakes
-        .filter(Number.isFinite)
-        .map((t) => Math.max(t, tick?.until ?? 0)),
+      ...wakes.filter(Number.isFinite).map((t) => Math.max(t, floor, now)),
     ];
   } catch (error) {
     return [
