@@ -4,7 +4,12 @@ import { MODULES, type Module, type PostKind } from "../src/core/module";
 export const brokenMode =
   (import.meta as { env?: { MODE?: string } }).env?.MODE === "broken";
 /** Log events the stub causes by being broken; broken mode expects them without declaration. */
-export const STUB_EVENTS = ["module_migration_failed", "module_enabled_failed"];
+export const STUB_EVENTS = [
+  "module_migration_failed",
+  "module_enabled_failed",
+  "module_tick_failed",
+  "module_wake_failed",
+];
 
 const broken = (what: string) => () => {
   throw new Error(`${what} is broken`);
@@ -14,6 +19,8 @@ const brokenKind: PostKind = {
   render: broken("render"),
   phase: broken("phase"),
   edges: broken("edges"),
+  mentions: broken("mentions"),
+  repost: broken("repost"),
 };
 /** Set true to let the stub's enabled() answer, so its post hooks are reached. */
 export const stubState = { enabled: false };
@@ -24,6 +31,8 @@ export const teamStub: Module = {
     if (stubState.enabled) return true;
     throw new Error("enabled is broken");
   },
+  wake: broken("wake"),
+  tick: broken("tick"),
   posts: {
     "team-card": brokenKind,
     // Only the render throws: its phase and edges work.
