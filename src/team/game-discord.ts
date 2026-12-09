@@ -34,9 +34,9 @@ import {
   versus,
 } from "./card";
 import type { TeamContext, TeamHandler } from "./discord";
-import { personOf, readRanking } from "./positions";
 import { dmRows } from "./dm";
 import { answerWithOffer } from "./offer-store";
+import { personOf, readRanking } from "./positions";
 import { cardPostId } from "./posts";
 import { effectiveRank } from "./ranks";
 

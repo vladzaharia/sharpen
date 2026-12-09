@@ -1,9 +1,9 @@
 import { runModuleStep } from "../core/delivery";
 import type { Module } from "../core/module";
 import { routeTeam, teamBroken, teamOwns, teamState } from "./discord";
-import { gameCard, nextPlanning, planGamePosts } from "./posts";
 import { leagueJobResponse, leagueWake, runLeagueJobs } from "./league/jobs";
 import { offerTick, offerWakes } from "./offer-store";
+import { gameCard, nextPlanning, planGamePosts } from "./posts";
 import { teamProfileSection } from "./profile";
 import { seedRules } from "./rules/store";
 import { TEAM_SCHEMA_MIGRATIONS } from "./schema";

@@ -582,6 +582,11 @@ try {
                 },
                 settings: {
                   ...fixture.settings,
+                  sharpening: {
+                    offerHoldDays: 14,
+                    offerExtra: 0,
+                    offerSweepHours: 24,
+                  },
                   team: { state: "on", quietStart: "22:00", quietEnd: "07:00" },
                 },
                 teamModule: { ...fixture.teamModule, state: "on" },
