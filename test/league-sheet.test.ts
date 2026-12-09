@@ -21,7 +21,7 @@ import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import scoresheet from "./fixtures/khl/g53470_game_53470_scoresheet_complete.html?raw";
 import summary from "./fixtures/khl/g53470_game_53470_summary.html?raw";
 import teamStats from "./fixtures/khl/g53470_game_53470_team_stats.synth.html?raw";
-import { namespace } from "./helpers";
+import { namespace, turnTeamsOff } from "./helpers";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -123,9 +123,7 @@ async function inServer<T>(
       feed: () => feed,
     };
     const core: Core = { storage: state.storage, league: port };
-    state.storage.kv.put("settings", {
-      team: { state: options.state ?? "on" },
-    });
+    if (options.state === "off") turnTeamsOff(state.storage);
     sql.exec(
       "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at, sync) VALUES (?, 'khl', ?, ?, ?, 'm', ?, 'auto')",
       team,

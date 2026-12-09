@@ -1,9 +1,10 @@
 import type { Core } from "../../core/module";
+import { moduleOn, modulesOf } from "../../core/module-registry";
 import { escapeMarkdown } from "../../discord-layout";
 import { textEmoji } from "../../emojis";
 import { InputError } from "../../errors";
 import { raiseAlert, resolveAlert } from "../alerts";
-import { teamBroken, teamState } from "../discord";
+import { teamBroken } from "../discord";
 import { writeMark } from "../gameday";
 import { gameSeasonStarted } from "../posts";
 import {
@@ -506,9 +507,8 @@ function matchDressed(
 
 /** Whether a module-level notice may go out for this game: Teams on, not broken, and the game's season started. */
 function alertsOn(core: Core, gameId: string) {
-  // The existing on/off check (module.ts enabled): S01a replaces it with moduleOn.
   return (
-    teamState(core) !== "off" &&
+    moduleOn(modulesOf(core.storage), "team") &&
     !teamBroken(core) &&
     gameSeasonStarted(core.storage.sql, gameId)
   );
