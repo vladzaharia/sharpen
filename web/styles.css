@@ -2157,6 +2157,8 @@
     .label-inventory li {
       grid-template-columns: minmax(0, 1fr) auto;
     }
+  }
+}
 
 /* scanner */
 @layer features {
