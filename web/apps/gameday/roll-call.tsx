@@ -1,5 +1,15 @@
 import { Link } from "@tanstack/react-router";
-import { Ellipsis, Search, SlidersHorizontal } from "lucide-react";
+import {
+  Check,
+  CircleDashed,
+  Clock,
+  Ellipsis,
+  MessageSquareX,
+  Search,
+  SlidersHorizontal,
+  Timer,
+  X,
+} from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { JerseyNumber } from "../../player";
 import { clock, plural } from "../../team/format";
@@ -24,7 +34,6 @@ import {
   type MarkPayload,
   markWord,
   type Payload,
-  type RollGroup,
   type RollRow,
   rollGroups,
 } from "./ops";
@@ -36,15 +45,26 @@ const FILTERS: [Filter, string][] = [
   ["late", "Late"],
   ["all", "All"],
 ];
+// Late is a warning; No-show and Excused are outcomes, not failures. Each
+// has its own icon and word, so none relies on colour.
 const BADGE = {
   late: ["Late", "warning"],
-  no_show: ["No-show", "error"],
+  no_show: ["No-show", "neutral"],
   excused: ["Excused", "neutral"],
 } as const;
+const MARK_ICON = {
+  here: Check,
+  late: Clock,
+  no_show: X,
+  excused: MessageSquareX,
+} as const;
+/** A second tap on the same row inside this window is a bounce, not a clear. */
+const BOUNCE_MS = 600;
 
 const minutes = (seconds: number) => {
   const m = Math.round(seconds / 60);
-  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+  if (m < 60) return `${m} min`;
+  return m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h`;
 };
 
 export function RollCall({
@@ -54,6 +74,8 @@ export function RollCall({
   pending,
   held,
   conflicts,
+  heldIds = [],
+  viewer = null,
   send,
   discard,
   resolve,
@@ -67,6 +89,10 @@ export function RollCall({
   pending: { id: string; payload: Payload }[];
   held: Held | null;
   conflicts: Conflict[];
+  /** People whose queued mark the sync is holding; wired from the queue's held head. */
+  heldIds?: string[];
+  /** The signed-in person's name, so their own marks do not say "Marked by". */
+  viewer?: string | null;
   send: (payload: Payload) => Promise<void>;
   discard: () => Promise<void>;
   resolve: (conflict: Conflict, replace: boolean) => Promise<void>;
@@ -79,6 +105,9 @@ export function RollCall({
   const [find, setFind] = useState(false);
   const [review, setReview] = useState(false);
   const [confirm, setConfirm] = useState<"all" | "noshow" | null>(null);
+  const [anyway, setAnyway] = useState<RollRow | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const bounce = useRef(new Map<string, number>());
   const [receipt, setReceipt] = useState<{
     id: string;
     text: string;
@@ -93,6 +122,22 @@ export function RollCall({
     return () => clearInterval(tick);
   }, []);
   useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        event.key !== "/" ||
+        event.metaKey ||
+        event.ctrlKey ||
+        target?.closest("input, textarea, select, [role=dialog]")
+      )
+        return;
+      event.preventDefault();
+      setFind(true);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
 
   const { lineup, others } = useMemo(() => rollGroups(game), [game]);
   const ids = useMemo(
@@ -115,6 +160,13 @@ export function RollCall({
   const closed = game.status === "cancelled" || game.status === "postponed";
   const queued = ops.length;
   const people = new Map(game.people.map((person) => [person.id, person]));
+  const runningLate = new Set(
+    lineup
+      .flatMap((group) => group.rows)
+      .filter((row) => row.runningLateAt)
+      .map((row) => row.person.id),
+  );
+  const conflicted = new Set(conflicts.map((conflict) => conflict.personId));
 
   const mark = (row: RollRow, status: Mark) => {
     const before = statusOf(row.person.id);
@@ -139,9 +191,27 @@ export function RollCall({
     timer.current = setTimeout(() => setReceipt(null), 6000);
     void send(payload);
   };
+  // An Out player who shows up is confirmed first; everything else is one tap.
+  const request = (row: RollRow, status: Mark) => {
+    const out = row.answer === "out" || row.answer === "scratch";
+    if (status === "here" && out && statusOf(row.person.id) !== "here")
+      return setAnyway(row);
+    mark(row, status);
+    bounce.current.set(row.person.id, Date.now());
+  };
   const tap = (row: RollRow) => {
+    if (Date.now() - (bounce.current.get(row.person.id) ?? 0) < BOUNCE_MS)
+      return;
     const current = statusOf(row.person.id);
-    mark(row, current ? null : row.runningLateAt ? "late" : "here");
+    request(row, current ? null : row.runningLateAt ? "late" : "here");
+  };
+  const confirmRoll = async () => {
+    setConfirming(true);
+    try {
+      await send({ action: "attendance-confirm", gameId: game.id });
+    } finally {
+      setConfirming(false);
+    }
   };
   const visible = (row: RollRow) => {
     const status = statusOf(row.person.id);
@@ -157,39 +227,52 @@ export function RollCall({
     .map((group) => ({ ...group, rows: group.rows.filter(visible) }))
     .filter((group) => group.rows.length);
 
+  const rowProps: RowProps = {
+    marks,
+    game,
+    mine: mine.current,
+    online,
+    held: new Set(heldIds),
+    conflicted,
+    viewer,
+    onTap: tap,
+    onMore: setMore,
+  };
+  const here = count("here");
   const dock = (
     <>
-      <div className="dock-line" role="status">
-        {receipt ? (
-          <>
-            <span>{receipt.text}</span>
-            <Button
-              variant="quiet"
-              onClick={() => {
-                const row = [...lineup, ...others]
-                  .flatMap((group) => group.rows)
-                  .find((item) => item.person.id === receipt.id);
-                setReceipt(null);
-                if (row) mark(row, receipt.undo);
-              }}
-            >
-              Undo
-            </Button>
-          </>
-        ) : confirmed ? (
+      {receipt && (
+        <div className="dock-line" role="status">
+          <span>{receipt.text}</span>
+          <Button
+            variant="quiet"
+            onClick={() => {
+              const row = [...lineup, ...others]
+                .flatMap((group) => group.rows)
+                .find((item) => item.person.id === receipt.id);
+              setReceipt(null);
+              if (row) mark(row, receipt.undo);
+            }}
+          >
+            Undo
+          </Button>
+        </div>
+      )}
+      {ids.length > 0 && (
+        <div className="dock-line" role="status">
           <span>
-            Confirmed{game.rollCall.by ? ` by ${game.rollCall.by}` : ""}
+            Here {here} of {ids.length}
+            {!confirmed && missing.length > 0 && first
+              ? ` · Next ${first.person.number ? `#${first.person.number} ` : ""}${first.person.name}`
+              : ""}
           </span>
-        ) : missing.length && first ? (
-          <span>
-            Missing {missing.length} · Next{" "}
-            {first.person.number ? `#${first.person.number} ` : ""}
-            {first.person.name}
-          </span>
-        ) : (
-          <span>Everyone is marked</span>
-        )}
-      </div>
+          {confirmed && (
+            <span>
+              Confirmed{game.rollCall.by ? ` by ${game.rollCall.by}` : ""}
+            </span>
+          )}
+        </div>
+      )}
       {!online ? (
         <p className="scanner-status scanner-status--warning" role="status">
           Offline{queued ? ` · ${queued} not saved` : ""}
@@ -228,9 +311,8 @@ export function RollCall({
           {!closed && !confirmed && missing.length === 0 && ids.length > 0 && (
             <Button
               variant="primary"
-              onClick={() =>
-                void send({ action: "attendance-confirm", gameId: game.id })
-              }
+              disabled={confirming}
+              onClick={() => void confirmRoll()}
             >
               Confirm roll call
             </Button>
@@ -304,55 +386,61 @@ export function RollCall({
             <>
               <fieldset className="filter-chips">
                 <legend className="sr-only">Show</legend>
-                {FILTERS.map(([value, label]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    className="chip"
-                    aria-pressed={filter === value}
-                    onClick={() => setFilter(value)}
-                  >
-                    {label}
-                    {value === "missing" && ` ${missing.length}`}
-                    {value === "here" && ` ${count("here")}`}
-                    {value === "late" && ` ${count("late")}`}
-                  </button>
-                ))}
+                <div className="segmented">
+                  {FILTERS.map(([value, label]) => (
+                    <Button
+                      key={value}
+                      variant="secondary"
+                      aria-pressed={filter === value}
+                      onClick={() => setFilter(value)}
+                    >
+                      {label}{" "}
+                      <b>
+                        {value === "missing"
+                          ? missing.length
+                          : value === "all"
+                            ? ids.length
+                            : count(value)}
+                      </b>
+                    </Button>
+                  ))}
+                </div>
               </fieldset>
-              {shown.length === 0 && (
+              {ids.length === 0 ? (
+                <Empty
+                  action={
+                    <Link className="button button--secondary" {...change}>
+                      Change game
+                    </Link>
+                  }
+                >
+                  No lineup for this game.
+                </Empty>
+              ) : shown.length === 0 && filter !== "all" ? (
                 <Empty>
                   {filter === "missing"
                     ? "Everyone is marked."
-                    : "Nobody here yet."}
+                    : `Nobody ${filter === "here" ? "here" : "late"} yet.`}
                 </Empty>
+              ) : (
+                <div className="player-panel">
+                  {shown.map((group) => (
+                    <section key={group.title} className="player-section">
+                      <h3 className="player-group">{group.title}</h3>
+                      <Rows rows={group.rows} {...rowProps} />
+                    </section>
+                  ))}
+                  {filter === "all" &&
+                    others.map((group) => (
+                      <details className="player-section" key={group.title}>
+                        <summary className="player-group">
+                          {group.title} · {group.rows.length}
+                        </summary>
+                        <Rows rows={group.rows} {...rowProps} />
+                      </details>
+                    ))}
+                </div>
               )}
-              {shown.map((group) => (
-                <Group
-                  key={group.title}
-                  group={group}
-                  marks={marks}
-                  game={game}
-                  mine={mine.current}
-                  onTap={tap}
-                  onMore={setMore}
-                />
-              ))}
-              {filter === "all" &&
-                others.map((group) => (
-                  <details className="roster-fold" key={group.title}>
-                    <summary>
-                      {group.title} · {group.rows.length}
-                    </summary>
-                    <Rows
-                      rows={group.rows}
-                      marks={marks}
-                      game={game}
-                      mine={mine.current}
-                      onTap={tap}
-                      onMore={setMore}
-                    />
-                  </details>
-                ))}
             </>
           )}
         </div>
@@ -367,7 +455,7 @@ export function RollCall({
                   statusOf(more.person.id) === status ? "primary" : "secondary"
                 }
                 onClick={() => {
-                  mark(more, status);
+                  request(more, status);
                   setMore(null);
                 }}
               >
@@ -388,7 +476,6 @@ export function RollCall({
       )}
       {find && (
         <FindPlayer
-          game={game}
           marks={marks}
           rows={[...lineup, ...others].flatMap((group) => group.rows)}
           onClose={() => setFind(false)}
@@ -417,10 +504,7 @@ export function RollCall({
                   <Button onClick={() => void resolve(conflict, false)}>
                     Keep
                   </Button>
-                  <Button
-                    variant="primary"
-                    onClick={() => void resolve(conflict, true)}
-                  >
+                  <Button onClick={() => void resolve(conflict, true)}>
                     Replace
                   </Button>
                 </div>
@@ -428,6 +512,20 @@ export function RollCall({
             ))}
           </ul>
         </Sheet>
+      )}
+      {anyway && (
+        <ConfirmDialog
+          title="Here anyway?"
+          confirm="Mark Here"
+          onClose={() => setAnyway(null)}
+          onConfirm={() => {
+            const row = anyway;
+            setAnyway(null);
+            mark(row, "here");
+          }}
+        >
+          <p>{anyway.person.name} answered Out.</p>
+        </ConfirmDialog>
       )}
       {confirm === "all" && (
         <ConfirmDialog
@@ -468,7 +566,12 @@ export function RollCall({
         >
           <p>
             {missing
-              .map((id) => people.get(id)?.name)
+              .map((id) => {
+                const name = people.get(id)?.name;
+                return name && runningLate.has(id)
+                  ? `${name} (running late)`
+                  : name;
+              })
               .filter(Boolean)
               .join(", ")}
           </p>
@@ -482,69 +585,98 @@ type RowProps = {
   marks: ReturnType<typeof effectiveMarks>;
   game: Game;
   mine: Set<string>;
+  online: boolean;
+  held: Set<string>;
+  conflicted: Set<string>;
+  viewer: string | null;
   onTap: (row: RollRow) => void;
   onMore: (row: RollRow) => void;
 };
-
-function Group({ group, ...props }: RowProps & { group: RollGroup }) {
-  return (
-    <section className="roster-group">
-      <h3>{group.title}</h3>
-      <Rows rows={group.rows} {...props} />
-    </section>
-  );
-}
 
 function Rows({
   rows,
   marks,
   game,
   mine,
+  online,
+  held,
+  conflicted,
+  viewer,
   onTap,
   onMore,
 }: RowProps & { rows: RollRow[] }) {
   return (
     <ul className="player-rows">
       {rows.map((row) => {
-        const state = marks.get(row.person.id);
+        const { person } = row;
+        const state = marks.get(person.id);
         const status = state?.status ?? null;
-        const saved = game.attendance.find((a) => a.personId === row.person.id);
+        const saved = game.attendance.find((a) => a.personId === person.id);
+        const exception = conflicted.has(person.id)
+          ? "Not applied"
+          : held.has(person.id)
+            ? "Not saved"
+            : null;
         const badge = status && status !== "here" ? BADGE[status] : undefined;
+        const waiting = state?.queued && !exception;
         const note =
           row.runningLateAt && !status
             ? `Running late · ${clock(row.runningLateAt, game.timeZone)}`
-            : state?.queued
-              ? undefined
-              : saved?.by && status && !mine.has(row.person.id)
+            : waiting
+              ? online
+                ? "Saving"
+                : "Saves when online"
+              : saved?.by &&
+                  status &&
+                  !mine.has(person.id) &&
+                  saved.by !== viewer
                 ? `Marked by ${saved.by}`
                 : undefined;
+        const Icon = status
+          ? MARK_ICON[status]
+          : row.runningLateAt
+            ? Timer
+            : CircleDashed;
+        const noteId = `note-${person.id}`;
         return (
           <li
-            key={row.person.id}
-            className={`player-row player-row--${status ?? (row.runningLateAt ? "running" : "none")}${state?.queued ? " is-queued" : ""}`}
+            key={person.id}
+            className={`player-row player-row--${status ?? (row.runningLateAt ? "running" : "none")}${waiting ? " is-queued" : ""}${exception ? " is-exception" : ""}`}
           >
             <button
               type="button"
               className="player-row-label"
+              aria-label={`Mark ${person.name} ${row.runningLateAt && !status ? "late" : "here"}`}
+              aria-describedby={noteId}
               aria-pressed={Boolean(status)}
               onClick={() => onTap(row)}
             >
-              <span className="roll-mark" aria-hidden />
-              {row.person.number && <JerseyNumber number={row.person.number} />}
+              {person.number && <JerseyNumber number={person.number} />}
               <span className="player-name">
-                <strong>{row.person.name}</strong>
+                <strong>{person.name}</strong>
                 {(row.position || note) && (
                   <small>
                     {[row.position, note].filter(Boolean).join(" · ")}
                   </small>
                 )}
               </span>
-              {status === "here" && <span className="sr-only">Here</span>}
-              {badge && <Badge tone={badge[1]}>{badge[0]}</Badge>}
+              <span className="sr-only" id={noteId}>
+                {[markWord(status), exception, waiting ? "not saved yet" : null]
+                  .filter(Boolean)
+                  .join(", ")}
+              </span>
+              {exception ? (
+                <Badge tone="warning">{exception}</Badge>
+              ) : (
+                badge && <Badge tone={badge[1]}>{badge[0]}</Badge>
+              )}
+              <span className="roll-mark" aria-hidden>
+                <Icon size={20} />
+              </span>
             </button>
             <IconButton
               variant="quiet"
-              label={`More for ${row.person.name}`}
+              label={`More for ${person.name}`}
               onClick={() => onMore(row)}
             >
               <Ellipsis size={18} aria-hidden />
@@ -559,13 +691,11 @@ function Rows({
 function FindPlayer({
   rows,
   marks,
-  game,
   onClose,
   onPick,
 }: {
   rows: RollRow[];
   marks: ReturnType<typeof effectiveMarks>;
-  game: Game;
   onClose: () => void;
   onPick: (row: RollRow) => void;
 }) {
@@ -593,30 +723,38 @@ function FindPlayer({
       {found.length === 0 ? (
         <Empty>No players match.</Empty>
       ) : (
-        <ul className="player-rows">
-          {found.map((row) => (
-            <li className="player-row" key={row.person.id}>
-              <button
-                type="button"
-                className="player-row-label"
-                onClick={() => onPick(row)}
-              >
-                {row.person.number && (
-                  <JerseyNumber number={row.person.number} />
-                )}
-                <span className="player-name">
-                  <strong>{row.person.name}</strong>
-                  <small>
-                    {markWord(marks.get(row.person.id)?.status ?? null).replace(
-                      "not marked",
-                      game.team?.name ?? "",
+        <div className="player-panel">
+          <ul className="player-rows">
+            {found.map((row) => (
+              <li className="player-row" key={row.person.id}>
+                <button
+                  type="button"
+                  className="player-row-label"
+                  onClick={() => onPick(row)}
+                >
+                  {row.person.number && (
+                    <JerseyNumber number={row.person.number} />
+                  )}
+                  <span className="player-name">
+                    <strong>{row.person.name}</strong>
+                    {(row.position || marks.get(row.person.id)?.status) && (
+                      <small>
+                        {[
+                          row.position,
+                          marks.get(row.person.id)?.status
+                            ? markWord(marks.get(row.person.id)?.status ?? null)
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </small>
                     )}
-                  </small>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </Sheet>
   );
