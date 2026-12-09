@@ -152,12 +152,12 @@ import {
   type Who,
 } from "./team/games";
 import type { FeedResponse } from "./team/league/provider";
-import { applyRuleAction, isRuleAction } from "./team/rules/actions";
-import { rulesView } from "./team/rules/api";
-import { seedRules } from "./team/rules/store";
 import { teamPage, writeRank } from "./team/page";
 import { personOf, readRanking, saveRanking } from "./team/positions";
 import { effectiveRank } from "./team/ranks";
+import { applyRuleAction, isRuleAction } from "./team/rules/actions";
+import { rulesView } from "./team/rules/api";
+import { seedRules } from "./team/rules/store";
 import { DEFAULT_TEAM_SETTINGS, teamTransition } from "./team/settings";
 import {
   acceptSuggestions,
@@ -1911,6 +1911,18 @@ export class Workshop extends DurableObject<Env> {
       avatar: member.user.avatar,
       permissions: member.permissions ?? "0",
     };
+    // Typing in an option: answered at once from stored state, with no pool sync, ledger or profile write.
+    if (interaction.type === 4) {
+      const owner = this.moduleFor(interaction);
+      return owner
+        ? owner.route(
+            { storage: this.ctx.storage },
+            interaction,
+            actor,
+            computeAccess(actor, this.settings()),
+          )
+        : { type: 8, data: { choices: [] } };
+    }
     // The pool is another object, so nothing waits for it before acknowledging;
     // routing uses the local equipment state and the alarm retries a failed sync.
     this.syncEquipment(interaction.guild_id).catch(async (error) => {

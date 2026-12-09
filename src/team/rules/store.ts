@@ -45,11 +45,13 @@ export type RuleEntry = {
 /** An entry as a reader sees it. */
 export type RuleView = RuleEntry & {
   group: "league" | "usah";
+  /** The league's provider id, null for USA Hockey. */
+  provider: string | null;
   /** Title or text differs from the shipped one. */
   edited: boolean;
   /** The PDF link: the set's file opened at the page. */
   url: string;
-  /** The key of the USA Hockey rule a league entry replaces. */
+  /** The USA Hockey rule a league entry replaces: its key, or its section ("401(b)"). */
   replaces: string | null;
 };
 
@@ -195,12 +197,16 @@ export function boundSets(sql: Sql, season?: string | null): Bound {
   return { league: latest ?? null, usah };
 }
 
+/** A USA Hockey citation's section, "401(b)" of "401(b), p.83". */
+const section = (citation: string) => citation.split(",")[0] ?? "";
+
 const topicOrder = (topic: string) => RULE_TOPICS.indexOf(topic as never);
 
 function view(set: RuleSet, group: "league" | "usah", e: RuleEntry): RuleView {
   return {
     ...e,
     group,
+    provider: set.provider,
     edited:
       e.seed_title !== null &&
       e.seed_body !== null &&
@@ -233,7 +239,9 @@ export function listRules(sql: Sql, sets: Bound): RuleView[] {
   );
   const usah = sets.usah
     ? entriesOf(sql, sets.usah.id)
-        .filter((e) => !replaced.has(e.key))
+        .filter(
+          (e) => !replaced.has(e.key) && !replaced.has(section(e.citation)),
+        )
         .sort(
           (a, b) =>
             topicOrder(a.topic) - topicOrder(b.topic) || a.sort - b.sort,

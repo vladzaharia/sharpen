@@ -221,6 +221,23 @@ describe("precedence and listing", () => {
     });
   });
 
+  it("matches an override by a USA Hockey section as well as by key, and ships the real file links", async () => {
+    await seeded((sql) => {
+      expect(KHL_2026_09_15.sourceUrl).toBe(
+        "https://krakenhockeyleague.com/uploads/9941/files/KrakenLeagueGuidelinesandRules_v5.7.2026.pdf",
+      );
+      expect(USAH_2025_29.sourceUrl).toBe(
+        "https://cdn3.sportngin.com/attachments/document/4f1a-3442850/2025-29_USAH_Playing_Rules___Casebook.pdf",
+      );
+      sql.exec(
+        "UPDATE rule_entries SET overrides = '404(b)' WHERE key = 'three-penalty-ejection'",
+      );
+      const keys = listRules(sql, boundSets(sql)).map((e) => e.key);
+      expect(keys).not.toContain("game-misconduct");
+      expect(keys).toContain("match");
+    });
+  });
+
   it("hides a USA Hockey entry a league entry replaces and prefers the league's", async () => {
     await seeded((sql) => {
       expect(ruleFor(sql, boundSets(sql), "game-misconduct")?.group).toBe(

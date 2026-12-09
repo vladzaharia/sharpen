@@ -89,4 +89,12 @@ export const commands = [
         .setDescription("Allow every member to create sessions"),
     ),
   base("team", "Your team and next game"),
+  base("rules", "Look up a league or USA Hockey rule").addStringOption((o) =>
+    o
+      .setName("search")
+      .setDescription("Rule or word")
+      .setRequired(true)
+      .setAutocomplete(true)
+      .setMaxLength(100),
+  ),
 ].map((command) => command.toJSON());

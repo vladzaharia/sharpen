@@ -14,6 +14,7 @@ import {
   meRanks,
   meRanksSubmit,
 } from "./positions-discord";
+import { rulesAutocomplete, rulesCommand, rulesMore } from "./rules/discord";
 import { DEFAULT_TEAM_SETTINGS, type TeamState } from "./settings";
 
 /**
@@ -43,6 +44,10 @@ export type TeamContext = {
 export type TeamHandler = (context: TeamContext) => object;
 /** Server scope handlers; T38c registers `offer`, the game, alert and rules packages theirs. */
 export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
+  rules: (context) => {
+    if (context.target.action !== "more") throw unknownControl();
+    return rulesMore(context);
+  },
   me: (context) => {
     const handler = ME_HANDLERS[context.target.action ?? ""];
     if (!handler) throw unknownControl();
@@ -82,6 +87,7 @@ export const unknownControl = () =>
   );
 
 export const teamOwns = (i: Interaction) =>
+  ((i.type === 2 || i.type === 4) && i.data?.name === "rules") ||
   (i.type === 2 && i.data?.name === "team") ||
   ((i.type === 3 || i.type === 5) &&
     (i.data?.custom_id ?? "").startsWith("tm:"));
@@ -155,8 +161,22 @@ export function routeTeam(
 ): object {
   const dm = !i.guild_id;
   const refuse = (title: string) => privateReply(title, profileRow(dm));
-  if (teamBroken(core)) return refuse(TEAMS_UNAVAILABLE);
   const state = teamState(core);
+  // Typing in /rules: no choices rather than an error while Teams is off or unavailable.
+  if (i.type === 4) {
+    try {
+      if (teamBroken(core) || state === "off")
+        return { type: 8, data: { choices: [] } };
+      return rulesAutocomplete(core, i);
+    } catch {
+      return { type: 8, data: { choices: [] } };
+    }
+  }
+  if (teamBroken(core)) return refuse(TEAMS_UNAVAILABLE);
+  if (i.type === 2 && i.data?.name === "rules") {
+    if (state === "off") return refuse(TEAMS_OFF);
+    return rulesCommand(core, i);
+  }
   if (i.type === 2) {
     if (state !== "on") return refuse(TEAMS_OFF);
     return teamCommand(core, actor);

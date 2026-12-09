@@ -8,7 +8,8 @@ export const USAH_2025_29: SeedSet = {
   leagueRef: null,
   title: "USA Hockey rules",
   revisionLabel: "2025-29",
-  sourceUrl: "https://www.usahockey.com/officials",
+  sourceUrl:
+    "https://cdn3.sportngin.com/attachments/document/4f1a-3442850/2025-29_USAH_Playing_Rules___Casebook.pdf",
   sourceSha256:
     "09b96e5b3de801b532cac3df79707dc4c726f7d93b8fabca97b4b33d771d1c90",
   pageOffset: 34,
