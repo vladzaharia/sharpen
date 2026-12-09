@@ -1,18 +1,43 @@
 import { Temporal } from "@js-temporal/polyfill";
 
-/** Local wall clock to epoch seconds; null when the time does not exist or happens twice. */
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const TIME = /^\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
+
+/** Local wall clock to epoch seconds. Throws on a malformed date or time; null only when the time does not exist or happens twice. */
 export function zonedEpoch(
   date: string,
   time: string,
   timeZone: string,
 ): number | null {
+  if (!DATE.test(date) || !TIME.test(time))
+    throw new Error(`malformed local time: ${date} ${time}`);
+  const local = Temporal.PlainDateTime.from(`${date}T${time}`);
+  local.toZonedDateTime(timeZone);
   try {
-    const zoned = Temporal.PlainDateTime.from(
-      `${date}T${time}`,
-    ).toZonedDateTime(timeZone, { disambiguation: "reject" });
+    const zoned = local.toZonedDateTime(timeZone, { disambiguation: "reject" });
     return Math.floor(zoned.epochMilliseconds / 1000);
   } catch {
     return null;
+  }
+}
+
+/** Splits a local date-time string (no offset) into date and time; throws when it is not a string with both. */
+export function splitLocal(value: unknown): [string, string] {
+  const [date, time] =
+    typeof value === "string" ? value.split("T") : [undefined, undefined];
+  if (!date || !time) throw new Error(`malformed local date-time: ${value}`);
+  return [date, time];
+}
+
+/** Throws when two sessions of one rink share a ref. */
+export function assertUniqueRefs(
+  sessions: { rinkId: string; ref: string }[],
+): void {
+  const seen = new Set<string>();
+  for (const { rinkId, ref } of sessions) {
+    const key = `${rinkId}:${ref}`;
+    if (seen.has(key)) throw new Error(`duplicate ref ${key}`);
+    seen.add(key);
   }
 }
 

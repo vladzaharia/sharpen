@@ -1,5 +1,5 @@
 import { excludedTitle } from "../exclude";
-import { logRejected, zonedEpoch } from "../time";
+import { assertUniqueRefs, logRejected, splitLocal, zonedEpoch } from "../time";
 import type { Adapter, Rink, Session, SourceRequest } from "../types";
 
 type Source = Extract<Rink["source"], { adapter: "daysmart" }>;
@@ -66,6 +66,8 @@ export const daysmart: Adapter = {
     const doc = JSON.parse(body) as Doc;
     if (!doc || !Array.isArray(doc.data))
       throw new Error("daysmart: no data array");
+    if (!Array.isArray(doc.included) && doc.data.length > 0)
+      throw new Error("daysmart: no included array");
     const teams = new Map<string, string>();
     const resources = new Map<string, Resource>();
     for (const item of doc.included ?? []) {
@@ -83,23 +85,33 @@ export const daysmart: Adapter = {
       const a = event.attributes;
       if (a.parent_event_id != null || a.publish === false) continue;
       const resource = resources.get(String(a.resource_id));
-      if (!resource || /^LR\d+/.test(resource.name)) continue;
-      const title = teams.get(String(a.hteam_id)) ?? "";
+      if (!resource)
+        throw new Error(`daysmart: unknown resource ${a.resource_id}`);
+      if (/^LR\d+/.test(resource.name)) continue;
+      const title = teams.get(String(a.hteam_id));
+      if (title === undefined)
+        throw new Error(`daysmart: unknown team ${a.hteam_id}`);
       if (excludedTitle(title)) continue;
-      const rink = candidates.find((r) => {
-        const facility = sourceOf(r)?.facilityId;
-        return facility === undefined || facility === resource.facilityId;
+      const [startDate, startTime] = splitLocal(a.start);
+      const [endDate, endTime] = splitLocal(a.end);
+      // A rink serves the event when its event type matches; an exact facility wins,
+      // and a rink without a facility serves the rest only when all eligible rinks share one company.
+      const eligible = candidates.filter((r) => {
+        const type = sourceOf(r)?.eventTypeId;
+        return type === undefined || type === String(a.event_type_id);
       });
+      const rink =
+        eligible.find((r) => {
+          const facility = sourceOf(r)?.facilityId;
+          return facility !== undefined && facility === resource.facilityId;
+        }) ??
+        (new Set(eligible.map((r) => sourceOf(r)?.company)).size === 1
+          ? eligible.find((r) => sourceOf(r)?.facilityId === undefined)
+          : undefined);
       if (!rink) continue;
-      const [startDate, startTime] = String(a.start).split("T");
-      const [endDate, endTime] = String(a.end).split("T");
-      const startsAt =
-        startDate && startTime
-          ? zonedEpoch(startDate, startTime, pack.timeZone)
-          : null;
-      const endsAt =
-        endDate && endTime ? zonedEpoch(endDate, endTime, pack.timeZone) : null;
-      if (startsAt === null || endsAt === null) {
+      const startsAt = zonedEpoch(startDate, startTime, pack.timeZone);
+      const endsAt = zonedEpoch(endDate, endTime, pack.timeZone);
+      if (startsAt === null || endsAt === null || endsAt <= startsAt) {
         logRejected(rink.id, event.id);
         continue;
       }
@@ -111,18 +123,21 @@ export const daysmart: Adapter = {
         surface: rink.surfaces?.[resource.name] ?? resource.name,
       });
     }
+    assertUniqueRefs(sessions);
     return sessions;
   },
 
   next(request, body) {
     const page = (
-      JSON.parse(body) as { meta?: { page?: Record<string, number> } }
+      JSON.parse(body) as { meta?: { page?: Record<string, unknown> } }
     ).meta?.page;
     const current = Number(
       new URL(request.url).searchParams.get("page[number]") ?? 1,
     );
-    const last = page?.["last-page"];
-    if (typeof last !== "number" || current >= last) return null;
+    const last = Number(page?.["last-page"]);
+    if (page?.["last-page"] == null || !Number.isFinite(last))
+      throw new Error("daysmart: no last-page");
+    if (current >= last) return null;
     return { ...request, url: withPage(request.url, current + 1) };
   },
 };
