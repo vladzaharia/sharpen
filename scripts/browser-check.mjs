@@ -266,6 +266,10 @@ try {
       .locator('[name="priorityRoleId"]')
       .selectOption(fixture.roles[0].id);
     await form.locator('[name="publicAt"]').fill("2030-02-01T09:00");
+    await form.locator('[name="publicAt"]').blur();
+    await form.evaluate((dialog) => {
+      dialog.scrollTop = 0;
+    });
     await screenshot("schedule");
     await form
       .getByRole("button", { name: "Schedule sessions", exact: true })
