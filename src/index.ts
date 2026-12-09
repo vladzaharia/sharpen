@@ -47,6 +47,7 @@ import { IMAGE_EXTENSION } from "./team/league/images";
 import { DEFAULT_RETURN, dashboardPage, signInPage } from "./web-routes";
 
 export { EquipmentPool } from "./equipment";
+export { RinkFeed } from "./stick-puck/feed";
 export { LeagueFeed } from "./team/league/feed";
 
 import { errorControls } from "./workshop";
