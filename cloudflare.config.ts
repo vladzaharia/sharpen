@@ -10,6 +10,7 @@ export default defineConfig({
     exports: {
       Workshop: exports.durableObject({ storage: "sqlite" }),
       EquipmentPool: exports.durableObject({ storage: "sqlite" }),
+      LeagueFeed: exports.durableObject({ storage: "sqlite" }),
     },
     env: {
       ASSETS: bindings.assets(),
@@ -21,6 +22,10 @@ export default defineConfig({
         worker: "sharpen",
         exportName: "EquipmentPool",
       }),
+      LEAGUE_FEEDS: bindings.durableObject({
+        worker: "sharpen",
+        exportName: "LeagueFeed",
+      }),
       DISCORD_APPLICATION_ID: bindings.secret(),
       DISCORD_PUBLIC_KEY: bindings.secret(),
       DISCORD_BOT_TOKEN: bindings.secret(),
@@ -28,6 +33,9 @@ export default defineConfig({
       DISCORD_GUILD_ID: bindings.text<string>(""),
       ORGANIZER_ROLE_ID: bindings.text<string>(""),
       TIMEZONE: bindings.text<string>("America/Los_Angeles"),
+      LEAGUE_FETCH: bindings.text<string>("full"),
+      LEAGUE_DAILY_BUDGET: bindings.text<string>("150"),
+      LEAGUE_GLOBAL_BUDGET: bindings.text<string>("2000"),
     },
     observability: {
       enabled: true,

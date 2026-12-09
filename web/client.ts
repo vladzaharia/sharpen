@@ -57,12 +57,21 @@ export type Directory = Omit<Rpc<"profileDirectory">, "sync"> & {
   } | null;
   hollows: Hollow[];
 };
+export type ChannelChoice = {
+  id: string;
+  name: string;
+  state: "ok" | "public" | "no-access";
+  viewRoleIds: string[];
+};
 export type Teams = {
   teams: Team[];
-  roles: Choice[];
+  roles: (Choice & { color: string | null })[];
+  guildRoleIds: string[];
+  /** Null when Discord could not be read. */
+  channels: ChannelChoice[] | null;
   emojis: Choice[];
   csrf: string;
-};
+} & Rpc<"teamLinks">;
 export type LabelInventory = Rpc<"labelInventory"> & {
   csrf: string;
   timeZone?: string;

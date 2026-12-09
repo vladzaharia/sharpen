@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>SharpenBot · Sharpen</title><link rel="icon" type="image/svg+xml" href="/icon.svg"><link rel="stylesheet" href="/access.css"></head>
+<body><main class="policy"><a class="brand" href="/"><img class="brand-icon" src="/icon.svg" alt="" width="32" height="32">Sharpen</a>
+<h1>SharpenBot</h1>
+<p>SharpenBot reads public schedule and game pages of the Kraken Hockey League website for the teams that use Sharpen.</p>
+<h2>User agent</h2>
+<p><code>{{agent}}</code></p>
+<h2>How it fetches</h2>
+<ul>
+<li>One request at a time for every server together, at least {{gap}} seconds apart, or the robots.txt Crawl-delay when that is longer.</li>
+<li>robots.txt is read before the first request and again every day, and obeyed.</li>
+<li>Requests are conditional, and one copy of a page serves every server.</li>
+<li>429 and 503 pause it for the Retry-After time, or 15 minutes without one. Other errors pause it for 1 minute, doubling up to 1 hour. A 403 pauses it for a day.</li>
+</ul>
+<h2>What it fetches</h2>
+<div class="table-scroll"><table>
+<thead><tr><th scope="col">Page</th><th scope="col">When</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>/robots.txt</code></th><td data-label="When">Daily</td></tr>
+<tr><th scope="row"><code>/hlm/schedule_export.asp</code></th><td data-label="When">Daily at 6:00 AM, 6 hours before a game and after it ends</td></tr>
+<tr><th scope="row"><code>/hlm/ticker_api.php</code></th><td data-label="When">After a game ends</td></tr>
+<tr><th scope="row"><code>/hockey/images/teamlogos100/</code></th><td data-label="When">When a new logo appears, then weekly</td></tr>
+<tr><th scope="row"><code>/team/{id}/roster</code></th><td data-label="When">When a team is linked, then weekly</td></tr>
+<tr><th scope="row"><code>/game/{id}/preview</code></th><td data-label="When">Once per game, when a team is unknown</td></tr>
+<tr><th scope="row"><code>/game/{id}/summary</code>, <code>/scoresheet-complete/{id}</code>, <code>/game/{id}/team-stats</code></th><td data-label="When">When a game is final, then 12 and 48 hours later</td></tr>
+<tr><th scope="row"><code>/suspensions/</code></th><td data-label="When">Daily at 6:00 AM, at most once an hour</td></tr>
+<tr><th scope="row"><code>/player/{id}/home/</code></th><td data-label="When">When a captain checks a substitute</td></tr>
+<tr><th scope="row">Rulebook, <code>/player-restricted-list</code></th><td data-label="When">Weekly</td></tr>
+</tbody>
+</table></div>
+<h2>What it never fetches</h2>
+<p>Any other <code>/hlm/</code> page, <code>/sites/print/</code>, <code>/scoresheet/{id}</code>, <code>/suspension-details/</code>, standings, leaders and the scoreboard.</p>
+<h2>Daily limits</h2>
+<ul>
+<li>{{daily}} requests for each server</li>
+<li>{{global}} requests for all servers together</li>
+</ul>
+<p>Days start at midnight Pacific time.</p>
+<h2>To stop it</h2>
+<p>Add this to robots.txt. SharpenBot reads it within a day.</p>
+<pre><code>User-agent: SharpenBot
+Disallow: /</code></pre>
+<footer class="legal-links"><a href="/">Sharpen</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a></footer>
+</main></body></html>

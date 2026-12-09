@@ -1,5 +1,6 @@
 import { InputError } from "./errors";
 import { isSnowflake } from "./protocol";
+import { DEFAULT_TEAM_SETTINGS, validateTeamSettings } from "./team/settings";
 
 import { DEFAULT_TIMEZONE, timeZoneName } from "./zones";
 
@@ -20,6 +21,7 @@ export const DEFAULT_SETTINGS = {
   cancellationCloseMinutes: 0,
   cyclesPerBlade: 4,
   lowRingPercent: 20,
+  team: DEFAULT_TEAM_SETTINGS,
 };
 export type Settings = typeof DEFAULT_SETTINGS;
 export type Actor = {
@@ -141,5 +143,9 @@ export function validateSettings(
       throw new InputError(`${name}: choose ${min}–${max}.`);
     settings[key] = value;
   }
+  settings.team = validateTeamSettings(
+    (input as Record<string, unknown>).team,
+    previous?.team,
+  );
   return settings;
 }

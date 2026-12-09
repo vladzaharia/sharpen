@@ -1,5 +1,4 @@
 import { WALK_IN } from "./copy";
-import { clear, confirm } from "./core/links";
 import { HOLLOW_CATALOG } from "./hollows";
 import { InputError } from "./model";
 import { avatarHash, isSnowflake } from "./protocol";
@@ -223,16 +222,11 @@ export class Profiles {
       .toArray()
       .map((team) => ({ ...team, role_ids: roles.get(team.id) ?? [] }));
   }
-  saveTeam(input: Record<string, unknown>, actorId = "system") {
+  saveTeam(input: Record<string, unknown>) {
     const name = text(input.name, 80);
     if (!name) throw new InputError("Enter a team name.");
     const id = input.id ? String(input.id) : crypto.randomUUID();
     if (!validUuid(id)) throw new InputError("Choose a valid team.");
-    // An empty or missing roleId leaves the roles alone; an explicit null clears them.
-    const setsRole = input.roleId === null || !!input.roleId;
-    const role = input.roleId || null;
-    if (role !== null && !isSnowflake(role))
-      throw new InputError("Choose a Discord role.");
     const logo = input.logoEmojiId || null;
     const logoName = logo ? text(input.logoEmojiName || "team", 32) : null;
     if (logo && (!isSnowflake(logo) || !/^\w{2,32}$/.test(logoName ?? "")))
@@ -241,11 +235,10 @@ export class Profiles {
       this.teams().some(
         (t) =>
           t.id !== id &&
-          (t.name.toLocaleLowerCase() === name.toLocaleLowerCase() ||
-            (role && t.role_ids.includes(String(role)))),
+          t.name.toLocaleLowerCase() === name.toLocaleLowerCase(),
       )
     )
-      throw new InputError("That team name or role is already assigned.");
+      throw new InputError("That team name is already assigned.");
     const color =
       input.labelColor ??
       this.teams().find((t) => t.id === id)?.label_color ??
@@ -260,14 +253,6 @@ export class Profiles {
       logoName,
       color,
     );
-    // The pickers show a team's first role: saving it unchanged keeps every role.
-    if (
-      setsRole &&
-      !(role && this.teams().find((t) => t.id === id)?.role_ids[0] === role)
-    ) {
-      clear(this.sql, "team-role", id, actorId);
-      if (role) confirm(this.sql, "team-role", id, String(role), actorId);
-    }
     return id;
   }
   deleteTeam(id: string) {

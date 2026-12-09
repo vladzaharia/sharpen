@@ -298,6 +298,7 @@ try {
     await screenshot("requests");
     await navigation("Settings");
     await page.locator('[name="slotMinutes"]').waitFor();
+    await page.getByRole("button", { name: "Set up", exact: true }).waitFor();
     await screenshot("settings", true);
     await page.locator('[name="slotMinutes"]').fill("6");
     const zoneField = page.getByLabel("Time zone", { exact: true });

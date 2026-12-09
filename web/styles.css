@@ -1070,6 +1070,12 @@
     margin: 0;
     font-weight: var(--weight-regular);
   }
+  @media (max-width: 850px) {
+    /* Below the app bar, so a receipt never hides the server name or Menu. */
+    .toast-viewport {
+      inset-block-start: calc(max(0.5rem, env(safe-area-inset-top)) + 3.5rem);
+    }
+  }
   @media (min-width: 851px) {
     .toast-viewport {
       inset-block-start: 1rem;
@@ -1902,7 +1908,8 @@
   .settings-form {
     display: contents;
   }
-  .panel-grid > .panel--wide {
+  .panel-grid > .panel--wide,
+  .panel-grid > .panel-grid-row {
     grid-column: 1 / -1;
   }
   @media (max-width: 1030px) {
@@ -1984,6 +1991,27 @@
     max-width: 55rem;
     margin: 0 auto;
     padding: 1rem;
+  }
+  .policy :is(ul, pre, .table-scroll) {
+    margin-block: 0.7rem;
+  }
+  .policy ul {
+    padding-inline-start: 1.25rem;
+  }
+  .policy li + li {
+    margin-block-start: 0.35rem;
+  }
+  .policy code {
+    font:
+      var(--text-sm) ui-monospace,
+      monospace;
+    overflow-wrap: anywhere;
+  }
+  .policy pre {
+    padding: 0.75rem;
+    background: var(--raised);
+    border-radius: var(--radius-control);
+    overflow-x: auto;
   }
   .policy :is(h1, h2, p),
   .emoji-page .section-heading,
@@ -2397,6 +2425,9 @@
     margin-inline: auto;
     padding-inline: 1rem;
   }
+  .policy .legal-links {
+    padding-inline: 0;
+  }
 }
 
 /* profile: shell, access cards, launch, profile view */
@@ -2542,11 +2573,7 @@
     }
   }
   @media (max-width: 600px) {
-    .heading-action {
-      inline-size: var(--control-height);
-      padding-inline: 0;
-    }
-    .heading-action > span {
+    .heading-action > svg {
       display: none;
     }
     .page-heading > h1 {
@@ -2706,5 +2733,208 @@
   }
   .reservation-rows .reservation-row {
     min-block-size: 3.25rem;
+  }
+}
+
+/* teams: link cells, link dialog option lists */
+@layer features {
+  .link-cell {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    min-inline-size: 0;
+  }
+  .link-value {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem 0.5rem;
+    min-block-size: var(--control-height);
+    min-inline-size: 0;
+    padding: 0.25rem 0.45rem;
+    margin-inline-start: -0.45rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .link-value:hover {
+    background: var(--raised);
+  }
+  .link-value > .team-logo,
+  .link-value > .logo-placeholder {
+    inline-size: 2rem;
+    block-size: 2rem;
+  }
+  .link-empty {
+    color: var(--muted);
+  }
+  .link-chip {
+    display: inline-flex;
+    align-items: center;
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+  }
+  .link-chip--suggested {
+    padding: 0.1rem 0.45rem;
+    border: 1px dashed var(--line-strong);
+    border-radius: calc(var(--radius-control) - 0.15rem);
+    background: transparent;
+    color: var(--muted);
+    min-block-size: 0;
+    margin-inline-start: 0;
+  }
+  .link-chip--deleted {
+    color: var(--muted);
+  }
+  .link-suggestion {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+  }
+  .record-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-sm);
+  }
+  .note {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .problem-cell {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .table-scroll td .link-value,
+  .table-scroll td .link-empty {
+    flex: 0 1 auto;
+  }
+  .table-scroll--wide tbody th {
+    min-inline-size: 11rem;
+  }
+  .table-scroll--wide tbody th .link-value {
+    font-weight: var(--weight-strong);
+  }
+  @container table (max-width: 36rem) {
+    .table-scroll td :is(.link-cell, .link-suggestion),
+    .table-scroll td .link-value {
+      justify-content: flex-end;
+    }
+    .table-scroll td .link-value {
+      margin-inline: 0;
+    }
+  }
+  /* Wide tables stack below 52rem instead of scrolling sideways. */
+  @container table (max-width: 52rem) {
+    .table-scroll--wide table,
+    .table-scroll--wide tbody,
+    .table-scroll--wide tr,
+    .table-scroll--wide :is(th, td) {
+      display: block;
+    }
+    .table-scroll--wide thead {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .table-scroll--wide tr {
+      padding-block: 0.5rem;
+    }
+    .table-scroll--wide tbody th {
+      padding: 0.25rem 0;
+      font-size: var(--text-md);
+    }
+    .table-scroll--wide td {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: var(--space);
+      padding: 0.25rem 0;
+      text-align: end;
+    }
+    .table-scroll--wide td:empty {
+      display: none;
+    }
+    .table-scroll--wide td::before {
+      content: attr(data-label);
+      color: var(--muted);
+      font-size: var(--text-sm);
+      text-align: start;
+      white-space: nowrap;
+    }
+    .table-scroll--wide td :is(.link-cell, .link-suggestion),
+    .table-scroll--wide td .link-value,
+    .table-scroll--wide td .problem-cell {
+      justify-content: flex-end;
+    }
+    .table-scroll--wide td .link-value {
+      margin-inline: 0;
+    }
+  }
+
+  .option-list {
+    display: grid;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    background: var(--input);
+    overflow: hidden;
+  }
+  .option-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.65rem;
+    min-block-size: calc(var(--control-height) + 0.25rem);
+    padding: 0.35rem 0.75rem;
+    border-block-end: 1px solid var(--line);
+    cursor: pointer;
+  }
+  .option-row:last-child {
+    border-block-end: 0;
+  }
+  .option-row:has(:checked) {
+    background: var(--raised);
+    box-shadow: inset 2px 0 var(--accent);
+  }
+  .option-row:has(:disabled) {
+    cursor: not-allowed;
+  }
+  .option-row:has(:disabled) > :not(input) {
+    opacity: 0.45;
+  }
+  .option-row > .option-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex: 1 1 8rem;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .option-row > .note {
+    flex: 1 1 100%;
+    padding-inline-start: 1.65rem;
+    min-inline-size: 0;
+  }
+  .role-dot {
+    inline-size: 0.7rem;
+    block-size: 0.7rem;
+    border-radius: 50%;
+    flex: none;
+    background: var(--line-strong);
+  }
+  .button--quiet.is-danger {
+    color: var(--danger);
   }
 }

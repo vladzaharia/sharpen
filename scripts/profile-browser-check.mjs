@@ -35,6 +35,14 @@ const team = {
   logo_emoji_name: "team_ice_owls",
   label_color: "#E6D3C3",
 };
+const team2 = {
+  id: "6d5644bf-723a-4b67-8f9a-35ab66ebd27d",
+  name: "Fog Hawks",
+  role_ids: [],
+  logo_emoji_id: null,
+  logo_emoji_name: null,
+  label_color: "#C3D3E6",
+};
 const labels = [
   {
     id: "b3fb3570-735e-40dc-8fac-ac79a9e3ca13",
@@ -166,7 +174,7 @@ const errors = [];
 try {
   for (const [device, width, height] of [
     ["phone", 390, 844],
-    ["tablet", 768, 1024],
+    ["tablet", 820, 1180],
     ["desktop", 1440, 1000],
   ]) {
     const page = await browser.newPage({
@@ -372,9 +380,77 @@ try {
         return route.fulfill({
           json: {
             ...common,
-            teams: [team],
-            roles: [{ id: team.role_ids[0], name: team.name }],
+            teams: [team, team2],
+            roles: [
+              { id: team.role_ids[0], name: team.name, color: "#7AA7D9" },
+              { id: "100000000000000501", name: "Fog Hawks", color: null },
+              { id: "100000000000000502", name: "Captain", color: null },
+            ],
+            guildRoleIds: [
+              team.role_ids[0],
+              "100000000000000501",
+              "100000000000000502",
+            ],
+            channels: [
+              {
+                id: "100000000000000601",
+                name: "ice-owls",
+                state: "ok",
+                viewRoleIds: [team.role_ids[0]],
+              },
+              {
+                id: "100000000000000602",
+                name: "general",
+                state: "public",
+                viewRoleIds: [],
+              },
+              {
+                id: "100000000000000603",
+                name: "fog-hawks",
+                state: "no-access",
+                viewRoleIds: [],
+              },
+            ],
             emojis: [{ id: team.logo_emoji_id, name: team.logo_emoji_name }],
+            manager: true,
+            rankRoleIds: ["100000000000000502"],
+            links: [
+              {
+                id: team.id,
+                channelId: "100000000000000601",
+                channelConflict: null,
+                roles: [{ id: team.role_ids[0], conflict: null }],
+                stamp: "s1",
+                posts: 0,
+              },
+              {
+                id: team2.id,
+                channelId: null,
+                channelConflict: null,
+                roles: [],
+                stamp: "s2",
+                posts: 0,
+              },
+            ],
+            suggestions: [
+              {
+                kind: "team-role",
+                teamId: team2.id,
+                targetRef: "100000000000000501",
+                confidence: 1,
+                evidence: ["name"],
+                strong: true,
+              },
+              {
+                kind: "team-channel",
+                teamId: team2.id,
+                targetRef: "100000000000000603",
+                confidence: 0.4,
+                evidence: ["name"],
+                strong: false,
+              },
+            ],
+            setup: { captainRoleId: "100000000000000502", alternateRoleId: "" },
           },
         });
       if (u.pathname === "/api/team-logo") {
@@ -524,7 +600,43 @@ try {
         }
       }
       if (path === "teams") {
-        await page.getByRole("button", { name: "Edit team" }).click();
+        await page.getByRole("region", { name: "Teams" }).waitFor();
+        await screenshot("teams-table");
+        await page.getByRole("button", { name: "Accept @Fog Hawks" }).click();
+        await page
+          .getByRole("status")
+          .filter({ hasText: "Link saved." })
+          .waitFor();
+        assert.equal(writes.at(-1).action, "team-suggestions-accept");
+        assert.equal(writes.at(-1).items[0].teamId, team2.id);
+        await page.getByRole("button", { name: "Roles of Ice Owls" }).click();
+        const rolesDialog = page.getByRole("dialog", {
+          name: "Ice Owls roles",
+          exact: true,
+        });
+        await rolesDialog.waitFor();
+        await screenshot("teams-roles");
+        await rolesDialog.getByRole("checkbox", { name: /Fog Hawks/ }).check();
+        await rolesDialog
+          .getByRole("button", { name: /Move link|Save/ })
+          .click();
+        await rolesDialog.waitFor({ state: "hidden" });
+        assert.equal(writes.at(-1).action, "team-link-roles");
+        assert.equal(writes.at(-1).expected, "s1");
+        await page.getByRole("button", { name: "Channel of Ice Owls" }).click();
+        const channelDialog = page.getByRole("dialog", {
+          name: "Ice Owls channel",
+          exact: true,
+        });
+        await channelDialog.waitFor();
+        await screenshot("teams-channel");
+        await page.keyboard.press("Escape");
+        await channelDialog.waitFor({ state: "hidden" });
+        await page.getByRole("button", { name: "Add team" }).click();
+        await page.getByRole("dialog", { name: "Add team" }).waitFor();
+        await screenshot("teams-add");
+        await page.keyboard.press("Escape");
+        await page.getByRole("button", { name: "Edit Ice Owls" }).click();
         const teamDialog = page.getByRole("dialog", {
           name: "Edit team",
           exact: true,

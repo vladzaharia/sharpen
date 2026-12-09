@@ -16,10 +16,12 @@ const schema = (storage: DurableObjectStorage) =>
       "SELECT name, sql FROM sqlite_schema WHERE name NOT LIKE '\\_%' ESCAPE '\\' AND name NOT LIKE 'sqlite_%' ORDER BY name",
     )
     .toArray();
-const applied = (storage: DurableObjectStorage) =>
+/** One module's record; the registered team module records its own list beside core's. */
+const applied = (storage: DurableObjectStorage, module = "core") =>
   storage.sql
     .exec<{ name: string; module: string }>(
-      "SELECT name, module FROM _migrations ORDER BY rowid",
+      "SELECT name, module FROM _migrations WHERE module = ? ORDER BY rowid",
+      module,
     )
     .toArray();
 
@@ -66,6 +68,16 @@ describe("migrations", () => {
     await runInDurableObject(old, async (_, state) => {
       const sql = state.storage.sql;
       sql.exec("INSERT INTO members (id, name) VALUES ('keep-me', 'Kept')");
+      // The team module's tables arrived after profiles and reference people.
+      for (const table of [
+        "team_players",
+        "player_merges",
+        "link_suggestions",
+        "review_flags",
+        "team_audit",
+        "team_rank_overrides",
+      ])
+        sql.exec(`DROP TABLE IF EXISTS ${table}`);
       sql.exec("DROP TABLE skate_labels");
       sql.exec("DROP TABLE profiles");
       sql.exec("DROP TABLE people");
@@ -290,10 +302,12 @@ describe("migrations", () => {
           .exec("SELECT name FROM sqlite_schema WHERE name = 'team_half'")
           .toArray(),
       ).toHaveLength(0);
-      expect(applied(state.storage).map((row) => row.name)).toEqual([
-        ...CORE_NAMES,
-        "team-0001",
-      ]);
+      expect(applied(state.storage).map((row) => row.name)).toEqual(CORE_NAMES);
+      expect(
+        applied(state.storage, "team")
+          .map((row) => row.name)
+          .filter((name) => list.some((migration) => migration.name === name)),
+      ).toEqual(["team-0001"]);
       list[1] = { name: "team-0002", run: () => ran.push("team-0002") };
       runMigrations(state.storage, list, "team");
       expect(ran).toEqual(["team-0001", "team-0002", "team-0003"]);

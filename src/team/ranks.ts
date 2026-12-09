@@ -1,0 +1,174 @@
+import type { Access } from "../core/access";
+import { InputError } from "../model";
+
+export type Rank = "captain" | "alternate" | "player";
+const RANKS: readonly string[] = ["captain", "alternate", "player"];
+
+type Sql = Pick<SqlStorage, "exec">;
+/** The server-wide rank roles (settings). */
+export type RankRoles = { captainRoleId: string; alternateRoleId: string };
+/** Whether the person has a confirmed league link to a player on the team's current-season league roster; supplied by the league package. */
+export type LeagueRoster = (personId: string, teamId: string) => boolean;
+
+type Standing = {
+  account: boolean;
+  onTeam: boolean;
+  /** On the team through a role, not only through the league roster. */
+  byRole: boolean;
+  roles: string[];
+};
+
+function standing(
+  sql: Sql,
+  personId: string,
+  teamId: string,
+  roles: string[] | undefined,
+  leagueRoster?: LeagueRoster,
+): Standing {
+  const profile = sql
+    .exec<{ roles: string }>(
+      "SELECT roles FROM profiles WHERE person_id = ?",
+      personId,
+    )
+    .toArray()[0];
+  if (!profile)
+    return { account: false, onTeam: false, byRole: false, roles: [] };
+  const held = roles ?? (JSON.parse(profile.roles) as string[]);
+  const teamRoles = sql
+    .exec<{ role_id: string }>(
+      "SELECT role_id FROM team_roles WHERE team_id = ?",
+      teamId,
+    )
+    .toArray();
+  const byRole = teamRoles.some((row) => held.includes(row.role_id));
+  return {
+    account: true,
+    onTeam: byRole || Boolean(leagueRoster?.(personId, teamId)),
+    byRole,
+    roles: held,
+  };
+}
+
+/** The rank tables come from the team migrations and are absent while the module could not migrate. */
+const ranksReady = (sql: Sql) =>
+  sql
+    .exec("SELECT 1 FROM sqlite_master WHERE name = 'team_rank_overrides'")
+    .toArray().length > 0;
+
+function override(sql: Sql, teamId: string, personId: string) {
+  if (!ranksReady(sql)) return undefined;
+  return sql
+    .exec<{ rank: Rank }>(
+      "SELECT rank FROM team_rank_overrides WHERE team_id = ? AND person_id = ?",
+      teamId,
+      personId,
+    )
+    .toArray()[0]?.rank;
+}
+
+/**
+ * The one rank a member holds on a team (design 4.4). `roles` are the live
+ * roles of the acting member; omitted, the cached roles are used (background work).
+ */
+export function effectiveRank(
+  sql: Sql,
+  settings: RankRoles,
+  personId: string,
+  teamId: string,
+  roles?: string[],
+  leagueRoster?: LeagueRoster,
+): Rank | null {
+  const who = standing(sql, personId, teamId, roles, leagueRoster);
+  if (!who.account || !who.onTeam) return null;
+  const set = override(sql, teamId, personId);
+  if (set) return set;
+  if (!who.byRole) return null;
+  const holds = (id: string) => Boolean(id) && who.roles.includes(id);
+  if (holds(settings.captainRoleId)) return "captain";
+  if (holds(settings.alternateRoleId)) return "alternate";
+  return "player";
+}
+
+/**
+ * Sets (or, with `null`, clears) a member's rank override. Administrators only;
+ * a rank can be given only to a member who is on the team. Clearing is always
+ * allowed, so an inactive override can be removed. The write and its audit row share the caller's transaction.
+ */
+export function setOverride(
+  sql: Sql,
+  access: Pick<Access, "administrator">,
+  teamId: string,
+  personId: string,
+  rank: Rank | null,
+  actorId: string,
+  leagueRoster?: LeagueRoster,
+) {
+  if (!access.administrator)
+    throw new InputError("Only an administrator can change a rank.");
+  if (!ranksReady(sql)) throw new InputError("Ranks are unavailable.");
+  if (rank !== null && !RANKS.includes(rank))
+    throw new InputError("Choose a rank.");
+  const team = sql
+    .exec<{ name: string }>("SELECT name FROM teams WHERE id = ?", teamId)
+    .toArray()[0];
+  if (!team) throw new InputError("Team not found.");
+  const before = override(sql, teamId, personId) ?? null;
+  if (
+    rank !== null &&
+    !standing(sql, personId, teamId, undefined, leagueRoster).onTeam
+  )
+    throw new InputError(`Not on ${team.name}.`);
+  if (rank === before) return;
+  if (rank === null)
+    sql.exec(
+      "DELETE FROM team_rank_overrides WHERE team_id = ? AND person_id = ?",
+      teamId,
+      personId,
+    );
+  else
+    sql.exec(
+      "INSERT INTO team_rank_overrides (team_id, person_id, rank, set_by, set_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(team_id, person_id) DO UPDATE SET rank = excluded.rank, set_by = excluded.set_by, set_at = excluded.set_at",
+      teamId,
+      personId,
+      rank,
+      actorId,
+      Date.now(),
+    );
+  sql.exec(
+    "INSERT INTO team_audit (team_id, person_id, subject, before, after, actor_id, at) VALUES (?, ?, 'rank', ?, ?, ?, ?)",
+    teamId,
+    personId,
+    before,
+    rank,
+    actorId,
+    Date.now(),
+  );
+}
+
+const HOUR = 60 * 60 * 1000;
+type MemberSync = {
+  after: string;
+  count: number;
+  next: number;
+  completedAt: number | null;
+  error: string | null;
+};
+type Kv = {
+  get<T>(key: string): T | undefined;
+  put(key: string, value: unknown): void;
+};
+
+/**
+ * Background audiences read cached roles. When a Who's in open or nudge batch
+ * is due within 60 minutes and the last completed member sync is over an hour
+ * old, asks `syncMemberPage` to run now. Returns true when it did, so the
+ * caller reschedules.
+ */
+export function requestMemberSync(kv: Kv, dueAt: number, now = Date.now()) {
+  const job = kv.get<MemberSync>("member-sync");
+  if (!job || job.next <= now || job.after !== "0") return false;
+  if (dueAt - now > HOUR) return false;
+  if (job.completedAt !== null && now - job.completedAt < HOUR) return false;
+  kv.put("member-sync", { ...job, count: 0, next: now });
+  return true;
+}

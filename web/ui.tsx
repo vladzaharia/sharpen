@@ -941,7 +941,9 @@ export function Table({
   rows,
   empty = "None yet.",
   numeric = [],
+  wide = false,
 }: {
+  wide?: boolean;
   label: string;
   headers: string[];
   rows: { key: string | number; cells: ReactNode[] }[];
@@ -952,8 +954,12 @@ export function Table({
   const align = (index: number) =>
     numeric.includes(index) ? "num" : undefined;
   return (
-    // biome-ignore lint/a11y/noNoninteractiveTabindex: the scroll region is keyboard scrollable.
-    <section className="table-scroll" aria-label={label} tabIndex={0}>
+    <section
+      className={`table-scroll ${wide ? "table-scroll--wide" : ""}`}
+      aria-label={label}
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: the scroll region is keyboard scrollable.
+      tabIndex={0}
+    >
       <table>
         <thead>
           <tr>

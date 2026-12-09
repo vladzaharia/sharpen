@@ -13,11 +13,11 @@ import {
   vi,
 } from "vitest";
 import { postNonce } from "../src/core/delivery";
-import { MODULES, type Module, type PostKind } from "../src/core/module";
+import type { Module, PostKind } from "../src/core/module";
 import { noMentions } from "../src/protocol";
 import { creation, due, nextId, registeredHandle, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
-import { teamStub } from "./team-stub";
+import { useTeamModule } from "./team-stub";
 
 // A working team module whose hooks the tests steer; in broken mode the throwing stub steps aside for this file.
 const control = {
@@ -41,19 +41,17 @@ const working: Module = {
   id: "team",
   migrations: [],
   enabled: () => true,
+  owns: () => false,
+  route: () => ({}),
   posts: { "test-card": kind },
   wake: () => control.wake(),
   tick: () => control.tick(),
 };
-const stubbed = MODULES.includes(teamStub);
+let restore = () => {};
 beforeAll(() => {
-  if (stubbed) MODULES.splice(MODULES.indexOf(teamStub), 1);
-  MODULES.push(working);
+  restore = useTeamModule(working);
 });
-afterAll(() => {
-  MODULES.splice(MODULES.indexOf(working), 1);
-  if (stubbed) MODULES.push(teamStub);
-});
+afterAll(() => restore());
 beforeEach(() => {
   control.tick.mockReset().mockResolvedValue(undefined);
   control.wake.mockReset().mockReturnValue([]);

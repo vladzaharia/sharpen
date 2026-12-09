@@ -62,6 +62,11 @@ export function sharpeningModule(host: SharpeningHost): Module {
     id: "sharpening",
     migrations: [],
     enabled: () => true,
+    // Sharpening interactions keep their routes in the Workshop.
+    owns: () => false,
+    route: () => {
+      throw new Error("Sharpening routes in the Workshop");
+    },
     posts: { session: kind, panel: kind },
     wake: () => [],
     tick: async () => {},

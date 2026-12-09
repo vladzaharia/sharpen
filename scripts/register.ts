@@ -22,7 +22,7 @@ if (!applicationId || !/^\d{17,20}$/.test(applicationId) || !token) {
       ...(guildId ? { guild_id: guildId } : {}),
     }).toString();
     console.log(
-      `/sharpen registered${guildId ? " for the server" : " globally"}.`,
+      `/sharpen, /profile and /team registered${guildId ? " for the server" : " globally"}.`,
     );
     console.log(`Install: ${invite}`);
   } catch {

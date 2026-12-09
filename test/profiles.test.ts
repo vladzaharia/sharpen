@@ -159,10 +159,15 @@ describe("profiles and team registration", () => {
     await mutation({
       action: "team-save",
       name: "Ice Owls",
-      roleId: role,
       logoEmojiId: nextId(),
       logoEmojiName: "owls",
     });
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql.exec(
+        "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) SELECT id, ?, 'test', 0 FROM teams WHERE name = 'Ice Owls'",
+        role,
+      ),
+    );
     const actor = { ...admin, name: "Discord Name", roles: [role] };
     const draft = await workshop().profile(actor);
     expect(draft.team_name).toBe("Ice Owls");
@@ -179,7 +184,7 @@ describe("profiles and team registration", () => {
     expect(registered.person.number).toBe("00");
     expect(registered.team_name).toBe("Other Club");
     await expect(
-      mutation({ action: "team-save", name: "Other", roleId: role }),
+      mutation({ action: "team-save", name: "ice owls" }),
     ).rejects.toThrow("already assigned");
   });
   it("syncs every human, excludes bots, preserves registration, and resumes after eviction", async () => {
