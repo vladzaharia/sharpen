@@ -1,5 +1,16 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Camera, Check, Keyboard, ScanLine } from "lucide-react";
+import {
+  CalendarDays,
+  Camera,
+  Check,
+  ImageUp,
+  Keyboard,
+  Pencil,
+  ScanLine,
+  Search,
+  SlidersHorizontal,
+  VideoOff,
+} from "lucide-react";
 import {
   type ChangeEvent,
   type FormEvent,
@@ -8,7 +19,7 @@ import {
   useState,
 } from "react";
 import type { Profile } from "../src/profiles";
-import { decodeQr, useCamera } from "./camera";
+import { type CameraFault, decodeQr, useCamera } from "./camera";
 import {
   ApiError,
   get,
@@ -18,30 +29,49 @@ import {
 } from "./client";
 import { serviceOrder, useEventRoster } from "./event-reservations";
 import { PlayerPicker, PlayerWorkSheet } from "./player";
+import { ScanResult } from "./scan-result";
 import type { WorkTarget } from "./sharpening";
-import { Button, Field, formData, Notice, Pending, Sheet } from "./ui";
+import {
+  Button,
+  Field,
+  Form,
+  formData,
+  Notice,
+  Pending,
+  Sheet,
+  toast,
+} from "./ui";
 import { SignIn, scopedSearch } from "./workspace";
 
 type ScannerView =
   | { kind: "options" | "people" | "code" | "idle" | "loading" }
   | { kind: "invalid"; message: string; status?: number }
+  | { kind: "camera"; fault: CameraFault }
   | { kind: "switch"; code: string; guild: string; name: string }
   | { kind: "unassigned"; code: string; guild: string }
   | { kind: "review"; context: ProfileContext };
 
+const SCAN_ERROR = "Use a Sharpen QR label.";
+const CODE_ERROR = "Enter a 12-character label code.";
+
 function parseCode(input: string) {
   const text = input.trim();
+  if (!text) throw new Error(CODE_ERROR);
   if (/^https?:/i.test(text)) {
-    const url = new URL(text);
+    let url: URL;
+    try {
+      url = new URL(text);
+    } catch {
+      throw new Error(SCAN_ERROR);
+    }
     if (![location.origin, "https://sharpen.vlad.gg"].includes(url.origin))
-      throw new Error("Use a Sharpen QR label.");
+      throw new Error(SCAN_ERROR);
     const code = /^\/s\/([0-9A-HJKMNP-TV-Z]{12})$/i.exec(url.pathname)?.[1];
-    if (!code) throw new Error("Use a Sharpen QR label.");
+    if (!code) throw new Error(SCAN_ERROR);
     return code.toUpperCase();
   }
   const code = text.toUpperCase();
-  if (!/^[0-9A-HJKMNP-TV-Z]{12}$/.test(code))
-    throw new Error("Enter a valid 12-character label code.");
+  if (!/^[0-9A-HJKMNP-TV-Z]{12}$/.test(code)) throw new Error(CODE_ERROR);
   return code;
 }
 
@@ -77,6 +107,8 @@ export function ScannerExperience({
   const [armed, setArmed] = useState(run.entry === "camera");
   const [receipt, setReceipt] = useState("");
   const [startedDirect, setStartedDirect] = useState(false);
+  const [typedCode, setTypedCode] = useState("");
+  const [codeError, setCodeError] = useState("");
   const attempt = useRef<AbortController | undefined>(undefined);
   const image = useRef<HTMLInputElement>(null);
   const camera = useCamera(
@@ -129,7 +161,7 @@ export function ScannerExperience({
       if (!signal.aborted) setView({ kind: "review", context });
     }
   }
-  async function lookup(value: string) {
+  async function lookup(value: string, typed = false) {
     const { signal } = begin();
     try {
       const code = parseCode(value);
@@ -152,7 +184,12 @@ export function ScannerExperience({
       }
       await resolve(code, owner.guildId, signal);
     } catch (error) {
-      if (!signal.aborted) fail(error);
+      if (signal.aborted) return;
+      if (typed && error instanceof ApiError && error.status === 404) {
+        // A typo stays in the field, with the reason under it.
+        setCodeError(error.message);
+        setView({ kind: "code" });
+      } else fail(error);
     }
   }
   async function pick(profile: Profile) {
@@ -205,7 +242,7 @@ export function ScannerExperience({
   useEffect(() => {
     if (camera.error && armed) {
       setArmed(false);
-      setView({ kind: "invalid", message: camera.error });
+      setView({ kind: "camera", fault: camera.error });
     }
   }, [camera.error, armed]);
   async function loadImage(event: ChangeEvent<HTMLInputElement>) {
@@ -230,8 +267,20 @@ export function ScannerExperience({
     }
   }
   function typed(event: FormEvent<HTMLFormElement>) {
-    const values = formData(event);
-    void lookup(String(values.get("code") ?? ""));
+    formData(event);
+    try {
+      parseCode(typedCode);
+    } catch (error) {
+      setCodeError(error instanceof Error ? error.message : CODE_ERROR);
+      return;
+    }
+    setCodeError("");
+    void lookup(typedCode, true);
+  }
+  function retryCamera() {
+    camera.clearError();
+    setArmed(true);
+    setView({ kind: "idle" });
   }
   const roster = useEventRoster(
     guild,
@@ -243,25 +292,22 @@ export function ScannerExperience({
     .filter((r) => !r.completed_at)
     .sort((a, b) => serviceOrder(a) - serviceOrder(b) || a.slot - b.slot)[0];
   const returnSearch = scopedSearch(search, guild);
-  const eventLink = run.target.kind === "event" && (
-    <Link
-      className="button button--quiet"
-      to="/events/$eventId"
-      params={{ eventId: run.target.id }}
-      search={returnSearch}
-    >
-      Event view
-    </Link>
+  const toOptions = () => setView({ kind: "options" });
+  const toPeople = () => setView({ kind: "people" });
+  /** What resolves an empty result: back to the camera, or start it. */
+  const next = (
+    <Button variant="primary" onClick={armed ? dismiss : start}>
+      <ScanLine size={18} aria-hidden /> {armed ? "Scan next" : "Start camera"}
+    </Button>
   );
   const options = (
     <>
       <div className="actions spread">
         <strong>{eventName || "Ad-hoc"}</strong>
         <Button variant="quiet" onClick={onChange}>
-          Change
+          <Pencil size={16} aria-hidden /> Change
         </Button>
       </div>
-      {eventLink}
       {!camera.ready ? (
         <Button variant="primary" disabled={!guild} onClick={start}>
           <Camera size={18} aria-hidden /> Start camera
@@ -271,30 +317,43 @@ export function ScannerExperience({
           <ScanLine size={18} aria-hidden /> Resume scanning
         </Button>
       )}
-      <Button disabled={!guild} onClick={() => setView({ kind: "people" })}>
-        <Keyboard size={18} aria-hidden /> Find player
-      </Button>
-      <Button disabled={!guild} onClick={() => image.current?.click()}>
-        Scan image
-      </Button>
-      <Button disabled={!guild} onClick={() => setView({ kind: "code" })}>
-        Enter label code
-      </Button>
-      {armed && (
-        <Button
-          onClick={() => {
-            setArmed(false);
-            setView({ kind: "options" });
-          }}
-        >
-          Stop camera
+      <div className="scan-grid">
+        <Button disabled={!guild} onClick={toPeople}>
+          <Search size={17} aria-hidden /> Find player
         </Button>
-      )}
+        <Button disabled={!guild} onClick={() => setView({ kind: "code" })}>
+          <Keyboard size={17} aria-hidden /> Enter code
+        </Button>
+        <Button disabled={!guild} onClick={() => image.current?.click()}>
+          <ImageUp size={17} aria-hidden /> Scan image
+        </Button>
+        {run.target.kind === "event" && (
+          <Link
+            className="button"
+            to="/events/$eventId"
+            params={{ eventId: run.target.id }}
+            search={returnSearch}
+          >
+            <CalendarDays size={17} aria-hidden /> Event view
+          </Link>
+        )}
+        {armed && (
+          <Button
+            onClick={() => {
+              setArmed(false);
+              setView({ kind: "options" });
+            }}
+          >
+            <VideoOff size={17} aria-hidden /> Stop camera
+          </Button>
+        )}
+      </div>
       <Button variant="quiet" onClick={onExit}>
         Exit scanner
       </Button>
     </>
   );
+  const result = { onFind: toPeople, onOptions: toOptions, onClose: dismiss };
   return (
     <main className="scanner" id="main" aria-label="Skate label scanner">
       <video ref={camera.video} playsInline muted autoPlay aria-hidden />
@@ -327,12 +386,14 @@ export function ScannerExperience({
                 : `${eventName} · …`}
             </span>
           )}
-          <Button variant="quiet" onClick={() => setView({ kind: "people" })}>
-            Find player
-          </Button>
-          <Button variant="quiet" onClick={() => setView({ kind: "options" })}>
-            Options
-          </Button>
+          <div className="scan-footer">
+            <Button onClick={toPeople}>
+              <Search size={17} aria-hidden /> Find player
+            </Button>
+            <Button onClick={toOptions}>
+              <SlidersHorizontal size={17} aria-hidden /> Options
+            </Button>
+          </div>
         </div>
       )}
       {view.kind === "options" && (
@@ -348,25 +409,32 @@ export function ScannerExperience({
             focusOnMount
           />
           {!armed && (
-            <Button
-              variant="quiet"
-              onClick={() => setView({ kind: "options" })}
-            >
-              Scanner options
+            <Button variant="quiet" onClick={toOptions}>
+              <SlidersHorizontal size={17} aria-hidden /> Options
             </Button>
           )}
         </Sheet>
       )}
       {view.kind === "code" && (
-        <Sheet title="Enter label code" onClose={dismiss}>
-          <form className="inline-form" onSubmit={typed}>
-            <Field label="Label code or URL">
-              <input name="code" autoComplete="off" required />
+        <Sheet title="Enter code" onClose={dismiss}>
+          <Form className="stack" onSubmit={typed}>
+            <Field label="Label code or URL" error={codeError}>
+              <input
+                name="code"
+                value={typedCode}
+                onChange={(event) => {
+                  setTypedCode(event.target.value);
+                  setCodeError("");
+                }}
+                autoComplete="off"
+                autoCapitalize="characters"
+                spellCheck={false}
+              />
             </Field>
             <Button type="submit" variant="primary">
               Look up
             </Button>
-          </form>
+          </Form>
         </Sheet>
       )}
       {view.kind === "loading" && (
@@ -375,29 +443,52 @@ export function ScannerExperience({
         </Sheet>
       )}
       {view.kind === "invalid" && (
-        <Sheet
-          title={view.status === 403 ? "Operator access required" : "Scanner"}
-          onClose={dismiss}
+        <ScanResult
+          title={
+            view.status === 403
+              ? "Label unavailable"
+              : view.status === 404
+                ? "Unknown label"
+                : "Scanner"
+          }
+          primary={view.status === 401 ? <SignIn /> : next}
+          {...result}
         >
-          <Notice tone="error">{view.message}</Notice>
-          <div className="actions">
-            {view.status === 401 ? (
-              <SignIn />
-            ) : (
-              <Button variant="primary" onClick={dismiss}>
-                {armed ? "Scan next" : "Scanner options"}
+          <Notice tone="error">
+            {view.status === 404 ? "Code not recognised." : view.message}
+          </Notice>
+        </ScanResult>
+      )}
+      {view.kind === "camera" && (
+        <ScanResult
+          title={view.fault === "blocked" ? "Camera blocked" : "No camera"}
+          primary={
+            view.fault === "blocked" ? (
+              <Button variant="primary" onClick={retryCamera}>
+                <Camera size={18} aria-hidden /> Try again
               </Button>
-            )}
-            <Button onClick={() => setView({ kind: "people" })}>
-              Find player
-            </Button>
-          </div>
-        </Sheet>
+            ) : (
+              <Button
+                variant="primary"
+                onClick={() => setView({ kind: "code" })}
+              >
+                <Keyboard size={18} aria-hidden /> Enter code
+              </Button>
+            )
+          }
+          {...result}
+        >
+          <Notice tone="error">
+            {view.fault === "blocked"
+              ? "Camera access is blocked. Allow it in the browser, then try again."
+              : "This device has no camera Sharpen can use."}
+          </Notice>
+        </ScanResult>
       )}
       {view.kind === "switch" && (
-        <Sheet title={view.name} onClose={dismiss}>
-          <Notice tone="warning">This label uses a different server.</Notice>
-          <div className="actions">
+        <ScanResult
+          title={view.name}
+          primary={
             <Button
               variant="primary"
               onClick={() => {
@@ -410,14 +501,16 @@ export function ScannerExperience({
             >
               Open result
             </Button>
-            <Button onClick={dismiss}>Scan next</Button>
-          </div>
-        </Sheet>
+          }
+          {...result}
+        >
+          <Notice tone="warning">This label uses a different server.</Notice>
+        </ScanResult>
       )}
       {view.kind === "unassigned" && (
-        <Sheet title="Unassigned label" onClose={dismiss}>
-          <code>{view.code}</code>
-          <div className="actions">
+        <ScanResult
+          title="Unassigned label"
+          primary={
             <Link
               className="button button--primary"
               to="/labels"
@@ -425,9 +518,14 @@ export function ScannerExperience({
             >
               Assign label
             </Link>
-            <Button onClick={armed ? dismiss : start}>Scan next</Button>
-          </div>
-        </Sheet>
+          }
+          {...result}
+        >
+          <dl className="scan-code">
+            <dt>Label</dt>
+            <dd>{view.code}</dd>
+          </dl>
+        </ScanResult>
       )}
       {view.kind === "review" && (
         <PlayerWorkSheet
@@ -435,23 +533,16 @@ export function ScannerExperience({
           target={run.target}
           eventName={eventName}
           onClose={dismiss}
-          onSaved={(message) => {
-            setReceipt(message);
+          onSaved={(message, name) => {
+            const text = `${name} · ${message}`;
+            setReceipt(text);
+            if (!armed) toast(text);
             setView({ kind: armed ? "idle" : "options" });
           }}
-          actions={(busy) =>
-            !armed && (
-              <Button onClick={start} disabled={busy}>
-                <ScanLine size={16} aria-hidden /> Scan next
-              </Button>
-            )
-          }
+          onNext={armed ? dismiss : start}
+          onFind={toPeople}
+          onOptions={toOptions}
         />
-      )}
-      {receipt && !armed && view.kind === "options" && (
-        <div className="sr-only" role="status">
-          {receipt}
-        </div>
       )}
     </main>
   );

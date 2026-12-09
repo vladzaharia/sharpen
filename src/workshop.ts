@@ -7,6 +7,12 @@ import {
   hasPanelPermissions,
   hasPostPermissions,
 } from "./channel-permissions";
+import {
+  HOLLOW_CHANGE_NEEDS,
+  HOLLOW_CHANGE_ORDER,
+  HOLLOW_CHANGE_RULE,
+  PASSES,
+} from "./copy";
 import { DiscordError, discordRequest } from "./discord";
 import { escapeMarkdown, withWebOrigin } from "./discord-layout";
 import {
@@ -2751,7 +2757,7 @@ export class Workshop extends DurableObject<Env> {
             `${textEmoji("warning")} Confirm hollow change`,
             [
               `${baseline ? hollowTextEmoji(baseline) : "Hollow on skates unknown"} ${textEmoji("next")} ${hollowTextEmoji(hollow)}`,
-              "Changing hollows needs 10 passes per blade. It may take longer and will be sharpened last.",
+              `${HOLLOW_CHANGE_NEEDS} ${HOLLOW_CHANGE_ORDER}`,
             ],
             [
               {
@@ -2863,7 +2869,7 @@ export class Workshop extends DurableObject<Env> {
             `${textEmoji("warning")} Hollow changed`,
             [
               `${textHollowEmoji(booking.hollow_id ?? "")} ${textEmoji("next")} ${textHollowEmoji(actual)}`,
-              "Run 10 passes per blade.",
+              HOLLOW_CHANGE_NEEDS,
             ],
             [
               {
@@ -3105,10 +3111,7 @@ export class Workshop extends DurableObject<Env> {
       [
         this.escape(config.description),
         ...(change
-          ? [
-              "Hollow change · Sharpened last",
-              "May take longer · 10 passes per blade",
-            ]
+          ? [HOLLOW_CHANGE_RULE, HOLLOW_CHANGE_ORDER]
           : [`<t:${time}:F> · <t:${time}:R>`]),
       ],
     );
@@ -3248,11 +3251,11 @@ export class Workshop extends DurableObject<Env> {
         cyclesPerBlade > 20)
     )
       throw new InputError(
-        "Choose an actual hollow and 1–20 cycles per blade.",
+        `Choose an actual hollow and 1–20 ${PASSES} per blade.`,
       );
     if (pairs) {
       if (booking.hollow_change && cyclesPerBlade < 10)
-        throw new InputError("Hollow change: run 10 passes per blade.");
+        throw new InputError(HOLLOW_CHANGE_NEEDS);
       this.hollowChange(
         booking.hollow_id ?? null,
         hollow,
@@ -3319,7 +3322,7 @@ export class Workshop extends DurableObject<Env> {
     confirmed: boolean,
   ) {
     if ((!original || original !== hollow) && (!confirmed || cycles < 10))
-      throw new InputError("Hollow changed. Confirm 10 passes per blade.");
+      throw new InputError(HOLLOW_CHANGE_NEEDS);
   }
   private close(config: SessionConfig): void {
     if (config.cancelled) return;

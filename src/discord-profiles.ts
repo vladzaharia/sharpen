@@ -5,6 +5,7 @@ import {
   StringSelectMenuBuilder,
   TextInputBuilder,
 } from "@discordjs/builders";
+import { HOLLOW_CHANGE_ORDER, HOLLOW_CHANGE_RULE, passes } from "./copy";
 import { escapeMarkdown, richMessage, webUrl } from "./discord-layout";
 import {
   componentEmoji,
@@ -249,12 +250,12 @@ export function profileMessage(
       profile.current_hollow &&
       profile.preferred_hollow !== profile.current_hollow
         ? [
-            `${textEmoji("warning")} Hollow change · 10 passes next time. May take longer and be done last.`,
+            `${textEmoji("warning")} ${HOLLOW_CHANGE_RULE} next time. ${HOLLOW_CHANGE_ORDER}`,
           ]
         : []),
       ...upcoming.map(
         (r) =>
-          `${textEmoji("reserved")} <t:${r.starts_at}:f> · ${r.session_starts_at <= Date.now() / 1000 ? "In progress · " : ""}${escapeMarkdown(r.description)} · ${hollowTextEmoji(r.hollow_id)}${r.hollow_change ? ` · ${textEmoji("hollow_change")} Hollow change · 10 passes` : ""}`,
+          `${textEmoji("reserved")} <t:${r.starts_at}:f> · ${r.session_starts_at <= Date.now() / 1000 ? "In progress · " : ""}${escapeMarkdown(r.description)} · ${hollowTextEmoji(r.hollow_id)}${r.hollow_change ? ` · ${textEmoji("hollow_change")} ${HOLLOW_CHANGE_RULE}` : ""}`,
       ),
       `**${profile.used_hollows.reduce((n, h) => n + h.completed, 0)} sharpenings**`,
       ...profile.history
@@ -300,7 +301,7 @@ export function historyMessage(profile: Profile, page: number): Message {
           .slice(offset, offset + 10)
           .map(
             (h) =>
-              `<t:${Math.floor(h.created_at / 1000)}:f> · ${hollowTextEmoji(h.hollow_id)}\n${escapeMarkdown(h.description)}${h.cycles ? ` · ${h.cycles} cycles` : ""}`,
+              `<t:${Math.floor(h.created_at / 1000)}:f> · ${hollowTextEmoji(h.hollow_id)}\n${escapeMarkdown(h.description)}${h.passes_per_blade ? ` · ${passes(Math.round(h.passes_per_blade))}` : ""}`,
           )
       : ["No completed sharpenings."],
     [

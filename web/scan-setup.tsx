@@ -5,10 +5,17 @@ import {
   useNavigate,
   useSearch,
 } from "@tanstack/react-router";
-import { CalendarDays, Camera, Keyboard, ScanLine } from "lucide-react";
+import {
+  CalendarDays,
+  Camera,
+  ScanLine,
+  Search,
+  SlidersHorizontal,
+} from "lucide-react";
 import { useState } from "react";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import {
+  ApiError,
   embedded,
   get,
   rememberServer,
@@ -25,6 +32,7 @@ import {
   Button,
   Failure,
   Field,
+  Form,
   formData,
   Notice,
   Options,
@@ -85,7 +93,7 @@ export function Scanner() {
   if (embedded || !events.data)
     return (
       <main className="scanner" id="main">
-        <Sheet title="Sharpen" onClose={exit}>
+        <Sheet title="Scan setup" onClose={exit} className="sheet--setup">
           {embedded ? (
             <ExternalLink
               className="button button--primary"
@@ -94,7 +102,14 @@ export function Scanner() {
               Open scanner in browser
             </ExternalLink>
           ) : events.error ? (
-            <Failure error={events.error} retry={() => void events.refetch()} />
+            <Failure
+              error={
+                events.error instanceof ApiError && events.error.status >= 500
+                  ? new Error("Sharpen is unavailable")
+                  : events.error
+              }
+              retry={() => void events.refetch()}
+            />
           ) : (
             <Pending />
           )}
@@ -180,7 +195,7 @@ function RunSetup({
     );
   return (
     <main className="scanner" id="main" aria-label="Skate label scanner">
-      <Sheet title="Sharpen" onClose={exit}>
+      <Sheet title="Scan setup" onClose={exit} className="sheet--setup">
         {servers.length > 1 && !directCode && (
           <Field label="Server">
             <Options
@@ -201,7 +216,7 @@ function RunSetup({
             This event has ended. Choose a new sharpening session.
           </Notice>
         )}
-        <form
+        <Form
           className="stack"
           onSubmit={(event) => {
             formData(event);
@@ -218,16 +233,16 @@ function RunSetup({
             {directCode ? "Open label" : "Start camera"}
           </Button>
           {!directCode && (
-            <div className="actions">
+            <div className="scan-grid">
               <Button disabled={!valid} onClick={() => start("people")}>
-                <Keyboard size={18} aria-hidden /> Find player
+                <Search size={18} aria-hidden /> Find player
               </Button>
               <Button disabled={!valid} onClick={() => start("options")}>
-                Scanner options
+                <SlidersHorizontal size={18} aria-hidden /> Options
               </Button>
             </div>
           )}
-        </form>
+        </Form>
         {valid && choice?.kind === "event" && !directCode && (
           <RunReservations
             guild={guild}

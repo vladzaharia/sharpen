@@ -12,6 +12,7 @@ import {
   ThumbnailBuilder,
   UserSelectMenuBuilder,
 } from "@discordjs/builders";
+import { PASSES_PER_BLADE } from "./copy";
 import {
   COMPONENTS_V2,
   escapeMarkdown,
@@ -352,7 +353,7 @@ export function settingsModal(
 
 function cycleField(cycles: number) {
   return new LabelBuilder()
-    .setLabel("Cycles per blade")
+    .setLabel(PASSES_PER_BLADE)
     .setStringSelectMenuComponent(
       new StringSelectMenuBuilder()
         .setCustomId("cycles")
@@ -1028,7 +1029,7 @@ export function completionModal(
             ),
         ),
       new LabelBuilder()
-        .setLabel("Passes per blade")
+        .setLabel(PASSES_PER_BLADE)
         .setStringSelectMenuComponent(select),
       new LabelBuilder()
         .setLabel("Note (optional)")
