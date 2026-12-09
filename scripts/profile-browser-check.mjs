@@ -752,7 +752,7 @@ try {
       starts_at: Date.now() / 1000 + 86400,
     });
     await page.goto(`${origin}/s/${labels[1].code}`);
-    await review.getByText("Complete", { exact: true }).waitFor();
+    await review.getByText(/^Already recorded at /).waitFor();
     assert.equal(await displayedPasses.textContent(), "10");
     assert.equal(
       await review.getByText("Right skate", { exact: true }).count(),
@@ -818,10 +818,12 @@ try {
     await page.goto(`${origin}/scan?guild=${guildId}`);
     assert.equal(await page.evaluate(() => Boolean(window.testCamera)), false);
     await chooseRun("Event", friday, "Start camera", "scan-start-event");
-    await page
-      .getByRole("status")
-      .filter({ hasText: "Scanner ready" })
-      .waitFor();
+    await page.waitForFunction(
+      () =>
+        document.querySelector(".scanner video")?.srcObject &&
+        document.querySelector(".scanner-status[role=status]")?.textContent ===
+          "",
+    );
     await screenshot("scanner-camera");
     assert.deepEqual(
       await page.locator(".scanner video").evaluate((video) => {
@@ -836,10 +838,12 @@ try {
     await review.waitFor();
     await screenshot("scanner-live-result");
     await review.getByRole("button", { name: "Close", exact: true }).click();
-    await page
-      .getByRole("status")
-      .filter({ hasText: "Scanner ready" })
-      .waitFor();
+    await page.waitForFunction(
+      () =>
+        document.querySelector(".scanner video")?.srcObject &&
+        document.querySelector(".scanner-status[role=status]")?.textContent ===
+          "",
+    );
     await page.evaluate((code) => {
       window.testQr = code;
     }, labels[1].code);
@@ -889,7 +893,7 @@ try {
       reservations: [],
     };
     await page.goto(`${origin}/s/${labels[0].code}`);
-    await chooseRun("Ad-hoc", null, "Open label", "scan-sharpen-adhoc");
+    await chooseRun("Walk-in", null, "Open label", "scan-sharpen-adhoc");
     await currentField.waitFor();
     const recordWork = review.getByRole("button", {
       name: "Record sharpening",
@@ -1024,7 +1028,7 @@ try {
       .waitFor();
     await page
       .getByRole("list", { name: "Reservations" })
-      .getByRole("button", { name: /Alex Skater.*Complete/ })
+      .getByRole("button", { name: /Alex Skater.*Sharpened/ })
       .waitFor();
     profileFixture = {
       ...profileFixture,

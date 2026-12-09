@@ -20,9 +20,11 @@ import {
   Options,
   PageHeading,
   Panel,
+  STATUS,
   type Status,
   StatusBadge,
   Table,
+  type Tone,
   toast,
   when,
 } from "./ui";
@@ -38,11 +40,16 @@ function remaining(ring: Ring) {
   return Math.max(0, (ring.cycle_capacity ?? 320) - (ring.cycles_used ?? 0));
 }
 
-function lifeStatus(ring: Ring, lowPercent: number): Status {
+/** Only a ring that needs attention has a status; a healthy ring has none. */
+function lifeStatus(ring: Ring, lowPercent: number): Status | undefined {
   const left = remaining(ring);
   const capacity = ring.cycle_capacity ?? 320;
   if (!left) return "empty";
-  return (left / capacity) * 100 <= lowPercent ? "low" : "ok";
+  return (left / capacity) * 100 <= lowPercent ? "low" : undefined;
+}
+
+function lifeTone(status?: Status): Tone {
+  return status ? STATUS[status].tone : "neutral";
 }
 
 const ACTION_TITLES = {
@@ -137,54 +144,64 @@ function HollowInventory({ data }: { data: Dashboard }) {
           No active rings.
         </Empty>
       )}
-      <div className="ring-grid">
-        {owned.map((ring) => {
-          const left = remaining(ring);
-          const capacity = ring.cycle_capacity ?? 320;
-          const status = lifeStatus(ring, data.settings.lowRingPercent);
-          return (
-            <Panel key={ring.id} className={`ring-card ring-card--${status}`}>
-              <div className="spread">
-                <h2>
-                  <HollowValue id={ring.id} catalog={data.hollows} />
-                </h2>
-                <StatusBadge status={status} />
-              </div>
-              <div className="ring-life">
-                <strong>
-                  {left} / {capacity} {CYCLES}
-                </strong>
-                <span className="muted">
-                  ≈{Math.floor(left / (data.settings.cyclesPerBlade * 2))} pairs
-                </span>
-              </div>
-              <meter
-                min={0}
-                max={capacity}
-                low={(capacity * data.settings.lowRingPercent) / 100}
-                optimum={capacity}
-                value={left}
-                aria-label={`${ring.label} remaining ${CYCLES}`}
-              />
-              <Guide ring={ring} />
-              <div className="actions">
-                <Button
-                  variant={status === "empty" ? "primary" : "secondary"}
-                  onClick={() => choose({ kind: "replace", ring })}
+      {owned.length > 0 && (
+        <Panel>
+          <ul className="record-list ring-list" aria-label="Rings">
+            {owned.map((ring) => {
+              const left = remaining(ring);
+              const capacity = ring.cycle_capacity ?? 320;
+              const status = lifeStatus(ring, data.settings.lowRingPercent);
+              return (
+                <li
+                  key={ring.id}
+                  className={`ring-row${status ? ` ring-row--${status}` : ""}`}
                 >
-                  Replace ring
-                </Button>
-                <Button
-                  variant={status === "empty" ? "secondary" : "quiet"}
-                  onClick={() => choose({ kind: "remaining", ring })}
-                >
-                  Set remaining
-                </Button>
-              </div>
-            </Panel>
-          );
-        })}
-      </div>
+                  <strong className="ring-name">
+                    <HollowValue id={ring.id} catalog={data.hollows} />
+                  </strong>
+                  <div className="ring-life">
+                    <meter
+                      min={0}
+                      max={capacity}
+                      low={(capacity * data.settings.lowRingPercent) / 100}
+                      optimum={capacity}
+                      value={left}
+                      aria-label={`${ring.label} remaining ${CYCLES}`}
+                    />
+                    <span>
+                      <strong>
+                        {left} / {capacity} {CYCLES}
+                      </strong>{" "}
+                      <span className="muted">
+                        ≈{Math.floor(left / (data.settings.cyclesPerBlade * 2))}{" "}
+                        pairs
+                      </span>
+                    </span>
+                  </div>
+                  <Guide ring={ring} />
+                  <span className="ring-status">
+                    {status && <StatusBadge status={status} />}
+                  </span>
+                  <div className="actions ring-actions">
+                    <Button
+                      variant={status === "empty" ? "primary" : "secondary"}
+                      onClick={() => choose({ kind: "replace", ring })}
+                    >
+                      Replace ring
+                    </Button>
+                    <Button
+                      variant={status === "empty" ? "secondary" : "quiet"}
+                      onClick={() => choose({ kind: "remaining", ring })}
+                    >
+                      Set remaining
+                    </Button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </Panel>
+      )}
       {data.ringHistory.length > 0 && (
         <details className="panel disclosure">
           <summary>
@@ -224,11 +241,13 @@ function HollowInventory({ data }: { data: Dashboard }) {
         >
           <div className="record">
             <HollowValue id={action.ring.id} catalog={data.hollows} />
-            <StatusBadge
-              status={lifeStatus(action.ring, data.settings.lowRingPercent)}
+            <Badge
+              tone={lifeTone(
+                lifeStatus(action.ring, data.settings.lowRingPercent),
+              )}
             >
               {cyclesLeft(remaining(action.ring))}
-            </StatusBadge>
+            </Badge>
           </div>
         </ConfirmDialog>
       )}
@@ -330,7 +349,13 @@ function HollowInventory({ data }: { data: Dashboard }) {
               <>
                 <div className="record">
                   <HollowValue id={action.ring.id} catalog={data.hollows} />
-                  <Badge>{cyclesLeft(remaining(action.ring))}</Badge>
+                  <Badge
+                    tone={lifeTone(
+                      lifeStatus(action.ring, data.settings.lowRingPercent),
+                    )}
+                  >
+                    {cyclesLeft(remaining(action.ring))}
+                  </Badge>
                 </div>
                 <NumberField
                   name="remaining"
@@ -436,26 +461,20 @@ function RequestList({ data }: { data: Dashboard }) {
       <Panel>
         <Table
           label="Hollow requests"
-          headers={["Hollow", "Player", "Note", "Status", "Actions"]}
+          headers={["Hollow", "Player", "Note", "Actions"]}
           empty="No hollow requests."
           rows={data.requests.map((request) => ({
             key: `${request.user_id}:${request.hollow_id}`,
             cells: [
-              <HollowValue
-                key="hollow"
-                id={request.hollow_id}
-                catalog={data.hollows}
-              />,
+              <span key="hollow" className="actions">
+                <HollowValue id={request.hollow_id} catalog={data.hollows} />
+                {Boolean(
+                  data.hollows.find((ring) => ring.id === request.hollow_id)
+                    ?.enabled,
+                ) && <Badge tone="success">Available</Badge>}
+              </span>,
               request.name,
               request.note || "—",
-              data.hollows.find((ring) => ring.id === request.hollow_id)
-                ?.enabled ? (
-                <Badge key="status" tone="success">
-                  Available
-                </Badge>
-              ) : (
-                <Badge key="status">Requested</Badge>
-              ),
               <div key="actions" className="actions">
                 <Button
                   disabled={settling(request)}
@@ -544,7 +563,7 @@ function ZoneField({ defaultValue }: { defaultValue: string }) {
   return (
     <Field
       label="Time zone"
-      className="wide-field"
+      className="zone-field"
       error={touched && unknown ? "Unknown time zone." : null}
     >
       <input
@@ -588,6 +607,7 @@ function SettingsContent({ data }: { data: Dashboard }) {
       />
     ));
   const admin = data.actor.admin;
+  const locked = !admin || save.isPending;
   return (
     <>
       <PageHeading title="Settings">
@@ -601,29 +621,30 @@ function SettingsContent({ data }: { data: Dashboard }) {
         </Button>
       </PageHeading>
       {!admin && <Notice>Server managers can change settings.</Notice>}
-      <Form
-        id="settings-form"
-        onSubmit={(e) => {
-          const form = formData(e);
-          const values = Object.fromEntries(form);
-          const integers = Object.fromEntries(
-            numbers.map(([name]) => [name, Number(form.get(name))]),
-          );
-          save.mutate(
-            {
-              action: "settings",
-              settings: { ...values, ...integers },
-            },
-            {
-              onSuccess: () => toast("Settings saved."),
-              onError: (error) => toast(error.message, "error"),
-            },
-          );
-        }}
-      >
-        <fieldset disabled={!admin || save.isPending} className="panel-grid">
+      <div className="panel-grid">
+        <Form
+          id="settings-form"
+          className="settings-form"
+          onSubmit={(e) => {
+            const form = formData(e);
+            const values = Object.fromEntries(form);
+            const integers = Object.fromEntries(
+              numbers.map(([name]) => [name, Number(form.get(name))]),
+            );
+            save.mutate(
+              {
+                action: "settings",
+                settings: { ...values, ...integers },
+              },
+              {
+                onSuccess: () => toast("Settings saved."),
+                onError: (error) => toast(error.message, "error"),
+              },
+            );
+          }}
+        >
           <Panel title="Access">
-            <div className="form-grid form-grid--roles">
+            <fieldset disabled={locked} className="form-grid form-grid--roles">
               {[
                 ["organizerRoleId", "Organizer", "Every member"],
                 ["operatorRoleId", "Operator", "Server managers"],
@@ -641,10 +662,10 @@ function SettingsContent({ data }: { data: Dashboard }) {
                   />
                 </Field>
               ))}
-            </div>
+            </fieldset>
           </Panel>
           <Panel title="Bookings">
-            <div className="form-grid">
+            <fieldset disabled={locked} className="form-grid">
               {numeric(numbers.slice(0, 4))}
               <ZoneField
                 defaultValue={data.settings.timeZone ?? DEFAULT_TIMEZONE}
@@ -654,10 +675,22 @@ function SettingsContent({ data }: { data: Dashboard }) {
                   <option value={zone} key={zone} />
                 ))}
               </datalist>
-            </div>
+            </fieldset>
           </Panel>
-          <Panel title="Announcements">
-            <div className="form-grid">
+          <Panel
+            title="Announcements"
+            actions={
+              <Button
+                onClick={() => {
+                  panel.reset();
+                  setPosting(true);
+                }}
+              >
+                Post service panel
+              </Button>
+            }
+          >
+            <fieldset disabled={locked} className="form-grid">
               <Field label="Channel">
                 <Options
                   options={data.channels}
@@ -667,26 +700,44 @@ function SettingsContent({ data }: { data: Dashboard }) {
                 />
               </Field>
               {numeric(numbers.slice(4, 5))}
-            </div>
+            </fieldset>
+            {data.panels.length > 0 && (
+              <div className="record-list">
+                {data.panels.map((post) => (
+                  <div className="record" key={post.id}>
+                    <span className="record-label">
+                      <strong>
+                        Service panel · #
+                        {data.channels.find((c) => c.id === post.channel_id)
+                          ?.name ?? post.channel_id}
+                      </strong>
+                      {post.last_error && <span>{post.last_error}</span>}
+                    </span>
+                    {post.last_error ? (
+                      <Badge tone="error">Post failed</Badge>
+                    ) : !post.message_id ? (
+                      <Badge>Posting</Badge>
+                    ) : post.pin === -1 ? (
+                      <Badge tone="warning">Pin failed</Badge>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            )}
           </Panel>
           <Panel title="Ring defaults">
-            <div className="form-grid">{numeric(numbers.slice(5))}</div>
+            <fieldset disabled={locked} className="form-grid">
+              {numeric(numbers.slice(5))}
+            </fieldset>
           </Panel>
-        </fieldset>
-      </Form>
-      <div className="panel-grid">
-        <Panel
-          title="Equipment pool"
-          actions={
-            <Badge>
-              {data.equipment.exclusive
-                ? "Own equipment · permanent"
-                : members.length > 1
-                  ? `Shared · ${members.length} servers`
-                  : "Own equipment"}
-            </Badge>
-          }
-        >
+        </Form>
+        <Panel title="Equipment pool">
+          {data.equipment.exclusive && (
+            <div className="record">
+              <strong>Own equipment</strong>
+              <span className="muted">Permanent</span>
+            </div>
+          )}
           {!data.equipment.exclusive && (
             <Form
               className="inline-form"
@@ -732,58 +783,6 @@ function SettingsContent({ data }: { data: Dashboard }) {
           )}
           {!leavePool && pool.error && (
             <Notice tone="error">{pool.error.message}</Notice>
-          )}
-        </Panel>
-        <Panel
-          title="Service panel"
-          actions={
-            <Button
-              variant="primary"
-              onClick={() => {
-                panel.reset();
-                setPosting(true);
-              }}
-            >
-              Post service panel
-            </Button>
-          }
-        >
-          {data.panels.length > 0 && (
-            <div className="record-list">
-              {data.panels.map((post) => (
-                <div className="record" key={post.id}>
-                  <span className="record-label">
-                    <strong>
-                      #
-                      {data.channels.find((c) => c.id === post.channel_id)
-                        ?.name ?? post.channel_id}
-                    </strong>
-                    {post.last_error && <span>{post.last_error}</span>}
-                  </span>
-                  <Badge
-                    tone={
-                      post.last_error
-                        ? "error"
-                        : !post.message_id
-                          ? "neutral"
-                          : post.pin === -1
-                            ? "warning"
-                            : "success"
-                    }
-                  >
-                    {post.last_error
-                      ? "Failed"
-                      : !post.message_id
-                        ? "Queued"
-                        : post.pin === -1
-                          ? "Pin failed"
-                          : post.pin === 2
-                            ? "Pinned"
-                            : "Posted"}
-                  </Badge>
-                </div>
-              ))}
-            </div>
           )}
         </Panel>
       </div>
@@ -841,7 +840,7 @@ function SettingsContent({ data }: { data: Dashboard }) {
                   channelId: fields.get("channelId"),
                 });
                 setPosting(false);
-                toast("Service panel queued.");
+                toast("Posting service panel.");
               } catch {}
             }}
           >

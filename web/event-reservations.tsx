@@ -98,7 +98,7 @@ export function ReservationRows({
                 ? `${when(
                     event.startsAt + r.slot * (event.slotMinutes ?? 5) * 60,
                     event.timeZone,
-                  )} · 2 skates`
+                  )}`
                 : undefined
             }
             hollow={<HollowValue id={r.hollow_id} catalog={HOLLOW_CATALOG} />}
@@ -107,15 +107,13 @@ export function ReservationRows({
                 r.outcome === "not-sharpened" ? (
                   <StatusBadge status="not-sharpened" />
                 ) : (
-                  <StatusBadge status="sharpened">Complete</StatusBadge>
+                  <StatusBadge status="sharpened" />
                 )
               ) : r.hollow_change ? (
                 <StatusBadge status="in-progress">
                   {HOLLOW_CHANGE_BADGE}
                 </StatusBadge>
-              ) : (
-                <StatusBadge status="reserved" />
-              )
+              ) : undefined
             }
             onClick={() => onSelect(r.user_id)}
           />
@@ -126,9 +124,9 @@ export function ReservationRows({
           <ReservationRow
             slot="+"
             name={<Name person={w} />}
-            meta="Walk-up · 2 skates"
+            meta="Walk-in"
             hollow={<HollowValue id={w.hollow_id} catalog={HOLLOW_CATALOG} />}
-            status={<StatusBadge status="sharpened">Complete</StatusBadge>}
+            status={<StatusBadge status="sharpened" />}
             onClick={() => onSelect(w.user_id)}
           />
         </li>

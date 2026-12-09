@@ -226,11 +226,9 @@ export function Empty({
 /* One tone map and one status vocabulary */
 
 export const STATUS = {
-  reserved: { label: "Reserved", tone: "neutral" },
   "in-progress": { label: "In progress", tone: "warning" },
   sharpened: { label: "Sharpened", tone: "success" },
   "not-sharpened": { label: "Not sharpened", tone: "neutral" },
-  ok: { label: "OK", tone: "success" },
   low: { label: "Low", tone: "warning" },
   empty: { label: "Empty", tone: "error" },
 } as const satisfies Record<string, { label: string; tone: Tone }>;

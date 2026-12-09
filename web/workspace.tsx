@@ -303,12 +303,8 @@ function LabelAccess({
   const { pending, signOut } = useSignOut();
   const failure = labelFailure(status, message);
   return (
-    <AccessCard
-      title={failure.title === "Scanner" ? "Skate label" : failure.title}
-      onSignOut={signOut}
-      signingOut={pending}
-    >
-      <Notice tone="error">{failure.text}</Notice>
+    <AccessCard title={failure.title} onSignOut={signOut} signingOut={pending}>
+      {failure.text && <Notice tone="error">{failure.text}</Notice>}
       <Link className="button button--primary" to="/scan" search={search}>
         Open scanner
       </Link>

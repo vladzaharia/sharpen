@@ -212,9 +212,7 @@ function RunSetup({
           </Field>
         )}
         {run?.target.kind === "event" && (
-          <Notice tone="warning">
-            This event has ended. Choose a new sharpening session.
-          </Notice>
+          <Notice tone="warning">This event has ended.</Notice>
         )}
         <Form
           className="stack"

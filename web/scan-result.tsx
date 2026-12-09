@@ -73,7 +73,7 @@ export function labelFailure(status: number | undefined, message: string) {
         ? "Label unavailable"
         : status === 404
           ? "Unknown label"
-          : "Scanner",
-    text: status === 404 ? "Code not recognised." : message,
+          : "Lookup failed",
+    text: status === 404 ? "" : message,
   };
 }

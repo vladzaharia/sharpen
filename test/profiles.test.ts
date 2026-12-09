@@ -311,7 +311,7 @@ describe("profiles and team registration", () => {
       (await workshop().profile(admin, userId)).history
         .map((r) => r.description)
         .sort(),
-    ).toEqual(["Ad-hoc sharpening", "Friday game"]);
+    ).toEqual(["Friday game", "Walk-in sharpening"]);
     expect(
       (await workshop().sharpeningSessions(admin, userId)).map((e) => e.id),
     ).not.toContain(event.id);

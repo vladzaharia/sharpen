@@ -303,7 +303,7 @@ export function ScannerExperience({
   const options = (
     <>
       <div className="actions spread">
-        <strong>{eventName || "Ad-hoc"}</strong>
+        <strong>{eventName || "Walk-in"}</strong>
         <Button variant="quiet" onClick={onChange}>
           <Pencil size={16} aria-hidden /> Change
         </Button>
@@ -373,9 +373,7 @@ export function ScannerExperience({
               <>
                 <Check size={17} aria-hidden /> {receipt}
               </>
-            ) : camera.ready ? (
-              "Scanner ready"
-            ) : (
+            ) : camera.ready ? null : (
               "Starting camera…"
             )}
           </span>
@@ -448,9 +446,11 @@ export function ScannerExperience({
           primary={view.status === 401 ? <SignIn /> : next}
           {...result}
         >
-          <Notice tone="error">
-            {labelFailure(view.status, view.message).text}
-          </Notice>
+          {labelFailure(view.status, view.message).text && (
+            <Notice tone="error">
+              {labelFailure(view.status, view.message).text}
+            </Notice>
+          )}
         </ScanResult>
       )}
       {view.kind === "camera" && (
@@ -472,11 +472,9 @@ export function ScannerExperience({
           }
           {...result}
         >
-          <Notice tone="error">
-            {view.fault === "blocked"
-              ? "Camera access is blocked. Allow it in the browser, then try again."
-              : "This device has no camera Sharpen can use."}
-          </Notice>
+          {view.fault === "blocked" && (
+            <Notice tone="error">Allow camera access in the browser.</Notice>
+          )}
         </ScanResult>
       )}
       {view.kind === "switch" && (

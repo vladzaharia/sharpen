@@ -172,7 +172,7 @@ try {
 
     await navigation("Hollows");
     await page.getByRole("heading", { name: "Hollows", exact: true }).waitFor();
-    assert.equal(await page.locator(".ring-card").count(), 4);
+    assert.equal(await page.locator(".ring-row").count(), 4);
     await screenshot("hollows");
     await page
       .getByRole("button", { name: "Manage availability", exact: true })
@@ -198,10 +198,19 @@ try {
       .locator(".session")
       .filter({ has: page.getByText("Tuesday game", { exact: true }) });
     await closed.locator("summary").click();
-    await closed
-      .locator("summary")
-      .getByText("Ended", { exact: true })
-      .waitFor();
+    await page.waitForFunction(
+      () =>
+        [...document.querySelectorAll("details.session")].find((session) =>
+          session.textContent.includes("Tuesday game"),
+        )?.open,
+    );
+    assert.equal(
+      await closed
+        .locator("summary")
+        .getByText("Ended", { exact: true })
+        .count(),
+      0,
+    );
     assert.equal(
       await closed.getByRole("button", { name: "Cancel session" }).count(),
       0,

@@ -37,7 +37,6 @@ import {
   Pending,
   RingImage,
   Sheet,
-  StatusBadge,
   toast,
   when,
 } from "./ui";
@@ -606,18 +605,17 @@ export function SharpenForm({
         )}
         {latest ? (
           <>
-            <Notice tone="warning">Already recorded at {recordedAt}</Notice>
+            <Notice tone="warning">
+              {latest.outcome === "not-sharpened"
+                ? `Not sharpened at ${recordedAt}`
+                : `Already recorded at ${recordedAt}`}
+            </Notice>
             <div className="record">
               <span className="record-label">
                 <strong>{latest.description}</strong>
                 <span>{when(latest.starts_at, context.timeZone)}</span>
               </span>
               {!scan && <HollowValue id={latest.hollow} catalog={hollows} />}
-              {latest.outcome === "not-sharpened" ? (
-                <StatusBadge status="not-sharpened" />
-              ) : (
-                <StatusBadge status="sharpened">Complete</StatusBadge>
-              )}
             </div>
             {target.kind === "adhoc" && (
               <Button onClick={() => setExtra(true)}>Sharpen again</Button>
@@ -645,18 +643,15 @@ export function SharpenForm({
             {scan && !booking && (
               <div className="record">
                 <strong>
-                  {target.kind === "adhoc" ? "Ad-hoc" : eventName}
+                  {target.kind === "adhoc" ? "Walk-in" : eventName}
                 </strong>
-                <span>2 skates</span>
               </div>
             )}
             {booking && scan && (
               <div className="record">
                 <span className="record-label">
                   <strong>{booking.description}</strong>
-                  <span>
-                    {when(booking.starts_at, context.timeZone)} · 2 skates
-                  </span>
+                  <span>{when(booking.starts_at, context.timeZone)}</span>
                 </span>
               </div>
             )}

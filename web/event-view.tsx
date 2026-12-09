@@ -81,8 +81,9 @@ function Roster({ event }: { event: EventRoster }) {
     (r) => r.session_id === event.id && !r.cancelled,
   );
   const done =
-    event.reservations.filter((r) => r.completed_at).length +
-    event.walkups.length;
+    event.reservations.filter(
+      (r) => r.completed_at && r.outcome !== "not-sharpened",
+    ).length + event.walkups.length;
   const total = event.reservations.length + event.walkups.length;
   const scanButton = (
     <>
@@ -123,7 +124,7 @@ function Roster({ event }: { event: EventRoster }) {
           total > 0 && (
             <div className="actions roster-actions">
               <Badge>
-                {done} / {total} complete
+                {done}/{total} sharpened
               </Badge>
               {event.reservations.length > 1 && (
                 <Button
@@ -141,10 +142,8 @@ function Roster({ event }: { event: EventRoster }) {
       >
         <div className="actions muted event-when">
           {when(event.startsAt, event.timeZone)}
-          {event.status !== "scheduled" && (
-            <Badge tone={event.status === "complete" ? "neutral" : "error"}>
-              {event.status === "complete" ? "Ended" : "Cancelled"}
-            </Badge>
+          {event.status === "cancelled" && (
+            <Badge tone="error">Cancelled</Badge>
           )}
         </div>
         <ReservationRows

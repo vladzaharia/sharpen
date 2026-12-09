@@ -308,21 +308,7 @@ function LabelList({
                 <code>{label.code}</code>
                 <span>{label.label}</span>
               </span>
-              <Badge
-                tone={
-                  label.revoked_at
-                    ? "error"
-                    : label.profile_id
-                      ? "success"
-                      : "neutral"
-                }
-              >
-                {label.revoked_at
-                  ? "Revoked"
-                  : label.profile_id
-                    ? "Assigned"
-                    : "Unassigned"}
-              </Badge>
+              {label.revoked_at && <Badge tone="error">Revoked</Badge>}
               {!label.revoked_at && (
                 <Link
                   className="button button--secondary"

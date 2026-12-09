@@ -74,7 +74,7 @@ function PeopleList({
     write.mutate(
       { action: "sync-members" },
       {
-        onSuccess: () => toast("Member sync queued."),
+        onSuccess: () => toast("Syncing members."),
         onError: (error) => toast(error.message, "error"),
       },
     );
@@ -205,10 +205,8 @@ function reservationStatus(
 ) {
   if (r.outcome === "not-sharpened") return "not-sharpened" as const;
   if (r.completed_at) return "sharpened" as const;
-  if (r.cancelled) return <Badge>Cancelled</Badge>;
-  if ((r.session_starts_at ?? r.starts_at) <= Date.now() / 1000)
-    return <Badge>Ended</Badge>;
-  return "reserved" as const;
+  if (r.cancelled) return <Badge tone="error">Cancelled</Badge>;
+  return undefined;
 }
 
 function ProfileView({ data, self }: { data: ProfileContext; self: boolean }) {

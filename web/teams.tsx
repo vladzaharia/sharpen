@@ -95,23 +95,27 @@ function TeamList({ data }: { data: Teams }) {
           No teams.
         </Empty>
       )}
-      <div className="panel-grid">
-        {data.teams.map((team) => {
-          const role = data.roles.find((item) => item.id === team.role_id);
-          return (
-            <Panel key={team.id}>
-              <div className="record">
-                <TeamLogo id={team.logo_emoji_id} />
-                <div className="record-label">
-                  <strong>{team.name}</strong>
-                  {role && <span>{role.name}</span>}
+      {data.teams.length > 0 && (
+        <Panel>
+          <div className="record-list">
+            {data.teams.map((team) => {
+              const role = data.roles.find((item) => item.id === team.role_id);
+              return (
+                <div className="record" key={team.id}>
+                  <TeamLogo id={team.logo_emoji_id} />
+                  <div className="record-label">
+                    <strong>{team.name}</strong>
+                    {role && role.name !== team.name && (
+                      <span>{role.name}</span>
+                    )}
+                  </div>
+                  <Button onClick={() => setSelected(team)}>Edit team</Button>
                 </div>
-                <Button onClick={() => setSelected(team)}>Edit team</Button>
-              </div>
-            </Panel>
-          );
-        })}
-      </div>
+              );
+            })}
+          </div>
+        </Panel>
+      )}
       {selected && (
         <TeamEditor
           team={selected === "new" ? undefined : selected}

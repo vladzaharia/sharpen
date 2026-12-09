@@ -1,12 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { Link, useSearch } from "@tanstack/react-router";
-import {
-  CalendarDays,
-  ChevronRight,
-  Download,
-  Pencil,
-  Plus,
-} from "lucide-react";
+import { ChevronRight, Download, Pencil, Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import {
   CYCLES_LEFT,
@@ -93,7 +87,7 @@ function OverviewContent({ data }: { data: Dashboard }) {
           <Download size={17} aria-hidden /> Export CSV
         </Button>
       </PageHeading>
-      <div className="metrics">
+      <dl className="metrics">
         {[
           {
             label: "Reservations",
@@ -112,56 +106,47 @@ function OverviewContent({ data }: { data: Dashboard }) {
             to: "/requests",
           },
         ].map(({ label, value, to }) => (
-          <Link
-            key={label}
-            to={to}
-            search={scopedSearch(search, guild)}
-            className="metric"
-          >
-            <span>{label}</span>
-            <div>
-              <strong>{value}</strong>
-              <ChevronRight size={16} aria-hidden />
-            </div>
-          </Link>
-        ))}
-      </div>
-      <Panel title="Next session">
-        {next ? (
-          <Link
-            to="/events/$eventId"
-            params={{ eventId: next.id }}
-            search={scopedSearch(search, guild)}
-            className="record record--link"
-          >
-            <CalendarDays size={22} aria-hidden />
-            <span className="record-label">
-              <strong>{next.description}</strong>
-              <span>{when(next.startsAt, data.settings.timeZone)}</span>
-              <span>
-                <Badge>
-                  {next.reservations.length}/{next.capacity} booked
-                </Badge>
-              </span>
-            </span>
-            <ChevronRight size={16} aria-hidden />
-          </Link>
-        ) : (
-          <Empty
-            action={
-              <Link
-                className="button"
-                to="/sessions"
-                search={scopedSearch(search, guild)}
-              >
-                Sessions
+          <div key={label} className="metric">
+            <dt>
+              <Link to={to} search={scopedSearch(search, guild)}>
+                {label}
               </Link>
-            }
-          >
-            No upcoming sessions.
-          </Empty>
-        )}
-      </Panel>
+            </dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {next ? (
+        <Link
+          to="/events/$eventId"
+          params={{ eventId: next.id }}
+          search={scopedSearch(search, guild)}
+          className="record record--link next-session"
+        >
+          <span className="record-label">
+            <strong>{next.description}</strong>
+            <span>{when(next.startsAt, data.settings.timeZone)}</span>
+          </span>
+          <Badge>
+            {next.reservations.length}/{next.capacity} booked
+          </Badge>
+          <ChevronRight size={16} aria-hidden />
+        </Link>
+      ) : (
+        <Empty
+          action={
+            <Link
+              className="button"
+              to="/sessions"
+              search={scopedSearch(search, guild)}
+            >
+              Sessions
+            </Link>
+          }
+        >
+          No upcoming sessions.
+        </Empty>
+      )}
       <div className="panel-grid overview-grid">
         <Panel title="Usage by hollow">
           <Table
@@ -247,8 +232,8 @@ function SessionState({
   zone: string;
 }) {
   if (session.cancelled) return <Badge tone="error">Cancelled</Badge>;
-  if (sessionStatus(session, now) === "complete") return <Badge>Ended</Badge>;
-  if (session.messageId) return <Badge tone="success">Posted</Badge>;
+  if (sessionStatus(session, now) === "complete" || session.messageId)
+    return null;
   if (session.deliveryError && !session.deliveryActive)
     return <Badge tone="error">Post failed</Badge>;
   if (session.deliveryAttempts)
@@ -286,15 +271,14 @@ function SessionsContent({ data }: { data: Dashboard }) {
     const failed = session.deliveryError && !session.deliveryActive;
     return (
       <details
-        className="panel session"
+        className="session"
         key={session.id}
         open={session.id === search.session || undefined}
       >
         <summary>
-          <CalendarDays size={22} aria-hidden />
           <span className="record-label">
             <strong>{session.description}</strong>
-            <span>{when(session.startsAt, zone)}</span>
+            <span className="session-when">{when(session.startsAt, zone)}</span>
           </span>
           <span className="session-badges">
             {!session.cancelled && (
@@ -324,11 +308,7 @@ function SessionsContent({ data }: { data: Dashboard }) {
                 <ReservationRow
                   slot={booking.slot + 1}
                   name={booking.name}
-                  meta={
-                    sharpened
-                      ? `${(booking.actual_pairs ?? 1) * 2} skates${changed && reserved ? ` · was ${reserved}` : ""}`
-                      : undefined
-                  }
+                  meta={changed && reserved ? `Was ${reserved}` : undefined}
                   hollow={
                     <HollowValue
                       id={
@@ -342,7 +322,7 @@ function SessionsContent({ data }: { data: Dashboard }) {
                   status={
                     done ? (
                       sharpened ? (
-                        <StatusBadge status="sharpened">Complete</StatusBadge>
+                        <StatusBadge status="sharpened" />
                       ) : (
                         <StatusBadge status="not-sharpened" />
                       )
@@ -350,9 +330,7 @@ function SessionsContent({ data }: { data: Dashboard }) {
                       <StatusBadge status="in-progress">
                         {HOLLOW_CHANGE_BADGE}
                       </StatusBadge>
-                    ) : (
-                      <StatusBadge status="reserved" />
-                    )
+                    ) : undefined
                   }
                   render={
                     <Link
@@ -398,11 +376,11 @@ function SessionsContent({ data }: { data: Dashboard }) {
               <ReservationRow
                 slot="+"
                 name={entry.name}
-                meta="Walk-up · 2 skates"
+                meta="Walk-in"
                 hollow={
                   <HollowValue id={entry.hollow_id} catalog={data.hollows} />
                 }
-                status={<StatusBadge status="sharpened">Complete</StatusBadge>}
+                status={<StatusBadge status="sharpened" />}
               />
             </div>
           ))}
@@ -477,25 +455,29 @@ function SessionsContent({ data }: { data: Dashboard }) {
           <Plus size={18} aria-hidden /> Schedule
         </Button>
       </PageHeading>
-      <div className="session-list">
-        {!data.sessions.length && (
-          <Empty
-            action={
-              <Button
-                variant="primary"
-                onClick={() => show({ kind: "schedule" })}
-              >
-                <Plus size={18} aria-hidden /> Schedule
-              </Button>
-            }
-          >
-            No sessions scheduled.
-          </Empty>
-        )}
-        {upcoming.map(renderSession)}
-        {past.length > 0 && <h2>Past sessions</h2>}
-        {past.map(renderSession)}
-      </div>
+      {!data.sessions.length && (
+        <Empty
+          action={
+            <Button
+              variant="primary"
+              onClick={() => show({ kind: "schedule" })}
+            >
+              <Plus size={18} aria-hidden /> Schedule
+            </Button>
+          }
+        >
+          No sessions scheduled.
+        </Empty>
+      )}
+      {upcoming.length > 0 && (
+        <div className="panel session-list">{upcoming.map(renderSession)}</div>
+      )}
+      {past.length > 0 && (
+        <>
+          <h2>Past sessions</h2>
+          <div className="panel session-list">{past.map(renderSession)}</div>
+        </>
+      )}
       {action?.kind === "cancel" && (
         <ConfirmDialog
           title="Cancel session"
@@ -942,7 +924,7 @@ function Schedule({
               name="schedule"
               rows={6}
               required
-              placeholder="2030-01-05 | 18:00 | Skate sharpening | 8"
+              placeholder="2030-01-05 | 18:00 | Friday game | 8"
             />
           </Field>
         ) : (
