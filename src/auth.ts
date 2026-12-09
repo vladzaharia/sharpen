@@ -290,8 +290,36 @@ export async function activityLogin(
     );
   }
 }
+type GuildDetails = Awaited<ReturnType<typeof fetchGuildDetails>>;
+const GUILD_DETAILS_MS = 60_000;
+// Roles and owner change rarely and every request needs them: cached for 60 seconds per guild.
+// The member fetch in guildActor stays live, so a member's role loss applies on the next request.
+async function guildDetails(guildId: string, env: Env) {
+  const key = new Request(`https://guild-details.sharpen.internal/${guildId}`);
+  const cache = await caches.open("guild-details").catch(() => null);
+  const hit = await cache?.match(key).catch(() => undefined);
+  if (hit) {
+    const stored = await hit
+      .json<{ at: number; details: GuildDetails }>()
+      .catch(() => null);
+    if (stored && Date.now() - stored.at < GUILD_DETAILS_MS)
+      return stored.details;
+  }
+  const details = await fetchGuildDetails(guildId, env);
+  if (details[0] && details[1])
+    await cache
+      ?.put(
+        key,
+        Response.json(
+          { at: Date.now(), details },
+          { headers: { "Cache-Control": "max-age=60" } },
+        ),
+      )
+      .catch(() => undefined);
+  return details;
+}
 // Membership is checked first so guilds the user is not in cost one request.
-function guildDetails(guildId: string, env: Env) {
+function fetchGuildDetails(guildId: string, env: Env) {
   return Promise.all([
     discordRequest<{ id: string; permissions: string }[]>(
       "GET",
@@ -427,13 +455,18 @@ export async function managedServers(
         if (!actor) return null;
         if (includeMembers)
           return { ...guild, manager: isAdmin(actor), scheduler: false };
-        const access = await env.WORKSHOPS.getByName(guild.id).access(actor);
-        return access === "operator" || access === "organizer"
-          ? {
-              ...guild,
-              manager: isAdmin(actor),
-              scheduler: access === "organizer",
-            }
+        const workshop = env.WORKSHOPS.getByName(guild.id);
+        const access = await workshop.access(actor);
+        if (access === "operator" || access === "organizer")
+          return {
+            ...guild,
+            manager: isAdmin(actor),
+            scheduler: access === "organizer",
+          };
+        // Managers, Captains and Alternates reach team management in servers where they hold no sharpening access.
+        const tiers = await workshop.accessTiers(actor);
+        return tiers.manager || tiers.captain || tiers.alternate
+          ? { ...guild, manager: isAdmin(actor), scheduler: false }
           : null;
       }),
     );

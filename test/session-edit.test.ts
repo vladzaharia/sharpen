@@ -290,6 +290,8 @@ describe("live event roster", () => {
         return Response.json({ owner_id: "100000000000000099" });
       throw new Error("Unexpected network request");
     });
+    // Role permission bits are cached for a minute.
+    vi.setSystemTime(Date.now() + 61_000);
     await workshop().access({
       id: userId,
       name: "Skater",
