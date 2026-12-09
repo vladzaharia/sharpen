@@ -102,6 +102,20 @@ describe("team page", () => {
     ).toBe("Teams are off.");
   });
 
+  it("gives the team page its message settings, and the dashboard the defaults only while Teams is on", async () => {
+    await server(false);
+    expect((await workshop().dashboard(admin)).messageDefaults).toBeNull();
+    await server(true);
+    const defaults = (await workshop().dashboard(admin)).messageDefaults;
+    expect(defaults).toMatchObject({ open_days: 7, max_lines: 3 });
+    const page = await workshop().teamPage(admin, "t1");
+    expect(page?.messages).toMatchObject({
+      overrides: [],
+      next: null,
+      settings: { open_days: 7 },
+    });
+  });
+
   it("lists members with their effective rank and only the team's C/A and managers may open it", async () => {
     await server(true);
     const captain = person(1, [teamRole, captainRole]);

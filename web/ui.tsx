@@ -120,14 +120,20 @@ export function IconButton({
 
 export function PageHeading({
   title,
+  leading,
   children,
 }: {
   title: string;
+  /** A logo or picture that names the page's subject. */
+  leading?: ReactNode;
   children?: ReactNode;
 }) {
   return (
     <header className="page-heading">
-      <h1>{title}</h1>
+      <h1 className={leading ? "logo-name" : undefined}>
+        {leading}
+        {title}
+      </h1>
       {children && <div className="actions">{children}</div>}
     </header>
   );
@@ -946,7 +952,7 @@ export function Table({
   wide?: boolean;
   label: string;
   headers: string[];
-  rows: { key: string | number; cells: ReactNode[] }[];
+  rows: { key: string | number; cells: ReactNode[]; className?: string }[];
   empty?: ReactNode;
   numeric?: number[];
 }) {
@@ -971,8 +977,8 @@ export function Table({
           </tr>
         </thead>
         <tbody>
-          {rows.map(({ key, cells }) => (
-            <tr key={key}>
+          {rows.map(({ key, cells, className }) => (
+            <tr key={key} className={className}>
               {cells.map((cell, index) =>
                 index === 0 ? (
                   <th key={headers[index]} scope="row">

@@ -1,0 +1,433 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { ExternalLink, Pencil, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import type { readGame } from "../../src/team/games";
+import { ApiError, get, workspaceKey } from "../client";
+import { QueryContent } from "../dashboard";
+import { TeamLogo } from "../teams";
+import {
+  Badge,
+  Button,
+  ConfirmDialog,
+  Failure,
+  Field,
+  Form,
+  Modal,
+  PageHeading,
+  Panel,
+  toast,
+} from "../ui";
+import { useWrite } from "../use-write";
+import { scopedSearch, useWorkspace } from "../workspace";
+import { clock, dayLabel, stamp } from "./format";
+import { pickOf, type ScheduleError, ScheduleErrors } from "./games";
+import { Segmented } from "./segmented";
+
+type Game = ReturnType<typeof readGame> & {
+  timeZone: string;
+  csrf: string;
+  guildId: string;
+};
+
+const KINDS: Record<string, string> = {
+  game: "Game",
+  playoff: "Playoff",
+  scrimmage: "Scrimmage",
+  practice: "Practice",
+};
+
+export function GamePage() {
+  const { gameId } = useParams({ from: "/games/$gameId" });
+  const { guild, operator } = useWorkspace();
+  const query = useQuery({
+    queryKey: [...workspaceKey(guild), "team-game", gameId],
+    queryFn: ({ signal }) =>
+      get<Game>("/api/team/game", { guild, values: { id: gameId }, signal }),
+    retry: (count, error) =>
+      !(error instanceof ApiError && error.status < 500) && count < 2,
+  });
+  if (query.isError && query.data === undefined)
+    return (
+      <Failure
+        error={query.error}
+        retry={() => void query.refetch()}
+        action={
+          <Link
+            className="button"
+            to={operator ? "/games" : "/profile"}
+            search={scopedSearch({}, guild)}
+          >
+            {operator ? "Games" : "My profile"}
+          </Link>
+        }
+      />
+    );
+  return (
+    <QueryContent query={query}>
+      {(data) => <GameView data={data} />}
+    </QueryContent>
+  );
+}
+
+const opponentName = (data: Game) =>
+  data.opponentTeam?.name ||
+  data.opponent ||
+  (data.kind === "practice" ? "practice" : "TBD");
+
+function GameView({ data }: { data: Game }) {
+  const { guild } = useWorkspace();
+  const navigate = useNavigate();
+  const write = useWrite(guild, data.csrf, "team");
+  const [dialog, setDialog] = useState<"edit" | "cancel">();
+  const cancelled = data.status === "cancelled";
+  const live = !cancelled && data.status !== "final";
+  const title =
+    data.kind === "practice"
+      ? `${data.team?.name ?? "Team"} practice`
+      : `${data.team?.name ?? "Team"} vs ${opponentName(data)}`;
+  const heading = `${dayLabel(data.starts_at, data.timeZone)} ${
+    data.kind === "practice" ? "practice" : `vs ${opponentName(data)}`
+  }`;
+  useEffect(() => {
+    document.title = `${title} · Sharpen`;
+  }, [title]);
+  const scheduled = data.posts.filter(
+    (post) => post.state === "planned" && post.key !== "result",
+  ).length;
+  const act = (payload: object, done: string, close = true) =>
+    write.mutate(
+      { id: data.id, ...payload },
+      {
+        onSuccess: () => {
+          if (close) setDialog(undefined);
+          toast(done);
+        },
+        onError: (error) => toast(error.message, "error"),
+      },
+    );
+  return (
+    <>
+      <PageHeading
+        title={title}
+        leading={
+          data.opponentTeam ? (
+            <TeamLogo id={data.opponentTeam.logo_emoji_id} size={40} />
+          ) : undefined
+        }
+      >
+        {live && (
+          <>
+            <Button onClick={() => setDialog("edit")}>
+              <Pencil size={16} aria-hidden />
+              Edit
+            </Button>
+            <Button variant="danger" onClick={() => setDialog("cancel")}>
+              <X size={16} aria-hidden />
+              Cancel game
+            </Button>
+          </>
+        )}
+        {cancelled && data.source === "manual" && (
+          <Button
+            variant="primary"
+            disabled={write.isPending}
+            onClick={() => act({ action: "game-restore" }, "Game restored.")}
+          >
+            Restore game
+          </Button>
+        )}
+      </PageHeading>
+      <div className="panel-grid">
+        <Panel title="Details">
+          <dl className="details">
+            <dt>When</dt>
+            <dd className={cancelled ? "struck" : undefined}>
+              {dayLabel(data.starts_at, data.timeZone)},{" "}
+              {clock(data.starts_at, data.timeZone)}
+              {cancelled && <span className="muted"> Cancelled</span>}
+            </dd>
+            {data.rink && (
+              <>
+                <dt>Rink</dt>
+                <dd>{data.rink}</dd>
+              </>
+            )}
+            <dt>Kind</dt>
+            <dd>
+              {KINDS[data.kind] ?? data.kind}
+              {data.home !== null && ` · ${data.home ? "Home" : "Away"}`}
+            </dd>
+            {data.season && (
+              <>
+                <dt>Season</dt>
+                <dd>{data.season}</dd>
+              </>
+            )}
+          </dl>
+        </Panel>
+        <Panel title="Posts">
+          {cancelled || data.posts.length === 0 ? (
+            <p className="empty">No posts.</p>
+          ) : (
+            <div className="record-list">
+              {data.posts.map((post) => (
+                <div className="record" key={post.key}>
+                  <span className="record-label">
+                    <strong>{post.label}</strong>
+                    <span className="muted">
+                      {post.at === null
+                        ? "After final"
+                        : stamp(post.at, data.timeZone)}
+                    </span>
+                  </span>
+                  {post.state === "failed" && (
+                    <Badge tone="error">Failed</Badge>
+                  )}
+                  {post.state === "posted" &&
+                    post.channelId &&
+                    post.messageId && (
+                      <a
+                        className="button"
+                        href={`https://discord.com/channels/${data.guildId}/${post.channelId}/${post.messageId}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <ExternalLink size={16} aria-hidden />
+                        Open in Discord
+                      </a>
+                    )}
+                </div>
+              ))}
+            </div>
+          )}
+        </Panel>
+      </div>
+      {dialog === "edit" && (
+        <EditGame
+          data={data}
+          heading={heading}
+          onClose={() => setDialog(undefined)}
+          onDeleted={() => {
+            toast("Game deleted.");
+            void navigate({ to: "/games", search: scopedSearch({}, guild) });
+          }}
+        />
+      )}
+      {dialog === "cancel" && (
+        <ConfirmDialog
+          title={`Cancel ${title}?`}
+          confirm="Cancel game"
+          cancel="Keep game"
+          tone="danger"
+          busy={write.isPending}
+          error={write.error}
+          onClose={() => setDialog(undefined)}
+          onConfirm={() => act({ action: "game-cancel" }, "Game cancelled.")}
+        >
+          {scheduled > 0 && (
+            <p>
+              {scheduled} scheduled{" "}
+              {scheduled === 1 ? "post stops" : "posts stop"}.
+            </p>
+          )}
+        </ConfirmDialog>
+      )}
+    </>
+  );
+}
+
+const SIDES = Object.entries({
+  scrimmage: "Scrimmage",
+  practice: "Practice",
+  game: "Game",
+});
+
+function EditGame({
+  data,
+  heading,
+  onClose,
+  onDeleted,
+}: {
+  data: Game;
+  heading: string;
+  onClose: () => void;
+  onDeleted: () => void;
+}) {
+  const { guild } = useWorkspace();
+  const write = useWrite(guild, data.csrf, "team");
+  const remove = useWrite(guild, data.csrf, "team");
+  const [kind, setKind] = useState(data.kind);
+  const [pick, setPick] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const error = write.error as ScheduleError;
+  const length = Math.round((data.ends_at - data.starts_at) / 60);
+  const submit = (form: FormData, force = false) => {
+    const text = (name: string) => String(form.get(name) ?? "").trim();
+    const patch: Record<string, unknown> = {};
+    if (text("date") !== data.local_date) patch.date = text("date");
+    if (text("time") !== data.local_time) patch.time = text("time");
+    if (text("rink") !== data.rink) patch.rink = text("rink");
+    if (form.has("opponent") && text("opponent") !== data.opponent)
+      patch.opponent = text("opponent");
+    if (text("minutes") && Number(text("minutes")) !== length)
+      patch.minutes = Number(text("minutes"));
+    if (kind !== data.kind) patch.kind = kind;
+    if (Object.keys(patch).length === 0) {
+      onClose();
+      return;
+    }
+    write.mutate(
+      {
+        action: "game-edit",
+        id: data.id,
+        ...patch,
+        ...(pick && pickOf(error) ? { pick } : {}),
+        ...(force ? { force: true } : {}),
+      },
+      {
+        onSuccess: () => {
+          toast("Game saved.");
+          onClose();
+        },
+      },
+    );
+  };
+  const manual = data.source === "manual";
+  return (
+    <>
+      <Modal
+        title={heading}
+        onClose={onClose}
+        busy={write.isPending || remove.isPending}
+        footer={
+          <>
+            {data.deletable && (
+              <Button
+                variant="quiet"
+                disabled={write.isPending}
+                onClick={() => setConfirming(true)}
+              >
+                Delete game
+              </Button>
+            )}
+            <Button
+              type="submit"
+              form="edit-game"
+              variant="primary"
+              disabled={write.isPending}
+            >
+              Save
+            </Button>
+          </>
+        }
+      >
+        <Form
+          id="edit-game"
+          className="stack"
+          onSubmit={(event) => {
+            event.preventDefault();
+            submit(new FormData(event.currentTarget));
+          }}
+        >
+          {manual && (
+            <Segmented label="Kind">
+              {SIDES.map(([value, label]) => (
+                <Button
+                  key={value}
+                  aria-pressed={kind === value}
+                  onClick={() => setKind(value)}
+                >
+                  {label}
+                </Button>
+              ))}
+            </Segmented>
+          )}
+          <div className="form-grid form-grid--two">
+            <Field label="Date">
+              <input
+                name="date"
+                type="date"
+                required
+                defaultValue={data.local_date}
+              />
+            </Field>
+            <Field
+              label="Time"
+              suffix={zone(data.timeZone)}
+              error={error?.field === "time" ? error.message : null}
+            >
+              <input
+                name="time"
+                type="time"
+                required
+                defaultValue={data.local_time}
+              />
+            </Field>
+            <Field label="Rink">
+              <input name="rink" maxLength={80} defaultValue={data.rink} />
+            </Field>
+            {!data.opponent_team_id && kind !== "practice" && (
+              <Field label="Opponent">
+                <input
+                  name="opponent"
+                  maxLength={80}
+                  defaultValue={data.opponent}
+                />
+              </Field>
+            )}
+            {manual && (
+              <Field label="Length" suffix="min">
+                <input
+                  name="minutes"
+                  type="number"
+                  inputMode="numeric"
+                  min={15}
+                  max={240}
+                  defaultValue={length}
+                />
+              </Field>
+            )}
+          </div>
+          <ScheduleErrors
+            error={error}
+            pick={pick}
+            setPick={setPick}
+            pending={write.isPending}
+            onForce={() => {
+              const form = document.getElementById(
+                "edit-game",
+              ) as HTMLFormElement | null;
+              if (form) submit(new FormData(form), true);
+            }}
+          />
+        </Form>
+      </Modal>
+      {confirming && (
+        <ConfirmDialog
+          title="Delete this game?"
+          confirm="Delete game"
+          cancel="Keep game"
+          tone="danger"
+          busy={remove.isPending}
+          error={remove.error}
+          onClose={() => setConfirming(false)}
+          onConfirm={() =>
+            remove.mutate(
+              { action: "game-delete", id: data.id },
+              { onSuccess: onDeleted },
+            )
+          }
+        />
+      )}
+    </>
+  );
+}
+
+function zone(timeZone: string) {
+  return (
+    new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "short" })
+      .formatToParts(new Date())
+      .find((part) => part.type === "timeZoneName")?.value ?? timeZone
+  );
+}

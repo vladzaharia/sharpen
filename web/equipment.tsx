@@ -6,6 +6,7 @@ import { DEFAULT_TIMEZONE } from "../src/zones";
 import { type Dashboard, serversQuery } from "./client";
 import { DashboardContent } from "./dashboard";
 import { AccessPanel, TeamsModule } from "./settings";
+import { MessageDefaultsPanel, QuietHoursPanel } from "./team/messages";
 import {
   Badge,
   Button,
@@ -624,6 +625,21 @@ function SettingsContent({ data }: { data: Dashboard }) {
       {!admin && <Notice>Server managers can change settings.</Notice>}
       <div className="panel-grid">
         <TeamsModule data={data} />
+        {data.messageDefaults && (
+          <>
+            <QuietHoursPanel
+              csrf={data.csrf}
+              start={data.settings.team.quietStart}
+              end={data.settings.team.quietEnd}
+              editable={admin}
+            />
+            <MessageDefaultsPanel
+              csrf={data.csrf}
+              defaults={data.messageDefaults}
+              editable={admin}
+            />
+          </>
+        )}
         <Form
           id="settings-form"
           className="settings-form"
