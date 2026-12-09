@@ -40,11 +40,13 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { moduleOn } from "../src/core/module-registry";
 import { CANONICAL_ORIGIN } from "../src/origin";
 import {
   ApiError,
   activityStage,
   appsQuery,
+  dashboardQuery,
   embedded,
   get,
   hostSession,
@@ -583,6 +585,14 @@ const groups = [
     { to: "/settings", label: "Settings", icon: Settings },
   ],
 ] as const;
+/** Pages of the Sharpening module, left out of the menu while it is off. */
+const SHARPENING_PAGES = new Set<string>([
+  "/sessions",
+  "/hollows",
+  "/requests",
+  "/teams",
+  "/labels",
+]);
 type Destination =
   | (typeof groups)[number][number]
   | typeof games
@@ -690,7 +700,10 @@ function DashboardShell({
   const leadTeams = (teamsOn.data?.teams ?? []).filter(
     (team) => team.rank === "captain" || team.rank === "alternate",
   );
-  const navigation: readonly (readonly [Destination, ...Destination[]])[] =
+  const dashboard = useQuery({ ...dashboardQuery(guild), enabled: operator });
+  const sharpeningOn =
+    !dashboard.data || moduleOn(dashboard.data, "sharpening");
+  const allNavigation: readonly (readonly [Destination, ...Destination[]])[] =
     server?.scheduler
       ? [[sessions]]
       : teamsOn.isSuccess
@@ -705,6 +718,13 @@ function DashboardShell({
             groups[2],
           ]
         : groups;
+  const navigation = sharpeningOn
+    ? allNavigation
+    : allNavigation
+        .map((group) => group.filter((item) => !SHARPENING_PAGES.has(item.to)))
+        .filter(
+          (group): group is [Destination, ...Destination[]] => group.length > 0,
+        );
   const queryClient = useQueryClient();
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
@@ -955,7 +975,7 @@ function DashboardShell({
           <aside className="sidebar">
             {brand}
             <nav aria-label="Dashboard" className="sidebar-nav">
-              {!server?.scheduler && (
+              {!server?.scheduler && sharpeningOn && (
                 <NavigationLink item={scan} className="nav-scan" />
               )}
               {appsLink && (
@@ -1034,7 +1054,7 @@ function DashboardShell({
             </header>
             <div className="mobile-navigation-body">
               <nav aria-label="Dashboard" className="menu-links">
-                {operator && !server?.scheduler && (
+                {operator && !server?.scheduler && sharpeningOn && (
                   <NavigationLink
                     item={scan}
                     className="nav-scan"

@@ -1,7 +1,11 @@
 import { ChevronDown, Power } from "lucide-react";
 import { useState } from "react";
-import { counted, MODULE_NAMES, TEAMS_UNAVAILABLE_NOTICE } from "../src/copy";
-import { moduleOn } from "../src/core/module-registry";
+import {
+  counted,
+  MODULE_OFF_EFFECT,
+  TEAMS_UNAVAILABLE_NOTICE,
+} from "../src/copy";
+import { MODULES, type ModuleId, moduleOn } from "../src/core/module-registry";
 import type { Choice, Dashboard } from "./client";
 import {
   Button,
@@ -15,62 +19,75 @@ import {
 import { useWrite } from "./use-write";
 import { useWorkspace } from "./workspace";
 
-/** The Teams switch: Turn on and Turn off, for managers (settings design 2.1). */
-export function TeamsModule({ data }: { data: Dashboard }) {
+/** The module switches, in registry order: Turn on and Turn off, for managers (settings design 2.1). */
+export function ModuleSwitches({ data }: { data: Dashboard }) {
   const { guild } = useWorkspace();
   const write = useWrite(guild, data.csrf);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<ModuleId | null>(null);
   const status = data.teamModule;
-  const on = moduleOn(data, "team");
-  const locked =
-    !data.actor.manager || (status.broken && !on) || write.isPending;
   const { counts } = status;
-  const change = () =>
+  const switching = MODULES.find((module) => module.id === open);
+  const on = switching ? moduleOn(data, switching.id) : false;
+  const change = () => {
+    if (!switching) return;
     write.mutate(
-      { action: "module-state", module: "team", on: !on },
+      { action: "module-state", module: switching.id, on: !on },
       {
         onSuccess: () => {
-          setOpen(false);
-          toast(`${MODULE_NAMES.team} turned ${on ? "off" : "on"}.`);
+          setOpen(null);
+          toast(`${switching.name} turned ${on ? "off" : "on"}.`);
         },
       },
     );
+  };
   return (
     <>
       <div className="record-list panel-grid-row">
         {status.broken && data.actor.manager && (
           <Notice tone="error">{TEAMS_UNAVAILABLE_NOTICE}</Notice>
         )}
-        <div className="record">
-          <div className="record-label">
-            <strong>{MODULE_NAMES.team}</strong>
-          </div>
-          <Button
-            variant={on ? "danger" : "primary"}
-            disabled={locked}
-            onClick={() => {
-              write.reset();
-              setOpen(true);
-            }}
-          >
-            <Power size={17} aria-hidden="true" />
-            {on ? "Turn off" : "Turn on"}
-          </Button>
-        </div>
+        {MODULES.map((module) => {
+          const moduleIsOn = moduleOn(data, module.id);
+          const broken = module.id === "team" && status.broken;
+          return (
+            <div className="record" key={module.id}>
+              <div className="record-label">
+                <strong>{module.name}</strong>
+              </div>
+              <Button
+                variant={moduleIsOn ? "danger" : "primary"}
+                aria-label={`Turn ${moduleIsOn ? "off" : "on"} ${module.name.toLowerCase()}`}
+                disabled={
+                  !data.actor.manager ||
+                  (broken && !moduleIsOn) ||
+                  write.isPending
+                }
+                onClick={() => {
+                  write.reset();
+                  setOpen(module.id);
+                }}
+              >
+                <Power size={17} aria-hidden="true" />
+                {moduleIsOn ? "Turn off" : "Turn on"}
+              </Button>
+            </div>
+          );
+        })}
       </div>
-      {open && (
+      {switching && (
         <ConfirmDialog
-          title={`Turn ${on ? "off" : "on"} ${MODULE_NAMES.team.toLowerCase()}?`}
+          title={`Turn ${on ? "off" : "on"} ${switching.name.toLowerCase()}?`}
           tone={on ? "danger" : undefined}
           confirm={on ? "Turn off" : "Turn on"}
           busy={write.isPending}
           error={write.error}
-          onClose={() => setOpen(false)}
+          onClose={() => setOpen(null)}
           onConfirm={change}
         >
           {on ? (
-            <p>Cards, reminders and alerts stop. Posted messages stay.</p>
+            <p>{MODULE_OFF_EFFECT[switching.id]}</p>
           ) : (
+            switching.id === "team" &&
             counts.posts > 0 && (
               <>
                 <p>

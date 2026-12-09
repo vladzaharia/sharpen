@@ -7,7 +7,7 @@ import { OFFERS_LIVE } from "../src/core/offers";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { type Dashboard, serversQuery } from "./client";
 import { DashboardContent } from "./dashboard";
-import { AccessPanel, TeamsModule } from "./settings";
+import { AccessPanel, ModuleSwitches } from "./settings";
 import { LeagueConnectionPanel } from "./team/league";
 import { MessageDefaultsPanel, QuietHoursPanel } from "./team/messages";
 import {
@@ -645,7 +645,7 @@ function SettingsContent({ data }: { data: Dashboard }) {
       </PageHeading>
       {!admin && <Notice>Server managers can change settings.</Notice>}
       <div className="panel-grid">
-        <TeamsModule data={data} />
+        <ModuleSwitches data={data} />
         {data.messageDefaults && (
           <>
             <QuietHoursPanel

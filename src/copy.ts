@@ -52,6 +52,15 @@ export const MODULE_NAMES = {
   team: "Team management",
   sharpening: "Sharpening",
 } as const;
+/** The Sharpening switch: the refusal while it is off, and the one it answers while a session runs. */
+export const SHARPENING_OFF = "Sharpening is off";
+export const SESSION_IN_PROGRESS =
+  "A session is in progress. Turn off after it ends.";
+/** What stops when a module is turned off, in its confirm on the web and in Discord. */
+export const MODULE_OFF_EFFECT = {
+  team: "Cards, reminders and alerts stop. Posted messages stay.",
+  sharpening: "Session posts, requests and DMs stop. Bookings stay.",
+} as const;
 /** The Captains thread could not be made: a badge on the Teams page. */
 export const NO_THREAD = "No thread";
 export const POSITION_NAMES = {

@@ -383,17 +383,17 @@ async function route(
         { status: 403 },
       );
     };
-    // Members who may create sessions may post the schedule action (mutate applies that gate);
-    // holders of a configured organizer role also get the schedule form's data.
+    // Members who may create sessions may post the schedule action, and managers a module switch
+    // (mutate applies each gate); holders of a configured organizer role also get the schedule form's data.
+    const posting = request.method === "POST" && url.pathname === "/api/action";
     if (
       !operator &&
       !(
-        (access &&
-          request.method === "POST" &&
-          url.pathname === "/api/action") ||
+        (access && posting) ||
         (access === "organizer" &&
           request.method === "GET" &&
-          url.pathname === "/api/dashboard")
+          url.pathname === "/api/dashboard") ||
+        (posting && (await workshop.accessTiers(auth.actor)).manager)
       )
     )
       return operatorRequired();
