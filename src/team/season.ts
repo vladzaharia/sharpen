@@ -1,7 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import type { Access } from "../core/access";
 import type { Core } from "../core/module";
-import { forServer, richMessage, webUrl } from "../discord-layout";
+import { richMessage, webUrl } from "../discord-layout";
 import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { Message } from "../protocol";
@@ -576,9 +576,6 @@ export function seasonAlertMessage(
   core: Core,
   subject: string,
 ): Message | null {
-  return forServer(core.storage, () => renderSeasonAlert(core, subject));
-}
-function renderSeasonAlert(core: Core, subject: string): Message | null {
   const [, provider = "", league = "", ref = ""] = subject.split(":");
   const row = seasons(
     core.storage.sql,

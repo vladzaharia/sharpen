@@ -1,6 +1,7 @@
 import { DiscordError, discordRequest } from "./discord";
 import type { Env } from "./env";
 import { avatarHash, isSnowflake } from "./protocol";
+import { SERVER_SIGNATURE } from "./server-link";
 import type { Actor } from "./settings";
 import { isAdmin } from "./settings";
 import {
@@ -764,9 +765,17 @@ export function safeReturnPath(value: unknown) {
       return DEFAULT_RETURN;
     // A link must not put the app into Discord activity mode.
     if (parsed.searchParams.has("frame_id")) return DEFAULT_RETURN;
-    // A server is a snowflake and appears once; anything else is not a destination.
+    // A server is one snowflake. Its signature is one value of the fixed length and alphabet, and only with a server.
+    // Anything else is not a destination, rather than a destination that quietly loses its server.
     const guilds = parsed.searchParams.getAll("guild");
-    if (guilds.length > 1 || guilds.some((guild) => !isSnowflake(guild)))
+    const sigs = parsed.searchParams.getAll("sig");
+    if (
+      guilds.length > 1 ||
+      guilds.some((guild) => !isSnowflake(guild)) ||
+      sigs.length > 1 ||
+      sigs.some((sig) => !SERVER_SIGNATURE.test(sig)) ||
+      (sigs.length && !guilds.length)
+    )
       return DEFAULT_RETURN;
   } catch {
     return DEFAULT_RETURN;
@@ -774,11 +783,16 @@ export function safeReturnPath(value: unknown) {
   return path === "/" ? `${DEFAULT_RETURN}${value.slice(1)}` : value;
 }
 
-/** Where sign-in leads: the validated `next`, in the validated `guild` when one is named. Access to that server is still checked after sign-in. */
+/** Where sign-in leads: the validated `next`, in the validated `guild` (with its signature) when one is named. Access to that server is still checked after sign-in. */
 export function signInDestination(params: URLSearchParams) {
   const guild = params.get("guild");
-  return withGuild(
-    safeReturnPath(params.get("next")),
-    isSnowflake(guild) ? guild : undefined,
-  );
+  const sig = params.get("sig");
+  const next = safeReturnPath(params.get("next"));
+  if (!isSnowflake(guild)) return next;
+  const proof = sig && SERVER_SIGNATURE.test(sig) ? sig : undefined;
+  const named = safeReturnPath(withGuild(next, guild, proof));
+  // A destination too long to carry the server still opens the server.
+  return named === DEFAULT_RETURN && next !== DEFAULT_RETURN
+    ? withGuild(DEFAULT_RETURN, guild, proof)
+    : named;
 }

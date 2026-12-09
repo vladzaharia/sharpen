@@ -1,5 +1,6 @@
-import { runInDurableObject, SELF } from "cloudflare:test";
+import { env, runInDurableObject, SELF } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { signServer } from "../src/server-link";
 import { type Actor, validateSettings } from "../src/settings";
 import { DM_HANDLERS, TEAM_ID } from "../src/team/discord";
 import { teamModule } from "../src/team/module";
@@ -398,9 +399,11 @@ describe("direct messages", () => {
     expectLogs("dm_interaction_refused");
     await on();
     const press = dm(dmId("check", "100000000000000099"));
-    expect(text(await workshop().handleDm(press))).toContain(
-      "Use Sharpen in a server channel",
-    );
+    const refusal = text(await workshop().handleDm(press));
+    expect(refusal).toContain("Use Sharpen in a server channel");
+    // The link of a refusal never opens the server the button names.
+    expect(refusal).toContain("https://sharpen.here/");
+    expect(refusal).not.toContain("guild=");
     expect(outbound).not.toHaveBeenCalled();
   });
 
@@ -496,5 +499,25 @@ describe("direct-message entry", () => {
     const body = await refused.text();
     expect(body).toContain("Open Sharpen");
     expect(body).not.toContain("Teams are off");
+  });
+
+  it("still opens the server when the press cannot be completed", async () => {
+    expectLogs("interaction_failed");
+    const spy = vi.spyOn(env.WORKSHOPS, "getByName").mockReturnValue({
+      handleDm: async () => {
+        throw new Error("down");
+      },
+    } as never);
+    try {
+      const body = await (
+        await SELF.fetch(await signed(dm(dmId("check"))))
+      ).text();
+      expect(body).toContain("Couldn’t complete that");
+      expect(body).toContain(
+        `https://sharpen.example/?guild=${guildId}&sig=${signServer(env.SESSION_SECRET, guildId)}`,
+      );
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

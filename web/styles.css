@@ -1475,6 +1475,23 @@
   .entry-card h1 {
     font-size: var(--text-xl);
   }
+  .entry-server {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-inline-size: 0;
+  }
+  .entry-server > img {
+    flex: none;
+    inline-size: 2rem;
+    block-size: 2rem;
+    border-radius: var(--radius-control);
+  }
+  .entry-server > span {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+    font-weight: 600;
+  }
   .entry-card > :is(.button, a.button) {
     inline-size: 100%;
   }

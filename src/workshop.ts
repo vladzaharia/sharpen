@@ -59,6 +59,7 @@ import { DiscordError, discordRequest } from "./discord";
 import {
   COMPONENTS_V2,
   escapeMarkdown,
+  forServer,
   webUrl,
   withWebOrigin,
 } from "./discord-layout";
@@ -132,6 +133,7 @@ import {
 } from "./profiles";
 import {
   type AllowedMentions,
+  avatarHash,
   type CommandOption,
   type Interaction,
   isSnowflake,
@@ -257,6 +259,7 @@ import {
   saveRoles,
   teamLinks,
 } from "./team-links";
+import type { ServerBrand } from "./web-routes";
 
 // Discord rejects these for good, so retrying only burns the invalid-request budget.
 const PERMANENT = [400, 403, 404];
@@ -501,9 +504,19 @@ export class Workshop extends DurableObject<Env> {
     };
   }
 
-  async bootstrap(guildId = this.env.DISCORD_GUILD_ID) {
+  async bootstrap(
+    guildId = this.env.DISCORD_GUILD_ID,
+    brand?: { name?: unknown; icon?: unknown },
+  ) {
     if (!isSnowflake(guildId)) throw new InputError("Choose a Discord server.");
     this.ctx.storage.kv.put("guild-id", guildId);
+    // The name and icon Discord lists for the server, kept for the sign-in screen.
+    const name = typeof brand?.name === "string" ? brand.name.trim() : "";
+    if (name && name.length <= 100)
+      this.ctx.storage.kv.put("server-brand", {
+        name,
+        icon: avatarHash(brand?.icon) ?? null,
+      });
     if (!this.ctx.storage.kv.get("member-sync"))
       this.ctx.storage.kv.put("member-sync", {
         after: "0",
@@ -513,6 +526,21 @@ export class Workshop extends DurableObject<Env> {
         error: null,
       });
     await this.schedule();
+  }
+
+  /** The server's name and icon as stored, or null when nothing is known. Reads storage only. */
+  serverBrand(): ServerBrand | null {
+    const guildId = this.ctx.storage.kv.get<string>("guild-id");
+    const brand = this.ctx.storage.kv.get<{
+      name: string;
+      icon: string | null;
+    }>("server-brand");
+    return guildId && brand
+      ? {
+          name: brand.name,
+          icon: brand.icon ? `/guild-icons/${guildId}/${brand.icon}.png` : null,
+        }
+      : null;
   }
 
   async bootstrapGuildDirectory() {
@@ -532,7 +560,9 @@ export class Workshop extends DurableObject<Env> {
     }>("guild-sync");
     if (!job || job.next > Date.now()) return;
     try {
-      const guilds = await discordRequest<{ id: string }[]>(
+      const guilds = await discordRequest<
+        { id: string; name?: string; icon?: string | null }[]
+      >(
         "GET",
         `/users/@me/guilds?limit=200${job.after ? `&after=${job.after}` : ""}`,
         undefined,
@@ -541,7 +571,10 @@ export class Workshop extends DurableObject<Env> {
       if (!Array.isArray(guilds)) throw new Error("Invalid server list");
       for (const guild of guilds)
         if (isSnowflake(guild.id))
-          await this.env.WORKSHOPS.getByName(guild.id).bootstrap(guild.id);
+          await this.env.WORKSHOPS.getByName(guild.id).bootstrap(
+            guild.id,
+            guild,
+          );
       const last = guilds.at(-1)?.id;
       this.ctx.storage.kv.put("guild-sync", {
         after: guilds.length === 200 && last && last !== job.after ? last : "",
@@ -2611,8 +2644,14 @@ export class Workshop extends DurableObject<Env> {
     const user = interaction.user;
     // The last button's league counts belong to that interaction, never to this one.
     this.syncStatus = null;
+    // A refusal links only into a server this one belongs to, never into the one a button names.
+    const ours =
+      (this.ctx.storage.kv.get<string>("guild-id") ??
+        this.env.DISCORD_GUILD_ID) === guildId;
     const reply = (title: string, body?: string) =>
-      withWebOrigin(origin, guildId, () => privateReply(title, dmRows(), body));
+      withWebOrigin(origin, ours ? guildId : "", () =>
+        privateReply(title, dmRows(), body),
+      );
     const refuse = (reason: string, title: string, body?: string) => {
       console.warn(JSON.stringify({ event: "dm_interaction_refused", reason }));
       return reply(title, body);
@@ -6283,8 +6322,11 @@ export class Workshop extends DurableObject<Env> {
       post.pin !== 1
     )
       return;
+    // Every post links into its own server, whatever its kind.
     const rendered = callKind(() =>
-      this.kind(post).render({ storage: this.ctx.storage }, post),
+      forServer(this.ctx.storage, () =>
+        this.kind(post).render({ storage: this.ctx.storage }, post),
+      ),
     );
     if (!rendered.ok) {
       recordKindFailure(this.ctx.storage, post, rendered.error);

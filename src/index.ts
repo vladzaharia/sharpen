@@ -35,6 +35,7 @@ import { InputError } from "./model";
 import { CANONICAL_ORIGIN } from "./origin";
 import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
+import { validServerSignature } from "./server-link";
 import { dmGuild } from "./team/dm";
 import {
   budgetValue,
@@ -45,7 +46,7 @@ import {
   USER_AGENT,
 } from "./team/league/feed";
 import { IMAGE_EXTENSION } from "./team/league/images";
-import { dashboardPage, signInPage } from "./web-routes";
+import { dashboardPage, serverOf, signInPage } from "./web-routes";
 
 export { EquipmentPool } from "./equipment";
 export { LeagueFeed } from "./team/league/feed";
@@ -86,6 +87,13 @@ async function bodyText(request: Request, limit = 65536): Promise<string> {
   } finally {
     reader.releaseLock();
   }
+}
+/** The server a sign-in link names, only when Sharpen issued the link: nothing is looked up before the signature verifies. */
+async function signedServer(env: Env, next: string) {
+  const { guild, sig } = serverOf(next);
+  if (!guild || !validServerSignature(env.SESSION_SECRET, guild, sig))
+    return undefined;
+  return (await env.WORKSHOPS.getByName(guild).serverBrand()) ?? undefined;
 }
 const openSharpen = (origin: string, guildId?: string) => [
   {
@@ -133,7 +141,8 @@ async function route(
         ).href,
         302,
       );
-    return signInPage(signInDestination(url.searchParams));
+    const next = signInDestination(url.searchParams);
+    return signInPage(next, await signedServer(env, next));
   }
   if (request.method === "GET" && dashboardPage(url.pathname))
     return env.ASSETS.fetch(new Request(new URL("/index.html", url)));

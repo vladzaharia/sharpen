@@ -571,9 +571,6 @@ function lateButtons(
 
 /** The alert as a message: in the Captains thread (`dm` false), or in a direct message, where only links work. */
 function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
-  return forServer(core.storage, () => renderAlert(core, alert, dm));
-}
-function renderAlert(core: Core, alert: AlertRow, dm: boolean): Message {
   const detail = detailOf(alert);
   const game = gameOf(core, alert.game_id);
   const resolved = alert.resolved_at !== null;
@@ -1652,7 +1649,7 @@ export async function dispatchAlerts(core: Core, now: number) {
             core,
             alert.id,
             `ca:${alert.id}`,
-            alertMessage(core, alert, true),
+            forServer(core.storage, () => alertMessage(core, alert, true)),
             outside,
             at,
           );
@@ -1661,7 +1658,7 @@ export async function dispatchAlerts(core: Core, now: number) {
           core,
           alert.id,
           `ca:${alert.id}`,
-          alertMessage(core, alert, true),
+          forServer(core.storage, () => alertMessage(core, alert, true)),
           ca,
           at,
         );
@@ -1672,7 +1669,9 @@ export async function dispatchAlerts(core: Core, now: number) {
       if (thread) {
         addPost(core, `ca:${game.id}:status`, STATUS_POST, thread, at, expires);
         if (outside.length) {
-          const message = statusMessage(core, game.id, true);
+          const message = forServer(core.storage, () =>
+            statusMessage(core, game.id, true),
+          );
           if (message)
             sendDms(
               core,
@@ -1684,7 +1683,9 @@ export async function dispatchAlerts(core: Core, now: number) {
             );
         }
       } else {
-        const message = statusMessage(core, game.id, true);
+        const message = forServer(core.storage, () =>
+          statusMessage(core, game.id, true),
+        );
         if (message)
           sendDms(
             core,
@@ -1706,7 +1707,9 @@ export async function dispatchAlerts(core: Core, now: number) {
         );
       } else if (postId.endsWith(":status")) {
         const gameId = postId.split(":")[1] ?? "";
-        const message = statusMessage(core, gameId, true);
+        const message = forServer(core.storage, () =>
+          statusMessage(core, gameId, true),
+        );
         if (message)
           sendDms(core, `${gameId}:status`, postId, message, ca, now);
       } else {
@@ -1716,7 +1719,7 @@ export async function dispatchAlerts(core: Core, now: number) {
             core,
             alert.id,
             postId,
-            alertMessage(core, alert, true),
+            forServer(core.storage, () => alertMessage(core, alert, true)),
             ca,
             now,
           );

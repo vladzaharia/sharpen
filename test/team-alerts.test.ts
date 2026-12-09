@@ -15,6 +15,7 @@ import {
 } from "vitest";
 import type { Core } from "../src/core/module";
 import { textEmoji } from "../src/emojis";
+import { signServer } from "../src/server-link";
 import {
   ALERT_KINDS,
   ALERT_POSTS,
@@ -631,6 +632,29 @@ describe("the Captains thread", () => {
     expect(text(alertSend?.body)).toContain("Manage Game");
   });
 
+  it("links every post the loop publishes into its own server", async () => {
+    await seed();
+    await inServer((core) =>
+      raiseAlert(core, {
+        kind: "suspension",
+        teamId: "t1",
+        mention: false,
+        title: "Suspended",
+        lines: ["Sit out"],
+        now: nowSeconds(),
+      }),
+    );
+    discord();
+    await dispatch();
+    await alarm();
+    const links = path(`/channels/${thread}/messages`, "POST").flatMap(
+      (c) => text(c.body).match(/https:\/\/sharpen\.here\/[^"]*/g) ?? [],
+    );
+    expect(links).toEqual([
+      `https://sharpen.here/teams/t1?guild=${guildId}&sig=${signServer(env.SESSION_SECRET, guildId)}`,
+    ]);
+  });
+
   it("never adopts a thread that merely has the right name, and makes its own", async () => {
     await seed();
     await raiseOne();
@@ -701,6 +725,16 @@ describe("the Captains thread", () => {
     expect(path(`/thread-members/${raj}`, "PUT").length).toBeLessThanOrEqual(3);
     expect(calls.length).toBeLessThanOrEqual(15);
     expect((await notices()).map((n) => n.user_id).sort()).toEqual([raj, raj]);
+    // The direct messages open the server too, though no interaction is running.
+    const dms = await inServer((_, sql) =>
+      sql
+        .exec<{ message: string }>("SELECT message FROM notices")
+        .toArray()
+        .map((row) => row.message),
+    );
+    expect(dms.join()).toContain(
+      `?guild=${guildId}&sig=${signServer(env.SESSION_SECRET, guildId)}`,
+    );
   });
 
   it("falls back to DMs when removing a member is forbidden", async () => {

@@ -1,7 +1,15 @@
 import { env, SELF } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
-import { loginSession, safeReturnPath, signCookie, signIns } from "../src/auth";
+import { describe, expect, it, vi } from "vitest";
+import {
+  loginSession,
+  safeReturnPath,
+  signCookie,
+  signInDestination,
+  signIns,
+} from "../src/auth";
 import type { Env } from "../src/env";
+import { signServer } from "../src/server-link";
+import { namespace } from "./helpers";
 import { outbound } from "./setup";
 
 const secret = "test-session-secret-at-least-32-characters";
@@ -461,5 +469,214 @@ describe("a server named by the link", () => {
       const location = new URL(response.headers.get("Location") ?? "");
       expect(location.pathname + location.search, path).toBe(target);
     }
+  });
+});
+
+describe("the server named by a signed link", () => {
+  const guild = "100000000000000555";
+  const other = "100000000000000556";
+  const unknown = "100000000000000557";
+  const icon = "a".repeat(32);
+  const sig = signServer(secret, guild);
+  const sigOther = signServer(secret, other);
+  const sigUnknown = signServer(secret, unknown);
+  const page = async (query: string) => {
+    const response = await SELF.fetch(`${origin}/signin?${query}`);
+    return {
+      status: response.status,
+      type: response.headers.get("Content-Type"),
+      cache: response.headers.get("Cache-Control"),
+      html: await response.text(),
+    };
+  };
+  // The hrefs echo the query; only the server and signature the person sent may differ.
+  const plain = (html: string, id: string) =>
+    html.replaceAll(id, "ID").replace(/%26sig%3D[A-Za-z0-9_-]*/g, "");
+  const brand = async (id: string, name: string, picture: string | null) => {
+    await namespace().getByName(id).bootstrap(id, { name, icon: picture });
+  };
+
+  it("shows the server's name and icon under the heading when the signature verifies", async () => {
+    await brand(guild, "Harbor Skate Club", icon);
+    const { status, html } = await page(`guild=${guild}&sig=${sig}`);
+    expect(status).toBe(200);
+    expect(html).toContain(
+      `<h1>Sign in</h1><div class="entry-server"><img src="/guild-icons/${guild}/${icon}.png" width="32" height="32" alt=""><span>Harbor Skate Club</span></div>`,
+    );
+    // No call to Discord for it, and `/` shows it too.
+    expect(outbound).not.toHaveBeenCalled();
+    const root = await (
+      await SELF.fetch(`${origin}/?guild=${guild}&sig=${sig}`)
+    ).text();
+    expect(root).toContain("Harbor Skate Club");
+  });
+  it("shows the name alone when the server has no icon", async () => {
+    await brand(guild, "Harbor Skate Club", null);
+    const { html } = await page(`guild=${guild}&sig=${sig}`);
+    expect(html).toContain(
+      '<div class="entry-server"><span>Harbor Skate Club</span></div>',
+    );
+    expect(html.match(/<img /g)).toHaveLength(1);
+  });
+  it("escapes the name", async () => {
+    await brand(guild, `<img src=x onerror=alert(1)> "&'`, null);
+    const { html } = await page(`guild=${guild}&sig=${sig}`);
+    expect(html).not.toContain("<img src=x");
+    expect(html).toContain(
+      "<span>&#60;img src=x onerror=alert(1)&#62; &#34;&#38;&#39;</span>",
+    );
+  });
+  it("gives a response identical to the page with no server for anything but a valid signature", async () => {
+    await brand(guild, "Harbor Skate Club", icon);
+    const none = await page(`guild=${unknown}`);
+    const cases: [string, string][] = [
+      ["missing", `guild=${guild}`],
+      ["wrong", `guild=${guild}&sig=${"A".repeat(22)}`],
+      ["truncated", `guild=${guild}&sig=${sig.slice(0, 21)}`],
+      ["too long", `guild=${guild}&sig=${sig}A`],
+      ["another server's", `guild=${guild}&sig=${sigOther}`],
+      ["empty", `guild=${guild}&sig=`],
+      ["with no server", `sig=${sig}`],
+    ];
+    for (const [label, query] of cases) {
+      const result = await page(query);
+      expect(result.html, label).not.toContain("Harbor Skate Club");
+      expect(result.html, label).not.toContain("entry-server");
+      expect(result.status, label).toBe(none.status);
+      expect(result.type, label).toBe(none.type);
+      expect(result.cache, label).toBe(none.cache);
+      if (label !== "with no server")
+        expect(plain(result.html, guild), label).toBe(
+          plain(none.html, unknown),
+        );
+    }
+    // A signed link to a server we have no record of is the same page too.
+    const missing = await page(`guild=${unknown}&sig=${sigUnknown}`);
+    expect(missing.status).toBe(none.status);
+    expect(plain(missing.html, unknown)).toBe(plain(none.html, unknown));
+    expect(missing.html).not.toContain("entry-server");
+  });
+  it("does not accept a signature made for another server", async () => {
+    await brand(other, "Other Club", null);
+    const { html } = await page(`guild=${other}&sig=${sig}`);
+    expect(html).not.toContain("Other Club");
+    expect((await page(`guild=${other}&sig=${sigOther}`)).html).toContain(
+      "Other Club",
+    );
+  });
+  it("looks nothing up before the signature verifies", async () => {
+    const lookup = vi.spyOn(env.WORKSHOPS, "getByName");
+    try {
+      for (const query of [
+        `guild=${guild}`,
+        `guild=${guild}&sig=${"A".repeat(22)}`,
+        `guild=${guild}&sig=${sigOther}`,
+        `guild=${guild}&sig=short`,
+      ])
+        await page(query);
+      expect(lookup).not.toHaveBeenCalled();
+      await page(`guild=${guild}&sig=${sig}`);
+      expect(lookup).toHaveBeenCalledWith(guild);
+    } finally {
+      lookup.mockRestore();
+    }
+  });
+  it("keeps the pair only as one snowflake and one signature, with nothing else", () => {
+    expect(safeReturnPath(`/apps?guild=${guild}&sig=${sig}`)).toBe(
+      `/apps?guild=${guild}&sig=${sig}`,
+    );
+    expect(safeReturnPath(`/?guild=${guild}&sig=${sig}`)).toBe(
+      `/profile?guild=${guild}&sig=${sig}`,
+    );
+    for (const query of [
+      `sig=${sig}`,
+      `guild=${guild}&sig=`,
+      `guild=${guild}&sig=${sig.slice(1)}`,
+      `guild=${guild}&sig=${sig}A`,
+      `guild=${guild}&sig=${sig.slice(1)}!`,
+      `guild=${guild}&sig=${sig.slice(1)}%20`,
+      `guild=${guild}&sig=${sig}&sig=${sig}`,
+      `guild=${guild}&%73ig=${sig}&sig=${sig}`,
+    ])
+      expect(safeReturnPath(`/apps?${query}`), query).toBe("/profile");
+  });
+  it("travels from the link through sign-in to the callback, and again after a retry", async () => {
+    const destination = `/apps?guild=${guild}&sig=${sig}`;
+    const { cookie, state } = await begin(encodeURIComponent(destination));
+    discordOk();
+    const done = await SELF.fetch(
+      `${origin}/auth/callback?state=${state}&code=c`,
+      { headers: { Cookie: cookie }, redirect: "manual" },
+    );
+    expect(done.headers.get("Location")).toBe(destination);
+    const direct = await SELF.fetch(
+      `${origin}/auth/discord?guild=${guild}&sig=${sig}`,
+      { redirect: "manual" },
+    );
+    const login = direct.headers.get("Set-Cookie")?.split(";")[0] ?? "";
+    const next = new URL(direct.headers.get("Location") ?? "").searchParams;
+    discordOk();
+    const through = await SELF.fetch(
+      `${origin}/auth/callback?state=${next.get("state")}&code=c`,
+      { headers: { Cookie: login }, redirect: "manual" },
+    );
+    expect(through.headers.get("Location")).toBe(
+      `/profile?guild=${guild}&sig=${sig}`,
+    );
+    const retry = await SELF.fetch(
+      `${origin}/auth/callback?state=s1&error=consent_required`,
+      {
+        headers: { Cookie: await forged(destination, true) },
+        redirect: "manual",
+      },
+    );
+    expect(retry.headers.get("Location")).toBe(
+      `${origin}/auth/discord?interactive=1&next=${encodeURIComponent(destination)}`,
+    );
+  });
+  it("rides every button of the sign-in screen and every failure page", async () => {
+    const encoded = (target: string) =>
+      encodeURIComponent(`${target}?guild=${guild}&sig=${sig}`);
+    const buttons = (html: string) => {
+      for (const target of ["/profile", "/apps", "/dashboard"])
+        expect(html).toContain(`href="/auth/discord?next=${encoded(target)}"`);
+    };
+    buttons((await page(`guild=${guild}&sig=${sig}`)).html);
+    // A cancelled sign-in lands on the page that carries the destination.
+    buttons(
+      await carried(encodeURIComponent(`/profile?guild=${guild}&sig=${sig}`)),
+    );
+    const failed = await SELF.fetch(`${origin}/auth/callback?state=s1&code=c`, {
+      headers: { Cookie: await forged(`/profile?guild=${guild}&sig=${sig}`) },
+    });
+    outbound.mockResolvedValue(new Response("no", { status: 400 }));
+    expect(failed.status).toBe(502);
+    buttons(await failed.text());
+  });
+  it("keeps a destination that fits with the server, and opens the server on My profile beyond it", () => {
+    const params = (next: string) => new URLSearchParams({ next, guild, sig });
+    const fits = `/games/g1?q=${"a!".repeat(40)}`;
+    const kept = signInDestination(params(fits));
+    expect(kept.startsWith("/games/g1?")).toBe(true);
+    expect(kept).toContain(`guild=${guild}`);
+    expect(kept).toContain(`sig=${sig}`);
+    expect(safeReturnPath(kept)).toBe(kept);
+    // Re-serialising turns each "!" into "%21": 290 characters become more than 300 once the server is added.
+    const tooLong = `/games/g1?q=${"a!".repeat(138)}`;
+    expect(tooLong.length).toBeLessThanOrEqual(300);
+    expect(signInDestination(params(tooLong))).toBe(
+      `/profile?guild=${guild}&sig=${sig}`,
+    );
+  });
+  it("does not give a label's own destination a server", () => {
+    expect(
+      signInDestination(
+        new URLSearchParams({ next: "/s/0123456789AB", guild, sig }),
+      ),
+    ).toBe("/s/0123456789AB");
+  });
+  it("sends a destination with an empty server to My profile, as with any malformed one", () => {
+    // The whole destination goes to My profile, as for any other malformed one.
+    expect(safeReturnPath("/games/g1?guild=")).toBe("/profile");
   });
 });

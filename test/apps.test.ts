@@ -5,6 +5,7 @@ import { type AppContext, appGrants } from "../src/core/apps";
 import { confirm } from "../src/core/links";
 import { runMigrations } from "../src/core/migrations";
 import { Profiles } from "../src/profiles";
+import { signServer } from "../src/server-link";
 import type { Actor, Settings } from "../src/settings";
 import { addGame } from "../src/team/games";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
@@ -150,19 +151,22 @@ describe("Workshop.apps", () => {
 });
 
 describe("apps over HTTP", () => {
-  async function login(permissions: string) {
+  async function login(permissions: string, servers = [guildId]) {
     // Role permission bits are cached for a minute.
     vi.setSystemTime(Date.now() + 61_000);
     const { outbound } = await import("./setup");
     outbound.mockImplementation(async (input) => {
       const url = String(input);
       if (url.includes("/users/@me/guilds"))
-        return Response.json([{ id: guildId, name: "Harbor", icon: null }]);
+        return Response.json(
+          servers.map((id) => ({ id, name: `Harbor ${id}`, icon: null })),
+        );
       if (url.endsWith(`/members/${userId}`))
         return Response.json({ roles: [], user: { username: "Skater" } });
-      if (url.endsWith("/roles"))
-        return Response.json([{ id: guildId, name: "everyone", permissions }]);
-      if (url.endsWith(`/guilds/${guildId}`))
+      const roles = /\/guilds\/(\d+)\/roles$/.exec(url)?.[1];
+      if (roles)
+        return Response.json([{ id: roles, name: "everyone", permissions }]);
+      if (servers.some((id) => url.endsWith(`/guilds/${id}`)))
         return Response.json({ owner_id: "100000000000000099" });
       throw new Error("Unexpected network request");
     });
@@ -207,25 +211,32 @@ describe("apps over HTTP", () => {
   });
 
   it("opens the named server only when the person is in it", async () => {
-    await workshop().bootstrap(guildId);
-    const cookie = await login("32");
     const other = "100000000000000777";
-    for (const named of [other, "abc", `${guildId}x`]) {
+    await workshop().bootstrap(guildId);
+    await namespace().getByName(other).bootstrap(other);
+    const cookie = await login("32", [guildId, other]);
+    const open = async (named: string, remembered: string) => {
       const entry = await SELF.fetch(
-        `https://sharpen.example/apps?guild=${named}`,
-        { headers: { Cookie: cookie }, redirect: "manual" },
+        `https://sharpen.example/apps?guild=${named}&sig=${signServer(secret, named)}`,
+        {
+          headers: { Cookie: `${cookie}; sharpen_server=${remembered}` },
+          redirect: "manual",
+        },
       );
-      expect(entry.headers.get("Location"), named).toBe(
-        `https://sharpen.example/apps/sharpening?guild=${guildId}`,
-      );
-    }
-    const member = await SELF.fetch(
-      `https://sharpen.example/apps?guild=${guildId}`,
-      { headers: { Cookie: cookie }, redirect: "manual" },
+      return entry.headers.get("Location");
+    };
+    // The named server wins over the remembered one, in either direction.
+    expect(await open(other, guildId)).toBe(
+      `https://sharpen.example/apps/sharpening?guild=${other}`,
     );
-    expect(member.headers.get("Location")).toBe(
+    expect(await open(guildId, other)).toBe(
       `https://sharpen.example/apps/sharpening?guild=${guildId}`,
     );
+    // A server the person is not in falls back to the remembered one, signature or not.
+    for (const named of ["100000000000000888", "abc", `${guildId}x`])
+      expect(await open(named, other), named).toBe(
+        `https://sharpen.example/apps/sharpening?guild=${other}`,
+      );
   });
 
   it("shows the list when arriving from an app, and when there is no app", async () => {
