@@ -369,6 +369,23 @@ describe("apply steps", () => {
     });
   });
 
+  it("applies a repeated move batch once", async () => {
+    await inServer(({ sql, blue, apply, link, games }) => {
+      link(blue, OURS);
+      apply(teamBatch([{ ref: "880001" }]));
+      const moved = teamBatch([
+        { ref: "880001", date: "Jan 4, 2027", time: "6:45 PM" },
+      ]);
+      apply(moved, NOW + 60);
+      const once = only(games(blue));
+      apply(moved, NOW + 120);
+      expect(only(games(blue))).toEqual(once);
+      expect(sql.exec("SELECT COUNT(*) AS n FROM game_changes").one().n).toBe(
+        1,
+      );
+    });
+  });
+
   it("moves a game in place and keeps its length", async () => {
     await inServer(({ sql, blue, apply, link, games }) => {
       link(blue, OURS);
@@ -406,10 +423,8 @@ describe("apply steps", () => {
           source: "league",
         },
       ]);
-      expect(post(sql, `game:${game.id}:card`)).toEqual({
-        active: 1,
-        revision: 1,
-      });
+      // The unposted card row is dropped; the planner re-creates it at the new time.
+      expect(post(sql, `game:${game.id}:card`)).toBeUndefined();
     });
   });
 
@@ -706,7 +721,7 @@ describe("adoption", () => {
         opponent: "Night Ferns",
         previous_starts_at: manual.starts_at,
       });
-      expect(post(sql, `game:${manual.id}:card`)?.revision).toBe(1);
+      expect(post(sql, `game:${manual.id}:card`)).toBeUndefined();
     });
   });
 

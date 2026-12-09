@@ -6,6 +6,7 @@ import {
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { enqueueNotice } from "../src/core/delivery";
 import type { Core } from "../src/core/module";
+import { onChanged } from "../src/team/games";
 import { teamModule } from "../src/team/module";
 import {
   gameDayDueAt,
@@ -828,5 +829,227 @@ describe("DM answer buttons", () => {
           .one().reminders,
     );
     expect(stored).toBe("gameday");
+  });
+});
+
+describe("moves and cancellations", () => {
+  const moveTo = (g: string, startsAt: number, date: string, now = AFTER) =>
+    inServer((_, sql) => {
+      const before = sql
+        .exec<never>("SELECT * FROM games WHERE id = ?", g)
+        .one();
+      sql.exec(
+        "UPDATE games SET starts_at = ?, ends_at = ? + 3600, local_date = ?, previous_starts_at = ?, moved_at = ?, revision = revision + 1 WHERE id = ?",
+        startsAt,
+        startsAt,
+        date,
+        GAME,
+        now,
+        g,
+      );
+      onChanged(sql, g, before, now);
+    });
+  const callOff = (g: string, status = "cancelled", now = AFTER) =>
+    inServer((_, sql) => {
+      const before = sql
+        .exec<never>("SELECT * FROM games WHERE id = ?", g)
+        .one();
+      sql.exec(
+        "UPDATE games SET status = ?, revision = revision + 1 WHERE id = ?",
+        status,
+        g,
+      );
+      onChanged(sql, g, before, now);
+    });
+  const reconfirm = (g: string) =>
+    inServer((_, sql) =>
+      sql
+        .exec<{ person_id: string; reconfirm: number }>(
+          "SELECT person_id, reconfirm FROM availability WHERE game_id = ? ORDER BY person_id",
+          g,
+        )
+        .toArray()
+        .map((r) => r.reconfirm),
+    );
+  const dms = async () =>
+    (await notices()).filter((id) => /:(moved|cancelled):/.test(id));
+  const planned = (g: string) =>
+    inServer((_, sql) =>
+      sql
+        .exec<{ id: string }>(
+          "SELECT id FROM posts WHERE id LIKE ?",
+          `game:${g}:%`,
+        )
+        .toArray()
+        .map((r) => r.id),
+    );
+  const insertCard = (g: string, messageId: string | null) =>
+    inServer((_, sql) =>
+      sql.exec(
+        "INSERT INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module, message_id) VALUES (?, 'game-card', 'c', 1, 1, 1, 'team', ?)",
+        `game:${g}:card`,
+        messageId,
+      ),
+    );
+
+  it("drops an unposted card so it is planned again for the new time, and keeps a posted one", async () => {
+    await seed();
+    const g = await game(GAME);
+    await insertCard(g, null);
+    await moveTo(g, GAME + 3600, "2030-01-03");
+    expect(await planned(g)).toEqual([]);
+    const posted = await game(GAME);
+    await insertCard(posted, "m1");
+    await moveTo(posted, GAME + 3600, "2030-01-03");
+    expect(await planned(posted)).toEqual([`game:${posted}:card`]);
+    const revision = await inServer((_, sql) =>
+      sql
+        .exec<{ revision: number; expires_at: number }>(
+          "SELECT revision, expires_at FROM posts WHERE id = ?",
+          `game:${posted}:card`,
+        )
+        .one(),
+    );
+    expect(revision.revision).toBe(1);
+    expect(revision.expires_at).toBe((GAME + 3600) * 1000);
+  });
+
+  it("asks again after a date change and keeps answers after a time change on the same day", async () => {
+    await seed();
+    const same = await game(GAME);
+    await answerAll(same);
+    await moveTo(same, GAME + 3600, "2030-01-03");
+    expect(await reconfirm(same)).toEqual([0, 0, 0]);
+    expect(await dms()).toEqual(
+      [pb, pc]
+        .map((p) => `game:${same}:moved:${GAME + 3600}:s:${p.discord}`)
+        .sort(),
+    );
+    const other = await game(GAME);
+    await answerAll(other);
+    await moveTo(other, GAME + 86400, "2030-01-04");
+    expect(await reconfirm(other)).toEqual([1, 1, 1]);
+    expect(await notices()).toContain(
+      `game:${other}:moved:${GAME + 86400}:r:${pc.discord}`,
+    );
+  });
+
+  it("queues each moved DM once however often the change is delivered", async () => {
+    await seed();
+    const g = await game(GAME);
+    await answerAll(g);
+    await moveTo(g, GAME + 86400, "2030-01-04");
+    const first = await dms();
+    // The same change delivered again, as after a restart before the DMs went out.
+    await inServer((_, sql) => {
+      const row = sql.exec<never>("SELECT * FROM games WHERE id = ?", g).one();
+      onChanged(
+        sql,
+        g,
+        {
+          ...(row as object),
+          local_date: "2030-01-03",
+          starts_at: GAME,
+        } as never,
+        AFTER,
+      );
+    });
+    expect(await dms()).toEqual(first);
+    expect(first).toHaveLength(2);
+    await evictDurableObject(workshop());
+    expect(await dms()).toEqual(first);
+  });
+
+  it("stops every pending post and DM of a cancelled game and tells the players who answered", async () => {
+    await seed();
+    const g = await game(GAME);
+    await answerAll(g);
+    await plan(AFTER);
+    await insertCard(g, null);
+    expect((await notices()).some((id) => id.startsWith(`game:${g}:`))).toBe(
+      true,
+    );
+    await callOff(g);
+    expect(
+      await inServer((_, sql) =>
+        sql
+          .exec(
+            "SELECT 1 FROM posts WHERE id = ? AND active = 1",
+            `game:${g}:card`,
+          )
+          .toArray(),
+      ),
+    ).toEqual([]);
+    expect(await notices()).toEqual(
+      [pb, pc].map((p) => `game:${g}:cancelled:1:${p.discord}`).sort(),
+    );
+  });
+
+  it("calls a postponed game off like a cancelled one", async () => {
+    await seed();
+    const g = await game(GAME);
+    await answerAll(g);
+    await callOff(g, "postponed");
+    expect((await dms()).length).toBe(2);
+  });
+
+  it("takes back the Cancelled DM when the game is restored", async () => {
+    await seed();
+    const g = await game(GAME);
+    await answerAll(g);
+    await callOff(g);
+    await inServer((_, sql) => {
+      const before = sql
+        .exec<never>("SELECT * FROM games WHERE id = ?", g)
+        .one();
+      sql.exec(
+        "UPDATE games SET status = 'scheduled', revision = revision + 1 WHERE id = ?",
+        g,
+      );
+      onChanged(sql, g, before, AFTER);
+    });
+    expect(await dms()).toEqual([]);
+  });
+
+  it("sends moved and cancelled DMs on every level, and none to a player who did not answer", async () => {
+    await seed();
+    for (const value of ["all", "gameday", "essentials"]) {
+      await inServer((_, sql) => sql.exec("DELETE FROM notices"));
+      for (const p of players) await level(p.id, value);
+      const g = await game(GAME);
+      await answerAll(g);
+      await callOff(g);
+      expect(await dms()).toHaveLength(2);
+    }
+  });
+
+  it("drops a moved DM when the game moved again or the player answered, and a cancelled one after a restore", async () => {
+    await seed();
+    const g = await game(GAME);
+    await answerAll(g);
+    await moveTo(g, GAME + 86400, "2030-01-04");
+    const id = `game:${g}:moved:${GAME + 86400}:r:${pc.discord}`;
+    const ready = (notice: string) =>
+      inServer((core) => noticeReady(core, notice, AFTER * 1000));
+    expect(await ready(id)).toBe("send");
+    await answer(g, pc.id, "in");
+    expect(await ready(id)).toBe("drop");
+    await moveTo(g, GAME + 2 * 86400, "2030-01-05");
+    expect(await ready(`game:${g}:moved:${GAME + 86400}:r:${pb.discord}`)).toBe(
+      "drop",
+    );
+  });
+
+  it("keeps the DMs of a move across a DST night on the new local day", async () => {
+    await seed();
+    // 2030-03-10 02:00 is the spring-forward night in Los Angeles; the date changes, so players are asked again.
+    const before = utc("2030-03-10T09:00:00Z");
+    const after = utc("2030-03-11T09:00:00Z");
+    const g = await game(before, { date: "2030-03-10" });
+    await answerAll(g);
+    await moveTo(g, after, "2030-03-11", before - 3 * 86400);
+    expect(await reconfirm(g)).toEqual([1, 1, 1]);
+    const [id] = await dms();
+    expect(id).toContain(`:moved:${after}:r:`);
   });
 });

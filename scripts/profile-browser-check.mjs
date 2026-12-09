@@ -316,6 +316,7 @@ const gamesFixture = [
   }),
   gameRow("g-cancelled", 40, {
     status: "cancelled",
+    source: "manual",
     opponent: "Wolves",
     opponent_team_id: null,
   }),
@@ -1596,6 +1597,18 @@ try {
     await cancelling.getByRole("button", { name: "Cancel game" }).click();
     await cancelling.waitFor({ state: "hidden" });
     assert.equal(writes.at(-1).action, "game-cancel");
+    await page.goto(`${origin}/games/g-cancelled?guild=${guildId}`);
+    await page
+      .getByRole("button", { name: "Restore game", exact: true })
+      .click();
+    const restoring = page.getByRole("dialog", {
+      name: "Restore Ice Owls vs Wolves?",
+    });
+    await restoring.waitFor();
+    await screenshot("game-restore");
+    await restoring.getByRole("button", { name: "Restore game" }).click();
+    await restoring.waitFor({ state: "hidden" });
+    assert.equal(writes.at(-1).action, "game-restore");
     await page.goto(`${origin}/games/g-channel?guild=${guildId}`);
     await page
       .getByRole("heading", { name: "Ice Owls practice", exact: true })

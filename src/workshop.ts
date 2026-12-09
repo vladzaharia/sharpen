@@ -2081,6 +2081,14 @@ export class Workshop extends DurableObject<Env> {
             drop();
             continue;
           }
+          // The check may have rebuilt the message from the stored game.
+          notice.message =
+            sql
+              .exec<{ message: string }>(
+                "SELECT message FROM notices WHERE id = ?",
+                notice.id,
+              )
+              .toArray()[0]?.message ?? notice.message;
         }
         let channelId: string | undefined;
         if (notice.team) {

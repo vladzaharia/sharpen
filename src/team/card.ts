@@ -46,7 +46,13 @@ export type CardGame = {
   league_ref?: string | null;
   season_ref?: string | null;
   opponent_ref?: string | null;
+  /** Set when the game moved: where it was, and when it was moved. */
+  previous_starts_at?: number | null;
+  moved_at?: number | null;
 };
+
+/** How long a card shows where the game was before it moved. */
+export const MOVED_SECONDS = 48 * 3600;
 
 /** The path of the opponent's logo in the image store, once it is stored; null otherwise (the card never fetches). */
 export function opponentLogoPath(
@@ -135,7 +141,10 @@ export function people(sql: SqlStorage): Map<string, Person> {
 }
 
 /** The people on a team through a role or the roster: the audience of No reply. */
-export function teamMemberIds(sql: SqlStorage, teamId: string): string[] {
+export function teamMemberIds(
+  sql: Pick<SqlStorage, "exec">,
+  teamId: string,
+): string[] {
   const roleIds = new Set(
     sql
       .exec<{ role_id: string }>(
@@ -255,6 +264,13 @@ export const positionsRow = (): MessageRows[number] => ({
   ],
 });
 
+export const myGamesRow = (): MessageRows[number] => ({
+  type: 1,
+  components: [
+    { type: 2, style: 2, label: "My Games", custom_id: "tm:me:-:my-games" },
+  ],
+});
+
 export const profileRow = (): MessageRows[number] => ({
   type: 1,
   components: [
@@ -284,6 +300,23 @@ function detailLine(game: CardGame): string | null {
         : "",
   ].filter(Boolean);
   return parts.length ? parts.join(" · ") : null;
+}
+
+/** The word for a game the league or a person called off. */
+export const calledOffWord = (game: Pick<CardGame, "status">) =>
+  game.status === "postponed" ? "Postponed" : "Cancelled";
+
+/** The card of a game that was called off: no answers, only the player's own games (design 8.5). */
+export function calledOffCard(game: CardGame): Message {
+  return richMessage(
+    `${teamLogo(game)} ${gameName(game)}`,
+    [
+      `${textEmoji("game_cancelled")} ${calledOffWord(game)} · <t:${game.starts_at}:F>`,
+    ],
+    [myGamesRow(), profileRow()],
+    [],
+    GREY,
+  );
 }
 
 /** The Who's in card (design 8.5), open before the game and without answer buttons once it starts. */
@@ -322,6 +355,14 @@ export function cardMessage(core: Core, game: CardGame, now: number): Message {
   const lines = [
     `${textEmoji("game")} <t:${game.starts_at}:F> · <t:${game.starts_at}:R>`,
   ];
+  if (
+    game.previous_starts_at &&
+    game.moved_at &&
+    now - game.moved_at < MOVED_SECONDS
+  )
+    lines.push(
+      `${textEmoji("game_moved")} Moved from <t:${game.previous_starts_at}:f>`,
+    );
   const detail = detailLine(game);
   if (detail) lines.push(detail);
   let color = open ? GREEN : GREY;
@@ -351,7 +392,7 @@ export function cardMessage(core: Core, game: CardGame, now: number): Message {
       `**${textEmoji("answer_out")} Out ${counts.out}** · **${textEmoji("answer_none")} No reply ${silent}**`,
     );
   }
-  // Seams: My Games (T14b), the lineup, moved and cancelled states (T15 to T17) add rows here.
+  // Seams: My Games (T14b) and the lineup (T17) add rows here.
   const rows: MessageRows = open
     ? [answerRow(game.id), toolsRow()]
     : [profileRow()];

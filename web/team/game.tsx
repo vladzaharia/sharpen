@@ -80,8 +80,10 @@ function GameView({ data }: { data: Game }) {
   const { guild } = useWorkspace();
   const navigate = useNavigate();
   const write = useWrite(guild, data.csrf, "team");
-  const [dialog, setDialog] = useState<"edit" | "cancel">();
+  const [dialog, setDialog] = useState<"edit" | "cancel" | "restore">();
   const cancelled = data.status === "cancelled";
+  const restorable =
+    cancelled && (data.source === "manual" || data.edited.includes("status"));
   const live = !cancelled && data.status !== "final";
   const title =
     data.kind === "practice"
@@ -140,12 +142,8 @@ function GameView({ data }: { data: Game }) {
           </>
         )}
         {cancelled && <Badge tone="neutral">Cancelled</Badge>}
-        {cancelled && data.source === "manual" && (
-          <Button
-            variant="primary"
-            disabled={write.isPending}
-            onClick={() => act({ action: "game-restore" }, "Game restored.")}
-          >
+        {restorable && (
+          <Button variant="primary" onClick={() => setDialog("restore")}>
             Restore game
           </Button>
         )}
@@ -256,6 +254,19 @@ function GameView({ data }: { data: Game }) {
             void navigate({ to: "/games", search: scopedSearch({}, guild) });
           }}
         />
+      )}
+      {dialog === "restore" && (
+        <ConfirmDialog
+          title={`Restore ${title}?`}
+          confirm="Restore game"
+          cancel="Keep cancelled"
+          busy={write.isPending}
+          error={write.error}
+          onClose={() => setDialog(undefined)}
+          onConfirm={() => act({ action: "game-restore" }, "Game restored.")}
+        >
+          <p>Who's in opens again with the answers kept.</p>
+        </ConfirmDialog>
       )}
       {dialog === "cancel" && (
         <ConfirmDialog
