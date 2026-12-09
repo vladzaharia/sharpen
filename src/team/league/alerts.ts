@@ -8,6 +8,7 @@ import { teamLogo } from "../card";
 import { seasonAlertMessage, seasonAlertPhase } from "../season";
 import { quietAdjust } from "../timing";
 import type { FeedStatus } from "./feed";
+import { sourceOf } from "./sources";
 
 const KIND = "league-alert";
 const WEEK = 7 * 24 * 60 * 60 * 1000;
@@ -16,11 +17,10 @@ const AMBER = 0xdb8e3c;
 const RED = 0xd9534f;
 
 /** The league site each provider reads, for the name on an alert and the League page. */
-export const PROVIDER_HOSTS: Record<string, string> = {
-  khl: "krakenhockeyleague.com",
+export const providerHost = (provider: string) => {
+  const hosts = sourceOf(provider)?.hosts;
+  return hosts && "fixed" in hosts ? (hosts.fixed[0] ?? provider) : provider;
 };
-export const providerHost = (provider: string) =>
-  PROVIDER_HOSTS[provider] ?? provider;
 
 type Settings = {
   timeZone?: string;

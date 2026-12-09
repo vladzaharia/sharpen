@@ -16,15 +16,15 @@ import {
   type RosterRow,
   teamMembership,
 } from "./league/matching";
+import { sourceOf } from "./league/sources";
 import { activeMerges, teamText } from "./merge";
 import { rankedPositions, readRanking } from "./positions";
 
 type Sql = Pick<SqlStorage, "exec">;
 
-const LEAGUE_NAMES: Record<string, string> = { khl: "Kraken Hockey League" };
 /** The league's own name, for "Is this you?". */
 export const leagueName = (provider: string) =>
-  LEAGUE_NAMES[provider] ?? "League";
+  sourceOf(provider)?.name ?? "League";
 
 /** The league player's readable page for that team and season (never a `/hlm/` page); null when the league has none. */
 export function playerPage(
@@ -33,8 +33,10 @@ export function playerPage(
   leagueTeamRef: string,
   seasonRef: string,
 ): string | null {
-  if (provider !== "khl") return null;
-  return `https://krakenhockeyleague.com/player/${encodeURIComponent(playerRef)}/home/?team=${encodeURIComponent(leagueTeamRef)}&season=${encodeURIComponent(seasonRef)}`;
+  return (
+    sourceOf(provider)?.playerPage?.(playerRef, leagueTeamRef, seasonRef) ??
+    null
+  );
 }
 
 export type Status =

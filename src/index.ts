@@ -40,10 +40,10 @@ import {
   DEFAULT_DAILY_BUDGET,
   DEFAULT_GLOBAL_BUDGET,
   MIN_GAP_MS,
-  PROVIDERS,
   USER_AGENT,
 } from "./team/league/feed";
 import { IMAGE_EXTENSION } from "./team/league/images";
+import { sourceOf } from "./team/league/sources";
 import { DEFAULT_RETURN, dashboardPage, signInPage } from "./web-routes";
 
 export { EquipmentPool } from "./equipment";
@@ -257,7 +257,7 @@ async function route(
     );
   if (leagueLogo && request.method === "GET") {
     const [, provider = "", hash = "", extension] = leagueLogo;
-    const image = Object.hasOwn(PROVIDERS, provider)
+    const image = sourceOf(provider)
       ? await env.LEAGUE_FEEDS.getByName(provider).image(hash)
       : null;
     if (!image || IMAGE_EXTENSION[image.mime] !== extension)

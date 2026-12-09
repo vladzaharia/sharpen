@@ -33,7 +33,7 @@ import { validCode } from "./profiles";
 import { isSnowflake } from "./protocol";
 import type { Actor } from "./settings";
 import { REFUSAL_STATUS, type RefusalCode } from "./team/gameday";
-import { PROVIDERS } from "./team/league/feed";
+import { LEAGUE_SOURCE_IDS } from "./team/league/sources";
 import type { ChannelState } from "./team-links";
 import type { Workshop } from "./workshop";
 
@@ -45,7 +45,7 @@ const gamedayRefusal = (error: string, code: RefusalCode) =>
 /** The league logo bytes by hash, from whichever league provider holds them. */
 async function leagueImage(env: Env, hash: string) {
   if (!hash) return null;
-  for (const provider of Object.keys(PROVIDERS)) {
+  for (const provider of LEAGUE_SOURCE_IDS) {
     const image = await env.LEAGUE_FEEDS.getByName(provider).image(hash);
     if (image) return { bytes: image.bytes, mime: image.mime as string };
   }
