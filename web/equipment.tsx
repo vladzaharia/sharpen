@@ -5,7 +5,7 @@ import { CYCLES, cyclesLeft } from "../src/copy";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { type Dashboard, serversQuery } from "./client";
 import { DashboardContent } from "./dashboard";
-import { AccessPanel } from "./settings";
+import { AccessPanel, TeamsModule } from "./settings";
 import {
   Badge,
   Button,
@@ -623,6 +623,7 @@ function SettingsContent({ data }: { data: Dashboard }) {
       </PageHeading>
       {!admin && <Notice>Server managers can change settings.</Notice>}
       <div className="panel-grid">
+        <TeamsModule data={data} />
         <Form
           id="settings-form"
           className="settings-form"
@@ -672,7 +673,7 @@ function SettingsContent({ data }: { data: Dashboard }) {
                     name={name}
                     empty={empty}
                     defaultValue={
-                      data.settings[name as keyof typeof data.settings]
+                      data.settings[name as "priorityRoleId" | "bookingRoleId"]
                     }
                   />
                 </Field>

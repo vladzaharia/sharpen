@@ -49,7 +49,14 @@ function standing(
   };
 }
 
+/** The rank tables come from the team migrations and are absent while the module could not migrate. */
+const ranksReady = (sql: Sql) =>
+  sql
+    .exec("SELECT 1 FROM sqlite_master WHERE name = 'team_rank_overrides'")
+    .toArray().length > 0;
+
 function override(sql: Sql, teamId: string, personId: string) {
+  if (!ranksReady(sql)) return undefined;
   return sql
     .exec<{ rank: Rank }>(
       "SELECT rank FROM team_rank_overrides WHERE team_id = ? AND person_id = ?",
@@ -98,6 +105,7 @@ export function setOverride(
 ) {
   if (!access.administrator)
     throw new InputError("Only an administrator can change a rank.");
+  if (!ranksReady(sql)) throw new InputError("Ranks are unavailable.");
   if (rank !== null && !RANKS.includes(rank))
     throw new InputError("Choose a rank.");
   const team = sql

@@ -1902,7 +1902,8 @@
   .settings-form {
     display: contents;
   }
-  .panel-grid > .panel--wide {
+  .panel-grid > .panel--wide,
+  .panel-grid > .panel-grid-row {
     grid-column: 1 / -1;
   }
   @media (max-width: 1030px) {

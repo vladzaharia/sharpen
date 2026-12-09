@@ -36,3 +36,8 @@ export const RANKS = "Ranks";
 /** Shown on a post that could not be rendered. */
 export const POST_FAILED = "Discord kept failing. Repost to try again.";
 export const POST_NOT_SENT = "Couldn’t post. Repost to try again.";
+
+/** The team module's switch and health, in Discord and on Settings. */
+export const TEAMS_OFF = "Teams are off";
+export const TEAMS_UNAVAILABLE = "Teams are unavailable";
+export const TEAMS_UNAVAILABLE_NOTICE = "Teams are unavailable on this server.";

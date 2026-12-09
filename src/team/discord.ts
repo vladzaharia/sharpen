@@ -1,0 +1,156 @@
+import { TEAMS_OFF, TEAMS_UNAVAILABLE } from "../copy";
+import type { Access } from "../core/access";
+import type { Core } from "../core/module";
+import { escapeMarkdown, richMessage } from "../discord-layout";
+import { privateMessage, privateReply } from "../discord-ui";
+import { textEmoji } from "../emojis";
+import { InputError } from "../errors";
+import type { Interaction, MessageRows } from "../protocol";
+import type { Actor } from "../settings";
+import { DM_ID, dmRows } from "./dm";
+import { DEFAULT_TEAM_SETTINGS, type TeamState } from "./settings";
+
+/**
+ * Server components: `tm:<scope>:<subject>[:<action>[:<arg>]]` (design 8.9).
+ * The grammar is fixed from T06 on; later packages only register handlers.
+ */
+export const TEAM_SCOPES = ["game", "alert", "rules", "offer"] as const;
+export type TeamScope = (typeof TEAM_SCOPES)[number];
+export const TEAM_ID =
+  /^tm:([a-z]{1,20}):([0-9a-z._-]{1,40})(?::([a-z-]{1,20})(?::([0-9a-z._-]{1,40}))?)?$/;
+
+export type TeamTarget = {
+  scope: TeamScope | "dm";
+  subject: string;
+  action?: string;
+  arg?: string;
+};
+export type TeamContext = {
+  core: Core;
+  i: Interaction;
+  actor: Actor;
+  access: Access;
+  /** In a direct message: no Open Profile row, and the DM updates in place. */
+  dm: boolean;
+  target: TeamTarget;
+};
+export type TeamHandler = (context: TeamContext) => object;
+/** Server scope handlers; T38c registers `offer`, the game, alert and rules packages theirs. */
+export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {};
+/** Direct-message handlers, by the action at the end of `tm:dm:<guildId>:<subject>:<action>`. */
+export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {};
+
+export function parseTeamId(customId: string): TeamTarget | null {
+  const dm = DM_ID.exec(customId);
+  if (dm) return { scope: "dm", subject: dm[2] ?? "", action: dm[3] };
+  const match = TEAM_ID.exec(customId);
+  if (!match || !TEAM_SCOPES.includes(match[1] as TeamScope)) return null;
+  return {
+    scope: match[1] as TeamScope,
+    subject: match[2] ?? "",
+    action: match[3],
+    arg: match[4],
+  };
+}
+
+/** The Workshop's own reply for a control it does not know. */
+export const unknownControl = () =>
+  new InputError(
+    "This control is no longer available.",
+    undefined,
+    "This button expired",
+  );
+
+export const teamOwns = (i: Interaction) =>
+  (i.type === 2 && i.data?.name === "team") ||
+  ((i.type === 3 || i.type === 5) &&
+    (i.data?.custom_id ?? "").startsWith("tm:"));
+
+type StoredTeam = { state?: TeamState };
+export function teamState(core: Core): TeamState {
+  const stored = core.storage.kv.get<{ team?: StoredTeam }>("settings");
+  return stored?.team?.state ?? DEFAULT_TEAM_SETTINGS.state;
+}
+export const teamBroken = (core: Core) =>
+  core.storage.kv.get("module-broken:team") !== undefined;
+
+const profileRow = (dm: boolean): MessageRows =>
+  dm
+    ? dmRows()
+    : [
+        {
+          type: 1,
+          components: [
+            {
+              type: 2,
+              style: 2,
+              label: "Open Profile",
+              custom_id: "profile:activity",
+            },
+          ],
+        },
+      ];
+
+type MemberTeam = {
+  id: string;
+  name: string;
+  logo_emoji_id: string | null;
+  logo_emoji_name: string | null;
+};
+/** Teams whose linked role the member holds now. */
+function memberTeams(core: Core, actor: Actor): MemberTeam[] {
+  if (!actor.roles.length) return [];
+  return core.storage.sql
+    .exec<MemberTeam>(
+      `SELECT DISTINCT teams.id, teams.name, teams.logo_emoji_id, teams.logo_emoji_name FROM teams JOIN team_roles ON team_roles.team_id = teams.id WHERE teams.archived_at IS NULL AND team_roles.role_id IN (${actor.roles.map(() => "?").join(",")}) ORDER BY teams.name`,
+      ...actor.roles,
+    )
+    .toArray();
+}
+const teamTitle = (team: MemberTeam) =>
+  `${team.logo_emoji_id ? `<:${team.logo_emoji_name ?? "team"}:${team.logo_emoji_id}>` : textEmoji("team")} ${escapeMarkdown(team.name)}`;
+
+/** `/team`: the member's teams and their next game; games arrive with the games packages. */
+function teamCommand(core: Core, actor: Actor) {
+  const teams = memberTeams(core, actor);
+  const rows = profileRow(false);
+  if (!teams.length)
+    return privateMessage(richMessage("Not on a team", [], rows));
+  const [only] = teams;
+  if (teams.length === 1 && only)
+    return privateMessage(richMessage(teamTitle(only), ["No games yet"], rows));
+  return privateMessage(
+    richMessage(
+      "Your teams",
+      teams.map((team) => `${teamTitle(team)} · No games yet`),
+      rows,
+    ),
+  );
+}
+
+/** Every `tm:` interaction and `/team`, in a server or (with `dm`) in a direct message. */
+export function routeTeam(
+  core: Core,
+  i: Interaction,
+  actor: Actor,
+  access: Access,
+): object {
+  const dm = !i.guild_id;
+  const refuse = (title: string) => privateReply(title, profileRow(dm));
+  if (teamBroken(core)) return refuse(TEAMS_UNAVAILABLE);
+  const state = teamState(core);
+  if (i.type === 2) {
+    if (state !== "on") return refuse(TEAMS_OFF);
+    return teamCommand(core, actor);
+  }
+  if (state === "off") return refuse(TEAMS_OFF);
+  const target = parseTeamId(i.data?.custom_id ?? "");
+  // A DM id clicked in a server, or a server id in a DM, is not a control here.
+  if (!target || (target.scope === "dm") !== dm) throw unknownControl();
+  const handler =
+    target.scope === "dm"
+      ? DM_HANDLERS[target.action ?? ""]
+      : SCOPE_HANDLERS[target.scope];
+  if (!handler) throw unknownControl();
+  return handler({ core, i, actor, access, dm, target });
+}

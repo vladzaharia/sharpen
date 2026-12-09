@@ -88,4 +88,5 @@ export const commands = [
         .setName("everyone_can_create")
         .setDescription("Allow every member to create sessions"),
     ),
+  base("team", "Your team and next game"),
 ].map((command) => command.toJSON());

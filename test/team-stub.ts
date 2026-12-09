@@ -9,6 +9,7 @@ export const STUB_EVENTS = [
   "module_enabled_failed",
   "module_tick_failed",
   "module_wake_failed",
+  "module_route_failed",
 ];
 
 const broken = (what: string) => () => {
@@ -31,6 +32,8 @@ export const teamStub: Module = {
     if (stubState.enabled) return true;
     throw new Error("enabled is broken");
   },
+  owns: broken("owns"),
+  route: broken("route"),
   wake: broken("wake"),
   tick: broken("tick"),
   league: broken("league"),
@@ -45,11 +48,27 @@ export const teamStub: Module = {
   },
 };
 
-/** Registers the stub unless it already is; returns the undo. */
+/** Puts the stub in the team module's place unless it already is; returns the undo. */
 export function registerTeamStub() {
   if (MODULES.includes(teamStub)) return () => {};
-  MODULES.push(teamStub);
+  const at = MODULES.findIndex((module) => module.id === "team");
+  const [real] = at === -1 ? [] : MODULES.splice(at, 1, teamStub);
+  if (!real) MODULES.push(teamStub);
   return () => {
-    MODULES.splice(MODULES.indexOf(teamStub), 1);
+    const index = MODULES.indexOf(teamStub);
+    if (real) MODULES.splice(index, 1, real);
+    else MODULES.splice(index, 1);
+  };
+}
+
+/** Runs a file's tests on the given team module in either mode; returns the undo. */
+export function useTeamModule(module: Module) {
+  const at = MODULES.findIndex((m) => m.id === "team");
+  const [previous] = at === -1 ? [] : MODULES.splice(at, 1, module);
+  if (!previous) MODULES.push(module);
+  return () => {
+    const index = MODULES.indexOf(module);
+    if (previous) MODULES.splice(index, 1, previous);
+    else MODULES.splice(index, 1);
   };
 }

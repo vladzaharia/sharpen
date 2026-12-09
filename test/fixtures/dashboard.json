@@ -640,5 +640,12 @@
       "name": "Operators"
     }
   ],
-  "ringHistory": []
+  "ringHistory": [],
+  "teamModule": {
+    "state": "off",
+    "broken": false,
+    "teams": 0,
+    "withRole": 0,
+    "noChannel": []
+  }
 }

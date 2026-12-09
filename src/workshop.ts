@@ -19,6 +19,8 @@ import {
   POST_FAILED,
   pairs,
   passesPerBlade,
+  TEAMS_UNAVAILABLE,
+  TEAMS_UNAVAILABLE_NOTICE,
 } from "./copy";
 import { type Access, computeAccess, linkedTeamRoles } from "./core/access";
 import {
@@ -144,6 +146,9 @@ import {
   saveRoles,
   teamLinks,
 } from "./team-links";
+import { teamBroken } from "./team/discord";
+import { dmGuild, dmRows } from "./team/dm";
+import { DEFAULT_TEAM_SETTINGS, teamTransition } from "./team/settings";
 
 // Discord rejects these for good, so retrying only burns the invalid-request budget.
 const PERMANENT = [400, 403, 404];
@@ -217,7 +222,7 @@ export function errorControls(customId = ""): MessageRows {
     )?.[1];
   const components = session
     ? [button("View session", `sharpen:view:${session}`)]
-    : /^(?:profile|teams):/.test(customId)
+    : /^(?:profile|teams|tm):/.test(customId)
       ? [button("My profile", "profile:view")]
       : /^hollows:/.test(customId)
         ? [button("Hollows", "hollows:list")]
@@ -956,6 +961,7 @@ export class Workshop extends DurableObject<Env> {
         organizerRoleId: this.env.ORGANIZER_ROLE_ID || "",
       }),
     };
+    settings.team = { ...DEFAULT_TEAM_SETTINGS, ...settings.team };
     // Older guilds stored @everyone (the guild id), which no member holds: read it as unset.
     const everyone =
       this.ctx.storage.kv.get<string>("guild-id") ?? this.env.DISCORD_GUILD_ID;
@@ -1733,6 +1739,83 @@ export class Workshop extends DurableObject<Env> {
     await this.schedule();
     return response;
   }
+  /**
+   * A team component pressed in a direct message (design 8.9). The member is
+   * fetched live, then the press runs through the replies ledger and the team
+   * router in one transaction, as in handle().
+   */
+  async handleDm(interaction: Interaction, origin?: string) {
+    const guildId = dmGuild(interaction);
+    const user = interaction.user;
+    const reply = (title: string, body?: string) =>
+      withWebOrigin(origin, "", () => privateReply(title, dmRows(), body));
+    const refuse = (reason: string, title: string, body?: string) => {
+      console.warn(JSON.stringify({ event: "dm_interaction_refused", reason }));
+      return reply(title, body);
+    };
+    if (!guildId || !user || user.bot)
+      return refuse("shape", "Use Sharpen in a server channel");
+    if (
+      (this.ctx.storage.kv.get<string>("guild-id") ??
+        this.env.DISCORD_GUILD_ID) !== guildId
+    )
+      return refuse("guild", "Use Sharpen in a server channel");
+    const prior = () =>
+      this.ctx.storage.sql
+        .exec<{ in_place: number }>(
+          "SELECT in_place FROM replies WHERE id = ?",
+          interaction.id,
+        )
+        .toArray()[0];
+    const seen = prior();
+    if (seen) return seen.in_place ? { type: 6 } : deferredPrivate;
+    let member: { nick?: string | null; roles?: string[] } | null;
+    try {
+      member = await discordRequest(
+        "GET",
+        `/guilds/${guildId}/members/${user.id}`,
+        undefined,
+        this.env.DISCORD_BOT_TOKEN,
+        1500,
+      );
+    } catch (error) {
+      if (error instanceof DiscordError && error.status === 404)
+        return refuse("member", "Not in this server");
+      return refuse("unavailable", "Couldn’t check your team", "Try again");
+    }
+    if (!member) return refuse("member", "Not in this server");
+    const actor: Actor = {
+      id: user.id,
+      name: member.nick || user.global_name || user.username || user.id,
+      roles: Array.isArray(member.roles) ? member.roles : [],
+      avatar: user.avatar,
+      // Direct-message actions never need administrator bits.
+      permissions: "0",
+    };
+    let response: object;
+    try {
+      response = this.ctx.storage.transactionSync(() => {
+        this.profiles.ensure(actor);
+        const again = prior();
+        if (again) return again.in_place ? { type: 6 } : deferredPrivate;
+        const owner = this.moduleFor(interaction);
+        if (owner?.id !== "team") return reply(TEAMS_UNAVAILABLE);
+        return withWebOrigin(origin, guildId, () =>
+          owner.route(
+            { storage: this.ctx.storage },
+            interaction,
+            actor,
+            computeAccess(actor, this.settings()),
+          ),
+        );
+      });
+    } catch (error) {
+      if (!(error instanceof InputError)) throw error;
+      response = reply(error.discord ?? error.message);
+    }
+    await this.schedule();
+    return response;
+  }
   // Runs a deferred channel interaction once Discord confirms the channel.
   // Routing and its queued reply commit together, so a retry or a duplicate never routes twice.
   private async checkedChannel(
@@ -1816,6 +1899,14 @@ export class Workshop extends DurableObject<Env> {
   }
 
   private route(i: Interaction, actor: Actor): object {
+    const owner = this.moduleFor(i);
+    if (owner)
+      return owner.route(
+        { storage: this.ctx.storage },
+        i,
+        actor,
+        computeAccess(actor, this.settings()),
+      );
     const createForm = /^sharpen:create(?::(\d{17,20}))?$/.exec(
       i.data?.custom_id ?? "",
     );
@@ -3891,6 +3982,7 @@ export class Workshop extends DurableObject<Env> {
         epoch: this.ctx.storage.kv.get<number>("equipment-epoch") ?? 0,
       },
       settings,
+      teamModule: this.teamModuleStatus(),
       actor: {
         id: actor.id,
         name: actor.name,
@@ -4486,7 +4578,9 @@ export class Workshop extends DurableObject<Env> {
       return { saved: true, orphan };
     } else if (payload.action === "session-edit") {
       return this.editSession(settings, guildId, payload);
-    } else throw new InputError("Unknown action.");
+    } else if (payload.action === "module-state")
+      this.submitTeamState(actor, settings, payload.state);
+    else throw new InputError("Unknown action.");
     return { saved: true };
   }
 
@@ -4770,6 +4864,61 @@ export class Workshop extends DurableObject<Env> {
     return callKind(() =>
       this.kind(post).phase({ storage: this.ctx.storage }, post),
     );
+  }
+  private readonly routeFailed = new Set<string>();
+  /** The module that answers this interaction; a throwing owns() leaves it to the Workshop and is logged once. */
+  private moduleFor(i: Interaction): Module | undefined {
+    for (const module of this.modules) {
+      try {
+        if (module.owns(i)) return module;
+      } catch (error) {
+        if (this.routeFailed.has(module.id)) continue;
+        this.routeFailed.add(module.id);
+        console.error(
+          JSON.stringify({
+            event: "module_route_failed",
+            module: module.id,
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        );
+      }
+    }
+  }
+  /** Set up, Turn on teams and Turn off (design 7.1), shared by every surface that changes the state. */
+  private submitTeamState(actor: Actor, settings: Settings, state: unknown) {
+    if (!isAdmin(actor))
+      throw new InputError("Only server managers can change settings.");
+    if (teamBroken({ storage: this.ctx.storage }))
+      throw new InputError(TEAMS_UNAVAILABLE_NOTICE);
+    const from = settings.team.state;
+    const to = teamTransition(from, state, this.teamModuleStatus().withRole);
+    if (to === from) return;
+    this.saveSettings({ ...settings, team: { ...settings.team, state: to } });
+    // Published team posts stay as they are; nothing unpublished goes out.
+    if (to === "off")
+      this.ctx.storage.sql.exec(
+        "UPDATE posts SET active = 0 WHERE module = 'team' AND message_id IS NULL AND active = 1",
+      );
+  }
+  /** What Settings shows on the Teams row. */
+  private teamModuleStatus() {
+    const counts = this.ctx.storage.sql
+      .exec<{ teams: number; with_role: number }>(
+        "SELECT COUNT(*) AS teams, COUNT(DISTINCT team_roles.team_id) AS with_role FROM teams LEFT JOIN team_roles ON team_roles.team_id = teams.id WHERE teams.archived_at IS NULL",
+      )
+      .toArray()[0];
+    return {
+      state: this.settings().team.state,
+      broken: teamBroken({ storage: this.ctx.storage }),
+      teams: counts?.teams ?? 0,
+      withRole: counts?.with_role ?? 0,
+      noChannel: this.ctx.storage.sql
+        .exec<{ name: string }>(
+          "SELECT name FROM teams WHERE archived_at IS NULL AND channel_id IS NULL AND id IN (SELECT team_id FROM team_roles) ORDER BY name",
+        )
+        .toArray()
+        .map((row) => row.name),
+    };
   }
   private readonly enabledFailed = new Set<string>();
   /** Modules whose posts may run; a throwing enabled() counts as disabled and is logged once. */
