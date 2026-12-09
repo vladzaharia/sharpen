@@ -154,6 +154,7 @@ export async function runModuleStep(
   } catch (error) {
     failStep(storage, module, step, "module_tick_failed", error);
   }
+  if (step !== "tick") return;
   try {
     storage.kv.put<number>(ranKey(module, step), Date.now());
   } catch {

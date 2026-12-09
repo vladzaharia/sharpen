@@ -235,6 +235,21 @@ describe("module tick and wake", () => {
     expect(runs).toBeGreaterThan(1);
   });
 
+  it("only the tick step records when it last ran", async () => {
+    discord();
+    control.tick.mockImplementation((core) =>
+      runModuleStep(core.storage, "team", "tick:offers", async () => {}),
+    );
+    control.wake.mockImplementation(() => [Date.now() - 1000]);
+    await run();
+    const keys = await runInDurableObject(workshop(), (_, state) => [
+      ...state.storage.kv.list({ prefix: "module-ran:" }),
+    ]);
+    expect(
+      keys.map(([key]) => key).filter((key) => !key.endsWith(":tick")),
+    ).toEqual([]);
+  });
+
   it("a step that succeeds but leaves work overdue does not spin the alarm", async () => {
     discord();
     let runs = 0;
