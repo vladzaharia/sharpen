@@ -1383,3 +1383,90 @@ describe("moves and cancellations", () => {
     expect(id).toContain(`:moved:${after}:r:`);
   });
 });
+
+describe("moves, cancellations and lineups before the season starts", () => {
+  const unstarted = async () => {
+    await seed();
+    const id = await game(GAME);
+    await inServer((_, sql) => {
+      sql.exec(
+        "INSERT INTO league_seasons (provider, league_ref, season_ref, discovered_at) VALUES ('khl', '1', '7', 0)",
+      );
+      sql.exec(
+        "UPDATE games SET provider = 'khl', league_ref = '1', season_ref = '7', source = 'league' WHERE id = ?",
+        id,
+      );
+    });
+    await answerAll(id);
+    return id;
+  };
+  const change = (g: string, set: string, ...values: (string | number)[]) =>
+    inServer((_, sql) => {
+      const before = sql
+        .exec<never>("SELECT * FROM games WHERE id = ?", g)
+        .one();
+      sql.exec(
+        `UPDATE games SET ${set}, revision = revision + 1 WHERE id = ?`,
+        ...values,
+        g,
+      );
+      onChanged(sql, g, before, AFTER);
+    });
+  const reconfirm = (g: string) =>
+    inServer((_, sql) =>
+      sql
+        .exec<{ reconfirm: number }>(
+          "SELECT reconfirm FROM availability WHERE game_id = ?",
+          g,
+        )
+        .toArray()
+        .map((r) => r.reconfirm),
+    );
+
+  it("tells nobody of a move or a reconfirm request, and the move still happens", async () => {
+    const g = await unstarted();
+    await change(
+      g,
+      "starts_at = ?, ends_at = ? + 3600, local_date = '2030-01-05'",
+      GAME + 2 * 86400,
+      GAME + 2 * 86400,
+    );
+    expect(await notices()).toEqual([]);
+    expect((await reconfirm(g)).every((r) => r === 1)).toBe(true);
+    const row = await inServer((_, sql) =>
+      sql
+        .exec<{ starts_at: number }>(
+          "SELECT starts_at FROM games WHERE id = ?",
+          g,
+        )
+        .one(),
+    );
+    expect(row.starts_at).toBe(GAME + 2 * 86400);
+  });
+
+  it("tells nobody of a cancellation, and the cancel still happens", async () => {
+    const g = await unstarted();
+    await change(g, "status = ?", "cancelled");
+    expect(await notices()).toEqual([]);
+    const row = await inServer((_, sql) =>
+      sql
+        .exec<{ status: string }>("SELECT status FROM games WHERE id = ?", g)
+        .one(),
+    );
+    expect(row.status).toBe("cancelled");
+  });
+
+  it("queues no Lineup changed DM, and drops one that was queued", async () => {
+    const g = await unstarted();
+    expect(
+      await inServer((core) =>
+        queueLineupChanged(core, g, [{ personId: pc.id, after: null }], AFTER),
+      ),
+    ).toBe(0);
+    expect(await notices()).toEqual([]);
+    const queued = lineupNoticeId(g, GAME, pc.discord);
+    expect(
+      await inServer((core) => noticeReady(core, queued, AFTER * 1000)),
+    ).toBe("drop");
+  });
+});

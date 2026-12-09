@@ -866,6 +866,66 @@ describe("Is this you?", () => {
   });
 });
 
+describe("Is this you? limits", () => {
+  const surnames = [
+    "Aldous",
+    "Bexley",
+    "Corbin",
+    "Dunmore",
+    "Ellery",
+    "Fenwick",
+    "Garrick",
+    "Hollis",
+    "Ingram",
+    "Jessup",
+    "Kendrick",
+    "Lowell",
+  ];
+  const crowd = () =>
+    runInDurableObject(workshop(), (_, state) => {
+      surnames.forEach((surname, n) => {
+        const name = `Pat ${surname}`;
+        rostered(state.storage.sql, KRAKEN_BLUE, `91${n}`, name, "");
+        person(
+          state.storage.sql,
+          `x${n}`,
+          name,
+          "",
+          `1000000000000005${String(n).padStart(2, "0")}`,
+          [BLUE_ROLE],
+        );
+      });
+    });
+
+  it("asks at most 10 people per tick and the rest on the next", async () => {
+    await liveServer();
+    await crowd();
+    await teamsOn();
+    await tick();
+    expect(await notices()).toHaveLength(10);
+    await tick();
+    expect(await notices()).toHaveLength(15);
+    await tick();
+    expect(await notices()).toHaveLength(15);
+  });
+
+  it("never asks a person who declined again, for the same player or a new one", async () => {
+    await liveServer();
+    await teamsOn();
+    await tick();
+    await workshop().handleDm(
+      dmPress(`tm:dm:${guildId}:${target("900001")}:not-me`, userId),
+    );
+    const total = (await notices()).length;
+    await runInDurableObject(workshop(), (_, state) =>
+      rostered(state.storage.sql, KRAKEN_RED, "900002", "Jane Doe", "18"),
+    );
+    await tick();
+    await tick();
+    expect(await notices()).toHaveLength(total);
+  });
+});
+
 describe("/api/team/players and the team action route", () => {
   const actor = (id: string, roles: string[]): Actor => ({
     id,

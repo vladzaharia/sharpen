@@ -598,6 +598,7 @@ export function queueLineupChanged(
   const guildId = guildOf(core);
   const game = findGame(sql, gameId);
   if (!guildId || !game || !live(game, now)) return 0;
+  if (!gameSeasonStarted(sql, game.id)) return 0;
   const team = members(sql, game.team_id);
   let queued = 0;
   for (const change of moved) {
@@ -631,6 +632,7 @@ function lineupReady(core: Core, match: RegExpExecArray, nowMs: number) {
   const game = findGame(sql, gameId);
   const guildId = guildOf(core);
   if (!game || !guildId || !live(game, now)) return "drop";
+  if (!gameSeasonStarted(sql, game.id)) return "drop";
   if (Number(startsAt) !== game.starts_at) return "drop";
   const who = members(sql, game.team_id).find((m) => m.discordId === discordId);
   if (!who) return "drop";

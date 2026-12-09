@@ -1700,7 +1700,9 @@ try {
       "League",
     );
     assert.equal(
-      await page.getByRole("checkbox", { name: "Start automatically" }).count(),
+      await page
+        .getByRole("checkbox", { name: "Start next season automatically" })
+        .count(),
       0,
     );
     assert.equal(
@@ -1737,7 +1739,9 @@ try {
     await page.reload();
     await page.getByRole("region", { name: "Teams" }).waitFor();
     seasonBefore = writes.length;
-    await page.getByRole("checkbox", { name: "Start automatically" }).click();
+    await page
+      .getByRole("checkbox", { name: "Start next season automatically" })
+      .click();
     await page.waitForTimeout(150);
     assert.deepEqual(
       writes.slice(seasonBefore).map((w) => [w.action, w.on]),

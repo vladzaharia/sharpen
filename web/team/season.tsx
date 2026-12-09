@@ -112,7 +112,7 @@ function Season({ data }: { data: View }) {
                 )
               }
             />
-            Start automatically
+            Start next season automatically
           </label>
         )}
         {open && (
