@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Check, ExternalLink, X } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { PlayerRow, playersView, Status } from "../../src/team/players";
 import { ApiError, get, workspaceKey } from "../client";
@@ -13,7 +13,6 @@ import {
   Empty,
   Failure,
   Field,
-  IconButton,
   PageHeading,
   Panel,
   SelectField,
@@ -48,7 +47,7 @@ const STATUS_OPTIONS = [
   { value: "league-only", label: "League only" },
   { value: "not-on-league", label: "Not on league" },
   { value: "suspended", label: "Suspended" },
-  { value: "likely", label: "Likely suspended" },
+  { value: "likely", label: "Likely suspension" },
   { value: "ignored", label: "Ignored" },
 ];
 const EVIDENCE: Record<string, string> = {
@@ -267,7 +266,7 @@ function Players({
         <Table
           label="Players"
           wide
-          widths={["24%", "7%", "31%", "14%", "12%", "12%"]}
+          widths={["22%", "6%", "30%", "13%", "13%", "16%"]}
           headers={[
             "Player",
             "#",
@@ -297,20 +296,7 @@ function Players({
                 key="league"
                 row={row}
                 teams={teams}
-                busy={write.isPending}
                 onOpen={() => setOpen(row.key)}
-                onAccept={(s) =>
-                  run({
-                    action: "player-link",
-                    items: [{ personId: row.personId, targetRef: s.ref }],
-                  })
-                }
-                onDismiss={(s) =>
-                  run({
-                    action: "player-dismiss",
-                    items: [{ personId: row.personId, targetRef: s.ref }],
-                  })
-                }
               />,
               [...new Set([...row.teams, ...row.leagueTeams])]
                 .map(teamName)
@@ -438,21 +424,15 @@ function chipText(
 function LeagueCell({
   row,
   teams,
-  busy,
   onOpen,
-  onAccept,
-  onDismiss,
 }: {
   row: PlayerRow;
   teams: Map<string, TeamRef>;
-  busy: boolean;
   onOpen: () => void;
-  onAccept: (s: Suggestion) => void;
-  onDismiss: (s: Suggestion) => void;
 }) {
   if (row.links.length)
     return (
-      <span className="link-cell">
+      <span className="link-cell player-league">
         {row.links.map((link) => (
           <button
             type="button"
@@ -471,7 +451,7 @@ function LeagueCell({
     );
   if (!row.suggestions.length) return <span className="muted">None</span>;
   return (
-    <span className="link-cell">
+    <span className="link-cell player-league">
       {row.suggestions.map((s) => (
         <span className="link-suggestion" key={s.ref}>
           <button
@@ -486,26 +466,6 @@ function LeagueCell({
             {chipText(s)}
           </button>
           <span className="note">{reasons(s.evidence)}</span>
-          {!s.holder && (
-            <span className="link-suggestion-actions">
-              <IconButton
-                variant="quiet"
-                label="Accept"
-                disabled={busy}
-                onClick={() => onAccept(s)}
-              >
-                <Check size={16} aria-hidden />
-              </IconButton>
-              <IconButton
-                variant="quiet"
-                label="Dismiss"
-                disabled={busy}
-                onClick={() => onDismiss(s)}
-              >
-                <X size={16} aria-hidden />
-              </IconButton>
-            </span>
-          )}
         </span>
       ))}
     </span>
@@ -543,7 +503,7 @@ function PlayerSheet({
         </div>
       )}
       {row.links.map((link) => (
-        <div className="history-row" key={link.ref}>
+        <div className="history-row player-pick" key={link.ref}>
           <span className="logo-name">
             <TeamLogo
               id={link.teamId ? teams.get(link.teamId)?.logo_emoji_id : null}
@@ -581,7 +541,7 @@ function PlayerSheet({
         </div>
       ))}
       {row.suggestions.map((s) => (
-        <div className="history-row" key={s.ref}>
+        <div className="history-row player-pick" key={s.ref}>
           <span className="record-label">
             <strong className="logo-name">
               <TeamLogo
@@ -678,7 +638,7 @@ function PlayerSheet({
                 )
               }
             >
-              {row.status === "ignored" ? "Stop ignoring" : "Ignore"}
+              {row.status === "ignored" ? "Unignore" : "Ignore"}
             </Button>
           )}
         </div>
@@ -727,7 +687,7 @@ function PlayerSheet({
               )
             }
           >
-            {row.status === "ignored" ? "Stop ignoring" : "Ignore"}
+            {row.status === "ignored" ? "Unignore" : "Ignore"}
           </Button>
         </div>
       )}

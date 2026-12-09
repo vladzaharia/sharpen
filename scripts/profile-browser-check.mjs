@@ -23,6 +23,12 @@ const fixture = JSON.parse(
   ),
 );
 const guildId = "100000000000000002";
+const playersFixture = JSON.parse(
+  await fs.readFile(
+    new URL("../test/fixtures/players.json", import.meta.url),
+    "utf8",
+  ),
+);
 const labelIcon = (
   await fs.readFile(new URL("../assets/icon-128.png", import.meta.url))
 ).toString("base64");
@@ -461,6 +467,7 @@ try {
       },
     ];
     let positions = { ranking: { C: 1, W: 2, D: 3, G: null } };
+    let playersEmpty = false;
     await fixtureMedia(page);
     await page.route(`${origin}/team-logos/*`, (route) =>
       route.fulfill({
@@ -620,6 +627,22 @@ try {
           },
         });
       }
+      if (u.pathname === "/api/team/players")
+        return teamsOn
+          ? route.fulfill({
+              json: {
+                ...(playersEmpty
+                  ? {
+                      ...playersFixture,
+                      players: [],
+                      strong: { count: 0, teams: [] },
+                    }
+                  : playersFixture),
+                csrf: "fixture-csrf",
+                guildId,
+              },
+            })
+          : route.fulfill({ status: 400, json: { error: "Teams are off." } });
       if (u.pathname === "/api/team/overview")
         return teamsOn
           ? route.fulfill({ json: { teams: [], manager: true } })
@@ -1096,8 +1119,54 @@ try {
       }
       await screenshot(path);
     }
-    // Games, the game page, Add game, team Messages and the settings panels.
+    // Players: matched, suggested, conflict, unlinked and empty.
     teamsOn = true;
+    await page.goto(`${origin}/players?guild=${guildId}`);
+    await page.getByRole("heading", { name: "Players", exact: true }).waitFor();
+    const players = page.getByRole("region", { name: "Players" });
+    await players.waitFor();
+    assert.equal(
+      await players.locator("tbody tr").count(),
+      playersFixture.players.length,
+    );
+    assert.equal(
+      await players.getByText("Conflict", { exact: true }).count(),
+      2,
+    );
+    assert.equal(await players.getByText("Review", { exact: true }).count(), 2);
+    await screenshot("players");
+    await page
+      .getByRole("button", { name: "Confirm 1 match", exact: true })
+      .click();
+    await page.getByRole("dialog").getByText("Blue Team 1").waitFor();
+    await screenshot("players-confirm");
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Confirm", exact: true })
+      .click();
+    assert.equal(writes.at(-1)?.action, "player-confirm-strong");
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    for (const [name, shot] of [
+      ["Theodore Brandt", "players-suggested"],
+      ["Mika Rowan", "players-conflict"],
+      ["Jane Doe", "players-matched"],
+      ["Sam Ilves", "players-unlinked"],
+    ]) {
+      await players.getByRole("button", { name }).first().click();
+      await page.getByRole("dialog").waitFor();
+      await screenshot(shot);
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+    }
+    playersEmpty = true;
+    await page.reload();
+    await page.getByText("No players.", { exact: true }).waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: /^Confirm \d/ }).count(),
+      0,
+    );
+    await screenshot("players-empty");
+    // Games, the game page, Add game, team Messages and the settings panels.
     await page.goto(`${origin}/games?guild=${guildId}`);
     await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
     await page

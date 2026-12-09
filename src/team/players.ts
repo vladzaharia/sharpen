@@ -325,10 +325,11 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
     if (!who.access.manager && !related.some((t) => t && mine.has(t))) continue;
     const ignored = flags.get(`person:${p.id}`) === "ignore";
     const keep = flags.get(`person:${p.id}`) === "non-league";
+    // Judged on every suggestion the person has, so a C/A never settles a conflict they see only half of.
     const conflict =
       linked.some((l) => l.conflict) ||
-      seen.length > 1 ||
-      seen.some((s) => s.others.length > 0 || s.holder);
+      suggested.length > 1 ||
+      suggested.some((s) => s.others.length > 0 || s.holder);
     const notOnLeague =
       !linked.length &&
       !seen.length &&
@@ -510,6 +511,15 @@ const openSuggestions = (sql: Sql, personId: string) =>
     .toArray()
     .map((row) => row.target_ref);
 
+const playerName = (sql: Sql, personId: string) =>
+  sql
+    .exec<{ name: string; member: string | null }>(
+      "SELECT people.name, members.name AS member FROM people LEFT JOIN profiles ON profiles.person_id = people.id LEFT JOIN members ON members.id = profiles.discord_id WHERE people.id = ?",
+      personId,
+    )
+    .toArray()
+    .map((row) => row.name || row.member || "Player")[0] ?? "Player";
+
 const counted = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
 
@@ -646,6 +656,7 @@ export function applyPlayerAction(
     const move = payload.move === true;
     let confirmed = 0;
     let missing = 0;
+    let conflicts = 0;
     for (const item of wanted) {
       const open = openSuggestions(sql, item.personId);
       // Without a named target, only a person's single suggestion is confirmed; a choice is never made for them.
@@ -672,15 +683,39 @@ export function applyPlayerAction(
           ref.player,
         )
         .toArray()[0]?.person_id;
-      if (holder && holder !== item.personId) {
-        if (!move) {
-          // A selection skips a taken player; one named link reports who holds it.
-          if (wanted.length > 1) {
-            missing++;
-            continue;
-          }
-        } else clear(sql, "player-league", holder, actorId, target);
+      // The person's own player in that league: replaced only on an explicit move.
+      const own = sql
+        .exec<{ player_ref: string }>(
+          "SELECT player_ref FROM player_league_links WHERE person_id = ? AND provider = ? AND league_ref = ?",
+          item.personId,
+          ref.provider,
+          ref.league,
+        )
+        .toArray()[0]?.player_ref;
+      // Without a named target, a suggestion someone else also has is a conflict a person settles.
+      const contested =
+        !item.targetRef &&
+        sql
+          .exec(
+            "SELECT 1 FROM link_suggestions WHERE kind = 'player-league' AND target_ref = ? AND subject_id <> ? AND dismissed_at IS NULL",
+            target,
+            item.personId,
+          )
+          .toArray().length > 0;
+      const taken = holder !== undefined && holder !== item.personId;
+      const elsewhere = own !== undefined && own !== ref.player;
+      if (contested || ((taken || elsewhere) && !move)) {
+        if (wanted.length > 1 || contested) {
+          conflicts++;
+          continue;
+        }
+        if (taken)
+          throw new InputError(`Linked to ${playerName(sql, holder)}.`);
+        throw new InputError(
+          `${playerName(sql, item.personId)} is linked to another league player.`,
+        );
       }
+      if (taken && move) clear(sql, "player-league", holder, actorId, target);
       link(sql, item.personId, target, actorId, now);
       confirmed++;
     }
@@ -696,10 +731,13 @@ export function applyPlayerAction(
       missing
         ? `${counted(missing, "has no suggestion", "have no suggestion")}.`
         : "",
+      conflicts
+        ? `${counted(conflicts, "has a conflict", "have a conflict")}.`
+        : "",
     ]
       .filter(Boolean)
       .join(" ");
-    return { confirmed, missing, message };
+    return { confirmed, missing, conflicts, message };
   }
   throw new InputError("Unknown action.");
 }

@@ -11,7 +11,7 @@ import { Profiles } from "../profiles";
 import type { Message, MessageRows } from "../protocol";
 import type { Settings } from "../settings";
 import type { TeamContext } from "./discord";
-import { dmRows, refusalRows } from "./dm";
+import { DM_ID, dmRows, refusalRows } from "./dm";
 import { nextGame } from "./game-discord";
 import { refreshPlayerSuggestions } from "./league/matching";
 import { claimPlayer, dismissClaim } from "./players";
@@ -32,6 +32,10 @@ import { effectiveRank } from "./ranks";
 
 type Sql = Pick<SqlStorage, "exec">;
 
+/** Set when Is this you? goes to a member; a DM claim is honoured only for that member and that league player. */
+export const askedKey = (target: string, discordId: string) =>
+  `link-asked:${target}:${discordId}`;
+
 /** Is this you? (design 12): sent once, when a player suggestion first appears. */
 export function isThisYouMessage(
   sql: Sql,
@@ -41,6 +45,8 @@ export function isThisYouMessage(
   const row = rosterRow(sql, target);
   if (!row) return null;
   const id = (action: string) => `tm:dm:${guildId}:${target}:${action}`;
+  // A league player whose id does not fit the DM grammar gets no buttons it could not route.
+  if (!DM_ID.test(id("not-me")) || id("not-me").length > 100) return null;
   return richMessage(
     `${textEmoji("link_suggested")} Is this you?`,
     playerLines(sql, row),
@@ -77,7 +83,7 @@ export function matchTick(core: Core) {
         )
         .toArray()[0]?.discord_id;
       if (!discordId) continue;
-      const marker = `link-asked:${targetRef}:${discordId}`;
+      const marker = askedKey(targetRef, discordId);
       if (storage.kv.get(marker) !== undefined) continue;
       const message = isThisYouMessage(storage.sql, guildId, targetRef);
       if (!message) continue;
@@ -201,6 +207,12 @@ function notMe(context: TeamContext, target: string): Reply {
 const dmTarget = (context: TeamContext) => {
   const target = context.target.subject;
   leagueRef("player-league", target);
+  // A forwarded or guessed id: the clicker was never asked about this league player.
+  if (
+    context.core.storage.kv.get(askedKey(target, context.actor.id)) ===
+    undefined
+  )
+    throw new InputError("This control is no longer available.");
   return target;
 };
 /** `tm:dm:<guild>:<provider:league:player>:claim` and `:not-me`, from Is this you?. */

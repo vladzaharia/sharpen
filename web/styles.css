@@ -3321,12 +3321,25 @@
     inline-size: 1.1rem;
     flex: none;
   }
-  .link-suggestion-actions {
-    display: inline-flex;
-    gap: 0.15rem;
+  .row-select > .link-value,
+  .player-league .link-value {
+    flex-wrap: nowrap;
+  }
+  .player-pick {
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: 0.5rem;
+  }
+  .player-pick > .actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
   }
   .table-more {
     justify-content: center;
     padding: var(--space-sm);
+  }
+  @media (max-width: 760px) {
+    .player-filters {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
 }
