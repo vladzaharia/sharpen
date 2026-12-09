@@ -1,5 +1,5 @@
 import { excludedTitle } from "../exclude";
-import { addDays, logRejected, zonedEpoch } from "../time";
+import { addDays, assertUniqueRefs, logRejected, zonedEpoch } from "../time";
 import type { Adapter, Rink, Session } from "../types";
 
 type Source = Extract<Rink["source"], { adapter: "bond" }>;
@@ -18,14 +18,8 @@ type Slot = {
 
 const CHUNK = /self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g;
 
-/** The `"slots":[…]` array of the server-rendered Next.js payload; throws when it is missing or unreadable. */
-function slotsOf(html: string): Slot[] {
-  const joined = [...html.matchAll(CHUNK)]
-    .map((m) => JSON.parse(m[1] as string) as string)
-    .join("");
-  const at = joined.indexOf('"slots":[');
-  if (at === -1) throw new Error("bond: no slots array");
-  const open = at + '"slots":'.length;
+/** The array opening at `open` in the payload; throws when it is unterminated or not an array. */
+function arrayAt(joined: string, open: number): { slots: Slot[]; end: number } {
   let depth = 0;
   let inString = false;
   for (let i = open; i < joined.length; i++) {
@@ -38,10 +32,31 @@ function slotsOf(html: string): Slot[] {
     else if (c === "]" && --depth === 0) {
       const slots: unknown = JSON.parse(joined.slice(open, i + 1));
       if (!Array.isArray(slots)) throw new Error("bond: slots is not an array");
-      return slots as Slot[];
+      return { slots: slots as Slot[], end: i };
     }
   }
   throw new Error("bond: unterminated slots array");
+}
+
+/** The longest `"slots":[…]` array of the server-rendered Next.js payload; throws when there is none or all are empty. */
+function slotsOf(html: string): Slot[] {
+  const joined = [...html.matchAll(CHUNK)]
+    .map((m) => JSON.parse(m[1] as string) as string)
+    .join("");
+  const key = '"slots":';
+  let longest: Slot[] | null = null;
+  for (
+    let at = joined.indexOf(`${key}[`);
+    at !== -1;
+    at = joined.indexOf(`${key}[`, at + 1)
+  ) {
+    const { slots, end } = arrayAt(joined, at + key.length);
+    if (!longest || slots.length > longest.length) longest = slots;
+    at = end;
+  }
+  if (!longest) throw new Error("bond: no slots array");
+  if (longest.length === 0) throw new Error("bond: empty slots array");
+  return longest;
 }
 
 export const bond: Adapter = {
@@ -73,9 +88,14 @@ export const bond: Adapter = {
       if (!lower.includes("stick") || !lower.includes("puck")) continue;
       if (slot.slotType === "maintenance" || excludedTitle(title)) continue;
       const ref = String(slot.id);
-      const date = String(slot.startDate).slice(0, 10);
-      const startTime = String(slot.startTime);
-      const endTime = String(slot.endTime);
+      if (
+        typeof slot.startDate !== "string" ||
+        typeof slot.startTime !== "string" ||
+        typeof slot.endTime !== "string"
+      )
+        throw new Error(`bond: slot ${ref} without start or end`);
+      const date = slot.startDate.slice(0, 10);
+      const { startTime, endTime } = slot;
       const startsAt = zonedEpoch(date, startTime, pack.timeZone);
       let endsAt = zonedEpoch(date, endTime, pack.timeZone);
       if (endsAt !== null && startsAt !== null && endsAt <= startsAt)
@@ -97,6 +117,7 @@ export const bond: Adapter = {
           : {}),
       });
     }
+    assertUniqueRefs(sessions);
     return sessions;
   },
 };

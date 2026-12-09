@@ -32,6 +32,14 @@ describe("time", () => {
     expect(zonedEpoch("2027-03-14", "02:30:00", LA)).toBeNull();
     expect(zonedEpoch("2027-11-07", "01:30:00", LA)).toBeNull();
   });
+  it("throws on a malformed date or time", () => {
+    expect(() => zonedEpoch("2026-12-03", "6am", LA)).toThrow();
+    expect(() => zonedEpoch("2026-12-03", "06:00:00Z", LA)).toThrow();
+    expect(() => zonedEpoch("2026-12-03", "06:00:00-08:00", LA)).toThrow();
+    expect(() => zonedEpoch("12/03/2026", "06:00:00", LA)).toThrow();
+    expect(() => zonedEpoch("2026-13-45", "06:00:00", LA)).toThrow();
+    expect(() => zonedEpoch("undefined", "undefined", LA)).toThrow();
+  });
   it("finds Mondays and local dates", () => {
     expect(mondayOf("2026-12-13")).toBe("2026-12-07");
     expect(mondayOf("2026-12-14")).toBe("2026-12-14");
@@ -86,6 +94,18 @@ describe("excludedTitle", () => {
     "LTP Family Stick & Puck (14 and under)",
     "Stick & Puck (Female only)",
     "SJHA STICK & PUCK",
+    "Families Stick & Puck",
+    "Women Stick & Puck",
+    "Women's Stick & Puck",
+    "Womens Stick & Puck",
+    "Women\u2019s Stick & Puck",
+    "Girls Stick & Puck",
+    "Ladies Stick & Puck",
+    "Kids Stick & Puck",
+    "U14 Stick & Puck",
+    "Stick & Puck 12U",
+    "Stick & Puck Under 12",
+    "stick & puck under14",
   ])("excludes %s", (title) => expect(excludedTitle(title)).toBe(true));
   it.each([
     "Stick & Puck",
@@ -93,6 +113,9 @@ describe("excludedTitle", () => {
     "🥅 Stick & Puck (LR 1 & 3) (HALF-ICE 6am-7am)",
     "December 9 - Stick N Puck",
     "Kraken Day Stick & Puck",
+    "KCI Anniversary Stick & Puck",
+    "Stick & Puck (LR 1 & 3) (HALF-ICE 6am-7am)",
+    "Stick & Puck- (LR 2 & 4)",
   ])("keeps %s", (title) => expect(excludedTitle(title)).toBe(false));
 });
 
@@ -195,6 +218,91 @@ describe("daysmart adapter", () => {
     expect(parseKraken(doc)).toEqual([]);
   });
 
+  const allDaysmart = SEATTLE.rinks.filter(
+    (r) => r.source.adapter === "daysmart",
+  );
+
+  it("Sno-King with every DaySmart rink lands on the right arena, never Kraken", () => {
+    const sessions = daysmart.parse(
+      allDaysmart,
+      JSON.stringify(snokingDoc()),
+      SEATTLE,
+    );
+    expect(sessions.map((s) => [s.ref, s.rinkId]).sort()).toEqual([
+      ["479416", "snoking-kirkland"],
+      ["485097", "snoking-renton"],
+      ["485213", "snoking-renton"],
+    ]);
+  });
+
+  it("Kraken with every DaySmart rink lands only on Kraken", () => {
+    const sessions = daysmart.parse(
+      allDaysmart,
+      JSON.stringify(krakenDoc()),
+      SEATTLE,
+    );
+    expect(sessions).toHaveLength(2);
+    expect(sessions.every((s) => s.rinkId === "kraken")).toBe(true);
+  });
+
+  it("skips an event whose facility matches no Sno-King rink", () => {
+    const doc = snokingDoc();
+    const resource = doc.included.find((i) => i.type === "resources");
+    if (!resource) throw new Error("fixture");
+    (resource.attributes as Record<string, unknown>).facility_id = 9;
+    const sessions = daysmart.parse(allDaysmart, JSON.stringify(doc), SEATTLE);
+    expect(sessions.map((s) => s.ref)).not.toContain("485097");
+  });
+
+  it("throws on a document without included", () => {
+    const doc: Record<string, unknown> = cloneOf("1", {});
+    delete doc.included;
+    expect(() => parseKraken(doc)).toThrow();
+  });
+
+  it("throws when the team or resource is not included", () => {
+    expect(() => parseKraken(cloneOf("1", { hteam_id: 999 }))).toThrow();
+    expect(() => parseKraken(cloneOf("1", { resource_id: 999 }))).toThrow();
+  });
+
+  it("throws on an event without start or end", () => {
+    expect(() => parseKraken(cloneOf("1", { start: undefined }))).toThrow();
+    expect(() => parseKraken(cloneOf("1", { end: undefined }))).toThrow();
+    expect(() => parseKraken(cloneOf("1", { start: "2026-12-03" }))).toThrow();
+  });
+
+  it("drops an end at or before the start and logs it", () => {
+    expectLogs("rink_session_rejected");
+    const doc = cloneOf("4", {
+      start: "2026-12-03T06:00:00",
+      end: "2026-12-03T06:00:00",
+    });
+    expect(parseKraken(doc)).toEqual([]);
+  });
+
+  it("throws on two events with one ref", () => {
+    const doc = krakenDoc();
+    const [first] = doc.data;
+    if (!first) throw new Error("fixture");
+    doc.data = [first, structuredClone(first)];
+    expect(() => parseKraken(doc)).toThrow();
+  });
+
+  it("throws on an HTML or truncated body", () => {
+    expect(() => daysmart.parse(kraken, "<html></html>", SEATTLE)).toThrow();
+    const cut = JSON.stringify(krakenDoc()).slice(0, 300);
+    expect(() => daysmart.parse(kraken, cut, SEATTLE)).toThrow();
+  });
+
+  it("drops an ambiguous local time and logs it", () => {
+    expectLogs("rink_session_rejected");
+    const doc = cloneOf("5", {
+      start: "2026-11-01T01:30:00",
+      end: "2026-11-01T03:00:00",
+    });
+    expect(parseKraken(doc)).toEqual([]);
+  });
+
   it("plan for 2026-12-01..2026-12-15 is two requests", () => {
     const requests = daysmart.plan(
       SEATTLE.rinks.filter((r) => r.source.adapter === "daysmart"),
@@ -228,6 +336,23 @@ describe("daysmart adapter", () => {
     );
     expect(more?.url).toContain("page%5Bnumber%5D=2");
     expect(daysmart.next?.(request, JSON.stringify(krakenDoc()))).toBeNull();
+  });
+
+  it("next coerces a string last-page and throws on a non-number", () => {
+    const [request] = daysmart.plan(kraken, {
+      from: "2026-12-01",
+      to: "2026-12-15",
+    });
+    if (!request) throw new Error("plan");
+    const body = (last: unknown) =>
+      JSON.stringify({ meta: { page: { "last-page": last } } });
+    expect(daysmart.next?.(request, body("2"))?.url).toContain(
+      "page%5Bnumber%5D=2",
+    );
+    expect(daysmart.next?.(request, body("1"))).toBeNull();
+    expect(() => daysmart.next?.(request, body("many"))).toThrow();
+    expect(() => daysmart.next?.(request, body(null))).toThrow();
+    expect(() => daysmart.next?.(request, "{}")).toThrow();
   });
 
   it("throws on {}", () => {
@@ -282,6 +407,50 @@ describe("rectimes adapter", () => {
         }),
       ]),
     ).toEqual([]);
+  });
+
+  it("throws on a Z or offset time and a non-numeric venue", () => {
+    expect(() =>
+      parse([booking({ startTimeLocal: "2026-12-01T06:00:00Z" })]),
+    ).toThrow();
+    expect(() =>
+      parse([booking({ endTimeLocal: "2026-12-01T09:00:00-08:00" })]),
+    ).toThrow();
+    expect(() => parse([booking({ venueId: "1146" })])).toThrow();
+    expect(() => parse([booking({ startTimeLocal: undefined })])).toThrow();
+  });
+
+  it("drops an end at or before the start and logs it", () => {
+    expectLogs("rink_session_rejected");
+    expect(
+      parse([
+        booking({
+          startTimeLocal: "2026-12-01T06:00:00",
+          endTimeLocal: "2026-12-01T06:00:00",
+        }),
+      ]),
+    ).toEqual([]);
+  });
+
+  it("keeps a booking that crosses midnight", () => {
+    const [session] = parse([
+      booking({
+        startTimeLocal: "2026-12-01T23:00:00",
+        endTimeLocal: "2026-12-02T00:30:00",
+      }),
+    ]);
+    expect(session && session.endsAt - session.startsAt).toBe(5400);
+  });
+
+  it("throws on two bookings with one id", () => {
+    const [first] = rectimesBookings();
+    expect(() => parse([first, first])).toThrow();
+  });
+
+  it("throws on an HTML or truncated body", () => {
+    expect(() => rectimes.parse(rinks, "<html></html>", SEATTLE)).toThrow();
+    const cut = JSON.stringify(rectimesBookings()).slice(0, 300);
+    expect(() => rectimes.parse(rinks, cut, SEATTLE)).toThrow();
   });
 
   it("plans one POST", () => {
@@ -350,6 +519,62 @@ describe("bond adapter", () => {
     expect(session && session.endsAt - session.startsAt).toBe(7200);
   });
 
+  const pageOf = (payload: string) =>
+    `<script>self.__next_f.push([1,${JSON.stringify(payload)}])</script>`;
+
+  it("uses the longest slots array, not the first", () => {
+    const real = JSON.stringify(bondSlots());
+    const html = pageOf(`{"a":{"slots":[]},"b":{"slots":${real}}}`);
+    expect(parse(html)).toEqual(parse(bondPage(bondSlots())));
+  });
+
+  it("throws when every slots array is empty", () => {
+    expect(() =>
+      parse(pageOf('{"a":{"slots":[]},"b":{"slots":[]}}')),
+    ).toThrow();
+    expect(() => parse(bondPage([]))).toThrow();
+  });
+
+  it("throws on a slot without startDate or startTime", () => {
+    const [slot] = bondSlots();
+    expect(() =>
+      parse(bondPage([{ ...slot, startDate: undefined }])),
+    ).toThrow();
+    expect(() =>
+      parse(bondPage([{ ...slot, startTime: undefined }])),
+    ).toThrow();
+  });
+
+  it("throws on two slots with one id", () => {
+    const [slot] = bondSlots();
+    expect(() => parse(bondPage([slot, slot]))).toThrow();
+  });
+
+  it("drops nonexistent and ambiguous local times and logs each", () => {
+    expectLogs("rink_session_rejected");
+    const [slot] = bondSlots();
+    expect(
+      parse(
+        bondPage([
+          {
+            ...slot,
+            id: 1,
+            startDate: "2027-03-14",
+            startTime: "02:30:00",
+            endTime: "04:00:00",
+          },
+          {
+            ...slot,
+            id: 2,
+            startDate: "2026-11-01",
+            startTime: "01:30:00",
+            endTime: "03:00:00",
+          },
+        ]),
+      ),
+    ).toEqual([]);
+  });
+
   it("throws without the slots key", () => {
     expect(() => parse("<html></html>")).toThrow();
     expect(() => parse(bondPage([]).replace("slots", "slotz"))).toThrow();
@@ -378,6 +603,35 @@ describe("bond adapter", () => {
         maxBytes: 8_000_000,
       },
     ]);
+  });
+});
+
+describe("parsed fixtures", () => {
+  it("give unique refs per rink and unique session keys", () => {
+    const daysmartRinks = SEATTLE.rinks.filter(
+      (r) => r.source.adapter === "daysmart",
+    );
+    const rectimesRinks = SEATTLE.rinks.filter(
+      (r) => r.source.adapter === "rectimes",
+    );
+    const everett = SEATTLE.rinks.filter((r) => r.id === "everett");
+    const all = [
+      daysmart.parse(daysmartRinks, JSON.stringify(krakenDoc()), SEATTLE),
+      daysmart.parse(daysmartRinks, JSON.stringify(snokingDoc()), SEATTLE),
+      rectimes.parse(
+        rectimesRinks,
+        JSON.stringify(rectimesBookings()),
+        SEATTLE,
+      ),
+      bond.parse(everett, bondPage(bondSlots()), SEATTLE),
+    ];
+    for (const sessions of all) {
+      expect(sessions.length).toBeGreaterThan(0);
+      expect(new Set(sessions.map((s) => `${s.rinkId}:${s.ref}`)).size).toBe(
+        sessions.length,
+      );
+      expect(new Set(sessions.map(sessionKey)).size).toBe(sessions.length);
+    }
   });
 });
 

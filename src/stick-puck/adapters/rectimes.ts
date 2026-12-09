@@ -1,5 +1,11 @@
 import { excludedTitle } from "../exclude";
-import { addDays, logRejected, zonedEpoch } from "../time";
+import {
+  addDays,
+  assertUniqueRefs,
+  logRejected,
+  splitLocal,
+  zonedEpoch,
+} from "../time";
 import type { Adapter, Rink, Session, SourceRequest } from "../types";
 
 type Source = Extract<Rink["source"], { adapter: "rectimes" }>;
@@ -56,23 +62,22 @@ export const rectimes: Adapter = {
       const group = typeof b.groupName === "string" ? b.groupName : "";
       if (group.trim().toLowerCase() !== "stick & puck") continue;
       if (b.hiddenFromPublic === true || excludedTitle(group)) continue;
+      if (typeof b.venueId !== "number")
+        throw new Error(`rectimes: bad venueId ${b.venueId}`);
       const rink = rinks.find((r) => sourceOf(r)?.venueId === b.venueId);
+      const [startDate, startTime] = splitLocal(b.startTimeLocal);
+      const [endDate, endTime] = splitLocal(b.endTimeLocal);
+      const startsAt = zonedEpoch(startDate, startTime, pack.timeZone);
+      const endsAt = zonedEpoch(endDate, endTime, pack.timeZone);
       if (!rink) continue;
       const ref = String(b.id);
-      const [startDate, startTime] = String(b.startTimeLocal).split("T");
-      const [endDate, endTime] = String(b.endTimeLocal).split("T");
-      const startsAt =
-        startDate && startTime
-          ? zonedEpoch(startDate, startTime, pack.timeZone)
-          : null;
-      const endsAt =
-        endDate && endTime ? zonedEpoch(endDate, endTime, pack.timeZone) : null;
-      if (startsAt === null || endsAt === null) {
+      if (startsAt === null || endsAt === null || endsAt <= startsAt) {
         logRejected(rink.id, ref);
         continue;
       }
       sessions.push({ rinkId: rink.id, ref, startsAt, endsAt });
     }
+    assertUniqueRefs(sessions);
     return sessions;
   },
 };
