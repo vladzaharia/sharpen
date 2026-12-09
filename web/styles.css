@@ -3452,3 +3452,82 @@
     }
   }
 }
+
+@layer features {
+  /* Tour: spotlight on the step's anchor and the coach card beside it. Both sit under the
+     scrim of a Modal or Sheet (z-index 20) and the toast lane, which the layer leaves free. */
+  .tour-spot {
+    position: fixed;
+    z-index: 18;
+    border-radius: 0.65rem;
+    outline: 2px solid var(--accent);
+    box-shadow: 0 0 0 100vmax var(--scrim);
+    pointer-events: none;
+  }
+  .tour-layer {
+    position: fixed;
+    inset: 0 0 var(--toast-size);
+    z-index: 19;
+    pointer-events: none;
+  }
+  .coach {
+    position: absolute;
+    display: grid;
+    gap: 0.6rem;
+    padding: 1rem;
+    background: var(--overlay);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-panel);
+    box-shadow: 0 14px 40px #000b;
+    pointer-events: auto;
+  }
+  .coach-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  /* The close button keeps its full tap target without pushing the text down. */
+  .coach-heading > .icon-button {
+    flex: none;
+    margin-block: -0.7rem;
+    margin-inline-end: -0.6rem;
+  }
+  .coach h2 {
+    margin: 0;
+    font-size: var(--text-md);
+    outline: 0;
+  }
+  .coach p {
+    margin: 0;
+  }
+  .coach-footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .coach-position {
+    margin-right: auto;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .coach-arrow {
+    position: absolute;
+    inline-size: 0.9rem;
+    block-size: 0.9rem;
+    margin-inline-start: -0.45rem;
+    background: var(--overlay);
+    border-inline-start: 1px solid var(--line-strong);
+    border-block-start: 1px solid var(--line-strong);
+    transform: rotate(45deg);
+  }
+  .coach[data-side="below"] > .coach-arrow {
+    top: -0.5rem;
+  }
+  .coach[data-side="above"] > .coach-arrow {
+    bottom: -0.5rem;
+    transform: rotate(225deg);
+  }
+}

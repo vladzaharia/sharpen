@@ -60,6 +60,7 @@ import {
 } from "./client";
 import type { Search } from "./router";
 import { labelFailure } from "./scan-result";
+import { TourLauncher } from "./tour/launch";
 import {
   AccessCard,
   Avatar,
@@ -533,7 +534,10 @@ function WorkspaceScope() {
         viewer={own.data?.profile}
       >
         {operator || pathname.startsWith("/teams/") || teamGames(pathname) ? (
-          <Outlet />
+          <>
+            <Outlet />
+            <TourLauncher guild={guild} />
+          </>
         ) : (
           <Suspense fallback={<Pending />}>
             <MemberProfile selfOnly />

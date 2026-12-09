@@ -226,6 +226,7 @@ export async function profileRoute(
     "/api/logo-image",
     "/api/labels",
     "/api/label-details",
+    "/api/tours",
   ];
   if (!paths.includes(url.pathname)) return null;
   const guildId =
@@ -273,6 +274,12 @@ export async function profileRoute(
   const operator = await workshop.authorized(auth.actor);
   await workshop.bootstrap(guildId);
   if (request.method === "GET") {
+    // Any member reads their own tour progress.
+    if (url.pathname === "/api/tours")
+      return Response.json({
+        ...(await workshop.tours(auth.actor)),
+        csrf: auth.csrf,
+      });
     // Any member reads the rules while Teams is on.
     if (url.pathname === "/api/team/rules") {
       const off = await workshop.teamRefusal();
@@ -667,6 +674,14 @@ export async function profileRoute(
     if (url.pathname === "/api/gameday/action" && error instanceof InputError)
       return gamedayRefusal(error.message, "bad-input");
     throw error;
+  }
+  if (url.pathname === "/api/tours") {
+    // Progress is only ever the caller's own.
+    if (payload.discordId !== undefined && payload.discordId !== auth.actor.id)
+      return jsonError("You can change only your own tours.", 403);
+    const outcome = await workshop.submitTour(auth.actor, payload);
+    if ("error" in outcome) throw new InputError(outcome.error);
+    return Response.json(outcome.result);
   }
   if (url.pathname === "/api/team/upload") {
     const outcome = await workshop.teamUpload(auth.actor, payload);

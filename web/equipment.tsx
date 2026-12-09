@@ -126,11 +126,15 @@ function HollowInventory({ data }: { data: Dashboard }) {
   return (
     <>
       <PageHeading title="Hollows">
-        <Button onClick={() => choose({ kind: "availability" })}>
+        <Button
+          data-tour="hollows-availability"
+          onClick={() => choose({ kind: "availability" })}
+        >
           Manage availability
         </Button>
         <Button
           variant="primary"
+          data-tour="hollows-record"
           disabled={!owned.length}
           onClick={() => choose({ kind: "usage" })}
         >
@@ -140,7 +144,10 @@ function HollowInventory({ data }: { data: Dashboard }) {
       {!owned.length && (
         <Empty
           action={
-            <Button onClick={() => choose({ kind: "availability" })}>
+            <Button
+              data-tour="hollows-start"
+              onClick={() => choose({ kind: "availability" })}
+            >
               Manage availability
             </Button>
           }
@@ -158,6 +165,7 @@ function HollowInventory({ data }: { data: Dashboard }) {
               return (
                 <li
                   key={ring.id}
+                  data-tour="hollows-ring"
                   className={`ring-row${status ? ` ring-row--${status}` : ""}`}
                 >
                   <strong className="ring-name">

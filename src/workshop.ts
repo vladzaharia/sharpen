@@ -55,6 +55,8 @@ import {
   withdrawSurplus,
 } from "./core/offers";
 import { TeamLogos } from "./core/team-logos";
+import { readTourProgress, writeTourProgress } from "./core/tour-progress";
+import { TOURS, type TourRank, toursFor } from "./core/tours";
 import { DiscordError, discordRequest } from "./discord";
 import {
   COMPONENTS_V2,
@@ -5056,6 +5058,70 @@ export class Workshop extends DurableObject<Env> {
   }
   async accessTiers(actor: Actor): Promise<Access> {
     return computeAccess(actor, this.settings());
+  }
+  /** The caller's own tour progress and the tours they may take here (module on, rank held). */
+  async tours(actor: Actor) {
+    const settings = this.settings();
+    const modules = this.enabledModules();
+    const access = computeAccess(actor, settings);
+    const ranks = new Set<TourRank>();
+    if (access.administrator) ranks.add("administrator");
+    if (access.manager) ranks.add("manager");
+    if (access.sharpener) ranks.add("sharpener");
+    const sql = this.ctx.storage.sql;
+    if (modules.has("team")) {
+      if (access.captain) ranks.add("captain");
+      if (access.alternate) ranks.add("alternate");
+      const person = sql
+        .exec<{ person_id: string }>(
+          "SELECT person_id FROM profiles WHERE discord_id = ?",
+          actor.id,
+        )
+        .toArray()[0]?.person_id;
+      if (person)
+        for (const { id } of sql
+          .exec<{ id: string }>(
+            "SELECT id FROM teams WHERE archived_at IS NULL",
+          )
+          .toArray()) {
+          const rank = effectiveRank(sql, settings, person, id, actor.roles);
+          if (rank === "captain" || rank === "alternate") ranks.add(rank);
+        }
+    }
+    return {
+      progress: readTourProgress(sql, actor.id),
+      available: toursFor(TOURS, { modules, ranks }).map((tour) => tour.id),
+    };
+  }
+  /** Records the caller's own progress on a tour; idempotent per request id. */
+  async submitTour(
+    actor: Actor,
+    payload: Record<string, unknown>,
+  ): Promise<{ error: string } | { result: object }> {
+    if (
+      typeof payload.requestId !== "string" ||
+      !/^[a-f\d-]{36}$/i.test(payload.requestId)
+    )
+      return { error: "This request is out of date." };
+    try {
+      return {
+        result: runMutation(
+          this.ctx.storage,
+          "mutations",
+          `tour:${actor.id}:${payload.requestId}`,
+          () =>
+            writeTourProgress(
+              this.ctx.storage.sql,
+              actor.id,
+              payload,
+              Date.now(),
+            ),
+        ),
+      };
+    } catch (error) {
+      if (error instanceof InputError) return { error: error.message };
+      throw error;
+    }
   }
   /** The apps this person may open here and the line the launcher shows for each; from the live actor. */
   async apps(actor: Actor): Promise<AppGrants> {

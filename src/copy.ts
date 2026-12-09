@@ -103,3 +103,13 @@ export const undoMergeBody = (account: string) =>
 export const linkAccountTitle = (account: string, player: string) =>
   `Link ${account} to ${player}?`;
 export const linkAccountReplaces = (player: string) => `Replaces ${player}.`;
+
+/** The tour coach card's controls (settings design 7.3). Step words live in each tour's descriptor. */
+export const TOUR_COPY = {
+  back: "Back",
+  next: "Next",
+  done: "Done",
+  skip: "Skip",
+  close: "Close tour",
+  position: (n: number, of: number) => `${n} of ${of}`,
+} as const;
