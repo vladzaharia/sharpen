@@ -32,7 +32,7 @@ export type LeaguePort = {
   fetch: string;
   feed(
     provider: string,
-  ): Pick<LeagueFeed, "request" | "reserve" | "scope" | "status">;
+  ): Pick<LeagueFeed, "request" | "reserve" | "scope" | "status" | "image">;
 };
 
 type JobRow = {
@@ -171,6 +171,8 @@ function requestFor(row: JobRow, scope: Scope): FeedRequest | null {
           kind: row.kind as JobKind,
           seasonRef: payload.seasonRef,
           leagueTeamRef: payload.leagueTeamRef,
+          file: payload.file,
+          gameRef: payload.gameRef,
         },
         { scope },
       )
@@ -183,14 +185,24 @@ function parse(row: JobRow, response: FeedResponse): SyncBatch {
   if (jobPage(row.kind, payload) === "ticker")
     return parseTicker(response.body, { seasonRef: "" });
   const provider = PROVIDERS[payload.provider] ?? khlProvider;
+  const kind =
+    row.kind === "roster" || row.kind === "logo" || row.kind === "preview"
+      ? row.kind
+      : "schedule-check";
   return provider.parse(
     {
-      kind: row.kind === "roster" ? "roster" : "schedule-check",
+      kind,
       seasonRef: payload.seasonRef,
       leagueTeamRef: payload.leagueTeamRef,
+      file: payload.file,
+      gameRef: payload.gameRef,
     },
     [response],
-    { seasonRef: payload.seasonRef, leagueTeamRef: payload.leagueTeamRef },
+    {
+      seasonRef: payload.seasonRef,
+      leagueTeamRef: payload.leagueTeamRef,
+      gameRef: payload.gameRef,
+    },
   );
 }
 
@@ -219,7 +231,20 @@ export function leagueJobResponse(
       skip(core, row, response.refused ?? "not sent", now);
       continue;
     }
-    if (response.status !== 200) {
+    if (row.kind === "logo" && [404, 410].includes(response.status)) {
+      // A team with no logo file on the site: settled, not a failure ("No image" on the tile).
+      sql.exec(
+        "UPDATE league_jobs SET state = 'done', last_error = 'no image', request_key = NULL, updated_at = ? WHERE id = ?",
+        now,
+        row.id,
+      );
+      log(core, row, "applied", { error: "no image" }, now);
+      continue;
+    }
+    if (
+      response.status !== 200 &&
+      !(row.kind === "logo" && response.status === 304)
+    ) {
       fail(core, row, `status ${response.status}`, now);
       continue;
     }
@@ -228,6 +253,8 @@ export function leagueJobResponse(
       kind: row.kind as JobKind,
       seasonRef: payload.seasonRef,
       leagueTeamRef: payload.leagueTeamRef,
+      file: payload.file,
+      gameRef: payload.gameRef,
       provider: payload.provider,
       leagueRef: payload.leagueRef,
     };
@@ -411,7 +438,7 @@ export async function runLeagueJobs(core: Core, nowMs = Date.now()) {
   const now = Math.floor(nowMs / 1000);
   // The import and roster of a link confirmation stay: their ids would be planned again.
   sql.exec(
-    "DELETE FROM league_jobs WHERE state IN ('done','skipped','failed') AND updated_at < ? AND NOT (id GLOB 'season-import:*' OR (id GLOB 'roster:*' AND id NOT GLOB 'roster:*:w*'))",
+    "DELETE FROM league_jobs WHERE state IN ('done','skipped','failed') AND updated_at < ? AND NOT (id GLOB 'season-import:*' OR (id GLOB 'logo:*' AND id NOT GLOB 'logo:*:w[0-9][0-9][0-9][0-9]-*') OR (id GLOB 'roster:*' AND id NOT GLOB 'roster:*:w*'))",
     now - PRUNE_AFTER,
   );
   core.storage.kv.delete(REPLAN_KEY);

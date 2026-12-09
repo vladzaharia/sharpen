@@ -1,3 +1,4 @@
+import type { Env } from "../env";
 import type {
   AllowedMentions,
   Interaction,
@@ -46,6 +47,8 @@ export interface Core {
   league?: LeaguePort;
   /** The feed's counts for a Sync Now button, read before the synchronous route; null for any other interaction. */
   syncStatus?: FeedStatus | null;
+  /** The Worker's bindings, for work that reaches Discord (the league logo emoji). */
+  env?: Env;
 }
 
 export interface PostKind {

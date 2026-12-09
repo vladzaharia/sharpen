@@ -214,7 +214,9 @@ function seeTeam(
     `INSERT INTO league_teams (provider, league_ref, season_ref, league_team_ref, name, logo_file, seen_at)
      VALUES (?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (provider, league_ref, season_ref, league_team_ref) DO UPDATE SET
-       name = excluded.name, logo_file = COALESCE(excluded.logo_file, logo_file), seen_at = excluded.seen_at`,
+       name = excluded.name,
+       logo_hash = CASE WHEN excluded.logo_file IS NOT NULL AND excluded.logo_file IS NOT logo_file THEN NULL ELSE logo_hash END,
+       logo_file = COALESCE(excluded.logo_file, logo_file), seen_at = excluded.seen_at`,
     run.provider,
     run.league,
     season,
@@ -372,7 +374,17 @@ function applySeasons(run: Run, batch: SyncBatch, season: string) {
   for (const team of batch.teams ?? [])
     seeTeam(run, season, team.leagueTeamRef, team.name, team.logoFile);
   const logo = batch.logo;
-  if (logo && "hash" in logo)
+  if (logo && "hash" in logo) {
+    const before = run.sql
+      .exec<{ logo_hash: string | null }>(
+        "SELECT logo_hash FROM league_teams WHERE provider = ? AND league_ref = ? AND league_team_ref = ? AND logo_file = ? AND logo_hash IS NOT ?",
+        run.provider,
+        run.league,
+        logo.leagueTeamRef,
+        logo.file,
+        logo.hash,
+      )
+      .toArray();
     run.sql.exec(
       "UPDATE league_teams SET logo_hash = ? WHERE provider = ? AND league_ref = ? AND league_team_ref = ? AND logo_file = ?",
       logo.hash,
@@ -381,6 +393,62 @@ function applySeasons(run: Run, batch: SyncBatch, season: string) {
       logo.leagueTeamRef,
       logo.file,
     );
+    // A linked team's league image; the chosen source stays (the emoji follows in the tick).
+    run.sql.exec(
+      "UPDATE teams SET league_image = ? WHERE id IN (SELECT l.team_id FROM team_league_links l JOIN league_teams t ON t.provider = l.provider AND t.league_ref = l.league_ref AND t.season_ref = l.season_ref AND t.league_team_ref = l.league_team_ref WHERE l.provider = ? AND l.league_ref = ? AND l.league_team_ref = ? AND l.conflict IS NULL AND t.logo_file = ?)",
+      logo.hash,
+      run.provider,
+      run.league,
+      logo.leagueTeamRef,
+      logo.file,
+    );
+    // Cards of games against this team show the logo once it is stored.
+    if (before.length)
+      for (const game of run.sql
+        .exec<{ id: string }>(
+          "SELECT id FROM games WHERE provider = ? AND league_ref = ? AND opponent_ref = ? AND status IN ('scheduled', 'postponed') AND archived_at IS NULL",
+          run.provider,
+          run.league,
+          logo.leagueTeamRef,
+        )
+        .toArray())
+        touchPosts(run.sql, game.id, false);
+  }
+}
+
+/** A preview names both teams: the opponent's league id fills a game that lacks it, unless a person set the opponent. */
+function applyPreview(
+  run: Run,
+  batch: SyncBatch,
+  job: ApplyJob,
+  season: string,
+) {
+  if (job.kind !== "preview" || !job.gameRef || !season) return;
+  const teams = batch.teams ?? [];
+  for (const game of run.sql
+    .exec<{ id: string; team_id: string; own: string }>(
+      "SELECT g.id, g.team_id, l.league_team_ref AS own FROM games g JOIN team_league_links l ON l.team_id = g.team_id AND l.provider = g.provider AND l.league_ref = g.league_ref AND l.season_ref = g.season_ref AND l.conflict IS NULL WHERE g.provider = ? AND g.league_ref = ? AND g.season_ref = ? AND g.game_ref = ? AND g.opponent_ref IS NULL AND g.edited NOT LIKE '%\"opponent\"%'",
+      run.provider,
+      run.league,
+      season,
+      job.gameRef,
+    )
+    .toArray()) {
+    const other = teams.find((team) => team.leagueTeamRef !== game.own);
+    if (
+      !other ||
+      teams.length !== 2 ||
+      !teams.some((t) => t.leagueTeamRef === game.own)
+    )
+      continue;
+    run.sql.exec(
+      "UPDATE games SET opponent_ref = ?, opponent_team_id = ? WHERE id = ?",
+      other.leagueTeamRef,
+      linkedTeam(run, season, other.leagueTeamRef),
+      game.id,
+    );
+    touchPosts(run.sql, game.id, false);
+  }
 }
 
 const positionOf = (record: LeagueRosterRecord) =>
@@ -1093,9 +1161,15 @@ function finish(run: Run, job: ApplyJob, batch: SyncBatch, season: string) {
   const team = batch.coverage.team
     ? linkedTeam(run, season, batch.coverage.team)
     : null;
+  // A logo that cannot be used settles as done with the reason: the tile shows "No image", not a failure.
+  const unusable =
+    batch.logo && "unusable" in batch.logo
+      ? `unusable: ${batch.logo.unusable}`
+      : null;
   if (job.id)
     run.sql.exec(
-      "UPDATE league_jobs SET state = 'done', last_error = NULL, updated_at = ? WHERE id = ?",
+      "UPDATE league_jobs SET state = 'done', last_error = ?, updated_at = ? WHERE id = ?",
+      unusable,
       run.now,
       job.id,
     );
@@ -1160,7 +1234,13 @@ export function applyBatch(
       upload: job.kind === "upload",
     };
     const season = batch.coverage.season || job.seasonRef || "";
+    if (batch.logo && "hash" in batch.logo)
+      core.storage.kv.put(
+        `league-logo-mime:${batch.logo.hash}`,
+        batch.logo.mime,
+      );
     applySeasons(run, batch, season);
+    applyPreview(run, batch, job, season);
     applyRoster(run, batch, season);
     applyGames(run, batch, season);
     countMisses(run, batch, season);
@@ -1476,6 +1556,9 @@ export type JobPayload = {
   /** results: which request this step sends. */
   step?: "ticker" | "csv";
   gameId?: string;
+  /** logo: the filename on the league site; preview: the league's game id. */
+  file?: string;
+  gameRef?: string;
   /** Sync Now: the TTL is skipped; a copy under 10 minutes old serves it. */
   syncNow?: true;
 };
@@ -1498,6 +1581,8 @@ type PlanGame = {
 /** The page a job's request reads. */
 export function jobPage(kind: string, payload: JobPayload): PageKind {
   if (kind === "roster") return "roster";
+  if (kind === "logo") return "logo";
+  if (kind === "preview") return "preview";
   if (kind === "results" && payload.step === "ticker") return "ticker";
   return "schedule";
 }
@@ -1522,6 +1607,8 @@ export function nextLeagueTime(
     date = date.add({ days: 1 });
   }
 }
+/** Games this far ahead get their opponent's logo and preview. */
+const LOGO_HORIZON = 8 * DAY_S;
 const leagueDate = (at: number) =>
   Temporal.Instant.fromEpochMilliseconds(at * 1000)
     .toZonedDateTimeISO(LEAGUE_ZONE)
@@ -1544,7 +1631,7 @@ export function planJobs(
   if (gate.scope === "off") return;
   const sql = core.storage.sql;
   const may = (page: PageKind) =>
-    (page !== "roster" || gate.scope === "full") &&
+    (page !== "roster" && page !== "preview" ? true : gate.scope === "full") &&
     !gate.disallowed.includes(page);
   const links = sql
     .exec<LinkRow>(
@@ -1655,6 +1742,59 @@ export function planJobs(
       const at = nextLeagueTime(now, CHECK_HOUR, 1);
       add(`roster:${key}:w${leagueDate(at)}`, "roster", at, 3);
     }
+    // Logos: each team's file once (a 404 settles as "no image"), the own team's again weekly with a conditional request (5.5).
+    if (may("logo")) {
+      const near = sql
+        .exec<{ ref: string }>(
+          "SELECT DISTINCT opponent_ref AS ref FROM games WHERE team_id = ? AND provider = ? AND league_ref = ? AND season_ref = ? AND archived_at IS NULL AND opponent_ref IS NOT NULL AND starts_at BETWEEN ? AND ?",
+          link.team_id,
+          link.provider,
+          link.league_ref,
+          link.season_ref,
+          now - DAY_S,
+          now + LOGO_HORIZON,
+        )
+        .toArray()
+        .map((row) => row.ref);
+      for (const ref of new Set([link.league_team_ref, ...near])) {
+        const row = sql
+          .exec<{ logo_file: string | null; logo_hash: string | null }>(
+            "SELECT logo_file, logo_hash FROM league_teams WHERE provider = ? AND league_ref = ? AND season_ref = ? AND league_team_ref = ?",
+            link.provider,
+            link.league_ref,
+            link.season_ref,
+            ref,
+          )
+          .toArray()[0];
+        if (!row?.logo_file) continue;
+        const extra = { leagueTeamRef: ref, file: row.logo_file };
+        const id = `logo:${link.provider}:${link.league_ref}:${ref}:${row.logo_file}`;
+        if (!row.logo_hash) {
+          retry(id);
+          add(id, "logo", now, 1, extra);
+        } else if (ref === link.league_team_ref && future) {
+          const at = nextLeagueTime(now, CHECK_HOUR, 1);
+          add(`${id}:w${leagueDate(at)}`, "logo", at, 1, extra);
+        }
+      }
+    }
+    // A preview names both teams for a coming game that still lacks the opponent's id or a logo file (full scope).
+    if (may("preview"))
+      for (const game of sql
+        .exec<{ id: string; game_ref: string }>(
+          "SELECT g.id, g.game_ref FROM games g WHERE g.team_id = ? AND g.provider = ? AND g.league_ref = ? AND g.season_ref = ? AND g.archived_at IS NULL AND g.status IN ('scheduled', 'postponed') AND g.starts_at > ? AND g.starts_at <= ? AND g.game_ref IS NOT NULL AND (g.opponent_ref IS NULL OR NOT EXISTS (SELECT 1 FROM league_teams t WHERE t.provider = g.provider AND t.league_ref = g.league_ref AND t.season_ref = g.season_ref AND t.league_team_ref = g.opponent_ref AND t.logo_file IS NOT NULL))",
+          link.team_id,
+          link.provider,
+          link.league_ref,
+          link.season_ref,
+          now,
+          now + LOGO_HORIZON,
+        )
+        .toArray()) {
+        const id = `preview:${game.id}`;
+        retry(id);
+        add(id, "preview", now, 1, { gameId: game.id, gameRef: game.game_ref });
+      }
     for (const game of games) {
       if (
         may("schedule") &&

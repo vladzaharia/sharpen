@@ -141,6 +141,8 @@ function fake(fetch = "full"): Fake {
   };
   const feed = {
     request: async (_guild: string, jobId: string, request: Sent) => {
+      // Logos and previews are covered in league-logos.test.ts; here they are not counted.
+      if (request.page === "preview" || request.page === "logo") return;
       sent.push({
         jobId,
         key: request.key,
@@ -155,7 +157,10 @@ function fake(fetch = "full"): Fake {
       scopes.push(scope);
     },
     status: async () => structuredClone(status),
-  } as unknown as Pick<LeagueFeed, "request" | "reserve" | "scope" | "status">;
+  } as unknown as Pick<
+    LeagueFeed,
+    "request" | "reserve" | "scope" | "status" | "image"
+  >;
   return {
     port: { guildId: "g", fetch, feed: () => feed },
     sent,
@@ -201,7 +206,11 @@ async function inServer<T>(
     const feed = fake(options.fetch);
     const core: Core = { storage: state.storage, league: feed.port };
     const jobs = () =>
-      sql.exec<Job>("SELECT * FROM league_jobs ORDER BY due_at, id").toArray();
+      sql
+        .exec<Job>(
+          "SELECT * FROM league_jobs WHERE kind NOT IN ('logo', 'preview') ORDER BY due_at, id",
+        )
+        .toArray();
     return run({
       core,
       sql,
@@ -819,6 +828,8 @@ describe("through the Workshop and the league feed", () => {
       const url = String(input instanceof Request ? input.url : input);
       if (!url.startsWith(`${ORIGIN}/`) && url !== `${WWW}/robots.txt`)
         throw new Error("Unexpected network request in test");
+      // The preview of a game is covered in league-logos.test.ts.
+      if (url.endsWith("/preview")) return new Response("", { status: 404 });
       calls.push(url);
       if (url.endsWith("/robots.txt"))
         return new Response("User-agent: *\nAllow: /\n");

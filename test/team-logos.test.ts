@@ -15,6 +15,40 @@ import { expectLogs, outbound } from "./setup";
 const csrf = "test-logo-csrf";
 const png = (...tail: number[]) =>
   Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...tail]);
+/** A league image with a real header (100 by 100): league bytes are checked before an upload. */
+const leaguePng = (...tail: number[]) =>
+  Uint8Array.from([
+    0x89,
+    0x50,
+    0x4e,
+    0x47,
+    0x0d,
+    0x0a,
+    0x1a,
+    0x0a,
+    0,
+    0,
+    0,
+    13,
+    0x49,
+    0x48,
+    0x44,
+    0x52,
+    0,
+    0,
+    0,
+    100,
+    0,
+    0,
+    0,
+    100,
+    8,
+    6,
+    0,
+    0,
+    0,
+    ...tail,
+  ]);
 const base64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
 const dataUrl = (bytes: Uint8Array) => `data:image/png;base64,${base64(bytes)}`;
 
@@ -150,7 +184,7 @@ describe("team logo tiles", () => {
       logoEmojiName: legacy.emoji.name,
     });
     expect((await state(id))?.upload).toBeNull();
-    const leagueHash = await leagueLogo(png(7, 7));
+    const leagueHash = await leagueLogo(leaguePng(7, 7));
     await workshop().logoLeagueImage(id, leagueHash ?? "");
     d.calls.length = 0;
     const toLeague = await d.act("team-logo-source", {
@@ -191,8 +225,14 @@ describe("team logo tiles", () => {
     await d.upload(id, png(1));
     const before = await state(id);
     d.calls.length = 0;
-    await workshop().logoLeagueImage(id, (await leagueLogo(png(5))) ?? "");
-    await workshop().logoLeagueImage(id, (await leagueLogo(png(6))) ?? "");
+    await workshop().logoLeagueImage(
+      id,
+      (await leagueLogo(leaguePng(5))) ?? "",
+    );
+    await workshop().logoLeagueImage(
+      id,
+      (await leagueLogo(leaguePng(6))) ?? "",
+    );
     const after = await state(id);
     expect(after?.source).toBe("upload");
     expect(after?.emojiId).toBe(before?.emojiId);
@@ -221,7 +261,10 @@ describe("team logo tiles", () => {
       logoEmojiId: legacy.emoji.id,
       logoEmojiName: legacy.emoji.name,
     });
-    await workshop().logoLeagueImage(id, (await leagueLogo(png(7))) ?? "");
+    await workshop().logoLeagueImage(
+      id,
+      (await leagueLogo(leaguePng(7))) ?? "",
+    );
     d.cdn(false);
     d.calls.length = 0;
     const response = await d.act("team-logo-source", {
@@ -254,7 +297,7 @@ describe("team logo tiles", () => {
     await d.upload(withLeague, png(1));
     await workshop().logoLeagueImage(
       withLeague,
-      (await leagueLogo(png(3))) ?? "",
+      (await leagueLogo(leaguePng(3))) ?? "",
     );
     await d.act("team-logo-remove", { teamId: withLeague });
     const swapped = await state(withLeague);

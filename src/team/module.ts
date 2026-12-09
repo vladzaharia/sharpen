@@ -4,6 +4,7 @@ import { routeTeam, teamBroken, teamOwns, teamState } from "./discord";
 import { leagueAlert } from "./league/alerts";
 import { leagueJobResponse, leagueWake, runLeagueJobs } from "./league/jobs";
 import { noticeReady, noticeWakes, planNotices } from "./nudges";
+import { leagueLogoWake, syncLeagueLogos } from "./league/logos";
 import { offerTick, offerWakes } from "./offer-store";
 import { gameCard, nextPlanning, planGamePosts } from "./posts";
 import { teamProfileSection } from "./profile";
@@ -26,6 +27,7 @@ export const teamModule: Module = {
       () => nextPlanning(core, Math.floor(Date.now() / 1000)),
       () => leagueWake(core),
       () => noticeWakes(core, Math.floor(Date.now() / 1000)),
+      () => leagueLogoWake(core),
       () => offerWakes(core.storage),
     ]) {
       try {
@@ -53,6 +55,9 @@ export const teamModule: Module = {
     });
     await runModuleStep(core.storage, "team", "tick:league", () =>
       runLeagueJobs(core),
+    );
+    await runModuleStep(core.storage, "team", "tick:logos", () =>
+      syncLeagueLogos(core),
     );
     await runModuleStep(core.storage, "team", "tick:offers", async () => {
       offerTick(core.storage);

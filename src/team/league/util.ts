@@ -217,3 +217,71 @@ export function sha256Hex(bytes: Uint8Array): string {
   }
   return [...h].map((x) => x.toString(16).padStart(8, "0")).join("");
 }
+
+export const LOGO_MAX_BYTES = 256 * 1024;
+export const LOGO_MIN_SIDE = 16;
+export const LOGO_MAX_SIDE = 1024;
+
+/** Width and height read from the file's own header; null when the header does not hold them. */
+function imageSize(
+  bytes: Uint8Array,
+): { width: number; height: number } | null {
+  const b = (i: number) => bytes[i] ?? 0;
+  const be32 = (i: number) =>
+    ((b(i) << 24) | (b(i + 1) << 16) | (b(i + 2) << 8) | b(i + 3)) >>> 0;
+  if (b(0) === 0x89 && b(1) === 0x50) {
+    // PNG: the IHDR chunk comes first.
+    if (bytes.length < 24 || be32(12) !== 0x49484452) return null;
+    return { width: be32(16), height: be32(20) };
+  }
+  if (b(0) === 0x47 && b(1) === 0x49) {
+    if (bytes.length < 10) return null;
+    return { width: b(6) | (b(7) << 8), height: b(8) | (b(9) << 8) };
+  }
+  if (b(0) === 0xff && b(1) === 0xd8) {
+    let i = 2;
+    while (i + 9 < bytes.length) {
+      if (b(i) !== 0xff) {
+        i++;
+        continue;
+      }
+      const marker = b(i + 1);
+      if (marker === 0xff) {
+        i++;
+        continue;
+      }
+      if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) {
+        i += 2;
+        continue;
+      }
+      if (
+        marker >= 0xc0 &&
+        marker <= 0xcf &&
+        marker !== 0xc4 &&
+        marker !== 0xc8 &&
+        marker !== 0xcc
+      )
+        return {
+          height: (b(i + 5) << 8) | b(i + 6),
+          width: (b(i + 7) << 8) | b(i + 8),
+        };
+      i += 2 + ((b(i + 2) << 8) | b(i + 3));
+    }
+  }
+  return null;
+}
+
+/** Why league image bytes may not go further (the store's thumbnails, a Discord emoji), or null. Size and dimensions come from the bytes, never from the league's headers. */
+export function imageProblem(bytes: Uint8Array): string | null {
+  if (bytes.length > LOGO_MAX_BYTES) return "too large";
+  const size = imageSize(bytes);
+  if (!size) return "no dimensions";
+  if (
+    size.width < LOGO_MIN_SIDE ||
+    size.height < LOGO_MIN_SIDE ||
+    size.width > LOGO_MAX_SIDE ||
+    size.height > LOGO_MAX_SIDE
+  )
+    return "bad dimensions";
+  return null;
+}
