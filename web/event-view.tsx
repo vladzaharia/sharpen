@@ -7,8 +7,7 @@ import {
 } from "@tanstack/react-router";
 import { ScanLine } from "lucide-react";
 import { useState } from "react";
-import { type EventRoster, embedded, profileQuery } from "./client";
-import { QueryContent } from "./dashboard";
+import { ApiError, type EventRoster, embedded, profileQuery } from "./client";
 import { ReservationRows, useEventRoster } from "./event-reservations";
 import { PlayerWorkSheet } from "./player";
 import {
@@ -20,6 +19,7 @@ import {
   Panel,
   Pending,
   Sheet,
+  toast,
   when,
 } from "./ui";
 import { ExternalLink, scopedSearch, useWorkspace } from "./workspace";
@@ -27,11 +27,30 @@ import { ExternalLink, scopedSearch, useWorkspace } from "./workspace";
 export function EventView() {
   const { eventId } = useParams({ from: "/events/$eventId" });
   const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
   const query = useEventRoster(guild, eventId);
+  if (query.data) return <Roster key={query.data.id} event={query.data} />;
+  if (query.isPending) return <Pending />;
+  const missing = query.error instanceof ApiError && query.error.status === 404;
   return (
-    <QueryContent query={query}>
-      {(event) => <Roster key={event.id} event={event} />}
-    </QueryContent>
+    <>
+      <PageHeading title="Event" />
+      <Failure
+        error={query.error as Error}
+        retry={() => void query.refetch()}
+        action={
+          missing ? (
+            <Link
+              className="button"
+              to="/sessions"
+              search={scopedSearch(search, guild)}
+            >
+              Sessions
+            </Link>
+          ) : undefined
+        }
+      />
+    </>
   );
 }
 
@@ -53,7 +72,6 @@ function Roster({ event }: { event: EventRoster }) {
       resetScroll: false,
     });
   }
-  const [receipt, setReceipt] = useState("");
   const profile = useQuery({
     ...profileQuery(guild, player),
     enabled: Boolean(player) && event.status !== "cancelled",
@@ -65,6 +83,7 @@ function Roster({ event }: { event: EventRoster }) {
   const done =
     event.reservations.filter((r) => r.completed_at).length +
     event.walkups.length;
+  const total = event.reservations.length + event.walkups.length;
   const scanButton = (
     <>
       <ScanLine size={18} aria-hidden /> Scan
@@ -101,40 +120,37 @@ function Roster({ event }: { event: EventRoster }) {
       <Panel
         title="Reservations"
         actions={
-          <div className="actions">
-            {" "}
-            <Badge>
-              {done} / {event.reservations.length + event.walkups.length}{" "}
-              complete
-            </Badge>
-            {event.reservations.length > 0 && (
-              <Button
-                variant="quiet"
-                aria-pressed={expanded}
-                onClick={() => setExpanded(!expanded)}
-              >
-                {expanded ? "Compact rows" : "Expand rows"}
-              </Button>
-            )}
-          </div>
+          total > 0 && (
+            <div className="actions roster-actions">
+              <Badge>
+                {done} / {total} complete
+              </Badge>
+              {event.reservations.length > 1 && (
+                <Button
+                  variant="quiet"
+                  className="roster-toggle"
+                  aria-pressed={expanded}
+                  onClick={() => setExpanded(!expanded)}
+                >
+                  Details
+                </Button>
+              )}
+            </div>
+          )
         }
       >
-        <div className="actions muted">
+        <div className="actions muted event-when">
           {when(event.startsAt, event.timeZone)}
           {event.status !== "scheduled" && (
-            <Badge>
-              {event.status === "complete" ? "Complete" : "Cancelled"}
+            <Badge tone={event.status === "complete" ? "neutral" : "error"}>
+              {event.status === "complete" ? "Ended" : "Cancelled"}
             </Badge>
           )}
         </div>
-        {receipt && <Notice tone="success">{receipt}</Notice>}
         <ReservationRows
           event={event}
           expanded={expanded}
-          onSelect={(id) => {
-            setReceipt("");
-            selectPlayer(id);
-          }}
+          onSelect={selectPlayer}
         />
       </Panel>
       {player &&
@@ -146,7 +162,7 @@ function Roster({ event }: { event: EventRoster }) {
             eventName={event.description}
             onClose={() => selectPlayer()}
             onSaved={(msg) => {
-              setReceipt(msg);
+              toast(msg);
               selectPlayer();
             }}
           />

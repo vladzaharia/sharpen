@@ -1,0 +1,273 @@
+import { runInDurableObject, SELF } from "cloudflare:test";
+import { describe, expect, it, vi } from "vitest";
+import { signCookie } from "../src/auth";
+import {
+  action,
+  admin,
+  creation,
+  guildId,
+  nextId,
+  registeredHandle,
+  userId,
+  workshop,
+} from "./helpers";
+import { outbound } from "./setup";
+
+const sendOnly = (1n << 10n) | (1n << 11n);
+const grant = () =>
+  outbound.mockImplementation(async (input) => {
+    const url = String(input);
+    if (url.includes("/members/")) return Response.json({ roles: [] });
+    if (url.endsWith("/roles"))
+      return Response.json([{ id: guildId, permissions: String(sendOnly) }]);
+    return Response.json({ permission_overwrites: [] });
+  });
+const edit = (payload: Record<string, unknown>) =>
+  workshop().mutate(admin, guildId, {
+    requestId: crypto.randomUUID(),
+    action: "session-edit",
+    ...payload,
+  });
+const fails = async (payload: Record<string, unknown>) => {
+  try {
+    await edit(payload);
+    return "";
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+};
+const sql = <T>(query: string, ...values: unknown[]) =>
+  runInDurableObject(workshop(), (_i, s) =>
+    s.storage.sql.exec(query, ...values).toArray(),
+  ) as Promise<T[]>;
+const first = async () => (await workshop().dashboard(admin)).sessions[0];
+const fields = (id: string, extra: Record<string, unknown> = {}) => ({
+  sessionId: id,
+  description: "Friday game",
+  date: "2030-01-08",
+  time: "18:00",
+  slots: 3,
+  ...extra,
+});
+
+describe("session edit", () => {
+  it("changes name, time and slots, and queues the posted message for an update", async () => {
+    const session = creation();
+    await registeredHandle(session);
+    await sql(
+      "UPDATE posts SET message_id='100000000000000555', published_revision=revision WHERE id=?",
+      session.id,
+    );
+    const before = (
+      await sql<{ revision: number }>(
+        "SELECT revision FROM posts WHERE id=?",
+        session.id,
+      )
+    )[0]?.revision;
+    await edit(
+      fields(session.id, {
+        description: "  Saturday game ",
+        date: "2030-01-09",
+        time: "19:30",
+        slots: 6,
+      }),
+    );
+    const after = await first();
+    expect(after).toMatchObject({
+      description: "Saturday game",
+      capacity: 6,
+      messageId: "100000000000000555",
+    });
+    expect(after?.startsAt).toBe(
+      Date.parse("2030-01-09T19:30:00-08:00") / 1000,
+    );
+    const [post] = await sql<{ revision: number; published_revision: number }>(
+      "SELECT revision, published_revision FROM posts WHERE id=?",
+      session.id,
+    );
+    expect(post?.revision).toBe((before ?? 0) + 1);
+    expect(post?.revision).not.toBe(post?.published_revision);
+  });
+  it("rejects the same invalid input as scheduling", async () => {
+    const session = creation();
+    await registeredHandle(session);
+    const id = session.id;
+    expect(await fails(fields(id, { description: " " }))).toContain(
+      "description",
+    );
+    expect(await fails(fields(id, { slots: 0 }))).toContain("slots");
+    expect(await fails(fields(id, { slots: 99 }))).toContain("slots");
+    expect(await fails(fields(id, { date: "2029-12-01" }))).toContain("future");
+    expect(
+      await fails(fields(id, { date: "2030-03-10", time: "02:30" })),
+    ).not.toBe("");
+    expect(await fails(fields("missing"))).toContain("not found");
+    expect((await first())?.capacity).toBe(3);
+  });
+  it("refuses a change that would drop a reservation", async () => {
+    const session = creation(4);
+    await registeredHandle(session);
+    await registeredHandle(action(session.id, "book"));
+    await registeredHandle(action(session.id, "book", nextId()));
+    const top = Math.max(
+      ...((await first())?.reservations.map((r) => r.slot) ?? [0]),
+    );
+    expect(top).toBeGreaterThan(0);
+    expect(await fails(fields(session.id, { slots: top }))).toContain(
+      "is booked",
+    );
+    await edit(fields(session.id, { slots: top + 1 }));
+    expect(await first()).toMatchObject({ capacity: top + 1 });
+    expect((await first())?.reservations).toHaveLength(2);
+  });
+  it("refuses cancelled and finished sessions", async () => {
+    const cancelled = creation();
+    await registeredHandle(cancelled);
+    await workshop().mutate(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "cancel-session",
+      sessionId: cancelled.id,
+    });
+    expect(await fails(fields(cancelled.id))).toContain("upcoming");
+    const done = creation();
+    await registeredHandle(done);
+    vi.setSystemTime(new Date("2030-01-10T00:00:00Z"));
+    expect(await fails(fields(done.id))).toContain("upcoming");
+  });
+  it("moves an unposted announcement with the session and changes its channel", async () => {
+    const session = creation();
+    await registeredHandle(session);
+    const later = Date.now() + 3 * 86400_000;
+    await sql(
+      "UPDATE posts SET message_id=NULL, last_error='Denied.', attempts=3, publish_at=? WHERE id=?",
+      later,
+      session.id,
+    );
+    const other = nextId();
+    grant();
+    await edit(fields(session.id, { channelId: other }));
+    expect(await first()).toMatchObject({
+      channelId: other,
+      deliveryActive: 1,
+      deliveryError: null,
+      deliveryAttempts: 0,
+    });
+    expect(
+      (
+        await sql<{ channel_id: string }>(
+          "SELECT channel_id FROM posts WHERE id=?",
+          session.id,
+        )
+      )[0]?.channel_id,
+    ).toBe(other);
+  });
+  it("keeps the channel of a posted announcement and refuses a change", async () => {
+    const session = creation();
+    await registeredHandle(session);
+    await sql(
+      "UPDATE posts SET message_id='100000000000000555' WHERE id=?",
+      session.id,
+    );
+    grant();
+    expect(await fails(fields(session.id, { channelId: nextId() }))).toContain(
+      "already posted",
+    );
+  });
+  it("refuses a channel the bot cannot send in and replays a recorded edit once", async () => {
+    const session = creation();
+    await registeredHandle(session);
+    await sql("UPDATE posts SET message_id=NULL WHERE id=?", session.id);
+    outbound.mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/members/")) return Response.json({ roles: [] });
+      if (url.endsWith("/roles"))
+        return Response.json([{ id: guildId, permissions: String(1n << 10n) }]);
+      return Response.json({ permission_overwrites: [] });
+    });
+    expect(await fails(fields(session.id, { channelId: nextId() }))).toContain(
+      "Send Messages",
+    );
+    const payload = {
+      requestId: crypto.randomUUID(),
+      action: "session-edit",
+      ...fields(session.id, { slots: 5 }),
+    };
+    await workshop().mutate(admin, guildId, payload);
+    await workshop().mutate(admin, guildId, payload);
+    expect((await first())?.capacity).toBe(5);
+  });
+  it("serializes concurrent edits and bookings so no reservation is dropped", async () => {
+    const session = creation(4);
+    await registeredHandle(session);
+    await registeredHandle(action(session.id, "book"));
+    const slot = (await first())?.reservations[0]?.slot ?? 0;
+    const results = await Promise.allSettled([
+      edit(fields(session.id, { slots: 2 })),
+      edit(fields(session.id, { slots: 3 })),
+    ]);
+    expect(results.every((r) => r.status === "fulfilled")).toBe(slot < 2);
+    expect((await first())?.reservations).toHaveLength(1);
+  });
+});
+
+const cookie = async () =>
+  `sharpen_session=${await signCookie({ id: userId, name: "Skater", csrf: "c", expires: Date.now() + 600000 }, "test-session-secret-at-least-32-characters")}`;
+const discord = () =>
+  outbound.mockImplementation(async (input) => {
+    const url = String(input);
+    if (url.endsWith(`/members/${userId}`))
+      return Response.json({ roles: [], user: { username: "Skater" } });
+    if (url.endsWith("/roles"))
+      return Response.json([
+        { id: guildId, name: "everyone", permissions: "32" },
+      ]);
+    if (url.endsWith(`/guilds/${guildId}`))
+      return Response.json({ owner_id: "100000000000000099" });
+    throw new Error("Unexpected network request");
+  });
+
+describe("live event roster", () => {
+  it("polls from the Workshop without calling Discord, and re-verifies after the trust window", async () => {
+    const session = creation();
+    await registeredHandle(session);
+    await registeredHandle(action(session.id, "book"));
+    const headers = { Cookie: await cookie() };
+    const url = (live: boolean) =>
+      `https://sharpen.example/api/event-roster?guild=${guildId}&event=${session.id}${live ? "&live=1" : ""}`;
+    discord();
+    const full = await SELF.fetch(url(true), { headers });
+    expect(full.status).toBe(200);
+    const verified = outbound.mock.calls.length;
+    expect(verified).toBeGreaterThan(0);
+    for (let tick = 0; tick < 3; tick++) {
+      const poll = await SELF.fetch(url(true), { headers });
+      expect(poll.status).toBe(200);
+      expect(await poll.json()).toMatchObject({ id: session.id });
+    }
+    expect(outbound.mock.calls.length).toBe(verified);
+    await workshop().mutate(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "cancel-session",
+      sessionId: session.id,
+    });
+    const changed = await SELF.fetch(url(true), { headers });
+    expect(await changed.json()).toMatchObject({
+      status: "cancelled",
+      reservations: [],
+    });
+    expect(outbound.mock.calls.length).toBe(verified);
+    vi.setSystemTime(Date.now() + 3 * 60_000);
+    await SELF.fetch(url(true), { headers });
+    expect(outbound.mock.calls.length).toBeGreaterThan(verified);
+  });
+  it("refuses a live poll from a caller never verified as an operator", async () => {
+    const session = creation();
+    await registeredHandle(session);
+    outbound.mockRejectedValue(new Error("Discord unavailable"));
+    const response = await SELF.fetch(
+      `https://sharpen.example/api/event-roster?guild=${guildId}&event=${session.id}&live=1`,
+      { headers: { Cookie: await cookie() } },
+    );
+    expect(response.status).not.toBe(200);
+  });
+});
