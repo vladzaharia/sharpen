@@ -205,6 +205,7 @@ export async function profileRoute(
     "/api/profile-action",
     "/api/team/rules",
     "/api/team/action",
+    "/api/team/upload",
     "/api/profile-qr",
     "/api/profile-label",
     "/api/team-logo",
@@ -559,6 +560,11 @@ export async function profileRoute(
   )
     return jsonError("This page is out of date.", 403);
   const payload = await input(request);
+  if (url.pathname === "/api/team/upload") {
+    const outcome = await workshop.teamUpload(auth.actor, payload);
+    if ("error" in outcome) throw new InputError(outcome.error, outcome.field);
+    return Response.json(outcome.result);
+  }
   if (url.pathname === "/api/team/action") {
     const off = await workshop.teamRefusal();
     if (off) throw new InputError(off);
