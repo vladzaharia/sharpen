@@ -73,6 +73,7 @@ try {
     );
     let equipment = { ...fixture.equipment };
     let modules = { ...fixture.modules };
+    let sessionRunning = true;
     await page.route(`${origin}/api/dashboard**`, (route) =>
       route.fulfill({ json: { ...fixture, equipment, modules } }),
     );
@@ -80,6 +81,20 @@ try {
       const payload = route.request().postDataJSON();
       writes.push(payload);
       for (const resolve of writeWaiters.splice(0)) resolve(payload);
+      // The first Sharpening turn-off meets a session in progress.
+      if (
+        payload.action === "module-state" &&
+        payload.module === "sharpening" &&
+        !payload.on &&
+        sessionRunning
+      ) {
+        sessionRunning = false;
+        await route.fulfill({
+          status: 400,
+          json: { error: "A session is in progress. Turn off after it ends." },
+        });
+        return;
+      }
       if (payload.action === "module-state")
         modules = {
           ...modules,
@@ -320,7 +335,7 @@ try {
     await page.locator('[name="slotMinutes"]').waitFor();
     // Teams ships on: the switch turns it off after saying what stops.
     const teamsOff = page.getByRole("button", {
-      name: "Turn off",
+      name: "Turn off team management",
       exact: true,
     });
     await teamsOff.waitFor();
@@ -343,7 +358,10 @@ try {
       .getByRole("status")
       .filter({ hasText: "Team management turned off." })
       .waitFor();
-    const teamsOn = page.getByRole("button", { name: "Turn on", exact: true });
+    const teamsOn = page.getByRole("button", {
+      name: "Turn on team management",
+      exact: true,
+    });
     await teamsOn.waitFor();
     await teamsOn.click();
     const onDialog = page.getByRole("dialog", {
@@ -354,6 +372,69 @@ try {
     );
     assert.equal(switchedOn.on, true);
     await teamsOff.waitFor();
+    // Sharpening is refused while a session runs, then turns off and leaves the nav.
+    const sharpeningOff = page.getByRole("button", {
+      name: "Turn off sharpening",
+      exact: true,
+    });
+    await sharpeningOff.click();
+    const sharpeningDialog = page.getByRole("dialog", {
+      name: "Turn off sharpening?",
+    });
+    await sharpeningDialog
+      .getByText("Session posts, requests and DMs stop. Bookings stay.")
+      .waitFor();
+    const refusedOff = await written(() =>
+      sharpeningDialog
+        .getByRole("button", { name: "Turn off", exact: true })
+        .click(),
+    );
+    assert.equal(refusedOff.module, "sharpening");
+    await sharpeningDialog
+      .getByText("A session is in progress. Turn off after it ends.")
+      .waitFor();
+    await screenshot("sharpening-off-refused");
+    await written(() =>
+      sharpeningDialog
+        .getByRole("button", { name: "Turn off", exact: true })
+        .click(),
+    );
+    await page
+      .getByRole("status")
+      .filter({ hasText: "Sharpening turned off." })
+      .waitFor();
+    const sharpeningOn = page.getByRole("button", {
+      name: "Turn on sharpening",
+      exact: true,
+    });
+    await sharpeningOn.waitFor();
+    if (compact) await menu.click();
+    await page.getByRole("link", { name: "Settings", exact: true }).waitFor();
+    for (const label of ["Sessions", "Hollows", "Requests", "Labels", "Teams"])
+      assert.equal(
+        await page.getByRole("link", { name: label, exact: true }).count(),
+        0,
+        `${name}: ${label} shown while Sharpening is off`,
+      );
+    assert.equal(
+      await page.getByRole("link", { name: "Scan", exact: true }).count(),
+      0,
+      `${name}: Scan shown while Sharpening is off`,
+    );
+    await screenshot("sharpening-off-nav");
+    if (compact)
+      await page
+        .getByRole("button", { name: "Close menu", exact: true })
+        .click();
+    await sharpeningOn.click();
+    const sharpeningBack = await written(() =>
+      page
+        .getByRole("dialog", { name: "Turn on sharpening?" })
+        .getByRole("button", { name: "Turn on", exact: true })
+        .click(),
+    );
+    assert.equal(sharpeningBack.on, true);
+    await sharpeningOff.waitFor();
     await page.locator('[name="slotMinutes"]').fill("6");
     const zoneField = page.getByLabel("Time zone", { exact: true });
     await zoneField.fill("America/Toronto");
