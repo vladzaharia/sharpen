@@ -52,14 +52,17 @@ const parts = (date: string) => {
   const [, y = "", m = "", d = ""] = /^(\d+)-(\d+)-(\d+)$/.exec(date) ?? [];
   return { y: Number(y), m: Number(m), d: Number(d) };
 };
-/** "Dec 14 to 20", "Dec 28 to Jan 3". */
-export function weekRange(monday: string): string {
-  const first = parts(monday);
-  const last = parts(addDays(monday, 6));
-  const start = `${MONTHS[first.m - 1]} ${first.d}`;
+/** "Dec 14 to 20", "Dec 28 to Jan 3"; from (default: monday) starts it later, "Dec 20" on the last day. */
+export function weekRange(monday: string, from = monday): string {
+  const end = addDays(monday, 6);
+  const start = from > monday && from <= end ? from : monday;
+  const first = parts(start);
+  const last = parts(end);
+  const head = `${MONTHS[first.m - 1]} ${first.d}`;
+  if (start === end) return head;
   return last.m === first.m
-    ? `${start} to ${last.d}`
-    : `${start} to ${MONTHS[last.m - 1]} ${last.d}`;
+    ? `${head} to ${last.d}`
+    : `${head} to ${MONTHS[last.m - 1]} ${last.d}`;
 }
 /** "Mon, Dec 14". */
 export function dayLabel(date: string): string {
@@ -95,7 +98,10 @@ export function dayBlocks(week: ArenaWeek): { date: string; text: string }[] {
   }
   return [...byDay.keys()].sort().map((date) => {
     const sessions = (byDay.get(date) ?? []).toSorted(
-      (a, b) => a.startsAt - b.startsAt || a.endsAt - b.endsAt,
+      (a, b) =>
+        a.startsAt - b.startsAt ||
+        a.endsAt - b.endsAt ||
+        (a.surface ?? "").localeCompare(b.surface ?? ""),
     );
     const surfaces = new Set(sessions.map((s) => s.surface ?? ""));
     const lines = [`**${dayLabel(date)}**`];
@@ -114,39 +120,51 @@ export function dayBlocks(week: ArenaWeek): { date: string; text: string }[] {
   });
 }
 
-/** part: 1-based; days: the dates this part shows (all of dayBlocks when parts = 1). */
+/** part: 1-based; days: the dates this part shows (all of dayBlocks when parts = 1). Null when this part has
+ *  nothing of its own to show: the post system retires it. */
 export function arenaMessage(
   week: ArenaWeek,
   part: number,
-  total: number,
+  _total: number,
   days: string[],
-): Message {
+): Message | null {
   const name = escapeMarkdown(week.rink.name);
   const link = { label: ARENA_SITE, url: week.rink.url };
+  const lowest = part === 1;
   if (!loaded(week))
-    return linkedMessage(
-      name,
-      link,
-      [`${textEmoji("warning")} ${SCHEDULE_NOT_AVAILABLE}`.trim()],
-      [],
-      AMBER,
-    );
+    return lowest
+      ? linkedMessage(
+          name,
+          link,
+          [`${textEmoji("warning")} ${SCHEDULE_NOT_AVAILABLE}`.trim()],
+          [],
+          AMBER,
+        )
+      : null;
   const blocks = dayBlocks(week);
   if (!blocks.length)
-    return linkedMessage(
-      name,
-      link,
-      [noStickAndPuck(weekRange(week.monday))],
-      [],
-      GREY,
-    );
+    return lowest
+      ? linkedMessage(
+          name,
+          link,
+          [noStickAndPuck(weekRange(week.monday, week.today))],
+          [],
+          GREY,
+        )
+      : null;
   const shown = blocks.filter((b) => days.includes(b.date));
+  const first = shown[0];
+  const last = shown.at(-1);
+  if (!first || !last) return null;
+  const earlier = blocks.some((b) => b.date < first.date);
+  const later = blocks.some((b) => b.date > last.date);
   return linkedMessage(
-    part === 1 ? name : `${name} · ${CONTINUED}`,
+    earlier ? `${name} · ${CONTINUED}` : name,
     link,
     shown.map((b) => b.text),
-    part === total
-      ? [
+    later
+      ? []
+      : [
           {
             type: 1,
             components: [
@@ -158,8 +176,7 @@ export function arenaMessage(
               },
             ],
           },
-        ]
-      : [],
+        ],
     GREEN,
   );
 }
