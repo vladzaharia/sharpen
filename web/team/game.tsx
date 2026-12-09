@@ -221,7 +221,7 @@ function GameView({ data }: { data: Game }) {
                           onClick={() =>
                             act(
                               { action: "post-retry", key: post.key },
-                              "Post queued.",
+                              "Retrying.",
                               false,
                             )
                           }
