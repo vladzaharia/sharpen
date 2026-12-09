@@ -13,6 +13,8 @@ const output =
   process.env.SHARPEN_SCREENSHOTS || "/private/tmp/sharpen-gameday";
 await fs.mkdir(output, { recursive: true });
 
+const logo = (fill) =>
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="${fill}"/></svg>`)}`;
 const guildId = "100000000000000002";
 const now = Math.floor(Date.now() / 1000);
 const people = [
@@ -43,7 +45,8 @@ function game(id, overrides = {}) {
   return {
     id,
     teamId: "t1",
-    team: { id: "t1", name: "Blue Team" },
+    team: { id: "t1", name: "Blue Team", logo: logo("#2f6fed") },
+    opponentLogo: logo("#d97706"),
     opponent: id === "g2" ? "Hawks" : "Wolves",
     kind: "league",
     status: "scheduled",
@@ -667,6 +670,34 @@ try {
       await t.page.getByText("Saving…").waitFor({ state: "detached" });
       assert.ok(ids.length >= 2);
       assert.equal(new Set(ids).size, 1, "a retry keeps its opId");
+      await t.context.close();
+    }
+
+    // A refused save is held: the row says so, and Discard asks first.
+    {
+      const t = await open(size, (s) => {
+        s.action = (route) =>
+          route.fulfill({
+            status: 403,
+            json: { error: "Not allowed.", code: "not-captain" },
+          });
+      });
+      await t.page.goto(url("/g1"));
+      await t.page.locator(".game-logos .team-logo").first().waitFor();
+      await t.page.locator(".player-row-label", { hasText: "Kim Lee" }).click();
+      await t.page
+        .locator(".player-row", { hasText: "Kim Lee" })
+        .locator(".badge", { hasText: "Not saved" })
+        .waitFor();
+      await shot(t, "rollcall-held");
+      await t.page.getByRole("button", { name: "Discard" }).click();
+      await t.page.getByRole("button", { name: "Discard all" }).waitFor();
+      await shot(t, "rollcall-held-discard");
+      await t.page.getByRole("button", { name: "Discard all" }).click();
+      await t.page.locator(".player-row.is-exception").waitFor({
+        state: "detached",
+      });
+      await noOverflow(t, `held ${size[0]}`);
       await t.context.close();
     }
 
