@@ -66,7 +66,7 @@ const rulesLink = (text: string) => {
   const base = webUrl("/rules");
   return new ButtonBuilder()
     .setStyle(5)
-    .setLabel("All rules")
+    .setLabel("All Rules")
     .setURL(
       text.trim()
         ? `${base}${base.includes("?") ? "&" : "?"}q=${encodeURIComponent(text.trim())}`

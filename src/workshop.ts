@@ -759,6 +759,9 @@ export class Workshop extends DurableObject<Env> {
               settings.timeZone,
             ),
           });
+        } else if (isRuleAction(action)) {
+          seedRules(this.ctx.storage);
+          extra = applyRuleAction(sql, access, actor.id, payload);
         } else throw new InputError("Unknown action.");
         return { saved: true, ...extra };
       },
@@ -867,16 +870,6 @@ export class Workshop extends DurableObject<Env> {
             ),
           };
         else dismissSuggestion(this.ctx.storage.sql, access, actor.id, payload);
-      } else if (isRuleAction(payload.action)) {
-        if (!this.enabledModules().has("team"))
-          throw new InputError("Teams are off.");
-        seedRules(this.ctx.storage);
-        extra = applyRuleAction(
-          this.ctx.storage.sql,
-          computeAccess(actor, this.settings()),
-          actor.id,
-          payload,
-        );
       } else if (payload.action === "sync-members")
         this.ctx.storage.kv.put("member-sync", {
           after: "0",

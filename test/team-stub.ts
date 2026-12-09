@@ -10,6 +10,7 @@ export const STUB_EVENTS = [
   "module_tick_failed",
   "module_wake_failed",
   "module_route_failed",
+  "module_league_failed",
   "module_profile_failed",
 ];
 

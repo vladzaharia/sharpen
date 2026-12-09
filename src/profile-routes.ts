@@ -259,8 +259,10 @@ export async function profileRoute(
   const operator = await workshop.authorized(auth.actor);
   await workshop.bootstrap(guildId);
   if (request.method === "GET") {
-    // Any member reads the rules while Teams is on; the Workshop refuses otherwise.
+    // Any member reads the rules while Teams is on.
     if (url.pathname === "/api/team/rules") {
+      const off = await workshop.teamRefusal();
+      if (off) throw new InputError(off);
       const { searchParams } = url;
       const view = await workshop.teamRules(auth.actor, {
         season: searchParams.get("season") ?? undefined,
@@ -558,14 +560,14 @@ export async function profileRoute(
     return jsonError("This page is out of date.", 403);
   const payload = await input(request);
   if (url.pathname === "/api/team/action") {
+    const off = await workshop.teamRefusal();
+    if (off) throw new InputError(off);
     const outcome = await workshop.submitTeam(auth.actor, payload);
     if ("error" in outcome) throw new InputError(outcome.error);
     return Response.json(outcome.result);
   }
   if (url.pathname === "/api/profile-action") {
-    const linking = /^(team-(link|suggestion|logo)|rule-|season-rules$)/.test(
-      String(payload.action),
-    );
+    const linking = /^team-(link|suggestion|logo)/.test(String(payload.action));
     if (
       !operator &&
       !(linking && (await workshop.accessTiers(auth.actor)).manager) &&

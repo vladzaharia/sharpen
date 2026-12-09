@@ -95,7 +95,7 @@ describe("/rules", () => {
     );
     const nodes = flat(reply);
     expect(nodes.some((n) => n.type === 3)).toBe(false);
-    const link = nodes.find((n) => n.label === "All rules");
+    const link = nodes.find((n) => n.label === "All Rules");
     expect(String(link?.url)).toContain("q=Three%20penalties%20in%20a%20game");
   });
 
@@ -148,7 +148,7 @@ describe("/rules", () => {
     expect(reply.type).toBe(4);
     expect(text(reply)).toContain("## No rules found");
     expect(
-      flat(reply).some((n) => n.label === "All rules" && n.style === 5),
+      flat(reply).some((n) => n.label === "All Rules" && n.style === 5),
     ).toBe(true);
     expect(flat(reply).some((n) => n.type === 3)).toBe(false);
   });

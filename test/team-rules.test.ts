@@ -19,7 +19,7 @@ import {
 import { validateValue } from "../src/team/rules/values";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { admin, guildId, namespace, userId, workshop } from "./helpers";
-import { outbound } from "./setup";
+import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -602,7 +602,7 @@ describe("through the Workshop", () => {
       state: "setup",
     });
   const copy = (requestId = crypto.randomUUID()) =>
-    workshop().submitProfile(admin, {
+    workshop().submitTeam(admin, {
       requestId,
       action: "rule-set-copy",
       setId: khl,
@@ -632,7 +632,7 @@ describe("through the Workshop", () => {
     );
     expect(sets).toBe(3);
     const edit = (title: string) =>
-      workshop().submitProfile(admin, {
+      workshop().submitTeam(admin, {
         requestId: crypto.randomUUID(),
         action: "rule-entry-save",
         setId: khl,
@@ -654,7 +654,7 @@ describe("through the Workshop", () => {
     await setup();
     const sharpener = { ...admin, id: "100000000000000077", permissions: "0" };
     expect(
-      await workshop().submitProfile(sharpener, {
+      await workshop().submitTeam(sharpener, {
         requestId: crypto.randomUUID(),
         action: "rule-set-copy",
         setId: khl,
@@ -683,6 +683,7 @@ describe("HTTP", () => {
     return `sharpen_session=${await signCookie({ id: userId, name: "Skater", csrf, expires: Date.now() + 600000 }, "test-session-secret-at-least-32-characters")}`;
   }
   it("lets any member read once Teams is on and nothing before", async () => {
+    expectLogs("request_failed:input");
     const cookie = await login();
     const get = (query = "") =>
       SELF.fetch(
@@ -707,5 +708,38 @@ describe("HTTP", () => {
     };
     expect(body.entries.map((e) => e.key)).toContain("appeals");
     expect(body.canEdit).toBe(false);
+  });
+  it("sits the rule writes behind the Teams gate and the member tier", async () => {
+    expectLogs("request_failed:input");
+    const cookie = await login();
+    const post = (action: string) =>
+      SELF.fetch(`https://sharpen.example/api/team/action?guild=${guildId}`, {
+        method: "POST",
+        headers: {
+          Cookie: cookie,
+          Origin: "https://sharpen.example",
+          "Content-Type": "application/json",
+          "X-CSRF-Token": csrf,
+        },
+        body: JSON.stringify({
+          action,
+          requestId: crypto.randomUUID(),
+          setId: khl,
+          revisionLabel: "x",
+        }),
+      });
+    expect(
+      JSON.stringify(await (await post("rule-set-copy")).json()),
+    ).toContain("Teams are off.");
+    await workshop().mutate(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "module-state",
+      state: "setup",
+    });
+    const refused = await post("rule-set-copy");
+    expect(refused.status).toBeGreaterThanOrEqual(400);
+    expect(JSON.stringify(await refused.json())).toContain(
+      "Only an administrator can change the rules.",
+    );
   });
 });
