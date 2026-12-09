@@ -1067,3 +1067,61 @@ describe("review fixes", () => {
       ).toThrow("Choose a player on the team.");
     }));
 });
+
+describe("a link that moves keeps the ledger honest (re-review of 88559d5)", () => {
+  const unlink = (sql: SqlStorage, personId: string) => {
+    sql.exec("DELETE FROM player_league_links WHERE person_id = ?", personId);
+    leagueLinkConfirmed(sql, "khl", "9941", "900036", NOW);
+  };
+  const relink = (sql: SqlStorage, personId: string) => {
+    linkPlayer(sql, personId, "900036");
+    leagueLinkConfirmed(sql, "khl", "9941", "900036", NOW);
+  };
+
+  it("counts a game served under two suspensions once when the link moves to a person with its own", () =>
+    inServer(({ sql, blue }) => {
+      apply(sql, page([record()]));
+      const own = enter(sql, blue, "p2", "2026-12-01", 2);
+      const game = addGame(sql, manager, ZONE, BEFORE, {
+        teamId: blue,
+        date: "2026-12-05",
+        time: "20:00",
+      }).id;
+      for (const personId of ["p1", "p2"])
+        act(sql, lead(blue), {
+          action: "susp-game-mark",
+          gameId: game,
+          personId,
+          state: "served",
+        });
+      unlink(sql, "p1");
+      relink(sql, "p2");
+      expect(byKey(sql, "9901")?.person_id).toBe("p2");
+      expect(standing(sql, "p2")).toMatchObject({ owed: 4, served: 1 });
+      expect(
+        sql
+          .exec<{ n: number }>(
+            "SELECT COUNT(*) n FROM suspension_games WHERE game_id = ? AND state = 'served'",
+            game,
+          )
+          .one().n,
+      ).toBe(1);
+      expect(own).toBeTruthy();
+    }));
+
+  it("brings a suspension back on relink even when the league changed it while it was set aside", () =>
+    inServer(({ sql }) => {
+      apply(sql, page([record()]));
+      unlink(sql, "p1");
+      expect(byKey(sql, "9901")?.state).toBe("lifted");
+      apply(sql, page([record({ games: 3 })]));
+      expect(byKey(sql, "9901")).toMatchObject({ state: "lifted", games: 3 });
+      relink(sql, "p1");
+      expect(byKey(sql, "9901")).toMatchObject({
+        state: "active",
+        games: 3,
+        person_id: "p1",
+      });
+      expect(standing(sql, "p1")).toMatchObject({ owed: 3 });
+    }));
+});

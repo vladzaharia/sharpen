@@ -1,0 +1,320 @@
+{
+  "players": [
+    {
+      "key": "pc",
+      "personId": "pc",
+      "name": "Cara Lind",
+      "number": "12",
+      "discord": {
+        "id": "100000000000000403",
+        "name": "",
+        "avatar": null
+      },
+      "links": [],
+      "suggestions": [
+        {
+          "ref": "khl:990001:900006",
+          "name": "Cara Lind",
+          "number": "12",
+          "teamId": "blue",
+          "leagueTeam": "Kraken Blue",
+          "url": "https://krakenhockeyleague.com/player/900006/home/?team=920001&season=990100",
+          "confidence": 1,
+          "evidence": [
+            "name",
+            "number",
+            "role"
+          ],
+          "strong": true,
+          "claim": true,
+          "others": [],
+          "holder": null
+        }
+      ],
+      "teams": [
+        "blue"
+      ],
+      "leagueTeams": [],
+      "positions": "",
+      "status": "review",
+      "suspended": false,
+      "likely": false,
+      "keep": false,
+      "history": [],
+      "passedOver": [],
+      "contested": false,
+      "candidates": []
+    },
+    {
+      "key": "pa",
+      "personId": "pa",
+      "name": "Jane Doe",
+      "number": "17",
+      "discord": {
+        "id": "100000000000000004",
+        "name": "",
+        "avatar": null
+      },
+      "links": [
+        {
+          "ref": "khl:990001:900001",
+          "name": "Jane Doe",
+          "number": "17",
+          "teamId": "blue",
+          "leagueTeam": "Kraken Blue",
+          "url": "https://krakenhockeyleague.com/player/900001/home/?team=920001&season=990100",
+          "conflict": null
+        }
+      ],
+      "suggestions": [],
+      "teams": [
+        "blue"
+      ],
+      "leagueTeams": [
+        "blue"
+      ],
+      "positions": "",
+      "status": null,
+      "suspended": false,
+      "likely": false,
+      "keep": false,
+      "history": [
+        {
+          "at": 1893499200000,
+          "before": null,
+          "after": "khl:990001:900001"
+        }
+      ],
+      "passedOver": [
+        {
+          "at": 1893499200000,
+          "by": "Theo Brandt",
+          "target": "khl:990001:900001",
+          "chosen": "Mika Rowan"
+        }
+      ],
+      "contested": false,
+      "candidates": []
+    },
+    {
+      "key": "pd",
+      "personId": "pd",
+      "name": "Mika Rowan",
+      "number": "22",
+      "discord": {
+        "id": "100000000000000406",
+        "name": "",
+        "avatar": null
+      },
+      "links": [],
+      "suggestions": [
+        {
+          "ref": "khl:990001:900011",
+          "name": "Mika Rowan",
+          "number": "22",
+          "teamId": "red",
+          "leagueTeam": "Kraken Red",
+          "url": "https://krakenhockeyleague.com/player/900011/home/?team=920002&season=990100",
+          "confidence": 1,
+          "evidence": [
+            "name",
+            "number",
+            "role"
+          ],
+          "strong": true,
+          "claim": false,
+          "others": [
+            {
+              "personId": "pe",
+              "name": "Mika Rowan"
+            }
+          ],
+          "holder": null
+        }
+      ],
+      "teams": [
+        "red"
+      ],
+      "leagueTeams": [],
+      "positions": "",
+      "status": "conflict",
+      "suspended": false,
+      "likely": false,
+      "keep": false,
+      "history": [],
+      "passedOver": [],
+      "contested": false,
+      "candidates": []
+    },
+    {
+      "key": "pe",
+      "personId": "pe",
+      "name": "Mika Rowan",
+      "number": "",
+      "discord": {
+        "id": "100000000000000405",
+        "name": "",
+        "avatar": null
+      },
+      "links": [],
+      "suggestions": [
+        {
+          "ref": "khl:990001:900011",
+          "name": "Mika Rowan",
+          "number": "22",
+          "teamId": "red",
+          "leagueTeam": "Kraken Red",
+          "url": "https://krakenhockeyleague.com/player/900011/home/?team=920002&season=990100",
+          "confidence": 0.6,
+          "evidence": [
+            "name"
+          ],
+          "strong": false,
+          "claim": false,
+          "others": [
+            {
+              "personId": "pd",
+              "name": "Mika Rowan"
+            }
+          ],
+          "holder": null
+        }
+      ],
+      "teams": [],
+      "leagueTeams": [],
+      "positions": "",
+      "status": "conflict",
+      "suspended": false,
+      "likely": false,
+      "keep": false,
+      "history": [],
+      "passedOver": [],
+      "contested": false,
+      "candidates": []
+    },
+    {
+      "key": "pm",
+      "personId": "pm",
+      "name": "Rae Holm",
+      "number": "",
+      "discord": {
+        "id": "100000000000000404",
+        "name": "",
+        "avatar": null
+      },
+      "links": [],
+      "suggestions": [],
+      "teams": [
+        "red"
+      ],
+      "leagueTeams": [],
+      "positions": "",
+      "status": "not-on-league",
+      "suspended": false,
+      "likely": false,
+      "keep": false,
+      "history": [],
+      "passedOver": [],
+      "contested": false,
+      "candidates": []
+    },
+    {
+      "key": "league:khl:990001:900003",
+      "personId": null,
+      "name": "Sam Ilves",
+      "number": "9",
+      "discord": null,
+      "links": [
+        {
+          "ref": "khl:990001:900003",
+          "name": "Sam Ilves",
+          "number": "9",
+          "teamId": "blue",
+          "leagueTeam": "Kraken Blue",
+          "url": "https://krakenhockeyleague.com/player/900003/home/?team=920001&season=990100",
+          "conflict": null
+        }
+      ],
+      "suggestions": [],
+      "teams": [],
+      "leagueTeams": [
+        "blue"
+      ],
+      "positions": "",
+      "status": "conflict",
+      "suspended": false,
+      "likely": false,
+      "keep": false,
+      "history": [],
+      "passedOver": [],
+      "contested": true,
+      "candidates": [
+        { "personId": "pq", "name": "Jane Dow" }
+      ]
+    },
+    {
+      "key": "pb",
+      "personId": "pb",
+      "name": "Theodore Brandt",
+      "number": "",
+      "discord": {
+        "id": "100000000000000402",
+        "name": "",
+        "avatar": null
+      },
+      "links": [],
+      "suggestions": [
+        {
+          "ref": "khl:990001:900002",
+          "name": "Theo Brandt",
+          "number": "4",
+          "teamId": "blue",
+          "leagueTeam": "Kraken Blue",
+          "url": "https://krakenhockeyleague.com/player/900002/home/?team=920001&season=990100",
+          "confidence": 0.7,
+          "evidence": [
+            "name"
+          ],
+          "strong": false,
+          "claim": false,
+          "others": [],
+          "holder": null
+        }
+      ],
+      "teams": [],
+      "leagueTeams": [],
+      "positions": "",
+      "status": "review",
+      "suspended": false,
+      "likely": false,
+      "keep": false,
+      "history": [],
+      "passedOver": [],
+      "contested": false,
+      "candidates": []
+    }
+  ],
+  "teams": [
+    {
+      "id": "blue",
+      "name": "Blue Team",
+      "logo_emoji_id": null
+    },
+    {
+      "id": "red",
+      "name": "Red Team",
+      "logo_emoji_id": null
+    }
+  ],
+  "manager": true,
+  "strong": {
+    "count": 1,
+    "teams": [
+      {
+        "id": "blue",
+        "name": "Blue Team",
+        "count": 1
+      }
+    ]
+  }
+}
