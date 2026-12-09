@@ -222,6 +222,64 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   {
+    name: "team-0009-gameday",
+    run(sql) {
+      // gameday_ops: the mutations ledger shape plus age (ms), pruned by the team tick after 7 days.
+      // The triggers keep games.gameday_revision moving on every write that touches the game (design 10.6), from any surface.
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS gameday_ops (
+          id TEXT PRIMARY KEY, result TEXT NOT NULL, created_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS gameday_ops_age ON gameday_ops(created_at);
+        CREATE TABLE IF NOT EXISTS attendance (
+          game_id TEXT NOT NULL REFERENCES games(id), person_id TEXT NOT NULL REFERENCES people(id),
+          status TEXT CHECK (status IN ('here','late','no_show','excused')),
+          source TEXT NOT NULL CHECK (source IN ('roll-call','confirm','game-sheet')),
+          recorded_by TEXT NOT NULL,
+          recorded_at INTEGER NOT NULL, device_at INTEGER,
+          sheet_played INTEGER,
+          disagreement TEXT CHECK (disagreement IN ('sheet-played','sheet-absent')),
+          resolved_by TEXT, resolved_at INTEGER,
+          version INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY (game_id, person_id)
+        );
+        CREATE TABLE IF NOT EXISTS game_awards (
+          game_id TEXT NOT NULL REFERENCES games(id),
+          award TEXT NOT NULL DEFAULT 'mvp' CHECK (award = 'mvp'),
+          person_id TEXT REFERENCES people(id),
+          set_by TEXT NOT NULL, set_at INTEGER NOT NULL,
+          version INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY (game_id, award)
+        );
+        CREATE TRIGGER IF NOT EXISTS gameday_rev_game AFTER UPDATE ON games
+          WHEN NEW.gameday_revision = OLD.gameday_revision
+          BEGIN UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id = NEW.id; END;
+        CREATE TRIGGER IF NOT EXISTS gameday_rev_answer_in AFTER INSERT ON availability
+          BEGIN UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id = NEW.game_id; END;
+        CREATE TRIGGER IF NOT EXISTS gameday_rev_answer_up AFTER UPDATE ON availability
+          BEGIN UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id = NEW.game_id; END;
+        CREATE TRIGGER IF NOT EXISTS gameday_rev_answer_del AFTER DELETE ON availability
+          BEGIN UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id = OLD.game_id; END;
+        CREATE TRIGGER IF NOT EXISTS gameday_rev_roster_in AFTER INSERT ON rosters
+          BEGIN UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id = NEW.game_id; END;
+        CREATE TRIGGER IF NOT EXISTS gameday_rev_roster_up AFTER UPDATE ON rosters
+          BEGIN UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id = NEW.game_id; END;
+        CREATE TRIGGER IF NOT EXISTS gameday_rev_alert_in AFTER INSERT ON ca_alerts WHEN NEW.game_id IS NOT NULL
+          BEGIN UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id = NEW.game_id; END;
+        CREATE TRIGGER IF NOT EXISTS gameday_rev_alert_up AFTER UPDATE ON ca_alerts WHEN NEW.game_id IS NOT NULL
+          BEGIN UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id = NEW.game_id; END;
+        CREATE TRIGGER IF NOT EXISTS gameday_rev_attendance_in AFTER INSERT ON attendance
+          BEGIN UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id = NEW.game_id; END;
+        CREATE TRIGGER IF NOT EXISTS gameday_rev_attendance_up AFTER UPDATE ON attendance
+          BEGIN UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id = NEW.game_id; END;
+        CREATE TRIGGER IF NOT EXISTS gameday_rev_award_in AFTER INSERT ON game_awards
+          BEGIN UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id = NEW.game_id; END;
+        CREATE TRIGGER IF NOT EXISTS gameday_rev_award_up AFTER UPDATE ON game_awards
+          BEGIN UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id = NEW.game_id; END;
+      `);
+    },
+  },
+  {
     name: "team-0010-league",
     run(sql) {
       sql.exec(`

@@ -578,6 +578,8 @@ const GAME_DEPENDENTS = [
   "nudges",
   "rosters",
   "ca_alerts",
+  "attendance",
+  "game_awards",
 ];
 const tableExists = (sql: Sql, name: string) =>
   sql.exec("SELECT 1 FROM sqlite_master WHERE name = ?", name).toArray()

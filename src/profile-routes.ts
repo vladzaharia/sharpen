@@ -14,6 +14,7 @@ import {
   channelPermissions,
   hasPostPermissions,
 } from "./channel-permissions";
+import { CA_ONLY } from "./copy";
 import {
   type LogoPorts,
   removeUploadedLogo,
@@ -30,12 +31,16 @@ import { InputError } from "./model";
 import { validCode } from "./profiles";
 import { isSnowflake } from "./protocol";
 import type { Actor } from "./settings";
+import { REFUSAL_STATUS, type RefusalCode } from "./team/gameday";
 import { PROVIDERS } from "./team/league/feed";
 import type { ChannelState } from "./team-links";
 import type { Workshop } from "./workshop";
 
 const jsonError = (error: string, status = 400) =>
   Response.json({ error }, { status });
+/** Every Game Day refusal: a sentence for a person and the code a client queue branches on. */
+const gamedayRefusal = (error: string, code: RefusalCode) =>
+  Response.json({ error, code }, { status: REFUSAL_STATUS[code] });
 /** The league logo bytes by hash, from whichever league provider holds them. */
 async function leagueImage(env: Env, hash: string) {
   if (!hash) return null;
@@ -211,6 +216,9 @@ export async function profileRoute(
     "/api/team/rules",
     "/api/team/action",
     "/api/team/upload",
+    "/api/gameday/today",
+    "/api/gameday/game",
+    "/api/gameday/action",
     "/api/profile-qr",
     "/api/profile-label",
     "/api/team-logo",
@@ -370,6 +378,32 @@ export async function profileRoute(
           when: when === "upcoming" || when === "past" ? when : undefined,
         })),
         ...meta,
+      });
+    }
+    // Game Day reads: the Workshop answers only for teams the caller is Captain or Alternate of.
+    if (
+      url.pathname === "/api/gameday/today" ||
+      url.pathname === "/api/gameday/game"
+    ) {
+      const off = await workshop.teamRefusal();
+      if (off) return gamedayRefusal(off, "teams-off");
+      if (url.pathname === "/api/gameday/today") {
+        const { view, timeZone } = await workshop.gamedayToday(auth.actor);
+        if (!view) return gamedayRefusal(`${CA_ONLY}.`, "not-captain");
+        return Response.json({ ...view, timeZone, csrf: auth.csrf, guildId });
+      }
+      const since = Number(url.searchParams.get("since") ?? "");
+      const read = await workshop.gamedayGame(
+        auth.actor,
+        url.searchParams.get("id") ?? "",
+        url.searchParams.get("since") && Number.isInteger(since) ? since : null,
+      );
+      if (read.code) return gamedayRefusal(read.error, read.code);
+      return Response.json({
+        ...read.game,
+        timeZone: await workshop.timeZone(),
+        csrf: auth.csrf,
+        guildId,
       });
     }
     if (url.pathname === "/api/label-details" && !operator)
@@ -624,10 +658,22 @@ export async function profileRoute(
     !request.headers.get("Content-Type")?.startsWith("application/json")
   )
     return jsonError("This page is out of date.", 403);
-  const payload = await input(request);
+  let payload: Record<string, unknown>;
+  try {
+    payload = await input(request);
+  } catch (error) {
+    if (url.pathname === "/api/gameday/action" && error instanceof InputError)
+      return gamedayRefusal(error.message, "bad-input");
+    throw error;
+  }
   if (url.pathname === "/api/team/upload") {
     const outcome = await workshop.teamUpload(auth.actor, payload);
     if ("error" in outcome) throw new InputError(outcome.error, outcome.field);
+    return Response.json(outcome.result);
+  }
+  if (url.pathname === "/api/gameday/action") {
+    const outcome = await workshop.submitGameday(auth.actor, payload);
+    if ("error" in outcome) return gamedayRefusal(outcome.error, outcome.code);
     return Response.json(outcome.result);
   }
   if (url.pathname === "/api/team/action") {
