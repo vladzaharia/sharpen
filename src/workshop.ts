@@ -98,6 +98,7 @@ import {
 } from "./session-state";
 import {
   type Actor,
+  canSchedule,
   DEFAULT_SETTINGS,
   isAdmin,
   isOperator,
@@ -158,8 +159,40 @@ type EquipmentJob = {
   next_attempt: number;
   attempts: number;
 };
+// About 15 minutes of backoff before an unpublished post is dead-lettered.
+const POST_ATTEMPTS = 20;
 const deferredPrivate = { type: 5, data: { flags: 64 } };
 const TOKEN_MS = 14 * 60 * 1000;
+// Every error card offers the member a way on.
+export const ERROR_CONTROLS: MessageRows = [
+  {
+    type: 1,
+    components: [
+      {
+        type: 2,
+        style: 2,
+        label: "View Sessions",
+        custom_id: "sharpen:upcoming",
+      },
+      {
+        type: 2,
+        style: 2,
+        label: "Available Hollows",
+        custom_id: "hollows:list",
+      },
+    ],
+  },
+];
+// The channel an interaction will post in, when it names one.
+function channelTarget(i: Interaction): unknown {
+  return (
+    i.data?.options?.find((option) => option.name === "channel")?.value ??
+    /^sharpen:create:(\d{17,20})$/.exec(i.data?.custom_id ?? "")?.[1] ??
+    (i.data?.custom_id === "sharpen:settings-submit:announcements"
+      ? modalValue(i, "channel")?.values?.[0]
+      : undefined)
+  );
+}
 
 type SessionSeries = RepeatSchedule & {
   base: SessionConfig;
@@ -845,13 +878,24 @@ export class Workshop extends DurableObject<Env> {
     return this.settings().timeZone;
   }
   private settings(): Settings {
-    return {
+    const settings = {
       ...DEFAULT_SETTINGS,
       ...(this.ctx.storage.kv.get<Settings>("settings") ?? {
         ...DEFAULT_SETTINGS,
         organizerRoleId: this.env.ORGANIZER_ROLE_ID || "",
       }),
     };
+    // Older guilds stored @everyone (the guild id), which no member holds: read it as unset.
+    const everyone =
+      this.ctx.storage.kv.get<string>("guild-id") ?? this.env.DISCORD_GUILD_ID;
+    for (const key of [
+      "organizerRoleId",
+      "operatorRoleId",
+      "priorityRoleId",
+      "bookingRoleId",
+    ] as const)
+      if (everyone && settings[key] === everyone) settings[key] = "";
+    return settings;
   }
   private stock(): HollowStock[] {
     return this.ctx.storage.sql
@@ -1488,21 +1532,9 @@ export class Workshop extends DurableObject<Env> {
       avatar: member.user.avatar,
       permissions: member.permissions ?? "0",
     };
-    // A slow pool must not cost the 3 s acknowledgement; the alarm retries the sync.
-    const sync = this.syncEquipment(interaction.guild_id);
-    sync.catch(() => {});
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      await Promise.race([
-        sync,
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(
-            () => reject(new Error("equipment sync timed out")),
-            1500,
-          );
-        }),
-      ]);
-    } catch (error) {
+    // The pool is another object, so nothing waits for it before acknowledging;
+    // routing uses the local equipment state and the alarm retries a failed sync.
+    this.syncEquipment(interaction.guild_id).catch(async (error) => {
       console.error(
         JSON.stringify({
           event: "equipment_sync_failed",
@@ -1511,8 +1543,40 @@ export class Workshop extends DurableObject<Env> {
       );
       this.ctx.storage.kv.put("equipment-retry", Date.now() + 5000);
       await this.schedule();
-    } finally {
-      clearTimeout(timer);
+    });
+    // Checking another channel is a Discord call: acknowledge now, then check
+    // and route from the alarm. A /sharpen form opens at once; its submission is checked.
+    const destination = channelTarget(interaction);
+    if (
+      destination !== undefined &&
+      destination !== interaction.channel_id &&
+      !(
+        interaction.type === 2 &&
+        interaction.data?.name === "sharpen" &&
+        !interaction.data.options?.some((option) => option.name !== "channel")
+      )
+    ) {
+      if (!isSnowflake(destination))
+        return privateReply(
+          "Choose a text channel in this server.",
+          ERROR_CONTROLS,
+        );
+      this.ctx.storage.sql.exec(
+        "INSERT OR IGNORE INTO replies (id,application_id,token,response,expires_at,next_attempt) VALUES (?,?,?,?,?,?)",
+        interaction.id,
+        interaction.application_id,
+        interaction.token,
+        JSON.stringify({
+          channelCheck: destination,
+          interaction,
+          actor,
+          origin,
+        }),
+        Date.now() + TOKEN_MS,
+        Date.now(),
+      );
+      await this.schedule();
+      return this.inPlace(interaction) ? { type: 6 } : deferredPrivate;
     }
     if (
       interaction.type === 3 &&
@@ -1543,28 +1607,87 @@ export class Workshop extends DurableObject<Env> {
       });
     } catch (error) {
       if (!(error instanceof InputError)) throw error;
-      response = privateReply(error.message, [
-        {
-          type: 1,
-          components: [
-            {
-              type: 2,
-              style: 2,
-              label: "View Sessions",
-              custom_id: "sharpen:upcoming",
-            },
-            {
-              type: 2,
-              style: 2,
-              label: "Available Hollows",
-              custom_id: "hollows:list",
-            },
-          ],
-        },
-      ]);
+      response = privateReply(error.message, ERROR_CONTROLS);
     }
     await this.schedule();
     return response;
+  }
+  // Runs a deferred channel interaction once Discord confirms the channel.
+  // Routing and its queued reply commit together, so a retry or a duplicate never routes twice.
+  private async checkedChannel(
+    reply: PendingReply,
+    pending: {
+      channelCheck: string;
+      interaction: Interaction;
+      actor: Actor;
+      origin?: string;
+    },
+  ): Promise<Message> {
+    const { channelCheck, interaction, actor, origin } = pending;
+    let channel: { guild_id?: string; type: number } | null = null;
+    try {
+      channel = await discordRequest<{ guild_id?: string; type: number }>(
+        "GET",
+        `/channels/${channelCheck}`,
+        undefined,
+        this.env.DISCORD_BOT_TOKEN,
+      );
+    } catch (error) {
+      // Anything but a refusal is retried with the reply.
+      if (
+        !(error instanceof DiscordError) ||
+        ![403, 404].includes(error.status)
+      )
+        throw error;
+    }
+    let message: Message | undefined;
+    try {
+      if (!channel)
+        throw new InputError("Choose a text channel I can see in this server.");
+      if (
+        channel.guild_id !== interaction.guild_id ||
+        ![0, 5].includes(channel.type)
+      )
+        throw new InputError("Choose a text channel in this server.");
+      message = this.ctx.storage.transactionSync(() => {
+        this.ctx.storage.sql.exec("DELETE FROM replies WHERE id=?", reply.id);
+        this.profiles.ensure(actor);
+        const result = withWebOrigin(origin, interaction.guild_id, () =>
+          this.route(interaction, actor),
+        ) as { type?: number; data?: Message };
+        this.ctx.storage.sql.exec(
+          "UPDATE equipment_jobs SET reply_id=? WHERE reply_id IS NULL",
+          interaction.id,
+        );
+        const queued = this.ctx.storage.sql
+          .exec<{ response: string }>(
+            "SELECT response FROM replies WHERE id=?",
+            reply.id,
+          )
+          .toArray()[0];
+        if (queued) return JSON.parse(queued.response) as Message;
+        const answer =
+          (result.type === 4 || result.type === 7) && result.data
+            ? result.data
+            : privateReply(
+                "Couldn’t complete that request. Please try again.",
+                ERROR_CONTROLS,
+              ).data;
+        this.queue(interaction, answer);
+        return answer;
+      });
+    } catch (error) {
+      if (!(error instanceof InputError)) throw error;
+      message = privateReply(error.message, ERROR_CONTROLS).data;
+    }
+    // The interaction token keeps its original lifetime.
+    this.ctx.storage.sql.exec(
+      "UPDATE replies SET response=?, expires_at=? WHERE id=?",
+      JSON.stringify(message),
+      reply.expires_at,
+      reply.id,
+    );
+    return message;
   }
 
   private route(i: Interaction, actor: Actor): object {
@@ -2186,11 +2309,7 @@ export class Workshop extends DurableObject<Env> {
     }
     if (i.type === 2 && name === "sharpen") {
       const settings = this.settings();
-      if (
-        settings.organizerRoleId &&
-        !isAdmin(actor) &&
-        !actor.roles.includes(settings.organizerRoleId)
-      )
+      if (!canSchedule(actor, settings))
         throw new InputError("Only the organizer role can create sessions.");
       if (!i.data?.options?.some((option) => option.name !== "channel"))
         return sessionModal(
@@ -2805,7 +2924,13 @@ export class Workshop extends DurableObject<Env> {
   ): void {
     if (sessionStatus(config) === "complete")
       throw new InputError("Session complete. Reservations are closed.");
-    if (config.bookingRoleId && !actor.roles.includes(config.bookingRoleId))
+    const everyone =
+      this.ctx.storage.kv.get<string>("guild-id") ?? this.env.DISCORD_GUILD_ID;
+    if (
+      config.bookingRoleId &&
+      config.bookingRoleId !== everyone &&
+      !actor.roles.includes(config.bookingRoleId)
+    )
       throw new InputError(
         `Booking is restricted to <@&${config.bookingRoleId}>.`,
       );
@@ -2833,6 +2958,7 @@ export class Workshop extends DurableObject<Env> {
     if (
       phase(config, now) === "priority" &&
       config.priorityRoleId &&
+      config.priorityRoleId !== everyone &&
       !actor.roles.includes(config.priorityRoleId)
     )
       throw new InputError(
@@ -3358,6 +3484,42 @@ export class Workshop extends DurableObject<Env> {
   async authorized(actor: Actor): Promise<boolean> {
     return isOperator(actor, this.settings());
   }
+  // "organizer": holds the configured organizer role; "creator": no organizer role is set, so any member may schedule.
+  async access(actor: Actor) {
+    const settings = this.settings();
+    if (isOperator(actor, settings)) return "operator";
+    if (!canSchedule(actor, settings)) return null;
+    return settings.organizerRoleId ? "organizer" : "creator";
+  }
+  // What the schedule form needs, and nothing else an operator sees.
+  async schedulingView(actor: Actor) {
+    const settings = this.settings();
+    if (!canSchedule(actor, settings))
+      throw new InputError("Only the organizer role can create sessions.");
+    return {
+      settings: {
+        timeZone: settings.timeZone,
+        maxSlots: settings.maxSlots,
+        announcementChannelId: settings.announcementChannelId,
+        announcementDaysBefore: settings.announcementDaysBefore,
+        priorityRoleId: settings.priorityRoleId,
+      },
+      actor: { id: actor.id, name: actor.name, avatar: actor.avatar },
+      hollows: [],
+      sessions: [],
+      requests: [],
+      panels: [],
+      people: [],
+      ringHistory: [],
+      stats: {
+        reservations: 0,
+        cancellations: 0,
+        completed: 0,
+        ringUses: 0,
+        lowRings: 0,
+      },
+    };
+  }
   // Session directory instance only: see SignIns.
   async sessionRevoked(key: string) {
     return new SignIns(this.ctx.storage.sql).revoked(key);
@@ -3444,7 +3606,7 @@ export class Workshop extends DurableObject<Env> {
         cancellations: number;
         completed: number;
       }>(
-        "SELECT members.id, members.name, SUM(CASE WHEN events.kind = 'reserved' THEN 1 ELSE 0 END) AS reservations, SUM(CASE WHEN events.kind = 'cancelled' THEN 1 ELSE 0 END) AS cancellations, SUM(CASE WHEN events.kind = 'completed' THEN 1 ELSE 0 END) AS completed FROM members JOIN events ON events.user_id = members.id GROUP BY members.id ORDER BY completed DESC, reservations DESC LIMIT 200",
+        "SELECT members.id, members.name, SUM(CASE WHEN events.kind = 'reserved' THEN 1 ELSE 0 END) AS reservations, SUM(CASE WHEN events.kind = 'cancelled' THEN 1 ELSE 0 END) AS cancellations, SUM(CASE WHEN events.kind = 'completed' THEN 1 ELSE 0 END) AS completed FROM members JOIN events ON events.user_id = members.id GROUP BY members.id ORDER BY completed DESC, reservations DESC",
       )
       .toArray();
     return {
@@ -3512,9 +3674,8 @@ export class Workshop extends DurableObject<Env> {
     payload: Record<string, unknown>,
   ) {
     // Scheduling uses the /sharpen organizer gate; everything else needs an operator.
-    const { organizerRoleId } = this.settings();
-    if (payload.action !== "schedule" || !organizerRoleId) this.operator(actor);
-    else if (!isAdmin(actor) && !actor.roles.includes(organizerRoleId))
+    if (payload.action !== "schedule") this.operator(actor);
+    else if (!canSchedule(actor, this.settings()))
       throw new InputError("Only the organizer role can create sessions.");
     await this.syncEquipment(guildId);
     if (
@@ -3960,8 +4121,12 @@ export class Workshop extends DurableObject<Env> {
         this.expandSeries(JSON.parse(row.template), row.cursor, row.generated),
       );
     }
-    await this.syncInstalledGuilds();
-    await this.syncMemberPage();
+    // A global 429 holds every Discord call, the background syncs included.
+    const held = this.discordHold() > Date.now();
+    if (!held) {
+      await this.syncInstalledGuilds();
+      await this.syncMemberPage();
+    }
     this.ctx.storage.sql.exec(
       "DELETE FROM pending_completions WHERE expires_at<=?",
       Date.now(),
@@ -3970,7 +4135,7 @@ export class Workshop extends DurableObject<Env> {
       "DELETE FROM pending_bookings WHERE expires_at<=?",
       Date.now(),
     );
-    if (isSnowflake(this.ctx.storage.kv.get<string>("guild-id"))) {
+    if (!held && isSnowflake(this.ctx.storage.kv.get<string>("guild-id"))) {
       try {
         await this.syncEquipment();
         this.ctx.storage.kv.delete("equipment-retry");
@@ -4023,7 +4188,8 @@ export class Workshop extends DurableObject<Env> {
             JSON.stringify(message),
             reply.id,
           );
-        }
+        } else if (message.channelCheck)
+          message = await this.checkedChannel(reply, message);
         await discordRequest(
           "PATCH",
           `/webhooks/${reply.application_id}/${reply.token}/messages/@original`,
@@ -4047,8 +4213,10 @@ export class Workshop extends DurableObject<Env> {
             await discordRequest(
               "PATCH",
               `/webhooks/${reply.application_id}/${reply.token}/messages/@original`,
-              privateReply("Couldn’t complete that request. Please try again.")
-                .data,
+              privateReply(
+                "Couldn’t complete that request. Please try again.",
+                ERROR_CONTROLS,
+              ).data,
             ).catch(() => {});
         } else
           this.ctx.storage.sql.exec(
@@ -4081,6 +4249,8 @@ export class Workshop extends DurableObject<Env> {
   }
   private postPhase(post: Post): string {
     const config = post.kind === "session" ? this.config(post.id) : undefined;
+    // A cancelled session never changes again, so its post retires like a finished one.
+    if (config?.cancelled) return "complete";
     if (config && sessionStatus(config) === "complete")
       return workOpen(config) ? "working" : "complete";
     return config
@@ -4167,9 +4337,10 @@ export class Workshop extends DurableObject<Env> {
             post.id,
           );
         } catch (error) {
+          // 400 is a full pin list (code 30003): the post itself is fine.
           if (
             error instanceof DiscordError &&
-            [403, 404].includes(error.status)
+            PERMANENT.includes(error.status)
           ) {
             this.ctx.storage.sql.exec(
               "UPDATE posts SET pin = -1 WHERE id = ?",
@@ -4185,16 +4356,29 @@ export class Workshop extends DurableObject<Env> {
         }
       }
     } catch (error) {
-      if (error instanceof DiscordError && PERMANENT.includes(error.status)) {
+      const permanent =
+        error instanceof DiscordError && PERMANENT.includes(error.status);
+      // A post nobody has seen yet stops after POST_ATTEMPTS; a published one keeps retrying, slowly.
+      if (
+        permanent ||
+        (!post.message_id && post.attempts + 1 >= POST_ATTEMPTS)
+      ) {
         this.ctx.storage.sql.exec(
-          "UPDATE posts SET active = 0, original = NULL, last_error = ? WHERE id = ?",
-          error.status === 403
-            ? "Discord denied access to the channel."
-            : "Discord channel not found.",
+          "UPDATE posts SET active = 0, original = NULL, attempts = attempts + 1, last_error = ? WHERE id = ?",
+          !(error instanceof DiscordError) || !permanent
+            ? "Discord kept failing. Repost to try again."
+            : error.status === 403
+              ? "Discord denied access to the channel."
+              : error.status === 404
+                ? "Discord channel not found."
+                : "Discord rejected the post.",
           post.id,
         );
         console.error(
-          JSON.stringify({ event: "post_unavailable", status: error.status }),
+          JSON.stringify({
+            event: "post_unavailable",
+            status: error instanceof DiscordError ? error.status : 0,
+          }),
         );
         if (!post.message_id && post.original && post.expires_at > Date.now()) {
           const original = JSON.parse(post.original) as {
@@ -4206,13 +4390,31 @@ export class Workshop extends DurableObject<Env> {
             `/webhooks/${original.applicationId}/${original.token}/messages/@original`,
             privateReply(
               "Couldn’t post in that channel. Check the bot’s permissions there.",
+              [
+                {
+                  type: 1,
+                  components: [
+                    {
+                      type: 2,
+                      style: 5,
+                      label: "Open Channel",
+                      url: `https://discord.com/channels/${this.ctx.storage.kv.get<string>("guild-id")}/${post.channel_id}`,
+                    },
+                    ...(ERROR_CONTROLS[0]?.components ?? []),
+                  ],
+                },
+              ],
             ).data,
           ).catch(() => {});
         }
       } else {
         this.ctx.storage.sql.exec(
           "UPDATE posts SET next_attempt = ?, attempts = attempts + 1, last_error = ? WHERE id = ?",
-          Date.now() + this.retry(error, post.attempts),
+          Date.now() +
+            Math.max(
+              this.retry(error, post.attempts),
+              post.attempts + 1 >= POST_ATTEMPTS ? 3_600_000 : 0,
+            ),
           error instanceof DiscordError
             ? `Discord returned ${error.status}.`
             : "Discord did not respond.",
@@ -4249,11 +4451,12 @@ export class Workshop extends DurableObject<Env> {
       .one();
     if (series.next !== null) times.push(Math.max(now + 100, series.next));
     const sync = this.ctx.storage.kv.get<{ next: number }>("member-sync");
-    if (sync) times.push(Math.max(now + 100, sync.next));
+    if (sync) times.push(Math.max(now + 100, sync.next, this.discordHold()));
     const guildSync = this.ctx.storage.kv.get<{ next: number }>("guild-sync");
-    if (guildSync) times.push(Math.max(now + 100, guildSync.next));
+    if (guildSync)
+      times.push(Math.max(now + 100, guildSync.next, this.discordHold()));
     const retry = this.ctx.storage.kv.get<number>("equipment-retry");
-    if (retry) times.push(Math.max(now + 100, retry));
+    if (retry) times.push(Math.max(now + 100, retry, this.discordHold()));
     const equipment = this.ctx.storage.sql
       .exec<{ next: number | null }>(
         "SELECT MIN(next_attempt) AS next FROM equipment_jobs",

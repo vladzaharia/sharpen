@@ -10,7 +10,13 @@ describe("public emoji gallery", () => {
       if (url.endsWith("/applications/100000000000000001/emojis"))
         return Response.json({
           items: [
-            { id, name: "team_test", animated: true },
+            { id, name: "skate_spin", animated: true },
+            { id: "100000000000000702", name: "team_legacy", animated: true },
+            {
+              id: "100000000000000703",
+              name: "t0123456789_rivals_abcd",
+              animated: false,
+            },
             { id: "invalid", name: "rejected" },
             { id: "100000000000000701", name: "sharpen", animated: false },
           ],
@@ -39,11 +45,22 @@ describe("public emoji gallery", () => {
         url: "/emojis/files/sharpen.png",
       },
     ]);
-    expect(emojis.find((emoji) => emoji.name === "team_test")).toMatchObject({
+    expect(emojis.find((emoji) => emoji.name === "skate_spin")).toMatchObject({
       animated: true,
       url: `/emojis/discord/${id}.gif`,
     });
     expect(emojis.some((emoji) => emoji.name === "rejected")).toBe(false);
+    // Team logos are per server and never listed or served publicly.
+    expect(
+      emojis.filter((emoji) => /^(team_|t[a-f\d]{10}_)/.test(emoji.name)),
+    ).toEqual([]);
+    for (const path of [
+      "/emojis/discord/100000000000000702.gif",
+      "/emojis/discord/100000000000000703.png",
+    ])
+      expect((await SELF.fetch(`https://sharpen.example${path}`)).status).toBe(
+        404,
+      );
     expect(emojis.some((emoji) => emoji.name === "hollow_1_2")).toBe(true);
     const png = await SELF.fetch(
       "https://sharpen.example/emojis/files/sharpen.png",
@@ -56,7 +73,7 @@ describe("public emoji gallery", () => {
       `https://sharpen.example/emojis/discord/${id}.gif`,
     );
     expect(gif.headers.get("Content-Type")).toBe("image/gif");
-    expect(gif.headers.get("Content-Disposition")).toContain("team_test.gif");
+    expect(gif.headers.get("Content-Disposition")).toContain("skate_spin.gif");
     expect(new TextDecoder().decode(await gif.arrayBuffer())).toBe("GIF89a");
     expect(
       (await SELF.fetch(`https://sharpen.example/emojis/discord/${id}.png`))

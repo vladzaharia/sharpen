@@ -11,7 +11,11 @@ export type SharpeningEvents = {
   events: Rpc<"sharpeningSessions">;
 };
 export type EventRoster = Rpc<"eventRoster">;
-export type Server = Choice & { icon?: string | null; manager?: boolean };
+export type Server = Choice & {
+  icon?: string | null;
+  manager?: boolean;
+  scheduler?: true;
+};
 type Rpc<Key extends keyof Workshop> = Workshop[Key] extends (
   ...args: never[]
 ) => infer Result

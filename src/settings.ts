@@ -40,6 +40,14 @@ export function isOperator(actor: Actor, settings: Settings): boolean {
     )
   );
 }
+// The one session-creation gate for /sharpen and the dashboard: without an organizer role every member may create.
+export function canSchedule(actor: Actor, settings: Settings): boolean {
+  return (
+    !settings.organizerRoleId ||
+    isAdmin(actor) ||
+    actor.roles.includes(settings.organizerRoleId)
+  );
+}
 export function validateSettings(input: unknown, guildId?: string): Settings {
   if (!input || typeof input !== "object")
     throw new InputError("Invalid settings.");

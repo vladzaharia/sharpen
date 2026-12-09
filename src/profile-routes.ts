@@ -4,11 +4,12 @@ import {
   hex,
   loginSession,
   managedServers,
+  type ServerList,
   tooManyRequests,
   validCsrf,
   validOrigin,
 } from "./auth";
-import { discordRequest } from "./discord";
+import { DiscordError, discordRequest } from "./discord";
 import type { Env } from "./env";
 import { HOLLOW_CATALOG } from "./hollows";
 import labelIcon from "./label-icon.json";
@@ -82,9 +83,14 @@ export async function profileRoute(
     }
   }
   if (url.pathname === "/api/profile-servers" && request.method === "GET") {
-    const session = await loginSession(request, env);
-    if (!session) return jsonError("Sign in with Discord.", 401);
-    const servers = await managedServers(session, env, true);
+    let servers: ServerList | null;
+    try {
+      const session = await loginSession(request, env);
+      if (!session) return jsonError("Sign in with Discord.", 401);
+      servers = await managedServers(session, env, true);
+    } catch {
+      return jsonError("Unable to verify current Discord membership.", 503);
+    }
     return servers ? Response.json({ servers }) : tooManyRequests();
   }
   const paths = [
@@ -405,12 +411,32 @@ export async function profileRoute(
     const uploaded = existing?.items.find((item) => item.name === emojiName);
     if (uploaded) return Response.json({ emoji: uploaded });
     const items = existing?.items ?? [];
-    if (
-      items.filter((item) => item.name.startsWith(prefix)).length >=
-      TEAM_LOGOS_PER_SERVER
-    )
-      throw new InputError("This server has reached its team logo limit.");
-    if (items.length >= APPLICATION_EMOJI_RESERVE)
+    const tagged = items.filter((item) => item.name.startsWith(prefix));
+    const excess = tagged.length - TEAM_LOGOS_PER_SERVER + 1;
+    if (excess > 0) {
+      // Reclaim the oldest logos no team uses. The hour's grace keeps a logo
+      // uploaded for a team that is still being saved.
+      const used = new Set(
+        (await workshop.teams(auth.actor)).map((team) => team.logo_emoji_id),
+      );
+      const cutoff = BigInt(Date.now() - 3_600_000 - 1_420_070_400_000) << 22n;
+      const stale = tagged
+        .filter((item) => !used.has(item.id) && BigInt(item.id) < cutoff)
+        .sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1))
+        .slice(0, excess);
+      if (stale.length < excess)
+        throw new InputError("This server has reached its team logo limit.");
+      for (const item of stale)
+        await discordRequest(
+          "DELETE",
+          `/applications/${env.DISCORD_APPLICATION_ID}/emojis/${item.id}`,
+          undefined,
+          env.DISCORD_BOT_TOKEN,
+        ).catch((error: unknown) => {
+          if (!(error instanceof DiscordError && error.status === 404))
+            throw error;
+        });
+    } else if (items.length >= APPLICATION_EMOJI_RESERVE)
       throw new InputError("Team logo uploads are unavailable right now.");
     const emoji = await discordRequest<{
       id: string;
