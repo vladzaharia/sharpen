@@ -3,7 +3,8 @@ import { CA_ONLY } from "../copy";
 import { InputError } from "../errors";
 import { teamMembership } from "./league/matching";
 import type { Rank } from "./ranks";
-import { readRoster, slotKind } from "./roster";
+import { readRoster, slotKind, stagedChanges } from "./roster";
+import { gameSettings } from "./settings";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -21,6 +22,27 @@ type Sql = Pick<SqlStorage, "exec">;
  *   attendance-confirm      {}
  *   attendance-all-showed   {noShow?: personId[] (at most 100)}
  *   mvp-set                 {personId | null, expectedVersion | null}
+ *   availability-for        {personId, status: in | maybe | out, expectedVersion | null}   answer for a player (the Answer for button)
+ *   roster-move             {from, to (a slot, `spare` or `scratch`), expectedRevision}      stage a move in the lineup
+ *   roster-rebuild          {expectedRevision | null}   regenerate the open places; null builds the first draft
+ *   roster-publish          {expectedRevision}          Publish Lineup (a draft)
+ *   roster-update           {expectedRevision}          Update Lineup (a published lineup)
+ *   alert-claim             {alertId}
+ *   alert-apply             {alertId, slot, personId, revision}   Move In on a late out: the offer the device saw
+ *   alert-add-spare         {alertId}                   late in: add as a spare
+ *   alert-keep-off          {alertId}                   late in: keep off
+ * The lineup actions call the functions Discord's Lineup, Apply and Answer for buttons call, so
+ * the rules, the Lineup changed and Answered for you notices (and their debounce, quiet hours and
+ * season gate) and the card's revision are the same. They refuse with game-closed once the game
+ * has started. roster-rebuild, roster-publish and roster-update are for a device that is online:
+ * it does not queue them. A device keeps and retries the others like the actions above.
+ * `current` of a lineup action is {state, revision, staged} (publish adds `told`); an alert
+ * action's is {alertId, claimedById, claimedBy} (an apply or add/keep adds `notice`, `told`, and
+ * the lineup's). A lineup whose revision moved is a conflict, {current: {state, revision, staged},
+ * by: name, at}; an answer whose version moved, `current` is the stored answer as in the
+ * snapshot's `answers`. An alert held by another person, or already dealt with, is a conflict
+ * {current: {alertId, resolved, claimedById, claimedBy}, by: name | null, at}: the first claim
+ * wins and the second Captain acts on nothing.
  * `deviceAt` is epoch milliseconds (an integer), kept only from 48 h before to
  * 5 minutes after server time, otherwise ignored; it decides nothing.
  *
@@ -61,12 +83,28 @@ type Sql = Pick<SqlStorage, "exec">;
  * A POST whose origin or CSRF check fails, or whose Content-Type is not
  * application/json, is the 403 stale-page refusal above, before the body is read.
  * A JSON body that cannot be read is 400 bad-input.
+ *
+ * Snapshot fields added by T24 (additive; none renamed): team.minDressed; roster.slots[].rankUsed
+ * and vacatedBy (a person id: who left the place); roster.staged (players whose spot differs from
+ * the published lineup); roster.published {at, by (name), slots: [{slot, personId}], open: slot[]}
+ * or null while a draft; alerts[].claimedById, slot, personId (a late out: who left; a late in:
+ * who waits) and suggest {slot, personId, revision} (the Move In offer, null for other kinds).
+ * alerts[].claimedBy is the claimer's name.
  */
 export const GAMEDAY_ACTIONS = [
   "attendance-mark",
   "attendance-confirm",
   "attendance-all-showed",
   "mvp-set",
+  "availability-for",
+  "roster-move",
+  "roster-rebuild",
+  "roster-publish",
+  "roster-update",
+  "alert-claim",
+  "alert-apply",
+  "alert-add-spare",
+  "alert-keep-off",
 ] as const;
 export type GamedayAction = (typeof GAMEDAY_ACTIONS)[number];
 export const ATTENDANCE = ["here", "late", "no_show", "excused"] as const;
@@ -163,10 +201,16 @@ function nameOf(sql: Sql, discordId: string | null): string | null {
   );
 }
 
+/** A person's display name by person id; null when there is none. */
+export const personNameOf = (sql: Sql, personId: string): string | null =>
+  sql
+    .exec<{ name: string }>("SELECT name FROM people WHERE id = ?", personId)
+    .toArray()[0]?.name || null;
+
 const findGame = (sql: Sql, id: string) =>
   sql.exec<Game>("SELECT * FROM games WHERE id = ?", id).toArray()[0];
 
-const revisionOf = (sql: Sql, gameId: string) =>
+export const revisionOf = (sql: Sql, gameId: string) =>
   sql
     .exec<{ gameday_revision: number }>(
       "SELECT gameday_revision FROM games WHERE id = ?",
@@ -192,7 +236,7 @@ function resolveGame(sql: Sql, gameId: unknown): Game | undefined {
 }
 
 /** The game an op is for, refused unless the caller is Captain or Alternate of its team right now and the game is on. */
-function opGame(
+export function opGame(
   sql: Sql,
   caller: GamedayCaller,
   now: number,
@@ -616,6 +660,80 @@ export function caTeams(sql: Sql, caller: GamedayCaller): string[] {
     .filter((id) => isCa(caller.rank(id)));
 }
 
+type AlertViewRow = {
+  id: string;
+  kind: string;
+  detail: string;
+  claimed_by: string | null;
+  claimed_at: number | null;
+};
+
+/** The open alerts of a game; a late alert names its place, the player and the offer Move In would make. */
+function alertViews(
+  sql: Sql,
+  gameId: string,
+  roster: ReturnType<typeof readRoster>,
+) {
+  return sql
+    .exec<AlertViewRow>(
+      "SELECT id, kind, detail, claimed_by, claimed_at FROM ca_alerts WHERE game_id = ? AND resolved_at IS NULL ORDER BY created_at, id",
+      gameId,
+    )
+    .toArray()
+    .map((row) => {
+      const detail = JSON.parse(row.detail) as {
+        slot?: string;
+        suggest?: { slot: string; personId: string; revision: number };
+      };
+      const seat = roster?.slots.find((s) => s.slot === detail.slot);
+      return {
+        id: row.id,
+        kind: row.kind,
+        claimedBy: row.claimed_by ? personNameOf(sql, row.claimed_by) : null,
+        claimedById: row.claimed_by,
+        claimedAt: row.claimed_at,
+        slot: detail.slot ?? null,
+        personId:
+          (row.kind === "late-out" ? seat?.vacatedBy : seat?.personId) ?? null,
+        suggest: detail.suggest ?? null,
+      };
+    });
+}
+
+type AnswerViewRow = {
+  person_id: string;
+  status: string;
+  timing: string;
+  note: string;
+  running_late_at: number | null;
+  by_name: string | null;
+  set_at: number;
+  version: number;
+};
+const ANSWER_SQL =
+  "SELECT a.*, p.name AS by_name FROM availability a LEFT JOIN people p ON p.id = a.set_by";
+const answerView = (row: AnswerViewRow) => ({
+  personId: row.person_id,
+  status: row.status,
+  timing: row.timing,
+  note: row.note,
+  runningLateAt: row.running_late_at,
+  by: row.by_name || null,
+  at: row.set_at,
+  version: row.version,
+});
+/** One person's answer as the snapshot lists it (the `current` of availability-for); null when they have none. */
+export function answerRowView(sql: Sql, gameId: string, personId: string) {
+  const row = sql
+    .exec<AnswerViewRow>(
+      `${ANSWER_SQL} WHERE a.game_id = ? AND a.person_id = ?`,
+      gameId,
+      personId,
+    )
+    .toArray()[0];
+  return row ? answerView(row) : null;
+}
+
 /** The full Game Day state of one game, with the revision the poll compares. */
 export function gamedaySnapshot(sql: Sql, gameId: string, zone: string) {
   const game = sql
@@ -662,7 +780,13 @@ export function gamedaySnapshot(sql: Sql, gameId: string, zone: string) {
   return {
     id: game.id,
     teamId: game.team_id,
-    team: team ? { id: team.id, name: team.name } : null,
+    team: team
+      ? {
+          id: team.id,
+          name: team.name,
+          minDressed: gameSettings(sql, game.team_id).min_dressed,
+        }
+      : null,
     opponent: game.opponent,
     opponentTeamId: game.opponent_team_id,
     kind: game.kind,
@@ -699,33 +823,26 @@ export function gamedaySnapshot(sql: Sql, gameId: string, zone: string) {
         position: s.position,
         line: s.line,
         locked: s.locked,
+        rankUsed: s.rankUsed,
+        vacatedBy: s.vacatedBy,
       })),
+      staged: stagedChanges(roster),
+      published: roster.publishedSlots && {
+        at: roster.publishedAt,
+        by: roster.publishedBy && personNameOf(sql, roster.publishedBy),
+        slots: roster.publishedSlots.flatMap((s) =>
+          s.personId ? [{ slot: s.slot, personId: s.personId }] : [],
+        ),
+        open: roster.publishedOpen,
+      },
     },
     answers: sql
-      .exec<{
-        person_id: string;
-        status: string;
-        timing: string;
-        note: string;
-        running_late_at: number | null;
-        set_by: string;
-        set_at: number;
-        version: number;
-      }>(
-        "SELECT a.*, p.name AS by_name FROM availability a LEFT JOIN people p ON p.id = a.set_by WHERE a.game_id = ? AND a.reconfirm = 0 ORDER BY a.first_set_at, a.person_id",
+      .exec<AnswerViewRow>(
+        `${ANSWER_SQL} WHERE a.game_id = ? AND a.reconfirm = 0 ORDER BY a.first_set_at, a.person_id`,
         gameId,
       )
       .toArray()
-      .map((row) => ({
-        personId: row.person_id,
-        status: row.status,
-        timing: row.timing,
-        note: row.note,
-        runningLateAt: row.running_late_at,
-        by: (row as { by_name?: string | null }).by_name || null,
-        at: row.set_at,
-        version: row.version,
-      })),
+      .map(answerView),
     attendance: sql
       .exec<AttendanceRow>(
         "SELECT * FROM attendance WHERE game_id = ? ORDER BY person_id",
@@ -734,24 +851,7 @@ export function gamedaySnapshot(sql: Sql, gameId: string, zone: string) {
       .toArray()
       .map((row) => attendanceView(sql, row)),
     mvp: award && awardView(sql, award),
-    alerts: sql
-      .exec<{
-        id: string;
-        kind: string;
-        detail: string;
-        claimed_by: string | null;
-        claimed_at: number | null;
-      }>(
-        "SELECT id, kind, detail, claimed_by, claimed_at FROM ca_alerts WHERE game_id = ? AND resolved_at IS NULL ORDER BY created_at, id",
-        gameId,
-      )
-      .toArray()
-      .map((row) => ({
-        id: row.id,
-        kind: row.kind,
-        claimedBy: nameOf(sql, row.claimed_by),
-        claimedAt: row.claimed_at,
-      })),
+    alerts: alertViews(sql, gameId, roster),
     revision: game.gameday_revision,
   };
 }

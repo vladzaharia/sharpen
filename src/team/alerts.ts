@@ -1865,6 +1865,95 @@ export const alertManage: TeamHandler = (context) => {
   });
 };
 
+export type LateOutcome =
+  | { kind: "started" }
+  | { kind: "dealt" }
+  | { kind: "missing" }
+  | { kind: "stale"; message: string }
+  | { kind: "done"; notice: string; told: number };
+
+/**
+ * One late-change action (Move In, Add as Spare, Keep Off), shared by Discord's buttons and Game Day:
+ * only the offer the caller saw (`token`) applies; a lineup that moved on redraws the alert instead.
+ * Throws InputError for a refusal the roster gives. Claims and resolves the alert when it is done.
+ */
+export function lateAction(
+  core: Core,
+  alert: AlertRow,
+  personId: string,
+  now: number,
+  action: string,
+  token: string | undefined,
+): LateOutcome {
+  const sql = core.storage.sql;
+  const game = gameOf(core, alert.game_id as string);
+  if (game?.status !== "scheduled" || game.starts_at <= now)
+    return { kind: "started" };
+  const late = lateOf(core, alert);
+  if (!late) {
+    detectAlerts(core, now);
+    resolveAlert(core, alert.id, now);
+    return { kind: "dealt" };
+  }
+  const roster = readRoster(sql, game.id);
+  if (!roster) return { kind: "missing" };
+  let notice: string;
+  let done: Detail["done"];
+  let told = 0;
+  if (action === "apply") {
+    const offer = detailOf(alert).suggest;
+    if (
+      !offer ||
+      token !== suggestToken(offer) ||
+      offer.revision !== roster.revision
+    ) {
+      // The lineup moved on since this button was drawn: the alert is drawn again with a fresh offer.
+      detectAlerts(core, now);
+      return { kind: "stale", message: changedBy(sql, roster) };
+    }
+    told = publishFillLineup(
+      core,
+      game.id,
+      personId,
+      roster.revision,
+      offer.slot,
+      offer.personId,
+      now,
+    );
+    const after = readRoster(sql, game.id);
+    done =
+      late.kind === "late-out" && after
+        ? filledDone(core, alert, after, offer.slot, personId, now)
+        : undefined;
+    notice = `${textEmoji("lineup_published")} Lineup updated${told ? ` · ${told} ${told === 1 ? "player" : "players"} told` : ""}`;
+  } else {
+    if (late.kind !== "late-in") throw new InputError("Already dealt with");
+    const keep = action === "keep-off";
+    moveSlot(
+      sql,
+      game.id,
+      personId,
+      late.slot,
+      keep ? SCRATCH : SPARE,
+      roster.revision,
+      now,
+    );
+    // Keep Off has no emoji: none depicts it.
+    notice = keep
+      ? "Kept off"
+      : `${textEmoji("roster_spare")} Added as a spare`;
+  }
+  claimAlert(core, alert.id, personId, now);
+  resolveAlert(core, alert.id, now, done);
+  // The other late alerts follow the lineup as it is now.
+  detectAlerts(core, now);
+  return { kind: "done", notice, told };
+}
+
+/** The open alert a Game Day banner names, with the seat it is for. */
+export const alertById = (core: Core, id: string) => findAlert(core, id);
+export const offerToken = suggestToken;
+
 /**
  * The buttons of a late change (`tm:alert:<ref>:apply:<slot>.<check>`, `add-spare`, `keep-off`): Move In moves the
  * one player the button names into the one place it names and publishes only that; a press whose lineup moved on
@@ -1891,7 +1980,6 @@ export const alertLate: TeamHandler = (context) => {
     if (!seat || (rank !== "captain" && rank !== "alternate"))
       return privateReply(CA_ONLY, refusalRows(context.dm));
     const now = Math.floor(Date.now() / 1000);
-    const game = gameOf(core, alert.game_id);
     const manage = [
       {
         type: 1 as const,
@@ -1905,68 +1993,24 @@ export const alertLate: TeamHandler = (context) => {
         ],
       },
     ];
-    if (game?.status !== "scheduled" || game.starts_at <= now)
-      return privateReply("The game has started", manage);
-    const late = lateOf(core, alert);
-    if (!late) {
-      detectAlerts(core, now);
-      resolveAlert(core, alert.id, now);
-      return privateReply("Already dealt with", manage);
-    }
-    const roster = readRoster(sql, alert.game_id);
-    if (!roster)
-      return privateReply("Alert not found", refusalRows(context.dm));
     try {
-      let notice: string;
-      let done: Detail["done"];
-      if (target.action === "apply") {
-        const offer = detailOf(alert).suggest;
-        if (
-          !offer ||
-          (target.arg ?? "").split(".")[1] !== suggestToken(offer) ||
-          offer.revision !== roster.revision
-        ) {
-          // The lineup moved on since this button was drawn: the alert is drawn again with a fresh offer.
-          detectAlerts(core, now);
-          return privateReply(changedBy(sql, roster), manage);
-        }
-        const told = publishFillLineup(
-          core,
-          game.id,
-          seat.personId,
-          roster.revision,
-          offer.slot,
-          offer.personId,
-          now,
-        );
-        const after = readRoster(sql, game.id);
-        done =
-          late.kind === "late-out" && after
-            ? filledDone(core, alert, after, offer.slot, seat.personId, now)
-            : undefined;
-        notice = `${textEmoji("lineup_published")} Lineup updated${told ? ` · ${told} ${told === 1 ? "player" : "players"} told` : ""}`;
-      } else {
-        if (late.kind !== "late-in") throw new InputError("Already dealt with");
-        const keep = target.action === "keep-off";
-        moveSlot(
-          sql,
-          game.id,
-          seat.personId,
-          late.slot,
-          keep ? SCRATCH : SPARE,
-          roster.revision,
-          now,
-        );
-        // Keep Off has no emoji: none depicts it.
-        notice = keep
-          ? "Kept off"
-          : `${textEmoji("roster_spare")} Added as a spare`;
-      }
-      claimAlert(core, alert.id, seat.personId, now);
-      resolveAlert(core, alert.id, now, done);
-      // The other late alerts follow the lineup as it is now.
-      detectAlerts(core, now);
-      return privateMessage(richMessage(notice, [], manage, [], GREY));
+      const outcome = lateAction(
+        core,
+        alert,
+        seat.personId,
+        now,
+        target.action ?? "",
+        (target.arg ?? "").split(".")[1],
+      );
+      if (outcome.kind === "started")
+        return privateReply("The game has started", manage);
+      if (outcome.kind === "dealt")
+        return privateReply("Already dealt with", manage);
+      if (outcome.kind === "missing")
+        return privateReply("Alert not found", refusalRows(context.dm));
+      if (outcome.kind === "stale")
+        return privateReply(outcome.message, manage);
+      return privateMessage(richMessage(outcome.notice, [], manage, [], GREY));
     } catch (error) {
       if (error instanceof InputError)
         return privateReply(error.message, manage);
