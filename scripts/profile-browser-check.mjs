@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
+import { Temporal } from "@js-temporal/polyfill";
 import { Resvg } from "@resvg/resvg-js";
 import jsQR from "jsqr";
 import { chromium } from "playwright";
@@ -54,6 +55,27 @@ const labels = [
     revoked_at: null,
   },
 ];
+function nextGame(weekday) {
+  const now = Temporal.Now.zonedDateTimeISO(
+    fixture.settings.timeZone ?? "America/Los_Angeles",
+  );
+  const date = now
+    .toPlainDate()
+    .add({ days: (weekday - now.dayOfWeek + 7) % 7 });
+  const game = date.toZonedDateTime({
+    timeZone: now.timeZoneId,
+    plainTime: "18:00",
+  });
+  return (
+    (game.epochMilliseconds > now.epochMilliseconds
+      ? game
+      : game.add({ weeks: 1 })
+    ).epochMilliseconds / 1000
+  );
+}
+const fridayStarts = nextGame(5);
+const sundayStarts = nextGame(7);
+const slotSeconds = 5 * 60;
 const profile = {
   discord_id: "100000000000000004",
   discord_name: "Alex S",
@@ -76,7 +98,7 @@ const profile = {
       session_id: "100000000000000050",
       description: "Friday game",
       channel_id: "100000000000000003",
-      starts_at: Date.now() / 1000 + 3600,
+      starts_at: fridayStarts + 2 * slotSeconds,
       slot: 2,
       hollow_id: "radius-5_8",
       completed_at: null,
@@ -164,6 +186,7 @@ try {
       session_id: sunday,
       description: "Sunday practice",
       slot: 0,
+      starts_at: sundayStarts,
       hollow_id: "fire-1_2",
       hollow_change: 0,
       completed_at: Date.now(),
@@ -194,6 +217,7 @@ try {
           ...jordanBooking,
           hollow_id: "radius-1_2",
           slot: 1,
+          starts_at: sundayStarts + slotSeconds,
           completed_at: null,
           actual_hollow_id: null,
           actual_cycles_per_blade: null,
@@ -205,12 +229,12 @@ try {
       {
         id: friday,
         description: "Friday game",
-        startsAt: Math.floor(profile.reservations[0].starts_at),
+        startsAt: fridayStarts,
       },
       {
         id: sunday,
         description: "Sunday practice",
-        startsAt: Math.floor(Date.now() / 1000) + 86400,
+        startsAt: sundayStarts,
       },
     ];
     await fixtureMedia(page);
@@ -290,7 +314,7 @@ try {
               {
                 id: "100000000000000085",
                 description: "Sunday practice",
-                startsAt: Math.floor(Date.now() / 1000) + 86400,
+                startsAt: sundayStarts,
               },
             ],
             teams: [team],
@@ -882,6 +906,7 @@ try {
       session_id: sunday,
       description: "Sunday practice",
       slot: 3,
+      starts_at: sundayStarts + 3 * slotSeconds,
       hollow_id: "fire-1_2",
     });
     await page.goto(`${origin}/scan?guild=${guildId}`);
