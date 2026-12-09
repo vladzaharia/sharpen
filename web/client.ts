@@ -1,4 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
+import type { AppList } from "../src/apps";
 import type { HOLLOW_CATALOG } from "../src/hollows";
 import type { Profile, Team } from "../src/profiles";
 import type { Workshop } from "../src/workshop";
@@ -304,6 +305,12 @@ export const serversQuery = (member = false) =>
         { signal },
       ),
   });
+export type { AppList };
+export const appsQuery = () =>
+  queryOptions({
+    queryKey: ["apps"],
+    queryFn: ({ signal }) => get<AppList>("/api/apps", { signal }),
+  });
 export const workspaceKey = (guild: string) => ["workshop", guild] as const;
 export const dashboardQuery = (guild: string) =>
   queryOptions({
@@ -346,4 +353,7 @@ export function rememberServer(id: string) {
   try {
     localStorage.setItem("sharpen-server", id);
   } catch {}
+  // The server reads this one to open the right server from /apps.
+  // biome-ignore lint/suspicious/noDocumentCookie: Safari lacks the Cookie Store API.
+  document.cookie = `sharpen_server=${id}; Path=/; Max-Age=31536000; Secure; SameSite=Lax`;
 }

@@ -1,0 +1,176 @@
+import { runInDurableObject, SELF } from "cloudflare:test";
+import { describe, expect, it, vi } from "vitest";
+import { signCookie } from "../src/auth";
+import { type AppContext, appGrants } from "../src/core/apps";
+import { confirm } from "../src/core/links";
+import { runMigrations } from "../src/core/migrations";
+import { Profiles } from "../src/profiles";
+import type { Actor, Settings } from "../src/settings";
+import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
+import { admin, guildId, namespace, userId, workshop } from "./helpers";
+
+const secret = "test-session-secret-at-least-32-characters";
+const settings = {
+  captainRoleId: "cap",
+  alternateRoleId: "alt",
+  timeZone: "America/Los_Angeles",
+} as Settings;
+const member = (roles: string[], id = "100000000000000050"): Actor => ({
+  id,
+  name: "Member",
+  roles,
+  permissions: "0",
+});
+let sequence = 0;
+
+/** A bare server with Blue (role b) and an archived-free team list, for rank grants. */
+function grants(actor: Actor, { modules = ["team"], sharpener = false } = {}) {
+  return runInDurableObject(
+    namespace().getByName(`apps-${sequence++}`),
+    async (_, state) => {
+      runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
+      const sql = state.storage.sql;
+      const profiles = new Profiles(sql);
+      const blue = profiles.saveTeam({ name: "Blue Team" });
+      const purple = profiles.saveTeam({ name: "Purple Team" });
+      confirm(sql, "team-role", blue, "b", "admin");
+      confirm(sql, "team-role", purple, "p", "admin");
+      profiles.ensure(actor);
+      return appGrants({
+        sql,
+        settings,
+        actor,
+        access: { sharpener, tier: sharpener ? "sharpener" : "member" },
+        modules: new Set(modules),
+        now: 1_900_000_000,
+      } as unknown as AppContext);
+    },
+  );
+}
+
+describe("app grants", () => {
+  it("gives Game Day to a Captain or Alternate with the team module on, listing their teams", async () => {
+    const result = await grants(member(["b", "p", "cap"]));
+    expect(result.apps.map((app) => app.id)).toEqual(["gameday"]);
+    expect(result.apps[0]?.grant.teams?.map((team) => team.name)).toEqual([
+      "Blue Team",
+      "Purple Team",
+    ]);
+    expect(result.apps[0]?.grant.context).toBe("Blue Team · Purple Team");
+    const alternate = await grants(member(["p", "alt"]));
+    expect(alternate.apps[0]?.grant.teams?.map((team) => team.name)).toEqual([
+      "Purple Team",
+    ]);
+  });
+
+  it("gives Game Day to nobody who is only a player, or an administrator without a rank", async () => {
+    expect((await grants(member(["b"]))).apps).toEqual([]);
+    const administrator = {
+      ...member([], "100000000000000051"),
+      permissions: "8",
+    };
+    expect((await grants(administrator)).apps).toEqual([]);
+  });
+
+  it("hides Game Day while the team module is off", async () => {
+    expect((await grants(member(["b", "cap"]), { modules: [] })).apps).toEqual(
+      [],
+    );
+  });
+
+  it("gives Sharpening to a sharpener, labelled Walk-in with no session today", async () => {
+    const result = await grants(member([]), { sharpener: true, modules: [] });
+    expect(result.apps).toEqual([
+      {
+        id: "sharpening",
+        grant: { context: "Walk-in", today: false },
+      },
+    ]);
+    expect(result.dashboard).toBe(true);
+  });
+});
+
+describe("Workshop.apps", () => {
+  it("answers for the live actor, with only Sharpening while teams are off", async () => {
+    await workshop().bootstrap(guildId);
+    const operator = await workshop().apps(admin);
+    expect(operator.apps.map((app) => app.id)).toEqual(["sharpening"]);
+    expect(operator.dashboard).toBe(true);
+    const player = await workshop().apps(member(["cap"]));
+    expect(player).toEqual({ dashboard: false, apps: [] });
+  });
+});
+
+describe("apps over HTTP", () => {
+  async function login(permissions: string) {
+    // Role permission bits are cached for a minute.
+    vi.setSystemTime(Date.now() + 61_000);
+    const { outbound } = await import("./setup");
+    outbound.mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/users/@me/guilds"))
+        return Response.json([{ id: guildId, name: "Harbor", icon: null }]);
+      if (url.endsWith(`/members/${userId}`))
+        return Response.json({ roles: [], user: { username: "Skater" } });
+      if (url.endsWith("/roles"))
+        return Response.json([{ id: guildId, name: "everyone", permissions }]);
+      if (url.endsWith(`/guilds/${guildId}`))
+        return Response.json({ owner_id: "100000000000000099" });
+      throw new Error("Unexpected network request");
+    });
+    const session = await signCookie(
+      {
+        id: userId,
+        name: "Skater",
+        csrf: "apps-csrf",
+        expires: Date.now() + 600000,
+      },
+      secret,
+    );
+    return `sharpen_session=${session}`;
+  }
+
+  it("refuses the list to someone who is not signed in", async () => {
+    const response = await SELF.fetch("https://sharpen.example/api/apps");
+    expect(response.status).toBe(401);
+  });
+
+  it("lists the apps a person holds and sends a single app straight to it", async () => {
+    await workshop().bootstrap(guildId);
+    const cookie = await login("32");
+    const list = await SELF.fetch("https://sharpen.example/api/apps", {
+      headers: { Cookie: cookie },
+    });
+    expect(list.status).toBe(200);
+    const body = (await list.json()) as {
+      apps: { id: string; servers: { guildId: string }[] }[];
+    };
+    expect(body.apps.map((app) => app.id)).toEqual(["sharpening"]);
+    expect(body.apps[0]?.servers[0]?.guildId).toBe(guildId);
+
+    const entry = await SELF.fetch("https://sharpen.example/apps", {
+      headers: { Cookie: cookie },
+      redirect: "manual",
+    });
+    expect(entry.status).toBe(302);
+    expect(entry.headers.get("Location")).toBe(
+      `https://sharpen.example/apps/sharpening?guild=${guildId}`,
+    );
+  });
+
+  it("shows the list when arriving from an app, and when there is no app", async () => {
+    await workshop().bootstrap(guildId);
+    const cookie = await login("32");
+    const fromApp = await SELF.fetch("https://sharpen.example/apps?from=app", {
+      headers: { Cookie: cookie },
+      redirect: "manual",
+    });
+    expect(fromApp.status).not.toBe(302);
+    const none = await login("0");
+    const empty = await SELF.fetch("https://sharpen.example/apps", {
+      headers: { Cookie: none },
+      redirect: "manual",
+    });
+    expect(empty.status).not.toBe(302);
+  });
+});

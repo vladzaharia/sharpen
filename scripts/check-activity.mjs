@@ -119,6 +119,29 @@ async function checkActivityAt(
           },
         });
       assert.equal(request.headers().authorization, "Bearer activity-session");
+      if (url.pathname === "/api/apps")
+        return route.fulfill({
+          json: {
+            apps: [
+              {
+                id: "gameday",
+                name: "Game Day",
+                route: "/apps/gameday",
+                embedded: "frame",
+                servers: [
+                  {
+                    guildId: "100000000000000009",
+                    name: "Harbor Hockey",
+                    icon: null,
+                    context: "Blue Team",
+                    today: false,
+                  },
+                ],
+              },
+            ],
+            dashboard: [],
+          },
+        });
       if (url.pathname === "/api/profile") {
         assert.equal(url.searchParams.get("guild"), "100000000000000009");
         return route.fulfill({
@@ -233,6 +256,11 @@ window.addEventListener('message', (event) => {
     await frame
       .getByRole("heading", { name: "Overview", exact: true })
       .waitFor();
+    if (width <= 850)
+      await frame.getByRole("button", { name: "Menu", exact: true }).click();
+    await frame.getByRole("link", { name: "Apps", exact: true }).waitFor();
+    if (width <= 850)
+      await frame.getByRole("button", { name: "Close menu" }).click();
     assert.equal(
       await frame
         .getByRole("button", { name: "Sign out", exact: true })
@@ -437,6 +465,10 @@ window.addEventListener('message', (event) => {
         .count(),
       0,
     );
+    await frame.getByRole("link", { name: "Apps", exact: true }).click();
+    await frame.getByRole("heading", { name: "Apps", exact: true }).waitFor();
+    await frame.getByRole("link", { name: /Game Day/ }).waitFor();
+    await page.screenshot({ path: `${output}/activity-apps-${name}.png` });
     assert.deepEqual(errors, []);
     console.log(
       `Activity ${name}: real SDK handshake, PKCE, operator confirmation, own-profile editing, warnings, and member access passed`,

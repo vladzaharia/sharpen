@@ -24,6 +24,7 @@ import {
   TEAMS_UNAVAILABLE_NOTICE,
 } from "./copy";
 import { type Access, computeAccess, linkedTeamRoles } from "./core/access";
+import { type AppGrants, appGrants } from "./core/apps";
 import {
   callKind,
   type KindResult,
@@ -3867,6 +3868,23 @@ export class Workshop extends DurableObject<Env> {
   }
   async accessTiers(actor: Actor): Promise<Access> {
     return computeAccess(actor, this.settings());
+  }
+  /** The apps this person may open here and the line the launcher shows for each; from the live actor. */
+  async apps(actor: Actor): Promise<AppGrants> {
+    const settings = this.settings();
+    const modules = this.enabledModules();
+    return this.ctx.storage.transactionSync(() => {
+      // A rank is read from the person's profile, so a Captain who has none yet gets one.
+      if (modules.has("team")) this.profiles.ensure(actor);
+      return appGrants({
+        sql: this.ctx.storage.sql,
+        settings,
+        actor,
+        access: computeAccess(actor, settings),
+        modules,
+        now: Math.floor(Date.now() / 1000),
+      });
+    });
   }
   // What the schedule form needs, and nothing else an operator sees.
   async schedulingView(actor: Actor) {

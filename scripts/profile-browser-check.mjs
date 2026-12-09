@@ -990,6 +990,13 @@ try {
     await screenshot("scanner-code-invalid");
     await typedCode.getByRole("button", { name: "Close", exact: true }).click();
     await page.getByRole("button", { name: "Options", exact: true }).click();
+    assert.equal(
+      await page
+        .getByRole("link", { name: "Apps", exact: true })
+        .getAttribute("href"),
+      "/apps?from=app",
+    );
+    await screenshot("scanner-options-apps");
     await page
       .getByRole("button", { name: "Exit scanner", exact: true })
       .click();
