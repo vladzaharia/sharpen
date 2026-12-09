@@ -21,7 +21,7 @@ export type EquipmentSnapshot = EquipmentSeed & {
 export type EquipmentOperation = {
   id: string;
   guildId: string;
-  kind: "usage" | "replace" | "remaining" | "inventory";
+  kind: "usage" | "unusage" | "replace" | "remaining" | "inventory";
   payload: Record<string, unknown>;
 };
 
@@ -250,7 +250,8 @@ export class EquipmentPool extends DurableObject<Env> {
           .toArray()[0];
         if (!ring) throw new InputError("Unknown hollow.");
         const generation = Number(payload.generation);
-        if (operation.kind === "usage") {
+        if (operation.kind === "usage" || operation.kind === "unusage") {
+          const sign = operation.kind === "usage" ? 1 : -1;
           const uses = Number(payload.uses),
             cycles = Number(payload.cycles);
           if (
@@ -264,17 +265,17 @@ export class EquipmentPool extends DurableObject<Env> {
             throw new InputError("Invalid equipment usage.");
           if (generation === ring.generation)
             this.ctx.storage.sql.exec(
-              "UPDATE rings SET ring_uses=ring_uses+?, cycles_used=cycles_used+? WHERE id=?",
-              uses,
-              cycles,
+              "UPDATE rings SET ring_uses=MAX(0,ring_uses+?), cycles_used=MAX(0,cycles_used+?) WHERE id=?",
+              sign * uses,
+              sign * cycles,
               ring.id,
             );
           else if (
             !this.ctx.storage.sql
               .exec(
-                "UPDATE history SET ring_uses=ring_uses+?, cycles_used=cycles_used+? WHERE hollow_id=? AND generation=? RETURNING hollow_id",
-                uses,
-                cycles,
+                "UPDATE history SET ring_uses=MAX(0,ring_uses+?), cycles_used=MAX(0,cycles_used+?) WHERE hollow_id=? AND generation=? RETURNING hollow_id",
+                sign * uses,
+                sign * cycles,
                 ring.id,
                 generation,
               )
@@ -282,8 +283,8 @@ export class EquipmentPool extends DurableObject<Env> {
           )
             throw new InputError("That ring generation was not found.");
           this.ctx.storage.sql.exec(
-            "UPDATE rings SET uses=uses+? WHERE id=?",
-            uses,
+            "UPDATE rings SET uses=MAX(0,uses+?) WHERE id=?",
+            sign * uses,
             ring.id,
           );
         } else if (generation !== ring.generation)

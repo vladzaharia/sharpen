@@ -339,10 +339,19 @@ export function SharpenForm({
           (entry) =>
             entry.session_id === target.id &&
             !entry.cancelled &&
-            (!entry.completed_at ||
-              (correcting && entry.outcome === "not-sharpened")),
+            (!entry.completed_at || correcting),
         )
       : undefined;
+  const recorded =
+    target.kind === "event"
+      ? profile.reservations.find(
+          (entry) =>
+            entry.session_id === target.id &&
+            !entry.cancelled &&
+            entry.completed_at,
+        )
+      : undefined;
+  const reversing = correcting && booking?.outcome === "sharpened";
   const today = rinkDay.format(Date.now());
   const completedBookings = profile.reservations
     .filter((r) => !r.cancelled && r.completed_at)
@@ -521,7 +530,7 @@ export function SharpenForm({
             catalog={hollows}
             value={preferred}
             onChange={(value) => editHollow(setPreferred, value)}
-            required
+            required={!booking}
             disabled={write.isPending}
           />
           <HollowSelect
@@ -529,7 +538,7 @@ export function SharpenForm({
             catalog={hollows}
             value={current}
             onChange={(value) => editHollow(setCurrent, value)}
-            required
+            required={!booking}
             disabled={write.isPending}
           />
         </div>
@@ -561,7 +570,7 @@ export function SharpenForm({
             {target.kind === "adhoc" && (
               <Button onClick={() => setExtra(true)}>Sharpen again</Button>
             )}
-            {target.kind === "event" && latest.outcome === "not-sharpened" && (
+            {recorded && (
               <Button onClick={() => setCorrecting(true)}>
                 Correct outcome
               </Button>
@@ -626,29 +635,35 @@ export function SharpenForm({
             )}
             {write.error && <Notice tone="error">{write.error.message}</Notice>}
             <div className="scan-submit">
-              <Button
-                variant="primary"
-                type="submit"
-                disabled={
-                  !canComplete || !hollow || !validPasses || write.isPending
-                }
-              >
-                {confirming
-                  ? `Confirm ${passes} passes`
-                  : booking
-                    ? "Complete reservation"
-                    : "Record sharpening"}
-              </Button>
+              {!reversing && (
+                <Button
+                  variant="primary"
+                  type="submit"
+                  disabled={
+                    !canComplete || !hollow || !validPasses || write.isPending
+                  }
+                >
+                  {confirming
+                    ? `Confirm ${passes} passes`
+                    : booking
+                      ? "Complete reservation"
+                      : "Record sharpening"}
+                </Button>
+              )}
               {confirming && (
                 <Button onClick={() => setConfirming(false)}>Back</Button>
               )}
-              {booking && !confirming && !correcting && (
+              {booking && !confirming && (!correcting || reversing) && (
                 <Button
+                  variant={reversing ? "primary" : undefined}
                   disabled={write.isPending}
                   onClick={() => void save(false, true)}
                 >
                   Not sharpened
                 </Button>
+              )}
+              {correcting && (
+                <Button onClick={() => setCorrecting(false)}>Back</Button>
               )}
             </div>
           </>

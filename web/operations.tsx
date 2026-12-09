@@ -209,8 +209,7 @@ function SessionsContent({ data }: { data: Dashboard }) {
     setAction(next);
     setCancelScope("one");
   };
-  const isUpcoming = (session: Session) =>
-    !session.cancelled && workEndsAt(session) > now;
+  const isUpcoming = (session: Session) => workEndsAt(session) > now;
   const upcoming = data.sessions.filter(isUpcoming).reverse();
   const past = data.sessions.filter((session) => !isUpcoming(session));
   const save = async (payload: object, message: string) => {
@@ -241,7 +240,7 @@ function SessionsContent({ data }: { data: Dashboard }) {
               ? "error"
               : session.messageId
                 ? "success"
-                : session.deliveryError
+                : session.deliveryError && !session.deliveryActive
                   ? "error"
                   : session.deliveryAttempts
                     ? "warning"
@@ -254,7 +253,7 @@ function SessionsContent({ data }: { data: Dashboard }) {
               ? "Complete"
               : session.messageId
                 ? "Posted"
-                : session.deliveryError
+                : session.deliveryError && !session.deliveryActive
                   ? "Post failed"
                   : session.deliveryAttempts
                     ? `Retrying · ${session.deliveryAttempts}`
@@ -311,21 +310,19 @@ function SessionsContent({ data }: { data: Dashboard }) {
                     ? "Not sharpened"
                     : "Complete"}
                 </Badge>
-                {booking.outcome === "not-sharpened" && (
-                  <Button
-                    variant="quiet"
-                    onClick={() =>
-                      show({
-                        kind: "complete",
-                        session,
-                        booking,
-                        correct: true,
-                      })
-                    }
-                  >
-                    Correct
-                  </Button>
-                )}
+                <Button
+                  variant="quiet"
+                  onClick={() =>
+                    show({
+                      kind: "complete",
+                      session,
+                      booking,
+                      correct: true,
+                    })
+                  }
+                >
+                  Correct
+                </Button>
               </>
             ) : (
               !session.cancelled && (
@@ -346,7 +343,9 @@ function SessionsContent({ data }: { data: Dashboard }) {
           </div>
         ))}
         {session.deliveryError && !session.messageId && (
-          <Notice tone="error">{session.deliveryError}</Notice>
+          <Notice tone={session.deliveryActive ? "warning" : "error"}>
+            {session.deliveryError}
+          </Notice>
         )}
         <div className="actions">
           {sessionStatus(session, now) === "scheduled" &&
@@ -355,7 +354,7 @@ function SessionsContent({ data }: { data: Dashboard }) {
                 <Button onClick={() => show({ kind: "channel", session })}>
                   Change channel
                 </Button>
-                {session.deliveryError && (
+                {session.deliveryError && !session.deliveryActive && (
                   <Button
                     onClick={() =>
                       void save(
@@ -546,7 +545,9 @@ function Completion({
   error: Error | null;
 }) {
   const [hollow, setHollow] = useState(booking.hollow_id || "");
-  const [pairs, setPairs] = useState(1);
+  const [pairs, setPairs] = useState(
+    correct && booking.outcome === "sharpened" ? 0 : 1,
+  );
   const [cycles, setCycles] = useState(
     booking.hollow_change ? 10 : data.settings.cyclesPerBlade,
   );

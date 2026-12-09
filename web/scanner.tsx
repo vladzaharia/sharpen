@@ -16,7 +16,7 @@ import {
   type ProfileContext,
   type Server,
 } from "./client";
-import { useEventRoster } from "./event-reservations";
+import { serviceOrder, useEventRoster } from "./event-reservations";
 import { PlayerPicker, PlayerWorkSheet } from "./player";
 import type { WorkTarget } from "./sharpening";
 import { Button, Field, formData, Notice, Pending, Sheet } from "./ui";
@@ -241,7 +241,7 @@ export function ScannerExperience({
   const done = roster?.reservations.filter((r) => r.completed_at).length ?? 0;
   const nextUp = roster?.reservations
     .filter((r) => !r.completed_at)
-    .sort((a, b) => a.slot - b.slot)[0];
+    .sort((a, b) => serviceOrder(a) - serviceOrder(b) || a.slot - b.slot)[0];
   const returnSearch = scopedSearch(search, guild);
   const eventLink = run.target.kind === "event" && (
     <Link
@@ -320,12 +320,11 @@ export function ScannerExperience({
               "Starting camera…"
             )}
           </span>
-          {roster && (
+          {run.target.kind === "event" && (
             <span className="scanner-status">
-              {eventName} · {done + roster.walkups.length} /{" "}
-              {roster.reservations.length + roster.walkups.length}
-              {nextUp &&
-                ` · Next ${nextUp.number ? `${nextUp.number} ` : ""}${nextUp.name}`}
+              {roster
+                ? `${eventName} · ${done + roster.walkups.length} / ${roster.reservations.length + roster.walkups.length}${nextUp ? ` · Next ${nextUp.number ? `${nextUp.number} ` : ""}${nextUp.name}` : ""}`
+                : `${eventName} · …`}
             </span>
           )}
           <Button variant="quiet" onClick={() => setView({ kind: "people" })}>

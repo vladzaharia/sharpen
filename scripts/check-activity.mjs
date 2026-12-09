@@ -241,7 +241,7 @@ window.addEventListener('message', (event) => {
     await go("Sessions");
     await frame
       .locator(".session")
-      .filter({ has: frame.getByText("Sunday team game", { exact: true }) })
+      .filter({ has: frame.getByText(game.description, { exact: true }) })
       .locator("summary")
       .click();
     await frame

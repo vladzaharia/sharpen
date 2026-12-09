@@ -271,6 +271,7 @@ try {
           json: {
             ...event,
             status: "scheduled",
+            walkups: [],
             workOpen: true,
             walkups: [],
             reservations: [profileFixture, jordan, sam]
@@ -673,8 +674,8 @@ try {
     const currentBox = await currentField.boundingBox();
     assert.equal(preferredBox.y, currentBox.y);
     assert.ok(currentBox.x >= preferredBox.x + preferredBox.width);
-    assert.equal(await preferredField.getAttribute("aria-required"), "true");
-    assert.equal(await currentField.getAttribute("aria-required"), "true");
+    assert.equal(await preferredField.getAttribute("aria-required"), "false");
+    assert.equal(await currentField.getAttribute("aria-required"), "false");
     if (device === "phone") {
       await page.setViewportSize({ width: 320, height: 568 });
       assert.equal(

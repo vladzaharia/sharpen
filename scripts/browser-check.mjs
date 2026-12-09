@@ -12,6 +12,7 @@ const fixture = JSON.parse(
     "utf8",
   ),
 );
+fixture.panels ??= [];
 fixture.equipment ??= {
   id: "fixture-pool",
   epoch: 0,

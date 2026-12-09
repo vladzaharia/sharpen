@@ -5,6 +5,7 @@ import {
   canViewChannel,
   channelPermissions,
   hasPanelPermissions,
+  hasPostPermissions,
 } from "./channel-permissions";
 import { DiscordError, discordRequest } from "./discord";
 import { escapeMarkdown, withWebOrigin } from "./discord-layout";
@@ -591,6 +592,7 @@ export class Workshop extends DurableObject<Env> {
         this.operator(actor);
         if (
           payload.equipmentEpoch !== undefined &&
+          payload.pairs !== 0 &&
           Number(payload.equipmentEpoch) !==
             (this.ctx.storage.kv.get<number>("equipment-epoch") ?? 0)
         )
@@ -609,7 +611,12 @@ export class Workshop extends DurableObject<Env> {
             );
           if (!config || !booking)
             throw new InputError("Reservation not found.");
-          this.reopenForCorrection(config, booking, payload.correct === true);
+          this.reopenForCorrection(
+            config,
+            booking,
+            payload.correct === true,
+            payload.pairs === 0 ? 0 : 1,
+          );
           if (payload.confirmProfileHollows === true)
             this.confirmScanHollows(actor, id, payload);
           this.complete(
@@ -784,20 +791,78 @@ export class Workshop extends DurableObject<Env> {
     config: SessionConfig,
     booking: {
       slot: number;
+      user_id?: string;
       completed_at?: number | null;
       outcome?: string | null;
     },
     correct: boolean,
+    pairs: number,
   ) {
     if (!booking.completed_at) return;
-    if (!correct || booking.outcome !== "not-sharpened")
+    const wasSharpened = booking.outcome === "sharpened";
+    if (!correct || wasSharpened === pairs > 0)
       throw new InputError("This reservation is already recorded.");
+    const userId = String(booking.user_id);
+    if (wasSharpened) this.reverseUsage(config.id, userId);
+    this.ctx.storage.sql.exec(
+      "DELETE FROM events WHERE kind IN ('completed', 'not-sharpened') AND session_id = ? AND user_id = ?",
+      config.id,
+      userId,
+    );
     this.ctx.storage.sql.exec(
       "UPDATE reservations SET completed_at = NULL, actual_hollow_id = NULL, actual_pairs = NULL, actual_cycles_per_blade = NULL, confirmed_by = NULL, confirmation_note = '', outcome = NULL WHERE session_id = ? AND slot = ?",
       config.id,
       booking.slot,
     );
     this.dirty(config.id);
+  }
+  // A correction takes the recorded ring use back out of the shared pool.
+  private reverseUsage(sessionId: string, userId: string): void {
+    const id = `booking:${sessionId}:${userId}`;
+    const usage = this.ctx.storage.sql
+      .exec<{
+        hollow_id: string;
+        uses: number;
+        cycles: number;
+        generation: number;
+      }>(
+        "DELETE FROM usage_log WHERE id = ? RETURNING hollow_id, uses, cycles, generation",
+        id,
+      )
+      .toArray()[0];
+    if (!usage) return;
+    const current = this.stock().find((h) => h.id === usage.hollow_id);
+    if (current?.generation === usage.generation)
+      this.ctx.storage.sql.exec(
+        "UPDATE hollows SET ring_uses = MAX(0, ring_uses - ?), cycles_used = MAX(0, cycles_used - ?) WHERE id = ?",
+        usage.uses,
+        usage.cycles,
+        usage.hollow_id,
+      );
+    else
+      this.ctx.storage.sql.exec(
+        "UPDATE ring_history SET ring_uses = MAX(0, ring_uses - ?), cycles_used = MAX(0, cycles_used - ?) WHERE hollow_id = ? AND generation = ?",
+        usage.uses,
+        usage.cycles,
+        usage.hollow_id,
+        usage.generation,
+      );
+    this.ctx.storage.sql.exec(
+      "UPDATE hollows SET uses = MAX(0, uses - ?) WHERE id = ?",
+      usage.uses,
+      usage.hollow_id,
+    );
+    this.equipmentJob(
+      "unusage",
+      {
+        hollow: usage.hollow_id,
+        uses: usage.uses,
+        cycles: usage.cycles,
+        generation: usage.generation,
+      },
+      `unusage:${id}:${Date.now()}`,
+    );
+    this.dirtyPanels();
   }
 
   private recordCut(id: string, hollow: string) {
@@ -3162,7 +3227,8 @@ export class Workshop extends DurableObject<Env> {
     const booking = this.bookings(config.id).find((r) => r.slot === slot);
     if (!booking)
       throw new InputError("That reservation is no longer available.");
-    if (booking.completed_at) return;
+    if (booking.completed_at)
+      throw new InputError("This reservation is already recorded.");
     const hollow = actualHollow ?? booking.hollow_id ?? "";
     if (
       !Number.isInteger(reportedPairs) ||
@@ -3318,6 +3384,7 @@ export class Workshop extends DurableObject<Env> {
     const currentRing = this.stock().find((h) => h.id === hollow);
     if (!currentRing) throw new InputError("Unknown hollow.");
     const cycles = uses * cyclesPerBlade * 2;
+    const at = Date.now();
     const inserted = this.ctx.storage.sql
       .exec(
         "INSERT OR IGNORE INTO usage_log (id, hollow_id, uses, actor_id, created_at, cycles, generation) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
@@ -3325,7 +3392,7 @@ export class Workshop extends DurableObject<Env> {
         hollow,
         uses,
         actorId,
-        Date.now(),
+        at,
         cycles,
         currentRing.generation,
       )
@@ -3334,7 +3401,7 @@ export class Workshop extends DurableObject<Env> {
       this.equipmentJob(
         "usage",
         { hollow, uses, cycles, generation: currentRing.generation },
-        `usage:${id}`,
+        `usage:${id}:${at}`,
       );
       this.ctx.storage.sql.exec(
         "UPDATE hollows SET uses = uses + ?, ring_uses = ring_uses + ?, cycles_used = cycles_used + ? WHERE id = ?",
@@ -3565,7 +3632,7 @@ export class Workshop extends DurableObject<Env> {
         return {
           ...config,
           status: sessionStatus(config),
-          messageId: row.message_id,
+          messageId: row.active ? row.message_id : null,
           deliveryAttempts: row.attempts,
           deliveryActive: row.active,
           deliveryError: row.last_error,
@@ -3642,7 +3709,7 @@ export class Workshop extends DurableObject<Env> {
           pin: number;
           last_error: string | null;
         }>(
-          "SELECT id, channel_id, message_id, active, pin, last_error FROM posts WHERE kind = 'panel' ORDER BY publish_at DESC",
+          "SELECT id, channel_id, message_id, active, pin, last_error FROM posts WHERE kind = 'panel' AND (active = 1 OR last_error IS NOT NULL) ORDER BY publish_at DESC",
         )
         .toArray(),
       ringHistory: this.ctx.storage.sql
@@ -3683,10 +3750,20 @@ export class Workshop extends DurableObject<Env> {
       !/^[a-f\d-]{36}$/i.test(payload.requestId)
     )
       throw new InputError("Invalid request ID.");
-    if (payload.action === "panel")
+    const replay =
+      this.ctx.storage.sql
+        .exec("SELECT id FROM mutations WHERE id = ?", payload.requestId)
+        .toArray().length > 0;
+    if (!replay && payload.action === "panel")
       await this.assertPanelPermissions(
         guildId,
         String(payload.channelId || this.settings().announcementChannelId),
+      );
+    if (!replay && payload.action === "post-channel")
+      await this.assertPanelPermissions(
+        guildId,
+        String(payload.channelId),
+        false,
       );
     const result = this.ctx.storage.transactionSync(() => {
       const seen = this.ctx.storage.sql
@@ -3713,6 +3790,17 @@ export class Workshop extends DurableObject<Env> {
       );
       return value;
     });
+    // A repost leaves the old copy behind when the bot could not edit it.
+    const orphan = (
+      result as { orphan?: { channelId: string; messageId: string } }
+    ).orphan;
+    if (orphan)
+      await discordRequest(
+        "DELETE",
+        `/channels/${orphan.channelId}/messages/${orphan.messageId}`,
+        undefined,
+        this.env.DISCORD_BOT_TOKEN,
+      ).catch(() => {});
     try {
       await this.flushEquipment();
     } finally {
@@ -3731,7 +3819,11 @@ export class Workshop extends DurableObject<Env> {
       throw new InputError(String(saved.error));
     return saved;
   }
-  private async assertPanelPermissions(guildId: string, channelId: string) {
+  private async assertPanelPermissions(
+    guildId: string,
+    channelId: string,
+    pin = true,
+  ) {
     if (!isSnowflake(channelId))
       throw new InputError("Choose a Discord channel.");
     const token = this.env.DISCORD_BOT_TOKEN;
@@ -3768,9 +3860,11 @@ export class Workshop extends DurableObject<Env> {
     } catch {
       throw new InputError("Unable to check bot permissions. Try again.");
     }
-    if (!hasPanelPermissions(granted))
+    if (!(pin ? hasPanelPermissions : hasPostPermissions)(granted))
       throw new InputError(
-        "Give the bot Send Messages and Pin Messages permissions in this channel first.",
+        pin
+          ? "Give the bot Send Messages and Pin Messages permissions in this channel first."
+          : "Give the bot View Channel and Send Messages permissions in this channel first.",
       );
   }
   private expandSeries(
@@ -3996,6 +4090,7 @@ export class Workshop extends DurableObject<Env> {
       if (payload.action === "complete")
         if (
           payload.equipmentEpoch !== undefined &&
+          Number(payload.pairs ?? 1) !== 0 &&
           Number(payload.equipmentEpoch) !==
             (this.ctx.storage.kv.get<number>("equipment-epoch") ?? 0)
         )
@@ -4007,7 +4102,12 @@ export class Workshop extends DurableObject<Env> {
           (r) => r.slot === Number(payload.slot),
         );
         if (booking && payload.correct === true)
-          this.reopenForCorrection(config, booking, true);
+          this.reopenForCorrection(
+            config,
+            booking,
+            true,
+            Number(payload.pairs ?? 1) === 0 ? 0 : 1,
+          );
       }
       if (payload.action === "complete")
         this.complete(
@@ -4063,10 +4163,31 @@ export class Workshop extends DurableObject<Env> {
           true,
         );
     } else if (payload.action === "request-resolve") {
-      this.ctx.storage.sql.exec(
-        "DELETE FROM requests WHERE user_id = ? AND hollow_id = ?",
-        String(payload.userId),
-        String(payload.hollow),
+      const outcome =
+        payload.outcome === "dismissed" ? "dismissed" : "resolved";
+      const hollow = String(payload.hollow);
+      if (
+        !isSnowflake(payload.userId) ||
+        !HOLLOW_CATALOG.some((entry) => entry.id === hollow)
+      )
+        throw new InputError("Request not found.");
+      const request = this.ctx.storage.sql
+        .exec<{ created_at: number }>(
+          "DELETE FROM requests WHERE user_id = ? AND hollow_id = ? RETURNING created_at",
+          payload.userId,
+          hollow,
+        )
+        .toArray()[0];
+      if (!request) throw new InputError("Request not found.");
+      this.notify(
+        `request-${outcome}:${hollow}:${payload.userId}:${request.created_at}`,
+        payload.userId,
+        richMessage(
+          outcome === "resolved" ? "Request resolved" : "Request dismissed",
+          [textHollowEmoji(hollow)],
+          undefined,
+          [{ url: hollowImage(hollow), description: hollowLabel(hollow) }],
+        ),
       );
     } else if (
       payload.action === "post-channel" ||
@@ -4077,28 +4198,37 @@ export class Workshop extends DurableObject<Env> {
       const post = this.ctx.storage.sql
         .exec<Post>("SELECT * FROM posts WHERE id = ?", config.id)
         .toArray()[0];
+      const now = Math.floor(Date.now() / 1000);
       if (
         config.cancelled ||
-        config.startsAt <= Math.floor(Date.now() / 1000) ||
+        config.startsAt <= now ||
         (post?.message_id && post.active)
       )
         throw new InputError("This announcement is already posted.");
+      if (payload.action === "post-repost" && post?.active && post.attempts > 0)
+        throw new InputError("This announcement is still retrying.");
       if (payload.action === "post-channel") {
         if (!isSnowflake(payload.channelId))
           throw new InputError("Choose a Discord channel.");
         config.channelId = payload.channelId;
         this.save(config);
       }
-      this.addPost(
-        config.id,
-        "session",
-        config.channelId,
-        Math.floor(Date.now() / 1000),
+      // Keep the scheduled time; only a post that is already due goes out now.
+      const due = Math.max(
+        now,
+        Math.floor(
+          (post?.publish_at ?? (config.publishAt ?? now) * 1000) / 1000,
+        ),
       );
+      const orphan = post?.message_id
+        ? { channelId: post.channel_id, messageId: post.message_id }
+        : undefined;
+      this.addPost(config.id, "session", config.channelId, due);
       this.ctx.storage.sql.exec(
         "UPDATE posts SET attempts = 0, last_error = NULL, message_id = NULL WHERE id = ?",
         config.id,
       );
+      return { saved: true, orphan };
     } else throw new InputError("Unknown action.");
     return { saved: true };
   }
@@ -4370,7 +4500,9 @@ export class Workshop extends DurableObject<Env> {
             : error.status === 403
               ? "Discord denied access to the channel."
               : error.status === 404
-                ? "Discord channel not found."
+                ? post.message_id
+                  ? "Announcement was deleted."
+                  : "Discord channel not found."
                 : "Discord rejected the post.",
           post.id,
         );
