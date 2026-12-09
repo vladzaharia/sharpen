@@ -41,6 +41,23 @@ let teamsOn = false;
 let teamsManager = true;
 const nowSeconds = Math.floor(Date.now() / 1000);
 const leagueBase = {
+  seasons: [
+    {
+      id: "78",
+      name: "Spring 2030",
+      status: "not-started",
+      first: 1898204400,
+      last: 1902272400,
+    },
+    {
+      id: "77",
+      name: "Winter 2030",
+      status: "running",
+      first: 1893618000,
+      last: 1895187600,
+    },
+  ],
+  newSeason: null,
   connection: {
     host: "krakenhockeyleague.com",
     scope: "full",
@@ -187,6 +204,98 @@ const leagueStates = {
   },
 };
 let leagueState = leagueStates.healthy;
+const seasonBase = {
+  id: "78",
+  key: "khl:9941:78",
+  name: "Spring 2030",
+  status: "not-started",
+  startedAt: null,
+  startedAutomatically: false,
+  firstGameAt: 1898204400,
+  lastGameAt: 1902272400,
+  previous: { id: "77", name: "Winter 2030" },
+  autoRollover: false,
+  teams: [
+    {
+      id: "t-blue",
+      name: "Blue Team",
+      previous: "Harbor Blue",
+      current: null,
+      suggestion: "Harbor Blue",
+      missing: false,
+    },
+    {
+      id: "t-purple",
+      name: "Purple Team",
+      previous: "Harbor Purple",
+      current: null,
+      suggestion: null,
+      missing: true,
+    },
+    {
+      id: "t-red",
+      name: "Red Team",
+      previous: "Harbor Red",
+      current: "Harbor Red",
+      suggestion: null,
+      missing: false,
+    },
+  ],
+  schedule: [
+    {
+      teamId: "t-blue",
+      name: "Blue Team",
+      games: 13,
+      first: 1898204400,
+      last: 1902272400,
+      overlaps: 2,
+    },
+    {
+      teamId: "t-red",
+      name: "Red Team",
+      games: 13,
+      first: 1898290800,
+      last: 1902358800,
+      overlaps: 0,
+    },
+  ],
+  start: {
+    games: 26,
+    teams: 2,
+    posts: 26,
+    channels: 2,
+    previousLeft: { name: "Winter 2030", games: 7 },
+  },
+  rules: { options: [{ id: "rs1", name: "League rules 2030" }], value: null },
+  timeZone: "America/Los_Angeles",
+  csrf: "fixture-csrf",
+};
+const seasonStates = {
+  open: seasonBase,
+  running: {
+    ...seasonBase,
+    status: "running",
+    startedAt: 1897000000,
+    autoRollover: null,
+    teams: seasonBase.teams.map((t) => ({
+      ...t,
+      current: t.previous,
+      suggestion: null,
+      missing: false,
+    })),
+  },
+  archived: {
+    ...seasonBase,
+    id: "77",
+    name: "Winter 2030",
+    status: "archived",
+    previous: null,
+    autoRollover: null,
+    teams: [seasonBase.teams[2]],
+    schedule: [seasonBase.schedule[1]],
+  },
+};
+let seasonState = seasonStates.open;
 
 const member = (id, name, number, rank, extra = {}) => ({
   personId: id,
@@ -790,6 +899,8 @@ try {
           : route.fulfill({ status: 400, json: { error: "Teams are off." } });
       if (u.pathname === "/api/team/league")
         return route.fulfill({ json: leagueState });
+      if (u.pathname === "/api/team/season")
+        return route.fulfill({ json: { ...seasonState, guildId } });
       if (u.pathname === "/api/team/games")
         return route.fulfill({
           json: {
@@ -1457,6 +1568,93 @@ try {
       writes.slice(leagueBefore).map((w) => [w.action, w.id, w.decision]),
       [["league-decide", "r1", "apply"]],
     );
+    // A found season: the League page links to its Season page.
+    leagueState = {
+      ...leagueStates.healthy,
+      newSeason: { id: "78", name: "Spring 2030" },
+    };
+    await page.goto(`${origin}/league?guild=${guildId}`);
+    await page.getByText("New season found: Spring 2030.").waitFor();
+    await page.getByRole("region", { name: "Seasons" }).waitFor();
+    await screenshot("league-new-season");
+    await page.getByRole("link", { name: "Set up season" }).click();
+    await page
+      .getByRole("heading", { name: "Spring 2030", exact: true })
+      .waitFor();
+    assert.equal(
+      await page
+        .locator(".nav-link[aria-current=page]")
+        .textContent()
+        .then((t) => t.trim()),
+      "League",
+    );
+    assert.equal(
+      await page
+        .getByRole("checkbox", { name: "Start automatically" })
+        .isChecked(),
+      false,
+    );
+    await page.getByRole("region", { name: "Schedule" }).waitFor();
+    await screenshot("season-not-started");
+    let seasonBefore = writes.length;
+    await page.getByRole("button", { name: "Accept suggestions (1)" }).click();
+    await page.waitForTimeout(150);
+    assert.deepEqual(
+      writes.slice(seasonBefore).map((w) => [w.action, w.season]),
+      [["season-link", "78"]],
+    );
+    await page
+      .getByRole("button", { name: "Start season", exact: true })
+      .click();
+    const startDialog = page.getByRole("dialog", {
+      name: "Start Spring 2030?",
+    });
+    await startDialog.getByText("26 games · 2 teams").waitFor();
+    await startDialog.getByText("26 posts in 2 channels").waitFor();
+    await startDialog.getByText("Winter 2030: 7 games left").waitFor();
+    await screenshot("season-start");
+    seasonBefore = writes.length;
+    await startDialog.getByRole("button", { name: "Start season" }).click();
+    await startDialog.waitFor({ state: "hidden" });
+    assert.deepEqual(
+      writes.slice(seasonBefore).map((w) => [w.action, w.season]),
+      [["season-start", "78"]],
+    );
+    seasonState = { ...seasonStates.open, autoRollover: true };
+    await page.reload();
+    await page
+      .getByRole("button", { name: "Start now", exact: true })
+      .waitFor();
+    seasonBefore = writes.length;
+    await page.getByRole("checkbox", { name: "Start automatically" }).click();
+    await page.waitForTimeout(150);
+    assert.deepEqual(
+      writes.slice(seasonBefore).map((w) => [w.action, w.on]),
+      [["season-auto", false]],
+    );
+    seasonState = seasonStates.running;
+    await page.reload();
+    await page.getByRole("region", { name: "Teams" }).waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: "Start season" }).count(),
+      0,
+    );
+    assert.equal(
+      await page.getByRole("columnheader", { name: "Problem" }).count(),
+      0,
+    );
+    assert.equal(await page.locator("main .badge").count(), 1);
+    await screenshot("season-running");
+    seasonState = seasonStates.archived;
+    await page.goto(`${origin}/league/seasons/77?guild=${guildId}`);
+    await page.getByText("This season is over.").waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: "Start season" }).count(),
+      0,
+    );
+    await screenshot("season-archived");
+    seasonState = seasonStates.open;
+    leagueState = leagueStates.healthy;
     // An operator who is not a manager has Games and no League.
     teamsManager = false;
     await page.goto(`${origin}/games?guild=${guildId}`);
@@ -1633,18 +1831,31 @@ try {
     void messagesPanel;
     await page.goto(`${origin}/settings?guild=${guildId}`);
     await page
-      .getByRole("heading", { name: "Quiet hours", exact: true })
+      .getByRole("heading", { name: "Time and alerts", exact: true })
       .waitFor({ timeout: 5000 });
     await page.getByLabel("Quiet from").fill("23:00");
     await page
       .locator("section.panel", {
-        has: page.getByRole("heading", { name: "Quiet hours" }),
+        has: page.getByRole("heading", { name: "Time and alerts" }),
       })
       .getByRole("button", { name: "Save", exact: true })
       .click();
     await page.waitForFunction(() => true);
     assert.equal(writes.at(-1).action, "quiet-hours");
     assert.equal(writes.at(-1).quietStart, "23:00");
+    await page.getByLabel("Alerts channel").selectOption("100000000000000003");
+    await page
+      .locator("section.panel", {
+        has: page.getByRole("heading", { name: "Time and alerts" }),
+      })
+      .getByRole("button", { name: "Save", exact: true })
+      .click();
+    await page.waitForTimeout(150);
+    assert.equal(
+      writes.findLast((w) => w.action === "alerts-channel")?.channelId,
+      "100000000000000003",
+    );
+    await screenshot("settings-alerts");
     const defaults = page.locator("section.panel", {
       has: page.getByRole("heading", { name: "Message defaults" }),
     });
