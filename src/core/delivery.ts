@@ -128,6 +128,9 @@ function failStep(
   }
   return until;
 }
+/** A module wake at or before now waits this long after the step last ran, so overdue work that a run leaves behind cannot spin the alarm. */
+export const MODULE_TICK_INTERVAL_MS = 60_000;
+const ranKey = (module: string, step: string) => `module-ran:${module}:${step}`;
 const clearStep = (
   storage: DurableObjectStorage,
   module: string,
@@ -151,6 +154,11 @@ export async function runModuleStep(
   } catch (error) {
     failStep(storage, module, step, "module_tick_failed", error);
   }
+  try {
+    storage.kv.put<number>(ranKey(module, step), Date.now());
+  } catch {
+    // Best effort; without it an overdue wake only fires at the usual 100 ms floor.
+  }
 }
 
 /** The earliest end among a module's running step backoffs (not the wake step's own), or 0 when none runs. */
@@ -165,7 +173,7 @@ function earliestStepBackoff(storage: DurableObjectStorage, module: string) {
   return earliest;
 }
 
-/** The instants a module needs the alarm: its own wake() (backed off when it throws) and the end of a failed step's backoff. A wake is never earlier than the end of a step's backoff, and never before now. Never throws. */
+/** The instants a module needs the alarm: its own wake() (backed off when it throws) and the end of a failed step's backoff. A wake is never earlier than the end of a step's backoff, and never before now; one at or before now waits one tick interval after the module's tick last ran. Never throws. */
 export function moduleWake(
   storage: DurableObjectStorage,
   module: Module,
@@ -178,9 +186,16 @@ export function moduleWake(
     const wakes = module.wake({ storage });
     clearStep(storage, module.id, "wake");
     const now = Date.now();
+    const ran = storage.kv.get<number>(ranKey(module.id, "tick"));
+    const settled = Math.max(
+      now,
+      ran === undefined ? 0 : ran + MODULE_TICK_INTERVAL_MS,
+    );
     return [
       ...times,
-      ...wakes.filter(Number.isFinite).map((t) => Math.max(t, floor, now)),
+      ...wakes
+        .filter(Number.isFinite)
+        .map((t) => (t > now ? Math.max(t, floor) : Math.max(floor, settled))),
     ];
   } catch (error) {
     return [

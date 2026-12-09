@@ -12,7 +12,11 @@ import {
   it,
   vi,
 } from "vitest";
-import { postNonce, runModuleStep } from "../src/core/delivery";
+import {
+  MODULE_TICK_INTERVAL_MS,
+  postNonce,
+  runModuleStep,
+} from "../src/core/delivery";
 import type { Core, Module, PostKind } from "../src/core/module";
 import { noMentions } from "../src/protocol";
 import { creation, due, nextId, registeredHandle, workshop } from "./helpers";
@@ -228,6 +232,32 @@ describe("module tick and wake", () => {
     }
     expect(alarms).toBeLessThan(15);
     expect(runs).toBeLessThan(10);
+    expect(runs).toBeGreaterThan(1);
+  });
+
+  it("a step that succeeds but leaves work overdue does not spin the alarm", async () => {
+    discord();
+    let runs = 0;
+    control.tick.mockImplementation((core) =>
+      runModuleStep(core.storage, "team", "tick:offers", async () => {
+        runs++;
+      }),
+    );
+    control.wake.mockImplementation(() => [Date.now() - 1000]);
+    await run();
+    const ranAt = Date.now();
+    const next = await alarmAt();
+    expect(next).toBeGreaterThanOrEqual(ranAt + MODULE_TICK_INTERVAL_MS);
+    const end = ranAt + 3_600_000;
+    let alarms = 1;
+    let at = next;
+    while (at !== null && at < end && alarms < 200) {
+      vi.setSystemTime(Math.max(at, Date.now() + 1));
+      await run();
+      alarms++;
+      at = await alarmAt();
+    }
+    expect(alarms).toBeLessThan(70);
     expect(runs).toBeGreaterThan(1);
   });
 
