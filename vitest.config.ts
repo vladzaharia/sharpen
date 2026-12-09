@@ -1,5 +1,5 @@
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   plugins: [
@@ -24,6 +24,7 @@ export default defineConfig({
     }),
   ],
   test: {
+    exclude: [...configDefaults.exclude, "**/.claude/**"],
     setupFiles: ["./test/setup.ts"],
     deps: {
       optimizer: { ssr: { enabled: true, include: ["@discordjs/builders"] } },

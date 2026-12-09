@@ -12,3 +12,4 @@ coverage/
 !.dev.vars.example
 *.log
 .DS_Store
+.claude/
