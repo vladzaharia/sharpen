@@ -203,4 +203,41 @@ describe("calendar repeats", () => {
       ),
     ).toHaveLength(0);
   });
+  it("applies a changed booking role to the templates of recurring series", async () => {
+    await workshop().mutate(admin, guildId, {
+      action: "schedule",
+      requestId: crypto.randomUUID(),
+      channelId,
+      daysBefore: 3,
+      sessions: [
+        {
+          date: "2030-01-02",
+          time: "18:00",
+          description: "Practice",
+          slots: 4,
+        },
+      ],
+      repeat: {
+        frequency: "weekly",
+        interval: 1,
+        weekdays: [3],
+        end: { kind: "never" },
+      },
+    });
+    const role = nextId();
+    await workshop().mutate(admin, guildId, {
+      action: "settings",
+      requestId: crypto.randomUUID(),
+      settings: { bookingRoleId: role },
+    });
+    const templates = await runInDurableObject(workshop(), (_i, state) =>
+      state.storage.sql
+        .exec<{ role: string }>(
+          "SELECT json_extract(template,'$.base.bookingRoleId') AS role FROM session_series",
+        )
+        .toArray(),
+    );
+    expect(templates).toHaveLength(1);
+    expect(templates[0]?.role).toBe(role);
+  });
 });

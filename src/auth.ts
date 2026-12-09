@@ -177,6 +177,23 @@ export async function activityLogin(
     );
   }
 }
+// Membership is checked first so guilds the user is not in cost one request.
+function guildDetails(guildId: string, env: Env) {
+  return Promise.all([
+    discordRequest<{ id: string; permissions: string }[]>(
+      "GET",
+      `/guilds/${guildId}/roles`,
+      undefined,
+      env.DISCORD_BOT_TOKEN,
+    ),
+    discordRequest<{ owner_id: string; name?: string; icon?: string | null }>(
+      "GET",
+      `/guilds/${guildId}`,
+      undefined,
+      env.DISCORD_BOT_TOKEN,
+    ),
+  ]);
+}
 export async function guildActor(
   session: Pick<LoginSession, "id">,
   guildId: string,
@@ -186,36 +203,24 @@ export async function guildActor(
 > {
   if (!isSnowflake(guildId)) return null;
   try {
-    const [member, roles, guild] = await Promise.all([
-      discordRequest<{
-        roles: string[];
-        nick?: string;
-        user: {
-          username: string;
-          global_name?: string;
-          bot?: boolean;
-          avatar?: string | null;
-        };
-      }>(
-        "GET",
-        `/guilds/${guildId}/members/${session.id}`,
-        undefined,
-        env.DISCORD_BOT_TOKEN,
-      ),
-      discordRequest<{ id: string; permissions: string }[]>(
-        "GET",
-        `/guilds/${guildId}/roles`,
-        undefined,
-        env.DISCORD_BOT_TOKEN,
-      ),
-      discordRequest<{ owner_id: string; name?: string; icon?: string | null }>(
-        "GET",
-        `/guilds/${guildId}`,
-        undefined,
-        env.DISCORD_BOT_TOKEN,
-      ),
-    ]);
-    if (!member || !roles || !guild || member.user.bot) return null;
+    const member = await discordRequest<{
+      roles: string[];
+      nick?: string;
+      user: {
+        username: string;
+        global_name?: string;
+        bot?: boolean;
+        avatar?: string | null;
+      };
+    }>(
+      "GET",
+      `/guilds/${guildId}/members/${session.id}`,
+      undefined,
+      env.DISCORD_BOT_TOKEN,
+    );
+    if (!member || member.user.bot) return null;
+    const [roles, guild] = await guildDetails(guildId, env);
+    if (!roles || !guild) return null;
     const permissions =
       guild.owner_id === session.id
         ? 8n

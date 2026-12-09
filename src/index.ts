@@ -381,12 +381,19 @@ async function route(
       return Response.json(
         privateReply("Choose a text channel in this server."),
       );
-    const channel = await discordRequest<{ guild_id: string; type: number }>(
-      "GET",
-      `/channels/${destination}`,
-      undefined,
-      env.DISCORD_BOT_TOKEN,
-    );
+    let channel: { guild_id: string; type: number } | null;
+    try {
+      channel = await discordRequest<{ guild_id: string; type: number }>(
+        "GET",
+        `/channels/${destination}`,
+        undefined,
+        env.DISCORD_BOT_TOKEN,
+      );
+    } catch {
+      return Response.json(
+        privateReply("Choose a text channel I can see in this server."),
+      );
+    }
     if (
       channel?.guild_id !== interaction.guild_id ||
       ![0, 5].includes(channel.type)

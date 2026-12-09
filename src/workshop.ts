@@ -81,7 +81,7 @@ import {
   parseRepeat,
   type RepeatSchedule,
 } from "./recurrence";
-import { sessionStatus } from "./session-state";
+import { sessionStatus, WORK_GRACE_SECONDS, workOpen } from "./session-state";
 import {
   type Actor,
   DEFAULT_SETTINGS,
@@ -580,7 +580,7 @@ export class Workshop extends DurableObject<Env> {
           this.env.DISCORD_GUILD_ID,
       );
     try {
-      await this.flushEquipment(true);
+      await this.flushEquipment();
     } finally {
       await this.schedule();
     }
@@ -601,9 +601,15 @@ export class Workshop extends DurableObject<Env> {
   async sharpeningSessions(actor: Actor, playerId?: string) {
     this.operator(actor);
     return this.ctx.storage.sql
-      .exec<{ id: string; description: string; startsAt: number }>(
-        `SELECT s.id, json_extract(s.config, '$.description') AS description, json_extract(s.config, '$.startsAt') AS startsAt
-       FROM sessions s WHERE startsAt > ? AND COALESCE(json_extract(s.config, '$.cancelled'), 0) = 0
+      .exec<{
+        id: string;
+        description: string;
+        startsAt: number;
+        endsAt: number;
+      }>(
+        `SELECT s.id, json_extract(s.config, '$.description') AS description, json_extract(s.config, '$.startsAt') AS startsAt,
+       json_extract(s.config, '$.startsAt') + COALESCE(json_extract(s.config, '$.capacity'), 1) * COALESCE(json_extract(s.config, '$.slotMinutes'), 5) * 60 + ${WORK_GRACE_SECONDS} AS endsAt
+       FROM sessions s WHERE endsAt > ? AND COALESCE(json_extract(s.config, '$.cancelled'), 0) = 0
        AND NOT EXISTS (SELECT 1 FROM events e WHERE e.session_id=s.id AND e.user_id=? AND e.kind='completed')
        ORDER BY startsAt`,
         Math.floor(Date.now() / 1000),
@@ -642,6 +648,7 @@ export class Workshop extends DurableObject<Env> {
       slotMinutes: event.slotMinutes ?? 5,
       timeZone: this.settings().timeZone,
       status: sessionStatus(event),
+      workOpen: workOpen(event),
       reservations,
     };
   }
@@ -666,7 +673,7 @@ export class Workshop extends DurableObject<Env> {
       )
         return;
       const event = this.config(eventId);
-      if (!event || sessionStatus(event) !== "scheduled")
+      if (!event || !workOpen(event))
         throw new InputError("Choose an upcoming event.");
       if (this.bookings(eventId).some((booking) => booking.user_id === id))
         throw new InputError(
@@ -793,6 +800,10 @@ export class Workshop extends DurableObject<Env> {
         settings.bookingRoleId || null,
         Math.floor(Date.now() / 1000),
       );
+      this.ctx.storage.sql.exec(
+        "UPDATE session_series SET template=json_set(template,'$.base.bookingRoleId',?)",
+        settings.bookingRoleId || null,
+      );
       this.dirtyPanels();
     }
   }
@@ -895,6 +906,28 @@ export class Workshop extends DurableObject<Env> {
           }
         });
       } catch {
+        if (job.attempts >= 8) {
+          const error = "The ring change could not be applied. Try again.";
+          this.ctx.storage.transactionSync(() => {
+            this.ctx.storage.sql.exec(
+              "DELETE FROM equipment_jobs WHERE id=?",
+              job.id,
+            );
+            if (job.reply_id) {
+              this.ctx.storage.sql.exec(
+                "UPDATE replies SET response=? WHERE id=?",
+                JSON.stringify(richMessage("Ring changed", [error])),
+                job.reply_id,
+              );
+              this.ctx.storage.sql.exec(
+                "UPDATE mutations SET result=? WHERE id=?",
+                JSON.stringify({ saved: false, error }),
+                job.reply_id,
+              );
+            }
+          });
+          continue;
+        }
         this.ctx.storage.sql.exec(
           "UPDATE equipment_jobs SET attempts=attempts+1,next_attempt=? WHERE id=?",
           Date.now() + Math.min(60_000, 1000 * 2 ** Math.min(job.attempts, 6)),
@@ -1223,7 +1256,16 @@ export class Workshop extends DurableObject<Env> {
       avatar: member.user.avatar,
       permissions: member.permissions ?? "0",
     };
-    await this.syncEquipment(interaction.guild_id);
+    try {
+      await this.syncEquipment(interaction.guild_id);
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          event: "equipment_sync_failed",
+          error: error instanceof Error ? error.message : "unknown",
+        }),
+      );
+    }
     let response: object;
     try {
       response = this.ctx.storage.transactionSync(() => {
@@ -3117,7 +3159,7 @@ export class Workshop extends DurableObject<Env> {
       return value;
     });
     try {
-      await this.flushEquipment(true);
+      await this.flushEquipment();
     } finally {
       await this.schedule();
     }
@@ -3445,8 +3487,6 @@ export class Workshop extends DurableObject<Env> {
         this.ctx.storage.kv.delete("equipment-retry");
       } catch {
         this.ctx.storage.kv.put("equipment-retry", Date.now() + 5000);
-        await this.schedule();
-        return;
       }
     }
     this.ctx.storage.sql.exec(
@@ -3633,11 +3673,7 @@ export class Workshop extends DurableObject<Env> {
         }
       }
     } catch (error) {
-      if (
-        post.message_id &&
-        error instanceof DiscordError &&
-        [403, 404].includes(error.status)
-      ) {
+      if (error instanceof DiscordError && [403, 404].includes(error.status)) {
         this.ctx.storage.sql.exec(
           "UPDATE posts SET active = 0 WHERE id = ?",
           post.id,
