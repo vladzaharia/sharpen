@@ -61,7 +61,13 @@ const target = (player: string) => `khl:${LEAGUE}:${player}`;
 const text = (value: unknown) => JSON.stringify(value);
 
 type Sql = SqlStorage;
-function base(sql: Sql) {
+function base(sql: Sql, started = true) {
+  sql.exec(
+    "INSERT OR IGNORE INTO league_seasons (provider, league_ref, season_ref, discovered_at, started_at) VALUES ('khl', ?, ?, 0, ?)",
+    LEAGUE,
+    SEASON,
+    started ? 1 : null,
+  );
   for (const [id, name, role, ref, leagueTeam] of [
     ["blue", "Blue Team", BLUE_ROLE, KRAKEN_BLUE, "Kraken Blue"],
     ["red", "Red Team", RED_ROLE, KRAKEN_RED, "Kraken Red"],
@@ -687,6 +693,21 @@ const customIds = (message: string) =>
   [...message.matchAll(/"custom_id":"([^"]+)"/g)].map((m) => m[1] as string);
 
 describe("Is this you?", () => {
+  it("asks nobody until the team's season has started", async () => {
+    await liveServer();
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql.exec("UPDATE league_seasons SET started_at = NULL"),
+    );
+    await teamsOn();
+    await tick();
+    expect(await notices()).toEqual([]);
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql.exec("UPDATE league_seasons SET started_at = 1"),
+    );
+    await tick();
+    expect((await notices()).length).toBeGreaterThan(0);
+  });
+
   it("asks each member once, with ids that fit the DM grammar, and again never after a restart", async () => {
     await liveServer();
     await teamsOn();

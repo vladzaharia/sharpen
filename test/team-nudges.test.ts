@@ -830,3 +830,62 @@ describe("DM answer buttons", () => {
     expect(stored).toBe("gameday");
   });
 });
+
+describe("a season that has not started", () => {
+  const league = async (startsAt: number) => {
+    const id = await game(startsAt);
+    await inServer((_, sql) => {
+      sql.exec(
+        "INSERT INTO league_seasons (provider, league_ref, season_ref, discovered_at) VALUES ('khl', '1', '7', 0)",
+      );
+      sql.exec(
+        "UPDATE games SET provider = 'khl', league_ref = '1', season_ref = '7', source = 'league' WHERE id = ?",
+        id,
+      );
+    });
+    return id;
+  };
+  const start = () =>
+    inServer((_, sql) =>
+      sql.exec(
+        "UPDATE league_seasons SET started_at = 1 WHERE season_ref = '7'",
+      ),
+    );
+
+  it("queues no nudge or game-day DM until it starts", async () => {
+    await seed();
+    await league(GAME);
+    expect(await plan(AFTER)).toBe(0);
+    expect(await notices()).toEqual([]);
+    await start();
+    expect(await plan(AFTER)).toBeGreaterThan(0);
+  });
+
+  it("sends no manual nudge until it starts", async () => {
+    await seed();
+    const id = await league(GAME);
+    expect(
+      await inServer((core) => queueNudge(core, id, "m", undefined, AFTER)),
+    ).toMatchObject({
+      queued: 0,
+    });
+    await start();
+    expect(
+      (await inServer((core) => queueNudge(core, id, "m", undefined, AFTER)))
+        .queued,
+    ).toBeGreaterThan(0);
+  });
+
+  it("drops a queued notice for a season that is not started", async () => {
+    await seed();
+    const id = await league(GAME);
+    const notice = nudgeNoticeId(id, GAME, pa.discord);
+    expect(
+      await inServer((core) => noticeReady(core, notice, AFTER * 1000)),
+    ).toBe("drop");
+    await start();
+    expect(
+      await inServer((core) => noticeReady(core, notice, AFTER * 1000)),
+    ).toBe("send");
+  });
+});

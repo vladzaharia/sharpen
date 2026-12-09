@@ -9,7 +9,7 @@ import {
   gameDayMessage,
   nudgeMessage,
 } from "./dm-messages";
-import { candidates, quietTimes } from "./posts";
+import { candidates, gameSeasonStarted, quietTimes } from "./posts";
 import { reminderLevel } from "./reminders";
 import { gameSettings } from "./settings";
 import { quietAdjust } from "./timing";
@@ -224,7 +224,12 @@ export function queueNudge(
   now = Math.floor(Date.now() / 1000),
 ): NudgeResult {
   const game = findGame(core.storage.sql, gameId);
-  if (!game || !live(game, now)) return { queued: 0, at: now, quiet: false };
+  if (
+    !game ||
+    !live(game, now) ||
+    !gameSeasonStarted(core.storage.sql, game.id)
+  )
+    return { queued: 0, at: now, quiet: false };
   const time = quietTimes(core);
   const at = time
     ? quietAdjust(
@@ -371,7 +376,8 @@ export function noticeReady(
   const now = Math.floor(nowMs / 1000);
   const game = findGame(sql, gameId);
   const guildId = guildOf(core);
-  if (!game || !guildId || !live(game, now)) return "drop";
+  if (!game || !guildId || !live(game, now) || !gameSeasonStarted(sql, game.id))
+    return "drop";
   // A move retires the notices of the old start time; the planner queues new ones.
   if (startsAt !== undefined && Number(startsAt) !== game.starts_at)
     return "drop";

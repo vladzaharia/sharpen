@@ -29,6 +29,45 @@ type Candidate = {
   planned: number;
 };
 
+/** The one rule behind every notice of a team: a league game's season has been started (a manual game has none). Alias `g` is the game. */
+const SEASON_STARTED = `(g.season_ref IS NULL OR EXISTS (
+  SELECT 1 FROM league_seasons s
+  WHERE s.provider = g.provider AND s.league_ref = g.league_ref AND s.season_ref = g.season_ref AND s.started_at IS NOT NULL))`;
+
+/** Whether a game's season has started: no card, nudge, game-day DM or alert goes out for it before. */
+export function gameSeasonStarted(
+  sql: Pick<SqlStorage, "exec">,
+  gameId: string,
+): boolean {
+  return (
+    sql
+      .exec(
+        `SELECT 1 FROM games g WHERE g.id = ? AND ${SEASON_STARTED}`,
+        gameId,
+      )
+      .toArray().length > 0
+  );
+}
+
+/** Whether a league season has started, by its ids. */
+export function seasonStarted(
+  sql: Pick<SqlStorage, "exec">,
+  provider: string,
+  league: string,
+  season: string,
+): boolean {
+  return (
+    sql
+      .exec(
+        "SELECT 1 FROM league_seasons WHERE provider = ? AND league_ref = ? AND season_ref = ? AND started_at IS NOT NULL",
+        provider,
+        league,
+        season,
+      )
+      .toArray().length > 0
+  );
+}
+
 /**
  * Games that meet design 7.3 apart from the team switch and the channel: the season
  * started or the game is manual, it is scheduled or postponed, not archived, without
@@ -43,9 +82,7 @@ export function candidates(core: Core, now: number): Candidate[] {
        FROM games g JOIN teams t ON t.id = g.team_id
        WHERE g.status IN ('scheduled', 'postponed') AND g.archived_at IS NULL AND g.time_issue IS NULL
          AND g.starts_at > ? AND t.archived_at IS NULL
-         AND (g.season_ref IS NULL OR EXISTS (
-           SELECT 1 FROM league_seasons s
-           WHERE s.provider = g.provider AND s.league_ref = g.league_ref AND s.season_ref = g.season_ref AND s.started_at IS NOT NULL))`,
+         AND ${SEASON_STARTED}`,
       now,
     )
     .toArray();

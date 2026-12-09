@@ -37,7 +37,7 @@ import {
   teamOf,
 } from "./players-card";
 import { personOf, readRanking } from "./positions";
-import { quietTimes } from "./posts";
+import { quietTimes, seasonStarted } from "./posts";
 import { positionsButton, positionsLine, teamProfileSection } from "./profile";
 import { effectiveRank } from "./ranks";
 import { quietAdjust } from "./timing";
@@ -100,7 +100,7 @@ export function matchTick(core: Core) {
   const { storage } = core;
   const guildId = storage.kv.get<string>("guild-id");
   storage.transactionSync(() => {
-    const added = refreshPlayerSuggestions(storage.sql);
+    refreshPlayerSuggestions(storage.sql);
     // A marker of a league player off every current roster is done with.
     const current = new Set(
       currentRoster(storage.sql).map((row) =>
@@ -113,7 +113,23 @@ export function matchTick(core: Core) {
     if (!guildId) return;
     const asked = new Set<string>();
     // The best suggestion first; a name that only resembles theirs, with no role, is not worth a DM.
-    const ranked = added
+    // Open suggestions, not only new ones: one found before its season started is asked once the season has.
+    const ranked = storage.sql
+      .exec<{
+        subject_id: string;
+        target_ref: string;
+        confidence: number;
+        evidence: string;
+      }>(
+        "SELECT subject_id, target_ref, confidence, evidence FROM link_suggestions WHERE kind = 'player-league' AND source != 'claim' AND dismissed_at IS NULL",
+      )
+      .toArray()
+      .map((row) => ({
+        personId: row.subject_id,
+        targetRef: row.target_ref,
+        confidence: row.confidence,
+        evidence: JSON.parse(row.evidence) as string[],
+      }))
       .filter((a) => a.evidence.includes("name") || a.evidence.includes("role"))
       .sort((a, b) => b.confidence - a.confidence);
     for (const { personId, targetRef } of ranked) {
@@ -127,6 +143,18 @@ export function matchTick(core: Core) {
       if (!discordId) continue;
       const marker = askedKey(targetRef, discordId);
       if (storage.kv.get(marker) !== undefined) continue;
+      // The team's season has not started: nothing goes out for it yet.
+      const row = rosterRow(storage.sql, targetRef);
+      if (
+        !row ||
+        !seasonStarted(
+          storage.sql,
+          row.provider,
+          row.league_ref,
+          row.season_ref,
+        )
+      )
+        continue;
       const message = isThisYouMessage(storage.sql, guildId, targetRef);
       if (!message) continue;
       asked.add(personId);
