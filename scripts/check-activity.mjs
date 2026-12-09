@@ -256,10 +256,12 @@ window.addEventListener('message', (event) => {
     const go = async (label) => {
       if (width <= 850)
         await frame.getByRole("button", { name: "Menu", exact: true }).click();
-      await frame
-        .getByRole("link", { name: label, exact: true })
-        .and(frame.locator(label === "Scan" ? ".nav-scan" : "a"))
-        .click();
+      // Page content can repeat a name, as Scan does; menu links sit in the dashboard navigation.
+      const links =
+        label === "Scan"
+          ? frame.getByRole("navigation", { name: "Dashboard", exact: true })
+          : frame;
+      await links.getByRole("link", { name: label, exact: true }).click();
     };
     await frame
       .getByRole("heading", { name: "My Profile", exact: true })
