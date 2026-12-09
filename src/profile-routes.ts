@@ -178,6 +178,9 @@ export async function profileRoute(
     "/api/event-roster",
     "/api/profiles",
     "/api/teams",
+    "/api/team/overview",
+    "/api/team/games",
+    "/api/team/game",
     "/api/profile-action",
     "/api/profile-qr",
     "/api/profile-label",
@@ -232,6 +235,25 @@ export async function profileRoute(
   const operator = await workshop.authorized(auth.actor);
   await workshop.bootstrap(guildId);
   if (request.method === "GET") {
+    // Team games are read by Captains, Alternates and managers, with or without the operator role.
+    if (url.pathname.startsWith("/api/team/")) {
+      const team = url.searchParams.get("team") ?? undefined;
+      const when = url.searchParams.get("when");
+      const season = url.searchParams.get("season");
+      if (url.pathname === "/api/team/overview")
+        return Response.json(await workshop.teamOverview(auth.actor));
+      if (url.pathname === "/api/team/game")
+        return Response.json(
+          await workshop.teamGame(auth.actor, url.searchParams.get("id") ?? ""),
+        );
+      return Response.json(
+        await workshop.teamGames(auth.actor, {
+          team,
+          season: season ?? undefined,
+          when: when === "upcoming" || when === "past" ? when : undefined,
+        }),
+      );
+    }
     if (url.pathname === "/api/label-details" && !operator)
       return jsonError("Operator access required.", 403);
     if (url.pathname === "/api/label-details")

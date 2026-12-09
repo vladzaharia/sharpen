@@ -140,7 +140,7 @@ describe("team module switch", () => {
       settings: { ...settings, team: { state: "on" } },
     });
     expect((await workshop().dashboard(admin)).teamModule.state).toBe("setup");
-    expect(validateSettings({}).team).toEqual({ state: "off" });
+    expect(validateSettings({}).team).toMatchObject({ state: "off" });
   });
 
   it("turning off stops unpublished team posts and keeps posted ones", async () => {

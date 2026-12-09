@@ -140,7 +140,15 @@ import {
 import { sharpeningModule } from "./sharpening/module";
 import { teamBroken } from "./team/discord";
 import { dmGuild, dmRows } from "./team/dm";
+import {
+  type GameFilter,
+  listGames,
+  overview,
+  readGame,
+  type Who,
+} from "./team/games";
 import type { FeedResponse } from "./team/league/provider";
+import { effectiveRank } from "./team/ranks";
 import { DEFAULT_TEAM_SETTINGS, teamTransition } from "./team/settings";
 import {
   acceptSuggestions,
@@ -476,6 +484,49 @@ export class Workshop extends DurableObject<Env> {
       this.modules,
       this.enabledModules().has("team"),
     );
+  }
+  /** Team games are reachable only while the team module is on and healthy. */
+  private teamGamesWho(actor: Actor): Who {
+    if (!this.enabledModules().has("team"))
+      throw new InputError(
+        teamBroken({ storage: this.ctx.storage })
+          ? "Teams are unavailable."
+          : "Teams are off.",
+      );
+    const sql = this.ctx.storage.sql;
+    const settings = this.settings();
+    const person = sql
+      .exec<{ person_id: string }>(
+        "SELECT person_id FROM profiles WHERE discord_id = ?",
+        actor.id,
+      )
+      .toArray()[0]?.person_id;
+    return {
+      access: computeAccess(actor, settings),
+      actorId: actor.id,
+      rank: (teamId) =>
+        person
+          ? effectiveRank(sql, settings, person, teamId, actor.roles)
+          : null,
+    };
+  }
+  async teamOverview(actor: Actor) {
+    return overview(
+      this.ctx.storage.sql,
+      this.teamGamesWho(actor),
+      Math.floor(Date.now() / 1000),
+    );
+  }
+  async teamGames(actor: Actor, filter: GameFilter) {
+    return listGames(
+      this.ctx.storage.sql,
+      this.teamGamesWho(actor),
+      Math.floor(Date.now() / 1000),
+      filter,
+    );
+  }
+  async teamGame(actor: Actor, id: string) {
+    return readGame(this.ctx.storage.sql, this.teamGamesWho(actor), id);
   }
   private teamLinkWrite(actor: Actor, payload: Record<string, unknown>) {
     const sql = this.ctx.storage.sql;
