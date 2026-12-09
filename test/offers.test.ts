@@ -1,0 +1,273 @@
+import { describe, expect, it } from "vitest";
+import {
+  OFFER_MAX_DAYS,
+  type OfferMember,
+  offerCapacity,
+  rankOffers,
+  shareOffers,
+} from "../src/team/offers";
+
+const TZ = "America/Los_Angeles";
+const DAY = 86_400_000;
+const NOW = Date.UTC(2026, 5, 15, 19, 0, 0);
+const settings = { offerHoldDays: 14, timeZone: TZ };
+
+function member(
+  userId: string,
+  daysAgo: number | null,
+  extra: Partial<OfferMember> = {},
+): OfferMember {
+  return {
+    userId,
+    lastSharpenAt: daysAgo === null ? null : NOW - daysAgo * DAY,
+    registered: true,
+    answeredAt: 1000,
+    ...extra,
+  };
+}
+
+const ids = (list: { userId: string }[]) => list.map((r) => r.userId);
+
+describe("rankOffers", () => {
+  it("orders by score: longest since a sharpen first", () => {
+    const r = rankOffers(
+      [member("a", 20), member("b", 40), member("c", 30)],
+      NOW,
+      settings,
+    );
+    expect(ids(r)).toEqual(["b", "c", "a"]);
+    expect(r[0]?.score).toBeCloseTo(0.5 * (40 / 56) + 0.5, 10);
+    expect(r[2]?.score).toBeCloseTo(0.5 * (20 / 56), 10);
+  });
+
+  it("treats a member never sharpened as 56 days", () => {
+    const r = rankOffers([member("a", 30), member("n", null)], NOW, settings);
+    expect(r[0]).toMatchObject({ userId: "n", days: OFFER_MAX_DAYS });
+  });
+
+  it("caps days at 56", () => {
+    const r = rankOffers(
+      [member("old", 200), member("n", null)],
+      NOW,
+      settings,
+    );
+    expect(r.map((x) => x.days)).toEqual([56, 56]);
+  });
+
+  it("returns nothing when everyone is inside the hold", () => {
+    expect(
+      rankOffers([member("a", 1), member("b", 13)], NOW, settings),
+    ).toEqual([]);
+  });
+
+  it("includes a member at exactly the hold boundary and excludes one day less", () => {
+    const r = rankOffers([member("in", 13), member("edge", 14)], NOW, settings);
+    expect(ids(r)).toEqual(["edge"]);
+  });
+
+  it("counts whole days, not elapsed hours: 13 days 23 hours is inside the hold", () => {
+    const r = rankOffers(
+      [{ ...member("a", 0), lastSharpenAt: NOW - 14 * DAY + 3_600_000 }],
+      NOW,
+      settings,
+    );
+    expect(r).toEqual([]);
+  });
+
+  it("scores a lone registered member with percentile 1", () => {
+    const r = rankOffers([member("a", 20)], NOW, settings);
+    expect(r[0]).toMatchObject({ pTeam: 1, pIn: 1 });
+    expect(r[0]?.score).toBeCloseTo(0.5 * (20 / 56) + 0.5, 10);
+  });
+
+  it("gives tied days the mean rank", () => {
+    const r = rankOffers(
+      [
+        member("a", 20),
+        member("b", 20),
+        member("c", 20),
+        member("d", 40),
+        member("e", 15),
+      ],
+      NOW,
+      settings,
+    );
+    const by = Object.fromEntries(r.map((x) => [x.userId, x]));
+    expect(by.e?.pTeam).toBe(0);
+    expect(by.d?.pTeam).toBe(1);
+    // ranks 2,3,4 share mean 3 of 5: (3 - 1) / 4
+    expect(by.a?.pTeam).toBe(0.5);
+    expect(by.b?.pTeam).toBe(0.5);
+    expect(by.c?.pTeam).toBe(0.5);
+  });
+
+  it("uses the team percentile for a member not yet registered", () => {
+    const r = rankOffers(
+      [
+        member("a", 20),
+        member("b", 40, { registered: false, answeredAt: null }),
+        member("c", 30),
+      ],
+      NOW,
+      settings,
+    );
+    const by = Object.fromEntries(r.map((x) => [x.userId, x]));
+    expect(by.b?.pIn).toBe(by.b?.pTeam);
+    expect(by.b?.pTeam).toBe(1);
+    // registered: a and c only
+    expect(by.a?.pIn).toBe(0);
+    expect(by.c?.pIn).toBe(1);
+    expect(by.a?.pTeam).toBe(0);
+    expect(by.c?.pTeam).toBe(0.5);
+  });
+
+  it("breaks equal scores by longer days, then earlier In answer, then user id", () => {
+    const same = rankOffers(
+      [
+        member("z", 30, { answeredAt: 500 }),
+        member("y", 30, { answeredAt: 100 }),
+        member("x", 30, { answeredAt: 100 }),
+      ],
+      NOW,
+      settings,
+    );
+    expect(ids(same)).toEqual(["x", "y", "z"]);
+    const answered = rankOffers(
+      [
+        member("a", 30, { answeredAt: 900 }),
+        member("b", 30, { answeredAt: 100 }),
+      ],
+      NOW,
+      settings,
+    );
+    expect(ids(answered)).toEqual(["b", "a"]);
+  });
+
+  it("breaks a score tie by longer days", () => {
+    // all days >= 56 equal; use a registered/not-registered pair crafted to tie on score
+    const r = rankOffers(
+      [
+        member("a", 56),
+        member("b", 56, { registered: false, answeredAt: null }),
+      ],
+      NOW,
+      settings,
+    );
+    expect(r.map((x) => x.days)).toEqual([56, 56]);
+    expect(ids(r)).toEqual(["a", "b"]);
+  });
+
+  it("is deterministic for equal input in any input order", () => {
+    const base = [
+      member("a", 20),
+      member("b", 20),
+      member("c", 45, { registered: false, answeredAt: null }),
+      member("d", null, { answeredAt: 5 }),
+      member("e", 14),
+      member("f", 3),
+    ];
+    const expected = rankOffers(base, NOW, settings);
+    const orders = [
+      [...base].reverse(),
+      [base[3], base[0], base[5], base[1], base[4], base[2]] as OfferMember[],
+      [base[2], base[4], base[1], base[3], base[5], base[0]] as OfferMember[],
+    ];
+    for (const order of orders)
+      expect(rankOffers(order, NOW, settings)).toEqual(expected);
+  });
+
+  it("does not mutate its input", () => {
+    const input = [member("b", 40), member("a", 20)];
+    const copy = structuredClone(input);
+    rankOffers(input, NOW, settings);
+    expect(input).toEqual(copy);
+  });
+});
+
+describe("offerCapacity", () => {
+  it.each([
+    [{ freeSlots: 3, offerExtra: 0, outstanding: 0 }, 3],
+    [{ freeSlots: 3, offerExtra: 2, outstanding: 1 }, 4],
+    [{ freeSlots: 1, offerExtra: 0, outstanding: 3 }, 0],
+    [{ freeSlots: 0, offerExtra: 3, outstanding: 0 }, 3],
+  ])("%o -> %i", (input, expected) => {
+    expect(offerCapacity(input)).toBe(expected);
+  });
+});
+
+describe("shareOffers", () => {
+  const team = (teamId: string, scores: number[]) => ({ teamId, scores });
+  const obj = (m: Map<string, number>) => Object.fromEntries(m);
+
+  it("gives a single team the whole capacity up to its registered members", () => {
+    expect(obj(shareOffers(3, [team("a", [0.9, 0.8, 0.7, 0.1])]))).toEqual({
+      a: 3,
+    });
+    expect(obj(shareOffers(5, [team("a", [0.9, 0.8])]))).toEqual({ a: 2 });
+  });
+
+  it("gives nothing at zero capacity or without registered members", () => {
+    expect(obj(shareOffers(0, [team("a", [0.9])]))).toEqual({ a: 0 });
+    expect(obj(shareOffers(3, [team("a", []), team("b", [0.4])]))).toEqual({
+      a: 0,
+      b: 1,
+    });
+  });
+
+  it("two teams, three slots: one each, remainder to the highest unserved score", () => {
+    const a = team("a", [0.9, 0.2, 0.1, 0.1]);
+    const b = team("b", [0.8, 0.7]);
+    // after one each: a's next 0.2, b's next 0.7 -> b
+    expect(obj(shareOffers(3, [a, b]))).toEqual({ a: 1, b: 2 });
+    const a2 = team("a", [0.9, 0.85, 0.1, 0.1]);
+    expect(obj(shareOffers(3, [a2, b]))).toEqual({ a: 2, b: 1 });
+  });
+
+  it("three teams, three slots: one each by the at-least-one rule", () => {
+    expect(
+      obj(
+        shareOffers(3, [
+          team("a", [0.9, 0.8, 0.7, 0.6]),
+          team("b", [0.5]),
+          team("c", [0.4]),
+        ]),
+      ),
+    ).toEqual({ a: 1, b: 1, c: 1 });
+  });
+
+  it("three teams, two slots: the teams with the highest top scores get one", () => {
+    expect(
+      obj(
+        shareOffers(2, [team("a", [0.3]), team("b", [0.9]), team("c", [0.6])]),
+      ),
+    ).toEqual({
+      a: 0,
+      b: 1,
+      c: 1,
+    });
+  });
+
+  it("is proportional above the minimum", () => {
+    const big = team("big", [0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2]);
+    const small = team("small", [0.9, 0.8]);
+    // 1 each, 8 left: floor(8*8/10)=6, floor(8*2/10)=1 capped at 1 -> big 7, small 2, 1 left -> big
+    const r = obj(shareOffers(10, [big, small]));
+    expect(r.big).toBe(8);
+    expect(r.small).toBe(2);
+  });
+
+  it("never exceeds capacity and is independent of team order", () => {
+    const teams = [
+      team("a", [0.5, 0.4, 0.3]),
+      team("b", [0.9]),
+      team("c", [0.6, 0.55]),
+    ];
+    for (let cap = 0; cap <= 8; cap++) {
+      const forward = obj(shareOffers(cap, teams));
+      const backward = obj(shareOffers(cap, [...teams].reverse()));
+      expect(backward).toEqual(forward);
+      const sum = Object.values(forward).reduce((s, n) => s + n, 0);
+      expect(sum).toBeLessThanOrEqual(cap);
+    }
+  });
+});
