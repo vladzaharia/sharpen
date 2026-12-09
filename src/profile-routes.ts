@@ -205,6 +205,7 @@ export async function profileRoute(
     "/api/team/discipline",
     "/api/team/league",
     "/api/team/season",
+    "/api/team/players",
     "/api/profile-action",
     "/api/team/rules",
     "/api/team/action",
@@ -301,6 +302,18 @@ export async function profileRoute(
       if (url.pathname === "/api/team/discipline") {
         const view = await workshop.teamDiscipline(auth.actor, team ?? "");
         if (!view) return jsonError("Team not found.", 404);
+        return Response.json({ ...view, csrf: auth.csrf, guildId });
+      }
+      if (url.pathname === "/api/team/players") {
+        const view = await workshop.teamPlayers(auth.actor, {
+          team: url.searchParams.get("team") ?? "",
+          status: url.searchParams.get("status") ?? "",
+        });
+        if (!view)
+          return jsonError(
+            "Only a Captain, an Alternate or a manager can see players.",
+            403,
+          );
         return Response.json({ ...view, csrf: auth.csrf, guildId });
       }
       if (url.pathname === "/api/team/league") {

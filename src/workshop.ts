@@ -169,6 +169,7 @@ import {
   listGames,
   type NewGame,
   overview,
+  readableTeams,
   readGame,
   restoreGame,
   retryGamePost,
@@ -194,6 +195,15 @@ import {
   withdrawMisfitOffers,
 } from "./team/offer-store";
 import { teamPage, writeRank } from "./team/page";
+import {
+  applyPlayerAction,
+  type ClaimOutcome,
+  canSeePlayers,
+  isPlayerAction,
+  type PlayerFilter,
+  playersView,
+} from "./team/players";
+import { queueClaimOutcomes } from "./team/players-discord";
 import { personOf, readRanking, saveRanking } from "./team/positions";
 import { turnOnCounts } from "./team/posts";
 import { effectiveRank } from "./team/ranks";
@@ -777,11 +787,14 @@ export class Workshop extends DurableObject<Env> {
     };
   }
   async teamOverview(actor: Actor) {
-    return overview(
-      this.ctx.storage.sql,
-      this.teamGamesWho(actor),
-      Math.floor(Date.now() / 1000),
-    );
+    const who = this.teamGamesWho(actor);
+    const sql = this.ctx.storage.sql;
+    // Each item derives from the rule its page enforces, so navigation never offers a page that refuses.
+    return {
+      ...overview(sql, who, Math.floor(Date.now() / 1000)),
+      players: canSeePlayers(sql, who),
+      games: readableTeams(sql, who).length > 0,
+    };
   }
   async teamGames(actor: Actor, filter: GameFilter) {
     return listGames(
@@ -814,6 +827,10 @@ export class Workshop extends DurableObject<Env> {
     const who = this.teamGamesWho(actor);
     seedRules(this.ctx.storage);
     return disciplineView(this.ctx.storage.sql, who, teamId);
+  }
+  /** The Players page; null for anyone but managers and C/A (design 11.6). */
+  async teamPlayers(actor: Actor, filter: PlayerFilter) {
+    return playersView(this.ctx.storage.sql, this.teamGamesWho(actor), filter);
   }
   /** One team's members, ranks and history; null for a team that is missing and for anyone but its C/A and managers. */
   async teamPage(actor: Actor, teamId: string) {
@@ -1016,6 +1033,17 @@ export class Workshop extends DurableObject<Env> {
           },
           payload,
         );
+      } else if (isPlayerAction(action)) {
+        seedRules(this.ctx.storage);
+        const { claimOutcomes, ...rest } = applyPlayerAction(
+          { sql, who, now },
+          payload,
+        );
+        queueClaimOutcomes(
+          this.leagueCore(),
+          (claimOutcomes ?? []) as ClaimOutcome[],
+        );
+        extra = rest;
       } else throw new InputError("Unknown action.");
       return { saved: true, ...extra };
     });
