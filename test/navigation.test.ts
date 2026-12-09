@@ -9,10 +9,10 @@ const names = (groups: ReturnType<typeof operatorGroups>) =>
 const on = { on: true, players: true, manager: true };
 
 describe("operator menu groups", () => {
-  it("lists Team management before Sharpening", () => {
+  it("lists Teams before Sharpening", () => {
     expect(names(operatorGroups({ scheduler: false, teams: on }))).toEqual([
       [null, ["Overview"]],
-      ["Team management", ["Games", "Players", "People", "Teams", "League"]],
+      ["Teams", ["Games", "Players", "People", "Teams", "League"]],
       ["Sharpening", ["Scan", "Sessions", "Hollows", "Requests", "Labels"]],
       [null, ["Settings"]],
     ]);
@@ -23,13 +23,10 @@ describe("operator menu groups", () => {
       scheduler: false,
       teams: { on: true, players: false, manager: false },
     });
-    expect(names(groups)[1]).toEqual([
-      "Team management",
-      ["Games", "People", "Teams"],
-    ]);
+    expect(names(groups)[1]).toEqual(["Teams", ["Games", "People", "Teams"]]);
   });
 
-  it("drops the whole Team management group while Teams is off", () => {
+  it("drops the whole Teams group while Teams is off", () => {
     const groups = operatorGroups({
       scheduler: false,
       teams: { on: false, players: false, manager: false },

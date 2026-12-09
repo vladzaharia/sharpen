@@ -111,5 +111,5 @@ export const linkAccountTitle = (account: string, player: string) =>
 export const linkAccountReplaces = (player: string) => `Replaces ${player}.`;
 
 /** The modules, as the menu groups name them. */
-export const TEAM_MANAGEMENT = "Team management";
+export const TEAM_MANAGEMENT = "Teams";
 export const SHARPENING_MODULE = "Sharpening";
