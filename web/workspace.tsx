@@ -143,6 +143,10 @@ export function ExternalLink({
   );
 }
 
+/** The one sign-in screen; it returns the person to `next` after Discord. */
+export const signInUrl = (next: string) =>
+  `/signin?next=${encodeURIComponent(next)}`;
+
 export function SignIn() {
   const { pathname, searchStr } = useLocation();
   return embedded ? (
@@ -211,6 +215,18 @@ function Launch({ loading }: { loading: boolean }) {
   );
 }
 
+function SignInRedirect() {
+  const { pathname, searchStr } = useLocation();
+  useEffect(() => {
+    location.replace(signInUrl(pathname + searchStr));
+  }, [pathname, searchStr]);
+  return (
+    <AccessCard title="Sign in">
+      <Pending />
+    </AccessCard>
+  );
+}
+
 function Problem({
   error,
   retry,
@@ -240,12 +256,7 @@ function Problem({
       </AccessCard>
     );
   }
-  if (status === 401)
-    return (
-      <AccessCard title="Sign in to Sharpen">
-        <SignIn />
-      </AccessCard>
-    );
+  if (status === 401) return <SignInRedirect />;
   const forbidden = status === 403;
   return (
     <AccessCard
@@ -276,9 +287,11 @@ function Problem({
 function NoServers({
   installUrl,
   retry,
+  profile,
 }: {
   installUrl?: string;
   retry: () => void;
+  profile: boolean;
 }) {
   const { pending, signOut } = useSignOut();
   return (
@@ -293,6 +306,11 @@ function NoServers({
         </ExternalLink>
       ) : (
         <Retry onClick={retry} />
+      )}
+      {profile && (
+        <Link className="button button--secondary" to="/profile">
+          My profile
+        </Link>
       )}
     </AccessCard>
   );
@@ -456,9 +474,7 @@ function WorkspaceScope() {
 
   useEffect(() => {
     if (self && !embedded && error instanceof ApiError && error.status === 401)
-      location.replace(
-        `/auth/discord?next=${encodeURIComponent(pathname + searchStr)}`,
-      );
+      location.replace(signInUrl(pathname + searchStr));
   }, [self, error, pathname, searchStr]);
 
   if (error)
@@ -496,6 +512,7 @@ function WorkspaceScope() {
           `${operators.data.installUrl}${install ? `&guild_id=${install}&disable_guild_select=true` : ""}`
         }
         retry={retry}
+        profile={!self}
       />
     );
   // The launcher is every signed-in person's, and a team page is open to its Captain and Alternates; the server decides who may read which team.

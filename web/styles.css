@@ -299,6 +299,17 @@
   .button--primary svg {
     color: var(--accent-ink);
   }
+  /* Discord's own colour and logo: only on the button that starts Discord sign-in. */
+  .button--discord {
+    gap: var(--space-sm);
+    border-color: #5865f2;
+    background: #5865f2;
+    color: #fff;
+  }
+  .button--discord:hover {
+    border-color: #4752c4;
+    background: #4752c4;
+  }
   .button--quiet {
     background: transparent;
     border-color: transparent;
@@ -2609,6 +2620,11 @@
   }
   .access-actions > form > .button {
     inline-size: 100%;
+  }
+  .access-links {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-sm);
   }
   .entry-card .failure .button {
     inline-size: 100%;

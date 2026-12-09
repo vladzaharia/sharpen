@@ -2820,6 +2820,12 @@ try {
         route.fulfill({ body: "Discord authorization" }),
       );
       await page.goto(`${origin}/profile?guild=${guildId}`);
+      await page.waitForURL((url) => url.pathname === "/signin");
+      assert.equal(
+        new URL(page.url()).searchParams.get("next"),
+        `/profile?guild=${guildId}`,
+      );
+      await page.getByRole("link", { name: "Continue with Discord" }).click();
       await page.waitForURL((url) => url.pathname === "/auth/discord");
       assert.equal(
         new URL(page.url()).searchParams.get("next"),
@@ -2829,7 +2835,7 @@ try {
     signedIn = true;
     operator = false;
     for (const entry of [
-      "/",
+      "/dashboard",
       "/settings",
       "/apps/sharpening",
       `/events/${sunday}`,
