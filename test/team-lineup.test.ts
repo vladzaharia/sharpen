@@ -1,12 +1,13 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Core } from "../src/core/module";
+import { textEmoji } from "../src/emojis";
 import {
   answer,
   answerCounts,
   requestReconfirm,
 } from "../src/team/availability";
-import { cardMessage } from "../src/team/card";
+import { cardMessage, lineupLines, rowName } from "../src/team/card";
 import { type DmGame, gameDayMessage } from "../src/team/dm-messages";
 import {
   deleteGame,
@@ -509,7 +510,52 @@ describe("lineup draft", () => {
     expect(body).not.toMatch(/"label":"Publish Lineup"[^}]*"disabled":true/);
     await publish(g);
     expect((await roster(g))?.state).toBe("published");
-    expect(await card(g)).toContain("D pair 1");
+    const published = await card(g);
+    expect(published).toContain("D pair 1");
+    // The open spots go out with the lineup: a row each and a count.
+    expect(published).toContain("Open");
+    expect(published).toMatch(/\d+ open spots/);
+    expect((await roster(g))?.publishedOpen.length).toBeGreaterThan(0);
+  });
+
+  it("renders a lineup published before open spots were kept, with none", async () => {
+    await seed();
+    const g = await game();
+    await players(g, C, W, D);
+    await open(g);
+    await publish(g);
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE rosters SET published_slots = ? WHERE game_id = ?",
+        JSON.stringify(readRoster(sql, g)?.publishedSlots ?? []),
+        g,
+      ),
+    );
+    expect((await roster(g))?.publishedOpen).toEqual([]);
+    const body = await card(g);
+    expect(body).toContain("D pair 1");
+    expect(body).not.toMatch(/open spots?/);
+  });
+
+  it("keeps every lineup row short and the whole lineup small for 4 lines, 3 pairs and 2 goalies", () => {
+    const slots = [
+      ...[1, 2, 3, 4].flatMap((n) => [`L${n}W1`, `L${n}C`, `L${n}W2`]),
+      ...[1, 2, 3].flatMap((n) => [`P${n}L`, `P${n}R`]),
+      "G1",
+      "G2",
+    ].map((slot, at) => ({
+      slot,
+      personId: at % 5 === 4 ? null : `p${at}`,
+      rankUsed: at % 3 === 0 ? 2 : 1,
+    }));
+    const mark = () => `88 ${rowName("A".repeat(40))} ${textEmoji("rank_c")}`;
+    const visible = (row: string) => row.replace(/<a?:\w+:\d+>/g, "E").length;
+    const lines = lineupLines(slots, mark);
+    expect(lines.filter((l) => /Line \d$/.test(l))).toHaveLength(4);
+    expect(lines.filter((l) => /D pair \d$/.test(l))).toHaveLength(3);
+    expect(Math.max(...lines.map(visible))).toBeLessThan(40);
+    expect(lines.join("\n").length).toBeLessThan(2500);
+    expect(lines.length).toBeLessThan(40);
   });
 
   it("puts a second goalie in goal when the team plays two, and on Spare when it plays one", async () => {

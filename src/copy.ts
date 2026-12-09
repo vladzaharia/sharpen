@@ -27,6 +27,13 @@ export const counted = (count: number, noun: string, many = `${noun}s`) =>
   `${count} ${count === 1 ? noun : many}`;
 export const pairs = (count: number) => counted(count, "pair");
 
+/** The offer settings, named once for the web form and the validation errors. */
+export const OFFER_SETTING_LABELS = {
+  offerHoldDays: "No offer for",
+  offerExtra: "Offers beyond free slots",
+  offerSweepHours: "Send offers",
+} as const;
+
 /** The one name for sharpening outside a session. */
 export const WALK_IN = "Walk-in";
 

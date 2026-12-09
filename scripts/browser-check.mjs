@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { chromium } from "playwright";
-import { fixtureMedia, serverIcon } from "./browser-media.mjs";
+import {
+  assertToastClear,
+  fixtureMedia,
+  serverIcon,
+} from "./browser-media.mjs";
 import { checkActivity } from "./check-activity.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
@@ -313,6 +317,7 @@ try {
       .getByRole("status")
       .filter({ hasText: "Settings saved." })
       .waitFor();
+    if (name === "phone") await assertToastClear(page, "phone settings toast");
     assert.equal(writes.at(-1).settings.slotMinutes, 6);
     assert.equal(writes.at(-1).settings.timeZone, "America/Toronto");
     await page

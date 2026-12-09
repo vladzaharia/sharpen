@@ -6,6 +6,7 @@ import jsQR from "jsqr";
 import { chromium } from "playwright";
 import { labelSize, labelSvg } from "../src/labels.ts";
 import {
+  assertToastClear,
   avatarHash,
   fixtureMedia,
   serverIcon,
@@ -1592,6 +1593,8 @@ try {
     await screenshot("game");
     await page.getByRole("button", { name: "Retry", exact: true }).click();
     await page.getByText("Post queued.").waitFor();
+    if (device === "phone") await assertToastClear(page, "phone game toast");
+    await screenshot("game-toast");
     assert.equal(writes.at(-1).action, "post-retry");
     assert.equal(writes.at(-1).key, "game-day");
     await page.getByRole("button", { name: "Edit", exact: true }).click();

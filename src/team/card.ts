@@ -21,6 +21,8 @@ import { buildLineup, type LineupPlayer } from "./lineup";
 import { POSITIONS, type Position, readRanking } from "./positions";
 import { effectiveRank } from "./ranks";
 import {
+  openSlots,
+  type Roster,
   readRoster,
   slotKind,
   slotLine,
@@ -188,6 +190,13 @@ export const rankRoles = (core: Core): RankRoles => {
   };
 };
 
+/** Names in a lineup row are cut here so a row fits a phone. */
+export const NAME_ROW = 20;
+export const rowName = (name: string) =>
+  escapeMarkdown(
+    name.length > NAME_ROW ? `${name.slice(0, NAME_ROW - 1)}…` : name,
+  );
+
 /** A person as the lineup and the answers name them: jersey number, name, and C or A beside a Captain or Alternate. */
 export function markPerson(core: Core, teamId: string) {
   const sql = core.storage.sql;
@@ -198,8 +207,8 @@ export function markPerson(core: Core, teamId: string) {
     const rank = effectiveRank(sql, roles, personId, teamId);
     return [
       person?.number
-        ? `${person.number} ${escapeMarkdown(person.name)}`
-        : escapeMarkdown(person?.name ?? "Player"),
+        ? `${person.number} ${rowName(person.name)}`
+        : rowName(person?.name ?? "Player"),
       rank === "captain"
         ? textEmoji("rank_c")
         : rank === "alternate"
@@ -225,10 +234,7 @@ export function lineupState(
       tone: "short",
     };
   // A lineup that exists says its own truth: a slot nobody fills is an open spot, whatever the answers would build.
-  const openSpots =
-    readRoster(sql, game.id)?.slots.filter(
-      (slot) => slot.position !== "X" && !slot.personId,
-    ).length ?? 0;
+  const openSpots = openSlots(readRoster(sql, game.id)?.slots ?? []).length;
   if (openSpots)
     return {
       text: `${textEmoji("roster_short")} ${counted(openSpots, "open spot")}`,
@@ -275,9 +281,22 @@ export function lineupState(
 
 type Shown = { slot: string; personId: string | null; rankUsed: number | null };
 
+/** A published lineup as the rows `lineupLines` takes: the filled slots, then the ones nobody filled. */
+export const publishedShown = (
+  roster: Pick<Roster, "publishedSlots" | "publishedOpen">,
+): Shown[] => [
+  ...(roster.publishedSlots ?? []),
+  ...roster.publishedOpen.map((slot) => ({
+    slot,
+    personId: null,
+    rankUsed: null,
+  })),
+];
+
 /**
- * A lineup as it stands on the ice: one row per line (wing, center, wing), per pair (left, right), the
- * goalies, then the spares. `choices` marks a player placed below their first choice (the Lineup tab).
+ * A lineup as it stands on the ice, one short row each so a phone does not wrap: a heading per line, pair and
+ * goalie (wing, center, wing; left, right), a player under it, then the spares. `choices` marks a player placed
+ * below their first choice (the Lineup tab).
  */
 export function lineupLines(
   slots: Shown[],
@@ -302,28 +321,30 @@ export function lineupLines(
       choices && position !== "X" && s.rankUsed && s.rankUsed > 1
         ? ` ${textEmoji(positionEmoji(position, true))} ${RANK_WORDS[s.rankUsed - 1]} choice`
         : "";
-    return `${position === "G" ? "" : icon}${mark(s.personId)}${below}`;
+    return `${icon}${mark(s.personId)}${below}`;
   };
-  return [...groups].map(([key, group]) => {
+  return [...groups].flatMap(([key, group]) => {
     const [kind, number] = key.split(":");
     const n = Number(number);
-    const list = group.map(who).join(" · ");
-    switch (kind) {
-      case "line":
-        return `${textEmoji(lineEmoji(n))} Line ${n} · ${list}`;
-      case "pair":
-        return `${textEmoji(pairEmoji(n))} D pair ${n} · ${list}`;
-      case "goal":
-        return n === 1
-          ? `${textEmoji("goalie_start")} Goalie · ${list}`
-          : `${textEmoji("pos_g")} Backup goalie · ${list}`;
-      case "spare":
-        return `${textEmoji("roster_spare")} Spare · ${list}`;
-      case "unplaced":
-        return `${textEmoji("lineup_draft")} Not placed · ${list}`;
-      default:
-        return `${textEmoji("roster_scratch")} Not playing · ${list}`;
-    }
+    const heading = (() => {
+      switch (kind) {
+        case "line":
+          return `${textEmoji(lineEmoji(n))} Line ${n}`;
+        case "pair":
+          return `${textEmoji(pairEmoji(n))} D pair ${n}`;
+        case "goal":
+          return n === 1
+            ? `${textEmoji("goalie_start")} Goalie`
+            : `${textEmoji("pos_g")} Backup goalie`;
+        case "spare":
+          return `${textEmoji("roster_spare")} Spare`;
+        case "unplaced":
+          return `${textEmoji("lineup_draft")} Not placed`;
+        default:
+          return `${textEmoji("roster_scratch")} Not playing`;
+      }
+    })();
+    return [heading, ...group.map(who)];
   });
 }
 
@@ -343,23 +364,14 @@ export function lineupRowFor(
   slot: string | undefined,
 ): string | null {
   if (!slot || !["line", "pair", "goal"].includes(slotKind(slot))) return null;
-  const published = readRoster(core.storage.sql, game.id)?.publishedSlots;
-  if (!published) return null;
-  const mine = published.filter(
+  const roster = readRoster(core.storage.sql, game.id);
+  if (!roster?.publishedSlots) return null;
+  const mine = publishedShown(roster).filter(
     (s) =>
       slotKind(s.slot) === slotKind(slot) &&
       slotLine(s.slot) === slotLine(slot),
   );
-  return (
-    lineupLines(
-      mine.map((s) => ({
-        slot: s.slot,
-        personId: s.personId,
-        rankUsed: s.rankUsed,
-      })),
-      markPerson(core, game.team_id),
-    )[0] ?? null
-  );
+  return lineupLines(mine, markPerson(core, game.team_id)).join("\n") || null;
 }
 
 const answerButton = (
@@ -494,7 +506,12 @@ export function cardMessage(core: Core, game: CardGame, now: number): Message {
     // The Lineup phase (8.5): the lineup as published; staged edits show after Update Lineup.
     lines.push(
       `**${textEmoji("lineup_published")} ${roster.publishes > 1 ? "Lineup changed" : "Lineup"}**`,
-      ...lineupLines(roster.publishedSlots ?? [], mark),
+      ...lineupLines(publishedShown(roster), mark),
+      ...(roster.publishedOpen.length
+        ? [
+            `${textEmoji("roster_short")} ${counted(roster.publishedOpen.length, "open spot")}`,
+          ]
+        : []),
       ...tally(counts.out, silent),
     );
   } else if (!answers.length) lines.push("No answers yet");

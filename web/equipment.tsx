@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Plus } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { CYCLES, cyclesLeft } from "../src/copy";
+import { CYCLES, cyclesLeft, OFFER_SETTING_LABELS } from "../src/copy";
 import { OFFERS_LIVE } from "../src/core/offers";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { type Dashboard, serversQuery } from "./client";
@@ -521,9 +521,21 @@ const numbers = [
 ] as const;
 
 const offerNumbers = [
-  ["offerHoldDays", "No offer for", "days after a sharpen", 7, 28],
-  ["offerExtra", "Offers beyond free slots", "", 0, 3],
-  ["offerSweepHours", "Send offers", "hours before", 6, 72],
+  [
+    "offerHoldDays",
+    OFFER_SETTING_LABELS.offerHoldDays,
+    "days after a sharpen",
+    7,
+    28,
+  ],
+  ["offerExtra", OFFER_SETTING_LABELS.offerExtra, "", 0, 3],
+  [
+    "offerSweepHours",
+    OFFER_SETTING_LABELS.offerSweepHours,
+    "hours before",
+    6,
+    72,
+  ],
 ] as const;
 
 function NumberField({

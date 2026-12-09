@@ -149,6 +149,22 @@ describe("game card planner", () => {
     expect(listed).toBe(planned / 1000);
   });
 
+  it("a postponed previous game does not hold the next card back", async () => {
+    await seed();
+    const lead = await openDays();
+    const opens = utc("2030-01-05T20:00:00Z");
+    await inServer((_, sql) =>
+      sql.exec(
+        "INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at) VALUES ('old', 't1', ?, ?, 'America/Los_Angeles', '2030-01-01', '12:00', 'Wolves', 'manual', 'postponed', 0, 0)",
+        opens + 3600 - 7200,
+        opens + 3600,
+      ),
+    );
+    const id = await game(opens + lead);
+    // Without the rule the card would wait for the postponed game's end an hour later.
+    expect(await listedAt(id)).toBe(opens);
+  });
+
   it("run twice posts once", async () => {
     await seed();
     const id = await game(nowSeconds() + DAY);

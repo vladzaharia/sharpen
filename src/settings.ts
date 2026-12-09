@@ -1,3 +1,4 @@
+import { OFFER_SETTING_LABELS } from "./copy";
 import { InputError } from "./errors";
 import { isSnowflake } from "./protocol";
 import { DEFAULT_TEAM_SETTINGS, validateTeamSettings } from "./team/settings";
@@ -153,9 +154,9 @@ export function validateSettings(
   const stored = previous?.sharpening ?? DEFAULT_SETTINGS.sharpening;
   settings.sharpening = { ...stored };
   for (const [key, name, min, max] of [
-    ["offerHoldDays", "Offer hold", 7, 28],
-    ["offerExtra", "Extra offers", 0, 3],
-    ["offerSweepHours", "Offer before session", 6, 72],
+    ["offerHoldDays", OFFER_SETTING_LABELS.offerHoldDays, 7, 28],
+    ["offerExtra", OFFER_SETTING_LABELS.offerExtra, 0, 3],
+    ["offerSweepHours", OFFER_SETTING_LABELS.offerSweepHours, 6, 72],
   ] as const) {
     const value = given[key] ?? stored[key];
     if (

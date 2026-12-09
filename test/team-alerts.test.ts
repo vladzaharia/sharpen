@@ -14,12 +14,14 @@ import {
   vi,
 } from "vitest";
 import type { Core } from "../src/core/module";
+import { textEmoji } from "../src/emojis";
 import {
   ALERT_KINDS,
   ALERT_POSTS,
   alertManage,
   alertNoticeReady,
   alertRef,
+  alertTitle,
   caThreadNote,
   checkThreadAgain,
   claimAlert,
@@ -450,6 +452,23 @@ describe("detection", () => {
     expect(found?.id.split(":")[1]).toBe(postponed);
     expect(found?.detail).toContain("Postponed");
     expect(found?.detail).not.toContain("Cancelled");
+  });
+});
+
+describe("alert titles", () => {
+  it("only a warning kind gets the warning emoji", () => {
+    const warning = textEmoji("warning");
+    expect(alertTitle("goalie-out", "Goalie out · vs Wolves", false)).toBe(
+      `${warning} Goalie out · vs Wolves`,
+    );
+    expect(alertTitle("goalie-out", "Goalie out · vs Wolves", true)).toBe(
+      "Goalie out · vs Wolves",
+    );
+    expect(alertTitle("cancelled", "Postponed · vs Wolves", false)).toBe(
+      "Postponed · vs Wolves",
+    );
+    const moved = `${textEmoji("game_moved")} Moved · vs Wolves`;
+    expect(alertTitle("moved", moved, false)).toBe(moved);
   });
 });
 

@@ -1094,9 +1094,9 @@
     font-weight: var(--weight-regular);
   }
   @media (max-width: 850px) {
-    /* Below the app bar, so a receipt never hides the server name or Menu. */
+    /* At the bottom of the screen: the app bar and the page's own controls stay clear at the top. */
     .toast-viewport {
-      inset-block-start: calc(max(0.5rem, env(safe-area-inset-top)) + 3.5rem);
+      inset-block: auto max(0.5rem, env(safe-area-inset-bottom));
     }
   }
   @media (min-width: 851px) {
@@ -1491,12 +1491,13 @@
       display: none;
     }
     .page {
-      padding: 1.25rem;
+      /* Room under the last control for a toast, which sits at the bottom of the screen. */
+      padding: 1.25rem 1.25rem 5rem;
     }
   }
   @media (max-width: 600px) {
     .page {
-      padding: 1rem 0.9rem;
+      padding: 1rem 0.9rem 5rem;
     }
     .page-heading > h1 {
       flex: 1 1 100%;

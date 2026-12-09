@@ -393,6 +393,15 @@ describe("buildLineup locked slots", () => {
     expect(result.short).toContain("C");
   });
 
+  it("a locked open slot still counts toward the shape, so the spares fill a second line", () => {
+    // Nine skaters would make one line; the open locked slot makes ten, which is two.
+    const result = run(crowd(3, 3, 3, 1), template2, [
+      { slot: "L1C", personId: null },
+    ]);
+    expect(at(result, "L1C")).toBeNull();
+    expect(result.slots.some((s) => s.slot === "L2C")).toBe(true);
+  });
+
   it("a locked goalie keeps G1", () => {
     const result = run(crowd(4, 5, 3, 1), template2, [
       { slot: "G1", personId: "d1" },

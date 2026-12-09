@@ -22,3 +22,37 @@ export async function fixtureMedia(page) {
     );
   }
 }
+
+/** A toast must not sit on top of a control: no control's visible area lies under it. */
+export async function assertToastClear(page, label) {
+  const covered = await page.evaluate(() => {
+    const toast = document.querySelector(".toast");
+    if (!toast) return ["no toast is showing"];
+    const box = toast.getBoundingClientRect();
+    const controls = document.querySelectorAll(
+      "a[href], button, input, select, textarea, [role=button], [role=combobox], [role=switch], [role=checkbox]",
+    );
+    return [...controls].flatMap((control) => {
+      if (toast.contains(control)) return [];
+      const rect = control.getBoundingClientRect();
+      const left = Math.max(rect.left, box.left);
+      const right = Math.min(rect.right, box.right);
+      const top = Math.max(rect.top, box.top);
+      const bottom = Math.min(rect.bottom, box.bottom);
+      if (right <= left || bottom <= top) return [];
+      const hit = document.elementFromPoint(
+        (left + right) / 2,
+        (top + bottom) / 2,
+      );
+      return hit && toast.contains(hit)
+        ? [
+            control.textContent?.trim() ||
+              control.getAttribute("name") ||
+              control.tagName,
+          ]
+        : [];
+    });
+  });
+  if (covered.length)
+    throw new Error(`${label}: the toast covers ${covered.join(", ")}`);
+}

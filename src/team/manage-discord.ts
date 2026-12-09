@@ -31,6 +31,7 @@ import {
   lineupLines,
   lineupState,
   people,
+  rowName,
   teamLogo,
   teamMemberIds,
 } from "./card";
@@ -126,7 +127,7 @@ function names(sql: Sql, ids: string[]) {
       label: person?.name ?? "Player",
       mark: [
         person?.number ?? "",
-        escapeMarkdown(person?.name ?? "Player"),
+        rowName(person?.name ?? "Player"),
         !account ? "(no Discord)" : "",
         account && accounts.get(id) ? `${textEmoji("dm_blocked")} no DMs` : "",
       ]

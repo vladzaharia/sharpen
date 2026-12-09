@@ -296,6 +296,19 @@ const gameOf = (core: Core, gameId: string | null) =>
         .toArray()[0]
     : undefined;
 
+/** Alerts that warn of a shortfall; their title is the warning. Moved and Cancelled carry their own status emoji, Postponed and the rest have none. */
+const WARNING_KINDS: AlertKind[] = ["goalie-out", "below-min", "cant-post"];
+
+/** The title as shown: a warning kind gets the warning emoji unless it is resolved or already carries one. */
+export const alertTitle = (
+  kind: AlertKind,
+  title: string,
+  resolved: boolean,
+) =>
+  resolved || title.startsWith("<") || !WARNING_KINDS.includes(kind)
+    ? title
+    : `${textEmoji("warning")} ${title}`;
+
 /** The alert as a message: in the Captains thread (`dm` false), or in a direct message, where only links work. */
 function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
   const detail = detailOf(alert);
@@ -317,11 +330,7 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
     lines.push(
       `${claimant ? `Resolved by ${escapeMarkdown(claimant)}` : "Resolved"} · <t:${alert.resolved_at}:R>`,
     );
-  // A title that already carries its status emoji (Moved, Cancelled) gets no second one; a resolved alert has none.
-  const title =
-    resolved || detail.title.startsWith("<")
-      ? detail.title
-      : `${textEmoji("warning")} ${detail.title}`;
+  const title = alertTitle(alert.kind, detail.title, resolved);
   const ref = alertRef(alert.id);
   const buttons: MessageRows[number]["components"] =
     alert.kind === "cant-post" && game && !resolved

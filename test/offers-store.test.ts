@@ -582,7 +582,7 @@ describe("offer settings", () => {
         new Map(),
         previous,
       ),
-    ).toThrow("Extra offers: choose 0–3.");
+    ).toThrow("Offers beyond free slots: choose 0–3.");
     expect(() =>
       validateSettings(
         { ...DEFAULT_SETTINGS, sharpening: { offerSweepHours: 5 } },
@@ -590,7 +590,7 @@ describe("offer settings", () => {
         new Map(),
         previous,
       ),
-    ).toThrow("Offer before session: choose 6–72.");
+    ).toThrow("Send offers: choose 6–72.");
   });
 });
 
@@ -1347,6 +1347,42 @@ describe("offer messages", () => {
     await edits();
     expect(patches).toHaveLength(2);
     expect((await offers()).find((r) => r.user_id === a)?.outcome).toBeNull();
+  });
+
+  it("the team tick edits the private confirmation too", async () => {
+    const s = await setup({ players: 2 });
+    const [a = "", b = ""] = s.players;
+    await workshop().handle(serverPress(a, `tm:game:${s.gameId}:in`));
+    await workshop().handle(serverPress(b, `tm:game:${s.gameId}:in`));
+    const patches: string[] = [];
+    outbound.mockImplementation(async (url, init) => {
+      if (init?.method === "PATCH") {
+        patches.push(String(url));
+        return Response.json({});
+      }
+      return Response.json({
+        components: [
+          {
+            type: 17,
+            components: [
+              {
+                type: 1,
+                components: [
+                  { type: 2, custom_id: `tm:offer:${s.sessionId}:no-thanks` },
+                ],
+              },
+            ],
+          },
+        ],
+      });
+    });
+    await book(s, b);
+    await runInDurableObject(workshop(), (_, state) =>
+      teamModule.tick({ storage: state.storage } as never),
+    );
+    expect(patches.some((url) => url.includes("/messages/@original"))).toBe(
+      true,
+    );
   });
 
   it("a repeated In shows the offer that is still outstanding", async () => {

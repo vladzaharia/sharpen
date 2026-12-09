@@ -38,6 +38,8 @@ export type Roster = {
   publishedBy: string | null;
   publishedAt: number | null;
   publishedSlots: PublishedSlot[] | null;
+  /** The slots on the ice nobody filled when it was published (none for a lineup published before they were kept). */
+  publishedOpen: string[];
   publishes: number;
   updatedBy: string | null;
   updatedAt: number;
@@ -150,6 +152,20 @@ type SlotRow = {
   vacated_by: string | null;
 };
 
+/** The snapshot is one JSON list: filled slots as the players were told them, then the open ones with a null player. */
+type Stored = Omit<PublishedSlot, "personId"> & { personId: string | null };
+const stored = (json: string) => JSON.parse(json) as Stored[];
+const publishedFilled = (json: string) =>
+  stored(json).filter((s): s is PublishedSlot => s.personId !== null);
+const publishedOpen = (json: string) =>
+  stored(json)
+    .filter((s) => s.personId === null)
+    .map((s) => s.slot);
+
+/** Open slots on the ice (lines, pairs, goalies): the spots a lineup still needs filled. */
+export const openSlots = (slots: RosterSlot[]) =>
+  slots.filter((s) => s.position !== "X" && !s.personId).map((s) => s.slot);
+
 export function readRoster(sql: Sql, gameId: string): Roster | null {
   const row = sql
     .exec<RosterRow>("SELECT * FROM rosters WHERE game_id = ?", gameId)
@@ -181,8 +197,11 @@ export function readRoster(sql: Sql, gameId: string): Roster | null {
     publishedBy: row.published_by,
     publishedAt: row.published_at,
     publishedSlots: row.published_slots
-      ? (JSON.parse(row.published_slots) as PublishedSlot[])
+      ? publishedFilled(row.published_slots)
       : null,
+    publishedOpen: row.published_slots
+      ? publishedOpen(row.published_slots)
+      : [],
     publishes: row.publishes,
     updatedBy: row.updated_by,
     updatedAt: row.updated_at,
@@ -775,7 +794,14 @@ export function publishRoster(
        published_slots = ?, publishes = publishes + 1, updated_at = ?, needs_review = ? WHERE game_id = ?`,
     by,
     now,
-    JSON.stringify(snapshot),
+    JSON.stringify([
+      ...snapshot,
+      ...openSlots(roster.slots).map((slot) => ({
+        slot,
+        personId: null,
+        rankUsed: null,
+      })),
+    ]),
     now,
     JSON.stringify(roster.needsReview.filter((note) => note !== TIME_CHANGED)),
     gameId,
@@ -802,8 +828,7 @@ export function publishedSpot(
     .toArray()[0];
   if (!row?.published_slots) return undefined;
   return (
-    (JSON.parse(row.published_slots) as PublishedSlot[]).find(
-      (s) => s.personId === personId,
-    ) ?? null
+    publishedFilled(row.published_slots).find((s) => s.personId === personId) ??
+    null
   );
 }
