@@ -220,13 +220,18 @@ function readHeader(html: string, page: PageResult): Header {
   let away = left;
   let home = right;
   const title = /document\.title\s*=\s*"([^"]*)"/.exec(html)?.[1];
-  const named = title
-    ? /^(.*?)(?: \d+)? vs\. (.*?)(?: \d+)? - /.exec(decodeEntities(title))
-    : null;
-  if (named) {
-    if (named[1] === right.name && named[2] === left.name) {
+  const heading = title ? decodeEntities(title) : null;
+  // A team's own name may end in digits ("Pigeons 2"), so the title is matched against the header's names, each
+  // optionally followed by its score.
+  const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const titled = (first: string, second: string) =>
+    new RegExp(
+      `^${literal(first)}(?: \\d+)? vs\\. ${literal(second)}(?: \\d+)? - `,
+    ).test(heading ?? "");
+  if (heading) {
+    if (titled(right.name, left.name)) {
       // header order and title agree: left is away
-    } else if (named[1] === left.name && named[2] === right.name) {
+    } else if (titled(left.name, right.name)) {
       away = right;
       home = left;
       page.warnings.push(
@@ -245,7 +250,7 @@ function readHeader(html: string, page: PageResult): Header {
   const scoreText = /<h1\b[^>]*>\s*(\d+)\s*-\s*(\d+)\s*<\/h1>/i.exec(middle);
   const awayScore = scoreText ? Number(scoreText[1]) : null;
   const homeScore = scoreText ? Number(scoreText[2]) : null;
-  const swapped = away === left ? false : true;
+  const swapped = away !== left;
   return {
     teams: [team("away", away), team("home", home)],
     seasonRef: left.season ?? right.season,
@@ -438,6 +443,7 @@ export function parseScoresheet(html: string): ScoresheetPage {
   let side: Side = "home";
   let wantName = false;
   const lines: ScoresheetPage["goalies"] = [];
+  const totals: { home?: number; away?: number } = {};
   for (const cells of leafRows(html)) {
     const text = cells.map(htmlText);
     const head = text[0] ?? "";
@@ -568,13 +574,14 @@ export function parseScoresheet(html: string): ScoresheetPage {
       if (total === null) {
         problem(page, `score: ${head} total not read`);
       } else {
-        page.score = {
-          home: head === "HOME" ? total : (page.score?.home ?? 0),
-          away: head === "AWAY" ? total : (page.score?.away ?? 0),
-        };
+        totals[head === "HOME" ? "home" : "away"] = total;
       }
     }
   }
+  if (totals.home !== undefined && totals.away !== undefined)
+    page.score = { home: totals.home, away: totals.away };
+  else if (totals.home !== undefined || totals.away !== undefined)
+    problem(page, "score: only one total row read");
   for (const s of ["home", "away"] as const) {
     const own = lines.filter((l) => l.side === s);
     const same =

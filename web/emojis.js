@@ -37,10 +37,11 @@ function announce(message) {
 }
 const category = (name) => {
   if (/(^|_)hollow_\d/.test(name)) return "hollows";
-  if (/(^|_)number_/.test(name)) return "jerseys";
+  if (/(^|_)number_/.test(name)) return "numbers";
+  if (/^jersey_/.test(name)) return "jerseys";
   if (
     /(^|_)team_/.test(name) ||
-    /^(pos|rank|answer|roll|result|line|pair|link|jersey|pen|susp|elig)_|^(sharpen_)?(game|lineup|roster|stat_|goalie|mvp|rink|locker|league|sync|reminder|quiet|dm|note|positions|rules|appeal|ejected)/.test(
+    /^(pos|rank|answer|roll|result|line|pair|link|pen|susp|elig)_|^(sharpen_)?(game|lineup|roster|stat_|goalie|mvp|rink|locker|league|sync|reminder|quiet|dm|note|positions|rules|appeal|ejected)/.test(
       name,
     )
   )

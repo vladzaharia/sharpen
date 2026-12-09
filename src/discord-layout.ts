@@ -180,7 +180,11 @@ export const ACTION_EMOJI: Record<string, ActionEmoji> = {
   "tm:alert": teamAction(1),
   "tm:rules": teamAction(1),
   "tm:offer": teamAction(1),
-  "tm:dm": teamAction(2),
+  // A DM subject may contain colons, so its action is the last segment.
+  "tm:dm": (rest) => {
+    const emoji = TEAM_ACTION[rest.at(-1) ?? ""];
+    return typeof emoji === "function" ? emoji([]) : emoji;
+  },
   "sharpen:reserve": "reserved",
   "sharpen:new": "calendar",
   "sharpen:view": "calendar",
@@ -258,10 +262,12 @@ export function messageRows(rows: MessageRows): MessageRows {
         const { emoji: _, ...plain } = button;
         // Page buttons reuse their view's id, and paging is plain navigation.
         const icon = paging.test(label) ? undefined : actionEmoji(id);
-        button = icon ? { ...plain, emoji: componentEmoji(icon) } : plain;
+        const emoji = icon && componentEmoji(icon);
+        button = emoji ? { ...plain, emoji } : plain;
       } else if (button.style === 5 && !button.emoji) {
         const icon = linkEmoji(label);
-        if (icon) button = { ...button, emoji: componentEmoji(icon) };
+        const emoji = icon && componentEmoji(icon);
+        if (emoji) button = { ...button, emoji };
       }
       if (button.style === 5 || id === "profile:activity") links.push(button);
       else buttons.push(button);

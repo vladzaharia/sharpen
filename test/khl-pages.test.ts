@@ -146,6 +146,32 @@ describe("summary", () => {
     expect(result.penalties[0]?.bench).toBe(false);
   });
 
+  it("keeps the digits that end a team name", () => {
+    const result = parseSummary(
+      summary
+        .replace(">Orcas</h1>", ">Pigeons 2</h1>")
+        .replace(
+          /document\.title = "[^"]*"/,
+          'document.title = "Pigeons 2 8 vs. Scrooge McPuck 2 - x"',
+        ),
+    );
+    expect(result.warnings).toEqual([]);
+    expect(result.coverage.complete).toBe(true);
+    expect(result.teams.map((t) => [t.side, t.name])).toEqual([
+      ["away", "Scrooge McPuck"],
+      ["home", "Pigeons 2"],
+    ]);
+    const bare = parseSummary(
+      summary
+        .replace(">Orcas</h1>", ">Pigeons 2</h1>")
+        .replace(
+          /document\.title = "[^"]*"/,
+          'document.title = "Scrooge McPuck vs. Pigeons 2 - x"',
+        ),
+    );
+    expect(bare.coverage.complete).toBe(true);
+  });
+
   it("flags a title that names other teams", () => {
     const result = parseSummary(
       summary.replace(
@@ -176,6 +202,17 @@ describe("completed scoresheet", () => {
       arena: "Olympic View Arena",
       score: { home: 8, away: 2 },
     });
+  });
+
+  it("leaves the score absent and the page incomplete when only one total row reads", () => {
+    const away = scoresheet.replace(
+      /(<div align="center">)AWAY(<\/div>)/g,
+      "$1TOTAL$2",
+    );
+    const result = parseScoresheet(away);
+    expect(result.score).toBeUndefined();
+    expect(result.coverage.complete).toBe(false);
+    expect(result.warnings).toContain("score: only one total row read");
   });
 
   it("lists the dressed players, three of them wearing #0 on one team", () => {

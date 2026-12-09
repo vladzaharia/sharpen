@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { actionEmoji, linkEmoji, messageRows } from "../src/discord-layout";
 import {
   answerEmoji,
-  componentEmoji,
   lineEmoji,
   pairEmoji,
   positionEmoji,
@@ -20,16 +19,6 @@ const keys = Object.keys(
 ).map((file) =>
   (/([^/]+)\.png$/.exec(file)?.[1] ?? "").replace(/^sharpen_/, ""),
 );
-const generic = /^(hollow_|number_)/;
-const skate = new Set([
-  "sharpen",
-  "left_skate",
-  "right_skate",
-  "blade",
-  "radius",
-  "radius_ring",
-  "fire_ring",
-]);
 
 async function withIds(emojis: Record<string, unknown>) {
   vi.resetModules();
@@ -51,33 +40,40 @@ describe("team emoji set", () => {
   });
 
   it("falls back for every key without a registered id, never <:name:undefined>", async () => {
-    const { textEmoji, componentEmoji: component } = await withIds({
-      pos_c: { name: "pos_c" },
-    });
+    const { textEmoji, componentEmoji: component } = await withIds({});
     for (const key of keys) {
       const text = textEmoji(key as never);
       expect(text, key).not.toContain("undefined");
       expect(text, key).not.toMatch(/^<a?:/);
-      expect(text.length, key).toBeGreaterThan(0);
-      const emoji = component(key as never);
-      expect("id" in emoji, key).toBe(false);
-      expect(emoji.name, key).not.toBe("undefined");
-      if (!generic.test(key) && !skate.has(key))
-        expect(emoji.name, key).not.toBe("⛸️");
+      expect(component(key as never), key).toBeUndefined();
     }
-    expect(textEmoji("pos_c")).toBe("C");
   });
 
-  it("writes letter glyphs as their letters when unregistered", async () => {
+  it("writes plain words, or nothing, as the fallback: never a pictograph, never shared", async () => {
+    const { textEmoji } = await withIds({});
+    const seen = new Map<string, string>();
+    for (const key of keys) {
+      const text = textEmoji(key as never);
+      expect(text, key).not.toMatch(/\p{Extended_Pictographic}/u);
+      expect(text, key).toMatch(/^[ -~×]*$/);
+      if (!text || /^number_\d$/.test(key)) continue;
+      expect(
+        seen.get(text),
+        `${key} shares "${text}" with ${seen.get(text)}`,
+      ).toBeUndefined();
+      seen.set(text, key);
+    }
+    expect(textEmoji("rank_a")).toBe("A");
+    expect(textEmoji("pair_2")).toBe("");
+    expect(textEmoji("jersey_dark")).toBe("");
+  });
+
+  it("writes words as their words when unregistered", async () => {
     const { textEmoji } = await withIds({});
     const expected = {
-      pos_c: "C",
-      pos_s: "S",
       result_win: "W",
-      line_1: "L1",
-      line_4: "L4",
-      pair_1: "D1",
       rank_c: "C",
+      rank_a: "A",
       pen_minor: "Min",
       pen_double: "2×Min",
       pen_major: "Maj",
@@ -86,11 +82,16 @@ describe("team emoji set", () => {
       pen_match: "Match",
       pen_bench: "Bench",
       pen_shot: "PS",
+      pos_c: "",
+      line_1: "",
+      pair_1: "",
     } as const;
     for (const [key, text] of Object.entries(expected))
       expect(textEmoji(key as never), key).toBe(text);
-    expect(textEmoji("number_07")).toBe("7");
-    expect(textEmoji("number_00")).toBe("00");
+    expect(textEmoji("number_07")).toBe("#7");
+    expect(textEmoji("number_17")).toBe("#17");
+    expect(textEmoji("number_00")).toBe("#00");
+    expect(textEmoji("number_5")).toBe("5");
   });
 
   it("uses the registered emoji when it has an id", async () => {
@@ -179,6 +180,11 @@ describe("team action emoji", () => {
         );
       }
   });
+  it("reads the action of a DM id from its last segment", () => {
+    expect(actionEmoji("tm:dm:100:a:b:claim")).toBe("link_linked");
+    expect(actionEmoji("tm:dm:100:g1:in")).toBe("answer_in");
+    expect(actionEmoji("tm:dm:100:in:b:settings")).toBeUndefined();
+  });
   it("carries none for the actions listed without one", () => {
     for (const action of [
       "keep-off",
@@ -212,9 +218,7 @@ describe("team action emoji", () => {
     ]);
     const [a, b] = rows[0]?.components ?? [];
     expect(a && "emoji" in a).toBe(false);
-    expect(b && "emoji" in b ? b.emoji?.name : undefined).toBe(
-      componentEmoji("answer_in").name,
-    );
+    expect(b && "emoji" in b).toBe(false);
   });
   it("maps link buttons by their destination, others carry none", () => {
     expect(linkEmoji("League Profile")).toBe("league");
@@ -242,9 +246,7 @@ describe("team action emoji", () => {
       },
     ]);
     const [profile, open] = rows[0]?.components ?? [];
-    expect(
-      profile && "emoji" in profile ? profile.emoji?.name : undefined,
-    ).toBe(componentEmoji("league").name);
+    expect(profile && "emoji" in profile).toBe(false);
     expect(open && "emoji" in open).toBe(false);
   });
 });
