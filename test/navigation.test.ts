@@ -45,6 +45,35 @@ describe("operator menu groups", () => {
     ]);
   });
 
+  it("drops Sharpening and keeps Teams under Team management while Sharpening is off", () => {
+    const groups = operatorGroups({
+      scheduler: false,
+      sharpening: false,
+      teams: on,
+    });
+    expect(names(groups)).toEqual([
+      [null, ["Overview"]],
+      ["Team management", ["Games", "Players", "People", "Teams", "League"]],
+      [null, ["Settings"]],
+    ]);
+    expect(
+      groups.flatMap((group) => group.items).find((i) => i.label === "Teams")
+        ?.to,
+    ).toBe("/teams");
+  });
+
+  it("keeps Overview and Settings with both modules off", () => {
+    const groups = operatorGroups({
+      scheduler: false,
+      sharpening: false,
+      teams: { on: false, players: false, manager: false },
+    });
+    expect(names(groups)).toEqual([
+      [null, ["Overview"]],
+      [null, ["Settings"]],
+    ]);
+  });
+
   it("gives an organizer Sessions alone", () => {
     expect(names(operatorGroups({ scheduler: true, teams: on }))).toEqual([
       [null, ["Sessions"]],

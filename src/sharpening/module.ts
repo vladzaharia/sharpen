@@ -22,7 +22,7 @@ export const sharpeningOn = (core: Pick<Core, "storage">) =>
   moduleOn(modulesOf(core.storage), "sharpening");
 
 /** `request:<hollow>:<user>:<created>`: the hollow of a "Hollow available" notice. */
-const REQUEST_NOTICE = /^request:(.+):[^:]+:\d+$/;
+const REQUEST_NOTICE = /^request:(.+):([^:]+):(\d+)$/;
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 
@@ -100,6 +100,17 @@ export function sharpeningModule(host: SharpeningHost): Module {
       return host.stock().some((h) => h.id === hollow && bookable(h))
         ? "send"
         : "drop";
+    },
+    // The request is answered only once its notice is sent or given up; a dropped notice leaves it waiting.
+    noticeDone: (core, noticeId) => {
+      const [, hollow, user, created] = REQUEST_NOTICE.exec(noticeId) ?? [];
+      if (hollow)
+        core.storage.sql.exec(
+          "DELETE FROM requests WHERE user_id = ? AND hollow_id = ? AND created_at = ?",
+          user,
+          hollow,
+          Number(created),
+        );
     },
   };
 }

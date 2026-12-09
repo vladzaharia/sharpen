@@ -17,6 +17,7 @@ import {
   counted,
   cyclesLeft,
   MODULE_OFF_EFFECT,
+  MODULE_ON_EFFECT,
   PASSES_PER_BLADE,
   pairs,
   passesPerBlade,
@@ -183,28 +184,33 @@ const settingsButton = (
   custom_id: string,
   style: 2 | 4 = 2,
 ) => ({ type: 2 as const, style, label, custom_id });
-/** Settings > Modules: each module, on or off, with its switch for a manager. */
+/**
+ * Settings > Modules: each module with what its switch changes for people, and the switch
+ * for someone who may switch modules (Administrator or Manage Server). Only "Off" is marked.
+ */
 export function modulesMessage(
   modules: readonly ModuleLine[],
-  manager: boolean,
+  canSwitch: boolean,
 ): Message {
   return richMessage(
     "Modules",
-    modules.map((module) => `${module.name} · ${module.on ? "On" : "Off"}`),
+    modules.map(
+      (module) =>
+        `${module.name}${module.on ? "" : " · Off"}\n-# ${
+          module.on ? MODULE_OFF_EFFECT[module.id] : MODULE_ON_EFFECT[module.id]
+        }`,
+    ),
     [
       {
         type: 1,
-        components: [
-          ...(manager
-            ? modules.map((module) =>
-                settingsButton(
-                  `Turn ${module.on ? "Off" : "On"} ${module.name}`,
-                  `sharpen:settings:module:${module.id}:${module.on ? "off" : "on"}`,
-                ),
-              )
-            : []),
-          settingsButton("Open Dashboard", "sharpen:activity"),
-        ],
+        components: canSwitch
+          ? modules.map((module) =>
+              settingsButton(
+                `Turn ${module.on ? "off" : "on"} ${module.name}`,
+                `sharpen:settings:module:${module.id}:${module.on ? "off" : "on"}`,
+              ),
+            )
+          : [settingsButton("My profile", "profile:view")],
       },
     ],
   );
@@ -219,7 +225,7 @@ export function moduleOffMessage(module: ModuleLine): Message {
         type: 1,
         components: [
           settingsButton(
-            "Turn Off",
+            "Turn off",
             `sharpen:settings:module:${module.id}:off-confirm`,
             4,
           ),

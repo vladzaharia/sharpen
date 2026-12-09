@@ -706,8 +706,10 @@ function DashboardShell({
   const leadTeams = (teamsOn.data?.teams ?? []).filter(
     (team) => team.rank === "captain" || team.rank === "alternate",
   );
+  const dashboard = useQuery({ ...dashboardQuery(guild), enabled: operator });
   const navigation = operatorGroups({
     scheduler: !!server?.scheduler,
+    sharpening: moduleOn(dashboard.data, "sharpening"),
     teams: {
       // The one place the menu reads whether Teams is on: the server refuses the overview while it is off.
       on: !teamsOn.isError,

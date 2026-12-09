@@ -248,10 +248,13 @@ function ManagerRoles({
 
 export function AccessPanel({
   data,
+  sharpening,
   locked,
   error,
 }: {
   data: Dashboard;
+  /** The Sharpener and Organizer roles show only while Sharpening is on. */
+  sharpening: boolean;
   locked: boolean;
   error?: { message: string; field?: string };
 }) {
@@ -275,7 +278,7 @@ export function AccessPanel({
   return (
     <Panel title="Access">
       <div className="form-grid form-grid--roles">
-        {ROLES.map(([key, label, empty]) => (
+        {(sharpening ? ROLES : []).map(([key, label, empty]) => (
           <RoleSelect
             key={key}
             name={key}

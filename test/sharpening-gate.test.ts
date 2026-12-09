@@ -13,9 +13,11 @@ import {
 } from "../src/copy";
 import { enqueueNotice } from "../src/core/delivery";
 import {
-  CORE_ACTIONS,
-  MODULE_REGISTRY,
+  ENTRY_POINTS,
+  enabledModules,
   moduleOn,
+  modulesOf,
+  type Owner,
   refusingModule,
 } from "../src/core/module-registry";
 import { COMPONENTS_V2 } from "../src/discord-layout";
@@ -58,8 +60,26 @@ const setModule = (module: string, on: boolean, actor = admin) =>
   );
 const modules = () =>
   runInDurableObject(workshop(), (_, state) => ({
-    modules: state.storage.kv.get<Record<string, { on: boolean }>>("modules"),
+    enabledModules: enabledModules(modulesOf(state.storage)),
   }));
+/** The module switches the audit recorded, oldest first. */
+const audit = () =>
+  runInDurableObject(workshop(), (_, state) =>
+    state.storage.sql
+      .exec<{
+        subject: string;
+        before: string;
+        after: string;
+        actor_id: string;
+      }>(
+        "SELECT subject, before, after, actor_id FROM team_audit WHERE subject LIKE 'module:%' ORDER BY rowid",
+      )
+      .toArray(),
+  );
+const owned = (kind: keyof typeof ENTRY_POINTS, owner: Owner) =>
+  Object.entries(ENTRY_POINTS[kind])
+    .filter(([, by]) => by === owner)
+    .map(([key]) => key);
 type Call = { method: string; url: string; body: Record<string, unknown> };
 const calls: Call[] = [];
 function discord() {
@@ -160,23 +180,20 @@ const seriesState = () =>
 
 describe("the Sharpening registry", () => {
   it("names every refused action exactly, and core actions never refuse", () => {
-    const off = { modules: { sharpening: { on: false, at: 0, by: "t" } } };
-    for (const action of MODULE_REGISTRY.sharpening.actions)
-      expect(refusingModule(off, action)).toBe("sharpening");
-    for (const action of CORE_ACTIONS)
-      expect(
-        refusingModule(
-          {
-            modules: {
-              sharpening: { on: false, at: 0, by: "t" },
-              team: { on: false, at: 0, by: "t" },
-            },
-          },
-          action,
-        ),
-      ).toBeUndefined();
+    const off = { enabledModules: ["team"] as const };
+    const bothOff = { enabledModules: [] };
+    for (const kind of ["interactions", "writes", "calls", "posts"] as const) {
+      for (const key of owned(kind, "sharpening"))
+        expect(refusingModule(off, key, kind)).toBe("sharpening");
+      for (const key of owned(kind, "core"))
+        expect(refusingModule(bothOff, key, kind)).toBeUndefined();
+    }
     expect(refusingModule(off, "tm:game")).toBeUndefined();
-    expect(refusingModule({}, "sharpen:reserve")).toBeUndefined();
+    expect(refusingModule(null, "sharpen:reserve")).toBeUndefined();
+    // Offers need both modules; anything undeclared is refused while either is off.
+    expect(refusingModule(off, "tm:offer")).toBe("sharpening");
+    expect(refusingModule(off, "sharpen:undeclared")).toBe("sharpening");
+    expect(refusingModule(off, "undeclared", "writes")).toBe("sharpening");
   });
 });
 
@@ -299,7 +316,7 @@ describe("Sharpening off", () => {
 
   it("refuses every Sharpening action with its controls", async () => {
     expect(await setModule("sharpening", false)).toBe("");
-    for (const action of MODULE_REGISTRY.sharpening.actions) {
+    for (const action of owned("interactions", "sharpening")) {
       for (const manager of [true, false]) {
         const response = action.startsWith("/")
           ? await workshop().handle(command(action.slice(1), manager))
@@ -319,16 +336,19 @@ describe("Sharpening off", () => {
         interaction({ type: 4, data: { name: "hollows" } }),
       ),
     ).toEqual({ type: 8, data: { choices: [] } });
-    // The web writes are refused too.
-    for (const action of MODULE_REGISTRY.sharpening.writes)
-      expect(
-        await failure((instance) =>
-          instance.mutate(admin, guildId, {
-            requestId: crypto.randomUUID(),
-            action,
-          }),
-        ),
-      ).toBe(SHARPENING_OFF);
+    // The web writes are refused too, profile and label writes included, for an administrator.
+    for (const action of owned("writes", "sharpening")) {
+      if (action === "equipment-pool") continue; // connectEquipment, below
+      const payload = { requestId: crypto.randomUUID(), action };
+      if (/^(profile|label)-/.test(action))
+        expect(await workshop().submitProfile(admin, payload)).toEqual({
+          error: SHARPENING_OFF,
+        });
+      else
+        expect(
+          await failure((instance) => instance.mutate(admin, guildId, payload)),
+        ).toBe(SHARPENING_OFF);
+    }
   });
 
   it("keeps every always-answerable action working while both modules are off", async () => {
@@ -370,7 +390,8 @@ describe("Sharpening off", () => {
     const modulesCard = await workshop().handle(
       press("sharpen:settings:modules"),
     );
-    expect(text(modulesCard)).toContain("Sharpening · On");
+    expect(text(modulesCard)).toContain("Sharpening\\n-# ");
+    expect(text(modulesCard)).not.toContain("Sharpening · Off");
     expect(buttons(modulesCard)).toContain(
       "sharpen:settings:module:sharpening:off",
     );
@@ -392,15 +413,23 @@ describe("Sharpening off", () => {
           press("sharpen:settings:module:sharpening:off-confirm", false),
         ),
       ),
-    ).toContain("Only a manager can change this");
+    ).toContain("Only a server administrator can change this");
     expect(moduleOn(await modules(), "sharpening")).toBe(true);
     const id = nextId();
     const off = await workshop().handle(
       press("sharpen:settings:module:sharpening:off-confirm", true, id),
     );
     expect(text(off)).toContain("Sharpening · Off");
-    const stored = (await modules()).modules?.sharpening;
-    expect(stored?.on).toBe(false);
+    expect(moduleOn(await modules(), "sharpening")).toBe(false);
+    const stored = await audit();
+    expect(stored).toEqual([
+      {
+        subject: "module:sharpening",
+        before: "on",
+        after: "off",
+        actor_id: userId,
+      },
+    ]);
     // The same interaction again, before and after a restart, changes nothing.
     vi.setSystemTime(Date.now() + 60_000);
     expect(
@@ -409,7 +438,8 @@ describe("Sharpening off", () => {
       ),
     ).toEqual(off);
     await evictDurableObject(workshop());
-    expect((await modules()).modules?.sharpening).toEqual(stored);
+    expect(moduleOn(await modules(), "sharpening")).toBe(false);
+    expect(await audit()).toEqual(stored);
     expectRefusal(
       await workshop().handle(press("sharpen:upcoming")),
       SHARPENING_OFF,
@@ -419,7 +449,7 @@ describe("Sharpening off", () => {
     const on = await workshop().handle(
       press("sharpen:settings:module:sharpening:on"),
     );
-    expect(text(on)).toContain("Sharpening · On");
+    expect(text(on)).not.toContain("Sharpening · Off");
     expect(moduleOn(await modules(), "sharpening")).toBe(true);
   });
 
@@ -495,6 +525,205 @@ describe("one module off leaves the other alone", () => {
     await enqueue(`done:s1:${userId}`);
     await alarm();
     expect(text(dms())).toContain(`done:s1:${userId}`);
+  });
+});
+
+describe("switching", () => {
+  it("is for administrators only: a manager role cannot switch, on Discord or the web", async () => {
+    const role = "100000000000000061";
+    await workshop().mutate(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "settings",
+      settings: { managerRoleIds: [role] },
+    });
+    const manager: Actor = { ...member, id: nextId(), roles: [role] };
+    expect(await setModule("sharpening", false, manager)).toBe(
+      "Only a server administrator can change this.",
+    );
+    const press = interaction({
+      type: 3,
+      member: {
+        user: { id: manager.id, username: "Manager" },
+        roles: [role],
+        permissions: "0",
+      },
+      data: { custom_id: "sharpen:settings:module:sharpening:off-confirm" },
+    });
+    expect(text(await workshop().handle(press))).toContain(
+      "Only a server administrator can change this",
+    );
+    expect(moduleOn(await modules(), "sharpening")).toBe(true);
+    expect(await audit()).toEqual([]);
+  });
+
+  it("two administrators turning it off at once leave it off with one audit row", async () => {
+    const other: Actor = { ...admin, id: nextId(), permissions: "8" };
+    const results = await Promise.all([
+      setModule("sharpening", false),
+      setModule("sharpening", false, other),
+    ]);
+    expect(results).toEqual(["", ""]);
+    expect(await modules()).toEqual({ enabledModules: ["team"] });
+    const rows = await audit();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      subject: "module:sharpening",
+      before: "on",
+      after: "off",
+    });
+    expect([userId, other.id]).toContain(rows[0]?.actor_id);
+  });
+
+  it("refuses a write when Sharpening goes off while it waits on Discord", async () => {
+    const channel = "100000000000000050";
+    let flipped = false;
+    outbound.mockImplementation(async (input) => {
+      const url = String(input);
+      if (!flipped) {
+        flipped = true;
+        await runInDurableObject(workshop(), (_, state) =>
+          state.storage.kv.put("modules", {
+            sharpening: { on: false, at: 0, by: "other" },
+          }),
+        );
+      }
+      if (url.includes("/members/")) return Response.json({ roles: [] });
+      if (url.endsWith("/roles"))
+        return Response.json([
+          {
+            id: guildId,
+            permissions: String((1n << 11n) | (1n << 10n) | (1n << 51n)),
+          },
+        ]);
+      return Response.json({ permission_overwrites: [] });
+    });
+    expect(
+      await failure((instance) =>
+        instance.mutate(admin, guildId, {
+          requestId: crypto.randomUUID(),
+          action: "panel",
+          channelId: channel,
+        }),
+      ),
+    ).toBe(SHARPENING_OFF);
+    expect(flipped).toBe(true);
+    expect(
+      await runInDurableObject(workshop(), (_, state) =>
+        state.storage.sql
+          .exec<{ n: number }>(
+            "SELECT COUNT(*) AS n FROM posts WHERE kind = 'panel'",
+          )
+          .one(),
+      ),
+    ).toEqual({ n: 0 });
+  });
+
+  it("refuses connecting shared equipment while off", async () => {
+    const secondId = nextId();
+    const second = namespace().getByName(secondId);
+    await second.handle({
+      ...creation(),
+      guild_id: secondId,
+      channel_id: nextId(),
+    });
+    const descriptor = await second.equipmentDescriptor(admin, secondId);
+    expect(await setModule("sharpening", false)).toBe("");
+    expect(
+      await failure((instance) =>
+        instance.connectEquipment(admin, guildId, descriptor),
+      ),
+    ).toBe(SHARPENING_OFF);
+  });
+
+  it("is not turned off while a finish waits for its confirm", async () => {
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql.exec(
+        "INSERT INTO pending_completions (id, user_id, session_id, slot, hollow_id, cycles, pairs, note, expires_at) VALUES ('p1', ?, 's1', 0, 'radius-1_2', 1, 1, '', ?)",
+        userId,
+        Date.now() + 60_000,
+      ),
+    );
+    expect(await setModule("sharpening", false)).toBe(SESSION_IN_PROGRESS);
+    vi.setSystemTime(Date.now() + 60_000);
+    expect(await setModule("sharpening", false)).toBe("");
+  });
+
+  it("on turn-on retires announcements of sessions that started while off and spreads the rest", async () => {
+    await workshop().handle(creation());
+    expect(await setModule("sharpening", false)).toBe("");
+    await runInDurableObject(workshop(), (_, state) => {
+      const sql = state.storage.sql;
+      sql.exec(
+        "UPDATE posts SET message_id = NULL, publish_at = 0 WHERE kind = 'session'",
+      );
+      for (let n = 0; n < 12; n++)
+        sql.exec(
+          "INSERT INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module) VALUES (?, 'panel', ?, ?, 0, 0, 'sharpening')",
+          `panel-${n}`,
+          channelId,
+          Number.MAX_SAFE_INTEGER,
+        );
+    });
+    // The session started at 02:00 UTC on Jan 9.
+    vi.setSystemTime(new Date("2030-01-09T05:00:00Z"));
+    expect(await setModule("sharpening", true)).toBe("");
+    const now = Date.now();
+    const posts = await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql
+        .exec<{ kind: string; active: number; next_attempt: number }>(
+          "SELECT kind, active, next_attempt FROM posts ORDER BY id",
+        )
+        .toArray(),
+    );
+    expect(
+      posts.filter((post) => post.kind === "session").map((p) => p.active),
+    ).toEqual([0]);
+    const panels = posts.filter((post) => post.kind === "panel");
+    expect(panels.map((post) => post.next_attempt - now).sort()).toEqual([
+      ...Array(10).fill(0),
+      5000,
+      5000,
+    ]);
+  });
+
+  it("keeps a hollow request whose notice was dropped, and tells the person once it can be booked", async () => {
+    discord();
+    const stock = (ids: string[]) =>
+      workshop().mutate(admin, guildId, {
+        action: "inventory",
+        requestId: crypto.randomUUID(),
+        ids,
+      });
+    const requests = () =>
+      runInDurableObject(
+        workshop(),
+        (_, state) =>
+          state.storage.sql
+            .exec<{ n: number }>("SELECT COUNT(*) AS n FROM requests")
+            .one().n,
+      );
+    await stock(["radius-1_2"]);
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql.exec(
+        "INSERT INTO requests (user_id, hollow_id, note, created_at) VALUES (?, 'fire-3_8', '', 5)",
+        userId,
+      ),
+    );
+    await stock(["fire-3_8"]);
+    expect((await notices()).map((notice) => notice.id)).toEqual([
+      `request:fire-3_8:${userId}:5`,
+    ]);
+    // Out of stock again before the notice went: dropped, and the request waits.
+    await stock(["radius-1_2"]);
+    calls.length = 0;
+    await alarm();
+    expect(text(dms())).not.toContain("Hollow available");
+    expect(await notices()).toEqual([]);
+    expect(await requests()).toBe(1);
+    await stock(["fire-3_8"]);
+    await alarm();
+    expect(text(dms())).toContain("Hollow available");
+    expect(await requests()).toBe(0);
   });
 });
 

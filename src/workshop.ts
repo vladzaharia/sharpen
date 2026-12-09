@@ -67,6 +67,7 @@ import {
   closeOfferOnReservation,
   endOffers,
   offerCounts,
+  offersOn,
   requestOfferSweep,
   withdrawSessionOffers,
   withdrawSurplus,
@@ -169,6 +170,7 @@ import {
   sessionLifecycle,
   sessionStatus,
   WORK_GRACE_SECONDS,
+  workEndsAt,
   workOpen,
 } from "./session-state";
 import {
@@ -1066,6 +1068,9 @@ export class Workshop extends DurableObject<Env> {
       );
     const result = runMutation(this.ctx.storage, "mutations", key, () => {
       // A replay is answered before this, so a request that already ran is never refused later.
+      // Team management may have been turned off while this request awaited.
+      const late = this.teamOff();
+      if (late) throw new InputError(late);
       const sql = this.ctx.storage.sql;
       const settings = this.settings();
       const access = computeAccess(actor, settings, this.sharpeningOn());
@@ -1262,6 +1267,7 @@ export class Workshop extends DurableObject<Env> {
           batchId?: string;
           teamId?: string;
         };
+      this.writeRefusal(payload.action);
       let extra: {
         batchId?: string;
         teamId?: string;
@@ -1315,7 +1321,10 @@ export class Workshop extends DurableObject<Env> {
         );
       } else if (String(payload.action).startsWith("team-link"))
         extra = this.teamLinkWrite(actor, payload);
-      else if (String(payload.action).startsWith("team-suggestion")) {
+      else if (
+        payload.action === "team-suggestions-accept" ||
+        payload.action === "team-suggestion-dismiss"
+      ) {
         const access = computeAccess(
           actor,
           this.settings(),
@@ -1731,8 +1740,8 @@ export class Workshop extends DurableObject<Env> {
   }
   /**
    * A server control of a module that is off (settings design 2.5): typing gets no
-   * choices; anything else gets the module's off message with Open settings for a
-   * manager and My profile for anyone. Undefined when the action answers.
+   * choices; anything else gets the module's off message with Open settings for
+   * someone who may switch modules and My profile for anyone. Undefined when the action answers.
    */
   private moduleRefusal(i: Interaction, actor: Actor): object | undefined {
     const off = refusingModule(
@@ -1747,22 +1756,27 @@ export class Workshop extends DurableObject<Env> {
       label,
       custom_id,
     });
-    const manager = computeAccess(
-      actor,
-      this.settings(),
-      this.sharpeningOn(),
-    ).manager;
+    const admin = canSwitchModules(computeAccess(actor, this.settings()));
     return privateReply(off === "team" ? TEAMS_OFF : SHARPENING_OFF, [
       {
         type: 1,
         components: [
-          ...(manager
+          ...(admin
             ? [button("Open settings", "sharpen:settings:modules")]
             : []),
           button("My profile", "profile:view"),
         ],
       },
     ]);
+  }
+  /** Refuses a web write whose module is off (settings design 2.5). Call it inside the write's transaction. */
+  private writeRefusal(action: unknown) {
+    const off = refusingModule(
+      modulesOf(this.ctx.storage),
+      String(action),
+      "writes",
+    );
+    if (off) throw new InputError(off === "team" ? TEAMS_OFF : SHARPENING_OFF);
   }
   private settings(): Settings {
     const settings = {
@@ -2087,6 +2101,8 @@ export class Workshop extends DurableObject<Env> {
     const result = await this.ctx.blockConcurrencyWhile(async () => {
       try {
         await this.syncEquipment(guildId);
+        // Checked after the sync's await, with nothing else running until the write.
+        if (!this.sharpeningOn()) throw new InputError(SHARPENING_OFF);
         const requestKey = `equipment:${actor.id}:${requestId}`;
         if (
           this.ctx.storage.sql
@@ -2246,6 +2262,8 @@ export class Workshop extends DurableObject<Env> {
     ];
   }
   // A request is fulfilled once its hollow can be booked; the requester hears about it once.
+  // The request stays until its notice is sent or given up (`noticeDone`), so a notice dropped
+  // because the hollow went out of stock again leaves the request waiting.
   private fulfilRequests(): void {
     // While Sharpening is off, requests stay queued.
     if (!this.sharpeningOn()) return;
@@ -2301,17 +2319,14 @@ export class Workshop extends DurableObject<Env> {
           ],
         ),
       );
-      this.ctx.storage.sql.exec(
-        "DELETE FROM requests WHERE user_id = ? AND hollow_id = ?",
-        request.user_id,
-        request.hollow_id,
-      );
     }
   }
   /** At most 10 notices per enabled module, sharpening's first; a hold stops all. A module that is off keeps its notices. */
   private async deliverNotices(): Promise<void> {
     const sql = this.ctx.storage.sql;
     const enabled = this.enabledModules();
+    // Offer DMs are held while offers are off and re-checked against their cutoff when they come back.
+    const held = offersOn(this.ctx.storage) ? 0 : 1;
     const due = (module: string) =>
       sql
         .exec<{
@@ -2320,9 +2335,10 @@ export class Workshop extends DurableObject<Env> {
           message: string;
           attempts: number;
         }>(
-          "SELECT * FROM notices WHERE module = ? AND next_attempt <= ? ORDER BY next_attempt LIMIT 10",
+          "SELECT * FROM notices WHERE module = ? AND next_attempt <= ? AND NOT (? AND id LIKE 'offer:%') ORDER BY next_attempt LIMIT 10",
           module,
           Date.now(),
+          held,
         )
         .toArray();
     const batch = this.modules
@@ -2357,8 +2373,11 @@ export class Workshop extends DurableObject<Env> {
         }
       }
       // An offer DM that cannot be delivered ends, so the sweep can pass its slot on.
+      const done = () =>
+        notice.module.noticeDone?.({ storage: this.ctx.storage }, notice.id);
       const undeliverable = () => {
         drop();
+        done();
         if (offer) offerUndelivered(this.ctx.storage, notice.id);
       };
       let cached = false;
@@ -2435,6 +2454,7 @@ export class Workshop extends DurableObject<Env> {
           this.env.DISCORD_BOT_TOKEN,
         );
         drop();
+        done();
         // Discord accepted a DM: the person can be reached, whatever was marked before.
         if (notice.team)
           sql.exec(
@@ -2701,6 +2721,9 @@ export class Workshop extends DurableObject<Env> {
           )
           .toArray()[0];
         if (prior) return prior.in_place ? { type: 6 } : deferredPrivate;
+        // Checked again here: a switch may have landed while this press awaited.
+        const late = this.moduleRefusal(interaction, actor);
+        if (late) return late;
         const result = withWebOrigin(origin, interaction.guild_id, () =>
           this.route(interaction, actor),
         );
@@ -2783,6 +2806,11 @@ export class Workshop extends DurableObject<Env> {
         this.profiles.ensure(actor);
         const again = prior();
         if (again) return again.in_place ? { type: 6 } : deferredPrivate;
+        const off = refusingModule(
+          modulesOf(this.ctx.storage),
+          interactionAction(interaction),
+        );
+        if (off) return reply(off === "team" ? TEAMS_OFF : SHARPENING_OFF);
         const owner = this.moduleFor(interaction);
         if (owner?.id !== "team") return reply(TEAMS_UNAVAILABLE);
         const reserving = this.dmReserve(interaction, actor, guildId);
@@ -2843,9 +2871,11 @@ export class Workshop extends DurableObject<Env> {
       message = this.ctx.storage.transactionSync(() => {
         this.ctx.storage.sql.exec("DELETE FROM replies WHERE id=?", reply.id);
         this.profiles.ensure(actor);
-        const result = withWebOrigin(origin, interaction.guild_id, () =>
-          this.route(interaction, actor),
-        ) as { type?: number; data?: Message };
+        // A switch may have landed while the channel was checked.
+        const result = (this.moduleRefusal(interaction, actor) ??
+          withWebOrigin(origin, interaction.guild_id, () =>
+            this.route(interaction, actor),
+          )) as { type?: number; data?: Message };
         this.ctx.storage.sql.exec(
           "UPDATE equipment_jobs SET reply_id=? WHERE reply_id IS NULL",
           interaction.id,
@@ -3384,14 +3414,10 @@ export class Workshop extends DurableObject<Env> {
       );
     if (moduleAction && i.type === 3) {
       const settings = this.settings();
-      const manager = computeAccess(
-        actor,
-        settings,
-        this.sharpeningOn(),
-      ).manager;
+      const admin = canSwitchModules(computeAccess(actor, settings));
       const [, id, step] = moduleAction;
-      if (id && !manager)
-        throw new InputError("Only a manager can change this.");
+      if (id && !admin)
+        throw new InputError("Only a server administrator can change this.");
       const lines = () => {
         const stored = modulesOf(this.ctx.storage);
         return MODULE_IDS.map((module) => ({
@@ -3400,7 +3426,7 @@ export class Workshop extends DurableObject<Env> {
           on: moduleOn(stored, module),
         }));
       };
-      if (!id) return { type: 7, data: modulesMessage(lines(), manager) };
+      if (!id) return { type: 7, data: modulesMessage(lines(), admin) };
       const line = lines().find((module) => module.id === id);
       if (step === "off" && line?.on)
         return { type: 7, data: moduleOffMessage(line) };
@@ -3409,7 +3435,7 @@ export class Workshop extends DurableObject<Env> {
           module: id,
           on: step === "on",
         });
-        return { type: 7, data: modulesMessage(lines(), manager) };
+        return { type: 7, data: modulesMessage(lines(), admin) };
       });
     }
     const settingsAction =
@@ -5476,16 +5502,7 @@ export class Workshop extends DurableObject<Env> {
     guildId: string,
     payload: Record<string, unknown>,
   ) {
-    // A Sharpening write while it is off is refused; a replay still returns its first result.
-    if (
-      !this.sharpeningOn() &&
-      MODULE_REGISTRY.sharpening.writes.includes(String(payload.action)) &&
-      !this.ctx.storage.sql
-        .exec("SELECT 1 FROM mutations WHERE id = ?", String(payload.requestId))
-        .toArray().length
-    )
-      throw new InputError(SHARPENING_OFF);
-    // Scheduling uses the /sharpen organizer gate; a module switch checks for a manager; everything else needs an operator.
+    // Scheduling uses the /sharpen organizer gate; a module switch checks canSwitchModules; everything else needs an operator.
     if (payload.action === "schedule") {
       if (!canSchedule(actor, this.settings(), this.sharpeningOn()))
         throw new InputError("Only the organizer role can create sessions.");
@@ -5500,6 +5517,9 @@ export class Workshop extends DurableObject<Env> {
       this.ctx.storage.sql
         .exec("SELECT id FROM mutations WHERE id = ?", payload.requestId)
         .toArray().length > 0;
+    // A write of a module that is off is refused before any Discord check, and again in the
+    // transaction; a replay still returns its first result.
+    if (!replay) this.writeRefusal(payload.action);
     if (!replay && payload.action === "panel")
       await this.assertPanelPermissions(
         guildId,
@@ -5533,6 +5553,7 @@ export class Workshop extends DurableObject<Env> {
           created?: number;
           error?: string;
         };
+      this.writeRefusal(payload.action);
       const value = this.applyMutation(actor, guildId, payload);
       this.ctx.storage.sql.exec(
         "INSERT INTO mutations VALUES (?, ?)",
@@ -6123,7 +6144,9 @@ export class Workshop extends DurableObject<Env> {
     // Sharpening's tick runs first, so a session it adds publishes in this pass; while it is off, series and requests wait.
     const sharpening = this.modules.find(({ id }) => id === "sharpening");
     if (sharpening && enabled.has("sharpening"))
-      await sharpening.tick({ storage: this.ctx.storage });
+      await runModuleStep(this.ctx.storage, "sharpening", "tick", () =>
+        sharpening.tick({ storage: this.ctx.storage }),
+      );
     // A global 429 holds every Discord call, the background syncs included.
     const held = this.discordHold() > Date.now();
     if (!held) {
@@ -6159,7 +6182,24 @@ export class Workshop extends DurableObject<Env> {
       if (this.discordHold() > Date.now()) break;
       try {
         let message = JSON.parse(reply.response);
-        if (message.equipmentControl) {
+        const deferred = message.equipmentControl as Interaction | undefined;
+        // Sharpening may have been turned off since the press was acknowledged.
+        const late =
+          deferred?.member &&
+          (this.moduleRefusal(deferred, {
+            id: deferred.member.user.id,
+            name: "",
+            roles: deferred.member.roles,
+            permissions: deferred.member.permissions ?? "0",
+          }) as { data: Message } | undefined);
+        if (late) {
+          this.ctx.storage.sql.exec(
+            "UPDATE replies SET response=? WHERE id=?",
+            JSON.stringify(late.data),
+            reply.id,
+          );
+          message = late.data;
+        } else if (message.equipmentControl) {
           const interaction = message.equipmentControl as Interaction;
           try {
             const actor = await guildActor(
@@ -6258,7 +6298,14 @@ export class Workshop extends DurableObject<Env> {
       await this.publish(post);
     }
     // Again after the pool sync and the posts, so a hollow that just opened links to a session posted in this pass.
-    this.ctx.storage.transactionSync(() => this.fulfilRequests());
+    if (enabled.has("sharpening"))
+      await runModuleStep(
+        this.ctx.storage,
+        "sharpening",
+        "requests",
+        async () =>
+          this.ctx.storage.transactionSync(() => this.fulfilRequests()),
+      );
     await this.deliverNotices();
     // Module ticks come after every sharpening step; a throwing one is isolated and backed off.
     for (const module of this.modules)
@@ -6358,11 +6405,36 @@ export class Workshop extends DurableObject<Env> {
         Math.floor(now / 1000),
       );
     // Published team posts stay as they are; nothing unpublished goes out. The planner rebuilds them on turn-on.
-    if (!on) {
+    if (module === "team" && !on) {
       this.ctx.storage.sql.exec(
         "UPDATE posts SET active = 0 WHERE module = 'team' AND message_id IS NULL AND active = 1",
       );
       this.ctx.storage.sql.exec("DELETE FROM notices WHERE module = 'team'");
+    }
+    if (module === "sharpening" && on) {
+      const sql = this.ctx.storage.sql;
+      // A session that started while off was never announced, and is not announced now.
+      for (const row of sql
+        .exec<{ id: string; config: string }>(
+          "SELECT posts.id, sessions.config FROM posts JOIN sessions ON sessions.id = posts.id WHERE posts.module = 'sharpening' AND posts.kind = 'session' AND posts.message_id IS NULL AND posts.active = 1",
+        )
+        .toArray())
+        if ((JSON.parse(row.config) as SessionConfig).startsAt * 1000 <= now)
+          sql.exec("UPDATE posts SET active = 0 WHERE id = ?", row.id);
+      // Posts that came due while off go out ten at a time, five seconds apart.
+      sql
+        .exec<{ id: string }>(
+          "SELECT id FROM posts WHERE module = 'sharpening' AND active = 1 AND publish_at <= ? ORDER BY publish_at, rowid",
+          now,
+        )
+        .toArray()
+        .forEach(({ id }, index) => {
+          sql.exec(
+            "UPDATE posts SET next_attempt = MAX(next_attempt, ?) WHERE id = ?",
+            now + Math.floor(index / 10) * 5000,
+            id,
+          );
+        });
     }
     // Held notices go out ten at a time, five seconds apart, in the order they were due.
     if (module === "sharpening" && on)
@@ -6387,14 +6459,25 @@ export class Workshop extends DurableObject<Env> {
       .scope(guildId, "off")
       .catch(() => {});
   }
-  /** Whether a session is between its start and the end of its work window. */
+  /**
+   * Whether a session is between its start and the end of its work window, or a finish is
+   * still waiting for its confirm. Only sessions that started within the longest possible
+   * work window (twenty slots of the longest slot length, plus the grace) are read.
+   */
   private sessionInProgress(now: number): boolean {
     const seconds = Math.floor(now / 1000);
+    if (
+      this.ctx.storage.sql
+        .exec("SELECT 1 FROM pending_completions WHERE expires_at > ?", now)
+        .toArray().length
+    )
+      return true;
+    const longest = workEndsAt({ startsAt: 0, capacity: 20, slotMinutes: 30 });
     return this.ctx.storage.sql
       .exec<{ config: string }>(
         "SELECT config FROM sessions WHERE json_extract(config, '$.startsAt') <= ? AND json_extract(config, '$.startsAt') > ?",
         seconds,
-        seconds - 7 * 86400,
+        seconds - longest,
       )
       .toArray()
       .some(
@@ -6810,8 +6893,9 @@ export class Workshop extends DurableObject<Env> {
           times.push(Math.max(now + 100, time));
     const notices = this.ctx.storage.sql
       .exec<{ next: number | null }>(
-        `SELECT MIN(next_attempt) AS next FROM notices WHERE module IN (${[...enabled].map(() => "?").join(",")})`,
+        `SELECT MIN(next_attempt) AS next FROM notices WHERE module IN (${[...enabled].map(() => "?").join(",")}) AND NOT (? AND id LIKE 'offer:%')`,
         ...enabled,
+        offersOn(this.ctx.storage) ? 0 : 1,
       )
       .one();
     if (notices.next !== null)
