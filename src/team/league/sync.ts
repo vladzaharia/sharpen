@@ -2,6 +2,8 @@ import { Temporal } from "@js-temporal/polyfill";
 import type { Core } from "../../core/module";
 import { InputError } from "../../errors";
 import { type GameRow, onChanged, type Who } from "../games";
+import { withdrawGameOffers } from "../offer-store";
+import { moveRoster } from "../roster";
 import { gameSettings } from "../settings";
 import type {
   JobKind,
@@ -1357,6 +1359,13 @@ function moveDependents(sql: Sql, from: string, to: string) {
     from,
   );
   sql.exec("DELETE FROM nudges WHERE game_id = ?", from);
+  moveRoster(sql, from, to);
+  sql.exec("UPDATE ca_alerts SET game_id = ? WHERE game_id = ?", to, from);
+  sql.exec(
+    "UPDATE OR IGNORE sharpen_offers SET game_id = ? WHERE game_id = ?",
+    to,
+    from,
+  );
   for (const prefix of ["game", "lineup", "ca"]) {
     sql.exec(
       "UPDATE OR IGNORE notices SET id = ? || substr(id, ?) WHERE id LIKE ?",
@@ -1379,6 +1388,7 @@ function merge(sql: Sql, leagueGame: GameRow, manual: GameRow, now: number) {
   moveDependents(sql, leagueGame.id, manual.id);
   sql.exec("DELETE FROM game_changes WHERE game_id = ?", leagueGame.id);
   sql.exec("DELETE FROM games WHERE id = ?", leagueGame.id);
+  withdrawGameOffers(sql, leagueGame.id, now);
   const set: Record<string, string | number | null> = {};
   for (const key of [
     "provider",

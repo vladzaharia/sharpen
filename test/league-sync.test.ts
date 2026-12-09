@@ -24,6 +24,7 @@ import {
 } from "../src/team/league/sync";
 import { teamModule } from "../src/team/module";
 import type { Rank } from "../src/team/ranks";
+import { ensureRoster, readRoster } from "../src/team/roster";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import schedule from "./fixtures/khl/schedule_export.sample.csv?raw";
 import roster from "./fixtures/khl/team_roster.sample.html?raw";
@@ -1058,6 +1059,105 @@ describe("merge keeps the answers", () => {
       expect(sql.exec("SELECT id FROM notices").toArray()).toEqual([
         { id: `game:${late.id}:gameday:u1` },
       ]);
+    });
+  });
+});
+
+describe("merge keeps the lineup", () => {
+  const insert = (sql: SqlStorage, game: string, person: string, at: number) =>
+    sql.exec(
+      "INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at) VALUES (?, ?, 'in', 'web', ?, ?, ?)",
+      game,
+      person,
+      person,
+      at,
+      at,
+    );
+  const setup = (ctx: Ctx) => {
+    const { sql, blue, apply, link } = ctx;
+    link(blue, OURS);
+    const manual = addGame(sql, manager, ZONE, NOW, {
+      teamId: blue,
+      date: "2027-01-03",
+      time: "10:00",
+    });
+    const [leagueId] = apply(teamBatch([{ ref: "880001" }])).inserted;
+    for (const id of ["900001", "900002"])
+      sql.exec("INSERT INTO people(id) VALUES (?)", id);
+    return { manual: manual.id, league: leagueId as string };
+  };
+  const adopt = (ctx: Ctx, target: string) =>
+    decideReview(
+      ctx.sql,
+      manager,
+      NOW + 60,
+      only(ctx.reviews("adopt")).id,
+      "apply",
+      target,
+    );
+
+  it("moves the league copy's lineup to the surviving game, with every other dependent", async () => {
+    await inServer((ctx) => {
+      const { sql, blue } = ctx;
+      const { manual, league } = setup(ctx);
+      insert(sql, league, "900001", 100);
+      ensureRoster(sql, league, "900001", NOW);
+      sql.exec(
+        "INSERT INTO ca_alerts (id, team_id, game_id, kind, detail, mention, created_at) VALUES ('moved:x:1', ?, ?, 'moved', '{}', 0, 1)",
+        blue,
+        league,
+      );
+      sql.exec(
+        "INSERT INTO sharpen_offers (session_id, user_id, team_id, game_id, score, via, shown_at, expires_at) VALUES ('s1', 'u1', ?, ?, 1, 'dm', 1, 2)",
+        blue,
+        league,
+      );
+      adopt(ctx, manual);
+      expect(readRoster(sql, league)).toBeNull();
+      expect(
+        readRoster(sql, manual)?.slots.find((s) => s.personId === "900001"),
+      ).toBeTruthy();
+      expect(sql.exec("SELECT game_id FROM ca_alerts").toArray()).toEqual([
+        { game_id: manual },
+      ]);
+      expect(sql.exec("SELECT game_id FROM sharpen_offers").toArray()).toEqual([
+        { game_id: manual },
+      ]);
+    });
+  });
+
+  it("keeps the published lineup when both games have one, else the one updated last", async () => {
+    await inServer((ctx) => {
+      const { sql } = ctx;
+      const { manual, league } = setup(ctx);
+      insert(sql, league, "900001", 100);
+      insert(sql, manual, "900002", 100);
+      ensureRoster(sql, league, "x", 10);
+      ensureRoster(sql, manual, "x", 20);
+      sql.exec(
+        "UPDATE rosters SET state = 'published', published_slots = '[]' WHERE game_id = ?",
+        league,
+      );
+      adopt(ctx, manual);
+      expect(readRoster(sql, manual)?.state).toBe("published");
+      expect(readRoster(sql, league)).toBeNull();
+      expect(
+        sql.exec("SELECT COUNT(*) AS n FROM roster_slots").one().n,
+      ).toBeGreaterThan(0);
+    });
+    await inServer((ctx) => {
+      const { sql } = ctx;
+      const { manual, league } = setup(ctx);
+      insert(sql, league, "900001", 100);
+      insert(sql, manual, "900002", 100);
+      ensureRoster(sql, league, "x", 30);
+      ensureRoster(sql, manual, "x", 20);
+      adopt(ctx, manual);
+      expect(
+        readRoster(sql, manual)
+          ?.slots.map((s) => s.personId)
+          .filter(Boolean),
+      ).toEqual(["900001"]);
     });
   });
 });

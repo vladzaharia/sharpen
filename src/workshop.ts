@@ -205,6 +205,7 @@ import { teamPage, writeRank } from "./team/page";
 import { personOf, readRanking, saveRanking } from "./team/positions";
 import { turnOnCounts } from "./team/posts";
 import { effectiveRank } from "./team/ranks";
+import { registerRosterStorage } from "./team/roster";
 import { applyRuleAction, isRuleAction } from "./team/rules/actions";
 import { rulesView } from "./team/rules/api";
 import { seedRules } from "./team/rules/store";
@@ -353,6 +354,7 @@ export class Workshop extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    registerRosterStorage(ctx.storage);
     this.modules = [
       sharpeningModule({
         config: (id) => this.config(id),
