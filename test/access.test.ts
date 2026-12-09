@@ -201,19 +201,16 @@ describe("role settings", () => {
       }),
     ).toMatchObject({ field: "alternateRoleId" });
   });
-  it("reads team role links once the team roles table exists", async () => {
+  it("reads team role links from the team roles table", async () => {
     await runInDurableObject(workshop(), (_, state) => {
       expect(linkedTeamRoles(state.storage.sql).size).toBe(0);
       state.storage.sql.exec(
-        "CREATE TABLE IF NOT EXISTS teams (id TEXT PRIMARY KEY, name TEXT NOT NULL)",
-      );
-      state.storage.sql.exec(
-        "CREATE TABLE team_roles (team_id TEXT NOT NULL, role_id TEXT NOT NULL)",
-      );
-      state.storage.sql.exec(
         "INSERT INTO teams (id, name) VALUES ('t', 'Blue Team')",
       );
-      state.storage.sql.exec("INSERT INTO team_roles VALUES ('t', ?)", captain);
+      state.storage.sql.exec(
+        "INSERT INTO team_roles VALUES ('t', ?, 'x', 0, NULL)",
+        captain,
+      );
       expect([...linkedTeamRoles(state.storage.sql)]).toEqual([
         [captain, "Blue Team"],
       ]);

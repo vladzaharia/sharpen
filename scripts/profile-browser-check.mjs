@@ -30,7 +30,7 @@ const logo = `data:image/png;base64,${(await fs.readFile(teamImage)).toString("b
 const team = {
   id: "5c4533ae-612f-4a56-9e89-249a55dac16c",
   name: "Ice Owls",
-  role_id: "100000000000000500",
+  role_ids: ["100000000000000500"],
   logo_emoji_id: "100000000000000007",
   logo_emoji_name: "team_ice_owls",
   label_color: "#E6D3C3",
@@ -373,7 +373,7 @@ try {
           json: {
             ...common,
             teams: [team],
-            roles: [{ id: team.role_id, name: team.name }],
+            roles: [{ id: team.role_ids[0], name: team.name }],
             emojis: [{ id: team.logo_emoji_id, name: team.logo_emoji_name }],
           },
         });

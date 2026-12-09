@@ -149,9 +149,97 @@ function posts(sql: SqlStorage) {
   sql.exec("CREATE INDEX IF NOT EXISTS posts_subject ON posts(subject)");
 }
 
+/** Adds each column the table lacks; true when any was added. */
+function addColumns(
+  sql: SqlStorage,
+  table: string,
+  columns: [name: string, definition: string][],
+) {
+  const have = sql
+    .exec<{ name: string }>(`PRAGMA table_info(${table})`)
+    .toArray()
+    .map((column) => column.name);
+  let added = false;
+  for (const [name, definition] of columns)
+    if (!have.includes(name)) {
+      sql.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${definition}`);
+      added = true;
+    }
+  return added;
+}
+
+/**
+ * People origin and merge columns, team channel, archive and logo columns, and
+ * team roles. teams.role_id stays populated and is no longer written, so the
+ * previous Worker version still finds the role it expects.
+ */
+function peopleTeams(sql: SqlStorage) {
+  new Profiles(sql).createTables();
+  addColumns(sql, "people", [
+    [
+      "origin",
+      "TEXT NOT NULL DEFAULT 'discord' CHECK (origin IN ('discord','league','manual','guest'))",
+    ],
+    ["created_at", "INTEGER NOT NULL DEFAULT 0"],
+    ["merged_into", "TEXT REFERENCES people(id)"],
+    ["merged_at", "INTEGER"],
+  ]);
+  sql.exec(
+    "UPDATE people SET created_at = COALESCE((SELECT registered_at FROM profiles WHERE person_id = people.id), 0) WHERE created_at = 0",
+  );
+  sql.exec(
+    "CREATE INDEX IF NOT EXISTS people_name ON people(name COLLATE NOCASE)",
+  );
+  addColumns(sql, "profiles", [
+    [
+      "reminders",
+      "TEXT NOT NULL DEFAULT 'all' CHECK (reminders IN ('all','gameday','essentials'))",
+    ],
+  ]);
+  addColumns(sql, "teams", [
+    ["channel_id", "TEXT"],
+    ["channel_confirmed_by", "TEXT"],
+    ["channel_confirmed_at", "INTEGER"],
+    ["channel_conflict", "TEXT"],
+    ["archived_at", "INTEGER"],
+    ["upload_image", "TEXT"],
+    ["league_image", "TEXT"],
+  ]);
+  // Existing logos are uploads; a rerun must not overwrite a later choice.
+  if (
+    addColumns(sql, "teams", [
+      [
+        "logo_source",
+        "TEXT NOT NULL DEFAULT 'league' CHECK (logo_source IN ('upload','league'))",
+      ],
+    ])
+  )
+    sql.exec(
+      "UPDATE teams SET logo_source = 'upload' WHERE logo_emoji_id IS NOT NULL",
+    );
+  sql.exec(
+    "CREATE UNIQUE INDEX IF NOT EXISTS teams_channel ON teams(channel_id) WHERE channel_id IS NOT NULL",
+  );
+  sql.exec(`
+    CREATE TABLE IF NOT EXISTS logo_images (
+      hash TEXT PRIMARY KEY, bytes BLOB NOT NULL, content_type TEXT NOT NULL, created_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS team_roles (
+      team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+      role_id TEXT NOT NULL,
+      confirmed_by TEXT NOT NULL, confirmed_at INTEGER NOT NULL,
+      conflict TEXT,
+      PRIMARY KEY (team_id, role_id)
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS team_roles_role ON team_roles(role_id);
+    INSERT OR IGNORE INTO team_roles SELECT id, role_id, 'migration', 0, NULL FROM teams WHERE role_id IS NOT NULL;
+  `);
+}
+
 export const CORE_MIGRATIONS: Migration[] = [
   { name: "core-0000-baseline", run: baseline },
   { name: "core-0001-posts", run: posts },
+  { name: "core-0002-people-teams", run: peopleTeams },
 ];
 
 /**
