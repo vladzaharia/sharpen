@@ -137,11 +137,17 @@ export function moduleWake(
   const tick = activeBackoff(storage, module.id, "tick");
   if (tick) times.push(tick.until);
   const wake = activeBackoff(storage, module.id, "wake");
-  if (wake) return [...times, wake.until];
+  if (wake) return [...times, Math.max(wake.until, tick?.until ?? 0)];
   try {
     const wakes = module.wake({ storage });
     clearStep(storage, module.id, "wake");
-    return [...times, ...wakes.filter(Number.isFinite)];
+    // A wake is never earlier than the end of the module's own tick backoff.
+    return [
+      ...times,
+      ...wakes
+        .filter(Number.isFinite)
+        .map((t) => Math.max(t, tick?.until ?? 0)),
+    ];
   } catch (error) {
     return [
       ...times,

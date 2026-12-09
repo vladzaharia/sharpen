@@ -202,6 +202,7 @@ export function suggest(
   subjectId: string,
   candidates: Candidate[],
 ) {
+  if (!tableExists(sql, "link_suggestions")) return;
   assertLive(sql, kind, subjectId);
   const keep = new Set(candidates.map((candidate) => candidate.targetRef));
   for (const row of sql

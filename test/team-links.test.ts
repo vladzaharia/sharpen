@@ -160,7 +160,7 @@ describe("team roles in the profile code", () => {
       expect(JSON.stringify(teamsMessage(profiles.teams()))).toContain(
         "<@&100000000000000011>",
       );
-      profiles.saveTeam({ id: blue, name: "Blue Team", roleId: "" });
+      profiles.saveTeam({ id: blue, name: "Blue Team", roleId: null });
       expect(rows(sql, "SELECT * FROM team_roles")).toEqual([]);
       profiles.saveTeam({
         id: blue,
@@ -171,10 +171,71 @@ describe("team roles in the profile code", () => {
       expect(rows(sql, "SELECT * FROM team_roles")).toEqual([]);
     }));
 
-  it("has no role select in the team modal", () => {
-    const modal = JSON.stringify(teamModal().data);
-    expect(modal).not.toContain('"type":6');
-    expect(modal).not.toContain("Discord role");
+  it("an empty roleId leaves the roles, null clears them", () =>
+    inServer((sql, profiles, [blue]) => {
+      profiles.saveTeam({
+        id: blue,
+        name: "Blue",
+        roleId: "100000000000000011",
+      });
+      profiles.saveTeam({ id: blue, name: "Blue", roleId: "" });
+      expect(rows(sql, "SELECT role_id FROM team_roles")).toHaveLength(1);
+      profiles.saveTeam({ id: blue, name: "Blue", roleId: null });
+      expect(rows(sql, "SELECT * FROM team_roles")).toEqual([]);
+    }));
+
+  it("sets, changes, keeps all roles when unchanged, and refuses an invalid or held role", () =>
+    inServer((sql, profiles, [blue, red]) => {
+      const ids = () =>
+        rows(
+          sql,
+          "SELECT role_id FROM team_roles WHERE team_id = ? ORDER BY confirmed_at, role_id",
+          blue,
+        ).map((r) => r.role_id);
+      profiles.saveTeam({
+        id: blue,
+        name: "Blue",
+        roleId: "100000000000000011",
+      });
+      expect(ids()).toEqual(["100000000000000011"]);
+      profiles.saveTeam({
+        id: blue,
+        name: "Blue",
+        roleId: "100000000000000012",
+      });
+      expect(ids()).toEqual(["100000000000000012"]);
+      confirm(sql, "team-role", blue, "100000000000000013", "actor");
+      expect(ids()).toHaveLength(2);
+      const first = profiles.teams().find((t) => t.id === blue)?.role_ids[0];
+      profiles.saveTeam({ id: blue, name: "Blue", roleId: first });
+      expect(ids()).toHaveLength(2);
+      expect(() =>
+        profiles.saveTeam({ id: blue, name: "Blue", roleId: "nope" }),
+      ).toThrow("Choose a Discord role.");
+      profiles.saveTeam({ id: red, name: "Red", roleId: "100000000000000014" });
+      expect(() =>
+        profiles.saveTeam({
+          id: blue,
+          name: "Blue",
+          roleId: "100000000000000014",
+        }),
+      ).toThrow();
+    }));
+
+  it("the team modal has one role select defaulting to the first role", () => {
+    const team = {
+      id: "t",
+      name: "Blue",
+      role_ids: ["100000000000000011", "100000000000000012"],
+      logo_emoji_id: null,
+      logo_emoji_name: null,
+      label_color: "#C3E8DE",
+    };
+    const modal = JSON.stringify(teamModal(team as never).data);
+    expect(modal.match(/"type":6/g)).toHaveLength(1);
+    expect(modal).toContain("100000000000000011");
+    expect(modal).not.toContain("100000000000000012");
+    expect(JSON.stringify(teamModal().data)).toContain('"type":6');
   });
 });
 

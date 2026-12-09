@@ -228,8 +228,8 @@ export class Profiles {
     if (!name) throw new InputError("Enter a team name.");
     const id = input.id ? String(input.id) : crypto.randomUUID();
     if (!validUuid(id)) throw new InputError("Choose a valid team.");
-    // The role is written only when the caller sends one: the team forms no longer do.
-    const setsRole = "roleId" in input;
+    // An empty or missing roleId leaves the roles alone; an explicit null clears them.
+    const setsRole = input.roleId === null || !!input.roleId;
     const role = input.roleId || null;
     if (role !== null && !isSnowflake(role))
       throw new InputError("Choose a Discord role.");
@@ -260,7 +260,11 @@ export class Profiles {
       logoName,
       color,
     );
-    if (setsRole) {
+    // The pickers show a team's first role: saving it unchanged keeps every role.
+    if (
+      setsRole &&
+      !(role && this.teams().find((t) => t.id === id)?.role_ids[0] === role)
+    ) {
       clear(this.sql, "team-role", id, actorId);
       if (role) confirm(this.sql, "team-role", id, String(role), actorId);
     }

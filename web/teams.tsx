@@ -18,6 +18,7 @@ import {
   Empty,
   Field,
   Form,
+  formData,
   Modal,
   Notice,
   Options,
@@ -239,12 +240,13 @@ function TeamEditor({
     }
   }
   async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+    const values = formData(event);
     try {
       await write.mutateAsync({
         action: "team-save",
         id: team?.id,
         name,
+        roleId: values.get("roleId") || null,
         logoEmojiId: logo?.id,
         logoEmojiName: logo?.name,
         labelColor: color,
@@ -303,15 +305,25 @@ function TeamEditor({
       }
     >
       <Form id="team-form" className="stack" onSubmit={(e) => void save(e)}>
-        <Field label="Name">
-          <input
-            name="name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            maxLength={80}
-            required
-          />
-        </Field>
+        <div className="form-grid">
+          <Field label="Name">
+            <input
+              name="name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={80}
+              required
+            />
+          </Field>
+          <Field label="Discord role">
+            <Options
+              name="roleId"
+              options={data.roles}
+              empty="None"
+              defaultValue={team?.role_ids[0] ?? ""}
+            />
+          </Field>
+        </div>
         <div className="field">
           <span className="field-label">Logo</span>
           <div className="logo-row">

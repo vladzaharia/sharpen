@@ -196,6 +196,17 @@ describe("module tick and wake", () => {
     expect(await backoff("tick")).toBeUndefined();
   });
 
+  it("an overdue wake never pulls the alarm before the module's own tick backoff", async () => {
+    expectLogs("module_tick_failed");
+    discord();
+    control.tick.mockRejectedValue(new Error("boom"));
+    control.wake.mockReturnValue([1]);
+    await run();
+    const tick = await backoff("tick");
+    expect(tick?.until).toBeGreaterThan(Date.now());
+    expect(await alarmAt()).toBeGreaterThanOrEqual(tick?.until ?? Infinity);
+  });
+
   it("a throwing tick survives a restart still backed off", async () => {
     expectLogs("module_tick_failed");
     discord();
@@ -367,6 +378,43 @@ describe("mentions", () => {
     await run();
     expect(calls[0]?.method).toBe("PATCH");
     expect(calls[0]?.body.allowed_mentions).toEqual({ parse: [] });
+  });
+});
+
+describe("mentions without a mentions hook", () => {
+  it("pings nobody even when render names a role", async () => {
+    discord();
+    const render = kind.render;
+    kind.render = () => ({
+      flags: 0,
+      content: "<@&100000000000000009>",
+      allowed_mentions: { parse: [], roles: ["100000000000000009"] },
+    });
+    try {
+      await insert({});
+      await run();
+    } finally {
+      kind.render = render;
+    }
+    expect(calls[0]?.method).toBe("POST");
+    expect(calls[0]?.body.allowed_mentions).toEqual({ parse: [] });
+  });
+
+  it("a repost resets the attempt count", async () => {
+    expectLogs("discord_delivery_retry");
+    const post = await insert({ messageId: nextId(), phase: "a" });
+    await runInDurableObject(workshop(), (_instance, state) => {
+      state.storage.sql.exec(
+        "UPDATE posts SET attempts = 5 WHERE id = ?",
+        post.id,
+      );
+    });
+    control.phase = "b";
+    control.repost = true;
+    discord((call) => (call.method === "POST" ? 500 : undefined));
+    await run();
+    const row = await stored(post.id);
+    expect(row).toMatchObject({ message_id: null, generation: 1, attempts: 1 });
   });
 });
 

@@ -114,6 +114,7 @@ import {
   isSnowflake,
   type Message,
   type MessageRows,
+  noMentions,
 } from "./protocol";
 import {
   addCalendarDays,
@@ -2020,6 +2021,7 @@ export class Workshop extends DurableObject<Env> {
       this.profiles.saveTeam({
         id: custom.slice(11) === "new" ? undefined : custom.slice(11),
         name: modalValue(i, "name")?.value,
+        roleId: modalValue(i, "role")?.values?.[0] ?? null,
         logoEmojiId: emoji?.[2],
         logoEmojiName: emoji?.[1],
       });
@@ -4798,7 +4800,7 @@ export class Workshop extends DurableObject<Env> {
             throw error;
         }
         this.ctx.storage.sql.exec(
-          "UPDATE posts SET message_id = NULL, generation = generation + 1, repost = 0 WHERE id = ?",
+          "UPDATE posts SET message_id = NULL, generation = generation + 1, repost = 0, attempts = 0 WHERE id = ?",
           post.id,
         );
         post = {
@@ -4831,9 +4833,9 @@ export class Workshop extends DurableObject<Env> {
           path,
           {
             ...message,
-            ...(mentions
-              ? { allowed_mentions: { ...mentions, parse: [] } }
-              : {}),
+            allowed_mentions: mentions
+              ? { ...mentions, parse: [] }
+              : noMentions,
             ...(!post.message_id && !original
               ? {
                   nonce:
