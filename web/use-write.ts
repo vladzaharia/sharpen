@@ -15,6 +15,14 @@ export function useWrite(guild: string, csrf: string, profile = false) {
   const attempt = useRef<{ payload: string; id: string } | null>(null);
   const mutation = useMutation({
     mutationFn: (payload: object) => {
+      const given = (payload as { requestId?: string }).requestId;
+      if (given)
+        return post<Saved>(
+          profile ? "/api/profile-action" : "/api/action",
+          guild,
+          csrf,
+          payload,
+        );
       const serialized = JSON.stringify(payload);
       if (attempt.current?.payload !== serialized)
         attempt.current = { payload: serialized, id: crypto.randomUUID() };
