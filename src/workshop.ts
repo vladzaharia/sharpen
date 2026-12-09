@@ -19,6 +19,7 @@ import {
   pairs,
   passesPerBlade,
 } from "./copy";
+import { type Access, computeAccess, linkedTeamRoles } from "./core/access";
 import { CORE_MIGRATIONS, runMigrations, seedOnStart } from "./core/migrations";
 import { DiscordError, discordRequest } from "./discord";
 import { escapeMarkdown, withWebOrigin } from "./discord-layout";
@@ -2221,7 +2222,11 @@ export class Workshop extends DurableObject<Env> {
                     modalValue(i, "lowRingPercent")?.value,
                   ),
                 };
-      const settings = validateSettings({ ...current, ...patch }, i.guild_id);
+      const settings = validateSettings(
+        { ...current, ...patch },
+        i.guild_id,
+        linkedTeamRoles(this.ctx.storage.sql),
+      );
       this.saveSettings(settings);
       return this.queue(i, settingsMessage(settings));
     }
@@ -2558,7 +2563,13 @@ export class Workshop extends DurableObject<Env> {
         settings.operatorRoleId = String(options.get("operator_role"));
       if (options.get("everyone_can_create") === true)
         settings.organizerRoleId = "";
-      this.saveSettings(validateSettings(settings, i.guild_id));
+      this.saveSettings(
+        validateSettings(
+          settings,
+          i.guild_id,
+          linkedTeamRoles(this.ctx.storage.sql),
+        ),
+      );
       return this.queue(i, settingsMessage(settings));
     }
     if (i.type === 2 && name === "hollows") {
@@ -3585,6 +3596,9 @@ export class Workshop extends DurableObject<Env> {
     if (!canSchedule(actor, settings)) return null;
     return settings.organizerRoleId ? "organizer" : "creator";
   }
+  async accessTiers(actor: Actor): Promise<Access> {
+    return computeAccess(actor, this.settings());
+  }
   // What the schedule form needs, and nothing else an operator sees.
   async schedulingView(actor: Actor) {
     const settings = this.settings();
@@ -4013,6 +4027,7 @@ export class Workshop extends DurableObject<Env> {
             ...(payload.settings as object),
           },
           guildId,
+          linkedTeamRoles(this.ctx.storage.sql),
         ),
       );
     } else if (payload.action === "inventory") this.setInventory(payload.ids);

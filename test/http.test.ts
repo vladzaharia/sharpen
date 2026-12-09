@@ -707,6 +707,8 @@ describe("dashboard access control", () => {
     expect(await listing(other)).toEqual([guildId]);
     expect(memberLookups()).toBe(2);
     membership([], false);
+    // Role permission bits are cached for a minute.
+    vi.setSystemTime(Date.now() + 61_000);
     expect((await dashboard({ Cookie: cookie })).status).toBe(403);
     expect(memberLookups()).toBe(3);
     expect(await listing(cookie)).toEqual([]);
@@ -714,7 +716,7 @@ describe("dashboard access control", () => {
     membership();
     expect(await listing(cookie)).toEqual([]);
     expect(memberLookups()).toBe(4);
-    vi.setSystemTime(Date.now() + 31_000);
+    vi.setSystemTime(Date.now() + 61_000);
     expect(await listing(cookie)).toEqual([guildId]);
     expect(memberLookups()).toBe(5);
   });

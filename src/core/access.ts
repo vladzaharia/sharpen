@@ -1,0 +1,71 @@
+import {
+  type Actor,
+  canSchedule,
+  isAdmin,
+  isOperator,
+  type Settings,
+} from "../settings";
+
+export type Tier =
+  | "administrator"
+  | "manager"
+  | "sharpener"
+  | "organizer"
+  | "member";
+export type Access = {
+  /** The highest tier the actor holds. */
+  tier: Tier;
+  administrator: boolean;
+  manager: boolean;
+  sharpener: boolean;
+  /** Holds the Organizer role, or no Organizer role is set. */
+  organizer: boolean;
+  /** Holds the server-wide Captain or Alternate role; the rank on a team comes from `effectiveRank`. */
+  captain: boolean;
+  alternate: boolean;
+};
+
+/** Every tier the actor holds, from the live member roles passed in. */
+export function computeAccess(actor: Actor, settings: Settings): Access {
+  const administrator = isAdmin(actor);
+  const manager =
+    administrator ||
+    settings.managerRoleIds.some((id) => actor.roles.includes(id));
+  const sharpener = isOperator(actor, settings);
+  const organizer = canSchedule(actor, settings);
+  const holds = (id: string) => Boolean(id) && actor.roles.includes(id);
+  return {
+    tier: administrator
+      ? "administrator"
+      : manager
+        ? "manager"
+        : sharpener
+          ? "sharpener"
+          : organizer && settings.organizerRoleId
+            ? "organizer"
+            : "member",
+    administrator,
+    manager,
+    sharpener,
+    organizer,
+    captain: holds(settings.captainRoleId),
+    alternate: holds(settings.alternateRoleId),
+  };
+}
+
+type Sql = Pick<SqlStorage, "exec">;
+/** Role id to the name of the team it is linked to; empty until the team roles table exists. */
+export function linkedTeamRoles(sql: Sql): Map<string, string> {
+  const exists = sql
+    .exec("SELECT 1 FROM sqlite_master WHERE name = 'team_roles'")
+    .toArray().length;
+  if (!exists) return new Map();
+  return new Map(
+    sql
+      .exec<{ role_id: string; name: string }>(
+        "SELECT team_roles.role_id, teams.name FROM team_roles JOIN teams ON teams.id = team_roles.team_id",
+      )
+      .toArray()
+      .map((row) => [row.role_id, row.name]),
+  );
+}

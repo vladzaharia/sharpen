@@ -7,6 +7,9 @@ export const DEFAULT_SETTINGS = {
   timeZone: DEFAULT_TIMEZONE,
   organizerRoleId: "",
   operatorRoleId: "",
+  managerRoleIds: [] as string[],
+  captainRoleId: "",
+  alternateRoleId: "",
   priorityRoleId: "",
   bookingRoleId: "",
   announcementChannelId: "",
@@ -48,7 +51,16 @@ export function canSchedule(actor: Actor, settings: Settings): boolean {
     actor.roles.includes(settings.organizerRoleId)
   );
 }
-export function validateSettings(input: unknown, guildId?: string): Settings {
+const RANK_ROLES = [
+  "operatorRoleId",
+  "captainRoleId",
+  "alternateRoleId",
+] as const;
+export function validateSettings(
+  input: unknown,
+  guildId?: string,
+  linkedRoles: ReadonlyMap<string, string> = new Map(),
+): Settings {
   if (!input || typeof input !== "object")
     throw new InputError("Couldn’t read those settings. Try again.");
   const settings = {
@@ -60,6 +72,8 @@ export function validateSettings(input: unknown, guildId?: string): Settings {
   for (const key of [
     "organizerRoleId",
     "operatorRoleId",
+    "captainRoleId",
+    "alternateRoleId",
     "priorityRoleId",
     "bookingRoleId",
     "announcementChannelId",
@@ -71,6 +85,29 @@ export function validateSettings(input: unknown, guildId?: string): Settings {
     if (value !== "" && value === guildId && key.endsWith("RoleId"))
       throw new InputError("Choose a role other than @everyone.");
     settings[key] = value;
+  }
+  const managers = (input as Record<string, unknown>).managerRoleIds ?? [];
+  if (
+    !Array.isArray(managers) ||
+    managers.length > 5 ||
+    new Set(managers).size !== managers.length ||
+    managers.some(
+      (id) => typeof id !== "string" || !isSnowflake(id) || id === guildId,
+    )
+  )
+    throw new InputError("Choose up to 5 roles from the list.");
+  settings.managerRoleIds = managers;
+  if (
+    settings.captainRoleId &&
+    settings.captainRoleId === settings.alternateRoleId
+  )
+    throw new InputError("Captain and Alternate need different roles.");
+  for (const id of [
+    ...RANK_ROLES.map((key) => settings[key]),
+    ...settings.managerRoleIds,
+  ]) {
+    const team = linkedRoles.get(id);
+    if (id && team) throw new InputError(`Linked to ${team}.`);
   }
   for (const [key, name, min, max] of [
     ["slotMinutes", "Slot length", 1, 30],
