@@ -10,6 +10,14 @@ const count = document.querySelector("#emoji-count");
 const refresh = document.querySelector("#emoji-refresh");
 const status = document.querySelector("#status");
 let emojis = [];
+let receipt;
+function announce(message) {
+  status.textContent = message;
+  clearTimeout(receipt);
+  receipt = setTimeout(() => {
+    status.textContent = "";
+  }, 4000);
+}
 const category = (name) => {
   if (/(^|_)hollow_\d/.test(name)) return "hollows";
   if (/(^|_)(jersey|number)_/.test(name)) return "jerseys";
@@ -56,6 +64,7 @@ function render() {
     if (emoji.id && navigator.clipboard) {
       const copy = document.createElement("button");
       copy.type = "button";
+      copy.className = "button";
       copy.textContent = "Copy";
       copy.setAttribute("aria-label", `Copy ${emoji.name} for Discord`);
       copy.addEventListener("click", async () => {
@@ -63,10 +72,9 @@ function render() {
           await navigator.clipboard.writeText(
             `<${emoji.animated ? "a" : ""}:${emoji.name}:${emoji.id}>`,
           );
-          status.textContent = `Copied ${emoji.name}.`;
+          announce(`Copied ${emoji.name}.`);
         } catch {
-          status.textContent =
-            "Clipboard unavailable. Download the image instead.";
+          announce("Clipboard unavailable. Download the image instead.");
         }
       });
       actions.append(copy);

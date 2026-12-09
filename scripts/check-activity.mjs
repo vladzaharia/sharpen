@@ -162,6 +162,7 @@ async function checkActivityAt(
           json: {
             ...game,
             status: "scheduled",
+            walkups: [],
             reservations: game.reservations.map((r) => ({
               ...r,
               number: r.user_id === booking.user_id ? "19" : "",
@@ -231,7 +232,11 @@ window.addEventListener('message', (event) => {
       0,
     );
     await go("Sessions");
-    await frame.locator(".session summary").first().click();
+    await frame
+      .locator(".session")
+      .filter({ has: frame.getByText("Sunday team game", { exact: true }) })
+      .locator("summary")
+      .click();
     await frame
       .getByRole("button", { name: "Confirm sharpening", exact: true })
       .first()

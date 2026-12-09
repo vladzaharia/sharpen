@@ -1,25 +1,90 @@
 import { CSPProvider } from "@base-ui/react/csp-provider";
 import { Dialog } from "@base-ui/react/dialog";
 import { Drawer } from "@base-ui/react/drawer";
-import { Select } from "@base-ui/react/select";
-import { Check, ChevronDown, RotateCw, X } from "lucide-react";
+import { Select as BaseSelect } from "@base-ui/react/select";
+import { Toast } from "@base-ui/react/toast";
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  RotateCw,
+  X,
+} from "lucide-react";
 import {
   type ComponentProps,
   cloneElement,
   type FormEvent,
   type ReactElement,
   type ReactNode,
+  type RefObject,
   useEffect,
   useId,
   useRef,
   useState,
 } from "react";
 import { DEFAULT_TIMEZONE } from "../src/zones";
-import type { Choice, Hollow } from "./client";
+import { ApiError, type Choice, type Hollow } from "./client";
+
+export type Tone = "neutral" | "warning" | "success" | "error";
+
+/* Toasts: one region for receipts, so nothing is inserted inline. */
+
+const toastManager = Toast.createToastManager();
+
+export function toast(title: string, tone: "success" | "error" = "success") {
+  return toastManager.add({
+    title,
+    type: tone,
+    priority: tone === "error" ? "high" : "low",
+    timeout: tone === "error" ? 0 : 5000,
+  });
+}
+
+function ToastRegion() {
+  const { toasts } = Toast.useToastManager();
+  return (
+    <Toast.Portal>
+      <Toast.Viewport className="toast-viewport" aria-label="Notifications">
+        {toasts.map((item) => (
+          <Toast.Root
+            key={item.id}
+            toast={item}
+            className={`toast toast--${item.type ?? "success"}`}
+            role={item.type === "error" ? "alert" : "status"}
+          >
+            {item.type === "error" ? (
+              <AlertCircle size={18} aria-hidden />
+            ) : (
+              <CheckCircle2 size={18} aria-hidden />
+            )}
+            <Toast.Title className="toast-title" />
+            <Toast.Close
+              render={
+                <IconButton label="Dismiss" variant="quiet">
+                  <X size={17} aria-hidden />
+                </IconButton>
+              }
+            />
+          </Toast.Root>
+        ))}
+      </Toast.Viewport>
+    </Toast.Portal>
+  );
+}
 
 export function ComponentProvider({ children }: { children: ReactNode }) {
-  return <CSPProvider disableStyleElements>{children}</CSPProvider>;
+  return (
+    <CSPProvider disableStyleElements>
+      <Toast.Provider toastManager={toastManager} limit={3}>
+        {children}
+        <ToastRegion />
+      </Toast.Provider>
+    </CSPProvider>
+  );
 }
+
+/* Controls */
 
 export function Button({
   variant = "secondary",
@@ -97,7 +162,7 @@ export function Notice({
   tone = "neutral",
 }: {
   children: ReactNode;
-  tone?: "neutral" | "warning" | "success" | "error";
+  tone?: Tone;
 }) {
   return (
     <p
@@ -108,6 +173,8 @@ export function Notice({
     </p>
   );
 }
+
+/* States */
 
 export function Pending() {
   return (
@@ -120,30 +187,122 @@ export function Pending() {
 export function Failure({
   error,
   retry,
+  action,
 }: {
   error: Error;
   retry?: () => void;
+  action?: ReactNode;
 }) {
+  const missing = error instanceof ApiError && error.status === 404;
   return (
-    <div className="stack">
-      <Notice tone="error">{error.message}</Notice>
-      {retry && <Button onClick={retry}>Retry</Button>}
+    <div className="failure" role="alert">
+      <p>{error.message}</p>
+      {action ??
+        (!missing && retry && (
+          <Button onClick={retry}>
+            <RotateCw size={16} aria-hidden /> Retry
+          </Button>
+        ))}
     </div>
   );
 }
+
+export function Empty({
+  children,
+  action,
+}: {
+  children: ReactNode;
+  action?: ReactNode;
+}) {
+  if (!action) return <p className="empty">{children}</p>;
+  return (
+    <div className="empty">
+      <p>{children}</p>
+      <div className="actions">{action}</div>
+    </div>
+  );
+}
+
+/* One tone map and one status vocabulary */
+
+export const STATUS = {
+  reserved: { label: "Reserved", tone: "neutral" },
+  "in-progress": { label: "In progress", tone: "warning" },
+  sharpened: { label: "Sharpened", tone: "success" },
+  "not-sharpened": { label: "Not sharpened", tone: "error" },
+  ok: { label: "OK", tone: "success" },
+  low: { label: "Low", tone: "warning" },
+  empty: { label: "Empty", tone: "error" },
+} as const satisfies Record<string, { label: string; tone: Tone }>;
+
+export type Status = keyof typeof STATUS;
 
 export function Badge({
   children,
   tone = "neutral",
 }: {
   children: ReactNode;
-  tone?: "neutral" | "warning" | "success" | "error";
+  tone?: Tone;
 }) {
   return <span className={`badge badge--${tone}`}>{children}</span>;
 }
 
-export function Empty({ children }: { children: ReactNode }) {
-  return <p className="empty">{children}</p>;
+export function StatusBadge({
+  status,
+  children,
+}: {
+  status: Status;
+  children?: ReactNode;
+}) {
+  return (
+    <Badge tone={STATUS[status].tone}>{children ?? STATUS[status].label}</Badge>
+  );
+}
+
+export function ReservationRow({
+  slot,
+  name,
+  meta,
+  hollow,
+  status,
+  render,
+  onClick,
+}: {
+  slot?: ReactNode;
+  name: ReactNode;
+  meta?: ReactNode;
+  hollow?: ReactNode;
+  status?: Status | ReactNode;
+  render?: ReactElement<{ className?: string; children?: ReactNode }>;
+  onClick?: () => void;
+}) {
+  const content = (
+    <>
+      <span className="slot-number">{slot}</span>
+      <span className="reservation-row-label">
+        <strong>{name}</strong>
+        {meta && <span>{meta}</span>}
+      </span>
+      {hollow ?? <span />}
+      {typeof status === "string" && status in STATUS ? (
+        <StatusBadge status={status as Status} />
+      ) : (
+        (status ?? <span />)
+      )}
+    </>
+  );
+  if (render)
+    return cloneElement(render, {
+      className: `reservation-row ${render.props.className ?? ""}`,
+      children: content,
+    });
+  if (onClick)
+    return (
+      <button type="button" className="reservation-row" onClick={onClick}>
+        {content}
+      </button>
+    );
+  return <div className="reservation-row">{content}</div>;
 }
 
 export function Avatar({
@@ -179,21 +338,128 @@ export function Avatar({
   );
 }
 
+/* Forms */
+
+type FieldChild = ReactElement<{
+  id?: string;
+  "aria-invalid"?: boolean;
+  "aria-describedby"?: string;
+}>;
+
+function validityMessage(control: HTMLInputElement) {
+  const { validity } = control;
+  if (validity.valueMissing) return "Required.";
+  if (validity.rangeUnderflow) return `Minimum ${control.min}.`;
+  if (validity.rangeOverflow) return `Maximum ${control.max}.`;
+  if (validity.tooShort) return `At least ${control.minLength} characters.`;
+  if (validity.tooLong) return `At most ${control.maxLength} characters.`;
+  if (validity.stepMismatch || validity.badInput) return "Invalid value.";
+  if (validity.typeMismatch || validity.patternMismatch)
+    return "Invalid format.";
+  return control.validationMessage;
+}
+
+/** A labelled control with an optional unit suffix and an inline error. */
 export function Field({
   label,
   children,
   className = "",
+  error,
+  suffix,
 }: {
   label: string;
-  children: ReactElement<{ id?: string }>;
+  children: FieldChild;
   className?: string;
+  error?: string | null;
+  suffix?: ReactNode;
 }) {
   const id = useId();
+  const root = useRef<HTMLDivElement>(null);
+  const [invalid, setInvalid] = useState("");
+  useEffect(() => {
+    const node = root.current;
+    if (!node) return;
+    function report(event: Event) {
+      const control = event.target as HTMLInputElement;
+      if (control.id !== id) return;
+      event.preventDefault();
+      setInvalid(validityMessage(control));
+    }
+    function clear(event: Event) {
+      const control = event.target as HTMLInputElement;
+      if (control.id === id && control.validity.valid) setInvalid("");
+    }
+    node.addEventListener("invalid", report, true);
+    node.addEventListener("input", clear);
+    node.addEventListener("change", clear);
+    return () => {
+      node.removeEventListener("invalid", report, true);
+      node.removeEventListener("input", clear);
+      node.removeEventListener("change", clear);
+    };
+  }, [id]);
+  const message = error || invalid;
+  const describedBy =
+    [
+      children.props["aria-describedby"],
+      suffix ? `${id}-suffix` : "",
+      message ? `${id}-error` : "",
+    ]
+      .filter(Boolean)
+      .join(" ") || undefined;
+  const control = cloneElement(children, {
+    id,
+    "aria-invalid": message ? true : children.props["aria-invalid"],
+    "aria-describedby": describedBy,
+  });
   return (
-    <div className={`field ${className}`}>
+    <div className={`field ${className}`} ref={root}>
       <label htmlFor={id}>{label}</label>
-      {cloneElement(children, { id })}
+      {suffix ? (
+        <div className="field-control">
+          {control}
+          <span className="field-suffix" id={`${id}-suffix`}>
+            {suffix}
+          </span>
+        </div>
+      ) : (
+        control
+      )}
+      {message && (
+        <p className="field-error" id={`${id}-error`}>
+          {message}
+        </p>
+      )}
     </div>
+  );
+}
+
+/**
+ * A form with native bubbles off. Invalid controls report inline through
+ * Field, and the first one takes focus.
+ */
+export function Form({
+  onSubmit,
+  noValidate = true,
+  ...props
+}: ComponentProps<"form">) {
+  return (
+    <form
+      {...props}
+      noValidate={noValidate}
+      onSubmit={(event) => {
+        const form = event.currentTarget;
+        if (!form.checkValidity()) {
+          event.preventDefault();
+          const first = form.querySelector<HTMLElement>(
+            ":is(input, select, textarea):invalid",
+          );
+          first?.focus();
+          return;
+        }
+        onSubmit?.(event);
+      }}
+    />
   );
 }
 
@@ -211,6 +477,131 @@ export function Options({
         </option>
       ))}
     </select>
+  );
+}
+
+export type SelectOption = {
+  value: string;
+  label: string;
+  content?: ReactNode;
+};
+
+/**
+ * One custom select: a real label, a trigger the height of every control,
+ * and a list that opens below the trigger, aligned to its start.
+ */
+export function SelectField({
+  label,
+  hideLabel = false,
+  options,
+  value,
+  onValueChange,
+  renderValue,
+  name,
+  required,
+  disabled,
+  empty,
+  className = "",
+}: {
+  label: string;
+  hideLabel?: boolean;
+  options: SelectOption[];
+  value: string;
+  onValueChange: (value: string) => void;
+  renderValue?: (value: string) => ReactNode;
+  name?: string;
+  required?: boolean;
+  disabled?: boolean;
+  empty?: string;
+  className?: string;
+}) {
+  const id = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const selected = options.find((option) => option.value === value);
+  return (
+    <div className={`field ${className}`}>
+      {/* biome-ignore lint/a11y/useKeyWithClickEvents: keyboard users reach the trigger directly; the label only forwards pointer clicks. */}
+      <label
+        id={`${id}-label`}
+        htmlFor={id}
+        className={hideLabel ? "sr-only" : undefined}
+        onClick={(event) => {
+          event.preventDefault();
+          if (disabled) return;
+          trigger.current?.focus();
+          setOpen(true);
+        }}
+      >
+        {label}
+      </label>
+      <BaseSelect.Root
+        value={value}
+        onValueChange={(next) => onValueChange(next ?? "")}
+        open={open}
+        onOpenChange={setOpen}
+        name={name}
+        required={required}
+        disabled={disabled}
+      >
+        <BaseSelect.Trigger
+          ref={trigger}
+          id={id}
+          className="select-trigger"
+          aria-labelledby={`${id}-label`}
+          aria-required={required}
+        >
+          {renderValue ? (
+            renderValue(value)
+          ) : (
+            <span>
+              {selected?.content ?? selected?.label ?? empty ?? label}
+            </span>
+          )}
+          <BaseSelect.Icon>
+            <ChevronDown size={16} aria-hidden />
+          </BaseSelect.Icon>
+        </BaseSelect.Trigger>
+        <BaseSelect.Portal>
+          <BaseSelect.Positioner
+            className="select-positioner"
+            side="bottom"
+            align="start"
+            alignItemWithTrigger={false}
+            sideOffset={4}
+          >
+            <BaseSelect.Popup className="select-popup">
+              <BaseSelect.List>
+                {!required && empty !== undefined && (
+                  <BaseSelect.Item
+                    value=""
+                    label={empty}
+                    className="select-item"
+                  >
+                    <BaseSelect.ItemText>{empty}</BaseSelect.ItemText>
+                  </BaseSelect.Item>
+                )}
+                {options.map((option) => (
+                  <BaseSelect.Item
+                    key={option.value}
+                    value={option.value}
+                    label={option.label}
+                    className="select-item"
+                  >
+                    <BaseSelect.ItemText>
+                      {option.content ?? option.label}
+                    </BaseSelect.ItemText>
+                    <BaseSelect.ItemIndicator>
+                      <Check size={15} aria-hidden />
+                    </BaseSelect.ItemIndicator>
+                  </BaseSelect.Item>
+                ))}
+              </BaseSelect.List>
+            </BaseSelect.Popup>
+          </BaseSelect.Positioner>
+        </BaseSelect.Portal>
+      </BaseSelect.Root>
+    </div>
   );
 }
 
@@ -269,62 +660,48 @@ export function HollowSelect({
   disabled?: boolean;
   empty?: string;
 }) {
-  const labelId = useId();
   return (
-    <div className="field">
-      <span id={labelId}>{label}</span>
-      <Select.Root
-        value={value}
-        onValueChange={(id) => onChange(id ?? "")}
-        name={name}
-        required={required}
-        disabled={disabled}
-      >
-        <Select.Trigger
-          className="select-trigger"
-          aria-labelledby={labelId}
-          aria-required={required}
-        >
-          <HollowValue id={value} catalog={catalog} empty={empty} />
-          <Select.Icon>
-            <ChevronDown size={16} aria-hidden />
-          </Select.Icon>
-        </Select.Trigger>
-        <Select.Portal>
-          <Select.Positioner
-            className="select-positioner"
-            alignItemWithTrigger={false}
-            sideOffset={5}
-          >
-            <Select.Popup className="select-popup">
-              <Select.List>
-                {!required && (
-                  <Select.Item value="" label={empty} className="select-item">
-                    <Select.ItemText>{empty}</Select.ItemText>
-                  </Select.Item>
-                )}
-                {catalog.map((hollow) => (
-                  <Select.Item
-                    key={hollow.id}
-                    value={hollow.id}
-                    label={hollow.label}
-                    className="select-item"
-                  >
-                    <Select.ItemText>
-                      <HollowValue id={hollow.id} catalog={catalog} />
-                    </Select.ItemText>
-                    <Select.ItemIndicator>
-                      <Check size={15} aria-hidden />
-                    </Select.ItemIndicator>
-                  </Select.Item>
-                ))}
-              </Select.List>
-            </Select.Popup>
-          </Select.Positioner>
-        </Select.Portal>
-      </Select.Root>
-    </div>
+    <SelectField
+      label={label}
+      options={catalog.map((hollow) => ({
+        value: hollow.id,
+        label: hollow.label,
+        content: <HollowValue id={hollow.id} catalog={catalog} />,
+      }))}
+      value={value}
+      onValueChange={onChange}
+      renderValue={(id) => (
+        <HollowValue id={id} catalog={catalog} empty={empty} />
+      )}
+      name={name}
+      required={required}
+      disabled={disabled}
+      empty={empty}
+    />
   );
+}
+
+/* Layers */
+
+const FIELD =
+  "input:not([type='hidden'], [type='checkbox'], [type='radio'], :disabled), select:not(:disabled), textarea:not(:disabled), [role='combobox']:not([data-disabled])";
+const PRIMARY =
+  ".button--primary:not(:disabled), .button--danger:not(:disabled)";
+
+/** The first field, else the primary action; on touch, never a text field. */
+function firstTarget(
+  body: HTMLElement | null,
+  type: string,
+): HTMLElement | true {
+  if (!body) return true;
+  const layer = body.parentElement ?? body;
+  const field = body.querySelector<HTMLElement>(FIELD);
+  const typing =
+    field instanceof HTMLTextAreaElement ||
+    (field instanceof HTMLInputElement &&
+      !["date", "time", "datetime-local", "number"].includes(field.type));
+  if (field && !(type === "touch" && typing)) return field;
+  return layer.querySelector<HTMLElement>(PRIMARY) ?? true;
 }
 
 type LayerProps = {
@@ -334,7 +711,21 @@ type LayerProps = {
   busy?: boolean;
   wide?: boolean;
   titleContent?: ReactNode;
+  footer?: ReactNode;
+  initialFocus?: RefObject<HTMLElement | null>;
+  className?: string;
 };
+
+function CloseButton({
+  busy,
+  ...props
+}: ComponentProps<"button"> & { busy: boolean }) {
+  return (
+    <IconButton {...props} label="Close" variant="quiet" disabled={busy}>
+      <X size={19} aria-hidden />
+    </IconButton>
+  );
+}
 
 export function Modal({
   title,
@@ -342,7 +733,11 @@ export function Modal({
   onClose,
   busy = false,
   wide,
+  footer,
+  initialFocus,
+  className = "",
 }: LayerProps) {
+  const body = useRef<HTMLDivElement>(null);
   return (
     <Dialog.Root
       open
@@ -353,22 +748,80 @@ export function Modal({
       <Dialog.Portal>
         <Dialog.Backdrop className="scrim" />
         <Dialog.Viewport className="modal-viewport">
-          <Dialog.Popup className={`modal stack ${wide ? "modal--wide" : ""}`}>
+          <Dialog.Popup
+            className={`modal ${wide ? "modal--wide" : ""} ${className}`}
+            initialFocus={
+              initialFocus ?? ((type) => firstTarget(body.current, type))
+            }
+          >
             <header className="layer-heading">
               <Dialog.Title>{title}</Dialog.Title>
-              <Dialog.Close
-                render={
-                  <IconButton label="Close" variant="quiet" disabled={busy}>
-                    <X size={19} aria-hidden />
-                  </IconButton>
-                }
-              />
+              <Dialog.Close render={<CloseButton busy={busy} />} />
             </header>
-            {children}
+            <div className="layer-body stack" ref={body}>
+              {children}
+            </div>
+            {footer && <footer className="layer-footer">{footer}</footer>}
           </Dialog.Popup>
         </Dialog.Viewport>
       </Dialog.Portal>
     </Dialog.Root>
+  );
+}
+
+/**
+ * A confirm step with Cancel. Danger confirms focus Cancel first, so the
+ * safe action is the default.
+ */
+export function ConfirmDialog({
+  title,
+  children,
+  confirm,
+  cancel = "Cancel",
+  tone = "primary",
+  onConfirm,
+  onClose,
+  busy = false,
+  error,
+}: {
+  title: string;
+  children?: ReactNode;
+  confirm: string;
+  cancel?: string;
+  tone?: "primary" | "danger";
+  onConfirm: () => void;
+  onClose: () => void;
+  busy?: boolean;
+  error?: Error | null;
+}) {
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  const confirmButton = useRef<HTMLButtonElement>(null);
+  return (
+    <Modal
+      title={title}
+      onClose={onClose}
+      busy={busy}
+      className="modal--confirm"
+      initialFocus={tone === "danger" ? cancelButton : confirmButton}
+      footer={
+        <>
+          <Button ref={cancelButton} onClick={onClose} disabled={busy}>
+            {cancel}
+          </Button>
+          <Button
+            ref={confirmButton}
+            variant={tone}
+            onClick={onConfirm}
+            disabled={busy}
+          >
+            {confirm}
+          </Button>
+        </>
+      }
+    >
+      {children}
+      {error && <Notice tone="error">{error.message}</Notice>}
+    </Modal>
   );
 }
 
@@ -378,8 +831,12 @@ export function Sheet({
   onClose,
   busy = false,
   titleContent,
+  footer,
+  initialFocus,
+  className = "",
 }: LayerProps) {
   const geometry = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const viewport = window.visualViewport;
     const node = geometry.current;
@@ -409,23 +866,25 @@ export function Sheet({
       }}
     >
       <Drawer.Portal>
-        <Drawer.Backdrop className="scrim sheet-scrim" />
+        <Drawer.Backdrop className="scrim" />
         <Drawer.Viewport className="sheet-viewport" ref={geometry}>
-          <Drawer.Popup className="sheet stack">
+          <Drawer.Popup
+            className={`sheet ${className}`}
+            initialFocus={
+              initialFocus ?? ((type) => firstTarget(body.current, type))
+            }
+          >
             <header className="layer-heading">
               <Drawer.Title className={titleContent ? "sr-only" : undefined}>
                 {title}
               </Drawer.Title>
               {titleContent}
-              <Drawer.Close
-                render={
-                  <IconButton label="Close" variant="quiet" disabled={busy}>
-                    <X size={19} aria-hidden />
-                  </IconButton>
-                }
-              />
+              <Drawer.Close render={<CloseButton busy={busy} />} />
             </header>
-            <Drawer.Content className="stack">{children}</Drawer.Content>
+            <Drawer.Content className="layer-body stack" ref={body}>
+              {children}
+            </Drawer.Content>
+            {footer && <footer className="layer-footer">{footer}</footer>}
           </Drawer.Popup>
         </Drawer.Viewport>
       </Drawer.Portal>
@@ -433,26 +892,67 @@ export function Sheet({
   );
 }
 
+/* Access cards: one product card for sign-in and access states. */
+
+export function AccessCard({
+  title,
+  children,
+  onSignOut,
+  signingOut = false,
+}: {
+  title: string;
+  children?: ReactNode;
+  onSignOut?: () => void;
+  signingOut?: boolean;
+}) {
+  return (
+    <main id="main" className="entry">
+      <section className="panel entry-card">
+        <img src="/icon.svg" width="46" height="46" alt="Sharpen" />
+        <h1>{title}</h1>
+        <div className="access-actions">
+          {children}
+          {onSignOut && (
+            <Button onClick={onSignOut} disabled={signingOut}>
+              Sign out
+            </Button>
+          )}
+        </div>
+        <nav className="legal" aria-label="Legal">
+          <a href="/privacy">Privacy</a>
+          <a href="/terms">Terms</a>
+        </nav>
+      </section>
+    </main>
+  );
+}
+
+/* Tables: scroll when wide, stack in narrow containers. */
+
 export function Table({
   label,
   headers,
   rows,
   empty = "None yet.",
+  numeric = [],
 }: {
   label: string;
   headers: string[];
   rows: { key: string | number; cells: ReactNode[] }[];
-  empty?: string;
+  empty?: ReactNode;
+  numeric?: number[];
 }) {
   if (!rows.length) return <Empty>{empty}</Empty>;
+  const align = (index: number) =>
+    numeric.includes(index) ? "num" : undefined;
   return (
     // biome-ignore lint/a11y/noNoninteractiveTabindex: the scroll region is keyboard scrollable.
     <section className="table-scroll" aria-label={label} tabIndex={0}>
       <table>
         <thead>
           <tr>
-            {headers.map((header) => (
-              <th key={header} scope="col">
+            {headers.map((header, index) => (
+              <th key={header} scope="col" className={align(index)}>
                 {header}
               </th>
             ))}
@@ -467,7 +967,13 @@ export function Table({
                     {cell}
                   </th>
                 ) : (
-                  <td key={headers[index]}>{cell}</td>
+                  <td
+                    key={headers[index]}
+                    className={align(index)}
+                    data-label={headers[index]}
+                  >
+                    {cell}
+                  </td>
                 ),
               )}
             </tr>
