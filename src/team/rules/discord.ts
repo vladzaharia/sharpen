@@ -4,7 +4,7 @@ import {
   StringSelectMenuBuilder,
 } from "@discordjs/builders";
 import type { Core } from "../../core/module";
-import { escapeMarkdown, richMessage } from "../../discord-layout";
+import { escapeMarkdown, richMessage, webUrl } from "../../discord-layout";
 import { privateMessage } from "../../discord-ui";
 import { textEmoji } from "../../emojis";
 import type { Interaction, MessageRows } from "../../protocol";
@@ -68,7 +68,7 @@ const slug = (text: string) =>
 /**
  * All Rules opens the published rulebook itself. T43b adds the dashboard Rules
  * page: change this link back to `webUrl("/rules")` with the query then.
- * With no published rule set there is no link, and Open Profile stands in.
+ * With no published rule set there is no link, and Open Sharpen stands in.
  */
 const controls = (core: Core): unknown[] => {
   const sql = core.storage.sql;
@@ -86,9 +86,9 @@ const controls = (core: Core): unknown[] => {
     new ActionRowBuilder<ButtonBuilder>()
       .addComponents(
         new ButtonBuilder()
-          .setStyle(2)
-          .setLabel("Open Profile")
-          .setCustomId("profile:activity"),
+          .setStyle(5)
+          .setLabel("Open Sharpen")
+          .setURL(webUrl("/", "")),
       )
       .toJSON(),
   ];

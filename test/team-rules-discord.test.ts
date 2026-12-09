@@ -188,7 +188,7 @@ describe("/rules", () => {
     const nodes = flat(reply);
     expect(text(reply)).toContain("## No rules found");
     expect(nodes.some((n) => n.label === "All Rules")).toBe(false);
-    expect(nodes.some((n) => n.custom_id === "profile:activity")).toBe(true);
+    expect(nodes.some((n) => n.label === "Open Sharpen")).toBe(true);
   });
 
   it("keeps a long source inside a select option's 100 characters", async () => {
