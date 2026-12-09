@@ -19,6 +19,7 @@ import {
   type Conflict,
   effectiveMarks,
   type Game,
+  type Live,
   MARK_WORDS,
   type Mark,
   type MarkPayload,
@@ -51,7 +52,7 @@ export function RollCall({
   game,
   online,
   ops,
-  pending,
+  live,
   held,
   conflicts,
   send,
@@ -64,7 +65,8 @@ export function RollCall({
   guild: string;
   online: boolean;
   ops: Op[];
-  pending: { id: string; payload: Payload }[];
+  /** Per-row state: what is on the wire, held, or in conflict. */
+  live: Live;
   held: Held | null;
   conflicts: Conflict[];
   send: (payload: Payload) => Promise<void>;
@@ -100,8 +102,8 @@ export function RollCall({
     [lineup],
   );
   const marks = useMemo(
-    () => effectiveMarks(game.attendance, [...ops, ...pending], game.id, ids),
-    [game.attendance, game.id, ops, pending, ids],
+    () => effectiveMarks(game.attendance, ops, game.id, ids, live),
+    [game.attendance, game.id, ops, live, ids],
   );
   const statusOf = (id: string) => marks.get(id)?.status ?? null;
   const missing = ids.filter((id) => !statusOf(id));

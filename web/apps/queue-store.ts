@@ -9,6 +9,12 @@ export type QueueStore = {
   append(name: string, op: Op): Promise<void>;
   list(name: string): Promise<Op[]>;
   remove(name: string, opId: string): Promise<void>;
+  /** Rewrites a stored operation in place, keeping its position; a missing one is ignored. */
+  update(name: string, op: Op): Promise<void>;
+  /** Removes every queue (sign-out). */
+  clearAll(): Promise<void>;
+  /** False once operations only live as long as the page. */
+  durable(): boolean;
 };
 
 export const MAX_AGE = 48 * 3600 * 1000;
@@ -24,6 +30,15 @@ export function memoryStore(): QueueStore {
         name,
         (data.get(name) ?? []).filter((op) => op.opId !== opId),
       ),
+    update: async (name, op) =>
+      void data.set(
+        name,
+        (data.get(name) ?? []).map((item) =>
+          item.opId === op.opId ? structuredClone(op) : item,
+        ),
+      ),
+    clearAll: async () => data.clear(),
+    durable: () => false,
   };
 }
 
@@ -82,53 +97,91 @@ async function transact<T>(
 }
 
 /**
- * IndexedDB, one record per operation. When it is unavailable or fails, the
- * operation is kept in memory for as long as the page is open.
+ * IndexedDB, one record per operation. After its first failure (or when it is
+ * missing) every later write of the page goes to memory, so one session never
+ * spreads a queue over two stores: the operations stored before the failure
+ * come first, then the in-memory ones, which keeps enqueue order.
  */
 export function indexedDbStore(): QueueStore {
   const fallback = memoryStore();
+  let failed = typeof indexedDB === "undefined";
+  const attempt = async <T>(run: () => Promise<T>) => {
+    if (failed) throw new Error("Queue database is unavailable.");
+    try {
+      return await run();
+    } catch (error) {
+      failed = true;
+      throw error;
+    }
+  };
+  /** Reads and removals still reach what IndexedDB held before it failed. */
+  const reach = async <T>(run: () => Promise<T>) =>
+    typeof indexedDB === "undefined" ? undefined : run().catch(() => undefined);
+  const keyOf = (
+    store: IDBObjectStore,
+    opId: string,
+    found: (key: IDBValidKey) => void,
+  ) => {
+    const request = store.index("opId").getKey(opId);
+    request.onsuccess = () => {
+      if (request.result !== undefined) found(request.result);
+    };
+  };
   return {
     async append(name, op) {
       try {
-        await transact<void>("readwrite", (store) => {
-          store.add({ name, ...op });
-        });
+        await attempt(() =>
+          transact<void>("readwrite", (store) => {
+            store.add({ name, ...op });
+          }),
+        );
       } catch {
         await fallback.append(name, op);
       }
     },
     async list(name) {
-      let stored: Op[] = [];
-      try {
-        stored = await transact<Op[]>("readonly", (store, done) => {
-          const request = store.index("name").getAll(name);
-          request.onsuccess = () =>
-            done(
-              (request.result as Record[]).map(({ opId, at, payload }) => ({
-                opId,
-                at,
-                payload,
-              })),
-            );
-        });
-      } catch {
-        /* Only the in-memory operations are left to send. */
-      }
+      const stored =
+        (await reach(() =>
+          transact<Op[]>("readonly", (store, done) => {
+            const request = store.index("name").getAll(name);
+            request.onsuccess = () =>
+              done(
+                (request.result as Record[]).map(({ opId, at, payload }) => ({
+                  opId,
+                  at,
+                  payload,
+                })),
+              );
+          }),
+        )) ?? [];
       return [...stored, ...(await fallback.list(name))];
     },
     async remove(name, opId) {
       await fallback.remove(name, opId);
-      try {
-        await transact<void>("readwrite", (store) => {
-          const request = store.index("opId").getKey(opId);
-          request.onsuccess = () => {
-            if (request.result !== undefined) store.delete(request.result);
-          };
-        });
-      } catch {
-        /* The operation is sent again with the same id and applied once. */
-      }
+      // On failure the operation is sent again with the same id and applied once.
+      await reach(() =>
+        transact<void>("readwrite", (store) =>
+          keyOf(store, opId, (key) => store.delete(key)),
+        ),
+      );
     },
+    async update(name, op) {
+      await fallback.update(name, op);
+      await reach(() =>
+        transact<void>("readwrite", (store) =>
+          keyOf(store, op.opId, (key) => store.put({ name, ...op }, key)),
+        ),
+      );
+    },
+    async clearAll() {
+      await fallback.clearAll();
+      await reach(() =>
+        transact<void>("readwrite", (store) => {
+          store.clear();
+        }),
+      );
+    },
+    durable: () => !failed,
   };
 }
 

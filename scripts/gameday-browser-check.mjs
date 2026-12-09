@@ -105,17 +105,14 @@ async function open(size, setup) {
   page.on("pageerror", (error) => errors.push(error.message));
   await fixtureMedia(page);
   const writes = [];
-  const waiters = [];
   const written = async (trigger, match = () => true) => {
-    const landed = new Promise((resolve) =>
-      waiters.push((payload) => {
-        if (!match(payload)) return false;
-        resolve(payload);
-        return true;
-      }),
+    const landed = page.waitForRequest(
+      (request) =>
+        new URL(request.url()).pathname === "/api/gameday/action" &&
+        match(request.postDataJSON()),
     );
     await trigger();
-    return landed;
+    return (await landed).postDataJSON();
   };
   const server = {
     games: [game("g1")],
@@ -124,6 +121,10 @@ async function open(size, setup) {
     attendance: new Map(),
     revision: 1,
     rollCall: null,
+    csrf: "csrf",
+    viewer: { discordId: "200000000000000001", personId: null },
+    unseen: new Set(),
+    refused: 0,
   };
   setup?.(server);
   await page.route(`${origin}/api/**`, async (route) => {
@@ -163,7 +164,8 @@ async function open(size, setup) {
           date: "2026-12-09",
           games: server.games,
           timeZone: "America/Los_Angeles",
-          csrf: "csrf",
+          csrf: server.csrf,
+          viewer: server.viewer,
           guildId,
         },
       });
@@ -177,7 +179,9 @@ async function open(size, setup) {
           status: 404,
           json: { error: "Game not found.", code: "unknown-game" },
         });
-      const rows = [...server.attendance.values()];
+      const rows = [...server.attendance.values()].filter(
+        (row) => !server.unseen.has(row.personId),
+      );
       const snapshot = {
         ...found,
         rollCall: server.rollCall ?? found.rollCall,
@@ -186,13 +190,19 @@ async function open(size, setup) {
       };
       if (url.searchParams.get("since") === String(server.revision))
         return route.fulfill({
-          json: { unchanged: true, revision: server.revision },
+          json: {
+            unchanged: true,
+            revision: server.revision,
+            csrf: server.csrf,
+            viewer: server.viewer,
+          },
         });
       return route.fulfill({
         json: {
           ...snapshot,
           timeZone: "America/Los_Angeles",
-          csrf: "csrf",
+          csrf: server.csrf,
+          viewer: server.viewer,
           guildId,
         },
       });
@@ -200,8 +210,13 @@ async function open(size, setup) {
     if (path === "/api/gameday/action") {
       const payload = route.request().postDataJSON();
       writes.push(payload);
-      for (const waiter of [...waiters])
-        if (waiter(payload)) waiters.splice(waiters.indexOf(waiter), 1);
+      if (route.request().headers()["x-csrf-token"] !== server.csrf) {
+        server.refused += 1;
+        return route.fulfill({
+          status: 403,
+          json: { error: "This page is out of date.", code: "stale-page" },
+        });
+      }
       if (server.action) {
         let handled = false;
         const answered = {
@@ -212,6 +227,33 @@ async function open(size, setup) {
         };
         await server.action(answered, payload);
         if (handled) return;
+      }
+      if (payload.action === "attendance-mark") {
+        // The server's version rule: a conflict only when the row exists, its
+        // status differs and the expected version is not the stored one.
+        const before = server.attendance.get(payload.personId);
+        if (
+          before &&
+          before.status !== payload.status &&
+          before.version !== payload.expectedVersion
+        ) {
+          server.unseen.delete(payload.personId);
+          return route.fulfill({
+            json: {
+              conflict: { current: before, by: before.by, at: before.at },
+              revision: server.revision,
+            },
+          });
+        }
+        if (before && before.status === payload.status)
+          return route.fulfill({
+            json: {
+              saved: true,
+              changed: false,
+              current: before,
+              revision: server.revision,
+            },
+          });
       }
       server.revision += 1;
       if (payload.action === "attendance-confirm")
@@ -225,6 +267,7 @@ async function open(size, setup) {
           status: payload.status,
           source: "app",
           by: "Vlad",
+          byId: server.viewer.discordId,
           at: now,
           deviceAt: payload.deviceAt,
           sheetPlayed: null,
@@ -250,6 +293,7 @@ async function open(size, setup) {
               status: payload.noShow?.includes(p.id) ? "no_show" : "here",
               source: "app",
               by: "Vlad",
+              byId: server.viewer.discordId,
               at: now,
               deviceAt: null,
               sheetPlayed: null,
@@ -304,6 +348,23 @@ const noOverflow = async (t, label) => {
       document.documentElement.clientWidth,
   );
   assert.ok(overflow <= 0, `${label} ${t.size[0]} is ${overflow}px too wide`);
+};
+// Sam marked Kim Late after this page loaded.
+const samMarkedKim = (s) => {
+  s.attendance.set("p1", {
+    personId: "p1",
+    status: "late",
+    source: "app",
+    by: "Sam",
+    byId: "dp2",
+    at: now,
+    deviceAt: null,
+    sheetPlayed: null,
+    disagreement: null,
+    version: 4,
+  });
+  s.unseen.add("p1");
+  s.revision = 5;
 };
 const url = (path = "") => `${origin}/apps/gameday${path}?guild=${guildId}`;
 
@@ -529,7 +590,10 @@ try {
         };
       });
       await t.page.goto(url("/g1"));
-      await t.page.locator(".player-row-label", { hasText: "Kim Lee" }).click();
+      // The sender only sends a mark once it is stored.
+      await t.written(() =>
+        t.page.locator(".player-row-label", { hasText: "Kim Lee" }).click(),
+      );
       await t.page.getByText("Saving…").waitFor();
       await t.page.reload();
       await t.page.getByText("Saving…").waitFor();
@@ -543,31 +607,7 @@ try {
 
     // A conflict shows Keep and Replace.
     {
-      const t = await open(size, (s) => {
-        s.action = (route, payload) => {
-          if (payload.expectedVersion === 4) return;
-          return route.fulfill({
-            json: {
-              conflict: {
-                current: {
-                  personId: "p1",
-                  status: "late",
-                  source: "app",
-                  by: "Sam",
-                  at: now,
-                  deviceAt: null,
-                  sheetPlayed: null,
-                  disagreement: null,
-                  version: 4,
-                },
-                by: "Sam",
-                at: now,
-              },
-              revision: 9,
-            },
-          });
-        };
-      });
+      const t = await open(size, samMarkedKim);
       await t.page.goto(url("/g1"));
       await t.page.locator(".player-row-label", { hasText: "Kim Lee" }).click();
       await t.page.getByText("1 change not applied").waitFor();
@@ -585,32 +625,12 @@ try {
       await t.page
         .getByText("1 change not applied")
         .waitFor({ state: "detached" });
+      await t.page.getByText("#19 Kim Lee · Here").waitFor();
+      assert.equal(t.server.attendance.get("p1").status, "here");
       await t.context.close();
     }
     {
-      const t = await open(size, (s) => {
-        s.action = (route) =>
-          route.fulfill({
-            json: {
-              conflict: {
-                current: {
-                  personId: "p1",
-                  status: "late",
-                  source: "app",
-                  by: "Sam",
-                  at: now,
-                  deviceAt: null,
-                  sheetPlayed: null,
-                  disagreement: null,
-                  version: 4,
-                },
-                by: "Sam",
-                at: now,
-              },
-              revision: 9,
-            },
-          });
-      });
+      const t = await open(size, samMarkedKim);
       await t.page.goto(url("/g1"));
       await t.page.locator(".player-row-label", { hasText: "Kim Lee" }).click();
       await t.page.getByRole("button", { name: "Review" }).click();
@@ -618,6 +638,31 @@ try {
       await t.page
         .getByText("1 change not applied")
         .waitFor({ state: "detached" });
+      assert.equal(t.server.attendance.get("p1").status, "late");
+      assert.equal(t.server.attendance.get("p1").version, 4);
+      await t.context.close();
+    }
+
+    // A new token after load: the mark is refused once, then saved.
+    {
+      const t = await open(size);
+      await t.page.goto(url("/g1"));
+      const kim = t.page.locator(".player-row-label", { hasText: "Kim Lee" });
+      await kim.waitFor();
+      t.server.csrf = "csrf-2";
+      let attempts = 0;
+      await t.written(
+        () => kim.click(),
+        (p) => p.personId === "p1" && ++attempts === 2,
+      );
+      await t.page.getByText("#19 Kim Lee · Here").waitFor();
+      await kim.and(t.page.locator("[aria-pressed=true]")).waitFor();
+      await t.page.getByText("Saving…").waitFor({ state: "detached" });
+      assert.equal(t.server.refused, 1);
+      assert.equal(t.server.attendance.get("p1").status, "here");
+      const sent = t.writes.filter((p) => p.personId === "p1");
+      assert.equal(sent.length, 2);
+      assert.equal(new Set(sent.map((p) => p.opId)).size, 1);
       await t.context.close();
     }
   }

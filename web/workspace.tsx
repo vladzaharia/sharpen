@@ -41,6 +41,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { CANONICAL_ORIGIN } from "../src/origin";
+import { clearQueues } from "./apps/queue";
 import {
   ApiError,
   activityStage,
@@ -166,6 +167,8 @@ export function useSignOut() {
     try {
       await signOutRequest();
       queryClient.clear();
+      // Nothing one person queued is sent under the next person's session.
+      await clearQueues().catch(() => undefined);
       location.assign("/");
     } catch (failure) {
       toast(
