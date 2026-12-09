@@ -10,9 +10,12 @@ const LINK_LIKE = [
   /(?:^|[^a-z0-9])gg\s*\/\s*[a-z0-9]/i,
   /\/invite\b/i,
 ];
+// Letters, combining marks, digits, spaces and this punctuation stay; every other character is a space. The Lisu tone letters look like a dot and a comma.
+const NOT_KEPT = /[\u{A4F8}-\u{A4FD}]|[^\p{L}\p{M}\p{Nd}\s'’&!,()#+-]+/gu;
+const segmenter = new Intl.Segmenter();
 /**
  * The server name that may be shown under "Sign in", or null for none.
- * Control, zero-width and bidirectional characters go and whitespace collapses; a name that looks like a link or an invite is not shown at all; the rest is cut to 40 characters.
+ * Control and format characters go. A name that looks like a link or an invite is not shown at all. Otherwise only letters, marks, digits, spaces and a little punctuation are kept (a dot, a slash or any look-alike becomes a space), whitespace collapses, and the name is cut to 40 characters on a whole-character boundary.
  */
 export function cleanServerName(value: unknown): string | null {
   if (typeof value !== "string") return null;
@@ -26,11 +29,21 @@ export function cleanServerName(value: unknown): string | null {
   const dotted = name.replace(/\s*\.\s*/g, ".");
   if (LINK_LIKE.some((pattern) => pattern.test(name) || pattern.test(dotted)))
     return null;
-  const letters = [...name];
-  return letters.length > SHOWN_NAME
-    ? `${letters
-        .slice(0, SHOWN_NAME - 1)
-        .join("")
-        .trimEnd()}…`
-    : name;
+  // A cut name ends in an ellipsis, which NFKC spells "...": it is kept so that cleaning twice gives the same name.
+  const cut = /\.{3}$/.test(name);
+  const kept = (cut ? name.slice(0, -3) : name)
+    .replace(NOT_KEPT, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!/[\p{L}\p{Nd}]/u.test(kept)) return null;
+  if (!cut && [...kept].length <= SHOWN_NAME) return kept;
+  let out = "";
+  let length = 0;
+  for (const { segment } of segmenter.segment(kept)) {
+    const size = [...segment].length;
+    if (length + size > SHOWN_NAME - 1) break;
+    out += segment;
+    length += size;
+  }
+  return `${out.trimEnd()}…`;
 }

@@ -5,6 +5,7 @@ import {
   SELF,
 } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
+import { forServer, webUrl } from "../src/discord-layout";
 import type { Env } from "../src/env";
 import {
   BRAND_CACHE_SECONDS,
@@ -12,7 +13,11 @@ import {
   brandKey,
   signedServer,
 } from "../src/index";
-import { linkSignature, signServer } from "../src/server-link";
+import {
+  linkSignature,
+  signServer,
+  validServerSignature,
+} from "../src/server-link";
 import { cleanServerName } from "../src/server-name";
 import { signInPage } from "../src/web-routes";
 import { namespace } from "./helpers";
@@ -62,18 +67,75 @@ describe("the name that may be shown", () => {
     ])
       expect(cleanServerName(name), name).toBeNull();
   });
+  it("turns every dot, look-alike dot and separator into a space, so no name reads as a link", () => {
+    const shownAs: Record<string, string> = {
+      "evil.lol": "evil lol",
+      "evil.pw": "evil pw",
+      "1.2.3.4": "1 2 3 4",
+      "evil.\u0441om": "evil сom",
+      "evil\u00b7com": "evil com",
+      "evil\u2027com": "evil com",
+      "evil\ua4f8com": "evil com",
+      "evil\u06d4com": "evil com",
+      "evil[.]com": "evil com",
+      "evil/com": "evil com",
+      "evil\\com": "evil com",
+      "evil:com": "evil com",
+      evil_com: "evil com",
+      "evil|com": "evil com",
+      "St. Louis Blades": "St Louis Blades",
+      "Hockey 2.0 crew": "Hockey 2 0 crew",
+      "Rink\u2019s (A) #1 + B-team, go!": "Rink\u2019s (A) #1 + B-team, go!",
+      "example dot com": "example dot com",
+    };
+    for (const [name, expected] of Object.entries(shownAs))
+      expect(cleanServerName(name), name).toBe(expected);
+    expect(cleanServerName("evil.com")).toBeNull();
+  });
+  it("hides a full-width link only because the name is normalised first", () => {
+    expect(cleanServerName("ｗｗｗ．evil")).toBeNull();
+    expect(cleanServerName("ｅｖｉｌ．ｃｏｍ")).toBeNull();
+  });
+  it("shows nothing for a name of only symbols or punctuation", () => {
+    for (const name of ["😀😀", "★ ☆", "...", "- & ! ()", "_|/\\", "‍"])
+      expect(cleanServerName(name), name).toBeNull();
+  });
+  it("keeps names in other scripts", () => {
+    for (const name of [
+      "Хоккейный клуб",
+      "ホッケークラブ",
+      "نادي الهوكي",
+      "Café Zoë",
+      "क्लब",
+    ])
+      expect(cleanServerName(name), name).toBe(name);
+  });
+  it("cuts on a whole character: no split pair, no dangling mark, and cleaning twice changes nothing", () => {
+    const name = `${"a".repeat(36)}😀x\u0301x\u0301${"b".repeat(20)}`;
+    const cut = cleanServerName(name) ?? "";
+    expect(cut).toBe(`${"a".repeat(36)} x\u0301…`);
+    expect(encodeURIComponent(cut)).toBe(encodeURIComponent(cut));
+    expect([...cut].length).toBeLessThanOrEqual(40);
+    expect(cleanServerName(cut)).toBe(cut);
+    const marked = `${"a".repeat(38)}x\u0301${"b".repeat(20)}`;
+    expect(cleanServerName(marked)).toBe(`${"a".repeat(38)}…`);
+    // A cut can never leave a name that ends like a link.
+    const tail = cleanServerName(`${"a".repeat(32)} evil.com${"y".repeat(20)}`);
+    expect(tail).toBe(`${"a".repeat(32)} evil c…`);
+    expect(tail).not.toContain(".");
+  });
   it("shows nothing for a blank or non-string name", () => {
     for (const name of ["", "   ", "​‮", 5, null, undefined, {}])
       expect(cleanServerName(name)).toBeNull();
   });
   it("keeps ordinary names, and cuts a long one to 40 characters with an ellipsis", () => {
-    for (const name of ["Harbor Skate Club", "Rinks & Rats", "Hockey 2.0 crew"])
+    for (const name of ["Harbor Skate Club", "Rinks & Rats", "Hockey 2 crew"])
       expect(cleanServerName(name)).toBe(name);
     const cut = cleanServerName("a".repeat(100)) ?? "";
     expect([...cut]).toHaveLength(40);
     expect(cut.endsWith("…")).toBe(true);
     expect(cleanServerName("a".repeat(40))).toBe("a".repeat(40));
-    expect([...(cleanServerName("😀".repeat(60)) ?? "")]).toHaveLength(40);
+    expect(cleanServerName("😀".repeat(60))).toBeNull();
     expect(cleanServerName(cut)).toBe(cut);
   });
 });
@@ -87,6 +149,20 @@ describe("the name as stored and as rendered", () => {
     });
     await brand("evil.example");
     expect(await namespace().getByName(guild).serverBrand()).toBeNull();
+  });
+  it("cleans the name as it is stored, on the stored value itself", async () => {
+    await brand("St. Louis \u202eBlades", icon);
+    const stored = await runInDurableObject(
+      namespace().getByName(guild),
+      (_, state) => state.storage.kv.get("server-brand"),
+    );
+    expect(stored).toEqual({ name: "St Louis Blades", icon });
+    await brand("evil.com");
+    const gone = await runInDurableObject(
+      namespace().getByName(guild),
+      (_, state) => state.storage.kv.get("server-brand"),
+    );
+    expect(gone).toBeUndefined();
   });
   it("keeps the brand when a server is bootstrapped without one", async () => {
     await brand("Harbor Club", icon);
@@ -156,6 +232,26 @@ describe("the lookup on the sign-in page", () => {
     expect(await pending).toBeUndefined();
     // Nothing the lookup did not answer is kept.
     expect(await caches.default.match(brandKey(guild))).toBeUndefined();
+  });
+  it("shows the server for a lookup just under the bound and the plain page just over it", async () => {
+    const answerAfter = (ms: number) =>
+      stub(
+        () =>
+          new Promise((resolve) =>
+            setTimeout(() => resolve({ name: "Harbor Club", icon: null }), ms),
+          ),
+      );
+    const lookup = () =>
+      signedServer(env as unknown as Env, `/profile?guild=${guild}&sig=${sig}`);
+    answerAfter(BRAND_WAIT_MS - 1);
+    const fast = lookup();
+    await vi.advanceTimersByTimeAsync(BRAND_WAIT_MS);
+    expect(await fast).toEqual({ name: "Harbor Club", icon: null });
+    await caches.default.delete(brandKey(guild));
+    answerAfter(BRAND_WAIT_MS + 1);
+    const slow = lookup();
+    await vi.advanceTimersByTimeAsync(BRAND_WAIT_MS + 2);
+    expect(await slow).toBeUndefined();
   });
   it("reaches the server once for repeated hits on one valid link, with a key that has no signature", async () => {
     await brand("Harbor Club", icon);
@@ -229,6 +325,32 @@ describe("a server the bot has left", () => {
 });
 
 describe("the signature on links the bot builds", () => {
+  it("is never valid without a secret, or with one that is too short", () => {
+    const proof = signServer(secret, guild);
+    expect(validServerSignature(secret, guild, proof)).toBe(true);
+    for (const value of [undefined, "", "too-short", secret.slice(0, 31)]) {
+      expect(validServerSignature(value, guild, proof)).toBe(false);
+      // A signature made with the weak secret itself is no better.
+      if (value)
+        expect(
+          validServerSignature(value, guild, signServer(value, guild)),
+        ).toBe(false);
+    }
+  });
+  it("links an unknown server with no server and no signature", async () => {
+    await runInDurableObject(
+      namespace().getByName("links-for-nobody"),
+      (_, state) => {
+        expect(forServer(state.storage, () => webUrl("/games/g1"))).toBe(
+          "https://sharpen.here/games/g1",
+        );
+        state.storage.kv.put("guild-id", "not-a-server");
+        const link = forServer(state.storage, () => webUrl("/games/g1"));
+        expect(link).not.toContain("guild=");
+        expect(link).not.toContain("sig=");
+      },
+    );
+  });
   it("is fixed by a known answer, so links already posted keep verifying", () => {
     expect(signServer(secret, guild)).toBe("Y8oa24ndSwQvBITS0mq7pg");
   });

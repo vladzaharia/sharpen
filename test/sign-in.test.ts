@@ -518,13 +518,39 @@ describe("the server named by a signed link", () => {
     );
     expect(html.match(/<img /g)).toHaveLength(1);
   });
-  it("escapes the name", async () => {
+  it("escapes the name, and keeps no markup characters in it", async () => {
     await brand(guild, `<img src=x onerror=alert(1)> "&'`, null);
     const { html } = await page(`guild=${guild}&sig=${sig}`);
     expect(html).not.toContain("<img src=x");
     expect(html).toContain(
-      "<span>&#60;img src=x onerror=alert(1)&#62; &#34;&#38;&#39;</span>",
+      "<span>img src x onerror alert(1) &#38;&#39;</span>",
     );
+  });
+  it("shows a name that read as a link only as plain words", async () => {
+    await brand(guild, "evil.lol", null);
+    const { html } = await page(`guild=${guild}&sig=${sig}`);
+    expect(html).toContain("<span>evil lol</span>");
+    await brand(other, "evil.com", null);
+    expect((await page(`guild=${other}&sig=${sigOther}`)).html).not.toContain(
+      "entry-server",
+    );
+  });
+  it("shows an icon only as a same-origin path made from a hash", async () => {
+    await brand(guild, "Harbor Skate Club", icon);
+    const { html } = await page(`guild=${guild}&sig=${sig}`);
+    expect(html.match(/<img src="([^"]*)" width="20"/)?.[1]).toMatch(
+      /^\/guild-icons\/\d{15,25}\/(?:a_)?[a-f\d]{32}\.png$/,
+    );
+    const { signInPage } = await import("../src/web-routes");
+    for (const bad of [
+      "https://evil.example/a.png",
+      `/guild-icons/${guild}/../../x.png`,
+      `//evil.example/guild-icons/${guild}/${icon}.png`,
+    ])
+      expect(
+        await signInPage("/profile", { name: "Harbor", icon: bad }).text(),
+        bad,
+      ).not.toContain('<img src="' + bad);
   });
   it("gives a response identical to the page with no server for anything but a valid signature", async () => {
     await brand(guild, "Harbor Skate Club", icon);
