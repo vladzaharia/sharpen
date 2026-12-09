@@ -13,8 +13,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { useState } from "react";
-import { CANONICAL_ORIGIN } from "../src/origin";
-import { DEFAULT_TIMEZONE } from "../src/zones";
+import { CANONICAL_ORIGIN } from "../../../src/origin";
 import {
   ApiError,
   embedded,
@@ -23,12 +22,11 @@ import {
   type Server,
   type SharpeningEvents,
   workspaceKey,
-} from "./client";
-import { QueryContent } from "./dashboard";
-import { ReservationRows, useEventRoster } from "./event-reservations";
-import { type EntryMode, type Run, ScannerExperience } from "./scanner";
-import { useSessionClock } from "./session-clock";
-import { WorkChoice, type WorkTarget } from "./sharpening";
+} from "../../client";
+import { QueryContent } from "../../dashboard";
+import { ReservationRows, useEventRoster } from "../../event-reservations";
+import { useSessionClock } from "../../session-clock";
+import { WorkChoice, type WorkTarget } from "../../sharpening";
 import {
   Button,
   Failure,
@@ -40,40 +38,23 @@ import {
   Pending,
   Sheet,
   when,
-} from "./ui";
-import { ExternalLink, scopedSearch, useWorkspace } from "./workspace";
+} from "../../ui";
+import { ExternalLink, scopedSearch, useWorkspace } from "../../workspace";
+import { rememberRun, runKey, storedRun } from "../run";
+import { AppShell } from "../shell";
+import { type EntryMode, type Run, ScannerExperience } from "./scanner";
 
-function runDay(timeZone = DEFAULT_TIMEZONE) {
-  return new Intl.DateTimeFormat("en-US", { timeZone }).format(Date.now());
-}
-function rememberRun(key: string, target?: WorkTarget, timeZone?: string) {
-  try {
-    if (target)
-      localStorage.setItem(
-        key,
-        JSON.stringify({ day: runDay(timeZone), target }),
-      );
-    else localStorage.removeItem(key);
-  } catch {
-    /* A run also works without browser storage. */
-  }
-}
-function storedRun(
-  key: string,
+function acceptRun(
   events: SharpeningEvents["events"],
-  timeZone?: string,
-): WorkTarget | undefined {
-  try {
-    const saved = JSON.parse(localStorage.getItem(key) || "null");
-    if (saved?.day !== runDay(timeZone)) return;
-    if (saved.target?.kind === "adhoc") return { kind: "adhoc" };
+): (saved: unknown) => WorkTarget | undefined {
+  return (saved) => {
+    const target = saved as { kind?: string; id?: string } | undefined;
+    if (target?.kind === "adhoc") return { kind: "adhoc" };
     const event = events.find(
-      (item) => item.id === saved.target?.id && item.endsAt > Date.now() / 1000,
+      (item) => item.id === target?.id && item.endsAt > Date.now() / 1000,
     );
     if (event) return { kind: "event", id: event.id };
-  } catch {
-    /* An absent or expired run returns to setup. */
-  }
+  };
 }
 
 export function Scanner() {
@@ -93,12 +74,12 @@ export function Scanner() {
     void navigate({ to: "/dashboard", search: scopedSearch(search, guild) });
   if (embedded || !events.data)
     return (
-      <main className="scanner" id="main">
+      <AppShell app="sharpening" title="Sharpening" label="Sharpening">
         <Sheet title="Scan setup" onClose={exit} className="sheet--setup">
           {embedded ? (
             <ExternalLink
               className="button button--primary"
-              href={`${CANONICAL_ORIGIN}/scan?guild=${guild}${search.event ? `&event=${encodeURIComponent(search.event)}` : ""}`}
+              href={`${CANONICAL_ORIGIN}/apps/sharpening?guild=${guild}${search.event ? `&event=${encodeURIComponent(search.event)}` : ""}`}
             >
               Open scanner in browser
             </ExternalLink>
@@ -115,7 +96,7 @@ export function Scanner() {
             <Pending />
           )}
         </Sheet>
-      </main>
+      </AppShell>
     );
   return (
     <RunSetup
@@ -150,10 +131,10 @@ function RunSetup({
     id: e.id,
     name: `${e.description} · ${when(e.startsAt, data.timeZone)}`,
   }));
-  const storeKey = `sharpen-run:${data.operatorId}:${guild}`;
+  const storeKey = runKey("sharpening", data.operatorId, guild);
   const [run, setRun] = useState<Run | undefined>(() => {
     const target = directCode
-      ? storedRun(storeKey, data.events, data.timeZone)
+      ? storedRun(storeKey, acceptRun(data.events), data.timeZone)
       : undefined;
     return target ? { target, entry: "label" } : undefined;
   });
@@ -195,7 +176,7 @@ function RunSetup({
       />
     );
   return (
-    <main className="scanner" id="main" aria-label="Skate label scanner">
+    <AppShell app="sharpening" title="Sharpening" label="Skate label scanner">
       <Sheet title="Scan setup" onClose={exit} className="sheet--setup">
         {servers.length > 1 && !directCode && (
           <Field label="Server">
@@ -205,7 +186,7 @@ function RunSetup({
               onChange={(e) => {
                 rememberServer(e.target.value);
                 void navigate({
-                  to: "/scan",
+                  to: "/apps/sharpening",
                   search: scopedSearch(search, e.target.value),
                 });
               }}
@@ -250,7 +231,7 @@ function RunSetup({
           />
         )}
       </Sheet>
-    </main>
+    </AppShell>
   );
 }
 

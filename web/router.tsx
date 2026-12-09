@@ -64,8 +64,11 @@ const labels = createRoute({
 });
 const scan = createRoute({
   getParentRoute: () => root,
-  path: "/scan",
-  component: lazyRouteComponent(() => import("./scan-setup"), "Scanner"),
+  path: "/apps/sharpening",
+  component: lazyRouteComponent(
+    () => import("./apps/sharpening/scan-setup"),
+    "Scanner",
+  ),
 });
 const eventView = createRoute({
   getParentRoute: () => root,
@@ -76,7 +79,10 @@ const labelScan = createRoute({
   getParentRoute: () => root,
   path: "/s/$code",
   caseSensitive: false,
-  component: lazyRouteComponent(() => import("./scan-setup"), "Scanner"),
+  component: lazyRouteComponent(
+    () => import("./apps/sharpening/scan-setup"),
+    "Scanner",
+  ),
 });
 
 export const router = createRouter({

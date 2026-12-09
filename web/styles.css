@@ -1818,20 +1818,36 @@
   .print-sheet {
     display: none;
   }
-  .scanner {
+  .app {
     position: fixed;
     inset: 0;
     overflow: hidden;
     background: #0b1014;
     isolation: isolate;
   }
-  .scanner video {
+  .app video {
     display: block;
     width: 100%;
     height: 100%;
     object-fit: cover;
   }
-  .scanner-dock {
+  .app-header {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: max(0.5rem, env(safe-area-inset-top))
+      max(0.65rem, env(safe-area-inset-right)) 0.5rem
+      max(0.65rem, env(safe-area-inset-left));
+    background: color-mix(in srgb, var(--surface) 88%, transparent);
+    border-block-end: 1px solid var(--line);
+  }
+  .app-header h1 {
+    font-size: var(--text-lg);
+  }
+  .app-dock {
     position: absolute;
     inset: auto 0 0;
     display: flex;
@@ -2241,10 +2257,10 @@
   .layer-footer:has(> .scan-footer > .scan-primary:empty:only-child) {
     display: none;
   }
-  .scanner-dock .scan-footer {
+  .app-dock .scan-footer {
     flex: 1 1 100%;
   }
-  .scanner-dock .scanner-status {
+  .app-dock .scanner-status {
     flex: 1 1 100%;
     margin-inline-end: 0;
     min-inline-size: 0;
@@ -2315,7 +2331,7 @@
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
-  .scanner > .sheet-viewport .scan-footer {
+  .app > .sheet-viewport .scan-footer {
     margin-inline: auto;
   }
   @media (min-width: 820px) {
