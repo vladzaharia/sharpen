@@ -77,6 +77,17 @@ try {
     await page.route(`${origin}/api/dashboard**`, (route) =>
       route.fulfill({ json: { ...fixture, equipment, enabledModules } }),
     );
+    // The menu reads whether Team management is on from the team overview.
+    await page.route(`${origin}/api/team/overview**`, (route) =>
+      enabledModules.includes("team")
+        ? route.fulfill({
+            json: { manager: true, players: true, games: true, teams: [] },
+          })
+        : route.fulfill({
+            status: 400,
+            json: { error: "Team management is off." },
+          }),
+    );
     await page.route(`${origin}/api/action**`, async (route) => {
       const payload = route.request().postDataJSON();
       writes.push(payload);
@@ -332,16 +343,68 @@ try {
     await screenshot("requests");
     await navigation("Settings");
     await page.locator('[name="slotMinutes"]').waitFor();
-    // Teams ships on: the switch turns it off after saying what stops.
-    const teamsOff = page.getByRole("button", {
-      name: "Turn off team management",
-      exact: true,
-    });
+    // Both modules ship on: each switch says what stops before it turns off.
+    const switchButton = (state, module) =>
+      page.getByRole("button", {
+        name: `Turn ${state} ${module}`,
+        exact: true,
+      });
+    const teamsOff = switchButton("off", "Team management");
+    const teamsOn = switchButton("on", "Team management");
+    const sharpeningOff = switchButton("off", "Sharpening");
+    const sharpeningOn = switchButton("on", "Sharpening");
+    async function flip(state, module) {
+      await switchButton(state, module).click();
+      const dialog = page.getByRole("dialog", {
+        name: `Turn ${state} ${module}?`,
+      });
+      const payload = await written(() =>
+        dialog
+          .getByRole("button", { name: `Turn ${state}`, exact: true })
+          .click(),
+      );
+      await page
+        .getByRole("status")
+        .filter({ hasText: `${module} turned ${state}.` })
+        .waitFor();
+      return payload;
+    }
+    // The menu as it stands: shown links checked, then a screenshot of it and of Settings.
+    async function modulesShot(label, shown, hidden) {
+      if (compact) await menu.click();
+      await page.getByRole("link", { name: "Settings", exact: true }).waitFor();
+      for (const link of shown)
+        assert.equal(
+          await page.getByRole("link", { name: link, exact: true }).count(),
+          1,
+          `${name}: ${link} missing with ${label}`,
+        );
+      for (const link of hidden)
+        assert.equal(
+          await page.getByRole("link", { name: link, exact: true }).count(),
+          0,
+          `${name}: ${link} shown with ${label}`,
+        );
+      await screenshot(`${label}-menu`);
+      if (compact)
+        await page
+          .getByRole("button", { name: "Close menu", exact: true })
+          .click();
+      await screenshot(`${label}-settings`, true);
+    }
+    const sharpeningLinks = [
+      "Scan",
+      "Sessions",
+      "Hollows",
+      "Requests",
+      "Labels",
+    ];
+    const teamLinks = ["Games", "Players", "Teams", "League"];
     await teamsOff.waitFor();
     await screenshot("settings", true);
     await teamsOff.click();
     const offDialog = page.getByRole("dialog", {
-      name: "Turn off team management?",
+      name: "Turn off Team management?",
     });
     await offDialog
       .getByText("Cards, reminders and alerts stop. Posted messages stay.")
@@ -357,28 +420,18 @@ try {
       .getByRole("status")
       .filter({ hasText: "Team management turned off." })
       .waitFor();
-    const teamsOn = page.getByRole("button", {
-      name: "Turn on team management",
-      exact: true,
-    });
     await teamsOn.waitFor();
-    await teamsOn.click();
-    const onDialog = page.getByRole("dialog", {
-      name: "Turn on team management?",
-    });
-    const switchedOn = await written(() =>
-      onDialog.getByRole("button", { name: "Turn on", exact: true }).click(),
+    await modulesShot(
+      "team-off",
+      ["Overview", "People", ...sharpeningLinks],
+      teamLinks,
     );
-    assert.equal(switchedOn.on, true);
+    assert.equal((await flip("on", "Team management")).on, true);
     await teamsOff.waitFor();
     // Sharpening is refused while a session runs, then turns off and leaves the nav.
-    const sharpeningOff = page.getByRole("button", {
-      name: "Turn off sharpening",
-      exact: true,
-    });
     await sharpeningOff.click();
     const sharpeningDialog = page.getByRole("dialog", {
-      name: "Turn off sharpening?",
+      name: "Turn off Sharpening?",
     });
     await sharpeningDialog
       .getByText("Session posts, requests and DMs stop. Bookings stay.")
@@ -402,37 +455,20 @@ try {
       .getByRole("status")
       .filter({ hasText: "Sharpening turned off." })
       .waitFor();
-    const sharpeningOn = page.getByRole("button", {
-      name: "Turn on sharpening",
-      exact: true,
-    });
     await sharpeningOn.waitFor();
-    if (compact) await menu.click();
-    await page.getByRole("link", { name: "Settings", exact: true }).waitFor();
-    for (const label of ["Sessions", "Hollows", "Requests", "Labels", "Teams"])
-      assert.equal(
-        await page.getByRole("link", { name: label, exact: true }).count(),
-        0,
-        `${name}: ${label} shown while Sharpening is off`,
-      );
-    assert.equal(
-      await page.getByRole("link", { name: "Scan", exact: true }).count(),
-      0,
-      `${name}: Scan shown while Sharpening is off`,
+    await modulesShot(
+      "sharpening-off",
+      ["Overview", "People", ...teamLinks],
+      sharpeningLinks,
     );
-    await screenshot("sharpening-off-nav");
-    if (compact)
-      await page
-        .getByRole("button", { name: "Close menu", exact: true })
-        .click();
-    await sharpeningOn.click();
-    const sharpeningBack = await written(() =>
-      page
-        .getByRole("dialog", { name: "Turn on sharpening?" })
-        .getByRole("button", { name: "Turn on", exact: true })
-        .click(),
+    await flip("off", "Team management");
+    await modulesShot(
+      "both-off",
+      ["Overview"],
+      ["People", ...sharpeningLinks, ...teamLinks],
     );
-    assert.equal(sharpeningBack.on, true);
+    assert.equal((await flip("on", "Team management")).on, true);
+    assert.equal((await flip("on", "Sharpening")).on, true);
     await sharpeningOff.waitFor();
     await page.locator('[name="slotMinutes"]').fill("6");
     const zoneField = page.getByLabel("Time zone", { exact: true });
