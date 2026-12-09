@@ -5,6 +5,7 @@ import {
   SELF,
 } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
+import { workEndsAt } from "../src/session-state";
 import { validateSettings } from "../src/settings";
 import {
   action,
@@ -628,6 +629,8 @@ describe("Discord delivery", () => {
     const session = (await workshop().dashboard(admin)).sessions[0];
     if (!session) throw new Error("Test session missing");
     vi.setSystemTime(session.startsAt * 1000);
+    await runDurableObjectAlarm(workshop());
+    vi.setSystemTime(workEndsAt(session) * 1000);
     await runDurableObjectAlarm(workshop());
     outbound.mockClear();
     await runDurableObjectAlarm(workshop());
