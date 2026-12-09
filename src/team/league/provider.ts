@@ -1,0 +1,218 @@
+export type Scope = "off" | "schedule" | "full";
+export type Capability =
+  | "schedule"
+  | "results"
+  | "roster"
+  | "playerIds"
+  | "teamIds"
+  | "logos"
+  | "rulesFile"
+  | "sheet"
+  | "suspensions"
+  | "playerHome"
+  | "restricted";
+export type PageKind =
+  | "robots"
+  | "schedule"
+  | "ticker"
+  | "logo"
+  | "rules-file"
+  | "roster"
+  | "preview"
+  | "summary"
+  | "scoresheet"
+  | "team-stats"
+  | "suspensions"
+  | "player-home"
+  | "restricted";
+
+export type JobKind =
+  | "robots"
+  | "season-import"
+  | "schedule-check"
+  | "results"
+  | "season-probe"
+  | "logo"
+  | "rules-file"
+  | "roster"
+  | "preview"
+  | "game-sheet"
+  | "suspensions"
+  | "player-home"
+  | "restricted-list"
+  | "upload";
+
+/** One unit of league work (5.5). The refs are the provider's own ids as strings. */
+export type SyncJob = {
+  kind: JobKind;
+  seasonRef?: string;
+  leagueTeamRef?: string;
+  gameRef?: string;
+  playerRef?: string;
+  /** logo: the filename on the league site. */
+  file?: string;
+  /** rules-file: the link found on the site. */
+  url?: string;
+  conditional?: { etag?: string; lastModified?: string };
+};
+export type PlanContext = { scope: Scope };
+export type ParseContext = {
+  seasonRef?: string;
+  leagueTeamRef?: string;
+  /** upload: the server team's name, and which side its rows are for. */
+  teamName?: string;
+  side?: Side;
+  gameRef?: string;
+};
+
+export interface LeagueProvider {
+  id: "khl" | "upload";
+  /** schedule: schedule, results, teamIds, logos, rulesFile; full: all. */
+  capabilities(scope: Scope): Set<Capability>;
+  /** [] when the scope excludes the job. */
+  plan(job: SyncJob, ctx: PlanContext): FeedRequest[];
+  parse(job: SyncJob, inputs: FeedResponse[], ctx: ParseContext): SyncBatch;
+  /** No fetch. */
+  parseUrl(
+    url: string,
+  ): { leagueTeamRef?: string; seasonRef?: string; gameRef?: string } | null;
+}
+
+export type FeedRequest = {
+  key: string;
+  url: string;
+  page: PageKind;
+  accept: "csv" | "json" | "html" | "text" | "image" | "pdf";
+  ttlMs: number;
+  maxBytes: number;
+  conditional?: { etag?: string; lastModified?: string };
+};
+/** An image body is a binary string: one character per byte. */
+export type FeedResponse = {
+  key: string;
+  status: number;
+  body: string;
+  etag?: string;
+  lastModified?: string;
+  fetchedAt: number;
+  fromCache: boolean;
+  refused?: "disallowed" | "scope";
+};
+
+export type LeagueSeasonRecord = { seasonRef: string; name?: string };
+export type LeagueTeamRecord = {
+  leagueTeamRef: string;
+  name: string;
+  logoFile?: string;
+};
+export type LeagueRosterRecord = {
+  leagueTeamRef: string;
+  seasonRef: string;
+  playerRef: string;
+  name: string;
+  number: string;
+  position: "Goalie" | "Skater";
+};
+
+export type SyncBatch = {
+  /** `complete` is false when a block or a row was missing or dropped; apply never counts a miss on an incomplete batch. A ticker batch has season "": it is a rolling window, never a full season. */
+  coverage: { season: string; team?: string; complete: boolean };
+  seasons?: LeagueSeasonRecord[];
+  teams?: LeagueTeamRecord[];
+  games?: LeagueGameRecord[];
+  roster?: LeagueRosterRecord[];
+  sheet?: LeagueSheetRecord;
+  suspensions?: LeagueSuspensionRecord[];
+  logo?:
+    | {
+        leagueTeamRef: string;
+        file: string;
+        hash: string;
+        mime: "image/png" | "image/jpeg" | "image/gif";
+      }
+    | { leagueTeamRef: string; unchanged: true }
+    | { leagueTeamRef: string; unusable: string };
+  warnings: string[];
+};
+export type LeagueGameRecord = {
+  gameRef: string;
+  seasonRef: string;
+  localDate: string;
+  localTime: string;
+  rink: string;
+  home: { ref?: string; name: string };
+  away: { ref?: string; name: string };
+  status: "scheduled" | "postponed" | "cancelled" | "final" | "forfeit";
+  score?: { home: number; away: number };
+  decidedIn?: "REG" | "OT" | "SO";
+  practice?: boolean;
+};
+export type Side = "home" | "away";
+export type LeagueSheetRecord = {
+  gameRef: string;
+  seasonRef?: string;
+  pages: { summary: boolean; scoresheet: boolean; teamStats: boolean };
+  teams: {
+    side: Side;
+    leagueTeamRef?: string;
+    name: string;
+    logoFile?: string;
+  }[];
+  score?: { home: number; away: number };
+  dressed: { side: Side; number: string; name: string; goalie: boolean }[];
+  players: {
+    side: Side;
+    playerRef: string;
+    name: string;
+    number: string;
+    goals: number;
+    assists: number;
+    pim: number;
+  }[];
+  goalies: {
+    side: Side;
+    playerRef: string;
+    name: string;
+    number: string;
+    shotsAgainst: number;
+    goalsAgainst: number;
+    saves: number;
+    minutes: string;
+  }[];
+  goals: {
+    seq: number;
+    side: Side;
+    period: "1" | "2" | "3" | "OT" | "";
+    clock: string;
+    scorerRef?: string;
+    assistRefs: string[];
+    strength?: "EV" | "PP" | "SH" | "EN";
+  }[];
+  penalties: {
+    seq: number;
+    side: Side;
+    playerRef: string | null;
+    period: string;
+    clock: string;
+    infraction: string;
+    seconds: number | null;
+  }[];
+};
+export type LeagueSuspensionRecord = {
+  leagueKey: string;
+  playerRef: string;
+  leagueTeamRef: string;
+  seasonRef: string;
+  onDate: string;
+  division: string;
+  games: number;
+};
+
+export const emptyBatch = (
+  season = "",
+  team?: string,
+  warning?: string,
+): SyncBatch => ({
+  coverage: { season, ...(team ? { team } : {}), complete: false },
+  warnings: warning ? [warning] : [],
+});
