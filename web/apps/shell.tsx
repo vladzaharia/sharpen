@@ -1,3 +1,5 @@
+import { Link } from "@tanstack/react-router";
+import { LayoutGrid } from "lucide-react";
 import type { ReactNode } from "react";
 import { Sheet } from "../ui";
 import type { AppId } from "./run";
@@ -12,7 +14,7 @@ export function AppShell({
   options,
   children,
 }: {
-  app: AppId;
+  app: AppId | "launcher";
   title: string;
   label: string;
   /** The logo and title header, for the launcher and Game Day; the Sharpening camera has none. */
@@ -36,6 +38,13 @@ export function AppShell({
       {options && (
         <Sheet title={options.title} onClose={options.onClose}>
           {options.children}
+          <Link
+            className="button button--secondary"
+            to="/apps"
+            search={{ from: "app" }}
+          >
+            <LayoutGrid size={17} aria-hidden /> Apps
+          </Link>
         </Sheet>
       )}
     </main>

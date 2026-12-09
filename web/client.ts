@@ -1,4 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
+import type { AppList } from "../src/apps";
+import type { LogoState } from "../src/core/team-logos";
 import type { HOLLOW_CATALOG } from "../src/hollows";
 import type { Profile, Team } from "../src/profiles";
 import type { Workshop } from "../src/workshop";
@@ -39,6 +41,8 @@ export type ProfileContext = {
   profile: Profile;
   events?: Rpc<"sharpeningSessions">;
   teams: Team[];
+  /** The member's own ranking, present only on their own profile while teams are on. */
+  positions?: Rpc<"profilePositions">;
   hollows: Hollow[];
   equipment?: Rpc<"equipmentDescriptor">;
   csrf: string;
@@ -70,6 +74,9 @@ export type Teams = {
   /** Null when Discord could not be read. */
   channels: ChannelChoice[] | null;
   emojis: Choice[];
+  /** Whether the Teams module is on: the editor then shows the logo tiles. */
+  teamModule: boolean;
+  logos: Record<string, LogoState>;
   csrf: string;
 } & Rpc<"teamLinks">;
 export type LabelInventory = Rpc<"labelInventory"> & {
@@ -304,6 +311,12 @@ export const serversQuery = (member = false) =>
         { signal },
       ),
   });
+export type { AppList };
+export const appsQuery = () =>
+  queryOptions({
+    queryKey: ["apps"],
+    queryFn: ({ signal }) => get<AppList>("/api/apps", { signal }),
+  });
 export const workspaceKey = (guild: string) => ["workshop", guild] as const;
 export const dashboardQuery = (guild: string) =>
   queryOptions({
@@ -346,4 +359,7 @@ export function rememberServer(id: string) {
   try {
     localStorage.setItem("sharpen-server", id);
   } catch {}
+  // The server reads this one to open the right server from /apps.
+  // biome-ignore lint/suspicious/noDocumentCookie: Safari lacks the Cookie Store API.
+  document.cookie = `sharpen_server=${id}; Path=/; Max-Age=31536000; Secure; SameSite=Lax`;
 }

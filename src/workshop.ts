@@ -20,12 +20,15 @@ import {
   pairs,
   passesPerBlade,
   ROLES_NOT_CHECKED,
+  TEAMS_OFF,
   TEAMS_UNAVAILABLE,
   TEAMS_UNAVAILABLE_NOTICE,
 } from "./copy";
 import { type Access, computeAccess, linkedTeamRoles } from "./core/access";
+import { type AppGrants, appGrants } from "./core/apps";
 import {
   callKind,
+  enqueueNotice,
   type KindResult,
   moduleWake,
   postNonce,
@@ -38,8 +41,10 @@ import {
   type Module,
   type Post,
   type PostKind,
+  type ProfileSection,
   postKinds,
 } from "./core/module";
+import { TeamLogos } from "./core/team-logos";
 import { DiscordError, discordRequest } from "./discord";
 import { escapeMarkdown, withWebOrigin } from "./discord-layout";
 import {
@@ -139,7 +144,17 @@ import {
 import { sharpeningModule } from "./sharpening/module";
 import { teamBroken } from "./team/discord";
 import { dmGuild, dmRows } from "./team/dm";
+import {
+  type GameFilter,
+  listGames,
+  overview,
+  readGame,
+  type Who,
+} from "./team/games";
 import type { FeedResponse } from "./team/league/provider";
+import { teamPage, writeRank } from "./team/page";
+import { personOf, readRanking, saveRanking } from "./team/positions";
+import { effectiveRank } from "./team/ranks";
 import { DEFAULT_TEAM_SETTINGS, teamTransition } from "./team/settings";
 import {
   acceptSuggestions,
@@ -449,6 +464,16 @@ export class Workshop extends DurableObject<Env> {
     });
     return profile;
   }
+  /** The member's own position ranking for the web profile; undefined while the team module is off. */
+  async profilePositions(actor: Actor) {
+    if (!this.enabledModules().has("team")) return undefined;
+    const personId = personOf(this.ctx.storage.sql, actor.id);
+    return {
+      ranking: personId
+        ? (readRanking(this.ctx.storage.sql, personId)?.ranking ?? null)
+        : null,
+    };
+  }
   async profileDirectory(actor: Actor, query = "", offset = 0) {
     this.operator(actor);
     return {
@@ -464,6 +489,56 @@ export class Workshop extends DurableObject<Env> {
   async profileTeams() {
     return this.profiles.teams();
   }
+  /** Logo sources of every team, and whether the Teams module shows the tiles. */
+  async teamLogos(actor: Actor) {
+    this.teamReader(actor);
+    return {
+      on: this.enabledModules().has("team"),
+      logos: new TeamLogos(this.ctx.storage.sql).all(),
+    };
+  }
+  async logoState(actor: Actor, teamId: string) {
+    this.teamReader(actor);
+    return new TeamLogos(this.ctx.storage.sql).state(teamId);
+  }
+  async logoUsed(actor: Actor) {
+    this.teamReader(actor);
+    return new TeamLogos(this.ctx.storage.sql).used();
+  }
+  async logoImage(actor: Actor, hash: string) {
+    this.teamReader(actor);
+    return new TeamLogos(this.ctx.storage.sql).image(hash);
+  }
+  async logoStore(
+    actor: Actor,
+    hash: string,
+    bytes: ArrayBuffer,
+    mime: string,
+  ) {
+    this.teamReader(actor);
+    new TeamLogos(this.ctx.storage.sql).store(hash, bytes, mime, Date.now());
+  }
+  /** Writes the logo columns of one team in a single transaction. */
+  async logoCommit(
+    actor: Actor,
+    teamId: string,
+    expect: string | null,
+    next: Parameters<TeamLogos["commit"]>[2],
+  ) {
+    this.teamReader(actor);
+    this.ctx.storage.transactionSync(() =>
+      new TeamLogos(this.ctx.storage.sql).commit(
+        teamId,
+        expect,
+        next,
+        Date.now(),
+      ),
+    );
+  }
+  /** A sync records the league image of a team without touching the chosen source. */
+  async logoLeagueImage(teamId: string, hash: string | null) {
+    new TeamLogos(this.ctx.storage.sql).setLeagueImage(teamId, hash);
+  }
   /** Links, suggestions and the setup state behind the Teams page. */
   async teamLinks(actor: Actor) {
     this.teamReader(actor);
@@ -474,6 +549,64 @@ export class Workshop extends DurableObject<Env> {
       settings,
       this.modules,
       this.enabledModules().has("team"),
+    );
+  }
+  /** The one gate for every `/api/team/*` read: why teams cannot be reached right now, or null while the module is on and healthy. */
+  private teamOff(): string | null {
+    if (this.enabledModules().has("team")) return null;
+    return teamBroken({ storage: this.ctx.storage })
+      ? `${TEAMS_UNAVAILABLE}.`
+      : `${TEAMS_OFF}.`;
+  }
+  private teamGamesWho(actor: Actor): Who {
+    const off = this.teamOff();
+    if (off) throw new InputError(off);
+    const sql = this.ctx.storage.sql;
+    const settings = this.settings();
+    const person = sql
+      .exec<{ person_id: string }>(
+        "SELECT person_id FROM profiles WHERE discord_id = ?",
+        actor.id,
+      )
+      .toArray()[0]?.person_id;
+    return {
+      access: computeAccess(actor, settings),
+      actorId: actor.id,
+      rank: (teamId) =>
+        person
+          ? effectiveRank(sql, settings, person, teamId, actor.roles)
+          : null,
+    };
+  }
+  async teamOverview(actor: Actor) {
+    return overview(
+      this.ctx.storage.sql,
+      this.teamGamesWho(actor),
+      Math.floor(Date.now() / 1000),
+    );
+  }
+  async teamGames(actor: Actor, filter: GameFilter) {
+    return listGames(
+      this.ctx.storage.sql,
+      this.teamGamesWho(actor),
+      Math.floor(Date.now() / 1000),
+      filter,
+    );
+  }
+  async teamGame(actor: Actor, id: string) {
+    return readGame(this.ctx.storage.sql, this.teamGamesWho(actor), id);
+  }
+  /** One team's members, ranks and history; null for a team that is missing and for anyone but its C/A and managers. */
+  async teamPage(actor: Actor, teamId: string) {
+    const off = this.teamOff();
+    if (off) throw new InputError(off);
+    const settings = this.settings();
+    return teamPage(
+      this.ctx.storage.sql,
+      computeAccess(actor, settings),
+      settings,
+      actor,
+      teamId,
     );
   }
   private teamLinkWrite(actor: Actor, payload: Record<string, unknown>) {
@@ -529,7 +662,17 @@ export class Workshop extends DurableObject<Env> {
       let extra: { batchId?: string; teamId?: string; applied?: number } = {};
       if (payload.action === "profile-save")
         this.profiles.register(id, payload);
-      else if (payload.action === "profile-preference")
+      else if (payload.action === "positions-save") {
+        if (id !== actor.id || !this.enabledModules().has("team"))
+          throw new InputError("Positions are unavailable.");
+        saveRanking(
+          this.ctx.storage.sql,
+          personOf(this.ctx.storage.sql, actor.id) ?? "",
+          payload.positions,
+          "self",
+          actor.id,
+        );
+      } else if (payload.action === "profile-preference")
         this.profiles.setPreferredHollow(id, payload.preferredHollow);
       else if (payload.action === "profile-hollows") {
         this.confirmScanHollows(actor, id, payload);
@@ -550,7 +693,19 @@ export class Workshop extends DurableObject<Env> {
         extra = { teamId: this.profiles.saveTeam(payload) };
       else if (payload.action === "team-delete")
         this.profiles.deleteTeam(String(payload.id));
-      else if (String(payload.action).startsWith("team-link"))
+      else if (
+        payload.action === "team-rank-set" ||
+        payload.action === "team-rank-clear"
+      ) {
+        const off = this.teamOff();
+        if (off) throw new InputError(off);
+        writeRank(
+          this.ctx.storage.sql,
+          computeAccess(actor, this.settings()),
+          actor,
+          payload,
+        );
+      } else if (String(payload.action).startsWith("team-link"))
         extra = this.teamLinkWrite(actor, payload);
       else if (String(payload.action).startsWith("team-suggestion")) {
         const access = computeAccess(actor, this.settings());
@@ -1411,14 +1566,13 @@ export class Workshop extends DurableObject<Env> {
       Math.floor(Date.now() / 1000),
     );
   }
-  private notify(id: string, userId: string, message: Message): void {
-    this.ctx.storage.sql.exec(
-      "INSERT OR IGNORE INTO notices (id, user_id, message, next_attempt) VALUES (?, ?, ?, ?)",
-      id,
-      userId,
-      JSON.stringify(message),
-      Date.now(),
-    );
+  private notify(
+    id: string,
+    userId: string,
+    message: Message,
+    module = "sharpening",
+  ): void {
+    enqueueNotice(this.ctx.storage, { id, userId, message, module });
   }
   private noticeLink(
     label: string,
@@ -1494,51 +1648,106 @@ export class Workshop extends DurableObject<Env> {
       );
     }
   }
+  /** Sharpening notices go first, then at most 10 team notices; a hold stops both. */
   private async deliverNotices(): Promise<void> {
-    for (const notice of this.ctx.storage.sql
-      .exec<{
-        id: string;
-        user_id: string;
-        message: string;
-        attempts: number;
-      }>(
-        "SELECT * FROM notices WHERE next_attempt <= ? ORDER BY next_attempt LIMIT 10",
-        Date.now(),
-      )
-      .toArray()) {
+    const sql = this.ctx.storage.sql;
+    const team = this.enabledModules().has("team");
+    const due = (module: string) =>
+      sql
+        .exec<{
+          id: string;
+          user_id: string;
+          message: string;
+          attempts: number;
+        }>(
+          "SELECT * FROM notices WHERE module = ? AND next_attempt <= ? ORDER BY next_attempt LIMIT 10",
+          module,
+          Date.now(),
+        )
+        .toArray();
+    const batch = due("sharpening").map((notice) => ({
+      ...notice,
+      team: false,
+    }));
+    if (team)
+      for (const notice of due("team")) batch.push({ ...notice, team: true });
+    for (const notice of batch) {
+      if (this.discordHold() > Date.now()) return;
+      const drop = () =>
+        sql.exec("DELETE FROM notices WHERE id = ?", notice.id);
+      let cached = false;
       try {
-        const channel = await discordRequest<{ id: string }>(
-          "POST",
-          "/users/@me/channels",
-          { recipient_id: notice.user_id },
-          this.env.DISCORD_BOT_TOKEN,
-        );
+        let channelId: string | undefined;
+        if (notice.team) {
+          const row = sql
+            .exec<{ channel_id: string | null; blocked_at: number | null }>(
+              "SELECT channel_id, blocked_at FROM dm_channels WHERE user_id = ?",
+              notice.user_id,
+            )
+            .toArray()[0];
+          if (row?.blocked_at) {
+            drop();
+            continue;
+          }
+          channelId = row?.channel_id ?? undefined;
+          cached = channelId !== undefined;
+        }
+        if (!channelId) {
+          const channel = await discordRequest<{ id: string }>(
+            "POST",
+            "/users/@me/channels",
+            { recipient_id: notice.user_id },
+            this.env.DISCORD_BOT_TOKEN,
+          );
+          channelId = channel?.id;
+          if (notice.team && channelId)
+            sql.exec(
+              "INSERT INTO dm_channels (user_id, channel_id, checked_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET channel_id = excluded.channel_id, checked_at = excluded.checked_at",
+              notice.user_id,
+              channelId,
+              Date.now(),
+            );
+        }
         await discordRequest(
           "POST",
-          `/channels/${channel?.id}/messages`,
+          `/channels/${channelId}/messages`,
           {
             ...JSON.parse(notice.message),
-            nonce: notice.id.slice(-25),
+            nonce: notice.team
+              ? await postNonce(notice.id, 0)
+              : notice.id.slice(-25),
             enforce_nonce: true,
           },
           this.env.DISCORD_BOT_TOKEN,
         );
-        this.ctx.storage.sql.exec(
-          "DELETE FROM notices WHERE id = ?",
-          notice.id,
-        );
+        drop();
       } catch (error) {
-        if (
+        if (error instanceof DiscordError && error.status === 403)
+          sql.exec(
+            "INSERT INTO dm_channels (user_id, blocked_at, checked_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET blocked_at = excluded.blocked_at, checked_at = excluded.checked_at",
+            notice.user_id,
+            Date.now(),
+            Date.now(),
+          );
+        // A cached channel Discord no longer knows is forgotten and tried again.
+        if (cached && error instanceof DiscordError && error.status === 404) {
+          sql.exec(
+            "UPDATE dm_channels SET channel_id = NULL WHERE user_id = ?",
+            notice.user_id,
+          );
+          sql.exec(
+            "UPDATE notices SET next_attempt = ? WHERE id = ?",
+            Date.now(),
+            notice.id,
+          );
+        } else if (
           (error instanceof DiscordError &&
             [400, 403, 404].includes(error.status)) ||
           notice.attempts >= 8
         )
-          this.ctx.storage.sql.exec(
-            "DELETE FROM notices WHERE id = ?",
-            notice.id,
-          );
+          drop();
         else
-          this.ctx.storage.sql.exec(
+          sql.exec(
             "UPDATE notices SET next_attempt = ?, attempts = attempts + 1 WHERE id = ?",
             Date.now() + this.retry(error, notice.attempts),
             notice.id,
@@ -2129,6 +2338,7 @@ export class Workshop extends DurableObject<Env> {
           registration[1] ?? "",
           i.guild_id,
           isOperator(actor, this.settings()),
+          this.profileSection(actor),
         ),
       );
     }
@@ -2151,6 +2361,7 @@ export class Workshop extends DurableObject<Env> {
           "",
           i.guild_id,
           isOperator(actor, this.settings()),
+          this.profileSection(actor),
         ),
       );
     if (i.type === 3 && custom === "profile:reservation") {
@@ -3868,6 +4079,23 @@ export class Workshop extends DurableObject<Env> {
   async accessTiers(actor: Actor): Promise<Access> {
     return computeAccess(actor, this.settings());
   }
+  /** The apps this person may open here and the line the launcher shows for each; from the live actor. */
+  async apps(actor: Actor): Promise<AppGrants> {
+    const settings = this.settings();
+    const modules = this.enabledModules();
+    return this.ctx.storage.transactionSync(() => {
+      // A rank is read from the person's profile, so a Captain who has none yet gets one.
+      if (modules.has("team")) this.profiles.ensure(actor);
+      return appGrants({
+        sql: this.ctx.storage.sql,
+        settings,
+        actor,
+        access: computeAccess(actor, settings),
+        modules,
+        now: Math.floor(Date.now() / 1000),
+      });
+    });
+  }
   // What the schedule form needs, and nothing else an operator sees.
   async schedulingView(actor: Actor) {
     const settings = this.settings();
@@ -4941,10 +5169,12 @@ export class Workshop extends DurableObject<Env> {
     if (to === from) return;
     this.saveSettings({ ...settings, team: { ...settings.team, state: to } });
     // Published team posts stay as they are; nothing unpublished goes out.
-    if (to === "off")
+    if (to === "off") {
       this.ctx.storage.sql.exec(
         "UPDATE posts SET active = 0 WHERE module = 'team' AND message_id IS NULL AND active = 1",
       );
+      this.ctx.storage.sql.exec("DELETE FROM notices WHERE module = 'team'");
+    }
   }
   /** What Settings shows on the Teams row. */
   private teamModuleStatus(assignable: Assignable) {
@@ -4982,6 +5212,38 @@ export class Workshop extends DurableObject<Env> {
   }
   private readonly enabledFailed = new Set<string>();
   /** Modules whose posts may run; a throwing enabled() counts as disabled and is logged once. */
+  /** What the enabled modules add to this member's profile card; a module that throws adds nothing. */
+  private profileSection(actor: Actor): ProfileSection | null {
+    const enabled = this.enabledModules();
+    const sections: ProfileSection[] = [];
+    for (const module of this.modules) {
+      if (!module.profileSection || !enabled.has(module.id)) continue;
+      try {
+        const personId = personOf(this.ctx.storage.sql, actor.id);
+        if (!personId) continue;
+        const section = module.profileSection(
+          { storage: this.ctx.storage },
+          personId,
+          computeAccess(actor, this.settings()),
+        );
+        if (section) sections.push(section);
+      } catch (error) {
+        console.error(
+          JSON.stringify({
+            event: "module_profile_failed",
+            module: module.id,
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        );
+      }
+    }
+    return sections.length
+      ? {
+          lines: sections.flatMap((section) => section.lines),
+          buttons: sections.flatMap((section) => section.buttons),
+        }
+      : null;
+  }
   private enabledModules(): Set<string> {
     const ids = new Set<string>();
     for (const module of this.modules) {
@@ -5321,10 +5583,12 @@ export class Workshop extends DurableObject<Env> {
           times.push(Math.max(now + 100, time));
     const notices = this.ctx.storage.sql
       .exec<{ next: number | null }>(
-        "SELECT MIN(next_attempt) AS next FROM notices",
+        `SELECT MIN(next_attempt) AS next FROM notices WHERE module IN (${[...enabled].map(() => "?").join(",")})`,
+        ...enabled,
       )
       .one();
-    if (notices.next !== null) times.push(Math.max(now + 100, notices.next));
+    if (notices.next !== null)
+      times.push(Math.max(now + 100, notices.next, this.discordHold()));
     const replies = this.ctx.storage.sql
       .exec<{ next_attempt: number | null; expires_at: number | null }>(
         "SELECT MIN(CASE WHEN token IS NOT NULL THEN next_attempt END) AS next_attempt, MIN(expires_at) AS expires_at FROM replies",

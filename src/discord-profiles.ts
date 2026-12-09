@@ -10,6 +10,7 @@ import {
   HOLLOW_CHANGE_RULE,
   passesPerBlade,
 } from "./copy";
+import type { ProfileSection } from "./core/module";
 import { escapeMarkdown, richMessage, webUrl } from "./discord-layout";
 import {
   componentEmoji,
@@ -119,6 +120,7 @@ export function profileMessage(
   continuation = "",
   guildId = "",
   operator = false,
+  section: ProfileSection | null = null,
 ): Message {
   const team = profile.person.team_override ? null : profile.team;
   const hollow = playerHollow(profile);
@@ -132,6 +134,7 @@ export function profileMessage(
           label: profile.registered_at ? "Edit Profile" : "Register",
           custom_id: "profile:edit",
         },
+        ...(section?.buttons ?? []),
         {
           type: 2,
           style: 2,
@@ -258,6 +261,7 @@ export function profileMessage(
               .join(" ")}`,
           ]
         : []),
+      ...(section?.lines ?? []),
       `Hollow · ${hollow ? hollowWords(hollow) : "not set"}`,
       ...(changeNext
         ? [

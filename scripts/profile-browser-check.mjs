@@ -26,6 +26,7 @@ const guildId = "100000000000000002";
 const labelIcon = (
   await fs.readFile(new URL("../assets/icon-128.png", import.meta.url))
 ).toString("base64");
+const tileImageBytes = await fs.readFile(teamImage);
 const logo = `data:image/png;base64,${(await fs.readFile(teamImage)).toString("base64")}`;
 const team = {
   id: "5c4533ae-612f-4a56-9e89-249a55dac16c",
@@ -35,6 +36,52 @@ const team = {
   logo_emoji_name: "team_ice_owls",
   label_color: "#E6D3C3",
 };
+let teamsOn = false;
+const member = (id, name, number, rank, extra = {}) => ({
+  personId: id,
+  name,
+  number,
+  discordId: id,
+  avatar: null,
+  rank,
+  fromRoles: rank,
+  override: null,
+  inactive: false,
+  eligible: true,
+  reason: null,
+  ...extra,
+});
+const teamMembers = [
+  member("p1", "Marco Ruiz", "17", "captain"),
+  member("p2", "Priya Shah", "4", "alternate"),
+  member("p3", "Nadia Okafor", "9", "alternate", {
+    override: "alternate",
+    fromRoles: "player",
+  }),
+  member("p4", "Grace Liu", "31", "player"),
+  member("p5", "Mia Tran", "6", null, { eligible: false, reason: "role" }),
+  member("p6", "Sol Park", "16", null, {
+    discordId: null,
+    eligible: false,
+    reason: "account",
+  }),
+  member("p7", "Ivan Petrov", "44", null, {
+    rank: null,
+    override: "alternate",
+    inactive: true,
+    eligible: false,
+    reason: "role",
+  }),
+];
+const teamHistory = [
+  {
+    id: 2,
+    at: 1900000100000,
+    who: "Operator",
+    what: "Nadia Okafor set to Alternate",
+  },
+  { id: 1, at: 1900000000000, who: "Operator", what: "Roles changed" },
+];
 const team2 = {
   id: "6d5644bf-723a-4b67-8f9a-35ab66ebd27d",
   name: "Fog Hawks",
@@ -187,6 +234,15 @@ try {
     let profileFixture = structuredClone(profile);
     const inventory = structuredClone(labels);
     let writeFailure = false;
+    // Logo tiles: the Teams module on, and the logo state the server would hold.
+    let tilesOn = false;
+    let logoState = {
+      source: "upload",
+      upload: null,
+      league: null,
+      emojiId: "100000000000000007",
+      emojiName: "team_ice_owls",
+    };
     let signedIn = true;
     let operator = true;
     const friday = profile.reservations[0].session_id;
@@ -250,7 +306,14 @@ try {
         endsAt: sundayStarts + 7200,
       },
     ];
+    let positions = { ranking: { C: 1, W: 2, D: 3, G: null } };
     await fixtureMedia(page);
+    await page.route(`${origin}/team-logos/*`, (route) =>
+      route.fulfill({
+        contentType: "image/png",
+        body: tileImageBytes,
+      }),
+    );
     await page.route(`${origin}/api/**`, async (route) => {
       const u = new URL(route.request().url());
       const common = { csrf: "fixture-csrf", guildId, operator };
@@ -334,6 +397,7 @@ try {
               },
             ],
             teams: [team],
+            positions: u.searchParams.has("id") ? undefined : positions,
             hollows: fixture.hollows,
           },
         });
@@ -376,6 +440,23 @@ try {
           },
         });
       }
+      if (u.pathname === "/api/team/team") {
+        assert.equal(u.searchParams.get("id"), team.id);
+        return route.fulfill({
+          json: {
+            ...common,
+            team: {
+              id: team.id,
+              name: team.name,
+              logo_emoji_id: team.logo_emoji_id,
+            },
+            administrator: operator,
+            timeZone: "America/Los_Angeles",
+            members: teamMembers,
+            history: teamHistory,
+          },
+        });
+      }
       if (u.pathname === "/api/teams")
         return route.fulfill({
           json: {
@@ -412,6 +493,8 @@ try {
               },
             ],
             emojis: [{ id: team.logo_emoji_id, name: team.logo_emoji_name }],
+            teamModule: tilesOn,
+            logos: { [team.id]: logoState },
             manager: true,
             rankRoleIds: ["100000000000000502"],
             links: [
@@ -450,7 +533,9 @@ try {
                 strong: false,
               },
             ],
-            setup: { captainRoleId: "100000000000000502", alternateRoleId: "" },
+            setup: teamsOn
+              ? null
+              : { captainRoleId: "100000000000000502", alternateRoleId: "" },
           },
         });
       if (u.pathname === "/api/team-logo") {
@@ -463,6 +548,11 @@ try {
           },
         });
       }
+      if (u.pathname === "/api/logo-image")
+        return route.fulfill({
+          contentType: "image/png",
+          body: tileImageBytes,
+        });
       if (u.pathname === "/api/profile-label") {
         const code = u.searchParams.get("code");
         const linked = inventory.find((l) => l.code === code)?.profile_id;
@@ -532,6 +622,17 @@ try {
             ),
           };
         }
+        if (payload.action === "team-logo-source")
+          logoState = {
+            ...logoState,
+            source: payload.source,
+            emojiId:
+              payload.source === "league"
+                ? "100000000000000009"
+                : "100000000000000007",
+          };
+        if (payload.action === "team-logo-remove")
+          logoState = { ...logoState, source: "league", upload: null };
         if (payload.action === "label-assign") {
           const label = inventory.find((l) => l.code === payload.code);
           label.profile_id = payload.profileId;
@@ -539,6 +640,8 @@ try {
         }
         if (payload.action === "profile-preference")
           profileFixture.preferred_hollow = payload.preferredHollow;
+        if (payload.action === "positions-save")
+          positions = { ranking: payload.positions };
         return route.fulfill({ json: { saved: true, batchId: "batch" } });
       }
       throw new Error(`Unexpected route ${u.pathname}`);
@@ -657,6 +760,116 @@ try {
           .click();
         await teamDialog.waitFor({ state: "hidden" });
         assert.equal(writes.at(-1).logoEmojiId, "100000000000000008");
+        // Logo tiles: only an upload and no league link.
+        tilesOn = true;
+        await page.reload();
+        await page.getByRole("button", { name: "Edit Ice Owls" }).click();
+        const tileDialog = page.getByRole("dialog", {
+          name: "Edit team",
+          exact: true,
+        });
+        await tileDialog.locator(".logo-tiles").waitFor();
+        assert.equal(await tileDialog.getByText("No link").count(), 1);
+        assert.equal(
+          await tileDialog.getByRole("radio", { name: "League" }).isDisabled(),
+          true,
+        );
+        assert.equal(
+          await tileDialog.getByRole("radio", { name: "Uploaded" }).isChecked(),
+          true,
+        );
+        await page.waitForFunction(() =>
+          [
+            ...document.querySelectorAll(".logo-tile img, .logo-swap img"),
+          ].every((image) => image.complete),
+        );
+        await screenshot("team-logo-tiles-no-link");
+        await page.keyboard.press("Escape");
+        // Both logos kept: choose each.
+        logoState = {
+          ...logoState,
+          league: "a".repeat(64),
+          upload: "b".repeat(64),
+        };
+        await page.reload();
+        await page.getByRole("button", { name: "Edit Ice Owls" }).click();
+        await tileDialog.locator(".logo-tiles").waitFor();
+        await page.waitForFunction(() =>
+          [
+            ...document.querySelectorAll(".logo-tile img, .logo-swap img"),
+          ].every((image) => image.complete),
+        );
+        await screenshot("team-logo-tiles");
+        await tileDialog.getByRole("radio", { name: "League" }).click();
+        await page
+          .locator(".logo-tile:has(:checked)")
+          .filter({ hasText: "League" })
+          .waitFor();
+        assert.equal(writes.at(-1).action, "team-logo-source");
+        assert.equal(writes.at(-1).source, "league");
+        assert.equal(writes.at(-1).teamId, team.id);
+        await tileDialog.getByRole("button", { name: "Remove logo" }).click();
+        const removeDialog = page.getByRole("dialog", {
+          name: "Remove uploaded logo?",
+          exact: true,
+        });
+        await removeDialog.waitFor();
+        await page.waitForFunction(() =>
+          [
+            ...document.querySelectorAll(".logo-tile img, .logo-swap img"),
+          ].every((image) => image.complete),
+        );
+        await screenshot("team-logo-remove");
+        await removeDialog.getByRole("button", { name: "Remove" }).click();
+        await removeDialog.waitFor({ state: "hidden" });
+        assert.equal(writes.at(-1).action, "team-logo-remove");
+        tilesOn = false;
+        teamsOn = true;
+        await page.goto(`${origin}/teams?guild=${guildId}`);
+        await page
+          .getByRole("link", { name: "Open", exact: true })
+          .first()
+          .click();
+        await page
+          .getByRole("heading", { name: "Ice Owls", exact: true })
+          .waitFor();
+        await page.getByRole("region", { name: "Members" }).waitFor();
+        assert.equal(
+          await page
+            .locator(".nav-link[aria-current=page]")
+            .textContent()
+            .then((t) => t.trim()),
+          "Teams",
+        );
+        // The select is offered only on rows of members who are on the team with an account.
+        assert.equal(await page.getByRole("combobox").count(), 4);
+        assert.equal(
+          await page
+            .getByRole("combobox", { name: "Rank of Mia Tran" })
+            .count(),
+          0,
+        );
+        await screenshot("team-members");
+        await page.getByRole("combobox", { name: "Rank of Grace Liu" }).click();
+        await page.getByRole("option", { name: "Captain" }).click();
+
+        assert.equal(writes.at(-1).action, "team-rank-set");
+        assert.equal(writes.at(-1).personId, "p4");
+        assert.equal(writes.at(-1).rank, "captain");
+        await page
+          .getByRole("button", { name: "Use roles for Nadia Okafor" })
+          .click();
+        assert.equal(writes.at(-1).action, "team-rank-clear");
+        await page
+          .getByRole("button", { name: "Clear rank of Ivan Petrov" })
+          .click();
+        assert.equal(writes.at(-1).personId, "p7");
+        await page.getByText("History", { exact: true }).click();
+        await page.getByRole("region", { name: "History" }).waitFor();
+        await screenshot("team-history");
+        teamsOn = false;
+        await page.goto(`${origin}/teams?guild=${guildId}`);
+        await page.getByRole("region", { name: "Teams" }).waitFor();
       }
       await screenshot(path);
     }
@@ -990,6 +1203,13 @@ try {
     await screenshot("scanner-code-invalid");
     await typedCode.getByRole("button", { name: "Close", exact: true }).click();
     await page.getByRole("button", { name: "Options", exact: true }).click();
+    assert.equal(
+      await page
+        .getByRole("link", { name: "Apps", exact: true })
+        .getAttribute("href"),
+      "/apps?from=app",
+    );
+    await screenshot("scanner-options-apps");
     await page
       .getByRole("button", { name: "Exit scanner", exact: true })
       .click();
@@ -1200,6 +1420,57 @@ try {
       );
     }
     await screenshot("member-only");
+    await page.goto(`${origin}/profile?guild=${guildId}`);
+    const panel = page.locator("section.panel", {
+      has: page.getByRole("heading", { name: "Positions", exact: true }),
+    });
+    const pick = async (position, rank) => {
+      await panel
+        .getByRole("combobox", { name: position, exact: true })
+        .click();
+      await page.getByRole("option", { name: rank, exact: true }).click();
+    };
+    const save = panel.getByRole("button", { name: "Save", exact: true });
+    assert.equal(await save.isDisabled(), true);
+    await screenshot("positions");
+    // A first and second swap is one save of the whole ranking.
+    await pick("Center", "2nd");
+    await pick("Wing", "1st");
+    assert.equal(await save.isDisabled(), false);
+    await screenshot("positions-swapped");
+    await save.click();
+    await page
+      .getByRole("status")
+      .filter({ hasText: "Positions saved." })
+      .waitFor();
+    assert.deepEqual(writes.at(-1).positions, { C: 2, W: 1, D: 3, G: null });
+    await pick("Goalie", "1st");
+    await panel.getByText("Use each rank once", { exact: true }).waitFor();
+    assert.equal(await save.isDisabled(), true);
+    await screenshot("positions-error");
+    // A Captain who is not an operator opens the team page, read-only, in the member shell.
+    await page.goto(`${origin}/teams/${team.id}?guild=${guildId}`);
+    await page
+      .getByRole("heading", { name: team.name, exact: true })
+      .waitFor()
+      .catch(async (error) => {
+        throw new Error(
+          `Captain team page opened ${page.url()}: ${await page.locator("main").textContent()}`,
+          { cause: error },
+        );
+      });
+    assert.equal(new URL(page.url()).pathname, `/teams/${team.id}`);
+    assert.equal(
+      await page
+        .getByRole("navigation", { name: "Dashboard", exact: true })
+        .count(),
+      0,
+    );
+    assert.equal(
+      await page.getByRole("combobox", { name: /^Rank of/ }).count(),
+      0,
+    );
+    await screenshot("team-captain");
     await page.close();
   }
   assert.deepEqual(errors, []);

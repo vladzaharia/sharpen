@@ -180,6 +180,7 @@ export const ACTION_EMOJI: Record<string, ActionEmoji> = {
   "tm:alert": teamAction(1),
   "tm:rules": teamAction(1),
   "tm:offer": teamAction(1),
+  "tm:me": teamAction(1),
   // A DM subject may contain colons, so its action is the last segment.
   "tm:dm": (rest) => {
     const emoji = TEAM_ACTION[rest.at(-1) ?? ""];
