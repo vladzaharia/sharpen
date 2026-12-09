@@ -45,7 +45,7 @@ export function RepeatFields({
     }
   }
   return (
-    <div className="stack repeat-fields">
+    <div className="repeat-fields">
       <Field label="Repeat">
         <select
           name="frequency"
@@ -74,118 +74,115 @@ export function RepeatFields({
       </Field>
       {rule && (
         <>
-          <div className="form-grid">
-            <Field
-              label={`Repeat every (${{ daily: "days", weekly: "weeks", monthly: "months", yearly: "years" }[rule.frequency]})`}
-            >
-              <input
-                type="number"
-                name="interval"
-                min="1"
-                max="99"
-                required
-                value={rule.interval || ""}
-                onChange={(e) =>
-                  onChange({ ...rule, interval: Number(e.target.value) })
-                }
-              />
-            </Field>
-            {rule.frequency === "monthly" && (
-              <Field label="Repeat on">
-                <select
-                  value={rule.monthly}
-                  onChange={(e) =>
-                    onChange({
-                      ...rule,
-                      monthly:
-                        e.target.value === "weekday" ? "weekday" : "date",
-                    })
-                  }
-                >
-                  <option value="date">Same day of the month</option>
-                  <option value="weekday">Same weekday of the month</option>
-                </select>
-              </Field>
-            )}
-            {rule.frequency === "weekly" && (
-              <fieldset className="repeat-days">
-                <legend>Repeat on</legend>
-                {days.map((day, i) => (
-                  <label key={day}>
-                    <input
-                      type="checkbox"
-                      checked={rule.weekdays?.includes(i + 1) ?? false}
-                      onChange={(e) =>
-                        onChange({
-                          ...rule,
-                          weekdays: e.target.checked
-                            ? [...(rule.weekdays ?? []), i + 1]
-                            : rule.weekdays?.filter((d) => d !== i + 1),
-                        })
-                      }
-                    />
-                    {day}
-                  </label>
-                ))}
-              </fieldset>
-            )}
-            <Field label="Ends">
+          <Field
+            label={`Repeat every (${{ daily: "days", weekly: "weeks", monthly: "months", yearly: "years" }[rule.frequency]})`}
+          >
+            <input
+              type="number"
+              name="interval"
+              min="1"
+              max="99"
+              required
+              value={rule.interval || ""}
+              onChange={(e) =>
+                onChange({ ...rule, interval: Number(e.target.value) })
+              }
+            />
+          </Field>
+          {rule.frequency === "monthly" && (
+            <Field label="Repeat on">
               <select
-                value={rule.end.kind}
+                value={rule.monthly}
                 onChange={(e) =>
                   onChange({
                     ...rule,
-                    end:
-                      e.target.value === "count"
-                        ? { kind: "count", count: 4 }
-                        : e.target.value === "date"
-                          ? {
-                              kind: "date",
-                              date: date ? addCalendarDays(date, 28) : "",
-                            }
-                          : { kind: "never" },
+                    monthly: e.target.value === "weekday" ? "weekday" : "date",
                   })
                 }
               >
-                <option value="never">Never</option>
-                <option value="date">On a date</option>
-                <option value="count">After a number of sessions</option>
+                <option value="date">Same day of the month</option>
+                <option value="weekday">Same weekday of the month</option>
               </select>
             </Field>
-            {rule.end.kind === "date" && (
-              <Field label="End date">
-                <input
-                  type="date"
-                  value={rule.end.date}
-                  min={date}
-                  required
-                  onChange={(e) =>
-                    onChange({
-                      ...rule,
-                      end: { kind: "date", date: e.target.value },
-                    })
-                  }
-                />
-              </Field>
-            )}
-            {rule.end.kind === "count" && (
-              <Field label="Total sessions">
-                <input
-                  type="number"
-                  min="1"
-                  max="9999"
-                  required
-                  value={rule.end.count || ""}
-                  onChange={(e) =>
-                    onChange({
-                      ...rule,
-                      end: { kind: "count", count: Number(e.target.value) },
-                    })
-                  }
-                />
-              </Field>
-            )}
-          </div>
+          )}
+          {rule.frequency === "weekly" && (
+            <fieldset className="repeat-days">
+              <legend>Repeat on</legend>
+              {days.map((day, i) => (
+                <label key={day}>
+                  <input
+                    type="checkbox"
+                    checked={rule.weekdays?.includes(i + 1) ?? false}
+                    onChange={(e) =>
+                      onChange({
+                        ...rule,
+                        weekdays: e.target.checked
+                          ? [...(rule.weekdays ?? []), i + 1]
+                          : rule.weekdays?.filter((d) => d !== i + 1),
+                      })
+                    }
+                  />
+                  {day}
+                </label>
+              ))}
+            </fieldset>
+          )}
+          <Field label="Ends">
+            <select
+              value={rule.end.kind}
+              onChange={(e) =>
+                onChange({
+                  ...rule,
+                  end:
+                    e.target.value === "count"
+                      ? { kind: "count", count: 4 }
+                      : e.target.value === "date"
+                        ? {
+                            kind: "date",
+                            date: date ? addCalendarDays(date, 28) : "",
+                          }
+                        : { kind: "never" },
+                })
+              }
+            >
+              <option value="never">Never</option>
+              <option value="date">On date</option>
+              <option value="count">After</option>
+            </select>
+          </Field>
+          {rule.end.kind === "date" && (
+            <Field label="End date">
+              <input
+                type="date"
+                value={rule.end.date}
+                min={date}
+                required
+                onChange={(e) =>
+                  onChange({
+                    ...rule,
+                    end: { kind: "date", date: e.target.value },
+                  })
+                }
+              />
+            </Field>
+          )}
+          {rule.end.kind === "count" && (
+            <Field label="Total sessions">
+              <input
+                type="number"
+                min="1"
+                max="9999"
+                required
+                value={rule.end.count || ""}
+                onChange={(e) =>
+                  onChange({
+                    ...rule,
+                    end: { kind: "count", count: Number(e.target.value) },
+                  })
+                }
+              />
+            </Field>
+          )}
           {preview.length > 0 && (
             <div className="repeat-preview">
               <strong>Next sessions</strong>
