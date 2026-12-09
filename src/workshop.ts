@@ -192,6 +192,7 @@ import { leagueLogoStates, retryLogo } from "./team/league/logos";
 import { leagueView } from "./team/league/page";
 import type { FeedResponse } from "./team/league/provider";
 import { decideReview } from "./team/league/sync";
+import { applyMergeAction, isMergeAction } from "./team/merge";
 import { teamMessages } from "./team/messages";
 import { meView } from "./team/my-games";
 import {
@@ -1045,6 +1046,8 @@ export class Workshop extends DurableObject<Env> {
           (claimOutcomes ?? []) as ClaimOutcome[],
         );
         extra = rest;
+      } else if (isMergeAction(action)) {
+        extra = applyMergeAction({ sql, who, now }, payload);
       } else throw new InputError("Unknown action.");
       return { saved: true, ...extra };
     });

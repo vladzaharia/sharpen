@@ -43,7 +43,9 @@
       "history": [],
       "passedOver": [],
       "contested": false,
-      "candidates": []
+      "candidates": [],
+      "team": "Blue Team",
+      "merge": null
     },
     {
       "key": "pa",
@@ -82,7 +84,8 @@
         {
           "at": 1893499200000,
           "before": null,
-          "after": "khl:990001:900001"
+          "after": "khl:990001:900001",
+          "subject": "link:player-league"
         }
       ],
       "passedOver": [
@@ -94,7 +97,9 @@
         }
       ],
       "contested": false,
-      "candidates": []
+      "candidates": [],
+      "team": "Blue Team",
+      "merge": null
     },
     {
       "key": "pd",
@@ -144,7 +149,9 @@
       "history": [],
       "passedOver": [],
       "contested": false,
-      "candidates": []
+      "candidates": [],
+      "team": "Red Team",
+      "merge": null
     },
     {
       "key": "pe",
@@ -190,7 +197,9 @@
       "history": [],
       "passedOver": [],
       "contested": false,
-      "candidates": []
+      "candidates": [],
+      "team": "",
+      "merge": null
     },
     {
       "key": "pm",
@@ -216,7 +225,9 @@
       "history": [],
       "passedOver": [],
       "contested": false,
-      "candidates": []
+      "candidates": [],
+      "team": "Red Team",
+      "merge": null
     },
     {
       "key": "league:khl:990001:900003",
@@ -249,8 +260,13 @@
       "passedOver": [],
       "contested": true,
       "candidates": [
-        { "personId": "pq", "name": "Jane Dow" }
-      ]
+        {
+          "personId": "pq",
+          "name": "Jane Dow"
+        }
+      ],
+      "team": "Kraken Blue",
+      "merge": null
     },
     {
       "key": "pb",
@@ -291,7 +307,43 @@
       "history": [],
       "passedOver": [],
       "contested": false,
-      "candidates": []
+      "candidates": [],
+      "team": "",
+      "merge": null
+    },
+    {
+      "key": "px",
+      "personId": "px",
+      "name": "Jamie Holt",
+      "number": "8",
+      "discord": null,
+      "links": [
+        {
+          "ref": "khl:990001:900004",
+          "name": "Jamie Holt",
+          "number": "8",
+          "teamId": "blue",
+          "leagueTeam": "Kraken Blue",
+          "url": "https://krakenhockeyleague.com/player/900004/home/?team=920001&season=990100",
+          "conflict": null
+        }
+      ],
+      "suggestions": [],
+      "teams": [],
+      "leagueTeams": [
+        "blue"
+      ],
+      "positions": "",
+      "status": "league-only",
+      "suspended": false,
+      "likely": false,
+      "keep": false,
+      "history": [],
+      "passedOver": [],
+      "contested": false,
+      "candidates": [],
+      "team": "Blue Team",
+      "merge": null
     }
   ],
   "teams": [
@@ -316,5 +368,56 @@
         "count": 1
       }
     ]
-  }
+  },
+  "accounts": [
+    {
+      "discordId": "100000000000000403",
+      "personId": "pc",
+      "name": "Cara Lind",
+      "number": "12",
+      "team": "Blue Team"
+    },
+    {
+      "discordId": "100000000000000407",
+      "personId": "pj",
+      "name": "Jamie H",
+      "number": "",
+      "team": "Red Team"
+    },
+    {
+      "discordId": "100000000000000004",
+      "personId": "pa",
+      "name": "Jane Doe",
+      "number": "17",
+      "team": "Blue Team"
+    },
+    {
+      "discordId": "100000000000000406",
+      "personId": "pd",
+      "name": "Mika Rowan",
+      "number": "22",
+      "team": "Red Team"
+    },
+    {
+      "discordId": "100000000000000405",
+      "personId": "pe",
+      "name": "Mika Rowan",
+      "number": "",
+      "team": ""
+    },
+    {
+      "discordId": "100000000000000404",
+      "personId": "pm",
+      "name": "Rae Holm",
+      "number": "",
+      "team": "Red Team"
+    },
+    {
+      "discordId": "100000000000000402",
+      "personId": "pb",
+      "name": "Theodore Brandt",
+      "number": "",
+      "team": ""
+    }
+  ]
 }

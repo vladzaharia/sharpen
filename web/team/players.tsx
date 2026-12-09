@@ -11,6 +11,8 @@ import {
   ConfirmDialog,
   Failure,
   Field,
+  Form,
+  Modal,
   PageHeading,
   Panel,
   SelectField,
@@ -31,6 +33,13 @@ type View = NonNullable<ReturnType<typeof playersView>> & {
 type Suggestion = PlayerRow["suggestions"][number];
 type LeaguePlayer = PlayerRow["links"][number];
 type TeamRef = View["teams"][number];
+type Account = View["accounts"][number];
+type MergeField = "name" | "number" | "team";
+const MERGE_FIELDS: { field: MergeField; label: string }[] = [
+  { field: "name", label: "Name" },
+  { field: "number", label: "Number" },
+  { field: "team", label: "Team" },
+];
 
 const STATUS_BADGE: Record<Status, { label: string; tone: Tone }> = {
   conflict: { label: "Conflict", tone: "warning" },
@@ -506,10 +515,26 @@ function PlayerSheet({
 }) {
   const [moving, setMoving] = useState<Suggestion | null>(null);
   const [unlinking, setUnlinking] = useState<string | null>(null);
+  const [merging, setMerging] = useState<Account | null>(null);
+  const [unmerging, setUnmerging] = useState(false);
   const name = row.name || row.discord?.name || "Player";
   const personId = row.personId;
   const leagueOnly = !personId;
   const target = row.links[0]?.ref;
+  const accounts = data.accounts.filter((a) => a.personId !== personId);
+  const linkAccount = (discordId: string) => {
+    const account = accounts.find((a) => a.discordId === discordId);
+    if (!account) return;
+    if (personId) setMerging(account);
+    else if (target)
+      run(
+        {
+          action: "player-link",
+          items: [{ personId: account.personId, targetRef: target }],
+        },
+        onClose,
+      );
+  };
   return (
     <Sheet title={name} onClose={onClose} busy={busy}>
       {(row.status || row.suspended) && (
@@ -554,6 +579,33 @@ function PlayerSheet({
           </span>
         </div>
       ))}
+      {row.merge && (
+        <div className="history-row player-pick">
+          <span>{row.merge.name || "Discord account"}</span>
+          <span className="actions">
+            <Button
+              variant="danger"
+              disabled={busy}
+              onClick={() => setUnmerging(true)}
+            >
+              Unlink
+            </Button>
+          </span>
+        </div>
+      )}
+      {data.manager && !row.discord && accounts.length > 0 && (
+        <SelectField
+          label="Link account"
+          options={accounts.map((a) => ({
+            value: a.discordId,
+            label: a.number ? `${a.name} #${a.number}` : a.name,
+          }))}
+          value=""
+          empty="Choose an account"
+          disabled={busy}
+          onValueChange={linkAccount}
+        />
+      )}
       {row.suggestions.map((s) => (
         <div className="history-row player-pick" key={s.ref}>
           <span className="record-label">
@@ -732,7 +784,15 @@ function PlayerSheet({
         <div className="record-list">
           {row.history.map((item) => (
             <div className="history-row" key={`${item.at}-${item.after}`}>
-              <span>{item.after ? "Linked" : "Unlinked"}</span>
+              <span>
+                {item.subject === "merge"
+                  ? item.after
+                    ? "Merged"
+                    : "Unlinked account"
+                  : item.after
+                    ? "Linked"
+                    : "Unlinked"}
+              </span>
               <span className="muted">{when(item.at / 1000)}</span>
             </div>
           ))}
@@ -755,6 +815,51 @@ function PlayerSheet({
             )
           }
         />
+      )}
+      {merging && personId && (
+        <MergeModal
+          account={merging}
+          row={row}
+          busy={busy}
+          onClose={() => setMerging(null)}
+          onMerge={(fields) =>
+            run(
+              {
+                action: "player-merge",
+                personId,
+                discordId: merging.discordId,
+                fields,
+              },
+              () => {
+                setMerging(null);
+                onClose();
+              },
+            )
+          }
+        />
+      )}
+      {unmerging && row.merge && (
+        <ConfirmDialog
+          title={`Unlink ${name}?`}
+          confirm="Unlink"
+          tone="danger"
+          busy={busy}
+          onClose={() => setUnmerging(false)}
+          onConfirm={() =>
+            run(
+              {
+                action: "player-account-unlink",
+                discordId: row.merge?.discordId,
+              },
+              () => {
+                setUnmerging(false);
+                onClose();
+              },
+            )
+          }
+        >
+          <p>Restores the earlier profile.</p>
+        </ConfirmDialog>
       )}
       {moving && (
         <ConfirmDialog
@@ -782,5 +887,82 @@ function PlayerSheet({
         </ConfirmDialog>
       )}
     </Sheet>
+  );
+}
+
+/** Merge profiles (design 6.5): one choice per field that differs, the account holder's value first. */
+function MergeModal({
+  account,
+  row,
+  busy,
+  onClose,
+  onMerge,
+}: {
+  account: Account;
+  row: PlayerRow;
+  busy: boolean;
+  onClose: () => void;
+  onMerge: (fields: Partial<Record<MergeField, "account" | "player">>) => void;
+}) {
+  const player: Record<MergeField, string> = {
+    name: row.name,
+    number: row.number,
+    team: row.team,
+  };
+  const differ = MERGE_FIELDS.filter(
+    ({ field }) =>
+      account[field] && player[field] && account[field] !== player[field],
+  );
+  const [fields, setFields] = useState<
+    Partial<Record<MergeField, "account" | "player">>
+  >(() => Object.fromEntries(differ.map(({ field }) => [field, "account"])));
+  return (
+    <Modal
+      title="Merge profiles"
+      busy={busy}
+      onClose={onClose}
+      footer={
+        <Button
+          type="submit"
+          form="merge-profiles"
+          variant="primary"
+          disabled={busy}
+        >
+          Merge
+        </Button>
+      }
+    >
+      <Form
+        id="merge-profiles"
+        className="stack"
+        onSubmit={(event) => {
+          event.preventDefault();
+          onMerge(fields);
+        }}
+      >
+        {differ.length === 0 && (
+          <p>
+            {account.name || "Discord account"} · {row.name || "Player"}
+          </p>
+        )}
+        {differ.map(({ field, label }) => (
+          <fieldset className="work-choice" key={field}>
+            <legend>{label}</legend>
+            {(["account", "player"] as const).map((side) => (
+              <label className="work-option" key={side}>
+                <input
+                  type="radio"
+                  name={field}
+                  value={side}
+                  checked={fields[field] === side}
+                  onChange={() => setFields({ ...fields, [field]: side })}
+                />
+                {side === "account" ? account[field] : player[field]}
+              </label>
+            ))}
+          </fieldset>
+        ))}
+      </Form>
+    </Modal>
   );
 }

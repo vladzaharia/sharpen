@@ -16,6 +16,7 @@ import {
   type RosterRow,
   teamMembership,
 } from "./league/matching";
+import { activeMerges, teamText } from "./merge";
 import { rankedPositions, readRanking } from "./positions";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -91,7 +92,16 @@ export type PlayerRow = {
   suspended: boolean;
   likely: boolean;
   keep: boolean;
-  history: { at: number; after: string | null; before: string | null }[];
+  /** What the Team field reads, for the Merge profiles choice. */
+  team: string;
+  /** Managers only: the account merged into this player, which Unlink undoes. */
+  merge: { discordId: string; name: string } | null;
+  history: {
+    at: number;
+    after: string | null;
+    before: string | null;
+    subject: string;
+  }[];
   /** Managers only: who was passed over for which league player, by whom and when. */
   passedOver: { at: number; by: string; target: string; chosen: string }[];
   /** Someone may match this league player: a manager settles it. */
@@ -133,6 +143,8 @@ type PersonRow = {
   member: string | null;
   avatar: string | null;
   roles: string | null;
+  team_override: string;
+  team_name: string | null;
 };
 
 /**
@@ -205,8 +217,8 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
   };
   const people = sql
     .exec<PersonRow>(
-      `SELECT people.id, people.name, people.number, people.origin, profiles.discord_id, members.name AS member, members.avatar, profiles.roles
-       FROM people LEFT JOIN profiles ON profiles.person_id = people.id LEFT JOIN members ON members.id = profiles.discord_id
+      `SELECT people.id, people.name, people.number, people.origin, profiles.discord_id, members.name AS member, members.avatar, profiles.roles, people.team_override, teams.name AS team_name
+       FROM people LEFT JOIN profiles ON profiles.person_id = people.id LEFT JOIN members ON members.id = profiles.discord_id LEFT JOIN teams ON teams.id = people.team_id
        WHERE people.merged_into IS NULL`,
     )
     .toArray();
@@ -336,10 +348,16 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
       .toArray()
       .map((r) => r.ref),
   );
+  const merges = activeMerges(sql);
   const history = (personId: string) =>
     sql
-      .exec<{ at: number; before: string | null; after: string | null }>(
-        "SELECT at, before, after FROM team_audit WHERE person_id = ? AND subject = 'link:player-league' ORDER BY at DESC, id DESC LIMIT 10",
+      .exec<{
+        at: number;
+        before: string | null;
+        after: string | null;
+        subject: string;
+      }>(
+        "SELECT at, before, after, subject FROM team_audit WHERE person_id = ? AND subject IN ('link:player-league', 'merge') ORDER BY at DESC, id DESC LIMIT 10",
         personId,
       )
       .toArray();
@@ -352,11 +370,13 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
     const mineLinks = links.filter((l) => l.person_id === p.id);
     const mineSuggestions = suggestions.filter((s) => s.subject_id === p.id);
     const passedOver = passedOf(p.id);
+    const merged = merges.get(p.id);
     if (
       !teams.length &&
       !mineLinks.length &&
       !mineSuggestions.length &&
-      !passedOver.length
+      !passedOver.length &&
+      !merged
     )
       continue;
     const linked = mineLinks.map((l) => ({
@@ -444,18 +464,25 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
       teams: who.access.manager ? teams : ownTeams,
       leagueTeams: who.access.manager ? leagueTeams : ownLeagueTeams,
       positions: positionsText(sql, p.id),
+      team: teamText(p),
+      merge:
+        who.access.manager && merged
+          ? { discordId: merged.discordId, name: p.member ?? "" }
+          : null,
       status,
       suspended: suspendedFor(p.id),
       likely: seen.some((s) => leagueSuspended.has(s.ref)),
       keep,
       history: who.access.manager
         ? history(p.id)
-        : history(p.id).filter((h) =>
-            [h.before, h.after].every(
-              (ref) =>
-                ref === null ||
-                (onRoster.get(ref) ?? []).some((r) => mine.has(r.team_id)),
-            ),
+        : history(p.id).filter(
+            (h) =>
+              h.subject !== "merge" &&
+              [h.before, h.after].every(
+                (ref) =>
+                  ref === null ||
+                  (onRoster.get(ref) ?? []).some((r) => mine.has(r.team_id)),
+              ),
           ),
       passedOver,
       contested: false,
@@ -502,6 +529,8 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
         ),
       ],
       positions: "",
+      team: first.league_team ?? "",
+      merge: null,
       status:
         flags.get(`league:${target}`) === "ignore"
           ? "ignored"
@@ -548,6 +577,25 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
     players: shown,
     teams: visibleTeams,
     manager: who.access.manager,
+    // Managers only: the accounts Link account can merge into a player who has none.
+    accounts: who.access.manager
+      ? people
+          .filter(
+            (p) =>
+              p.discord_id &&
+              ![...merges.values()].some((m) => m.discordId === p.discord_id),
+          )
+          .map((p) => ({
+            discordId: p.discord_id as string,
+            personId: p.id,
+            name: p.name || p.member || "",
+            number: p.number,
+            team: teamText(p),
+          }))
+          .sort((a, b) =>
+            a.name.localeCompare(b.name, "en", { sensitivity: "base" }),
+          )
+      : [],
     strong: {
       count: strong.length,
       teams: visibleTeams
