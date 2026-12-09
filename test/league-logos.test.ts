@@ -566,7 +566,7 @@ describe("the logo job", () => {
     await inServer(async (ctx) => {
       ctx.core.storage.kv.put("settings", {
         timeZone: "America/Los_Angeles",
-        team: { state: "on", alertsChannelId: "alerts" },
+        team: { alertsChannelId: "alerts" },
       });
       let at = NOW;
       let [request] = await fetched(ctx);

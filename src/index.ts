@@ -18,10 +18,12 @@ import {
   managedServers,
   revokeSession,
   type ServerList,
+  safeReturnPath,
   tooManyRequests,
   validCsrf,
   validOrigin,
 } from "./auth";
+import { installUrl } from "./channel-permissions";
 import { discordRequest, verifyDiscordRequest } from "./discord";
 import { privateReply } from "./discord-ui";
 import { emojiCatalogue, emojiFile } from "./emoji-gallery";
@@ -42,7 +44,7 @@ import {
   USER_AGENT,
 } from "./team/league/feed";
 import { IMAGE_EXTENSION } from "./team/league/images";
-import { dashboardPage } from "./web-routes";
+import { DEFAULT_RETURN, dashboardPage, signInPage } from "./web-routes";
 
 export { EquipmentPool } from "./equipment";
 export { LeagueFeed } from "./team/league/feed";
@@ -112,6 +114,25 @@ async function route(
   ) {
     const target = await appsEntry(request, env);
     if (target) return Response.redirect(new URL(target, url).href, 302);
+  }
+  if (
+    request.method === "GET" &&
+    (url.pathname === "/signin" ||
+      (url.pathname === "/" && !url.searchParams.has("frame_id")))
+  ) {
+    // A signed-in person never sees the sign-in screen.
+    // Checked against the directory, not the isolate's cache, so a revoked session cannot bounce between this screen and the app.
+    if (await loginSession(request, env, true).catch(() => null))
+      return Response.redirect(
+        new URL(
+          url.pathname === "/signin"
+            ? safeReturnPath(url.searchParams.get("next"))
+            : `${DEFAULT_RETURN}${url.search}`,
+          url,
+        ).href,
+        302,
+      );
+    return signInPage(safeReturnPath(url.searchParams.get("next")));
   }
   if (request.method === "GET" && dashboardPage(url.pathname))
     return env.ASSETS.fetch(new Request(new URL("/index.html", url)));
@@ -335,7 +356,12 @@ async function route(
       if (!servers) return tooManyRequests();
       return Response.json({
         servers,
-        installUrl: `https://discord.com/oauth2/authorize?client_id=${env.DISCORD_APPLICATION_ID}&scope=bot%20applications.commands&permissions=2251799813704704${isSnowflake(url.searchParams.get("guild")) ? `&guild_id=${url.searchParams.get("guild")}&disable_guild_select=true` : ""}`,
+        installUrl: installUrl(
+          env.DISCORD_APPLICATION_ID,
+          isSnowflake(url.searchParams.get("guild"))
+            ? url.searchParams.get("guild")
+            : null,
+        ),
       });
     }
     if (url.pathname === "/api/apps" && request.method === "GET") {
@@ -626,7 +652,10 @@ export default {
         "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; sandbox",
       );
     const { pathname } = new URL(request.url);
-    if (dashboardPage(pathname) || pathname === "/emojis")
+    // The sign-in page at / is not the activity root: only /?frame_id is framed.
+    const activityRoot =
+      pathname !== "/" || new URL(request.url).searchParams.has("frame_id");
+    if ((dashboardPage(pathname) && activityRoot) || pathname === "/emojis")
       secured.headers.set(
         "Content-Security-Policy",
         security["Content-Security-Policy"].replace(

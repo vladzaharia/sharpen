@@ -38,11 +38,11 @@ async function server(on = true) {
       ...stored,
       managerRoleIds: [managerRole],
       team: {
-        state: on ? "on" : "off",
         quietStart: "22:00",
         quietEnd: "08:00",
       },
     });
+    state.storage.kv.put("modules", { team: { on, at: 0, by: "test" } });
   });
   for (const who of [manager, player])
     await workshop().profileMutation(who, {
@@ -452,7 +452,7 @@ describe("positions import action", () => {
   it("refuses while Teams is off", async () => {
     await server(false);
     expect(await send(manager, body())).toMatchObject({
-      error: "Teams are off.",
+      error: "Team management is off.",
     });
   });
 });

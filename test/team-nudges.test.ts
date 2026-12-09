@@ -76,7 +76,7 @@ const seed = (zone = "America/Los_Angeles") =>
         timeZone: zone,
         captainRoleId: "",
         alternateRoleId: "",
-        team: { state: "on", quietStart: "22:00", quietEnd: "08:00" },
+        team: { quietStart: "22:00", quietEnd: "08:00" },
       });
     }),
   );
@@ -255,6 +255,24 @@ describe("nudge and game-day planning", () => {
     expect(wakes).toHaveLength(1);
     expect(wakes[0]).toBeGreaterThan(early * 1000);
     expect(await inServer((core) => noticeWakes(core, GAME))).toEqual([]);
+  });
+
+  it("queues nothing through the alarm while Teams is off, and loses nothing for turning on", async () => {
+    await seed();
+    const g = await game(GAME);
+    await answerAll(g);
+    const setTeams = (on: boolean) =>
+      inServer((core) =>
+        core.storage.kv.put("modules", { team: { on, at: 0, by: "test" } }),
+      );
+    await setTeams(false);
+    vi.setSystemTime(AFTER * 1000);
+    await inServer((core) => core.storage.setAlarm(Date.now()));
+    await runDurableObjectAlarm(workshop());
+    expect(await notices()).toEqual([]);
+    expect(outbound).not.toHaveBeenCalled();
+    await setTeams(true);
+    expect(await plan(AFTER)).toBe(3);
   });
 });
 

@@ -90,7 +90,7 @@ async function seed(shape = { max_lines: 3, max_pairs: 2, goalies: 1 }) {
       ...stored,
       captainRoleId: captainRole,
       alternateRoleId: "",
-      team: { state: "on", quietStart: hour(3), quietEnd: hour(4) },
+      team: { quietStart: hour(3), quietEnd: hour(4) },
     });
   });
 }
@@ -695,7 +695,7 @@ describe("lineup publish", () => {
       const stored = state.storage.kv.get<{ team: object }>("settings");
       state.storage.kv.put("settings", {
         ...stored,
-        team: { state: "on", quietStart: "00:00", quietEnd: "23:59" },
+        team: { quietStart: "00:00", quietEnd: "23:59" },
       });
     });
     const g = await game();

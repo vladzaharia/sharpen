@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Plus } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { CYCLES, cyclesLeft, OFFER_SETTING_LABELS } from "../src/copy";
+import { offersEnabled } from "../src/core/module-registry";
 import { OFFERS_LIVE } from "../src/core/offers";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { type Dashboard, serversQuery } from "./client";
@@ -800,7 +801,7 @@ function SettingsContent({ data }: { data: Dashboard }) {
               {numeric(numbers.slice(5))}
             </fieldset>
           </Panel>
-          {OFFERS_LIVE && data.teamModule.state !== "off" && (
+          {OFFERS_LIVE && offersEnabled(data) && (
             <Panel title="Offers">
               <fieldset disabled={locked} className="form-grid form-grid--one">
                 {offerNumbers.map(([name, label, suffix, min, max]) => (

@@ -1,6 +1,7 @@
 import { TEAMS_OFF, TEAMS_UNAVAILABLE } from "../copy";
 import type { Access } from "../core/access";
 import type { Core } from "../core/module";
+import { moduleOn, modulesOf } from "../core/module-registry";
 import { escapeMarkdown, richMessage } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
 import { textEmoji } from "../emojis";
@@ -37,7 +38,6 @@ import {
 import { effectiveRank } from "./ranks";
 import { dmReminders, dmRemindersSubmit } from "./reminders";
 import { rulesAutocomplete, rulesCommand, rulesMore } from "./rules/discord";
-import { DEFAULT_TEAM_SETTINGS, type TeamState } from "./settings";
 
 /**
  * Server components: `tm:<scope>:<subject>[:<action>[:<arg>]]` (design 8.9).
@@ -151,11 +151,8 @@ export const teamOwns = (i: Interaction) =>
   ((i.type === 3 || i.type === 5) &&
     (i.data?.custom_id ?? "").startsWith("tm:"));
 
-type StoredTeam = { state?: TeamState };
-export function teamState(core: Core): TeamState {
-  const stored = core.storage.kv.get<{ team?: StoredTeam }>("settings");
-  return stored?.team?.state ?? DEFAULT_TEAM_SETTINGS.state;
-}
+/** Whether this server has Teams on (kv `modules`; on unless a manager turned it off). */
+export const teamOn = (core: Core) => moduleOn(modulesOf(core.storage), "team");
 export const teamBroken = (core: Core) =>
   core.storage.kv.get("module-broken:team") !== undefined;
 
@@ -241,12 +238,11 @@ export function routeTeam(
 ): object {
   const dm = !i.guild_id;
   const refuse = (title: string) => privateReply(title, profileRow(dm));
-  const state = teamState(core);
+  const on = teamOn(core);
   // Typing in /rules: no choices rather than an error while Teams is off or unavailable.
   if (i.type === 4) {
     try {
-      if (teamBroken(core) || state === "off")
-        return { type: 8, data: { choices: [] } };
+      if (teamBroken(core) || !on) return { type: 8, data: { choices: [] } };
       return rulesAutocomplete(core, i);
     } catch {
       return { type: 8, data: { choices: [] } };
@@ -254,14 +250,11 @@ export function routeTeam(
   }
   if (teamBroken(core)) return refuse(TEAMS_UNAVAILABLE);
   if (i.type === 2 && i.data?.name === "rules") {
-    if (state === "off") return refuse(TEAMS_OFF);
+    if (!on) return refuse(TEAMS_OFF);
     return rulesCommand(core, i);
   }
-  if (i.type === 2) {
-    if (state !== "on") return refuse(TEAMS_OFF);
-    return teamCommand(core, actor);
-  }
-  if (state === "off") return refuse(TEAMS_OFF);
+  if (!on) return refuse(TEAMS_OFF);
+  if (i.type === 2) return teamCommand(core, actor);
   const target = parseTeamId(i.data?.custom_id ?? "");
   // A DM id clicked in a server, or a server id in a DM, is not a control here.
   if (!target || (target.scope === "dm") !== dm) throw unknownControl();

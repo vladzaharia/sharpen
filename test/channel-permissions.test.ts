@@ -5,6 +5,7 @@ import {
   hasPostPermissions,
   hasThreadPermissions,
   INSTALL_PERMISSIONS,
+  installUrl,
 } from "../src/channel-permissions";
 
 const guild = "100000000000000002";
@@ -65,6 +66,24 @@ describe("install link permissions", () => {
     expect(hasPanelPermissions(INSTALL_PERMISSIONS)).toBe(true);
     expect(hasPostPermissions(INSTALL_PERMISSIONS)).toBe(true);
     expect(hasThreadPermissions(INSTALL_PERMISSIONS)).toBe(true);
-    expect(INSTALL_PERMISSIONS.toString()).toBe("2252143411072000");
+    // View Channel, Send Messages, Embed Links, Create Private Threads, Send Messages in Threads, Pin Messages.
+    expect(INSTALL_PERMISSIONS.toString()).toBe("2252143411088384");
+  });
+
+  it("builds the Reinstall link for one server with the full permissions", () => {
+    const url = new URL(installUrl("100000000000000001", "100000000000000002"));
+    expect(url.origin + url.pathname).toBe(
+      "https://discord.com/oauth2/authorize",
+    );
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      client_id: "100000000000000001",
+      scope: "bot applications.commands",
+      permissions: "2252143411088384",
+      guild_id: "100000000000000002",
+      disable_guild_select: "true",
+    });
+    expect(
+      new URL(installUrl("100000000000000001")).searchParams.has("guild_id"),
+    ).toBe(false);
   });
 });

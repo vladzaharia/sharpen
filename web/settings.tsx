@@ -1,6 +1,7 @@
 import { ChevronDown, Power } from "lucide-react";
 import { useState } from "react";
-import { counted, TEAMS_UNAVAILABLE_NOTICE } from "../src/copy";
+import { counted, MODULE_NAMES, TEAMS_UNAVAILABLE_NOTICE } from "../src/copy";
+import { moduleOn } from "../src/core/module-registry";
 import type { Choice, Dashboard } from "./client";
 import {
   Button,
@@ -14,156 +15,81 @@ import {
 import { useWrite } from "./use-write";
 import { useWorkspace } from "./workspace";
 
-/** Turn on teams: the button and its confirmation, shared by Settings and the Teams page. */
-export function TurnOnTeams({
-  csrf,
-  withRole,
-  noChannel,
-  counts,
-  disabled,
-}: {
-  csrf: string;
-  withRole: number;
-  noChannel: string[];
-  counts?: Dashboard["teamModule"]["counts"];
-  disabled?: boolean;
-}) {
-  const { guild } = useWorkspace();
-  const write = useWrite(guild, csrf);
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Button
-        variant="primary"
-        disabled={disabled || withRole === 0 || write.isPending}
-        onClick={() => {
-          write.reset();
-          setOpen(true);
-        }}
-      >
-        Turn on teams
-      </Button>
-      {open && (
-        <ConfirmDialog
-          title="Turn on teams?"
-          confirm="Turn on teams"
-          busy={write.isPending}
-          error={write.error}
-          onClose={() => setOpen(false)}
-          onConfirm={() =>
-            write.mutate(
-              { action: "module-state", state: "on" },
-              {
-                onSuccess: () => {
-                  setOpen(false);
-                  toast("Teams turned on.");
-                },
-              },
-            )
-          }
-        >
-          {counts && counts.games > 0 ? (
-            <>
-              <p>
-                {counted(counts.games, "game")} ·{" "}
-                {counted(counts.teams, "team")}
-              </p>
-              <p>
-                {counted(counts.posts, "post")} in{" "}
-                {counted(counts.channels, "channel")}
-              </p>
-              {counts.now > 0 && (
-                <p>
-                  {counts.now === 1
-                    ? "1 post goes out now"
-                    : `${counts.now} posts go out now`}
-                </p>
-              )}
-            </>
-          ) : (
-            <p>{counted(withRole, "team")} with a role</p>
-          )}
-          {noChannel.map((name) => (
-            <p key={name}>{name} has no channel</p>
-          ))}
-        </ConfirmDialog>
-      )}
-    </>
-  );
-}
-
-/** The Teams switch: Set up, Turn on teams and Turn off, for administrators (design 7.1, 11.2). */
+/** The Teams switch: Turn on and Turn off, for managers (settings design 2.1). */
 export function TeamsModule({ data }: { data: Dashboard }) {
   const { guild } = useWorkspace();
   const write = useWrite(guild, data.csrf);
-  const [confirming, setConfirming] = useState<"setup" | "off">();
+  const [open, setOpen] = useState(false);
   const status = data.teamModule;
-  const locked = !data.actor.admin || status.broken || write.isPending;
-  const change = (state: "setup" | "off") =>
+  const on = moduleOn(data, "team");
+  const canSwitch = data.actor.canSwitchModules;
+  const locked = !canSwitch || (status.broken && !on) || write.isPending;
+  const { counts } = status;
+  const change = () =>
     write.mutate(
-      { action: "module-state", state },
+      { action: "module-state", module: "team", on: !on },
       {
         onSuccess: () => {
-          setConfirming(undefined);
-          toast(state === "off" ? "Teams turned off." : "Teams set up.");
-        },
-        onError: (error) => {
-          if (state === "setup") toast(error.message, "error");
+          setOpen(false);
+          toast(`${MODULE_NAMES.team} turned ${on ? "off" : "on"}.`);
         },
       },
     );
   return (
     <>
       <div className="record-list panel-grid-row">
-        {status.broken && data.actor.admin && (
+        {status.broken && canSwitch && (
           <Notice tone="error">{TEAMS_UNAVAILABLE_NOTICE}</Notice>
         )}
         <div className="record">
           <div className="record-label">
-            <strong>Teams</strong>
+            <strong>{MODULE_NAMES.team}</strong>
           </div>
-          {status.state === "off" ? (
-            <Button disabled={locked} onClick={() => change("setup")}>
-              Set up
-            </Button>
-          ) : (
-            <div className="record-actions">
-              {status.state === "setup" && (
-                <TurnOnTeams
-                  csrf={data.csrf}
-                  withRole={status.withRole}
-                  noChannel={status.noChannel}
-                  counts={status.counts}
-                  disabled={locked}
-                />
-              )}
-              <Button
-                variant={status.state === "setup" ? "quiet" : "danger"}
-                className={status.state === "setup" ? "is-danger" : ""}
-                disabled={locked}
-                onClick={() => {
-                  write.reset();
-                  setConfirming("off");
-                }}
-              >
-                <Power size={17} aria-hidden="true" />
-                Turn off
-              </Button>
-            </div>
-          )}
+          <Button
+            variant={on ? "secondary" : "primary"}
+            disabled={locked}
+            onClick={() => {
+              write.reset();
+              setOpen(true);
+            }}
+          >
+            <Power size={17} aria-hidden="true" />
+            {on ? "Turn off" : "Turn on"}
+          </Button>
         </div>
       </div>
-      {confirming === "off" && (
+      {open && (
         <ConfirmDialog
-          title="Turn off teams?"
-          tone="danger"
-          confirm="Turn off"
+          title={`Turn ${on ? "off" : "on"} ${MODULE_NAMES.team.toLowerCase()}?`}
+          tone={on ? "danger" : undefined}
+          confirm={on ? "Turn off" : "Turn on"}
           busy={write.isPending}
           error={write.error}
-          onClose={() => setConfirming(undefined)}
-          onConfirm={() => change("off")}
+          onClose={() => setOpen(false)}
+          onConfirm={change}
         >
-          <p>Scheduled posts stop. Posted messages stay.</p>
+          {on ? (
+            <p>Cards, reminders and alerts stop. Posted messages stay.</p>
+          ) : (
+            <>
+              <p>Cards, reminders and alerts start again.</p>
+              {counts.posts > 0 && (
+                <>
+                  <p>
+                    {counted(counts.posts, "post")} in{" "}
+                    {counted(counts.channels, "channel")}
+                  </p>
+                  {counts.now > 0 && (
+                    <p>
+                      {counts.now === 1
+                        ? "1 post goes out now"
+                        : `${counts.now} posts go out now`}
+                    </p>
+                  )}
+                </>
+              )}
+            </>
+          )}
         </ConfirmDialog>
       )}
     </>

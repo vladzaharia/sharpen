@@ -45,6 +45,8 @@ const team = {
   label_color: "#E6D3C3",
 };
 let teamsOn = false;
+// The Captains thread note of the first team: null, "permission" or "channel".
+let threadNote = null;
 // Whether the signed-in reader is a manager: the League nav item and page are theirs.
 let teamsManager = true;
 // Whether Players is in the navigation for the signed-in reader.
@@ -902,16 +904,19 @@ try {
                     offerSweepHours: 24,
                   },
                   team: {
-                    state: "on",
                     quietStart: "22:00",
                     quietEnd: "07:00",
                     fetchScope: "full",
                   },
                 },
-                teamModule: { ...fixture.teamModule, state: "on" },
                 messageDefaults: defaultMessages,
               }
-            : fixture,
+            : {
+                ...fixture,
+                enabledModules: fixture.enabledModules.filter(
+                  (id) => id !== "team",
+                ),
+              },
         });
       if (u.pathname === "/api/label")
         return route.fulfill({ json: { guildId } });
@@ -987,7 +992,10 @@ try {
                 guildId,
               },
             })
-          : route.fulfill({ status: 400, json: { error: "Teams are off." } });
+          : route.fulfill({
+              status: 400,
+              json: { error: "Team management is off." },
+            });
       if (u.pathname === "/api/team/overview")
         return teamsOn
           ? route.fulfill({
@@ -998,7 +1006,10 @@ try {
                 games: ledTeams.length > 0 || teamsManager,
               },
             })
-          : route.fulfill({ status: 400, json: { error: "Teams are off." } });
+          : route.fulfill({
+              status: 400,
+              json: { error: "Team management is off." },
+            });
       if (u.pathname === "/api/team/league")
         return route.fulfill({ json: leagueState });
       if (u.pathname === "/api/team/season")
@@ -1100,6 +1111,7 @@ try {
                 roles: [{ id: team.role_ids[0], conflict: null }],
                 stamp: "s1",
                 posts: 0,
+                thread: threadNote,
               },
               {
                 id: team2.id,
@@ -1128,6 +1140,7 @@ try {
                 strong: false,
               },
             ],
+            reinstallUrl: `https://discord.com/oauth2/authorize?client_id=100000000000000001&scope=bot+applications.commands&permissions=2252143411088384&guild_id=${guildId}&disable_guild_select=true`,
             setup: teamsOn
               ? null
               : { captainRoleId: "100000000000000502", alternateRoleId: "" },
@@ -1542,8 +1555,32 @@ try {
         );
         await removeDialog.waitFor({ state: "hidden" });
         assert.equal(removed.action, "team-logo-remove");
-        tilesOn = false;
+        tilesOn = true;
         teamsOn = true;
+        // A team whose Captains thread could not be made: No thread, Reinstall for this server, Check again.
+        threadNote = "permission";
+        await page.goto(`${origin}/teams?guild=${guildId}`);
+        await page.getByText("No thread", { exact: true }).waitFor();
+        const reinstall = new URL(
+          await page
+            .getByRole("link", { name: "Reinstall", exact: true })
+            .getAttribute("href"),
+        );
+        assert.equal(reinstall.searchParams.get("guild_id"), guildId);
+        assert.equal(
+          reinstall.searchParams.get("permissions"),
+          "2252143411088384",
+        );
+        await screenshot("teams-no-thread");
+        const threadCheck = await written(() =>
+          page
+            .locator(".problem-cell")
+            .getByRole("button", { name: "Check again", exact: true })
+            .click(),
+        );
+        assert.equal(threadCheck.action, "thread-check");
+        assert.equal(threadCheck.teamId, team.id);
+        threadNote = null;
         await page.goto(`${origin}/teams?guild=${guildId}`);
         await page
           .getByRole("link", { name: "Open", exact: true })
@@ -2018,6 +2055,94 @@ try {
     playersNav = true;
     teamsManager = true;
     leagueState = leagueStates.healthy;
+    // The menu groups by module: Team management before Sharpening, a heading naming each, none for the server's own.
+    {
+      await page.reload();
+      await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
+      const openNavigation = async () => {
+        if (width <= 850) {
+          await page.getByRole("button", { name: "Menu", exact: true }).click();
+          return page.getByRole("dialog", { name: "Menu" });
+        }
+        return page.locator(".sidebar");
+      };
+      const groupLinks = async (nav, name) =>
+        nav
+          .getByRole("group", { name, exact: true })
+          .getByRole("link")
+          .allTextContents();
+      const closeNavigation = async (nav) => {
+        if (width <= 850) {
+          await nav.getByRole("button", { name: "Close menu" }).click();
+          await nav.waitFor({ state: "hidden" });
+        }
+      };
+      let nav = await openNavigation();
+      const dashboard = nav.getByRole("navigation", {
+        name: "Dashboard",
+        exact: true,
+      });
+      assert.deepEqual(await groupLinks(dashboard, "Team management"), [
+        "Games",
+        "Players",
+        "People",
+        "Teams",
+        "League",
+      ]);
+      assert.deepEqual(await groupLinks(dashboard, "Sharpening"), [
+        "Scan",
+        "Sessions",
+        "Hollows",
+        "Requests",
+        "Labels",
+      ]);
+      const order = await dashboard
+        .locator(".nav-heading, a")
+        .allTextContents();
+      assert.deepEqual(
+        order.filter((text) =>
+          ["Overview", "Team management", "Sharpening", "Settings"].includes(
+            text,
+          ),
+        ),
+        ["Overview", "Team management", "Sharpening", "Settings"],
+      );
+      assert.equal(await dashboard.locator(".nav-heading").count(), 2);
+      assert.equal(
+        await dashboard.locator(".nav-heading a, .nav-heading button").count(),
+        0,
+      );
+      assert.equal(
+        await dashboard
+          .locator(".nav-link[aria-current=page]")
+          .allTextContents()
+          .then((names) => names.join()),
+        "Games",
+      );
+      await screenshot("navigation");
+      await closeNavigation(nav);
+      // With Teams off the Team management group goes, heading and all.
+      teamsOn = false;
+      await page.goto(`${origin}/dashboard?guild=${guildId}`);
+      await page
+        .getByRole("heading", { name: "Overview", exact: true })
+        .waitFor();
+      nav = await openNavigation();
+      const off = nav.getByRole("navigation", {
+        name: "Dashboard",
+        exact: true,
+      });
+      assert.equal(
+        await off.getByRole("group", { name: "Sharpening" }).count(),
+        1,
+      );
+      await off.getByRole("group", { name: "Sharpening" }).waitFor();
+      assert.equal(await off.getByText("Team management").count(), 0);
+      assert.equal(await off.getByRole("link", { name: "Games" }).count(), 0);
+      await screenshot("navigation-teams-off");
+      await closeNavigation(nav);
+      teamsOn = true;
+    }
     // Games, the game page, Add game, team Messages and the settings panels.
     await page.goto(`${origin}/games?guild=${guildId}`);
     await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
@@ -2820,6 +2945,12 @@ try {
         route.fulfill({ body: "Discord authorization" }),
       );
       await page.goto(`${origin}/profile?guild=${guildId}`);
+      await page.waitForURL((url) => url.pathname === "/signin");
+      assert.equal(
+        new URL(page.url()).searchParams.get("next"),
+        `/profile?guild=${guildId}`,
+      );
+      await page.getByRole("link", { name: "Continue with Discord" }).click();
       await page.waitForURL((url) => url.pathname === "/auth/discord");
       assert.equal(
         new URL(page.url()).searchParams.get("next"),
@@ -2829,7 +2960,7 @@ try {
     signedIn = true;
     operator = false;
     for (const entry of [
-      "/",
+      "/dashboard",
       "/settings",
       "/apps/sharpening",
       `/events/${sunday}`,
@@ -2873,6 +3004,14 @@ try {
     await openLinks();
     for (const name of ["Games", "Players", "Blue Team"])
       await links.getByRole("link", { name, exact: true }).waitFor();
+    assert.deepEqual(
+      await links
+        .getByRole("link")
+        .filter({ hasText: /^(Games|Players|Blue Team)$/ })
+        .allTextContents(),
+      ["Games", "Players", "Blue Team"],
+    );
+    await screenshot("member-navigation");
     await links.getByRole("link", { name: "Players", exact: true }).click();
     await page.getByRole("heading", { name: "Players", exact: true }).waitFor();
     ledTeams = [];
