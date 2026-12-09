@@ -17,5 +17,6 @@
     "verbatimModuleSyntax": true,
     "noUncheckedIndexedAccess": true
   },
-  "include": ["src", "test", "scripts", "*.ts", ".cloudflare/types/index.d.ts"]
+  "include": ["src", "test", "scripts", "*.ts", ".cloudflare/types/index.d.ts"],
+  "exclude": ["test/router.test.ts"]
 }

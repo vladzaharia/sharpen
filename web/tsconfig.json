@@ -6,5 +6,10 @@
     "jsx": "react-jsx",
     "types": ["vite/client", "@cloudflare/workers-types", "node"]
   },
-  "include": ["./**/*.ts", "./**/*.tsx", "../.cloudflare/types/index.d.ts"]
+  "include": [
+    "./**/*.ts",
+    "./**/*.tsx",
+    "../test/router.test.ts",
+    "../.cloudflare/types/index.d.ts"
+  ]
 }
