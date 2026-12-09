@@ -147,7 +147,7 @@ export function buildLineup(input: LineupInput): LineupResult {
   const goalRank = (player: LineupPlayer): number | null =>
     player.ranks.G ?? null;
   const goalies = pool
-    .filter((player) => goalRank(player) !== null)
+    .filter((player) => (goalRank(player) ?? 9) <= 2)
     .sort(
       (a, b) =>
         Number(a.startedLastGame === true) -

@@ -113,8 +113,39 @@ describe("buildLineup shape table", () => {
       expect(result.spares).toHaveLength(row.expected.spares);
       expect(at(result, "G1")).toBe("g1");
       expect(result.issues).toEqual([]);
+      expect(result.short).toEqual([]);
+      const placed = result.slots.flatMap((s) =>
+        s.personId ? [{ slot: s, id: s.personId }] : [],
+      );
+      expect(placed.length).toBe(result.slots.length);
+      expect(new Set(placed.map((p) => p.id)).size).toBe(placed.length);
+      // Wings and centres are not swapped for defence when D is available first choice.
+      const dSlots = placed.filter((p) => p.slot.position === "D");
+      const dFirst = row.players.filter((p) => p.ranks.D === 1).length;
+      expect(dSlots.filter((p) => p.id.startsWith("d")).length).toBe(
+        Math.min(dSlots.length, dFirst),
+      );
+      expect(
+        new Set([...placed.map((p) => p.id), ...result.spares.map(String)])
+          .size,
+      ).toBe(row.players.length);
     });
   }
+
+  it("a fully ranked skater with G 4 is a skater, not a goalie", () => {
+    const skaters = Array.from({ length: 10 }, (_, i) =>
+      player(`s${i}`, { C: 1, W: 2, D: 3, G: 4 }, { answeredAt: i }),
+    );
+    const goalie = player(
+      "real-g",
+      { C: null, W: null, D: null, G: 1 },
+      { answeredAt: 99, startedLastGame: true },
+    );
+    const result = run([...skaters, goalie], template2);
+    expect(at(result, "G1")).toBe("real-g");
+    expect(result.spares).toHaveLength(0);
+    expect(result.slots.filter((s) => s.personId).length).toBe(11);
+  });
 
   it("8 + 1: the second pair goes to the lowest-cost non-D players", () => {
     // 3 C, 3 W, 2 D first choice; skaters rank D second to fourth in different degrees.
@@ -373,29 +404,31 @@ describe("buildLineup locked slots", () => {
 });
 
 describe("buildLineup stability", () => {
-  it("rebuild after one Out changes only the vacated slot and at most one chain move", () => {
-    const players = crowd(5, 6, 4, 1);
+  it("rebuild after one Out fills the vacated slot and moves at most one other person", () => {
+    const players = crowd(6, 7, 5, 1);
     const first1 = run(players, template3);
     const slotOf = new Map(first1.slots.map((s) => [s.personId, s.slot]));
+    const out = "w3";
+    const vacated = slotOf.get(out) as string;
+    expect(vacated).toBeDefined();
     const withPrevious = players.map((p) => ({
       ...p,
       previous: slotOf.get(p.personId) as string | undefined,
     }));
-    const out = "w3";
     const rebuilt = run(
       withPrevious.filter((p) => p.personId !== out),
       template3,
     );
-    const moved = rebuilt.slots.filter((s) => {
-      const before = first1.slots.find((b) => b.slot === s.slot)?.personId;
-      return before !== s.personId;
-    });
-    const vacated = slotOf.get(out) as string;
-    const others = moved.filter((s) => s.slot !== vacated);
-    expect(others.length).toBeLessThanOrEqual(1 + 1);
+    expect(shape(rebuilt)).toMatchObject({ lines: 3, pairs: 3 });
+    const now = new Map(rebuilt.slots.map((s) => [s.personId, s.slot]));
+    const changed = [...now].filter(
+      ([id, slot]) => id && slot !== vacated && slotOf.get(id) !== slot,
+    );
+    expect(changed.length).toBeLessThanOrEqual(1);
+    expect(now.has(out)).toBe(false);
     expect(
-      rebuilt.slots.flatMap((s) => (s.personId ? [s.personId] : [])),
-    ).not.toContain(out);
+      rebuilt.slots.find((s) => s.slot === vacated)?.personId,
+    ).toBeTruthy();
   });
 
   it("a rebuild with unchanged answers changes nothing", () => {
