@@ -6,6 +6,7 @@ import {
   alertWakes,
   dispatchAlerts,
 } from "./alerts";
+import { autoPublish, autoPublishWakes } from "./auto-publish";
 import { routeTeam, teamBroken, teamOwns, teamState } from "./discord";
 import { onGameChanged } from "./games";
 import { leagueAlert } from "./league/alerts";
@@ -48,6 +49,7 @@ export const teamModule: Module = {
       () => leagueLogoWake(core),
       () => offerWakes(core.storage),
       () => alertWakes(core, Math.floor(Date.now() / 1000)),
+      () => autoPublishWakes(core, Math.floor(Date.now() / 1000)),
     ]) {
       try {
         times.push(...source());
@@ -74,6 +76,9 @@ export const teamModule: Module = {
     });
     await runModuleStep(core.storage, "team", "tick:plan", async () => {
       planGamePosts(core, Math.floor(Date.now() / 1000));
+    });
+    await runModuleStep(core.storage, "team", "tick:lineups", async () => {
+      autoPublish(core, Math.floor(Date.now() / 1000));
     });
     await runModuleStep(core.storage, "team", "tick:notices", async () => {
       planNotices(core, Math.floor(Date.now() / 1000));

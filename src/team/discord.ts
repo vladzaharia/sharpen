@@ -7,7 +7,7 @@ import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { Interaction, MessageRows } from "../protocol";
 import type { Actor } from "../settings";
-import { alertManage, alertRetry } from "./alerts";
+import { alertLate, alertManage, alertRetry } from "./alerts";
 import { rankRoles } from "./card";
 import { DM_ID, refusalRows } from "./dm";
 import {
@@ -78,6 +78,10 @@ export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
   alert: (context) => {
     if (context.target.action === "manage") return alertManage(context);
     if (context.target.action === "retry") return alertRetry(context);
+    if (
+      ["apply", "add-spare", "keep-off"].includes(context.target.action ?? "")
+    )
+      return alertLate(context);
     if (context.target.action !== "sync") throw unknownControl();
     return alertSync(context);
   },
