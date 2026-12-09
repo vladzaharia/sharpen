@@ -55,3 +55,28 @@ export const TEAMS_UNAVAILABLE_NOTICE = "Teams are unavailable on this server.";
 /** Refusals for answering a game. */
 export const CA_ONLY = "Captains and Alternates only";
 export const ANSWERS_CLOSED = "Answers closed";
+
+/** The Reminders levels (design 8.4): each says which notifications it sends, where the player chooses. */
+export const REMINDER_LEVELS = [
+  {
+    value: "all",
+    label: "All",
+    emoji: "reminder",
+    description:
+      "Nudge if you haven't answered or said Maybe, game-day DM, sharpening offers, essentials",
+  },
+  {
+    value: "gameday",
+    label: "Game day only",
+    emoji: "game_day",
+    description: "Game-day DM, sharpening offers, essentials. No nudge.",
+  },
+  {
+    value: "essentials",
+    label: "Essentials only",
+    emoji: "reminder_off",
+    description:
+      "Moved or cancelled games, your lineup spot, sub and suspension notices",
+  },
+] as const;
+export type ReminderLevel = (typeof REMINDER_LEVELS)[number]["value"];

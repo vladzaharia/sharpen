@@ -8,13 +8,14 @@ import { InputError } from "../errors";
 import type { Interaction, MessageRows } from "../protocol";
 import type { Actor } from "../settings";
 import { DM_ID, refusalRows } from "./dm";
-import { GAME_HANDLERS, nextGame } from "./game-discord";
+import { DM_GAME_HANDLERS, GAME_HANDLERS, nextGame } from "./game-discord";
 import {
   dmRanks,
   dmRanksSubmit,
   meRanks,
   meRanksSubmit,
 } from "./positions-discord";
+import { dmReminders, dmRemindersSubmit } from "./reminders";
 import { rulesAutocomplete, rulesCommand, rulesMore } from "./rules/discord";
 import { DEFAULT_TEAM_SETTINGS, type TeamState } from "./settings";
 
@@ -68,8 +69,11 @@ export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
 };
 /** Direct-message handlers, by the action at the end of `tm:dm:<guildId>:<subject>:<action>`. */
 export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
+  ...DM_GAME_HANDLERS,
   ranks: dmRanks,
   "ranks-submit": dmRanksSubmit,
+  reminders: dmReminders,
+  "reminders-submit": dmRemindersSubmit,
 };
 
 export function parseTeamId(customId: string): TeamTarget | null {

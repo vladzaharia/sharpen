@@ -1,0 +1,580 @@
+import {
+  evictDurableObject,
+  runDurableObjectAlarm,
+  runInDurableObject,
+} from "cloudflare:test";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { enqueueNotice } from "../src/core/delivery";
+import type { Core } from "../src/core/module";
+import { teamModule } from "../src/team/module";
+import {
+  gameDayDueAt,
+  gameDayNoticeId,
+  noticeReady,
+  noticeWakes,
+  nudgeDueAt,
+  nudgeNoticeId,
+  planNotices,
+  queueNudge,
+} from "../src/team/nudges";
+import { quietTimes } from "../src/team/posts";
+import { guildId, interaction, nextId, workshop } from "./helpers";
+import { expectLogs, outbound } from "./setup";
+import { useTeamModule } from "./team-stub";
+
+let restore = () => {};
+beforeAll(() => {
+  restore = useTeamModule(teamModule);
+});
+afterAll(() => restore());
+
+const role = "100000000000000031";
+const text = (response: unknown) => JSON.stringify(response);
+const utc = (iso: string) => Date.parse(iso) / 1000;
+const nowSeconds = () => Math.floor(Date.now() / 1000);
+// Four players: no reply, Maybe, In and Out.
+const players = [
+  { id: "pa", discord: "100000000000000041", status: undefined },
+  { id: "pb", discord: "100000000000000042", status: "maybe" },
+  { id: "pc", discord: "100000000000000043", status: "in" },
+  { id: "pd", discord: "100000000000000044", status: "out" },
+] as const;
+const [pa, pb, pc, pd] = players;
+
+type Sql = SqlStorage;
+const inServer = <T>(run: (core: Core, sql: Sql) => T | Promise<T>) =>
+  runInDurableObject(workshop(), async (_, state) =>
+    run({ storage: state.storage } as Core, state.storage.sql),
+  );
+
+const seed = (zone = "America/Los_Angeles") =>
+  inServer((_, sql) => {
+    sql.exec("INSERT INTO teams (id, name) VALUES ('t1', 'Blue Team')");
+    sql.exec(
+      "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES ('t1', ?, 'test', 0)",
+      role,
+    );
+    for (const p of players) {
+      sql.exec("INSERT INTO people (id, name) VALUES (?, ?)", p.id, p.id);
+      sql.exec(
+        "INSERT INTO profiles (discord_id, person_id, roles) VALUES (?, ?, ?)",
+        p.discord,
+        p.id,
+        JSON.stringify([role]),
+      );
+    }
+  }).then(() =>
+    runInDurableObject(workshop(), (_, state) => {
+      state.storage.kv.put("guild-id", guildId);
+      state.storage.kv.put("settings", {
+        timeZone: zone,
+        captainRoleId: "",
+        alternateRoleId: "",
+        team: { state: "on", quietStart: "22:00", quietEnd: "08:00" },
+      });
+    }),
+  );
+
+let games = 0;
+/** A game with its local date and time derived from the start in the zone. */
+const game = (
+  startsAt: number,
+  extra: { date?: string; zone?: string; status?: string } = {},
+) =>
+  inServer((_, sql) => {
+    const id = `g${++games}`;
+    const zone = extra.zone ?? "America/Los_Angeles";
+    const date =
+      extra.date ??
+      new Date(startsAt * 1000 - 8 * 3600_000).toISOString().slice(0, 10);
+    sql.exec(
+      `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at)
+       VALUES (?, 't1', ?, ?, ?, ?, '12:00', 'Wolves', 'manual', ?, 0, 0)`,
+      id,
+      startsAt,
+      startsAt + 3600,
+      zone,
+      date,
+      extra.status ?? "scheduled",
+    );
+    return id;
+  });
+
+const answer = (gameId: string, person: string, status: string) =>
+  inServer((_, sql) =>
+    sql.exec(
+      `INSERT OR REPLACE INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at)
+       VALUES (?, ?, ?, 'web', 'test', 0, 0)`,
+      gameId,
+      person,
+      status,
+    ),
+  );
+const answerAll = async (gameId: string) => {
+  for (const p of players) if (p.status) await answer(gameId, p.id, p.status);
+};
+const level = (person: string, value: string) =>
+  inServer((_, sql) =>
+    sql.exec(
+      "UPDATE profiles SET reminders = ? WHERE person_id = ?",
+      value,
+      person,
+    ),
+  );
+const notices = () =>
+  inServer((_, sql) =>
+    sql
+      .exec<{ id: string }>("SELECT id FROM notices ORDER BY id")
+      .toArray()
+      .map((r) => r.id),
+  );
+const plan = (now = nowSeconds()) => inServer((core) => planNotices(core, now));
+const nudgeId = (g: string, startsAt: number, p: { discord: string }) =>
+  nudgeNoticeId(g, startsAt, p.discord);
+
+const GAME = utc("2030-01-03T20:00:00Z"); // noon in Los Angeles, two days out
+const AFTER = utc("2030-01-03T18:30:00Z"); // after the nudge and game-day times, before the game
+
+describe("nudge and game-day planning", () => {
+  it("queues one nudge per player and start time, and one again after a move", async () => {
+    await seed();
+    const g = await game(GAME);
+    await answerAll(g);
+    expect(await plan(AFTER)).toBe(3); // pa and pb nudged; pc gets the game-day DM
+    expect(await notices()).toEqual(
+      [
+        nudgeId(g, GAME, pa),
+        nudgeId(g, GAME, pb),
+        gameDayNoticeId(g, pc.discord),
+      ].sort(),
+    );
+    // A second pass, even after the notices are gone, queues nothing for the same start time.
+    await inServer((_, sql) => sql.exec("DELETE FROM notices"));
+    expect(await plan(AFTER)).toBe(0);
+    expect(await notices()).toEqual([]);
+    // A move starts afresh.
+    const moved = GAME + 3600;
+    await inServer((_, sql) =>
+      sql.exec(
+        "UPDATE games SET starts_at = ?, moved_at = ? WHERE id = ?",
+        moved,
+        AFTER + 1,
+        g,
+      ),
+    );
+    expect(await plan(AFTER + 2)).toBeGreaterThan(0);
+    expect(await notices()).toContain(nudgeId(g, moved, pa));
+  });
+
+  it("sends each level exactly what 8.4 lists", async () => {
+    await seed();
+    const g = await game(GAME);
+    await answerAll(g);
+    const got = async (value: string) => {
+      await inServer((_, sql) => {
+        sql.exec("DELETE FROM notices");
+        sql.exec("DELETE FROM nudges");
+      });
+      for (const p of players) await level(p.id, value);
+      await plan(AFTER);
+      return notices();
+    };
+    expect(await got("all")).toEqual(
+      [
+        nudgeId(g, GAME, pa),
+        nudgeId(g, GAME, pb),
+        gameDayNoticeId(g, pc.discord),
+      ].sort(),
+    );
+    expect(await got("gameday")).toEqual([gameDayNoticeId(g, pc.discord)]);
+    expect(await got("essentials")).toEqual([]);
+  });
+
+  it("times the game-day DM at noon, or three hours before when noon is too late", async () => {
+    await seed();
+    const due = async (startsAt: number) => {
+      const g = await game(startsAt);
+      return inServer((core, sql) => {
+        const time = quietTimes(core);
+        const row = sql
+          .exec<{
+            team_id: string;
+            starts_at: number;
+            time_zone: string;
+            local_date: string;
+          }>(
+            "SELECT team_id, starts_at, time_zone, local_date FROM games WHERE id = ?",
+            g,
+          )
+          .one();
+        return time && gameDayDueAt(sql, row, time, startsAt - 4 * 86400);
+      });
+    };
+    expect(await due(utc("2030-01-03T23:00:00Z"))).toBe(
+      utc("2030-01-03T20:00:00Z"),
+    );
+    expect(await due(GAME)).toBe(GAME - 3 * 3600);
+  });
+
+  it("skips a player whose DMs are blocked, and a cancelled game", async () => {
+    await seed();
+    const g = await game(GAME);
+    await inServer((_, sql) =>
+      sql.exec(
+        "INSERT INTO dm_channels (user_id, channel_id, blocked_at, checked_at) VALUES (?, NULL, 1, 1)",
+        pa.discord,
+      ),
+    );
+    await plan(AFTER);
+    expect(await notices()).toContain(nudgeId(g, GAME, pb));
+    expect(await notices()).not.toContain(nudgeId(g, GAME, pa));
+    const cancelled = await game(GAME + 86400, { status: "cancelled" });
+    await plan(AFTER);
+    expect((await notices()).some((id) => id.includes(cancelled))).toBe(false);
+  });
+
+  it("wakes at the next due time only", async () => {
+    await seed();
+    await game(GAME);
+    const early = utc("2030-01-01T12:00:00Z");
+    const wakes = await inServer((core) => noticeWakes(core, early));
+    expect(wakes).toHaveLength(1);
+    expect(wakes[0]).toBeGreaterThan(early * 1000);
+    expect(await inServer((core) => noticeWakes(core, GAME))).toEqual([]);
+  });
+});
+
+describe("quiet hours", () => {
+  it("never schedules a nudge inside quiet hours, on the DST nights", async () => {
+    await seed();
+    for (const [iso, date] of [
+      ["2026-03-08T08:30:00Z", "2026-03-08"], // spring forward night
+      ["2026-11-01T08:30:00Z", "2026-11-01"], // fall back night
+    ] as const) {
+      const startsAt = utc(iso);
+      const g = await game(startsAt, { date });
+      const due = await inServer((core, sql) => {
+        const time = quietTimes(core);
+        const row = sql
+          .exec<{ team_id: string; starts_at: number }>(
+            "SELECT team_id, starts_at FROM games WHERE id = ?",
+            g,
+          )
+          .one();
+        return time && nudgeDueAt(sql, row, time, startsAt - 3 * 86400);
+      });
+      expect(due).toBeDefined();
+      const hour = Number(
+        new Intl.DateTimeFormat("en-US", {
+          timeZone: "America/Los_Angeles",
+          hour: "numeric",
+          hourCycle: "h23",
+        }).format((due ?? 0) * 1000),
+      );
+      expect(hour >= 8 && hour < 22).toBe(true);
+    }
+  });
+});
+
+describe("re-check before send", () => {
+  const queued = async () => {
+    await seed();
+    const g = await game(GAME);
+    await answerAll(g);
+    await plan(AFTER);
+    return g;
+  };
+  const ready = (id: string, at = AFTER) =>
+    inServer((core) => noticeReady(core, id, at * 1000));
+
+  it("sends what is still due and rewrites a Maybe nudge to the current answer", async () => {
+    const g = await queued();
+    expect(await ready(nudgeId(g, GAME, pb))).toBe("send");
+    const message = await inServer(
+      (_, sql) =>
+        sql
+          .exec<{ message: string }>(
+            "SELECT message FROM notices WHERE id = ?",
+            nudgeId(g, GAME, pb),
+          )
+          .one().message,
+    );
+    expect(message).toContain("You said Maybe");
+  });
+
+  it("drops it once the player answered, left the team, changed level or the game changed", async () => {
+    const g = await queued();
+    await answer(g, pa.id, "in");
+    expect(await ready(nudgeId(g, GAME, pa))).toBe("drop");
+    await level(pb.id, "gameday");
+    expect(await ready(nudgeId(g, GAME, pb))).toBe("drop");
+    await level(pc.id, "essentials");
+    expect(await ready(gameDayNoticeId(g, pc.discord))).toBe("drop");
+    await level(pc.id, "all");
+    expect(await ready(gameDayNoticeId(g, pc.discord))).toBe("send");
+    await inServer((_, sql) =>
+      sql.exec("UPDATE profiles SET roles = '[]' WHERE person_id = ?", pc.id),
+    );
+    expect(await ready(gameDayNoticeId(g, pc.discord))).toBe("drop");
+    // Moved: the queued nudge names the old start time.
+    expect(await ready(nudgeId(g, GAME - 60, pb))).toBe("drop");
+    await inServer((_, sql) =>
+      sql.exec("UPDATE games SET status = 'cancelled' WHERE id = ?", g),
+    );
+    await level(pb.id, "all");
+    expect(await ready(nudgeId(g, GAME, pb))).toBe("drop");
+  });
+
+  it("drops after the game started and ignores other notices", async () => {
+    const g = await queued();
+    expect(await ready(nudgeId(g, GAME, pa), GAME + 1)).toBe("drop");
+    expect(await ready("sharpen:user:1")).toBe("send");
+  });
+});
+
+describe("delivery", () => {
+  const calls: { url: string; body: Record<string, unknown> }[] = [];
+  const discord = (blockSends = false) => {
+    calls.length = 0;
+    outbound.mockImplementation(async (url, init) => {
+      const call = {
+        url: String(url),
+        body: init?.body ? JSON.parse(String(init.body)) : {},
+      };
+      calls.push(call);
+      if (blockSends && call.url.endsWith("/messages"))
+        return new Response("{}", { status: 403 });
+      return Response.json({ id: nextId() });
+    });
+  };
+  const schedule = () =>
+    runInDurableObject(workshop(), (instance) =>
+      (instance as unknown as { schedule(): Promise<void> }).schedule(),
+    );
+  const sends = () => calls.filter((c) => c.url.endsWith("/messages"));
+
+  it("delivers a due nudge through the alarm, once, even after a restart", async () => {
+    await seed();
+    const g = await game(nowSeconds() + 3 * 3600);
+    await answerAll(g);
+    await inServer((core) => queueNudge(core, g, "captain"));
+    discord();
+    await schedule();
+    await evictDurableObject(workshop());
+    await runDurableObjectAlarm(workshop());
+    expect(sends().length).toBe(2);
+    expect((await notices()).filter((id) => id.includes(":nudge:"))).toEqual(
+      [],
+    );
+    await runDurableObjectAlarm(workshop());
+    expect(sends().length).toBe(3); // the game-day DM, never a second nudge
+    await runDurableObjectAlarm(workshop());
+    expect(sends().length).toBe(3);
+  });
+
+  it("drops a blocked DM without retrying and skips the player afterwards", async () => {
+    await seed();
+    const g = await game(nowSeconds() + 3 * 3600);
+    for (const p of [pb, pc, pd]) await answer(g, p.id, "out");
+    await inServer((core) => queueNudge(core, g, "captain", [pa.id]));
+    discord(true);
+    await schedule();
+    await runDurableObjectAlarm(workshop());
+    expect(sends()).toHaveLength(1);
+    expect(await notices()).toEqual([]);
+    const blocked = await inServer((_, sql) =>
+      sql
+        .exec<{ blocked_at: number }>(
+          "SELECT blocked_at FROM dm_channels WHERE user_id = ?",
+          pa.discord,
+        )
+        .toArray(),
+    );
+    expect(blocked[0]?.blocked_at).toBeTruthy();
+    // Nothing queues for a blocked player again.
+    expect(
+      await inServer((core) => queueNudge(core, g, "captain", [pa.id])),
+    ).toBe(0);
+  });
+
+  it("does not queue a notice twice for a repeated id", async () => {
+    await seed();
+    const g = await game(GAME);
+    await inServer((core) => {
+      for (let n = 0; n < 2; n++)
+        enqueueNotice(core.storage, {
+          id: nudgeNoticeId(g, GAME, pa.discord),
+          userId: pa.discord,
+          module: "team",
+          at: 1,
+          message: { flags: 0, content: "x" } as never,
+        });
+    });
+    expect(await notices()).toHaveLength(1);
+  });
+});
+
+describe("queueNudge", () => {
+  it("returns how many were queued and never nudges the same player twice for a start time", async () => {
+    await seed();
+    const g = await game(GAME);
+    await answerAll(g);
+    expect(
+      await inServer((core) => queueNudge(core, g, "cap", undefined, AFTER)),
+    ).toBe(2);
+    expect(
+      await inServer((core) => queueNudge(core, g, "cap", undefined, AFTER)),
+    ).toBe(0);
+    // Players on a lower level, a started game and unknown games queue nothing.
+    expect(
+      await inServer((core) => queueNudge(core, g, "cap", undefined, GAME + 1)),
+    ).toBe(0);
+    expect(await inServer((core) => queueNudge(core, "nope", "cap"))).toBe(0);
+  });
+
+  it("nudges only the chosen players and skips levels that get no nudge", async () => {
+    await seed();
+    const g = await game(GAME);
+    await level(pa.id, "gameday");
+    expect(
+      await inServer((core) =>
+        queueNudge(core, g, "cap", [pa.id, pb.id], AFTER),
+      ),
+    ).toBe(1);
+    expect(await notices()).toEqual([nudgeId(g, GAME, pb)]);
+  });
+});
+
+describe("DM answer buttons", () => {
+  const press = (
+    action: string,
+    g: string,
+    user: string = pa.discord,
+    server = guildId,
+  ) => {
+    const {
+      guild_id: _g,
+      member: _m,
+      ...rest
+    } = interaction({
+      type: 3,
+      data: { custom_id: `tm:dm:${server}:${g}:${action}` },
+    });
+    return { ...rest, user: { id: user, username: "Skater" } };
+  };
+  const member = (roles: string[]) =>
+    outbound.mockImplementation(async () => Response.json({ roles }));
+  const status = (g: string, p: string) =>
+    inServer(
+      (_, sql) =>
+        sql
+          .exec<{ status: string; timing: string; version: number }>(
+            "SELECT status, timing, version FROM availability WHERE game_id = ? AND person_id = ?",
+            g,
+            p,
+          )
+          .toArray()[0],
+    );
+
+  it("answers for the presser only, in place, and is idempotent", async () => {
+    await seed();
+    const g = await game(nowSeconds() + 86400);
+    member([role]);
+    const one = press("in", g);
+    const reply = (await workshop().handleDm(one)) as unknown as {
+      type: number;
+    };
+    expect(reply.type).toBe(7);
+    expect(text(reply)).toContain("You're in");
+    expect((await status(g, pa.id))?.status).toBe("in");
+    expect(await status(g, pb.id)).toBeUndefined();
+    const again = await workshop().handleDm(press("in", g));
+    expect((again as unknown as { type: number }).type).toBe(7);
+    expect((await status(g, pa.id))?.version).toBe(0);
+    // The same delivery repeated is answered from the ledger.
+    await workshop().handleDm(one);
+    expect((await status(g, pa.id))?.version).toBe(0);
+  });
+
+  it("refuses someone who is not on the team and a game from another server", async () => {
+    expectLogs("dm_interaction_refused");
+    await seed();
+    const g = await game(nowSeconds() + 86400);
+    member([]);
+    const stranger = press("in", g, "100000000000000099");
+    expect(text(await workshop().handleDm(stranger))).not.toContain(
+      "You're in",
+    );
+    expect(
+      await inServer((_, sql) =>
+        sql.exec("SELECT 1 FROM availability").toArray(),
+      ),
+    ).toEqual([]);
+    expect(
+      text(
+        await workshop().handleDm(
+          press("in", g, pa.discord, "100000000000000099"),
+        ),
+      ),
+    ).toContain("Use Sharpen in a server channel");
+    expect(await status(g, pa.id)).toBeUndefined();
+  });
+
+  it("refuses an answer once the game is cancelled", async () => {
+    await seed();
+    const g = await game(nowSeconds() + 86400, { status: "cancelled" });
+    member([role]);
+    await workshop().handleDm(press("in", g));
+    expect(await status(g, pa.id)).toBeUndefined();
+  });
+
+  it("allows Running late only after In", async () => {
+    await seed();
+    const g = await game(nowSeconds() + 86400);
+    member([role]);
+    await workshop().handleDm(press("late", g));
+    expect(await status(g, pa.id)).toBeUndefined();
+    await workshop().handleDm(press("in", g));
+    await workshop().handleDm(press("late", g));
+    expect((await status(g, pa.id))?.timing).toMatch(/late/);
+  });
+
+  it("opens the Reminders chooser with each level's description and saves the choice", async () => {
+    await seed();
+    member([role]);
+    const open = text(await workshop().handleDm(press("reminders", "-")));
+    for (const words of ["Game day only", "Essentials only", "No nudge"])
+      expect(open).toContain(words);
+    const {
+      guild_id: _g,
+      member: _m,
+      ...rest
+    } = interaction({
+      type: 5,
+      data: {
+        custom_id: `tm:dm:${guildId}:-:reminders-submit`,
+        components: [
+          {
+            type: 18,
+            component: { type: 3, custom_id: "level", values: ["gameday"] },
+          },
+        ],
+      },
+    });
+    const saved = await workshop().handleDm({
+      ...rest,
+      user: { id: pa.discord, username: "Skater" },
+    } as never);
+    expect(text(saved)).toContain("Reminders saved");
+    const stored = await inServer(
+      (_, sql) =>
+        sql
+          .exec<{ reminders: string }>(
+            "SELECT reminders FROM profiles WHERE person_id = ?",
+            pa.id,
+          )
+          .one().reminders,
+    );
+    expect(stored).toBe("gameday");
+  });
+});
