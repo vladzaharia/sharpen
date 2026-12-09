@@ -1,0 +1,181 @@
+import { HOLLOW_CATALOG, INITIAL_HOLLOWS } from "../hollows";
+import { Profiles } from "../profiles";
+
+export type Migration = { name: string; run(sql: SqlStorage): void };
+
+/** Today's constructor SQL and Profiles.initialize, moved unchanged. Idempotent, so fresh and existing objects end identical. */
+function baseline(sql: SqlStorage) {
+  sql.exec(`
+      CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, config TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS reservations (
+        session_id TEXT NOT NULL, slot INTEGER NOT NULL CHECK (slot >= 0 AND slot < 20),
+        user_id TEXT NOT NULL, hollow_id TEXT NOT NULL, completed_at INTEGER,
+        PRIMARY KEY (session_id, slot), UNIQUE (session_id, user_id)
+      );
+      CREATE TABLE IF NOT EXISTS hollows (id TEXT PRIMARY KEY, enabled INTEGER NOT NULL, uses INTEGER NOT NULL DEFAULT 0 CHECK (uses >= 0));
+      CREATE TABLE IF NOT EXISTS requests (user_id TEXT, hollow_id TEXT, note TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (user_id, hollow_id));
+      CREATE TABLE IF NOT EXISTS members (id TEXT PRIMARY KEY, name TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS session_series(id TEXT PRIMARY KEY, template TEXT NOT NULL, cursor TEXT NOT NULL, generated INTEGER NOT NULL, wake_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, session_id TEXT NOT NULL, user_id TEXT NOT NULL, hollow_id TEXT NOT NULL, created_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS usage_log (id TEXT PRIMARY KEY, hollow_id TEXT NOT NULL, uses INTEGER NOT NULL, actor_id TEXT NOT NULL, created_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS ring_history (hollow_id TEXT, generation INTEGER, ring_uses INTEGER, cycles_used INTEGER, cycle_capacity INTEGER, installed_at INTEGER, replaced_at INTEGER, actor_id TEXT, PRIMARY KEY(hollow_id, generation));
+      CREATE TABLE IF NOT EXISTS ring_adjustments (id TEXT PRIMARY KEY, hollow_id TEXT NOT NULL, generation INTEGER NOT NULL, remaining INTEGER NOT NULL, actor_id TEXT NOT NULL, created_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS mutations (id TEXT PRIMARY KEY, result TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS equipment_jobs (id TEXT PRIMARY KEY, pool_id TEXT NOT NULL, kind TEXT NOT NULL, payload TEXT NOT NULL, reply_id TEXT, next_attempt INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS replies (id TEXT PRIMARY KEY, application_id TEXT NOT NULL, token TEXT, response TEXT NOT NULL, expires_at INTEGER NOT NULL, next_attempt INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS posts (
+        id TEXT PRIMARY KEY, kind TEXT NOT NULL, channel_id TEXT NOT NULL, message_id TEXT, original TEXT,
+        expires_at INTEGER NOT NULL, publish_at INTEGER NOT NULL, revision INTEGER NOT NULL DEFAULT 0,
+        published_revision INTEGER NOT NULL DEFAULT -1, published_phase TEXT NOT NULL DEFAULT '',
+        next_attempt INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1, pin INTEGER NOT NULL DEFAULT 0
+      );
+    `);
+  sql.exec(
+    "CREATE TABLE IF NOT EXISTS pending_completions(id TEXT PRIMARY KEY, user_id TEXT NOT NULL, session_id TEXT NOT NULL, slot INTEGER NOT NULL, hollow_id TEXT NOT NULL, cycles INTEGER NOT NULL, pairs INTEGER NOT NULL, note TEXT NOT NULL, expires_at INTEGER NOT NULL)",
+  );
+  if (
+    !sql
+      .exec<{ name: string }>("PRAGMA table_info(pending_completions)")
+      .toArray()
+      .some((c) => c.name === "equipment_epoch")
+  )
+    sql.exec(
+      "ALTER TABLE pending_completions ADD COLUMN equipment_epoch INTEGER NOT NULL DEFAULT 0",
+    );
+  sql.exec(
+    "CREATE TABLE IF NOT EXISTS notices (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, message TEXT NOT NULL, next_attempt INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0)",
+  );
+  sql.exec(
+    "CREATE TABLE IF NOT EXISTS pending_bookings (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, session_id TEXT NOT NULL, hollow_id TEXT NOT NULL, current_confirmation TEXT, expires_at INTEGER NOT NULL)",
+  );
+  const profileReservationColumns = sql
+    .exec<{ name: string }>("PRAGMA table_info(reservations)")
+    .toArray()
+    .map((c) => c.name);
+  if (!profileReservationColumns.includes("hollow_change"))
+    sql.exec(
+      "ALTER TABLE reservations ADD COLUMN hollow_change INTEGER NOT NULL DEFAULT 0",
+    );
+  const columns = sql
+    .exec<{ name: string }>("PRAGMA table_info(hollows)")
+    .toArray()
+    .map((c) => c.name);
+  for (const [name, definition] of [
+    ["ring_uses", "INTEGER NOT NULL DEFAULT 0"],
+    ["cycles_used", "INTEGER NOT NULL DEFAULT 0"],
+    ["cycle_capacity", "INTEGER NOT NULL DEFAULT 320"],
+    ["generation", "INTEGER NOT NULL DEFAULT 1"],
+    ["installed_at", "INTEGER NOT NULL DEFAULT 0"],
+  ]) {
+    if (!columns.includes(name ?? ""))
+      sql.exec(`ALTER TABLE hollows ADD COLUMN ${name} ${definition}`);
+  }
+  const usageColumns = sql
+    .exec<{ name: string }>("PRAGMA table_info(usage_log)")
+    .toArray()
+    .map((c) => c.name);
+  for (const [name, definition] of [
+    ["cycles", "INTEGER NOT NULL DEFAULT 0"],
+    ["generation", "INTEGER NOT NULL DEFAULT 1"],
+  ]) {
+    if (!usageColumns.includes(name ?? ""))
+      sql.exec(`ALTER TABLE usage_log ADD COLUMN ${name} ${definition}`);
+  }
+  for (const hollow of HOLLOW_CATALOG)
+    sql.exec(
+      "INSERT OR IGNORE INTO hollows (id, enabled) VALUES (?, ?)",
+      hollow.id,
+      Number(INITIAL_HOLLOWS.includes(hollow.id)),
+    );
+  new Profiles(sql).initialize();
+  sql.exec(
+    "CREATE TABLE IF NOT EXISTS label_routes (code TEXT PRIMARY KEY, guild_id TEXT NOT NULL, label_id TEXT NOT NULL UNIQUE)",
+  );
+  const reservationColumns = sql
+    .exec<{ name: string }>("PRAGMA table_info(reservations)")
+    .toArray()
+    .map((column) => column.name);
+  for (const [name, definition] of [
+    ["actual_hollow_id", "TEXT"],
+    ["actual_pairs", "INTEGER"],
+    ["actual_cycles_per_blade", "INTEGER"],
+    ["confirmed_by", "TEXT"],
+    ["confirmation_note", "TEXT NOT NULL DEFAULT ''"],
+    ["outcome", "TEXT"],
+    ["prior_hollow", "TEXT"],
+    ["prior_known", "INTEGER NOT NULL DEFAULT 0"],
+  ])
+    if (!reservationColumns.includes(name ?? ""))
+      sql.exec(`ALTER TABLE reservations ADD COLUMN ${name} ${definition}`);
+  if (
+    !sql
+      .exec<{ name: string }>("PRAGMA table_info(replies)")
+      .toArray()
+      .some((column) => column.name === "in_place")
+  )
+    sql.exec(
+      "ALTER TABLE replies ADD COLUMN in_place INTEGER NOT NULL DEFAULT 0",
+    );
+  if (
+    !sql
+      .exec<{ name: string }>("PRAGMA table_info(posts)")
+      .toArray()
+      .some((column) => column.name === "last_error")
+  )
+    sql.exec("ALTER TABLE posts ADD COLUMN last_error TEXT");
+  sql.exec(
+    "UPDATE reservations SET actual_hollow_id = hollow_id, actual_pairs = 1, outcome = 'sharpened' WHERE completed_at IS NOT NULL AND outcome IS NULL",
+  );
+}
+
+export const CORE_MIGRATIONS: Migration[] = [
+  { name: "core-0000-baseline", run: baseline },
+];
+
+/**
+ * Applies each migration not yet recorded, in array order, each in its own
+ * transaction together with its record. The core list rethrows, as the
+ * constructor always did. A module list is isolated: a failure is logged,
+ * recorded in kv `module-broken:<module>`, and stops that module's remaining
+ * migrations; the object keeps serving.
+ */
+export function runMigrations(
+  storage: DurableObjectStorage,
+  list: Migration[],
+  module = "core",
+) {
+  const sql = storage.sql;
+  sql.exec(
+    "CREATE TABLE IF NOT EXISTS _migrations (name TEXT PRIMARY KEY, module TEXT NOT NULL, applied_at INTEGER NOT NULL)",
+  );
+  const applied = new Set(
+    sql
+      .exec<{ name: string }>("SELECT name FROM _migrations")
+      .toArray()
+      .map((row) => row.name),
+  );
+  for (const migration of list) {
+    if (applied.has(migration.name)) continue;
+    try {
+      storage.transactionSync(() => {
+        migration.run(sql);
+        sql.exec(
+          "INSERT INTO _migrations (name, module, applied_at) VALUES (?, ?, ?)",
+          migration.name,
+          module,
+          Date.now(),
+        );
+      });
+    } catch (error) {
+      if (module === "core") throw error;
+      console.error("module_migration_failed", {
+        module,
+        name: migration.name,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      storage.kv.put(`module-broken:${module}`, migration.name);
+      return;
+    }
+  }
+  storage.kv.delete(`module-broken:${module}`);
+}

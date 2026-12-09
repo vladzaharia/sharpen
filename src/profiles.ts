@@ -235,7 +235,7 @@ export class Profiles {
     if (typeof color !== "string" || !/^#[a-f\d]{6}$/i.test(color))
       throw new InputError("Choose a label color.");
     this.sql.exec(
-      "INSERT INTO teams VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, role_id=excluded.role_id, logo_emoji_id=excluded.logo_emoji_id, logo_emoji_name=excluded.logo_emoji_name, label_color=excluded.label_color",
+      "INSERT INTO teams (id, name, role_id, logo_emoji_id, logo_emoji_name, label_color) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, role_id=excluded.role_id, logo_emoji_id=excluded.logo_emoji_id, logo_emoji_name=excluded.logo_emoji_name, label_color=excluded.label_color",
       id,
       name,
       role,
