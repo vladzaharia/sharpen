@@ -33,7 +33,7 @@ import { dashboardPage } from "./web-routes";
 
 export { EquipmentPool } from "./equipment";
 
-import { ERROR_CONTROLS } from "./workshop";
+import { errorControls } from "./workshop";
 
 export { Workshop } from "./workshop";
 
@@ -463,12 +463,14 @@ async function route(
     );
   } catch (error) {
     if (error instanceof Error && error.name === "InputError")
-      return Response.json(privateReply(error.message, ERROR_CONTROLS));
+      return Response.json(
+        privateReply(error.message, errorControls(interaction.data?.custom_id)),
+      );
     console.error(JSON.stringify({ event: "interaction_failed" }));
     return Response.json(
       privateReply(
-        "Couldn’t complete that request. Please try again.",
-        ERROR_CONTROLS,
+        "Couldn’t complete that. Try again.",
+        errorControls(interaction.data?.custom_id),
       ),
     );
   }

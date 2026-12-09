@@ -58,7 +58,7 @@ describe("reservations and ring usage", () => {
     expect(edits("In progress")).toHaveLength(1);
     expect(edits("In progress")[0]?.[1]?.method).toBe("PATCH");
     expect(String(edits("In progress")[0]?.[1]?.body)).not.toContain(
-      "Reserve Slot",
+      "Reserve slot",
     );
     expect(edits("Session complete")).toHaveLength(0);
     const workEnd = (session.startsAt + 3 * 5 * 60 + 30 * 60) * 1000;

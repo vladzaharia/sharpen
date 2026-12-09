@@ -9,7 +9,7 @@ const base = (name: string, description: string) =>
 export const commands = [
   base("sharpen-profile", "Open your profile"),
   base("profile", "Open your profile"),
-  base("sharpen", "Set up sharpening")
+  base("sharpen", "Create a sharpening session")
     .addChannelOption((o) =>
       o
         .setName("channel")
@@ -61,7 +61,7 @@ export const commands = [
         .setMinValue(0)
         .setMaxValue(60),
     ),
-  base("sharpen-setup", "Set up the pinned message")
+  base("sharpen-setup", "Post the service panel")
     .setDefaultMemberPermissions(32n)
     .addChannelOption((o) =>
       o

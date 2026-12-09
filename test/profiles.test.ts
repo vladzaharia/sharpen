@@ -311,7 +311,7 @@ describe("profiles and team registration", () => {
       (await workshop().profile(admin, userId)).history
         .map((r) => r.description)
         .sort(),
-    ).toEqual(["Friday game", "Walk-in sharpening"]);
+    ).toEqual(["Friday game", "Walk-in"]);
     expect(
       (await workshop().sharpeningSessions(admin, userId)).map((e) => e.id),
     ).not.toContain(event.id);
@@ -380,7 +380,7 @@ describe("profiles and team registration", () => {
           .one().response,
     );
     expect(queued).toContain("10 passes");
-    expect(queued).toContain("Go Back");
+    expect(queued).toContain("Go back");
     const back = interaction({
       type: 3,
       data: { custom_id: `sharpen:revise-hollow:${changing.id}` },
