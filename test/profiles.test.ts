@@ -5,6 +5,7 @@ import {
 } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+import { HOLLOW_CHANGE_NEEDS } from "../src/copy";
 import { COMPONENTS_V2 } from "../src/discord-layout";
 import { newLabelCode, validCode } from "../src/profiles";
 import {
@@ -340,7 +341,7 @@ describe("profiles and team registration", () => {
       "Choose the preferred",
     );
     await expect(mutation({ ...service, cyclesPerBlade: 4 })).rejects.toThrow(
-      "Confirm 10",
+      HOLLOW_CHANGE_NEEDS,
     );
     expect(await workshop().profile(admin)).toMatchObject({
       preferred_hollow: null,
@@ -442,7 +443,7 @@ describe("profiles and team registration", () => {
       hollow: "radius-5_8",
       cyclesPerBlade: 10,
     };
-    await expect(mutation(payload)).rejects.toThrow("Confirm 10");
+    await expect(mutation(payload)).rejects.toThrow(HOLLOW_CHANGE_NEEDS);
     await workshop().profileMutation(admin, {
       ...payload,
       hollowChangeConfirmed: true,

@@ -1,3 +1,4 @@
+import { HOLLOW_CHANGE_RULE } from "./copy";
 import { escapeMarkdown, richMessage } from "./discord-layout";
 import { InputError } from "./errors";
 import { parseLocalTime } from "./local-time";
@@ -296,12 +297,12 @@ export function renderSession(
     const reservation = reservations.find((entry) => entry.slot === index);
     if (reservation?.hollow_change) return null;
     const actual = reservation?.actual_hollow_id;
-    return `${index + 1}. ${reservation?.hollow_change ? "After standard slots" : `<t:${config.startsAt + index * (config.slotMinutes ?? 5) * 60}:t>`} · ${reservation ? `<@${reservation.user_id}> · ${reservation.outcome === "not-sharpened" ? "Not sharpened" : `${textHollowEmoji(reservation.hollow_id ?? "radius-1_2")}${actual && actual !== reservation.hollow_id ? ` → ${textHollowEmoji(actual)}` : ""}${reservation.hollow_change ? ` · ${textEmoji("hollow_change")} Hollow change · 10 passes` : ""}${reservation.completed_at ? " ✓" : ""}`}` : "Available"}`;
+    return `${index + 1}. ${reservation?.hollow_change ? "After standard slots" : `<t:${config.startsAt + index * (config.slotMinutes ?? 5) * 60}:t>`} · ${reservation ? `<@${reservation.user_id}> · ${reservation.outcome === "not-sharpened" ? "Not sharpened" : `${textHollowEmoji(reservation.hollow_id ?? "radius-1_2")}${actual && actual !== reservation.hollow_id ? ` → ${textHollowEmoji(actual)}` : ""}${reservation.hollow_change ? ` · ${textEmoji("hollow_change")} ${HOLLOW_CHANGE_RULE}` : ""}${reservation.completed_at ? " ✓" : ""}`}` : "Available"}`;
   }).filter((row): row is string => row !== null);
   const changes = reservations.filter((r) => r.hollow_change);
   if (changes.length)
     roster.push(
-      `**${textEmoji("hollow_change")} Hollow changes · 10 passes · sharpened last**`,
+      `**${textEmoji("hollow_change")} ${HOLLOW_CHANGE_RULE} · sharpened last**`,
       ...changes.map(
         (r) =>
           `<@${r.user_id}> · ${textHollowEmoji(r.hollow_id ?? "radius-1_2")}${r.actual_hollow_id && r.actual_hollow_id !== r.hollow_id ? ` → ${textHollowEmoji(r.actual_hollow_id)}` : ""}${r.completed_at ? " ✓" : ""}`,

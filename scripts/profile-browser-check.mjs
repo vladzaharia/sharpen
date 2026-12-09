@@ -619,7 +619,10 @@ try {
     await screenshot("label-design");
 
     async function chooseRun(kind, eventId, entry, capture) {
-      const setup = page.getByRole("dialog", { name: "Sharpen", exact: true });
+      const setup = page.getByRole("dialog", {
+        name: "Scan setup",
+        exact: true,
+      });
       await setup.getByRole("radio", { name: kind, exact: true }).check();
       if (kind === "Event")
         await setup
@@ -635,6 +638,10 @@ try {
       exact: true,
     });
     await review.waitFor();
+    const hollowChanged = page.getByRole("dialog", {
+      name: "Hollow changed",
+      exact: true,
+    });
     const instructions = review.getByRole("region", {
       name: "Sharpening instructions",
     });
@@ -654,7 +661,7 @@ try {
     assert.equal(await displayedPasses.textContent(), "10");
     assert.equal(
       await instructions.locator(".scan-ring dt").textContent(),
-      "Reservation hollow",
+      "Hollow",
     );
     const size = await instructions
       .locator(".scan-ring strong")
@@ -706,22 +713,28 @@ try {
     );
     assert.equal(
       await instructions.locator(".scan-ring dt").textContent(),
-      "Actual hollow",
+      "Hollow",
     );
     const before = writes.length;
     assert.equal(await review.getByRole("radio").count(), 0);
     await review.getByRole("button", { name: "Complete reservation" }).click();
-    await review.getByRole("button", { name: "Back", exact: true }).click();
+    await hollowChanged
+      .getByRole("button", { name: "Back", exact: true })
+      .click();
     assert.equal(writes.length, before);
     await review.getByRole("button", { name: "Complete reservation" }).click();
     await screenshot("scanner-confirm-passes");
     writeFailure = true;
-    await review.getByRole("button", { name: "Confirm 10 passes" }).click();
-    await review
+    await hollowChanged
+      .getByRole("button", { name: "Confirm 10 passes" })
+      .click();
+    await hollowChanged
       .getByRole("alert")
       .filter({ hasText: "Unable to confirm" })
       .waitFor();
-    await review.getByRole("button", { name: "Confirm 10 passes" }).click();
+    await hollowChanged
+      .getByRole("button", { name: "Confirm 10 passes" })
+      .click();
     await review.waitFor({ state: "hidden" });
     assert.equal(writes.at(-1).hollow, "fire-1_2");
     assert.equal(writes.at(-1).cyclesPerBlade, 10);
@@ -751,7 +764,7 @@ try {
     profileFixture = structuredClone(profile);
 
     await page.goto(`${origin}/scan?guild=${guildId}`);
-    await chooseRun("Event", friday, "Scanner options");
+    await chooseRun("Event", friday, "Options");
     await page.locator('input[aria-label="Scan label image"]').setInputFiles({
       name: "skate-label.png",
       mimeType: "image/png",
@@ -844,6 +857,18 @@ try {
     await screenshot("scanner-lookup-result");
     await review.getByRole("button", { name: "Close", exact: true }).click();
     await page.getByRole("button", { name: "Options", exact: true }).click();
+    await page.getByRole("button", { name: "Enter code", exact: true }).click();
+    const typedCode = page.getByRole("dialog", { name: "Enter code" });
+    await typedCode.getByRole("textbox").fill("abc");
+    await typedCode.getByRole("button", { name: "Look up" }).click();
+    await typedCode
+      .locator(".field-error")
+      .filter({ hasText: "12-character" })
+      .waitFor();
+    assert.equal(await typedCode.getByRole("textbox").inputValue(), "abc");
+    await screenshot("scanner-code-invalid");
+    await typedCode.getByRole("button", { name: "Close", exact: true }).click();
+    await page.getByRole("button", { name: "Options", exact: true }).click();
     await page
       .getByRole("button", { name: "Exit scanner", exact: true })
       .click();
@@ -870,25 +895,30 @@ try {
       await displayedRing.getAttribute("src"),
       "/ring-icons/fire-1_2.webp",
     );
-    assert.equal(await displayedPasses.textContent(), "—");
+    assert.equal(await displayedPasses.count(), 0);
     await screenshot("scan-first-walk-in");
     await currentField.click();
     await page.getByRole("option", { name: '1/2" FIRE', exact: true }).click();
     await review.getByRole("button", { name: "Save hollows" }).click();
-    await review.getByText("Hollows saved.", { exact: true }).waitFor();
+    await page
+      .getByRole("status")
+      .filter({ hasText: "Hollows saved." })
+      .waitFor();
     assert.equal(writes.at(-1).action, "profile-hollows");
     assert.equal(writes.at(-1).currentHollow, "fire-1_2");
     assert(await recordWork.isEnabled());
     assert.equal(await displayedPasses.textContent(), "6");
     assert.equal(
       await instructions.locator(".scan-ring dt").textContent(),
-      "Preferred hollow",
+      "Hollow",
     );
     await screenshot("scan-confirmed-walk-in");
     await preferredField.click();
     await page.getByRole("option", { name: '5/8"', exact: true }).click();
     await recordWork.click();
-    await review.getByRole("button", { name: "Confirm 10 passes" }).click();
+    await hollowChanged
+      .getByRole("button", { name: "Confirm 10 passes" })
+      .click();
     await review.waitFor({ state: "hidden" });
     assert.equal(writes.at(-1).preferredHollow, "radius-5_8");
     assert.equal(writes.at(-1).confirmProfileHollows, true);
@@ -896,7 +926,7 @@ try {
 
     assert.equal(writes.at(-1).eventId, undefined);
     await page.goto(`${origin}/scan?guild=${guildId}`);
-    await chooseRun("Event", sunday, "Scanner options");
+    await chooseRun("Event", sunday, "Options");
     await page.goto(`${origin}/s/${labels[0].code}`);
     await review.getByText("Sunday practice", { exact: true }).waitFor();
     await review
@@ -916,7 +946,10 @@ try {
       hollow_id: "fire-1_2",
     });
     await page.goto(`${origin}/scan?guild=${guildId}`);
-    const runSetup = page.getByRole("dialog", { name: "Sharpen", exact: true });
+    const runSetup = page.getByRole("dialog", {
+      name: "Scan setup",
+      exact: true,
+    });
     await runSetup.getByRole("radio", { name: "Event", exact: true }).check();
     const selector = runSetup.getByRole("combobox", {
       name: "Event",
@@ -972,7 +1005,7 @@ try {
     await review
       .getByRole("button", { name: "Complete reservation", exact: true })
       .click();
-    await review
+    await hollowChanged
       .getByRole("button", { name: "Confirm 10 passes", exact: true })
       .click();
     await review.waitFor({ state: "hidden" });

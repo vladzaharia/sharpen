@@ -48,6 +48,16 @@ export async function decodeQr(frame: Frame, width: number, height: number) {
   })?.data;
 }
 
+/** blocked: permission denied. missing: no camera, or none we can use. */
+export type CameraFault = "blocked" | "missing";
+
+function cameraFault(error: unknown): CameraFault {
+  const name = error instanceof DOMException ? error.name : "";
+  return name === "NotAllowedError" || name === "SecurityError"
+    ? "blocked"
+    : "missing";
+}
+
 export function useCamera(
   enabled: boolean,
   decoding: boolean,
@@ -57,7 +67,7 @@ export function useCamera(
   const previous = useRef("");
   const [visible, setVisible] = useState(!document.hidden);
   const [ready, setReady] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<CameraFault | undefined>();
   const onCodeRef = useRef(onCode);
   onCodeRef.current = onCode;
   useEffect(() => {
@@ -81,11 +91,11 @@ export function useCamera(
     let disposed = false;
     let stream: MediaStream | undefined;
     let firstFrame: number | undefined;
-    setError("");
+    setError(undefined);
     previous.current = "";
     async function open(target: HTMLVideoElement) {
       if (!navigator.mediaDevices?.getUserMedia)
-        throw new Error("Camera unavailable.");
+        throw new DOMException("No camera API.", "NotFoundError");
       const granted = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: { ideal: "environment" },
@@ -108,12 +118,12 @@ export function useCamera(
       await target.play();
       if (firstFrame === undefined) ready();
     }
-    void open(element).catch(() => {
+    void open(element).catch((cause: unknown) => {
       if (disposed) return;
       for (const track of stream?.getTracks() ?? []) track.stop();
       element.srcObject = null;
       setReady(false);
-      setError("Camera unavailable.");
+      setError(cameraFault(cause));
     });
     return () => {
       disposed = true;
@@ -157,5 +167,10 @@ export function useCamera(
       cancelAnimationFrame(animation);
     };
   }, [decoding, ready, visible]);
-  return { video, ready: ready && visible, error };
+  return {
+    video,
+    ready: ready && visible,
+    error,
+    clearError: () => setError(undefined),
+  };
 }
