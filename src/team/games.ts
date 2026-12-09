@@ -2,7 +2,7 @@ import type { Access } from "../core/access";
 import { postDelivery } from "../core/post-state";
 import { InputError } from "../errors";
 import { requestReconfirm } from "./availability";
-import { queueCancelled, queueMoved } from "./nudges";
+import { forgetUnsent, queueCancelled, queueMoved } from "./nudges";
 import { withdrawGameOffers } from "./offer-store";
 import { cardOpensAt } from "./posts";
 import type { Rank } from "./ranks";
@@ -172,6 +172,7 @@ export function onGameChanged(listener: Listener): () => void {
     if (at !== -1) listeners.splice(at, 1);
   };
 }
+/** A throwing subscriber rolls the whole change back, on purpose: the module must never commit a change with a part of it out of step. */
 const emit = (change: GameChange) => {
   for (const listener of [...listeners]) listener(change);
 };
@@ -214,23 +215,28 @@ export function onChanged(
   if (!game) return;
   const told = game.starts_at > now && seasonStarted(sql, game);
   const live = game.status === "scheduled";
+  const restored = CALLED_OFF.includes(before.status) && live;
   if (before.status === "scheduled" && CALLED_OFF.includes(game.status)) {
     stopUnposted(sql, gameId);
+    forgetUnsent(sql, gameId);
     sql.exec(
-      "DELETE FROM notices WHERE id LIKE ? OR id LIKE ? OR id LIKE ?",
+      "DELETE FROM notices WHERE id LIKE ? OR id LIKE ? OR id LIKE ? OR id LIKE ?",
       `game:${gameId}:%`,
       `lineup:${gameId}:%`,
       `ca:${gameId}:%`,
+      `ca:%:${gameId}:%`,
     );
     emit({ sql, gameId, before, game, now, kind: "called-off" });
     if (told) queueCancelled(sql, gameId);
-  } else if (CALLED_OFF.includes(before.status) && live) {
+    return rerender(sql, gameId);
+  }
+  if (restored)
     sql.exec(
       "DELETE FROM notices WHERE id LIKE ?",
       `game:${gameId}:cancelled:%`,
     );
-    emit({ sql, gameId, before, game, now, kind: "restored" });
-  } else if (live && game.starts_at !== before.starts_at) {
+  // A postponed game that returns at another time is a move as well as a restore.
+  if (live && game.starts_at !== before.starts_at) {
     sql.exec(
       "UPDATE posts SET expires_at = ? WHERE module = 'team' AND id = ?",
       game.starts_at * 1000,
@@ -245,7 +251,14 @@ export function onChanged(
     const again = game.local_date !== before.local_date;
     if (told) queueMoved(sql, gameId, again);
     if (again) requestReconfirm(sql, gameId);
+  } else if (restored) {
+    emit({ sql, gameId, before, game, now, kind: "restored" });
   }
+  rerender(sql, gameId);
+}
+
+/** Posts of the game re-render after every change. */
+function rerender(sql: Sql, gameId: string) {
   sql.exec(
     "UPDATE posts SET revision = revision + 1 WHERE module = 'team' AND (id LIKE ? OR id LIKE ?)",
     `game:${gameId}:%`,
@@ -364,7 +377,7 @@ export function editGame(
 ): GameRow {
   const game = find(sql, id);
   allow(who, game.team_id);
-  if (game.status === "cancelled" || game.archived_at)
+  if (CALLED_OFF.includes(game.status) || game.archived_at)
     throw new InputError("This game can't be changed.");
   const touched = new Set<string>();
   let startsAt = game.starts_at;
@@ -521,7 +534,10 @@ export function retryGamePost(
   if (state === "retrying")
     throw new InputError("This post is still retrying.");
   if (state !== "failed") throw new InputError("Post not found.");
-  if (game.status === "cancelled" || (key !== "result" && game.ends_at <= now))
+  if (
+    CALLED_OFF.includes(game.status) ||
+    (key !== "result" && game.ends_at <= now)
+  )
     throw new InputError("This post can no longer be sent.");
   sql.exec(
     "UPDATE posts SET active = 1, attempts = 0, last_error = NULL, next_attempt = ?, revision = revision + 1 WHERE id = ?",

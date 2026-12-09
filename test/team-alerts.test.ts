@@ -164,8 +164,7 @@ const answer = (gameId: string, person: string, status: string) =>
     );
   });
 
-const NEEDED =
-  (1n << 10n) | (1n << 11n) | (1n << 34n) | (1n << 36n) | (1n << 38n);
+const NEEDED = (1n << 10n) | (1n << 11n) | (1n << 36n) | (1n << 38n);
 type Call = { method: string; path: string; body: unknown };
 const calls: Call[] = [];
 const path = (needle: string | RegExp, method?: string) =>
@@ -180,6 +179,7 @@ const path = (needle: string | RegExp, method?: string) =>
 type Behaviour = {
   permissions?: bigint;
   threadStatus?: number;
+  threadOwner?: string;
   archived?: boolean;
   active?: { id: string; parent_id: string; name: string; type: number }[];
   postStatus?: number;
@@ -209,6 +209,7 @@ const discord = (next: Behaviour = {}) => {
         ? new Response("{}", { status: behaviour.threadStatus })
         : Response.json({
             id: thread,
+            owner_id: behaviour.threadOwner ?? env.DISCORD_APPLICATION_ID,
             thread_metadata: { archived: behaviour.archived ?? false },
           });
     if (method === "PATCH" && target === `/channels/${thread}`)
@@ -611,16 +612,18 @@ describe("the Captains thread", () => {
     expect(text(alertSend?.body)).toContain("Manage Game");
   });
 
-  it("adopts a thread made before a restart by name instead of making a second", async () => {
+  it("never adopts a thread that merely has the right name, and makes its own", async () => {
     await seed();
     await raiseOne();
+    const stranger = "200000000000000009";
     discord({
       active: [
-        { id: thread, parent_id: channel, name: "Blue Team C/A", type: 12 },
+        { id: stranger, parent_id: channel, name: "Blue Team C/A", type: 12 },
       ],
     });
     await dispatch();
-    expect(path(`/channels/${channel}/threads`, "POST")).toHaveLength(0);
+    expect(path(`/channels/${channel}/threads`, "POST")).toHaveLength(1);
+    expect(path(stranger)).toHaveLength(0);
     expect(
       await inServer(
         (_, sql) =>
@@ -629,6 +632,156 @@ describe("the Captains thread", () => {
             .one().thread_id,
       ),
     ).toBe(thread);
+  });
+
+  it("stops using a stored thread the bot did not create and makes its own", async () => {
+    await seed();
+    await raiseOne();
+    discord();
+    await dispatch();
+    discord({ threadOwner: "100000000000000099" });
+    await inServer((_, sql) =>
+      sql.exec(
+        "UPDATE posts SET active = 0, last_error = 'Discord channel not found.' WHERE kind = 'ca-alert'",
+      ),
+    );
+    await dispatch();
+    expect(path(`/channels/${channel}/threads`, "POST")).toHaveLength(1);
+    expect(path("/thread-members/", "PUT")).toHaveLength(2);
+  });
+
+  it("calls Discord a bounded number of times for a Captain who cannot be added, and DMs that person", async () => {
+    await seed();
+    await raiseOne();
+    discord();
+    outbound.mockImplementation(async (url, init) => {
+      const target = String(url).replace("https://discord.com/api/v10", "");
+      const method = init?.method ?? "GET";
+      calls.push({ method, path: target, body: undefined });
+      if (target.endsWith(`/thread-members/${raj}`))
+        return new Response("{}", { status: 404 });
+      if (/\/members\//.test(target) && method === "GET")
+        return Response.json({ roles: [] });
+      if (target.endsWith("/roles"))
+        return Response.json([{ id: guildId, permissions: String(NEEDED) }]);
+      if (target === `/channels/${channel}`)
+        return Response.json({ permission_overwrites: [] });
+      if (target === `/channels/${thread}`)
+        return Response.json({
+          id: thread,
+          owner_id: env.DISCORD_APPLICATION_ID,
+          thread_metadata: { archived: false },
+        });
+      if (target === `/channels/${channel}/threads`)
+        return Response.json({ id: thread });
+      return new Response(null, { status: 204 });
+    });
+    const start = nowSeconds();
+    for (let minute = 0; minute < 180; minute++)
+      await inServer((core) => dispatchAlerts(core, start + minute * 60));
+    expect(path(`/thread-members/${raj}`, "PUT").length).toBeLessThanOrEqual(3);
+    expect(calls.length).toBeLessThanOrEqual(15);
+    expect((await notices()).map((n) => n.user_id).sort()).toEqual([raj, raj]);
+  });
+
+  it("falls back to DMs when removing a member is forbidden", async () => {
+    await seed();
+    await raiseOne();
+    discord();
+    await dispatch();
+    await inServer((_, sql) =>
+      sql.exec(
+        "UPDATE profiles SET roles = ? WHERE person_id = 'raj'",
+        JSON.stringify([role]),
+      ),
+    );
+    outbound.mockImplementation(async (url, init) => {
+      const target = String(url).replace("https://discord.com/api/v10", "");
+      const method = init?.method ?? "GET";
+      calls.push({ method, path: target, body: undefined });
+      if (method === "DELETE") return new Response("{}", { status: 403 });
+      return Response.json({
+        id: thread,
+        owner_id: env.DISCORD_APPLICATION_ID,
+        thread_metadata: { archived: false },
+      });
+    });
+    await dispatch();
+    expect(await inServer((core) => caThreadNote(core, "t1"))).toBe(
+      "permission",
+    );
+  });
+
+  it("keeps serving one team when another team's Discord call fails", async () => {
+    await seed();
+    const channel2 = "100000000000000004";
+    const thread2 = "200000000000000002";
+    const role2 = "100000000000000032";
+    await inServer((_, sql) => {
+      sql.exec("INSERT INTO teams (id, name) VALUES ('t2', 'Red Team')");
+      sql.exec(
+        "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES ('t2', ?, 'test', 0)",
+        role2,
+      );
+      sql.exec(
+        "UPDATE teams SET channel_id = ?, channel_confirmed_at = 1 WHERE id = 't2'",
+        channel2,
+      );
+      sql.exec("INSERT INTO people (id, name) VALUES ('zed', 'Zed')");
+      sql.exec(
+        "INSERT INTO profiles (discord_id, person_id, roles) VALUES ('100000000000000064', 'zed', ?)",
+        JSON.stringify([role2, captainRole]),
+      );
+    });
+    const g1 = await game(nowSeconds() + 10 * HOUR);
+    const g2 = await inServer(async (_, sql) => {
+      sql.exec(
+        `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at)
+         VALUES ('r1', 't2', ?, ?, 'America/Los_Angeles', '2030-01-01', '12:00', 'Wolves', 'manual', 'scheduled', 0, 0)`,
+        nowSeconds() + 10 * HOUR,
+        nowSeconds() + 11 * HOUR,
+      );
+      return "r1";
+    });
+    for (const [teamId, gameId] of [
+      ["t1", g1],
+      ["t2", g2],
+    ] as const)
+      await inServer((core) =>
+        raiseAlert(core, {
+          kind: "late-out",
+          teamId,
+          gameId,
+          mention: true,
+          title: "Late",
+          lines: [],
+          now: nowSeconds(),
+        }),
+      );
+    discord();
+    outbound.mockImplementation(async (url, init) => {
+      const target = String(url).replace("https://discord.com/api/v10", "");
+      const method = init?.method ?? "GET";
+      calls.push({ method, path: target, body: undefined });
+      if (target === `/channels/${channel}`)
+        return new Response("{}", { status: 500 });
+      if (/\/members\//.test(target) && method === "GET")
+        return Response.json({ roles: [] });
+      if (target.endsWith("/roles"))
+        return Response.json([{ id: guildId, permissions: String(NEEDED) }]);
+      if (target === `/channels/${channel2}`)
+        return Response.json({ permission_overwrites: [] });
+      if (target === `/channels/${channel2}/threads`)
+        return Response.json({ id: thread2 });
+      return new Response(null, { status: 204 });
+    });
+    await dispatch();
+    expect(path(`/channels/${channel2}/threads`, "POST")).toHaveLength(1);
+    // The failing team is left alone for a while instead of being called every minute.
+    const tries = path(`/channels/${channel}`, "GET").length;
+    await dispatch();
+    await dispatch();
+    expect(path(`/channels/${channel}`, "GET")).toHaveLength(tries);
   });
 
   it("makes a new thread and moves the messages when the thread was deleted", async () => {

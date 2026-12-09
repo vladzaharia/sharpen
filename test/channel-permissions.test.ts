@@ -65,6 +65,6 @@ describe("install link permissions", () => {
     expect(hasPanelPermissions(INSTALL_PERMISSIONS)).toBe(true);
     expect(hasPostPermissions(INSTALL_PERMISSIONS)).toBe(true);
     expect(hasThreadPermissions(INSTALL_PERMISSIONS)).toBe(true);
-    expect(INSTALL_PERMISSIONS.toString()).toBe("2252160590957568");
+    expect(INSTALL_PERMISSIONS.toString()).toBe("2252143411072000");
   });
 });

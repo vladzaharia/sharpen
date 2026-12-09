@@ -1,7 +1,12 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { enqueueNotice } from "../core/delivery";
 import type { Core } from "../core/module";
-import { type Answer, answerOf, answersFor } from "./availability";
+import {
+  type Answer,
+  answerOf,
+  answersFor,
+  heldAnswersFor,
+} from "./availability";
 import { GAME_SQL, teamMemberIds } from "./card";
 import {
   answeredForMessage,
@@ -316,8 +321,43 @@ export function gameDayDueAt(
   );
 }
 
+/** A Moved or Cancelled DM waits at this time until the team tick, which knows the quiet hours, sets its send time. */
+const HOLD = 4_102_444_800_000;
+
+/**
+ * Sets the send time of the Moved and Cancelled DMs a change queued (design 8.4). Inside quiet
+ * hours they wait for the end of them, unless the game starts before that: a change to a game
+ * that begins before quiet hours end goes at once, or waiting would make it useless.
+ */
+function releaseChanges(core: Core, now: number) {
+  const time = quietTimes(core);
+  const sql = core.storage.sql;
+  for (const { id } of sql
+    .exec<{ id: string }>(
+      "SELECT id FROM notices WHERE module = 'team' AND next_attempt = ?",
+      HOLD,
+    )
+    .toArray()) {
+    const match = MOVED.exec(id) ?? CANCELLED.exec(id);
+    const game = match ? findGame(sql, match[1] ?? "") : undefined;
+    let at = now;
+    if (time && game) {
+      const quiet = quietAdjust(
+        now,
+        undefined,
+        time.timeZone,
+        time.team.quietStart,
+        time.team.quietEnd,
+      );
+      if (quiet < game.starts_at) at = quiet;
+    }
+    sql.exec("UPDATE notices SET next_attempt = ? WHERE id = ?", at * 1000, id);
+  }
+}
+
 /** Queues the nudges and game-day DMs that are due. Safe to run again. Returns how many were queued. */
 export function planNotices(core: Core, now: number): number {
+  releaseChanges(core, now);
   const time = quietTimes(core);
   if (!time) return 0;
   const sql = core.storage.sql;
@@ -342,6 +382,13 @@ export function planNotices(core: Core, now: number): number {
 
 /** Epoch ms at which the next nudge or game-day DM falls due. */
 export function noticeWakes(core: Core, now: number): number[] {
+  const held = core.storage.sql
+    .exec(
+      "SELECT 1 FROM notices WHERE module = 'team' AND next_attempt = ?",
+      HOLD,
+    )
+    .toArray();
+  if (held.length) return [now * 1000];
   const time = quietTimes(core);
   if (!time) return [];
   const sql = core.storage.sql;
@@ -356,6 +403,24 @@ export function noticeWakes(core: Core, now: number): number[] {
       if (at !== undefined && at > now) next = Math.min(next, at);
   }
   return Number.isFinite(next) ? [next * 1000] : [];
+}
+
+/**
+ * Takes back the record of a nudge or game-day DM that was queued and never sent, so a
+ * game that is called off and restored is nudged again (one nudge per start time means one sent).
+ */
+export function forgetUnsent(sql: Sql, gameId: string) {
+  for (const [pattern, gameDay] of [
+    [`game:${gameId}:nudge:%`, 0],
+    [`game:${gameId}:gameday:%`, 1],
+  ] as const)
+    sql.exec(
+      "DELETE FROM nudges WHERE game_id = ? AND (by = ?) = ? AND person_id IN (SELECT person_id FROM profiles WHERE person_id IS NOT NULL AND discord_id IN (SELECT user_id FROM notices WHERE id LIKE ?))",
+      gameId,
+      GAME_DAY,
+      gameDay,
+      pattern,
+    );
 }
 
 const MOVED = /^game:([^:]+):moved:(\d+):([rs]):(.+)$/;
@@ -573,12 +638,13 @@ export const cancelledNoticeId = (
 const CHANGE_LEVELS: readonly string[] = ["all", "gameday", "essentials"];
 
 /**
- * The people a game's change tells: In and Maybe with an account and an unblocked DM.
- * Read before a date change marks the answers to be asked again.
+ * The people a game's change tells: In and Maybe as last given, with an account and an
+ * unblocked DM. An answer waiting to be asked again after a date change still counts, so
+ * a second move or a cancellation reaches those who have not answered again.
  */
 function told(sql: Sql, game: Game): Recipient[] {
   const answers = new Map(
-    answersFor(sql, game.id).map((row) => [row.person_id, row.status]),
+    heldAnswersFor(sql, game.id).map((row) => [row.person_id, row.status]),
   );
   return members(sql, game.team_id).filter(
     (who) =>
@@ -605,6 +671,7 @@ export function queueMoved(sql: Sql, gameId: string, reask: boolean): number {
         id: movedNoticeId(game.id, game.starts_at, reask, who.discordId),
         userId: who.discordId,
         module: "team",
+        at: HOLD,
         message: movedMessage(game, "", reask, undefined),
       },
     );
@@ -623,6 +690,7 @@ export function queueCancelled(sql: Sql, gameId: string): number {
         id: cancelledNoticeId(game.id, game.revision, who.discordId),
         userId: who.discordId,
         module: "team",
+        at: HOLD,
         message: cancelledMessage(game, ""),
       },
     );

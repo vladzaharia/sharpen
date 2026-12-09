@@ -240,6 +240,16 @@ export function answersFor(sql: Sql, gameId: string): AnswerRow[] {
     .toArray();
 }
 
+/** Every answer as last given, including one waiting to be asked again: who a change to the game tells. */
+export function heldAnswersFor(sql: Sql, gameId: string): AnswerRow[] {
+  return sql
+    .exec<AnswerRow>(
+      "SELECT * FROM availability WHERE game_id = ? ORDER BY first_set_at, person_id",
+      gameId,
+    )
+    .toArray();
+}
+
 export function answerCounts(sql: Sql, gameId: string): Record<Answer, number> {
   const counts: Record<Answer, number> = { in: 0, maybe: 0, out: 0 };
   for (const row of sql
@@ -269,7 +279,10 @@ export function noReply(sql: Sql, gameId: string, members: string[]): string[] {
   return members.filter((id) => !answered.has(id));
 }
 
-/** Marks every answer to a game for reconfirmation after a date change (design 8.4, moves). */
+/** Marks every answer to a game for reconfirmation after a date change (design 8.4, moves); a skipped game stays skipped (T14b). */
 export function requestReconfirm(sql: Sql, gameId: string) {
-  sql.exec("UPDATE availability SET reconfirm = 1 WHERE game_id = ?", gameId);
+  sql.exec(
+    "UPDATE availability SET reconfirm = 1 WHERE game_id = ? AND source != 'away'",
+    gameId,
+  );
 }

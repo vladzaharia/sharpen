@@ -35,28 +35,29 @@ export const SKIP_GAMES = 25;
 
 type Sql = SqlStorage;
 
-/** The other game the player is In for within three hours of this one. */
+/** The other game the player is In for within three hours of this one, on a team they are still on. */
 export function clashWith(
   sql: Sql,
   personId: string,
   game: Pick<CardGame, "id" | "starts_at">,
   now: number,
+  rank?: (teamId: string) => Rank | null,
 ) {
-  return sql
-    .exec<CardGame>(
-      `${GAME_SQL} JOIN availability ON availability.game_id = games.id
+  const cursor = sql.exec<CardGame>(
+    `${GAME_SQL} JOIN availability ON availability.game_id = games.id
        WHERE availability.person_id = ? AND availability.status = 'in' AND games.id <> ?
-         AND games.status IN ('scheduled', 'postponed') AND games.archived_at IS NULL
+         AND games.status = 'scheduled' AND games.archived_at IS NULL AND teams.archived_at IS NULL
          AND games.starts_at > ? AND ABS(games.starts_at - ?) < ?
-       ORDER BY ABS(games.starts_at - ?), games.id LIMIT 1`,
-      personId,
-      game.id,
-      now,
-      game.starts_at,
-      CLASH,
-      game.starts_at,
-    )
-    .toArray()[0];
+       ORDER BY ABS(games.starts_at - ?), games.id`,
+    personId,
+    game.id,
+    now,
+    game.starts_at,
+    CLASH,
+    game.starts_at,
+  );
+  for (const other of cursor) if (!rank || rank(other.team_id)) return other;
+  return undefined;
 }
 
 /** The player's next games that can still be answered, across the teams they are on, soonest first. */
@@ -156,7 +157,9 @@ export function myGamesMessage(
     ];
     // A game already marked Out is not in a clash.
     const clash =
-      row?.status === "out" ? undefined : clashWith(sql, personId, game, now);
+      row?.status === "out"
+        ? undefined
+        : clashWith(sql, personId, game, now, rank);
     if (clash)
       lines.push(
         `${textEmoji("warning")} Same day · ${teamLogo(clash)} ${gameName(clash)} <t:${clash.starts_at}:t>`,
@@ -338,7 +341,7 @@ export function meView(
         clashWith:
           row?.status === "out"
             ? null
-            : (clashWith(sql, personId, game, now)?.id ?? null),
+            : (clashWith(sql, personId, game, now, rank)?.id ?? null),
       };
     }),
     dmBlocked: dmBlocked(sql, personId),

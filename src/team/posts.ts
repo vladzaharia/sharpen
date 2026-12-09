@@ -56,11 +56,11 @@ export function candidates(core: Core, now: number): Candidate[] {
     .toArray();
 }
 
-/** The end of the team's previous game that is not cancelled, the planner's rule. */
+/** The end of the team's previous game that is not called off, the planner's rule. */
 const previousEnd = (sql: Pick<SqlStorage, "exec">, game: GameTimes) =>
   sql
     .exec<{ ends_at: number | null }>(
-      "SELECT MAX(ends_at) AS ends_at FROM games WHERE team_id = ? AND starts_at < ? AND status <> 'cancelled'",
+      "SELECT MAX(ends_at) AS ends_at FROM games WHERE team_id = ? AND starts_at < ? AND status NOT IN ('cancelled', 'postponed')",
       game.team_id,
       game.starts_at,
     )
