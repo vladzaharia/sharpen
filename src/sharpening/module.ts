@@ -63,5 +63,7 @@ export function sharpeningModule(host: SharpeningHost): Module {
     migrations: [],
     enabled: () => true,
     posts: { session: kind, panel: kind },
+    wake: () => [],
+    tick: async () => {},
   };
 }

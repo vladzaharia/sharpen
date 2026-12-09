@@ -349,7 +349,7 @@ export function teamModal(team?: Team) {
     .setMinValues(0)
     .setMaxValues(1)
     .setRequired(false);
-  if (team?.role_id) role.setDefaultRoles(team.role_id);
+  if (team?.role_ids[0]) role.setDefaultRoles(team.role_ids[0]);
   return {
     type: 9,
     data: new ModalBuilder()
@@ -409,7 +409,7 @@ export function teamsMessage(teams: Team[]): Message {
     teams.length
       ? teams.map(
           (t) =>
-            `${teamText(t)} **${escapeMarkdown(t.name)}**${t.role_id ? ` · <@&${t.role_id}>` : ""}`,
+            `${teamText(t)} **${escapeMarkdown(t.name)}**${t.role_ids.map((role) => ` · <@&${role}>`).join("")}`,
         )
       : ["No teams yet."],
     rows,

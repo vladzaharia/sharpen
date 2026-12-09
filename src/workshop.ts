@@ -21,7 +21,14 @@ import {
   passesPerBlade,
 } from "./copy";
 import { type Access, computeAccess, linkedTeamRoles } from "./core/access";
-import { callKind, type KindResult, recordKindFailure } from "./core/delivery";
+import {
+  callKind,
+  type KindResult,
+  moduleWake,
+  postNonce,
+  recordKindFailure,
+  runModuleStep,
+} from "./core/delivery";
 import { CORE_MIGRATIONS, runMigrations, seedOnStart } from "./core/migrations";
 import {
   MODULES,
@@ -101,11 +108,13 @@ import {
   validCode,
 } from "./profiles";
 import {
+  type AllowedMentions,
   type CommandOption,
   type Interaction,
   isSnowflake,
   type Message,
   type MessageRows,
+  noMentions,
 } from "./protocol";
 import {
   addCalendarDays,
@@ -492,7 +501,7 @@ export class Workshop extends DurableObject<Env> {
       else if (payload.action === "label-revoke")
         this.profiles.revokeLabel(String(payload.code));
       else if (payload.action === "team-save")
-        extra = { teamId: this.profiles.saveTeam(payload) };
+        extra = { teamId: this.profiles.saveTeam(payload, actor.id) };
       else if (payload.action === "team-delete")
         this.profiles.deleteTeam(String(payload.id));
       else if (payload.action === "sync-members")
@@ -2012,7 +2021,7 @@ export class Workshop extends DurableObject<Env> {
       this.profiles.saveTeam({
         id: custom.slice(11) === "new" ? undefined : custom.slice(11),
         name: modalValue(i, "name")?.value,
-        roleId: modalValue(i, "role")?.values?.[0],
+        roleId: modalValue(i, "role")?.values?.[0] ?? null,
         logoEmojiId: emoji?.[2],
         logoEmojiName: emoji?.[1],
       });
@@ -4628,7 +4637,7 @@ export class Workshop extends DurableObject<Env> {
     const enabled = this.enabledModules();
     for (const post of this.ctx.storage.sql
       .exec<Post>(
-        `SELECT * FROM posts WHERE active = 1 AND publish_at <= ? AND next_attempt <= ? AND ${LIVE_POSTS}`,
+        `SELECT * FROM posts WHERE active = 1 AND publish_at <= ? AND next_attempt <= ? AND ${LIVE_POSTS} ORDER BY module = 'sharpening' DESC, publish_at, rowid`,
         Date.now(),
         Date.now(),
       )
@@ -4643,6 +4652,7 @@ export class Workshop extends DurableObject<Env> {
         return (
           post.revision !== post.published_revision ||
           post.published_phase !== current.value ||
+          post.repost === 1 ||
           post.pin === 1
         );
       })
@@ -4652,6 +4662,12 @@ export class Workshop extends DurableObject<Env> {
     }
     this.ctx.storage.transactionSync(() => this.fulfilRequests());
     await this.deliverNotices();
+    // Module ticks come after every sharpening step; a throwing one is isolated and backed off.
+    for (const module of this.modules)
+      if (enabled.has(module.id))
+        await runModuleStep(this.ctx.storage, module.id, "tick", () =>
+          module.tick({ storage: this.ctx.storage }),
+        );
     await this.schedule();
   }
   // Confirmation buttons carry an interaction id; their session comes from the stored pending state.
@@ -4703,7 +4719,8 @@ export class Workshop extends DurableObject<Env> {
     if (!kind) throw new Error(`Unknown post kind ${post.kind}`);
     return kind;
   }
-  private async publish(post: Post): Promise<void> {
+  private async publish(queued: Post): Promise<void> {
+    let post = queued;
     const current = this.postPhase(post);
     if (!current.ok) {
       recordKindFailure(this.ctx.storage, post, current.error);
@@ -4713,6 +4730,7 @@ export class Workshop extends DurableObject<Env> {
     if (
       post.revision === post.published_revision &&
       post.published_phase === currentPhase &&
+      post.repost !== 1 &&
       post.pin !== 1
     )
       return;
@@ -4731,9 +4749,70 @@ export class Workshop extends DurableObject<Env> {
       );
       return;
     }
+    // A repost is recorded before the DELETE, so a restart in between finds it and finishes.
+    let reposting = post.repost === 1;
+    if (
+      !reposting &&
+      post.message_id &&
+      post.published_phase !== currentPhase
+    ) {
+      const decision = callKind(
+        () =>
+          this.kind(post).repost?.({ storage: this.ctx.storage }, post) ??
+          false,
+      );
+      if (!decision.ok) {
+        recordKindFailure(this.ctx.storage, post, decision.error);
+        return;
+      }
+      if (decision.value) {
+        reposting = true;
+        this.ctx.storage.sql.exec(
+          "UPDATE posts SET repost = 1 WHERE id = ?",
+          post.id,
+        );
+      }
+    }
+    // Only the first publish may mention; reposts and edits never ping.
+    let mentions: AllowedMentions | undefined;
+    if (!post.message_id && post.generation === 0) {
+      const named = callKind(() =>
+        this.kind(post).mentions?.({ storage: this.ctx.storage }, post),
+      );
+      if (!named.ok) {
+        recordKindFailure(this.ctx.storage, post, named.error);
+        return;
+      }
+      mentions = named.value;
+    }
     try {
+      if (reposting && post.message_id) {
+        try {
+          await discordRequest(
+            "DELETE",
+            `/channels/${post.channel_id}/messages/${post.message_id}`,
+            undefined,
+            this.env.DISCORD_BOT_TOKEN,
+          );
+        } catch (error) {
+          // Already gone counts as deleted.
+          if (!(error instanceof DiscordError && error.status === 404))
+            throw error;
+        }
+        this.ctx.storage.sql.exec(
+          "UPDATE posts SET message_id = NULL, generation = generation + 1, repost = 0, attempts = 0 WHERE id = ?",
+          post.id,
+        );
+        post = {
+          ...post,
+          message_id: null,
+          generation: post.generation + 1,
+          repost: 0,
+        };
+      }
       let messageId = post.message_id;
       if (
+        reposting ||
         post.revision !== post.published_revision ||
         post.published_phase !== currentPhase
       ) {
@@ -4754,8 +4833,17 @@ export class Workshop extends DurableObject<Env> {
           path,
           {
             ...message,
+            allowed_mentions: mentions
+              ? { ...mentions, parse: [] }
+              : noMentions,
             ...(!post.message_id && !original
-              ? { nonce: post.id.slice(-25), enforce_nonce: true }
+              ? {
+                  nonce:
+                    post.module === "sharpening"
+                      ? post.id.slice(-25)
+                      : await postNonce(post.id, post.generation),
+                  enforce_nonce: true,
+                }
               : {}),
           },
           original && !post.message_id ? undefined : this.env.DISCORD_BOT_TOKEN,
@@ -4929,6 +5017,7 @@ export class Workshop extends DurableObject<Env> {
       if (
         post.revision !== post.published_revision ||
         post.published_phase !== current.value ||
+        post.repost === 1 ||
         post.pin === 1
       )
         times.push(Math.max(now + 100, post.next_attempt, this.discordHold()));
@@ -4939,6 +5028,10 @@ export class Workshop extends DurableObject<Env> {
       if (edges.ok)
         for (const time of edges.value) if (time > now) times.push(time);
     }
+    for (const module of this.modules)
+      if (enabled.has(module.id))
+        for (const time of moduleWake(this.ctx.storage, module))
+          times.push(Math.max(now + 100, time));
     const notices = this.ctx.storage.sql
       .exec<{ next: number | null }>(
         "SELECT MIN(next_attempt) AS next FROM notices",

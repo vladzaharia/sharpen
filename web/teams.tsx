@@ -99,15 +99,15 @@ function TeamList({ data }: { data: Teams }) {
         <Panel>
           <div className="record-list">
             {data.teams.map((team) => {
-              const role = data.roles.find((item) => item.id === team.role_id);
+              const roles = team.role_ids
+                .map((id) => data.roles.find((item) => item.id === id)?.name)
+                .filter((name): name is string => !!name && name !== team.name);
               return (
                 <div className="record" key={team.id}>
                   <TeamLogo id={team.logo_emoji_id} />
                   <div className="record-label">
                     <strong>{team.name}</strong>
-                    {role && role.name !== team.name && (
-                      <span>{role.name}</span>
-                    )}
+                    {roles.length > 0 && <span>{roles.join(", ")}</span>}
                   </div>
                   <Button onClick={() => setSelected(team)}>Edit team</Button>
                 </div>
@@ -246,7 +246,7 @@ function TeamEditor({
         action: "team-save",
         id: team?.id,
         name,
-        roleId: values.get("roleId"),
+        roleId: values.get("roleId") || null,
         logoEmojiId: logo?.id,
         logoEmojiName: logo?.name,
         labelColor: color,
@@ -320,7 +320,7 @@ function TeamEditor({
               name="roleId"
               options={data.roles}
               empty="None"
-              defaultValue={team?.role_id ?? ""}
+              defaultValue={team?.role_ids[0] ?? ""}
             />
           </Field>
         </div>
