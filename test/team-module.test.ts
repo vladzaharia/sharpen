@@ -93,6 +93,7 @@ describe("team module switch", () => {
     );
     expect(await setState("on")).toBe("Link a team to a role first.");
     await team();
+    guildRoles([{ id: role }]);
     expect(await setState("on")).toBe("");
     expect((await workshop().dashboard(admin)).teamModule).toMatchObject({
       state: "on",
@@ -105,6 +106,7 @@ describe("team module switch", () => {
     expect(await setState("on")).toBe("Set up teams first.");
     expect(await setState("setup")).toBe("");
     await team();
+    guildRoles([{ id: role }]);
     expect(await setState("on")).toBe("");
     expect(await setState("setup")).toBe("Teams are already on.");
     expect(await setState("everything")).toBe(
@@ -144,6 +146,7 @@ describe("team module switch", () => {
   it("turning off stops unpublished team posts and keeps posted ones", async () => {
     expect(await setState("setup")).toBe("");
     await team();
+    guildRoles([{ id: role }]);
     expect(await setState("on")).toBe("");
     await runInDurableObject(workshop(), (_, state) => {
       for (const [id, message] of [
@@ -200,6 +203,20 @@ describe("turning teams on", () => {
     expect(await setState("on")).toBe("Link a team to a role first.");
     guildRoles([{ id: role }]);
     expect(await setState("on")).toBe("");
+  });
+
+  it("refuses when the role lookup fails, leaving the state and counting nothing", async () => {
+    expect(await setState("setup")).toBe("");
+    await team();
+    vi.setSystemTime(Date.now() + 61_000);
+    outbound.mockImplementation(
+      async () => new Response("{}", { status: 500 }),
+    );
+    expect(await setState("on")).toBe("Couldn’t check roles. Try again.");
+    expect((await workshop().dashboard(admin)).teamModule).toMatchObject({
+      state: "setup",
+      withRole: 0,
+    });
   });
 });
 
@@ -285,6 +302,7 @@ describe("/team and tm: routing", () => {
   const on = async () => {
     expect(await setState("setup")).toBe("");
     await team();
+    guildRoles([{ id: role }]);
     expect(await setState("on")).toBe("");
   };
 
@@ -329,6 +347,7 @@ describe("direct messages", () => {
   const on = async () => {
     expect(await setState("setup")).toBe("");
     await team();
+    guildRoles([{ id: role }]);
     expect(await setState("on")).toBe("");
     // Turning on reads the guild's roles; what follows is counted from here.
     outbound.mockClear();
@@ -408,6 +427,7 @@ describe("direct messages", () => {
     member([role]);
     expect(text(await workshop().handleDm(press))).toContain("Teams are off");
     await on();
+    member([role]);
     expect(
       text(await workshop().handleDm({ ...press, id: nextId() })),
     ).toContain("This button expired");

@@ -19,6 +19,7 @@ import {
   POST_FAILED,
   pairs,
   passesPerBlade,
+  ROLES_NOT_CHECKED,
   TEAMS_UNAVAILABLE,
   TEAMS_UNAVAILABLE_NOTICE,
 } from "./copy";
@@ -253,6 +254,7 @@ type SessionSeries = RepeatSchedule & {
   base: SessionConfig;
   days: number;
 };
+type Assignable = Set<string> | "failed" | null;
 export class Workshop extends DurableObject<Env> {
   private flushing: Promise<void> | undefined;
   private readonly modules: Module[];
@@ -545,7 +547,7 @@ export class Workshop extends DurableObject<Env> {
       else if (payload.action === "label-revoke")
         this.profiles.revokeLabel(String(payload.code));
       else if (payload.action === "team-save")
-        extra = { teamId: this.profiles.saveTeam(payload, actor.id) };
+        extra = { teamId: this.profiles.saveTeam(payload) };
       else if (payload.action === "team-delete")
         this.profiles.deleteTeam(String(payload.id));
       else if (String(payload.action).startsWith("team-link"))
@@ -2201,7 +2203,6 @@ export class Workshop extends DurableObject<Env> {
       this.profiles.saveTeam({
         id: custom.slice(11) === "new" ? undefined : custom.slice(11),
         name: modalValue(i, "name")?.value,
-        roleId: modalValue(i, "role")?.values?.[0] ?? null,
         logoEmojiId: emoji?.[2],
         logoEmojiName: emoji?.[1],
       });
@@ -3922,8 +3923,8 @@ export class Workshop extends DurableObject<Env> {
     await this.syncEquipment(guildId);
     return this.snapshot(actor, await this.assignableRoles(guildId));
   }
-  /** Ids of the guild's roles a team can be linked to and given: they exist and are not managed; null when Discord cannot say. */
-  private async assignableRoles(guildId?: string): Promise<Set<string> | null> {
+  /** Ids of the guild's roles a team can be linked to and given: they exist and are not managed; "failed" when Discord cannot say, null when no team has a role. */
+  private async assignableRoles(guildId?: string): Promise<Assignable> {
     // Nothing to check when no team has a role.
     if (!linkedTeamRoles(this.ctx.storage.sql).size) return null;
     const id =
@@ -3932,15 +3933,15 @@ export class Workshop extends DurableObject<Env> {
       this.env.DISCORD_GUILD_ID;
     try {
       const [roles] = await guildDetails(id, this.env);
-      if (!roles) return null;
+      if (!roles) return "failed";
       return new Set(
         roles.filter((r) => !r.managed && r.id !== id).map((r) => r.id),
       );
     } catch {
-      return null;
+      return "failed";
     }
   }
-  private snapshot(actor: Actor, assignable: Set<string> | null = null) {
+  private snapshot(actor: Actor, assignable: Assignable = null) {
     this.operator(actor);
     const settings = this.settings();
     const sessions = this.ctx.storage.sql
@@ -4302,7 +4303,7 @@ export class Workshop extends DurableObject<Env> {
     actor: Actor,
     guildId: string,
     payload: Record<string, unknown>,
-    assignable: Set<string> | null,
+    assignable: Assignable,
   ) {
     const settings = this.settings();
     if (payload.action === "settings") {
@@ -4923,13 +4924,15 @@ export class Workshop extends DurableObject<Env> {
     actor: Actor,
     settings: Settings,
     state: unknown,
-    assignable: Set<string> | null,
+    assignable: Assignable,
   ) {
     if (!isAdmin(actor))
       throw new InputError("Only server managers can change settings.");
     if (teamBroken({ storage: this.ctx.storage }))
       throw new InputError(TEAMS_UNAVAILABLE_NOTICE);
     const from = settings.team.state;
+    if (assignable === "failed" && state === "on" && from !== "on")
+      throw new InputError(ROLES_NOT_CHECKED);
     const to = teamTransition(
       from,
       state,
@@ -4944,20 +4947,24 @@ export class Workshop extends DurableObject<Env> {
       );
   }
   /** What Settings shows on the Teams row. */
-  private teamModuleStatus(assignable: Set<string> | null) {
+  private teamModuleStatus(assignable: Assignable) {
     const counts = this.ctx.storage.sql
       .exec<{ teams: number }>(
         "SELECT COUNT(*) AS teams FROM teams WHERE archived_at IS NULL",
       )
       .toArray()[0];
-    // Only links to a role the guild still has and can give count; when Discord cannot say, every link does.
+    // Only links to a role the guild still has and can give count; when Discord cannot say, none does.
     const withRole = new Set(
       this.ctx.storage.sql
         .exec<{ team_id: string; role_id: string }>(
           "SELECT team_roles.team_id, team_roles.role_id FROM team_roles JOIN teams ON teams.id = team_roles.team_id WHERE teams.archived_at IS NULL",
         )
         .toArray()
-        .filter((row) => !assignable || assignable.has(row.role_id))
+        .filter(
+          (row) =>
+            assignable !== "failed" &&
+            (!assignable || assignable.has(row.role_id)),
+        )
         .map((row) => row.team_id),
     ).size;
     return {

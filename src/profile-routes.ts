@@ -475,22 +475,6 @@ export async function profileRoute(
       delete payload.currentHollowConfirmed;
     }
     const action = String(payload.action);
-    if (action === "team-save" && payload.roleId) {
-      if (!(await workshop.accessTiers(auth.actor)).manager)
-        return jsonError("Only a manager can link a role.", 403);
-      const roles = await discordRequest<{ id: string; managed: boolean }[]>(
-        "GET",
-        `/guilds/${guildId}/roles`,
-        undefined,
-        env.DISCORD_BOT_TOKEN,
-      );
-      if (
-        !roles?.some(
-          (r) => r.id === payload.roleId && r.id !== guildId && !r.managed,
-        )
-      )
-        throw new InputError("Choose a role in this server.");
-    }
     if (action === "team-link-roles") {
       const wanted = Array.isArray(payload.roleIds) ? payload.roleIds : [];
       const roles = await discordRequest<GuildRole[]>(

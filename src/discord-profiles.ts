@@ -1,7 +1,6 @@
 import {
   LabelBuilder,
   ModalBuilder,
-  RoleSelectMenuBuilder,
   StringSelectMenuBuilder,
   TextInputBuilder,
 } from "@discordjs/builders";
@@ -344,12 +343,6 @@ export function historyMessage(profile: Profile, page: number): Message {
   );
 }
 export function teamModal(team?: Team) {
-  const role = new RoleSelectMenuBuilder()
-    .setCustomId("role")
-    .setMinValues(0)
-    .setMaxValues(1)
-    .setRequired(false);
-  if (team?.role_ids[0]) role.setDefaultRoles(team.role_ids[0]);
   return {
     type: 9,
     data: new ModalBuilder()
@@ -357,9 +350,6 @@ export function teamModal(team?: Team) {
       .setTitle(team ? "Edit team" : "Add team")
       .addLabelComponents(
         input("name", "Team name", team?.name ?? "", 80),
-        new LabelBuilder()
-          .setLabel("Discord role")
-          .setRoleSelectMenuComponent(role),
         input(
           "logo",
           "Logo emoji",
