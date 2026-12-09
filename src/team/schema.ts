@@ -166,6 +166,83 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   {
+    name: "team-0010-league",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS league_seasons (
+          provider TEXT NOT NULL, league_ref TEXT NOT NULL, season_ref TEXT NOT NULL,
+          name TEXT NOT NULL DEFAULT '',
+          kind TEXT NOT NULL DEFAULT 'regular' CHECK (kind IN ('regular','playoffs','tournament','other')),
+          state TEXT NOT NULL DEFAULT 'discovered' CHECK (state IN ('discovered','imported','archived')),
+          started_at INTEGER, started_by TEXT,
+          first_game_at INTEGER, last_game_at INTEGER,
+          discovered_at INTEGER NOT NULL, archived_at INTEGER,
+          PRIMARY KEY (provider, league_ref, season_ref)
+        );
+        CREATE TABLE IF NOT EXISTS league_teams (
+          provider TEXT NOT NULL, league_ref TEXT NOT NULL, season_ref TEXT NOT NULL, league_team_ref TEXT NOT NULL,
+          name TEXT NOT NULL, division TEXT NOT NULL DEFAULT '',
+          logo_file TEXT, logo_hash TEXT, seen_at INTEGER NOT NULL,
+          PRIMARY KEY (provider, league_ref, season_ref, league_team_ref)
+        );
+        CREATE TABLE IF NOT EXISTS team_league_links (
+          team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+          provider TEXT NOT NULL, league_ref TEXT NOT NULL, season_ref TEXT NOT NULL,
+          league_team_ref TEXT NOT NULL,
+          confirmed_by TEXT NOT NULL, confirmed_at INTEGER NOT NULL, conflict TEXT,
+          sync TEXT NOT NULL DEFAULT 'auto' CHECK (sync IN ('auto','manual')),
+          PRIMARY KEY (team_id, provider, league_ref, season_ref),
+          UNIQUE (provider, league_ref, season_ref, league_team_ref)
+        );
+        CREATE TABLE IF NOT EXISTS league_players (
+          provider TEXT NOT NULL, league_ref TEXT NOT NULL, player_ref TEXT NOT NULL,
+          name TEXT NOT NULL, seen_at INTEGER NOT NULL,
+          PRIMARY KEY (provider, league_ref, player_ref)
+        );
+        CREATE TABLE IF NOT EXISTS league_roster (
+          provider TEXT NOT NULL, league_ref TEXT NOT NULL, season_ref TEXT NOT NULL,
+          league_team_ref TEXT NOT NULL, player_ref TEXT NOT NULL,
+          roster_number TEXT NOT NULL DEFAULT '',
+          position TEXT NOT NULL DEFAULT '' CHECK (position IN ('G','S','')),
+          first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL, removed_at INTEGER,
+          PRIMARY KEY (provider, league_ref, season_ref, league_team_ref, player_ref)
+        );
+        CREATE INDEX IF NOT EXISTS league_roster_player ON league_roster(provider, league_ref, player_ref);
+        CREATE TABLE IF NOT EXISTS player_league_links (
+          person_id TEXT NOT NULL REFERENCES people(id),
+          provider TEXT NOT NULL, league_ref TEXT NOT NULL, player_ref TEXT NOT NULL,
+          confirmed_by TEXT NOT NULL, confirmed_at INTEGER NOT NULL, conflict TEXT,
+          PRIMARY KEY (person_id, provider, league_ref),
+          UNIQUE (provider, league_ref, player_ref)
+        );
+        CREATE TABLE IF NOT EXISTS league_jobs (
+          id TEXT PRIMARY KEY, team_id TEXT, kind TEXT NOT NULL,
+          payload TEXT NOT NULL DEFAULT '{}', due_at INTEGER NOT NULL,
+          cls INTEGER NOT NULL DEFAULT 5 CHECK (cls BETWEEN 0 AND 5),
+          state TEXT NOT NULL DEFAULT 'due' CHECK (state IN ('due','waiting','done','failed','skipped')),
+          request_key TEXT, attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT,
+          requested_by TEXT, updated_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS league_jobs_due ON league_jobs(state, due_at);
+        CREATE TABLE IF NOT EXISTS league_sync_log (
+          id INTEGER PRIMARY KEY, job_id TEXT, team_id TEXT, kind TEXT NOT NULL,
+          outcome TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '{}', at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS league_review (
+          id TEXT PRIMARY KEY, game_id TEXT, team_id TEXT, player_ref TEXT,
+          kind TEXT NOT NULL CHECK (kind IN ('missing','edited','adopt','roster_removed',
+                                             'result','sheet','dressed',
+                                             'penalties','suspension')),
+          subject TEXT NOT NULL,
+          field TEXT NOT NULL DEFAULT '',
+          detail TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+          decision TEXT CHECK (decision IN ('apply','keep','closed')), decided_by TEXT, decided_at INTEGER
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS league_review_open ON league_review(kind, subject, field) WHERE decision IS NULL;
+      `);
+    },
+  },
+  {
     name: "team-0014-rules",
     run(sql) {
       sql.exec(`
