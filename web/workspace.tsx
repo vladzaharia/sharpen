@@ -6,12 +6,14 @@ import {
   useLocation,
   useNavigate,
   useRouter,
+  useRouterState,
   useSearch,
 } from "@tanstack/react-router";
 import {
   CircleUser,
   Grid2X2,
   LayoutDashboard,
+  LayoutGrid,
   ListChecks,
   LogOut,
   Menu,
@@ -39,6 +41,7 @@ import { CANONICAL_ORIGIN } from "../src/origin";
 import {
   ApiError,
   activityStage,
+  appsQuery,
   embedded,
   get,
   hostSession,
@@ -152,7 +155,7 @@ export function SignIn() {
 }
 
 /** Ends the session from any state, including cards that have no server. */
-function useSignOut() {
+export function useSignOut() {
   const queryClient = useQueryClient();
   const [pending, setPending] = useState(false);
   async function signOut() {
@@ -356,7 +359,17 @@ function OwnProfileRedirect({ guild }: { guild: string }) {
   return <Pending />;
 }
 
+/** The launcher has no server of its own: it lists every server's apps. */
 export function Workspace() {
+  // The committed match, not the pending location: the old page must stay
+  // inside its scope until the launcher replaces it.
+  const launcher = useRouterState({
+    select: (state) => state.matches.some((match) => match.routeId === "/apps"),
+  });
+  return launcher ? <Outlet /> : <WorkspaceScope />;
+}
+
+function WorkspaceScope() {
   const { pathname, searchStr } = useLocation();
   const search = useSearch({ strict: false });
   const self = pathname === "/profile" && !search.id;
@@ -482,7 +495,11 @@ export function Workspace() {
         retry={retry}
       />
     );
-  if ((!operator && !self) || (embedded && pathname === "/"))
+  // The launcher is every signed-in person's, so it never redirects.
+  if (
+    pathname !== "/apps" &&
+    ((!operator && !self) || (embedded && pathname === "/"))
+  )
     return <OwnProfileRedirect guild={guild} />;
   if (directScan && !embedded && (label.error || label.data?.guildId !== guild))
     return (
@@ -528,6 +545,7 @@ const overview = {
   icon: LayoutDashboard,
 } as const;
 const scan = { to: "/apps/sharpening", label: "Scan", icon: ScanLine } as const;
+const apps = { to: "/apps", label: "Apps", icon: LayoutGrid } as const;
 const sessions = {
   to: "/sessions",
   label: "Sessions",
@@ -554,6 +572,7 @@ const groups = [
 type Destination =
   | (typeof groups)[number][number]
   | typeof scan
+  | typeof apps
   | typeof profile;
 
 function NavigationLink({
@@ -590,7 +609,11 @@ function NavigationLink({
       search={scopedSearch(
         search,
         guild,
-        item.to === "/labels" && profileId ? { id: profileId } : {},
+        item === apps
+          ? { from: "app" }
+          : item.to === "/labels" && profileId
+            ? { id: profileId }
+            : {},
       )}
       activeOptions={{ exact: true, includeSearch: false }}
       onClick={onClick}
@@ -657,6 +680,9 @@ function DashboardShell({
   const { pending: signingOut, signOut } = useSignOut();
   const viewerAccount = useQuery({ ...profileQuery(guild), enabled: operator });
   const user = viewer ?? viewerAccount.data?.profile;
+  // In the Activity the apps are one tap from the navigation, for anyone who has one.
+  const appList = useQuery({ ...appsQuery(), enabled: embedded });
+  const appsLink = embedded && Boolean(appList.data?.apps.length);
   const photo = user && {
     name: user.discord_name,
     id: user.discord_id,
@@ -748,6 +774,7 @@ function DashboardShell({
         <header className="utility member-header">
           {brand}
           <div className="utility-context">{serverPicker}</div>
+          {appsLink && <NavigationLink item={apps} className="member-apps" />}
           {signOutButton}
         </header>
         <main id="main" className="page" tabIndex={-1}>
@@ -788,6 +815,13 @@ function DashboardShell({
             <nav aria-label="Dashboard" className="sidebar-nav">
               {!server?.scheduler && (
                 <NavigationLink item={scan} className="nav-scan" />
+              )}
+              {appsLink && (
+                <ul>
+                  <li>
+                    <NavigationLink item={apps} />
+                  </li>
+                </ul>
               )}
               {navigation.map((group) => (
                 <ul key={group[0].to}>
@@ -883,6 +917,11 @@ function DashboardShell({
                     </ul>
                   ))}
                 <ul>
+                  {appsLink && (
+                    <li>
+                      <NavigationLink item={apps} />
+                    </li>
+                  )}
                   <li>
                     <NavigationLink item={profile} photo={photo} />
                   </li>

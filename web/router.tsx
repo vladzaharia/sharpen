@@ -90,6 +90,11 @@ const labelScan = createRoute({
     "Scanner",
   ),
 });
+const apps = createRoute({
+  getParentRoute: () => root,
+  path: "/apps",
+  component: lazyRouteComponent(() => import("./apps/launcher"), "Launcher"),
+});
 
 export const router = createRouter({
   routeTree: root.addChildren([
@@ -107,6 +112,7 @@ export const router = createRouter({
     scan,
     eventView,
     labelScan,
+    apps,
   ]),
   // Discord snowflakes must remain strings, including when passed in a URL.
   parseSearch: (value) => Object.fromEntries(new URLSearchParams(value)),
