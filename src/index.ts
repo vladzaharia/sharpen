@@ -18,6 +18,7 @@ import {
   managedServers,
   revokeSession,
   type ServerList,
+  safeReturnPath,
   tooManyRequests,
   validCsrf,
   validOrigin,
@@ -42,7 +43,7 @@ import {
   USER_AGENT,
 } from "./team/league/feed";
 import { IMAGE_EXTENSION } from "./team/league/images";
-import { dashboardPage } from "./web-routes";
+import { DEFAULT_RETURN, dashboardPage, signInPage } from "./web-routes";
 
 export { EquipmentPool } from "./equipment";
 export { LeagueFeed } from "./team/league/feed";
@@ -112,6 +113,24 @@ async function route(
   ) {
     const target = await appsEntry(request, env);
     if (target) return Response.redirect(new URL(target, url).href, 302);
+  }
+  if (
+    request.method === "GET" &&
+    (url.pathname === "/signin" ||
+      (url.pathname === "/" && !url.searchParams.has("frame_id")))
+  ) {
+    // A signed-in person never sees the sign-in screen.
+    if (await loginSession(request, env).catch(() => null))
+      return Response.redirect(
+        new URL(
+          url.pathname === "/signin"
+            ? DEFAULT_RETURN
+            : `${DEFAULT_RETURN}${url.search}`,
+          url,
+        ).href,
+        302,
+      );
+    return signInPage(safeReturnPath(url.searchParams.get("next")));
   }
   if (request.method === "GET" && dashboardPage(url.pathname))
     return env.ASSETS.fetch(new Request(new URL("/index.html", url)));

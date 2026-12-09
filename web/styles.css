@@ -2610,6 +2610,11 @@
   .access-actions > form > .button {
     inline-size: 100%;
   }
+  .access-links {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-sm);
+  }
   .entry-card .failure .button {
     inline-size: 100%;
   }

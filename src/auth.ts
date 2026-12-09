@@ -3,7 +3,7 @@ import type { Env } from "./env";
 import { avatarHash, isSnowflake } from "./protocol";
 import type { Actor } from "./settings";
 import { isAdmin } from "./settings";
-import { accessError, dashboardPage } from "./web-routes";
+import { accessError, DEFAULT_RETURN, dashboardPage } from "./web-routes";
 
 const encoder = new TextEncoder();
 export function base64url(bytes: Uint8Array): string {
@@ -729,9 +729,24 @@ async function csrfMatches(
   return crypto.subtle.verify("HMAC", key, signature, encoder.encode(token));
 }
 
+/** An in-app destination or My profile: a single-slash path of printable ASCII, no scheme, no `//`, no backslash, no fragment. */
 export function safeReturnPath(value: unknown) {
-  if (typeof value !== "string" || value.length > 300 || /[\r\n\\]/.test(value))
-    return "/";
+  if (
+    typeof value !== "string" ||
+    value.length > 300 ||
+    !/^\/[\x21-\x7e]*$/.test(value) ||
+    /^\/[/\\]/.test(value) ||
+    /[\\#]/.test(value)
+  )
+    return DEFAULT_RETURN;
   const path = /^[^?#]+/.exec(value)?.[0];
-  return path && !value.includes("#") && dashboardPage(path) ? value : "/";
+  if (!path || !dashboardPage(path)) return DEFAULT_RETURN;
+  try {
+    const parsed = new URL(value, "https://sharpen.invalid");
+    if (parsed.origin !== "https://sharpen.invalid" || parsed.pathname !== path)
+      return DEFAULT_RETURN;
+  } catch {
+    return DEFAULT_RETURN;
+  }
+  return value;
 }
