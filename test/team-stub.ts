@@ -10,6 +10,7 @@ export const STUB_EVENTS = [
   "module_tick_failed",
   "module_wake_failed",
   "module_route_failed",
+  "module_profile_failed",
 ];
 
 const broken = (what: string) => () => {
@@ -37,6 +38,7 @@ export const teamStub: Module = {
   wake: broken("wake"),
   tick: broken("tick"),
   league: broken("league"),
+  profileSection: broken("profileSection"),
   posts: {
     "team-card": brokenKind,
     // Only the render throws: its phase and edges work.

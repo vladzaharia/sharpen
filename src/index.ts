@@ -7,6 +7,7 @@ import activity from "../web/generated/activity.js?raw";
 import privacy from "../web/privacy.html?raw";
 import accessStyles from "../web/styles.css?raw";
 import terms from "../web/terms.html?raw";
+import { appsEntry, listApps } from "./apps";
 import {
   accessPage,
   activityLogin,
@@ -104,6 +105,14 @@ async function route(
   const url = new URL(request.url);
   if (request.method === "GET" && url.pathname === "/index.html")
     return Response.redirect(new URL(`/${url.search}`, url).href, 302);
+  if (
+    request.method === "GET" &&
+    url.pathname === "/apps" &&
+    url.searchParams.get("from") !== "app"
+  ) {
+    const target = await appsEntry(request, env);
+    if (target) return Response.redirect(new URL(target, url).href, 302);
+  }
   if (request.method === "GET" && dashboardPage(url.pathname))
     return env.ASSETS.fetch(new Request(new URL("/index.html", url)));
   if (request.method === "GET" && url.pathname === "/access.css")
@@ -327,6 +336,21 @@ async function route(
         servers,
         installUrl: `https://discord.com/oauth2/authorize?client_id=${env.DISCORD_APPLICATION_ID}&scope=bot%20applications.commands&permissions=2251799813704704${isSnowflake(url.searchParams.get("guild")) ? `&guild_id=${url.searchParams.get("guild")}&disable_guild_select=true` : ""}`,
       });
+    }
+    if (url.pathname === "/api/apps" && request.method === "GET") {
+      let list: Awaited<ReturnType<typeof listApps>>;
+      try {
+        const session = await loginSession(request, env);
+        if (!session)
+          return Response.json(
+            { error: "Sign in with Discord." },
+            { status: 401 },
+          );
+        list = await listApps(session, env);
+      } catch {
+        return unavailable();
+      }
+      return list ? Response.json(list) : tooManyRequests();
     }
     let auth: Awaited<ReturnType<typeof authenticate>>;
     try {

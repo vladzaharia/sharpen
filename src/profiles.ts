@@ -1,4 +1,5 @@
 import { WALK_IN } from "./copy";
+import { TeamLogos } from "./core/team-logos";
 import { HOLLOW_CATALOG } from "./hollows";
 import { InputError } from "./model";
 import { avatarHash, isSnowflake } from "./protocol";
@@ -245,6 +246,12 @@ export class Profiles {
       "#C3E8DE";
     if (typeof color !== "string" || !/^#[a-f\d]{6}$/i.test(color))
       throw new InputError("Choose a label color.");
+    const before = this.sql
+      .exec<{ logo_emoji_id: string | null }>(
+        "SELECT logo_emoji_id FROM teams WHERE id = ?",
+        id,
+      )
+      .toArray()[0];
     this.sql.exec(
       "INSERT INTO teams (id, name, logo_emoji_id, logo_emoji_name, label_color) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, logo_emoji_id=excluded.logo_emoji_id, logo_emoji_name=excluded.logo_emoji_name, label_color=excluded.label_color",
       id,
@@ -253,6 +260,20 @@ export class Profiles {
       logoName,
       color,
     );
+    // A picked emoji or a new upload is the upload source; the league image and
+    // the source chosen before a save are otherwise left alone.
+    const hash = typeof input.logoImage === "string" ? input.logoImage : null;
+    if (hash) new TeamLogos(this.sql).adopt(id, hash);
+    else if (logo && (before?.logo_emoji_id ?? null) !== logo)
+      this.sql.exec(
+        "UPDATE teams SET logo_source = 'upload', upload_image = NULL WHERE id = ?",
+        id,
+      );
+    else if (!logo && before?.logo_emoji_id)
+      this.sql.exec(
+        "UPDATE teams SET logo_source = 'league', upload_image = NULL WHERE id = ?",
+        id,
+      );
     return id;
   }
   deleteTeam(id: string) {

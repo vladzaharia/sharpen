@@ -8,13 +8,19 @@ import { InputError } from "../errors";
 import type { Interaction, MessageRows } from "../protocol";
 import type { Actor } from "../settings";
 import { DM_ID, dmRows } from "./dm";
+import {
+  dmRanks,
+  dmRanksSubmit,
+  meRanks,
+  meRanksSubmit,
+} from "./positions-discord";
 import { DEFAULT_TEAM_SETTINGS, type TeamState } from "./settings";
 
 /**
  * Server components: `tm:<scope>:<subject>[:<action>[:<arg>]]` (design 8.9).
  * The grammar is fixed from T06 on; later packages only register handlers.
  */
-export const TEAM_SCOPES = ["game", "alert", "rules", "offer"] as const;
+export const TEAM_SCOPES = ["game", "alert", "rules", "offer", "me"] as const;
 export type TeamScope = (typeof TEAM_SCOPES)[number];
 export const TEAM_ID =
   /^(?=.{1,100}$)tm:([a-z]{1,20}):([0-9a-z._-]{1,40})(?::([a-z-]{1,20})(?::([0-9a-z._-]{1,40}))?)?$/;
@@ -36,9 +42,23 @@ export type TeamContext = {
 };
 export type TeamHandler = (context: TeamContext) => object;
 /** Server scope handlers; T38c registers `offer`, the game, alert and rules packages theirs. */
-export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {};
+export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
+  me: (context) => {
+    const handler = ME_HANDLERS[context.target.action ?? ""];
+    if (!handler) throw unknownControl();
+    return handler(context);
+  },
+};
+/** The member's own controls, `tm:me:<subject>:<action>`, by action. */
+export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
+  ranks: meRanks,
+  "ranks-submit": meRanksSubmit,
+};
 /** Direct-message handlers, by the action at the end of `tm:dm:<guildId>:<subject>:<action>`. */
-export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {};
+export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
+  ranks: dmRanks,
+  "ranks-submit": dmRanksSubmit,
+};
 
 export function parseTeamId(customId: string): TeamTarget | null {
   const dm = DM_ID.exec(customId);
