@@ -1088,6 +1088,26 @@ describe("offer messages", () => {
         sharpening: { ...DEFAULT_SETTINGS.sharpening, offerExtra },
       });
     });
+  it("a DM reservation carries Cancel Reservation and cancelling frees the slot", async () => {
+    const s = await setup({ players: 1, slots: 1 });
+    const [a = ""] = s.players;
+    await dmOffer(s, a);
+    member();
+    const done = await workshop().handleDm(
+      dmPress(s, a, "reserve-submit", 5, hollowSubmit),
+    );
+    expect(json(done)).toContain(`:${s.sessionId}:cancel`);
+    expect((await ledger()).reservations).toEqual([a]);
+    const shown = (done as unknown as { data: object }).data;
+    const back = await workshop().handleDm({
+      ...(dmPress(s, a, "cancel") as object),
+      message: shown,
+    } as never);
+    expect((back as unknown as { type: number }).type).toBe(7);
+    expect(json(back)).toContain("Reservation cancelled");
+    expect((await ledger()).reservations).toEqual([]);
+  });
+
   it("a full session at submit ends the DM offer as expired and swaps it for Session full", async () => {
     const s = await setup({ players: 2, slots: 1 });
     const [a = "", b = ""] = s.players;

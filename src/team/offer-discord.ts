@@ -3,7 +3,7 @@ import type { Core } from "../core/module";
 import { DiscordError, discordRequest } from "../discord";
 import { COMPONENTS_V2, escapeMarkdown, richMessage } from "../discord-layout";
 import { privateReply } from "../discord-ui";
-import { hollowWords, textEmoji } from "../emojis";
+import { componentEmoji, hollowWords, textEmoji } from "../emojis";
 import { cancelButton } from "../model";
 import type { Message, MessageRows } from "../protocol";
 import type { TeamContext } from "./discord";
@@ -53,8 +53,42 @@ function reservedContainer(
       `**${escapeMarkdown(config?.description ?? "")}** · <t:${at}:F> · <t:${at}:R>`,
       ...(booking ? [`Hollow · ${hollowWords(booking.hollow_id)}`] : []),
     ],
-    dm ? dmRows() : cancelButton(sessionId),
+    dm
+      ? [
+          {
+            type: 1,
+            components: [
+              {
+                type: 2,
+                style: 2,
+                label: "Cancel Reservation",
+                custom_id: `tm:dm:${config?.guildId}:${sessionId}:cancel`,
+                emoji: componentEmoji("cancel"),
+              },
+            ],
+          },
+        ]
+      : cancelButton(sessionId),
   ).components?.[0] as Component;
+}
+
+/** The DM's Reserved container swapped for the cancellation, the rest of the message kept. */
+export function cancelledInDm(
+  components: Component[],
+  sql: Sql,
+  sessionId: string,
+): Component[] {
+  const config = sessionConfig(sql, sessionId);
+  const cancelled = richMessage(
+    `${textEmoji("cancel")} Reservation cancelled`,
+    [escapeMarkdown(config?.description ?? "")],
+    dmRows(),
+  ).components?.[0] as Component;
+  return components.map((c) =>
+    c.type === 17 && JSON.stringify(c).includes(`${sessionId}:cancel"`)
+      ? cancelled
+      : c,
+  );
 }
 
 function endedContainer(

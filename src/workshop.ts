@@ -194,6 +194,7 @@ import { decideReview } from "./team/league/sync";
 import { teamMessages } from "./team/messages";
 import { meView } from "./team/my-games";
 import {
+  cancelledInDm,
   hasOffer,
   offerEnded,
   reservedMessage,
@@ -3756,7 +3757,10 @@ export class Workshop extends DurableObject<Env> {
           false,
           true,
         );
-        return this.respond(i, this.inOffer(i, config.id, actor.id, message));
+        return this.respond(
+          i,
+          this.inOffer(i, config.id, actor.id, message, false),
+        );
       } catch (error) {
         const full = this.fullOffer(i, actor, config.id, error, false);
         if (!full) throw error;
@@ -3987,6 +3991,7 @@ export class Workshop extends DurableObject<Env> {
     sessionId: string,
     userId: string,
     message: Message,
+    dm: boolean,
   ): Message {
     const components = i.message?.components;
     if (!components || !hasOffer(components, sessionId)) return message;
@@ -3999,7 +4004,7 @@ export class Workshop extends DurableObject<Env> {
         sessionId,
         userId,
         "reserved",
-        false,
+        dm,
       ),
     } as Message;
   }
@@ -4015,11 +4020,39 @@ export class Workshop extends DurableObject<Env> {
   ): object | undefined {
     const match = DM_ID.exec(i.data?.custom_id ?? "");
     const action = match?.[3] ?? "";
-    if (!["reserve", "reserve-submit", "reserve-confirm"].includes(action))
+    if (
+      !["reserve", "reserve-submit", "reserve-confirm", "cancel"].includes(
+        action,
+      )
+    )
       return undefined;
     const core = { storage: this.ctx.storage };
     if (teamBroken(core) || teamState(core) === "off") return undefined;
     const sql = this.ctx.storage.sql;
+    if (action === "cancel") {
+      const config = this.config(match?.[2] ?? "");
+      if (!config || config.guildId !== guildId)
+        throw new InputError("This session is no longer available.");
+      return runMutation(
+        this.ctx.storage,
+        "mutations",
+        `tm-int:${i.id}`,
+        () => {
+          this.cancel(config, actor.id);
+          return {
+            type: 7,
+            data: {
+              flags: (i.message?.flags ?? 0) | COMPONENTS_V2,
+              components: cancelledInDm(
+                i.message?.components ?? [],
+                sql,
+                config.id,
+              ),
+            },
+          };
+        },
+      );
+    }
     // A redelivered submit replays its first answer, even once the offer it closed is over.
     const replay = sql
       .exec<{ result: string }>(
@@ -4133,7 +4166,7 @@ export class Workshop extends DurableObject<Env> {
           type: 7,
           data: confirming
             ? message
-            : this.inOffer(i, sessionId, actor.id, message),
+            : this.inOffer(i, sessionId, actor.id, message, true),
         };
       };
       if (pending) {
