@@ -49,6 +49,13 @@ try {
     const page = await context.newPage();
     await fixtureMedia(page);
     const writes = [];
+    const writeWaiters = [];
+    // Resolves with the write the trigger causes, once the route handler has recorded it.
+    const written = async (trigger) => {
+      const landed = new Promise((resolve) => writeWaiters.push(resolve));
+      await trigger();
+      return landed;
+    };
     page.on("pageerror", (error) => failures.push(error.message));
     await page.route(`${origin}/api/servers`, (route) =>
       route.fulfill({
@@ -71,6 +78,7 @@ try {
     await page.route(`${origin}/api/action**`, async (route) => {
       const payload = route.request().postDataJSON();
       writes.push(payload);
+      for (const resolve of writeWaiters.splice(0)) resolve(payload);
       if (payload.action === "equipment-pool")
         equipment =
           payload.sourceGuildId === "own"
@@ -186,15 +194,15 @@ try {
     });
     assert.equal(await availability.locator("input:checked").count(), 4);
     await screenshot("availability");
-    await availability
-      .getByRole("button", { name: "Save", exact: true })
-      .click();
+    const inventorySaved = await written(() =>
+      availability.getByRole("button", { name: "Save", exact: true }).click(),
+    );
     await page
       .getByRole("status")
       .filter({ hasText: "Availability saved." })
       .waitFor();
-    assert.equal(writes.at(-1).action, "inventory");
-    assert.equal(writes.at(-1).ids.length, 4);
+    assert.equal(inventorySaved.action, "inventory");
+    assert.equal(inventorySaved.ids.length, 4);
 
     await navigation("Sessions");
     await page.locator(".session summary").first().waitFor();
@@ -248,17 +256,17 @@ try {
       .getByRole("button", { name: "Complete", exact: true })
       .click();
     const hollowChange = page.getByRole("dialog", { name: "Hollow changed" });
-    await hollowChange
-      .getByRole("button", { name: "Confirm 10 passes" })
-      .click();
+    const sharpened = await written(() =>
+      hollowChange.getByRole("button", { name: "Confirm 10 passes" }).click(),
+    );
     await page
       .getByRole("status")
       .filter({ hasText: "Sharpening saved." })
       .waitFor();
-    assert.equal(writes.at(-1).actualHollow, "radius-5_8");
-    assert.equal(writes.at(-1).pairs, 1);
-    assert.equal(writes.at(-1).cyclesPerBlade, 10);
-    assert.equal(writes.at(-1).hollowChangeConfirmed, true);
+    assert.equal(sharpened.actualHollow, "radius-5_8");
+    assert.equal(sharpened.pairs, 1);
+    assert.equal(sharpened.cyclesPerBlade, 10);
+    assert.equal(sharpened.hollowChangeConfirmed, true);
 
     await page.getByRole("button", { name: "Schedule", exact: true }).click();
     const form = page.getByRole("dialog", {
@@ -284,16 +292,18 @@ try {
       dialog.scrollTop = 0;
     });
     await screenshot("schedule");
-    await form.getByRole("button", { name: "Schedule", exact: true }).click();
+    const scheduled = await written(() =>
+      form.getByRole("button", { name: "Schedule", exact: true }).click(),
+    );
     await page
       .getByRole("status")
       .filter({ hasText: "Sessions scheduled." })
       .waitFor();
-    assert.equal(writes.at(-1).sessions.length, 1);
-    assert.equal(writes.at(-1).daysBefore, 3);
-    assert.equal(writes.at(-1).sessions[0].publicAt, "2030-02-01 09:00");
-    assert.deepEqual(writes.at(-1).repeat.end, { kind: "count", count: 3 });
-    assert.deepEqual(writes.at(-1).repeat.weekdays, [7]);
+    assert.equal(scheduled.sessions.length, 1);
+    assert.equal(scheduled.daysBefore, 3);
+    assert.equal(scheduled.sessions[0].publicAt, "2030-02-01 09:00");
+    assert.deepEqual(scheduled.repeat.end, { kind: "count", count: 3 });
+    assert.deepEqual(scheduled.repeat.weekdays, [7]);
 
     await navigation("Requests");
     await page
@@ -312,25 +322,29 @@ try {
       input.scrollIntoView({ block: "center" }),
     );
     await screenshot("booking-time-zone");
-    await page.getByRole("button", { name: "Save settings" }).click();
+    const settingsSaved = await written(() =>
+      page.getByRole("button", { name: "Save settings" }).click(),
+    );
     await page
       .getByRole("status")
       .filter({ hasText: "Settings saved." })
       .waitFor();
     await assertToastClear(page, `${name} settings toast`);
     await screenshot("settings-toast");
-    assert.equal(writes.at(-1).settings.slotMinutes, 6);
-    assert.equal(writes.at(-1).settings.timeZone, "America/Toronto");
+    assert.equal(settingsSaved.settings.slotMinutes, 6);
+    assert.equal(settingsSaved.settings.timeZone, "America/Toronto");
     await page
       .locator('[name="sourceGuildId"]')
       .selectOption("100000000000000002");
-    await page.getByRole("button", { name: "Save pool" }).click();
+    const poolSaved = await written(() =>
+      page.getByRole("button", { name: "Save pool" }).click(),
+    );
     await page
       .getByRole("status")
       .filter({ hasText: "Equipment pool saved." })
       .waitFor();
-    assert.equal(writes.at(-1).action, "equipment-pool");
-    assert.equal(writes.at(-1).sourceGuildId, "100000000000000002");
+    assert.equal(poolSaved.action, "equipment-pool");
+    assert.equal(poolSaved.sourceGuildId, "100000000000000002");
 
     await page.locator('[name="sourceGuildId"]').selectOption("own");
     const beforeLeave = writes.length;
@@ -343,11 +357,13 @@ try {
     await leave.getByRole("button", { name: "Cancel" }).click();
     assert.equal(writes.length, beforeLeave);
     await page.getByRole("button", { name: "Save pool" }).click();
-    await leave.getByRole("button", { name: "Leave permanently" }).click();
+    const left = await written(() =>
+      leave.getByRole("button", { name: "Leave permanently" }).click(),
+    );
     await page
       .getByText("Sharing permanently disabled.", { exact: true })
       .waitFor();
-    assert.equal(writes.at(-1).confirmLeavePool, equipment.id);
+    assert.equal(left.confirmLeavePool, equipment.id);
     await page.goto(`${origin}/emojis`, { waitUntil: "networkidle" });
     await page.locator("#emoji-grid li").first().waitFor();
     assert.ok((await page.locator("#emoji-grid li").count()) >= 41);

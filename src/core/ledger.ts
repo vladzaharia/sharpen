@@ -1,11 +1,12 @@
 /**
  * Runs `fn` once per key in one transaction: a replay of the key returns the
  * stored result and writes nothing. A throw rolls back, so a refused request
- * can be sent again.
+ * can be sent again. `gameday_ops` rows carry their age so the team tick can
+ * prune them; `mutations` keeps its positional two-column insert.
  */
 export function runMutation<T>(
   storage: Pick<DurableObjectStorage, "sql" | "transactionSync">,
-  table: "mutations",
+  table: "mutations" | "gameday_ops",
   key: string,
   fn: () => T,
 ): T {
@@ -15,11 +16,19 @@ export function runMutation<T>(
       .toArray()[0];
     if (seen) return JSON.parse(seen.result) as T;
     const value = fn();
-    storage.sql.exec(
-      `INSERT INTO ${table} VALUES (?, ?)`,
-      key,
-      JSON.stringify(value),
-    );
+    if (table === "gameday_ops")
+      storage.sql.exec(
+        "INSERT INTO gameday_ops (id, result, created_at) VALUES (?, ?, ?)",
+        key,
+        JSON.stringify(value),
+        Date.now(),
+      );
+    else
+      storage.sql.exec(
+        `INSERT INTO ${table} VALUES (?, ?)`,
+        key,
+        JSON.stringify(value),
+      );
     return value;
   });
 }

@@ -96,7 +96,7 @@ type ActionEmoji = EmojiName | ((rest: string[]) => EmojiName | undefined);
 const anyOf = (emoji: EmojiName, actions: string[]) =>
   actions.map((action) => [action, emoji] as const);
 // Team components are `tm:<scope>:<subject>:<action>[:<arg>]`, and in a DM `tm:dm:<guildId>:<subject>:<action>`.
-// `apply` shows its destination slot: a position, `line-<n>` or `pair-<n>`.
+// `apply` shows its destination slot: a position, `goalie`, `line-<n>` or `pair-<n>`.
 const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   ...anyOf("answer_in", ["in", "still-in", "stay", "sub-accept"]),
   ...anyOf("answer_maybe", ["maybe"]),
@@ -105,6 +105,7 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
     "sub-decline",
     "drop",
     "drop-confirm",
+    "drop-maybe",
     "games",
     "out-other",
   ]),
@@ -126,6 +127,7 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
       rest[0] === "out" ? "lineup_published" : "lineup_draft",
   ],
   ...anyOf("roster_spare", ["add-spare"]),
+  ...anyOf("roster_scratch", ["scratch"]),
   ...anyOf("roster_sub", [
     "find-sub",
     "find-goalie",
@@ -153,12 +155,13 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   [
     "apply",
     (slot: string[]) => {
-      const [, kind, number] = /^(line|pair)-(\d)$/.exec(slot[0] ?? "") ?? [];
+      // An alert's Move In carries a check after a dot: `pair-1.<check>`.
+      const arg = (slot[0] ?? "").split(".")[0] ?? "";
+      const [, kind, number] = /^(line|pair)-(\d)$/.exec(arg) ?? [];
       if (kind)
         return (kind === "line" ? lineEmoji : pairEmoji)(Number(number));
-      return /^(?:[cwdgs]|any)$/.test(slot[0] ?? "")
-        ? positionEmoji(slot[0] as string)
-        : undefined;
+      if (arg === "goalie") return "goalie_start";
+      return /^(?:[cwdgs]|any)$/.test(arg) ? positionEmoji(arg) : undefined;
     },
   ],
 ]);

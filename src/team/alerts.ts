@@ -10,7 +10,7 @@ import type { Core, Post, PostKind } from "../core/module";
 import { DiscordError, discordRequest } from "../discord";
 import { escapeMarkdown, richMessage, webUrl } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
-import { textEmoji } from "../emojis";
+import { type EmojiName, lineEmoji, pairEmoji, textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { AllowedMentions, Message, MessageRows } from "../protocol";
 import { DEFAULT_TIMEZONE } from "../zones";
@@ -18,6 +18,7 @@ import {
   type CardGame,
   calledOffStatus,
   GAME_SQL,
+  markPerson,
   people,
   rankRoles,
   teamMemberIds,
@@ -27,9 +28,25 @@ import type { TeamHandler } from "./discord";
 import { refusalRows } from "./dm";
 import { standing } from "./game-discord";
 import { CALLED_OFF, retryGamePost } from "./games";
-import { header, MANAGE_HANDLERS } from "./manage-discord";
-import { cardPostId, quietTimes } from "./posts";
+import { header, MANAGE_HANDLERS, publishFillLineup } from "./manage-discord";
+import { cardPostId, gameSeasonStarted, quietTimes } from "./posts";
 import { effectiveRank } from "./ranks";
+import {
+  changedBy,
+  fillCandidates,
+  fillFor,
+  type LateChange,
+  lateChanges,
+  moveSlot,
+  type Roster,
+  readRoster,
+  SCRATCH,
+  SPARE,
+  slotKind,
+  slotLine,
+  slotPosition,
+  slotWords,
+} from "./roster";
 import { gameSettings } from "./settings";
 import { quietAdjust } from "./timing";
 
@@ -92,7 +109,18 @@ const GAME_KINDS: AlertKind[] = [
   "below-start",
 ];
 
-type Detail = { title: string; lines: string[]; key?: string };
+/** The player a late alert's Move In names, for the place and the lineup revision it was rendered for. */
+type Suggest = { slot: string; personId: string; revision: number };
+type Detail = {
+  title: string;
+  lines: string[];
+  key?: string;
+  /** A late alert's place: the slot left open, or the not-placed slot a late player waits in. */
+  slot?: string;
+  suggest?: Suggest;
+  /** How a filled late out reads once done. */
+  done?: { title: string; lines: string[] };
+};
 type AlertRow = {
   id: string;
   team_id: string;
@@ -140,6 +168,8 @@ export type RaiseInput = {
   lines: string[];
   mention: boolean;
   now: number;
+  slot?: string;
+  suggest?: Suggest;
 };
 
 /**
@@ -156,6 +186,8 @@ export function raiseAlert(
     title: input.title,
     lines: input.lines,
     ...(input.key === undefined ? {} : { key: input.key }),
+    ...(input.slot === undefined ? {} : { slot: input.slot }),
+    ...(input.suggest === undefined ? {} : { suggest: input.suggest }),
   };
   const same = sql
     .exec<AlertRow>(
@@ -232,10 +264,17 @@ export function claimAlert(
 }
 
 /** Ends an alert whose cause is gone; the message stays, edited to say so. Resolving twice changes nothing. */
-export function resolveAlert(core: Core, alertId: string, now: number) {
+export function resolveAlert(
+  core: Core,
+  alertId: string,
+  now: number,
+  done?: Detail["done"],
+) {
+  const alert = done ? findAlert(core, alertId) : undefined;
   const written = core.storage.sql.exec(
-    "UPDATE ca_alerts SET resolved_at = ? WHERE id = ? AND resolved_at IS NULL",
+    "UPDATE ca_alerts SET resolved_at = ?, detail = COALESCE(?, detail) WHERE id = ? AND resolved_at IS NULL",
     now,
+    alert ? JSON.stringify({ ...detailOf(alert), done }) : null,
     alertId,
   ).rowsWritten;
   if (written > 0) {
@@ -296,25 +335,242 @@ const gameOf = (core: Core, gameId: string | null) =>
         .toArray()[0]
     : undefined;
 
-/** Alerts that warn of a shortfall; their title is the warning. Moved and Cancelled carry their own status emoji, Postponed and the rest have none. */
-const WARNING_KINDS: AlertKind[] = ["goalie-out", "below-min", "cant-post"];
+/** The emoji a kind's title carries (only through `alertTitle`). Moved and Cancelled carry their own status emoji, Postponed and the rest have none. */
+const TITLE_EMOJI: Partial<Record<AlertKind, EmojiName>> = {
+  "goalie-out": "warning",
+  "below-min": "warning",
+  "cant-post": "warning",
+  "late-out": "warning",
+  "late-in": "answer_in",
+};
 
-/** The title as shown: a warning kind gets the warning emoji unless it is resolved or already carries one. */
+/** The title as shown: a kind with an emoji gets it unless the alert is resolved or the title already carries one; a filled late out shows the published lineup. */
 export const alertTitle = (
   kind: AlertKind,
   title: string,
   resolved: boolean,
-) =>
-  resolved || title.startsWith("<") || !WARNING_KINDS.includes(kind)
+  filled = false,
+) => {
+  if (filled) return `${textEmoji("lineup_published")} ${title}`;
+  const emoji = TITLE_EMOJI[kind];
+  return resolved || title.startsWith("<") || !emoji
     ? title
-    : `${textEmoji("warning")} ${title}`;
+    : `${textEmoji(emoji)} ${title}`;
+};
+
+/** The opponent as the late alerts' titles show it, cut so the longest title ("Late out filled") fits a phone row. */
+const vsShort = (game: CardGame) =>
+  game.opponent
+    ? `vs ${escapeMarkdown(game.opponent.length > 17 ? `${game.opponent.slice(0, 16)}…` : game.opponent)}`
+    : versus(game);
+
+const LATE_KINDS: AlertKind[] = ["late-out", "late-in"];
+
+/** `line-1`, `pair-2`, `goalie` or `g`: the slot as the action map reads it, so the button carries the slot's emoji. */
+const slotArg = (slot: string) =>
+  slotKind(slot) === "line" || slotKind(slot) === "pair"
+    ? `${slotKind(slot)}-${slotLine(slot)}`
+    : slotLine(slot) === 1
+      ? "goalie"
+      : "g";
+
+/** The emoji of a place, as the lineup's headings show it. */
+const slotEmoji = (slot: string): EmojiName =>
+  slotKind(slot) === "line"
+    ? lineEmoji(slotLine(slot))
+    : slotKind(slot) === "pair"
+      ? pairEmoji(slotLine(slot))
+      : slotLine(slot) === 1
+        ? "goalie_start"
+        : "pos_g";
+const place = (slot: string) =>
+  `${textEmoji(slotEmoji(slot))} ${slotWords(slot)}`;
+
+/** The check a Move In button carries: the player, the place and the revision it was offered at. */
+const suggestToken = (s: Suggest) =>
+  fnv(`${s.slot}:${s.personId}:${s.revision}`);
+
+/** A row as Discord shows it: an emoji one wide, a time eight. */
+const visible = (row: string) =>
+  row
+    .replace(/<a?:\w+:\d+>/g, "E")
+    .replace(/<t:\d+:\w>/g, "00:00 PM")
+    .replace(/\\(.)/g, "$1").length;
+const ROW = 40;
+
+/** A row with the place's partners after it, or on rows of their own when it would run long. */
+function withPartners(head: string, partners: string[], join: string) {
+  if (!partners.length) return [head];
+  const one = `${head}${join}${partners.join(" · ")}`;
+  if (visible(one) < ROW) return [one];
+  return [head, ...partners.map((p, n) => `${n ? "and" : "with"} ${p}`)];
+}
+
+/** The others on the same line or pair as a place. */
+const partnersOf = (roster: Roster, slot: string) =>
+  slotKind(slot) === "goal"
+    ? []
+    : roster.slots.flatMap((s) =>
+        s.personId &&
+        s.slot !== slot &&
+        slotKind(s.slot) === slotKind(slot) &&
+        slotLine(s.slot) === slotLine(slot)
+          ? [s.personId]
+          : [],
+      );
+
+/** What Move In would do, in words: "Spare 9 Player 9", "Moves to Line 1 Wing with …", or "Not placed …". */
+function fillRows(
+  roster: Roster,
+  mark: (personId: string) => string,
+  s: Suggest,
+) {
+  const from = roster.slots.find((x) => x.personId === s.personId);
+  const state =
+    from && slotKind(from.slot) === "spare"
+      ? `${textEmoji("roster_spare")} Spare`
+      : `${textEmoji("lineup_draft")} Not placed`;
+  const partners = partnersOf(roster, s.slot).map(mark);
+  return [
+    `${state} ${mark(s.personId)}`,
+    ...withPartners(`Moves to ${place(s.slot)}`, partners, " with "),
+  ];
+}
+
+/** A late out once its place holds a player: the place with who is there now, and who moved them in. */
+function filledDone(
+  core: Core,
+  alert: AlertRow,
+  roster: Roster,
+  slot: string,
+  by: string | null,
+  now: number,
+): Detail["done"] | undefined {
+  const game = gameOf(core, alert.game_id);
+  const filler = roster.slots.find((s) => s.slot === slot)?.personId;
+  if (!game || !filler) return undefined;
+  const mark = markPerson(core, alert.team_id);
+  const names = people(core.storage.sql);
+  const first = (id: string) =>
+    escapeMarkdown((names.get(id)?.name ?? "Player").split(" ")[0] ?? "");
+  const mover = by ? names.get(by) : undefined;
+  const ca = by
+    ? currentCa(core, alert.team_id).find((c) => c.personId === by)
+    : undefined;
+  return {
+    title: `Late out filled · ${vsShort(game)}`,
+    lines: [
+      ...withPartners(
+        `${place(slot)} · ${mark(filler)}`,
+        partnersOf(roster, slot).map(mark),
+        " · ",
+      ),
+      ...(mover
+        ? [
+            `${ca ? `${rankEmoji(ca.rank)} ` : ""}${escapeMarkdown(mover.name)} moved ${first(filler)} in · <t:${now}:t>`,
+          ]
+        : []),
+    ],
+  };
+}
+
+/** Which answer a late change follows, so the same player leaving or coming back again is a new alert: the first log row of their current answer. */
+function lateOccurrence(
+  sql: SqlStorage,
+  gameId: string,
+  late: LateChange,
+): { key: string; at: number | undefined } {
+  let start: { id: number; at: number } | undefined;
+  for (const row of sql
+    .exec<{ id: number; status: string; at: number }>(
+      "SELECT id, status, at FROM availability_log WHERE game_id = ? AND person_id = ? ORDER BY id",
+      gameId,
+      late.personId,
+    )
+    .toArray())
+    if ((row.status === "in") === (late.kind === "late-in")) start ??= row;
+    else start = undefined;
+  if (start) return { key: `${late.personId}:${start.id}`, at: start.at };
+  const at = sql
+    .exec<{ set_at: number }>(
+      "SELECT set_at FROM availability WHERE game_id = ? AND person_id = ?",
+      gameId,
+      late.personId,
+    )
+    .toArray()[0]?.set_at;
+  return { key: `${late.personId}:a${at ?? 0}`, at };
+}
+
+/** The late change an alert is about, as the lineup stands now; undefined once it was dealt with. */
+function lateOf(core: Core, alert: AlertRow): LateChange | undefined {
+  if (!alert.game_id) return undefined;
+  const sql = core.storage.sql;
+  const roster = readRoster(sql, alert.game_id);
+  const gameId = alert.game_id;
+  return roster
+    ? lateChanges(roster).find(
+        (c) =>
+          c.kind === alert.kind &&
+          lateOccurrence(sql, gameId, c).key === detailOf(alert).key,
+      )
+    : undefined;
+}
+
+/** Late out: Move <name> In for the player it names, Manage Game. Late in: Move <name> In back to the place they left, Add as Spare, Keep Off. In a direct message only the link works. */
+function lateButtons(
+  core: Core,
+  alert: AlertRow,
+  gameId: string,
+  ref: string,
+  dm: boolean,
+): MessageRows[number]["components"] {
+  const button = (label: string, action: string) =>
+    ({
+      type: 2,
+      style: 2,
+      label,
+      custom_id: `tm:alert:${ref}:${action}`,
+    }) as const;
+  if (dm)
+    return [
+      {
+        type: 2,
+        style: 5,
+        label: "Open Game",
+        url: webUrl(`/games/${gameId}`),
+      },
+    ];
+  const s = detailOf(alert).suggest;
+  const first = s
+    ? (people(core.storage.sql).get(s.personId)?.name ?? "Player").split(" ")[0]
+    : "";
+  const move = s
+    ? [
+        {
+          ...button(
+            `Move ${first} In`.slice(0, 80),
+            `apply:${slotArg(s.slot)}.${suggestToken(s)}`,
+          ),
+          style: 1 as const,
+        },
+      ]
+    : [];
+  if (alert.kind === "late-in")
+    return [
+      ...move,
+      button("Add as Spare", "add-spare"),
+      button("Keep Off", "keep-off"),
+    ];
+  return [...move, button("Manage Game", "manage")];
+}
 
 /** The alert as a message: in the Captains thread (`dm` false), or in a direct message, where only links work. */
 function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
   const detail = detailOf(alert);
   const game = gameOf(core, alert.game_id);
   const resolved = alert.resolved_at !== null;
-  const lines = [...detail.lines];
+  const done = resolved ? detail.done : undefined;
+  const lines = [...(done?.lines ?? detail.lines)];
   const claimant = alert.claimed_by
     ? (people(core.storage.sql).get(alert.claimed_by)?.name ?? "A Captain")
     : null;
@@ -326,11 +582,13 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
       `${ca ? `${rankEmoji(ca.rank)} ` : ""}${escapeMarkdown(claimant ?? "A Captain")} is on it · <t:${alert.claimed_at}:t>`,
     );
   }
-  if (resolved)
+  if (resolved && !done)
     lines.push(
       `${claimant ? `Resolved by ${escapeMarkdown(claimant)}` : "Resolved"} · <t:${alert.resolved_at}:R>`,
     );
-  const title = alertTitle(alert.kind, detail.title, resolved);
+  const title = done
+    ? alertTitle(alert.kind, done.title, true, true)
+    : alertTitle(alert.kind, detail.title, resolved);
   const ref = alertRef(alert.id);
   const buttons: MessageRows[number]["components"] =
     alert.kind === "cant-post" && game && !resolved
@@ -348,40 +606,44 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
             url: webUrl(`/games/${game.id}`),
           },
         ]
-      : game && GAME_KINDS.includes(alert.kind) && !dm
-        ? [
-            {
-              type: 2,
-              style: 2,
-              label: "Manage Game",
-              custom_id: `tm:alert:${ref}:manage`,
-            },
-          ]
-        : game && GAME_KINDS.includes(alert.kind) && dm
+      : game && !resolved && LATE_KINDS.includes(alert.kind)
+        ? lateButtons(core, alert, game.id, ref, dm)
+        : game && GAME_KINDS.includes(alert.kind) && !dm
           ? [
               {
                 type: 2,
                 style: 2,
-                label: "I'm On It",
+                label: "Manage Game",
                 custom_id: `tm:alert:${ref}:manage`,
               },
-              {
-                type: 2,
-                style: 5,
-                label: "Open Game",
-                url: webUrl(`/games/${game.id}`),
-              },
             ]
-          : [
-              {
-                type: 2,
-                style: 5,
-                label: game && dm ? "Open Game" : "Open Dashboard",
-                url: webUrl(
-                  game && dm ? `/games/${game.id}` : `/teams/${alert.team_id}`,
-                ),
-              },
-            ];
+          : game && GAME_KINDS.includes(alert.kind) && dm
+            ? [
+                {
+                  type: 2,
+                  style: 2,
+                  label: "I'm On It",
+                  custom_id: `tm:alert:${ref}:manage`,
+                },
+                {
+                  type: 2,
+                  style: 5,
+                  label: "Open Game",
+                  url: webUrl(`/games/${game.id}`),
+                },
+              ]
+            : [
+                {
+                  type: 2,
+                  style: 5,
+                  label: game && dm ? "Open Game" : "Open Dashboard",
+                  url: webUrl(
+                    game && dm
+                      ? `/games/${game.id}`
+                      : `/teams/${alert.team_id}`,
+                  ),
+                },
+              ];
   const message = richMessage(
     title,
     lines,
@@ -528,6 +790,7 @@ export function detectAlerts(core: Core, now: number) {
   const mark = (kind: AlertKind, game: CardGame) =>
     present.add(`${kind}|${game.team_id}|${game.id}`);
   const names = people(sql);
+  const lateNow = new Set<string>();
   for (const game of upcoming(core, now)) {
     const live = game.status === "scheduled" && game.starts_at > now;
     const published = game.card_message !== null;
@@ -606,6 +869,11 @@ export function detectAlerts(core: Core, now: number) {
         lines: [`Was <t:${game.starts_at}:f>`],
       });
     }
+    const roster =
+      live && published && gameSeasonStarted(sql, game.id)
+        ? readRoster(sql, game.id)
+        : null;
+    if (roster) lateAlerts(core, game, roster, base, lateNow, present);
     const failed = sql
       .exec<{ n: number }>(
         "SELECT COUNT(*) AS n FROM posts WHERE id = ? AND active = 0 AND (last_error LIKE 'Discord denied%' OR last_error LIKE 'Discord channel not found%')",
@@ -631,6 +899,32 @@ export function detectAlerts(core: Core, now: number) {
       });
     }
   }
+  // A late change nobody has to deal with any more clears from the state of its own place: a late out
+  // whose place now holds a player reads as filled; kept off, answered again or a game called off just clears.
+  for (const alert of sql
+    .exec<AlertRow>(
+      "SELECT * FROM ca_alerts WHERE resolved_at IS NULL AND kind IN ('late-out', 'late-in')",
+    )
+    .toArray()) {
+    const detail = detailOf(alert);
+    if (
+      !detail.key ||
+      lateNow.has(`${alert.kind}|${alert.game_id}|${detail.key}`)
+    )
+      continue;
+    const roster =
+      alert.kind === "late-out" && detail.slot && alert.game_id
+        ? readRoster(sql, alert.game_id)
+        : null;
+    resolveAlert(
+      core,
+      alert.id,
+      now,
+      roster && detail.slot
+        ? filledDone(core, alert, roster, detail.slot, roster.updatedBy, now)
+        : undefined,
+    );
+  }
   for (const alert of sql
     .exec<AlertRow>(
       `SELECT * FROM ca_alerts WHERE resolved_at IS NULL AND kind IN (${STATE_KINDS.map(() => "?").join(",")})`,
@@ -639,6 +933,111 @@ export function detectAlerts(core: Core, now: number) {
     .toArray())
     if (!present.has(`${alert.kind}|${alert.team_id}|${alert.game_id}`))
       resolveAlert(core, alert.id, now);
+}
+
+/**
+ * The late alerts of one published game (design 8.6). Each Move In names one player, and no player is
+ * offered on two alerts at once; an offer still good stays, so the message does not change under a Captain.
+ * A goal left open raises Goalie out instead, never both.
+ */
+function lateAlerts(
+  core: Core,
+  game: CardGame,
+  roster: Roster,
+  base: { teamId: string; gameId: string; now: number },
+  lateNow: Set<string>,
+  present: Set<string>,
+) {
+  const sql = core.storage.sql;
+  const mark = markPerson(core, game.team_id);
+  const vs = vsShort(game);
+  const goalieRaised = present.has(`goalie-out|${game.team_id}|${game.id}`);
+  const open = new Map(
+    sql
+      .exec<AlertRow>(
+        "SELECT * FROM ca_alerts WHERE game_id = ? AND resolved_at IS NULL AND kind IN ('late-out', 'late-in')",
+        game.id,
+      )
+      .toArray()
+      .map((row) => [`${row.kind}|${detailOf(row).key}`, detailOf(row)]),
+  );
+  const changes = lateChanges(roster)
+    .filter(
+      (late) =>
+        !(
+          late.kind === "late-out" &&
+          goalieRaised &&
+          slotPosition(late.slot) === "G"
+        ),
+    )
+    .map((late) => ({ late, ...lateOccurrence(sql, game.id, late) }));
+  const taken = new Set<string>();
+  const offers = new Map<string, Suggest>();
+  const offer = (key: string, slot: string, personId: string) => {
+    taken.add(personId);
+    offers.set(key, { slot, personId, revision: roster.revision });
+  };
+  for (const { late, key } of changes) {
+    const kept = open.get(`${late.kind}|${key}`)?.suggest;
+    if (
+      late.kind === "late-out" &&
+      kept?.slot === late.slot &&
+      !taken.has(kept.personId) &&
+      fillCandidates(sql, roster, late.slot).some(
+        (c) => c.personId === kept.personId,
+      )
+    )
+      offer(key, late.slot, kept.personId);
+  }
+  // A player who left and answered In again is offered the place they left, if it is still open.
+  for (const { late, key } of changes) {
+    const left = roster.slots.find(
+      (s) => !s.personId && s.position !== "X" && s.vacatedBy === late.personId,
+    );
+    if (late.kind === "late-in" && left && !taken.has(late.personId))
+      offer(key, left.slot, late.personId);
+  }
+  for (const { late, key } of changes) {
+    if (late.kind !== "late-out" || offers.has(key)) continue;
+    const fit = fillFor(sql, roster, late.slot, taken);
+    if (fit) offer(key, late.slot, fit.personId);
+  }
+  for (const { late, key, at } of changes) {
+    lateNow.add(`${late.kind}|${game.id}|${key}`);
+    const suggest = offers.get(key);
+    const fill = suggest ? fillRows(roster, mark, suggest) : [];
+    if (late.kind === "late-out")
+      raiseAlert(core, {
+        ...base,
+        kind: "late-out",
+        key,
+        slot: late.slot,
+        ...(suggest ? { suggest } : {}),
+        mention: true,
+        title: `Late out · ${vs}`,
+        lines: [
+          `${textEmoji("answer_out")} ${mark(late.personId)}`,
+          `Dropped out${at ? ` · <t:${at}:t>` : ""}`,
+          ...fill,
+        ],
+      });
+    else
+      raiseAlert(core, {
+        ...base,
+        kind: "late-in",
+        key,
+        slot: late.slot,
+        ...(suggest ? { suggest } : {}),
+        mention: false,
+        title: `Late in · ${vs}`,
+        lines: [
+          mark(late.personId),
+          `${textEmoji("lineup_published")} Lineup out <t:${roster.publishedAt}:t>`,
+          ...(at ? [`${textEmoji("answer_in")} Answered <t:${at}:t>`] : []),
+          ...fill,
+        ],
+      });
+  }
 }
 
 /** The last In goalie going Out: a goalie (first choice Goalie) who was In, is now Out, with none In. */
@@ -1463,5 +1862,115 @@ export const alertManage: TeamHandler = (context) => {
       );
     }
     return panel();
+  });
+};
+
+/**
+ * The buttons of a late change (`tm:alert:<ref>:apply:<slot>.<check>`, `add-spare`, `keep-off`): Move In moves the
+ * one player the button names into the one place it names and publishes only that; a press whose lineup moved on
+ * is refused and the alert shows a fresh offer. Add as Spare and Keep Off stage the late player. Only the team's
+ * Captain or Alternate; a redelivered press replays its first reply; the alert clears when the change is dealt with.
+ */
+export const alertLate: TeamHandler = (context) => {
+  const { core, i, actor, target } = context;
+  const sql = core.storage.sql;
+  return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
+    const alert = findByRef(core, target.subject);
+    if (!alert?.game_id)
+      return privateReply("Alert not found", refusalRows(context.dm));
+    const seat = standing(context, actor);
+    const rank = seat
+      ? effectiveRank(
+          sql,
+          rankRoles(core),
+          seat.personId,
+          alert.team_id,
+          actor.roles,
+        )
+      : null;
+    if (!seat || (rank !== "captain" && rank !== "alternate"))
+      return privateReply(CA_ONLY, refusalRows(context.dm));
+    const now = Math.floor(Date.now() / 1000);
+    const game = gameOf(core, alert.game_id);
+    const manage = [
+      {
+        type: 1 as const,
+        components: [
+          {
+            type: 2 as const,
+            style: 2 as const,
+            label: "Manage Game",
+            custom_id: `tm:game:${alert.game_id}:manage`,
+          },
+        ],
+      },
+    ];
+    if (game?.status !== "scheduled" || game.starts_at <= now)
+      return privateReply("The game has started", manage);
+    const late = lateOf(core, alert);
+    if (!late) {
+      detectAlerts(core, now);
+      resolveAlert(core, alert.id, now);
+      return privateReply("Already dealt with", manage);
+    }
+    const roster = readRoster(sql, alert.game_id);
+    if (!roster)
+      return privateReply("Alert not found", refusalRows(context.dm));
+    try {
+      let notice: string;
+      let done: Detail["done"];
+      if (target.action === "apply") {
+        const offer = detailOf(alert).suggest;
+        if (
+          !offer ||
+          (target.arg ?? "").split(".")[1] !== suggestToken(offer) ||
+          offer.revision !== roster.revision
+        ) {
+          // The lineup moved on since this button was drawn: the alert is drawn again with a fresh offer.
+          detectAlerts(core, now);
+          return privateReply(changedBy(sql, roster), manage);
+        }
+        const told = publishFillLineup(
+          core,
+          game.id,
+          seat.personId,
+          roster.revision,
+          offer.slot,
+          offer.personId,
+          now,
+        );
+        const after = readRoster(sql, game.id);
+        done =
+          late.kind === "late-out" && after
+            ? filledDone(core, alert, after, offer.slot, seat.personId, now)
+            : undefined;
+        notice = `${textEmoji("lineup_published")} Lineup updated${told ? ` · ${told} ${told === 1 ? "player" : "players"} told` : ""}`;
+      } else {
+        if (late.kind !== "late-in") throw new InputError("Already dealt with");
+        const keep = target.action === "keep-off";
+        moveSlot(
+          sql,
+          game.id,
+          seat.personId,
+          late.slot,
+          keep ? SCRATCH : SPARE,
+          roster.revision,
+          now,
+        );
+        // Keep Off has no emoji: none depicts it.
+        notice = keep
+          ? "Kept off"
+          : `${textEmoji("roster_spare")} Added as a spare`;
+      }
+      claimAlert(core, alert.id, seat.personId, now);
+      resolveAlert(core, alert.id, now, done);
+      // The other late alerts follow the lineup as it is now.
+      detectAlerts(core, now);
+      return privateMessage(richMessage(notice, [], manage, [], GREY));
+    } catch (error) {
+      if (error instanceof InputError)
+        return privateReply(error.message, manage);
+      throw error;
+    }
   });
 };

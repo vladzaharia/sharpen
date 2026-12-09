@@ -14,6 +14,7 @@ import orangeLogo from "./fixtures/khl/logos/team-20890-40orange12.png?inline";
 import shakeLogo from "./fixtures/khl/logos/team-24000-shake-n-bake.jpeg.png?inline";
 import csvSample from "./fixtures/khl/schedule_export.sample.csv?raw";
 import rosterSample from "./fixtures/khl/team_roster.sample.html?raw";
+import rosterTheadSample from "./fixtures/khl/team_roster.thead.html?raw";
 import tickerSample from "./fixtures/khl/ticker_api.sample.json?raw";
 
 const binary = (dataUrl: string) =>
@@ -273,6 +274,24 @@ describe("roster", () => {
         (r) => r.leagueTeamRef === "20890" && r.seasonRef === "2143",
       ),
     ).toBe(true);
+  });
+
+  it("reads each player once from a page with a thead and a second block of headshot links", () => {
+    const batch = parseRoster(rosterTheadSample, { seasonRef: "3101" });
+    expect(batch.warnings).toEqual([]);
+    expect(batch.coverage).toEqual({
+      season: "3101",
+      team: "30901",
+      complete: true,
+    });
+    expect(
+      batch.roster?.map((r) => [r.number, r.playerRef, r.name, r.position]),
+    ).toEqual([
+      ["0", "920001", "Avery Quill", "Goalie"],
+      ["0", "920002", "Blair Ostrow", "Skater"],
+      ["0", "920003", "Corin Vale", "Skater"],
+      ["0", "920004", "Dale Marsh", "Goalie"],
+    ]);
   });
 
   it("decodes entities and flags rows it cannot key", () => {
@@ -553,6 +572,9 @@ describe("parseUrl", () => {
     expect(p("https://www.krakenhockeyleague.com/team/20890/roster")).toEqual({
       leagueTeamRef: "20890",
     });
+    expect(
+      p("https://krakenhockeyleague.com/team/20890/roster/?season=2143"),
+    ).toEqual({ leagueTeamRef: "20890", seasonRef: "2143" });
     expect(p("https://krakenhockeyleague.com/game/56740/summary")).toEqual({
       gameRef: "56740",
     });

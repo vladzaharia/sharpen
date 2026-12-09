@@ -138,7 +138,7 @@ export const PROVIDERS: Record<string, Provider> = {
       schedule: "/hlm/schedule_export.asp?season=1&team=1",
       ticker: "/hlm/ticker_api.php",
       logo: "/hockey/images/teamlogos100/logo.png",
-      roster: "/team/1/roster?season=1",
+      roster: "/team/1/roster/?season=1",
       preview: "/game/1/preview",
       summary: "/game/1/summary",
       scoresheet: "/scoresheet-complete/1",

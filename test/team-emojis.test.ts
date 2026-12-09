@@ -206,6 +206,11 @@ describe("team action emoji", () => {
     expect(actionEmoji("tm:game:g1:apply:line-2")).toBe("line_2");
     expect(actionEmoji("tm:game:g1:apply:pair-3")).toBe("pair_3");
     expect(actionEmoji("tm:game:g1:apply:bench")).toBeUndefined();
+    expect(actionEmoji("tm:alert:a1:apply:goalie.1a2b3c4d")).toBe(
+      "goalie_start",
+    );
+    expect(actionEmoji("tm:alert:a1:apply:pair-1.1a2b3c4d")).toBe("pair_1");
+    expect(actionEmoji("tm:alert:a1:apply:g.1a2b3c4d")).toBe("pos_g");
   });
   it("reads nothing from a label", () => {
     const rows = messageRows([

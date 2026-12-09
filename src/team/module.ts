@@ -6,7 +6,9 @@ import {
   alertWakes,
   dispatchAlerts,
 } from "./alerts";
+import { autoPublish, autoPublishWakes } from "./auto-publish";
 import { routeTeam, teamBroken, teamOwns, teamState } from "./discord";
+import { gamedayWake, pruneGamedayOps } from "./gameday";
 import { onGameChanged } from "./games";
 import { leagueAlert } from "./league/alerts";
 import { leagueJobResponse, leagueWake, runLeagueJobs } from "./league/jobs";
@@ -48,6 +50,8 @@ export const teamModule: Module = {
       () => leagueLogoWake(core),
       () => offerWakes(core.storage),
       () => alertWakes(core, Math.floor(Date.now() / 1000)),
+      () => autoPublishWakes(core, Math.floor(Date.now() / 1000)),
+      () => gamedayWake(core.storage.sql),
     ]) {
       try {
         times.push(...source());
@@ -75,6 +79,9 @@ export const teamModule: Module = {
     await runModuleStep(core.storage, "team", "tick:plan", async () => {
       planGamePosts(core, Math.floor(Date.now() / 1000));
     });
+    await runModuleStep(core.storage, "team", "tick:lineups", async () => {
+      autoPublish(core, Math.floor(Date.now() / 1000));
+    });
     await runModuleStep(core.storage, "team", "tick:notices", async () => {
       planNotices(core, Math.floor(Date.now() / 1000));
       prunePicks(core, Math.floor(Date.now() / 1000));
@@ -100,6 +107,9 @@ export const teamModule: Module = {
         await editEphemeralOffers(core);
       })(),
     );
+    await runModuleStep(core.storage, "team", "tick:gameday", async () => {
+      pruneGamedayOps(core.storage.sql, Date.now());
+    });
   },
   noticeReady: (core, noticeId) =>
     noticeId.startsWith("ca:")

@@ -47,6 +47,7 @@ import {
   lineupChangedMessage,
   movedMessage,
   nudgeMessage,
+  spotLine,
   testDmMessage,
 } from "./dm-messages";
 import { gameSync } from "./league/discord";
@@ -63,7 +64,7 @@ import { answerWithOffer } from "./offer-store";
 import { personOf, readRanking } from "./positions";
 import { cardPostId } from "./posts";
 import { effectiveRank } from "./ranks";
-import { publishedSpot } from "./roster";
+import { publishedSpot, readRoster, slotKind } from "./roster";
 
 type Sql = SqlStorage;
 const find = (sql: Sql, gameId: string) =>
@@ -104,6 +105,14 @@ function confirmation(
   ].filter(Boolean);
   if (mine?.note) recorded.push(`Note: ${escapeMarkdown(mine.note)}`);
   if (recorded.length) lines.push(recorded.join(" · "));
+  const roster = status === "in" ? readRoster(sql, game.id) : null;
+  if (
+    roster?.state === "published" &&
+    roster.slots.some(
+      (s) => s.personId === personId && slotKind(s.slot) === "scratch",
+    )
+  )
+    lines.push(`${textEmoji("roster_full")} Lineup is full`);
   const unranked = status !== "out" && !readRanking(sql, personId);
   if (unranked) lines.push(`${textEmoji("pos_any")} No positions set`);
   const clash =
@@ -142,6 +151,47 @@ function confirmation(
       [{ type: 1, components: row }] as MessageRows,
       [],
       status === "out" ? 0x747f8d : undefined,
+    ),
+  );
+}
+
+/** Drop out? (design 8.7): leaving a published lineup asks first; Stay In keeps the answer and the spot. */
+function dropConfirm(
+  context: TeamContext,
+  game: CardGame,
+  spot: NonNullable<ReturnType<typeof publishedSpot>>,
+  status: Answer,
+) {
+  const id = (action: string, arg = "") =>
+    context.dm
+      ? `tm:dm:${guildOf(context)}:${context.target.subject}:${action}`
+      : `tm:game:${game.id}:${action}${arg}`;
+  return privateMessage(
+    richMessage(
+      "Drop out of the lineup?",
+      [
+        `${teamLogo(game)} ${gameName(game)} · <t:${game.starts_at}:R>`,
+        spotLine(spot),
+      ],
+      [
+        {
+          type: 1,
+          components: [
+            {
+              type: 2,
+              style: 4,
+              label: "Drop Out",
+              custom_id: id(
+                status === "maybe" && context.dm ? "drop-maybe" : "drop",
+                `:${status}`,
+              ),
+            },
+            { type: 2, style: 2, label: "Stay In", custom_id: id("in") },
+          ],
+        },
+      ],
+      [],
+      0x747f8d,
     ),
   );
 }
@@ -215,6 +265,8 @@ type Change = {
   late?: boolean;
   early?: boolean;
   note?: string;
+  /** The player already confirmed leaving a published lineup (Drop out?). */
+  confirmed?: boolean;
 };
 const guildOf = (context: TeamContext) =>
   context.i.data?.custom_id?.split(":")[2] ?? "";
@@ -259,7 +311,7 @@ function record(
     let result: ReturnType<typeof answerWithOffer> | undefined;
     try {
       // The offer is written in this transaction and shown below the answer.
-      const { requires, ...answer } = change;
+      const { requires, confirmed, ...answer } = change;
       if (
         requires &&
         answerOf(sql, game.id, seat.personId)?.status !== requires
@@ -282,6 +334,15 @@ function record(
               ]
             : dmRows(),
         );
+      const spot = publishedSpot(sql, game.id, seat.personId);
+      if (
+        !confirmed &&
+        change.status !== "in" &&
+        answerOf(sql, game.id, seat.personId)?.status === "in" &&
+        spot &&
+        slotKind(spot.slot) !== "scratch"
+      )
+        return dropConfirm(context, game, spot, change.status);
       result = answerWithOffer(core.storage, seat.who, now, {
         gameId,
         ...answer,
@@ -594,6 +655,17 @@ export const GAME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   out: answerHandler("out"),
   // The Out vs another game button of a clash: the same answer for that game.
   "out-other": answerHandler("out"),
+  // Drop Out of the Drop out? panel: the answer it was asked for rides in the id.
+  drop: (context) =>
+    record(
+      context,
+      gameOf(context),
+      {
+        status: context.target.arg === "maybe" ? "maybe" : "out",
+        confirmed: true,
+      },
+      onMyGames(context) ? myGamesView(context) : undefined,
+    ),
   note: openNote,
   "note-submit": submitNote,
   sync: gameSync,
@@ -622,6 +694,10 @@ export const DM_GAME_HANDLERS: Partial<Record<string, TeamHandler>> = {
       late: true,
       requires: "in",
     }),
+  drop: (context) =>
+    record(context, gameOf(context), { status: "out", confirmed: true }),
+  "drop-maybe": (context) =>
+    record(context, gameOf(context), { status: "maybe", confirmed: true }),
   note: openNote,
   "note-submit": submitNote,
   "my-games": openMyGames,
