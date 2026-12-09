@@ -45,13 +45,13 @@ export const POST_FAILED = "Discord kept failing. Repost to try again.";
 export const POST_NOT_SENT = "Couldn’t post. Repost to try again.";
 
 /** The team module's switch and health, in Discord and on Settings. */
-export const TEAMS_OFF = "Teams are off";
 export const TEAMS_UNAVAILABLE = "Teams are unavailable";
 /** Module names, one per module (`src/core/module-registry.ts`). */
 export const MODULE_NAMES = {
   team: "Team management",
   sharpening: "Sharpening",
 } as const;
+export const TEAMS_OFF = `${MODULE_NAMES.team} is off`;
 /** The Captains thread could not be made: a badge on the Teams page. */
 export const NO_THREAD = "No thread";
 export const POSITION_NAMES = {

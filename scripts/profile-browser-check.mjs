@@ -913,7 +913,9 @@ try {
               }
             : {
                 ...fixture,
-                modules: { team: { on: false, at: 0, by: fixture.actor.id } },
+                enabledModules: fixture.enabledModules.filter(
+                  (id) => id !== "team",
+                ),
               },
         });
       if (u.pathname === "/api/label")
@@ -990,7 +992,10 @@ try {
                 guildId,
               },
             })
-          : route.fulfill({ status: 400, json: { error: "Teams are off." } });
+          : route.fulfill({
+              status: 400,
+              json: { error: "Team management is off." },
+            });
       if (u.pathname === "/api/team/overview")
         return teamsOn
           ? route.fulfill({
@@ -1001,7 +1006,10 @@ try {
                 games: ledTeams.length > 0 || teamsManager,
               },
             })
-          : route.fulfill({ status: 400, json: { error: "Teams are off." } });
+          : route.fulfill({
+              status: 400,
+              json: { error: "Team management is off." },
+            });
       if (u.pathname === "/api/team/league")
         return route.fulfill({ json: leagueState });
       if (u.pathname === "/api/team/season")

@@ -973,7 +973,7 @@ describe("through the Workshop and the league feed", () => {
         kind: "schedule",
         text: "x",
       }),
-    ).toEqual({ error: "Teams are off." });
+    ).toEqual({ error: "Team management is off." });
   });
 });
 
@@ -1317,6 +1317,17 @@ describe("league alerts", () => {
       ctx.answer(retried, exportOf(SEASON_ROWS), NOW + DAY);
       expect(leagueAlert.phase(ctx.core, post)).toBe("recovered");
       expect(alerts(ctx)).toHaveLength(1);
+    });
+  });
+
+  it("creates no alert while Teams is off", async () => {
+    await inServer(async (ctx) => {
+      settle(ctx);
+      ctx.core.storage.kv.put("modules", {
+        team: { on: false, at: 0, by: "test" },
+      });
+      await failFive(ctx);
+      expect(alerts(ctx)).toEqual([]);
     });
   });
 

@@ -212,7 +212,7 @@ describe("Positions in Discord", () => {
     expect(card).not.toContain("Positions");
     expect(card).not.toContain("tm:me");
     expect(text(await workshop().handle(press("tm:me:-:ranks")))).toContain(
-      "Teams are off",
+      "Team management is off",
     );
   });
 

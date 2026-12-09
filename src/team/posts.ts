@@ -23,7 +23,7 @@ export const cardPostId = (gameId: string) => `game:${gameId}:card`;
 
 type Settings = {
   timeZone?: string;
-  team?: { state?: string; quietStart?: string; quietEnd?: string };
+  team?: { quietStart?: string; quietEnd?: string };
 };
 const settingsOf = (core: Core) => core.storage.kv.get<Settings>("settings");
 

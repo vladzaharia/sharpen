@@ -22,8 +22,8 @@ export function TeamsModule({ data }: { data: Dashboard }) {
   const [open, setOpen] = useState(false);
   const status = data.teamModule;
   const on = moduleOn(data, "team");
-  const locked =
-    !data.actor.manager || (status.broken && !on) || write.isPending;
+  const canSwitch = data.actor.canSwitchModules;
+  const locked = !canSwitch || (status.broken && !on) || write.isPending;
   const { counts } = status;
   const change = () =>
     write.mutate(
@@ -38,7 +38,7 @@ export function TeamsModule({ data }: { data: Dashboard }) {
   return (
     <>
       <div className="record-list panel-grid-row">
-        {status.broken && data.actor.manager && (
+        {status.broken && canSwitch && (
           <Notice tone="error">{TEAMS_UNAVAILABLE_NOTICE}</Notice>
         )}
         <div className="record">
@@ -46,7 +46,7 @@ export function TeamsModule({ data }: { data: Dashboard }) {
             <strong>{MODULE_NAMES.team}</strong>
           </div>
           <Button
-            variant={on ? "danger" : "primary"}
+            variant={on ? "secondary" : "primary"}
             disabled={locked}
             onClick={() => {
               write.reset();
@@ -71,21 +71,24 @@ export function TeamsModule({ data }: { data: Dashboard }) {
           {on ? (
             <p>Cards, reminders and alerts stop. Posted messages stay.</p>
           ) : (
-            counts.posts > 0 && (
-              <>
-                <p>
-                  {counted(counts.posts, "post")} in{" "}
-                  {counted(counts.channels, "channel")}
-                </p>
-                {counts.now > 0 && (
+            <>
+              <p>Cards, reminders and alerts start again.</p>
+              {counts.posts > 0 && (
+                <>
                   <p>
-                    {counts.now === 1
-                      ? "1 post goes out now"
-                      : `${counts.now} posts go out now`}
+                    {counted(counts.posts, "post")} in{" "}
+                    {counted(counts.channels, "channel")}
                   </p>
-                )}
-              </>
-            )
+                  {counts.now > 0 && (
+                    <p>
+                      {counts.now === 1
+                        ? "1 post goes out now"
+                        : `${counts.now} posts go out now`}
+                    </p>
+                  )}
+                </>
+              )}
+            </>
           )}
         </ConfirmDialog>
       )}

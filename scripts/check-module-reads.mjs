@@ -18,10 +18,30 @@ const ALLOWED = new Set([join("src", "core", "module-registry.ts")]);
 const RULES = [
   [/\bteam\??\.state\b/, "legacy team state"],
   [/\bteamModule\??\.state\b/, "legacy team state"],
+  [
+    /\{[^}]*\bstate\b[^}]*\}\s*=\s*[^;]*\bteam\b/,
+    "legacy team state (destructured)",
+  ],
+  [/=\s*\w*[sS]ettings\w*\??\.team\s*;?\s*$/, "an alias of settings.team"],
+  [/\bteam\??\.?\[\s*["'`]state["'`]\s*\]/, "legacy team state (bracket)"],
   [/\bteamState\s*\(/, "teamState()"],
   [/\bteamTransition\s*\(/, "teamTransition()"],
-  [/\.get\s*(<[^>]*>)?\(\s*(["'`]modules["'`]|MODULES_KEY)/, "kv modules"],
+  [/["']modules["']|\bMODULES_KEY\b/, "kv modules"],
+  [/\bmodules\s*\??\.\s*(team|sharpening)\b/, "a module's switch"],
+  [/\bmodules\s*\??\.?\s*\[/, "a module's switch (indexed)"],
 ];
+// Each form the guard must catch, and one use it must leave alone.
+const PLANTED = [
+  'if (settings.team.state === "on") send();',
+  'const { state } = settings.team; if (state === "off") stop();',
+  "const t = settings.team;",
+  'settings.team["state"]',
+  'const m = storage.kv.get("modules");',
+  'const K = "modules"; storage.kv.get(K);',
+  "const on = data.modules.team?.on;",
+  'const on = data.modules["team"].on;',
+];
+const CLEAN = 'if (moduleOn(source, "team")) send();';
 
 function files(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -51,13 +71,16 @@ function scan(root, dirs) {
 
 const planted = mkdtempSync(join(tmpdir(), "module-reads-"));
 try {
-  writeFileSync(
-    join(planted, "planted.ts"),
-    'if (settings.team.state === "on") send();\nconst m = storage.kv.get("modules");\n',
+  for (const [index, line] of [...PLANTED, CLEAN].entries())
+    writeFileSync(join(planted, `planted${index}.ts`), `${line}\n`);
+  const caught = new Set(scan(planted, ["."]).map((hit) => hit.split(":")[0]));
+  const missed = [...PLANTED, CLEAN].filter(
+    (_line, index) =>
+      caught.has(`planted${index}.ts`) !== index < PLANTED.length,
   );
-  if (scan(planted, ["."]).length !== 2) {
+  if (missed.length) {
     console.error(
-      "check-module-reads: the planted direct reads were not caught",
+      `check-module-reads: the guard is wrong about:\n${missed.join("\n")}`,
     );
     process.exit(1);
   }

@@ -53,6 +53,15 @@ export function computeAccess(actor: Actor, settings: Settings): Access {
   };
 }
 
+/**
+ * Who may turn a module on or off: server administrators, meaning the
+ * Administrator or Manage Server permission. Managers by role, Sharpeners,
+ * Captains and members may not. Every path (the web action, the Workshop
+ * handler, later Discord) and the Settings button use this one function.
+ */
+export const canSwitchModules = (access: Pick<Access, "administrator">) =>
+  access.administrator;
+
 type Sql = Pick<SqlStorage, "exec">;
 /** Role id to the name of the team it is linked to; empty until the team roles table exists. */
 export function linkedTeamRoles(sql: Sql): Map<string, string> {

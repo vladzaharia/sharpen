@@ -694,9 +694,9 @@ describe("through the Workshop", () => {
 
   it("is unreachable while Teams is off", async () => {
     await teamsOff();
-    expect(await copy()).toEqual({ error: "Teams are off." });
+    expect(await copy()).toEqual({ error: "Team management is off." });
     expect(await workshop().teamRules(admin, {})).toEqual({
-      error: "Teams are off.",
+      error: "Team management is off.",
     });
   });
 
@@ -779,7 +779,9 @@ describe("HTTP", () => {
       );
     const off = await get();
     expect(off.status).toBeGreaterThanOrEqual(400);
-    expect(JSON.stringify(await off.json())).toContain("Teams are off.");
+    expect(JSON.stringify(await off.json())).toContain(
+      "Team management is off.",
+    );
     await workshop().mutate(admin, guildId, {
       requestId: crypto.randomUUID(),
       action: "module-state",
@@ -816,7 +818,7 @@ describe("HTTP", () => {
       });
     expect(
       JSON.stringify(await (await post("rule-set-copy")).json()),
-    ).toContain("Teams are off.");
+    ).toContain("Team management is off.");
     await workshop().mutate(admin, guildId, {
       requestId: crypto.randomUUID(),
       action: "module-state",

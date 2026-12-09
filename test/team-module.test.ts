@@ -93,7 +93,7 @@ describe("team module switch", () => {
     expect(moduleOn(dashboard, "team")).toBe(true);
     expect(dashboard.teamModule).toMatchObject({ broken: false });
     expect(text(await workshop().handle(teamCommand()))).not.toContain(
-      "Teams are off",
+      "Team management is off",
     );
   });
 
@@ -110,7 +110,7 @@ describe("team module switch", () => {
       });
       expect(moduleOn(await workshop().dashboard(admin), "team")).toBe(true);
       expect(text(await workshop().handle(teamCommand()))).not.toContain(
-        "Teams are off",
+        "Team management is off",
       );
     },
   );
@@ -118,17 +118,16 @@ describe("team module switch", () => {
   it("turning off refuses /team and tm:, and turning on restores them", async () => {
     expect(await setTeams(false)).toBe("");
     expect(text(await workshop().handle(teamCommand()))).toContain(
-      "Teams are off",
+      "Team management is off",
     );
     expect(
       text(await workshop().handle(component("tm:game:g1:card"))),
-    ).toContain("Teams are off");
+    ).toContain("Team management is off");
     const off = await workshop().dashboard(admin);
     expect(moduleOn(off, "team")).toBe(false);
-    expect(off.modules.team).toMatchObject({ on: false, by: admin.id });
     expect(await setTeams(true)).toBe("");
     expect(text(await workshop().handle(teamCommand()))).not.toContain(
-      "Teams are off",
+      "Team management is off",
     );
   });
 
@@ -169,41 +168,114 @@ describe("team module switch", () => {
     );
   });
 
-  it("only a manager changes the switch", async () => {
+  it("only a server administrator changes the switch, on every path", async () => {
     const sharpener = "100000000000000032";
     const managerRole = "100000000000000033";
+    const captainRole = "100000000000000035";
     await workshop().mutate(admin, guildId, {
       requestId: crypto.randomUUID(),
       action: "settings",
-      settings: { operatorRoleId: sharpener, managerRoleIds: [managerRole] },
+      settings: {
+        operatorRoleId: sharpener,
+        managerRoleIds: [managerRole],
+        captainRoleId: captainRole,
+      },
     });
-    expect(
-      await setTeams(false, { ...admin, roles: [sharpener], permissions: "0" }),
-    ).toBe("Only a manager can change this.");
-    expect(moduleOn(await workshop().dashboard(admin), "team")).toBe(true);
+    const refusal = "Only a server administrator can change this.";
+    const as = (roles: string[], permissions = "0"): Actor => ({
+      ...admin,
+      roles,
+      permissions,
+    });
+    for (const who of [
+      as([sharpener]),
+      as([managerRole]),
+      as([sharpener, managerRole]),
+      as([captainRole]),
+      as([]),
+    ]) {
+      // Anyone who is not a Sharpener is stopped earlier, at the operator gate.
+      const refused = await setTeams(false, who);
+      expect(refused).toMatch(
+        who.roles.includes(sharpener) ? new RegExp(refusal) : /^Only /,
+      );
+      expect(moduleOn(await workshop().dashboard(admin), "team")).toBe(true);
+      if (who.roles.includes(sharpener))
+        expect((await workshop().dashboard(who)).actor.canSwitchModules).toBe(
+          false,
+        );
+    }
     expect(await audits()).toEqual([]);
-    expect(
-      await setTeams(false, {
-        ...admin,
-        roles: [sharpener, managerRole],
-        permissions: "0",
-      }),
-    ).toBe("");
+    // Administrator (8) and Manage Server (32) are the server's administrators.
+    expect((await workshop().dashboard(admin)).actor.canSwitchModules).toBe(
+      true,
+    );
+    expect(await setTeams(false, as([], "32"))).toBe("");
     expect(moduleOn(await workshop().dashboard(admin), "team")).toBe(false);
+    expect(await setTeams(true, as([], "8"))).toBe("");
+    expect(moduleOn(await workshop().dashboard(admin), "team")).toBe(true);
+  });
+
+  it("two administrators switching at once leave one consistent state and one audit row per change", async () => {
+    const results = await Promise.all([setTeams(false), setTeams(true)]);
+    expect(results).toEqual(["", ""]);
+    const on = moduleOn(await workshop().dashboard(admin), "team");
+    const rows = await audits();
+    expect(rows.length).toBeLessThanOrEqual(2);
+    expect(rows.at(-1)?.after ?? "on").toBe(on ? "on" : "off");
   });
 
   it("audits each change once; a duplicate delivery or a repeat is a no-op", async () => {
     const requestId = crypto.randomUUID();
     expect(await setTeams(false, admin, requestId)).toBe("");
-    const first = (await workshop().dashboard(admin)).modules.team;
+    const stored = () =>
+      runInDurableObject(workshop(), (_, state) =>
+        state.storage.kv.get("modules"),
+      );
+    const first = await stored();
+    expect(first).toMatchObject({ team: { on: false, by: admin.id } });
     expect(await setTeams(false, admin, requestId)).toBe("");
     expect(await setTeams(false)).toBe("");
-    expect((await workshop().dashboard(admin)).modules.team).toEqual(first);
+    expect(await stored()).toEqual(first);
     expect(await audits()).toEqual([
       { before: "on", after: "off", actor_id: admin.id },
     ]);
     expect(await setTeams(true)).toBe("");
     expect(await audits()).toHaveLength(2);
+  });
+
+  it("strips a stored legacy state where settings load, and the type refuses to read it", async () => {
+    await runInDurableObject(workshop(), (_, state) => {
+      const settings =
+        state.storage.kv.get<Record<string, unknown>>("settings");
+      state.storage.kv.put("settings", {
+        ...settings,
+        team: { state: "off" },
+      });
+    });
+    const { settings, ...rest } = await workshop().dashboard(admin);
+    expect(settings.team).not.toHaveProperty("state");
+    expect(JSON.stringify(rest)).not.toContain('"state":"off"');
+    // Every form of the old read fails to compile (checked by `npm run typecheck`).
+    // @ts-expect-error state is not part of TeamSettings
+    expect(settings.team.state).toBeUndefined();
+    const key = "state" as const;
+    // @ts-expect-error state is not part of TeamSettings
+    expect(settings.team[key]).toBeUndefined();
+    // @ts-expect-error state is not part of TeamSettings
+    const { state } = settings.team;
+    expect(state).toBeUndefined();
+  });
+
+  it("sends the client a plain list of enabled module ids", async () => {
+    expect((await workshop().dashboard(admin)).enabledModules).toEqual([
+      "team",
+      "sharpening",
+    ]);
+    expect(await setTeams(false)).toBe("");
+    const dashboard = await workshop().dashboard(admin);
+    expect(dashboard.enabledModules).toEqual(["sharpening"]);
+    expect(dashboard).not.toHaveProperty("modules");
   });
 
   it("a settings save keeps the switch", async () => {
@@ -375,34 +447,100 @@ describe("team link access", () => {
 });
 
 describe("No thread", () => {
-  it("shows why a team has no Captains thread, and Check again clears it for managers only", async () => {
+  const channel = "100000000000000071";
+  const thread = "100000000000000072";
+  const NEEDED = (1n << 10n) | (1n << 11n) | (1n << 36n) | (1n << 38n);
+  const sharpener = "100000000000000034";
+  const calls: { method: string; path: string }[] = [];
+  const discord = (permissions: bigint) => {
+    calls.length = 0;
+    outbound.mockImplementation(async (url, init) => {
+      const target = String(url).replace("https://discord.com/api/v10", "");
+      const method = init?.method ?? "GET";
+      calls.push({ method, path: target });
+      if (/^\/guilds\/\d+\/members\//.test(target))
+        return Response.json({ roles: [] });
+      if (target.endsWith("/roles"))
+        return Response.json([
+          { id: guildId, permissions: String(permissions) },
+        ]);
+      if (target === `/channels/${channel}`)
+        return Response.json({ permission_overwrites: [] });
+      if (method === "POST" && target === `/channels/${channel}/threads`)
+        return Response.json({ id: thread });
+      throw new Error(`Unexpected network request in test: ${target}`);
+    });
+  };
+  const check = (who: Actor = admin) =>
+    workshop().submitTeam(who, {
+      requestId: crypto.randomUUID(),
+      action: "thread-check",
+      teamId: "t1",
+    });
+  const note = async () => (await workshop().teamLinks(admin)).links[0]?.thread;
+  const setup = async () => {
     await team();
-    await runInDurableObject(workshop(), (_, state) =>
-      state.storage.kv.put("ca-thread-state:t1", { note: "permission" }),
-    );
-    expect((await workshop().teamLinks(admin)).links[0]?.thread).toBe(
-      "permission",
-    );
-    const sharpener = "100000000000000034";
+    await runInDurableObject(workshop(), (_, state) => {
+      state.storage.sql.exec(
+        "UPDATE teams SET channel_id = ?, channel_confirmed_at = 1 WHERE id = 't1'",
+        channel,
+      );
+      state.storage.kv.put("ca-thread-state:t1", { note: "permission", at: 1 });
+    });
     await workshop().mutate(admin, guildId, {
       requestId: crypto.randomUUID(),
       action: "settings",
       settings: { operatorRoleId: sharpener },
     });
-    const check = (who: Actor) =>
-      workshop().submitTeam(who, {
-        requestId: crypto.randomUUID(),
-        action: "thread-check",
-        teamId: "t1",
-      });
+  };
+
+  it("shows why a team has no Captains thread, and only a manager can check again", async () => {
+    await setup();
+    discord(NEEDED);
+    expect(await note()).toBe("permission");
     expect(
       await check({ ...admin, roles: [sharpener], permissions: "0" }),
     ).toMatchObject({ error: "Only a manager can do this." });
-    expect((await workshop().teamLinks(admin)).links[0]?.thread).toBe(
-      "permission",
+    expect(await note()).toBe("permission");
+    expect(calls).toEqual([]);
+  });
+
+  it("Check again keeps the badge while the permission is still missing, with one Discord round", async () => {
+    await setup();
+    discord(1n << 10n);
+    vi.setSystemTime(Date.now() + 61_000);
+    expect(await check()).not.toHaveProperty("error");
+    expect(await note()).toBe("permission");
+    expect(calls.filter((c) => c.method !== "GET")).toEqual([]);
+    expect(calls.length).toBeLessThanOrEqual(3);
+    const stored = await runInDurableObject(workshop(), (_, state) =>
+      state.storage.kv.get<{ at: number }>("ca-thread-state:t1"),
     );
-    expect(await check(admin)).not.toHaveProperty("error");
-    expect((await workshop().teamLinks(admin)).links[0]?.thread).toBeNull();
+    // The note is fresh, not the seeded one.
+    expect(stored?.at).toBeGreaterThan(1);
+  });
+
+  it("refuses a second Check again within a minute without asking Discord", async () => {
+    await setup();
+    discord(1n << 10n);
+    vi.setSystemTime(Date.now() + 61_000);
+    await check();
+    const first = calls.length;
+    expect(await check()).not.toHaveProperty("error");
+    expect(calls).toHaveLength(first);
+    expect(await note()).toBe("permission");
+    vi.setSystemTime(Date.now() + 61_000);
+    await check();
+    expect(calls.length).toBeGreaterThan(first);
+  });
+
+  it("makes the thread and clears the badge once the permission is granted", async () => {
+    await setup();
+    discord(NEEDED);
+    vi.setSystemTime(Date.now() + 61_000);
+    expect(await check()).not.toHaveProperty("error");
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
+    expect(await note()).toBeNull();
   });
 });
 
@@ -536,7 +674,9 @@ describe("direct messages", () => {
     const press = dm(dmId("check"));
     member([role]);
     expect(await setTeams(false)).toBe("");
-    expect(text(await workshop().handleDm(press))).toContain("Teams are off");
+    expect(text(await workshop().handleDm(press))).toContain(
+      "Team management is off",
+    );
     expect(await setTeams(true)).toBe("");
     await on();
     member([role]);
@@ -589,11 +729,11 @@ describe("direct-message entry", () => {
     const press = dm(dmId("check"));
     outbound.mockImplementation(async () => Response.json({ roles: [] }));
     const routed = await SELF.fetch(await signed(press));
-    expect(await routed.text()).toContain("Teams are off");
+    expect(await routed.text()).toContain("Team management is off");
     const other = dm("sharpen:upcoming");
     const refused = await SELF.fetch(await signed(other));
     const body = await refused.text();
     expect(body).toContain("Open Sharpen");
-    expect(body).not.toContain("Teams are off");
+    expect(body).not.toContain("Team management is off");
   });
 });

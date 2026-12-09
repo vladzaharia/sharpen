@@ -495,6 +495,25 @@ describe("the sweep", () => {
     expect(await ledger()).toEqual({ reservations: [], usage: 0, reserved: 0 });
   });
 
+  it.each([
+    ["Teams", { team: { on: false, at: 0, by: "test" } }],
+    ["Sharpening", { sharpening: { on: false, at: 0, by: "test" } }],
+  ])("sends no offer and plans no wake while %s is off", async (_, modules) => {
+    const s = await setup({ players: 2, slots: 1 });
+    for (const player of s.players) await rawIn(s, player);
+    await startSweeps();
+    await inside((storage) => storage.kv.put("modules", modules));
+    vi.setSystemTime(Date.UTC(2030, 0, 8, 2));
+    await tick();
+    await tick();
+    expect(await offers()).toEqual([]);
+    expect(await offerNotices()).toEqual([]);
+    expect(
+      await inside((storage) => offerWakes(storage, Date.now(), true)),
+    ).toEqual([]);
+    expect((await say(s, s.players[0] ?? "", "in")).offer).toBeNull();
+  });
+
   it("is held through quiet hours and wakes at their end", async () => {
     const s = await setup({ players: 1 });
     await rawIn(s, s.players[0] ?? "");

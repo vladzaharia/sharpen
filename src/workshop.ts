@@ -23,7 +23,12 @@ import {
   TEAMS_UNAVAILABLE,
   TEAMS_UNAVAILABLE_NOTICE,
 } from "./copy";
-import { type Access, computeAccess, linkedTeamRoles } from "./core/access";
+import {
+  type Access,
+  canSwitchModules,
+  computeAccess,
+  linkedTeamRoles,
+} from "./core/access";
 import { type AppGrants, appGrants } from "./core/apps";
 import {
   callKind,
@@ -46,10 +51,10 @@ import {
   postKinds,
 } from "./core/module";
 import {
-  MODULES_KEY,
-  type ModuleStates,
+  enabledModules,
   moduleOn,
   modulesOf,
+  setModule,
 } from "./core/module-registry";
 import {
   closeOfferOnReservation,
@@ -1026,6 +1031,19 @@ export class Workshop extends DurableObject<Env> {
         .toArray().length === 0
         ? await syncNowStatus(this.leagueCore(), String(payload.teamId ?? ""))
         : null;
+    // Check again looks at Discord, so it runs before the transaction; a replay never asks.
+    if (
+      action === "thread-check" &&
+      computeAccess(actor, this.settings()).manager &&
+      this.ctx.storage.sql
+        .exec("SELECT 1 FROM mutations WHERE id = ?", key)
+        .toArray().length === 0
+    )
+      await checkThreadAgain(
+        this.leagueCore(),
+        String(payload.teamId ?? ""),
+        Math.floor(Date.now() / 1000),
+      );
     const result = runMutation(this.ctx.storage, "mutations", key, () => {
       // A replay is answered before this, so a request that already ran is never refused later.
       const sql = this.ctx.storage.sql;
@@ -1058,7 +1076,6 @@ export class Workshop extends DurableObject<Env> {
         saveRanking(sql, person, payload.positions, "self", actor.id);
       } else if (action === "thread-check") {
         deny(access.manager, "Only a manager can do this.");
-        checkThreadAgain({ storage: this.ctx.storage }, teamId);
       } else if (action === "positions-import") {
         deny(access.manager, "Only a manager can do this.");
         extra = {
@@ -1693,7 +1710,10 @@ export class Workshop extends DurableObject<Env> {
         organizerRoleId: this.env.ORGANIZER_ROLE_ID || "",
       }),
     };
-    settings.team = { ...DEFAULT_TEAM_SETTINGS, ...settings.team };
+    // The one place settings are loaded: an older Worker's team `state` is dropped here, never read.
+    const { state: _legacyState, ...team } =
+      settings.team as typeof settings.team & Record<string, unknown>;
+    settings.team = { ...DEFAULT_TEAM_SETTINGS, ...team };
     settings.sharpening = {
       ...DEFAULT_SETTINGS.sharpening,
       ...settings.sharpening,
@@ -5235,7 +5255,7 @@ export class Workshop extends DurableObject<Env> {
         epoch: this.ctx.storage.kv.get<number>("equipment-epoch") ?? 0,
       },
       settings,
-      modules: modulesOf(this.ctx.storage).modules,
+      enabledModules: enabledModules(modulesOf(this.ctx.storage)),
       teamModule: this.teamModuleStatus(assignable),
       /** The server's message defaults, for Settings; null while teams are off. */
       messageDefaults: this.messageDefaults(),
@@ -5245,6 +5265,9 @@ export class Workshop extends DurableObject<Env> {
         avatar: actor.avatar,
         admin: isAdmin(actor),
         manager: computeAccess(actor, this.settings()).manager,
+        canSwitchModules: canSwitchModules(
+          computeAccess(actor, this.settings()),
+        ),
       },
       hollows: HOLLOW_CATALOG.map((h) => ({
         ...h,
@@ -6155,7 +6178,7 @@ export class Workshop extends DurableObject<Env> {
     }
   }
   /**
-   * Turn a module on or off (settings design 2.3): managers only, inside the
+   * Turn a module on or off (settings design 2.3): server administrators only, inside the
    * caller's transaction, audited. The same state again changes nothing.
    * Only Teams can be switched until the Sharpening gate lands (S01b).
    */
@@ -6164,8 +6187,8 @@ export class Workshop extends DurableObject<Env> {
     settings: Settings,
     payload: Record<string, unknown>,
   ) {
-    if (!computeAccess(actor, settings).manager)
-      throw new InputError("Only a manager can change this.");
+    if (!canSwitchModules(computeAccess(actor, settings)))
+      throw new InputError("Only a server administrator can change this.");
     // An open tab from before the registry still sends {state}.
     const module = payload.module ?? (payload.state ? "team" : undefined);
     const on =
@@ -6183,11 +6206,8 @@ export class Workshop extends DurableObject<Env> {
     const stored = modulesOf(this.ctx.storage);
     if (moduleOn(stored, module) === on) return;
     const now = Date.now();
-    this.ctx.storage.kv.put<ModuleStates>(MODULES_KEY, {
-      ...stored.modules,
-      [module]: { on, at: now, by: actor.id },
-    });
-    // The audit table comes with the team module's migrations.
+    setModule(this.ctx.storage, module, on, actor.id, now);
+    // The audit table comes with the team module's migrations; a module that could not migrate has none, and may still be turned off.
     if (
       this.ctx.storage.sql
         .exec("SELECT 1 FROM sqlite_master WHERE name = 'team_audit'")

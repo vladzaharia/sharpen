@@ -947,7 +947,7 @@ describe("/api/team/players and the team action route", () => {
       });
     const off = await get();
     expect(off.status).toBeGreaterThanOrEqual(400);
-    expect(text(await off.json())).toContain("Teams are off.");
+    expect(text(await off.json())).toContain("Team management is off.");
     await teamsOn();
     expect((await get()).status).toBe(403);
   });

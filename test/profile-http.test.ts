@@ -539,11 +539,19 @@ describe("profile and label HTTP boundaries", () => {
         { headers: { Cookie: cookie } },
       );
       expect(response.status).toBe(200);
-      return response.json<{ channels: { name: string }[] | null }>();
+      return response.json<{
+        channels: { name: string }[] | null;
+        reinstallUrl: string | null;
+      }>();
     };
     expect((await teams([manager])).channels?.map((c) => c.name)).toEqual([
       "private-staff",
     ]);
-    expect((await teams([operator])).channels).toEqual([]);
+    expect((await teams([manager])).reinstallUrl).toContain(
+      "discord.com/oauth2/authorize",
+    );
+    const sharpener = await teams([operator]);
+    expect(sharpener.channels).toEqual([]);
+    expect(sharpener.reinstallUrl).toBeNull();
   });
 });

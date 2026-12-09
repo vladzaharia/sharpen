@@ -72,19 +72,18 @@ try {
       }),
     );
     let equipment = { ...fixture.equipment };
-    let modules = { ...fixture.modules };
+    let enabledModules = [...fixture.enabledModules];
     await page.route(`${origin}/api/dashboard**`, (route) =>
-      route.fulfill({ json: { ...fixture, equipment, modules } }),
+      route.fulfill({ json: { ...fixture, equipment, enabledModules } }),
     );
     await page.route(`${origin}/api/action**`, async (route) => {
       const payload = route.request().postDataJSON();
       writes.push(payload);
       for (const resolve of writeWaiters.splice(0)) resolve(payload);
       if (payload.action === "module-state")
-        modules = {
-          ...modules,
-          [payload.module]: { on: payload.on, at: 0, by: fixture.actor.id },
-        };
+        enabledModules = payload.on
+          ? [...new Set([...enabledModules, payload.module])]
+          : enabledModules.filter((id) => id !== payload.module);
       if (payload.action === "equipment-pool")
         equipment =
           payload.sourceGuildId === "own"
