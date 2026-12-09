@@ -14,6 +14,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { DEFAULT_TIMEZONE } from "../src/zones";
 import type { Choice, Hollow } from "./client";
 
 export function ComponentProvider({ children }: { children: ReactNode }) {
@@ -482,13 +483,22 @@ export function formData(event: FormEvent<HTMLFormElement>) {
   return new FormData(event.currentTarget);
 }
 
-const dateTime = new Intl.DateTimeFormat("en-US", {
-  timeZone: "America/Los_Angeles",
-  month: "short",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-});
-export function when(seconds: number | null | undefined) {
-  return seconds ? dateTime.format(seconds * 1000) : "—";
+const formats = new Map<string, Intl.DateTimeFormat>();
+export function when(
+  seconds: number | null | undefined,
+  timeZone = DEFAULT_TIMEZONE,
+) {
+  let format = formats.get(timeZone);
+  if (!format) {
+    format = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      timeZoneName: "short",
+    });
+    formats.set(timeZone, format);
+  }
+  return seconds ? format.format(seconds * 1000) : "—";
 }

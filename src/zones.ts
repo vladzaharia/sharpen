@@ -1,0 +1,20 @@
+import { InputError } from "./errors";
+export const DEFAULT_TIMEZONE = "America/Los_Angeles";
+export function timeZoneName(value: unknown) {
+  if (
+    typeof value === "string" &&
+    value.length <= 64 &&
+    (value === "UTC" ||
+      /^[A-Za-z][A-Za-z0-9_+.-]*(\/[A-Za-z0-9_+.-]+)+$/.test(value))
+  ) {
+    try {
+      new Intl.DateTimeFormat("en", { timeZone: value });
+      return value;
+    } catch {
+      /* Ask for a named zone. */
+    }
+  }
+  throw new InputError(
+    "Choose a valid IANA time zone, such as America/New_York.",
+  );
+}

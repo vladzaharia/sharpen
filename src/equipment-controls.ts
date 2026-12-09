@@ -13,6 +13,7 @@ export async function connectEquipment(
   sourceGuildId: unknown,
   env: Env,
   requestId: unknown,
+  confirmLeavePool?: string,
 ) {
   if (
     typeof requestId !== "string" ||
@@ -28,16 +29,19 @@ export async function connectEquipment(
     const sourceActor = await guildActor({ id: actor.id }, sourceGuildId, env);
     if (!sourceActor || !isAdmin(sourceActor))
       throw new InputError("You must manage both servers to share equipment.");
-    source = await env.WORKSHOPS.getByName(sourceGuildId).equipmentDescriptor(
-      sourceActor,
+    const descriptor = await env.WORKSHOPS.getByName(
       sourceGuildId,
-    );
+    ).equipmentDescriptor(sourceActor, sourceGuildId);
+    if (descriptor.exclusive)
+      throw new InputError("That server permanently uses its own equipment.");
+    source = descriptor;
   }
   return env.WORKSHOPS.getByName(guildId).connectEquipment(
     actor,
     guildId,
     source,
     requestId,
+    confirmLeavePool,
   );
 }
 
@@ -47,7 +51,11 @@ export async function equipmentInteraction(
 ): Promise<object | null> {
   const custom = i.data?.custom_id ?? "";
   const match = /^sharpen:equipment(?::(\d{1,3}))?$/.exec(custom);
-  if (i.type !== 3 || (!match && custom !== "sharpen:equipment-select"))
+  const leave = /^sharpen:equipment-leave:(\d+)$/.exec(custom);
+  if (
+    i.type !== 3 ||
+    (!match && !leave && custom !== "sharpen:equipment-select")
+  )
     return null;
   if (!i.member || !i.guild_id)
     return privateReply("Use this control in a server.");
@@ -59,12 +67,78 @@ export async function equipmentInteraction(
   };
   if (!isAdmin(actor))
     return privateReply("Only server managers can connect equipment pools.");
-  if (custom === "sharpen:equipment-select")
-    await connectEquipment(actor, i.guild_id, i.data?.values?.[0], env, i.id);
-  const pool = await env.WORKSHOPS.getByName(i.guild_id).equipmentDescriptor(
-    actor,
-    i.guild_id,
-  );
+  const workshop = env.WORKSHOPS.getByName(i.guild_id);
+  let pool = await workshop.equipmentDescriptor(actor, i.guild_id);
+  if (
+    custom === "sharpen:equipment-select" &&
+    i.data?.values?.[0] === "own" &&
+    pool.shared
+  ) {
+    return privateMessage(
+      richMessage(
+        "Permanently leave shared equipment?",
+        [
+          "This server will use its own rings. It cannot share equipment again. The shared pool keeps its ring counts and history.",
+        ],
+        [
+          {
+            type: 1,
+            components: [
+              {
+                type: 2,
+                style: 4,
+                label: "Leave permanently",
+                custom_id: `sharpen:equipment-leave:${pool.epoch}`,
+              },
+              {
+                type: 2,
+                style: 2,
+                label: "Cancel",
+                custom_id: "sharpen:equipment",
+              },
+            ],
+          },
+        ],
+      ),
+    );
+  }
+  if (leave || custom === "sharpen:equipment-select") {
+    if (leave && Number(leave[1]) !== pool.epoch && !pool.exclusive)
+      return privateReply(
+        "The equipment pool changed. Open equipment settings again.",
+      );
+    await connectEquipment(
+      actor,
+      i.guild_id,
+      leave ? "own" : i.data?.values?.[0],
+      env,
+      i.id,
+      leave ? pool.id : undefined,
+    );
+    pool = await workshop.equipmentDescriptor(actor, i.guild_id);
+  }
+  if (pool.exclusive) {
+    const message = richMessage(
+      "Own equipment",
+      ["Sharing permanently disabled."],
+      [
+        {
+          type: 1,
+          components: [
+            {
+              type: 2,
+              style: 2,
+              label: "Equipment settings",
+              custom_id: "sharpen:settings:equipment",
+            },
+          ],
+        },
+      ],
+    );
+    return i.message?.flags && i.message.flags & 64
+      ? { type: 7, data: message }
+      : privateMessage(message);
+  }
   const servers = (await managedServers({ id: actor.id }, env)).filter(
     (server) => server.manager && server.id !== i.guild_id,
   );

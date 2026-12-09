@@ -22,6 +22,18 @@ import {
 
 const pool = (id: string) =>
   env.EQUIPMENT_POOLS.getByName(id) as DurableObjectStub<EquipmentPool>;
+const rejected = (
+  stub: ReturnType<typeof workshop>,
+  run: (instance: import("../src/workshop").Workshop) => Promise<unknown>,
+) =>
+  runInDurableObject(stub, async (instance) => {
+    try {
+      await run(instance);
+      return "";
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+  });
 const change = (action: string, extra: Record<string, unknown> = {}) => ({
   requestId: crypto.randomUUID(),
   action,
@@ -95,7 +107,38 @@ describe("shared and separate equipment", () => {
     expect(first.people.map((person) => person.id)).not.toContain(secondUser);
     expect(first.stats.ringUses).toBe(1);
     expect(other.stats.ringUses).toBe(4);
-    await second.connectEquipment(admin, secondId);
+    expect(
+      await rejected(second, (i) => i.connectEquipment(admin, secondId)),
+    ).toContain("Confirm permanently");
+    const requestId = crypto.randomUUID();
+    await second.connectEquipment(
+      admin,
+      secondId,
+      undefined,
+      requestId,
+      shared.id,
+    );
+    await second.connectEquipment(
+      admin,
+      secondId,
+      undefined,
+      requestId,
+      shared.id,
+    );
+    expect((await second.equipmentDescriptor(admin, secondId)).exclusive).toBe(
+      true,
+    );
+    await evictDurableObject(second);
+    expect(
+      await rejected(second, (i) =>
+        i.connectEquipment(admin, secondId, shared),
+      ),
+    ).toContain("permanently");
+    expect(
+      await rejected(workshop(), (i) =>
+        i.connectEquipment(admin, guildId, original),
+      ),
+    ).toContain("source server changed");
     expect((await second.equipmentDescriptor(admin, secondId)).id).toBe(
       original.id,
     );
@@ -141,7 +184,13 @@ describe("shared and separate equipment", () => {
       second = namespace().getByName(secondId);
     const shared = await workshop().equipmentDescriptor(admin, guildId);
     await second.connectEquipment(admin, secondId, shared);
-    await workshop().connectEquipment(admin, guildId);
+    await workshop().connectEquipment(
+      admin,
+      guildId,
+      undefined,
+      crypto.randomUUID(),
+      shared.id,
+    );
     expect((await workshop().equipmentDescriptor(admin, guildId)).id).not.toBe(
       shared.id,
     );

@@ -133,6 +133,35 @@ describe("equipment pool permissions", () => {
     );
     expect(native).toMatchObject({ type: 7 });
     expect(JSON.stringify(native)).toContain("Shared · 2 servers");
+    const choose = (custom: string, values?: string[]) =>
+      equipmentInteraction(
+        interaction({
+          type: 3,
+          guild_id: secondId,
+          member: { user: { id: userId }, roles: [], permissions: "32" },
+          message: { id: nextId(), flags: 64 },
+          data: { custom_id: custom, values },
+        }),
+        env as unknown as Env,
+      );
+    const prompt = await choose("sharpen:equipment-select", ["own"]);
+    expect(JSON.stringify(prompt)).toContain("Leave permanently");
+    expect(
+      (
+        await namespace()
+          .getByName(secondId)
+          .equipmentDescriptor(admin, secondId)
+      ).exclusive,
+    ).toBe(false);
+    const result = await choose(`sharpen:equipment-leave:${shared.epoch}`);
+    expect(JSON.stringify(result)).toContain("Sharing permanently disabled");
+    expect(
+      (
+        await namespace()
+          .getByName(secondId)
+          .equipmentDescriptor(admin, secondId)
+      ).exclusive,
+    ).toBe(true);
     sourceManager = false;
     expect((await save()).status).toBe(400);
   });

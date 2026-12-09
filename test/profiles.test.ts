@@ -271,6 +271,20 @@ describe("profiles and team registration", () => {
     await workshop().handle(reserved);
     await workshop().handle(event);
     await workshop().handle(action(reserved.id, "book"));
+    const roster = await workshop().eventRoster(admin, reserved.id);
+    expect(roster.reservations).toHaveLength(1);
+    expect(roster.reservations[0]?.user_id).toBe(userId);
+    expect(
+      (await workshop().eventRoster(admin, event.id)).reservations,
+    ).toHaveLength(0);
+    await expect(
+      safely((instance) =>
+        instance.eventRoster(
+          { ...admin, permissions: "0", roles: [] },
+          reserved.id,
+        ),
+      ),
+    ).rejects.toThrow();
     const work = {
       action: "profile-sharpen",
       profileId: userId,

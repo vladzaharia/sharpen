@@ -2,6 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { richMessage } from "./discord-layout";
 import { InputError } from "./errors";
 import { sessionStatus } from "./session-state";
+import { DEFAULT_TIMEZONE } from "./zones";
 
 export { InputError } from "./errors";
 
@@ -20,9 +21,10 @@ import {
 } from "./protocol";
 
 export const SLOT_SECONDS = 5 * 60;
-export const DEFAULT_TIMEZONE = "America/Los_Angeles";
+export { DEFAULT_TIMEZONE } from "./zones";
 
 export interface SessionConfig {
+  seriesId?: string;
   id: string;
   guildId: string;
   channelId: string;

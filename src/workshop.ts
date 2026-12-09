@@ -55,6 +55,7 @@ import {
 import {
   cancelButton,
   InputError,
+  parseLocalTime,
   parseSession,
   phase,
   type Reservation,
@@ -74,6 +75,13 @@ import {
   isSnowflake,
   type Message,
 } from "./protocol";
+import {
+  addCalendarDays,
+  dateOffset,
+  nextDate,
+  parseRepeat,
+  type RepeatRule,
+} from "./recurrence";
 import { sessionStatus } from "./session-state";
 import {
   type Actor,
@@ -142,6 +150,15 @@ type EquipmentJob = {
 const deferredPrivate = { type: 5, data: { flags: 64 } };
 const TOKEN_MS = 14 * 60 * 1000;
 
+type SessionSeries = {
+  timeZone?: string;
+  base: SessionConfig;
+  anchor: string;
+  time: string;
+  opening: string;
+  days: number;
+  rule: RepeatRule;
+};
 export class Workshop extends DurableObject<Env> {
   private flushing: Promise<void> | undefined;
 
@@ -158,6 +175,7 @@ export class Workshop extends DurableObject<Env> {
         CREATE TABLE IF NOT EXISTS hollows (id TEXT PRIMARY KEY, enabled INTEGER NOT NULL, uses INTEGER NOT NULL DEFAULT 0 CHECK (uses >= 0));
         CREATE TABLE IF NOT EXISTS requests (user_id TEXT, hollow_id TEXT, note TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (user_id, hollow_id));
         CREATE TABLE IF NOT EXISTS members (id TEXT PRIMARY KEY, name TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS session_series(id TEXT PRIMARY KEY, template TEXT NOT NULL, cursor TEXT NOT NULL, generated INTEGER NOT NULL, wake_at INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, session_id TEXT NOT NULL, user_id TEXT NOT NULL, hollow_id TEXT NOT NULL, created_at INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS usage_log (id TEXT PRIMARY KEY, hollow_id TEXT NOT NULL, uses INTEGER NOT NULL, actor_id TEXT NOT NULL, created_at INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS ring_history (hollow_id TEXT, generation INTEGER, ring_uses INTEGER, cycles_used INTEGER, cycle_capacity INTEGER, installed_at INTEGER, replaced_at INTEGER, actor_id TEXT, PRIMARY KEY(hollow_id, generation));
@@ -586,7 +604,7 @@ export class Workshop extends DurableObject<Env> {
     return saved;
   }
 
-  async sharpeningSessions(actor: Actor, playerId: string) {
+  async sharpeningSessions(actor: Actor, playerId?: string) {
     this.operator(actor);
     return this.ctx.storage.sql
       .exec<{ id: string; description: string; startsAt: number }>(
@@ -595,9 +613,43 @@ export class Workshop extends DurableObject<Env> {
        AND NOT EXISTS (SELECT 1 FROM events e WHERE e.session_id=s.id AND e.user_id=? AND e.kind='completed')
        ORDER BY startsAt`,
         Math.floor(Date.now() / 1000),
-        playerId,
+        playerId ?? null,
       )
       .toArray();
+  }
+
+  async eventRoster(actor: Actor, eventId: string) {
+    this.operator(actor);
+    const event = this.config(eventId);
+    if (!event) throw new InputError("Event not found.");
+    const reservations = this.ctx.storage.sql
+      .exec<{
+        user_id: string;
+        name: string;
+        number: string;
+        avatar: string | null;
+        slot: number;
+        hollow_id: string;
+        hollow_change: number;
+        completed_at: number | null;
+        outcome: string | null;
+      }>(
+        `SELECT r.user_id, COALESCE(NULLIF(p.name,''),m.name,r.user_id) AS name, COALESCE(p.number,'') AS number, m.avatar,
+      r.slot, r.hollow_id, r.hollow_change, r.completed_at, r.outcome FROM reservations r
+      LEFT JOIN members m ON m.id=r.user_id LEFT JOIN profiles f ON f.discord_id=r.user_id LEFT JOIN people p ON p.id=f.person_id
+      WHERE r.session_id=? ORDER BY r.slot`,
+        eventId,
+      )
+      .toArray();
+    return {
+      id: event.id,
+      description: event.description,
+      startsAt: event.startsAt,
+      slotMinutes: event.slotMinutes ?? 5,
+      timeZone: this.settings().timeZone,
+      status: sessionStatus(event),
+      reservations,
+    };
   }
 
   private recordProfileSharpening(
@@ -721,6 +773,9 @@ export class Workshop extends DurableObject<Env> {
     }
   }
 
+  async timeZone() {
+    return this.settings().timeZone;
+  }
   private settings(): Settings {
     return {
       ...DEFAULT_SETTINGS,
@@ -917,6 +972,7 @@ export class Workshop extends DurableObject<Env> {
       sourceGuildId: string;
       guildId: string;
       own: boolean;
+      exclusive?: boolean;
       phase: string;
       requestKey?: string;
     }>("equipment-link");
@@ -935,6 +991,8 @@ export class Workshop extends DurableObject<Env> {
       }
       this.ctx.storage.transactionSync(() => {
         this.ctx.storage.kv.put("equipment-pool", link.to);
+        if (link.exclusive)
+          this.ctx.storage.kv.put("equipment-exclusive", true);
         if (link.own)
           this.ctx.storage.kv.put("private-equipment-pool", link.to);
         this.ctx.storage.kv.put(
@@ -956,10 +1014,21 @@ export class Workshop extends DurableObject<Env> {
         );
     });
   }
+  private equipmentPolicy() {
+    const members =
+      this.ctx.storage.kv.get<string[]>("equipment-members") ?? [];
+    const own = this.ctx.storage.kv.get<string>("private-equipment-pool");
+    return {
+      exclusive:
+        this.ctx.storage.kv.get<boolean>("equipment-exclusive") === true,
+      shared: members.length > 1 || Boolean(own && own !== this.equipmentId()),
+    };
+  }
   async equipmentDescriptor(actor: Actor, guildId: string) {
     this.operator(actor);
     await this.syncEquipment(guildId);
     return {
+      ...this.equipmentPolicy(),
       id: this.equipmentId(),
       guildId,
       cyclesPerBlade: this.settings().cyclesPerBlade,
@@ -974,55 +1043,83 @@ export class Workshop extends DurableObject<Env> {
     guildId: string,
     source?: { id: string; guildId: string },
     requestId: string = crypto.randomUUID(),
+    confirmLeavePool?: string,
   ) {
     if (!isAdmin(actor))
       throw new InputError("Only server managers can connect equipment pools.");
-    return this.ctx.blockConcurrencyWhile(async () => {
-      await this.syncEquipment(guildId);
-      const requestKey = `equipment:${actor.id}:${requestId}`;
-      if (
-        this.ctx.storage.sql
-          .exec("SELECT id FROM mutations WHERE id=?", requestKey)
-          .toArray().length
-      )
-        return { saved: true };
-      const from = this.equipmentId();
-      let to = source?.id;
-      if (!to) {
-        const own =
-          this.ctx.storage.kv.get<string>("private-equipment-pool") ??
-          `private:${guildId}`;
-        if (await this.env.EQUIPMENT_POOLS.getByName(own).claimOwn(guildId))
-          to = own;
-        else {
-          to = `equipment:${crypto.randomUUID()}`;
-          await this.env.EQUIPMENT_POOLS.getByName(to).open(
-            guildId,
-            freshEquipment(false),
-          );
-        }
-      }
-      if (from !== to) {
-        this.ctx.storage.kv.put("equipment-link", {
-          from,
-          to,
-          guildId,
-          sourceGuildId: source?.guildId ?? guildId,
-          own: !source,
-          phase: "attach",
-          requestKey,
-        });
-        await this.resumeEquipmentLink();
+    const result = await this.ctx.blockConcurrencyWhile(async () => {
+      try {
         await this.syncEquipment(guildId);
+        const requestKey = `equipment:${actor.id}:${requestId}`;
+        if (
+          this.ctx.storage.sql
+            .exec("SELECT id FROM mutations WHERE id=?", requestKey)
+            .toArray().length
+        )
+          return { saved: true };
+        const from = this.equipmentId();
+        const policy = this.equipmentPolicy();
+        if (source && policy.exclusive)
+          throw new InputError(
+            "This server permanently uses its own equipment.",
+          );
+        const leaving = !source && policy.shared;
+        if (leaving && confirmLeavePool !== from)
+          throw new InputError(
+            "Confirm permanently leaving the shared equipment pool.",
+          );
+        let to = source?.id;
+        if (!to) {
+          const own =
+            this.ctx.storage.kv.get<string>("private-equipment-pool") ??
+            `private:${guildId}`;
+          if (
+            await this.env.EQUIPMENT_POOLS.getByName(own).claimOwn(
+              guildId,
+              leaving,
+            )
+          )
+            to = own;
+          else {
+            to = `equipment:${guildId}:${requestId}`;
+            await this.env.EQUIPMENT_POOLS.getByName(to).open(
+              guildId,
+              freshEquipment(false),
+            );
+            await this.env.EQUIPMENT_POOLS.getByName(to).claimOwn(
+              guildId,
+              leaving,
+            );
+          }
+        }
+        if (from !== to) {
+          this.ctx.storage.kv.put("equipment-link", {
+            from,
+            to,
+            guildId,
+            sourceGuildId: source?.guildId ?? guildId,
+            own: !source,
+            exclusive: leaving,
+            phase: "attach",
+            requestKey,
+          });
+          await this.resumeEquipmentLink();
+          await this.syncEquipment(guildId);
+        }
+        this.ctx.storage.sql.exec(
+          "INSERT OR IGNORE INTO mutations VALUES (?,?)",
+          requestKey,
+          JSON.stringify({ saved: true }),
+        );
+        await this.schedule();
+        return { saved: true };
+      } catch (error) {
+        if (error instanceof InputError) return { error: error.message };
+        throw error;
       }
-      this.ctx.storage.sql.exec(
-        "INSERT OR IGNORE INTO mutations VALUES (?,?)",
-        requestKey,
-        JSON.stringify({ saved: true }),
-      );
-      await this.schedule();
-      return { saved: true };
     });
+    if (result.error) throw new InputError(result.error);
+    return { saved: true };
   }
   async refreshEquipment(): Promise<void> {
     await this.syncEquipment();
@@ -1572,7 +1669,7 @@ export class Workshop extends DurableObject<Env> {
                   description: new Date(config.startsAt * 1000).toLocaleString(
                     "en-US",
                     {
-                      timeZone: "America/Los_Angeles",
+                      timeZone: this.settings().timeZone,
                       dateStyle: "short",
                       timeStyle: "short",
                     },
@@ -1644,6 +1741,7 @@ export class Workshop extends DurableObject<Env> {
             ? {
                 slotMinutes: Number(modalValue(i, "slotMinutes")?.value),
                 maxSlots: Number(modalValue(i, "maxSlots")?.value),
+                timeZone: modalValue(i, "timeZone")?.value ?? current.timeZone,
                 bookingCloseMinutes: Number(
                   modalValue(i, "bookingCloseMinutes")?.value,
                 ),
@@ -1809,7 +1907,11 @@ export class Workshop extends DurableObject<Env> {
           value: settings.priorityRoleId,
         });
       const config = this.withSettings(
-        parseSession(prepared, Math.floor(Date.now() / 1000)),
+        parseSession(
+          prepared,
+          Math.floor(Date.now() / 1000),
+          this.settings().timeZone,
+        ),
         settings,
       );
       config.channelId = String(
@@ -2934,6 +3036,7 @@ export class Workshop extends DurableObject<Env> {
       .toArray();
     return {
       equipment: {
+        ...this.equipmentPolicy(),
         id: this.equipmentId(),
         members: this.ctx.storage.kv.get<string[]>("equipment-members") ?? [],
         epoch: this.ctx.storage.kv.get<number>("equipment-epoch") ?? 0,
@@ -3037,6 +3140,75 @@ export class Workshop extends DurableObject<Env> {
       throw new InputError(String(saved.error));
     return saved;
   }
+  private expandSeries(
+    series: SessionSeries,
+    cursor: string,
+    generated: number,
+  ) {
+    const { base, anchor, time, opening, days, rule } = series;
+    const now = Math.floor(Date.now() / 1000);
+    const horizon = Math.max(days + 2, 30) * 86400;
+    let added = 0;
+    let date = nextDate(anchor, cursor, rule);
+    while (date && (rule.end.kind !== "count" || generated < rule.end.count)) {
+      let startsAt: number;
+      let publicAt: number | null = null;
+      try {
+        startsAt = parseLocalTime(`${date} ${time}`, series.timeZone);
+        if (opening)
+          publicAt = parseLocalTime(
+            `${addCalendarDays(opening.slice(0, 10), dateOffset(anchor, date))} ${opening.slice(11)}`,
+            series.timeZone,
+          );
+      } catch (error) {
+        // Reject invalid input at creation. Calendar-generated DST gaps and folds have no unique instant.
+        if (date === anchor) throw error;
+        date = nextDate(anchor, addCalendarDays(date, 1), rule);
+        continue;
+      }
+      const shortSeries = rule.end.kind === "count" && rule.end.count <= 60;
+      if (!shortSeries && generated > 0 && startsAt - now > horizon) {
+        this.ctx.storage.sql.exec(
+          "INSERT OR REPLACE INTO session_series VALUES(?,?,?,?,?)",
+          base.id,
+          JSON.stringify(series),
+          date,
+          generated,
+          (startsAt - horizon) * 1000,
+        );
+        return added;
+      }
+      const shift = startsAt - base.startsAt;
+      const config: SessionConfig = {
+        ...base,
+        id: crypto.randomUUID(),
+        seriesId: base.id,
+        startsAt,
+        publicAt,
+        bookingCloseAt: (base.bookingCloseAt ?? base.startsAt) + shift,
+        cancellationCloseAt:
+          (base.cancellationCloseAt ?? base.startsAt) + shift,
+        publishAt: days === 0 ? now : Math.max(now, startsAt - days * 86400),
+      };
+      if (
+        startsAt > now &&
+        (config.bookingCloseAt ?? startsAt) > (config.publishAt ?? now)
+      ) {
+        this.save(config);
+        this.addPost(
+          config.id,
+          "session",
+          config.channelId,
+          config.publishAt ?? now,
+        );
+        added++;
+      }
+      generated++;
+      date = nextDate(anchor, addCalendarDays(date, 1), rule);
+    }
+    this.ctx.storage.sql.exec("DELETE FROM session_series WHERE id=?", base.id);
+    return added;
+  }
   private applyMutation(
     actor: Actor,
     guildId: string,
@@ -3048,7 +3220,18 @@ export class Workshop extends DurableObject<Env> {
         throw new InputError(
           "Only server managers can change permissions and settings.",
         );
-      this.saveSettings(validateSettings(payload.settings));
+      if (
+        !payload.settings ||
+        typeof payload.settings !== "object" ||
+        Array.isArray(payload.settings)
+      )
+        throw new InputError("Invalid settings.");
+      this.saveSettings(
+        validateSettings({
+          timeZone: settings.timeZone,
+          ...(payload.settings as object),
+        }),
+      );
     } else if (payload.action === "inventory") this.setInventory(payload.ids);
     else if (payload.action === "usage")
       this.logUsage(
@@ -3088,6 +3271,8 @@ export class Workshop extends DurableObject<Env> {
         days > 60
       )
         throw new InputError("Choose 0–60 days before sharpening.");
+      if (payload.repeat && payload.sessions.length !== 1)
+        throw new InputError("Choose one starting session to repeat.");
       const configs = payload.sessions.map((entry: Record<string, unknown>) => {
         if (!entry || typeof entry !== "object" || Array.isArray(entry))
           throw new InputError("Invalid session.");
@@ -3132,7 +3317,11 @@ export class Workshop extends DurableObject<Env> {
           },
         };
         const config = this.withSettings(
-          parseSession(interaction, Math.floor(Date.now() / 1000)),
+          parseSession(
+            interaction,
+            Math.floor(Date.now() / 1000),
+            settings.timeZone,
+          ),
           settings,
         );
         config.publishAt =
@@ -3146,11 +3335,32 @@ export class Workshop extends DurableObject<Env> {
           throw new InputError(
             "The announcement must post before bookings close.",
           );
+        if (payload.repeat) {
+          const anchor = String(entry.date);
+          const rule = parseRepeat(payload.repeat, anchor);
+          if (!nextDate(anchor, anchor, rule))
+            throw new InputError(
+              "No sessions fall within this repeat pattern.",
+            );
+          return this.expandSeries(
+            {
+              base: config,
+              timeZone: settings.timeZone,
+              anchor,
+              time: String(entry.time),
+              opening: String(entry.publicAt || ""),
+              days,
+              rule,
+            },
+            anchor,
+            0,
+          );
+        }
         this.save(config);
         this.addPost(id, "session", config.channelId, config.publishAt);
-        return config;
+        return 1;
       });
-      return { created: configs.length };
+      return { created: configs.reduce((sum, count) => sum + count, 0) };
     } else if (
       payload.action === "complete" ||
       payload.action === "cancel-session"
@@ -3179,7 +3389,22 @@ export class Workshop extends DurableObject<Env> {
           String(payload.note ?? ""),
           payload.hollowChangeConfirmed === true,
         );
-      else this.close(config);
+      else if (payload.scope === "following" && config.seriesId) {
+        if (sessionStatus(config) !== "scheduled")
+          throw new InputError("Choose an upcoming session.");
+        this.ctx.storage.sql.exec(
+          "DELETE FROM session_series WHERE id=?",
+          config.seriesId,
+        );
+        for (const row of this.ctx.storage.sql
+          .exec<{ config: string }>(
+            "SELECT config FROM sessions WHERE json_extract(config, '$.seriesId')=? AND json_extract(config,'$.startsAt')>=?",
+            config.seriesId,
+            config.startsAt,
+          )
+          .toArray())
+          this.close(JSON.parse(row.config) as SessionConfig);
+      } else this.close(config);
     } else if (payload.action === "panel") {
       if (!isSnowflake(payload.channelId))
         throw new InputError("Choose a Discord channel.");
@@ -3213,6 +3438,16 @@ export class Workshop extends DurableObject<Env> {
     await this.flushing;
   }
   private async deliver(): Promise<void> {
+    for (const row of this.ctx.storage.sql
+      .exec<{ template: string; cursor: string; generated: number }>(
+        "SELECT template,cursor,generated FROM session_series WHERE wake_at<=? ORDER BY wake_at LIMIT 10",
+        Date.now(),
+      )
+      .toArray()) {
+      this.ctx.storage.transactionSync(() =>
+        this.expandSeries(JSON.parse(row.template), row.cursor, row.generated),
+      );
+    }
     await this.syncInstalledGuilds();
     await this.syncMemberPage();
     this.ctx.storage.sql.exec(
@@ -3454,6 +3689,12 @@ export class Workshop extends DurableObject<Env> {
   private async schedule(): Promise<void> {
     const now = Date.now();
     const times: number[] = [];
+    const series = this.ctx.storage.sql
+      .exec<{ next: number | null }>(
+        "SELECT MIN(wake_at) AS next FROM session_series",
+      )
+      .one();
+    if (series.next !== null) times.push(Math.max(now + 100, series.next));
     const sync = this.ctx.storage.kv.get<{ next: number }>("member-sync");
     if (sync) times.push(Math.max(now + 100, sync.next));
     const guildSync = this.ctx.storage.kv.get<{ next: number }>("guild-sync");

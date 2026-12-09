@@ -7,10 +7,14 @@ import {
   Plus,
   Settings2,
 } from "lucide-react";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useState } from "react";
+import { parseRepeat, type RepeatRule } from "../src/recurrence";
 import { sessionStatus } from "../src/session-state";
+import { DEFAULT_TIMEZONE } from "../src/zones";
 import type { Dashboard } from "./client";
 import { DashboardContent, download } from "./dashboard";
+import { RepeatFields } from "./repeat";
+import { useSessionClock } from "./session-clock";
 import {
   Badge,
   Button,
@@ -119,7 +123,7 @@ function OverviewContent({ data }: { data: Dashboard }) {
             <CalendarDays size={22} aria-hidden />
             <span className="record-label">
               <strong>{next.description}</strong>
-              <span>{when(next.startsAt)}</span>
+              <span>{when(next.startsAt, data.settings.timeZone)}</span>
             </span>
             <Badge>
               {next.reservations.length}/{next.capacity} booked
@@ -193,31 +197,14 @@ function SessionsContent({ data }: { data: Dashboard }) {
   const search = useSearch({ strict: false });
   const [action, setAction] = useState<SessionAction>();
   const [notice, setNotice] = useState("");
-  const [now, setNow] = useState(() => Date.now() / 1000);
-  useEffect(() => {
-    const update = () => setNow(Date.now() / 1000);
-    const next = Math.min(
-      ...data.sessions
-        .filter((s) => !s.cancelled && s.startsAt > now)
-        .map((s) => s.startsAt),
-    );
-    const timer = Number.isFinite(next)
-      ? window.setTimeout(
-          update,
-          Math.min(2_147_483_647, Math.max(1, next * 1000 - Date.now())),
-        )
-      : undefined;
-    document.addEventListener("visibilitychange", update);
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", update);
-    };
-  }, [data.sessions, now]);
+  const [cancelScope, setCancelScope] = useState("one");
+  const now = useSessionClock(data.sessions);
   const { guild } = useWorkspace();
   const write = useWrite(guild, data.csrf);
   const show = (next?: SessionAction) => {
     write.reset();
     setAction(next);
+    setCancelScope("one");
   };
   const save = async (payload: object, message: string) => {
     try {
@@ -247,7 +234,7 @@ function SessionsContent({ data }: { data: Dashboard }) {
               <CalendarDays size={22} aria-hidden />
               <span className="record-label">
                 <strong>{session.description}</strong>
-                <span>{when(session.startsAt)}</span>
+                <span>{when(session.startsAt, data.settings.timeZone)}</span>
               </span>
               <Badge>
                 {session.reservations.length}/{session.capacity} booked
@@ -273,7 +260,7 @@ function SessionsContent({ data }: { data: Dashboard }) {
                         ? `Retrying · ${session.deliveryAttempts}`
                         : session.startsAt < Date.now() / 1000
                           ? "Unposted"
-                          : `Posts ${when(session.publishAt)}`}
+                          : `Posts ${when(session.publishAt, data.settings.timeZone)}`}
               </Badge>
               <ChevronRight size={19} className="disclosure-icon" aria-hidden />
             </summary>
@@ -343,6 +330,16 @@ function SessionsContent({ data }: { data: Dashboard }) {
                 </div>
               ))}
               <div className="actions">
+                {!session.cancelled && (
+                  <Link
+                    className="button button--secondary"
+                    to="/events/$eventId"
+                    params={{ eventId: session.id }}
+                    search={scopedSearch(search, guild)}
+                  >
+                    Event view
+                  </Link>
+                )}
                 {session.messageId && (
                   <ExternalLink
                     className="button button--secondary"
@@ -371,15 +368,33 @@ function SessionsContent({ data }: { data: Dashboard }) {
           busy={write.isPending}
         >
           <p>
-            {action.session.description} · {when(action.session.startsAt)}
+            {action.session.description} ·{" "}
+            {when(action.session.startsAt, data.settings.timeZone)}
           </p>
+          {action.session.seriesId && (
+            <Field label="Cancel">
+              <select
+                value={cancelScope}
+                onChange={(e) => setCancelScope(e.target.value)}
+              >
+                <option value="one">This session</option>
+                <option value="following">
+                  This and all following sessions
+                </option>
+              </select>
+            </Field>
+          )}
           {write.error && <Notice tone="error">{write.error.message}</Notice>}
           <Button
             variant="danger"
             disabled={write.isPending}
             onClick={() =>
               void save(
-                { action: "cancel-session", sessionId: action.session.id },
+                {
+                  action: "cancel-session",
+                  sessionId: action.session.id,
+                  scope: cancelScope,
+                },
                 "Session cancelled.",
               )
             }
@@ -536,12 +551,6 @@ function Completion({
   );
 }
 
-function addDays(date: string, days: number) {
-  const time = new Date(`${date}T12:00:00Z`);
-  time.setUTCDate(time.getUTCDate() + days);
-  return time.toISOString().slice(0, 10);
-}
-
 function Schedule({
   data,
   importing,
@@ -558,6 +567,8 @@ function Schedule({
   error: Error | null;
 }) {
   const [invalid, setInvalid] = useState("");
+  const [date, setDate] = useState("");
+  const [repeat, setRepeat] = useState<RepeatRule>();
   function submit(event: FormEvent<HTMLFormElement>) {
     const fields = formData(event);
     setInvalid("");
@@ -576,21 +587,20 @@ function Schedule({
               const [date, time, description, slots] = parts;
               return { date, time, description, slots: Number(slots) };
             })
-        : Array.from({ length: Number(read("weeks")) }, (_, week) => {
-            const [openingDate, openingTime] = read("publicAt").split("T");
-            return {
-              date: addDays(read("date"), week * 7),
+        : [
+            {
+              date: read("date"),
               time: read("time"),
               description: read("description"),
               slots: Number(read("slots")),
               priorityRoleId: read("priorityRoleId"),
-              publicAt: openingDate
-                ? `${addDays(openingDate, week * 7)} ${openingTime}`
-                : "",
-            };
-          });
+              publicAt: read("publicAt").replace("T", " "),
+            },
+          ];
+      if (repeat) parseRepeat(repeat, date);
       void save({
         action: "schedule",
+        repeat: importing ? undefined : repeat,
         channelId: read("channelId"),
         daysBefore: Number(read("daysBefore")),
         sessions,
@@ -620,9 +630,17 @@ function Schedule({
             </Field>
             <div className="form-grid">
               <Field label="Date">
-                <input name="date" type="date" required />
+                <input
+                  name="date"
+                  type="date"
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                  required
+                />
               </Field>
-              <Field label="Time (Pacific)">
+              <Field
+                label={`Time (${data.settings.timeZone ?? DEFAULT_TIMEZONE})`}
+              >
                 <input name="time" type="time" required />
               </Field>
               <Field label="Slots">
@@ -635,17 +653,8 @@ function Schedule({
                   required
                 />
               </Field>
-              <Field label="Weeks">
-                <input
-                  name="weeks"
-                  type="number"
-                  min="1"
-                  max="20"
-                  defaultValue="1"
-                  required
-                />
-              </Field>
             </div>
+            <RepeatFields rule={repeat} date={date} onChange={setRepeat} />
           </>
         )}
         <div className="form-grid">
@@ -682,7 +691,9 @@ function Schedule({
                   defaultValue={data.settings.priorityRoleId}
                 />
               </Field>
-              <Field label="Public opening (Pacific)">
+              <Field
+                label={`Public opening (${data.settings.timeZone ?? DEFAULT_TIMEZONE})`}
+              >
                 <input name="publicAt" type="datetime-local" />
               </Field>
             </div>

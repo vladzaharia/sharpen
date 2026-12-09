@@ -104,7 +104,7 @@ function PeopleList({
           <Notice tone="warning">{data.sync.error}</Notice>
         ) : data.sync?.completedAt ? (
           <span className="muted">
-            Synced {when(data.sync.completedAt / 1000)}
+            Synced {when(data.sync.completedAt / 1000, data.timeZone)}
           </span>
         ) : null}
         {data.profiles.length === 0 && <Empty>No matching players.</Empty>}
@@ -148,17 +148,18 @@ function PeopleList({
   );
 }
 
-export function PlayerProfile() {
+export function PlayerProfile({
+  selfOnly = false,
+}: {
+  selfOnly?: boolean;
+} = {}) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
+  const id = selfOnly ? undefined : search.id;
   return (
-    <QueryContent query={useQuery(profileQuery(guild, search.id))}>
+    <QueryContent query={useQuery(profileQuery(guild, id))}>
       {(data) => (
-        <ProfileView
-          key={data.profile.discord_id}
-          data={data}
-          self={!search.id}
-        />
+        <ProfileView key={data.profile.discord_id} data={data} self={!id} />
       )}
     </QueryContent>
   );
@@ -227,7 +228,7 @@ function ProfileView({ data, self }: { data: ProfileContext; self: boolean }) {
               <div className="record" key={`${r.session_id}:${r.slot}`}>
                 <span className="record-label">
                   <strong>{r.description}</strong>
-                  <span>{when(r.starts_at)}</span>
+                  <span>{when(r.starts_at, data.timeZone)}</span>
                 </span>
                 <span className="actions">
                   <HollowValue id={r.hollow_id} catalog={hollows} />
@@ -288,7 +289,7 @@ function ProfileView({ data, self }: { data: ProfileContext; self: boolean }) {
               <div className="record" key={event.id ?? i}>
                 <span className="record-label">
                   <strong>{event.description}</strong>
-                  <span>{when(event.created_at / 1000)}</span>
+                  <span>{when(event.created_at / 1000, data.timeZone)}</span>
                 </span>
                 <HollowValue id={event.hollow_id} catalog={hollows} />
                 {event.cycles ? <Badge>{event.cycles} cycles</Badge> : null}

@@ -5,6 +5,12 @@ import type { Workshop } from "../src/workshop";
 
 export type Hollow = (typeof HOLLOW_CATALOG)[number];
 export type Choice = { id: string; name: string };
+export type SharpeningEvents = {
+  timeZone?: string;
+  operatorId: string;
+  events: Rpc<"sharpeningSessions">;
+};
+export type EventRoster = Rpc<"eventRoster">;
 export type Server = Choice & { icon?: string | null; manager?: boolean };
 type Rpc<Key extends keyof Workshop> = Workshop[Key] extends (
   ...args: never[]
@@ -24,6 +30,7 @@ export type Dashboard = Omit<Rpc<"dashboard">, "ringHistory"> & {
   }[];
 };
 export type ProfileContext = {
+  timeZone?: string;
   profile: Profile;
   events?: Rpc<"sharpeningSessions">;
   teams: Team[];
@@ -35,6 +42,7 @@ export type ProfileContext = {
   server?: Server;
 };
 export type Directory = Omit<Rpc<"profileDirectory">, "sync"> & {
+  timeZone?: string;
   guildId: string;
   csrf: string;
   sync: {
@@ -50,7 +58,10 @@ export type Teams = {
   emojis: Choice[];
   csrf: string;
 };
-export type LabelInventory = Rpc<"labelInventory"> & { csrf: string };
+export type LabelInventory = Rpc<"labelInventory"> & {
+  csrf: string;
+  timeZone?: string;
+};
 export type LabelDetails = Rpc<"labelDetails"> & {
   csrf: string;
   guildId: string;

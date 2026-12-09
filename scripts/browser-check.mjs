@@ -12,6 +12,13 @@ const fixture = JSON.parse(
     "utf8",
   ),
 );
+fixture.equipment ??= {
+  id: "fixture-pool",
+  epoch: 0,
+  members: ["100000000000000009"],
+  shared: false,
+  exclusive: false,
+};
 fixture.sessions.push({
   ...fixture.sessions[0],
   id: "100000000000000083",
@@ -52,11 +59,27 @@ try {
         },
       }),
     );
+    let equipment = { ...fixture.equipment };
     await page.route(`${origin}/api/dashboard**`, (route) =>
-      route.fulfill({ json: fixture }),
+      route.fulfill({ json: { ...fixture, equipment } }),
     );
     await page.route(`${origin}/api/action**`, async (route) => {
-      writes.push(route.request().postDataJSON());
+      const payload = route.request().postDataJSON();
+      writes.push(payload);
+      if (payload.action === "equipment-pool")
+        equipment =
+          payload.sourceGuildId === "own"
+            ? {
+                ...equipment,
+                shared: false,
+                exclusive: true,
+                members: ["100000000000000009"],
+              }
+            : {
+                ...equipment,
+                shared: true,
+                members: ["100000000000000002", "100000000000000009"],
+              };
       await route.fulfill({ json: { saved: true } });
     });
     await page.route(`${origin}/api/profile?*`, (route) =>
@@ -232,7 +255,12 @@ try {
     await form.locator('[name="description"]').fill("Sunday games");
     await form.locator('[name="date"]').fill("2030-02-03");
     await form.locator('[name="time"]').fill("18:00");
-    await form.locator('[name="weeks"]').fill("3");
+    await form.getByLabel("Repeat", { exact: true }).selectOption("weekly");
+    await form.getByLabel("Ends", { exact: true }).selectOption("count");
+    await form.getByLabel("Total sessions", { exact: true }).fill("3");
+    await form
+      .getByText(/Sun, Feb 3, 2030.*Sun, Feb 10, 2030.*Sun, Feb 17, 2030/)
+      .waitFor();
     await form.getByText("Priority booking", { exact: true }).click();
     await form
       .locator('[name="priorityRoleId"]')
@@ -246,16 +274,11 @@ try {
       .getByRole("status")
       .filter({ hasText: "Sessions scheduled." })
       .waitFor();
-    assert.equal(writes.at(-1).sessions.length, 3);
+    assert.equal(writes.at(-1).sessions.length, 1);
     assert.equal(writes.at(-1).daysBefore, 3);
-    assert.deepEqual(
-      writes.at(-1).sessions.map((session) => session.date),
-      ["2030-02-03", "2030-02-10", "2030-02-17"],
-    );
-    assert.deepEqual(
-      writes.at(-1).sessions.map((session) => session.publicAt),
-      ["2030-02-01 09:00", "2030-02-08 09:00", "2030-02-15 09:00"],
-    );
+    assert.equal(writes.at(-1).sessions[0].publicAt, "2030-02-01 09:00");
+    assert.deepEqual(writes.at(-1).repeat.end, { kind: "count", count: 3 });
+    assert.deepEqual(writes.at(-1).repeat.weekdays, [7]);
 
     await navigation("Requests");
     await page
@@ -266,12 +289,14 @@ try {
     await page.locator('[name="slotMinutes"]').waitFor();
     await screenshot("settings", true);
     await page.locator('[name="slotMinutes"]').fill("6");
+    await page.getByLabel("Time zone", { exact: true }).fill("America/Toronto");
     await page.getByRole("button", { name: "Save settings" }).click();
     await page
       .getByRole("status")
       .filter({ hasText: "Settings saved." })
       .waitFor();
     assert.equal(writes.at(-1).settings.slotMinutes, 6);
+    assert.equal(writes.at(-1).settings.timeZone, "America/Toronto");
     await page
       .locator('[name="sourceGuildId"]')
       .selectOption("100000000000000002");
@@ -283,6 +308,22 @@ try {
     assert.equal(writes.at(-1).action, "equipment-pool");
     assert.equal(writes.at(-1).sourceGuildId, "100000000000000002");
 
+    await page.locator('[name="sourceGuildId"]').selectOption("own");
+    const beforeLeave = writes.length;
+    await page.getByRole("button", { name: "Save equipment pool" }).click();
+    const leave = page.getByRole("dialog", {
+      name: "Permanently leave shared equipment?",
+    });
+    await leave.getByRole("button", { name: "Leave permanently" }).waitFor();
+    await screenshot("equipment-leave");
+    await leave.getByRole("button", { name: "Cancel" }).click();
+    assert.equal(writes.length, beforeLeave);
+    await page.getByRole("button", { name: "Save equipment pool" }).click();
+    await leave.getByRole("button", { name: "Leave permanently" }).click();
+    await page
+      .getByText("Sharing permanently disabled.", { exact: true })
+      .waitFor();
+    assert.equal(writes.at(-1).confirmLeavePool, equipment.id);
     await page.goto(`${origin}/emojis`, { waitUntil: "networkidle" });
     await page.locator("#emoji-grid li").first().waitFor();
     assert.ok((await page.locator("#emoji-grid li").count()) >= 41);

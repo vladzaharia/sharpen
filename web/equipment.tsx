@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { DEFAULT_TIMEZONE } from "../src/zones";
 import { type Dashboard, serversQuery } from "./client";
 import { DashboardContent } from "./dashboard";
 import {
@@ -165,7 +166,7 @@ function HollowInventory({ data }: { data: Dashboard }) {
                 />,
                 ring.ring_uses,
                 `${ring.cycles_used} / ${ring.cycle_capacity}`,
-                when(ring.replaced_at / 1000),
+                when(ring.replaced_at / 1000, data.settings.timeZone),
               ],
             }))}
           />
@@ -485,6 +486,7 @@ function SettingsContent({ data }: { data: Dashboard }) {
   const servers = useQuery(serversQuery());
   const save = useWrite(guild, data.csrf);
   const pool = useWrite(guild, data.csrf);
+  const [leavePool, setLeavePool] = useState<string>();
   const members = data.equipment?.members ?? [];
   const sources = (servers.data?.servers ?? []).filter(
     (server) => server.id !== guild && server.manager !== false,
@@ -546,9 +548,27 @@ function SettingsContent({ data }: { data: Dashboard }) {
           <Panel title="Bookings">
             <div className="form-grid">
               {numeric(numbers.slice(0, 4))}
-              <Field label="Timezone" className="wide-field">
-                <input value="America/Los_Angeles" readOnly />
+              <Field label="Time zone" className="wide-field">
+                <input
+                  name="timeZone"
+                  list="server-time-zones"
+                  required
+                  defaultValue={data.settings.timeZone ?? DEFAULT_TIMEZONE}
+                  autoComplete="off"
+                  maxLength={64}
+                />
               </Field>
+              <datalist id="server-time-zones">
+                {[
+                  ...new Set([
+                    DEFAULT_TIMEZONE,
+                    "UTC",
+                    ...Intl.supportedValuesOf("timeZone"),
+                  ]),
+                ].map((zone) => (
+                  <option value={zone} key={zone} />
+                ))}
+              </datalist>
             </div>
           </Panel>
           <Panel title="Announcements">
@@ -589,37 +609,83 @@ function SettingsContent({ data }: { data: Dashboard }) {
           </Badge>
         }
       >
-        <form
-          className="inline-form"
-          key={data.equipment?.epoch}
-          onSubmit={(e) => {
-            const fields = formData(e);
-            pool.mutate({
-              action: "equipment-pool",
-              sourceGuildId: fields.get("sourceGuildId"),
-            });
-          }}
-        >
-          <Field label="Equipment">
-            <Options
+        {data.equipment.exclusive ? (
+          <span>Sharing permanently disabled.</span>
+        ) : (
+          <form
+            className="inline-form"
+            key={data.equipment?.epoch}
+            onSubmit={(e) => {
+              const fields = formData(e);
+              if (
+                fields.get("sourceGuildId") === "own" &&
+                data.equipment.shared
+              ) {
+                setLeavePool(data.equipment.id);
+                return;
+              }
+              pool.mutate({
+                action: "equipment-pool",
+                sourceGuildId: fields.get("sourceGuildId"),
+              });
+            }}
+          >
+            <Field label="Equipment">
+              <Options
+                disabled={!data.actor.admin || pool.isPending}
+                options={[
+                  { id: "own", name: "Own equipment" },
+                  ...sources.map((server) => ({
+                    id: server.id,
+                    name: `Share with ${server.name}`,
+                  })),
+                ]}
+                name="sourceGuildId"
+                empty="Choose equipment"
+                defaultValue={source?.id ?? (members.length > 1 ? "" : "own")}
+                required
+              />
+            </Field>
+            <Button
+              type="submit"
               disabled={!data.actor.admin || pool.isPending}
-              options={[
-                { id: "own", name: "Own equipment" },
-                ...sources.map((server) => ({
-                  id: server.id,
-                  name: `Share with ${server.name}`,
-                })),
-              ]}
-              name="sourceGuildId"
-              empty="Choose equipment"
-              defaultValue={source?.id ?? (members.length > 1 ? "" : "own")}
-              required
-            />
-          </Field>
-          <Button type="submit" disabled={!data.actor.admin || pool.isPending}>
-            Save equipment pool
-          </Button>
-        </form>
+            >
+              Save equipment pool
+            </Button>
+          </form>
+        )}
+        {leavePool && (
+          <Modal
+            title="Permanently leave shared equipment?"
+            busy={pool.isPending}
+            onClose={() => setLeavePool(undefined)}
+          >
+            <p>
+              This server will use its own rings. It cannot share equipment
+              again. The shared pool keeps its ring counts and history.
+            </p>
+            {pool.error && <Notice tone="error">{pool.error.message}</Notice>}
+            <div className="actions">
+              <Button onClick={() => setLeavePool(undefined)}>Cancel</Button>
+              <Button
+                variant="danger"
+                disabled={pool.isPending}
+                onClick={() =>
+                  pool.mutate(
+                    {
+                      action: "equipment-pool",
+                      sourceGuildId: "own",
+                      confirmLeavePool: leavePool,
+                    },
+                    { onSuccess: () => setLeavePool(undefined) },
+                  )
+                }
+              >
+                Leave permanently
+              </Button>
+            </div>
+          </Modal>
+        )}
         {pool.error && <Notice tone="error">{pool.error.message}</Notice>}
         {pool.isSuccess && (
           <Notice tone="success">Equipment pool saved.</Notice>

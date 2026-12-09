@@ -65,13 +65,18 @@ const labels = createRoute({
 const scan = createRoute({
   getParentRoute: () => root,
   path: "/scan",
-  component: lazyRouteComponent(() => import("./scanner"), "Scanner"),
+  component: lazyRouteComponent(() => import("./scan-setup"), "Scanner"),
+});
+const eventView = createRoute({
+  getParentRoute: () => root,
+  path: "/events/$eventId",
+  component: lazyRouteComponent(() => import("./event-view"), "EventView"),
 });
 const labelScan = createRoute({
   getParentRoute: () => root,
   path: "/s/$code",
   caseSensitive: false,
-  component: lazyRouteComponent(() => import("./scanner"), "Scanner"),
+  component: lazyRouteComponent(() => import("./scan-setup"), "Scanner"),
 });
 
 export const router = createRouter({
@@ -87,6 +92,7 @@ export const router = createRouter({
     teams,
     labels,
     scan,
+    eventView,
     labelScan,
   ]),
   // Discord snowflakes must remain strings, including when passed in a URL.

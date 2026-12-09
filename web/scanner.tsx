@@ -1,11 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import {
-  Link,
-  useLocation,
-  useNavigate,
-  useSearch,
-} from "@tanstack/react-router";
-import { Camera, Check, Keyboard, ScanLine, X } from "lucide-react";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { Camera, Check, Keyboard, ScanLine } from "lucide-react";
 import {
   type ChangeEvent,
   type FormEvent,
@@ -17,25 +11,15 @@ import type { Profile } from "../src/profiles";
 import { decodeQr, useCamera } from "./camera";
 import {
   ApiError,
-  embedded,
   get,
   type LabelDetails,
   type ProfileContext,
-  rememberedServer,
-  serversQuery,
+  type Server,
 } from "./client";
-import { Identity, PlayerPicker, SharpenForm } from "./player";
-import {
-  Button,
-  Field,
-  formData,
-  IconButton,
-  Notice,
-  Options,
-  Pending,
-  Sheet,
-} from "./ui";
-import { ExternalLink, SignIn, scopedSearch, useWorkspace } from "./workspace";
+import { PlayerPicker, PlayerWorkSheet } from "./player";
+import type { WorkTarget } from "./sharpening";
+import { Button, Field, formData, Notice, Pending, Sheet } from "./ui";
+import { SignIn, scopedSearch } from "./workspace";
 
 type ScannerView =
   | { kind: "options" | "people" | "code" | "idle" | "loading" }
@@ -60,42 +44,36 @@ function parseCode(input: string) {
   return code;
 }
 
-export function Scanner() {
-  const { guild } = useWorkspace();
-  const search = useSearch({ strict: false });
-  const { pathname } = useLocation();
-  const code = /^\/s\/([0-9A-HJKMNP-TV-Z]{12})$/i.exec(pathname)?.[1];
-  return (
-    <ScannerExperience
-      key={code || "scanner"}
-      requestedGuild={guild || search.guild}
-      directCode={code}
-    />
-  );
-}
-
-function ScannerExperience({
-  requestedGuild,
+export type EntryMode = "camera" | "options" | "people" | "label";
+export type Run = { target: WorkTarget; entry: EntryMode };
+export function ScannerExperience({
+  guild,
+  servers,
   directCode,
+  run,
+  eventName,
+  onChange,
+  onExit,
 }: {
-  requestedGuild?: string;
+  guild: string;
+  servers: Server[];
   directCode?: string;
+  run: Run;
+  eventName?: string;
+  onChange: () => void;
+  onExit: () => void;
 }) {
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
-  const operator = useQuery({ ...serversQuery(), enabled: !embedded });
-  const servers = operator.data?.servers ?? [];
-  const [guildOverride, setGuildOverride] = useState<string>();
-  const requested = [guildOverride, requestedGuild, rememberedServer()].find(
-    (id) => servers.some((server) => server.id === id),
-  );
-  const guild = requested ?? servers[0]?.id ?? "";
-  const server = servers.find((entry) => entry.id === guild);
   const [view, setView] = useState<ScannerView>({
-    kind: directCode ? "loading" : "options",
+    kind:
+      run.entry === "label"
+        ? "loading"
+        : run.entry === "camera"
+          ? "idle"
+          : run.entry,
   });
-  const [armed, setArmed] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [armed, setArmed] = useState(run.entry === "camera");
   const [receipt, setReceipt] = useState("");
   const [startedDirect, setStartedDirect] = useState(false);
   const attempt = useRef<AbortController | undefined>(undefined);
@@ -109,8 +87,8 @@ function ScannerExperience({
 
   function dismiss() {
     attempt.current?.abort();
-    if (embedded || (!armed && view.kind === "options")) {
-      void navigate({ to: "/dashboard", search: scopedSearch(search, guild) });
+    if (!armed && view.kind === "options") {
+      onExit();
       return;
     }
     setView({ kind: armed ? "idle" : "options" });
@@ -150,7 +128,7 @@ function ScannerExperience({
       if (!signal.aborted) setView({ kind: "review", context });
     }
   }
-  async function lookup(value: string, direct = false) {
+  async function lookup(value: string) {
     const { signal } = begin();
     try {
       const code = parseCode(value);
@@ -159,7 +137,7 @@ function ScannerExperience({
         signal,
       });
       if (signal.aborted) return;
-      if (owner.guildId !== guild && guild && !direct) {
+      if (owner.guildId !== guild) {
         const other = servers.find((entry) => entry.id === owner.guildId);
         if (!other)
           throw new ApiError("Operator access required for this label.", 403);
@@ -171,7 +149,6 @@ function ScannerExperience({
         });
         return;
       }
-      if (direct) setGuildOverride(owner.guildId);
       await resolve(code, owner.guildId, signal);
     } catch (error) {
       if (!signal.aborted) fail(error);
@@ -198,7 +175,6 @@ function ScannerExperience({
     const keyboard = (event: KeyboardEvent) => {
       if (
         !guild ||
-        busy ||
         event.isComposing ||
         event.key !== "/" ||
         event.altKey ||
@@ -215,11 +191,14 @@ function ScannerExperience({
     };
     window.addEventListener("keydown", keyboard);
     return () => window.removeEventListener("keydown", keyboard);
-  }, [guild, busy, view.kind]);
+  }, [guild, view.kind]);
   useEffect(() => {
-    if (directCode && !startedDirect && !embedded && operator.isSuccess) {
+    if (directCode && !startedDirect && run.entry === "label") {
       setStartedDirect(true);
-      void lookup(directCode, true);
+      const { signal } = begin();
+      void resolve(directCode, guild, signal).catch((error) => {
+        if (!signal.aborted) fail(error);
+      });
     }
   });
   useEffect(() => {
@@ -254,26 +233,25 @@ function ScannerExperience({
     void lookup(String(values.get("code") ?? ""));
   }
   const returnSearch = scopedSearch(search, guild);
-  const exit = (
+  const eventLink = run.target.kind === "event" && (
     <Link
       className="button button--quiet"
-      to="/dashboard"
+      to="/events/$eventId"
+      params={{ eventId: run.target.id }}
       search={returnSearch}
     >
-      Exit scanner
+      Event view
     </Link>
   );
   const options = (
     <>
-      {servers.length > 1 && (
-        <Field label="Server">
-          <Options
-            options={servers}
-            value={guild}
-            onChange={(e) => setGuildOverride(e.target.value)}
-          />
-        </Field>
-      )}
+      <div className="actions spread">
+        <strong>{eventName || "Ad-hoc"}</strong>
+        <Button variant="quiet" onClick={onChange}>
+          Change
+        </Button>
+      </div>
+      {eventLink}
       {!camera.ready ? (
         <Button variant="primary" disabled={!guild} onClick={start}>
           <Camera size={18} aria-hidden /> Start camera
@@ -302,7 +280,9 @@ function ScannerExperience({
           Stop camera
         </Button>
       )}
-      {exit}
+      <Button variant="quiet" onClick={onExit}>
+        Exit scanner
+      </Button>
     </>
   );
   return (
@@ -317,33 +297,7 @@ function ScannerExperience({
         onChange={(event) => void loadImage(event)}
         aria-label="Scan label image"
       />
-      {embedded && (
-        <Sheet title="Scan skates" onClose={dismiss}>
-          <ExternalLink
-            className="button button--primary"
-            href={`https://sharpen.vlad.gg/scan${guild ? `?guild=${guild}` : ""}`}
-          >
-            Open scanner in browser
-          </ExternalLink>
-          {exit}
-        </Sheet>
-      )}
-      {!embedded && (operator.isPending || operator.error || !guild) && (
-        <Sheet title="Scan skates" onClose={dismiss}>
-          {operator.isPending ? (
-            <Pending />
-          ) : operator.error instanceof ApiError &&
-            operator.error.status === 401 ? (
-            <SignIn />
-          ) : (
-            <Notice tone="error">
-              {operator.error?.message || "Operator access required."}
-            </Notice>
-          )}
-          {exit}
-        </Sheet>
-      )}
-      {!embedded && guild && view.kind === "idle" && (
+      {view.kind === "idle" && (
         <div className="scanner-dock">
           <span className="scanner-status" role="status">
             {receipt ? (
@@ -364,12 +318,12 @@ function ScannerExperience({
           </Button>
         </div>
       )}
-      {!embedded && guild && view.kind === "options" && (
+      {view.kind === "options" && (
         <Sheet title="Scan skates" onClose={dismiss}>
           {options}
         </Sheet>
       )}
-      {!embedded && guild && view.kind === "people" && (
+      {view.kind === "people" && (
         <Sheet title="Find player" onClose={dismiss}>
           <PlayerPicker
             guild={guild}
@@ -386,7 +340,7 @@ function ScannerExperience({
           )}
         </Sheet>
       )}
-      {!embedded && guild && view.kind === "code" && (
+      {view.kind === "code" && (
         <Sheet title="Enter label code" onClose={dismiss}>
           <form className="inline-form" onSubmit={typed}>
             <Field label="Label code or URL">
@@ -398,12 +352,12 @@ function ScannerExperience({
           </form>
         </Sheet>
       )}
-      {!embedded && guild && view.kind === "loading" && (
+      {view.kind === "loading" && (
         <Sheet title="Looking up label" onClose={dismiss}>
           <Pending />
         </Sheet>
       )}
-      {!embedded && guild && view.kind === "invalid" && (
+      {view.kind === "invalid" && (
         <Sheet
           title={view.status === 403 ? "Operator access required" : "Scanner"}
           onClose={dismiss}
@@ -423,17 +377,17 @@ function ScannerExperience({
           </div>
         </Sheet>
       )}
-      {!embedded && guild && view.kind === "switch" && (
+      {view.kind === "switch" && (
         <Sheet title={view.name} onClose={dismiss}>
           <Notice tone="warning">This label uses a different server.</Notice>
           <div className="actions">
             <Button
               variant="primary"
               onClick={() => {
-                setGuildOverride(view.guild);
-                const { signal } = begin();
-                void resolve(view.code, view.guild, signal).catch((error) => {
-                  if (!signal.aborted) fail(error);
+                void navigate({
+                  to: "/s/$code",
+                  params: { code: view.code },
+                  search: scopedSearch(search, view.guild),
                 });
               }}
             >
@@ -443,7 +397,7 @@ function ScannerExperience({
           </div>
         </Sheet>
       )}
-      {!embedded && guild && view.kind === "unassigned" && (
+      {view.kind === "unassigned" && (
         <Sheet title="Unassigned label" onClose={dismiss}>
           <code>{view.code}</code>
           <div className="actions">
@@ -458,61 +412,29 @@ function ScannerExperience({
           </div>
         </Sheet>
       )}
-      {!embedded && guild && view.kind === "review" && (
-        <Sheet
-          title={[
-            view.context.profile.person.number &&
-              `Jersey ${view.context.profile.person.number}`,
-            view.context.profile.person.name ||
-              view.context.profile.discord_name,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
+      {view.kind === "review" && (
+        <PlayerWorkSheet
+          context={view.context}
+          target={run.target}
+          eventName={eventName}
           onClose={dismiss}
-          busy={busy}
-          titleContent={
-            <div className="scan-identity">
-              <Identity profile={view.context.profile} jerseyFirst />
-              {server && <span className="sr-only">{server.name}</span>}
-            </div>
-          }
-        >
-          <SharpenForm
-            scan
-            context={view.context}
-            onSaved={(message) => {
-              setReceipt(message);
-              setView({ kind: armed ? "idle" : "options" });
-            }}
-            busyChange={setBusy}
-          />
-          <div className="actions spread">
-            <Link
-              className="button button--quiet"
-              to="/profile"
-              search={scopedSearch(search, view.context.guildId, {
-                id: view.context.profile.discord_id,
-              })}
-            >
-              Profile
-            </Link>
-            {!armed && (
+          onSaved={(message) => {
+            setReceipt(message);
+            setView({ kind: armed ? "idle" : "options" });
+          }}
+          actions={(busy) =>
+            !armed && (
               <Button onClick={start} disabled={busy}>
                 <ScanLine size={16} aria-hidden /> Scan next
               </Button>
-            )}
-          </div>
-        </Sheet>
+            )
+          }
+        />
       )}
       {receipt && !armed && view.kind === "options" && (
         <div className="sr-only" role="status">
           {receipt}
         </div>
-      )}
-      {!guild && armed && (
-        <IconButton label="Stop camera" onClick={() => setArmed(false)}>
-          <X size={17} aria-hidden />
-        </IconButton>
       )}
     </main>
   );

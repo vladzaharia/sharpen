@@ -298,6 +298,9 @@ async function route(
           payload.sourceGuildId,
           env,
           payload.requestId,
+          typeof payload.confirmLeavePool === "string"
+            ? payload.confirmLeavePool
+            : undefined,
         ),
       );
     const destination =
@@ -395,7 +398,7 @@ async function route(
   try {
     if (
       interaction.type === 3 &&
-      /^sharpen:equipment(?::\d{1,3}|-select)?$/.test(
+      /^sharpen:equipment(?::\d{1,3}|-select|-leave:\d+)?$/.test(
         interaction.data?.custom_id ?? "",
       )
     )

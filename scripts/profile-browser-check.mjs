@@ -155,10 +155,25 @@ try {
     const inventory = structuredClone(labels);
     let writeFailure = false;
     let signedIn = true;
+    let operator = true;
+    const friday = profile.reservations[0].session_id;
+    const sunday = "100000000000000085";
+    const upcoming = [
+      {
+        id: friday,
+        description: "Friday game",
+        startsAt: Math.floor(profile.reservations[0].starts_at),
+      },
+      {
+        id: sunday,
+        description: "Sunday practice",
+        startsAt: Math.floor(Date.now() / 1000) + 86400,
+      },
+    ];
     await fixtureMedia(page);
     await page.route(`${origin}/api/**`, async (route) => {
       const u = new URL(route.request().url());
-      const common = { csrf: "fixture-csrf", guildId, operator: true };
+      const common = { csrf: "fixture-csrf", guildId, operator };
       if (
         u.pathname === "/api/servers" ||
         u.pathname === "/api/profile-servers"
@@ -166,9 +181,51 @@ try {
         return route.fulfill({
           status: signedIn ? 200 : 401,
           json: signedIn
-            ? { servers: [{ id: guildId, name: "Ice Owls", icon: serverIcon }] }
+            ? {
+                servers:
+                  operator || u.pathname === "/api/profile-servers"
+                    ? [{ id: guildId, name: "Ice Owls", icon: serverIcon }]
+                    : [],
+              }
             : { error: "Sign in with Discord." },
         });
+      if (u.pathname === "/api/sharpening-events")
+        return route.fulfill({
+          json: { operatorId: profile.discord_id, events: upcoming },
+        });
+      if (u.pathname === "/api/event-roster") {
+        const event = upcoming.find(
+          (e) => e.id === u.searchParams.get("event"),
+        );
+        assert(event);
+        return route.fulfill({
+          json: {
+            ...event,
+            status: "scheduled",
+            reservations: [
+              {
+                ...profileFixture.reservations.find(
+                  (r) => r.session_id === event.id,
+                ),
+                user_id: profile.discord_id,
+                name: profile.person.name,
+                number: profile.person.number,
+                avatar: profile.avatar,
+              },
+              {
+                user_id: "100000000000000099",
+                name: "Jordan Reed",
+                number: "12",
+                slot: 3,
+                hollow_id: "fire-1_2",
+                hollow_change: 0,
+                completed_at: Date.now(),
+                outcome: "sharpened",
+              },
+            ],
+          },
+        });
+      }
       if (u.pathname === "/api/profile") {
         if (!signedIn)
           return route.fulfill({
@@ -491,7 +548,18 @@ try {
     await editor.getByRole("img", { name: "Skate label preview" }).waitFor();
     await screenshot("label-design");
 
+    async function chooseRun(kind, eventId, entry, capture) {
+      const setup = page.getByRole("dialog", { name: "Sharpen", exact: true });
+      await setup.getByRole("radio", { name: kind, exact: true }).check();
+      if (kind === "Event")
+        await setup
+          .getByRole("combobox", { name: "Event", exact: true })
+          .selectOption(eventId);
+      if (capture) await screenshot(capture);
+      await setup.getByRole("button", { name: entry, exact: true }).click();
+    }
     await page.goto(`${origin}/s/${labels[0].code}`);
+    await chooseRun("Event", friday, "Open label", "scan-sharpen-event");
     const review = page.getByRole("dialog", {
       name: "Jersey 87 · Alex Skater",
       exact: true,
@@ -571,13 +639,7 @@ try {
       "Actual hollow",
     );
     const before = writes.length;
-    await review.getByRole("button", { name: "Sharpen", exact: true }).click();
-    assert(
-      await review
-        .getByRole("radio", { name: "Event", exact: true })
-        .isChecked(),
-    );
-    await screenshot("scan-sharpen-event");
+    assert.equal(await review.getByRole("radio").count(), 0);
     await review.getByRole("button", { name: "Complete reservation" }).click();
     await review.getByRole("button", { name: "Back", exact: true }).click();
     assert.equal(writes.length, before);
@@ -615,14 +677,11 @@ try {
       0,
     );
     await screenshot("scan-completed");
-    await review.getByRole("button", { name: "Sharpen", exact: true }).click();
-    await review
-      .getByRole("button", { name: "Complete reservation" })
-      .waitFor();
     assert.equal(writes.length, afterBooking);
     profileFixture = structuredClone(profile);
 
     await page.goto(`${origin}/scan?guild=${guildId}`);
+    await chooseRun("Event", friday, "Scanner options");
     await page.locator('input[aria-label="Scan label image"]').setInputFiles({
       name: "skate-label.png",
       mimeType: "image/png",
@@ -669,7 +728,8 @@ try {
       });
     });
     await page.goto(`${origin}/scan?guild=${guildId}`);
-    await page.getByRole("button", { name: "Start camera" }).click();
+    assert.equal(await page.evaluate(() => Boolean(window.testCamera)), false);
+    await chooseRun("Event", friday, "Start camera", "scan-start-event");
     await page
       .getByRole("status")
       .filter({ hasText: "Scanner ready" })
@@ -714,7 +774,9 @@ try {
     await screenshot("scanner-lookup-result");
     await review.getByRole("button", { name: "Close", exact: true }).click();
     await page.getByRole("button", { name: "Options", exact: true }).click();
-    await page.getByRole("link", { name: "Exit scanner", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Exit scanner", exact: true })
+      .click();
     await page.waitForURL((url) => url.pathname === "/dashboard");
     assert.equal(
       await page.evaluate(() => window.testCamera.getTracks()[0].readyState),
@@ -727,9 +789,10 @@ try {
       reservations: [],
     };
     await page.goto(`${origin}/s/${labels[0].code}`);
+    await chooseRun("Ad-hoc", null, "Open label", "scan-sharpen-adhoc");
     await currentField.waitFor();
     const recordWork = review.getByRole("button", {
-      name: "Sharpen",
+      name: "Record sharpening",
       exact: true,
     });
     assert(await recordWork.isDisabled());
@@ -755,11 +818,6 @@ try {
     await preferredField.click();
     await page.getByRole("option", { name: '5/8"', exact: true }).click();
     await recordWork.click();
-    assert(await review.getByRole("radio", { name: "Ad-hoc" }).isChecked());
-    await screenshot("scan-sharpen-adhoc");
-    await review
-      .getByRole("button", { name: "Record sharpening", exact: true })
-      .click();
     await review.getByRole("button", { name: "Confirm 10 passes" }).click();
     await review.waitFor({ state: "hidden" });
     assert.equal(writes.at(-1).preferredHollow, "radius-5_8");
@@ -767,12 +825,10 @@ try {
     assert.equal(writes.at(-1).action, "profile-sharpen");
 
     assert.equal(writes.at(-1).eventId, undefined);
+    await page.goto(`${origin}/scan?guild=${guildId}`);
+    await chooseRun("Event", sunday, "Scanner options");
     await page.goto(`${origin}/s/${labels[0].code}`);
-    await review.getByRole("button", { name: "Sharpen", exact: true }).click();
-    await review.getByRole("radio", { name: "Event", exact: true }).check();
-    await review
-      .getByRole("combobox", { name: "Event", exact: true })
-      .selectOption("100000000000000085");
+    await review.getByText("Sunday practice", { exact: true }).waitFor();
     await review
       .getByRole("button", { name: "Record sharpening", exact: true })
       .click();
@@ -780,6 +836,40 @@ try {
     assert.equal(writes.at(-1).eventId, "100000000000000085");
     assert.equal(writes.at(-1).sessionId, undefined);
 
+    profileFixture = structuredClone(profile);
+    profileFixture.reservations.push({
+      ...profileFixture.reservations[0],
+      session_id: sunday,
+      description: "Sunday practice",
+      slot: 3,
+      hollow_id: "fire-1_2",
+    });
+    await page.goto(`${origin}/events/${sunday}?guild=${guildId}`);
+    await page
+      .getByRole("heading", { name: "Sunday practice", exact: true })
+      .waitFor();
+    await screenshot("event-view");
+    await page.getByRole("button", { name: /Alex Skater/ }).click();
+    await review.getByText("Sunday practice", { exact: true }).waitFor();
+    assert.equal(
+      await displayedRing.getAttribute("src"),
+      "/ring-icons/fire-1_2.webp",
+    );
+    assert.equal(await review.getByRole("radio").count(), 0);
+    await screenshot("event-view-sheet");
+    await review
+      .getByRole("button", { name: "Complete reservation", exact: true })
+      .click();
+    await review
+      .getByRole("button", { name: "Confirm 10 passes", exact: true })
+      .click();
+    await review.waitFor({ state: "hidden" });
+    assert.equal(writes.at(-1).sessionId, sunday);
+    assert.equal(writes.at(-1).slot, 3);
+    await page
+      .getByRole("status")
+      .filter({ hasText: "Reservation completed." })
+      .waitFor();
     profileFixture = {
       ...profileFixture,
       registered_at: null,
@@ -806,6 +896,38 @@ try {
         `/profile?guild=${guildId}`,
       );
     }
+    signedIn = true;
+    operator = false;
+    for (const entry of [
+      "/",
+      "/settings",
+      "/scan",
+      `/events/${sunday}`,
+      "/profile?id=100000000000000099",
+      `/s/${labels[0].code}`,
+    ]) {
+      await page.goto(origin + entry);
+      await page
+        .getByRole("heading", { name: "My Profile", exact: true })
+        .waitFor()
+        .catch(async (error) => {
+          throw new Error(
+            `Member entry ${entry} opened ${page.url()}: ${await page.title()}`,
+            { cause: error },
+          );
+        });
+      assert.equal(
+        await page.getByRole("button", { name: "Menu", exact: true }).count(),
+        0,
+      );
+      assert.equal(
+        await page
+          .getByRole("navigation", { name: "Dashboard", exact: true })
+          .count(),
+        0,
+      );
+    }
+    await screenshot("member-only");
     await page.close();
   }
   assert.deepEqual(errors, []);

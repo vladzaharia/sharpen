@@ -3,7 +3,6 @@ import { Select } from "@base-ui/react/select";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Link,
-  Navigate,
   Outlet,
   useLocation,
   useNavigate,
@@ -30,14 +29,18 @@ import {
 } from "lucide-react";
 import {
   createContext,
+  lazy,
   type ReactNode,
+  Suspense,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from "react";
 import {
   ApiError,
   embedded,
+  get,
   hostSession,
   openOutside,
   post,
@@ -59,7 +62,15 @@ import {
   Pending,
 } from "./ui";
 
-type Scope = { guild: string; operator: boolean; server?: Server };
+const MemberProfile = lazy(async () => ({
+  default: (await import("./people")).PlayerProfile,
+}));
+type Scope = {
+  guild: string;
+  operator: boolean;
+  server?: Server;
+  servers?: Server[];
+};
 const WorkspaceContext = createContext<Scope>({ guild: "", operator: false });
 export const useWorkspace = () => useContext(WorkspaceContext);
 
@@ -156,6 +167,22 @@ function Entry({
   );
 }
 
+function OwnProfileRedirect({ guild }: { guild: string }) {
+  const navigate = useNavigate();
+  const search = useSearch({ strict: false });
+  const redirected = useRef(false);
+  useEffect(() => {
+    if (redirected.current) return;
+    redirected.current = true;
+    void navigate({
+      to: "/profile",
+      search: scopedSearch(search, guild),
+      replace: true,
+    });
+  }, [guild, navigate, search]);
+  return <Pending />;
+}
+
 export function Workspace() {
   const { pathname, searchStr } = useLocation();
   const search = useSearch({ strict: false });
@@ -170,48 +197,50 @@ export function Workspace() {
   });
   const operators = useQuery({
     ...serversQuery(),
-    enabled:
-      (!embedded || Boolean(host.data)) &&
-      !self &&
-      !directScan &&
-      !(embedded && pathname === "/"),
+    enabled: !embedded && !self,
   });
-  const members = useQuery({
-    ...serversQuery(true),
-    enabled:
-      !embedded &&
-      !directScan &&
-      (self || operators.data?.servers.length === 0),
+  const code = directScan ? pathname.split("/")[2] : undefined;
+  const label = useQuery({
+    queryKey: ["label-owner", code],
+    enabled: Boolean(code) && !embedded && operators.isSuccess,
+    queryFn: ({ signal }) =>
+      get<{ guildId: string }>("/api/label", { values: { code }, signal }),
+    retry: false,
   });
   const servers = operators.data?.servers ?? [];
-  const available = self ? (members.data?.servers ?? []) : servers;
+  const wanted = label.data?.guildId || search.guild;
+  const needMembers =
+    !embedded &&
+    (self ||
+      (operators.isSuccess &&
+        (!servers.length ||
+          Boolean(wanted && !servers.some((item) => item.id === wanted)))));
+  const members = useQuery({ ...serversQuery(true), enabled: needMembers });
+  const available = needMembers ? (members.data?.servers ?? []) : servers;
   const selected =
-    [search.guild, rememberedServer()].flatMap((id) =>
-      available.filter((server) => server.id === id),
-    )[0] ?? available[0];
+    [wanted, rememberedServer()]
+      .map((id) => available.find((item) => item.id === id))
+      .find(Boolean) ?? available[0];
   const guild = embedded ? host.data || "" : selected?.id || "";
-  const needOwn = Boolean(guild) && (embedded || self) && !directScan;
-  const own = useQuery({
-    ...profileQuery(guild),
-    enabled: needOwn,
-  });
+  const needOwn =
+    Boolean(guild) &&
+    (embedded || self || !servers.some((item) => item.id === guild));
+  const own = useQuery({ ...profileQuery(guild), enabled: needOwn });
   const error =
     host.error ||
-    operators.error ||
-    members.error ||
-    (needOwn ? own.error : null);
+    (!embedded && !self && operators.error) ||
+    (needMembers && members.error) ||
+    (needOwn && own.error);
   const retry = () => {
     if (host.error) void host.refetch();
     if (operators.error) void operators.refetch();
     if (members.error) void members.refetch();
     if (own.error) void own.refetch();
   };
-  const server = own.data?.server?.name
-    ? own.data.server
-    : available.find((candidate) => candidate.id === guild);
+  const server = own.data?.server?.name ? own.data.server : selected;
   const operator = needOwn
-    ? (own.data?.operator ?? false)
-    : !self && Boolean(server);
+    ? own.data?.operator === true
+    : servers.some((item) => item.id === guild);
 
   useEffect(() => {
     if (self && !embedded && error instanceof ApiError && error.status === 401)
@@ -220,17 +249,6 @@ export function Workspace() {
       );
   }, [self, error, pathname, searchStr]);
 
-  if (embedded && pathname === "/")
-    return <Navigate to="/profile" search={scopedSearch(search, "")} replace />;
-  // The scanner owns its camera and all of its entry and error states.
-  if (scanner)
-    return (
-      <WorkspaceContext.Provider
-        value={{ guild: guild || search.guild || "", operator, server }}
-      >
-        <Outlet />
-      </WorkspaceContext.Provider>
-    );
   if (error)
     return (
       <Entry
@@ -250,9 +268,11 @@ export function Workspace() {
       </Entry>
     );
   if (
-    (embedded && (host.isPending || !host.data || own.isPending)) ||
-    (!embedded && (self ? members.isPending : operators.isPending)) ||
-    (self && Boolean(guild) && own.isPending)
+    (embedded && (host.isPending || !host.data)) ||
+    (!embedded && !self && operators.isPending) ||
+    (needMembers && members.isPending) ||
+    (directScan && !embedded && label.isPending) ||
+    (needOwn && own.isPending)
   ) {
     if (embedded && host.isSuccess && !host.data)
       return (
@@ -266,20 +286,6 @@ export function Workspace() {
       </Entry>
     );
   }
-  if (
-    !self &&
-    ((embedded && !operator) ||
-      (!guild && !embedded && members.data?.servers.length))
-  )
-    return (
-      <Navigate to="/profile" search={scopedSearch(search, guild)} replace />
-    );
-  if (!self && operators.data?.servers.length === 0 && members.isPending)
-    return (
-      <Entry title="Sharpen">
-        <Pending />
-      </Entry>
-    );
   if (!guild)
     return (
       <Entry title="No Sharpen servers">
@@ -293,15 +299,44 @@ export function Workspace() {
         )}
       </Entry>
     );
+  if (!operator && !self) return <OwnProfileRedirect guild={guild} />;
+  if (directScan && !embedded && (label.error || label.data?.guildId !== guild))
+    return (
+      <Entry title="Skate label">
+        <Notice tone="error">
+          {label.error?.message || "Operator access required for this label."}
+        </Notice>
+        <Link
+          className="button button--primary"
+          to="/scan"
+          search={scopedSearch(search, guild)}
+        >
+          Open scanner
+        </Link>
+      </Entry>
+    );
+  const scope = { guild, operator, server, servers };
+  if (scanner)
+    return (
+      <WorkspaceContext.Provider value={scope}>
+        <Outlet />
+      </WorkspaceContext.Provider>
+    );
   return (
-    <WorkspaceContext.Provider value={{ guild, operator, server }}>
+    <WorkspaceContext.Provider value={scope}>
       <DashboardShell
         key={guild}
         servers={servers}
         self={self}
         viewer={own.data?.profile}
       >
-        <Outlet />
+        {operator ? (
+          <Outlet />
+        ) : (
+          <Suspense fallback={<Pending />}>
+            <MemberProfile selfOnly />
+          </Suspense>
+        )}
       </DashboardShell>
     </WorkspaceContext.Provider>
   );
@@ -466,6 +501,33 @@ function DashboardShell({
       setSigningOut(false);
     }
   }
+  if (!operator)
+    return (
+      <div className="app-shell app-shell--member">
+        <header className="utility member-header">
+          {server && (
+            <span className="actions">
+              <Avatar name={server.name} src={server.icon} size={26} />
+              {server.name}
+            </span>
+          )}
+          {!embedded && (
+            <IconButton
+              label="Sign out"
+              variant="quiet"
+              disabled={signingOut}
+              onClick={() => void signOut()}
+            >
+              <LogOut size={18} aria-hidden />
+            </IconButton>
+          )}
+        </header>
+        <main id="main" className="page" tabIndex={-1}>
+          {error && <Failure error={error} />}
+          {children}
+        </main>
+      </div>
+    );
   const brand = (
     <Link
       className="brand"

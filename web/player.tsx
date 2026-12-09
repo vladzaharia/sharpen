@@ -1,8 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link, useSearch } from "@tanstack/react-router";
 import { ChevronRight, Search } from "lucide-react";
 import {
   type FormEvent,
   type KeyboardEvent,
+  type ReactNode,
   useDeferredValue,
   useEffect,
   useRef,
@@ -12,6 +14,7 @@ import { playerHollow } from "../src/hollows";
 import type { Profile } from "../src/profiles";
 import { DEFAULT_SETTINGS } from "../src/settings";
 import { directoryQuery, type Hollow, type ProfileContext } from "./client";
+import { WorkChoice, type WorkTarget } from "./sharpening";
 import {
   Avatar,
   Badge,
@@ -22,19 +25,26 @@ import {
   HollowSelect,
   HollowValue,
   Notice,
-  Options,
   Pending,
   RingImage,
+  Sheet,
   when,
 } from "./ui";
 import { useWrite } from "./use-write";
+import { scopedSearch } from "./workspace";
 
 const jerseyGlyphs = import.meta.glob<string>("../assets/emojis/number_*.png", {
   eager: true,
   query: "?url",
   import: "default",
 });
-function JerseyNumber({ number, large }: { number: string; large?: boolean }) {
+export function JerseyNumber({
+  number,
+  large,
+}: {
+  number: string;
+  large?: boolean;
+}) {
   return (
     <span
       role="img"
@@ -227,10 +237,7 @@ export function PlayerPicker({
   );
 }
 
-const rinkDay = new Intl.DateTimeFormat("en-US", {
-  timeZone: "America/Los_Angeles",
-});
-function activeReservations(profile: Profile) {
+function activeReservations(profile: Profile, rinkDay: Intl.DateTimeFormat) {
   const now = Date.now() / 1000;
   return profile.reservations
     .filter(
@@ -283,37 +290,42 @@ function ScanInstructions({
 
 export function SharpenForm({
   context,
-  scan = false,
+  scanTarget,
+  eventName,
   onSaved,
   busyChange,
 }: {
   context: ProfileContext;
-  scan?: boolean;
+  scanTarget?: WorkTarget;
+  eventName?: string;
   onSaved: (message: string) => void;
   busyChange?: (busy: boolean) => void;
 }) {
+  const scan = Boolean(scanTarget);
   const { hollows, guildId, csrf } = context;
   const [profile, setProfile] = useState(context.profile);
   const [preferred, setPreferred] = useState(profile.preferred_hollow || "");
   const [current, setCurrent] = useState(profile.current_hollow || "");
-  const active = activeReservations(profile);
+  const rinkDay = new Intl.DateTimeFormat("en-US", {
+    timeZone: context.timeZone ?? DEFAULT_SETTINGS.timeZone,
+  });
+  const active = activeReservations(profile, rinkDay);
   const events = [
     ...active.map((b) => ({
       id: b.session_id,
-      name: `${b.description} · ${when(b.starts_at)}`,
+      name: `${b.description} · ${when(b.starts_at, context.timeZone)}`,
     })),
     ...(context.events ?? [])
       .filter((e) => !active.some((b) => b.session_id === e.id))
       .map((e) => ({
         id: e.id,
-        name: `${e.description} · ${when(e.startsAt)}`,
+        name: `${e.description} · ${when(e.startsAt, context.timeZone)}`,
       })),
   ];
-  const [selected, setSelected] = useState(events[0]?.id || "");
-  const [purpose, setPurpose] = useState<"event" | "adhoc">(
-    active.length ? "event" : "adhoc",
+  const [chosen, setChosen] = useState<WorkTarget>(
+    active[0] ? { kind: "event", id: active[0].session_id } : { kind: "adhoc" },
   );
-  const [choosing, setChoosing] = useState(!scan);
+  const target = scanTarget ?? chosen;
   const [extra, setExtra] = useState(false);
   const [override, setOverride] = useState<string>();
   const [cycles, setCycles] = useState<string>();
@@ -321,13 +333,19 @@ export function SharpenForm({
   const [notice, setNotice] = useState("");
   const write = useWrite(guildId, csrf, true);
   const booking =
-    purpose === "event"
-      ? active.find((entry) => entry.session_id === selected)
+    target.kind === "event"
+      ? profile.reservations.find(
+          (entry) =>
+            entry.session_id === target.id &&
+            !entry.cancelled &&
+            !entry.completed_at,
+        )
       : undefined;
   const today = rinkDay.format(Date.now());
   const completedBookings = profile.reservations
     .filter((r) => !r.cancelled && r.completed_at)
     .map((r) => ({
+      session_id: r.session_id,
       description: r.description,
       starts_at: r.starts_at,
       completed_at: r.completed_at ?? 0,
@@ -336,6 +354,7 @@ export function SharpenForm({
       outcome: r.outcome,
     }));
   const history = profile.history.map((r) => ({
+    session_id: r.session_id,
     description: r.description,
     starts_at: r.created_at / 1000,
     completed_at: r.created_at,
@@ -346,7 +365,12 @@ export function SharpenForm({
   const latest =
     scan && !extra
       ? [...completedBookings, ...history]
-          .filter((r) => rinkDay.format(r.completed_at) === today)
+          .filter((r) =>
+            target.kind === "event"
+              ? r.session_id === target.id
+              : r.session_id.startsWith("manual:") &&
+                rinkDay.format(r.completed_at) === today,
+          )
           .sort((a, b) => b.completed_at - a.completed_at)[0]
       : undefined;
   const hollow = override ?? (booking?.hollow_id || preferred || "");
@@ -396,7 +420,7 @@ export function SharpenForm({
           profileId: profile.discord_id,
           sessionId: booking?.session_id,
           slot: booking?.slot,
-          eventId: purpose === "event" && !booking ? selected : undefined,
+          eventId: target.kind === "event" && !booking ? target.id : undefined,
           hollow,
           equipmentEpoch: context.equipment?.epoch,
           cyclesPerBlade: passes,
@@ -450,11 +474,7 @@ export function SharpenForm({
       onSubmit={(e) => {
         formData(e);
         if (!completeFields || !hollow || !validPasses || latest) return;
-        if (!choosing) {
-          setChoosing(true);
-          return;
-        }
-        if (purpose === "event" && !selected) return;
+        if (target.kind === "event" && !target.id) return;
         if (needsPasses && !confirming) setConfirming(true);
         else void save();
       }}
@@ -517,7 +537,7 @@ export function SharpenForm({
             <div className="record">
               <span className="record-label">
                 <strong>{latest.description}</strong>
-                <span>{when(latest.starts_at)}</span>
+                <span>{when(latest.starts_at, context.timeZone)}</span>
               </span>
               {!scan && <HollowValue id={latest.hollow} catalog={hollows} />}
               <Badge tone="success">
@@ -526,60 +546,39 @@ export function SharpenForm({
                   : "Complete"}
               </Badge>
             </div>
-            <Button
-              onClick={() => {
-                setExtra(true);
-                setChoosing(true);
-              }}
-            >
-              Sharpen
-            </Button>
+            {target.kind === "adhoc" && (
+              <Button onClick={() => setExtra(true)}>Sharpen again</Button>
+            )}
           </>
         ) : (
           <>
-            {choosing && !confirming && (
-              <>
-                <fieldset className="work-choice">
-                  <legend>Sharpening for</legend>
-                  {(["event", "adhoc"] as const).map((value) => (
-                    <label className="work-option" key={value}>
-                      <input
-                        type="radio"
-                        name="purpose"
-                        checked={purpose === value}
-                        disabled={value === "event" && !events.length}
-                        onChange={() => {
-                          setPurpose(value);
-                          setOverride(undefined);
-                          setCycles(undefined);
-                          write.reset();
-                        }}
-                      />
-                      {value === "event" ? "Event" : "Ad-hoc"}
-                    </label>
-                  ))}
-                </fieldset>
-                {purpose === "event" && (
-                  <Field label="Event">
-                    <Options
-                      value={selected}
-                      options={events}
-                      required
-                      onChange={(e) => {
-                        setSelected(e.target.value);
-                        setOverride(undefined);
-                        setCycles(undefined);
-                      }}
-                    />
-                  </Field>
-                )}
-              </>
+            {!scan && !confirming && (
+              <WorkChoice
+                target={chosen}
+                events={events}
+                onChange={(value) => {
+                  setChosen(value);
+                  setOverride(undefined);
+                  setCycles(undefined);
+                  write.reset();
+                }}
+              />
             )}
-            {booking && (!choosing || confirming) && (
+            {scan && !booking && (
+              <div className="record">
+                <strong>
+                  {target.kind === "adhoc" ? "Ad-hoc" : eventName}
+                </strong>
+                <span>2 skates</span>
+              </div>
+            )}
+            {booking && (scan || confirming) && (
               <div className="record">
                 <span className="record-label">
                   <strong>{booking.description}</strong>
-                  <span>{when(booking.starts_at)} · 2 skates</span>
+                  <span>
+                    {when(booking.starts_at, context.timeZone)} · 2 skates
+                  </span>
                 </span>
                 {!scan && (
                   <HollowValue id={booking.hollow_id} catalog={hollows} />
@@ -619,11 +618,9 @@ export function SharpenForm({
               >
                 {confirming
                   ? `Confirm ${passes} passes`
-                  : !choosing
-                    ? "Sharpen"
-                    : booking
-                      ? "Complete reservation"
-                      : "Record sharpening"}
+                  : booking
+                    ? "Complete reservation"
+                    : "Record sharpening"}
               </Button>
               {confirming && (
                 <Button onClick={() => setConfirming(false)}>Back</Button>
@@ -636,5 +633,63 @@ export function SharpenForm({
         )}
       </fieldset>
     </form>
+  );
+}
+
+export function PlayerWorkSheet({
+  context,
+  target,
+  eventName,
+  onClose,
+  onSaved,
+  actions,
+}: {
+  context: ProfileContext;
+  target: WorkTarget;
+  eventName?: string;
+  onClose: () => void;
+  onSaved: (message: string) => void;
+  actions?: (busy: boolean) => ReactNode;
+}) {
+  const [busy, setBusy] = useState(false);
+  const search = useSearch({ strict: false });
+  const { profile } = context;
+  const title = [
+    profile.person.number && `Jersey ${profile.person.number}`,
+    profile.person.name || profile.discord_name,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <Sheet
+      title={title}
+      onClose={onClose}
+      busy={busy}
+      titleContent={
+        <div className="scan-identity">
+          <Identity profile={profile} jerseyFirst />
+        </div>
+      }
+    >
+      <SharpenForm
+        context={context}
+        scanTarget={target}
+        eventName={eventName}
+        onSaved={onSaved}
+        busyChange={setBusy}
+      />
+      <div className="actions spread">
+        <Link
+          className="button button--quiet"
+          to="/profile"
+          search={scopedSearch(search, context.guildId, {
+            id: profile.discord_id,
+          })}
+        >
+          Profile
+        </Link>
+        {actions?.(busy)}
+      </div>
+    </Sheet>
   );
 }

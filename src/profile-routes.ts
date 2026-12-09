@@ -75,6 +75,8 @@ export async function profileRoute(
   }
   const paths = [
     "/api/profile",
+    "/api/sharpening-events",
+    "/api/event-roster",
     "/api/profiles",
     "/api/teams",
     "/api/profile-action",
@@ -135,6 +137,7 @@ export async function profileRoute(
         guildId,
       );
       return Response.json({
+        timeZone: await workshop.timeZone(),
         profile: operator ? profile : { ...profile, codes: [] },
         events: operator
           ? await workshop.sharpeningSessions(auth.actor, profile.discord_id)
@@ -153,8 +156,22 @@ export async function profileRoute(
       });
     }
     if (!operator) return jsonError("Operator access required.", 403);
+    if (url.pathname === "/api/event-roster")
+      return Response.json(
+        await workshop.eventRoster(
+          auth.actor,
+          url.searchParams.get("event") ?? "",
+        ),
+      );
+    if (url.pathname === "/api/sharpening-events")
+      return Response.json({
+        operatorId: auth.actor.id,
+        timeZone: await workshop.timeZone(),
+        events: await workshop.sharpeningSessions(auth.actor),
+      });
     if (url.pathname === "/api/labels")
       return Response.json({
+        timeZone: await workshop.timeZone(),
         labelIcon: labelIcon.data,
         ...(await workshop.labelInventory(
           auth.actor,
@@ -168,6 +185,7 @@ export async function profileRoute(
       });
     if (url.pathname === "/api/profiles")
       return Response.json({
+        timeZone: await workshop.timeZone(),
         ...(await workshop.profileDirectory(
           auth.actor,
           url.searchParams.get("q") ?? "",

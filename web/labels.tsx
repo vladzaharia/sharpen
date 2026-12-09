@@ -35,7 +35,6 @@ import {
   PageHeading,
   Panel,
   Pending,
-  Table,
   when,
 } from "./ui";
 import { useWrite } from "./use-write";
@@ -218,7 +217,7 @@ function LabelList({
       <Panel>
         <search>
           <form
-            className="inline-form"
+            className="label-filters"
             key={JSON.stringify([search.q, search.state, batch])}
             onSubmit={filter}
           >
@@ -248,7 +247,7 @@ function LabelList({
                 empty="All batches"
                 options={data.batches.map((value) => ({
                   id: value.batch_id,
-                  name: `${when(value.created_at / 1000)} · ${value.count}`,
+                  name: `${when(value.created_at / 1000, data.timeZone)} · ${value.count}`,
                 }))}
                 defaultValue={batch || ""}
               />
@@ -260,17 +259,15 @@ function LabelList({
         </search>
       </Panel>
       <Panel title="Label inventory">
-        <Table
-          label="Label inventory"
-          headers={["Code", "Skate", "Status", ""]}
-          empty="No matching labels."
-          rows={data.labels.map((label) => ({
-            key: label.code,
-            cells: [
-              <code key="code">{label.code}</code>,
-              label.label,
+        {!data.labels.length && <Empty>No matching labels.</Empty>}
+        <ul className="label-inventory">
+          {data.labels.map((label) => (
+            <li key={label.code}>
+              <span className="record-label">
+                <code>{label.code}</code>
+                <span>{label.label}</span>
+              </span>
               <Badge
-                key="status"
                 tone={
                   label.revoked_at
                     ? "error"
@@ -284,8 +281,8 @@ function LabelList({
                   : label.profile_id
                     ? "Assigned"
                     : "Unassigned"}
-              </Badge>,
-              !label.revoked_at && (
+              </Badge>
+              {!label.revoked_at && (
                 <Link
                   className="button button--secondary"
                   to="/labels"
@@ -296,10 +293,10 @@ function LabelList({
                 >
                   {label.profile_id ? "Open label" : "Assign label"}
                 </Link>
-              ),
-            ],
-          }))}
-        />
+              )}
+            </li>
+          ))}
+        </ul>
         {!batch && (
           <div className="actions">
             {offset > 0 && (

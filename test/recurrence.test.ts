@@ -1,0 +1,134 @@
+import {
+  evictDurableObject,
+  runDurableObjectAlarm,
+  runInDurableObject,
+} from "cloudflare:test";
+import { describe, expect, it, vi } from "vitest";
+import { parseLocalTime } from "../src/model";
+import { nextDate, parseRepeat, type RepeatRule } from "../src/recurrence";
+import { validateSettings } from "../src/settings";
+import { admin, channelId, guildId, nextId, workshop } from "./helpers";
+import { outbound } from "./setup";
+
+describe("calendar repeats", () => {
+  it("anchors intervals to the first civil date and skips missing monthly dates", () => {
+    const weekly: RepeatRule = {
+      frequency: "weekly",
+      interval: 2,
+      weekdays: [1, 4],
+      end: { kind: "never" },
+    };
+    expect(nextDate("2030-01-08", "2030-01-08", weekly)).toBe("2030-01-10");
+    expect(nextDate("2030-01-08", "2030-01-11", weekly)).toBe("2030-01-21");
+    expect(
+      nextDate("2030-01-31", "2030-02-01", {
+        ...weekly,
+        frequency: "monthly",
+        interval: 1,
+        monthly: "date",
+      }),
+    ).toBe("2030-03-31");
+    expect(
+      nextDate("2030-01-08", "2030-02-01", {
+        ...weekly,
+        frequency: "monthly",
+        interval: 1,
+        monthly: "weekday",
+      }),
+    ).toBe("2030-02-12");
+    expect(
+      nextDate("2028-02-29", "2029-01-01", {
+        ...weekly,
+        frequency: "yearly",
+        interval: 1,
+      }),
+    ).toBe("2032-02-29");
+    expect(() =>
+      parseRepeat({ ...weekly, weekdays: [] }, "2030-01-08"),
+    ).toThrow("weekday");
+    expect(() => validateSettings({ timeZone: "Moon/Base" })).toThrow("IANA");
+    expect(
+      nextDate("2030-01-08", "2030-01-11", {
+        ...weekly,
+        end: { kind: "date", date: "2030-01-18" },
+      }),
+    ).toBeUndefined();
+  });
+  it("creates a series once, advances it after eviction, and cancels this and following dates", async () => {
+    await workshop().mutate(admin, guildId, {
+      action: "settings",
+      requestId: crypto.randomUUID(),
+      settings: { timeZone: "America/Toronto" },
+    });
+    const payload = {
+      action: "schedule",
+      requestId: crypto.randomUUID(),
+      channelId,
+      daysBefore: 3,
+      sessions: [
+        {
+          date: "2030-01-02",
+          time: "18:00",
+          description: "Practice",
+          slots: 4,
+          priorityRoleId: nextId(),
+          publicAt: "2030-01-02 14:00",
+        },
+      ],
+      repeat: {
+        frequency: "weekly",
+        interval: 2,
+        weekdays: [3],
+        end: { kind: "never" },
+      },
+    };
+    await Promise.all([
+      workshop().mutate(admin, guildId, payload),
+      workshop().mutate(admin, guildId, payload),
+    ]);
+    const original = (await workshop().dashboard(admin)).sessions;
+    expect(original).toHaveLength(3);
+    expect(new Set(original.map((s) => s.seriesId)).size).toBe(1);
+    expect(
+      original.some(
+        (s) =>
+          s.startsAt === parseLocalTime("2030-01-02 18:00", "America/Toronto"),
+      ),
+    ).toBe(true);
+    await workshop().mutate(admin, guildId, {
+      action: "settings",
+      requestId: crypto.randomUUID(),
+      settings: { timeZone: "Asia/Tokyo" },
+    });
+    await evictDurableObject(workshop());
+    vi.setSystemTime(new Date("2030-03-05T12:00:00Z"));
+    outbound.mockImplementation(async () => Response.json({ id: nextId() }));
+    await runDurableObjectAlarm(workshop());
+    await runDurableObjectAlarm(workshop());
+    const series = (await workshop().dashboard(admin)).sessions;
+    expect(new Set(series.map((s) => s.startsAt)).size).toBe(series.length);
+    const march = series.find(
+      (s) =>
+        s.startsAt === parseLocalTime("2030-03-13 18:00", "America/Toronto"),
+    );
+    expect(march?.publicAt).toBe(
+      parseLocalTime("2030-03-13 14:00", "America/Toronto"),
+    );
+    await workshop().mutate(admin, guildId, {
+      action: "cancel-session",
+      sessionId: march?.id,
+      scope: "following",
+      requestId: crypto.randomUUID(),
+    });
+    expect(
+      (await workshop().dashboard(admin)).sessions
+        .filter((s) => s.startsAt >= (march?.startsAt ?? 0))
+        .every((s) => s.cancelled),
+    ).toBe(true);
+    expect(
+      await runInDurableObject(workshop(), (_i, state) =>
+        state.storage.sql.exec("SELECT id FROM session_series").toArray(),
+      ),
+    ).toHaveLength(0);
+  });
+});

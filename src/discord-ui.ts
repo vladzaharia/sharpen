@@ -98,7 +98,7 @@ export function sessionModal(settings: Settings, channelId?: string) {
     .setTitle("Create Sharpening Session")
     .addLabelComponents(
       input("date", "Date", 10, "YYYY-MM-DD"),
-      input("time", "Time (Pacific)", 5, "18:30"),
+      input("time", `Time (${settings.timeZone})`, 5, "18:30"),
       input("description", "Game, team, or class", 200),
       new LabelBuilder()
         .setLabel("Available slots")
@@ -123,7 +123,7 @@ export function settingsMessage(settings: Settings): Message {
       `Operators: ${settings.operatorRoleId ? `<@&${settings.operatorRoleId}> + managers` : "Server managers"}`,
       `Priority: ${settings.priorityRoleId ? `<@&${settings.priorityRoleId}>` : "None"}`,
       `Bookings: ${settings.bookingRoleId ? `<@&${settings.bookingRoleId}>` : "Every member"}`,
-      `${settings.maxSlots} slots maximum · ${settings.slotMinutes} minutes each`,
+      `${settings.maxSlots} slots maximum · ${settings.slotMinutes} minutes each · ${settings.timeZone}`,
       `Booking closes ${settings.bookingCloseMinutes} min before · Cancellation ${settings.cancellationCloseMinutes} min before`,
       `Announcements: ${settings.announcementDaysBefore} days before${settings.announcementChannelId ? ` · <#${settings.announcementChannelId}>` : ""}`,
       `${settings.cyclesPerBlade} cycles per blade · Low ring at ${settings.lowRingPercent}%`,
@@ -291,6 +291,16 @@ export function settingsModal(
     );
   if (section === "booking")
     modal.addLabelComponents(
+      new LabelBuilder()
+        .setLabel("Time zone (IANA name)")
+        .setTextInputComponent(
+          new TextInputBuilder()
+            .setCustomId("timeZone")
+            .setStyle(1)
+            .setRequired(true)
+            .setMaxLength(64)
+            .setValue(settings.timeZone),
+        ),
       number("slotMinutes", "Minutes per slot (1–30)", settings.slotMinutes),
       number("maxSlots", "Maximum slots (1–20)", settings.maxSlots),
       number(

@@ -150,21 +150,6 @@ window.addEventListener('message', (event) => {
     await page.goto("https://discord.com/sharpen-test");
     const frame = page.frameLocator('iframe[title="Sharpen"]');
     await frame
-      .getByRole("heading", { name: "My Profile", exact: true })
-      .waitFor();
-    assert.equal(
-      await frame
-        .getByRole("combobox", { name: "Server", exact: true })
-        .count(),
-      0,
-    );
-    await frame.getByText("Harbor Hockey", { exact: true }).waitFor();
-    assert.equal(
-      await frame.locator(".profile-hollows dt").textContent(),
-      "Hollow",
-    );
-    await frame.getByRole("link", { name: "Dashboard", exact: true }).click();
-    await frame
       .getByRole("heading", { name: "Overview", exact: true })
       .waitFor();
     assert.equal(
@@ -302,12 +287,13 @@ window.addEventListener('message', (event) => {
       .getByRole("button", { name: "Change hollow", exact: true })
       .waitFor();
     await page.screenshot({ path: `${output}/activity-member-profile.png` });
-    await frame.getByRole("button", { name: "Menu", exact: true }).click();
-    const memberMenu = frame.getByRole("dialog", { name: "Menu", exact: true });
-    await memberMenu.getByText("Harbor Hockey", { exact: true }).waitFor();
     assert.equal(
-      await memberMenu
-        .getByRole("link", { name: "Overview", exact: true })
+      await frame.getByRole("button", { name: "Menu", exact: true }).count(),
+      0,
+    );
+    assert.equal(
+      await frame
+        .getByRole("navigation", { name: "Dashboard", exact: true })
         .count(),
       0,
     );
