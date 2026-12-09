@@ -68,7 +68,7 @@ const button = (gameId: string, action: string, label: string, style = 2) =>
     type: 2,
     style,
     label,
-    custom_id: `tm:game:${gameId}:${action}`,
+    custom_id: customId(`tm:game:${gameId}:${action}`),
   }) as const;
 const refuse = (title: string) => privateReply(title, refusalRows(false));
 /** A refusal from inside a game's panel: the way back is the panel. */
@@ -537,7 +537,7 @@ function lineupTab(
           ? {
               ...button(
                 game.id,
-                customId(`publish:${roster.revision}`),
+                `publish:${roster.revision}`,
                 "Publish Lineup",
                 1,
               ),
@@ -618,7 +618,9 @@ const lineupWrite =
         if (!(error instanceof InputError)) throw error;
         notice = `${textEmoji("warning")} ${error.message}`;
       }
-      const roster = ensureRoster(sql, game.id, seat.personId, now);
+      const roster =
+        readRoster(sql, game.id) ??
+        ensureRoster(sql, game.id, seat.personId, now);
       return update(lineupTab(context, game, roster, now, { notice }));
     });
   };

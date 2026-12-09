@@ -416,7 +416,34 @@ export function answerWithOffer(
 ): AnswerResult & { offer: ShownOffer | null } {
   const sql = storage.sql;
   const result = answer(sql, who, now, input);
-  if (!live || !result.changed) return { ...result, offer: null };
+  if (!live) return { ...result, offer: null };
+  if (!result.changed) {
+    // A repeated In shows the offer that is still outstanding.
+    const outstanding =
+      result.answer.status === "in" && !result.forOther
+        ? sql
+            .exec<{ session_id: string; expires_at: number }>(
+              `SELECT o.session_id, o.expires_at FROM sharpen_offers o JOIN profiles p ON p.discord_id = o.user_id
+               WHERE o.game_id = ? AND p.person_id = ? AND o.outcome IS NULL AND o.via = 'confirmation' AND o.expires_at > ?`,
+              input.gameId,
+              result.answer.person_id,
+              now,
+            )
+            .toArray()[0]
+        : undefined;
+    const config = outstanding && sessionConfig(sql, outstanding.session_id);
+    return {
+      ...result,
+      offer:
+        outstanding && config
+          ? {
+              sessionId: outstanding.session_id,
+              expiresAt: outstanding.expires_at,
+              freeSlots: freeSlots(sql, config),
+            }
+          : null,
+    };
+  }
   const ctx = context(storage);
   const personId = result.answer.person_id;
   const userId = sql

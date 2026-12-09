@@ -234,8 +234,10 @@ describe("offer at the In answer", () => {
       { session_id: s.sessionId, via: "confirmation", outcome: null },
     ]);
     expect(await ledger()).toEqual({ reservations: [], usage: 0, reserved: 0 });
-    // A repeated answer changes nothing and writes no second offer.
-    expect((await say(s, s.players[0] ?? "", "in")).offer).toBeNull();
+    // A repeated answer changes nothing and writes no second offer; it shows the outstanding one.
+    expect((await say(s, s.players[0] ?? "", "in")).offer).toEqual(
+      result.offer,
+    );
     expect(await offers()).toHaveLength(1);
   });
 
@@ -1340,6 +1342,15 @@ describe("offer messages", () => {
     await edits();
     expect(patches).toHaveLength(2);
     expect((await offers()).find((r) => r.user_id === a)?.outcome).toBeNull();
+  });
+
+  it("a repeated In shows the offer that is still outstanding", async () => {
+    const s = await setup({ players: 1 });
+    const [a = ""] = s.players;
+    const press = () => serverPress(a, `tm:game:${s.gameId}:in`);
+    expect(json(await workshop().handle(press()))).toContain("no-thanks");
+    expect(json(await workshop().handle(press()))).toContain("no-thanks");
+    expect((await offers())[0]?.outcome).toBeNull();
   });
 
   it("a standalone offer DM names the game it is for above the offer", async () => {
