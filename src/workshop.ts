@@ -16,10 +16,20 @@ import {
   HOLLOW_CHANGE_PASSES,
   HOLLOW_CHANGE_RULE,
   PASSES,
+  POST_FAILED,
   pairs,
   passesPerBlade,
 } from "./copy";
+import { type Access, computeAccess, linkedTeamRoles } from "./core/access";
+import { callKind, type KindResult, recordKindFailure } from "./core/delivery";
 import { CORE_MIGRATIONS, runMigrations, seedOnStart } from "./core/migrations";
+import {
+  MODULES,
+  type Module,
+  type Post,
+  type PostKind,
+  postKinds,
+} from "./core/module";
 import { DiscordError, discordRequest } from "./discord";
 import { escapeMarkdown, withWebOrigin } from "./discord-layout";
 import {
@@ -104,13 +114,7 @@ import {
   parseRepeat,
   type RepeatSchedule,
 } from "./recurrence";
-import {
-  sessionLifecycle,
-  sessionStatus,
-  WORK_GRACE_SECONDS,
-  workEndsAt,
-  workOpen,
-} from "./session-state";
+import { sessionStatus, WORK_GRACE_SECONDS, workOpen } from "./session-state";
 import {
   type Actor,
   canSchedule,
@@ -120,28 +124,13 @@ import {
   type Settings,
   validateSettings,
 } from "./settings";
+import { sharpeningModule } from "./sharpening/module";
 
 // Discord rejects these for good, so retrying only burns the invalid-request budget.
 const PERMANENT = [400, 403, 404];
 // A completed session's final post is published once and never needs another pass.
 const LIVE_POSTS =
   "(COALESCE(published_phase, '') <> 'complete' OR revision IS NOT published_revision OR pin = 1)";
-type Post = {
-  id: string;
-  kind: string;
-  channel_id: string;
-  message_id: string | null;
-  original: string | null;
-  expires_at: number;
-  publish_at: number;
-  revision: number;
-  published_revision: number;
-  published_phase: string;
-  next_attempt: number;
-  attempts: number;
-  active: number;
-  pin: number;
-};
 function reportedCut(answer: string | undefined, requested: string) {
   if (answer === "same") return requested;
   if (answer === "change") return null;
@@ -242,11 +231,24 @@ type SessionSeries = RepeatSchedule & {
 };
 export class Workshop extends DurableObject<Env> {
   private flushing: Promise<void> | undefined;
+  private readonly modules: Module[];
+  private readonly kinds: Map<string, PostKind>;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    this.modules = [
+      sharpeningModule({
+        config: (id) => this.config(id),
+        bookings: (id) => this.bookings(id),
+        stock: () => this.stock(),
+      }),
+      ...MODULES,
+    ];
+    this.kinds = postKinds(this.modules);
     ctx.blockConcurrencyWhile(async () => {
       runMigrations(ctx.storage, CORE_MIGRATIONS);
+      for (const module of this.modules)
+        runMigrations(ctx.storage, module.migrations, module.id);
       seedOnStart(ctx.storage.sql);
       if (ctx.storage.kv.get("messageStyle") !== "profile-actions-v1") {
         ctx.storage.sql.exec(
@@ -2175,7 +2177,7 @@ export class Workshop extends DurableObject<Env> {
       );
     }
     const settingsAction =
-      /^sharpen:(settings|settings-submit):(access|booking|announcements|equipment)$/.exec(
+      /^sharpen:(settings|settings-submit):(access|ranks|booking|announcements|equipment)$/.exec(
         custom,
       );
     if (settingsAction && (i.type === 3 || i.type === 5)) {
@@ -2195,33 +2197,47 @@ export class Workshop extends DurableObject<Env> {
               priorityRoleId: modalValue(i, "priority")?.values?.[0] ?? "",
               bookingRoleId: modalValue(i, "booking")?.values?.[0] ?? "",
             }
-          : section === "booking"
+          : section === "ranks"
             ? {
-                slotMinutes: Number(modalValue(i, "slotMinutes")?.value),
-                maxSlots: Number(modalValue(i, "maxSlots")?.value),
-                timeZone: modalValue(i, "timeZone")?.value ?? current.timeZone,
-                bookingCloseMinutes: Number(
-                  modalValue(i, "bookingCloseMinutes")?.value,
-                ),
-                cancellationCloseMinutes: Number(
-                  modalValue(i, "cancellationCloseMinutes")?.value,
-                ),
+                managerRoleIds: modalValue(i, "managers")?.values ?? [],
+                captainRoleId: modalValue(i, "captain")?.values?.[0] ?? "",
+                alternateRoleId: modalValue(i, "alternate")?.values?.[0] ?? "",
               }
-            : section === "announcements"
+            : section === "booking"
               ? {
-                  announcementChannelId:
-                    modalValue(i, "channel")?.values?.[0] ?? "",
-                  announcementDaysBefore: Number(
-                    modalValue(i, "days")?.values?.[0],
+                  slotMinutes: Number(modalValue(i, "slotMinutes")?.value),
+                  maxSlots: Number(modalValue(i, "maxSlots")?.value),
+                  timeZone:
+                    modalValue(i, "timeZone")?.value ?? current.timeZone,
+                  bookingCloseMinutes: Number(
+                    modalValue(i, "bookingCloseMinutes")?.value,
+                  ),
+                  cancellationCloseMinutes: Number(
+                    modalValue(i, "cancellationCloseMinutes")?.value,
                   ),
                 }
-              : {
-                  cyclesPerBlade: Number(modalValue(i, "cycles")?.values?.[0]),
-                  lowRingPercent: Number(
-                    modalValue(i, "lowRingPercent")?.value,
-                  ),
-                };
-      const settings = validateSettings({ ...current, ...patch }, i.guild_id);
+              : section === "announcements"
+                ? {
+                    announcementChannelId:
+                      modalValue(i, "channel")?.values?.[0] ?? "",
+                    announcementDaysBefore: Number(
+                      modalValue(i, "days")?.values?.[0],
+                    ),
+                  }
+                : {
+                    cyclesPerBlade: Number(
+                      modalValue(i, "cycles")?.values?.[0],
+                    ),
+                    lowRingPercent: Number(
+                      modalValue(i, "lowRingPercent")?.value,
+                    ),
+                  };
+      const settings = validateSettings(
+        { ...current, ...patch },
+        i.guild_id,
+        linkedTeamRoles(this.ctx.storage.sql),
+        current,
+      );
       this.saveSettings(settings);
       return this.queue(i, settingsMessage(settings));
     }
@@ -2558,7 +2574,14 @@ export class Workshop extends DurableObject<Env> {
         settings.operatorRoleId = String(options.get("operator_role"));
       if (options.get("everyone_can_create") === true)
         settings.organizerRoleId = "";
-      this.saveSettings(validateSettings(settings, i.guild_id));
+      this.saveSettings(
+        validateSettings(
+          settings,
+          i.guild_id,
+          linkedTeamRoles(this.ctx.storage.sql),
+          this.settings(),
+        ),
+      );
       return this.queue(i, settingsMessage(settings));
     }
     if (i.type === 2 && name === "hollows") {
@@ -3585,6 +3608,9 @@ export class Workshop extends DurableObject<Env> {
     if (!canSchedule(actor, settings)) return null;
     return settings.organizerRoleId ? "organizer" : "creator";
   }
+  async accessTiers(actor: Actor): Promise<Access> {
+    return computeAccess(actor, this.settings());
+  }
   // What the schedule form needs, and nothing else an operator sees.
   async schedulingView(actor: Actor) {
     const settings = this.settings();
@@ -3769,12 +3795,14 @@ export class Workshop extends DurableObject<Env> {
     guildId: string,
     payload: Record<string, unknown>,
   ): Promise<
-    { error: string } | { result: Awaited<ReturnType<Workshop["mutate"]>> }
+    | { error: string; field?: string }
+    | { result: Awaited<ReturnType<Workshop["mutate"]>> }
   > {
     try {
       return { result: await this.mutate(actor, guildId, payload) };
     } catch (error) {
-      if (error instanceof InputError) return { error: error.message };
+      if (error instanceof InputError)
+        return { error: error.message, field: error.field };
       throw error;
     }
   }
@@ -4013,6 +4041,8 @@ export class Workshop extends DurableObject<Env> {
             ...(payload.settings as object),
           },
           guildId,
+          linkedTeamRoles(this.ctx.storage.sql),
+          settings,
         ),
       );
     } else if (payload.action === "inventory") this.setInventory(payload.ids);
@@ -4527,6 +4557,7 @@ export class Workshop extends DurableObject<Env> {
           );
       }
     }
+    const enabled = this.enabledModules();
     for (const post of this.ctx.storage.sql
       .exec<Post>(
         `SELECT * FROM posts WHERE active = 1 AND publish_at <= ? AND next_attempt <= ? AND ${LIVE_POSTS}`,
@@ -4534,12 +4565,19 @@ export class Workshop extends DurableObject<Env> {
         Date.now(),
       )
       .toArray()
-      .filter(
-        (post) =>
+      .filter((post) => {
+        if (!enabled.has(post.module)) return false;
+        const current = this.postPhase(post);
+        if (!current.ok) {
+          recordKindFailure(this.ctx.storage, post, current.error);
+          return false;
+        }
+        return (
           post.revision !== post.published_revision ||
-          post.published_phase !== this.postPhase(post) ||
-          post.pin === 1,
-      )
+          post.published_phase !== current.value ||
+          post.pin === 1
+        );
+      })
       .slice(0, 30)) {
       if (this.discordHold() > Date.now()) break;
       await this.publish(post);
@@ -4566,44 +4604,65 @@ export class Workshop extends DurableObject<Env> {
       .toArray()[0];
     return errorControls(row ? `sharpen:view:${row.session_id}` : custom);
   }
-  private postPhase(post: Post): string {
-    const config = post.kind === "session" ? this.config(post.id) : undefined;
-    // A cancelled session never changes again, so its post retires like a finished one.
-    if (config?.cancelled) return "complete";
-    const lifecycle = config ? sessionLifecycle(config) : undefined;
-    if (lifecycle === "working" || lifecycle === "complete") return lifecycle;
-    return config
-      ? `${phase(config, Math.floor(Date.now() / 1000))}:${Math.floor(Date.now() / 1000) >= (config.cancellationCloseAt ?? config.startsAt)}`
-      : "panel";
+  private postPhase(post: Post): KindResult<string> {
+    return callKind(() =>
+      this.kind(post).phase({ storage: this.ctx.storage }, post),
+    );
+  }
+  private readonly enabledFailed = new Set<string>();
+  /** Modules whose posts may run; a throwing enabled() counts as disabled and is logged once. */
+  private enabledModules(): Set<string> {
+    const ids = new Set<string>();
+    for (const module of this.modules) {
+      try {
+        if (module.enabled({ storage: this.ctx.storage })) ids.add(module.id);
+      } catch (error) {
+        if (this.enabledFailed.has(module.id)) continue;
+        this.enabledFailed.add(module.id);
+        console.error(
+          JSON.stringify({
+            event: "module_enabled_failed",
+            module: module.id,
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        );
+      }
+    }
+    return ids;
+  }
+  private kind(post: Post): PostKind {
+    const kind = this.kinds.get(post.kind);
+    if (!kind) throw new Error(`Unknown post kind ${post.kind}`);
+    return kind;
   }
   private async publish(post: Post): Promise<void> {
-    const currentPhase = this.postPhase(post);
+    const current = this.postPhase(post);
+    if (!current.ok) {
+      recordKindFailure(this.ctx.storage, post, current.error);
+      return;
+    }
+    const currentPhase = current.value;
     if (
       post.revision === post.published_revision &&
       post.published_phase === currentPhase &&
       post.pin !== 1
     )
       return;
-    const config = post.kind === "session" ? this.config(post.id) : undefined;
-    if (
-      config &&
-      !post.message_id &&
-      (config.cancelled || config.startsAt <= Math.floor(Date.now() / 1000))
-    ) {
+    const rendered = callKind(() =>
+      this.kind(post).render({ storage: this.ctx.storage }, post),
+    );
+    if (!rendered.ok) {
+      recordKindFailure(this.ctx.storage, post, rendered.error);
+      return;
+    }
+    const message = rendered.value;
+    if (!message) {
       this.ctx.storage.sql.exec(
         "UPDATE posts SET active = 0, original = NULL WHERE id = ?",
         post.id,
       );
       return;
     }
-    const message = config
-      ? renderSession(
-          config,
-          this.bookings(post.id),
-          Math.floor(Date.now() / 1000),
-          this.stock(),
-        )
-      : renderPanel(this.stock());
     try {
       let messageId = post.message_id;
       if (
@@ -4685,7 +4744,7 @@ export class Workshop extends DurableObject<Env> {
         this.ctx.storage.sql.exec(
           "UPDATE posts SET active = 0, original = NULL, attempts = attempts + 1, last_error = ? WHERE id = ?",
           !(error instanceof DiscordError) || !permanent
-            ? "Discord kept failing. Repost to try again."
+            ? POST_FAILED
             : error.status === 403
               ? "Discord denied access to the channel."
               : error.status === 404
@@ -4784,29 +4843,33 @@ export class Workshop extends DurableObject<Env> {
       .one();
     if (equipment.next !== null)
       times.push(Math.max(now + 100, equipment.next));
+    const enabled = this.enabledModules();
     for (const post of this.ctx.storage.sql
       .exec<Post>(`SELECT * FROM posts WHERE active = 1 AND ${LIVE_POSTS}`)
       .toArray()) {
+      if (!enabled.has(post.module)) continue;
       if (post.publish_at > now) {
         times.push(post.publish_at);
         continue;
       }
+      const current = this.postPhase(post);
+      if (!current.ok) {
+        // Read only: the alarm records the failure when the attempt is due.
+        times.push(Math.max(now + 100, post.next_attempt, this.discordHold()));
+        continue;
+      }
       if (
         post.revision !== post.published_revision ||
-        post.published_phase !== this.postPhase(post) ||
+        post.published_phase !== current.value ||
         post.pin === 1
       )
         times.push(Math.max(now + 100, post.next_attempt, this.discordHold()));
-      const config = post.kind === "session" ? this.config(post.id) : undefined;
-      if (config && !config.cancelled)
-        for (const time of [
-          config.startsAt,
-          config.publicAt,
-          config.bookingCloseAt ?? config.startsAt,
-          config.cancellationCloseAt ?? config.startsAt,
-          workEndsAt(config),
-        ])
-          if (time !== null && time * 1000 > now) times.push(time * 1000);
+      // A throwing edges() only means no future wake from it; the post is not retried for that.
+      const edges = callKind(() =>
+        this.kind(post).edges({ storage: this.ctx.storage }, post),
+      );
+      if (edges.ok)
+        for (const time of edges.value) if (time > now) times.push(time);
     }
     const notices = this.ctx.storage.sql
       .exec<{ next: number | null }>(

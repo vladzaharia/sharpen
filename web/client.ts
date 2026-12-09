@@ -15,6 +15,7 @@ export type Server = Choice & {
   icon?: string | null;
   manager?: boolean;
   scheduler?: true;
+  member?: true;
 };
 type Rpc<Key extends keyof Workshop> = Workshop[Key] extends (
   ...args: never[]
@@ -191,6 +192,8 @@ export class ApiError extends Error {
     readonly status: number,
     /** Milliseconds the server asked to wait, from Retry-After. */
     readonly retryAfter?: number,
+    /** The form field the server refused, when it named one. */
+    readonly field?: string,
   ) {
     super(message);
   }
@@ -229,11 +232,14 @@ export async function request(
   }
   const response = await fetch(url, { cache: "no-store", ...options, headers });
   if (!response.ok) {
-    const body = await response.json<{ error?: string }>().catch(() => null);
+    const body = await response
+      .json<{ error?: string; field?: string }>()
+      .catch(() => null);
     throw new ApiError(
       body?.error || "Request failed.",
       response.status,
       retryAfter(response.headers.get("Retry-After")),
+      body?.field,
     );
   }
   return response;

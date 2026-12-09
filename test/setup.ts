@@ -1,5 +1,10 @@
 import { reset } from "cloudflare:test";
 import { afterEach, beforeEach, expect, vi } from "vitest";
+import { brokenMode, registerTeamStub, STUB_EVENTS } from "./team-stub";
+
+// Second run of the whole suite (`vitest run --mode broken`): a team module whose migrations and hooks throw is registered for every test, and its isolation events are expected on top of each test's own declaration.
+if (brokenMode) registerTeamStub();
+const stubEvents = brokenMode ? new Set(STUB_EVENTS) : new Set<string>();
 
 const logged: string[] = [];
 let expectedLogs: string[] = [];
@@ -42,7 +47,9 @@ afterEach(async () => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   expect(
-    [...new Set(logged.splice(0).map(eventOf))].sort(),
+    [...new Set(logged.splice(0).map(eventOf))]
+      .filter((event) => !stubEvents.has(event))
+      .sort(),
     "log output",
-  ).toEqual([...expectedLogs].sort());
+  ).toEqual([...expectedLogs].filter((e) => !stubEvents.has(e)).sort());
 });

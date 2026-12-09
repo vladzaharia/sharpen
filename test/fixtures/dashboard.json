@@ -2,6 +2,9 @@
   "settings": {
     "organizerRoleId": "",
     "operatorRoleId": "",
+    "managerRoleIds": [],
+    "captainRoleId": "",
+    "alternateRoleId": "",
     "priorityRoleId": "",
     "announcementChannelId": "100000000000000003",
     "slotMinutes": 5,

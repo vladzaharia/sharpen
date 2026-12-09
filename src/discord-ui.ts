@@ -19,6 +19,7 @@ import {
   PASSES_PER_BLADE,
   pairs,
   passesPerBlade,
+  RANKS,
 } from "./copy";
 import {
   COMPONENTS_V2,
@@ -131,6 +132,7 @@ export function sessionModal(settings: Settings, channelId?: string) {
 
 export type SettingsSection =
   | "access"
+  | "ranks"
   | "booking"
   | "announcements"
   | "equipment";
@@ -139,7 +141,9 @@ export function settingsMessage(settings: Settings): Message {
     `${textEmoji("settings")} Settings`,
     [
       `Creators: ${settings.organizerRoleId ? `<@&${settings.organizerRoleId}>` : "Everyone"}`,
-      `Operators: ${settings.operatorRoleId ? `<@&${settings.operatorRoleId}> + managers` : "Server managers"}`,
+      `Sharpeners: ${settings.operatorRoleId ? `<@&${settings.operatorRoleId}> + managers` : "Server managers"}`,
+      `Managers: ${settings.managerRoleIds.length ? settings.managerRoleIds.map((id) => `<@&${id}>`).join(" ") : "None"}`,
+      `Captain: ${settings.captainRoleId ? `<@&${settings.captainRoleId}>` : "None"} · Alternate: ${settings.alternateRoleId ? `<@&${settings.alternateRoleId}>` : "None"}`,
       `Priority: ${settings.priorityRoleId ? `<@&${settings.priorityRoleId}>` : "None"}`,
       `Bookings: ${settings.bookingRoleId ? `<@&${settings.bookingRoleId}>` : "Every member"}`,
       `${settings.maxSlots} slots maximum · ${settings.slotMinutes} minutes each · ${settings.timeZone}`,
@@ -160,6 +164,12 @@ export function settingsMessage(settings: Settings): Message {
           {
             type: 2,
             style: 2,
+            label: RANKS,
+            custom_id: "sharpen:settings:ranks",
+          },
+          {
+            type: 2,
+            style: 2,
             label: "Booking",
             custom_id: "sharpen:settings:booking",
           },
@@ -174,12 +184,6 @@ export function settingsMessage(settings: Settings): Message {
             style: 2,
             label: "Ring defaults",
             custom_id: "sharpen:settings:equipment",
-          },
-          {
-            type: 2,
-            style: 2,
-            label: "Equipment pool",
-            custom_id: "sharpen:equipment",
           },
         ],
       },
@@ -219,6 +223,12 @@ export function settingsMessage(settings: Settings): Message {
           {
             type: 2,
             style: 2,
+            label: "Equipment pool",
+            custom_id: "sharpen:equipment",
+          },
+          {
+            type: 2,
+            style: 2,
             label: "Open dashboard",
             custom_id: "sharpen:activity",
           },
@@ -229,6 +239,7 @@ export function settingsMessage(settings: Settings): Message {
 }
 const SETTINGS_TITLES: Record<SettingsSection, string> = {
   access: "Access",
+  ranks: RANKS,
   booking: "Booking",
   announcements: "Announcements",
   equipment: "Ring defaults",
@@ -290,7 +301,7 @@ export function settingsModal(
       ),
       role(
         "operator",
-        "Equipment operators",
+        "Sharpener role",
         settings.operatorRoleId,
         "Server managers",
       ),
@@ -307,6 +318,23 @@ export function settingsModal(
         "Every member",
       ),
     );
+  if (section === "ranks") {
+    const managers = new RoleSelectMenuBuilder()
+      .setCustomId("managers")
+      .setRequired(false)
+      .setMinValues(0)
+      .setMaxValues(5)
+      .setPlaceholder("None");
+    if (settings.managerRoleIds.length)
+      managers.setDefaultRoles(settings.managerRoleIds);
+    modal.addLabelComponents(
+      new LabelBuilder()
+        .setLabel("Manager roles")
+        .setRoleSelectMenuComponent(managers),
+      role("captain", "Captain role", settings.captainRoleId, "None"),
+      role("alternate", "Alternate role", settings.alternateRoleId, "None"),
+    );
+  }
   if (section === "booking")
     modal.addLabelComponents(
       new LabelBuilder()

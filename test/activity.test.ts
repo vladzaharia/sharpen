@@ -1,5 +1,5 @@
 import { SELF } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { signCookie } from "../src/auth";
 import { admin, guildId, interaction, userId, workshop } from "./helpers";
 import { outbound } from "./setup";
@@ -73,6 +73,8 @@ describe("Discord Activities", () => {
       ).status,
     ).toBe(200);
     manager = false;
+    // Role permission bits are cached for a minute.
+    vi.setSystemTime(Date.now() + 61_000);
     expect(
       (await SELF.fetch("https://sharpen.example/api/dashboard", { headers }))
         .status,

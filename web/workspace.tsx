@@ -401,7 +401,9 @@ export function Workspace() {
       get<{ guildId: string }>("/api/label", { values: { code }, signal }),
     retry: false,
   });
-  const servers = operators.data?.servers ?? [];
+  const servers = (operators.data?.servers ?? []).filter(
+    (item) => !item.member,
+  );
   const wanted = label.data?.guildId || search.guild;
   const needMembers =
     !embedded &&

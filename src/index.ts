@@ -400,7 +400,7 @@ async function route(
         );
     }
     const outcome = await workshop.submit(auth.actor, guildId, payload);
-    if ("error" in outcome) throw new InputError(outcome.error);
+    if ("error" in outcome) throw new InputError(outcome.error, outcome.field);
     return Response.json(outcome.result);
   }
   if (url.pathname !== "/interactions")
@@ -507,6 +507,7 @@ export default {
             input && error instanceof Error
               ? error.message
               : "Couldn’t complete the request.",
+          field: error instanceof InputError ? error.field : undefined,
         },
         { status: input ? 400 : 500 },
       );

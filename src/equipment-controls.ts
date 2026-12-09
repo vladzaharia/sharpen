@@ -159,7 +159,7 @@ export async function equipmentInteraction(
       : privateMessage(message);
   }
   const servers = (await managedServers({ id: actor.id }, env)).filter(
-    (server) => server.manager && server.id !== i.guild_id,
+    (server) => server.manager && !server.member && server.id !== i.guild_id,
   );
   const pages = Math.max(1, Math.ceil(servers.length / 23));
   const page = Math.min(Number(match?.[1] ?? 0), pages - 1);

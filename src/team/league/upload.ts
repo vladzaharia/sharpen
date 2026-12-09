@@ -1,0 +1,303 @@
+import { looksLikeKhlCsv, parseScheduleCsv } from "./khl.ts";
+import {
+  emptyBatch,
+  type LeagueGameRecord,
+  type LeagueProvider,
+  type LeagueRosterRecord,
+  type LeagueSheetRecord,
+  type ParseContext,
+  type SyncBatch,
+} from "./provider.ts";
+import {
+  normalizeName,
+  parseCsv,
+  parseLocalClock,
+  parseLocalDate,
+  playerRefOf,
+} from "./util.ts";
+
+export type UploadTemplate = "khl-csv" | "schedule" | "roster" | "sheet";
+
+const cells = (row: string[] | undefined) =>
+  (row ?? []).map((cell) => cell.trim().toLowerCase());
+const SHEET_ROWS = new Set(["player", "goal", "penalty"]);
+
+/** Which template a file is, by its first row: the KHL export by its header, the schedule and roster templates by theirs, a game sheet by its typed rows. */
+export function detectUpload(text: string): UploadTemplate | null {
+  if (looksLikeKhlCsv(text)) return "khl-csv";
+  const first = cells(parseCsv(text)[0]);
+  if (first.join(",") === "date,time,rink,opponent,home") return "schedule";
+  if (first[0] === "number" && first[1] === "name" && first[2] === "position") {
+    return "roster";
+  }
+  if (SHEET_ROWS.has(first[0] ?? "")) return "sheet";
+  return null;
+}
+
+const HOME = /^(home|h|yes|y|true|1)$/i;
+const AWAY = /^(away|a|no|n|false|0)$/i;
+
+function parseScheduleTemplate(text: string, ctx: ParseContext): SyncBatch {
+  const season = ctx.seasonRef ?? "";
+  const batch = emptyBatch(season, ctx.leagueTeamRef);
+  const games: LeagueGameRecord[] = [];
+  const seen = new Set<string>();
+  let complete = true;
+  for (const [index, row] of parseCsv(text).slice(1).entries()) {
+    const [date = "", time = "", rink = "", opponent = "", home = ""] = row.map(
+      (cell) => cell.trim(),
+    );
+    const localDate = parseLocalDate(date);
+    const localTime = parseLocalClock(time);
+    const isHome = HOME.test(home) ? true : AWAY.test(home) ? false : null;
+    const problem = !localDate
+      ? "unreadable date"
+      : !localTime
+        ? "unreadable time"
+        : !opponent
+          ? "missing opponent"
+          : isHome === null
+            ? "home must be yes or no"
+            : null;
+    const gameRef = `upload:${localDate}T${localTime}:${normalizeName(opponent).replace(/ /g, "-")}`;
+    if (problem || !localDate || !localTime || isHome === null) {
+      batch.warnings.push(`schedule row ${index + 2}: ${problem}`);
+      complete = false;
+      continue;
+    }
+    if (seen.has(gameRef)) {
+      batch.warnings.push(`schedule row ${index + 2}: duplicate game`);
+      complete = false;
+      continue;
+    }
+    seen.add(gameRef);
+    const us = {
+      name: ctx.teamName ?? "",
+      ...(ctx.leagueTeamRef ? { ref: ctx.leagueTeamRef } : {}),
+    };
+    games.push({
+      gameRef,
+      seasonRef: season,
+      localDate,
+      localTime,
+      rink,
+      home: isHome ? us : { name: opponent },
+      away: isHome ? { name: opponent } : us,
+      status: "scheduled",
+    });
+  }
+  batch.coverage.complete = complete;
+  batch.games = games;
+  return batch;
+}
+
+function parseRosterTemplate(text: string, ctx: ParseContext): SyncBatch {
+  const season = ctx.seasonRef ?? "";
+  const batch = emptyBatch(season, ctx.leagueTeamRef);
+  const roster: LeagueRosterRecord[] = [];
+  const seen = new Set<string>();
+  let complete = true;
+  for (const [index, row] of parseCsv(text).slice(1).entries()) {
+    const [number = "", name = "", position = "", id = ""] = row.map((cell) =>
+      cell.trim(),
+    );
+    const goalie = /^(goalie|g|goaltender)$/i.test(position);
+    const skater = /^(skater|s)$/i.test(position);
+    const playerRef = playerRefOf(id || name);
+    const problem = !name
+      ? "missing name"
+      : !goalie && !skater
+        ? "position must be Goalie or Skater"
+        : id && !/^\d+$/.test(id)
+          ? "player id must be digits"
+          : seen.has(playerRef)
+            ? "duplicate player"
+            : null;
+    if (problem) {
+      batch.warnings.push(`roster row ${index + 2}: ${problem}`);
+      complete = false;
+      continue;
+    }
+    seen.add(playerRef);
+    roster.push({
+      leagueTeamRef: ctx.leagueTeamRef ?? "",
+      seasonRef: season,
+      playerRef,
+      name,
+      number,
+      position: goalie ? "Goalie" : "Skater",
+    });
+  }
+  batch.coverage.complete = complete;
+  batch.roster = roster;
+  return batch;
+}
+
+const count = (value: string | undefined): number | null =>
+  !value ? 0 : /^\d+$/.test(value) ? Number(value) : null;
+
+function period(value: string | undefined) {
+  const v = (value ?? "").toUpperCase();
+  return v === "1" || v === "2" || v === "3" || v === "OT" ? v : null;
+}
+
+function clock(value: string | undefined): string | null {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(value ?? "");
+  return m && Number(m[2]) < 60 ? `${Number(m[1])}:${m[2]}` : null;
+}
+
+function penaltySeconds(value: string | undefined): number | null | undefined {
+  if (!value) return null;
+  const m = /^(\d{1,2})(?::(\d{2}))?$/.exec(value);
+  return m ? Number(m[1]) * 60 + Number(m[2] ?? 0) : undefined;
+}
+
+function parseSheetTemplate(text: string, ctx: ParseContext): SyncBatch {
+  const batch = emptyBatch(ctx.seasonRef ?? "", ctx.leagueTeamRef);
+  if (!ctx.gameRef) {
+    batch.warnings.push("sheet: no game to attach the rows to");
+    return batch;
+  }
+  const side = ctx.side ?? "home";
+  const sheet: LeagueSheetRecord = {
+    gameRef: ctx.gameRef,
+    ...(ctx.seasonRef ? { seasonRef: ctx.seasonRef } : {}),
+    pages: { summary: false, scoresheet: false, teamStats: false },
+    teams: [],
+    dressed: [],
+    players: [],
+    goalies: [],
+    goals: [],
+    penalties: [],
+  };
+  let complete = true;
+  const seenPlayers = new Set<string>();
+  for (const [index, raw] of parseCsv(text).entries()) {
+    const row = raw.map((cell) => cell.trim());
+    const label = `sheet row ${index + 1}`;
+    const type = (row[0] ?? "").toLowerCase();
+    let problem: string | null = null;
+    if (type === "player") {
+      const [, who = "", number = "", g, a, pim, saves, against, minutes = ""] =
+        row;
+      const goals = count(g);
+      const assists = count(a);
+      const pims = count(pim);
+      const saved = count(saves);
+      const conceded = count(against);
+      const playerRef = playerRefOf(who);
+      if (!who) problem = "missing player";
+      else if (
+        goals === null ||
+        assists === null ||
+        pims === null ||
+        saved === null ||
+        conceded === null
+      )
+        problem = "counts must be whole numbers";
+      else if (seenPlayers.has(playerRef)) problem = "duplicate player";
+      else if (minutes && !/^\d+(?::\d{2})?$/.test(minutes))
+        problem = "minutes must be m or m:ss";
+      else {
+        seenPlayers.add(playerRef);
+        const name = who;
+        if (saves || against || minutes) {
+          sheet.goalies.push({
+            side,
+            playerRef,
+            name,
+            number,
+            shotsAgainst: saved + conceded,
+            goalsAgainst: conceded,
+            saves: saved,
+            minutes,
+          });
+        }
+        if (!(saves || against || minutes) || goals || assists || pims) {
+          sheet.players.push({
+            side,
+            playerRef,
+            name,
+            number,
+            goals,
+            assists,
+            pim: pims,
+          });
+        }
+      }
+    } else if (type === "goal") {
+      const [, p, time, scorer = "", ...assists] = row;
+      const per = period(p);
+      const clk = clock(time);
+      if (!scorer) problem = "missing scorer";
+      else if (!per || !clk) problem = "period 1, 2, 3 or OT and time m:ss";
+      else {
+        sheet.goals.push({
+          seq: sheet.goals.length + 1,
+          side,
+          period: per,
+          clock: clk,
+          scorerRef: playerRefOf(scorer),
+          assistRefs: assists.filter(Boolean).slice(0, 2).map(playerRefOf),
+        });
+      }
+    } else if (type === "penalty") {
+      const [, who = "", p, time, infraction = "", minutes] = row;
+      const per = period(p);
+      const clk = clock(time);
+      const seconds = penaltySeconds(minutes);
+      if (!per || !clk) problem = "period 1, 2, 3 or OT and time m:ss";
+      else if (!infraction) problem = "missing infraction";
+      else if (seconds === undefined) problem = "minutes must be m or m:ss";
+      else {
+        sheet.penalties.push({
+          seq: sheet.penalties.length + 1,
+          side,
+          playerRef: who ? playerRefOf(who) : null,
+          period: per,
+          clock: clk,
+          infraction,
+          seconds,
+        });
+      }
+    } else {
+      problem = `unknown row type "${row[0] ?? ""}"`;
+    }
+    if (problem) {
+      batch.warnings.push(`${label}: ${problem}`);
+      complete = false;
+    }
+  }
+  batch.coverage.complete = complete;
+  batch.sheet = sheet;
+  return batch;
+}
+
+export const uploadProvider: LeagueProvider = {
+  id: "upload",
+  capabilities: () => new Set(["schedule", "roster", "sheet"]),
+  plan: () => [],
+  parse(_job, inputs, ctx) {
+    const input = inputs[0];
+    if (!input || input.refused || input.status !== 200) {
+      return emptyBatch(ctx.seasonRef, ctx.leagueTeamRef, "upload: no file");
+    }
+    switch (detectUpload(input.body)) {
+      case "khl-csv":
+        return parseScheduleCsv(input.body, ctx);
+      case "schedule":
+        return parseScheduleTemplate(input.body, ctx);
+      case "roster":
+        return parseRosterTemplate(input.body, ctx);
+      case "sheet":
+        return parseSheetTemplate(input.body, ctx);
+      default:
+        return emptyBatch(
+          ctx.seasonRef,
+          ctx.leagueTeamRef,
+          "upload: template not recognized",
+        );
+    }
+  },
+  parseUrl: () => null,
+};

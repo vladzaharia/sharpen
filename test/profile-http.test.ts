@@ -6,6 +6,8 @@ import { expectLogs, outbound } from "./setup";
 
 const csrf = "test-profile-csrf";
 async function login(operator = true) {
+  // Role permission bits are cached for a minute.
+  vi.setSystemTime(Date.now() + 61_000);
   outbound.mockImplementation(async (input) => {
     const url = String(input);
     if (url.endsWith(`/members/${userId}`))

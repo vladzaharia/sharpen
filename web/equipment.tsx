@@ -5,6 +5,7 @@ import { CYCLES, cyclesLeft } from "../src/copy";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { type Dashboard, serversQuery } from "./client";
 import { DashboardContent } from "./dashboard";
+import { AccessPanel } from "./settings";
 import {
   Badge,
   Button,
@@ -634,7 +635,11 @@ function SettingsContent({ data }: { data: Dashboard }) {
             save.mutate(
               {
                 action: "settings",
-                settings: { ...values, ...integers },
+                settings: {
+                  ...values,
+                  ...integers,
+                  managerRoleIds: form.getAll("managerRoleIds"),
+                },
               },
               {
                 onSuccess: () => toast("Settings saved."),
@@ -643,11 +648,21 @@ function SettingsContent({ data }: { data: Dashboard }) {
             );
           }}
         >
-          <Panel title="Access">
-            <fieldset disabled={locked} className="form-grid form-grid--roles">
+          <AccessPanel
+            data={data}
+            locked={locked}
+            error={
+              save.error
+                ? {
+                    message: save.error.message,
+                    field: (save.error as { field?: string }).field,
+                  }
+                : undefined
+            }
+          />
+          <Panel title="Bookings">
+            <fieldset disabled={locked} className="form-grid">
               {[
-                ["organizerRoleId", "Organizer", "Every member"],
-                ["operatorRoleId", "Operator", "Server managers"],
                 ["priorityRoleId", "Priority", "None"],
                 ["bookingRoleId", "Reserve", "Every member"],
               ].map(([name, label, empty]) => (
@@ -662,10 +677,6 @@ function SettingsContent({ data }: { data: Dashboard }) {
                   />
                 </Field>
               ))}
-            </fieldset>
-          </Panel>
-          <Panel title="Bookings">
-            <fieldset disabled={locked} className="form-grid">
               {numeric(numbers.slice(0, 4))}
               <ZoneField
                 defaultValue={data.settings.timeZone ?? DEFAULT_TIMEZONE}

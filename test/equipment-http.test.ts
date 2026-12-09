@@ -4,7 +4,7 @@ import {
   SELF,
 } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { signCookie } from "../src/auth";
 import type { Env } from "../src/env";
 import { equipmentInteraction } from "../src/equipment-controls";
@@ -116,6 +116,8 @@ describe("equipment pool permissions", () => {
       ).id,
     ).not.toBe((await workshop().equipmentDescriptor(admin, guildId)).id);
     sourceManager = true;
+    // Role permission bits are cached for a minute.
+    vi.setSystemTime(Date.now() + 61_000);
     expect((await save()).status).toBe(200);
     const shared = await namespace()
       .getByName(secondId)
@@ -166,6 +168,8 @@ describe("equipment pool permissions", () => {
       ).exclusive,
     ).toBe(true);
     sourceManager = false;
+    // Role permission bits are cached for a minute.
+    vi.setSystemTime(Date.now() + 61_000);
     expect((await save()).status).toBe(400);
   });
   it("does not fetch other servers when a member without management permission opens pool controls", async () => {

@@ -2224,7 +2224,7 @@
     align-items: start;
   }
   .form-grid--roles {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
   }
   .label-inventory li {
     min-block-size: calc(var(--control-height) + 1rem);
