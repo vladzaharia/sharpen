@@ -81,3 +81,11 @@ export function foldChoices(time: string, names: string[]) {
     { value: names[1] ?? "", label: `${wall(time)} ${names[1]} (second)` },
   ];
 }
+
+/** The word for a game the league or a person called off; null when it stands. The one source for the game page and the list. */
+export const calledOffWord = (status: string) =>
+  status === "postponed"
+    ? "Postponed"
+    : status === "cancelled"
+      ? "Cancelled"
+      : null;

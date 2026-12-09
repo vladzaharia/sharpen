@@ -1,0 +1,834 @@
+import { InputError } from "../errors";
+import { registeredAnswers, registeredFor } from "./availability";
+import { buildLineup, type LineupPlayer, type Position } from "./lineup";
+import { gameSettings } from "./settings";
+
+/**
+ * The lineup store (design 9.3): one roster per game, built by `buildLineup` from the people In and
+ * their ranked positions. Every write runs in the caller's transaction. Before publishing, an answer or
+ * a ranking change rebuilds the unlocked slots; a Captain's or Alternate's move locks its slots, and
+ * nothing automatic undoes it. After publishing nothing rebuilds: answers are staged until Update Lineup.
+ */
+
+type Sql = Pick<SqlStorage, "exec">;
+export type SlotPosition = Position | "X";
+export type RosterSlot = {
+  slot: string;
+  personId: string | null;
+  position: SlotPosition;
+  line: number;
+  rankUsed: number | null;
+  source: "auto" | "ca";
+  locked: boolean;
+  vacatedBy: string | null;
+};
+/** A filled slot as the players were told it. */
+export type PublishedSlot = {
+  slot: string;
+  personId: string;
+  rankUsed: number | null;
+};
+export type Roster = {
+  gameId: string;
+  state: "draft" | "published";
+  revision: number;
+  inputHash: string;
+  needsReview: string[];
+  publishedRevision: number | null;
+  publishedBy: string | null;
+  publishedAt: number | null;
+  publishedSlots: PublishedSlot[] | null;
+  /** The slots on the ice nobody filled when it was published (none for a lineup published before they were kept). */
+  publishedOpen: string[];
+  publishes: number;
+  updatedBy: string | null;
+  updatedAt: number;
+  slots: RosterSlot[];
+};
+/** Where one player stands in a published lineup; null when they are not in it. */
+export type Spot = PublishedSlot | null;
+
+const GENERATOR = "lineup-1";
+
+/** `L1C`, `L1W1`, `P1L`, `G1` are places on the ice; `S<n>` spares, `UN<n>` In but not placed, `SC<n>` not playing. */
+export const slotPosition = (slot: string): SlotPosition =>
+  /^L\d+C$/.test(slot)
+    ? "C"
+    : /^L\d+W\d+$/.test(slot)
+      ? "W"
+      : /^P\d+[LR]$/.test(slot)
+        ? "D"
+        : /^G\d+$/.test(slot)
+          ? "G"
+          : "X";
+export type SlotKind =
+  | "line"
+  | "pair"
+  | "goal"
+  | "spare"
+  | "unplaced"
+  | "scratch";
+export const slotKind = (slot: string): SlotKind =>
+  slot.startsWith("L")
+    ? "line"
+    : slot.startsWith("P")
+      ? "pair"
+      : slot.startsWith("G")
+        ? "goal"
+        : slot.startsWith("SC")
+          ? "scratch"
+          : slot.startsWith("UN")
+            ? "unplaced"
+            : "spare";
+export const slotLine = (slot: string) =>
+  Number(/^[LPG](\d+)/.exec(slot)?.[1] ?? 0);
+const KIND_ORDER: SlotKind[] = [
+  "line",
+  "pair",
+  "goal",
+  "spare",
+  "unplaced",
+  "scratch",
+];
+// A line reads as it stands on the ice: wing, center, wing.
+const WITHIN = (slot: string) =>
+  /W1$/.test(slot)
+    ? 0
+    : /C$/.test(slot)
+      ? 1
+      : /W2$/.test(slot)
+        ? 2
+        : /L$/.test(slot)
+          ? 0
+          : 1;
+export const slotOrder = (a: string, b: string) =>
+  KIND_ORDER.indexOf(slotKind(a)) - KIND_ORDER.indexOf(slotKind(b)) ||
+  slotLine(a) - slotLine(b) ||
+  WITHIN(a) - WITHIN(b) ||
+  Number(/\d+$/.exec(a)?.[0] ?? 0) - Number(/\d+$/.exec(b)?.[0] ?? 0) ||
+  a.localeCompare(b);
+
+/** The slot in words: "Line 1 Center", "D pair 2", "Goalie", "Spare". */
+export function slotWords(slot: string): string {
+  const n = slotLine(slot);
+  switch (slotKind(slot)) {
+    case "line":
+      return `Line ${n} ${slotPosition(slot) === "C" ? "Center" : "Wing"}`;
+    case "pair":
+      return `D pair ${n}`;
+    case "goal":
+      return n === 1 ? "Goalie" : "Backup goalie";
+    case "spare":
+      return "Spare";
+    case "unplaced":
+      return "Not placed";
+    case "scratch":
+      return "Not playing";
+  }
+}
+
+type RosterRow = {
+  game_id: string;
+  state: "draft" | "published";
+  input_hash: string;
+  needs_review: string;
+  revision: number;
+  published_revision: number | null;
+  published_by: string | null;
+  published_at: number | null;
+  published_slots: string | null;
+  publishes: number;
+  updated_by: string | null;
+  updated_at: number;
+};
+type SlotRow = {
+  slot: string;
+  person_id: string | null;
+  position: SlotPosition;
+  line: number;
+  rank_used: number | null;
+  source: "auto" | "ca";
+  locked: number;
+  vacated_by: string | null;
+};
+
+/** The snapshot is one JSON list: filled slots as the players were told them, then the open ones with a null player. */
+type Stored = Omit<PublishedSlot, "personId"> & { personId: string | null };
+const stored = (json: string) => JSON.parse(json) as Stored[];
+const publishedFilled = (json: string) =>
+  stored(json).filter((s): s is PublishedSlot => s.personId !== null);
+const publishedOpen = (json: string) =>
+  stored(json)
+    .filter((s) => s.personId === null)
+    .map((s) => s.slot);
+
+/** Open slots on the ice (lines, pairs, goalies): the spots a lineup still needs filled. */
+export const openSlots = (slots: RosterSlot[]) =>
+  slots.filter((s) => s.position !== "X" && !s.personId).map((s) => s.slot);
+
+export function readRoster(sql: Sql, gameId: string): Roster | null {
+  const row = sql
+    .exec<RosterRow>("SELECT * FROM rosters WHERE game_id = ?", gameId)
+    .toArray()[0];
+  if (!row) return null;
+  const slots = sql
+    .exec<SlotRow>("SELECT * FROM roster_slots WHERE game_id = ?", gameId)
+    .toArray()
+    .map(
+      (s): RosterSlot => ({
+        slot: s.slot,
+        personId: s.person_id,
+        position: s.position,
+        line: s.line,
+        rankUsed: s.rank_used,
+        source: s.source,
+        locked: s.locked === 1,
+        vacatedBy: s.vacated_by,
+      }),
+    )
+    .sort((a, b) => slotOrder(a.slot, b.slot));
+  return {
+    gameId,
+    state: row.state,
+    revision: row.revision,
+    inputHash: row.input_hash,
+    needsReview: JSON.parse(row.needs_review) as string[],
+    publishedRevision: row.published_revision,
+    publishedBy: row.published_by,
+    publishedAt: row.published_at,
+    publishedSlots: row.published_slots
+      ? publishedFilled(row.published_slots)
+      : null,
+    publishedOpen: row.published_slots
+      ? publishedOpen(row.published_slots)
+      : [],
+    publishes: row.publishes,
+    updatedBy: row.updated_by,
+    updatedAt: row.updated_at,
+    slots,
+  };
+}
+
+type Game = { id: string; team_id: string; starts_at: number; status: string };
+const findGame = (sql: Sql, gameId: string) => {
+  const game = sql
+    .exec<Game>(
+      "SELECT id, team_id, starts_at, status FROM games WHERE id = ?",
+      gameId,
+    )
+    .toArray()[0];
+  if (!game) throw new InputError("Game not found.");
+  return game;
+};
+
+const ranksOf = (sql: Sql, personId: string): LineupPlayer["ranks"] =>
+  Object.fromEntries(
+    sql
+      .exec<{ position: Position; rank: number | null }>(
+        "SELECT position, rank FROM position_ranks WHERE person_id = ?",
+        personId,
+      )
+      .toArray()
+      .map((r) => [r.position, r.rank as 1 | 2 | 3 | 4 | null]),
+  );
+
+/** The people In, earliest answer first, with their ranked positions. */
+const pool = (sql: Sql, gameId: string): LineupPlayer[] =>
+  registeredAnswers(sql, gameId).map((row) => ({
+    personId: row.person_id,
+    ranks: ranksOf(sql, row.person_id),
+    answeredAt: row.first_set_at,
+    debt: 0,
+  }));
+
+const template = (sql: Sql, teamId: string) => {
+  const settings = gameSettings(sql, teamId);
+  return {
+    lines: settings.max_lines as 1 | 2 | 3 | 4,
+    pairs: settings.max_pairs as 2 | 3,
+    goalies: settings.goalies,
+  };
+};
+
+const rankAt = (ranks: LineupPlayer["ranks"], position: SlotPosition) =>
+  position === "X" ? null : (ranks[position] ?? null);
+
+function fnv(text: string) {
+  let hash = 0x811c9dc5;
+  for (const byte of new TextEncoder().encode(text)) {
+    hash ^= byte;
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(36);
+}
+
+const inputHash = (
+  players: LineupPlayer[],
+  shape: ReturnType<typeof template>,
+) => fnv(JSON.stringify([shape, players.map((p) => [p.personId, p.ranks])]));
+
+/** Rebuilds the unlocked slots from who is In. A locked slot whose player left stays open and names them. */
+function generate(sql: Sql, game: Game, current: RosterSlot[]) {
+  const players = pool(sql, game.id);
+  const shape = template(sql, game.team_id);
+  const inIds = new Set(players.map((p) => p.personId));
+  const kept: RosterSlot[] = [];
+  const held = new Set(
+    current.flatMap((s) => (s.locked && s.personId ? [s.personId] : [])),
+  );
+  for (const slot of current) {
+    if (!slot.locked) continue;
+    if (!slot.personId && slot.vacatedBy && inIds.has(slot.vacatedBy)) {
+      // They answered In again: back to the slot they left, unless a Captain placed them elsewhere since.
+      if (!held.has(slot.vacatedBy)) {
+        held.add(slot.vacatedBy);
+        kept.push({
+          ...slot,
+          personId: slot.vacatedBy,
+          vacatedBy: null,
+          rankUsed: rankAt(
+            players.find((p) => p.personId === slot.vacatedBy)?.ranks ?? {},
+            slot.position,
+          ),
+        });
+      }
+      continue;
+    }
+    if (slot.personId && !inIds.has(slot.personId)) {
+      if (slot.position !== "X")
+        kept.push({ ...slot, personId: null, vacatedBy: slot.personId });
+      continue;
+    }
+    kept.push(slot);
+  }
+  const aside = new Set(
+    kept.filter((s) => s.position === "X" && s.personId).map((s) => s.personId),
+  );
+  const previous = new Map(
+    current.flatMap((s) => (s.personId ? [[s.personId, s.slot] as const] : [])),
+  );
+  const result = buildLineup({
+    gameId: game.id,
+    players: players
+      .filter((p) => !aside.has(p.personId))
+      .map((p) => {
+        const slot = previous.get(p.personId);
+        return slot && slotPosition(slot) !== "X"
+          ? { ...p, previous: slot }
+          : p;
+      }),
+    template: shape,
+    locked: kept
+      .filter((s) => s.position !== "X")
+      .map((s) => ({ slot: s.slot, personId: s.personId })),
+  });
+  const ranks = new Map(players.map((p) => [p.personId, p.ranks]));
+  const byName = new Map(kept.map((s) => [s.slot, s]));
+  const slots: RosterSlot[] = result.slots.map((s) => {
+    const locked = byName.get(s.slot);
+    if (locked) return locked;
+    return {
+      slot: s.slot,
+      personId: s.personId,
+      position: s.position,
+      line: slotLine(s.slot),
+      rankUsed: s.personId
+        ? rankAt(ranks.get(s.personId) ?? {}, s.position)
+        : null,
+      source: "auto",
+      locked: false,
+      vacatedBy: null,
+    };
+  });
+  const others = kept.filter((s) => s.position === "X");
+  const used = new Set(others.map((s) => s.slot));
+  let n = 0;
+  for (const personId of result.spares) {
+    let name: string;
+    do name = `S${++n}`;
+    while (used.has(name));
+    others.push({
+      slot: name,
+      personId,
+      position: "X",
+      line: 0,
+      rankUsed: null,
+      source: "auto",
+      locked: false,
+      vacatedBy: null,
+    });
+  }
+  return { slots: [...slots, ...others], hash: inputHash(players, shape) };
+}
+
+const nameOf = (sql: Sql, personId: string | null) =>
+  (personId &&
+    sql
+      .exec<{ name: string }>("SELECT name FROM people WHERE id = ?", personId)
+      .toArray()[0]?.name) ||
+  "Player";
+
+/** The review note a changed start time leaves; publishing the lineup clears it (design 7.6). */
+export const TIME_CHANGED = "Time changed";
+
+/**
+ * A league merge: the lineup follows the game that survives. Where both have one the published one stays,
+ * else the one updated last (a tie keeps the survivor's).
+ */
+export function moveRoster(sql: Sql, from: string, to: string) {
+  const mine = readRoster(sql, from);
+  if (!mine) return;
+  const theirs = readRoster(sql, to);
+  const keepMine =
+    !theirs ||
+    (mine.state === theirs.state
+      ? mine.updatedAt > theirs.updatedAt
+      : mine.state === "published");
+  if (!keepMine) {
+    sql.exec("DELETE FROM rosters WHERE game_id = ?", from);
+    return;
+  }
+  const row = sql
+    .exec<Record<string, string | number | null>>(
+      "SELECT * FROM rosters WHERE game_id = ?",
+      from,
+    )
+    .one();
+  sql.exec("DELETE FROM rosters WHERE game_id IN (?, ?)", from, to);
+  const columns = Object.keys(row);
+  sql.exec(
+    `INSERT INTO rosters (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`,
+    ...columns.map((c) => (c === "game_id" ? to : (row[c] as never))),
+  );
+  for (const s of mine.slots)
+    sql.exec(
+      "INSERT INTO roster_slots (game_id, slot, person_id, position, line, rank_used, source, locked, vacated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      to,
+      s.slot,
+      s.personId,
+      s.position,
+      s.line,
+      s.rankUsed,
+      s.source,
+      s.locked ? 1 : 0,
+      s.vacatedBy,
+    );
+}
+
+/** A game's start time moved: its lineup, if one exists, asks to be looked at again. No revision change. */
+export function markTimeChanged(sql: Sql, gameId: string) {
+  const roster = readRoster(sql, gameId);
+  if (!roster || roster.needsReview.includes(TIME_CHANGED)) return;
+  sql.exec(
+    "UPDATE rosters SET needs_review = ? WHERE game_id = ?",
+    JSON.stringify([TIME_CHANGED, ...roster.needsReview]),
+    gameId,
+  );
+}
+
+const review = (sql: Sql, slots: RosterSlot[]) =>
+  slots
+    .filter((s) => s.vacatedBy && !s.personId)
+    .map((s) => `${nameOf(sql, s.vacatedBy)} is out · ${slotWords(s.slot)}`);
+
+const same = (a: RosterSlot[], b: RosterSlot[]) => {
+  const key = (slots: RosterSlot[]) =>
+    JSON.stringify([...slots].sort((x, y) => x.slot.localeCompare(y.slot)));
+  return key(a) === key(b);
+};
+
+/** Writes the slots and moves the revision on when they changed; returns whether they did. */
+function save(
+  sql: Sql,
+  roster: Roster,
+  slots: RosterSlot[],
+  by: string | null,
+  now: number,
+  hash = roster.inputHash,
+) {
+  if (same(roster.slots, slots)) {
+    if (hash !== roster.inputHash)
+      sql.exec(
+        "UPDATE rosters SET input_hash = ? WHERE game_id = ?",
+        hash,
+        roster.gameId,
+      );
+    return false;
+  }
+  sql.exec("DELETE FROM roster_slots WHERE game_id = ?", roster.gameId);
+  for (const s of slots)
+    sql.exec(
+      "INSERT INTO roster_slots (game_id, slot, person_id, position, line, rank_used, source, locked, vacated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      roster.gameId,
+      s.slot,
+      s.personId,
+      s.position,
+      s.line,
+      s.rankUsed,
+      s.source,
+      s.locked ? 1 : 0,
+      s.vacatedBy,
+    );
+  sql.exec(
+    "UPDATE rosters SET revision = revision + 1, input_hash = ?, needs_review = ?, updated_by = ?, updated_at = ? WHERE game_id = ?",
+    hash,
+    JSON.stringify([
+      ...(roster.needsReview.includes(TIME_CHANGED) ? [TIME_CHANGED] : []),
+      ...review(sql, slots),
+    ]),
+    by,
+    now,
+    roster.gameId,
+  );
+  return true;
+}
+
+/** The game's roster, created as a draft on first use; a draft is brought up to date with the answers. */
+export function ensureRoster(
+  sql: Sql,
+  gameId: string,
+  by: string,
+  now: number,
+): Roster {
+  const game = findGame(sql, gameId);
+  let roster = readRoster(sql, gameId);
+  if (!roster) {
+    sql.exec(
+      "INSERT INTO rosters (game_id, state, generator, updated_by, updated_at) VALUES (?, 'draft', ?, ?, ?)",
+      gameId,
+      GENERATOR,
+      by,
+      now,
+    );
+    roster = readRoster(sql, gameId) as Roster;
+  }
+  if (roster.state === "draft") {
+    const next = generate(sql, game, roster.slots);
+    if (save(sql, roster, next.slots, null, now, next.hash))
+      roster = readRoster(sql, gameId) as Roster;
+  }
+  return roster;
+}
+
+const hasRosters = (sql: Sql) =>
+  sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'rosters'").toArray()
+    .length > 0;
+
+const storages = new WeakMap<
+  object,
+  Pick<DurableObjectStorage, "transactionSync">
+>();
+/** The server's storage, so a lineup rebuild can run as its own nested transaction. */
+export const registerRosterStorage = (
+  storage: Pick<DurableObjectStorage, "transactionSync"> & { sql: object },
+) => storages.set(storage.sql, storage);
+
+/** The note a failed rebuild leaves on the lineup; the next rebuild that works clears it. */
+export const REBUILD_FAILED = "Lineup not updated";
+
+/**
+ * Runs a rebuild so that its failure undoes only itself: the player's answer or ranking, written by the
+ * caller in the same transaction, stands. The failure is logged and the lineup is flagged for review.
+ */
+function rebuild(sql: Sql, gameId: string, step: () => void) {
+  try {
+    const storage = storages.get(sql);
+    if (storage) storage.transactionSync(step);
+    else step();
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        event: "lineup_rebuild_failed",
+        gameId,
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
+    const roster = readRoster(sql, gameId);
+    if (roster && !roster.needsReview.includes(REBUILD_FAILED))
+      sql.exec(
+        "UPDATE rosters SET needs_review = ? WHERE game_id = ?",
+        JSON.stringify([...roster.needsReview, REBUILD_FAILED]),
+        gameId,
+      );
+  }
+}
+
+/**
+ * An answer changed (called inside `answer`'s transaction). A draft rebuilds its unlocked slots.
+ * A published lineup is staged: an Out leaves the player's slot open and listed for review, a spare's
+ * row goes, and a late In waits as not placed (`UN<n>`) for a Captain or Alternate.
+ * Automatic changes carry no author: the lineup changed, nobody moved it.
+ */
+export function rosterAnswered(
+  sql: Sql,
+  gameId: string,
+  personId: string,
+  now: number,
+) {
+  if (!hasRosters(sql)) return;
+  const roster = readRoster(sql, gameId);
+  if (!roster) return;
+  rebuild(sql, gameId, () => {
+    const game = findGame(sql, gameId);
+    if (roster.state === "draft") {
+      const next = generate(sql, game, roster.slots);
+      save(sql, roster, next.slots, null, now, next.hash);
+      return;
+    }
+    const isIn = registeredFor(sql, gameId).includes(personId);
+    const mine = roster.slots.find((s) => s.personId === personId);
+    let slots = roster.slots;
+    if (!isIn && mine)
+      slots =
+        mine.position === "X"
+          ? slots.filter((s) => s !== mine)
+          : slots.map((s) =>
+              s === mine ? { ...s, personId: null, vacatedBy: personId } : s,
+            );
+    else if (isIn && !mine) {
+      const used = new Set(slots.map((s) => s.slot));
+      let n = 0;
+      let name: string;
+      do name = `UN${++n}`;
+      while (used.has(name));
+      slots = [
+        ...slots,
+        {
+          slot: name,
+          personId,
+          position: "X",
+          line: 0,
+          rankUsed: null,
+          source: "auto",
+          locked: false,
+          vacatedBy: null,
+        },
+      ];
+    } else return;
+    save(sql, roster, slots, null, now);
+  });
+}
+
+/** A ranking changed: the drafts of the person's coming games that they are In for rebuild. */
+export function rosterRanked(sql: Sql, personId: string, now: number) {
+  if (!hasRosters(sql)) return;
+  for (const { game_id } of sql
+    .exec<{ game_id: string }>(
+      `SELECT rosters.game_id FROM rosters JOIN availability a ON a.game_id = rosters.game_id
+       JOIN games ON games.id = rosters.game_id
+       WHERE rosters.state = 'draft' AND a.person_id = ? AND a.status = 'in' AND a.reconfirm = 0 AND games.starts_at > ?`,
+      personId,
+      Math.floor(now / 1000),
+    )
+    .toArray())
+    rebuild(sql, game_id, () => {
+      const roster = readRoster(sql, game_id) as Roster;
+      const next = generate(sql, findGame(sql, game_id), roster.slots);
+      save(sql, roster, next.slots, null, Math.floor(now / 1000), next.hash);
+    });
+}
+
+/** A stale write is refused with who changed the lineup since. */
+function checkRevision(sql: Sql, roster: Roster, revision: number) {
+  if (roster.revision === revision) return;
+  throw new InputError(
+    roster.updatedBy
+      ? `Lineup changed by ${nameOf(sql, roster.updatedBy)}`
+      : "Lineup changed",
+  );
+}
+
+const required = (sql: Sql, gameId: string) => {
+  const roster = readRoster(sql, gameId);
+  if (!roster) throw new InputError("Lineup changed");
+  return roster;
+};
+
+export const SPARE = "spare";
+export const SCRATCH = "scratch";
+
+/**
+ * A Captain's or Alternate's move (Move… then Move to…): into an open slot, a swap with the player there,
+ * to Spare, or to Not playing. The slots it fills are locked; the slot it empties opens for the next rebuild.
+ */
+export function moveSlot(
+  sql: Sql,
+  gameId: string,
+  by: string,
+  from: string,
+  to: string,
+  revision: number,
+  now: number,
+) {
+  const roster = required(sql, gameId);
+  checkRevision(sql, roster, revision);
+  const source = roster.slots.find((s) => s.slot === from && s.personId);
+  if (!source?.personId) throw new InputError("Choose a player to move");
+  const person = source.personId;
+  const fill = (s: RosterSlot, personId: string): RosterSlot => ({
+    ...s,
+    personId,
+    source: "ca",
+    locked: true,
+    vacatedBy: null,
+    rankUsed: rankAt(ranksOf(sql, personId), s.position),
+  });
+  const empty = (s: RosterSlot): RosterSlot => ({
+    ...s,
+    personId: null,
+    source: "auto",
+    locked: false,
+    vacatedBy: null,
+    rankUsed: null,
+  });
+  let slots = roster.slots;
+  if (to === SPARE || to === SCRATCH) {
+    if (slotKind(from) === (to === SPARE ? "spare" : "scratch")) return roster;
+    const prefix = to === SPARE ? "S" : "SC";
+    const used = new Set(slots.map((s) => s.slot));
+    let n = 0;
+    let name: string;
+    do name = `${prefix}${++n}`;
+    while (used.has(name));
+    slots = [
+      ...slots.flatMap((s) =>
+        s !== source ? [s] : s.position === "X" ? [] : [empty(s)],
+      ),
+      fill(
+        {
+          slot: name,
+          personId: null,
+          position: "X",
+          line: 0,
+          rankUsed: null,
+          source: "ca",
+          locked: true,
+          vacatedBy: null,
+        },
+        person,
+      ),
+    ];
+  } else {
+    const target = slots.find((s) => s.slot === to);
+    if (!target || target.position === "X" || target === source)
+      throw new InputError("Choose where to move them");
+    const other = target.personId;
+    slots = slots.flatMap((s) => {
+      if (s === target) return [fill(s, person)];
+      if (s !== source) return [s];
+      if (other) return [fill(s, other)];
+      return s.position === "X" ? [] : [empty(s)];
+    });
+  }
+  save(sql, roster, slots, by, now);
+  return readRoster(sql, gameId) as Roster;
+}
+
+/** Rebuild (after "Rebuild lineup?"): regenerates the unlocked slots, published or not. */
+export function rebuildRoster(
+  sql: Sql,
+  gameId: string,
+  by: string,
+  revision: number,
+  now: number,
+) {
+  const roster = required(sql, gameId);
+  checkRevision(sql, roster, revision);
+  const next = generate(sql, findGame(sql, gameId), roster.slots);
+  save(sql, roster, next.slots, by, now, next.hash);
+  return readRoster(sql, gameId) as Roster;
+}
+
+export const filled = (slots: RosterSlot[]): PublishedSlot[] =>
+  slots.flatMap((s) =>
+    s.personId
+      ? [{ slot: s.slot, personId: s.personId, rankUsed: s.rankUsed }]
+      : [],
+  );
+
+/** The players whose spot differs between two published lineups, with both spots. */
+export function spotChanges(before: PublishedSlot[], after: PublishedSlot[]) {
+  const was = new Map(before.map((s) => [s.personId, s]));
+  const now = new Map(after.map((s) => [s.personId, s]));
+  return [...new Set([...was.keys(), ...now.keys()])]
+    .filter((id) => was.get(id)?.slot !== now.get(id)?.slot)
+    .map((personId) => ({
+      personId,
+      before: was.get(personId) ?? null,
+      after: now.get(personId) ?? null,
+    }));
+}
+
+/** Edits since the last publish, counted per player whose spot would change. */
+export const stagedChanges = (roster: Roster) =>
+  roster.state === "published"
+    ? spotChanges(roster.publishedSlots ?? [], filled(roster.slots)).length
+    : 0;
+
+export type PublishResult = {
+  roster: Roster;
+  /** False when the same lineup was already out: nothing was written. */
+  changed: boolean;
+  first: boolean;
+  /** For an update: the players whose spot moved, was added or was removed. */
+  moved: ReturnType<typeof spotChanges>;
+};
+
+/** Publish Lineup and Update Lineup: one write; the caller updates the card and queues the notices in the same transaction. */
+export function publishRoster(
+  sql: Sql,
+  gameId: string,
+  by: string,
+  revision: number,
+  now: number,
+): PublishResult {
+  const roster = required(sql, gameId);
+  const snapshot = filled(roster.slots);
+  const first = roster.state === "draft";
+  if (!first && !stagedChanges(roster))
+    return { roster, changed: false, first: false, moved: [] };
+  checkRevision(sql, roster, revision);
+  if (!snapshot.length) throw new InputError("Nobody is In yet");
+  sql.exec(
+    `UPDATE rosters SET state = 'published', published_revision = revision, published_by = ?, published_at = ?,
+       published_slots = ?, publishes = publishes + 1, updated_at = ?, needs_review = ? WHERE game_id = ?`,
+    by,
+    now,
+    JSON.stringify([
+      ...snapshot,
+      ...openSlots(roster.slots).map((slot) => ({
+        slot,
+        personId: null,
+        rankUsed: null,
+      })),
+    ]),
+    now,
+    JSON.stringify(roster.needsReview.filter((note) => note !== TIME_CHANGED)),
+    gameId,
+  );
+  return {
+    roster: readRoster(sql, gameId) as Roster,
+    changed: true,
+    first,
+    moved: first ? [] : spotChanges(roster.publishedSlots ?? [], snapshot),
+  };
+}
+
+/** The player's spot in the published lineup; undefined while no lineup is out. */
+export function publishedSpot(
+  sql: Sql,
+  gameId: string,
+  personId: string,
+): Spot | undefined {
+  const row = sql
+    .exec<{ published_slots: string | null }>(
+      "SELECT published_slots FROM rosters WHERE game_id = ? AND state = 'published'",
+      gameId,
+    )
+    .toArray()[0];
+  if (!row?.published_slots) return undefined;
+  return (
+    publishedFilled(row.published_slots).find((s) => s.personId === personId) ??
+    null
+  );
+}

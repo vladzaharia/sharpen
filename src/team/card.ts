@@ -1,4 +1,4 @@
-import { POSITION_NAMES } from "../copy";
+import { counted, POSITION_NAMES, RANK_WORDS } from "../copy";
 import type { Core } from "../core/module";
 import {
   escapeMarkdown,
@@ -6,7 +6,7 @@ import {
   richMessage,
   webUrl,
 } from "../discord-layout";
-import { numberEmoji, positionEmoji, textEmoji } from "../emojis";
+import { lineEmoji, pairEmoji, positionEmoji, textEmoji } from "../emojis";
 import type { Message, MessageRows } from "../protocol";
 import {
   type AnswerRow,
@@ -20,6 +20,15 @@ import { IMAGE_EXTENSION, type ImageMime } from "./league/images";
 import { buildLineup, type LineupPlayer } from "./lineup";
 import { POSITIONS, type Position, readRanking } from "./positions";
 import { effectiveRank } from "./ranks";
+import {
+  openSlots,
+  type Roster,
+  readRoster,
+  slotKind,
+  slotLine,
+  slotOrder,
+  slotPosition,
+} from "./roster";
 import { gameSettings } from "./settings";
 
 const GREEN = 0x28a07c;
@@ -46,7 +55,13 @@ export type CardGame = {
   league_ref?: string | null;
   season_ref?: string | null;
   opponent_ref?: string | null;
+  /** Set when the game moved: where it was, and when it was moved. */
+  previous_starts_at?: number | null;
+  moved_at?: number | null;
 };
+
+/** How long a card shows where the game was before it moved. */
+export const MOVED_SECONDS = 48 * 3600;
 
 /** The path of the opponent's logo in the image store, once it is stored; null otherwise (the card never fetches). */
 export function opponentLogoPath(
@@ -135,7 +150,10 @@ export function people(sql: SqlStorage): Map<string, Person> {
 }
 
 /** The people on a team through a role or the roster: the audience of No reply. */
-export function teamMemberIds(sql: SqlStorage, teamId: string): string[] {
+export function teamMemberIds(
+  sql: Pick<SqlStorage, "exec">,
+  teamId: string,
+): string[] {
   const roleIds = new Set(
     sql
       .exec<{ role_id: string }>(
@@ -172,6 +190,36 @@ export const rankRoles = (core: Core): RankRoles => {
   };
 };
 
+/** Names in a lineup row are cut here so a row fits a phone. */
+export const NAME_ROW = 20;
+export const rowName = (name: string) =>
+  escapeMarkdown(
+    name.length > NAME_ROW ? `${name.slice(0, NAME_ROW - 1)}…` : name,
+  );
+
+/** A person as the lineup and the answers name them: jersey number, name, and C or A beside a Captain or Alternate. */
+export function markPerson(core: Core, teamId: string) {
+  const sql = core.storage.sql;
+  const named = people(sql);
+  const roles = rankRoles(core);
+  return (personId: string) => {
+    const person = named.get(personId);
+    const rank = effectiveRank(sql, roles, personId, teamId);
+    return [
+      person?.number
+        ? `${person.number} ${rowName(person.name)}`
+        : rowName(person?.name ?? "Player"),
+      rank === "captain"
+        ? textEmoji("rank_c")
+        : rank === "alternate"
+          ? textEmoji("rank_a")
+          : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+  };
+}
+
 /** The lineup state of the people In: the suffix of the In line and the card's accent. */
 export function lineupState(
   core: Core,
@@ -183,6 +231,13 @@ export function lineupState(
   if (inIds.length < settings.min_dressed)
     return {
       text: `${textEmoji("warning")} Need ${settings.min_dressed} to play`,
+      tone: "short",
+    };
+  // A lineup that exists says its own truth: a slot nobody fills is an open spot, whatever the answers would build.
+  const openSpots = openSlots(readRoster(sql, game.id)?.slots ?? []).length;
+  if (openSpots)
+    return {
+      text: `${textEmoji("roster_short")} ${counted(openSpots, "open spot")}`,
       tone: "short",
     };
   const players: LineupPlayer[] = inIds.map((row) => {
@@ -224,6 +279,101 @@ export function lineupState(
   };
 }
 
+type Shown = { slot: string; personId: string | null; rankUsed: number | null };
+
+/** A published lineup as the rows `lineupLines` takes: the filled slots, then the ones nobody filled. */
+export const publishedShown = (
+  roster: Pick<Roster, "publishedSlots" | "publishedOpen">,
+): Shown[] => [
+  ...(roster.publishedSlots ?? []),
+  ...roster.publishedOpen.map((slot) => ({
+    slot,
+    personId: null,
+    rankUsed: null,
+  })),
+];
+
+/**
+ * A lineup as it stands on the ice, one short row each so a phone does not wrap: a heading per line, pair and
+ * goalie (wing, center, wing; left, right), a player under it, then the spares. `choices` marks a player placed
+ * below their first choice (the Lineup tab).
+ */
+export function lineupLines(
+  slots: Shown[],
+  mark: (personId: string) => string,
+  choices = false,
+): string[] {
+  const groups = new Map<string, Shown[]>();
+  for (const s of [...slots].sort((a, b) => slotOrder(a.slot, b.slot))) {
+    const kind = slotKind(s.slot);
+    if (!s.personId && !["line", "pair", "goal"].includes(kind)) continue;
+    const key = ["line", "pair", "goal"].includes(kind)
+      ? `${kind}:${slotLine(s.slot)}`
+      : kind;
+    groups.set(key, [...(groups.get(key) ?? []), s]);
+  }
+  const who = (s: Shown) => {
+    const position = slotPosition(s.slot);
+    const icon =
+      position === "X" ? "" : `${textEmoji(positionEmoji(position))} `;
+    if (!s.personId) return `${icon}Open`;
+    const below =
+      choices && position !== "X" && s.rankUsed && s.rankUsed > 1
+        ? ` ${textEmoji(positionEmoji(position, true))} ${RANK_WORDS[s.rankUsed - 1]} choice`
+        : "";
+    return `${icon}${mark(s.personId)}${below}`;
+  };
+  return [...groups].flatMap(([key, group]) => {
+    const [kind, number] = key.split(":");
+    const n = Number(number);
+    const heading = (() => {
+      switch (kind) {
+        case "line":
+          return `${textEmoji(lineEmoji(n))} Line ${n}`;
+        case "pair":
+          return `${textEmoji(pairEmoji(n))} D pair ${n}`;
+        case "goal":
+          return n === 1
+            ? `${textEmoji("goalie_start")} Goalie`
+            : `${textEmoji("pos_g")} Backup goalie`;
+        case "spare":
+          return `${textEmoji("roster_spare")} Spare`;
+        case "unplaced":
+          return `${textEmoji("lineup_draft")} Not placed`;
+        default:
+          return `${textEmoji("roster_scratch")} Not playing`;
+      }
+    })();
+    return [heading, ...group.map(who)];
+  });
+}
+
+/** Out and No reply on one line, each only when someone is in it. */
+const tally = (out: number, silent: number) => {
+  const parts = [
+    out ? `**${textEmoji("answer_out")} Out ${out}**` : "",
+    silent ? `**${textEmoji("answer_none")} No reply ${silent}**` : "",
+  ].filter(Boolean);
+  return parts.length ? [parts.join(" · ")] : [];
+};
+
+/** The published row a player stands in (their line, pair or goalie row), formatted as on the card; null for a spare or nobody. */
+export function lineupRowFor(
+  core: Core,
+  game: Pick<CardGame, "id" | "team_id">,
+  slot: string | undefined,
+): string | null {
+  if (!slot || !["line", "pair", "goal"].includes(slotKind(slot))) return null;
+  const roster = readRoster(core.storage.sql, game.id);
+  if (!roster?.publishedSlots) return null;
+  const mine = publishedShown(roster).filter(
+    (s) =>
+      slotKind(s.slot) === slotKind(slot) &&
+      slotLine(s.slot) === slotLine(slot),
+  );
+  return lineupLines(mine, markPerson(core, game.team_id)).join("\n") || null;
+}
+
 const answerButton = (
   gameId: string,
   action: "in" | "maybe" | "out" | "note",
@@ -252,6 +402,13 @@ export const positionsRow = (): MessageRows[number] => ({
   type: 1,
   components: [
     { type: 2, style: 2, label: "Positions", custom_id: "tm:me:-:ranks" },
+  ],
+});
+
+export const myGamesRow = (): MessageRows[number] => ({
+  type: 1,
+  components: [
+    { type: 2, style: 2, label: "My Games", custom_id: "tm:me:-:my-games" },
   ],
 });
 
@@ -286,26 +443,37 @@ function detailLine(game: CardGame): string | null {
   return parts.length ? parts.join(" · ") : null;
 }
 
+/** The word for a game the league or a person called off. */
+export const calledOffWord = (game: Pick<CardGame, "status">) =>
+  game.status === "postponed" ? "Postponed" : "Cancelled";
+
+/** The status of a called-off game: Cancelled carries its emoji, Postponed has none of its own. */
+export const calledOffStatus = (game: Pick<CardGame, "status">) =>
+  game.status === "postponed"
+    ? "Postponed"
+    : `${textEmoji("game_cancelled")} Cancelled`;
+
+/** The card of a game that was called off: no answers, only the player's own games (design 8.5). */
+export function calledOffCard(game: CardGame): Message {
+  return richMessage(
+    `${teamLogo(game)} ${gameName(game)}`,
+    [`${calledOffStatus(game)} · <t:${game.starts_at}:F>`],
+    [myGamesRow()],
+    [],
+    GREY,
+  );
+}
+
 /** The Who's in card (design 8.5), open before the game and without answer buttons once it starts. */
 export function cardMessage(core: Core, game: CardGame, now: number): Message {
   const sql = core.storage.sql;
   const settings = gameSettings(sql, game.team_id);
   const answers = answersFor(sql, game.id);
-  const named = people(sql);
-  const roles = rankRoles(core);
   const open = now < game.starts_at;
+  const mark = markPerson(core, game.team_id);
   const entry = (row: AnswerRow) => {
-    const person = named.get(row.person_id);
-    const rank = effectiveRank(sql, roles, row.person_id, game.team_id);
     return [
-      person?.number
-        ? `${numberEmoji(person.number)} ${escapeMarkdown(person.name)}`
-        : escapeMarkdown(person?.name ?? "Player"),
-      rank === "captain"
-        ? textEmoji("rank_c")
-        : rank === "alternate"
-          ? textEmoji("rank_a")
-          : "",
+      mark(row.person_id),
       isLate(row.timing) ? `${textEmoji("answer_late")} late` : "",
       leavesEarly(row.timing)
         ? `${textEmoji("answer_early")} leaves early`
@@ -322,10 +490,31 @@ export function cardMessage(core: Core, game: CardGame, now: number): Message {
   const lines = [
     `${textEmoji("game")} <t:${game.starts_at}:F> · <t:${game.starts_at}:R>`,
   ];
+  if (
+    game.previous_starts_at &&
+    game.moved_at &&
+    now - game.moved_at < MOVED_SECONDS
+  )
+    lines.push(
+      `${textEmoji("game_moved")} Moved from <t:${game.previous_starts_at}:f>`,
+    );
   const detail = detailLine(game);
   if (detail) lines.push(detail);
   let color = open ? GREEN : GREY;
-  if (!answers.length) lines.push("No answers yet");
+  const roster = readRoster(sql, game.id);
+  if (roster?.state === "published") {
+    // The Lineup phase (8.5): the lineup as published; staged edits show after Update Lineup.
+    lines.push(
+      `**${textEmoji("lineup_published")} ${roster.publishes > 1 ? "Lineup changed" : "Lineup"}**`,
+      ...lineupLines(publishedShown(roster), mark),
+      ...(roster.publishedOpen.length
+        ? [
+            `${textEmoji("roster_short")} ${counted(roster.publishedOpen.length, "open spot")}`,
+          ]
+        : []),
+      ...tally(counts.out, silent),
+    );
+  } else if (!answers.length) lines.push("No answers yet");
   else {
     const state = lineupState(core, game, ins);
     if (open && state.tone === "short") color = AMBER;
@@ -347,11 +536,9 @@ export function cardMessage(core: Core, game: CardGame, now: number): Message {
       lines.push(
         `**${textEmoji("answer_maybe")} Maybe ${counts.maybe}** · ${maybes.map(entry).join(" · ")}`,
       );
-    lines.push(
-      `**${textEmoji("answer_out")} Out ${counts.out}** · **${textEmoji("answer_none")} No reply ${silent}**`,
-    );
+    lines.push(...tally(counts.out, silent));
   }
-  // Seams: My Games (T14b), the lineup, moved and cancelled states (T15 to T17) add rows here.
+  // Seams: My Games (T14b) adds rows here.
   const rows: MessageRows = open
     ? [answerRow(game.id), toolsRow()]
     : [profileRow()];

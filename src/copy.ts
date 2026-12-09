@@ -27,6 +27,13 @@ export const counted = (count: number, noun: string, many = `${noun}s`) =>
   `${count} ${count === 1 ? noun : many}`;
 export const pairs = (count: number) => counted(count, "pair");
 
+/** The offer settings, named once for the web form and the validation errors. */
+export const OFFER_SETTING_LABELS = {
+  offerHoldDays: "No offer for",
+  offerExtra: "Offers beyond free slots",
+  offerSweepHours: "Send offers",
+} as const;
+
 /** The one name for sharpening outside a session. */
 export const WALK_IN = "Walk-in";
 
@@ -65,24 +72,21 @@ export const REMINDER_LEVELS = [
     value: "all",
     label: "All",
     emoji: "reminder",
-    description: "Nudge if no answer or Maybe, and the game-day DM",
+    description: "Who's in, reminders, game day, offers, changes",
   },
   {
     value: "gameday",
-    label: "Game day only",
+    label: "Game day",
     emoji: "game_day",
-    description: "Game-day DM. No nudge",
+    description: "Game day, offers, changes",
   },
   {
     value: "essentials",
-    label: "Essentials only",
+    label: "Essentials",
     emoji: "reminder_off",
-    description: "No nudge and no game-day DM",
+    description: "Changes and cancellations",
   },
 ] as const;
-/** Said above the levels: what does not fit in an option description. */
-export const REMINDERS_ALSO =
-  "Answers a Captain sets for you come with All and Game day only";
 export type ReminderLevel = (typeof REMINDER_LEVELS)[number]["value"];
 
 /** The lineup shapes, one name on every surface. */

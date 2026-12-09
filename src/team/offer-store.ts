@@ -19,6 +19,8 @@ import {
   type AnswerResult,
   answer,
 } from "./availability";
+import { type CardGame, GAME_SQL } from "./card";
+import { offerGameMessage } from "./dm-messages";
 import {
   type OfferMember,
   offerCapacity,
@@ -91,7 +93,7 @@ export const cutoffOf = (config: SessionConfig) =>
 const lastSlotEnd = (config: SessionConfig) =>
   config.startsAt + config.capacity * (config.slotMinutes ?? 5) * 60;
 
-function sessionConfig(sql: Sql, id: string): SessionConfig | undefined {
+export function sessionConfig(sql: Sql, id: string): SessionConfig | undefined {
   const row = sql
     .exec<{ config: string }>("SELECT config FROM sessions WHERE id = ?", id)
     .toArray()[0];
@@ -414,7 +416,34 @@ export function answerWithOffer(
 ): AnswerResult & { offer: ShownOffer | null } {
   const sql = storage.sql;
   const result = answer(sql, who, now, input);
-  if (!live || !result.changed) return { ...result, offer: null };
+  if (!live) return { ...result, offer: null };
+  if (!result.changed) {
+    // A repeated In shows the offer that is still outstanding.
+    const outstanding =
+      result.answer.status === "in" && !result.forOther
+        ? sql
+            .exec<{ session_id: string; expires_at: number }>(
+              `SELECT o.session_id, o.expires_at FROM sharpen_offers o JOIN profiles p ON p.discord_id = o.user_id
+               WHERE o.game_id = ? AND p.person_id = ? AND o.outcome IS NULL AND o.via = 'confirmation' AND o.expires_at > ?`,
+              input.gameId,
+              result.answer.person_id,
+              now,
+            )
+            .toArray()[0]
+        : undefined;
+    const config = outstanding && sessionConfig(sql, outstanding.session_id);
+    return {
+      ...result,
+      offer:
+        outstanding && config
+          ? {
+              sessionId: outstanding.session_id,
+              expiresAt: outstanding.expires_at,
+              freeSlots: freeSlots(sql, config),
+            }
+          : null,
+    };
+  }
   const ctx = context(storage);
   const personId = result.answer.person_id;
   const userId = sql
@@ -542,10 +571,16 @@ export function offerMessage(
   config: SessionConfig,
   free: number,
   hollow: string | null,
+  game?: Message | null,
 ): Message {
+  // Without a server the ids are the server forms: Reserve Slot opens the hollow modal, No Thanks is a team control.
   const control = (action: string) =>
-    `tm:dm:${ctx.guildId ?? ""}:${config.id}:${action}`;
-  return richMessage(
+    ctx.guildId
+      ? `tm:dm:${ctx.guildId}:${config.id}:${action}`
+      : action === "reserve"
+        ? `sharpen:reserve:${config.id}`
+        : `tm:offer:${config.id}:${action}`;
+  const offer = richMessage(
     "Sharpen before the game?",
     [
       `**${escapeMarkdown(config.description)}** · <t:${config.startsAt}:F> · <t:${config.startsAt}:R>`,
@@ -574,6 +609,147 @@ export function offerMessage(
     [],
     SHARPEN_COLOR,
   );
+  // A DM names the game it is for in a container above the offer.
+  return game
+    ? {
+        ...offer,
+        components: [...(game.components ?? []), ...(offer.components ?? [])],
+      }
+    : offer;
+}
+
+/** The game container of an offer DM: the game's name and time with its card. */
+function gameContainer(
+  sql: Sql,
+  guildId: string | undefined,
+  gameId: string,
+): Message | null {
+  if (!guildId || !tableExists(sql, "games")) return null;
+  const game = sql
+    .exec<CardGame>(`${GAME_SQL} WHERE games.id = ?`, gameId)
+    .toArray()[0];
+  if (!game) return null;
+  const post = sql
+    .exec<{ channel_id: string; message_id: string }>(
+      "SELECT channel_id, message_id FROM posts WHERE id = ? AND message_id IS NOT NULL",
+      `game:${gameId}:card`,
+    )
+    .toArray()[0];
+  return offerGameMessage(
+    game,
+    post
+      ? `https://discord.com/channels/${guildId}/${post.channel_id}/${post.message_id}`
+      : undefined,
+  );
+}
+
+/** The offer container for one member, in the server's form or (with a guild id) the DM's; null when the session is gone. */
+export function offerFor(
+  sql: Sql,
+  guildId: string | undefined,
+  sessionId: string,
+  userId: string,
+): Message | null {
+  const config = sessionConfig(sql, sessionId);
+  if (!config) return null;
+  const hollow =
+    sql
+      .exec<{ preferred_hollow: string | null }>(
+        "SELECT preferred_hollow FROM profiles WHERE discord_id = ?",
+        userId,
+      )
+      .toArray()[0]?.preferred_hollow ?? null;
+  return offerMessage({ guildId }, config, freeSlots(sql, config), hollow);
+}
+
+/** Where an offer was shown in a direct message, so its end can edit it. */
+export function recordOfferMessage(
+  sql: Sql,
+  sessionId: string,
+  userId: string,
+  channelId: string,
+  messageId: string,
+) {
+  sql.exec(
+    `INSERT INTO offer_messages (session_id, user_id, channel_id, message_id) VALUES (?, ?, ?, ?)
+     ON CONFLICT(session_id, user_id) DO UPDATE SET channel_id = excluded.channel_id, message_id = excluded.message_id, edited_at = NULL, attempts = 0`,
+    sessionId,
+    userId,
+    channelId,
+    messageId,
+  );
+}
+
+/** An ephemeral token lives 15 minutes; its offer container is edited away at 13, before it dies and outside the tick's clamp. */
+export const TOKEN_EDIT_SECONDS = 13 * 60;
+
+/** The token of the private confirmation that shows a member's offer, so the offer can be edited out of it. */
+export function recordOfferToken(
+  sql: Sql,
+  sessionId: string,
+  userId: string,
+  applicationId: string,
+  token: string,
+  now: number,
+) {
+  sql.exec(
+    `INSERT INTO offer_tokens (session_id, user_id, application_id, token, issued_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(session_id, user_id) DO UPDATE SET application_id = excluded.application_id, token = excluded.token, issued_at = excluded.issued_at, attempts = 0, edited_at = NULL`,
+    sessionId,
+    userId,
+    applicationId,
+    token,
+    now,
+  );
+}
+
+export type PendingTokenEdit = {
+  session_id: string;
+  user_id: string;
+  application_id: string;
+  token: string;
+  outcome: string | null;
+  attempts: number;
+};
+/** Private confirmations whose offer ended, or whose token is nearly out, and that were not edited yet. */
+export function pendingTokenEdits(
+  sql: Sql,
+  now: number,
+  limit: number,
+): PendingTokenEdit[] {
+  return sql
+    .exec<PendingTokenEdit>(
+      `SELECT t.session_id, t.user_id, t.application_id, t.token, o.outcome, t.attempts
+       FROM offer_tokens t JOIN sharpen_offers o ON o.session_id = t.session_id AND o.user_id = t.user_id
+       WHERE t.edited_at IS NULL AND (o.outcome IS NOT NULL OR t.issued_at + ? <= ?)
+       ORDER BY t.issued_at LIMIT ?`,
+      TOKEN_EDIT_SECONDS,
+      now,
+      limit,
+    )
+    .toArray();
+}
+
+/** A confirmation offer that the member pressed In for in a DM: the DM is its delivery. */
+export function offerShownInDm(
+  storage: Storage,
+  sessionId: string,
+  userId: string,
+  now: number,
+) {
+  const config = sessionConfig(storage.sql, sessionId);
+  if (!config) return;
+  storage.sql.exec(
+    "UPDATE sharpen_offers SET via = 'dm', shown_at = ?, expires_at = ? WHERE session_id = ? AND user_id = ? AND outcome IS NULL",
+    now,
+    Math.min(now + DM_SECONDS, cutoffOf(config)),
+    sessionId,
+    userId,
+  );
+  storage.sql.exec(
+    "DELETE FROM notices WHERE id = ?",
+    offerNoticeId(sessionId, userId),
+  );
 }
 
 function queueDm(
@@ -582,6 +758,7 @@ function queueDm(
   config: SessionConfig,
   userId: string,
   at: number,
+  gameId: string,
 ) {
   const hollow =
     storage.sql
@@ -596,7 +773,13 @@ function queueDm(
     module: "team",
     replace: true,
     at: at * 1000,
-    message: offerMessage(ctx, config, freeSlots(storage.sql, config), hollow),
+    message: offerMessage(
+      ctx,
+      config,
+      freeSlots(storage.sql, config),
+      hollow,
+      gameContainer(storage.sql, ctx.guildId, gameId),
+    ),
   });
 }
 
@@ -749,7 +932,7 @@ function converts(
     row.session_id,
     row.user_id,
   );
-  queueDm(storage, ctx, config, row.user_id, due);
+  queueDm(storage, ctx, config, row.user_id, due, row.game_id);
   return true;
 }
 
@@ -821,7 +1004,7 @@ function sweep(storage: Storage, ctx: Context, now: number) {
           shown_at: now,
           expires_at: Math.min(now + DM_SECONDS, cutoff),
         });
-        queueDm(storage, ctx, config, member.userId, now);
+        queueDm(storage, ctx, config, member.userId, now, team.game.id);
       }
   }
 }
@@ -902,6 +1085,15 @@ export function offerWakes(
   if (!live || ctx.settings.team.state !== "on") return [];
   const now = Math.floor(nowMs / 1000);
   const times: number[] = [];
+  if (pendingEdits(storage.sql, 1).length) times.push(nowMs);
+  const token = storage.sql
+    .exec<{ at: number | null }>(
+      "SELECT MIN(issued_at) AS at FROM offer_tokens WHERE edited_at IS NULL",
+    )
+    .one().at;
+  if (token !== null)
+    times.push(Math.max(nowMs, (token + TOKEN_EDIT_SECONDS) * 1000));
+  if (pendingTokenEdits(storage.sql, now, 1).length) times.push(nowMs);
   const next = storage.sql
     .exec<{ at: number | null }>(
       "SELECT MIN(expires_at) AS at FROM sharpen_offers WHERE outcome IS NULL",
@@ -964,6 +1156,86 @@ export function offerNoticeReady(
   return "send";
 }
 
+const GAME_DAY_NOTICE = /^game:([^:]+):gameday:(?:\d+:)?(.+)$/;
+
+/** The game-day DM notice a member has waiting for the game their offer is for. */
+function gameDayNoticeOf(sql: Sql, row: OfferRow, nowMs: number) {
+  // The id is `game:<game>:gameday:<start>:<user>`; a LIKE pattern this long is too complex for SQLite.
+  const head = `game:${row.game_id}:gameday:`;
+  const tail = `:${row.user_id}`;
+  return sql
+    .exec<{ id: string }>(
+      "SELECT id FROM notices WHERE substr(id, 1, ?) = ? AND substr(id, -?) = ? AND next_attempt <= ?",
+      head.length,
+      head,
+      tail.length,
+      tail,
+      nowMs,
+    )
+    .toArray()[0]?.id;
+}
+
+/** Whether an offer DM goes in the member's game-day DM instead of a message of its own (8.10): both are due together. */
+export function ridesGameDay(
+  storage: Storage,
+  noticeId: string,
+  nowMs = Date.now(),
+): boolean {
+  const match = /^offer:([^:]+):(.+)$/.exec(noticeId);
+  if (!match) return false;
+  const row = storage.sql
+    .exec<OfferRow>(
+      "SELECT * FROM sharpen_offers WHERE session_id = ? AND user_id = ? AND outcome IS NULL AND via = 'dm'",
+      match[1],
+      match[2],
+    )
+    .toArray()[0];
+  return !!row && gameDayNoticeOf(storage.sql, row, nowMs) !== undefined;
+}
+
+/**
+ * The game-day DM of a member with an offer waiting for the same game carries
+ * the offer as its second container (8.10). Returns the message with the offer
+ * and the offer's notice, which is delivered with it; undefined when the offer
+ * is not ready, so the DM goes alone.
+ */
+export function gameDayWithOffer(
+  storage: Storage,
+  noticeId: string,
+  message: string,
+  nowMs = Date.now(),
+): { message: string; offerNotice: string } | undefined {
+  const match = GAME_DAY_NOTICE.exec(noticeId);
+  if (!match) return undefined;
+  const sql = storage.sql;
+  const [, gameId = "", userId = ""] = match;
+  const row = sql
+    .exec<OfferRow>(
+      "SELECT * FROM sharpen_offers WHERE game_id = ? AND user_id = ? AND outcome IS NULL AND via = 'dm'",
+      gameId,
+      userId,
+    )
+    .toArray()[0];
+  if (!row) return undefined;
+  const offerNotice = offerNoticeId(row.session_id, userId);
+  if (
+    !sql.exec("SELECT 1 FROM notices WHERE id = ?", offerNotice).toArray()
+      .length ||
+    offerNoticeReady(storage, offerNotice, nowMs) !== "send"
+  )
+    return undefined;
+  const offer = offerFor(sql, context(storage).guildId, row.session_id, userId);
+  if (!offer) return undefined;
+  const dm = JSON.parse(message) as Message;
+  return {
+    message: JSON.stringify({
+      ...dm,
+      components: [...(dm.components ?? []), ...(offer.components ?? [])],
+    }),
+    offerNotice,
+  };
+}
+
 /** The nonce generation of an offer DM: a re-offer after a withdrawal is a new message, a retry of the same offer is not. */
 export function offerGeneration(storage: Storage, noticeId: string) {
   const match = /^offer:([^:]+):(.+)$/.exec(noticeId);
@@ -984,9 +1256,18 @@ export function offerDelivered(
   storage: Storage,
   noticeId: string,
   nowMs = Date.now(),
+  sent?: { id?: string; channel_id?: string } | null,
 ) {
   const match = /^offer:([^:]+):(.+)$/.exec(noticeId);
   if (!match) return;
+  if (sent?.id && sent.channel_id)
+    recordOfferMessage(
+      storage.sql,
+      match[1] ?? "",
+      match[2] ?? "",
+      sent.channel_id,
+      sent.id,
+    );
   const config = sessionConfig(storage.sql, match[1] ?? "");
   if (!config) return;
   const now = Math.floor(nowMs / 1000);
@@ -1068,4 +1349,24 @@ export function withdrawGameOffers(sql: Sql, gameId: string, now: number) {
     "withdrawn",
     now,
   );
+}
+
+export type PendingEdit = {
+  session_id: string;
+  user_id: string;
+  channel_id: string;
+  message_id: string;
+  outcome: string;
+  attempts: number;
+};
+/** Delivered offer DMs whose offer has ended and that were not edited yet. */
+export function pendingEdits(sql: Sql, limit: number): PendingEdit[] {
+  return sql
+    .exec<PendingEdit>(
+      `SELECT m.session_id, m.user_id, m.channel_id, m.message_id, o.outcome, m.attempts
+       FROM offer_messages m JOIN sharpen_offers o ON o.session_id = m.session_id AND o.user_id = m.user_id
+       WHERE o.outcome IS NOT NULL AND m.edited_at IS NULL ORDER BY o.decided_at LIMIT ?`,
+      limit,
+    )
+    .toArray();
 }

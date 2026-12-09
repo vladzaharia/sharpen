@@ -1,7 +1,7 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Core } from "../src/core/module";
-import { type GameRow, gamePosts } from "../src/team/games";
+import { type GameRow, gamePosts, onChanged } from "../src/team/games";
 import { teamModule } from "../src/team/module";
 import { cardPostId, nextPlanning, planGamePosts } from "../src/team/posts";
 import { gameSettings } from "../src/team/settings";
@@ -149,6 +149,22 @@ describe("game card planner", () => {
     expect(listed).toBe(planned / 1000);
   });
 
+  it("a postponed previous game does not hold the next card back", async () => {
+    await seed();
+    const lead = await openDays();
+    const opens = utc("2030-01-05T20:00:00Z");
+    await inServer((_, sql) =>
+      sql.exec(
+        "INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at) VALUES ('old', 't1', ?, ?, 'America/Los_Angeles', '2030-01-01', '12:00', 'Wolves', 'manual', 'postponed', 0, 0)",
+        opens + 3600 - 7200,
+        opens + 3600,
+      ),
+    );
+    const id = await game(opens + lead);
+    // Without the rule the card would wait for the postponed game's end an hour later.
+    expect(await listedAt(id)).toBe(opens);
+  });
+
   it("run twice posts once", async () => {
     await seed();
     const id = await game(nowSeconds() + DAY);
@@ -250,6 +266,70 @@ describe("game card planner", () => {
       ),
     );
     await plan();
+    expect((await posts())[0]?.active).toBe(0);
+  });
+});
+
+describe("a moved game", () => {
+  const move = (id: string, startsAt: number) =>
+    inServer((_, sql) => {
+      const before = sql
+        .exec<never>("SELECT * FROM games WHERE id = ?", id)
+        .one();
+      sql.exec(
+        "UPDATE games SET starts_at = ?, ends_at = ? + 3600, previous_starts_at = ?, moved_at = 1, revision = revision + 1 WHERE id = ?",
+        startsAt,
+        startsAt,
+        (before as { starts_at: number }).starts_at,
+        id,
+      );
+      onChanged(sql, id, before, nowSeconds());
+    });
+
+  it("plans the unposted card again at the new open time, quiet hours included", async () => {
+    await seed();
+    const lead = await openDays();
+    const first = utc("2030-01-05T20:00:00Z");
+    const id = await game(first + lead);
+    await plan(first - DAY);
+    expect((await posts())[0]?.publish_at).toBe(first * 1000);
+    // The new open time is 23:00 in Los Angeles, inside quiet hours.
+    const opens = utc("2030-01-05T07:00:00Z");
+    await move(id, opens + lead);
+    expect(await posts()).toEqual([]);
+    await plan(opens - DAY);
+    expect((await posts())[0]?.publish_at).toBe(
+      utc("2030-01-05T16:00:00Z") * 1000,
+    );
+  });
+
+  it("plans a card moved across a daylight saving night at the new local open time", async () => {
+    await seed();
+    const lead = await openDays();
+    // Spring forward in Los Angeles is 2030-03-10 02:00; the card opens at noon local before and after.
+    const before = utc("2030-03-09T20:00:00Z");
+    const after = utc("2030-03-10T19:00:00Z");
+    const id = await game(before + lead);
+    await plan(before - DAY);
+    await move(id, after + lead);
+    await plan(after - DAY);
+    expect((await posts())[0]?.publish_at).toBe(after * 1000);
+  });
+
+  it("stops the unposted card of a cancelled game and shows Cancelled on a posted one", async () => {
+    await seed();
+    const id = await game(nowSeconds() + DAY);
+    await plan();
+    await inServer((_, sql) => {
+      const before = sql
+        .exec<never>("SELECT * FROM games WHERE id = ?", id)
+        .one();
+      sql.exec(
+        "UPDATE games SET status = 'cancelled', revision = revision + 1 WHERE id = ?",
+        id,
+      );
+      onChanged(sql, id, before, nowSeconds());
+    });
     expect((await posts())[0]?.active).toBe(0);
   });
 });
@@ -457,12 +537,12 @@ describe("the card", () => {
     expect(body).toContain("Blue Team vs Wolves");
     expect(body).toContain("In 1");
     expect(body).toContain("Need ");
-    expect(body).toContain("Out 0");
-    expect(body).toContain("No reply 0");
+    expect(body).not.toContain("Out 0");
+    expect(body).not.toContain("No reply 0");
     expect(body).toContain(`tm:game:${id}:in`);
   });
 
-  it("is retired when its game is cancelled", async () => {
+  it("shows Cancelled when its game is cancelled", async () => {
     await seed();
     const id = await game(nowSeconds() + DAY);
     await plan();
@@ -475,7 +555,11 @@ describe("the card", () => {
         .one();
       return teamModule.posts?.["game-card"]?.render(core, post);
     });
-    expect(card).toBeNull();
+    expect(JSON.stringify(card)).toContain("Cancelled");
+    expect(JSON.stringify(card)).not.toContain(`tm:game:${id}:in`);
+    // Only My Games: the profile control belongs to My Games alone.
+    expect(JSON.stringify(card)).toContain("My Games");
+    expect(JSON.stringify(card)).not.toContain("profile:activity");
   });
 });
 

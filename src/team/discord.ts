@@ -7,11 +7,18 @@ import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { Interaction, MessageRows } from "../protocol";
 import type { Actor } from "../settings";
+import { alertManage, alertRetry } from "./alerts";
 import { rankRoles } from "./card";
 import { DM_ID, refusalRows } from "./dm";
-import { DM_GAME_HANDLERS, GAME_HANDLERS, nextGame } from "./game-discord";
+import {
+  DM_GAME_HANDLERS,
+  GAME_HANDLERS,
+  ME_GAME_HANDLERS,
+  nextGame,
+} from "./game-discord";
 import { alertSync } from "./league/discord";
 import { ANSWER_FOR, MANAGE_HANDLERS } from "./manage-discord";
+import { noThanks } from "./offer-discord";
 import {
   dmClaim,
   dmNotMe,
@@ -57,7 +64,7 @@ export type TeamContext = {
   target: TeamTarget;
 };
 export type TeamHandler = (context: TeamContext) => object;
-/** Server scope handlers; T38c registers `offer`, the game, alert and rules packages theirs. */
+/** Server scope handlers, one per package. */
 export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
   game: (context) => {
     const { action = "", arg } = context.target;
@@ -69,8 +76,14 @@ export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
     return handler(context);
   },
   alert: (context) => {
+    if (context.target.action === "manage") return alertManage(context);
+    if (context.target.action === "retry") return alertRetry(context);
     if (context.target.action !== "sync") throw unknownControl();
     return alertSync(context);
+  },
+  offer: (context) => {
+    if (context.target.action !== "no-thanks") throw unknownControl();
+    return noThanks(context);
   },
   rules: (context) => {
     if (context.target.action !== "more") throw unknownControl();
@@ -84,7 +97,10 @@ export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
 };
 /** The member's own controls, `tm:me:<subject>:<action>`, by action. */
 export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
+  ...ME_GAME_HANDLERS,
   ranks: meRanks,
+  reminders: dmReminders,
+  "reminders-submit": dmRemindersSubmit,
   "ranks-submit": meRanksSubmit,
   team: pickTeam,
   claim: meClaim,
@@ -95,6 +111,7 @@ export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
 /** Direct-message handlers, by the action at the end of `tm:dm:<guildId>:<subject>:<action>`. */
 export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
   ...DM_GAME_HANDLERS,
+  "no-thanks": noThanks,
   ranks: dmRanks,
   "ranks-submit": dmRanksSubmit,
   claim: dmClaim,

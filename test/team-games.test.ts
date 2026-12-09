@@ -362,7 +362,7 @@ describe("editing, cancelling and deleting", () => {
       ).toBe("This game can't be changed.");
       expect(restoreGame(sql, manager, NOW, made.id).status).toBe("scheduled");
       expect(fails(() => restoreGame(sql, manager, NOW, made.id))).toBe(
-        "Only a cancelled manual game can be restored.",
+        "Only a cancelled or postponed game can be restored.",
       );
     }));
 

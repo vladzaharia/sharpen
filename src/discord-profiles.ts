@@ -124,6 +124,7 @@ export function profileMessage(
 ): Message {
   const team = profile.person.team_override ? null : profile.team;
   const hollow = playerHollow(profile);
+  // A row holds five buttons; a module's buttons can make the card longer.
   const buttons: MessageRows[number]["components"] = [
     {
       type: 2,
@@ -151,7 +152,6 @@ export function profileMessage(
       custom_id: "profile:activity",
     },
   ];
-  // A row holds five buttons; a module's section can push the card past one row.
   const rows: MessageRows = [];
   for (let at = 0; at < buttons.length; at += 5)
     rows.push({ type: 1, components: buttons.slice(at, at + 5) });

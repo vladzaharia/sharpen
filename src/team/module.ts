@@ -1,16 +1,32 @@
 import { runModuleStep } from "../core/delivery";
 import type { Module } from "../core/module";
+import {
+  ALERT_POSTS,
+  alertNoticeReady,
+  alertWakes,
+  dispatchAlerts,
+} from "./alerts";
 import { routeTeam, teamBroken, teamOwns, teamState } from "./discord";
+import { onGameChanged } from "./games";
 import { leagueAlert } from "./league/alerts";
 import { leagueJobResponse, leagueWake, runLeagueJobs } from "./league/jobs";
 import { leagueLogoWake, syncLeagueLogos } from "./league/logos";
 import { noticeReady, noticeWakes, planNotices, prunePicks } from "./nudges";
-import { offerTick, offerWakes } from "./offer-store";
+import { editEndedOffers, editEphemeralOffers } from "./offer-discord";
+import { offerTick, offerWakes, withdrawGameOffers } from "./offer-store";
 import { matchTick } from "./players-discord";
 import { gameCard, nextPlanning, planGamePosts } from "./posts";
 import { teamProfileSection } from "./profile";
+import { markTimeChanged } from "./roster";
 import { seedRules } from "./rules/store";
 import { TEAM_SCHEMA_MIGRATIONS } from "./schema";
+
+/** What the other parts of the module do when a game is called off, restored or moved: games.onChanged tells each one. */
+onGameChanged(({ sql, gameId, now, kind }) => {
+  if (kind === "restored") return;
+  withdrawGameOffers(sql, gameId, now);
+  if (kind === "moved") markTimeChanged(sql, gameId);
+});
 
 /** Team management. Off on every server until an administrator sets it up (design 7.1, 13.6). */
 export const teamModule: Module = {
@@ -19,7 +35,7 @@ export const teamModule: Module = {
   enabled: (core) => teamState(core) !== "off" && !teamBroken(core),
   owns: teamOwns,
   route: routeTeam,
-  posts: { "game-card": gameCard, "league-alert": leagueAlert },
+  posts: { "game-card": gameCard, "league-alert": leagueAlert, ...ALERT_POSTS },
   wake: (core) => {
     // One failing source must not hide the other's wake; retry the failed one in a minute.
     const retry = Date.now() + 60_000;
@@ -30,6 +46,7 @@ export const teamModule: Module = {
       () => noticeWakes(core, Math.floor(Date.now() / 1000)),
       () => leagueLogoWake(core),
       () => offerWakes(core.storage),
+      () => alertWakes(core, Math.floor(Date.now() / 1000)),
     ]) {
       try {
         times.push(...source());
@@ -47,7 +64,9 @@ export const teamModule: Module = {
     return times;
   },
   tick: async (core) => {
-    seedRules(core.storage);
+    await runModuleStep(core.storage, "team", "tick:rules", async () => {
+      seedRules(core.storage);
+    });
     await runModuleStep(core.storage, "team", "tick:plan", async () => {
       planGamePosts(core, Math.floor(Date.now() / 1000));
     });
@@ -67,8 +86,20 @@ export const teamModule: Module = {
     await runModuleStep(core.storage, "team", "tick:offers", async () => {
       offerTick(core.storage);
     });
+    await runModuleStep(core.storage, "team", "tick:alerts", () =>
+      dispatchAlerts(core, Math.floor(Date.now() / 1000)),
+    );
+    await runModuleStep(core.storage, "team", "tick:offer-edits", () =>
+      (async () => {
+        await editEndedOffers(core);
+        await editEphemeralOffers(core);
+      })(),
+    );
   },
-  noticeReady: (core, noticeId) => noticeReady(core, noticeId),
+  noticeReady: (core, noticeId) =>
+    noticeId.startsWith("ca:")
+      ? alertNoticeReady(core, noticeId)
+      : noticeReady(core, noticeId),
   league: (core, jobId, response) => leagueJobResponse(core, jobId, response),
   profileSection: (core, personId) => teamProfileSection(core, personId),
 };

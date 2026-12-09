@@ -1,0 +1,812 @@
+import { evictDurableObject, runInDurableObject } from "cloudflare:test";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Core } from "../src/core/module";
+import { textEmoji } from "../src/emojis";
+import {
+  answer,
+  answerCounts,
+  requestReconfirm,
+} from "../src/team/availability";
+import { cardMessage, lineupLines, rowName } from "../src/team/card";
+import { type DmGame, gameDayMessage } from "../src/team/dm-messages";
+import {
+  deleteGame,
+  type GameRow,
+  onChanged,
+  removeTeamGames,
+} from "../src/team/games";
+import { teamModule } from "../src/team/module";
+import { lineupNoticeId, noticeReady } from "../src/team/nudges";
+import { saveRanking } from "../src/team/positions";
+import { cardPostId } from "../src/team/posts";
+import { publishedSpot, readRoster } from "../src/team/roster";
+import { saveGameSettings } from "../src/team/settings";
+import { channelId, guildId, interaction, userId, workshop } from "./helpers";
+import { expectLogs } from "./setup";
+import { useTeamModule } from "./team-stub";
+
+// The real team module in both modes; broken mode's stub steps aside for this file.
+let restore = () => {};
+beforeAll(() => {
+  restore = useTeamModule(teamModule);
+});
+afterAll(() => restore());
+
+const DAY = 86400;
+const teamRole = "100000000000000031";
+const captainRole = "100000000000000032";
+const member = (id: string, name: string, captain = false) => ({
+  user: { id, username: name },
+  roles: captain ? [teamRole, captainRole] : [teamRole],
+  permissions: "0",
+});
+const captain = member(userId, "Skater", true);
+const captain2 = member("100000000000000007", "Kim", true);
+const text = (response: unknown) => JSON.stringify(response);
+const nowSeconds = () => Math.floor(Date.now() / 1000);
+const inServer = <T>(run: (sql: SqlStorage, core: Core) => T) =>
+  runInDurableObject(workshop(), async (_, state) =>
+    run(state.storage.sql, { storage: state.storage } as Core),
+  );
+
+type Ranks = Partial<Record<"C" | "W" | "D" | "G", number>>;
+const C: Ranks = { C: 1, W: 2 };
+const W: Ranks = { W: 1, C: 2 };
+const D: Ranks = { D: 1 };
+const G: Ranks = { G: 1 };
+let people = 0;
+const discordOf = (id: string) =>
+  `1000000000000002${String(Number(id.slice(1))).padStart(2, "0")}`;
+
+/** Teams on; Blue Team with two Captains and the template given. Quiet hours are well away from now. */
+async function seed(shape = { max_lines: 3, max_pairs: 2, goalies: 1 }) {
+  const hour = (n: number) =>
+    `${String((new Date().getUTCHours() - 8 + 24 + n) % 24).padStart(2, "0")}:00`;
+  await inServer((sql) => {
+    sql.exec("INSERT INTO teams (id, name) VALUES ('t1', 'Blue Team')");
+    sql.exec(
+      "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES ('t1', ?, 'test', 0)",
+      teamRole,
+    );
+    for (const [id, name, discord] of [
+      ["cap", "Skater", userId],
+      ["cap2", "Kim", captain2.user.id],
+    ] as const) {
+      sql.exec("INSERT INTO people (id, name) VALUES (?, ?)", id, name);
+      sql.exec(
+        "INSERT INTO profiles (discord_id, person_id, roles) VALUES (?, ?, ?)",
+        discord,
+        id,
+        JSON.stringify([teamRole, captainRole]),
+      );
+    }
+    saveGameSettings(sql, "t1", shape);
+  });
+  await runInDurableObject(workshop(), (_, state) => {
+    state.storage.kv.put("guild-id", guildId);
+    const stored = state.storage.kv.get<Record<string, unknown>>("settings");
+    state.storage.kv.put("settings", {
+      ...stored,
+      captainRoleId: captainRole,
+      alternateRoleId: "",
+      team: { state: "on", quietStart: hour(3), quietEnd: hour(4) },
+    });
+  });
+}
+
+/** Players with their first-choice positions, each answering In in order. */
+const players = (gameId: string, ...ranks: Ranks[]) =>
+  inServer((sql) =>
+    ranks.map((rank, n) => {
+      const id = `p${++people}`;
+      sql.exec(
+        "INSERT INTO people (id, name, number) VALUES (?, ?, ?)",
+        id,
+        `Player ${people}`,
+        String(people),
+      );
+      sql.exec(
+        "INSERT INTO profiles (discord_id, person_id, roles) VALUES (?, ?, ?)",
+        discordOf(id),
+        id,
+        JSON.stringify([teamRole]),
+      );
+      saveRanking(
+        sql,
+        id,
+        { C: null, W: null, D: null, G: null, ...rank },
+        "self",
+        id,
+      );
+      sql.exec(
+        `INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at)
+         VALUES (?, ?, 'in', 'card', ?, ?, ?)`,
+        gameId,
+        id,
+        id,
+        n,
+        n,
+      );
+      return id;
+    }),
+  );
+
+/** One answer through the real answer path, so the roster hears it in the same transaction. */
+const reply = (gameId: string, personId: string, status: "in" | "out") =>
+  inServer((sql) =>
+    answer(
+      sql,
+      { personId, rank: () => "player", onTeam: () => true },
+      nowSeconds(),
+      { gameId, status },
+    ),
+  );
+
+let games = 0;
+const game = (startsAt = nowSeconds() + DAY) =>
+  inServer((sql) => {
+    const id = `g${++games}`;
+    sql.exec(
+      `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at)
+       VALUES (?, 't1', ?, ?, 'America/Los_Angeles', '2030-01-01', '12:00', 'Wolves', 'manual', 'scheduled', 0, 0)`,
+      id,
+      startsAt,
+      startsAt + 3600,
+    );
+    sql.exec(
+      "INSERT INTO posts (id, kind, channel_id, message_id, expires_at, publish_at, next_attempt, module, subject, active) VALUES (?, 'game-card', ?, 'm1', ?, 0, 0, 'team', ?, 1)",
+      cardPostId(id),
+      channelId,
+      (startsAt + 3600) * 1000,
+      id,
+    );
+    return id;
+  });
+
+const click = (
+  customId: string,
+  who = captain,
+  extra: { id?: string; values?: string[] } = {},
+) =>
+  interaction({
+    ...(extra.id ? { id: extra.id } : {}),
+    member: who,
+    channel_id: channelId,
+    type: 3,
+    message: { id: "100000000000000050", flags: 64 },
+    data: {
+      custom_id: customId,
+      ...(extra.values ? { values: extra.values } : {}),
+    },
+  });
+const send = async (request: ReturnType<typeof interaction>) =>
+  text(await workshop().handle(request));
+const roster = (gameId: string) => inServer((sql) => readRoster(sql, gameId));
+const slotOf = async (gameId: string, personId: string) =>
+  (await roster(gameId))?.slots.find((s) => s.personId === personId)?.slot;
+const post = (gameId: string) =>
+  inServer((sql) =>
+    sql
+      .exec<{ revision: number; repost: number }>(
+        "SELECT revision, repost FROM posts WHERE id = ?",
+        cardPostId(gameId),
+      )
+      .one(),
+  );
+const card = (gameId: string) =>
+  inServer((sql, core) =>
+    text(
+      cardMessage(
+        core,
+        sql
+          .exec(
+            "SELECT games.*, teams.name AS team_name, teams.logo_emoji_id, teams.logo_emoji_name FROM games JOIN teams ON teams.id = games.team_id WHERE games.id = ?",
+            gameId,
+          )
+          .one() as never,
+        nowSeconds(),
+      ),
+    ),
+  );
+const open = async (gameId: string) => {
+  await send(click(`tm:game:${gameId}:lineup`));
+  return (await roster(gameId))?.revision ?? -1;
+};
+/** Move… then Move to…, at the revision the tab showed. */
+const move = async (
+  gameId: string,
+  from: string,
+  to: string,
+  revision: number,
+  who = captain,
+) => {
+  await send(
+    click(`tm:game:${gameId}:move:${revision}`, who, {
+      values: [from.toLowerCase()],
+    }),
+  );
+  return send(
+    click(`tm:game:${gameId}:move-to:${revision}`, who, {
+      values: [to.toLowerCase()],
+    }),
+  );
+};
+const publish = async (gameId: string, action = "publish", id?: string) =>
+  send(
+    click(
+      `tm:game:${gameId}:${action}:${(await roster(gameId))?.revision}`,
+      captain,
+      id ? { id } : {},
+    ),
+  );
+const full = [C, W, W, C, W, W, D, D, D, D, G];
+
+describe("lineup draft", () => {
+  it("a moved game leaves Time changed on its lineup until it is published", async () => {
+    await seed();
+    const g = await game();
+    await players(g, ...full);
+    await send(click(`tm:game:${g}:lineup`));
+    await inServer((sql) => {
+      const before = sql
+        .exec("SELECT * FROM games WHERE id = ?", g)
+        .one() as unknown as GameRow;
+      sql.exec("UPDATE games SET starts_at = starts_at + 3600 WHERE id = ?", g);
+      onChanged(sql, g, before, nowSeconds());
+    });
+    expect((await roster(g))?.needsReview).toContain("Time changed");
+    expect(await send(click(`tm:game:${g}:lineup`))).toContain("Time changed");
+    await publish(g, "publish");
+    expect((await roster(g))?.needsReview).not.toContain("Time changed");
+  });
+
+  it("builds the draft from who is In when the Lineup tab opens", async () => {
+    await seed();
+    const g = await game();
+    const ids = await players(g, ...full);
+    const body = await send(click(`tm:game:${g}:lineup`));
+    const r = await roster(g);
+    expect(r?.state).toBe("draft");
+    expect(r?.slots.filter((s) => s.personId)).toHaveLength(ids.length);
+    expect(await slotOf(g, ids[10] as string)).toBe("G1");
+    expect(body).toContain("Publish Lineup");
+    expect(body).toContain(`tm:game:${g}:move:${r?.revision}`);
+    expect(body).toMatch(/"style":1,"label":"Lineup"/);
+    // A draft stays off the card.
+    expect(await card(g)).not.toContain("lineup_published");
+  });
+
+  it("rebuilds an unlocked draft on an answer or a ranking change, and never undoes a move", async () => {
+    await seed();
+    const g = await game();
+    const [a, , , b] = await players(g, ...full);
+    let revision = await open(g);
+    // The Captain swaps Line 1 and Line 2 centers: both slots lock.
+    const from = (await slotOf(g, a as string)) as string;
+    const to = (await slotOf(g, b as string)) as string;
+    expect(await move(g, from, to, revision)).toContain("moved to");
+    expect(await slotOf(g, a as string)).toBe(to);
+    // A ranking change rebuilds the draft but keeps the locked slots.
+    await inServer((sql) =>
+      saveRanking(
+        sql,
+        b as string,
+        { C: null, W: 1, D: null, G: null },
+        "self",
+        b as string,
+      ),
+    );
+    expect(await slotOf(g, a as string)).toBe(to);
+    expect(await slotOf(g, b as string)).toBe(from);
+    // The moved player answers Out: their slot stays open and is listed for review.
+    await reply(g, a as string, "out");
+    let r = await roster(g);
+    expect(r?.slots.find((s) => s.slot === to)?.personId).toBeNull();
+    expect(r?.needsReview).toEqual([
+      `Player ${Number((a as string).slice(1))} is out · ${to === "L1C" ? "Line 1 Center" : "Line 2 Center"}`,
+    ]);
+    // A late In fills an unlocked slot, never the locked open one.
+    const [late] = await players(g, C);
+    await inServer((sql) =>
+      sql.exec("DELETE FROM availability WHERE person_id = ?", late),
+    );
+    await reply(g, late as string, "in");
+    r = await roster(g);
+    expect(r?.slots.find((s) => s.slot === to)?.personId).toBeNull();
+    // Rebuild keeps the move too.
+    revision = r?.revision ?? -1;
+    expect(await send(click(`tm:game:${g}:rebuild:${revision}`))).toContain(
+      "Rebuild lineup?",
+    );
+    expect(await roster(g)).toEqual(r);
+    await send(click(`tm:game:${g}:rebuild-confirm:${revision}`));
+    expect(
+      (await roster(g))?.slots.find((s) => s.slot === to)?.personId,
+    ).toBeNull();
+    expect(await slotOf(g, b as string)).toBe(from);
+  });
+
+  it("a returning player goes back to the locked slot they left, and the note goes", async () => {
+    await seed();
+    const g = await game();
+    const [a, , , b] = await players(g, ...full);
+    const revision = await open(g);
+    const from = (await slotOf(g, a as string)) as string;
+    const to = (await slotOf(g, b as string)) as string;
+    await move(g, from, to, revision);
+    await reply(g, a as string, "out");
+    expect((await roster(g))?.needsReview).toHaveLength(1);
+    await reply(g, a as string, "in");
+    const r = await roster(g);
+    expect(r?.slots.find((s) => s.slot === to)).toMatchObject({
+      personId: a,
+      locked: true,
+      vacatedBy: null,
+    });
+    expect(r?.needsReview).toEqual([]);
+    expect(r?.slots.filter((s) => s.locked && !s.personId)).toEqual([]);
+  });
+
+  it("a player a Captain placed elsewhere does not leave an empty locked slot behind", async () => {
+    await seed();
+    const g = await game();
+    const [a, , , b] = await players(g, ...full);
+    let revision = await open(g);
+    const from = (await slotOf(g, a as string)) as string;
+    const to = (await slotOf(g, b as string)) as string;
+    await move(g, from, to, revision);
+    await reply(g, a as string, "out");
+    revision = (await roster(g))?.revision ?? -1;
+    // The Captain puts the other center on Spare while the first is out, then the first returns.
+    await move(g, to, "spare", revision).catch(() => undefined);
+    await reply(g, a as string, "in");
+    const r = await roster(g);
+    expect(r?.slots.filter((s) => s.locked && !s.personId)).toEqual([]);
+    expect(r?.needsReview.filter((n) => n.includes("is out"))).toEqual([]);
+  });
+
+  it("an answer in a draft is nobody's edit", async () => {
+    await seed();
+    const g = await game();
+    await players(g, ...full);
+    await open(g);
+    const [late] = await players(g, C);
+    await inServer((sql) =>
+      sql.exec("DELETE FROM availability WHERE person_id = ?", late),
+    );
+    await reply(g, late as string, "in");
+    expect((await roster(g))?.updatedBy).toBeNull();
+    expect(
+      await move(g, "L1C", "L2C", (await roster(g))?.revision ?? -1, captain2),
+    ).toContain("moved to");
+  });
+
+  it("an answer waiting to be asked again does not count as In for the draft, the card or the counts", async () => {
+    await seed();
+    const g = await game();
+    await players(g, ...full);
+    await open(g);
+    expect(
+      (await roster(g))?.slots.filter((s) => s.personId).length,
+    ).toBeGreaterThan(0);
+    await inServer((sql) => requestReconfirm(sql, g));
+    await open(g);
+    expect((await roster(g))?.slots.filter((s) => s.personId)).toEqual([]);
+    expect(await inServer((sql) => answerCounts(sql, g))).toEqual({
+      in: 0,
+      maybe: 0,
+      out: 0,
+    });
+    const body = await send(click(`tm:game:${g}:lineup`));
+    expect(body).toContain("Nobody is In");
+  });
+
+  it("a failing rebuild never loses the answer or the ranking, logs it and flags the lineup", async () => {
+    expectLogs("lineup_rebuild_failed");
+    await seed();
+    const g = await game();
+    await players(g, C, W);
+    const revision = await open(g);
+    const [late, other] = await players(g, C, W);
+    await inServer((sql) => {
+      sql.exec(
+        "DELETE FROM availability WHERE person_id IN (?, ?)",
+        late,
+        other,
+      );
+      sql.exec(
+        "CREATE TRIGGER boom BEFORE INSERT ON roster_slots BEGIN SELECT RAISE(ABORT, 'boom'); END",
+      );
+    });
+    await reply(g, late as string, "in");
+    await inServer((sql) =>
+      saveRanking(
+        sql,
+        other as string,
+        { C: null, W: null, D: 1, G: null },
+        "self",
+        other as string,
+      ),
+    );
+    const standing = await inServer((sql) => ({
+      answer: sql
+        .exec("SELECT status FROM availability WHERE person_id = ?", late)
+        .toArray(),
+      rank: sql
+        .exec(
+          "SELECT rank FROM position_ranks WHERE person_id = ? AND position = 'D'",
+          other,
+        )
+        .toArray(),
+    }));
+    expect(standing.answer).toEqual([{ status: "in" }]);
+    expect(standing.rank).toEqual([{ rank: 1 }]);
+    const r = await roster(g);
+    expect(r?.revision).toBe(revision);
+    expect(r?.slots.filter((s) => s.personId)).toHaveLength(2);
+    expect(r?.needsReview).toContain("Lineup not updated");
+  });
+
+  it("refuses a stale edit from a second Captain and says who changed it", async () => {
+    await seed();
+    const g = await game();
+    await players(g, ...full);
+    const revision = await open(g);
+    await move(g, "L1C", "L2C", revision);
+    const body = await move(g, "L1W1", "L2W1", revision, captain2);
+    expect(body).toContain("Lineup changed by Skater");
+    const r = await roster(g);
+    expect(r?.revision).toBe(revision + 1);
+    expect(r?.slots.find((s) => s.slot === "L1W1")?.locked).toBe(false);
+  });
+
+  it("is for the team's Captain or Alternate only", async () => {
+    await seed();
+    const g = await game();
+    const [p] = await players(g, ...full);
+    const body = await send(
+      click(
+        `tm:game:${g}:lineup`,
+        member(discordOf(p as string), "Player", false),
+      ),
+    );
+    expect(body).not.toContain("Publish Lineup");
+    expect(await roster(g)).toBeNull();
+  });
+
+  it.each([
+    [1, 2],
+    [2, 3],
+    [4, 2],
+    [4, 3],
+  ])("lays out %i lines and %i pairs", async (lines, pairs) => {
+    await seed({ max_lines: lines, max_pairs: pairs, goalies: 1 });
+    const g = await game();
+    await players(
+      g,
+      ...Array.from({ length: lines }, () => [C, W, W]).flat(),
+      ...Array.from({ length: pairs * 2 }, () => D),
+      G,
+      // More than the template holds: the rest are spares.
+      ...[C, W, W, C, W, W],
+    );
+    const body = await send(click(`tm:game:${g}:lineup`));
+    const slots = (await roster(g))?.slots ?? [];
+    expect(slots.filter((s) => s.slot.startsWith("L"))).toHaveLength(lines * 3);
+    expect(slots.filter((s) => s.slot.startsWith("P"))).toHaveLength(pairs * 2);
+    expect(slots.every((s) => s.personId)).toBe(true);
+    expect(slots.filter((s) => s.slot.startsWith("S"))).toHaveLength(6);
+    expect(body).toContain(`Line ${lines}`);
+    expect(body).toContain(`D pair ${pairs}`);
+    expect(body).not.toContain(`Line ${lines + 1}`);
+  });
+
+  it("leaves slots open when too few are In, and still publishes", async () => {
+    await seed();
+    const g = await game();
+    await players(g, C, W, D);
+    const body = await send(click(`tm:game:${g}:lineup`));
+    expect(body).toContain("Open");
+    expect(body).not.toMatch(/"label":"Publish Lineup"[^}]*"disabled":true/);
+    await publish(g);
+    expect((await roster(g))?.state).toBe("published");
+    const published = await card(g);
+    expect(published).toContain("D pair 1");
+    // The open spots go out with the lineup: a row each and a count.
+    expect(published).toContain("Open");
+    expect(published).toMatch(/\d+ open spots/);
+    expect((await roster(g))?.publishedOpen.length).toBeGreaterThan(0);
+  });
+
+  it("renders a lineup published before open spots were kept, with none", async () => {
+    await seed();
+    const g = await game();
+    await players(g, C, W, D);
+    await open(g);
+    await publish(g);
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE rosters SET published_slots = ? WHERE game_id = ?",
+        JSON.stringify(readRoster(sql, g)?.publishedSlots ?? []),
+        g,
+      ),
+    );
+    expect((await roster(g))?.publishedOpen).toEqual([]);
+    const body = await card(g);
+    expect(body).toContain("D pair 1");
+    expect(body).not.toMatch(/open spots?/);
+  });
+
+  it("keeps every lineup row short and the whole lineup small for 4 lines, 3 pairs and 2 goalies", () => {
+    const slots = [
+      ...[1, 2, 3, 4].flatMap((n) => [`L${n}W1`, `L${n}C`, `L${n}W2`]),
+      ...[1, 2, 3].flatMap((n) => [`P${n}L`, `P${n}R`]),
+      "G1",
+      "G2",
+    ].map((slot, at) => ({
+      slot,
+      personId: at % 5 === 4 ? null : `p${at}`,
+      rankUsed: at % 3 === 0 ? 2 : 1,
+    }));
+    const mark = () => `88 ${rowName("A".repeat(40))} ${textEmoji("rank_c")}`;
+    const visible = (row: string) => row.replace(/<a?:\w+:\d+>/g, "E").length;
+    const lines = lineupLines(slots, mark);
+    expect(lines.filter((l) => /Line \d$/.test(l))).toHaveLength(4);
+    expect(lines.filter((l) => /D pair \d$/.test(l))).toHaveLength(3);
+    expect(Math.max(...lines.map(visible))).toBeLessThan(40);
+    expect(lines.join("\n").length).toBeLessThan(2500);
+    expect(lines.length).toBeLessThan(40);
+  });
+
+  it("puts a second goalie in goal when the team plays two, and on Spare when it plays one", async () => {
+    await seed({ max_lines: 1, max_pairs: 2, goalies: 2 });
+    const g = await game();
+    const [g1, g2] = await players(g, G, G);
+    await open(g);
+    expect(await slotOf(g, g1 as string)).toBe("G1");
+    expect(await slotOf(g, g2 as string)).toBe("G2");
+    await publish(g);
+    expect(await card(g)).toContain("Backup goalie");
+    await inServer((sql) => saveGameSettings(sql, "t1", { goalies: 1 }));
+    const h = await game();
+    const [h1, h2] = await players(h, G, G);
+    await open(h);
+    expect(await slotOf(h, h1 as string)).toBe("G1");
+    expect(await slotOf(h, h2 as string)).toBe("S1");
+  });
+
+  it("shows nobody In with Publish disabled, and refuses a publish", async () => {
+    await seed();
+    const g = await game();
+    const body = await send(click(`tm:game:${g}:lineup`));
+    expect(body).toContain("Nobody is In yet");
+    expect(body).toMatch(/"label":"Publish Lineup"[^}]*"disabled":true/);
+    expect(await publish(g)).toContain("Nobody is In yet");
+    expect((await roster(g))?.state).toBe("draft");
+  });
+});
+
+describe("a game with a lineup", () => {
+  const manager = {
+    access: { manager: true },
+    actorId: "m",
+    rank: () => null,
+  };
+  /** Every kind of dependent: answers, log, nudge, roster with slots, alert, offer. */
+  const withEverything = async (g: string) => {
+    await players(g, ...full);
+    await open(g);
+    await inServer((sql) => {
+      sql.exec("UPDATE posts SET message_id = NULL WHERE subject = ?", g);
+      sql.exec(
+        "INSERT INTO nudges (game_id, person_id, at, by) VALUES (?, 'cap', 1, 'cap')",
+        g,
+      );
+      sql.exec(
+        "INSERT INTO ca_alerts (id, team_id, game_id, kind, detail, mention, created_at) VALUES (?, 't1', ?, 'moved', '{}', 0, 1)",
+        `moved:${g}:1`,
+        g,
+      );
+      sql.exec(
+        "INSERT INTO sharpen_offers (session_id, user_id, team_id, game_id, score, via, shown_at, expires_at) VALUES ('s1', 'u1', 't1', ?, 1, 'dm', 1, 2)",
+        g,
+      );
+    });
+  };
+  const left = (g: string) =>
+    inServer((sql) =>
+      ["availability", "nudges", "rosters", "roster_slots", "ca_alerts"].map(
+        (t) =>
+          sql.exec(`SELECT COUNT(*) AS n FROM ${t} WHERE game_id = ?`, g).one()
+            .n,
+      ),
+    );
+
+  it("is deleted with its lineup, alerts and offers", async () => {
+    await seed();
+    const g = await game();
+    await withEverything(g);
+    await inServer((sql) => deleteGame(sql, manager, g));
+    expect(await left(g)).toEqual([0, 0, 0, 0, 0]);
+    expect(
+      await inServer((sql) =>
+        sql
+          .exec("SELECT outcome FROM sharpen_offers WHERE game_id = ?", g)
+          .toArray(),
+      ),
+    ).toEqual([{ outcome: "withdrawn" }]);
+  });
+
+  it("goes with its team", async () => {
+    await seed();
+    const g = await game();
+    await withEverything(g);
+    await inServer((sql) => {
+      sql.exec("UPDATE games SET status = 'cancelled' WHERE id = ?", g);
+      removeTeamGames(sql, "t1");
+    });
+    expect(await left(g)).toEqual([0, 0, 0, 0, 0]);
+  });
+});
+
+describe("lineup publish", () => {
+  it("publishes once under duplicate delivery and reposts the card in the same write", async () => {
+    await seed();
+    const g = await game();
+    await players(g, ...full);
+    await open(g);
+    const before = await post(g);
+    const first = await publish(g, "publish", "200000000000000001");
+    const again = await publish(g, "publish", "200000000000000001");
+    expect(again).toBe(first);
+    expect((await roster(g))?.publishes).toBe(1);
+    expect(await post(g)).toEqual({
+      revision: before.revision + 1,
+      repost: 1,
+    });
+    // A second press is a no-op too.
+    expect(await publish(g)).toContain("Lineup out");
+    expect((await roster(g))?.publishes).toBe(1);
+    expect((await post(g)).revision).toBe(before.revision + 1);
+  });
+
+  it("finishes the card update after a restart between publish and delivery", async () => {
+    await seed();
+    const g = await game();
+    const ids = await players(g, ...full);
+    await open(g);
+    await publish(g);
+    await evictDurableObject(workshop());
+    const p = await post(g);
+    expect(p.repost).toBe(1);
+    const shown = await card(g);
+    expect(shown).toContain("lineup_published");
+    expect(shown).toContain("Line 1");
+    expect(shown).toContain("Goalie");
+    expect(
+      await inServer((sql) => publishedSpot(sql, g, ids[0] as string)),
+    ).toBeTruthy();
+  });
+
+  it("edits the card in place without a repost during quiet hours", async () => {
+    await seed();
+    await runInDurableObject(workshop(), (_, state) => {
+      const stored = state.storage.kv.get<{ team: object }>("settings");
+      state.storage.kv.put("settings", {
+        ...stored,
+        team: { state: "on", quietStart: "00:00", quietEnd: "23:59" },
+      });
+    });
+    const g = await game();
+    await players(g, ...full);
+    await open(g);
+    const before = await post(g);
+    await publish(g);
+    expect(await post(g)).toEqual({ revision: before.revision + 1, repost: 0 });
+  });
+
+  it("stages answers after publish, then Update Lineup says it changed and tells the players moved", async () => {
+    await seed();
+    const g = await game();
+    const ids = await players(g, ...full);
+    await open(g);
+    await publish(g);
+    const out = ids[0] as string;
+    const was = (await slotOf(g, out)) as string;
+    await reply(g, out, "out");
+    const [late] = await players(g, C);
+    await inServer((sql) =>
+      sql.exec("DELETE FROM availability WHERE person_id = ?", late),
+    );
+    await reply(g, late as string, "in");
+    let r = await roster(g);
+    expect(r?.slots.find((s) => s.slot === was)?.personId).toBeNull();
+    expect(await slotOf(g, late as string)).toBe("UN1");
+    // The card keeps what was published until Update Lineup.
+    expect(await card(g)).not.toContain("Lineup changed");
+    expect(await inServer((sql) => publishedSpot(sql, g, out))).toMatchObject({
+      slot: was,
+    });
+    const tab = await send(click(`tm:game:${g}:lineup`));
+    expect(tab).toContain("2 changes not published");
+    expect(tab).toContain("Update Lineup");
+    await move(g, "UN1", was, r?.revision ?? -1);
+    r = await roster(g);
+    const before = await post(g);
+    await publish(g, "update");
+    expect((await roster(g))?.publishes).toBe(2);
+    expect(await card(g)).toContain("Lineup changed");
+    expect(await post(g)).toEqual({
+      revision: before.revision + 1,
+      repost: before.repost,
+    });
+    expect(await inServer((sql) => publishedSpot(sql, g, out))).toBeNull();
+    const notices = await inServer((sql) =>
+      sql
+        .exec<{ id: string }>("SELECT id FROM notices ORDER BY id")
+        .toArray()
+        .map((row) => row.id),
+    );
+    const startsAt = await inServer(
+      (sql) =>
+        sql
+          .exec<{ starts_at: number }>(
+            "SELECT starts_at FROM games WHERE id = ?",
+            g,
+          )
+          .one().starts_at,
+    );
+    expect(notices).toEqual(
+      [
+        lineupNoticeId(g, startsAt, discordOf(out)),
+        lineupNoticeId(g, startsAt, discordOf(late as string)),
+      ].sort(),
+    );
+    // Update with nothing staged changes nothing.
+    await publish(g, "update");
+    expect((await roster(g))?.publishes).toBe(2);
+    // A notice for a game that was cancelled before it went is dropped.
+    await inServer((sql) =>
+      sql.exec("UPDATE games SET status = 'cancelled' WHERE id = ?", g),
+    );
+    expect(
+      await inServer((_, core) =>
+        noticeReady(core, lineupNoticeId(g, startsAt, discordOf(out))),
+      ),
+    ).toBe("drop");
+  });
+
+  it("shows the player's spot in the game-day DM once the lineup is out", async () => {
+    await seed();
+    const g = await game();
+    const ids = await players(g, ...full);
+    const row = await inServer(
+      (sql) =>
+        ({
+          ...sql
+            .exec(
+              "SELECT games.*, teams.name AS team_name, teams.logo_emoji_id, teams.logo_emoji_name FROM games JOIN teams ON teams.id = games.team_id WHERE games.id = ?",
+              g,
+            )
+            .one(),
+          locker_room: "",
+        }) as unknown as DmGame,
+    );
+    const dm = async (personId: string) =>
+      text(
+        gameDayMessage(
+          row,
+          guildId,
+          undefined,
+          null,
+          await inServer((sql) => publishedSpot(sql, g, personId)),
+        ),
+      );
+    expect(await dm(ids[0] as string)).toContain("Lineup not out yet");
+    await open(g);
+    await publish(g);
+    const spot = await slotOf(g, ids[0] as string);
+    expect(await dm(ids[0] as string)).toContain(`Line ${spot?.[1]} · `);
+    expect(await dm(ids[10] as string)).toContain("starting goalie");
+  });
+});

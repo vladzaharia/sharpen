@@ -1,3 +1,4 @@
+import { INSTALL_PERMISSIONS } from "../src/channel-permissions.ts";
 import { registerCommands } from "../src/registration.ts";
 
 const applicationId = process.env.DISCORD_APPLICATION_ID;
@@ -18,7 +19,7 @@ if (!applicationId || !/^\d{17,20}$/.test(applicationId) || !token) {
     invite.search = new URLSearchParams({
       client_id: applicationId,
       scope: "bot applications.commands",
-      permissions: (19456n | (1n << 51n)).toString(),
+      permissions: INSTALL_PERMISSIONS.toString(),
       ...(guildId ? { guild_id: guildId } : {}),
     }).toString();
     console.log(

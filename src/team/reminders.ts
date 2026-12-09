@@ -2,9 +2,8 @@ import {
   LabelBuilder,
   ModalBuilder,
   StringSelectMenuBuilder,
-  TextDisplayBuilder,
 } from "@discordjs/builders";
-import { REMINDER_LEVELS, REMINDERS_ALSO, type ReminderLevel } from "../copy";
+import { REMINDER_LEVELS, type ReminderLevel } from "../copy";
 import { richMessage } from "../discord-layout";
 import { modalValue, privateMessage } from "../discord-ui";
 import { componentEmoji, textEmoji } from "../emojis";
@@ -34,9 +33,6 @@ export function remindersModal(submitId: string, current: ReminderLevel) {
     data: new ModalBuilder()
       .setCustomId(submitId)
       .setTitle("Reminders")
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(REMINDERS_ALSO),
-      )
       .addLabelComponents(
         new LabelBuilder()
           .setLabel("Game reminders")
@@ -59,12 +55,19 @@ export function remindersModal(submitId: string, current: ReminderLevel) {
   };
 }
 
-const guildOf = (context: TeamContext) =>
-  context.i.data?.custom_id?.split(":")[2] ?? "";
-export const reminderIds = (guildId: string) => ({
-  open: `tm:dm:${guildId}:-:reminders`,
-  submit: `tm:dm:${guildId}:-:reminders-submit`,
-});
+/** The guild of a Direct-message control; "" for the server's own `tm:me` control. */
+const guildOf = (context: TeamContext) => {
+  const id = context.i.data?.custom_id ?? "";
+  return id.startsWith("tm:me:") ? "" : (id.split(":")[2] ?? "");
+};
+/** In a DM the ids name the guild; on the server (no guild) they are the member's own controls. */
+export const reminderIds = (guildId: string) =>
+  guildId
+    ? {
+        open: `tm:dm:${guildId}:-:reminders`,
+        submit: `tm:dm:${guildId}:-:reminders-submit`,
+      }
+    : { open: "tm:me:-:reminders", submit: "tm:me:-:reminders-submit" };
 
 /** `tm:dm:<guildId>:-:reminders` opens the chooser at the player's level. */
 export function dmReminders(context: TeamContext) {

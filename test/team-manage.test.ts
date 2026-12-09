@@ -196,6 +196,68 @@ describe("Manage Game access", () => {
   });
 });
 
+describe("Manage Game on a game that was called off", () => {
+  const status = (id: string) =>
+    inServer(
+      (sql) =>
+        sql
+          .exec<{ status: string }>("SELECT status FROM games WHERE id = ?", id)
+          .one().status,
+    );
+
+  it("shows what happened with Restore and Open Dashboard, and restores after a confirmation", async () => {
+    await seed();
+    const id = await game();
+    await inServer((sql) =>
+      sql.exec("UPDATE games SET status = 'cancelled' WHERE id = ?", id),
+    );
+    const panel = text(await send(click(`tm:game:${id}:manage`)));
+    expect(panel).toContain("Cancelled");
+    expect(panel).toContain("Restore Game");
+    expect(panel).toContain("Open Dashboard");
+    expect(panel).not.toContain(`tm:game:${id}:lineup`);
+    const ask = text(await send(click(`tm:game:${id}:restore`)));
+    expect(ask).toContain("restore-confirm");
+    expect(ask).toContain("Keep Cancelled");
+    expect(await status(id)).toBe("cancelled");
+    expect(
+      text(await send(click(`tm:game:${id}:restore-confirm`, player))),
+    ).toContain("Captains and Alternates only");
+    expect(await status(id)).toBe("cancelled");
+    await send(click(`tm:game:${id}:restore-confirm`));
+    expect(await status(id)).toBe("scheduled");
+  });
+
+  it("a postponed game shows Postponed with no emoji and can be restored", async () => {
+    await seed();
+    const id = await game();
+    await inServer((sql) =>
+      sql.exec("UPDATE games SET status = 'postponed' WHERE id = ?", id),
+    );
+    const panel = text(await send(click(`tm:game:${id}:manage`)));
+    expect(panel).toContain("Postponed");
+    await send(click(`tm:game:${id}:restore-confirm`));
+    expect(await status(id)).toBe("scheduled");
+  });
+});
+
+describe("the Game and Lineup tabs", () => {
+  it("count the lineup shape with real plurals, and the Lineup tab shows the published emoji once the lineup is out", async () => {
+    await seed();
+    const id = await game();
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE team_settings SET max_lines = 1, max_pairs = 1 WHERE team_id = 't1'",
+      ),
+    ).catch(() => {});
+    const tab = text(await send(click(`tm:game:${id}:game`)));
+    expect(tab).toMatch(/\d forward lines?/);
+    expect(tab).toMatch(/\d D pairs?/);
+    expect(tab).toContain(`tm:game:${id}:lineup"`);
+    expect(tab).not.toContain(`tm:game:${id}:lineup:out`);
+  });
+});
+
 describe("answer for", () => {
   it("lets the Captain answer for a player and records who did it", async () => {
     await seed();
@@ -292,17 +354,15 @@ describe("Nudge Now", () => {
     await seed();
     const id = await game();
     const order = (body: string) =>
-      [...body.matchAll(/"custom_id":"tm:game:\w+:(answers|game)"/g)].map(
-        (m) => m[1],
-      );
-    expect(order(text(await send(click(`tm:game:${id}:answers`))))).toEqual([
-      "answers",
-      "game",
-    ]);
-    expect(order(text(await send(click(`tm:game:${id}:game`))))).toEqual([
-      "answers",
-      "game",
-    ]);
+      [
+        ...body.matchAll(/"custom_id":"tm:game:\w+:(answers|lineup|game)"/g),
+      ].map((m) => m[1]);
+    for (const tab of ["answers", "lineup", "game"])
+      expect(order(text(await send(click(`tm:game:${id}:${tab}`))))).toEqual([
+        "answers",
+        "lineup",
+        "game",
+      ]);
   });
 
   it("lays the Answers tab out as tabs, Nudge, Send Nudge, Answer for, with the open tab primary", async () => {

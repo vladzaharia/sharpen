@@ -2,8 +2,7 @@ import type { SessionConfig } from "../model";
 
 type Sql = Pick<SqlStorage, "exec">;
 
-/** Offers stay dormant until T38c adds their DM buttons and confirmation line. */
-export const OFFERS_LIVE = false;
+export const OFFERS_LIVE = true;
 
 /** kv flag: capacity was released, so the team tick sweeps (design 8.10). */
 export const OFFER_SWEEP_KEY = "offer-sweep";
