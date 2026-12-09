@@ -34,3 +34,4 @@ export const RANKS = "Ranks";
 
 /** Shown on a post that could not be rendered. */
 export const POST_FAILED = "Discord kept failing. Repost to try again.";
+export const POST_NOT_SENT = "Couldn’t post. Repost to try again.";

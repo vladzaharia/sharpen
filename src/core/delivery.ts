@@ -1,4 +1,4 @@
-import { POST_FAILED } from "../copy";
+import { POST_NOT_SENT } from "../copy";
 import type { Post } from "./module";
 
 export type KindResult<T> =
@@ -37,7 +37,7 @@ export function recordKindFailure(
     storage.sql.exec(
       "UPDATE posts SET next_attempt = ?, attempts = attempts + 1, last_error = ? WHERE id = ?",
       retryAt,
-      POST_FAILED,
+      POST_NOT_SENT,
       post.id,
     );
   } catch {
