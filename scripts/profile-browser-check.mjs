@@ -660,7 +660,9 @@ try {
             status: "scheduled",
             workOpen: true,
             walkups: [],
-            offers: { sent: 0, reserved: 0, open: 0 },
+            offers: teamsOn
+              ? { sent: 3, reserved: 1, open: 1 }
+              : { sent: 0, reserved: 0, open: 0 },
             reservations: [profileFixture, jordan, sam]
               .flatMap((p) =>
                 p.reservations
@@ -1676,6 +1678,16 @@ try {
     await page.waitForFunction(() => true);
     assert.equal(writes.at(-1).action, "league-scope");
     assert.equal(writes.at(-1).scope, "schedule");
+    await page.goto(`${origin}/settings?guild=${guildId}`);
+    const offersPanel = page.locator("section.panel", {
+      has: page.getByRole("heading", { name: "Offers", exact: true }),
+    });
+    await offersPanel.waitFor();
+    await offersPanel.scrollIntoViewIfNeeded();
+    await screenshot("settings-offers");
+    await page.goto(`${origin}/events/${sunday}?guild=${guildId}`);
+    await page.getByText("Offers: 3 sent, 1 reserved, 1 open").waitFor();
+    await screenshot("event-offers");
     teamsOn = false;
     await page.goto(`${origin}/labels?guild=${guildId}`);
     await page.getByRole("heading", { name: "Labels", exact: true }).waitFor();
