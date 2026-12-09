@@ -26,7 +26,11 @@ export interface Interaction {
     avatar?: string | null;
     bot?: boolean;
   };
-  message?: { id: string; flags?: number };
+  message?: {
+    id: string;
+    flags?: number;
+    components?: { type: number; components?: unknown[] }[];
+  };
   data?: {
     name?: string;
     custom_id?: string;

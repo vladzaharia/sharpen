@@ -10,7 +10,7 @@ import { escapeMarkdown, richMessage } from "../discord-layout";
 import { modalValue, privateMessage, privateReply } from "../discord-ui";
 import { type EmojiName, textEmoji } from "../emojis";
 import { InputError } from "../errors";
-import type { MessageRows } from "../protocol";
+import type { Message, MessageRows } from "../protocol";
 import type { Actor } from "../settings";
 import {
   ANSWERS,
@@ -45,6 +45,7 @@ import {
 } from "./dm-messages";
 import { gameSync } from "./league/discord";
 import { cardUrl } from "./nudges";
+import { withOffer } from "./offer-discord";
 import { answerWithOffer } from "./offer-store";
 import { personOf, readRanking } from "./positions";
 import { cardPostId } from "./posts";
@@ -236,8 +237,9 @@ function record(context: TeamContext, gameId: string, change: Change) {
     const checked = check(context, gameId, now);
     if ("error" in checked) return checked.error;
     const { game, seat } = checked;
+    let result: ReturnType<typeof answerWithOffer> | undefined;
     try {
-      // The offer is written in this transaction; T38c shows it in the confirmation.
+      // The offer is written in this transaction and shown below the answer.
       const { requires, ...answer } = change;
       if (
         requires &&
@@ -261,7 +263,7 @@ function record(context: TeamContext, gameId: string, change: Change) {
               ]
             : dmRows(),
         );
-      const result = answerWithOffer(core.storage, seat.who, now, {
+      result = answerWithOffer(core.storage, seat.who, now, {
         gameId,
         ...answer,
         ...(context.dm ? { source: "dm" as const } : {}),
@@ -281,28 +283,29 @@ function record(context: TeamContext, gameId: string, change: Change) {
       const guildId = guildOf(context);
       const dmGame = find(sql, gameId) as DmGame;
       const kind = dmSubject(context.target.subject).kind;
-      return {
-        type: 7,
-        data:
-          kind === "gd"
-            ? gameDayMessage(
+      const data: Message =
+        kind === "gd"
+          ? gameDayMessage(
+              dmGame,
+              guildId,
+              cardUrl(core, guildId, game.id),
+              mine,
+            )
+          : kind === "af" && mine
+            ? answeredForMessage(
                 dmGame,
                 guildId,
-                cardUrl(core, guildId, game.id),
-                mine,
+                mine.status,
+                setter(context, game, mine.set_by, seat.personId),
               )
-            : kind === "af" && mine
-              ? answeredForMessage(
-                  dmGame,
-                  guildId,
-                  mine.status,
-                  setter(context, game, mine.set_by, seat.personId),
-                )
-              : nudgeMessage(dmGame, guildId, mine),
+            : nudgeMessage(dmGame, guildId, mine);
+      return {
+        type: 7,
+        data: withOffer(data, context, result?.offer ?? null, now),
       };
     }
     const rank = seat.who.rank(game.team_id);
-    return confirmation(
+    const shown = confirmation(
       sql,
       game,
       seat.personId,
@@ -310,6 +313,10 @@ function record(context: TeamContext, gameId: string, change: Change) {
       now,
       rank === "captain" || rank === "alternate",
     );
+    return {
+      ...shown,
+      data: withOffer(shown.data, context, result?.offer ?? null, now),
+    };
   });
 }
 

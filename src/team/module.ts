@@ -5,6 +5,7 @@ import { leagueAlert } from "./league/alerts";
 import { leagueJobResponse, leagueWake, runLeagueJobs } from "./league/jobs";
 import { leagueLogoWake, syncLeagueLogos } from "./league/logos";
 import { noticeReady, noticeWakes, planNotices, prunePicks } from "./nudges";
+import { editEndedOffers } from "./offer-discord";
 import { offerTick, offerWakes } from "./offer-store";
 import { gameCard, nextPlanning, planGamePosts } from "./posts";
 import { teamProfileSection } from "./profile";
@@ -63,6 +64,9 @@ export const teamModule: Module = {
     await runModuleStep(core.storage, "team", "tick:offers", async () => {
       offerTick(core.storage);
     });
+    await runModuleStep(core.storage, "team", "tick:offer-edits", () =>
+      editEndedOffers(core),
+    );
   },
   noticeReady: (core, noticeId) => noticeReady(core, noticeId),
   league: (core, jobId, response) => leagueJobResponse(core, jobId, response),

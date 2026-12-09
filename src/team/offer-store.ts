@@ -91,7 +91,7 @@ export const cutoffOf = (config: SessionConfig) =>
 const lastSlotEnd = (config: SessionConfig) =>
   config.startsAt + config.capacity * (config.slotMinutes ?? 5) * 60;
 
-function sessionConfig(sql: Sql, id: string): SessionConfig | undefined {
+export function sessionConfig(sql: Sql, id: string): SessionConfig | undefined {
   const row = sql
     .exec<{ config: string }>("SELECT config FROM sessions WHERE id = ?", id)
     .toArray()[0];
@@ -543,8 +543,13 @@ export function offerMessage(
   free: number,
   hollow: string | null,
 ): Message {
+  // Without a server the ids are the server forms: Reserve Slot opens the hollow modal, No Thanks is a team control.
   const control = (action: string) =>
-    `tm:dm:${ctx.guildId ?? ""}:${config.id}:${action}`;
+    ctx.guildId
+      ? `tm:dm:${ctx.guildId}:${config.id}:${action}`
+      : action === "reserve"
+        ? `sharpen:reserve:${config.id}`
+        : `tm:offer:${config.id}:${action}`;
   return richMessage(
     "Sharpen before the game?",
     [
@@ -573,6 +578,65 @@ export function offerMessage(
     ],
     [],
     SHARPEN_COLOR,
+  );
+}
+
+/** The offer container for one member, in the server's form or (with a guild id) the DM's; null when the session is gone. */
+export function offerFor(
+  sql: Sql,
+  guildId: string | undefined,
+  sessionId: string,
+  userId: string,
+): Message | null {
+  const config = sessionConfig(sql, sessionId);
+  if (!config) return null;
+  const hollow =
+    sql
+      .exec<{ preferred_hollow: string | null }>(
+        "SELECT preferred_hollow FROM profiles WHERE discord_id = ?",
+        userId,
+      )
+      .toArray()[0]?.preferred_hollow ?? null;
+  return offerMessage({ guildId }, config, freeSlots(sql, config), hollow);
+}
+
+/** Where an offer was shown in a direct message, so its end can edit it. */
+export function recordOfferMessage(
+  sql: Sql,
+  sessionId: string,
+  userId: string,
+  channelId: string,
+  messageId: string,
+) {
+  sql.exec(
+    `INSERT INTO offer_messages (session_id, user_id, channel_id, message_id) VALUES (?, ?, ?, ?)
+     ON CONFLICT(session_id, user_id) DO UPDATE SET channel_id = excluded.channel_id, message_id = excluded.message_id, edited_at = NULL, attempts = 0`,
+    sessionId,
+    userId,
+    channelId,
+    messageId,
+  );
+}
+
+/** A confirmation offer that the member pressed In for in a DM: the DM is its delivery. */
+export function offerShownInDm(
+  storage: Storage,
+  sessionId: string,
+  userId: string,
+  now: number,
+) {
+  const config = sessionConfig(storage.sql, sessionId);
+  if (!config) return;
+  storage.sql.exec(
+    "UPDATE sharpen_offers SET via = 'dm', shown_at = ?, expires_at = ? WHERE session_id = ? AND user_id = ? AND outcome IS NULL",
+    now,
+    Math.min(now + DM_SECONDS, cutoffOf(config)),
+    sessionId,
+    userId,
+  );
+  storage.sql.exec(
+    "DELETE FROM notices WHERE id = ?",
+    offerNoticeId(sessionId, userId),
   );
 }
 
@@ -902,6 +966,7 @@ export function offerWakes(
   if (!live || ctx.settings.team.state !== "on") return [];
   const now = Math.floor(nowMs / 1000);
   const times: number[] = [];
+  if (pendingEdits(storage.sql, 1).length) times.push(nowMs);
   const next = storage.sql
     .exec<{ at: number | null }>(
       "SELECT MIN(expires_at) AS at FROM sharpen_offers WHERE outcome IS NULL",
@@ -984,9 +1049,18 @@ export function offerDelivered(
   storage: Storage,
   noticeId: string,
   nowMs = Date.now(),
+  sent?: { id?: string; channel_id?: string } | null,
 ) {
   const match = /^offer:([^:]+):(.+)$/.exec(noticeId);
   if (!match) return;
+  if (sent?.id && sent.channel_id)
+    recordOfferMessage(
+      storage.sql,
+      match[1] ?? "",
+      match[2] ?? "",
+      sent.channel_id,
+      sent.id,
+    );
   const config = sessionConfig(storage.sql, match[1] ?? "");
   if (!config) return;
   const now = Math.floor(nowMs / 1000);
@@ -1068,4 +1142,24 @@ export function withdrawGameOffers(sql: Sql, gameId: string, now: number) {
     "withdrawn",
     now,
   );
+}
+
+export type PendingEdit = {
+  session_id: string;
+  user_id: string;
+  channel_id: string;
+  message_id: string;
+  outcome: string;
+  attempts: number;
+};
+/** Delivered offer DMs whose offer has ended and that were not edited yet. */
+export function pendingEdits(sql: Sql, limit: number): PendingEdit[] {
+  return sql
+    .exec<PendingEdit>(
+      `SELECT m.session_id, m.user_id, m.channel_id, m.message_id, o.outcome, m.attempts
+       FROM offer_messages m JOIN sharpen_offers o ON o.session_id = m.session_id AND o.user_id = m.user_id
+       WHERE o.outcome IS NOT NULL AND m.edited_at IS NULL ORDER BY o.decided_at LIMIT ?`,
+      limit,
+    )
+    .toArray();
 }
