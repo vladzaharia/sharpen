@@ -26,7 +26,9 @@ export function rulesView(
     const chosen = getSet(sql, query.set);
     if (
       chosen?.authority !== "league" ||
-      (chosen.state === "draft" && !access.administrator)
+      (!access.administrator &&
+        chosen.state !== "published" &&
+        chosen.id !== sets.league?.id)
     )
       throw new InputError("Rule set not found.", undefined, undefined);
     sets = { ...sets, league: chosen };

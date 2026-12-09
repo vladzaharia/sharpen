@@ -280,6 +280,7 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
           value TEXT,
           entry_key TEXT NOT NULL,
           set_by TEXT NOT NULL, set_at INTEGER NOT NULL,
+          version INTEGER NOT NULL DEFAULT 0,
           PRIMARY KEY (rule_set_id, key)
         );
         CREATE TABLE IF NOT EXISTS season_rule_sets (

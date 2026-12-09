@@ -21,7 +21,7 @@ const MISSES_HELD = 2;
 const LOG_ROWS = 500;
 const DEFAULT_MINUTES = 75;
 /** The fields a person's edit holds against the league (`games.edited`, design 7.4). */
-const HELD_FIELDS = ["time", "rink", "opponent"] as const;
+const HELD_FIELDS = ["time", "rink", "opponent", "status"] as const;
 /** Kinds a team's Captain or Alternate decides for their own game; a manager decides every kind (design 3.3). */
 const GAME_KINDS = ["result", "sheet", "dressed", "penalties"];
 
@@ -296,11 +296,18 @@ function review(
   const open = openRow(run.sql, held.kind, held.subject, field);
   if (same(league, yours)) {
     if (open) closeRow(run, open);
+    // The values agree again, so a Keep decided before belonged to that disagreement only.
+    run.sql.exec(
+      "UPDATE league_review SET detail = json_set(detail, '$.superseded', 1) WHERE kind = ? AND subject = ? AND field = ? AND decision = 'keep' AND json_extract(detail, '$.superseded') IS NULL",
+      held.kind,
+      held.subject,
+      field,
+    );
     return "agree";
   }
   const last = run.sql
     .exec<{ decision: string; detail: string }>(
-      "SELECT decision, detail FROM league_review WHERE kind = ? AND subject = ? AND field = ? AND decision IN ('apply','keep') ORDER BY decided_at DESC, rowid DESC LIMIT 1",
+      "SELECT decision, detail FROM league_review WHERE kind = ? AND subject = ? AND field = ? AND decision IN ('apply','keep') AND json_extract(detail, '$.superseded') IS NULL ORDER BY decided_at DESC, rowid DESC LIMIT 1",
       held.kind,
       held.subject,
       field,
@@ -595,12 +602,24 @@ const scoreOf = (row: {
   result: row.result,
 });
 
+/** A stored game's date and time in the league's zone; a game kept in another zone is converted, so both sides are compared in one. */
+function leagueLocal(row: GameRow | Values) {
+  if (!("time_zone" in row) || row.time_zone === LEAGUE_ZONE)
+    return `${row.local_date} ${row.local_time}`;
+  const local = Temporal.Instant.fromEpochMilliseconds(
+    row.starts_at * 1000,
+  ).toZonedDateTimeISO(LEAGUE_ZONE);
+  return `${local.toPlainDate().toString()} ${local.toPlainTime().toString({ smallestUnit: "minute" })}`;
+}
+
 const heldValue = (row: GameRow | Values, field: string) =>
   field === "time"
-    ? `${row.local_date} ${row.local_time}`
+    ? leagueLocal(row)
     : field === "rink"
       ? row.rink
-      : row.opponent;
+      : field === "status"
+        ? row.status
+        : row.opponent;
 
 /** Writes one league record onto a stored game of one team (5.6 steps 2 to 8). */
 function applyToRow(
@@ -628,6 +647,13 @@ function applyToRow(
   for (const field of HELD_FIELDS) {
     if (field === "rink" && league.rink === "") continue;
     if (!held.has(field)) continue;
+    // A local cancel is raised once the league changes something, not on every sync.
+    if (
+      field === "status" &&
+      row.league_hash === hash &&
+      !openRow(run.sql, "edited", `game:${row.id}`, field)
+    )
+      continue;
     const agreed = review(
       run,
       {
@@ -679,7 +705,7 @@ function applyToRow(
   const keepStatus =
     league.status === "scheduled" &&
     (rolling || row.status === "final" || row.status === "forfeit");
-  if (!keepStatus && league.status !== row.status) {
+  if (!keepStatus && !held.has("status") && league.status !== row.status) {
     set.status = league.status;
     changes.push(["status", row.status, league.status]);
   }
@@ -900,7 +926,7 @@ function applyGames(run: Run, batch: SyncBatch, season: string) {
 
 /** Step 5: a future game absent from a complete batch counts a miss; two in a row hold it, or cancel it before the season starts (7.5). */
 function countMisses(run: Run, batch: SyncBatch, season: string) {
-  if (!batch.coverage.complete || !season || !batch.games?.length) return;
+  if (!batch.coverage.complete || !season || !batch.games) return;
   const present = new Set(batch.games.map((game) => game.gameRef));
   const teamRef = batch.coverage.team;
   const teams = teamRef
@@ -1140,6 +1166,9 @@ function takeLeagueField(
       moved_at: now,
     });
     change(sql, game.id, now, "time", game.starts_at, at.at, actor);
+  } else if (field === "status") {
+    set.status = value;
+    change(sql, game.id, now, "status", game.status, value, actor);
   } else if (field === "rink" || field === "opponent") {
     set[field] = value;
     if (field === "opponent") set.opponent_team_id = null;
@@ -1147,6 +1176,41 @@ function takeLeagueField(
   }
   updateGame(sql, game, now, set);
   touchPosts(sql, game.id, false);
+}
+
+/** Answers, their log, nudges and notices follow the game that survives; where both have an answer for a person, the one set last stays. */
+function moveDependents(sql: Sql, from: string, to: string) {
+  sql.exec(
+    "DELETE FROM availability WHERE game_id = ? AND EXISTS (SELECT 1 FROM availability l WHERE l.game_id = ? AND l.person_id = availability.person_id AND l.set_at > availability.set_at)",
+    to,
+    from,
+  );
+  sql.exec(
+    "DELETE FROM availability WHERE game_id = ? AND person_id IN (SELECT person_id FROM availability WHERE game_id = ?)",
+    from,
+    to,
+  );
+  sql.exec("UPDATE availability SET game_id = ? WHERE game_id = ?", to, from);
+  sql.exec(
+    "UPDATE availability_log SET game_id = ? WHERE game_id = ?",
+    to,
+    from,
+  );
+  sql.exec(
+    "UPDATE OR IGNORE nudges SET game_id = ? WHERE game_id = ?",
+    to,
+    from,
+  );
+  sql.exec("DELETE FROM nudges WHERE game_id = ?", from);
+  for (const prefix of ["game", "lineup", "ca"]) {
+    sql.exec(
+      "UPDATE OR IGNORE notices SET id = ? || substr(id, ?) WHERE id LIKE ?",
+      `${prefix}:${to}`,
+      prefix.length + from.length + 2,
+      `${prefix}:${from}:%`,
+    );
+    sql.exec("DELETE FROM notices WHERE id LIKE ?", `${prefix}:${from}:%`);
+  }
 }
 
 /** A manual game takes the league game's identity; the league row goes (Merge, 5.6 step 6). */
@@ -1157,6 +1221,7 @@ function merge(sql: Sql, leagueGame: GameRow, manual: GameRow, now: number) {
     `game:${leagueGame.id}:%`,
     `ca:${leagueGame.id}:%`,
   );
+  moveDependents(sql, leagueGame.id, manual.id);
   sql.exec("DELETE FROM game_changes WHERE game_id = ?", leagueGame.id);
   sql.exec("DELETE FROM games WHERE id = ?", leagueGame.id);
   const set: Record<string, string | number | null> = {};
@@ -1266,7 +1331,17 @@ export function decideReview(
       const pick = target ?? (candidates.length === 1 ? candidates[0] : "");
       if (!pick || !candidates.includes(pick))
         throw new InputError("Choose a game.", "target");
-      merge(sql, gameOf(sql, row.game_id), gameOf(sql, pick), now);
+      const leagueGame = gameOf(sql, row.game_id);
+      const manual = gameOf(sql, pick);
+      // The picked game may have changed since the row was raised.
+      if (
+        manual.source !== "manual" ||
+        manual.team_id !== leagueGame.team_id ||
+        manual.archived_at !== null ||
+        !["scheduled", "postponed"].includes(manual.status)
+      )
+        throw new InputError("That game can't be merged any more.", "target");
+      merge(sql, leagueGame, manual, now);
     } else if (row.kind === "roster_removed") {
       sql.exec(
         "UPDATE league_roster SET removed_at = ? WHERE provider = ? AND league_ref = ? AND season_ref = ? AND league_team_ref = ? AND player_ref = ? AND removed_at IS NULL",

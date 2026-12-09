@@ -563,7 +563,7 @@ export async function profileRoute(
     const off = await workshop.teamRefusal();
     if (off) throw new InputError(off);
     const outcome = await workshop.submitTeam(auth.actor, payload);
-    if ("error" in outcome) throw new InputError(outcome.error);
+    if ("error" in outcome) throw new InputError(outcome.error, outcome.field);
     return Response.json(outcome.result);
   }
   if (url.pathname === "/api/profile-action") {

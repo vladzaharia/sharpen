@@ -3,7 +3,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core } from "../src/core/module";
 import { Profiles } from "../src/profiles";
-import { addGame, editGame, type GameRow, type Who } from "../src/team/games";
+import {
+  addGame,
+  cancelGame,
+  editGame,
+  type GameRow,
+  type Who,
+} from "../src/team/games";
 import {
   parseRoster,
   parseScheduleCsv,
@@ -882,6 +888,277 @@ describe("rolling window", () => {
         goals_against: 0,
         result: "W",
       });
+    });
+  });
+});
+
+describe("a kept decision belongs to one disappearance", () => {
+  const both: Row[] = [
+    { ref: "880001" },
+    { ref: "880002", date: "Jan 10, 2027" },
+  ];
+  const one: Row[] = [{ ref: "880001" }];
+
+  it("opens a new row when a game disappears again after Keep and a return", async () => {
+    await inServer(({ sql, blue, apply, link, start, games, reviews }) => {
+      link(blue, OURS);
+      start();
+      apply(teamBatch(both));
+      apply(teamBatch(one), NOW + DAY);
+      apply(teamBatch(one), NOW + 2 * DAY);
+      decideReview(
+        sql,
+        manager,
+        NOW + 2 * DAY,
+        only(reviews("missing")).id,
+        "keep",
+      );
+      apply(teamBatch(one), NOW + 3 * DAY);
+      expect(reviews("missing").filter((r) => r.decision === null)).toEqual([]);
+      apply(teamBatch(both), NOW + 4 * DAY);
+      expect(games(blue)[1]?.missing_syncs).toBe(0);
+      apply(teamBatch(one), NOW + 5 * DAY);
+      apply(teamBatch(one), NOW + 6 * DAY);
+      expect(
+        reviews("missing").filter((r) => r.decision === null),
+      ).toHaveLength(1);
+    });
+  });
+
+  it("opens a new row when a player leaves again after Keep and a return", async () => {
+    await inServer(({ sql, blue, apply, link, start, reviews }) => {
+      link(blue, "20890");
+      start();
+      apply(parseRoster(roster, { seasonRef: SEASON }));
+      const shorter = parseRoster(roster, { seasonRef: SEASON });
+      shorter.roster?.shift();
+      apply(shorter, NOW + 60);
+      decideReview(
+        sql,
+        manager,
+        NOW + 70,
+        only(reviews("roster_removed")).id,
+        "keep",
+      );
+      apply(shorter, NOW + 120);
+      expect(
+        reviews("roster_removed").filter((r) => r.decision === null),
+      ).toEqual([]);
+      apply(parseRoster(roster, { seasonRef: SEASON }), NOW + 180);
+      apply(shorter, NOW + 240);
+      expect(
+        reviews("roster_removed").filter((r) => r.decision === null),
+      ).toHaveLength(1);
+    });
+  });
+});
+
+describe("merge keeps the answers", () => {
+  const answer = (
+    sql: SqlStorage,
+    game: string,
+    person: string,
+    status: string,
+    at: number,
+  ) =>
+    sql.exec(
+      "INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at) VALUES (?, ?, ?, 'web', ?, ?, ?)",
+      game,
+      person,
+      status,
+      person,
+      at,
+      at,
+    );
+
+  it("enforces foreign keys in the Durable Object's SQLite", async () => {
+    await inServer(({ sql }) => {
+      sql.exec("INSERT INTO people(id) VALUES ('900001')");
+      expect(() => answer(sql, "no-such-game", "900001", "in", 1)).toThrow(
+        /FOREIGN KEY/i,
+      );
+    });
+  });
+
+  it("moves answers, log, nudges and notices to the surviving game; the newer answer wins", async () => {
+    await inServer(({ sql, blue, apply, link, games, reviews }) => {
+      link(blue, OURS);
+      const early = addGame(sql, manager, ZONE, NOW, {
+        teamId: blue,
+        date: "2027-01-03",
+        time: "10:00",
+      });
+      const late = addGame(sql, manager, ZONE, NOW, {
+        teamId: blue,
+        date: "2027-01-03",
+        time: "20:00",
+        opponent: "Moss Giants",
+      });
+      const [leagueId] = apply(teamBatch([{ ref: "880001" }])).inserted;
+      const lid = leagueId as string;
+      for (const id of ["900001", "900002", "900003"])
+        sql.exec("INSERT INTO people(id) VALUES (?)", id);
+      answer(sql, lid, "900001", "in", 100);
+      answer(sql, lid, "900002", "out", 500);
+      answer(sql, late.id, "900002", "in", 300);
+      answer(sql, late.id, "900003", "maybe", 200);
+      sql.exec(
+        "INSERT INTO availability_log (game_id, person_id, status, timing, source, set_by, at) VALUES (?, '900001', 'in', 'on_time', 'web', '900001', 100)",
+        lid,
+      );
+      sql.exec(
+        "INSERT INTO nudges (game_id, person_id, at, by) VALUES (?, '900001', 50, 'm')",
+        lid,
+      );
+      sql.exec(
+        "INSERT INTO notices (id, user_id, message, next_attempt) VALUES (?, 'u1', 'm', 1)",
+        `game:${lid}:gameday:u1`,
+      );
+      decideReview(
+        sql,
+        manager,
+        NOW + 60,
+        only(reviews("adopt")).id,
+        "apply",
+        late.id,
+      );
+      expect(games(blue).map((row) => row.id)).toEqual([early.id, late.id]);
+      expect(
+        sql
+          .exec(
+            "SELECT game_id, person_id, status FROM availability ORDER BY person_id",
+          )
+          .toArray(),
+      ).toEqual([
+        { game_id: late.id, person_id: "900001", status: "in" },
+        { game_id: late.id, person_id: "900002", status: "out" },
+        { game_id: late.id, person_id: "900003", status: "maybe" },
+      ]);
+      expect(
+        sql.exec("SELECT game_id FROM availability_log").toArray(),
+      ).toEqual([{ game_id: late.id }]);
+      expect(sql.exec("SELECT game_id FROM nudges").toArray()).toEqual([
+        { game_id: late.id },
+      ]);
+      expect(sql.exec("SELECT id FROM notices").toArray()).toEqual([
+        { id: `game:${late.id}:gameday:u1` },
+      ]);
+    });
+  });
+});
+
+describe("a local cancel of a league game", () => {
+  it("is held against a later league change, not rescheduled", async () => {
+    await inServer(({ sql, blue, apply, link, start, games, reviews }) => {
+      link(blue, OURS);
+      start();
+      apply(teamBatch([{ ref: "880001" }]));
+      const [game] = games(blue) as [GameRow];
+      cancelGame(sql, manager, NOW + 60, game.id);
+      apply(teamBatch([{ ref: "880001" }]), NOW + 120);
+      expect(games(blue)[0]?.status).toBe("cancelled");
+      expect(reviews("edited")).toEqual([]);
+      apply(teamBatch([{ ref: "880001", rink: "South Rink" }]), NOW + 180);
+      expect(games(blue)[0]).toMatchObject({
+        status: "cancelled",
+        rink: "South Rink",
+      });
+      const held = only(reviews("edited"));
+      expect(held).toMatchObject({ field: "status", decision: null });
+      expect(JSON.parse(held.detail)).toMatchObject({
+        league: "scheduled",
+        yours: "cancelled",
+      });
+      apply(teamBatch([{ ref: "880001", rink: "East Rink" }]), NOW + 240);
+      expect(games(blue)[0]?.status).toBe("cancelled");
+      expect(reviews("edited")).toHaveLength(1);
+      decideReview(sql, manager, NOW + 300, held.id, "keep");
+      apply(teamBatch([{ ref: "880001", rink: "West Rink" }]), NOW + 360);
+      expect(games(blue)[0]?.status).toBe("cancelled");
+      expect(reviews("edited").filter((r) => r.decision === null)).toEqual([]);
+    });
+  });
+
+  it("Use league reschedules the game", async () => {
+    await inServer(({ sql, blue, apply, link, start, games, reviews }) => {
+      link(blue, OURS);
+      start();
+      apply(teamBatch([{ ref: "880001" }]));
+      const [game] = games(blue) as [GameRow];
+      cancelGame(sql, manager, NOW + 60, game.id);
+      apply(teamBatch([{ ref: "880001", rink: "South Rink" }]), NOW + 180);
+      decideReview(
+        sql,
+        manager,
+        NOW + 200,
+        only(reviews("edited")).id,
+        "apply",
+      );
+      expect(games(blue)[0]?.status).toBe("scheduled");
+      expect(JSON.parse(games(blue)[0]?.edited ?? "")).toEqual([]);
+    });
+  });
+});
+
+describe("a complete batch with no games", () => {
+  it("counts a miss for every future game of the season", async () => {
+    await inServer(({ blue, apply, link, games }) => {
+      link(blue, OURS);
+      apply(teamBatch([{ ref: "880001" }]));
+      const empty = teamBatch([]);
+      empty.games = [];
+      empty.coverage.complete = true;
+      apply(empty, NOW + DAY);
+      expect(games(blue)[0]?.missing_syncs).toBe(1);
+    });
+  });
+});
+
+describe("held values and picks", () => {
+  it("compares a game's time in the league's zone, not the server's", async () => {
+    await inServer(({ sql, blue, apply, link, games, reviews }) => {
+      link(blue, OURS);
+      apply(teamBatch([{ ref: "880001" }]));
+      const [game] = games(blue) as [GameRow];
+      const utc = new Date(game.starts_at * 1000).toISOString();
+      sql.exec(
+        "UPDATE games SET time_zone = 'UTC', local_date = ?, local_time = ?, edited = '[\"time\"]', league_hash = NULL WHERE id = ?",
+        utc.slice(0, 10),
+        utc.slice(11, 16),
+        game.id,
+      );
+      apply(teamBatch([{ ref: "880001" }]), NOW + 60);
+      expect(reviews("edited")).toEqual([]);
+      expect(games(blue)[0]).toMatchObject({
+        edited: "[]",
+        starts_at: game.starts_at,
+      });
+    });
+  });
+
+  it("refuses a merge into a game that was cancelled since", async () => {
+    await inServer(({ sql, blue, apply, link, reviews }) => {
+      link(blue, OURS);
+      const early = addGame(sql, manager, ZONE, NOW, {
+        teamId: blue,
+        date: "2027-01-03",
+        time: "10:00",
+      });
+      addGame(sql, manager, ZONE, NOW, {
+        teamId: blue,
+        date: "2027-01-03",
+        time: "20:00",
+        opponent: "Moss Giants",
+      });
+      apply(teamBatch([{ ref: "880001" }]));
+      const held = only(reviews("adopt"));
+      cancelGame(sql, manager, NOW + 30, early.id);
+      expect(
+        fails(() =>
+          decideReview(sql, manager, NOW + 60, held.id, "apply", early.id),
+        ),
+      ).toBe("That game can't be merged any more.");
+      expect(only(reviews("adopt")).decision).toBeNull();
     });
   });
 });

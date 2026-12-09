@@ -63,6 +63,11 @@ const refusal = (run: () => unknown) => {
   return "";
 };
 const khl = KHL_2026_09_15.id;
+const season = (sql: SqlStorage, ref: string) =>
+  sql.exec(
+    "INSERT INTO league_seasons (provider, league_ref, season_ref, discovered_at) VALUES ('khl', '9941', ?, 1)",
+    ref,
+  );
 
 describe("seed", () => {
   it("fits the entry limits and keeps the spec's keys, pages and numbers", () => {
@@ -268,6 +273,12 @@ describe("precedence and listing", () => {
 
   it("answers from a season's own binding", async () => {
     await seeded((sql) => {
+      season(sql, "2143");
+      act(sql, manager, {
+        action: "season-rules",
+        season: "khl:9941:2143",
+        setId: khl,
+      });
       const copy = act(sql, root, {
         action: "rule-set-copy",
         setId: khl,
@@ -277,12 +288,6 @@ describe("precedence and listing", () => {
         action: "rule-set-publish",
         setId: copy,
         expectedVersion: 0,
-      });
-      expect(boundSets(sql, "khl:9941:2143").league?.id).toBe(copy);
-      act(sql, manager, {
-        action: "season-rules",
-        season: "khl:9941:2143",
-        setId: khl,
       });
       expect(boundSets(sql, "khl:9941:2143").league?.id).toBe(khl);
       expect(boundSets(sql, "khl:9941:2150").league?.id).toBe(copy);
@@ -442,6 +447,7 @@ describe("actions", () => {
         key: "count_match",
         value: true,
         entryKey: "match",
+        expectedVersion: 0,
       });
       expect(ruleValue(sql, boundSets(sql), "count_match")).toBe(true);
       act(sql, root, {
@@ -449,6 +455,7 @@ describe("actions", () => {
         setId: khl,
         key: "major_minimum",
         value: { games: 3 },
+        expectedVersion: 0,
       });
       expect(ruleValue(sql, boundSets(sql), "major_minimum")).toEqual({
         games: 3,
@@ -458,6 +465,7 @@ describe("actions", () => {
         setId: khl,
         key: "count_match",
         value: null,
+        expectedVersion: 1,
       });
       expect(ruleValue(sql, boundSets(sql), "count_match")).toBeNull();
       expect(
@@ -467,6 +475,7 @@ describe("actions", () => {
             setId: khl,
             key: "served_on_forfeit",
             value: true,
+            expectedVersion: 0,
           }),
         ),
       ).toBe("Choose the rule this value comes from.");
@@ -477,6 +486,7 @@ describe("actions", () => {
             setId: khl,
             key: "major_minimum",
             value: { games: "2" },
+            expectedVersion: 1,
           }),
         ),
       ).toMatch(/needs/);
@@ -488,8 +498,66 @@ describe("actions", () => {
     });
   });
 
+  it("refuses a stale value edit, a long citation, a copy of an unpublished set and a binding to a retired set or unknown season", async () => {
+    await seeded((sql) => {
+      season(sql, "1");
+      const set = {
+        action: "rule-value-set",
+        setId: khl,
+        key: "count_match",
+        value: true,
+        entryKey: "match",
+      };
+      act(sql, root, { ...set, expectedVersion: 0 });
+      expect(
+        refusal(() => act(sql, root, { ...set, expectedVersion: 0 })),
+      ).toBe("This rule changed. Reload and try again.");
+      expect(
+        refusal(() => act(sql, root, save(0, { citation: "x".repeat(81) }))),
+      ).toBe("Citation is 1 to 80 characters.");
+      const copy = act(sql, root, {
+        action: "rule-set-copy",
+        setId: khl,
+        revisionLabel: "rev 1",
+      }).setId as string;
+      expect(
+        refusal(() =>
+          act(sql, root, {
+            action: "rule-set-copy",
+            setId: copy,
+            revisionLabel: "rev 2",
+          }),
+        ),
+      ).toBe("Only the published version can be copied.");
+      act(sql, root, {
+        action: "rule-set-publish",
+        setId: copy,
+        expectedVersion: 0,
+      });
+      expect(
+        refusal(() =>
+          act(sql, manager, {
+            action: "season-rules",
+            season: "khl:9941:1",
+            setId: khl,
+          }),
+        ),
+      ).toBe("Choose a published version for this league.");
+      expect(
+        refusal(() =>
+          act(sql, manager, {
+            action: "season-rules",
+            season: "khl:9941:77",
+            setId: copy,
+          }),
+        ),
+      ).toBe("Choose a season.");
+    });
+  });
+
   it("copies a set as a draft, publishes it and retires the old one", async () => {
     await seeded((sql) => {
+      season(sql, "1");
       const copy = act(sql, root, {
         action: "rule-set-copy",
         setId: khl,
@@ -582,6 +650,14 @@ describe("actions", () => {
       );
       const editor = rulesView(sql, root, { set: copy, topic: "appeals" });
       expect(editor.league?.id).toBe(copy);
+      act(sql, root, {
+        action: "rule-set-publish",
+        setId: copy,
+        expectedVersion: 0,
+      });
+      expect(refusal(() => rulesView(sql, member, { set: khl }))).toBe(
+        "Rule set not found.",
+      );
       expect(editor.values.length).toBeGreaterThan(20);
       expect(
         new Set(

@@ -177,7 +177,7 @@ describe("answer for", () => {
         fails(() =>
           answer(sql, as("p1"), NOW, { gameId, personId: "p2", status: "in" }),
         ),
-      ).toBe("Only a Captain or an Alternate can answer for a player.");
+      ).toBe("Captains and Alternates only");
       expect(
         fails(() =>
           answer(sql, as("cap"), NOW, {
@@ -207,7 +207,7 @@ describe("closing and duplicates", () => {
       answer(sql, as("p1"), startsAt - 1, { gameId, status: "in" });
       expect(
         fails(() => answer(sql, as("p1"), startsAt, { gameId, status: "out" })),
-      ).toBe("Answers are closed.");
+      ).toBe("Answers closed");
       expect(
         fails(() =>
           answer(sql, as("cap"), startsAt + 5, {
@@ -216,7 +216,7 @@ describe("closing and duplicates", () => {
             status: "in",
           }),
         ),
-      ).toBe("Answers are closed.");
+      ).toBe("Answers closed");
       expect(answerOf(sql, gameId, "p1")?.status).toBe("in");
     }));
 
@@ -225,7 +225,7 @@ describe("closing and duplicates", () => {
       sql.exec("UPDATE games SET status = 'cancelled' WHERE id = ?", gameId);
       expect(
         fails(() => answer(sql, as("p1"), NOW, { gameId, status: "in" })),
-      ).toBe("Answers are closed.");
+      ).toBe("Answers closed");
     }));
 
   it("treats a repeated request as no change", () =>

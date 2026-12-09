@@ -4,10 +4,9 @@ import {
   StringSelectMenuBuilder,
 } from "@discordjs/builders";
 import type { Core } from "../../core/module";
-import { escapeMarkdown, richMessage, webUrl } from "../../discord-layout";
+import { escapeMarkdown, richMessage } from "../../discord-layout";
 import { privateMessage } from "../../discord-ui";
 import { textEmoji } from "../../emojis";
-import { InputError } from "../../errors";
 import type { Interaction, MessageRows } from "../../protocol";
 import type { TeamContext } from "../discord";
 import { searchRules } from "./search";
@@ -50,8 +49,12 @@ const readable = (core: Core) => {
 
 /** The short source: "KHL rules p.13", or "USAH 201(a)" for USA Hockey's own. */
 function source(entry: RuleView) {
-  if (entry.group === "usah") return `USAH ${entry.citation.split(", p.")[0]}`;
-  return `${(entry.provider ?? "league").toUpperCase()} rules p.${entry.page}`;
+  const short =
+    entry.group === "usah"
+      ? `USAH ${entry.citation.split(", p.")[0]}`
+      : `${(entry.provider ?? "league").toUpperCase()} rules p.${entry.page}`;
+  // A select option's description holds 100 characters.
+  return short.length > 100 ? `${short.slice(0, 99)}…` : short;
 }
 
 /** The query as one id segment, so More… can find the same matches again. */
@@ -62,57 +65,71 @@ const slug = (text: string) =>
     .slice(0, 40)
     .replace(/-+$/, "") || "-";
 
-const rulesLink = (text: string) => {
-  const base = webUrl("/rules");
-  return new ButtonBuilder()
-    .setStyle(5)
-    .setLabel("All Rules")
-    .setURL(
-      text.trim()
-        ? `${base}${base.includes("?") ? "&" : "?"}q=${encodeURIComponent(text.trim())}`
-        : base,
-    );
+/**
+ * All Rules opens the published rulebook itself. T43b adds the dashboard Rules
+ * page: change this link back to `webUrl("/rules")` with the query then.
+ * With no published rule set there is no link, and Open Profile stands in.
+ */
+const controls = (core: Core): unknown[] => {
+  const sql = core.storage.sql;
+  const sets = rulesReady(sql) ? boundSets(sql) : { league: null, usah: null };
+  const url = (sets.league ?? sets.usah)?.source_url;
+  if (url?.startsWith("https://"))
+    return [
+      new ActionRowBuilder<ButtonBuilder>()
+        .addComponents(
+          new ButtonBuilder().setStyle(5).setLabel("All Rules").setURL(url),
+        )
+        .toJSON(),
+    ];
+  return [
+    new ActionRowBuilder<ButtonBuilder>()
+      .addComponents(
+        new ButtonBuilder()
+          .setStyle(2)
+          .setLabel("Open Profile")
+          .setCustomId("profile:activity"),
+      )
+      .toJSON(),
+  ];
 };
 
-function card(entry: RuleView, others: RuleView[], text: string) {
+/** The More… list: the other matches, the card's key naming where to come back to. */
+const moreRow = (key: string, others: RuleView[], text: string): unknown[] =>
+  others.length
+    ? [
+        new ActionRowBuilder<StringSelectMenuBuilder>()
+          .addComponents(
+            new StringSelectMenuBuilder()
+              .setCustomId(`tm:rules:${key}:more:${slug(text)}`)
+              .setPlaceholder("More…")
+              .addOptions(
+                others.slice(0, MAX).map((e) => ({
+                  label: e.title,
+                  value: e.key,
+                  description: source(e),
+                })),
+              ),
+          )
+          .toJSON(),
+      ]
+    : [];
+
+function card(core: Core, entry: RuleView, others: RuleView[], text: string) {
   const lines = [escapeMarkdown(entry.body)];
   if (entry.league_decides)
     lines.push(`${textEmoji("league_decides")} League decides`);
   lines.push(
     `${textEmoji("rules")} [${source(entry)}](${entry.url})${entry.replaces ? ` · replaces USAH ${entry.replaces}` : ""}`,
   );
-  const rows: unknown[] = [];
-  if (others.length)
-    rows.push(
-      new ActionRowBuilder<StringSelectMenuBuilder>()
-        .addComponents(
-          new StringSelectMenuBuilder()
-            .setCustomId(`tm:rules:${entry.key}:more:${slug(text)}`)
-            .setPlaceholder("More…")
-            .addOptions(
-              others.slice(0, MAX).map((e) => ({
-                label: e.title,
-                value: e.key,
-                description: source(e),
-              })),
-            ),
-        )
-        .toJSON(),
-    );
-  rows.push(
-    new ActionRowBuilder<ButtonBuilder>()
-      .addComponents(rulesLink(text))
-      .toJSON(),
-  );
-  return richMessage(escapeMarkdown(entry.title), lines, rows as MessageRows);
+  return richMessage(escapeMarkdown(entry.title), lines, [
+    ...moreRow(entry.key, others, text),
+    ...controls(core),
+  ] as MessageRows);
 }
 
-const noMatch = (text: string) =>
-  richMessage("No rules found", [], [
-    new ActionRowBuilder<ButtonBuilder>()
-      .addComponents(rulesLink(text))
-      .toJSON(),
-  ] as MessageRows);
+const noMatch = (core: Core) =>
+  richMessage("No rules found", [], controls(core) as MessageRows);
 
 const searchText = (i: Interaction) => {
   const value = i.data?.options?.find((o) => o.name === "search")?.value;
@@ -127,9 +144,10 @@ export function rulesCommand(core: Core, i: Interaction) {
   const matches = rank(entries, text);
   const first =
     entries.find((e) => e.title.toLowerCase() === wanted) ?? matches[0];
-  if (!first) return privateMessage(noMatch(text));
+  if (!first) return privateMessage(noMatch(core));
   return privateMessage(
     card(
+      core,
       first,
       matches.filter((e) => e.key !== first.key),
       text,
@@ -144,14 +162,22 @@ export function rulesMore({ core, i, target }: TeamContext) {
   const key = i.data?.values?.[0] ?? "";
   const entries = readable(core);
   const chosen = entries.find((e) => e.key === key);
-  if (!chosen) throw new InputError("This rule is no longer listed.");
-  const others = rank(entries, query).filter((e) => e.key !== key);
+  const matches = rank(entries, query);
+  if (!chosen)
+    return {
+      type: 7,
+      data: richMessage("This rule is no longer listed", [], [
+        ...moreRow(target.subject, matches, query),
+        ...controls(core),
+      ] as MessageRows),
+    };
+  const others = matches.filter((e) => e.key !== key);
   const withFirst = others.some((e) => e.key === target.subject)
     ? others
     : [...others, ...entries.filter((e) => e.key === target.subject)];
   return {
     type: 7,
-    data: card(chosen, withFirst, query),
+    data: card(core, chosen, withFirst, query),
   };
 }
 

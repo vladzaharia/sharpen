@@ -99,7 +99,8 @@ export function applyRuleAction(
       throw new InputError("Title is 1 to 60 characters.", "title");
     if (body.length < 1 || body.length > 300)
       throw new InputError("Text is 1 to 300 characters.", "body");
-    if (!citation) throw new InputError("Add a citation.", "citation");
+    if (!citation || citation.length > 80)
+      throw new InputError("Citation is 1 to 80 characters.", "citation");
     if (typeof page !== "number" || !Number.isInteger(page) || page < 1)
       throw new InputError("Page is a number from 1.", "page");
     if (typeof payload.leagueDecides !== "boolean")
@@ -160,12 +161,13 @@ export function applyRuleAction(
     const key = text(payload.key);
     const stored = validateValue(key, payload.value);
     const before = sql
-      .exec<{ value: string | null; entry_key: string }>(
-        "SELECT value, entry_key FROM rule_values WHERE rule_set_id = ? AND key = ?",
+      .exec<{ value: string | null; entry_key: string; version: number }>(
+        "SELECT value, entry_key, version FROM rule_values WHERE rule_set_id = ? AND key = ?",
         set.id,
         key,
       )
       .toArray()[0];
+    expect(before?.version ?? 0, payload);
     const entryKey = text(payload.entryKey) || before?.entry_key || "";
     const known = sql
       .exec(
@@ -180,8 +182,8 @@ export function applyRuleAction(
         "entryKey",
       );
     sql.exec(
-      `INSERT INTO rule_values (rule_set_id, key, value, entry_key, set_by, set_at) VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT(rule_set_id, key) DO UPDATE SET value = excluded.value, entry_key = excluded.entry_key, set_by = excluded.set_by, set_at = excluded.set_at`,
+      `INSERT INTO rule_values (rule_set_id, key, value, entry_key, set_by, set_at, version) VALUES (?, ?, ?, ?, ?, ?, 1)
+       ON CONFLICT(rule_set_id, key) DO UPDATE SET value = excluded.value, entry_key = excluded.entry_key, set_by = excluded.set_by, set_at = excluded.set_at, version = version + 1`,
       set.id,
       key,
       stored,
@@ -202,6 +204,8 @@ export function applyRuleAction(
   if (action === "rule-set-copy") {
     const set = getSet(sql, text(payload.setId));
     if (!set) throw new InputError("Rule set not found.");
+    if (set.state !== "published")
+      throw new InputError("Only the published version can be copied.");
     const label = text(payload.revisionLabel);
     if (label.length < 1 || label.length > 40)
       throw new InputError("Revision is 1 to 40 characters.", "revisionLabel");
@@ -263,6 +267,15 @@ export function applyRuleAction(
 function seasonRules(sql: Sql, actorId: string, payload: Payload, now: number) {
   const season = parseSeason(text(payload.season));
   if (!season) throw new InputError("Choose a season.");
+  const known = sql
+    .exec(
+      "SELECT 1 FROM league_seasons WHERE provider = ? AND league_ref = ? AND season_ref = ?",
+      season.provider,
+      season.leagueRef,
+      season.seasonRef,
+    )
+    .toArray().length;
+  if (!known) throw new InputError("Choose a season.");
   const before = sql
     .exec<{ rule_set_id: string }>(
       "SELECT rule_set_id FROM season_rule_sets WHERE provider = ? AND league_ref = ? AND season_ref = ?",
@@ -285,7 +298,7 @@ function seasonRules(sql: Sql, actorId: string, payload: Payload, now: number) {
   const set = getSet(sql, text(payload.setId));
   if (
     set?.authority !== "league" ||
-    set.state === "draft" ||
+    set.state !== "published" ||
     set.provider !== season.provider ||
     set.league_ref !== season.leagueRef
   )

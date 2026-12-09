@@ -368,9 +368,14 @@ export function cancelGame(
   if (game.status === "cancelled") return game;
   if (game.status === "final" || game.status === "forfeit")
     throw new InputError("This game is over.");
+  // On a league game the cancel is a person's edit: the league cannot undo it (design 5.8).
+  const edited = JSON.stringify([
+    ...new Set([...(JSON.parse(game.edited) as string[]), "status"]),
+  ]);
   sql.exec(
-    "UPDATE games SET status = 'cancelled', revision = revision + 1, updated_at = ? WHERE id = ?",
+    `UPDATE games SET status = 'cancelled', revision = revision + 1, updated_at = ?${game.source === "league" ? ", edited = ?" : ""} WHERE id = ?`,
     now,
+    ...(game.source === "league" ? [edited] : []),
     id,
   );
   change(sql, id, now, "status", game.status, "cancelled", who.actorId);

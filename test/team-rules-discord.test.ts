@@ -1,3 +1,4 @@
+import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { teamModule } from "../src/team/module";
 import { admin, guildId, interaction, userId, workshop } from "./helpers";
@@ -96,7 +97,10 @@ describe("/rules", () => {
     const nodes = flat(reply);
     expect(nodes.some((n) => n.type === 3)).toBe(false);
     const link = nodes.find((n) => n.label === "All Rules");
-    expect(String(link?.url)).toContain("q=Three%20penalties%20in%20a%20game");
+    expect(link?.style).toBe(5);
+    expect(String(link?.url)).toBe(
+      "https://krakenhockeyleague.com/uploads/9941/files/KrakenLeagueGuidelinesandRules_v5.7.2026.pdf",
+    );
   });
 
   it("puts League decides before the source when the entry is flagged, and not otherwise", async () => {
@@ -165,6 +169,43 @@ describe("/rules", () => {
     const reply = await workshop().handle(
       choose("tm:rules:appeals:more:-", "gone"),
     );
+    const nodes = flat(reply);
+    expect((reply as unknown as { type: number }).type).toBe(7);
     expect(text(reply)).toContain("This rule is no longer listed");
+    expect(nodes.some((n) => n.label === "All Rules" && n.style === 5)).toBe(
+      true,
+    );
+    expect(text(reply)).not.toContain("profile:");
+  });
+
+  it("gives no dead link when no rule set is published", async () => {
+    await setup();
+    await workshop().handle(search("appeals"));
+    await runInDurableObject(workshop(), async (_, state) => {
+      state.storage.sql.exec("UPDATE rule_sets SET state = 'retired'");
+    });
+    const reply = await workshop().handle(search("zzzzqx"));
+    const nodes = flat(reply);
+    expect(text(reply)).toContain("## No rules found");
+    expect(nodes.some((n) => n.label === "All Rules")).toBe(false);
+    expect(nodes.some((n) => n.custom_id === "profile:activity")).toBe(true);
+  });
+
+  it("keeps a long source inside a select option's 100 characters", async () => {
+    await setup();
+    await workshop().handle(search("bench"));
+    await runInDurableObject(workshop(), async (_, state) => {
+      state.storage.sql.exec(
+        "UPDATE rule_entries SET citation = ?",
+        `201(a) ${"x".repeat(120)}`,
+      );
+    });
+    const reply = await workshop().handle(search("bench"));
+    const options = flat(reply).filter(
+      (n) => typeof n.description === "string",
+    );
+    expect(options.length).toBeGreaterThan(0);
+    for (const option of options)
+      expect(String(option.description).length).toBeLessThanOrEqual(100);
   });
 });

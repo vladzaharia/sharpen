@@ -51,3 +51,7 @@ export const RANK_WORDS = ["1st", "2nd", "3rd", "4th"] as const;
 export const RANK_TWICE = "Use each rank once";
 export const NO_FIRST_CHOICE = "Pick a 1st choice";
 export const TEAMS_UNAVAILABLE_NOTICE = "Teams are unavailable on this server.";
+
+/** Refusals for answering a game. */
+export const CA_ONLY = "Captains and Alternates only";
+export const ANSWERS_CLOSED = "Answers closed";

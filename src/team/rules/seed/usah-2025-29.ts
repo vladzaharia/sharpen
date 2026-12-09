@@ -18,7 +18,7 @@ export const USAH_2025_29: SeedSet = {
       key: "start-minimum",
       topic: "game",
       title: "Players to start",
-      body: "A team starts with at least 6 players; below 4 at any time is a forfeit. At most 20 dressed, 18 skaters. Whether this applies in the league: League decides.",
+      body: "A team starts with at least 6 players; below 4 at any time is a forfeit. At most 20 dressed, 18 skaters. Whether this applies in the league is not stated.",
       citation: "201(a), p.15",
       page: 15,
       leagueDecides: true,

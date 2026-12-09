@@ -333,4 +333,12 @@ describe("team routes while Teams is off", () => {
       expect(await response.json()).toMatchObject({ error: "Teams are off." });
     }
   });
+  it("names the field of a refused action", async () => {
+    await server(true);
+    expectLogs("request_failed:input");
+    const response = await call("/api/team/action?", "POST");
+    expect(response.status).toBe(400);
+    const body = (await response.json()) as { field?: string };
+    expect(typeof body.field).toBe("string");
+  });
 });

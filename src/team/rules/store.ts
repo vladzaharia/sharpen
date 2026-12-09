@@ -268,6 +268,7 @@ export type ValueView = {
   entryKey: string | null;
   setBy: string | null;
   setAt: number | null;
+  version: number;
 };
 
 /** Every known key of the league set, set or unset. */
@@ -280,6 +281,7 @@ export function ruleValues(sql: Sql, setId: string): ValueView[] {
         entry_key: string;
         set_by: string;
         set_at: number;
+        version: number;
       }>("SELECT * FROM rule_values WHERE rule_set_id = ?", setId)
       .toArray()
       .map((r) => [r.key, r]),
@@ -292,6 +294,7 @@ export function ruleValues(sql: Sql, setId: string): ValueView[] {
       entryKey: row?.entry_key ?? null,
       setBy: row?.set_by ?? null,
       setAt: row?.set_at ?? null,
+      version: row?.version ?? 0,
     };
   });
 }

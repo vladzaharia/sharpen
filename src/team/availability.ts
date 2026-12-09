@@ -1,3 +1,4 @@
+import { ANSWERS_CLOSED, CA_ONLY } from "../copy";
 import { InputError } from "../errors";
 import type { Rank } from "./ranks";
 
@@ -151,9 +152,7 @@ export function answer(
   if (forOther) {
     const rank = who.rank(game.team_id);
     if (rank !== "captain" && rank !== "alternate")
-      throw new InputError(
-        "Only a Captain or an Alternate can answer for a player.",
-      );
+      throw new InputError(CA_ONLY);
     if (!who.onTeam(game.team_id, target))
       throw new InputError("That player is not on this team.");
   } else if (!who.rank(game.team_id)) {
@@ -162,7 +161,7 @@ export function answer(
   const source = input.source ?? (forOther ? "ca" : "card");
   if (!(forOther ? FOR_SOURCES : OWN_SOURCES).includes(source))
     throw new InputError("This request is out of date.", "source");
-  if (!answersOpen(game, now)) throw new InputError("Answers are closed.");
+  if (!answersOpen(game, now)) throw new InputError(ANSWERS_CLOSED);
   const person = sql
     .exec("SELECT 1 FROM people WHERE id = ?", target)
     .toArray();

@@ -22,7 +22,7 @@ export function searchRules(entries: RuleView[], query: string): RuleView[] {
   if (!typed.length) return entries;
   return entries.filter((entry) => {
     const haystack = words(
-      `${entry.title} ${entry.body} ${entry.citation} ${entry.topic}`,
+      `${entry.title} ${entry.body} ${entry.citation} ${entry.topic} ${entry.replaces ?? ""}`,
     );
     const has = (word: string) => haystack.some((h) => h.startsWith(word));
     return typed.every(
