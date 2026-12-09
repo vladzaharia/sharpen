@@ -7,12 +7,13 @@ import {
   ThumbnailBuilder,
 } from "@discordjs/builders";
 import { componentEmoji, type EmojiName } from "./emojis";
+import { CANONICAL_ORIGIN } from "./origin";
 import { type Message, type MessageRows, noMentions } from "./protocol";
 
 export const COMPONENTS_V2 = 1 << 15;
 export const escapeMarkdown = (value: string) =>
   value.replace(/[\\`*_~|<>[\]()#]/g, "\\$&");
-let web = { origin: "https://sharpen.vlad.gg", guildId: "" };
+let web = { origin: CANONICAL_ORIGIN, guildId: "" };
 // Rendering is synchronous, so the request's origin and server apply to every message built inside run.
 export function withWebOrigin<T>(
   origin: string | undefined,

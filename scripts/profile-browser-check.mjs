@@ -151,7 +151,7 @@ for (const theme of ["dark", "light"])
         );
         assert.equal(
           result?.data,
-          `HTTPS://SHARPEN.VLAD.GG/S/${labels[0].code}`,
+          `HTTPS://SHARPEN.HERE/S/${labels[0].code}`,
           `${theme} ${height}in ${variant} ${dpi}dpi QR decode`,
         );
         if (dpi === 300)
@@ -594,7 +594,7 @@ try {
         rendered.width,
         rendered.height,
       )?.data,
-      `HTTPS://SHARPEN.VLAD.GG/S/${labels[0].code}`,
+      `HTTPS://SHARPEN.HERE/S/${labels[0].code}`,
     );
     await page.emulateMedia({ media: "print" });
     const bounds = await page.locator(".print-sheet img").first().boundingBox();

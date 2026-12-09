@@ -83,7 +83,7 @@ describe("profiles and team registration", () => {
       expect(json).not.toContain(`<@${userId}>`);
       expect(json).toContain('"custom_id":"profile:activity"');
       expect(json).not.toContain("Discord Profile");
-      expect(json).not.toContain("https://sharpen.vlad.gg/profile");
+      expect(json).not.toContain("https://sharpen.here/profile");
     },
   );
   it("discovers installed servers and schedules their member profiles without an operator login", async () => {

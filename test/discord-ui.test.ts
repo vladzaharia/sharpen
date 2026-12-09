@@ -379,7 +379,7 @@ describe("player flows in Discord", () => {
     expect(text(profile)).toContain(
       `https://preview.example/dashboard?guild=${guildId}`,
     );
-    expect(text(profile)).not.toContain("sharpen.vlad.gg");
+    expect(text(profile)).not.toContain("sharpen.here");
   });
   it("makes ring replacement a danger button", async () => {
     const response = await workshop().handle(

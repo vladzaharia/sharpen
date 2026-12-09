@@ -18,6 +18,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { labelCode } from "../src/labels";
+import { CANONICAL_ORIGIN } from "../src/origin";
 import type { Profile } from "../src/profiles";
 import { type CameraFault, decodeQr, useCamera } from "./camera";
 import {
@@ -58,17 +60,9 @@ function parseCode(input: string) {
   const text = input.trim();
   if (!text) throw new Error(CODE_ERROR);
   if (/^https?:/i.test(text)) {
-    let url: URL;
-    try {
-      url = new URL(text);
-    } catch {
-      throw new Error(SCAN_ERROR);
-    }
-    if (![location.origin, "https://sharpen.vlad.gg"].includes(url.origin))
-      throw new Error(SCAN_ERROR);
-    const code = /^\/s\/([0-9A-HJKMNP-TV-Z]{12})$/i.exec(url.pathname)?.[1];
+    const code = labelCode(text, [location.origin, CANONICAL_ORIGIN]);
     if (!code) throw new Error(SCAN_ERROR);
-    return code.toUpperCase();
+    return code;
   }
   const code = text.toUpperCase();
   if (!/^[0-9A-HJKMNP-TV-Z]{12}$/.test(code)) throw new Error(CODE_ERROR);

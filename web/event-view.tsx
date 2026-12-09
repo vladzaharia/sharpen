@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-router";
 import { ScanLine } from "lucide-react";
 import { useState } from "react";
+import { CANONICAL_ORIGIN } from "../src/origin";
 import { ApiError, type EventRoster, embedded, profileQuery } from "./client";
 import { ReservationRows, useEventRoster } from "./event-reservations";
 import { PlayerWorkSheet } from "./player";
@@ -97,7 +98,7 @@ function Roster({ event }: { event: EventRoster }) {
           (embedded ? (
             <ExternalLink
               className="button button--primary"
-              href={`https://sharpen.vlad.gg/scan?guild=${guild}&event=${event.id}`}
+              href={`${CANONICAL_ORIGIN}/scan?guild=${guild}&event=${event.id}`}
             >
               {scanButton}
             </ExternalLink>

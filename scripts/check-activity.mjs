@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { CANONICAL_ORIGIN } from "../src/origin.ts";
 import { avatarHash, fixtureMedia, serverIcon } from "./browser-media.mjs";
 
 export async function checkActivity(browser, origin, fixture, output) {
@@ -310,10 +311,10 @@ window.addEventListener('message', (event) => {
       .getByRole("link", { name: "Scan", exact: true })
       .click();
     await page.waitForFunction(
-      (eventId) =>
+      ([origin, eventId]) =>
         window.externalUrl ===
-        `https://sharpen.vlad.gg/scan?guild=100000000000000009&event=${eventId}`,
-      game.id,
+        `${origin}/scan?guild=100000000000000009&event=${eventId}`,
+      [CANONICAL_ORIGIN, game.id],
     );
     await page.evaluate(() => {
       window.failExternal = true;
@@ -331,9 +332,9 @@ window.addEventListener('message', (event) => {
     });
     await go("Scan");
     await page.waitForFunction(
-      () =>
-        window.externalUrl ===
-        "https://sharpen.vlad.gg/scan?guild=100000000000000009",
+      (origin) =>
+        window.externalUrl === `${origin}/scan?guild=100000000000000009`,
+      CANONICAL_ORIGIN,
     );
     await go("Emojis");
     await frame.locator("#emoji-grid li").first().waitFor();
