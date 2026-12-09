@@ -280,6 +280,76 @@ try {
     for (const write of tours)
       assert.equal(Object.hasOwn(write, "discordId"), false);
     await shot("ended");
+
+    // A link off the tour's pages, whichever navigation the width shows.
+    const away = () =>
+      page
+        .locator(
+          ':is(a.utility-brand, a.nav-link:not([href^="/hollows"], [href^="/requests"])):visible',
+        )
+        .first();
+    // Later cases resume the tour on its do step, as a reload would.
+    const resume = async () => {
+      stored = {
+        demo: { status: "started", step: 2, version: 1, updatedAt: 1 },
+      };
+      tours.length = 0;
+      await page.goto(`${origin}/hollows`);
+      await card("Set availability").waitFor();
+    };
+    // A marker write queues behind earlier ones, so what they sent has arrived once it lands.
+    const settled = async () => {
+      await written(() =>
+        page.evaluate(() =>
+          fetch("/api/tours", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ tour: "marker" }),
+          }),
+        ),
+      );
+      return tours.filter((write) => write.tour === "demo");
+    };
+
+    // A do step survives its anchor being replaced: the used control still advances it.
+    await resume();
+    await page.evaluate(() => {
+      const node = document.querySelector('[data-tour="hollows-availability"]');
+      node.replaceWith(node.cloneNode(true));
+    });
+    await page.locator('[data-tour="hollows-availability"]').click();
+    await card("Set availability").waitFor({ state: "detached" });
+
+    // A quiet end (leaving the tour's pages) stores nothing beyond the steps shown.
+    await resume();
+    await away().click();
+    await coach.waitFor({ state: "detached" });
+    assert.deepEqual(
+      (await settled()).filter((write) => write.status !== "started"),
+      [],
+      `${name}: a quiet end records nothing`,
+    );
+
+    // Focus goes back to the anchor when the end leaves it nowhere, and stays where the
+    // person put it otherwise.
+    await resume();
+    await coach.getByRole("heading", { name: "Set availability" }).focus();
+    await page.keyboard.press("Escape");
+    await coach.waitFor({ state: "detached" });
+    await page.waitForFunction(
+      () =>
+        document.activeElement?.closest("[data-tour]")?.dataset.tour ===
+        "hollows-availability",
+    );
+    await resume();
+    await away().focus();
+    await page.keyboard.press("Escape");
+    await coach.waitFor({ state: "detached" });
+    assert.equal(
+      await away().evaluate((node) => node === document.activeElement),
+      true,
+      `${name}: focus stays where the person put it`,
+    );
     console.log(`${name}: demo tour passed`);
     await context.close();
   }
