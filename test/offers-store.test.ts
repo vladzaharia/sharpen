@@ -1074,4 +1074,140 @@ describe("offer messages", () => {
     expect(patched).toContain("Reserved");
     expect(patched).not.toContain("no-thanks");
   });
+
+  const extra = (offerExtra: number) =>
+    inside((storage) => {
+      const stored = storage.kv.get<Record<string, unknown>>("settings") ?? {};
+      storage.kv.put("settings", {
+        ...stored,
+        sharpening: { ...DEFAULT_SETTINGS.sharpening, offerExtra },
+      });
+    });
+  it("a full session at submit ends the DM offer as expired and swaps it for Session full", async () => {
+    const s = await setup({ players: 2, slots: 1 });
+    const [a = "", b = ""] = s.players;
+    await extra(1);
+    await dmOffer(s, a);
+    await dmOffer(s, b);
+    member();
+    await workshop().handleDm(dmPress(s, a, "reserve-submit", 5, hollowSubmit));
+    expect((await ledger()).reservations).toEqual([a]);
+    expect((await offers()).find((r) => r.user_id === b)?.outcome).toBeNull();
+    const late = await workshop().handleDm(
+      dmPress(s, b, "reserve-submit", 5, hollowSubmit),
+    );
+    expect((late as unknown as { type: number }).type).toBe(7);
+    expect(json(late)).toContain("Session full");
+    expect(json(late)).not.toContain("no-thanks");
+    expect((await offers()).find((r) => r.user_id === b)?.outcome).toBe(
+      "expired",
+    );
+    expect((await ledger()).reservations).toEqual([a]);
+  });
+
+  it("a full session at submit ends the server offer as expired", async () => {
+    const s = await setup({ players: 2, slots: 1 });
+    const [a = "", b = ""] = s.players;
+    await extra(1);
+    await say(s, a, "in");
+    await say(s, b, "in");
+    await book(s, a);
+    expect((await offers()).find((r) => r.user_id === b)?.outcome).toBeNull();
+    const card = {
+      id: "400000000000000001",
+      flags: (1 << 15) | 64,
+      components: [
+        { type: 17, components: [{ type: 10, content: "## In" }] },
+        {
+          type: 17,
+          components: [
+            {
+              type: 1,
+              components: [
+                { type: 2, custom_id: `tm:offer:${s.sessionId}:no-thanks` },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const submit = serverPress(
+      b,
+      `sharpen:book:${s.sessionId}`,
+      5,
+      hollowSubmit,
+      card,
+    );
+    await registerPlayer(b);
+    await workshop().handle(submit);
+    expect((await offers()).find((r) => r.user_id === b)?.outcome).toBe(
+      "expired",
+    );
+    const patched = await inside(
+      (storage) =>
+        storage.sql
+          .exec<{ response: string }>(
+            "SELECT response FROM replies WHERE id = ?",
+            submit.id,
+          )
+          .toArray()[0]?.response,
+    );
+    expect(patched).toContain("## In");
+    expect(patched).not.toContain("no-thanks");
+  });
+
+  it("a hollow change confirmed in the DM leaves the original offer DM to be edited", async () => {
+    const s = await setup();
+    const player = s.players[0] ?? "";
+    await dmOffer(s, player);
+    member();
+    await inside((storage) =>
+      storage.sql.exec(
+        "UPDATE profiles SET current_hollow = 'radius-1_4' WHERE discord_id = ?",
+        player,
+      ),
+    );
+    const asked = await workshop().handleDm(
+      dmPress(s, player, "reserve-submit", 5, hollowSubmit),
+    );
+    expect(json(asked)).toContain("Confirm hollow change");
+    const pending = await inside(
+      (storage) =>
+        storage.sql
+          .exec<{ id: string }>("SELECT id FROM pending_bookings")
+          .toArray()[0]?.id,
+    );
+    const confirmation = {
+      id: "300000000000000009",
+      flags: (1 << 15) | 64,
+      components: [
+        { type: 17, components: [{ type: 10, content: "Confirm" }] },
+      ],
+    };
+    const {
+      guild_id: _g,
+      member: _m,
+      ...rest
+    } = interaction({
+      type: 3 as never,
+      channel_id: CHANNEL,
+      message: confirmation,
+      data: { custom_id: `tm:dm:${guildId}:${pending}:reserve-confirm` },
+    } as never);
+    const done = await workshop().handleDm({
+      ...rest,
+      user: { id: player, username: "Skater" },
+    } as never);
+    expect(json(done)).toContain("Reserved");
+    expect((await offers())[0]?.outcome).toBe("reserved");
+    expect(
+      await inside((storage) =>
+        storage.sql
+          .exec<{ message_id: string; edited_at: number | null }>(
+            "SELECT message_id, edited_at FROM offer_messages",
+          )
+          .toArray(),
+      ),
+    ).toEqual([{ message_id: DM_MESSAGE, edited_at: null }]);
+  });
 });

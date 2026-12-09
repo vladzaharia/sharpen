@@ -65,7 +65,11 @@ function endedContainer(
   if (outcome === "reserved")
     return reservedContainer(sql, sessionId, userId, dm);
   return richMessage(
-    outcome === "declined" ? "Offer declined" : "Offer ended",
+    outcome === "declined"
+      ? "Offer declined"
+      : outcome === "full"
+        ? "Session full"
+        : "Offer ended",
     [],
     dm ? dmRows() : [],
   ).components?.[0] as Component;
