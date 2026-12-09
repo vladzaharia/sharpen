@@ -314,6 +314,7 @@ describe("roster", () => {
     const batch = parseRoster(html, { leagueTeamRef: "5" });
     expect(batch.coverage.complete).toBe(false);
     expect(batch.warnings).toEqual(["roster: player 12 is on team 9, not 5"]);
+    expect(batch.roster?.map((player) => player.playerRef)).toEqual(["11"]);
     const other = parseRoster(html.replace("team=5", "team=9"), {
       leagueTeamRef: "5",
     });

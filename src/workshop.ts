@@ -16,11 +16,12 @@ import {
   HOLLOW_CHANGE_PASSES,
   HOLLOW_CHANGE_RULE,
   PASSES,
+  POST_FAILED,
   pairs,
   passesPerBlade,
 } from "./copy";
 import { type Access, computeAccess, linkedTeamRoles } from "./core/access";
-import { callKind, type KindResult } from "./core/delivery";
+import { callKind, type KindResult, recordKindFailure } from "./core/delivery";
 import { CORE_MIGRATIONS, runMigrations, seedOnStart } from "./core/migrations";
 import {
   MODULES,
@@ -4556,6 +4557,7 @@ export class Workshop extends DurableObject<Env> {
           );
       }
     }
+    const enabled = this.enabledModules();
     for (const post of this.ctx.storage.sql
       .exec<Post>(
         `SELECT * FROM posts WHERE active = 1 AND publish_at <= ? AND next_attempt <= ? AND ${LIVE_POSTS}`,
@@ -4564,12 +4566,16 @@ export class Workshop extends DurableObject<Env> {
       )
       .toArray()
       .filter((post) => {
+        if (!enabled.has(post.module)) return false;
         const current = this.postPhase(post);
+        if (!current.ok) {
+          recordKindFailure(this.ctx.storage, post, current.error);
+          return false;
+        }
         return (
-          current.ok &&
-          (post.revision !== post.published_revision ||
-            post.published_phase !== current.value ||
-            post.pin === 1)
+          post.revision !== post.published_revision ||
+          post.published_phase !== current.value ||
+          post.pin === 1
         );
       })
       .slice(0, 30)) {
@@ -4599,9 +4605,30 @@ export class Workshop extends DurableObject<Env> {
     return errorControls(row ? `sharpen:view:${row.session_id}` : custom);
   }
   private postPhase(post: Post): KindResult<string> {
-    return callKind(this.ctx.storage, post, () =>
+    return callKind(() =>
       this.kind(post).phase({ storage: this.ctx.storage }, post),
     );
+  }
+  private readonly enabledFailed = new Set<string>();
+  /** Modules whose posts may run; a throwing enabled() counts as disabled and is logged once. */
+  private enabledModules(): Set<string> {
+    const ids = new Set<string>();
+    for (const module of this.modules) {
+      try {
+        if (module.enabled({ storage: this.ctx.storage })) ids.add(module.id);
+      } catch (error) {
+        if (this.enabledFailed.has(module.id)) continue;
+        this.enabledFailed.add(module.id);
+        console.error(
+          JSON.stringify({
+            event: "module_enabled_failed",
+            module: module.id,
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        );
+      }
+    }
+    return ids;
   }
   private kind(post: Post): PostKind {
     const kind = this.kinds.get(post.kind);
@@ -4610,7 +4637,10 @@ export class Workshop extends DurableObject<Env> {
   }
   private async publish(post: Post): Promise<void> {
     const current = this.postPhase(post);
-    if (!current.ok) return;
+    if (!current.ok) {
+      recordKindFailure(this.ctx.storage, post, current.error);
+      return;
+    }
     const currentPhase = current.value;
     if (
       post.revision === post.published_revision &&
@@ -4618,10 +4648,13 @@ export class Workshop extends DurableObject<Env> {
       post.pin !== 1
     )
       return;
-    const rendered = callKind(this.ctx.storage, post, () =>
+    const rendered = callKind(() =>
       this.kind(post).render({ storage: this.ctx.storage }, post),
     );
-    if (!rendered.ok) return;
+    if (!rendered.ok) {
+      recordKindFailure(this.ctx.storage, post, rendered.error);
+      return;
+    }
     const message = rendered.value;
     if (!message) {
       this.ctx.storage.sql.exec(
@@ -4711,7 +4744,7 @@ export class Workshop extends DurableObject<Env> {
         this.ctx.storage.sql.exec(
           "UPDATE posts SET active = 0, original = NULL, attempts = attempts + 1, last_error = ? WHERE id = ?",
           !(error instanceof DiscordError) || !permanent
-            ? "Discord kept failing. Repost to try again."
+            ? POST_FAILED
             : error.status === 403
               ? "Discord denied access to the channel."
               : error.status === 404
@@ -4810,16 +4843,19 @@ export class Workshop extends DurableObject<Env> {
       .one();
     if (equipment.next !== null)
       times.push(Math.max(now + 100, equipment.next));
+    const enabled = this.enabledModules();
     for (const post of this.ctx.storage.sql
       .exec<Post>(`SELECT * FROM posts WHERE active = 1 AND ${LIVE_POSTS}`)
       .toArray()) {
+      if (!enabled.has(post.module)) continue;
       if (post.publish_at > now) {
         times.push(post.publish_at);
         continue;
       }
       const current = this.postPhase(post);
       if (!current.ok) {
-        times.push(current.retryAt);
+        // Read only: the alarm records the failure when the attempt is due.
+        times.push(Math.max(now + 100, post.next_attempt, this.discordHold()));
         continue;
       }
       if (
@@ -4828,11 +4864,12 @@ export class Workshop extends DurableObject<Env> {
         post.pin === 1
       )
         times.push(Math.max(now + 100, post.next_attempt, this.discordHold()));
-      const edges = callKind(this.ctx.storage, post, () =>
+      // A throwing edges() only means no future wake from it; the post is not retried for that.
+      const edges = callKind(() =>
         this.kind(post).edges({ storage: this.ctx.storage }, post),
       );
-      if (!edges.ok) times.push(edges.retryAt);
-      else for (const time of edges.value) if (time > now) times.push(time);
+      if (edges.ok)
+        for (const time of edges.value) if (time > now) times.push(time);
     }
     const notices = this.ctx.storage.sql
       .exec<{ next: number | null }>(

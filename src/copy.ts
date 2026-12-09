@@ -28,3 +28,9 @@ export const pairs = (count: number) => counted(count, "pair");
 
 /** The one name for sharpening outside a session. */
 export const WALK_IN = "Walk-in";
+
+/** The settings section for the Manager, Captain and Alternate roles. */
+export const RANKS = "Ranks";
+
+/** Shown on a post that could not be rendered. */
+export const POST_FAILED = "Discord kept failing. Repost to try again.";

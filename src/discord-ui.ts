@@ -19,6 +19,7 @@ import {
   PASSES_PER_BLADE,
   pairs,
   passesPerBlade,
+  RANKS,
 } from "./copy";
 import {
   COMPONENTS_V2,
@@ -163,7 +164,7 @@ export function settingsMessage(settings: Settings): Message {
           {
             type: 2,
             style: 2,
-            label: "Team roles",
+            label: RANKS,
             custom_id: "sharpen:settings:ranks",
           },
           {
@@ -238,7 +239,7 @@ export function settingsMessage(settings: Settings): Message {
 }
 const SETTINGS_TITLES: Record<SettingsSection, string> = {
   access: "Access",
-  ranks: "Team roles",
+  ranks: RANKS,
   booking: "Booking",
   announcements: "Announcements",
   equipment: "Ring defaults",

@@ -3,7 +3,16 @@ import {
   runDurableObjectAlarm,
   runInDurableObject,
 } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import {
   action,
   admin,
@@ -16,13 +25,19 @@ import {
   workshop,
 } from "./helpers";
 import { expectLogs, outbound } from "./setup";
-import { registerTeamStub } from "./team-stub";
+import { registerTeamStub, stubState } from "./team-stub";
 
 let unregister = () => {};
 beforeAll(() => {
   unregister = registerTeamStub();
 });
 afterAll(() => unregister());
+beforeEach(() => {
+  stubState.enabled = true;
+});
+afterEach(() => {
+  stubState.enabled = false;
+});
 
 const teamRows = (kind: string) =>
   runInDurableObject(workshop(), (_instance, state) => {
@@ -45,6 +60,14 @@ const teamPosts = () =>
     state.storage.sql
       .exec<{ kind: string; attempts: number; last_error: string | null }>(
         "SELECT kind, attempts, last_error FROM posts WHERE module = 'team'",
+      )
+      .toArray(),
+  );
+const teamRows2 = () =>
+  runInDurableObject(workshop(), (_instance, state) =>
+    state.storage.sql
+      .exec<{ attempts: number; next_attempt: number }>(
+        "SELECT attempts, next_attempt FROM posts WHERE module = 'team'",
       )
       .toArray(),
   );
@@ -136,7 +159,7 @@ describe("failure isolation", () => {
   });
 
   it("a cold start with a throwing team post still comes up", async () => {
-    expectLogs("module_migration_failed", "post_render_failed");
+    expectLogs("module_migration_failed");
     await workshop().profileDirectory(admin);
     await teamRows("team-card");
     await runInDurableObject(workshop(), (_instance, state) => {
@@ -156,5 +179,50 @@ describe("failure isolation", () => {
     await due();
     await runDurableObjectAlarm(workshop());
     expect((await teamPosts())[0]?.last_error).toBeTruthy();
+  });
+
+  it("a module whose enabled() throws counts as disabled, is logged once and its posts are skipped", async () => {
+    stubState.enabled = false;
+    expectLogs("module_migration_failed", "module_enabled_failed");
+    const errors = vi.spyOn(console, "error");
+    await teamRows("team-render");
+    posted();
+    const create = creation();
+    await workshop().handle(create);
+    await due();
+    await runDurableObjectAlarm(workshop());
+    await workshop().handle(creation());
+    await due();
+    await runDurableObjectAlarm(workshop());
+    expect((await sessionPost(create.id))?.message_id).toBeTruthy();
+    expect(await teamPosts()).toEqual([
+      expect.objectContaining({ attempts: 0, last_error: null }),
+    ]);
+    expect(
+      errors.mock.calls.filter(([line]) =>
+        String(line).includes("module_enabled_failed"),
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("a failing post is recorded once per due attempt, never by schedule()", async () => {
+    expectLogs("module_migration_failed", "post_render_failed");
+    await teamRows("team-card");
+    posted();
+    await workshop().handle(creation());
+    await due();
+    await runDurableObjectAlarm(workshop());
+    const [first] = await teamRows2();
+    expect(first?.attempts).toBe(1);
+    expect(first?.next_attempt).toBeGreaterThan(Date.now());
+    for (let i = 0; i < 5; i++) await workshop().handle(creation());
+    expect((await teamRows2())[0]).toEqual(first);
+    await runDurableObjectAlarm(workshop());
+    expect((await teamRows2())[0]).toEqual(first);
+    vi.setSystemTime(Date.now() + 120_000);
+    await runDurableObjectAlarm(workshop());
+    const [second] = await teamRows2();
+    expect(second?.attempts).toBe(2);
+    expect(second?.next_attempt).toBeGreaterThan(first?.next_attempt ?? 0);
   });
 });

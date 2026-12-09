@@ -538,6 +538,7 @@ export function parseRoster(html: string, ctx: ParseContext): SyncBatch {
         `roster: player ${playerRef} is on team ${linkTeam}, not ${teamRef}`,
       );
       complete = false;
+      continue;
     }
     roster.push({
       leagueTeamRef: "",

@@ -17,6 +17,7 @@ export type Post = {
   attempts: number;
   active: number;
   pin: number;
+  module: string;
 };
 
 /** What a module may reach in the Workshop that hosts it. */
