@@ -13,6 +13,7 @@ import type {
   Scope,
   SyncBatch,
 } from "./provider";
+import { sheetGame, sheetResponse, uploadSheet } from "./sheet";
 import {
   type ApplyResult,
   applyBatch,
@@ -180,7 +181,10 @@ function requestFor(row: JobRow, scope: Scope): FeedRequest | null {
   const page = jobPage(row.kind, payload);
   const plan = provider.plan(
     {
-      kind: row.kind as JobKind,
+      // A backfill job sends the same game-sheet page, at class 0.
+      kind: (row.kind === "sheet-backfill"
+        ? "game-sheet"
+        : row.kind) as JobKind,
       seasonRef: payload.seasonRef,
       leagueTeamRef: payload.leagueTeamRef,
       file: payload.file,
@@ -261,6 +265,34 @@ export function leagueJobResponse(
         row.id,
       );
       log(core, row, "applied", { error }, now);
+      continue;
+    }
+    if (
+      (row.kind === "game-sheet" || row.kind === "sheet-backfill") &&
+      [200, 404, 410].includes(response.status)
+    ) {
+      // A sheet not published yet settles the job; a later re-check asks again (5.7).
+      try {
+        // Its own savepoint: a sheet that cannot be applied leaves nothing half written.
+        const error = core.storage.transactionSync(() =>
+          sheetResponse(core, row.kind, payloadOf(row), response, now),
+        );
+        sql.exec(
+          "UPDATE league_jobs SET state = 'done', last_error = ?, request_key = NULL, updated_at = ? WHERE id = ?",
+          error,
+          now,
+          row.id,
+        );
+        log(core, row, "applied", error ? { error } : {}, now);
+        core.storage.kv.delete(streakKey(row));
+      } catch (error) {
+        fail(
+          core,
+          row,
+          error instanceof Error ? error.message : String(error),
+          now,
+        );
+      }
       continue;
     }
     if (
@@ -460,7 +492,7 @@ export async function runLeagueJobs(core: Core, nowMs = Date.now()) {
   const now = Math.floor(nowMs / 1000);
   // The import and roster of a link confirmation stay: their ids would be planned again.
   sql.exec(
-    "DELETE FROM league_jobs WHERE state IN ('done','skipped','failed') AND updated_at < ? AND NOT (id GLOB 'season-import:*' OR (id GLOB 'logo:*' AND id NOT GLOB 'logo:*:w[0-9][0-9][0-9][0-9]-*') OR (id GLOB 'roster:*' AND id NOT GLOB 'roster:*:w*'))",
+    "DELETE FROM league_jobs WHERE state IN ('done','skipped','failed') AND updated_at < ? AND NOT (id GLOB 'season-import:*' OR (id GLOB 'logo:*' AND id NOT GLOB 'logo:*:w[0-9][0-9][0-9][0-9]-*') OR (id GLOB 'roster:*' AND id NOT GLOB 'roster:*:w*') OR id GLOB 'sheet-backfill:*')",
     now - PRUNE_AFTER,
   );
   core.storage.kv.delete(REPLAN_KEY);
@@ -669,7 +701,7 @@ export function syncNow(
   return { syncedAt: nowMs };
 }
 
-export type UploadKind = "schedule" | "roster";
+export type UploadKind = "schedule" | "roster" | "sheet";
 
 /**
  * Applies an uploaded schedule (the KHL export or the schedule template) or
@@ -682,6 +714,8 @@ export function uploadFile(
   payload: Record<string, unknown>,
   nowMs = Date.now(),
 ): Omit<ApplyResult, "applied"> & { complete: boolean } {
+  if (payload.kind === "sheet")
+    return uploadGameSheet(core, who, payload, nowMs);
   if (!who.access.manager) throw new InputError("Only a manager can upload.");
   const teamId = String(payload.teamId ?? "");
   const kind = payload.kind;
@@ -758,4 +792,63 @@ export function syncOpensAt(core: Core, teamId: string, nowMs: number) {
   const stored = core.storage.kv.get<SyncState>(syncKey(teamId));
   const opens = stored ? stored.at + SYNC_COOLDOWN * 1000 : 0;
   return opens > nowMs ? opens : null;
+}
+
+/**
+ * An uploaded game sheet (the sheet template) for one of the team's league games: its Captain, Alternate or a
+ * manager. It stands until the league's own sheet appears, which replaces it (5.8).
+ */
+function uploadGameSheet(
+  core: Core,
+  who: Who,
+  payload: Record<string, unknown>,
+  nowMs: number,
+): Omit<ApplyResult, "applied"> & { complete: boolean } {
+  const teamId = String(payload.teamId ?? "");
+  const rank = who.rank(teamId);
+  if (!who.access.manager && rank !== "captain" && rank !== "alternate")
+    throw new InputError("Only a Captain or Alternate can upload a sheet.");
+  const text = typeof payload.text === "string" ? payload.text : "";
+  if (!text.trim()) throw new InputError("Choose a file.", "file");
+  const game = sheetGame(
+    core.storage.sql,
+    String(payload.gameId ?? ""),
+    teamId,
+  );
+  if (!game) throw new InputError("Choose a league game.", "gameId");
+  const link = linkOf(core, teamId);
+  if (!link) throw new InputError("Link this team to a league season first.");
+  const batch = uploadProvider.parse(
+    { kind: "upload", seasonRef: link.season_ref },
+    [
+      {
+        key: "upload",
+        status: 200,
+        body: text,
+        fetchedAt: nowMs,
+        fromCache: false,
+      },
+    ],
+    {
+      seasonRef: link.season_ref,
+      leagueTeamRef: link.league_team_ref,
+      gameRef: game.gameRef,
+      side: game.side,
+    },
+  );
+  if (!batch.sheet)
+    throw new InputError("That file isn't a game sheet.", "file");
+  const { applied: _applied, ...result } = uploadSheet(
+    core,
+    String(payload.gameId),
+    teamId,
+    batch.sheet,
+    batch.coverage.complete,
+    Math.floor(nowMs / 1000),
+  );
+  return {
+    ...result,
+    warnings: [...batch.warnings, ...result.warnings],
+    complete: batch.coverage.complete,
+  };
 }
