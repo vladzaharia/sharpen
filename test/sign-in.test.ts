@@ -197,7 +197,9 @@ describe("sign-in screen", () => {
     expect(html).toContain("<h1>Sign in</h1>");
     expect(html).not.toContain("Sign in to Sharpen");
     const links = [
-      ...html.matchAll(/<a [^>]*href="([^"]+)"[^>]*>([^<]+)</g),
+      ...html.matchAll(
+        /<a [^>]*href="([^"]+)"[^>]*>(?:<svg[\s\S]*?<\/svg>)?([^<]+)</g,
+      ),
     ].map((match) => [match[2], match[1]]);
     expect(links).toEqual([
       ["Continue with Discord", "/auth/discord?next=%2Fprofile"],
@@ -260,7 +262,10 @@ describe("sign-in screen", () => {
     );
     const html = await cancelled.text();
     expect(html).toContain("Discord sign-in cancelled");
-    expect(html).toContain('href="/auth/discord?next=%2Fapps">Try again');
+    expect(html).toMatch(
+      /href="\/auth\/discord\?next=%2Fapps"><svg[\s\S]*?<\/svg>Try again/,
+    );
+    expect(html).toContain("button--discord");
     expect(html).toContain('href="/auth/discord?next=%2Fdashboard">Dashboard');
   });
 });
