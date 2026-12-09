@@ -29,7 +29,7 @@ import { refusalRows } from "./dm";
 import { standing } from "./game-discord";
 import { CALLED_OFF, retryGamePost } from "./games";
 import { header, MANAGE_HANDLERS, publishFillLineup } from "./manage-discord";
-import { cardPostId, quietTimes } from "./posts";
+import { cardPostId, gameSeasonStarted, quietTimes } from "./posts";
 import { effectiveRank } from "./ranks";
 import {
   changedBy,
@@ -358,6 +358,12 @@ export const alertTitle = (
     : `${textEmoji(emoji)} ${title}`;
 };
 
+/** The opponent as the late alerts' titles show it, cut so the longest title ("Late out filled") fits a phone row. */
+const vsShort = (game: CardGame) =>
+  game.opponent
+    ? `vs ${escapeMarkdown(game.opponent.length > 17 ? `${game.opponent.slice(0, 16)}…` : game.opponent)}`
+    : versus(game);
+
 const LATE_KINDS: AlertKind[] = ["late-out", "late-in"];
 
 /** `line-1`, `pair-2`, `goalie` or `g`: the slot as the action map reads it, so the button carries the slot's emoji. */
@@ -413,7 +419,7 @@ const partnersOf = (roster: Roster, slot: string) =>
           : [],
       );
 
-/** What Move In would do, in words: "Spare 9 Player 9 → Line 1 Wing with …", or "Not placed …". */
+/** What Move In would do, in words: "Spare 9 Player 9", "Moves to Line 1 Wing with …", or "Not placed …". */
 function fillRows(
   roster: Roster,
   mark: (personId: string) => string,
@@ -425,11 +431,9 @@ function fillRows(
       ? `${textEmoji("roster_spare")} Spare`
       : `${textEmoji("lineup_draft")} Not placed`;
   const partners = partnersOf(roster, s.slot).map(mark);
-  const head = `${state} ${mark(s.personId)} → ${place(s.slot)}`;
-  if (visible(head) < ROW) return withPartners(head, partners, " with ");
   return [
     `${state} ${mark(s.personId)}`,
-    ...withPartners(`→ ${place(s.slot)}`, partners, " with "),
+    ...withPartners(`Moves to ${place(s.slot)}`, partners, " with "),
   ];
 }
 
@@ -454,7 +458,7 @@ function filledDone(
     ? currentCa(core, alert.team_id).find((c) => c.personId === by)
     : undefined;
   return {
-    title: `Late out filled · ${versus(game)}`,
+    title: `Late out filled · ${vsShort(game)}`,
     lines: [
       ...withPartners(
         `${place(slot)} · ${mark(filler)}`,
@@ -865,7 +869,10 @@ export function detectAlerts(core: Core, now: number) {
         lines: [`Was <t:${game.starts_at}:f>`],
       });
     }
-    const roster = live && published ? readRoster(sql, game.id) : null;
+    const roster =
+      live && published && gameSeasonStarted(sql, game.id)
+        ? readRoster(sql, game.id)
+        : null;
     if (roster) lateAlerts(core, game, roster, base, lateNow, present);
     const failed = sql
       .exec<{ n: number }>(
@@ -943,7 +950,7 @@ function lateAlerts(
 ) {
   const sql = core.storage.sql;
   const mark = markPerson(core, game.team_id);
-  const vs = versus(game);
+  const vs = vsShort(game);
   const goalieRaised = present.has(`goalie-out|${game.team_id}|${game.id}`);
   const open = new Map(
     sql
@@ -1009,7 +1016,8 @@ function lateAlerts(
         mention: true,
         title: `Late out · ${vs}`,
         lines: [
-          `${textEmoji("answer_out")} ${mark(late.personId)} dropped out${at ? ` · <t:${at}:t>` : ""}`,
+          `${textEmoji("answer_out")} ${mark(late.personId)}`,
+          `Dropped out${at ? ` · <t:${at}:t>` : ""}`,
           ...fill,
         ],
       });
@@ -1021,9 +1029,11 @@ function lateAlerts(
         slot: late.slot,
         ...(suggest ? { suggest } : {}),
         mention: false,
-        title: `${mark(late.personId)} is in after the lineup · ${vs}`,
+        title: `Late in · ${vs}`,
         lines: [
-          `${textEmoji("lineup_published")} Lineup out <t:${roster.publishedAt}:t>${at ? ` · answered <t:${at}:t>` : ""}`,
+          mark(late.personId),
+          `${textEmoji("lineup_published")} Lineup out <t:${roster.publishedAt}:t>`,
+          ...(at ? [`${textEmoji("answer_in")} Answered <t:${at}:t>`] : []),
           ...fill,
         ],
       });

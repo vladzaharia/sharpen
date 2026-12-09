@@ -572,6 +572,9 @@ describe("parseUrl", () => {
     expect(p("https://www.krakenhockeyleague.com/team/20890/roster")).toEqual({
       leagueTeamRef: "20890",
     });
+    expect(
+      p("https://krakenhockeyleague.com/team/20890/roster/?season=2143"),
+    ).toEqual({ leagueTeamRef: "20890", seasonRef: "2143" });
     expect(p("https://krakenhockeyleague.com/game/56740/summary")).toEqual({
       gameRef: "56740",
     });

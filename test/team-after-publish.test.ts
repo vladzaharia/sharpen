@@ -624,9 +624,9 @@ describe("late alerts", () => {
     expect(offerB?.slot).toBe(holeB);
     expect(offerA?.personId).not.toBe(offerB?.personId);
     const before = rowsOf(await rendered(first?.id as string));
-    expect(before.some((row) => row.includes("dropped out"))).toBe(true);
+    expect(before.some((row) => row.includes("Dropped out"))).toBe(true);
     expect(before.some((row) => row.includes("Spare"))).toBe(true);
-    expect(before.some((row) => /→ .*Line 1 Wing/.test(row))).toBe(true);
+    expect(before.some((row) => /Moves to .*Line 1 Wing/.test(row))).toBe(true);
     for (const row of before) expect(shown(row), row).toBeLessThan(40);
 
     expect(
@@ -733,6 +733,112 @@ describe("late alerts", () => {
     ).toBe(ids[9]);
   });
 
+  it("offers no one for the goal when the only spare never ranked Goalie", async () => {
+    await seed(small);
+    const g = await game();
+    const ids = await players(g, C, W, W, D, D, D, D, G, { W: 1 });
+    await open(g);
+    await publish(g);
+    await reply(g, ids[7] as string, "out");
+    expect(
+      await inServer((sql) => fillFor(sql, readRoster(sql, g) as never, "G1")),
+    ).toBeNull();
+  });
+
+  it("refuses Move In with a wrong check and changes nothing", async () => {
+    await seed(small);
+    const g = await game();
+    const ids = await players(g, ...tenth);
+    await open(g);
+    await publish(g);
+    await reply(g, ids[1] as string, "out");
+    await detect();
+    const [alert] = await lateOuts();
+    const real = (await moveIdOf(alert?.id as string)) as string;
+    const forged = real.replace(/\.[0-9a-z]+$/, ".0000000000000000");
+    expect(forged).not.toBe(real);
+    expect(await pressId(forged)).not.toContain("Lineup updated");
+    expect((await roster(g))?.publishes).toBe(1);
+    expect(await pressId(real)).toContain("Lineup updated");
+  });
+
+  it("raises no late alert for a game whose season has not started", async () => {
+    await seed(small);
+    const g = await game();
+    const ids = await players(g, ...tenth);
+    await open(g);
+    await publish(g);
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO league_seasons (provider, league_ref, season_ref, discovered_at) VALUES ('khl', '1', '7', 0)",
+      );
+      sql.exec(
+        "UPDATE games SET provider = 'khl', league_ref = '1', season_ref = '7', source = 'league' WHERE id = ?",
+        g,
+      );
+    });
+    await reply(g, ids[1] as string, "out");
+    await detect();
+    expect(await lateOuts()).toEqual([]);
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE league_seasons SET started_at = 1 WHERE season_ref = '7'",
+      ),
+    );
+    await detect();
+    expect(await lateOuts()).toHaveLength(1);
+    await reply(g, ids[1] as string, "in");
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE league_seasons SET started_at = NULL WHERE season_ref = '7'",
+      ),
+    );
+    await detect();
+    expect((await kinds("late-in")).length).toBe(0);
+  });
+
+  it("keeps every late alert row within a phone with a 20-character name, a long opponent and a 12:00 PM time", async () => {
+    await seed(small);
+    const g = await game();
+    const ids = await players(g, ...tenth);
+    await inServer((sql) => {
+      sql.exec(
+        "UPDATE games SET opponent = 'Wolverines of the Northern Valley' WHERE id = ?",
+        g,
+      );
+      for (const id of ids)
+        sql.exec(
+          "UPDATE people SET name = 'ABCDEFGHIJ KLMNOPQRS', number = '11' WHERE id = ?",
+          id,
+        );
+    });
+    await open(g);
+    await publish(g);
+    const who = ids[1] as string;
+    await reply(g, who, "out");
+    await detect();
+    const [out] = await lateOuts();
+    const dropped = rowsOf(await rendered(out?.id as string));
+    expect(
+      dropped.some((row) => row.startsWith("<:") && row.includes("Late out")),
+    ).toBe(true);
+    for (const row of dropped) expect(shown(row), row).toBeLessThanOrEqual(40);
+    await reply(g, who, "in");
+    await detect();
+    const [back] = await kinds("late-in");
+    const returned = rowsOf(await rendered(back?.id as string));
+    expect(returned.some((row) => row.includes("Late in"))).toBe(true);
+    for (const row of returned) expect(shown(row), row).toBeLessThanOrEqual(40);
+    // The filled state of a late out.
+    await reply(g, who, "out");
+    await detect();
+    const [, again] = await lateOuts();
+    await pressId((await moveIdOf(again?.id as string)) as string);
+    const filled = rowsOf(await rendered(again?.id as string));
+    expect(filled.some((row) => row.includes("Late out filled"))).toBe(true);
+    for (const row of filled) expect(shown(row), row).toBeLessThanOrEqual(40);
+  });
+
   it("a player who drops out and comes back is offered their place, and a second drop out is raised again", async () => {
     await seed(small);
     const g = await game();
@@ -751,7 +857,7 @@ describe("late alerts", () => {
     expect((await suggestion(back?.id as string))?.slot).toBe(was);
     const rows = rowsOf(await rendered(back?.id as string));
     expect(rows.some((row) => row.includes("Not placed"))).toBe(true);
-    expect(rows.some((row) => /→ .*Line 1 Wing/.test(row))).toBe(true);
+    expect(rows.some((row) => /Moves to .*Line 1 Wing/.test(row))).toBe(true);
     // The title and the "Lineup out" line are the spec's; the player rows stay short.
     for (const row of rows.slice(2)) expect(shown(row), row).toBeLessThan(40);
     const body = await rendered(back?.id as string);
@@ -812,7 +918,7 @@ describe("late alerts", () => {
     await publish(g);
     await inServer((sql) => {
       sql.exec(
-        "INSERT INTO league_seasons (provider, league_ref, season_ref, discovered_at) VALUES ('khl', '1', '7', 0)",
+        "INSERT INTO league_seasons (provider, league_ref, season_ref, discovered_at, started_at) VALUES ('khl', '1', '7', 0, 1)",
       );
       sql.exec(
         "UPDATE games SET provider = 'khl', league_ref = '1', season_ref = '7' WHERE id = ?",
@@ -821,6 +927,9 @@ describe("late alerts", () => {
     });
     await reply(g, ids[1] as string, "out");
     await detect();
+    await inServer((sql) =>
+      sql.exec("UPDATE league_seasons SET started_at = NULL"),
+    );
     const [alert] = await lateOuts();
     expect(
       await pressId((await moveIdOf(alert?.id as string)) as string),

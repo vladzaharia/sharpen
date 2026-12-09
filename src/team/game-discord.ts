@@ -168,7 +168,7 @@ function dropConfirm(
       : `tm:game:${game.id}:${action}${arg}`;
   return privateMessage(
     richMessage(
-      `${textEmoji("answer_out")} Drop out of the lineup?`,
+      "Drop out of the lineup?",
       [
         `${teamLogo(game)} ${gameName(game)} · <t:${game.starts_at}:R>`,
         spotLine(spot),

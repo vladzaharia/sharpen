@@ -31,6 +31,17 @@ type Sql = Pick<SqlStorage, "exec">;
  *   {conflict: {current, by, at}, revision}   the stored value differs from the one the device saw
  * A replay of an opId answers what it first answered, a conflict included.
  *
+ * Versions (attendance-mark, mvp-set): a mark or award with no row is sent with
+ * `expectedVersion` null; the first write inserts the row at version 0 and every
+ * change after it adds 1. A clear (status or personId null) keeps the row and
+ * bumps its version. A write whose value is already stored is a no-op success
+ * (`changed` false) even when its `expectedVersion` is stale; a stale version
+ * with a different stored value is a conflict.
+ * `conflict.current` is the stored row, the same shape as `current` in a saved
+ * result: attendance {personId, status, source, by, at, deviceAt, sheetPlayed,
+ * disagreement, version}; mvp {personId, by, at, version}. `by` is a name, `at`
+ * is epoch seconds.
+ *
  * Refusals: {error: sentence for a person, code}. A client queue decides on `code`:
  *   not-captain     403  not, or no longer, Captain or Alternate of that team   keep and retry
  *   teams-off       403  Teams is off                                           keep and retry
@@ -41,6 +52,15 @@ type Sql = Pick<SqlStorage, "exec">;
  *   bad-input       400  a value the action does not accept                     drop
  *   not-on-roster   409  the player is not on the game's team or lineup list     drop
  * A refusal is not stored: the same opId can be sent again and applies if it now may.
+ *
+ * Responses outside this contract (a plain {error}, no `code`; decide on the HTTP status):
+ *   401  not signed in (no session)                       sign in again, keep the queue
+ *   403  signed in but not in the Discord server          keep
+ *   405  a method other than GET or POST for the route    drop
+ *   503  Discord membership could not be verified         keep and retry
+ * A POST whose origin or CSRF check fails, or whose Content-Type is not
+ * application/json, is the 403 stale-page refusal above, before the body is read.
+ * A JSON body that cannot be read is 400 bad-input.
  */
 export const GAMEDAY_ACTIONS = [
   "attendance-mark",
