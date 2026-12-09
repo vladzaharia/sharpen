@@ -383,7 +383,13 @@ describe("season import", () => {
       const first = await ctx.run(NOW);
       expect(await ctx.run(NOW + 30 * MINUTE)).toEqual([]);
       expect(leagueWake(ctx.core, NOW + 30 * MINUTE)).toContain(NOW + HOUR);
-      const again = await ctx.run(NOW + HOUR);
+      // An hour without an answer is an attempt, and the next send waits out its backoff.
+      expect(await ctx.run(NOW + HOUR)).toEqual([]);
+      expect(ctx.job((first[0] as Sent).jobId)).toMatchObject({
+        state: "due",
+        attempts: 1,
+      });
+      const again = await ctx.run(NOW + HOUR + 5 * MINUTE);
       expect(again.map((one) => one.key)).toEqual(first.map((one) => one.key));
       // The answer to either request settles the job once.
       ctx.answer(again[0] as Sent, exportOf(SEASON_ROWS), NOW + HOUR);
@@ -532,6 +538,7 @@ describe("results", () => {
     await inServer(async (ctx) => {
       ctx.link();
       const sent = await ctx.run(NOW);
+      ctx.answer(sent[1] as Sent, rosterHtml, NOW);
       // Only a past game left, played four days ago with no result.
       ctx.answer(
         sent[0] as Sent,
@@ -595,7 +602,7 @@ describe("failures", () => {
       expect(await ctx.run(now + DAY)).toEqual(
         expect.not.arrayContaining([expect.objectContaining({ jobId: id })]),
       );
-      // Settled rows go 30 days after they settled; failed ones stay, and so does the link's own roster, which is never sent again.
+      // Settled and failed rows go 30 days after they settled; the link's own import and roster stay, because they are never sent again.
       const roster = ctx.jobs().find((row) => row.kind === "roster") as Job;
       ctx.sql.exec(
         "UPDATE league_jobs SET state = 'done', updated_at = ? WHERE id = ?",
@@ -607,10 +614,16 @@ describe("failures", () => {
         ctx.team,
         s(NOW),
       );
+      ctx.sql.exec(
+        "INSERT INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, updated_at) VALUES ('results:g:2:t1', ?, 'results', '{}', 1, 5, 'failed', ?)",
+        ctx.team,
+        s(NOW),
+      );
       expect(await ctx.run(NOW + 31 * DAY)).toEqual([]);
       expect(ctx.job("results:g:1:t1")).toBeUndefined();
       expect(ctx.job(roster.id)?.state).toBe("done");
       expect(ctx.job(id)?.state).toBe("failed");
+      expect(ctx.job("results:g:2:t1")).toBeUndefined();
     });
   });
 });
@@ -939,5 +952,289 @@ describe("through the Workshop and the league feed", () => {
         text: "x",
       }),
     ).toEqual({ error: "Teams are off." });
+  });
+});
+
+describe("review fixes", () => {
+  const trigger = (ctx: Ctx) =>
+    ctx.sql.exec(
+      "CREATE TRIGGER refuse_games BEFORE INSERT ON games BEGIN SELECT RAISE(ABORT, 'refused row'); END",
+    );
+
+  it("counts an apply that throws like a failed fetch and never sends the job again after five", async () => {
+    await inServer(async (ctx) => {
+      trigger(ctx);
+      ctx.link();
+      let now = NOW;
+      let [csv] = await ctx.run(now);
+      const id = (csv as Sent).jobId;
+      let sends = 1;
+      for (let i = 0; i < 5; i++) {
+        ctx.answer(csv as Sent, exportOf(SEASON_ROWS), now);
+        const row = ctx.job(id) as Job;
+        expect(row.last_error).toContain("refused row");
+        if (row.state === "failed") break;
+        now = row.due_at * 1000;
+        [csv] = (await ctx.run(now)).filter((one) => one.jobId === id);
+        sends++;
+      }
+      expect(ctx.job(id)).toMatchObject({ state: "failed", attempts: 5 });
+      expect(sends).toBe(5);
+      expect(
+        (await ctx.run(now + 3 * DAY)).filter((one) => one.jobId === id),
+      ).toEqual([]);
+    });
+  });
+
+  it("counts every hour without an answer as an attempt, then stops sending", async () => {
+    await inServer(async (ctx) => {
+      ctx.link();
+      let now = NOW;
+      let total = 0;
+      for (let i = 0; i < 40; i++) {
+        total += (await ctx.run(now)).filter((one) =>
+          one.jobId.startsWith("season-import"),
+        ).length;
+        now += HOUR;
+      }
+      expect(total).toBe(5);
+      expect(
+        ctx.jobs().find((row) => row.kind === "season-import"),
+      ).toMatchObject({ state: "failed", attempts: 5 });
+    });
+  });
+
+  it("does not send a new job for a page that already failed five times", async () => {
+    await inServer(async (ctx) => {
+      ctx.link();
+      let now = NOW;
+      let [csv] = await ctx.run(now);
+      for (let i = 0; i < 5; i++) {
+        ctx.answer(csv as Sent, "", now, 503);
+        const row = ctx.job((csv as Sent).jobId) as Job;
+        if (row.state === "failed") break;
+        now = row.due_at * 1000;
+        [csv] = (await ctx.run(now)).filter(
+          (one) => one.jobId === (csv as Sent).jobId,
+        );
+      }
+      const payload = ctx.sql
+        .exec<{ payload: string }>(
+          "SELECT payload FROM league_jobs WHERE id = ?",
+          (csv as Sent).jobId,
+        )
+        .one().payload;
+      ctx.sql.exec(
+        "INSERT INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, updated_at) VALUES ('schedule-check:next', ?, 'schedule-check', ?, ?, 5, 'due', ?)",
+        ctx.team,
+        payload,
+        s(now),
+        s(now),
+      );
+      expect(
+        (await ctx.run(now + MINUTE)).filter(
+          (one) => one.jobId === "schedule-check:next",
+        ),
+      ).toEqual([]);
+      expect(ctx.job("schedule-check:next")?.state).toBe("failed");
+      // Sync Now is the way back.
+      syncNow(ctx.core, manager, ctx.team, ctx.feed.status, ZONE, now + HOUR);
+      expect(ctx.job("schedule-check:next")?.state).toBe("due");
+      expect((await ctx.run(now + HOUR)).map((one) => one.jobId)).toContain(
+        "schedule-check:next",
+      );
+    });
+  });
+
+  it("refuses Sync Now when the global budget cannot hold it", async () => {
+    await inServer(async (ctx) => {
+      ctx.link();
+      const status = structuredClone(ctx.feed.status);
+      status.all = { sent: 997, reserve: 1, budget: 1000 };
+      expect(
+        fails(() => syncNow(ctx.core, manager, ctx.team, status, ZONE, NOW)),
+      ).toBe(SYNC_PAUSED);
+      status.all = { sent: 900, reserve: 50, budget: 1000 };
+      syncNow(ctx.core, manager, ctx.team, status, ZONE, NOW);
+    });
+  });
+
+  it("revives only this season's failed jobs and the last week's on Sync Now", async () => {
+    await inServer(async (ctx) => {
+      ctx.link();
+      const add = (id: string, season: string, updated: number) =>
+        ctx.sql.exec(
+          "INSERT INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, attempts, updated_at) VALUES (?, ?, 'schedule-check', ?, 1, 5, 'failed', 5, ?)",
+          id,
+          ctx.team,
+          JSON.stringify({ seasonRef: season }),
+          updated,
+        );
+      add("old-season", "12", s(NOW) - 10 * 86400);
+      add("recent-season", "12", s(NOW) - 86400);
+      add("old-current", SEASON, s(NOW) - 10 * 86400);
+      syncNow(ctx.core, manager, ctx.team, ctx.feed.status, ZONE, NOW);
+      expect(ctx.job("old-season")?.state).toBe("failed");
+      expect(ctx.job("recent-season")?.state).toBe("due");
+      expect(ctx.job("old-current")?.state).toBe("due");
+    });
+  });
+
+  it("lets the results CSV go on after a failed ticker step", async () => {
+    await inServer(async (ctx) => {
+      await imported(ctx);
+      const game = gameId(ctx, "880001");
+      const end = game.ends_at * 1000;
+      const t1 = (await ctx.run(end + 30 * MINUTE)).find((one) =>
+        one.jobId.startsWith("results"),
+      );
+      ctx.answer(t1 as Sent, "", end + 30 * MINUTE, 503);
+      ctx.sql.exec(
+        "UPDATE league_jobs SET state = 'failed' WHERE id = ?",
+        (t1 as Sent).jobId,
+      );
+      ctx.sql.exec("UPDATE games SET status = 'final' WHERE id = ?", game.id);
+      await ctx.run(end + 31 * MINUTE);
+      expect(ctx.job(`results:${game.id}:${game.ends_at}:csv`)).toBeDefined();
+    });
+  });
+
+  it("plans one results chain a day for a game whose time is edited again and again", async () => {
+    await inServer(async (ctx) => {
+      await imported(ctx);
+      const game = gameId(ctx, "880001");
+      const end = game.ends_at * 1000;
+      const t1 = (await ctx.run(end + 30 * MINUTE)).find((one) =>
+        one.jobId.startsWith("results"),
+      );
+      ctx.answer(t1 as Sent, ticker, end + 30 * MINUTE);
+      for (const shift of [600, 1200]) {
+        ctx.sql.exec(
+          "UPDATE games SET starts_at = starts_at + 600, ends_at = ends_at + 600 WHERE id = ?",
+          game.id,
+        );
+        await ctx.run(end + 31 * MINUTE + shift * SECOND);
+        void shift;
+      }
+      const chains = new Set(
+        ctx
+          .jobs()
+          .filter((row) => row.id.startsWith(`results:${game.id}:`))
+          .map((row) => row.id.split(":")[2]),
+      );
+      expect(chains.size).toBe(1);
+    });
+  });
+
+  it("plans a skipped import and roster again the next day", async () => {
+    await inServer(async (ctx) => {
+      ctx.link();
+      const sent = await ctx.run(NOW);
+      ctx.sql.exec(
+        "UPDATE league_jobs SET state = 'skipped', last_error = 'budget', request_key = NULL WHERE state = 'waiting'",
+      );
+      expect(await ctx.run(NOW + HOUR)).toEqual([]);
+      const next = await ctx.run(NOW + DAY);
+      expect(next.map((one) => one.jobId).sort()).toEqual(
+        sent.map((one) => one.jobId).sort(),
+      );
+    });
+  });
+
+  it("refuses an upload with too many rows", async () => {
+    await inServer(async (ctx) => {
+      ctx.link();
+      const rows = Array.from(
+        { length: 501 },
+        (_, i) =>
+          `2031-01-01,7:${String(i % 60).padStart(2, "0")} PM,North Rink,Team ${i},yes`,
+      );
+      expect(
+        fails(() =>
+          uploadFile(
+            ctx.core,
+            manager,
+            {
+              teamId: ctx.team,
+              kind: "schedule",
+              text: `date,time,rink,opponent,home\n${rows.join("\n")}\n`,
+            },
+            NOW,
+          ),
+        ),
+      ).toBe("That file has too many rows.");
+    });
+  });
+
+  it("wakes for nothing when the only link names a provider that is not known", async () => {
+    await inServer(async (ctx) => {
+      ctx.sql.exec(
+        "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES (?, 'zzz', ?, ?, ?, 'm', ?)",
+        ctx.team,
+        LEAGUE,
+        SEASON,
+        OURS,
+        s(NOW),
+      );
+      expect(leagueWake(ctx.core, NOW)).toEqual([]);
+    });
+  });
+
+  it("keeps an uploaded game as a manual game the league's own data adopts, and never cancels a league game", async () => {
+    await inServer(async (ctx) => {
+      await imported(ctx);
+      const upload = (rows: string) =>
+        uploadFile(
+          ctx.core,
+          manager,
+          {
+            teamId: ctx.team,
+            kind: "schedule",
+            text: `date,time,rink,opponent,home\n${rows}\n`,
+          },
+          NOW,
+        );
+      const typed = "2030-01-09,7:00 PM,North Rink,Night Ferns,yes";
+      // The league already has this game: nothing is added next to it.
+      const first = upload(
+        `2030-01-02,3:00 PM,North Rink,Night Ferns,yes\n${typed}`,
+      );
+      expect(first.inserted).toHaveLength(1);
+      upload(typed);
+      upload(typed);
+      const games = () =>
+        ctx.sql
+          .exec<{
+            id: string;
+            source: string;
+            status: string;
+            game_ref: string | null;
+            provider: string | null;
+          }>(
+            "SELECT id, source, status, game_ref, provider FROM games ORDER BY starts_at",
+          )
+          .toArray();
+      expect(games()).toHaveLength(4);
+      expect(games().filter((game) => game.source === "manual")).toEqual([
+        expect.objectContaining({ game_ref: null, provider: null }),
+      ]);
+      expect(games().filter((game) => game.status === "cancelled")).toEqual([]);
+      const [uploaded] = games().filter((game) => game.source === "manual");
+      // The league's export then carries the game: it adopts the typed one.
+      const [check] = await ctx.run(at("2030-01-02T14:00:00Z"));
+      ctx.answer(
+        check as Sent,
+        exportOf([
+          ...SEASON_ROWS,
+          { ref: "880003", date: "Jan 9, 2030", time: "7:00 PM" },
+        ]),
+        at("2030-01-02T14:00:00Z"),
+      );
+      expect(games()).toHaveLength(4);
+      expect(games().find((game) => game.id === uploaded?.id)).toMatchObject({
+        source: "league",
+        game_ref: "880003",
+      });
+    });
   });
 });

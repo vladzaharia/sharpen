@@ -82,6 +82,8 @@ export type Run = {
   league: string;
   now: number;
   result: ApplyResult;
+  /** An uploaded file, which never removes what the league published. */
+  upload?: boolean;
 };
 
 const same = (a: unknown, b: unknown) =>
@@ -482,7 +484,13 @@ function applyRoster(run: Run, batch: SyncBatch, season: string) {
       );
   }
   const teamRef = batch.coverage.team;
-  if (!batch.coverage.complete || !teamRef || !season || !records.length)
+  if (
+    run.upload ||
+    !batch.coverage.complete ||
+    !teamRef ||
+    !season ||
+    !records.length
+  )
     return;
   const present = new Set(records.map((record) => record.playerRef));
   const team = linkedTeam(run, season, teamRef);
@@ -890,6 +898,58 @@ function addLeagueGame(
     );
 }
 
+/** A template row has no league reference of its own; the upload invents one, which is never stored. */
+const synthetic = (ref: string) => ref.startsWith("upload:");
+
+/** An uploaded game is a manual game the league's own data adopts later (5.8); it never touches or duplicates a game that is already there. */
+function addUploadedGame(
+  run: Run,
+  teamId: string,
+  record: LeagueGameRecord,
+  side: Side,
+  season: string,
+) {
+  const values = valuesFor(run, record, side, season);
+  if (!values) return;
+  const present = run.sql
+    .exec<GameRow>(
+      "SELECT * FROM games WHERE team_id = ? AND local_date = ? AND status IN ('scheduled','postponed') AND archived_at IS NULL",
+      teamId,
+      values.local_date,
+    )
+    .toArray()
+    .some(
+      (game) =>
+        Math.abs(game.starts_at - values.starts_at) <= ADOPT_SECONDS &&
+        (game.opponent === "" ||
+          normalizeName(game.opponent) === normalizeName(values.opponent)),
+    );
+  if (present) return;
+  const id = crypto.randomUUID();
+  const minutes = gameSettings(run.sql, teamId).game_minutes ?? DEFAULT_MINUTES;
+  run.sql.exec(
+    `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, time_issue, rink, opponent,
+       opponent_team_id, home, kind, source, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual', ?, ?)`,
+    id,
+    teamId,
+    values.starts_at,
+    values.starts_at + minutes * 60,
+    LEAGUE_ZONE,
+    values.local_date,
+    values.local_time,
+    values.time_issue,
+    values.rink,
+    values.opponent,
+    values.opponent_team_id,
+    values.home,
+    values.kind,
+    run.now,
+    run.now,
+  );
+  run.result.inserted.push(id);
+}
+
 function applyGames(run: Run, batch: SyncBatch, season: string) {
   for (const record of batch.games ?? []) {
     const recordSeason = record.seasonRef || season;
@@ -926,6 +986,10 @@ function applyGames(run: Run, batch: SyncBatch, season: string) {
           teamId,
         )
         .toArray()[0];
+      if (synthetic(record.gameRef)) {
+        addUploadedGame(run, teamId, record, side, recordSeason);
+        continue;
+      }
       if (row) applyToRow(run, row, record, recordSeason, false);
       else addLeagueGame(run, teamId, record, side, recordSeason);
     }
@@ -935,6 +999,8 @@ function applyGames(run: Run, batch: SyncBatch, season: string) {
 /** Step 5: a future game absent from a complete batch counts a miss; two in a row hold it, or cancel it before the season starts (7.5). */
 function countMisses(run: Run, batch: SyncBatch, season: string) {
   if (!batch.coverage.complete || !season || !batch.games) return;
+  // A template lists what a person typed, not what the league published: it proves no game missing.
+  if (batch.games.some((game) => synthetic(game.gameRef))) return;
   const present = new Set(batch.games.map((game) => game.gameRef));
   const teamRef = batch.coverage.team;
   const teams = teamRef
@@ -1091,6 +1157,7 @@ export function applyBatch(
       league: job.leagueRef,
       now,
       result,
+      upload: job.kind === "upload",
     };
     const season = batch.coverage.season || job.seasonRef || "";
     applySeasons(run, batch, season);
@@ -1500,8 +1567,23 @@ export function planJobs(
       );
     return states.get(id) ?? "";
   };
+  // A failed ticker step also lets the chain, and the results CSV, go on.
   const settled = (id: string) =>
-    stateOf(id) === "done" || stateOf(id) === "skipped";
+    ["done", "skipped", "failed"].includes(stateOf(id));
+  const today = Temporal.Instant.fromEpochMilliseconds(now * 1000)
+    .toZonedDateTimeISO(LEAGUE_ZONE)
+    .startOfDay().epochMilliseconds;
+  // A job skipped on an earlier day (budget, robots) that may be sent again today is retried (5.5).
+  const retry = (id: string) => {
+    sql.exec(
+      "UPDATE league_jobs SET state = 'due', due_at = ?, request_key = NULL, last_error = NULL, updated_at = ? WHERE id = ? AND state = 'skipped' AND updated_at < ?",
+      now,
+      now,
+      id,
+      today / 1000,
+    );
+    states.delete(id);
+  };
   for (const link of links) {
     const base: JobPayload = {
       provider: link.provider,
@@ -1531,10 +1613,14 @@ export function planJobs(
     };
     const key = `${link.team_id}:${link.season_ref}`;
     // On confirming the link: the season at once, and its roster at full scope.
-    if (may("schedule"))
+    if (may("schedule")) {
+      retry(`season-import:${key}:${link.confirmed_at}`);
       add(`season-import:${key}:${link.confirmed_at}`, "season-import", now, 5);
-    if (may("roster"))
+    }
+    if (may("roster")) {
+      retry(`roster:${key}:${link.confirmed_at}`);
       add(`roster:${key}:${link.confirmed_at}`, "roster", now, 3);
+    }
     if (link.sync !== "auto") continue;
     const games = sql
       .exec<PlanGame>(
@@ -1589,6 +1675,18 @@ export function planJobs(
       )
         continue;
       const results = `results:${game.id}:${game.ends_at}`;
+      // An edit of a game that just ended starts a new chain only when no other chain ran in the last day.
+      if (
+        sql
+          .exec(
+            "SELECT 1 FROM league_jobs WHERE id LIKE ? AND id != ? AND state != 'due' AND updated_at >= ? LIMIT 1",
+            `results:${game.id}:%:t1`,
+            `${results}:t1`,
+            now - DAY_S,
+          )
+          .toArray().length
+      )
+        continue;
       const ticker = TICKER_STEPS.map((_, i) => `${results}:t${i + 1}`);
       if (may("ticker")) for (const id of ticker) wanted.add(id);
       if (may("schedule"))

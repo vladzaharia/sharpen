@@ -324,7 +324,7 @@ const held = (
 
 /** Closes the rows that stood in for a suspension not yet made. */
 function closePending(run: Run, key: string) {
-  for (const field of ["person", "origin", "pair"]) {
+  for (const field of ["person", "origin", "pair", "games"]) {
     const open = openRow(run.sql, KIND, subjectOf(key), field);
     if (open) closeRow(run, open);
   }
@@ -913,11 +913,19 @@ function teamsOf(sql: Sql, personId: string): string[] {
     .map((team) => team.id)
     .filter((teamId) => onTeam(sql, personId, teamId));
 }
-/** A manager, or a C/A of the origin team; with no origin, a C/A of a team the person is on. */
-function mayChange(sql: Sql, who: Who, row: SuspensionRow) {
+/** A manager, or a C/A of the origin team; with no origin, a manager, or for setting the origin alone a C/A of a team the person is on (18.6). */
+function mayChange(
+  sql: Sql,
+  who: Who,
+  row: SuspensionRow,
+  originOnly: boolean,
+) {
   if (who.access.manager) return true;
   if (row.team_id) return leads(who, row.team_id);
-  return teamsOf(sql, row.person_id).some((teamId) => leads(who, teamId));
+  return (
+    originOnly &&
+    teamsOf(sql, row.person_id).some((teamId) => leads(who, teamId))
+  );
 }
 
 const ONLY = "Only a Captain, an Alternate or a manager can change this.";
@@ -1019,7 +1027,19 @@ export function applyDisciplineAction(
       throw new InputError(
         "Only the player, a Captain, an Alternate or a manager can record this.",
       );
-  } else if (!mayChange(sql, who, row)) throw new InputError(ONLY);
+  } else if (
+    !mayChange(
+      sql,
+      who,
+      row,
+      action === "susp-edit" &&
+        payload.teamId !== undefined &&
+        ["games", "openEnded", "date", "note"].every(
+          (field) => payload[field] === undefined,
+        ),
+    )
+  )
+    throw new InputError(ONLY);
   expectVersion(row, payload);
   if (action === "susp-edit") {
     if (row.state !== "active")
@@ -1162,6 +1182,8 @@ function markGame(ctx: DisciplineContext, payload: Payload) {
   if (!game) throw new InputError("Game not found.");
   if (!who.access.manager && !leads(who, game.team_id))
     throw new InputError(ONLY);
+  if (!onTeam(sql, String(payload.personId ?? ""), game.team_id))
+    throw new InputError("Choose a player on the team.", "personId");
   const state = String(payload.state ?? "");
   if (!(MARK_STATES as readonly string[]).includes(state))
     throw new InputError(
@@ -1245,6 +1267,12 @@ type ReviewDetail = {
 /** A manager, or a C/A of the row's team, of a candidate team, or (no team) of a team the person is on. */
 function mayDecide(sql: Sql, who: Who, row: ReviewRow, detail: ReviewDetail) {
   if (who.access.manager) return true;
+  // A C/A of any candidate team may pick the origin among them.
+  if (
+    row.field === "origin" &&
+    detail.teams?.some((teamId) => leads(who, teamId))
+  )
+    return true;
   if (row.team_id) return leads(who, row.team_id);
   if (detail.teams?.some((teamId) => leads(who, teamId))) return true;
   return detail.personId

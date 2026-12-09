@@ -988,3 +988,82 @@ describe("workshop", () => {
     expect(member.status).toBe(404);
   });
 });
+
+describe("review fixes", () => {
+  it("closes a held length row once its entry is lifted", () =>
+    inServer(({ sql, blue }) => {
+      const entry = enter(sql, blue, "p1", "2026-12-01", 3);
+      apply(sql, page([record()]));
+      expect(openReviews(sql).map((row) => row.field)).toEqual(["games"]);
+      act(sql, manager, {
+        action: "susp-lift",
+        id: entry,
+        expectedVersion: 0,
+        reason: "other",
+      });
+      apply(sql, page([record()]));
+      expect(byKey(sql, "9901")?.state).toBe("active");
+      expect(openReviews(sql)).toEqual([]);
+    }));
+
+  it("lets a Captain of any candidate team pick the origin", () =>
+    inServer(({ sql, blue, red }) => {
+      linkTeam(sql, red, "13346", "2143", "managed");
+      apply(sql, page([record({ leagueKey: "9903", leagueTeamRef: "13346" })]));
+      // The row names two candidate teams; its own team is the first.
+      sql.exec(
+        "UPDATE league_review SET team_id = ?, detail = json_set(detail, '$.teams', json(?)) WHERE kind = 'suspension' AND field = 'origin'",
+        blue,
+        JSON.stringify([blue, red]),
+      );
+      const [held] = openReviews(sql);
+      expect(held).toMatchObject({ field: "origin", team_id: blue });
+      act(sql, lead(red), {
+        action: "susp-review",
+        reviewId: held?.id,
+        decision: "apply",
+        target: red,
+      });
+      expect(byKey(sql, "9903")?.team_id).toBe(red);
+    }));
+
+  it("lets a Captain only set the origin of a suspension that has none", () =>
+    inServer(({ sql, blue }) => {
+      apply(sql, page([record({ leagueTeamRef: "9275" })]));
+      const row = byKey(sql, "9901") as SuspensionRow;
+      expect(row.team_id).toBeNull();
+      for (const extra of [
+        { action: "susp-lift", reason: "other" },
+        { action: "susp-edit", games: 5 },
+        { action: "susp-edit", teamId: blue, games: 5 },
+      ])
+        expect(() =>
+          act(sql, lead(blue), { id: row.id, expectedVersion: 0, ...extra }),
+        ).toThrow("Only a Captain");
+      act(sql, manager, {
+        action: "susp-lift",
+        id: row.id,
+        expectedVersion: 0,
+        reason: "other",
+      });
+    }));
+
+  it("marks a game only for a player on the game's team", () =>
+    inServer(({ sql, blue }) => {
+      enter(sql, blue, "p2", "2026-12-01", 2);
+      const game = addGame(sql, manager, ZONE, BEFORE, {
+        teamId: blue,
+        date: "2026-12-02",
+        time: "20:00",
+      }).id;
+      sql.exec("UPDATE profiles SET roles = '[]' WHERE person_id = 'p2'");
+      expect(() =>
+        act(sql, lead(blue), {
+          action: "susp-game-mark",
+          gameId: game,
+          personId: "p2",
+          state: "served",
+        }),
+      ).toThrow("Choose a player on the team.");
+    }));
+});

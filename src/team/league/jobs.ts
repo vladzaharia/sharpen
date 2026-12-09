@@ -60,6 +60,8 @@ const PRUNE_AFTER = 30 * DAY;
 const DISPATCH_BATCH = 20;
 const SYNC_COOLDOWN = 15 * MINUTE;
 const SYNC_PER_DAY = 6;
+const UPLOAD_GAMES = 500;
+const UPLOAD_PLAYERS = 100;
 const SCOPES: Scope[] = ["off", "schedule", "full"];
 const PROVIDERS: Record<string, LeagueProvider> = { khl: khlProvider };
 const PLAN_KEY = "league-plan";
@@ -122,9 +124,18 @@ function skip(core: Core, row: JobRow, reason: string, now: number) {
   log(core, row, "skipped", { reason }, now);
 }
 
+/** Consecutive failures of one team, season and page, shared by that page's jobs from day to day (5.5), so a page that fails for good is not tried five times again by every new job. */
+const streakKey = (row: JobRow) => {
+  const payload = payloadOf(row);
+  return `league-fail:${row.team_id}:${payload.seasonRef}:${jobPage(row.kind, payload)}`;
+};
+const streakOf = (core: Core, row: JobRow) =>
+  core.storage.kv.get<number>(streakKey(row)) ?? 0;
+
 /** Attempts +1 and `due_at = now + min(6 h, 5 min × 2^attempts)`; the fifth failure in a row is final until Sync Now. */
 function fail(core: Core, row: JobRow, error: string, now: number) {
-  const attempts = row.attempts + 1;
+  const attempts = streakOf(core, row) + 1;
+  core.storage.kv.put(streakKey(row), attempts);
   const failed = attempts >= FAILED_AFTER;
   core.storage.sql.exec(
     "UPDATE league_jobs SET state = ?, attempts = ?, last_error = ?, request_key = NULL, due_at = ?, updated_at = ? WHERE id = ?",
@@ -133,7 +144,7 @@ function fail(core: Core, row: JobRow, error: string, now: number) {
     error,
     failed
       ? row.due_at
-      : now + Math.min(RETRY_CAP, RETRY_BASE * 2 ** row.attempts),
+      : now + Math.min(RETRY_CAP, RETRY_BASE * 2 ** (attempts - 1)),
     now,
     row.id,
   );
@@ -206,7 +217,6 @@ export function leagueJobResponse(
       continue;
     }
     const payload = payloadOf(row);
-    const batch = parse(row, response);
     const job = {
       kind: row.kind as JobKind,
       seasonRef: payload.seasonRef,
@@ -214,13 +224,25 @@ export function leagueJobResponse(
       provider: payload.provider,
       leagueRef: payload.leagueRef,
     };
-    if (!batch.coverage.complete) {
-      // What parsed still applies (an incomplete batch never counts a miss); the job retries.
-      applyBatch(core, job, batch, now);
-      fail(core, row, batch.warnings[0] ?? "incomplete", now);
-      continue;
+    try {
+      const batch = parse(row, response);
+      if (!batch.coverage.complete) {
+        // What parsed still applies (an incomplete batch never counts a miss); the job retries.
+        applyBatch(core, job, batch, now);
+        fail(core, row, batch.warnings[0] ?? "incomplete", now);
+        continue;
+      }
+      applyBatch(core, { ...job, id: row.id }, batch, now);
+      core.storage.kv.delete(streakKey(row));
+    } catch (error) {
+      // A response that cannot be applied counts like a failed fetch: backoff, then failed.
+      fail(
+        core,
+        row,
+        error instanceof Error ? error.message : String(error),
+        now,
+      );
     }
-    applyBatch(core, { ...job, id: row.id }, batch, now);
   }
   const state = planState(core);
   if (rows.length && state) planJobs(core, now, state);
@@ -230,9 +252,15 @@ export function leagueJobResponse(
 export function leagueWake(core: Core, nowMs = Date.now()): number[] {
   const sql = core.storage.sql;
   const state = planState(core);
+  // Only a link whose provider is known is ever planned, so only it may wake the alarm.
+  const known = Object.keys(PROVIDERS);
+  const inKnown = `provider IN (${known.map(() => "?").join(",")})`;
   const linked =
     sql
-      .exec("SELECT 1 FROM team_league_links WHERE conflict IS NULL LIMIT 1")
+      .exec(
+        `SELECT 1 FROM team_league_links WHERE conflict IS NULL AND ${inKnown} LIMIT 1`,
+        ...known,
+      )
       .toArray().length > 0;
   if (state?.scope === "off") return linked ? [leagueDay(nowMs).endsAt] : [];
   const times: number[] = [];
@@ -257,7 +285,8 @@ export function leagueWake(core: Core, nowMs = Date.now()): number[] {
       (!state.disallowed.includes("schedule") &&
         sql
           .exec(
-            "SELECT 1 FROM team_league_links l WHERE conflict IS NULL AND NOT EXISTS (SELECT 1 FROM league_jobs j WHERE j.id = 'season-import:' || l.team_id || ':' || l.season_ref || ':' || l.confirmed_at) LIMIT 1",
+            `SELECT 1 FROM team_league_links l WHERE conflict IS NULL AND ${inKnown} AND NOT EXISTS (SELECT 1 FROM league_jobs j WHERE j.id = 'season-import:' || l.team_id || ':' || l.season_ref || ':' || l.confirmed_at) LIMIT 1`,
+            ...known,
           )
           .toArray().length > 0)
     )
@@ -277,6 +306,20 @@ async function dispatch(
 ) {
   const sql = core.storage.sql;
   const request = requestFor(row, scope);
+  if (streakOf(core, row) >= FAILED_AFTER) {
+    // The page already failed five times in a row: a new job for it is not sent until Sync Now.
+    core.storage.transactionSync(() => {
+      sql.exec(
+        "UPDATE league_jobs SET state = 'failed', attempts = ?, last_error = ?, request_key = NULL, updated_at = ? WHERE id = ?",
+        FAILED_AFTER,
+        "failed earlier",
+        now,
+        row.id,
+      );
+      log(core, row, "failed", { error: "failed earlier" }, now);
+    });
+    return;
+  }
   if (!request || disallowed.includes(request.page)) {
     core.storage.transactionSync(() =>
       skip(core, row, request ? "disallowed" : "scope", now),
@@ -355,7 +398,7 @@ export async function runLeagueJobs(core: Core, nowMs = Date.now()) {
   const now = Math.floor(nowMs / 1000);
   // The import and roster of a link confirmation stay: their ids would be planned again.
   sql.exec(
-    "DELETE FROM league_jobs WHERE state IN ('done','skipped') AND updated_at < ? AND NOT (id GLOB 'season-import:*' OR (id GLOB 'roster:*' AND id NOT GLOB 'roster:*:w*'))",
+    "DELETE FROM league_jobs WHERE state IN ('done','skipped','failed') AND updated_at < ? AND NOT (id GLOB 'season-import:*' OR (id GLOB 'roster:*' AND id NOT GLOB 'roster:*:w*'))",
     now - PRUNE_AFTER,
   );
   core.storage.kv.delete(REPLAN_KEY);
@@ -381,10 +424,12 @@ export async function runLeagueJobs(core: Core, nowMs = Date.now()) {
     return;
   }
   const disallowed = new Set<FeedStatus["disallowed"][number]>();
-  for (const provider of providers)
-    for (const kind of (await league.feed(provider).status(league.guildId))
-      .disallowed)
-      disallowed.add(kind);
+  let paused = false;
+  for (const provider of providers) {
+    const status = await league.feed(provider).status(league.guildId);
+    paused ||= status.paused;
+    for (const kind of status.disallowed) disallowed.add(kind);
+  }
   const gate: PlanState = { scope, disallowed: [...disallowed], day };
   if (previous && previous.scope !== scope)
     for (const provider of providers)
@@ -401,14 +446,26 @@ export async function runLeagueJobs(core: Core, nowMs = Date.now()) {
     )
     .toArray())
     await dispatch(core, league, row, scope, gate.disallowed, now);
-  for (const row of sql
-    .exec<JobRow>(
-      "SELECT * FROM league_jobs WHERE state = 'waiting' AND updated_at <= ? ORDER BY updated_at LIMIT ?",
-      now - RE_REQUEST,
-      DISPATCH_BATCH,
-    )
-    .toArray())
-    await dispatch(core, league, row, scope, gate.disallowed, now);
+  // The feed has not answered in an hour: that is an attempt, with the backoff of a failed fetch, never a free re-send.
+  for (const row of paused
+    ? []
+    : sql
+        .exec<JobRow>(
+          "SELECT * FROM league_jobs WHERE state = 'waiting' AND updated_at <= ? ORDER BY updated_at LIMIT ?",
+          now - RE_REQUEST,
+          DISPATCH_BATCH,
+        )
+        .toArray())
+    core.storage.transactionSync(() => {
+      const current = sql
+        .exec<JobRow>(
+          "SELECT * FROM league_jobs WHERE id = ? AND state = 'waiting' AND request_key IS ?",
+          row.id,
+          row.request_key,
+        )
+        .toArray()[0];
+      if (current) fail(core, current, "no answer", now);
+    });
   const count = leagueReserve(core, now);
   const reported = `${day}:${count}`;
   if (core.storage.kv.get(RESERVE_KEY) !== reported) {
@@ -507,7 +564,10 @@ export function syncNow(
   const charged = kinds.filter(([, , page]) => page !== "ticker").length;
   const left =
     status.server.budget - status.server.sent - status.server.reserve;
-  if (status.paused || left < charged) throw new InputError(SYNC_PAUSED);
+  // Every request counts toward the global ceiling, the ticker too.
+  const globalLeft = status.all.budget - status.all.sent - status.all.reserve;
+  if (status.paused || left < charged || globalLeft < kinds.length)
+    throw new InputError(SYNC_PAUSED);
   const now = Math.floor(nowMs / 1000);
   const base: JobPayload = {
     provider: link.provider,
@@ -527,13 +587,17 @@ export function syncNow(
       who.actorId,
       now,
     );
-  // Sync Now is also the person's Retry: a failed job of the team runs again.
+  // Sync Now is also the person's Retry: a failed job of this season, or from the last week, runs again.
   core.storage.sql.exec(
-    "UPDATE league_jobs SET state = 'due', attempts = 0, due_at = ?, updated_at = ? WHERE team_id = ? AND state = 'failed'",
+    "UPDATE league_jobs SET state = 'due', attempts = 0, due_at = ?, updated_at = ? WHERE team_id = ? AND state = 'failed' AND (json_extract(payload, '$.seasonRef') = ? OR updated_at >= ?)",
     now,
     now,
     teamId,
+    link.season_ref,
+    now - 7 * DAY,
   );
+  for (const key of core.storage.kv.list({ prefix: `league-fail:${teamId}:` }))
+    core.storage.kv.delete(key[0]);
   core.storage.kv.put(syncKey(teamId), {
     day,
     count: today.count + 1,
@@ -594,6 +658,11 @@ export function uploadFile(
     kind === "schedule"
       ? Array.isArray(batch.games)
       : Array.isArray(batch.roster);
+  if (
+    (batch.games?.length ?? 0) > UPLOAD_GAMES ||
+    (batch.roster?.length ?? 0) > UPLOAD_PLAYERS
+  )
+    throw new InputError("That file has too many rows.", "file");
   if (!fits || batch.sheet)
     throw new InputError(
       kind === "schedule"
