@@ -8,7 +8,6 @@ import { Avatar, Badge, Empty, HollowValue, when } from "./ui";
 export function useEventRoster(guild: string, eventId: string, enabled = true) {
   return useQuery({
     enabled,
-    refetchInterval: 15_000,
     queryKey: [...workspaceKey(guild), "event-roster", eventId],
     queryFn: ({ signal }) =>
       get<EventRoster>("/api/event-roster", {
@@ -19,7 +18,7 @@ export function useEventRoster(guild: string, eventId: string, enabled = true) {
   });
 }
 
-function serviceOrder(reservation: EventRoster["reservations"][number]) {
+export function serviceOrder(reservation: EventRoster["reservations"][number]) {
   if (reservation.completed_at) return 2;
   return reservation.hollow_change ? 1 : 0;
 }
@@ -94,7 +93,12 @@ export function ReservationRows({
       ))}
       {event.walkups.map((w) => (
         <li key={`walkup:${w.user_id}`}>
-          <div className="record">
+          <button
+            type="button"
+            className="record record--link"
+            aria-haspopup="dialog"
+            onClick={() => onSelect(w.user_id)}
+          >
             <Avatar
               name={w.name}
               size={40}
@@ -109,7 +113,8 @@ export function ReservationRows({
               <HollowValue id={w.hollow_id} catalog={HOLLOW_CATALOG} />
             </span>
             <Badge tone="success">Walk-up</Badge>
-          </div>
+            <ChevronRight size={17} aria-hidden />
+          </button>
         </li>
       ))}
     </ul>

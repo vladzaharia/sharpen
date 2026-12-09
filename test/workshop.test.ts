@@ -13,6 +13,7 @@ import {
   channelId,
   creation,
   due,
+  failure,
   guildId,
   interaction,
   namespace,
@@ -163,12 +164,16 @@ describe("reservations and ring usage", () => {
       sessionId: create.id,
       slot: 0,
     });
-    await workshop().mutate(admin, guildId, {
-      requestId: crypto.randomUUID(),
-      action: "complete",
-      sessionId: create.id,
-      slot: 0,
-    });
+    expect(
+      await failure((i) =>
+        i.mutate(admin, guildId, {
+          requestId: crypto.randomUUID(),
+          action: "complete",
+          sessionId: create.id,
+          slot: 0,
+        }),
+      ),
+    ).toContain("already recorded");
     const snapshot = await workshop().dashboard(admin);
     expect(snapshot.stats.completed).toBe(1);
     expect(snapshot.hollows.find((h) => h.id === "radius-1_2")?.uses).toBe(1);

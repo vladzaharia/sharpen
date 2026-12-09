@@ -222,6 +222,8 @@ async function route(
           { error: "Sign in with Discord." },
           { status: 401 },
         );
+      if (url.searchParams.get("refresh") === "1")
+        await forgetServers(session, env);
       const servers = await managedServers(session, env);
       if (!servers) return tooManyRequests();
       return Response.json({

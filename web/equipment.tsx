@@ -342,15 +342,22 @@ function RequestList({ data }: { data: Dashboard }) {
   const write = useWrite(guild, data.csrf);
   const resolve = useWrite(guild, data.csrf);
   const [panel, setPanel] = useState(false);
-  const settle = (request: (typeof data.requests)[number]) => () => {
-    void resolve
-      .mutateAsync({
-        action: "request-resolve",
-        userId: request.user_id,
-        hollow: request.hollow_id,
-      })
-      .catch(() => {});
-  };
+  const settle =
+    (request: (typeof data.requests)[number], outcome: string) => () => {
+      void resolve
+        .mutateAsync({
+          action: "request-resolve",
+          outcome,
+          userId: request.user_id,
+          hollow: request.hollow_id,
+        })
+        .catch(() => {});
+    };
+  const settling = (request: (typeof data.requests)[number]) =>
+    resolve.isPending &&
+    (resolve.variables as { userId?: string; hollow?: string })?.userId ===
+      request.user_id &&
+    (resolve.variables as { hollow?: string })?.hollow === request.hollow_id;
   return (
     <>
       <PageHeading title="Hollow requests">
@@ -419,13 +426,16 @@ function RequestList({ data }: { data: Dashboard }) {
                 <Badge key="status">Requested</Badge>
               ),
               <div key="actions" className="actions">
-                <Button disabled={resolve.isPending} onClick={settle(request)}>
+                <Button
+                  disabled={settling(request)}
+                  onClick={settle(request, "resolved")}
+                >
                   Resolve
                 </Button>
                 <Button
                   variant="quiet"
-                  disabled={resolve.isPending}
-                  onClick={settle(request)}
+                  disabled={settling(request)}
+                  onClick={settle(request, "dismissed")}
                 >
                   Dismiss
                 </Button>

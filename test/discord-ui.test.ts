@@ -23,6 +23,7 @@ import {
   admin,
   creation,
   due,
+  failure,
   guildId,
   interaction,
   nextId,
@@ -410,10 +411,14 @@ describe("player flows in Discord", () => {
       cyclesPerBlade: 4,
     };
     await workshop().mutate(admin, guildId, finish);
-    await workshop().mutate(admin, guildId, {
-      ...finish,
-      requestId: crypto.randomUUID(),
-    });
+    expect(
+      await failure((i) =>
+        i.mutate(admin, guildId, {
+          ...finish,
+          requestId: crypto.randomUUID(),
+        }),
+      ),
+    ).toContain("already recorded");
     expect(await notices()).toHaveLength(1);
     outbound.mockImplementation(async (url) =>
       Response.json({

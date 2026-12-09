@@ -131,3 +131,13 @@ export async function due() {
     state.storage.sql.exec("UPDATE replies SET next_attempt = 0");
   });
 }
+// Runs inside the object so the rejection stays local to the test.
+export const failure = (run: (instance: Workshop) => Promise<unknown>) =>
+  runInDurableObject(workshop(), async (instance) => {
+    try {
+      await run(instance);
+      return "";
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+  });

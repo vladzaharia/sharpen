@@ -195,10 +195,31 @@ export function Workspace() {
     enabled: embedded,
     staleTime: Infinity,
   });
+  const queryClient = useQueryClient();
+  const install = /^\d{17,20}$/.test(search.guild ?? "")
+    ? search.guild
+    : undefined;
   const operators = useQuery({
     ...serversQuery(),
     enabled: !embedded && !self,
   });
+  const awaitingInstall =
+    !embedded && !self && operators.isSuccess && !operators.data.servers.length;
+  // Back from Discord's install page: look again, then open the new server.
+  useEffect(() => {
+    if (!awaitingInstall) return;
+    const key = serversQuery().queryKey;
+    const refresh = () =>
+      void get<{ servers: Server[]; installUrl?: string }>("/api/servers", {
+        values: { refresh: "1" },
+      })
+        .then((data) => {
+          if (data.servers.length) queryClient.setQueryData(key, data);
+        })
+        .catch(() => {});
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [awaitingInstall, queryClient]);
   const code = directScan ? pathname.split("/")[2] : undefined;
   const label = useQuery({
     queryKey: ["label-owner", code],
@@ -292,7 +313,7 @@ export function Workspace() {
         {operators.data?.installUrl && (
           <ExternalLink
             className="button button--primary"
-            href={operators.data.installUrl}
+            href={`${operators.data.installUrl}${install ? `&guild_id=${install}&disable_guild_select=true` : ""}`}
           >
             Add Sharpen
           </ExternalLink>
