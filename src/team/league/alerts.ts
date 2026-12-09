@@ -75,7 +75,7 @@ export function raiseSyncFailed(
   // The first failed page of a team: an alert left from an earlier failure is over.
   const failed = core.storage.sql
     .exec<{ n: number }>(
-      "SELECT COUNT(*) AS n FROM league_jobs WHERE team_id = ? AND state = 'failed'",
+      "SELECT COUNT(*) AS n FROM league_jobs WHERE team_id = ? AND state = 'failed' AND kind NOT IN ('logo', 'preview')",
       teamId,
     )
     .one().n;
@@ -99,7 +99,9 @@ export function syncStoppedAlerts(
   if (status.hold?.reason === "refused") now_.push("refused");
   if (status.paused) now_.push("budget");
   if (status.disallowed.length) now_.push("pages");
-  const open = new Set(core.storage.kv.get<string[]>(OPEN_KEY) ?? []);
+  // Each provider keeps its own set, so one provider's call never clears another's.
+  const openKey = `${OPEN_KEY}:${provider}`;
+  const open = new Set(core.storage.kv.get<string[]>(openKey) ?? []);
   const next = new Set<string>();
   for (const reason of now_) {
     const key = `${provider}:${reason}`;
@@ -108,7 +110,7 @@ export function syncStoppedAlerts(
       create(core, `league:stopped:${key}:${now}`, `stopped:${key}`, now);
   }
   if (next.size !== open.size || [...next].some((key) => !open.has(key)))
-    core.storage.kv.put(OPEN_KEY, [...next]);
+    core.storage.kv.put(openKey, [...next]);
 }
 
 type TeamRow = {
@@ -124,6 +126,36 @@ const dashboard = (): MessageRows[number]["components"][number] => ({
   url: webUrl("/league"),
 });
 
+/** A team's sync is still failed until a response has been applied after the last failure: Sync Now makes the jobs due again, which is not yet a recovery. */
+function stillFailed(core: Core, teamId: string): boolean {
+  const sql = core.storage.sql;
+  if (
+    sql
+      .exec(
+        "SELECT 1 FROM league_jobs WHERE team_id = ? AND state = 'failed' AND kind NOT IN ('logo', 'preview') LIMIT 1",
+        teamId,
+      )
+      .toArray().length
+  )
+    return true;
+  const failed = sql
+    .exec<{ at: number | null }>(
+      "SELECT MAX(at) AS at FROM league_sync_log WHERE team_id = ? AND outcome = 'failed' AND kind NOT IN ('logo', 'preview')",
+      teamId,
+    )
+    .one().at;
+  if (failed === null) return false;
+  return (
+    sql
+      .exec(
+        "SELECT 1 FROM league_sync_log WHERE team_id = ? AND outcome = 'applied' AND kind NOT IN ('logo', 'preview') AND at >= ? LIMIT 1",
+        teamId,
+        failed,
+      )
+      .toArray().length === 0
+  );
+}
+
 function failedMessage(core: Core, teamId: string): Message | null {
   const sql = core.storage.sql;
   const team = sql
@@ -135,17 +167,11 @@ function failedMessage(core: Core, teamId: string): Message | null {
   if (!team) return null;
   const failed = sql
     .exec<{ at: number }>(
-      "SELECT MAX(at) AS at FROM league_sync_log WHERE team_id = ? AND outcome = 'failed'",
+      "SELECT MAX(at) AS at FROM league_sync_log WHERE team_id = ? AND outcome = 'failed' AND kind NOT IN ('logo', 'preview')",
       teamId,
     )
     .one().at;
-  const still =
-    sql
-      .exec(
-        "SELECT 1 FROM league_jobs WHERE team_id = ? AND state = 'failed'",
-        teamId,
-      )
-      .toArray().length > 0;
+  const still = stillFailed(core, teamId);
   const title = `${textEmoji(still ? "sync_failed" : "sync")} ${teamLogo(team)} ${team.name}`;
   if (!still)
     return richMessage(
@@ -205,14 +231,7 @@ export const leagueAlert: PostKind = {
   phase(core, post) {
     const subject = subjectOf(core, post);
     if (!subject.startsWith("failed:")) return "stopped";
-    return core.storage.sql
-      .exec(
-        "SELECT 1 FROM league_jobs WHERE team_id = ? AND state = 'failed'",
-        subject.slice(7),
-      )
-      .toArray().length
-      ? "failed"
-      : "recovered";
+    return stillFailed(core, subject.slice(7)) ? "failed" : "recovered";
   },
   edges: () => [],
   mentions: () => ({ parse: [] }),

@@ -162,3 +162,41 @@ export function gameDayMessage(
   };
   return richMessage(title(game), lines, [row, ...cardLink(cardUrl)]);
 }
+
+/** A Captain or Alternate marked the player's answer (design 8.7): who did it and what, then the two other answers. */
+export function answeredForMessage(
+  game: DmGame,
+  guildId: string,
+  status: Answer,
+  by: { name: string; rank: "captain" | "alternate" },
+): Message {
+  const [emoji] = STATES[status];
+  const word = { in: "In", maybe: "Maybe", out: "Out" }[status];
+  const button = (action: Answer | "note", label: string) =>
+    ({
+      type: 2,
+      style: 2,
+      label,
+      custom_id: dmId(guildId, game.id, action),
+    }) as const;
+  return richMessage(
+    title(game),
+    [
+      `${textEmoji(emoji)} ${escapeMarkdown(by.name)} ${textEmoji(by.rank === "captain" ? "rank_c" : "rank_a")} marked you ${word}`,
+      `${textEmoji("game")} <t:${game.starts_at}:f>`,
+    ],
+    [
+      {
+        type: 1,
+        components: [
+          ...(["in", "maybe", "out"] as const)
+            .filter((action) => action !== status)
+            .map((action) =>
+              button(action, { in: "In", maybe: "Maybe", out: "Out" }[action]),
+            ),
+          button("note", "Note"),
+        ],
+      },
+    ],
+  );
+}

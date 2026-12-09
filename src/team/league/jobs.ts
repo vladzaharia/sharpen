@@ -16,8 +16,10 @@ import type {
 import {
   type ApplyResult,
   applyBatch,
+  FAILED_AFTER,
   type JobPayload,
   jobPage,
+  jobStreakKey,
   type PlanGate,
   planJobs,
 } from "./sync";
@@ -52,7 +54,6 @@ type PlanState = PlanGate & { day: string };
 const MINUTE = 60;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
-const FAILED_AFTER = 5;
 const RETRY_BASE = 5 * MINUTE;
 const RETRY_CAP = 6 * HOUR;
 /** A request the feed has not answered in this long is asked for again; the feed keeps one per page, so this never adds a fetch. */
@@ -132,6 +133,9 @@ function skip(core: Core, row: JobRow, reason: string, now: number) {
 
 /** Consecutive failures of one team, season and page, shared by that page's jobs from day to day (5.5), so a page that fails for good is not tried five times again by every new job. */
 const streakKey = (row: JobRow) => {
+  // A logo or preview is one file or game: its failures are its own, never the team's.
+  if (row.kind === "logo" || row.kind === "preview")
+    return jobStreakKey(row.id);
   const payload = payloadOf(row);
   return `league-fail:${row.team_id}:${payload.seasonRef}:${jobPage(row.kind, payload)}`;
 };
@@ -155,7 +159,9 @@ function fail(core: Core, row: JobRow, error: string, now: number) {
     row.id,
   );
   log(core, row, failed ? "failed" : "retry", { error, attempts }, now);
-  if (failed) raiseSyncFailed(core, row.team_id, now);
+  // A picture that cannot be fetched shows on the League tile; it never pages the team.
+  if (failed && row.kind !== "logo" && row.kind !== "preview")
+    raiseSyncFailed(core, row.team_id, now);
 }
 
 /** The one request a job sends: the provider's plan for it, narrowed to the job's page. */

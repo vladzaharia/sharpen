@@ -1,5 +1,14 @@
 import { runInDurableObject } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { customId } from "../src/team/manage-discord";
 import { teamModule } from "../src/team/module";
 import { gameSettings } from "../src/team/settings";
 import { channelId, guildId, interaction, userId, workshop } from "./helpers";
@@ -239,6 +248,11 @@ describe("answer for", () => {
 });
 
 describe("Nudge Now", () => {
+  // Ten in the morning in Los Angeles: outside quiet hours.
+  beforeEach(() => {
+    vi.setSystemTime(new Date("2030-01-01T18:00:00Z"));
+  });
+
   it("records once per player in 12 hours and says so", async () => {
     await seed();
     const id = await game();
@@ -383,5 +397,92 @@ describe("Team settings", () => {
     await send(settingsForm(id, { max_lines: "2" }));
     expect(text(await send(save))).toBe(one);
     expect((await settings()).max_lines).toBe(2);
+  });
+});
+
+describe("Nudge Now in quiet hours", () => {
+  const at = (iso: string) => vi.setSystemTime(new Date(iso));
+  it("holds the nudges until morning and says how many", async () => {
+    await seed();
+    at("2030-01-02T07:30:00Z"); // 23:30 in Los Angeles
+    const id = await game(Date.parse("2030-01-02T20:00:00Z") / 1000);
+    const sent = text(await send(click(`tm:game:${id}:nudge-send`)));
+    expect(sent).toContain("2 nudges held until <t:1893600000:t>");
+    expect(sent).not.toContain("Nudged 2 players");
+    expect(await nudges()).toHaveLength(2);
+  });
+
+  it("sends nothing when the game is too close to wait, and says so", async () => {
+    await seed();
+    at("2030-01-02T07:30:00Z");
+    const id = await game(Date.parse("2030-01-02T15:00:00Z") / 1000);
+    const sent = text(await send(click(`tm:game:${id}:nudge-send`)));
+    expect(sent).toContain("Not sent. Quiet hours, and the game is too close");
+    expect(await nudges()).toEqual([]);
+  });
+});
+
+describe("Nudge picks and Answered for you", () => {
+  beforeEach(() => {
+    vi.setSystemTime(new Date("2030-01-01T18:00:00Z"));
+  });
+  const pick = (id: string) =>
+    runInDurableObject(workshop(), async (_, state) =>
+      state.storage.kv.get<string[]>(`tm-pick:${id}:${userId}`),
+    );
+  const notices = (user: string) =>
+    inServer((sql) =>
+      sql
+        .exec<{ id: string }>("SELECT id FROM notices WHERE user_id = ?", user)
+        .toArray()
+        .map((r) => r.id),
+    );
+
+  it("keeps only picks the Captain could have chosen", async () => {
+    await seed();
+    const id = await game();
+    await send(
+      click(`tm:game:${id}:nudge`, captain, { values: ["pl", "nodisc", "x"] }),
+    );
+    expect(await pick(id)).toEqual(["pl"]);
+  });
+
+  it("DMs the player an Answered for you, unless they chose fewer DMs", async () => {
+    await seed();
+    const id = await game();
+    await send(click(`tm:game:${id}:in:pl`));
+    expect(await notices(playerId)).toHaveLength(1);
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE profiles SET reminders = 'essentials' WHERE person_id = 'pl'",
+      ),
+    );
+    await send(click(`tm:game:${id}:out:pl`));
+    expect(await notices(playerId)).toHaveLength(1);
+  });
+});
+
+describe("Sync Now on the Game tab", () => {
+  it("is offered only for a team linked to the league", async () => {
+    await seed();
+    const id = await game();
+    expect(text(await send(click(`tm:game:${id}:game`)))).not.toContain(
+      `tm:game:${id}:sync`,
+    );
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES ('t1', 'khl', '1', '2', '3', 'm', 0)",
+      ),
+    );
+    expect(text(await send(click(`tm:game:${id}:game`)))).toContain(
+      `tm:game:${id}:sync`,
+    );
+  });
+});
+
+describe("custom ids", () => {
+  it("throws on an id over 100 characters instead of cutting it", () => {
+    expect(customId("a".repeat(100))).toHaveLength(100);
+    expect(() => customId("a".repeat(101))).toThrow("too long");
   });
 });

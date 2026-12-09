@@ -1,10 +1,11 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { moduleWake } from "../src/core/delivery";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core } from "../src/core/module";
 import { type CardGame, cardMessage, GAME_SQL } from "../src/team/card";
-import type { FeedStatus } from "../src/team/league/feed";
+import { type FeedStatus, leagueDay } from "../src/team/league/feed";
 import {
   type LeaguePort,
   leagueJobResponse,
@@ -536,7 +537,7 @@ describe("the logo job", () => {
         ctx.sql
           .exec("SELECT state, attempts FROM league_jobs WHERE id = ?", OWN_JOB)
           .one(),
-      ).toEqual({ state: "due", attempts: 0 });
+      ).toEqual({ state: "due", attempts: 4 }); // one attempt, then it fails again
       expect(leagueLogoState(ctx.core, "t1")).toBe("pending");
     });
   });
@@ -553,7 +554,81 @@ describe("the logo job", () => {
       expect(() => retryLogo(ctx.core, "t1", s(NOW) + 60)).toThrow(
         "Try again in a few minutes.",
       );
-      retryLogo(ctx.core, "t1", s(NOW) + 16 * 60);
+      // Past the cooldown, but the day's one attempt is used.
+      expect(() => retryLogo(ctx.core, "t1", s(NOW) + 16 * 60)).toThrow(
+        "Try again tomorrow.",
+      );
+      retryLogo(ctx.core, "t1", s(NOW) + 2 * 86400);
+    });
+  });
+
+  it("never raises the team's failed-sync alert for a logo, and counts its failures per file", async () => {
+    await inServer(async (ctx) => {
+      ctx.core.storage.kv.put("settings", {
+        timeZone: "America/Los_Angeles",
+        team: { state: "on", alertsChannelId: "alerts" },
+      });
+      let at = NOW;
+      let [request] = await fetched(ctx);
+      const id = (request as Sent).jobId;
+      for (let attempt = 1; attempt <= 5; attempt++) {
+        ctx.answer(request as Sent, "", at, 503);
+        if (attempt === 5) break;
+        const due = ctx.sql
+          .exec<{ due_at: number }>(
+            "SELECT due_at FROM league_jobs WHERE id = ?",
+            id,
+          )
+          .one().due_at;
+        at = due * 1000;
+        request = (await ctx.run(at)).find((one) => one.jobId === id);
+      }
+      expect(
+        ctx.sql
+          .exec<{ state: string }>(
+            "SELECT state FROM league_jobs WHERE id = ?",
+            id,
+          )
+          .one().state,
+      ).toBe("failed");
+      expect(
+        ctx.sql
+          .exec("SELECT * FROM posts WHERE kind = 'league-alert'")
+          .toArray(),
+      ).toEqual([]);
+      expect(ctx.core.storage.kv.get(`league-fail:job:${id}`)).toBeDefined();
+    });
+  });
+
+  it("asks for a permanently failing file at most once a day after its first five tries, Retry included", async () => {
+    await inServer(async (ctx) => {
+      addGame(ctx.sql, tomorrow, THEIRS);
+      const perDay = new Map<string, number>();
+      let total = 0;
+      const STEP = 15 * MINUTE;
+      for (let ms = NOW; ms < NOW + 7 * 24 * HOUR; ms += STEP) {
+        try {
+          retryLogo(ctx.core, "t1", s(ms));
+        } catch {
+          // Too soon, or the day's attempt is used.
+        }
+        for (const request of await ctx.run(ms)) {
+          if (request.page !== "logo") continue;
+          ctx.answer(request, "", ms, 503);
+          if (request.key !== "khl:logo:owls.png") continue;
+          total++;
+          const { day } = leagueDay(ms);
+          perDay.set(day, (perDay.get(day) ?? 0) + 1);
+        }
+      }
+      const days = [...perDay.entries()].sort(([a], [b]) => (a < b ? -1 : 1));
+      // The first day holds the five tries and the one Retry; every later day holds one.
+      expect(days[0]?.[1]).toBeLessThanOrEqual(6);
+      for (const [, count] of days.slice(1))
+        expect(count).toBeLessThanOrEqual(1);
+      // The week spans eight league days: six on the first, one on each of the others.
+      expect(total).toBeLessThanOrEqual(13);
+      expect(total).toBeGreaterThan(5);
     });
   });
 
@@ -779,6 +854,27 @@ describe("the own team's logo as an emoji", () => {
       expect(teamEmoji(sql).logo_emoji_id).toBeNull();
       // Tried again an hour later, not at once.
       expect(leagueLogoWake(core, NOW + MINUTE)).toEqual([NOW + HOUR]);
+    });
+  });
+
+  it("wakes the alarm through moduleWake, which passes the storage and nothing else", async () => {
+    await inServer(async ({ core, sql }) => {
+      vi.setSystemTime(new Date(NOW));
+      discord([]);
+      sql.exec(
+        "UPDATE teams SET league_image = ? WHERE id = 't1'",
+        await leagueImage(png(100, 100, 12)),
+      );
+      // A team with no refresh yet is due now.
+      expect(moduleWake(core.storage, teamModule)).toContain(NOW);
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      sql.exec(
+        "UPDATE teams SET league_image = ? WHERE id = 't1'",
+        await leagueImage(png(100, 100, pad(300_000))),
+      );
+      await syncLeagueLogos(core, NOW);
+      // A refused image is tried again in an hour.
+      expect(moduleWake(core.storage, teamModule)).toContain(NOW + HOUR);
     });
   });
 

@@ -6,6 +6,7 @@ import {
 } from "../../core/team-logos";
 import { InputError } from "../../model";
 import { effectiveScope } from "./jobs";
+import { reviveLogo } from "./sync";
 
 /** What the League tile of a team shows (design 11.4). "ready" has an image and no badge. */
 export type LeagueLogoState =
@@ -93,7 +94,7 @@ export function leagueLogoStates(core: Core): Record<string, LeagueLogoState> {
   return out;
 }
 
-/** Retry after a failed fetch: the logo job is due again. At most once in 15 minutes for a team. */
+/** Retry after a failed fetch: each failed logo job gets one more attempt. At most once in 15 minutes for a team, and once a day for a file, the planner's daily attempt included. */
 export function retryLogo(core: Core, teamId: string, now: number): void {
   if (leagueLogoState(core, teamId) !== "failed")
     throw new InputError("Nothing to retry.");
@@ -101,22 +102,16 @@ export function retryLogo(core: Core, teamId: string, now: number): void {
   if (now - last < RETRY_COOLDOWN)
     throw new InputError("Try again in a few minutes.");
   core.storage.transactionSync(() => {
-    core.storage.kv.put(retryKey(teamId), now);
+    let revived = 0;
     for (const row of core.storage.sql
-      .exec<{ id: string; payload: string }>(
-        "SELECT id, payload FROM league_jobs WHERE team_id = ? AND kind = 'logo' AND state = 'failed'",
+      .exec<{ id: string }>(
+        "SELECT id FROM league_jobs WHERE team_id = ? AND kind = 'logo' AND state = 'failed'",
         teamId,
       )
-      .toArray()) {
-      const payload = JSON.parse(row.payload) as { seasonRef?: string };
-      core.storage.kv.delete(`league-fail:${teamId}:${payload.seasonRef}:logo`);
-      core.storage.sql.exec(
-        "UPDATE league_jobs SET state = 'due', attempts = 0, due_at = ?, last_error = NULL, request_key = NULL, updated_at = ? WHERE id = ?",
-        now,
-        now,
-        row.id,
-      );
-    }
+      .toArray())
+      if (reviveLogo(core, row.id, now)) revived++;
+    if (!revived) throw new InputError("Try again tomorrow.");
+    core.storage.kv.put(retryKey(teamId), now);
   });
 }
 
@@ -137,8 +132,10 @@ function pending(core: Core, nowMs: number): Pending[] {
 }
 
 /** When the alarm must run for a pending logo emoji. */
-export function leagueLogoWake(core: Core, nowMs = Date.now()): number[] {
-  if (!core.env || !core.league) return [];
+export function leagueLogoWake(
+  core: Pick<Core, "storage">,
+  nowMs = Date.now(),
+): number[] {
   const times: number[] = [];
   for (const team of core.storage.sql
     .exec<{ id: string; league_image: string }>(

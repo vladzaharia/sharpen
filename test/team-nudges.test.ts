@@ -3,7 +3,7 @@ import {
   runDurableObjectAlarm,
   runInDurableObject,
 } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { enqueueNotice } from "../src/core/delivery";
 import type { Core } from "../src/core/module";
 import { teamModule } from "../src/team/module";
@@ -15,9 +15,12 @@ import {
   nudgeDueAt,
   nudgeNoticeId,
   planNotices,
+  prunePicks,
+  queueAnsweredFor,
   queueNudge,
 } from "../src/team/nudges";
 import { quietTimes } from "../src/team/posts";
+import type { Workshop } from "../src/workshop";
 import { guildId, interaction, nextId, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
@@ -145,7 +148,7 @@ describe("nudge and game-day planning", () => {
       [
         nudgeId(g, GAME, pa),
         nudgeId(g, GAME, pb),
-        gameDayNoticeId(g, pc.discord),
+        gameDayNoticeId(g, GAME, pc.discord),
       ].sort(),
     );
     // A second pass, even after the notices are gone, queues nothing for the same start time.
@@ -183,10 +186,12 @@ describe("nudge and game-day planning", () => {
       [
         nudgeId(g, GAME, pa),
         nudgeId(g, GAME, pb),
-        gameDayNoticeId(g, pc.discord),
+        gameDayNoticeId(g, GAME, pc.discord),
       ].sort(),
     );
-    expect(await got("gameday")).toEqual([gameDayNoticeId(g, pc.discord)]);
+    expect(await got("gameday")).toEqual([
+      gameDayNoticeId(g, GAME, pc.discord),
+    ]);
     expect(await got("essentials")).toEqual([]);
   });
 
@@ -276,6 +281,157 @@ describe("quiet hours", () => {
   });
 });
 
+describe("quiet hours and a manual nudge", () => {
+  const nextAttempt = () =>
+    inServer((_, sql) =>
+      sql
+        .exec<{ next_attempt: number }>("SELECT next_attempt FROM notices")
+        .toArray()
+        .map((r) => r.next_attempt),
+    );
+
+  it("holds a manual nudge until quiet hours end, and says when", async () => {
+    await seed();
+    const g = await game(utc("2030-01-04T20:00:00Z")); // noon in Los Angeles
+    await answerAll(g);
+    const now = utc("2030-01-04T07:30:00Z"); // 23:30 in Los Angeles
+    const result = await inServer((core) =>
+      queueNudge(core, g, "cap", undefined, now),
+    );
+    expect(result).toEqual({
+      queued: 2,
+      at: utc("2030-01-04T16:00:00Z"), // 08:00
+      quiet: false,
+    });
+    expect(await nextAttempt()).toEqual([result.at * 1000, result.at * 1000]);
+  });
+
+  it("sends nothing when quiet hours leave no time before the game, and says so", async () => {
+    await seed();
+    const g = await game(utc("2030-01-04T15:00:00Z")); // 07:00, before quiet hours end
+    await answerAll(g);
+    const now = utc("2030-01-04T07:30:00Z");
+    const result = await inServer((core) =>
+      queueNudge(core, g, "cap", undefined, now),
+    );
+    expect(result).toEqual({ queued: 0, at: now, quiet: true });
+    expect(await notices()).toEqual([]);
+    // Nobody is marked as nudged, so a later try is not blocked.
+    expect(
+      await inServer((_, sql) => sql.exec("SELECT * FROM nudges").toArray()),
+    ).toEqual([]);
+  });
+
+  it("skips an automatic nudge and game-day DM that quiet hours leave no time for", async () => {
+    await seed();
+    const g = await game(utc("2030-01-04T15:00:00Z"));
+    await answerAll(g);
+    const now = utc("2030-01-04T12:00:00Z"); // 04:00, quiet
+    const due = await inServer((core, sql) => {
+      const time = quietTimes(core);
+      const row = sql
+        .exec<{
+          team_id: string;
+          starts_at: number;
+          time_zone: string;
+          local_date: string;
+        }>(
+          "SELECT team_id, starts_at, time_zone, local_date FROM games WHERE id = ?",
+          g,
+        )
+        .one();
+      return (
+        time && [
+          nudgeDueAt(sql, row, time, now),
+          gameDayDueAt(sql, row, time, now),
+        ]
+      );
+    });
+    expect(due).toEqual([undefined, undefined]);
+    expect(await plan(now)).toBe(0);
+    expect(await notices()).toEqual([]);
+  });
+});
+
+describe("a moved game", () => {
+  it("drops a queued game-day DM for the old start time and queues one for the new", async () => {
+    await seed();
+    const g = await game(GAME);
+    await answerAll(g);
+    await plan(AFTER);
+    const old = gameDayNoticeId(g, GAME, pc.discord);
+    expect(await notices()).toContain(old);
+    const moved = GAME + 3600;
+    await inServer((_, sql) =>
+      sql.exec(
+        "UPDATE games SET starts_at = ?, moved_at = ? WHERE id = ?",
+        moved,
+        AFTER + 1,
+        g,
+      ),
+    );
+    expect(await inServer((core) => noticeReady(core, old, AFTER * 1000))).toBe(
+      "drop",
+    );
+    await plan(GAME + 1800);
+    expect(await notices()).toContain(gameDayNoticeId(g, moved, pc.discord));
+  });
+});
+
+describe("Nudge picks", () => {
+  it("prunes the picks of games that are gone or started", async () => {
+    await seed();
+    const live = await game(GAME);
+    const started = await game(AFTER - 3600);
+    await inServer((core) => {
+      for (const id of [live, started, "gone"])
+        core.storage.kv.put(`tm-pick:${id}:u1`, ["pa"]);
+      prunePicks(core, AFTER);
+    });
+    const left = await inServer((core) =>
+      [...core.storage.kv.list({ prefix: "tm-pick:" })].map(([key]) => key),
+    );
+    expect(left).toEqual([`tm-pick:${live}:u1`]);
+  });
+});
+
+describe("Answered for you", () => {
+  const by = { name: "Cap", rank: "captain" as const };
+  const send = (g: string, p: { id: string }) =>
+    inServer((core) => queueAnsweredFor(core, g, p.id, "in", by, AFTER));
+
+  it("goes to a player on level All or Game day, never to a blocked one or one on Essentials", async () => {
+    await seed();
+    const g = await game(GAME);
+    expect(await send(g, pa)).toBe(true);
+    expect(await notices()).toEqual([
+      `game:${g}:answered:${AFTER}:${pa.discord}`,
+    ]);
+    await level(pb.id, "gameday");
+    expect(await send(g, pb)).toBe(true);
+    await level(pc.id, "essentials");
+    expect(await send(g, pc)).toBe(false);
+    await inServer((_, sql) =>
+      sql.exec(
+        "INSERT INTO dm_channels (user_id, channel_id, blocked_at, checked_at) VALUES (?, NULL, 1, 1)",
+        pd.discord,
+      ),
+    );
+    expect(await send(g, pd)).toBe(false);
+    expect(await notices()).toHaveLength(2);
+    const message = await inServer(
+      (_, sql) =>
+        sql
+          .exec<{ message: string }>(
+            "SELECT message FROM notices WHERE user_id = ?",
+            pa.discord,
+          )
+          .one().message,
+    );
+    expect(message).toContain("marked you In");
+  });
+});
+
 describe("re-check before send", () => {
   const queued = async () => {
     await seed();
@@ -309,13 +465,13 @@ describe("re-check before send", () => {
     await level(pb.id, "gameday");
     expect(await ready(nudgeId(g, GAME, pb))).toBe("drop");
     await level(pc.id, "essentials");
-    expect(await ready(gameDayNoticeId(g, pc.discord))).toBe("drop");
+    expect(await ready(gameDayNoticeId(g, GAME, pc.discord))).toBe("drop");
     await level(pc.id, "all");
-    expect(await ready(gameDayNoticeId(g, pc.discord))).toBe("send");
+    expect(await ready(gameDayNoticeId(g, GAME, pc.discord))).toBe("send");
     await inServer((_, sql) =>
       sql.exec("UPDATE profiles SET roles = '[]' WHERE person_id = ?", pc.id),
     );
-    expect(await ready(gameDayNoticeId(g, pc.discord))).toBe("drop");
+    expect(await ready(gameDayNoticeId(g, GAME, pc.discord))).toBe("drop");
     // Moved: the queued nudge names the old start time.
     expect(await ready(nudgeId(g, GAME - 60, pb))).toBe("drop");
     await inServer((_, sql) =>
@@ -354,6 +510,7 @@ describe("delivery", () => {
   const sends = () => calls.filter((c) => c.url.endsWith("/messages"));
 
   it("delivers a due nudge through the alarm, once, even after a restart", async () => {
+    vi.setSystemTime(new Date("2030-01-01T17:00:00Z")); // nine in the morning in Los Angeles, a game at noon
     await seed();
     const g = await game(nowSeconds() + 3 * 3600);
     await answerAll(g);
@@ -373,6 +530,7 @@ describe("delivery", () => {
   });
 
   it("drops a blocked DM without retrying and skips the player afterwards", async () => {
+    vi.setSystemTime(new Date("2030-01-01T17:00:00Z"));
     await seed();
     const g = await game(nowSeconds() + 3 * 3600);
     for (const p of [pb, pc, pd]) await answer(g, p.id, "out");
@@ -393,7 +551,8 @@ describe("delivery", () => {
     expect(blocked[0]?.blocked_at).toBeTruthy();
     // Nothing queues for a blocked player again.
     expect(
-      await inServer((core) => queueNudge(core, g, "captain", [pa.id])),
+      (await inServer((core) => queueNudge(core, g, "captain", [pa.id])))
+        .queued,
     ).toBe(0);
   });
 
@@ -420,16 +579,24 @@ describe("queueNudge", () => {
     const g = await game(GAME);
     await answerAll(g);
     expect(
-      await inServer((core) => queueNudge(core, g, "cap", undefined, AFTER)),
+      (await inServer((core) => queueNudge(core, g, "cap", undefined, AFTER)))
+        .queued,
     ).toBe(2);
     expect(
-      await inServer((core) => queueNudge(core, g, "cap", undefined, AFTER)),
+      (await inServer((core) => queueNudge(core, g, "cap", undefined, AFTER)))
+        .queued,
     ).toBe(0);
     // Players on a lower level, a started game and unknown games queue nothing.
     expect(
-      await inServer((core) => queueNudge(core, g, "cap", undefined, GAME + 1)),
+      (
+        await inServer((core) =>
+          queueNudge(core, g, "cap", undefined, GAME + 1),
+        )
+      ).queued,
     ).toBe(0);
-    expect(await inServer((core) => queueNudge(core, "nope", "cap"))).toBe(0);
+    expect(
+      (await inServer((core) => queueNudge(core, "nope", "cap"))).queued,
+    ).toBe(0);
   });
 
   it("nudges only the chosen players and skips levels that get no nudge", async () => {
@@ -437,9 +604,11 @@ describe("queueNudge", () => {
     const g = await game(GAME);
     await level(pa.id, "gameday");
     expect(
-      await inServer((core) =>
-        queueNudge(core, g, "cap", [pa.id, pb.id], AFTER),
-      ),
+      (
+        await inServer((core) =>
+          queueNudge(core, g, "cap", [pa.id, pb.id], AFTER),
+        )
+      ).queued,
     ).toBe(1);
     expect(await notices()).toEqual([nudgeId(g, GAME, pb)]);
   });
@@ -494,6 +663,19 @@ describe("DM answer buttons", () => {
     // The same delivery repeated is answered from the ledger.
     await workshop().handleDm(one);
     expect((await status(g, pa.id))?.version).toBe(0);
+  });
+
+  it("forgets the league counts of an earlier button before it runs", async () => {
+    await seed();
+    const g = await game(nowSeconds() + 86400);
+    member([role]);
+    const left = await runInDurableObject(workshop(), async (instance) => {
+      const held = instance as unknown as { syncStatus: unknown };
+      held.syncStatus = { stale: true };
+      await (instance as unknown as Workshop).handleDm(press("in", g));
+      return held.syncStatus;
+    });
+    expect(left).toBeNull();
   });
 
   it("refuses someone who is not on the team and a game from another server", async () => {

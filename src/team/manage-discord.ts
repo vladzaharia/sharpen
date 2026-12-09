@@ -30,7 +30,8 @@ import {
 import type { TeamContext, TeamHandler } from "./discord";
 import { refusalRows } from "./dm";
 import { standing } from "./game-discord";
-import { lastNudges, NUDGE_COOLDOWN, nudgeable, queueNudge } from "./nudges";
+import { effectiveScope } from "./league/jobs";
+import { lastNudges, nudgeable, queueAnsweredFor, queueNudge } from "./nudges";
 import { cardPostId } from "./posts";
 import { gameSettings, saveGameSettings } from "./settings";
 
@@ -173,10 +174,7 @@ function answersTab(
   const open = game.status === "scheduled" && now < game.starts_at;
   const reachable = nudgeable(sql, game.id, game.team_id);
   const last = lastNudges(sql, game.id);
-  const ready = (id: string) => {
-    const before = last.get(id);
-    return before === undefined || now - before >= NUDGE_COOLDOWN;
-  };
+  const ready = (id: string) => !last.has(id);
   if (open && reachable.length) {
     const stored = core.storage.kv.get<string[]>(
       `tm-pick:${game.id}:${actor.id}`,
@@ -262,6 +260,12 @@ const rank = (rows: { person_id: string; status: Answer }[], id: string) =>
     rows.find((r) => r.person_id === id)?.status ?? "none"
   ] ?? 0;
 
+/** A custom id is never cut: a cut one would route to the wrong place. */
+export function customId(id: string) {
+  if (id.length > 100) throw new Error(`custom id too long: ${id.length}`);
+  return id;
+}
+
 /** One player's answer, with the buttons that answer for them. */
 function answerForPanel(
   context: TeamContext,
@@ -282,7 +286,7 @@ function answerForPanel(
     type: 2 as const,
     style: 2 as const,
     label: text,
-    custom_id: `tm:game:${game.id}:${action}:${personId}`.slice(0, 100),
+    custom_id: customId(`tm:game:${game.id}:${action}:${personId}`),
   });
   return richMessage(
     title,
@@ -307,6 +311,16 @@ const SETTING_WORD = {
   gameday: { noon: "at noon", "3h": "3 hours before", off: "off" },
 } as const;
 
+/** Sync Now is offered for a team linked to the league while fetching is on. */
+const syncable = (core: TeamContext["core"], teamId: string) =>
+  effectiveScope(core, core.league?.fetch ?? "full") !== "off" &&
+  core.storage.sql
+    .exec(
+      "SELECT 1 FROM team_league_links WHERE team_id = ? AND conflict IS NULL LIMIT 1",
+      teamId,
+    )
+    .toArray().length > 0;
+
 /** The Game tab: the team's game settings in words, and the way to change them. */
 function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
   const sql = context.core.storage.sql;
@@ -324,7 +338,15 @@ function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
     lines,
     [
       tabs(game.id, "game"),
-      { type: 1, components: [button(game.id, "settings", "Team Settings")] },
+      {
+        type: 1,
+        components: [
+          ...(syncable(context.core, game.team_id)
+            ? [button(game.id, "sync", "Sync Now")]
+            : []),
+          button(game.id, "settings", "Team Settings"),
+        ],
+      },
     ],
     [],
     GREY,
@@ -375,11 +397,28 @@ export const answerForHandler =
           personId: target.arg,
           status,
         });
-        if (result.changed)
+        if (result.changed && target.arg) {
+          queueAnsweredFor(
+            core,
+            game.id,
+            target.arg,
+            status,
+            {
+              name:
+                names(sql, [seat.personId]).get(seat.personId)?.label ??
+                "A captain",
+              rank:
+                seat.who.rank(game.team_id) === "captain"
+                  ? "captain"
+                  : "alternate",
+            },
+            now,
+          );
           sql.exec(
             "UPDATE posts SET revision = revision + 1 WHERE id = ?",
             cardPostId(game.id),
           );
+        }
       } catch (error) {
         if (!(error instanceof InputError)) throw error;
         return refuse(error.message);
@@ -395,7 +434,16 @@ const pickNudges: TeamHandler = (context) => {
     const checked = allowed(context, target.subject);
     if ("error" in checked) return checked.error;
     const values = (i.data as { values?: string[] } | undefined)?.values ?? [];
-    core.storage.kv.put(`tm-pick:${checked.game.id}:${actor.id}`, values);
+    const reachable = new Set(
+      nudgeable(core.storage.sql, checked.game.id, checked.game.team_id).slice(
+        0,
+        MAX_OPTIONS,
+      ),
+    );
+    core.storage.kv.put(
+      `tm-pick:${checked.game.id}:${actor.id}`,
+      values.filter((id) => reachable.has(id)),
+    );
     return update(answersTab(context, checked.game, nowSeconds()));
   });
 };
@@ -416,19 +464,22 @@ const sendNudge: TeamHandler = (context) => {
     const key = `tm-pick:${game.id}:${actor.id}`;
     const stored = core.storage.kv.get<string[]>(key);
     const last = lastNudges(sql, game.id);
-    const picked =
-      stored ??
-      nudgeable(sql, game.id, game.team_id)
-        .slice(0, MAX_OPTIONS)
-        .filter(
-          (id) => !last.has(id) || now - (last.get(id) ?? 0) >= NUDGE_COOLDOWN,
-        );
-    const queued = queueNudge(core, game.id, seat.personId, picked, now);
+    const picked = nudgeable(sql, game.id, game.team_id)
+      .slice(0, MAX_OPTIONS)
+      .filter((id) => !last.has(id) && (!stored || stored.includes(id)));
+    const result = queueNudge(core, game.id, seat.personId, picked, now);
     core.storage.kv.delete(key);
+    const held = result.at > now;
     return update(
       answersTab(context, game, now, {
         notice: `${textEmoji("reminder")} ${
-          queued ? `Nudged ${plural(queued, "player")}` : "Nobody to nudge"
+          result.quiet
+            ? "Not sent. Quiet hours, and the game is too close to wait"
+            : !result.queued
+              ? "Nobody to nudge"
+              : held
+                ? `${plural(result.queued, "nudge")} held until <t:${result.at}:t>`
+                : `Nudged ${plural(result.queued, "player")}`
         }`,
       }),
     );

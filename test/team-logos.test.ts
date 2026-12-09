@@ -149,6 +149,17 @@ const leagueLogo = (bytes: Uint8Array) =>
       storeImage(s.storage.sql, "khl", "owls.png", bytes, undefined, 0)?.hash,
   );
 
+describe("league image storage", () => {
+  it("stores an image of a sensible size and refuses bytes with no size or a bad one", async () => {
+    expect(await leagueLogo(leaguePng(1))).toBeTruthy();
+    expect(await leagueLogo(png(1, 2, 3))).toBeUndefined();
+    const tiny = leaguePng(2);
+    tiny[19] = 8;
+    tiny[23] = 8;
+    expect(await leagueLogo(tiny)).toBeUndefined();
+  });
+});
+
 describe("team logo tiles", () => {
   it("keeps one emoji per team and reclaims the old one when an upload is replaced", async () => {
     const d = await discord();

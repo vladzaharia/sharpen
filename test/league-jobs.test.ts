@@ -17,7 +17,7 @@ import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core, Post } from "../src/core/module";
 import { Profiles } from "../src/profiles";
 import type { Who } from "../src/team/games";
-import { leagueAlert } from "../src/team/league/alerts";
+import { leagueAlert, syncStoppedAlerts } from "../src/team/league/alerts";
 import type { FeedStatus, LeagueFeed } from "../src/team/league/feed";
 import {
   type LeaguePort,
@@ -1298,6 +1298,12 @@ describe("league alerts", () => {
       expect(leagueAlert.phase(ctx.core, post)).toBe("failed");
       // Sync Now revives the page: the same message turns into a recovery, never a second post.
       syncNow(ctx.core, manager, ctx.team, ctx.feed.status, ZONE, NOW + DAY);
+      // Still failed: the jobs are due again, but nothing has been applied yet.
+      expect(leagueAlert.phase(ctx.core, post)).toBe("failed");
+      const retried = (await ctx.run(NOW + DAY)).find(
+        (one) => one.page === "schedule",
+      ) as Sent;
+      ctx.answer(retried, exportOf(SEASON_ROWS), NOW + DAY);
       expect(leagueAlert.phase(ctx.core, post)).toBe("recovered");
       expect(alerts(ctx)).toHaveLength(1);
     });
@@ -1336,6 +1342,22 @@ describe("league alerts", () => {
       ctx.feed.status.hold = { until: s(NOW) * 1000 + DAY, reason: "refused" };
       await ctx.run(NOW + 3 * MINUTE);
       expect(alerts(ctx)).toHaveLength(3);
+    });
+  });
+
+  it("keeps each provider's stopped alerts apart, so one provider resuming does not repeat another's", async () => {
+    await inServer(async (ctx) => {
+      settle(ctx);
+      const refused = {
+        ...ctx.feed.status,
+        hold: { until: s(NOW) * 1000 + DAY, reason: "refused" as const },
+      };
+      syncStoppedAlerts(ctx.core, "khl", refused, s(NOW));
+      syncStoppedAlerts(ctx.core, "other", ctx.feed.status, s(NOW) + 1);
+      syncStoppedAlerts(ctx.core, "khl", refused, s(NOW) + 2);
+      expect(alerts(ctx).map((row) => row.subject)).toEqual([
+        "stopped:khl:refused",
+      ]);
     });
   });
 

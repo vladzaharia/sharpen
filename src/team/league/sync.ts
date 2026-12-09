@@ -1615,6 +1615,33 @@ const leagueDate = (at: number) =>
     .toPlainDate()
     .toString();
 
+/** Consecutive failures after which a job is failed until a person or the daily retry asks again. */
+export const FAILED_AFTER = 5;
+/** The failure streak of a logo or preview job: its own, so another file's failures never count against it. */
+export const jobStreakKey = (id: string) => `league-fail:job:${id}`;
+const triedKey = (id: string) => `league-logo-try:${id}`;
+
+/**
+ * Gives a failed logo job one more attempt, at most one league day, whether the planner or
+ * Retry asks: a file that keeps failing is requested once a day after its five tries, not
+ * five times every cycle. False when today's attempt was already used or the job is not failed.
+ */
+export function reviveLogo(core: Core, id: string, now: number): boolean {
+  const day = leagueDate(now);
+  if (core.storage.kv.get(triedKey(id)) === day) return false;
+  const revived = core.storage.sql.exec(
+    "UPDATE league_jobs SET state = 'due', attempts = ?, due_at = ?, last_error = NULL, request_key = NULL, updated_at = ? WHERE id = ? AND kind = 'logo' AND state = 'failed'",
+    FAILED_AFTER - 1,
+    now,
+    now,
+    id,
+  ).rowsWritten;
+  if (!revived) return false;
+  core.storage.kv.put(triedKey(id), day);
+  core.storage.kv.put(jobStreakKey(id), FAILED_AFTER - 1);
+  return true;
+}
+
 /**
  * Plans the league jobs of every linked team-season, or of one team (design
  * 5.5). Ids are derived from what they are for, so planning twice adds
@@ -1770,6 +1797,18 @@ export function planJobs(
         const extra = { leagueTeamRef: ref, file: row.logo_file };
         const id = `logo:${link.provider}:${link.league_ref}:${ref}:${row.logo_file}`;
         if (!row.logo_hash) {
+          // A job that failed on an earlier day gets its one daily attempt.
+          if (
+            sql
+              .exec(
+                "SELECT 1 FROM league_jobs WHERE id = ? AND state = 'failed' AND updated_at < ?",
+                id,
+                today / 1000,
+              )
+              .toArray().length
+          )
+            reviveLogo(core, id, now);
+          states.delete(id);
           retry(id);
           add(id, "logo", now, 1, extra);
         } else if (ref === link.league_team_ref && future) {

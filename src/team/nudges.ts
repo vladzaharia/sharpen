@@ -3,7 +3,12 @@ import { enqueueNotice } from "../core/delivery";
 import type { Core } from "../core/module";
 import { type Answer, answersFor } from "./availability";
 import { GAME_SQL, teamMemberIds } from "./card";
-import { type DmGame, gameDayMessage, nudgeMessage } from "./dm-messages";
+import {
+  answeredForMessage,
+  type DmGame,
+  gameDayMessage,
+  nudgeMessage,
+} from "./dm-messages";
 import { candidates, quietTimes } from "./posts";
 import { reminderLevel } from "./reminders";
 import { gameSettings } from "./settings";
@@ -30,20 +35,28 @@ export const nudgeNoticeId = (
   startsAt: number,
   userId: string,
 ) => `game:${gameId}:nudge:${startsAt}:${userId}`;
-export const gameDayNoticeId = (gameId: string, userId: string) =>
-  `game:${gameId}:gameday:${userId}`;
+export const gameDayNoticeId = (
+  gameId: string,
+  startsAt: number,
+  userId: string,
+) => `game:${gameId}:gameday:${startsAt}:${userId}`;
 
-/** A player is nudged again at most every 12 hours, whoever sends it (design 8.6). */
-export const NUDGE_COOLDOWN = 12 * 60 * 60;
-
-/** When each person was last nudged for a game, in seconds; game-day DMs are not nudges. */
+/** When each person was last nudged for a game's current start time (a move starts afresh), in seconds; game-day DMs are not nudges. A player is nudged once per start time, whoever sends it. */
 export function lastNudges(sql: Sql, gameId: string): Map<string, number> {
+  const moved =
+    sql
+      .exec<{ moved_at: number | null }>(
+        "SELECT moved_at FROM games WHERE id = ?",
+        gameId,
+      )
+      .toArray()[0]?.moved_at ?? 0;
   return new Map(
     sql
       .exec<{ person_id: string; at: number }>(
-        "SELECT person_id, MAX(at) AS at FROM nudges WHERE game_id = ? AND by != ? GROUP BY person_id",
+        "SELECT person_id, MAX(at) AS at FROM nudges WHERE game_id = ? AND by != ? AND at >= ? GROUP BY person_id",
         gameId,
         GAME_DAY,
+        moved,
       )
       .toArray()
       .map((row) => [row.person_id, row.at]),
@@ -171,7 +184,7 @@ function queue(
       id:
         kind === "nudge"
           ? nudgeNoticeId(game.id, game.starts_at, who.discordId)
-          : gameDayNoticeId(game.id, who.discordId),
+          : gameDayNoticeId(game.id, game.starts_at, who.discordId),
       userId: who.discordId,
       module: "team",
       at: at * 1000,
@@ -192,11 +205,16 @@ function queue(
   return queued;
 }
 
+/** What a manual nudge did: how many DMs were queued, when they go out (epoch seconds), or that quiet hours left no time before the game. */
+export type NudgeResult = { queued: number; at: number; quiet: boolean };
+
 /**
- * A Captain's or Alternate's nudge (design 8.4, 8.7): queues the nudge DM now for the game's
- * players with no reply or Maybe, or for `personIds` among them. A player gets one nudge per
- * start time, whoever sends it; a player on Game day only or Essentials only, or whose DMs are
- * blocked, gets none. Returns how many were queued. `now` is epoch seconds.
+ * A Captain's or Alternate's nudge (design 8.4, 8.7): queues the nudge DM for the game's
+ * players with no reply or Maybe, or for `personIds` among them. It goes now, or at the end
+ * of quiet hours when that is no later than an hour before the game; when it is, nothing is
+ * queued and `quiet` is true. A player gets one nudge per start time, whoever sends it; a
+ * player on Game day only or Essentials only, or whose DMs are blocked, gets none. `now` is
+ * epoch seconds.
  */
 export function queueNudge(
   core: Core,
@@ -204,19 +222,37 @@ export function queueNudge(
   by: string,
   personIds?: readonly string[],
   now = Math.floor(Date.now() / 1000),
-): number {
+): NudgeResult {
   const game = findGame(core.storage.sql, gameId);
-  if (!game || !live(game, now)) return 0;
-  return queue(
-    core,
-    game,
-    "nudge",
-    by,
-    now,
-    now,
-    personIds && new Set(personIds),
-  );
+  if (!game || !live(game, now)) return { queued: 0, at: now, quiet: false };
+  const time = quietTimes(core);
+  const at = time
+    ? quietAdjust(
+        now,
+        game.starts_at - LATEST_BEFORE,
+        time.timeZone,
+        time.team.quietStart,
+        time.team.quietEnd,
+      )
+    : now;
+  if (at < now) return { queued: 0, at: now, quiet: true };
+  return {
+    queued: queue(
+      core,
+      game,
+      "nudge",
+      by,
+      at,
+      now,
+      personIds && new Set(personIds),
+    ),
+    at,
+    quiet: false,
+  };
 }
+
+/** The adjusted time, or undefined when quiet hours leave none before the latest: the DM is not sent. */
+const allowed = (at: number, now: number) => (at < now ? undefined : at);
 
 /** When a nudge is due: the nudge time, quiet hours included; undefined when the team's nudge is off. */
 export function nudgeDueAt(
@@ -227,12 +263,15 @@ export function nudgeDueAt(
 ): number | undefined {
   const settings = gameSettings(sql, game.team_id);
   if (!settings.nudge) return undefined;
-  return quietAdjust(
-    Math.max(game.starts_at - settings.nudge_minutes * 60, now),
-    game.starts_at - LATEST_BEFORE,
-    time.timeZone,
-    time.team.quietStart,
-    time.team.quietEnd,
+  return allowed(
+    quietAdjust(
+      Math.max(game.starts_at - settings.nudge_minutes * 60, now),
+      game.starts_at - LATEST_BEFORE,
+      time.timeZone,
+      time.team.quietStart,
+      time.team.quietEnd,
+    ),
+    now,
   );
 }
 
@@ -255,12 +294,15 @@ export function gameDayDueAt(
   // A game before one o'clock has no noon to wait for.
   const base =
     gameday === "3h" || noon > game.starts_at - LATEST_BEFORE ? lead : noon;
-  return quietAdjust(
-    Math.max(base, now),
-    game.starts_at - LATEST_BEFORE,
-    time.timeZone,
-    time.team.quietStart,
-    time.team.quietEnd,
+  return allowed(
+    quietAdjust(
+      Math.max(base, now),
+      game.starts_at - LATEST_BEFORE,
+      time.timeZone,
+      time.team.quietStart,
+      time.team.quietEnd,
+    ),
+    now,
   );
 }
 
@@ -306,7 +348,8 @@ export function noticeWakes(core: Core, now: number): number[] {
   return Number.isFinite(next) ? [next * 1000] : [];
 }
 
-const NOTICE = /^game:([^:]+):(?:nudge:(\d+)|gameday):(.+)$/;
+const NUDGE = /^game:([^:]+):nudge:(\d+):(.+)$/;
+const GAME_DAY_ID = /^game:([^:]+):gameday:(?:(\d+):)?(.+)$/;
 
 /**
  * Before a scheduled DM goes out (design 8.4, 8.7): it is re-checked from the stored state,
@@ -319,15 +362,17 @@ export function noticeReady(
   noticeId: string,
   nowMs = Date.now(),
 ): "send" | "drop" {
-  const match = NOTICE.exec(noticeId);
+  const nudge = NUDGE.exec(noticeId);
+  const match = nudge ?? GAME_DAY_ID.exec(noticeId);
   if (!match) return "send";
   const [, gameId = "", startsAt, discordId = ""] = match;
-  const kind: Kind = startsAt === undefined ? "gameday" : "nudge";
+  const kind: Kind = nudge ? "nudge" : "gameday";
   const sql = core.storage.sql;
   const now = Math.floor(nowMs / 1000);
   const game = findGame(sql, gameId);
   const guildId = guildOf(core);
   if (!game || !guildId || !live(game, now)) return "drop";
+  // A move retires the notices of the old start time; the planner queues new ones.
   if (startsAt !== undefined && Number(startsAt) !== game.starts_at)
     return "drop";
   const who = members(sql, game.team_id).find((m) => m.discordId === discordId);
@@ -342,11 +387,47 @@ export function noticeReady(
   const by = sentBy(sql, game, who.personId, kind);
   if (kind === "nudge" && by === AUTO && !settings.nudge) return "drop";
   if (kind === "gameday" && settings.gameday === "off") return "drop";
-  if (kind === "nudge")
-    sql.exec(
-      "UPDATE notices SET message = ? WHERE id = ?",
-      JSON.stringify(nudgeMessage(game, guildId, mine)),
-      noticeId,
-    );
+  sql.exec(
+    "UPDATE notices SET message = ? WHERE id = ?",
+    JSON.stringify(
+      kind === "nudge"
+        ? nudgeMessage(game, guildId, mine)
+        : gameDayMessage(game, guildId, cardUrl(core, guildId, game.id)),
+    ),
+    noticeId,
+  );
   return "send";
+}
+
+/** Drops stored Nudge picks of games that are gone or started. */
+export function prunePicks(core: Core, now: number): void {
+  for (const [key] of core.storage.kv.list({ prefix: "tm-pick:" })) {
+    const game = findGame(core.storage.sql, key.split(":")[1] ?? "");
+    if (!game || !live(game, now)) core.storage.kv.delete(key);
+  }
+}
+
+/** The Answered for you DM (design 8.7): to a player with an account on level All or Game day only, never to a blocked one. */
+export function queueAnsweredFor(
+  core: Core,
+  gameId: string,
+  personId: string,
+  status: Answer,
+  by: { name: string; rank: "captain" | "alternate" },
+  now: number,
+): boolean {
+  const sql = core.storage.sql;
+  const guildId = guildOf(core);
+  const game = findGame(sql, gameId);
+  if (!guildId || !game) return false;
+  const who = members(sql, game.team_id).find((m) => m.personId === personId);
+  if (!who || blocked(sql, who.discordId)) return false;
+  if (!LEVELS.gameday.includes(reminderLevel(sql, personId))) return false;
+  enqueueNotice(core.storage, {
+    id: `game:${gameId}:answered:${now}:${who.discordId}`,
+    userId: who.discordId,
+    module: "team",
+    message: answeredForMessage(game, guildId, status, by),
+  });
+  return true;
 }
