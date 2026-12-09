@@ -321,9 +321,7 @@ export function cancelledMessage(game: DmGame, guildId: string): Message {
     [
       `${textEmoji("game_cancelled")} ${calledOffWord(game)} · <t:${game.starts_at}:f>`,
     ],
-    keepOrder([
-      { type: 1, components: [myGamesButton(guildId)] },
-    ]),
+    keepOrder([{ type: 1, components: [myGamesButton(guildId)] }]),
     [],
     GREY,
   );

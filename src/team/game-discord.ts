@@ -288,7 +288,6 @@ function record(
               kind === "mr",
               cardUrl(core, guildId, game.id),
               mine,
-              publishedSpot(sql, game.id, seat.personId),
             )
           : kind === "gd"
             ? gameDayMessage(
@@ -296,6 +295,7 @@ function record(
                 guildId,
                 cardUrl(core, guildId, game.id),
                 mine,
+                publishedSpot(sql, game.id, seat.personId),
               )
             : kind === "af" && mine
               ? answeredForMessage(

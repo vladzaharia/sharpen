@@ -8,8 +8,8 @@ import {
   cancelledMessage,
   type DmGame,
   gameDayMessage,
-  movedMessage,
   lineupChangedMessage,
+  movedMessage,
   nudgeMessage,
 } from "./dm-messages";
 import { candidates, quietTimes } from "./posts";
