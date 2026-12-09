@@ -552,16 +552,14 @@ function WorkspaceScope() {
         servers={available}
         viewer={own.data?.profile}
       >
-        {operator || pathname.startsWith("/teams/") || teamGames(pathname) ? (
-          <>
-            <Outlet />
-            <TourLauncher guild={guild} />
-          </>
+        {pageOpen(pathname, operator) ? (
+          <Outlet />
         ) : (
           <Suspense fallback={<Pending />}>
             <MemberProfile selfOnly />
           </Suspense>
         )}
+        <Tours guild={guild} operator={operator} />
       </DashboardShell>
     </WorkspaceContext.Provider>
   );
@@ -572,6 +570,22 @@ const teamGames = (pathname: string) =>
   pathname === "/games" ||
   pathname === "/players" ||
   pathname.startsWith("/games/");
+/** Whether the page shows its own content to this person, rather than their profile. */
+const pageOpen = (pathname: string, operator: boolean) =>
+  operator || pathname.startsWith("/teams/") || teamGames(pathname);
+
+/** A running tour stays mounted across the pages it visits. */
+function Tours({ guild, operator }: { guild: string; operator: boolean }) {
+  const navigate = useNavigate();
+  const search = useSearch({ strict: false }) as Search;
+  return (
+    <TourLauncher
+      guild={guild}
+      reach={(path) => pageOpen(path, operator)}
+      open={(to) => navigate({ to, search: scopedSearch(search, guild) })}
+    />
+  );
+}
 
 type Destination = NavItem | typeof apps | typeof profile;
 const apps = { to: "/apps", label: "Apps", icon: LayoutGrid } as const;

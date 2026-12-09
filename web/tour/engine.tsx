@@ -1,3 +1,4 @@
+import { useRouter, useRouterState } from "@tanstack/react-router";
 import { X } from "lucide-react";
 import {
   type CSSProperties,
@@ -10,27 +11,37 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { TOUR_COPY } from "../../src/copy";
-import type {
-  TourDescriptor,
-  TourProgress,
-  TourStatus,
+import {
+  onPage,
+  type TourDescriptor,
+  type TourProgress,
+  type TourStatus,
 } from "../../src/core/tours";
 import { get, post } from "../client";
 import { Button, IconButton } from "../ui";
 import {
+  arrival,
   canGoBack,
   IDLE,
   isLast,
+  moved,
   position,
+  stepAnchor,
   type TourState,
   tourReducer,
 } from "./machine";
-import { type Box, type Placement, placeCard } from "./place";
+import { type Box, DOCK_WIDTH, type Placement, placeCard } from "./place";
 
-/** How long a step waits for its anchor before it is skipped. */
+/** How long a step waits for its anchor, or for its page, before it is skipped. */
 const SEEK_MS = 1500;
+/** How often the seek looks again. */
+const LOOK_MS = 100;
+/** Frames without its anchor before a showing step looks for it again. */
+const LOST_FRAMES = 10;
 /** Room between the anchor and the spotlight's outline. */
 const SPOT_PAD = 5;
+const NARROW = `(max-width: ${DOCK_WIDTH}px)`;
+const DIALOG = '[role="dialog"], [role="alertdialog"]';
 
 type Tours = {
   progress: Record<string, TourProgress>;
@@ -41,8 +52,9 @@ type Tours = {
 const anchorOf = (tour: TourDescriptor | null, index: number) => {
   const step = tour?.steps[index];
   if (!step) return null;
+  const name = stepAnchor(step, matchMedia(NARROW).matches);
   const node = document.querySelector<HTMLElement>(
-    `[data-tour="${CSS.escape(step.anchor)}"]`,
+    `[data-tour="${CSS.escape(name)}"]`,
   );
   if (!node) return null;
   const rect = node.getBoundingClientRect();
@@ -51,7 +63,7 @@ const anchorOf = (tour: TourDescriptor | null, index: number) => {
 
 /** A Modal, Sheet or ConfirmDialog is open that does not hold the anchor. */
 const dialogOver = (anchor: Element | null) =>
-  [...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')].some(
+  [...document.querySelectorAll(DIALOG)].some(
     (dialog) =>
       !dialog.classList.contains("coach") &&
       !(anchor && dialog.contains(anchor)),
@@ -78,35 +90,54 @@ const round = (rect: DOMRect | Box): Box => ({
 });
 
 /**
- * Runs one tour: a spotlight on each step's anchor and the coach card beside it. Records the
- * caller's progress when it starts and when it ends; a quiet end records nothing.
+ * Runs one tour across its pages: a spotlight on each step's anchor and the coach card beside
+ * it. Opens a step's page on Next or Back, waits while a used do step takes the person there,
+ * and ends quietly when they leave the tour's pages or a page is closed to them. Records each
+ * step shown, so a reload resumes there, and how it ended; a quiet end records nothing more.
  */
 export default function TourEngine({
   tour,
   guild,
+  at = 0,
+  reach,
+  open,
   onEnd,
 }: {
   tour: TourDescriptor;
   guild: string;
+  /** The step to start at: a reload resumes where the person was. */
+  at?: number;
+  /** Whether this person can see that page. */
+  reach: (pathname: string) => boolean;
+  /** Goes to that page, keeping the server. */
+  open: (pathname: string) => Promise<unknown>;
   onEnd: (outcome: TourState["outcome"]) => void;
 }) {
+  const router = useRouter();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [state, dispatch] = useReducer(tourReducer, IDLE);
   const [spot, setSpot] = useState<Box | null>(null);
   const [place, setPlace] = useState<Placement | null>(null);
+  const [host, setHost] = useState<Element | null>(null);
   const card = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const layer = useRef<HTMLDivElement>(null);
   const opener = useRef<Element | null>(null);
   const focusedStep = useRef(-1);
+  const recorded = useRef(-1);
+  /** Where each step showed, so Back can return to a page the engine cannot name. */
+  const seen = useRef(new Map<number, string>());
   const csrf = useRef<Promise<string> | null>(null);
   const titleId = useId();
   const bodyId = useId();
+  const positionId = useId();
 
   function record(status: TourStatus, step: number) {
     csrf.current ??= get<Tours>("/api/tours", { guild }).then((t) => t.csrf);
-    void csrf.current
-      .then((token) =>
-        post("/api/tours", guild, token, {
+    const token = csrf.current;
+    void token
+      .then((value) =>
+        post("/api/tours", guild, value, {
           requestId: crypto.randomUUID(),
           tour: tour.id,
           status,
@@ -115,23 +146,23 @@ export default function TourEngine({
         }),
       )
       .catch(() => {
-        // An unrecorded tour is offered again; nothing else depends on it.
+        // An unrecorded tour is offered again; the next write fetches a fresh token.
+        if (csrf.current === token) csrf.current = null;
       });
   }
 
-  // The latest callbacks, so the effects below run on state changes only.
-  const live = useRef({ record, onEnd });
-  live.current = { record, onEnd };
+  // The latest values, so the effects below run on state changes only.
+  const live = useRef({ record, onEnd, reach, open });
+  live.current = { record, onEnd, reach, open };
 
-  // Start once; the page going away ends the tour quietly.
+  // Start once; unmounting (the module went off) ends it without a record.
   useEffect(() => {
     opener.current = document.activeElement;
-    dispatch({ type: "start", tour });
-    live.current.record("started", 0);
+    dispatch({ type: "start", tour, at });
     return () => dispatch({ type: "stop" });
-  }, [tour]);
+  }, [tour, at]);
 
-  // The end: record it, give focus back, and let the host unmount.
+  // The end: record it, give focus back if the person is not busy elsewhere, let the host go.
   const ended = useRef(false);
   const last = useRef(state);
   useEffect(() => {
@@ -141,47 +172,94 @@ export default function TourEngine({
     ended.current = true;
     if (state.outcome !== "quiet")
       live.current.record(state.outcome, Math.max(0, before.index));
-    const anchor = anchorOf(before.tour, before.index);
-    const target =
-      (anchor?.matches(focusable)
-        ? anchor
-        : anchor?.querySelector(focusable)) ?? opener.current;
-    if (target instanceof HTMLElement && target.isConnected) target.focus();
+    const active = document.activeElement;
+    if (!active || active === document.body) {
+      const anchor = anchorOf(before.tour, before.index);
+      const target =
+        (anchor?.matches(focusable)
+          ? anchor
+          : anchor?.querySelector(focusable)) ?? opener.current;
+      if (target instanceof HTMLElement && target.isConnected) target.focus();
+    }
     live.current.onEnd(state.outcome);
   }, [state]);
 
-  // Seeking: wait for the anchor, then bring it into view.
+  // A new page: carry on there, jump to a later step on it, or end if the tour has none.
+  const page = useRef(pathname);
+  useEffect(() => {
+    if (page.current === pathname) return;
+    page.current = pathname;
+    const action = moved(last.current, pathname);
+    if (action) dispatch(action);
+  }, [pathname]);
+
+  // Seeking: reach the step's page, wait for the anchor, then bring it into view.
   useEffect(() => {
     if (state.phase !== "seeking") return;
+    const where = arrival(state, pathname, seen.current);
+    if (where.kind === "missing") {
+      dispatch({ type: "missing" });
+      return;
+    }
     let done = false;
+    if (where.kind === "open") {
+      if (!live.current.reach(where.to)) {
+        dispatch({ type: "stop" });
+        return;
+      }
+      void live.current
+        .open(where.to)
+        .catch(() => undefined)
+        .then(() => {
+          // Still away once the move settles: the page is closed to this person.
+          if (!done && !onPage(where.to, router.state.location.pathname))
+            dispatch({ type: "stop" });
+        });
+      return () => {
+        done = true;
+      };
+    }
+    let waited = 0;
     const look = () => {
       if (done) return;
-      const anchor = anchorOf(state.tour, state.index);
-      if (!anchor) return;
-      done = true;
-      anchor.scrollIntoView({
-        block: "center",
-        inline: "nearest",
-        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
-          ? "auto"
-          : "smooth",
-      });
-      dispatch({ type: "found" });
+      const anchor = where.kind === "here" && anchorOf(state.tour, state.index);
+      if (anchor) {
+        done = true;
+        anchor.scrollIntoView({
+          block: "center",
+          inline: "nearest",
+          behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+            ? "auto"
+            : "smooth",
+        });
+        dispatch({ type: "found" });
+        return;
+      }
+      // A dialog the person has open pauses the wait: they may be on their way.
+      if (!dialogOver(null)) waited += LOOK_MS;
+      if (waited >= SEEK_MS) {
+        done = true;
+        dispatch({ type: "missing" });
+      }
     };
     look();
-    const poll = setInterval(look, 100);
-    const give = setTimeout(() => {
-      if (!done) dispatch({ type: "missing" });
-      done = true;
-    }, SEEK_MS);
+    const poll = setInterval(look, LOOK_MS);
     return () => {
       done = true;
       clearInterval(poll);
-      clearTimeout(give);
     };
-  }, [state.phase, state.index, state.tour]);
+  }, [state, pathname, router]);
 
-  // Hidden while a dialog it did not open is up.
+  // Each step shown is recorded with its page, so a reload resumes and Back can return.
+  useEffect(() => {
+    if (state.phase !== "showing") return;
+    seen.current.set(state.index, pathname);
+    if (recorded.current === state.index) return;
+    recorded.current = state.index;
+    live.current.record("started", state.index);
+  }, [state.phase, state.index, pathname]);
+
+  // Hidden while a dialog that does not hold the anchor is up.
   useEffect(() => {
     if (state.phase === "idle") return;
     const check = () =>
@@ -195,20 +273,25 @@ export default function TourEngine({
     return () => observer.disconnect();
   }, [state.phase, state.index, state.tour]);
 
-  // A do step goes on when its anchor is used.
+  // A do step goes on when its anchor is used, even one remounted since it was found.
   const step = state.tour?.steps[state.index];
   useEffect(() => {
     if (state.phase !== "showing" || step?.kind !== "do") return;
-    const anchor = anchorOf(state.tour, state.index);
-    if (!anchor) return;
-    const used = () => dispatch({ type: "skip" });
-    anchor.addEventListener("click", used);
-    return () => anchor.removeEventListener("click", used);
-  }, [state.phase, state.index, state.tour, step?.kind]);
+    const selector = [step.anchor, step.narrowAnchor]
+      .filter((name): name is string => Boolean(name))
+      .map((name) => `[data-tour="${CSS.escape(name)}"]`)
+      .join(", ");
+    const used = (event: MouseEvent) => {
+      if (event.target instanceof Element && event.target.closest(selector))
+        dispatch({ type: "used" });
+    };
+    document.addEventListener("click", used, true);
+    return () => document.removeEventListener("click", used, true);
+  }, [state.phase, step]);
 
-  // Esc ends the tour; an outside click never does.
+  // Esc ends the tour, also while it looks for a step; an outside click never does.
   useEffect(() => {
-    if (state.phase !== "showing" || state.hidden) return;
+    if (state.phase === "idle" || state.hidden) return;
     const key = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       if (
@@ -217,13 +300,16 @@ export default function TourEngine({
         )
       )
         return;
+      // A dialog of the person's own takes its Esc; one holding the step leaves it to the tour.
+      if (dialogOver(anchorOf(state.tour, state.index))) return;
+      if (host) event.stopPropagation();
       dispatch({ type: "close" });
     };
-    document.addEventListener("keydown", key);
-    return () => document.removeEventListener("keydown", key);
-  }, [state.phase, state.hidden]);
+    document.addEventListener("keydown", key, true);
+    return () => document.removeEventListener("keydown", key, true);
+  }, [state.phase, state.hidden, state.tour, state.index, host]);
 
-  // Follow the anchor while the card shows: scrolling, resizing and layout shifts.
+  // Follow the anchor while the card shows: scrolling, resizing, layout shifts and removal.
   useLayoutEffect(() => {
     if (state.phase !== "showing" || state.hidden) {
       setSpot(null);
@@ -231,11 +317,25 @@ export default function TourEngine({
       return;
     }
     let frame = 0;
+    let gone = 0;
     let previous: { spot: Box; area: Box; height: number } | null = null;
     const follow = () => {
       frame = requestAnimationFrame(follow);
       const anchor = anchorOf(state.tour, state.index);
-      if (!anchor || !layer.current || !card.current) return;
+      if (!anchor) {
+        setSpot(null);
+        previous = null;
+        if (++gone >= LOST_FRAMES) {
+          cancelAnimationFrame(frame);
+          dispatch({ type: "lost" });
+        }
+        return;
+      }
+      gone = 0;
+      setHost(
+        state.tour?.steps[state.index]?.within ? anchor.closest(DIALOG) : null,
+      );
+      if (!layer.current || !card.current) return;
       const rect = anchor.getBoundingClientRect();
       const next = {
         spot: round({
@@ -255,8 +355,15 @@ export default function TourEngine({
       )
         return;
       previous = next;
-      setSpot(next.spot);
-      setPlace(placeCard(next.area, next.spot, next.height));
+      // Inside a dialog the layer's origin may not be the viewport's: place relative to it.
+      const { left, top } = next.area;
+      setSpot({
+        ...next.spot,
+        left: next.spot.left - left,
+        top: next.spot.top - top,
+      });
+      const placed = placeCard(next.area, next.spot, next.height);
+      setPlace({ ...placed, left: placed.left - left, top: placed.top - top });
     };
     follow();
     return () => cancelAnimationFrame(frame);
@@ -274,7 +381,6 @@ export default function TourEngine({
   const cardStyle: CSSProperties = place
     ? { left: place.left, top: place.top, inlineSize: place.width }
     : { left: 0, top: 0, visibility: "hidden" };
-  const action = () => anchorOf(state.tour, state.index)?.click();
   return createPortal(
     <>
       {spot && (
@@ -295,7 +401,7 @@ export default function TourEngine({
           className="coach"
           role="dialog"
           aria-modal="false"
-          aria-labelledby={titleId}
+          aria-labelledby={`${titleId} ${positionId}`}
           aria-describedby={step.body ? bodyId : undefined}
           data-side={place?.side}
           style={cardStyle}
@@ -317,7 +423,7 @@ export default function TourEngine({
           </header>
           {step.body && <p id={bodyId}>{step.body}</p>}
           <footer className="coach-footer">
-            <span className="coach-position" aria-live="polite">
+            <span id={positionId} className="coach-position">
               {TOUR_COPY.position(n, of)}
             </span>
             {canGoBack(state) && (
@@ -329,17 +435,13 @@ export default function TourEngine({
               </Button>
             )}
             {step.kind === "do" ? (
-              <>
-                <Button
-                  variant="quiet"
-                  onClick={() => dispatch({ type: "skip" })}
-                >
-                  {TOUR_COPY.skip}
-                </Button>
-                <Button variant="primary" onClick={action}>
-                  {step.action}
-                </Button>
-              </>
+              // The person uses the highlighted control itself; the card repeats none of it.
+              <Button
+                variant="quiet"
+                onClick={() => dispatch({ type: "skip" })}
+              >
+                {TOUR_COPY.skip}
+              </Button>
             ) : (
               <Button
                 variant="primary"
@@ -352,6 +454,6 @@ export default function TourEngine({
         </section>
       </div>
     </>,
-    document.body,
+    host ?? document.body,
   );
 }

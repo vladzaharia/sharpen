@@ -1,26 +1,35 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { signCookie } from "../src/auth";
+import { writeTourProgress } from "../src/core/tour-progress";
 import {
   DEMO_TOUR,
   mergeProgress,
+  onPage,
+  resumeStep,
   shouldOffer,
+  TOUR_PAGES,
   type TourDescriptor,
   type TourProgress,
   tourProblems,
   toursFor,
 } from "../src/core/tours";
+import type { Actor } from "../src/settings";
 import {
+  arrival,
   canGoBack,
   IDLE,
   isLast,
+  moved,
   position,
+  stepAnchor,
   type TourAction,
   tourReducer,
 } from "../web/tour/machine";
 import { placeCard } from "../web/tour/place";
-import { guildId, nextId, userId, workshop } from "./helpers";
+import { guildId, nextId, turnTeamsOff, userId, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
+import { brokenMode } from "./team-stub";
 
 const tour: TourDescriptor = {
   id: "test",
@@ -29,6 +38,7 @@ const tour: TourDescriptor = {
   version: 1,
   where: "/hollows",
   steps: ["a", "b", "c", "d"].map((anchor) => ({
+    route: "/hollows" as const,
     anchor,
     kind: "point" as const,
     title: `Step ${anchor}`,
@@ -162,6 +172,45 @@ describe("tour reducer", () => {
       false,
     );
   });
+  it("a used do step goes on and waits for its page; Skip does not wait", () => {
+    const shown = run(start, { type: "found" });
+    expect(tourReducer(shown, { type: "used" })).toMatchObject({
+      index: 1,
+      phase: "seeking",
+      wait: true,
+    });
+    expect(tourReducer(shown, { type: "skip" }).wait).toBe(false);
+    expect(tourReducer(run(start), { type: "used" })).toEqual(run(start));
+  });
+  it("a removed anchor sends the step back to seeking, then on as missing", () => {
+    const shown = run(
+      start,
+      { type: "found" },
+      { type: "next" },
+      { type: "found" },
+    );
+    const lost = tourReducer(shown, { type: "lost" });
+    expect(lost).toMatchObject({ index: 1, phase: "seeking" });
+    expect(tourReducer(lost, { type: "missing" })).toMatchObject({
+      index: 2,
+      skipped: [1],
+    });
+    expect(tourReducer(run(start), { type: "lost" })).toEqual(run(start));
+  });
+  it("jumps forward only", () => {
+    const second = run(
+      start,
+      { type: "found" },
+      { type: "next" },
+      { type: "found" },
+    );
+    expect(tourReducer(second, { type: "jump", to: 3 })).toMatchObject({
+      index: 3,
+      phase: "seeking",
+    });
+    expect(tourReducer(second, { type: "jump", to: 0 })).toBe(second);
+    expect(tourReducer(second, { type: "jump", to: 9 })).toBe(second);
+  });
   it("an ended tour ignores everything but a new start", () => {
     const ended = run(start, { type: "close" });
     for (const action of [
@@ -172,6 +221,103 @@ describe("tour reducer", () => {
     ] as TourAction[])
       expect(tourReducer(ended, action)).toBe(ended);
     expect(tourReducer(ended, start).phase).toBe("seeking");
+  });
+});
+
+describe("tours across pages", () => {
+  const pages: TourDescriptor = {
+    ...tour,
+    steps: [
+      { route: "/hollows", anchor: "a", kind: "point", title: "A" },
+      { route: "/hollows", anchor: "b", kind: "do", title: "B" },
+      { route: "/games/$gameId", anchor: "c", kind: "point", title: "C" },
+      { route: "/requests", anchor: "d", kind: "point", title: "D" },
+    ],
+  };
+  const go = (...actions: TourAction[]) =>
+    actions.reduce(
+      tourReducer,
+      tourReducer(IDLE, { type: "start", tour: pages }),
+    );
+  const none = new Map<number, string>();
+  it("matches router paths, with a parameter standing for one segment", () => {
+    expect(onPage("/games/$gameId", "/games/42")).toBe(true);
+    expect(onPage("/games/$gameId", "/games")).toBe(false);
+    expect(onPage("/hollows", "/hollows/")).toBe(true);
+    expect(onPage("/hollows", "/requests")).toBe(false);
+  });
+  it("opens a fixed page on Next and waits for a do step to arrive", () => {
+    // On the step's page: look for the anchor.
+    expect(arrival(go(), "/hollows", none)).toEqual({ kind: "here" });
+    // Used do step to a page the engine cannot name: wait for the person.
+    const used = go(
+      { type: "found" },
+      { type: "next" },
+      { type: "found" },
+      { type: "used" },
+    );
+    expect(used.index).toBe(2);
+    expect(arrival(used, "/hollows", none)).toEqual({ kind: "wait" });
+    // Skipped instead: nothing to open, so the step is missing.
+    const skipped = go(
+      { type: "found" },
+      { type: "next" },
+      { type: "found" },
+      { type: "skip" },
+    );
+    expect(arrival(skipped, "/hollows", none)).toEqual({ kind: "missing" });
+    // Next from the game page opens Requests.
+    const last = tourReducer(tourReducer(used, { type: "found" }), {
+      type: "next",
+    });
+    expect(arrival(last, "/games/42", none)).toEqual({
+      kind: "open",
+      to: "/requests",
+    });
+    // Back returns to the game the step showed on.
+    const back = tourReducer(tourReducer(last, { type: "found" }), {
+      type: "back",
+    });
+    expect(arrival(back, "/requests", new Map([[2, "/games/42"]]))).toEqual({
+      kind: "open",
+      to: "/games/42",
+    });
+  });
+  it("a page the tour does not name ends it; a later step's page jumps there", () => {
+    const shown = go({ type: "found" });
+    expect(moved(shown, "/hollows")).toBeNull();
+    expect(moved(shown, "/requests")).toEqual({ type: "jump", to: 3 });
+    expect(moved(shown, "/games/7")).toEqual({ type: "jump", to: 2 });
+    expect(moved(shown, "/settings")).toEqual({ type: "stop" });
+    expect(moved(IDLE, "/settings")).toBeNull();
+    const ended = tourReducer(shown, { type: "stop" });
+    expect(ended).toMatchObject({ phase: "idle", outcome: "quiet" });
+  });
+  it("resumes a started tour at its stored step of the current version", () => {
+    const at = (
+      status: TourProgress["status"],
+      version: number,
+      step: number,
+    ) => ({
+      status,
+      version,
+      step,
+      updatedAt: 1,
+    });
+    expect(resumeStep(pages, at("started", 1, 3))).toBe(3);
+    expect(resumeStep(pages, at("started", 0, 3))).toBe(0);
+    expect(resumeStep(pages, at("dismissed", 1, 3))).toBe(0);
+    expect(resumeStep(pages, at("started", 1, 9))).toBe(0);
+    expect(resumeStep(pages, undefined)).toBe(0);
+    expect(tourReducer(IDLE, { type: "start", tour: pages, at: 3 }).index).toBe(
+      3,
+    );
+  });
+  it("uses the narrow anchor on a phone where one is set", () => {
+    const step = { anchor: "nav-requests", narrowAnchor: "menu" };
+    expect(stepAnchor(step, true)).toBe("menu");
+    expect(stepAnchor(step, false)).toBe("nav-requests");
+    expect(stepAnchor({ anchor: "a" }, true)).toBe("a");
   });
 });
 
@@ -198,10 +344,13 @@ describe("tour progress rules", () => {
     const v2 = at("started", 2);
     expect(mergeProgress(v2, at("done", 1))).toBe(v2);
   });
-  it("offers a tour never seen or seen in an earlier version", () => {
+  it("offers a tour never seen, seen in an earlier version, or never finished", () => {
     expect(shouldOffer({ version: 1 }, undefined)).toBe(true);
-    expect(shouldOffer({ version: 1 }, { version: 1 })).toBe(false);
-    expect(shouldOffer({ version: 2 }, { version: 1 })).toBe(true);
+    expect(shouldOffer({ version: 1 }, at("done"))).toBe(false);
+    expect(shouldOffer({ version: 1 }, at("dismissed"))).toBe(false);
+    expect(shouldOffer({ version: 2 }, at("done"))).toBe(true);
+    // A started tour that ended quietly, or whose tab closed, is offered again.
+    expect(shouldOffer({ version: 1 }, at("started"))).toBe(true);
   });
   it("filters by module and rank", () => {
     const team: TourDescriptor = {
@@ -221,47 +370,71 @@ describe("tour progress rules", () => {
       "test",
       "t",
     ]);
+    const offers = toursFor([{ ...tour, requires: ["team"] }], {
+      modules: new Set(["sharpening"]),
+      ranks: new Set(["administrator"]),
+    });
+    expect(offers).toEqual([]);
   });
 });
 
 describe("tour checks", () => {
-  const anchors = new Set(DEMO_TOUR.steps.map((step) => step.anchor));
+  const anchors = new Map([
+    ["equipment.tsx", new Set(DEMO_TOUR.steps.map((step) => step.anchor))],
+    ["workspace.tsx", new Set(["nav-requests"])],
+  ]);
+  const pages = new Set(Object.keys(TOUR_PAGES));
   it("the demo tour passes", () => {
-    expect(tourProblems([DEMO_TOUR], anchors)).toEqual([]);
+    expect(tourProblems([DEMO_TOUR], anchors, pages)).toEqual([]);
   });
-  it("fails a planted bad anchor", () => {
+  it("fails a planted bad anchor, one on another page's file, and a page that is not a route", () => {
     const planted = {
       ...DEMO_TOUR,
       steps: [
         { ...DEMO_TOUR.steps[0], anchor: "nowhere" },
-        ...DEMO_TOUR.steps.slice(1),
+        // A shell anchor is on every page; a Hollows anchor is not on Games.
+        { ...DEMO_TOUR.steps[1], anchor: "nav-requests" },
+        { ...DEMO_TOUR.steps[2], route: "/games" },
+        ...DEMO_TOUR.steps.slice(3),
       ],
     } as TourDescriptor;
-    expect(tourProblems([planted], anchors)).toEqual([
-      'tour demo step 1: no data-tour="nowhere" in the web source',
+    const without = new Set([...pages].filter((page) => page !== "/league"));
+    expect(tourProblems([planted], anchors, without)).toEqual([
+      "page /league: not a route",
+      'tour demo step 1: no data-tour="nowhere" on /hollows in the web source',
+      'tour demo step 3: no data-tour="hollows-availability" on /games in the web source',
     ]);
   });
-  it("fails an unknown module or rank, long text and a duplicate id", () => {
+  it("fails an unknown module, rank or page, bad copy and a duplicate id", () => {
     const bad = {
       ...DEMO_TOUR,
       module: "billing",
+      requires: ["payroll"],
       ranks: ["owner"],
+      where: "/requests",
       steps: [
         {
           ...DEMO_TOUR.steps[0],
-          title: "A title of far too many words",
+          title: "A title of far too many",
           body: "one two three four five six seven eight nine ten eleven",
         },
-        { ...DEMO_TOUR.steps[1], kind: "do" },
+        { ...DEMO_TOUR.steps[1], title: "Pick Your Hollows." },
+        { ...DEMO_TOUR.steps[2], route: "/nowhere" },
+        { ...DEMO_TOUR.steps[3], route: "/games/$gameId" },
       ],
     } as unknown as TourDescriptor;
-    expect(tourProblems([bad, DEMO_TOUR], anchors)).toEqual([
+    expect(tourProblems([bad, DEMO_TOUR], anchors, pages)).toEqual([
       "tour demo: unknown module billing",
+      "tour demo: unknown module payroll",
       "tour demo: unknown rank owner",
+      "tour demo: offered on /requests, starts elsewhere",
       "tour demo step 1: title longer than 4 words",
       "tour demo step 1: body longer than 10 words",
-      'tour demo step 1: start "one two three four five six seven eight nine ten eleven" with a capital',
-      "tour demo step 2: a do step needs its action label",
+      'tour demo step 1: "one two three four five six seven eight nine ten eleven": start it with a capital',
+      "tour demo step 2: no period after the title",
+      'tour demo step 2: "Pick Your Hollows.": use sentence case (“Your”)',
+      "tour demo step 3: /nowhere is not a tour page",
+      'tour demo step 4: no data-tour="availability-save" on /games/$gameId in the web source',
       "tour demo: id used twice",
     ]);
   });
@@ -455,14 +628,115 @@ describe("/api/tours", () => {
     expect(await rows()).toEqual([
       { discord_id: userId, status: "done", version: 1 },
     ]);
-    await save({ status: "started", step: 0, version: 2 });
+    // A version the tour has not reached comes from a forged or broken client.
+    expectLogs("request_failed:input");
+    const ahead = await save({ status: "started", step: 0, version: 2 });
+    expect(ahead.status).toBe(400);
+    expect(await ahead.json()).toEqual({ error: "This page is out of date." });
     expect(await rows()).toEqual([
-      { discord_id: userId, status: "started", version: 2 },
+      { discord_id: userId, status: "done", version: 1 },
     ]);
-    // An older tab finishing version 1 does not undo the bump.
-    await save({ status: "done", step: 3, version: 1 });
+  });
+  it("a version bump starts afresh and an older tab cannot undo it", async () => {
+    const v2 = { ...DEMO_TOUR, version: 2 };
+    await runInDurableObject(workshop(), (_, state) => {
+      const sql = state.storage.sql;
+      const write = (payload: Record<string, unknown>) =>
+        writeTourProgress(sql, userId, { tour: "demo", ...payload }, 1, [v2]);
+      write({ status: "done", step: 3, version: 1 });
+      expect(
+        write({ status: "started", step: 1, version: 2 }).progress,
+      ).toMatchObject({
+        status: "started",
+        version: 2,
+      });
+      // An older tab finishing version 1 does not undo the bump; its step is kept in range.
+      expect(
+        write({ status: "done", step: 9, version: 1 }).progress,
+      ).toMatchObject({
+        status: "started",
+        step: 1,
+        version: 2,
+      });
+      expect(() => write({ status: "done", step: 0, version: 3 })).toThrow(
+        "This page is out of date.",
+      );
+    });
+  });
+  it("replays a request id's first answer after later writes", async () => {
+    discord();
+    const requestId = crypto.randomUUID();
+    const first = await (
+      await save({ requestId, status: "started", step: 1 })
+    ).json();
+    await save({ status: "done", step: 5 });
+    const replay = await save({ requestId, status: "started", step: 1 });
+    expect(await replay.json()).toEqual(first);
     expect(await rows()).toEqual([
-      { discord_id: userId, status: "started", version: 2 },
+      { discord_id: userId, status: "done", version: 1 },
+    ]);
+  });
+  it("offers each person the tours of their rank whose modules are on", async () => {
+    const [operatorRole, managerRole, captainRole, alternateRole] = [
+      nextId(),
+      nextId(),
+      nextId(),
+      nextId(),
+    ];
+    await workshop().bootstrap(guildId);
+    await runInDurableObject(workshop(), (_, state) => {
+      const stored = state.storage.kv.get<object>("settings") ?? {};
+      state.storage.kv.put("settings", {
+        ...stored,
+        operatorRoleId: operatorRole,
+        managerRoleIds: [managerRole],
+        captainRoleId: captainRole,
+        alternateRoleId: alternateRole,
+      });
+    });
+    const fixture = (
+      id: string,
+      module: TourDescriptor["module"],
+      ranks: TourDescriptor["ranks"],
+    ): TourDescriptor => ({ ...DEMO_TOUR, id, module, ranks });
+    const fixtures = [
+      fixture("admin", "sharpening", ["administrator"]),
+      fixture("manage", "sharpening", ["manager"]),
+      fixture("sharpen", "sharpening", ["sharpener"]),
+      fixture("captain", "team", ["captain", "alternate"]),
+    ];
+    const person = (roles: string[], permissions = "0"): Actor => ({
+      id: nextId(),
+      name: "Member",
+      roles,
+      permissions,
+    });
+    const offered = (actor: Actor) =>
+      runInDurableObject(
+        workshop(),
+        async (instance) => (await instance.tours(actor, fixtures)).available,
+      );
+    // Administrators also manage and sharpen; a Manager role is not a Sharpener's.
+    expect(await offered(person([], "32"))).toEqual([
+      "admin",
+      "manage",
+      "sharpen",
+    ]);
+    expect(await offered(person([managerRole]))).toEqual(["manage"]);
+    expect(await offered(person([operatorRole]))).toEqual(["sharpen"]);
+    // A broken Teams module counts as off: its tours are not offered.
+    expect(await offered(person([alternateRole]))).toEqual(
+      brokenMode ? [] : ["captain"],
+    );
+    expect(await offered(person([]))).toEqual([]);
+    await runInDurableObject(workshop(), (_, state) =>
+      turnTeamsOff(state.storage),
+    );
+    expect(await offered(person([captainRole]))).toEqual([]);
+    expect(await offered(person([], "32"))).toEqual([
+      "admin",
+      "manage",
+      "sharpen",
     ]);
   });
 });

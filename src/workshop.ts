@@ -66,7 +66,12 @@ import {
 } from "./core/offers";
 import { TeamLogos } from "./core/team-logos";
 import { readTourProgress, writeTourProgress } from "./core/tour-progress";
-import { TOURS, type TourRank, toursFor } from "./core/tours";
+import {
+  TOURS,
+  type TourDescriptor,
+  type TourRank,
+  toursFor,
+} from "./core/tours";
 import { DiscordError, discordRequest } from "./discord";
 import {
   COMPONENTS_V2,
@@ -5097,7 +5102,7 @@ export class Workshop extends DurableObject<Env> {
     return computeAccess(actor, this.settings());
   }
   /** The caller's own tour progress and the tours they may take here (module on, rank held). */
-  async tours(actor: Actor) {
+  async tours(actor: Actor, list: readonly TourDescriptor[] = TOURS) {
     const settings = this.settings();
     const modules = this.enabledModules();
     const access = computeAccess(actor, settings);
@@ -5127,7 +5132,7 @@ export class Workshop extends DurableObject<Env> {
     }
     return {
       progress: readTourProgress(sql, actor.id),
-      available: toursFor(TOURS, { modules, ranks }).map((tour) => tour.id),
+      available: toursFor(list, { modules, ranks }).map((tour) => tour.id),
     };
   }
   /** Records the caller's own progress on a tour; idempotent per request id. */

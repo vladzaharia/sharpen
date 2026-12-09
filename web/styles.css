@@ -3482,7 +3482,9 @@
 
 @layer features {
   /* Tour: spotlight on the step's anchor and the coach card beside it. Both sit under the
-     scrim of a Modal or Sheet (z-index 20) and the toast lane, which the layer leaves free. */
+     scrim of a Modal or Sheet (z-index 20) and the toast lane, which the layer leaves free; a
+     step inside a dialog renders them in the dialog itself. The spot's spread shadow is the
+     tour's scrim, not a decoration. */
   .tour-spot {
     position: fixed;
     z-index: 18;

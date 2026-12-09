@@ -32,7 +32,8 @@ const clamp = (value: number, low: number, high: number) =>
 export function placeCard(area: Box, anchor: Box, height: number): Placement {
   const right = area.left + area.width - MARGIN;
   const bottom = area.top + area.height - MARGIN;
-  const lowest = bottom - height;
+  // A card taller than the room keeps its top on screen; it scrolls inside.
+  const lowest = Math.max(area.top + MARGIN, bottom - height);
   // Only the part of the anchor on screen matters.
   const seen: Box = {
     left: Math.max(anchor.left, area.left),

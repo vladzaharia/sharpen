@@ -1,7 +1,9 @@
 import { InputError } from "../errors";
 import {
+  KNOWN_TOURS,
   mergeProgress,
   TOUR_STATUSES,
+  type TourDescriptor,
   type TourProgress,
   type TourStatus,
   tourById,
@@ -47,28 +49,34 @@ const whole = (value: unknown, max: number) =>
 
 /**
  * Records the caller's progress on one tour, inside the caller's transaction. The row is
- * always the caller's own; a lower status or an earlier version never replaces what is stored.
+ * always the caller's own; a lower status or an earlier version never replaces what is stored,
+ * and a version above the tour's own is refused, so it can never block a later bump.
  */
 export function writeTourProgress(
   sql: Sql,
   discordId: string,
   payload: Record<string, unknown>,
   now: number,
+  tours: readonly TourDescriptor[] = KNOWN_TOURS,
 ): { tour: string; progress: TourProgress } {
-  const tour = tourById(payload.tour);
+  const tour = tourById(payload.tour, tours);
   if (!tour) throw new InputError("That tour isn’t available.");
   if (!TOUR_STATUSES.includes(payload.status as TourStatus))
     throw new InputError("Couldn’t save that. Try again.");
+  if (!whole(payload.version, tour.version) || payload.version === 0)
+    throw new InputError("This page is out of date.");
+  // An older tab's step belongs to its own version's steps: keep it in range of this one's.
+  if (!whole(payload.step, Number.MAX_SAFE_INTEGER))
+    throw new InputError("Couldn’t save that. Try again.");
   if (
-    !whole(payload.step, tour.steps.length - 1) ||
-    !whole(payload.version, 1_000_000) ||
-    payload.version === 0
+    payload.version === tour.version &&
+    (payload.step as number) >= tour.steps.length
   )
     throw new InputError("Couldn’t save that. Try again.");
   const stored = readTourProgress(sql, discordId)[tour.id];
   const progress = mergeProgress(stored, {
     status: payload.status as TourStatus,
-    step: payload.step as number,
+    step: Math.min(payload.step as number, tour.steps.length - 1),
     version: payload.version as number,
     updatedAt: now,
   });

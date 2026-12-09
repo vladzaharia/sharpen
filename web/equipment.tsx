@@ -276,6 +276,9 @@ function HollowInventory({ data }: { data: Dashboard }) {
               form="ring-form"
               variant="primary"
               disabled={write.isPending}
+              data-tour={
+                action.kind === "availability" ? "availability-save" : undefined
+              }
             >
               {action.kind === "availability"
                 ? "Save"
@@ -471,7 +474,7 @@ function RequestList({ data }: { data: Dashboard }) {
           })}
         </div>
       )}
-      <Panel>
+      <Panel data-tour="requests-list">
         <Table
           label="Hollow requests"
           headers={["Hollow", "Player", "Note", "Actions"]}

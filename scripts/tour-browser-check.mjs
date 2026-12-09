@@ -7,8 +7,9 @@ import {
   serverIcon,
 } from "./browser-media.mjs";
 
-// Runs the internal demo tour on Hollows: a missing anchor, Back, a do step that opens a dialog,
-// a dialog opened mid-tour, a toast while the card shows, Esc, and focus in and out.
+// Runs the internal demo tour from Hollows to Requests: a missing anchor, Back, a do step that
+// opens a dialog, a step inside that dialog, a dialog opened mid-tour, a toast while the card
+// shows, Next onto another page, a reload that resumes there, Esc or Done, and focus in and out.
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output = process.env.SHARPEN_SCREENSHOTS || "/private/tmp/sharpen-tour";
 const fixture = JSON.parse(
@@ -46,6 +47,7 @@ try {
     await fixtureMedia(page);
     page.on("pageerror", (error) => failures.push(error.message));
     const tours = [];
+    let stored = {};
     const writeWaiters = [];
     // Resolves with the tour write the trigger causes, once the route handler has recorded it.
     const written = async (trigger) => {
@@ -82,10 +84,18 @@ try {
     await page.route(`${origin}/api/tours**`, async (route) => {
       if (route.request().method() === "GET")
         return route.fulfill({
-          json: { progress: {}, available: [], csrf: "csrf" },
+          json: { progress: stored, available: [], csrf: "csrf" },
         });
       const payload = route.request().postDataJSON();
       tours.push(payload);
+      stored = {
+        [payload.tour]: {
+          status: payload.status,
+          step: payload.step,
+          version: payload.version,
+          updatedAt: 1,
+        },
+      };
       for (const resolve of writeWaiters.splice(0)) resolve(payload);
       await route.fulfill({
         json: {
@@ -109,9 +119,12 @@ try {
           .querySelector(`[data-tour="${anchor}"]`)
           ?.getBoundingClientRect();
         if (!card || !target) return ["card or anchor missing"];
-        const lane = Number.parseFloat(
-          getComputedStyle(document.querySelector(".tour-layer")).bottom,
-        );
+        // The toast lane's height, measured, as the layer may sit inside a dialog.
+        const probe = document.createElement("div");
+        probe.style.blockSize = "var(--toast-size)";
+        document.body.append(probe);
+        const lane = probe.getBoundingClientRect().height;
+        probe.remove();
         const found = [];
         if (document.documentElement.scrollWidth > innerWidth)
           found.push("page wider than the viewport");
@@ -152,6 +165,8 @@ try {
           document.activeElement?.textContent,
       );
 
+    const statuses = () =>
+      tours.map((write) => `${write.status} ${write.step}`);
     const started = await written(() => page.goto(`${origin}/hollows`));
     assert.deepEqual(
       [started.tour, started.status, started.step, started.version],
@@ -166,7 +181,7 @@ try {
     // Step 2's anchor only exists without rings: it is passed over and left out of the count.
     await coach.getByRole("button", { name: "Next", exact: true }).click();
     await card("Set availability").waitFor();
-    await coach.getByText("2 of 3", { exact: true }).waitFor();
+    await coach.getByText("2 of 5", { exact: true }).waitFor();
     await placed("availability", "hollows-availability");
     await shot("availability");
 
@@ -180,17 +195,22 @@ try {
     await coach.getByRole("button", { name: "Next", exact: true }).click();
     await card("Set availability").waitFor();
 
-    // A do step: its action opens the real dialog; the card waits under it.
-    await coach
-      .getByRole("button", { name: "Manage availability", exact: true })
-      .click();
+    // A do step: the card offers only Skip and Back; the person uses the highlighted control.
+    assert.deepEqual(
+      (await coach.locator("footer button").allTextContents()).sort(),
+      ["Back", "Skip"],
+    );
+    await page.locator('[data-tour="hollows-availability"]').click();
     const availability = page.getByRole("dialog", {
       name: "Manage availability",
     });
     await availability.waitFor();
-    await coach.waitFor({ state: "detached" });
-    assert.equal(await page.locator(".tour-spot").count(), 0);
-    await shot("under-dialog");
+    // The next step lives in that dialog: the card shows inside it, above its scrim.
+    await card("Save your choice").waitFor();
+    assert.equal(await availability.locator(".coach").count(), 1);
+    await coach.getByText("3 of 5", { exact: true }).waitFor();
+    await placed("in-dialog", "availability-save");
+    await shot("in-dialog");
     await availability
       .getByRole("button", { name: "Save", exact: true })
       .click();
@@ -199,7 +219,7 @@ try {
       .filter({ hasText: "Availability saved." })
       .waitFor();
     await card("Record usage").waitFor();
-    assert.equal(await coach.getByText("3 of 3", { exact: true }).count(), 1);
+    assert.equal(await coach.getByText("4 of 5", { exact: true }).count(), 1);
     await placed("record", "hollows-record");
     await shot("toast");
     await assertToastClear(page, `${name} tour card with a toast`);
@@ -215,21 +235,47 @@ try {
     await page.keyboard.press("Escape");
     await usage.waitFor({ state: "hidden" });
     await card("Record usage").waitFor();
-    assert.equal(tours.length, 1, `${name}: Esc in a dialog ended the tour`);
-
-    // Esc ends the tour, records it, and gives focus back to the anchor.
-    await coach.getByRole("heading", { name: "Record usage" }).focus();
-    const dismissed = await written(() => page.keyboard.press("Escape"));
+    // Each step shown was recorded as started; Esc in the dialog did not end the tour.
     assert.deepEqual(
-      [dismissed.status, dismissed.step, dismissed.version],
-      ["dismissed", 3, 1],
+      [...new Set(statuses())],
+      ["started 0", "started 2", "started 3", "started 4"],
+      `${name}: writes before the last page`,
+    );
+
+    // Next takes the person to the last step's page.
+    const moved = await written(() =>
+      coach.getByRole("button", { name: "Next", exact: true }).click(),
+    );
+    assert.deepEqual([moved.status, moved.step], ["started", 5]);
+    await card("Hollow requests").waitFor();
+    assert.equal(new URL(page.url()).pathname, "/requests");
+    await coach.getByText("5 of 5", { exact: true }).waitFor();
+    await placed("requests", "requests-list");
+    await shot("requests");
+
+    // A reload resumes at the stored step on its page.
+    await page.reload();
+    await card("Hollow requests").waitFor();
+    await placed("resumed", "requests-list");
+
+    // Esc, or Done on the last step, ends the tour and records how.
+    const outcome = name === "desktop" ? "done" : "dismissed";
+    await coach.getByRole("heading", { name: "Hollow requests" }).focus();
+    const ended = await written(() =>
+      outcome === "done"
+        ? coach.getByRole("button", { name: "Done", exact: true }).click()
+        : page.keyboard.press("Escape"),
+    );
+    assert.deepEqual(
+      [ended.status, ended.step, ended.version],
+      [outcome, 5, 1],
     );
     await coach.waitFor({ state: "detached" });
     assert.equal(await page.locator(".tour-spot").count(), 0);
-    assert.equal(await focusedOn(), "hollows-record");
-    assert.deepEqual(
-      tours.map((write) => write.status),
-      ["started", "dismissed"],
+    assert.equal(
+      tours.filter((write) => write.status !== "started").length,
+      1,
+      `${name}: one end recorded`,
     );
     for (const write of tours)
       assert.equal(Object.hasOwn(write, "discordId"), false);
