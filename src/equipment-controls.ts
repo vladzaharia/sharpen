@@ -1,11 +1,26 @@
 import { ActionRowBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
 import { guildActor, managedServers } from "./auth";
+import { webUrl } from "./discord-layout";
 import { privateMessage, privateReply, richMessage } from "./discord-ui";
-import { componentEmoji } from "./emojis";
+import { componentEmoji, textEmoji } from "./emojis";
 import type { Env } from "./env";
 import { InputError } from "./model";
 import { type Interaction, isSnowflake, type MessageRows } from "./protocol";
 import { type Actor, isAdmin } from "./settings";
+
+const SETTINGS: MessageRows = [
+  {
+    type: 1,
+    components: [
+      {
+        type: 2,
+        style: 2,
+        label: "Equipment settings",
+        custom_id: "sharpen:settings:equipment",
+      },
+    ],
+  },
+];
 
 export async function connectEquipment(
   actor: Actor,
@@ -19,7 +34,7 @@ export async function connectEquipment(
     typeof requestId !== "string" ||
     (!isSnowflake(requestId) && !/^[a-f\d-]{36}$/i.test(requestId))
   )
-    throw new InputError("Invalid request ID.");
+    throw new InputError("This request is out of date.");
   if (!isAdmin(actor))
     throw new InputError("Only server managers can connect equipment pools.");
   let source: { id: string; guildId: string } | undefined;
@@ -58,7 +73,19 @@ export async function equipmentInteraction(
   )
     return null;
   if (!i.member || !i.guild_id)
-    return privateReply("Use this control in a server.");
+    return privateReply("Use this control in a server.", [
+      {
+        type: 1,
+        components: [
+          {
+            type: 2,
+            style: 5,
+            label: "Open Sharpen",
+            url: webUrl("/"),
+          },
+        ],
+      },
+    ]);
   const actor: Actor = {
     id: i.member.user.id,
     name: i.member.nick || i.member.user.username || i.member.user.id,
@@ -66,7 +93,10 @@ export async function equipmentInteraction(
     permissions: i.member.permissions ?? "0",
   };
   if (!isAdmin(actor))
-    return privateReply("Only server managers can connect equipment pools.");
+    return privateReply(
+      "Only server managers can connect equipment pools.",
+      SETTINGS,
+    );
   const workshop = env.WORKSHOPS.getByName(i.guild_id);
   let pool = await workshop.equipmentDescriptor(actor, i.guild_id);
   if (
@@ -76,7 +106,7 @@ export async function equipmentInteraction(
   ) {
     return privateMessage(
       richMessage(
-        "Permanently leave shared equipment?",
+        `${textEmoji("pool")} Leave shared equipment for good?`,
         [
           "This server will use its own rings. It cannot share equipment again. The shared pool keeps its ring counts and history.",
         ],
@@ -93,7 +123,7 @@ export async function equipmentInteraction(
               {
                 type: 2,
                 style: 2,
-                label: "Cancel",
+                label: "Keep sharing",
                 custom_id: "sharpen:equipment",
               },
             ],
@@ -106,6 +136,7 @@ export async function equipmentInteraction(
     if (leave && Number(leave[1]) !== pool.epoch && !pool.exclusive)
       return privateReply(
         "The equipment pool changed. Open equipment settings again.",
+        SETTINGS,
       );
     await connectEquipment(
       actor,
@@ -119,21 +150,9 @@ export async function equipmentInteraction(
   }
   if (pool.exclusive) {
     const message = richMessage(
-      "Own equipment",
+      `${textEmoji("pool")} Own equipment`,
       ["Sharing permanently disabled."],
-      [
-        {
-          type: 1,
-          components: [
-            {
-              type: 2,
-              style: 2,
-              label: "Equipment settings",
-              custom_id: "sharpen:settings:equipment",
-            },
-          ],
-        },
-      ],
+      SETTINGS,
     );
     return i.message?.flags && i.message.flags & 64
       ? { type: 7, data: message }
@@ -153,7 +172,6 @@ export async function equipmentInteraction(
         label: "Own equipment",
         value: "own",
         default: pool.members.length === 1,
-        emoji: componentEmoji("blade"),
       },
       ...options.map((server) => ({
         label: `Share with ${server.name}`.slice(0, 100),
@@ -176,7 +194,6 @@ export async function equipmentInteraction(
           label: "Previous",
           custom_id: `sharpen:equipment:${Math.max(0, page - 1)}`,
           disabled: page === 0,
-          emoji: componentEmoji("back"),
         },
         {
           type: 2,
@@ -184,12 +201,11 @@ export async function equipmentInteraction(
           label: "Next",
           custom_id: `sharpen:equipment:${page + 1}`,
           disabled: page === pages - 1,
-          emoji: componentEmoji("next"),
         },
       ],
     });
   const message = richMessage(
-    "Equipment pool",
+    `${textEmoji("pool")} Equipment pool`,
     [
       pool.members.length > 1
         ? `Shared · ${pool.members.length} servers`

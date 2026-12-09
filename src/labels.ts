@@ -27,7 +27,15 @@ const xml = (value: string) =>
       })[c] ?? c,
   );
 
-export function qrSvg(code: string, origin = "https://sharpen.vlad.gg") {
+export type LabelTheme = "dark" | "light";
+
+export function qrSvg(
+  code: string,
+  origin = "https://sharpen.vlad.gg",
+  theme: LabelTheme = "dark",
+) {
+  const paper = theme === "light" ? "#ffffff" : "#0b1118";
+  const dots = theme === "light" ? "#000000" : "#28a07c";
   // Uppercase is valid URL syntax and lets QR use its denser alphanumeric mode.
   // Never change case on a development origin's path or an opaque code.
   const target = labelUrl(code, origin).replace(
@@ -43,7 +51,7 @@ export function qrSvg(code: string, origin = "https://sharpen.vlad.gg") {
           `<rect x="${x}" y="${y}" width="1" height="1"${qr.types[y]?.[x] === QrCodeDataType.Data ? ' rx="0.12"' : ""}/>`,
         );
   const center = qr.size / 2;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${qr.size} ${qr.size}" width="480" height="480"><rect width="${qr.size}" height="${qr.size}" fill="#0b1118"/><g fill="#28a07c">${modules.join("")}</g><rect x="${center - 3.5}" y="${center - 3.5}" width="7" height="7" rx="1" fill="#0b1118"/><image x="${center - 2.5}" y="${center - 2.5}" width="5" height="5" href="data:image/png;base64,${icon.data}"/></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${qr.size} ${qr.size}" width="480" height="480"><rect width="${qr.size}" height="${qr.size}" fill="${paper}"/><g fill="${dots}">${modules.join("")}</g><rect x="${center - 3.5}" y="${center - 3.5}" width="7" height="7" rx="1" fill="${paper}"/><image x="${center - 2.5}" y="${center - 2.5}" width="5" height="5" href="data:image/png;base64,${icon.data}"/></svg>`;
 }
 
 function svgText(
@@ -64,6 +72,7 @@ export function labelSvg(
   origin = "https://sharpen.vlad.gg",
   labelHeight: LabelHeight = 1.25,
   label = "Skates",
+  theme: LabelTheme = "dark",
 ) {
   if (profile && !profile.codes.some((c) => c.code === code))
     throw new InputError("QR code not found.");
@@ -74,12 +83,15 @@ export function labelSvg(
   if (variant === "team" && !profile?.team?.logo_emoji_id)
     throw new InputError("Add a team logo before printing a team label.");
   const [width, height] = labelSize(variant, labelHeight);
-  const color = "#0b1118";
-  const ink = "#e9f0f3";
-  const teamAccent = profile?.team?.label_color ?? "#28a07c";
+  const light = theme === "light";
+  const color = light ? "#ffffff" : "#0b1118";
+  const ink = light ? "#000000" : "#e9f0f3";
+  const teamAccent = light
+    ? "#000000"
+    : (profile?.team?.label_color ?? "#28a07c");
   const side = height * 10;
   const qrSize = side - 34;
-  const qr = qrSvg(code, origin).replace(
+  const qr = qrSvg(code, origin, theme).replace(
     'width="480" height="480"',
     `x="17" y="4" width="${qrSize}" height="${qrSize}"`,
   );
@@ -109,7 +121,7 @@ export function labelSvg(
       rowEnd,
       numberSize,
       room,
-      'font-family="&apos;Jersey 93&apos;,sans-serif" fill="#28a07c"',
+      `font-family="&apos;Jersey 93&apos;,sans-serif" fill="${light ? "#000000" : "#28a07c"}"`,
     );
     const mark = hasLogo
       ? `<image x="${textX + Math.min(room - logoSize, number.length * numberSize * 0.68 + (number ? 14 : 0))}" y="${rowEnd - logoSize}" width="${logoSize}" height="${logoSize}" href="${xml(logoData || "")}"/>`

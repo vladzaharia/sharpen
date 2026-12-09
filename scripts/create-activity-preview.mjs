@@ -45,8 +45,8 @@ const visibility = (time, start, end) =>
   clamp((time - start) / 0.22) * clamp((end - time) / 0.22);
 const image = (source, x, y, width, height) =>
   `<image href="${source}" x="${x}" y="${y}" width="${width}" height="${height}"/>`;
-const text = (copy, x, y, size, fill = white, spacing = -1.2) =>
-  `<text x="${x}" y="${y}" fill="${fill}" font-size="${size}" font-weight="700" letter-spacing="${spacing}" font-family="Arial, DejaVu Sans, sans-serif">${copy}</text>`;
+const text = (copy, x, y, size, fill = white, anchor = "start") =>
+  `<text x="${x}" y="${y}" fill="${fill}" font-size="${size}" font-weight="700" letter-spacing="-0.8" text-anchor="${anchor}" font-family="Arial, DejaVu Sans, sans-serif">${copy}</text>`;
 const check = (x, y, progress, color = white, scale = 1) =>
   `<path d="M0 0l8 8 16-19" transform="translate(${x} ${y}) scale(${scale})" fill="none" stroke="${color}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="40" stroke-dashoffset="${40 * (1 - clamp(progress))}"/>`;
 
@@ -59,13 +59,11 @@ function frame(time) {
   const background = `<g transform="translate(${320 - 320 * zoom} ${180 - 180 * zoom}) scale(${zoom})">${image(art, 0, 0, 640, 360)}</g>`;
   const copyIn = enter(time, 0.08);
   let content = `<g opacity="${intro}"><g transform="translate(${(1 - copyIn) * -18} 0)" opacity="${copyIn}">
-    <rect x="44" y="80" width="${40 + enter(time, 0.15) * 30}" height="3" rx="1.5" fill="${teal}"/>
-    ${text("GAME DAY.", 40, 145, 57)}
-    <g opacity="${enter(time, 0.48)}" transform="translate(0 ${(1 - enter(time, 0.48)) * 12})">${text("GET AN EDGE.", 43, 191, 36, white, -0.8)}</g>
+    ${text("Sharpen", 40, 165, 57)}
   </g></g>`;
   const hollowTime = time - 2.28;
   content += `<g opacity="${hollows}"><rect width="640" height="360" fill="${navy}" opacity="0.55"/>
-    <g transform="translate(0 ${(1 - enter(hollowTime, 0)) * 14})">${text("YOUR HOLLOW.", 43, 112, 43)}</g>`;
+    <g transform="translate(0 ${(1 - enter(hollowTime, 0)) * 14})">${text("Pick a hollow", 43, 112, 43)}</g>`;
   const choices = [
     [radius, half],
     [radius, fiveEighths],
@@ -85,7 +83,7 @@ function frame(time) {
   const slotTime = time - 4.87;
   content += `<g opacity="${slots}"><rect width="640" height="360" fill="${navy}" opacity="0.25"/>
     <g transform="translate(${(1 - enter(slotTime, 0)) * -18} 0)">
-      ${text("RESERVE", 42, 119, 51)}${text("YOUR SLOT.", 42, 174, 51)}
+      ${text("Reserve a slot", 42, 174, 51)}
     </g>`;
   for (let index = 0; index < 3; index++) {
     const x = 44 + index * 105;
@@ -93,7 +91,7 @@ function frame(time) {
     const selected = index === 1 ? enter(slotTime, 1.05) : 0;
     content += `<g opacity="${appear}" transform="translate(0 ${(1 - appear) * 14})">
       <rect x="${x}" y="214" width="88" height="62" rx="13" fill="${selected ? teal : navy}" fill-opacity="${selected ? 1 : 0.9}" stroke="${selected ? teal : "#486171"}" stroke-width="${selected ? 2 : 1}"/>
-      <g opacity="${1 - selected}">${text(`0${index + 1}`, x + 25, 255, 27, "#becbd3", 1)}</g>
+      <g opacity="${1 - selected}">${text(`6:${String(index * 5).padStart(2, "0")}`, x + 44, 255, 27, "#becbd3", "middle")}</g>
       <g opacity="${selected}">${check(x + 31, 247, selected)}</g>
     </g>`;
   }
@@ -107,8 +105,8 @@ function frame(time) {
 
 try {
   const reviewFrames = new Map([
-    [30, "game-day"],
-    [89, "your-hollow"],
+    [30, "intro"],
+    [89, "pick-hollow"],
     [161, "reserve-slot"],
     [221, "sharpen"],
   ]);
@@ -165,7 +163,7 @@ try {
     "-movflags",
     "+faststart",
     "-metadata",
-    "title=Sharpen — Game day. Get an edge.",
+    "title=Sharpen",
     output,
   ]);
   const details = JSON.parse(

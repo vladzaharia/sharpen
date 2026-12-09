@@ -29,3 +29,11 @@ export function workOpen(
 ): boolean {
   return !session.cancelled && now < workEndsAt(session);
 }
+// One lifecycle for every surface: a started session stays "working" until its work window closes.
+export function sessionLifecycle(
+  session: Parameters<typeof workOpen>[0],
+  now = Date.now() / 1000,
+): "scheduled" | "working" | "complete" | "cancelled" {
+  const status = sessionStatus(session, now);
+  return status === "complete" && workOpen(session, now) ? "working" : status;
+}

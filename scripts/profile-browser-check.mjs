@@ -121,43 +121,46 @@ const profile = {
   ],
 };
 // Decode every physical size and variant, including the smallest print at 150 DPI.
-for (const height of [1, 1.25, 1.5])
-  for (const variant of ["compact", "player", "team"]) {
-    const svg = labelSvg(
-      profile,
-      labels[0].code,
-      variant,
-      logo,
-      undefined,
-      height,
-    );
-    for (const dpi of [150, 300]) {
-      const png = new Resvg(svg, {
-        fitTo: { mode: "height", value: Math.round(height * dpi) },
-        font: {
-          fontFiles: [
-            new URL("../assets/fonts/Jersey93.ttf", import.meta.url).pathname,
-          ],
-          loadSystemFonts: true,
-        },
-      }).render();
-      const result = jsQR(
-        new Uint8ClampedArray(png.pixels),
-        png.width,
-        png.height,
+for (const theme of ["dark", "light"])
+  for (const height of [1, 1.25, 1.5])
+    for (const variant of ["compact", "player", "team"]) {
+      const svg = labelSvg(
+        profile,
+        labels[0].code,
+        variant,
+        logo,
+        undefined,
+        height,
+        undefined,
+        theme,
       );
-      assert.equal(
-        result?.data,
-        `HTTPS://SHARPEN.VLAD.GG/S/${labels[0].code}`,
-        `${height}in ${variant} ${dpi}dpi QR decode`,
-      );
-      if (dpi === 300)
-        await fs.writeFile(
-          `${output}/label-${variant}-${height}.png`,
-          png.asPng(),
+      for (const dpi of [150, 300]) {
+        const png = new Resvg(svg, {
+          fitTo: { mode: "height", value: Math.round(height * dpi) },
+          font: {
+            fontFiles: [
+              new URL("../assets/fonts/Jersey93.ttf", import.meta.url).pathname,
+            ],
+            loadSystemFonts: true,
+          },
+        }).render();
+        const result = jsQR(
+          new Uint8ClampedArray(png.pixels),
+          png.width,
+          png.height,
         );
+        assert.equal(
+          result?.data,
+          `HTTPS://SHARPEN.VLAD.GG/S/${labels[0].code}`,
+          `${theme} ${height}in ${variant} ${dpi}dpi QR decode`,
+        );
+        if (dpi === 300)
+          await fs.writeFile(
+            `${output}/label-${theme}-${variant}-${height}.png`,
+            png.asPng(),
+          );
+      }
     }
-  }
 const browser = await chromium.launch({ headless: true });
 const errors = [];
 try {
@@ -401,6 +404,8 @@ try {
             logo,
             undefined,
             Number(u.searchParams.get("size") || 1.25),
+            undefined,
+            u.searchParams.get("theme") === "light" ? "light" : "dark",
           ),
         });
       }
@@ -527,7 +532,10 @@ try {
         assert.equal(await teamDialog.locator(".team-logo").count(), 1);
         await screenshot("team-logo");
         await teamDialog.locator('input[type="file"]').setInputFiles(teamImage);
-        await teamDialog.getByText("Logo uploaded.", { exact: true }).waitFor();
+        await page
+          .getByRole("status")
+          .filter({ hasText: "Logo uploaded." })
+          .waitFor();
         assert.equal(
           await teamDialog.locator(".team-logo").getAttribute("src"),
           "/team-logos/100000000000000008.png",
@@ -557,7 +565,7 @@ try {
       exact: true,
     });
     await create
-      .getByRole("spinbutton", { name: "New labels", exact: true })
+      .getByRole("spinbutton", { name: "Labels", exact: true })
       .fill("2");
     await create
       .getByRole("button", { name: "Create batch", exact: true })
@@ -600,14 +608,12 @@ try {
       exact: true,
     });
     await editor
-      .getByRole("searchbox", { name: "Search for a player" })
+      .getByRole("searchbox", { name: "Player", exact: true })
       .fill("87");
     await editor.getByRole("button", { name: /Alex Skater/ }).click();
-    await editor.getByLabel("Skate", { exact: true }).fill("Right skate");
-    await editor
-      .getByRole("button", { name: "Assign label", exact: true })
-      .click();
-    await editor
+    await editor.getByLabel("Name", { exact: true }).fill("Right skate");
+    await editor.getByRole("button", { name: "Save", exact: true }).click();
+    await page
       .getByRole("status")
       .filter({ hasText: "Label assigned." })
       .waitFor();
@@ -618,7 +624,10 @@ try {
     await screenshot("label-design");
 
     async function chooseRun(kind, eventId, entry, capture) {
-      const setup = page.getByRole("dialog", { name: "Sharpen", exact: true });
+      const setup = page.getByRole("dialog", {
+        name: "Scan setup",
+        exact: true,
+      });
       await setup.getByRole("radio", { name: kind, exact: true }).check();
       if (kind === "Event")
         await setup
@@ -634,6 +643,10 @@ try {
       exact: true,
     });
     await review.waitFor();
+    const hollowChanged = page.getByRole("dialog", {
+      name: "Hollow changed",
+      exact: true,
+    });
     const instructions = review.getByRole("region", {
       name: "Sharpening instructions",
     });
@@ -653,7 +666,7 @@ try {
     assert.equal(await displayedPasses.textContent(), "10");
     assert.equal(
       await instructions.locator(".scan-ring dt").textContent(),
-      "Reservation hollow",
+      "Hollow",
     );
     const size = await instructions
       .locator(".scan-ring strong")
@@ -705,22 +718,28 @@ try {
     );
     assert.equal(
       await instructions.locator(".scan-ring dt").textContent(),
-      "Actual hollow",
+      "Hollow",
     );
     const before = writes.length;
     assert.equal(await review.getByRole("radio").count(), 0);
     await review.getByRole("button", { name: "Complete reservation" }).click();
-    await review.getByRole("button", { name: "Back", exact: true }).click();
+    await hollowChanged
+      .getByRole("button", { name: "Back", exact: true })
+      .click();
     assert.equal(writes.length, before);
     await review.getByRole("button", { name: "Complete reservation" }).click();
     await screenshot("scanner-confirm-passes");
     writeFailure = true;
-    await review.getByRole("button", { name: "Confirm 10 passes" }).click();
-    await review
+    await hollowChanged
+      .getByRole("button", { name: "Confirm 10 passes" })
+      .click();
+    await hollowChanged
       .getByRole("alert")
       .filter({ hasText: "Unable to confirm" })
       .waitFor();
-    await review.getByRole("button", { name: "Confirm 10 passes" }).click();
+    await hollowChanged
+      .getByRole("button", { name: "Confirm 10 passes" })
+      .click();
     await review.waitFor({ state: "hidden" });
     assert.equal(writes.at(-1).hollow, "fire-1_2");
     assert.equal(writes.at(-1).cyclesPerBlade, 10);
@@ -733,7 +752,7 @@ try {
       starts_at: Date.now() / 1000 + 86400,
     });
     await page.goto(`${origin}/s/${labels[1].code}`);
-    await review.getByText("Complete", { exact: true }).waitFor();
+    await review.getByText(/^Already recorded at /).waitFor();
     assert.equal(await displayedPasses.textContent(), "10");
     assert.equal(
       await review.getByText("Right skate", { exact: true }).count(),
@@ -750,7 +769,7 @@ try {
     profileFixture = structuredClone(profile);
 
     await page.goto(`${origin}/scan?guild=${guildId}`);
-    await chooseRun("Event", friday, "Scanner options");
+    await chooseRun("Event", friday, "Options");
     await page.locator('input[aria-label="Scan label image"]').setInputFiles({
       name: "skate-label.png",
       mimeType: "image/png",
@@ -799,10 +818,12 @@ try {
     await page.goto(`${origin}/scan?guild=${guildId}`);
     assert.equal(await page.evaluate(() => Boolean(window.testCamera)), false);
     await chooseRun("Event", friday, "Start camera", "scan-start-event");
-    await page
-      .getByRole("status")
-      .filter({ hasText: "Scanner ready" })
-      .waitFor();
+    await page.waitForFunction(
+      () =>
+        document.querySelector(".scanner video")?.srcObject &&
+        document.querySelector(".scanner-status[role=status]")?.textContent ===
+          "",
+    );
     await screenshot("scanner-camera");
     assert.deepEqual(
       await page.locator(".scanner video").evaluate((video) => {
@@ -817,10 +838,12 @@ try {
     await review.waitFor();
     await screenshot("scanner-live-result");
     await review.getByRole("button", { name: "Close", exact: true }).click();
-    await page
-      .getByRole("status")
-      .filter({ hasText: "Scanner ready" })
-      .waitFor();
+    await page.waitForFunction(
+      () =>
+        document.querySelector(".scanner video")?.srcObject &&
+        document.querySelector(".scanner-status[role=status]")?.textContent ===
+          "",
+    );
     await page.evaluate((code) => {
       window.testQr = code;
     }, labels[1].code);
@@ -843,6 +866,18 @@ try {
     await screenshot("scanner-lookup-result");
     await review.getByRole("button", { name: "Close", exact: true }).click();
     await page.getByRole("button", { name: "Options", exact: true }).click();
+    await page.getByRole("button", { name: "Enter code", exact: true }).click();
+    const typedCode = page.getByRole("dialog", { name: "Enter code" });
+    await typedCode.getByRole("textbox").fill("abc");
+    await typedCode.getByRole("button", { name: "Look up" }).click();
+    await typedCode
+      .locator(".field-error")
+      .filter({ hasText: "12-character" })
+      .waitFor();
+    assert.equal(await typedCode.getByRole("textbox").inputValue(), "abc");
+    await screenshot("scanner-code-invalid");
+    await typedCode.getByRole("button", { name: "Close", exact: true }).click();
+    await page.getByRole("button", { name: "Options", exact: true }).click();
     await page
       .getByRole("button", { name: "Exit scanner", exact: true })
       .click();
@@ -858,7 +893,7 @@ try {
       reservations: [],
     };
     await page.goto(`${origin}/s/${labels[0].code}`);
-    await chooseRun("Ad-hoc", null, "Open label", "scan-sharpen-adhoc");
+    await chooseRun("Walk-in", null, "Open label", "scan-sharpen-adhoc");
     await currentField.waitFor();
     const recordWork = review.getByRole("button", {
       name: "Record sharpening",
@@ -869,25 +904,30 @@ try {
       await displayedRing.getAttribute("src"),
       "/ring-icons/fire-1_2.webp",
     );
-    assert.equal(await displayedPasses.textContent(), "—");
+    assert.equal(await displayedPasses.count(), 0);
     await screenshot("scan-first-walk-in");
     await currentField.click();
     await page.getByRole("option", { name: '1/2" FIRE', exact: true }).click();
     await review.getByRole("button", { name: "Save hollows" }).click();
-    await review.getByText("Hollows saved.", { exact: true }).waitFor();
+    await page
+      .getByRole("status")
+      .filter({ hasText: "Hollows saved." })
+      .waitFor();
     assert.equal(writes.at(-1).action, "profile-hollows");
     assert.equal(writes.at(-1).currentHollow, "fire-1_2");
     assert(await recordWork.isEnabled());
     assert.equal(await displayedPasses.textContent(), "6");
     assert.equal(
       await instructions.locator(".scan-ring dt").textContent(),
-      "Preferred hollow",
+      "Hollow",
     );
     await screenshot("scan-confirmed-walk-in");
     await preferredField.click();
     await page.getByRole("option", { name: '5/8"', exact: true }).click();
     await recordWork.click();
-    await review.getByRole("button", { name: "Confirm 10 passes" }).click();
+    await hollowChanged
+      .getByRole("button", { name: "Confirm 10 passes" })
+      .click();
     await review.waitFor({ state: "hidden" });
     assert.equal(writes.at(-1).preferredHollow, "radius-5_8");
     assert.equal(writes.at(-1).confirmProfileHollows, true);
@@ -895,7 +935,7 @@ try {
 
     assert.equal(writes.at(-1).eventId, undefined);
     await page.goto(`${origin}/scan?guild=${guildId}`);
-    await chooseRun("Event", sunday, "Scanner options");
+    await chooseRun("Event", sunday, "Options");
     await page.goto(`${origin}/s/${labels[0].code}`);
     await review.getByText("Sunday practice", { exact: true }).waitFor();
     await review
@@ -915,7 +955,10 @@ try {
       hollow_id: "fire-1_2",
     });
     await page.goto(`${origin}/scan?guild=${guildId}`);
-    const runSetup = page.getByRole("dialog", { name: "Sharpen", exact: true });
+    const runSetup = page.getByRole("dialog", {
+      name: "Scan setup",
+      exact: true,
+    });
     await runSetup.getByRole("radio", { name: "Event", exact: true }).check();
     const selector = runSetup.getByRole("combobox", {
       name: "Event",
@@ -932,7 +975,9 @@ try {
     await runRoster.getByRole("button", { name: /Jordan Reed/ }).waitFor();
     assert.deepEqual(
       (
-        await runRoster.locator("li .record-label strong").allTextContents()
+        await runRoster
+          .locator("li .person-name > span:last-child")
+          .allTextContents()
       ).map((name) => name.trim()),
       ["Sam Chen", "Alex Skater", "Jordan Reed"],
     );
@@ -971,7 +1016,7 @@ try {
     await review
       .getByRole("button", { name: "Complete reservation", exact: true })
       .click();
-    await review
+    await hollowChanged
       .getByRole("button", { name: "Confirm 10 passes", exact: true })
       .click();
     await review.waitFor({ state: "hidden" });
@@ -983,7 +1028,7 @@ try {
       .waitFor();
     await page
       .getByRole("list", { name: "Reservations" })
-      .getByRole("button", { name: /Alex Skater.*Complete/ })
+      .getByRole("button", { name: /Alex Skater.*Sharpened/ })
       .waitFor();
     profileFixture = {
       ...profileFixture,

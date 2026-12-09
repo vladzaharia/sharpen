@@ -1,33 +1,43 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { ChevronRight, Search } from "lucide-react";
+import { ChevronRight, ScanLine, UserRound, X } from "lucide-react";
 import {
   type FormEvent,
   type KeyboardEvent,
-  type ReactNode,
   useDeferredValue,
   useEffect,
+  useId,
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
+import {
+  confirmPasses,
+  HOLLOW_CHANGE_PASSES,
+  HOLLOW_CHANGE_RULE,
+  PASSES_PER_BLADE,
+} from "../src/copy";
 import { playerHollow } from "../src/hollows";
 import type { Profile } from "../src/profiles";
 import { DEFAULT_SETTINGS } from "../src/settings";
 import { directoryQuery, type Hollow, type ProfileContext } from "./client";
+import { ScanFooter } from "./scan-result";
 import { WorkChoice, type WorkTarget } from "./sharpening";
 import {
   Avatar,
-  Badge,
   Button,
+  ConfirmDialog,
   Empty,
   Field,
   formData,
   HollowSelect,
   HollowValue,
+  IconButton,
   Notice,
   Pending,
   RingImage,
   Sheet,
+  toast,
   when,
 } from "./ui";
 import { useWrite } from "./use-write";
@@ -191,7 +201,7 @@ export function PlayerPicker({
       onKeyDown={selectWithKeys}
       aria-label={title}
     >
-      <form className="search-row" onSubmit={submit}>
+      <form className="search-row search-row--clearable" onSubmit={submit}>
         <input
           type="search"
           value={input}
@@ -204,9 +214,19 @@ export function PlayerPicker({
           enterKeyHint="search"
           maxLength={100}
         />
-        <Button type="submit" aria-label="Search">
-          <Search size={18} aria-hidden />
-        </Button>
+        {input && (
+          <IconButton
+            label="Clear search"
+            variant="quiet"
+            onClick={() => {
+              setInput("");
+              setCommitted(undefined);
+              picker.current?.querySelector("input")?.focus();
+            }}
+          >
+            <X size={17} aria-hidden />
+          </IconButton>
+        )}
       </form>
       {q && search.isPending && <Pending />}
       {search.error && <Notice tone="error">{search.error.message}</Notice>}
@@ -253,11 +273,9 @@ function activeReservations(profile: Profile, rinkDay: Intl.DateTimeFormat) {
 
 function ScanInstructions({
   ring,
-  source,
   passes,
 }: {
   ring?: Hollow;
-  source: string;
   passes?: number | null;
 }) {
   return (
@@ -265,7 +283,7 @@ function ScanInstructions({
       <div className="scan-ring">
         {ring && <RingImage ring={ring} size={72} />}
         <dl>
-          <dt>{source}</dt>
+          <dt>Hollow</dt>
           <dd>
             {ring ? (
               <>
@@ -278,12 +296,14 @@ function ScanInstructions({
           </dd>
         </dl>
       </div>
-      <dl className="scan-passes">
-        <dt>Passes per blade</dt>
-        <dd>
-          <strong>{passes ?? "—"}</strong>
-        </dd>
-      </dl>
+      {passes != null && (
+        <dl className="scan-passes">
+          <dt>Passes</dt>
+          <dd>
+            <strong>{passes}</strong>
+          </dd>
+        </dl>
+      )}
     </section>
   );
 }
@@ -294,13 +314,19 @@ export function SharpenForm({
   eventName,
   onSaved,
   busyChange,
+  actionHost,
+  onNext,
 }: {
   context: ProfileContext;
   scanTarget?: WorkTarget;
   eventName?: string;
   onSaved: (message: string) => void;
   busyChange?: (busy: boolean) => void;
+  /** Where a scan result shows its resolving action: the sheet footer. */
+  actionHost?: HTMLElement | null;
+  onNext?: () => void;
 }) {
+  const formId = useId();
   const scan = Boolean(scanTarget);
   const { hollows, guildId, csrf } = context;
   const [profile, setProfile] = useState(context.profile);
@@ -331,7 +357,6 @@ export function SharpenForm({
   const [override, setOverride] = useState<string>();
   const [cycles, setCycles] = useState<string>();
   const [confirming, setConfirming] = useState(false);
-  const [notice, setNotice] = useState("");
   const write = useWrite(guildId, csrf, true);
   const booking =
     target.kind === "event"
@@ -397,7 +422,7 @@ export function SharpenForm({
     );
   const completeFields = Boolean(preferred && current);
   const canComplete = Boolean(booking) || completeFields;
-  const minimumPasses = needsPasses ? 10 : 1;
+  const minimumPasses = needsPasses ? HOLLOW_CHANGE_PASSES : 1;
   const defaultPasses = Math.max(
     minimumPasses,
     context.equipment?.cyclesPerBlade ?? DEFAULT_SETTINGS.cyclesPerBlade,
@@ -417,7 +442,6 @@ export function SharpenForm({
     if (!skipped && !canComplete) return;
     if (onlyHollows && !completeFields) return;
     busyChange?.(true);
-    setNotice("");
     try {
       if (onlyHollows) {
         const result = await write.mutateAsync({
@@ -426,7 +450,7 @@ export function SharpenForm({
           ...profileFields,
         });
         if (result.profile) setProfile(result.profile);
-        setNotice("Hollows saved.");
+        toast("Hollows saved.");
       } else {
         await write.mutateAsync({
           action: booking ? "profile-complete" : "profile-sharpen",
@@ -467,7 +491,7 @@ export function SharpenForm({
         required
         disabled={write.isPending}
       />
-      <Field label="Passes per blade">
+      <Field label={PASSES_PER_BLADE}>
         <input
           type="number"
           inputMode="numeric"
@@ -485,18 +509,55 @@ export function SharpenForm({
   );
   function editHollow(set: (value: string) => void, value: string) {
     set(value);
-    setNotice("");
     setConfirming(false);
     write.reset();
   }
+  const recordedAt = latest
+    ? new Intl.DateTimeFormat("en-US", {
+        timeZone: context.timeZone ?? DEFAULT_SETTINGS.timeZone,
+        hour: "numeric",
+        minute: "2-digit",
+        timeZoneName: "short",
+      }).format(latest.completed_at)
+    : "";
+  const notSharpened = booking && (!correcting || reversing) && (
+    <Button
+      variant={reversing ? "primary" : undefined}
+      disabled={write.isPending}
+      onClick={() => void save(false, true)}
+    >
+      Not sharpened
+    </Button>
+  );
+  const complete = !reversing && (
+    <Button
+      variant="primary"
+      type="submit"
+      form={formId}
+      disabled={!canComplete || !hollow || !validPasses || write.isPending}
+    >
+      {booking ? "Complete reservation" : "Record sharpening"}
+    </Button>
+  );
+  /** The resolving action. On a scan result it lives in the sheet footer. */
+  const resolving = latest
+    ? onNext && (
+        <Button variant="primary" onClick={onNext}>
+          <ScanLine size={18} aria-hidden /> Scan next
+        </Button>
+      )
+    : reversing
+      ? notSharpened
+      : complete;
   return (
     <form
+      id={formId}
       className="stack"
       onSubmit={(e) => {
         formData(e);
         if (!canComplete || !hollow || !validPasses || latest) return;
         if (target.kind === "event" && !target.id) return;
-        if (needsPasses && !confirming) setConfirming(true);
+        if (needsPasses) setConfirming(true);
         else void save();
       }}
     >
@@ -506,15 +567,6 @@ export function SharpenForm({
             ring={hollows.find(
               (ring) => ring.id === (latest ? latest.hollow : hollow),
             )}
-            source={
-              latest
-                ? "Recorded hollow"
-                : override
-                  ? "Actual hollow"
-                  : booking
-                    ? "Reservation hollow"
-                    : "Preferred hollow"
-            }
             passes={
               latest
                 ? latest.passes
@@ -542,7 +594,7 @@ export function SharpenForm({
             disabled={write.isPending}
           />
         </div>
-        {dirty && !confirming && (
+        {dirty && (
           <Button
             className="inline-action"
             disabled={!completeFields || write.isPending}
@@ -551,21 +603,21 @@ export function SharpenForm({
             Save hollows
           </Button>
         )}
-        {notice && <Notice tone="success">{notice}</Notice>}
-
         {latest ? (
           <>
+            <Notice
+              tone={latest.outcome === "not-sharpened" ? "neutral" : "warning"}
+            >
+              {latest.outcome === "not-sharpened"
+                ? `Not sharpened at ${recordedAt}`
+                : `Already recorded at ${recordedAt}`}
+            </Notice>
             <div className="record">
               <span className="record-label">
                 <strong>{latest.description}</strong>
                 <span>{when(latest.starts_at, context.timeZone)}</span>
               </span>
               {!scan && <HollowValue id={latest.hollow} catalog={hollows} />}
-              <Badge tone="success">
-                {latest.outcome === "not-sharpened"
-                  ? "Not sharpened"
-                  : "Complete"}
-              </Badge>
             </div>
             {target.kind === "adhoc" && (
               <Button onClick={() => setExtra(true)}>Sharpen again</Button>
@@ -578,7 +630,7 @@ export function SharpenForm({
           </>
         ) : (
           <>
-            {!scan && !confirming && (
+            {!scan && (
               <WorkChoice
                 target={chosen}
                 events={events}
@@ -593,85 +645,68 @@ export function SharpenForm({
             {scan && !booking && (
               <div className="record">
                 <strong>
-                  {target.kind === "adhoc" ? "Ad-hoc" : eventName}
+                  {target.kind === "adhoc" ? "Walk-in" : eventName}
                 </strong>
-                <span>2 skates</span>
               </div>
             )}
-            {booking && (scan || confirming) && (
+            {booking && scan && (
               <div className="record">
                 <span className="record-label">
                   <strong>{booking.description}</strong>
-                  <span>
-                    {when(booking.starts_at, context.timeZone)} · 2 skates
-                  </span>
+                  <span>{when(booking.starts_at, context.timeZone)}</span>
                 </span>
-                {!scan && (
-                  <HollowValue id={booking.hollow_id} catalog={hollows} />
-                )}
               </div>
             )}
-            {!confirming &&
-              (scan ? (
-                <details className="scan-work-details">
-                  <summary>Sharpening details</summary>
-                  <div className="disclosure-body">{workFields}</div>
-                </details>
-              ) : (
-                workFields
-              ))}
-            {confirming && !scan && (
-              <div className="record">
-                <strong>Sharpen to</strong>
-                <HollowValue id={hollow} catalog={hollows} />
-              </div>
+            {scan ? (
+              <details className="scan-work-details">
+                <summary>Sharpening details</summary>
+                <div className="disclosure-body">{workFields}</div>
+              </details>
+            ) : (
+              workFields
             )}
             {needsPasses && canComplete && (
-              <Notice tone="warning">
-                {confirming
-                  ? "Confirm at least 10 passes per blade."
-                  : "Hollow change · At least 10 passes per blade"}
-              </Notice>
+              <Notice tone="warning">{HOLLOW_CHANGE_RULE}</Notice>
             )}
-            {write.error && <Notice tone="error">{write.error.message}</Notice>}
-            <div className="scan-submit">
-              {!reversing && (
-                <Button
-                  variant="primary"
-                  type="submit"
-                  disabled={
-                    !canComplete || !hollow || !validPasses || write.isPending
-                  }
-                >
-                  {confirming
-                    ? `Confirm ${passes} passes`
-                    : booking
-                      ? "Complete reservation"
-                      : "Record sharpening"}
-                </Button>
-              )}
-              {confirming && (
-                <Button onClick={() => setConfirming(false)}>Back</Button>
-              )}
-              {booking && !confirming && (!correcting || reversing) && (
-                <Button
-                  variant={reversing ? "primary" : undefined}
-                  disabled={write.isPending}
-                  onClick={() => void save(false, true)}
-                >
-                  Not sharpened
-                </Button>
-              )}
-              {correcting && (
-                <Button onClick={() => setCorrecting(false)}>Back</Button>
-              )}
-            </div>
+            {write.error && !confirming && (
+              <Notice tone="error">{write.error.message}</Notice>
+            )}
+            {!actionHost && (
+              <div className="scan-submit">
+                {complete}
+                {notSharpened}
+              </div>
+            )}
+            {actionHost && !reversing && notSharpened}
+            {correcting && (
+              <Button onClick={() => setCorrecting(false)}>Back</Button>
+            )}
           </>
         )}
         {latest && write.error && (
           <Notice tone="error">{write.error.message}</Notice>
         )}
       </fieldset>
+      {actionHost && resolving && createPortal(resolving, actionHost)}
+      {confirming && (
+        <ConfirmDialog
+          title="Hollow changed"
+          confirm={confirmPasses(passes)}
+          cancel="Back"
+          onConfirm={() => void save()}
+          onClose={() => setConfirming(false)}
+          busy={write.isPending}
+          error={write.error}
+        >
+          {!scan && (
+            <div className="record">
+              <strong>Sharpen to</strong>
+              <HollowValue id={hollow} catalog={hollows} />
+            </div>
+          )}
+          <Notice tone="warning">{HOLLOW_CHANGE_RULE}</Notice>
+        </ConfirmDialog>
+      )}
     </form>
   );
 }
@@ -682,21 +717,28 @@ export function PlayerWorkSheet({
   eventName,
   onClose,
   onSaved,
-  actions,
+  onNext,
+  onFind,
+  onOptions,
 }: {
   context: ProfileContext;
   target: WorkTarget;
   eventName?: string;
   onClose: () => void;
-  onSaved: (message: string) => void;
-  actions?: (busy: boolean) => ReactNode;
+  onSaved: (message: string, name: string) => void;
+  /** Back to the camera for the next skate. */
+  onNext?: () => void;
+  onFind?: () => void;
+  onOptions?: () => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const [host, setHost] = useState<HTMLDivElement | null>(null);
   const search = useSearch({ strict: false });
   const { profile } = context;
+  const name = profile.person.name || profile.discord_name;
   const title = [
     profile.person.number && `Jersey ${profile.person.number}`,
-    profile.person.name || profile.discord_name,
+    name,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -706,30 +748,36 @@ export function PlayerWorkSheet({
       onClose={onClose}
       busy={busy}
       titleContent={
-        <div className="scan-identity">
-          <Identity profile={profile} jerseyFirst />
+        <div className="scan-title">
+          <div className="scan-identity">
+            <Identity profile={profile} jerseyFirst />
+          </div>
+          <Link
+            className="button button--quiet icon-button"
+            to="/profile"
+            search={scopedSearch(search, context.guildId, {
+              id: profile.discord_id,
+            })}
+            aria-label="Profile"
+            title="Profile"
+          >
+            <UserRound size={19} aria-hidden />
+          </Link>
         </div>
+      }
+      footer={
+        <ScanFooter host={setHost} onFind={onFind} onOptions={onOptions} />
       }
     >
       <SharpenForm
         context={context}
         scanTarget={target}
         eventName={eventName}
-        onSaved={onSaved}
+        onSaved={(message) => onSaved(message, name)}
         busyChange={setBusy}
+        actionHost={host}
+        onNext={onNext}
       />
-      <div className="actions spread">
-        <Link
-          className="button button--quiet"
-          to="/profile"
-          search={scopedSearch(search, context.guildId, {
-            id: profile.discord_id,
-          })}
-        >
-          Profile
-        </Link>
-        {actions?.(busy)}
-      </div>
     </Sheet>
   );
 }

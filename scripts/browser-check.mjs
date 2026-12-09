@@ -172,7 +172,7 @@ try {
 
     await navigation("Hollows");
     await page.getByRole("heading", { name: "Hollows", exact: true }).waitFor();
-    assert.equal(await page.locator(".ring-card").count(), 4);
+    assert.equal(await page.locator(".ring-row").count(), 4);
     await screenshot("hollows");
     await page
       .getByRole("button", { name: "Manage availability", exact: true })
@@ -183,7 +183,7 @@ try {
     assert.equal(await availability.locator("input:checked").count(), 4);
     await screenshot("availability");
     await availability
-      .getByRole("button", { name: "Save availability" })
+      .getByRole("button", { name: "Save", exact: true })
       .click();
     await page
       .getByRole("status")
@@ -198,10 +198,19 @@ try {
       .locator(".session")
       .filter({ has: page.getByText("Tuesday game", { exact: true }) });
     await closed.locator("summary").click();
-    await closed
-      .locator("summary")
-      .getByText("Complete", { exact: true })
-      .waitFor();
+    await page.waitForFunction(
+      () =>
+        [...document.querySelectorAll("details.session")].find((session) =>
+          session.textContent.includes("Tuesday game"),
+        )?.open,
+    );
+    assert.equal(
+      await closed
+        .locator("summary")
+        .getByText("Ended", { exact: true })
+        .count(),
+      0,
+    );
     assert.equal(
       await closed.getByRole("button", { name: "Cancel session" }).count(),
       0,
@@ -216,11 +225,11 @@ try {
       .click();
     await screenshot("roster");
     await page
-      .getByRole("button", { name: "Confirm sharpening", exact: true })
+      .getByRole("button", { name: "Complete", exact: true })
       .first()
       .click();
     const completion = page.getByRole("dialog", {
-      name: "Confirm sharpening",
+      name: "Complete sharpening",
       exact: true,
     });
     await completion.getByRole("combobox", { name: "Actual hollow" }).click();
@@ -232,7 +241,7 @@ try {
     await completion.locator('[name="cyclesPerBlade"]').fill("5");
     await screenshot("completion");
     await completion
-      .getByRole("button", { name: "Confirm sharpening", exact: true })
+      .getByRole("button", { name: "Complete", exact: true })
       .click();
     const hollowChange = page.getByRole("dialog", { name: "Hollow changed" });
     await hollowChange
@@ -240,7 +249,7 @@ try {
       .click();
     await page
       .getByRole("status")
-      .filter({ hasText: "Sharpening confirmed." })
+      .filter({ hasText: "Sharpening saved." })
       .waitFor();
     assert.equal(writes.at(-1).actualHollow, "radius-5_8");
     assert.equal(writes.at(-1).pairs, 1);
@@ -253,19 +262,14 @@ try {
       exact: true,
     });
     const count = writes.length;
-    await form
-      .getByRole("button", { name: "Schedule sessions", exact: true })
-      .click();
+    await form.getByRole("button", { name: "Schedule", exact: true }).click();
     assert.equal(writes.length, count);
     await form.locator('[name="description"]').fill("Sunday games");
     await form.locator('[name="date"]').fill("2030-02-03");
     await form.locator('[name="time"]').fill("18:00");
     await form.getByLabel("Repeat", { exact: true }).selectOption("weekly");
     await form.getByLabel("Ends", { exact: true }).selectOption("count");
-    await form.getByLabel("Total sessions", { exact: true }).fill("3");
-    await form
-      .getByText(/Sun, Feb 3, 2030.*Sun, Feb 10, 2030.*Sun, Feb 17, 2030/)
-      .waitFor();
+    await form.getByLabel("Total", { exact: true }).fill("3");
     await form.getByText("Priority booking", { exact: true }).click();
     await form
       .locator('[name="priorityRoleId"]')
@@ -276,9 +280,7 @@ try {
       dialog.scrollTop = 0;
     });
     await screenshot("schedule");
-    await form
-      .getByRole("button", { name: "Schedule sessions", exact: true })
-      .click();
+    await form.getByRole("button", { name: "Schedule", exact: true }).click();
     await page
       .getByRole("status")
       .filter({ hasText: "Sessions scheduled." })
@@ -315,7 +317,7 @@ try {
     await page
       .locator('[name="sourceGuildId"]')
       .selectOption("100000000000000002");
-    await page.getByRole("button", { name: "Save equipment pool" }).click();
+    await page.getByRole("button", { name: "Save pool" }).click();
     await page
       .getByRole("status")
       .filter({ hasText: "Equipment pool saved." })
@@ -325,7 +327,7 @@ try {
 
     await page.locator('[name="sourceGuildId"]').selectOption("own");
     const beforeLeave = writes.length;
-    await page.getByRole("button", { name: "Save equipment pool" }).click();
+    await page.getByRole("button", { name: "Save pool" }).click();
     const leave = page.getByRole("dialog", {
       name: "Permanently leave shared equipment?",
     });
@@ -333,7 +335,7 @@ try {
     await screenshot("equipment-leave");
     await leave.getByRole("button", { name: "Cancel" }).click();
     assert.equal(writes.length, beforeLeave);
-    await page.getByRole("button", { name: "Save equipment pool" }).click();
+    await page.getByRole("button", { name: "Save pool" }).click();
     await leave.getByRole("button", { name: "Leave permanently" }).click();
     await page
       .getByText("Sharing permanently disabled.", { exact: true })

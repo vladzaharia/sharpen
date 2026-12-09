@@ -10,3 +10,45 @@
 - Full code gate is the `check` package script. UI changes also require the browser-check script against the local preview and visual inspection at phone, tablet, and desktop widths.
 - Use the cf CLI and cloudflare.config.ts, never introduce a Wrangler configuration.
 - Keep operational knowledge and owner runbooks in ~/kb/projects/sharpen. Keep only app documentation in this repository.
+
+## UI rules
+
+These hold for every screen, message and diff. A change that breaks one does not merge.
+
+### Every surface
+
+- Each decoration must orient, show state or save a step. Delete any that does none of these.
+- No eyebrow labels, section numbers, taglines or slogans. A heading names the content (the session's name, "Hollows"), never the product.
+- Copy is about the person's task. Never describe the system, its architecture, its queue or its storage, and never show an enum, field or option name.
+- One name per concept: "Walk-in" (never "Ad-hoc" or "Walk-up"), "passes" for blade work, "cycles" for ring life. Shared words live in `src/copy.ts`.
+- Sentence case everywhere, including promo art. No trailing period on a heading, no zero-padded numbers, real plurals ("1 pair", "2 pairs").
+- No line of copy that repeats a nearby button, select value or heading.
+- A disabled control keeps its action label and looks disabled. It is never relabelled as an instruction.
+- Never show a hard-coded value as data.
+- Numbers shown to people are one-based.
+
+### Status
+
+- Badge only exceptions and outcomes (Low, Empty, Cancelled, Revoked, Post failed, Retrying, Sharpened, Not sharpened). A default state (OK, Reserved, Requested, Posted, Assigned) gets no badge.
+- No status column whose value is the same on every row, and no "ready", "online", "live" or "verified" indicator.
+- Tone follows the outcome: success only for completed work, error only for a failure, "Not sharpened" neutral.
+- Two surfaces showing the same state derive it from the same function.
+- Animate only an in-flight process, with a reduced-motion guard.
+
+### Web
+
+- One accent plus the semantic tones. No gradients, no purple, no background blobs or blur.
+- Monospace only for copyable codes. Shadows only on overlays (popover, modal, sheet, toast).
+- A list of like items is one panel with dividers, never a grid of identical bordered cards. No bordered box inside a panel, and no panel holding a single row or button.
+- Icons come from lucide-react only: at most one per button or nav item, never repeated on every row. No Unicode emoji in headings or controls.
+- Build from the shared foundation (control height token, type scale, Modal, Sheet, ConfirmDialog, Form and Field, Failure, Empty, toast, Badge). Do not restyle a one-off.
+
+### Discord
+
+- Messages are emoji-heavy: wherever a fact has an emoji in the custom set, show it. An emoji that carries no information is removed.
+- The custom emoji set is the icon set. One emoji, one meaning; never two emojis for one meaning or one emoji for two. No Unicode emoji or glyphs.
+- An emoji beside a fact does not replace the word a reader needs. Buttons and select options keep their text label.
+- Button emoji come from the one-to-one action map keyed by custom-id action. None is guessed from label text.
+- A title carries an emoji only when it is the message's status.
+- Every message has controls that relate to it and that its reader may use. Never inject the same control into every message.
+- No thumbnail or image unless it shows what the message is about.

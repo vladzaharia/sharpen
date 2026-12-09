@@ -1,6 +1,6 @@
 import { DiscordSDK } from "@discord/embedded-app-sdk";
 
-const READY_TIMEOUT = 15_000;
+const READY_TIMEOUT = 10_000;
 const origins = new Set([
   "https://discord.com",
   "https://ptb.discord.com",
@@ -108,8 +108,9 @@ export function connect(applicationId) {
   });
   return connection;
 }
-export async function authorize(applicationId) {
+export async function authorize(applicationId, onStage) {
   await connect(applicationId);
+  onStage?.("signing-in");
   const encode = (bytes) =>
     btoa(String.fromCharCode(...bytes))
       .replaceAll("+", "-")

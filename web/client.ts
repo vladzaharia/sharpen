@@ -77,9 +77,13 @@ type ActivityAuth = {
   expires: number;
   guildId: string | null;
 };
+export type ActivityStage = "connecting" | "signing-in";
 type ActivityModule = {
   connect(id: string): Promise<void>;
-  authorize(id: string): Promise<ActivityAuth>;
+  authorize(
+    id: string,
+    onStage?: (stage: ActivityStage) => void,
+  ): Promise<ActivityAuth>;
   openExternal(url: string): Promise<unknown>;
 };
 
@@ -88,9 +92,24 @@ let activity: ActivityModule | undefined;
 let activityAuth: ActivityAuth | undefined;
 let authorization: Promise<ActivityAuth> | undefined;
 
+// Where the Activity launch is, for the loading card.
+let stage: ActivityStage = "connecting";
+const stageListeners = new Set<() => void>();
+function setStage(next: ActivityStage) {
+  stage = next;
+  for (const listener of stageListeners) listener();
+}
+export function subscribeStage(listener: () => void) {
+  stageListeners.add(listener);
+  return () => void stageListeners.delete(listener);
+}
+export const activityStage = () => stage;
+const NO_ANSWER = "Discord did not answer. Try again.";
+const SIGN_IN_TIMEOUT = 15_000;
+
 async function loadActivity() {
   const response = await fetch("/api/config");
-  if (!response.ok) throw new Error("Discord setup required.");
+  if (!response.ok) throw new ApiError("Discord setup required.", 502);
   const { applicationId } = (await response.json()) as {
     applicationId: string;
   };
@@ -105,14 +124,31 @@ export function hostSession() {
   if (activityAuth && activityAuth.expires > Date.now() + 30_000)
     return Promise.resolve(activityAuth);
   authorization ??= (async () => {
+    setStage("connecting");
     const { host, applicationId } = await loadActivity();
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      activityAuth = await host.authorize(applicationId);
+      // The handshake has its own wait; this one covers sign-in after it.
+      activityAuth = await Promise.race([
+        host.authorize(applicationId, setStage),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new ApiError(NO_ANSWER, 408)),
+            SIGN_IN_TIMEOUT + 10_000,
+          );
+        }),
+      ]);
     } catch (error) {
-      // A handshake timeout is shown after one wait; Retry sends a new handshake.
+      // A timeout is shown after one wait; Retry sends a new handshake.
       if ((error as { code?: string }).code === "handshake-timeout")
         throw new ApiError((error as Error).message, 408);
-      throw error;
+      if (error instanceof ApiError) throw error;
+      throw new ApiError(
+        (error as Error).message || "Discord sign-in failed.",
+        401,
+      );
+    } finally {
+      clearTimeout(timer);
     }
     return activityAuth;
   })().finally(() => {
@@ -223,6 +259,11 @@ export async function post<T>(
       guild,
     )
   ).json();
+}
+
+export async function signOut() {
+  const { csrf } = await get<{ csrf: string }>("/api/session");
+  await post("/api/logout", "", csrf, {});
 }
 
 export const serversQuery = (member = false) =>

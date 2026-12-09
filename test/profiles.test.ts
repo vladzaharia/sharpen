@@ -5,6 +5,7 @@ import {
 } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+import { HOLLOW_CHANGE_NEEDS } from "../src/copy";
 import { COMPONENTS_V2 } from "../src/discord-layout";
 import { newLabelCode, validCode } from "../src/profiles";
 import {
@@ -223,6 +224,31 @@ describe("profiles and team registration", () => {
     expect(saved.reservations[0]?.hollow_change).toBe(1);
     expect((await workshop().dashboard(admin)).stats.ringUses).toBe(0);
   });
+  it("keeps the session's controls on a refused confirmation", async () => {
+    await register();
+    const session = creation(3);
+    await workshop().handle(session);
+    await workshop().handle(action(session.id, "reserve"));
+    const booking = action(session.id, "book");
+    booking.data?.components?.push({
+      type: 18,
+      component: { type: 3, custom_id: "current_hollow", values: ["fire-3_8"] },
+    });
+    await workshop().handle(booking);
+    const refused = await workshop().handle(
+      interaction({
+        type: 3,
+        member: {
+          user: { id: "100000000000000099", username: "Other" },
+          roles: [],
+          permissions: "0",
+        },
+        data: { custom_id: `sharpen:confirm-hollow:${booking.id}` },
+      }),
+    );
+    expect(JSON.stringify(refused)).toContain("expired");
+    expect(JSON.stringify(refused)).toContain(`sharpen:view:${session.id}`);
+  });
   it("lets only an operator correct both hollows and rejects stale corrections", async () => {
     await registerPlayer();
     const session = creation();
@@ -310,7 +336,7 @@ describe("profiles and team registration", () => {
       (await workshop().profile(admin, userId)).history
         .map((r) => r.description)
         .sort(),
-    ).toEqual(["Ad-hoc sharpening", "Friday game"]);
+    ).toEqual(["Friday game", "Walk-in"]);
     expect(
       (await workshop().sharpeningSessions(admin, userId)).map((e) => e.id),
     ).not.toContain(event.id);
@@ -340,7 +366,7 @@ describe("profiles and team registration", () => {
       "Choose the preferred",
     );
     await expect(mutation({ ...service, cyclesPerBlade: 4 })).rejects.toThrow(
-      "Confirm 10",
+      HOLLOW_CHANGE_NEEDS,
     );
     expect(await workshop().profile(admin)).toMatchObject({
       preferred_hollow: null,
@@ -379,7 +405,7 @@ describe("profiles and team registration", () => {
           .one().response,
     );
     expect(queued).toContain("10 passes");
-    expect(queued).toContain("Go Back");
+    expect(queued).toContain("Go back");
     const back = interaction({
       type: 3,
       data: { custom_id: `sharpen:revise-hollow:${changing.id}` },
@@ -442,7 +468,7 @@ describe("profiles and team registration", () => {
       hollow: "radius-5_8",
       cyclesPerBlade: 10,
     };
-    await expect(mutation(payload)).rejects.toThrow("Confirm 10");
+    await expect(mutation(payload)).rejects.toThrow(HOLLOW_CHANGE_NEEDS);
     await workshop().profileMutation(admin, {
       ...payload,
       hollowChangeConfirmed: true,

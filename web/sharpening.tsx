@@ -42,7 +42,7 @@ export function WorkChoice({
             checked={target?.kind === "adhoc"}
             onChange={() => onChange({ kind: "adhoc" })}
           />
-          Ad-hoc
+          Walk-in
         </label>
       </fieldset>
       {target?.kind === "event" && (

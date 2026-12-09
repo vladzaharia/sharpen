@@ -226,11 +226,9 @@ export function Empty({
 /* One tone map and one status vocabulary */
 
 export const STATUS = {
-  reserved: { label: "Reserved", tone: "neutral" },
   "in-progress": { label: "In progress", tone: "warning" },
   sharpened: { label: "Sharpened", tone: "success" },
-  "not-sharpened": { label: "Not sharpened", tone: "error" },
-  ok: { label: "OK", tone: "success" },
+  "not-sharpened": { label: "Not sharpened", tone: "neutral" },
   low: { label: "Low", tone: "warning" },
   empty: { label: "Empty", tone: "error" },
 } as const satisfies Record<string, { label: string; tone: Tone }>;
@@ -348,6 +346,8 @@ type FieldChild = ReactElement<{
 
 function validityMessage(control: HTMLInputElement) {
   const { validity } = control;
+  const custom = control.dataset.invalid;
+  if (custom && !validity.valueMissing) return custom;
   if (validity.valueMissing) return "Required.";
   if (validity.rangeUnderflow) return `Minimum ${control.min}.`;
   if (validity.rangeOverflow) return `Maximum ${control.max}.`;
@@ -701,7 +701,13 @@ function firstTarget(
     (field instanceof HTMLInputElement &&
       !["date", "time", "datetime-local", "number"].includes(field.type));
   if (field && !(type === "touch" && typing)) return field;
-  return layer.querySelector<HTMLElement>(PRIMARY) ?? true;
+  return (
+    layer.querySelector<HTMLElement>(PRIMARY) ??
+    body.querySelector<HTMLElement>(
+      "[role='radio']:not([data-disabled]), input[type='radio']:not(:disabled)",
+    ) ??
+    true
+  );
 }
 
 type LayerProps = {

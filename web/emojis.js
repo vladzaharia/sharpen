@@ -6,11 +6,28 @@ prepareDiscord().catch((error) => {
 const grid = document.querySelector("#emoji-grid");
 const search = document.querySelector("#emoji-search");
 const group = document.querySelector("#emoji-group");
-const count = document.querySelector("#emoji-count");
+const state = document.querySelector("#emoji-state");
 const refresh = document.querySelector("#emoji-refresh");
 const status = document.querySelector("#status");
 let emojis = [];
 let receipt;
+const pending = state.innerHTML;
+function notice(text, tone) {
+  const box = document.createElement("div");
+  box.className = tone ? `notice notice--${tone} emoji-notice` : "empty";
+  const line = document.createElement("p");
+  line.textContent = text;
+  box.append(line);
+  const again = document.createElement("button");
+  again.type = "button";
+  again.className = "button";
+  again.textContent = "Refresh";
+  again.addEventListener("click", load);
+  box.append(again);
+  if (tone === "error") box.setAttribute("role", "alert");
+  state.replaceChildren(box);
+  refresh.hidden = true;
+}
 function announce(message) {
   status.textContent = message;
   clearTimeout(receipt);
@@ -52,7 +69,7 @@ function render() {
     actions.className = "emoji-actions";
     const download = document.createElement("a");
     const extension = emoji.animated ? "gif" : "png";
-    download.className = "button";
+    download.className = "button button--quiet";
     download.href = emoji.url;
     download.download = `${emoji.name}.${extension}`;
     download.textContent = extension.toUpperCase();
@@ -64,7 +81,7 @@ function render() {
     if (emoji.id && navigator.clipboard) {
       const copy = document.createElement("button");
       copy.type = "button";
-      copy.className = "button";
+      copy.className = "button button--quiet";
       copy.textContent = "Copy";
       copy.setAttribute("aria-label", `Copy ${emoji.name} for Discord`);
       copy.addEventListener("click", async () => {
@@ -83,17 +100,28 @@ function render() {
     fragment.append(card);
   }
   grid.replaceChildren(fragment);
-  count.textContent = `${filtered.length} ${filtered.length === 1 ? "emoji" : "emojis"}`;
+  if (!emojis.length) notice("No emojis.");
+  else if (!filtered.length)
+    state.replaceChildren(
+      Object.assign(document.createElement("p"), {
+        className: "empty",
+        textContent: "No matches.",
+      }),
+    );
+  else state.replaceChildren();
 }
 async function load() {
   refresh.disabled = true;
+  refresh.hidden = false;
+  state.innerHTML = pending;
+  grid.replaceChildren();
   try {
     const response = await fetch("/api/emojis");
     if (!response.ok) throw new Error("Unable to load emojis.");
     emojis = (await response.json()).emojis;
     render();
   } catch {
-    count.textContent = "Unable to load emojis. Try Refresh.";
+    notice("Unable to load emojis.", "error");
   } finally {
     refresh.disabled = false;
   }

@@ -245,11 +245,11 @@ window.addEventListener('message', (event) => {
       .locator("summary")
       .click();
     await frame
-      .getByRole("button", { name: "Confirm sharpening", exact: true })
+      .getByRole("button", { name: "Complete", exact: true })
       .first()
       .click();
     const complete = frame.getByRole("dialog", {
-      name: "Confirm sharpening",
+      name: "Complete sharpening",
       exact: true,
     });
     await complete.getByRole("combobox", { name: "Actual hollow" }).click();
@@ -261,14 +261,14 @@ window.addEventListener('message', (event) => {
       .click();
     assert.equal(await complete.getByLabel("Result").inputValue(), "1");
     await complete
-      .getByRole("button", { name: "Confirm sharpening", exact: true })
+      .getByRole("button", { name: "Complete", exact: true })
       .click();
     await frame
       .getByRole("button", { name: "Confirm 10 passes", exact: true })
       .click();
     await frame
       .getByRole("status")
-      .filter({ hasText: "Sharpening confirmed." })
+      .filter({ hasText: "Sharpening saved." })
       .waitFor();
     assert.equal(writes.at(-1).actualHollow, "radius-5_8");
     assert.equal(writes.at(-1).pairs, 1);
@@ -355,7 +355,7 @@ window.addEventListener('message', (event) => {
     });
     assert.equal(
       await preference
-        .getByRole("button", { name: "Save hollow", exact: true })
+        .getByRole("button", { name: "Save", exact: true })
         .isDisabled(),
       true,
     );
@@ -386,12 +386,10 @@ window.addEventListener('message', (event) => {
         exact: true,
       })
       .check();
-    await preference
-      .getByRole("button", { name: "Save hollow", exact: true })
-      .click();
+    await preference.getByRole("button", { name: "Save", exact: true }).click();
     await frame
       .getByRole("status")
-      .filter({ hasText: "Hollow preference saved." })
+      .filter({ hasText: "Hollow saved." })
       .waitFor();
     assert.equal(writes.at(-1).action, "profile-preference");
     assert.equal(writes.at(-1).preferredHollow, "radius-5_8");

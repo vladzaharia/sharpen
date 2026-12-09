@@ -1,5 +1,5 @@
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { commands } from "../src/commands";
 import { COMPONENTS_V2 } from "../src/discord-layout";
 import {
@@ -287,6 +287,20 @@ async function reserved() {
 }
 
 describe("player flows in Discord", () => {
+  beforeEach(() => {
+    // Players can view every channel, so session posts in other channels stay reachable.
+    outbound.mockImplementation(async (url) => {
+      const path = String(url);
+      if (path.endsWith("/roles"))
+        return Response.json([{ id: guildId, permissions: "1024" }]);
+      if (path.endsWith("/channels"))
+        return Response.json([
+          { id: channelId, permission_overwrites: [] },
+          { id: "100000000000000999", permission_overwrites: [] },
+        ]);
+      throw new Error("Unexpected network request in test");
+    });
+  });
   it("escapes link and heading syntax and shows Manage Session only to those who can use it", () => {
     const stockAll = stock;
     const post = text(renderSession(config, [], 1_900_000_000, stockAll));
@@ -315,6 +329,27 @@ describe("player flows in Discord", () => {
     );
     expect(done).toContain("Session complete");
     expect(done).toContain(`<@${userId}>`);
+  });
+  it("agrees with the public post while sharpening is still open", () => {
+    const booked = [{ slot: 0, user_id: userId, hollow_id: "radius-1_2" }];
+    const now = config.startsAt + 60;
+    const manage = text(managementMessage(config, booked, true, now));
+    expect(manage).not.toContain("Session complete");
+    expect(manage).toContain("1 awaiting sharpening");
+    expect(text(renderSession(config, booked, now, stock))).toContain(
+      "In progress",
+    );
+    expect(
+      text(managementMessage(config, booked, true, config.startsAt + 3 * 3600)),
+    ).toContain("Session complete");
+  });
+  it("gives a non-operator organizer controls once the session has started", () => {
+    const message = text(
+      managementMessage(config, [], false, config.startsAt + 60),
+    );
+    expect(message).toContain(`sharpen:view:${config.id}`);
+    expect(message).not.toContain("sharpen:activity");
+    expect(message).not.toContain("sharpen:complete");
   });
   it("labels queue entries by jersey number and profile name like the web", () => {
     const message = text(
@@ -353,14 +388,14 @@ describe("player flows in Discord", () => {
       }),
     );
     const button = text(response).match(
-      /"style":(\d),"label":"Confirm New Ring"/,
+      /"style":(\d),"label":"Confirm new ring"/,
     );
     expect(button?.[1]).toBe("4");
   });
   it("lets a player change a reservation from any channel instead of dead-ending, once per delivery", async () => {
     const id = await reserved();
     const again = await workshop().handle(card(`sharpen:reserve:${id}`));
-    expect(text(again)).toContain("Change Hollow");
+    expect(text(again)).toContain("Change hollow");
     expect(text(again)).toContain(`sharpen:cancel:${id}`);
     const change = submitBook(id, "fire-3_8");
     const pending = await workshop().handle(change);
@@ -458,7 +493,7 @@ describe("player flows in Discord", () => {
     const open = card("profile:reservation");
     open.data = { ...open.data, values: [id] };
     expect(await workshop().handle(open)).toMatchObject({ type: 6 });
-    expect(text(await queued())).toContain("Change Hollow");
+    expect(text(await queued())).toContain("Change hollow");
     outbound.mockImplementation(async () => Response.json({ id: nextId() }));
     await due();
     await runDurableObjectAlarm(workshop());
@@ -474,7 +509,9 @@ describe("player flows in Discord", () => {
     const choose = card("sharpen:choose-session");
     choose.message = { id: nextId() };
     choose.data = { ...choose.data, values: [id] };
-    expect(text(await workshop().handle(choose))).toContain("Skate sharpening");
+    expect(text(await workshop().handle(choose))).toContain(
+      `${textEmoji("calendar")} Friday game`,
+    );
   });
   it("tells a player privately once when their skates are done", async () => {
     const id = await reserved();
@@ -574,7 +611,7 @@ describe("player flows in Discord", () => {
       action: "inventory",
       ids: [...INITIAL_HOLLOWS, "radius-3_8"],
     });
-    expect(text(await notices())).toContain("Open Server");
-    expect(text(await notices())).not.toContain("Reserve Slot");
+    expect(text(await notices())).toContain("Open server");
+    expect(text(await notices())).not.toContain("Reserve slot");
   });
 });

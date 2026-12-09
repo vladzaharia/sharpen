@@ -7,6 +7,7 @@ import privacy from "../web/privacy.html?raw";
 import accessStyles from "../web/styles.css?raw";
 import terms from "../web/terms.html?raw";
 import {
+  accessPage,
   activityLogin,
   authenticate,
   authRoute,
@@ -28,11 +29,11 @@ import { HOLLOW_CATALOG, hollowImage } from "./hollows";
 import { InputError } from "./model";
 import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
-import { accessError, dashboardPage } from "./web-routes";
+import { dashboardPage } from "./web-routes";
 
 export { EquipmentPool } from "./equipment";
 
-import { ERROR_CONTROLS } from "./workshop";
+import { errorControls } from "./workshop";
 
 export { Workshop } from "./workshop";
 
@@ -229,6 +230,16 @@ async function route(
         },
       );
     }
+    if (url.pathname === "/api/session" && request.method === "GET") {
+      const session = await loginSession(request, env).catch(() => undefined);
+      if (session === undefined) return unavailable();
+      if (!session)
+        return Response.json(
+          { error: "Sign in with Discord." },
+          { status: 401 },
+        );
+      return Response.json({ csrf: session.csrf });
+    }
     if (url.pathname === "/api/servers" && request.method === "GET") {
       let servers: ServerList | null;
       try {
@@ -360,7 +371,8 @@ async function route(
             ?.announcementChannelId
         : payload.action === "schedule" ||
             payload.action === "panel" ||
-            payload.action === "post-channel"
+            payload.action === "post-channel" ||
+            payload.action === "session-edit"
           ? payload.channelId
           : undefined;
     if (destination) {
@@ -388,7 +400,7 @@ async function route(
   if (url.pathname !== "/interactions")
     return request.method === "GET" &&
       request.headers.get("Accept")?.includes("text/html")
-      ? accessError("missing", 404)
+      ? accessPage(request, env, "missing", 404)
       : new Response("Not found", { status: 404 });
   if (request.method !== "POST")
     return new Response("Method not allowed", {
@@ -451,12 +463,14 @@ async function route(
     );
   } catch (error) {
     if (error instanceof Error && error.name === "InputError")
-      return Response.json(privateReply(error.message, ERROR_CONTROLS));
+      return Response.json(
+        privateReply(error.message, errorControls(interaction.data?.custom_id)),
+      );
     console.error(JSON.stringify({ event: "interaction_failed" }));
     return Response.json(
       privateReply(
-        "Couldn’t complete that request. Please try again.",
-        ERROR_CONTROLS,
+        "Couldn’t complete that. Try again.",
+        errorControls(interaction.data?.custom_id),
       ),
     );
   }

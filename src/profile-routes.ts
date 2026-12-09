@@ -33,7 +33,7 @@ async function teamLogoPrefix(guildId: string) {
 }
 async function input(request: Request) {
   const reader = request.body?.getReader();
-  if (!reader) throw new InputError("Invalid request.");
+  if (!reader) throw new InputError("Couldn’t read that. Try again.");
   const chunks: Uint8Array[] = [];
   let size = 0;
   try {
@@ -60,10 +60,10 @@ async function input(request: Request) {
   try {
     data = JSON.parse(new TextDecoder().decode(bytes));
   } catch {
-    throw new InputError("Invalid request.");
+    throw new InputError("Couldn’t read that. Try again.");
   }
   if (!data || typeof data !== "object" || Array.isArray(data))
-    throw new InputError("Invalid request.");
+    throw new InputError("Couldn’t read that. Try again.");
   return data as Record<string, unknown>;
 }
 export async function profileRoute(
@@ -74,7 +74,7 @@ export async function profileRoute(
   if (request.method === "GET") {
     if (url.pathname === "/api/label") {
       const code = (url.searchParams.get("code") ?? "").toUpperCase();
-      if (!validCode(code)) return jsonError("Invalid label.");
+      if (!validCode(code)) return jsonError("That label code isn’t valid.");
       const guildId =
         await env.WORKSHOPS.getByName("label-directory").resolveLabel(code);
       return guildId
@@ -113,6 +113,25 @@ export async function profileRoute(
     request.headers.get("X-Sharpen-Guild") ||
     env.DISCORD_GUILD_ID;
   if (!isSnowflake(guildId)) return jsonError("Choose a Discord server.");
+  // The live roster poll skips the Discord membership check while the
+  // Workshop remembers a recent one; otherwise it falls through to the full path.
+  if (
+    request.method === "GET" &&
+    url.pathname === "/api/event-roster" &&
+    url.searchParams.get("live")
+  ) {
+    try {
+      const session = await loginSession(request, env);
+      if (!session) return jsonError("Sign in with Discord.", 401);
+      const roster = await env.WORKSHOPS.getByName(guildId).liveRoster(
+        session.id,
+        url.searchParams.get("event") ?? "",
+      );
+      if (roster) return Response.json(roster);
+    } catch {
+      // The full request below reports the failure.
+    }
+  }
   let auth: {
     actor: NonNullable<Awaited<ReturnType<typeof guildActor>>>;
     csrf: string;
@@ -298,6 +317,7 @@ export async function profileRoute(
           undefined,
           height as LabelHeight,
           label.label,
+          url.searchParams.get("theme") === "light" ? "light" : "dark",
         );
       }
       return new Response(svg, {
@@ -331,7 +351,7 @@ export async function profileRoute(
     !(await validCsrf(request, auth.csrf)) ||
     !request.headers.get("Content-Type")?.startsWith("application/json")
   )
-    return jsonError("Invalid request origin or CSRF token.", 403);
+    return jsonError("This page is out of date.", 403);
   const payload = await input(request);
   if (url.pathname === "/api/profile-action") {
     if (

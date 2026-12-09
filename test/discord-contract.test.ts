@@ -1,8 +1,16 @@
 import { runDurableObjectAlarm } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { commands } from "../src/commands";
-import { COMPONENTS_V2 } from "../src/discord-layout";
+import {
+  ACTION_EMOJI,
+  actionEmoji,
+  COMPONENTS_V2,
+  messageRows,
+  richMessage,
+} from "../src/discord-layout";
 import { requestsMessage } from "../src/discord-requests";
+import { componentEmoji, textEmoji } from "../src/emojis";
+import { renderSession } from "../src/model";
 import type { Message } from "../src/protocol";
 import {
   admin,
@@ -35,17 +43,28 @@ function expectRich(message: Message) {
   expect(message.components?.[0]?.type).toBe(17);
   expect(message.allowed_mentions.parse).toEqual([]);
   expect(
-    JSON.stringify(message).match(/"custom_id":"profile:activity"/g),
-  ).toHaveLength(1);
+    JSON.stringify(message).match(/"custom_id":"profile:activity"/g)?.length ??
+      0,
+  ).toBeLessThanOrEqual(1);
+  let controls = 0;
   for (const container of message.components ?? []) {
     if (container.type !== 17) continue;
     let external = false;
     for (const row of container.components) {
       if (row.type !== 1) continue;
       expect(row.components.length).toBeLessThanOrEqual(5);
+      controls += row.components.length;
       for (const button of row.components) {
         if (button.type !== 2 || !("label" in button)) continue;
-        expect(button.emoji).toBeDefined();
+        // A control's emoji comes only from its action, never from its label.
+        if ("custom_id" in button) {
+          const icon = /^(?:Previous|Next)$/.test(button.label ?? "")
+            ? undefined
+            : actionEmoji(button.custom_id);
+          expect(button.emoji, button.custom_id).toEqual(
+            icon ? componentEmoji(icon) : undefined,
+          );
+        }
         const isExternal =
           button.style === 5 ||
           ("custom_id" in button && button.custom_id === "profile:activity");
@@ -58,6 +77,7 @@ function expectRich(message: Message) {
       }
     }
   }
+  expect(controls, "Every message has a contextual control").toBeGreaterThan(0);
 }
 
 describe("every registered Discord command", () => {
@@ -141,7 +161,7 @@ describe("rich empty states, errors, and request controls", () => {
       interaction({ type: 3, data: { custom_id: "hollows:mine" } }),
     )) as unknown as { data: Message };
     expectRich(empty.data);
-    expect(JSON.stringify(empty)).toContain("Request a Hollow");
+    expect(JSON.stringify(empty)).toContain("Request a hollow");
   });
   it("lets members browse and withdraw only their own requested hollows", async () => {
     const request = (actor: string) =>
@@ -214,6 +234,190 @@ describe("rich empty states, errors, and request controls", () => {
     expect(result.type).toBe(7);
     expectRich(result.data);
     expect(JSON.stringify(result)).toContain('"type":5');
-    expect(JSON.stringify(result)).toContain("No recorded sharpenings");
+    expect(JSON.stringify(result)).toContain("No sharpenings yet.");
+  });
+});
+
+describe("emoji carry meaning", () => {
+  it("pins one emoji per action and none for navigation", () => {
+    expect(Object.keys(ACTION_EMOJI).sort()).toEqual(
+      [
+        "hollows:catalog",
+        "hollows:mine",
+        "hollows:remaining",
+        "hollows:replace",
+        "hollows:replace-confirm",
+        "hollows:request",
+        "hollows:requests",
+        "hollows:ring",
+        "hollows:usage",
+        "hollows:withdraw",
+        "profile:activity",
+        "profile:edit",
+        "profile:history",
+        "profile:view",
+        "sharpen:cancel",
+        "sharpen:close",
+        "sharpen:confirm-close",
+        "sharpen:confirm-hollow",
+        "sharpen:equipment",
+        "sharpen:finish-confirm",
+        "sharpen:manage",
+        "sharpen:new",
+        "sharpen:reserve",
+        "sharpen:settings",
+        "sharpen:stats",
+        "sharpen:upcoming",
+        "sharpen:view",
+        "teams:list",
+        "teams:new",
+      ].sort(),
+    );
+    expect(
+      Object.fromEntries(
+        [
+          "sharpen:reserve:s",
+          "sharpen:new",
+          "sharpen:view:s",
+          "sharpen:manage:s",
+          "sharpen:upcoming",
+          "sharpen:cancel:s",
+          "sharpen:close:s",
+          "sharpen:confirm-close:s",
+          "hollows:withdraw:radius-1_2",
+          "sharpen:confirm-hollow:p",
+          "sharpen:finish-confirm:p",
+          "hollows:usage:radius-1_2",
+          "hollows:replace:radius-1_2",
+          "hollows:replace-confirm:radius-1_2:1",
+          "hollows:remaining:radius-1_2",
+          "hollows:ring:radius-1_2",
+          "hollows:ring:fire-50",
+          "hollows:catalog:common",
+          "hollows:catalog:fire",
+          "hollows:catalog:radius",
+          "hollows:request",
+          "hollows:mine",
+          "hollows:requests",
+          "profile:view",
+          "profile:edit",
+          "profile:history:0",
+          "profile:activity",
+          "teams:list",
+          "teams:new",
+          "sharpen:stats:overview",
+          "sharpen:stats:hollows",
+          "sharpen:settings:access",
+          "sharpen:settings:booking",
+          "sharpen:equipment",
+          "sharpen:equipment:1",
+          "sharpen:change:s",
+          "hollows:list",
+          "hollows:manage",
+          "profile:history:1",
+          "hollows:review-page:radius-1_2:1",
+        ].map((id) => [id, actionEmoji(id) ?? null]),
+      ),
+    ).toEqual({
+      "sharpen:reserve:s": "reserved",
+      "sharpen:new": "calendar",
+      "sharpen:view:s": "calendar",
+      "sharpen:manage:s": "calendar",
+      "sharpen:upcoming": "calendar",
+      "sharpen:cancel:s": "cancel",
+      "sharpen:close:s": "cancel",
+      "sharpen:confirm-close:s": "cancel",
+      "hollows:withdraw:radius-1_2": "cancel",
+      "sharpen:confirm-hollow:p": "reserved",
+      "sharpen:finish-confirm:p": "complete",
+      "hollows:usage:radius-1_2": "blade",
+      "hollows:replace:radius-1_2": "cycles",
+      "hollows:replace-confirm:radius-1_2:1": "cycles",
+      "hollows:remaining:radius-1_2": "cycles",
+      "hollows:ring:radius-1_2": "radius_ring",
+      "hollows:ring:fire-50": "fire_ring",
+      "hollows:catalog:common": null,
+      "hollows:catalog:fire": "fire_ring",
+      "hollows:catalog:radius": "radius_ring",
+      "hollows:request": "request",
+      "hollows:mine": "request",
+      "hollows:requests": "request",
+      "profile:view": "people",
+      "profile:edit": "register",
+      "profile:history:0": "history",
+      "profile:activity": "activity",
+      "teams:list": "team",
+      "teams:new": "team",
+      "sharpen:stats:overview": "stats",
+      "sharpen:stats:hollows": null,
+      "sharpen:settings:access": "privacy",
+      "sharpen:settings:booking": null,
+      "sharpen:equipment": "pool",
+      "sharpen:equipment:1": null,
+      "sharpen:change:s": null,
+      "hollows:list": null,
+      "hollows:manage": null,
+      "profile:history:1": "history",
+      "hollows:review-page:radius-1_2:1": null,
+    });
+  });
+  it("never reads an emoji from a title or a label", () => {
+    for (const title of [
+      "Cancel reservation",
+      "Sharpening complete",
+      "Hollow requests",
+      "Profile settings",
+      "Reserve a ring",
+      "Team history",
+      "Statistics",
+      "Warning",
+    ]) {
+      const text = JSON.stringify(richMessage(title, ["Line"]));
+      expect(text).toContain(`"## ${title}\\nLine"`);
+    }
+    const [row] = messageRows([
+      {
+        type: 1,
+        components: [
+          { type: 2, style: 2, label: "Cancel", custom_id: "other:cancel" },
+          {
+            type: 2,
+            style: 2,
+            label: "Next",
+            custom_id: "profile:history:1",
+          },
+          {
+            type: 2,
+            style: 2,
+            label: "Complete sharpening",
+            custom_id: "other:complete",
+            emoji: componentEmoji("complete"),
+          },
+        ],
+      },
+    ]);
+    for (const button of row?.components ?? [])
+      expect("emoji" in button ? button.emoji : undefined).toBeUndefined();
+  });
+  it("titles a session post with its own name and its status only", () => {
+    const config = {
+      id: "s",
+      guildId: "1",
+      channelId: "2",
+      creatorId: "3",
+      description: "Cancelled ring request",
+      startsAt: 2_000_000_000,
+      capacity: 2,
+      priorityRoleId: null,
+      publicAt: null,
+    };
+    const title = (message: ReturnType<typeof renderSession>) =>
+      /"## ([^\\"]*)/.exec(JSON.stringify(message))?.[1];
+    expect(title(renderSession(config, [], 1_900_000_000))).toBe(
+      `${textEmoji("calendar")} Cancelled ring request`,
+    );
+    expect(
+      title(renderSession({ ...config, cancelled: true }, [], 1_900_000_000)),
+    ).toBe(`${textEmoji("cancel")} Cancelled ring request`);
   });
 });
