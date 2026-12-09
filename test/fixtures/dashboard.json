@@ -20,7 +20,8 @@
     "id": "100000000000000010",
     "name": "Vlad",
     "admin": true,
-    "manager": true
+    "manager": true,
+    "canSwitchModules": true
   },
   "hollows": [
     {
@@ -643,7 +644,7 @@
     }
   ],
   "ringHistory": [],
-  "modules": {},
+  "enabledModules": ["team", "sharpening"],
   "teamModule": {
     "broken": false,
     "teams": 0,

@@ -452,7 +452,7 @@ describe("positions import action", () => {
   it("refuses while Teams is off", async () => {
     await server(false);
     expect(await send(manager, body())).toMatchObject({
-      error: "Teams are off.",
+      error: "Team management is off.",
     });
   });
 });

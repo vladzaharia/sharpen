@@ -210,7 +210,7 @@ describe("My Games", () => {
       turnTeamsOff(state.storage);
     });
     expect(text(await workshop().handle(click("tm:me:-:my-games")))).toContain(
-      "Teams are off",
+      "Team management is off",
     );
   });
 

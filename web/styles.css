@@ -299,6 +299,17 @@
   .button--primary svg {
     color: var(--accent-ink);
   }
+  /* Discord's own colour and logo: only on the button that starts Discord sign-in. */
+  .button--discord {
+    gap: var(--space-sm);
+    border-color: #5865f2;
+    background: #5865f2;
+    color: #fff;
+  }
+  .button--discord:hover {
+    border-color: #4752c4;
+    background: #4752c4;
+  }
   .button--quiet {
     background: transparent;
     border-color: transparent;
@@ -1314,8 +1325,19 @@
     padding: 0.55rem 0;
     border-block-start: 1px solid var(--line);
   }
-  .menu-links > ul:first-child {
+  .nav-group {
+    border-block-start: 1px solid var(--line);
+  }
+  .nav-group ul {
     border-block-start: 0;
+    padding-block-start: 0;
+  }
+  .nav-heading {
+    margin: 0;
+    padding: 0.7rem 0.7rem 0.3rem;
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
   }
   .nav-link {
     display: flex;
@@ -1338,11 +1360,8 @@
   .nav-link[data-status="active"] {
     box-shadow: inset 2px 0 var(--accent);
   }
-  :is(.nav-link[aria-current="page"], .nav-scan) svg {
+  .nav-link[aria-current="page"] svg {
     color: var(--accent);
-  }
-  .nav-scan {
-    margin-block-end: 0.55rem;
   }
   .utility {
     grid-area: utility;
@@ -2612,6 +2631,11 @@
   }
   .access-actions > form > .button {
     inline-size: 100%;
+  }
+  .access-links {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-sm);
   }
   .entry-card .failure .button {
     inline-size: 100%;

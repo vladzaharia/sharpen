@@ -968,9 +968,11 @@ describe("the direct message fallback", () => {
     await dispatch();
     expect(calls).toEqual([]);
     expect(await notices()).toHaveLength(4);
-    // A manager asks to check again: the permission is looked at once more.
-    await inServer((core) => checkThreadAgain(core, "t1"));
+    // A manager asks to check again: the permission is looked at once more, and the thread is made.
     discord({ permissions: NEEDED });
+    await inServer((core) => checkThreadAgain(core, "t1", nowSeconds()));
+    expect(path(`/channels/${channel}/threads`, "POST")).toHaveLength(1);
+    expect(await inServer((core) => caThreadNote(core, "t1"))).toBeUndefined();
     await inServer((core) =>
       raiseAlert(core, {
         kind: "moved",

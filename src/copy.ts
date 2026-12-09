@@ -45,21 +45,25 @@ export const POST_FAILED = "Discord kept failing. Repost to try again.";
 export const POST_NOT_SENT = "Couldn’t post. Repost to try again.";
 
 /** The team module's switch and health, in Discord and on Settings. */
-export const TEAMS_OFF = "Teams are off";
 export const TEAMS_UNAVAILABLE = "Teams are unavailable";
 /** Module names, one per module (`src/core/module-registry.ts`). */
 export const MODULE_NAMES = {
   team: "Team management",
   sharpening: "Sharpening",
 } as const;
+export const TEAMS_OFF = `${MODULE_NAMES.team} is off`;
 /** The Sharpening switch: the refusal while it is off, and the one it answers while a session runs. */
-export const SHARPENING_OFF = "Sharpening is off";
+export const SHARPENING_OFF = `${MODULE_NAMES.sharpening} is off`;
 export const SESSION_IN_PROGRESS =
   "A session is in progress. Turn off after it ends.";
-/** What stops when a module is turned off, in its confirm on the web and in Discord. */
+/** What a module switch changes for people, beside the switch in both directions. */
 export const MODULE_OFF_EFFECT = {
   team: "Cards, reminders and alerts stop. Posted messages stay.",
   sharpening: "Session posts, requests and DMs stop. Bookings stay.",
+} as const;
+export const MODULE_ON_EFFECT = {
+  team: "Cards, reminders and alerts start again.",
+  sharpening: "Session posts, requests and DMs start again.",
 } as const;
 /** The Captains thread could not be made: a badge on the Teams page. */
 export const NO_THREAD = "No thread";
@@ -118,3 +122,7 @@ export const undoMergeBody = (account: string) =>
 export const linkAccountTitle = (account: string, player: string) =>
   `Link ${account} to ${player}?`;
 export const linkAccountReplaces = (player: string) => `Replaces ${player}.`;
+
+/** The modules, as the menu groups name them. */
+export const TEAM_MANAGEMENT = "Team management";
+export const SHARPENING_MODULE = "Sharpening";

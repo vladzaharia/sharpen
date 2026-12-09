@@ -708,7 +708,7 @@ describe("/api/gameday", () => {
     ]) {
       expect(response.status).toBe(403);
       expect(await response.json()).toMatchObject({
-        error: "Teams are off.",
+        error: "Team management is off.",
         code: "teams-off",
       });
     }
@@ -854,7 +854,7 @@ describe("refusal codes", () => {
     await seed(false);
     const g = await game(nowSeconds());
     expect(await refused(op(captain, mark(g, "me", "here", null)))).toEqual({
-      error: "Teams are off.",
+      error: "Team management is off.",
       code: "teams-off",
     });
   });

@@ -15,12 +15,11 @@ export const DEFAULT_TEAM_SETTINGS = {
   /** Start a found season by itself when every team carries over (design 8.3). */
   autoRollover: false,
 };
-/** `state` is what an older Worker stored; it is carried through untouched and never read (kv `modules` decides). */
-export type TeamSettings = typeof DEFAULT_TEAM_SETTINGS & { state?: string };
+/** No `state`: an older Worker stored one, `Workshop.settings()` drops it, and kv `modules` decides. */
+export type TeamSettings = typeof DEFAULT_TEAM_SETTINGS;
 
 /**
- * The `team` part of the settings, called from `validateSettings`. A stored
- * legacy `state` passes through as it is, so an older Worker sees what it left.
+ * The `team` part of the settings, called from `validateSettings`.
  */
 export function validateTeamSettings(
   input: unknown,
@@ -32,7 +31,6 @@ export function validateTeamSettings(
     input && typeof input === "object"
       ? (input as Record<string, unknown>)
       : {};
-  const legacy = previous?.state;
   const start =
     given.quietStart ??
     previous?.quietStart ??
@@ -73,7 +71,6 @@ export function validateTeamSettings(
     throw new InputError("Choose on or off.", "autoRollover");
   return {
     ...DEFAULT_TEAM_SETTINGS,
-    ...(legacy === undefined ? {} : { state: legacy }),
     ...quiet,
     fetchScope: scope as FetchScope,
     alertsChannelId: channel,

@@ -248,6 +248,26 @@ describe("game card planner", () => {
     expect(await plan()).toBe(1);
   });
 
+  it.each(["off", "setup"])(
+    "a manual game on a team with a channel posts on a server that stored %s before modules, because on is the default",
+    async (legacy) => {
+      await seed();
+      await inServer((_, sql) => sql.exec("DELETE FROM posts"));
+      await runInDurableObject(workshop(), (_, state) => {
+        const stored =
+          state.storage.kv.get<Record<string, unknown>>("settings");
+        state.storage.kv.put("settings", {
+          ...stored,
+          team: { quietStart: "22:00", quietEnd: "08:00", state: legacy },
+        });
+        state.storage.kv.delete("modules");
+      });
+      await game(nowSeconds() + DAY);
+      expect(await plan()).toBe(1);
+      expect(await posts()).toHaveLength(1);
+    },
+  );
+
   it("recovers after a restart: the row stays, and a retired unsent row returns", async () => {
     await seed();
     const id = await game(nowSeconds() + DAY);
@@ -583,9 +603,11 @@ describe("/team", () => {
     expect(text(await workshop().handle(team()))).toContain("No games yet");
     const id = await game(nowSeconds() + DAY);
     await setTeams(false);
-    expect(text(await workshop().handle(team()))).toContain("Teams are off");
+    expect(text(await workshop().handle(team()))).toContain(
+      "Team management is off",
+    );
     expect(text(await workshop().handle(click(`tm:game:${id}:in`)))).toContain(
-      "Teams are off",
+      "Team management is off",
     );
     expect(await answers()).toEqual([]);
   });
