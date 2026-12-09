@@ -505,4 +505,45 @@ describe("profile and label HTTP boundaries", () => {
     ])
       expect(safeReturnPath(unsafe)).toBe("/");
   });
+  it("lists channel names only to a manager", async () => {
+    const operator = "100000000000000041";
+    const manager = "100000000000000042";
+    await workshop().mutate(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "settings",
+      settings: { operatorRoleId: operator, managerRoleIds: [manager] },
+    });
+    const teams = async (roles: string[]) => {
+      vi.setSystemTime(Date.now() + 61_000);
+      outbound.mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.endsWith(`/members/${userId}`))
+          return Response.json({ roles, user: { username: "Skater" } });
+        if (url.endsWith("/roles"))
+          return Response.json([
+            { id: guildId, name: "everyone", permissions: "1024" },
+          ]);
+        if (url.endsWith(`/guilds/${guildId}`))
+          return Response.json({ owner_id: "100000000000000099" });
+        if (url.endsWith("/channels"))
+          return Response.json([
+            { id: "100000000000000051", name: "private-staff", type: 0 },
+          ]);
+        if (url.includes("/members/")) return Response.json({ roles: [] });
+        if (url.endsWith("/emojis")) return Response.json([]);
+        throw new Error(`Unexpected network request ${url}`);
+      });
+      const cookie = `sharpen_session=${await signCookie({ id: userId, name: "Skater", csrf, expires: Date.now() + 600000 }, "test-session-secret-at-least-32-characters")}`;
+      const response = await SELF.fetch(
+        `https://sharpen.example/api/teams?guild=${guildId}`,
+        { headers: { Cookie: cookie } },
+      );
+      expect(response.status).toBe(200);
+      return response.json<{ channels: { name: string }[] | null }>();
+    };
+    expect((await teams([manager])).channels?.map((c) => c.name)).toEqual([
+      "private-staff",
+    ]);
+    expect((await teams([operator])).channels).toEqual([]);
+  });
 });

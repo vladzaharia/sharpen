@@ -17,7 +17,7 @@ import { DEFAULT_TEAM_SETTINGS, type TeamState } from "./settings";
 export const TEAM_SCOPES = ["game", "alert", "rules", "offer"] as const;
 export type TeamScope = (typeof TEAM_SCOPES)[number];
 export const TEAM_ID =
-  /^tm:([a-z]{1,20}):([0-9a-z._-]{1,40})(?::([a-z-]{1,20})(?::([0-9a-z._-]{1,40}))?)?$/;
+  /^(?=.{1,100}$)tm:([a-z]{1,20}):([0-9a-z._-]{1,40})(?::([a-z-]{1,20})(?::([0-9a-z._-]{1,40}))?)?$/;
 
 export type TeamTarget = {
   scope: TeamScope | "dm";

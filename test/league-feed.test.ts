@@ -72,8 +72,10 @@ afterAll(() => {
 });
 
 type Call = { url: string; at: number; headers: Headers };
+const WWW = "https://www.krakenhockeyleague.com";
 const site = {
   calls: [] as Call[],
+  www: (): Response => new Response("User-agent: *\nAllow: /\n"),
   robots: (): Response => new Response("User-agent: *\nAllow: /\n"),
   page: (_url: string, _headers: Headers): Response =>
     new Response("date,home,away\n", { headers: { ETag: '"v1"' } }),
@@ -83,14 +85,16 @@ beforeEach(() => {
   control.failures = 0;
   site.calls = [];
   site.robots = () => new Response("User-agent: *\nAllow: /\n");
+  site.www = () => new Response("User-agent: *\nAllow: /\n");
   site.page = () =>
     new Response("date,home,away\n", { headers: { ETag: '"v1"' } });
   outbound.mockImplementation(async (input, init) => {
     const url = String(input instanceof Request ? input.url : input);
-    if (!url.startsWith(`${ORIGIN}/`))
+    if (!url.startsWith(`${ORIGIN}/`) && url !== `${WWW}/robots.txt`)
       throw new Error("Unexpected network request in test");
     const headers = new Headers(init?.headers);
     site.calls.push({ url, at: Date.now(), headers });
+    if (url === `${WWW}/robots.txt`) return site.www();
     return url === `${ORIGIN}/robots.txt`
       ? site.robots()
       : site.page(url, headers);
@@ -322,6 +326,60 @@ describe("robots.txt", () => {
     await feed().request(guild, "b", schedule("b"));
     await drain(readAt + 2 * DAY + 3 * HOUR);
     expect(site.calls.length).toBeGreaterThan(0);
+    expect(pages()).toHaveLength(0);
+  });
+
+  const moved = (location: string, status = 301) =>
+    new Response(null, { status, headers: { Location: location } });
+
+  it("follows one redirect to robots.txt on the league's other host, a gap later", async () => {
+    site.robots = () => moved(`${WWW}/robots.txt`);
+    const guild = await server();
+    await feed().request(guild, "a", schedule("a"));
+    await drain();
+    expect(site.calls.slice(0, 2).map((call) => call.url)).toEqual([
+      `${ORIGIN}/robots.txt`,
+      `${WWW}/robots.txt`,
+    ]);
+    expect(
+      (site.calls[1]?.at ?? 0) - (site.calls[0]?.at ?? 0),
+    ).toBeGreaterThanOrEqual(10 * SECOND);
+    expect(pages()).toHaveLength(1);
+    expect(site.calls).toHaveLength(3);
+  });
+
+  it.each([
+    "https://example.com/robots.txt",
+    `${WWW}/other.txt`,
+    `${WWW}/robots.txt?x=1`,
+    "http://www.krakenhockeyleague.com/robots.txt",
+  ])("refuses a robots.txt redirect to %s", async (location) => {
+    expectLogs("league_robots");
+    site.robots = () => moved(location);
+    const guild = await server();
+    await feed().request(guild, "a", schedule("a"));
+    await drain(Date.now() + HOUR / 2);
+    expect(site.calls.length).toBeGreaterThan(0);
+    expect(
+      site.calls.every((call) => call.url === `${ORIGIN}/robots.txt`),
+    ).toBe(true);
+    expect(pages()).toHaveLength(0);
+  });
+
+  it("refuses a chain of two robots.txt redirects", async () => {
+    expectLogs("league_robots");
+    site.robots = () => moved(`${WWW}/robots.txt`);
+    site.www = () => moved(`${ORIGIN}/robots.txt`);
+    const guild = await server();
+    await feed().request(guild, "a", schedule("a"));
+    await drain(Date.now() + HOUR / 2);
+    expect(site.calls.slice(0, 2).map((call) => call.url)).toEqual([
+      `${ORIGIN}/robots.txt`,
+      `${WWW}/robots.txt`,
+    ]);
+    expect(site.calls.every((call) => call.url.endsWith("/robots.txt"))).toBe(
+      true,
+    );
     expect(pages()).toHaveLength(0);
   });
 

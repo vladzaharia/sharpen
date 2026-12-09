@@ -296,7 +296,7 @@ type GuildDetails = Awaited<ReturnType<typeof fetchGuildDetails>>;
 const GUILD_DETAILS_MS = 60_000;
 // Roles and owner change rarely and every request needs them: cached for 60 seconds per guild.
 // The member fetch in guildActor stays live, so a member's role loss applies on the next request.
-async function guildDetails(guildId: string, env: Env) {
+export async function guildDetails(guildId: string, env: Env) {
   const key = new Request(`https://guild-details.sharpen.internal/${guildId}`);
   const cache = await caches.open("guild-details").catch(() => null);
   const hit = await cache?.match(key).catch(() => undefined);
@@ -323,7 +323,7 @@ async function guildDetails(guildId: string, env: Env) {
 // Membership is checked first so guilds the user is not in cost one request.
 function fetchGuildDetails(guildId: string, env: Env) {
   return Promise.all([
-    discordRequest<{ id: string; permissions: string }[]>(
+    discordRequest<{ id: string; permissions: string; managed?: boolean }[]>(
       "GET",
       `/guilds/${guildId}/roles`,
       undefined,

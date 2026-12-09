@@ -1,8 +1,9 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { type Actor, validateSettings } from "../src/settings";
-import { DM_HANDLERS } from "../src/team/discord";
+import { DM_HANDLERS, TEAM_ID } from "../src/team/discord";
 import { teamModule } from "../src/team/module";
+import type { Workshop } from "../src/workshop";
 import {
   admin,
   failure,
@@ -174,6 +175,112 @@ describe("team module switch", () => {
   });
 });
 
+/** The guild's roles as Discord returns them; the cached details expire after a minute. */
+function guildRoles(roles: { id: string; managed?: boolean }[]) {
+  vi.setSystemTime(Date.now() + 61_000);
+  outbound.mockImplementation(async (input) => {
+    const url = String(input);
+    if (url.endsWith("/roles"))
+      return Response.json(
+        roles.map((r) => ({ ...r, name: "r", permissions: "0" })),
+      );
+    if (url.endsWith(`/guilds/${guildId}`))
+      return Response.json({ owner_id: "100000000000000099" });
+    throw new Error("Unexpected network request in test");
+  });
+}
+
+describe("turning teams on", () => {
+  it("counts only links to a role the guild has and can give", async () => {
+    expect(await setState("setup")).toBe("");
+    await team();
+    guildRoles([]);
+    expect(await setState("on")).toBe("Link a team to a role first.");
+    guildRoles([{ id: role, managed: true }]);
+    expect(await setState("on")).toBe("Link a team to a role first.");
+    guildRoles([{ id: role }]);
+    expect(await setState("on")).toBe("");
+  });
+});
+
+describe("team link access", () => {
+  const sharpener = "100000000000000061";
+  const managerRole = "100000000000000062";
+  const as = (roles: string[]): Actor => ({
+    ...admin,
+    roles,
+    permissions: "0",
+  });
+  const link = async (
+    who: Actor,
+    instance: Pick<Workshop, "teamLinks" | "profileMutation"> = workshop(),
+  ) => {
+    const page = await instance.teamLinks(who);
+    return instance.profileMutation(who, {
+      requestId: crypto.randomUUID(),
+      action: "team-link-roles",
+      teamId: "t1",
+      roleIds: [role],
+      expected: page.links.find((l) => l.id === "t1")?.stamp,
+    });
+  };
+  const settle = async () => {
+    await team("Blue Team", "t1");
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql.exec("DELETE FROM team_roles"),
+    );
+    await workshop().mutate(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "settings",
+      settings: { operatorRoleId: sharpener, managerRoleIds: [managerRole] },
+    });
+  };
+
+  it("lets a member with only a Manager role read and link", async () => {
+    await settle();
+    const who = as([managerRole]);
+    expect((await workshop().teamLinks(who)).links).toHaveLength(1);
+    expect((await workshop().teams(who)).length).toBe(1);
+    await link(who);
+    expect((await workshop().teamLinks(who)).links[0]?.roles).toHaveLength(1);
+  });
+
+  it("lets a sharpener read but not link", async () => {
+    await settle();
+    const who = as([sharpener]);
+    expect((await workshop().teamLinks(who)).links).toHaveLength(1);
+    expect(await failure((w) => link(who, w))).toContain("Only a manager");
+  });
+
+  it("refuses an ordinary member", async () => {
+    await settle();
+    const who = as([]);
+    const refusal = "Only server managers and the operator role can do that.";
+    expect(await failure((w) => w.teamLinks(who))).toBe(refusal);
+    expect(await failure((w) => w.teams(who))).toBe(refusal);
+    expect(
+      await failure((w) =>
+        w.profileMutation(who, {
+          requestId: crypto.randomUUID(),
+          action: "team-link-roles",
+          teamId: "t1",
+          roleIds: [role],
+        }),
+      ),
+    ).toContain("Only a manager");
+  });
+});
+
+describe("tm: custom ids", () => {
+  it("never accepts an id past Discord's 100 character limit", () => {
+    const longest = `tm:${"a".repeat(20)}:${"b".repeat(40)}:${"c".repeat(20)}:${"d".repeat(14)}`;
+    expect(longest).toHaveLength(100);
+    expect(TEAM_ID.test(longest)).toBe(true);
+    expect(TEAM_ID.test(`${longest}d`)).toBe(false);
+    expect(TEAM_ID.test("tm:game:g1:card:arg")).toBe(true);
+  });
+});
+
 describe("/team and tm: routing", () => {
   const on = async () => {
     expect(await setState("setup")).toBe("");
@@ -223,6 +330,8 @@ describe("direct messages", () => {
     expect(await setState("setup")).toBe("");
     await team();
     expect(await setState("on")).toBe("");
+    // Turning on reads the guild's roles; what follows is counted from here.
+    outbound.mockClear();
   };
   const member = (roles: string[]) =>
     outbound.mockImplementation(async () => Response.json({ roles }));
