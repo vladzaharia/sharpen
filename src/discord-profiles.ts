@@ -5,7 +5,7 @@ import {
   StringSelectMenuBuilder,
   TextInputBuilder,
 } from "@discordjs/builders";
-import { richMessage } from "./discord-layout";
+import { escapeMarkdown, richMessage, webUrl } from "./discord-layout";
 import {
   componentEmoji,
   hollowRingEmoji,
@@ -23,7 +23,6 @@ import type { Profile, Team } from "./profiles";
 import type { Message, MessageRows } from "./protocol";
 import { WORK_GRACE_SECONDS } from "./session-state";
 
-const escapeMarkdown = (s: string) => s.replace(/[\\`*_~|<>]/g, "\\$&");
 const input = (
   id: string,
   label: string,
@@ -135,6 +134,13 @@ export function profileMessage(
         {
           type: 2,
           style: 2,
+          label: "View Sessions",
+          custom_id: "sharpen:upcoming",
+          emoji: componentEmoji("calendar"),
+        },
+        {
+          type: 2,
+          style: 2,
           label: "Open Profile",
           custom_id: "profile:activity",
           emoji: componentEmoji("dashboard"),
@@ -174,7 +180,7 @@ export function profileMessage(
           type: 2,
           style: 5,
           label: "Open Dashboard",
-          url: `https://sharpen.vlad.gg/dashboard${guildId ? `?guild=${guildId}` : ""}`,
+          url: webUrl("/dashboard", guildId || undefined),
         },
       ],
     });
@@ -213,6 +219,23 @@ export function profileMessage(
         r.starts_at + WORK_GRACE_SECONDS > Date.now() / 1000,
     )
     .slice(0, 5);
+  if (upcoming.length)
+    rows.unshift({
+      type: 1,
+      components: [
+        {
+          type: 3,
+          custom_id: "profile:reservation",
+          placeholder: "My reservations",
+          options: upcoming.map((r) => ({
+            label: r.description.slice(0, 100),
+            value: r.session_id,
+            description: hollowLabel(r.hollow_id).slice(0, 100),
+            emoji: hollowRingEmoji(r.hollow_id),
+          })),
+        },
+      ],
+    });
   return richMessage(
     `${textEmoji("people")} ${profile.person.name ? escapeMarkdown(profile.person.name) : "My Profile"}`,
     [
@@ -344,7 +367,7 @@ export function teamsMessage(teams: Team[]): Message {
           type: 2,
           style: 5,
           label: "Manage Teams",
-          url: "https://sharpen.vlad.gg/teams",
+          url: webUrl("/teams"),
         },
       ],
     },

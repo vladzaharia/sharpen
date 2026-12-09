@@ -260,7 +260,7 @@ describe("shared Discord and web controls", () => {
       ),
     ).toMatchObject({ type: 7 });
   });
-  it("shows upcoming sessions from the panel's channel without exposing other channels", async () => {
+  it("lists upcoming sessions for the whole server, from any channel", async () => {
     await workshop().handle(creation());
     const privateGame = creation();
     privateGame.channel_id = nextId();
@@ -277,6 +277,6 @@ describe("shared Discord and web controls", () => {
       data: { flags: COMPONENTS_V2 | 64 },
     });
     expect(JSON.stringify(response)).toContain("Friday game");
-    expect(JSON.stringify(response)).not.toContain("Private team practice");
+    expect(JSON.stringify(response)).toContain("Private team practice");
   });
 });

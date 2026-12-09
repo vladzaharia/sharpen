@@ -415,7 +415,10 @@ async function route(
         ),
       );
     return Response.json(
-      await env.WORKSHOPS.getByName(interaction.guild_id).handle(interaction),
+      await env.WORKSHOPS.getByName(interaction.guild_id).handle(
+        interaction,
+        url.origin,
+      ),
     );
   } catch (error) {
     if (error instanceof Error && error.name === "InputError")

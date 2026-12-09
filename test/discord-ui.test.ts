@@ -4,6 +4,7 @@ import { commands } from "../src/commands";
 import { COMPONENTS_V2 } from "../src/discord-layout";
 import {
   catalogueMessage,
+  managementMessage,
   privateMessage,
   renderPanel,
   sessionModal,
@@ -15,6 +16,7 @@ import {
   type HollowStock,
   INITIAL_HOLLOWS,
 } from "../src/hollows";
+import { renderSession, type SessionConfig } from "../src/model";
 import { DEFAULT_SETTINGS } from "../src/settings";
 import {
   action,
@@ -25,6 +27,8 @@ import {
   interaction,
   nextId,
   registeredHandle,
+  reservations,
+  userId,
   workshop,
 } from "./helpers";
 import { outbound } from "./setup";
@@ -195,5 +199,263 @@ describe("rich Discord interactions", () => {
         embeds: [],
         poll: null,
       });
+  });
+});
+
+const config: SessionConfig = {
+  id: "session-1",
+  guildId,
+  channelId: "100000000000000003",
+  creatorId: userId,
+  description: "[Pay here](https://evil.example)\n# Loud",
+  startsAt: 2_000_000_000,
+  capacity: 2,
+  priorityRoleId: null,
+  publicAt: null,
+  slotMinutes: 5,
+};
+const text = (value: unknown) => JSON.stringify(value);
+const submitBook = (id: string, hollow: string, actor = userId) =>
+  interaction({
+    id: nextId(),
+    type: 5,
+    member: {
+      user: { id: actor, username: "Skater" },
+      roles: [],
+      permissions: "0",
+    },
+    message: { id: nextId(), flags: COMPONENTS_V2 | 64 },
+    data: {
+      custom_id: `sharpen:book:${id}`,
+      components: [
+        {
+          type: 18,
+          component: { type: 3, custom_id: "hollow", values: [hollow] },
+        },
+      ],
+    },
+  });
+const card = (custom_id: string, actor = userId, channel?: string) =>
+  interaction({
+    id: nextId(),
+    type: 3,
+    channel_id: channel ?? "100000000000000999",
+    member: {
+      user: { id: actor, username: "Skater" },
+      roles: [],
+      permissions: "0",
+    },
+    message: { id: nextId(), flags: COMPONENTS_V2 | 64 },
+    data: { custom_id },
+  });
+const queued = () =>
+  runInDurableObject(workshop(), (_instance, state) =>
+    state.storage.sql
+      .exec<{ id: string; response: string }>(
+        "SELECT id, response FROM replies",
+      )
+      .toArray(),
+  );
+const notices = () =>
+  runInDurableObject(workshop(), (_instance, state) =>
+    state.storage.sql
+      .exec<{ user_id: string; message: string }>(
+        "SELECT user_id, message FROM notices",
+      )
+      .toArray(),
+  );
+async function reserved() {
+  const create = creation();
+  await registeredHandle(create);
+  await registeredHandle(action(create.id, "book"));
+  return create.id;
+}
+
+describe("player flows in Discord", () => {
+  it("escapes link and heading syntax and shows Manage Session only to those who can use it", () => {
+    const stockAll = stock;
+    const post = text(renderSession(config, [], 1_900_000_000, stockAll));
+    expect(post).not.toContain("[Pay here](");
+    expect(post).toContain("\\\\[Pay here\\\\]\\\\(https://evil.example\\\\)");
+    expect(post).not.toContain("sharpen:manage");
+    expect(post).toContain("sharpen:view:session-1");
+    expect(
+      text(renderSession(config, [], 1_900_000_000, stockAll, false)),
+    ).not.toContain("sharpen:manage");
+    expect(
+      text(renderSession(config, [], 1_900_000_000, stockAll, true)),
+    ).toContain("sharpen:manage:session-1");
+    expect(text(managementMessage(config, []))).not.toContain("[Pay here](");
+  });
+  it("keeps the post live through the sharpening window and completes it when work ends", () => {
+    const booked = [{ slot: 0, user_id: userId, hollow_id: "radius-1_2" }];
+    const working = text(
+      renderSession(config, booked, config.startsAt + 60, stock),
+    );
+    expect(working).toContain("In progress");
+    expect(working).toContain(`<@${userId}>`);
+    expect(working).not.toContain("sharpen:reserve");
+    const done = text(
+      renderSession(config, booked, config.startsAt + 3 * 60 * 60, stock),
+    );
+    expect(done).toContain("Session complete");
+    expect(done).toContain(`<@${userId}>`);
+  });
+  it("labels queue entries by jersey number and profile name like the web", () => {
+    const message = text(
+      managementMessage(config, [
+        {
+          slot: 0,
+          user_id: userId,
+          hollow_id: "radius-1_2",
+          user_name: "discord",
+          player_name: "Pat Lee",
+          player_number: "87",
+        },
+      ]),
+    );
+    expect(message).toContain("#87 Pat Lee · Slot 1");
+  });
+  it("builds dashboard links from the request origin with the server", async () => {
+    const operator = interaction({ data: { name: "sharpen-profile" } });
+    if (operator.member) operator.member.permissions = "32";
+    await workshop().handle(operator, "https://preview.example");
+    const profile = await workshop().handle(
+      Object.assign(interaction({ data: { name: "sharpen-profile" } }), {
+        member: { user: { id: userId }, roles: [], permissions: "32" },
+      }),
+      "https://preview.example",
+    );
+    expect(text(profile)).toContain(
+      `https://preview.example/dashboard?guild=${guildId}`,
+    );
+    expect(text(profile)).not.toContain("sharpen.vlad.gg");
+  });
+  it("makes ring replacement a danger button", async () => {
+    const response = await workshop().handle(
+      Object.assign(card("hollows:replace:radius-1_2:1"), {
+        member: { user: { id: userId }, roles: [], permissions: "32" },
+      }),
+    );
+    const button = text(response).match(
+      /"style":(\d),"label":"Confirm New Ring"/,
+    );
+    expect(button?.[1]).toBe("4");
+  });
+  it("lets a player change a reservation from any channel instead of dead-ending, once per delivery", async () => {
+    const id = await reserved();
+    const again = await workshop().handle(card(`sharpen:reserve:${id}`));
+    expect(text(again)).toContain("Change Hollow");
+    expect(text(again)).toContain(`sharpen:cancel:${id}`);
+    const change = submitBook(id, "fire-3_8");
+    const pending = await workshop().handle(change);
+    expect(pending).toMatchObject({ type: 6 });
+    const confirmId = (await queued()).find((r) => r.id === change.id);
+    const confirm = card(
+      /sharpen:confirm-hollow:\d+/.exec(confirmId?.response ?? "")?.[0] ?? "",
+    );
+    expect(await workshop().handle(confirm)).toMatchObject({ type: 6 });
+    expect(await workshop().handle(confirm)).toMatchObject({ type: 6 });
+    const rows = await reservations(id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ hollow_id: "fire-3_8", user_id: userId });
+    expect(text(await queued())).toContain("Reserved");
+  });
+  it("updates the confirmation and reserved cards in place and cancels from another channel exactly once", async () => {
+    const id = await reserved();
+    const cancel = card(`sharpen:cancel:${id}`);
+    expect(await workshop().handle(cancel)).toMatchObject({ type: 6 });
+    expect(await workshop().handle(cancel)).toMatchObject({ type: 6 });
+    expect(await reservations(id)).toHaveLength(0);
+    expect(text(await queued())).toContain("Reservation cancelled");
+    const events = await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.sql
+        .exec("SELECT id FROM events WHERE kind = 'cancelled'")
+        .toArray(),
+    );
+    expect(events).toHaveLength(1);
+  });
+  it("opens a reservation from the profile and lists sessions from any channel", async () => {
+    const id = await reserved();
+    const profile = await workshop().handle(
+      interaction({
+        data: { name: "profile" },
+        channel_id: "100000000000000999",
+      }),
+    );
+    expect(text(profile)).toContain("profile:reservation");
+    expect(text(profile)).toContain("sharpen:upcoming");
+    const open = card("profile:reservation");
+    open.data = { ...open.data, values: [id] };
+    expect(await workshop().handle(open)).toMatchObject({ type: 6 });
+    expect(text(await queued())).toContain("Change Hollow");
+    outbound.mockImplementation(async () => Response.json({ id: nextId() }));
+    await due();
+    await runDurableObjectAlarm(workshop());
+    const list = await workshop().handle(card("sharpen:upcoming"));
+    expect(text(list)).toContain("sharpen:choose-session");
+    const choose = card("sharpen:choose-session");
+    choose.message = { id: nextId() };
+    choose.data = { ...choose.data, values: [id] };
+    expect(text(await workshop().handle(choose))).toContain("Skate sharpening");
+  });
+  it("tells a player privately once when their skates are done", async () => {
+    const id = await reserved();
+    const finish = {
+      requestId: crypto.randomUUID(),
+      action: "complete",
+      sessionId: id,
+      slot: 0,
+      pairs: 1,
+      cyclesPerBlade: 4,
+    };
+    await workshop().mutate(admin, guildId, finish);
+    await workshop().mutate(admin, guildId, {
+      ...finish,
+      requestId: crypto.randomUUID(),
+    });
+    expect(await notices()).toHaveLength(1);
+    outbound.mockImplementation(async (url) =>
+      Response.json({
+        id: String(url).includes("/users/@me/channels")
+          ? "100000000000000777"
+          : nextId(),
+      }),
+    );
+    await runDurableObjectAlarm(workshop());
+    const calls = outbound.mock.calls.map(([url]) => String(url));
+    expect(calls.some((u) => u.endsWith("/users/@me/channels"))).toBe(true);
+    expect(
+      calls.some((u) => u.endsWith("/channels/100000000000000777/messages")),
+    ).toBe(true);
+    expect(await notices()).toHaveLength(0);
+  });
+  it("tells a requester once when the requested hollow becomes bookable", async () => {
+    const request = interaction({
+      type: 5,
+      data: {
+        custom_id: "hollows:request-submit",
+        components: [
+          {
+            type: 18,
+            component: { type: 3, custom_id: "hollow", values: ["radius-3_8"] },
+          },
+          { type: 18, component: { type: 4, custom_id: "note", value: "" } },
+        ],
+      },
+    });
+    await registeredHandle(request);
+    const inventory = (ids: string[]) =>
+      workshop().mutate(admin, guildId, {
+        requestId: crypto.randomUUID(),
+        action: "inventory",
+        ids,
+      });
+    await inventory([...INITIAL_HOLLOWS, "radius-3_8"]);
+    await inventory([...INITIAL_HOLLOWS, "radius-3_8"]);
+    const sent = await notices();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.user_id).toBe(userId);
+    expect((await workshop().dashboard(admin)).requests).toHaveLength(0);
   });
 });

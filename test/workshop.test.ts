@@ -46,13 +46,25 @@ describe("reservations and ring usage", () => {
     vi.setSystemTime(session.startsAt * 1000);
     outbound.mockClear();
     await runDurableObjectAlarm(workshop());
-    const edits = () =>
+    const edits = (text: string) =>
       outbound.mock.calls.filter(([, init]) =>
-        String(init?.body).includes("Session complete"),
+        String(init?.body).includes(text),
       );
-    expect(edits()).toHaveLength(1);
-    expect(edits()[0]?.[1]?.method).toBe("PATCH");
-    expect(String(edits()[0]?.[1]?.body)).not.toContain("Reserve Slot");
+    expect(edits("In progress")).toHaveLength(1);
+    expect(edits("In progress")[0]?.[1]?.method).toBe("PATCH");
+    expect(String(edits("In progress")[0]?.[1]?.body)).not.toContain(
+      "Reserve Slot",
+    );
+    expect(edits("Session complete")).toHaveLength(0);
+    const workEnd = (session.startsAt + 3 * 5 * 60 + 30 * 60) * 1000;
+    expect(
+      await runInDurableObject(workshop(), (_instance, state) =>
+        state.storage.getAlarm(),
+      ),
+    ).toBe(workEnd);
+    vi.setSystemTime(workEnd);
+    await runDurableObjectAlarm(workshop());
+    expect(edits("Session complete")).toHaveLength(1);
     const expired = await workshop().handle(
       action(create.id, "book", nextId()),
     );
@@ -64,7 +76,7 @@ describe("reservations and ring usage", () => {
     expect(saved.reservations[0]?.completed_at).toBeNull();
     expect((await workshop().dashboard(admin)).stats.ringUses).toBe(0);
     await runDurableObjectAlarm(workshop());
-    expect(edits()).toHaveLength(1);
+    expect(edits("Session complete")).toHaveLength(1);
   });
   it("restricts bookings to the configured role and still lets a former role holder cancel", async () => {
     const role = nextId();

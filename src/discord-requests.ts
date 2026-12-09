@@ -1,5 +1,5 @@
 import { ActionRowBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
-import { richMessage } from "./discord-layout";
+import { escapeMarkdown, richMessage } from "./discord-layout";
 import { hollowRingEmoji, textEmoji, textHollowEmoji } from "./emojis";
 import { hollowImage, hollowLabel } from "./hollows";
 import type { Message, MessageRows } from "./protocol";
@@ -81,8 +81,6 @@ export function requestsMessage(
         },
   );
   rows.push(actions);
-  const escapeNote = (value: string) =>
-    value.replace(/[\\`*_~|<>[\]()]/g, "\\$&");
   const lines = hollow
     ? [
         `${textHollowEmoji(hollow)}${review ? ` · ${entries.length} requests${pages > 1 ? ` · ${currentPage + 1}/${pages}` : ""}` : ""}`,
@@ -90,7 +88,7 @@ export function requestsMessage(
           .slice(currentPage * 5, currentPage * 5 + 5)
           .map(
             (r) =>
-              `${review ? `<@${r.user_id}> · ` : ""}<t:${Math.floor(r.created_at / 1000)}:d>${r.note ? `\n${escapeNote(r.note)}` : ""}`,
+              `${review ? `<@${r.user_id}> · ` : ""}<t:${Math.floor(r.created_at / 1000)}:d>${r.note ? `\n${escapeMarkdown(r.note)}` : ""}`,
           ),
       ]
     : ["No requests yet."];

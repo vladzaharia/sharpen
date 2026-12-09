@@ -10,6 +10,25 @@ import { componentEmoji, type EmojiName, textEmoji } from "./emojis";
 import { type Message, type MessageRows, noMentions } from "./protocol";
 
 export const COMPONENTS_V2 = 1 << 15;
+export const escapeMarkdown = (value: string) =>
+  value.replace(/[\\`*_~|<>[\]()#]/g, "\\$&");
+let web = { origin: "https://sharpen.vlad.gg", guildId: "" };
+// Rendering is synchronous, so the request's origin and server apply to every message built inside run.
+export function withWebOrigin<T>(
+  origin: string | undefined,
+  guildId: string | undefined,
+  run: () => T,
+): T {
+  const previous = web;
+  web = { origin: origin ?? previous.origin, guildId: guildId ?? "" };
+  try {
+    return run();
+  } finally {
+    web = previous;
+  }
+}
+export const webUrl = (path: string, guildId = web.guildId) =>
+  `${web.origin}${path}${guildId ? `?guild=${guildId}` : ""}`;
 export type MessageImage = { url: string; description: string };
 function titleEmoji(title: string): EmojiName {
   if (/pool/i.test(title)) return "pool";
@@ -160,7 +179,7 @@ export function messageRows(rows: MessageRows): MessageRows {
           type: 2,
           style: 5,
           label: "Open Dashboard",
-          url: "https://sharpen.vlad.gg/dashboard",
+          url: webUrl("/dashboard"),
         };
       else if ("custom_id" in button && id === "profile:activity")
         button = {
