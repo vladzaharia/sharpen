@@ -19,11 +19,14 @@ import { DEFAULT_SETTINGS, validateSettings } from "../src/settings";
 import { type Answerer, answer } from "../src/team/availability";
 import { addGame, cancelGame, editGame } from "../src/team/games";
 import { teamModule } from "../src/team/module";
+import { editEndedOffers } from "../src/team/offer-discord";
 import {
   answerWithOffer,
   declineOffer,
+  offerDelivered,
   offerGeneration,
   offerMessage,
+  offerNoticeReady,
   offerTick,
   offerWakes,
 } from "../src/team/offer-store";
@@ -585,8 +588,8 @@ describe("offer settings", () => {
 });
 
 describe("review fixes", () => {
-  it("offers stay dormant by default: no offer, no wake, no tick work", async () => {
-    expect(OFFERS_LIVE).toBe(false);
+  it("with offers off: no offer, no wake, no tick work", async () => {
+    expect(OFFERS_LIVE).toBe(true);
     const s = await setup();
     const result = await inside((storage) =>
       answerWithOffer(
@@ -597,14 +600,17 @@ describe("review fixes", () => {
           gameId: s.gameId,
           status: "in",
         },
+        false,
       ),
     );
     expect(result.changed).toBe(true);
     expect(result.offer).toBeNull();
-    await inside((storage) => offerTick(storage, Date.now()));
+    await inside((storage) => offerTick(storage, Date.now(), false));
     expect(await offers()).toEqual([]);
     expect(await offerNotices()).toEqual([]);
-    expect(await inside((storage) => offerWakes(storage))).toEqual([]);
+    expect(
+      await inside((storage) => offerWakes(storage, Date.now(), false)),
+    ).toEqual([]);
   });
 
   it("an error in the offer step keeps the In answer and logs it", async () => {
@@ -717,5 +723,355 @@ describe("review fixes", () => {
     );
     expect((await say(s, recent, "in")).offer).toBeNull();
     expect(await offers()).toEqual([]);
+  });
+});
+
+describe("offer messages", () => {
+  const CHANNEL = "300000000000000001";
+  const DM_MESSAGE = "300000000000000002";
+  const offerCard = (s: Setup) => ({
+    id: DM_MESSAGE,
+    flags: (1 << 15) | 64,
+    components: [
+      {
+        type: 17,
+        components: [
+          {
+            type: 1,
+            components: [
+              {
+                type: 2,
+                custom_id: `tm:dm:${guildId}:${s.sessionId}:no-thanks`,
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  const dmPress = (
+    s: Setup,
+    user: string,
+    last: string,
+    type = 3,
+    extra: Record<string, unknown> = {},
+  ) => {
+    const {
+      guild_id: _g,
+      member: _m,
+      ...rest
+    } = interaction({
+      type: type as never,
+      channel_id: CHANNEL,
+      message: offerCard(s),
+      data: {
+        custom_id: `tm:dm:${guildId}:${s.sessionId}:${last}`,
+        ...extra,
+      },
+    } as never);
+    return { ...rest, user: { id: user, username: "Skater" } } as never;
+  };
+  const hollowSubmit = {
+    components: [
+      {
+        type: 18,
+        component: { type: 3, custom_id: "hollow", values: ["radius-1_2"] },
+      },
+    ],
+  };
+  const member = () =>
+    outbound.mockImplementation(async () => Response.json({ roles: ["R1"] }));
+  const dmOffer = async (s: Setup, player: string) => {
+    await say(s, player, "in");
+    await inside((storage) =>
+      storage.sql.exec(
+        "UPDATE sharpen_offers SET via = 'dm' WHERE user_id = ?",
+        player,
+      ),
+    );
+  };
+  const json = (value: unknown) => JSON.stringify(value);
+
+  it("Reserve Slot reserves only after the modal, closes the offer as reserved and swaps the offer for the reservation", async () => {
+    const s = await setup();
+    const player = s.players[0] ?? "";
+    await dmOffer(s, player);
+    member();
+    const modal = (await workshop().handleDm(
+      dmPress(s, player, "reserve"),
+    )) as unknown as { type: number };
+    expect(modal.type).toBe(9);
+    expect((await ledger()).reservations).toEqual([]);
+    const done = (await workshop().handleDm(
+      dmPress(s, player, "reserve-submit", 5, hollowSubmit),
+    )) as unknown as { type: number };
+    expect(done.type).toBe(7);
+    expect(json(done)).toContain("Reserved");
+    expect(json(done)).not.toContain("no-thanks");
+    expect(await ledger()).toMatchObject({ reservations: [player], usage: 0 });
+    expect((await offers())[0]?.outcome).toBe("reserved");
+    // Edited in place: nothing left for the background edit.
+    expect(
+      await inside((storage) =>
+        storage.sql
+          .exec("SELECT 1 FROM offer_messages WHERE edited_at IS NULL")
+          .toArray(),
+      ),
+    ).toEqual([]);
+  });
+
+  it("a duplicate reserve-submit reserves once and replays its answer", async () => {
+    const s = await setup();
+    const player = s.players[0] ?? "";
+    await dmOffer(s, player);
+    member();
+    const submit = dmPress(s, player, "reserve-submit", 5, hollowSubmit);
+    const first = await workshop().handleDm(submit);
+    const second = await workshop().handleDm(submit);
+    expect(json(second)).toBe(json(first));
+    expect((await ledger()).reservations).toEqual([player]);
+  });
+
+  it("two members reserving the last slot at once: one reserves, the other is told", async () => {
+    const s = await setup({ players: 2, slots: 1 });
+    const [a = "", b = ""] = s.players;
+    await dmOffer(s, a);
+    await dmOffer(s, b);
+    member();
+    const results = await Promise.all(
+      [a, b].map((p) =>
+        workshop().handleDm(dmPress(s, p, "reserve-submit", 5, hollowSubmit)),
+      ),
+    );
+    expect((await ledger()).reservations).toHaveLength(1);
+    expect(
+      results.filter((r) => (r as unknown as { type: number }).type === 7),
+    ).toHaveLength(1);
+    expect(json(results)).toMatch(/Offer ended|Session full/);
+  });
+
+  it("an offer that expires while the modal is open answers Offer ended and reserves nothing", async () => {
+    const s = await setup();
+    const player = s.players[0] ?? "";
+    await dmOffer(s, player);
+    member();
+    await workshop().handleDm(dmPress(s, player, "reserve"));
+    await inside((storage) =>
+      storage.sql.exec("UPDATE sharpen_offers SET outcome = 'expired'"),
+    );
+    const late = await workshop().handleDm(
+      dmPress(s, player, "reserve-submit", 5, hollowSubmit),
+    );
+    expect(json(late)).toContain("Offer ended");
+    expect(json(late)).not.toContain("This button expired");
+    expect((await ledger()).reservations).toEqual([]);
+  });
+
+  it("a forged id reserves and declines nothing for someone else", async () => {
+    const s = await setup({ players: 2 });
+    const [a = "", b = ""] = s.players;
+    await dmOffer(s, a);
+    member();
+    const stranger = await workshop().handleDm(
+      dmPress(s, b, "reserve-submit", 5, hollowSubmit),
+    );
+    expect(json(stranger)).toContain("Offer ended");
+    const declined = await workshop().handleDm(dmPress(s, b, "no-thanks"));
+    expect(json(declined)).toContain("Offer ended");
+    expect((await ledger()).reservations).toEqual([]);
+    expect((await offers()).find((r) => r.user_id === a)?.outcome).toBeNull();
+  });
+
+  it("No Thanks declines, keeps the rest of the message and leaves nothing to edit", async () => {
+    const s = await setup();
+    const player = s.players[0] ?? "";
+    await dmOffer(s, player);
+    member();
+    const declined = (await workshop().handleDm(
+      dmPress(s, player, "no-thanks"),
+    )) as unknown as { type: number };
+    expect(declined.type).toBe(7);
+    expect(json(declined)).toContain("Offer declined");
+    expect((await offers())[0]?.outcome).toBe("declined");
+    // A second press on the ended offer is plain words with a control.
+    const again = await workshop().handleDm(dmPress(s, player, "no-thanks"));
+    expect(json(again)).toContain("Offer ended");
+    expect(json(again)).toContain("Open Sharpen");
+  });
+
+  it("a reservation made elsewhere edits the delivered DM, also after a restart", async () => {
+    const s = await setup();
+    const player = s.players[0] ?? "";
+    await dmOffer(s, player);
+    await inside((storage) =>
+      storage.sql.exec(
+        "INSERT INTO offer_messages (session_id, user_id, channel_id, message_id) VALUES (?, ?, ?, ?)",
+        s.sessionId,
+        player,
+        CHANNEL,
+        DM_MESSAGE,
+      ),
+    );
+    await book(s, player);
+    expect((await offers())[0]?.outcome).toBe("reserved");
+    await evictDurableObject(workshop());
+    const patches: string[] = [];
+    outbound.mockImplementation(async (_url, init) => {
+      if (init?.method === "PATCH") {
+        patches.push(String(init.body));
+        return Response.json({});
+      }
+      return Response.json({ components: offerCard(s).components });
+    });
+    await runInDurableObject(workshop(), (_, state) =>
+      editEndedOffers({ storage: state.storage }),
+    );
+    expect(patches).toHaveLength(1);
+    expect(patches[0]).toContain("Reserved");
+    expect(patches[0]).not.toContain("no-thanks");
+    await runInDurableObject(workshop(), (_, state) =>
+      editEndedOffers({ storage: state.storage }),
+    );
+    expect(patches).toHaveLength(1);
+  });
+
+  it("an offer DM waits out quiet hours on a DST night and records where it was delivered", async () => {
+    vi.setSystemTime(Date.UTC(2030, 2, 10, 6, 46));
+    const s = await setup({
+      date: "2030-03-10",
+      time: "09:00",
+      gameTime: "11:00",
+    });
+    const player = s.players[0] ?? "";
+    await say(s, player, "in");
+    vi.setSystemTime(Date.UTC(2030, 2, 10, 7, 0));
+    await tick();
+    const id = `offer:${s.sessionId}:${player}`;
+    expect(await inside((storage) => offerNoticeReady(storage, id))).toBe(
+      "wait",
+    );
+    vi.setSystemTime(Date.UTC(2030, 2, 10, 15));
+    expect(await inside((storage) => offerNoticeReady(storage, id))).toBe(
+      "send",
+    );
+    await inside((storage) =>
+      offerDelivered(storage, id, Date.now(), {
+        id: DM_MESSAGE,
+        channel_id: CHANNEL,
+      }),
+    );
+    expect(
+      await inside((storage) =>
+        storage.sql.exec("SELECT message_id FROM offer_messages").toArray(),
+      ),
+    ).toEqual([{ message_id: DM_MESSAGE }]);
+  });
+
+  const serverPress = (
+    user: string,
+    customId: string,
+    type = 3,
+    extra: Record<string, unknown> = {},
+    message?: unknown,
+  ) =>
+    interaction({
+      type: type as never,
+      member: {
+        user: { id: user, username: "Skater" },
+        roles: ["R1"],
+        permissions: "0",
+      },
+      ...(message ? { message } : {}),
+      data: { custom_id: customId, ...extra },
+    } as never);
+
+  it("the In confirmation carries the offer as its second container; No Thanks leaves the first untouched", async () => {
+    const s = await setup();
+    const player = s.players[0] ?? "";
+    const confirmation = json(
+      await workshop().handle(serverPress(player, `tm:game:${s.gameId}:in`)),
+    );
+    expect(confirmation).toContain("Sharpen before the game?");
+    expect(confirmation).toContain(`sharpen:reserve:${s.sessionId}`);
+    expect(confirmation).toContain(`tm:offer:${s.sessionId}:no-thanks`);
+    expect((await ledger()).reservations).toEqual([]);
+    const card = {
+      id: "400000000000000001",
+      flags: (1 << 15) | 64,
+      components: [
+        { type: 17, components: [{ type: 10, content: "## In" }] },
+        {
+          type: 17,
+          components: [
+            {
+              type: 1,
+              components: [
+                { type: 2, custom_id: `tm:offer:${s.sessionId}:no-thanks` },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const declined = json(
+      await workshop().handle(
+        serverPress(player, `tm:offer:${s.sessionId}:no-thanks`, 3, {}, card),
+      ),
+    );
+    expect(declined).toContain("## In");
+    expect(declined).not.toContain("no-thanks");
+    const ended = json(
+      await workshop().handle(
+        serverPress(player, `tm:offer:${s.sessionId}:no-thanks`, 3, {}, card),
+      ),
+    );
+    expect(ended).toContain("Offer ended");
+    expect(ended).toContain("Reserve Slot");
+  });
+
+  it("Reserve Slot from the confirmation swaps only the offer for the reservation", async () => {
+    const s = await setup();
+    const player = s.players[0] ?? "";
+    await say(s, player, "in");
+    const card = {
+      id: "400000000000000001",
+      flags: (1 << 15) | 64,
+      components: [
+        { type: 17, components: [{ type: 10, content: "## In" }] },
+        {
+          type: 17,
+          components: [
+            {
+              type: 1,
+              components: [
+                { type: 2, custom_id: `tm:offer:${s.sessionId}:no-thanks` },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const submit = serverPress(
+      player,
+      `sharpen:book:${s.sessionId}`,
+      5,
+      hollowSubmit,
+      card,
+    );
+    await registerPlayer(player);
+    await workshop().handle(submit);
+    expect((await offers())[0]?.outcome).toBe("reserved");
+    const patched = await inside(
+      (storage) =>
+        storage.sql
+          .exec<{ response: string }>(
+            "SELECT response FROM replies WHERE id = ?",
+            submit.id,
+          )
+          .toArray()[0]?.response,
+    );
+    expect(patched).toContain("## In");
+    expect(patched).toContain("Reserved");
+    expect(patched).not.toContain("no-thanks");
   });
 });

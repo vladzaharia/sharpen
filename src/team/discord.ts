@@ -18,6 +18,7 @@ import {
 } from "./game-discord";
 import { alertSync } from "./league/discord";
 import { ANSWER_FOR, MANAGE_HANDLERS } from "./manage-discord";
+import { noThanks } from "./offer-discord";
 import { personOf } from "./positions";
 import {
   dmRanks,
@@ -55,7 +56,7 @@ export type TeamContext = {
   target: TeamTarget;
 };
 export type TeamHandler = (context: TeamContext) => object;
-/** Server scope handlers; T38c registers `offer`, the game, alert and rules packages theirs. */
+/** Server scope handlers, one per package. */
 export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
   game: (context) => {
     const { action = "", arg } = context.target;
@@ -70,6 +71,10 @@ export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
     if (context.target.action === "manage") return alertManage(context);
     if (context.target.action !== "sync") throw unknownControl();
     return alertSync(context);
+  },
+  offer: (context) => {
+    if (context.target.action !== "no-thanks") throw unknownControl();
+    return noThanks(context);
   },
   rules: (context) => {
     if (context.target.action !== "more") throw unknownControl();
@@ -91,6 +96,7 @@ export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
 /** Direct-message handlers, by the action at the end of `tm:dm:<guildId>:<subject>:<action>`. */
 export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
   ...DM_GAME_HANDLERS,
+  "no-thanks": noThanks,
   ranks: dmRanks,
   "ranks-submit": dmRanksSubmit,
   reminders: dmReminders,

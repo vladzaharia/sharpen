@@ -804,7 +804,13 @@ describe("DM answer buttons", () => {
     await seed();
     member([role]);
     const open = text(await workshop().handleDm(press("reminders", "-")));
-    for (const words of ["Game day only", "Essentials only", "No nudge"])
+    for (const words of [
+      "Game day only",
+      "Essentials only",
+      "No nudge",
+      "sharpening offers",
+      "no offers",
+    ])
       expect(open).toContain(words);
     const {
       guild_id: _g,
