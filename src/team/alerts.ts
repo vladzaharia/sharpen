@@ -8,7 +8,12 @@ import { enqueueNotice } from "../core/delivery";
 import { runMutation } from "../core/ledger";
 import type { Core, Post, PostKind } from "../core/module";
 import { DiscordError, discordRequest } from "../discord";
-import { escapeMarkdown, richMessage, webUrl } from "../discord-layout";
+import {
+  escapeMarkdown,
+  forServer,
+  richMessage,
+  webUrl,
+} from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
 import { type EmojiName, lineEmoji, pairEmoji, textEmoji } from "../emojis";
 import { InputError } from "../errors";
@@ -566,6 +571,9 @@ function lateButtons(
 
 /** The alert as a message: in the Captains thread (`dm` false), or in a direct message, where only links work. */
 function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
+  return forServer(core.storage, () => renderAlert(core, alert, dm));
+}
+function renderAlert(core: Core, alert: AlertRow, dm: boolean): Message {
   const detail = detailOf(alert);
   const game = gameOf(core, alert.game_id);
   const resolved = alert.resolved_at !== null;

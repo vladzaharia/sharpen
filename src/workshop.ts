@@ -2612,7 +2612,7 @@ export class Workshop extends DurableObject<Env> {
     // The last button's league counts belong to that interaction, never to this one.
     this.syncStatus = null;
     const reply = (title: string, body?: string) =>
-      withWebOrigin(origin, "", () => privateReply(title, dmRows(), body));
+      withWebOrigin(origin, guildId, () => privateReply(title, dmRows(), body));
     const refuse = (reason: string, title: string, body?: string) => {
       console.warn(JSON.stringify({ event: "dm_interaction_refused", reason }));
       return reply(title, body);

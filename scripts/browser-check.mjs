@@ -512,6 +512,31 @@ try {
         );
       assert.ok(href.endsWith(target));
     }
+    // A server named by the link goes through sign-in and is shown nowhere before it.
+    const server = "100000000000000555";
+    const requests = [];
+    page.on("request", (request) => requests.push(request.url()));
+    await page.goto(`${origin}/signin?guild=${server}`);
+    await page.getByRole("link", { name: "Continue with Discord" }).waitFor();
+    for (const [entry, target] of [
+      ["Continue with Discord", "/profile"],
+      ["Apps", "/apps"],
+      ["Dashboard", "/dashboard"],
+    ])
+      assert.equal(
+        await page
+          .getByRole("link", { name: entry, exact: true })
+          .getAttribute("href"),
+        `/auth/discord?next=${encodeURIComponent(`${target}?guild=${server}`)}`,
+      );
+    assert.equal(await page.locator("main img").count(), 1);
+    assert.ok(!requests.some((url) => url.includes("guild-icons")));
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await page.screenshot({ path: `${output}/sign-in-server-${name}.png` });
     await context.close();
   }
   const context = await browser.newContext();

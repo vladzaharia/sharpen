@@ -16,7 +16,7 @@ export const dmRows = (): MessageRows => [
   {
     type: 1,
     components: [
-      { type: 2, style: 5, label: "Open Sharpen", url: webUrl("/", "") },
+      { type: 2, style: 5, label: "Open Sharpen", url: webUrl("/") },
     ],
   },
 ];

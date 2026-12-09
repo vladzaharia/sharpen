@@ -326,3 +326,140 @@ describe("signed-in visitors", () => {
     expect(await response.text()).not.toContain("<h1>Sign in</h1>");
   });
 });
+
+describe("a server named by the link", () => {
+  const guild = "100000000000000555";
+  const hostileGuilds = [
+    "abc",
+    "1234",
+    "1".repeat(21),
+    `${guild}%0d%0a`,
+    `${guild}%20`,
+    "-1",
+    "1e17",
+    "0x1000000000000000",
+    "%EF%BC%91".repeat(18),
+    "'%20or%201=1",
+    "<script>",
+  ];
+  it("is kept by safeReturnPath only as one snowflake", () => {
+    expect(safeReturnPath(`/profile?guild=${guild}`)).toBe(
+      `/profile?guild=${guild}`,
+    );
+    expect(safeReturnPath(`/?guild=${guild}`)).toBe(`/profile?guild=${guild}`);
+    for (const value of hostileGuilds)
+      expect(safeReturnPath(`/dashboard?guild=${value}`), value).toBe(
+        "/profile",
+      );
+    expect(safeReturnPath(`/apps?guild=${guild}&guild=${guild}`)).toBe(
+      "/profile",
+    );
+    expect(safeReturnPath("/apps?guild=")).toBe("/profile");
+  });
+  it("travels with next through the login cookie and the callback", async () => {
+    const { cookie, state } = await begin(
+      encodeURIComponent(`/apps?guild=${guild}`),
+    );
+    discordOk();
+    const response = await SELF.fetch(
+      `${origin}/auth/callback?state=${state}&code=c`,
+      { headers: { Cookie: cookie }, redirect: "manual" },
+    );
+    expect(response.headers.get("Location")).toBe(`/apps?guild=${guild}`);
+  });
+  it("is added to the destination by /auth/discord and ignored when hostile", async () => {
+    for (const [query, expected] of [
+      [`guild=${guild}`, `/profile?guild=${guild}`],
+      [`guild=${guild}&next=%2Fdashboard`, `/dashboard?guild=${guild}`],
+      ["guild=evil&next=%2Fdashboard", "/dashboard"],
+      [`next=%2Fapps%3Fguild%3D${guild}`, `/apps?guild=${guild}`],
+    ] as const) {
+      const response = await SELF.fetch(`${origin}/auth/discord?${query}`, {
+        redirect: "manual",
+      });
+      const login = response.headers.get("Set-Cookie")?.split(";")[0] ?? "";
+      const state = new URL(
+        response.headers.get("Location") ?? "",
+      ).searchParams.get("state");
+      discordOk();
+      const done = await SELF.fetch(
+        `${origin}/auth/callback?state=${state}&code=c`,
+        { headers: { Cookie: login }, redirect: "manual" },
+      );
+      expect(done.headers.get("Location"), query).toBe(expected);
+    }
+  });
+  it("re-validates a forged cookie in the callback", async () => {
+    discordOk();
+    for (const value of hostileGuilds) {
+      const response = await SELF.fetch(
+        `${origin}/auth/callback?state=s1&code=c`,
+        {
+          headers: { Cookie: await forged(`/profile?guild=${value}`) },
+          redirect: "manual",
+        },
+      );
+      expect(response.headers.get("Location"), value).toBe("/profile");
+    }
+  });
+  it("is carried by every button of the sign-in screen without naming the server", async () => {
+    for (const path of [
+      `/signin?guild=${guild}`,
+      `/?guild=${guild}`,
+      `/signin?next=${encodeURIComponent(`/profile?guild=${guild}`)}`,
+    ]) {
+      const html = await (await SELF.fetch(`${origin}${path}`)).text();
+      const next = (target: string) =>
+        encodeURIComponent(`${target}?guild=${guild}`);
+      expect(html, path).toContain(
+        `href="/auth/discord?next=${next("/profile")}"`,
+      );
+      expect(html, path).toContain(
+        `href="/auth/discord?next=${next("/apps")}"`,
+      );
+      expect(html, path).toContain(
+        `href="/auth/discord?next=${next("/dashboard")}"`,
+      );
+      expect(html, path).not.toContain("Open ");
+    }
+  });
+  it("reveals nothing about the server before sign-in", async () => {
+    outbound.mockImplementation(async () => {
+      throw new Error("Unexpected network request");
+    });
+    const html = await (
+      await SELF.fetch(`${origin}/signin?guild=${guild}`)
+    ).text();
+    expect(outbound).not.toHaveBeenCalled();
+    expect(html).not.toContain("guild-icons");
+    expect(html).toContain("<h1>Sign in</h1>");
+    const plain = await (await SELF.fetch(`${origin}/signin`)).text();
+    expect(
+      html.replaceAll(guild, "").replaceAll(encodeURIComponent(`?guild=`), ""),
+    ).toBe(plain.replaceAll(encodeURIComponent(`?guild=`), ""));
+  });
+  it("ignores a hostile guild on the sign-in screen", async () => {
+    for (const value of hostileGuilds) {
+      const html = await (
+        await SELF.fetch(`${origin}/signin?guild=${value}`)
+      ).text();
+      expect(html, value).toContain('href="/auth/discord?next=%2Fprofile"');
+    }
+  });
+  it("sends a signed-in visitor to the server, and refuses a hostile one", async () => {
+    const headers = { Cookie: await session() };
+    for (const [path, target] of [
+      [`/signin?guild=${guild}`, `/profile?guild=${guild}`],
+      [`/?guild=${guild}`, `/profile?guild=${guild}`],
+      [`/signin?next=%2Fapps&guild=${guild}`, `/apps?guild=${guild}`],
+      ["/?guild=evil", "/profile"],
+    ]) {
+      const response = await SELF.fetch(`${origin}${path}`, {
+        headers,
+        redirect: "manual",
+      });
+      const location = new URL(response.headers.get("Location") ?? "");
+      expect(location.pathname + location.search, path).toBe(target);
+    }
+  });
+});

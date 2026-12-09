@@ -206,6 +206,28 @@ describe("apps over HTTP", () => {
     );
   });
 
+  it("opens the named server only when the person is in it", async () => {
+    await workshop().bootstrap(guildId);
+    const cookie = await login("32");
+    const other = "100000000000000777";
+    for (const named of [other, "abc", `${guildId}x`]) {
+      const entry = await SELF.fetch(
+        `https://sharpen.example/apps?guild=${named}`,
+        { headers: { Cookie: cookie }, redirect: "manual" },
+      );
+      expect(entry.headers.get("Location"), named).toBe(
+        `https://sharpen.example/apps/sharpening?guild=${guildId}`,
+      );
+    }
+    const member = await SELF.fetch(
+      `https://sharpen.example/apps?guild=${guildId}`,
+      { headers: { Cookie: cookie }, redirect: "manual" },
+    );
+    expect(member.headers.get("Location")).toBe(
+      `https://sharpen.example/apps/sharpening?guild=${guildId}`,
+    );
+  });
+
   it("shows the list when arriving from an app, and when there is no app", async () => {
     await workshop().bootstrap(guildId);
     const cookie = await login("32");

@@ -3,7 +3,12 @@ import type { Env } from "./env";
 import { avatarHash, isSnowflake } from "./protocol";
 import type { Actor } from "./settings";
 import { isAdmin } from "./settings";
-import { accessError, DEFAULT_RETURN, dashboardPage } from "./web-routes";
+import {
+  accessError,
+  DEFAULT_RETURN,
+  dashboardPage,
+  withGuild,
+} from "./web-routes";
 
 const encoder = new TextEncoder();
 export function base64url(bytes: Uint8Array): string {
@@ -586,11 +591,7 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
     env.SESSION_SECRET.length < 32 ||
     !env.DISCORD_APPLICATION_ID
   )
-    return accessError(
-      "setup",
-      503,
-      safeReturnPath(url.searchParams.get("next")),
-    );
+    return accessError("setup", 503, signInDestination(url.searchParams));
   if (url.pathname === "/auth/discord") {
     const verifier = randomToken();
     const state = randomToken();
@@ -615,7 +616,7 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
         verifier,
         state,
         silent: url.searchParams.get("interactive") !== "1",
-        next: safeReturnPath(url.searchParams.get("next")),
+        next: signInDestination(url.searchParams),
         expires: Date.now() + 10 * 60_000,
       },
       env.SESSION_SECRET,
@@ -763,8 +764,21 @@ export function safeReturnPath(value: unknown) {
       return DEFAULT_RETURN;
     // A link must not put the app into Discord activity mode.
     if (parsed.searchParams.has("frame_id")) return DEFAULT_RETURN;
+    // A server is a snowflake and appears once; anything else is not a destination.
+    const guilds = parsed.searchParams.getAll("guild");
+    if (guilds.length > 1 || guilds.some((guild) => !isSnowflake(guild)))
+      return DEFAULT_RETURN;
   } catch {
     return DEFAULT_RETURN;
   }
   return path === "/" ? `${DEFAULT_RETURN}${value.slice(1)}` : value;
+}
+
+/** Where sign-in leads: the validated `next`, in the validated `guild` when one is named. Access to that server is still checked after sign-in. */
+export function signInDestination(params: URLSearchParams) {
+  const guild = params.get("guild");
+  return withGuild(
+    safeReturnPath(params.get("next")),
+    isSnowflake(guild) ? guild : undefined,
+  );
 }

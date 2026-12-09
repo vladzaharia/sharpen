@@ -19,11 +19,13 @@ import {
   revokeSession,
   type ServerList,
   safeReturnPath,
+  signInDestination,
   tooManyRequests,
   validCsrf,
   validOrigin,
 } from "./auth";
 import { discordRequest, verifyDiscordRequest } from "./discord";
+import { webUrl, withWebOrigin } from "./discord-layout";
 import { privateReply } from "./discord-ui";
 import { emojiCatalogue, emojiFile } from "./emoji-gallery";
 import type { Env } from "./env";
@@ -43,7 +45,7 @@ import {
   USER_AGENT,
 } from "./team/league/feed";
 import { IMAGE_EXTENSION } from "./team/league/images";
-import { DEFAULT_RETURN, dashboardPage, signInPage } from "./web-routes";
+import { dashboardPage, signInPage } from "./web-routes";
 
 export { EquipmentPool } from "./equipment";
 export { LeagueFeed } from "./team/league/feed";
@@ -85,7 +87,7 @@ async function bodyText(request: Request, limit = 65536): Promise<string> {
     reader.releaseLock();
   }
 }
-const openSharpen = (origin: string) => [
+const openSharpen = (origin: string, guildId?: string) => [
   {
     type: 1 as const,
     components: [
@@ -93,7 +95,7 @@ const openSharpen = (origin: string) => [
         type: 2 as const,
         style: 5 as const,
         label: "Open Sharpen",
-        url: origin,
+        url: withWebOrigin(origin, guildId, () => webUrl("/")),
       },
     ],
   },
@@ -125,13 +127,13 @@ async function route(
       return Response.redirect(
         new URL(
           url.pathname === "/signin"
-            ? safeReturnPath(url.searchParams.get("next"))
-            : `${DEFAULT_RETURN}${url.search}`,
+            ? signInDestination(url.searchParams)
+            : safeReturnPath(`/${url.search}`),
           url,
         ).href,
         302,
       );
-    return signInPage(safeReturnPath(url.searchParams.get("next")));
+    return signInPage(signInDestination(url.searchParams));
   }
   if (request.method === "GET" && dashboardPage(url.pathname))
     return env.ASSETS.fetch(new Request(new URL("/index.html", url)));
@@ -555,7 +557,7 @@ async function route(
       return Response.json(
         privateReply(
           "Couldn’t complete that",
-          openSharpen(url.origin),
+          openSharpen(url.origin, dmServer),
           "Try again",
         ),
       );

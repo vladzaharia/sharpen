@@ -14,7 +14,12 @@ import {
   positionEmoji,
 } from "./emojis";
 import { CANONICAL_ORIGIN } from "./origin";
-import { type Message, type MessageRows, noMentions } from "./protocol";
+import {
+  isSnowflake,
+  type Message,
+  type MessageRows,
+  noMentions,
+} from "./protocol";
 
 export const COMPONENTS_V2 = 1 << 15;
 export const escapeMarkdown = (value: string) =>
@@ -33,6 +38,14 @@ export function withWebOrigin<T>(
   } finally {
     web = previous;
   }
+}
+/** A message built outside an interaction (a post, an alert, a notice) links into its own server. */
+export function forServer<T>(
+  storage: { kv: { get<V = unknown>(key: string): V | undefined } },
+  run: () => T,
+): T {
+  const guildId = storage.kv.get<string>("guild-id");
+  return isSnowflake(guildId) ? withWebOrigin(undefined, guildId, run) : run();
 }
 export const webUrl = (path: string, guildId = web.guildId) =>
   `${web.origin}${path}${guildId ? `?guild=${guildId}` : ""}`;
