@@ -18,7 +18,14 @@ import {
 } from "../src/team/rules/store";
 import { validateValue } from "../src/team/rules/values";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
-import { admin, guildId, namespace, userId, workshop } from "./helpers";
+import {
+  admin,
+  guildId,
+  namespace,
+  teamsOff,
+  userId,
+  workshop,
+} from "./helpers";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -686,9 +693,10 @@ describe("through the Workshop", () => {
     });
 
   it("is unreachable while Teams is off", async () => {
-    expect(await copy()).toEqual({ error: "Teams are off." });
+    await teamsOff();
+    expect(await copy()).toEqual({ error: "Team management is off." });
     expect(await workshop().teamRules(admin, {})).toEqual({
-      error: "Teams are off.",
+      error: "Team management is off.",
     });
   });
 
@@ -760,6 +768,7 @@ describe("HTTP", () => {
   }
   it("lets any member read once Teams is on and nothing before", async () => {
     expectLogs("request_failed:input");
+    await teamsOff();
     const cookie = await login();
     const get = (query = "") =>
       SELF.fetch(
@@ -770,7 +779,9 @@ describe("HTTP", () => {
       );
     const off = await get();
     expect(off.status).toBeGreaterThanOrEqual(400);
-    expect(JSON.stringify(await off.json())).toContain("Teams are off.");
+    expect(JSON.stringify(await off.json())).toContain(
+      "Team management is off.",
+    );
     await workshop().mutate(admin, guildId, {
       requestId: crypto.randomUUID(),
       action: "module-state",
@@ -787,6 +798,7 @@ describe("HTTP", () => {
   });
   it("sits the rule writes behind the Teams gate and the member tier", async () => {
     expectLogs("request_failed:input");
+    await teamsOff();
     const cookie = await login();
     const post = (action: string) =>
       SELF.fetch(`https://sharpen.example/api/team/action?guild=${guildId}`, {
@@ -806,7 +818,7 @@ describe("HTTP", () => {
       });
     expect(
       JSON.stringify(await (await post("rule-set-copy")).json()),
-    ).toContain("Teams are off.");
+    ).toContain("Team management is off.");
     await workshop().mutate(admin, guildId, {
       requestId: crypto.randomUUID(),
       action: "module-state",

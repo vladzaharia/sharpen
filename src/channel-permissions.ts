@@ -8,17 +8,32 @@ export interface ChannelOverwrite {
 const ADMINISTRATOR = 1n << 3n;
 const VIEW_CHANNEL = 1n << 10n;
 const SEND_MESSAGES = 1n << 11n;
+const EMBED_LINKS = 1n << 14n;
 const PIN_MESSAGES = 1n << 51n;
 const CREATE_PRIVATE_THREADS = 1n << 36n;
 const SEND_IN_THREADS = 1n << 38n;
 
-/** What the install link asks for: the panel, posts, and the Captains thread. */
+/** What the install link asks for: the panel, posts with thumbnails and galleries, and the Captains thread. */
 export const INSTALL_PERMISSIONS =
   VIEW_CHANNEL |
   SEND_MESSAGES |
+  EMBED_LINKS |
   PIN_MESSAGES |
   CREATE_PRIVATE_THREADS |
   SEND_IN_THREADS;
+
+/** The bot's install link; with a guild it re-authorises the bot in that server only. */
+export function installUrl(applicationId: string, guildId?: string | null) {
+  const url = new URL("https://discord.com/oauth2/authorize");
+  url.searchParams.set("client_id", applicationId);
+  url.searchParams.set("scope", "bot applications.commands");
+  url.searchParams.set("permissions", INSTALL_PERMISSIONS.toString());
+  if (guildId) {
+    url.searchParams.set("guild_id", guildId);
+    url.searchParams.set("disable_guild_select", "true");
+  }
+  return url.toString();
+}
 
 export function channelPermissions(
   guildId: string,
