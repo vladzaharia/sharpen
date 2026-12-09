@@ -1,3 +1,4 @@
+import type { Env } from "../env";
 import type {
   AllowedMentions,
   Interaction,
@@ -43,6 +44,8 @@ export interface Core {
   storage: DurableObjectStorage;
   /** `LeagueFeed`, for the tick and the league hook. */
   league?: LeaguePort;
+  /** The Worker's bindings, for work that reaches Discord (the league logo emoji). */
+  env?: Env;
 }
 
 export interface PostKind {

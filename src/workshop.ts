@@ -174,6 +174,7 @@ import {
   type Who,
 } from "./team/games";
 import { syncNow, syncNowStatus, uploadFile } from "./team/league/jobs";
+import { leagueLogoStates, retryLogo } from "./team/league/logos";
 import type { FeedResponse } from "./team/league/provider";
 import { teamMessages } from "./team/messages";
 import {
@@ -534,10 +535,18 @@ export class Workshop extends DurableObject<Env> {
   /** Logo sources of every team, and whether the Teams module shows the tiles. */
   async teamLogos(actor: Actor) {
     this.teamReader(actor);
+    const on = this.enabledModules().has("team");
     return {
-      on: this.enabledModules().has("team"),
+      on,
       logos: new TeamLogos(this.ctx.storage.sql).all(),
+      leagueLogos: on ? leagueLogoStates(this.leagueCore()) : {},
     };
+  }
+  /** Retry after a failed league logo fetch (managers). */
+  async logoRetry(actor: Actor, teamId: string) {
+    this.teamReader(actor);
+    retryLogo(this.leagueCore(), teamId, Math.floor(Date.now() / 1000));
+    await this.schedule();
   }
   async logoState(actor: Actor, teamId: string) {
     this.teamReader(actor);
@@ -636,6 +645,7 @@ export class Workshop extends DurableObject<Env> {
   private leagueCore(): Core {
     return {
       storage: this.ctx.storage,
+      env: this.env,
       league: {
         guildId:
           this.ctx.storage.kv.get<string>("guild-id") ??

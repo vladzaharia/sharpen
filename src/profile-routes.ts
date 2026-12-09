@@ -463,6 +463,7 @@ export async function profileRoute(
         teams,
         teamModule: logoState.on,
         logos: logoState.logos,
+        leagueLogos: logoState.leagueLogos,
         ...links,
         suggestions: links.manager ? links.suggestions : [],
         roles: guildRoles
@@ -550,6 +551,7 @@ export async function profileRoute(
       return new Response(stored.bytes, {
         headers: {
           "Content-Type": stored.mime,
+          "X-Content-Type-Options": "nosniff",
           "Cache-Control": "private, max-age=300",
         },
       });
@@ -605,6 +607,12 @@ export async function profileRoute(
       delete payload.currentHollowConfirmed;
     }
     const action = String(payload.action);
+    if (action === "team-logo-retry") {
+      if (!operator && !(await workshop.accessTiers(auth.actor)).manager)
+        return jsonError("Operator access required.", 403);
+      await workshop.logoRetry(auth.actor, String(payload.teamId ?? ""));
+      return Response.json({ ok: true });
+    }
     if (action === "team-logo-source" || action === "team-logo-remove") {
       if (!operator && !(await workshop.accessTiers(auth.actor)).manager)
         return jsonError("Operator access required.", 403);

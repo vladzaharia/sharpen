@@ -397,6 +397,7 @@ try {
       emojiId: "100000000000000007",
       emojiName: "team_ice_owls",
     };
+    let leagueState = "no-link";
     let signedIn = true;
     let operator = true;
     const friday = profile.reservations[0].session_id;
@@ -710,6 +711,7 @@ try {
             emojis: [{ id: team.logo_emoji_id, name: team.logo_emoji_name }],
             teamModule: tilesOn,
             logos: { [team.id]: logoState },
+            leagueLogos: { [team.id]: leagueState },
             manager: true,
             rankRoleIds: ["100000000000000502"],
             links: [
@@ -1023,6 +1025,46 @@ try {
           ].every((image) => image.complete),
         );
         await screenshot("team-logo-tiles");
+        // League tile states: a badge only for an exception, Retry only after a failure.
+        for (const [state, label] of [
+          ["pending", "Pending"],
+          ["no-image", "No image"],
+          ["failed", "Failed"],
+          ["no-emoji", "Not in Discord"],
+          ["upload-only", "Upload only"],
+          ["ready", null],
+        ]) {
+          await page.keyboard.press("Escape");
+          leagueState = state;
+          await page.reload();
+          await page.getByRole("button", { name: "Edit Ice Owls" }).click();
+          await tileDialog.locator(".logo-tiles").waitFor();
+          assert.equal(
+            await tileDialog.locator(".logo-tile .badge").count(),
+            label ? 1 : 0,
+            `${state} badge`,
+          );
+          if (label)
+            assert.equal(
+              await tileDialog.locator(".logo-tile .badge").innerText(),
+              label,
+            );
+          assert.equal(
+            await tileDialog.getByRole("button", { name: "Retry" }).count(),
+            state === "failed" ? 1 : 0,
+          );
+          await page.waitForFunction(() =>
+            [
+              ...document.querySelectorAll(".logo-tile img, .logo-swap img"),
+            ].every((image) => image.complete),
+          );
+          await screenshot(`team-logo-league-${state}`);
+          if (state === "failed") {
+            await tileDialog.getByRole("button", { name: "Retry" }).click();
+            assert.equal(writes.at(-1).action, "team-logo-retry");
+            assert.equal(writes.at(-1).teamId, team.id);
+          }
+        }
         await tileDialog.getByRole("radio", { name: "League" }).click();
         await page
           .locator(".logo-tile:has(:checked)")

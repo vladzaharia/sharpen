@@ -1,3 +1,4 @@
+import { parsePreview } from "./khl-pages.ts";
 import {
   emptyBatch,
   type FeedRequest,
@@ -13,6 +14,7 @@ import {
 import {
   decodeEntities,
   htmlText,
+  imageProblem,
   parseCsv,
   parseLocalClock,
   parseLocalDate,
@@ -735,8 +737,32 @@ function parseKhl(
         return emptyBatch("", undefined, "logo: no response");
       if (input.refused || input.status === 0)
         return emptyBatch("", undefined, `logo: ${usable(input)}`);
-      return parseLogo(job.file, ref, input);
+      const batch = parseLogo(job.file, ref, input);
+      // Size and dimensions are read from the bytes: an oversized or odd image is never kept as the team's logo.
+      const logo = batch.logo;
+      if (logo && "hash" in logo) {
+        const problem = imageProblem(
+          Uint8Array.from(input.body, (c) => c.charCodeAt(0) & 0xff),
+        );
+        if (problem) batch.logo = { leagueTeamRef: ref, unusable: problem };
+      }
+      return batch;
     }
+    case "preview":
+      // Both teams of the game, with their league ids and logo files (5.5).
+      return gate("preview:", (body) => {
+        const page = parsePreview(body);
+        const batch = emptyBatch(ctx.seasonRef ?? "");
+        batch.coverage.complete =
+          page.coverage.complete && page.teams.length === 2;
+        batch.warnings.push(...page.warnings);
+        batch.teams = page.teams.map((team) => ({
+          leagueTeamRef: team.leagueTeamRef,
+          name: team.name,
+          ...(team.logoFile ? { logoFile: team.logoFile } : {}),
+        }));
+        return batch;
+      });
     case "roster":
       return gate("roster:", (body) => parseRoster(body, ctx));
     case "robots":
