@@ -13,7 +13,9 @@ import {
   offerFor,
   offerShownInDm,
   pendingEdits,
+  pendingTokenEdits,
   recordOfferMessage,
+  recordOfferToken,
   type ShownOffer,
   sessionConfig,
 } from "./offer-store";
@@ -229,6 +231,60 @@ export async function editEndedOffers(core: Core) {
 }
 
 /**
+ * Edits the offer out of private confirmations through their interaction
+ * token: when the offer ended, or at 13 minutes while it is still open (the
+ * token dies at 15; the offer lives on as a DM or expires). A failure retries
+ * on the next tick, and five failures give up.
+ */
+export async function editEphemeralOffers(core: Core) {
+  const sql = core.storage.sql;
+  const done = (row: { session_id: string; user_id: string }) =>
+    sql.exec(
+      "UPDATE offer_tokens SET edited_at = ? WHERE session_id = ? AND user_id = ?",
+      Math.floor(Date.now() / 1000),
+      row.session_id,
+      row.user_id,
+    );
+  for (const row of pendingTokenEdits(sql, Math.floor(Date.now() / 1000), 5)) {
+    if ((core.storage.kv.get<number>("discord-hold") ?? 0) > Date.now()) return;
+    try {
+      const path = `/webhooks/${row.application_id}/${row.token}/messages/@original`;
+      const current = await discordRequest<{ components?: Component[] }>(
+        "GET",
+        path,
+      );
+      const components = current?.components ?? [];
+      if (hasOffer(components, row.session_id))
+        await discordRequest("PATCH", path, {
+          flags: COMPONENTS_V2,
+          components: swapOffer(
+            components,
+            sql,
+            row.session_id,
+            row.user_id,
+            row.outcome ?? "expired",
+            false,
+          ),
+        });
+      done(row);
+    } catch (error) {
+      if (
+        (error instanceof DiscordError &&
+          [401, 403, 404].includes(error.status)) ||
+        row.attempts >= 4
+      )
+        done(row);
+      else
+        sql.exec(
+          "UPDATE offer_tokens SET attempts = attempts + 1 WHERE session_id = ? AND user_id = ?",
+          row.session_id,
+          row.user_id,
+        );
+    }
+  }
+}
+
+/**
  * A message with the member's sharpening offer as its second container. A new offer
  * from this answer shows; in a DM, an offer already shown in this message stays
  * while it is open, so Running Late and Note keep it.
@@ -262,6 +318,15 @@ export function withOffer(
         actor.id,
       )
       .toArray()[0]?.session_id;
+  if (!dm && shown && i.application_id && i.token)
+    recordOfferToken(
+      sql,
+      shown.sessionId,
+      actor.id,
+      i.application_id,
+      i.token,
+      now,
+    );
   const offer = sessionId ? offerFor(sql, guildId, sessionId, actor.id) : null;
   return offer
     ? {

@@ -618,6 +618,56 @@ export function recordOfferMessage(
   );
 }
 
+/** An ephemeral token lives 15 minutes; its offer container is edited away at 13, before it dies and outside the tick's clamp. */
+export const TOKEN_EDIT_SECONDS = 13 * 60;
+
+/** The token of the private confirmation that shows a member's offer, so the offer can be edited out of it. */
+export function recordOfferToken(
+  sql: Sql,
+  sessionId: string,
+  userId: string,
+  applicationId: string,
+  token: string,
+  now: number,
+) {
+  sql.exec(
+    `INSERT INTO offer_tokens (session_id, user_id, application_id, token, issued_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(session_id, user_id) DO UPDATE SET application_id = excluded.application_id, token = excluded.token, issued_at = excluded.issued_at, attempts = 0, edited_at = NULL`,
+    sessionId,
+    userId,
+    applicationId,
+    token,
+    now,
+  );
+}
+
+export type PendingTokenEdit = {
+  session_id: string;
+  user_id: string;
+  application_id: string;
+  token: string;
+  outcome: string | null;
+  attempts: number;
+};
+/** Private confirmations whose offer ended, or whose token is nearly out, and that were not edited yet. */
+export function pendingTokenEdits(
+  sql: Sql,
+  now: number,
+  limit: number,
+): PendingTokenEdit[] {
+  return sql
+    .exec<PendingTokenEdit>(
+      `SELECT t.session_id, t.user_id, t.application_id, t.token, o.outcome, t.attempts
+       FROM offer_tokens t JOIN sharpen_offers o ON o.session_id = t.session_id AND o.user_id = t.user_id
+       WHERE t.edited_at IS NULL AND (o.outcome IS NOT NULL OR t.issued_at + ? <= ?)
+       ORDER BY t.issued_at LIMIT ?`,
+      TOKEN_EDIT_SECONDS,
+      now,
+      limit,
+    )
+    .toArray();
+}
+
 /** A confirmation offer that the member pressed In for in a DM: the DM is its delivery. */
 export function offerShownInDm(
   storage: Storage,
@@ -967,6 +1017,14 @@ export function offerWakes(
   const now = Math.floor(nowMs / 1000);
   const times: number[] = [];
   if (pendingEdits(storage.sql, 1).length) times.push(nowMs);
+  const token = storage.sql
+    .exec<{ at: number | null }>(
+      "SELECT MIN(issued_at) AS at FROM offer_tokens WHERE edited_at IS NULL",
+    )
+    .one().at;
+  if (token !== null)
+    times.push(Math.max(nowMs, (token + TOKEN_EDIT_SECONDS) * 1000));
+  if (pendingTokenEdits(storage.sql, now, 1).length) times.push(nowMs);
   const next = storage.sql
     .exec<{ at: number | null }>(
       "SELECT MIN(expires_at) AS at FROM sharpen_offers WHERE outcome IS NULL",

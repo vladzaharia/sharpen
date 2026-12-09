@@ -19,7 +19,10 @@ import { DEFAULT_SETTINGS, validateSettings } from "../src/settings";
 import { type Answerer, answer } from "../src/team/availability";
 import { addGame, cancelGame, editGame } from "../src/team/games";
 import { teamModule } from "../src/team/module";
-import { editEndedOffers } from "../src/team/offer-discord";
+import {
+  editEndedOffers,
+  editEphemeralOffers,
+} from "../src/team/offer-discord";
 import {
   answerWithOffer,
   declineOffer,
@@ -1209,5 +1212,70 @@ describe("offer messages", () => {
           .toArray(),
       ),
     ).toEqual([{ message_id: DM_MESSAGE, edited_at: null }]);
+  });
+
+  it("the private confirmation is edited through its token at 13 minutes, once, and promptly when the offer ends", async () => {
+    const s = await setup({ players: 2 });
+    const [a = "", b = ""] = s.players;
+    const press = (user: string) => {
+      const press = serverPress(user, `tm:game:${s.gameId}:in`);
+      return press;
+    };
+    const first = press(a);
+    await workshop().handle(first);
+    await workshop().handle(press(b));
+    const tokens = () =>
+      inside((storage) =>
+        storage.sql
+          .exec<{ user_id: string; token: string }>(
+            "SELECT user_id, token FROM offer_tokens ORDER BY user_id",
+          )
+          .toArray(),
+      );
+    expect((await tokens()).map((t) => t.user_id).sort()).toEqual(
+      [a, b].sort(),
+    );
+    const original = [
+      { type: 17, components: [{ type: 10, content: "## In" }] },
+      {
+        type: 17,
+        components: [
+          {
+            type: 1,
+            components: [
+              { type: 2, custom_id: `tm:offer:${s.sessionId}:no-thanks` },
+            ],
+          },
+        ],
+      },
+    ];
+    const patches: string[] = [];
+    outbound.mockImplementation(async (url, init) => {
+      if (init?.method === "PATCH") {
+        patches.push(`${String(url)} ${String(init.body)}`);
+        return Response.json({});
+      }
+      return Response.json({ components: original });
+    });
+    const edits = () =>
+      runInDurableObject(workshop(), (_, state) =>
+        editEphemeralOffers({ storage: state.storage }),
+      );
+    await edits();
+    expect(patches).toEqual([]);
+    // b reserves elsewhere: a's token stays, b's confirmation is edited at once.
+    await book(s, b);
+    await edits();
+    expect(patches).toHaveLength(1);
+    expect(patches[0]).toContain("/messages/@original");
+    expect(patches[0]).toContain("Reserved");
+    expect(patches[0]).not.toContain("no-thanks");
+    vi.setSystemTime(Date.now() + 13 * MINUTE);
+    await edits();
+    expect(patches).toHaveLength(2);
+    expect(patches[1]).not.toContain("no-thanks");
+    await edits();
+    expect(patches).toHaveLength(2);
+    expect((await offers()).find((r) => r.user_id === a)?.outcome).toBeNull();
   });
 });
