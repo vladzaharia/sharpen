@@ -1,0 +1,887 @@
+import { runInDurableObject } from "cloudflare:test";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
+import type { Core } from "../src/core/module";
+import { Profiles } from "../src/profiles";
+import { addGame, editGame, type GameRow, type Who } from "../src/team/games";
+import {
+  parseRoster,
+  parseScheduleCsv,
+  parseTicker,
+} from "../src/team/league/khl";
+import type { SyncBatch } from "../src/team/league/provider";
+import {
+  type ApplyJob,
+  applyBatch,
+  decideReview,
+  type ReviewRow,
+} from "../src/team/league/sync";
+import { teamModule } from "../src/team/module";
+import type { Rank } from "../src/team/ranks";
+import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
+import schedule from "./fixtures/khl/schedule_export.sample.csv?raw";
+import roster from "./fixtures/khl/team_roster.sample.html?raw";
+import ticker from "./fixtures/khl/ticker_api.sample.json?raw";
+import { namespace } from "./helpers";
+import { useTeamModule } from "./team-stub";
+
+let restore = () => {};
+beforeAll(() => {
+  restore = useTeamModule(teamModule);
+});
+afterAll(() => restore());
+
+const ZONE = "America/Los_Angeles";
+const NOW = Date.UTC(2026, 11, 9, 12) / 1000;
+const DAY = 86_400;
+const LEAGUE = "9941";
+const SEASON = "S1";
+const OURS = "990001";
+const job = (extra: Partial<ApplyJob> = {}): ApplyJob => ({
+  kind: "schedule-check",
+  seasonRef: SEASON,
+  provider: "khl",
+  leagueRef: LEAGUE,
+  ...extra,
+});
+const manager: Who = {
+  access: { manager: true },
+  actorId: "m",
+  rank: () => null,
+};
+const ranked = (teamId: string, rank: Rank): Who => ({
+  access: { manager: false },
+  actorId: "c",
+  rank: (id) => (id === teamId ? rank : null),
+});
+
+/** A team-filtered export in the fixture's columns, with invented teams. */
+type Row = {
+  ref: string;
+  date?: string;
+  time?: string;
+  rink?: string;
+  opponent?: string;
+  home?: boolean;
+  score?: [number, number];
+  type?: string;
+};
+const HEADER = schedule.split("\n")[0] as string;
+/** A second opponent lets the parser tell our side; the tests leave this game out of their reads. */
+const ANCHOR: Row = {
+  ref: "889999",
+  date: "Mar 7, 2027",
+  opponent: "Pine Hawks",
+};
+function exportOf(rows: Row[]) {
+  const lines = [...rows, ANCHOR].map((row) => {
+    const ours = "Ice Owls";
+    const them = row.opponent ?? "Night Ferns";
+    const [home, away] = row.home === false ? [them, ours] : [ours, them];
+    const [homeScore, awayScore] = row.score
+      ? row.home === false
+        ? [row.score[1], row.score[0]]
+        : row.score
+      : ["", ""];
+    const final = row.score !== undefined;
+    const base = "https://krakenhockeyleague.com";
+    return [
+      "",
+      `"${row.date ?? "Jan 3, 2027"}"`,
+      row.time ?? "3:00 PM",
+      "",
+      "",
+      row.rink ?? "North Rink",
+      away,
+      awayScore,
+      home,
+      homeScore,
+      "Division 7C",
+      "Division 7C",
+      `${base}/${final ? "scoresheet-complete" : "scoresheet"}/${row.ref}`,
+      final ? "" : `${base}/game/${row.ref}/preview`,
+      final ? (row.type ?? "REG") : "",
+      final ? `${base}/game/${row.ref}/summary` : "",
+      "",
+    ].join(",");
+  });
+  return [HEADER, ...lines].join("\n");
+}
+const teamBatch = (rows: Row[], ref = OURS) =>
+  parseScheduleCsv(exportOf(rows), { seasonRef: SEASON, leagueTeamRef: ref });
+
+type Ctx = {
+  core: Core;
+  sql: SqlStorage;
+  blue: string;
+  red: string;
+  apply: (
+    batch: SyncBatch,
+    now?: number,
+    extra?: Partial<ApplyJob>,
+  ) => ReturnType<typeof applyBatch>;
+  link: (teamId: string, ref: string, season?: string) => void;
+  start: (season?: string) => void;
+  games: (teamId?: string) => GameRow[];
+  reviews: (kind?: string) => ReviewRow[];
+};
+let sequence = 0;
+async function inServer<T>(run: (ctx: Ctx) => T): Promise<T> {
+  const stub = namespace().getByName(`league-sync-${sequence++}`);
+  return runInDurableObject(stub, async (_, state) => {
+    runMigrations(state.storage, CORE_MIGRATIONS);
+    runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
+    const profiles = new Profiles(state.storage.sql);
+    const blue = profiles.saveTeam({ name: "Blue Team" });
+    const red = profiles.saveTeam({ name: "Red Team" });
+    const sql = state.storage.sql;
+    const core: Core = { storage: state.storage };
+    return run({
+      core,
+      sql,
+      blue,
+      red,
+      apply: (batch, now = NOW, extra) =>
+        applyBatch(core, job(extra), batch, now),
+      link: (teamId, ref, season = SEASON) =>
+        sql.exec(
+          "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES (?, 'khl', ?, ?, ?, 'm', ?)",
+          teamId,
+          LEAGUE,
+          season,
+          ref,
+          NOW,
+        ),
+      start: (season = SEASON) => {
+        sql.exec(
+          "INSERT OR IGNORE INTO league_seasons (provider, league_ref, season_ref, discovered_at) VALUES ('khl', ?, ?, ?)",
+          LEAGUE,
+          season,
+          NOW,
+        );
+        sql.exec(
+          "UPDATE league_seasons SET started_at = ?, started_by = 'm' WHERE season_ref = ?",
+          NOW,
+          season,
+        );
+      },
+      games: (teamId) =>
+        sql
+          .exec<GameRow>(
+            `SELECT * FROM games WHERE game_ref IS NOT '889999'${teamId ? " AND team_id = ?" : ""} ORDER BY starts_at, team_id`,
+            ...(teamId ? [teamId] : []),
+          )
+          .toArray(),
+      reviews: (kind) =>
+        sql
+          .exec<ReviewRow>(
+            `SELECT * FROM league_review${kind ? " WHERE kind = ?" : ""} ORDER BY created_at, rowid`,
+            ...(kind ? [kind] : []),
+          )
+          .toArray(),
+    });
+  });
+}
+const tables = (sql: SqlStorage) =>
+  ["games", "game_changes", "league_review", "posts", "league_roster"].map(
+    (table) =>
+      sql
+        .exec(`SELECT * FROM ${table} ORDER BY rowid`)
+        .toArray()
+        .map((row) => ({ ...row, last_seen: undefined })),
+  );
+const fails = (run: () => unknown) => {
+  try {
+    run();
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  return "";
+};
+const plan = (sql: SqlStorage, id: string) =>
+  sql.exec(
+    "INSERT INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module) VALUES (?, 'game-card', 'c', 1, 1, 1, 'team')",
+    id,
+  );
+const post = (sql: SqlStorage, id: string) =>
+  sql
+    .exec<{ active: number; revision: number }>(
+      "SELECT active, revision FROM posts WHERE id = ?",
+      id,
+    )
+    .toArray()[0];
+const only = <T>(rows: T[]): T => {
+  expect(rows).toHaveLength(1);
+  return rows[0] as T;
+};
+
+describe("apply steps", () => {
+  it("imports a league-wide export for the linked teams", async () => {
+    await inServer(({ sql, blue, red, apply, link, games }) => {
+      sql.exec(
+        "INSERT INTO league_teams (provider, league_ref, season_ref, league_team_ref, name, seen_at) VALUES ('khl', ?, ?, '20890', '40+ Gritty Pylons', ?), ('khl', ?, ?, '20891', 'Seattle Dogs', ?)",
+        LEAGUE,
+        SEASON,
+        NOW,
+        LEAGUE,
+        SEASON,
+        NOW,
+      );
+      link(blue, "20890");
+      link(red, "20891");
+      const batch = parseScheduleCsv(schedule, { seasonRef: SEASON });
+      const result = apply(batch, NOW, { id: "j1" });
+      expect(result.inserted).toHaveLength(3);
+      const [first, second] = games(blue);
+      expect(first).toMatchObject({
+        game_ref: "56740",
+        season_ref: SEASON,
+        source: "league",
+        local_date: "2026-09-02",
+        local_time: "20:15",
+        rink: "KCI VMFH Rink",
+        opponent: "40+ Mid-Ice Crisis",
+        home: 1,
+        status: "final",
+        goals_for: 3,
+        goals_against: 3,
+        result: "T",
+        decided_in: "REG",
+        result_source: "league",
+        time_zone: ZONE,
+        edited: "[]",
+      });
+      expect(first?.ends_at).toBe((first?.starts_at ?? 0) + 75 * 60);
+      expect(second).toMatchObject({
+        game_ref: "56759",
+        home: 0,
+        opponent: "40+ Geri Hat Tricks",
+      });
+      expect(only(games(red))).toMatchObject({
+        game_ref: "57900",
+        home: 1,
+        status: "scheduled",
+        result: null,
+        opponent: "Glow Sticks",
+      });
+      const season = sql.exec("SELECT * FROM league_seasons").toArray()[0];
+      expect(season).toMatchObject({
+        state: "imported",
+        first_game_at: first?.starts_at,
+      });
+      const log = only(sql.exec("SELECT * FROM league_sync_log").toArray());
+      expect(log).toMatchObject({
+        job_id: "j1",
+        outcome: "applied",
+        kind: "schedule-check",
+      });
+      expect(JSON.parse(String(log.detail))).toMatchObject({
+        inserted: 3,
+        complete: true,
+      });
+    });
+  });
+
+  it("finds a team by its league id and keeps a doubtful time with its issue", async () => {
+    await inServer(({ sql, blue, red, apply, link, games }) => {
+      link(blue, OURS);
+      link(red, "990002");
+      sql.exec(
+        "INSERT INTO league_teams (provider, league_ref, season_ref, league_team_ref, name, seen_at) VALUES ('khl', ?, ?, '990002', 'Night Ferns', ?)",
+        LEAGUE,
+        SEASON,
+        NOW,
+      );
+      apply(
+        teamBatch([{ ref: "880001", date: "Nov 7, 2027", time: "1:30 AM" }]),
+      );
+      const ours = only(games(blue));
+      expect(ours).toMatchObject({
+        time_issue: "ambiguous",
+        opponent_ref: "990002",
+        opponent_team_id: red,
+      });
+      expect(only(games(red))).toMatchObject({
+        home: 0,
+        opponent: "Ice Owls",
+        opponent_team_id: blue,
+      });
+      expect(
+        sql
+          .exec("SELECT name FROM league_teams WHERE league_team_ref = ?", OURS)
+          .toArray(),
+      ).toEqual([{ name: "Ice Owls" }]);
+    });
+  });
+
+  it("changes nothing when the same batch arrives twice", async () => {
+    await inServer(({ sql, blue, apply, link, start, games }) => {
+      link(blue, OURS);
+      start();
+      const rows: Row[] = [
+        { ref: "880001" },
+        { ref: "880002", date: "Jan 10, 2027", score: [4, 2] },
+      ];
+      apply(teamBatch(rows));
+      plan(sql, `game:${games(blue)[0]?.id}:card`);
+      apply(parseRoster(roster, { seasonRef: SEASON }));
+      const before = tables(sql);
+      const again = apply(teamBatch(rows), NOW + 60);
+      expect(again).toMatchObject({
+        inserted: [],
+        changed: [],
+        held: [],
+        adopted: [],
+      });
+      apply(parseRoster(roster, { seasonRef: SEASON }), NOW + 60);
+      expect(tables(sql)).toEqual(before);
+    });
+  });
+
+  it("does nothing for a job already done", async () => {
+    await inServer(({ sql, blue, apply, link, games }) => {
+      link(blue, OURS);
+      sql.exec(
+        "INSERT INTO league_jobs (id, kind, due_at, updated_at) VALUES ('j1', 'schedule-check', ?, ?)",
+        NOW,
+        NOW,
+      );
+      expect(
+        apply(teamBatch([{ ref: "880001" }]), NOW, { id: "j1" }).applied,
+      ).toBe(true);
+      expect(sql.exec("SELECT state FROM league_jobs").toArray()).toEqual([
+        { state: "done" },
+      ]);
+      const late = apply(teamBatch([{ ref: "880001", time: "5:00 PM" }]), NOW, {
+        id: "j1",
+      });
+      expect(late.applied).toBe(false);
+      expect(only(games(blue)).local_time).toBe("15:00");
+      expect(
+        sql.exec("SELECT COUNT(*) AS n FROM league_sync_log").one().n,
+      ).toBe(1);
+    });
+  });
+
+  it("moves a game in place and keeps its length", async () => {
+    await inServer(({ sql, blue, apply, link, games }) => {
+      link(blue, OURS);
+      apply(teamBatch([{ ref: "880001" }]));
+      const game = only(games(blue));
+      sql.exec(
+        "UPDATE games SET ends_at = starts_at + 3600 WHERE id = ?",
+        game.id,
+      );
+      plan(sql, `game:${game.id}:card`);
+      const result = apply(
+        teamBatch([{ ref: "880001", date: "Jan 4, 2027", time: "6:45 PM" }]),
+        NOW + 60,
+      );
+      expect(result.changed).toEqual([game.id]);
+      const moved = only(games(blue));
+      expect(moved).toMatchObject({
+        id: game.id,
+        local_date: "2027-01-04",
+        local_time: "18:45",
+        previous_starts_at: game.starts_at,
+        moved_at: NOW + 60,
+        revision: game.revision + 1,
+      });
+      expect(moved.ends_at - moved.starts_at).toBe(3600);
+      expect(
+        sql
+          .exec("SELECT field, before, after, source FROM game_changes")
+          .toArray(),
+      ).toEqual([
+        {
+          field: "time",
+          before: String(game.starts_at),
+          after: String(moved.starts_at),
+          source: "league",
+        },
+      ]);
+      expect(post(sql, `game:${game.id}:card`)).toEqual({
+        active: 1,
+        revision: 1,
+      });
+    });
+  });
+
+  it("cancels a game the league cancels and stops its unposted posts", async () => {
+    await inServer(({ sql, blue, apply, link, games }) => {
+      link(blue, OURS);
+      apply(teamBatch([{ ref: "880001" }]));
+      const game = only(games(blue));
+      plan(sql, `game:${game.id}:card`);
+      const batch = teamBatch([{ ref: "880001" }]);
+      for (const record of batch.games ?? []) record.status = "cancelled";
+      apply(batch, NOW + 60);
+      expect(only(games(blue)).status).toBe("cancelled");
+      expect(post(sql, `game:${game.id}:card`)?.active).toBe(0);
+    });
+  });
+});
+
+describe("missing games", () => {
+  const both: Row[] = [
+    { ref: "880001" },
+    { ref: "880002", date: "Jan 10, 2027" },
+  ];
+  const one: Row[] = [{ ref: "880001" }];
+
+  it("cancels a game missing twice before the season starts, never once", async () => {
+    await inServer(({ blue, apply, link, games }) => {
+      link(blue, OURS);
+      apply(teamBatch(both));
+      apply(teamBatch(one), NOW + DAY);
+      const [, later] = games(blue);
+      expect(later).toMatchObject({ status: "scheduled", missing_syncs: 1 });
+      const partial = teamBatch(one);
+      partial.coverage.complete = false;
+      apply(partial, NOW + DAY);
+      expect(games(blue)[1]?.missing_syncs).toBe(1);
+      apply(teamBatch(one), NOW + 2 * DAY);
+      expect(games(blue)[1]).toMatchObject({
+        status: "cancelled",
+        missing_syncs: 2,
+      });
+    });
+  });
+
+  it("holds a game missing twice in a started season and clears it when it returns", async () => {
+    await inServer(({ sql, blue, apply, link, start, games, reviews }) => {
+      link(blue, OURS);
+      start();
+      apply(teamBatch(both));
+      apply(teamBatch(one), NOW + DAY);
+      apply(teamBatch(one), NOW + 2 * DAY);
+      apply(teamBatch(one), NOW + 3 * DAY);
+      const later = games(blue)[1] as GameRow;
+      expect(later).toMatchObject({ status: "scheduled", missing_syncs: 3 });
+      const held = only(reviews("missing"));
+      expect(held).toMatchObject({
+        game_id: later.id,
+        subject: `game:${later.id}`,
+        decision: null,
+      });
+      apply(teamBatch(both), NOW + 4 * DAY);
+      expect(games(blue)[1]?.missing_syncs).toBe(0);
+      expect(only(reviews("missing"))).toMatchObject({
+        decision: "closed",
+        decided_by: "league",
+      });
+      apply(teamBatch(one), NOW + 5 * DAY);
+      apply(teamBatch(one), NOW + 6 * DAY);
+      const again = reviews("missing").find(
+        (row) => row.decision === null,
+      ) as ReviewRow;
+      decideReview(sql, manager, NOW + 6 * DAY, again.id, "apply");
+      expect(games(blue)[1]?.status).toBe("cancelled");
+    });
+  });
+});
+
+describe("precedence", () => {
+  it("holds a field a person edited, one open row updated in place", async () => {
+    await inServer(({ sql, blue, apply, link, games, reviews }) => {
+      link(blue, OURS);
+      apply(teamBatch([{ ref: "880001" }]));
+      const game = only(games(blue));
+      editGame(sql, manager, NOW, game.id, { rink: "My Rink" });
+      expect(only(games(blue)).edited).toBe('["rink"]');
+      apply(
+        teamBatch([{ ref: "880001", rink: "South Rink", time: "4:00 PM" }]),
+        NOW + 60,
+      );
+      const held = only(reviews("edited"));
+      expect(held).toMatchObject({
+        field: "rink",
+        subject: `game:${game.id}`,
+        decision: null,
+      });
+      expect(JSON.parse(held.detail)).toEqual({
+        league: "South Rink",
+        yours: "My Rink",
+      });
+      expect(only(games(blue))).toMatchObject({
+        rink: "My Rink",
+        local_time: "16:00",
+      });
+      apply(
+        teamBatch([{ ref: "880001", rink: "West Rink", time: "4:00 PM" }]),
+        NOW + 120,
+      );
+      const updated = only(reviews("edited"));
+      expect(updated.id).toBe(held.id);
+      expect(JSON.parse(updated.detail).league).toBe("West Rink");
+      apply(
+        teamBatch([{ ref: "880001", rink: "My Rink", time: "4:00 PM" }]),
+        NOW + 180,
+      );
+      expect(only(reviews("edited"))).toMatchObject({
+        decision: "closed",
+        decided_by: "league",
+      });
+      expect(only(games(blue))).toMatchObject({
+        rink: "My Rink",
+        edited: "[]",
+      });
+      apply(
+        teamBatch([{ ref: "880001", rink: "East Rink", time: "4:00 PM" }]),
+        NOW + 240,
+      );
+      expect(only(games(blue)).rink).toBe("East Rink");
+    });
+  });
+
+  it("Use league clears the edited mark so later league values apply", async () => {
+    await inServer(({ sql, blue, apply, link, games, reviews }) => {
+      link(blue, OURS);
+      apply(teamBatch([{ ref: "880001" }]));
+      const game = only(games(blue));
+      editGame(sql, manager, NOW, game.id, { time: "17:00" });
+      apply(teamBatch([{ ref: "880001", time: "3:30 PM" }]), NOW + 60);
+      const held = only(reviews("edited"));
+      expect(held.field).toBe("time");
+      expect(JSON.parse(held.detail)).toEqual({
+        league: "2027-01-03 15:30",
+        yours: "2027-01-03 17:00",
+      });
+      decideReview(sql, manager, NOW + 90, held.id, "apply");
+      expect(only(games(blue))).toMatchObject({
+        local_time: "15:30",
+        edited: "[]",
+        league_hash: null,
+      });
+      apply(teamBatch([{ ref: "880001", time: "3:45 PM" }]), NOW + 120);
+      expect(only(games(blue)).local_time).toBe("15:45");
+      expect(reviews("edited").filter((row) => row.decision === null)).toEqual(
+        [],
+      );
+    });
+  });
+
+  it("Keep mine is not raised again for the same league value", async () => {
+    await inServer(({ sql, blue, apply, link, games, reviews }) => {
+      link(blue, OURS);
+      apply(teamBatch([{ ref: "880001" }]));
+      const game = only(games(blue));
+      editGame(sql, manager, NOW, game.id, { opponent: "Our Rivals" });
+      apply(teamBatch([{ ref: "880001", opponent: "Moss Giants" }]), NOW + 60);
+      const held = only(reviews("edited"));
+      decideReview(sql, manager, NOW + 90, held.id, "keep");
+      expect(JSON.parse(only(reviews("edited")).detail).kept).toBe(
+        "Moss Giants",
+      );
+      apply(teamBatch([{ ref: "880001", opponent: "Moss Giants" }]), NOW + 120);
+      apply(teamBatch([{ ref: "880001", opponent: "Moss Giants" }]), NOW + 180);
+      expect(reviews("edited")).toHaveLength(1);
+      expect(only(games(blue)).opponent).toBe("Our Rivals");
+      apply(teamBatch([{ ref: "880001", opponent: "Cedar Hawks" }]), NOW + 240);
+      expect(
+        reviews("edited").filter((row) => row.decision === null),
+      ).toHaveLength(1);
+    });
+  });
+
+  it("corrects a league result and takes an equal Unofficial result silently", async () => {
+    await inServer(({ sql, blue, apply, link, games, reviews }) => {
+      link(blue, OURS);
+      apply(teamBatch([{ ref: "880001", score: [3, 2] }]));
+      expect(only(games(blue))).toMatchObject({
+        result: "W",
+        goals_for: 3,
+        goals_against: 2,
+      });
+      apply(
+        teamBatch([{ ref: "880001", score: [2, 3], type: "OT" }]),
+        NOW + 60,
+      );
+      expect(only(games(blue))).toMatchObject({
+        result: "OTL",
+        decided_in: "OT",
+        result_source: "league",
+      });
+      expect(
+        sql.exec("SELECT field, before, after FROM game_changes").toArray(),
+      ).toEqual([{ field: "result", before: "3-2", after: "2-3" }]);
+      sql.exec(
+        "UPDATE games SET result_source = 'ca', result_by = 'c', goals_for = 2, goals_against = 3, decided_in = 'OT', result = 'OTL'",
+      );
+      const revision = only(games(blue)).revision;
+      apply(
+        teamBatch([{ ref: "880001", score: [2, 3], type: "OT" }]),
+        NOW + 120,
+      );
+      expect(only(games(blue))).toMatchObject({
+        result_source: "league",
+        result_by: null,
+        revision: revision + 1,
+      });
+      expect(reviews("result")).toEqual([]);
+    });
+  });
+
+  it("holds a different Unofficial result as result for a Captain to decide", async () => {
+    await inServer(({ sql, blue, red, apply, link, games, reviews }) => {
+      link(blue, OURS);
+      apply(teamBatch([{ ref: "880001" }]));
+      sql.exec(
+        "UPDATE games SET status = 'final', result_source = 'ca', result_by = 'c', goals_for = 4, goals_against = 1, decided_in = 'REG', result = 'W'",
+      );
+      apply(teamBatch([{ ref: "880001", score: [1, 4] }]), NOW + 60);
+      const held = only(reviews("result"));
+      expect(held).toMatchObject({ field: "", decision: null });
+      expect(only(games(blue))).toMatchObject({
+        goals_for: 4,
+        result: "W",
+        result_source: "ca",
+      });
+      apply(teamBatch([{ ref: "880001", score: [1, 4] }]), NOW + 120);
+      expect(reviews("result")).toHaveLength(1);
+      expect(
+        fails(() =>
+          decideReview(sql, ranked(blue, "player"), NOW, held.id, "apply"),
+        ),
+      ).toMatch(/Captain/);
+      expect(
+        fails(() =>
+          decideReview(sql, ranked(red, "captain"), NOW, held.id, "apply"),
+        ),
+      ).toMatch(/Captain/);
+      decideReview(sql, ranked(blue, "alternate"), NOW + 180, held.id, "apply");
+      expect(only(games(blue))).toMatchObject({
+        goals_for: 1,
+        goals_against: 4,
+        result: "L",
+        result_source: "league",
+      });
+      expect(
+        fails(() => decideReview(sql, manager, NOW, held.id, "keep")),
+      ).toBe("Already decided.");
+    });
+  });
+
+  it("lets only a manager decide an edited field", async () => {
+    await inServer(({ sql, blue, apply, link, games, reviews }) => {
+      link(blue, OURS);
+      apply(teamBatch([{ ref: "880001" }]));
+      editGame(sql, manager, NOW, only(games(blue)).id, { rink: "My Rink" });
+      apply(teamBatch([{ ref: "880001", rink: "South Rink" }]), NOW + 60);
+      const held = only(reviews("edited"));
+      expect(
+        fails(() =>
+          decideReview(sql, ranked(blue, "captain"), NOW, held.id, "apply"),
+        ),
+      ).toBe("Only a manager can decide this.");
+    });
+  });
+});
+
+describe("adoption", () => {
+  it("adopts the one manual game near the league game", async () => {
+    await inServer(({ sql, blue, apply, link, games }) => {
+      link(blue, OURS);
+      const manual = addGame(sql, manager, ZONE, NOW, {
+        teamId: blue,
+        date: "2027-01-03",
+        time: "15:30",
+        rink: "Home Rink",
+      });
+      plan(sql, `game:${manual.id}:card`);
+      const result = apply(teamBatch([{ ref: "880001", rink: "" }]));
+      expect(result.adopted).toEqual([manual.id]);
+      expect(only(games(blue))).toMatchObject({
+        id: manual.id,
+        source: "league",
+        game_ref: "880001",
+        local_time: "15:00",
+        rink: "Home Rink",
+        opponent: "Night Ferns",
+        previous_starts_at: manual.starts_at,
+      });
+      expect(post(sql, `game:${manual.id}:card`)?.revision).toBe(1);
+    });
+  });
+
+  it("asks when the match is doubtful and merges into the chosen game", async () => {
+    await inServer(({ sql, blue, apply, link, games, reviews }) => {
+      link(blue, OURS);
+      const early = addGame(sql, manager, ZONE, NOW, {
+        teamId: blue,
+        date: "2027-01-03",
+        time: "10:00",
+      });
+      const late = addGame(sql, manager, ZONE, NOW, {
+        teamId: blue,
+        date: "2027-01-03",
+        time: "20:00",
+        opponent: "Moss Giants",
+      });
+      const result = apply(teamBatch([{ ref: "880001" }]));
+      expect(result.inserted).toHaveLength(2);
+      const held = only(reviews("adopt"));
+      expect(JSON.parse(held.detail)).toEqual({
+        league: "880001",
+        yours: [early.id, late.id],
+      });
+      expect(
+        fails(() => decideReview(sql, manager, NOW, held.id, "apply")),
+      ).toBe("Choose a game.");
+      decideReview(sql, manager, NOW + 60, held.id, "apply", late.id);
+      const rows = games(blue);
+      expect(rows.map((row) => row.id)).toEqual([early.id, late.id]);
+      expect(rows[1]).toMatchObject({
+        source: "league",
+        game_ref: "880001",
+        local_time: "15:00",
+        opponent: "Night Ferns",
+      });
+      expect(only(reviews("adopt")).decision).toBe("apply");
+      expect(apply(teamBatch([{ ref: "880001" }]), NOW + 120)).toMatchObject({
+        inserted: [],
+        adopted: [],
+      });
+    });
+  });
+
+  it("keeps both after Keep both", async () => {
+    await inServer(({ sql, blue, apply, link, games, reviews }) => {
+      link(blue, OURS);
+      addGame(sql, manager, ZONE, NOW, {
+        teamId: blue,
+        date: "2027-01-03",
+        time: "21:00",
+      });
+      apply(teamBatch([{ ref: "880001" }]));
+      decideReview(sql, manager, NOW + 60, only(reviews("adopt")).id, "keep");
+      apply(teamBatch([{ ref: "880001", rink: "South Rink" }]), NOW + 120);
+      expect(games(blue)).toHaveLength(2);
+      expect(reviews("adopt").filter((row) => row.decision === null)).toEqual(
+        [],
+      );
+    });
+  });
+});
+
+describe("roster", () => {
+  it("stores the roster and removes a player before the season starts", async () => {
+    await inServer(({ sql, blue, apply, link, reviews }) => {
+      link(blue, "20890");
+      const batch = parseRoster(roster, { seasonRef: SEASON });
+      const count = batch.roster?.length ?? 0;
+      expect(count).toBeGreaterThan(1);
+      apply(batch);
+      expect(
+        sql
+          .exec(
+            "SELECT COUNT(*) AS n FROM league_roster WHERE removed_at IS NULL",
+          )
+          .one().n,
+      ).toBe(count);
+      expect(sql.exec("SELECT COUNT(*) AS n FROM league_players").one().n).toBe(
+        count,
+      );
+      const shorter = parseRoster(roster, { seasonRef: SEASON });
+      const gone = shorter.roster?.shift();
+      apply(shorter, NOW + 60);
+      expect(
+        sql
+          .exec(
+            "SELECT player_ref FROM league_roster WHERE removed_at IS NOT NULL",
+          )
+          .toArray(),
+      ).toEqual([{ player_ref: gone?.playerRef }]);
+      expect(reviews()).toEqual([]);
+    });
+  });
+
+  it("holds a removal in a started season and closes it when the player returns", async () => {
+    await inServer(({ sql, blue, apply, link, start, reviews }) => {
+      link(blue, "20890");
+      start();
+      apply(parseRoster(roster, { seasonRef: SEASON }));
+      const shorter = parseRoster(roster, { seasonRef: SEASON });
+      const gone = shorter.roster?.shift();
+      apply(shorter, NOW + 60);
+      apply(shorter, NOW + 120);
+      const held = only(reviews("roster_removed"));
+      expect(held).toMatchObject({
+        team_id: blue,
+        player_ref: gone?.playerRef,
+        subject: `roster:${blue}:${gone?.playerRef}`,
+      });
+      expect(
+        sql
+          .exec(
+            "SELECT COUNT(*) AS n FROM league_roster WHERE removed_at IS NOT NULL",
+          )
+          .one().n,
+      ).toBe(0);
+      apply(parseRoster(roster, { seasonRef: SEASON }), NOW + 180);
+      expect(only(reviews("roster_removed")).decision).toBe("closed");
+      apply(shorter, NOW + 240);
+      const again = reviews("roster_removed").find(
+        (row) => row.decision === null,
+      ) as ReviewRow;
+      expect(
+        fails(() =>
+          decideReview(sql, ranked(blue, "captain"), NOW, again.id, "apply"),
+        ),
+      ).toBe("Only a manager can decide this.");
+      decideReview(sql, manager, NOW + 300, again.id, "apply");
+      expect(
+        sql
+          .exec(
+            "SELECT player_ref FROM league_roster WHERE removed_at IS NOT NULL",
+          )
+          .toArray(),
+      ).toEqual([{ player_ref: gone?.playerRef }]);
+    });
+  });
+
+  it("does not remove anyone on an incomplete roster", async () => {
+    await inServer(({ sql, blue, apply, link }) => {
+      link(blue, "20890");
+      apply(parseRoster(roster, { seasonRef: SEASON }));
+      const shorter = parseRoster(roster, { seasonRef: SEASON });
+      shorter.roster?.shift();
+      shorter.coverage.complete = false;
+      apply(shorter, NOW + 60);
+      expect(
+        sql
+          .exec(
+            "SELECT COUNT(*) AS n FROM league_roster WHERE removed_at IS NOT NULL",
+          )
+          .one().n,
+      ).toBe(0);
+    });
+  });
+});
+
+describe("rolling window", () => {
+  it("updates only games it already knows and never makes a game scheduled", async () => {
+    await inServer(({ blue, apply, link, games }) => {
+      link(blue, "24000");
+      const known = parseScheduleCsv(
+        exportOf([{ ref: "57651", date: "Dec 8, 2026", time: "9:25 PM" }]),
+        {
+          seasonRef: SEASON,
+          leagueTeamRef: "24000",
+        },
+      );
+      apply(known, NOW - 2 * DAY);
+      const batch = parseTicker(ticker, {});
+      expect(batch.coverage.season).toBe("");
+      const result = apply(batch, NOW, { kind: "results", seasonRef: "" });
+      expect(result.inserted).toEqual([]);
+      expect(only(games(blue))).toMatchObject({
+        game_ref: "57651",
+        status: "final",
+        goals_for: 1,
+        goals_against: 0,
+        result: "W",
+      });
+    });
+  });
+});
