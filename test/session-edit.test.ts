@@ -30,7 +30,14 @@ const edit = (payload: Record<string, unknown>) =>
   });
 const fails = async (payload: Record<string, unknown>) => {
   try {
-    await edit(payload);
+    // In-object call: a rejection over RPC would surface as an uncaught exception.
+    await runInDurableObject(workshop(), (i) =>
+      i.mutate(admin, guildId, {
+        requestId: crypto.randomUUID(),
+        action: "session-edit",
+        ...payload,
+      }),
+    );
     return "";
   } catch (error) {
     return error instanceof Error ? error.message : String(error);

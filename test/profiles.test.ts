@@ -224,6 +224,31 @@ describe("profiles and team registration", () => {
     expect(saved.reservations[0]?.hollow_change).toBe(1);
     expect((await workshop().dashboard(admin)).stats.ringUses).toBe(0);
   });
+  it("keeps the session's controls on a refused confirmation", async () => {
+    await register();
+    const session = creation(3);
+    await workshop().handle(session);
+    await workshop().handle(action(session.id, "reserve"));
+    const booking = action(session.id, "book");
+    booking.data?.components?.push({
+      type: 18,
+      component: { type: 3, custom_id: "current_hollow", values: ["fire-3_8"] },
+    });
+    await workshop().handle(booking);
+    const refused = await workshop().handle(
+      interaction({
+        type: 3,
+        member: {
+          user: { id: "100000000000000099", username: "Other" },
+          roles: [],
+          permissions: "0",
+        },
+        data: { custom_id: `sharpen:confirm-hollow:${booking.id}` },
+      }),
+    );
+    expect(JSON.stringify(refused)).toContain("expired");
+    expect(JSON.stringify(refused)).toContain(`sharpen:view:${session.id}`);
+  });
   it("lets only an operator correct both hollows and rejects stale corrections", async () => {
     await registerPlayer();
     const session = creation();

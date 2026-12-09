@@ -105,6 +105,7 @@ import {
   type RepeatSchedule,
 } from "./recurrence";
 import {
+  sessionLifecycle,
   sessionStatus,
   WORK_GRACE_SECONDS,
   workEndsAt,
@@ -1762,7 +1763,7 @@ export class Workshop extends DurableObject<Env> {
       });
     } catch (error) {
       if (!(error instanceof InputError)) throw error;
-      response = privateReply(error.message, errorControls(custom));
+      response = privateReply(error.message, this.errorControlsFor(custom));
     }
     await this.schedule();
     return response;
@@ -1835,7 +1836,7 @@ export class Workshop extends DurableObject<Env> {
       if (!(error instanceof InputError)) throw error;
       message = privateReply(
         error.message,
-        errorControls(interaction.data?.custom_id),
+        this.errorControlsFor(interaction.data?.custom_id),
       ).data;
     }
     // The interaction token keeps its original lifetime.
@@ -4674,12 +4675,30 @@ export class Workshop extends DurableObject<Env> {
     await this.deliverNotices();
     await this.schedule();
   }
+  // Confirmation buttons carry an interaction id; their session comes from the stored pending state.
+  private errorControlsFor(custom = ""): MessageRows {
+    const pending =
+      /^sharpen:(?:finish-(?:confirm|back|cancel)|(?:confirm|revise)-hollow):(\d{17,20})$/.exec(
+        custom,
+      );
+    if (!pending) return errorControls(custom);
+    const table = custom.includes("finish-")
+      ? "pending_completions"
+      : "pending_bookings";
+    const row = this.ctx.storage.sql
+      .exec<{ session_id: string }>(
+        `SELECT session_id FROM ${table} WHERE id=?`,
+        pending[1],
+      )
+      .toArray()[0];
+    return errorControls(row ? `sharpen:view:${row.session_id}` : custom);
+  }
   private postPhase(post: Post): string {
     const config = post.kind === "session" ? this.config(post.id) : undefined;
     // A cancelled session never changes again, so its post retires like a finished one.
     if (config?.cancelled) return "complete";
-    if (config && sessionStatus(config) === "complete")
-      return workOpen(config) ? "working" : "complete";
+    const lifecycle = config ? sessionLifecycle(config) : undefined;
+    if (lifecycle === "working" || lifecycle === "complete") return lifecycle;
     return config
       ? `${phase(config, Math.floor(Date.now() / 1000))}:${Math.floor(Date.now() / 1000) >= (config.cancellationCloseAt ?? config.startsAt)}`
       : "panel";

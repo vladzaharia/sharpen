@@ -50,7 +50,7 @@ export function canSchedule(actor: Actor, settings: Settings): boolean {
 }
 export function validateSettings(input: unknown, guildId?: string): Settings {
   if (!input || typeof input !== "object")
-    throw new InputError("Invalid settings.");
+    throw new InputError("Couldn’t read those settings. Try again.");
   const settings = {
     ...DEFAULT_SETTINGS,
     timeZone: timeZoneName(
@@ -66,20 +66,20 @@ export function validateSettings(input: unknown, guildId?: string): Settings {
   ] as const) {
     const value = (input as Record<string, unknown>)[key] ?? "";
     if (typeof value !== "string" || (value !== "" && !isSnowflake(value)))
-      throw new InputError(`Invalid ${key}.`);
+      throw new InputError("Choose a role or channel from the list.");
     // @everyone shares the guild id and is never in a member's roles.
     if (value !== "" && value === guildId && key.endsWith("RoleId"))
       throw new InputError("Choose a role other than @everyone.");
     settings[key] = value;
   }
-  for (const [key, min, max] of [
-    ["slotMinutes", 1, 30],
-    ["maxSlots", 1, 20],
-    ["announcementDaysBefore", 0, 60],
-    ["bookingCloseMinutes", 0, 1440],
-    ["cancellationCloseMinutes", 0, 1440],
-    ["cyclesPerBlade", 1, 20],
-    ["lowRingPercent", 0, 50],
+  for (const [key, name, min, max] of [
+    ["slotMinutes", "Slot length", 1, 30],
+    ["maxSlots", "Max slots", 1, 20],
+    ["announcementDaysBefore", "Post days before", 0, 60],
+    ["bookingCloseMinutes", "Booking cutoff", 0, 1440],
+    ["cancellationCloseMinutes", "Cancel cutoff", 0, 1440],
+    ["cyclesPerBlade", "Passes per blade", 1, 20],
+    ["lowRingPercent", "Low ring", 0, 50],
   ] as const) {
     const value =
       (input as Record<string, unknown>)[key] ?? DEFAULT_SETTINGS[key];
@@ -89,7 +89,7 @@ export function validateSettings(input: unknown, guildId?: string): Settings {
       value < min ||
       value > max
     )
-      throw new InputError(`Invalid ${key}: choose ${min}–${max}.`);
+      throw new InputError(`${name}: choose ${min}–${max}.`);
     settings[key] = value;
   }
   return settings;

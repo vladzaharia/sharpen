@@ -252,8 +252,8 @@ export function renderSession(
   const status = phase(config, now);
   const free = config.capacity - reservations.length;
   const description = escapeMarkdown(config.description);
-  const lifecycle = sessionStatus(config, now);
-  const working = sessionLifecycle(config, now) === "working";
+  const lifecycle = sessionLifecycle(config, now);
+  const working = lifecycle === "working";
   const manage: MessageRows =
     canManage === undefined
       ? [
@@ -308,7 +308,7 @@ export function renderSession(
       `**${textEmoji("hollow_change")} ${HOLLOW_CHANGE_RULE} · sharpened last**`,
       ...changes.map((r) => `<@${r.user_id}> · ${result(r)}`),
     );
-  if (lifecycle === "complete")
+  if (lifecycle === "complete" || working)
     return richMessage(
       `${textEmoji(working ? "blade" : "complete")} ${description}`,
       [

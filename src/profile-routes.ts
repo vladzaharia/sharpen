@@ -33,7 +33,7 @@ async function teamLogoPrefix(guildId: string) {
 }
 async function input(request: Request) {
   const reader = request.body?.getReader();
-  if (!reader) throw new InputError("Invalid request.");
+  if (!reader) throw new InputError("Couldn’t read that. Try again.");
   const chunks: Uint8Array[] = [];
   let size = 0;
   try {
@@ -60,10 +60,10 @@ async function input(request: Request) {
   try {
     data = JSON.parse(new TextDecoder().decode(bytes));
   } catch {
-    throw new InputError("Invalid request.");
+    throw new InputError("Couldn’t read that. Try again.");
   }
   if (!data || typeof data !== "object" || Array.isArray(data))
-    throw new InputError("Invalid request.");
+    throw new InputError("Couldn’t read that. Try again.");
   return data as Record<string, unknown>;
 }
 export async function profileRoute(
@@ -74,7 +74,7 @@ export async function profileRoute(
   if (request.method === "GET") {
     if (url.pathname === "/api/label") {
       const code = (url.searchParams.get("code") ?? "").toUpperCase();
-      if (!validCode(code)) return jsonError("Invalid label.");
+      if (!validCode(code)) return jsonError("That label code isn’t valid.");
       const guildId =
         await env.WORKSHOPS.getByName("label-directory").resolveLabel(code);
       return guildId
