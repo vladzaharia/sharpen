@@ -85,7 +85,7 @@ const submit = (
   });
 };
 const handled = async (input: ReturnType<typeof interaction>) =>
-  (await workshop().handle(input)) as {
+  (await workshop().handle(input)) as unknown as {
     type: number;
     data: Message & { title?: string; custom_id?: string };
   };
