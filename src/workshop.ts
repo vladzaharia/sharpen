@@ -164,6 +164,7 @@ type EquipmentJob = {
 const POST_ATTEMPTS = 20;
 const deferredPrivate = { type: 5, data: { flags: 64 } };
 const TOKEN_MS = 14 * 60 * 1000;
+const LIVE_ROSTER_TRUST_MS = 2 * 60 * 1000;
 // Every error card offers the member a way on.
 export const ERROR_CONTROLS: MessageRows = [
   {
@@ -690,8 +691,24 @@ export class Workshop extends DurableObject<Env> {
       .toArray();
   }
 
+  // Operators the browser verified against Discord recently. The live roster
+  // poll trusts this instead of calling Discord on every tick.
+  private rosterOperators = new Map<string, number>();
   async eventRoster(actor: Actor, eventId: string) {
     this.operator(actor);
+    const roster = this.roster(eventId);
+    if (this.rosterOperators.size >= 500) this.rosterOperators.clear();
+    this.rosterOperators.set(actor.id, Date.now());
+    return roster;
+  }
+  // Null when the caller has to verify again with a full roster request.
+  async liveRoster(actorId: string, eventId: string) {
+    const verified = this.rosterOperators.get(actorId);
+    if (verified === undefined || Date.now() - verified > LIVE_ROSTER_TRUST_MS)
+      return null;
+    return this.roster(eventId);
+  }
+  private roster(eventId: string) {
     const event = this.config(eventId);
     if (!event) throw new InputError("Event not found.");
     const reservations = this.ctx.storage.sql
@@ -2961,14 +2978,16 @@ export class Workshop extends DurableObject<Env> {
   private withSettings(
     config: SessionConfig,
     settings: Settings,
+    checkDeadline = true,
   ): SessionConfig {
     if (config.capacity > settings.maxSlots)
       throw new InputError(
         `This server allows at most ${settings.maxSlots} slots.`,
       );
     if (
+      checkDeadline &&
       config.startsAt - settings.bookingCloseMinutes * 60 <=
-      Math.floor(Date.now() / 1000)
+        Math.floor(Date.now() / 1000)
     )
       throw new InputError(
         "Choose a session whose booking deadline is still in the future.",
@@ -3531,7 +3550,7 @@ export class Workshop extends DurableObject<Env> {
     pin = false,
   ): void {
     this.ctx.storage.sql.exec(
-      "INSERT INTO posts (id, kind, channel_id, original, expires_at, publish_at, next_attempt, pin) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET message_id = CASE WHEN posts.active = 0 THEN NULL ELSE posts.message_id END, original = excluded.original, expires_at = excluded.expires_at, publish_at = excluded.publish_at, next_attempt = excluded.next_attempt, active = 1, pin = excluded.pin, revision = posts.revision + 1",
+      "INSERT INTO posts (id, kind, channel_id, original, expires_at, publish_at, next_attempt, pin) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET channel_id = excluded.channel_id, message_id = CASE WHEN posts.active = 0 THEN NULL ELSE posts.message_id END, original = excluded.original, expires_at = excluded.expires_at, publish_at = excluded.publish_at, next_attempt = excluded.next_attempt, active = 1, pin = excluded.pin, revision = posts.revision + 1",
       id,
       kind,
       channel,
@@ -3797,6 +3816,15 @@ export class Workshop extends DurableObject<Env> {
         String(payload.channelId),
         false,
       );
+    if (!replay && payload.action === "session-edit" && payload.channelId) {
+      const current = this.config(String(payload.sessionId));
+      if (current && payload.channelId !== current.channelId)
+        await this.assertPanelPermissions(
+          guildId,
+          String(payload.channelId),
+          false,
+        );
+    }
     const result = this.ctx.storage.transactionSync(() => {
       const seen = this.ctx.storage.sql
         .exec<{ result: string }>(
@@ -4261,8 +4289,106 @@ export class Workshop extends DurableObject<Env> {
         config.id,
       );
       return { saved: true, orphan };
+    } else if (payload.action === "session-edit") {
+      return this.editSession(settings, guildId, payload);
     } else throw new InputError("Unknown action.");
     return { saved: true };
+  }
+
+  // Applies the scheduling rules to one upcoming session and queues the
+  // Discord post for an update, or for a fresh send when it is not out yet.
+  private editSession(
+    settings: Settings,
+    guildId: string,
+    payload: Record<string, unknown>,
+  ) {
+    const old = this.config(String(payload.sessionId));
+    if (!old) throw new InputError("Session not found.");
+    if (sessionStatus(old) !== "scheduled")
+      throw new InputError("Only upcoming sessions can be edited.");
+    const post = this.ctx.storage.sql
+      .exec<Post>("SELECT * FROM posts WHERE id = ?", old.id)
+      .toArray()[0];
+    const posted = Boolean(post?.message_id && post.active);
+    const channelId = String(payload.channelId || old.channelId);
+    if (!isSnowflake(channelId))
+      throw new InputError("Choose a Discord channel.");
+    if (posted && channelId !== old.channelId)
+      throw new InputError("This announcement is already posted.");
+    const now = Math.floor(Date.now() / 1000);
+    const parsed = parseSession(
+      {
+        id: old.id,
+        type: 2,
+        application_id: this.env.DISCORD_APPLICATION_ID,
+        token: "dashboard",
+        guild_id: guildId,
+        channel_id: channelId,
+        member: { user: { id: old.creatorId }, roles: [] },
+        data: {
+          options: [
+            { name: "date", type: 3, value: String(payload.date ?? "") },
+            { name: "time", type: 3, value: String(payload.time ?? "") },
+            {
+              name: "description",
+              type: 3,
+              value: String(payload.description ?? ""),
+            },
+            { name: "slots", type: 4, value: Number(payload.slots) },
+          ],
+        },
+      },
+      now,
+      settings.timeZone,
+    );
+    const moved = parsed.startsAt !== old.startsAt;
+    const next: SessionConfig = {
+      ...old,
+      ...this.withSettings(parsed, settings, moved),
+      bookingRoleId: old.bookingRoleId,
+      priorityRoleId: old.priorityRoleId,
+      publicAt: old.publicAt,
+      slotMinutes: old.slotMinutes ?? settings.slotMinutes,
+      channelId,
+    };
+    if (next.priorityRoleId && (next.publicAt ?? 0) >= next.startsAt)
+      throw new InputError(
+        "The public opening must be before sharpening starts.",
+      );
+    const booked = Math.max(-1, ...this.bookings(old.id).map((r) => r.slot));
+    if (booked >= next.capacity)
+      throw new InputError(
+        `Slot ${booked + 1} is booked. Choose at least ${booked + 1} slots.`,
+      );
+    if (!posted && moved)
+      next.publishAt = Math.max(
+        now,
+        (old.publishAt ?? now) + (next.startsAt - old.startsAt),
+      );
+    if (
+      !posted &&
+      (next.bookingCloseAt ?? next.startsAt) <= (next.publishAt ?? now)
+    )
+      throw new InputError("The announcement must post before bookings close.");
+    this.save(next);
+    if (posted) {
+      this.dirty(old.id);
+      return { saved: true };
+    }
+    const orphan = post?.message_id
+      ? { channelId: post.channel_id, messageId: post.message_id }
+      : undefined;
+    this.addPost(
+      old.id,
+      "session",
+      channelId,
+      Math.max(now, next.publishAt ?? now),
+    );
+    this.ctx.storage.sql.exec(
+      "UPDATE posts SET attempts = 0, last_error = NULL, message_id = NULL WHERE id = ?",
+      old.id,
+    );
+    return { saved: true, orphan };
   }
 
   async alarm(): Promise<void> {

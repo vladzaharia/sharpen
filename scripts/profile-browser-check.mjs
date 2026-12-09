@@ -932,7 +932,9 @@ try {
     await runRoster.getByRole("button", { name: /Jordan Reed/ }).waitFor();
     assert.deepEqual(
       (
-        await runRoster.locator("li .record-label strong").allTextContents()
+        await runRoster
+          .locator("li .person-name > span:last-child")
+          .allTextContents()
       ).map((name) => name.trim()),
       ["Sam Chen", "Alex Skater", "Jordan Reed"],
     );

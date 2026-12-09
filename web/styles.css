@@ -2040,3 +2040,157 @@
     border-style: dashed;
   }
 }
+
+/* sessions: Overview, Sessions, schedule dialogs, event view */
+@layer features {
+  .overview-grid {
+    align-items: stretch;
+  }
+  .overview-grid > .panel {
+    align-content: start;
+  }
+  .record-label .badge {
+    justify-self: start;
+  }
+  .table-scroll a {
+    text-decoration: none;
+  }
+  .table-scroll a:hover {
+    text-decoration: underline;
+  }
+
+  .session summary {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items: center;
+    column-gap: 0.65rem;
+    row-gap: 0.15rem;
+  }
+  .session-badges {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.35rem;
+  }
+  .session-badges .badge {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .session .disclosure-icon,
+    .priority .disclosure-icon {
+      transition: rotate 0.15s;
+    }
+  }
+  .completion-grid {
+    align-items: start;
+  }
+  .priority > summary {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    list-style: none;
+  }
+  .priority > summary::-webkit-details-marker {
+    display: none;
+  }
+  .priority[open] > summary .disclosure-icon {
+    rotate: 90deg;
+  }
+  .session-booking {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 0.5rem;
+  }
+  .session-booking + .session-booking {
+    border-block-start: 1px solid var(--line);
+  }
+  .session-actions {
+    padding-block-start: 0.35rem;
+  }
+  .session-cancel {
+    margin-inline-start: auto;
+  }
+  @container (max-width: 36rem) {
+    .session summary {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+    }
+    .session-badges {
+      grid-column: 2;
+      grid-row: 2;
+      justify-content: flex-start;
+    }
+    .session summary .disclosure-icon {
+      grid-column: 3;
+      grid-row: 1;
+    }
+  }
+  @container (max-width: 26rem) {
+    .session-booking {
+      grid-template-columns: minmax(0, 1fr);
+      padding-block-end: 0.4rem;
+    }
+    .session-booking > .button {
+      justify-self: start;
+      margin-inline-start: calc(1.6rem + 0.75rem + 0.4rem);
+    }
+    .session-cancel {
+      margin-inline-start: 0;
+    }
+  }
+
+  .sched-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 0.75rem;
+    min-inline-size: 0;
+  }
+  .sched-grid > :is(.wide, .repeat-fields, details),
+  .repeat-fields > .wide {
+    grid-column: 1 / -1;
+  }
+  .sched-grid .repeat-fields {
+    align-items: start;
+  }
+  .sched-grid input[type="datetime-local"] {
+    min-inline-size: 0;
+  }
+  @media (max-width: 600px) {
+    .sched-grid .wide-narrow {
+      grid-column: 1 / -1;
+    }
+  }
+
+  .roster-actions {
+    flex-wrap: nowrap;
+  }
+  .roster-actions .badge {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .roster-toggle {
+    inline-size: 5.5rem;
+  }
+  .roster-toggle[aria-pressed="true"] {
+    background: var(--raised);
+    color: var(--accent);
+  }
+  .event-when {
+    min-block-size: 1.75rem;
+  }
+  .person-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    max-inline-size: 100%;
+    min-inline-size: 0;
+  }
+  .person-name > span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .reservation-rows .reservation-row {
+    min-block-size: 3.25rem;
+  }
+}

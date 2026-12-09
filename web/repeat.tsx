@@ -2,68 +2,32 @@ import { Temporal } from "@js-temporal/polyfill";
 import {
   addCalendarDays,
   type Frequency,
-  nextOccurrence,
   type RepeatRule,
 } from "../src/recurrence";
 import { Field } from "./ui";
 
 const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const units = {
+  daily: "days",
+  weekly: "weeks",
+  monthly: "months",
+  yearly: "years",
+};
 export function RepeatFields({
   rule,
   onChange,
   date,
-  time,
-  timeZone,
-  opening,
 }: {
   rule?: RepeatRule;
   onChange: (rule: RepeatRule | undefined) => void;
   date: string;
-  time: string;
-  timeZone: string;
-  opening: string;
 }) {
   const anchor = /^\d{4}-\d{2}-\d{2}$/.test(date)
     ? Temporal.PlainDate.from(date)
     : undefined;
-  const preview: string[] = [];
-  if (
-    rule &&
-    anchor &&
-    time &&
-    rule.interval > 0 &&
-    (rule.frequency !== "weekly" || rule.weekdays?.length)
-  ) {
-    let cursor = date;
-    for (
-      let i = 0;
-      i < 3 && (rule.end.kind !== "count" || i < rule.end.count);
-      i++
-    ) {
-      let match: string | undefined;
-      try {
-        match = nextOccurrence(
-          { rule, anchor: date, time, timeZone, opening },
-          cursor,
-        )?.date;
-      } catch {
-        break;
-      }
-      if (!match) break;
-      preview.push(
-        Temporal.PlainDate.from(match).toLocaleString("en-US", {
-          weekday: "short",
-          month: "short",
-          day: "numeric",
-          year: "numeric",
-        }),
-      );
-      cursor = addCalendarDays(match, 1);
-    }
-  }
   return (
     <div className="repeat-fields">
-      <Field label="Repeat">
+      <Field label="Repeat" className={rule ? "" : "wide"}>
         <select
           name="frequency"
           value={rule?.frequency ?? ""}
@@ -91,9 +55,7 @@ export function RepeatFields({
       </Field>
       {rule && (
         <>
-          <Field
-            label={`Repeat every (${{ daily: "days", weekly: "weeks", monthly: "months", yearly: "years" }[rule.frequency]})`}
-          >
+          <Field label="Every" suffix={units[rule.frequency]}>
             <input
               type="number"
               name="interval"
@@ -107,7 +69,7 @@ export function RepeatFields({
             />
           </Field>
           {rule.frequency === "monthly" && (
-            <Field label="Repeat on">
+            <Field label="On" className="wide">
               <select
                 value={rule.monthly}
                 onChange={(e) =>
@@ -124,7 +86,7 @@ export function RepeatFields({
           )}
           {rule.frequency === "weekly" && (
             <fieldset className="repeat-days">
-              <legend>Repeat on</legend>
+              <legend>On</legend>
               {days.map((day, i) => (
                 <label key={day}>
                   <input
@@ -144,7 +106,10 @@ export function RepeatFields({
               ))}
             </fieldset>
           )}
-          <Field label="Ends">
+          <Field
+            label="Ends"
+            className={rule.end.kind === "never" ? "wide" : ""}
+          >
             <select
               value={rule.end.kind}
               onChange={(e) =>
@@ -168,7 +133,7 @@ export function RepeatFields({
             </select>
           </Field>
           {rule.end.kind === "date" && (
-            <Field label="End date">
+            <Field label="Until">
               <input
                 type="date"
                 value={rule.end.date}
@@ -184,7 +149,7 @@ export function RepeatFields({
             </Field>
           )}
           {rule.end.kind === "count" && (
-            <Field label="Total sessions">
+            <Field label="Total" suffix="sessions">
               <input
                 type="number"
                 min="1"
@@ -199,12 +164,6 @@ export function RepeatFields({
                 }
               />
             </Field>
-          )}
-          {preview.length > 0 && (
-            <div className="repeat-preview">
-              <strong>Next sessions</strong>
-              <span>{preview.join(" · ")}</span>
-            </div>
           )}
         </>
       )}

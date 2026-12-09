@@ -1,11 +1,11 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { Link, useSearch } from "@tanstack/react-router";
 import {
   CalendarDays,
-  CheckCircle2,
   ChevronRight,
   Download,
+  Pencil,
   Plus,
-  Settings2,
 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { parseRepeat, type RepeatRule } from "../src/recurrence";
@@ -18,8 +18,10 @@ import { useSessionClock } from "./session-clock";
 import {
   Badge,
   Button,
+  ConfirmDialog,
   Empty,
   Field,
+  Form,
   formData,
   HollowSelect,
   HollowValue,
@@ -28,7 +30,10 @@ import {
   Options,
   PageHeading,
   Panel,
+  ReservationRow,
+  StatusBadge,
   Table,
+  toast,
   when,
 } from "./ui";
 import { useWrite } from "./use-write";
@@ -126,21 +131,36 @@ function OverviewContent({ data }: { data: Dashboard }) {
             <span className="record-label">
               <strong>{next.description}</strong>
               <span>{when(next.startsAt, data.settings.timeZone)}</span>
+              <span>
+                <Badge>
+                  {next.reservations.length}/{next.capacity} booked
+                </Badge>
+              </span>
             </span>
-            <Badge>
-              {next.reservations.length}/{next.capacity} booked
-            </Badge>
             <ChevronRight size={16} aria-hidden />
           </Link>
         ) : (
-          <Empty>No upcoming sessions.</Empty>
+          <Empty
+            action={
+              <Link
+                className="button"
+                to="/sessions"
+                search={scopedSearch(search, guild)}
+              >
+                Sessions
+              </Link>
+            }
+          >
+            No upcoming sessions.
+          </Empty>
         )}
       </Panel>
-      <div className="panel-grid">
+      <div className="panel-grid overview-grid">
         <Panel title="Usage by hollow">
           <Table
             label="Usage by hollow"
             headers={["Hollow", "Reserved", "Completed", "Cycles left"]}
+            numeric={[1, 2, 3]}
             rows={data.hollows
               .filter((h) => h.enabled || h.uses || h.reserved)
               .map((h) => ({
@@ -158,6 +178,7 @@ function OverviewContent({ data }: { data: Dashboard }) {
           <Table
             label="Reservations by person"
             headers={["Person", "Reserved", "Cancelled", "Completed"]}
+            numeric={[1, 2, 3]}
             rows={data.people.map((p) => ({
               key: p.id,
               cells: [
@@ -185,6 +206,7 @@ type Booking = Session["reservations"][number];
 type SessionAction =
   | { kind: "schedule" | "import" }
   | { kind: "cancel"; session: Session }
+  | { kind: "edit"; session: Session }
   | { kind: "complete"; session: Session; booking: Booking; correct?: boolean }
   | { kind: "channel"; session: Session };
 
@@ -196,14 +218,47 @@ export function Sessions() {
   );
 }
 
+const zoneLabel = (timeZone: string, seconds = Date.now() / 1000) =>
+  new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "short" })
+    .formatToParts(seconds * 1000)
+    .find((part) => part.type === "timeZoneName")?.value ?? timeZone;
+
+const day = (seconds: number, timeZone: string) =>
+  new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    month: "short",
+    day: "numeric",
+  }).format(seconds * 1000);
+
+function SessionState({
+  session,
+  now,
+  zone,
+}: {
+  session: Session;
+  now: number;
+  zone: string;
+}) {
+  if (session.cancelled) return <Badge tone="error">Cancelled</Badge>;
+  if (sessionStatus(session, now) === "complete") return <Badge>Ended</Badge>;
+  if (session.messageId) return <Badge tone="success">Posted</Badge>;
+  if (session.deliveryError && !session.deliveryActive)
+    return <Badge tone="error">Post failed</Badge>;
+  if (session.deliveryAttempts)
+    return <Badge tone="warning">Retrying · {session.deliveryAttempts}</Badge>;
+  return (
+    <Badge>Posts {day(session.publishAt ?? session.startsAt, zone)}</Badge>
+  );
+}
+
 function SessionsContent({ data }: { data: Dashboard }) {
   const search = useSearch({ strict: false });
   const [action, setAction] = useState<SessionAction>();
-  const [notice, setNotice] = useState("");
   const [cancelScope, setCancelScope] = useState("one");
   const now = useSessionClock(data.sessions);
   const { guild } = useWorkspace();
   const write = useWrite(guild, data.csrf);
+  const zone = data.settings.timeZone ?? DEFAULT_TIMEZONE;
   const show = (next?: SessionAction) => {
     write.reset();
     setAction(next);
@@ -215,190 +270,196 @@ function SessionsContent({ data }: { data: Dashboard }) {
   const save = async (payload: object, message: string) => {
     try {
       await write.mutateAsync(payload);
-      setNotice(message);
+      toast(message);
       show();
     } catch {}
   };
-  const renderSession = (session: Session) => (
-    <details
-      className="panel session"
-      key={session.id}
-      open={session.id === search.session || undefined}
-    >
-      <summary>
-        <CalendarDays size={22} aria-hidden />
-        <span className="record-label">
-          <strong>{session.description}</strong>
-          <span>{when(session.startsAt, data.settings.timeZone)}</span>
-        </span>
-        <Badge>
-          {session.reservations.length}/{session.capacity} booked
-        </Badge>
-        <Badge
-          tone={
-            session.cancelled
-              ? "error"
-              : session.messageId
-                ? "success"
-                : session.deliveryError && !session.deliveryActive
-                  ? "error"
-                  : session.deliveryAttempts
-                    ? "warning"
-                    : "neutral"
-          }
-        >
-          {session.cancelled
-            ? "Cancelled"
-            : sessionStatus(session, now) === "complete"
-              ? "Complete"
-              : session.messageId
-                ? "Posted"
-                : session.deliveryError && !session.deliveryActive
-                  ? "Post failed"
-                  : session.deliveryAttempts
-                    ? `Retrying · ${session.deliveryAttempts}`
-                    : session.startsAt < Date.now() / 1000
-                      ? "Unposted"
-                      : `Posts ${when(session.publishAt, data.settings.timeZone)}`}
-        </Badge>
-        <ChevronRight size={19} className="disclosure-icon" aria-hidden />
-      </summary>
-      <div className="session-body stack">
-        {session.reservations.length === 0 &&
-          !session.unreservedWork?.length && <Empty>No reservations.</Empty>}
-        {session.reservations.map((booking) => (
-          <div className="record" key={booking.slot}>
-            <Link
-              className="reservation-entry"
-              to="/events/$eventId"
-              params={{ eventId: session.id }}
-              search={scopedSearch(search, guild, {
-                reservation: booking.user_id,
-              })}
-              aria-haspopup="dialog"
-            >
-              <span className="slot-number">{booking.slot + 1}</span>
-              <span className="record-label">
-                <strong>{booking.name}</strong>
-                <span className="actions">
-                  <HollowValue id={booking.hollow_id} catalog={data.hollows} />
-                  {booking.completed_at &&
-                    booking.outcome !== "not-sharpened" && (
-                      <>
-                        <span aria-hidden>→</span>
-                        <HollowValue
-                          id={booking.actual_hollow_id ?? booking.hollow_id}
-                          catalog={data.hollows}
-                        />
-                        <span>{(booking.actual_pairs ?? 1) * 2} skates</span>
-                      </>
-                    )}
-                  {booking.hollow_change && !booking.completed_at ? (
-                    <Badge tone="warning">10 passes</Badge>
-                  ) : null}
-                </span>
-              </span>
-            </Link>
-            {booking.completed_at ? (
-              <>
-                <Badge
-                  tone={
-                    booking.outcome === "not-sharpened" ? "neutral" : "success"
-                  }
-                >
-                  {booking.outcome === "not-sharpened"
-                    ? "Not sharpened"
-                    : "Complete"}
-                </Badge>
-                <Button
-                  variant="quiet"
-                  onClick={() =>
-                    show({
-                      kind: "complete",
-                      session,
-                      booking,
-                      correct: true,
-                    })
-                  }
-                >
-                  Correct
-                </Button>
-              </>
-            ) : (
-              !session.cancelled && (
-                <Button
-                  onClick={() => show({ kind: "complete", session, booking })}
-                >
-                  Confirm sharpening
-                </Button>
-              )
+  const renderSession = (session: Session) => {
+    const scheduled = sessionStatus(session, now) === "scheduled";
+    const failed = session.deliveryError && !session.deliveryActive;
+    return (
+      <details
+        className="panel session"
+        key={session.id}
+        open={session.id === search.session || undefined}
+      >
+        <summary>
+          <CalendarDays size={22} aria-hidden />
+          <span className="record-label">
+            <strong>{session.description}</strong>
+            <span>{when(session.startsAt, zone)}</span>
+          </span>
+          <span className="session-badges">
+            {!session.cancelled && (
+              <Badge>
+                {session.reservations.length}/{session.capacity} booked
+              </Badge>
             )}
-          </div>
-        ))}
-        {session.unreservedWork?.map((entry) => (
-          <div className="record" key={entry.user_id}>
-            <strong>{entry.name}</strong>
-            <HollowValue id={entry.hollow_id} catalog={data.hollows} />
-            <Badge tone="success">Sharpened · 2 skates</Badge>
-          </div>
-        ))}
-        {session.deliveryError && !session.messageId && (
-          <Notice tone={session.deliveryActive ? "warning" : "error"}>
-            {session.deliveryError}
-          </Notice>
-        )}
-        <div className="actions">
-          {sessionStatus(session, now) === "scheduled" &&
-            !session.messageId && (
-              <>
-                <Button onClick={() => show({ kind: "channel", session })}>
-                  Change channel
-                </Button>
-                {session.deliveryError && !session.deliveryActive && (
-                  <Button
-                    onClick={() =>
-                      void save(
-                        { action: "post-repost", sessionId: session.id },
-                        "Reposting.",
+            <SessionState session={session} now={now} zone={zone} />
+          </span>
+          <ChevronRight size={19} className="disclosure-icon" aria-hidden />
+        </summary>
+        <div className="session-body stack">
+          {session.reservations.length === 0 &&
+            !session.unreservedWork?.length && <Empty>No reservations.</Empty>}
+          {session.reservations.map((booking) => {
+            const done = Boolean(booking.completed_at);
+            const sharpened = done && booking.outcome !== "not-sharpened";
+            const reserved = data.hollows.find(
+              (h) => h.id === booking.hollow_id,
+            )?.label;
+            const changed =
+              sharpened &&
+              booking.actual_hollow_id &&
+              booking.actual_hollow_id !== booking.hollow_id;
+            return (
+              <div className="session-booking" key={booking.slot}>
+                <ReservationRow
+                  slot={booking.slot + 1}
+                  name={booking.name}
+                  meta={
+                    sharpened
+                      ? `${(booking.actual_pairs ?? 1) * 2} skates${changed && reserved ? ` · was ${reserved}` : ""}`
+                      : undefined
+                  }
+                  hollow={
+                    <HollowValue
+                      id={
+                        sharpened
+                          ? (booking.actual_hollow_id ?? booking.hollow_id)
+                          : booking.hollow_id
+                      }
+                      catalog={data.hollows}
+                    />
+                  }
+                  status={
+                    done ? (
+                      sharpened ? (
+                        <StatusBadge status="sharpened">Complete</StatusBadge>
+                      ) : (
+                        <StatusBadge status="not-sharpened" />
                       )
+                    ) : booking.hollow_change ? (
+                      <StatusBadge status="in-progress">10 passes</StatusBadge>
+                    ) : (
+                      <StatusBadge status="reserved" />
+                    )
+                  }
+                  render={
+                    <Link
+                      to="/events/$eventId"
+                      params={{ eventId: session.id }}
+                      search={scopedSearch(search, guild, {
+                        reservation: booking.user_id,
+                      })}
+                      aria-haspopup="dialog"
+                    />
+                  }
+                />
+                {done ? (
+                  <Button
+                    variant="quiet"
+                    onClick={() =>
+                      show({
+                        kind: "complete",
+                        session,
+                        booking,
+                        correct: true,
+                      })
                     }
-                    disabled={write.isPending}
                   >
-                    Repost
+                    Correct
                   </Button>
+                ) : (
+                  !session.cancelled && (
+                    <Button
+                      onClick={() =>
+                        show({ kind: "complete", session, booking })
+                      }
+                    >
+                      Complete
+                    </Button>
+                  )
                 )}
-              </>
-            )}
+              </div>
+            );
+          })}
+          {session.unreservedWork?.map((entry) => (
+            <div className="session-booking" key={entry.user_id}>
+              <ReservationRow
+                slot="+"
+                name={entry.name}
+                meta="Walk-up · 2 skates"
+                hollow={
+                  <HollowValue id={entry.hollow_id} catalog={data.hollows} />
+                }
+                status={<StatusBadge status="sharpened">Complete</StatusBadge>}
+              />
+            </div>
+          ))}
+          {session.deliveryError && !session.messageId && (
+            <Notice tone={session.deliveryActive ? "warning" : "error"}>
+              {session.deliveryError}
+            </Notice>
+          )}
           {!session.cancelled && (
-            <Link
-              className="button button--secondary"
-              to="/events/$eventId"
-              params={{ eventId: session.id }}
-              search={scopedSearch(search, guild)}
-            >
-              Event view
-            </Link>
-          )}
-          {session.messageId && (
-            <ExternalLink
-              className="button button--secondary"
-              href={`https://discord.com/channels/${session.guildId}/${session.channelId}/${session.messageId}`}
-            >
-              View in Discord
-            </ExternalLink>
-          )}
-          {sessionStatus(session, now) === "scheduled" && (
-            <Button
-              variant="quiet"
-              onClick={() => show({ kind: "cancel", session })}
-            >
-              Cancel session
-            </Button>
+            <div className="actions session-actions">
+              {scheduled && (
+                <Button onClick={() => show({ kind: "edit", session })}>
+                  <Pencil size={16} aria-hidden /> Edit
+                </Button>
+              )}
+              {scheduled && !session.messageId && (
+                <>
+                  <Button onClick={() => show({ kind: "channel", session })}>
+                    Change channel
+                  </Button>
+                  {failed && (
+                    <Button
+                      onClick={() =>
+                        void save(
+                          { action: "post-repost", sessionId: session.id },
+                          "Reposting.",
+                        )
+                      }
+                      disabled={write.isPending}
+                    >
+                      Repost
+                    </Button>
+                  )}
+                </>
+              )}
+              <Link
+                className="button button--secondary"
+                to="/events/$eventId"
+                params={{ eventId: session.id }}
+                search={scopedSearch(search, guild)}
+              >
+                Event view
+              </Link>
+              {session.messageId && (
+                <ExternalLink
+                  className="button button--secondary"
+                  href={`https://discord.com/channels/${session.guildId}/${session.channelId}/${session.messageId}`}
+                >
+                  View in Discord
+                </ExternalLink>
+              )}
+              {scheduled && (
+                <Button
+                  variant="danger"
+                  className="session-cancel"
+                  onClick={() => show({ kind: "cancel", session })}
+                >
+                  Cancel session
+                </Button>
+              )}
+            </div>
           )}
         </div>
-      </div>
-    </details>
-  );
+      </details>
+    );
+  };
   return (
     <>
       <PageHeading title="Sessions">
@@ -407,22 +468,47 @@ function SessionsContent({ data }: { data: Dashboard }) {
           <Plus size={18} aria-hidden /> Schedule
         </Button>
       </PageHeading>
-      {notice && <Notice tone="success">{notice}</Notice>}
       <div className="session-list">
-        {!data.sessions.length && <Empty>No sessions scheduled.</Empty>}
+        {!data.sessions.length && (
+          <Empty
+            action={
+              <Button
+                variant="primary"
+                onClick={() => show({ kind: "schedule" })}
+              >
+                <Plus size={18} aria-hidden /> Schedule
+              </Button>
+            }
+          >
+            No sessions scheduled.
+          </Empty>
+        )}
         {upcoming.map(renderSession)}
         {past.length > 0 && <h2>Past sessions</h2>}
         {past.map(renderSession)}
       </div>
       {action?.kind === "cancel" && (
-        <Modal
+        <ConfirmDialog
           title="Cancel session"
-          onClose={() => show()}
+          confirm="Cancel session"
+          cancel="Keep session"
+          tone="danger"
           busy={write.isPending}
+          error={write.error}
+          onClose={() => show()}
+          onConfirm={() =>
+            void save(
+              {
+                action: "cancel-session",
+                sessionId: action.session.id,
+                scope: cancelScope,
+              },
+              "Session cancelled.",
+            )
+          }
         >
           <p>
-            {action.session.description} ·{" "}
-            {when(action.session.startsAt, data.settings.timeZone)}
+            {action.session.description} · {when(action.session.startsAt, zone)}
           </p>
           {action.session.seriesId && (
             <Field label="Cancel">
@@ -431,30 +517,11 @@ function SessionsContent({ data }: { data: Dashboard }) {
                 onChange={(e) => setCancelScope(e.target.value)}
               >
                 <option value="one">This session</option>
-                <option value="following">
-                  This and all following sessions
-                </option>
+                <option value="following">This and all following</option>
               </select>
             </Field>
           )}
-          {write.error && <Notice tone="error">{write.error.message}</Notice>}
-          <Button
-            variant="danger"
-            disabled={write.isPending}
-            onClick={() =>
-              void save(
-                {
-                  action: "cancel-session",
-                  sessionId: action.session.id,
-                  scope: cancelScope,
-                },
-                "Session cancelled.",
-              )
-            }
-          >
-            Confirm cancellation
-          </Button>
-        </Modal>
+        </ConfirmDialog>
       )}
       {action?.kind === "complete" && (
         <Completion
@@ -463,7 +530,18 @@ function SessionsContent({ data }: { data: Dashboard }) {
           correct={action.correct}
           data={data}
           onClose={() => show()}
-          save={(payload) => save(payload, "Sharpening confirmed.")}
+          save={(payload) => save(payload, "Sharpening saved.")}
+          busy={write.isPending}
+          error={write.error}
+        />
+      )}
+      {action?.kind === "edit" && (
+        <EditSession
+          data={data}
+          session={action.session}
+          zone={zone}
+          onClose={() => show()}
+          save={(payload) => save(payload, "Session saved.")}
           busy={write.isPending}
           error={write.error}
         />
@@ -473,8 +551,19 @@ function SessionsContent({ data }: { data: Dashboard }) {
           title="Change channel"
           onClose={() => show()}
           busy={write.isPending}
+          footer={
+            <Button
+              variant="primary"
+              type="submit"
+              form="channel-form"
+              disabled={write.isPending}
+            >
+              Change channel
+            </Button>
+          }
         >
-          <form
+          <Form
+            id="channel-form"
             className="stack"
             onSubmit={(event) => {
               const fields = formData(event);
@@ -488,7 +577,7 @@ function SessionsContent({ data }: { data: Dashboard }) {
               );
             }}
           >
-            <Field label="Announcement channel">
+            <Field label="Channel">
               <Options
                 name="channelId"
                 options={data.channels}
@@ -498,10 +587,7 @@ function SessionsContent({ data }: { data: Dashboard }) {
               />
             </Field>
             {write.error && <Notice tone="error">{write.error.message}</Notice>}
-            <Button variant="primary" type="submit" disabled={write.isPending}>
-              Change channel
-            </Button>
-          </form>
+          </Form>
         </Modal>
       )}
       {action && (action.kind === "schedule" || action.kind === "import") && (
@@ -522,6 +608,117 @@ function SessionsContent({ data }: { data: Dashboard }) {
         />
       )}
     </>
+  );
+}
+
+function EditSession({
+  data,
+  session,
+  zone,
+  onClose,
+  save,
+  busy,
+  error,
+}: {
+  data: Dashboard;
+  session: Session;
+  zone: string;
+  onClose: () => void;
+  save: (payload: object) => Promise<void>;
+  busy: boolean;
+  error: Error | null;
+}) {
+  const start = Temporal.Instant.fromEpochMilliseconds(
+    session.startsAt * 1000,
+  ).toZonedDateTimeISO(zone);
+  return (
+    <Modal
+      title="Edit session"
+      onClose={onClose}
+      busy={busy}
+      wide
+      footer={
+        <Button
+          variant="primary"
+          type="submit"
+          form="edit-session-form"
+          disabled={busy}
+        >
+          Save
+        </Button>
+      }
+    >
+      <Form
+        id="edit-session-form"
+        className="sched-grid"
+        onSubmit={(event) => {
+          const fields = formData(event);
+          const read = (key: string) => String(fields.get(key) ?? "");
+          void save({
+            action: "session-edit",
+            sessionId: session.id,
+            description: read("description"),
+            date: read("date"),
+            time: read("time"),
+            slots: Number(read("slots")),
+            channelId: session.messageId
+              ? session.channelId
+              : read("channelId"),
+          });
+        }}
+      >
+        <Field label="Name" className="wide">
+          <input
+            name="description"
+            maxLength={200}
+            defaultValue={session.description}
+            required
+          />
+        </Field>
+        <Field label="Date">
+          <input
+            name="date"
+            type="date"
+            defaultValue={start.toPlainDate().toString()}
+            required
+          />
+        </Field>
+        <Field label="Time" suffix={zoneLabel(zone, session.startsAt)}>
+          <input
+            name="time"
+            type="time"
+            defaultValue={start.toPlainTime().toString({
+              smallestUnit: "minute",
+            })}
+            required
+          />
+        </Field>
+        <Field label="Slots">
+          <input
+            name="slots"
+            type="number"
+            min="1"
+            max={data.settings.maxSlots}
+            defaultValue={session.capacity}
+            required
+          />
+        </Field>
+        <Field label="Channel">
+          <Options
+            name="channelId"
+            options={data.channels}
+            defaultValue={session.channelId}
+            disabled={Boolean(session.messageId)}
+            required
+          />
+        </Field>
+        {error && (
+          <div className="wide">
+            <Notice tone="error">{error.message}</Notice>
+          </div>
+        )}
+      </Form>
+    </Modal>
   );
 }
 
@@ -548,9 +745,6 @@ function Completion({
   const [pairs, setPairs] = useState(
     correct && booking.outcome === "sharpened" ? 0 : 1,
   );
-  const [cycles, setCycles] = useState(
-    booking.hollow_change ? 10 : data.settings.cyclesPerBlade,
-  );
   const [confirm, setConfirm] = useState<object>();
   const changed = pairs > 0 && hollow !== booking.hollow_id;
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -563,7 +757,9 @@ function Completion({
       equipmentEpoch: data.equipment?.epoch,
       actualHollow: hollow,
       pairs,
-      cyclesPerBlade: changed ? Math.max(cycles, 10) : cycles,
+      cyclesPerBlade: changed
+        ? Math.max(Number(values.get("cyclesPerBlade")), 10)
+        : Number(values.get("cyclesPerBlade")),
       note: values.get("note"),
       hollowChangeConfirmed: changed,
     };
@@ -571,12 +767,26 @@ function Completion({
     else void save(payload);
   }
   return (
-    <Modal title="Confirm sharpening" onClose={onClose} busy={busy}>
+    <Modal
+      title={correct ? "Correct sharpening" : "Complete sharpening"}
+      onClose={onClose}
+      busy={busy}
+      footer={
+        <Button
+          variant="primary"
+          type="submit"
+          form="completion-form"
+          disabled={busy || (pairs > 0 && !hollow)}
+        >
+          {correct ? "Save" : "Complete"}
+        </Button>
+      }
+    >
       <div className="record">
         <strong>{booking.name}</strong>
         <HollowValue id={booking.hollow_id} catalog={data.hollows} />
       </div>
-      <form className="stack" onSubmit={submit}>
+      <Form id="completion-form" className="stack" onSubmit={submit}>
         <HollowSelect
           label="Actual hollow"
           catalog={data.hollows}
@@ -585,25 +795,26 @@ function Completion({
           disabled={busy}
           required={pairs > 0}
         />
-        <div className="form-grid">
+        <div className="form-grid completion-grid">
           <Field label="Result">
             <select
               name="pairs"
               value={pairs}
               onChange={(e) => setPairs(Number(e.target.value))}
             >
-              <option value="1">Sharpened · 2 skates</option>
+              <option value="1">Sharpened</option>
               <option value="0">Not sharpened</option>
             </select>
           </Field>
-          <Field label="Passes per blade">
+          <Field label="Passes" suffix="per blade">
             <input
               name="cyclesPerBlade"
               type="number"
               min="1"
               max="20"
-              value={cycles}
-              onChange={(e) => setCycles(Number(e.target.value))}
+              defaultValue={
+                booking.hollow_change ? 10 : data.settings.cyclesPerBlade
+              }
               required
             />
           </Field>
@@ -611,36 +822,20 @@ function Completion({
         <Field label="Note">
           <input name="note" maxLength={200} />
         </Field>
-        {error && <Notice tone="error">{error.message}</Notice>}
-        <Button
-          variant="primary"
-          type="submit"
-          disabled={busy || (pairs > 0 && !hollow)}
-        >
-          <CheckCircle2 size={17} aria-hidden /> Confirm sharpening
-        </Button>
-      </form>
+        {error && !confirm && <Notice tone="error">{error.message}</Notice>}
+      </Form>
       {confirm && (
-        <Modal
+        <ConfirmDialog
           title="Hollow changed"
-          onClose={() => setConfirm(undefined)}
+          confirm="Confirm 10 passes"
+          cancel="Back"
           busy={busy}
+          error={error}
+          onClose={() => setConfirm(undefined)}
+          onConfirm={() => void save(confirm)}
         >
-          <Notice tone="warning">Run at least 10 passes per blade.</Notice>
-          {error && <Notice tone="error">{error.message}</Notice>}
-          <div className="actions">
-            <Button onClick={() => setConfirm(undefined)} disabled={busy}>
-              Back
-            </Button>
-            <Button
-              variant="primary"
-              onClick={() => void save(confirm)}
-              disabled={busy}
-            >
-              Confirm 10 passes
-            </Button>
-          </div>
-        </Modal>
+          <p>Run at least 10 passes per blade.</p>
+        </ConfirmDialog>
       )}
     </Modal>
   );
@@ -663,8 +858,6 @@ function Schedule({
 }) {
   const [invalid, setInvalid] = useState("");
   const [date, setDate] = useState("");
-  const [time, setTime] = useState("");
-  const [opening, setOpening] = useState("");
   const timeZone = data.settings.timeZone ?? DEFAULT_TIMEZONE;
   const [repeat, setRepeat] = useState<RepeatRule>();
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -675,14 +868,17 @@ function Schedule({
       const sessions = importing
         ? read("schedule")
             .split("\n")
-            .filter((line) => line.trim())
-            .map((line) => {
+            .map((line, index) => ({ line: line.trim(), index }))
+            .filter(({ line }) => line)
+            .map(({ line, index }) => {
               const parts = line.split("|").map((part) => part.trim());
               if (parts.length !== 4)
                 throw new Error(
-                  "Use date | time | session | slots on each line.",
+                  `Line ${index + 1}: use date | time | session | slots.`,
                 );
               const [date, time, description, slots] = parts;
+              if (!Number.isInteger(Number(slots)) || !slots)
+                throw new Error(`Line ${index + 1}: slots must be a number.`);
               return { date, time, description, slots: Number(slots) };
             })
         : [
@@ -709,73 +905,77 @@ function Schedule({
       );
     }
   }
+  const lineError = invalid.startsWith("Line ") ? invalid : undefined;
+  const formError = lineError ? undefined : invalid || error?.message;
   return (
     <Modal
       title={importing ? "Import schedule" : "Schedule session"}
       onClose={onClose}
       busy={busy}
       wide
+      footer={
+        <Button
+          variant="primary"
+          type="submit"
+          form="schedule-form"
+          disabled={busy}
+        >
+          {importing ? "Import" : "Schedule"}
+        </Button>
+      }
     >
-      <form className="stack" onSubmit={submit}>
+      <Form id="schedule-form" className="sched-grid" onSubmit={submit}>
         {importing ? (
-          <Field label="Date | Time | Session | Slots">
-            <textarea name="schedule" rows={6} required />
+          <Field label="Sessions" className="wide" error={lineError}>
+            <textarea
+              name="schedule"
+              rows={6}
+              required
+              placeholder="2030-01-05 | 18:00 | Skate sharpening | 8"
+            />
           </Field>
         ) : (
           <>
-            <Field label="Session name">
+            <Field label="Name" className="wide">
               <input name="description" maxLength={200} required />
             </Field>
-            <div className="form-grid">
-              <Field label="Date">
-                <input
-                  name="date"
-                  type="date"
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                  required
-                />
-              </Field>
-              <Field label={`Time (${timeZone})`}>
-                <input
-                  name="time"
-                  type="time"
-                  value={time}
-                  onChange={(e) => setTime(e.target.value)}
-                  required
-                />
-              </Field>
-              <Field label="Slots">
-                <input
-                  name="slots"
-                  type="number"
-                  min="1"
-                  max={data.settings.maxSlots}
-                  defaultValue={Math.min(8, data.settings.maxSlots)}
-                  required
-                />
-              </Field>
-            </div>
-            <RepeatFields
-              rule={repeat}
-              date={date}
-              time={time}
-              timeZone={timeZone}
-              opening={opening}
-              onChange={setRepeat}
-            />
+            <Field label="Date">
+              <input
+                name="date"
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                required
+              />
+            </Field>
+            <Field label="Time" suffix={zoneLabel(timeZone)}>
+              <input name="time" type="time" required />
+            </Field>
+            <Field label="Slots">
+              <input
+                name="slots"
+                type="number"
+                min="1"
+                max={data.settings.maxSlots}
+                defaultValue={Math.min(8, data.settings.maxSlots)}
+                required
+              />
+            </Field>
+            <Field label="Post" suffix="days before">
+              <input
+                name="daysBefore"
+                type="number"
+                min="0"
+                max="60"
+                defaultValue={data.settings.announcementDaysBefore}
+                required
+              />
+            </Field>
+            <RepeatFields rule={repeat} date={date} onChange={setRepeat} />
           </>
         )}
-        <div className="form-grid">
-          <Field label="Announcement channel">
-            <Options
-              name="channelId"
-              options={data.channels}
-              empty="Default channel"
-              defaultValue={data.settings.announcementChannelId}
-            />
-          </Field>
-          <Field label="Days before posting (0 = now)">
+        {importing && (
+          <Field label="Post" suffix="days before">
             <input
               name="daysBefore"
               type="number"
@@ -785,14 +985,23 @@ function Schedule({
               required
             />
           </Field>
-        </div>
+        )}
+        <Field label="Channel" className={importing ? "" : "wide"}>
+          <Options
+            name="channelId"
+            options={data.channels}
+            empty="Default channel"
+            defaultValue={data.settings.announcementChannelId}
+          />
+        </Field>
         {!importing && (
-          <details>
+          <details className="priority wide">
             <summary>
-              <Settings2 size={16} aria-hidden /> Priority booking
+              <ChevronRight size={16} className="disclosure-icon" aria-hidden />{" "}
+              Priority booking
             </summary>
-            <div className="form-grid disclosure-body">
-              <Field label="Priority role">
+            <div className="sched-grid disclosure-body">
+              <Field label="Role">
                 <Options
                   name="priorityRoleId"
                   options={data.roles}
@@ -800,24 +1009,22 @@ function Schedule({
                   defaultValue={data.settings.priorityRoleId}
                 />
               </Field>
-              <Field label={`Public opening (${timeZone})`}>
-                <input
-                  name="publicAt"
-                  type="datetime-local"
-                  value={opening}
-                  onChange={(e) => setOpening(e.target.value)}
-                />
+              <Field
+                label="Opens"
+                suffix={zoneLabel(timeZone)}
+                className="wide-narrow"
+              >
+                <input name="publicAt" type="datetime-local" />
               </Field>
             </div>
           </details>
         )}
-        {(invalid || error) && (
-          <Notice tone="error">{invalid || error?.message}</Notice>
+        {formError && (
+          <div className="wide">
+            <Notice tone="error">{formError}</Notice>
+          </div>
         )}
-        <Button variant="primary" type="submit" disabled={busy}>
-          {importing ? "Import schedule" : "Schedule sessions"}
-        </Button>
-      </form>
+      </Form>
     </Modal>
   );
 }

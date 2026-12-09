@@ -113,6 +113,25 @@ export async function profileRoute(
     request.headers.get("X-Sharpen-Guild") ||
     env.DISCORD_GUILD_ID;
   if (!isSnowflake(guildId)) return jsonError("Choose a Discord server.");
+  // The live roster poll skips the Discord membership check while the
+  // Workshop remembers a recent one; otherwise it falls through to the full path.
+  if (
+    request.method === "GET" &&
+    url.pathname === "/api/event-roster" &&
+    url.searchParams.get("live")
+  ) {
+    try {
+      const session = await loginSession(request, env);
+      if (!session) return jsonError("Sign in with Discord.", 401);
+      const roster = await env.WORKSHOPS.getByName(guildId).liveRoster(
+        session.id,
+        url.searchParams.get("event") ?? "",
+      );
+      if (roster) return Response.json(roster);
+    } catch {
+      // The full request below reports the failure.
+    }
+  }
   let auth: {
     actor: NonNullable<Awaited<ReturnType<typeof guildActor>>>;
     csrf: string;

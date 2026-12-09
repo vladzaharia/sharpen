@@ -360,7 +360,8 @@ async function route(
             ?.announcementChannelId
         : payload.action === "schedule" ||
             payload.action === "panel" ||
-            payload.action === "post-channel"
+            payload.action === "post-channel" ||
+            payload.action === "session-edit"
           ? payload.channelId
           : undefined;
     if (destination) {
