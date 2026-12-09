@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import type { PositionsImport } from "../../src/team/positions-import";
 import { post, workspaceKey } from "../client";
-import { Button, Failure, Field, Form, Modal, Table, toast } from "../ui";
+import { Button, Failure, Field, Form, Modal, toast } from "../ui";
 import { plural } from "./format";
 
 const MAX_BYTES = 150_000;
@@ -111,18 +111,16 @@ export function ImportPositions({
             <p>
               <strong>{preview.matched} matched</strong>
               {left > 0 && ` · ${left} not imported`}
-              {preview.kept > 0 &&
-                ` · ${preview.kept} kept, set by the player or a Captain`}
+              {preview.kept > 0 && ` · ${preview.kept} already set`}
             </p>
             {preview.rows.length > 0 && (
-              <Table
-                label="Not imported"
-                headers={["Player", "Reason"]}
-                rows={preview.rows.map((row) => ({
-                  key: row.line,
-                  cells: [`${row.name} · row ${row.line}`, row.reason],
-                }))}
-              />
+              <ul aria-label="Not imported">
+                {preview.rows.map((row) => (
+                  <li key={row.line}>
+                    {row.name} · row {row.line} · {row.reason}
+                  </li>
+                ))}
+              </ul>
             )}
           </>
         )}

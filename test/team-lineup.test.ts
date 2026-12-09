@@ -843,6 +843,27 @@ describe("positions import and lineups", () => {
     expect(await slotOf(g, moved)).not.toBe("G1");
   });
 
+  it("a staged publish clears the positions note and keeps other review notes", async () => {
+    await seed();
+    const g = await game();
+    const ids = await players(g, ...full);
+    await open(g);
+    await publish(g);
+    await reply(g, ids[0] as string, "out");
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE rosters SET needs_review = ? WHERE game_id = ?",
+        JSON.stringify(["Pat Lee: positions changed", "Someone: Out"]),
+        g,
+      ),
+    );
+    const staged = (await roster(g))?.revision;
+    await publish(g, "update");
+    const after = await roster(g);
+    expect(after?.publishedRevision).toBe(staged);
+    expect(after?.needsReview).toEqual(["Someone: Out"]);
+  });
+
   it("a published lineup asks to be looked at, and publishing clears it", async () => {
     await seed();
     const g = await game();

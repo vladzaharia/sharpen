@@ -252,6 +252,23 @@ describe("positions import", () => {
     expect(await inServer((sql) => readRanking(sql, "ben"))).toBeNull();
   });
 
+  it("a placeholder Discord name beside a real name never reaches the symbol-named member", async () => {
+    await server();
+    await inServer((sql) => {
+      sql.exec("INSERT INTO members (id, name) VALUES ('m9', '🏒🏒')");
+      sql.exec("INSERT INTO people (id, name) VALUES ('sym', 'Sym Holder')");
+      sql.exec(
+        "INSERT INTO profiles (discord_id, person_id) VALUES ('m9', 'sym')",
+      );
+    });
+    const result = await run(
+      "Name,Discord,Center,Wing,Defense,Goalie\nJane Doe,🏒🏒,1,2,3,4",
+    );
+    expect(result).toMatchObject({ imported: 1, unmatched: 0 });
+    expect(await ranking("Jane Doe")).not.toBeNull();
+    expect(await inServer((sql) => readRanking(sql, "sym"))).toBeNull();
+  });
+
   it("lists a row whose name and Discord name point at different people", async () => {
     await server();
     await inServer((sql) => {
