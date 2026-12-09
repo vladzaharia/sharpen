@@ -289,7 +289,13 @@ try {
     await page.locator('[name="slotMinutes"]').waitFor();
     await screenshot("settings", true);
     await page.locator('[name="slotMinutes"]').fill("6");
-    await page.getByLabel("Time zone", { exact: true }).fill("America/Toronto");
+    const zoneField = page.getByLabel("Time zone", { exact: true });
+    await zoneField.fill("America/Toronto");
+    await zoneField.blur();
+    await zoneField.evaluate((input) =>
+      input.scrollIntoView({ block: "center" }),
+    );
+    await screenshot("booking-time-zone");
     await page.getByRole("button", { name: "Save settings" }).click();
     await page
       .getByRole("status")

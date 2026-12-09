@@ -55,7 +55,6 @@ import {
 import {
   cancelButton,
   InputError,
-  parseLocalTime,
   parseSession,
   phase,
   type Reservation,
@@ -77,10 +76,10 @@ import {
 } from "./protocol";
 import {
   addCalendarDays,
-  dateOffset,
   nextDate,
+  nextOccurrence,
   parseRepeat,
-  type RepeatRule,
+  type RepeatSchedule,
 } from "./recurrence";
 import { sessionStatus } from "./session-state";
 import {
@@ -150,14 +149,9 @@ type EquipmentJob = {
 const deferredPrivate = { type: 5, data: { flags: 64 } };
 const TOKEN_MS = 14 * 60 * 1000;
 
-type SessionSeries = {
-  timeZone?: string;
+type SessionSeries = RepeatSchedule & {
   base: SessionConfig;
-  anchor: string;
-  time: string;
-  opening: string;
   days: number;
-  rule: RepeatRule;
 };
 export class Workshop extends DurableObject<Env> {
   private flushing: Promise<void> | undefined;
@@ -3145,27 +3139,14 @@ export class Workshop extends DurableObject<Env> {
     cursor: string,
     generated: number,
   ) {
-    const { base, anchor, time, opening, days, rule } = series;
+    const { base, days, rule } = series;
     const now = Math.floor(Date.now() / 1000);
     const horizon = Math.max(days + 2, 30) * 86400;
     let added = 0;
-    let date = nextDate(anchor, cursor, rule);
-    while (date && (rule.end.kind !== "count" || generated < rule.end.count)) {
-      let startsAt: number;
-      let publicAt: number | null = null;
-      try {
-        startsAt = parseLocalTime(`${date} ${time}`, series.timeZone);
-        if (opening)
-          publicAt = parseLocalTime(
-            `${addCalendarDays(opening.slice(0, 10), dateOffset(anchor, date))} ${opening.slice(11)}`,
-            series.timeZone,
-          );
-      } catch (error) {
-        // Reject invalid input at creation. Calendar-generated DST gaps and folds have no unique instant.
-        if (date === anchor) throw error;
-        date = nextDate(anchor, addCalendarDays(date, 1), rule);
-        continue;
-      }
+    while (rule.end.kind !== "count" || generated < rule.end.count) {
+      const occurrence = nextOccurrence(series, cursor);
+      if (!occurrence) break;
+      const { date, startsAt, publicAt } = occurrence;
       const shortSeries = rule.end.kind === "count" && rule.end.count <= 60;
       if (!shortSeries && generated > 0 && startsAt - now > horizon) {
         this.ctx.storage.sql.exec(
@@ -3204,7 +3185,7 @@ export class Workshop extends DurableObject<Env> {
         added++;
       }
       generated++;
-      date = nextDate(anchor, addCalendarDays(date, 1), rule);
+      cursor = addCalendarDays(date, 1);
     }
     this.ctx.storage.sql.exec("DELETE FROM session_series WHERE id=?", base.id);
     return added;
@@ -3228,7 +3209,7 @@ export class Workshop extends DurableObject<Env> {
         throw new InputError("Invalid settings.");
       this.saveSettings(
         validateSettings({
-          timeZone: settings.timeZone,
+          ...settings,
           ...(payload.settings as object),
         }),
       );

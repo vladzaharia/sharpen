@@ -2,7 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import {
   addCalendarDays,
   type Frequency,
-  nextDate,
+  nextOccurrence,
   type RepeatRule,
 } from "../src/recurrence";
 import { Field } from "./ui";
@@ -12,16 +12,25 @@ export function RepeatFields({
   rule,
   onChange,
   date,
+  time,
+  timeZone,
+  opening,
 }: {
   rule?: RepeatRule;
   onChange: (rule: RepeatRule | undefined) => void;
   date: string;
+  time: string;
+  timeZone: string;
+  opening: string;
 }) {
-  const anchor = date ? Temporal.PlainDate.from(date) : undefined;
+  const anchor = /^\d{4}-\d{2}-\d{2}$/.test(date)
+    ? Temporal.PlainDate.from(date)
+    : undefined;
   const preview: string[] = [];
   if (
     rule &&
     anchor &&
+    time &&
     rule.interval > 0 &&
     (rule.frequency !== "weekly" || rule.weekdays?.length)
   ) {
@@ -31,7 +40,15 @@ export function RepeatFields({
       i < 3 && (rule.end.kind !== "count" || i < rule.end.count);
       i++
     ) {
-      const match = nextDate(date, cursor, rule);
+      let match: string | undefined;
+      try {
+        match = nextOccurrence(
+          { rule, anchor: date, time, timeZone, opening },
+          cursor,
+        )?.date;
+      } catch {
+        break;
+      }
       if (!match) break;
       preview.push(
         Temporal.PlainDate.from(match).toLocaleString("en-US", {

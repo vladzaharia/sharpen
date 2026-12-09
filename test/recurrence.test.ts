@@ -5,9 +5,22 @@ import {
 } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { parseLocalTime } from "../src/model";
-import { nextDate, parseRepeat, type RepeatRule } from "../src/recurrence";
+import {
+  nextDate,
+  nextOccurrence,
+  parseRepeat,
+  type RepeatRule,
+  type RepeatSchedule,
+} from "../src/recurrence";
 import { validateSettings } from "../src/settings";
-import { admin, channelId, guildId, nextId, workshop } from "./helpers";
+import {
+  admin,
+  channelId,
+  guildId,
+  namespace,
+  nextId,
+  workshop,
+} from "./helpers";
 import { outbound } from "./setup";
 
 describe("calendar repeats", () => {
@@ -53,6 +66,65 @@ describe("calendar repeats", () => {
         end: { kind: "date", date: "2030-01-18" },
       }),
     ).toBeUndefined();
+  });
+  it("uses each server’s own zone and preserves unrelated booking settings", async () => {
+    const otherId = nextId();
+    const other = namespace().getByName(otherId);
+    await workshop().mutate(admin, guildId, {
+      action: "settings",
+      requestId: crypto.randomUUID(),
+      settings: { slotMinutes: 9, organizerRoleId: nextId() },
+    });
+    await workshop().mutate(admin, guildId, {
+      action: "settings",
+      requestId: crypto.randomUUID(),
+      settings: { timeZone: "Asia/Kathmandu" },
+    });
+    await evictDurableObject(workshop());
+    const { settings } = await workshop().dashboard(admin);
+    expect(settings.timeZone).toBe("Asia/Kathmandu");
+    expect(settings.slotMinutes).toBe(9);
+    expect(settings.organizerRoleId).toBeTruthy();
+    expect(await other.timeZone()).toBe("America/Los_Angeles");
+    await other.mutate(admin, otherId, {
+      action: "settings",
+      requestId: crypto.randomUUID(),
+      settings: { timeZone: "UTC" },
+    });
+    expect(await other.timeZone()).toBe("UTC");
+    expect(await workshop().timeZone()).toBe("Asia/Kathmandu");
+  });
+  it("skips generated sessions and priority openings during a DST gap or fold", () => {
+    const schedule: RepeatSchedule = {
+      timeZone: "America/Toronto",
+      anchor: "2030-03-03",
+      time: "02:30",
+      opening: "",
+      rule: {
+        frequency: "weekly",
+        interval: 1,
+        weekdays: [7],
+        end: { kind: "never" },
+      },
+    };
+    expect(nextOccurrence(schedule, "2030-03-04")?.date).toBe("2030-03-17");
+    expect(
+      nextOccurrence({ ...schedule, timeZone: "UTC" }, "2030-03-04")?.date,
+    ).toBe("2030-03-10");
+    expect(
+      nextOccurrence(
+        {
+          ...schedule,
+          anchor: "2030-10-27",
+          time: "18:00",
+          opening: "2030-10-27T01:30",
+        },
+        "2030-11-01",
+      )?.date,
+    ).toBe("2030-11-10");
+    expect(() =>
+      nextOccurrence({ ...schedule, anchor: "2030-03-10" }, "2030-03-10"),
+    ).toThrow("daylight-saving");
   });
   it("creates a series once, advances it after eviction, and cancels this and following dates", async () => {
     await workshop().mutate(admin, guildId, {

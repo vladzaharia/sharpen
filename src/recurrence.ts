@@ -1,5 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { InputError } from "./errors";
+import { parseLocalTime } from "./local-time";
 
 export type Frequency = "daily" | "weekly" | "monthly" | "yearly";
 export type RepeatRule = {
@@ -112,6 +113,37 @@ export function nextDate(
 export function addCalendarDays(date: string, days: number) {
   return Temporal.PlainDate.from(date).add({ days }).toString();
 }
-export function dateOffset(start: string, end: string) {
+function dateOffset(start: string, end: string) {
   return Temporal.PlainDate.from(start).until(end).days;
+}
+
+export type RepeatSchedule = {
+  anchor: string;
+  time: string;
+  timeZone?: string;
+  opening: string;
+  rule: RepeatRule;
+};
+
+export function nextOccurrence(
+  { anchor, time, timeZone, opening, rule }: RepeatSchedule,
+  cursor: string,
+) {
+  let date = nextDate(anchor, cursor, rule);
+  while (date) {
+    try {
+      const startsAt = parseLocalTime(`${date} ${time}`, timeZone);
+      const publicAt = opening
+        ? parseLocalTime(
+            `${addCalendarDays(opening.slice(0, 10), dateOffset(anchor, date))} ${opening.slice(11)}`,
+            timeZone,
+          )
+        : null;
+      return { date, startsAt, publicAt };
+    } catch (error) {
+      // Reject the operator's initial time. Skip generated DST gaps and folds.
+      if (date === anchor) throw error;
+    }
+    date = nextDate(anchor, addCalendarDays(date, 1), rule);
+  }
 }

@@ -8,13 +8,13 @@ The emoji gallery includes service icons, ring photos, hollow sizes, jersey numb
 
 ## Booking a sharpening
 
-`/sharpen` opens a private Discord form for the date, Pacific time, game or class, slots, and announcement timing. The form uses the server’s configured limits and announcement lead time. Nothing is posted until the form is submitted. The full command also works:
+`/sharpen` opens a private Discord form for the date, time in this server’s time zone, game or class, slots, and announcement timing. The form uses the server’s configured limits and announcement lead time. Nothing is posted until the form is submitted. The full command also works:
 
 ```text
 /sharpen date:2027-01-08 time:18:00 description:Friday game slots:5
 ```
 
-Times are entered in **America/Los_Angeles**. Discord displays appointment timestamps in each viewer’s timezone. Each reservation receives the earliest available slot, using the configured slot duration. Cancelling frees that exact slot; other appointments stay put.
+Server managers choose a time zone in **Settings → Bookings** or the **Booking** form in `/sharpen-settings`. Servers start in **America/Los_Angeles**. Discord displays appointments in each viewer’s local time. Each reservation receives the earliest available slot, using the configured slot duration. Cancelling frees that exact slot; other appointments stay put.
 
 The session post contains **Reserve Slot**, **Cancel Reservation**, and **Manage Session** buttons. Reserve Slot opens a native Discord modal with the hollows enabled for booking. Submitting the modal reserves one slot. Only the person who booked can cancel their reservation. The creator, server managers, and configured operators can cancel a session; only managers and operators can mark a sharpening complete.
 

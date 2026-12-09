@@ -568,6 +568,9 @@ function Schedule({
 }) {
   const [invalid, setInvalid] = useState("");
   const [date, setDate] = useState("");
+  const [time, setTime] = useState("");
+  const [opening, setOpening] = useState("");
+  const timeZone = data.settings.timeZone ?? DEFAULT_TIMEZONE;
   const [repeat, setRepeat] = useState<RepeatRule>();
   function submit(event: FormEvent<HTMLFormElement>) {
     const fields = formData(event);
@@ -638,10 +641,14 @@ function Schedule({
                   required
                 />
               </Field>
-              <Field
-                label={`Time (${data.settings.timeZone ?? DEFAULT_TIMEZONE})`}
-              >
-                <input name="time" type="time" required />
+              <Field label={`Time (${timeZone})`}>
+                <input
+                  name="time"
+                  type="time"
+                  value={time}
+                  onChange={(e) => setTime(e.target.value)}
+                  required
+                />
               </Field>
               <Field label="Slots">
                 <input
@@ -654,7 +661,14 @@ function Schedule({
                 />
               </Field>
             </div>
-            <RepeatFields rule={repeat} date={date} onChange={setRepeat} />
+            <RepeatFields
+              rule={repeat}
+              date={date}
+              time={time}
+              timeZone={timeZone}
+              opening={opening}
+              onChange={setRepeat}
+            />
           </>
         )}
         <div className="form-grid">
@@ -691,10 +705,13 @@ function Schedule({
                   defaultValue={data.settings.priorityRoleId}
                 />
               </Field>
-              <Field
-                label={`Public opening (${data.settings.timeZone ?? DEFAULT_TIMEZONE})`}
-              >
-                <input name="publicAt" type="datetime-local" />
+              <Field label={`Public opening (${timeZone})`}>
+                <input
+                  name="publicAt"
+                  type="datetime-local"
+                  value={opening}
+                  onChange={(e) => setOpening(e.target.value)}
+                />
               </Field>
             </div>
           </details>
