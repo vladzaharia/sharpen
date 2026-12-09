@@ -540,6 +540,69 @@ describe("lineup draft", () => {
   });
 });
 
+describe("a game with a lineup", () => {
+  const manager = {
+    access: { manager: true },
+    actorId: "m",
+    rank: () => null,
+  };
+  /** Every kind of dependent: answers, log, nudge, roster with slots, alert, offer. */
+  const withEverything = async (g: string) => {
+    await players(g, ...full);
+    await open(g);
+    await inServer((sql) => {
+      sql.exec("UPDATE posts SET message_id = NULL WHERE subject = ?", g);
+      sql.exec(
+        "INSERT INTO nudges (game_id, person_id, at, by) VALUES (?, 'cap', 1, 'cap')",
+        g,
+      );
+      sql.exec(
+        "INSERT INTO ca_alerts (id, team_id, game_id, kind, detail, mention, created_at) VALUES (?, 't1', ?, 'moved', '{}', 0, 1)",
+        `moved:${g}:1`,
+        g,
+      );
+      sql.exec(
+        "INSERT INTO sharpen_offers (session_id, user_id, team_id, game_id, score, via, shown_at, expires_at) VALUES ('s1', 'u1', 't1', ?, 1, 'dm', 1, 2)",
+        g,
+      );
+    });
+  };
+  const left = (g: string) =>
+    inServer((sql) =>
+      ["availability", "nudges", "rosters", "roster_slots", "ca_alerts"].map(
+        (t) =>
+          sql.exec(`SELECT COUNT(*) AS n FROM ${t} WHERE game_id = ?`, g).one()
+            .n,
+      ),
+    );
+
+  it("is deleted with its lineup, alerts and offers", async () => {
+    await seed();
+    const g = await game();
+    await withEverything(g);
+    await inServer((sql) => deleteGame(sql, manager, g));
+    expect(await left(g)).toEqual([0, 0, 0, 0, 0]);
+    expect(
+      await inServer((sql) =>
+        sql
+          .exec("SELECT outcome FROM sharpen_offers WHERE game_id = ?", g)
+          .toArray(),
+      ),
+    ).toEqual([{ outcome: "withdrawn" }]);
+  });
+
+  it("goes with its team", async () => {
+    await seed();
+    const g = await game();
+    await withEverything(g);
+    await inServer((sql) => {
+      sql.exec("UPDATE games SET status = 'cancelled' WHERE id = ?", g);
+      removeTeamGames(sql, "t1");
+    });
+    expect(await left(g)).toEqual([0, 0, 0, 0, 0]);
+  });
+});
+
 describe("lineup publish", () => {
   it("publishes once under duplicate delivery and reposts the card in the same write", async () => {
     await seed();
