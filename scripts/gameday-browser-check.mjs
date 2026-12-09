@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { chromium } from "playwright";
 import {
+  assertReadable,
   assertToastClear,
   fixtureMedia,
   serverIcon,
@@ -12,6 +13,8 @@ const output =
   process.env.SHARPEN_SCREENSHOTS || "/private/tmp/sharpen-gameday";
 await fs.mkdir(output, { recursive: true });
 
+const logo = (fill) =>
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="${fill}"/></svg>`)}`;
 const guildId = "100000000000000002";
 const now = Math.floor(Date.now() / 1000);
 const people = [
@@ -42,7 +45,8 @@ function game(id, overrides = {}) {
   return {
     id,
     teamId: "t1",
-    team: { id: "t1", name: "Blue Team" },
+    team: { id: "t1", name: "Blue Team", logo: logo("#2f6fed") },
+    opponentLogo: logo("#d97706"),
     opponent: id === "g2" ? "Hawks" : "Wolves",
     kind: "league",
     status: "scheduled",
@@ -105,17 +109,14 @@ async function open(size, setup) {
   page.on("pageerror", (error) => errors.push(error.message));
   await fixtureMedia(page);
   const writes = [];
-  const waiters = [];
   const written = async (trigger, match = () => true) => {
-    const landed = new Promise((resolve) =>
-      waiters.push((payload) => {
-        if (!match(payload)) return false;
-        resolve(payload);
-        return true;
-      }),
+    const landed = page.waitForRequest(
+      (request) =>
+        new URL(request.url()).pathname === "/api/gameday/action" &&
+        match(request.postDataJSON()),
     );
     await trigger();
-    return landed;
+    return (await landed).postDataJSON();
   };
   const server = {
     games: [game("g1")],
@@ -124,6 +125,10 @@ async function open(size, setup) {
     attendance: new Map(),
     revision: 1,
     rollCall: null,
+    csrf: "csrf",
+    viewer: { discordId: "200000000000000001", personId: null },
+    unseen: new Set(),
+    refused: 0,
   };
   setup?.(server);
   await page.route(`${origin}/api/**`, async (route) => {
@@ -163,7 +168,8 @@ async function open(size, setup) {
           date: "2026-12-09",
           games: server.games,
           timeZone: "America/Los_Angeles",
-          csrf: "csrf",
+          csrf: server.csrf,
+          viewer: server.viewer,
           guildId,
         },
       });
@@ -177,7 +183,9 @@ async function open(size, setup) {
           status: 404,
           json: { error: "Game not found.", code: "unknown-game" },
         });
-      const rows = [...server.attendance.values()];
+      const rows = [...server.attendance.values()].filter(
+        (row) => !server.unseen.has(row.personId),
+      );
       const snapshot = {
         ...found,
         rollCall: server.rollCall ?? found.rollCall,
@@ -186,13 +194,19 @@ async function open(size, setup) {
       };
       if (url.searchParams.get("since") === String(server.revision))
         return route.fulfill({
-          json: { unchanged: true, revision: server.revision },
+          json: {
+            unchanged: true,
+            revision: server.revision,
+            csrf: server.csrf,
+            viewer: server.viewer,
+          },
         });
       return route.fulfill({
         json: {
           ...snapshot,
           timeZone: "America/Los_Angeles",
-          csrf: "csrf",
+          csrf: server.csrf,
+          viewer: server.viewer,
           guildId,
         },
       });
@@ -200,8 +214,13 @@ async function open(size, setup) {
     if (path === "/api/gameday/action") {
       const payload = route.request().postDataJSON();
       writes.push(payload);
-      for (const waiter of [...waiters])
-        if (waiter(payload)) waiters.splice(waiters.indexOf(waiter), 1);
+      if (route.request().headers()["x-csrf-token"] !== server.csrf) {
+        server.refused += 1;
+        return route.fulfill({
+          status: 403,
+          json: { error: "This page is out of date.", code: "stale-page" },
+        });
+      }
       if (server.action) {
         let handled = false;
         const answered = {
@@ -212,6 +231,33 @@ async function open(size, setup) {
         };
         await server.action(answered, payload);
         if (handled) return;
+      }
+      if (payload.action === "attendance-mark") {
+        // The server's version rule: a conflict only when the row exists, its
+        // status differs and the expected version is not the stored one.
+        const before = server.attendance.get(payload.personId);
+        if (
+          before &&
+          before.status !== payload.status &&
+          before.version !== payload.expectedVersion
+        ) {
+          server.unseen.delete(payload.personId);
+          return route.fulfill({
+            json: {
+              conflict: { current: before, by: before.by, at: before.at },
+              revision: server.revision,
+            },
+          });
+        }
+        if (before && before.status === payload.status)
+          return route.fulfill({
+            json: {
+              saved: true,
+              changed: false,
+              current: before,
+              revision: server.revision,
+            },
+          });
       }
       server.revision += 1;
       if (payload.action === "attendance-confirm")
@@ -225,6 +271,7 @@ async function open(size, setup) {
           status: payload.status,
           source: "app",
           by: "Vlad",
+          byId: server.viewer.discordId,
           at: now,
           deviceAt: payload.deviceAt,
           sheetPlayed: null,
@@ -250,6 +297,7 @@ async function open(size, setup) {
               status: payload.noShow?.includes(p.id) ? "no_show" : "here",
               source: "app",
               by: "Vlad",
+              byId: server.viewer.discordId,
               at: now,
               deviceAt: null,
               sheetPlayed: null,
@@ -305,6 +353,23 @@ const noOverflow = async (t, label) => {
   );
   assert.ok(overflow <= 0, `${label} ${t.size[0]} is ${overflow}px too wide`);
 };
+// Sam marked Kim Late after this page loaded.
+const samMarkedKim = (s) => {
+  s.attendance.set("p1", {
+    personId: "p1",
+    status: "late",
+    source: "app",
+    by: "Sam",
+    byId: "dp2",
+    at: now,
+    deviceAt: null,
+    sheetPlayed: null,
+    disagreement: null,
+    version: 4,
+  });
+  s.unseen.add("p1");
+  s.revision = 5;
+};
 const url = (path = "") => `${origin}/apps/gameday${path}?guild=${guildId}`;
 
 try {
@@ -342,7 +407,11 @@ try {
       await t.page.goto(url());
       const open_ = t.page.getByRole("button", { name: "Open" });
       await open_.waitFor();
-      assert.ok(await open_.isDisabled(), "Open waits for a choice");
+      assert.ok(
+        await t.page.getByRole("radio", { name: /Wolves/ }).isChecked(),
+        "the soonest game is preselected",
+      );
+      assert.ok(await open_.isEnabled(), "Open is ready");
       await shot(t, "chooser-several");
       await t.page.getByRole("radio", { name: /Hawks/ }).check();
       await open_.click();
@@ -404,6 +473,31 @@ try {
       const kim = t.page.locator(".player-row-label", { hasText: "Kim Lee" });
       await kim.waitFor();
       await t.page.getByText("Running late").waitFor();
+      await assertReadable(
+        t.page,
+        ".jersey-number > [aria-hidden]",
+        "jersey number",
+      );
+      // The rink test: every mark is a named button of at least 44 px.
+      for (const name of [
+        "Mark Kim Lee here",
+        "Mark Jo Park late",
+        "Mark Dana Cruz here",
+      ]) {
+        const box = await t.page.getByRole("button", { name }).boundingBox();
+        assert.ok(box && box.height >= 44, `${name} is ${box?.height}px tall`);
+      }
+      const more = await t.page
+        .getByRole("button", { name: "More for Kim Lee" })
+        .boundingBox();
+      assert.ok(more && more.width >= 44 && more.height >= 44);
+      await t.page.getByText("Here 0 of 6").waitFor();
+      assert.equal(
+        await t.page.locator(".player-panel").count(),
+        1,
+        "one panel for the list",
+      );
+      assert.equal(await t.page.locator(".chip").count(), 0);
       await shot(t, "rollcall");
       const first = await t.written(() => kim.click());
       assert.deepEqual(
@@ -422,6 +516,10 @@ try {
       );
       assert.match(first.opId, /^[0-9a-f-]{36}$/);
       await t.page.getByText("#19 Kim Lee · Here").waitFor();
+      await t.page.getByText("Here 1 of 6").waitFor();
+      // A double tap is one mark, not a mark and a clear.
+      await kim.click();
+      assert.equal(await kim.getAttribute("aria-pressed"), "true");
       await kim.and(t.page.locator("[aria-pressed=true]")).waitFor();
       // A running-late player is marked Late with one tap.
       const jo = await t.written(() =>
@@ -435,7 +533,9 @@ try {
         t.page.getByRole("button", { name: "No-show" }).click(),
       );
       assert.equal(noShow.status, "no_show");
-      await t.page.locator(".badge", { hasText: "No-show" }).waitFor();
+      const badge = t.page.locator(".badge", { hasText: "No-show" });
+      await badge.waitFor();
+      assert.match(await badge.getAttribute("class"), /badge--neutral/);
       const undo = await t.written(() =>
         t.page.getByRole("button", { name: "Undo" }).click(),
       );
@@ -451,7 +551,26 @@ try {
           .count(),
         0,
       );
-      await t.page.getByRole("button", { name: "All", exact: true }).click();
+      await t.page.getByRole("button", { name: /^All 6/ }).click();
+      // An Out player who shows up is asked first.
+      await t.page.locator("summary", { hasText: "Out" }).click();
+      await t.page.getByRole("button", { name: "Mark Max Hill here" }).click();
+      const anyway = t.page.getByRole("dialog", { name: "Here anyway?" });
+      await anyway.waitFor();
+      await shot(t, "rollcall-anyway");
+      await anyway.getByRole("button", { name: "Cancel" }).click();
+      await anyway.waitFor({ state: "detached" });
+      const max = await t.written(async () => {
+        await t.page
+          .getByRole("button", { name: "Mark Max Hill here" })
+          .click();
+        await t.page
+          .getByRole("dialog", { name: "Here anyway?" })
+          .getByRole("button", { name: "Mark Here" })
+          .click();
+      });
+      assert.equal(max.personId, "p7");
+      assert.equal(max.status, "here");
       await t.page.getByRole("button", { name: "Options" }).click();
       await t.page
         .getByRole("button", { name: "All showed", exact: true })
@@ -499,6 +618,15 @@ try {
         .locator(".player-row-label", { hasText: "Sam Ortiz" })
         .click();
       await t.page.getByText("Offline · 2 not saved").waitFor();
+      // A mark that is not saved yet is drawn differently from a saved one.
+      assert.equal(await t.page.locator(".player-row.is-queued").count(), 2);
+      assert.equal(
+        await t.page
+          .locator(".player-row.is-queued .roll-mark")
+          .first()
+          .evaluate((node) => getComputedStyle(node).borderStyle),
+        "dashed",
+      );
       await shot(t, "rollcall-offline");
       const before = t.writes.length;
       await t.context.setOffline(false);
@@ -511,6 +639,7 @@ try {
       );
       assert.equal(new Set(seen.map((p) => p.opId)).size, 2);
       await t.page.getByText("Offline").waitFor({ state: "detached" });
+      assert.equal(await t.page.locator(".player-row.is-queued").count(), 0);
       await t.context.close();
     }
 
@@ -529,7 +658,10 @@ try {
         };
       });
       await t.page.goto(url("/g1"));
-      await t.page.locator(".player-row-label", { hasText: "Kim Lee" }).click();
+      // The sender only sends a mark once it is stored.
+      await t.written(() =>
+        t.page.locator(".player-row-label", { hasText: "Kim Lee" }).click(),
+      );
       await t.page.getByText("Saving…").waitFor();
       await t.page.reload();
       await t.page.getByText("Saving…").waitFor();
@@ -541,36 +673,44 @@ try {
       await t.context.close();
     }
 
-    // A conflict shows Keep and Replace.
+    // A refused save is held: the row says so, and Discard asks first.
     {
       const t = await open(size, (s) => {
-        s.action = (route, payload) => {
-          if (payload.expectedVersion === 4) return;
-          return route.fulfill({
-            json: {
-              conflict: {
-                current: {
-                  personId: "p1",
-                  status: "late",
-                  source: "app",
-                  by: "Sam",
-                  at: now,
-                  deviceAt: null,
-                  sheetPlayed: null,
-                  disagreement: null,
-                  version: 4,
-                },
-                by: "Sam",
-                at: now,
-              },
-              revision: 9,
-            },
+        s.action = (route) =>
+          route.fulfill({
+            status: 403,
+            json: { error: "Not allowed.", code: "not-captain" },
           });
-        };
       });
+      await t.page.goto(url("/g1"));
+      await t.page.locator(".game-logos .team-logo").first().waitFor();
+      await t.page.locator(".player-row-label", { hasText: "Kim Lee" }).click();
+      await t.page
+        .locator(".player-row", { hasText: "Kim Lee" })
+        .locator(".badge", { hasText: "Not saved" })
+        .waitFor();
+      await shot(t, "rollcall-held");
+      await t.page.getByRole("button", { name: "Discard" }).click();
+      await t.page.getByRole("button", { name: "Discard all" }).waitFor();
+      await shot(t, "rollcall-held-discard");
+      await t.page.getByRole("button", { name: "Discard all" }).click();
+      await t.page.locator(".player-row.is-exception").waitFor({
+        state: "detached",
+      });
+      await noOverflow(t, `held ${size[0]}`);
+      await t.context.close();
+    }
+
+    // A conflict shows Keep and Replace.
+    {
+      const t = await open(size, samMarkedKim);
       await t.page.goto(url("/g1"));
       await t.page.locator(".player-row-label", { hasText: "Kim Lee" }).click();
       await t.page.getByText("1 change not applied").waitFor();
+      await t.page
+        .locator(".player-row", { hasText: "Kim Lee" })
+        .locator(".badge", { hasText: "Not applied" })
+        .waitFor();
       await t.page.getByRole("button", { name: "Review" }).click();
       await t.page.getByText("Sam marked Late").waitFor();
       await t.page.getByText("You marked Here").waitFor();
@@ -585,32 +725,12 @@ try {
       await t.page
         .getByText("1 change not applied")
         .waitFor({ state: "detached" });
+      await t.page.getByText("#19 Kim Lee · Here").waitFor();
+      assert.equal(t.server.attendance.get("p1").status, "here");
       await t.context.close();
     }
     {
-      const t = await open(size, (s) => {
-        s.action = (route) =>
-          route.fulfill({
-            json: {
-              conflict: {
-                current: {
-                  personId: "p1",
-                  status: "late",
-                  source: "app",
-                  by: "Sam",
-                  at: now,
-                  deviceAt: null,
-                  sheetPlayed: null,
-                  disagreement: null,
-                  version: 4,
-                },
-                by: "Sam",
-                at: now,
-              },
-              revision: 9,
-            },
-          });
-      });
+      const t = await open(size, samMarkedKim);
       await t.page.goto(url("/g1"));
       await t.page.locator(".player-row-label", { hasText: "Kim Lee" }).click();
       await t.page.getByRole("button", { name: "Review" }).click();
@@ -618,6 +738,31 @@ try {
       await t.page
         .getByText("1 change not applied")
         .waitFor({ state: "detached" });
+      assert.equal(t.server.attendance.get("p1").status, "late");
+      assert.equal(t.server.attendance.get("p1").version, 4);
+      await t.context.close();
+    }
+
+    // A new token after load: the mark is refused once, then saved.
+    {
+      const t = await open(size);
+      await t.page.goto(url("/g1"));
+      const kim = t.page.locator(".player-row-label", { hasText: "Kim Lee" });
+      await kim.waitFor();
+      t.server.csrf = "csrf-2";
+      let attempts = 0;
+      await t.written(
+        () => kim.click(),
+        (p) => p.personId === "p1" && ++attempts === 2,
+      );
+      await t.page.getByText("#19 Kim Lee · Here").waitFor();
+      await kim.and(t.page.locator("[aria-pressed=true]")).waitFor();
+      await t.page.getByText("Saving…").waitFor({ state: "detached" });
+      assert.equal(t.server.refused, 1);
+      assert.equal(t.server.attendance.get("p1").status, "here");
+      const sent = t.writes.filter((p) => p.personId === "p1");
+      assert.equal(sent.length, 2);
+      assert.equal(new Set(sent.map((p) => p.opId)).size, 1);
       await t.context.close();
     }
 

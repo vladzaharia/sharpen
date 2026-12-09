@@ -10,6 +10,10 @@ import { indexedDbStore, type Op, type QueueStore } from "./queue-store";
 
 const key = (app: string, guild: string) => `sharpen-queue:${app}:${guild}`;
 const defaultStore = indexedDbStore();
+const IDLE: QueueState = { queued: 0, rejected: 0, sending: null, held: null };
+
+/** Sign-out: no queued change is ever sent under the next person's session. */
+export const clearQueues = () => defaultStore.clearAll();
 
 /**
  * `useWrite` with an offline queue (see `createQueue`). Online it is the same
@@ -25,7 +29,7 @@ export function useQueuedWrite(
   const write = useWrite(guild, csrf, profile);
   const { mutateAsync } = write;
   const name = key(app, guild);
-  const [state, setState] = useState<QueueState>({ queued: 0, rejected: 0 });
+  const [state, setState] = useState<QueueState>(IDLE);
   const queue = useMemo(
     () =>
       createQueue({
@@ -65,26 +69,34 @@ export function useQueuedWrite(
 
 type Listeners<R> = Pick<
   QueueDeps<R>,
-  "classify" | "onResult" | "onDrop" | "onHold" | "onExpired"
+  | "classify"
+  | "onResult"
+  | "onDrop"
+  | "onHold"
+  | "onExpired"
+  | "blocked"
+  | "prepare"
 >;
 
 /**
  * The offline queue for an app that sends its own requests: `post` gets the
  * operation's payload and its id (the id is the same on every attempt) and
  * returns what the server answered. Listeners always see the latest closure.
- * Credentials are never stored; `post` reads them when it sends.
+ * Credentials are never stored; `post` reads them when it sends, and nothing
+ * is sent until `ready`. `scope` names whose queue it is (server and person).
  */
 export function useOfflineQueue<R>(
   app: string,
-  guild: string,
+  scope: string,
   post: (payload: object, opId: string) => Promise<R>,
   listeners: Listeners<R>,
+  ready: boolean,
   store: QueueStore = defaultStore,
 ) {
-  const name = key(app, guild);
-  const latest = useRef({ post, listeners });
-  latest.current = { post, listeners };
-  const [state, setState] = useState<QueueState>({ queued: 0, rejected: 0 });
+  const name = key(app, scope);
+  const latest = useRef({ post, listeners, ready });
+  latest.current = { post, listeners, ready };
+  const [state, setState] = useState<QueueState>(IDLE);
   const [ops, setOps] = useState<Op[]>([]);
   const queue = useMemo(
     () =>
@@ -99,6 +111,9 @@ export function useOfflineQueue<R>(
         newId: () => crypto.randomUUID(),
         onChange: setState,
         onOps: setOps,
+        ready: () => latest.current.ready,
+        blocked: (op) => latest.current.listeners.blocked?.(op) ?? false,
+        prepare: (op) => latest.current.listeners.prepare?.(op) ?? op.payload,
         classify: (error) =>
           (latest.current.listeners.classify ?? defaultClassify)(error),
         onResult: (op, result) =>
@@ -112,7 +127,6 @@ export function useOfflineQueue<R>(
 
   useEffect(() => {
     const replay = () => void queue.replay();
-    replay();
     window.addEventListener("online", replay);
     document.addEventListener("visibilitychange", replay);
     return () => {
@@ -121,6 +135,10 @@ export function useOfflineQueue<R>(
       document.removeEventListener("visibilitychange", replay);
     };
   }, [queue]);
+  // Replays once the credentials and the person are known, and after every reload.
+  useEffect(() => {
+    if (ready) void queue.replay();
+  }, [queue, ready]);
 
   return { ...state, ops, queue, store, name };
 }

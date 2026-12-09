@@ -6,7 +6,7 @@ import { Button, InFlight } from "../../ui";
 import type { Op } from "../queue-store";
 import { AppShell } from "../shell";
 import { gameTitle, type Held } from "./gameday";
-import type { DirectPayload, Game, Payload } from "./ops";
+import type { DirectPayload, Game, Live, Payload } from "./ops";
 
 export type GameTab = "roll" | "lineup" | "after";
 const TABS: [GameTab, string][] = [
@@ -48,7 +48,7 @@ export type ScreenProps = {
   guild: string;
   online: boolean;
   ops: Op[];
-  pending: { id: string; payload: Payload }[];
+  live: Live;
   held: Held | null;
   send: (payload: Payload) => Promise<void>;
   direct: (payload: DirectPayload) => Promise<unknown>;

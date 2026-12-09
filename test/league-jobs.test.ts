@@ -867,8 +867,9 @@ describe("through the Workshop and the league feed", () => {
       const stored = state.storage.kv.get<object>("settings") ?? {};
       state.storage.kv.put("settings", {
         ...stored,
-        team: { state: on ? "on" : "off" },
+        team: {},
       });
+      state.storage.kv.put("modules", { team: { on, at: 0, by: "test" } });
     });
     await runInDurableObject(workshop(), (instance) =>
       (instance as unknown as { schedule(): Promise<void> }).schedule(),
@@ -972,7 +973,7 @@ describe("through the Workshop and the league feed", () => {
         kind: "schedule",
         text: "x",
       }),
-    ).toEqual({ error: "Teams are off." });
+    ).toEqual({ error: "Team management is off." });
   });
 });
 
@@ -1264,7 +1265,7 @@ describe("league alerts", () => {
   const settle = (ctx: Ctx, channel: string | null = "alerts") =>
     ctx.core.storage.kv.put("settings", {
       timeZone: ZONE,
-      team: { state: "on", ...(channel ? { alertsChannelId: channel } : {}) },
+      team: { ...(channel ? { alertsChannelId: channel } : {}) },
     });
   const alerts = (ctx: Ctx) =>
     ctx.sql
@@ -1316,6 +1317,17 @@ describe("league alerts", () => {
       ctx.answer(retried, exportOf(SEASON_ROWS), NOW + DAY);
       expect(leagueAlert.phase(ctx.core, post)).toBe("recovered");
       expect(alerts(ctx)).toHaveLength(1);
+    });
+  });
+
+  it("creates no alert while Teams is off", async () => {
+    await inServer(async (ctx) => {
+      settle(ctx);
+      ctx.core.storage.kv.put("modules", {
+        team: { on: false, at: 0, by: "test" },
+      });
+      await failFive(ctx);
+      expect(alerts(ctx)).toEqual([]);
     });
   });
 

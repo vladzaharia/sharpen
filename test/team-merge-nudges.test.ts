@@ -59,7 +59,7 @@ describe("Unlink after a merge", () => {
         timeZone: "America/Los_Angeles",
         captainRoleId: "",
         alternateRoleId: "",
-        team: { state: "on", quietStart: "22:00", quietEnd: "08:00" },
+        team: { quietStart: "22:00", quietEnd: "08:00" },
       });
     });
     const run = (core: Core, now: number) => planNotices(core, now);

@@ -16,6 +16,7 @@ import {
   failure,
   guildId,
   namespace,
+  teamsOff,
   userId,
   workshop,
 } from "./helpers";
@@ -994,6 +995,7 @@ describe("the team action route", () => {
 
   it("is refused with Teams off and leaves sharpening unchanged", async () => {
     await liveServer();
+    await teamsOff();
     const before = await live((sql) =>
       pick(snapshot(sql), [...SHARPENING, "people", "profiles"]),
     );

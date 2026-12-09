@@ -110,7 +110,7 @@ const seed = (options: { channel?: boolean } = {}) =>
         timeZone: "America/Los_Angeles",
         captainRoleId: captainRole,
         alternateRoleId: alternateRole,
-        team: { state: "on", quietStart: "22:00", quietEnd: "08:00" },
+        team: { quietStart: "22:00", quietEnd: "08:00" },
       });
     }),
   );
@@ -473,7 +473,7 @@ describe("alert titles", () => {
 });
 
 describe("claim", () => {
-  it("the first claim wins and the loser is told who has it", async () => {
+  it("a claim says who is on it; a later one takes it over", async () => {
     await seed();
     const g = await game(nowSeconds() + 10 * HOUR);
     const { id } = await inServer((core) =>
@@ -491,9 +491,9 @@ describe("claim", () => {
       claimAlert(core, id, "kim", nowSeconds()),
       claimAlert(core, id, "raj", nowSeconds()),
     ]);
-    expect(results[0]).toMatchObject({ won: true });
-    expect(results[1]).toMatchObject({ won: false, by: "kim" });
-    expect((await alerts())[0]?.claimed_by).toBe("kim");
+    expect(results[0]).toMatchObject({ previous: null });
+    expect(results[1]).toMatchObject({ previous: "kim" });
+    expect((await alerts())[0]?.claimed_by).toBe("raj");
   });
 
   const press = (
@@ -514,7 +514,7 @@ describe("claim", () => {
         } as TeamContext) as object,
     );
 
-  it("opens the game panel for the winner, tells the loser, refuses a player, and replays a redelivery", async () => {
+  it("opens the game panel for each Captain or Alternate, who takes the claim over, refuses a player, and replays a redelivery", async () => {
     await seed();
     const g = await game(nowSeconds() + 10 * HOUR);
     const { id } = await inServer((core) =>
@@ -537,11 +537,12 @@ describe("claim", () => {
     expect(won.data.flags & 64).toBe(64);
     expect(text(won)).toContain(`tm:game:${g}:answers`);
     expect((await alerts())[0]?.claimed_by).toBe("kim");
-    const lost = await press(raj, [role, alternateRole], ref);
-    expect(text(lost)).toContain("Kim");
-    expect(text(lost)).toContain("is on it");
-    expect(text(lost)).toContain(`tm:game:${g}:manage`);
-    expect((await alerts())[0]?.claimed_by).toBe("kim");
+    const second = (await press(raj, [role, alternateRole], ref)) as {
+      type: number;
+    };
+    expect(second.type).toBe(4);
+    expect(text(second)).toContain(`tm:game:${g}:answers`);
+    expect((await alerts())[0]?.claimed_by).toBe("raj");
     const refused = await press(pat, [role], ref);
     expect(text(refused)).toContain("Captains and Alternates only");
     // The same interaction delivered twice: the first reply, nothing written again.
@@ -968,9 +969,11 @@ describe("the direct message fallback", () => {
     await dispatch();
     expect(calls).toEqual([]);
     expect(await notices()).toHaveLength(4);
-    // A manager asks to check again: the permission is looked at once more.
-    await inServer((core) => checkThreadAgain(core, "t1"));
+    // A manager asks to check again: the permission is looked at once more, and the thread is made.
     discord({ permissions: NEEDED });
+    await inServer((core) => checkThreadAgain(core, "t1", nowSeconds()));
+    expect(path(`/channels/${channel}/threads`, "POST")).toHaveLength(1);
+    expect(await inServer((core) => caThreadNote(core, "t1"))).toBeUndefined();
     await inServer((core) =>
       raiseAlert(core, {
         kind: "moved",
@@ -1185,6 +1188,44 @@ describe("the tick", () => {
     const kinds = (await alerts()).map((a) => a.kind);
     expect(kinds).toEqual(["below-min"]);
     expect(path(`/channels/${channel}/threads`, "POST")).toHaveLength(1);
+    const wake = await inServer((core) => teamModule.wake(core));
+    expect(wake.every((time) => time > Date.now())).toBe(true);
+  });
+});
+
+describe("with Teams off", () => {
+  const setTeams = (on: boolean) =>
+    inServer((core) =>
+      core.storage.kv.put("modules", { team: { on, at: 0, by: "test" } }),
+    );
+
+  it("raises and posts nothing, keeps no alarm due, and resumes once when on again", async () => {
+    await seed();
+    await inServer((_, sql) =>
+      sql.exec(
+        "UPDATE team_game_settings SET min_dressed = 10 WHERE team_id = '*'",
+      ),
+    );
+    const g = await game(nowSeconds() + 30 * HOUR);
+    await answer(g, "pat", "in");
+    discord();
+    await setTeams(false);
+    await alarm();
+    expect(await alerts()).toEqual([]);
+    expect(calls).toEqual([]);
+    const next = await inServer((core) => core.storage.getAlarm());
+    expect(next === null || next > Date.now()).toBe(true);
+    await setTeams(true);
+    await alarm();
+    expect((await alerts()).map((a) => a.kind)).toEqual(["below-min"]);
+    expect(path(`/channels/${channel}/threads`, "POST")).toHaveLength(1);
+    // The alert and its status card go out on the next alarm, once; later alarms send nothing more.
+    await alarm();
+    const sent = calls.length;
+    expect(path(`/channels/${thread}/messages`, "POST")).toHaveLength(2);
+    await alarm();
+    expect(calls).toHaveLength(sent);
+    expect((await alerts()).map((a) => a.kind)).toEqual(["below-min"]);
     const wake = await inServer((core) => teamModule.wake(core));
     expect(wake.every((time) => time > Date.now())).toBe(true);
   });

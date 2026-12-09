@@ -8,7 +8,7 @@ import { saveRanking } from "../src/team/positions";
 import { cardPostId } from "../src/team/posts";
 import { readRoster } from "../src/team/roster";
 import { saveGameSettings } from "../src/team/settings";
-import { channelId, guildId, userId, workshop } from "./helpers";
+import { channelId, guildId, teamsOff, userId, workshop } from "./helpers";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -566,10 +566,7 @@ describe("who may act and when", () => {
   it("is refused while Teams is off", async () => {
     await seed();
     const g = await game();
-    await runInDurableObject(workshop(), (_, state) => {
-      const stored = state.storage.kv.get<{ team: object }>("settings");
-      state.storage.kv.put("settings", { ...stored, team: { state: "off" } });
-    });
+    await teamsOff();
     expect(
       await code(
         op(skater, {
@@ -706,7 +703,7 @@ describe("alerts", () => {
     expect(alert.suggest).toMatchObject({ slot: alert.slot });
   });
 
-  it("lets the first Captain claim, and shows the second who has it", async () => {
+  it("shows who is on an alert, and never stops the other Captain from acting or taking it over", async () => {
     const { g, alert } = await lateOut();
     const claimed = await result(
       op(skater, { action: "alert-claim", gameId: g, alertId: alert.id }),
@@ -727,21 +724,29 @@ describe("alerts", () => {
     const second = await result(
       op(kim, { action: "alert-claim", gameId: g, alertId: alert.id }),
     );
-    expect(second.conflict).toMatchObject({
-      by: "Skater",
-      current: { claimedBy: "Skater" },
+    expect(second).toMatchObject({
+      saved: true,
+      changed: true,
+      current: { claimedBy: "Kim" },
     });
-    // Kim cannot act on what Skater holds.
+    // Skater still acts on what Kim is on; the alert resolves and the claim stays as it ended.
     const apply = await result(
-      op(kim, {
+      op(skater, {
         action: "alert-apply",
         gameId: g,
         alertId: alert.id,
         ...alert.suggest,
       }),
     );
-    expect(apply.conflict).toBeDefined();
-    expect((await roster(g))?.publishes).toBe(1);
+    expect(apply.saved).toBe(true);
+    expect(
+      (await snapshot(g)).alerts.find((a) => a.id === alert.id),
+    ).toBeUndefined();
+    const late = await result(
+      op(kim, { action: "alert-claim", gameId: g, alertId: alert.id }),
+    );
+    expect(late.conflict).toMatchObject({ current: { resolved: true } });
+    expect((await roster(g))?.publishes).toBe(2);
   });
 
   it("applies the offer once for two Captains, with the Lineup changed notices of Update Lineup", async () => {
@@ -790,6 +795,21 @@ describe("alerts", () => {
     const { g, ids, alert } = await lateOut();
     const offer = alert.suggest as NonNullable<typeof alert.suggest>;
     await reply(g, ids[0] as string, "out");
+    // Kim changes the lineup after the offer was made: its revision is now a real, older one.
+    const spare = (await roster(g))?.slots.find(
+      (s) => s.slot.startsWith("S") && s.personId,
+    )?.slot;
+    const moved = await result(
+      op(kim, {
+        action: "roster-move",
+        gameId: g,
+        from: spare,
+        to: "scratch",
+        expectedRevision: await rosterRevision(g),
+      }),
+    );
+    expect(moved.saved).toBe(true);
+    expect(await rosterRevision(g)).toBeGreaterThan(offer.revision);
     const stale = await result(
       op(skater, {
         action: "alert-apply",
@@ -797,7 +817,7 @@ describe("alerts", () => {
         alertId: alert.id,
         slot: offer.slot,
         personId: offer.personId,
-        revision: offer.revision - 1,
+        revision: offer.revision,
       }),
     );
     expect(stale.conflict).toBeDefined();

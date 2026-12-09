@@ -34,15 +34,16 @@ type Sql = Pick<SqlStorage, "exec">;
  * The lineup actions call the functions Discord's Lineup, Apply and Answer for buttons call, so
  * the rules, the Lineup changed and Answered for you notices (and their debounce, quiet hours and
  * season gate) and the card's revision are the same. They refuse with game-closed once the game
- * has started. roster-rebuild, roster-publish and roster-update are for a device that is online:
- * it does not queue them. A device keeps and retries the others like the actions above.
+ * has started. A device sends every action through its one ordered queue: roster-rebuild,
+ * roster-publish and roster-update only while online, after the changes queued before them.
  * `current` of a lineup action is {state, revision, staged} (publish adds `told`); an alert
  * action's is {alertId, claimedById, claimedBy} (an apply or add/keep adds `notice`, `told`, and
  * the lineup's). A lineup whose revision moved is a conflict, {current: {state, revision, staged},
  * by: name, at}; an answer whose version moved, `current` is the stored answer as in the
- * snapshot's `answers`. An alert held by another person, or already dealt with, is a conflict
- * {current: {alertId, resolved, claimedById, claimedBy}, by: name | null, at}: the first claim
- * wins and the second Captain acts on nothing.
+ * snapshot's `answers`. An alert already dealt with is a conflict
+ * {current: {alertId, resolved, claimedById, claimedBy}, by: name | null, at}. A claim only
+ * says who is on it: any Captain or Alternate may still act on the alert, and alert-claim
+ * takes the claim over (Discord's Manage button does the same); it ends when the alert resolves.
  * `deviceAt` is epoch milliseconds (an integer), kept only from 48 h before to
  * 5 minutes after server time, otherwise ignored; it decides nothing.
  *
@@ -63,6 +64,19 @@ type Sql = Pick<SqlStorage, "exec">;
  * result: attendance {personId, status, source, by, at, deviceAt, sheetPlayed,
  * disagreement, version}; mvp {personId, by, at, version}. `by` is a name, `at`
  * is epoch seconds.
+ *
+ * Additions after T22 (fields only; nothing above changed):
+ *   attendance rows, `conflict.current` and mark results carry `byId`: the
+ *     Discord id that recorded the mark, or "league"; mvp carries `byId` too.
+ *   `rollCall.byId`: the Discord id that confirmed roll call, or null.
+ *   `team.logo`: the team's logo URL (/team-logos/<id>.png), or null.
+ *   `opponentLogo`: the opponent's league logo URL, or null.
+ *   `cardUrl`: the Discord link to the game's card message, or null before it is posted.
+ *   today and game answers (unchanged ones too) carry
+ *     `viewer: {discordId, personId | null}`, the signed-in person.
+ *   A device keeps the `revision` of every result and ignores a poll answer
+ *   older than it; it bases a write on the version of the last answer it got
+ *   for that row, never on a guess.
  *
  * Refusals: {error: sentence for a person, code}. A client queue decides on `code`:
  *   not-captain     403  not, or no longer, Captain or Alternate of that team   keep and retry
@@ -307,6 +321,7 @@ const attendanceView = (sql: Sql, row: AttendanceRow) => ({
   status: row.status,
   source: row.source,
   by: nameOf(sql, row.recorded_by),
+  byId: row.recorded_by,
   at: row.recorded_at,
   deviceAt: row.device_at,
   sheetPlayed: row.sheet_played,
@@ -325,6 +340,7 @@ const awardOf = (sql: Sql, gameId: string) =>
 const awardView = (sql: Sql, row: AwardRow) => ({
   personId: row.person_id,
   by: nameOf(sql, row.set_by),
+  byId: row.set_by,
   at: row.set_at,
   version: row.version,
 });
@@ -734,8 +750,21 @@ export function answerRowView(sql: Sql, gameId: string, personId: string) {
   return row ? answerView(row) : null;
 }
 
+/** What the snapshot links to outside this module; the Workshop passes it in. */
+export type GamedayLinks = {
+  /** The opponent's league logo path, or null. */
+  opponentLogo(game: Record<string, SqlStorageValue>): string | null;
+  /** The Discord server id, for the game card's message link. */
+  guildId: string | null;
+};
+
 /** The full Game Day state of one game, with the revision the poll compares. */
-export function gamedaySnapshot(sql: Sql, gameId: string, zone: string) {
+export function gamedaySnapshot(
+  sql: Sql,
+  gameId: string,
+  zone: string,
+  links?: GamedayLinks,
+) {
   const game = sql
     .exec<Record<string, SqlStorageValue> & Game>(
       "SELECT * FROM games WHERE id = ?",
@@ -743,9 +772,15 @@ export function gamedaySnapshot(sql: Sql, gameId: string, zone: string) {
     )
     .one();
   const team = sql
-    .exec<{ id: string; name: string }>(
-      "SELECT id, name FROM teams WHERE id = ?",
+    .exec<{ id: string; name: string; logo_emoji_id: string | null }>(
+      "SELECT id, name, logo_emoji_id FROM teams WHERE id = ?",
       game.team_id,
+    )
+    .toArray()[0];
+  const card = sql
+    .exec<{ channel_id: string; message_id: string | null }>(
+      "SELECT channel_id, message_id FROM posts WHERE id = ?",
+      `game:${gameId}:card`,
     )
     .toArray()[0];
   const ids = gamePeople(sql, game);
@@ -785,9 +820,15 @@ export function gamedaySnapshot(sql: Sql, gameId: string, zone: string) {
           id: team.id,
           name: team.name,
           minDressed: gameSettings(sql, game.team_id).min_dressed,
+          logo: team.logo_emoji_id ? `/team-logos/${team.id}.png` : null,
         }
       : null,
     opponent: game.opponent,
+    opponentLogo: links?.opponentLogo(game) ?? null,
+    cardUrl:
+      links?.guildId && card?.message_id
+        ? `https://discord.com/channels/${links.guildId}/${card.channel_id}/${card.message_id}`
+        : null,
     opponentTeamId: game.opponent_team_id,
     kind: game.kind,
     status: game.status,
@@ -811,6 +852,7 @@ export function gamedaySnapshot(sql: Sql, gameId: string, zone: string) {
           },
     rollCall: {
       by: nameOf(sql, game.roll_call_confirmed_by),
+      byId: game.roll_call_confirmed_by,
       at: game.roll_call_confirmed_at,
     },
     people,
@@ -864,6 +906,7 @@ export function gamedayGame(
   gameId: string,
   since: number | null,
   zone: string,
+  links?: GamedayLinks,
 ): GamedaySnapshot | { unchanged: true; revision: number } | null {
   const game = findGame(sql, gameId);
   if (!game || game.archived_at) return null;
@@ -871,7 +914,7 @@ export function gamedayGame(
     throw new GamedayRefusal(CA_REFUSAL, "not-captain");
   if (since !== null && since === game.gameday_revision)
     return { unchanged: true, revision: game.gameday_revision };
-  return gamedaySnapshot(sql, gameId, zone);
+  return gamedaySnapshot(sql, gameId, zone, links);
 }
 
 /**
@@ -921,13 +964,14 @@ export function gamedayToday(
   caller: GamedayCaller,
   now: number,
   zone: string,
+  links?: GamedayLinks,
 ) {
   const teams = caTeams(sql, caller);
   if (!teams.length) return null;
   const games = teams
     .map((teamId) => currentGame(sql, teamId, now, zone))
     .filter((id) => id !== null)
-    .map((id) => gamedaySnapshot(sql, id, zone))
+    .map((id) => gamedaySnapshot(sql, id, zone, links))
     .sort((a, b) => a.startsAt - b.startsAt || a.id.localeCompare(b.id));
   return { date: dayOf(now, zone), games };
 }

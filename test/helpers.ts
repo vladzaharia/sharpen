@@ -141,3 +141,10 @@ export const failure = (run: (instance: Workshop) => Promise<unknown>) =>
       return error instanceof Error ? error.message : String(error);
     }
   });
+
+/** Turns Teams off the way the Settings switch stores it (kv `modules`). */
+export const turnTeamsOff = (storage: Pick<DurableObjectStorage, "kv">) =>
+  storage.kv.put("modules", { team: { on: false, at: 0, by: "test" } });
+/** Turns Teams off in the test server's Workshop. */
+export const teamsOff = (stub = workshop()) =>
+  runInDurableObject(stub, (_instance, state) => turnTeamsOff(state.storage));

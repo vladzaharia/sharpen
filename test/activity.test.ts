@@ -167,9 +167,9 @@ describe("Discord Activities", () => {
         .status,
     ).toBe(404);
     expect(outbound).not.toHaveBeenCalled();
-    const csp = (await SELF.fetch("https://sharpen.example/")).headers.get(
-      "Content-Security-Policy",
-    );
+    const csp = (
+      await SELF.fetch("https://sharpen.example/?frame_id=1")
+    ).headers.get("Content-Security-Policy");
     expect(csp).toContain("frame-ancestors 'self' https://discord.com");
     expect(csp).not.toContain("https://*.discord");
     expect(

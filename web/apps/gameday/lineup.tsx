@@ -34,7 +34,7 @@ const chipOf = (status: string | undefined): Chip =>
         : "none";
 
 export function Lineup(props: ScreenProps) {
-  const { game, online, ops, pending, send, direct } = props;
+  const { game, online, ops, send, direct } = props;
   const [chip, setChip] = useState<Chip | null>(null);
   const [swap, setSwap] = useState<{ slot: string; name: string } | null>(null);
   const [sheet, setSheet] = useState<{
@@ -44,7 +44,7 @@ export function Lineup(props: ScreenProps) {
   const [alerts, setAlerts] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const all = useMemo(() => [...ops, ...pending], [ops, pending]);
+  const all = ops;
   const people = useMemo(
     () => new Map(game.people.map((person) => [person.id, person])),
     [game.people],
@@ -453,7 +453,6 @@ function PlayerSheet({
   revision,
   game,
   ops,
-  pending,
   answers,
   send,
   onSwap,
@@ -469,7 +468,7 @@ function PlayerSheet({
   const answer = answers.get(person.id);
   const marks = effectiveMarks(
     game.attendance,
-    [...ops, ...pending],
+    ops,
     game.id,
     [],
   );

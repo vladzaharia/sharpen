@@ -24,6 +24,8 @@ export type TeamLink = {
   stamp: string;
   /** Scheduled posts in the team's channel that a channel change moves or a clear stops. */
   posts: number;
+  /** Why the team's Captains thread could not be made; null while it works or is not needed yet. */
+  thread?: "permission" | "channel" | null;
 };
 
 export type Suggestion = {
@@ -44,7 +46,7 @@ export type TeamLinks = {
   links: TeamLink[];
   /** Empty until the team tables exist. */
   suggestions: Suggestion[];
-  /** Setup checklist, present only while the Teams module is installed and off. */
+  /** Setup checklist, present while the Teams module is installed and no team has a role. */
   setup: { captainRoleId: string; alternateRoleId: string } | null;
 };
 
@@ -80,7 +82,6 @@ export function teamLinks(
   access: Access,
   settings: Settings,
   modules: Module[],
-  teamModuleOn: boolean,
 ): TeamLinks {
   const teamRoles = sql
     .exec<{
@@ -154,7 +155,7 @@ export function teamLinks(
     links,
     suggestions,
     setup:
-      modules.some((module) => module.id === "team") && !teamModuleOn
+      modules.some((module) => module.id === "team") && teamRoles.length === 0
         ? {
             captainRoleId: settings.captainRoleId,
             alternateRoleId: settings.alternateRoleId,

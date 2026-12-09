@@ -13,6 +13,7 @@ import {
   canViewChannel,
   channelPermissions,
   hasPostPermissions,
+  installUrl,
 } from "./channel-permissions";
 import { CA_ONLY } from "./copy";
 import {
@@ -388,9 +389,17 @@ export async function profileRoute(
       const off = await workshop.teamRefusal();
       if (off) return gamedayRefusal(off, "teams-off");
       if (url.pathname === "/api/gameday/today") {
-        const { view, timeZone } = await workshop.gamedayToday(auth.actor);
+        const { view, timeZone, viewer } = await workshop.gamedayToday(
+          auth.actor,
+        );
         if (!view) return gamedayRefusal(`${CA_ONLY}.`, "not-captain");
-        return Response.json({ ...view, timeZone, csrf: auth.csrf, guildId });
+        return Response.json({
+          ...view,
+          timeZone,
+          csrf: auth.csrf,
+          guildId,
+          viewer,
+        });
       }
       const since = Number(url.searchParams.get("since") ?? "");
       const read = await workshop.gamedayGame(
@@ -404,6 +413,7 @@ export async function profileRoute(
         timeZone: await workshop.timeZone(),
         csrf: auth.csrf,
         guildId,
+        viewer: read.viewer,
       });
     }
     if (url.pathname === "/api/label-details" && !operator)
@@ -557,6 +567,10 @@ export async function profileRoute(
         // The roles the guild no longer has, so a stored link to one shows as deleted.
         guildRoleIds: guildRoles.map((r) => r.id),
         channels,
+        // Reinstall for a missing Captains thread, scoped to this server.
+        reinstallUrl: links.manager
+          ? installUrl(env.DISCORD_APPLICATION_ID, guildId)
+          : null,
         emojis: [
           ...(appEmojis?.items ?? []).filter(
             (emoji) => emoji.name.startsWith(prefix) || logos.has(emoji.id),

@@ -27,7 +27,7 @@ const BADGE = {
 } as const;
 
 export function After(props: ScreenProps) {
-  const { game, ops, pending, send } = props;
+  const { game, ops, send } = props;
   const [filter, setFilter] = useState<Filter>("all");
   const [sheet, setSheet] = useState<Person | null>(null);
   const [picker, setPicker] = useState(false);
@@ -37,7 +37,7 @@ export function After(props: ScreenProps) {
     return lineup.flatMap((group) => group.rows);
   }, [game]);
   const ids = useMemo(() => rows.map((row) => row.person.id), [rows]);
-  const all = useMemo(() => [...ops, ...pending], [ops, pending]);
+  const all = ops;
   const marks = useMemo(
     () => effectiveMarks(game.attendance, all, game.id, ids),
     [game.attendance, game.id, all, ids],

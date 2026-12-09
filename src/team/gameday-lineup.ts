@@ -299,7 +299,7 @@ function answerForOp(
   }
 }
 
-/** Who holds an alert: the claim is one conditional write, so two Captains cannot both act on it. */
+/** Who is on an alert. A claim only says so: any Captain or Alternate may still act, or take it over. */
 const claimView = (sql: Sql, row: { claimed_by: string | null }) => ({
   claimedById: row.claimed_by,
   claimedBy: row.claimed_by ? personNameOf(sql, row.claimed_by) : null,
@@ -328,16 +328,15 @@ function alertOp(
     },
     revision: revisionOf(sql, game.id),
   });
-  // Someone else holds it, or it was dealt with: the device shows who, and does nothing.
+  // Already dealt with: the device shows who, and does nothing.
   if (alert.resolved_at !== null) return taken();
-  if (alert.claimed_by && alert.claimed_by !== caller.personId) return taken();
   const action = payload.action;
   if (action === "alert-claim") {
     const claim = claimAlert(core, alertId, caller.personId, now);
     const after = alertById(core, alertId) ?? alert;
     return {
       saved: true,
-      changed: claim?.won === true,
+      changed: claim?.previous !== caller.personId,
       current: { alertId, ...claimView(sql, after) },
       revision: revisionOf(sql, game.id),
     };

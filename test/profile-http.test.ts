@@ -503,7 +503,7 @@ describe("profile and label HTTP boundaries", () => {
       "/\\evil.example",
       "/s/code\r\nLocation:x",
     ])
-      expect(safeReturnPath(unsafe)).toBe("/");
+      expect(safeReturnPath(unsafe)).toBe("/profile");
   });
   it("lists channel names only to a manager", async () => {
     const operator = "100000000000000041";
@@ -539,11 +539,19 @@ describe("profile and label HTTP boundaries", () => {
         { headers: { Cookie: cookie } },
       );
       expect(response.status).toBe(200);
-      return response.json<{ channels: { name: string }[] | null }>();
+      return response.json<{
+        channels: { name: string }[] | null;
+        reinstallUrl: string | null;
+      }>();
     };
     expect((await teams([manager])).channels?.map((c) => c.name)).toEqual([
       "private-staff",
     ]);
-    expect((await teams([operator])).channels).toEqual([]);
+    expect((await teams([manager])).reinstallUrl).toContain(
+      "discord.com/oauth2/authorize",
+    );
+    const sharpener = await teams([operator]);
+    expect(sharpener.channels).toEqual([]);
+    expect(sharpener.reinstallUrl).toBeNull();
   });
 });

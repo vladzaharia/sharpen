@@ -236,11 +236,13 @@ export function raiseAlert(
   return { id, created: true };
 }
 
-export type ClaimResult =
-  | { won: true; alert: AlertRow }
-  | { won: false; by: string | null; alert: AlertRow };
+export type ClaimResult = { alert: AlertRow; previous: string | null };
 
-/** The first claim wins; a later one learns who has it. The write is one conditional update, so concurrent presses cannot both win. */
+/**
+ * Says who is on an alert, and nothing more: any Captain or Alternate may claim
+ * it, taking it over from whoever had it, and anyone allowed may still act on
+ * it. A resolved alert keeps the claim it ended with.
+ */
 export function claimAlert(
   core: Core,
   alertId: string,
@@ -250,17 +252,17 @@ export function claimAlert(
   const alert = findAlert(core, alertId);
   if (!alert) return undefined;
   const written = core.storage.sql.exec(
-    "UPDATE ca_alerts SET claimed_by = ?, claimed_at = ? WHERE id = ? AND claimed_by IS NULL AND resolved_at IS NULL",
+    "UPDATE ca_alerts SET claimed_by = ?, claimed_at = ? WHERE id = ? AND resolved_at IS NULL AND (claimed_by IS NULL OR claimed_by <> ?)",
     personId,
     now,
     alertId,
+    personId,
   ).rowsWritten;
-  const current = findAlert(core, alertId) as AlertRow;
-  if (written > 0) {
-    touch(core, alertId);
-    return { won: true, alert: current };
-  }
-  return { won: false, by: current.claimed_by, alert: current };
+  if (written > 0) touch(core, alertId);
+  return {
+    alert: findAlert(core, alertId) as AlertRow,
+    previous: alert.claimed_by,
+  };
 }
 
 /** Ends an alert whose cause is gone; the message stays, edited to say so. Resolving twice changes nothing. */
@@ -1119,11 +1121,6 @@ export const caThreadNote = (
 ): RouteState["note"] | undefined =>
   core.storage.kv.get<RouteState>(stateKey(teamId))?.note;
 
-/** Check again: forget a missing permission so the next tick tries the thread. */
-export const checkThreadAgain = (core: Core, teamId: string) => {
-  core.storage.kv.delete(stateKey(teamId));
-};
-
 const threadRow = (core: Core, teamId: string) =>
   core.storage.sql
     .exec<{ thread_id: string }>(
@@ -1582,6 +1579,40 @@ function releaseHeld(core: Core, now: number) {
   }
 }
 
+/** Check again presses closer together than this are refused quietly, per team. */
+const CHECK_EVERY = 60;
+
+/**
+ * Check again: the same look at the channel and the bot's permissions that the
+ * dispatcher takes, for one team, now. It records why the thread cannot be made,
+ * or makes it, so the badge shows the fresh result. One press is one Discord
+ * round, and a team is looked at once a minute at most; a press inside that
+ * window changes nothing.
+ */
+export async function checkThreadAgain(
+  core: Core,
+  teamId: string,
+  now: number,
+): Promise<void> {
+  const team = confirmedTeam(core, teamId);
+  const last = core.storage.kv.get<number>(`ca-check:${teamId}`);
+  if (!team || (last !== undefined && now - last < CHECK_EVERY)) return;
+  core.storage.kv.put(`ca-check:${teamId}`, now);
+  const before = core.storage.kv.get<RouteState>(stateKey(teamId));
+  core.storage.kv.delete(stateKey(teamId));
+  try {
+    await ensureThread(core, team, now);
+  } catch {
+    // Discord could not answer: the earlier note stands.
+  }
+  if (
+    before &&
+    !core.storage.kv.get(stateKey(teamId)) &&
+    !threadRow(core, teamId)
+  )
+    core.storage.kv.put(stateKey(teamId), before);
+}
+
 /** Sends what is pending: posts in the Captains thread, DMs where the thread cannot be used. */
 export async function dispatchAlerts(core: Core, now: number) {
   detectAlerts(core, now);
@@ -1824,44 +1855,14 @@ export const alertManage: TeamHandler = (context) => {
     if (!seat || (rank !== "captain" && rank !== "alternate"))
       return privateReply(CA_ONLY, refusalRows(context.dm));
     const now = Math.floor(Date.now() / 1000);
-    const claim = claimAlert(core, alert.id, seat.personId, now);
+    claimAlert(core, alert.id, seat.personId, now);
     const gameId = alert.game_id;
-    const panel = () => {
-      if (!gameId) return privateReply("Game not found", refusalRows(false));
-      const opened = MANAGE_HANDLERS.manage?.({
-        ...context,
-        target: { scope: "game", subject: gameId, action: "manage" },
-      }) as { data?: object };
-      return { ...opened, type: 4 };
-    };
-    if (claim && !claim.won && claim.by && claim.by !== seat.personId) {
-      const name = people(sql).get(claim.by)?.name ?? "A Captain";
-      const holder = currentCa(core, alert.team_id).find(
-        (c) => c.personId === claim.by,
-      );
-      return privateMessage(
-        richMessage(
-          `${holder ? `${rankEmoji(holder.rank)} ` : ""}${escapeMarkdown(name)} is on it`,
-          [`<t:${claim.alert.claimed_at}:t>`],
-          gameId
-            ? [
-                {
-                  type: 1,
-                  components: [
-                    {
-                      type: 2,
-                      style: 2,
-                      label: "Manage Game",
-                      custom_id: `tm:game:${gameId}:manage`,
-                    },
-                  ],
-                },
-              ]
-            : [],
-        ),
-      );
-    }
-    return panel();
+    if (!gameId) return privateReply("Game not found", refusalRows(false));
+    const opened = MANAGE_HANDLERS.manage?.({
+      ...context,
+      target: { scope: "game", subject: gameId, action: "manage" },
+    }) as { data?: object };
+    return { ...opened, type: 4 };
   });
 };
 

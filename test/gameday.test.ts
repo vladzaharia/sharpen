@@ -97,11 +97,11 @@ async function seed(on = true) {
       alternateRoleId: alternateRole,
       managerRoleIds: [managerRole],
       team: {
-        state: on ? "on" : "off",
         quietStart: "22:00",
         quietEnd: "08:00",
       },
     });
+    storage.kv.put("modules", { team: { on, at: 0, by: "test" } });
   });
 }
 
@@ -544,10 +544,11 @@ describe("the game", () => {
     const read = (since: number | null) =>
       workshop().gamedayGame(captain, g, since);
     const start = await revision(g);
-    expect(await read(start)).toEqual({
+    expect(await read(start)).toMatchObject({
       error: null,
       code: null,
       game: { unchanged: true, revision: start },
+      viewer: { discordId: captain.id },
     });
     await workshop().handle(
       interaction({
@@ -708,7 +709,7 @@ describe("/api/gameday", () => {
     ]) {
       expect(response.status).toBe(403);
       expect(await response.json()).toMatchObject({
-        error: "Teams are off.",
+        error: "Team management is off.",
         code: "teams-off",
       });
     }
@@ -758,6 +759,84 @@ describe("/api/gameday", () => {
     };
     expect(full.attendance).toMatchObject([{ personId: "alt", by: "Cap" }]);
     expect((await call("/api/gameday/game?id=nope")).status).toBe(404);
+  });
+
+  it("adds the viewer, who recorded each mark, the logos and the card link", async () => {
+    vi.setSystemTime(Date.now() + 61_000);
+    mockDiscord([teamRole, captainRole]);
+    await seed();
+    await inServer((sql) => {
+      sql.exec("DELETE FROM profiles WHERE discord_id = ?", captain.id);
+      sql.exec(
+        "UPDATE profiles SET person_id = 'cap' WHERE discord_id = ?",
+        userId,
+      );
+    });
+    const g = await game(nowSeconds() + HOUR);
+    const viewer = { discordId: userId, personId: "cap" };
+    const today = (await (await call("/api/gameday/today")).json()) as {
+      viewer: unknown;
+    };
+    expect(today.viewer).toEqual(viewer);
+    await call("/api/gameday/action", {
+      opId: crypto.randomUUID(),
+      ...mark(g, "alt", "here", null),
+    });
+    await call("/api/gameday/action", {
+      opId: crypto.randomUUID(),
+      action: "attendance-confirm",
+      gameId: g,
+    });
+    await call("/api/gameday/action", {
+      opId: crypto.randomUUID(),
+      action: "mvp-set",
+      gameId: g,
+      personId: "alt",
+      expectedVersion: null,
+    });
+    type Full = {
+      revision: number;
+      viewer: unknown;
+      attendance: { byId: string }[];
+      rollCall: { byId: string | null };
+      mvp: { byId: string };
+      team: { logo: string | null };
+      opponentLogo: string | null;
+      cardUrl: string | null;
+    };
+    const read = async () =>
+      (await (await call(`/api/gameday/game?id=${g}`)).json()) as Full;
+    const full = await read();
+    expect(full.viewer).toEqual(viewer);
+    expect(full.attendance.map((row) => row.byId)).toEqual([userId]);
+    expect(full.rollCall.byId).toBe(userId);
+    expect(full.mvp.byId).toBe(userId);
+    expect(full).toMatchObject({ opponentLogo: null, cardUrl: null });
+    const unchanged = await (
+      await call(`/api/gameday/game?id=${g}&since=${full.revision}`)
+    ).json();
+    expect(unchanged).toMatchObject({ unchanged: true, viewer });
+    const teamId = await inServer(
+      (sql) =>
+        sql
+          .exec<{ team_id: string }>(
+            "SELECT team_id FROM games WHERE id = ?",
+            g,
+          )
+          .one().team_id,
+    );
+    await inServer((sql) => {
+      sql.exec("UPDATE teams SET logo_emoji_id = 'e1' WHERE id = ?", teamId);
+      sql.exec(
+        "INSERT INTO posts (id, kind, channel_id, message_id, expires_at, publish_at, next_attempt) VALUES (?, 'card', 'c1', 'm1', 0, 0, 0)",
+        `game:${g}:card`,
+      );
+    });
+    const linked = await read();
+    expect(linked.team.logo).toBe(`/team-logos/${teamId}.png`);
+    expect(linked.cardUrl).toBe(
+      `https://discord.com/channels/${guildId}/c1/m1`,
+    );
   });
 
   it("refuses a player", async () => {
@@ -854,7 +933,7 @@ describe("refusal codes", () => {
     await seed(false);
     const g = await game(nowSeconds());
     expect(await refused(op(captain, mark(g, "me", "here", null)))).toEqual({
-      error: "Teams are off.",
+      error: "Team management is off.",
       code: "teams-off",
     });
   });
