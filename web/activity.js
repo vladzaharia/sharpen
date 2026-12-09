@@ -1,52 +1,61 @@
 import { DiscordSDK } from "@discord/embedded-app-sdk";
 
+const READY_TIMEOUT = 15_000;
+const origins = new Set([
+  "https://discord.com",
+  "https://ptb.discord.com",
+  "https://canary.discord.com",
+  "https://discordapp.com",
+  "https://ptb.discordapp.com",
+  "https://canary.discordapp.com",
+]);
 let sdk;
-export async function authorize(applicationId) {
+let listening = false;
+let connection;
+function listen(source) {
+  if (listening) return;
+  listening = true;
+  // Narrow the SDK's compatibility allowlist before it parses incoming payloads.
+  window.addEventListener(
+    "message",
+    (event) => {
+      if (!origins.has(event.origin) || event.source !== source)
+        event.stopImmediatePropagation();
+      else if (sdk) {
+        // Pin the verified host before READY allows any authenticated command.
+        sdk.sourceOrigin = event.origin;
+        try {
+          sessionStorage.setItem("sharpen-discord-origin", event.origin);
+        } catch {}
+      }
+    },
+    { capture: true },
+  );
+}
+async function handshake(applicationId) {
+  const source = window.parent.opener ?? window.parent;
+  let parentOrigin;
+  let referrer;
+  let saved;
+  try {
+    referrer = new URL(document.referrer).origin;
+  } catch {}
+  try {
+    saved = sessionStorage.getItem("sharpen-discord-origin");
+  } catch {}
+  parentOrigin = origins.has(referrer)
+    ? referrer
+    : origins.has(saved)
+      ? saved
+      : null;
+  listen(source);
   if (!sdk) {
-    const origins = new Set([
-      "https://discord.com",
-      "https://ptb.discord.com",
-      "https://canary.discord.com",
-      "https://discordapp.com",
-      "https://ptb.discordapp.com",
-      "https://canary.discordapp.com",
-    ]);
-    const source = window.parent.opener ?? window.parent;
-    let parentOrigin;
-    let referrer;
-    let saved;
-    try {
-      referrer = new URL(document.referrer).origin;
-    } catch {}
-    try {
-      saved = sessionStorage.getItem("sharpen-discord-origin");
-    } catch {}
-    parentOrigin = origins.has(referrer)
-      ? referrer
-      : origins.has(saved)
-        ? saved
-        : null;
-    // Narrow the SDK's compatibility allowlist before it parses incoming payloads.
-    window.addEventListener(
-      "message",
-      (event) => {
-        if (!origins.has(event.origin) || event.source !== source)
-          event.stopImmediatePropagation();
-        else {
-          // Pin the verified host before READY allows any authenticated command.
-          sdk.sourceOrigin = event.origin;
-          try {
-            sessionStorage.setItem("sharpen-discord-origin", event.origin);
-          } catch {}
-        }
-      },
-      { capture: true },
-    );
-    sdk = new DiscordSDK(applicationId);
+    const created = new DiscordSDK(applicationId);
     let initialOrigin;
     try {
-      initialOrigin = new URL(sdk.sourceOrigin).origin;
+      initialOrigin = new URL(created.sourceOrigin).origin;
     } catch {}
+    sdk = created;
     if (!origins.has(initialOrigin)) {
       // The SDK uses document.referrer, which becomes our own URL after navigation.
       // Repeat only its public handshake; credentials wait for a verified READY.
@@ -65,8 +74,31 @@ export async function authorize(applicationId) {
         sdk.sourceOrigin,
       );
     }
-    await sdk.ready();
   }
+  let timer;
+  try {
+    await Promise.race([
+      sdk.ready(),
+      new Promise((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error("Discord did not answer. Try again.")),
+          READY_TIMEOUT,
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+export function connect(applicationId) {
+  connection ??= handshake(applicationId).catch((error) => {
+    connection = undefined;
+    throw error;
+  });
+  return connection;
+}
+export async function authorize(applicationId) {
+  await connect(applicationId);
   const encode = (bytes) =>
     btoa(String.fromCharCode(...bytes))
       .replaceAll("+", "-")
