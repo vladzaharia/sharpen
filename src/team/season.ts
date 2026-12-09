@@ -6,6 +6,7 @@ import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { Message } from "../protocol";
 import { createAlert } from "./league/alerts";
+import { KHL_LEAGUE_REF, KHL_LEGACY_LEAGUE_REF } from "./league/refs";
 import { LEAGUE_ZONE } from "./league/sync";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -225,7 +226,14 @@ function decide(core: Core, now: number) {
       ?.autoRollover === true;
   const found = seasons(sql).filter((row) => isNew(sql, row));
   for (const row of found) {
-    if (core.storage.kv.get(decidedKey(row))) continue;
+    if (
+      core.storage.kv.get(decidedKey(row)) ||
+      (row.league_ref === KHL_LEAGUE_REF &&
+        core.storage.kv.get(
+          decidedKey({ ...row, league_ref: KHL_LEGACY_LEAGUE_REF }),
+        ))
+    )
+      continue;
     const probing = sql
       .exec<{ payload: string }>(
         "SELECT payload FROM league_jobs WHERE kind = 'season-probe' AND state IN ('due','waiting') AND due_at <= ?",
