@@ -1,10 +1,19 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Core } from "../src/core/module";
-import { answer } from "../src/team/availability";
+import {
+  answer,
+  answerCounts,
+  requestReconfirm,
+} from "../src/team/availability";
 import { cardMessage } from "../src/team/card";
 import { type DmGame, gameDayMessage } from "../src/team/dm-messages";
-import { type GameRow, onChanged } from "../src/team/games";
+import {
+  deleteGame,
+  type GameRow,
+  onChanged,
+  removeTeamGames,
+} from "../src/team/games";
 import { teamModule } from "../src/team/module";
 import { lineupNoticeId, noticeReady } from "../src/team/nudges";
 import { saveRanking } from "../src/team/positions";
@@ -12,6 +21,7 @@ import { cardPostId } from "../src/team/posts";
 import { publishedSpot, readRoster } from "../src/team/roster";
 import { saveGameSettings } from "../src/team/settings";
 import { channelId, guildId, interaction, userId, workshop } from "./helpers";
+import { expectLogs } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 // The real team module in both modes; broken mode's stub steps aside for this file.
@@ -315,6 +325,127 @@ describe("lineup draft", () => {
     expect(await slotOf(g, b as string)).toBe(from);
   });
 
+  it("a returning player goes back to the locked slot they left, and the note goes", async () => {
+    await seed();
+    const g = await game();
+    const [a, , , b] = await players(g, ...full);
+    const revision = await open(g);
+    const from = (await slotOf(g, a as string)) as string;
+    const to = (await slotOf(g, b as string)) as string;
+    await move(g, from, to, revision);
+    await reply(g, a as string, "out");
+    expect((await roster(g))?.needsReview).toHaveLength(1);
+    await reply(g, a as string, "in");
+    const r = await roster(g);
+    expect(r?.slots.find((s) => s.slot === to)).toMatchObject({
+      personId: a,
+      locked: true,
+      vacatedBy: null,
+    });
+    expect(r?.needsReview).toEqual([]);
+    expect(r?.slots.filter((s) => s.locked && !s.personId)).toEqual([]);
+  });
+
+  it("a player a Captain placed elsewhere does not leave an empty locked slot behind", async () => {
+    await seed();
+    const g = await game();
+    const [a, , , b] = await players(g, ...full);
+    let revision = await open(g);
+    const from = (await slotOf(g, a as string)) as string;
+    const to = (await slotOf(g, b as string)) as string;
+    await move(g, from, to, revision);
+    await reply(g, a as string, "out");
+    revision = (await roster(g))?.revision ?? -1;
+    // The Captain puts the other center on Spare while the first is out, then the first returns.
+    await move(g, to, "spare", revision).catch(() => undefined);
+    await reply(g, a as string, "in");
+    const r = await roster(g);
+    expect(r?.slots.filter((s) => s.locked && !s.personId)).toEqual([]);
+    expect(r?.needsReview.filter((n) => n.includes("is out"))).toEqual([]);
+  });
+
+  it("an answer in a draft is nobody's edit", async () => {
+    await seed();
+    const g = await game();
+    await players(g, ...full);
+    await open(g);
+    const [late] = await players(g, C);
+    await inServer((sql) =>
+      sql.exec("DELETE FROM availability WHERE person_id = ?", late),
+    );
+    await reply(g, late as string, "in");
+    expect((await roster(g))?.updatedBy).toBeNull();
+    expect(
+      await move(g, "L1C", "L2C", (await roster(g))?.revision ?? -1, captain2),
+    ).toContain("moved to");
+  });
+
+  it("an answer waiting to be asked again does not count as In for the draft, the card or the counts", async () => {
+    await seed();
+    const g = await game();
+    await players(g, ...full);
+    await open(g);
+    expect(
+      (await roster(g))?.slots.filter((s) => s.personId).length,
+    ).toBeGreaterThan(0);
+    await inServer((sql) => requestReconfirm(sql, g));
+    await open(g);
+    expect((await roster(g))?.slots.filter((s) => s.personId)).toEqual([]);
+    expect(await inServer((sql) => answerCounts(sql, g))).toEqual({
+      in: 0,
+      maybe: 0,
+      out: 0,
+    });
+    const body = await send(click(`tm:game:${g}:lineup`));
+    expect(body).toContain("Nobody is In");
+  });
+
+  it("a failing rebuild never loses the answer or the ranking, logs it and flags the lineup", async () => {
+    expectLogs("lineup_rebuild_failed");
+    await seed();
+    const g = await game();
+    await players(g, C, W);
+    const revision = await open(g);
+    const [late, other] = await players(g, C, W);
+    await inServer((sql) => {
+      sql.exec(
+        "DELETE FROM availability WHERE person_id IN (?, ?)",
+        late,
+        other,
+      );
+      sql.exec(
+        "CREATE TRIGGER boom BEFORE INSERT ON roster_slots BEGIN SELECT RAISE(ABORT, 'boom'); END",
+      );
+    });
+    await reply(g, late as string, "in");
+    await inServer((sql) =>
+      saveRanking(
+        sql,
+        other as string,
+        { C: null, W: null, D: 1, G: null },
+        "self",
+        other as string,
+      ),
+    );
+    const standing = await inServer((sql) => ({
+      answer: sql
+        .exec("SELECT status FROM availability WHERE person_id = ?", late)
+        .toArray(),
+      rank: sql
+        .exec(
+          "SELECT rank FROM position_ranks WHERE person_id = ? AND position = 'D'",
+          other,
+        )
+        .toArray(),
+    }));
+    expect(standing.answer).toEqual([{ status: "in" }]);
+    expect(standing.rank).toEqual([{ rank: 1 }]);
+    const r = await roster(g);
+    expect(r?.revision).toBe(revision);
+    expect(r?.slots.filter((s) => s.personId)).toHaveLength(2);
+    expect(r?.needsReview).toContain("Lineup not updated");
+  });
+
   it("refuses a stale edit from a second Captain and says who changed it", async () => {
     await seed();
     const g = await game();
@@ -406,6 +537,69 @@ describe("lineup draft", () => {
     expect(body).toMatch(/"label":"Publish Lineup"[^}]*"disabled":true/);
     expect(await publish(g)).toContain("Nobody is In yet");
     expect((await roster(g))?.state).toBe("draft");
+  });
+});
+
+describe("a game with a lineup", () => {
+  const manager = {
+    access: { manager: true },
+    actorId: "m",
+    rank: () => null,
+  };
+  /** Every kind of dependent: answers, log, nudge, roster with slots, alert, offer. */
+  const withEverything = async (g: string) => {
+    await players(g, ...full);
+    await open(g);
+    await inServer((sql) => {
+      sql.exec("UPDATE posts SET message_id = NULL WHERE subject = ?", g);
+      sql.exec(
+        "INSERT INTO nudges (game_id, person_id, at, by) VALUES (?, 'cap', 1, 'cap')",
+        g,
+      );
+      sql.exec(
+        "INSERT INTO ca_alerts (id, team_id, game_id, kind, detail, mention, created_at) VALUES (?, 't1', ?, 'moved', '{}', 0, 1)",
+        `moved:${g}:1`,
+        g,
+      );
+      sql.exec(
+        "INSERT INTO sharpen_offers (session_id, user_id, team_id, game_id, score, via, shown_at, expires_at) VALUES ('s1', 'u1', 't1', ?, 1, 'dm', 1, 2)",
+        g,
+      );
+    });
+  };
+  const left = (g: string) =>
+    inServer((sql) =>
+      ["availability", "nudges", "rosters", "roster_slots", "ca_alerts"].map(
+        (t) =>
+          sql.exec(`SELECT COUNT(*) AS n FROM ${t} WHERE game_id = ?`, g).one()
+            .n,
+      ),
+    );
+
+  it("is deleted with its lineup, alerts and offers", async () => {
+    await seed();
+    const g = await game();
+    await withEverything(g);
+    await inServer((sql) => deleteGame(sql, manager, g));
+    expect(await left(g)).toEqual([0, 0, 0, 0, 0]);
+    expect(
+      await inServer((sql) =>
+        sql
+          .exec("SELECT outcome FROM sharpen_offers WHERE game_id = ?", g)
+          .toArray(),
+      ),
+    ).toEqual([{ outcome: "withdrawn" }]);
+  });
+
+  it("goes with its team", async () => {
+    await seed();
+    const g = await game();
+    await withEverything(g);
+    await inServer((sql) => {
+      sql.exec("UPDATE games SET status = 'cancelled' WHERE id = ?", g);
+      removeTeamGames(sql, "t1");
+    });
+    expect(await left(g)).toEqual([0, 0, 0, 0, 0]);
   });
 });
 

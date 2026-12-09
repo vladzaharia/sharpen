@@ -12,7 +12,7 @@ import { leagueAlert } from "./league/alerts";
 import { leagueJobResponse, leagueWake, runLeagueJobs } from "./league/jobs";
 import { leagueLogoWake, syncLeagueLogos } from "./league/logos";
 import { noticeReady, noticeWakes, planNotices, prunePicks } from "./nudges";
-import { editEndedOffers } from "./offer-discord";
+import { editEndedOffers, editEphemeralOffers } from "./offer-discord";
 import { offerTick, offerWakes, withdrawGameOffers } from "./offer-store";
 import { gameCard, nextPlanning, planGamePosts } from "./posts";
 import { teamProfileSection } from "./profile";
@@ -86,7 +86,10 @@ export const teamModule: Module = {
       dispatchAlerts(core, Math.floor(Date.now() / 1000)),
     );
     await runModuleStep(core.storage, "team", "tick:offer-edits", () =>
-      editEndedOffers(core),
+      (async () => {
+        await editEndedOffers(core);
+        await editEphemeralOffers(core);
+      })(),
     );
   },
   noticeReady: (core, noticeId) =>

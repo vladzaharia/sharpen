@@ -252,26 +252,17 @@ export function heldAnswersFor(sql: Sql, gameId: string): AnswerRow[] {
 
 export function answerCounts(sql: Sql, gameId: string): Record<Answer, number> {
   const counts: Record<Answer, number> = { in: 0, maybe: 0, out: 0 };
-  for (const row of sql
-    .exec<{ status: Answer; n: number }>(
-      "SELECT status, COUNT(*) AS n FROM availability WHERE game_id = ? AND reconfirm = 0 GROUP BY status",
-      gameId,
-    )
-    .toArray())
-    counts[row.status] = row.n;
+  for (const row of answersFor(sql, gameId)) counts[row.status]++;
   return counts;
 }
 
+/** The answers that count as In: the card, the counts, the lineup and offers all read this one list. */
+export const registeredAnswers = (sql: Sql, gameId: string): AnswerRow[] =>
+  answersFor(sql, gameId).filter((row) => row.status === "in");
+
 /** The people who answered In: "registered" for a sharpening offer (decision D29) and the lineup's pool. */
-export function registeredFor(sql: Sql, gameId: string): string[] {
-  return sql
-    .exec<{ person_id: string }>(
-      "SELECT person_id FROM availability WHERE game_id = ? AND status = 'in' AND reconfirm = 0 ORDER BY first_set_at, person_id",
-      gameId,
-    )
-    .toArray()
-    .map((row) => row.person_id);
-}
+export const registeredFor = (sql: Sql, gameId: string): string[] =>
+  registeredAnswers(sql, gameId).map((row) => row.person_id);
 
 /** Members who have not answered; `members` are the team's person ids. */
 export function noReply(sql: Sql, gameId: string, members: string[]): string[] {

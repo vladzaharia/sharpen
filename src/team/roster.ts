@@ -1,4 +1,5 @@
 import { InputError } from "../errors";
+import { registeredAnswers, registeredFor } from "./availability";
 import { buildLineup, type LineupPlayer, type Position } from "./lineup";
 import { gameSettings } from "./settings";
 
@@ -213,20 +214,13 @@ const ranksOf = (sql: Sql, personId: string): LineupPlayer["ranks"] =>
   );
 
 /** The people In, earliest answer first, with their ranked positions. */
-function pool(sql: Sql, gameId: string): LineupPlayer[] {
-  return sql
-    .exec<{ person_id: string; first_set_at: number }>(
-      "SELECT person_id, first_set_at FROM availability WHERE game_id = ? AND status = 'in' ORDER BY first_set_at, person_id",
-      gameId,
-    )
-    .toArray()
-    .map((row) => ({
-      personId: row.person_id,
-      ranks: ranksOf(sql, row.person_id),
-      answeredAt: row.first_set_at,
-      debt: 0,
-    }));
-}
+const pool = (sql: Sql, gameId: string): LineupPlayer[] =>
+  registeredAnswers(sql, gameId).map((row) => ({
+    personId: row.person_id,
+    ranks: ranksOf(sql, row.person_id),
+    answeredAt: row.first_set_at,
+    debt: 0,
+  }));
 
 const template = (sql: Sql, teamId: string) => {
   const settings = gameSettings(sql, teamId);
@@ -260,8 +254,27 @@ function generate(sql: Sql, game: Game, current: RosterSlot[]) {
   const shape = template(sql, game.team_id);
   const inIds = new Set(players.map((p) => p.personId));
   const kept: RosterSlot[] = [];
+  const held = new Set(
+    current.flatMap((s) => (s.locked && s.personId ? [s.personId] : [])),
+  );
   for (const slot of current) {
     if (!slot.locked) continue;
+    if (!slot.personId && slot.vacatedBy && inIds.has(slot.vacatedBy)) {
+      // They answered In again: back to the slot they left, unless a Captain placed them elsewhere since.
+      if (!held.has(slot.vacatedBy)) {
+        held.add(slot.vacatedBy);
+        kept.push({
+          ...slot,
+          personId: slot.vacatedBy,
+          vacatedBy: null,
+          rankUsed: rankAt(
+            players.find((p) => p.personId === slot.vacatedBy)?.ranks ?? {},
+            slot.position,
+          ),
+        });
+      }
+      continue;
+    }
     if (slot.personId && !inIds.has(slot.personId)) {
       if (slot.position !== "X")
         kept.push({ ...slot, personId: null, vacatedBy: slot.personId });
@@ -339,6 +352,50 @@ const nameOf = (sql: Sql, personId: string | null) =>
 /** The review note a changed start time leaves; publishing the lineup clears it (design 7.6). */
 export const TIME_CHANGED = "Time changed";
 
+/**
+ * A league merge: the lineup follows the game that survives. Where both have one the published one stays,
+ * else the one updated last (a tie keeps the survivor's).
+ */
+export function moveRoster(sql: Sql, from: string, to: string) {
+  const mine = readRoster(sql, from);
+  if (!mine) return;
+  const theirs = readRoster(sql, to);
+  const keepMine =
+    !theirs ||
+    (mine.state === theirs.state
+      ? mine.updatedAt > theirs.updatedAt
+      : mine.state === "published");
+  if (!keepMine) {
+    sql.exec("DELETE FROM rosters WHERE game_id = ?", from);
+    return;
+  }
+  const row = sql
+    .exec<Record<string, string | number | null>>(
+      "SELECT * FROM rosters WHERE game_id = ?",
+      from,
+    )
+    .one();
+  sql.exec("DELETE FROM rosters WHERE game_id IN (?, ?)", from, to);
+  const columns = Object.keys(row);
+  sql.exec(
+    `INSERT INTO rosters (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`,
+    ...columns.map((c) => (c === "game_id" ? to : (row[c] as never))),
+  );
+  for (const s of mine.slots)
+    sql.exec(
+      "INSERT INTO roster_slots (game_id, slot, person_id, position, line, rank_used, source, locked, vacated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      to,
+      s.slot,
+      s.personId,
+      s.position,
+      s.line,
+      s.rankUsed,
+      s.source,
+      s.locked ? 1 : 0,
+      s.vacatedBy,
+    );
+}
+
 /** A game's start time moved: its lineup, if one exists, asks to be looked at again. No revision change. */
 export function markTimeChanged(sql: Sql, gameId: string) {
   const roster = readRoster(sql, gameId);
@@ -366,7 +423,7 @@ function save(
   sql: Sql,
   roster: Roster,
   slots: RosterSlot[],
-  by: string,
+  by: string | null,
   now: number,
   hash = roster.inputHash,
 ) {
@@ -428,7 +485,7 @@ export function ensureRoster(
   }
   if (roster.state === "draft") {
     const next = generate(sql, game, roster.slots);
-    if (save(sql, roster, next.slots, by, now, next.hash))
+    if (save(sql, roster, next.slots, null, now, next.hash))
       roster = readRoster(sql, gameId) as Roster;
   }
   return roster;
@@ -438,10 +495,50 @@ const hasRosters = (sql: Sql) =>
   sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'rosters'").toArray()
     .length > 0;
 
+const storages = new WeakMap<
+  object,
+  Pick<DurableObjectStorage, "transactionSync">
+>();
+/** The server's storage, so a lineup rebuild can run as its own nested transaction. */
+export const registerRosterStorage = (
+  storage: Pick<DurableObjectStorage, "transactionSync"> & { sql: object },
+) => storages.set(storage.sql, storage);
+
+/** The note a failed rebuild leaves on the lineup; the next rebuild that works clears it. */
+export const REBUILD_FAILED = "Lineup not updated";
+
+/**
+ * Runs a rebuild so that its failure undoes only itself: the player's answer or ranking, written by the
+ * caller in the same transaction, stands. The failure is logged and the lineup is flagged for review.
+ */
+function rebuild(sql: Sql, gameId: string, step: () => void) {
+  try {
+    const storage = storages.get(sql);
+    if (storage) storage.transactionSync(step);
+    else step();
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        event: "lineup_rebuild_failed",
+        gameId,
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
+    const roster = readRoster(sql, gameId);
+    if (roster && !roster.needsReview.includes(REBUILD_FAILED))
+      sql.exec(
+        "UPDATE rosters SET needs_review = ? WHERE game_id = ?",
+        JSON.stringify([...roster.needsReview, REBUILD_FAILED]),
+        gameId,
+      );
+  }
+}
+
 /**
  * An answer changed (called inside `answer`'s transaction). A draft rebuilds its unlocked slots.
  * A published lineup is staged: an Out leaves the player's slot open and listed for review, a spare's
  * row goes, and a late In waits as not placed (`UN<n>`) for a Captain or Alternate.
+ * Automatic changes carry no author: the lineup changed, nobody moved it.
  */
 export function rosterAnswered(
   sql: Sql,
@@ -452,50 +549,45 @@ export function rosterAnswered(
   if (!hasRosters(sql)) return;
   const roster = readRoster(sql, gameId);
   if (!roster) return;
-  const game = findGame(sql, gameId);
-  if (roster.state === "draft") {
-    const next = generate(sql, game, roster.slots);
-    save(sql, roster, next.slots, personId, now, next.hash);
-    return;
-  }
-  const isIn =
-    sql
-      .exec(
-        "SELECT 1 FROM availability WHERE game_id = ? AND person_id = ? AND status = 'in'",
-        gameId,
-        personId,
-      )
-      .toArray().length > 0;
-  const mine = roster.slots.find((s) => s.personId === personId);
-  let slots = roster.slots;
-  if (!isIn && mine)
-    slots =
-      mine.position === "X"
-        ? slots.filter((s) => s !== mine)
-        : slots.map((s) =>
-            s === mine ? { ...s, personId: null, vacatedBy: personId } : s,
-          );
-  else if (isIn && !mine) {
-    const used = new Set(slots.map((s) => s.slot));
-    let n = 0;
-    let name: string;
-    do name = `UN${++n}`;
-    while (used.has(name));
-    slots = [
-      ...slots,
-      {
-        slot: name,
-        personId,
-        position: "X",
-        line: 0,
-        rankUsed: null,
-        source: "auto",
-        locked: false,
-        vacatedBy: null,
-      },
-    ];
-  } else return;
-  save(sql, roster, slots, personId, now);
+  rebuild(sql, gameId, () => {
+    const game = findGame(sql, gameId);
+    if (roster.state === "draft") {
+      const next = generate(sql, game, roster.slots);
+      save(sql, roster, next.slots, null, now, next.hash);
+      return;
+    }
+    const isIn = registeredFor(sql, gameId).includes(personId);
+    const mine = roster.slots.find((s) => s.personId === personId);
+    let slots = roster.slots;
+    if (!isIn && mine)
+      slots =
+        mine.position === "X"
+          ? slots.filter((s) => s !== mine)
+          : slots.map((s) =>
+              s === mine ? { ...s, personId: null, vacatedBy: personId } : s,
+            );
+    else if (isIn && !mine) {
+      const used = new Set(slots.map((s) => s.slot));
+      let n = 0;
+      let name: string;
+      do name = `UN${++n}`;
+      while (used.has(name));
+      slots = [
+        ...slots,
+        {
+          slot: name,
+          personId,
+          position: "X",
+          line: 0,
+          rankUsed: null,
+          source: "auto",
+          locked: false,
+          vacatedBy: null,
+        },
+      ];
+    } else return;
+    save(sql, roster, slots, null, now);
+  });
 }
 
 /** A ranking changed: the drafts of the person's coming games that they are In for rebuild. */
@@ -505,15 +597,16 @@ export function rosterRanked(sql: Sql, personId: string, now: number) {
     .exec<{ game_id: string }>(
       `SELECT rosters.game_id FROM rosters JOIN availability a ON a.game_id = rosters.game_id
        JOIN games ON games.id = rosters.game_id
-       WHERE rosters.state = 'draft' AND a.person_id = ? AND a.status = 'in' AND games.starts_at > ?`,
+       WHERE rosters.state = 'draft' AND a.person_id = ? AND a.status = 'in' AND a.reconfirm = 0 AND games.starts_at > ?`,
       personId,
       Math.floor(now / 1000),
     )
-    .toArray()) {
-    const roster = readRoster(sql, game_id) as Roster;
-    const next = generate(sql, findGame(sql, game_id), roster.slots);
-    save(sql, roster, next.slots, personId, Math.floor(now / 1000), next.hash);
-  }
+    .toArray())
+    rebuild(sql, game_id, () => {
+      const roster = readRoster(sql, game_id) as Roster;
+      const next = generate(sql, findGame(sql, game_id), roster.slots);
+      save(sql, roster, next.slots, null, Math.floor(now / 1000), next.hash);
+    });
 }
 
 /** A stale write is refused with who changed the lineup since. */

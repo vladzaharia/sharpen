@@ -572,7 +572,13 @@ export function restoreGame(
   return find(sql, id);
 }
 
-const GAME_DEPENDENTS = ["availability", "availability_log", "nudges"];
+const GAME_DEPENDENTS = [
+  "availability",
+  "availability_log",
+  "nudges",
+  "rosters",
+  "ca_alerts",
+];
 const tableExists = (sql: Sql, name: string) =>
   sql.exec("SELECT 1 FROM sqlite_master WHERE name = ?", name).toArray()
     .length > 0;
@@ -649,6 +655,8 @@ export function removeTeamGames(sql: Sql, teamId: string) {
     teamId,
   );
   sql.exec("DELETE FROM games WHERE team_id = ?", teamId);
+  for (const id of ids)
+    withdrawGameOffers(sql, id, Math.floor(Date.now() / 1000));
   sql.exec("DELETE FROM team_game_settings WHERE team_id = ?", teamId);
 }
 

@@ -3,7 +3,7 @@ import type { Core } from "../core/module";
 import { DiscordError, discordRequest } from "../discord";
 import { COMPONENTS_V2, escapeMarkdown, richMessage } from "../discord-layout";
 import { privateReply } from "../discord-ui";
-import { hollowWords, textEmoji } from "../emojis";
+import { componentEmoji, hollowWords, textEmoji } from "../emojis";
 import { cancelButton } from "../model";
 import type { Message, MessageRows } from "../protocol";
 import type { TeamContext } from "./discord";
@@ -13,7 +13,9 @@ import {
   offerFor,
   offerShownInDm,
   pendingEdits,
+  pendingTokenEdits,
   recordOfferMessage,
+  recordOfferToken,
   type ShownOffer,
   sessionConfig,
 } from "./offer-store";
@@ -51,8 +53,42 @@ function reservedContainer(
       `**${escapeMarkdown(config?.description ?? "")}** · <t:${at}:F> · <t:${at}:R>`,
       ...(booking ? [`Hollow · ${hollowWords(booking.hollow_id)}`] : []),
     ],
-    dm ? dmRows() : cancelButton(sessionId),
+    dm
+      ? [
+          {
+            type: 1,
+            components: [
+              {
+                type: 2,
+                style: 2,
+                label: "Cancel Reservation",
+                custom_id: `tm:dm:${config?.guildId}:${sessionId}:cancel`,
+                emoji: componentEmoji("cancel"),
+              },
+            ],
+          },
+        ]
+      : cancelButton(sessionId),
   ).components?.[0] as Component;
+}
+
+/** The DM's Reserved container swapped for the cancellation, the rest of the message kept. */
+export function cancelledInDm(
+  components: Component[],
+  sql: Sql,
+  sessionId: string,
+): Component[] {
+  const config = sessionConfig(sql, sessionId);
+  const cancelled = richMessage(
+    `${textEmoji("cancel")} Reservation cancelled`,
+    [escapeMarkdown(config?.description ?? "")],
+    dmRows(),
+  ).components?.[0] as Component;
+  return components.map((c) =>
+    c.type === 17 && JSON.stringify(c).includes(`${sessionId}:cancel"`)
+      ? cancelled
+      : c,
+  );
 }
 
 function endedContainer(
@@ -65,7 +101,11 @@ function endedContainer(
   if (outcome === "reserved")
     return reservedContainer(sql, sessionId, userId, dm);
   return richMessage(
-    outcome === "declined" ? "Offer declined" : "Offer ended",
+    outcome === "declined"
+      ? "Offer declined"
+      : outcome === "full"
+        ? "Session full"
+        : "Offer ended",
     [],
     dm ? dmRows() : [],
   ).components?.[0] as Component;
@@ -151,7 +191,7 @@ export function noThanks(context: TeamContext) {
     return {
       type: 7,
       data: {
-        flags: (i.message?.flags ?? 0) | COMPONENTS_V2,
+        flags: ((i.message?.flags ?? 0) & ~64) | COMPONENTS_V2,
         components: swapOffer(
           i.message?.components ?? [],
           sql,
@@ -181,6 +221,7 @@ export async function editEndedOffers(core: Core) {
       row.user_id,
     );
   for (const row of pendingEdits(sql, 5)) {
+    if ((core.storage.kv.get<number>("discord-hold") ?? 0) > Date.now()) return;
     try {
       const path = `/channels/${row.channel_id}/messages/${row.message_id}`;
       const current = await discordRequest<{ components?: Component[] }>(
@@ -209,6 +250,7 @@ export async function editEndedOffers(core: Core) {
         );
       done(row);
     } catch (error) {
+      if (error instanceof DiscordError && error.status === 429) return;
       if (
         (error instanceof DiscordError && [403, 404].includes(error.status)) ||
         row.attempts >= 4
@@ -217,6 +259,61 @@ export async function editEndedOffers(core: Core) {
       else
         sql.exec(
           "UPDATE offer_messages SET attempts = attempts + 1 WHERE session_id = ? AND user_id = ?",
+          row.session_id,
+          row.user_id,
+        );
+    }
+  }
+}
+
+/**
+ * Edits the offer out of private confirmations through their interaction
+ * token: when the offer ended, or at 13 minutes while it is still open (the
+ * token dies at 15; the offer lives on as a DM or expires). A failure retries
+ * on the next tick, and five failures give up.
+ */
+export async function editEphemeralOffers(core: Core) {
+  const sql = core.storage.sql;
+  const done = (row: { session_id: string; user_id: string }) =>
+    sql.exec(
+      "UPDATE offer_tokens SET edited_at = ? WHERE session_id = ? AND user_id = ?",
+      Math.floor(Date.now() / 1000),
+      row.session_id,
+      row.user_id,
+    );
+  for (const row of pendingTokenEdits(sql, Math.floor(Date.now() / 1000), 5)) {
+    if ((core.storage.kv.get<number>("discord-hold") ?? 0) > Date.now()) return;
+    try {
+      const path = `/webhooks/${row.application_id}/${row.token}/messages/@original`;
+      const current = await discordRequest<{ components?: Component[] }>(
+        "GET",
+        path,
+      );
+      const components = current?.components ?? [];
+      if (hasOffer(components, row.session_id))
+        await discordRequest("PATCH", path, {
+          flags: COMPONENTS_V2,
+          components: swapOffer(
+            components,
+            sql,
+            row.session_id,
+            row.user_id,
+            row.outcome ?? "expired",
+            false,
+          ),
+        });
+      done(row);
+    } catch (error) {
+      if (error instanceof DiscordError && error.status === 429) return;
+      if (
+        (error instanceof DiscordError &&
+          [401, 403, 404].includes(error.status)) ||
+        row.attempts >= 4
+      )
+        done(row);
+      else
+        sql.exec(
+          "UPDATE offer_tokens SET attempts = attempts + 1 WHERE session_id = ? AND user_id = ?",
           row.session_id,
           row.user_id,
         );
@@ -258,6 +355,15 @@ export function withOffer(
         actor.id,
       )
       .toArray()[0]?.session_id;
+  if (!dm && shown && i.application_id && i.token)
+    recordOfferToken(
+      sql,
+      shown.sessionId,
+      actor.id,
+      i.application_id,
+      i.token,
+      now,
+    );
   const offer = sessionId ? offerFor(sql, guildId, sessionId, actor.id) : null;
   return offer
     ? {
