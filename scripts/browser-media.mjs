@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 
 export const avatarHash = "f".repeat(32);
@@ -46,6 +47,18 @@ async function assertToastClearHere(page, label) {
     if (!toast) return ["no toast is showing"];
     const box = toast.getBoundingClientRect();
     const lane = toast.closest(".toast-viewport")?.getBoundingClientRect();
+    if (document.querySelectorAll(".toast").length !== 1)
+      return ["more than one toast is showing"];
+    if (
+      !lane ||
+      box.left < lane.left - 0.5 ||
+      box.right > lane.right + 0.5 ||
+      box.top < lane.top - 0.5 ||
+      box.bottom > lane.bottom + 0.5 ||
+      lane.bottom > innerHeight + 0.5 ||
+      lane.right > innerWidth + 0.5
+    )
+      return ["the toast is outside its lane or the viewport"];
     const overlap = (rect, other) => {
       const left = Math.max(rect.left, other.left);
       const right = Math.min(rect.right, other.right);
@@ -85,4 +98,33 @@ async function assertToastClearHere(page, label) {
   });
   if (covered.length)
     throw new Error(`${label}: the toast covers ${covered.join(", ")}`);
+}
+
+/**
+ * No layout may jump when a toast comes and goes: a dialog's footer rectangle is identical before, during
+ * and after one. `show` triggers the toast while the dialog is open.
+ */
+export async function assertToastStable(page, label, show) {
+  const footer = () =>
+    page.evaluate(() => {
+      const dialog = document.querySelector("[role=dialog]");
+      const part = dialog?.querySelector(".layer-footer") ?? dialog;
+      const { x, y, width, height } = part.getBoundingClientRect();
+      return { x, y, width, height };
+    });
+  const before = await footer();
+  await show();
+  await page.locator(".toast").waitFor();
+  await assertToastClear(page, label);
+  assert.deepEqual(
+    await footer(),
+    before,
+    `${label}: footer moved during toast`,
+  );
+  await page.locator(".toast").waitFor({ state: "detached" });
+  assert.deepEqual(
+    await footer(),
+    before,
+    `${label}: footer moved after toast`,
+  );
 }

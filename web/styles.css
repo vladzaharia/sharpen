@@ -3,7 +3,6 @@
 @layer tokens {
   :root {
     --toast-size: calc(4.5rem + env(safe-area-inset-bottom));
-    --toast-lane: 0px;
     color-scheme: dark;
     /* Colour */
     --canvas: #101216;
@@ -85,9 +84,6 @@
     font:
       var(--weight-regular) 93.75% / var(--leading) system-ui,
       sans-serif;
-  }
-  html[data-toast] {
-    --toast-lane: var(--toast-size);
   }
   body {
     margin: 0;
@@ -907,7 +903,7 @@
   .modal-viewport,
   .sheet-viewport {
     position: fixed;
-    inset: 0 0 var(--toast-lane);
+    inset: 0 0 var(--toast-size);
     z-index: 21;
     display: grid;
     align-items: start;
@@ -923,7 +919,7 @@
     inline-size: min(100%, 34rem);
     max-block-size: calc(
       100dvh -
-      var(--toast-lane) -
+      var(--toast-size) -
       max(0.75rem, 6dvh) -
       0.75rem
     );
@@ -1009,8 +1005,8 @@
     .modal,
     .modal--wide {
       inline-size: 100%;
-      block-size: calc(100dvh - var(--toast-lane));
-      max-block-size: calc(100dvh - var(--toast-lane));
+      block-size: calc(100dvh - var(--toast-size));
+      max-block-size: calc(100dvh - var(--toast-size));
       border: 0;
       border-radius: 0;
       padding-inline: max(var(--layer-pad), env(safe-area-inset-left))
@@ -1034,14 +1030,14 @@
   /* Sheet: full height on phones, a side panel from 600px up. */
   .sheet-viewport {
     padding: 0;
-    inset-block-end: calc(var(--sheet-bottom, 0px) + var(--toast-lane));
+    inset-block-end: calc(var(--sheet-bottom, 0px) + var(--toast-size));
     align-items: stretch;
     justify-items: end;
   }
   .sheet {
     inline-size: min(100%, 32rem);
-    block-size: calc(var(--sheet-height, 100dvh) - var(--toast-lane));
-    max-block-size: calc(var(--sheet-height, 100dvh) - var(--toast-lane));
+    block-size: calc(var(--sheet-height, 100dvh) - var(--toast-size));
+    max-block-size: calc(var(--sheet-height, 100dvh) - var(--toast-size));
     border-block: 0;
     border-inline-end: 0;
     border-radius: 0;
@@ -1060,8 +1056,8 @@
   }
 
   /* Toast lane: a receipt owns a strip at the bottom of the screen while it shows. Page content
-     ends above it (the strip is opaque) and every Modal, Sheet and ConfirmDialog shrinks to stay
-     clear of it, so a toast never sits over a control. */
+     scrolls under the strip (it is opaque) and every full-height Modal and Sheet always ends above
+     it, whether or not a toast shows, so nothing moves when one arrives and no control sits behind it. */
   .toast-viewport {
     position: fixed;
     z-index: 60;
@@ -1074,11 +1070,15 @@
     margin: 0;
     padding: 0.5rem 0.5rem max(0.5rem, env(safe-area-inset-bottom));
     background: var(--background);
-    border-block-start: 1px solid var(--line);
+    overflow: clip;
     outline: 0;
   }
   html:not([data-toast]) .toast-viewport {
     display: none;
+  }
+  /* Over a dialog the scrim already blocks the page, so the lane is clear. */
+  html:has(.scrim) .toast-viewport {
+    background: transparent;
   }
   .toast {
     display: flex;
@@ -1093,6 +1093,7 @@
     border: 1px solid var(--line);
     border-inline-start: 3px solid var(--accent);
     border-radius: var(--radius-control);
+    box-shadow: 0 12px 32px #03070c80;
   }
   .toast--error {
     border-inline-start-color: var(--danger);
@@ -1116,6 +1117,9 @@
   }
   @media (min-width: 851px) {
     .toast-viewport {
+      inset-inline-start: auto;
+      inline-size: 26rem;
+      max-inline-size: 100%;
       justify-items: end;
       padding-inline: 1rem;
     }

@@ -7,6 +7,7 @@ import { chromium } from "playwright";
 import { labelSize, labelSvg } from "../src/labels.ts";
 import {
   assertToastClear,
+  assertToastStable,
   avatarHash,
   fixtureMedia,
   serverIcon,
@@ -1357,12 +1358,17 @@ try {
           exact: true,
         });
         assert.equal(await teamDialog.locator(".team-logo").count(), 1);
+        await page.locator(".toast").waitFor({ state: "detached" });
         await screenshot("team-logo");
+        await assertToastStable(page, `${device} toast over a dialog`, () =>
+          teamDialog.locator('input[type="file"]').setInputFiles(teamImage),
+        );
         await teamDialog.locator('input[type="file"]').setInputFiles(teamImage);
         await page
           .getByRole("status")
           .filter({ hasText: "Logo uploaded." })
           .waitFor();
+        await screenshot("toast-over-dialog");
         assert.equal(
           await teamDialog.locator(".team-logo").getAttribute("src"),
           "/team-logos/100000000000000008.png",
@@ -1474,8 +1480,14 @@ try {
               .filter({ hasText: "The league image could not be fetched." })
               .first()
               .waitFor();
-            await assertToastClear(page, `${device} toast over a dialog`);
-            await screenshot("toast-over-dialog");
+            // Shown inline, so not toasted a second time.
+            assert.equal(await page.locator(".toast").count(), 0);
+            assert.equal(
+              await page
+                .getByText("The league image could not be fetched.")
+                .count(),
+              1,
+            );
             await tileDialog.getByRole("button", { name: "Retry" }).click();
             assert.equal(writes.at(-1).action, "team-logo-retry");
             assert.equal(writes.at(-1).teamId, team.id);
@@ -1657,6 +1669,9 @@ try {
     });
     await mergeDialog.waitFor({ state: "detached" });
     await sheet.waitFor({ state: "detached" });
+    await page.locator(".toast").waitFor();
+    await assertToastClear(page, `${device} players toast`);
+    await screenshot("players-toast");
     await players.getByRole("button", { name: "Jamie Holt" }).first().click();
     await sheet.waitFor();
     await sheet.getByText("Merged", { exact: true }).waitFor();

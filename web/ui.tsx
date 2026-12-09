@@ -22,6 +22,7 @@ import {
   useId,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { ApiError, type Choice, type Hollow } from "./client";
@@ -33,17 +34,71 @@ export type Tone = "neutral" | "warning" | "success" | "error";
 const toastManager = Toast.createToastManager();
 
 export function toast(title: string, tone: "success" | "error" = "success") {
-  return toastManager.add({
-    title,
-    type: tone,
-    priority: tone === "error" ? "high" : "low",
-    timeout: tone === "error" ? 0 : 5000,
-  });
+  const add = () => {
+    // A failure already shown inline is not repeated here, or announced twice.
+    if (tone === "error" && inline.has(title)) return;
+    toastManager.add({
+      title,
+      type: tone,
+      priority: tone === "error" ? "high" : "low",
+      timeout: tone === "error" ? 0 : 5000,
+    });
+  };
+  // An error usually arrives before the inline copy renders: look once it has.
+  if (tone === "error") requestAnimationFrame(() => setTimeout(add));
+  else add();
+}
+
+/* Failures shown inline (Failure, Notice) are not toasted a second time. */
+const inline = new Map<string, number>();
+const inlineListeners = new Set<() => void>();
+let inlineVersion = 0;
+
+function inlineChanged() {
+  inlineVersion++;
+  for (const listener of inlineListeners) listener();
+}
+
+function useInlineFailure(message: unknown) {
+  const text = typeof message === "string" ? message : null;
+  useEffect(() => {
+    if (!text) return;
+    inline.set(text, (inline.get(text) ?? 0) + 1);
+    inlineChanged();
+    return () => {
+      const left = (inline.get(text) ?? 1) - 1;
+      if (left > 0) inline.set(text, left);
+      else inline.delete(text);
+      inlineChanged();
+    };
+  }, [text]);
 }
 
 function ToastRegion() {
   const { toasts } = Toast.useToastManager();
-  const showing = toasts.length > 0;
+  useSyncExternalStore(
+    (listener) => {
+      inlineListeners.add(listener);
+      return () => inlineListeners.delete(listener);
+    },
+    () => inlineVersion,
+  );
+  // One toast at a time: the newest. An error already on screen inline is not repeated.
+  const newest = toasts[0];
+  const repeated = (candidate: (typeof toasts)[number]) =>
+    candidate.type === "error" &&
+    typeof candidate.title === "string" &&
+    inline.has(candidate.title);
+  const item = newest && !repeated(newest) ? newest : undefined;
+  const showing = item !== undefined;
+  const dropped = useRef(new Set<string>());
+  useEffect(() => {
+    for (const candidate of toasts)
+      if (repeated(candidate) && !dropped.current.has(candidate.id)) {
+        dropped.current.add(candidate.id);
+        toastManager.close(candidate.id);
+      }
+  });
   useEffect(() => {
     document.documentElement.toggleAttribute("data-toast", showing);
     return () => {
@@ -53,7 +108,7 @@ function ToastRegion() {
   return (
     <Toast.Portal>
       <Toast.Viewport className="toast-viewport" aria-label="Notifications">
-        {toasts.map((item) => (
+        {item && (
           <Toast.Root
             key={item.id}
             toast={item}
@@ -76,7 +131,7 @@ function ToastRegion() {
               />
             )}
           </Toast.Root>
-        ))}
+        )}
       </Toast.Viewport>
     </Toast.Portal>
   );
@@ -179,6 +234,7 @@ export function Notice({
   children: ReactNode;
   tone?: Tone;
 }) {
+  useInlineFailure(tone === "error" ? children : null);
   return (
     <p
       className={`notice notice--${tone}`}
@@ -218,6 +274,7 @@ export function Failure({
   action?: ReactNode;
 }) {
   const missing = error instanceof ApiError && error.status === 404;
+  useInlineFailure(error.message);
   return (
     <div className="failure" role="alert">
       <p>{error.message}</p>
