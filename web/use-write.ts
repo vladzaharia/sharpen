@@ -10,28 +10,30 @@ type Saved = {
   profile?: Profile;
 };
 
-export function useWrite(guild: string, csrf: string, profile = false) {
+export function useWrite(
+  guild: string,
+  csrf: string,
+  target: boolean | "team" = false,
+) {
+  const path =
+    target === "team"
+      ? "/api/team/action"
+      : target
+        ? "/api/profile-action"
+        : "/api/action";
   const queryClient = useQueryClient();
   const attempt = useRef<{ payload: string; id: string } | null>(null);
   const mutation = useMutation({
     mutationFn: (payload: object) => {
       const given = (payload as { requestId?: string }).requestId;
-      if (given)
-        return post<Saved>(
-          profile ? "/api/profile-action" : "/api/action",
-          guild,
-          csrf,
-          payload,
-        );
+      if (given) return post<Saved>(path, guild, csrf, payload);
       const serialized = JSON.stringify(payload);
       if (attempt.current?.payload !== serialized)
         attempt.current = { payload: serialized, id: crypto.randomUUID() };
-      return post<Saved>(
-        profile ? "/api/profile-action" : "/api/action",
-        guild,
-        csrf,
-        { ...payload, requestId: attempt.current.id },
-      );
+      return post<Saved>(path, guild, csrf, {
+        ...payload,
+        requestId: attempt.current.id,
+      });
     },
     onError: (error) => {
       // An ambiguous transport failure can be retried with the same ID.
