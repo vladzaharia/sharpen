@@ -1,4 +1,5 @@
 import type { AllowedMentions, Message } from "../protocol";
+import type { FeedResponse } from "../team/league/provider";
 import type { Migration } from "./migrations";
 
 /** A row of `posts`. */
@@ -40,7 +41,7 @@ export interface PostKind {
   repost?(core: Core, post: Post): boolean;
 }
 
-/** The contract grows per package (design 2.3, 13.4): T02b adds wake, tick, mentions and repost; owns, route, profileSection and apps arrive with their packages, each added to the broken stub in test/team-stub.ts. */
+/** The contract grows per package (design 2.3, 13.4): T02b adds wake, tick, mentions and repost; T27 adds league; owns, route, profileSection and apps arrive with their packages, each added to the broken stub in test/team-stub.ts. */
 export interface Module {
   id: "sharpening" | "team";
   /** Run after the core list, isolated per module. */
@@ -52,6 +53,8 @@ export interface Module {
   wake(core: Core): number[];
   /** Alarm work after the sharpening steps. Isolated: a throw backs off and never reaches sharpening. */
   tick(core: Core): Promise<void>;
+  /** A league response for one of this module's jobs, in one transaction; a throw rolls it back and `LeagueFeed` retries the delivery. */
+  league?(core: Core, jobId: string, response: FeedResponse): void;
 }
 
 /** Modules besides sharpening. The team module joins here when it lands. */

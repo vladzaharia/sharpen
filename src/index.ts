@@ -1,4 +1,5 @@
 import icon from "../assets/icon.svg?raw";
+import botPage from "../web/bot.html?raw";
 import discordScript from "../web/discord.js?raw";
 import emojiPage from "../web/emojis.html?raw";
 import emojiScript from "../web/emojis.js?raw";
@@ -30,9 +31,19 @@ import { InputError } from "./model";
 import { CANONICAL_ORIGIN } from "./origin";
 import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
+import {
+  budgetValue,
+  DEFAULT_DAILY_BUDGET,
+  DEFAULT_GLOBAL_BUDGET,
+  MIN_GAP_MS,
+  PROVIDERS,
+  USER_AGENT,
+} from "./team/league/feed";
+import { IMAGE_EXTENSION } from "./team/league/images";
 import { dashboardPage } from "./web-routes";
 
 export { EquipmentPool } from "./equipment";
+export { LeagueFeed } from "./team/league/feed";
 
 import { errorControls } from "./workshop";
 
@@ -177,6 +188,42 @@ async function route(
     return new Response(url.pathname === "/terms" ? terms : privacy, {
       headers: { "Content-Type": "text/html; charset=utf-8" },
     });
+  if (url.pathname === "/bot" && request.method === "GET") {
+    const fill: Record<string, string> = {
+      agent: USER_AGENT,
+      gap: String(MIN_GAP_MS / 1000),
+      daily: budgetValue(
+        env.LEAGUE_DAILY_BUDGET,
+        DEFAULT_DAILY_BUDGET,
+      ).toLocaleString("en-US"),
+      global: budgetValue(
+        env.LEAGUE_GLOBAL_BUDGET,
+        DEFAULT_GLOBAL_BUDGET,
+      ).toLocaleString("en-US"),
+    };
+    return new Response(
+      botPage.replace(/\{\{(\w+)\}\}/g, (_, name: string) => fill[name] ?? ""),
+      { headers: { "Content-Type": "text/html; charset=utf-8" } },
+    );
+  }
+  const leagueLogo =
+    /^\/league-logos\/([a-z]+)\/([0-9a-f]{64})\.(png|jpg|gif)$/.exec(
+      url.pathname,
+    );
+  if (leagueLogo && request.method === "GET") {
+    const [, provider = "", hash = "", extension] = leagueLogo;
+    const image = Object.hasOwn(PROVIDERS, provider)
+      ? await env.LEAGUE_FEEDS.getByName(provider).image(hash)
+      : null;
+    if (!image || IMAGE_EXTENSION[image.mime] !== extension)
+      return new Response("Not found", { status: 404 });
+    return new Response(image.bytes, {
+      headers: {
+        "Content-Type": image.mime,
+        "Cache-Control": "public, max-age=31536000, immutable",
+      },
+    });
+  }
   if (url.pathname === "/icon.svg" && request.method === "GET")
     return new Response(icon, {
       headers: { "Content-Type": "image/svg+xml; charset=utf-8" },
@@ -514,8 +561,13 @@ export default {
       );
     }
     const secured = new Response(head ? null : response.body, response);
+    const immutable =
+      response.ok &&
+      response.headers.get("Cache-Control") ===
+        "public, max-age=31536000, immutable";
     for (const [name, value] of Object.entries(security))
-      secured.headers.set(name, value);
+      if (!(immutable && name === "Cache-Control"))
+        secured.headers.set(name, value);
     if (secured.headers.get("Content-Type") === "image/svg+xml")
       secured.headers.set(
         "Content-Security-Policy",

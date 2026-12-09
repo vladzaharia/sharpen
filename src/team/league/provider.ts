@@ -86,6 +86,10 @@ export type FeedRequest = {
   ttlMs: number;
   maxBytes: number;
   conditional?: { etag?: string; lastModified?: string };
+  /** Budget class, shed lowest first (5.1 rule 8); `LeagueFeed.request` requires it. */
+  cls?: 0 | 1 | 2 | 3 | 4 | 5;
+  /** Sync Now: skip the TTL, still conditional; a copy under 10 minutes old serves it. */
+  bypassTtl?: boolean;
 };
 /** An image body is a binary string: one character per byte. */
 export type FeedResponse = {
@@ -96,7 +100,8 @@ export type FeedResponse = {
   lastModified?: string;
   fetchedAt: number;
   fromCache: boolean;
-  refused?: "disallowed" | "scope";
+  /** Status 0, nothing sent. */
+  refused?: "disallowed" | "scope" | "budget";
 };
 
 export type LeagueSeasonRecord = { seasonRef: string; name?: string };

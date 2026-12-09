@@ -33,6 +33,7 @@ export const teamStub: Module = {
   },
   wake: broken("wake"),
   tick: broken("tick"),
+  league: broken("league"),
   posts: {
     "team-card": brokenKind,
     // Only the render throws: its phase and edges work.

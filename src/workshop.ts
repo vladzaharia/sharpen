@@ -134,6 +134,7 @@ import {
   validateSettings,
 } from "./settings";
 import { sharpeningModule } from "./sharpening/module";
+import type { FeedResponse } from "./team/league/provider";
 
 // Discord rejects these for good, so retrying only burns the invalid-request budget.
 const PERMANENT = [400, 403, 404];
@@ -1287,6 +1288,33 @@ export class Workshop extends DurableObject<Env> {
     await this.syncEquipment();
     this.dirtyPanels();
     await this.schedule();
+  }
+  /** A league response from `LeagueFeed` for one of this server's jobs; false when a module's hook threw, so the feed retries. */
+  async leagueResponse(
+    jobId: string,
+    response: FeedResponse,
+  ): Promise<boolean> {
+    const enabled = this.enabledModules();
+    let applied = true;
+    for (const module of this.modules) {
+      if (!module.league || !enabled.has(module.id)) continue;
+      try {
+        this.ctx.storage.transactionSync(() =>
+          module.league?.({ storage: this.ctx.storage }, jobId, response),
+        );
+      } catch (error) {
+        applied = false;
+        console.error(
+          JSON.stringify({
+            event: "module_league_failed",
+            module: module.id,
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        );
+      }
+    }
+    await this.schedule();
+    return applied;
   }
   private config(id: string): SessionConfig | undefined {
     const row = this.ctx.storage.sql
