@@ -500,7 +500,7 @@ export class Workshop extends DurableObject<Env> {
       else if (payload.action === "label-revoke")
         this.profiles.revokeLabel(String(payload.code));
       else if (payload.action === "team-save")
-        extra = { teamId: this.profiles.saveTeam(payload) };
+        extra = { teamId: this.profiles.saveTeam(payload, actor.id) };
       else if (payload.action === "team-delete")
         this.profiles.deleteTeam(String(payload.id));
       else if (payload.action === "sync-members")
@@ -2020,7 +2020,6 @@ export class Workshop extends DurableObject<Env> {
       this.profiles.saveTeam({
         id: custom.slice(11) === "new" ? undefined : custom.slice(11),
         name: modalValue(i, "name")?.value,
-        roleId: modalValue(i, "role")?.values?.[0],
         logoEmojiId: emoji?.[2],
         logoEmojiName: emoji?.[1],
       });

@@ -18,7 +18,6 @@ import {
   Empty,
   Field,
   Form,
-  formData,
   Modal,
   Notice,
   Options,
@@ -99,15 +98,15 @@ function TeamList({ data }: { data: Teams }) {
         <Panel>
           <div className="record-list">
             {data.teams.map((team) => {
-              const role = data.roles.find((item) => item.id === team.role_id);
+              const roles = team.role_ids
+                .map((id) => data.roles.find((item) => item.id === id)?.name)
+                .filter((name): name is string => !!name && name !== team.name);
               return (
                 <div className="record" key={team.id}>
                   <TeamLogo id={team.logo_emoji_id} />
                   <div className="record-label">
                     <strong>{team.name}</strong>
-                    {role && role.name !== team.name && (
-                      <span>{role.name}</span>
-                    )}
+                    {roles.length > 0 && <span>{roles.join(", ")}</span>}
                   </div>
                   <Button onClick={() => setSelected(team)}>Edit team</Button>
                 </div>
@@ -240,13 +239,12 @@ function TeamEditor({
     }
   }
   async function save(event: FormEvent<HTMLFormElement>) {
-    const values = formData(event);
+    event.preventDefault();
     try {
       await write.mutateAsync({
         action: "team-save",
         id: team?.id,
         name,
-        roleId: values.get("roleId"),
         logoEmojiId: logo?.id,
         logoEmojiName: logo?.name,
         labelColor: color,
@@ -305,25 +303,15 @@ function TeamEditor({
       }
     >
       <Form id="team-form" className="stack" onSubmit={(e) => void save(e)}>
-        <div className="form-grid">
-          <Field label="Name">
-            <input
-              name="name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              maxLength={80}
-              required
-            />
-          </Field>
-          <Field label="Discord role">
-            <Options
-              name="roleId"
-              options={data.roles}
-              empty="None"
-              defaultValue={team?.role_id ?? ""}
-            />
-          </Field>
-        </div>
+        <Field label="Name">
+          <input
+            name="name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={80}
+            required
+          />
+        </Field>
         <div className="field">
           <span className="field-label">Logo</span>
           <div className="logo-row">

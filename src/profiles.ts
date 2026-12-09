@@ -1,4 +1,5 @@
 import { WALK_IN } from "./copy";
+import { clear, confirm } from "./core/links";
 import { HOLLOW_CATALOG } from "./hollows";
 import { InputError } from "./model";
 import { avatarHash, isSnowflake } from "./protocol";
@@ -7,7 +8,7 @@ import type { Actor } from "./settings";
 export type Team = {
   id: string;
   name: string;
-  role_id: string | null;
+  role_ids: string[];
   logo_emoji_id: string | null;
   logo_emoji_name: string | null;
   label_color: string;
@@ -110,7 +111,8 @@ export function newLabelCode() {
 export class Profiles {
   constructor(private sql: SqlStorage) {}
 
-  initialize() {
+  /** The shared people and teams tables, created before anything reads or alters them. */
+  createTables() {
     if (
       !this.sql
         .exec<{ name: string }>("PRAGMA table_info(members)")
@@ -140,6 +142,10 @@ export class Profiles {
       CREATE INDEX IF NOT EXISTS skate_labels_batch ON skate_labels(batch_id);
       CREATE INDEX IF NOT EXISTS events_person ON events(user_id, kind, created_at);
     `);
+  }
+
+  initialize() {
+    this.createTables();
     // Preserve identities, reservations, requests, and history from before profiles existed.
     this.sql.exec(`INSERT OR IGNORE INTO members(id, name)
       SELECT user_id, user_id FROM events UNION SELECT user_id, user_id FROM reservations
@@ -203,15 +209,27 @@ export class Profiles {
   }
 
   teams(): Team[] {
+    const roles = new Map<string, string[]>();
+    for (const row of this.sql
+      .exec<{ team_id: string; role_id: string }>(
+        "SELECT team_id, role_id FROM team_roles ORDER BY confirmed_at, role_id",
+      )
+      .toArray())
+      roles.set(row.team_id, [...(roles.get(row.team_id) ?? []), row.role_id]);
     return this.sql
-      .exec<Team>("SELECT * FROM teams ORDER BY name COLLATE NOCASE")
-      .toArray();
+      .exec<Omit<Team, "role_ids">>(
+        "SELECT id, name, logo_emoji_id, logo_emoji_name, label_color FROM teams ORDER BY name COLLATE NOCASE",
+      )
+      .toArray()
+      .map((team) => ({ ...team, role_ids: roles.get(team.id) ?? [] }));
   }
-  saveTeam(input: Record<string, unknown>) {
+  saveTeam(input: Record<string, unknown>, actorId = "system") {
     const name = text(input.name, 80);
     if (!name) throw new InputError("Enter a team name.");
     const id = input.id ? String(input.id) : crypto.randomUUID();
     if (!validUuid(id)) throw new InputError("Choose a valid team.");
+    // The role is written only when the caller sends one: the team forms no longer do.
+    const setsRole = "roleId" in input;
     const role = input.roleId || null;
     if (role !== null && !isSnowflake(role))
       throw new InputError("Choose a Discord role.");
@@ -224,7 +242,7 @@ export class Profiles {
         (t) =>
           t.id !== id &&
           (t.name.toLocaleLowerCase() === name.toLocaleLowerCase() ||
-            (role && t.role_id === role)),
+            (role && t.role_ids.includes(String(role)))),
       )
     )
       throw new InputError("That team name or role is already assigned.");
@@ -235,14 +253,17 @@ export class Profiles {
     if (typeof color !== "string" || !/^#[a-f\d]{6}$/i.test(color))
       throw new InputError("Choose a label color.");
     this.sql.exec(
-      "INSERT INTO teams (id, name, role_id, logo_emoji_id, logo_emoji_name, label_color) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, role_id=excluded.role_id, logo_emoji_id=excluded.logo_emoji_id, logo_emoji_name=excluded.logo_emoji_name, label_color=excluded.label_color",
+      "INSERT INTO teams (id, name, logo_emoji_id, logo_emoji_name, label_color) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, logo_emoji_id=excluded.logo_emoji_id, logo_emoji_name=excluded.logo_emoji_name, label_color=excluded.label_color",
       id,
       name,
-      role,
       logo,
       logoName,
       color,
     );
+    if (setsRole) {
+      clear(this.sql, "team-role", id, actorId);
+      if (role) confirm(this.sql, "team-role", id, String(role), actorId);
+    }
     return id;
   }
   deleteTeam(id: string) {
@@ -254,6 +275,7 @@ export class Profiles {
       team.name,
       id,
     );
+    this.sql.exec("DELETE FROM team_roles WHERE team_id=?", id);
     this.sql.exec("DELETE FROM teams WHERE id=?", id);
   }
   list(query = "", offset = 0) {
@@ -298,9 +320,10 @@ export class Profiles {
       .toArray()[0];
     if (!row) throw new InputError("Profile not found.");
     const teams = this.teams();
-    const matches = teams.filter(
-      (t) =>
-        t.role_id && (JSON.parse(row.roles) as string[]).includes(t.role_id),
+    const matches = teams.filter((t) =>
+      t.role_ids.some((role) =>
+        (JSON.parse(row.roles) as string[]).includes(role),
+      ),
     );
     const team =
       teams.find((t) => t.id === row.team_id) ??
