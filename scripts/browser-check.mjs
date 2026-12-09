@@ -12,6 +12,7 @@ const fixture = JSON.parse(
     "utf8",
   ),
 );
+fixture.panels ??= [];
 fixture.equipment ??= {
   id: "fixture-pool",
   epoch: 0,
@@ -19,6 +20,7 @@ fixture.equipment ??= {
   shared: false,
   exclusive: false,
 };
+fixture.panels ??= [];
 fixture.sessions.push({
   ...fixture.sessions[0],
   id: "100000000000000083",
@@ -208,7 +210,11 @@ try {
     await screenshot("session-complete");
     await closed.locator("summary").click();
     await screenshot("sessions");
-    await page.locator(".session summary").first().click();
+    await page
+      .locator(".session")
+      .filter({ has: page.getByText("Sunday team game", { exact: true }) })
+      .locator("summary")
+      .click();
     await screenshot("roster");
     await page
       .getByRole("button", { name: "Confirm sharpening", exact: true })
@@ -389,6 +395,7 @@ try {
   }
   const context = await browser.newContext();
   const page = await context.newPage();
+  page.on("pageerror", (error) => failures.push(error.message));
   await page.goto(origin);
   await page.getByRole("link", { name: "Sign in with Discord" }).waitFor();
   assert.equal(

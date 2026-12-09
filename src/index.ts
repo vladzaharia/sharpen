@@ -10,13 +10,17 @@ import {
   activityLogin,
   authenticate,
   authRoute,
+  forgetServers,
   loginSession,
   managedServers,
+  revokeSession,
+  type ServerList,
+  tooManyRequests,
   validCsrf,
   validOrigin,
 } from "./auth";
 import { discordRequest, verifyDiscordRequest } from "./discord";
-import { modalValue, privateReply } from "./discord-ui";
+import { privateReply } from "./discord-ui";
 import { emojiCatalogue, emojiFile } from "./emoji-gallery";
 import type { Env } from "./env";
 import { connectEquipment } from "./equipment-controls";
@@ -27,6 +31,9 @@ import { isInteraction, isSnowflake } from "./protocol";
 import { accessError, dashboardPage } from "./web-routes";
 
 export { EquipmentPool } from "./equipment";
+
+import { ERROR_CONTROLS } from "./workshop";
+
 export { Workshop } from "./workshop";
 
 const security = {
@@ -35,6 +42,7 @@ const security = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
   "Permissions-Policy": "camera=(self), microphone=(), geolocation=()",
+  "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
   "Cache-Control": "no-store",
 };
 async function bodyText(request: Request, limit = 65536): Promise<string> {
@@ -184,8 +192,14 @@ async function route(
   }
   if (url.pathname.startsWith("/auth/")) return authRoute(request, env);
   if (url.pathname.startsWith("/api/")) {
+    const unavailable = () =>
+      Response.json(
+        { error: "Unable to verify current Discord membership." },
+        { status: 503 },
+      );
     if (url.pathname === "/api/logout" && request.method === "POST") {
-      const session = await loginSession(request, env);
+      const session = await loginSession(request, env).catch(() => undefined);
+      if (session === undefined) return unavailable();
       if (!session)
         return Response.json(
           { error: "Sign in with Discord." },
@@ -200,6 +214,11 @@ async function route(
           { error: "Invalid request origin or CSRF token." },
           { status: 403 },
         );
+      try {
+        await revokeSession(session, env);
+      } catch {
+        return unavailable();
+      }
       return Response.json(
         { signedOut: true },
         {
@@ -211,37 +230,68 @@ async function route(
       );
     }
     if (url.pathname === "/api/servers" && request.method === "GET") {
-      const session = await loginSession(request, env);
-      if (!session)
-        return Response.json(
-          { error: "Sign in with Discord." },
-          { status: 401 },
-        );
+      let servers: ServerList | null;
+      try {
+        const session = await loginSession(request, env);
+        if (!session)
+          return Response.json(
+            { error: "Sign in with Discord." },
+            { status: 401 },
+          );
+        if (url.searchParams.get("refresh") === "1")
+          await forgetServers(session, env);
+        servers = await managedServers(session, env);
+      } catch {
+        return unavailable();
+      }
+      if (!servers) return tooManyRequests();
       return Response.json({
-        servers: await managedServers(session, env),
-        installUrl: `https://discord.com/oauth2/authorize?client_id=${env.DISCORD_APPLICATION_ID}&scope=bot%20applications.commands&permissions=2251799813704704`,
+        servers,
+        installUrl: `https://discord.com/oauth2/authorize?client_id=${env.DISCORD_APPLICATION_ID}&scope=bot%20applications.commands&permissions=2251799813704704${isSnowflake(url.searchParams.get("guild")) ? `&guild_id=${url.searchParams.get("guild")}&disable_guild_select=true` : ""}`,
       });
     }
     let auth: Awaited<ReturnType<typeof authenticate>>;
     try {
       auth = await authenticate(request, env);
     } catch {
-      return Response.json(
-        { error: "Unable to verify current Discord membership." },
-        { status: 503 },
-      );
+      return unavailable();
     }
-    if (!auth)
+    if (auth === null)
       return Response.json({ error: "Sign in with Discord." }, { status: 401 });
+    if (!auth)
+      return Response.json(
+        { error: "Discord server access required." },
+        { status: 403 },
+      );
     const guildId = auth.guildId;
     const workshop = env.WORKSHOPS.getByName(guildId);
-    if (!(await workshop.authorized(auth.actor)))
+    const access = await workshop.access(auth.actor);
+    const operator = access === "operator";
+    const operatorRequired = async () => {
+      await forgetServers(auth.session, env);
       return Response.json(
         { error: "Operator access required." },
         { status: 403 },
       );
+    };
+    // Members who may create sessions may post the schedule action (mutate applies that gate);
+    // holders of a configured organizer role also get the schedule form's data.
+    if (
+      !operator &&
+      !(
+        (access &&
+          request.method === "POST" &&
+          url.pathname === "/api/action") ||
+        (access === "organizer" &&
+          request.method === "GET" &&
+          url.pathname === "/api/dashboard")
+      )
+    )
+      return operatorRequired();
     if (request.method === "GET" && url.pathname === "/api/dashboard") {
-      const dashboard = await workshop.dashboard(auth.actor, guildId);
+      const dashboard = operator
+        ? await workshop.dashboard(auth.actor, guildId)
+        : await workshop.schedulingView(auth.actor);
       const [channels, roles] = await Promise.all([
         discordRequest<{ id: string; name: string; type: number }[]>(
           "GET",
@@ -290,6 +340,7 @@ async function route(
     }
     if (!payload || typeof payload !== "object" || Array.isArray(payload))
       return Response.json({ error: "Invalid request." }, { status: 400 });
+    if (!operator && payload.action !== "schedule") return operatorRequired();
     if (payload.action === "equipment-pool")
       return Response.json(
         await connectEquipment(
@@ -307,7 +358,9 @@ async function route(
       payload.action === "settings"
         ? (payload.settings as Record<string, unknown> | undefined)
             ?.announcementChannelId
-        : payload.action === "schedule" || payload.action === "panel"
+        : payload.action === "schedule" ||
+            payload.action === "panel" ||
+            payload.action === "post-channel"
           ? payload.channelId
           : undefined;
     if (destination) {
@@ -366,42 +419,16 @@ async function route(
     !isSnowflake(interaction.channel_id) ||
     !interaction.member
   )
-    return Response.json(privateReply("Use this bot in a server channel."));
-  const destination =
-    interaction.data?.options?.find((option) => option.name === "channel")
-      ?.value ??
-    /^sharpen:create:(\d{17,20})$/.exec(
-      interaction.data?.custom_id ?? "",
-    )?.[1] ??
-    (interaction.data?.custom_id === "sharpen:settings-submit:announcements"
-      ? modalValue(interaction, "channel")?.values?.[0]
-      : undefined);
-  if (destination) {
-    if (!isSnowflake(destination))
-      return Response.json(
-        privateReply("Choose a text channel in this server."),
-      );
-    let channel: { guild_id: string; type: number } | null;
-    try {
-      channel = await discordRequest<{ guild_id: string; type: number }>(
-        "GET",
-        `/channels/${destination}`,
-        undefined,
-        env.DISCORD_BOT_TOKEN,
-      );
-    } catch {
-      return Response.json(
-        privateReply("Choose a text channel I can see in this server."),
-      );
-    }
-    if (
-      channel?.guild_id !== interaction.guild_id ||
-      ![0, 5].includes(channel.type)
-    )
-      return Response.json(
-        privateReply("Choose a text channel in this server."),
-      );
-  }
+    return Response.json(
+      privateReply("Use this bot in a server channel.", [
+        {
+          type: 1,
+          components: [
+            { type: 2, style: 5, label: "Open Sharpen", url: url.origin },
+          ],
+        },
+      ]),
+    );
   try {
     if (
       interaction.type === 3 &&
@@ -415,14 +442,20 @@ async function route(
         ),
       );
     return Response.json(
-      await env.WORKSHOPS.getByName(interaction.guild_id).handle(interaction),
+      await env.WORKSHOPS.getByName(interaction.guild_id).handle(
+        interaction,
+        url.origin,
+      ),
     );
   } catch (error) {
     if (error instanceof Error && error.name === "InputError")
-      return Response.json(privateReply(error.message));
+      return Response.json(privateReply(error.message, ERROR_CONTROLS));
     console.error(JSON.stringify({ event: "interaction_failed" }));
     return Response.json(
-      privateReply("Couldn’t complete that request. Please try again."),
+      privateReply(
+        "Couldn’t complete that request. Please try again.",
+        ERROR_CONTROLS,
+      ),
     );
   }
 }

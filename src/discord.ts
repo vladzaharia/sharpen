@@ -5,6 +5,7 @@ export class DiscordError extends Error {
   constructor(
     readonly status: number,
     readonly retryAfterMs: number,
+    readonly global = false,
   ) {
     super(`Discord request failed (${status})`);
   }
@@ -29,6 +30,7 @@ export async function discordRequest<T>(
   path: string,
   payload?: unknown,
   botToken?: string,
+  timeoutMs = 5000,
 ): Promise<T | null> {
   if (
     method === "PATCH" &&
@@ -40,12 +42,13 @@ export async function discordRequest<T>(
   )
     payload = { ...payload, content: null, embeds: [], poll: null };
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 5000);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(`https://discord.com/api/v10${path}`, {
       method,
       headers: {
         "Content-Type": "application/json",
+        "User-Agent": "DiscordBot (https://sharpen.vlad.gg, 1.0)",
         ...(botToken ? { Authorization: `Bot ${botToken}` } : {}),
       },
       ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
@@ -53,13 +56,33 @@ export async function discordRequest<T>(
     });
     if (!response.ok) {
       let retryAfterMs = 0;
+      let global = false;
       if (response.status === 429) {
-        const body = (await response.json()) as { retry_after?: number };
-        retryAfterMs = Math.ceil((body.retry_after ?? 1) * 1000);
+        let seconds = Number.NaN;
+        try {
+          const body = (await response.json()) as {
+            retry_after?: number;
+            global?: boolean;
+          };
+          seconds = Number(body.retry_after);
+          global = body.global === true;
+        } catch {
+          // A non-JSON body is a Cloudflare ban page, which blocks every route.
+          global = true;
+        }
+        const header =
+          response.headers.get("Retry-After") ??
+          response.headers.get("X-RateLimit-Reset-After");
+        // A missing header is no delay information, not a zero-second delay.
+        if (!Number.isFinite(seconds) && header) seconds = Number(header);
+        if (response.headers.get("X-RateLimit-Global")) global = true;
+        retryAfterMs = Math.ceil(
+          (Number.isFinite(seconds) ? seconds : 1) * 1000,
+        );
       } else {
         await response.body?.cancel();
       }
-      throw new DiscordError(response.status, retryAfterMs);
+      throw new DiscordError(response.status, retryAfterMs, global);
     }
     if (response.status === 204) return null;
     return (await response.json()) as T;

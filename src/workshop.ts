@@ -1,6 +1,14 @@
 import { DurableObject } from "cloudflare:workers";
-import { guildActor } from "./auth";
+import { guildActor, type ServerList, SignIns } from "./auth";
+import {
+  type ChannelOverwrite,
+  canViewChannel,
+  channelPermissions,
+  hasPanelPermissions,
+  hasPostPermissions,
+} from "./channel-permissions";
 import { DiscordError, discordRequest } from "./discord";
+import { escapeMarkdown, withWebOrigin } from "./discord-layout";
 import {
   historyMessage,
   profileMessage,
@@ -59,6 +67,7 @@ import {
   phase,
   type Reservation,
   renderSession,
+  reservationCard,
   type SessionConfig,
 } from "./model";
 import {
@@ -73,6 +82,7 @@ import {
   type Interaction,
   isSnowflake,
   type Message,
+  type MessageRows,
 } from "./protocol";
 import {
   addCalendarDays,
@@ -81,9 +91,15 @@ import {
   parseRepeat,
   type RepeatSchedule,
 } from "./recurrence";
-import { sessionStatus, WORK_GRACE_SECONDS, workOpen } from "./session-state";
+import {
+  sessionStatus,
+  WORK_GRACE_SECONDS,
+  workEndsAt,
+  workOpen,
+} from "./session-state";
 import {
   type Actor,
+  canSchedule,
   DEFAULT_SETTINGS,
   isAdmin,
   isOperator,
@@ -91,6 +107,11 @@ import {
   validateSettings,
 } from "./settings";
 
+// Discord rejects these for good, so retrying only burns the invalid-request budget.
+const PERMANENT = [400, 403, 404];
+// A completed session's final post is published once and never needs another pass.
+const LIVE_POSTS =
+  "(COALESCE(published_phase, '') <> 'complete' OR revision IS NOT published_revision OR pin = 1)";
 type Post = {
   id: string;
   kind: string;
@@ -123,13 +144,6 @@ type PendingReply = {
   next_attempt: number;
   attempts: number;
 };
-type Event = {
-  kind: string;
-  session_id: string;
-  user_id: string;
-  hollow_id: string;
-  created_at: number;
-};
 type RequestRow = {
   user_id: string;
   hollow_id: string;
@@ -146,8 +160,40 @@ type EquipmentJob = {
   next_attempt: number;
   attempts: number;
 };
+// About 15 minutes of backoff before an unpublished post is dead-lettered.
+const POST_ATTEMPTS = 20;
 const deferredPrivate = { type: 5, data: { flags: 64 } };
 const TOKEN_MS = 14 * 60 * 1000;
+// Every error card offers the member a way on.
+export const ERROR_CONTROLS: MessageRows = [
+  {
+    type: 1,
+    components: [
+      {
+        type: 2,
+        style: 2,
+        label: "View Sessions",
+        custom_id: "sharpen:upcoming",
+      },
+      {
+        type: 2,
+        style: 2,
+        label: "Available Hollows",
+        custom_id: "hollows:list",
+      },
+    ],
+  },
+];
+// The channel an interaction will post in, when it names one.
+function channelTarget(i: Interaction): unknown {
+  return (
+    i.data?.options?.find((option) => option.name === "channel")?.value ??
+    /^sharpen:create:(\d{17,20})$/.exec(i.data?.custom_id ?? "")?.[1] ??
+    (i.data?.custom_id === "sharpen:settings-submit:announcements"
+      ? modalValue(i, "channel")?.values?.[0]
+      : undefined)
+  );
+}
 
 type SessionSeries = RepeatSchedule & {
   base: SessionConfig;
@@ -196,6 +242,9 @@ export class Workshop extends DurableObject<Env> {
         ctx.storage.sql.exec(
           "ALTER TABLE pending_completions ADD COLUMN equipment_epoch INTEGER NOT NULL DEFAULT 0",
         );
+      ctx.storage.sql.exec(
+        "CREATE TABLE IF NOT EXISTS notices (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, message TEXT NOT NULL, next_attempt INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0)",
+      );
       ctx.storage.sql.exec(
         "CREATE TABLE IF NOT EXISTS pending_bookings (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, session_id TEXT NOT NULL, hollow_id TEXT NOT NULL, current_confirmation TEXT, expires_at INTEGER NOT NULL)",
       );
@@ -264,6 +313,22 @@ export class Workshop extends DurableObject<Env> {
           ctx.storage.sql.exec(
             `ALTER TABLE reservations ADD COLUMN ${name} ${definition}`,
           );
+      if (
+        !ctx.storage.sql
+          .exec<{ name: string }>("PRAGMA table_info(replies)")
+          .toArray()
+          .some((column) => column.name === "in_place")
+      )
+        ctx.storage.sql.exec(
+          "ALTER TABLE replies ADD COLUMN in_place INTEGER NOT NULL DEFAULT 0",
+        );
+      if (
+        !ctx.storage.sql
+          .exec<{ name: string }>("PRAGMA table_info(posts)")
+          .toArray()
+          .some((column) => column.name === "last_error")
+      )
+        ctx.storage.sql.exec("ALTER TABLE posts ADD COLUMN last_error TEXT");
       ctx.storage.sql.exec(
         "UPDATE reservations SET actual_hollow_id = hollow_id, actual_pairs = 1, outcome = 'sharpened' WHERE completed_at IS NOT NULL AND outcome IS NULL",
       );
@@ -527,6 +592,7 @@ export class Workshop extends DurableObject<Env> {
         this.operator(actor);
         if (
           payload.equipmentEpoch !== undefined &&
+          payload.pairs !== 0 &&
           Number(payload.equipmentEpoch) !==
             (this.ctx.storage.kv.get<number>("equipment-epoch") ?? 0)
         )
@@ -545,7 +611,13 @@ export class Workshop extends DurableObject<Env> {
             );
           if (!config || !booking)
             throw new InputError("Reservation not found.");
-          if (!booking.completed_at && payload.confirmProfileHollows === true)
+          this.reopenForCorrection(
+            config,
+            booking,
+            payload.correct === true,
+            payload.pairs === 0 ? 0 : 1,
+          );
+          if (payload.confirmProfileHollows === true)
             this.confirmScanHollows(actor, id, payload);
           this.complete(
             config,
@@ -553,7 +625,7 @@ export class Workshop extends DurableObject<Env> {
             actor.id,
             cycles,
             String(payload.hollow),
-            1,
+            payload.pairs === 0 ? 0 : 1,
             "",
             payload.hollowChangeConfirmed === true,
           );
@@ -650,6 +722,21 @@ export class Workshop extends DurableObject<Env> {
       status: sessionStatus(event),
       workOpen: workOpen(event),
       reservations,
+      walkups: this.ctx.storage.sql
+        .exec<{
+          user_id: string;
+          name: string;
+          number: string;
+          avatar: string | null;
+          hollow_id: string;
+        }>(
+          `SELECT e.user_id, COALESCE(NULLIF(p.name,''),m.name,e.user_id) AS name, COALESCE(p.number,'') AS number, m.avatar, e.hollow_id
+          FROM events e JOIN usage_log u ON u.id = 'event:' || e.session_id || ':' || e.user_id
+          LEFT JOIN members m ON m.id=e.user_id LEFT JOIN profiles f ON f.discord_id=e.user_id LEFT JOIN people p ON p.id=f.person_id
+          WHERE e.kind='completed' AND e.session_id=? ORDER BY e.created_at`,
+          eventId,
+        )
+        .toArray(),
     };
   }
 
@@ -698,6 +785,84 @@ export class Workshop extends DurableObject<Env> {
       hollow,
       Date.now(),
     );
+  }
+
+  private reopenForCorrection(
+    config: SessionConfig,
+    booking: {
+      slot: number;
+      user_id?: string;
+      completed_at?: number | null;
+      outcome?: string | null;
+    },
+    correct: boolean,
+    pairs: number,
+  ) {
+    if (!booking.completed_at) return;
+    const wasSharpened = booking.outcome === "sharpened";
+    if (!correct || wasSharpened === pairs > 0)
+      throw new InputError("This reservation is already recorded.");
+    const userId = String(booking.user_id);
+    if (wasSharpened) this.reverseUsage(config.id, userId);
+    this.ctx.storage.sql.exec(
+      "DELETE FROM events WHERE kind IN ('completed', 'not-sharpened') AND session_id = ? AND user_id = ?",
+      config.id,
+      userId,
+    );
+    this.ctx.storage.sql.exec(
+      "UPDATE reservations SET completed_at = NULL, actual_hollow_id = NULL, actual_pairs = NULL, actual_cycles_per_blade = NULL, confirmed_by = NULL, confirmation_note = '', outcome = NULL WHERE session_id = ? AND slot = ?",
+      config.id,
+      booking.slot,
+    );
+    this.dirty(config.id);
+  }
+  // A correction takes the recorded ring use back out of the shared pool.
+  private reverseUsage(sessionId: string, userId: string): void {
+    const id = `booking:${sessionId}:${userId}`;
+    const usage = this.ctx.storage.sql
+      .exec<{
+        hollow_id: string;
+        uses: number;
+        cycles: number;
+        generation: number;
+      }>(
+        "DELETE FROM usage_log WHERE id = ? RETURNING hollow_id, uses, cycles, generation",
+        id,
+      )
+      .toArray()[0];
+    if (!usage) return;
+    const current = this.stock().find((h) => h.id === usage.hollow_id);
+    if (current?.generation === usage.generation)
+      this.ctx.storage.sql.exec(
+        "UPDATE hollows SET ring_uses = MAX(0, ring_uses - ?), cycles_used = MAX(0, cycles_used - ?) WHERE id = ?",
+        usage.uses,
+        usage.cycles,
+        usage.hollow_id,
+      );
+    else
+      this.ctx.storage.sql.exec(
+        "UPDATE ring_history SET ring_uses = MAX(0, ring_uses - ?), cycles_used = MAX(0, cycles_used - ?) WHERE hollow_id = ? AND generation = ?",
+        usage.uses,
+        usage.cycles,
+        usage.hollow_id,
+        usage.generation,
+      );
+    this.ctx.storage.sql.exec(
+      "UPDATE hollows SET uses = MAX(0, uses - ?) WHERE id = ?",
+      usage.uses,
+      usage.hollow_id,
+    );
+    this.equipmentJob(
+      "unusage",
+      {
+        hollow: usage.hollow_id,
+        uses: usage.uses,
+        cycles: usage.cycles,
+        generation: usage.generation,
+      },
+      `unusage:${id}:${Date.now()}`,
+    );
+    this.dirtyPanels();
   }
 
   private recordCut(id: string, hollow: string) {
@@ -778,13 +943,24 @@ export class Workshop extends DurableObject<Env> {
     return this.settings().timeZone;
   }
   private settings(): Settings {
-    return {
+    const settings = {
       ...DEFAULT_SETTINGS,
       ...(this.ctx.storage.kv.get<Settings>("settings") ?? {
         ...DEFAULT_SETTINGS,
         organizerRoleId: this.env.ORGANIZER_ROLE_ID || "",
       }),
     };
+    // Older guilds stored @everyone (the guild id), which no member holds: read it as unset.
+    const everyone =
+      this.ctx.storage.kv.get<string>("guild-id") ?? this.env.DISCORD_GUILD_ID;
+    for (const key of [
+      "organizerRoleId",
+      "operatorRoleId",
+      "priorityRoleId",
+      "bookingRoleId",
+    ] as const)
+      if (everyone && settings[key] === everyone) settings[key] = "";
+    return settings;
   }
   private stock(): HollowStock[] {
     return this.ctx.storage.sql
@@ -1162,7 +1338,7 @@ export class Workshop extends DurableObject<Env> {
   private bookings(id: string): Reservation[] {
     return this.ctx.storage.sql
       .exec<Reservation>(
-        "SELECT *, (SELECT name FROM members WHERE members.id = reservations.user_id) AS user_name FROM reservations WHERE session_id = ? ORDER BY hollow_change, CASE WHEN hollow_change THEN (SELECT MAX(events.id) FROM events WHERE events.session_id=reservations.session_id AND events.user_id=reservations.user_id AND events.kind='reserved') ELSE slot END",
+        "SELECT *, (SELECT name FROM members WHERE members.id = reservations.user_id) AS user_name, (SELECT NULLIF(p.name,'') FROM profiles f JOIN people p ON p.id=f.person_id WHERE f.discord_id=reservations.user_id) AS player_name, (SELECT NULLIF(p.number,'') FROM profiles f JOIN people p ON p.id=f.person_id WHERE f.discord_id=reservations.user_id) AS player_number FROM reservations WHERE session_id = ? ORDER BY hollow_change, CASE WHEN hollow_change THEN (SELECT MAX(events.id) FROM events WHERE events.session_id=reservations.session_id AND events.user_id=reservations.user_id AND events.kind='reserved') ELSE slot END",
         id,
       )
       .toArray();
@@ -1181,10 +1357,137 @@ export class Workshop extends DurableObject<Env> {
     );
   }
   private dirtyPanels(): void {
+    this.fulfilRequests();
     this.ctx.storage.sql.exec(
       "UPDATE posts SET revision = revision + 1 WHERE kind = 'panel' OR (kind = 'session' AND json_extract((SELECT config FROM sessions WHERE sessions.id = posts.id), '$.startsAt') > ?)",
       Math.floor(Date.now() / 1000),
     );
+  }
+  private notify(id: string, userId: string, message: Message): void {
+    this.ctx.storage.sql.exec(
+      "INSERT OR IGNORE INTO notices (id, user_id, message, next_attempt) VALUES (?, ?, ?, ?)",
+      id,
+      userId,
+      JSON.stringify(message),
+      Date.now(),
+    );
+  }
+  private noticeLink(label: string, url: string): MessageRows {
+    return [{ type: 1, components: [{ type: 2, style: 5, label, url }] }];
+  }
+  // A request is fulfilled once its hollow can be booked; the requester hears about it once.
+  private fulfilRequests(): void {
+    const open = new Set(
+      this.stock()
+        .filter(bookable)
+        .map((h) => h.id),
+    );
+    const guildId =
+      this.ctx.storage.kv.get<string>("guild-id") ?? this.env.DISCORD_GUILD_ID;
+    for (const request of this.ctx.storage.sql
+      .exec<{ user_id: string; hollow_id: string; created_at: number }>(
+        "SELECT user_id, hollow_id, created_at FROM requests",
+      )
+      .toArray()
+      .filter((r) => open.has(r.hollow_id))) {
+      const now = Math.floor(Date.now() / 1000);
+      const next = this.ctx.storage.sql
+        .exec<{ config: string; message_id: string }>(
+          "SELECT config, message_id FROM sessions JOIN posts ON sessions.id = posts.id WHERE posts.active = 1 AND posts.message_id IS NOT NULL AND json_extract(config, '$.startsAt') > ? AND COALESCE(json_extract(config, '$.cancelled'), 0) = 0 ORDER BY json_extract(config, '$.startsAt')",
+          now,
+        )
+        .toArray()
+        .find((row) => {
+          const candidate: SessionConfig = JSON.parse(row.config);
+          return (
+            !candidate.bookingRoleId &&
+            phase(candidate, now) === "open" &&
+            this.bookings(candidate.id).length < candidate.capacity
+          );
+        });
+      const session: SessionConfig | undefined = next
+        ? JSON.parse(next.config)
+        : undefined;
+      this.notify(
+        `request:${request.hollow_id}:${request.user_id}:${request.created_at}`,
+        request.user_id,
+        richMessage(
+          "Hollow available",
+          [textHollowEmoji(request.hollow_id)],
+          this.noticeLink(
+            session ? "Reserve Slot" : "Open Server",
+            session
+              ? `https://discord.com/channels/${session.guildId}/${session.channelId}/${next?.message_id}`
+              : `https://discord.com/channels/${guildId}`,
+          ),
+          [
+            {
+              url: hollowImage(request.hollow_id),
+              description: hollowLabel(request.hollow_id),
+            },
+          ],
+          undefined,
+          true,
+        ),
+      );
+      this.ctx.storage.sql.exec(
+        "DELETE FROM requests WHERE user_id = ? AND hollow_id = ?",
+        request.user_id,
+        request.hollow_id,
+      );
+    }
+  }
+  private async deliverNotices(): Promise<void> {
+    for (const notice of this.ctx.storage.sql
+      .exec<{
+        id: string;
+        user_id: string;
+        message: string;
+        attempts: number;
+      }>(
+        "SELECT * FROM notices WHERE next_attempt <= ? ORDER BY next_attempt LIMIT 10",
+        Date.now(),
+      )
+      .toArray()) {
+      try {
+        const channel = await discordRequest<{ id: string }>(
+          "POST",
+          "/users/@me/channels",
+          { recipient_id: notice.user_id },
+          this.env.DISCORD_BOT_TOKEN,
+        );
+        await discordRequest(
+          "POST",
+          `/channels/${channel?.id}/messages`,
+          {
+            ...JSON.parse(notice.message),
+            nonce: notice.id.slice(-25),
+            enforce_nonce: true,
+          },
+          this.env.DISCORD_BOT_TOKEN,
+        );
+        this.ctx.storage.sql.exec(
+          "DELETE FROM notices WHERE id = ?",
+          notice.id,
+        );
+      } catch (error) {
+        if (
+          (error instanceof DiscordError &&
+            [400, 403, 404].includes(error.status)) ||
+          notice.attempts >= 8
+        )
+          this.ctx.storage.sql.exec(
+            "DELETE FROM notices WHERE id = ?",
+            notice.id,
+          );
+        else
+          this.ctx.storage.sql.exec(
+            "UPDATE notices SET next_attempt = ?, attempts = attempts + 1 WHERE id = ?",
+            Date.now() + this.retry(error, notice.attempts),
+            notice.id,
+          );
+      }
+    }
   }
   private operator(actor: Actor): void {
     if (!isOperator(actor, this.settings()))
@@ -1236,7 +1539,45 @@ export class Workshop extends DurableObject<Env> {
     await this.schedule();
     return deferredPrivate;
   }
-  async handle(interaction: Interaction) {
+  // Channels the member can see, set just before a route lists or opens sessions.
+  private viewable?: Set<string>;
+  private async visibleChannels(
+    i: Interaction,
+    actor: Actor,
+  ): Promise<Set<string>> {
+    const visible = new Set<string>(i.channel_id ? [i.channel_id] : []);
+    const token = this.env.DISCORD_BOT_TOKEN;
+    try {
+      const [roles, channels] = await Promise.all([
+        discordRequest<{ id: string; permissions: string }[]>(
+          "GET",
+          `/guilds/${i.guild_id}/roles`,
+          undefined,
+          token,
+        ),
+        discordRequest<
+          { id: string; permission_overwrites?: ChannelOverwrite[] }[]
+        >("GET", `/guilds/${i.guild_id}/channels`, undefined, token),
+      ]);
+      for (const channel of channels ?? [])
+        if (
+          canViewChannel(
+            channelPermissions(
+              i.guild_id ?? "",
+              actor.id,
+              actor.roles,
+              roles ?? [],
+              channel.permission_overwrites ?? [],
+            ),
+          )
+        )
+          visible.add(channel.id);
+    } catch {
+      // Without the guild's channels, only the current channel is known to be visible.
+    }
+    return visible;
+  }
+  async handle(interaction: Interaction, origin?: string) {
     const member = interaction.member;
     if (
       !member ||
@@ -1256,27 +1597,73 @@ export class Workshop extends DurableObject<Env> {
       avatar: member.user.avatar,
       permissions: member.permissions ?? "0",
     };
-    try {
-      await this.syncEquipment(interaction.guild_id);
-    } catch (error) {
+    // The pool is another object, so nothing waits for it before acknowledging;
+    // routing uses the local equipment state and the alarm retries a failed sync.
+    this.syncEquipment(interaction.guild_id).catch(async (error) => {
       console.error(
         JSON.stringify({
           event: "equipment_sync_failed",
           error: error instanceof Error ? error.message : "unknown",
         }),
       );
+      this.ctx.storage.kv.put("equipment-retry", Date.now() + 5000);
+      await this.schedule();
+    });
+    // Checking another channel is a Discord call: acknowledge now, then check
+    // and route from the alarm. A /sharpen form opens at once; its submission is checked.
+    const destination = channelTarget(interaction);
+    if (
+      destination !== undefined &&
+      destination !== interaction.channel_id &&
+      !(
+        interaction.type === 2 &&
+        interaction.data?.name === "sharpen" &&
+        !interaction.data.options?.some((option) => option.name !== "channel")
+      )
+    ) {
+      if (!isSnowflake(destination))
+        return privateReply(
+          "Choose a text channel in this server.",
+          ERROR_CONTROLS,
+        );
+      this.ctx.storage.sql.exec(
+        "INSERT OR IGNORE INTO replies (id,application_id,token,response,expires_at,next_attempt) VALUES (?,?,?,?,?,?)",
+        interaction.id,
+        interaction.application_id,
+        interaction.token,
+        JSON.stringify({
+          channelCheck: destination,
+          interaction,
+          actor,
+          origin,
+        }),
+        Date.now() + TOKEN_MS,
+        Date.now(),
+      );
+      await this.schedule();
+      return this.inPlace(interaction) ? { type: 6 } : deferredPrivate;
     }
+    if (
+      interaction.type === 3 &&
+      ["sharpen:upcoming", "sharpen:choose-session"].includes(
+        interaction.data?.custom_id ?? "",
+      )
+    )
+      this.viewable = await this.visibleChannels(interaction, actor);
     let response: object;
     try {
       response = this.ctx.storage.transactionSync(() => {
         this.profiles.ensure(actor);
-        if (
-          this.ctx.storage.sql
-            .exec("SELECT id FROM replies WHERE id = ?", interaction.id)
-            .toArray().length
-        )
-          return deferredPrivate;
-        const result = this.route(interaction, actor);
+        const prior = this.ctx.storage.sql
+          .exec<{ in_place: number }>(
+            "SELECT in_place FROM replies WHERE id = ?",
+            interaction.id,
+          )
+          .toArray()[0];
+        if (prior) return prior.in_place ? { type: 6 } : deferredPrivate;
+        const result = withWebOrigin(origin, interaction.guild_id, () =>
+          this.route(interaction, actor),
+        );
         this.ctx.storage.sql.exec(
           "UPDATE equipment_jobs SET reply_id=? WHERE reply_id IS NULL",
           interaction.id,
@@ -1285,28 +1672,87 @@ export class Workshop extends DurableObject<Env> {
       });
     } catch (error) {
       if (!(error instanceof InputError)) throw error;
-      response = privateReply(error.message, [
-        {
-          type: 1,
-          components: [
-            {
-              type: 2,
-              style: 2,
-              label: "View Sessions",
-              custom_id: "sharpen:upcoming",
-            },
-            {
-              type: 2,
-              style: 2,
-              label: "Available Hollows",
-              custom_id: "hollows:list",
-            },
-          ],
-        },
-      ]);
+      response = privateReply(error.message, ERROR_CONTROLS);
     }
     await this.schedule();
     return response;
+  }
+  // Runs a deferred channel interaction once Discord confirms the channel.
+  // Routing and its queued reply commit together, so a retry or a duplicate never routes twice.
+  private async checkedChannel(
+    reply: PendingReply,
+    pending: {
+      channelCheck: string;
+      interaction: Interaction;
+      actor: Actor;
+      origin?: string;
+    },
+  ): Promise<Message> {
+    const { channelCheck, interaction, actor, origin } = pending;
+    let channel: { guild_id?: string; type: number } | null = null;
+    try {
+      channel = await discordRequest<{ guild_id?: string; type: number }>(
+        "GET",
+        `/channels/${channelCheck}`,
+        undefined,
+        this.env.DISCORD_BOT_TOKEN,
+      );
+    } catch (error) {
+      // Anything but a refusal is retried with the reply.
+      if (
+        !(error instanceof DiscordError) ||
+        ![403, 404].includes(error.status)
+      )
+        throw error;
+    }
+    let message: Message | undefined;
+    try {
+      if (!channel)
+        throw new InputError("Choose a text channel I can see in this server.");
+      if (
+        channel.guild_id !== interaction.guild_id ||
+        ![0, 5].includes(channel.type)
+      )
+        throw new InputError("Choose a text channel in this server.");
+      message = this.ctx.storage.transactionSync(() => {
+        this.ctx.storage.sql.exec("DELETE FROM replies WHERE id=?", reply.id);
+        this.profiles.ensure(actor);
+        const result = withWebOrigin(origin, interaction.guild_id, () =>
+          this.route(interaction, actor),
+        ) as { type?: number; data?: Message };
+        this.ctx.storage.sql.exec(
+          "UPDATE equipment_jobs SET reply_id=? WHERE reply_id IS NULL",
+          interaction.id,
+        );
+        const queued = this.ctx.storage.sql
+          .exec<{ response: string }>(
+            "SELECT response FROM replies WHERE id=?",
+            reply.id,
+          )
+          .toArray()[0];
+        if (queued) return JSON.parse(queued.response) as Message;
+        const answer =
+          (result.type === 4 || result.type === 7) && result.data
+            ? result.data
+            : privateReply(
+                "Couldn’t complete that request. Please try again.",
+                ERROR_CONTROLS,
+              ).data;
+        this.queue(interaction, answer);
+        return answer;
+      });
+    } catch (error) {
+      if (!(error instanceof InputError)) throw error;
+      message = privateReply(error.message, ERROR_CONTROLS).data;
+    }
+    // The interaction token keeps its original lifetime.
+    this.ctx.storage.sql.exec(
+      "UPDATE replies SET response=?, expires_at=? WHERE id=?",
+      JSON.stringify(message),
+      reply.expires_at,
+      reply.id,
+    );
+    return message;
   }
 
   private route(i: Interaction, actor: Actor): object {
@@ -1458,13 +1904,9 @@ export class Workshop extends DurableObject<Env> {
           "That confirmation expired. Open Reserve Slot again.",
         );
       const config = this.config(pending.session_id);
-      if (
-        !config ||
-        config.guildId !== i.guild_id ||
-        config.channelId !== i.channel_id
-      )
+      if (!config || config.guildId !== i.guild_id)
         throw new InputError("Session not found.");
-      this.canBook(config, actor);
+      this.canBook(config, actor, true);
       const profile = this.profiles.read(actor.id);
       if (pendingAction[1] === "revise-hollow") {
         this.ctx.storage.sql.exec(
@@ -1486,12 +1928,13 @@ export class Workshop extends DurableObject<Env> {
         pending.hollow_id,
         pending.current_confirmation ?? undefined,
         true,
+        true,
       );
       this.ctx.storage.sql.exec(
         "DELETE FROM pending_bookings WHERE id=?",
         pendingAction[2],
       );
-      return this.queue(i, message);
+      return this.respond(i, message);
     }
     const registration =
       /^profile:register(?::(request|reserve:[a-zA-Z0-9-]{1,40}))?$/.exec(
@@ -1544,6 +1987,16 @@ export class Workshop extends DurableObject<Env> {
           isOperator(actor, this.settings()),
         ),
       );
+    if (i.type === 3 && custom === "profile:reservation") {
+      const config = this.config(i.data?.values?.[0] ?? "");
+      const own = config
+        ? this.bookings(config.id).find((r) => r.user_id === actor.id)
+        : undefined;
+      if (!config || config.guildId !== i.guild_id || !own)
+        throw new InputError("You don’t have a reservation for this session.");
+      const card = reservationCard(config, own, this.postUrl(config));
+      return this.inPlace(i) ? this.respond(i, card) : privateMessage(card);
+    }
     const history = /^profile:history:(\d{1,3})$/.exec(custom);
     if (i.type === 3 && history) {
       const message = historyMessage(
@@ -1682,11 +2135,12 @@ export class Workshop extends DurableObject<Env> {
     if (i.type === 3 && custom === "sharpen:upcoming") {
       const sessions = this.ctx.storage.sql
         .exec<{ config: string; message_id: string | null }>(
-          "SELECT config, message_id FROM sessions JOIN posts ON sessions.id = posts.id WHERE posts.channel_id = ? AND json_extract(config, '$.startsAt') > ? AND COALESCE(json_extract(config, '$.cancelled'), 0) = 0 ORDER BY json_extract(config, '$.startsAt') LIMIT 10",
-          i.channel_id,
+          "SELECT config, message_id FROM sessions JOIN posts ON sessions.id = posts.id WHERE posts.active = 1 AND json_extract(config, '$.startsAt') > ? AND COALESCE(json_extract(config, '$.cancelled'), 0) = 0 ORDER BY json_extract(config, '$.startsAt')",
           Math.floor(Date.now() / 1000),
         )
-        .toArray();
+        .toArray()
+        .filter((s) => this.viewable?.has(JSON.parse(s.config).channelId))
+        .slice(0, 10);
       const choices = sessions.filter((s) => s.message_id);
       const components: import("./protocol").MessageRows = [];
       if (choices.length)
@@ -1741,12 +2195,13 @@ export class Workshop extends DurableObject<Env> {
       const id = i.data?.values?.[0];
       const post = this.ctx.storage.sql
         .exec<Post>(
-          "SELECT * FROM posts WHERE id = ? AND channel_id = ? AND message_id IS NOT NULL AND active = 1",
+          "SELECT * FROM posts WHERE id = ? AND message_id IS NOT NULL AND active = 1",
           id ?? "",
-          i.channel_id ?? "",
         )
         .toArray()[0];
-      if (!post) throw new InputError("This session is no longer available.");
+      const listed = post && this.config(post.id);
+      if (!listed || !this.viewable?.has(listed.channelId))
+        throw new InputError("This session is no longer available.");
       return this.route(
         { ...i, data: { custom_id: `sharpen:view:${post.id}` } },
         actor,
@@ -1799,7 +2254,7 @@ export class Workshop extends DurableObject<Env> {
                     modalValue(i, "lowRingPercent")?.value,
                   ),
                 };
-      const settings = validateSettings({ ...current, ...patch });
+      const settings = validateSettings({ ...current, ...patch }, i.guild_id);
       this.saveSettings(settings);
       return this.queue(i, settingsMessage(settings));
     }
@@ -1870,7 +2325,7 @@ export class Workshop extends DurableObject<Env> {
                 components: [
                   {
                     type: 2,
-                    style: 1,
+                    style: 4,
                     label: "Confirm New Ring",
                     custom_id: `hollows:replace-confirm:${ring.id}:${ring.generation}`,
                   },
@@ -1919,11 +2374,7 @@ export class Workshop extends DurableObject<Env> {
     }
     if (i.type === 2 && name === "sharpen") {
       const settings = this.settings();
-      if (
-        settings.organizerRoleId &&
-        !isAdmin(actor) &&
-        !actor.roles.includes(settings.organizerRoleId)
-      )
+      if (!canSchedule(actor, settings))
         throw new InputError("Only the organizer role can create sessions.");
       if (!i.data?.options?.some((option) => option.name !== "channel"))
         return sessionModal(
@@ -2114,7 +2565,7 @@ export class Workshop extends DurableObject<Env> {
         settings.operatorRoleId = String(options.get("operator_role"));
       if (options.get("everyone_can_create") === true)
         settings.organizerRoleId = "";
-      this.saveSettings(validateSettings(settings));
+      this.saveSettings(validateSettings(settings, i.guild_id));
       return this.queue(i, settingsMessage(settings));
     }
     if (i.type === 2 && name === "hollows") {
@@ -2227,30 +2678,36 @@ export class Workshop extends DurableObject<Env> {
       return this.queue(i, renderPanel(this.stock()));
     }
     const match =
-      /^sharpen:(view|reserve|book|cancel|manage|complete|finish|close|confirm-close):([a-zA-Z0-9-]{1,40})(?::(\d{1,2}))?(?::e(\d{1,9}))?$/.exec(
+      /^sharpen:(view|reserve|change|book|cancel|manage|complete|finish|close|confirm-close):([a-zA-Z0-9-]{1,40})(?::(\d{1,2}))?(?::e(\d{1,9}))?$/.exec(
         custom,
       );
     if (!match)
       throw new InputError("This command or button is no longer available.");
     const config = this.config(match[2] ?? "");
+    const action = match[1];
     if (
       !config ||
       config.guildId !== i.guild_id ||
-      config.channelId !== i.channel_id
+      (config.channelId !== i.channel_id &&
+        !["view", "reserve", "change", "book", "cancel"].includes(action ?? ""))
     )
       throw new InputError("This session is no longer available.");
-    const action = match[1];
-    if (i.type === 3 && action === "view")
-      return privateMessage(
-        renderSession(
-          config,
-          this.bookings(config.id),
-          Math.floor(Date.now() / 1000),
-          this.stock(),
-        ),
+    if (i.type === 3 && action === "view") {
+      const view = renderSession(
+        config,
+        this.bookings(config.id),
+        Math.floor(Date.now() / 1000),
+        this.stock(),
+        config.channelId === i.channel_id &&
+          (actor.id === config.creatorId || isOperator(actor, this.settings())),
       );
-    if (i.type === 3 && action === "reserve") {
-      this.canBook(config, actor);
+      return this.inPlace(i) ? this.respond(i, view) : privateMessage(view);
+    }
+    const own = this.bookings(config.id).find((r) => r.user_id === actor.id);
+    if (i.type === 3 && action === "reserve" && own)
+      return privateMessage(reservationCard(config, own, this.postUrl(config)));
+    if (i.type === 3 && (action === "reserve" || action === "change")) {
+      this.canBook(config, actor, action === "change");
       if (!this.profiles.read(actor.id).registered_at)
         return registrationModal(
           this.profiles.read(actor.id),
@@ -2267,7 +2724,7 @@ export class Workshop extends DurableObject<Env> {
       );
     }
     if (i.type === 5 && action === "book") {
-      this.canBook(config, actor);
+      this.canBook(config, actor, true);
       if (!this.profiles.read(actor.id).registered_at)
         return privateMessage(
           profileMessage(this.profiles.read(actor.id), `reserve:${config.id}`),
@@ -2288,7 +2745,7 @@ export class Workshop extends DurableObject<Env> {
           current ?? null,
           Date.now() + TOKEN_MS,
         );
-        return this.queue(
+        return this.respond(
           i,
           richMessage(
             `${textEmoji("warning")} Confirm hollow change`,
@@ -2320,11 +2777,11 @@ export class Workshop extends DurableObject<Env> {
           ),
         );
       }
-      const message = this.reserve(config, actor, hollow, current);
-      return this.queue(i, message);
+      const message = this.reserve(config, actor, hollow, current, false, true);
+      return this.respond(i, message);
     }
     if (i.type === 3 && action === "cancel")
-      return this.queue(i, this.cancel(config, actor.id));
+      return this.respond(i, this.cancel(config, actor.id));
     this.manager(actor, config);
     if (i.type === 3 && action === "manage")
       return privateMessage(
@@ -2499,7 +2956,7 @@ export class Workshop extends DurableObject<Env> {
     return new Map((options ?? []).map((o) => [o.name, o.value]));
   }
   private escape(value: string) {
-    return value.replace(/[\\`*_~|<>]/g, "\\$&");
+    return escapeMarkdown(value);
   }
   private withSettings(
     config: SessionConfig,
@@ -2525,10 +2982,20 @@ export class Workshop extends DurableObject<Env> {
         config.startsAt - settings.cancellationCloseMinutes * 60,
     };
   }
-  private canBook(config: SessionConfig, actor: Actor): void {
+  private canBook(
+    config: SessionConfig,
+    actor: Actor,
+    replacing = false,
+  ): void {
     if (sessionStatus(config) === "complete")
       throw new InputError("Session complete. Reservations are closed.");
-    if (config.bookingRoleId && !actor.roles.includes(config.bookingRoleId))
+    const everyone =
+      this.ctx.storage.kv.get<string>("guild-id") ?? this.env.DISCORD_GUILD_ID;
+    if (
+      config.bookingRoleId &&
+      config.bookingRoleId !== everyone &&
+      !actor.roles.includes(config.bookingRoleId)
+    )
       throw new InputError(
         `Booking is restricted to <@&${config.bookingRoleId}>.`,
       );
@@ -2549,19 +3016,23 @@ export class Workshop extends DurableObject<Env> {
     const existing = this.bookings(config.id).find(
       (r) => r.user_id === actor.id,
     );
-    if (existing)
+    if (existing && !replacing)
       throw new InputError(
         `You already have slot ${existing.slot + 1}. Use Cancel Reservation to give it up.`,
       );
     if (
       phase(config, now) === "priority" &&
       config.priorityRoleId &&
+      config.priorityRoleId !== everyone &&
       !actor.roles.includes(config.priorityRoleId)
     )
       throw new InputError(
         `Booking is open to <@&${config.priorityRoleId}> first. Everyone can book <t:${config.publicAt}:R>.`,
       );
-    if (this.bookings(config.id).length >= config.capacity)
+    if (
+      this.bookings(config.id).filter((r) => r.user_id !== actor.id).length >=
+      config.capacity
+    )
       throw new InputError(
         "This session is full. A cancellation will reopen a slot.",
       );
@@ -2572,8 +3043,14 @@ export class Workshop extends DurableObject<Env> {
     hollow: string,
     currentConfirmation?: string,
     changeConfirmed = false,
+    replacing = false,
   ): Message {
-    this.canBook(config, actor);
+    this.canBook(config, actor, replacing);
+    const previous = this.bookings(config.id).find(
+      (r) => r.user_id === actor.id,
+    );
+    if (previous?.completed_at)
+      throw new InputError("This sharpening is already complete.");
     const profile = this.profiles.read(actor.id);
     const baseline =
       profile.current_hollow ?? reportedCut(currentConfirmation, hollow);
@@ -2590,6 +3067,12 @@ export class Workshop extends DurableObject<Env> {
       throw new InputError(
         "That hollow is no longer available. Open Reserve Slot again.",
       );
+    if (previous)
+      this.ctx.storage.sql.exec(
+        "DELETE FROM reservations WHERE session_id = ? AND user_id = ?",
+        config.id,
+        actor.id,
+      );
     const bookings = this.bookings(config.id);
     const freeSlots = Array.from(
       { length: config.capacity },
@@ -2605,6 +3088,13 @@ export class Workshop extends DurableObject<Env> {
       hollow,
       Number(change),
     );
+    // A change replaces the booking's event, so statistics count it once.
+    if (previous)
+      this.ctx.storage.sql.exec(
+        "DELETE FROM events WHERE id = (SELECT MAX(id) FROM events WHERE kind = 'reserved' AND session_id = ? AND user_id = ?)",
+        config.id,
+        actor.id,
+      );
     this.record("reserved", config, actor.id, hollow);
     this.dirty(config.id);
     const time = config.startsAt + slot * (config.slotMinutes ?? 5) * 60;
@@ -2622,6 +3112,17 @@ export class Workshop extends DurableObject<Env> {
           : [`<t:${time}:F> · <t:${time}:R>`]),
       ],
     );
+  }
+  private postUrl(config: SessionConfig): string | undefined {
+    const post = this.ctx.storage.sql
+      .exec<{ message_id: string | null }>(
+        "SELECT message_id FROM posts WHERE id = ? AND active = 1",
+        config.id,
+      )
+      .toArray()[0];
+    return post?.message_id
+      ? `https://discord.com/channels/${config.guildId}/${config.channelId}/${post.message_id}`
+      : undefined;
   }
   private hollowConfirmation(
     title: string,
@@ -2726,7 +3227,8 @@ export class Workshop extends DurableObject<Env> {
     const booking = this.bookings(config.id).find((r) => r.slot === slot);
     if (!booking)
       throw new InputError("That reservation is no longer available.");
-    if (booking.completed_at) return;
+    if (booking.completed_at)
+      throw new InputError("This reservation is already recorded.");
     const hollow = actualHollow ?? booking.hollow_id ?? "";
     if (
       !Number.isInteger(reportedPairs) ||
@@ -2786,6 +3288,29 @@ export class Workshop extends DurableObject<Env> {
     );
     if (pairs) this.recordCut(booking.user_id, hollow);
     this.dirty(config.id);
+    this.notify(
+      `done:${config.id}:${booking.user_id}`,
+      booking.user_id,
+      richMessage(
+        pairs ? "Skates sharpened" : "Not sharpened",
+        [
+          this.escape(config.description),
+          ...(pairs
+            ? [textHollowEmoji(hollow), `${cyclesPerBlade} passes per blade`]
+            : []),
+        ],
+        this.noticeLink(
+          "Open Session",
+          this.postUrl(config) ??
+            `https://discord.com/channels/${config.guildId}/${config.channelId}`,
+        ),
+        pairs
+          ? [{ url: hollowImage(hollow), description: hollowLabel(hollow) }]
+          : [],
+        undefined,
+        true,
+      ),
+    );
   }
   private hollowChange(
     original: string | null,
@@ -2859,6 +3384,7 @@ export class Workshop extends DurableObject<Env> {
     const currentRing = this.stock().find((h) => h.id === hollow);
     if (!currentRing) throw new InputError("Unknown hollow.");
     const cycles = uses * cyclesPerBlade * 2;
+    const at = Date.now();
     const inserted = this.ctx.storage.sql
       .exec(
         "INSERT OR IGNORE INTO usage_log (id, hollow_id, uses, actor_id, created_at, cycles, generation) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
@@ -2866,7 +3392,7 @@ export class Workshop extends DurableObject<Env> {
         hollow,
         uses,
         actorId,
-        Date.now(),
+        at,
         cycles,
         currentRing.generation,
       )
@@ -2875,7 +3401,7 @@ export class Workshop extends DurableObject<Env> {
       this.equipmentJob(
         "usage",
         { hollow, uses, cycles, generation: currentRing.generation },
-        `usage:${id}`,
+        `usage:${id}:${at}`,
       );
       this.ctx.storage.sql.exec(
         "UPDATE hollows SET uses = uses + ?, ring_uses = ring_uses + ?, cycles_used = cycles_used + ? WHERE id = ?",
@@ -2969,6 +3495,21 @@ export class Workshop extends DurableObject<Env> {
     );
     this.dirtyPanels();
   }
+  private inPlace(i: Interaction): boolean {
+    return (
+      (i.type === 3 || i.type === 5) && ((i.message?.flags ?? 0) & 64) !== 0
+    );
+  }
+  // Private cards update where they stand; anything else opens a new private message.
+  private respond(i: Interaction, response: Message): object {
+    this.queue(i, response);
+    if (!this.inPlace(i)) return deferredPrivate;
+    this.ctx.storage.sql.exec(
+      "UPDATE replies SET in_place = 1 WHERE id = ?",
+      i.id,
+    );
+    return { type: 6 };
+  }
   private queue(i: Interaction, response: Message): object {
     this.ctx.storage.sql.exec(
       "INSERT INTO replies (id, application_id, token, response, expires_at, next_attempt) VALUES (?, ?, ?, ?, ?, ?)",
@@ -3010,6 +3551,62 @@ export class Workshop extends DurableObject<Env> {
   async authorized(actor: Actor): Promise<boolean> {
     return isOperator(actor, this.settings());
   }
+  // "organizer": holds the configured organizer role; "creator": no organizer role is set, so any member may schedule.
+  async access(actor: Actor) {
+    const settings = this.settings();
+    if (isOperator(actor, settings)) return "operator";
+    if (!canSchedule(actor, settings)) return null;
+    return settings.organizerRoleId ? "organizer" : "creator";
+  }
+  // What the schedule form needs, and nothing else an operator sees.
+  async schedulingView(actor: Actor) {
+    const settings = this.settings();
+    if (!canSchedule(actor, settings))
+      throw new InputError("Only the organizer role can create sessions.");
+    return {
+      settings: {
+        timeZone: settings.timeZone,
+        maxSlots: settings.maxSlots,
+        announcementChannelId: settings.announcementChannelId,
+        announcementDaysBefore: settings.announcementDaysBefore,
+        priorityRoleId: settings.priorityRoleId,
+      },
+      actor: { id: actor.id, name: actor.name, avatar: actor.avatar },
+      hollows: [],
+      sessions: [],
+      requests: [],
+      panels: [],
+      people: [],
+      ringHistory: [],
+      stats: {
+        reservations: 0,
+        cancellations: 0,
+        completed: 0,
+        ringUses: 0,
+        lowRings: 0,
+      },
+    };
+  }
+  // Session directory instance only: see SignIns.
+  async sessionRevoked(key: string) {
+    return new SignIns(this.ctx.storage.sql).revoked(key);
+  }
+  async revokeSession(key: string, expires: number) {
+    new SignIns(this.ctx.storage.sql).revoke(key, expires);
+  }
+  async sessionServers(key: string, scope: string) {
+    return new SignIns(this.ctx.storage.sql).servers(key, scope);
+  }
+  async rememberSessionServers(
+    key: string,
+    scope: string,
+    servers: ServerList,
+  ) {
+    new SignIns(this.ctx.storage.sql).remember(key, scope, servers);
+  }
+  async forgetSessionServers(key: string) {
+    new SignIns(this.ctx.storage.sql).forget(key);
+  }
 
   async dashboard(actor: Actor, guildId?: string) {
     this.operator(actor);
@@ -3025,8 +3622,9 @@ export class Workshop extends DurableObject<Env> {
         message_id: string | null;
         attempts: number;
         active: number;
+        last_error: string | null;
       }>(
-        "SELECT sessions.config, posts.message_id, posts.attempts, posts.active FROM sessions LEFT JOIN posts ON posts.id = sessions.id ORDER BY json_extract(config, '$.startsAt') DESC LIMIT 400",
+        "SELECT sessions.config, posts.message_id, posts.attempts, posts.active, posts.last_error FROM sessions LEFT JOIN posts ON posts.id = sessions.id ORDER BY json_extract(config, '$.startsAt') DESC LIMIT 100",
       )
       .toArray()
       .map((row) => {
@@ -3034,9 +3632,10 @@ export class Workshop extends DurableObject<Env> {
         return {
           ...config,
           status: sessionStatus(config),
-          messageId: row.message_id,
+          messageId: row.active ? row.message_id : null,
           deliveryAttempts: row.attempts,
           deliveryActive: row.active,
+          deliveryError: row.last_error,
           reservations: this.bookings(config.id).map((r) => ({
             ...r,
             name: r.user_name ?? r.user_id,
@@ -3054,11 +3653,18 @@ export class Workshop extends DurableObject<Env> {
             .toArray(),
         };
       });
-    const events = this.ctx.storage.sql
-      .exec<Event>(
-        "SELECT kind, session_id, user_id, hollow_id, created_at FROM events",
+    const eventCounts = this.ctx.storage.sql
+      .exec<{ kind: string; hollow_id: string | null; n: number }>(
+        "SELECT kind, hollow_id, COUNT(*) AS n FROM events GROUP BY kind, hollow_id",
       )
       .toArray();
+    const eventTotal = (kind: string, hollow?: string) =>
+      eventCounts
+        .filter(
+          (e) =>
+            e.kind === kind && (hollow === undefined || e.hollow_id === hollow),
+        )
+        .reduce((sum, e) => sum + e.n, 0);
     const people = this.ctx.storage.sql
       .exec<{
         id: string;
@@ -3089,23 +3695,31 @@ export class Workshop extends DurableObject<Env> {
         common: commonHollowIds(this.stock()).includes(h.id),
         image: hollowImage(h.id),
         ...this.stock().find((s) => s.id === h.id),
-        reserved: events.filter(
-          (e) => e.kind === "reserved" && e.hollow_id === h.id,
-        ).length,
-        completed: events.filter(
-          (e) => e.kind === "completed" && e.hollow_id === h.id,
-        ).length,
+        reserved: eventTotal("reserved", h.id),
+        completed: eventTotal("completed", h.id),
       })),
       sessions,
       requests: this.requestRows(),
+      panels: this.ctx.storage.sql
+        .exec<{
+          id: string;
+          channel_id: string;
+          message_id: string | null;
+          active: number;
+          pin: number;
+          last_error: string | null;
+        }>(
+          "SELECT id, channel_id, message_id, active, pin, last_error FROM posts WHERE kind = 'panel' AND (active = 1 OR last_error IS NOT NULL) ORDER BY publish_at DESC",
+        )
+        .toArray(),
       ringHistory: this.ctx.storage.sql
         .exec("SELECT * FROM ring_history ORDER BY replaced_at DESC LIMIT 100")
         .toArray(),
       people,
       stats: {
-        reservations: events.filter((e) => e.kind === "reserved").length,
-        cancellations: events.filter((e) => e.kind === "cancelled").length,
-        completed: events.filter((e) => e.kind === "completed").length,
+        reservations: eventTotal("reserved"),
+        cancellations: eventTotal("cancelled"),
+        completed: eventTotal("completed"),
         ringUses: this.ctx.storage.sql
           .exec<{ total: number }>(
             "SELECT COALESCE(SUM(uses),0) AS total FROM usage_log",
@@ -3126,13 +3740,31 @@ export class Workshop extends DurableObject<Env> {
     guildId: string,
     payload: Record<string, unknown>,
   ) {
-    this.operator(actor);
+    // Scheduling uses the /sharpen organizer gate; everything else needs an operator.
+    if (payload.action !== "schedule") this.operator(actor);
+    else if (!canSchedule(actor, this.settings()))
+      throw new InputError("Only the organizer role can create sessions.");
     await this.syncEquipment(guildId);
     if (
       typeof payload.requestId !== "string" ||
       !/^[a-f\d-]{36}$/i.test(payload.requestId)
     )
       throw new InputError("Invalid request ID.");
+    const replay =
+      this.ctx.storage.sql
+        .exec("SELECT id FROM mutations WHERE id = ?", payload.requestId)
+        .toArray().length > 0;
+    if (!replay && payload.action === "panel")
+      await this.assertPanelPermissions(
+        guildId,
+        String(payload.channelId || this.settings().announcementChannelId),
+      );
+    if (!replay && payload.action === "post-channel")
+      await this.assertPanelPermissions(
+        guildId,
+        String(payload.channelId),
+        false,
+      );
     const result = this.ctx.storage.transactionSync(() => {
       const seen = this.ctx.storage.sql
         .exec<{ result: string }>(
@@ -3158,6 +3790,17 @@ export class Workshop extends DurableObject<Env> {
       );
       return value;
     });
+    // A repost leaves the old copy behind when the bot could not edit it.
+    const orphan = (
+      result as { orphan?: { channelId: string; messageId: string } }
+    ).orphan;
+    if (orphan)
+      await discordRequest(
+        "DELETE",
+        `/channels/${orphan.channelId}/messages/${orphan.messageId}`,
+        undefined,
+        this.env.DISCORD_BOT_TOKEN,
+      ).catch(() => {});
     try {
       await this.flushEquipment();
     } finally {
@@ -3175,6 +3818,54 @@ export class Workshop extends DurableObject<Env> {
     if ("error" in saved && saved.error)
       throw new InputError(String(saved.error));
     return saved;
+  }
+  private async assertPanelPermissions(
+    guildId: string,
+    channelId: string,
+    pin = true,
+  ) {
+    if (!isSnowflake(channelId))
+      throw new InputError("Choose a Discord channel.");
+    const token = this.env.DISCORD_BOT_TOKEN;
+    const botId = this.env.DISCORD_APPLICATION_ID;
+    let granted: bigint;
+    try {
+      const [member, roles, channel] = await Promise.all([
+        discordRequest<{ roles: string[] }>(
+          "GET",
+          `/guilds/${guildId}/members/${botId}`,
+          undefined,
+          token,
+        ),
+        discordRequest<{ id: string; permissions: string }[]>(
+          "GET",
+          `/guilds/${guildId}/roles`,
+          undefined,
+          token,
+        ),
+        discordRequest<{ permission_overwrites?: ChannelOverwrite[] }>(
+          "GET",
+          `/channels/${channelId}`,
+          undefined,
+          token,
+        ),
+      ]);
+      granted = channelPermissions(
+        guildId,
+        botId,
+        member?.roles ?? [],
+        roles ?? [],
+        channel?.permission_overwrites ?? [],
+      );
+    } catch {
+      throw new InputError("Unable to check bot permissions. Try again.");
+    }
+    if (!(pin ? hasPanelPermissions : hasPostPermissions)(granted))
+      throw new InputError(
+        pin
+          ? "Give the bot Send Messages and Pin Messages permissions in this channel first."
+          : "Give the bot View Channel and Send Messages permissions in this channel first.",
+      );
   }
   private expandSeries(
     series: SessionSeries,
@@ -3250,10 +3941,13 @@ export class Workshop extends DurableObject<Env> {
       )
         throw new InputError("Invalid settings.");
       this.saveSettings(
-        validateSettings({
-          ...settings,
-          ...(payload.settings as object),
-        }),
+        validateSettings(
+          {
+            ...settings,
+            ...(payload.settings as object),
+          },
+          guildId,
+        ),
       );
     } else if (payload.action === "inventory") this.setInventory(payload.ids);
     else if (payload.action === "usage")
@@ -3284,7 +3978,10 @@ export class Workshop extends DurableObject<Env> {
         payload.sessions.length > 60
       )
         throw new InputError("Schedule between 1 and 60 sessions at once.");
-      if (!isSnowflake(payload.channelId))
+      const channelId = String(
+        payload.channelId || settings.announcementChannelId || "",
+      );
+      if (!isSnowflake(channelId))
         throw new InputError("Choose a Discord channel.");
       const days = payload.daysBefore ?? settings.announcementDaysBefore;
       if (
@@ -3310,7 +4007,7 @@ export class Workshop extends DurableObject<Env> {
           application_id: this.env.DISCORD_APPLICATION_ID,
           token: "dashboard",
           guild_id: guildId,
-          channel_id: String(payload.channelId),
+          channel_id: channelId,
           member: { user: { id: actor.id }, roles: actor.roles },
           data: {
             options: [
@@ -3393,12 +4090,25 @@ export class Workshop extends DurableObject<Env> {
       if (payload.action === "complete")
         if (
           payload.equipmentEpoch !== undefined &&
+          Number(payload.pairs ?? 1) !== 0 &&
           Number(payload.equipmentEpoch) !==
             (this.ctx.storage.kv.get<number>("equipment-epoch") ?? 0)
         )
           throw new InputError(
             "The equipment pool changed. Reopen the confirmation form.",
           );
+      if (payload.action === "complete") {
+        const booking = this.bookings(config.id).find(
+          (r) => r.slot === Number(payload.slot),
+        );
+        if (booking && payload.correct === true)
+          this.reopenForCorrection(
+            config,
+            booking,
+            true,
+            Number(payload.pairs ?? 1) === 0 ? 0 : 1,
+          );
+      }
       if (payload.action === "complete")
         this.complete(
           config,
@@ -3429,9 +4139,12 @@ export class Workshop extends DurableObject<Env> {
           this.close(JSON.parse(row.config) as SessionConfig);
       } else this.close(config);
     } else if (payload.action === "panel") {
-      if (!isSnowflake(payload.channelId))
+      const channelId = String(
+        payload.channelId || settings.announcementChannelId || "",
+      );
+      if (!isSnowflake(channelId))
         throw new InputError("Choose a Discord channel.");
-      const id = `panel:${payload.channelId}`;
+      const id = `panel:${channelId}`;
       const existing = this.ctx.storage.sql
         .exec<Post>("SELECT * FROM posts WHERE id = ?", id)
         .toArray()[0];
@@ -3444,11 +4157,78 @@ export class Workshop extends DurableObject<Env> {
         this.addPost(
           id,
           "panel",
-          payload.channelId,
+          channelId,
           Math.floor(Date.now() / 1000),
           undefined,
           true,
         );
+    } else if (payload.action === "request-resolve") {
+      const outcome =
+        payload.outcome === "dismissed" ? "dismissed" : "resolved";
+      const hollow = String(payload.hollow);
+      if (
+        !isSnowflake(payload.userId) ||
+        !HOLLOW_CATALOG.some((entry) => entry.id === hollow)
+      )
+        throw new InputError("Request not found.");
+      const request = this.ctx.storage.sql
+        .exec<{ created_at: number }>(
+          "DELETE FROM requests WHERE user_id = ? AND hollow_id = ? RETURNING created_at",
+          payload.userId,
+          hollow,
+        )
+        .toArray()[0];
+      if (!request) throw new InputError("Request not found.");
+      this.notify(
+        `request-${outcome}:${hollow}:${payload.userId}:${request.created_at}`,
+        payload.userId,
+        richMessage(
+          outcome === "resolved" ? "Request resolved" : "Request dismissed",
+          [textHollowEmoji(hollow)],
+          undefined,
+          [{ url: hollowImage(hollow), description: hollowLabel(hollow) }],
+        ),
+      );
+    } else if (
+      payload.action === "post-channel" ||
+      payload.action === "post-repost"
+    ) {
+      const config = this.config(String(payload.sessionId));
+      if (!config) throw new InputError("Session not found.");
+      const post = this.ctx.storage.sql
+        .exec<Post>("SELECT * FROM posts WHERE id = ?", config.id)
+        .toArray()[0];
+      const now = Math.floor(Date.now() / 1000);
+      if (
+        config.cancelled ||
+        config.startsAt <= now ||
+        (post?.message_id && post.active)
+      )
+        throw new InputError("This announcement is already posted.");
+      if (payload.action === "post-repost" && post?.active && post.attempts > 0)
+        throw new InputError("This announcement is still retrying.");
+      if (payload.action === "post-channel") {
+        if (!isSnowflake(payload.channelId))
+          throw new InputError("Choose a Discord channel.");
+        config.channelId = payload.channelId;
+        this.save(config);
+      }
+      // Keep the scheduled time; only a post that is already due goes out now.
+      const due = Math.max(
+        now,
+        Math.floor(
+          (post?.publish_at ?? (config.publishAt ?? now) * 1000) / 1000,
+        ),
+      );
+      const orphan = post?.message_id
+        ? { channelId: post.channel_id, messageId: post.message_id }
+        : undefined;
+      this.addPost(config.id, "session", config.channelId, due);
+      this.ctx.storage.sql.exec(
+        "UPDATE posts SET attempts = 0, last_error = NULL, message_id = NULL WHERE id = ?",
+        config.id,
+      );
+      return { saved: true, orphan };
     } else throw new InputError("Unknown action.");
     return { saved: true };
   }
@@ -3471,8 +4251,12 @@ export class Workshop extends DurableObject<Env> {
         this.expandSeries(JSON.parse(row.template), row.cursor, row.generated),
       );
     }
-    await this.syncInstalledGuilds();
-    await this.syncMemberPage();
+    // A global 429 holds every Discord call, the background syncs included.
+    const held = this.discordHold() > Date.now();
+    if (!held) {
+      await this.syncInstalledGuilds();
+      await this.syncMemberPage();
+    }
     this.ctx.storage.sql.exec(
       "DELETE FROM pending_completions WHERE expires_at<=?",
       Date.now(),
@@ -3481,7 +4265,7 @@ export class Workshop extends DurableObject<Env> {
       "DELETE FROM pending_bookings WHERE expires_at<=?",
       Date.now(),
     );
-    if (isSnowflake(this.ctx.storage.kv.get<string>("guild-id"))) {
+    if (!held && isSnowflake(this.ctx.storage.kv.get<string>("guild-id"))) {
       try {
         await this.syncEquipment();
         this.ctx.storage.kv.delete("equipment-retry");
@@ -3499,6 +4283,7 @@ export class Workshop extends DurableObject<Env> {
         Date.now(),
       )
       .toArray()) {
+      if (this.discordHold() > Date.now()) break;
       try {
         let message = JSON.parse(reply.response);
         if (message.equipmentControl) {
@@ -3533,7 +4318,8 @@ export class Workshop extends DurableObject<Env> {
             JSON.stringify(message),
             reply.id,
           );
-        }
+        } else if (message.channelCheck)
+          message = await this.checkedChannel(reply, message);
         await discordRequest(
           "PATCH",
           `/webhooks/${reply.application_id}/${reply.token}/messages/@original`,
@@ -3544,16 +4330,35 @@ export class Workshop extends DurableObject<Env> {
           reply.id,
         );
       } catch (error) {
-        this.ctx.storage.sql.exec(
-          "UPDATE replies SET next_attempt = ?, attempts = attempts + 1 WHERE id = ?",
-          Date.now() + this.retry(error, reply.attempts),
-          reply.id,
-        );
+        if (error instanceof DiscordError && PERMANENT.includes(error.status)) {
+          // Retrying a rejected payload cannot succeed; tell the user instead of leaving "thinking…".
+          this.ctx.storage.sql.exec(
+            "UPDATE replies SET token = NULL WHERE id = ?",
+            reply.id,
+          );
+          console.error(
+            JSON.stringify({ event: "reply_rejected", status: error.status }),
+          );
+          if (error.status === 400)
+            await discordRequest(
+              "PATCH",
+              `/webhooks/${reply.application_id}/${reply.token}/messages/@original`,
+              privateReply(
+                "Couldn’t complete that request. Please try again.",
+                ERROR_CONTROLS,
+              ).data,
+            ).catch(() => {});
+        } else
+          this.ctx.storage.sql.exec(
+            "UPDATE replies SET next_attempt = ?, attempts = attempts + 1 WHERE id = ?",
+            Date.now() + this.retry(error, reply.attempts),
+            reply.id,
+          );
       }
     }
     for (const post of this.ctx.storage.sql
       .exec<Post>(
-        "SELECT * FROM posts WHERE active = 1 AND publish_at <= ? AND next_attempt <= ?",
+        `SELECT * FROM posts WHERE active = 1 AND publish_at <= ? AND next_attempt <= ? AND ${LIVE_POSTS}`,
         Date.now(),
         Date.now(),
       )
@@ -3564,13 +4369,20 @@ export class Workshop extends DurableObject<Env> {
           post.published_phase !== this.postPhase(post) ||
           post.pin === 1,
       )
-      .slice(0, 30))
+      .slice(0, 30)) {
+      if (this.discordHold() > Date.now()) break;
       await this.publish(post);
+    }
+    this.ctx.storage.transactionSync(() => this.fulfilRequests());
+    await this.deliverNotices();
     await this.schedule();
   }
   private postPhase(post: Post): string {
     const config = post.kind === "session" ? this.config(post.id) : undefined;
-    if (config && sessionStatus(config) === "complete") return "complete";
+    // A cancelled session never changes again, so its post retires like a finished one.
+    if (config?.cancelled) return "complete";
+    if (config && sessionStatus(config) === "complete")
+      return workOpen(config) ? "working" : "complete";
     return config
       ? `${phase(config, Math.floor(Date.now() / 1000))}:${Math.floor(Date.now() / 1000) >= (config.cancellationCloseAt ?? config.startsAt)}`
       : "panel";
@@ -3635,7 +4447,7 @@ export class Workshop extends DurableObject<Env> {
         messageId = result?.id ?? null;
         if (!messageId) throw new Error("Missing Discord message ID");
         this.ctx.storage.sql.exec(
-          "UPDATE posts SET message_id = ?, original = NULL, published_revision = ?, published_phase = ?, attempts = 0, next_attempt = 0 WHERE id = ?",
+          "UPDATE posts SET message_id = ?, original = NULL, published_revision = ?, published_phase = ?, attempts = 0, next_attempt = 0, last_error = NULL WHERE id = ?",
           messageId,
           post.revision,
           currentPhase,
@@ -3655,9 +4467,10 @@ export class Workshop extends DurableObject<Env> {
             post.id,
           );
         } catch (error) {
+          // 400 is a full pin list (code 30003): the post itself is fine.
           if (
             error instanceof DiscordError &&
-            [403, 404].includes(error.status)
+            PERMANENT.includes(error.status)
           ) {
             this.ctx.storage.sql.exec(
               "UPDATE posts SET pin = -1 WHERE id = ?",
@@ -3673,24 +4486,81 @@ export class Workshop extends DurableObject<Env> {
         }
       }
     } catch (error) {
-      if (error instanceof DiscordError && [403, 404].includes(error.status)) {
+      const permanent =
+        error instanceof DiscordError && PERMANENT.includes(error.status);
+      // A post nobody has seen yet stops after POST_ATTEMPTS; a published one keeps retrying, slowly.
+      if (
+        permanent ||
+        (!post.message_id && post.attempts + 1 >= POST_ATTEMPTS)
+      ) {
         this.ctx.storage.sql.exec(
-          "UPDATE posts SET active = 0 WHERE id = ?",
+          "UPDATE posts SET active = 0, original = NULL, attempts = attempts + 1, last_error = ? WHERE id = ?",
+          !(error instanceof DiscordError) || !permanent
+            ? "Discord kept failing. Repost to try again."
+            : error.status === 403
+              ? "Discord denied access to the channel."
+              : error.status === 404
+                ? post.message_id
+                  ? "Announcement was deleted."
+                  : "Discord channel not found."
+                : "Discord rejected the post.",
           post.id,
         );
         console.error(
-          JSON.stringify({ event: "post_unavailable", status: error.status }),
+          JSON.stringify({
+            event: "post_unavailable",
+            status: error instanceof DiscordError ? error.status : 0,
+          }),
         );
+        if (!post.message_id && post.original && post.expires_at > Date.now()) {
+          const original = JSON.parse(post.original) as {
+            applicationId: string;
+            token: string;
+          };
+          await discordRequest(
+            "PATCH",
+            `/webhooks/${original.applicationId}/${original.token}/messages/@original`,
+            privateReply(
+              "Couldn’t post in that channel. Check the bot’s permissions there.",
+              [
+                {
+                  type: 1,
+                  components: [
+                    {
+                      type: 2,
+                      style: 5,
+                      label: "Open Channel",
+                      url: `https://discord.com/channels/${this.ctx.storage.kv.get<string>("guild-id")}/${post.channel_id}`,
+                    },
+                    ...(ERROR_CONTROLS[0]?.components ?? []),
+                  ],
+                },
+              ],
+            ).data,
+          ).catch(() => {});
+        }
       } else {
         this.ctx.storage.sql.exec(
-          "UPDATE posts SET next_attempt = ?, attempts = attempts + 1 WHERE id = ?",
-          Date.now() + this.retry(error, post.attempts),
+          "UPDATE posts SET next_attempt = ?, attempts = attempts + 1, last_error = ? WHERE id = ?",
+          Date.now() +
+            Math.max(
+              this.retry(error, post.attempts),
+              post.attempts + 1 >= POST_ATTEMPTS ? 3_600_000 : 0,
+            ),
+          error instanceof DiscordError
+            ? `Discord returned ${error.status}.`
+            : "Discord did not respond.",
           post.id,
         );
       }
     }
   }
+  private discordHold(): number {
+    return this.ctx.storage.kv.get<number>("discord-hold") ?? 0;
+  }
   private retry(error: unknown, attempts: number): number {
+    if (error instanceof DiscordError && error.global)
+      this.ctx.storage.kv.put("discord-hold", Date.now() + error.retryAfterMs);
     console.warn(
       JSON.stringify({
         event: "discord_delivery_retry",
@@ -3713,11 +4583,12 @@ export class Workshop extends DurableObject<Env> {
       .one();
     if (series.next !== null) times.push(Math.max(now + 100, series.next));
     const sync = this.ctx.storage.kv.get<{ next: number }>("member-sync");
-    if (sync) times.push(Math.max(now + 100, sync.next));
+    if (sync) times.push(Math.max(now + 100, sync.next, this.discordHold()));
     const guildSync = this.ctx.storage.kv.get<{ next: number }>("guild-sync");
-    if (guildSync) times.push(Math.max(now + 100, guildSync.next));
+    if (guildSync)
+      times.push(Math.max(now + 100, guildSync.next, this.discordHold()));
     const retry = this.ctx.storage.kv.get<number>("equipment-retry");
-    if (retry) times.push(Math.max(now + 100, retry));
+    if (retry) times.push(Math.max(now + 100, retry, this.discordHold()));
     const equipment = this.ctx.storage.sql
       .exec<{ next: number | null }>(
         "SELECT MIN(next_attempt) AS next FROM equipment_jobs",
@@ -3726,7 +4597,7 @@ export class Workshop extends DurableObject<Env> {
     if (equipment.next !== null)
       times.push(Math.max(now + 100, equipment.next));
     for (const post of this.ctx.storage.sql
-      .exec<Post>("SELECT * FROM posts WHERE active = 1")
+      .exec<Post>(`SELECT * FROM posts WHERE active = 1 AND ${LIVE_POSTS}`)
       .toArray()) {
       if (post.publish_at > now) {
         times.push(post.publish_at);
@@ -3737,7 +4608,7 @@ export class Workshop extends DurableObject<Env> {
         post.published_phase !== this.postPhase(post) ||
         post.pin === 1
       )
-        times.push(Math.max(now + 100, post.next_attempt));
+        times.push(Math.max(now + 100, post.next_attempt, this.discordHold()));
       const config = post.kind === "session" ? this.config(post.id) : undefined;
       if (config && !config.cancelled)
         for (const time of [
@@ -3745,16 +4616,23 @@ export class Workshop extends DurableObject<Env> {
           config.publicAt,
           config.bookingCloseAt ?? config.startsAt,
           config.cancellationCloseAt ?? config.startsAt,
+          workEndsAt(config),
         ])
           if (time !== null && time * 1000 > now) times.push(time * 1000);
     }
+    const notices = this.ctx.storage.sql
+      .exec<{ next: number | null }>(
+        "SELECT MIN(next_attempt) AS next FROM notices",
+      )
+      .one();
+    if (notices.next !== null) times.push(Math.max(now + 100, notices.next));
     const replies = this.ctx.storage.sql
       .exec<{ next_attempt: number | null; expires_at: number | null }>(
         "SELECT MIN(CASE WHEN token IS NOT NULL THEN next_attempt END) AS next_attempt, MIN(expires_at) AS expires_at FROM replies",
       )
       .one();
     if (replies.next_attempt !== null)
-      times.push(Math.max(now + 100, replies.next_attempt));
+      times.push(Math.max(now + 100, replies.next_attempt, this.discordHold()));
     if (replies.expires_at !== null)
       times.push(Math.max(now + 100, replies.expires_at));
     if (times.length) await this.ctx.storage.setAlarm(Math.min(...times));

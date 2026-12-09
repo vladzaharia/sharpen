@@ -19,6 +19,24 @@ async function authorize() {
     });
   return pending;
 }
+async function openLink(url) {
+  try {
+    const response = await fetch("/api/config");
+    if (!response.ok) throw new Error("Discord setup required.");
+    const { applicationId } = await response.json();
+    activity ||= await import("/activity.js");
+    await activity.connect(applicationId);
+    await activity.openExternal(url);
+  } catch {
+    const notice = document.createElement("div");
+    notice.setAttribute("role", "status");
+    notice.style.cssText =
+      "position:fixed;bottom:1rem;left:50%;transform:translateX(-50%);padding:.5rem 1rem;background:#222;color:#fff;border-radius:.5rem;z-index:9";
+    notice.textContent = "Unable to open the link.";
+    document.body.appendChild(notice);
+    setTimeout(() => notice.remove(), 4000);
+  }
+}
 export async function prepareDiscord() {
   if (isActivity && !navigationReady) {
     navigationReady = true;
@@ -52,9 +70,7 @@ export async function prepareDiscord() {
       } else if (["https:", "http:"].includes(target.protocol)) {
         event.preventDefault();
         if (target.origin === location.origin) target.host = "sharpen.vlad.gg";
-        authorize()
-          .then(() => activity.openExternal(target.href))
-          .catch(() => {});
+        openLink(target.href);
       }
     });
   }

@@ -1,5 +1,5 @@
 import { SELF } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { safeReturnPath, signCookie } from "../src/auth";
 import { admin, guildId, registerPlayer, userId, workshop } from "./helpers";
 import { outbound } from "./setup";
@@ -147,6 +147,135 @@ describe("profile and label HTTP boundaries", () => {
     expect(saved.current_hollow).toBe("radius-1_2");
     expect(saved.person.number).toBe("87");
   });
+  it("leaves the recorded physical cut to sharpeners", async () => {
+    await registerPlayer();
+    const save = async (operator: boolean) =>
+      SELF.fetch(
+        `https://sharpen.example/api/profile-action?guild=${guildId}`,
+        {
+          method: "POST",
+          headers: {
+            Cookie: await login(operator),
+            Origin: "https://sharpen.example",
+            "Content-Type": "application/json",
+            "X-CSRF-Token": csrf,
+          },
+          body: JSON.stringify({
+            action: "profile-save",
+            name: "Skater",
+            number: "87",
+            team: "Independent",
+            currentHollow: "fire-1_2",
+            currentHollowConfirmed: true,
+            requestId: crypto.randomUUID(),
+          }),
+        },
+      );
+    expect((await save(false)).status).toBe(200);
+    expect((await workshop().profile(admin, userId)).current_hollow).toBe(
+      "radius-1_2",
+    );
+    expect((await save(true)).status).toBe(200);
+    expect((await workshop().profile(admin, userId)).current_hollow).toBe(
+      "fire-1_2",
+    );
+  });
+  it("caps each server's team logo emojis and lists only that server's logos", async () => {
+    const cookie = await login();
+    const membership = outbound.getMockImplementation();
+    if (!membership) throw new Error("Missing membership fixture");
+    const items: { id: string; name: string }[] = [];
+    outbound.mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith(`/guilds/${guildId}/emojis`))
+        return Response.json([{ id: "100000000000000090", name: "local" }]);
+      const removed = /\/applications\/\d+\/emojis\/(\d+)$/.exec(url)?.[1];
+      if (removed && init?.method === "DELETE") {
+        items.splice(
+          items.findIndex((item) => item.id === removed),
+          1,
+        );
+        return new Response(null, { status: 204 });
+      }
+      if (!url.endsWith("/emojis")) return membership(input, init);
+      if (init?.method === "GET") return Response.json({ items });
+      const emoji = {
+        id: String(100000000000000100n + BigInt(items.length)),
+        name: JSON.parse(String(init?.body)).name,
+      };
+      items.push(emoji);
+      return Response.json(emoji);
+    });
+    const headers = {
+      Cookie: cookie,
+      Origin: "https://sharpen.example",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrf,
+    };
+    const upload = (image: string) =>
+      SELF.fetch(`https://sharpen.example/api/team-logo?guild=${guildId}`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          teamName: "Ice Owls",
+          image: `data:image/png;base64,${image}`,
+        }),
+      });
+    expect((await upload("YQ==")).status).toBe(200);
+    const prefix = `${items[0]?.name.split("_")[0]}_`;
+    expect(prefix).toMatch(/^t[a-f\d]{10}_$/);
+    expect(items[0]?.name.length).toBeLessThanOrEqual(32);
+    items.push(
+      { id: "100000000000000080", name: "t0000000000_rival_00000000" },
+      { id: "100000000000000081", name: "team_legacy_owls" },
+      { id: "100000000000000082", name: "team_someone_else" },
+    );
+    await workshop().profileMutation(admin, {
+      action: "team-save",
+      name: "Legacy Owls",
+      logoEmojiId: "100000000000000081",
+      logoEmojiName: "team_legacy_owls",
+      requestId: crypto.randomUUID(),
+    });
+    const teams = await (
+      await SELF.fetch(`https://sharpen.example/api/teams?guild=${guildId}`, {
+        headers: { Cookie: cookie },
+      })
+    ).json<{ emojis: { id: string }[] }>();
+    expect(teams.emojis.map((emoji) => emoji.id).sort()).toEqual(
+      [items[0]?.id, "100000000000000081", "100000000000000090"].sort(),
+    );
+    await workshop().profileMutation(admin, {
+      action: "team-save",
+      name: "Ice Owls",
+      logoEmojiId: items[0]?.id,
+      logoEmojiName: items[0]?.name,
+      requestId: crypto.randomUUID(),
+    });
+    // Snowflakes from 59 minutes ago: too recent to reclaim.
+    const now = BigInt(Date.now() - 3_540_000 - 1_420_070_400_000) << 22n;
+    for (let i = 1; i < 25; i++)
+      items.push({ id: String(now + BigInt(i)), name: `${prefix}owls_${i}` });
+    const capped = await upload("Yg==");
+    expect(capped.status).toBe(400);
+    expect(await capped.json()).toEqual({
+      error: "This server has reached its team logo limit.",
+    });
+    expect((await upload("YQ==")).status).toBe(200);
+    // Once they are an hour old, the oldest logo no team uses is reclaimed.
+    vi.setSystemTime(Date.now() + 120_000);
+    expect((await upload("Yg==")).status).toBe(200);
+    const deletes = outbound.mock.calls.filter(
+      ([, init]) => init?.method === "DELETE",
+    );
+    expect(deletes.map(([input]) => String(input).split("/").at(-1))).toEqual([
+      String(now + 1n),
+    ]);
+    expect(items.some((item) => item.id === items[0]?.id)).toBe(true);
+    expect(items.filter((item) => item.name.startsWith(prefix))).toHaveLength(
+      25,
+    );
+  });
   it("replaces uploaded team logos and reuses a completed upload on retry", async () => {
     const cookie = await login();
     const membership = outbound.getMockImplementation();
@@ -204,6 +333,18 @@ describe("profile and label HTTP boundaries", () => {
     const response = await signOut(csrf);
     expect(response.status).toBe(200);
     expect(response.headers.get("Set-Cookie")).toContain("Max-Age=0");
+    expect(outbound).not.toHaveBeenCalled();
+    for (const path of [
+      `/api/profile?guild=${guildId}`,
+      "/api/profile-servers",
+    ])
+      expect(
+        (
+          await SELF.fetch(`https://sharpen.example${path}`, {
+            headers: { Cookie: cookie },
+          })
+        ).status,
+      ).toBe(401);
     expect(outbound).not.toHaveBeenCalled();
   });
   it("requires operator access for QR workflows even when scanning one's own sticker", async () => {

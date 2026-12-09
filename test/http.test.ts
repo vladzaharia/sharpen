@@ -1,5 +1,5 @@
-import { SELF } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { evictDurableObject, SELF } from "cloudflare:test";
+import { describe, expect, it, vi } from "vitest";
 import { signCookie } from "../src/auth";
 import { COMPONENTS_V2 } from "../src/discord-layout";
 import {
@@ -55,11 +55,33 @@ async function signed(payload: object, age = 0) {
 async function sessionCookie() {
   return `sharpen_session=${await signCookie({ id: userId, name: "Operator", csrf, expires: Date.now() + 600000 }, secret)}`;
 }
-function membership(roles: string[] = [], manager = true) {
+async function activityToken() {
+  return signCookie(
+    {
+      id: userId,
+      name: "Operator",
+      csrf,
+      expires: Date.now() + 600000,
+      audience: "activity",
+    },
+    secret,
+  );
+}
+function membership(
+  roles: string[] = [],
+  manager = true,
+  member: Record<string, unknown> = {},
+) {
   outbound.mockImplementation(async (input) => {
     const url = String(input);
+    if (url.includes("/users/@me/guilds"))
+      return Response.json([{ id: guildId, name: "First team" }]);
     if (url.endsWith(`/members/${userId}`))
-      return Response.json({ roles, user: { username: "Operator" } });
+      return Response.json({
+        roles,
+        user: { username: "Operator" },
+        ...member,
+      });
     if (url.endsWith("/roles"))
       return Response.json([
         { id: guildId, name: "everyone", permissions: manager ? "32" : "0" },
@@ -68,9 +90,28 @@ function membership(roles: string[] = [], manager = true) {
       return Response.json({ owner_id: "100000000000000099" });
     if (url.endsWith("/channels"))
       return Response.json([{ id: channelId, name: "team", type: 0 }]);
+    if (url.endsWith(`/channels/${channelId}`))
+      return Response.json({ guild_id: guildId, type: 0 });
     throw new Error("Unexpected network request");
   });
 }
+const memberLookups = () =>
+  outbound.mock.calls.filter(([input]) =>
+    String(input).endsWith(`/members/${userId}`),
+  ).length;
+const dashboard = (headers: Record<string, string>) =>
+  SELF.fetch("https://sharpen.example/api/dashboard", { headers });
+const write = (headers: Record<string, string>, body: object) =>
+  SELF.fetch("https://sharpen.example/api/action", {
+    method: "POST",
+    headers: {
+      ...headers,
+      Origin: "https://sharpen.example",
+      "X-CSRF-Token": csrf,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ requestId: crypto.randomUUID(), ...body }),
+  });
 
 describe("signed Discord HTTP interactions", () => {
   it("opens /sharpen privately without creating a session, then validates and schedules the form submission", async () => {
@@ -267,13 +308,13 @@ describe("dashboard authentication", () => {
       (await namespace().getByName(second).dashboard(admin)).stats.ringUses,
     ).toBe(2);
     expect((await workshop().dashboard(admin)).stats.ringUses).toBe(0);
-    expect(
-      (
-        await SELF.fetch("https://sharpen.example/api/dashboard", {
-          headers: { Cookie: cookie, "X-Sharpen-Guild": outsider },
-        })
-      ).status,
-    ).toBe(401);
+    const denied = await SELF.fetch("https://sharpen.example/api/dashboard", {
+      headers: { Cookie: cookie, "X-Sharpen-Guild": outsider },
+    });
+    expect(denied.status).toBe(403);
+    expect(await denied.json()).toEqual({
+      error: "Discord server access required.",
+    });
   });
   it("revokes dashboard access when an operator loses their Discord role", async () => {
     const role = nextId();
@@ -330,6 +371,10 @@ describe("dashboard authentication", () => {
     expect(page.headers.get("Content-Security-Policy")).toContain(
       "frame-ancestors 'self' https://discord.com",
     );
+    for (const headers of [page.headers, response.headers])
+      expect(headers.get("Strict-Transport-Security")).toBe(
+        "max-age=31536000; includeSubDomains",
+      );
   });
   it("requires same-origin requests and the signed session's CSRF token for writes", async () => {
     membership();
@@ -390,5 +435,235 @@ describe("dashboard authentication", () => {
     });
     expect(bad.status).toBe(401);
     expect(outbound).not.toHaveBeenCalled();
+  });
+});
+
+describe("dashboard access control", () => {
+  const listing = async (cookie: string) => {
+    const response = await SELF.fetch("https://sharpen.example/api/servers", {
+      headers: { Cookie: cookie },
+    });
+    return response.status === 200
+      ? (await response.json<{ servers: { id: string }[] }>()).servers.map(
+          (server) => server.id,
+        )
+      : response;
+  };
+  it("denies timed-out and pending members until Discord lets them back in", async () => {
+    const cookie = await sessionCookie();
+    const profile = () =>
+      SELF.fetch(`https://sharpen.example/api/profile?guild=${guildId}`, {
+        headers: { Cookie: cookie },
+      });
+    membership([], true, {
+      communication_disabled_until: new Date(Date.now() + 60_000).toISOString(),
+    });
+    const timedOut = await dashboard({ Cookie: cookie });
+    expect(timedOut.status).toBe(403);
+    expect(await timedOut.json()).toEqual({
+      error: "Discord server access required.",
+    });
+    expect((await profile()).status).toBe(403);
+    membership([], true, { pending: true });
+    expect((await dashboard({ Cookie: cookie })).status).toBe(403);
+    expect((await profile()).status).toBe(403);
+    membership([], true, {
+      pending: false,
+      communication_disabled_until: new Date(Date.now() - 1000).toISOString(),
+    });
+    expect((await dashboard({ Cookie: cookie })).status).toBe(200);
+  });
+  it("applies the /sharpen organizer gate to dashboard scheduling", async () => {
+    const organizer = nextId();
+    const operatorRole = nextId();
+    await workshop().mutate(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "settings",
+      settings: { organizerRoleId: organizer, operatorRoleId: operatorRole },
+    });
+    const cookie = await sessionCookie();
+    const schedule = {
+      action: "schedule",
+      channelId,
+      daysBefore: 3,
+      sessions: [
+        {
+          date: "2030-01-08",
+          time: "18:00",
+          description: "Team game",
+          slots: 5,
+        },
+      ],
+    };
+    membership([operatorRole], false);
+    const blocked = await write({ Cookie: cookie }, schedule);
+    expect(blocked.status).toBe(400);
+    expect(await blocked.json()).toEqual({
+      error: "Only the organizer role can create sessions.",
+    });
+    membership([organizer], false);
+    expect((await write({ Cookie: cookie }, schedule)).status).toBe(200);
+    expect(
+      (
+        await write(
+          { Cookie: cookie },
+          { action: "usage", hollow: "radius-1_2", uses: 1 },
+        )
+      ).status,
+    ).toBe(403);
+    const view = await dashboard({ Cookie: cookie });
+    expect(view.status).toBe(200);
+    const form = await view.json<Record<string, Record<string, unknown>>>();
+    expect(form).toMatchObject({
+      sessions: [],
+      people: [],
+      requests: [],
+      channels: [{ id: channelId, name: "team" }],
+      settings: { announcementDaysBefore: 3, maxSlots: 20 },
+    });
+    expect(form).not.toHaveProperty("equipment");
+    expect(form.settings).not.toHaveProperty("operatorRoleId");
+    expect(await listing(cookie)).toEqual([guildId]);
+    const listed = await (
+      await SELF.fetch("https://sharpen.example/api/servers", {
+        headers: { Cookie: cookie },
+      })
+    ).json<{ servers: object[] }>();
+    expect(listed.servers).toEqual([
+      expect.objectContaining({ id: guildId, manager: false, scheduler: true }),
+    ]);
+    membership([], false);
+    expect((await dashboard({ Cookie: cookie })).status).toBe(403);
+    expect((await write({ Cookie: cookie }, schedule)).status).toBe(403);
+    const { sessions, stats } = await workshop().dashboard(admin);
+    expect(sessions).toHaveLength(1);
+    expect(stats.ringUses).toBe(0);
+  });
+  it("lets every member schedule when no organizer role is set, as /sharpen does, and nothing more", async () => {
+    const cookie = await sessionCookie();
+    membership([], false);
+    const created = await write(
+      { Cookie: cookie },
+      {
+        action: "schedule",
+        channelId,
+        daysBefore: 3,
+        sessions: [
+          {
+            date: "2030-01-08",
+            time: "18:00",
+            description: "Open skate",
+            slots: 4,
+          },
+        ],
+      },
+    );
+    expect(created.status).toBe(200);
+    expect((await dashboard({ Cookie: cookie })).status).toBe(403);
+    expect(
+      (
+        await write(
+          { Cookie: cookie },
+          { action: "usage", hollow: "radius-1_2", uses: 1 },
+        )
+      ).status,
+    ).toBe(403);
+    expect(await listing(cookie)).toEqual([]);
+    expect((await workshop().dashboard(admin)).sessions).toHaveLength(1);
+  });
+  it("revokes cookie and Activity sessions on logout, across restarts, without ending other sessions", async () => {
+    membership();
+    const cookie = await sessionCookie();
+    const other = `sharpen_session=${await signCookie({ id: userId, name: "Operator", csrf: "other-csrf", expires: Date.now() + 600000 }, secret)}`;
+    const bearer = `Bearer ${await activityToken()}`;
+    const logout = (headers: Record<string, string>) =>
+      SELF.fetch("https://sharpen.example/api/logout", {
+        method: "POST",
+        headers: {
+          ...headers,
+          Origin: "https://sharpen.example",
+          "X-CSRF-Token": csrf,
+          "Content-Type": "application/json",
+        },
+      });
+    expect((await dashboard({ Cookie: cookie })).status).toBe(200);
+    expect((await logout({ Cookie: cookie })).status).toBe(200);
+    // Revocations live in a shard chosen by the session key, not in one global object.
+    const sessionKey = async (token: string) =>
+      Array.from(
+        new Uint8Array(
+          await crypto.subtle.digest(
+            "SHA-256",
+            new TextEncoder().encode(token),
+          ),
+        ),
+        (n) => n.toString(16).padStart(2, "0"),
+      ).join("");
+    const key = await sessionKey(cookie.slice("sharpen_session=".length));
+    const shard = namespace().getByName(`session-directory:${key.slice(0, 2)}`);
+    expect(await shard.sessionRevoked(key)).toBe(true);
+    await evictDurableObject(shard);
+    const lookups = memberLookups();
+    expect((await dashboard({ Cookie: cookie })).status).toBe(401);
+    expect((await listing(cookie)) as Response).toHaveProperty("status", 401);
+    expect((await logout({ Cookie: cookie })).status).toBe(401);
+    expect(memberLookups()).toBe(lookups);
+    expect((await dashboard({ Cookie: other })).status).toBe(200);
+    expect((await dashboard({ Authorization: bearer })).status).toBe(200);
+    expect((await logout({ Authorization: bearer })).status).toBe(200);
+    expect((await dashboard({ Authorization: bearer })).status).toBe(401);
+    // A sign-out handled by another isolate reaches this one once its short cache lapses.
+    const otherKey = await sessionKey(other.slice("sharpen_session=".length));
+    await namespace()
+      .getByName(`session-directory:${otherKey.slice(0, 2)}`)
+      .revokeSession(otherKey, Date.now() + 600000);
+    vi.setSystemTime(Date.now() + 10_001);
+    expect((await dashboard({ Cookie: other })).status).toBe(401);
+  });
+  it("serves each session's server list from a short cache while every server request rechecks Discord", async () => {
+    const cookie = await sessionCookie();
+    const other = `sharpen_session=${await signCookie({ id: userId, name: "Operator", csrf: "other-csrf", expires: Date.now() + 600000 }, secret)}`;
+    membership();
+    expect(await listing(cookie)).toEqual([guildId]);
+    expect(await listing(cookie)).toEqual([guildId]);
+    expect(memberLookups()).toBe(1);
+    expect(await listing(other)).toEqual([guildId]);
+    expect(memberLookups()).toBe(2);
+    membership([], false);
+    expect((await dashboard({ Cookie: cookie })).status).toBe(403);
+    expect(memberLookups()).toBe(3);
+    expect(await listing(cookie)).toEqual([]);
+    expect(memberLookups()).toBe(4);
+    membership();
+    expect(await listing(cookie)).toEqual([]);
+    expect(memberLookups()).toBe(4);
+    vi.setSystemTime(Date.now() + 31_000);
+    expect(await listing(cookie)).toEqual([guildId]);
+    expect(memberLookups()).toBe(5);
+  });
+  it("rate-limits uncached server lookups per session", async () => {
+    const cookie = await sessionCookie();
+    membership([], false);
+    for (let i = 0; i < 10; i++) {
+      expect(await listing(cookie)).toEqual([]);
+      expect((await dashboard({ Cookie: cookie })).status).toBe(403);
+    }
+    const lookups = memberLookups();
+    const limited = (await listing(cookie)) as Response;
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("Retry-After")).toBe("60");
+    expect(memberLookups()).toBe(lookups);
+    vi.setSystemTime(Date.now() + 60_000);
+    expect(await listing(cookie)).toEqual([]);
+  });
+  it("answers 503 when the server list cannot be checked", async () => {
+    const cookie = await sessionCookie();
+    outbound.mockResolvedValue(new Response("Unavailable", { status: 502 }));
+    for (const path of ["/api/servers", "/api/profile-servers"]) {
+      const response = await SELF.fetch(`https://sharpen.example${path}`, {
+        headers: { Cookie: cookie },
+      });
+      expect(response.status).toBe(503);
+    }
   });
 });

@@ -12,7 +12,12 @@ import {
   ThumbnailBuilder,
   UserSelectMenuBuilder,
 } from "@discordjs/builders";
-import { COMPONENTS_V2, messageRows, richMessage } from "./discord-layout";
+import {
+  COMPONENTS_V2,
+  escapeMarkdown,
+  messageRows,
+  richMessage,
+} from "./discord-layout";
 import {
   componentEmoji,
   hollowRingEmoji,
@@ -641,7 +646,7 @@ export function managementMessage(
       .addOptions(
         pending.map((r) => ({
           label:
-            `Slot ${r.slot + 1} · ${r.user_name ?? hollowLabel(r.hollow_id ?? "")}`.slice(
+            `${r.player_number ? `#${r.player_number} ` : ""}${r.player_name ?? r.user_name ?? hollowLabel(r.hollow_id ?? "")} · Slot ${r.slot + 1}`.slice(
               0,
               100,
             ),
@@ -681,7 +686,7 @@ export function managementMessage(
       ],
     });
   return richMessage(
-    config.description,
+    escapeMarkdown(config.description),
     [
       `<t:${config.startsAt}:F>`,
       status === "cancelled"

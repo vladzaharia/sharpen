@@ -62,7 +62,9 @@ function Roster({ event }: { event: EventRoster }) {
   const confirmed = profile.data?.profile.reservations.some(
     (r) => r.session_id === event.id && !r.cancelled,
   );
-  const done = event.reservations.filter((r) => r.completed_at).length;
+  const done =
+    event.reservations.filter((r) => r.completed_at).length +
+    event.walkups.length;
   const scanButton = (
     <>
       <ScanLine size={18} aria-hidden /> Scan
@@ -102,7 +104,8 @@ function Roster({ event }: { event: EventRoster }) {
           <div className="actions">
             {" "}
             <Badge>
-              {done} / {event.reservations.length} complete
+              {done} / {event.reservations.length + event.walkups.length}{" "}
+              complete
             </Badge>
             {event.reservations.length > 0 && (
               <Button

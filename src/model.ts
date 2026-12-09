@@ -1,7 +1,7 @@
-import { richMessage } from "./discord-layout";
+import { escapeMarkdown, richMessage } from "./discord-layout";
 import { InputError } from "./errors";
 import { parseLocalTime } from "./local-time";
-import { sessionStatus } from "./session-state";
+import { sessionStatus, workOpen } from "./session-state";
 
 export { InputError } from "./errors";
 export { parseLocalTime } from "./local-time";
@@ -19,9 +19,6 @@ import {
   type Message,
   type MessageRows,
 } from "./protocol";
-
-export const SLOT_SECONDS = 5 * 60;
-export { DEFAULT_TIMEZONE } from "./zones";
 
 export interface SessionConfig {
   seriesId?: string;
@@ -54,34 +51,10 @@ export type Reservation = {
   confirmation_note?: string;
   outcome?: string | null;
   user_name?: string;
+  player_name?: string | null;
+  player_number?: string | null;
   hollow_change?: number;
 };
-
-export interface Delivery {
-  id: string;
-  applicationId: string;
-  token: string;
-}
-
-export interface BookingAction extends Delivery {
-  action: "reserve" | "cancel";
-  guildId: string;
-  channelId: string;
-  userId: string;
-  roles: string[];
-}
-
-export function canCreate(
-  interaction: Interaction,
-  organizerRole?: string,
-): boolean {
-  if (!interaction.member) return false;
-  if (!organizerRole) return true;
-  const permissions = interaction.member.permissions ?? "0";
-  const administrator =
-    /^\d+$/.test(permissions) && (BigInt(permissions) & 8n) !== 0n;
-  return administrator || interaction.member.roles.includes(organizerRole);
-}
 
 export function parseSession(
   interaction: Interaction,
@@ -138,6 +111,8 @@ export function parseSession(
   if (priorityRoleId !== null && !isSnowflake(priorityRoleId)) {
     throw new InputError("Choose a valid Discord role for priority booking.");
   }
+  if (priorityRoleId === interaction.guild_id)
+    throw new InputError("Choose a role other than @everyone.");
   if (publicInput !== null && typeof publicInput !== "string") {
     throw new InputError("Use YYYY-MM-DD HH:mm for public_at.");
   }
@@ -195,45 +170,129 @@ export function cancelButton(sessionId: string): MessageRows {
   ];
 }
 
+export function reservationCard(
+  config: SessionConfig,
+  reservation: Reservation,
+  messageUrl?: string,
+): Message {
+  const time =
+    config.startsAt + reservation.slot * (config.slotMinutes ?? 5) * 60;
+  const now = Math.floor(Date.now() / 1000);
+  const open =
+    !reservation.completed_at &&
+    !config.cancelled &&
+    now < (config.cancellationCloseAt ?? config.startsAt);
+  const changeable =
+    !reservation.completed_at && phase(config, now) !== "closed";
+  return richMessage(
+    `${textEmoji("reserved")} Your reservation`,
+    [
+      escapeMarkdown(config.description),
+      reservation.hollow_change
+        ? "Hollow change · Sharpened last"
+        : `<t:${time}:F> · <t:${time}:R>`,
+      textHollowEmoji(reservation.hollow_id ?? "radius-1_2"),
+    ],
+    [
+      {
+        type: 1,
+        components: [
+          ...(changeable
+            ? [
+                {
+                  type: 2 as const,
+                  style: 1 as const,
+                  label: "Change Hollow",
+                  custom_id: `sharpen:change:${config.id}`,
+                  emoji: componentEmoji("blade"),
+                },
+              ]
+            : []),
+          ...(open
+            ? [
+                {
+                  type: 2 as const,
+                  style: 2 as const,
+                  label: "Cancel Reservation",
+                  custom_id: `sharpen:cancel:${config.id}`,
+                },
+              ]
+            : []),
+          {
+            type: 2 as const,
+            style: 2 as const,
+            label: "My Profile",
+            custom_id: "profile:view",
+          },
+          ...(messageUrl
+            ? [
+                {
+                  type: 2 as const,
+                  style: 5 as const,
+                  label: "Open Post",
+                  url: messageUrl,
+                },
+              ]
+            : []),
+        ],
+      },
+    ],
+  );
+}
+
 export function renderSession(
   config: SessionConfig,
   reservations: Reservation[],
   now: number,
   stock: HollowStock[] = [],
+  canManage?: boolean,
 ): Message {
   const status = phase(config, now);
   const free = config.capacity - reservations.length;
-  const description = config.description.replace(/[\\`*_~|<>]/g, "\\$&");
+  const description = escapeMarkdown(config.description);
   const lifecycle = sessionStatus(config, now);
-  if (lifecycle !== "scheduled")
-    return richMessage(
-      `${textEmoji(lifecycle === "complete" ? "complete" : "cancel")} Skate sharpening`,
-      [
-        description,
-        `<t:${config.startsAt}:F>`,
-        "",
-        lifecycle === "complete"
-          ? "**Session complete**"
-          : "**Session cancelled**",
-      ],
-      [
-        {
-          type: 1,
-          components: [
+  const working = lifecycle === "complete" && workOpen(config, now);
+  const manage: MessageRows =
+    canManage === undefined
+      ? [
+          {
+            type: 1,
+            components: [
+              {
+                type: 2,
+                style: 2,
+                label: "View Session",
+                custom_id: `sharpen:view:${config.id}`,
+                emoji: componentEmoji("calendar"),
+              },
+            ],
+          },
+        ]
+      : canManage
+        ? [
             {
-              type: 2,
-              style: 2,
-              label: "Manage Session",
-              custom_id: `sharpen:manage:${config.id}`,
-              emoji: componentEmoji("settings"),
+              type: 1,
+              components: [
+                {
+                  type: 2,
+                  style: 2,
+                  label: "Manage Session",
+                  custom_id: `sharpen:manage:${config.id}`,
+                  emoji: componentEmoji("settings"),
+                },
+              ],
             },
-          ],
-        },
-      ],
+          ]
+        : [];
+  if (lifecycle === "cancelled")
+    return richMessage(
+      `${textEmoji("cancel")} Skate sharpening`,
+      [description, `<t:${config.startsAt}:F>`, "", "**Session cancelled**"],
+      manage,
       [],
-      lifecycle === "complete" ? 0x28a07c : 0x747f8d,
+      0x747f8d,
     );
-  const rows = Array.from({ length: config.capacity }, (_, index) => {
+  const roster = Array.from({ length: config.capacity }, (_, index) => {
     const reservation = reservations.find((entry) => entry.slot === index);
     if (reservation?.hollow_change) return null;
     const actual = reservation?.actual_hollow_id;
@@ -241,12 +300,26 @@ export function renderSession(
   }).filter((row): row is string => row !== null);
   const changes = reservations.filter((r) => r.hollow_change);
   if (changes.length)
-    rows.push(
+    roster.push(
       `**${textEmoji("hollow_change")} Hollow changes · 10 passes · sharpened last**`,
       ...changes.map(
         (r) =>
           `<@${r.user_id}> · ${textHollowEmoji(r.hollow_id ?? "radius-1_2")}${r.actual_hollow_id && r.actual_hollow_id !== r.hollow_id ? ` → ${textHollowEmoji(r.actual_hollow_id)}` : ""}${r.completed_at ? " ✓" : ""}`,
       ),
+    );
+  if (lifecycle === "complete")
+    return richMessage(
+      `${textEmoji(working ? "sharpen" : "complete")} Skate sharpening`,
+      [
+        description,
+        `<t:${config.startsAt}:F>`,
+        working ? "**In progress**" : "**Session complete**",
+        "",
+        ...roster,
+      ],
+      manage,
+      [],
+      working ? 0x5865f2 : 0x28a07c,
     );
   const available = stock.filter(bookable);
   return richMessage(
@@ -264,7 +337,7 @@ export function renderSession(
         ? [`${textEmoji("privacy")} Booking role: <@&${config.bookingRoleId}>`]
         : []),
       "",
-      ...rows,
+      ...roster,
       ...(available.length
         ? ["", ...available.map((h) => textHollowEmoji(h.id))]
         : []),
@@ -295,13 +368,7 @@ export function renderSession(
               now >= (config.cancellationCloseAt ?? config.startsAt) ||
               reservations.every((r) => Boolean(r.completed_at)),
           },
-          {
-            type: 2,
-            style: 2,
-            label: "Manage Session",
-            emoji: componentEmoji("settings"),
-            custom_id: `sharpen:manage:${config.id}`,
-          },
+          ...(manage[0]?.components ?? []),
         ],
       },
     ],

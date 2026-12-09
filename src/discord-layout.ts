@@ -10,6 +10,25 @@ import { componentEmoji, type EmojiName, textEmoji } from "./emojis";
 import { type Message, type MessageRows, noMentions } from "./protocol";
 
 export const COMPONENTS_V2 = 1 << 15;
+export const escapeMarkdown = (value: string) =>
+  value.replace(/[\\`*_~|<>[\]()#]/g, "\\$&");
+let web = { origin: "https://sharpen.vlad.gg", guildId: "" };
+// Rendering is synchronous, so the request's origin and server apply to every message built inside run.
+export function withWebOrigin<T>(
+  origin: string | undefined,
+  guildId: string | undefined,
+  run: () => T,
+): T {
+  const previous = web;
+  web = { origin: origin ?? previous.origin, guildId: guildId ?? "" };
+  try {
+    return run();
+  } finally {
+    web = previous;
+  }
+}
+export const webUrl = (path: string, guildId = web.guildId) =>
+  `${web.origin}${path}${guildId ? `?guild=${guildId}` : ""}`;
 export type MessageImage = { url: string; description: string };
 function titleEmoji(title: string): EmojiName {
   if (/pool/i.test(title)) return "pool";
@@ -32,6 +51,7 @@ export function richMessage(
   rows: MessageRows = [],
   images: MessageImage[] = [],
   color = 0x28a07c,
+  dm = false,
 ): Message {
   if (!/^<(?:a)?:/.test(title))
     title = `${textEmoji(titleEmoji(title))} ${title}`;
@@ -73,7 +93,8 @@ export function richMessage(
         ),
       );
   }
-  for (const row of messageRows(rows)) container.addActionRowComponents(row);
+  for (const row of messageRows(rows, dm))
+    container.addActionRowComponents(row);
   return {
     flags: COMPONENTS_V2,
     components: [container.toJSON()],
@@ -141,7 +162,7 @@ const navigation =
 const destructive =
   /^(?:Cancel Session|Cancel Reservation|Confirm Cancellation|Confirm New Ring)$/;
 
-export function messageRows(rows: MessageRows): MessageRows {
+export function messageRows(rows: MessageRows, dm = false): MessageRows {
   const selectors: MessageRows = [];
   const internal: MessageRows = [];
   const links: Button[] = [];
@@ -160,7 +181,7 @@ export function messageRows(rows: MessageRows): MessageRows {
           type: 2,
           style: 5,
           label: "Open Dashboard",
-          url: "https://sharpen.vlad.gg/dashboard",
+          url: webUrl("/dashboard"),
         };
       else if ("custom_id" in button && id === "profile:activity")
         button = {
@@ -204,6 +225,7 @@ export function messageRows(rows: MessageRows): MessageRows {
     ...internal.toSorted((a, b) => Number(primary(b)) - Number(primary(a))),
   ];
   if (
+    !dm &&
     !links.some(
       (button) =>
         "custom_id" in button && button.custom_id === "profile:activity",

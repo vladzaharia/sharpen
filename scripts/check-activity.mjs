@@ -3,10 +3,35 @@ import { createHash } from "node:crypto";
 import { avatarHash, fixtureMedia, serverIcon } from "./browser-media.mjs";
 
 export async function checkActivity(browser, origin, fixture, output) {
+  for (const [name, width, height] of [
+    ["phone", 390, 844],
+    ["tablet", 768, 1024],
+    ["desktop", 1440, 1000],
+  ])
+    await checkActivityAt(
+      browser,
+      origin,
+      fixture,
+      output,
+      name,
+      width,
+      height,
+    );
+}
+
+async function checkActivityAt(
+  browser,
+  origin,
+  fixture,
+  output,
+  name,
+  width,
+  height,
+) {
   const appId = "100000000000000001";
   const embedded = `https://${appId}.discordsays.com`;
   const context = await browser.newContext({
-    viewport: { width: 900, height: 800 },
+    viewport: { width, height },
   });
   const page = await context.newPage();
   const errors = [];
@@ -137,6 +162,8 @@ export async function checkActivity(browser, origin, fixture, output) {
           json: {
             ...game,
             status: "scheduled",
+            workOpen: true,
+            walkups: [],
             reservations: game.reservations.map((r) => ({
               ...r,
               number: r.user_id === booking.user_id ? "19" : "",
@@ -177,7 +204,10 @@ window.addEventListener('message', (event) => {
   if (payload.cmd === 'AUTHENTICATE') data = {access_token:'activity-access',scopes:['identify'],
     expires:'2030-01-01T12:00:00Z', user:{id:'100000000000000010',username:'Operator',discriminator:'0',public_flags:0},
     application:{id:'${appId}',description:'',name:'Sharpen'}};
-  if (payload.cmd === 'OPEN_EXTERNAL_LINK') {window.externalUrl = payload.args.url; data={opened:true};}
+  if (payload.cmd === 'OPEN_EXTERNAL_LINK') {
+    if (window.failExternal) return event.source.postMessage([1,{cmd:payload.cmd,evt:'ERROR',nonce:payload.nonce,data:{code:1000,message:'Blocked'}}],event.origin);
+    window.externalUrl = payload.args.url; data={opened:true};
+  }
   event.source.postMessage([1,{cmd:payload.cmd,evt:null,nonce:payload.nonce,data}],event.origin);
 });
 </script></body></html>`,
@@ -187,10 +217,18 @@ window.addEventListener('message', (event) => {
   try {
     await page.goto("https://discord.com/sharpen-test");
     const frame = page.frameLocator('iframe[title="Sharpen"]');
+    const go = async (label) => {
+      if (width <= 850)
+        await frame.getByRole("button", { name: "Menu", exact: true }).click();
+      await frame
+        .getByRole("link", { name: label, exact: true })
+        .and(frame.locator(label === "Scan" ? ".nav-scan" : "a"))
+        .click();
+    };
     await frame
       .getByRole("heading", { name: "My Profile", exact: true })
       .waitFor();
-    await frame.getByRole("link", { name: "Overview", exact: true }).click();
+    await go("Overview");
     await frame
       .getByRole("heading", { name: "Overview", exact: true })
       .waitFor();
@@ -200,8 +238,12 @@ window.addEventListener('message', (event) => {
         .count(),
       0,
     );
-    await frame.getByRole("link", { name: "Sessions", exact: true }).click();
-    await frame.locator(".session summary").first().click();
+    await go("Sessions");
+    await frame
+      .locator(".session")
+      .filter({ has: frame.getByText(game.description, { exact: true }) })
+      .locator("summary")
+      .click();
     await frame
       .getByRole("button", { name: "Confirm sharpening", exact: true })
       .first()
@@ -230,7 +272,7 @@ window.addEventListener('message', (event) => {
       .waitFor();
     assert.equal(writes.at(-1).actualHollow, "radius-5_8");
     assert.equal(writes.at(-1).pairs, 1);
-    await page.screenshot({ path: `${output}/activity-dashboard.png` });
+    await page.screenshot({ path: `${output}/activity-dashboard-${name}.png` });
     const storage = await frame
       .locator("body")
       .evaluate(() =>
@@ -251,7 +293,9 @@ window.addEventListener('message', (event) => {
     await eventSheet
       .getByRole("button", { name: "Complete reservation", exact: true })
       .waitFor();
-    await page.screenshot({ path: `${output}/activity-event-reservation.png` });
+    await page.screenshot({
+      path: `${output}/activity-event-reservation-${name}.png`,
+    });
     await eventSheet
       .getByRole("button", { name: "Close", exact: true })
       .click();
@@ -271,13 +315,33 @@ window.addEventListener('message', (event) => {
         `https://sharpen.vlad.gg/scan?guild=100000000000000009&event=${eventId}`,
       game.id,
     );
-    await frame.getByRole("link", { name: "Emojis", exact: true }).click();
+    await page.evaluate(() => {
+      window.failExternal = true;
+    });
+    await frame
+      .locator("#main")
+      .getByRole("link", { name: "Scan", exact: true })
+      .click();
+    await frame
+      .getByRole("status")
+      .filter({ hasText: "Unable to open the link." })
+      .waitFor();
+    await page.evaluate(() => {
+      window.failExternal = false;
+    });
+    await go("Scan");
+    await page.waitForFunction(
+      () =>
+        window.externalUrl ===
+        "https://sharpen.vlad.gg/scan?guild=100000000000000009",
+    );
+    await go("Emojis");
     await frame.locator("#emoji-grid li").first().waitFor();
     await frame.getByRole("link", { name: "Dashboard", exact: true }).click();
     await frame
       .getByRole("heading", { name: "Overview", exact: true })
       .waitFor();
-    await frame.getByRole("link", { name: "My Profile", exact: true }).click();
+    await go("My Profile");
     await frame
       .getByRole("heading", { name: "My Profile", exact: true })
       .waitFor();
@@ -305,7 +369,9 @@ window.addEventListener('message', (event) => {
       .getByRole("status")
       .filter({ hasText: "10 passes per blade" })
       .waitFor();
-    await page.screenshot({ path: `${output}/activity-hollow-warning.png` });
+    await page.screenshot({
+      path: `${output}/activity-hollow-warning-${name}.png`,
+    });
     const before = writes.length;
     await preference
       .getByRole("button", { name: "Close", exact: true })
@@ -339,9 +405,9 @@ window.addEventListener('message', (event) => {
       await frame.locator(".profile-hollows img").getAttribute("src"),
       "/ring-icons/radius-5_8.webp",
     );
-    await page.screenshot({ path: `${output}/activity-profile.png` });
+    await page.screenshot({ path: `${output}/activity-profile-${name}.png` });
     operator = false;
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize({ width, height });
     await page.locator('iframe[title="Sharpen"]').evaluate((element) => {
       element.src += "&reopen=1";
     });
@@ -352,7 +418,9 @@ window.addEventListener('message', (event) => {
     await frame
       .getByRole("button", { name: "Change hollow", exact: true })
       .waitFor();
-    await page.screenshot({ path: `${output}/activity-member-profile.png` });
+    await page.screenshot({
+      path: `${output}/activity-member-profile-${name}.png`,
+    });
     assert.equal(
       await frame.getByRole("button", { name: "Menu", exact: true }).count(),
       0,
@@ -371,7 +439,7 @@ window.addEventListener('message', (event) => {
     );
     assert.deepEqual(errors, []);
     console.log(
-      "Activity: real SDK handshake, PKCE, operator confirmation, own-profile editing, warnings, and member access passed",
+      `Activity ${name}: real SDK handshake, PKCE, operator confirmation, own-profile editing, warnings, and member access passed`,
     );
   } finally {
     await page.unrouteAll({ behavior: "wait" });
