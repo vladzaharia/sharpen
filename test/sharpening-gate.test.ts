@@ -727,6 +727,68 @@ describe("switching", () => {
   });
 });
 
+// Every team write: the actions teamMutation dispatches, and the discipline, rule and player tables.
+const raw = import.meta.glob<string>(
+  [
+    "../src/workshop.ts",
+    "../src/team/discipline.ts",
+    "../src/team/players.ts",
+    "../src/team/rules/actions.ts",
+  ],
+  { query: "?raw", import: "default", eager: true },
+);
+function teamWrites(): string[] {
+  const workshopText = raw["../src/workshop.ts"] ?? "";
+  const start = workshopText.indexOf("private async teamMutation(");
+  const body = workshopText.slice(
+    start,
+    workshopText.indexOf("\n  }\n", start),
+  );
+  const listed = (path: string, name: RegExp) =>
+    [...(name.exec(raw[path] ?? "")?.[1] ?? "").matchAll(/"([a-z-]+)"/g)].map(
+      (match) => match[1] as string,
+    );
+  return [
+    ...new Set([
+      ...[...body.matchAll(/\baction === "([a-z-]+)"/g)].map(
+        (m) => m[1] as string,
+      ),
+      ...listed("../src/team/discipline.ts", /const ACTIONS = \[([^\]]*)\]/),
+      ...listed(
+        "../src/team/players.ts",
+        /const PLAYER_ACTIONS = \[([^\]]*)\]/,
+      ),
+      ...listed("../src/team/rules/actions.ts", /= \[([^\]]*)\]/),
+    ]),
+  ];
+}
+
+describe("Team management off", () => {
+  it("refuses every team write, a suspension included, for an administrator", async () => {
+    const writes = teamWrites();
+    expect(writes).toContain("susp-add");
+    expect(writes).toContain("game-add");
+    expect(writes.length).toBeGreaterThan(20);
+    expect(await setModule("team", false)).toBe("");
+    for (const action of writes)
+      expect(
+        await workshop().submitTeam(admin, {
+          requestId: crypto.randomUUID(),
+          action,
+          teamId: "t1",
+          personId: "p1",
+        }),
+      ).toMatchObject({ error: expect.stringContaining(TEAMS_OFF) });
+    for (const action of ["positions-save", "team-save", "team-rank-set"])
+      expect(
+        await workshop().submitProfile(admin, {
+          requestId: crypto.randomUUID(),
+          action,
+        }),
+      ).toMatchObject({ error: expect.stringContaining(TEAMS_OFF) });
+  });
+});
+
 // A DM offer's Reserve is a booking: refused while Sharpening is off.
 describe("direct messages", () => {
   it("refuses an offer's Reserve while Sharpening is off", async () => {

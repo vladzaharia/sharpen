@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { TEAM_MANAGEMENT } from "../src/copy";
 import { operatorGroups } from "../web/navigation";
 
 const names = (groups: ReturnType<typeof operatorGroups>) =>
@@ -53,7 +54,7 @@ describe("operator menu groups", () => {
     });
     expect(names(groups)).toEqual([
       [null, ["Overview"]],
-      ["Team management", ["Games", "Players", "People", "Teams", "League"]],
+      [TEAM_MANAGEMENT, ["Games", "Players", "People", "Teams", "League"]],
       [null, ["Settings"]],
     ]);
     expect(
