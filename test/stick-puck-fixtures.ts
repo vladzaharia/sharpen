@@ -18,6 +18,9 @@ export function bondPage(slots: unknown[], chunks = 2): string {
   for (let i = 0; i < payload.length; i += size)
     pieces.push(payload.slice(i, i + size));
   return `<html><body>${pieces
-    .map((piece) => `<script>self.__next_f.push([1,${JSON.stringify(piece)}])</script>`)
+    .map(
+      (piece) =>
+        `<script>self.__next_f.push([1,${JSON.stringify(piece)}])</script>`,
+    )
     .join("")}</body></html>`;
 }

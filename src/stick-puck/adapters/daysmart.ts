@@ -1,5 +1,5 @@
-import { logRejected, zonedEpoch } from "../time";
 import { excludedTitle } from "../exclude";
+import { logRejected, zonedEpoch } from "../time";
 import type { Adapter, Rink, Session, SourceRequest } from "../types";
 
 type Source = Extract<Rink["source"], { adapter: "daysmart" }>;
@@ -98,9 +98,7 @@ export const daysmart: Adapter = {
           ? zonedEpoch(startDate, startTime, pack.timeZone)
           : null;
       const endsAt =
-        endDate && endTime
-          ? zonedEpoch(endDate, endTime, pack.timeZone)
-          : null;
+        endDate && endTime ? zonedEpoch(endDate, endTime, pack.timeZone) : null;
       if (startsAt === null || endsAt === null) {
         logRejected(rink.id, event.id);
         continue;
@@ -117,9 +115,12 @@ export const daysmart: Adapter = {
   },
 
   next(request, body) {
-    const page = (JSON.parse(body) as { meta?: { page?: Record<string, number> } })
-      .meta?.page;
-    const current = Number(new URL(request.url).searchParams.get("page[number]") ?? 1);
+    const page = (
+      JSON.parse(body) as { meta?: { page?: Record<string, number> } }
+    ).meta?.page;
+    const current = Number(
+      new URL(request.url).searchParams.get("page[number]") ?? 1,
+    );
     const last = page?.["last-page"];
     if (typeof last !== "number" || current >= last) return null;
     return { ...request, url: withPage(request.url, current + 1) };

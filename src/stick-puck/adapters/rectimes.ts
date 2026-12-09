@@ -66,9 +66,7 @@ export const rectimes: Adapter = {
           ? zonedEpoch(startDate, startTime, pack.timeZone)
           : null;
       const endsAt =
-        endDate && endTime
-          ? zonedEpoch(endDate, endTime, pack.timeZone)
-          : null;
+        endDate && endTime ? zonedEpoch(endDate, endTime, pack.timeZone) : null;
       if (startsAt === null || endsAt === null) {
         logRejected(rink.id, ref);
         continue;

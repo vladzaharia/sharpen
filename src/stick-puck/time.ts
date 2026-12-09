@@ -7,10 +7,9 @@ export function zonedEpoch(
   timeZone: string,
 ): number | null {
   try {
-    const zoned = Temporal.PlainDateTime.from(`${date}T${time}`).toZonedDateTime(
-      timeZone,
-      { disambiguation: "reject" },
-    );
+    const zoned = Temporal.PlainDateTime.from(
+      `${date}T${time}`,
+    ).toZonedDateTime(timeZone, { disambiguation: "reject" });
     return Math.floor(zoned.epochMilliseconds / 1000);
   } catch {
     return null;
