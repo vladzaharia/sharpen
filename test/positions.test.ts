@@ -1,6 +1,6 @@
-import { TEAMS_OFF } from "../src/copy";
 import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { TEAMS_OFF } from "../src/copy";
 import { InputError } from "../src/errors";
 import type { ModalComponent } from "../src/protocol";
 import { teamModule } from "../src/team/module";
@@ -92,10 +92,12 @@ const submit = (
     message: { flags: 64 } as never,
     data: {
       custom_id,
-      components: Object.entries(values).map(([id, value]): ModalComponent => ({
-        type: 18,
-        component: { type: 3, custom_id: id, values: [value] },
-      })),
+      components: Object.entries(values).map(
+        ([id, value]): ModalComponent => ({
+          type: 18,
+          component: { type: 3, custom_id: id, values: [value] },
+        }),
+      ),
     },
   });
 const all = (c: string, w: string, d: string, g: string) => ({
