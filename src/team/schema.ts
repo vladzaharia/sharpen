@@ -69,6 +69,22 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   {
+    name: "team-0004-positions",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS position_ranks (
+          person_id TEXT NOT NULL REFERENCES people(id),
+          position TEXT NOT NULL CHECK (position IN ('C','W','D','G')),
+          rank INTEGER CHECK (rank BETWEEN 1 AND 4),
+          source TEXT NOT NULL CHECK (source IN ('import','self','ca')),
+          updated_by TEXT NOT NULL, updated_at INTEGER NOT NULL,
+          PRIMARY KEY (person_id, position)
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS position_ranks_rank ON position_ranks(person_id, rank) WHERE rank IS NOT NULL;
+      `);
+    },
+  },
+  {
     name: "team-0005-games",
     run(sql) {
       sql.exec(`
