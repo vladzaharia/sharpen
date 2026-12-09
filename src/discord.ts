@@ -1,4 +1,5 @@
 import { COMPONENTS_V2 } from "./discord-layout";
+import { CANONICAL_ORIGIN } from "./origin";
 import type { Message } from "./protocol";
 
 export class DiscordError extends Error {
@@ -48,7 +49,7 @@ export async function discordRequest<T>(
       method,
       headers: {
         "Content-Type": "application/json",
-        "User-Agent": "DiscordBot (https://sharpen.vlad.gg, 1.0)",
+        "User-Agent": `DiscordBot (${CANONICAL_ORIGIN}, 1.0)`,
         ...(botToken ? { Authorization: `Bot ${botToken}` } : {}),
       },
       ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),

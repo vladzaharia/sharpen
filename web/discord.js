@@ -69,7 +69,8 @@ export async function prepareDiscord() {
         anchor.href = target.href;
       } else if (["https:", "http:"].includes(target.protocol)) {
         event.preventDefault();
-        if (target.origin === location.origin) target.host = "sharpen.vlad.gg";
+        if (target.origin === location.origin)
+          target.host = "__CANONICAL_HOST__";
         openLink(target.href);
       }
     });

@@ -2,7 +2,7 @@
 
 Discord bookings for a Sparx 3, with a mobile scanner, operator dashboard, and Discord Activity on Cloudflare Workers.
 
-Dashboard: [sharpen.vlad.gg](https://sharpen.vlad.gg). [Emoji gallery](https://sharpen.vlad.gg/emojis), [Terms](https://sharpen.vlad.gg/terms), and [Privacy](https://sharpen.vlad.gg/privacy) are public.
+Dashboard: [sharpen.here](https://sharpen.here). [Emoji gallery](https://sharpen.here/emojis), [Terms](https://sharpen.here/terms), and [Privacy](https://sharpen.here/privacy) are public.
 
 The emoji gallery includes service icons, ring photos, hollow sizes, jersey numbers, and team logos as they are added. Search or filter the collection, download PNGs (GIFs for animated emojis), or copy a registered emoji for Discord. New application emojis appear automatically; local assets are discovered during builds.
 
@@ -32,7 +32,7 @@ Bookings confirm the hollow currently on the skates when it is unknown. Members 
 
 The operator portal manages QR labels separately from profiles. Generate and print unassigned batches, then scan a sticker to link it to a player. A profile can have separate left- and right-skate labels. Codes can be reassigned or permanently revoked without changing sharpening history.
 
-Open **Scan** and choose an upcoming event or **Ad-hoc** before starting the camera. The choice applies to every scan, image, typed code, and keyboard lookup in that run. **Options → Change** starts a different run. The phone’s built-in camera opens the same sheet from a skate label and can resume the current operator’s run for that server. Labels use `https://sharpen.vlad.gg/s/<code>` with twelve random Crockford Base32 characters.
+Open **Scan** and choose an upcoming event or **Walk-in** before starting the camera. The choice applies to every scan, image, typed code, and keyboard lookup in that run. **Options → Change** starts a different run. The phone’s built-in camera opens the same sheet from a skate label and can resume the current operator’s run for that server. Labels use `https://sharpen.here/s/<code>` with twelve random Crockford Base32 characters.
 
 The sheet identifies the player by jersey number and shows the ring, hollow type, and passes per blade. An event uses its matching reservation. A walk-in or ad-hoc job uses the player’s preferred hollow. Operators can confirm both current and preferred hollows inline. A hollow change requires at least ten passes per blade. Recording work counts two skates and updates ring usage. An unreserved event sharpening adds work to the roster without taking a reservation slot. Dismissing or completing the sheet rearms the camera. A repeat scan identifies work already recorded for that event.
 

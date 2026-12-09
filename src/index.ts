@@ -27,6 +27,7 @@ import type { Env } from "./env";
 import { connectEquipment } from "./equipment-controls";
 import { HOLLOW_CATALOG, hollowImage } from "./hollows";
 import { InputError } from "./model";
+import { CANONICAL_ORIGIN } from "./origin";
 import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
 import { dashboardPage } from "./web-routes";
@@ -115,7 +116,12 @@ async function route(
     request.method === "GET"
   )
     return new Response(
-      url.pathname === "/activity.js" ? activity : discordScript,
+      url.pathname === "/activity.js"
+        ? activity
+        : discordScript.replace(
+            "__CANONICAL_HOST__",
+            new URL(CANONICAL_ORIGIN).host,
+          ),
       { headers: { "Content-Type": "text/javascript; charset=utf-8" } },
     );
   if (url.pathname.startsWith("/hollow-images/") && request.method === "GET") {

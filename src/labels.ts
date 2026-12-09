@@ -2,6 +2,7 @@ import { encode, QrCodeDataType } from "uqr";
 import { InputError } from "./errors.ts";
 import font from "./jersey-font.json" with { type: "json" };
 import icon from "./label-icon.json" with { type: "json" };
+import { CANONICAL_ORIGIN } from "./origin.ts";
 import type { Profile } from "./profiles";
 
 export type LabelVariant = "compact" | "player" | "team";
@@ -12,8 +13,21 @@ export const labelSize = (variant: LabelVariant, height: LabelHeight = 1.25) =>
       (variant === "player" ? 25.4 : variant === "team" ? 38.1 : 0),
     height * 25.4,
   ] as const;
-export const labelUrl = (code: string, origin = "https://sharpen.vlad.gg") =>
+export const labelUrl = (code: string, origin = CANONICAL_ORIGIN) =>
   `${origin}/s/${code}`;
+// The code in a scanned label URL, or undefined for any other origin or path.
+export function labelCode(text: string, origins: string[]) {
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    return undefined;
+  }
+  if (!origins.includes(url.origin)) return undefined;
+  return /^\/s\/([0-9A-HJKMNP-TV-Z]{12})$/i
+    .exec(url.pathname)?.[1]
+    ?.toUpperCase();
+}
 const xml = (value: string) =>
   value.replace(
     /[&<>"']/g,
@@ -31,17 +45,17 @@ export type LabelTheme = "dark" | "light";
 
 export function qrSvg(
   code: string,
-  origin = "https://sharpen.vlad.gg",
+  origin = CANONICAL_ORIGIN,
   theme: LabelTheme = "dark",
 ) {
   const paper = theme === "light" ? "#ffffff" : "#0b1118";
   const dots = theme === "light" ? "#000000" : "#28a07c";
   // Uppercase is valid URL syntax and lets QR use its denser alphanumeric mode.
   // Never change case on a development origin's path or an opaque code.
-  const target = labelUrl(code, origin).replace(
-    /^https:\/\/sharpen\.vlad\.gg\/s\//,
-    "HTTPS://SHARPEN.VLAD.GG/S/",
-  );
+  const target =
+    origin === CANONICAL_ORIGIN
+      ? `${origin.toUpperCase()}/S/${code}`
+      : labelUrl(code, origin);
   const qr = encode(target, { ecc: "H", border: 4, boostEcc: false });
   const modules: string[] = [];
   for (let y = 0; y < qr.size; y++)
@@ -69,7 +83,7 @@ export function labelSvg(
   code: string,
   variant: LabelVariant,
   logoData?: string,
-  origin = "https://sharpen.vlad.gg",
+  origin = CANONICAL_ORIGIN,
   labelHeight: LabelHeight = 1.25,
   label = "Skates",
   theme: LabelTheme = "dark",

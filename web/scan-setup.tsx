@@ -13,6 +13,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { useState } from "react";
+import { CANONICAL_ORIGIN } from "../src/origin";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import {
   ApiError,
@@ -97,7 +98,7 @@ export function Scanner() {
           {embedded ? (
             <ExternalLink
               className="button button--primary"
-              href={`https://sharpen.vlad.gg/scan?guild=${guild}${search.event ? `&event=${encodeURIComponent(search.event)}` : ""}`}
+              href={`${CANONICAL_ORIGIN}/scan?guild=${guild}${search.event ? `&event=${encodeURIComponent(search.event)}` : ""}`}
             >
               Open scanner in browser
             </ExternalLink>

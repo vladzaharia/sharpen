@@ -35,6 +35,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { CANONICAL_ORIGIN } from "../src/origin";
 import {
   ApiError,
   activityStage,
@@ -569,7 +570,7 @@ function NavigationLink({
     return (
       <ExternalLink
         className={`nav-link ${className}`}
-        href={`https://sharpen.vlad.gg/scan?guild=${guild}`}
+        href={`${CANONICAL_ORIGIN}/scan?guild=${guild}`}
         onOpen={onClick}
       >
         <ScanLine size={18} aria-hidden />
@@ -755,10 +756,8 @@ function DashboardShell({
       <a href={`/emojis?${galleryParams}`}>Emojis</a>
       {embedded ? (
         <>
-          <ExternalLink href="https://sharpen.vlad.gg/terms">
-            Terms
-          </ExternalLink>
-          <ExternalLink href="https://sharpen.vlad.gg/privacy">
+          <ExternalLink href={`${CANONICAL_ORIGIN}/terms`}>Terms</ExternalLink>
+          <ExternalLink href={`${CANONICAL_ORIGIN}/privacy`}>
             Privacy
           </ExternalLink>
         </>
