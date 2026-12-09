@@ -66,7 +66,7 @@ export async function postNonce(id: string, generation: number) {
 
 /** Queues a DM in the outbox. The id always names the recipient for a team notice; a repeated id is ignored, or with `replace` rewrites the message while it is undelivered (the debounce). */
 export function enqueueNotice(
-  storage: DurableObjectStorage,
+  storage: { sql: Pick<SqlStorage, "exec"> },
   notice: {
     id: string;
     userId: string;

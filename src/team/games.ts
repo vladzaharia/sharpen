@@ -1,6 +1,8 @@
 import type { Access } from "../core/access";
 import { postDelivery } from "../core/post-state";
 import { InputError } from "../errors";
+import { requestReconfirm } from "./availability";
+import { queueCancelled, queueMoved } from "./nudges";
 import { withdrawGameOffers } from "./offer-store";
 import { cardOpensAt } from "./posts";
 import type { Rank } from "./ranks";
@@ -140,6 +142,84 @@ function minutesOf(value: unknown): number {
 function stopUnposted(sql: Sql, gameId: string) {
   sql.exec(
     "UPDATE posts SET active = 0, revision = revision + 1 WHERE module = 'team' AND message_id IS NULL AND (id LIKE ? OR id LIKE ?)",
+    `game:${gameId}:%`,
+    `ca:${gameId}:%`,
+  );
+}
+
+const CALLED_OFF = ["cancelled", "postponed"];
+/** How long a card keeps its Moved line. */
+export const MOVED_LINE_SECONDS = 48 * 3600;
+
+/** The DMs of a change go to players only once the game's season has started (design 7.5). */
+const seasonStarted = (sql: Sql, game: GameRow) =>
+  game.season_ref === null ||
+  sql
+    .exec(
+      "SELECT 1 FROM league_seasons WHERE provider = ? AND league_ref = ? AND season_ref = ? AND started_at IS NOT NULL",
+      game.provider,
+      game.league_ref,
+      game.season_ref,
+    )
+    .toArray().length > 0;
+
+/**
+ * The one place every game change goes through (design 7.6): a person's edit, a
+ * league apply, a cancel and a restore. `before` is the row as it was; the game
+ * is read again. It runs in the caller's transaction and writes only what the
+ * change implies, so a repeat of the same change adds nothing.
+ * - Called off: unposted posts and every pending DM of the game stop, open sub
+ *   asks end, and In and Maybe players get the Cancelled DM.
+ * - Restored: the posts the cancel stopped come back through the planner, and the
+ *   cancelled DMs not yet sent are withdrawn. Answers stand and nobody is asked again.
+ * - Moved: unposted cards are planned again for the new time by the planner, a
+ *   posted one keeps its message and shows the Moved line; In and Maybe players get
+ *   the Moved DM. A different date asks every answer again, the same day keeps them.
+ * Posts of the game re-render in every case.
+ */
+export function onChanged(
+  sql: Sql,
+  gameId: string,
+  before: GameRow,
+  now: number,
+) {
+  const game = one(sql, gameId);
+  if (!game) return;
+  const told = game.starts_at > now && seasonStarted(sql, game);
+  const live = game.status === "scheduled";
+  if (before.status === "scheduled" && CALLED_OFF.includes(game.status)) {
+    stopUnposted(sql, gameId);
+    sql.exec(
+      "DELETE FROM notices WHERE id LIKE ? OR id LIKE ? OR id LIKE ?",
+      `game:${gameId}:%`,
+      `lineup:${gameId}:%`,
+      `ca:${gameId}:%`,
+    );
+    withdrawGameOffers(sql, gameId, now);
+    if (told) queueCancelled(sql, gameId);
+  } else if (CALLED_OFF.includes(before.status) && live) {
+    sql.exec(
+      "DELETE FROM notices WHERE id LIKE ?",
+      `game:${gameId}:cancelled:%`,
+    );
+  } else if (live && game.starts_at !== before.starts_at) {
+    sql.exec(
+      "UPDATE posts SET expires_at = ? WHERE module = 'team' AND id = ?",
+      game.starts_at * 1000,
+      `game:${gameId}:card`,
+    );
+    // An unposted card is planned again for the new time, quiet hours included.
+    sql.exec(
+      "DELETE FROM posts WHERE module = 'team' AND id = ? AND message_id IS NULL AND last_error IS NULL AND attempts = 0",
+      `game:${gameId}:card`,
+    );
+    withdrawGameOffers(sql, gameId, now);
+    const again = game.local_date !== before.local_date;
+    if (told) queueMoved(sql, gameId, again);
+    if (again) requestReconfirm(sql, gameId);
+  }
+  sql.exec(
+    "UPDATE posts SET revision = revision + 1 WHERE module = 'team' AND (id LIKE ? OR id LIKE ?)",
     `game:${gameId}:%`,
     `ca:${gameId}:%`,
   );
@@ -334,7 +414,6 @@ export function editGame(
     ...columns.map((column) => set[column]),
     id,
   );
-  if (touched.has("time")) withdrawGameOffers(sql, id, now);
   const before = game as unknown as Record<string, unknown>;
   for (const [field, column] of [
     ["time", "starts_at"],
@@ -357,6 +436,7 @@ export function editGame(
       (endsAt - startsAt) / 60,
       who.actorId,
     );
+  onChanged(sql, id, game, now);
   return find(sql, id);
 }
 
@@ -383,8 +463,7 @@ export function cancelGame(
     id,
   );
   change(sql, id, now, "status", game.status, "cancelled", who.actorId);
-  stopUnposted(sql, id);
-  withdrawGameOffers(sql, id, now);
+  onChanged(sql, id, game, now);
   return find(sql, id);
 }
 
@@ -423,7 +502,7 @@ export function retryGamePost(
   );
 }
 
-/** A cancelled manual game comes back as scheduled; the planner plans its posts again. */
+/** A cancelled manual game, or a league game a person cancelled, comes back as scheduled; the planner plans its posts again. */
 export function restoreGame(
   sql: Sql,
   who: Who,
@@ -432,14 +511,20 @@ export function restoreGame(
 ): GameRow {
   const game = find(sql, id);
   allow(who, game.team_id);
-  if (game.status !== "cancelled" || game.source !== "manual")
-    throw new InputError("Only a cancelled manual game can be restored.");
+  const edited = JSON.parse(game.edited) as string[];
+  if (game.status !== "cancelled")
+    throw new InputError("Only a cancelled game can be restored.");
+  if (game.source === "league" && !edited.includes("status"))
+    throw new InputError("The league cancelled this game.");
+  // The league's status applies again from here on.
   sql.exec(
-    "UPDATE games SET status = 'scheduled', revision = revision + 1, updated_at = ? WHERE id = ?",
+    "UPDATE games SET status = 'scheduled', revision = revision + 1, updated_at = ?, edited = ? WHERE id = ?",
     now,
+    JSON.stringify(edited.filter((field) => field !== "status")),
     id,
   );
   change(sql, id, now, "status", "cancelled", "scheduled", who.actorId);
+  onChanged(sql, id, game, now);
   return find(sql, id);
 }
 

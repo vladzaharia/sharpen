@@ -1,7 +1,12 @@
 import type { Core, Post, PostKind } from "../core/module";
 import type { AllowedMentions } from "../protocol";
 import { DEFAULT_TIMEZONE } from "../zones";
-import { type CardGame, cardMessage } from "./card";
+import {
+  type CardGame,
+  calledOffCard,
+  cardMessage,
+  MOVED_SECONDS,
+} from "./card";
 import { gameSettings } from "./settings";
 import { quietAdjust } from "./timing";
 
@@ -31,7 +36,7 @@ type Candidate = {
 
 /**
  * Games that meet design 7.3 apart from the team switch and the channel: the season
- * started or the game is manual, it is scheduled or postponed, not archived, without
+ * started or the game is manual, it is scheduled, not archived, without
  * a time issue, and its team is not archived. Games already started are not candidates.
  */
 export function candidates(core: Core, now: number): Candidate[] {
@@ -41,7 +46,7 @@ export function candidates(core: Core, now: number): Candidate[] {
          CASE WHEN t.channel_id IS NOT NULL AND t.channel_confirmed_at IS NOT NULL AND t.channel_conflict IS NULL THEN t.channel_id END AS channel_id,
          EXISTS (SELECT 1 FROM posts WHERE posts.id = 'game:' || g.id || ':card') AS planned
        FROM games g JOIN teams t ON t.id = g.team_id
-       WHERE g.status IN ('scheduled', 'postponed') AND g.archived_at IS NULL AND g.time_issue IS NULL
+       WHERE g.status = 'scheduled' AND g.archived_at IS NULL AND g.time_issue IS NULL
          AND g.starts_at > ? AND t.archived_at IS NULL
          AND (g.season_ref IS NULL OR EXISTS (
            SELECT 1 FROM league_seasons s
@@ -190,26 +195,34 @@ const gameOf = (core: Core, post: Post): CardGame | undefined =>
     )
     .toArray()[0];
 
-const live = (game: CardGame) =>
-  game.status === "scheduled" || game.status === "postponed";
+/** When a posted card stops showing the Moved line (epoch seconds; 0 when it never moved). */
+const movedLineUntil = (game: CardGame) =>
+  game.moved_at && game.previous_starts_at ? game.moved_at + MOVED_SECONDS : 0;
+
+const calledOff = (game: CardGame) =>
+  game.status === "cancelled" || game.status === "postponed";
 
 /** The Who's in card (design 8.5): one message per game, edited in place by every answer. */
 export const gameCard: PostKind = {
   render(core, post) {
     const game = gameOf(core, post);
-    // Cancelled and moved cards belong to the game-change package.
-    if (!game || !live(game)) return null;
+    if (!game) return null;
+    if (calledOff(game)) return calledOffCard(game);
+    if (game.status !== "scheduled") return null;
     return cardMessage(core, game, Date.now() / 1000);
   },
   phase(core, post) {
     const game = gameOf(core, post);
-    return game && Date.now() / 1000 >= game.starts_at ? "closed" : "open";
+    if (game && calledOff(game)) return "called-off";
+    const now = Date.now() / 1000;
+    const moved = game ? movedLineUntil(game) > now : false;
+    return `${game && now >= game.starts_at ? "closed" : "open"}${moved ? ":moved" : ""}`;
   },
   edges(core, post) {
     const game = gameOf(core, post);
-    return game && game.starts_at * 1000 > Date.now()
-      ? [game.starts_at * 1000]
-      : [];
+    if (!game || calledOff(game)) return [];
+    const at = [game.starts_at, movedLineUntil(game)].map((s) => s * 1000);
+    return at.filter((ms) => ms > Date.now());
   },
   mentions(core, post): AllowedMentions {
     const game = gameOf(core, post);

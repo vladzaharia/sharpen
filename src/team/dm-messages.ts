@@ -3,7 +3,7 @@ import { componentEmoji, type EmojiName, textEmoji } from "../emojis";
 import type { Message, MessageRows } from "../protocol";
 import type { Answer, AnswerRow } from "./availability";
 import { isLate, leavesEarly } from "./availability";
-import { type CardGame, gameName, teamLogo } from "./card";
+import { type CardGame, calledOffWord, gameName, teamLogo } from "./card";
 import { reminderIds } from "./reminders";
 
 /** A game as the player DMs read it. */
@@ -14,6 +14,9 @@ const STATES: Record<Answer, [EmojiName, string]> = {
   maybe: ["answer_maybe", "You said Maybe"],
   out: ["answer_out", "You're out"],
 };
+
+const GREY = 0x747f8d;
+const AMBER = 0xdb8e3c;
 
 const dmId = (guildId: string, subject: string, action: string) =>
   `tm:dm:${guildId}:${subject}:${action}`;
@@ -38,10 +41,10 @@ const cardLink = (url: string | undefined): MessageRows =>
       ]
     : [];
 
-/** Which DM a press came from: a nudge, the game-day DM (`gd:`) or the Answered for you DM (`af:`); the id of the game follows. */
-export const DM_KINDS = ["gd", "af"] as const;
+/** Which DM a press came from: a nudge, the game-day DM (`gd:`), the Answered for you DM (`af:`), the Moved DM of a same-day change (`mv:`) or of a date change that asks again (`mr:`); the id of the game follows. */
+export const DM_KINDS = ["gd", "af", "mv", "mr"] as const;
 export const dmSubject = (subject: string) => {
-  const [, kind, id] = /^(gd|af):(.+)$/.exec(subject) ?? [];
+  const [, kind, id] = /^(gd|af|mv|mr):(.+)$/.exec(subject) ?? [];
   return {
     kind: kind as (typeof DM_KINDS)[number] | undefined,
     id: id ?? subject,
@@ -238,5 +241,82 @@ export function answeredForMessage(
         ],
       },
     ]),
+  );
+}
+
+/** The Cancelled DM (design 8.7): what was called off and when it was, with the player's own games. */
+export function cancelledMessage(game: DmGame, guildId: string): Message {
+  return richMessage(
+    title(game),
+    [
+      `${textEmoji("game_cancelled")} ${calledOffWord(game)} · <t:${game.starts_at}:f>`,
+    ],
+    keepOrder([
+      {
+        type: 1,
+        components: [
+          {
+            type: 2,
+            style: 2,
+            label: "My Games",
+            custom_id: dmId(guildId, "-", "my-games"),
+          },
+        ],
+      },
+    ]),
+    [],
+    GREY,
+  );
+}
+
+/** What the Moved DM knows of the player: their answer, and whether a date change still waits for it. */
+export type MovedState = Pick<AnswerRow, "status" | "reconfirm"> | null;
+
+/**
+ * The Moved DM (design 8.7). A date change asks again: Still In keeps what the
+ * player said and Out drops them. A change on the same day keeps the answers,
+ * so Out and the card are what is left. After an answer the DM shows it and
+ * keeps the other choice; it is never turned into another message.
+ */
+export function movedMessage(
+  game: DmGame & { previous_starts_at: number | null },
+  guildId: string,
+  reask: boolean,
+  cardUrl: string | undefined,
+  mine: MovedState = null,
+): Message {
+  const kind = reask ? "mr" : "mv";
+  const answered = reask && mine !== null && !mine.reconfirm;
+  const lines = [
+    `${textEmoji("game_moved")} Moved · now <t:${game.starts_at}:F>`,
+  ];
+  if (game.previous_starts_at !== null)
+    lines.push(`Moved from <t:${game.previous_starts_at}:f>`);
+  if (answered && mine) {
+    const [emoji, state] = STATES[mine.status];
+    lines.push(`${textEmoji(emoji)} ${state}`);
+  }
+  const button = (action: "still-in" | "in" | "out", label: string) =>
+    ({
+      type: 2,
+      style: 2,
+      label,
+      custom_id: dmId(guildId, withKind(kind, game.id), action),
+    }) as const;
+  const choices =
+    reask && !answered
+      ? [button("still-in", "Still In"), button("out", "Out")]
+      : mine?.status === "out"
+        ? [button("in", "In")]
+        : [button("out", "Out")];
+  return richMessage(
+    title(game),
+    lines,
+    keepOrder([
+      { type: 1, components: choices },
+      ...(reask ? [] : cardLink(cardUrl)),
+    ]),
+    [],
+    AMBER,
   );
 }

@@ -41,6 +41,7 @@ import {
   type DmGame,
   dmSubject,
   gameDayMessage,
+  movedMessage,
   nudgeMessage,
 } from "./dm-messages";
 import { gameSync } from "./league/discord";
@@ -186,7 +187,8 @@ function check(context: TeamContext, gameId: string, now: number): Checked {
   const seat = standing(context, context.actor);
   if (!seat?.who.rank(game.team_id))
     return { error: refuse(`Not on ${escapeMarkdown(game.team_name)}`) };
-  if (game.status === "cancelled") return { error: refuse("Game cancelled") };
+  if (game.status === "cancelled" || game.status === "postponed")
+    return { error: refuse("Game cancelled") };
   if (!answersOpen({ ...game, archived_at: null }, now))
     return {
       error: refuse(`${ANSWERS_CLOSED} for ${gameName(game)}`),
@@ -284,21 +286,29 @@ function record(context: TeamContext, gameId: string, change: Change) {
       return {
         type: 7,
         data:
-          kind === "gd"
-            ? gameDayMessage(
-                dmGame,
+          kind === "mv" || kind === "mr"
+            ? movedMessage(
+                dmGame as DmGame & { previous_starts_at: number | null },
                 guildId,
+                kind === "mr",
                 cardUrl(core, guildId, game.id),
                 mine,
               )
-            : kind === "af" && mine
-              ? answeredForMessage(
+            : kind === "gd"
+              ? gameDayMessage(
                   dmGame,
                   guildId,
-                  mine.status,
-                  setter(context, game, mine.set_by, seat.personId),
+                  cardUrl(core, guildId, game.id),
+                  mine,
                 )
-              : nudgeMessage(dmGame, guildId, mine),
+              : kind === "af" && mine
+                ? answeredForMessage(
+                    dmGame,
+                    guildId,
+                    mine.status,
+                    setter(context, game, mine.set_by, seat.personId),
+                  )
+                : nudgeMessage(dmGame, guildId, mine),
       };
     }
     const rank = seat.who.rank(game.team_id);
@@ -424,6 +434,18 @@ export const DM_GAME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   in: answerHandler("in"),
   maybe: answerHandler("maybe"),
   out: answerHandler("out"),
+  // Keeps the answer the player already gave (Maybe stays Maybe) and clears the re-ask.
+  "still-in": (context) =>
+    record(context, gameOf(context), {
+      status:
+        answerOf(
+          context.core.storage.sql,
+          gameOf(context),
+          standing(context, context.actor)?.personId ?? "",
+        )?.status === "maybe"
+          ? "maybe"
+          : "in",
+    }),
   late: (context) =>
     record(context, gameOf(context), {
       status: "in",

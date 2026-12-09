@@ -228,11 +228,11 @@ export function answer(
   return { answer: saved, changed: true, forOther };
 }
 
-/** Every answer to a game, earliest first. */
+/** Every answer to a game that stands, earliest first; one waiting to be asked again after a date change is not an answer yet. */
 export function answersFor(sql: Sql, gameId: string): AnswerRow[] {
   return sql
     .exec<AnswerRow>(
-      "SELECT * FROM availability WHERE game_id = ? ORDER BY first_set_at, person_id",
+      "SELECT * FROM availability WHERE game_id = ? AND reconfirm = 0 ORDER BY first_set_at, person_id",
       gameId,
     )
     .toArray();
@@ -242,7 +242,7 @@ export function answerCounts(sql: Sql, gameId: string): Record<Answer, number> {
   const counts: Record<Answer, number> = { in: 0, maybe: 0, out: 0 };
   for (const row of sql
     .exec<{ status: Answer; n: number }>(
-      "SELECT status, COUNT(*) AS n FROM availability WHERE game_id = ? GROUP BY status",
+      "SELECT status, COUNT(*) AS n FROM availability WHERE game_id = ? AND reconfirm = 0 GROUP BY status",
       gameId,
     )
     .toArray())
@@ -254,7 +254,7 @@ export function answerCounts(sql: Sql, gameId: string): Record<Answer, number> {
 export function registeredFor(sql: Sql, gameId: string): string[] {
   return sql
     .exec<{ person_id: string }>(
-      "SELECT person_id FROM availability WHERE game_id = ? AND status = 'in' ORDER BY first_set_at, person_id",
+      "SELECT person_id FROM availability WHERE game_id = ? AND status = 'in' AND reconfirm = 0 ORDER BY first_set_at, person_id",
       gameId,
     )
     .toArray()
