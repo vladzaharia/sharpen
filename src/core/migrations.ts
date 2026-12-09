@@ -132,8 +132,26 @@ export function seedOnStart(sql: SqlStorage) {
   );
 }
 
+/** Post columns for module posts; the defaults keep every existing row and the old INSERT valid. */
+function posts(sql: SqlStorage) {
+  const have = sql
+    .exec<{ name: string }>("PRAGMA table_info(posts)")
+    .toArray()
+    .map((column) => column.name);
+  for (const [name, definition] of [
+    ["module", "TEXT NOT NULL DEFAULT 'sharpening'"],
+    ["subject", "TEXT"],
+    ["generation", "INTEGER NOT NULL DEFAULT 0"],
+    ["repost", "INTEGER NOT NULL DEFAULT 0"],
+  ])
+    if (!have.includes(name ?? ""))
+      sql.exec(`ALTER TABLE posts ADD COLUMN ${name} ${definition}`);
+  sql.exec("CREATE INDEX IF NOT EXISTS posts_subject ON posts(subject)");
+}
+
 export const CORE_MIGRATIONS: Migration[] = [
   { name: "core-0000-baseline", run: baseline },
+  { name: "core-0001-posts", run: posts },
 ];
 
 /**

@@ -9,6 +9,7 @@ import { HOLLOW_CATALOG } from "../src/hollows";
 import { admin, namespace, workshop } from "./helpers";
 import { expectLogs } from "./setup";
 
+const CORE_NAMES = CORE_MIGRATIONS.map((migration) => migration.name);
 const schema = (storage: DurableObjectStorage) =>
   storage.sql
     .exec<{ name: string; sql: string }>(
@@ -45,7 +46,7 @@ describe("migrations", () => {
     const missing = HOLLOW_CATALOG[0]?.id ?? "";
     await runInDurableObject(workshop(), async (_, state) => {
       state.storage.sql.exec("DELETE FROM hollows WHERE id = ?", missing);
-      expect(applied(state.storage)).toHaveLength(1);
+      expect(applied(state.storage)).toHaveLength(CORE_NAMES.length);
     });
     await evictDurableObject(workshop());
     await runInDurableObject(workshop(), async (_, state) => {
@@ -85,7 +86,7 @@ describe("migrations", () => {
           .exec("SELECT name FROM members WHERE id = 'keep-me'")
           .toArray(),
       ).toHaveLength(1);
-      expect(applied(state.storage)).toHaveLength(1);
+      expect(applied(state.storage)).toHaveLength(CORE_NAMES.length);
     });
   });
 
@@ -125,9 +126,9 @@ describe("migrations", () => {
   it("records the baseline once and does not rerun it", async () => {
     await workshop().profileDirectory(admin);
     await runInDurableObject(workshop(), async (_, state) => {
-      expect(applied(state.storage)).toEqual([
-        { name: "core-0000-baseline", module: "core" },
-      ]);
+      expect(applied(state.storage)).toEqual(
+        CORE_NAMES.map((name) => ({ name, module: "core" })),
+      );
       // The baseline recreates a dropped table only if its body runs again.
       state.storage.sql.exec("DROP TABLE label_routes");
     });
@@ -138,7 +139,7 @@ describe("migrations", () => {
           .exec("SELECT name FROM sqlite_schema WHERE name = 'label_routes'")
           .toArray(),
       ).toHaveLength(0);
-      expect(applied(state.storage)).toHaveLength(1);
+      expect(applied(state.storage)).toHaveLength(CORE_NAMES.length);
     });
   });
 
@@ -153,7 +154,7 @@ describe("migrations", () => {
       await evictDurableObject(workshop());
       await runInDurableObject(workshop(), async (_, state) => {
         expect(applied(state.storage).map((row) => row.name)).toEqual([
-          "core-0000-baseline",
+          ...CORE_NAMES,
           "core-0001-appended",
         ]);
         expect(
@@ -173,6 +174,8 @@ describe("migrations", () => {
     await runInDurableObject(workshop(), async (_, state) => {
       let writes = 0;
       const kv = state.storage.kv;
+      // Broken mode registers a failing team module; start from a healthy one.
+      kv.delete("module-broken:team");
       const original = kv.delete.bind(kv);
       kv.delete = (key: string) => {
         writes++;
@@ -209,7 +212,7 @@ describe("migrations", () => {
           .exec("SELECT name FROM members WHERE id = 'keep-me'")
           .toArray(),
       ).toHaveLength(1);
-      expect(applied(state.storage)).toHaveLength(1);
+      expect(applied(state.storage)).toHaveLength(CORE_NAMES.length);
     });
   });
 
@@ -230,7 +233,7 @@ describe("migrations", () => {
       runMigrations(state.storage, second);
       expect(order).toEqual(["core-t1", "core-t2", "core-t3"]);
       expect(applied(state.storage).map((row) => row.name)).toEqual([
-        "core-0000-baseline",
+        ...CORE_NAMES,
         "core-t1",
         "core-t2",
         "core-t3",
@@ -256,7 +259,7 @@ describe("migrations", () => {
           .toArray(),
       ).toHaveLength(0);
       expect(applied(state.storage).map((row) => row.name)).toEqual([
-        "core-0000-baseline",
+        ...CORE_NAMES,
       ]);
     });
     expect((await workshop().profileDirectory(admin)).total).toBeTypeOf(
@@ -288,7 +291,7 @@ describe("migrations", () => {
           .toArray(),
       ).toHaveLength(0);
       expect(applied(state.storage).map((row) => row.name)).toEqual([
-        "core-0000-baseline",
+        ...CORE_NAMES,
         "team-0001",
       ]);
       list[1] = { name: "team-0002", run: () => ran.push("team-0002") };
