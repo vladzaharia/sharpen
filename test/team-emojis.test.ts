@@ -139,7 +139,8 @@ describe("team action emoji", () => {
     calendar: ["my-games"],
     positions: ["ranks"],
     reminder: ["reminders", "nudge", "nudge-send", "testdm"],
-    game_manage: ["manage"],
+    game_manage: ["manage", "game"],
+    people: ["answers"],
     game_day: ["gameday"],
     game: ["card"],
     lineup_published: ["publish", "update", "publish-anyway"],
@@ -224,6 +225,7 @@ describe("team action emoji", () => {
     expect(linkEmoji("League Profile")).toBe("league");
     expect(linkEmoji("Game Sheet")).toBe("league");
     expect(linkEmoji("All Rules")).toBe("rules");
+    expect(linkEmoji("Open League")).toBe("league");
     for (const label of ["Open Dashboard", "Open in Discord"])
       expect(linkEmoji(label)).toBeUndefined();
     const rows = messageRows([

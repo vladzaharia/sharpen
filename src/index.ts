@@ -243,6 +243,7 @@ async function route(
     return new Response(image.bytes, {
       headers: {
         "Content-Type": image.mime,
+        "X-Content-Type-Options": "nosniff",
         "Cache-Control": "public, max-age=31536000, immutable",
       },
     });

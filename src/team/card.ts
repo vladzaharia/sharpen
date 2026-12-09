@@ -1,6 +1,11 @@
 import { POSITION_NAMES } from "../copy";
 import type { Core } from "../core/module";
-import { escapeMarkdown, richMessage } from "../discord-layout";
+import {
+  escapeMarkdown,
+  type MessageImage,
+  richMessage,
+  webUrl,
+} from "../discord-layout";
 import { numberEmoji, positionEmoji, textEmoji } from "../emojis";
 import type { Message, MessageRows } from "../protocol";
 import {
@@ -11,6 +16,7 @@ import {
   leavesEarly,
   noReply,
 } from "./availability";
+import { IMAGE_EXTENSION, type ImageMime } from "./league/images";
 import { buildLineup, type LineupPlayer } from "./lineup";
 import { POSITIONS, type Position, readRanking } from "./positions";
 import { effectiveRank } from "./ranks";
@@ -35,7 +41,43 @@ export type CardGame = {
   team_name: string;
   logo_emoji_id: string | null;
   logo_emoji_name: string | null;
+  /** The league ids the opponent's stored logo is found by (`games.*`). */
+  provider?: string | null;
+  league_ref?: string | null;
+  season_ref?: string | null;
+  opponent_ref?: string | null;
 };
+
+/** The path of the opponent's logo in the image store, once it is stored; null otherwise (the card never fetches). */
+export function opponentLogoPath(
+  core: Core,
+  game: Pick<
+    CardGame,
+    "provider" | "league_ref" | "season_ref" | "opponent_ref"
+  >,
+): string | null {
+  if (!game.provider || !game.opponent_ref) return null;
+  const row = core.storage.sql
+    .exec<{ logo_hash: string | null }>(
+      "SELECT logo_hash FROM league_teams WHERE provider = ? AND league_ref = ? AND season_ref = ? AND league_team_ref = ?",
+      game.provider,
+      game.league_ref ?? "",
+      game.season_ref ?? "",
+      game.opponent_ref,
+    )
+    .toArray()[0];
+  if (!row?.logo_hash) return null;
+  const mime = core.storage.kv.get<string>(`league-logo-mime:${row.logo_hash}`);
+  const extension = mime ? IMAGE_EXTENSION[mime as ImageMime] : undefined;
+  if (!extension) return null;
+  return `/league-logos/${game.provider}/${row.logo_hash}.${extension}`;
+}
+
+/** The opponent's logo as a card image; nothing until it is stored. */
+function opponentImage(core: Core, game: CardGame): MessageImage[] {
+  const path = opponentLogoPath(core, game);
+  return path ? [{ url: webUrl(path, ""), description: game.opponent }] : [];
+}
 
 export const GAME_SQL =
   "SELECT games.*, teams.name AS team_name, teams.logo_emoji_id, teams.logo_emoji_name FROM games JOIN teams ON teams.id = games.team_id";
@@ -70,8 +112,8 @@ const PLURAL: Record<Position, string> = {
   G: "Goalies",
 };
 
-type Person = { name: string; number: string };
-function people(sql: SqlStorage): Map<string, Person> {
+export type Person = { name: string; number: string };
+export function people(sql: SqlStorage): Map<string, Person> {
   return new Map(
     sql
       .exec<{
@@ -317,7 +359,7 @@ export function cardMessage(core: Core, game: CardGame, now: number): Message {
     `${teamLogo(game)} ${gameName(game)}`,
     lines,
     rows,
-    [],
+    opponentImage(core, game),
     color,
   );
   const roleIds = settings.ping_role

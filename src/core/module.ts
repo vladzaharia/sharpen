@@ -1,3 +1,4 @@
+import type { Env } from "../env";
 import type {
   AllowedMentions,
   Interaction,
@@ -5,6 +6,7 @@ import type {
   MessageRows,
 } from "../protocol";
 import type { Actor } from "../settings";
+import type { FeedStatus } from "../team/league/feed";
 import type { LeaguePort } from "../team/league/jobs";
 import type { FeedResponse } from "../team/league/provider";
 import { teamModule } from "../team/module";
@@ -43,6 +45,10 @@ export interface Core {
   storage: DurableObjectStorage;
   /** `LeagueFeed`, for the tick and the league hook. */
   league?: LeaguePort;
+  /** The feed's counts for a Sync Now button, read before the synchronous route; null for any other interaction. */
+  syncStatus?: FeedStatus | null;
+  /** The Worker's bindings, for work that reaches Discord (the league logo emoji). */
+  env?: Env;
 }
 
 export interface PostKind {
@@ -76,6 +82,8 @@ export interface Module {
   tick(core: Core): Promise<void>;
   /** A league response for one of this module's jobs, in one transaction; a throw rolls it back and `LeagueFeed` retries the delivery. */
   league?(core: Core, jobId: string, response: FeedResponse): void;
+  /** Re-checks a queued notice of this module just before it is sent: "drop" deletes it, and it may rewrite its message. A throw retries the notice with its backoff. */
+  noticeReady?(core: Core, noticeId: string): "send" | "drop";
   /** Lines and buttons for one person's profile card; null adds nothing. Isolated: a throw leaves the card as it was. */
   profileSection?(
     core: Core,

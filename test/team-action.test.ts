@@ -341,4 +341,59 @@ describe("team routes while Teams is off", () => {
     const body = (await response.json()) as { field?: string };
     expect(typeof body.field).toBe("string");
   });
+
+  it("lets only an administrator set the fetch scope, and a quiet hours save keeps it", async () => {
+    await server(true);
+    for (const who of [captain, manager]) await register(who);
+    const scope = (value: string) => ({ action: "league-scope", scope: value });
+    expect(await refused(manager, scope("schedule"))).toContain(
+      "administrator",
+    );
+    expect(await refused(admin, scope("everything"))).toContain("Pick");
+    expect(await refused(admin, scope("schedule"))).toBe("");
+    expect(
+      await refused(manager, {
+        action: "quiet-hours",
+        quietStart: "23:00",
+        quietEnd: "07:00",
+      }),
+    ).toBe("");
+    const stored = await runInDurableObject(
+      workshop(),
+      (_, state) =>
+        state.storage.kv.get<{ team: { fetchScope: string } }>("settings")?.team
+          .fetchScope,
+    );
+    expect(stored).toBe("schedule");
+  });
+
+  it("checks the tier of a league decision on the server", async () => {
+    await server(true);
+    for (const who of [captain, player, manager]) await register(who);
+    await runInDurableObject(workshop(), (_, state) => {
+      state.storage.sql.exec(
+        "INSERT OR REPLACE INTO league_review (id, game_id, team_id, kind, subject, field, detail, created_at, updated_at) VALUES ('r1', NULL, 't1', 'edited', 'game:x', 'rink', '{\"league\":\"A\",\"yours\":\"B\"}', 1, 1)",
+      );
+    });
+    const decide = (decision: string) => ({
+      action: "league-decide",
+      id: "r1",
+      decision,
+    });
+    expect(await refused(player, decide("keep"))).toContain("manager");
+    expect(await refused(captain, decide("keep"))).toContain("manager");
+    expect(await refused(manager, decide("later"))).toContain("Keep mine");
+    expect(await refused(manager, decide("keep"))).toBe("");
+    expect(await refused(manager, decide("keep"))).toContain("Already");
+  });
+
+  it("shows the League page to managers only", async () => {
+    await server(true);
+    for (const who of [captain, manager]) await register(who);
+    expect(await workshop().teamLeague(captain)).toBeNull();
+    expect(await workshop().teamLeague(manager)).toMatchObject({
+      connection: { admin: false, scope: "full" },
+      teams: [],
+    });
+  });
 });

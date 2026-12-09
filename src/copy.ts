@@ -55,3 +55,36 @@ export const TEAMS_UNAVAILABLE_NOTICE = "Teams are unavailable on this server.";
 /** Refusals for answering a game. */
 export const CA_ONLY = "Captains and Alternates only";
 export const ANSWERS_CLOSED = "Answers closed";
+
+/**
+ * The Reminders levels (design 8.4): each says which notifications it sends, where the player chooses.
+ * A description names only what is sent today. A package that adds a notice adds it to the levels that send it.
+ */
+export const REMINDER_LEVELS = [
+  {
+    value: "all",
+    label: "All",
+    emoji: "reminder",
+    description: "Nudge if no answer or Maybe, and the game-day DM",
+  },
+  {
+    value: "gameday",
+    label: "Game day only",
+    emoji: "game_day",
+    description: "Game-day DM. No nudge",
+  },
+  {
+    value: "essentials",
+    label: "Essentials only",
+    emoji: "reminder_off",
+    description: "No nudge and no game-day DM",
+  },
+] as const;
+/** Said above the levels: what does not fit in an option description. */
+export const REMINDERS_ALSO =
+  "Answers a Captain sets for you come with All and Game day only";
+export type ReminderLevel = (typeof REMINDER_LEVELS)[number]["value"];
+
+/** The lineup shapes, one name on every surface. */
+export const FORWARD_LINES = "Forward lines";
+export const DEFENSE_PAIRS = "Defense pairs";

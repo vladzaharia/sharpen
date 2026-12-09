@@ -38,11 +38,13 @@ export const teamStub: Module = {
   route: broken("route"),
   wake: broken("wake"),
   tick: broken("tick"),
+  noticeReady: broken("noticeReady"),
   league: broken("league"),
   profileSection: broken("profileSection"),
   posts: {
     "team-card": brokenKind,
     "game-card": brokenKind,
+    "league-alert": brokenKind,
     // Only the render throws: its phase and edges work.
     "team-render": {
       ...brokenKind,
