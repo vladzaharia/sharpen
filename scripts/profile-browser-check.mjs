@@ -1695,7 +1695,7 @@ try {
     await screenshot("game");
     await page.getByRole("button", { name: "Retry", exact: true }).click();
     await page.getByText("Retrying.").waitFor();
-    if (device === "phone") await assertToastClear(page, "phone game toast");
+    await assertToastClear(page, `${device} game toast`);
     await screenshot("game-toast");
     assert.equal(writes.at(-1).action, "post-retry");
     assert.equal(writes.at(-1).key, "game-day");

@@ -317,7 +317,8 @@ try {
       .getByRole("status")
       .filter({ hasText: "Settings saved." })
       .waitFor();
-    if (name === "phone") await assertToastClear(page, "phone settings toast");
+    await assertToastClear(page, `${name} settings toast`);
+    await screenshot("settings-toast");
     assert.equal(writes.at(-1).settings.slotMinutes, 6);
     assert.equal(writes.at(-1).settings.timeZone, "America/Toronto");
     await page

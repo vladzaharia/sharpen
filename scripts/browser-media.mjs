@@ -25,6 +25,17 @@ export async function fixtureMedia(page) {
 
 /** A toast must not sit on top of a control: no control's visible area lies under it. */
 export async function assertToastClear(page, label) {
+  // At the top, mid-page and the bottom: a fixed toast sits over different controls at each.
+  for (const at of [0, 0.5, 1]) {
+    await page.evaluate((fraction) => {
+      const max = document.documentElement.scrollHeight - innerHeight;
+      scrollTo(0, max * fraction);
+    }, at);
+    await assertToastClearHere(page, `${label} at ${at * 100}% scroll`);
+  }
+}
+
+async function assertToastClearHere(page, label) {
   const covered = await page.evaluate(() => {
     const toast = document.querySelector(".toast");
     if (!toast) return ["no toast is showing"];

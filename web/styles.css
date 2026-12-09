@@ -1065,7 +1065,8 @@
     pointer-events: none;
   }
   .toast {
-    pointer-events: auto;
+    /* A receipt never takes a tap from the control under it; only an error's Dismiss does. */
+    pointer-events: none;
     display: flex;
     align-items: center;
     gap: var(--space-sm);
@@ -1078,6 +1079,9 @@
     border-inline-start: 3px solid var(--accent);
     border-radius: var(--radius-control);
     box-shadow: 0 12px 32px #03070c99;
+  }
+  .toast .icon-button {
+    pointer-events: auto;
   }
   .toast--error {
     border-inline-start-color: var(--danger);
