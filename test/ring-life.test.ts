@@ -3,6 +3,7 @@ import {
   action,
   admin,
   creation,
+  failure,
   guildId,
   nextId,
   registeredHandle,
@@ -62,12 +63,16 @@ describe("replaceable ring life", () => {
     };
     await workshop().mutate(admin, guildId, reset);
     await workshop().mutate(admin, guildId, reset);
-    await workshop().mutate(admin, guildId, {
-      requestId: crypto.randomUUID(),
-      action: "complete",
-      sessionId: create.id,
-      slot: 0,
-    });
+    expect(
+      await failure((i) =>
+        i.mutate(admin, guildId, {
+          requestId: crypto.randomUUID(),
+          action: "complete",
+          sessionId: create.id,
+          slot: 0,
+        }),
+      ),
+    ).toContain("already recorded");
     const snapshot = await workshop().dashboard(admin);
     expect(snapshot.hollows.find((h) => h.id === "radius-1_2")).toMatchObject({
       generation: 2,

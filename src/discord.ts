@@ -67,13 +67,14 @@ export async function discordRequest<T>(
           seconds = Number(body.retry_after);
           global = body.global === true;
         } catch {
-          // A non-JSON body, such as a Cloudflare ban page, falls back to the headers.
+          // A non-JSON body is a Cloudflare ban page, which blocks every route.
+          global = true;
         }
-        if (!Number.isFinite(seconds))
-          seconds = Number(
-            response.headers.get("Retry-After") ??
-              response.headers.get("X-RateLimit-Reset-After"),
-          );
+        const header =
+          response.headers.get("Retry-After") ??
+          response.headers.get("X-RateLimit-Reset-After");
+        // A missing header is no delay information, not a zero-second delay.
+        if (!Number.isFinite(seconds) && header) seconds = Number(header);
         if (response.headers.get("X-RateLimit-Global")) global = true;
         retryAfterMs = Math.ceil(
           (Number.isFinite(seconds) ? seconds : 1) * 1000,

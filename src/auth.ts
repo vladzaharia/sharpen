@@ -92,6 +92,8 @@ export type ServerList = {
   name: string;
   icon: string | null;
   manager: boolean;
+  // Holds only the organizer role: the dashboard offers scheduling alone.
+  scheduler?: true;
 }[];
 const SERVER_LIST_MS = 30_000;
 const LISTING_WINDOW_MS = 60_000;
@@ -161,8 +163,28 @@ export class SignIns {
     );
   }
 }
-export const signIns = (env: Env) =>
-  env.WORKSHOPS.getByName("session-directory");
+// Every record is keyed by one session, so the directory is sharded by the
+// session key's first byte: no single object sees every request.
+export const signIns = (env: Env, key: string) =>
+  env.WORKSHOPS.getByName(`session-directory:${key.slice(0, 2)}`);
+// Sessions this isolate saw as not revoked, briefly: a sign-out elsewhere
+// takes effect here within NOT_REVOKED_MS, and at once in this isolate.
+const NOT_REVOKED_MS = 10_000;
+const notRevoked = new Map<string, number>();
+async function revoked(env: Env, key: string) {
+  if ((notRevoked.get(key) ?? 0) > Date.now()) return false;
+  if (await signIns(env, key).sessionRevoked(key)) return true;
+  if (notRevoked.size >= 10_000) notRevoked.clear();
+  notRevoked.set(key, Date.now() + NOT_REVOKED_MS);
+  return false;
+}
+export async function revokeSession(
+  session: Pick<SignedIn, "key" | "expires">,
+  env: Env,
+) {
+  notRevoked.delete(session.key);
+  await signIns(env, session.key).revokeSession(session.key, session.expires);
+}
 export async function loginSession(
   request: Request,
   env: Env,
@@ -184,7 +206,7 @@ export async function loginSession(
       await crypto.subtle.digest("SHA-256", encoder.encode(token)),
     ),
   );
-  return (await signIns(env).sessionRevoked(key)) ? null : { ...session, key };
+  return (await revoked(env, key)) ? null : { ...session, key };
 }
 export function validOrigin(request: Request, env: Env): boolean {
   const origin = request.headers.get("Origin");
@@ -372,7 +394,10 @@ export async function managedServers(
 ): Promise<ServerList | null> {
   const scope = includeMembers ? "members" : "operators";
   if (session.key) {
-    const cached = await signIns(env).sessionServers(session.key, scope);
+    const cached = await signIns(env, session.key).sessionServers(
+      session.key,
+      scope,
+    );
     if (cached.servers) return cached.servers;
     if (cached.limited) return null;
   }
@@ -399,10 +424,16 @@ export async function managedServers(
     const checked = await Promise.all(
       installed.slice(offset, offset + 4).map(async (guild) => {
         const actor = await guildActor(session, guild.id, env);
-        return actor &&
-          (includeMembers ||
-            (await env.WORKSHOPS.getByName(guild.id).authorized(actor)))
-          ? { ...guild, manager: isAdmin(actor) }
+        if (!actor) return null;
+        if (includeMembers)
+          return { ...guild, manager: isAdmin(actor), scheduler: false };
+        const access = await env.WORKSHOPS.getByName(guild.id).access(actor);
+        return access === "operator" || access === "organizer"
+          ? {
+              ...guild,
+              manager: isAdmin(actor),
+              scheduler: access === "organizer",
+            }
           : null;
       }),
     );
@@ -416,11 +447,16 @@ export async function managedServers(
               ? `/guild-icons/${guild.id}/${guild.icon}.png`
               : null,
           manager: guild.manager,
+          ...(guild.scheduler ? { scheduler: true as const } : {}),
         });
   }
   result.sort((a, b) => a.name.localeCompare(b.name));
   if (session.key)
-    await signIns(env).rememberSessionServers(session.key, scope, result);
+    await signIns(env, session.key).rememberSessionServers(
+      session.key,
+      scope,
+      result,
+    );
   return result;
 }
 export const tooManyRequests = () =>
@@ -429,7 +465,7 @@ export const tooManyRequests = () =>
     { status: 429, headers: { "Retry-After": "60" } },
   );
 export async function forgetServers(session: Pick<SignedIn, "key">, env: Env) {
-  await signIns(env).forgetSessionServers(session.key);
+  await signIns(env, session.key).forgetSessionServers(session.key);
 }
 // null: not signed in. false: signed in without access to the server.
 export async function authenticate(

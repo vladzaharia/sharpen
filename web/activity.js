@@ -49,6 +49,20 @@ async function handshake(applicationId) {
       ? saved
       : null;
   listen(source);
+  const post = () =>
+    source.postMessage(
+      [
+        0,
+        {
+          v: 1,
+          encoding: "json",
+          client_id: applicationId,
+          frame_id: new URLSearchParams(location.search).get("frame_id"),
+          sdk_version: sdk.sdkVersion,
+        },
+      ],
+      sdk.sourceOrigin,
+    );
   if (!sdk) {
     const created = new DiscordSDK(applicationId);
     let initialOrigin;
@@ -60,20 +74,12 @@ async function handshake(applicationId) {
       // The SDK uses document.referrer, which becomes our own URL after navigation.
       // Repeat only its public handshake; credentials wait for a verified READY.
       sdk.sourceOrigin = parentOrigin || "*";
-      source.postMessage(
-        [
-          0,
-          {
-            v: 1,
-            encoding: "json",
-            client_id: applicationId,
-            frame_id: new URLSearchParams(location.search).get("frame_id"),
-            sdk_version: sdk.sdkVersion,
-          },
-        ],
-        sdk.sourceOrigin,
-      );
+      post();
     }
+  } else {
+    // A retry must announce itself again; the SDK only waits for READY.
+    if (parentOrigin) sdk.sourceOrigin = parentOrigin;
+    post();
   }
   let timer;
   try {
@@ -81,7 +87,12 @@ async function handshake(applicationId) {
       sdk.ready(),
       new Promise((_, reject) => {
         timer = setTimeout(
-          () => reject(new Error("Discord did not answer. Try again.")),
+          () =>
+            reject(
+              Object.assign(new Error("Discord did not answer. Try again."), {
+                code: "handshake-timeout",
+              }),
+            ),
           READY_TIMEOUT,
         );
       }),

@@ -5,6 +5,7 @@ import {
   action,
   admin,
   creation,
+  failure,
   guildId,
   interaction,
   registeredHandle,
@@ -27,14 +28,19 @@ describe("actual sharpening confirmations", () => {
       hollowChangeConfirmed: true,
       note: "Changed at the rink",
     };
-    await Promise.all(
+    const settled = await Promise.all(
       [1, 2].map(() =>
-        workshop().mutate(admin, guildId, {
-          ...confirmation,
-          requestId: crypto.randomUUID(),
-        }),
+        failure((i) =>
+          i.mutate(admin, guildId, {
+            ...confirmation,
+            requestId: crypto.randomUUID(),
+          }),
+        ),
       ),
     );
+    expect(settled.filter(Boolean)).toEqual([
+      "This reservation is already recorded.",
+    ]);
     const booking = (await workshop().dashboard(admin)).sessions[0]
       ?.reservations[0];
     expect(booking).toMatchObject({

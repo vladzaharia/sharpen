@@ -13,13 +13,14 @@ import {
   forgetServers,
   loginSession,
   managedServers,
-  signIns,
+  revokeSession,
+  type ServerList,
   tooManyRequests,
   validCsrf,
   validOrigin,
 } from "./auth";
 import { discordRequest, verifyDiscordRequest } from "./discord";
-import { modalValue, privateReply } from "./discord-ui";
+import { privateReply } from "./discord-ui";
 import { emojiCatalogue, emojiFile } from "./emoji-gallery";
 import type { Env } from "./env";
 import { connectEquipment } from "./equipment-controls";
@@ -30,6 +31,9 @@ import { isInteraction, isSnowflake } from "./protocol";
 import { accessError, dashboardPage } from "./web-routes";
 
 export { EquipmentPool } from "./equipment";
+
+import { ERROR_CONTROLS } from "./workshop";
+
 export { Workshop } from "./workshop";
 
 const security = {
@@ -188,8 +192,14 @@ async function route(
   }
   if (url.pathname.startsWith("/auth/")) return authRoute(request, env);
   if (url.pathname.startsWith("/api/")) {
+    const unavailable = () =>
+      Response.json(
+        { error: "Unable to verify current Discord membership." },
+        { status: 503 },
+      );
     if (url.pathname === "/api/logout" && request.method === "POST") {
-      const session = await loginSession(request, env);
+      const session = await loginSession(request, env).catch(() => undefined);
+      if (session === undefined) return unavailable();
       if (!session)
         return Response.json(
           { error: "Sign in with Discord." },
@@ -204,7 +214,11 @@ async function route(
           { error: "Invalid request origin or CSRF token." },
           { status: 403 },
         );
-      await signIns(env).revokeSession(session.key, session.expires);
+      try {
+        await revokeSession(session, env);
+      } catch {
+        return unavailable();
+      }
       return Response.json(
         { signedOut: true },
         {
@@ -216,13 +230,20 @@ async function route(
       );
     }
     if (url.pathname === "/api/servers" && request.method === "GET") {
-      const session = await loginSession(request, env);
-      if (!session)
-        return Response.json(
-          { error: "Sign in with Discord." },
-          { status: 401 },
-        );
-      const servers = await managedServers(session, env);
+      let servers: ServerList | null;
+      try {
+        const session = await loginSession(request, env);
+        if (!session)
+          return Response.json(
+            { error: "Sign in with Discord." },
+            { status: 401 },
+          );
+        if (url.searchParams.get("refresh") === "1")
+          await forgetServers(session, env);
+        servers = await managedServers(session, env);
+      } catch {
+        return unavailable();
+      }
       if (!servers) return tooManyRequests();
       return Response.json({
         servers,
@@ -233,10 +254,7 @@ async function route(
     try {
       auth = await authenticate(request, env);
     } catch {
-      return Response.json(
-        { error: "Unable to verify current Discord membership." },
-        { status: 503 },
-      );
+      return unavailable();
     }
     if (auth === null)
       return Response.json({ error: "Sign in with Discord." }, { status: 401 });
@@ -247,7 +265,8 @@ async function route(
       );
     const guildId = auth.guildId;
     const workshop = env.WORKSHOPS.getByName(guildId);
-    const operator = await workshop.authorized(auth.actor);
+    const access = await workshop.access(auth.actor);
+    const operator = access === "operator";
     const operatorRequired = async () => {
       await forgetServers(auth.session, env);
       return Response.json(
@@ -255,14 +274,24 @@ async function route(
         { status: 403 },
       );
     };
-    // Organizers without operator access may only schedule; mutate applies that gate.
+    // Members who may create sessions may post the schedule action (mutate applies that gate);
+    // holders of a configured organizer role also get the schedule form's data.
     if (
       !operator &&
-      (request.method !== "POST" || url.pathname !== "/api/action")
+      !(
+        (access &&
+          request.method === "POST" &&
+          url.pathname === "/api/action") ||
+        (access === "organizer" &&
+          request.method === "GET" &&
+          url.pathname === "/api/dashboard")
+      )
     )
       return operatorRequired();
     if (request.method === "GET" && url.pathname === "/api/dashboard") {
-      const dashboard = await workshop.dashboard(auth.actor, guildId);
+      const dashboard = operator
+        ? await workshop.dashboard(auth.actor, guildId)
+        : await workshop.schedulingView(auth.actor);
       const [channels, roles] = await Promise.all([
         discordRequest<{ id: string; name: string; type: number }[]>(
           "GET",
@@ -352,7 +381,9 @@ async function route(
           { status: 400 },
         );
     }
-    return Response.json(await workshop.mutate(auth.actor, guildId, payload));
+    const outcome = await workshop.submit(auth.actor, guildId, payload);
+    if ("error" in outcome) throw new InputError(outcome.error);
+    return Response.json(outcome.result);
   }
   if (url.pathname !== "/interactions")
     return request.method === "GET" &&
@@ -390,43 +421,16 @@ async function route(
     !isSnowflake(interaction.channel_id) ||
     !interaction.member
   )
-    return Response.json(privateReply("Use this bot in a server channel."));
-  const destination =
-    interaction.data?.options?.find((option) => option.name === "channel")
-      ?.value ??
-    /^sharpen:create:(\d{17,20})$/.exec(
-      interaction.data?.custom_id ?? "",
-    )?.[1] ??
-    (interaction.data?.custom_id === "sharpen:settings-submit:announcements"
-      ? modalValue(interaction, "channel")?.values?.[0]
-      : undefined);
-  if (destination) {
-    if (!isSnowflake(destination))
-      return Response.json(
-        privateReply("Choose a text channel in this server."),
-      );
-    let channel: { guild_id: string; type: number } | null;
-    try {
-      channel = await discordRequest<{ guild_id: string; type: number }>(
-        "GET",
-        `/channels/${destination}`,
-        undefined,
-        env.DISCORD_BOT_TOKEN,
-        2000,
-      );
-    } catch {
-      return Response.json(
-        privateReply("Choose a text channel I can see in this server."),
-      );
-    }
-    if (
-      channel?.guild_id !== interaction.guild_id ||
-      ![0, 5].includes(channel.type)
-    )
-      return Response.json(
-        privateReply("Choose a text channel in this server."),
-      );
-  }
+    return Response.json(
+      privateReply("Use this bot in a server channel.", [
+        {
+          type: 1,
+          components: [
+            { type: 2, style: 5, label: "Open Sharpen", url: url.origin },
+          ],
+        },
+      ]),
+    );
   try {
     if (
       interaction.type === 3 &&
@@ -447,10 +451,13 @@ async function route(
     );
   } catch (error) {
     if (error instanceof Error && error.name === "InputError")
-      return Response.json(privateReply(error.message));
+      return Response.json(privateReply(error.message, ERROR_CONTROLS));
     console.error(JSON.stringify({ event: "interaction_failed" }));
     return Response.json(
-      privateReply("Couldn’t complete that request. Please try again."),
+      privateReply(
+        "Couldn’t complete that request. Please try again.",
+        ERROR_CONTROLS,
+      ),
     );
   }
 }

@@ -195,10 +195,31 @@ export function Workspace() {
     enabled: embedded,
     staleTime: Infinity,
   });
+  const queryClient = useQueryClient();
+  const install = /^\d{17,20}$/.test(search.guild ?? "")
+    ? search.guild
+    : undefined;
   const operators = useQuery({
     ...serversQuery(),
     enabled: !embedded && !self,
   });
+  const awaitingInstall =
+    !embedded && !self && operators.isSuccess && !operators.data.servers.length;
+  // Back from Discord's install page: look again, then open the new server.
+  useEffect(() => {
+    if (!awaitingInstall) return;
+    const key = serversQuery().queryKey;
+    const refresh = () =>
+      void get<{ servers: Server[]; installUrl?: string }>("/api/servers", {
+        values: { refresh: "1" },
+      })
+        .then((data) => {
+          if (data.servers.length) queryClient.setQueryData(key, data);
+        })
+        .catch(() => {});
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [awaitingInstall, queryClient]);
   const code = directScan ? pathname.split("/")[2] : undefined;
   const label = useQuery({
     queryKey: ["label-owner", code],
@@ -292,7 +313,7 @@ export function Workspace() {
         {operators.data?.installUrl && (
           <ExternalLink
             className="button button--primary"
-            href={operators.data.installUrl}
+            href={`${operators.data.installUrl}${install ? `&guild_id=${install}&disable_guild_select=true` : ""}`}
           >
             Add Sharpen
           </ExternalLink>
@@ -447,6 +468,9 @@ function DashboardShell({
   viewer?: { discord_id: string; discord_name: string; avatar?: string | null };
 }) {
   const { guild, operator, server } = useWorkspace();
+  // Organizer-only members may schedule and nothing else.
+  const navigation: readonly (readonly [Destination, ...Destination[]])[] =
+    server?.scheduler ? [[sessions]] : groups;
   const queryClient = useQueryClient();
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
@@ -631,8 +655,10 @@ function DashboardShell({
           <aside className="sidebar">
             {brand}
             <nav aria-label="Dashboard" className="sidebar-nav">
-              <NavigationLink item={scan} className="nav-scan" />
-              {groups.map((group) => (
+              {!server?.scheduler && (
+                <NavigationLink item={scan} className="nav-scan" />
+              )}
+              {navigation.map((group) => (
                 <ul key={group[0].to}>
                   {group.map((item) => (
                     <li key={item.to}>
@@ -703,7 +729,7 @@ function DashboardShell({
             </header>
             <div className="mobile-navigation-body">
               <nav aria-label="Dashboard" className="menu-links">
-                {operator && (
+                {operator && !server?.scheduler && (
                   <NavigationLink
                     item={scan}
                     className="nav-scan"
@@ -711,7 +737,7 @@ function DashboardShell({
                   />
                 )}
                 {operator &&
-                  groups.map((group) => (
+                  navigation.map((group) => (
                     <ul key={group[0].to}>
                       {group.map((item) => (
                         <li key={item.to}>

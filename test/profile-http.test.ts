@@ -1,5 +1,5 @@
 import { SELF } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { safeReturnPath, signCookie } from "../src/auth";
 import { admin, guildId, registerPlayer, userId, workshop } from "./helpers";
 import { outbound } from "./setup";
@@ -189,6 +189,14 @@ describe("profile and label HTTP boundaries", () => {
       const url = String(input);
       if (url.endsWith(`/guilds/${guildId}/emojis`))
         return Response.json([{ id: "100000000000000090", name: "local" }]);
+      const removed = /\/applications\/\d+\/emojis\/(\d+)$/.exec(url)?.[1];
+      if (removed && init?.method === "DELETE") {
+        items.splice(
+          items.findIndex((item) => item.id === removed),
+          1,
+        );
+        return new Response(null, { status: 204 });
+      }
       if (!url.endsWith("/emojis")) return membership(input, init);
       if (init?.method === "GET") return Response.json({ items });
       const emoji = {
@@ -237,17 +245,36 @@ describe("profile and label HTTP boundaries", () => {
     expect(teams.emojis.map((emoji) => emoji.id).sort()).toEqual(
       [items[0]?.id, "100000000000000081", "100000000000000090"].sort(),
     );
+    await workshop().profileMutation(admin, {
+      action: "team-save",
+      name: "Ice Owls",
+      logoEmojiId: items[0]?.id,
+      logoEmojiName: items[0]?.name,
+      requestId: crypto.randomUUID(),
+    });
+    // Snowflakes from 59 minutes ago: too recent to reclaim.
+    const now = BigInt(Date.now() - 3_540_000 - 1_420_070_400_000) << 22n;
     for (let i = 1; i < 25; i++)
-      items.push({
-        id: String(100000000000000200n + BigInt(i)),
-        name: `${prefix}owls_${i}`,
-      });
+      items.push({ id: String(now + BigInt(i)), name: `${prefix}owls_${i}` });
     const capped = await upload("Yg==");
     expect(capped.status).toBe(400);
     expect(await capped.json()).toEqual({
       error: "This server has reached its team logo limit.",
     });
     expect((await upload("YQ==")).status).toBe(200);
+    // Once they are an hour old, the oldest logo no team uses is reclaimed.
+    vi.setSystemTime(Date.now() + 120_000);
+    expect((await upload("Yg==")).status).toBe(200);
+    const deletes = outbound.mock.calls.filter(
+      ([, init]) => init?.method === "DELETE",
+    );
+    expect(deletes.map(([input]) => String(input).split("/").at(-1))).toEqual([
+      String(now + 1n),
+    ]);
+    expect(items.some((item) => item.id === items[0]?.id)).toBe(true);
+    expect(items.filter((item) => item.name.startsWith(prefix))).toHaveLength(
+      25,
+    );
   });
   it("replaces uploaded team logos and reuses a completed upload on retry", async () => {
     const cookie = await login();

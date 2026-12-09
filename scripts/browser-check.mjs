@@ -12,6 +12,7 @@ const fixture = JSON.parse(
     "utf8",
   ),
 );
+fixture.panels ??= [];
 fixture.equipment ??= {
   id: "fixture-pool",
   epoch: 0,
@@ -19,6 +20,7 @@ fixture.equipment ??= {
   shared: false,
   exclusive: false,
 };
+fixture.panels ??= [];
 fixture.sessions.push({
   ...fixture.sessions[0],
   id: "100000000000000083",

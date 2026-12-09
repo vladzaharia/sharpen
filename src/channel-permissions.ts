@@ -32,7 +32,15 @@ export function channelPermissions(
   return permissions;
 }
 
+export const canViewChannel = (permissions: bigint) =>
+  (permissions & VIEW_CHANNEL) === VIEW_CHANNEL;
+
 export function hasPanelPermissions(permissions: bigint) {
   const needed = VIEW_CHANNEL | SEND_MESSAGES | PIN_MESSAGES;
+  return (permissions & needed) === needed;
+}
+
+export function hasPostPermissions(permissions: bigint) {
+  const needed = VIEW_CHANNEL | SEND_MESSAGES;
   return (permissions & needed) === needed;
 }
