@@ -924,6 +924,7 @@
   }
   .layer-body {
     flex: 1 0 auto;
+    align-content: start;
     padding-block: var(--layer-pad);
   }
   /* A footer, or a form whose last child is its submit, sticks to the bottom. */
@@ -1026,8 +1027,9 @@
   .toast-viewport {
     position: fixed;
     z-index: 60;
-    inset-block-end: max(1rem, env(safe-area-inset-bottom));
-    inset-inline: 1rem;
+    /* Top, so a receipt never covers a sheet's or dialog's actions. */
+    inset-block: max(0.5rem, env(safe-area-inset-top)) auto;
+    inset-inline: 0.5rem;
     display: grid;
     justify-items: center;
     gap: var(--space-sm);
@@ -1067,7 +1069,7 @@
   }
   @media (min-width: 851px) {
     .toast-viewport {
-      inset-block: 1rem auto;
+      inset-block-start: 1rem;
       inset-inline: auto 1rem;
       justify-items: end;
     }
@@ -1081,7 +1083,7 @@
     .toast[data-starting-style],
     .toast[data-ending-style] {
       opacity: 0;
-      translate: 0 0.5rem;
+      translate: 0 -0.5rem;
     }
   }
 
@@ -1432,6 +1434,8 @@
   .sidebar > .legal {
     margin-block-start: auto;
     padding-inline: 0.5rem;
+    justify-content: space-between;
+    gap: 0 0.5rem;
   }
   @media (max-width: 850px) {
     .app-shell {
@@ -1933,8 +1937,9 @@
   #status {
     position: fixed;
     z-index: 60;
-    inset-block-end: max(1rem, env(safe-area-inset-bottom));
-    inset-inline: 1rem;
+    /* Top, so a receipt never covers a sheet's or dialog's actions. */
+    inset-block: max(0.5rem, env(safe-area-inset-top)) auto;
+    inset-inline: 0.5rem;
     inline-size: min(calc(100% - 2rem), 24rem);
     margin-inline: auto;
     padding: 0.7rem 0.9rem;

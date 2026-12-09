@@ -20,7 +20,6 @@ fixture.equipment ??= {
   shared: false,
   exclusive: false,
 };
-fixture.panels ??= [];
 fixture.sessions.push({
   ...fixture.sessions[0],
   id: "100000000000000083",
