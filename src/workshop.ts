@@ -19,12 +19,16 @@ import {
   POST_FAILED,
   pairs,
   passesPerBlade,
-  ROLES_NOT_CHECKED,
   TEAMS_OFF,
   TEAMS_UNAVAILABLE,
   TEAMS_UNAVAILABLE_NOTICE,
 } from "./copy";
-import { type Access, computeAccess, linkedTeamRoles } from "./core/access";
+import {
+  type Access,
+  canSwitchModules,
+  computeAccess,
+  linkedTeamRoles,
+} from "./core/access";
 import { type AppGrants, appGrants } from "./core/apps";
 import {
   callKind,
@@ -46,6 +50,12 @@ import {
   type ProfileSection,
   postKinds,
 } from "./core/module";
+import {
+  enabledModules,
+  moduleOn,
+  modulesOf,
+  setModule,
+} from "./core/module-registry";
 import {
   closeOfferOnReservation,
   endOffers,
@@ -157,13 +167,14 @@ import {
   validateSettings,
 } from "./settings";
 import { sharpeningModule } from "./sharpening/module";
+import { caThreadNote, checkThreadAgain } from "./team/alerts";
 import { opponentLogoPath } from "./team/card";
 import {
   applyDisciplineAction,
   disciplineView,
   isDisciplineAction,
 } from "./team/discipline";
-import { teamBroken, teamState } from "./team/discord";
+import { teamBroken, teamOn } from "./team/discord";
 import { DM_ID, dmGuild, dmRows } from "./team/dm";
 import {
   applyGamedayOp,
@@ -246,7 +257,6 @@ import {
   DEFAULT_TEAM_SETTINGS,
   gameSettings,
   saveGameSettings,
-  teamTransition,
   validateTeamSettings,
 } from "./team/settings";
 import {
@@ -661,13 +671,22 @@ export class Workshop extends DurableObject<Env> {
   async teamLinks(actor: Actor) {
     this.teamReader(actor);
     const settings = this.settings();
-    return teamLinks(
+    const result = teamLinks(
       this.ctx.storage.sql,
       computeAccess(actor, settings),
       settings,
       this.modules,
-      this.enabledModules().has("team"),
     );
+    const on = this.enabledModules().has("team");
+    const core = { storage: this.ctx.storage };
+    // Why a team has no Captains thread, for the No thread badge; none while Teams is off.
+    return {
+      ...result,
+      links: result.links.map((link) => ({
+        ...link,
+        thread: on ? (caThreadNote(core, link.id) ?? null) : null,
+      })),
+    };
   }
   /** The rules reference for any member while Teams is on (design 18.9). */
   async teamRules(
@@ -1046,6 +1065,19 @@ export class Workshop extends DurableObject<Env> {
         .toArray().length === 0
         ? await syncNowStatus(this.leagueCore(), String(payload.teamId ?? ""))
         : null;
+    // Check again looks at Discord, so it runs before the transaction; a replay never asks.
+    if (
+      action === "thread-check" &&
+      computeAccess(actor, this.settings()).manager &&
+      this.ctx.storage.sql
+        .exec("SELECT 1 FROM mutations WHERE id = ?", key)
+        .toArray().length === 0
+    )
+      await checkThreadAgain(
+        this.leagueCore(),
+        String(payload.teamId ?? ""),
+        Math.floor(Date.now() / 1000),
+      );
     const result = runMutation(this.ctx.storage, "mutations", key, () => {
       // A replay is answered before this, so a request that already ran is never refused later.
       const sql = this.ctx.storage.sql;
@@ -1076,6 +1108,8 @@ export class Workshop extends DurableObject<Env> {
         const person = personOf(sql, actor.id);
         if (!person) throw new InputError("Positions are unavailable.");
         saveRanking(sql, person, payload.positions, "self", actor.id);
+      } else if (action === "thread-check") {
+        deny(access.manager, "Only a manager can do this.");
       } else if (action === "positions-import") {
         deny(access.manager, "Only a manager can do this.");
         extra = {
@@ -1710,7 +1744,10 @@ export class Workshop extends DurableObject<Env> {
         organizerRoleId: this.env.ORGANIZER_ROLE_ID || "",
       }),
     };
-    settings.team = { ...DEFAULT_TEAM_SETTINGS, ...settings.team };
+    // The one place settings are loaded: an older Worker's team `state` is dropped here, never read.
+    const { state: _legacyState, ...team } =
+      settings.team as typeof settings.team & Record<string, unknown>;
+    settings.team = { ...DEFAULT_TEAM_SETTINGS, ...team };
     settings.sharpening = {
       ...DEFAULT_SETTINGS.sharpening,
       ...settings.sharpening,
@@ -4220,7 +4257,7 @@ export class Workshop extends DurableObject<Env> {
     )
       return undefined;
     const core = { storage: this.ctx.storage };
-    if (teamBroken(core) || teamState(core) === "off") return undefined;
+    if (teamBroken(core) || !teamOn(core)) return undefined;
     const sql = this.ctx.storage.sql;
     if (action === "cancel") {
       const config = this.config(match?.[2] ?? "");
@@ -5252,6 +5289,7 @@ export class Workshop extends DurableObject<Env> {
         epoch: this.ctx.storage.kv.get<number>("equipment-epoch") ?? 0,
       },
       settings,
+      enabledModules: enabledModules(modulesOf(this.ctx.storage)),
       teamModule: this.teamModuleStatus(assignable),
       /** The server's message defaults, for Settings; null while teams are off. */
       messageDefaults: this.messageDefaults(),
@@ -5260,6 +5298,10 @@ export class Workshop extends DurableObject<Env> {
         name: actor.name,
         avatar: actor.avatar,
         admin: isAdmin(actor),
+        manager: computeAccess(actor, this.settings()).manager,
+        canSwitchModules: canSwitchModules(
+          computeAccess(actor, this.settings()),
+        ),
       },
       hollows: HOLLOW_CATALOG.map((h) => ({
         ...h,
@@ -5379,10 +5421,6 @@ export class Workshop extends DurableObject<Env> {
           false,
         );
     }
-    const assignable =
-      !replay && payload.action === "module-state"
-        ? await this.assignableRoles(guildId)
-        : null;
     const result = this.ctx.storage.transactionSync(() => {
       const seen = this.ctx.storage.sql
         .exec<{ result: string }>(
@@ -5396,7 +5434,7 @@ export class Workshop extends DurableObject<Env> {
           created?: number;
           error?: string;
         };
-      const value = this.applyMutation(actor, guildId, payload, assignable);
+      const value = this.applyMutation(actor, guildId, payload);
       this.ctx.storage.sql.exec(
         "INSERT INTO mutations VALUES (?, ?)",
         String(payload.requestId),
@@ -5555,7 +5593,6 @@ export class Workshop extends DurableObject<Env> {
     actor: Actor,
     guildId: string,
     payload: Record<string, unknown>,
-    assignable: Assignable,
   ) {
     const settings = this.settings();
     if (payload.action === "settings") {
@@ -5866,7 +5903,7 @@ export class Workshop extends DurableObject<Env> {
     } else if (payload.action === "session-edit") {
       return this.editSession(settings, guildId, payload);
     } else if (payload.action === "module-state")
-      this.submitTeamState(actor, settings, payload.state, assignable);
+      this.submitModuleState(actor, settings, payload);
     else throw new InputError("Unknown action.");
     return { saved: true };
   }
@@ -6174,29 +6211,52 @@ export class Workshop extends DurableObject<Env> {
       }
     }
   }
-  /** Set up, Turn on teams and Turn off (design 7.1), shared by every surface that changes the state. */
-  private submitTeamState(
+  /**
+   * Turn a module on or off (settings design 2.3): server administrators only, inside the
+   * caller's transaction, audited. The same state again changes nothing.
+   * Only Teams can be switched until the Sharpening gate lands (S01b).
+   */
+  private submitModuleState(
     actor: Actor,
     settings: Settings,
-    state: unknown,
-    assignable: Assignable,
+    payload: Record<string, unknown>,
   ) {
-    if (!isAdmin(actor))
-      throw new InputError("Only server managers can change settings.");
-    if (teamBroken({ storage: this.ctx.storage }))
+    if (!canSwitchModules(computeAccess(actor, settings)))
+      throw new InputError("Only a server administrator can change this.");
+    // An open tab from before the registry still sends {state}.
+    const module = payload.module ?? (payload.state ? "team" : undefined);
+    const on =
+      typeof payload.on === "boolean"
+        ? payload.on
+        : payload.state === "on" || payload.state === "setup"
+          ? true
+          : payload.state === "off"
+            ? false
+            : undefined;
+    if (module !== "team" || on === undefined)
+      throw new InputError("Couldn’t change modules. Try again.");
+    if (on && teamBroken({ storage: this.ctx.storage }))
       throw new InputError(TEAMS_UNAVAILABLE_NOTICE);
-    const from = settings.team.state;
-    if (assignable === "failed" && state === "on" && from !== "on")
-      throw new InputError(ROLES_NOT_CHECKED);
-    const to = teamTransition(
-      from,
-      state,
-      this.teamModuleStatus(assignable).withRole,
-    );
-    if (to === from) return;
-    this.saveSettings({ ...settings, team: { ...settings.team, state: to } });
-    // Published team posts stay as they are; nothing unpublished goes out.
-    if (to === "off") {
+    const stored = modulesOf(this.ctx.storage);
+    if (moduleOn(stored, module) === on) return;
+    const now = Date.now();
+    setModule(this.ctx.storage, module, on, actor.id, now);
+    // The audit table comes with the team module's migrations; a module that could not migrate has none, and may still be turned off.
+    if (
+      this.ctx.storage.sql
+        .exec("SELECT 1 FROM sqlite_master WHERE name = 'team_audit'")
+        .toArray().length
+    )
+      this.ctx.storage.sql.exec(
+        "INSERT INTO team_audit (subject, before, after, actor_id, at) VALUES (?, ?, ?, ?, ?)",
+        `module:${module}`,
+        on ? "off" : "on",
+        on ? "on" : "off",
+        actor.id,
+        Math.floor(now / 1000),
+      );
+    // Published team posts stay as they are; nothing unpublished goes out. The planner rebuilds them on turn-on.
+    if (!on) {
       this.ctx.storage.sql.exec(
         "UPDATE posts SET active = 0 WHERE module = 'team' AND message_id IS NULL AND active = 1",
       );
@@ -6226,7 +6286,6 @@ export class Workshop extends DurableObject<Env> {
     ).size;
     const broken = teamBroken({ storage: this.ctx.storage });
     return {
-      state: this.settings().team.state,
       broken,
       teams: counts?.teams ?? 0,
       withRole,

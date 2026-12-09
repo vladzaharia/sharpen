@@ -15,6 +15,7 @@ import {
   guildId,
   interaction,
   registerPlayer,
+  teamsOff,
   userId,
   workshop,
 } from "./helpers";
@@ -204,13 +205,14 @@ describe("position ranking rules", () => {
 describe("Positions in Discord", () => {
   it("is hidden while teams are off", async () => {
     await registerPlayer();
+    await teamsOff();
     const card = text(
       await workshop().handle(interaction({ data: { name: "profile" } })),
     );
     expect(card).not.toContain("Positions");
     expect(card).not.toContain("tm:me");
     expect(text(await workshop().handle(press("tm:me:-:ranks")))).toContain(
-      "Teams are off",
+      "Team management is off",
     );
   });
 
@@ -347,6 +349,7 @@ describe("Positions in Discord", () => {
 describe("Positions on the web profile", () => {
   it("is absent while teams are off and refused", async () => {
     await registerPlayer();
+    await teamsOff();
     expect(await workshop().profilePositions(player)).toBeUndefined();
     expect(
       await workshop().submitProfile(player, {

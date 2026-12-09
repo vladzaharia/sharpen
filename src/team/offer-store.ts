@@ -5,6 +5,7 @@ import {
   OFFER_SWEEP_KEY,
   OFFERS_LIVE,
   offerNoticeId,
+  offersOn,
   outstandingOffers,
   withdrawSurplus,
 } from "../core/offers";
@@ -469,8 +470,7 @@ export function answerWithOffer(
     }
     return { ...result, offer: null };
   }
-  if (result.forOther || ctx.settings.team.state !== "on")
-    return { ...result, offer: null };
+  if (result.forOther || !offersOn(storage)) return { ...result, offer: null };
   // The answer is the feature; a failing offer step rolls back only itself and the next tick reconciles.
   try {
     return {
@@ -1037,7 +1037,7 @@ export function offerTick(
   live = OFFERS_LIVE,
 ) {
   const ctx = context(storage);
-  if (!live || ctx.settings.team.state !== "on") return;
+  if (!live || !offersOn(storage)) return;
   const now = Math.floor(nowMs / 1000);
   storage.transactionSync(() => {
     const reconciled = reconcile(storage, ctx, now);
@@ -1085,7 +1085,7 @@ export function offerWakes(
   live = OFFERS_LIVE,
 ): number[] {
   const ctx = context(storage);
-  if (!live || ctx.settings.team.state !== "on") return [];
+  if (!live || !offersOn(storage)) return [];
   const now = Math.floor(nowMs / 1000);
   const times: number[] = [];
   if (pendingEdits(storage.sql, 1).length) times.push(nowMs);

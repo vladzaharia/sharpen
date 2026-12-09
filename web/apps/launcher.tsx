@@ -12,7 +12,7 @@ import {
   rememberServer,
 } from "../client";
 import { Avatar, Button, Empty, Failure, Pending, SelectField } from "../ui";
-import { ExternalLink, useSignOut } from "../workspace";
+import { ExternalLink, signInUrl, useSignOut } from "../workspace";
 import { APP_REGISTRY } from "./registry";
 import { AppShell } from "./shell";
 
@@ -54,9 +54,7 @@ export function Launcher() {
       apps.error instanceof ApiError &&
       apps.error.status === 401
     )
-      location.replace(
-        `/auth/discord?next=${encodeURIComponent(`/apps${location.search}`)}`,
-      );
+      location.replace(signInUrl(`/apps${location.search}`));
   }, [apps.error]);
 
   const list = apps.data;

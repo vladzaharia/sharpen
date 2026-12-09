@@ -72,13 +72,18 @@ try {
       }),
     );
     let equipment = { ...fixture.equipment };
+    let enabledModules = [...fixture.enabledModules];
     await page.route(`${origin}/api/dashboard**`, (route) =>
-      route.fulfill({ json: { ...fixture, equipment } }),
+      route.fulfill({ json: { ...fixture, equipment, enabledModules } }),
     );
     await page.route(`${origin}/api/action**`, async (route) => {
       const payload = route.request().postDataJSON();
       writes.push(payload);
       for (const resolve of writeWaiters.splice(0)) resolve(payload);
+      if (payload.action === "module-state")
+        enabledModules = payload.on
+          ? [...new Set([...enabledModules, payload.module])]
+          : enabledModules.filter((id) => id !== payload.module);
       if (payload.action === "equipment-pool")
         equipment =
           payload.sourceGuildId === "own"
@@ -98,7 +103,7 @@ try {
     await page.route(`${origin}/api/profile?*`, (route) =>
       route.fulfill({ status: 403, json: { error: "Profile unavailable." } }),
     );
-    await page.goto(origin);
+    await page.goto(`${origin}/dashboard`);
     await page
       .getByRole("heading", { name: "Overview", exact: true })
       .waitFor()
@@ -312,8 +317,42 @@ try {
     await screenshot("requests");
     await navigation("Settings");
     await page.locator('[name="slotMinutes"]').waitFor();
-    await page.getByRole("button", { name: "Set up", exact: true }).waitFor();
+    // Teams ships on: the switch turns it off after saying what stops.
+    const teamsOff = page.getByRole("button", {
+      name: "Turn off",
+      exact: true,
+    });
+    await teamsOff.waitFor();
     await screenshot("settings", true);
+    await teamsOff.click();
+    const offDialog = page.getByRole("dialog", {
+      name: "Turn off team management?",
+    });
+    await offDialog
+      .getByText("Cards, reminders and alerts stop. Posted messages stay.")
+      .waitFor();
+    await screenshot("teams-off-confirm");
+    const switched = await written(() =>
+      offDialog.getByRole("button", { name: "Turn off", exact: true }).click(),
+    );
+    assert.equal(switched.action, "module-state");
+    assert.equal(switched.module, "team");
+    assert.equal(switched.on, false);
+    await page
+      .getByRole("status")
+      .filter({ hasText: "Team management turned off." })
+      .waitFor();
+    const teamsOn = page.getByRole("button", { name: "Turn on", exact: true });
+    await teamsOn.waitFor();
+    await teamsOn.click();
+    const onDialog = page.getByRole("dialog", {
+      name: "Turn on team management?",
+    });
+    const switchedOn = await written(() =>
+      onDialog.getByRole("button", { name: "Turn on", exact: true }).click(),
+    );
+    assert.equal(switchedOn.on, true);
+    await teamsOff.waitFor();
     await page.locator('[name="slotMinutes"]').fill("6");
     const zoneField = page.getByLabel("Time zone", { exact: true });
     await zoneField.fill("America/Toronto");
@@ -417,11 +456,108 @@ try {
       `${name}: layout, availability, scheduling, validation, and settings passed`,
     );
   }
+  for (const [name, width, height] of [
+    ["phone", 390, 844],
+    ["tablet", 820, 1180],
+    ["desktop", 1440, 1000],
+  ]) {
+    const context = await browser.newContext({
+      viewport: { width, height },
+      reducedMotion: "reduce",
+    });
+    const page = await context.newPage();
+    page.on("pageerror", (error) => failures.push(error.message));
+    // Each entry point lands on the same screen; the primary action carries the destination.
+    for (const [entry, primary] of [
+      ["/", "/profile"],
+      ["/signin", "/profile"],
+      ["/signin?next=%2Fdashboard", "/dashboard"],
+      ["/dashboard", "/dashboard"],
+      ["/signin?next=%2F%2Fevil.example", "/profile"],
+    ]) {
+      await page.goto(origin + entry);
+      if (entry === "/dashboard") {
+        // The dashboard is a client route: signed out, its first request sends the person here.
+        await page.waitForURL((url) => url.pathname === "/signin");
+        assert.equal(new URL(page.url()).searchParams.get("next"), primary);
+      }
+      await page
+        .getByRole("heading", { name: "Sign in", exact: true })
+        .waitFor();
+      const links = page.locator("main a");
+      assert.deepEqual(await links.allInnerTexts(), [
+        "Continue with Discord",
+        "Apps",
+        "Dashboard",
+        "Privacy",
+        "Terms",
+      ]);
+      assert.equal(
+        await links.nth(0).getAttribute("href"),
+        `/auth/discord?next=${encodeURIComponent(primary)}`,
+      );
+      assert.equal(
+        await links.nth(1).getAttribute("href"),
+        "/auth/discord?next=%2Fapps",
+      );
+      assert.equal(
+        await links.nth(2).getAttribute("href"),
+        "/auth/discord?next=%2Fdashboard",
+      );
+      const [apps, dashboard] = await Promise.all([
+        links.nth(1).boundingBox(),
+        links.nth(2).boundingBox(),
+      ]);
+      assert.equal(apps.height, dashboard.height);
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+      assert.equal(
+        await links.nth(0).evaluate((node) => getComputedStyle(node).cursor),
+        "pointer",
+      );
+    }
+    await page.goto(`${origin}/signin`);
+    await page.screenshot({ path: `${output}/sign-in-${name}.png` });
+    // Focus order: primary, Apps, Dashboard, Privacy, Terms.
+    const order = [];
+    for (let index = 0; index < 5; index += 1) {
+      await page.keyboard.press("Tab");
+      order.push(await page.evaluate(() => document.activeElement.textContent));
+    }
+    assert.deepEqual(order, [
+      "Continue with Discord",
+      "Apps",
+      "Dashboard",
+      "Privacy",
+      "Terms",
+    ]);
+    for (const [entry, target] of [
+      ["Continue with Discord", "%2Fprofile"],
+      ["Apps", "%2Fapps"],
+      ["Dashboard", "%2Fdashboard"],
+    ]) {
+      const href = await page
+        .getByRole("link", { name: entry, exact: true })
+        .getAttribute("href");
+      const response = await context.request.get(origin + href, {
+        maxRedirects: 0,
+      });
+      if (response.status() === 302)
+        assert.ok(
+          response.headers().location.startsWith("https://discord.com/"),
+        );
+      assert.ok(href.endsWith(target));
+    }
+    await context.close();
+  }
   const context = await browser.newContext();
   const page = await context.newPage();
   page.on("pageerror", (error) => failures.push(error.message));
   await page.goto(origin);
-  await page.getByRole("link", { name: "Sign in with Discord" }).waitFor();
+  await page.getByRole("link", { name: "Continue with Discord" }).waitFor();
   assert.equal(
     await page.getByRole("button", { name: "Menu", exact: true }).count(),
     0,
@@ -435,7 +571,7 @@ try {
   await page.screenshot({ path: `${output}/error-missing.png` });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(origin);
-  await page.getByRole("link", { name: "Sign in with Discord" }).waitFor();
+  await page.getByRole("link", { name: "Continue with Discord" }).waitFor();
   await page.screenshot({ path: `${output}/phone-sign-in.png` });
   const callback = await page.goto(`${origin}/auth/callback`);
   const configured = callback.status() === 400;
@@ -446,6 +582,11 @@ try {
     })
     .waitFor();
   await page.screenshot({ path: `${output}/phone-auth-recovery.png` });
+  for (const width of [820, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.screenshot({ path: `${output}/auth-recovery-${width}.png` });
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
   if (configured) {
     const oauth = await context.request.get(
       `${origin}/auth/discord?interactive=1`,
@@ -459,7 +600,21 @@ try {
     await page
       .getByRole("heading", { name: "Discord sign-in cancelled" })
       .waitFor();
+    assert.deepEqual(await page.locator("main a").allInnerTexts(), [
+      "Try again",
+      "Apps",
+      "Dashboard",
+      "Privacy",
+      "Terms",
+    ]);
     await page.screenshot({ path: `${output}/phone-auth-cancelled.png` });
+    for (const width of [820, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.screenshot({
+        path: `${output}/auth-cancelled-${width}.png`,
+      });
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
   }
   await page.route(`${origin}/api/profile-servers`, (route) =>
     route.fulfill({ json: { servers: [] } }),
@@ -469,7 +624,7 @@ try {
       json: { servers: [], installUrl: "https://discord.com/oauth2/authorize" },
     }),
   );
-  await page.goto(origin);
+  await page.goto(`${origin}/dashboard`);
   await page.getByRole("heading", { name: "No Sharpen servers" }).waitFor();
   await page.screenshot({ path: `${output}/phone-no-servers.png` });
   await page.route(`${origin}/api/servers`, (route) =>
