@@ -1,10 +1,17 @@
 import { escapeMarkdown, keepOrder, richMessage } from "../discord-layout";
-import { componentEmoji, type EmojiName, textEmoji } from "../emojis";
+import {
+  componentEmoji,
+  type EmojiName,
+  lineEmoji,
+  pairEmoji,
+  textEmoji,
+} from "../emojis";
 import type { Message, MessageRows } from "../protocol";
 import type { Answer, AnswerRow } from "./availability";
 import { isLate, leavesEarly } from "./availability";
 import { type CardGame, calledOffWord, gameName, teamLogo } from "./card";
 import { reminderIds } from "./reminders";
+import { type Spot, slotKind, slotLine, slotPosition } from "./roster";
 
 /** A game as the player DMs read it. */
 export type DmGame = CardGame & { locker_room: string };
@@ -151,19 +158,51 @@ export function nudgeMessage(
   );
 }
 
-/** The game-day DM (design 8.7). The lineup line is the draft state until lineups exist; `mine` shows the answer after a press, with the game, the card link and the buttons kept. */
+/** The player's spot in words: "You're on Line 2 · Wing"; `changed` words it as news ("You're now on"). */
+export function spotLine(spot: Spot, changed = false): string {
+  const now = changed ? "now " : "";
+  if (!spot) return `${textEmoji("roster_scratch")} You're out of the lineup`;
+  const n = slotLine(spot.slot);
+  const position = slotPosition(spot.slot);
+  switch (slotKind(spot.slot)) {
+    case "line":
+      return position === "C"
+        ? `${textEmoji(lineEmoji(n))} You're ${now}on Line ${n} · ${textEmoji("pos_c")} Center`
+        : `${textEmoji(lineEmoji(n))} You're ${now}on Line ${n} · ${textEmoji("pos_w")} Wing`;
+    case "pair":
+      return `${textEmoji(pairEmoji(n))} You're ${now}on D pair ${n} · ${textEmoji("pos_d")} Defense`;
+    case "goal":
+      return n === 1
+        ? `${textEmoji("goalie_start")} You're ${now}the starting goalie`
+        : `${textEmoji("pos_g")} You're ${now}the backup goalie`;
+    case "spare":
+      return `${textEmoji("roster_spare")} You're ${now}a spare`;
+    case "unplaced":
+      return `${textEmoji("lineup_draft")} Your spot is not set yet`;
+    case "scratch":
+      return `${textEmoji("roster_scratch")} You're out of the lineup`;
+  }
+}
+
+/** The game-day DM (design 8.7). The lineup line is the player's published spot, or that the lineup is not out yet (`spot` undefined); `mine` shows the answer after a press, with the game, the card link and the buttons kept. */
 export function gameDayMessage(
   game: DmGame,
   guildId: string,
   cardUrl: string | undefined,
   mine?: Pick<AnswerRow, "status" | "timing"> | null,
+  spot?: Spot,
 ): Message {
   const lines = [
     `${textEmoji("game_day")} Today <t:${game.starts_at}:t> · <t:${game.starts_at}:R>`,
   ];
   const detail = details(game);
   if (detail) lines.push(detail);
-  lines.push(`${textEmoji("lineup_draft")} Lineup not out yet`);
+  if (mine?.status !== "out")
+    lines.push(
+      spot === undefined
+        ? `${textEmoji("lineup_draft")} Lineup not out yet`
+        : spotLine(spot),
+    );
   const late = mine ? isLate(mine.timing) : false;
   if (mine?.status === "out")
     lines.push(`${textEmoji("answer_out")} You're out`);
@@ -318,5 +357,42 @@ export function movedMessage(
     ]),
     [],
     AMBER,
+  );
+}
+
+/**
+ * Lineup changed (design 8.7): an update moved, added or removed the player. Today's game shows its time;
+ * a later one its date. Can't Make It answers Out from here, and the card is one tap away.
+ */
+export function lineupChangedMessage(
+  game: DmGame,
+  guildId: string,
+  cardUrl: string | undefined,
+  spot: Spot,
+  today: boolean,
+): Message {
+  return richMessage(
+    `${textEmoji("lineup_published")} Lineup changed`,
+    [
+      `${teamLogo(game)} ${gameName(game)}`,
+      spotLine(spot, true),
+      today
+        ? `${textEmoji("game_day")} Today <t:${game.starts_at}:t>`
+        : `${textEmoji("game")} <t:${game.starts_at}:f>`,
+    ],
+    keepOrder([
+      {
+        type: 1,
+        components: [
+          {
+            type: 2,
+            style: 2,
+            label: "Can't Make It",
+            custom_id: dmId(guildId, withKind("gd", game.id), "out"),
+          },
+          ...cardLink(cardUrl).flatMap((row) => row.components),
+        ],
+      } as MessageRows[number],
+    ]),
   );
 }

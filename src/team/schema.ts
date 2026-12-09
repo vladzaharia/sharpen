@@ -166,6 +166,38 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   {
+    name: "team-0007-rosters",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS rosters (
+          game_id TEXT PRIMARY KEY REFERENCES games(id),
+          state TEXT NOT NULL DEFAULT 'draft' CHECK (state IN ('draft','published')),
+          generator TEXT NOT NULL DEFAULT 'lineup-1',
+          input_hash TEXT NOT NULL DEFAULT '',
+          needs_review TEXT NOT NULL DEFAULT '[]',
+          revision INTEGER NOT NULL DEFAULT 0,
+          published_revision INTEGER, published_by TEXT, published_at INTEGER,
+          published_slots TEXT, published_issues TEXT,
+          publishes INTEGER NOT NULL DEFAULT 0,
+          updated_by TEXT, updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS roster_slots (
+          game_id TEXT NOT NULL REFERENCES rosters(game_id) ON DELETE CASCADE,
+          slot TEXT NOT NULL,
+          person_id TEXT REFERENCES people(id),
+          position TEXT NOT NULL CHECK (position IN ('C','W','D','G','X')),
+          line INTEGER NOT NULL,
+          rank_used INTEGER,
+          source TEXT NOT NULL DEFAULT 'auto' CHECK (source IN ('auto','ca')),
+          locked INTEGER NOT NULL DEFAULT 0,
+          vacated_by TEXT,
+          PRIMARY KEY (game_id, slot)
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS roster_slots_person ON roster_slots(game_id, person_id) WHERE person_id IS NOT NULL;
+      `);
+    },
+  },
+  {
     name: "team-0010-league",
     run(sql) {
       sql.exec(`
