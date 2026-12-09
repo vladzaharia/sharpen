@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { messageSize } from "../src/discord-layout";
+import type { Message } from "../src/protocol";
 import { daysmart } from "../src/stick-puck/adapters/daysmart";
-import { LIMITS, partsFor, splitDays } from "../src/stick-puck/layout";
+import { BUDGET, LIMITS, partsFor, splitDays } from "../src/stick-puck/layout";
 import { SEATTLE } from "../src/stick-puck/packs";
 import {
   type ArenaWeek,
@@ -11,6 +12,7 @@ import {
   goingButtonId,
   weekRange,
 } from "../src/stick-puck/render";
+import { localDate, zonedEpoch } from "../src/stick-puck/time";
 import { sessionKey } from "../src/stick-puck/types";
 import { expectRich } from "./discord-expect";
 import {
@@ -20,7 +22,7 @@ import {
   WEEK_MONDAY,
 } from "./stick-puck-fixtures";
 
-const texts = (message: ReturnType<typeof arenaMessage>): string[] => {
+const texts = (message: Message): string[] => {
   const out: string[] = [];
   const visit = (node: unknown) => {
     if (!node || typeof node !== "object") return;
@@ -32,17 +34,23 @@ const texts = (message: ReturnType<typeof arenaMessage>): string[] => {
   message.components?.forEach(visit);
   return out;
 };
+const LA = "America/Los_Angeles";
 const json = (value: unknown) => JSON.stringify(value);
-const hasButton = (message: ReturnType<typeof arenaMessage>) =>
-  json(message).includes('"custom_id"');
+const hasButton = (message: Message) => json(message).includes('"custom_id"');
+const must = (message: Message | null | undefined) => {
+  if (!message) throw new Error("expected a message");
+  return message;
+};
 const all = (week: ArenaWeek) => {
   const days = dayBlocks(week).map((b) => b.date);
-  return arenaMessage(week, 1, 1, days);
+  return must(arenaMessage(week, 1, 1, days));
 };
-const parted = (week: ArenaWeek, parts: number) =>
+const rawParts = (week: ArenaWeek, parts: number) =>
   splitDays(week, parts).map((days, i) =>
     arenaMessage(week, i + 1, parts, days),
   );
+const parted = (week: ArenaWeek, parts: number) =>
+  rawParts(week, parts).map(must);
 
 describe("dates", () => {
   it("labels a day and a week", () => {
@@ -132,6 +140,14 @@ describe("one arena's message", () => {
     expect(hasButton(message)).toBe(false);
     const month = { ...week, monday: "2026-12-28", today: "2026-12-28" };
     expect(texts(all(month)).at(-1)).toBe("No Stick and Puck Dec 28 to Jan 3");
+    const saturday = { ...week, today: "2026-12-19" };
+    expect(texts(all(saturday)).at(-1)).toBe("No Stick and Puck Dec 19 to 20");
+    const before = { ...week, today: "2026-12-10" };
+    expect(texts(all(before)).at(-1)).toBe("No Stick and Puck Dec 14 to 20");
+    const crossing = { ...month, today: "2026-12-31" };
+    expect(texts(all(crossing)).at(-1)).toBe(
+      "No Stick and Puck Dec 31 to Jan 3",
+    );
   });
 
   it("past days drop from Wednesday", () => {
@@ -141,6 +157,18 @@ describe("one arena's message", () => {
     expect(dates).not.toContain("2026-12-15");
     const over = { ...week, today: "2026-12-21" };
     expect(texts(all(over)).at(-1)).toBe("No Stick and Puck Dec 14 to 20");
+    // Every remaining day is past, though earlier days had sessions.
+    const late = {
+      ...week,
+      today: "2026-12-20",
+      sessions: week.sessions.filter(
+        (s) => localDate(s.startsAt, LA) < "2026-12-20",
+      ),
+    };
+    expect(texts(all(late))).toEqual([
+      "### Lynnwood Ice Center",
+      "No Stick and Puck Dec 20",
+    ]);
   });
 
   it("the going line: count, three mentions in joined order, +2 more for five goers, and no pings", () => {
@@ -162,6 +190,108 @@ describe("one arena's message", () => {
     );
     expect(lines.filter((l) => l.startsWith("-# "))).toHaveLength(2);
     expect(five).toBeDefined();
+  });
+
+  it.each([
+    [0, null],
+    [1, /Going 1 · <@9000000000000000000>$/],
+    [
+      3,
+      /Going 3 · <@9000000000000000000> <@9000000000000000001> <@9000000000000000002>$/,
+    ],
+    [4, /Going 4 · .* \+1 more$/],
+    [250, /Going 250 · .* \+247 more$/],
+  ])("going count %s", (count, pattern) => {
+    const week = arenaWeek("lynnwood", 0);
+    const [first] = week.sessions;
+    if (!first) throw new Error("fixture");
+    if (count) week.going.set(sessionKey(first), goerIds(count));
+    const lines = texts(all(week))
+      .join("\n")
+      .split("\n")
+      .filter((l) => l.startsWith("-# "));
+    if (!pattern) expect(lines).toEqual([]);
+    else {
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toMatch(pattern);
+      expect((lines[0]?.match(/<@/g) ?? []).length).toBe(Math.min(count, 3));
+    }
+  });
+
+  it("groups days in the pack zone across the DST weeks and late Sunday night", () => {
+    const base = arenaWeek("lynnwood", 0);
+    const at = (
+      date: string,
+      time: string,
+      ref: string,
+    ): ArenaWeek["sessions"][number] => {
+      const startsAt = zonedEpoch(date, time, LA);
+      if (startsAt === null) throw new Error("time");
+      return { rinkId: "lynnwood", ref, startsAt, endsAt: startsAt + 3600 };
+    };
+    const cases: [string, string[]][] = [
+      ["2027-03-08", ["2027-03-14", "2027-03-14", "2027-03-15"]],
+      ["2026-10-26", ["2026-11-01", "2026-11-01", "2026-11-01"]],
+      ["2026-12-14", ["2026-12-20", "2026-12-20", "2026-12-20"]],
+    ];
+    for (const [monday, dates] of cases) {
+      const times = ["00:30:00", "23:30:00"];
+      const sessions = dates
+        .slice(0, 2)
+        .map((d, i) => at(d, times[i] ?? "12:00:00", `${monday}-${i}`));
+      const week = { ...base, monday, today: monday, sessions };
+      const blocks = dayBlocks(week);
+      expect(blocks.map((b) => b.date)).toEqual([
+        ...new Set(dates.slice(0, 2)),
+      ]);
+      expect(
+        blocks.every(
+          (b) =>
+            b.text.split("\n").length === 2 || b.text.split("\n").length === 3,
+        ),
+      ).toBe(true);
+    }
+    const sunday = {
+      ...base,
+      sessions: [at("2026-12-20", "23:30:00", "late")],
+    };
+    expect(dayBlocks(sunday).map((b) => b.date)).toEqual(["2026-12-20"]);
+    expect(texts(all(sunday))[1]).toContain("**Sun, Dec 20**");
+  });
+
+  it("orders same-start sessions by end, then surface, whatever the input order", () => {
+    const week = arenaWeek("kraken", 0);
+    const [a] = week.sessions;
+    if (!a) throw new Error("fixture");
+    const mk = (ref: string, endsAt: number, surface: string) => ({
+      ...a,
+      ref,
+      endsAt,
+      surface,
+    });
+    const list = [
+      mk("1", a.startsAt + 7200, "Rink 1"),
+      mk("2", a.startsAt + 3600, "Rink 2"),
+      mk("3", a.startsAt + 3600, "Rink 1"),
+    ];
+    const render = (sessions: typeof list) =>
+      dayBlocks({ ...week, sessions })[0]?.text;
+    const expected = render(list);
+    for (const order of [
+      [0, 1, 2],
+      [2, 1, 0],
+      [1, 2, 0],
+      [2, 0, 1],
+    ])
+      expect(render(order.map((i) => list[i] as (typeof list)[number]))).toBe(
+        expected,
+      );
+    const lines = (expected ?? "").split("\n").slice(1);
+    expect(lines.map((l) => l.split(" · ")[1])).toEqual([
+      "Rink 1",
+      "Rink 2",
+      "Rink 1",
+    ]);
   });
 
   it("every part has its heading and the link, and the button only when last", () => {
@@ -187,7 +317,7 @@ describe("one arena's message", () => {
 });
 
 describe("continuation split", () => {
-  const within = (message: ReturnType<typeof arenaMessage>) => {
+  const within = (message: Message) => {
     const size = messageSize(message);
     expect(size.text).toBeLessThanOrEqual(LIMITS.text);
     expect(size.components).toBeLessThanOrEqual(LIMITS.components);
@@ -270,12 +400,85 @@ describe("continuation split", () => {
       expect(days.length).toBeGreaterThan(0);
   });
 
-  it("on Sunday with parts 2, part 1 is empty and part 2 holds Sunday", () => {
+  it("on Sunday with parts 2, part 1 renders nothing and part 2 is headed with the name alone", () => {
     const week = arenaWeek("snoking-renton", 3, 0, "2026-12-20");
     expect(splitDays(week, 2)).toEqual([[], ["2026-12-20"]]);
-    const [one, two] = parted(week, 2);
-    expect(texts(one as never)).toEqual(["### Sno-King Renton"]);
-    expect(texts(two as never)[1]).toContain("**Sun, Dec 20**");
+    const [one, two] = rawParts(week, 2);
+    expect(one).toBeNull();
+    expect(texts(must(two))[0]).toBe("### Sno-King Renton");
+    expect(texts(must(two))[1]).toContain("**Sun, Dec 20**");
+    expect(json(two)).toContain(goingButtonId(WEEK_MONDAY, "snoking-renton"));
+  });
+
+  it("when later parts' days are all past, the last part with content carries the button and 'continued' only follows content", () => {
+    const week = arenaWeek("snoking-renton", 3, 97, "2026-12-14");
+    const fixed = splitDays(week, 3);
+    const later = { ...week, today: fixed[2]?.[0] ?? "2026-12-20" };
+    const messages = [1, 2, 3].map((n) =>
+      arenaMessage(later, n, 3, fixed[n - 1] ?? []),
+    );
+    expect(messages[0]).toBeNull();
+    expect(messages[1]).toBeNull();
+    const last = must(messages[2]);
+    expect(texts(last)[0]).toBe("### Sno-King Renton");
+    expect(hasButton(last)).toBe(true);
+    // Only the first part is gone: the second is headed with the name alone.
+    const mid = { ...week, today: fixed[1]?.[0] ?? "2026-12-20" };
+    const [a, b, c] = [1, 2, 3].map((n) =>
+      arenaMessage(mid, n, 3, fixed[n - 1] ?? []),
+    );
+    expect(a).toBeNull();
+    expect(texts(must(b))[0]).toBe("### Sno-King Renton");
+    expect(hasButton(must(b))).toBe(false);
+    expect(texts(must(c))[0]).toBe("### Sno-King Renton · continued");
+    expect(hasButton(must(c))).toBe(true);
+  });
+
+  it("stale and empty states render on one part only when the count is above 1", () => {
+    const stale = {
+      ...arenaWeek("kraken", 0),
+      status: { id: "kraken", fetchedAt: null, stale: false },
+    };
+    const empty = { ...arenaWeek("kraken", 0), sessions: [] };
+    for (const week of [stale, empty]) {
+      const out = [1, 2, 3].map((n) => arenaMessage(week, n, 3, []));
+      expect(out.filter(Boolean)).toHaveLength(1);
+      expect(out[0]).not.toBeNull();
+    }
+  });
+
+  it("a week with every remaining day past but earlier days had sessions says no sessions, once", () => {
+    const week = { ...arenaWeek("lynnwood", 0), today: "2026-12-20" };
+    const none = {
+      ...week,
+      sessions: week.sessions.filter(
+        (s) => localDate(s.startsAt, LA) < "2026-12-20",
+      ),
+    };
+    const out = [1, 2].map((n) => arenaMessage(none, n, 2, []));
+    expect(texts(must(out[0])).at(-1)).toBe("No Stick and Puck Dec 20");
+    expect(out[1]).toBeNull();
+  });
+
+  it("every part of a split passes expectRich, and the budget is under the limit", () => {
+    const week = arenaWeek("snoking-renton", 3, 97);
+    const count = partsFor(week, 1);
+    for (const message of parted(week, count)) {
+      expectRich(message);
+      expect(messageSize(message).text).toBeLessThanOrEqual(BUDGET.text);
+    }
+    expect(BUDGET.text).toBeLessThan(LIMITS.text);
+  });
+
+  it("propagates an error that is not the builder's length validation", () => {
+    const week = arenaWeek("lynnwood", 0);
+    const broken = { ...week, going: new Map() } as ArenaWeek;
+    Object.defineProperty(broken, "rink", {
+      get() {
+        throw new TypeError("boom");
+      },
+    });
+    expect(() => splitDays(broken, 2)).toThrow("boom");
   });
 
   it("throws when one day alone breaks a limit", () => {

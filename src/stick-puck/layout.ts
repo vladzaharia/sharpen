@@ -3,7 +3,10 @@ import { type ArenaWeek, arenaMessage, dayBlocks } from "./render";
 
 export const LIMITS = { text: 4000, components: 40 } as const;
 
-// A block the builders refuse (over 4,000 characters) measures as too large.
+/** The split's own budget, under LIMITS so a shifted mention or timestamp never tips a part over. */
+export const BUDGET = { text: 3900, components: 40 } as const;
+
+// A block the builders refuse (over 4,000 characters) measures as too large; any other error propagates.
 const measure = (
   week: ArenaWeek,
   part: number,
@@ -11,8 +14,11 @@ const measure = (
   days: string[],
 ) => {
   try {
-    return messageSize(arenaMessage(week, part, parts, days));
-  } catch {
+    const message = arenaMessage(week, part, parts, days);
+    return message ? messageSize(message) : { text: 0, components: 0 };
+  } catch (error) {
+    if (typeof (error as { constraint?: unknown }).constraint !== "string")
+      throw error;
     return {
       text: Number.POSITIVE_INFINITY,
       components: Number.POSITIVE_INFINITY,
@@ -58,7 +64,7 @@ export function splitDays(week: ArenaWeek, parts: number): string[][] {
 const fits = (week: ArenaWeek, parts: number) =>
   splitDays(week, parts).every((days, i) => {
     const size = measure(week, i + 1, parts, days);
-    return size.text <= LIMITS.text && size.components <= LIMITS.components;
+    return size.text <= BUDGET.text && size.components <= BUDGET.components;
   });
 
 /** max(previous, smallest n ≥ 1 whose split keeps every part within LIMITS). Never shrinks within a week.

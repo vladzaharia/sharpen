@@ -9,12 +9,14 @@ import type {
   JobKind,
   LeagueGameRecord,
   LeagueRosterRecord,
+  LeagueSheetRecord,
   PageKind,
   Scope,
   Side,
   SyncBatch,
   SyncJob,
 } from "./provider";
+import { SHEET_PAGES, takeDressed, takeLeagueSheet } from "./sheet";
 import { normalizeName, sha256Hex } from "./util";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -1501,6 +1503,7 @@ export function decideReview(
   id: string,
   decision: "apply" | "keep",
   target?: string,
+  core?: Core,
 ): ReviewRow {
   const row = sql
     .exec<ReviewRow>("SELECT * FROM league_review WHERE id = ?", id)
@@ -1582,6 +1585,18 @@ export function decideReview(
         String(detail.leagueTeamRef),
         row.player_ref,
       );
+    } else if (row.kind === "sheet") {
+      // The league's sheet replaces the upload's statistics and goals.
+      if (!core) throw new InputError("That change can't be decided here.");
+      takeLeagueSheet(
+        core,
+        row.game_id,
+        detail.sheet as LeagueSheetRecord,
+        detail.complete !== false,
+        now,
+      );
+    } else if (row.kind === "dressed") {
+      takeDressed(sql, row.game_id, row.team_id, target, now);
     } else throw new InputError("That change can't be decided here.");
   }
   const kept =
@@ -1616,6 +1631,8 @@ const TICKER_STEPS = [30 * MINUTE_S, 90 * MINUTE_S, 3 * HOUR_S] as const;
 const CORRECTION_AFTER = 48 * HOUR_S;
 const PRE_GAME = 6 * HOUR_S;
 const CHECK_HOUR = 6;
+/** Sheets of games played before the link, fetched at class 0: the feed sheds the rest to later days. */
+const SHEET_BACKFILL_DAY = 40;
 
 /** What planning may use: the effective fetch scope and the page kinds robots.txt disallows. */
 export type PlanGate = { scope: Scope; disallowed: readonly PageKind[] };
@@ -1635,6 +1652,9 @@ export type JobPayload = {
   syncNow?: true;
   /** season-probe: which season after `seasonRef` this job asks for (1 to 3). */
   probe?: number;
+  /** game-sheet and sheet-backfill: the page this job reads, and which check it is (final, r12, r48, late-<date>, backfill). */
+  page?: "summary" | "scoresheet" | "team-stats";
+  round?: string;
 };
 type LinkRow = {
   team_id: string;
@@ -1658,6 +1678,8 @@ export function jobPage(kind: string, payload: JobPayload): PageKind {
   if (kind === "logo") return "logo";
   if (kind === "preview") return "preview";
   if (kind === "results" && payload.step === "ticker") return "ticker";
+  if ((kind === "game-sheet" || kind === "sheet-backfill") && payload.page)
+    return payload.page;
   return "schedule";
 }
 
@@ -1736,11 +1758,12 @@ export function planJobs(
   if (gate.scope === "off") return;
   const sql = core.storage.sql;
   const may = (page: PageKind) =>
-    (page !== "roster" && page !== "preview" ? true : gate.scope === "full") &&
-    !gate.disallowed.includes(page);
+    (["roster", "preview", "summary", "scoresheet", "team-stats"].includes(page)
+      ? gate.scope === "full"
+      : true) && !gate.disallowed.includes(page);
   const links = sql
     .exec<LinkRow>(
-      `SELECT team_id, provider, league_ref, season_ref, league_team_ref, confirmed_at, sync FROM team_league_links WHERE conflict IS NULL${teamId ? " AND team_id = ?" : ""}`,
+      `SELECT team_id, provider, league_ref, season_ref, league_team_ref, confirmed_at, sync FROM team_league_links WHERE conflict IS NULL${teamId ? " AND team_id = ?" : ""} ORDER BY CAST(season_ref AS INTEGER), season_ref`,
       ...(teamId ? [teamId] : []),
     )
     .toArray();
@@ -1776,6 +1799,21 @@ export function planJobs(
     );
     states.delete(id);
   };
+  // The server's backfill for today: the jobs waiting or already tried since the league day began (at most 40 a day).
+  let backfillUsed = sql
+    .exec<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM league_jobs WHERE kind = 'sheet-backfill' AND (state IN ('due', 'waiting') OR updated_at >= ?)",
+      today / 1000,
+    )
+    .one().n;
+  const triedToday = (id: string) =>
+    sql
+      .exec(
+        "SELECT 1 FROM league_jobs WHERE id = ? AND updated_at >= ?",
+        id,
+        today / 1000,
+      )
+      .toArray().length > 0;
   for (const link of links) {
     const base: JobPayload = {
       provider: link.provider,
@@ -2014,6 +2052,115 @@ export function planJobs(
               gameId: game.id,
             },
           );
+      }
+    }
+    // Game sheets (5.7): at the final result, again at 12 h and 48 h, then daily for 14 days while none is in.
+    if (may("summary") && may("scoresheet") && may("team-stats")) {
+      const finals = sql
+        .exec<{ id: string; game_ref: string; ends_at: number }>(
+          "SELECT id, game_ref, ends_at FROM games WHERE team_id = ? AND provider = ? AND league_ref = ? AND season_ref = ? AND archived_at IS NULL AND status = 'final' AND game_ref IS NOT NULL ORDER BY ends_at DESC",
+          link.team_id,
+          link.provider,
+          link.league_ref,
+          link.season_ref,
+        )
+        .toArray();
+      const fetched = (ref: string) =>
+        sql
+          .exec(
+            "SELECT 1 FROM game_player_stats WHERE provider = ? AND league_ref = ? AND game_ref = ? AND source = 'league' LIMIT 1",
+            link.provider,
+            link.league_ref,
+            ref,
+          )
+          .toArray().length > 0;
+      for (const game of finals) {
+        const extra = { gameId: game.id, gameRef: game.game_ref };
+        if (game.ends_at <= link.confirmed_at) {
+          // Games played before the link, oldest season first and the newest game first within it: at most 40 sheet
+          // requests a day for the server, at class 0. A settled page, or a game whose league sheet is in, is never asked for again.
+          if (fetched(game.game_ref)) continue;
+          for (const page of SHEET_PAGES) {
+            const id = `sheet-backfill:${game.id}:${link.confirmed_at}:${page}`;
+            const state = stateOf(id);
+            if (state === "done" || state === "failed") continue;
+            const counted =
+              state === "due" ||
+              state === "waiting" ||
+              (state === "skipped" && triedToday(id));
+            if (!counted) {
+              if (backfillUsed >= SHEET_BACKFILL_DAY) continue;
+              backfillUsed++;
+              retry(id);
+            }
+            add(id, "sheet-backfill", now, 0, {
+              ...extra,
+              page,
+              round: "backfill",
+            });
+          }
+          continue;
+        }
+        if (game.ends_at < now - LATE_RESULT_DAYS * DAY_S) continue;
+        const job = `game-sheet:${game.id}`;
+        for (const page of SHEET_PAGES) {
+          retry(`${job}:final:${page}`);
+          add(
+            `${job}:final:${page}`,
+            "game-sheet",
+            now,
+            page === "team-stats" ? 4 : 5,
+            {
+              ...extra,
+              page,
+              round: "final",
+            },
+          );
+        }
+        for (const [round, after] of [
+          ["r12", 12 * HOUR_S],
+          ["r48", CORRECTION_AFTER],
+        ] as const)
+          add(
+            `${job}:${round}:summary`,
+            "game-sheet",
+            game.ends_at + after,
+            2,
+            {
+              ...extra,
+              page: "summary",
+              round,
+            },
+          );
+        // A sheet published after 48 h is still picked up: the daily check runs until one is in.
+        if (
+          settled(`${job}:r48:summary`) &&
+          !sql
+            .exec(
+              "SELECT 1 FROM game_player_stats WHERE provider = ? AND league_ref = ? AND game_ref = ? AND source = 'league' LIMIT 1",
+              link.provider,
+              link.league_ref,
+              game.game_ref,
+            )
+            .toArray().length &&
+          // A league sheet held against an upload is waiting for a person, not for another fetch.
+          !sql
+            .exec(
+              "SELECT 1 FROM league_review WHERE kind = 'sheet' AND game_id = ? AND decision IS NULL LIMIT 1",
+              game.id,
+            )
+            .toArray().length
+        ) {
+          const at = nextLeagueTime(now, CHECK_HOUR);
+          if (at < game.ends_at + LATE_RESULT_DAYS * DAY_S) {
+            const round = `late-${leagueDate(at)}`;
+            add(`${job}:${round}:summary`, "game-sheet", at, 2, {
+              ...extra,
+              page: "summary",
+              round,
+            });
+          }
+        }
       }
     }
   }

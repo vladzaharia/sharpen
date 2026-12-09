@@ -37,6 +37,7 @@ export type JobKind =
   | "roster"
   | "preview"
   | "game-sheet"
+  | "sheet-backfill"
   | "suspensions"
   | "player-home"
   | "restricted-list"

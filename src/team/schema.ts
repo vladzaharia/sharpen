@@ -357,6 +357,36 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   {
+    name: "team-0011-sheet",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS game_player_stats (
+          provider TEXT NOT NULL, league_ref TEXT NOT NULL, game_ref TEXT NOT NULL,
+          player_ref TEXT NOT NULL,
+          league_team_ref TEXT NOT NULL, sheet_name TEXT NOT NULL,
+          sheet_number TEXT NOT NULL DEFAULT '',
+          goalie INTEGER NOT NULL DEFAULT 0 CHECK (goalie IN (0,1)),
+          goals INTEGER, assists INTEGER, pim INTEGER,
+          shots_against INTEGER, goals_against INTEGER, saves INTEGER, minutes TEXT,
+          source TEXT NOT NULL CHECK (source IN ('league','upload')),
+          sheet_hash TEXT NOT NULL, fetched_at INTEGER NOT NULL,
+          PRIMARY KEY (provider, league_ref, game_ref, player_ref)
+        );
+        CREATE TABLE IF NOT EXISTS game_goals (
+          provider TEXT NOT NULL, league_ref TEXT NOT NULL, game_ref TEXT NOT NULL,
+          seq INTEGER NOT NULL,
+          league_team_ref TEXT NOT NULL,
+          period TEXT NOT NULL CHECK (period IN ('1','2','3','OT','')),
+          clock TEXT NOT NULL DEFAULT '',
+          scorer_ref TEXT, assist1_ref TEXT, assist2_ref TEXT,
+          strength TEXT NOT NULL DEFAULT '' CHECK (strength IN ('','EV','PP','SH','EN')),
+          source TEXT NOT NULL CHECK (source IN ('league','upload')),
+          PRIMARY KEY (provider, league_ref, game_ref, seq)
+        );
+      `);
+    },
+  },
+  {
     name: "team-0014-rules",
     run(sql) {
       sql.exec(`
