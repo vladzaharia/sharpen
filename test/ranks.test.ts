@@ -1,0 +1,217 @@
+import { runInDurableObject } from "cloudflare:test";
+import { describe, expect, it } from "vitest";
+import { confirm } from "../src/core/links";
+import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
+import { Profiles } from "../src/profiles";
+import {
+  effectiveRank,
+  requestMemberSync,
+  setOverride,
+} from "../src/team/ranks";
+import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
+import { namespace } from "./helpers";
+
+const settings = { captainRoleId: "cap", alternateRoleId: "alt" };
+const admin = { administrator: true };
+const manager = { administrator: false };
+let sequence = 0;
+
+/** A server with Blue (role b) and Purple (role p), and a helper to add members. */
+async function inServer<T>(
+  run: (ctx: {
+    sql: SqlStorage;
+    blue: string;
+    purple: string;
+    member: (id: string, roles: string[]) => string;
+  }) => T,
+): Promise<T> {
+  const stub = namespace().getByName(`ranks-${sequence++}`);
+  return runInDurableObject(stub, async (_, state) => {
+    runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
+    const sql = state.storage.sql;
+    const profiles = new Profiles(sql);
+    const blue = profiles.saveTeam({ name: "Blue Team" });
+    const purple = profiles.saveTeam({ name: "Purple Team" });
+    confirm(sql, "team-role", blue, "b", "admin");
+    confirm(sql, "team-role", purple, "p", "admin");
+    const member = (id: string, roles: string[]) => {
+      profiles.ensure({ id, name: id, roles, permissions: "0" });
+      return sql
+        .exec<{ person_id: string }>(
+          "SELECT person_id FROM profiles WHERE discord_id = ?",
+          id,
+        )
+        .one().person_id;
+    };
+    return run({ sql, blue, purple, member });
+  });
+}
+const rank = (
+  sql: SqlStorage,
+  person: string,
+  team: string,
+  roles?: string[],
+) => effectiveRank(sql, settings, person, team, roles);
+
+describe("effective rank", () => {
+  it("takes the default from roles, Captain over Alternate, on every team", () =>
+    inServer(({ sql, blue, purple, member }) => {
+      const both = member("1", ["b", "p", "cap", "alt"]);
+      const alt = member("2", ["b", "alt"]);
+      const plain = member("3", ["b"]);
+      expect(rank(sql, both, blue)).toBe("captain");
+      expect(rank(sql, both, purple)).toBe("captain");
+      expect(rank(sql, alt, blue)).toBe("alternate");
+      expect(rank(sql, alt, purple)).toBeNull();
+      expect(rank(sql, plain, blue)).toBe("player");
+    }));
+
+  it("has no rank without an account, and uses live roles over cached ones", () =>
+    inServer(({ sql, blue, member }) => {
+      sql.exec("INSERT INTO people(id) VALUES ('ghost')");
+      expect(rank(sql, "ghost", blue)).toBeNull();
+      const person = member("1", ["b"]);
+      expect(rank(sql, person, blue)).toBe("player");
+      expect(rank(sql, person, blue, ["b", "cap"])).toBe("captain");
+      expect(rank(sql, person, blue, [])).toBeNull();
+    }));
+
+  it("applies an override in either direction only to a member on the team", () =>
+    inServer(({ sql, blue, purple, member }) => {
+      const captain = member("1", ["b", "p", "cap"]);
+      const plain = member("2", ["b"]);
+      setOverride(sql, admin, purple, captain, "player", "admin");
+      setOverride(sql, admin, blue, plain, "captain", "admin");
+      expect(rank(sql, captain, blue)).toBe("captain");
+      expect(rank(sql, captain, purple)).toBe("player");
+      expect(rank(sql, plain, blue)).toBe("captain");
+      expect(() =>
+        setOverride(sql, admin, purple, plain, "alternate", "admin"),
+      ).toThrow("Not on Purple Team.");
+      // Leaving the team: the override is kept but grants nothing, and returns with the role.
+      expect(rank(sql, plain, blue, [])).toBeNull();
+      expect(rank(sql, plain, blue, ["b"])).toBe("captain");
+    }));
+
+  it("gives a league-roster-only member no rank unless overridden", () =>
+    inServer(({ sql, blue, member }) => {
+      const person = member("1", []);
+      const roster = () => true;
+      expect(
+        effectiveRank(sql, settings, person, blue, undefined, roster),
+      ).toBeNull();
+      setOverride(sql, admin, blue, person, "alternate", "admin", roster);
+      expect(
+        effectiveRank(sql, settings, person, blue, undefined, roster),
+      ).toBe("alternate");
+    }));
+});
+
+describe("setOverride", () => {
+  it("refuses everyone but administrators", () =>
+    inServer(({ sql, blue, member }) => {
+      const person = member("1", ["b"]);
+      expect(() =>
+        setOverride(sql, manager, blue, person, "captain", "m"),
+      ).toThrow("Only an administrator");
+      expect(
+        sql.exec("SELECT * FROM team_rank_overrides").toArray(),
+      ).toHaveLength(0);
+      expect(
+        sql.exec("SELECT * FROM team_audit WHERE subject = 'rank'").toArray(),
+      ).toHaveLength(0);
+    }));
+
+  it("audits each change and clears, and cascades with the team", () =>
+    inServer(({ sql, blue, member }) => {
+      const person = member("1", ["b"]);
+      setOverride(sql, admin, blue, person, "captain", "admin");
+      setOverride(sql, admin, blue, person, "captain", "admin");
+      setOverride(sql, admin, blue, person, "player", "admin2");
+      setOverride(sql, admin, blue, person, null, "admin");
+      const audit = sql
+        .exec<{
+          before: string | null;
+          after: string | null;
+          actor_id: string;
+          subject: string;
+        }>(
+          "SELECT subject, before, after, actor_id FROM team_audit WHERE team_id = ? AND subject = 'rank' ORDER BY id",
+          blue,
+        )
+        .toArray();
+      expect(
+        audit.map((row) => [row.subject, row.before, row.after, row.actor_id]),
+      ).toEqual([
+        ["rank", null, "captain", "admin"],
+        ["rank", "captain", "player", "admin2"],
+        ["rank", "player", null, "admin"],
+      ]);
+      setOverride(sql, admin, blue, person, "alternate", "admin");
+      sql.exec("DELETE FROM teams WHERE id = ?", blue);
+      expect(
+        sql.exec("SELECT * FROM team_rank_overrides").toArray(),
+      ).toHaveLength(0);
+    }));
+
+  it("clears an inactive override and rejects an unknown rank", () =>
+    inServer(({ sql, blue, member }) => {
+      const person = member("1", ["b"]);
+      setOverride(sql, admin, blue, person, "captain", "admin");
+      sql.exec("UPDATE profiles SET roles = '[]' WHERE person_id = ?", person);
+      setOverride(sql, admin, blue, person, null, "admin");
+      expect(
+        sql.exec("SELECT * FROM team_rank_overrides").toArray(),
+      ).toHaveLength(0);
+      expect(() =>
+        setOverride(sql, admin, blue, person, "staff" as never, "admin"),
+      ).toThrow();
+    }));
+});
+
+describe("background audience staleness", () => {
+  const HOUR = 3_600_000;
+  const kv = (job: unknown) => {
+    const store = new Map<string, unknown>([["member-sync", job]]);
+    return {
+      get: <T>(key: string) => store.get(key) as T | undefined,
+      put: (key: string, value: unknown) => void store.set(key, value),
+    };
+  };
+  const done = (completedAt: number, next = completedAt + 6 * HOUR) => ({
+    after: "0",
+    count: 0,
+    next,
+    completedAt,
+    error: null,
+  });
+  const now = 100 * HOUR;
+
+  it("requests a sync when something is due within the hour and the last sync is old", () => {
+    const store = kv(done(now - 2 * HOUR));
+    expect(requestMemberSync(store, now + 30 * 60_000, now)).toBe(true);
+    expect(store.get<{ next: number }>("member-sync")?.next).toBe(now);
+  });
+
+  it("leaves a fresh sync, a far-off open, a sync under way and a pending sync alone", () => {
+    expect(
+      requestMemberSync(kv(done(now - 10 * 60_000)), now + 1000, now),
+    ).toBe(false);
+    expect(
+      requestMemberSync(kv(done(now - 2 * HOUR)), now + 2 * HOUR, now),
+    ).toBe(false);
+    expect(
+      requestMemberSync(
+        kv({ ...done(now - 2 * HOUR), after: "55" }),
+        now + 1000,
+        now,
+      ),
+    ).toBe(false);
+    expect(
+      requestMemberSync(kv(done(now - 2 * HOUR, now - 1)), now + 1000, now),
+    ).toBe(false);
+    expect(
+      requestMemberSync({ get: () => undefined, put() {} }, now, now),
+    ).toBe(false);
+  });
+});
