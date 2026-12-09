@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { guildActor, type ServerList, SignIns } from "./auth";
+import { guildActor, guildDetails, type ServerList, SignIns } from "./auth";
 import {
   type ChannelOverwrite,
   canViewChannel,
@@ -456,7 +456,7 @@ export class Workshop extends DurableObject<Env> {
     };
   }
   async teams(actor: Actor) {
-    this.operator(actor);
+    this.teamReader(actor);
     return this.profiles.teams();
   }
   async profileTeams() {
@@ -464,7 +464,7 @@ export class Workshop extends DurableObject<Env> {
   }
   /** Links, suggestions and the setup state behind the Teams page. */
   async teamLinks(actor: Actor) {
-    this.operator(actor);
+    this.teamReader(actor);
     const settings = this.settings();
     return teamLinks(
       this.ctx.storage.sql,
@@ -503,7 +503,9 @@ export class Workshop extends DurableObject<Env> {
       const id = String(payload.profileId || actor.id);
       if (
         id !== actor.id ||
-        String(payload.action).startsWith("team-") ||
+        (String(payload.action).startsWith("team-") &&
+          !String(payload.action).startsWith("team-link") &&
+          !String(payload.action).startsWith("team-suggestion")) ||
         String(payload.action).startsWith("label-") ||
         payload.action === "profile-sharpen" ||
         payload.action === "sync-members"
@@ -555,6 +557,7 @@ export class Workshop extends DurableObject<Env> {
             applied: acceptSuggestions(
               this.ctx.storage.sql,
               access,
+              this.settings(),
               actor.id,
               payload,
             ),
@@ -1540,6 +1543,14 @@ export class Workshop extends DurableObject<Env> {
           );
       }
     }
+  }
+  /** Managers own team links (4.3); a sharpener without Manager only reads them. */
+  private teamReader(actor: Actor): void {
+    const access = computeAccess(actor, this.settings());
+    if (!access.manager && !access.sharpener)
+      throw new InputError(
+        "Only server managers and the operator role can do that.",
+      );
   }
   private operator(actor: Actor): void {
     if (!isOperator(actor, this.settings()))
@@ -3909,9 +3920,27 @@ export class Workshop extends DurableObject<Env> {
   async dashboard(actor: Actor, guildId?: string) {
     this.operator(actor);
     await this.syncEquipment(guildId);
-    return this.snapshot(actor);
+    return this.snapshot(actor, await this.assignableRoles(guildId));
   }
-  private snapshot(actor: Actor) {
+  /** Ids of the guild's roles a team can be linked to and given: they exist and are not managed; null when Discord cannot say. */
+  private async assignableRoles(guildId?: string): Promise<Set<string> | null> {
+    // Nothing to check when no team has a role.
+    if (!linkedTeamRoles(this.ctx.storage.sql).size) return null;
+    const id =
+      guildId ??
+      this.ctx.storage.kv.get<string>("guild-id") ??
+      this.env.DISCORD_GUILD_ID;
+    try {
+      const [roles] = await guildDetails(id, this.env);
+      if (!roles) return null;
+      return new Set(
+        roles.filter((r) => !r.managed && r.id !== id).map((r) => r.id),
+      );
+    } catch {
+      return null;
+    }
+  }
+  private snapshot(actor: Actor, assignable: Set<string> | null = null) {
     this.operator(actor);
     const settings = this.settings();
     const sessions = this.ctx.storage.sql
@@ -3982,7 +4011,7 @@ export class Workshop extends DurableObject<Env> {
         epoch: this.ctx.storage.kv.get<number>("equipment-epoch") ?? 0,
       },
       settings,
-      teamModule: this.teamModuleStatus(),
+      teamModule: this.teamModuleStatus(assignable),
       actor: {
         id: actor.id,
         name: actor.name,
@@ -4107,6 +4136,10 @@ export class Workshop extends DurableObject<Env> {
           false,
         );
     }
+    const assignable =
+      !replay && payload.action === "module-state"
+        ? await this.assignableRoles(guildId)
+        : null;
     const result = this.ctx.storage.transactionSync(() => {
       const seen = this.ctx.storage.sql
         .exec<{ result: string }>(
@@ -4120,7 +4153,7 @@ export class Workshop extends DurableObject<Env> {
           created?: number;
           error?: string;
         };
-      const value = this.applyMutation(actor, guildId, payload);
+      const value = this.applyMutation(actor, guildId, payload, assignable);
       this.ctx.storage.sql.exec(
         "INSERT INTO mutations VALUES (?, ?)",
         String(payload.requestId),
@@ -4269,6 +4302,7 @@ export class Workshop extends DurableObject<Env> {
     actor: Actor,
     guildId: string,
     payload: Record<string, unknown>,
+    assignable: Set<string> | null,
   ) {
     const settings = this.settings();
     if (payload.action === "settings") {
@@ -4579,7 +4613,7 @@ export class Workshop extends DurableObject<Env> {
     } else if (payload.action === "session-edit") {
       return this.editSession(settings, guildId, payload);
     } else if (payload.action === "module-state")
-      this.submitTeamState(actor, settings, payload.state);
+      this.submitTeamState(actor, settings, payload.state, assignable);
     else throw new InputError("Unknown action.");
     return { saved: true };
   }
@@ -4885,13 +4919,22 @@ export class Workshop extends DurableObject<Env> {
     }
   }
   /** Set up, Turn on teams and Turn off (design 7.1), shared by every surface that changes the state. */
-  private submitTeamState(actor: Actor, settings: Settings, state: unknown) {
+  private submitTeamState(
+    actor: Actor,
+    settings: Settings,
+    state: unknown,
+    assignable: Set<string> | null,
+  ) {
     if (!isAdmin(actor))
       throw new InputError("Only server managers can change settings.");
     if (teamBroken({ storage: this.ctx.storage }))
       throw new InputError(TEAMS_UNAVAILABLE_NOTICE);
     const from = settings.team.state;
-    const to = teamTransition(from, state, this.teamModuleStatus().withRole);
+    const to = teamTransition(
+      from,
+      state,
+      this.teamModuleStatus(assignable).withRole,
+    );
     if (to === from) return;
     this.saveSettings({ ...settings, team: { ...settings.team, state: to } });
     // Published team posts stay as they are; nothing unpublished goes out.
@@ -4901,17 +4944,27 @@ export class Workshop extends DurableObject<Env> {
       );
   }
   /** What Settings shows on the Teams row. */
-  private teamModuleStatus() {
+  private teamModuleStatus(assignable: Set<string> | null) {
     const counts = this.ctx.storage.sql
-      .exec<{ teams: number; with_role: number }>(
-        "SELECT COUNT(*) AS teams, COUNT(DISTINCT team_roles.team_id) AS with_role FROM teams LEFT JOIN team_roles ON team_roles.team_id = teams.id WHERE teams.archived_at IS NULL",
+      .exec<{ teams: number }>(
+        "SELECT COUNT(*) AS teams FROM teams WHERE archived_at IS NULL",
       )
       .toArray()[0];
+    // Only links to a role the guild still has and can give count; when Discord cannot say, every link does.
+    const withRole = new Set(
+      this.ctx.storage.sql
+        .exec<{ team_id: string; role_id: string }>(
+          "SELECT team_roles.team_id, team_roles.role_id FROM team_roles JOIN teams ON teams.id = team_roles.team_id WHERE teams.archived_at IS NULL",
+        )
+        .toArray()
+        .filter((row) => !assignable || assignable.has(row.role_id))
+        .map((row) => row.team_id),
+    ).size;
     return {
       state: this.settings().team.state,
       broken: teamBroken({ storage: this.ctx.storage }),
       teams: counts?.teams ?? 0,
-      withRole: counts?.with_role ?? 0,
+      withRole,
       noChannel: this.ctx.storage.sql
         .exec<{ name: string }>(
           "SELECT name FROM teams WHERE archived_at IS NULL AND channel_id IS NULL AND id IN (SELECT team_id FROM team_roles) ORDER BY name",

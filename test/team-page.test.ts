@@ -197,7 +197,7 @@ describe("team page links", () => {
       suggestion(sql, "team-channel", red, chan(1), 0.3, ["role-access"]);
       const open = view(sql).suggestions;
       expect(open.filter((s) => s.strong)).toHaveLength(3);
-      const applied = acceptSuggestions(sql, manager, "a", {
+      const applied = acceptSuggestions(sql, manager, settings, "a", {
         items: [...open]
           .sort((a, b) => Number(b.teamId === blue) - Number(a.teamId === blue))
           .map((s) => ({
@@ -212,9 +212,9 @@ describe("team page links", () => {
       expect(links.find((l) => l.id === blue)?.channelId).toBe(chan(1));
       expect(links.find((l) => l.id === red)?.roles).toEqual([]);
       expect(links.find((l) => l.id === red)?.channelId).toBeNull();
-      expect(() => acceptSuggestions(sql, reader, "a", { items: [] })).toThrow(
-        "Only a manager",
-      );
+      expect(() =>
+        acceptSuggestions(sql, reader, settings, "a", { items: [] }),
+      ).toThrow("Only a manager");
       dismissSuggestion(sql, manager, "a", {
         kind: "team-role",
         teamId: red,
@@ -225,15 +225,32 @@ describe("team page links", () => {
       );
     }));
 
+  it("refuses to accept a suggestion for a rank role", () =>
+    inServer(true, (sql, [blue]) => {
+      suggestion(sql, "team-role", blue, settings.captainRoleId, 1, ["name"]);
+      expect(() =>
+        acceptSuggestions(sql, manager, settings, "a", {
+          items: [
+            {
+              kind: "team-role",
+              teamId: blue,
+              targetRef: settings.captainRoleId,
+            },
+          ],
+        }),
+      ).toThrow("A rank role cannot be a team role.");
+      expect(view(sql).links.find((l) => l.id === blue)?.roles).toEqual([]);
+    }));
+
   it("shows no suggestions and no checklist until the team tables and module exist", () =>
     inServer(false, (sql) => {
       const page = view(sql);
       expect(page.suggestions).toEqual([]);
       expect(page.setup).toBeNull();
       expect(page.links).toHaveLength(2);
-      expect(() => acceptSuggestions(sql, manager, "a", { items: [] })).toThrow(
-        "There are no suggestions.",
-      );
+      expect(() =>
+        acceptSuggestions(sql, manager, settings, "a", { items: [] }),
+      ).toThrow("There are no suggestions.");
       expect(() => dismissSuggestion(sql, manager, "a", {})).not.toThrow();
     }));
 

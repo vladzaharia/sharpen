@@ -799,17 +799,58 @@ export class LeagueFeed extends DurableObject<Env> {
     }
   }
 
+  /** The redirect target when it is /robots.txt on one of the league's own hosts, else null. */
+  private robotsRedirect(
+    location: string | null,
+    provider: { origin: string; hosts: string[] },
+  ): string | null {
+    if (!location) return null;
+    try {
+      const target = new URL(location, provider.origin);
+      if (
+        target.protocol !== "https:" ||
+        target.username ||
+        target.password ||
+        target.port ||
+        target.search ||
+        target.pathname !== "/robots.txt" ||
+        !provider.hosts.includes(target.hostname.toLowerCase())
+      )
+        return null;
+      return target.href;
+    } catch {
+      return null;
+    }
+  }
+
   private async fetchRobots(now: number): Promise<void> {
     const provider = this.provider;
     if (!provider) return;
     this.claimSlot("*", 5, now);
     const previous = this.robotsState();
+    // A redirect from the bare origin to the league's other host is followed once, a request later, after the spacing.
+    const followed = this.kv.get<string>("robotsRedirect");
+    this.kv.delete("robotsRedirect");
     const got = await this.get(
-      `${provider.origin}/robots.txt`,
+      followed ?? `${provider.origin}/robots.txt`,
       "text",
       500_000,
     );
     const response = got?.response;
+    if (
+      response &&
+      !followed &&
+      [301, 302, 303, 307, 308].includes(response.status)
+    ) {
+      const target = this.robotsRedirect(
+        response.headers.get("Location"),
+        provider,
+      );
+      if (target) {
+        this.kv.put("robotsRedirect", target);
+        return;
+      }
+    }
     const bytes = got?.bytes ?? null;
     const status = response?.status ?? 0;
     const keep = (failed: boolean): RobotsState => ({

@@ -352,6 +352,7 @@ export function recordChannelCheck(
 export function acceptSuggestions(
   sql: Sql,
   access: Access,
+  settings: Settings,
   actor: string,
   payload: Record<string, unknown>,
 ) {
@@ -384,6 +385,8 @@ export function acceptSuggestions(
       target,
     );
     if (taken && taken.id !== teamId) continue;
+    if (kind === "team-role" && rankRoleIds(settings).includes(target))
+      throw new InputError("A rank role cannot be a team role.");
     confirm(sql, kind, teamId, target, actor);
     applied++;
   }

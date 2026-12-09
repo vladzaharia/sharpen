@@ -278,7 +278,15 @@ export async function profileRoute(
         server: auth.actor.server,
       });
     }
-    if (!operator) return jsonError("Operator access required.", 403);
+    // Managers own team links, so the Teams page opens for them without the operator role.
+    if (
+      !operator &&
+      !(
+        url.pathname === "/api/teams" &&
+        (await workshop.accessTiers(auth.actor)).manager
+      )
+    )
+      return jsonError("Operator access required.", 403);
     if (url.pathname === "/api/event-roster")
       return Response.json(
         await workshop.eventRoster(
@@ -347,14 +355,16 @@ export async function profileRoute(
         ]);
       const guildRoles = roles ?? [];
       // A failed channel read leaves the page usable; the link dialog says so.
-      const channels = await readChannels(env, guildId, guildRoles).catch(
-        () => null,
-      );
+      // Only a manager links teams, so only a manager sees channel names, which include private ones.
+      const channels = links.manager
+        ? await readChannels(env, guildId, guildRoles).catch(() => null)
+        : [];
       // Untagged logos from before the server tag stay visible where a team uses them.
       const logos = new Set(teams.map((team) => team.logo_emoji_id));
       return Response.json({
         teams,
         ...links,
+        suggestions: links.manager ? links.suggestions : [],
         roles: guildRoles
           .filter((r) => !r.managed && r.id !== guildId)
           .map((r) => ({
@@ -450,8 +460,10 @@ export async function profileRoute(
     return jsonError("This page is out of date.", 403);
   const payload = await input(request);
   if (url.pathname === "/api/profile-action") {
+    const linking = /^team-(link|suggestion)/.test(String(payload.action));
     if (
       !operator &&
+      !(linking && (await workshop.accessTiers(auth.actor)).manager) &&
       ((payload.action !== "profile-save" &&
         payload.action !== "profile-preference") ||
         (payload.profileId && payload.profileId !== auth.actor.id))
