@@ -346,4 +346,16 @@ describe("durable announcements", () => {
       true,
     );
   });
+  it("keeps sharpening open after the first slot until the last slot and grace end", async () => {
+    const create = creation(4);
+    await registeredHandle(create);
+    const session = (await workshop().dashboard(admin)).sessions[0];
+    if (!session) throw new Error("Test session missing");
+    const ids = async () =>
+      (await workshop().sharpeningSessions(admin)).map((e) => e.id);
+    vi.setSystemTime((session.startsAt + 600) * 1000);
+    expect(await ids()).toContain(create.id);
+    vi.setSystemTime((session.startsAt + 4 * 5 * 60 + 31 * 60) * 1000);
+    expect(await ids()).not.toContain(create.id);
+  });
 });

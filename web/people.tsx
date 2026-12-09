@@ -343,8 +343,8 @@ function EditProfile({
         name: fields.get("name"),
         number: fields.get("number"),
         team:
-          fields.get("teamOverride") ||
           teams.find((t) => t.id === team)?.name ||
+          fields.get("teamOverride") ||
           "Independent",
         preferredHollow: profile.registered_at ? undefined : preferred,
       });

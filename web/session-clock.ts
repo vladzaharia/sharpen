@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react";
 
 export function useSessionClock(
-  sessions: { startsAt: number; cancelled?: boolean }[],
+  sessions: { startsAt: number; endsAt?: number; cancelled?: boolean }[],
 ) {
   const [now, setNow] = useState(() => Date.now() / 1000);
   useEffect(() => {
     const update = () => setNow(Date.now() / 1000);
     const next = Math.min(
       ...sessions
-        .filter((s) => !s.cancelled && s.startsAt > now)
-        .map((s) => s.startsAt),
+        .map((s) => s.endsAt ?? s.startsAt)
+        .filter((end, i) => !sessions[i]?.cancelled && end > now),
     );
     const timer = Number.isFinite(next)
       ? window.setTimeout(

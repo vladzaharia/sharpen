@@ -59,8 +59,7 @@ function storedRun(
     if (saved?.day !== runDay(timeZone)) return;
     if (saved.target?.kind === "adhoc") return { kind: "adhoc" };
     const event = events.find(
-      (item) =>
-        item.id === saved.target?.id && item.startsAt > Date.now() / 1000,
+      (item) => item.id === saved.target?.id && item.endsAt > Date.now() / 1000,
     );
     if (event) return { kind: "event", id: event.id };
   } catch {
@@ -130,7 +129,7 @@ function RunSetup({
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
   const now = useSessionClock(data.events);
-  const upcoming = data.events.filter((item) => item.startsAt > now);
+  const upcoming = data.events.filter((item) => item.endsAt > now);
   const options = upcoming.map((e) => ({
     id: e.id,
     name: `${e.description} · ${when(e.startsAt, data.timeZone)}`,
