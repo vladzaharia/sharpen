@@ -1,4 +1,4 @@
-import { runInDurableObject, SELF } from "cloudflare:test";
+import { env, runInDurableObject, SELF } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { moduleOn } from "../src/core/module-registry";
 import { type Actor, validateSettings } from "../src/settings";
@@ -149,7 +149,7 @@ describe("team module switch", () => {
     );
   });
 
-  it("switches only Teams", async () => {
+  it("switches only registered modules", async () => {
     const other = (module: string) =>
       failure((instance) =>
         instance.mutate(admin, guildId, {
@@ -159,9 +159,6 @@ describe("team module switch", () => {
           on: false,
         }),
       );
-    expect(await other("sharpening")).toBe(
-      "Couldn’t change modules. Try again.",
-    );
     expect(await other("nope")).toBe("Couldn’t change modules. Try again.");
     expect(moduleOn(await workshop().dashboard(admin), "sharpening")).toBe(
       true,
@@ -271,10 +268,11 @@ describe("team module switch", () => {
     expect((await workshop().dashboard(admin)).enabledModules).toEqual([
       "team",
       "sharpening",
+      "stick-puck",
     ]);
     expect(await setTeams(false)).toBe("");
     const dashboard = await workshop().dashboard(admin);
-    expect(dashboard.enabledModules).toEqual(["sharpening"]);
+    expect(dashboard.enabledModules).toEqual(["sharpening", "stick-puck"]);
     expect(dashboard).not.toHaveProperty("modules");
   });
 
@@ -630,9 +628,11 @@ describe("direct messages", () => {
     expectLogs("dm_interaction_refused");
     await on();
     const press = dm(dmId("check", "100000000000000099"));
-    expect(text(await workshop().handleDm(press))).toContain(
-      "Use Sharpen in a server channel",
-    );
+    const refusal = text(await workshop().handleDm(press));
+    expect(refusal).toContain("Use Sharpen in a server channel");
+    // The link of a refusal never opens the server the button names.
+    expect(refusal).toContain("https://sharpen.here/");
+    expect(refusal).not.toContain("guild=");
     expect(outbound).not.toHaveBeenCalled();
   });
 
@@ -643,9 +643,12 @@ describe("direct messages", () => {
     outbound.mockImplementation(
       async () => new Response("{}", { status: 404 }),
     );
-    expect(text(await workshop().handleDm(press))).toContain(
-      "Not in this server",
-    );
+    const notMember = text(await workshop().handleDm(press));
+    expect(notMember).toContain("Not in this server");
+    // Someone who is not a member is never given a link that names the server.
+    expect(notMember).toContain("https://sharpen.here/");
+    expect(notMember).not.toContain("guild=");
+    expect(notMember).not.toContain("sig=");
     expect(outbound).toHaveBeenCalledTimes(1);
     outbound.mockImplementation(
       async () => new Response("{}", { status: 500 }),
@@ -735,5 +738,24 @@ describe("direct-message entry", () => {
     const body = await refused.text();
     expect(body).toContain("Open Sharpen");
     expect(body).not.toContain("Team management is off");
+  });
+
+  it("opens Sharpen, with no server, when the press cannot be completed", async () => {
+    expectLogs("interaction_failed");
+    const spy = vi.spyOn(env.WORKSHOPS, "getByName").mockReturnValue({
+      handleDm: async () => {
+        throw new Error("down");
+      },
+    } as never);
+    try {
+      const body = await (
+        await SELF.fetch(await signed(dm(dmId("check"))))
+      ).text();
+      expect(body).toContain("Couldn’t complete that");
+      expect(body).toContain('"url":"https://sharpen.example/"');
+      expect(body).not.toContain("guild=");
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

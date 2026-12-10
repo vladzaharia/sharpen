@@ -8,7 +8,12 @@ import { enqueueNotice } from "../core/delivery";
 import { runMutation } from "../core/ledger";
 import type { Core, Post, PostKind } from "../core/module";
 import { DiscordError, discordRequest } from "../discord";
-import { escapeMarkdown, richMessage, webUrl } from "../discord-layout";
+import {
+  escapeMarkdown,
+  forServer,
+  richMessage,
+  webUrl,
+} from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
 import { type EmojiName, lineEmoji, pairEmoji, textEmoji } from "../emojis";
 import { InputError } from "../errors";
@@ -1700,7 +1705,7 @@ export async function dispatchAlerts(core: Core, now: number) {
             core,
             alert.id,
             `ca:${alert.id}`,
-            alertMessage(core, alert, true),
+            forServer(core.storage, () => alertMessage(core, alert, true)),
             outside,
             at,
           );
@@ -1709,7 +1714,7 @@ export async function dispatchAlerts(core: Core, now: number) {
           core,
           alert.id,
           `ca:${alert.id}`,
-          alertMessage(core, alert, true),
+          forServer(core.storage, () => alertMessage(core, alert, true)),
           ca,
           at,
         );
@@ -1720,7 +1725,9 @@ export async function dispatchAlerts(core: Core, now: number) {
       if (thread) {
         addPost(core, `ca:${game.id}:status`, STATUS_POST, thread, at, expires);
         if (outside.length) {
-          const message = statusMessage(core, game.id, true);
+          const message = forServer(core.storage, () =>
+            statusMessage(core, game.id, true),
+          );
           if (message)
             sendDms(
               core,
@@ -1732,7 +1739,9 @@ export async function dispatchAlerts(core: Core, now: number) {
             );
         }
       } else {
-        const message = statusMessage(core, game.id, true);
+        const message = forServer(core.storage, () =>
+          statusMessage(core, game.id, true),
+        );
         if (message)
           sendDms(
             core,
@@ -1754,7 +1763,9 @@ export async function dispatchAlerts(core: Core, now: number) {
         );
       } else if (postId.endsWith(":status")) {
         const gameId = postId.split(":")[1] ?? "";
-        const message = statusMessage(core, gameId, true);
+        const message = forServer(core.storage, () =>
+          statusMessage(core, gameId, true),
+        );
         if (message)
           sendDms(core, `${gameId}:status`, postId, message, ca, now);
       } else {
@@ -1764,7 +1775,7 @@ export async function dispatchAlerts(core: Core, now: number) {
             core,
             alert.id,
             postId,
-            alertMessage(core, alert, true),
+            forServer(core.storage, () => alertMessage(core, alert, true)),
             ca,
             now,
           );

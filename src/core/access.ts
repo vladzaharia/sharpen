@@ -25,14 +25,21 @@ export type Access = {
   alternate: boolean;
 };
 
-/** Every tier the actor holds, from the live member roles passed in. */
-export function computeAccess(actor: Actor, settings: Settings): Access {
+/**
+ * Every tier the actor holds, from the live member roles passed in. With
+ * `sharpening` false the sharpening roles grant nothing (settings design 2.3).
+ */
+export function computeAccess(
+  actor: Actor,
+  settings: Settings,
+  sharpening = true,
+): Access {
   const administrator = isAdmin(actor);
   const manager =
     administrator ||
     settings.managerRoleIds.some((id) => actor.roles.includes(id));
-  const sharpener = isOperator(actor, settings);
-  const organizer = canSchedule(actor, settings);
+  const sharpener = isOperator(actor, settings, sharpening);
+  const organizer = canSchedule(actor, settings, sharpening);
   const holds = (id: string) => Boolean(id) && actor.roles.includes(id);
   return {
     tier: administrator

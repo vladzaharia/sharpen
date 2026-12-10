@@ -102,10 +102,16 @@ export async function appsEntry(
   if (list?.apps.length !== 1) return null;
   const app = list.apps[0];
   if (!app) return null;
+  // A server named by the link wins, but only among the servers this person can use.
+  const named = new URL(request.url).searchParams.get("guild");
   const saved = cookie(request, "sharpen_server");
   const server = pickServer(
     app.servers,
-    isSnowflake(saved) ? saved : undefined,
+    app.servers.some((item) => item.guildId === named)
+      ? (named ?? undefined)
+      : isSnowflake(saved)
+        ? saved
+        : undefined,
   );
   return server ? `${app.route}?guild=${server.guildId}` : null;
 }
