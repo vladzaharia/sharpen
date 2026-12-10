@@ -229,7 +229,6 @@ describe("sign-in screen", () => {
     ].map((match) => [match[2], match[1]]);
     expect(links).toEqual([
       ["Continue with Discord", "/auth/discord?next=%2Fgo"],
-      ["Privacy", "/privacy"],
       ["Terms", "/terms"],
       ["Privacy", "/privacy"],
       ["support@sharpen.here", "mailto:support@sharpen.here"],

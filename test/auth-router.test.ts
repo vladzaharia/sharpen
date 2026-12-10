@@ -151,11 +151,17 @@ describe("the auth page", () => {
     );
     expect(html).toContain('action="/auth/logout"');
     expect(html).not.toContain("Continue with Discord");
-    // Nothing leads anywhere but the legal pages.
+    // Only the site lockups and the footer lead anywhere.
     const links = [...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map(
       (match) => match[1],
     );
-    expect(links).toEqual(["/privacy", "/terms"]);
+    expect(links).toEqual([
+      "/",
+      "/",
+      "/terms",
+      "/privacy",
+      "mailto:support@sharpen.here",
+    ]);
     expect(response.headers.get("Content-Security-Policy")).toContain(
       "https://cdn.discordapp.com",
     );
