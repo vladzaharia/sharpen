@@ -22,6 +22,8 @@ type Sql = Pick<SqlStorage, "exec">;
  * Routes (session cookie, same guild gate as /api/team/*):
  *   GET  /api/gameday/today        the current game of each team the caller is Captain or Alternate of
  *   GET  /api/gameday/game?id&since   one game, or {unchanged, revision} when `since` is current
+ *   GET  /api/gameday/home?team    one team's Home: today's game, upcoming with standing, called off, played, attention (gameday-home.ts)
+ *   GET  /api/gameday/players?team one team's players by position (gameday-home.ts)
  *   POST /api/gameday/action       one op: {opId (uuid), action, gameId, ...}
  *
  * Actions (all need Captain or Alternate of the game's team, read when applied):
@@ -99,8 +101,13 @@ type Sql = Pick<SqlStorage, "exec">;
  *   `cardUrl`: the Discord link to the game's card message, or null before it is posted.
  *   `time`: the start's HH:mm in the server's time zone; `minutes`: the length; `source`: manual or league.
  *   `nudgeable`: person ids a nudge would reach now (the caller's own included).
- *   today carries `teams: [{id, name, logo}]` (the caller's Captain or Alternate teams) and
- *     `calledOff`: their upcoming cancelled or postponed games, soonest first (at most 10).
+ *   today carries `teams: [{id, name, logo}]` (every team the caller may open: their Captain or
+ *     Alternate teams, and for a manager or administrator every team) and `calledOff`: the
+ *     upcoming cancelled or postponed games of their Captain or Alternate teams, soonest first (at most 10).
+ *   Team access (GD1a): a Captain or Alternate opens their own teams; a manager or administrator
+ *     opens any team, one at a time, to read it (today, game, home, players), never to act. Every read
+ *     and action names its team and `gamedayTeam` checks it: a team the caller may not open and one
+ *     that does not exist both answer 403 not-captain.
  *   today and game answers (unchanged ones too) carry
  *     `viewer: {discordId, personId | null}`, the signed-in person.
  *   A device keeps the `revision` of every result and ignores a poll answer
@@ -194,7 +201,39 @@ export class GamedayRefusal extends InputError {
 export type GamedayCaller = {
   discordId: string;
   rank: (teamId: string) => Rank | null;
+  /** A manager or administrator: may open any team's Game Day to read it, never to act. */
+  manager?: boolean;
 };
+
+/**
+ * The one access check of Game Day, for every read and every action. `act` is for
+ * Captains and Alternates of the team; `read` also opens any team to a manager or
+ * administrator. Nothing else in Game Day decides who may open a team.
+ */
+export const mayGameday = (
+  caller: Pick<GamedayCaller, "rank" | "manager">,
+  teamId: string,
+  use: "read" | "act",
+) => isCa(caller.rank(teamId)) || (use === "read" && caller.manager === true);
+
+/**
+ * The team a read or action names, or a refusal. A team the caller may not open and a team
+ * that does not exist (or was not named) answer the same, so the answer says nothing about which.
+ */
+export function gamedayTeam(
+  sql: Sql,
+  caller: Pick<GamedayCaller, "rank" | "manager">,
+  teamId: unknown,
+  use: "read" | "act",
+): string {
+  if (
+    typeof teamId !== "string" ||
+    !sql.exec("SELECT 1 FROM teams WHERE id = ?", teamId).toArray().length ||
+    !mayGameday(caller, teamId, use)
+  )
+    throw new GamedayRefusal(CA_REFUSAL, "not-captain");
+  return teamId;
+}
 
 type Game = {
   id: string;
@@ -296,7 +335,7 @@ export function opGame(
   const game = resolveGame(sql, gameId);
   if (!game) throw new GamedayRefusal("Game not found.", "unknown-game");
   // Never a tier: administrators and managers have no path to roll call or MVP (design 4.3).
-  if (!isCa(caller.rank(game.team_id)))
+  if (!mayGameday(caller, game.team_id, "act"))
     throw new GamedayRefusal(CA_REFUSAL, "not-captain");
   if (game.status === "cancelled")
     throw new GamedayRefusal("Game cancelled.", "game-closed");
@@ -763,24 +802,64 @@ export function moveGamedayPerson(sql: Sql, from: string, to: string) {
   return { attendance };
 }
 
-/** The teams the caller is Captain or Alternate of, right now. */
-export function caTeams(sql: Sql, caller: GamedayCaller): string[] {
+/**
+ * The teams the caller may open right now (the switch list): `act` is the ones they are Captain or
+ * Alternate of; `read` adds every team to a manager or administrator, archived teams left out.
+ */
+export function gamedayTeams(
+  sql: Sql,
+  caller: Pick<GamedayCaller, "rank" | "manager">,
+  use: "read" | "act",
+): string[] {
   return sql
-    .exec<{ id: string }>("SELECT id FROM teams ORDER BY name, id")
+    .exec<{ id: string; archived_at: number | null }>(
+      "SELECT id, archived_at FROM teams ORDER BY name, id",
+    )
     .toArray()
-    .map((row) => row.id)
-    .filter((id) => isCa(caller.rank(id)));
+    .filter(
+      (row) =>
+        isCa(caller.rank(row.id)) ||
+        (use === "read" && caller.manager === true && !row.archived_at),
+    )
+    .map((row) => row.id);
 }
 
 type AlertViewRow = {
   id: string;
   kind: string;
+  game_id: string | null;
   detail: string;
   claimed_by: string | null;
   claimed_at: number | null;
 };
 
-/** The open alerts of a game; a late alert names its place, the player and the offer Move In would make. */
+const ALERT_COLUMNS = "id, kind, game_id, detail, claimed_by, claimed_at";
+
+/** One open alert as Game Day shows it; a late alert names its place, the player and the offer Move In would make. */
+const alertView = (
+  sql: Sql,
+  row: AlertViewRow,
+  roster: ReturnType<typeof readRoster>,
+) => {
+  const detail = JSON.parse(row.detail) as {
+    slot?: string;
+    suggest?: { slot: string; personId: string; revision: number };
+  };
+  const seat = roster?.slots.find((s) => s.slot === detail.slot);
+  return {
+    id: row.id,
+    kind: row.kind,
+    claimedBy: row.claimed_by ? personNameOf(sql, row.claimed_by) : null,
+    claimedById: row.claimed_by,
+    claimedAt: row.claimed_at,
+    slot: detail.slot ?? null,
+    personId:
+      (row.kind === "late-out" ? seat?.vacatedBy : seat?.personId) ?? null,
+    suggest: detail.suggest ?? null,
+  };
+};
+
+/** The open alerts of a game. */
 function alertViews(
   sql: Sql,
   gameId: string,
@@ -788,28 +867,29 @@ function alertViews(
 ) {
   return sql
     .exec<AlertViewRow>(
-      "SELECT id, kind, detail, claimed_by, claimed_at FROM ca_alerts WHERE game_id = ? AND resolved_at IS NULL ORDER BY created_at, id",
+      `SELECT ${ALERT_COLUMNS} FROM ca_alerts WHERE game_id = ? AND resolved_at IS NULL ORDER BY created_at, id`,
       gameId,
     )
     .toArray()
-    .map((row) => {
-      const detail = JSON.parse(row.detail) as {
-        slot?: string;
-        suggest?: { slot: string; personId: string; revision: number };
-      };
-      const seat = roster?.slots.find((s) => s.slot === detail.slot);
-      return {
-        id: row.id,
-        kind: row.kind,
-        claimedBy: row.claimed_by ? personNameOf(sql, row.claimed_by) : null,
-        claimedById: row.claimed_by,
-        claimedAt: row.claimed_at,
-        slot: detail.slot ?? null,
-        personId:
-          (row.kind === "late-out" ? seat?.vacatedBy : seat?.personId) ?? null,
-        suggest: detail.suggest ?? null,
-      };
-    });
+    .map((row) => alertView(sql, row, roster));
+}
+
+/** A team's open alerts, those of its games that are not over included: the same rows Discord's alerts are made from. */
+export function teamAlertViews(sql: Sql, teamId: string, now: number) {
+  return sql
+    .exec<AlertViewRow>(
+      `SELECT a.id, a.kind, a.game_id, a.detail, a.claimed_by, a.claimed_at FROM ca_alerts a LEFT JOIN games g ON g.id = a.game_id
+       WHERE a.team_id = ? AND a.resolved_at IS NULL
+         AND (a.game_id IS NULL OR (g.archived_at IS NULL AND g.ends_at > ?))
+       ORDER BY a.created_at, a.id`,
+      teamId,
+      now,
+    )
+    .toArray()
+    .map((row) => ({
+      gameId: row.game_id,
+      ...alertView(sql, row, row.game_id ? readRoster(sql, row.game_id) : null),
+    }));
 }
 
 type AnswerViewRow = {
@@ -1021,12 +1101,15 @@ export function gamedayGame(
 ): GamedaySnapshot | { unchanged: true; revision: number } | null {
   const game = findGame(sql, gameId);
   if (!game || game.archived_at) return null;
-  if (!isCa(caller.rank(game.team_id)))
-    throw new GamedayRefusal(CA_REFUSAL, "not-captain");
+  gamedayTeam(sql, caller, game.team_id, "read");
   if (since !== null && since === game.gameday_revision)
     return { unchanged: true, revision: game.gameday_revision };
   return gamedaySnapshot(sql, gameId, zone, now, links);
 }
+
+/** A game of alias `g` whose wrap-up is not done: roll call unconfirmed or no MVP; the current game and Home's played list share it. */
+export const WRAP_UP_OPEN = `(g.roll_call_confirmed_at IS NULL OR NOT EXISTS (
+  SELECT 1 FROM game_awards a WHERE a.game_id = g.id AND a.award = 'mvp' AND a.person_id IS NOT NULL))`;
 
 /**
  * The current game of each team (design 10.5): one that started in the last
@@ -1038,8 +1121,7 @@ function currentGame(sql: Sql, teamId: string, now: number, zone: string) {
     .exec<{ id: string }>(
       `SELECT g.id FROM games g WHERE g.team_id = ? AND g.archived_at IS NULL AND g.status NOT IN ('cancelled','postponed')
          AND g.starts_at <= ? AND g.starts_at > ?
-         AND (g.roll_call_confirmed_at IS NULL OR NOT EXISTS (
-           SELECT 1 FROM game_awards a WHERE a.game_id = g.id AND a.award = 'mvp' AND a.person_id IS NOT NULL))
+         AND ${WRAP_UP_OPEN}
        ORDER BY g.starts_at DESC LIMIT 1`,
       teamId,
       now,
@@ -1063,16 +1145,36 @@ function currentGame(sql: Sql, teamId: string, now: number, zone: string) {
   );
 }
 
-const dayOf = (seconds: number, zone: string) =>
+/** A moment's calendar date (YYYY-MM-DD) in the server's time zone: what "today" means everywhere in Game Day. */
+export const dayOf = (seconds: number, zone: string) =>
   Temporal.Instant.fromEpochMilliseconds(seconds * 1000)
     .toZonedDateTimeISO(zone)
     .toPlainDate()
     .toString();
 
-/** How many cancelled or postponed games Game Day lists for Restore. */
-const CALLED_OFF_LIMIT = 10;
+/** A team as the switch lists it: id, name and the logo path the logo route serves. */
+export function teamRef(sql: Sql, id: string) {
+  const team = sql
+    .exec<{ name: string; logo_emoji_id: string | null }>(
+      "SELECT name, logo_emoji_id FROM teams WHERE id = ?",
+      id,
+    )
+    .one();
+  return {
+    id,
+    name: team.name,
+    logo: team.logo_emoji_id ? `/team-logos/${team.logo_emoji_id}.png` : null,
+  };
+}
 
-/** `GET /api/gameday/today`: the current games of the caller's C/A teams only; null when the caller is Captain or Alternate of none. */
+/** How many cancelled or postponed games Game Day lists for Restore. */
+export const CALLED_OFF_LIMIT = 10;
+
+/**
+ * `GET /api/gameday/today`: the current games of the teams the caller is Captain or Alternate of, and
+ * `teams`, every team the caller may open (a manager's include them all, to draw the team switch);
+ * null when the caller may open none.
+ */
 export function gamedayToday(
   sql: Sql,
   caller: GamedayCaller,
@@ -1080,8 +1182,9 @@ export function gamedayToday(
   zone: string,
   links?: GamedayLinks,
 ) {
-  const teams = caTeams(sql, caller);
-  if (!teams.length) return null;
+  const openable = gamedayTeams(sql, caller, "read");
+  if (!openable.length) return null;
+  const teams = gamedayTeams(sql, caller, "act");
   const games = teams
     .map((teamId) => currentGame(sql, teamId, now, zone))
     .filter((id) => id !== null)
@@ -1106,20 +1209,6 @@ export function gamedayToday(
     date: dayOf(now, zone),
     games,
     calledOff,
-    teams: teams.map((id) => {
-      const team = sql
-        .exec<{ name: string; logo_emoji_id: string | null }>(
-          "SELECT name, logo_emoji_id FROM teams WHERE id = ?",
-          id,
-        )
-        .one();
-      return {
-        id,
-        name: team.name,
-        logo: team.logo_emoji_id
-          ? `/team-logos/${team.logo_emoji_id}.png`
-          : null,
-      };
-    }),
+    teams: openable.map((id) => teamRef(sql, id)),
   };
 }

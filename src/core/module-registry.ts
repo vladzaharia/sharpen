@@ -461,6 +461,8 @@ const CALLS: Record<string, Owner> = {
     "submitGameday",
     "gamedayToday",
     "gamedayGame",
+    "gamedayHome",
+    "gamedayPlayers",
     "profileTeams",
     "profilePositions",
     "leagueResponse",

@@ -223,6 +223,8 @@ export async function profileRoute(
     "/api/team/upload",
     "/api/gameday/today",
     "/api/gameday/game",
+    "/api/gameday/home",
+    "/api/gameday/players",
     "/api/gameday/action",
     "/api/profile-qr",
     "/api/profile-label",
@@ -397,7 +399,7 @@ export async function profileRoute(
         ...meta,
       });
     }
-    // Game Day reads: the Workshop answers only for teams the caller is Captain or Alternate of.
+    // Game Day reads: the Workshop answers only for teams the caller may open (see gamedayTeam).
     if (
       url.pathname === "/api/gameday/today" ||
       url.pathname === "/api/gameday/game"
@@ -427,6 +429,28 @@ export async function profileRoute(
       return Response.json({
         ...read.game,
         timeZone: await workshop.timeZone(),
+        csrf: auth.csrf,
+        guildId,
+        viewer: read.viewer,
+      });
+    }
+    // Game Day readers of one team, named by `?team=`. Other packages add their readers as
+    // further branches here; each Workshop method opens its team through gamedayTeam.
+    if (
+      url.pathname === "/api/gameday/home" ||
+      url.pathname === "/api/gameday/players"
+    ) {
+      const off = await workshop.teamRefusal();
+      if (off) return gamedayRefusal(off, "teams-off");
+      const team = url.searchParams.get("team");
+      const read =
+        url.pathname === "/api/gameday/home"
+          ? await workshop.gamedayHome(auth.actor, team)
+          : await workshop.gamedayPlayers(auth.actor, team);
+      if (read.code) return gamedayRefusal(read.error, read.code);
+      return Response.json({
+        ...read.view,
+        timeZone: read.timeZone,
         csrf: auth.csrf,
         guildId,
         viewer: read.viewer,

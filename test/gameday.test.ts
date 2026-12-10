@@ -645,7 +645,10 @@ describe("today", () => {
     expect(JSON.stringify(mine)).not.toContain("Red Team");
     expect((await today(rival))?.games.map((g) => g.id)).toEqual([red]);
     expect(await today(player)).toBeNull();
-    expect(await today(manager)).toBeNull();
+    // A manager may open any team to read it, but is Captain of none: no games of their own.
+    const managed = await today(manager);
+    expect(managed?.games).toEqual([]);
+    expect(managed?.teams.map((t) => t.id)).toEqual(["t1", "t2"]);
     // A game that started within 18 hours with roll call open stays current.
     vi.setSystemTime(Date.UTC(2030, 0, 2, 5));
     expect((await today(alternate))?.games.map((g) => g.id)).toEqual([tonight]);
@@ -1019,12 +1022,14 @@ describe("refusal codes", () => {
     const conflict = await post(mark(g, "alt", "late", 0));
     expect(conflict.status).toBe(200);
     expect(await conflict.json()).toMatchObject({ conflict: { by: "Cap" } });
-    // A rival Captain and a manager read nothing.
-    for (const other of [[otherRole, captainRole], [managerRole]]) {
-      roles = other;
-      vi.setSystemTime(Date.now() + 61_000);
-      expect((await call(`/api/gameday/game?id=${g}`)).status).toBe(403);
-    }
+    // A rival Captain reads nothing; a manager reads (and cannot act).
+    roles = [otherRole, captainRole];
+    vi.setSystemTime(Date.now() + 61_000);
+    expect((await call(`/api/gameday/game?id=${g}`)).status).toBe(403);
+    roles = [managerRole];
+    vi.setSystemTime(Date.now() + 61_000);
+    expect((await call(`/api/gameday/game?id=${g}`)).status).toBe(200);
+    expect((await post(mark(g, "alt", "here", 0))).status).toBe(403);
     roles = roleList;
     vi.setSystemTime(Date.now() + 61_000);
     const before = await rows("attendance");

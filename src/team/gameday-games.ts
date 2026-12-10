@@ -4,7 +4,7 @@ import {
   CA_REFUSAL,
   type GamedayCaller,
   GamedayRefusal,
-  isCa,
+  mayGameday,
   type OpResult,
   resolveGame,
   revisionOf,
@@ -66,7 +66,7 @@ export function refusing<T>(run: () => T): T {
 export function ownGame(caller: GameCaller, gameId: unknown) {
   const game = resolveGame(caller.core.storage.sql, gameId);
   if (!game) throw new GamedayRefusal("Game not found.", "unknown-game");
-  if (!isCa(caller.rank(game.team_id))) throw notCaptain();
+  if (!mayGameday(caller, game.team_id, "act")) throw notCaptain();
   return game;
 }
 
@@ -108,13 +108,16 @@ function add(
     "rink",
     "force",
   ]) as unknown as NewGame;
-  if (typeof input.teamId !== "string" || !isCa(caller.rank(input.teamId)))
+  if (
+    typeof input.teamId !== "string" ||
+    !mayGameday(caller, input.teamId, "act")
+  )
     throw notCaptain();
   // A game paired with another team lands on that team's schedule too: only its Captain or Alternate may.
   if (
     input.opponentTeamId &&
     input.opponentTeamId !== input.teamId &&
-    !isCa(caller.rank(String(input.opponentTeamId)))
+    !mayGameday(caller, String(input.opponentTeamId), "act")
   )
     throw notCaptain();
   const game = refusing(() =>

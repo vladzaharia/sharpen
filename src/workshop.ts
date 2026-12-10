@@ -273,6 +273,7 @@ import {
   type RefusalCode,
 } from "./team/gameday";
 import { applyGameOp, isGameAction } from "./team/gameday-games";
+import { gamedayHome, gamedayPlayers } from "./team/gameday-home";
 import { applyLineupOp, isLineupAction } from "./team/gameday-lineup";
 import { applyPenaltyOp, isPenaltyAction } from "./team/gameday-penalties";
 import {
@@ -1354,7 +1355,7 @@ export class Workshop extends DurableObject<Env> {
       Math.floor(Date.now() / 1000),
     );
   }
-  /** `/api/gameday/today`: null when the caller is Captain or Alternate of no team. */
+  /** `/api/gameday/today`: null when the caller may open no team's Game Day. */
   async gamedayToday(actor: Actor) {
     const who = this.teamGamesWho(actor);
     const zone = this.settings().timeZone;
@@ -1362,7 +1363,11 @@ export class Workshop extends DurableObject<Env> {
       timeZone: zone,
       view: gamedayToday(
         this.ctx.storage.sql,
-        { discordId: actor.id, rank: who.rank },
+        {
+          discordId: actor.id,
+          rank: who.rank,
+          manager: who.access.manager,
+        },
         Math.floor(Date.now() / 1000),
         zone,
         this.gamedayLinks(),
@@ -1398,7 +1403,11 @@ export class Workshop extends DurableObject<Env> {
     try {
       const game = gamedayGame(
         this.ctx.storage.sql,
-        { discordId: actor.id, rank: who.rank },
+        {
+          discordId: actor.id,
+          rank: who.rank,
+          manager: who.access.manager,
+        },
         id,
         since,
         this.settings().timeZone,
@@ -1422,6 +1431,62 @@ export class Workshop extends DurableObject<Env> {
         return { error: error.message, code: error.code, game: null };
       throw error;
     }
+  }
+  /**
+   * One Game Day read of the team the caller names. Access is `gamedayTeam`'s, inside the reader:
+   * a team the caller may not open and one that does not exist answer the same refusal.
+   * Other Game Day readers go through this too, each as a method below the two here.
+   */
+  private gamedayRead<T>(
+    actor: Actor,
+    read: (
+      caller: { discordId: string; rank: Who["rank"]; manager: boolean },
+      now: number,
+      zone: string,
+    ) => T,
+  ) {
+    const who = this.teamGamesWho(actor);
+    const zone = this.settings().timeZone;
+    try {
+      return {
+        error: null,
+        code: null,
+        timeZone: zone,
+        viewer: this.gamedayViewer(actor),
+        view: read(
+          {
+            discordId: actor.id,
+            rank: who.rank,
+            manager: who.access.manager,
+          },
+          Math.floor(Date.now() / 1000),
+          zone,
+        ),
+      };
+    } catch (error) {
+      if (error instanceof GamedayRefusal)
+        return { error: error.message, code: error.code, view: null };
+      throw error;
+    }
+  }
+  /** `/api/gameday/home`: one team's Home. */
+  async gamedayHome(actor: Actor, team: unknown) {
+    return this.gamedayRead(actor, (caller, now, zone) =>
+      gamedayHome(
+        this.ctx.storage.sql,
+        caller,
+        team,
+        now,
+        zone,
+        this.gamedayLinks(),
+      ),
+    );
+  }
+  /** `/api/gameday/players`: one team's players. */
+  async gamedayPlayers(actor: Actor, team: unknown) {
+    return this.gamedayRead(actor, (caller) =>
+      gamedayPlayers(this.ctx.storage.sql, caller, team, this.settings()),
+    );
   }
   /**
    * `/api/gameday/action`: one Game Day op, replayed by `opId`. Rank is read
