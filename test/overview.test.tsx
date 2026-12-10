@@ -33,10 +33,15 @@ vi.mock("@tanstack/react-router", () => ({
   ),
   useSearch: () => ({}),
 }));
-vi.mock("../web/client", () => ({ get: vi.fn(), workspaceKey: () => [] }));
+vi.mock("../web/client", () => ({
+  ApiError: class extends Error {},
+  get: vi.fn(),
+  workspaceKey: () => [],
+}));
 vi.mock("../web/workspace", () => ({
-  scopedSearch: () => ({}),
+  linkSearch: () => ({}),
   useTeamOverview: () => ({}),
+  useTeamScope: () => ({ ready: true, team: "all" }),
   useWorkspace: () => ({ guild: "g" }),
 }));
 
@@ -65,18 +70,9 @@ const base = (games: OverviewGame[]): OverviewGames => ({
   games,
 });
 const none = { lowRings: 0, requests: 0, likely: 0 };
-const render = (
-  data: OverviewGames,
-  team: string | null = null,
-  extra = none,
-) =>
+const render = (data: OverviewGames, team = "all", extra = none) =>
   renderToStaticMarkup(
-    <OverviewDay
-      data={data}
-      team={team}
-      scope={{ guild: undefined }}
-      extra={extra}
-    />,
+    <OverviewDay data={data} team={team} link={() => ({})} extra={extra} />,
   );
 
 describe("clock", () => {
@@ -110,13 +106,12 @@ describe("Overview follows the date", () => {
     expect(out).toContain("Night Owls vs Wolves");
   });
 
-  it("limits tonight to one team when the team is in the address", () => {
+  it("limits tonight to the team in view", () => {
     const data = base([
       game("g1"),
       game("g2", { teamId: "t2", opponent: "Wolves" }),
     ]);
     expect(render(data, "t2")).not.toContain("Northshore");
-    expect(render(data, "gone")).toContain("Wolves");
   });
 
   it("shows the next game with a date and the days to go", () => {
@@ -142,28 +137,30 @@ describe("Overview follows the date", () => {
 });
 
 describe("To do", () => {
-  it("has a row for each fixable thing, each with one link", () => {
+  it("has a row for each game and each other fixable thing, one way into a game each", () => {
     const data = base([
       game("g1", { lineup: null, postFailed: true }),
       game("g2", { date: "2030-01-09", postFailed: true }),
     ]);
-    const rows = todoRows(dayState(data, null), data, {
+    const rows = todoRows(dayState(data, "all"), data, {
       lowRings: 2,
       requests: 1,
       likely: 3,
     });
     expect(rows.map((row) => row.text)).toEqual([
-      "4 players with no reply · Ice Owls vs Northshore",
-      "No lineup published · Ice Owls vs Northshore",
-      "Post failed · Ice Owls vs Northshore",
+      "4 players with no reply · No lineup published · Post failed · Ice Owls vs Northshore",
       "Post failed · Ice Owls vs Northshore",
       "2 rings running low",
       "1 hollow request",
       "3 likely suspensions",
     ]);
-    const out = render(data, null, { lowRings: 2, requests: 1, likely: 3 });
+    const out = render(data, "all", { lowRings: 2, requests: 1, likely: 3 });
     expect(out).toContain("To do");
     expect(out).toContain('href="/hollows"');
+    // The hero opens tonight's game; its row adds no second way in. A later game's row has one.
+    expect(out.match(/href="\/games\/g1"/g)).toHaveLength(1);
+    expect(out.match(/href="\/games\/g2"/g)).toHaveLength(1);
+    expect(out.match(/Open game/g)).toHaveLength(2);
   });
 
   it("has no panel when nothing needs doing", () => {

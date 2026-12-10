@@ -2,12 +2,18 @@ import { Temporal } from "@js-temporal/polyfill";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import { CalendarDays, DoorOpen, MapPin, Shirt } from "lucide-react";
-import { counted } from "../src/copy";
+import { counted, POST_FAILED_LABEL } from "../src/copy";
 import { Crest, type CrestTeam, type Fact, FactsRow, GameHero } from "./brand";
 import { HeadcountBar, motionClass, SegmentTime } from "./brand/data";
-import { get, workspaceKey } from "./client";
-import { Empty, Panel, Pending } from "./ui";
-import { scopedSearch, useTeamOverview, useWorkspace } from "./workspace";
+import { ApiError, get, workspaceKey } from "./client";
+import type { Search } from "./router";
+import { Empty, Failure, Panel, Pending } from "./ui";
+import {
+  linkSearch,
+  useTeamOverview,
+  useTeamScope,
+  useWorkspace,
+} from "./workspace";
 
 export type OverviewGame = {
   id: string;
@@ -29,7 +35,8 @@ export type OverviewGames = {
   teams: { id: string; name: string; logo: string | null }[];
   games: OverviewGame[];
 };
-type Scope = ReturnType<typeof scopedSearch>;
+/** The search of a link from the Overview: the server, and the team in view where the page uses it. */
+type LinkSearch = (to: string, values?: Search) => Search;
 
 /** A 24-hour "21:30" as the numerals and period of a game time. */
 export function clock(time: string): { digits: string; period: "AM" | "PM" } {
@@ -41,11 +48,10 @@ export function clock(time: string): { digits: string; period: "AM" | "PM" } {
   };
 }
 
-/** Tonight's games when there are any, else the next one, else none: the Overview follows the date. */
-export function dayState(data: OverviewGames, team: string | null) {
+/** Tonight's games when there are any, else the next one, else none: the Overview follows the date. `team` is the validated scope: 'all' or a team id. */
+export function dayState(data: OverviewGames, team: string) {
   const games = data.games.filter(
-    (game) =>
-      !team || !data.teams.some((t) => t.id === team) || game.teamId === team,
+    (game) => team === "all" || game.teamId === team,
   );
   const tonight = games.filter((game) => game.date === data.today);
   const focus = tonight.length ? tonight : games.slice(0, 1);
@@ -95,13 +101,16 @@ function facts(game: OverviewGame, when?: string): Fact[] {
 export type Todo = {
   key: string;
   text: string;
-  to: string;
-  label: string;
-  search?: Record<string, string>;
-  params?: Record<string, string>;
+  /** Absent when the page already offers the way in, as a game in the hero does. */
+  action?: {
+    to: string;
+    label: string;
+    search?: Record<string, string>;
+    params?: Record<string, string>;
+  };
 };
 
-/** One row per thing an admin can fix now. Each reads data the server already sent. */
+/** One row per thing an admin can fix now, and one per game however many things are wrong with it. Each reads data the server already sent. */
 export function todoRows(
   state: ReturnType<typeof dayState>,
   data: OverviewGames,
@@ -109,40 +118,40 @@ export function todoRows(
 ): Todo[] {
   const name = (game: OverviewGame) =>
     `${data.teams.find((t) => t.id === game.teamId)?.name ?? ""} vs ${game.opponent}`;
-  const game = (key: string, text: string, g: OverviewGame): Todo => ({
-    key: `${key}:${g.id}`,
-    text: `${text} · ${name(g)}`,
-    to: "/games/$gameId",
-    params: { gameId: g.id },
-    label: "Open game",
-  });
+  const reasons = (game: OverviewGame) => {
+    const focus = state.focus.includes(game);
+    return [
+      ...(focus && game.counts.noReply > 0
+        ? [`${counted(game.counts.noReply, "player")} with no reply`]
+        : []),
+      ...(focus && game.lineup !== "published" ? ["No lineup published"] : []),
+      ...(game.postFailed ? [POST_FAILED_LABEL] : []),
+    ];
+  };
   return [
-    ...state.focus.flatMap((g) =>
-      g.counts.noReply > 0
-        ? [
-            game(
-              "reply",
-              `${counted(g.counts.noReply, "player")} with no reply`,
-              g,
-            ),
-          ]
-        : [],
-    ),
-    ...state.focus.flatMap((g) =>
-      g.lineup === "published"
-        ? []
-        : [game("lineup", "No lineup published", g)],
-    ),
-    ...state.games.flatMap((g) =>
-      g.postFailed ? [game("post", "Post failed", g)] : [],
-    ),
+    ...state.games.flatMap((g) => {
+      const why = reasons(g);
+      if (!why.length) return [];
+      return [
+        {
+          key: `game:${g.id}`,
+          text: `${why.join(" · ")} · ${name(g)}`,
+          action: state.focus.includes(g)
+            ? undefined
+            : {
+                to: "/games/$gameId",
+                params: { gameId: g.id },
+                label: "Open game",
+              },
+        },
+      ];
+    }),
     ...(extra.lowRings > 0
       ? [
           {
             key: "rings",
             text: `${counted(extra.lowRings, "ring")} running low`,
-            to: "/hollows",
-            label: "Hollows",
+            action: { to: "/hollows", label: "Hollows" },
           },
         ]
       : []),
@@ -151,8 +160,7 @@ export function todoRows(
           {
             key: "requests",
             text: counted(extra.requests, "hollow request"),
-            to: "/requests",
-            label: "Requests",
+            action: { to: "/requests", label: "Requests" },
           },
         ]
       : []),
@@ -161,9 +169,11 @@ export function todoRows(
           {
             key: "likely",
             text: counted(extra.likely, "likely suspension"),
-            to: "/players",
-            label: "Players",
-            search: { status: "likely" },
+            action: {
+              to: "/players",
+              label: "Players",
+              search: { status: "likely" },
+            },
           },
         ]
       : []),
@@ -184,13 +194,13 @@ function crestOf(
   ];
 }
 
-function OpenGame({ game, scope }: { game: OverviewGame; scope: Scope }) {
+function OpenGame({ game, link }: { game: OverviewGame; link: LinkSearch }) {
   return (
     <Link
       className="button"
       to="/games/$gameId"
       params={{ gameId: game.id }}
-      search={scope}
+      search={link("/games/$gameId")}
     >
       Open game
     </Link>
@@ -200,19 +210,19 @@ function OpenGame({ game, scope }: { game: OverviewGame; scope: Scope }) {
 function GameDay({
   data,
   game,
-  scope,
+  link,
 }: {
   data: OverviewGames;
   game: OverviewGame;
-  scope: Scope;
+  link: LinkSearch;
 }) {
   const [left, right] = crestOf(data, game);
   const { digits, period } = clock(game.time);
   return (
-    <Panel
-      className={`overview-day ${motionClass.enter}`}
-      actions={<OpenGame game={game} scope={scope} />}
-    >
+    <Panel className={`overview-day ${motionClass.enter}`}>
+      <header className="panel-heading">
+        <OpenGame game={game} link={link} />
+      </header>
       <GameHero
         left={left}
         right={right}
@@ -229,11 +239,11 @@ function GameDay({
 function Tonight({
   data,
   games,
-  scope,
+  link,
 }: {
   data: OverviewGames;
   games: OverviewGame[];
-  scope: Scope;
+  link: LinkSearch;
 }) {
   return (
     <Panel title="Today" className={motionClass.enter}>
@@ -254,7 +264,7 @@ function Tonight({
               </span>
               <FactsRow items={facts(game)} />
               <HeadcountBar counts={game.counts} roll />
-              <OpenGame game={game} scope={scope} />
+              <OpenGame game={game} link={link} />
             </li>
           );
         })}
@@ -266,11 +276,11 @@ function Tonight({
 function NextGame({
   data,
   game,
-  scope,
+  link,
 }: {
   data: OverviewGames;
   game: OverviewGame;
-  scope: Scope;
+  link: LinkSearch;
 }) {
   const [left] = crestOf(data, game);
   return (
@@ -280,7 +290,7 @@ function NextGame({
           <Crest team={left} size={22} decorative />
           {left.name} vs {game.opponent}
         </h2>
-        <OpenGame game={game} scope={scope} />
+        <OpenGame game={game} link={link} />
       </header>
       <FactsRow items={facts(game, whenLabel(game, data.today))} />
       <HeadcountBar counts={game.counts} roll />
@@ -292,12 +302,12 @@ function NextGame({
 export function OverviewDay({
   data,
   team,
-  scope,
+  link,
   extra,
 }: {
   data: OverviewGames;
-  team: string | null;
-  scope: Scope;
+  team: string;
+  link: LinkSearch;
   extra: { lowRings: number; requests: number; likely: number };
 }) {
   const state = dayState(data, team);
@@ -306,18 +316,18 @@ export function OverviewDay({
     <>
       {state.kind === "today" &&
         (state.focus.length === 1 && state.focus[0] ? (
-          <GameDay data={data} game={state.focus[0]} scope={scope} />
+          <GameDay data={data} game={state.focus[0]} link={link} />
         ) : (
-          <Tonight data={data} games={state.focus} scope={scope} />
+          <Tonight data={data} games={state.focus} link={link} />
         ))}
       {state.kind === "next" && state.focus[0] && (
-        <NextGame data={data} game={state.focus[0]} scope={scope} />
+        <NextGame data={data} game={state.focus[0]} link={link} />
       )}
       {state.kind === "none" && (
         <Empty
           heading="Next game"
           action={
-            <Link className="button" to="/games" search={scope}>
+            <Link className="button" to="/games" search={link("/games")}>
               Games
             </Link>
           }
@@ -331,14 +341,16 @@ export function OverviewDay({
             {todo.map((row) => (
               <li key={row.key}>
                 <span>{row.text}</span>
-                <Link
-                  className="button"
-                  to={row.to}
-                  params={row.params}
-                  search={{ ...scope, ...row.search }}
-                >
-                  {row.label}
-                </Link>
+                {row.action && (
+                  <Link
+                    className="button"
+                    to={row.action.to}
+                    params={row.action.params}
+                    search={link(row.action.to, row.action.search)}
+                  >
+                    {row.action.label}
+                  </Link>
+                )}
               </li>
             ))}
           </ul>
@@ -356,21 +368,36 @@ export function DateOverview(extra: {
 }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
+  const { ready, team } = useTeamScope();
   const overview = useTeamOverview(guild);
   const games = useQuery({
     queryKey: [...workspaceKey(guild), "overview-games"],
     queryFn: ({ signal }) =>
       get<OverviewGames>("/api/team/overview-games", { guild, signal }),
-    enabled: !!overview.data?.manager && !!overview.data.games,
+    enabled: ready && !!overview.data?.manager && !!overview.data.games,
     retry: false,
   });
-  if (games.isLoading) return <Pending page />;
+  // Teams off or no Teams access is a refusal, not a failure: there is just no game list.
+  const refused =
+    overview.error instanceof ApiError && overview.error.status < 500;
+  const error = (refused ? null : overview.error) ?? games.error;
+  if (error)
+    return (
+      <Failure
+        error={error}
+        retry={() => {
+          if (overview.error) void overview.refetch();
+          if (games.error) void games.refetch();
+        }}
+      />
+    );
+  if (!ready || games.isLoading) return <Pending page />;
   if (!games.data) return null;
   return (
     <OverviewDay
       data={games.data}
-      team={new URLSearchParams(location.search).get("team")}
-      scope={scopedSearch(search, guild)}
+      team={team}
+      link={(to, values) => linkSearch(search, guild, to, team, values)}
       extra={extra}
     />
   );
