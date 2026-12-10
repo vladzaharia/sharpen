@@ -6,7 +6,7 @@ import type { Op } from "../queue-store";
 import { AppShell } from "../shell";
 import { Dock, type DockLine } from "./dock";
 import { useGameActions } from "./game-actions";
-import type { Held } from "./gameday";
+import { gameTitle, type Held } from "./gameday";
 import { Facts, Hero } from "./hero";
 import type {
   Conflict,
@@ -140,6 +140,7 @@ export function GameFrame({
       <div className="app-page gd-page">
         <div className="gd-frame" data-aside={aside ? "" : undefined}>
           <div className="gd-hero">
+            <h2 className="sr-only">{gameTitle(game)}</h2>
             <Hero game={game} />
           </div>
           <div className="gd-rail">

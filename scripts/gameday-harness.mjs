@@ -196,6 +196,41 @@ export async function open(size, setup) {
         },
       });
     }
+    if (path === "/api/gameday/home") {
+      if (server.today) return server.today(route);
+      const team = server.teams.find(
+        (item) => item.id === url.searchParams.get("team"),
+      );
+      if (!team)
+        return route.fulfill({
+          status: 403,
+          json: { error: "Captains and alternates only.", code: "not-captain" },
+        });
+      const mine = server.games
+        .filter((item) => (item.teamId ?? server.teams[0].id) === team.id)
+        .sort((a, b) => a.startsAt - b.startsAt);
+      const live = mine.filter((item) => !calledOff(item));
+      return route.fulfill({
+        json: {
+          date: "2026-12-09",
+          team: { ...team, minDressed: 6 },
+          teams: server.teams,
+          today: live[0] ?? null,
+          upcoming: live.slice(1),
+          calledOff: mine.filter(calledOff).map((item) => ({
+            ...item,
+            restorable: item.restorable ?? true,
+          })),
+          played: [],
+          players: 12,
+          attention: [],
+          timeZone: "America/Los_Angeles",
+          csrf: server.csrf,
+          viewer: server.viewer,
+          guildId,
+        },
+      });
+    }
     if (path === "/api/gameday/game") {
       const found =
         server.shown.get(url.searchParams.get("id")) ??
@@ -601,6 +636,8 @@ export const guide = async (t, name) => {
         wide.push(`${node.tagName}.${node.className}`);
       if (
         getComputedStyle(node).boxShadow !== "none" &&
+        // An inset ring draws a border, as the kit's jersey disc does: only a cast shadow counts.
+        !/\binset\b/.test(getComputedStyle(node).boxShadow) &&
         !node.closest(overlay) &&
         !node.matches(".scrim, .layer, [class*=viewport]")
       )

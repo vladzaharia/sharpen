@@ -39,7 +39,7 @@ export async function run(h, size) {
     const first = await t.written(
       () =>
         t.page
-          .getByRole("dialog", { name: "#88 Alex Wu" })
+          .getByRole("dialog", { name: "Alex Wu" })
           .getByLabel("Slot")
           .selectOption("P1R"),
       (p) => p.action === "roster-move",
@@ -78,7 +78,7 @@ export async function run(h, size) {
     await t.page.goto(`${url("/g1")}&tab=lineup`);
     await t.page.getByText(/^Out · 1/).click();
     await row(t, "Max Hill").click();
-    const sheet = t.page.getByRole("dialog", { name: "#4 Max Hill" });
+    const sheet = t.page.getByRole("dialog", { name: "Max Hill" });
     await t.written(
       () => sheet.getByRole("button", { name: "Maybe", exact: true }).click(),
       (p) => p.action === "availability-for",

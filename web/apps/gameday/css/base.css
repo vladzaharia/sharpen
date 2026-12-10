@@ -628,7 +628,6 @@
   /* Parts every view shares: the jersey disc, the player row, the panel, the alert. */
   .gd-sheet-jersey {
     display: flex;
-    justify-content: center;
   }
   .gd-jersey-gap {
     flex: none;

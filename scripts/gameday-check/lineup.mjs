@@ -80,14 +80,14 @@ export async function run(h, size) {
     await shot(t, "lineup");
     // A move from the player sheet goes out on the revision the apply saved.
     await row(t, "Alex Wu").click();
-    await t.page.getByRole("dialog", { name: "#88 Alex Wu" }).waitFor();
+    await t.page.getByRole("dialog", { name: "Alex Wu" }).waitFor();
     await noOverflow(t, "lineup sheet");
     await shot(t, "lineup-sheet");
     const moved = t.answered((p) => p.action === "roster-move");
     const swap = await t.written(
       () =>
         t.page
-          .getByRole("dialog", { name: "#88 Alex Wu" })
+          .getByRole("dialog", { name: "Alex Wu" })
           .getByLabel("Slot")
           .selectOption("P1R"),
       (p) => p.action === "roster-move",
@@ -98,11 +98,11 @@ export async function run(h, size) {
     );
     await moved;
     await t.page
-      .getByRole("dialog", { name: "#88 Alex Wu" })
+      .getByRole("dialog", { name: "Alex Wu" })
       .waitFor({ state: "detached" });
     // Two answers in a row: the second waits for the first's version.
     await row(t, "Riley Fox").click();
-    const sheet = t.page.getByRole("dialog", { name: "#31 Riley Fox" });
+    const sheet = t.page.getByRole("dialog", { name: "Riley Fox" });
     await sheet.waitFor();
     const out = await t.written(
       () => sheet.getByRole("button", { name: "Out", exact: true }).click(),

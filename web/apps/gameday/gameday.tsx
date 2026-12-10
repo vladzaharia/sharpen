@@ -72,9 +72,9 @@ import { RollCall } from "./roll-call";
 import { defaultStep, type GameStep, isGameStep } from "./steps";
 import { TeamSwitch, useTeam } from "./team";
 
-// Every stylesheet in css/ loads with the app, as a link: the page's policy allows no inline style.
+// Every stylesheet in css/ and the kit's own load with the app, as links: the page's policy allows no inline style.
 const sheets = Object.values(
-  import.meta.glob<string>("./css/*.css", {
+  import.meta.glob<string>(["./css/*.css", "../../brand/css/*.css"], {
     eager: true,
     query: "?url",
     import: "default",
