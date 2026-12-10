@@ -91,7 +91,7 @@ const ROWS: Spec[] = [
   { table: "suspensions", column: "person_id", key: ["id"] },
   { table: "suspension_games", column: "person_id", key: ["game_id"] },
   // Entered or uploaded penalties follow the person; a league penalty names its player and moves with the link. The
-  // early warnings (`discipline_events`) are not in this list: `recountMoved` re-keys them to follow the penalties, then evaluates both people.
+  // early warnings (`discipline_events`) are not in this list: `recountMoved` re-keys them to follow the penalties, then evaluates both people. An event the player already had in the same game stays theirs; the moved one is kept in `dropped` for Unlink.
   { table: "penalties", column: "person_id", key: ["id"] },
   {
     table: "league_approvals",
@@ -529,14 +529,18 @@ function recountMoved(
   from: string,
   to: string,
   now: number,
-  undo = false,
-) {
-  if (!exists(sql, "suspensions") || !exists(sql, "suspension_games")) return;
+  back?: Row[],
+): Row[] {
+  if (!exists(sql, "suspensions") || !exists(sql, "suspension_games"))
+    return [];
   recountPerson(sql, to, now);
   recountPerson(sql, from, now);
-  if (!exists(sql, "penalties") || !exists(sql, "discipline_events")) return;
-  if (undo) unmergeEvents(sql, from, to, now);
-  else mergeEvents(sql, from, to, now);
+  if (!exists(sql, "penalties") || !exists(sql, "discipline_events")) return [];
+  if (back) {
+    unmergeEvents(sql, from, to, now, back);
+    return [];
+  }
+  return mergeEvents(sql, from, to, now);
 }
 
 /**
@@ -602,7 +606,8 @@ export function linkAccount(
     from,
   );
   repointProfile(sql, discordId, personId);
-  recountMoved(sql, from, personId, now);
+  for (const row of recountMoved(sql, from, personId, now))
+    dropped.push({ table: "discipline_events", row });
   const id = crypto.randomUUID();
   const prior: Fields = {
     name: player.name,
@@ -695,7 +700,12 @@ export function unlinkAccount(
     )
       miss(item.table);
   }
+  const set: Row[] = [];
   for (const item of JSON.parse(merge.dropped) as Dropped[]) {
+    if (item.table === "discipline_events") {
+      set.push(item.row);
+      continue;
+    }
     if (!exists(sql, item.table)) continue;
     const s = spec(item.table);
     if (item.vacated) {
@@ -734,7 +744,7 @@ export function unlinkAccount(
     to,
   );
   repointProfile(sql, discordId, from);
-  recountMoved(sql, from, to, now, true);
+  recountMoved(sql, from, to, now, set);
   sql.exec(
     "UPDATE player_merges SET undone_at = ? WHERE id = ?",
     now,

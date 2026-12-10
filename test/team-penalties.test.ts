@@ -8,14 +8,10 @@ import {
   leagueLinkConfirmed,
   recountAll,
 } from "../src/team/discipline";
-import type { Who } from "../src/team/games";
+import { addGame, deleteGame, type Who } from "../src/team/games";
 import type { LeagueSheetRecord, Side } from "../src/team/league/provider";
 import { applySheet } from "../src/team/league/sheet";
-import {
-  decideReview,
-  moveDependents,
-  planJobs,
-} from "../src/team/league/sync";
+import { decideReview, planJobs } from "../src/team/league/sync";
 import { DEFAULT_CHOICES, linkAccount, unlinkAccount } from "../src/team/merge";
 import { teamModule } from "../src/team/module";
 import {
@@ -53,6 +49,7 @@ type Ctx = {
   core: Core;
   sql: SqlStorage;
   team: string;
+  manager: Who;
   game: (id: string, date: string) => PenaltyGame;
   apply: (
     game: PenaltyGame,
@@ -67,6 +64,8 @@ type Ctx = {
     players?: LeagueSheetRecord["players"],
     summary?: boolean,
   ) => LeagueSheetRecord;
+  manual: (date: string) => string;
+  adopt: (league: string, manual: string) => void;
   enter: (person: string, date: string, now: number) => string;
   rows: (game?: string) => Record<string, unknown>[];
   events: () => Record<string, unknown>[];
@@ -177,6 +176,32 @@ async function inServer<T>(body: (ctx: Ctx) => Promise<T> | T): Promise<T> {
       actorId: "100000000000000300",
       rank: () => null,
     };
+    const manualGame: Ctx["manual"] = (date) =>
+      addGame(
+        sql,
+        manager,
+        "America/Los_Angeles",
+        Date.parse(date) / 1000 - DAY,
+        {
+          teamId: team,
+          date,
+          time: "10:00",
+        },
+      ).id;
+    const adopt: Ctx["adopt"] = (league, manualId) => {
+      const review = crypto.randomUUID();
+      sql.exec(
+        "INSERT INTO league_review (id, game_id, team_id, kind, subject, detail, created_at, updated_at) VALUES (?, ?, ?, 'adopt', ?, ?, 0, 0)",
+        review,
+        league,
+        team,
+        `game:${league}`,
+        JSON.stringify({ yours: [manualId] }),
+      );
+      state.storage.transactionSync(() =>
+        decideReview(sql, manager, NOW + 60, review, "apply", manualId),
+      );
+    };
     const enter: Ctx["enter"] = (person, date, now) =>
       state.storage.transactionSync(
         () =>
@@ -201,7 +226,10 @@ async function inServer<T>(body: (ctx: Ctx) => Promise<T> | T): Promise<T> {
       core,
       sql,
       team,
+      manager,
       game,
+      manual: manualGame,
+      adopt,
       apply,
       sheet,
       enter,
@@ -762,6 +790,17 @@ describe("a game more than 14 days past", () => {
     });
   });
 
+  it("is counted from the game's date as it stands, not the date the event was made with", async () => {
+    await inServer((c) => {
+      c.apply(c.game("g1", "2030-01-05"), "league", FIGHT);
+      c.sql.exec("UPDATE games SET local_date = '2030-03-01' WHERE id = 'g1'");
+      c.core.storage.transactionSync(() =>
+        expireWarnings(c.sql, Date.UTC(2030, 1, 1, 20) / 1000),
+      );
+      expect(c.events()).toMatchObject([{ warning: "open" }]);
+    });
+  });
+
   it("a warning withdrawn and supported again late is expired, not open", async () => {
     await inServer((c) => {
       const g = c.game("g1", "2030-01-05");
@@ -803,17 +842,78 @@ describe("a game that has penalties", () => {
     });
   });
 
-  it("is adopted by a manual game: its penalties and warnings follow, and the league game can go", async () => {
+  it("is adopted by a manual game: its penalties and warnings follow, and the league game goes", async () => {
     await inServer((c) => {
       const league = c.game("g1", "2030-01-05");
       c.apply(league, "league", FIGHT);
       c.sql.exec("UPDATE discipline_events SET warning = 'dismissed'");
-      c.game("g2", "2030-01-05");
-      moveDependents(c.sql, "g1", "g2");
-      c.sql.exec("DELETE FROM games WHERE id = 'g1'");
-      expect(c.rows().map((r) => r.game_id)).toEqual(["g2"]);
+      const manual = c.manual("2030-01-05");
+      c.adopt("g1", manual);
+      expect(
+        c.sql.exec("SELECT 1 FROM games WHERE id = 'g1'").toArray(),
+      ).toEqual([]);
+      expect(c.rows().map((r) => r.game_id)).toEqual([manual]);
       expect(c.events()).toMatchObject([
-        { id: "major:g2:a:1", warning: "dismissed" },
+        { id: `major:${manual}:a:1`, warning: "dismissed" },
+      ]);
+    });
+  });
+
+  it("is adopted by a manual game that has rows of its own: the league's stand and nothing counts twice", async () => {
+    await inServer((c) => {
+      c.apply(c.game("g1", "2030-01-05"), "league", FIGHT);
+      const manual = c.manual("2030-01-05");
+      c.sql.exec(
+        `INSERT INTO penalties (id, game_id, team_id, seq, person_id, sheet_name, period, class, source, entered_by, created_at) VALUES ('ca:${manual}:1', ?, ?, 1, 'a', '', '1', 'major', 'ca', 'cap', 1)`,
+        manual,
+        c.team,
+      );
+      c.sql.exec("DELETE FROM discipline_events");
+      c.adopt("g1", manual);
+      expect(live(c.rows(manual)).map((r) => r.source)).toEqual(["league"]);
+      expect(c.events().map((e) => e.id)).toEqual([`major:${manual}:a:1`]);
+    });
+  });
+
+  it("deleting a game gives its people's later warnings a lower count", async () => {
+    await inServer((c) => {
+      for (const [id, date] of [
+        ["g1", "2030-01-05"],
+        ["g2", "2030-02-05"],
+        ["g3", "2030-03-05"],
+      ] as const)
+        c.apply(c.game(id, date), "league", THREE);
+      expect(c.events().map((e) => [e.ordinal, e.warning])).toEqual([
+        [1, null],
+        [2, null],
+        [3, "open"],
+      ]);
+      c.sql.exec("UPDATE games SET source = 'manual' WHERE id = 'g1'");
+      c.core.storage.transactionSync(() => deleteGame(c.sql, c.manager, "g1"));
+      expect(c.events().map((e) => [e.ordinal, e.warning])).toEqual([
+        [1, null],
+        [2, "withdrawn"],
+      ]);
+    });
+  });
+
+  it("deleting a team gives the same people's warnings in another team a lower count", async () => {
+    await inServer((c) => {
+      const other = new Profiles(c.sql).saveTeam({ name: "Orcas" });
+      c.apply(c.game("g1", "2030-01-05"), "league", THREE);
+      for (const [id, date] of [
+        ["g2", "2030-02-05"],
+        ["g3", "2030-03-05"],
+      ] as const) {
+        const g = c.game(id, date);
+        c.sql.exec("UPDATE games SET team_id = ? WHERE id = ?", other, id);
+        c.apply({ ...g, team_id: other }, "league", THREE);
+      }
+      expect(c.events().map((e) => e.ordinal)).toEqual([1, 2, 3]);
+      new Profiles(c.sql).deleteTeam(c.team);
+      expect(c.events().map((e) => [e.ordinal, e.warning])).toEqual([
+        [1, null],
+        [2, "withdrawn"],
       ]);
     });
   });
@@ -854,6 +954,42 @@ describe("an account merge", () => {
       unlinkAccount(c.sql, "100000000000000497", "m", LATER + 60);
       expect(c.events()).toMatchObject([
         { id: "major:g1:a:1", person_id: "a", warning: "dismissed" },
+      ]);
+    });
+  });
+
+  it("gives back both warnings of one game on Unlink, each in its own state", async () => {
+    await inServer((c) => {
+      c.sql.exec("INSERT INTO people (id, name) VALUES ('c', 'Carl Cee')");
+      c.apply(c.game("g1", "2030-01-05"), "league", FIGHT);
+      c.sql.exec(
+        "INSERT INTO penalties (id, game_id, team_id, seq, person_id, sheet_name, period, class, source, entered_by, created_at) VALUES ('ca:g1:1', 'g1', ?, 1, 'c', '', '1', 'major', 'ca', 'cap', 1)",
+        c.team,
+      );
+      recountAll(c.sql, NOW);
+      c.sql.exec(
+        "UPDATE discipline_events SET warning = 'dismissed' WHERE person_id = 'a'",
+      );
+      c.sql.exec(
+        "UPDATE discipline_events SET warning = 'expired' WHERE person_id = 'c'",
+      );
+      linkAccount(
+        c.sql,
+        "100000000000000497",
+        "c",
+        DEFAULT_CHOICES,
+        "m",
+        LATER,
+      );
+      unlinkAccount(c.sql, "100000000000000497", "m", LATER + 60);
+      expect(
+        c
+          .events()
+          .filter((e) => e.warning !== "withdrawn")
+          .map((e) => [e.id, e.warning]),
+      ).toEqual([
+        ["major:g1:a:1", "dismissed"],
+        ["major:g1:c:1", "expired"],
       ]);
     });
   });

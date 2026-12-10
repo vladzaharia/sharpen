@@ -771,7 +771,7 @@ export function evaluateLinked(
 export function expireWarnings(sql: Sql, now: number) {
   for (const row of sql
     .exec<{ id: string; local_date: string; zone: string }>(
-      "SELECT e.id, e.local_date, g.time_zone AS zone FROM discipline_events e JOIN games g ON g.id = e.game_id WHERE e.warning = 'open'",
+      "SELECT e.id, g.local_date, g.time_zone AS zone FROM discipline_events e JOIN games g ON g.id = e.game_id WHERE e.warning = 'open'",
     )
     .toArray())
     if (pastWindow(now, row))
@@ -810,8 +810,14 @@ const rekeyed = (
   to: string,
 ) => `${kind}:${game}:${to}${id.slice(`${kind}:${game}:${from}`.length)}`;
 
-/** Where a person's events go on a merge or Unlink: to the other person, under the id that person's evaluation gives them. */
+type EventRecord = Record<string, SqlStorageValue>;
+
+/**
+ * Where a person's events go on a merge or Unlink: to the other person, under the id that person's evaluation gives them.
+ * Where the other person has the event already, theirs stays and the moved one is returned, so an Unlink can restore it.
+ */
 function moveEvents(sql: Sql, from: string, to: string, games?: string[]) {
+  const dropped: EventRecord[] = [];
   for (const row of sql
     .exec<{ id: string; kind: string; game_id: string }>(
       "SELECT id, kind, game_id FROM discipline_events WHERE person_id = ?",
@@ -820,13 +826,19 @@ function moveEvents(sql: Sql, from: string, to: string, games?: string[]) {
     .toArray()) {
     if (games && !games.includes(row.game_id)) continue;
     const id = rekeyed(row.id, row.kind, row.game_id, from, to);
-    // The person who already has the event keeps theirs.
     if (
       sql.exec("SELECT 1 FROM discipline_events WHERE id = ?", id).toArray()
         .length
-    )
+    ) {
+      const kept = sql
+        .exec<EventRecord>(
+          "SELECT * FROM discipline_events WHERE id = ?",
+          row.id,
+        )
+        .one();
+      dropped.push(kept);
       sql.exec("DELETE FROM discipline_events WHERE id = ?", row.id);
-    else
+    } else
       sql.exec(
         "UPDATE discipline_events SET id = ?, person_id = ?, version = version + 1 WHERE id = ?",
         id,
@@ -834,22 +846,48 @@ function moveEvents(sql: Sql, from: string, to: string, games?: string[]) {
         row.id,
       );
   }
+  return dropped;
 }
 
-/** An account merge: the events of the account's person go to the player, decided states kept, and both are evaluated again. */
+/**
+ * An account merge: the events of the account's person go to the player, decided states kept, and both are evaluated
+ * again. The events the player already had in the same game stay theirs; the others are returned for the merge's record.
+ */
 export function mergeEvents(sql: Sql, from: string, to: string, now: number) {
-  moveEvents(sql, from, to);
+  const dropped = moveEvents(sql, from, to);
   evaluatePerson(sql, to, now);
   evaluatePerson(sql, from, now);
+  return dropped;
 }
 
-/** Unlink: the events of the games whose penalties went back to `from` go back with them. */
-export function unmergeEvents(sql: Sql, from: string, to: string, now: number) {
+/**
+ * Unlink: the events of the games whose penalties went back to `from` go back with them, and the events the merge set
+ * aside come back as they were.
+ */
+export function unmergeEvents(
+  sql: Sql,
+  from: string,
+  to: string,
+  now: number,
+  set: EventRecord[],
+) {
   const back = new Set(
     penaltyRows(sql, { person: from }).map((r) => r.game_id),
   );
   for (const row of penaltyRows(sql, { person: to })) back.delete(row.game_id);
   moveEvents(sql, to, from, [...back]);
+  for (const row of set) {
+    const columns = Object.keys(row);
+    if (
+      sql
+        .exec("SELECT 1 FROM games WHERE id = ?", row.game_id as string)
+        .toArray().length
+    )
+      sql.exec(
+        `INSERT OR IGNORE INTO discipline_events (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`,
+        ...columns.map((column) => row[column] as SqlStorageValue),
+      );
+  }
   evaluatePerson(sql, from, now);
   evaluatePerson(sql, to, now);
 }
@@ -879,8 +917,8 @@ export function moveGamePenalties(sql: Sql, from: string, to: string) {
   }
 }
 
-/** Everyone with a penalty or an event in this game is evaluated again: the game's date or team may have changed. */
-export function evaluateGame(sql: Sql, gameId: string, now: number) {
+/** Everyone with a penalty or an event in this game. */
+export function gamePeople(sql: Sql, gameId: string) {
   const people = new Set(
     peopleOf(penaltyRows(sql, { game: gameId, all: true })),
   );
@@ -891,5 +929,24 @@ export function evaluateGame(sql: Sql, gameId: string, now: number) {
     )
     .toArray())
     people.add(row.person_id);
-  for (const person of [...people].sort()) evaluatePerson(sql, person, now);
+  return [...people].sort();
+}
+
+/** People are evaluated again, after a game's penalties and events went. */
+export function evaluatePeople(sql: Sql, people: string[], now: number) {
+  for (const person of people) evaluatePerson(sql, person, now);
+}
+
+/**
+ * Everyone with a penalty or an event in this game is evaluated again: the game's date or team may have changed. Where
+ * the league's rows are stored, the rows an upload or a Captain entered no longer count: nothing is counted twice.
+ */
+export function evaluateGame(sql: Sql, gameId: string, now: number) {
+  sql.exec(
+    `UPDATE penalties SET superseded_at = ? WHERE game_id = ? AND source <> 'league' AND superseded_at IS NULL
+       AND EXISTS (SELECT 1 FROM penalties l WHERE l.game_id = penalties.game_id AND l.source = 'league' AND l.superseded_at IS NULL)`,
+    now,
+    gameId,
+  );
+  evaluatePeople(sql, gamePeople(sql, gameId), now);
 }
