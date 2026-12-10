@@ -46,7 +46,7 @@ import { emojiCatalogue, emojiFile } from "./emoji-gallery";
 import type { Env } from "./env";
 import { connectEquipment } from "./equipment-controls";
 import { HOLLOW_CATALOG, hollowImage } from "./hollows";
-import { hostRole, internalPath, originOf } from "./hosts";
+import { hostRole, internalPath, originOf, ownerOf } from "./hosts";
 import { InputError } from "./model";
 import { CANONICAL_ORIGIN } from "./origin";
 import { platformRoute } from "./platform-routes";
@@ -192,18 +192,22 @@ function hostRedirect(request: Request, url: URL): Response | null {
     request.headers.get("Sec-Fetch-Dest") === "iframe"
   )
     return null;
-  const path = internalPath(url);
+  // The apex root answers a go visit, and /index.html is the host's own root.
+  const root = new URL(url);
+  if (root.pathname === "/index.html") root.pathname = "/";
+  const path =
+    role === "go" && root.pathname === "/" ? "/" : internalPath(root);
   const page =
     path === "/" ||
-    path === "/index.html" ||
     path === "/signin" ||
     path === "/terms" ||
     path === "/privacy" ||
     (path.startsWith("/auth/") && path !== "/auth/activity") ||
+    ownerOf(path) === "admin" ||
     dashboardPage(path);
   if (!page) return null;
   return Response.redirect(
-    `${originOf(url.origin, "apex")}${path === "/index.html" ? "/" : path}${url.search}`,
+    `${originOf(url.origin, "apex")}${path}${url.search}`,
     302,
   );
 }

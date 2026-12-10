@@ -67,6 +67,7 @@ export function cookieDomain(hostname: string): string | undefined {
 
 /** The internal path each host's root and sub-paths stand for. */
 const HOST_ROOT: Partial<Record<HostRole, string>> = {
+  go: "/go",
   auth: "/signin",
   home: "/apps",
   admin: "/dashboard",
@@ -75,37 +76,34 @@ const HOST_ROOT: Partial<Record<HostRole, string>> = {
   sharpening: "/apps/sharpening",
 };
 
-/** Root-level names every host serves itself, never a game id. */
-const SHARED_PATHS =
-  /^\/(?:health|terms|privacy|bot|signin|emojis|interactions|access\.css|icon\.svg|activity\.js|discord\.js)$/;
+/** Game ids are UUIDs; no other single segment is ever a game. */
+const GAME_ID =
+  /^\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** The path the app serves for a public URL: a host-rooted path maps onto its app. */
+/** The path the app serves for a public URL: a host-rooted path maps onto its app. The query is not part of the path. */
 export function internalPath(url: URL): string {
   const role = hostRole(url.hostname);
   const { pathname } = url;
-  if (!role || role === "apex" || role === "go") return pathname;
+  if (!role || role === "apex") return pathname;
   const root = HOST_ROOT[role];
   if (!root) return pathname;
   if (pathname === "/") return root;
-  // Only Game Day has paths below its root; everything else keeps its own path.
-  if (
-    role === "gameday" &&
-    /^\/[A-Za-z0-9_-]{1,100}$/.test(pathname) &&
-    !SHARED_PATHS.test(pathname)
-  )
-    return `${root}${pathname}`;
+  if (role === "gameday" && GAME_ID.test(pathname)) return `${root}${pathname}`;
   return pathname;
 }
 
-/** The host that owns an internal path. */
-export function ownerOf(path: string): HostRole {
+const pathOnly = (path: string) => path.split(/[?#]/, 1)[0] ?? path;
+
+/** The host that owns an internal path. A query or fragment is ignored. */
+export function ownerOf(full: string): HostRole {
+  const path = pathOnly(full);
   if (/^\/apps\/gameday(?:\/|$)/.test(path)) return "gameday";
   if (/^\/apps\/sharpening(?:\/|$)/.test(path) || /^\/s\//i.test(path))
     return "sharpening";
   if (path === "/profile") return "player";
   if (path === "/apps") return "home";
   if (path === "/signin") return "auth";
-  if (/^\/(?:go)(?:\/|$)/.test(path)) return "go";
+  if (path === "/go") return "go";
   if (
     path === "/dashboard" ||
     /^\/(?:sessions|hollows|requests|settings|profiles|teams|games|players|league|labels|events|platform|setup)(?:\/|$)/.test(
@@ -126,14 +124,18 @@ export function originOf(origin: string, role: HostRole): string {
   return url.origin;
 }
 
-/** The public address of an internal path. Single-host mode stays relative. Until a host serves its own pages, its paths live on the apex. */
-export function publicUrl(path: string, origin: string): string {
-  if (hostMode(new URL(origin).hostname) === "single") return path;
+/** The public address of an internal path, with its query and fragment kept. Single-host mode stays relative. A host that does not serve its own pages (not in `hosts`) leaves its paths on the apex. */
+export function publicUrl(
+  full: string,
+  origin: string,
+  hosts: ReadonlySet<HostRole> = PAGE_HOSTS,
+): string {
+  if (hostMode(new URL(origin).hostname) === "single") return full;
+  const path = pathOnly(full);
+  const rest = full.slice(path.length);
   const role = ownerOf(path);
-  if (!PAGE_HOSTS.has(role)) return `${originOf(origin, "apex")}${path}`;
+  if (!hosts.has(role)) return `${originOf(origin, "apex")}${full}`;
   const root = HOST_ROOT[role];
-  if (root && path === root) return `${originOf(origin, role)}/`;
-  if (role === "gameday")
-    return `${originOf(origin, role)}${path.slice(root?.length ?? 0)}`;
-  return `${originOf(origin, role)}${path}`;
+  const local = root && path === root ? "/" : path;
+  return `${originOf(origin, role)}${role === "gameday" && local !== "/" ? path.slice(root?.length ?? 0) : local}${rest}`;
 }

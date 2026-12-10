@@ -25,6 +25,7 @@ import type { Rank, RankRoles } from "./ranks";
 import { restorable } from "./restorable";
 import { readRoster, slotKind } from "./roster";
 import { gameSettings } from "./settings";
+import { seated } from "./waitlist";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -158,17 +159,17 @@ function standing(
 ): GameStanding {
   const answers = answersFor(sql, gameId);
   const answered = new Set(answers.map((row) => row.person_id));
+  // Playing, as the card counts: a suspended player and a waiting one are not In here.
+  const playing = seated(sql, gameId);
   const roster = readRoster(sql, gameId);
   const reach = context.reach.get(gameId) ?? [];
   return {
-    in: answers.filter((row) => row.status === "in").length,
+    in: playing.size,
     noReply: context.members.filter((id) => !answered.has(id)).length,
     lineup: roster?.state ?? null,
     hasGoalie: roster
       ? roster.slots.some((s) => slotKind(s.slot) === "goal" && s.personId)
-      : answers.some(
-          (row) => row.status === "in" && context.goalies.has(row.person_id),
-        ),
+      : [...playing].some((id) => context.goalies.has(id)),
     nudge: {
       count: reach.length,
       people: reach

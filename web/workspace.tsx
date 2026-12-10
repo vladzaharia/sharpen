@@ -980,7 +980,7 @@ function DashboardShell({
     </IconButton>
   );
   if (!operator) {
-    // Apps alone fits the header; more links than that move into the Menu at phone width.
+    // Home base alone fits the header; more links than that move into the Menu at phone width.
     const hasLinks =
       !!teamsOn.data?.games || !!teamsOn.data?.players || settingsOpen;
     return (

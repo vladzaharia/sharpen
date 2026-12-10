@@ -3524,7 +3524,7 @@ try {
     await page
       .getByRole("heading", { name: "My profile", exact: true })
       .waitFor();
-    // Apps alone fits the header: no Menu, and no Team or Dashboard links.
+    // Home base alone fits the header: no Menu, and no Team or Dashboard links.
     await header
       .getByRole("link", { name: "Home base", exact: true })
       .waitFor();

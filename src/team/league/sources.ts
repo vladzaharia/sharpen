@@ -1,6 +1,7 @@
 import { LEAGUE_SOURCE_NAMES } from "../../copy";
 import { DEFAULT_TIMEZONE } from "../../zones";
 import type { Capability } from "./provider";
+import { KHL_LEAGUE_REF, KHL_LEGACY_LEAGUE_REF } from "./sources/khl/refs";
 
 /** The zone league times are read in when a link or source names none. */
 export const DEFAULT_ZONE = DEFAULT_TIMEZONE;
@@ -182,3 +183,12 @@ export const sourceOff = (
 /** Entries of `LEAGUE_SOURCES_OFF` that name no registered source: a switch that does nothing. */
 export const unknownSourcesOff = (env: { LEAGUE_SOURCES_OFF?: string }) =>
   offIds(env).filter((id) => !sourceOf(id));
+
+/** The references links of that league were stored under before today's one: what a record keyed by an old one still means. */
+export const legacyLeagueRefs = (
+  provider: string,
+  leagueRef: string,
+): string[] =>
+  provider === "khl" && leagueRef === KHL_LEAGUE_REF
+    ? [KHL_LEGACY_LEAGUE_REF]
+    : [];

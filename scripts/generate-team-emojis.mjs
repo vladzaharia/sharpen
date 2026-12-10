@@ -209,15 +209,27 @@ const board = ({
   }
   return out;
 };
+// Centre, wing and defence are told apart by silhouette, not by a lit cell: the faceoff circle, a lane along the
+// boards, and the blue line in front of the net. A first choice is a green body with white marks, a lower choice a
+// white body with navy marks, as on the board.
+const place3 = {
+  c: (body, ink) =>
+    `<circle cx="32" cy="32" r="26.5" fill="${body}"/><circle cx="32" cy="32" r="15" fill="none" stroke="${ink}" stroke-width="3"/><circle cx="32" cy="32" r="5.5" fill="${ink}"/><path d="M32 17V11M32 47V53" stroke="${ink}" stroke-width="3" stroke-linecap="round"/>`,
+  w: (body, ink) =>
+    `<path d="M10 7V57" stroke="${body}" stroke-width="6" stroke-linecap="round"/><rect x="19" y="5.5" width="28" height="53" rx="14" fill="${body}"/><path d="M26 41 33 31 40 41M26 29 33 19 40 29" fill="none" stroke="${ink}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>`,
+  d: (body, ink) =>
+    `<rect x="5.5" y="9" width="53" height="19" rx="5" fill="${body}"/><path d="M12 18.5H52" stroke="${ink}" stroke-width="3.4" stroke-linecap="round"/><path d="M17 58V41Q17 33 25 33H39Q47 33 47 41V58z" fill="${body}" stroke="${body}" stroke-width="5" stroke-linejoin="round"/><path d="M25 52V43H39V52" fill="none" stroke="${ink}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>`,
+};
 for (const [key, name] of [
   ["c", "Centre"],
   ["w", "Wing"],
   ["d", "Defence"],
-  ["g", "Goalie"],
 ]) {
-  add(`pos_${key}`, name, board({ [key]: 1 }));
-  add(`pos_${key}_alt`, `${name}, not first choice`, board({ [key]: 2 }));
+  add(`pos_${key}`, name, place3[key](G, W));
+  add(`pos_${key}_alt`, `${name}, not first choice`, place3[key](W, N));
 }
+add("pos_g", "Goalie", board({ g: 1 }));
+add("pos_g_alt", "Goalie, not first choice", board({ g: 2 }));
 add(
   "pos_s",
   "Skater",
@@ -660,6 +672,12 @@ const MARK = [
   "M3.897 0.103A0.351 0.351 0 0 1 4.145 0L14.649 0A0.351 0.351 0 0 1 15 0.351L15 2.649A0.351 0.351 0 0 1 14.649 3L1.847 3A0.351 0.351 0 0 1 1.599 2.401ZM0 4.351A0.351 0.351 0 0 1 0.351 4L3.855 4A0.351 0.351 0 0 1 4.103 4.103L6.401 6.401A0.351 0.351 0 0 1 6.153 7L0.351 7A0.351 0.351 0 0 1 0 6.649ZM15 10.649A0.351 0.351 0 0 1 14.649 11L11.145 11A0.351 0.351 0 0 1 10.897 10.897L8.599 8.599A0.351 0.351 0 0 1 8.847 8L14.649 8A0.351 0.351 0 0 1 15 8.351Z",
   "M11.103 14.897A0.351 0.351 0 0 1 10.855 15L0.351 15A0.351 0.351 0 0 1 0 14.649L0 12.351A0.351 0.351 0 0 1 0.351 12L13.153 12A0.351 0.351 0 0 1 13.401 12.599Z",
 ];
+// The Sharpening module: a blade edge with sparks flying off it.
+add(
+  "sharpen_sharpening",
+  "Sharpening",
+  `<path d="M8 40H50Q58 40 58 28" fill="none" stroke="${W}" stroke-width="8" ${round}/><path d="M12 50H46" fill="none" stroke="${G}" stroke-width="4" stroke-linecap="round"/><path d="M20 22 24 29M32 16 34 26M44 20 41 27" fill="none" stroke="${G}" stroke-width="3.4" stroke-linecap="round"/>`,
+);
 add(
   "sharpen",
   "Sharpen",
@@ -802,6 +820,7 @@ const extent = (body) => {
 const familyOf = (name) => {
   // The redrawn skater fits on its own, so the position boards keep their shared fit.
   if (name === "pos_s") return "pos_s";
+  if (/^pos_[cwd](_alt)?$/.test(name)) return "pos_cwd";
   if (/^number_\d$/.test(name)) return "score";
   if (/^number_\d\d$/.test(name)) return "jersey_number";
   const m = name.match(/^sharpen_(game|stat|roster|reminder|sync|lineup|link)/);
