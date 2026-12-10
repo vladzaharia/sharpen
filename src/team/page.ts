@@ -2,6 +2,7 @@ import type { Access } from "../core/access";
 import { InputError } from "../model";
 import type { Actor } from "../settings";
 import { type Rank, type RankRoles, rankDetail, setOverride } from "./ranks";
+import { methodOf, type WireMethod, wireOf } from "./smartmatch/method";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -27,6 +28,7 @@ export type HistoryRow = { id: number; at: number; who: string; what: string };
 export type TeamPage = {
   team: { id: string; name: string; logo_emoji_id: string | null };
   administrator: boolean;
+  method: WireMethod;
   members: Member[];
   history: HistoryRow[];
 };
@@ -177,12 +179,16 @@ export function teamPage(
               ? "Roles changed"
               : row.subject === "link:team-channel"
                 ? "Channel changed"
-                : "Changed",
+                : row.subject === "lineup-method"
+                  ? "Lineup method changed"
+                  : "Changed",
       };
     });
   return {
     team,
     administrator: access.administrator,
+    // The page is for the team's Captains and Alternates and managers; players never reach it.
+    method: wireOf(methodOf(sql, teamId)),
     members,
     history,
   };

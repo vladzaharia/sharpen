@@ -28,14 +28,16 @@ export const LINEMATE_ITERATIONS = 3;
 export const RATING_HALF_LIFE_DAYS = 365;
 // A, prior weight of the team baseline and the per-role baselines b_r.
 export const BASELINE_WEIGHT = 30;
-export const BASELINE_PRIOR: Record<Role, number> = { F: 0.5, D: 0.35 };
-// A, shrinkage strength k_r (k_D is a guess the simulation sets).
-export const SHRINKAGE_K: Record<Role, number> = { F: 12, D: 18 };
+// Game score is about 0.27 per skater-game in the real league (design I.6), so F 0.30 and D 0.21 replace NHL-sized 0.5 and 0.35.
+export const BASELINE_PRIOR: Record<Role, number> = { F: 0.3, D: 0.21 };
+// A, shrinkage strength k_r. Real league spread puts k at 2 to 3 games on points, so F 4 and D 6 replace 12 and 18 (design I.6, sim-report.md).
+export const SHRINKAGE_K: Record<Role, number> = { F: 4, D: 6 };
 // A, uncertainty scale s_r.
 export const SIGMA_SCALE: Record<Role, number> = { F: 0.7, D: 0.5 };
 
-// A, band width, band range, and the uncertainty factor.
-export const BAND_WIDTH = 0.1;
+// A, band width per role, band range, and the uncertainty factor.
+// One band is half the between-player sd of the real league, F 0.24 and D 0.135 (design I.6, sim-report.md).
+export const BAND_WIDTH: Record<Role, number> = { F: 0.24, D: 0.135 };
 export const BAND_MIN = -2;
 export const BAND_MAX = 2;
 export const UNCERTAINTY_FACTOR = 0.5;
@@ -145,14 +147,19 @@ export function rateRole(
   };
 }
 
-export function levelOf(rating: RoleRating, mu0: number): Level {
+export function levelOf(
+  rating: RoleRating,
+  mu0: number,
+  role: Role = "F",
+): Level {
   if (rating.nEff < MIN_USABLE_N_EFF)
     return { band: 0, u: Number.POSITIVE_INFINITY };
-  const raw = Math.round((rating.mu - mu0) / BAND_WIDTH);
+  const width = BAND_WIDTH[role];
+  const raw = Math.round((rating.mu - mu0) / width);
   const band = Math.max(BAND_MIN, Math.min(BAND_MAX, raw)) + 0; // + 0 turns -0 into 0
   return {
     band: band as Band,
-    u: (UNCERTAINTY_FACTOR * rating.sigma) / BAND_WIDTH,
+    u: (UNCERTAINTY_FACTOR * rating.sigma) / width,
   };
 }
 
@@ -240,7 +247,7 @@ export function rateTeam(
       ...rating,
       personId: key.slice(2),
       role,
-      level: levelOf(rating, mu0[role]),
+      level: levelOf(rating, mu0[role], role),
     });
   }
   people.sort(

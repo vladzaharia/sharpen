@@ -309,6 +309,54 @@ describe("the refresh job", () => {
     });
   });
 
+  it("does not serve a model stored in an older format, and recomputes it once", async () => {
+    await inServer((core, sql) => {
+      season(sql, "t1");
+      markDirty(sql, "t1", SEC);
+      refreshModels(core, NOON);
+      expect(modelVersion(sql, "t1")).toBe(1);
+      const served = levelsFor(sql, "t1");
+      expect(Object.keys(served)).not.toEqual([]);
+      // What an earlier release left: the same rows, a hash with no format in front, other constants.
+      sql.exec(
+        "UPDATE lineup_model SET content_hash = 'old' WHERE team_id = 't1'",
+      );
+      expect(modelVersion(sql, "t1")).toBe(0);
+      expect(levelsFor(sql, "t1")).toEqual({});
+      expect(pairsFor(sql, "t1")).toEqual({});
+      // The nightly walk finds it, rebuilds it in the current format and moves the version on.
+      core.storage.kv.delete(NIGHT);
+      refreshModels(core, NOON);
+      expect(modelVersion(sql, "t1")).toBe(2);
+      expect(levelsFor(sql, "t1")).toEqual(served);
+      core.storage.kv.delete(NIGHT);
+      refreshModels(core, NOON);
+      expect(modelVersion(sql, "t1")).toBe(2);
+    });
+  });
+
+  it("moves the version of a team the person is reached in only through pair rows", async () => {
+    await inServer((core, sql) => {
+      season(sql, "t1");
+      markDirty(sql, "t1", SEC);
+      refreshModels(core, NOON);
+      const before = modelVersion(sql, "t1");
+      expect(before).toBeGreaterThan(0);
+      // The person left the roster and has no rating row, but a pair row still names them.
+      sql.exec("DELETE FROM team_players WHERE person_id = 't1-a'");
+      sql.exec("DELETE FROM lineup_ratings WHERE person_id = 't1-a'");
+      expect(
+        rowsOf(
+          sql,
+          "SELECT 1 FROM lineup_pairs WHERE person_id = 't1-a' OR partner_id = 't1-a'",
+        ),
+      ).not.toEqual([]);
+      expect(forget(sql, "t1-a", SEC)).toBe(true);
+      expect(modelVersion(sql, "t1")).toBe(before + 1);
+      expect(dirtyOf(sql)).toEqual(["t1"]);
+    });
+  });
+
   it("bumps the version once for a late sheet correction", async () => {
     await inServer((core, sql) => {
       season(sql, "t1");

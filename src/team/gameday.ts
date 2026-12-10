@@ -19,6 +19,7 @@ const CALLED_OFF = ["cancelled", "postponed"];
 import type { Rank } from "./ranks";
 import { readRoster, slotKind, stagedChanges } from "./roster";
 import { gameSettings } from "./settings";
+import { methodOf, wireOf } from "./smartmatch/method";
 import { markGameDirty } from "./smartmatch/store";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -1164,6 +1165,8 @@ export function gamedaySnapshot(
     },
     mvpCandidates: mvpCandidates(sql, gameId),
     people,
+    // Only the team's Captains, Alternates and managers read a snapshot; players never get the method.
+    method: wireOf(methodOf(sql, game.team_id)),
     roster: roster && {
       state: roster.state,
       revision: roster.revision,
