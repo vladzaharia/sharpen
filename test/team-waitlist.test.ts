@@ -21,6 +21,7 @@ import {
   answerOf,
   requestReconfirm,
 } from "../src/team/availability";
+import { moveDependents } from "../src/team/league/sync";
 import { teamModule } from "../src/team/module";
 import { noticeReady } from "../src/team/nudges";
 import { saveTeamKind } from "../src/team/positions";
@@ -821,6 +822,58 @@ describe("moved-up DM", () => {
         over: 1,
         suggested: [roster.slots.find((s) => s.personId === "p3")?.slot],
       });
+    });
+  });
+});
+
+describe("a merge settles the surviving game", () => {
+  const twin = (sql: SqlStorage) =>
+    sql.exec(
+      `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at)
+       SELECT 'gb2', team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, 0, 0 FROM games WHERE id = 'gb'`,
+    );
+
+  it("moves a waiting player in once, and a repeat adds no second notice", async () => {
+    await seed();
+    await inServer(({ sql }) => {
+      twin(sql);
+      max(sql, { max_skaters: 1 });
+      say(sql, "p1", "in");
+      say(sql, "p2", "in");
+      say(sql, "p1", "out", NOW + 60, "gb2");
+      expect(waiting(sql)).toEqual(["p2:1"]);
+      moveDependents(sql, "gb2", "gb", NOW + 120);
+      expect(playing(sql)).toEqual(["p2"]);
+      expect(waiting(sql)).toEqual([]);
+      const notices = [`game:gb:movedup:${NOW + 120}:${accounts.get("p2")}`];
+      expect(movedUpNotices(sql)).toEqual(notices);
+      moveDependents(sql, "gb2", "gb", NOW + 180);
+      expect(movedUpNotices(sql)).toEqual(notices);
+    });
+  });
+
+  it("points an ask on the absorbed game at the surviving game", async () => {
+    await seed();
+    await inServer(({ sql }) => {
+      twin(sql);
+      sql.exec(
+        "INSERT INTO sub_asks (id, game_id, kind, position, mode, state, started_by, started_at) VALUES ('a1', 'gb2', 'skater', NULL, 'order', 'asking', 'cap', ?)",
+        NOW,
+      );
+      moveDependents(sql, "gb2", "gb", NOW + 60);
+      expect(
+        sql.exec("SELECT game_id FROM sub_asks WHERE id = 'a1'").toArray(),
+      ).toEqual([{ game_id: "gb" }]);
+    });
+  });
+
+  it("runs with the ask tables absent", async () => {
+    await seed();
+    await inServer(({ sql }) => {
+      twin(sql);
+      sql.exec("DROP TABLE sub_ask_people");
+      sql.exec("DROP TABLE sub_asks");
+      expect(() => moveDependents(sql, "gb2", "gb", NOW + 60)).not.toThrow();
     });
   });
 });
