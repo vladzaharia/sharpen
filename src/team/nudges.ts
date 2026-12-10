@@ -1,4 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
+import { DUTY_NAMES } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import type { Core } from "../core/module";
 import type { Message } from "../protocol";
@@ -14,6 +15,7 @@ import {
   answeredForMessage,
   cancelledMessage,
   type DmGame,
+  dutyMessage,
   gameDayMessage,
   lineupChangedMessage,
   type MovedLine,
@@ -379,11 +381,11 @@ export function gameDayDueAt(
   );
 }
 
-/** A Moved or Cancelled DM waits at this time until the team tick, which knows the quiet hours, sets its send time. */
+/** A Moved, Cancelled, Moved up or duty DM waits at this time until the team tick, which knows the quiet hours, sets its send time. */
 const HOLD = 4_102_444_800_000;
 
 /**
- * Sets the send time of the Moved and Cancelled DMs a change queued (design 8.4). Inside quiet
+ * Sets the send time of the Moved, Cancelled, Moved up and duty DMs a change queued (design 8.4). Inside quiet
  * hours they wait for the end of them, unless the game starts before that: a change to a game
  * that begins before quiet hours end goes at once, or waiting would make it useless.
  */
@@ -396,7 +398,11 @@ function releaseChanges(core: Core, now: number) {
       HOLD,
     )
     .toArray()) {
-    const match = MOVED.exec(id) ?? CANCELLED.exec(id) ?? MOVED_UP.exec(id);
+    const match =
+      MOVED.exec(id) ??
+      CANCELLED.exec(id) ??
+      MOVED_UP.exec(id) ??
+      DUTY_ID.exec(id);
     const game = match ? findGame(sql, match[1] ?? "") : undefined;
     let at = now;
     if (time && game) {
@@ -487,6 +493,7 @@ const NUDGE = /^game:([^:]+):nudge:(\d+):(.+)$/;
 const GAME_DAY_ID = /^game:([^:]+):gameday:(?:(\d+):)?(.+)$/;
 const GAME_DAY_EDIT = /^game:([^:]+):gdedit:(.+)$/;
 const ANSWERED_ID = /^game:([^:]+):answered:/;
+const DUTY_ID = /^game:([^:]+):duty:([a-z]+):(\d+):(.+)$/;
 const MOVED_UP = /^game:([^:]+):movedup:(\d+):(.+)$/;
 
 /** `kv` key of the games one person's single Moved DM of an upload names, with the times as the upload wrote them. */
@@ -616,6 +623,8 @@ export function noticeReady(
 ): "send" | "drop" {
   const changed = changeReady(core, noticeId, nowMs);
   if (changed) return changed;
+  const duty = DUTY_ID.exec(noticeId);
+  if (duty) return dutyReady(core, noticeId, duty, nowMs);
   const up = MOVED_UP.exec(noticeId);
   if (up) return movedUpReady(core, noticeId, up, nowMs);
   const lineup = LINEUP_ID.exec(noticeId);
@@ -892,6 +901,53 @@ function movedUpReady(
         guildId,
         cardUrl(core, guildId, game.id),
         publishedSpot(sql, game.id, who.personId),
+      ),
+    ),
+    noticeId,
+  );
+  return "send";
+}
+
+/** The handover DM goes out only while the row still has that version and holder, and the game is open. */
+function dutyReady(
+  core: Core,
+  noticeId: string,
+  match: RegExpExecArray,
+  nowMs: number,
+): "send" | "drop" {
+  const [, gameId = "", duty = "", version, discordId = ""] = match;
+  const sql = core.storage.sql;
+  const game = findGame(sql, gameId);
+  const guildId = guildOf(core);
+  if (
+    !game ||
+    !guildId ||
+    !live(game, Math.floor(nowMs / 1000)) ||
+    !gameSeasonStarted(sql, game.id)
+  )
+    return "drop";
+  const holder = sql
+    .exec<{ discord_id: string }>(
+      `SELECT p.discord_id FROM game_duties d JOIN profiles p ON p.person_id = d.person_id
+         WHERE d.game_id = ? AND d.duty = ? AND d.version = ?`,
+      gameId,
+      duty,
+      Number(version),
+    )
+    .toArray();
+  if (
+    !holder.some((row) => row.discord_id === discordId) ||
+    blocked(sql, discordId)
+  )
+    return "drop";
+  sql.exec(
+    "UPDATE notices SET message = ? WHERE id = ?",
+    JSON.stringify(
+      dutyMessage(
+        game,
+        guildId,
+        DUTY_NAMES[duty as keyof typeof DUTY_NAMES] ?? duty,
+        cardUrl(core, guildId, game.id),
       ),
     ),
     noticeId,

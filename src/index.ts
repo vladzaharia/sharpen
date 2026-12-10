@@ -31,14 +31,25 @@ import {
   validateSlotChannel,
   validateSlotRole,
 } from "./channel-permissions";
-import { SLOT_CHANNEL_REFUSED, SLOT_ROLE_REFUSED } from "./copy";
+import {
+  EDITOR_REFUSED,
+  SLOT_CHANNEL_REFUSED,
+  SLOT_ROLE_REFUSED,
+} from "./copy";
 import {
   CHANNEL_SLOTS,
   ROLE_SLOTS,
   SLOT_REGISTRY,
   type SlotId,
+  stepOf,
 } from "./core/module-registry";
-import { isSectionId, SECTION_REGISTRY, valueAt } from "./core/sections";
+import { stepEntries } from "./core/onboarding";
+import {
+  isSectionId,
+  SECTION_REGISTRY,
+  type SectionId,
+  valueAt,
+} from "./core/sections";
 import { discordRequest, verifyDiscordRequest } from "./discord";
 import { webUrl, withWebOrigin } from "./discord-layout";
 import { privateReply } from "./discord-ui";
@@ -181,6 +192,54 @@ const openSharpen = (origin: string, guildId?: string) => [
     ],
   },
 ];
+/**
+ * Checks in this server the channels and roles a section save adds, and answers the channel ids
+ * that passed. Read outside the save's transaction: a value changed meanwhile may skip this check,
+ * but only for a value that passed it when it was stored.
+ */
+async function verifySection(
+  env: Env,
+  guildId: string,
+  section: SectionId,
+  values: Record<string, unknown>,
+  stored: Record<string, unknown>,
+): Promise<string[]> {
+  const verified: string[] = [];
+  for (const field of SECTION_REGISTRY[section].fields) {
+    const value = values[field.id];
+    if (value === undefined || !field.slot) continue;
+    const held = [
+      valueAt(stored, field.path ?? `own.${section}.${field.id}`),
+    ].flat();
+    const added = [value]
+      .flat()
+      .filter((id) => id != null && id !== "" && !held.includes(id));
+    if (!added.length) continue;
+    if (
+      field.kind === "channel" &&
+      !(await validateSlotChannel(
+        env.DISCORD_BOT_TOKEN,
+        guildId,
+        field.slot as SlotId,
+        String(added[0]),
+      ))
+    )
+      throw new InputError(SLOT_CHANNEL_REFUSED, field.id);
+    if (
+      field.kind !== "channel" &&
+      (added.some((id) => typeof id !== "string") ||
+        !(await validateSlotRole(
+          env.DISCORD_BOT_TOKEN,
+          guildId,
+          added as string[],
+        )))
+    )
+      throw new InputError(SLOT_ROLE_REFUSED, field.id);
+    if (field.kind === "channel") verified.push(String(added[0]));
+  }
+  return verified;
+}
+
 /** The subdomains answer before their own pages exist: a page, sign-in or OAuth request goes to the same page on the apex. APIs, assets, framed requests and the health check are served as they are. */
 function hostRedirect(request: Request, url: URL): Response | null {
   const role = hostRole(url.hostname);
@@ -531,7 +590,8 @@ async function route(
     // Settings answers managers and administrators too, who may hold no sharpener role, and
     // loads with every module off (settings design 4.2); the Workshop checks who may switch.
     const settingsRoute = url.pathname === "/api/settings";
-    if (settingsRoute) {
+    const setupRoute = url.pathname === "/api/setup";
+    if (settingsRoute || setupRoute) {
       const tiers = await workshop.accessTiers(auth.actor);
       // Still a member: their server list stays.
       if (!tiers.manager && !tiers.sharpener)
@@ -539,12 +599,16 @@ async function route(
           { error: "Operator access required." },
           { status: 403 },
         );
+      // Setting a server up is for managers; the one rank check, before any check in Discord.
+      if (setupRoute && !tiers.manager)
+        throw new InputError(EDITOR_REFUSED.manager);
     }
     // Members who may create sessions may post the schedule action (mutate applies that gate);
     // holders of a configured organizer role also get the schedule form's data.
     if (
       !operator &&
       !settingsRoute &&
+      !setupRoute &&
       !(
         (access &&
           request.method === "POST" &&
@@ -575,6 +639,38 @@ async function route(
       ]);
       return Response.json({
         ...dashboard,
+        csrf: auth.csrf,
+        channels:
+          channels
+            ?.filter((c) => c.type === 0 || c.type === 5)
+            .map((c) => ({ id: c.id, name: c.name })) ?? [],
+        roles:
+          roles
+            ?.filter((r) => !r.managed && r.id !== guildId)
+            .map((r) => ({ id: r.id, name: r.name })) ?? [],
+      });
+    }
+    if (request.method === "GET" && setupRoute) {
+      const view = await workshop.setupRead(auth.actor);
+      // The page polls while it initialises; the channel and role lists are read only when asked for.
+      if (url.searchParams.get("lists") !== "1")
+        return Response.json({ ...view, csrf: auth.csrf });
+      const [channels, roles] = await Promise.all([
+        discordRequest<{ id: string; name: string; type: number }[]>(
+          "GET",
+          `/guilds/${guildId}/channels`,
+          undefined,
+          env.DISCORD_BOT_TOKEN,
+        ),
+        discordRequest<{ id: string; name: string; managed: boolean }[]>(
+          "GET",
+          `/guilds/${guildId}/roles`,
+          undefined,
+          env.DISCORD_BOT_TOKEN,
+        ),
+      ]);
+      return Response.json({
+        ...view,
         csrf: auth.csrf,
         channels:
           channels
@@ -631,7 +727,7 @@ async function route(
         { error: "Invalid request origin or CSRF token." },
         { status: 403 },
       );
-    if (url.pathname !== "/api/action" && !settingsRoute)
+    if (url.pathname !== "/api/action" && !settingsRoute && !setupRoute)
       return Response.json({ error: "Not found." }, { status: 404 });
     let payload: Record<string, unknown>;
     try {
@@ -641,52 +737,49 @@ async function route(
     }
     if (!payload || typeof payload !== "object" || Array.isArray(payload))
       return Response.json({ error: "Invalid request." }, { status: 400 });
+    if (setupRoute) {
+      const entry = stepOf(payload.module, payload.step);
+      const verified: string[] = [];
+      if (
+        payload.action === "setup-step" &&
+        payload.skip !== true &&
+        entry?.fields.length
+      ) {
+        const stored = await workshop.storedSettings();
+        for (const [section, values] of stepEntries(
+          entry,
+          payload.values ?? {},
+        ))
+          verified.push(
+            ...(await verifySection(env, guildId, section, values, stored)),
+          );
+      }
+      const outcome = await workshop.submitSetup(
+        auth.actor,
+        guildId,
+        payload,
+        verified,
+      );
+      if ("error" in outcome)
+        throw new InputError(outcome.error, outcome.field);
+      return Response.json(outcome.result);
+    }
     if (settingsRoute) {
       // A section save checks in this server only the channels and roles it changes.
-      const verified: string[] = [];
       const values = payload.values;
-      if (
+      const verified =
         payload.action === "settings-section" &&
         isSectionId(payload.section) &&
         values &&
         typeof values === "object"
-      ) {
-        // Read outside the save's transaction: a value changed meanwhile may skip this check,
-        // but only for a value that passed it when it was stored.
-        const stored = await workshop.storedSettings();
-        for (const field of SECTION_REGISTRY[payload.section].fields) {
-          const value = (values as Record<string, unknown>)[field.id];
-          if (value === undefined || !field.slot) continue;
-          const held = [
-            valueAt(stored, field.path ?? `own.${payload.section}.${field.id}`),
-          ].flat();
-          const added = [value]
-            .flat()
-            .filter((id) => id != null && id !== "" && !held.includes(id));
-          if (!added.length) continue;
-          if (
-            field.kind === "channel" &&
-            !(await validateSlotChannel(
-              env.DISCORD_BOT_TOKEN,
+          ? await verifySection(
+              env,
               guildId,
-              field.slot as SlotId,
-              String(added[0]),
-            ))
-          )
-            throw new InputError(SLOT_CHANNEL_REFUSED, field.id);
-          if (
-            field.kind !== "channel" &&
-            (added.some((id) => typeof id !== "string") ||
-              !(await validateSlotRole(
-                env.DISCORD_BOT_TOKEN,
-                guildId,
-                added as string[],
-              )))
-          )
-            throw new InputError(SLOT_ROLE_REFUSED, field.id);
-          if (field.kind === "channel") verified.push(String(added[0]));
-        }
-      }
+              payload.section,
+              values as Record<string, unknown>,
+              await workshop.storedSettings(),
+            )
+          : [];
       const outcome = await workshop.submitSettings(
         auth.actor,
         guildId,

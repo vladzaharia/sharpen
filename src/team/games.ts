@@ -640,6 +640,7 @@ const GAME_DEPENDENTS = [
   "discipline_events",
   "penalties",
   "gameday_dms",
+  "game_duties",
 ];
 export const tableExists = (sql: Sql, name: string) =>
   sql.exec("SELECT 1 FROM sqlite_master WHERE name = ?", name).toArray()
