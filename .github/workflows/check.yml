@@ -1,48 +1,200 @@
 name: Check
 on:
-  push:
-    branches: [main]
   pull_request:
-permissions:
-  contents: read
+  workflow_call:
+permissions: {}
 concurrency:
-  group: check-${{ github.ref }}
-  cancel-in-progress: true
+  # A new push to a pull request cancels its older run. Runs for main (called from Deploy) never cancel each other.
+  group: check-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  CF_SEND_TELEMETRY: "false"
 jobs:
-  check:
+  changes:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - id: filter
+        name: Skip heavy jobs for docs-only pull requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          code=true
+          if [ "$EVENT" = pull_request ]; then
+            files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename')
+            not_docs=$(grep -Ev '\.md$|^LICENSE$' <<<"$files" || true)
+            in_code=$(grep -E '^(src|web|public|test|scripts)/' <<<"$files" || true)
+            if [ -n "$files" ] && [ -z "$not_docs" ] && [ -z "$in_code" ]; then code=false; fi
+          fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
+  static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      - uses: ./.github/actions/setup
+      - run: npm run lint
+      - run: node scripts/check-module-reads.mjs
+      - run: node scripts/check-league-sources.mjs
+      - run: node scripts/check-tours.mjs
+      - run: npm run typecheck
+
+  build:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run check
-      - run: npx playwright install --with-deps chromium
-      - name: Browser checks
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: npm run build
+      - name: Validate the build as a deployment, without credentials
+        run: npx cf deploy --prebuilt --dry-run
+
+  test:
+    name: test (${{ matrix.mode }}, ${{ matrix.shard }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # "broken" reruns the suite with a failing team module registered (test/setup.ts).
+        mode: [test, broken]
+        shard: [1/3, 2/3, 3/3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: vitest
+        env:
+          MODE: ${{ matrix.mode }}
+          SHARD: ${{ matrix.shard }}
+        run: npx vitest run --mode "$MODE" --shard "$SHARD" --reporter=default --reporter=blob --outputFile.blob="reports/blob-${SHARD%%/*}.json"
+      # The message rules that need every message run when the shards are merged.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: vitest-${{ matrix.mode }}-${{ strategy.job-index }}
+          path: reports
+          retention-days: 1
+
+  tests:
+    name: tests (${{ matrix.mode }})
+    needs: [changes, test]
+    if: ${{ !cancelled() && needs.changes.outputs.code == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [test, broken]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: vitest-${{ matrix.mode }}-*
+          path: reports
+          merge-multiple: true
+      - name: Merge shards and check message rules over the whole suite
+        run: npx vitest run --merge-reports=reports
+
+  browser:
+    name: browser (${{ matrix.group }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each group gets its own preview. "rest" runs every script in the test:browser package script not named here.
+        include:
+          - group: profile
+            scripts: profile-browser-check
+          - group: gameday
+            scripts: gameday-browser-check modules-browser-check apps-browser-check
+          - group: rest
+            scripts: ""
+    env:
+      NAMED: profile-browser-check gameday-browser-check modules-browser-check apps-browser-check
+      SCRIPTS: ${{ matrix.scripts }}
+      SHARPEN_PREVIEW_URL: http://127.0.0.1:8794
+      SHARPEN_SCREENSHOTS: ${{ github.workspace }}/browser-output/screenshots
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          playwright: "true"
+      - name: Browser checks against the local preview
         run: |
-          npm run dev -- --host 127.0.0.1 --port 8794 > /tmp/sharpen-preview.log 2>&1 &
-          preview_pid=$!
-          trap 'kill "$preview_pid"' EXIT
-          ready=
-          for attempt in $(seq 1 30); do
-            curl -fsS http://127.0.0.1:8794/health && ready=1 && break
+          set -euo pipefail
+          mkdir -p browser-output
+          if [ -z "$SCRIPTS" ]; then
+            all=$(node -p 'require("./package.json").scripts["test:browser"].match(/scripts\/[\w-]+(?=\.mjs)/g).map((s) => s.slice(8)).join(" ")')
+            for name in $all; do
+              case " $NAMED " in *" $name "*) ;; *) SCRIPTS="$SCRIPTS $name" ;; esac
+            done
+          fi
+          npx cf dev --port 8794 --host 127.0.0.1 > browser-output/preview.log 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 60); do
+            curl -fsS "$SHARPEN_PREVIEW_URL/health" >/dev/null 2>&1 && break
+            [ "$attempt" = 60 ] && { cat browser-output/preview.log; exit 1; }
             sleep 1
           done
-          if [ -z "$ready" ]; then
-            cat /tmp/sharpen-preview.log
-            exit 1
-          fi
-          npm run test:browser
-        env:
-          SHARPEN_SCREENSHOTS: /tmp/sharpen-review
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always()
+          for name in $SCRIPTS; do
+            echo "::group::$name"
+            node "scripts/$name.mjs"
+            echo "::endgroup::"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
         with:
-          name: dashboard-screenshots
-          path: /tmp/sharpen-review
+          name: browser-${{ matrix.group }}
+          path: browser-output
+          retention-days: 7
+
+  # The one required status check. It needs every other job, and fails if any failed or was cancelled.
+  check:
+    needs: [changes, static, build, test, tests, browser]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
+          jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<<"$NEEDS" >/dev/null
