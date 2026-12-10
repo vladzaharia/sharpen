@@ -157,23 +157,29 @@ const web = async (n: Name, body: Record<string, unknown>) => {
 const MANAGER_ONLY = "Only a manager can do this.";
 
 describe("game settings: one guard", () => {
-  it("lets a Captain and a manager save on the web, refuses a player", async () => {
+  it("lets a manager save on the web, refuses a Captain and a player", async () => {
     await seed();
-    let lines = 0;
-    for (const n of ["captain", "manager"] as Name[]) {
-      lines = n === "captain" ? 1 : 3;
-      expect(
-        await web(n, {
-          action: "settings-team",
-          teamId: "t1",
-          patch: { max_lines: lines },
-        }),
-      ).toBe(n === "captain" ? MANAGER_ONLY : "");
-      if (n === "captain") lines++;
-      expect((await inServer((sql) => gameSettings(sql, "t1"))).max_lines).toBe(
-        lines,
-      );
-    }
+    const before = (await inServer((sql) => gameSettings(sql, "t1"))).max_lines;
+    expect(
+      await web("captain", {
+        action: "settings-team",
+        teamId: "t1",
+        patch: { max_lines: 1 },
+      }),
+    ).toBe(MANAGER_ONLY);
+    expect((await inServer((sql) => gameSettings(sql, "t1"))).max_lines).toBe(
+      before,
+    );
+    expect(
+      await web("manager", {
+        action: "settings-team",
+        teamId: "t1",
+        patch: { max_lines: 3 },
+      }),
+    ).toBe("");
+    expect((await inServer((sql) => gameSettings(sql, "t1"))).max_lines).toBe(
+      3,
+    );
     expect(
       await web("player", {
         action: "settings-team",
@@ -182,7 +188,7 @@ describe("game settings: one guard", () => {
       }),
     ).toBe(MANAGER_ONLY);
     expect((await inServer((sql) => gameSettings(sql, "t1"))).max_lines).toBe(
-      lines,
+      3,
     );
   });
 });
