@@ -6,6 +6,7 @@ import { plural } from "../../team/format";
 import { Badge, Button, ConfirmDialog, Empty, Sheet } from "../../ui";
 import {
   effectiveMarks,
+  MARK_BADGE,
   MARK_WORDS,
   type Mark,
   markWord,
@@ -21,12 +22,6 @@ const FILTERS: [Filter, string][] = [
   ["no_show", "No-show"],
   ["none", "Not marked"],
 ];
-// Late is a warning; No-show and Excused are outcomes, not failures.
-const BADGE = {
-  late: ["Late", "warning"],
-  no_show: ["No-show", "neutral"],
-  excused: ["Excused", "neutral"],
-} as const;
 
 export function After(props: ScreenProps) {
   const { game, ops, live, send, change } = props;
@@ -272,7 +267,7 @@ export function After(props: ScreenProps) {
                   const state = marks.get(row.person.id);
                   const value = state?.status ?? null;
                   const badge =
-                    value && value !== "here" ? BADGE[value] : undefined;
+                    value && value !== "here" ? MARK_BADGE[value] : undefined;
                   const by = saved.get(row.person.id)?.by;
                   const note = [
                     mvpId === row.person.id ? "MVP" : null,
@@ -346,7 +341,7 @@ function MvpPicker({
         </>
       }
     >
-      <fieldset className="work-choice work-choice--list">
+      <fieldset className="work-choice work-choice--list pick-list">
         <legend className="sr-only">MVP</legend>
         {rows.map((person) => (
           <label className="work-option" key={person.id}>

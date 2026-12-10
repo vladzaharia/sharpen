@@ -3774,6 +3774,19 @@
   .work-choice--list {
     flex-direction: column;
   }
+  /* A pick list in a sheet: plain rows with dividers, the choice shown by its radio. */
+  .pick-list {
+    gap: 0;
+  }
+  .pick-list .work-option {
+    background: none;
+    border: 0;
+    border-radius: 0;
+    padding-inline: 0;
+  }
+  .pick-list .work-option + .work-option {
+    border-block-start: 1px solid var(--line);
+  }
   .conflict-list {
     list-style: none;
     margin: 0;

@@ -17,7 +17,7 @@
     "build": "cf build",
     "deploy": "node --env-file-if-exists=.env scripts/deploy.mjs",
     "setup": "node scripts/prepare-env.mjs",
-    "typecheck": "cf workers types --include-runtime=false && tsc --noEmit && tsc -p web/tsconfig.json",
+    "typecheck": "cf workers types --include-runtime=false && tsc --noEmit && tsc -p web/tsconfig.json && node scripts/check-typecheck-coverage.mjs",
     "lint": "biome check .",
     "format": "biome check --write .",
     "test": "vitest run && vitest run --mode broken",

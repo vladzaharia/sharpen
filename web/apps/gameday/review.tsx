@@ -1,57 +1,7 @@
 import { plural } from "../../team/format";
 import { Button, Sheet } from "../../ui";
-import { answerWord, slotTitle } from "./lineup-model";
-import { type Conflict, type Game, markWord } from "./ops";
-
-/** What someone else did, and what this device tried, for one conflict. */
-export function conflictWords(conflict: Conflict, game: Game) {
-  const name = (id: string | null | undefined) =>
-    (id && game.people.find((person) => person.id === id)?.name) || "Nobody";
-  const by = conflict.by ?? "Someone";
-  if (conflict.kind === "answer")
-    return {
-      title: name(conflict.personId),
-      theirs: `${by} answered ${answerWord(conflict.current?.status)}`,
-      mine: `You answered ${answerWord(conflict.mine)}`,
-      keep: "Keep",
-      replace: "Replace",
-    };
-  if (conflict.kind === "mvp")
-    return {
-      title: "MVP",
-      theirs: `${by} chose ${name(conflict.current?.personId)}`,
-      mine: `You chose ${name(conflict.mine)}`,
-      keep: "Keep",
-      replace: "Replace",
-    };
-  if (conflict.kind === "roster") {
-    const change = conflict.mine;
-    const slot = (id: string) =>
-      game.roster?.slots.find((item) => item.slot === id)?.personId;
-    const mine =
-      change.action === "roster-move"
-        ? `You moved ${name(slot(change.from) ?? slot(change.to))} to ${slotTitle(change.to)}`
-        : change.action === "roster-publish"
-          ? "You posted the lineup"
-          : change.action === "roster-update"
-            ? "You updated the lineup"
-            : "You rebuilt the lineup";
-    return {
-      title: "Lineup",
-      theirs: `${by} changed the lineup`,
-      mine,
-      keep: "Discard",
-      replace: "Retry",
-    };
-  }
-  return {
-    title: name(conflict.personId),
-    theirs: `${by} marked ${markWord(conflict.current.status)}`,
-    mine: `You marked ${markWord(conflict.mine)}`,
-    keep: "Keep",
-    replace: "Replace",
-  };
-}
+import { conflictWords } from "./lineup-model";
+import type { Conflict, Game } from "./ops";
 
 /** The dock line that opens the review, on every tab. */
 export function ConflictLine({

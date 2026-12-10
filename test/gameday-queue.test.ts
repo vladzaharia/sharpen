@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { conflictWords } from "../web/apps/gameday/lineup-model";
 import {
   applyPoll,
   applySaved,
@@ -16,6 +17,7 @@ import {
   resolveConflict,
   resultWords,
   sendFresh,
+  shownConflict,
   stampMark,
   tapBounced,
 } from "../web/apps/gameday/ops";
@@ -73,7 +75,7 @@ function setup(
   let online = true;
   let id = 0;
   const timers: { run: () => void; live: boolean }[] = [];
-  const queue = createQueue<unknown>({
+  const queue: ReturnType<typeof createQueue<unknown>> = createQueue<unknown>({
     store,
     name: "gameday",
     post: async (payload, opId) => {
@@ -95,7 +97,9 @@ function setup(
       log.state = state;
     },
     classify: classifyGameday,
-    onResult: (op, result) => log.results.push([op.opId, result]),
+    onResult: (op, result) => {
+      log.results.push([op.opId, result]);
+    },
     onDrop: (op, error) => log.drops.push([op.opId, error]),
     onHold: (op) => log.holds.push(op.opId),
     onExpired: (count) => {
@@ -304,17 +308,20 @@ describe("game day queue", () => {
       { opId, at: 5000, payload: mark("a", "here", 2) },
       result,
     );
-    expect(conflict?.current.version).toBe(3);
+    expect(
+      (conflict?.current as { version?: number } | undefined)?.version,
+    ).toBe(3);
     expect(conflict?.by).toBe("Sam");
-    // Keep drops the conflict and sends nothing; Replace sends a new op on the server's version.
+    // Keep drops the conflict and sends nothing; Replace sends a new op on the version shown.
     expect(t.calls.length).toBe(1);
     if (!conflict) throw new Error("no conflict");
     const next = replacement(conflict);
     expect(next).toMatchObject({
       personId: "a",
       status: "here",
-      base: "current",
+      expectedVersion: 3,
     });
+    expect(next).not.toHaveProperty("base");
     await t.queue.send(next);
     expect(t.calls.length).toBe(2);
     expect(t.calls[1]?.opId).not.toBe(t.calls[0]?.opId);
@@ -463,7 +470,10 @@ function fakeServer(lineup: string[]) {
     { status: MarkPayload["status"]; version: number }
   >();
   const answered = new Map<string, unknown>();
-  const answers = new Map<string, { status: string; version: number }>();
+  const answers = new Map<
+    string,
+    { status: string; version: number; reconfirm?: boolean }
+  >();
   let mvp: { personId: string | null; version: number } | null = null;
   let revision = 0;
   let open = 0;
@@ -481,10 +491,18 @@ function fakeServer(lineup: string[]) {
       rows.set(personId, { status, version: row ? row.version + 1 : 0 });
       revision += 1;
     },
+    /** Who the other Captain is, as a conflict names them. */
+    by: "Sam",
     /** Another Captain's answer for a player, the MVP or a lineup change. */
     otherAnswer(personId: string, status: string) {
       const row = answers.get(personId);
       answers.set(personId, { status, version: row ? row.version + 1 : 0 });
+      server.otherLineup();
+    },
+    /** A game time change: every answer must be confirmed again. */
+    reconfirm(personId: string) {
+      const row = answers.get(personId);
+      if (row) answers.set(personId, { ...row, reconfirm: true });
     },
     otherMvp(personId: string) {
       mvp = { personId, version: mvp ? mvp.version + 1 : 0 };
@@ -544,7 +562,13 @@ function fakeServer(lineup: string[]) {
               status: op.noShow.includes(id) ? "no_show" : "here",
               version: row ? row.version + 1 : 0,
             });
-            changed.push({ personId: id, ...(rows.get(id) as never) });
+            changed.push({
+              personId: id,
+              ...(rows.get(id) as {
+                status: MarkPayload["status"];
+                version: number;
+              }),
+            });
           }
         revision += 1;
         result = {
@@ -554,14 +578,31 @@ function fakeServer(lineup: string[]) {
           revision,
         };
       } else if (op.action === "availability-for") {
+        // The server's rule: no row (or one to confirm again, which the device never sees) inserts,
+        // the stored value again is a no-op, and a changed answer moves the lineup's revision.
         const row = answers.get(op.personId);
+        const from = server.roster.revision;
         const current = () => ({
           personId: op.personId,
           ...answers.get(op.personId),
+          rosterFrom: from,
+          rosterRevision: server.roster.revision,
         });
-        if ((row?.version ?? null) !== op.expectedVersion)
+        if (row && row.status === op.status && !row.reconfirm)
           result = {
-            conflict: { current: current(), by: "Sam", at: 1 },
+            saved: true,
+            changed: false,
+            current: current(),
+            revision,
+          };
+        else if (
+          row &&
+          (row.reconfirm
+            ? op.expectedVersion !== null
+            : row.version !== op.expectedVersion)
+        )
+          result = {
+            conflict: { current: current(), by: server.by, at: 1 },
             revision,
           };
         else {
@@ -569,11 +610,18 @@ function fakeServer(lineup: string[]) {
             status: op.status,
             version: row ? row.version + 1 : 0,
           });
+          server.roster = {
+            ...server.roster,
+            revision: server.roster.revision + 1,
+          };
           result = { saved: true, changed: true, current: current(), revision };
         }
       } else if (op.action === "mvp-set") {
         if ((mvp?.version ?? null) !== op.expectedVersion)
-          result = { conflict: { current: mvp, by: "Sam", at: 1 }, revision };
+          result = {
+            conflict: { current: mvp, by: server.by, at: 1 },
+            revision,
+          };
         else {
           mvp = { personId: op.personId, version: mvp ? mvp.version + 1 : 0 };
           result = { saved: true, changed: true, current: mvp, revision };
@@ -586,7 +634,7 @@ function fakeServer(lineup: string[]) {
       ) {
         if (op.expectedRevision !== server.roster.revision)
           result = {
-            conflict: { current: { ...server.roster }, by: "Sam", at: 1 },
+            conflict: { current: { ...server.roster }, by: server.by, at: 1 },
             revision,
           };
         else {
@@ -612,6 +660,8 @@ function fakeServer(lineup: string[]) {
   };
   return server;
 }
+
+type GamedayQueue = ReturnType<typeof createQueue<unknown>>;
 
 /** The Game Day screen's queue, without React: the same wiring, store and cache rules. */
 function gameday(
@@ -664,7 +714,7 @@ function gameday(
   let id = 0;
   const holds: string[] = [];
   const timers: (() => void)[] = [];
-  const queue = createQueue<unknown>({
+  const queue: GamedayQueue = createQueue<unknown>({
     store,
     name: "sharpen-queue:gameday:guild:alice",
     post: (payload, opId) =>
@@ -746,8 +796,12 @@ function gameday(
     reviewName,
     resolve,
     find,
-    keep: (personId: string) => resolve(find(personId), false),
-    replace: (personId: string) => resolve(find(personId), true),
+    /** The conflict as the review shows it, from the cached game. */
+    shown: (conflict: Conflict) => shownConflict(conflict, game),
+    keep: (personId: string) =>
+      resolve(shownConflict(find(personId), game), false),
+    replace: (personId: string) =>
+      resolve(shownConflict(find(personId), game), true),
   };
 }
 
@@ -936,6 +990,125 @@ describe("game day answers, MVP and lineup changes", () => {
     expect(t.server.roster.state).toBe("published");
   });
 
+  it("a move and Publish queued after an answer go out on the revision that answer left", async () => {
+    const t = gameday();
+    t.setOnline(false);
+    await t.send(answer("a", "out"));
+    await t.send(answer("b", "maybe"));
+    await t.send(move("L1W1", "L1W2"));
+    t.setOnline(true);
+    const published = t.sendInOrder({
+      action: "roster-publish",
+      gameId: "g1",
+      expectedRevision: null,
+    } as Payload);
+    await t.queue.replay();
+    await published;
+    await settle();
+    expect(sent(t)).toEqual([
+      "a:out@null",
+      "b:maybe@null",
+      "move:L1W1>L1W2@2",
+      "roster-publish@3",
+    ]);
+    expect(t.review).toEqual([]);
+    expect(t.server.roster).toMatchObject({ state: "published", revision: 4 });
+  });
+
+  it("a lineup another Captain changed while an answer was queued is still a conflict in their name", async () => {
+    const t = gameday();
+    t.setOnline(false);
+    await t.send(answer("a", "out"));
+    await t.send(move("L1W1", "L1W2"));
+    t.server.by = "Lee";
+    t.server.otherLineup();
+    t.setOnline(true);
+    await t.queue.replay();
+    expect(sent(t)).toEqual(["a:out@null", "move:L1W1>L1W2@0"]);
+    const conflict = t.review[0]?.payload as Conflict;
+    expect(conflict).toMatchObject({ kind: "roster", by: "Lee" });
+    expect(conflictWords(conflict, t.game()).theirs).toBe(
+      "Lee changed the lineup",
+    );
+  });
+
+  it("an answer for a player whose answer must be confirmed again saves with no version", async () => {
+    const t = gameday();
+    t.server.otherAnswer("a", "in");
+    t.server.reconfirm("a");
+    await t.send(answer("a", "in"));
+    await settle();
+    expect(sent(t)).toEqual(["a:in@null"]);
+    expect(t.review).toEqual([]);
+    expect(t.server.answers.get("a")).toEqual({ status: "in", version: 1 });
+  });
+
+  it("Replace on an answer changed again since the review was shown shows the newer change instead of overwriting it", async () => {
+    const t = gameday();
+    t.setOnline(false);
+    await t.send(answer("a", "in"));
+    t.server.otherAnswer("a", "maybe");
+    t.setOnline(true);
+    await t.queue.replay();
+    const shown = t.shown(t.find("a"));
+    expect(conflictWords(shown, t.game()).theirs).toBe("Sam answered Maybe");
+    // Sam changes it again; no poll has brought it in yet.
+    t.server.otherAnswer("a", "out");
+    await t.resolve(shown, true);
+    expect(sent(t)).toEqual(["a:in@null", "a:in@0"]);
+    expect(t.server.answers.get("a")).toMatchObject({ status: "out" });
+    expect(conflictWords(t.shown(t.find("a")), t.game()).theirs).toBe(
+      "Sam answered Out",
+    );
+    // A poll brings a newer answer in before the tap: the card shows it.
+    t.server.otherAnswer("a", "maybe");
+    t.poll((game) => ({
+      ...game,
+      answers: [
+        { personId: "a", status: "maybe", version: 2, by: "Sam" },
+      ] as never,
+    }));
+    expect(conflictWords(t.shown(t.find("a")), t.game()).theirs).toBe(
+      "Sam answered Maybe",
+    );
+    await t.resolve(t.shown(t.find("a")), true);
+    expect(t.server.answers.get("a")).toEqual({ status: "in", version: 3 });
+  });
+
+  it("a lineup conflict says who moved which player where", async () => {
+    const t = gameday();
+    t.setOnline(false);
+    await t.send(move("L1W1", "L1W2"));
+    t.server.otherLineup();
+    t.setOnline(true);
+    await t.queue.replay();
+    // The poll brings Sam's change in: a went to the spare place.
+    t.poll((game) => {
+      const roster = game.roster as NonNullable<Game["roster"]>;
+      return {
+        ...game,
+        roster: {
+          ...roster,
+          revision: 1,
+          slots: [
+            ...roster.slots.map((slot) =>
+              slot.personId === "a" ? { ...slot, personId: null } : slot,
+            ),
+            {
+              ...(roster.slots[0] as (typeof roster.slots)[number]),
+              slot: "S1",
+              personId: "a",
+            },
+          ],
+        },
+      };
+    });
+    const shown = t.shown(t.review[0]?.payload as Conflict);
+    expect(conflictWords(shown, t.game()).theirs).toBe("Sam moved a to Spare");
+    await t.resolve(shown, true);
+    expect(sent(t)).toEqual(["move:L1W1>L1W2@0", "move:L1W1>L1W2@1"]);
+  });
+
   it("an answer someone else changed first is kept for review; Replace sends the latest intent", async () => {
     const t = gameday();
     t.setOnline(false);
@@ -1010,7 +1183,7 @@ describe("game day answers, MVP and lineup changes", () => {
     ]);
     t.poll((game) => ({
       ...game,
-      roster: { ...(game.roster as never), revision: 1 },
+      roster: { ...(game.roster as NonNullable<Game["roster"]>), revision: 1 },
     }));
     await t.resolve(conflict, true);
     expect(sent(t).slice(2)).toEqual(["move:L1W1>L1W2@1", "move:L1W2>L1W1@2"]);

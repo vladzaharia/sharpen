@@ -2,7 +2,7 @@ import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Core } from "../src/core/module";
 import { alertRef, detectAlerts } from "../src/team/alerts";
-import { answer } from "../src/team/availability";
+import { answer, requestReconfirm } from "../src/team/availability";
 import { teamModule } from "../src/team/module";
 import { saveRanking } from "../src/team/positions";
 import { cardPostId } from "../src/team/posts";
@@ -649,6 +649,89 @@ describe("availability-for", () => {
       changed: true,
       current: { status: "in", version: 2 },
     });
+  });
+
+  it("gives the lineup revision the answer left, so the Captain's next lineup write saves", async () => {
+    await seed();
+    const g = await game();
+    const ids = await players(g, ...tenth);
+    await build(g);
+    const before = await rosterRevision(g);
+    const seen = (await workshop().gamedayGame(skater, g, null)).game as {
+      answers: { personId: string; version: number }[];
+    };
+    const out = await result(
+      op(skater, {
+        action: "availability-for",
+        gameId: g,
+        personId: ids[1],
+        status: "out",
+        expectedVersion:
+          seen.answers.find((a) => a.personId === ids[1])?.version ?? null,
+      }),
+    );
+    expect(out.saved).toBe(true);
+    const after = await rosterRevision(g);
+    expect(after).toBeGreaterThan(before);
+    expect(out.current).toMatchObject({
+      rosterFrom: before,
+      rosterRevision: after,
+    });
+    // Publish on the answer's revision saves; on the one before it is a conflict.
+    expect(
+      (
+        await result(
+          op(skater, {
+            action: "roster-publish",
+            gameId: g,
+            expectedRevision: before,
+          }),
+        )
+      ).conflict,
+    ).toBeTruthy();
+    expect(
+      await result(
+        op(skater, {
+          action: "roster-publish",
+          gameId: g,
+          expectedRevision: after,
+        }),
+      ),
+    ).toMatchObject({ saved: true, changed: true });
+  });
+
+  it("answers for a player whose answer must be confirmed again, on the version the device saw", async () => {
+    await seed();
+    const g = await game();
+    const [one] = await players(g, W);
+    await reply(g, one as string, "in");
+    await inServer((sql) => requestReconfirm(sql, g));
+    // The snapshot shows no answer for the player, so the device sends no version.
+    const seen = (await workshop().gamedayGame(skater, g, null)).game as {
+      answers: { personId: string }[];
+    };
+    expect(seen.answers.find((a) => a.personId === one)).toBeUndefined();
+    const again = await result(
+      op(skater, {
+        action: "availability-for",
+        gameId: g,
+        personId: one,
+        status: "in",
+        expectedVersion: null,
+      }),
+    );
+    expect(again).toMatchObject({ saved: true, current: { status: "in" } });
+    // A device that saw no answer is still stopped once someone answers again.
+    const stale = await result(
+      op(kim, {
+        action: "availability-for",
+        gameId: g,
+        personId: one,
+        status: "out",
+        expectedVersion: null,
+      }),
+    );
+    expect(stale.conflict).toMatchObject({ by: "Skater" });
   });
 
   it("refuses a player who is not on the team, an unknown status, and tells nobody before the season starts", async () => {

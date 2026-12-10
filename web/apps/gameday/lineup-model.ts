@@ -1,5 +1,11 @@
 import { SCRATCH } from "../../../src/copy";
-import type { Game, MovePayload, Payload } from "./ops";
+import {
+  type Conflict,
+  type Game,
+  type MovePayload,
+  markWord,
+  type Payload,
+} from "./ops";
 
 type Slot = NonNullable<Game["roster"]>["slots"][number];
 
@@ -153,7 +159,7 @@ export const ANSWER_WORDS: Record<string, string> = {
   scratch: "Out",
 };
 export const answerWord = (status: string | null | undefined) =>
-  status ? (ANSWER_WORDS[status] ?? status) : "No reply";
+  (status && ANSWER_WORDS[status]) || "No reply";
 
 export type GameAlert = Game["alerts"][number];
 /** The alerts the Lineup tab shows as banners. */
@@ -168,3 +174,71 @@ export const bannerAlerts = (game: Game) =>
   game.alerts.filter((alert) =>
     (BANNER_KINDS as readonly string[]).includes(alert.kind),
   );
+
+/** What someone else did, and what this device tried, for one conflict as the review shows it. */
+export function conflictWords(conflict: Conflict, game: Game) {
+  const name = (id: string | null | undefined) =>
+    (id && game.people.find((person) => person.id === id)?.name) || "Nobody";
+  const by = conflict.by ?? "Someone";
+  if (conflict.kind === "answer")
+    return {
+      title: name(conflict.personId),
+      theirs: `${by} answered ${answerWord(conflict.current?.status)}`,
+      mine: `You answered ${answerWord(conflict.mine)}`,
+      keep: "Keep",
+      replace: "Replace",
+    };
+  if (conflict.kind === "mvp")
+    return {
+      title: "MVP",
+      theirs: `${by} chose ${name(conflict.current?.personId)}`,
+      mine: `You chose ${name(conflict.mine)}`,
+      keep: "Keep",
+      replace: "Replace",
+    };
+  if (conflict.kind === "roster") {
+    const change = conflict.mine;
+    const seen = new Map(
+      (conflict.seen ?? []).map((slot) => [slot.slot, slot.personId]),
+    );
+    const slots = game.roster?.slots ?? [];
+    const slot = (id: string) =>
+      seen.get(id) ?? slots.find((item) => item.slot === id)?.personId;
+    const mine =
+      change.action === "roster-move"
+        ? `You moved ${name(slot(change.from) ?? slot(change.to))} to ${slotTitle(change.to)}`
+        : change.action === "roster-publish"
+          ? "You posted the lineup"
+          : change.action === "roster-update"
+            ? "You updated the lineup"
+            : "You rebuilt the lineup";
+    // Who now sits in a place they did not hold when this change was made.
+    const was = new Map(
+      (conflict.seen ?? []).flatMap((item) =>
+        item.personId ? [[item.personId, item.slot] as const] : [],
+      ),
+    );
+    const moved = conflict.seen
+      ? slots.filter(
+          (item) =>
+            item.personId &&
+            was.has(item.personId) &&
+            slotTitle(was.get(item.personId) as string) !==
+              slotTitle(item.slot),
+        )
+      : [];
+    const theirs = moved.length
+      ? `${by} moved ${moved
+          .map((item) => `${name(item.personId)} to ${slotTitle(item.slot)}`)
+          .join(", ")}`
+      : `${by} changed the lineup`;
+    return { title: "Lineup", theirs, mine, keep: "Discard", replace: "Retry" };
+  }
+  return {
+    title: name(conflict.personId),
+    theirs: `${by} marked ${markWord(conflict.current.status)}`,
+    mine: `You marked ${markWord(conflict.mine)}`,
+    keep: "Keep",
+    replace: "Replace",
+  };
+}

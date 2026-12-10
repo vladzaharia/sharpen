@@ -46,6 +46,7 @@ import {
   resolveConflict,
   resultWords,
   sendFresh,
+  shownConflict,
   stampMark,
   type Today,
   type Viewer,
@@ -489,7 +490,10 @@ function GameScreen({ id }: { id: string }) {
     [queue],
   );
 
-  /** This game's conflicts, each showing the latest intent: later taps for a held row merge into it. */
+  /**
+   * This game's conflicts as the review shows them: theirs is what the game holds now,
+   * and mine the latest intent (later taps for a held row merge into it).
+   */
   const shownConflicts = useMemo(
     () =>
       conflicts
@@ -497,11 +501,11 @@ function GameScreen({ id }: { id: string }) {
         .map(
           (conflict) =>
             ({
-              ...conflict,
+              ...shownConflict(conflict, game),
               mine: latestFor(conflict, offline.ops).mine,
             }) as Conflict,
         ),
-    [conflicts, id, offline.ops],
+    [conflicts, game, id, offline.ops],
   );
   const resolve = useCallback(
     (conflict: Conflict, replace: boolean) =>

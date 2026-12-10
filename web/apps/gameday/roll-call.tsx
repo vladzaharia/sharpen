@@ -30,6 +30,7 @@ import {
   effectiveMarks,
   type Game,
   type Live,
+  MARK_BADGE,
   MARK_WORDS,
   type Mark,
   type MarkPayload,
@@ -50,13 +51,6 @@ const FILTERS: [Filter, string][] = [
   ["late", "Late"],
   ["all", "All"],
 ];
-// Late is a warning; No-show and Excused are outcomes, not failures. Each
-// has its own icon and word, so none relies on colour.
-const BADGE = {
-  late: ["Late", "warning"],
-  no_show: ["No-show", "neutral"],
-  excused: ["Excused", "neutral"],
-} as const;
 const MARK_ICON = {
   here: Check,
   late: Clock,
@@ -586,7 +580,8 @@ function Rows({
             : sync === "held"
               ? "Not saved"
               : null;
-        const badge = status && status !== "here" ? BADGE[status] : undefined;
+        const badge =
+          status && status !== "here" ? MARK_BADGE[status] : undefined;
         const waiting = sync === "queued" || sync === "sending";
         const note =
           row.runningLateAt && !status

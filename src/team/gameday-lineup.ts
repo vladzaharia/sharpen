@@ -222,6 +222,26 @@ function publishOp(
   }
 }
 
+/**
+ * A saved answer, with the lineup revisions it moved between: a lineup write
+ * queued on `rosterFrom` goes out on `rosterRevision` (null without a lineup).
+ */
+const answeredView = (
+  sql: Sql,
+  gameId: string,
+  personId: string,
+  rosterFrom: number | null,
+) => {
+  const row = answerRowView(sql, gameId, personId);
+  return (
+    row && {
+      ...row,
+      rosterFrom,
+      rosterRevision: readRoster(sql, gameId)?.revision ?? null,
+    }
+  );
+};
+
 /** Answer for a player (In, Maybe or Out): the answer rule, the Answered for you notice and the card's revision are Discord's. */
 function answerForOp(
   caller: LineupCaller,
@@ -235,14 +255,16 @@ function answerForOp(
   if (!ANSWERS.includes(status)) throw bad("Choose In, Maybe or Out.");
   const version = revisionField(payload.expectedVersion, true);
   const before = answerOf(sql, game.id, personId);
+  const rosterFrom = readRoster(sql, game.id)?.revision ?? null;
   if (before && before.status === status && !before.reconfirm)
     return {
       saved: true,
       changed: false,
-      current: answerRowView(sql, game.id, personId),
+      current: answeredView(sql, game.id, personId, rosterFrom),
       revision: revisionOf(sql, game.id),
     };
-  if (before && before.version !== version)
+  // An answer to confirm again is no answer on the device (the snapshot leaves it out): it is sent with no version.
+  if (before && version !== (before.reconfirm ? null : before.version))
     return {
       conflict: {
         current: answerRowView(sql, game.id, personId) as object,
@@ -281,7 +303,7 @@ function answerForOp(
     return {
       saved: true,
       changed: result.changed,
-      current: answerRowView(sql, game.id, personId),
+      current: answeredView(sql, game.id, personId, rosterFrom),
       revision: revisionOf(sql, game.id),
     };
   } catch (error) {

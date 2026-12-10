@@ -41,7 +41,10 @@ type Sql = Pick<SqlStorage, "exec">;
  * action's is {alertId, claimedById, claimedBy} (an apply or add/keep adds `notice`, `told`, and
  * the lineup's). A lineup whose revision moved is a conflict, {current: {state, revision, staged},
  * by: name, at}; an answer whose version moved, `current` is the stored answer as in the
- * snapshot's `answers`. An alert already dealt with is a conflict
+ * snapshot's `answers`. A saved availability-for's `current` is that answer plus
+ * {rosterFrom, rosterRevision}: the lineup revisions it moved between (null without a lineup).
+ * An answer to confirm again is not in the snapshot, so it is answered with expectedVersion null.
+ * An alert already dealt with is a conflict
  * {current: {alertId, resolved, claimedById, claimedBy}, by: name | null, at}. A claim only
  * says who is on it: any Captain or Alternate may still act on the alert, and alert-claim
  * takes the claim over (Discord's Manage button does the same); it ends when the alert resolves.
