@@ -9,7 +9,7 @@ import { type ArenaWeek, arenaMessage } from "./render";
 import { dueWeeks, publishAt } from "./schedule";
 import { type SpSettings, serverZone, spChannel, spSettings } from "./settings";
 import { addDays, localDate, weekBounds } from "./time";
-import type { Pack, PackId, WeekSnapshot } from "./types";
+import type { Pack, PackId, Session, WeekSnapshot } from "./types";
 
 export const SP_KIND = "sp-week";
 const MODULE = "stick-puck";
@@ -62,13 +62,22 @@ export function spSnapshot(
     )
     .one();
   const full = JSON.parse(stored.snapshot) as WeekSnapshot;
-  // Interim: only plain Stick and Puck reaches Discord until drop-ins have their own posts.
+  // Interim: only plain Stick and Puck reaches Discord until drop-ins have their own posts, in the shape stored before drop-ins so the post hashes do not change.
   const snapshot: WeekSnapshot = {
     ...full,
-    sessions: full.sessions.filter(
-      (s) => (s.kind ?? "stick-puck") === "stick-puck" && !s.group,
-    ),
-    rinks: full.rinks.filter((r) => (r.kind ?? "stick-puck") === "stick-puck"),
+    sessions: full.sessions
+      .filter((s) => (s.kind ?? "stick-puck") === "stick-puck" && !s.group)
+      .map((s) => ({
+        rinkId: s.rinkId,
+        ref: s.ref,
+        startsAt: s.startsAt,
+        endsAt: s.endsAt,
+        ...(s.surface === undefined ? {} : { surface: s.surface }),
+        ...(s.spots === undefined ? {} : { spots: s.spots }),
+      })) as Session[],
+    rinks: full.rinks
+      .filter((r) => (r.kind ?? "stick-puck") === "stick-puck")
+      .map((r) => ({ id: r.id, fetchedAt: r.fetchedAt, stale: r.stale })),
   };
   if (cache.size >= KEPT) cache.delete(cache.keys().next().value as string);
   cache.set(key, snapshot);

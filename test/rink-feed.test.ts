@@ -87,6 +87,10 @@ const rinkRow = (id: string) =>
       }>("SELECT * FROM rink_kinds WHERE rink_id=? AND kind='stick-puck'", id)
       .one(),
   );
+const heldPages = () =>
+  runInDurableObject(feed(), (_instance, state) => [
+    ...state.storage.kv.list<Uint8Array>({ prefix: "cpage:" }),
+  ]);
 const cursors = () =>
   runInDurableObject(feed(), (_instance, state) => [
     ...state.storage.kv.list({ prefix: "cursor:" }),
@@ -798,9 +802,65 @@ describe("drop-ins", () => {
     );
   });
 
-  it("holds earlier pages across a restart and gives up past the page cap", async () => {
+  const krakenPages =
+    (pad = "") =>
+    (n: number) => {
+      const doc = krakenDropInDoc();
+      return Response.json({
+        ...doc,
+        pad,
+        data: doc.data.filter((e) =>
+          n === 1 ? e.id === "398760" : e.id === "398792",
+        ),
+        meta: { page: { "current-page": n, "last-page": 2 } },
+      });
+    };
+
+  it("holds earlier pages as bytes across a restart and clears them after the store", async () => {
+    // 600 000 characters of 3 bytes each: under the byte cap, over it as UTF-16 code units of one byte each.
+    site.krakenDropIn = krakenPages("€".repeat(600_000));
+    await start();
+    for (let i = 0; i < 40 && !(await heldPages()).length; i++) await fire();
+    const held = await heldPages();
+    expect(held).toHaveLength(1);
+    const bytes = (held[0] as [string, Uint8Array])[1].byteLength;
+    expect(bytes).toBeGreaterThan(1_800_000);
+    expect(bytes).toBeLessThanOrEqual(2_000_000);
+    await evictDurableObject(feed());
+    await setEnv({ RINK_FETCH: "on" });
+    await drain(START + HOUR);
+    const novice = (await feed().week("2026-12-07")).sessions.find(
+      (s) => s.ref === "398760",
+    );
+    expect(novice?.goalies).toEqual({ left: 0, capacity: 2 });
+    expect(await heldPages()).toHaveLength(0);
+    expect(await cursors()).toHaveLength(0);
+  });
+
+  it("a request that fails on page 2 all day asks no more than a working two-page one", async () => {
     expectLogs("rink_source_failed");
-    const endless = (n: number) => {
+    const page = krakenPages();
+    site.krakenDropIn = (n) =>
+      n === 1 ? page(1) : new Response("down", { status: 500 });
+    await start();
+    await drain(START + DAY);
+    expect(krakenCalls(true).length).toBeLessThanOrEqual(14);
+    expect(site.calls.length).toBeLessThanOrEqual(70);
+    expect(await heldPages()).toHaveLength(0);
+    expect(
+      await runInDurableObject(feed(), (_instance, state) =>
+        state.storage.sql
+          .exec<{ last_error: string }>(
+            "SELECT last_error FROM rink_kinds WHERE rink_id='kraken' AND kind='drop-in'",
+          )
+          .one(),
+      ),
+    ).toEqual({ last_error: "status 500" });
+  });
+
+  it("gives up past the page cap and clears the held pages", async () => {
+    expectLogs("rink_source_failed");
+    site.krakenDropIn = (n) => {
       const doc = krakenDropInDoc();
       return Response.json({
         ...doc,
@@ -808,13 +868,11 @@ describe("drop-ins", () => {
         meta: { page: { "current-page": n, "last-page": 99 } },
       });
     };
-    site.krakenDropIn = endless;
     await start();
     await drain(START + HOUR);
-    const pages = krakenCalls(true).length;
-    expect(pages).toBe(5);
+    expect(krakenCalls(true)).toHaveLength(5);
     expect(await cursors()).toHaveLength(0);
-    expect((await rinkRow("kraken")).failures).toBe(0);
+    expect(await heldPages()).toHaveLength(0);
     expect((await statusOf("kraken", "drop-in"))?.fetchedAt).toBeNull();
   });
 
@@ -1003,6 +1061,7 @@ describe("failures", () => {
     await drain(Date.now() + HOUR);
     expect(snokingPages()).toEqual(["1", "1", "2"]);
     expect(await cursors()).toHaveLength(0);
+    expect(await heldPages()).toHaveLength(0);
   });
 
   it("with fetching switched off after sessions were stored, serves them and sends nothing", async () => {

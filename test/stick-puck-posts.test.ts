@@ -235,6 +235,12 @@ describe("weekly posts", () => {
   });
 
   it("shows no drop-in and no grouped session: a snapshot that carries them renders as it did", async () => {
+    // As stored before drop-ins: no kind on sessions or statuses.
+    const stored = snapshotOf(WEEK, fixtureSessions(), "w-old");
+    stored.sessions = stored.sessions.map(
+      ({ kind: _kind, ...rest }) => rest as Session,
+    );
+    feed.weeks.set(WEEK, stored);
     now("2026-12-14T02:00:00Z");
     await pass();
     calls.length = 0;

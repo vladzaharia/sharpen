@@ -16,6 +16,7 @@ import {
 } from "./time";
 import {
   type Pack,
+  type Rink,
   type RinkStatus,
   SESSION_KINDS,
   type Session,
@@ -493,19 +494,37 @@ export class RinkFeed extends DurableObject<Env> {
     const key = cursor.request.key;
     const pairs = this.covered(pack, cursor.request);
     this.count(pack, now, new URL(cursor.request.url).host);
+    const held = cursor.pages ?? 0;
     const result = await fetchSource(cursor.request);
     if (!result.ok) {
       this.dropCursor(key);
-      return this.fail(pack, pairs, result.reason, result.retryAfterMs, now);
+      return this.fail(
+        pack,
+        pairs,
+        result.reason,
+        result.retryAfterMs,
+        now,
+        held > 0,
+      );
     }
     try {
       const rinks = pack.rinks.filter((r) => cursor.rinkIds.includes(r.id));
-      const adapter = ADAPTERS[rinks[0]?.source.adapter ?? "bond"];
-      const held = cursor.pages ?? 0;
+      const first = pairs[0];
+      const source = first
+        ? rinkSource(
+            pack.rinks.find((r) => r.id === first.rinkId) as Rink,
+            first.kind,
+          )
+        : undefined;
+      const adapter = ADAPTERS[source?.adapter ?? "bond"];
       const next = adapter.next?.(cursor.request, result.body) ?? null;
       if (next) {
         if (held + 1 >= PAGE_CAP) throw new Error("too many pages");
-        this.kv.put(`cpage:${key}:${held}`, result.body);
+        // UTF-8 bytes, so the stored value is bounded by the request's byte cap.
+        const bytes = new TextEncoder().encode(result.body);
+        if (bytes.byteLength > cursor.request.maxBytes)
+          throw new Error("page too large");
+        this.kv.put(`cpage:${key}:${held}`, bytes);
         this.kv.put<Cursor>(`cursor:${key}`, {
           ...cursor,
           request: next,
@@ -513,9 +532,10 @@ export class RinkFeed extends DurableObject<Env> {
         });
         return;
       }
-      const bodies = Array.from(
-        { length: held },
-        (_, page) => this.kv.get<string>(`cpage:${key}:${page}`) as string,
+      const bodies = Array.from({ length: held }, (_, page) =>
+        new TextDecoder().decode(
+          this.kv.get<Uint8Array>(`cpage:${key}:${page}`),
+        ),
       );
       bodies.push(result.body);
       const body =
@@ -531,7 +551,7 @@ export class RinkFeed extends DurableObject<Env> {
       this.store(pack, cursor, pairs, held + 1, sessions, now);
     } catch {
       this.dropCursor(key);
-      this.fail(pack, pairs, "unreadable", undefined, now);
+      this.fail(pack, pairs, "unreadable", undefined, now, held > 0);
     }
   }
 
@@ -592,20 +612,25 @@ export class RinkFeed extends DurableObject<Env> {
     });
   }
 
-  /** Keeps the rows; the next try waits 15 min, doubling to 6 h, or the source's Retry-After. A spots source waits at least its 2 hours, so failures never make it busier than success. */
+  /** Keeps the rows; the next try waits 15 min, doubling to 6 h, or the source's Retry-After. A spots source waits at least its 2 hours, 4 when the request failed after its first page, so failures never make it busier than success. */
   private fail(
     pack: Pack,
     pairs: Pair[],
     reason: string,
     retryAfterMs: number | undefined,
     now: number,
+    paged = false,
   ) {
     for (const pair of pairs) {
       const failures = this.row(pair).failures + 1;
       const rink = pack.rinks.find((r) => r.id === pair.rinkId);
       const source = rink && rinkSource(rink, pair.kind);
       const floor =
-        source && ADAPTERS[source.adapter].reportsSpots ? SPOTS_REFRESH_MS : 0;
+        source && ADAPTERS[source.adapter].reportsSpots
+          ? paged
+            ? SPOTS_PAGED_REFRESH_MS
+            : SPOTS_REFRESH_MS
+          : 0;
       const wait = Math.max(
         retryAfterMs ?? 0,
         floor,
