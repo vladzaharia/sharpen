@@ -359,6 +359,9 @@ const WRITES: Record<string, Owner> = {
   ...owned("core", [
     "settings",
     "settings-section",
+    "setup-step",
+    "setup-init",
+    "setup-finish",
     "module-state",
     "profile-save",
     "profile-preference",
@@ -418,6 +421,8 @@ const CALLS: Record<string, Owner> = {
     "dashboard",
     "settingsRead",
     "submitSettings",
+    "setupRead",
+    "submitSetup",
     "storedSettings",
     "serverBrand",
     "timeZone",
@@ -467,6 +472,7 @@ const CALLS: Record<string, Owner> = {
     "gamedayGame",
     "gamedayHome",
     "gamedayPlayers",
+    "gamedayDiscipline",
     "gamedayDuties",
     "gamedaySubs",
     "player",
@@ -603,3 +609,105 @@ export function refusingModule(
     owner === undefined || owner === "offers" ? MODULE_IDS : [owner];
   return needs.find((id) => !moduleOn(source, id));
 }
+
+/**
+ * What a step can see of the server, to derive its completion (settings design 6.4): a field's
+ * stored value (by field id, from the settings or a section's own store), the teams and how many
+ * have a role, and whether the equipment pool is shared with another server.
+ */
+export type StepFacts = {
+  value(fieldId: string): unknown;
+  teams: { total: number; withRole: number };
+  pooled: boolean;
+};
+/**
+ * A step of onboarding. A step that saves values names the fields it edits; each is checked by
+ * `validateSection` of the section that holds it, so the web step, Settings and Discord share one
+ * validator. `needs` says how completion is derived from data: every field in `set`
+ * (or one of them with `any`), every team with a role, or a shared pool. Without `needs` nothing
+ * in the data tells, and the step is done when it has been saved.
+ */
+export type OnboardingStep = {
+  id: string;
+  module: ModuleId | "core";
+  fields: readonly string[];
+  needs?: { set: readonly string[]; any?: true } | "teams" | "pool";
+};
+const step = (
+  module: OnboardingStep["module"],
+  id: string,
+  fields: readonly string[],
+  needs?: OnboardingStep["needs"],
+): OnboardingStep => ({ id, module, fields, needs });
+/** The steps, in the order a server walks them: Basics first, then each module's, in display order. */
+export const ONBOARDING: readonly OnboardingStep[] = [
+  step("core", "modules", []),
+  step(
+    "core",
+    "basics",
+    ["timeZone", "managerRoleIds", "announcementsChannelId"],
+    // The time zone has a default, so it never tells; either of the others does.
+    { set: ["managerRoleIds", "announcementsChannelId"], any: true },
+  ),
+  step("team", "roles", ["captainRoleId", "alternateRoleId"], {
+    set: ["captainRoleId"],
+  }),
+  step("team", "teams", [], "teams"),
+  step(
+    "team",
+    "channels",
+    ["captainsChannelId", "gamesChannelId", "alertsChannelId"],
+    { set: ["captainsChannelId", "gamesChannelId"], any: true },
+  ),
+  step("team", "league", ["fetchScope"], { set: ["fetchScope"] }),
+  step(
+    "sharpening",
+    "roles",
+    ["operatorRoleId", "organizerRoleId", "bookingRoleId", "priorityRoleId"],
+    { set: ["operatorRoleId"] },
+  ),
+  step("sharpening", "channels", ["announcementChannelId", "panelChannelId"], {
+    set: ["announcementChannelId", "panelChannelId"],
+    any: true,
+  }),
+  step("sharpening", "rings", ["cyclesPerBlade", "lowRingPercent"]),
+  step("sharpening", "pool", [], "pool"),
+  step("stick-puck", "channels", ["channelId", "dropInChannelId"], {
+    set: ["channelId", "dropInChannelId"],
+    any: true,
+  }),
+  step("stick-puck", "schedule", ["groups", "postDay", "postHour"]),
+];
+/** The step that switches the modules; it saves a choice for each, not field values. */
+export const switchesModules = (entry: OnboardingStep) =>
+  entry.module === "core" && entry.id === "modules";
+export const stepsOf = (module: OnboardingStep["module"]) =>
+  ONBOARDING.filter((entry) => entry.module === module);
+export const stepOf = (module: unknown, id: unknown) =>
+  ONBOARDING.find((entry) => entry.module === module && entry.id === id);
+
+/** A stored value counts as chosen unless it is unset, an empty list, or a league fetch scope of "off". */
+const chosen = (value: unknown) =>
+  value !== undefined &&
+  value !== null &&
+  value !== "" &&
+  value !== "off" &&
+  !(Array.isArray(value) && value.length === 0);
+/** Whether a step is done: derived from the data when it says how, else whether it was saved. */
+export function stepDone(
+  entry: OnboardingStep,
+  facts: StepFacts,
+  saved: boolean,
+): boolean {
+  const { needs } = entry;
+  if (!needs) return saved;
+  if (needs === "teams")
+    return facts.teams.total > 0 && facts.teams.withRole === facts.teams.total;
+  if (needs === "pool") return facts.pooled;
+  const set = needs.set.map((id) => chosen(facts.value(id)));
+  return needs.any ? set.some(Boolean) : set.every(Boolean);
+}
+
+/** The initialise steps of 6.3, in the order they run; the module switches are saved by their own step. */
+export const INIT_STEPS = ["members", "league", "panel", "check"] as const;
+export type InitStep = (typeof INIT_STEPS)[number];

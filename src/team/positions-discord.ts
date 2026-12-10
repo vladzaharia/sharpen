@@ -155,7 +155,7 @@ function saved(context: TeamContext, ids: Scope, person: string) {
       "",
       i.guild_id,
       access.sharpener,
-      teamProfileSection(core, person),
+      teamProfileSection(core, person, person),
     ),
   };
 }

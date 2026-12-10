@@ -234,6 +234,31 @@ describe("iceTimes", () => {
     ).toBe(true);
   });
 
+  it("shows a named drop-in only while its own name is on", async () => {
+    const base = dropInWeek("kraken", 0).sessions[0] as Session;
+    const chill: Session = {
+      ...base,
+      ref: "n1",
+      name: "MH's Chill",
+      group: "named",
+    };
+    const skahl: Session = {
+      ...base,
+      ref: "n2",
+      name: "SKAHL beginner",
+      group: "named",
+    };
+    await store({ sessions: [...RINKS.flatMap(sessions), chill, skahl] });
+    const names = async () =>
+      (await read()).arenas
+        .flatMap((a) => a.sessions)
+        .filter((s) => s.group === "named")
+        .map((s) => s.name);
+    expect(await names()).toEqual([]);
+    await configure({ groups: ["drop-in:named:mh's chill"] });
+    expect(await names()).toEqual(["MH's Chill"]);
+  });
+
   it("reports state the way the picker does: open, started and full", async () => {
     const drops = dropInWeek("kraken", 0).sessions;
     const full = drops.at(-1) as Session;

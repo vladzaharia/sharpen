@@ -1263,6 +1263,20 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   {
+    // Reserved as team-0024: a team that had the old Maximum keeps it as skaters (the old number less its goalies, at least 1).
+    // A team without one is untouched; a skater maximum already set is kept.
+    name: "team-0024-max-skaters",
+    run(sql) {
+      sql.exec(`
+        UPDATE team_game_settings SET max_skaters = MAX(max_dressed - COALESCE(goalies, (SELECT s.goalies FROM team_game_settings s WHERE s.team_id = '*'), 1), 1)
+        WHERE max_dressed IS NOT NULL AND max_skaters IS NULL;
+        UPDATE team_game_settings SET max_skaters = MAX((SELECT s.max_dressed FROM team_game_settings s WHERE s.team_id = '*') - goalies, 1)
+        WHERE team_id <> '*' AND max_dressed IS NULL AND max_skaters IS NULL AND goalies IS NOT NULL
+          AND (SELECT s.max_dressed FROM team_game_settings s WHERE s.team_id = '*') IS NOT NULL;
+      `);
+    },
+  },
+  {
     // Reserved as team-0023: a team's events (practice, social, anything that is not a game). Times are epoch seconds.
     name: "team-0023-events",
     run(sql) {

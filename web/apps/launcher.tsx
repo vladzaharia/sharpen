@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useRouter, useSearch } from "@tanstack/react-router";
 import { CircleUser, LayoutDashboard, LogOut } from "lucide-react";
 import { useEffect, useState } from "react";
+import { HOME_BASE } from "../../src/copy";
 import { CANONICAL_ORIGIN } from "../../src/origin";
 import {
   ApiError,
@@ -79,11 +80,11 @@ export function Launcher() {
   const scoped = guild ? { guild } : {};
 
   return (
-    <AppShell app="launcher" title="Apps" label="Apps" brand>
+    <AppShell app="launcher" title={HOME_BASE} label={HOME_BASE} brand>
       <div className="app-page">
         <section
           className={`app-launcher${apps.error && !target ? "" : " panel"}`}
-          aria-label="Apps"
+          aria-label={HOME_BASE}
         >
           {apps.error && !target ? (
             <Failure

@@ -322,6 +322,7 @@ describe("migrations", () => {
       "team-0012-subs",
       "team-0030-phone",
       "team-0031-player-prefs",
+      "team-0024-max-skaters",
       "team-0023-events",
     ];
     await runInDurableObject(workshop(), async (_, state) => {
@@ -330,7 +331,7 @@ describe("migrations", () => {
       runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
       const names = () => applied(state.storage, "team").map((r) => r.name);
       const listed = TEAM_SCHEMA_MIGRATIONS.map((m) => m.name);
-      expect(listed.slice(-6)).toEqual(added);
+      expect(listed.slice(-added.length)).toEqual(added);
       // Take the snapshot back to team-0026.
       for (const table of [
         "team_duties",
@@ -352,11 +353,13 @@ describe("migrations", () => {
         sql.exec("DELETE FROM _migrations WHERE name = ?", name);
       expect(names()).not.toContain("team-0031-player-prefs");
       runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
-      expect(names().slice(-6)).toEqual(added);
+      expect(names().slice(-added.length)).toEqual(added);
       const before = schema(state.storage);
       runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
       expect(schema(state.storage)).toEqual(before);
-      expect(names().filter((n) => added.includes(n))).toHaveLength(6);
+      expect(names().filter((n) => added.includes(n))).toHaveLength(
+        added.length,
+      );
       sql.exec("INSERT INTO people (id, name) VALUES ('pp', 'P')");
       sql.exec("INSERT INTO player_prefs (person_id) VALUES ('pp')");
       expect(

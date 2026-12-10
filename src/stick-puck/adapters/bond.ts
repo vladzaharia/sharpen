@@ -123,7 +123,7 @@ export const bond: Adapter = {
         .replace(/\(LR[^)]*\)/g, "")
         .replace(/\s*-\s*pay at desk\b/i, "")
         .trim();
-      const c = classify(kind, kind === "drop-in" ? title : raw);
+      const c = classify(pack, kind, kind === "drop-in" ? title : raw);
       if (!c) continue;
       const ref = String(slot.id);
       if (

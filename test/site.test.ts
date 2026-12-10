@@ -29,6 +29,8 @@ describe("the marketing page at /", () => {
     expect(html).not.toContain('href="#"');
     expect(html).not.toContain("{{");
     expect(html).toContain('href="/signin"');
+    expect(html.match(/<h1[\s>]/g)).toHaveLength(1);
+    expect(html).toContain("<h3>A teammate isn't on Discord?</h3>");
     expect(html).toContain("mailto:support@sharpen.here");
     const external = [...html.matchAll(/\b(?:src|href)="(https?:\/\/[^"]+)"/g)]
       .map((match) => match[1] ?? "")

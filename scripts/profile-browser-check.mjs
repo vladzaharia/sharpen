@@ -3288,7 +3288,7 @@ try {
     await page.getByRole("button", { name: "Options", exact: true }).click();
     assert.equal(
       await page
-        .getByRole("link", { name: "Apps", exact: true })
+        .getByRole("link", { name: "Home base", exact: true })
         .getAttribute("href"),
       "/apps?from=app",
     );
@@ -3524,8 +3524,10 @@ try {
     await page
       .getByRole("heading", { name: "My profile", exact: true })
       .waitFor();
-    // Apps alone fits the header: no Menu, and no Team or Dashboard links.
-    await header.getByRole("link", { name: "Apps", exact: true }).waitFor();
+    // Home base alone fits the header: no Menu, and no Team or Dashboard links.
+    await header
+      .getByRole("link", { name: "Home base", exact: true })
+      .waitFor();
     assert.equal(await header.getByRole("button", { name: "Menu" }).count(), 0);
     for (const name of ["Games", "Players", "Blue Team", "Dashboard"])
       assert.equal(

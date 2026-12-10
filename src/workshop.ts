@@ -7,7 +7,9 @@ import {
   channelPermissions,
   hasPanelPermissions,
   hasPostPermissions,
+  healthReads,
   knownSlotHealth,
+  slotHealth,
   validateSlotChannel,
 } from "./channel-permissions";
 import {
@@ -28,7 +30,10 @@ import {
   OPEN_TEAMS,
   PASSES,
   POST_DELETED,
+  POST_DENIED,
   POST_FAILED,
+  POST_NO_CHANNEL,
+  POST_REJECTED,
   pairs,
   passesPerBlade,
   REQUEST_OUT_OF_DATE,
@@ -38,6 +43,9 @@ import {
   SESSION_IN_PROGRESS,
   SETTINGS_ON_DASHBOARD,
   SETTINGS_UNKNOWN,
+  SETUP_PANEL_CHANGED,
+  SETUP_RUNNING,
+  SETUP_STEPS_OPEN,
   SHARPENING_OFF,
   SLOT_CHANNEL_REFUSED,
   TEAMS_OFF,
@@ -77,14 +85,19 @@ import {
 import {
   CHANNEL_SLOTS,
   enabledModules,
+  INIT_STEPS,
+  type InitStep,
   interactionAction,
   isModuleId,
   MODULE_IDS,
   moduleOn,
   modulesOf,
+  ROLE_SLOTS,
   refusingModule,
   type SlotId,
   setModule,
+  stepOf,
+  switchesModules,
 } from "./core/module-registry";
 import {
   closeOfferOnReservation,
@@ -95,6 +108,19 @@ import {
   withdrawSessionOffers,
   withdrawSurplus,
 } from "./core/offers";
+import {
+  finishSetup,
+  type InitState,
+  markStep,
+  markTurnedOn,
+  moduleChoices,
+  readInit,
+  readOnboarding,
+  type SetupView,
+  setupView,
+  stepEntries,
+  writeInit,
+} from "./core/onboarding";
 import {
   auditRows,
   cleanSummary,
@@ -134,6 +160,7 @@ import {
   heldChannels,
   recordVerified,
   resolveChannel,
+  resolveRole,
   snapshotPending,
   teamPostChannel,
   verifiedChannels,
@@ -281,7 +308,13 @@ import {
   gamedayToday,
   type OpResult,
   type RefusalCode,
+  touchGame,
 } from "./team/gameday";
+import {
+  applyCaptainOp,
+  gamedayDiscipline,
+  isCaptainAction,
+} from "./team/gameday-captain";
 import { applyGameOp, isGameAction } from "./team/gameday-games";
 import { gamedayHome, gamedayPlayers } from "./team/gameday-home";
 import { applyLineupOp, isLineupAction } from "./team/gameday-lineup";
@@ -572,7 +605,15 @@ type SessionSeries = RepeatSchedule & {
 /** A section's own stored values as the settings read carries them: plain values, so they cross the RPC boundary. */
 type OwnValues = Record<
   string,
-  Record<string, string | number | boolean | string[] | null>
+  Record<
+    string,
+    | string
+    | number
+    | boolean
+    | string[]
+    | { value: string; label: string }[]
+    | null
+  >
 >;
 type Assignable = Set<string> | "failed" | null;
 /** The discipline writes only the dashboard's managers make; Discord and Game Day reach the domain directly. */
@@ -1558,6 +1599,16 @@ export class Workshop extends DurableObject<Env> {
       gamedayPlayers(this.ctx.storage.sql, caller, team, this.settings()),
     );
   }
+  /** `/api/gameday/discipline`: one team's open suspensions and what its Captain may do about them. */
+  async gamedayDiscipline(actor: Actor, team: unknown) {
+    return this.gamedayRead(actor, (caller, now, zone) =>
+      gamedayDiscipline(
+        { ...caller, zone, core: this.leagueCore() },
+        team,
+        now,
+      ),
+    );
+  }
   /**
    * `/api/gameday/action`: one Game Day op, replayed by `opId`. Rank is read
    * inside the transaction, so an op queued before a demotion is refused.
@@ -1580,6 +1631,18 @@ export class Workshop extends DurableObject<Env> {
         const now = Math.floor(Date.now() / 1000);
         if (isGameAction(payload.action))
           return applyGameOp(
+            {
+              discordId: actor.id,
+              rank: who.rank,
+              manager: who.access.manager,
+              zone: this.settings().timeZone,
+              core: this.leagueCore(),
+            },
+            now,
+            payload,
+          );
+        if (isCaptainAction(payload.action))
+          return applyCaptainOp(
             {
               discordId: actor.id,
               rank: who.rank,
@@ -2428,6 +2491,13 @@ export class Workshop extends DurableObject<Env> {
     for (const session of this.profiles.confirmHollows(id, payload))
       this.dirty(session.session_id);
   }
+  /** Setup's `members` step follows the job: a first page done ends it, a failure while it waits fails it. */
+  private memberSyncAnswered(next: InitState) {
+    const step = readInit(this.ctx.storage, "members");
+    if (!step || step.status === "done") return;
+    if (next.status === "failed" && step.status !== "queued") return;
+    writeInit(this.ctx.storage, "members", next);
+  }
   private async syncMemberPage() {
     const job = this.ctx.storage.kv.get<{
       after: string;
@@ -2447,6 +2517,7 @@ export class Workshop extends DurableObject<Env> {
       if (!Array.isArray(members)) throw new Error("Invalid member list");
       this.ctx.storage.transactionSync(() => {
         const count = job.count + this.profiles.importMembers(members);
+        this.memberSyncAnswered({ status: "done", at: Date.now() });
         const last = members.at(-1)?.user.id;
         if (
           members.length === 1000 &&
@@ -2472,6 +2543,14 @@ export class Workshop extends DurableObject<Env> {
           });
       });
     } catch (error) {
+      this.memberSyncAnswered({
+        status: "failed",
+        at: Date.now(),
+        error:
+          error instanceof DiscordError && error.status === 403
+            ? "Enable Server Members Intent for the Discord application."
+            : "Discord member sync failed. Retry sync.",
+      });
       this.ctx.storage.kv.put("member-sync", {
         ...job,
         next:
@@ -6128,6 +6207,342 @@ export class Workshop extends DurableObject<Env> {
       throw error;
     }
   }
+  /** Only a manager or an administrator sets a server up; anyone else is told who may. */
+  private setupAccess(actor: Actor) {
+    if (computeAccess(actor, this.settings(), this.sharpeningOn()).manager)
+      return;
+    throw new InputError(EDITOR_REFUSED.manager);
+  }
+  /** `GET /api/setup`: each step's state, derived from the data, and the initialise steps. */
+  async setupRead(actor: Actor): Promise<SetupView> {
+    // Like the settings read, a paused server is still read.
+    this.setupAccess(actor);
+    return this.setupState();
+  }
+  private setupState(): SetupView {
+    const storage = this.ctx.storage;
+    const teams = teamBroken({ storage })
+      ? { total: 0, withRole: 0 }
+      : (storage.sql
+          .exec<{ total: number; withRole: number }>(
+            "SELECT COUNT(*) AS total, COUNT(CASE WHEN id IN (SELECT team_id FROM team_roles) THEN 1 END) AS withRole FROM teams WHERE archived_at IS NULL",
+          )
+          .toArray()[0] ?? { total: 0, withRole: 0 });
+    return setupView({
+      state: readOnboarding(storage),
+      hasSettings: storage.kv.get("settings") !== undefined,
+      modules: modulesOf(storage),
+      settings: this.settings(),
+      own: this.ownValues(),
+      teams,
+      pooled: this.equipmentPolicy().shared,
+      init: Object.fromEntries(
+        INIT_STEPS.flatMap((step) => {
+          const state = readInit(storage, step);
+          return state ? [[step, state]] : [];
+        }),
+      ),
+    });
+  }
+  /**
+   * `POST /api/setup`: save or skip one step, or initialise. A manager or an administrator only,
+   * on a server that is not paused. Each is one mutation keyed by the request id, so delivering
+   * it twice answers the first result; saving a step again changes nothing.
+   */
+  async submitSetup(
+    actor: Actor,
+    guildId: string,
+    payload: Record<string, unknown>,
+    verified: readonly string[] = [],
+  ): Promise<
+    | { error: string; field?: string }
+    | { result: { saved: true; failed?: string[] } & { setup: SetupView } }
+  > {
+    try {
+      this.pauseRefusal();
+      this.setupAccess(actor);
+      if (
+        typeof payload.requestId !== "string" ||
+        !/^[a-f\d-]{36}$/i.test(payload.requestId)
+      )
+        return { error: "This request is out of date." };
+      let result: { saved: true; failed?: string[] };
+      if (payload.action === "setup-step")
+        result = await this.saveSetupStep(
+          actor,
+          guildId,
+          payload,
+          payload.requestId,
+          verified,
+        );
+      else if (payload.action === "setup-init")
+        result = await this.initialise(
+          actor,
+          guildId,
+          payload.panel === true,
+          payload.requestId,
+        );
+      else if (payload.action === "setup-finish")
+        result = this.finishSetupRun(actor, payload.requestId);
+      else return { error: "Unknown action." };
+      // The posts a save created are sent when they are due.
+      await this.schedule();
+      return { result: { ...result, setup: this.setupState() } };
+    } catch (error) {
+      if (error instanceof InputError)
+        return { error: error.message, field: error.field };
+      throw error;
+    }
+  }
+  /** One step: its values go through `validateSection` like a Settings save, or it is skipped. */
+  private async saveSetupStep(
+    actor: Actor,
+    guildId: string,
+    payload: Record<string, unknown>,
+    requestId: string,
+    verified: readonly string[],
+  ) {
+    const entry = stepOf(payload.module, payload.step);
+    if (!entry) throw new InputError(SETTINGS_UNKNOWN);
+    const result = runMutation(
+      this.ctx.storage,
+      "mutations",
+      `setup-step:${actor.id}:${requestId}`,
+      () => {
+        if (
+          isModuleId(entry.module) &&
+          !moduleOn(modulesOf(this.ctx.storage), entry.module)
+        )
+          throw new InputError(MODULE_OFF[entry.module]);
+        // A step setup no longer offers (a server set up before onboarding) is not reopened by a save.
+        if (
+          !this.offeredSteps().some(
+            (one) => one.module === entry.module && one.id === entry.id,
+          )
+        )
+          throw new InputError(SETTINGS_UNKNOWN);
+        recordVerified(this.ctx.storage, verified);
+        let switched = false;
+        if (payload.skip === true)
+          markStep(this.ctx.storage, entry, "skipped", Date.now());
+        else {
+          if (switchesModules(entry)) {
+            for (const [module, on] of moduleChoices(payload.values ?? {})) {
+              const before = moduleOn(modulesOf(this.ctx.storage), module);
+              this.submitModuleState(actor, this.settings(), { module, on });
+              switched ||= before !== on;
+            }
+          } else {
+            const entries = stepEntries(entry, payload.values ?? {});
+            // The values the page opened with, as a Settings save sends them: a change made
+            // elsewhere meanwhile is refused as stale.
+            const base =
+              payload.base &&
+              typeof payload.base === "object" &&
+              !Array.isArray(payload.base)
+                ? (payload.base as Record<string, unknown>)
+                : undefined;
+            if (entries.length)
+              this.saveSections(actor, guildId, entries, base);
+          }
+          markStep(this.ctx.storage, entry, "saved", Date.now());
+        }
+        return { saved: true as const, switched };
+      },
+    );
+    if (result.switched) await this.afterModuleSwitch(guildId);
+    return { saved: true as const };
+  }
+  /** The steps setup offers now. */
+  private offeredSteps() {
+    return this.setupState().steps;
+  }
+  /**
+   * The panel post of a channel: queued again unless it is active with a message, when it is
+   * refreshed and pinned. The panel action and initialise both ask here.
+   */
+  private queuePanel(channelId: string) {
+    const id = `panel:${channelId}`;
+    const existing = this.ctx.storage.sql
+      .exec<Post>("SELECT * FROM posts WHERE id = ?", id)
+      .toArray()[0];
+    if (existing?.message_id && existing.active)
+      this.ctx.storage.sql.exec(
+        "UPDATE posts SET revision = revision + 1, pin = 1 WHERE id = ?",
+        id,
+      );
+    else
+      this.addPost(
+        id,
+        "panel",
+        channelId,
+        Math.floor(Date.now() / 1000),
+        undefined,
+        true,
+      );
+  }
+  /**
+   * Initialise (settings design 6.3). The Discord reads come first, outside any transaction;
+   * then one transaction records each step in kv `init:<step>`. A step that is done is never
+   * run again, so a retry resumes at the one that failed. Finishing setup is its own action.
+   */
+  private async initialise(
+    actor: Actor,
+    guildId: string,
+    panel: boolean,
+    requestId: string,
+  ) {
+    const key = `setup-init:${actor.id}:${requestId}`;
+    const sql = this.ctx.storage.sql;
+    const replay =
+      sql.exec("SELECT 1 FROM mutations WHERE id = ?", key).toArray().length >
+      0;
+    if (!replay && !this.offeredSteps().length)
+      throw new InputError(SETTINGS_UNKNOWN);
+    const modules = modulesOf(this.ctx.storage);
+    const slotCore = this.slotCore();
+    const panelChannel = channelOf(
+      resolveChannel(slotCore, "sharpening.panel"),
+    );
+    const wantsPanel =
+      panel &&
+      moduleOn(modules, "sharpening") &&
+      isSnowflake(panelChannel) &&
+      readInit(this.ctx.storage, "panel")?.status !== "done";
+    let panelError: string | undefined;
+    const health: Record<string, string> = {};
+    if (!replay) {
+      if (wantsPanel)
+        await this.assertPanelPermissions(guildId, String(panelChannel)).catch(
+          (error) => {
+            if (!(error instanceof InputError)) throw error;
+            panelError = error.message;
+          },
+        );
+      const reads = healthReads();
+      for (const slot of CHANNEL_SLOTS) {
+        if (
+          slot.scope !== "server" ||
+          (slot.module !== "core" && !moduleOn(modules, slot.module))
+        )
+          continue;
+        // A slot nothing resolves is missing; a set one is as healthy as Discord says.
+        health[slot.id] = channelOf(resolveChannel(slotCore, slot.id))
+          ? await slotHealth(slotCore, slot.id, undefined, reads)
+          : "missing";
+      }
+      for (const slot of ROLE_SLOTS) {
+        if (
+          slot.scope !== "server" ||
+          (slot.module !== "core" && !moduleOn(modules, slot.module))
+        )
+          continue;
+        health[slot.id] = resolveRole(slotCore, slot.id).length
+          ? "ok"
+          : "missing";
+      }
+    }
+    return runMutation(this.ctx.storage, "mutations", key, () => {
+      const { kv } = this.ctx.storage;
+      const now = Date.now();
+      const seconds = Math.floor(now / 1000);
+      const failed: InitStep[] = [];
+      const members = readInit(this.ctx.storage, "members");
+      const job = kv.get<{
+        after: string;
+        count: number;
+        next: number;
+        completedAt: number | null;
+        error: string | null;
+      }>("member-sync") ?? {
+        after: "0",
+        count: 0,
+        next: now,
+        completedAt: null,
+        error: null,
+      };
+      if (members?.status !== "done") {
+        if (job.completedAt)
+          writeInit(this.ctx.storage, "members", { status: "done", at: now });
+        else {
+          // A queued job runs as it is; a failed one starts again at once.
+          if (members?.status !== "queued" || job.error)
+            kv.put("member-sync", { ...job, next: now, error: null });
+          writeInit(this.ctx.storage, "members", {
+            status: "queued",
+            at: members?.status === "queued" ? members.at : now,
+          });
+        }
+      }
+      const settings = this.settings();
+      if (
+        moduleOn(modulesOf(this.ctx.storage), "team") &&
+        !teamBroken({ storage: this.ctx.storage }) &&
+        settings.team.fetchScope !== "off" &&
+        readInit(this.ctx.storage, "league")?.status !== "done"
+      ) {
+        requestReplan(this.leagueCore(), seconds);
+        writeInit(this.ctx.storage, "league", { status: "done", at: now });
+      }
+      if (wantsPanel) {
+        // The channel was checked before the transaction; one chosen meanwhile is not posted to.
+        const current = channelOf(
+          resolveChannel(this.slotCore(), "sharpening.panel"),
+        );
+        const error =
+          panelError ??
+          (current === panelChannel ? undefined : SETUP_PANEL_CHANGED);
+        if (error) {
+          writeInit(this.ctx.storage, "panel", {
+            status: "failed",
+            at: now,
+            error,
+          });
+          failed.push("panel");
+        } else {
+          this.queuePanel(String(panelChannel));
+          writeInit(this.ctx.storage, "panel", { status: "done", at: now });
+        }
+      }
+      writeInit(this.ctx.storage, "check", {
+        status: "done",
+        at: now,
+        slots: health,
+      });
+      return { saved: true as const, failed };
+    });
+  }
+  /**
+   * Finish setup: allowed once no initialise step is waiting or failed and every step offered
+   * is done or skipped. It ends the offer for the server and for each module that is on.
+   */
+  private finishSetupRun(actor: Actor, requestId: string) {
+    return runMutation(
+      this.ctx.storage,
+      "mutations",
+      `setup-finish:${actor.id}:${requestId}`,
+      () => {
+        const steps = this.offeredSteps();
+        if (!steps.length) throw new InputError(SETTINGS_UNKNOWN);
+        if (steps.some((one) => one.status === "todo"))
+          throw new InputError(SETUP_STEPS_OPEN);
+        if (
+          INIT_STEPS.some((step) => {
+            const status = readInit(this.ctx.storage, step)?.status;
+            return status === "queued" || status === "failed";
+          })
+        )
+          throw new InputError(SETUP_RUNNING);
+        const modules = modulesOf(this.ctx.storage);
+        finishSetup(
+          this.ctx.storage,
+          ["core", ...MODULE_IDS.filter((id) => moduleOn(modules, id))],
+          Date.now(),
+        );
+        return { saved: true as const };
+      },
+    );
+  }
   /**
    * Section saves (settings design 4.3) in the current transaction, from the web or a Discord
    * modal: each through `validateSection`, then the settings, the message defaults and what a
@@ -6894,24 +7309,7 @@ export class Workshop extends DurableObject<Env> {
       );
       if (!isSnowflake(channelId))
         throw new InputError("Choose a Discord channel.");
-      const id = `panel:${channelId}`;
-      const existing = this.ctx.storage.sql
-        .exec<Post>("SELECT * FROM posts WHERE id = ?", id)
-        .toArray()[0];
-      if (existing?.message_id && existing.active)
-        this.ctx.storage.sql.exec(
-          "UPDATE posts SET revision = revision + 1, pin = 1 WHERE id = ?",
-          id,
-        );
-      else
-        this.addPost(
-          id,
-          "panel",
-          channelId,
-          Math.floor(Date.now() / 1000),
-          undefined,
-          true,
-        );
+      this.queuePanel(channelId);
     } else if (payload.action === "request-resolve") {
       const outcome =
         payload.outcome === "dismissed" ? "dismissed" : "resolved";
@@ -7381,6 +7779,13 @@ export class Workshop extends DurableObject<Env> {
     if (module === "sharpening" && !on && this.sessionInProgress(now))
       throw new InputError(SESSION_IN_PROGRESS);
     setModule(this.ctx.storage, module, on, actor.id, now);
+    if (on)
+      markTurnedOn(
+        this.ctx.storage,
+        module,
+        this.ctx.storage.kv.get("settings") !== undefined,
+        now,
+      );
     // The audit table comes with the team module's migrations; a module that could not migrate has none, and may still be turned off.
     if (
       this.ctx.storage.sql
@@ -7813,6 +8218,7 @@ export class Workshop extends DurableObject<Env> {
           post.id,
           post.channel_id,
         ).rowsWritten;
+        if (wrote) this.touchGameOfPost(post);
         if (!wrote) {
           // The post moved to another channel while this message was on its way: the message
           // does not belong to it. Record it in this same step; the alarm takes it down, and
@@ -7874,14 +8280,15 @@ export class Workshop extends DurableObject<Env> {
           !(error instanceof DiscordError) || !permanent
             ? POST_FAILED
             : error.status === 403
-              ? "Discord denied access to the channel."
+              ? POST_DENIED
               : error.status === 404
                 ? post.message_id
                   ? POST_DELETED
-                  : "Discord channel not found."
-                : "Discord rejected the post.",
+                  : POST_NO_CHANNEL
+                : POST_REJECTED,
           post.id,
         );
+        this.touchGameOfPost(post);
         console.error(
           JSON.stringify({
             event: "post_unavailable",
@@ -7929,6 +8336,17 @@ export class Workshop extends DurableObject<Env> {
         );
       }
     }
+  }
+  /** A game's post stopped or was sent: the game's Game Day revision moves with it, in the same step as the post's own write. */
+  private touchGameOfPost(post: Pick<Post, "module" | "id">) {
+    if (post.module !== "team" || !post.id.startsWith("game:")) return;
+    const game = this.ctx.storage.sql
+      .exec<{ subject: string | null }>(
+        "SELECT subject FROM posts WHERE id = ?",
+        post.id,
+      )
+      .toArray()[0]?.subject;
+    if (game) touchGame(this.ctx.storage.sql, game);
   }
   private discordHold(): number {
     return this.ctx.storage.kv.get<number>("discord-hold") ?? 0;

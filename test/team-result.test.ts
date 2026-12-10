@@ -223,13 +223,22 @@ describe("result post", () => {
   });
 
   it("keeps to six components and the finished row", async () => {
+    // Game stats is offered once the season's sheet lines are in; without them the button is left off.
+    const bare = await inServer((core) => resultMessage(core, "g1"));
+    expect(text(bare?.message)).not.toContain("game-stats");
+    await inServer((_, sql) => {
+      sql.exec("UPDATE games SET season_ref = 's'");
+      sql.exec(
+        "INSERT INTO league_seasons (provider, league_ref, season_ref, discovered_at, started_at) VALUES ('p', 'l', 's', 0, 1)",
+      );
+    });
     const built = await inServer((core) => resultMessage(core, "g1"));
     const top = ((built?.message ?? {}) as Node).components ?? [];
     expect(components(built?.message).length).toBeLessThanOrEqual(6);
     expect(top.length).toBe(1);
     expect(text(built?.message)).toContain("tm:me:-:my-games");
     expect(finishedRow()).toHaveLength(1);
-    expect(text(built?.message)).not.toContain("Game stats");
+    expect(text(built?.message)).toContain("tm:game:g1:game-stats");
   });
 
   it("the finished card shows the team's penalty minutes and the MVP without a mention", async () => {
