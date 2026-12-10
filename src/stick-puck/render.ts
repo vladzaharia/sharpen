@@ -1,10 +1,12 @@
 import {
   ARENA_SITE,
   CONTINUED,
+  FULL,
   GOING,
   IM_GOING,
   noStickAndPuck,
   SCHEDULE_NOT_AVAILABLE,
+  spotsLeft,
 } from "../copy";
 import { escapeMarkdown, linkedMessage } from "../discord-layout";
 import { textEmoji } from "../emojis";
@@ -23,6 +25,7 @@ export type ArenaWeek = {
   rink: Rink;
   monday: string;
   today: string;
+  now: number; // epoch ms; a session that has started shows no spots
   sessions: Session[];
   status: RinkStatus;
   going: Map<string, string[]>; // sessionKey → user ids in joined order
@@ -73,6 +76,14 @@ export function dayLabel(date: string): string {
 export const goingButtonId = (monday: string, rinkId: string) =>
   `sp:going:${monday}:${rinkId}`;
 
+/** "17 spots left", "1 spot left" or "Full"; null without spots. The one place these words are built. */
+export const spotsLabel = (session: Pick<Session, "spots">): string | null =>
+  session.spots
+    ? session.spots.left === 0
+      ? FULL
+      : spotsLeft(session.spots.left)
+    : null;
+
 /** Whether the arena's rink loaded and is current. */
 export const loaded = (week: ArenaWeek) =>
   week.status.fetchedAt !== null && !week.status.stale;
@@ -111,8 +122,12 @@ export function dayBlocks(week: ArenaWeek): { date: string; text: string }[] {
         surfaces.size > 1 && session.surface
           ? ` · ${escapeMarkdown(session.surface)}`
           : "";
+      const spots =
+        session.startsAt * 1000 <= week.now ? null : spotsLabel(session);
+      const tail =
+        spots === FULL ? ` · **${FULL}**` : spots ? ` · ${spots}` : "";
       lines.push(
-        `<t:${session.startsAt}:t> to <t:${session.endsAt}:t>${surface}`,
+        `<t:${session.startsAt}:t> to <t:${session.endsAt}:t>${surface}${tail}`,
       );
       const users = week.going.get(sessionKey(session)) ?? [];
       if (users.length) lines.push(goingLine(users));

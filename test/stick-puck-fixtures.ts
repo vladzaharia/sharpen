@@ -90,6 +90,7 @@ export function arenaWeek(
     rink,
     monday: WEEK_MONDAY,
     today,
+    now: (zonedEpoch(today, "00:00:00", SEATTLE.timeZone) ?? 0) * 1000,
     sessions,
     status: { id: rinkId, fetchedAt: 1796000000000, stale: false },
     going,
