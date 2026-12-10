@@ -644,7 +644,7 @@
     }
   ],
   "ringHistory": [],
-  "enabledModules": ["team", "sharpening"],
+  "enabledModules": ["team", "sharpening", "stick-puck"],
   "teamModule": {
     "broken": false,
     "teams": 0,

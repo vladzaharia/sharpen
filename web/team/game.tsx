@@ -166,6 +166,9 @@ function GameView({ data }: { data: Game }) {
             <dd className={cancelled ? "struck" : undefined}>
               {dayLabel(data.starts_at, data.timeZone)},{" "}
               {clock(data.starts_at, data.timeZone)}
+              {gameNote.length > 0 && (
+                <span className="muted"> · {gameNote.join(" · ")}</span>
+              )}
               {data.previous_starts_at !== null && !cancelled && (
                 <span className="muted moved">
                   Moved from {stamp(data.previous_starts_at, data.timeZone)}
@@ -176,12 +179,6 @@ function GameView({ data }: { data: Game }) {
               <>
                 <dt>Rink</dt>
                 <dd>{data.rink}</dd>
-              </>
-            )}
-            {gameNote.length > 0 && (
-              <>
-                <dt>Game</dt>
-                <dd>{gameNote.join(" · ")}</dd>
               </>
             )}
             {data.goals_for !== null && data.goals_against !== null && (

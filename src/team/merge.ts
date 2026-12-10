@@ -1,6 +1,7 @@
 import { counted } from "../copy";
 import { InputError } from "../errors";
 import { repointProfile } from "../profiles";
+import { recountPerson } from "./discipline";
 import { moveGamedayPerson } from "./gameday";
 import type { Who } from "./games";
 import { sourcePrecedence } from "./positions";
@@ -513,6 +514,13 @@ const audit = (
     Date.now(),
   );
 
+/** Served games follow the attendance and suspension rows a merge moved: both people are counted again. */
+function recountMoved(sql: Sql, from: string, to: string, now: number) {
+  if (!exists(sql, "suspensions") || !exists(sql, "suspension_games")) return;
+  recountPerson(sql, to, now);
+  recountPerson(sql, from, now);
+}
+
 /**
  * Links an account to a player who is another person (design 6.5): the account's person is merged into
  * `personId` and kept as a tombstone, and the account is repointed, in the caller's transaction.
@@ -576,6 +584,7 @@ export function linkAccount(
     from,
   );
   repointProfile(sql, discordId, personId);
+  recountMoved(sql, from, personId, now);
   const id = crypto.randomUUID();
   const prior: Fields = {
     name: player.name,
@@ -707,6 +716,7 @@ export function unlinkAccount(
     to,
   );
   repointProfile(sql, discordId, from);
+  recountMoved(sql, from, to, now);
   sql.exec(
     "UPDATE player_merges SET undone_at = ? WHERE id = ?",
     now,

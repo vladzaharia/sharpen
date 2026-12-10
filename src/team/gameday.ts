@@ -1,6 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { CA_ONLY } from "../copy";
 import { InputError } from "../errors";
+import { recountGame } from "./discipline";
 import { teamMembership } from "./league/matching";
 import type { Rank } from "./ranks";
 import { readRoster, slotKind } from "./roster";
@@ -529,6 +530,21 @@ export function gamedayOpKey(
  * value is already stored succeeds as a no-op.
  */
 export function applyGamedayOp(
+  sql: Sql,
+  caller: GamedayCaller,
+  now: number,
+  payload: Record<string, unknown>,
+): OpResult {
+  const result = applyOp(sql, caller, now, payload);
+  // A mark or a confirmation can change what a suspended player has served (design 18.6).
+  if ("changed" in result && result.changed && payload.action !== "mvp-set") {
+    const game = resolveGame(sql, payload.gameId);
+    if (game) recountGame(sql, game.id, now);
+  }
+  return result;
+}
+
+function applyOp(
   sql: Sql,
   caller: GamedayCaller,
   now: number,

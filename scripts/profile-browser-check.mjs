@@ -1302,6 +1302,24 @@ try {
         true,
         `${device}: ${name} overflow`,
       );
+      if (name.startsWith("league"))
+        assert.deepEqual(
+          await page.evaluate(() =>
+            [...document.querySelectorAll("main *")]
+              .filter((element) => {
+                const box = element.getBoundingClientRect();
+                return (
+                  (box.width > 0 && box.right > innerWidth + 0.5) ||
+                  box.left < -0.5 ||
+                  (element.classList.contains("table-scroll") &&
+                    element.scrollWidth > element.clientWidth + 1)
+                );
+              })
+              .map((element) => `${element.tagName}.${element.className}`),
+          ),
+          [],
+          `${device}: ${name} has elements wider than the viewport`,
+        );
       await page.screenshot({
         path: `${output}/${device}-${name}.png`,
         fullPage: false,

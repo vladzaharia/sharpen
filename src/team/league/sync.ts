@@ -1,6 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import type { Core } from "../../core/module";
 import { InputError } from "../../errors";
+import { recountGame, recountOnce } from "../discipline";
 import { type GameRow, onChanged, type Who } from "../games";
 import { withdrawGameOffers } from "../offer-store";
 import { moveRoster } from "../roster";
@@ -961,6 +962,8 @@ function addLeagueGame(
     ...keys.map((key) => row[key] ?? null),
   );
   run.result.inserted.push(id);
+  // A game that arrives already played counts for a suspension (18.6).
+  if (league.status !== "scheduled") recountGame(run.sql, id, run.now);
   if (candidates.length)
     review(
       run,
@@ -1235,53 +1238,55 @@ export function applyBatch(
   batch: SyncBatch,
   now: number,
 ): ApplyResult {
-  return core.storage.transactionSync(() => {
-    const result: ApplyResult = {
-      applied: true,
-      inserted: [],
-      changed: [],
-      adopted: [],
-      held: [],
-      warnings: [],
-    };
-    const sql = core.storage.sql;
-    if (job.id) {
-      const state = sql
-        .exec<{ state: string }>(
-          "SELECT state FROM league_jobs WHERE id = ?",
-          job.id,
-        )
-        .toArray()[0]?.state;
-      if (state === "done") return { ...result, applied: false };
-    }
-    const run: Run = {
-      sql,
-      provider: job.provider,
-      league: job.leagueRef,
-      now,
-      result,
-      upload: job.kind === "upload",
-    };
-    // A probe asks for later seasons: it never counts misses for, or widens, the season it was planned from.
-    const season =
-      job.kind === "season-probe"
-        ? ""
-        : batch.coverage.season || job.seasonRef || "";
-    if (batch.logo && "hash" in batch.logo)
-      core.storage.kv.put(
-        `league-logo-mime:${batch.logo.hash}`,
-        batch.logo.mime,
-      );
-    applySeasons(run, batch, season);
-    applyPreview(run, batch, job, season);
-    applyRoster(run, batch, season);
-    applyGames(run, batch, season);
-    countMisses(run, batch, season);
-    if (season) seasonSpan(run, season);
-    if (job.kind === "season-probe") probeSpan(run, batch);
-    finish(run, job, batch, season);
-    return result;
-  });
+  return core.storage.transactionSync(() =>
+    recountOnce(core.storage.sql, now, () => {
+      const result: ApplyResult = {
+        applied: true,
+        inserted: [],
+        changed: [],
+        adopted: [],
+        held: [],
+        warnings: [],
+      };
+      const sql = core.storage.sql;
+      if (job.id) {
+        const state = sql
+          .exec<{ state: string }>(
+            "SELECT state FROM league_jobs WHERE id = ?",
+            job.id,
+          )
+          .toArray()[0]?.state;
+        if (state === "done") return { ...result, applied: false };
+      }
+      const run: Run = {
+        sql,
+        provider: job.provider,
+        league: job.leagueRef,
+        now,
+        result,
+        upload: job.kind === "upload",
+      };
+      // A probe asks for later seasons: it never counts misses for, or widens, the season it was planned from.
+      const season =
+        job.kind === "season-probe"
+          ? ""
+          : batch.coverage.season || job.seasonRef || "";
+      if (batch.logo && "hash" in batch.logo)
+        core.storage.kv.put(
+          `league-logo-mime:${batch.logo.hash}`,
+          batch.logo.mime,
+        );
+      applySeasons(run, batch, season);
+      applyPreview(run, batch, job, season);
+      applyRoster(run, batch, season);
+      applyGames(run, batch, season);
+      countMisses(run, batch, season);
+      if (season) seasonSpan(run, season);
+      if (job.kind === "season-probe") probeSpan(run, batch);
+      finish(run, job, batch, season);
+      return result;
+    }),
+  );
 }
 
 // Decisions (Use league, Keep mine and their per-kind names).
@@ -1413,6 +1418,22 @@ export function moveDependents(sql: Sql, from: string, to: string) {
     );
     sql.exec(`DELETE FROM ${table} WHERE game_id = ?`, from);
   }
+  // Served rows: a C/A mark follows the surviving game unless it has one; the recount in onChanged rebuilds the rest.
+  sql.exec(
+    "DELETE FROM suspension_games WHERE game_id = ? AND source = 'system'",
+    from,
+  );
+  sql.exec(
+    "DELETE FROM suspension_games WHERE game_id = ? AND source = 'system' AND person_id IN (SELECT person_id FROM suspension_games WHERE game_id = ?)",
+    to,
+    from,
+  );
+  sql.exec(
+    "UPDATE OR IGNORE suspension_games SET game_id = ? WHERE game_id = ?",
+    to,
+    from,
+  );
+  sql.exec("DELETE FROM suspension_games WHERE game_id = ?", from);
   // Ops a device still has queued for the absorbed id follow the game that survives, for as long as the ledger keeps rows (7 days).
   sql.exec(
     "UPDATE gameday_ops SET result = ? WHERE id LIKE 'redirect:%' AND result = ?",
@@ -1655,6 +1676,9 @@ export type JobPayload = {
   /** game-sheet and sheet-backfill: the page this job reads, and which check it is (final, r12, r48, late-<date>, backfill). */
   page?: "summary" | "scoresheet" | "team-stats";
   round?: string;
+  /** suspensions: the page of the list, from 1, and the newest Date stored when the run began. */
+  pageNumber?: number;
+  newest?: string;
 };
 type LinkRow = {
   team_id: string;
@@ -1680,6 +1704,7 @@ export function jobPage(kind: string, payload: JobPayload): PageKind {
   if (kind === "results" && payload.step === "ticker") return "ticker";
   if ((kind === "game-sheet" || kind === "sheet-backfill") && payload.page)
     return payload.page;
+  if (kind === "suspensions") return "suspensions";
   return "schedule";
 }
 
@@ -1758,7 +1783,14 @@ export function planJobs(
   if (gate.scope === "off") return;
   const sql = core.storage.sql;
   const may = (page: PageKind) =>
-    (["roster", "preview", "summary", "scoresheet", "team-stats"].includes(page)
+    ([
+      "roster",
+      "preview",
+      "summary",
+      "scoresheet",
+      "team-stats",
+      "suspensions",
+    ].includes(page)
       ? gate.scope === "full"
       : true) && !gate.disallowed.includes(page);
   const links = sql
@@ -2164,6 +2196,109 @@ export function planJobs(
       }
     }
   }
+  // The league's suspensions list (5.5), league-wide: daily at 06:00 while a linked season has games; the first run reads further back at class 0.
+  if (may("suspensions"))
+    for (const league of sql
+      .exec<{
+        provider: string;
+        league_ref: string;
+        team_id: string;
+        season_ref: string;
+      }>(
+        `SELECT provider, league_ref, MIN(team_id) AS team_id, MAX(season_ref) AS season_ref FROM team_league_links
+          WHERE conflict IS NULL AND sync = 'auto' GROUP BY provider, league_ref`,
+      )
+      .toArray()) {
+      const active = sql
+        .exec(
+          `SELECT 1 FROM games g WHERE g.provider = ? AND g.league_ref = ? AND g.archived_at IS NULL
+             AND EXISTS (SELECT 1 FROM team_league_links l WHERE l.team_id = g.team_id AND l.provider = g.provider AND l.league_ref = g.league_ref AND l.season_ref = g.season_ref AND l.conflict IS NULL)
+           LIMIT 1`,
+          league.provider,
+          league.league_ref,
+        )
+        .toArray().length;
+      if (!active) continue;
+      const base = `suspensions:${league.provider}:${league.league_ref}`;
+      const plan = (
+        id: string,
+        due: number,
+        cls: number,
+        round: string,
+        pageNumber = 1,
+      ) => {
+        wanted.add(id);
+        sql.exec(
+          "INSERT OR IGNORE INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, updated_at) VALUES (?, ?, 'suspensions', ?, ?, ?, 'due', ?)",
+          id,
+          league.team_id,
+          JSON.stringify({
+            provider: league.provider,
+            leagueRef: league.league_ref,
+            seasonRef: league.season_ref,
+            leagueTeamRef: "",
+            pageNumber,
+            round,
+          } satisfies JobPayload),
+          due,
+          cls,
+          now,
+        );
+      };
+      const stored = sql
+        .exec(
+          "SELECT 1 FROM league_suspension_rows WHERE provider = ? AND league_ref = ? LIMIT 1",
+          league.provider,
+          league.league_ref,
+        )
+        .toArray().length;
+      const at = nextLeagueTime(now, CHECK_HOUR);
+      // The first run is its jobs: a page that was refused or failed is read again where it stopped, never from page 1.
+      const first = sql
+        .exec<{ id: string; state: string; updated_at: number; page: number }>(
+          "SELECT id, state, updated_at, COALESCE(json_extract(payload, '$.pageNumber'), 1) AS page FROM league_jobs WHERE id GLOB ?",
+          `${base}:first:*`,
+        )
+        .toArray();
+      const running = first.filter((job) =>
+        ["due", "waiting"].includes(job.state),
+      );
+      for (const job of running) wanted.add(job.id);
+      const stopped = first.filter((job) =>
+        ["skipped", "failed"].includes(job.state),
+      );
+      if (!first.length && !stored) plan(`${base}:first:p1`, now, 0, "first");
+      else if (!running.length && stopped.length) {
+        const next =
+          Math.max(
+            0,
+            ...first
+              .filter((job) => job.state === "done")
+              .map((job) => job.page),
+          ) + 1;
+        const failed = stopped.some((job) => job.state === "failed");
+        // Refused by the budget: asked again in an hour. Failed five times: once more at the next daily time, with a fresh count.
+        const due = failed
+          ? at
+          : Math.max(
+              now,
+              Math.max(...stopped.map((job) => job.updated_at)) + HOUR_S,
+            );
+        sql.exec(
+          "DELETE FROM league_jobs WHERE id GLOB ? AND state IN ('skipped','failed')",
+          `${base}:first:*`,
+        );
+        if (failed)
+          core.storage.kv.delete(
+            `league-fail:${league.team_id}:${league.season_ref}:suspensions`,
+          );
+        plan(`${base}:first:p${next}`, due, 0, "first", next);
+      }
+      // The daily run waits for the first page of the first run.
+      const read = first.some((job) => job.state === "done");
+      if (read || stored)
+        plan(`${base}:d${leagueDate(at)}:p1`, at, 5, `d${leagueDate(at)}`);
+    }
   // A planned job no longer wanted (a moved game, a lower scope, a disallowed page) goes before it is due; retries and Sync Now stay.
   const teams = new Set(links.map((link) => link.team_id));
   for (const row of sql

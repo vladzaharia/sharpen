@@ -2,12 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { CYCLES, cyclesLeft, OFFER_SETTING_LABELS } from "../src/copy";
-import { offersEnabled } from "../src/core/module-registry";
+import { moduleOn, offersEnabled } from "../src/core/module-registry";
 import { OFFERS_LIVE } from "../src/core/offers";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { type Dashboard, serversQuery } from "./client";
 import { DashboardContent } from "./dashboard";
-import { AccessPanel, TeamsModule } from "./settings";
+import { AccessPanel, ModuleSwitches } from "./settings";
 import { LeagueConnectionPanel } from "./team/league";
 import { MessageDefaultsPanel, QuietHoursPanel } from "./team/messages";
 import {
@@ -631,6 +631,8 @@ function SettingsContent({ data }: { data: Dashboard }) {
     ));
   const admin = data.actor.admin;
   const locked = !admin || save.isPending;
+  // Sharpening's sections leave with the module, as on Discord; their stored values stay.
+  const sharpening = moduleOn(data, "sharpening");
   return (
     <>
       <PageHeading title="Settings">
@@ -645,7 +647,7 @@ function SettingsContent({ data }: { data: Dashboard }) {
       </PageHeading>
       {!admin && <Notice>Server managers can change settings.</Notice>}
       <div className="panel-grid">
-        <TeamsModule data={data} />
+        <ModuleSwitches data={data} />
         {data.messageDefaults && (
           <>
             <QuietHoursPanel
@@ -675,7 +677,9 @@ function SettingsContent({ data }: { data: Dashboard }) {
             const form = formData(e);
             const values = Object.fromEntries(form);
             const integers = Object.fromEntries(
-              numbers.map(([name]) => [name, Number(form.get(name))]),
+              numbers
+                .filter(([name]) => form.has(name))
+                .map(([name]) => [name, Number(form.get(name))]),
             );
             const offers = offerNumbers.filter(([name]) => form.has(name));
             for (const [name] of offerNumbers) delete values[name];
@@ -715,6 +719,7 @@ function SettingsContent({ data }: { data: Dashboard }) {
         >
           <AccessPanel
             data={data}
+            sharpening={sharpening}
             locked={locked}
             error={
               save.error
@@ -725,101 +730,107 @@ function SettingsContent({ data }: { data: Dashboard }) {
                 : undefined
             }
           />
-          <Panel title="Bookings">
-            <fieldset disabled={locked} className="form-grid">
-              {[
-                ["priorityRoleId", "Priority", "None"],
-                ["bookingRoleId", "Reserve", "Every member"],
-              ].map(([name, label, empty]) => (
-                <Field key={name} label={label ?? ""}>
-                  <Options
-                    options={data.roles}
-                    name={name}
-                    empty={empty}
-                    defaultValue={
-                      data.settings[name as "priorityRoleId" | "bookingRoleId"]
-                    }
+          {sharpening && (
+            <>
+              <Panel title="Bookings">
+                <fieldset disabled={locked} className="form-grid">
+                  {[
+                    ["priorityRoleId", "Priority", "None"],
+                    ["bookingRoleId", "Reserve", "Every member"],
+                  ].map(([name, label, empty]) => (
+                    <Field key={name} label={label ?? ""}>
+                      <Options
+                        options={data.roles}
+                        name={name}
+                        empty={empty}
+                        defaultValue={
+                          data.settings[
+                            name as "priorityRoleId" | "bookingRoleId"
+                          ]
+                        }
+                      />
+                    </Field>
+                  ))}
+                  {numeric(numbers.slice(0, 4))}
+                  {data.equipment && !data.equipment.exclusive && (
+                    <Field label="Equipment">
+                      <Options
+                        disabled={!admin}
+                        options={[
+                          { id: "own", name: "Own equipment" },
+                          ...sources.map((server) => ({
+                            id: server.id,
+                            name: server.name,
+                          })),
+                        ]}
+                        name="sourceGuildId"
+                        empty="Choose equipment"
+                        key={data.equipment.epoch}
+                        defaultValue={poolValue}
+                        required
+                      />
+                    </Field>
+                  )}
+                  <ZoneField
+                    defaultValue={data.settings.timeZone ?? DEFAULT_TIMEZONE}
                   />
-                </Field>
-              ))}
-              {numeric(numbers.slice(0, 4))}
-              {data.equipment && !data.equipment.exclusive && (
-                <Field label="Equipment">
-                  <Options
-                    disabled={!admin}
-                    options={[
-                      { id: "own", name: "Own equipment" },
-                      ...sources.map((server) => ({
-                        id: server.id,
-                        name: server.name,
-                      })),
-                    ]}
-                    name="sourceGuildId"
-                    empty="Choose equipment"
-                    key={data.equipment.epoch}
-                    defaultValue={poolValue}
-                    required
-                  />
-                </Field>
-              )}
-              <ZoneField
-                defaultValue={data.settings.timeZone ?? DEFAULT_TIMEZONE}
-              />
-            </fieldset>
-          </Panel>
-          <Panel
-            title="Announcements"
-            actions={
-              <Button
-                onClick={() => {
-                  panel.reset();
-                  setPosting(true);
-                }}
+                </fieldset>
+              </Panel>
+              <Panel
+                title="Announcements"
+                actions={
+                  <Button
+                    onClick={() => {
+                      panel.reset();
+                      setPosting(true);
+                    }}
+                  >
+                    Post service panel
+                  </Button>
+                }
               >
-                Post service panel
-              </Button>
-            }
-          >
-            <fieldset disabled={locked} className="form-grid">
-              <Field label="Channel">
-                <Options
-                  options={data.channels}
-                  name="announcementChannelId"
-                  empty="None"
-                  defaultValue={data.settings.announcementChannelId}
-                />
-              </Field>
-              {numeric(numbers.slice(4, 5))}
-            </fieldset>
-            {data.panels.length > 0 && (
-              <div className="record-list">
-                {data.panels.map((post) => (
-                  <div className="record" key={post.id}>
-                    <span className="record-label">
-                      <strong>
-                        Service panel · #
-                        {data.channels.find((c) => c.id === post.channel_id)
-                          ?.name ?? post.channel_id}
-                      </strong>
-                      {post.last_error && <span>{post.last_error}</span>}
-                    </span>
-                    {post.last_error ? (
-                      <StatusBadge status="post-failed" />
-                    ) : !post.message_id ? (
-                      <Badge>Posting</Badge>
-                    ) : post.pin === -1 ? (
-                      <Badge tone="warning">Pin failed</Badge>
-                    ) : null}
+                <fieldset disabled={locked} className="form-grid">
+                  <Field label="Channel">
+                    <Options
+                      options={data.channels}
+                      name="announcementChannelId"
+                      empty="None"
+                      defaultValue={data.settings.announcementChannelId}
+                    />
+                  </Field>
+                  {numeric(numbers.slice(4, 5))}
+                </fieldset>
+                {data.panels.length > 0 && (
+                  <div className="record-list">
+                    {data.panels.map((post) => (
+                      <div className="record" key={post.id}>
+                        <span className="record-label">
+                          <strong>
+                            Service panel · #
+                            {data.channels.find((c) => c.id === post.channel_id)
+                              ?.name ?? post.channel_id}
+                          </strong>
+                          {post.last_error && <span>{post.last_error}</span>}
+                        </span>
+                        {post.last_error ? (
+                          <StatusBadge status="post-failed" />
+                        ) : !post.message_id ? (
+                          <Badge>Posting</Badge>
+                        ) : post.pin === -1 ? (
+                          <Badge tone="warning">Pin failed</Badge>
+                        ) : null}
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
-            )}
-          </Panel>
-          <Panel title="Ring defaults">
-            <fieldset disabled={locked} className="form-grid">
-              {numeric(numbers.slice(5))}
-            </fieldset>
-          </Panel>
+                )}
+              </Panel>
+              <Panel title="Ring defaults">
+                <fieldset disabled={locked} className="form-grid">
+                  {numeric(numbers.slice(5))}
+                </fieldset>
+              </Panel>
+            </>
+          )}
           {OFFERS_LIVE && offersEnabled(data) && (
             <Panel title="Offers">
               <fieldset disabled={locked} className="form-grid form-grid--one">

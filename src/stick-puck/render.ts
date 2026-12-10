@@ -73,7 +73,8 @@ export function dayLabel(date: string): string {
 export const goingButtonId = (monday: string, rinkId: string) =>
   `sp:going:${monday}:${rinkId}`;
 
-const loaded = (week: ArenaWeek) =>
+/** Whether the arena's rink loaded and is current. */
+export const loaded = (week: ArenaWeek) =>
   week.status.fetchedAt !== null && !week.status.stale;
 
 function goingLine(users: string[]): string {

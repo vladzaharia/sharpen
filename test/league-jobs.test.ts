@@ -30,6 +30,7 @@ import {
   syncNow,
   uploadFile,
 } from "../src/team/league/jobs";
+import { leagueView } from "../src/team/league/page";
 import type { FeedResponse, Scope } from "../src/team/league/provider";
 import { teamModule } from "../src/team/module";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
@@ -141,8 +142,8 @@ function fake(fetch = "full"): Fake {
   };
   const feed = {
     request: async (_guild: string, jobId: string, request: Sent) => {
-      // Logos and previews are covered in league-logos.test.ts; here they are not counted.
-      if (request.page === "preview" || request.page === "logo") return;
+      // Logos and previews are covered in league-logos.test.ts, the suspensions list in team-served.test.ts; here they are not counted.
+      if (["preview", "logo", "suspensions"].includes(request.page)) return;
       sent.push({
         jobId,
         key: request.key,
@@ -208,7 +209,7 @@ async function inServer<T>(
     const jobs = () =>
       sql
         .exec<Job>(
-          "SELECT * FROM league_jobs WHERE kind NOT IN ('logo', 'preview') ORDER BY due_at, id",
+          "SELECT * FROM league_jobs WHERE kind NOT IN ('logo', 'preview', 'suspensions') ORDER BY due_at, id",
         )
         .toArray();
     return run({
@@ -924,7 +925,12 @@ describe("through the Workshop and the league feed", () => {
       { kind: "roster", state: "done" },
       { kind: "season-import", state: "done" },
     ]);
-    expect(calls.filter((url) => !url.endsWith("/robots.txt"))).toHaveLength(2);
+    // The first read of the suspensions list goes out too (team-served.test.ts).
+    expect(
+      calls.filter(
+        (url) => !url.endsWith("/robots.txt") && !url.includes("/suspensions/"),
+      ),
+    ).toHaveLength(2);
     expect(
       await runInDurableObject(
         workshop(),
@@ -1374,11 +1380,54 @@ describe("league alerts", () => {
       expect(text).toContain("Stopped <t:");
       expect(text).toContain("Open League");
       expect(text).not.toContain("Open Dashboard");
+      const copy = (reason: string) =>
+        JSON.stringify(
+          leagueAlert.render(
+            ctx.core,
+            ctx.sql
+              .exec<Post>(
+                "SELECT * FROM posts WHERE subject = ?",
+                `stopped:khl:${reason}`,
+              )
+              .one(),
+          ),
+        );
+      expect(copy("budget")).toContain(
+        "League updates are paused until tomorrow",
+      );
+      expect(copy("pages")).toContain(
+        "The league site doesn’t allow reading game pages. Upload the schedule instead.",
+      );
       ctx.feed.status.hold = null;
       await ctx.run(NOW + 2 * MINUTE);
       ctx.feed.status.hold = { until: s(NOW) * 1000 + DAY, reason: "refused" };
       await ctx.run(NOW + 3 * MINUTE);
       expect(alerts(ctx)).toHaveLength(3);
+    });
+  });
+
+  it("tells the same stops on the League page, and that updates are off", async () => {
+    await inServer(async (ctx) => {
+      const notices = (fetch: string | undefined, status: FeedStatus) => {
+        ctx.core.league = fetch ? ({ fetch } as never) : undefined;
+        return leagueView(ctx.core, status, true, s(NOW)).notices.map(
+          (notice) => notice.text,
+        );
+      };
+      const stopped = {
+        ...ctx.feed.status,
+        hold: { until: s(NOW) * 1000 + DAY, reason: "refused" as const },
+        paused: true,
+        disallowed: ["roster"] as FeedStatus["disallowed"],
+      };
+      expect(notices("full", stopped)).toEqual([
+        "Couldn’t read the league site. Upload the schedule instead.",
+        "The league site doesn’t allow reading game pages. Upload the schedule instead.",
+        SYNC_PAUSED,
+      ]);
+      expect(notices(undefined, ctx.feed.status)).toEqual([
+        "League updates are off",
+      ]);
     });
   });
 

@@ -579,6 +579,9 @@ describe("player flows in Discord", () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]?.user_id).toBe(userId);
     expect(text(sent)).not.toContain("profile:activity");
+    expect((await workshop().dashboard(admin)).requests).toHaveLength(1);
+    outbound.mockImplementation(async () => Response.json({ id: nextId() }));
+    await runDurableObjectAlarm(workshop());
     expect((await workshop().dashboard(admin)).requests).toHaveLength(0);
   });
   it("links a hollow-available notice only to a session the requester can book", async () => {
@@ -616,5 +619,13 @@ describe("player flows in Discord", () => {
     });
     expect(text(await notices())).toContain("Open server");
     expect(text(await notices())).not.toContain("Reserve Slot");
+  });
+});
+
+describe("the session form's time label", () => {
+  it("names the zone as people say it", () => {
+    const labels = JSON.stringify(sessionModal(DEFAULT_SETTINGS));
+    expect(labels).toContain("Time (Pacific)");
+    expect(labels).not.toContain("America/Los_Angeles");
   });
 });

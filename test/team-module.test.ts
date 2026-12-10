@@ -149,7 +149,7 @@ describe("team module switch", () => {
     );
   });
 
-  it("switches only Teams", async () => {
+  it("switches only registered modules", async () => {
     const other = (module: string) =>
       failure((instance) =>
         instance.mutate(admin, guildId, {
@@ -159,9 +159,6 @@ describe("team module switch", () => {
           on: false,
         }),
       );
-    expect(await other("sharpening")).toBe(
-      "Couldn’t change modules. Try again.",
-    );
     expect(await other("nope")).toBe("Couldn’t change modules. Try again.");
     expect(moduleOn(await workshop().dashboard(admin), "sharpening")).toBe(
       true,
@@ -271,10 +268,11 @@ describe("team module switch", () => {
     expect((await workshop().dashboard(admin)).enabledModules).toEqual([
       "team",
       "sharpening",
+      "stick-puck",
     ]);
     expect(await setTeams(false)).toBe("");
     const dashboard = await workshop().dashboard(admin);
-    expect(dashboard.enabledModules).toEqual(["sharpening"]);
+    expect(dashboard.enabledModules).toEqual(["sharpening", "stick-puck"]);
     expect(dashboard).not.toHaveProperty("modules");
   });
 

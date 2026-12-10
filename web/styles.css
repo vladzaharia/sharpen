@@ -3130,8 +3130,8 @@
       margin-inline: 0;
     }
   }
-  /* Roomy tables keep their columns down to 43rem. */
-  @container table (max-width: 43rem) {
+  /* Roomy tables keep their columns down to 52rem. */
+  @container table (max-width: 52rem) {
     .table-scroll--roomy table,
     .table-scroll--roomy tbody,
     .table-scroll--roomy tr,

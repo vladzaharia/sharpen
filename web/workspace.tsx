@@ -704,8 +704,10 @@ function DashboardShell({
   const leadTeams = (teamsOn.data?.teams ?? []).filter(
     (team) => team.rank === "captain" || team.rank === "alternate",
   );
+  const dashboard = useQuery({ ...dashboardQuery(guild), enabled: operator });
   const navigation = operatorGroups({
     scheduler: !!server?.scheduler,
+    sharpening: moduleOn(dashboard.data, "sharpening"),
     teams: {
       // Read as Settings reads it: from the enabled modules the dashboard sends.
       on: moduleOn(modules.data, "team"),
