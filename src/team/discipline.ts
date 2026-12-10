@@ -981,7 +981,7 @@ export function recountServed(input: RecountInput): { rows: ServedRow[] } {
       // A stale mark (a game now cancelled or before the Date, or a suspension already paid) is kept and flagged, never counted.
       const stale =
         !own ||
-        (game.status !== "final" && game.status !== "forfeit") ||
+        game.status === "cancelled" ||
         game.localDate < own.onDate ||
         (own.games !== null && (served.get(own.id) ?? 0) >= own.games);
       rows.push({ ...mark, reason: stale ? "ca-stale" : "ca" });
@@ -1202,7 +1202,18 @@ function recountTeam(sql: Sql, personId: string, teamId: string, now: number) {
   }
   for (const row of rows) {
     const before = existing.get(row.gameId);
-    if (before?.source === "ca") continue;
+    if (before?.source === "ca") {
+      // A Captain's mark is never overwritten; only whether it still counts is kept current.
+      const stale = row.reason === "ca-stale";
+      if ((before.reason === "ca-stale") !== stale)
+        sql.exec(
+          "UPDATE suspension_games SET reason = ? WHERE person_id = ? AND game_id = ?",
+          stale ? "ca-stale" : "",
+          personId,
+          row.gameId,
+        );
+      continue;
+    }
     if (
       before &&
       before.suspension_id === row.suspensionId &&

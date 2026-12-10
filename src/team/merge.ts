@@ -506,7 +506,7 @@ function moveGameday(
     moved.push({ table: "game_awards", key: pick(row, ["game_id", "award"]) });
 }
 
-/** An open "sheet differs" alert is keyed by person and disagreement: it follows the moved attendance row so Use Sheet and Keep Mine still find it. */
+/** An open "sheet differs" alert is keyed by person and disagreement: it follows the moved attendance row so Use Sheet and Keep Mine still find it; where the survivor had a row too, the old alert is resolved. */
 function rekeySheetAlerts(
   sql: Sql,
   from: string,
@@ -519,7 +519,15 @@ function rekeySheetAlerts(
       from,
     )
     .toArray()) {
-    if (lost.has(row.game_id)) continue;
+    // Both people had a row for the game: the survivor's stays and the old person's alert ends with it.
+    if (lost.has(row.game_id)) {
+      sql.exec(
+        "UPDATE ca_alerts SET resolved_at = ? WHERE id = ? AND resolved_at IS NULL",
+        Math.floor(Date.now() / 1000),
+        row.id,
+      );
+      continue;
+    }
     const detail = JSON.parse(row.detail) as { key?: string };
     if (!detail.key?.startsWith(`${from}:`)) continue;
     detail.key = `${to}${detail.key.slice(from.length)}`;

@@ -17,6 +17,7 @@ import {
   type SuspensionChange,
   standing,
 } from "../src/team/discipline";
+import { ownDiscipline } from "../src/team/discipline-own";
 import { applyGamedayOp } from "../src/team/gameday";
 import {
   deleteGame,
@@ -41,6 +42,7 @@ import { KHL_2026_09_15 } from "../src/team/rules/seed/khl-2026-09-15";
 import { seedRules } from "../src/team/rules/store";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { seasonTick } from "../src/team/season";
+import { servedCount } from "../src/team/standing";
 import { admin, guildId, namespace, workshop } from "./helpers";
 import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
@@ -673,6 +675,38 @@ describe("served counting in the Workshop", () => {
         ["g3", "system"],
         ["g4", "system"],
       ]);
+    }));
+
+  it("a Captain's mark on a game since cancelled is saved as stale and counts on no surface", () =>
+    inServer(({ sql, blue }) => {
+      addGame(sql, blue, "g2", 2);
+      const id = enter(sql, blue, "p1", 1, 2);
+      act(sql, {
+        action: "susp-game-mark",
+        gameId: "g2",
+        personId: "p1",
+        state: "served",
+        expectedVersion: 0,
+      });
+      expect(servedCount(sql, id)).toBe(1);
+      sql.exec("UPDATE games SET status = 'cancelled' WHERE id = 'g2'");
+      recountPerson(sql, "p1", NOW);
+      expect(served(sql)).toEqual([
+        expect.objectContaining({
+          game_id: "g2",
+          source: "ca",
+          state: "served",
+          reason: "ca-stale",
+        }),
+      ]);
+      expect(servedCount(sql, id)).toBe(0);
+      expect(standing(sql, "p1").served).toBe(0);
+      expect(ownDiscipline(sql, "p1", NOW, ZONE)?.suspensions[0]?.left).toBe(2);
+      // The game final again: the mark counts again.
+      sql.exec("UPDATE games SET status = 'final' WHERE id = 'g2'");
+      recountPerson(sql, "p1", NOW);
+      expect(servedCount(sql, id)).toBe(1);
+      expect(standing(sql, "p1").served).toBe(1);
     }));
 
   it("recounts every suspended player when served_on_forfeit changes", () =>
