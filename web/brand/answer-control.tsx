@@ -1,6 +1,5 @@
 import { Check } from "lucide-react";
 import { useId } from "react";
-import "./css/core.css";
 
 export type AnswerOption = { value: string; label: string };
 

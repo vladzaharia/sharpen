@@ -28,7 +28,7 @@ export function QueryContent<T>({
       }
     />
   );
-  if (query.isPending) return <Pending />;
+  if (query.isPending) return <Pending page />;
   if (query.isError && query.data === undefined) return failure;
   return (
     <>

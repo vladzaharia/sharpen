@@ -1,5 +1,6 @@
 import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
+import { SESSION_COOKIE } from "../src/auth";
 import { recordVerified, storedChannels } from "../src/core/slots";
 import type { Interaction } from "../src/protocol";
 import type { Actor } from "../src/settings";
@@ -173,3 +174,5 @@ export const verifyStored = (stub = workshop()) =>
   runInDurableObject(stub, (_i, state) =>
     recordVerified(state.storage, [...storedChannels(state.storage)]),
   );
+/** The Cookie header value for a signed session token. */
+export const sessionCookie = (token: string) => `${SESSION_COOKIE}=${token}`;

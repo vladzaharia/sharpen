@@ -272,6 +272,74 @@ try {
       },
     );
 
+    // The game page: the hero shows both crests and the time, or the final score.
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    for (const [state, startsAt, score] of [
+      ["upcoming", nowSeconds + 5 * 86400, null],
+      ["today", nowSeconds, null],
+      ["final", nowSeconds - 86400, [5, 3]],
+    ])
+      await scenario(
+        `game-${state}`,
+        "manager",
+        ALL,
+        async ({ page, shot }) => {
+          await page.route(`${origin}/api/team/game**`, (r) =>
+            r.fulfill({
+              json: {
+                id: "g1",
+                starts_at: startsAt,
+                ends_at: startsAt + 3600,
+                timeZone: "America/Los_Angeles",
+                guildId: guild,
+                csrf: fixture.csrf,
+                kind: "game",
+                status: score ? "final" : "scheduled",
+                home: 1,
+                rink: "Kirkland Rink 2",
+                locker_room: "3",
+                jersey: "dark",
+                season: null,
+                opponent: "Northshore",
+                opponentTeam: null,
+                opponentLogo: null,
+                team: { id: "t1", name: "Ice Owls", logo_emoji_id: null },
+                goals_for: score?.[0] ?? null,
+                goals_against: score?.[1] ?? null,
+                decided_in: score ? "OT" : null,
+                previous_starts_at: null,
+                source: "manual",
+                mayEnterResult: false,
+                deletable: true,
+                posts: [],
+                changes: [],
+                resultInfo: {
+                  score: score ? { text: score.join("-") } : null,
+                  mvp: null,
+                  goals: [],
+                },
+              },
+            }),
+          );
+          await page.goto(`${origin}/games/g1?guild=${guild}`);
+          await page.locator(".game-hero").waitFor();
+          assert.equal(
+            await page.locator(".game-hero .crest").count(),
+            2,
+            `${size} ${state}: crests`,
+          );
+          assert.equal(
+            await page
+              .locator(score ? '.game-hero [aria-label="5 to 3"]' : ".nr-seg")
+              .count(),
+            1,
+            `${size} ${state}: time or score`,
+          );
+          await page.getByText("Locker room 3").waitFor();
+          await shot("page");
+        },
+      );
+
     // A scanned code with Sharpening off says so, whoever scans it.
     for (const role of ["player", "captain", "manager"])
       await scenario(

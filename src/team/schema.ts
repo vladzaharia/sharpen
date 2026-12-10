@@ -1303,4 +1303,26 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    // Reserved as team-0023: a team's events (practice, social, anything that is not a game). Times are epoch seconds.
+    name: "team-0023-events",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS team_events (
+          id TEXT PRIMARY KEY,
+          team_id TEXT NOT NULL,
+          title TEXT NOT NULL,
+          starts_at INTEGER NOT NULL,
+          ends_at INTEGER NOT NULL CHECK (ends_at > starts_at),
+          place TEXT NOT NULL DEFAULT '',
+          note TEXT NOT NULL DEFAULT '',
+          cancelled_at INTEGER,
+          created_by TEXT NOT NULL, created_at INTEGER NOT NULL,
+          updated_by TEXT NOT NULL, updated_at INTEGER NOT NULL,
+          version INTEGER NOT NULL DEFAULT 1
+        );
+        CREATE INDEX IF NOT EXISTS team_events_by_start ON team_events (team_id, starts_at);
+      `);
+    },
+  },
 ];
