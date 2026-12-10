@@ -51,7 +51,6 @@ export function JerseyNumber({
   number: string;
   large?: boolean;
 }) {
-  const shown = number.replace(/^0+(?=\d)/, "");
   return (
     <span
       className={
@@ -60,8 +59,8 @@ export function JerseyNumber({
           : "jersey-plate jersey-number jersey-pill"
       }
     >
-      <span aria-hidden>{shown}</span>
-      <span className="sr-only">Jersey {shown}</span>
+      <span aria-hidden>{number}</span>
+      <span className="sr-only">Jersey {number}</span>
     </span>
   );
 }

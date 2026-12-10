@@ -1,10 +1,12 @@
 // Builds the app icon (the reverse "Four" mark on a Rafters square, clear space
 // of one bar plus one gap) and its PNGs, and copies the served brand files.
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 
 const root = new URL("../", import.meta.url);
 const path = (p) => new URL(p, root);
+const file = (p) => fileURLToPath(path(p));
 const reverse = await readFile(path("assets/brand/four-reverse.svg"), "utf8");
 const marks = [...reverse.matchAll(/<path [^>]*\/>/g)].map((m) => m[0]);
 if (marks.length !== 2) throw new Error("four-reverse.svg: expected two paths");
@@ -15,7 +17,7 @@ for (const size of [128, 512])
   await sharp(Buffer.from(icon), { density: (72 * size) / 512 })
     .resize(size, size)
     .png()
-    .toFile(path(`assets/icon-${size}.png`).pathname);
+    .toFile(file(`assets/icon-${size}.png`));
 
 await mkdir(path("public/brand"), { recursive: true });
 for (const name of [
@@ -24,7 +26,21 @@ for (const name of [
   "four-favicon-32.svg",
 ])
   await copyFile(path(`assets/brand/${name}`), path(`public/brand/${name}`));
-await sharp(Buffer.from(icon), { density: 72 * (32 / 512) })
+await sharp(file("assets/brand/four-favicon-32.svg"))
   .resize(32, 32)
   .png()
-  .toFile(path("public/brand/favicon-32.png").pathname);
+  .toFile(file("public/brand/favicon-32.png"));
+
+// The mark in the middle of skate-label QR codes: reverse on the dark paper,
+// the ink version on the white paper.
+const labelMark = async (name) =>
+  (
+    await sharp(file(`assets/brand/${name}`), { density: 72 * (128 / 15) })
+      .resize(128, 128)
+      .png()
+      .toBuffer()
+  ).toString("base64");
+await writeFile(
+  path("src/label-icon.json"),
+  `${JSON.stringify({ data: await labelMark("four-reverse.svg"), light: await labelMark("four.svg") }, null, 2)}\n`,
+);
