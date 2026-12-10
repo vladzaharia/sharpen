@@ -559,7 +559,7 @@ export type AskedState = "asked" | "yes" | "no" | "no-reply";
 /**
  * Everyone an ask has reached, in ask order, with their answer and when it last changed; who is
  * up now and who has not been asked yet (order mode only); and who took the spot. Read from the
- * stored rows. A person passed over without a DM was never asked and is left out. An ask that
+ * stored rows. A person passed over without a DM was never asked: they are in `skipped`, not `asked`, so the three lists add up to the ask's `of`. An ask that
  * has closed treats a DM left unanswered as no reply.
  */
 export function askRoster(sql: Sql, askId: string) {
@@ -581,16 +581,22 @@ export function askRoster(sql: Sql, askId: string) {
   const asked: { personId: string; state: AskedState; at: number | null }[] =
     [];
   const next: string[] = [];
-  let up: string | null = null;
+  const skipped: string[] = [];
   let accepted: string | null = null;
   for (const row of rows) {
     if (row.state === "accepted") accepted = row.person_id;
-    if (row.state === "waiting") {
-      if (ask?.mode === "order" && ask.state === "asking")
-        next.push(row.person_id);
+    if (
+      row.state === "waiting" &&
+      ask?.mode === "order" &&
+      ask.state === "asking"
+    ) {
+      next.push(row.person_id);
       continue;
     }
-    if (row.asked_at === null) continue;
+    if (row.state === "waiting" || row.asked_at === null) {
+      skipped.push(row.person_id);
+      continue;
+    }
     const open = ask?.state === "asking";
     const state: AskedState =
       row.state === "accepted"
@@ -600,7 +606,6 @@ export function askRoster(sql: Sql, askId: string) {
           : row.state === "asked" && open
             ? "asked"
             : "no-reply";
-    if (state === "asked" && ask?.mode === "order") up = row.person_id;
     asked.push({
       personId: row.person_id,
       state,
@@ -614,5 +619,5 @@ export function askRoster(sql: Sql, askId: string) {
             : row.answered_at,
     });
   }
-  return { asked, next, up, accepted };
+  return { asked, next, skipped, accepted };
 }

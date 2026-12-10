@@ -28,9 +28,11 @@ import { teamMembership } from "./league/matching";
 import { addManualPlayer } from "./manual-player";
 import { setPhone } from "./phone";
 import {
+  type PlayerKind,
   playerKind,
   rankedPositions,
   SKATER_POSITIONS,
+  type SkaterPosition,
   savePositions,
   skaterPositions,
 } from "./positions";
@@ -232,14 +234,42 @@ export function subs(
     ...list.map((sub) => sub.personId),
     ...teamMembership(sql, team).map((m) => m.personId),
   ]);
-  const addable = sql
-    .exec<{ person_id: string }>(
-      `SELECT profiles.person_id FROM profiles JOIN people ON people.id = profiles.person_id
+  const profiles = sql
+    .exec<{ person_id: string; name: string; number: string }>(
+      `SELECT profiles.person_id, people.name, people.number FROM profiles JOIN people ON people.id = profiles.person_id
        WHERE people.merged_into IS NULL ORDER BY people.name, people.id`,
     )
     .toArray()
-    .filter((row) => !skip.has(row.person_id))
-    .map((row) => person(row.person_id));
+    .filter((row) => !skip.has(row.person_id));
+  const kinds = new Map<string, PlayerKind>();
+  for (const row of sql
+    .exec<{ person_id: string; kind: PlayerKind; team_id: string }>(
+      "SELECT person_id, kind, team_id FROM player_kinds WHERE team_id IN (?, '') ORDER BY team_id <> ''",
+      team,
+    )
+    .toArray())
+    if (!kinds.has(row.person_id)) kinds.set(row.person_id, row.kind);
+  const ranked = new Map<string, SkaterPosition[]>();
+  for (const row of sql
+    .exec<{ person_id: string; position: SkaterPosition }>(
+      "SELECT person_id, position FROM position_ranks WHERE rank IS NOT NULL AND position <> 'G' ORDER BY rank",
+    )
+    .toArray())
+    ranked.set(row.person_id, [
+      ...(ranked.get(row.person_id) ?? []),
+      row.position,
+    ]);
+  const addable = profiles.map((row) => ({
+    personId: row.person_id,
+    name: row.name,
+    numeral: row.number,
+    positions: rankedPositions(
+      kinds.get(row.person_id) ?? null,
+      kinds.get(row.person_id) === "goalie"
+        ? []
+        : (ranked.get(row.person_id) ?? []),
+    ).map((r) => r.position as string),
+  }));
   return {
     ...subListView(sql, team),
     addable,
@@ -266,7 +296,11 @@ export function subs(
               state: entry.state,
               at: entry.at,
             })),
-            upPersonId: roster.up,
+            upPersonId:
+              ask.current && ask.current.until > now
+                ? ask.current.personId
+                : null,
+            skipped: roster.skipped.map(person),
             next: roster.next.map(person),
             acceptedBy: roster.accepted
               ? {

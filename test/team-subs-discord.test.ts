@@ -455,6 +455,44 @@ describe("the sub list", () => {
     expect(await order()).toEqual(["s3:W", "s1:W", "s4:D"]);
   });
 
+  it("an add and a remove in Discord bump the version, so a stale Game Day move conflicts", async () => {
+    await seed();
+    const version = () =>
+      inServer(
+        (sql) =>
+          sql
+            .exec<{ version: number }>(
+              "SELECT COALESCE(MAX(version), 0) AS version FROM team_sub_lists WHERE team_id = 't1'",
+            )
+            .one().version,
+      );
+    const move = (expectedVersion: number) =>
+      workshop().gamedaySubAction(captain, {
+        requestId: crypto.randomUUID(),
+        team: "t1",
+        action: "move",
+        personId: "s3",
+        position: "W",
+        to: 1,
+        expectedVersion,
+      }) as Promise<{ result?: { conflict?: unknown } }>;
+    await inServer((sql) => {
+      sql.exec("INSERT INTO people (id, name) VALUES ('s4', 's4')");
+      sql.exec(
+        "INSERT INTO profiles (discord_id, person_id, roles) VALUES ('100000000000000054', 's4', '[]')",
+      );
+    });
+    const seen = await version();
+    await send(click("tm:game:g1:sub-add:d", captain, ["100000000000000054"]));
+    expect(await version()).toBe(seen + 1);
+    expect((await move(seen)).result?.conflict).toBeTruthy();
+    expect(await order()).toEqual(["s1:W", "s2:W", "s3:W", "s4:D"]);
+    await send(click("tm:game:g1:sub-remove:s4"));
+    expect(await version()).toBe(seen + 2);
+    expect((await move(seen + 1)).result?.conflict).toBeTruthy();
+    expect(await order()).toEqual(["s1:W", "s2:W", "s3:W"]);
+  });
+
   it("a team member cannot be added and the list stays", async () => {
     await seed();
     const reply = await send(click("tm:game:g1:sub-add:w", captain, [userId]));
