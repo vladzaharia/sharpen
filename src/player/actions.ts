@@ -46,6 +46,7 @@ export const PLAYER_ACTIONS = [
   "request-hollow",
   "withdraw-request",
   "register",
+  "appeal",
 ] as const;
 export type PlayerActionName = (typeof PLAYER_ACTIONS)[number];
 
@@ -88,6 +89,7 @@ export type PlayerAction =
       reminders?: unknown;
     }
   | { action: "phone-save"; phone: string }
+  | { action: "appeal"; id: string; expectedVersion: number }
   | {
       action: "reserve";
       sessionId: string;
@@ -235,6 +237,14 @@ export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
         ...(body.reminders === undefined ? {} : { reminders: body.reminders }),
       };
     }
+    case "appeal":
+      if (!Number.isInteger(body.expectedVersion))
+        throw new InputError(REQUEST_OUT_OF_DATE, "expectedVersion");
+      return {
+        action: name,
+        id: text(body.id, "id"),
+        expectedVersion: body.expectedVersion as number,
+      };
     case "phone-save":
       if (typeof body.phone !== "string")
         throw new InputError("Enter a valid phone number.", "phone");

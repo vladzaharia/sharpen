@@ -78,6 +78,8 @@ export type PlayerCtx = {
   viewable?: ReadonlySet<string>;
   /** False while the Sharpening module is off; unset reads as on. */
   sharpeningOn?: boolean;
+  /** False while the Team module is off; unset reads as on. */
+  teamOn?: boolean;
 };
 
 export const DAY = 86400;
