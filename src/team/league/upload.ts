@@ -28,8 +28,11 @@ const sourceTemplate = (text: string) =>
 
 /** Which template a file is, by its first row: a league source's export by its header, the schedule and roster templates by theirs, a game sheet by its typed rows. */
 export function detectUpload(text: string): string | null {
-  const exported = sourceTemplate(text);
-  if (exported) return exported.id;
+  return sourceTemplate(text)?.id ?? plainUpload(text);
+}
+
+/** The schedule, roster or sheet template a file is, by its first row. */
+function plainUpload(text: string): string | null {
   const first = cells(parseCsv(text)[0]);
   if (first.join(",") === "date,time,rink,opponent,home") return "schedule";
   if (first[0] === "number" && first[1] === "name" && first[2] === "position") {
@@ -298,7 +301,7 @@ export const uploadProvider: LeagueProvider = {
     }
     const exported = sourceTemplate(input.body);
     if (exported) return exported.parse(input.body, ctx);
-    switch (detectUpload(input.body)) {
+    switch (plainUpload(input.body)) {
       case "schedule":
         return parseScheduleTemplate(input.body, ctx);
       case "roster":

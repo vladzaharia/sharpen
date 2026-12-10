@@ -141,8 +141,11 @@ function pageOf({
   if (kind === "logo") return "logo";
   if (kind === "preview") return "preview";
   if (kind === "results" && payload.step === "ticker") return "ticker";
-  if ((kind === "game-sheet" || kind === "sheet-backfill") && payload.page)
-    return payload.page;
+  if (kind === "game-sheet" || kind === "sheet-backfill") {
+    const page = payload.page;
+    if (page === "summary" || page === "scoresheet" || page === "team-stats")
+      return page;
+  }
   if (kind === "suspensions") return "suspensions";
   if (kind === "division-stats") return "division";
   return "schedule";

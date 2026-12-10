@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 import { JerseyDisc, type JerseySize } from "../../brand";
 import { Button } from "../../ui";
 
@@ -117,9 +117,18 @@ export function Alert({
   fixes,
   claim,
   dealt = false,
+  tone = "warning",
+  note,
+  done = "Dealt with",
   onDismiss,
 }: {
   title: ReactNode;
+  /** A failure is an error; anything else that needs a Captain is a warning. */
+  tone?: "warning" | "error";
+  /** The line under the title while it is open and nobody is on it. */
+  note?: ReactNode;
+  /** The line under the title once it is dealt with. */
+  done?: ReactNode;
   fixes: Fix[];
   claim?: {
     /** Who is on it; nobody yet when empty. */
@@ -131,32 +140,36 @@ export function Alert({
   onDismiss?: () => void;
 }) {
   const taken = Boolean(claim?.by);
+  // Once answered, the row keeps the height it had, whatever the pending or receipt words need.
+  const root = useRef<HTMLDivElement>(null);
+  const open = useRef(0);
+  const hold = () => {
+    if (root.current)
+      open.current = root.current.getBoundingClientRect().height;
+  };
   return (
     <div
-      className="notice notice--warning gd-alert"
+      ref={root}
+      style={open.current ? { minBlockSize: open.current } : undefined}
+      className={`notice notice--${tone} gd-alert`}
       data-dealt={dealt || undefined}
     >
       <span className="gd-alert-text">
         <strong>{title}</strong>
-        {/* The line is always there, so claiming or dealing with an alert never changes its height. */}
-        <small>
-          {dealt || taken ? (
-            dealt ? (
-              "Dealt with"
-            ) : (
-              `${claim?.by} is on it`
-            )
-          ) : (
-            <span aria-hidden="true">{"\u00a0"}</span>
-          )}
-        </small>
+        {/* A row with a note, a claim or a receipt keeps its line; one without has none to leave empty. */}
+        {(dealt ? done : taken ? `${claim?.by} is on it` : note) && (
+          <small>{dealt ? done : taken ? `${claim?.by} is on it` : note}</small>
+        )}
       </span>
       <span className="gd-alert-actions">
         {fixes.map((fix) => (
           <Button
             key={fix.label}
             disabled={dealt || fix.disabled}
-            onClick={fix.onClick}
+            onClick={() => {
+              hold();
+              fix.onClick();
+            }}
           >
             {fix.label}
           </Button>

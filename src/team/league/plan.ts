@@ -700,8 +700,13 @@ export function planSuspensions(core: Core, p: Planner) {
     const at = nextLeagueTime(now, zone, CHECK_HOUR);
     // The first run is its jobs: a page that was refused or failed is read again where it stopped, never from page 1.
     const first = sql
-      .exec<{ id: string; state: string; updated_at: number; page: number }>(
-        "SELECT id, state, updated_at, COALESCE(json_extract(payload, '$.pageNumber'), 1) AS page FROM league_jobs WHERE id GLOB ?",
+      .exec<{
+        id: string;
+        state: string;
+        updated_at: number;
+        page: number | null;
+      }>(
+        "SELECT id, state, updated_at, COALESCE(json_extract(payload, '$.pageNumber'), CASE WHEN id GLOB '*:p[0-9]*' THEN CAST(substr(id, length(rtrim(id, '0123456789')) + 1) AS INTEGER) END) AS page FROM league_jobs WHERE id GLOB ?",
         `${base}:first:*`,
       )
       .toArray();
@@ -717,7 +722,9 @@ export function planSuspensions(core: Core, p: Planner) {
       const next =
         Math.max(
           0,
-          ...first.filter((job) => job.state === "done").map((job) => job.page),
+          ...first
+            .filter((job) => job.state === "done")
+            .map((job) => job.page ?? 0),
         ) + 1;
       const failed = stopped.some((job) => job.state === "failed");
       // Refused by the budget: asked again in an hour. Failed five times: once more at the next daily time, with a fresh count.

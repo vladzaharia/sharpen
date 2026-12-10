@@ -31,17 +31,19 @@ const OWN_DIRS = [join("src", "team", "league", "sources", "khl") + sep];
 const isMigration = (name) =>
   /(^|[\\/])schema\.ts$/.test(name) || /[\\/]migrations[\\/]/.test(name);
 // Occurrences, not lines. In order: an import of a khl file (including inside sources/khl/),
-// a quoted id or khl-... name, an object key, a property access, the KHL provider constant.
+// a quoted id or khl-... name, an object key, a property access, the KHL provider constant, its league reference
+// constants, its host and its logo path.
 const SITE =
-  /\b(?:from|import)\s*\(?\s*["'][^"']*\/khl(?:[-/.][^"']*)?["']|["'`]khl(?:["'`:]|-)|\bkhl\s*:|\.khl\b|\bkhlProvider\b/gi;
+  /\b(?:from|import)\s*\(?\s*["'][^"']*\/khl(?:[-/.][^"']*)?["']|["'`]khl(?:["'`:]|-)|\bkhl\s*:|\.khl\b|\bkhlProvider\b|\bKHL_(?:LEGACY_)?LEAGUE_REF\b|krakenhockeyleague\.com|\/league-logos\/khl\b/gi;
 // Sites per file today. A ratchet: the count must equal this exactly, so lowering a
 // number happens in the same change that removes a site, and a new site cannot hide in a gap.
 // The rulebook files hold the KHL rulebook's stored id and its shipped rules until the rulebook packages (R05b, R06) move them to the source.
 const BASELINE = {
   "src/team/rules/books/books.ts": 3,
-  // One is the rulebook id; one names the league that suggests it, until R05b moves that to the source; one is the refs import path.
-  "src/team/rules/books/team.ts": 3,
-  "src/team/rules/seed/khl-2026-09-15.ts": 4,
+  // One is the rulebook id; one names the league that suggests it, until R05b moves that to the source; one is the refs import path; four are the two refs constants, imported and used.
+  "src/team/rules/books/team.ts": 7,
+  // Three more than before are the refs constant (imported, used) and the rules file's host, which the guard now sees.
+  "src/team/rules/seed/khl-2026-09-15.ts": 7,
   "src/team/rules/store.ts": 1,
 };
 const PLANTED = [
@@ -63,7 +65,10 @@ const PLANTED = [
   ['const a = x.khl + `khl:` + "khl";', 3],
   ['const id = sourceOf(provider)?.id; // "khl-style" is fine', 0],
   ['/* "khl" */ const id = sourceOf(provider)?.id;', 0],
-  ['const url = "https://krakenhockeyleague.com/x"; // khl', 0],
+  ['const url = "https://krakenhockeyleague.com/x"; // khl', 1],
+  ['import { KHL_LEAGUE_REF } from "./refs";', 1],
+  ["const r = KHL_LEGACY_LEAGUE_REF;", 1],
+  ['const p = "/league-logos/khl/x";', 1],
 ];
 
 function files(dir) {
