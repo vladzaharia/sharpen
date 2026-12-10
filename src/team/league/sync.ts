@@ -1637,7 +1637,6 @@ export function decideReview(
         core,
         row.game_id,
         detail.sheet as LeagueSheetRecord,
-        detail.complete !== false,
         now,
       );
     } else if (row.kind === "penalties") {

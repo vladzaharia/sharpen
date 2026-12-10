@@ -8,7 +8,7 @@ import {
   type RuleValues,
 } from "./evaluate";
 import type { LeagueSheetRecord, Side } from "./league/provider";
-import { leagueSource } from "./league/source";
+import { leagueSource, reviveSheet } from "./league/source";
 import { type Run, review } from "./league/sync";
 import { normalizeName } from "./league/util";
 import { boundSets, ruleValue } from "./rules/store";
@@ -359,7 +359,7 @@ export function applyPenalties(
   decided = false,
 ): void {
   const sql = core.storage.sql;
-  if (source === "league" && !sheet.pages.summary) return;
+  if (!sheet.sections.penalties) return;
   const before = peopleOf(penaltyRows(sql, { game: game.id, all: true }));
   const incoming = incomingOf(sql, game, sheet, side);
   const existing = rowsOf(sql, game.id);
@@ -445,7 +445,16 @@ export function takeLeaguePenalties(
       gameId,
     )
     .toArray()[0];
-  if (game) applyPenalties(core, game, sheet, side, "league", now, true);
+  if (game)
+    applyPenalties(
+      core,
+      game,
+      reviveSheet(game.provider, sheet),
+      side,
+      "league",
+      now,
+      true,
+    );
 }
 
 /** Penalties of a game with no class a person could read: they count 0 until one is picked (18.5). */

@@ -167,7 +167,8 @@ function parseSheetTemplate(text: string, ctx: ParseContext): SyncBatch {
   const sheet: LeagueSheetRecord = {
     gameRef: ctx.gameRef,
     ...(ctx.seasonRef ? { seasonRef: ctx.seasonRef } : {}),
-    pages: { summary: false, scoresheet: false, teamStats: false },
+    sections: { goals: false, dressed: false, stats: false, penalties: false },
+    complete: true,
     teams: [],
     dressed: [],
     players: [],
@@ -274,6 +275,14 @@ function parseSheetTemplate(text: string, ctx: ParseContext): SyncBatch {
     }
   }
   batch.coverage.complete = complete;
+  // Each section is what the file has rows for.
+  sheet.sections = {
+    goals: sheet.goals.length > 0,
+    dressed: false,
+    stats: sheet.players.length + sheet.goalies.length > 0,
+    penalties: sheet.penalties.length > 0,
+  };
+  sheet.complete = complete;
   batch.sheet = sheet;
   return batch;
 }

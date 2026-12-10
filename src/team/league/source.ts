@@ -3,6 +3,7 @@ import type {
   FeedRequest,
   FeedResponse,
   JobKind,
+  LeagueSheetRecord,
   PageKind,
   ParseContext,
   Scope,
@@ -108,6 +109,29 @@ export type FeedRules = {
   samples: Partial<Record<PageKind, string>>;
 };
 
+/**
+ * A source's game sheet (design 2.4): the pages it delivers per game, staged under its prefix until they make one
+ * record. The engine stores what `stage` returns, applies what `compose` makes and never reads a staged value.
+ */
+export type SheetCapability = {
+  /**
+   * Stages one delivered page. `staged` is the value stored for the game (`{}` before its first page) and `sides`
+   * the league refs of the two sides as far as they are known. Throws when the page did not parse whole, which fails
+   * the job and stages nothing. `ask` names the pages (job parts) to fetch again now, for every game that shares the sheet.
+   */
+  stage(input: {
+    staged: unknown;
+    page: string;
+    body: string;
+    round: string;
+    sides: { home: string; away: string };
+  }): { staged: unknown; ask: string[] };
+  /** The sheet the staged pages make: its sections say what arrived and `complete` whether every section the source declares did. */
+  compose(gameRef: string, staged: unknown): LeagueSheetRecord;
+  /** A sheet held for review before sections existed, brought to today's record. */
+  revive(stored: object): LeagueSheetRecord;
+};
+
 /** What a pasted link names: the one place a league reference is written is here, from the source. */
 export type LinkTarget = {
   leagueRef: string;
@@ -133,6 +157,8 @@ export interface LeagueSource extends SourceDescriptor {
   notFound(job: SourceJob): string | null;
   /** The KV prefix of pages staged per game until they compose one record. */
   staging?: { prefix: string };
+  /** Absent: the source has no game sheets, and nothing is staged or applied for it. */
+  sheet?: SheetCapability;
   uploads?: readonly UploadTemplate[];
   /** The class of a penalty from what the source prints, for a source that publishes penalties; without it a row reads as unknown. */
   penaltyClass?(row: {
@@ -168,4 +194,13 @@ export function stageKey(
 ): string | null {
   const prefix = leagueSource(provider)?.staging?.prefix;
   return prefix ? `${prefix}${provider}:${leagueRef}:${gameRef}` : null;
+}
+
+/** A stored sheet in today's shape: one held for review before sections existed is revived by its source. */
+export function reviveSheet(
+  provider: string,
+  stored: LeagueSheetRecord,
+): LeagueSheetRecord {
+  if (stored.sections) return stored;
+  return leagueSource(provider)?.sheet?.revive(stored) ?? stored;
 }

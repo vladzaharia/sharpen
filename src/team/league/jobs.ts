@@ -1186,7 +1186,6 @@ function uploadGameSheet(
     String(payload.gameId),
     teamId,
     batch.sheet,
-    batch.coverage.complete,
     Math.floor(nowMs / 1000),
   );
   return {

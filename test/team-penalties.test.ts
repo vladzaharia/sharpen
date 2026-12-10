@@ -151,7 +151,13 @@ async function inServer<T>(body: (ctx: Ctx) => Promise<T> | T): Promise<T> {
     };
     const sheet: Ctx["sheet"] = (g, rows, players = [], summary = true) => ({
       gameRef: g.game_ref,
-      pages: { summary, scoresheet: false, teamStats: false },
+      sections: {
+        goals: summary,
+        dressed: false,
+        stats: false,
+        penalties: summary,
+      },
+      complete: true,
       teams: [],
       dressed: [],
       players,
@@ -686,7 +692,7 @@ describe("applySheet", () => {
       const g = c.game("g1", "2030-01-05");
       const sheet = {
         ...c.sheet(g, THREE),
-        pages: { summary: true, scoresheet: true, teamStats: true },
+        sections: { goals: true, dressed: true, stats: true, penalties: true },
       };
       const row = c.sql
         .exec(
@@ -694,7 +700,7 @@ describe("applySheet", () => {
         )
         .one() as never;
       for (let i = 0; i < 3; i++)
-        applySheet(c.core, row, sheet, "league", true, NOW + i);
+        applySheet(c.core, row, sheet, "league", NOW + i);
       expect(c.rows("g1")).toHaveLength(3);
       expect(c.events()).toHaveLength(1);
     });
@@ -1140,14 +1146,14 @@ describe("the cross-check of two versions", () => {
       ]);
       const sheet = {
         ...c.sheet(g, MINOR),
-        pages: { summary: true, scoresheet: true, teamStats: true },
+        sections: { goals: true, dressed: true, stats: true, penalties: true },
       };
       const row = c.sql
         .exec(
           "SELECT id, team_id, provider, league_ref, season_ref, game_ref, home, opponent_ref, roll_call_confirmed_at FROM games WHERE id = 'g1'",
         )
         .one() as never;
-      applySheet(c.core, row, sheet, "league", true, NOW, {}, true);
+      applySheet(c.core, row, sheet, "league", NOW, true);
       expect(
         c.sql
           .exec(
