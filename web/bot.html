@@ -4,7 +4,7 @@
 <body><main class="policy"><a class="brand" href="/"><img class="brand-icon" src="/icon.svg" alt="" width="32" height="32">Sharpen</a>
 <h1>SharpenBot</h1>
 <p>SharpenBot reads public schedule and game pages of the Kraken Hockey League website for the teams that use Sharpen.</p>
-<p>It also reads public Stick and Puck schedules from ice rink schedule sites: DaySmart Recreation, RecTimes and Bond Sports. That is a few requests a day for each site, except DaySmart Recreation, which it asks every hour or two for the spots left in each session. It reads robots.txt and obeys it, including Crawl-delay, sends one request at a time at least {{gap}} seconds apart, and backs off on errors: 429 and 503 pause that schedule for the Retry-After time, or 15 minutes without one, and other errors for 15 minutes, doubling up to 6 hours.</p>
+<p>It also reads public Stick and Puck schedules from ice rink schedule sites: DaySmart Recreation, RecTimes and Bond Sports. That is a few requests a day for each site, except DaySmart Recreation, which it asks every hour or two for the spots left in each session. It reads robots.txt and obeys it, including Crawl-delay, sends one request at a time at least {{gap}} seconds apart, and backs off on errors: 429 and 503 pause that schedule for the Retry-After time, or 15 minutes without one, and other errors for 15 minutes, doubling up to 6 hours. After any error it waits at least an hour before asking DaySmart Recreation again.</p>
 <h2>User agent</h2>
 <p><code>{{agent}}</code></p>
 <h2>How it fetches</h2>
