@@ -177,16 +177,29 @@ export async function run(h, size) {
   {
     // Offline an answer joins the queue: the row says so, the control keeps its label.
     const t = await open(size, (s) => {
-      s.games = [lineupGame({ post: failedPost })];
+      s.games = [lineupGame({ post: failedPost, leagueChanges: [result] })];
     });
     await t.page.goto(`${url("/g1")}&tab=roll`);
     await bell(t).click();
     const post = item(t, "Post failed");
+    const league = item(t, "League result");
     await post.waitFor();
     const before = await height(post);
     await t.context.setOffline(true);
     await post.getByRole("button", { name: "Retry" }).click();
-    await post.getByText("Retrying").waitFor();
+    await post.getByText("Not saved").waitFor();
+    assert.equal(
+      await post.getByText("Retrying").count(),
+      0,
+      "no connection, so not retrying",
+    );
+    await league.getByRole("button", { name: "Keep ours" }).click();
+    await league.getByText("Not saved").waitFor();
+    assert.equal(await league.getByText("Deciding").count(), 0);
+    assert.equal(
+      await league.getByRole("button", { name: "Keep ours" }).isDisabled(),
+      true,
+    );
     const retry = post.getByRole("button", { name: "Retry" });
     assert.equal(await retry.isDisabled(), true);
     assert.equal(await height(post), before, "pending row jumped");

@@ -156,14 +156,10 @@ export function Alert({
     >
       <span className="gd-alert-text">
         <strong>{title}</strong>
-        {/* The line is always there, so claiming or dealing with an alert never changes its height. */}
-        <small>
-          {dealt
-            ? done
-            : taken
-              ? `${claim?.by} is on it`
-              : (note ?? <span aria-hidden="true">{"\u00a0"}</span>)}
-        </small>
+        {/* A row with a note, a claim or a receipt keeps its line; one without has none to leave empty. */}
+        {(dealt ? done : taken ? `${claim?.by} is on it` : note) && (
+          <small>{dealt ? done : taken ? `${claim?.by} is on it` : note}</small>
+        )}
       </span>
       <span className="gd-alert-actions">
         {fixes.map((fix) => (

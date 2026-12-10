@@ -747,6 +747,8 @@ export const POST_FAILED_FACT = "Discord kept failing";
 export const POST_NOT_SENT_FACT = "Couldn’t post";
 export const POST_RETRIED = "Post sent again.";
 export const LEAGUE_DECIDED = "Decided.";
+/** A queued answer while there is no connection; the dock says the same: not saved. */
+export const ALERT_NOT_SAVED = "Not saved";
 export const LEAGUE_DECIDING = "Deciding";
 export const ALERTS_TITLE = "Alerts";
 /** The top-bar count of alerts that need a Captain. */

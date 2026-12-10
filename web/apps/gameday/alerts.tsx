@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Bell } from "lucide-react";
 import { useRef, useState } from "react";
 import {
+  ALERT_NOT_SAVED,
   ALERTS_TITLE,
   alertsLabel,
   LEAGUE_DECIDING,
@@ -112,9 +113,11 @@ export function useGameAlerts({
                 tone={need.error ? "error" : "warning"}
                 note={
                   pending
-                    ? need.error
-                      ? POST_RETRYING
-                      : LEAGUE_DECIDING
+                    ? !online
+                      ? ALERT_NOT_SAVED
+                      : need.error
+                        ? POST_RETRYING
+                        : LEAGUE_DECIDING
                     : need.note
                 }
                 dealt={done !== null}
@@ -200,9 +203,11 @@ export function NeedRows({
       data-dealt={done !== null ? "" : undefined}
     >
       <span className="gd-line-label">{need.title}</span>
-      <span className="gd-need-note">
-        {done ?? (busy && need.error ? POST_RETRYING : need.note)}
-      </span>
+      {(done ?? (busy && need.error ? POST_RETRYING : need.note)) && (
+        <span className="gd-need-note">
+          {done ?? (busy && need.error ? POST_RETRYING : need.note)}
+        </span>
+      )}
       {need.answers.length > 0 && (
         <span className="gd-need-answers">
           {need.answers.map((item) => (
