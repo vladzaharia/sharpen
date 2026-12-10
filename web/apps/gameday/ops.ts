@@ -225,10 +225,117 @@ export const holdKind = (error: unknown) => {
       : "refused";
 };
 
-/** A second tap on one row this soon after the last is a bounce, not a clear. */
-export const BOUNCE_MS = 600;
-export const tapBounced = (last: number | undefined, now: number) =>
-  last !== undefined && now - last < BOUNCE_MS;
+/** The disc's cycle: each tap moves a row to the next, and the last goes back to not marked. */
+export const CYCLE: Mark[] = [null, "here", "late", "no_show", "excused"];
+
+/**
+ * Where a tap on the disc goes. A player who said they are running late starts at Late
+ * (the disc shows it as a suggestion until it is saved), then the cycle carries on.
+ */
+export function nextMark(status: Mark, runningLate = false): Mark {
+  if (status === null && runningLate) return "late";
+  return CYCLE[(CYCLE.indexOf(status) + 1) % CYCLE.length] ?? null;
+}
+
+/** A cycled mark is sent once its row has stayed unchanged this long. */
+export const SETTLE_MS = 1200;
+
+/** Which queued marks are still settling: stored on the device, not yet sent. */
+export function createSettle(now: () => number) {
+  const until = new Map<string, number>();
+  return {
+    hold: (opId: string) => void until.set(opId, now() + SETTLE_MS),
+    release: (opId: string) => void until.delete(opId),
+    /** Everything settling may go now (a bulk mark, Confirm, the page hidden). */
+    flush: () => until.clear(),
+    wait(op: Op) {
+      const at = until.get(op.opId);
+      if (at === undefined) return 0;
+      const left = at - now();
+      if (left <= 0) until.delete(op.opId);
+      return Math.max(0, left);
+    },
+  };
+}
+
+/**
+ * Rapid taps on one row are one queued op carrying the latest value: the op this mark
+ * rewrites, or none when it must be queued after the others. Never an op that was sent
+ * (the server may have applied it under its id), a row in conflict, nor a row a later
+ * bulk mark has touched.
+ */
+export function coalesceMark(
+  payload: Payload,
+  ops: Op[],
+  rewritable: (opId: string) => boolean,
+  blocked: (op: Op) => boolean,
+): Op | undefined {
+  if (payload.action !== "attendance-mark") return undefined;
+  let last: Op | undefined;
+  for (const op of ops) {
+    const queued = op.payload as Payload;
+    if (queued.gameId !== payload.gameId) continue;
+    if (
+      queued.action === "attendance-all-showed" ||
+      (queued.action === "attendance-mark" &&
+        queued.personId === payload.personId)
+    )
+      last = op;
+  }
+  const queued = last?.payload as Payload | undefined;
+  if (!last || queued?.action !== "attendance-mark") return undefined;
+  if (!rewritable(last.opId) || blocked(last)) return undefined;
+  return {
+    ...last,
+    payload: { ...queued, status: payload.status, deviceAt: payload.deviceAt },
+  };
+}
+
+/**
+ * Stores one change and sends it in turn. A cycled mark (`settles`) waits on the device
+ * until its row is unchanged for SETTLE_MS, so a mark passed through on the way never
+ * reaches the server; anything else (More, a bulk mark, Confirm) flushes what waits
+ * and goes at once.
+ */
+export async function submitOp(
+  deps: {
+    queue: {
+      ops(): Op[];
+      rewritable(opId: string): boolean;
+      update(op: Op): Promise<boolean>;
+      enqueue(payload: object, opId?: string): Promise<Op>;
+      replay(): Promise<void>;
+    };
+    blocked(op: Op): boolean;
+    settle: ReturnType<typeof createSettle>;
+    stamp(payload: Payload, ops: Op[]): Payload;
+    newId(): string;
+  },
+  payload: Payload,
+  settles: boolean,
+) {
+  const { queue, settle } = deps;
+  if (!settles) settle.flush();
+  const merged = coalesceMark(
+    payload,
+    queue.ops(),
+    queue.rewritable,
+    deps.blocked,
+  );
+  if (merged) {
+    if (settles) settle.hold(merged.opId);
+    else settle.release(merged.opId);
+    if (await queue.update(merged)) {
+      if (!settles) await queue.replay();
+      return;
+    }
+    // Another tab sent that operation first; this mark goes in as a new one.
+    settle.release(merged.opId);
+  }
+  const opId = deps.newId();
+  if (settles) settle.hold(opId);
+  await queue.enqueue(deps.stamp(payload, queue.ops()), opId);
+}
 
 /** Where a row's mark is: on the server, waiting, on the wire, held, or in conflict. */
 export type SyncState = "saved" | "queued" | "sending" | "held" | "conflict";
@@ -1110,7 +1217,7 @@ const rowKey = (gameId: string, personId: string) => `${gameId}:${personId}`;
 export function gamedayWiring(deps: {
   game(gameId: string): Game | undefined;
   setGame(gameId: string, update: (game: Game) => Game): void;
-  queue(): { ops(): Op[]; update(op: Op): Promise<void> } | undefined;
+  queue(): { ops(): Op[]; update(op: Op): Promise<unknown> } | undefined;
   /** Rows in conflict; `conflicts` below keeps it in step with the review store. */
   conflicted: Set<string>;
   saveConflict(record: Op): Promise<void>;

@@ -94,61 +94,32 @@
     color: var(--muted);
     font-size: var(--text-sm);
   }
-  /* The mark: filled when saved, an outline with a dashed edge while it is not. */
+  /* The wrap-up row's mark: filled by the saved state. */
   .roll-mark {
     flex: none;
-    display: inline-grid;
-    place-items: center;
     inline-size: 2.15rem;
     block-size: 2.15rem;
     border: 2px solid var(--line-strong);
     border-radius: 50%;
-    color: var(--muted);
   }
   .player-row--here .roll-mark {
     border-color: var(--accent);
     background: var(--accent);
-    color: var(--background);
   }
   .player-row--late .roll-mark {
     border-color: var(--warning);
     background: var(--warning);
-    color: var(--background);
   }
-  .player-row--none .roll-mark,
-  .player-row--running .roll-mark {
+  .player-row--none .roll-mark {
     border-color: transparent;
   }
   .player-row--no_show .roll-mark,
   .player-row--excused .roll-mark {
     border-color: var(--muted);
-    color: var(--ink);
   }
   .player-row.is-queued .roll-mark {
     border-style: dashed;
     background: transparent;
-  }
-  .player-row--here.is-queued .roll-mark {
-    color: var(--accent);
-  }
-  .player-row--late.is-queued .roll-mark {
-    color: var(--warning);
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .player-row.is-sending .roll-mark {
-      animation: roll-sending 1s ease-in-out infinite alternate;
-    }
-  }
-  @keyframes roll-sending {
-    to {
-      opacity: 0.45;
-    }
-  }
-  .player-row.is-exception .roll-mark {
-    border-style: dotted;
-    border-color: var(--warning);
-    background: transparent;
-    color: var(--warning);
   }
   /* An alert in the page, with its one fix and Dismiss. */
   .alert-banner {

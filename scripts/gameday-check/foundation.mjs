@@ -102,8 +102,7 @@ export async function run(h, size) {
     );
     await shot(t, `dock-${key}`);
   };
-  const kim = (t) =>
-    t.page.locator(".player-row-label", { hasText: "Kim Lee" });
+  const kim = (t) => t.page.getByRole("button", { name: "Kim Lee: " });
   {
     const t = await open(size);
     await t.page.goto(url("/g1"));

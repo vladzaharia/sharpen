@@ -678,7 +678,7 @@ export const guide = async (t, name) => {
     const icons = [];
     for (const row of document.querySelectorAll(".player-row")) {
       const stray = [...row.querySelectorAll("svg")].filter(
-        (icon) => !icon.closest(".roll-mark"),
+        (icon) => !icon.closest(".roll-disc"),
       );
       if (
         stray.length ||

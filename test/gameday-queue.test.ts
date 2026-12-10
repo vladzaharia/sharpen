@@ -19,7 +19,6 @@ import {
   sendFresh,
   shownConflict,
   stampMark,
-  tapBounced,
 } from "../web/apps/gameday/ops";
 import {
   createQueue,
@@ -1261,13 +1260,5 @@ describe("game day answers, MVP and lineup changes", () => {
     });
     await next.replay();
     expect(calls).toEqual([]);
-  });
-});
-
-describe("tap bounce guard", () => {
-  it("ignores a second tap on a row inside the window, by the timestamps given", () => {
-    expect(tapBounced(undefined, 10_000)).toBe(false);
-    expect(tapBounced(10_000, 10_599)).toBe(true);
-    expect(tapBounced(10_000, 10_600)).toBe(false);
   });
 });
