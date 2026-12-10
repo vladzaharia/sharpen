@@ -318,5 +318,11 @@ export const lockerRoomName = (raw: string) => {
 };
 
 /** Where a game is played, in words: the rink, then the locker room when it is known. */
-export const placeWords = (rink: string, lockerRoom: string) =>
-  [rink.trim(), lockerRoomName(lockerRoom)].filter(Boolean).join(" · ");
+/** Either part may be missing: a game kept on a phone from before locker rooms has none. */
+export const placeWords = (
+  rink: string | null | undefined,
+  lockerRoom: string | null | undefined,
+) =>
+  [(rink ?? "").trim(), lockerRoomName(lockerRoom ?? "")]
+    .filter(Boolean)
+    .join(" · ");

@@ -80,6 +80,8 @@ describe("locker room names", () => {
     );
     expect(placeWords("Kraken Iceplex", "")).toBe("Kraken Iceplex");
     expect(placeWords("", "")).toBe("");
+    expect(placeWords("Kraken Iceplex", null)).toBe("Kraken Iceplex");
+    expect(placeWords(undefined, undefined)).toBe("");
   });
 
   it("puts each emoji beside its words, and nothing when unknown", () => {
