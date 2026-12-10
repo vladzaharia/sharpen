@@ -328,6 +328,21 @@ function crossCheck(
   }
 }
 
+const quietRun = (sql: Sql, game: PenaltyGame, now: number): Run => ({
+  sql,
+  provider: game.provider,
+  league: game.league_ref,
+  now,
+  result: {
+    applied: true,
+    inserted: [],
+    changed: [],
+    adopted: [],
+    held: [],
+    warnings: [],
+  },
+});
+
 /**
  * Applies a sheet's penalties to one team's game (18.5), in the caller's transaction. League rows are keyed by the
  * game and the row's place on the page, so the same sheet again writes nothing and a corrected one replaces them. When
@@ -372,23 +387,11 @@ export function applyPenalties(
         game.id,
       )
       .toArray().length;
-    const arriving = !existing.some((row) => row.source === "league");
+    // Rows the league gave and a person's version replaced (kept on adoption) do not count as arrived.
+    const arriving = !live("league").length;
     const who = identifier(sql, game);
     if (mine.length && !decided && (arriving || open)) {
-      const run: Run = {
-        sql,
-        provider: game.provider,
-        league: game.league_ref,
-        now,
-        result: {
-          applied: true,
-          inserted: [],
-          changed: [],
-          adopted: [],
-          held: [],
-          warnings: [],
-        },
-      };
+      const run = quietRun(sql, game, now);
       const verdict = review(
         run,
         {
@@ -938,15 +941,59 @@ export function evaluatePeople(sql: Sql, people: string[], now: number) {
 }
 
 /**
- * Everyone with a penalty or an event in this game is evaluated again: the game's date or team may have changed. Where
- * the league's rows are stored, the rows an upload or a Captain entered no longer count: nothing is counted twice.
+ * A manual game took a league game's rows (adoption). Compared as a sheet is: where a person's rows and the league's agree
+ * the person's are superseded, so nothing counts twice; where they differ, one `penalties` review is held, the person's
+ * rows stand and the league's are set aside until it is decided (Use league restores them, Keep leaves them aside).
  */
-export function evaluateGame(sql: Sql, gameId: string, now: number) {
+function settleAdopted(sql: Sql, gameId: string, now: number) {
+  const game = sql
+    .exec<PenaltyGame>(
+      "SELECT id, team_id, provider, league_ref, game_ref FROM games WHERE id = ?",
+      gameId,
+    )
+    .toArray()[0];
+  if (!game) return;
+  const rows = rowsOf(sql, gameId).filter((row) => row.superseded_at === null);
+  const league = rows.filter((row) => row.source === "league");
+  const mine = rows.filter((row) => row.source !== "league");
+  if (!league.length || !mine.length) return;
+  const who = identifier(sql, game);
+  const verdict = review(
+    quietRun(sql, game, now),
+    {
+      kind: "penalties",
+      subject: gameId,
+      gameId,
+      teamId: game.team_id,
+      extra: {},
+    },
+    league.map((row) => lineOf(row, who)).sort(),
+    mine.map((row) => lineOf(row, who)).sort(),
+  );
   sql.exec(
-    `UPDATE penalties SET superseded_at = ? WHERE game_id = ? AND source <> 'league' AND superseded_at IS NULL
-       AND EXISTS (SELECT 1 FROM penalties l WHERE l.game_id = penalties.game_id AND l.source = 'league' AND l.superseded_at IS NULL)`,
+    "UPDATE penalties SET superseded_at = ? WHERE game_id = ? AND superseded_at IS NULL AND source " +
+      (verdict === "agree" ? "<> 'league'" : "= 'league'"),
     now,
     gameId,
   );
+}
+
+/** Use league on a review held at adoption: the league's stored rows count and the person's are superseded. */
+export function takeStoredPenalties(sql: Sql, gameId: string, now: number) {
+  sql.exec(
+    "UPDATE penalties SET superseded_at = NULL WHERE game_id = ? AND source = 'league'",
+    gameId,
+  );
+  sql.exec(
+    "UPDATE penalties SET superseded_at = ? WHERE game_id = ? AND source <> 'league' AND superseded_at IS NULL",
+    now,
+    gameId,
+  );
+  evaluatePeople(sql, gamePeople(sql, gameId), now);
+}
+
+/** Everyone with a penalty or an event in this game is evaluated again: the game's date or team may have changed. */
+export function evaluateGame(sql: Sql, gameId: string, now: number) {
+  settleAdopted(sql, gameId, now);
   evaluatePeople(sql, gamePeople(sql, gameId), now);
 }

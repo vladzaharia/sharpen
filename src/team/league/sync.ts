@@ -14,6 +14,7 @@ import {
   evaluateGame,
   moveGamePenalties,
   takeLeaguePenalties,
+  takeStoredPenalties,
   warningFetches,
 } from "../penalties";
 import { moveRoster } from "../roster";
@@ -1641,15 +1642,20 @@ export function decideReview(
       );
     } else if (row.kind === "penalties") {
       // The league's penalties replace the upload's.
-      if (!core || !row.game_id)
+      if (!row.game_id)
         throw new InputError("That change can't be decided here.");
-      takeLeaguePenalties(
-        core,
-        row.game_id,
-        detail.sheet as LeagueSheetRecord,
-        detail.side as Side,
-        now,
-      );
+      // Held at adoption: the league's rows are already stored, with no sheet to apply.
+      if (!detail.sheet) takeStoredPenalties(sql, row.game_id, now);
+      else if (!core)
+        throw new InputError("That change can't be decided here.");
+      else
+        takeLeaguePenalties(
+          core,
+          row.game_id,
+          detail.sheet as LeagueSheetRecord,
+          detail.side as Side,
+          now,
+        );
     } else if (row.kind === "dressed") {
       takeDressed(sql, row.game_id, row.team_id, target, now);
     } else throw new InputError("That change can't be decided here.");

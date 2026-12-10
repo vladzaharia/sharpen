@@ -859,19 +859,89 @@ describe("a game that has penalties", () => {
     });
   });
 
-  it("is adopted by a manual game that has rows of its own: the league's stand and nothing counts twice", async () => {
-    await inServer((c) => {
+  describe("by a manual game that has rows of its own", () => {
+    const setup = (c: Ctx, cls: string) => {
       c.apply(c.game("g1", "2030-01-05"), "league", FIGHT);
       const manual = c.manual("2030-01-05");
       c.sql.exec(
-        `INSERT INTO penalties (id, game_id, team_id, seq, person_id, sheet_name, period, class, source, entered_by, created_at) VALUES ('ca:${manual}:1', ?, ?, 1, 'a', '', '1', 'major', 'ca', 'cap', 1)`,
+        `INSERT INTO penalties (id, game_id, team_id, seq, person_id, sheet_name, period, class, source, entered_by, created_at) VALUES ('ca:${manual}:1', ?, ?, 1, 'a', '', '1', '${cls}', 'ca', 'cap', 1)`,
         manual,
         c.team,
       );
       c.sql.exec("DELETE FROM discipline_events");
-      c.adopt("g1", manual);
-      expect(live(c.rows(manual)).map((r) => r.source)).toEqual(["league"]);
-      expect(c.events().map((e) => e.id)).toEqual([`major:${manual}:a:1`]);
+      return manual;
+    };
+    const held = (c: Ctx) =>
+      c.sql
+        .exec<{ id: string }>(
+          "SELECT id FROM league_review WHERE kind = 'penalties' AND decision IS NULL",
+        )
+        .toArray();
+
+    it("agreeing rows: the league's stand and nothing counts twice", async () => {
+      await inServer((c) => {
+        const manual = setup(c, "major");
+        c.adopt("g1", manual);
+        expect(held(c)).toEqual([]);
+        expect(live(c.rows(manual)).map((r) => r.source)).toEqual(["league"]);
+        expect(c.events().map((e) => e.id)).toEqual([`major:${manual}:a:1`]);
+      });
+    });
+
+    it("differing rows are held and the Captain's stand", async () => {
+      await inServer((c) => {
+        const manual = setup(c, "minor");
+        c.adopt("g1", manual);
+        expect(held(c)).toHaveLength(1);
+        expect(live(c.rows(manual)).map((r) => r.source)).toEqual(["ca"]);
+        expect(c.events()).toEqual([]);
+      });
+    });
+
+    it("Use league on the held difference counts the league's rows once", async () => {
+      await inServer((c) => {
+        const manual = setup(c, "minor");
+        c.adopt("g1", manual);
+        c.core.storage.transactionSync(() =>
+          decideReview(
+            c.sql,
+            c.manager,
+            NOW + 120,
+            (held(c)[0] as { id: string }).id,
+            "apply",
+          ),
+        );
+        expect(live(c.rows(manual)).map((r) => r.source)).toEqual(["league"]);
+        expect(c.events().map((e) => e.id)).toEqual([`major:${manual}:a:1`]);
+      });
+    });
+
+    it("Keep leaves the Captain's rows counting once, and a later sheet does not bring the league's back", async () => {
+      await inServer((c) => {
+        const manual = setup(c, "major");
+        c.sql.exec("UPDATE penalties SET class = 'minor' WHERE source = 'ca'");
+        c.adopt("g1", manual);
+        c.core.storage.transactionSync(() =>
+          decideReview(
+            c.sql,
+            c.manager,
+            NOW + 120,
+            (held(c)[0] as { id: string }).id,
+            "keep",
+          ),
+        );
+        expect(live(c.rows(manual)).map((r) => r.source)).toEqual(["ca"]);
+        expect(c.events()).toEqual([]);
+        const game = c.sql
+          .exec<PenaltyGame>(
+            "SELECT id, team_id, provider, league_ref, game_ref FROM games WHERE id = ?",
+            manual,
+          )
+          .one();
+        c.apply(game, "league", FIGHT, NOW + 240);
+        expect(held(c)).toEqual([]);
+        expect(live(c.rows(manual)).map((r) => r.source)).toEqual(["ca"]);
+      });
     });
   });
 
@@ -991,6 +1061,54 @@ describe("an account merge", () => {
         ["major:g1:a:1", "dismissed"],
         ["major:g1:c:1", "expired"],
       ]);
+    });
+  });
+
+  describe("with a warning each in one game", () => {
+    const setup = (c: Ctx) => {
+      c.sql.exec("INSERT INTO people (id, name) VALUES ('c', 'Carl Cee')");
+      c.apply(c.game("g1", "2030-01-05"), "league", FIGHT);
+      c.sql.exec(
+        "INSERT INTO penalties (id, game_id, team_id, seq, person_id, sheet_name, period, class, source, entered_by, created_at) VALUES ('ca:g1:1', 'g1', ?, 1, 'c', '', '1', 'major', 'ca', 'cap', 1)",
+        c.team,
+      );
+      recountAll(c.sql, NOW);
+      c.sql.exec(
+        "UPDATE discipline_events SET warning = 'dismissed' WHERE person_id = 'a'",
+      );
+    };
+    const link = (c: Ctx, at: number) =>
+      linkAccount(c.sql, "100000000000000497", "c", DEFAULT_CHOICES, "m", at);
+    const states = (c: Ctx, person: string) =>
+      c
+        .events()
+        .filter((e) => e.person_id === person && e.warning !== "withdrawn")
+        .map((e) => [e.id, e.warning]);
+
+    it("a second merge and Unlink on top restore the same state", async () => {
+      await inServer((c) => {
+        setup(c);
+        link(c, LATER);
+        unlinkAccount(c.sql, "100000000000000497", "m", LATER + 60);
+        link(c, LATER + 120);
+        unlinkAccount(c.sql, "100000000000000497", "m", LATER + 180);
+        expect(states(c, "a")).toEqual([["major:g1:a:1", "dismissed"]]);
+      });
+    });
+
+    it("Unlink after the game was deleted throws nothing and leaves nothing of it", async () => {
+      await inServer((c) => {
+        setup(c);
+        link(c, LATER);
+        c.sql.exec("UPDATE games SET source = 'manual' WHERE id = 'g1'");
+        c.core.storage.transactionSync(() =>
+          deleteGame(c.sql, c.manager, "g1"),
+        );
+        expect(() =>
+          unlinkAccount(c.sql, "100000000000000497", "m", LATER + 60),
+        ).not.toThrow();
+        expect(c.events()).toEqual([]);
+      });
     });
   });
 });
