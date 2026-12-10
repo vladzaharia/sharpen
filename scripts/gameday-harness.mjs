@@ -479,6 +479,11 @@ export async function open(size, setup) {
           g.roster.slots = g.roster.slots.map((x) =>
             free.includes(x) ? { ...x, personId: order[free.indexOf(x)] } : x,
           );
+          // A published lineup stays as it was: the rebuilt seats wait as staged changes under Update lineup.
+          if (g.roster.state === "published")
+            g.roster.staged =
+              (g.roster.staged ?? 0) +
+              free.filter((x, i) => x.personId !== order[i]).length;
           g.roster.revision += 1;
           server.revision += 1;
         }

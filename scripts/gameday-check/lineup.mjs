@@ -255,6 +255,20 @@ export async function run(h, size) {
       drafted,
       `method ${size[0]}: draft did not redraw`,
     );
+    // A published lineup keeps what was published: the rebuild waits as staged changes, and the control stays usable.
+    await t.page.getByText(/Published .* · \d+ changes?/).waitFor();
+    assert.ok(
+      await t.page.getByRole("button", { name: "Update lineup" }).isEnabled(),
+      "Update lineup is not offered for the staged rebuild",
+    );
+    assert.ok(
+      await smart.isEnabled(),
+      "method control disabled after a switch",
+    );
+    assert.ok(
+      await traditional.isEnabled(),
+      "method control disabled after a switch",
+    );
     const lock = (list) => list.find(([, name]) => name === "Sam Ortiz");
     assert.deepEqual(lock(after), lock(drafted), "locked player moved");
     assert.deepEqual(await place(), before, `method ${size[0]}: control moved`);
