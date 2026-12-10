@@ -3,7 +3,7 @@ import {
   type Conflict,
   type Game,
   type MovePayload,
-  markWord,
+  markPhrase,
   type Payload,
 } from "./ops";
 
@@ -160,6 +160,15 @@ export const ANSWER_WORDS: Record<string, string> = {
 };
 export const answerWord = (status: string | null | undefined) =>
   (status && ANSWER_WORDS[status]) || "No reply";
+/** The answer as it reads inside a sentence. */
+const ANSWER_PHRASES: Record<string, string> = {
+  in: "in",
+  maybe: "maybe",
+  out: "out",
+  scratch: "out",
+};
+export const answerPhrase = (status: string | null | undefined) =>
+  (status && ANSWER_PHRASES[status]) || "no reply";
 
 export type GameAlert = Game["alerts"][number];
 /** The alerts the Lineup tab shows as banners. */
@@ -183,8 +192,8 @@ export function conflictWords(conflict: Conflict, game: Game) {
   if (conflict.kind === "answer")
     return {
       title: name(conflict.personId),
-      theirs: `${by} answered ${answerWord(conflict.current?.status).toLowerCase()}`,
-      mine: `You answered ${answerWord(conflict.mine).toLowerCase()}`,
+      theirs: `${by} answered ${answerPhrase(conflict.current?.status)}`,
+      mine: `You answered ${answerPhrase(conflict.mine)}`,
       keep: "Keep",
       replace: "Replace",
     };
@@ -236,8 +245,8 @@ export function conflictWords(conflict: Conflict, game: Game) {
   }
   return {
     title: name(conflict.personId),
-    theirs: `${by} marked ${markWord(conflict.current.status).toLowerCase()}`,
-    mine: `You marked ${markWord(conflict.mine).toLowerCase()}`,
+    theirs: `${by} marked ${markPhrase(conflict.current.status)}`,
+    mine: `You marked ${markPhrase(conflict.mine)}`,
     keep: "Keep",
     replace: "Replace",
   };

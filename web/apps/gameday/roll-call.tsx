@@ -14,6 +14,7 @@ import { Badge, Button, ConfirmDialog, Empty, InFlight, Sheet } from "../../ui";
 import type { Op } from "../queue-store";
 import { AppShell } from "../shell";
 import { gameTitle, type Held } from "./gameday";
+import { answerPhrase } from "./lineup-model";
 import {
   type Conflict,
   effectiveMarks,
@@ -487,7 +488,9 @@ export function RollCall({
             mark(row, "here");
           }}
         >
-          <p>{anyway.person.name} answered out.</p>
+          <p>
+            {anyway.person.name} answered {answerPhrase(anyway.answer)}.
+          </p>
         </ConfirmDialog>
       )}
       {confirm === "all" && (
