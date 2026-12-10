@@ -140,30 +140,30 @@ describe("app document head", () => {
     expect(response.headers.get("Cache-Control")).toBe("public, max-age=3600");
   });
 
-  it.each(["/apps/gameday", "/apps/gameday/team/players", "/apps/sharpening"])(
-    "%s returns there after sign-in",
-    async (path) => {
-      const next = encodeURIComponent(path);
-      const signin = await get(`/signin?next=${next}`);
-      expect(await signin.text()).toContain(
-        `href="/auth/discord?next=${next}"`,
-      );
-      const begin = await SELF.fetch(
-        `https://sharpen.example/auth/discord?next=${next}`,
-        { redirect: "manual" },
-      );
-      const state = new URL(
-        begin.headers.get("Location") ?? "",
-      ).searchParams.get("state");
-      const cancelled = await SELF.fetch(
-        `https://sharpen.example/auth/callback?state=${state}`,
-        {
-          headers: {
-            Cookie: begin.headers.get("Set-Cookie")?.split(";")[0] ?? "",
-          },
+  it.each([
+    "/apps/gameday",
+    "/apps/gameday/team/players",
+    "/apps/sharpening",
+    "/apps/sharpening/sessions/s1",
+  ])("%s returns there after sign-in", async (path) => {
+    const next = encodeURIComponent(path);
+    const signin = await get(`/signin?next=${next}`);
+    expect(await signin.text()).toContain(`href="/auth/discord?next=${next}"`);
+    const begin = await SELF.fetch(
+      `https://sharpen.example/auth/discord?next=${next}`,
+      { redirect: "manual" },
+    );
+    const state = new URL(begin.headers.get("Location") ?? "").searchParams.get(
+      "state",
+    );
+    const cancelled = await SELF.fetch(
+      `https://sharpen.example/auth/callback?state=${state}`,
+      {
+        headers: {
+          Cookie: begin.headers.get("Set-Cookie")?.split(";")[0] ?? "",
         },
-      );
-      expect(await cancelled.text()).toContain(`next=${next}`);
-    },
-  );
+      },
+    );
+    expect(await cancelled.text()).toContain(`next=${next}`);
+  });
 });

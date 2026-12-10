@@ -156,6 +156,9 @@ function seed(sql: Sql) {
     "INSERT INTO ca_alerts (id, team_id, kind, detail, mention, claimed_by, created_at) VALUES ('a1', 'blue', 'late-out', '{}', 0, 'pa', 1)",
   );
   sql.exec(
+    "INSERT INTO team_events (id, team_id, title, starts_at, ends_at, created_by, created_at, updated_by, updated_at, version) VALUES ('ev1', 'blue', 'Skate', 10, 20, 'pa', 1, 'pa', 1, 1)",
+  );
+  sql.exec(
     "INSERT INTO review_flags (subject, flag, set_by, set_at) VALUES ('person:pa', 'non-league', 'test', 1)",
   );
   // Game day: both people have attendance for g1 (the player's stays), the account's alone for g2.
@@ -342,7 +345,7 @@ describe("merging an account into a player", () => {
       seed(sql);
       const before = snapshot(sql);
       const result = act(sql, manager, merge());
-      expect(result).toMatchObject({ moved: 8, dropped: 6 });
+      expect(result).toMatchObject({ moved: 10, dropped: 6 });
       expect(
         rows(
           sql,
@@ -388,6 +391,9 @@ describe("merging an account into a player", () => {
       expect(rows(sql, "SELECT claimed_by FROM ca_alerts")).toEqual([
         { claimed_by: "px" },
       ]);
+      expect(
+        rows(sql, "SELECT created_by, updated_by FROM team_events"),
+      ).toEqual([{ created_by: "px", updated_by: "px" }]);
       // A flag on the account's old person does not apply to the player.
       expect(rows(sql, "SELECT subject FROM review_flags")).toEqual([
         { subject: "person:pa" },
@@ -973,9 +979,6 @@ describe("every table that names a person", () => {
     "person_phones.person_id": "moved by merge.ts ROWS (sharpen-42 follow-up)",
     "person_phones.set_by": "moved by merge.ts ROWS (sharpen-42 follow-up)",
     "player_prefs.person_id": "moved by merge.ts ROWS (sharpen-42 follow-up)",
-    "team_events.created_by": "the person who added the event, kept as written",
-    "team_events.updated_by":
-      "the person who last changed the event, kept as written",
   };
   /** A column of "whoever did it": a Discord id, kept as written. */
   const ACTOR = /(^|_)by$/;
@@ -1087,7 +1090,7 @@ describe("the team action route", () => {
     const payload = { requestId: crypto.randomUUID(), ...merge() };
     const first = await workshop().submitTeam(boss, payload);
     expect(first).toMatchObject({
-      result: { saved: true, moved: 8, dropped: 6 },
+      result: { saved: true, moved: 10, dropped: 6 },
     });
     expect(await workshop().submitTeam(boss, payload)).toEqual(first);
     expect(

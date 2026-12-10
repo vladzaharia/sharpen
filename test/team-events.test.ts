@@ -4,6 +4,7 @@ import {
   addEvent,
   cancelEvent,
   editEvent,
+  eventTeam,
   eventTimes,
   forgetTeamEvents,
   teamEvents,
@@ -22,7 +23,8 @@ afterAll(() => restore());
 const NOW = Date.UTC(2026, 11, 9, 12) / 1000;
 const DAY = 86400;
 const cap = { personId: "cap", mayManage: true };
-const player = { personId: "p1", mayManage: false };
+const capOf = (teamId: string) => ({ ...cap, teamId });
+const player = { personId: "p1", mayManage: false, teamId: "blue" };
 const LA = "America/Los_Angeles";
 
 const inServer = <T>(run: (sql: SqlStorage) => T) =>
@@ -66,7 +68,7 @@ describe("team events", () => {
       });
       const edited = editEvent(
         sql,
-        cap,
+        capOf("blue"),
         "e1",
         { title: " Dinner ", note: "Bring cash" },
         1,
@@ -78,22 +80,26 @@ describe("team events", () => {
         place: "Rink 2",
         version: 2,
       });
-      const cancelled = cancelEvent(sql, cap, "e1", 2, NOW + 2);
+      const cancelled = cancelEvent(sql, capOf("blue"), "e1", 2, NOW + 2);
       expect(cancelled).toMatchObject({ cancelled: true, version: 3 });
-      expect(cancelEvent(sql, cap, "e1", 2, NOW + 3).version).toBe(3);
+      expect(cancelEvent(sql, capOf("blue"), "e1", 2, NOW + 3).version).toBe(3);
       expect(
-        fails(() => editEvent(sql, cap, "e1", { title: "x" }, 3, NOW)),
+        fails(() =>
+          editEvent(sql, capOf("blue"), "e1", { title: "x" }, 3, NOW),
+        ),
       ).toBe("This event is cancelled.");
     }));
 
   it("refuses a stale version", () =>
     inServer((sql) => {
       addEvent(sql, cap, "blue", input("e1"), NOW);
-      editEvent(sql, cap, "e1", { title: "A" }, 1, NOW);
+      editEvent(sql, capOf("blue"), "e1", { title: "A" }, 1, NOW);
       expect(
-        fails(() => editEvent(sql, cap, "e1", { title: "B" }, 1, NOW)),
+        fails(() =>
+          editEvent(sql, capOf("blue"), "e1", { title: "B" }, 1, NOW),
+        ),
       ).toBe("This event changed.");
-      expect(fails(() => cancelEvent(sql, cap, "e1", 1, NOW))).toBe(
+      expect(fails(() => cancelEvent(sql, capOf("blue"), "e1", 1, NOW))).toBe(
         "This event changed.",
       );
       expect(teamEvents(sql, ["blue"], 0, NOW * 2)[0]).toMatchObject({
@@ -114,6 +120,45 @@ describe("team events", () => {
       );
       expect(again).toEqual(first);
       expect(sql.exec("SELECT COUNT(*) AS n FROM team_events").one().n).toBe(1);
+    }));
+
+  it("refuses an add that names another team's event id", () =>
+    inServer((sql) => {
+      const first = addEvent(sql, cap, "blue", input("e1"), NOW);
+      expect(fails(() => addEvent(sql, cap, "red", input("e1"), NOW))).toBe(
+        "Event not found.",
+      );
+      expect(addEvent(sql, cap, "blue", input("e1"), NOW)).toEqual(first);
+    }));
+
+  it("does not let a manager of one team change another team's event", () =>
+    inServer((sql) => {
+      addEvent(sql, cap, "blue", input("e1"), NOW);
+      expect(eventTeam(sql, "e1")).toBe("blue");
+      expect(eventTeam(sql, "nope")).toBeNull();
+      expect(
+        fails(() => editEvent(sql, capOf("red"), "e1", { title: "x" }, 1, NOW)),
+      ).toBe("Event not found.");
+      expect(fails(() => cancelEvent(sql, capOf("red"), "e1", 1, NOW))).toBe(
+        "Event not found.",
+      );
+      expect(teamEvents(sql, ["blue"], 0, NOW * 2)[0]).toMatchObject({
+        title: "Skate",
+        cancelled: false,
+        version: 1,
+      });
+    }));
+
+  it("reads 200 teams in one call, by start", () =>
+    inServer((sql) => {
+      const ids = Array.from({ length: 200 }, (_, i) => `t${i}`);
+      for (const [i, id] of ids.entries())
+        addEvent(sql, cap, id, input(`e${i}`, NOW + (200 - i) * 60), NOW);
+      const list = teamEvents(sql, ids, 0, NOW * 2);
+      expect(list).toHaveLength(200);
+      expect(list.map((e) => e.startsAt)).toEqual(
+        [...list.map((e) => e.startsAt)].sort((a, b) => a - b),
+      );
     }));
 
   it("refuses a player", () =>
@@ -159,7 +204,7 @@ describe("team events", () => {
       addEvent(sql, cap, "red", input("r1", NOW + 2 * DAY), NOW);
       addEvent(sql, cap, "blue", input("b1", NOW + DAY), NOW);
       addEvent(sql, cap, "green", input("g1", NOW + 2 * DAY), NOW);
-      cancelEvent(sql, cap, "r1", 1, NOW);
+      cancelEvent(sql, capOf("red"), "r1", 1, NOW);
       const list = teamEvents(sql, ["blue", "red"], NOW, NOW + 3 * DAY);
       expect(list.map((e) => [e.id, e.cancelled])).toEqual([
         ["b1", false],

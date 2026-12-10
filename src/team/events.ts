@@ -22,6 +22,11 @@ export type TeamEvent = {
 
 /** The caller decides whether the actor may manage the team (Game Day's team check, or a manager). */
 export type EventWho = { personId: string; mayManage: boolean };
+/** `teamId` is the team the caller's `mayManage` was decided for; an event of another team is not found. */
+export type EventActor = EventWho & { teamId: string };
+
+/** Events are read in batches: SQLite in a Durable Object allows 100 bound values per query. */
+const ID_BATCH = 90;
 
 export type EventInput = {
   title: string;
@@ -115,9 +120,15 @@ const read = (sql: Sql, id: string) => {
   return row ? toEvent(row) : undefined;
 };
 
-function load(sql: Sql, who: EventWho, id: string): TeamEvent {
+/** The team an event belongs to; null when there is no such event. */
+export function eventTeam(sql: Sql, eventId: string): string | null {
+  return read(sql, eventId)?.teamId ?? null;
+}
+
+function load(sql: Sql, who: EventActor, id: string): TeamEvent {
   const event = read(sql, id);
-  if (!event) throw new InputError("Event not found.");
+  if (!event || event.teamId !== who.teamId)
+    throw new InputError("Event not found.");
   if (!who.mayManage) throw new InputError(NOT_ALLOWED);
   return event;
 }
@@ -129,17 +140,26 @@ export function teamEvents(
   from: number,
   to: number,
 ): TeamEvent[] {
-  if (!teamIds.length) return [];
-  const marks = teamIds.map(() => "?").join(", ");
-  return sql
-    .exec<Row>(
-      `SELECT ${COLUMNS} FROM team_events WHERE team_id IN (${marks}) AND starts_at >= ? AND starts_at < ? ORDER BY starts_at, id`,
-      ...teamIds,
-      from,
-      to,
-    )
-    .toArray()
-    .map(toEvent);
+  const events: TeamEvent[] = [];
+  for (let at = 0; at < teamIds.length; at += ID_BATCH) {
+    const chunk = teamIds.slice(at, at + ID_BATCH);
+    const marks = chunk.map(() => "?").join(", ");
+    events.push(
+      ...sql
+        .exec<Row>(
+          `SELECT ${COLUMNS} FROM team_events WHERE team_id IN (${marks}) AND starts_at >= ? AND starts_at < ? ORDER BY starts_at, id`,
+          ...chunk,
+          from,
+          to,
+        )
+        .toArray()
+        .map(toEvent),
+    );
+  }
+  return events.sort(
+    (a, b) =>
+      a.startsAt - b.startsAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+  );
 }
 
 /** Adds an event under the caller's id; a delivery repeated with the same id is the one row. */
@@ -152,7 +172,10 @@ export function addEvent(
 ): TeamEvent {
   if (!who.mayManage) throw new InputError(NOT_ALLOWED);
   const existing = read(sql, input.id);
-  if (existing) return existing;
+  if (existing) {
+    if (existing.teamId !== teamId) throw new InputError("Event not found.");
+    return existing;
+  }
   const text = clean(input, true);
   checkTimes(input.startsAt, input.endsAt, now);
   sql.exec(
@@ -176,7 +199,7 @@ export function addEvent(
 /** Changes the fields given. A stale version, or a cancelled event, is refused. */
 export function editEvent(
   sql: Sql,
-  who: EventWho,
+  who: EventActor,
   eventId: string,
   patch: Partial<EventInput>,
   expectedVersion: number,
@@ -208,7 +231,7 @@ export function editEvent(
 /** Cancels an event, keeping the row. Cancelling a cancelled event changes nothing. */
 export function cancelEvent(
   sql: Sql,
-  who: EventWho,
+  who: EventActor,
   eventId: string,
   expectedVersion: number,
   now: number,
