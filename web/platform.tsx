@@ -83,7 +83,7 @@ function Query<T>({
   };
   children: (data: T) => ReactNode;
 }) {
-  if (query.isPending) return <Pending />;
+  if (query.isPending) return <Pending page />;
   if (query.isError && query.data === undefined)
     return (
       <Failure

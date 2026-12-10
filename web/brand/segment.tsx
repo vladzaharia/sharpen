@@ -1,5 +1,4 @@
 import type { CSSProperties } from "react";
-import "./css/data.css";
 
 /** Seven-segment numerals for a game time or a score. Never for a jersey number. */
 export const SEGMENTS: Record<string, string> = {

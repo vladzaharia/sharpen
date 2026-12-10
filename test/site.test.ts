@@ -41,7 +41,7 @@ describe("the marketing page at /", () => {
       );
     expect(external).toEqual([]);
     expect(html).not.toContain("fonts.googleapis");
-    expect(html).not.toContain("Jersey 93");
+    expect(html).toContain("/fonts/jersey-93-latin.woff2");
     // The page's inline script runs by hash, so an injected script is blocked.
     const policy = response.headers.get("Content-Security-Policy") ?? "";
     expect(policy).not.toContain("nonce-");

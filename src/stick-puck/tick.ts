@@ -1,7 +1,7 @@
 import { runModuleStep } from "../core/delivery";
 import type { Core, Post } from "../core/module";
 import { cleanupWake, collectRetired, deleteNoted } from "./cleanup";
-import { packOf, rinkSource } from "./packs/index";
+import { followedRinks, packOf, rinkSource } from "./packs/index";
 import { DI_KIND, diWeek, spWeek, syncArenaPosts } from "./posts";
 import { dueWeeks, publishAt, pullWeeks, weekStarts } from "./schedule";
 import {
@@ -129,7 +129,7 @@ export function stickPuckWake(core: Core): number[] {
     const waiting = SESSION_KINDS.some(
       (kind) =>
         kindChannel(core, kind) &&
-        pack.rinks.some((r) => rinkSource(r, kind)) &&
+        followedRinks(pack, s).some((r) => rinkSource(r, kind)) &&
         !sql
           .exec<{ n: number }>(
             "SELECT COUNT(*) AS n FROM sp_arenas WHERE pack_id = ? AND week_start = ? AND kind = ?",

@@ -11,6 +11,8 @@
     "./**/*.tsx",
     "../test/queue.test.ts",
     "../test/brand-kit.test.tsx",
+    "../test/web-states.test.tsx",
+    "../test/team-game-hero.test.tsx",
     "../test/jersey-number.test.ts",
     "../test/gameday-queue.test.ts",
     "../test/gameday-lineup-client.test.ts",

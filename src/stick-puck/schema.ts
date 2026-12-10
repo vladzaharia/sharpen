@@ -99,4 +99,17 @@ export const STICK_PUCK_MIGRATIONS: Migration[] = [
       if (!has) sql.exec("ALTER TABLE sp_going ADD COLUMN role TEXT");
     },
   },
+  {
+    name: "sp-0005-follow",
+    run(sql) {
+      const has = sql
+        .exec<{ name: string }>("PRAGMA table_info(sp_settings)")
+        .toArray()
+        .some((row) => row.name === "follow");
+      if (has) return;
+      sql.exec("ALTER TABLE sp_settings ADD COLUMN follow TEXT");
+      // Servers that were set up before rinks could be chosen keep every rink.
+      sql.exec(`UPDATE sp_settings SET follow = '{"all":true}'`);
+    },
+  },
 ];

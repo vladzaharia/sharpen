@@ -735,11 +735,7 @@ try {
         .getByRole("heading", { name: "Sign in", exact: true })
         .waitFor();
       const links = page.locator("main a");
-      assert.deepEqual(await links.allInnerTexts(), [
-        "Continue with Discord",
-        "Privacy",
-        "Terms",
-      ]);
+      assert.deepEqual(await links.allInnerTexts(), ["Continue with Discord"]);
       assert.equal(
         await links.nth(0).getAttribute("href"),
         `/auth/discord?next=${encodeURIComponent(primary)}`,
@@ -756,13 +752,19 @@ try {
     }
     await page.goto(`${origin}/signin`);
     await page.screenshot({ path: `${output}/sign-in-${name}.png` });
-    // Focus order: primary, Privacy, Terms.
+    // Focus order: header lockup, primary, footer lockup, Terms, Privacy.
     const order = [];
-    for (let index = 0; index < 3; index += 1) {
+    for (let index = 0; index < 5; index += 1) {
       await page.keyboard.press("Tab");
       order.push(await page.evaluate(() => document.activeElement.textContent));
     }
-    assert.deepEqual(order, ["Continue with Discord", "Privacy", "Terms"]);
+    assert.deepEqual(order, [
+      "Sharpen",
+      "Continue with Discord",
+      "Sharpen",
+      "Terms",
+      "Privacy",
+    ]);
     const primaryHref = await page
       .getByRole("link", { name: "Continue with Discord", exact: true })
       .getAttribute("href");
@@ -784,7 +786,7 @@ try {
         .getAttribute("href"),
       `/auth/discord?next=${encodeURIComponent(`/go?guild=${server}`)}`,
     );
-    assert.equal(await page.locator("main img").count(), 1);
+    assert.equal(await page.locator("main img").count(), 0);
     assert.ok(!requests.some((url) => url.includes("guild-icons")));
     assert.ok(
       await page.evaluate(
@@ -899,8 +901,6 @@ try {
       .waitFor();
     assert.deepEqual(await page.locator("main a").allInnerTexts(), [
       "Try again",
-      "Privacy",
-      "Terms",
     ]);
     await page.screenshot({ path: `${output}/phone-auth-cancelled.png` });
     for (const width of [820, 1440]) {

@@ -69,6 +69,10 @@ const entryServer = (server: ServerBrand | undefined) => {
   return `<div class="entry-server">${icon}<span>${escapeHtml(name)}</span></div>`;
 };
 type AccessError = "expired" | "cancelled" | "discord" | "setup" | "missing";
+const LOCKUP =
+  '<a class="site-lockup" href="/"><img src="/brand/four-reverse.svg" alt="" width="32" height="32"><span>Sharpen</span></a>';
+const SITE_TOP = `<header class="site-top"><div class="site-wrap">${LOCKUP}</div></header>`;
+const SITE_FOOT = `<footer class="site-foot"><div class="site-wrap">${LOCKUP}<p>Sharpen is operated by Polaris Key LLC.</p><nav aria-label="Legal and support"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:support@sharpen.here">support@sharpen.here</a></nav></div></footer>`;
 const shell = (
   title: string,
   body: string,
@@ -76,7 +80,7 @@ const shell = (
   heading = `<h1>${title}</h1>`,
 ) =>
   new Response(
-    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0f161c"><title>${title} · Sharpen</title><link rel="icon" type="image/svg+xml" href="/brand/four-favicon-32.svg"><link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png"><meta name="color-scheme" content="dark"><link rel="preload" href="/fonts/public-sans-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/big-shoulders-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/access.css"><main id="main" class="entry"><section class="panel entry-card"><img src="/brand/four-reverse.svg" width="46" height="46" alt="Sharpen">${heading}${body}<nav class="legal" aria-label="Legal"><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></section></main></html>`,
+    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0f161c"><title>${title} · Sharpen</title><link rel="icon" type="image/svg+xml" href="/brand/four-favicon-32.svg"><link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png"><meta name="color-scheme" content="dark"><link rel="preload" href="/fonts/public-sans-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/big-shoulders-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/access.css">${SITE_TOP}<main id="main" class="entry"><section class="panel entry-card">${heading}${body}</section></main>${SITE_FOOT}</html>`,
     {
       status,
       headers: {
@@ -122,6 +126,14 @@ export function signedInPage(session: {
     signOut(session.csrf),
     200,
     `<p class="entry-lead">Signed in as</p><div class="entry-person"><img class="entry-avatar" src="${avatarUrl(session.id, session.avatar)}" width="40" height="40" alt=""><h1>${escapeHtml(session.name)}</h1></div>`,
+  );
+}
+/** The page for a failure nobody planned for. */
+export function errorPage() {
+  return shell(
+    "Something went wrong",
+    '<div class="access-actions"><a class="button button--primary" href="/">Home</a></div>',
+    500,
   );
 }
 export function accessError(
