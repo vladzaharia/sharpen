@@ -1,0 +1,389 @@
+import { runInDurableObject } from "cloudflare:test";
+import { describe, expect, it } from "vitest";
+import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
+import type { Core } from "../src/core/module";
+import type { FeedStatus } from "../src/team/league/feed";
+import {
+  type LeaguePort,
+  leagueJobResponse,
+  runLeagueJobs,
+} from "../src/team/league/jobs";
+import type { FeedResponse } from "../src/team/league/provider";
+import { allowed, parseRobots } from "../src/team/league/robots";
+import { leagueSource, type SourceJob } from "../src/team/league/source";
+import {
+  parseDivisionDirectory,
+  parseDivisionStandings,
+  parseTeamHeader,
+  parseTeamSeasonStats,
+} from "../src/team/league/sources/khl/khl-division";
+import { type PlanGate, planJobs } from "../src/team/league/sync";
+import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
+import standings10a from "./fixtures/khl/division_standings_10a.html?raw";
+import standings10b from "./fixtures/khl/division_standings_10b.html?raw";
+import stats10a from "./fixtures/khl/division_team_stats_22824.html?raw";
+import stats10b from "./fixtures/khl/division_team_stats_24004.html?raw";
+import statsEmpty from "./fixtures/khl/division_team_stats_empty.synth.html?raw";
+import robots from "./fixtures/khl/robots.txt?raw";
+import roster from "./fixtures/khl/team_roster.sample.html?raw";
+import { namespace } from "./helpers";
+
+const DAY = 24 * 3600;
+const NOW = Math.floor(Date.UTC(2030, 0, 1, 20) / 1000);
+const FULL: PlanGate = { scope: "full", disallowed: [] };
+const source = leagueSource("khl");
+
+describe("the division pages", () => {
+  it("finds a division's standings page in the menu of any standings page", () => {
+    expect(parseDivisionDirectory(standings10a, "10B")).toBe("5033");
+    expect(parseDivisionDirectory(standings10b, "10A")).toBe("2421");
+    expect(parseDivisionDirectory(standings10a, "3A")).toBe("581");
+    expect(parseDivisionDirectory(standings10a, "99Z")).toBeNull();
+  });
+
+  it("reads a division's teams and their games played", () => {
+    const page = parseDivisionStandings(standings10b);
+    expect(page.divisionRef).toBe("10B");
+    expect(page.warnings).toEqual([]);
+    expect(page.teams.map((team) => [team.leagueTeamRef, team.played])).toEqual(
+      [
+        ["24005", 11],
+        ["24004", 11],
+        ["24146", 0],
+        ["24149", 0],
+        ["24147", 0],
+        ["24148", 0],
+      ],
+    );
+    const a = parseDivisionStandings(standings10a);
+    expect(a.divisionRef).toBe("10A");
+    expect(a.teams).toHaveLength(6);
+    expect(a.teams.every((team) => team.played > 0)).toBe(true);
+  });
+
+  it("reads a team's skaters and goalies", () => {
+    const page = parseTeamSeasonStats(stats10b, "24004");
+    expect(page.warnings).toEqual([]);
+    expect(page.skaters.length).toBeGreaterThan(15);
+    expect(page.skaters[0]).toEqual({
+      leagueTeamRef: "24004",
+      playerRef: "684790",
+      name: "Jade Van Wieringen",
+      games: 7,
+      goals: 0,
+      assists: 0,
+      pim: 0,
+    });
+    expect(page.goalies).toHaveLength(6);
+    expect(page.goalies[0]).toEqual({
+      leagueTeamRef: "24004",
+      playerRef: "684763",
+      name: "Kit McGee",
+      games: 3,
+      savePct: 0.804,
+      goalsAgainst: 18,
+    });
+    expect(
+      parseTeamSeasonStats(stats10a, "22824").skaters.length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("reads a team with an empty stats table as having none, not as a broken page", () => {
+    const page = parseTeamSeasonStats(statsEmpty, "24146");
+    expect(page).toEqual({
+      skaters: [],
+      goalies: [],
+      found: true,
+      warnings: [],
+    });
+    const missing = parseTeamSeasonStats("<html></html>", "24146");
+    expect(missing.found).toBe(false);
+    expect(missing.warnings).toEqual(["stats: no stats table"]);
+  });
+
+  it("reads the team and division off a team page's heading", () => {
+    expect(parseTeamHeader(stats10b)).toEqual({
+      name: "Salish Stellers",
+      division: "10B",
+    });
+    expect(parseTeamHeader(roster)).toSatisfy(
+      (head: unknown) => head === null || typeof head === "object",
+    );
+  });
+
+  it("names neighbours from the label alone, nearest first, stronger first on a tie", () => {
+    const near = source?.divisionNeighbours?.("10B") ?? [];
+    expect(near.slice(0, 4)).toEqual(["10A", "10C", "10D", "9B"]);
+    expect(near).not.toContain("10B");
+    expect(source?.divisionNeighbours?.("4A")?.slice(0, 2)).toEqual([
+      "4B",
+      "4C",
+    ]);
+    expect(source?.divisionNeighbours?.("Main Division")).toEqual([]);
+  });
+
+  it("asks only for pages robots.txt allows", () => {
+    const rules = parseRobots(robots);
+    for (const path of [
+      "/standings?season=2143",
+      "/standings/5033/?season=2143",
+      "/team/24004/stats/?season=2143",
+    ])
+      expect(allowed(rules, path)).toBe(true);
+  });
+});
+
+type Run = {
+  core: Core;
+  sql: SqlStorage;
+  urls: Map<string, string>;
+  plan: (now?: number) => void;
+  send: (now: number) => Promise<string[]>;
+  answer: (jobId: string, body: string, now?: number) => void;
+};
+let sequence = 0;
+async function inServer<T>(run: (run: Run) => Promise<T> | T): Promise<T> {
+  const stub = namespace().getByName(`league-khl-division-${sequence++}`);
+  return runInDurableObject(stub, async (_, state) => {
+    runMigrations(state.storage, CORE_MIGRATIONS);
+    runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
+    const sent: string[] = [];
+    const urls = new Map<string, string>();
+    const keys = new Map<string, string>();
+    const status = {
+      day: "2030-01-01",
+      fetch: "full",
+      server: { sent: 0, reserve: 0, budget: 200 },
+      all: { sent: 0, reserve: 0, budget: 1000 },
+      hold: null,
+      paused: false,
+      disallowed: [],
+      robotsReadAt: 0,
+    } as unknown as FeedStatus;
+    const feed = {
+      request: async (
+        _g: string,
+        jobId: string,
+        request: { key: string; url: string },
+      ) => {
+        sent.push(jobId);
+        urls.set(jobId, request.url);
+        keys.set(jobId, request.key);
+      },
+      reserve: async () => {},
+      scope: async () => {},
+      forget: async () => {},
+      status: async () => structuredClone(status),
+    };
+    const port = {
+      guildId: "g",
+      fetch: "full",
+      feed: () => feed,
+    } as unknown as LeaguePort;
+    const core = { storage: state.storage, league: port } as Core;
+    return run({
+      core,
+      sql: state.storage.sql,
+      urls,
+      plan: (now = NOW) => planJobs(core, now, FULL),
+      send: async (now) => {
+        const before = sent.length;
+        await runLeagueJobs(core, now * 1000);
+        return sent
+          .slice(before)
+          .filter((id) => id.startsWith("division-stats"));
+      },
+      answer: (jobId, body, now = NOW) =>
+        state.storage.transactionSync(() =>
+          leagueJobResponse(
+            core,
+            jobId,
+            {
+              key: keys.get(jobId) ?? "",
+              status: 200,
+              body,
+              fetchedAt: now * 1000,
+              fromCache: false,
+            } satisfies FeedResponse,
+            now,
+          ),
+        ),
+    });
+  });
+}
+
+/** Our team plays in 10B of season 2143, with a team in 10A on the site as well. */
+function seed(sql: SqlStorage) {
+  sql.exec("INSERT INTO teams (id, name) VALUES ('t1', 'Stellers')");
+  sql.exec(
+    "INSERT INTO team_league_sources (team_id, source, set_by, set_at) VALUES ('t1', 'khl', 'm', 0)",
+  );
+  sql.exec(
+    "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at, sync) VALUES ('t1', 'khl', '9941', '2143', '24004', 'm', ?, 'auto')",
+    NOW - 100,
+  );
+  sql.exec(
+    "INSERT INTO league_seasons (provider, league_ref, season_ref, discovered_at, last_game_at) VALUES ('khl', '9941', '2143', 0, ?)",
+    NOW + 30 * DAY,
+  );
+  for (const [ref, division] of [
+    ["24004", "10B"],
+    ["24005", "10B"],
+    ["22824", "10A"],
+  ])
+    sql.exec(
+      "INSERT INTO league_teams (provider, league_ref, season_ref, league_team_ref, name, division, seen_at) VALUES ('khl', '9941', '2143', ?, ?, ?, 0)",
+      ref,
+      `Team ${ref}`,
+      division,
+    );
+}
+const jobs = (sql: SqlStorage) =>
+  sql
+    .exec<{ id: string; state: string }>(
+      "SELECT id, state FROM league_jobs WHERE kind = 'division-stats' ORDER BY id",
+    )
+    .toArray();
+const count = (sql: SqlStorage, table: string) =>
+  sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table}`).one().n;
+
+/** Runs one division's read to its end, answering each page; returns the URLs asked for, in order. */
+async function readDivision(run: Run, now = NOW) {
+  const asked: string[] = [];
+  const answers: Record<string, string> = {
+    standings: standings10b,
+    "/team/24004/": stats10b,
+    "/team/24005/": stats10b,
+  };
+  run.plan(now);
+  for (let round = 0; round < 6; round++) {
+    const sent = await run.send(now + round * 20);
+    if (!sent.length) break;
+    for (const id of sent) {
+      const url = run.urls.get(id) as string;
+      asked.push(url);
+      const path = new URL(url).pathname;
+      run.answer(
+        id,
+        path === "/standings"
+          ? standings10a
+          : path.startsWith("/standings/")
+            ? (answers.standings as string)
+            : (answers[path.slice(0, 12)] as string),
+        now + round * 20,
+      );
+    }
+  }
+  return asked;
+}
+
+describe("the division read of the league", () => {
+  it("reads a division in a directory page, its standings page and a page for each team that has played", () =>
+    inServer(async (run) => {
+      seed(run.sql);
+      const asked = await readDivision(run);
+      // Our division: the directory, its standings and the two teams that have played (the other four have no games).
+      expect(asked.slice(0, 4)).toEqual([
+        "https://krakenhockeyleague.com/standings?season=2143",
+        "https://krakenhockeyleague.com/standings/5033/?season=2143",
+        "https://krakenhockeyleague.com/team/24004/stats/?season=2143",
+        "https://krakenhockeyleague.com/team/24005/stats/?season=2143",
+      ]);
+      // Thin, so the nearest neighbour is read next; the directory is the same page, which the feed serves from its copy.
+      expect(asked.slice(4, 6)).toEqual([
+        "https://krakenhockeyleague.com/standings?season=2143",
+        "https://krakenhockeyleague.com/standings/2421/?season=2143",
+      ]);
+      expect(count(run.sql, "division_skaters")).toBeGreaterThan(30);
+      expect(
+        run.sql
+          .exec<{ n: number }>(
+            "SELECT COUNT(DISTINCT league_team_ref) AS n FROM division_skaters WHERE division_ref = '10B'",
+          )
+          .one().n,
+      ).toBe(2);
+    }));
+
+  it("stores a page once however often it is delivered, and a restart mid-division plans nothing twice", () =>
+    inServer(async (run) => {
+      seed(run.sql);
+      run.plan();
+      const [first] = await run.send(NOW);
+      // A restart plans again while the first page is on its way.
+      run.plan(NOW + 30);
+      run.plan(NOW + 60);
+      expect(jobs(run.sql)).toHaveLength(1);
+      run.answer(first as string, standings10a);
+      run.answer(first as string, standings10a);
+      expect(jobs(run.sql).map((job) => job.state)).toEqual(["done", "due"]);
+      const [second] = await run.send(NOW + 20);
+      // Restart again with the second page waiting, then deliver the answer twice.
+      run.plan(NOW + 40);
+      expect(jobs(run.sql)).toHaveLength(2);
+      run.answer(second as string, standings10b, NOW + 20);
+      run.answer(second as string, standings10b, NOW + 20);
+      expect(jobs(run.sql)).toHaveLength(4);
+      expect(
+        run.sql
+          .exec<{ n: number }>(
+            "SELECT COUNT(*) AS n FROM league_jobs WHERE kind = 'division-stats' AND state = 'due'",
+          )
+          .one().n,
+      ).toBe(2);
+      const [team] = await run.send(NOW + 40);
+      run.plan(NOW + 50);
+      run.answer(team as string, stats10b, NOW + 40);
+      run.answer(team as string, stats10b, NOW + 40);
+      const players = count(run.sql, "division_skaters");
+      expect(players).toBe(
+        parseTeamSeasonStats(stats10b, "24004").skaters.length,
+      );
+      run.answer(team as string, stats10b, NOW + 41);
+      expect(count(run.sql, "division_skaters")).toBe(players);
+    }));
+
+  it("keeps a team that has played no games without rows", () =>
+    inServer(async (run) => {
+      seed(run.sql);
+      run.sql.exec(
+        "INSERT INTO division_skaters (provider, league_ref, season_ref, division_ref, league_team_ref, player_ref, name, games, goals, assists, points, pim, fetched_at) VALUES ('khl', '9941', '2143', '10B', '24146', 'old', 'Old Row', 1, 0, 0, 0, 0, 0)",
+      );
+      await readDivision(run);
+      expect(
+        run.sql
+          .exec<{ n: number }>(
+            "SELECT COUNT(*) AS n FROM division_skaters WHERE league_team_ref = '24146'",
+          )
+          .one().n,
+      ).toBe(0);
+    }));
+
+  it("stores a team whose stats table is empty as having no players", () =>
+    inServer(async (run) => {
+      seed(run.sql);
+      run.plan();
+      const [first] = await run.send(NOW);
+      run.answer(first as string, standings10a);
+      const [second] = await run.send(NOW + 20);
+      run.answer(second as string, standings10b, NOW + 20);
+      const [team] = await run.send(NOW + 40);
+      run.answer(team as string, statsEmpty, NOW + 40);
+      expect(jobs(run.sql).find((job) => job.id === team)?.state).toBe("done");
+      expect(count(run.sql, "division_skaters")).toBe(0);
+    }));
+
+  it("declares the division read at full scope only", async () => {
+    const job = {
+      id: "j",
+      kind: "division-stats",
+      payload: { seasonRef: "2143", divisionRef: "10B" },
+    } as unknown as SourceJob;
+    await expect(
+      source?.request(job, {
+        scope: "schedule",
+        guildId: "g",
+        secret: async () => null,
+      }),
+    ).resolves.toBeNull();
+  });
+});

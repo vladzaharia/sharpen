@@ -117,6 +117,8 @@ export type LeagueTeamRecord = {
   leagueTeamRef: string;
   name: string;
   logoFile?: string;
+  /** The league's label for the team's division, when the page names it. */
+  division?: string;
 };
 export type LeagueRosterRecord = {
   leagueTeamRef: string;
