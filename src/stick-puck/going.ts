@@ -3,7 +3,7 @@ import { GOING_EXPIRED, GOING_NOT_OFFERED } from "../copy";
 import type { Core } from "../core/module";
 import { InputError } from "../errors";
 import { goingFor, syncArenaPosts } from "./posts";
-import { type ArenaWeek, dayLabel, loaded } from "./render";
+import { type ArenaWeek, dayLabel, loaded, spotsLabel } from "./render";
 import { spSettings } from "./settings";
 import { localDate } from "./time";
 import { type Session, sessionKey } from "./types";
@@ -44,9 +44,10 @@ export function arenaOptions(week: ArenaWeek, now: number): SessionOption[] {
     const date = localDate(s.startsAt, zone);
     const surface =
       (sheets.get(date)?.size ?? 0) > 1 && s.surface ? ` · ${s.surface}` : "";
+    const spots = spotsLabel(s);
     options.push({
       key,
-      label: `${dayLabel(date)} · ${clock(s.startsAt, zone)} to ${clock(s.endsAt, zone)}${surface}`,
+      label: `${dayLabel(date)} · ${clock(s.startsAt, zone)} to ${clock(s.endsAt, zone)}${surface}${spots ? ` · ${spots}` : ""}`,
     });
   }
   return options;

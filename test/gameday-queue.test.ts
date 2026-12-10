@@ -1051,14 +1051,14 @@ describe("game day answers, MVP and lineup changes", () => {
     t.setOnline(true);
     await t.queue.replay();
     const shown = t.shown(t.find("a"));
-    expect(conflictWords(shown, t.game()).theirs).toBe("Sam answered Maybe");
+    expect(conflictWords(shown, t.game()).theirs).toBe("Sam answered maybe");
     // Sam changes it again; no poll has brought it in yet.
     t.server.otherAnswer("a", "out");
     await t.resolve(shown, true);
     expect(sent(t)).toEqual(["a:in@null", "a:in@0"]);
     expect(t.server.answers.get("a")).toMatchObject({ status: "out" });
     expect(conflictWords(t.shown(t.find("a")), t.game()).theirs).toBe(
-      "Sam answered Out",
+      "Sam answered out",
     );
     // A poll brings a newer answer in before the tap: the card shows it.
     t.server.otherAnswer("a", "maybe");
@@ -1069,7 +1069,7 @@ describe("game day answers, MVP and lineup changes", () => {
       ] as never,
     }));
     expect(conflictWords(t.shown(t.find("a")), t.game()).theirs).toBe(
-      "Sam answered Maybe",
+      "Sam answered maybe",
     );
     await t.resolve(t.shown(t.find("a")), true);
     expect(t.server.answers.get("a")).toEqual({ status: "in", version: 3 });
