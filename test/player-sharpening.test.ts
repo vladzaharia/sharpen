@@ -480,6 +480,47 @@ describe("player sharpening actions", () => {
     expect(await reservations(id)).toHaveLength(1);
   });
 
+  it("writes nothing while Sharpening is off, even from an open offer", async () => {
+    const id = await session(3);
+    const [held, offered] = [await player(), await player()];
+    await act(held, { action: "reserve", sessionId: id, hollow: "radius-1_2" });
+    await inServer((sql, state) => {
+      sql.exec(
+        "INSERT INTO sharpen_offers (session_id, user_id, team_id, game_id, score, via, shown_at, expires_at) VALUES (?, ?, 't1', 'g1', 1, 'dm', ?, ?)",
+        id,
+        offered.id,
+        START / 1000 - 60,
+        START / 1000 + 3600,
+      );
+      state.storage.kv.put("modules", {
+        team: { on: true, at: 0, by: "test" },
+        sharpening: { on: false, at: 0, by: "test" },
+      });
+    });
+    const count = () =>
+      inServer(
+        (sql) =>
+          sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM requests").one().n,
+      );
+    expect(
+      await refusal(offered, {
+        action: "reserve",
+        sessionId: id,
+        hollow: "radius-1_2",
+      }),
+    ).toBe(SHARPENING_OFF);
+    expect(
+      await refusal(held, { action: "cancel-reservation", sessionId: id }),
+    ).toBe(SHARPENING_OFF);
+    expect(
+      await refusal(held, { action: "request-hollow", hollow: "fire-1_2" }),
+    ).toBe(SHARPENING_OFF);
+    expect(await reservations(id)).toEqual([
+      expect.objectContaining({ user_id: held.id }),
+    ]);
+    expect(await count()).toBe(0);
+  });
+
   it("makes the rows Discord makes for the same input", async () => {
     const [web, discord] = [await player(), await player()];
     const [s1, s2] = [await session(3), await session(3)];
@@ -784,6 +825,37 @@ describe("player sessions follow Discord's list", () => {
       }),
     ).toBe("");
     expect(await reservations(id)).toHaveLength(2);
+  });
+
+  it("an answered offer and another person's offer do not open an unlisted session", async () => {
+    const id = await session(3);
+    const [declined, other, stranger] = [
+      await player(),
+      await player(),
+      await player(),
+    ];
+    await inServer((sql) => {
+      sql.exec("UPDATE posts SET active = 0 WHERE id = ?", id);
+      sql.exec(
+        "INSERT INTO sharpen_offers (session_id, user_id, team_id, game_id, score, via, shown_at, expires_at, outcome) VALUES (?, ?, 't1', 'g1', 1, 'dm', ?, ?, 'declined')",
+        id,
+        declined.id,
+        START / 1000 - 60,
+        START / 1000 + 3600,
+      );
+      sql.exec(
+        "INSERT INTO sharpen_offers (session_id, user_id, team_id, game_id, score, via, shown_at, expires_at) VALUES (?, ?, 't1', 'g1', 1, 'dm', ?, ?)",
+        id,
+        other.id,
+        START / 1000 - 60,
+        START / 1000 + 3600,
+      );
+    });
+    for (const who of [declined, stranger])
+      expect(
+        await reserve(who, id).then((r) => ("error" in r ? r.error : "")),
+      ).toBe(GONE);
+    expect(await reservations(id)).toHaveLength(0);
   });
 
   it("a replayed reserve does no channel fetch", async () => {

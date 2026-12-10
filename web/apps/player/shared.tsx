@@ -691,7 +691,7 @@ export function GameStreamRow({
     <Row
       day={{ ...row, now }}
       rail={needsAnswer(row)}
-      className={unanswered || reconfirm ? "player-row--stack" : ""}
+      className={needsAnswer(row) ? "player-row--stack" : ""}
       action={
         !unanswered && !reconfirm && row.state === "scheduled" ? (
           <AnswerChip row={row} />
@@ -1044,7 +1044,7 @@ export function ReserveButton({ offer }: { offer: SharpeningOffer }) {
   const [open, setOpen] = useState(false);
   const read = useQuery({ ...sharpeningQuery(guild), enabled: open });
   const data = read.data;
-  const failed = open && read.isError && !read.isFetching;
+  const failed = open && read.isError && !data && !read.isFetching;
   // A failed read is said out loud and closes, so Reserve can be pressed again to retry.
   useEffect(() => {
     if (!failed) return;
