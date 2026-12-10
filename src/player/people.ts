@@ -3,7 +3,7 @@ import { HOLLOW_CATALOG } from "../hollows";
 import { opponentLogoPath } from "../team/card";
 import { dutyOptIns } from "../team/duties";
 import { teamMembership } from "../team/league/matching";
-import { phoneFor } from "../team/phone";
+import { phoneFor, phoneSource } from "../team/phone";
 import { playerPrefs } from "../team/player-prefs";
 import { playerKind, skaterPositions } from "../team/positions";
 import { reminderLevel } from "../team/reminders";
@@ -150,7 +150,6 @@ const nextGame = (ctx: PlayerCtx) => {
   return next ? gameRow(ctx, next) : null;
 };
 
-/** My own profile: the only payload with my penalty minutes, reliability and my own phone. */
 /** The registration form's saved values and choices: every team and every hollow, as Discord's form lists them. */
 function registrationOf(ctx: PlayerCtx): {
   registered: boolean;
@@ -208,6 +207,12 @@ function teamLogos(ctx: PlayerCtx, ids: readonly string[]) {
   return logos;
 }
 
+const ownPhoneSource = (sql: PlayerCtx["sql"], me: string) => {
+  const { by, refused } = phoneSource(sql, me);
+  return { by, refused };
+};
+
+/** My own profile: the only payload with my penalty minutes and reliability and who set my number. No payload has a number. */
 export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
   const me = ctx.personId;
   const teams = playerTeams(ctx);
@@ -236,6 +241,7 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
       })),
       phone: null,
       timeZone: ctx.zone,
+      phoneSource: null,
       stats: [],
       lastGames: [],
       dutyOptIns: [],
@@ -266,6 +272,7 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
     },
     nextGame: nextGame(ctx),
     timeZone: ctx.zone,
+    phoneSource: ownPhoneSource(ctx.sql, me),
     stats: playerStats(ctx.sql, me, me, { seasonId: params.season }, NO_ROLES)
       .teams.filter((t) => ids.has(t.teamId))
       .map((t) => ({

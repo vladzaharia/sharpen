@@ -72,13 +72,25 @@ function clamp(value: number, low: number, high: number): number {
   return Math.min(high, Math.max(low, value));
 }
 
+/** A debt that is not a finite number is no debt: it never reaches a cost, where it would stall the assignment. */
+const debtOf = (player: LineupPlayer): number =>
+  Number.isFinite(player.debt) ? player.debt : 0;
+
+/** A number that is not finite sorts as the lowest, so no comparison sees NaN and breaks the order. */
+const lowestIfNotFinite = (value: number): number =>
+  Number.isFinite(value) ? value : Number.NEGATIVE_INFINITY;
+const compareNumbers = (a: number, b: number): number => {
+  const [x, y] = [lowestIfNotFinite(a), lowestIfNotFinite(b)];
+  return x < y ? -1 : x > y ? 1 : 0;
+};
+
 function positionCost(player: LineupPlayer, position: Position): number {
   const rank = player.ranks[position];
   if (rank === undefined) return UNRANKED_COST;
   if (rank === null) return NO_COST;
   const base = RANK_COST[rank] ?? UNRANKED_COST;
   return rank <= 2
-    ? base - FAIRNESS_STEP * Math.min(player.debt, FAIRNESS_CAP)
+    ? base - FAIRNESS_STEP * Math.min(debtOf(player), FAIRNESS_CAP)
     : base;
 }
 
@@ -143,12 +155,22 @@ export function buildLineup(input: LineupInput): LineupResult {
   const { gameId, template } = input;
   const positionOnly = input.continuity === "position";
   const issues: string[] = [];
+  // One lock per person: the first entry keeps them, a later one would dress them twice, so it is refused and its slot left open.
   const lockedIds = new Set<string>();
-  for (const entry of input.locked)
+  const locks: LineupInput["locked"] = [];
+  for (const entry of input.locked) {
+    if (entry.personId && lockedIds.has(entry.personId)) {
+      issues.push(
+        `${entry.personId} locked twice, kept at ${locks.find((kept) => kept.personId === entry.personId)?.slot}`,
+      );
+      continue;
+    }
     if (entry.personId) lockedIds.add(entry.personId);
+    locks.push(entry);
+  }
 
   const order = (a: LineupPlayer, b: LineupPlayer): number =>
-    a.answeredAt - b.answeredAt ||
+    compareNumbers(a.answeredAt, b.answeredAt) ||
     fnv1a(`${gameId}:${a.personId}`) - fnv1a(`${gameId}:${b.personId}`) ||
     (a.personId < b.personId ? -1 : a.personId > b.personId ? 1 : 0);
 
@@ -171,7 +193,7 @@ export function buildLineup(input: LineupInput): LineupResult {
         Number(a.startedLastGame === true) -
           Number(b.startedLastGame === true) ||
         (goalRank(a) as number) - (goalRank(b) as number) ||
-        a.debt - b.debt ||
+        compareNumbers(debtOf(a), debtOf(b)) ||
         order(a, b),
     );
   const goalieIds = new Set(goalies.map((player) => player.personId));
@@ -179,7 +201,7 @@ export function buildLineup(input: LineupInput): LineupResult {
 
   // Locked slots, in input order, keep their person (or stay open).
   const lockedBySlot = new Map<string, string | null>();
-  for (const entry of input.locked) {
+  for (const entry of locks) {
     if (slotPosition(entry.slot) === null) {
       issues.push(`Unknown slot ${entry.slot}`);
       continue;
@@ -400,7 +422,8 @@ export function buildLineup(input: LineupInput): LineupResult {
     }
     movers.sort(
       (a, b) =>
-        positionCost(a, position) - positionCost(b, position) || order(a, b),
+        compareNumbers(positionCost(a, position), positionCost(b, position)) ||
+        order(a, b),
     );
     const open = group.filter((entry) => !kept.has(entry.slot));
     open.forEach((entry, index) => {

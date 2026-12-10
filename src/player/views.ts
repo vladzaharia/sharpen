@@ -14,11 +14,7 @@ export type GameDayFlag = { gameDay?: true };
 export type PlayerTeam = { id: string; name: string };
 
 export type GameState =
-  | "scheduled"
-  | "started"
-  | "final"
-  | "cancelled"
-  | "postponed";
+  "scheduled" | "started" | "final" | "cancelled" | "postponed";
 
 /** What the hero shows, set by the clock in the game's time zone. */
 export type HeroStage = "far" | "week" | "day" | "started" | "final";
@@ -422,6 +418,11 @@ export type PlayerMe = GameDayFlag & {
   /** My next scheduled game, or null. */
   nextGame?: PlayerGameRow | null;
   timeZone?: string;
+  /** Who saved my number, by role, and whether I asked that nobody keep one; null when I am not known. Never the number. */
+  phoneSource: {
+    by: "self" | "captain" | "alternate" | "manager" | null;
+    refused: boolean;
+  } | null;
   /** One line per team, with my penalty minutes and reliability. */
   stats: {
     teamId: string;
@@ -482,13 +483,7 @@ export type PlayerReply =
   | PlayerSharpening;
 
 export type PlayerView =
-  | "home"
-  | "games"
-  | "game"
-  | "person"
-  | "me"
-  | "schedule"
-  | "sharpening";
+  "home" | "games" | "game" | "person" | "me" | "schedule" | "sharpening";
 
 // N-API sharpening: what a player reads about sharpening.
 /** A hollow by id, with its size as the player reads it. */

@@ -671,6 +671,14 @@ export const REQUEST_HOLLOW_INVALID =
   "Choose a valid hollow and keep the note under 200 characters.";
 export const REQUEST_HOLLOW_AVAILABLE =
   "That hollow is already available for booking.";
+/** Your own phone number, as the Discord profile and the Player app's Settings say it. */
+export const PHONE_NONE = "No number saved";
+export const PHONE_SAVED_BY = {
+  captain: "A Captain saved it",
+  alternate: "An Alternate saved it",
+  manager: "A manager saved it",
+} as const;
+export const PHONE_CHANGE_LABEL = "Change";
 
 /** The gates of a publish and of an answer for a suspended player (18.7): Discord and Game Day word them alike. */
 export const PUBLISH_ANYWAY = "Publish anyway";
