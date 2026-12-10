@@ -186,6 +186,7 @@ html[data-motion=on] .lit .lights i{opacity:0}
 .scene-box{position:relative;width:100%}
 .scene-box>.scene-svg{position:absolute;inset:0;height:100%}
 .hero .scene{max-width:640px}
+[data-scene="locker"] .scene-svg,[data-scene="faceoff"] .scene-svg,[data-scene="bench"] .scene-svg{overflow:hidden}
 .s-bs{font-family:var(--display);font-weight:800}
 .s-ps{font-family:var(--text);font-weight:700}
 .s-pt{font-family:var(--text);font-weight:600}
@@ -405,7 +406,7 @@ html[data-motion=on] .scene.done .s-sharpener-edge{animation:sc-sharpener-edge .
 @keyframes sc-sharpener-edge{from{stroke-dashoffset:232}to{stroke-dashoffset:0}}
 @media (max-width:600px){
   [data-scene="phone"]>div{overflow:hidden}
-  [data-scene="phone"] .scene-svg{width:150%;max-width:none;margin:-4% 0 -4% -25%}
+  [data-scene="phone"] .scene-svg{width:164.4%;max-width:none;margin:-8% 0 -8% -40.4%}
 }
 /* end scenes */
 
@@ -1004,8 +1005,8 @@ main{overflow-x:clip}
 <rect x="22" y="306" width="436" height="20" fill="#2C353F"/>
 <path d="M22 314c70-2 120 2 190 0s110-3 160 0 60 1 86 0M22 321c90 1 150-2 230 0s150 1 206-1" stroke="#1F262E" stroke-width="1.5" fill="none"/>
 <g fill="#8E9AA5"><circle cx="38" cy="316" r="2.5"/><circle cx="442" cy="316" r="2.5"/></g>
-<path d="M214 309.5l52-1 1.5 2.5-1 2.5 1.5 2.5-1 2.5 1 2.5-52 1-1.5-2.5 1-2.5-1-2.5 1.5-2.5z" fill="#F2F5F4"/>
-<text x="240" y="321" class="s-pt" font-size="12" text-anchor="middle" fill="#1F262E">Lu</text>
+<path transform="translate(0 2)" d="M214 309.5l52-1 1.5 2.5-1 2.5 1.5 2.5-1 2.5 1 2.5-52 1-1.5-2.5 1-2.5-1-2.5 1.5-2.5z" fill="#F2F5F4"/>
+<text x="240" y="323" class="s-pt" font-size="12" text-anchor="middle" fill="#1F262E">Lu</text>
 <g fill="#8E9AA5"><rect x="66" y="334" width="8" height="18" rx="2"/><rect x="406" y="334" width="8" height="18" rx="2"/><rect x="236" y="334" width="8" height="14" rx="2"/></g>
 <g fill="none" stroke="#8E9AA5" stroke-width="4" stroke-linecap="round"><path d="M70 350v14"/><path d="M410 350v14"/></g>
 <g fill="#C3CCD3"><circle cx="70" cy="366" r="4"/><circle cx="410" cy="366" r="4"/></g>
@@ -1655,14 +1656,14 @@ main{overflow-x:clip}
         <div class="dside">
           <span class="lockup"><svg class="mk" viewBox="0 0 15 15"><use href="#sharpen-mark" width="15" height="15"/></svg><span class="word">Sharpen</span></span>
           <ul class="navl">
-            <li class="grp">Team management</li>
+            <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-overview"/></svg>Overview</li>
+            <li class="grp">Teams</li>
             <li class="cur"><svg class="ic" viewBox="0 0 24 24"><use href="#i-games"/></svg>Games</li>
             <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-players"/></svg>Players</li>
             <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-people"/></svg>People</li>
             <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-teams"/></svg>Teams</li>
             <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-league"/></svg>League</li>
             <li class="grp">Sharpening</li>
-            <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-overview"/></svg>Overview</li>
             <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-scan"/></svg>Scan</li>
             <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-sessions"/></svg>Sessions</li>
             <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-hollows"/></svg>Hollows</li>
