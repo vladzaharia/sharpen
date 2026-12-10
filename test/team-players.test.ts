@@ -429,7 +429,7 @@ describe("D17 membership", () => {
       expect(section.lines.join("\n")).toContain("Blue Team · No access");
       expect(section.buttons).toEqual([
         expect.objectContaining({
-          label: "Ask for Access",
+          label: "Ask for access",
           custom_id: "tm:me:blue:ask-access",
         }),
       ]);
@@ -823,7 +823,7 @@ describe("Is this you?", () => {
     expect(open).toBe(2);
   });
 
-  it("tells the member a player is linked to that Not Me changes nothing", async () => {
+  it("tells the member a player is linked to that Not me changes nothing", async () => {
     await liveServer();
     await teamsOn();
     await tick();
@@ -840,7 +840,7 @@ describe("Is this you?", () => {
     expect(await storedLinks()).toEqual(["pa=900001"]);
   });
 
-  it("dismisses on Not Me and stays quiet after", async () => {
+  it("dismisses on Not me and stays quiet after", async () => {
     await liveServer();
     await teamsOn();
     await tick();
@@ -850,7 +850,7 @@ describe("Is this you?", () => {
     expect(text(reply)).toContain("Not linked");
     // The reader still sees what they declined.
     expect(text(reply)).toContain("Jane Doe");
-    expect(text(reply)).toContain("League Profile");
+    expect(text(reply)).toContain("League profile");
     await tick();
     expect(await storedLinks()).toEqual([]);
     expect(await notices()).toHaveLength(3);
@@ -1508,7 +1508,7 @@ describe("the direct messages keep quiet hours (review medium 3)", () => {
   });
 });
 
-describe("the replies to That's Me", () => {
+describe("the replies to That's me", () => {
   it("waits for a Captain, not only one, when the claim is held for review", async () => {
     await liveServer();
     await teamsOn();
@@ -1523,7 +1523,7 @@ describe("the replies to That's Me", () => {
       dmPress(`tm:dm:${guildId}:${target("900002")}:claim`, USER_B),
     );
     expect(text(reply)).toContain("Waiting for a Captain");
-    expect(text(reply)).toContain("League Profile");
+    expect(text(reply)).toContain("League profile");
     expect(await storedLinks()).toEqual([]);
   });
 
@@ -1539,7 +1539,7 @@ describe("the replies to That's Me", () => {
     );
     expect(text(reply)).toContain("Linked to someone else");
     expect(text(reply)).toContain("link_conflict");
-    expect(text(reply)).toContain("League Profile");
+    expect(text(reply)).toContain("League profile");
     expect(text(reply)).toContain("Open Sharpen");
   });
 });

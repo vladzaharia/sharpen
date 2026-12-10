@@ -9,7 +9,7 @@ import {
 import type { Message, MessageRows } from "../protocol";
 import type { Answer, AnswerRow } from "./availability";
 import { isLate, leavesEarly } from "./availability";
-import { type CardGame, calledOffWord, gameName, teamLogo } from "./card";
+import { type CardGame, calledOffWord, gameName } from "./card";
 import { myGamesId } from "./my-games";
 import { reminderIds } from "./reminders";
 import { type Spot, slotKind, slotLine, slotPosition } from "./roster";
@@ -28,7 +28,7 @@ const AMBER = 0xdb8e3c;
 
 const dmId = (guildId: string, subject: string, action: string) =>
   `tm:dm:${guildId}:${subject}:${action}`;
-const title = (game: CardGame) => `${teamLogo(game)} ${gameName(game)}`;
+const title = (game: CardGame) => gameName(game);
 
 /** The game's Who's in card in the channel, when it has been posted. */
 const cardLink = (url: string | undefined): MessageRows =>
@@ -40,7 +40,7 @@ const cardLink = (url: string | undefined): MessageRows =>
             {
               type: 2,
               style: 5,
-              label: "Game Card",
+              label: "Game card",
               url,
               emoji: componentEmoji("game"),
             },
@@ -56,7 +56,7 @@ export const offerGameMessage = (
 ): Message =>
   richMessage(
     title(game),
-    [`${textEmoji("game")} <t:${game.starts_at}:F>`],
+    [`${textEmoji("game")} Game <t:${game.starts_at}:F>`],
     cardLink(cardUrl),
   );
 
@@ -114,7 +114,7 @@ const myGamesButton = (guildId: string) =>
   ({
     type: 2,
     style: 2,
-    label: "My Games",
+    label: "My games",
     custom_id: myGamesId({ dm: true, guildId }),
   }) as const;
 
@@ -122,7 +122,7 @@ const myGamesButton = (guildId: string) =>
 export function testDmMessage(guildId: string): Message {
   return richMessage(
     "Test DM",
-    [`${textEmoji("reminder")} DMs from your teams reach you here`],
+    ["DMs from your teams reach you here"],
     keepOrder([
       {
         type: 1,
@@ -178,7 +178,7 @@ export function nudgeMessage(
   const lines = [
     `${textEmoji(emoji)} ${state}`,
     ...(flags.length ? [flags.join(" · ")] : []),
-    `${textEmoji("game")} <t:${game.starts_at}:F> · <t:${game.starts_at}:R>`,
+    `${textEmoji("game")} Game <t:${game.starts_at}:F> · <t:${game.starts_at}:R>`,
   ];
   const where = game.rink
     ? `${textEmoji("rink")} ${escapeMarkdown(game.rink)}`
@@ -220,7 +220,7 @@ export function spotLine(spot: Spot, changed = false): string {
     case "spare":
       return `${textEmoji("roster_spare")} You're ${now}a spare`;
     case "unplaced":
-      return `${textEmoji("lineup_draft")} Your spot is not set yet`;
+      return "Your spot is not set yet";
     case "scratch":
       return `${textEmoji("roster_scratch")} You're out of the lineup`;
   }
@@ -235,16 +235,12 @@ export function gameDayMessage(
   spot?: Spot,
 ): Message {
   const lines = [
-    `${textEmoji("game_day")} Today <t:${game.starts_at}:t> · <t:${game.starts_at}:R>`,
+    `${textEmoji("game_day")} Game today <t:${game.starts_at}:t> · <t:${game.starts_at}:R>`,
   ];
   const detail = details(game);
   if (detail) lines.push(detail);
   if (mine?.status !== "out")
-    lines.push(
-      spot === undefined
-        ? `${textEmoji("lineup_draft")} Lineup not out yet`
-        : spotLine(spot),
-    );
+    lines.push(spot === undefined ? "Lineup not out yet" : spotLine(spot));
   const late = mine ? isLate(mine.timing) : false;
   if (mine?.status === "out")
     lines.push(`${textEmoji("answer_out")} You're out`);
@@ -272,10 +268,10 @@ export function gameDayMessage(
             {
               type: 2,
               style: late ? 1 : 2,
-              label: "Running Late",
+              label: "Running late",
               custom_id: id("late"),
             },
-            { type: 2, style: 2, label: "Can't Make It", custom_id: id("out") },
+            { type: 2, style: 2, label: "Can't make it", custom_id: id("out") },
           ],
         };
   return richMessage(
@@ -305,9 +301,9 @@ export function answeredForMessage(
     title(game),
     [
       by
-        ? `${textEmoji(emoji)} ${escapeMarkdown(by.name)} ${textEmoji(by.rank === "captain" ? "rank_c" : "rank_a")} marked you ${word}`
+        ? `${textEmoji(emoji)} ${escapeMarkdown(by.name)} (${textEmoji(by.rank === "captain" ? "rank_c" : "rank_a")} ${by.rank === "captain" ? "Captain" : "Alternate"}) marked you ${word}`
         : `${textEmoji(emoji)} ${state}`,
-      `${textEmoji("game")} <t:${game.starts_at}:f>`,
+      `${textEmoji("game")} Game <t:${game.starts_at}:f>`,
     ],
     keepOrder([
       {
@@ -379,7 +375,7 @@ export function movedMessage(
     }) as const;
   const choices =
     reask && !answered
-      ? [button("still-in", "Still In"), button("out", "Out")]
+      ? [button("still-in", "Still in"), button("out", "Out")]
       : mine?.status === "out"
         ? [button("in", "In")]
         : [button("out", "Out")];
@@ -431,12 +427,13 @@ export function lineupChangedMessage(
   return richMessage(
     `${textEmoji("lineup_published")} Lineup changed`,
     [
-      `${teamLogo(game)} ${gameName(game)}`,
+      gameName(game),
       spotLine(spot, true),
-      ...(row ? [row] : []),
+      // The row's heading repeats the spot line; keep the partners under it.
+      ...(row?.includes("\n") ? [row.slice(row.indexOf("\n") + 1)] : []),
       today
-        ? `${textEmoji("game_day")} Today <t:${game.starts_at}:t>`
-        : `${textEmoji("game")} <t:${game.starts_at}:f>`,
+        ? `${textEmoji("game_day")} Game today <t:${game.starts_at}:t>`
+        : `${textEmoji("game")} Game <t:${game.starts_at}:f>`,
       ...(out ? [`${textEmoji("answer_out")} You're out`] : []),
     ],
     keepOrder([
@@ -448,7 +445,7 @@ export function lineupChangedMessage(
             : {
                 type: 2,
                 style: 2,
-                label: "Can't Make It",
+                label: "Can't make it",
                 custom_id: id("out"),
               },
           ...cardLink(cardUrl).flatMap((link) => link.components),

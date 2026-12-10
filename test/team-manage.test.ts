@@ -157,7 +157,7 @@ const settingsForm = (id: string, values: Record<string, string>) =>
     },
   });
 
-describe("Manage Game access", () => {
+describe("Manage game access", () => {
   it("opens for the team's Captain in place, and refuses a player and an outsider", async () => {
     await seed();
     const id = await game();
@@ -172,7 +172,7 @@ describe("Manage Game access", () => {
     expect(body).toContain(`tm:game:${id}:answers`);
     const refused = text(await send(click(`tm:game:${id}:manage`, player)));
     expect(refused).toContain("Captains and alternates only");
-    expect(refused).toContain("Open Profile");
+    expect(refused).toContain("My games");
     expect(text(await send(click(`tm:game:${id}:game`, player)))).toContain(
       "Captains and alternates only",
     );
@@ -196,7 +196,7 @@ describe("Manage Game access", () => {
   });
 });
 
-describe("Manage Game on a game that was called off", () => {
+describe("Manage game on a game that was called off", () => {
   const status = (id: string) =>
     inServer(
       (sql) =>
@@ -205,7 +205,7 @@ describe("Manage Game on a game that was called off", () => {
           .one().status,
     );
 
-  it("shows what happened with Restore and Open Dashboard, and restores after a confirmation", async () => {
+  it("shows what happened with Restore and Open game, and restores after a confirmation", async () => {
     await seed();
     const id = await game();
     await inServer((sql) =>
@@ -213,12 +213,12 @@ describe("Manage Game on a game that was called off", () => {
     );
     const panel = text(await send(click(`tm:game:${id}:manage`)));
     expect(panel).toContain("Cancelled");
-    expect(panel).toContain("Restore Game");
-    expect(panel).toContain("Open Dashboard");
+    expect(panel).toContain("Restore game");
+    expect(panel).toContain("Open game");
     expect(panel).not.toContain(`tm:game:${id}:lineup`);
     const ask = text(await send(click(`tm:game:${id}:restore`)));
     expect(ask).toContain("restore-confirm");
-    expect(ask).toContain("Keep Cancelled");
+    expect(ask).toContain("Keep cancelled");
     expect(await status(id)).toBe("cancelled");
     expect(
       text(await send(click(`tm:game:${id}:restore-confirm`, player))),
@@ -351,11 +351,11 @@ describe("Nudge Now", () => {
     const tab = text(await send(click(`tm:game:${id}:answers`)));
     expect(tab).toContain("Season not started");
     expect(tab).toContain(
-      `"label":"Send Nudge","custom_id":"tm:game:${id}:nudge-send","disabled":true`,
+      `"label":"Send nudge","custom_id":"tm:game:${id}:nudge-send","disabled":true`,
     );
     const pressed = text(await send(click(`tm:game:${id}:nudge-send`)));
     expect(pressed).toContain("Season not started");
-    expect(pressed).toContain("Manage Game");
+    expect(pressed).toContain("Manage game");
     expect(pressed).not.toContain("Nobody to nudge");
     expect(await nudges()).toEqual([]);
   });
@@ -389,7 +389,7 @@ describe("Nudge Now", () => {
       ]);
   });
 
-  it("lays the Answers tab out as tabs, Nudge, Send Nudge, Answer for, with the open tab primary", async () => {
+  it("lays the Answers tab out as tabs, Nudge, Send nudge, Answer for, with the open tab primary", async () => {
     await seed();
     const id = await game();
     const body = text(await send(click(`tm:game:${id}:answers`)));
@@ -450,7 +450,7 @@ describe("Nudge Now", () => {
     expect(await nudges()).toEqual([]);
   });
 
-  it("a redelivered Send Nudge replays its reply and records nothing more", async () => {
+  it("a redelivered Send nudge replays its reply and records nothing more", async () => {
     await seed();
     const id = await game();
     const first = click(`tm:game:${id}:nudge-send`);
@@ -572,7 +572,7 @@ describe("Nudge picks and Answered for you", () => {
   });
 });
 
-describe("Sync Now on the Game tab", () => {
+describe("Sync now on the Game tab", () => {
   it("is offered only for a team linked to the league", async () => {
     await seed();
     const id = await game();

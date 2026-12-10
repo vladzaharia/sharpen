@@ -196,11 +196,11 @@ const CARD_APPEAL = {
               {
                 type: 2,
                 style: 5,
-                label: "All Rules",
+                label: "All rules",
                 url: "https://krakenhockeyleague.com/uploads/9941/files/KrakenLeagueGuidelinesandRules_v5.7.2026.pdf",
                 emoji: {
-                  id: "1580191645817643008",
-                  name: "sharpen_rules",
+                  id: "1580191596391964774",
+                  name: "sharpen_league",
                   animated: false,
                 },
               },
@@ -233,11 +233,11 @@ const CARD_USAH = {
               {
                 type: 2,
                 style: 5,
-                label: "All Rules",
+                label: "All rules",
                 url: "https://krakenhockeyleague.com/uploads/9941/files/KrakenLeagueGuidelinesandRules_v5.7.2026.pdf",
                 emoji: {
-                  id: "1580191645817643008",
-                  name: "sharpen_rules",
+                  id: "1580191596391964774",
+                  name: "sharpen_league",
                   animated: false,
                 },
               },
@@ -270,11 +270,11 @@ const CARD_NONE = {
               {
                 type: 2,
                 style: 5,
-                label: "All Rules",
+                label: "All rules",
                 url: "https://krakenhockeyleague.com/uploads/9941/files/KrakenLeagueGuidelinesandRules_v5.7.2026.pdf",
                 emoji: {
-                  id: "1580191645817643008",
-                  name: "sharpen_rules",
+                  id: "1580191596391964774",
+                  name: "sharpen_league",
                   animated: false,
                 },
               },

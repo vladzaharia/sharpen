@@ -8,6 +8,7 @@ import {
   hasPostPermissions,
 } from "./channel-permissions";
 import {
+  confirmPasses,
   counted,
   cycles as cyclesCount,
   HOLLOW_CHANGE_DETAIL,
@@ -241,6 +242,7 @@ import {
 import { leagueLogoStates, retryLogo } from "./team/league/logos";
 import { leagueView } from "./team/league/page";
 import type { FeedResponse } from "./team/league/provider";
+import { LEAGUE_SOURCE_IDS } from "./team/league/sources";
 import { decideReview } from "./team/league/sync";
 import { applyMergeAction, isMergeAction } from "./team/merge";
 import { teamMessages } from "./team/messages";
@@ -353,7 +355,7 @@ const EQUIPMENT_CONTROLS: MessageRows = [
       {
         type: 2,
         style: 2,
-        label: "Equipment Pool",
+        label: "Equipment pool",
         custom_id: "sharpen:equipment",
       },
     ],
@@ -382,12 +384,12 @@ export function errorControls(customId = ""): MessageRows {
           {
             type: 2 as const,
             style: 5 as const,
-            label: "Open League",
+            label: "Open league",
             url: webUrl("/league"),
           },
         ]
       : game
-        ? [button("Manage Game", `tm:game:${game}:manage`)]
+        ? [button("Manage game", `tm:game:${game}:manage`)]
         : /^(?:profile|teams|tm):/.test(customId)
           ? [button("My profile", "profile:view")]
           : /^hollows:/.test(customId)
@@ -400,10 +402,12 @@ export function errorControls(customId = ""): MessageRows {
                   ? [button("Stats", "sharpen:stats:overview")]
                   : /^sharpen:equipment/.test(customId)
                     ? [button("Equipment pool", "sharpen:equipment")]
-                    : [
-                        button("View sessions", "sharpen:upcoming"),
-                        button("Hollows", "hollows:list"),
-                      ];
+                    : /^sharpen:create/.test(customId)
+                      ? [button("New session", "sharpen:new")]
+                      : [
+                          button("View sessions", "sharpen:upcoming"),
+                          button("My profile", "profile:view"),
+                        ];
   return [{ type: 1, components }];
 }
 // The channel an interaction will post in, when it names one.
@@ -2393,6 +2397,19 @@ export class Workshop extends DurableObject<Env> {
   ): void {
     enqueueNotice(this.ctx.storage, { id, userId, message, module });
   }
+  private noticeLinks(links: [label: string, url: string][]): MessageRows {
+    return [
+      {
+        type: 1,
+        components: links.map(([label, url]) => ({
+          type: 2 as const,
+          style: 5 as const,
+          label,
+          url,
+        })),
+      },
+    ];
+  }
   private noticeLink(
     label: string,
     url: string,
@@ -2447,7 +2464,7 @@ export class Workshop extends DurableObject<Env> {
         `request:${request.hollow_id}:${request.user_id}:${request.created_at}`,
         request.user_id,
         richMessage(
-          `${textEmoji("request")} Hollow available`,
+          "Hollow available",
           [`${hollowWords(request.hollow_id)} · you asked for it`],
           this.noticeLink(
             session ? "Open session" : "Open server",
@@ -3200,7 +3217,7 @@ export class Workshop extends DurableObject<Env> {
                   {
                     type: 2,
                     style: 2,
-                    label: "Manage Session",
+                    label: "Manage session",
                     custom_id: `sharpen:manage:${config.id}`,
                   },
                 ],
@@ -3519,14 +3536,14 @@ export class Workshop extends DurableObject<Env> {
           {
             type: 2,
             style: 1,
-            label: "Create Session",
+            label: "Create session",
             custom_id: "sharpen:new",
           },
         ],
       });
       return privateMessage(
         richMessage(
-          `${textEmoji("calendar")} Upcoming sessions`,
+          "Upcoming sessions",
           sessions.length
             ? sessions.map((s) => {
                 const config: SessionConfig = JSON.parse(s.config);
@@ -3662,7 +3679,7 @@ export class Workshop extends DurableObject<Env> {
       return this.queue(
         i,
         this.hollowConfirmation(
-          `${textEmoji("blade")} Sharpening logged`,
+          `${textEmoji("complete")} Sharpening logged`,
           hollow,
           [
             {
@@ -3671,13 +3688,13 @@ export class Workshop extends DurableObject<Env> {
                 {
                   type: 2,
                   style: 2,
-                  label: "View Ring",
+                  label: "View ring",
                   custom_id: `hollows:ring:${hollow}`,
                 },
                 {
                   type: 2,
                   style: 2,
-                  label: "Log Sharpening",
+                  label: "Log sharpening",
                   custom_id: `hollows:usage:${hollow}`,
                 },
               ],
@@ -3722,7 +3739,7 @@ export class Workshop extends DurableObject<Env> {
         Number(ringAction[3]) !== ring.generation
       )
         throw new InputError(
-          "This ring was replaced. Open Manage rings again.",
+          "This ring was replaced. Open the rings list again.",
         );
       if (i.type === 3 && action === "usage")
         return usageModal(stock, this.settings().cyclesPerBlade, ring.id);
@@ -3730,7 +3747,7 @@ export class Workshop extends DurableObject<Env> {
       if (i.type === 3 && action === "replace")
         return privateMessage(
           richMessage(
-            `${textEmoji("cycles")} Replace this ring?`,
+            "Replace this ring?",
             [hollowWords(ring.id), "Ring life resets. Lifetime usage is kept."],
             [
               {
@@ -3739,7 +3756,7 @@ export class Workshop extends DurableObject<Env> {
                   {
                     type: 2,
                     style: 4,
-                    label: "Confirm New Ring",
+                    label: "Confirm new ring",
                     custom_id: `hollows:replace-confirm:${ring.id}:${ring.generation}`,
                   },
                 ],
@@ -3866,7 +3883,7 @@ export class Workshop extends DurableObject<Env> {
       return this.queue(
         i,
         richMessage(
-          `${textEmoji("calendar")} Session scheduled`,
+          "Session scheduled",
           [
             this.escape(config.description),
             `Starts <t:${config.startsAt}:F> · ${counted(config.capacity, "slot")}`,
@@ -3881,7 +3898,7 @@ export class Workshop extends DurableObject<Env> {
                   ...(config.channelId === i.channel_id
                     ? {
                         style: 2 as const,
-                        label: "Manage Session",
+                        label: "Manage session",
                         custom_id: `sharpen:manage:${config.id}`,
                       }
                     : {
@@ -4208,7 +4225,7 @@ export class Workshop extends DurableObject<Env> {
           return this.respond(
             i,
             richMessage(
-              `${textEmoji("hollow_change")} Confirm hollow change`,
+              "Confirm hollow change",
               [
                 `${baseline ? hollowWords(baseline) : "Hollow on skates unknown"} ${textEmoji("next")} ${hollowWords(hollow)}`,
                 HOLLOW_CHANGE_DETAIL,
@@ -4220,13 +4237,13 @@ export class Workshop extends DurableObject<Env> {
                     {
                       type: 2,
                       style: 1,
-                      label: "Confirm Reservation",
+                      label: "Confirm reservation",
                       custom_id: `sharpen:confirm-hollow:${i.id}`,
                     },
                     {
                       type: 2,
                       style: 2,
-                      label: "Go Back",
+                      label: "Go back",
                       custom_id: `sharpen:revise-hollow:${i.id}`,
                     },
                   ],
@@ -4333,7 +4350,7 @@ export class Workshop extends DurableObject<Env> {
         return this.queue(
           i,
           richMessage(
-            `${textEmoji("hollow_change")} Hollow changed`,
+            `${textEmoji("complete")} Hollow changed`,
             [
               `From ${hollowWords(booking.hollow_id ?? "")} ${textEmoji("next")} ${hollowWords(actual)}`,
               HOLLOW_CHANGE_RULE,
@@ -4345,13 +4362,13 @@ export class Workshop extends DurableObject<Env> {
                   {
                     type: 2,
                     style: 1,
-                    label: `Confirm ${HOLLOW_CHANGE_PASSES} Passes`,
+                    label: confirmPasses(HOLLOW_CHANGE_PASSES),
                     custom_id: `sharpen:finish-confirm:${i.id}`,
                   },
                   {
                     type: 2,
                     style: 2,
-                    label: "Go Back",
+                    label: "Go back",
                     custom_id: `sharpen:finish-back:${i.id}`,
                   },
                   {
@@ -4395,13 +4412,13 @@ export class Workshop extends DurableObject<Env> {
                 {
                   type: 2,
                   style: 2,
-                  label: "Cancel Session",
+                  label: "Cancel session",
                   custom_id: `sharpen:confirm-close:${config.id}`,
                 },
                 {
                   type: 2,
                   style: 2,
-                  label: "Keep Session",
+                  label: "Keep session",
                   custom_id: `sharpen:manage:${config.id}`,
                 },
               ],
@@ -4423,7 +4440,7 @@ export class Workshop extends DurableObject<Env> {
                 {
                   type: 2,
                   style: 2,
-                  label: "View Sessions",
+                  label: "View sessions",
                   custom_id: "sharpen:upcoming",
                 },
               ],
@@ -4688,7 +4705,7 @@ export class Workshop extends DurableObject<Env> {
         return {
           type: 4,
           data: richMessage(
-            `${textEmoji("hollow_change")} Confirm hollow change`,
+            "Confirm hollow change",
             [
               `${baseline ? hollowWords(baseline) : "Hollow on skates unknown"} ${textEmoji("next")} ${hollowWords(hollow)}`,
               HOLLOW_CHANGE_DETAIL,
@@ -4700,13 +4717,13 @@ export class Workshop extends DurableObject<Env> {
                   {
                     type: 2,
                     style: 1,
-                    label: "Confirm Reservation",
+                    label: "Confirm reservation",
                     custom_id: `tm:dm:${guildId}:${i.id}:reserve-confirm`,
                   },
                   {
                     type: 2,
                     style: 2,
-                    label: "Go Back",
+                    label: "Go back",
                     custom_id: `${here}:revise-hollow`,
                   },
                 ],
@@ -4896,18 +4913,17 @@ export class Workshop extends DurableObject<Env> {
     this.dirty(config.id);
     const time = config.startsAt + slot * (config.slotMinutes ?? 5) * 60;
     return this.hollowConfirmation(
-      `${textEmoji("reserved")} Reserved${change ? "" : ` · slot ${slot + 1}`}`,
+      change
+        ? this.escape(config.description)
+        : `Slot ${slot + 1} · ${this.escape(config.description)}`,
       hollow,
       cancelButton(config.id),
       [
-        change
-          ? `**${this.escape(config.description)}**`
-          : `**${this.escape(config.description)}** · Starts <t:${time}:F> · <t:${time}:R>`,
         ...(change
           ? [
               `${textEmoji("hollow_change")} ${HOLLOW_CHANGE_RULE} · ${HOLLOW_CHANGE_ORDER}`,
             ]
-          : []),
+          : [`Starts <t:${time}:F> · <t:${time}:R>`]),
       ],
     );
   }
@@ -4979,14 +4995,14 @@ export class Workshop extends DurableObject<Env> {
                   {
                     type: 2 as const,
                     style: 1 as const,
-                    label: "Reserve Again",
+                    label: "Reserve again",
                     custom_id: `sharpen:reserve:${config.id}`,
                   },
                 ]),
             {
               type: 2,
               style: 2,
-              label: "View Session",
+              label: "View session",
               custom_id: `sharpen:view:${config.id}`,
             },
           ],
@@ -5017,13 +5033,13 @@ export class Workshop extends DurableObject<Env> {
             {
               type: 2,
               style: 2,
-              label: "Manage Session",
+              label: "Manage session",
               custom_id: `sharpen:manage:${config.id}`,
             },
             {
               type: 2,
               style: 2,
-              label: "View Ring",
+              label: "View ring",
               custom_id: `hollows:ring:${actual}`,
             },
           ],
@@ -6174,11 +6190,19 @@ export class Workshop extends DurableObject<Env> {
           outcome === "resolved"
             ? `${textEmoji("complete")} Hollow request done`
             : "Hollow request dismissed",
-          [outcome === "resolved" ? hollowWords(hollow) : hollowSize(hollow)],
-          this.noticeLink(
-            "Open server",
-            `https://discord.com/channels/${this.ctx.storage.kv.get<string>("guild-id") ?? this.env.DISCORD_GUILD_ID}`,
-          ),
+          [hollowWords(hollow)],
+          outcome === "dismissed"
+            ? this.noticeLinks([
+                [
+                  "Open server",
+                  `https://discord.com/channels/${this.ctx.storage.kv.get<string>("guild-id") ?? this.env.DISCORD_GUILD_ID}`,
+                ],
+                ["Open dashboard", webUrl("/dashboard")],
+              ])
+            : this.noticeLink(
+                "Open server",
+                `https://discord.com/channels/${this.ctx.storage.kv.get<string>("guild-id") ?? this.env.DISCORD_GUILD_ID}`,
+              ),
           [{ url: hollowImage(hollow), description: hollowLabel(hollow) }],
         ),
       );
@@ -6665,9 +6689,13 @@ export class Workshop extends DurableObject<Env> {
   private async afterModuleSwitch(guildId: string) {
     if (this.enabledModules().has("team")) return;
     this.ctx.storage.kv.delete("league-plan");
-    await this.env.LEAGUE_FEEDS.getByName("khl")
-      .scope(guildId, "off")
-      .catch(() => {});
+    await Promise.all(
+      LEAGUE_SOURCE_IDS.map((source) =>
+        this.env.LEAGUE_FEEDS.getByName(source)
+          .scope(guildId, "off")
+          .catch(() => {}),
+      ),
+    );
   }
   /**
    * Whether a session is between its start and the end of its work window, or a finish is

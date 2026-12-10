@@ -62,7 +62,7 @@ function syncReply(context: TeamContext, teamId: string): object {
     {
       type: 1,
       components: [
-        { type: 2, style: 5, label: "Open League", url: webUrl("/league") },
+        { type: 2, style: 5, label: "Open league", url: webUrl("/league") },
       ],
     },
   ];

@@ -74,9 +74,9 @@ export function hollowGuideLines(id: string): string[] {
   if (!hollow) return [];
   const guide = hollow.guide;
   return hollow.kind === "FIRE"
-    ? [`Bite ≈ **${guide.bite}** · Glide ≈ **${guide.glide}**`, guide.summary]
+    ? [`Bite **${guide.bite}** · Glide **${guide.glide}**`, guide.summary]
     : [
-        `Bite \`${"━".repeat(guide.position)}●${"─".repeat(16 - guide.position)}\` Glide`,
+        `Bite ${radii.length - guide.position} of ${radii.length}`,
         guide.summary,
       ];
 }

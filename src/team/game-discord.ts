@@ -34,7 +34,6 @@ import {
   people,
   positionsRow,
   rankRoles,
-  teamLogo,
   versus,
 } from "./card";
 import type { TeamContext, TeamHandler } from "./discord";
@@ -72,7 +71,7 @@ const find = (sql: Sql, gameId: string) =>
 
 const TITLES: Record<Answer, [EmojiName, string]> = {
   in: ["answer_in", "You're in"],
-  maybe: ["answer_maybe", "You're a Maybe"],
+  maybe: ["answer_maybe", "You're a maybe"],
   out: ["answer_out", "You're out"],
 };
 const WHEN = (game: CardGame) =>
@@ -93,7 +92,7 @@ function confirmation(
   manage: boolean,
 ) {
   const [emoji, title] = TITLES[status];
-  const lines = [`${teamLogo(game)} ${gameName(game)} · ${WHEN(game)}`];
+  const lines = [`${gameName(game)} · ${WHEN(game)}`];
   const mine = answerOf(sql, game.id, personId);
   const recorded = [
     mine && isLate(mine.timing)
@@ -114,13 +113,11 @@ function confirmation(
   )
     lines.push(`${textEmoji("roster_full")} Lineup is full`);
   const unranked = status !== "out" && !readRanking(sql, personId);
-  if (unranked) lines.push(`${textEmoji("pos_any")} No positions set`);
+  if (unranked) lines.push("No positions set");
   const clash =
     status === "in" ? clashWith(sql, personId, game, now) : undefined;
   if (clash)
-    lines.push(
-      `${textEmoji("warning")} Same day · ${teamLogo(clash)} ${gameName(clash)} <t:${clash.starts_at}:t>`,
-    );
+    lines.push(`Same day · ${gameName(clash)} <t:${clash.starts_at}:t>`);
   const note = gameButton(game.id, "note", "Note");
   const out = gameButton(game.id, "out", "Out");
   const again = gameButton(game.id, "in", "In");
@@ -142,7 +139,7 @@ function confirmation(
         ).slice(0, 80),
       ),
     );
-  if (manage) row.push(gameButton(game.id, "manage", "Manage Game"));
+  if (manage) row.push(gameButton(game.id, "manage", "Manage game"));
   // Green is for what was done for the team; leaving is neutral.
   return privateMessage(
     richMessage(
@@ -169,10 +166,7 @@ function dropConfirm(
   return privateMessage(
     richMessage(
       "Drop out of the lineup?",
-      [
-        `${teamLogo(game)} ${gameName(game)} · <t:${game.starts_at}:R>`,
-        spotLine(spot),
-      ],
+      [`${gameName(game)} · <t:${game.starts_at}:R>`, spotLine(spot)],
       [
         {
           type: 1,
@@ -180,13 +174,13 @@ function dropConfirm(
             {
               type: 2,
               style: 4,
-              label: "Drop Out",
+              label: "Drop out",
               custom_id: id(
                 status === "maybe" && context.dm ? "drop-maybe" : "drop",
                 `:${status}`,
               ),
             },
-            { type: 2, style: 2, label: "Stay In", custom_id: id("in") },
+            { type: 2, style: 2, label: "Stay in", custom_id: id("in") },
           ],
         },
       ],
@@ -241,7 +235,7 @@ function check(context: TeamContext, gameId: string, now: number): Checked {
                   {
                     type: 2 as const,
                     style: 2 as const,
-                    label: "Manage Game",
+                    label: "Manage game",
                     custom_id: `tm:game:${game.id}:manage`,
                   },
                 ],
@@ -317,7 +311,7 @@ function record(
         answerOf(sql, game.id, seat.personId)?.status !== requires
       )
         return refuse(
-          requires === "in" ? "Answer In first" : `You're not ${requires}`,
+          requires === "in" ? "Answer in first" : `You're not ${requires}`,
           requires === "in" && context.dm
             ? [
                 {
@@ -625,7 +619,7 @@ function testDm(context: TeamContext) {
               {
                 type: 2,
                 style: 2,
-                label: "My Games",
+                label: "My games",
                 custom_id: myGamesId({ dm: context.dm, guildId }),
               },
             ],
@@ -740,7 +734,7 @@ export function nextGame(
         ? [
             {
               type: 1,
-              components: [gameButton(game.id, "manage", "Manage Game")],
+              components: [gameButton(game.id, "manage", "Manage game")],
             },
           ]
         : []),
