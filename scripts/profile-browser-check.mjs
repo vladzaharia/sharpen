@@ -2482,7 +2482,7 @@ try {
     leagueState = leagueStates.healthy;
     await page.goto(`${origin}/league?guild=${guildId}`);
     await page.getByRole("heading", { name: "League", exact: true }).waitFor();
-    await page.getByRole("region", { name: "Teams" }).waitFor();
+    await page.getByRole("list", { name: "Teams" }).waitFor();
     assert.equal(await currentDestination(page, device === "phone"), "League");
     assert.equal(await page.locator(".badge").count(), 0);
     // Columns with nothing in them are left out; the budget shows only near its limit.
@@ -2491,13 +2491,24 @@ try {
       0,
     );
     assert.equal(await page.getByText("41 of 150").count(), 0);
+    // One Update all for the page; each row keeps its own Update now in a menu.
     assert.equal(
-      await page
-        .getByRole("button", { name: "Update now" })
-        .first()
-        .isEnabled(),
-      true,
+      await page.getByRole("button", { name: "Update all" }).count(),
+      1,
     );
+    assert.equal(
+      await page.getByRole("button", { name: "Update now" }).count(),
+      0,
+    );
+    const updateItem = async (which) => {
+      await page
+        .getByRole("button", { name: /^Actions for / })
+        [which]()
+        .click();
+      return page.getByRole("menuitem", { name: "Update now" });
+    };
+    assert.equal(await (await updateItem("first")).isEnabled(), true);
+    await page.keyboard.press("Escape");
     // The nav shows League only to a manager.
     assert.equal(
       (await page.locator(".nav-link", { hasText: "League" }).count()) > 0,
@@ -2510,30 +2521,20 @@ try {
       leagueText,
       /Fetch|Runs|Last sync|Sync now|requests today/,
     );
-    assert.equal(
-      await page.getByRole("columnheader", { name: "Updated" }).count(),
-      1,
-    );
+    assert.equal((await page.getByText(/^Updated /).count()) > 0, true);
     // Sync Now shows the cooldown refusal as it is.
     writeError = { error: "Synced at 7:10 AM. Try again after 7:25 AM." };
-    await page.getByRole("button", { name: "Update now" }).first().click();
+    await (await updateItem("first")).click();
     await page.getByText("Try again after 7:25 AM.").first().waitFor();
     await screenshot("league-cooldown");
     // A team on cooldown keeps its label and looks disabled.
     leagueState = leagueStates.cooling;
     await page.goto(`${origin}/league?guild=${guildId}`);
-    await page.getByRole("region", { name: "Teams" }).waitFor();
-    assert.equal(
-      await page
-        .getByRole("button", { name: "Update now" })
-        .first()
-        .isDisabled(),
-      true,
-    );
-    assert.equal(
-      await page.getByRole("button", { name: "Update now" }).last().isEnabled(),
-      true,
-    );
+    await page.getByRole("list", { name: "Teams" }).waitFor();
+    assert.equal(await (await updateItem("first")).isDisabled(), true);
+    await page.keyboard.press("Escape");
+    assert.equal(await (await updateItem("last")).isEnabled(), true);
+    await page.keyboard.press("Escape");
     leagueState = leagueStates.paused;
     await page.goto(`${origin}/league?guild=${guildId}`);
     await page
@@ -2545,10 +2546,12 @@ try {
       )
       .waitFor();
     assert.equal(await page.getByText(/requests today/).count(), 0);
-    for (const button of await page
-      .getByRole("button", { name: /^Update (now|all)$/ })
-      .all())
-      assert.equal(await button.isDisabled(), true);
+    assert.equal(
+      await page.getByRole("button", { name: "Update all" }).isDisabled(),
+      true,
+    );
+    assert.equal(await (await updateItem("first")).isDisabled(), true);
+    await page.keyboard.press("Escape");
     await screenshot("league-budget");
     leagueState = leagueStates.failed;
     await page.goto(`${origin}/league?guild=${guildId}`);
@@ -2656,7 +2659,7 @@ try {
     };
     await page.goto(`${origin}/league?guild=${guildId}`);
     await page.getByText("New season found: Spring 2030.").waitFor();
-    await page.getByRole("region", { name: "Seasons" }).waitFor();
+    await page.getByRole("list", { name: "Seasons" }).waitFor();
     await screenshot("league-new-season");
     await page.getByRole("link", { name: "Set up season" }).click();
     await page
