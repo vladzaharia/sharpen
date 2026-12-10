@@ -479,13 +479,12 @@ describe("hosts of a per-link source", () => {
 describe("a per-link source that sets no limits of its own", () => {
   it("caps one host per day and spaces its requests", async () => {
     expectLogs("league_budget");
-    const guilds = await Promise.all(
-      Array.from({ length: DEFAULT_PER_HOST_DAY + 2 }, () => server()),
-    );
-    for (const guild of guilds) {
-      const url = `https://a.test/${guild}.ics`;
-      await linkb().request(guild, "j", {
-        ...linkRequest(guild, "a.test", `/${guild}.ics`),
+    // One server with many links: the cap is the host's, so more servers would only add objects to start.
+    const guild = await server();
+    for (let link = 0; link < DEFAULT_PER_HOST_DAY + 2; link++) {
+      const url = `https://a.test/${link}.ics`;
+      await linkb().request(guild, `j${link}`, {
+        ...linkRequest(guild, "a.test", `/${link}.ics`),
         key: `linkb:${guild}:${sha256Hex(new TextEncoder().encode(url))}`,
       });
     }

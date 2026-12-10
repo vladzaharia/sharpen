@@ -36,6 +36,7 @@ const texts = (message: Message): string[] => {
   return out;
 };
 const LA = "America/Los_Angeles";
+const SP = ["stick-puck"] as const;
 const json = (value: unknown) => JSON.stringify(value);
 const hasButton = (message: Message) => json(message).includes('"custom_id"');
 const must = (message: Message | null | undefined) => {
@@ -66,7 +67,7 @@ describe("one arena's message", () => {
   const kraken = () => {
     const rink = SEATTLE.rinks.find((r) => r.id === "kraken");
     if (!rink) throw new Error("kraken");
-    const sessions = daysmart.parse([rink], json(krakenDoc()), SEATTLE);
+    const sessions = daysmart.parse([rink], json(krakenDoc()), SEATTLE, SP);
     return {
       pack: SEATTLE,
       rink,
@@ -229,7 +230,13 @@ describe("one arena's message", () => {
     ): ArenaWeek["sessions"][number] => {
       const startsAt = zonedEpoch(date, time, LA);
       if (startsAt === null) throw new Error("time");
-      return { rinkId: "lynnwood", ref, startsAt, endsAt: startsAt + 3600 };
+      return {
+        rinkId: "lynnwood",
+        ref,
+        kind: "stick-puck",
+        startsAt,
+        endsAt: startsAt + 3600,
+      };
     };
     const cases: [string, string[]][] = [
       ["2027-03-08", ["2027-03-14", "2027-03-14", "2027-03-15"]],
