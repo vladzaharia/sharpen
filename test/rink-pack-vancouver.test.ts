@@ -55,10 +55,13 @@ describe("the Vancouver pack", () => {
     expect(VANCOUVER.id).toBe("vancouver");
     expect(VANCOUVER.name).toBe("Vancouver");
     expect(VANCOUVER.timeZone).toBe("America/Vancouver");
-    expect(VANCOUVER.dailyBudget).toBe(400);
+    expect(VANCOUVER.dailyBudget).toBe(480);
     expect(VANCOUVER.hostDaily).toEqual({
       default: 40,
-      hosts: { "anc.ca.apm.activecommunities.com": 170 },
+      hosts: {
+        "anc.ca.apm.activecommunities.com": 170,
+        "api.daysmartrecreation.com": 140,
+      },
     });
     expect(VANCOUVER.refreshMs).toEqual({
       spots: 21_600_000,
@@ -539,12 +542,12 @@ describe("Surrey and Delta sheets", () => {
       "Cloverdale Arena: CAr - Ice Rink": "Rink",
       "Cloverdale Arena: CAr - Ice Rink - Zone A": "Rink zone A",
       "Cloverdale Arena: CAr - Ice Rink - Zone B": "Rink zone B",
-      "Newton Arena: NAr - Ice Rink": "Rink",
-      "South Surrey Arena: SSAr - Ice Rink": "Rink",
-      "Ladner Leisure Centre: LLC Arena Ice": "Rink",
-      "North Delta Recreation Centre & Outdoor Pool: NDRC Arena Ice": "Rink",
-      "South Delta Recreation Centre: SDRC Arena Ice": "Rink",
-      "Sungod Recreation Centre: SRC Arena Ice": "Rink",
+      "Newton Arena: NAr - Ice Rink": "",
+      "South Surrey Arena: SSAr - Ice Rink": "",
+      "Ladner Leisure Centre: LLC Arena Ice": "",
+      "North Delta Recreation Centre & Outdoor Pool: NDRC Arena Ice": "",
+      "South Delta Recreation Centre: SDRC Arena Ice": "",
+      "Sungod Recreation Centre: SRC Arena Ice": "",
     });
   });
 });
@@ -590,6 +593,7 @@ describe("the plan", () => {
 });
 
 // The fake sites: each adapter's requests answered from the fixtures.
+const DAYSMART = "api.daysmartrecreation.com";
 const ANC = "anc.ca.apm.activecommunities.com";
 type Call = { host: string; path: string; method: string };
 const calls: Call[] = [];
@@ -702,6 +706,13 @@ function fakeSite(
     return Response.json(pmPage(doc, form.get("dateString")));
   }
   if (url.hostname === "api.daysmartrecreation.com") {
+    // League games: no teams, no games.
+    if (url.searchParams.get("filter[event_type_id]") === "g")
+      return Response.json({
+        data: [],
+        included: [],
+        meta: { page: { "current-page": 1, "last-page": 1 } },
+      });
     const doc =
       dsByFacility[
         `${url.searchParams.get("company")}:${url.searchParams.get("filter[resource.facility_id]")}`
@@ -728,6 +739,7 @@ async function runDay(
   monday = "2026-11-30",
   from = START,
   followed?: string[],
+  tracked: string[] = [],
 ) {
   vi.setSystemTime(from);
   calls.length = 0;
@@ -742,6 +754,12 @@ async function runDay(
     monday,
     followed && { serverId: "followed-server", rinks: followed },
   );
+  for (const [i, company] of tracked.entries())
+    await feed().registerTeam({
+      serverId: "followed-server",
+      company,
+      teamId: 100 + i,
+    });
   await runInDurableObject(feed(), async (instance, state) => {
     for (let i = 0; i < 3000; i++) {
       const at =
@@ -820,6 +838,33 @@ describe("a simulated day with every rink followed", () => {
       [],
     );
     expect(rows.filter((r) => r.last_success === null)).toEqual([]);
+  });
+});
+
+describe("a simulated day with a team tracked on every DaySmart company", () => {
+  it("never reaches the DaySmart host limit and stays inside the budget", async () => {
+    const all = VANCOUVER.rinks.map((r) => r.id);
+    const companies = [
+      ...new Set(
+        VANCOUVER.rinks.flatMap((r) =>
+          SESSION_KINDS.flatMap((kind) => {
+            const source = rinkSource(r, kind);
+            return source?.adapter === "daysmart" ? [source.company] : [];
+          }),
+        ),
+      ),
+    ];
+    expect(companies.sort()).toEqual(["canlan", "planetice"]);
+    await runDay("2026-11-30", START, all, companies);
+    const sent = perHost().get(DAYSMART) ?? 0;
+    expect(sent).toBeLessThanOrEqual(
+      (VANCOUVER.hostDaily?.hosts?.[DAYSMART] ?? 0) * 0.6,
+    );
+    expect(calls.length).toBeLessThanOrEqual(VANCOUVER.dailyBudget * 0.6);
+    const rows = await failing();
+    expect(rows.filter((r) => r.failures > 0 || r.last_error !== null)).toEqual(
+      [],
+    );
   });
 });
 
@@ -907,5 +952,56 @@ describe("the listing horizon of a PerfectMind site", () => {
     )?.components?.forEach(visit);
     expect(shown).toContain("Not listed yet");
     expect(shown.some((l) => l.startsWith("No Stick and Puck"))).toBe(false);
+  });
+});
+
+describe("a rink with one sheet", () => {
+  it("shows no surface name in its days", async () => {
+    const single = [
+      "ladner-leisure-centre",
+      "north-delta-rec-centre",
+      "south-delta-rec-centre",
+      "sungod-rec-centre",
+      "newton-arena",
+      "south-surrey-arena",
+    ];
+    expect(
+      single.filter((id) => !VANCOUVER.rinks.some((r) => r.id === id)),
+    ).toEqual([]);
+    await runDay("2026-11-30", START, single);
+    let days = 0;
+    for (const monday of ["2026-11-30", "2026-12-07"]) {
+      vi.setSystemTime(START + 3_600_000);
+      const snapshot = await feed().week(monday);
+      for (const rink of VANCOUVER.rinks.filter((r) => single.includes(r.id)))
+        for (const kind of SESSION_KINDS) {
+          const status = snapshot.rinks.find(
+            (r) => r.id === rink.id && r.kind === kind,
+          );
+          if (!status) continue;
+          const sessions = snapshot.sessions.filter(
+            (s) => s.rinkId === rink.id && s.kind === kind,
+          );
+          expect(sessions.filter((s) => s.surface !== undefined)).toEqual([]);
+          const week: ArenaWeek = {
+            pack: VANCOUVER,
+            rink,
+            kind,
+            titled: false,
+            monday,
+            today: "2026-11-30",
+            now: START,
+            sessions,
+            status,
+            going: new Map(),
+            goalies: new Map(),
+          };
+          for (const block of dayBlocks(week)) {
+            days += 1;
+            expect(block.text).not.toMatch(/Rink|Arena Ice/);
+          }
+        }
+    }
+    expect(days).toBeGreaterThan(0);
   });
 });

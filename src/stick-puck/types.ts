@@ -2,7 +2,7 @@ import type { SourceConfig } from "./adapters/index";
 import type { PackId } from "./packs/index";
 
 export type { PackId, SourceConfig };
-/** url: the arena's information link. surfaces: trimmed source surface name → display name; unknown names pass through. */
+/** url: the arena's information link. surfaces: trimmed source surface name → display name; unknown names pass through, and an empty display name (a rink's only sheet) means the session has no surface. */
 export type Rink = {
   id: string;
   name: string;

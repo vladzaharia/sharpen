@@ -505,7 +505,7 @@ export const perfectmind: AdapterDescriptor<"perfectmind", PerfectMindConfig> =
             startsAt: entry.startsAt as number,
             endsAt: entry.endsAt as number,
             ...c,
-            ...(entry.facility
+            ...((rink.surfaces?.[entry.facility] ?? entry.facility)
               ? { surface: rink.surfaces?.[entry.facility] ?? entry.facility }
               : {}),
             ...(spots ? { spots } : {}),

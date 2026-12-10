@@ -214,8 +214,8 @@ const surreyRink = (
   dropIn: surrey(location),
   surfaces,
 });
-/** Delta lists its one sheet as "<code> Arena Ice": a plain name, never shown while it is the only sheet. */
-const deltaSurfaces = (code: string) => ({ [`${code} Arena Ice`]: "Rink" });
+/** Delta lists its one sheet as "<code> Arena Ice"; a rink with one sheet has no surface to name. */
+const deltaSurfaces = (code: string) => ({ [`${code} Arena Ice`]: "" });
 
 const LEC_VENUE = "the-arenas-at-langley-events-centre";
 
@@ -549,10 +549,10 @@ const rinks: Rink[] = [
     "CAr - Ice Rink - Zone B": "Rink zone B",
   }),
   surreyRink("newton-arena", "Newton Arena", "Newton Arena", {
-    "NAr - Ice Rink": "Rink",
+    "NAr - Ice Rink": "",
   }),
   surreyRink("south-surrey-arena", "South Surrey Arena", "South Surrey Arena", {
-    "SSAr - Ice Rink": "Rink",
+    "SSAr - Ice Rink": "",
   }),
 
   {
@@ -746,11 +746,16 @@ export const VANCOUVER: Pack<"vancouver"> = {
   id: "vancouver",
   name: "Vancouver",
   timeZone: "America/Vancouver",
-  dailyBudget: 400,
+  // A day with a team tracked on both DaySmart companies is about 290 requests.
+  dailyBudget: 480,
   hostDaily: {
     default: 40,
     // Four ActiveNet sites share one host: a day of paged searches is about 100 requests.
-    hosts: { "anc.ca.apm.activecommunities.com": 170 },
+    hosts: {
+      "anc.ca.apm.activecommunities.com": 170,
+      // Session reads and an hourly league read for each of two tracked companies: about 80 requests.
+      "api.daysmartrecreation.com": 140,
+    },
   },
   refreshMs: { spots: 21_600_000, plain: 21_600_000 },
   regions: REGIONS,
