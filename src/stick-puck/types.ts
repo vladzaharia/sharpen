@@ -29,6 +29,8 @@ export type Rink = {
   /** A region id of its pack. */
   region?: string;
 };
+/** The rinks a server follows: every rink, or the rinks of the chosen regions (by id) plus the chosen rinks. */
+export type Follow = { all: boolean; regions: string[]; rinks: string[] };
 /** A group of rinks a pack declares, for choosing among them. */
 export type Region = { id: string; name: string };
 /** A group a pack declares: the switch is `kind:group`, and `name` is what people read. */

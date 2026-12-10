@@ -503,6 +503,9 @@
   .check-row {
     min-block-size: var(--control-height);
   }
+  .check-row-nested {
+    padding-inline-start: var(--space);
+  }
 
   /* Field: label, control, optional suffix and inline error. */
   .field {
