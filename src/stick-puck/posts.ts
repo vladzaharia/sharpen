@@ -17,17 +17,19 @@ import {
 } from "./settings";
 import { addDays, localDate, weekBounds } from "./time";
 import {
+  DI_KIND,
   kindOf,
   type Pack,
   type PackId,
   SESSION_KINDS,
   type Session,
   type SessionKind,
+  SP_KIND,
   type WeekSnapshot,
 } from "./types";
 
-export const SP_KIND = "sp-week";
-export const DI_KIND = "di-week";
+export { DI_KIND, SP_KIND };
+
 const MODULE = "stick-puck";
 const POST_KINDS: Record<SessionKind, string> = {
   "stick-puck": SP_KIND,

@@ -35,7 +35,7 @@ afterEach(() => {
 
 describe("team emoji set", () => {
   it("ships the whole set", () => {
-    expect(keys.length).toBe(261);
+    expect(keys.length).toBe(262);
     for (const key of ["pos_c", "line_4", "number_00", "number_99", "number_9"])
       expect(keys).toContain(key);
   });

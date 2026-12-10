@@ -7,7 +7,7 @@ import {
 } from "../copy";
 import { runModuleStep } from "../core/delivery";
 import type { Core, PostKind } from "../core/module";
-import { teamChannel } from "../core/slots";
+import { teamPostChannel } from "../core/slots";
 import { escapeMarkdown, richMessage } from "../discord-layout";
 import { jerseyEmoji, textEmoji } from "../emojis";
 import { InputError } from "../errors";
@@ -529,7 +529,10 @@ export function planResultPosts(core: Core, now: number): number {
       now - POST_WINDOW,
     )
     .toArray()
-    .map((row) => ({ ...row, channel_id: teamChannel(core, row.team_id) }))
+    .map((row) => ({
+      ...row,
+      channel_id: teamPostChannel(core, row.team_id)?.channelId,
+    }))
     .filter((row) => row.channel_id)) {
     if (!gameSeasonStarted(sql, row.id)) continue;
     const game = resultGame(sql, row.id);
@@ -565,6 +568,12 @@ export function planResultPosts(core: Core, now: number): number {
         resultPostId(row.id),
       );
     }
+    // A team that had nowhere to post and has one again gets its stopped result post back.
+    sql.exec(
+      "UPDATE posts SET active = 1, channel_id = ?, revision = revision + 1 WHERE id = ? AND active = 0 AND message_id IS NULL AND last_error IS NULL AND attempts = 0",
+      row.channel_id,
+      resultPostId(row.id),
+    );
   }
   return planned;
 }
