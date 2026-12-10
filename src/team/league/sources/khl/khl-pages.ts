@@ -1,10 +1,10 @@
-import type { LeagueSuspensionRecord, Side } from "./provider.ts";
+import type { LeagueSuspensionRecord, Side } from "../../provider.ts";
 import {
   decodeEntities,
   htmlText,
   parseLocalClock,
   parseLocalDate,
-} from "./util.ts";
+} from "../../util.ts";
 
 /**
  * Pure parsers for the league's game pages and its suspensions page (design 5.2, T26b). No page is fetched here:

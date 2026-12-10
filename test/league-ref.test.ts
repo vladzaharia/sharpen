@@ -4,7 +4,7 @@ import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import { Profiles } from "../src/profiles";
 import { disciplineView } from "../src/team/discipline";
 import type { Who } from "../src/team/games";
-import { KHL_LEAGUE_REF } from "../src/team/league/refs";
+import { KHL_LEAGUE_REF } from "../src/team/league/sources/khl/refs";
 import { planJobs } from "../src/team/league/sync";
 import { teamModule } from "../src/team/module";
 import { applyPlayerAction } from "../src/team/players";

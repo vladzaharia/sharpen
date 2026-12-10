@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { FeedResponse, SyncJob } from "../src/team/league/provider.ts";
 import {
   khlProvider,
   neverFetched,
@@ -6,8 +7,7 @@ import {
   parseRoster,
   parseScheduleCsv,
   parseTicker,
-} from "../src/team/league/khl.ts";
-import type { FeedResponse, SyncJob } from "../src/team/league/provider.ts";
+} from "../src/team/league/sources/khl/khl.ts";
 import { detectUpload, uploadProvider } from "../src/team/league/upload.ts";
 import { sha256Hex } from "../src/team/league/util.ts";
 import orangeLogo from "./fixtures/khl/logos/team-20890-40orange12.png?inline";

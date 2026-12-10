@@ -11,7 +11,6 @@ import {
   leagueJobResponse,
   runLeagueJobs,
 } from "../src/team/league/jobs";
-import { khlProvider } from "../src/team/league/khl";
 import {
   leagueLogoState,
   leagueLogoWake,
@@ -19,6 +18,7 @@ import {
   syncLeagueLogos,
 } from "../src/team/league/logos";
 import type { FeedResponse, PageKind } from "../src/team/league/provider";
+import { khlProvider } from "../src/team/league/sources/khl/khl";
 import { planJobs } from "../src/team/league/sync";
 import { imageProblem } from "../src/team/league/util";
 import { teamModule } from "../src/team/module";

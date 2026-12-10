@@ -10,7 +10,6 @@ import {
   readImage,
   storeImage,
 } from "./images.ts";
-import { neverFetched } from "./khl.ts";
 import type { FeedRequest, FeedResponse, PageKind, Scope } from "./provider.ts";
 import {
   allowed,
@@ -18,6 +17,7 @@ import {
   parseRobots,
   type RobotsRules,
 } from "./robots.ts";
+import { neverFetched } from "./sources/khl/khl.ts";
 import { sourceOff } from "./sources.ts";
 import { sha256Hex } from "./util.ts";
 

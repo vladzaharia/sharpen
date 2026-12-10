@@ -1,4 +1,3 @@
-import { looksLikeKhlCsv, parseScheduleCsv } from "./khl.ts";
 import {
   emptyBatch,
   type LeagueGameRecord,
@@ -8,6 +7,7 @@ import {
   type ParseContext,
   type SyncBatch,
 } from "./provider.ts";
+import { looksLikeKhlCsv, parseScheduleCsv } from "./sources/khl/khl.ts";
 import {
   normalizeName,
   parseCsv,

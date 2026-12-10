@@ -8,6 +8,7 @@ import { recountGame } from "../discipline";
 import { teamBroken } from "../discord";
 import { writeMark } from "../gameday";
 import { gameSeasonStarted } from "../posts";
+import type { FeedResponse, LeagueSheetRecord, Side } from "./provider";
 import {
   parseScoresheet,
   parseSummary,
@@ -15,8 +16,7 @@ import {
   type ScoresheetPage,
   type SummaryPage,
   type TeamStatsPage,
-} from "./khl-pages";
-import type { FeedResponse, LeagueSheetRecord, Side } from "./provider";
+} from "./sources/khl/khl-pages";
 import {
   type ApplyResult,
   closeRow,
