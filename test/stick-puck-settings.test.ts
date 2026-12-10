@@ -1,4 +1,8 @@
-import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import {
+  runDurableObjectAlarm,
+  runInDurableObject,
+  SELF,
+} from "cloudflare:test";
 import {
   afterAll,
   beforeAll,
@@ -8,6 +12,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { signCookie } from "../src/auth";
 import {
   MODULE_OFF,
   SETTING_INVALID,
@@ -16,6 +21,8 @@ import {
 } from "../src/copy";
 import type { Core } from "../src/core/module";
 import { setModule } from "../src/core/module-registry";
+import { SECTION_STORES } from "../src/core/section-stores";
+import { SECTIONS } from "../src/core/sections";
 import { DEFAULT_SETTINGS } from "../src/settings";
 import { stickPuckModule } from "../src/stick-puck/module";
 import { SEATTLE } from "../src/stick-puck/packs";
@@ -313,6 +320,78 @@ describe("what a save starts", () => {
     ).toEqual({ n: 0 });
   });
 
+  it.each([
+    ["Stick and Puck", "channelId", null, CHANNEL, OTHER],
+    ["Stick and Puck", "channelId", "", CHANNEL, OTHER],
+    ["Drop in", "dropInChannelId", null, OTHER, CHANNEL],
+    ["Drop in", "dropInChannelId", "", OTHER, CHANNEL],
+  ])(
+    "retires %s's messages when the page clears %s with %j",
+    async (_kind, field, empty, cleared, kept) => {
+      discord();
+      await save({ ...FULL, dropInChannelId: OTHER });
+      await pass();
+      expect(posts(cleared).length).toBeGreaterThan(0);
+      const active = (channel: string) =>
+        sql(
+          (db) =>
+            db
+              .exec<{ n: number }>(
+                "SELECT COUNT(*) AS n FROM posts WHERE module = 'stick-puck' AND channel_id = ? AND active = 1",
+                channel,
+              )
+              .one().n,
+        );
+      expect(await active(cleared)).toBeGreaterThan(0);
+      const secret = "test-session-secret-at-least-32-characters";
+      const csrf = "test-csrf-token";
+      const adminRole = "100000000000000604";
+      const who = nextId();
+      outbound.mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.includes("/users/@me/guilds"))
+          return Response.json([{ id: guildId, name: "First team" }]);
+        if (url.endsWith(`/members/${who}`))
+          return Response.json({
+            roles: [adminRole],
+            user: { username: "Someone" },
+          });
+        if (url.endsWith("/roles"))
+          return Response.json([
+            { id: guildId, name: "everyone", permissions: "0" },
+            { id: adminRole, name: "Admins", permissions: "32" },
+          ]);
+        if (url.endsWith(`/guilds/${guildId}`))
+          return Response.json({ owner_id: "100000000000000099" });
+        throw new Error("Unexpected network request");
+      });
+      const response = await SELF.fetch(
+        "https://sharpen.example/api/settings",
+        {
+          method: "POST",
+          headers: {
+            Cookie: `sharpen_session=${await signCookie({ id: who, name: "Someone", csrf, expires: Date.now() + 600000 }, secret)}`,
+            "X-Sharpen-Guild": guildId,
+            Origin: "https://sharpen.example",
+            "X-CSRF-Token": csrf,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            requestId: crypto.randomUUID(),
+            action: "settings-section",
+            section: "ice-times",
+            values: { [field]: empty },
+          }),
+        },
+      );
+      expect(await response.json()).toEqual({ saved: true });
+      discord();
+      await pass();
+      expect(await active(cleared)).toBe(0);
+      expect(await active(kept)).toBeGreaterThan(0);
+    },
+  );
+
   it("edits the posts without posting again when the groups change", async () => {
     discord();
     await save(FULL);
@@ -424,5 +503,129 @@ describe("what a save starts", () => {
     expect((await stored()).area).toBe("seattle");
     await save({ area: null });
     expect((await stored()).area).toBeNull();
+  });
+});
+
+describe("what the settings read says about Ice times", () => {
+  const roles = {
+    manager: "100000000000000943",
+    sharpener: "100000000000000944",
+    captain: "100000000000000945",
+  };
+  const person = (id: string, list: string[], permissions = "0") => ({
+    id,
+    name: "Person",
+    roles: list,
+    permissions,
+  });
+  const ice = async (
+    who: Parameters<ReturnType<typeof workshop>["settingsRead"]>[0],
+  ) => {
+    const read = await workshop().settingsRead(who, guildId);
+    return "own" in read ? read.own["ice-times"] : undefined;
+  };
+  const lines = () =>
+    runInDurableObject(
+      workshop(),
+      async (instance) =>
+        (await instance.settingsRead(admin, guildId)) as {
+          own: Record<string, { receives?: string[] }>;
+        },
+    ).then((read) => read.own["ice-times"]?.receives);
+
+  it("gives the values to an administrator and to nobody below", async () => {
+    await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.kv.put("settings", {
+        ...DEFAULT_SETTINGS,
+        managerRoleIds: [roles.manager],
+        operatorRoleId: roles.sharpener,
+        captainRoleId: roles.captain,
+      }),
+    );
+    await save(FULL);
+    expect(await ice(admin)).toMatchObject({
+      area: "seattle",
+      channelId: CHANNEL,
+      postTimeLabel: "Post time (Pacific)",
+    });
+    for (const who of [
+      person("100000000000000401", [roles.manager]),
+      person("100000000000000402", [roles.sharpener]),
+      person("100000000000000403", [roles.captain]),
+    ]) {
+      // A Captain is refused the read altogether.
+      const read = await runInDurableObject(workshop(), (instance) =>
+        instance.settingsRead(who, guildId).catch(() => undefined),
+      );
+      expect(
+        read && "own" in read ? read.own["ice-times"] : undefined,
+      ).toBeUndefined();
+    }
+  });
+
+  it("says what each kind will receive", async () => {
+    // Neither kind has a channel.
+    expect(await lines()).toEqual([
+      "Stick and Puck · No channel",
+      "Drop in · No channel",
+    ]);
+    // Separate channels, with groups on.
+    await save({
+      ...FULL,
+      dropInChannelId: OTHER,
+      groups: ["stick-puck:female", "drop-in:named", "drop-in:45-plus"],
+    });
+    expect(await lines()).toEqual([
+      `Stick and Puck posts Sunday at 6 PM in <#${CHANNEL}>`,
+      "Stick and Puck also posts Female only",
+      `Drop in posts Sunday at 6 PM in <#${OTHER}>`,
+      "Drop in also posts Named groups, 45 and over",
+    ]);
+    // One channel for both.
+    await save({ dropInChannelId: CHANNEL, groups: [] });
+    expect(await lines()).toEqual([
+      `Stick and Puck posts Sunday at 6 PM in <#${CHANNEL}>`,
+      `Drop in posts Sunday at 6 PM in <#${CHANNEL}>`,
+    ]);
+    // One kind without a channel.
+    await save({ dropInChannelId: null });
+    expect(await lines()).toEqual([
+      `Stick and Puck posts Sunday at 6 PM in <#${CHANNEL}>`,
+      "Drop in · No channel",
+    ]);
+    // No area: the channels are named but nothing posts.
+    await save({ area: null });
+    expect(await lines()).toEqual([
+      `Stick and Puck channel · <#${CHANNEL}>`,
+      "Drop in · No channel",
+    ]);
+  });
+
+  it("replaces a kind's line when its week's post gave up", async () => {
+    discord();
+    await save({ ...FULL, dropInChannelId: OTHER });
+    await pass();
+    await sql((db) =>
+      db.exec(
+        "UPDATE posts SET active = 0, last_error = 'Discord denied access to the channel.' WHERE module = 'stick-puck' AND channel_id = ?",
+        OTHER,
+      ),
+    );
+    expect(await lines()).toEqual([
+      `Stick and Puck posts Sunday at 6 PM in <#${CHANNEL}>`,
+      `Couldn’t post in <#${OTHER}>`,
+    ]);
+  });
+});
+
+describe("a section with values of its own", () => {
+  it("has a store", () => {
+    for (const section of SECTIONS)
+      if (
+        section.fields.some((f) => !f.path && f.kind !== "messages") &&
+        !SECTION_STORES[section.id]
+      )
+        throw new Error(`${section.id} has no store`);
+    expect(SECTION_STORES["ice-times"]).toBeDefined();
   });
 });

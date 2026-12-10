@@ -269,12 +269,15 @@ describe("persisted custom ids", () => {
       "module:team:off-confirm",
       "module:team:on",
       "module:sharpening:off-confirm",
+      "stick-puck",
+      "stick-puck:edit",
     ].map((id): [number, string] => [3, `sharpen:settings:${id}`]),
     [3, "sharpen:settings"],
     [5, "sharpen:settings-submit"],
     [5, "sharpen:settings-submit:booking"],
     [5, "sharpen:settings-submit:booking:1a2b"],
     [5, "sharpen:settings-submit:access"],
+    [5, "sharpen:settings-submit:stick-puck"],
   ];
   for (const who of [admin, manager, sharpener, captain])
     it(`answer ${who.id} with the dashboard link and store nothing`, async () => {
@@ -412,7 +415,7 @@ describe("one set of rules", () => {
             `${who.id} ${section.id}.${field.id}: ${answer}`,
           ).toBe(visible && mayEdit(field.editor, access));
         }
-  }, 20_000);
+  });
 });
 
 describe("what a rank sees", () => {

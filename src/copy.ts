@@ -86,6 +86,12 @@ export const FIELD_LABELS = {
   fetchScope: "League",
   autoRollover: "Start next season automatically",
   messages: "Messages",
+  area: "Area",
+  channelId: "Stick and Puck channel",
+  dropInChannelId: "Drop in channel",
+  groups: "Also post",
+  postDay: "Post day",
+  postHour: "Post time",
   ...OFFER_SETTING_LABELS,
 } as const;
 /** League fetch scope choices, in words. */
@@ -344,23 +350,6 @@ export const GROUP_NAMES = {
   skills: "Skills classes",
   youth: "Youth",
 } as const;
-/** The Ice times settings: field labels, and the words of a group, a weekday and an hour. */
-export const ICE_FIELD_LABELS = {
-  area: "Area",
-  channelId: `${KIND_NAMES["stick-puck"]} channel`,
-  dropInChannelId: `${KIND_NAMES["drop-in"]} channel`,
-  groups: "Groups",
-  postDay: "Post day",
-  postHour: "Post time",
-} as const;
-/** A group of one kind, as the settings list it. */
-export const groupKeyName = (key: string) => {
-  const [kind, group] = key.split(":") as [
-    keyof typeof KIND_NAMES,
-    keyof typeof GROUP_NAMES,
-  ];
-  return `${KIND_NAMES[kind]}: ${GROUP_NAMES[group]}`;
-};
 /** ISO weekdays the post can go out on. */
 export const WEEKDAY_NAMES: Record<number, string> = {
   1: "Monday",
@@ -428,11 +417,20 @@ export const GOING_EXPIRED = "This has expired";
 export const GOING_NOT_OFFERED = "Choose from the sessions listed";
 export const CHOOSE_SESSIONS = "Choose sessions";
 export const CHOOSE_DAY = "Choose a day";
-/** The settings card's line for a week's post that did not go out. */
-export const stickPuckPostFailed = (channelId: string) =>
-  `Couldn’t post in <#${channelId}>`;
-/** A setting that is not set yet. */
-export const MISSING = "Missing";
+/** The Ice times lines of what the server will receive. */
+export const NO_CHANNEL = "No channel";
+export const kindPosts = (
+  kind: string,
+  day: string,
+  time: string,
+  channel: string,
+) => `${kind} posts ${day} at ${time} in ${channel}`;
+export const alsoPosts = (kind: string, groups: string[]) =>
+  `${kind} also posts ${groups.join(", ")}`;
+/** The line for a week's post that did not go out. */
+export const postFailedIn = (channel: string) => `Couldn’t post in ${channel}`;
+/** The post time label, with the server's zone. */
+export const postTimeLabel = (zone: string) => `Post time (${zone})`;
 
 /** How a game ended, written out once for Discord and the web: never W, OTL, OT or SO. */
 export const OUTCOME_WORDS = {

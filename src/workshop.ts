@@ -35,7 +35,6 @@ import {
   SETTINGS_UNKNOWN,
   SHARPENING_OFF,
   SLOT_CHANNEL_REFUSED,
-  STICK_PUCK_UNAVAILABLE,
   TEAMS_OFF,
   TEAMS_UNAVAILABLE,
   TEAMS_UNAVAILABLE_NOTICE,
@@ -3991,7 +3990,7 @@ export class Workshop extends DurableObject<Env> {
     // Old settings and module controls on posted messages: settings are on the dashboard.
     if (
       (i.type === 3 || i.type === 5) &&
-      /^sharpen:settings(?:-submit)?(?::(?!stick-puck(?::|$))|$)/.test(custom)
+      /^sharpen:settings(?:-submit)?(?::|$)/.test(custom)
     )
       return privateMessage(
         settingsOnDashboard(
@@ -5865,8 +5864,11 @@ export class Workshop extends DurableObject<Env> {
         owned.push([id as SectionId, own]);
     }
     this.saveSettings(settings);
-    for (const [id, own] of owned)
-      SECTION_STORES[id]?.save(core, own, actor.id);
+    for (const [id, own] of owned) {
+      const store = SECTION_STORES[id];
+      if (!store) throw new Error(`Section ${id} has values but no store.`);
+      store.save(core, own, actor.id);
+    }
     for (const patch of messages)
       saveGameSettings(this.ctx.storage.sql, "*", patch);
     if (settings.team.fetchScope !== before.team.fetchScope)
@@ -5894,21 +5896,42 @@ export class Workshop extends DurableObject<Env> {
     }
   }
   /** The part of the snapshot that Settings reads, which needs no sharpening data. */
-  /** A section's own stored values for a save; a store that cannot be read refuses the save. */
+  /** A section's own stored values for a save; a store decides for itself what it refuses when it cannot be read. */
   private ownRead(section: SectionId, core: Core) {
-    try {
-      return SECTION_STORES[section]?.read(core);
-    } catch {
-      throw new InputError(STICK_PUCK_UNAVAILABLE);
-    }
+    return SECTION_STORES[section]?.read(core);
   }
-  /** Each section's own stored values (`SectionStore.read`), keyed by section id. */
-  private ownValues(): OwnValues {
+  /**
+   * Each section's own stored values (`SectionStore.read`), keyed by section id. With an actor,
+   * only the fields that person may see and edit, and what the store says about them.
+   */
+  private ownValues(actor?: { access: Access }): OwnValues {
     const core = this.leagueCore();
+    const modules = modulesOf(this.ctx.storage);
     return Object.fromEntries(
       Object.entries(SECTION_STORES).flatMap(([id, store]) => {
         try {
-          return [[id, store.read(core)]];
+          const values = store.read(core);
+          if (!actor) return [[id, values]];
+          const ids = viewableFields(actor.access, modules)
+            .filter(
+              ({ section, field }) =>
+                section === id &&
+                !field.path &&
+                mayEdit(field.editor, actor.access),
+            )
+            .map(({ field }) => field.id);
+          if (!ids.length) return [];
+          return [
+            [
+              id,
+              {
+                ...Object.fromEntries(
+                  Object.entries(values).filter(([key]) => ids.includes(key)),
+                ),
+                ...store.describe?.(core, Date.now()),
+              },
+            ],
+          ];
         } catch {
           // A module that failed to start has no store to read.
           return [];
@@ -5921,6 +5944,7 @@ export class Workshop extends DurableObject<Env> {
     settings: Settings,
     assignable: Assignable,
   ) {
+    const access = computeAccess(actor, settings, this.sharpeningOn());
     return {
       equipment: {
         ...this.equipmentPolicy(),
@@ -5930,7 +5954,7 @@ export class Workshop extends DurableObject<Env> {
       },
       settings,
       /** The values of sections that keep their own (`SectionStore`), keyed by section id. */
-      own: this.ownValues(),
+      own: this.ownValues({ access }),
       enabledModules: enabledModules(modulesOf(this.ctx.storage)),
       teamModule: this.teamModuleStatus(assignable),
       /** The server's message defaults, for Settings; null while teams are off. */

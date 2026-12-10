@@ -590,7 +590,7 @@ async function route(
           ].flat();
           const added = [value]
             .flat()
-            .filter((id) => id !== "" && !held.includes(id));
+            .filter((id) => id != null && id !== "" && !held.includes(id));
           if (!added.length) continue;
           if (
             field.kind === "channel" &&

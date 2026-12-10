@@ -77,6 +77,8 @@ export type SectionField = {
  */
 export type SectionStore = {
   read(core: Core): Record<string, unknown>;
+  /** What the read says besides the values (lines and labels), for those who see the section. */
+  describe?(core: Core, now: number): Record<string, string | string[]>;
   save(core: Core, values: Record<string, unknown>, by: string): void;
 };
 export type SectionDescriptor = {

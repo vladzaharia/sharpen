@@ -32,6 +32,9 @@ export type Pack = {
   rinks: Rink[];
 };
 export type SessionKind = "stick-puck" | "drop-in";
+/** The post kind of each session kind's week post. */
+export const SP_KIND = "sp-week";
+export const DI_KIND = "di-week";
 export const SESSION_KINDS: readonly SessionKind[] = ["stick-puck", "drop-in"];
 export type SessionGroup =
   | "youth-family"
