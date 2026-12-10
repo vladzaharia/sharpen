@@ -255,6 +255,23 @@ html[data-motion=on] .scene.done .s-jersey{animation:sc-hang .55s var(--land) 1.
 @keyframes sc-hang{from{opacity:0;transform:translateY(-14px)}}
 .s-tape{transform-box:fill-box;transform-origin:0 50%}
 html[data-motion=on] .scene.done .s-tape{animation:sc-unroll .5s cubic-bezier(.6,0,.2,1) 2.05s both}
+.s-puck{transform:translate(-68px,64px)}
+.s-owl-stick{transform-box:view-box;transform-origin:108px 170px}
+.ready [data-scene="faceoff"]:not(.done) .s-puck{transform:none}
+.ready [data-scene="faceoff"]:not(.done) .s-disc{opacity:0;transform:scale(1.8)}
+.ready [data-scene="faceoff"]:not(.done) .s-shadow{opacity:0}
+.ready [data-scene="faceoff"]:not(.done) .s-skid{stroke-dashoffset:92}
+.s-disc,.s-shadow{transform-box:fill-box;transform-origin:center}
+html[data-motion=on] .scene.done .s-disc{animation:sc-fall .45s cubic-bezier(.5,0,.75,0) .4s both}
+@keyframes sc-fall{from{opacity:0;transform:scale(1.8)}60%{opacity:1}}
+html[data-motion=on] .scene.done .s-shadow{animation:sc-on .45s ease .4s both}
+html[data-motion=on] .scene.done .s-owl-stick{animation:sc-draw .5s cubic-bezier(.3,.7,.2,1) 1.05s both}
+@keyframes sc-draw{0%{transform:none}40%{transform:rotate(-9deg)}100%{transform:none}}
+html[data-motion=on] .scene.done .s-puck{animation:sc-won .7s cubic-bezier(.15,.75,.3,1) 1.2s both}
+@keyframes sc-won{from{transform:none}}
+.s-skid{stroke-dasharray:92}
+html[data-motion=on] .scene.done .s-skid{animation:sc-skid .7s cubic-bezier(.15,.75,.3,1) 1.2s both}
+@keyframes sc-skid{from{stroke-dashoffset:92}to{stroke-dashoffset:0}}
 /* end scenes */
 
 /* Discord drawings */
@@ -435,20 +452,6 @@ button.fb.submit:active{background:var(--blurple-a)}
 .ready .held:not(.done) .dt>span:last-child{transform:translateY(110%);transition:none}
 .held .msg{transition:opacity .5s ease-out 1.15s,transform .55s var(--glide) 1.15s}
 .ready .held:not(.done) .msg{opacity:0;transform:translateY(20px);transition:none}
-/* Puck drop: the one scoreboard */
-.sb{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:end;gap:12px;padding:22px clamp(14px,3vw,28px) 24px;border-radius:16px;background:var(--boards)}
-.team{display:grid;justify-items:center;gap:10px;color:var(--steel);font-size:.8125rem;font-weight:600;white-space:nowrap}
-.sb .board{width:auto;fill:var(--clock)}
-.team .board{height:clamp(30px,3.6vw,40px);transition:opacity .2s steps(2,jump-none) .55s}
-.clk{display:grid}
-.clk .board{grid-area:1/1;height:clamp(48px,6vw,68px)}
-.clk .board:first-child{opacity:0}
-.clk .board:nth-child(3){opacity:0;fill:var(--clock-light)}
-.ready .sb:not(.drop) .clk .board:first-child{opacity:1}
-.ready .sb:not(.drop) .clk .board:nth-child(2){opacity:0}
-.ready .sb:not(.drop) .team .board{opacity:0;transition:none}
-.sb.drop .clk .board:nth-child(3){animation:horn .8s ease-out}
-@keyframes horn{0%,100%{opacity:0}15%{opacity:1}}
 /* Entrances: each figure arrives its own way, once */
 [data-enter]{transition:opacity .5s ease,transform .7s var(--glide)}
 [data-enter="drop"]{transition:opacity .3s ease,transform .65s cubic-bezier(.34,1.45,.64,1)}
@@ -1134,13 +1137,37 @@ main{overflow-x:clip}
           <h3>Puck drop</h3>
           <p>Captains can publish the Lineup on a timer, so it's out before anyone laces up. The only thing left to chase is the puck.</p>
         </div>
-        <figure class="fig" role="img" aria-label="The rink scoreboard at puck drop for Ice Owls vs Northshore: 9:30, 0 to 0.">
-          <div class="sb">
-            <span class="team">Ice Owls{{board:0}}</span>
-            <span class="clk">{{board:9:29}}{{board:9:30}}{{board:9:30}}</span>
-            <span class="team">Northshore{{board:0}}</span>
-          </div>
-        </figure>
+        <figure class="fig scene" data-scene="faceoff" data-once>
+          <div role="img" aria-label="The center ice faceoff from above: the puck drops on the dot between an Ice Owls stick and a Northshore stick, and the Owls win it back."><svg class="scene-svg" viewBox="0 0 480 300" aria-hidden="true" focusable="false">
+<rect width="480" height="300" rx="28" fill="#F2F5F4"/>
+<rect x="237" width="6" height="300" fill="#C2CFD8"/>
+<circle cx="240" cy="150" r="106" fill="none" stroke="#C5CFD2" stroke-width="4"/>
+<path d="M226 44V30M254 44V30M226 256v14M254 256v14" stroke="#C5CFD2" stroke-width="4"/>
+<circle cx="240" cy="150" r="8" fill="#BAC5C9"/>
+<path class="s-skid" d="M236 154L172 214" stroke="#C5CFD2" stroke-width="3" stroke-linecap="round"/>
+<g>
+<path d="M92 114L151 168M92 186L110 171" fill="none" stroke="#1F262E" stroke-width="13" stroke-linecap="round"/>
+<g class="s-owl-stick"><rect x="104" y="166" width="112" height="7" rx="2" fill="#46515C"/><rect x="214" y="150" width="9" height="38" rx="3" fill="#0F161C"/><rect x="214" y="160" width="9" height="20" fill="#F2F5F4"/>
+<circle cx="109" cy="170" r="9" fill="#0F161C"/><circle cx="152" cy="169" r="9" fill="#0F161C"/></g>
+<rect x="66" y="102" width="42" height="96" rx="20" fill="#1F262E"/>
+<rect x="74" y="102" width="26" height="8" rx="4" fill="#169B88"/><rect x="74" y="190" width="26" height="8" rx="4" fill="#169B88"/>
+<rect x="66" y="142" width="10" height="16" fill="#169B88"/>
+<circle cx="99" cy="150" r="17" fill="#DCE3E5"/>
+<path d="M85 150H113" stroke="#169B88" stroke-width="4" stroke-linecap="round"/>
+</g>
+<g transform="rotate(180 240 150)"><g>
+<path d="M92 114L151 168M92 186L110 171" fill="none" stroke="#8E9AA5" stroke-width="13" stroke-linecap="round"/>
+<g class=""><rect x="104" y="166" width="112" height="7" rx="2" fill="#46515C"/><rect x="214" y="150" width="9" height="38" rx="3" fill="#0F161C"/><rect x="214" y="160" width="9" height="20" fill="#F2F5F4"/>
+<circle cx="109" cy="170" r="9" fill="#46515C"/><circle cx="152" cy="169" r="9" fill="#46515C"/></g>
+<rect x="66" y="102" width="42" height="96" rx="20" fill="#8E9AA5"/>
+<rect x="74" y="102" width="26" height="8" rx="4" fill="#46515C"/><rect x="74" y="190" width="26" height="8" rx="4" fill="#46515C"/>
+<rect x="66" y="142" width="10" height="16" fill="#46515C"/>
+<circle cx="99" cy="150" r="17" fill="#0F161C"/>
+<path d="M85 150H113" stroke="#8E9AA5" stroke-width="4" stroke-linecap="round"/>
+</g></g>
+<g class="s-puck"><ellipse class="s-shadow" cx="240" cy="153" rx="10" ry="4" fill="#DCE3E5"/><g class="s-disc"><circle cx="240" cy="150" r="10" fill="#0F161C"/><circle cx="240" cy="150" r="6" fill="#1F262E"/></g></g>
+</svg></div>
+          </figure>
       </li>
     </ol>
   </div>
@@ -2190,9 +2217,6 @@ main{overflow-x:clip}
   } else {
     for (const step of steps) step.classList.add("lit");
   }
-  const board = document.querySelector(".sb");
-  // The clock turns to 9:30 once the rail has reached puck drop.
-  seen(board, 0.6, () => setTimeout(() => board.classList.add("drop"), 400), "0px 0px -40% 0px");
 
   // Goalie out: 31 drops off the crease and the alert lands. Then the late out,
   // and where Jo's DM sits beside the thread, Jo glides onto his line after it.
