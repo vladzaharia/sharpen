@@ -19,6 +19,7 @@ import {
 } from "../ui";
 import { useWrite } from "../use-write";
 import { scopedSearch, useWorkspace } from "../workspace";
+import { DisciplinePanel } from "./discipline";
 import { type MessagesData, MessagesPanel } from "./messages";
 
 type Page = TeamData & {
@@ -116,6 +117,12 @@ function Team({ data }: { data: Page }) {
           }))}
         />
       </Panel>
+      <DisciplinePanel
+        teamId={data.team.id}
+        members={data.members
+          .filter((member) => !member.inactive)
+          .map(({ personId, name }) => ({ personId, name }))}
+      />
       {data.messages && (
         <MessagesPanel
           teamId={data.team.id}
