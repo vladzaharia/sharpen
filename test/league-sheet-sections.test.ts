@@ -21,6 +21,7 @@ import {
 import { LEAGUE_SOURCE_IDS, sourceOf } from "../src/team/league/sources";
 import { SOURCE_RUNTIMES } from "../src/team/league/sources/runtimes";
 import { uploadProvider } from "../src/team/league/upload";
+import { takeLeaguePenalties } from "../src/team/penalties";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { namespace } from "./helpers";
 
@@ -514,6 +515,15 @@ describe("a sheet held before sections existed", () => {
         takeLeagueSheet(server.core, GAME, legacy({ summary: true }), NOW),
       ).toThrow("That change can't be decided here.");
       expect(server.stats()).toEqual([]);
+      expect(() =>
+        takeLeaguePenalties(
+          server.core,
+          GAME,
+          legacy({ summary: true }),
+          "home",
+          NOW,
+        ),
+      ).toThrow("That change can't be decided here.");
     });
   });
 });

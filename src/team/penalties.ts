@@ -1,5 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import type { Core } from "../core/module";
+import { InputError } from "../errors";
 import {
   type DisciplineEvent,
   evaluateDiscipline,
@@ -445,6 +446,9 @@ export function takeLeaguePenalties(
       gameId,
     )
     .toArray()[0];
+  // A source with no sheet applies nothing, so the row stays open rather than marked decided.
+  if (game && !leagueSource(game.provider)?.sheet)
+    throw new InputError("That change can't be decided here.");
   if (game)
     applyPenalties(
       core,
