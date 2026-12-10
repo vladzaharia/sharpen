@@ -1,12 +1,13 @@
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { postNonce } from "../src/core/delivery";
 import type { Core } from "../src/core/module";
 import { recordVerified, teamPostChannel } from "../src/core/slots";
 import { teamModule } from "../src/team/module";
 import { cardPostId, followChannels, planGamePosts } from "../src/team/posts";
 import { planResultPosts, resultPostId } from "../src/team/result";
 import { admin, channelId, workshop } from "./helpers";
-import { outbound } from "./setup";
+import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -192,7 +193,9 @@ describe("teams sharing a channel", () => {
 });
 
 describe("a post in flight when its channel changes", () => {
-  it("the message sent to the old channel is deleted and the post goes to the new one", async () => {
+  const STRAY = "20000000000000099";
+  /** The first POST to the games channel moves the team to its own channel while it is out. `onDelete` answers DELETEs. */
+  async function moveWhileSending(onDelete: () => Response) {
     await seed({ games: gamesSlot });
     await plan();
     await inServer((_, sql) => sql.exec("UPDATE posts SET publish_at = 0"));
@@ -202,39 +205,149 @@ describe("a post in flight when its channel changes", () => {
       state.storage.setAlarm(Date.now());
     });
     const calls: string[] = [];
-    let n = 0;
+    let sent = 0;
+    let moved = false;
     outbound.mockReset().mockImplementation(async (url, init) => {
       const path = new URL(String(url)).pathname.replace("/api/v10", "");
       calls.push(`${init?.method ?? "GET"} ${path}`);
       if (init?.method === "POST" && path.endsWith("/messages")) {
-        // The team picks its own channel while the POST is out.
-        if (path.includes(gamesSlot) && n++ === 0) {
+        if (path.includes(gamesSlot) && !moved) {
+          moved = true;
           storage?.sql.exec(
             "UPDATE teams SET channel_id = ?, channel_confirmed_at = 1 WHERE id = 't1'",
             own,
           );
           followChannels({ storage } as Core);
+          return Response.json({ id: STRAY });
         }
-        return Response.json({ id: `2000000000000000${++n}` });
+        return Response.json({ id: `2000000000000001${++sent}` });
       }
+      if (init?.method === "DELETE") return onDelete();
       return Response.json({ id: "1" });
     });
+    return calls;
+  }
+  const tick = async () => {
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.setAlarm(Date.now()),
+    );
     await runDurableObjectAlarm(workshop());
-    const rows = await inServer((_, sql) =>
-      sql
-        .exec<{ id: string; channel_id: string; message_id: string | null }>(
-          "SELECT id, channel_id, message_id FROM posts WHERE id = ?",
+  };
+  const state = () =>
+    inServer((_, sql) => ({
+      post: sql
+        .exec<{
+          active: number;
+          channel_id: string;
+          message_id: string | null;
+          send_channel: string | null;
+        }>(
+          "SELECT active, channel_id, message_id, send_channel FROM posts WHERE id = ?",
           cardPostId("g-t1"),
         )
+        .one(),
+      strays: sql
+        .exec<{ message_id: string; channel_id: string; attempts: number }>(
+          "SELECT message_id, channel_id, attempts FROM post_strays",
+        )
         .toArray(),
+    }));
+
+  it("records the stray in the same step, then deletes it and posts in the new channel", async () => {
+    const calls = await moveWhileSending(() => Response.json({}));
+    await runDurableObjectAlarm(workshop());
+    const first = await state();
+    expect(first.strays).toEqual([
+      { message_id: STRAY, channel_id: gamesSlot, attempts: 0 },
+    ]);
+    expect(first.post.message_id).toBeNull();
+    expect(first.post.active).toBe(1);
+    await tick();
+    const after = await state();
+    expect(calls).toContain(`DELETE /channels/${gamesSlot}/messages/${STRAY}`);
+    expect(after.strays).toEqual([]);
+    expect(after.post.channel_id).toBe(own);
+    expect(after.post.message_id).toMatch(/^2000000000000001/);
+    expect(after.post.send_channel).toBeNull();
+    expect(calls).toContain(`POST /channels/${own}/messages`);
+  });
+
+  it("keeps the stray for another try when the delete fails, and the post still goes out", async () => {
+    expectLogs("discord_delivery_retry");
+    const calls = await moveWhileSending(
+      () => new Response("{}", { status: 500 }),
     );
-    // No message is recorded against a channel it was not sent to.
-    expect(rows[0]?.channel_id).toBe(own);
+    await runDurableObjectAlarm(workshop());
+    await tick();
+    const after = await state();
+    expect(after.strays).toHaveLength(1);
+    expect(after.strays[0]?.attempts).toBe(1);
+    expect(after.post.active).toBe(1);
+    expect(after.post.channel_id).toBe(own);
+    expect(after.post.message_id).toMatch(/^2000000000000001/);
+    expect(calls.filter((c) => c.startsWith("DELETE"))).toHaveLength(1);
+  });
+
+  it("clears the stray when the message is already gone", async () => {
+    await moveWhileSending(() => new Response("{}", { status: 404 }));
+    await runDurableObjectAlarm(workshop());
+    await tick();
+    const after = await state();
+    expect(after.strays).toEqual([]);
+    expect(after.post.message_id).toMatch(/^2000000000000001/);
+  });
+
+  it("a tick delivered twice posts once", async () => {
+    const calls = await moveWhileSending(() => Response.json({}));
+    await runDurableObjectAlarm(workshop());
+    await tick();
+    await tick();
     expect(
-      calls.some((c) => c.startsWith("DELETE") && c.includes(gamesSlot)),
-    ).toBe(true);
-    if (rows[0]?.message_id)
-      expect(calls.some((c) => c.includes(`${own}/messages`))).toBe(true);
+      calls.filter((c) => c === `POST /channels/${own}/messages`),
+    ).toHaveLength(1);
+    expect(calls.filter((c) => c.startsWith("DELETE"))).toHaveLength(1);
+  });
+
+  it("finds a message sent before a restart to a channel the post has left", async () => {
+    await seed({ games: gamesSlot });
+    await plan();
+    // The process died after the POST and before its id was stored; meanwhile the team moved.
+    const nonce = await postNonce(cardPostId("g-t1"), 0);
+    await inServer((_, sql) => {
+      sql.exec(
+        "UPDATE teams SET channel_id = ?, channel_confirmed_at = 1 WHERE id = 't1'",
+        own,
+      );
+      sql.exec(
+        "UPDATE posts SET publish_at = 0, send_channel = ? WHERE id = ?",
+        gamesSlot,
+        cardPostId("g-t1"),
+      );
+    });
+    await inServer((core) => followChannels(core));
+    const calls: string[] = [];
+    const reads: string[] = [];
+    outbound.mockReset().mockImplementation(async (url, init) => {
+      const path = new URL(String(url)).pathname.replace("/api/v10", "");
+      calls.push(`${init?.method ?? "GET"} ${path}`);
+      if (init?.method === "GET" && path.endsWith("/messages")) {
+        reads.push(`${path}${new URL(String(url)).search}`);
+        return Response.json([
+          { id: "1", nonce: "other" },
+          { id: STRAY, nonce },
+        ]);
+      }
+      if (init?.method === "POST")
+        return Response.json({ id: "20000000000000100" });
+      return Response.json({});
+    });
+    await tick();
+    await tick();
+    const after = await state();
+    expect(reads).toEqual([`/channels/${gamesSlot}/messages?limit=20`]);
+    expect(calls).toContain(`DELETE /channels/${gamesSlot}/messages/${STRAY}`);
+    expect(after.strays).toEqual([]);
+    expect(after.post.message_id).toBe("20000000000000100");
   });
 });
 

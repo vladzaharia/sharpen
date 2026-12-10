@@ -6930,6 +6930,7 @@ export class Workshop extends DurableObject<Env> {
           );
       }
     }
+    await this.sweepStrays();
     // A channel the scrub has not verified yet waits for it; the scrub ran first in this pass.
     const waiting = heldChannels(this.ctx.storage);
     for (const post of this.ctx.storage.sql
@@ -7277,6 +7278,73 @@ export class Workshop extends DurableObject<Env> {
     if (!kind) throw new Error(`Unknown post kind ${post.kind}`);
     return kind;
   }
+  /** A first message may have gone out to a channel the post has since left, with no id stored: one read of that channel finds it by its nonce and queues it as a stray. Best effort; a failed read never touches the post. */
+  private async recoverSent(post: Post): Promise<void> {
+    const sentTo = post.send_channel;
+    if (!sentTo || sentTo === post.channel_id) return;
+    this.ctx.storage.sql.exec(
+      "UPDATE posts SET send_channel = NULL WHERE id = ?",
+      post.id,
+    );
+    try {
+      const nonce =
+        post.module === "sharpening"
+          ? post.id.slice(-25)
+          : await postNonce(post.id, post.generation);
+      const recent = await discordRequest<{ id: string; nonce?: string }[]>(
+        "GET",
+        `/channels/${sentTo}/messages?limit=20`,
+        undefined,
+        this.env.DISCORD_BOT_TOKEN,
+      );
+      const found = recent?.find((message) => message.nonce === nonce);
+      if (found)
+        this.ctx.storage.sql.exec(
+          "INSERT OR IGNORE INTO post_strays (message_id, channel_id, post_id) VALUES (?, ?, ?)",
+          found.id,
+          sentTo,
+          post.id,
+        );
+    } catch {
+      // The channel may be gone or closed to the bot: nothing more to do for it.
+    }
+  }
+  /** Takes down each message a post sent to a channel it had left. Gone already counts as done; any other failure keeps the row and tries again later. Never touches the post. */
+  private async sweepStrays(): Promise<void> {
+    const sql = this.ctx.storage.sql;
+    for (const stray of sql
+      .exec<{
+        message_id: string;
+        channel_id: string;
+        attempts: number;
+      }>(
+        "SELECT message_id, channel_id, attempts FROM post_strays WHERE next_attempt <= ? ORDER BY rowid",
+        Date.now(),
+      )
+      .toArray()) {
+      try {
+        await discordRequest(
+          "DELETE",
+          `/channels/${stray.channel_id}/messages/${stray.message_id}`,
+          undefined,
+          this.env.DISCORD_BOT_TOKEN,
+        );
+      } catch (error) {
+        if (!(error instanceof DiscordError && error.status === 404)) {
+          sql.exec(
+            "UPDATE post_strays SET next_attempt = ?, attempts = attempts + 1 WHERE message_id = ?",
+            Date.now() + this.retry(error, stray.attempts),
+            stray.message_id,
+          );
+          continue;
+        }
+      }
+      sql.exec(
+        "DELETE FROM post_strays WHERE message_id = ?",
+        stray.message_id,
+      );
+    }
+  }
   private async publish(queued: Post): Promise<void> {
     let post = queued;
     const current = this.postPhase(post);
@@ -7386,6 +7454,16 @@ export class Workshop extends DurableObject<Env> {
                 token: string;
               })
             : null;
+        if (!post.message_id && !original) {
+          await this.recoverSent(post);
+          // Intent first: a restart between the POST and its write still knows where it went.
+          this.ctx.storage.sql.exec(
+            "UPDATE posts SET send_channel = ? WHERE id = ? AND channel_id = ?",
+            post.channel_id,
+            post.id,
+            post.channel_id,
+          );
+        }
         const path = post.message_id
           ? `/channels/${post.channel_id}/messages/${post.message_id}`
           : original
@@ -7414,7 +7492,7 @@ export class Workshop extends DurableObject<Env> {
         messageId = result?.id ?? null;
         if (!messageId) throw new Error("Missing Discord message ID");
         const wrote = this.ctx.storage.sql.exec(
-          "UPDATE posts SET message_id = ?, original = NULL, published_revision = ?, published_phase = ?, attempts = 0, next_attempt = 0, last_error = NULL WHERE id = ? AND channel_id = ?",
+          "UPDATE posts SET message_id = ?, original = NULL, published_revision = ?, published_phase = ?, attempts = 0, next_attempt = 0, last_error = NULL, send_channel = NULL WHERE id = ? AND channel_id = ?",
           messageId,
           post.revision,
           currentPhase,
@@ -7423,18 +7501,18 @@ export class Workshop extends DurableObject<Env> {
         ).rowsWritten;
         if (!wrote) {
           // The post moved to another channel while this message was on its way: the message
-          // does not belong to it. Take it back down; the next tick posts in the new channel.
-          try {
-            await discordRequest(
-              "DELETE",
-              `/channels/${post.channel_id}/messages/${messageId}`,
-              undefined,
-              this.env.DISCORD_BOT_TOKEN,
-            );
-          } catch (error) {
-            if (!(error instanceof DiscordError && error.status === 404))
-              throw error;
-          }
+          // does not belong to it. Record it in this same step; the alarm takes it down, and
+          // the next tick posts in the new channel.
+          this.ctx.storage.sql.exec(
+            "INSERT OR IGNORE INTO post_strays (message_id, channel_id, post_id) VALUES (?, ?, ?)",
+            messageId,
+            post.channel_id,
+            post.id,
+          );
+          this.ctx.storage.sql.exec(
+            "UPDATE posts SET send_channel = NULL WHERE id = ?",
+            post.id,
+          );
           return;
         }
       }
@@ -7577,6 +7655,13 @@ export class Workshop extends DurableObject<Env> {
       .one();
     if (equipment.next !== null)
       times.push(Math.max(now + 100, equipment.next));
+    const strays = this.ctx.storage.sql
+      .exec<{ next: number | null }>(
+        "SELECT MIN(next_attempt) AS next FROM post_strays",
+      )
+      .one();
+    if (strays.next !== null)
+      times.push(Math.max(now + 100, strays.next, this.discordHold()));
     const enabled = this.enabledModules();
     const held = heldChannels(this.ctx.storage);
     for (const post of this.ctx.storage.sql
