@@ -1,16 +1,23 @@
+/**
+ * Game Day is one entry with three kinds of page, and a later package adds to it by naming files:
+ *
+ * - A team view is `views/<view>.tsx`, opened at `/apps/gameday/team/<view>`. It default-exports the
+ *   component (props: `ViewProps`) and exports `title`, the header's title. The router resolves the
+ *   file name; nothing else needs registering.
+ * - Styles are `css/<name>.css`. Every file in `css/` loads with this app, inside `@layer features`;
+ *   `css/base.css` holds the frame, the hero, the steps, the dock and the shared parts.
+ * - Browser checks are `scripts/gameday-check/<name>.mjs`. `scripts/gameday-browser-check.mjs` runs
+ *   every file in that folder, each exporting `run(harness, size)`.
+ */
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  type UseQueryResult,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
-import {
-  Link,
   useLocation,
   useNavigate,
   useParams,
   useSearch,
 } from "@tanstack/react-router";
 import {
+  type ComponentType,
   type ReactNode,
   useCallback,
   useEffect,
@@ -18,9 +25,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { HOME_BASE } from "../../../src/copy";
 import { ApiError, get, post, workspaceKey } from "../../client";
-import { clock, dayLabel, plural } from "../../team/format";
+import { dayLabel, plural } from "../../team/format";
 import {
   Button,
   ConfirmDialog,
@@ -28,23 +34,17 @@ import {
   Empty,
   Failure,
   Pending,
-  Sheet,
   toast,
 } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { useOfflineQueue } from "../queue";
 import { MAX_AGE, type QueueStore } from "../queue-store";
-import { rememberRun, runKey, storedRun } from "../run";
-import { AppShell } from "../shell";
 import { After } from "./after";
 import { type Anyway, AnywayDialog, anywayOf } from "./anyway";
-import {
-  AddGameSheet,
-  CalledOffList,
-  loadToday,
-  NoGames,
-  todayKey,
-} from "./game-actions";
+import { useToday } from "./data";
+import type { ScreenProps } from "./frame";
+import { todayKey } from "./game-actions";
+import { Home, HomeFrame, ListFailure, Page, refusal, ToHome } from "./home";
 import { Lineup } from "./lineup";
 import {
   applyPoll,
@@ -70,13 +70,28 @@ import {
   volatileWarning,
 } from "./ops";
 import { RollCall } from "./roll-call";
-import {
-  defaultTab,
-  type GameTab,
-  GameTabs,
-  isGameTab,
-  type ScreenProps,
-} from "./tabs";
+import { defaultStep, type GameStep, isGameStep } from "./steps";
+import { TeamSwitch, useTeam } from "./team";
+
+// Every stylesheet in css/ and the kit's own load with the app, as links: the page's policy allows no inline style.
+const sheets = Object.values(
+  import.meta.glob<string>(["./css/*.css", "../../brand/css/*.css"], {
+    eager: true,
+    query: "?url",
+    import: "default",
+  }),
+);
+const views = import.meta.glob<{
+  default: ComponentType<ViewProps>;
+  title: string;
+}>("./views/*.tsx");
+
+/** What a team view is given: the team Game Day is showing, and the day's read. */
+export type ViewProps = {
+  team: Today["teams"][number];
+  guild: string;
+  today: Today;
+};
 
 const REVIEW = ":review";
 const gameKey = (guild: string, id: string) => [
@@ -113,223 +128,71 @@ export const gameTitle = (game: {
 
 export function GameDay() {
   const { guild } = useWorkspace();
-  const { gameId } = useParams({ strict: false }) as { gameId?: string };
-  const search = useSearch({ strict: false });
-  const online = useOnline();
-  const list = useQuery({
-    queryKey: todayKey(guild),
-    queryFn: ({ signal }) => loadToday(guild, signal),
-    // The game screen needs the list only to change game.
-    enabled: !gameId || search.pick === "1",
-    refetchOnMount: "always",
-    retry: (count, error) => !(error instanceof ApiError) && count < 1,
-  });
-  if (gameId) return <GameScreen key={`${guild}:${gameId}`} id={gameId} />;
-  return (
-    <AppShell app="gameday" title="Game Day" label="Game Day" brand>
-      <Chooser
-        guild={guild}
-        list={list}
-        online={online}
-        pick={search.pick === "1"}
-      />
-    </AppShell>
-  );
-}
-
-/** A message in the page's column, below the header. */
-function Page({ children }: { children: ReactNode }) {
-  return (
-    <div className="app-page">
-      <div className="game-body">{children}</div>
-    </div>
-  );
-}
-
-function Back() {
-  const { guild } = useWorkspace();
-  const search = useSearch({ strict: false });
-  return (
-    <Link
-      className="button button--secondary"
-      to="/apps"
-      search={scopedSearch(search, guild, { from: "app" })}
-    >
-      {HOME_BASE}
-    </Link>
-  );
-}
-
-function Chooser({
-  guild,
-  list,
-  online,
-  pick,
-}: {
-  guild: string;
-  list: UseQueryResult<Today, Error>;
-  online: boolean;
-  pick: boolean;
-}) {
-  const navigate = useNavigate();
-  const search = useSearch({ strict: false });
-  const [picked, setPicked] = useState("");
-  const [adding, setAdding] = useState(false);
-  const key = runKey("gameday", "self", guild);
-  const games = list.data?.games ?? [];
-  // The soonest game is preselected.
-  const chosen =
-    picked || [...games].sort((a, b) => a.startsAt - b.startsAt)[0]?.id || "";
-  const open = useCallback(
-    (id: string, remember = true) => {
-      if (remember) rememberRun(key, { gameId: id }, list.data?.timeZone);
-      void navigate({
-        to: "/apps/gameday/$gameId",
-        params: { gameId: id },
-        search: scopedSearch(search, guild),
-        replace: true,
-      });
-    },
-    [guild, key, list.data?.timeZone, navigate, search],
-  );
-  const remembered = useMemo(
-    () =>
-      list.data
-        ? storedRun(
-            key,
-            (target) =>
-              games.find(
-                (game) => game.id === (target as { gameId?: string })?.gameId,
-              )?.id,
-            list.data.timeZone,
-          )
-        : undefined,
-    [games, key, list.data],
-  );
-  const direct = list.isSuccess
-    ? games.length === 1
-      ? games[0]?.id
-      : pick
-        ? undefined
-        : remembered
-    : undefined;
-  useEffect(() => {
-    if (direct) open(direct, games.length > 1);
-  }, [direct, games.length, open]);
-  const exit = () =>
-    void navigate({
-      to: "/apps",
-      search: scopedSearch(search, guild, { from: "app" }),
-    });
-
-  if (list.error) {
-    const error = list.error;
-    if (error instanceof ApiError && error.status === 403)
-      return (
-        <Page>
-          <Empty action={<Back />}>
-            {error.code === "teams-off"
-              ? error.message
-              : "Captains and alternates only."}
-          </Empty>
-        </Page>
-      );
-    return (
-      <Page>
-        <Failure
-          error={
-            offlineError(error) || !online
-              ? new Error("You are offline.")
-              : error
-          }
-          retry={() => void list.refetch()}
-          action={
-            <>
-              <Button onClick={() => void list.refetch()}>Retry</Button>
-              <Back />
-            </>
-          }
-        />
-      </Page>
-    );
-  }
-  if (!list.data || direct) return <Pending />;
-  const addGame = (
-    <Button disabled={!online} onClick={() => setAdding(true)}>
-      Add game
-    </Button>
-  );
-  const calledOff = list.data.calledOff;
-  if (!games.length && !calledOff.length)
-    return (
-      <Page>
-        <NoGames
-          action={
-            <>
-              {addGame}
-              <Back />
-            </>
-          }
-        />
-        {adding && (
-          <AddGameSheet guild={guild} onClose={() => setAdding(false)} />
-        )}
-      </Page>
-    );
+  const { gameId, view } = useParams({ strict: false }) as {
+    gameId?: string;
+    view?: string;
+  };
   return (
     <>
-      <Sheet
-        title="Choose a game"
-        onClose={exit}
-        className="sheet--setup"
-        footer={
-          <>
-            {addGame}
-            <Button
-              variant="primary"
-              disabled={!chosen}
-              onClick={() => open(chosen)}
-            >
-              Open
-            </Button>
-          </>
-        }
-      >
-        {games.length > 0 && (
-          <fieldset className="work-choice work-choice--list pick-list">
-            <legend className="sr-only">Game</legend>
-            {games.map((game) => (
-              <label className="work-option" key={game.id}>
-                <input
-                  type="radio"
-                  name="game"
-                  value={game.id}
-                  checked={chosen === game.id}
-                  onChange={() => setPicked(game.id)}
-                />
-                <span className="work-option-label">
-                  <strong>{gameTitle(game)}</strong>
-                  <small>
-                    {dayLabel(game.startsAt, list.data?.timeZone)},{" "}
-                    {clock(game.startsAt, list.data?.timeZone)}
-                  </small>
-                </span>
-              </label>
-            ))}
-          </fieldset>
-        )}
-        {calledOff.length > 0 && (
-          <CalledOffList
-            games={calledOff}
-            guild={guild}
-            timeZone={list.data.timeZone}
-          />
-        )}
-      </Sheet>
-      {adding && (
-        <AddGameSheet guild={guild} onClose={() => setAdding(false)} />
+      {sheets.map((href) => (
+        <link key={href} rel="stylesheet" href={href} precedence="gameday" />
+      ))}
+      {gameId ? (
+        <GameScreen key={`${guild}:${gameId}`} id={gameId} />
+      ) : view ? (
+        <TeamView key={`${guild}:${view}`} view={view} />
+      ) : (
+        <Home />
       )}
     </>
+  );
+}
+
+/** A file in `views/`, inside Home's header and team switch. */
+function TeamView({ view }: { view: string }) {
+  const { guild } = useWorkspace();
+  const online = useOnline();
+  const list = useToday(guild);
+  const { team, teams, select } = useTeam(
+    list.data?.teams,
+    guild,
+    list.data?.timeZone,
+  );
+  const search = useSearch({ strict: false });
+  const load = views[`./views/${view}.tsx`];
+  const loaded = useQuery({
+    queryKey: ["gameday-view", view],
+    queryFn: () => (load ? load() : Promise.reject(new Error("No view"))),
+    enabled: Boolean(load),
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  });
+  const View = loaded.data?.default;
+  const frame = (children: ReactNode, title = "Game Day") => (
+    <HomeFrame
+      title={title}
+      back={{ to: "/apps/gameday", search: scopedSearch(search, guild) }}
+      end={<TeamSwitch team={team} teams={teams} onSelect={select} />}
+    >
+      <Page>{children}</Page>
+    </HomeFrame>
+  );
+  if (!load || loaded.isError)
+    return frame(<Empty action={<ToHome />}>Page not found.</Empty>);
+  if (list.error)
+    return frame(
+      <ListFailure
+        error={list.error}
+        online={online}
+        retry={() => void list.refetch()}
+      />,
+    );
+  if (list.data && !team)
+    return frame(<Empty action={<ToHome />}>No teams.</Empty>);
+  if (!View || !list.data || !team) return frame(<Pending />);
+  return frame(
+    <View team={team} guild={guild} today={list.data} />,
+    loaded.data?.title,
   );
 }
 
@@ -380,14 +243,14 @@ function GameScreen({ id }: { id: string }) {
   const navigate = useNavigate();
   const asked = (search as { tab?: unknown }).tab;
   const [opened] = useState(() => Date.now());
-  const tab: GameTab = isGameTab(asked)
+  const step: GameStep = isGameStep(asked)
     ? asked
     : game
-      ? defaultTab(game, opened)
+      ? defaultStep(game, opened)
       : "roll";
-  const setTab = useCallback(
-    (next: GameTab) => {
-      // A receipt from one tab never covers the next tab's dock.
+  const setStep = useCallback(
+    (next: GameStep) => {
+      // A receipt from one step never covers the next step's dock.
       clearToasts();
       void navigate({
         to: ".",
@@ -625,23 +488,19 @@ function GameScreen({ id }: { id: string }) {
 
   const exit = {
     to: "/apps/gameday",
-    search: scopedSearch(search, guild, { pick: "1" }),
+    search: scopedSearch(search, guild),
   } as const;
 
   if (!game || gameScreen(game, query.error) !== "game") {
     const error = query.error;
     return (
-      <AppShell app="gameday" title="Game Day" label="Game Day" brand>
+      <HomeFrame title={dayLabel(Date.now() / 1000)} back={exit}>
         <Page>
           {denied ? (
-            <Empty action={<Back />}>
-              {denied.code === "teams-off"
-                ? denied.message
-                : "Captains and alternates only."}
-            </Empty>
+            <Empty action={<ToHome />}>{refusal(denied)}</Empty>
           ) : error ? (
             error instanceof ApiError && error.status === 404 ? (
-              <Empty action={<Back />}>Game not found.</Empty>
+              <Empty action={<ToHome />}>Game not found.</Empty>
             ) : (
               <Failure
                 error={
@@ -652,7 +511,7 @@ function GameScreen({ id }: { id: string }) {
                 action={
                   <>
                     <Button onClick={() => void query.refetch()}>Retry</Button>
-                    <Back />
+                    <ToHome />
                   </>
                 }
               />
@@ -661,55 +520,33 @@ function GameScreen({ id }: { id: string }) {
             <Pending />
           )}
         </Page>
-      </AppShell>
+      </HomeFrame>
     );
   }
   const signIn = `/auth/discord?next=${encodeURIComponent(pathname)}`;
   const count = offline.ops.length;
-  const tabs = <GameTabs tab={tab} onTab={setTab} />;
+  const props: ScreenProps = {
+    game,
+    guild,
+    online,
+    ops: offline.ops,
+    live,
+    held,
+    conflicts: shownConflicts,
+    send,
+    sendInOrder,
+    resolve,
+    discard,
+    change: exit,
+    signIn,
+    step,
+    onStep: setStep,
+  };
+  const Screen =
+    step === "lineup" ? Lineup : step === "roll" ? RollCall : After;
   return (
     <>
-      {tab === "roll" ? (
-        <RollCall
-          game={game}
-          guild={guild}
-          online={online}
-          ops={offline.ops}
-          live={live}
-          held={held}
-          conflicts={shownConflicts}
-          send={send}
-          sendInOrder={sendInOrder}
-          discard={discard}
-          resolve={resolve}
-          change={exit}
-          signIn={signIn}
-          tabs={tabs}
-        />
-      ) : (
-        (() => {
-          const Screen = tab === "lineup" ? Lineup : After;
-          const props: ScreenProps = {
-            game,
-            guild,
-            online,
-            ops: offline.ops,
-            live,
-            held,
-            conflicts: shownConflicts,
-            send,
-            sendInOrder,
-            resolve,
-            discard,
-            change: exit,
-            signIn,
-            tab,
-            tabs,
-            onTab: setTab,
-          };
-          return <Screen {...props} />;
-        })()
-      )}
+      <Screen {...props} />
       {anyway && (
         <AnywayDialog
           ask={anyway}

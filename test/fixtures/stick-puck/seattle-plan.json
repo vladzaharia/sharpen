@@ -1,6 +1,7 @@
 [
   {
     "key": "daysmart:kraken::%Stick%Puck%",
+    "adapter": "daysmart",
     "rinkIds": [
       "kraken"
     ],
@@ -13,6 +14,7 @@
   },
   {
     "key": "daysmart:snoking:13:",
+    "adapter": "daysmart",
     "rinkIds": [
       "snoking-kirkland",
       "snoking-renton",
@@ -27,6 +29,7 @@
   },
   {
     "key": "daysmart:drop-in:kraken::%Drop%",
+    "adapter": "daysmart",
     "rinkIds": [
       "kraken"
     ],
@@ -39,6 +42,7 @@
   },
   {
     "key": "daysmart:drop-in:snoking:9:",
+    "adapter": "daysmart",
     "rinkIds": [
       "snoking-kirkland",
       "snoking-renton",
@@ -53,6 +57,7 @@
   },
   {
     "key": "rectimes:ova",
+    "adapter": "rectimes",
     "rinkIds": [
       "olympicview",
       "lynnwood"
@@ -71,6 +76,7 @@
   },
   {
     "key": "bond:everett-community-ice-rink",
+    "adapter": "bond",
     "rinkIds": [
       "everett"
     ],

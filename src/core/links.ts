@@ -21,6 +21,28 @@ const tableExists = (sql: Sql, name: string) =>
   sql.exec("SELECT 1 FROM sqlite_master WHERE name = ?", name).toArray()
     .length > 0;
 
+export type LinkChange = {
+  sql: Sql;
+  kind: "player-league" | "team-league";
+  subjectId: string;
+  now: number;
+};
+type LinkListener = (change: LinkChange) => void;
+const linkListeners: LinkListener[] = [];
+/** Called inside the transaction of every league link that is confirmed, cleared or put in conflict. Returns the undo. */
+export function onLinkChanged(listener: LinkListener): () => void {
+  linkListeners.push(listener);
+  return () => {
+    const at = linkListeners.indexOf(listener);
+    if (at !== -1) linkListeners.splice(at, 1);
+  };
+}
+const changed = (sql: Sql, kind: LinkChange["kind"], subjectId: string) => {
+  const now = Math.floor(Date.now() / 1000);
+  for (const listener of [...linkListeners])
+    listener({ sql, kind, subjectId, now });
+};
+
 /** The team_audit subject of a person passed over for a league player: before = the league player, after = the person chosen. */
 export const PASSED_OVER = "passed-over:player-league";
 
@@ -278,6 +300,7 @@ export function confirm(
   assertStored(kind);
   if (kind === "player-league") {
     confirmPlayer(sql, subjectId, targetRef, actor);
+    changed(sql, "player-league", subjectId);
     // A suggestion the person dismissed for another player stays dismissed.
     if (tableExists(sql, "link_suggestions"))
       sql.exec(
@@ -291,6 +314,7 @@ export function confirm(
   team(sql, subjectId);
   if (kind === "team-league") {
     confirmLeagueTeam(sql, subjectId, targetRef, actor);
+    changed(sql, "team-league", subjectId);
     if (tableExists(sql, "link_suggestions"))
       dropSuggestions(sql, kind, subjectId);
     return;
@@ -380,6 +404,8 @@ export function clear(
       );
       audit(sql, kind, subjectId, ref, null, actor);
     }
+    if (gone.length)
+      changed(sql, player ? "player-league" : "team-league", subjectId);
     return;
   }
   if (kind === "team-role") {
@@ -431,6 +457,7 @@ export function markConflict(
       ref.league,
       ref.player,
     );
+    changed(sql, "player-league", subjectId);
   } else if (kind === "team-league") {
     const ref = leagueRef(kind, targetRef ?? "");
     sql.exec(
@@ -441,6 +468,7 @@ export function markConflict(
       ref.league,
       ref.season,
     );
+    changed(sql, "team-league", subjectId);
   } else if (kind === "team-role")
     sql.exec(
       "UPDATE team_roles SET conflict = ? WHERE team_id = ? AND role_id = ?",
