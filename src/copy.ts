@@ -1,5 +1,7 @@
 /** Shared wording for the web client and the Discord messages. */
 
+import type { BookId } from "./team/rules/books/books";
+
 /** The one unit for blade work. Ring life is counted in cycles elsewhere. */
 export const PASSES = "passes";
 export const PASSES_PER_BLADE = "Passes per blade";
@@ -55,6 +57,13 @@ export const MODULE_NAMES = {
   "stick-puck": "Stick and Puck",
 } as const;
 export const TEAMS_OFF = `${MODULE_NAMES.team} is off`;
+/** Rulebook names, one per book (`src/team/rules/books/books.ts`). */
+export const RULEBOOK_NAMES: Record<BookId, string> = {
+  usah: "USA Hockey",
+  "hockey-canada": "Hockey Canada",
+  "bc-hockey": "BC Hockey",
+  khl: "Kraken Hockey League",
+};
 /** The Sharpening switch: the refusal while it is off, and the one it answers while a session runs. */
 export const SHARPENING_OFF = `${MODULE_NAMES.sharpening} is off`;
 export const STICK_PUCK_OFF = `${MODULE_NAMES["stick-puck"]} is off`;
