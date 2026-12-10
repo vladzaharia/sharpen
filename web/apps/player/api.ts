@@ -175,6 +175,17 @@ export type Actions = {
     result: { saved: true };
   };
   "phone-save": { body: { phone: string }; result: { saved: true } };
+  register: {
+    body: {
+      name: string;
+      number: string;
+      /** A team's id, or "custom" for Other / Independent. */
+      teamId: string;
+      customTeam?: string;
+      hollow: string | null;
+    };
+    result: { saved: true };
+  };
   reserve: {
     body: {
       sessionId: string;

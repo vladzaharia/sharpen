@@ -49,7 +49,6 @@ import {
 } from "./shared";
 import "./css/sharpening.css";
 
-const BOOKED_CHIRP = "No sharpening booked. Your edges have opinions.";
 const RESERVED_CHIRP = "Fresh edges.";
 const HISTORY_CHIRP = "Edges like day one.";
 const NOTE_LIMIT = 200;
@@ -273,9 +272,9 @@ function NextSlot({
   }, [key, fresh]);
   if (!mine)
     return (
-      <section className="player-sharp__next player-sharp__next--empty">
-        <p className="player-chirp">{BOOKED_CHIRP}</p>
-      </section>
+      <Empty>
+        <b>No sharpening booked.</b> Your edges have opinions.
+      </Empty>
     );
   return (
     <section
@@ -290,10 +289,55 @@ function NextSlot({
       <ul className="player-sharp__facts">
         <li>Slot {mine.slot}</li>
         <li>Hollow {mine.hollow}</li>
-        {mine.change ? <li>Sharpened last</li> : null}
+        {mine.change ? <li>Hollow change, sharpened last</li> : null}
       </ul>
       <SlotButtons reservation={mine} onChange={onChange} onCancel={onCancel} />
     </section>
+  );
+}
+
+/** My other bookings. A lone one is a plain row; two or more share a panel. */
+function AlsoBooked({
+  rows,
+  zone,
+  now,
+  onChange,
+  onCancel,
+}: {
+  rows: SharpeningReservation[];
+  zone: string;
+  now: number;
+  onChange: (target: Target) => void;
+  onCancel: (reservation: SharpeningReservation) => void;
+}) {
+  const list = (
+    <ul className="player-rows">
+      {rows.map((row) => (
+        <Row
+          key={`${row.sessionId}:${row.slot}`}
+          day={{ startsAt: row.at, timeZone: zone, now }}
+        >
+          <p className="player-row__title">{clock(row.at, zone)}</p>
+          <p className="player-facts">
+            Slot {row.slot} · Hollow {row.hollow}
+          </p>
+          <SlotButtons
+            reservation={row}
+            onChange={onChange}
+            onCancel={onCancel}
+          />
+        </Row>
+      ))}
+    </ul>
+  );
+  if (rows.length === 1) return list;
+  return (
+    <Panel
+      title="Also booked"
+      className={`${motionClass.enter} player-sharp__panel`}
+    >
+      {list}
+    </Panel>
   );
 }
 
@@ -387,10 +431,18 @@ function SessionRow({
           params={{ gameId: game.id }}
           search={scopedSearch({}, guild)}
         >
-          <Crest team={{ name: game.teamName }} size={22} decorative />
+          <Crest
+            team={{ name: game.teamName, logoUrl: game.teamLogo }}
+            size={22}
+            decorative
+          />
           <b>{game.name}</b>
           {game.opponent ? (
-            <Crest team={{ name: game.opponent }} size={22} decorative />
+            <Crest
+              team={{ name: game.opponent, logoUrl: game.opponentLogo }}
+              size={22}
+              decorative
+            />
           ) : null}
         </Link>
       ) : (
@@ -639,32 +691,16 @@ function Body({ data }: { data: PlayerSharpening }) {
       </div>
       <div className="player-sharp__main">
         {later.length ? (
-          <Panel
-            title="Also booked"
-            className={`${motionClass.enter} player-sharp__panel`}
-          >
-            <ul className="player-rows">
-              {later.map((row) => (
-                <Row
-                  key={row.sessionId}
-                  day={{ startsAt: row.at, timeZone: zone, now }}
-                >
-                  <p className="player-row__title">{clock(row.at, zone)}</p>
-                  <p className="player-facts">
-                    Slot {row.slot} · Hollow {row.hollow}
-                  </p>
-                  <SlotButtons
-                    reservation={row}
-                    onChange={setTarget}
-                    onCancel={(reservation) => {
-                      setRefusal(null);
-                      setCancelling(reservation);
-                    }}
-                  />
-                </Row>
-              ))}
-            </ul>
-          </Panel>
+          <AlsoBooked
+            rows={later}
+            zone={zone}
+            now={now}
+            onChange={setTarget}
+            onCancel={(reservation) => {
+              setRefusal(null);
+              setCancelling(reservation);
+            }}
+          />
         ) : null}
         {sessions.length ? (
           <Panel

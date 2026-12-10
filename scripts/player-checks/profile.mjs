@@ -7,6 +7,7 @@ import {
   mockPlayer,
   person,
   playerUrl,
+  registration,
   teams,
 } from "./fixture.mjs";
 
@@ -47,6 +48,8 @@ function mine(now, kind) {
   const skater = {
     ...base,
     ...person,
+    registered: true,
+    registration,
     kind: "skater",
     positions: ["W", "C"],
     teams,
@@ -77,7 +80,14 @@ function mine(now, kind) {
   };
   if (kind === "empty")
     return { ...skater, stats: [], lastGames: [], teams: [teams[0]] };
-  if (kind === "none") return { ...skater, personId: null, numeral: "" };
+  if (kind === "none")
+    return {
+      ...skater,
+      personId: null,
+      numeral: "",
+      registered: false,
+      registration: { ...registration, number: "", teamId: null, hollow: null },
+    };
   return skater;
 }
 
@@ -191,6 +201,7 @@ export default async function ({ browser, origin, output }) {
       });
       if (kind === "skater") {
         await page.getByRole("heading", { name: "Kim Lee" }).waitFor();
+        await page.getByRole("button", { name: "Edit" }).waitFor();
         await page.getByRole("heading", { name: "Season" }).waitFor();
         await page.getByText("By team").waitFor();
         await page.getByText("Penalty minutes").waitFor();
@@ -212,9 +223,10 @@ export default async function ({ browser, origin, output }) {
         );
       } else if (kind === "empty")
         await page.getByText("No games played yet.").waitFor();
-      else if (kind === "none")
-        await page.getByText("No profile yet.").waitFor();
-      else if (kind === "loading")
+      else if (kind === "none") {
+        await page.getByText("You’re not registered yet.").waitFor();
+        await page.getByRole("button", { name: "Register" }).waitFor();
+      } else if (kind === "loading")
         await page.locator(".player-loading").waitFor();
       else await page.getByRole("button", { name: /retry/i }).waitFor();
       await page.waitForTimeout(700);
@@ -280,6 +292,8 @@ export default async function ({ browser, origin, output }) {
   await page.waitForURL(/\/apps\/player\/games\/g-final/);
   await context.close();
 
+  await registerRoundTrip(browser, origin, output);
+
   // The saved fields: next game, role and number per team, scored last games.
   for (const width of widths) {
     const { page, context, state } = await open(
@@ -310,6 +324,84 @@ export default async function ({ browser, origin, output }) {
       path: `${output}/profile-fields-${width}.png`,
       fullPage: true,
     });
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+}
+
+// Register from the Profile page: the form, a refusal that keeps it open, the save, then Edit with the saved values.
+async function registerRoundTrip(browser, origin, output) {
+  for (const width of widths) {
+    const { page, context, state } = await open(browser, origin, width, "none");
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    // The read answers as the server would: unregistered until the register write lands.
+    await page.route(`${origin}/api/player/me*`, (route) =>
+      route.fulfill({
+        json: mine(
+          state.now,
+          state.actions.some((a) => a.action === "register")
+            ? "skater"
+            : "none",
+        ),
+      }),
+    );
+    await page.goto(playerUrl(origin, "/profile"), {
+      waitUntil: "domcontentloaded",
+    });
+    await page.getByText("You’re not registered yet.").waitFor();
+    await page.screenshot({
+      path: `${output}/profile-register-fact-${width}.png`,
+      fullPage: true,
+    });
+    await page.getByRole("button", { name: "Register" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Name").waitFor();
+    await dialog.getByText("Teammates and Sharpeners see these.").waitFor();
+    assert.equal(state.actions.length, 0);
+    await dialog.getByLabel("Jersey number").fill("7");
+    await dialog.getByRole("combobox", { name: "Team" }).click();
+    await page.getByRole("option", { name: "Blue Team" }).click();
+    await page.screenshot({
+      path: `${output}/profile-register-form-${width}.png`,
+      fullPage: true,
+    });
+    // A refusal keeps the form and says so.
+    state.refuse = "fail";
+    await dialog
+      .getByRole("button", { name: "Register" })
+      .dispatchEvent("click");
+    await page.getByText("Couldn’t save that.").first().waitFor();
+    assert.equal(await dialog.isVisible(), true);
+    await dialog.getByRole("button", { name: "Register" }).waitFor();
+    await page.waitForFunction(
+      () =>
+        !document
+          .querySelector("[role=dialog] button[type=submit]")
+          ?.hasAttribute("disabled"),
+    );
+    await dialog
+      .getByRole("button", { name: "Register" })
+      .dispatchEvent("click");
+    await page.getByText("Registered.").waitFor();
+    await page.waitForFunction(() => !document.querySelector("[role=dialog]"));
+    const sent = state.actions.filter((a) => a.action === "register").at(-1);
+    assert.equal(sent.name, "Kim Lee");
+    assert.equal(sent.number, "7");
+    assert.equal(sent.teamId, "t1");
+    assert.equal(sent.hollow, null);
+    assert.match(sent.requestId, /^[0-9a-f-]{36}$/);
+    // Registered: Edit opens the same form with the saved values.
+    await page.getByRole("button", { name: "Edit" }).waitFor();
+    await page.getByRole("button", { name: "Edit" }).click();
+    await dialog.getByRole("heading", { name: "Edit profile" }).waitFor();
+    await dialog.getByRole("button", { name: "Save" }).waitFor();
+    assert.equal(await dialog.getByLabel("Name").inputValue(), "Kim Lee");
+    await page.screenshot({
+      path: `${output}/profile-register-edit-${width}.png`,
+      fullPage: true,
+    });
+    await noOverflow(page, `register ${width}`);
     assert.deepEqual(errors, []);
     await context.close();
   }

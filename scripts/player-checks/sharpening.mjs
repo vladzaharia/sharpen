@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { fixtureMedia } from "../browser-media.mjs";
 import { mockPlayer, playerUrl, sharpeningPayload } from "./fixture.mjs";
 
+// A fixed instant, not the wall clock. The lead may swap this for the shared one exported from fixture.mjs.
+const NOW = Date.UTC(2026, 11, 9, 18, 0) / 1000;
+
 const widths = [390, 820, 1440];
 const heights = { 390: 844, 820: 1180, 1440: 900 };
 
@@ -18,6 +21,27 @@ async function open(browser, origin, width, initial) {
   });
   return { page, state, context };
 }
+
+// Waits for every finite animation (entrances, pops) to end, so a screenshot shows the settled page.
+const settled = (page) =>
+  page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+        .map((a) => a.finished.catch(() => undefined)),
+    ),
+  );
+
+// A refused write's error toast is added one frame later (toast() in web/ui.tsx), after any receipt that follows
+// too fast, and then sits on top of it. A frame callback queued now runs after that one: wait for it before the next write.
+const errorToastSettled = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => setTimeout(resolve)),
+      ),
+  );
 
 const noOverflow = async (page, label) =>
   assert.ok(
@@ -59,7 +83,7 @@ const states = (now) => ({
 });
 
 export default async function ({ browser, origin, output }) {
-  const now = Math.floor(Date.now() / 1000);
+  const now = NOW;
   for (const width of widths) {
     for (const [name, initial] of Object.entries(states(now))) {
       const { page, context } = await open(browser, origin, width, {
@@ -127,7 +151,7 @@ export default async function ({ browser, origin, output }) {
         await page.getByText("Not sharpened").waitFor();
         await page.getByText("Edges like day one.").waitFor();
       }
-      await page.waitForTimeout(900);
+      await settled(page);
       await noOverflow(page, `sharpening ${name} ${width}`);
       await page.screenshot({
         path: `${output}/sharpening-${name}-${width}.png`,
@@ -158,7 +182,7 @@ export default async function ({ browser, origin, output }) {
         .locator(".player-row", { hasText: "Blue Team vs Wolves" })
         .getByRole("button", { name: "Reserve" });
     const shot = async (name) => {
-      await page.waitForTimeout(700);
+      await settled(page);
       await page.screenshot({
         path: `${output}/sharpening-${name}-${width}.png`,
         fullPage: true,
@@ -182,6 +206,7 @@ export default async function ({ browser, origin, output }) {
     await reserveGame().click();
     await dialog.getByRole("button", { name: "Confirm reservation" }).click();
     await page.getByText("Couldn’t save that.").first().waitFor();
+    await errorToastSettled(page);
     assert.equal(await dialog.isVisible(), true);
     assert.equal(
       await dialog
@@ -200,8 +225,9 @@ export default async function ({ browser, origin, output }) {
     assert.equal(sent.hollow, "radius-5_8");
     assert.equal(sent.changeConfirmed, true);
     assert.match(sent.requestId, /^[0-9a-f-]{36}$/);
-    // The server's answer is what shows: two slots now, the later one in its own panel.
-    await page.getByText("Also booked").waitFor();
+    // The server's answer is what shows: two slots now, the later one a plain row, not a panel of one.
+    await page.getByText(/^Slot \d · Hollow/).waitFor();
+    assert.equal(await page.getByText("Also booked").count(), 0);
     await shot("reserved");
 
     // Change reopens the layer for that session with its hollow.
@@ -228,6 +254,7 @@ export default async function ({ browser, origin, output }) {
     state.refuse = "fail";
     await dialog.getByRole("button", { name: "Cancel slot" }).click();
     await dialog.getByText("Couldn’t save that.").waitFor();
+    await errorToastSettled(page);
     assert.equal(
       await dialog.getByRole("button", { name: "Cancel slot" }).isEnabled(),
       true,

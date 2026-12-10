@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
-import { Settings } from "lucide-react";
-import { type CSSProperties, useEffect, useRef } from "react";
+import { Pencil, Settings } from "lucide-react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { POSITION_NAMES } from "../../../src/copy";
 import { Crest, countRoll, IceSheet, JerseyDisc } from "../../brand";
 import { playerPaths } from "../../routes";
-import { Empty, Failure, Panel } from "../../ui";
+import { Button, Empty, Failure, Panel } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import {
   meQuery,
@@ -15,6 +15,7 @@ import {
   type StatsLine,
 } from "./api";
 import { PlayerApp } from "./app";
+import { RegisterDialog } from "./register";
 import {
   ANSWER_WORDS,
   clock,
@@ -133,24 +134,13 @@ const compact = (person: Person, line: StatsLine) =>
     ? `${line.goalieGames} in goal · ${line.savePct ?? "–"} · ${plural(line.shutouts, "shutout")}`
     : `${plural(line.games, "game")} · ${plural(line.goals, "goal")} · ${plural(line.assists, "assist")} · ${plural(line.points, "point")}`;
 
-/** One chirp after the fact; none while there is nothing to count. */
+/** One chirp under the stat tiles. */
 function chirp(person: Person, line: StatsLine) {
   if (inGoal(person, line))
     return line.shutouts > 0
-      ? {
-          fact: `${plural(line.shutouts, "shutout")}.`,
-          chirp: "Nothing got past the pads.",
-        }
-      : {
-          fact: `${plural(line.goalieGames, "game")} in goal.`,
-          chirp: "The crease is home.",
-        };
-  return line.points > 0
-    ? {
-        fact: `${plural(line.points, "point")} in ${plural(line.games, "game")}.`,
-        chirp: "Top shelf.",
-      }
-    : { fact: "No points yet.", chirp: "The shots were honest." };
+      ? "Nothing got past the pads."
+      : "The crease is home.";
+  return line.points > 0 ? "Top shelf." : "The shots were honest.";
 }
 
 function Season({ person }: { person: Person }) {
@@ -158,11 +148,12 @@ function Season({ person }: { person: Person }) {
   if (!teams.length)
     return (
       <Empty>
-        <b>No games played yet.</b> Fresh ice.
+        <span>
+          <b>No games played yet.</b> Fresh ice.
+        </span>
       </Empty>
     );
   const line = total(teams.map((entry) => entry.line));
-  const words = chirp(person, line);
   return (
     <>
       <IceSheet className="profile-season">
@@ -170,9 +161,7 @@ function Season({ person }: { person: Person }) {
           {teams.length === 1 ? teams[0]?.teamName : "Season"}
         </h2>
         <Stats person={person} line={line} />
-        <p className="profile-chirp">
-          <b>{words.fact}</b> {words.chirp}
-        </p>
+        <p className="profile-chirp">{chirp(person, line)}</p>
       </IceSheet>
       {teams.length > 1 ? (
         <Panel title="By team" className="profile-panel">
@@ -312,7 +301,15 @@ const kindWord = (person: Person) =>
       ? "Skater"
       : null;
 
-function Header({ person, mine }: { person: Person; mine: boolean }) {
+function Header({
+  person,
+  mine,
+  onEdit,
+}: {
+  person: Person;
+  mine: boolean;
+  onEdit?: () => void;
+}) {
   const { guild } = useWorkspace();
   const kind = kindWord(person);
   const positions =
@@ -347,7 +344,14 @@ function Header({ person, mine }: { person: Person; mine: boolean }) {
         <ul className="profile-teams" aria-label="Teams">
           {person.teams.map((team) => (
             <li key={team.id}>
-              <Crest team={{ name: team.name }} size={22} decorative />
+              <Crest
+                team={{
+                  name: team.name,
+                  logoUrl: "logo" in team ? team.logo : null,
+                }}
+                size={22}
+                decorative
+              />
               <b>{team.name}</b>
               {"role" in team && (team.role || team.numeral) ? (
                 <span className="profile-teams__role">
@@ -368,20 +372,36 @@ function Header({ person, mine }: { person: Person; mine: boolean }) {
         </ul>
       ) : null}
       {mine ? (
-        <Link
-          to={playerPaths.settings}
-          search={scopedSearch({}, guild)}
-          className="button button--secondary profile-settings"
-        >
-          <Settings aria-hidden size={16} />
-          Settings
-        </Link>
+        <div className="profile-actions">
+          {onEdit ? (
+            <Button onClick={onEdit}>
+              <Pencil aria-hidden size={16} />
+              Edit
+            </Button>
+          ) : null}
+          <Link
+            to={playerPaths.settings}
+            search={scopedSearch({}, guild)}
+            className="button button--secondary profile-settings"
+          >
+            <Settings aria-hidden size={16} />
+            Settings
+          </Link>
+        </div>
       ) : null}
     </header>
   );
 }
 
-function Body({ person, mine }: { person: Person; mine: boolean }) {
+function Body({
+  person,
+  mine,
+  onEdit,
+}: {
+  person: Person;
+  mine: boolean;
+  onEdit?: () => void;
+}) {
   const next =
     "nextTogether" in person
       ? person.nextTogether
@@ -394,7 +414,7 @@ function Body({ person, mine }: { person: Person; mine: boolean }) {
   return (
     <div className="profile">
       <div className="profile__lead">
-        <Header person={person} mine={mine} />
+        <Header person={person} mine={mine} onEdit={onEdit} />
         {next ? <NextTogether next={next} /> : null}
         <Season person={person} />
       </div>
@@ -409,14 +429,35 @@ function Body({ person, mine }: { person: Person; mine: boolean }) {
 function Mine() {
   const { guild } = useWorkspace();
   const me = useQuery(meQuery(guild));
-  return me.isPending ? (
-    <PlayerLoading />
-  ) : me.isError ? (
-    <Failure error={me.error} retry={() => void me.refetch()} />
-  ) : me.data.personId ? (
-    <Body person={me.data} mine />
-  ) : (
-    <Empty>No profile yet.</Empty>
+  const [editing, setEditing] = useState(false);
+  if (me.isPending) return <PlayerLoading />;
+  if (me.isError)
+    return <Failure error={me.error} retry={() => void me.refetch()} />;
+  const data = me.data;
+  return (
+    <>
+      {data.registered ? null : (
+        <Empty
+          action={
+            <Button variant="primary" onClick={() => setEditing(true)}>
+              Register
+            </Button>
+          }
+        >
+          You’re not registered yet.
+        </Empty>
+      )}
+      {data.personId ? (
+        <Body
+          person={data}
+          mine
+          onEdit={data.registered ? () => setEditing(true) : undefined}
+        />
+      ) : null}
+      {editing ? (
+        <RegisterDialog me={data} onClose={() => setEditing(false)} />
+      ) : null}
+    </>
   );
 }
 

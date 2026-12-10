@@ -608,8 +608,25 @@ export function gamesPayload(segment, now, team, season) {
   };
 }
 
+/** The register form's saved values and choices, as the `me` read carries them. */
+export const registration = {
+  name: "Kim Lee",
+  number: "19",
+  teamId: "t1",
+  customTeam: "",
+  hollow: "radius-1_2",
+  teams,
+  hollows: [
+    { id: "radius-1_2", label: "1/2″" },
+    { id: "radius-5_8", label: "5/8″" },
+    { id: "radius-3_4", label: "3/4″" },
+  ],
+};
+
 export function mePayload() {
   return {
+    registered: true,
+    registration,
     ...person,
     kind: "skater",
     positions: [],
@@ -1078,6 +1095,8 @@ export async function mockPlayer(page, origin, initial = {}) {
             offer: null,
           },
         });
+      if (body.action === "register")
+        return route.fulfill({ json: { saved: true } });
       if (body.action === "skip-games")
         return route.fulfill({ json: { skipped: 2 } });
       if (body.action === "reserve") {

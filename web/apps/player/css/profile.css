@@ -67,8 +67,13 @@
     color: var(--muted);
     font-size: var(--text-sm);
   }
-  .profile-settings {
+  .profile-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
     justify-self: start;
+  }
+  .profile-actions .button {
     gap: 0.5rem;
     text-decoration: none;
     cursor: pointer;

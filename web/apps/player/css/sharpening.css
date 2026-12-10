@@ -19,23 +19,13 @@
     border-radius: var(--radius-panel);
     background: var(--raised);
   }
-  .player-sharp__next::before {
-    content: "";
-    position: absolute;
-    inset: 0 1.5rem auto;
-    block-size: 2px;
-    background: var(--accent);
-  }
-  .player-sharp__next--empty {
-    padding-block: 0.9rem;
-  }
   .player-sharp__when {
     font-size: var(--text-xl);
     font-weight: var(--weight-strong);
     line-height: var(--leading-tight);
   }
   .player-sharp__clock {
-    color: var(--accent-ink);
+    color: var(--accent);
   }
   .player-sharp__facts {
     display: flex;
