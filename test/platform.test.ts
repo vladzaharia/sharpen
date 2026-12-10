@@ -651,6 +651,23 @@ describe("a paused server", () => {
     expect(refused.length).toBeGreaterThan(15);
     expect(outbound).not.toHaveBeenCalled();
   });
+  it("stores nothing when a paused server is read", async () => {
+    await workshop().bootstrap(guildId);
+    await directory().reportSummary(guildId, {});
+    await workshop().platformSuspend(true, operator);
+    outbound.mockClear();
+    const same = await runInDurableObject(
+      workshop(),
+      async (instance, state) => {
+        const before = snapshot(state);
+        await instance.dashboard(admin, guildId);
+        await instance.equipmentDescriptor(admin, guildId);
+        return snapshot(state) === before;
+      },
+    );
+    expect(same).toBe(true);
+    expect(outbound).not.toHaveBeenCalled();
+  });
   it("links its message to the server, so a member can open it", async () => {
     await workshop().bootstrap(guildId);
     await directory().reportSummary(guildId, {});

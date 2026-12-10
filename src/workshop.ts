@@ -2426,6 +2426,8 @@ export class Workshop extends DurableObject<Env> {
   private async syncEquipment(
     guildId = this.serverIdOrNull() ?? "",
   ): Promise<void> {
+    // A read on a paused server shows what is stored and changes nothing.
+    if (this.suspended()) return;
     if (!isSnowflake(guildId)) {
       guildId =
         this.ctx.storage.sql
