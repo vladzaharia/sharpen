@@ -1,5 +1,13 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { signCookie } from "../src/auth";
 import { teamModule } from "../src/team/module";
 import { errorControls } from "../src/workshop";
@@ -119,39 +127,65 @@ const reads = [
 ];
 
 describe("the dashboard routes by rank", () => {
-  it("refuses each rank its own reads and actions", async () => {
-    await server();
-    for (const rank of restricted)
-      for (const path of ["/api/team/overview", ...reads]) {
-        // A Sharpener's own navigation reads the overview.
-        if (rank === "sharpener" && path === "/api/team/overview") {
-          expect([rank, path, (await call(rank, path)).status]).toEqual([
-            rank,
-            path,
-            200,
-          ]);
-          continue;
-        }
-        const response = await call(rank, path);
-        expect([rank, path, response.status]).toEqual([rank, path, 403]);
-        expect(await response.json()).toEqual({
-          error: "Only a manager can see this.",
-        });
-      }
-    for (const rank of allowed)
-      for (const path of [
-        "/api/team/overview",
-        ...reads.filter((read) => !read.includes("game?")),
-      ]) {
-        const response = await call(rank, path);
-        expect([rank, path, response.status === 403]).toEqual([
+  // The harness resets storage after every test, so each one sets the server up again.
+  beforeEach(server);
+  const overview = "/api/team/overview";
+
+  it.each(restricted)("refuses %s the reads and actions", async (rank) => {
+    for (const path of [overview, ...reads]) {
+      // A Sharpener's own navigation reads the overview.
+      if (rank === "sharpener" && path === overview) {
+        expect([rank, path, (await call(rank, path)).status]).toEqual([
           rank,
           path,
-          false,
+          200,
         ]);
+        continue;
       }
-    // A player's own games, and the reads that refuse inside, stay open to their holders.
-    for (const rank of ["player", "captain", "alternate"]) {
+      const response = await call(rank, path);
+      expect([rank, path, response.status]).toEqual([rank, path, 403]);
+      expect(await response.json()).toEqual({
+        error: "Only a manager can see this.",
+      });
+    }
+    // Exactly the one message, and nothing is written.
+    expectLogs("request_failed:input");
+    for (const action of [
+      newGame,
+      { action: "sync-now", teamId: "t1" },
+      { action: "player-link", id: "x" },
+    ]) {
+      const response = await call(rank, "/api/team/action", action);
+      expect([rank, action.action, response.status]).toEqual([
+        rank,
+        action.action,
+        400,
+      ]);
+      expect(await response.json()).toEqual(ONLY_MANAGER);
+    }
+  });
+
+  it.each(allowed)("answers %s the reads and the game action", async (rank) => {
+    for (const path of [
+      overview,
+      ...reads.filter((read) => !read.includes("game?")),
+    ]) {
+      const response = await call(rank, path);
+      expect([rank, path, response.status === 403]).toEqual([
+        rank,
+        path,
+        false,
+      ]);
+    }
+    expect([
+      rank,
+      (await call(rank, "/api/team/action", newGame)).status,
+    ]).toEqual([rank, 200]);
+  });
+
+  it.each(["player", "captain", "alternate"])(
+    "keeps %s the reads that refuse inside",
+    async (rank) => {
       expect([rank, (await call(rank, "/api/team/me")).status]).toEqual([
         rank,
         200,
@@ -159,31 +193,11 @@ describe("the dashboard routes by rank", () => {
       expect(
         (await call(rank, "/api/team/discipline?team=t1")).status,
       ).not.toBe(403);
-    }
+    },
+  );
 
-    // Actions: every restricted rank is refused with exactly the one message, and nothing is written.
+  it("leaves team setup to managers and administrators", async () => {
     expectLogs("request_failed:input");
-    for (const rank of restricted)
-      for (const action of [
-        newGame,
-        { action: "sync-now", teamId: "t1" },
-        { action: "player-link", id: "x" },
-      ]) {
-        const response = await call(rank, "/api/team/action", action);
-        expect([rank, action.action, response.status]).toEqual([
-          rank,
-          action.action,
-          400,
-        ]);
-        expect(await response.json()).toEqual(ONLY_MANAGER);
-      }
-    for (const rank of allowed)
-      expect([
-        rank,
-        (await call(rank, "/api/team/action", newGame)).status,
-      ]).toEqual([rank, 200]);
-
-    // Team setup is manager and administrator work, not a Sharpener's.
     for (const action of [
       { action: "team-save", name: "Ice Owls" },
       { action: "team-delete", id: "t1" },
@@ -206,18 +220,20 @@ describe("the dashboard routes by rank", () => {
     expect(await list.json()).toEqual({
       error: "Only a manager can see this.",
     });
+  });
 
-    // Game Day is theirs: a Captain and an Alternate read it, others are not Captains.
-    for (const rank of ["captain", "alternate", "both"])
-      expect([rank, (await call(rank, "/api/gameday/today")).status]).toEqual([
-        rank,
-        200,
-      ]);
-    expect((await call("player", "/api/gameday/today")).status).toBe(403);
+  it.each([
+    ["captain", 200],
+    ["alternate", 200],
+    ["both", 200],
+    ["player", 403],
+  ])("gives %s Game Day today as %i", async (rank, status) => {
+    // Game Day opens for a team that has a game.
+    await call("manager", "/api/team/action", newGame);
+    expect((await call(rank, "/api/gameday/today")).status).toBe(status);
   });
 
   it("keeps a Captain's own team scope on the actions that have no Discord or Game Day screen", async () => {
-    await server();
     await runInDurableObject(workshop(), (_, state) => {
       const sql = state.storage.sql;
       sql.exec("INSERT OR IGNORE INTO teams (id, name) VALUES ('t2', 'Red')");
