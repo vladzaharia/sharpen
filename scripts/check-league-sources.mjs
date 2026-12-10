@@ -1,11 +1,14 @@
 #!/usr/bin/env node
-// Fails when code names a league source by a hard-coded id ("khl", khl:, an
-// import of the khl files) outside the registry (src/team/league/sources.ts)
-// and the source's own files. Today's remaining sites are a baseline, per file,
-// that may only shrink: a file may not have more sites than listed, and a file
-// not listed may have none. Before scanning, it plants a source id in a
-// temporary directory and fails unless that is caught.
+// Three rules for league sources (design 5.5):
+// 1. No file outside a source's own folder names it ("khl", khl:, an import of the khl files), except the
+//    registry (src/team/league/sources.ts, sources/runtimes.ts), the names in src/copy.ts and migrations. The
+//    rulebook files below still carry the KHL rulebook's stored id: a baseline, per file, that may only shrink.
+// 2. Every source is listed: each folder under sources/ is in LEAGUE_SOURCES, LEAGUE_SOURCE_NAMES and
+//    SOURCE_RUNTIMES, and each listed source has its folder.
+// 3. Every descriptor's bot line is on the bot page (web/bot.html).
+// Before scanning, it plants offenders in a temporary directory and fails unless each is caught.
 import {
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -13,15 +16,16 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, sep } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 
-// The registry, its names, and the KHL source's own files (under sources/khl/).
+// The registry, its runtime list and its names, and the KHL source's own folder.
 // sources/khl/refs.ts holds the stored league references the migrations rewrite: stored-value history.
 const OWN = [
   join("src", "copy.ts"),
   join("src", "team", "league", "sources.ts"),
+  join("src", "team", "league", "sources", "runtimes.ts"),
 ];
-const OWN_DIRS = [join("src", "team", "league", "sources") + sep];
+const OWN_DIRS = [join("src", "team", "league", "sources", "khl") + sep];
 // Migration bodies hold the literals of data already stored; a landed migration can never lose them.
 // They are exempt by rule, not counted in the baseline: any schema.ts, and any migrations folder.
 const isMigration = (name) =>
@@ -32,14 +36,13 @@ const SITE =
   /\b(?:from|import)\s*\(?\s*["'][^"']*\/khl(?:[-/.][^"']*)?["']|["'`]khl(?:["'`:]|-)|\bkhl\s*:|\.khl\b|\bkhlProvider\b/gi;
 // Sites per file today. A ratchet: the count must equal this exactly, so lowering a
 // number happens in the same change that removes a site, and a new site cannot hide in a gap.
+// The rulebook files hold the KHL rulebook's stored id and its shipped rules until the rulebook packages (R05b, R06) move them to the source.
 const BASELINE = {
-  "src/team/league/images.ts": 1,
   "src/team/rules/books/books.ts": 3,
   // One is the rulebook id; one names the league that suggests it, until R05b moves that to the source; one is the refs import path.
   "src/team/rules/books/team.ts": 3,
   "src/team/rules/seed/khl-2026-09-15.ts": 4,
   "src/team/rules/store.ts": 1,
-  "src/team/season.ts": 1,
 };
 const PLANTED = [
   ['const id = "khl";', 1],
@@ -95,6 +98,63 @@ function scan(root, dirs) {
   return counts;
 }
 
+// Sources whose folder exists before the registry lists them. A source leaves this list when it is registered, and the
+// check fails while it is on it and listed. ical: registered by L10b, with its link storage and fetch rules.
+const UNLISTED = ["ical"];
+
+const SOURCES_DIR = join("src", "team", "league", "sources");
+const read = (root, ...path) => readFileSync(join(root, ...path), "utf8");
+const idsIn = (text, pattern) => [...text.matchAll(pattern)].map((m) => m[1]);
+
+/** Problems with the registry of the tree at `root`: unlisted sources, missing names or runtimes, bot lines not on the bot page. */
+function registryProblems(root) {
+  const problems = [];
+  const registry = read(root, "src", "team", "league", "sources.ts");
+  const listed = idsIn(registry, /^ {4}id: "(\w+)",/gm);
+  const named = idsIn(
+    read(root, "src", "copy.ts").match(
+      /LEAGUE_SOURCE_NAMES = \{([^}]*)\}/,
+    )?.[1] ?? "",
+    /\b(\w+):/g,
+  );
+  const runtimes = idsIn(
+    read(root, SOURCES_DIR, "runtimes.ts").match(
+      /SOURCE_RUNTIMES[^=]*=\s*\{([^}]*)\}/,
+    )?.[1] ?? "",
+    /\b(\w+):/g,
+  );
+  const folders = readdirSync(join(root, SOURCES_DIR), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
+  for (const folder of folders)
+    if (!listed.includes(folder) && !UNLISTED.includes(folder))
+      problems.push(
+        `${folder}: a source folder that LEAGUE_SOURCES in sources.ts does not list`,
+      );
+  for (const id of listed) {
+    if (UNLISTED.includes(id))
+      problems.push(`${id}: listed, so it leaves UNLISTED in this script`);
+    if (!folders.includes(id))
+      problems.push(`${id}: listed with no folder under ${SOURCES_DIR}`);
+    if (!named.includes(id))
+      problems.push(`${id}: no name in LEAGUE_SOURCE_NAMES (src/copy.ts)`);
+    if (!runtimes.includes(id))
+      problems.push(
+        `${id}: no runtime in SOURCE_RUNTIMES (sources/runtimes.ts)`,
+      );
+  }
+  const page = read(root, "web", "bot.html");
+  const lines = idsIn(registry, /botLine:\s*"((?:[^"\\]|\\.)*)"/g);
+  if (lines.length !== listed.length)
+    problems.push(
+      `${listed.length} sources are listed but ${lines.length} have a botLine in sources.ts`,
+    );
+  for (const line of lines)
+    if (!page.includes(line))
+      problems.push(`bot line missing from web/bot.html: ${line}`);
+  return problems;
+}
+
 function differ(counts, baseline) {
   return [...new Set([...Object.keys(counts), ...Object.keys(baseline)])]
     .map((name) => [name, counts[name] ?? 0, baseline[name] ?? 0])
@@ -121,6 +181,93 @@ try {
   }
 } finally {
   rmSync(planted, { recursive: true, force: true });
+}
+
+// The registry checks must pass a clean tree and catch each plant.
+const tree = (change = {}) => {
+  const root = mkdtempSync(join(tmpdir(), "league-registry-"));
+  const files = {
+    "src/team/league/sources.ts": `const X = { alpha: {\n    id: "alpha",\n    botLine: "Alpha line.",\n  } };`,
+    "src/copy.ts":
+      'export const LEAGUE_SOURCE_NAMES = { alpha: "Alpha" } as const;',
+    "src/team/league/sources/runtimes.ts":
+      "export const SOURCE_RUNTIMES = { alpha: alphaSource };",
+    "src/team/league/sources/alpha/index.ts": "export {};",
+    "web/bot.html": "<p>Alpha line.</p>",
+    ...change,
+  };
+  for (const [name, text] of Object.entries(files)) {
+    if (text === null) continue;
+    const path = join(root, ...name.split("/"));
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text);
+  }
+  return root;
+};
+const REGISTRY_PLANTS = [
+  [
+    "an unlisted source folder",
+    { "src/team/league/sources/beta/index.ts": "export {};" },
+    "beta: a source folder",
+  ],
+  [
+    "a listed source with no name",
+    { "src/copy.ts": "export const LEAGUE_SOURCE_NAMES = { } as const;" },
+    "alpha: no name",
+  ],
+  [
+    "a listed source with no runtime",
+    {
+      "src/team/league/sources/runtimes.ts":
+        "export const SOURCE_RUNTIMES = { };",
+    },
+    "alpha: no runtime",
+  ],
+  [
+    "a bot line missing from the bot page",
+    { "web/bot.html": "<p>Nothing.</p>" },
+    "bot line missing",
+  ],
+  [
+    "a listed source with no bot line",
+    {
+      "src/team/league/sources.ts":
+        'const X = { alpha: {\n    id: "alpha",\n  } };',
+    },
+    "have a botLine",
+  ],
+];
+{
+  const wrong = [];
+  const clean = tree();
+  try {
+    if (registryProblems(clean).length) wrong.push("a clean registry");
+  } finally {
+    rmSync(clean, { recursive: true, force: true });
+  }
+  for (const [label, change, message] of REGISTRY_PLANTS) {
+    const root = tree(change);
+    try {
+      if (!registryProblems(root).some((problem) => problem.includes(message)))
+        wrong.push(label);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+  if (wrong.length) {
+    console.error(
+      `check-league-sources: the registry check is wrong about:\n${wrong.join("\n")}`,
+    );
+    process.exit(1);
+  }
+}
+
+const problems = registryProblems(process.cwd());
+if (problems.length) {
+  console.error(
+    `Every league source is listed in src/team/league/sources.ts (and named in src/copy.ts, run from sources/runtimes.ts), and its bot line is on web/bot.html:\n${problems.join("\n")}`,
+  );
+  process.exit(1);
 }
 
 const found = scan(process.cwd(), ["src", "web"]);

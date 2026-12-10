@@ -1,4 +1,4 @@
-import { parseLogo } from "./sources/khl/khl.ts";
+import { parseLogo } from "./logo.ts";
 import { imageProblem } from "./util.ts";
 
 /** League team logos, stored in `LeagueFeed` and served from our domain (5.4); never hot-linked. */

@@ -7,11 +7,7 @@ import { InputError } from "../errors";
 import type { Message } from "../protocol";
 import { recountAll } from "./discipline";
 import { createAlert } from "./league/alerts";
-import { DEFAULT_ZONE, sourceOf } from "./league/sources";
-import {
-  KHL_LEAGUE_REF,
-  KHL_LEGACY_LEAGUE_REF,
-} from "./league/sources/khl/refs";
+import { DEFAULT_ZONE, legacyLeagueRefs, sourceOf } from "./league/sources";
 import { expireWarnings } from "./penalties";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -235,10 +231,9 @@ function decide(core: Core, now: number) {
   for (const row of found) {
     if (
       core.storage.kv.get(decidedKey(row)) ||
-      (row.league_ref === KHL_LEAGUE_REF &&
-        core.storage.kv.get(
-          decidedKey({ ...row, league_ref: KHL_LEGACY_LEAGUE_REF }),
-        ))
+      legacyLeagueRefs(row.provider, row.league_ref).some((ref) =>
+        core.storage.kv.get(decidedKey({ ...row, league_ref: ref })),
+      )
     )
       continue;
     const probing = sql
