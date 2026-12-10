@@ -17,6 +17,8 @@ import {
   counted,
   cyclesLeft,
   MODULE_NAMES,
+  MODULE_OFF_EFFECT,
+  MODULE_ON_EFFECT,
   PASSES_PER_BLADE,
   pairs,
   passesPerBlade,
@@ -143,7 +145,103 @@ export type SettingsSection =
   | "booking"
   | "announcements"
   | "equipment";
-export function settingsMessage(settings: Settings): Message {
+/** The Sharpening controls of the settings card. */
+const sharpeningRow = {
+  type: 1 as const,
+  components: [
+    {
+      type: 2 as const,
+      style: 2 as const,
+      label: "Manage Rings",
+      custom_id: "hollows:manage",
+    },
+    {
+      type: 2,
+      style: 2,
+      label: "Available Hollows",
+      custom_id: "hollows:configure",
+    },
+    {
+      type: 2,
+      style: 2,
+      label: "Hollow Requests",
+      custom_id: "hollows:requests",
+    },
+    { type: 2, style: 2, label: "Teams", custom_id: "teams:list" },
+    {
+      type: 2,
+      style: 2,
+      label: "Statistics",
+      custom_id: "sharpen:stats:overview",
+    },
+  ],
+};
+type ModuleLine = {
+  id: keyof typeof MODULE_OFF_EFFECT;
+  name: string;
+  on: boolean;
+};
+const settingsButton = (
+  label: string,
+  custom_id: string,
+  style: 2 | 4 = 2,
+) => ({ type: 2 as const, style, label, custom_id });
+/**
+ * Settings > Modules: each module with what its switch changes for people, and the switch
+ * for someone who may switch modules (Administrator or Manage Server). Only "Off" is marked.
+ */
+export function modulesMessage(
+  modules: readonly ModuleLine[],
+  canSwitch: boolean,
+): Message {
+  return richMessage(
+    "Modules",
+    modules.map(
+      (module) =>
+        `${module.name}${module.on ? "" : " · Off"}\n-# ${
+          module.on ? MODULE_OFF_EFFECT[module.id] : MODULE_ON_EFFECT[module.id]
+        }`,
+    ),
+    [
+      {
+        type: 1,
+        components: canSwitch
+          ? modules.map((module) =>
+              settingsButton(
+                `Turn ${module.on ? "off" : "on"} ${module.name}`,
+                `sharpen:settings:module:${module.id}:${module.on ? "off" : "on"}`,
+              ),
+            )
+          : [settingsButton("My profile", "profile:view")],
+      },
+    ],
+  );
+}
+/** The confirm before a module goes off: what stops, in a few words. */
+export function moduleOffMessage(module: ModuleLine): Message {
+  return richMessage(
+    `Turn off ${module.name}?`,
+    [MODULE_OFF_EFFECT[module.id]],
+    [
+      {
+        type: 1,
+        components: [
+          settingsButton(
+            "Turn off",
+            `sharpen:settings:module:${module.id}:off-confirm`,
+            4,
+          ),
+          settingsButton("Back", "sharpen:settings:modules"),
+        ],
+      },
+    ],
+  );
+}
+/** The settings card; while Sharpening is off its Sharpening controls are left out. */
+export function settingsMessage(
+  settings: Settings,
+  sharpening = true,
+): Message {
   return richMessage(
     `${textEmoji("settings")} Settings`,
     [
@@ -196,45 +294,26 @@ export function settingsMessage(settings: Settings): Message {
           },
         ],
       },
+      ...(sharpening ? [sharpeningRow] : []),
       {
         type: 1,
         components: [
           {
             type: 2,
             style: 2,
-            label: "Manage Rings",
-            custom_id: "hollows:manage",
+            label: "Modules",
+            custom_id: "sharpen:settings:modules",
           },
-          {
-            type: 2,
-            style: 2,
-            label: "Available Hollows",
-            custom_id: "hollows:configure",
-          },
-          {
-            type: 2,
-            style: 2,
-            label: "Hollow Requests",
-            custom_id: "hollows:requests",
-          },
-          { type: 2, style: 2, label: "Teams", custom_id: "teams:list" },
-          {
-            type: 2,
-            style: 2,
-            label: "Statistics",
-            custom_id: "sharpen:stats:overview",
-          },
-        ],
-      },
-      {
-        type: 1,
-        components: [
-          {
-            type: 2,
-            style: 2,
-            label: "Equipment Pool",
-            custom_id: "sharpen:equipment",
-          },
+          ...(sharpening
+            ? [
+                {
+                  type: 2 as const,
+                  style: 2 as const,
+                  label: "Equipment Pool",
+                  custom_id: "sharpen:equipment",
+                },
+              ]
+            : []),
           {
             type: 2,
             style: 2,
