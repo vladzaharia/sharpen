@@ -420,6 +420,9 @@ export const GOING_NO_SESSIONS = "No sessions left";
 export const GOING_WEEK_ENDED = "This week has ended";
 /** Answers a button and a select alike. */
 export const GOING_EXPIRED = "This has expired";
+export const ICE_DATE_RANGE = "Choose a date range.";
+export const ICE_KIND_CHOICE = "Choose Stick and Puck or Drop in.";
+export const ICE_ARENA_CHOICE = "Choose arenas from the list.";
 export const GOING_NOT_OFFERED = "Choose from the sessions listed";
 export const CHOOSE_SESSIONS = "Choose sessions";
 export const CHOOSE_DAY = "Choose a day";
@@ -475,3 +478,19 @@ export const placeWords = (
     .join(" · ");
 /** The toast for a nudge that quiet hours left no time to send. */
 export const NUDGE_QUIET = "Too late to nudge";
+
+/** The penalty classes, written out once for Discord and the web: never a code or an abbreviation. */
+export const PENALTY_CLASS_NAMES = {
+  minor: "Minor",
+  double: "Double minor",
+  major: "Major",
+  misconduct: "Misconduct",
+  game: "Game misconduct",
+  match: "Match",
+  shot: "Penalty shot",
+  bench: "Bench minor",
+  unknown: "Class unknown",
+} as const;
+/** The two answers to a difference between the league's penalties and a person's. */
+export const USE_LEAGUE = "Use league";
+export const KEEP_OURS = "Keep ours";

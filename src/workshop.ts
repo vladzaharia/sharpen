@@ -248,6 +248,8 @@ import {
   type Settings,
 } from "./settings";
 import { sharpeningModule, sharpeningOn } from "./sharpening/module";
+import { icePick as pickIce } from "./stick-puck/going";
+import type { SessionKind } from "./stick-puck/types";
 import {
   caThreadNote,
   caUnadded,
@@ -274,6 +276,7 @@ import {
 } from "./team/gameday";
 import { applyGameOp, isGameAction } from "./team/gameday-games";
 import { applyLineupOp, isLineupAction } from "./team/gameday-lineup";
+import { applyPenaltyOp, isPenaltyAction } from "./team/gameday-penalties";
 import {
   addGame,
   allow,
@@ -1443,6 +1446,17 @@ export class Workshop extends DurableObject<Env> {
         const now = Math.floor(Date.now() / 1000);
         if (isGameAction(payload.action))
           return applyGameOp(
+            {
+              discordId: actor.id,
+              rank: who.rank,
+              zone: this.settings().timeZone,
+              core: this.leagueCore(),
+            },
+            now,
+            payload,
+          );
+        if (isPenaltyAction(payload.action))
+          return applyPenaltyOp(
             {
               discordId: actor.id,
               rank: who.rank,
@@ -5778,6 +5792,60 @@ export class Workshop extends DurableObject<Env> {
   async ensureBootstrapped(guildId: string) {
     if (this.ctx.storage.kv.get<string>("guild-id")) return;
     await this.bootstrap(guildId);
+  }
+  /** `POST` I'm going from the web: one member marks one session; duplicate delivery of a request id replays the stored answer. */
+  async icePick(
+    actor: Actor,
+    payload: {
+      requestId: string;
+      kind: SessionKind;
+      monday: string;
+      rinkId: string;
+      key: string;
+      going: boolean;
+    },
+  ): Promise<
+    { error: string } | { result: { going: string[]; mine: boolean } }
+  > {
+    if (
+      typeof payload.requestId !== "string" ||
+      !/^[a-f\d-]{36}$/i.test(payload.requestId)
+    )
+      return { error: "This request is out of date." };
+    const sent = [
+      payload.kind,
+      payload.monday,
+      payload.rinkId,
+      payload.key,
+      payload.going === true,
+    ].join("|");
+    try {
+      const stored = runMutation(
+        this.ctx.storage,
+        "mutations",
+        `ice-pick:${actor.id}:${payload.requestId}`,
+        () => {
+          this.writeRefusal("ice-pick");
+          return {
+            sent,
+            ...pickIce(
+              this.leagueCore(),
+              actor.id,
+              { ...payload, going: payload.going === true },
+              Date.now(),
+            ),
+          };
+        },
+      );
+      // The same request id with other values is not the request that was answered.
+      if (stored.sent !== sent)
+        return { error: "This request is out of date." };
+      await this.schedule();
+      return { result: { going: stored.going, mine: stored.mine } };
+    } catch (error) {
+      if (error instanceof InputError) return { error: error.message };
+      throw error;
+    }
   }
   /** The stored settings, so a save checks in Discord only the values it changes. */
   async storedSettings(): Promise<Record<string, unknown>> {
