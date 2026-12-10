@@ -16,6 +16,7 @@ import {
 } from "../src/team/league/jobs";
 import type { FeedResponse } from "../src/team/league/provider";
 import { chooseSheet, sheetAlertText } from "../src/team/league/sheet";
+import { parseSummary } from "../src/team/league/sources/khl/khl-pages";
 import { decideReview } from "../src/team/league/sync";
 import { teamModule } from "../src/team/module";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
@@ -276,6 +277,34 @@ const UPLOAD = [
   "player,Player 30,96,0,1,4",
   "player,Player 19,0,1,0,0",
 ].join("\n");
+
+describe("game sheet penalties", () => {
+  it("stores the summary's penalties for our side once, however often the sheet is fetched", async () => {
+    const ours = parseSummary(summary).penalties.filter(
+      (p) => p.side === "away",
+    );
+    expect(ours.length).toBeGreaterThan(0);
+    await inServer(async (ctx) => {
+      const count = () =>
+        ctx.sql.exec("SELECT COUNT(*) AS n FROM penalties").one().n;
+      await ctx.night(s(NOW) * 1000);
+      expect(count()).toBe(ours.length);
+      // The same pages again, then a corrected summary: the rows are replaced by place, never added.
+      await ctx.night(NOW + 12 * HOUR);
+      await ctx.night(NOW + 48 * HOUR, {
+        ...FULL,
+        summary: summary.replace("Player 30", "Player 30 "),
+      });
+      expect(count()).toBe(ours.length);
+      expect(
+        ctx.sql
+          .exec("SELECT DISTINCT source FROM penalties")
+          .toArray()
+          .map((row) => row.source),
+      ).toEqual(["league"]);
+    });
+  });
+});
 
 describe("game sheet fetch plan", () => {
   it("fetches the three pages at final, the summary again at 12 h and 48 h, and the others only when it changed", async () => {

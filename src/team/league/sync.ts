@@ -10,6 +10,13 @@ import {
   type Who,
 } from "../games";
 import { withdrawGameOffers } from "../offer-store";
+import {
+  evaluateGame,
+  moveGamePenalties,
+  takeLeaguePenalties,
+  takeStoredPenalties,
+  warningFetches,
+} from "../penalties";
 import { moveRoster } from "../roster";
 import { gameSettings } from "../settings";
 import { ACTIVE_FROM, activeLinks, activeWhere } from "./active";
@@ -1389,6 +1396,7 @@ function takeLeagueField(
 
 /** Answers, their log, nudges, roll call, MVP and notices follow the game that survives; where both have an answer for a person, the one set last stays. */
 export function moveDependents(sql: Sql, from: string, to: string) {
+  moveGamePenalties(sql, from, to);
   sql.exec(
     "DELETE FROM availability WHERE game_id = ? AND EXISTS (SELECT 1 FROM availability l WHERE l.game_id = ? AND l.person_id = availability.person_id AND l.set_at > availability.set_at)",
     to,
@@ -1523,6 +1531,7 @@ function merge(sql: Sql, leagueGame: GameRow, manual: GameRow, now: number) {
     set.moved_at = now;
   }
   updateGame(sql, manual, now, set);
+  evaluateGame(sql, manual.id, now);
   onChanged(sql, manual.id, manual, now);
 }
 
@@ -1631,6 +1640,22 @@ export function decideReview(
         detail.complete !== false,
         now,
       );
+    } else if (row.kind === "penalties") {
+      // The league's penalties replace the upload's.
+      if (!row.game_id)
+        throw new InputError("That change can't be decided here.");
+      // Held at adoption: the league's rows are already stored, with no sheet to apply.
+      if (!detail.sheet) takeStoredPenalties(sql, row.game_id, now);
+      else if (!core)
+        throw new InputError("That change can't be decided here.");
+      else
+        takeLeaguePenalties(
+          core,
+          row.game_id,
+          detail.sheet as LeagueSheetRecord,
+          detail.side as Side,
+          now,
+        );
     } else if (row.kind === "dressed") {
       takeDressed(sql, row.game_id, row.team_id, target, now);
     } else throw new InputError("That change can't be decided here.");
@@ -2287,8 +2312,21 @@ export function planJobs(
       }
       // The daily run waits for the first page of the first run.
       const read = first.some((job) => job.state === "done");
-      if (read || stored)
+      if (read || stored) {
         plan(`${base}:d${leagueDate(at)}:p1`, at, 5, `d${leagueDate(at)}`);
+        // An early warning is answered by the league's list: one more read of its first page, 2 h after the warning opened (18.6).
+        for (const warning of warningFetches(
+          sql,
+          league.provider,
+          league.league_ref,
+        ))
+          plan(
+            `${base}:w:${warning.game}:${warning.at}:p1`,
+            Math.max(now, warning.at),
+            2,
+            "warn",
+          );
+      }
     }
   // A planned job no longer wanted (a moved game, a lower scope, a disallowed page) goes before it is due; retries and Sync Now stay.
   const teams = new Set(links.map((link) => link.team_id));
