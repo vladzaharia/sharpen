@@ -275,7 +275,7 @@ describe("the Ice times section's values", () => {
     const refused = (groups: string[]) =>
       sql((db) => {
         try {
-          saveSpSettings(db, { groups } as never, admin.id, 1);
+          saveSpSettings(db, { area: "seattle", groups } as never, admin.id, 1);
           return false;
         } catch {
           return true;

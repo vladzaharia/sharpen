@@ -3,7 +3,6 @@ import { type ReactNode, useState } from "react";
 import {
   FETCH_SCOPE_NAMES,
   FIELD_LABELS,
-  groupKeyLabel,
   hourName,
   ROLE_SLOT_COPY,
   ROLE_UNSET,
@@ -466,10 +465,6 @@ function ChoiceControl({
   );
 }
 
-/** A choice of a `choices` field in words: a group is named with the kind of session it belongs to. */
-export const choiceName = (value: string) =>
-  groupKeyLabel(value) ?? UNKNOWN_CHOICE;
-
 /** Several of a list: a checkbox for each, in the field's order, named in words. */
 function ChoicesControl({
   field,
@@ -485,7 +480,7 @@ function ChoicesControl({
     options ??
     (field.choices ?? []).map((value) => ({
       value,
-      label: choiceName(value),
+      label: UNKNOWN_CHOICE,
     }));
   return (
     <fieldset disabled={disabled} className="fieldset-plain">

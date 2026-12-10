@@ -1,6 +1,5 @@
 import {
   alsoPosts,
-  GROUP_NAMES,
   hourName,
   KIND_NAMES,
   kindPosts,
@@ -17,11 +16,10 @@ import { InputError } from "../errors";
 import type { Settings } from "../settings";
 import { DEFAULT_TIMEZONE } from "../zones";
 import { NAME_MAX, nameKey } from "./groups";
-import { packOf } from "./packs";
+import { groupKey, groupWords, packOf } from "./packs";
 import { localDate, mondayOf } from "./time";
 import {
   DI_KIND,
-  GROUP_KEYS,
   type GroupKey,
   NAMED_MAX,
   NAMED_PREFIX,
@@ -65,22 +63,27 @@ export const namedKeyOf = (key: unknown): string | null => {
   return name && name.length <= NAME_MAX ? name : null;
 };
 
-/** The chosen groups in settings order: the fixed ones, then the named ones by name. */
-const orderGroups = (keys: readonly unknown[]): (GroupKey | NamedKey)[] => [
-  ...GROUP_KEYS.filter((key) => keys.includes(key)),
-  ...[...new Set(keys)]
+/** The chosen groups of an area in settings order: its fixed ones, then the named ones by name. None without an area. */
+const orderGroups = (
+  area: unknown,
+  keys: readonly unknown[],
+): (GroupKey | NamedKey)[] => [
+  ...(packOf(area)?.groups.map(groupKey) ?? []).filter((key): key is GroupKey =>
+    keys.includes(key),
+  ),
+  ...(packOf(area) ? [...new Set(keys)] : [])
     .filter((key): key is NamedKey => namedKeyOf(key) !== null)
     .sort(),
 ];
 
 /** The stored switches: a list (older rows) or the keys with the names beside them. */
-const parseGroups = (raw: string | undefined) => {
+const parseGroups = (area: unknown, raw: string | undefined) => {
   const stored = JSON.parse(raw ?? "[]") as
     | unknown[]
     | { keys?: unknown[]; names?: Record<string, string> };
   const keys = Array.isArray(stored) ? stored : (stored.keys ?? []);
   const names = Array.isArray(stored) ? {} : (stored.names ?? {});
-  return { groups: orderGroups(keys), names };
+  return { groups: orderGroups(area, keys), names };
 };
 /** Only the names of the named keys that are on. */
 const namesOn = (
@@ -101,9 +104,10 @@ export function spSettings(sql: Pick<SqlStorage, "exec">): SpSettings {
       "SELECT area, channel_id, drop_in_channel_id, post_day, post_hour, group_keys FROM sp_settings WHERE id = 1",
     )
     .toArray()[0];
-  const stored = parseGroups(row?.group_keys);
+  const area = packOf(row?.area)?.id ?? null;
+  const stored = parseGroups(area, row?.group_keys);
   return {
-    area: packOf(row?.area)?.id ?? null,
+    area,
     channelId: row?.channel_id ?? null,
     dropInChannelId: row?.drop_in_channel_id ?? null,
     postDay: row?.post_day ?? 7,
@@ -117,9 +121,9 @@ export function spGroupNames(
   sql: Pick<SqlStorage, "exec">,
 ): Record<string, string> {
   const row = sql
-    .exec<Row>("SELECT group_keys FROM sp_settings WHERE id = 1")
+    .exec<Row>("SELECT area, group_keys FROM sp_settings WHERE id = 1")
     .toArray()[0];
-  const stored = parseGroups(row?.group_keys);
+  const stored = parseGroups(packOf(row?.area)?.id, row?.group_keys);
   return namesOn(stored.groups, stored.names);
 }
 
@@ -131,30 +135,37 @@ export function saveSpSettings(
   now: number,
 ): SpSettings {
   const current = spSettings(sql);
+  if (patch.area !== undefined && patch.area !== null && !packOf(patch.area))
+    throw new InputError("Choose an area from the list.", "area");
+  // The chosen groups belong to the area they were chosen for.
+  const area = patch.area === undefined ? current.area : patch.area;
+  const pack = packOf(area);
+  const moved = area !== current.area;
   if (
     patch.groups !== undefined &&
     !(
       Array.isArray(patch.groups) &&
-      patch.groups.length <= GROUP_KEYS.length + NAMED_MAX &&
+      pack &&
+      patch.groups.length <= pack.groups.length + NAMED_MAX &&
       patch.groups.every(
-        (key) => GROUP_KEYS.includes(key as GroupKey) || namedKeyOf(key),
+        (key) =>
+          pack.groups.some((g) => groupKey(g) === key) || namedKeyOf(key),
       )
-    )
+    ) &&
+    !(Array.isArray(patch.groups) && patch.groups.length === 0)
   )
     throw new InputError(SETTING_INVALID, "groups");
   const next = {
     ...current,
     ...patch,
-    groups: orderGroups(patch.groups ?? current.groups),
+    groups: orderGroups(area, patch.groups ?? (moved ? [] : current.groups)),
   };
   const groupNames = namesOn(next.groups, {
-    ...spGroupNames(sql),
+    ...(moved ? {} : spGroupNames(sql)),
     ...patch.groupNames,
   });
   if (next.groups.filter((key) => namedKeyOf(key)).length > NAMED_MAX)
     throw new InputError(SETTING_INVALID, "groups");
-  if (patch.area !== undefined && patch.area !== null && !packOf(patch.area))
-    throw new InputError("Choose an area from the list.", "area");
   for (const [value, field] of [
     [patch.channelId, "channelId"],
     [patch.dropInChannelId, "dropInChannelId"],
@@ -256,7 +267,8 @@ export function iceReceivesLines(
   const s = spSettings(core.storage.sql);
   const kept = spGroupNames(core.storage.sql);
   const channels = SESSION_KINDS.map((kind) => kindChannel(core, kind));
-  if (!s.area) return [NO_AREA_NO_POSTS];
+  const pack = packOf(s.area);
+  if (!pack) return [NO_AREA_NO_POSTS];
   const lines: string[] = [];
   SESSION_KINDS.forEach((kind, i) => {
     const channel = channels[i];
@@ -280,9 +292,10 @@ export function iceReceivesLines(
       .map((key) => {
         const named = namedKeyOf(key);
         return named === null
-          ? GROUP_NAMES[key.slice(kind.length + 1) as keyof typeof GROUP_NAMES]
+          ? groupWords(pack, kind, key.slice(kind.length + 1))
           : (names.get(named) ?? kept[named] ?? named);
-      });
+      })
+      .filter((words): words is string => words !== undefined);
     if (also.length) lines.push(alsoPosts(name, also));
   });
   return lines;

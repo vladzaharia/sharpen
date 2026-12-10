@@ -4,7 +4,6 @@ import {
   FULL,
   GOALIES_FULL,
   GOING,
-  GROUP_NAMES,
   goalieSpotsLeft,
   IM_GOING,
   KIND_NAMES,
@@ -18,6 +17,7 @@ import {
 import { escapeMarkdown, linkedMessage } from "../discord-layout";
 import { textEmoji } from "../emojis";
 import type { Message } from "../protocol";
+import { groupWords } from "./packs";
 import { addDays, localDate } from "./time";
 import {
   type Pack,
@@ -165,7 +165,9 @@ export function dayBlocks(week: ArenaWeek): { date: string; text: string }[] {
           : "";
       const started = session.startsAt * 1000 <= week.now;
       const time = `<t:${session.startsAt}:t> to <t:${session.endsAt}:t>${surface}`;
-      const group = session.group ? GROUP_NAMES[session.group] : null;
+      const group = session.group
+        ? (groupWords(week.pack, week.kind, session.group) ?? null)
+        : null;
       if (week.kind === "drop-in") {
         const title = session.name ?? group;
         lines.push(title ? `${time} · ${escapeMarkdown(title)}` : time);

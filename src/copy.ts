@@ -388,7 +388,6 @@ export const KIND_NAMES = {
 export const GROUP_NAMES = {
   "youth-family": "Youth and family",
   female: "Female only",
-  named: "Named groups",
   "45-plus": "45 and over",
   "invite-only": "Invite only",
   skills: "Skills classes",
@@ -396,13 +395,6 @@ export const GROUP_NAMES = {
 } as const;
 /** A group of one kind of session, as a choice is named. */
 export const groupLabel = (kind: string, words: string) => `${kind} · ${words}`;
-/** A fixed group key in words; none for a key that is not one. */
-export const groupKeyLabel = (key: string): string | undefined => {
-  const [kind = "", group = "", ...rest] = key.split(":");
-  const place = KIND_NAMES[kind as keyof typeof KIND_NAMES];
-  const words = GROUP_NAMES[group as keyof typeof GROUP_NAMES];
-  return place && words && !rest.length ? groupLabel(place, words) : undefined;
-};
 /** ISO weekdays the post can go out on. */
 export const WEEKDAY_NAMES: Record<number, string> = {
   1: "Monday",

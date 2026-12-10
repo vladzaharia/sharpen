@@ -310,7 +310,7 @@ describe("paged DaySmart documents", () => {
 describe("classify", () => {
   it("Stick and Puck keeps titles the old exclusions kept", () => {
     for (const title of ["Figure Stick & Puck", "LTS Stick & Puck"])
-      expect(classify("stick-puck", title)).toEqual({});
+      expect(classify(SEATTLE, "stick-puck", title)).toEqual({});
   });
 
   type Flags = { inviteOnly?: boolean } | undefined;
@@ -406,7 +406,7 @@ describe("classify", () => {
     ["stick-puck", "Girls Stick and Puck", undefined, { group: "female" }],
   ];
   it.each(cases)("%s %j %j", (kind, title, flags, expected) =>
-    expect(classify(kind, title, flags)).toEqual(expected),
+    expect(classify(SEATTLE, kind, title, flags)).toEqual(expected),
   );
 
   it.each([
@@ -427,7 +427,7 @@ describe("classify", () => {
     "Stick & Puck Under 12",
     "stick & puck under14",
   ])("Stick and Puck groups %s", (title) =>
-    expect(classify("stick-puck", title)?.group).toBeDefined(),
+    expect(classify(SEATTLE, "stick-puck", title)?.group).toBeDefined(),
   );
   it.each([
     "Stick & Puck",
@@ -439,11 +439,12 @@ describe("classify", () => {
     "Stick & Puck (LR 1 & 3) (HALF-ICE 6am-7am)",
     "Stick & Puck- (LR 2 & 4)",
   ])("Stick and Puck keeps %s plain", (title) =>
-    expect(classify("stick-puck", title)).toEqual({}),
+    expect(classify(SEATTLE, "stick-puck", title)).toEqual({}),
   );
 
   it("caps a name at 40 characters on a word boundary", () => {
     const name = classify(
+      SEATTLE,
       "drop-in",
       "Alpha Bravo Charlie Delta Echo Foxtrot Golf Hotel India",
     )?.name;

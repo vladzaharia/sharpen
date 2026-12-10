@@ -1,5 +1,4 @@
 import {
-  groupKeyLabel,
   groupLabel,
   KIND_NAMES,
   postTimeLabel,
@@ -11,7 +10,7 @@ import type { SectionStore } from "../core/sections";
 import { InputError } from "../errors";
 import { zoneName } from "../zones";
 import { nameKey } from "./groups";
-import { packOf } from "./packs";
+import { groupKey, packOf } from "./packs";
 import { spSnapshot, syncArenaPosts } from "./posts";
 import {
   iceReceivesLines,
@@ -23,11 +22,14 @@ import {
   spSettings,
 } from "./settings";
 import { addDays, localDate, mondayOf } from "./time";
-import { GROUP_KEYS, NAMED_PREFIX } from "./types";
+import { NAMED_PREFIX, type PackId } from "./types";
 
 /** The named drop-ins of the stored current and next week, by key: the name as the feed gives it. */
-function offeredNames(core: Core, now: number): Map<string, string> {
-  const area = spSettings(core.storage.sql).area;
+function offeredNames(
+  core: Core,
+  now: number,
+  area: PackId | null = spSettings(core.storage.sql).area,
+): Map<string, string> {
   const pack = packOf(area);
   const names = new Map<string, string>();
   if (!area || !pack) return names;
@@ -41,13 +43,15 @@ function offeredNames(core: Core, now: number): Map<string, string> {
 
 /** The groups to choose from, in words: the fixed ones, then each name offered or already on, by name. */
 function groupChoices(core: Core, now: number) {
+  const pack = packOf(spSettings(core.storage.sql).area);
+  if (!pack) return [];
   const names = offeredNames(core, now);
   for (const [key, name] of Object.entries(spGroupNames(core.storage.sql)))
     if (!names.has(key)) names.set(key, name);
   return [
-    ...GROUP_KEYS.map((value) => ({
-      value,
-      label: groupKeyLabel(value) ?? "",
+    ...pack.groups.map((group) => ({
+      value: groupKey(group),
+      label: groupLabel(KIND_NAMES[group.kind], group.name),
     })),
     ...[...names]
       .sort(([, a], [, b]) => a.localeCompare(b))
@@ -80,9 +84,14 @@ export const iceStore: SectionStore = {
   save(core, values, by) {
     const now = Date.now();
     const asked = (values as SpPatch).groups;
+    const current = spSettings(core.storage.sql);
+    // Groups belong to the area they were chosen for: a new area starts with none kept.
+    const askedArea = (values as SpPatch).area;
+    const area = askedArea === undefined ? current.area : askedArea;
+    const moved = area !== current.area;
     if (asked) {
-      const stored = spSettings(core.storage.sql).groups as string[];
-      const offered = offeredNames(core, now);
+      const stored = moved ? [] : (current.groups as string[]);
+      const offered = offeredNames(core, now, area);
       for (const key of asked) {
         const named = namedKeyOf(key);
         if (named !== null && !offered.has(named) && !stored.includes(key))
@@ -93,8 +102,8 @@ export const iceStore: SectionStore = {
     const patch: SpPatch = rest;
     if (asked) {
       // The names come from what the feed offers now, else the ones kept; never from the request.
-      const kept = spGroupNames(core.storage.sql);
-      const offered = offeredNames(core, now);
+      const kept = moved ? {} : spGroupNames(core.storage.sql);
+      const offered = offeredNames(core, now, area);
       patch.groupNames = Object.fromEntries(
         asked.flatMap((key) => {
           const named = namedKeyOf(key);
