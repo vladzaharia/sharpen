@@ -601,8 +601,8 @@ export const SUB_ASK_ENDED = {
 } as const;
 export const APP_PLAYER = "Player";
 export const PHONE = "Phone";
-export const PHONE_WHO = "Only your Captains and Alternates see it.";
-export const PHONE_WHO_THEIRS = "Only their Captains and Alternates see it.";
+export const PHONE_WHO = "Your Captains, Alternates and managers see it.";
+export const PHONE_WHO_THEIRS = "Their Captains, Alternates and managers see it.";
 export const SUB_REQUESTS = {
   off: "Off",
   teams: "My teams",

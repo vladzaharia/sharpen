@@ -149,8 +149,8 @@ describe("a manager's phone field", () => {
 
 describe("who sees a phone number", () => {
   it("names whose Captains and Alternates see it", () => {
-    expect(PHONE_WHO).toBe("Only your Captains and Alternates see it.");
-    expect(PHONE_WHO_THEIRS).toBe("Only their Captains and Alternates see it.");
+    expect(PHONE_WHO).toBe("Your Captains, Alternates and managers see it.");
+    expect(PHONE_WHO_THEIRS).toBe("Their Captains, Alternates and managers see it.");
   });
 });
 
