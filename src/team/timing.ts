@@ -6,6 +6,21 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const QUIET_DAYS = 400;
 const NOTICE_LEAD_SECONDS = 30 * 60;
 
+/** A sub ask stops this long before the game. */
+export const ASK_STOP_BEFORE = 30 * 60;
+/** An essential notice still goes inside quiet hours when the game starts sooner than this after they end. */
+export const QUIET_ESSENTIAL_BEFORE = 60 * 60;
+/** A sub ask still runs inside quiet hours when the game starts sooner than this after they end. */
+export const QUIET_ASK_BEFORE = 3 * 60 * 60;
+
+/** How long one person has to answer a sub ask in order, by elapsed time to the game: 3 h beyond 3 days, 60 min from 1 to 3 days, 20 min inside 24 h. */
+export function askStep(startsAt: number, now: number): number {
+  const lead = startsAt - now;
+  if (lead > 3 * 86400) return 3 * 3600;
+  if (lead >= 86400) return 3600;
+  return 20 * 60;
+}
+
 const seconds = (zoned: Temporal.ZonedDateTime) =>
   Math.floor(zoned.epochMilliseconds / 1000);
 
@@ -121,19 +136,31 @@ export function quietAdjust(
   quietStart: string,
   quietEnd: string,
 ): number {
+  const span = quietSpan(instant, zone, quietStart, quietEnd);
+  if (!span) return instant;
+  if (latest === undefined || span.end <= latest) return span.end;
+  return span.start - NOTICE_LEAD_SECONDS;
+}
+
+/** The quiet hours `instant` falls in, as epoch seconds; null outside them. */
+export function quietSpan(
+  instant: number,
+  zone: string,
+  quietStart: string,
+  quietEnd: string,
+): { start: number; end: number } | null {
   const [s, e] = [minutes(quietStart), minutes(quietEnd)];
   const local = Temporal.Instant.fromEpochMilliseconds(
     instant * 1000,
   ).toZonedDateTimeISO(zone);
   const now = local.hour * 60 + local.minute;
   const quiet = s < e ? now >= s && now < e : s > e && (now >= s || now < e);
-  if (!quiet) return instant;
+  if (!quiet) return null;
   const day = local.toPlainDate();
   let end = boundary(day, quietEnd, zone);
   if (end <= instant) end = boundary(day.add({ days: 1 }), quietEnd, zone);
-  if (latest === undefined || end <= latest) return end;
   let start = boundary(day, quietStart, zone);
   if (start > instant)
     start = boundary(day.subtract({ days: 1 }), quietStart, zone);
-  return start - NOTICE_LEAD_SECONDS;
+  return { start, end };
 }

@@ -463,12 +463,12 @@ describe("over the maximum", () => {
   it("suggests scratches, the latest answers first, and Apply or Choose applies them", async () => {
     await seed(small);
     await inServer((sql) =>
-      saveGameSettings(sql, "t1", { min_dressed: 4, max_dressed: 8 }),
+      saveGameSettings(sql, "t1", { min_dressed: 4, max_skaters: 7 }),
     );
     const g = await game();
     await players(g, ...tenth);
     const tab = await send(click(`tm:game:${g}:lineup`));
-    expect(tab).toContain("2 more than the 8 allowed");
+    expect(tab).toContain("2 more than the 7 allowed");
     expect(tab).toContain(`tm:game:${g}:scratch:`);
     const r = await roster(g);
     const spares =
@@ -493,7 +493,7 @@ describe("over the maximum", () => {
   it("scratches the players picked under Choose", async () => {
     await seed(small);
     await inServer((sql) =>
-      saveGameSettings(sql, "t1", { min_dressed: 4, max_dressed: 9 }),
+      saveGameSettings(sql, "t1", { min_dressed: 4, max_skaters: 8 }),
     );
     const g = await game();
     const ids = await players(g, ...tenth);
@@ -1092,7 +1092,7 @@ describe("over the maximum, subs and stale views", () => {
   it("suggests a sub first, in words, and refuses a stale Apply", async () => {
     await seed(small);
     await inServer((sql) =>
-      saveGameSettings(sql, "t1", { min_dressed: 4, max_dressed: 9 }),
+      saveGameSettings(sql, "t1", { min_dressed: 4, max_skaters: 8 }),
     );
     const g = await game();
     const ids = await players(g, ...tenth);

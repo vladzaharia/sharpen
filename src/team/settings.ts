@@ -101,6 +101,10 @@ export type GameSettings = {
   min_dressed: number;
   max_dressed: number | null;
   game_minutes: number;
+  /** null: no skater maximum, nobody waits. */
+  max_skaters: number | null;
+  /** null: no goalie maximum, nobody waits. */
+  max_goalies: number | null;
 };
 type Row = Record<keyof GameSettings, number | string | null>;
 
@@ -117,9 +121,16 @@ const COLUMNS = [
   "min_dressed",
   "max_dressed",
   "game_minutes",
+  "max_skaters",
+  "max_goalies",
 ] as const satisfies readonly (keyof GameSettings)[];
 /** Columns that are allowed to stay empty on the server row. */
-const OPEN = ["roster_publish_minutes", "max_dressed"];
+const OPEN = [
+  "roster_publish_minutes",
+  "max_dressed",
+  "max_skaters",
+  "max_goalies",
+];
 const ONE_OF: Record<string, readonly (number | string)[]> = {
   open_days: [3, 5, 6, 7],
   gameday: ["noon", "3h", "off"],
@@ -132,6 +143,8 @@ const RANGE: Record<string, [string, number, number]> = {
   goalies: ["Goalies", 0, 4],
   min_dressed: ["Minimum", 1, 40],
   max_dressed: ["Maximum", 1, 40],
+  max_skaters: ["Maximum skaters", 1, 40],
+  max_goalies: ["Maximum goalies", 1, 4],
   game_minutes: ["Length", 15, 240],
 };
 const FLAGS = ["ping_role", "nudge"];
