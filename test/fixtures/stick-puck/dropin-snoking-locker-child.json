@@ -1,0 +1,13 @@
+{
+ "note": "Sno-King locker child of 475494",
+ "id": "527291",
+ "attributes": {
+  "resource_id": 49,
+  "event_type_id": "L",
+  "start": "2026-12-12T06:00:00",
+  "parent_event_id": 475494,
+  "register_capacity": 0,
+  "hteam_id": 26139
+ },
+ "resource": "Locker Room 6"
+}
