@@ -7,7 +7,12 @@ import {
   personNameOf,
   revisionOf,
 } from "./gameday";
-import { type GameCaller, ownGame, refusing, whoOf } from "./gameday-games";
+import {
+  captainWho,
+  type GameCaller,
+  ownGame,
+  refusing,
+} from "./gameday-games";
 import { isFinalStatus } from "./games";
 import { decideReview } from "./league/sync";
 import {
@@ -20,7 +25,7 @@ import {
 /**
  * The Game Day actions of a game's penalties: add and remove a Captain or Alternate row, and decide the held difference
  * between the league's penalties and the ones a person gave. Decisions go through the same `decideReview` as the
- * dashboard's, with the caller's rank and no manager tier; every change evaluates the people it touches again.
+ * dashboard's, with the caller's rank and manager flag; every change evaluates the people it touches again.
  */
 export const PENALTY_ACTIONS = [
   "penalty-add",
@@ -190,7 +195,7 @@ function decide(
   const row = refusing(() =>
     decideReview(
       sql,
-      whoOf(caller),
+      captainWho(caller, game.team_id),
       now,
       held.id,
       decision,

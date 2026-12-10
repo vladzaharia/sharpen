@@ -38,6 +38,11 @@ export type Answerer = {
   rank: (teamId: string) => Rank | null;
   /** Whether another person is on the team (a role or a roster entry). */
   onTeam: (teamId: string, personId: string) => boolean;
+  /**
+   * A manager acting in Game Day on a team they hold no seat on: may answer for a player on that
+   * team, as a Captain or Alternate may. It adds nothing to answering for oneself, which needs a rank.
+   */
+  actingManager?: boolean;
 };
 
 export type AnswerInput = {
@@ -152,7 +157,7 @@ export function answer(
     throw new InputError("Choose In, Maybe or Out.", "status");
   if (forOther) {
     const rank = who.rank(game.team_id);
-    if (rank !== "captain" && rank !== "alternate")
+    if (rank !== "captain" && rank !== "alternate" && !who.actingManager)
       throw new InputError(CA_ONLY);
     if (!who.onTeam(game.team_id, target))
       throw new InputError("That player is not on this team.");
