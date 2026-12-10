@@ -131,7 +131,7 @@
   /* GameHero */
   .game-hero {
     display: grid;
-    grid-template-columns: 4.5rem minmax(0, 1fr) 4.5rem;
+    grid-template-columns: 5rem minmax(0, 1fr) 5rem;
     column-gap: 0.5rem;
     align-items: start;
     text-align: center;
@@ -146,7 +146,16 @@
     font-size: var(--text-sm);
     font-weight: var(--weight-strong);
     line-height: 1.2;
-    overflow-wrap: anywhere;
+  }
+  .game-hero__name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    max-inline-size: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    overflow-wrap: normal;
   }
   .game-hero__team:first-child {
     grid-column: 1;
