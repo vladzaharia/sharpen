@@ -149,9 +149,10 @@ export async function open(size, setup) {
     shown: new Map(),
   };
   setup?.(server);
-  // The pages are framed requests, which the server serves without a session.
-  await page.route(`${origin}/apps/**`, (route) =>
-    route.request().resourceType() === "document"
+  // The Game Day page is a framed request, which the server serves without a session; a
+  // scenario sets `unframed` to load it the way a browser tab would.
+  await page.route(`${origin}/apps/gameday**`, (route) =>
+    route.request().resourceType() === "document" && !server.unframed
       ? route.continue({
           headers: {
             ...route.request().headers(),

@@ -144,9 +144,7 @@ export async function run(h, size) {
     assert.deepEqual([back.action, back.gameId], ["game-restore", "g1"]);
     await t.page.getByText("Game restored.").waitFor();
     // Edit from the row, then cancel from the edit sheet.
-    await t.page
-      .getByRole("button", { name: /^Edit Blue Team vs Hawks/ })
-      .click();
+    await t.page.getByRole("button", { name: /^Edit game vs Hawks/ }).click();
     const edit = t.page.getByRole("dialog", { name: "Edit game" });
     await edit.getByLabel("Time").fill("19:15");
     await shot(t, "edit-game-row");
@@ -158,9 +156,7 @@ export async function run(h, size) {
       { action: "game-edit", gameId: "g2", time: "19:15" },
     );
     await edit.waitFor({ state: "detached" });
-    await t.page
-      .getByRole("button", { name: /^Edit Blue Team vs Hawks/ })
-      .click();
+    await t.page.getByRole("button", { name: /^Edit game vs Hawks/ }).click();
     await t.page
       .getByRole("dialog", { name: "Edit game" })
       .getByRole("button", { name: "Cancel game" })

@@ -17,7 +17,7 @@ import { Hero } from "./hero";
 import { Jersey } from "./parts";
 
 const CHIRP = "Stickhandle in the kitchen.";
-const SHOWN_NUDGED = 4;
+const SHOWN_NUDGED = 2;
 
 type Upcoming = Home["upcoming"][number];
 type Called = Home["calledOff"][number];
@@ -41,24 +41,20 @@ function Day({ at, zone }: { at: number; zone: string }) {
   return <DayBlock weekday={weekday(at, zone)} date={zoned(at, zone).day} />;
 }
 
-/** "Blue Team vs Wolves" with both crests beside the names. */
+/** "vs Wolves", with the opponent's crest. */
 function Versus({
-  team,
   line,
 }: {
-  team: Home["team"];
   line: { opponent: string; opponentLogo: string | null };
 }) {
   return (
     <span className="gd-versus">
-      <strong>
-        {team.name} vs {line.opponent || "TBD"}
-      </strong>
       <Crest
         team={{ name: line.opponent || "?", logoUrl: line.opponentLogo }}
         size={22}
         decorative
       />
+      <strong>vs {line.opponent || "TBD"}</strong>
     </span>
   );
 }
@@ -114,7 +110,7 @@ export function GamesSection({
             {coming.map((game) => {
               const off = calledOff.has(game.id);
               const standing = off ? null : (game as Upcoming).standing;
-              const title = `${home.team.name} vs ${game.opponent || "TBD"}`;
+              const title = `game vs ${game.opponent || "TBD"}`;
               return (
                 <li
                   className="gd-game"
@@ -124,7 +120,7 @@ export function GamesSection({
                   <Link className="gd-game-main" {...open(game.id)}>
                     <Day at={game.startsAt} zone={zone} />
                     <span className="gd-game-body">
-                      <Versus team={home.team} line={game} />
+                      <Versus line={game} />
                       <small>
                         {[clock(game.startsAt, zone), game.rink]
                           .filter(Boolean)
@@ -183,14 +179,6 @@ export function GamesSection({
                     <span className="gd-game-body">
                       {game.result?.result ? (
                         <span className="gd-versus">
-                          <Crest
-                            team={{
-                              name: home.team.name,
-                              logoUrl: home.team.logo,
-                            }}
-                            size={22}
-                            decorative
-                          />
                           <strong>
                             {String(game.result.result)}{" "}
                             {String(game.result.goalsFor ?? "")}–
@@ -206,7 +194,7 @@ export function GamesSection({
                           />
                         </span>
                       ) : (
-                        <Versus team={home.team} line={game} />
+                        <Versus line={game} />
                       )}
                       <small>{game.rink}</small>
                     </span>
@@ -286,13 +274,12 @@ function NoReplyPanel({
             <li className="gd-game" key={game.id}>
               <span className="gd-game-main">
                 <Day at={game.startsAt} zone={home.timeZone} />
-                <span
-                  className="gd-discs"
-                  role="img"
-                  aria-label={plural(nudge.count, "player")}
-                >
+                <span className="gd-cells">
                   {nudge.people.slice(0, SHOWN_NUDGED).map((person) => (
-                    <Jersey key={person.id} number={person.number} size={24} />
+                    <span key={person.id} className="gd-cell">
+                      <Jersey number={person.number} size={24} />
+                      <span>{person.name}</span>
+                    </span>
                   ))}
                   {more > 0 && <span className="gd-more">+{more}</span>}
                 </span>

@@ -34,7 +34,7 @@
   }
   @media (min-width: 1100px) {
     .gd-day {
-      grid-template-columns: minmax(0, 20rem) minmax(0, 1fr) minmax(0, 22rem);
+      grid-template-columns: minmax(0, 24rem) minmax(0, 1fr) minmax(0, 22rem);
       grid-template-areas:
         "hero lineup needs"
         "steps lineup needs"
@@ -246,12 +246,6 @@
     font-size: var(--text-sm);
     font-weight: var(--weight-strong);
   }
-  .gd-discs {
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-    padding-inline-start: 0.25rem;
-  }
   /* Cancel game: what is being called off, and who hears about it. */
   .gd-cancel-game {
     display: flex;
@@ -300,10 +294,6 @@
     text-align: start;
     cursor: pointer;
   }
-  .gd-choice > span:last-child {
-    display: grid;
-    min-inline-size: 0;
-  }
   .gd-choice small {
     color: var(--muted);
     font-size: var(--text-sm);
@@ -315,6 +305,29 @@
   @media (prefers-reduced-motion: no-preference) {
     .gd-choice {
       transition: border-color 0.15s;
+    }
+  }
+}
+
+@layer features {
+  /* The status line and the way into the game: in the dock below desktop width, in the header from it. */
+  .gd-head-open {
+    display: none;
+  }
+  @media (min-width: 1100px) {
+    .gd-head-open {
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+    }
+    .gd-head-words {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      color: var(--muted);
+    }
+    .app-dock:has([data-home]) {
+      display: none;
     }
   }
 }

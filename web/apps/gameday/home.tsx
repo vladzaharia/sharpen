@@ -10,7 +10,7 @@ import { AppShell } from "../shell";
 import { useHome, useToday } from "./data";
 import { GameHeader } from "./frame";
 import { useOnline } from "./gameday";
-import { HomeGame, HomeGameDock } from "./home-game";
+import { HomeGame, HomeGameDock, HomeGameHead } from "./home-game";
 import { HomeManage } from "./home-manage";
 import type { Today } from "./ops";
 import { useTeam } from "./team";
@@ -211,7 +211,12 @@ export function Home() {
   );
   const home = useHome(guild, team?.id);
   const today = home.data?.today ?? null;
-  const frame = (children: ReactNode, wide = false, dock?: ReactNode) => (
+  const frame = (
+    children: ReactNode,
+    wide = false,
+    dock?: ReactNode,
+    end?: ReactNode,
+  ) => (
     <HomeFrame
       title={team?.name ?? "Game Day"}
       lead={
@@ -224,6 +229,7 @@ export function Home() {
         )
       }
       dock={dock}
+      end={end}
     >
       <Page wide={wide}>{children}</Page>
     </HomeFrame>
@@ -274,6 +280,12 @@ export function Home() {
     Boolean(today),
     today && (
       <HomeGameDock
+        game={{ ...today, timeZone: home.data.timeZone }}
+        guild={guild}
+      />
+    ),
+    today && (
+      <HomeGameHead
         game={{ ...today, timeZone: home.data.timeZone }}
         guild={guild}
       />

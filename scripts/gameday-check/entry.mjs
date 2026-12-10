@@ -89,4 +89,15 @@ export async function run(h, size) {
     await shot(t, "home-offline");
     await t.context.close();
   }
+  {
+    // Opened in a tab with no session, the apps page goes to sign-in rather than into the app.
+    const t = await open(size, (s) => (s.unframed = true));
+    const apps = new URL("/apps", url());
+    apps.search = new URL(url()).search;
+    await t.page.goto(apps.href, { waitUntil: "commit" });
+    await t.page.waitForURL((address) =>
+      address.pathname.startsWith("/signin"),
+    );
+    await t.context.close();
+  }
 }

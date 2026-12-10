@@ -42,7 +42,26 @@ function dockWords(game: DayGame, step: GameStep, now: number) {
     : "Game over";
 }
 
-/** The dock of a game day: one line, then the way into the game at the step it is on. */
+/** The way into the game at the step it is on, with one line on where it stands. */
+function useOpen(game: DayGame, guild: string) {
+  const now = useNow();
+  const step = defaultStep(game, now);
+  return {
+    words: dockWords(game, step, now),
+    link: (
+      <Link
+        className="button button--primary"
+        to="/apps/gameday/$gameId"
+        params={{ gameId: game.id }}
+        search={scopedSearch({}, guild, { tab: step })}
+      >
+        {OPEN[step]}
+      </Link>
+    ),
+  };
+}
+
+/** The dock of a game day on a phone or tablet: one line, then the way into the game. */
 export function HomeGameDock({
   game,
   guild,
@@ -50,27 +69,37 @@ export function HomeGameDock({
   game: DayGame;
   guild: string;
 }) {
-  const now = useNow();
-  const step = defaultStep(game, now);
+  const open = useOpen(game, guild);
   return (
     <>
-      <div className="gd-dock-line" data-line="quiet" role="status">
+      <div className="gd-dock-line" data-line="quiet" data-home role="status">
         <Clock size={16} aria-hidden />
-        <span className="gd-dock-text">{dockWords(game, step, now)}</span>
+        <span className="gd-dock-text">{open.words}</span>
       </div>
       <div className="scan-footer">
-        <div className="scan-primary">
-          <Link
-            className="button button--primary"
-            to="/apps/gameday/$gameId"
-            params={{ gameId: game.id }}
-            search={scopedSearch({}, guild, { tab: step })}
-          >
-            {OPEN[step]}
-          </Link>
-        </div>
+        <div className="scan-primary">{open.link}</div>
       </div>
     </>
+  );
+}
+
+/** The same line and button in the header, from desktop width. */
+export function HomeGameHead({
+  game,
+  guild,
+}: {
+  game: DayGame;
+  guild: string;
+}) {
+  const open = useOpen(game, guild);
+  return (
+    <div className="gd-head-open">
+      <span className="gd-head-words">
+        <Clock size={16} aria-hidden />
+        {open.words}
+      </span>
+      {open.link}
+    </div>
   );
 }
 
