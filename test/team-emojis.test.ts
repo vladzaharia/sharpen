@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { actionEmoji, linkEmoji, messageRows } from "../src/discord-layout";
 import {
   answerEmoji,
+  componentEmoji,
   lineEmoji,
   pairEmoji,
   positionEmoji,
@@ -136,14 +137,12 @@ describe("team action emoji", () => {
     ],
     answer_late: ["late"],
     note: ["note"],
-    calendar: ["my-games"],
     positions: ["ranks"],
-    reminder: ["reminders", "nudge", "nudge-send", "testdm"],
+    reminder: ["reminders"],
     game_manage: ["manage", "game"],
     people: ["answers"],
     game_day: ["gameday"],
-    game: ["card"],
-    lineup_published: ["publish", "update", "publish-anyway"],
+    game: ["card", "my-games"],
     lineup_rebuild: ["rebuild"],
     roster_spare: ["add-spare"],
     roster_sub: [
@@ -155,8 +154,7 @@ describe("team action emoji", () => {
       "add-walkin",
     ],
     mvp: ["mvp"],
-    roll_here: ["confirm-roll", "use-sheet"],
-    roll_noshow: ["keep-mine"],
+    roll_here: ["confirm-roll"],
     sync: ["sync"],
     link_linked: ["claim", "link"],
     link_unlinked: ["not-me", "unlink"],
@@ -171,6 +169,10 @@ describe("team action emoji", () => {
     appeal: ["appeal-sent"],
     reserved: ["reserve"],
   };
+  it("gives each action one emoji and each emoji one meaning", () => {
+    const actions = Object.values(table).flat();
+    expect(new Set(actions).size).toBe(actions.length);
+  });
   it("returns the glyph for each team action, in a server and in a DM", () => {
     for (const [emoji, actions] of Object.entries(table))
       for (const action of actions) {
@@ -226,13 +228,17 @@ describe("team action emoji", () => {
     expect(a && "emoji" in a).toBe(false);
     expect(b && "emoji" in b).toBe(true);
   });
-  it("maps link buttons by their destination, others carry none", () => {
-    expect(linkEmoji("League Profile")).toBe("league");
-    expect(linkEmoji("Game Sheet")).toBe("league");
-    expect(linkEmoji("All Rules")).toBe("rules");
-    expect(linkEmoji("Open League")).toBe("league");
-    for (const label of ["Open Dashboard", "Open in Discord"])
-      expect(linkEmoji(label)).toBeUndefined();
+  it("maps link buttons by their destination, never by their label", () => {
+    expect(linkEmoji("https://sharpen.here/dashboard?guild=1")).toBe(
+      "dashboard",
+    );
+    expect(linkEmoji("https://sharpen.here/league/seasons/x")).toBe("league");
+    expect(linkEmoji("https://sharpen.here/games/g1")).toBe("game");
+    expect(linkEmoji("https://sharpen.here/apps/gameday/g1")).toBe("game_day");
+    expect(linkEmoji("https://sharpen.here/rules")).toBe("rules");
+    expect(linkEmoji("https://sharpen.here/")).toBe("sharpen");
+    expect(linkEmoji("https://discord.com/channels/1/2/3")).toBe("servers");
+    expect(linkEmoji("https://league.example/game/9")).toBe("league");
     const rows = messageRows([
       {
         type: 1,
@@ -240,20 +246,25 @@ describe("team action emoji", () => {
           {
             type: 2,
             style: 5,
-            label: "League Profile",
-            url: "https://sharpen.here/x",
+            label: "Open dashboard",
+            url: "https://sharpen.here/dashboard",
+            emoji: { name: "stale", id: "1" },
           },
           {
             type: 2,
             style: 5,
-            label: "Open in Discord",
-            url: "https://sharpen.here/y",
+            label: "League profile",
+            url: "https://sharpen.here/dashboard",
           },
         ],
       },
     ]);
-    const [profile, open] = rows[0]?.components ?? [];
-    expect(profile && "emoji" in profile).toBe(true);
-    expect(open && "emoji" in open).toBe(false);
+    const [first, second] = rows[0]?.components ?? [];
+    expect(first && "emoji" in first && first.emoji).toEqual(
+      componentEmoji("dashboard"),
+    );
+    expect(second && "emoji" in second && second.emoji).toEqual(
+      componentEmoji("dashboard"),
+    );
   });
 });

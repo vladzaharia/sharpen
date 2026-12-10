@@ -339,7 +339,7 @@ export function lineupLines(
         case "spare":
           return `${textEmoji("roster_spare")} Spare`;
         case "unplaced":
-          return `${textEmoji("lineup_draft")} Not placed`;
+          return "Not placed";
         default:
           return `${textEmoji("roster_scratch")} Not playing`;
       }
@@ -408,21 +408,14 @@ export const positionsRow = (): MessageRows[number] => ({
 export const myGamesRow = (): MessageRows[number] => ({
   type: 1,
   components: [
-    { type: 2, style: 2, label: "My Games", custom_id: "tm:me:-:my-games" },
+    { type: 2, style: 2, label: "My games", custom_id: "tm:me:-:my-games" },
   ],
 });
 
-export const profileRow = (): MessageRows[number] => ({
-  type: 1,
-  components: [
-    { type: 2, style: 2, label: "Open Profile", custom_id: "profile:activity" },
-  ],
-});
-
-/** Positions and Open Profile share one row. */
+/** Positions and My games share one row. */
 const toolsRow = (): MessageRows[number] => ({
   type: 1,
-  components: [...positionsRow().components, ...profileRow().components],
+  components: [...positionsRow().components, ...myGamesRow().components],
 });
 
 /** Where and in what: the rink, home or away, and the jerseys, only for what is known. */
@@ -456,7 +449,7 @@ export const calledOffStatus = (game: Pick<CardGame, "status">) =>
 /** The card of a game that was called off: no answers, only the player's own games (design 8.5). */
 export function calledOffCard(game: CardGame): Message {
   return richMessage(
-    `${teamLogo(game)} ${gameName(game)}`,
+    gameName(game),
     [`${calledOffStatus(game)} · <t:${game.starts_at}:F>`],
     [myGamesRow()],
     [],
@@ -488,7 +481,7 @@ export function cardMessage(core: Core, game: CardGame, now: number): Message {
   const silent = noReply(sql, game.id, teamMemberIds(sql, game.team_id)).length;
 
   const lines = [
-    `${textEmoji("game")} <t:${game.starts_at}:F> · <t:${game.starts_at}:R>`,
+    `${textEmoji("game")} Game <t:${game.starts_at}:F> · <t:${game.starts_at}:R>`,
   ];
   if (
     game.previous_starts_at &&
@@ -541,9 +534,9 @@ export function cardMessage(core: Core, game: CardGame, now: number): Message {
   // Seams: My Games (T14b) adds rows here.
   const rows: MessageRows = open
     ? [answerRow(game.id), toolsRow()]
-    : [profileRow()];
+    : [myGamesRow()];
   const message = richMessage(
-    `${teamLogo(game)} ${gameName(game)}`,
+    gameName(game),
     lines,
     rows,
     opponentImage(core, game),

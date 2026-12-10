@@ -18,7 +18,7 @@ import {
   isLate,
   leavesEarly,
 } from "./availability";
-import { type CardGame, GAME_SQL, gameName, teamLogo, versus } from "./card";
+import { type CardGame, GAME_SQL, gameName, versus } from "./card";
 import { refusalRows } from "./dm";
 import { spotLine } from "./dm-messages";
 import { cardPostId } from "./posts";
@@ -129,7 +129,7 @@ export function myGamesMessage(
   const container = new ContainerBuilder().setAccentColor(0x28a07c);
   container.addTextDisplayComponents(
     new TextDisplayBuilder().setContent(
-      games.length ? "## My Games" : "## My Games\nNo games yet",
+      games.length ? "## My games" : "## My games\nNo games yet",
     ),
   );
   for (const game of games) {
@@ -149,7 +149,7 @@ export function myGamesMessage(
     const spot =
       row?.status === "out" ? null : publishedSpot(sql, game.id, personId);
     const lines = [
-      `**${teamLogo(game)} ${gameName(game)}** · <t:${game.starts_at}:f>`,
+      `**${gameName(game)}** · <t:${game.starts_at}:f>`,
       [
         spot ? spotLine(spot) : `${textEmoji(emoji as never)} ${word}`,
         ...flags,
@@ -161,9 +161,7 @@ export function myGamesMessage(
         ? undefined
         : clashWith(sql, personId, game, now, rank);
     if (clash)
-      lines.push(
-        `${textEmoji("warning")} Same day · ${teamLogo(clash)} ${gameName(clash)} <t:${clash.starts_at}:t>`,
-      );
+      lines.push(`Same day · ${gameName(clash)} <t:${clash.starts_at}:t>`);
     container.addTextDisplayComponents(
       new TextDisplayBuilder().setContent(lines.join("\n")),
     );
@@ -186,7 +184,7 @@ export function myGamesMessage(
       type: 1,
       components: [
         ...(games.length
-          ? [button(meId(where, "-", "games"), "Skip Games")]
+          ? [button(meId(where, "-", "games"), "Skip games")]
           : []),
         button(meId(where, "-", "ranks"), "Positions"),
         button(meId(where, "-", "reminders"), "Reminders"),
@@ -238,7 +236,7 @@ export function skipModal(
     type: 9,
     data: new ModalBuilder()
       .setCustomId(submitId)
-      .setTitle("Skip Games")
+      .setTitle("Skip games")
       .addLabelComponents(
         new LabelBuilder().setLabel("Games").setStringSelectMenuComponent(
           new StringSelectMenuBuilder()

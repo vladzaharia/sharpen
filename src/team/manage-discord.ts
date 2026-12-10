@@ -11,6 +11,7 @@ import {
   keepOrder,
   richMessage,
   webUrl,
+  withoutEmoji,
 } from "../discord-layout";
 import { modalValue, privateMessage, privateReply } from "../discord-ui";
 import { textEmoji } from "../emojis";
@@ -33,7 +34,6 @@ import {
   lineupState,
   people,
   rowName,
-  teamLogo,
   teamMemberIds,
 } from "./card";
 import type { TeamContext, TeamHandler } from "./discord";
@@ -88,7 +88,7 @@ const refuse = (title: string) => privateReply(title, refusalRows(false));
 /** A refusal from inside a game's panel: the way back is the panel. */
 const refuseGame = (title: string, gameId: string) =>
   privateReply(title, [
-    { type: 1, components: [button(gameId, "manage", "Manage Game")] },
+    { type: 1, components: [button(gameId, "manage", "Manage game")] },
   ]);
 const update = (message: Message) => ({
   type: 7,
@@ -167,7 +167,7 @@ export const header = (
   );
   const roster = lineup ? readRoster(sql, game.id) : null;
   return {
-    title: `${teamLogo(game)} ${gameName(game)} · <t:${game.starts_at}:f>`,
+    title: `${gameName(game)} · <t:${game.starts_at}:f>`,
     status: [
       counts.in ? `${textEmoji("answer_in")} In ${counts.in}` : "",
       state.text,
@@ -298,7 +298,7 @@ function answersTab(
       type: 1,
       components: [
         {
-          ...button(game.id, "nudge-send", "Send Nudge"),
+          ...button(game.id, "nudge-send", "Send nudge"),
           disabled: chosen.length === 0 || !started,
         },
       ],
@@ -436,9 +436,9 @@ function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
         type: 1,
         components: [
           ...(syncable(context.core, game.team_id)
-            ? [button(game.id, "sync", "Sync Now")]
+            ? [button(game.id, "sync", "Sync now")]
             : []),
-          button(game.id, "settings", "Team Settings"),
+          button(game.id, "settings", "Team settings"),
         ],
       },
     ]),
@@ -605,7 +605,7 @@ function lineupTab(
               ...button(
                 game.id,
                 `publish:${roster.revision}`,
-                "Publish Lineup",
+                "Publish lineup",
                 1,
               ),
               disabled: !placed.length,
@@ -614,7 +614,7 @@ function lineupTab(
               ...button(
                 game.id,
                 `update:${roster.revision}`,
-                "Update Lineup",
+                "Update lineup",
                 1,
               ),
               disabled: !staged && !roster.needsReview.some(isPositionsNote),
@@ -641,10 +641,10 @@ function rebuildConfirm(context: TeamContext, game: CardGame, roster: Roster) {
           button(
             game.id,
             `rebuild-confirm:${roster.revision}`,
-            "Rebuild Lineup",
+            "Rebuild lineup",
             1,
           ),
-          button(game.id, "lineup", "Keep Lineup"),
+          button(game.id, "lineup", "Keep lineup"),
         ],
       },
     ]),
@@ -683,7 +683,7 @@ const lineupWrite =
         notice = result?.notice;
       } catch (error) {
         if (!(error instanceof InputError)) throw error;
-        notice = `${textEmoji("warning")} ${error.message}`;
+        notice = `${textEmoji("denied")} ${error.message}`;
       }
       const roster =
         readRoster(sql, game.id) ??
@@ -909,15 +909,15 @@ function calledOffPanel(context: TeamContext, game: CardGame, confirm = false) {
         type: 1,
         components: confirm
           ? [
-              button(game.id, "restore-confirm", "Restore Game", 1),
-              button(game.id, "manage", "Keep Cancelled"),
+              button(game.id, "restore-confirm", "Restore game", 1),
+              withoutEmoji(button(game.id, "manage", "Keep cancelled")),
             ]
           : [
-              button(game.id, "restore", "Restore Game", 1),
+              button(game.id, "restore", "Restore game", 1),
               {
                 type: 2,
                 style: 5,
-                label: "Open Dashboard",
+                label: "Open game",
                 url: webUrl(`/games/${game.id}`),
               },
             ],
@@ -958,7 +958,7 @@ const confirmRestore: TeamHandler = (context) => {
     } catch (error) {
       if (error instanceof InputError)
         return privateReply(error.message, [
-          { type: 1, components: [button(game.id, "manage", "Manage Game")] },
+          { type: 1, components: [button(game.id, "manage", "Manage game")] },
         ]);
       throw error;
     }
@@ -1077,13 +1077,13 @@ const sendNudge: TeamHandler = (context) => {
         {
           type: 1,
           components: [
-            button(game.id, "manage", "Manage Game"),
+            button(game.id, "manage", "Manage game"),
             ...(context.access.manager && game.season_ref
               ? [
                   {
                     type: 2 as const,
                     style: 5 as const,
-                    label: "Open Season",
+                    label: "Open season",
                     url: webUrl(season),
                   },
                 ]
@@ -1096,7 +1096,7 @@ const sendNudge: TeamHandler = (context) => {
     const held = result.at > now;
     return update(
       answersTab(context, game, now, {
-        notice: `${textEmoji("reminder")} ${
+        notice: `${result.quiet ? `${textEmoji("quiet")} ` : ""}${
           result.quiet
             ? "Not sent. Quiet hours, and the game is too close to wait"
             : !result.queued

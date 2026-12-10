@@ -127,14 +127,14 @@ const modalSubmit = (customId: string, values: string[], id?: string) =>
     },
   } as never);
 
-describe("My Games", () => {
+describe("My games", () => {
   it("lists the next five games across teams with the answer and the controls", async () => {
     await seed();
     const base = nowSeconds() + DAY;
     const ids = [];
     for (let n = 0; n < 6; n++) ids.push(await game(base + n * DAY));
     const reply = text(await workshop().handle(click("tm:me:-:my-games")));
-    expect(reply).toContain("My Games");
+    expect(reply).toContain("My games");
     expect(reply).toContain("Blue Team vs Wolves");
     expect(reply).toContain(`tm:me:${ids[4]}:in`);
     expect(reply).not.toContain(`tm:me:${ids[5]}:in`);
@@ -145,7 +145,7 @@ describe("My Games", () => {
     expect(reply).not.toContain("Purple Team vs");
   });
 
-  it("answering edits the same message into My Games, and a repeat writes nothing", async () => {
+  it("answering edits the same message into My games, and a repeat writes nothing", async () => {
     await seed();
     const g = await game(nowSeconds() + DAY);
     const press = click(`tm:me:${g}:maybe`);
@@ -154,7 +154,7 @@ describe("My Games", () => {
       data: object;
     };
     expect(first.type).toBe(7);
-    expect(text(first)).toContain("My Games");
+    expect(text(first)).toContain("My games");
     expect(text(first)).toContain("Maybe");
     await workshop().handle(click(`tm:me:${g}:out`));
     expect(text(await workshop().handle(press))).toBe(text(first));
@@ -224,7 +224,7 @@ describe("My Games", () => {
         .handle(click(id))
         .catch(() => undefined);
     const mine = text(await workshop().handle(click("tm:me:-:my-games")));
-    // My Games shows the caller's own answer only.
+    // My games shows the caller's own answer only.
     expect(mine).toContain("No answer yet");
     expect(mine).not.toContain("Rival");
     expect(await answers()).toEqual([
@@ -278,12 +278,12 @@ describe("My Games", () => {
   });
 });
 
-describe("Skip Games", () => {
+describe("Skip games", () => {
   it("opens a select of the next games, with the team's name and a plural-safe time", async () => {
     await seed();
     const g = await game(nowSeconds() + DAY);
     const modal = text(await workshop().handle(click("tm:me:-:games")));
-    expect(modal).toContain("Skip Games");
+    expect(modal).toContain("Skip games");
     expect(modal).toContain(g);
     expect(modal).toContain("tm:me:-:away-submit");
   });
@@ -442,7 +442,7 @@ describe("Test DM and the profile", () => {
     expect(await blockedAt()).toBe(5);
   });
 
-  it("a DM My Games press answers with its own message and leaves the nudge alone", async () => {
+  it("a DM My games press answers with its own message and leaves the nudge alone", async () => {
     await seed();
     const g = await game(nowSeconds() + DAY);
     outbound.mockImplementation(async () => Response.json({ roles: [role] }));
@@ -465,7 +465,7 @@ describe("Test DM and the profile", () => {
       "https://sharpen.example",
     )) as unknown as { type: number };
     expect(answered.type).toBe(7);
-    expect(text(answered)).toContain("My Games");
+    expect(text(answered)).toContain("My games");
     expect(text(answered)).toContain(`tm:dm:${guildId}:mg:${g}:out`);
     expect(await answers()).toEqual([
       { game_id: g, person_id: "me", status: "in", source: "dm" },

@@ -18,6 +18,7 @@ import {
   parseRobots,
   type RobotsRules,
 } from "./robots.ts";
+import { sourceOff } from "./sources.ts";
 import { sha256Hex } from "./util.ts";
 
 /** Every outbound league request goes through this object, one per provider host (5.1, 5.4). */
@@ -271,6 +272,7 @@ export class LeagueFeed extends DurableObject<Env> {
   }
   /** The global kill switch, `LEAGUE_FETCH`. */
   private get fetchScope(): Scope {
+    if (sourceOff(this.env, this.providerId)) return "off";
     const value = String(this.env.LEAGUE_FETCH ?? "full");
     return (SCOPES as string[]).includes(value) ? (value as Scope) : "off";
   }

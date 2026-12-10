@@ -13,6 +13,7 @@ import {
   forServer,
   richMessage,
   webUrl,
+  withoutEmoji,
 } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
 import { type EmojiName, lineEmoji, pairEmoji, textEmoji } from "../emojis";
@@ -331,8 +332,9 @@ export function currentCa(core: Core, teamId: string): Ca[] {
   return result.sort((a, b) => a.discordId.localeCompare(b.discordId));
 }
 
-const rankEmoji = (rank: Ca["rank"]) =>
-  textEmoji(rank === "captain" ? "rank_c" : "rank_a");
+/** "(rank emoji Captain)": the rank in words with its emoji beside it. */
+const rankTag = (rank: Ca["rank"]) =>
+  `(${textEmoji(rank === "captain" ? "rank_c" : "rank_a")} ${rank === "captain" ? "Captain" : "Alternate"})`;
 
 // ---- Messages ----
 
@@ -350,7 +352,7 @@ const TITLE_EMOJI: Partial<Record<AlertKind, EmojiName>> = {
   "cant-post": "warning",
   "late-out": "warning",
   "late-in": "answer_in",
-  "sheet-differs": "link_conflict",
+  "sheet-differs": "warning",
 };
 
 /** The title as shown: a kind with an emoji gets it unless the alert is resolved or the title already carries one; a filled late out shows the published lineup. */
@@ -360,7 +362,7 @@ export const alertTitle = (
   resolved: boolean,
   filled = false,
 ) => {
-  if (filled) return `${textEmoji("lineup_published")} ${title}`;
+  if (filled) return `${textEmoji("roster_full")} ${title}`;
   const emoji = TITLE_EMOJI[kind];
   return resolved || title.startsWith("<") || !emoji
     ? title
@@ -438,7 +440,7 @@ function fillRows(
   const state =
     from && slotKind(from.slot) === "spare"
       ? `${textEmoji("roster_spare")} Spare`
-      : `${textEmoji("lineup_draft")} Not placed`;
+      : "Not placed";
   const partners = partnersOf(roster, s.slot).map(mark);
   return [
     `${state} ${mark(s.personId)}`,
@@ -475,9 +477,14 @@ function filledDone(
         " · ",
       ),
       ...(mover
-        ? [
-            `${ca ? `${rankEmoji(ca.rank)} ` : ""}${escapeMarkdown(mover.name)} moved ${first(filler)} in · <t:${now}:t>`,
-          ]
+        ? ca
+          ? [
+              `${escapeMarkdown(mover.name)} ${rankTag(ca.rank)}`,
+              `Moved ${first(filler)} in · <t:${now}:t>`,
+            ]
+          : [
+              `${escapeMarkdown(mover.name)} moved ${first(filler)} in · <t:${now}:t>`,
+            ]
         : []),
     ],
   };
@@ -525,7 +532,7 @@ function lateOf(core: Core, alert: AlertRow): LateChange | undefined {
     : undefined;
 }
 
-/** Late out: Move <name> In for the player it names, Manage Game. Late in: Move <name> In back to the place they left, Add as Spare, Keep Off. In a direct message only the link works. */
+/** Late out: Move <name> in for the player it names, Manage game. Late in: Move <name> in back to the place they left, Add as spare, Keep off. In a direct message only the link works. */
 function lateButtons(
   core: Core,
   alert: AlertRow,
@@ -545,7 +552,7 @@ function lateButtons(
       {
         type: 2,
         style: 5,
-        label: "Open Game",
+        label: "Open game",
         url: webUrl(`/games/${gameId}`),
       },
     ];
@@ -557,7 +564,7 @@ function lateButtons(
     ? [
         {
           ...button(
-            `Move ${first} In`.slice(0, 80),
+            `Move ${first} in`.slice(0, 80),
             `apply:${slotArg(s.slot)}.${suggestToken(s)}`,
           ),
           style: 1 as const,
@@ -567,10 +574,10 @@ function lateButtons(
   if (alert.kind === "late-in")
     return [
       ...move,
-      button("Add as Spare", "add-spare"),
-      button("Keep Off", "keep-off"),
+      button("Add as spare", "add-spare"),
+      button("Keep off", "keep-off"),
     ];
-  return [...move, button("Manage Game", "manage")];
+  return [...move, button("Manage game", "manage")];
 }
 
 /** The alert as a message: in the Captains thread (`dm` false), or in a direct message, where only links work. */
@@ -588,7 +595,7 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
       (c) => c.personId === alert.claimed_by,
     );
     lines.push(
-      `${ca ? `${rankEmoji(ca.rank)} ` : ""}${escapeMarkdown(claimant ?? "A Captain")} is on it · <t:${alert.claimed_at}:t>`,
+      `${escapeMarkdown(claimant ?? "A Captain")}${ca ? ` ${rankTag(ca.rank)}` : ""} is on it · <t:${alert.claimed_at}:t>`,
     );
   }
   if (resolved && !done)
@@ -623,20 +630,20 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
                   {
                     type: 2 as const,
                     style: 1 as const,
-                    label: "Use Sheet",
+                    label: "Use sheet",
                     custom_id: `tm:alert:${ref}:use-sheet`,
                   },
                   {
                     type: 2 as const,
                     style: 2 as const,
-                    label: "Keep Mine",
+                    label: "Keep mine",
                     custom_id: `tm:alert:${ref}:keep-mine`,
                   },
                 ]),
             {
               type: 2,
               style: 5,
-              label: "Game Day",
+              label: "Game day",
               url: webUrl(`/apps/gameday/${game.id}`),
             },
           ]
@@ -647,22 +654,22 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
                 {
                   type: 2,
                   style: 2,
-                  label: "Manage Game",
+                  label: "Manage game",
                   custom_id: `tm:alert:${ref}:manage`,
                 },
               ]
             : game && GAME_KINDS.includes(alert.kind) && dm
               ? [
-                  {
+                  withoutEmoji({
                     type: 2,
                     style: 2,
-                    label: "I'm On It",
+                    label: "I'm on it",
                     custom_id: `tm:alert:${ref}:manage`,
-                  },
+                  }),
                   {
                     type: 2,
                     style: 5,
-                    label: "Open Game",
+                    label: "Open game",
                     url: webUrl(`/games/${game.id}`),
                   },
                 ]
@@ -670,7 +677,7 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
                   {
                     type: 2,
                     style: 5,
-                    label: game && dm ? "Open Game" : "Open Dashboard",
+                    label: game && dm ? "Open game" : "Open team",
                     url: webUrl(
                       game && dm
                         ? `/games/${game.id}`
@@ -752,13 +759,13 @@ function statusMessage(core: Core, gameId: string, dm = false): Message | null {
             ? {
                 type: 2,
                 style: 5,
-                label: "Open Game",
+                label: "Open game",
                 url: webUrl(`/games/${game.id}`),
               }
             : {
                 type: 2,
                 style: 2,
-                label: "Manage Game",
+                label: "Manage game",
                 custom_id: `tm:game:${game.id}:manage`,
               },
         ],
@@ -2075,7 +2082,7 @@ export const alertLate: TeamHandler = (context) => {
           {
             type: 2 as const,
             style: 2 as const,
-            label: "Manage Game",
+            label: "Manage game",
             custom_id: `tm:game:${alert.game_id}:manage`,
           },
         ],

@@ -65,18 +65,30 @@ export function isThisYouMessage(
     },
   );
   if (!rows.length) return null;
-  return richMessage(
-    `${textEmoji("link_suggested")} Is this you?`,
-    rows.flatMap(({ row }) => playerLines(sql, row)),
-    rows.map(({ row, id }) => ({
-      type: 1,
-      components: [
-        { type: 2, style: 1, label: "That's Me", custom_id: id("claim") },
-        { type: 2, style: 2, label: "Not Me", custom_id: id("not-me") },
-        ...leagueButton(row),
-      ],
-    })) as MessageRows,
+  // One section per suggestion, each with its own buttons.
+  const sections = rows.map(({ row, id }, index) =>
+    richMessage(
+      index === 0
+        ? `${textEmoji("link_suggested")} Is this you?`
+        : "Or this player?",
+      playerLines(sql, row),
+      [
+        {
+          type: 1,
+          components: [
+            { type: 2, style: 1, label: "That's me", custom_id: id("claim") },
+            { type: 2, style: 2, label: "Not me", custom_id: id("not-me") },
+            ...leagueButton(row),
+          ],
+        },
+      ] as MessageRows,
+    ),
   );
+  const [first, ..._rest] = sections as [Message, ...Message[]];
+  return {
+    ...first,
+    components: sections.flatMap((section) => section.components ?? []),
+  };
 }
 
 /** Most suggestions in one Is this you? message, and most people asked in one tick. */
@@ -201,8 +213,9 @@ function welcome(context: TeamContext, personId: string, target: string) {
   const guildId = context.i.data?.custom_id?.split(":")[2] ?? "";
   const answer = next ? [answerButtons(guildId, next.game.id, undefined)] : [];
   return richMessage(
-    team ? `${logo(team)} ${escapeMarkdown(team.name)}` : "Linked",
+    "Linked",
     [
+      ...(team ? [`${logo(team)} ${escapeMarkdown(team.name)}`] : []),
       `${textEmoji("link_linked")} Linked as ${jersey(row?.roster_number ?? "", row?.name ?? "")}`,
       positionsLine(readRanking(sql, personId)?.ranking ?? null),
       ...(next ? next.lines.slice(0, 1) : []),

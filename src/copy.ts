@@ -125,7 +125,7 @@ export const REMINDER_LEVELS = [
   {
     value: "essentials",
     label: "Essentials",
-    emoji: "reminder_off",
+    emoji: undefined,
     description: "Changes and cancellations",
   },
 ] as const;
@@ -169,6 +169,18 @@ export const FULL = "Full";
 export const spotsLeft = (count: number) => `${counted(count, "spot")} left`;
 export const CONTINUED = "continued";
 export const ARENA_SITE = "Arena site";
+/** A time zone as people say it: "Pacific Time", never the IANA name. */
+export const timeZoneName = (timeZone: string) =>
+  new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "longGeneric" })
+    .formatToParts(0)
+    .find((part) => part.type === "timeZoneName")?.value ?? timeZone;
+
+/** Why league games cannot be read today. */
+export const LEAGUE_UNREADABLE =
+  "Can't read league games today. Try again tomorrow";
+
+/** One user-facing name per league source. */
+export const LEAGUE_SOURCE_NAMES = { khl: "Kraken Hockey League" } as const;
 
 /** The profile destination, one spelling in the header, the menu and the page. */
 export const MY_PROFILE = "My profile";
