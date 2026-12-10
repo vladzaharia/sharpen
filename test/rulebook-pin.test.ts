@@ -964,6 +964,64 @@ describe("what a team linked to the Kraken Hockey League reads from the rules", 
     });
   });
 
+  it("reads a suspension dated 2025-01-01 under the linked league's current rules, as there is no dating yet", async () => {
+    await setup();
+    await runInDurableObject(workshop(), (_, state) => {
+      seedRules(state.storage);
+      const sql = state.storage.sql;
+      const team = new Profiles(sql).saveTeam({ name: "Blue Team" });
+      applyPlayerAction(
+        { sql, who: manager, now: Date.now() / 1000 },
+        { action: "season-link", teamId: team, url: URL },
+      );
+      sql.exec("INSERT INTO people (id, name) VALUES ('p1', 'Skater 1')");
+      for (const games of [2, 3]) {
+        sql.exec(
+          "INSERT INTO suspensions (id, person_id, provider, league_ref, team_id, source, state, on_date, games, entered_by, created_at) VALUES (?, 'p1', 'khl', '9941', ?, 'entered', 'active', '2025-01-01', ?, 'test', 0)",
+          `old${games}`,
+          team,
+          games,
+        );
+      }
+      const deadlines = Object.fromEntries(
+        (disciplineView(sql, manager, team)?.suspensions ?? []).map((row) => [
+          row.games,
+          row.appealDeadline,
+        ]),
+      );
+      // Today's code: the 9/15/2026 values apply whatever the date; 3 games plus 7 days.
+      expect(deadlines).toEqual({ 2: null, 3: "2025-01-08" });
+    });
+  });
+
+  it("reads no league's rules for a team with no league link", async () => {
+    await setup();
+    await runInDurableObject(workshop(), (_, state) => {
+      seedRules(state.storage);
+      const sql = state.storage.sql;
+      const team = new Profiles(sql).saveTeam({ name: "Red Team" });
+      sql.exec("INSERT INTO people (id, name) VALUES ('p1', 'Skater 1')");
+      sql.exec(
+        "INSERT INTO suspensions (id, person_id, team_id, source, state, on_date, games, entered_by, created_at) VALUES ('u2', 'p1', ?, 'entered', 'active', '2026-12-08', 2, 'test', 0)",
+        team,
+      );
+      const rows = disciplineView(sql, manager, team)?.suspensions ?? [];
+      expect(rows.map((row) => row.appealDeadline)).toEqual([null]);
+      expect(() =>
+        applyDisciplineAction(
+          {
+            sql,
+            who: manager,
+            personId: undefined,
+            now: Date.now() / 1000,
+            zone: "America/Los_Angeles",
+          },
+          { action: "susp-appeal", id: "u2", expectedVersion: 0 },
+        ),
+      ).not.toThrow();
+    });
+  });
+
   it("leaves the forfeit counting flag unset and the forfeit threshold at four players", async () => {
     await setup();
     await linked();
