@@ -9,6 +9,7 @@ import {
   vi,
 } from "vitest";
 import { runMutation } from "../src/core/ledger";
+import { deleteGame } from "../src/team/games";
 import { uploadFile } from "../src/team/league/jobs";
 import { teamModule } from "../src/team/module";
 import schedule from "./fixtures/khl/schedule_export.sample.csv?raw";
@@ -69,7 +70,9 @@ const result = (outcome: Awaited<ReturnType<typeof upload>>) => {
     summary: string;
     added: number;
     updated: number;
+    already: number;
     skipped: number;
+    moves: string[];
     warnings: string[];
   };
 };
@@ -114,7 +117,11 @@ describe("an upload for a team with no league link", () => {
     const first = result(await upload("schedule", text, requestId));
     expect(result(await upload("schedule", text, requestId))).toEqual(first);
     const again = result(await upload("schedule", text));
-    expect(again).toMatchObject({ added: 0, skipped: 1, summary: "1 skipped" });
+    expect(again).toMatchObject({
+      added: 0,
+      already: 1,
+      summary: "1 already there",
+    });
     expect(await rows("SELECT id FROM games")).toHaveLength(1);
   });
 
@@ -145,8 +152,8 @@ describe("an upload for a team with no league link", () => {
     expect(out).toMatchObject({
       added: 0,
       updated: 1,
-      skipped: 1,
-      summary: "1 updated, 1 skipped",
+      already: 1,
+      summary: "1 game updated, 1 already there",
     });
     expect(
       await rows(
@@ -167,15 +174,15 @@ describe("an upload for a team with no league link", () => {
     );
     expect(out).toMatchObject({ added: 1, skipped: 2 });
     expect(out.warnings).toEqual([
-      expect.stringContaining("2030-03-10 02:30 Night Ferns"),
-      expect.stringContaining("2030-11-03 01:30 Pine Hawks"),
+      expect.stringContaining("Sun, Mar 10, 2:30 AM vs Night Ferns"),
+      expect.stringContaining("Sun, Nov 3, 1:30 AM vs Pine Hawks"),
     ]);
   });
 
   it("skips the league export's rows that are not the team's", async () => {
     const out = result(await upload("schedule", schedule));
-    expect(out.added).toBe(0);
-    expect(out.skipped).toBeGreaterThan(0);
+    expect(out).toMatchObject({ added: 0, skipped: 0, already: 0 });
+    expect(out.warnings).toEqual(["No rows for Ice Owls in that file."]);
     expect(await rows("SELECT id FROM games")).toEqual([]);
   });
 
@@ -229,8 +236,8 @@ describe("an upload for a team with no league link", () => {
     expect(second).toMatchObject({
       added: 0,
       updated: 1,
-      skipped: 1,
-      summary: "1 updated, 1 skipped",
+      already: 1,
+      summary: "1 player updated, 1 already there",
     });
     expect(
       await rows("SELECT number FROM people WHERE name = 'Ada Pine'"),
@@ -241,14 +248,14 @@ describe("an upload for a team with no league link", () => {
       ),
     );
     expect(
-      result(await upload("roster", `${ROSTER}4,Ada Pine,Skater,\n`)).skipped,
+      result(await upload("roster", `${ROSTER}4,Ada Pine,Skater,\n`)).already,
     ).toBe(1);
     expect(
       await rows("SELECT number FROM people WHERE name = 'Ada Pine'"),
     ).toEqual([{ number: "19" }]);
   });
 
-  it("two uploads for one team at once add each game once", async () => {
+  it("two uploads of one file add each game once", async () => {
     const text = `${SCHEDULE}2030-01-09,7:00 PM,North Rink,Night Ferns,yes\n2030-01-16,8:00 PM,South Rink,Pine Hawks,no\n`;
     const [a, b] = await Promise.all([
       upload("schedule", text),
@@ -332,6 +339,255 @@ describe("an upload for a team with no league link", () => {
     expect(
       await rows("SELECT id FROM mutations WHERE id LIKE 'team-upload:%'"),
     ).toEqual([{ id: expect.stringContaining(requestId) }]);
-    expect(typeof runMutation).toBe("function");
+    expect(await rows("SELECT id FROM games")).toHaveLength(1);
+    const again = result(
+      await upload(
+        "schedule",
+        `${SCHEDULE}2030-01-09,7:00 PM,r,Night Ferns,yes\n`,
+        requestId,
+      ),
+    );
+    expect(again.added).toBe(1);
+    expect(await rows("SELECT id FROM games")).toHaveLength(1);
+  });
+});
+
+const GAME = (date: string, time: string, opponent: string) =>
+  `${date},${time},North Rink,${opponent},yes\n`;
+
+describe("matching rows to games", () => {
+  it("keeps both games of a doubleheader against one opponent, on every upload", async () => {
+    const text = `${SCHEDULE}${GAME("2030-01-09", "7:00 PM", "Night Ferns")}${GAME("2030-01-09", "8:00 PM", "Night Ferns")}`;
+    expect(result(await upload("schedule", text)).added).toBe(2);
+    const again = result(await upload("schedule", text));
+    expect(again).toMatchObject({ added: 0, updated: 0, already: 2 });
+    expect(
+      await rows("SELECT local_time FROM games ORDER BY starts_at"),
+    ).toEqual([{ local_time: "19:00" }, { local_time: "20:00" }]);
+  });
+
+  it("lets a game with no opponent absorb one row only, the closest", async () => {
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql.exec(
+        `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, created_at, updated_at)
+         VALUES ('hand', 't1', ?, ?, 'America/Los_Angeles', '2030-01-09', '19:00', '', 'manual', 1, 1)`,
+        Date.UTC(2030, 0, 10, 3) / 1000,
+        Date.UTC(2030, 0, 10, 4) / 1000,
+      ),
+    );
+    const out = result(
+      await upload(
+        "schedule",
+        `${SCHEDULE}${GAME("2030-01-09", "7:00 PM", "Night Ferns")}${GAME("2030-01-09", "8:15 PM", "Pine Hawks")}`,
+      ),
+    );
+    expect(out).toMatchObject({ added: 1, already: 1, skipped: 0 });
+    expect(await rows("SELECT opponent FROM games ORDER BY starts_at")).toEqual(
+      [{ opponent: "" }, { opponent: "Pine Hawks" }],
+    );
+  });
+
+  it("does not bring back an uploaded game that was deleted", async () => {
+    const text = `${SCHEDULE}${GAME("2030-01-09", "7:00 PM", "Night Ferns")}`;
+    await upload("schedule", text);
+    await runInDurableObject(workshop(), (_, state) =>
+      deleteGame(
+        state.storage.sql,
+        { access: { manager: true }, actorId: "m", rank: () => null },
+        (
+          state.storage.sql
+            .exec<{ id: string }>("SELECT id FROM games")
+            .toArray()[0] as { id: string }
+        ).id,
+      ),
+    );
+    expect(
+      await rows("SELECT id FROM games WHERE archived_at IS NULL"),
+    ).toEqual([]);
+    expect(result(await upload("schedule", text))).toMatchObject({
+      added: 0,
+      already: 1,
+    });
+    expect(await rows("SELECT id FROM games")).toHaveLength(1);
+  });
+
+  it("names a game the file no longer has, and keeps it", async () => {
+    await upload(
+      "schedule",
+      `${SCHEDULE}${GAME("2030-01-09", "7:00 PM", "Night Ferns")}${GAME("2030-01-16", "7:00 PM", "Pine Hawks")}${GAME("2030-01-23", "7:00 PM", "Owls")}`,
+    );
+    const out = result(
+      await upload(
+        "schedule",
+        `${SCHEDULE}${GAME("2030-01-09", "7:00 PM", "Night Ferns")}${GAME("2030-01-23", "7:00 PM", "Owls")}`,
+      ),
+    );
+    expect(out.warnings).toEqual([
+      "Wed, Jan 16, 7:00 PM vs Pine Hawks: Not in the file.",
+    ]);
+    expect(await rows("SELECT id FROM games")).toHaveLength(3);
+  });
+});
+
+describe("a game people have answered", () => {
+  const answered = async () => {
+    await upload(
+      "schedule",
+      `${SCHEDULE}${GAME("2030-01-09", "7:00 PM", "Night Ferns")}${GAME("2030-01-16", "7:00 PM", "Pine Hawks")}`,
+    );
+    await runInDurableObject(workshop(), (_, state) => {
+      const sql = state.storage.sql;
+      sql.exec(
+        "INSERT OR IGNORE INTO people (id, name, number, origin) VALUES ('p1', 'Zed Zee', '1', 'manual')",
+      );
+      sql.exec(
+        "INSERT OR IGNORE INTO team_players (team_id, person_id, added_by, added_at) VALUES ('t1', 'p1', 'x', 1)",
+      );
+      sql.exec(
+        "INSERT OR IGNORE INTO profiles (discord_id, person_id, roles) VALUES ('100000000000000064', 'p1', '[]')",
+      );
+      for (const game of sql
+        .exec<{ id: string }>("SELECT id FROM games")
+        .toArray())
+        sql.exec(
+          `INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at)
+           VALUES (?, 'p1', 'in', 'web', 'p1', 1, 1)`,
+          game.id,
+        );
+    });
+  };
+  const moved = `${SCHEDULE}${GAME("2030-01-09", "8:00 PM", "Night Ferns")}${GAME("2030-01-16", "8:00 PM", "Pine Hawks")}`;
+
+  it("is listed for the manager and not moved until they confirm", async () => {
+    await answered();
+    const out = result(await upload("schedule", moved));
+    expect(out.moves).toEqual([
+      "Wed, Jan 9, 7:00 PM vs Night Ferns moves to Wed, Jan 9, 8:00 PM vs Night Ferns",
+      "Wed, Jan 16, 7:00 PM vs Pine Hawks moves to Wed, Jan 16, 8:00 PM vs Pine Hawks",
+    ]);
+    expect(out.updated).toBe(0);
+    expect(
+      await rows("SELECT local_time FROM games ORDER BY starts_at"),
+    ).toEqual([{ local_time: "19:00" }, { local_time: "19:00" }]);
+    expect(await rows("SELECT id FROM notices")).toEqual([]);
+  });
+
+  it("moves on confirmation and tells each person once for the upload", async () => {
+    await answered();
+    const out = result(
+      await workshop()
+        .teamUpload(admin, {
+          ...file("schedule", moved),
+          confirmMoves: true,
+        })
+        .then((outcome) => outcome),
+    );
+    expect(out).toMatchObject({ updated: 2, moves: [] });
+    expect(
+      await rows("SELECT local_time FROM games ORDER BY starts_at"),
+    ).toEqual([{ local_time: "20:00" }, { local_time: "20:00" }]);
+    expect(
+      await rows("SELECT id FROM notices WHERE id LIKE '%:moved:%'"),
+    ).toHaveLength(1);
+  });
+
+  it("never moves a game with a lineup", async () => {
+    await answered();
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql.exec(
+        "INSERT INTO rosters (game_id, updated_at) SELECT id, 1 FROM games WHERE opponent = 'Night Ferns'",
+      ),
+    );
+    const out = result(
+      await workshop().teamUpload(admin, {
+        ...file("schedule", moved),
+        confirmMoves: true,
+      }),
+    );
+    expect(out.warnings).toEqual([
+      "Wed, Jan 9, 7:00 PM vs Night Ferns: The file has another time. This game keeps its time.",
+    ]);
+    expect(
+      await rows("SELECT local_time FROM games ORDER BY starts_at"),
+    ).toEqual([{ local_time: "19:00" }, { local_time: "20:00" }]);
+  });
+});
+
+describe("zone, links and people", () => {
+  it("reads times in the server's zone", async () => {
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.kv.put("settings", {
+        ...(state.storage.kv.get<object>("settings") ?? {}),
+        timeZone: "America/Denver",
+      }),
+    );
+    await upload(
+      "schedule",
+      `${SCHEDULE}${GAME("2030-01-09", "7:00 PM", "Night Ferns")}`,
+    );
+    expect(await rows("SELECT starts_at, time_zone FROM games")).toEqual([
+      {
+        starts_at: Date.UTC(2030, 0, 10, 2) / 1000,
+        time_zone: "America/Denver",
+      },
+    ]);
+  });
+
+  it("refuses a linked team whose link is in conflict instead of keeping manual games", async () => {
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql.exec(
+        `INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_at, confirmed_by, conflict)
+         VALUES ('t1', 'khl', 'l', 's', 'x', 1, 'm', 'taken')`,
+      ),
+    );
+    const out = await upload(
+      "schedule",
+      `${SCHEDULE}${GAME("2030-01-09", "7:00 PM", "Night Ferns")}`,
+    );
+    expect(out).toHaveProperty("error");
+    expect(await rows("SELECT id FROM games")).toEqual([]);
+  });
+
+  it("adds a person who is on another team instead of making them again", async () => {
+    await runInDurableObject(workshop(), (_, state) => {
+      const sql = state.storage.sql;
+      sql.exec(
+        "INSERT OR IGNORE INTO teams (id, name) VALUES ('t2', 'Ice Hawks')",
+      );
+      sql.exec(
+        "INSERT INTO people (id, name, number, origin) VALUES ('ada', 'Ada Pine', '9', 'manual')",
+      );
+      sql.exec(
+        "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES ('t2', 'ada', 'x', 1)",
+      );
+    });
+    const out = result(
+      await upload("roster", `${ROSTER}12,Ada Pine,Skater,\n`),
+    );
+    expect(out.added).toBe(1);
+    expect(
+      await rows("SELECT id FROM people WHERE name = 'Ada Pine'"),
+    ).toHaveLength(1);
+    expect(
+      await rows(
+        "SELECT team_id FROM team_players WHERE person_id = 'ada' ORDER BY team_id",
+      ),
+    ).toEqual([{ team_id: "t1" }, { team_id: "t2" }]);
+    expect(await rows("SELECT number FROM people WHERE id = 'ada'")).toEqual([
+      { number: "9" },
+    ]);
+  });
+
+  it("keeps a number someone changed", async () => {
+    await upload("roster", `${ROSTER}12,Bo Fern,Skater,\n`);
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql.exec(
+        "UPDATE people SET number = '21' WHERE name = 'Bo Fern'",
+      ),
+    );
+    await upload("roster", `${ROSTER}13,Bo Fern,Skater,\n`);
+    expect(
+      await rows("SELECT number FROM people WHERE name = 'Bo Fern'"),
+    ).toEqual([{ number: "21" }]);
   });
 });

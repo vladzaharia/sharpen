@@ -3,6 +3,7 @@ import { TEAMS_OFF } from "../../copy";
 import type { Core } from "../../core/module";
 import { moduleOn, modulesOf } from "../../core/module-registry";
 import { InputError } from "../../errors";
+import { DEFAULT_TIMEZONE } from "../../zones";
 import { type GameRow, onChanged } from "../games";
 import {
   type CsvRow,
@@ -18,15 +19,16 @@ import type {
   LeagueRosterRecord,
   SyncBatch,
 } from "./provider";
-import { LEAGUE_ZONE } from "./sync";
 import { normalizeName } from "./util";
 
 const NEAR_SECONDS = 90 * 60;
 const DEFAULT_MINUTES = 75;
 /** `team_players.added_by` of a player an upload created: a later upload may change that player's number. */
 export const UPLOAD_ORIGIN = "upload";
-/** `games.game_ref` of a game an upload created; a league adopting the game replaces it. */
-const GAME_KEY = "upload:";
+/** `games.game_ref` of a game an upload created; only the prefix means anything, and a league adopting the game replaces it. */
+export const GAME_KEY = "upload:";
+/** The number an upload last wrote for a person: a later upload changes the number only while it is still that one. */
+const numberKey = (personId: string) => `upload-number:${personId}`;
 
 export type TeamUploadResult = {
   inserted: string[];
@@ -37,7 +39,12 @@ export type TeamUploadResult = {
   people: string[];
   added: number;
   updated: number;
+  /** Rows the file has that are already there. */
+  already: number;
+  /** Rows that could not be used; each is named in `warnings`. */
   skipped: number;
+  /** Moves of games people have answered, waiting for the manager to confirm. */
+  moves: string[];
   warnings: string[];
   complete: boolean;
   summary: string;
@@ -46,33 +53,59 @@ export type TeamUploadResult = {
 const plural = (count: number, noun: string) =>
   `${count} ${noun}${count === 1 ? "" : "s"}`;
 
-/** What happened, in words: "2 games added, 1 updated, 3 skipped". */
+/** What happened, in words: "2 games added, 1 game updated, 20 already there". */
 export function uploadSummary(
   noun: string,
   added: number,
   updated: number,
+  already: number,
   skipped: number,
 ) {
   const parts = [
     added ? `${plural(added, noun)} added` : "",
-    updated ? `${updated} updated` : "",
-    skipped ? `${skipped} skipped` : "",
+    updated ? `${plural(updated, noun)} updated` : "",
+    already ? `${already} already there` : "",
+    skipped ? `${plural(skipped, noun)} not added` : "",
   ].filter(Boolean);
   return parts.length ? parts.join(", ") : "Nothing new in that file";
 }
 
-/** A local date and time in the team's zone; a time that does not exist or happens twice is refused, never guessed. */
-function instantOf(date: string, time: string): number | null {
+/** A local date and time in the server's zone; a time that does not exist or happens twice is refused, never guessed. */
+function instantOf(zone: string, date: string, time: string): number | null {
   try {
     return Math.floor(
       Temporal.PlainDateTime.from(`${date}T${time}`, {
         overflow: "reject",
-      }).toZonedDateTime(LEAGUE_ZONE, { disambiguation: "reject" })
-        .epochMilliseconds / 1000,
+      }).toZonedDateTime(zone, { disambiguation: "reject" }).epochMilliseconds /
+        1000,
     );
   } catch {
     return null;
   }
+}
+
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+/** "Sun, Mar 10, 2:30 AM vs Night Ferns", from a local date and time. */
+function label(date: string, time: string, opponent: string) {
+  const at = Temporal.PlainDateTime.from(`${date}T${time}`);
+  const clock = `${at.hour % 12 || 12}:${String(at.minute).padStart(2, "0")} ${at.hour < 12 ? "AM" : "PM"}`;
+  const when = `${DAYS[at.dayOfWeek - 1]}, ${MONTHS[at.month - 1]} ${at.day}, ${clock}`;
+  return opponent ? `${when} vs ${opponent}` : when;
 }
 
 const hasPersonEdit = (sql: SqlStorage, id: string) =>
@@ -83,19 +116,87 @@ const hasPersonEdit = (sql: SqlStorage, id: string) =>
     )
     .toArray().length > 0;
 
-type Totals = { added: number; updated: number; skipped: number };
+const has = (sql: SqlStorage, table: string, id: string) =>
+  sql.exec(`SELECT 1 FROM ${table} WHERE game_id = ? LIMIT 1`, id).toArray()
+    .length > 0;
+
+/**
+ * Whether a file may move a game: "free" when nobody has answered, "ask" when people have (the manager confirms),
+ * "locked" once there is a lineup, attendance or a result, or the game is over.
+ */
+function moveState(sql: SqlStorage, game: GameRow, now: number) {
+  if (
+    game.starts_at <= now ||
+    game.result !== null ||
+    game.goals_for !== null ||
+    has(sql, "rosters", game.id) ||
+    has(sql, "attendance", game.id)
+  )
+    return "locked";
+  return has(sql, "availability", game.id) ? "ask" : "free";
+}
+
+type Totals = {
+  added: number;
+  updated: number;
+  already: number;
+  skipped: number;
+};
+
+type Row = {
+  opponent: string;
+  startsAt: number;
+  localDate: string;
+  localTime: string;
+  key: string;
+  kind: string;
+  home: number;
+  rink: string;
+};
+
+/** One Moved message per person for the whole upload: the one for the earliest game they were told about. */
+function oneMovedPerPerson(sql: SqlStorage, moved: string[]) {
+  const seen = new Set<string>();
+  const ordered = moved
+    .map((id) => ({
+      id,
+      at:
+        sql
+          .exec<{ starts_at: number }>(
+            "SELECT starts_at FROM games WHERE id = ?",
+            id,
+          )
+          .toArray()[0]?.starts_at ?? 0,
+    }))
+    .sort((a, b) => a.at - b.at);
+  for (const { id } of ordered)
+    for (const notice of sql
+      .exec<{ id: string; user_id: string }>(
+        "SELECT id, user_id FROM notices WHERE id LIKE ?",
+        `game:${id}:moved:%`,
+      )
+      .toArray()) {
+      if (seen.has(notice.user_id))
+        sql.exec("DELETE FROM notices WHERE id = ?", notice.id);
+      else seen.add(notice.user_id);
+    }
+}
 
 function uploadGames(
   core: Core,
   teamId: string,
   teamName: string,
+  zone: string,
   records: LeagueGameRecord[],
   now: number,
+  confirmMoves: boolean,
   out: TeamUploadResult,
   totals: Totals,
 ) {
   const sql = core.storage.sql;
   const ours = normalizeName(teamName);
+  const rows: Row[] = [];
+  let other = 0;
   for (const record of records) {
     const side =
       normalizeName(record.home.name) === ours
@@ -104,37 +205,83 @@ function uploadGames(
           ? "away"
           : null;
     if (!side) {
-      totals.skipped++;
+      other++;
       continue;
     }
     const opponent = (side === "home" ? record.away : record.home).name.trim();
-    const label = `${record.localDate} ${record.localTime} ${opponent}`;
-    const startsAt = instantOf(record.localDate, record.localTime);
+    const startsAt = instantOf(zone, record.localDate, record.localTime);
     if (startsAt === null) {
       out.warnings.push(
-        `${label}: that time doesn't exist or happens twice. Add it by hand.`,
+        `${label(record.localDate, record.localTime, opponent)}: That time doesn't exist or happens twice. Add it by hand.`,
       );
       totals.skipped++;
       continue;
     }
-    const key = `${GAME_KEY}${record.localDate}T${record.localTime}:${normalizeName(opponent).replace(/ /g, "-")}`;
-    const kind = record.practice ? "practice" : "game";
-    const home = side === "home" ? 1 : 0;
-    const rink = record.rink.trim();
-    const near = sql
-      .exec<GameRow>(
-        "SELECT * FROM games WHERE team_id = ? AND local_date = ? AND archived_at IS NULL ORDER BY starts_at",
-        teamId,
-        record.localDate,
-      )
-      .toArray()
-      .find(
-        (game) =>
-          Math.abs(game.starts_at - startsAt) <= NEAR_SECONDS &&
-          (game.opponent === "" ||
-            normalizeName(game.opponent) === normalizeName(opponent)),
-      );
-    if (!near) {
+    rows.push({
+      opponent,
+      startsAt,
+      localDate: record.localDate,
+      localTime: record.localTime,
+      key: `${GAME_KEY}${record.localDate}T${record.localTime}:${normalizeName(opponent).replace(/ /g, "-")}`,
+      kind: record.practice ? "practice" : "game",
+      home: side === "home" ? 1 : 0,
+      rink: record.rink.trim(),
+    });
+  }
+  if (!rows.length) {
+    if (other) out.warnings.push(`No rows for ${teamName} in that file.`);
+    return;
+  }
+  const first = Math.min(...rows.map((row) => row.startsAt));
+  const last = Math.max(...rows.map((row) => row.startsAt));
+  // A game an upload made and someone deleted stays, archived, so the next upload does not bring it back.
+  const games = sql
+    .exec<GameRow>(
+      "SELECT * FROM games WHERE team_id = ? AND starts_at BETWEEN ? AND ? ORDER BY starts_at, id",
+      teamId,
+      first - NEAR_SECONDS,
+      last + NEAR_SECONDS,
+    )
+    .toArray()
+    .filter((game) => !game.archived_at || game.game_ref?.startsWith(GAME_KEY));
+  // Best match first, one game for one row: exact time and opponent, the file's own key, the nearest game of
+  // that opponent, and only then the nearest game with no opponent.
+  const claimed = new Set<string>();
+  const found: (GameRow | undefined)[] = [];
+  const pass = (ok: (row: Row, game: GameRow) => boolean) => {
+    const pairs: { at: number; game: GameRow; gap: number }[] = [];
+    for (const [at, row] of rows.entries())
+      if (!found[at])
+        for (const game of games)
+          if (!claimed.has(game.id) && ok(row, game))
+            pairs.push({
+              at,
+              game,
+              gap: Math.abs(game.starts_at - row.startsAt),
+            });
+    pairs.sort((a, b) => a.gap - b.gap || a.at - b.at);
+    for (const pair of pairs)
+      if (!found[pair.at] && !claimed.has(pair.game.id)) {
+        found[pair.at] = pair.game;
+        claimed.add(pair.game.id);
+      }
+  };
+  const sameOpponent = (row: Row, game: GameRow) =>
+    normalizeName(game.opponent) === normalizeName(row.opponent);
+  const near = (row: Row, game: GameRow) =>
+    Math.abs(game.starts_at - row.startsAt) <= NEAR_SECONDS;
+  pass(
+    (row, game) => game.starts_at === row.startsAt && sameOpponent(row, game),
+  );
+  pass((row, game) => game.game_ref === row.key);
+  pass((row, game) => near(row, game) && sameOpponent(row, game));
+  pass(
+    (row, game) => near(row, game) && game.opponent === "" && !game.archived_at,
+  );
+  const moved: string[] = [];
+  for (const [at, row] of rows.entries()) {
+    const game = found[at];
+    if (!game) {
       const id = crypto.randomUUID();
       const minutes = gameSettings(sql, teamId).game_minutes ?? DEFAULT_MINUTES;
       sql.exec(
@@ -143,16 +290,16 @@ function uploadGames(
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual', ?, ?)`,
         id,
         teamId,
-        key,
-        startsAt,
-        startsAt + minutes * 60,
-        LEAGUE_ZONE,
-        record.localDate,
-        record.localTime,
-        rink,
-        opponent,
-        home,
-        kind,
+        row.key,
+        row.startsAt,
+        row.startsAt + minutes * 60,
+        zone,
+        row.localDate,
+        row.localTime,
+        row.rink,
+        row.opponent,
+        row.home,
+        row.kind,
         now,
         now,
       );
@@ -160,53 +307,86 @@ function uploadGames(
       totals.added++;
       continue;
     }
-    // A game a person added or edited, or one called off, is theirs; only an untouched uploaded game follows the file.
+    // A game a person added or edited, or one called off or deleted, is theirs; only an untouched uploaded game follows the file.
     const own =
-      near.game_ref?.startsWith(GAME_KEY) &&
-      near.status === "scheduled" &&
-      !hasPersonEdit(sql, near.id);
-    const set: Record<string, string | number> = {};
-    if (own) {
-      if (near.starts_at !== startsAt) {
-        set.starts_at = startsAt;
-        set.ends_at = startsAt + (near.ends_at - near.starts_at);
-        set.local_date = record.localDate;
-        set.local_time = record.localTime;
-        set.previous_starts_at = near.starts_at;
-        set.moved_at = now;
-      }
-      if (near.rink !== rink) set.rink = rink;
-      if (near.opponent !== opponent) set.opponent = opponent;
-      if (near.home !== home) set.home = home;
-      if (near.kind !== kind) set.kind = kind;
-    }
-    const columns = Object.keys(set);
-    if (!own || !columns.length) {
-      totals.skipped++;
+      !game.archived_at &&
+      game.game_ref?.startsWith(GAME_KEY) &&
+      game.source === "manual" &&
+      game.status === "scheduled" &&
+      !hasPersonEdit(sql, game.id);
+    if (!own) {
+      totals.already++;
       continue;
     }
-    set.game_ref = key;
-    set.revision = near.revision + 1;
+    const set: Record<string, string | number> = {};
+    if (game.starts_at !== row.startsAt) {
+      const state = moveState(sql, game, now);
+      if (state === "ask" && !confirmMoves) {
+        out.moves.push(
+          `${label(game.local_date, game.local_time, game.opponent)} moves to ${label(row.localDate, row.localTime, row.opponent)}`,
+        );
+        continue;
+      }
+      if (state === "locked")
+        out.warnings.push(
+          `${label(game.local_date, game.local_time, game.opponent)}: The file has another time. This game keeps its time.`,
+        );
+      else {
+        set.starts_at = row.startsAt;
+        set.ends_at = row.startsAt + (game.ends_at - game.starts_at);
+        set.local_date = row.localDate;
+        set.local_time = row.localTime;
+        set.previous_starts_at = game.starts_at;
+        set.moved_at = now;
+      }
+    }
+    if (game.rink !== row.rink) set.rink = row.rink;
+    if (game.opponent !== row.opponent) set.opponent = row.opponent;
+    if (game.home !== row.home) set.home = row.home;
+    if (game.kind !== row.kind) set.kind = row.kind;
+    const columns = Object.keys(set);
+    if (!columns.length) {
+      totals.already++;
+      continue;
+    }
+    set.revision = game.revision + 1;
     set.updated_at = now;
-    const keys = Object.keys(set);
+    const names = Object.keys(set);
     sql.exec(
-      `UPDATE games SET ${keys.map((name) => `${name} = ?`).join(", ")} WHERE id = ?`,
-      ...keys.map((name) => set[name] as string | number),
-      near.id,
+      `UPDATE games SET ${names.map((name) => `${name} = ?`).join(", ")} WHERE id = ?`,
+      ...names.map((name) => set[name] as string | number),
+      game.id,
     );
     for (const name of columns)
       sql.exec(
         "INSERT INTO game_changes (game_id, at, source, field, before, after, actor_id) VALUES (?, ?, 'upload', ?, ?, ?, NULL)",
-        near.id,
+        game.id,
         now,
         name,
-        String((near as unknown as Record<string, unknown>)[name] ?? ""),
+        String((game as unknown as Record<string, unknown>)[name] ?? ""),
         String(set[name]),
       );
-    onChanged(sql, near.id, near, now);
-    out.changed.push(near.id);
+    onChanged(sql, game.id, game, now);
+    if ("starts_at" in set) moved.push(game.id);
+    out.changed.push(game.id);
     totals.updated++;
   }
+  oneMovedPerPerson(sql, moved);
+  // A game the file used to have and no longer does is named, never deleted.
+  for (const game of games)
+    if (
+      !claimed.has(game.id) &&
+      !game.archived_at &&
+      game.starts_at > now &&
+      game.starts_at >= first &&
+      game.starts_at <= last &&
+      game.game_ref?.startsWith(GAME_KEY) &&
+      game.status === "scheduled" &&
+      !hasPersonEdit(sql, game.id)
+    )
+      out.warnings.push(
+        `${label(game.local_date, game.local_time, game.opponent)}: Not in the file.`,
+      );
 }
 
 function uploadPlayers(
@@ -221,8 +401,10 @@ function uploadPlayers(
   const members = new Set(
     teamMembership(sql, teamId).map((entry) => entry.personId),
   );
-  const pool: Pool[] = livePool(sql).filter((person) => members.has(person.id));
+  const everyone: Pool[] = livePool(sql);
+  const pool: Pool[] = everyone.filter((person) => members.has(person.id));
   let index = indexOf(pool);
+  let serverIndex = indexOf(everyone);
   for (const [at, record] of records.entries()) {
     const row: CsvRow = {
       line: at + 2,
@@ -243,16 +425,56 @@ function uploadPlayers(
         )
         .toArray().length;
       const number = record.number.trim();
-      if (person && mine && number && person.number !== number) {
+      // The number is the person's on every team: an upload changes it only while it is still the one it wrote.
+      if (
+        person &&
+        mine &&
+        number &&
+        person.number !== number &&
+        core.storage.kv.get<string>(numberKey(found.id)) === person.number
+      ) {
         sql.exec("UPDATE people SET number = ? WHERE id = ?", number, found.id);
+        core.storage.kv.put(numberKey(found.id), number);
         person.number = number;
         out.people.push(found.id);
         totals.updated++;
-      } else totals.skipped++;
+      } else totals.already++;
       continue;
     }
     if (found.reason !== "No match") {
-      out.warnings.push(`${record.name}: ${found.reason.toLowerCase()}`);
+      out.warnings.push(`${record.name}: ${found.reason}`);
+      totals.skipped++;
+      continue;
+    }
+    // Someone already on the server, on another team, is the same person: added to this team, not made again.
+    const elsewhere = match(serverIndex, row);
+    if ("id" in elsewhere) {
+      const person = everyone.find((entry) => entry.id === elsewhere.id);
+      if (
+        !person ||
+        normalizeName(person.name) !== normalizeName(record.name)
+      ) {
+        out.warnings.push(
+          `${record.name}: May be ${person?.name ?? "someone"} on another team. Add them by hand.`,
+        );
+        totals.skipped++;
+        continue;
+      }
+      sql.exec(
+        "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES (?, ?, ?, ?)",
+        teamId,
+        person.id,
+        UPLOAD_ORIGIN,
+        now,
+      );
+      pool.push(person);
+      index = indexOf(pool);
+      out.people.push(person.id);
+      totals.added++;
+      continue;
+    }
+    if (elsewhere.reason !== "No match") {
+      out.warnings.push(`${record.name}: ${elsewhere.reason}`);
       totals.skipped++;
       continue;
     }
@@ -270,13 +492,17 @@ function uploadPlayers(
       UPLOAD_ORIGIN,
       now,
     );
-    pool.push({
+    core.storage.kv.put(numberKey(id), record.number.trim());
+    const created = {
       id,
       name: record.name.trim(),
       number: record.number.trim(),
       member: null,
-    });
+    };
+    pool.push(created);
+    everyone.push(created);
     index = indexOf(pool);
+    serverIndex = indexOf(everyone);
     out.people.push(id);
     totals.added++;
   }
@@ -294,6 +520,7 @@ export function uploadForTeam(
   kind: "schedule" | "roster",
   batch: SyncBatch,
   now: number,
+  confirmMoves = false,
 ): TeamUploadResult {
   if (!moduleOn(modulesOf(core.storage), "team"))
     throw new InputError(`${TEAMS_OFF}.`);
@@ -305,14 +532,29 @@ export function uploadForTeam(
     people: [],
     added: 0,
     updated: 0,
+    already: 0,
     skipped: 0,
+    moves: [],
     warnings: [],
     complete: batch.coverage.complete,
     summary: "",
   };
-  const totals: Totals = { added: 0, updated: 0, skipped: 0 };
+  const totals: Totals = { added: 0, updated: 0, already: 0, skipped: 0 };
+  const zone =
+    core.storage.kv.get<{ timeZone?: string }>("settings")?.timeZone ??
+    DEFAULT_TIMEZONE;
   if (kind === "schedule")
-    uploadGames(core, teamId, teamName, batch.games ?? [], now, out, totals);
+    uploadGames(
+      core,
+      teamId,
+      teamName,
+      zone,
+      batch.games ?? [],
+      now,
+      confirmMoves,
+      out,
+      totals,
+    );
   else uploadPlayers(core, teamId, batch.roster ?? [], now, out, totals);
   totals.skipped += batch.warnings.length;
   out.warnings = [...batch.warnings, ...out.warnings];
@@ -321,6 +563,7 @@ export function uploadForTeam(
     kind === "schedule" ? "game" : "player",
     totals.added,
     totals.updated,
+    totals.already,
     totals.skipped,
   );
   return out;

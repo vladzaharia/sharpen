@@ -85,6 +85,11 @@ const leagueBase = {
   },
   notices: [],
   paused: false,
+  uploadTeams: [
+    { id: team.id, name: team.name },
+    { id: "t-blue", name: "Blue Team" },
+    { id: "t-new", name: "New Team" },
+  ],
   teams: [
     {
       id: team.id,
@@ -218,6 +223,7 @@ const leagueStates = {
   },
 };
 let leagueState = leagueStates.healthy;
+let uploadResult = {};
 const seasonBase = {
   id: "78",
   key: "khl:9941:78",
@@ -1012,6 +1018,8 @@ try {
             });
       if (u.pathname === "/api/team/league")
         return route.fulfill({ json: leagueState });
+      if (u.pathname === "/api/team/upload")
+        return route.fulfill({ json: uploadResult });
       if (u.pathname === "/api/team/season")
         return route.fulfill({ json: { ...seasonState, guildId } });
       if (u.pathname === "/api/team/games")
@@ -1920,6 +1928,39 @@ try {
     const uploadDialog = page.getByRole("dialog", { name: "Upload" });
     await uploadDialog.getByRole("group", { name: "Type" }).waitFor();
     await screenshot("league-upload");
+    // A team with no league link can be chosen.
+    await uploadDialog.getByRole("combobox", { name: "Team" }).click();
+    await page.getByRole("option", { name: "New Team" }).click();
+    // Rows that were skipped stay on screen, each with its reason.
+    uploadResult = {
+      summary: "1 game added, 2 games not added",
+      warnings: [
+        "Sun, Mar 10, 2:30 AM vs Night Ferns: That time doesn't exist or happens twice. Add it by hand.",
+        "Sun, Nov 3, 1:30 AM vs Pine Hawks: That time doesn't exist or happens twice. Add it by hand.",
+      ],
+      moves: [
+        "Wed, Jan 9, 7:00 PM vs Night Ferns moves to Wed, Jan 9, 8:00 PM vs Night Ferns",
+      ],
+    };
+    await uploadDialog.locator('input[type="file"]').setInputFiles({
+      name: "schedule.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from("date,time,rink,opponent,home\n"),
+    });
+    await uploadDialog.getByRole("button", { name: "Upload" }).click();
+    await uploadDialog.getByText("1 game added, 2 games not added").waitFor();
+    assert.equal(
+      await uploadDialog
+        .getByRole("list", { name: "Rows to check" })
+        .locator("li")
+        .count(),
+      3,
+    );
+    await uploadDialog
+      .getByText("Sun, Nov 3, 1:30 AM vs Pine Hawks: That time doesn't exist")
+      .waitFor();
+    await uploadDialog.getByRole("button", { name: "Move 1 game" }).waitFor();
+    await screenshot("league-upload-rows");
     await page.keyboard.press("Escape");
     await uploadDialog.waitFor({ state: "hidden" });
     const decided = await written(() =>

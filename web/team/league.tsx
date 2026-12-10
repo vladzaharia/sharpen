@@ -102,7 +102,7 @@ function League({ data }: { data: View }) {
         </Button>
         <Button
           variant="primary"
-          disabled={data.teams.length === 0}
+          disabled={data.uploadTeams.length === 0}
           onClick={() => setUploading(true)}
         >
           <Upload size={16} aria-hidden /> Upload
@@ -496,6 +496,8 @@ function HeldActions({
   );
 }
 
+type UploadDone = { summary?: string; warnings?: string[]; moves?: string[] };
+
 function UploadFile({
   data,
   guild,
@@ -506,20 +508,21 @@ function UploadFile({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
-  const [team, setTeam] = useState(data.teams[0]?.id ?? "");
+  const [team, setTeam] = useState(data.uploadTeams[0]?.id ?? "");
   const [kind, setKind] = useState("schedule");
+  const [done, setDone] = useState<UploadDone | null>(null);
+  const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<(Error & { field?: string }) | null>(null);
-  const submit = async (form: FormData) => {
-    const file = form.get("file");
+  const submit = async (chosen: File | null, confirmMoves = false) => {
     setError(null);
-    if (!(file instanceof File) || file.size === 0) {
+    if (!chosen || chosen.size === 0) {
       setError(Object.assign(new Error("Choose a file."), { field: "file" }));
       return;
     }
     setBusy(true);
     try {
-      const done = await post<{ summary?: string }>(
+      const result = await post<UploadDone>(
         "/api/team/upload",
         guild,
         data.csrf,
@@ -527,12 +530,17 @@ function UploadFile({
           requestId: crypto.randomUUID(),
           teamId: team,
           kind,
-          text: await file.text(),
+          text: await chosen.text(),
+          confirmMoves,
         },
       );
-      toast(done.summary ?? "File added.");
       await queryClient.invalidateQueries({ queryKey: workspaceKey(guild) });
-      onClose();
+      // Rows that were skipped or need a decision stay on screen; a clean upload is a toast.
+      if (result.warnings?.length || result.moves?.length) setDone(result);
+      else {
+        toast(result.summary ?? "File added.");
+        onClose();
+      }
     } catch (failure) {
       setError(failure as Error & { field?: string });
     } finally {
@@ -547,55 +555,89 @@ function UploadFile({
       onClose={onClose}
       busy={busy}
       footer={
-        <Button
-          type="submit"
-          form="league-upload"
-          variant="primary"
-          disabled={busy}
-        >
-          Upload
-        </Button>
+        done ? (
+          <>
+            {done.moves?.length ? (
+              <Button
+                variant="primary"
+                disabled={busy}
+                onClick={() => void submit(file, true)}
+              >
+                Move {plural(done.moves.length, "game")}
+              </Button>
+            ) : null}
+            <Button onClick={onClose}>Done</Button>
+          </>
+        ) : (
+          <Button
+            type="submit"
+            form="league-upload"
+            variant="primary"
+            disabled={busy}
+          >
+            Upload
+          </Button>
+        )
       }
     >
-      <Form
-        id="league-upload"
-        className="stack"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void submit(new FormData(event.currentTarget));
-        }}
-      >
-        <SelectField
-          label="Team"
-          required
-          value={team}
-          onValueChange={setTeam}
-          options={data.teams.map((item) => ({
-            value: item.id,
-            label: item.name,
-          }))}
-        />
-        <Segmented label="Type">
-          <Button
-            aria-pressed={kind === "schedule"}
-            onClick={() => setKind("schedule")}
-          >
-            Schedule
-          </Button>
-          <Button
-            aria-pressed={kind === "roster"}
-            onClick={() => setKind("roster")}
-          >
-            Roster
-          </Button>
-        </Segmented>
-        <Field label="File" error={problem("file")}>
-          <input name="file" type="file" accept=".csv,.txt,.html,text/*" />
-        </Field>
-        {error && !error.field && (
-          <p className="field-error">{error.message}</p>
-        )}
-      </Form>
+      {done ? (
+        <div className="stack">
+          <p>{done.summary}</p>
+          <ul aria-label="Rows to check">
+            {[...(done.moves ?? []), ...(done.warnings ?? [])].map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <Form
+          id="league-upload"
+          className="stack"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit(file);
+          }}
+        >
+          <SelectField
+            label="Team"
+            required
+            value={team}
+            onValueChange={setTeam}
+            options={data.uploadTeams.map((item) => ({
+              value: item.id,
+              label: item.name,
+            }))}
+          />
+          <Segmented label="Type">
+            <Button
+              aria-pressed={kind === "schedule"}
+              onClick={() => setKind("schedule")}
+            >
+              Schedule
+            </Button>
+            <Button
+              aria-pressed={kind === "roster"}
+              onClick={() => setKind("roster")}
+            >
+              Roster
+            </Button>
+          </Segmented>
+          <Field label="File" error={problem("file")}>
+            <input
+              name="file"
+              type="file"
+              accept=".csv,.txt,.html,text/*"
+              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+            />
+          </Field>
+          {error && !error.field && (
+            <p className="field-error">{error.message}</p>
+          )}
+        </Form>
+      )}
+      {done && error && !error.field && (
+        <p className="field-error">{error.message}</p>
+      )}
     </Modal>
   );
 }
