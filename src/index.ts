@@ -46,7 +46,7 @@ import {
   USER_AGENT,
 } from "./team/league/feed";
 import { IMAGE_EXTENSION } from "./team/league/images";
-import { sourceOf } from "./team/league/sources";
+import { sourceOf, unknownSourcesOff } from "./team/league/sources";
 import {
   dashboardPage,
   type ServerBrand,
@@ -655,12 +655,21 @@ async function route(
     );
   }
 }
+let sourcesOffChecked = false;
 export default {
   async fetch(
     request: Request,
     env: Env,
     ctx: ExecutionContext,
   ): Promise<Response> {
+    if (!sourcesOffChecked) {
+      sourcesOffChecked = true;
+      const unknown = unknownSourcesOff(env);
+      if (unknown.length)
+        console.warn(
+          JSON.stringify({ event: "league_sources_off_unknown", unknown }),
+        );
+    }
     const head = request.method === "HEAD";
     let response: Response;
     try {

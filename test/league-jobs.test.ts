@@ -745,6 +745,56 @@ describe("Sync Now", () => {
     });
   });
 
+  it("pins the job ids, request keys and kv keys", async () => {
+    await inServer(async (ctx) => {
+      ctx.link();
+      const sent = await ctx.run(NOW);
+      expect(
+        sent.map((request) => [request.jobId.split(":")[0], request.key]),
+      ).toEqual([
+        ["season-import", `khl:schedule:${SEASON}:${OURS}`],
+        ["roster", `khl:roster:${OURS}:${SEASON}`],
+      ]);
+      expect(
+        ctx
+          .jobs()
+          .map((job) => [
+            job.id.split(":").slice(0, 3).join(":"),
+            job.request_key,
+          ]),
+      ).toEqual([
+        [`roster:${ctx.team}:${SEASON}`, `khl:roster:${OURS}:${SEASON}`],
+        [
+          `season-import:${ctx.team}:${SEASON}`,
+          `khl:schedule:${SEASON}:${OURS}`,
+        ],
+      ]);
+      syncNow(ctx.core, manager, ctx.team, ctx.feed.status, ZONE, NOW + HOUR);
+      expect([...ctx.core.storage.kv.list()].map(([key]) => key)).toEqual(
+        expect.arrayContaining([
+          "league-plan",
+          "league-reserve",
+          `league-sync-now:${ctx.team}`,
+        ]),
+      );
+    });
+  });
+
+  it("refuses Sync now while the source is off, without spending a use", async () => {
+    await inServer(async (ctx) => {
+      ctx.link();
+      const off = structuredClone(ctx.feed.status);
+      off.fetch = "off";
+      expect(
+        fails(() => syncNow(ctx.core, manager, ctx.team, off, ZONE, NOW)),
+      ).toBe("League sync is off.");
+      expect(ctx.jobs()).toEqual([]);
+      // The refusal left neither the cooldown nor the day's count behind.
+      syncNow(ctx.core, manager, ctx.team, ctx.feed.status, ZONE, NOW);
+      expect(ctx.jobs().length).toBeGreaterThan(0);
+    });
+  });
+
   it("runs a failed job again", async () => {
     await inServer(async (ctx) => {
       ctx.link();

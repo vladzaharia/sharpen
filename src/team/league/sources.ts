@@ -1,10 +1,8 @@
 import { LEAGUE_SOURCE_NAMES } from "../../copy";
 import type { Capability } from "./provider";
-import { ROBOTS_AGENT } from "./robots";
 
 /** The league sources, one registry. Pure data; look a source up with `sourceOf`, never by a literal id. */
 export type SourceId = keyof typeof LEAGUE_SOURCE_NAMES;
-export type RobotsPolicy = { agent: string; unavailable: "allow" };
 export type SourceDescriptor = {
   id: SourceId;
   name: (typeof LEAGUE_SOURCE_NAMES)[SourceId];
@@ -17,9 +15,7 @@ export type SourceDescriptor = {
     perServerDay: number;
     sourceDay: number;
     perHostDay?: number;
-    reserve: number;
     minIntervalMs?: number;
-    robots: RobotsPolicy;
   };
   auth: { kind: "none" };
   parserVersion: number;
@@ -67,8 +63,6 @@ export const LEAGUE_SOURCES: Readonly<Record<SourceId, SourceDescriptor>> = {
       minGapMs: 10_000,
       perServerDay: 150,
       sourceDay: 2000,
-      reserve: 0,
-      robots: { agent: ROBOTS_AGENT, unavailable: "allow" },
     },
     auth: { kind: "none" },
     parserVersion: 1,
@@ -91,11 +85,19 @@ export const sourceOf = (id: string): SourceDescriptor | undefined =>
 
 export const LEAGUE_SOURCE_IDS = Object.keys(LEAGUE_SOURCES) as SourceId[];
 
-/** The per-source kill switch: `LEAGUE_SOURCES_OFF` is a comma list of source ids. */
+/** The ids in `LEAGUE_SOURCES_OFF`: trimmed, lower case, empty parts dropped. */
+const offIds = (env: { LEAGUE_SOURCES_OFF?: string }) =>
+  String(env.LEAGUE_SOURCES_OFF ?? "")
+    .split(",")
+    .map((part) => part.trim().toLowerCase())
+    .filter(Boolean);
+
+/** The per-source kill switch: `LEAGUE_SOURCES_OFF` is a comma list of source ids, matched without case. */
 export const sourceOff = (
   env: { LEAGUE_SOURCES_OFF?: string },
   id: string,
-): boolean =>
-  String(env.LEAGUE_SOURCES_OFF ?? "")
-    .split(",")
-    .some((part) => part.trim() === id);
+): boolean => offIds(env).includes(id);
+
+/** Entries of `LEAGUE_SOURCES_OFF` that name no registered source: a switch that does nothing. */
+export const unknownSourcesOff = (env: { LEAGUE_SOURCES_OFF?: string }) =>
+  offIds(env).filter((id) => !sourceOf(id));

@@ -1,11 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { LEAGUE_SOURCE_NAMES } from "../src/copy";
 import { providerHost } from "../src/team/league/alerts";
+import {
+  DEFAULT_DAILY_BUDGET,
+  DEFAULT_GLOBAL_BUDGET,
+  MIN_GAP_MS,
+  PROVIDERS,
+} from "../src/team/league/feed";
+import { khlProvider } from "../src/team/league/khl";
 import { playerTarget } from "../src/team/league/matching";
 import {
   LEAGUE_SOURCES,
   sourceOf,
   sourceOff,
+  unknownSourcesOff,
 } from "../src/team/league/sources";
 import { leagueName, playerPage } from "../src/team/players";
 import { serverSubject } from "../src/team/players-card";
@@ -62,5 +70,33 @@ describe("league source registry", () => {
     expect(sourceOff({ LEAGUE_SOURCES_OFF: "khl" }, "khl")).toBe(true);
     expect(sourceOff({ LEAGUE_SOURCES_OFF: " ical , khl " }, "khl")).toBe(true);
     expect(sourceOff({ LEAGUE_SOURCES_OFF: "ical" }, "khl")).toBe(false);
+  });
+
+  it("matches the off list without case or stray spaces, and names unknown ids", () => {
+    expect(sourceOff({ LEAGUE_SOURCES_OFF: "KHL" }, "khl")).toBe(true);
+    expect(sourceOff({ LEAGUE_SOURCES_OFF: " Khl ,x" }, "khl")).toBe(true);
+    expect(sourceOff({ LEAGUE_SOURCES_OFF: "khl," }, "")).toBe(false);
+    expect(sourceOff({ LEAGUE_SOURCES_OFF: "kh1" }, "khl")).toBe(false);
+    expect(unknownSourcesOff({})).toEqual([]);
+    expect(unknownSourcesOff({ LEAGUE_SOURCES_OFF: "KHL, khl," })).toEqual([]);
+    expect(
+      unknownSourcesOff({ LEAGUE_SOURCES_OFF: "kh1, KHL ,upload" }),
+    ).toEqual(["kh1", "upload"]);
+  });
+
+  it("keeps the feed's own copies equal to the descriptor", () => {
+    const khl = sourceOf("khl");
+    expect(khl?.politeness.minGapMs).toBe(MIN_GAP_MS);
+    expect(khl?.politeness.perServerDay).toBe(DEFAULT_DAILY_BUDGET);
+    expect(khl?.politeness.sourceDay).toBe(DEFAULT_GLOBAL_BUDGET);
+    expect(khl?.hosts).toEqual({
+      fixed: PROVIDERS.khl?.hosts,
+      origin: PROVIDERS.khl?.origin,
+    });
+    expect([...khlProvider.capabilities("schedule")]).toEqual(
+      khl?.scopes.schedule,
+    );
+    expect([...khlProvider.capabilities("full")]).toEqual(khl?.scopes.full);
+    expect(khlProvider.capabilities("off").size).toBe(0);
   });
 });
