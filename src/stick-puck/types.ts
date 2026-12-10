@@ -62,7 +62,8 @@ export type NamedKey = `drop-in:named:${string}`;
 export const NAMED_PREFIX = "drop-in:named:";
 /** At most this many named switches are stored. */
 export const NAMED_MAX = 50;
-export type Spots = { left: number; capacity: number };
+/** `capacity` is absent when the site states none ("N spots left" or full only). */
+export type Spots = { left: number; capacity?: number };
 export type Session = {
   rinkId: string;
   ref: string;

@@ -16,6 +16,7 @@ import { type AdapterDescriptor, hasOnly, REFRESH, recordOf } from "./types";
  * One booking page of a PerfectMind (Xplor Recreation) site. `instance`: the host's label (`<instance>.perfectmind.com`); `site`, `widget`, `calendar`: the ids in the page's address.
  * Without `services` the whole calendar is read by date. With them, one request per service, with no date (the site answers about two weeks).
  * `location`: the place name the site gives this rink; absent, the rink takes every session of the calendar. `singleCalendar`: the page's address needs `singleCalendarWidget=true`.
+ * `listing`: "courses" for a site that lists courses (one entry per occurrence, asked per service); absent, it lists classes.
  */
 export type PerfectMindConfig = {
   adapter: "perfectmind";
@@ -26,6 +27,7 @@ export type PerfectMindConfig = {
   services?: { id: string; name: string }[];
   location?: string;
   singleCalendar?: true;
+  listing?: "courses";
 };
 
 const sourceOf = (rink: Rink, kind: SessionKind): PerfectMindConfig | null => {
@@ -37,8 +39,6 @@ const DOMAIN = "perfectmind.com";
 const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-/** These sites list courses (one entry per occurrence) where the others list classes. */
-const COURSE_INSTANCES: readonly string[] = ["nvrc"];
 const STICK_PUCK = /\bstick\b.*\bpuck\b/i;
 const DROP_IN = /\bhockey\b/i;
 const MONTHS = [
@@ -108,7 +108,7 @@ function docOf(body: string): Doc {
   };
 }
 
-/** The last date (YYYY-MM-DD) a response says it lists, from `classesMaxEndDateString`; null when it says none or in a form not read. The sites write it as "20-Dec-2026 08:00 PM", "12/18/26 03:30 PM" or "23/12/2026 07:30 PM". */
+/** The last date (YYYY-MM-DD) a response says it lists, from `classesMaxEndDateString`; null when it says none or in a form not read. The samples write it as "20-Dec-2026 08:00 PM" (day, month name, year: Delta, New Westminster, Port Moody, Surrey) and "12/18/26 03:30 PM" (Richmond). A numeric date is read only when one part is above 12, which proves the order; otherwise there is no horizon. */
 export function listedThrough(body: string): string | null {
   const text = docOf(body).classesMaxEndDateString;
   if (typeof text !== "string") return null;
@@ -122,11 +122,10 @@ export function listedThrough(body: string): string | null {
   const slash = /^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})\b/.exec(text.trim());
   if (!slash) return null;
   const [a, b] = [+(slash[1] as string), +(slash[2] as string)];
-  const long = (slash[3] as string).length === 4;
-  const year = long ? +(slash[3] as string) : 2000 + +(slash[3] as string);
-  // Two digits of year is month first; four is day first, unless only the other order is a date.
-  if (long ? b > 12 || (a <= 12 && a === b) : false) return isoDate(year, a, b);
-  return long ? isoDate(year, b, a) : isoDate(year, a, b);
+  const year = +(slash[3] as string) + (slash[3]?.length === 2 ? 2000 : 0);
+  if (a > 12 && b <= 12) return isoDate(year, b, a);
+  if (b > 12 && a <= 12) return isoDate(year, a, b);
+  return null;
 }
 
 function isoDate(year: number, month: number, day: number): string | null {
@@ -164,14 +163,13 @@ function clockOf(value: unknown): string {
   return `${String(h).padStart(2, "0")}:${match[2]}:00`;
 }
 
-/** Spots from the site's text: "9 spots left" is 9, "Full" and "FULL - Waitlist Available" are none; blank and anything else say nothing. The site gives no capacity, so the capacity is what is left (a lower bound, never shown). */
+/** Spots from the site's text: "9 spots left" is 9, "Full" and "FULL - Waitlist Available" are none; blank and anything else say nothing. The site gives no capacity, so none is reported. */
 function spotsOf(value: unknown): Session["spots"] {
   if (typeof value !== "string") return undefined;
   const text = value.trim();
   const left = SPOTS_LEFT.exec(text);
-  if (left)
-    return { left: +(left[1] as string), capacity: +(left[1] as string) };
-  return FULL.test(text) ? { left: 0, capacity: 0 } : undefined;
+  if (left) return { left: +(left[1] as string) };
+  return FULL.test(text) ? { left: 0 } : undefined;
 }
 
 type Entry = {
@@ -217,6 +215,7 @@ export const perfectmind: AdapterDescriptor<"perfectmind", PerfectMindConfig> =
           "services",
           "location",
           "singleCalendar",
+          "listing",
         ])
       )
         return false;
@@ -242,7 +241,8 @@ export const perfectmind: AdapterDescriptor<"perfectmind", PerfectMindConfig> =
             }))) &&
         (v.location === undefined ||
           (typeof v.location === "string" && v.location !== "")) &&
-        (v.singleCalendar === undefined || v.singleCalendar === true)
+        (v.singleCalendar === undefined || v.singleCalendar === true) &&
+        (v.listing === undefined || v.listing === "courses")
       );
     },
 
@@ -354,7 +354,7 @@ export const perfectmind: AdapterDescriptor<"perfectmind", PerfectMindConfig> =
             );
             continue;
           }
-          const courses = COURSE_INSTANCES.includes(config.instance);
+          const courses = config.listing === "courses";
           for (const service of config.services)
             add(`${calendarKey}:${service.id}`, rink, kind, () =>
               courses
@@ -455,19 +455,6 @@ export const perfectmind: AdapterDescriptor<"perfectmind", PerfectMindConfig> =
           role: roleOf(item.entry.title, REGISTRATION_ROLES),
           item,
         }));
-        // A city that words the two entries differently ("… (full hockey equipment required)" and "… Goalie-no charge") still lists them on one sheet at one time: a goalie entry no title pairs joins the one skater entry of its own sheet and start.
-        const sheetKey = (i: Item) =>
-          `${i.rink.id}|${i.entry.facility}|${i.entry.startsAt}`;
-        const skaters = roled.filter((r) => r.role !== "goalie");
-        for (const goalie of roled) {
-          if (goalie.role !== "goalie") continue;
-          if (skaters.some((s) => s.pair === goalie.pair)) continue;
-          const twins = skaters.filter(
-            (s) => sheetKey(s.item) === sheetKey(goalie.item),
-          );
-          const [twin] = twins;
-          if (twins.length === 1 && twin) goalie.pair = twin.pair;
-        }
         for (const { skater, goalie } of pairRoles(roled)) {
           const { entry, rink, ref } = skater;
           const title = entry.title

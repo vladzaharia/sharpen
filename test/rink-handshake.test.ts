@@ -304,6 +304,9 @@ describe("the handshake", () => {
     expect(scaleCalls.some((c) => c.host === "evil.scale.test")).toBe(false);
     expect(postsOf()).toHaveLength(0);
     expect((await rinkRow("r31")).last_error).toBe("session redirect");
+    expect((await rinkRow("r31")).failures).toBeGreaterThan(0);
+    expect(await kvGet(CRED)).toBeUndefined();
+    expect(await kvGet(`hsNext:scaletoken:${T01}`)).toBeUndefined();
   });
 
   it("a handshake counts against the day and the host spacing", async () => {

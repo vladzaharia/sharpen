@@ -73,6 +73,7 @@ describe("config", () => {
         services: [{ id: SERVICE, name: "Hockey" }],
         location: "Somewhere",
         singleCalendar: true,
+        listing: "courses",
       }),
     ).toBe(true);
   });
@@ -94,6 +95,10 @@ describe("config", () => {
       { services: [{ id: SERVICE, name: "Hockey", extra: 1 }] },
       { location: "" },
       { singleCalendar: false },
+      { listing: "classes" },
+      { listing: "Courses" },
+      { listing: true },
+      { listing: "" },
       { unknownKey: 1 },
     ];
     for (const change of bad)
@@ -165,8 +170,9 @@ describe("plan", () => {
     expect(requests[1]?.body).not.toMatch(/date/i);
   });
 
-  it("asks nvrc's courses per service, shared by its rinks", () => {
+  it("asks a courses listing per service, shared by its rinks", () => {
     const config = at("nvrc", {
+      listing: "courses",
       site: 23734,
       services: [{ id: SERVICE, name: "Hockey Recreational Adult" }],
     });
@@ -195,6 +201,20 @@ describe("plan", () => {
       "values[0][ValueKind]": "Program",
       "values[0][Value]": SERVICE,
     });
+  });
+
+  it("chooses the listing by the config, never by the instance", () => {
+    const services = [{ id: SERVICE, name: "Hockey" }];
+    const [courses] = perfectmind.plan(
+      [rinkOf("a", at("richmondcity", { services, listing: "courses" }))],
+      range,
+    );
+    expect(courses?.url).toMatch(/\/CoursesV2$/);
+    const [classes] = perfectmind.plan(
+      [rinkOf("b", at("nvrc", { services }))],
+      range,
+    );
+    expect(classes?.url).toMatch(/\/ClassesV2$/);
   });
 
   it("opens a single-calendar page with its own flag", () => {
@@ -288,6 +308,21 @@ describe("handshake", () => {
   });
 });
 
+describe("a waiting room", () => {
+  it("is never a session: its redirect has no token, and the booking page stays on the site's own host", () => {
+    const [request] = perfectmind.plan([calendarRink], range);
+    const page = perfectmind.handshake?.request(request as SourceRequest);
+    expect(new URL(page?.url ?? "").host).toBe("richmondcity.perfectmind.com");
+    expect(() =>
+      perfectmind.handshake?.read({
+        status: 302,
+        setCookie: [],
+        body: "",
+      }),
+    ).toThrow("no token");
+  });
+});
+
 describe("paging", () => {
   const [first] = perfectmind.plan([calendarRink], range) as [SourceRequest];
   const body = (nextKey: unknown) => json({ classes: [], nextKey });
@@ -370,10 +405,25 @@ describe("listedThrough", () => {
   const through = (text: unknown) =>
     listedThrough(json({ classes: [], classesMaxEndDateString: text }));
 
-  it("reads the three forms the sites write", () => {
+  it("reads the day-month-name form of Delta, New Westminster, Port Moody and Surrey", () => {
     expect(through("20-Dec-2026 08:00 PM")).toBe("2026-12-20");
+    expect(through("20-Dec-2026 4:15 PM")).toBe("2026-12-20");
+    expect(through("23-Dec-2026 02:15 PM")).toBe("2026-12-23");
+  });
+
+  it("reads a numeric date only when one part proves the order (Richmond's 12/18/26)", () => {
     expect(through("12/18/26 03:30 PM")).toBe("2026-12-18");
+    expect(through("18/12/26 03:30 PM")).toBe("2026-12-18");
+    expect(through("12/18/2026 03:30 PM")).toBe("2026-12-18");
     expect(through("23/12/2026 07:30 PM")).toBe("2026-12-23");
+  });
+
+  it("says nothing for a numeric date whose order cannot be proven", () => {
+    expect(through("12/11/26 03:30 PM")).toBeNull();
+    expect(through("11/11/2026 03:30 PM")).toBeNull();
+    expect(through("01/02/2027 03:30 PM")).toBeNull();
+    expect(through("13/13/26 03:30 PM")).toBeNull();
+    expect(through("2026-12-20")).toBeNull();
   });
 
   it("says nothing for a missing or unread date", () => {
@@ -423,10 +473,11 @@ describe("parse", () => {
         .map((s) => s.ref.slice(0, 8)),
     ).toEqual(["292f8878", "8b9ac07b", "c0333772"]);
     const busy = sessionOf(sessions, "8b9ac07b");
+    expect(busy?.spots).toStrictEqual({ left: 11 });
     expect(busy).toMatchObject({
       rinkId: "richmond",
       surface: "Registered Visits - Igloo",
-      spots: { left: 11, capacity: 11 },
+      spots: { left: 11 },
       startsAt: epoch("2026-12-12", "09:15:00"),
       endsAt: epoch("2026-12-12", "10:30:00"),
     });
@@ -458,13 +509,10 @@ describe("parse", () => {
 
   it("reads spots from the text and never guesses", () => {
     const spots = (text: unknown) => richOne({ Spots: text })[0]?.spots;
-    expect(spots("9 spots left")).toEqual({ left: 9, capacity: 9 });
-    expect(spots("1 spot left")).toEqual({ left: 1, capacity: 1 });
-    expect(spots("Full")).toEqual({ left: 0, capacity: 0 });
-    expect(spots("FULL - Waitlist Available")).toEqual({
-      left: 0,
-      capacity: 0,
-    });
+    expect(spots("9 spots left")).toStrictEqual({ left: 9 });
+    expect(spots("1 spot left")).toStrictEqual({ left: 1 });
+    expect(spots("Full")).toStrictEqual({ left: 0 });
+    expect(spots("FULL - Waitlist Available")).toStrictEqual({ left: 0 });
     expect(spots("")).toBeUndefined();
     expect(spots(" ")).toBeUndefined();
     expect(spots("Call to register")).toBeUndefined();
@@ -507,61 +555,34 @@ describe("parse", () => {
     ).toEqual([]);
   });
 
-  it("pairs by a shared sheet and start when the two titles differ in more than the role (Port Moody)", () => {
+  it("keeps Port Moody's skater session and drops its goalie entry, whose title the skater's does not match", () => {
     const rinks = [
       rinkOf(
         "pm",
         at("cityofportmoody", { location: "Port Moody Recreation Complex" }),
       ),
     ];
-    const withSpots = (skater: string, goalie: string) => ({
+    const withSpots = {
       ...portMoody,
       classes: portMoody.classes.map((c) =>
         c.EventId.startsWith("9d619b3d")
-          ? { ...c, Spots: skater }
+          ? { ...c, Spots: "10 spots left" }
           : c.EventId.startsWith("c3929ecc")
-            ? { ...c, Spots: goalie }
+            ? { ...c, Spots: "3 spots left" }
             : c,
       ),
-    });
-    const [skater] = parse(rinks, withSpots("10 spots left", "3 spots left"), [
-      "drop-in",
-    ]);
-    expect(skater).toMatchObject({
-      ref: "9d619b3d-8178-4bce-8934-d0eb084442ea-20261216-1130",
-      spots: { left: 10 },
-      goalies: { left: 3 },
-    });
-    // The entry as the site gives it: blank counts say nothing, and the goalie entry is not a session.
-    const plain = parse(rinks, portMoody, ["drop-in"]);
-    expect(plain).toHaveLength(1);
-    expect(plain[0]?.goalies).toBeUndefined();
-    // Another skater entry on the same sheet and start: no guess.
-    const two = withSpots("10 spots left", "3 spots left");
-    const clash = {
-      ...two,
-      classes: [
-        ...two.classes,
-        {
-          ...two.classes.find((c) => c.EventId.startsWith("9d619b3d")),
-          EventId: "ffffffff-0000-4000-8000-000000000000",
-          EventName: "Drop-in Hockey (masters)",
-        },
-      ],
     };
-    expect(
-      parse(rinks, clash, ["drop-in"]).every((s) => s.goalies === undefined),
-    ).toBe(true);
-    // Another sheet: no pair.
-    const other = {
-      ...two,
-      classes: two.classes.map((c) =>
-        c.EventId.startsWith("c3929ecc")
-          ? { ...c, Facility: "Rec.Complex - Arena 2" }
-          : c,
-      ),
-    };
-    expect(parse(rinks, other, ["drop-in"])[0]?.goalies).toBeUndefined();
+    for (const body of [portMoody, withSpots]) {
+      const sessions = parse(rinks, body, ["drop-in"]);
+      expect(sessions).toHaveLength(1);
+      expect(sessions[0]?.ref).toBe(
+        "9d619b3d-8178-4bce-8934-d0eb084442ea-20261216-1130",
+      );
+      expect(sessions[0]?.goalies).toBeUndefined();
+    }
+    expect(parse(rinks, withSpots, ["drop-in"])[0]?.spots).toStrictEqual({
+      left: 10,
+    });
   });
 
   it("reads Coquitlam's players-only and goalies-only entries as one session", () => {

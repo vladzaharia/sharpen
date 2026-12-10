@@ -27,6 +27,7 @@ const services: PerfectMindConfig = {
 const courses: PerfectMindConfig = {
   adapter: "perfectmind",
   instance: "nvrc",
+  listing: "courses",
   site: 23734,
   widget: "a28b2c65-61af-407f-80d1-eaa58f30a94a",
   calendar: "a1213731-2476-4eb7-9546-31627d57fd70",

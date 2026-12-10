@@ -268,15 +268,24 @@ export class RinkFeed extends DurableObject<Env> {
         startsAt: row.starts_at,
         endsAt: row.ends_at,
         ...(row.surface === null ? {} : { surface: row.surface }),
-        ...(row.spots_left === null || row.spots_capacity === null
+        ...(row.spots_left === null
           ? {}
-          : { spots: { left: row.spots_left, capacity: row.spots_capacity } }),
-        ...(row.goalies_left === null || row.goalies_capacity === null
+          : {
+              spots: {
+                left: row.spots_left,
+                ...(row.spots_capacity === null
+                  ? {}
+                  : { capacity: row.spots_capacity }),
+              },
+            }),
+        ...(row.goalies_left === null
           ? {}
           : {
               goalies: {
                 left: row.goalies_left,
-                capacity: row.goalies_capacity,
+                ...(row.goalies_capacity === null
+                  ? {}
+                  : { capacity: row.goalies_capacity }),
               },
             }),
         ...(row.name === null ? {} : { name: row.name }),
@@ -308,11 +317,11 @@ export class RinkFeed extends DurableObject<Env> {
             s.startsAt,
             s.endsAt,
             s.surface ?? null,
-            s.spots ? [s.spots.left, s.spots.capacity] : null,
+            s.spots ? [s.spots.left, s.spots.capacity ?? null] : null,
             s.kind,
             s.name ?? null,
             s.group ?? null,
-            s.goalies ? [s.goalies.left, s.goalies.capacity] : null,
+            s.goalies ? [s.goalies.left, s.goalies.capacity ?? null] : null,
           ]),
           rinks.map((r) => [r.id, r.kind, r.fetchedAt !== null, r.stale]),
         ]),
