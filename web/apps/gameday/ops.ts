@@ -105,8 +105,34 @@ export type GamePayload =
       force?: boolean;
     }
   | { action: "game-cancel" | "game-restore" | "game-nudge"; gameId: string };
+/** A game's penalties: a Captain's row, its removal, a class for a row with none, and the answer to a held difference. */
+export type PenaltyPayload =
+  | {
+      action: "penalty-add";
+      gameId: string;
+      personId: string;
+      infraction: string;
+      minutes: number;
+      class: string;
+      period?: string;
+      clock?: string;
+    }
+  | { action: "penalty-remove"; gameId: string; penaltyId: string }
+  | {
+      action: "penalty-class";
+      gameId: string;
+      penaltyId: string;
+      class: string;
+    }
+  | {
+      action: "penalty-decide";
+      gameId: string;
+      id: string;
+      decision: "apply" | "keep";
+    };
 export type Payload =
   | GamePayload
+  | PenaltyPayload
   | MarkPayload
   | ConfirmPayload
   | AllShowedPayload

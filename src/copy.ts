@@ -415,3 +415,19 @@ export const resultAction = (scored: boolean) =>
 
 /** The toast for a nudge that quiet hours left no time to send. */
 export const NUDGE_QUIET = "Too late to nudge";
+
+/** The penalty classes, written out once for Discord and the web: never a code or an abbreviation. */
+export const PENALTY_CLASS_NAMES = {
+  minor: "Minor",
+  double: "Double minor",
+  major: "Major",
+  misconduct: "Misconduct",
+  game: "Game misconduct",
+  match: "Match",
+  shot: "Penalty shot",
+  bench: "Bench minor",
+  unknown: "Class unknown",
+} as const;
+/** The two answers to a difference between the league's penalties and a person's. */
+export const USE_LEAGUE = "Use league";
+export const KEEP_MINE = "Keep mine";

@@ -48,8 +48,6 @@ const inServer = <T>(run: (sql: SqlStorage, core: Core) => T) =>
 
 // Dates far ahead, so they stay in the future: the fall-back and spring-forward Sundays of 2040.
 const ON = "2040-01-12";
-const AMBIGUOUS = { date: "2040-11-04", time: "01:30" };
-const MISSING = { date: "2040-03-11", time: "02:30" };
 const input = {
   teamId: "t1",
   kind: "scrimmage",
@@ -319,6 +317,32 @@ describe("Game Day penalties", () => {
     expect(await saved(op(alt, body, opId))).toEqual(result);
     expect((await rows(gameId)).map((row) => row.id)).toEqual(["up:1"]);
     expect((await refused(op(skater, body))).code).toBe("bad-input");
+  });
+
+  it("picks the class of a penalty that has none, once", async () => {
+    const gameId = await setup();
+    await inServer((sql) =>
+      sql.exec(
+        `INSERT INTO penalties (id, game_id, team_id, seq, person_id, sheet_name, period, class, source, entered_by, created_at)
+         VALUES ('up:1', ?, 't1', 1, 'mem', 'Member', '1', 'unknown', 'upload', 'u', 1)`,
+        gameId,
+      ),
+    );
+    const body = {
+      action: "penalty-class",
+      gameId,
+      penaltyId: "up:1",
+      class: "major",
+    };
+    expect((await refused(op(member, body))).code).toBe("not-captain");
+    expect(
+      field(await refused(op(skater, { ...body, class: "unknown" }))),
+    ).toBe("class");
+    await saved(op(alt, body));
+    expect((await rows(gameId))[0]).toMatchObject({ class: "major" });
+    expect((await refused(op(skater, { ...body, class: "minor" }))).code).toBe(
+      "bad-input",
+    );
   });
 
   it("refuses to add once the league's penalties are in", async () => {

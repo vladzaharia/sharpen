@@ -8,7 +8,12 @@ import {
 } from "./gameday";
 import { type GameCaller, ownGame, refusing, whoOf } from "./gameday-games";
 import { decideReview } from "./league/sync";
-import { evaluatePerson, rowsOf } from "./penalties";
+import {
+  evaluatePeople,
+  evaluatePerson,
+  gamePeople as penaltyPeople,
+  rowsOf,
+} from "./penalties";
 
 /**
  * The Game Day actions of a game's penalties: add and remove a Captain or Alternate row, and decide the held difference
@@ -18,6 +23,7 @@ import { evaluatePerson, rowsOf } from "./penalties";
 export const PENALTY_ACTIONS = [
   "penalty-add",
   "penalty-remove",
+  "penalty-class",
   "penalty-decide",
 ] as const;
 export type PenaltyAction = (typeof PENALTY_ACTIONS)[number];
@@ -124,6 +130,27 @@ function remove(
   return done(caller, game.id, { penaltyId: row.id });
 }
 
+/** The class of a penalty that came with none a person could read; until one is picked it counts 0 (18.5). */
+function pickClass(
+  caller: GameCaller,
+  now: number,
+  payload: Record<string, unknown>,
+): OpResult {
+  const sql = caller.core.storage.sql;
+  const game = ownGame(caller, payload.gameId);
+  const row = rowsOf(sql, game.id).find(
+    (item) => item.id === payload.penaltyId && item.superseded_at === null,
+  );
+  if (!row) throw new GamedayRefusal("Penalty not found.", "bad-input");
+  const klass = CLASSES.find((value) => value === payload.class);
+  if (!klass) throw new GamedayRefusal("Choose a class.", "bad-input", "class");
+  if (row.class !== "unknown")
+    throw new GamedayRefusal("That penalty has a class.", "bad-input");
+  sql.exec("UPDATE penalties SET class = ? WHERE id = ?", klass, row.id);
+  evaluatePeople(sql, penaltyPeople(sql, game.id), now);
+  return done(caller, game.id, { penaltyId: row.id, class: klass });
+}
+
 function decide(
   caller: GameCaller,
   now: number,
@@ -171,6 +198,8 @@ export function applyPenaltyOp(
       return add(caller, now, payload);
     case "penalty-remove":
       return remove(caller, now, payload);
+    case "penalty-class":
+      return pickClass(caller, now, payload);
     case "penalty-decide":
       return decide(caller, now, payload);
     default:
