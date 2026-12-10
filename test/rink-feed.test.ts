@@ -1093,6 +1093,86 @@ describe("robots", () => {
     expect(bondCalls()).toHaveLength(0);
     expect((await rinkRow("everett")).last_error).toBe("robots");
   });
+
+  const bondRobotsCalls = () =>
+    site.calls.filter(
+      (c) => bondRobots(new URL(c.url)) && c.url.endsWith("/robots.txt"),
+    );
+  const redirectBond = (location: string, status = 301) => {
+    site.robots = (host) =>
+      host === BOND
+        ? new Response(null, { status, headers: { Location: location } })
+        : new Response("User-agent: *\nAllow: /\n");
+  };
+
+  it("a 301 to an http front page means no robots file", async () => {
+    // The chain of anc.ca.apm.activecommunities.com/robots.txt.
+    redirectBond("http://www.activecommunities.com");
+    await start();
+    await drain(START + HOUR);
+    expect(bondRobotsCalls()).toHaveLength(1);
+    expect(site.calls.some((c) => c.url.startsWith("http://"))).toBe(false);
+    expect(bondCalls()).toHaveLength(1);
+  });
+
+  it("a 302 to an https page that is not robots.txt means no robots file", async () => {
+    redirectBond("https://example.com/solutions/active-net", 302);
+    await start();
+    await drain(START + HOUR);
+    expect(bondRobotsCalls()).toHaveLength(1);
+    expect(site.calls.some((c) => c.url.includes("example.com"))).toBe(false);
+    expect(bondCalls()).toHaveLength(1);
+  });
+
+  it("a query on the target does not make it a robots path", async () => {
+    redirectBond(`https://${BOND}/front?next=/robots.txt#/robots.txt`);
+    await start();
+    await drain(START + HOUR);
+    expect(bondRobotsCalls()).toHaveLength(1);
+    expect(bondCalls()).toHaveLength(1);
+  });
+
+  it("a second hop to a front page ends the chain as no file", async () => {
+    site.robots = (host) =>
+      host === BOND
+        ? new Response(null, {
+            status: 302,
+            headers: { Location: "https://example.com/robots.txt" },
+          })
+        : host === "example.com"
+          ? new Response(null, {
+              status: 301,
+              headers: { Location: "http://www.example.com" },
+            })
+          : new Response("User-agent: *\nAllow: /\n");
+    await start();
+    await drain(START + HOUR);
+    expect(
+      site.calls.filter((c) => new URL(c.url).host === "example.com"),
+    ).toHaveLength(1);
+    expect(bondRobotsCalls()).toHaveLength(1);
+    expect(site.calls.some((c) => c.url.startsWith("http://"))).toBe(false);
+    expect(bondCalls()).toHaveLength(1);
+  });
+
+  it("a Location that cannot be parsed blocks the host", async () => {
+    expectLogs("rink_source_failed");
+    redirectBond("http://[bad");
+    await start();
+    await drain(START + HOUR);
+    expect(bondCalls()).toHaveLength(0);
+    expect((await rinkRow("everett")).last_error).toBe("robots");
+  });
+
+  it("a no-file result is kept for the day", async () => {
+    redirectBond("http://www.activecommunities.com");
+    await start();
+    await drain(START + HOUR);
+    const first = bondRobotsCalls().length;
+    await drain(START + 6 * HOUR);
+    expect(bondRobotsCalls()).toHaveLength(first);
+    expect(first).toBe(1);
+  });
 });
 
 describe("failures", () => {
