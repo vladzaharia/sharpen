@@ -4,6 +4,7 @@ export type Classified = { group?: SessionGroup; name?: string };
 
 const NEVER = [
   /sub\s*goalie/i,
+  /\bdbhl\b/i,
   /\b(freestyle|aspire|ice dance|figure|learn to skate|lts)\b/i,
 ];
 const INVITE_ONLY = /invite[- ]only/i;
@@ -21,7 +22,7 @@ const PLAIN_NAMES = new Set([
   "novice",
   "beginner",
 ]);
-const NAME_MAX = 40;
+export const NAME_MAX = 40;
 
 const older = (title: string) =>
   [...title.matchAll(AGE_PLUS)].some((m) => m[1] !== "18") ||
@@ -90,7 +91,11 @@ export function dropInName(raw: string): string {
   return (space > 0 ? cut.slice(0, space) : cut.slice(0, NAME_MAX)).trim();
 }
 
-/** null: never posted (sub-goalie sign-up, non-hockey "drop-in" skating). */
+/** The key of a named drop-in's switch: its name lower-cased, trimmed, with single inner spaces. */
+export const nameKey = (name: string): string =>
+  name.toLowerCase().replace(/\s+/g, " ").trim().slice(0, NAME_MAX).trim();
+
+/** null: never posted (sub-goalie sign-up, DBHL, non-hockey "drop-in" skating). */
 export function classify(
   kind: SessionKind,
   title: string,

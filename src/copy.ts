@@ -394,6 +394,8 @@ export const GROUP_NAMES = {
   skills: "Skills classes",
   youth: "Youth",
 } as const;
+/** A group of one kind of session, as a choice is named. */
+export const groupLabel = (kind: string, words: string) => `${kind} · ${words}`;
 /** ISO weekdays the post can go out on. */
 export const WEEKDAY_NAMES: Record<number, string> = {
   1: "Monday",

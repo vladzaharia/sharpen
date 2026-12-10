@@ -20,6 +20,15 @@ import {
 
 /** A field a section's store labels itself (`SectionStore.describe`), by the line that carries the label. */
 const LABEL_LINES: Record<string, string> = { postHour: "postTimeLabel" };
+/** A `choices` field whose store lists its choices in words, by the line that carries them. */
+const CHOICE_LINES: Record<string, string> = { groups: "groupChoices" };
+
+const optionsOf = (own: Record<string, unknown> | undefined, id: string) => {
+  const said = own?.[CHOICE_LINES[id] ?? ""];
+  return Array.isArray(said)
+    ? (said as { value: string; label: string }[])
+    : undefined;
+};
 
 export type GroupView = {
   id: string;
@@ -193,6 +202,7 @@ export function SettingsForm({
                   }}
                   disabled={!editable || busy}
                   env={env}
+                  options={optionsOf(ownOf(data)[section.id], field.id)}
                 />
               </div>
             ))}

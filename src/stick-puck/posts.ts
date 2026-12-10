@@ -175,7 +175,7 @@ export function arenaWeekOf(
       (s) =>
         s.rinkId === rinkId &&
         kindOf(s) === kind &&
-        groupOn(settings, kind, s.group),
+        groupOn(settings, kind, s.group, s.name),
     ),
     status: snapshot.rinks.find(
       (r) => r.id === rinkId && kindOf(r) === kind,

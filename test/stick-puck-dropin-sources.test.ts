@@ -149,12 +149,7 @@ describe("Sno-King drop-ins", () => {
     });
     expect(weekend).not.toHaveProperty("name");
     expect(weekend).not.toHaveProperty("group");
-    expect(by(sessions, "526079")).toMatchObject({
-      group: "named",
-      name: "DBHL",
-      spots: { left: 10, capacity: 20 },
-      goalies: { left: 2, capacity: 2 },
-    });
+    expect(by(sessions, "526079")).toBeUndefined();
     expect(by(sessions, "498662")).toBeUndefined();
   });
 
@@ -335,7 +330,9 @@ describe("classify", () => {
       undefined,
       { group: "named", name: "SKAHL beginner" },
     ],
-    ["drop-in", "DBHL", undefined, { group: "named", name: "DBHL" }],
+    ["drop-in", "DBHL", undefined, null],
+    ["drop-in", "Goalie - DBHL Scrimmage", undefined, null],
+    ["drop-in", "DBHL Skater", undefined, null],
     [
       "drop-in",
       "MH's Chill Drop-In",

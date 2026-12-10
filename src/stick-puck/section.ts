@@ -1,15 +1,69 @@
-import { postTimeLabel, STICK_PUCK_UNAVAILABLE } from "../copy";
+import {
+  GROUP_NAMES,
+  groupLabel,
+  KIND_NAMES,
+  postTimeLabel,
+  SETTING_INVALID,
+  STICK_PUCK_UNAVAILABLE,
+} from "../copy";
+import type { Core } from "../core/module";
 import type { SectionStore } from "../core/sections";
 import { InputError } from "../errors";
 import { zoneName } from "../zones";
-import { syncArenaPosts } from "./posts";
+import { nameKey } from "./groups";
+import { packOf } from "./packs";
+import { spSnapshot, syncArenaPosts } from "./posts";
 import {
   iceReceivesLines,
+  namedKeyOf,
   type SpSettings,
   saveSpSettings,
   serverZone,
   spSettings,
 } from "./settings";
+import { addDays, localDate, mondayOf } from "./time";
+import { GROUP_KEYS, NAMED_PREFIX } from "./types";
+
+/** The named drop-ins of the stored current and next week, by key: the name as the feed gives it. */
+function offeredNames(core: Core, now: number): Map<string, string> {
+  const area = spSettings(core.storage.sql).area;
+  const pack = packOf(area);
+  const names = new Map<string, string>();
+  if (!area || !pack) return names;
+  const monday = mondayOf(localDate(Math.floor(now / 1000), pack.timeZone));
+  for (const week of [monday, addDays(monday, 7)])
+    for (const s of spSnapshot(core, area, week)?.sessions ?? [])
+      if (s.group === "named" && s.name && !names.has(nameKey(s.name)))
+        names.set(nameKey(s.name), s.name);
+  return names;
+}
+
+/** The groups to choose from, in words: the fixed ones, then each name offered or already on, by name. */
+function groupChoices(core: Core, now: number) {
+  const names = offeredNames(core, now);
+  for (const key of spSettings(core.storage.sql).groups) {
+    const named = namedKeyOf(key);
+    if (named !== null && !names.has(named)) names.set(named, named);
+  }
+  return [
+    ...GROUP_KEYS.map((value) => {
+      const [kind = "", group = ""] = value.split(":");
+      return {
+        value,
+        label: groupLabel(
+          KIND_NAMES[kind as keyof typeof KIND_NAMES],
+          GROUP_NAMES[group as keyof typeof GROUP_NAMES],
+        ),
+      };
+    }),
+    ...[...names]
+      .sort(([, a], [, b]) => a.localeCompare(b))
+      .map(([key, name]) => ({
+        value: `${NAMED_PREFIX}${key}`,
+        label: groupLabel(KIND_NAMES["drop-in"], name),
+      })),
+  ];
+}
 
 /**
  * The Ice times section's store: its field ids are the stored settings' keys. A save posts what it
@@ -26,11 +80,22 @@ export const iceStore: SectionStore = {
     }
   },
   describe: (core, now) => ({
-    receives: iceReceivesLines(core, now),
+    receives: iceReceivesLines(core, now, offeredNames(core, now)),
+    groupChoices: groupChoices(core, now),
     postTimeLabel: postTimeLabel(zoneName(serverZone(core), now)),
   }),
   save(core, values, by) {
     const now = Date.now();
+    const asked = (values as Partial<SpSettings>).groups;
+    if (asked) {
+      const stored = spSettings(core.storage.sql).groups as string[];
+      const offered = offeredNames(core, now);
+      for (const key of asked) {
+        const named = namedKeyOf(key);
+        if (named !== null && !offered.has(named) && !stored.includes(key))
+          throw new InputError(SETTING_INVALID, "groups");
+      }
+    }
     saveSpSettings(core.storage.sql, values as Partial<SpSettings>, by, now);
     syncArenaPosts(core, now, true);
   },

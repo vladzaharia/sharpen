@@ -55,12 +55,16 @@ export const SP_HOURS: readonly number[] = Array.from(
 );
 /** ISO weekdays the post can go out on, in the order the form lists them: Thursday through Monday. */
 export const SP_DAYS: readonly number[] = [4, 5, 6, 7, 1];
-export type GroupKey = `${SessionKind}:${SessionGroup}`;
+export type GroupKey = `${SessionKind}:${Exclude<SessionGroup, "named">}`;
+/** One named drop-in's switch: its name's key (`nameKey`). */
+export type NamedKey = `drop-in:named:${string}`;
+export const NAMED_PREFIX = "drop-in:named:";
+/** At most this many named switches are stored. */
+export const NAMED_MAX = 50;
 /** Settings order, and the order of the card select's options. */
 export const GROUP_KEYS: readonly GroupKey[] = [
   "stick-puck:youth-family",
   "stick-puck:female",
-  "drop-in:named",
   "drop-in:45-plus",
   "drop-in:invite-only",
   "drop-in:skills",

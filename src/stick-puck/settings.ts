@@ -7,6 +7,7 @@ import {
   NO_AREA_NO_POSTS,
   NO_CHANNEL,
   postFailedIn,
+  SETTING_INVALID,
   WEEKDAY_NAMES,
 } from "../copy";
 import type { Core } from "../core/module";
@@ -15,12 +16,16 @@ import { channelOf, resolveChannel } from "../core/slots";
 import { InputError } from "../errors";
 import type { Settings } from "../settings";
 import { DEFAULT_TIMEZONE } from "../zones";
+import { NAME_MAX, nameKey } from "./groups";
 import { packOf } from "./packs";
 import { localDate, mondayOf } from "./time";
 import {
   DI_KIND,
   GROUP_KEYS,
   type GroupKey,
+  NAMED_MAX,
+  NAMED_PREFIX,
+  type NamedKey,
   type PackId,
   SESSION_KINDS,
   type SessionGroup,
@@ -36,7 +41,7 @@ export type SpSettings = {
   dropInChannelId: string | null;
   postDay: number;
   postHour: number;
-  groups: GroupKey[];
+  groups: (GroupKey | NamedKey)[];
 };
 export { SP_DAYS, SP_HOURS };
 
@@ -48,6 +53,21 @@ type Row = {
   post_hour: number;
   group_keys: string;
 };
+
+/** The key of a named switch, or null when the text is not one. */
+export const namedKeyOf = (key: unknown): string | null => {
+  if (typeof key !== "string" || !key.startsWith(NAMED_PREFIX)) return null;
+  const name = key.slice(NAMED_PREFIX.length);
+  return name && name.length <= NAME_MAX ? name : null;
+};
+
+/** The chosen groups in settings order: the fixed ones, then the named ones by name. */
+const orderGroups = (keys: readonly unknown[]): (GroupKey | NamedKey)[] => [
+  ...GROUP_KEYS.filter((key) => keys.includes(key)),
+  ...[...new Set(keys)]
+    .filter((key): key is NamedKey => namedKeyOf(key) !== null)
+    .sort(),
+];
 
 export function spSettings(sql: Pick<SqlStorage, "exec">): SpSettings {
   const row = sql
@@ -61,9 +81,7 @@ export function spSettings(sql: Pick<SqlStorage, "exec">): SpSettings {
     dropInChannelId: row?.drop_in_channel_id ?? null,
     postDay: row?.post_day ?? 7,
     postHour: row?.post_hour ?? 18,
-    groups: GROUP_KEYS.filter((key) =>
-      (JSON.parse(row?.group_keys ?? "[]") as string[]).includes(key),
-    ),
+    groups: orderGroups(JSON.parse(row?.group_keys ?? "[]") as string[]),
   };
 }
 
@@ -79,17 +97,20 @@ export function saveSpSettings(
     patch.groups !== undefined &&
     !(
       Array.isArray(patch.groups) &&
-      patch.groups.every((key) => GROUP_KEYS.includes(key))
+      patch.groups.length <= GROUP_KEYS.length + NAMED_MAX &&
+      patch.groups.every(
+        (key) => GROUP_KEYS.includes(key as GroupKey) || namedKeyOf(key),
+      )
     )
   )
-    throw new InputError("Choose groups from the list.", "groups");
+    throw new InputError(SETTING_INVALID, "groups");
   const next = {
     ...current,
     ...patch,
-    groups: GROUP_KEYS.filter((key) =>
-      (patch.groups ?? current.groups).includes(key),
-    ),
+    groups: orderGroups(patch.groups ?? current.groups),
   };
+  if (next.groups.filter((key) => namedKeyOf(key)).length > NAMED_MAX)
+    throw new InputError(SETTING_INVALID, "groups");
   if (patch.area !== undefined && patch.area !== null && !packOf(patch.area))
     throw new InputError("Choose an area from the list.", "area");
   for (const [value, field] of [
@@ -148,7 +169,14 @@ export const groupOn = (
   s: SpSettings,
   kind: SessionKind,
   group?: SessionGroup,
-) => !group || s.groups.includes(`${kind}:${group}`);
+  name?: string,
+) =>
+  !group ||
+  s.groups.includes(
+    group === "named"
+      ? `${NAMED_PREFIX}${nameKey(name ?? "")}`
+      : (`${kind}:${group}` as GroupKey),
+  );
 
 /** The server's zone, for the post day and time. */
 export const serverZone = (core: Core): string =>
@@ -178,7 +206,11 @@ function weekFailing(
 }
 
 /** What the server will receive, as the settings read says it: each kind's post, or its missing channel, then the groups that also post. */
-export function iceReceivesLines(core: Core, now: number): string[] {
+export function iceReceivesLines(
+  core: Core,
+  now: number,
+  names: ReadonlyMap<string, string> = new Map(),
+): string[] {
   const s = spSettings(core.storage.sql);
   const channels = SESSION_KINDS.map((kind) => kindChannel(core, kind));
   if (!s.area) return [NO_AREA_NO_POSTS];
@@ -202,10 +234,12 @@ export function iceReceivesLines(core: Core, now: number): string[] {
     );
     const also = s.groups
       .filter((key) => key.startsWith(`${kind}:`))
-      .map(
-        (key) =>
-          GROUP_NAMES[key.slice(kind.length + 1) as keyof typeof GROUP_NAMES],
-      );
+      .map((key) => {
+        const named = namedKeyOf(key);
+        return named === null
+          ? GROUP_NAMES[key.slice(kind.length + 1) as keyof typeof GROUP_NAMES]
+          : (names.get(named) ?? named);
+      });
     if (also.length) lines.push(alsoPosts(name, also));
   });
   return lines;

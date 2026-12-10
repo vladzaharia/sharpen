@@ -162,6 +162,99 @@ describe("the Ice times section's values", () => {
     });
   });
 
+  it("offers this and next week's names and the stored ones, in words", async () => {
+    const rows = RINKS.map((id) => ({ id, fetchedAt: 1, stale: false }));
+    const base = arenaWeek("snoking-renton", 0).sessions[0] as Session;
+    const named = (name: string, ref: string): Session => ({
+      ...base,
+      kind: "drop-in",
+      ref,
+      name,
+      group: "named",
+    });
+    const week = (from: string, sessions: Session[]) =>
+      sql((db) =>
+        db.exec(
+          "INSERT INTO sp_weeks (pack_id, week_start, snapshot, version, fetched_at) VALUES ('seattle', ?, ?, 'v', 0)",
+          from,
+          JSON.stringify({ from, sessions, version: "v", rinks: rows }),
+        ),
+      );
+    await week("2026-12-07", [
+      named("SKAHL beginner", "a"),
+      named("MH's Chill", "b"),
+    ]);
+    await week("2026-12-14", [named("MH's  Chill", "c")]);
+    await week("2026-12-21", [named("Later", "d")]);
+    await save(FULL);
+    const read = async () => {
+      const answer = await workshop().settingsRead(admin, guildId);
+      const own = "own" in answer ? answer.own["ice-times"] : undefined;
+      return (own?.groupChoices as { value: string; label: string }[]).filter(
+        (c) => c.value.startsWith("drop-in:named:"),
+      );
+    };
+    expect(await read()).toEqual([
+      { value: "drop-in:named:mh's chill", label: "Drop in · MH's Chill" },
+      {
+        value: "drop-in:named:skahl beginner",
+        label: "Drop in · SKAHL beginner",
+      },
+    ]);
+    // Offered names save; a name nobody offers is refused; the old single switch is not a choice.
+    expect(await save({ groups: ["drop-in:named:skahl beginner"] })).toEqual({
+      error: "",
+      field: undefined,
+    });
+    for (const key of [
+      "drop-in:named:later",
+      "drop-in:named:",
+      "drop-in:named",
+    ])
+      expect(await save({ groups: [key] })).toEqual({
+        error: SETTING_INVALID,
+        field: "groups",
+      });
+    expect((await stored()).groups).toEqual(["drop-in:named:skahl beginner"]);
+    // A stored name that is no longer offered is still listed, and can be turned off.
+    await sql((db) => db.exec("DELETE FROM sp_weeks"));
+    expect((await read()).map((c) => c.value)).toEqual([
+      "drop-in:named:skahl beginner",
+    ]);
+    expect(await save({ groups: [] })).toEqual({ error: "", field: undefined });
+    expect(await read()).toEqual([]);
+  });
+
+  it("drops the old single named switch on read", async () => {
+    await save(FULL);
+    await sql((db) =>
+      db.exec(
+        "UPDATE sp_settings SET group_keys = ? WHERE id = 1",
+        JSON.stringify(["drop-in:named", "drop-in:youth", "drop-in:named:x"]),
+      ),
+    );
+    expect((await stored()).groups).toEqual([
+      "drop-in:youth",
+      "drop-in:named:x",
+    ]);
+  });
+
+  it("stores at most fifty names of at most forty characters", async () => {
+    const keys = Array.from({ length: 51 }, (_, i) => `drop-in:named:n${i}`);
+    const refused = (groups: string[]) =>
+      sql((db) => {
+        try {
+          saveSpSettings(db, { groups } as never, admin.id, 1);
+          return false;
+        } catch {
+          return true;
+        }
+      });
+    expect(await refused(keys)).toBe(true);
+    expect(await refused(keys.slice(1))).toBe(false);
+    expect(await refused([`drop-in:named:${"x".repeat(41)}`])).toBe(true);
+  });
+
   it("clears the area and the channels", async () => {
     await save({ ...FULL, dropInChannelId: OTHER });
     expect(
@@ -603,13 +696,19 @@ describe("what the settings read says about Ice times", () => {
     await save({
       ...FULL,
       dropInChannelId: OTHER,
-      groups: ["stick-puck:female", "drop-in:named", "drop-in:45-plus"],
+      groups: ["stick-puck:female", "drop-in:45-plus"],
     });
+    await sql((db) =>
+      db.exec(
+        "UPDATE sp_settings SET group_keys = json_insert(group_keys, '$[#]', ?) WHERE id = 1",
+        "drop-in:named:mh's chill",
+      ),
+    );
     expect(await lines()).toEqual([
       `Stick and Puck posts Sunday at 6 PM in <#${CHANNEL}>`,
       "Stick and Puck also posts Female only",
       `Drop in posts Sunday at 6 PM in <#${OTHER}>`,
-      "Drop in also posts Named groups, 45 and over",
+      "Drop in also posts 45 and over, mh's chill",
     ]);
     // One channel for both.
     await save({ dropInChannelId: CHANNEL, groups: [] });

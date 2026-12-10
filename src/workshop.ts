@@ -569,7 +569,15 @@ type SessionSeries = RepeatSchedule & {
 /** A section's own stored values as the settings read carries them: plain values, so they cross the RPC boundary. */
 type OwnValues = Record<
   string,
-  Record<string, string | number | boolean | string[] | null>
+  Record<
+    string,
+    | string
+    | number
+    | boolean
+    | string[]
+    | { value: string; label: string }[]
+    | null
+  >
 >;
 type Assignable = Set<string> | "failed" | null;
 /** The discipline writes only the dashboard's managers make; Discord and Game Day reach the domain directly. */

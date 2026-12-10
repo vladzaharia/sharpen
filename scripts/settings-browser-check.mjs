@@ -88,6 +88,16 @@ try {
           channelId: CHANNELS[1].id,
           dropInChannelId: "",
           groups: ["stick-puck:female"],
+          groupChoices: [
+            ["stick-puck:youth-family", "Stick and Puck · Youth and family"],
+            ["stick-puck:female", "Stick and Puck · Female only"],
+            ["drop-in:45-plus", "Drop in · 45 and over"],
+            ["drop-in:invite-only", "Drop in · Invite only"],
+            ["drop-in:skills", "Drop in · Skills classes"],
+            ["drop-in:female", "Drop in · Female only"],
+            ["drop-in:youth", "Drop in · Youth"],
+            ["drop-in:named:mh's chill", "Drop in · MH's Chill"],
+          ].map(([value, label]) => ({ value, label })),
           postDay: 4,
           postHour: 18,
           receives: [
@@ -516,6 +526,7 @@ try {
       await layout("ice-times");
       await pick(ice, "Drop in channel", "rink-alerts");
       await ice.getByLabel("Drop in · Female only", { exact: true }).check();
+      await ice.getByLabel("Drop in · MH's Chill", { exact: true }).check();
       await shot("filled");
       let saved = await written(() => save.click());
       assert.equal(saved.section, "ice-times");
@@ -523,6 +534,7 @@ try {
       assert.deepEqual(saved.values.groups, [
         "stick-puck:female",
         "drop-in:female",
+        "drop-in:named:mh's chill",
       ]);
       await page.getByText("Ice times saved.").waitFor();
       await page.reload();
