@@ -570,7 +570,7 @@ function lateButtons(
         type: 2,
         style: 5,
         label: "Open game",
-        url: webUrl(`/games/${gameId}`),
+        url: webUrl(`/apps/gameday/${gameId}`),
       },
     ];
   const s = detailOf(alert).suggest;
@@ -635,8 +635,8 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
           {
             type: 2,
             style: 5,
-            label: "Open Sharpen",
-            url: webUrl(`/games/${game.id}`),
+            label: "Game day",
+            url: webUrl(`/apps/gameday/${game.id}`),
           },
         ]
       : alert.kind === "sheet-differs" && game && !resolved
@@ -687,7 +687,7 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
                     type: 2,
                     style: 5,
                     label: "Open game",
-                    url: webUrl(`/games/${game.id}`),
+                    url: webUrl(`/apps/gameday/${game.id}`),
                   },
                 ]
               : [
@@ -777,7 +777,7 @@ function statusMessage(core: Core, gameId: string, dm = false): Message | null {
                 type: 2,
                 style: 5,
                 label: "Open game",
-                url: webUrl(`/games/${game.id}`),
+                url: webUrl(`/apps/gameday/${game.id}`),
               }
             : {
                 type: 2,

@@ -175,6 +175,14 @@ async function input(request: Request) {
     throw new InputError("Couldn’t read that. Try again.");
   return data as Record<string, unknown>;
 }
+/** `/api/team/*` reads that are not for managers only. */
+const DASHBOARD_FREE = [
+  "/api/team/me",
+  "/api/team/discipline",
+  "/api/team/league",
+  "/api/team/season",
+];
+
 export async function profileRoute(
   request: Request,
   env: Env,
@@ -311,7 +319,13 @@ export async function profileRoute(
       const season = url.searchParams.get("season");
       const off = await workshop.teamRefusal();
       if (off) throw new InputError(off);
-      // A team's C/A open its page without the operator role; the Workshop decides who may see which team.
+      // Captains and Alternates work in Discord and Game Day; these reads are the dashboard's, for managers and administrators.
+      // A team's discipline has no Discord or Game Day screen yet, and `me` is a player's own, so both stay open to their holders.
+      if (
+        !DASHBOARD_FREE.includes(url.pathname) &&
+        !(await workshop.accessTiers(auth.actor)).manager
+      )
+        return jsonError("Only a manager can see this.", 403);
       if (url.pathname === "/api/team/team") {
         const page = await workshop.teamPage(
           auth.actor,

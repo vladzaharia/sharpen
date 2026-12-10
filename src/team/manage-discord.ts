@@ -1239,7 +1239,7 @@ function calledOffPanel(context: TeamContext, game: CardGame, confirm = false) {
                 type: 2,
                 style: 5,
                 label: "Open game",
-                url: webUrl(`/games/${game.id}`),
+                url: webUrl(`/apps/gameday/${game.id}`),
               },
             ],
       },

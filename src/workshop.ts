@@ -423,6 +423,13 @@ type EquipmentJob = {
   next_attempt: number;
   attempts: number;
 };
+/** Team actions whose Captain and Alternate path is Discord or Game Day: the dashboard route is for managers. */
+const managerTeamAction = (action: string) =>
+  /^(?:game-(?:add|edit|cancel|restore|delete)|result-enter|settings-team|sync-now|rank-(?:set|clear))$/.test(
+    action,
+  ) ||
+  isPlayerAction(action) ||
+  isMergeAction(action);
 // About 15 minutes of backoff before an unpublished post is dead-lettered.
 const POST_ATTEMPTS = 20;
 const deferredPrivate = { type: 5, data: { flags: 64 } };
@@ -447,7 +454,8 @@ const EQUIPMENT_CONTROLS: MessageRows = [
     ],
   },
 ];
-export function errorControls(customId = ""): MessageRows {
+/** `manager`: only a manager is sent to the league page; a Captain or Alternate is sent to Game Day. */
+export function errorControls(customId = "", manager = false): MessageRows {
   const button = (label: string, custom_id: string) => ({
     type: 2 as const,
     style: 2 as const,
@@ -470,8 +478,8 @@ export function errorControls(customId = ""): MessageRows {
           {
             type: 2 as const,
             style: 5 as const,
-            label: "Open league",
-            url: webUrl("/league"),
+            label: manager ? "Open league" : "Open Game Day",
+            url: webUrl(manager ? "/league" : "/apps/gameday"),
           },
         ]
       : game
@@ -1694,6 +1702,12 @@ export class Workshop extends DurableObject<Env> {
       const deny = (ok: boolean, message: string) => {
         if (!ok) throw new InputError(message);
       };
+      // Captains and Alternates work in Discord and Game Day; these actions are the dashboard's, for managers and administrators.
+      // Retrying a post, league decisions and discipline have no screen there yet, so they stay open to their holders.
+      deny(
+        access.manager || !managerTeamAction(action),
+        "Only a manager can do this.",
+      );
       let extra: Record<string, unknown> = {};
       this.profiles.ensure(actor);
       recordVerified(this.ctx.storage, verified);
@@ -6060,6 +6074,10 @@ export class Workshop extends DurableObject<Env> {
     return {
       enabledModules: enabledModules(modulesOf(this.ctx.storage)),
       settings: access.manager || access.sharpener,
+      // Holds Game Day: a Captain or Alternate with no dashboard tier is sent there from a dashboard link.
+      gameday: (await this.apps(actor)).apps.some(
+        (app) => app.id === "gameday",
+      ),
     };
   }
   /** Writes `guild-id` the first time a guild-scoped request reaches a server the Worker has not seen (settings design 6.1). */
@@ -7276,7 +7294,14 @@ export class Workshop extends DurableObject<Env> {
       /^sharpen:(?:finish-(?:confirm|back|cancel)|(?:confirm|revise)-hollow):(\d{17,20})$/.exec(
         custom,
       );
-    if (!pending) return errorControls(custom);
+    if (!pending)
+      return errorControls(
+        custom,
+        Boolean(
+          actor &&
+            computeAccess(actor, this.settings(), this.sharpeningOn()).manager,
+        ),
+      );
     const table = custom.includes("finish-")
       ? "pending_completions"
       : "pending_bookings";

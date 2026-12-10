@@ -103,12 +103,14 @@ export function operatorGroups({
   // Organizer-only members may schedule and nothing else.
   if (scheduler)
     return sharpening ? [{ module: "server", items: [sessions] }] : [];
+  // Games, players and teams are the dashboard's pages for managers: everyone else works in Discord and Game Day.
+  const teamGroup = state.on && state.manager;
   const teamItems: NavItem[] = [
     games,
     ...(state.players ? [players] : []),
     people,
     teams,
-    ...(state.manager ? [league] : []),
+    league,
   ];
   // With Teams off, People still serves Sharpening and keeps its place there.
   const sharpeningItems: NavItem[] = [
@@ -118,10 +120,10 @@ export function operatorGroups({
     hollows,
     requests,
     labels,
-    ...(state.on ? [] : [people]),
+    ...(teamGroup ? [] : [people]),
   ];
   const groups: NavGroup[] = [];
-  if (state.on)
+  if (teamGroup)
     groups.push({
       module: "team",
       heading: TEAM_MANAGEMENT,

@@ -49,7 +49,14 @@ function syncReply(context: TeamContext, teamId: string): object {
     {
       type: 1,
       components: [
-        { type: 2, style: 5, label: "Open league", url: webUrl("/league") },
+        context.access.manager
+          ? { type: 2, style: 5, label: "Open league", url: webUrl("/league") }
+          : {
+              type: 2,
+              style: 5,
+              label: "Game day",
+              url: webUrl("/apps/gameday"),
+            },
       ],
     },
   ];
