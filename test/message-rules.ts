@@ -57,9 +57,9 @@ const PROPER = new Set([
 ]);
 /** Values a test supplies as data: names of people, teams, rinks and servers. */
 const DATA = [
-  /#\d+ [^·]*/g,
+  /#\d+/g,
   /Blue Team|Red Team|First team|Large Ice|Small Ice|Rink \d|Player/g,
-  /Ice Owls|Wolves|Wolverines of th…|Wolverines of the Northern Valley|Alex Skater|Jamie Park|Theo Brandt|Bea\b|Kraken Community Iceplex|Sno-King \w+|Everett Community Ice Rink|Lynnwood Ice Center|Olympicview Arena|Slot \d|Friday game|Game night/g,
+  /Ice Owls|Wolves|Wolverines of th…|Wolverines of the Northern Valley|Alex Skater|Pat Lee|Jamie Park|Theo Brandt|Bea\b|Kraken Community Iceplex|Sno-King \w+|Everett Community Ice Rink|Lynnwood Ice Center|Olympicview Arena|Slot \d|Friday game|Game night/g,
 ];
 /** A label in Title Case: a later word that starts with a capital and has a lowercase letter, not a proper noun. */
 export function titleCase(label: string): boolean {
@@ -158,7 +158,6 @@ export function messageViolations(message: unknown): string[] {
   if (buttons.length === 0)
     found.push(`no control: ${lines[0]?.split("\n")[0] ?? ""}`);
   const all = lines.flatMap((text) => text.split("\n"));
-  const teamLines = all.filter((line) => teamEmoji(line)).length;
   all.forEach((line, at) => {
     const heading = /^#{1,3} /.test(line);
     const words = line
@@ -175,7 +174,15 @@ export function messageViolations(message: unknown): string[] {
           found.push(`heading emoji that is not a status: ${line}`);
       }
     // A team's mark heads a message or sits in a title only to tell teams apart in a list of several.
-    if ((heading || at === 0) && teamEmoji(line) && teamLines < 2)
+    if (
+      // The first line, or the first line under a heading when the team emoji decorates another emoji instead of naming a team.
+      (heading ||
+        at === 0 ||
+        (at === 1 && /<a?:\w+:\d+> <a?:\w+:\d+>/.test(line))) &&
+      teamEmoji(line) &&
+      // A list of several teams is a run of two or more lines that each carry a team's emoji.
+      !(teamEmoji(all[at - 1] ?? "") || teamEmoji(all[at + 1] ?? ""))
+    )
       found.push(`team emoji in a title: ${line}`);
     const bare = line
       .replace(CUSTOM_EMOJI, "")
