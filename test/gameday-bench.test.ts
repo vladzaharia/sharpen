@@ -1209,7 +1209,11 @@ describe("Add player and a Captain's phone number", () => {
       otherRole,
       captainRole,
     ]);
-    expect(await phoneOf(two, "p1")).toEqual({ phone: null });
+    expect(await phoneOf(two, "p1")).toEqual({
+      phone: null,
+      discordId: null,
+      discordName: null,
+    });
     expect(
       code(
         asOutcome(
