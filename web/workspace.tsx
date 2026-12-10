@@ -30,7 +30,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { MY_PROFILE, SHARPENING_OFF } from "../src/copy";
+import { HOME_BASE, MY_PROFILE, SHARPENING_OFF } from "../src/copy";
 import { type ModuleId, moduleOn } from "../src/core/module-registry";
 import { CANONICAL_ORIGIN } from "../src/origin";
 import { clearQueues } from "./apps/queue";
@@ -721,7 +721,7 @@ function Tours({
 }
 
 type Destination = NavItem | typeof apps | typeof profile;
-const apps = { to: "/apps", label: "Apps", icon: LayoutGrid } as const;
+const apps = { to: "/apps", label: HOME_BASE, icon: LayoutGrid } as const;
 const profile = {
   to: "/profile",
   label: MY_PROFILE,
@@ -992,7 +992,7 @@ function DashboardShell({
     </IconButton>
   );
   if (!operator) {
-    // Apps alone fits the header; more links than that move into the Menu at phone width.
+    // Home base alone fits the header; more links than that move into the Menu at phone width.
     const hasLinks =
       !!teamsOn.data?.games || !!teamsOn.data?.players || settingsOpen;
     return (

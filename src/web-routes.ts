@@ -1,3 +1,4 @@
+import { HOME_BASE } from "./copy.ts";
 import { cleanServerName } from "./server-name.ts";
 
 const operatorPages = [
@@ -97,7 +98,7 @@ const entryBody = (
   server?: ServerBrand,
 ) => {
   const { guild, sig } = serverOf(next);
-  return `${entryServer(server)}<div class="access-actions"><a class="button button--discord" href="${login(next)}">${DISCORD_MARK}${action}</a></div><div class="access-links"><a class="button button--secondary" href="${login(withGuild("/apps", guild, sig))}">Apps</a><a class="button button--secondary" href="${login(withGuild("/dashboard", guild, sig))}">Dashboard</a></div>${signOut(signOutToken)}`;
+  return `${entryServer(server)}<div class="access-actions"><a class="button button--discord" href="${login(next)}">${DISCORD_MARK}${action}</a></div><div class="access-links"><a class="button button--secondary" href="${login(withGuild("/apps", guild, sig))}">${HOME_BASE}</a><a class="button button--secondary" href="${login(withGuild("/dashboard", guild, sig))}">Dashboard</a></div>${signOut(signOutToken)}`;
 };
 /** The one sign-in screen for a signed-out person. `next` is already validated. */
 export function signInPage(next = DEFAULT_RETURN, server?: ServerBrand) {

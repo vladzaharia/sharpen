@@ -97,7 +97,9 @@ try {
         await page.waitForURL(`${origin}/apps/sharpening?guild=${wanted}`);
         await page.goto(`${origin}/apps?from=app`);
       }
-      await page.getByRole("heading", { name: "Apps", exact: true }).waitFor();
+      await page
+        .getByRole("heading", { name: "Home base", exact: true })
+        .waitFor();
       if (name === "none") {
         await page.getByText("No apps.").waitFor();
         await page.getByRole("link", { name: "My profile" }).waitFor();

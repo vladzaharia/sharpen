@@ -5,7 +5,7 @@ import { moduleOn, modulesOf } from "../core/module-registry";
 import { InputError } from "../errors";
 import { arenaOptions } from "./going";
 import { PACKS, rinkSource } from "./packs";
-import { goingFor, spSnapshot } from "./posts";
+import { goaliesFor, goingFor, spSnapshot } from "./posts";
 import { type ArenaWeek, loaded } from "./render";
 import { groupOn, kindChannel, sharedChannel, spSettings } from "./settings";
 import { addDays, FEED_HORIZON_DAYS, localDate, mondayOf } from "./time";
@@ -41,8 +41,10 @@ export type IceTimesSession = {
   group: SessionGroup | null; // only groups the server posts appear
   spots: Spots | null; // skaters for a drop-in
   goalies: Spots | null;
-  going: string[]; // user ids in join order
+  going: string[]; // everyone going, skaters and goalies, user ids in join order
+  goingGoalies: string[]; // the subset of going who are in goal
   mine: boolean;
+  as: "skater" | "goalie" | null; // the member's own role on a drop-in pick
   state: IceTimeState;
 };
 export type IceTimesArena = {
@@ -143,6 +145,12 @@ export function iceTimes(
           goingFor(core.storage.sql, area, monday, rink.id),
         ]),
       );
+      const inGoal = new Map(
+        stored.map(({ monday }) => [
+          monday,
+          goaliesFor(core.storage.sql, area, monday, rink.id),
+        ]),
+      );
       for (const kind of kinds) {
         if (!rinkSource(rink, kind)) continue;
         let through: string | null = null;
@@ -165,6 +173,7 @@ export function iceTimes(
               (r) => r.id === rink.id && r.kind === kind,
             ) ?? { id: rink.id, fetchedAt: null, stale: false },
             going: picks.get(monday) ?? new Map(),
+            goalies: inGoal.get(monday) ?? new Map(),
           };
           if (week.status.stale) stale = true;
           if (!loaded(week)) continue;
@@ -189,6 +198,8 @@ export function iceTimes(
             if (seen.has(key) || day < from || day > to) continue;
             seen.add(key);
             const going = week.going.get(key) ?? [];
+            const goalies = week.goalies.get(key) ?? [];
+            const mine = going.includes(query.userId);
             const option = options.get(key);
             sessions.push({
               key,
@@ -203,7 +214,14 @@ export function iceTimes(
               spots: s.spots ?? null,
               goalies: s.goalies ?? null,
               going,
-              mine: going.includes(query.userId),
+              goingGoalies: goalies,
+              mine,
+              as:
+                !mine || kind !== "drop-in"
+                  ? null
+                  : goalies.includes(query.userId)
+                    ? "goalie"
+                    : "skater",
               state: !option ? "started" : option.full ? "full" : "open",
             });
           }

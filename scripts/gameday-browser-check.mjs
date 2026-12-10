@@ -730,7 +730,7 @@ try {
       });
       await t.page.goto(url());
       await t.page.getByText(text).waitFor();
-      await t.page.getByRole("link", { name: "Apps" }).waitFor();
+      await t.page.getByRole("link", { name: "Home base" }).waitFor();
       await shot(t, `chooser-${name}`);
       await t.context.close();
     }
