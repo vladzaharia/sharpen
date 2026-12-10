@@ -207,9 +207,10 @@ function Flow({ data }: { data: SetupData }) {
             continue;
           }
         } else if (entry && !skip) {
-          const { values, base } = switchesModules(current)
-            ? { values: modulesOn(), base: undefined }
-            : changes(current);
+          const { values, base } =
+            entry && switchesModules(entry)
+              ? { values: modulesOn(), base: undefined }
+              : changes(current);
           const none = !Object.keys(values).length;
           // A step the data tells is done stays as it is until something changes.
           if (current.status === "done" && none) continue;

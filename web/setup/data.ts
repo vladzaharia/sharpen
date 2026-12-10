@@ -59,7 +59,10 @@ export function pagesOf(
   const steps = data.steps.filter(shown);
   const core = (id: string) =>
     steps.filter((step) => step.module === "core" && step.id === id);
-  const switches = steps.filter((step) => switchesModules(step));
+  const switches = steps.filter((step) => {
+    const entry = entryOf(step);
+    return entry && switchesModules(entry);
+  });
   if (switches.length)
     pages.push({
       key: "switches",
