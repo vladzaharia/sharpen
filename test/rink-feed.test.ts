@@ -412,6 +412,124 @@ const rinkIds = () =>
       .map((row) => row.id),
   );
 
+describe("spots", () => {
+  const spotsDoc = (left: number) => {
+    const doc = snokingDoc();
+    const summary = doc.included.find(
+      (i) => i.type === "event-summaries" && i.id === "485213",
+    );
+    if (summary) summary.attributes.remaining_registration_slots = left;
+    return doc;
+  };
+  const daysmartCalls = (company: string) =>
+    dataCalls().filter(
+      (c) =>
+        c.url.includes("daysmartrecreation") &&
+        c.url.includes(`company=${company}`),
+    );
+
+  it("stores spots and serves them; a restart keeps them", async () => {
+    site.snoking = () => Response.json(spotsDoc(17));
+    await start();
+    await drain(START + HOUR);
+    const spotsOf = async () =>
+      (await feed().week(MONDAY_2)).sessions.find((s) => s.ref === "485213")
+        ?.spots;
+    expect(await spotsOf()).toEqual({ left: 17, capacity: 20 });
+    await evictDurableObject(feed());
+    expect(await spotsOf()).toEqual({ left: 17, capacity: 20 });
+  });
+
+  it("the version changes when only spots change", async () => {
+    site.snoking = () => Response.json(spotsDoc(17));
+    await start();
+    await drain(START + HOUR);
+    const before = await feed().week(MONDAY_2);
+    site.snoking = () => Response.json(spotsDoc(16));
+    await drain(START + 2 * HOUR + MINUTE);
+    const after = await feed().week(MONDAY_2);
+    expect(after.version).not.toBe(before.version);
+    expect(after.sessions.map((s) => s.ref)).toEqual(
+      before.sessions.map((s) => s.ref),
+    );
+  });
+
+  it("asks a spots source every hour and the others every 6 hours", async () => {
+    await start();
+    await drain(START + 6 * HOUR + 30 * MINUTE);
+    expect(daysmartCalls("snoking")).toHaveLength(7);
+    expect(daysmartCalls("kraken")).toHaveLength(7);
+    expect(dataCalls().filter((c) => c.url.includes("rectimes"))).toHaveLength(
+      2,
+    );
+    expect(bondCalls()).toHaveLength(2);
+    for (let i = 1; i < site.calls.length; i++)
+      expect(
+        (site.calls[i] as Call).at - (site.calls[i - 1] as Call).at,
+      ).toBeGreaterThanOrEqual(10 * SECOND);
+  });
+
+  it("a day stays under 70 percent of the daily budget of 100", async () => {
+    await start();
+    await drain(START + DAY);
+    expect(site.calls.length).toBeLessThanOrEqual(70);
+    expect(
+      site.calls.filter((c) => c.url.endsWith("/robots.txt")).length,
+    ).toBeLessThanOrEqual(4);
+  });
+
+  it("a two-page Sno-King refreshes every 2 hours and a day stays under 70 requests", async () => {
+    const doc = snokingDoc();
+    const [first, ...rest] = doc.data;
+    const page = (data: typeof doc.data, current: number) =>
+      Response.json({
+        ...doc,
+        data,
+        meta: { page: { "current-page": current, "last-page": 2 } },
+      });
+    site.snoking = (n) => (n === 1 ? page([first as never], 1) : page(rest, 2));
+    await start();
+    await drain(START + DAY);
+    expect(site.calls.length).toBeLessThanOrEqual(70);
+    expect(daysmartCalls("snoking").length).toBeLessThanOrEqual(26);
+  });
+
+  it("a source that alternates success and failure asks no more than on steady success", async () => {
+    expectLogs("rink_source_failed");
+    await start();
+    await drain(START + DAY);
+    const steady = daysmartCalls("snoking").length;
+    site.calls = [];
+    await runInDurableObject(feed(), (_instance, state) => {
+      state.storage.sql.exec("UPDATE rinks SET next_attempt = 0, failures = 0");
+      state.storage.kv.delete("budget");
+    });
+    let n = 0;
+    site.snoking = () =>
+      n++ % 2 === 0
+        ? Response.json(snokingDoc())
+        : new Response("down", { status: 500 });
+    vi.setSystemTime(START + DAY);
+    await drain(START + 2 * DAY);
+    expect(daysmartCalls("snoking").length).toBeLessThanOrEqual(steady);
+  });
+
+  it("a table made before spots gets the columns and keeps its rows", async () => {
+    await runInDurableObject(feed(), (_instance, state) => {
+      state.storage.sql.exec("DROP TABLE sessions");
+      state.storage.sql.exec(
+        "CREATE TABLE sessions (rink_id TEXT NOT NULL, ref TEXT NOT NULL, starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL, surface TEXT, PRIMARY KEY(rink_id, ref))",
+      );
+      state.storage.sql.exec(
+        "INSERT INTO sessions VALUES ('kraken','old',1796306400,1796310900,'Rink 1')",
+      );
+    });
+    await evictDurableObject(feed());
+    const week = await feed().week(MONDAY_1);
+    expect(week.sessions.find((s) => s.ref === "old")?.spots).toBeUndefined();
+  });
+});
+
 describe("pack changes", () => {
   it("a rink removed from the pack loses its row and sessions and never wakes the alarm", async () => {
     await start();
@@ -442,7 +560,7 @@ describe("pack changes", () => {
       expect((await alarmAt()) as number).toBeGreaterThanOrEqual(
         Date.now() + 10 * SECOND,
       );
-      await drain(START + 7 * HOUR);
+      await drain(START + 2 * HOUR);
       expect(site.calls.filter((c) => c.url.includes("snoking"))).toHaveLength(
         2,
       );

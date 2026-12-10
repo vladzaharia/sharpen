@@ -162,6 +162,81 @@ describe("daysmart adapter", () => {
     ]);
   });
 
+  describe("spots", () => {
+    const withSummary = (over: Record<string, unknown> | null) => {
+      const doc = snokingDoc();
+      const summary = doc.included.find(
+        (i) => i.type === "event-summaries" && i.id === "485213",
+      );
+      if (!summary) throw new Error("fixture");
+      if (over === null)
+        doc.included = doc.included.filter((i) => i !== summary);
+      else Object.assign(summary.attributes, over);
+      const sessions = daysmart.parse(snoking, JSON.stringify(doc), SEATTLE);
+      return sessions.find((s) => s.ref === "485213")?.spots;
+    };
+    it("reads an open session", () =>
+      expect(withSummary({})).toEqual({ left: 20, capacity: 20 }));
+    it("reads left and capacity", () =>
+      expect(withSummary({ remaining_registration_slots: 17 })).toEqual({
+        left: 17,
+        capacity: 20,
+      }));
+    it("a full session has none left whatever the count says", () =>
+      expect(
+        withSummary({
+          registration_status: "full",
+          remaining_registration_slots: 3,
+        }),
+      ).toEqual({ left: 0, capacity: 20 }));
+    it("clamps left to 0..capacity", () => {
+      expect(withSummary({ remaining_registration_slots: -4 })?.left).toBe(0);
+      expect(withSummary({ remaining_registration_slots: 99 })?.left).toBe(20);
+    });
+    it("closed and invite-only have none", () => {
+      expect(withSummary({ registration_status: "closed" })).toBeUndefined();
+      expect(
+        withSummary({ registration_status: "invite-only" }),
+      ).toBeUndefined();
+    });
+    it("a missing summary lists the session without spots", () =>
+      expect(withSummary(null)).toBeUndefined());
+    it("capacity 0 has none", () =>
+      expect(withSummary({ composite_capacity: 0 })).toBeUndefined());
+    it("falls back to register_capacity", () =>
+      expect(withSummary({ composite_capacity: null })).toEqual({
+        left: 20,
+        capacity: 20,
+      }));
+    it("numbers that are not whole are treated as missing", () => {
+      expect(
+        withSummary({ remaining_registration_slots: "3" }),
+      ).toBeUndefined();
+      expect(
+        withSummary({ remaining_registration_slots: 2.5 }),
+      ).toBeUndefined();
+      expect(
+        withSummary({ remaining_registration_slots: null }),
+      ).toBeUndefined();
+      expect(
+        withSummary({ composite_capacity: "20", registration_status: "open" })
+          ?.capacity,
+      ).toBe(20);
+    });
+    it("asks the source for the summary", () => {
+      const [request] = daysmart.plan(kraken, {
+        from: "2026-12-01",
+        to: "2026-12-15",
+      });
+      expect(new URL(request?.url ?? "").searchParams.get("include")).toBe(
+        "resource,homeTeam,summary",
+      );
+      expect(daysmart.reportsSpots).toBe(true);
+      expect(bond.reportsSpots).toBeUndefined();
+      expect(rectimes.reportsSpots).toBeUndefined();
+    });
+  });
+
   it("Sno-King maps facilities", () => {
     const sessions = daysmart.parse(
       snoking,

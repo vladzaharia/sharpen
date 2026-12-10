@@ -103,6 +103,11 @@ try {
         await page.getByRole("link", { name: "My profile" }).waitFor();
         await page.getByRole("button", { name: "Sign out" }).waitFor();
       } else {
+        // The heading shows before the rows have rendered: wait for the last row.
+        await page
+          .locator(".app-row")
+          .nth(list.apps.length - 1)
+          .waitFor();
         const rows = await page.locator(".app-row").count();
         assert.equal(rows, list.apps.length);
         const select = await page

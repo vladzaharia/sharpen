@@ -29,6 +29,7 @@ export type Session = {
   startsAt: number;
   endsAt: number;
   surface?: string;
+  spots?: { left: number; capacity: number };
 }; // epoch s
 export type DateRange = { from: string; to: string }; // ISO dates, inclusive, pack-local
 export type SourceRequest = {
@@ -41,6 +42,7 @@ export type SourceRequest = {
   maxBytes: number;
 };
 export interface Adapter {
+  reportsSpots?: boolean; // its sessions can carry spots: the feed refreshes them hourly
   plan(rinks: Rink[], range: DateRange): SourceRequest[];
   parse(rinks: Rink[], body: string, pack: Pack): Session[]; // throws on an unreadable payload
   next?(request: SourceRequest, body: string): SourceRequest | null; // daysmart paging only
