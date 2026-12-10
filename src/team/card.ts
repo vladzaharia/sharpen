@@ -24,6 +24,7 @@ import {
 } from "./availability";
 import { IMAGE_EXTENSION, type ImageMime } from "./league/images";
 import { buildLineup, type LineupPlayer } from "./lineup";
+import { placeLine } from "./place";
 import {
   lineupRanks,
   POSITIONS,
@@ -57,6 +58,8 @@ export type CardGame = {
   kind: string;
   opponent: string;
   rink: string;
+  /** Set on the day, often late: the card shows it only when known. */
+  locker_room?: string;
   home: number | null;
   jersey: string | null;
   team_name: string;
@@ -424,7 +427,7 @@ const toolsRow = (): MessageRows[number] => ({
 /** Where and in what: the rink, home or away, and the jerseys, only for what is known. */
 function detailLine(game: CardGame): string | null {
   const parts = [
-    game.rink ? `${textEmoji("rink")} ${escapeMarkdown(game.rink)}` : "",
+    placeLine(game),
     game.home === 1
       ? `${textEmoji("game_home")} Home`
       : game.home === 0

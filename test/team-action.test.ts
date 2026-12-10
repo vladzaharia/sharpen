@@ -120,9 +120,9 @@ describe("team action dispatcher", () => {
   it("refuses everything while Teams is off", async () => {
     await server(false);
     for (const action of ["game-add", "rank-set", "positions"])
-      expect(await refused(admin, { action })).toBe("Team management is off.");
+      expect(await refused(admin, { action })).toBe("Teams are off.");
     expect(await section(admin, "teams", { autoRollover: true })).toContain(
-      "Team management is off",
+      "Teams are off",
     );
   });
 
@@ -354,7 +354,7 @@ describe("team routes while Teams is off", () => {
         : {}),
     });
   };
-  it("answers 400 Team management is off on every route", async () => {
+  it("answers 400 Teams are off on every route", async () => {
     await server(false);
     const routes: [string, string][] = [
       ["/api/team/overview?", "GET"],
@@ -369,7 +369,7 @@ describe("team routes while Teams is off", () => {
       const response = await call(path, method);
       expect([path, response.status]).toEqual([path, 400]);
       expect(await response.json()).toMatchObject({
-        error: "Team management is off.",
+        error: "Teams are off.",
       });
     }
   });

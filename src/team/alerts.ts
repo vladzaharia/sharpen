@@ -43,6 +43,7 @@ import { standing } from "./game-discord";
 import { CALLED_OFF, retryGamePost } from "./games";
 import { chooseSheet } from "./league/sheet";
 import { header, MANAGE_HANDLERS, publishFillLineup } from "./manage-discord";
+import { placeLine } from "./place";
 import { playerKind } from "./positions";
 import { cardPostId, gameSeasonStarted, quietTimes } from "./posts";
 import { effectiveRank } from "./ranks";
@@ -391,6 +392,12 @@ const vsShort = (game: CardGame) =>
   game.opponent
     ? `vs ${escapeMarkdown(game.opponent.length > 17 ? `${game.opponent.slice(0, 16)}…` : game.opponent)}`
     : versus(game);
+
+/** The rink and locker room as a line of its own, for the alerts that describe the game. */
+const placeLines = (game: CardGame) => {
+  const line = placeLine(game);
+  return line ? [line] : [];
+};
 
 const LATE_KINDS: AlertKind[] = ["late-out", "late-in"];
 
@@ -920,6 +927,7 @@ export function detectAlerts(core: Core, now: number) {
           title: `Below ${need} players · ${vs}`,
           lines: [
             `${textEmoji("answer_in")} In ${inCount} · need ${need} · ${clock(game.starts_at)}`,
+            ...placeLines(game),
           ],
         });
       }
@@ -937,6 +945,7 @@ export function detectAlerts(core: Core, now: number) {
           ...(game.previous_starts_at
             ? [`Was <t:${game.previous_starts_at}:f>`]
             : []),
+          ...placeLines(game),
         ],
       }).id;
     }

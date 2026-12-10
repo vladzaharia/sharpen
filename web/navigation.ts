@@ -83,20 +83,20 @@ export type NavGroup = {
 
 /** What the Teams module is doing for this person, as the menu needs it. */
 export type TeamsState = {
-  /** Team management is on for this server. */
+  /** Teams is on for this server. */
   on: boolean;
   players: boolean;
   manager: boolean;
 };
 
-/** An operator's menu: Team management before Sharpening; a module that is off drops its whole group. */
+/** An operator's menu: Teams before Sharpening; a module that is off drops its whole group. */
 export function operatorGroups({
   scheduler,
   sharpening = true,
   teams: state,
 }: {
   scheduler: boolean;
-  /** Whether Sharpening is on; off, its group is gone and Teams stays under Team management. */
+  /** Whether Sharpening is on; off, its group is gone and Teams stays. */
   sharpening?: boolean;
   teams: TeamsState;
 }): NavGroup[] {

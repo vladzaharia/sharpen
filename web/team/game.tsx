@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { Pencil, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { OPEN_IN_DISCORD, resultAction } from "../../src/copy";
+import { OPEN_IN_DISCORD, placeWords, resultAction } from "../../src/copy";
 import type { readGame } from "../../src/team/games";
 import { restorable } from "../../src/team/restorable";
 import { ApiError, get, workspaceKey } from "../client";
@@ -174,10 +174,10 @@ function GameView({ data }: { data: Game }) {
                 </span>
               )}
             </dd>
-            {data.rink && (
+            {placeWords(data.rink, data.locker_room) && (
               <>
-                <dt>Rink</dt>
-                <dd>{data.rink}</dd>
+                <dt>Where</dt>
+                <dd>{placeWords(data.rink, data.locker_room)}</dd>
               </>
             )}
             {data.season && (
@@ -491,6 +491,7 @@ function EditGame({
             date: data.local_date,
             time: data.local_time,
             rink: data.rink,
+            lockerRoom: data.locker_room ?? "",
             opponent: data.opponent,
             opponentIsTeam: Boolean(data.opponent_team_id),
             minutes: length,

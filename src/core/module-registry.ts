@@ -14,7 +14,7 @@ export type ModuleDescriptor = {
   default: "on" | "off";
 };
 
-/** Display order: Team management, Sharpening, then Stick and Puck. Lists of modules follow this order. */
+/** Display order: Teams, Sharpening, then Stick and Puck. Lists of modules follow this order. */
 export const MODULES: readonly ModuleDescriptor[] = [
   { id: "team", name: MODULE_NAMES.team, default: "on" },
   { id: "sharpening", name: MODULE_NAMES.sharpening, default: "on" },
@@ -249,10 +249,7 @@ const INTERACTIONS: Record<string, Owner> = {
   ...owned("core", [
     // Not a custom id: the purpose string of the sign-in server link signature.
     "sharpen:server-link",
-    "/sharpen-settings",
     "/profile",
-    "/sharpen-profile",
-    "/register",
     "sharpen:settings",
     "sharpen:settings-submit",
     "sharpen:activity",
@@ -267,7 +264,6 @@ const INTERACTIONS: Record<string, Owner> = {
   ...owned("team", [
     "/team",
     "/rules",
-    "/teams",
     "tm:game",
     "tm:alert",
     "tm:rules",
@@ -281,11 +277,7 @@ const INTERACTIONS: Record<string, Owner> = {
   ...owned("offers", ["tm:offer"]),
   ...owned("sharpening", [
     "/sharpen",
-    "/sharpen-setup",
-    "/sharpen-panel",
-    "/sharpen-stats",
     "/hollows",
-    "/hollow-request",
     ...[
       "stats",
       "upcoming",

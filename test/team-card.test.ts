@@ -638,11 +638,9 @@ describe("/team", () => {
     expect(text(await workshop().handle(team()))).toContain("No games yet");
     const id = await game(nowSeconds() + DAY);
     await setTeams(false);
-    expect(text(await workshop().handle(team()))).toContain(
-      "Team management is off",
-    );
+    expect(text(await workshop().handle(team()))).toContain("Teams are off");
     expect(text(await workshop().handle(click(`tm:game:${id}:in`)))).toContain(
-      "Team management is off",
+      "Teams are off",
     );
     expect(await answers()).toEqual([]);
   });

@@ -374,6 +374,24 @@ describe("Game Day game actions", () => {
       expect(await stored(a)).toEqual(before);
     });
 
+    it("sets the locker room", async () => {
+      await seed();
+      const a = await made();
+      await saved(
+        op(skater, { action: "game-edit", gameId: a, lockerRoom: "LR5" }),
+      );
+      expect(
+        await inServer((sql) =>
+          sql
+            .exec<{ locker_room: string }>(
+              "SELECT locker_room FROM games WHERE id = ?",
+              a,
+            )
+            .one(),
+        ),
+      ).toEqual({ locker_room: "LR5" });
+    });
+
     it("refuses a cancelled game and an unknown one", async () => {
       await seed();
       const a = await made();

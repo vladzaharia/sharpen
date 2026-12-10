@@ -534,9 +534,8 @@ describe("the private Going message", () => {
         expectRich(reply.data as never);
         expect(words(reply)).toContain("Stick and Puck is off");
         expect(JSON.stringify(reply)).toContain("profile:view");
-        expect(JSON.stringify(reply).includes("sharpen:settings:modules")).toBe(
-          manager,
-        );
+        expect(JSON.stringify(reply).includes("/settings")).toBe(manager);
+        expect(JSON.stringify(reply)).not.toContain("sharpen:settings:modules");
       }
     }
     expect(await rows()).toEqual([]);
