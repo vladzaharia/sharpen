@@ -333,7 +333,7 @@ describe("icePick", () => {
     expect(await rows()).toHaveLength(1);
   });
 
-  const toggling = () => {
+  it("toggled from the web and from Discord in turn, edits Discord once per real change", async () => {
     const key = sessionKey(drop());
     const discord = (values: string[]) =>
       workshop().handle(press(PICK, MAYA, values));
@@ -343,24 +343,10 @@ describe("icePick", () => {
       await pass();
       expect(patches()).toHaveLength(edits);
     };
-    return { key, discord, step };
-  };
-
-  it("toggled from the web and from Discord in turn, edits Discord once per real change", async () => {
-    const { key, discord, step } = toggling();
     await step(() => pick(MAYA, drop(), true), 1);
     await step(() => discord([key]), 0);
     await step(() => pick(MAYA, drop(), true), 0);
-  });
-
-  it("edits Discord once when Discord takes back a web pick", async () => {
-    const { discord, step } = toggling();
-    await step(() => pick(MAYA, drop(), true), 1);
     await step(() => discord([]), 1);
-  });
-
-  it("edits Discord only when a web pick really changes the list", async () => {
-    const { step } = toggling();
     await step(() => pick(MAYA, drop(), false), 0);
     await step(() => pick(MAYA, drop(), true), 1);
     await step(() => pick(MAYA, drop(), false), 1);
