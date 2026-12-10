@@ -807,6 +807,8 @@ describe("when something goes wrong", () => {
     expect(await threadRows()).toEqual([]);
     expect(await kv("ca-fail:t1")).toBeNull();
     expect(await kv(`ca-skip:t1:${teamChannel}`)).toBeNull();
+    // Its members are taken out of the thread, then nothing wakes for it.
+    await dispatch();
     await noLoop();
   });
 
@@ -960,7 +962,7 @@ describe("when something goes wrong", () => {
     await setCaptains(captainsA);
     await inServer((core) => core.storage.kv.put("suspended", Date.now()));
     await alarm();
-    expect(path("/threads", "POST")).toEqual([]);
+    expect(calls).toEqual([]);
     await inServer((core) => core.storage.kv.delete("suspended"));
     await alarm();
     expect(path("/threads", "POST").map((c) => c.path)).toEqual([
@@ -978,5 +980,229 @@ describe("when something goes wrong", () => {
     await dispatch();
     const link = (await workshop().teamLinks(admin)).links[0];
     expect(link).toMatchObject({ channelId: null, unadded: ["Raj"] });
+    // A Sharpener reads the Teams page too, but not who could not be added.
+    const operatorRole = "100000000000000041";
+    await inServer((core) => {
+      const settings = core.storage.kv.get<Record<string, unknown>>("settings");
+      core.storage.kv.put("settings", {
+        ...settings,
+        operatorRoleId: operatorRole,
+      });
+    });
+    const sharpener = {
+      id: "100000000000000071",
+      name: "Sam",
+      roles: [operatorRole],
+      permissions: "0",
+    };
+    const theirs = (await workshop().teamLinks(sharpener)).links[0];
+    expect(theirs?.unadded).toEqual([]);
+  });
+
+  it("names someone whose person was merged by their server name, never a made-up one", async () => {
+    await seed({ channel: false });
+    await setCaptains(captainsA);
+    await inServer((_, sql) => {
+      sql.exec("UPDATE people SET merged_into = 'pat' WHERE id = 'raj'");
+      sql.exec("INSERT INTO members (id, name) VALUES (?, 'Raj R.')", raj);
+    });
+    await alertFor();
+    discord();
+    world.cannotSee.add(`${captainsA}:${raj}`);
+    await dispatch();
+    expect(await unadded()).toEqual(["Raj R."]);
+    // Without a server name, nobody is named.
+    await inServer((_, sql) => sql.exec("DELETE FROM members"));
+    expect(await unadded()).toEqual([""]);
+  });
+
+  it.each([400, 500])(
+    "a retired thread whose removal Discord answers with %i still sends the alerts by DM",
+    async (status) => {
+      await seed({ channel: false });
+      await setCaptains(captainsA);
+      const first = await alertFor();
+      discord();
+      await dispatch();
+      let failing = true;
+      refuse(
+        (m, url) =>
+          failing && m === "DELETE" && url.includes(`/channels/${thread1}/`),
+        status,
+      );
+      await setCaptains("");
+      calls.length = 0;
+      const second = await alertFor();
+      await dispatch();
+      expect(await threadRows()).toEqual([]);
+      expect((await notices()).map((n) => n.id)).toEqual([
+        `ca:${first.id}:${kim}`,
+        `ca:${first.id}:${raj}`,
+        `ca:${second.id}:${kim}`,
+        `ca:${second.id}:${raj}`,
+      ]);
+      await noLoop();
+      if (status === 400) {
+        // The thread is gone: nothing is asked again.
+        expect(await kv(`ca-gone:${thread1}`)).toBeNull();
+        return;
+      }
+      expect(await kv(`ca-gone:${thread1}`)).toMatchObject({
+        retry: { n: 1 },
+      });
+      failing = false;
+      vi.setSystemTime(new Date(Date.now() + 2 * 60 * 1000));
+      calls.length = 0;
+      await dispatch();
+      expect(
+        path("/thread-members/", "DELETE")
+          .map((c) => c.path)
+          .sort(),
+      ).toEqual([
+        `/channels/${thread1}/thread-members/${kim}`,
+        `/channels/${thread1}/thread-members/${raj}`,
+      ]);
+      expect(await kv(`ca-gone:${thread1}`)).toBeNull();
+      await noLoop();
+    },
+  );
+
+  it.each([400, 500])(
+    "a removal from the old thread that Discord answers with %i holds no alert back",
+    async (status) => {
+      await withThreadInTeamChannel();
+      await inServer((_, sql) =>
+        sql.exec(
+          "UPDATE profiles SET roles = ? WHERE person_id = 'raj'",
+          JSON.stringify([role]),
+        ),
+      );
+      await setCaptains(captainsA);
+      refuse(
+        (m, url) => m === "DELETE" && url.includes(`/channels/${thread1}/`),
+        status,
+      );
+      const second = await alertFor();
+      await dispatch();
+      expect(await threadRows()).toEqual([thread2]);
+      expect(
+        (await postsOf("ca-alert")).find((p) => p.id === `ca:${second.id}`)
+          ?.channel_id,
+      ).toBe(thread2);
+      if (status === 400) expect(await kv(`ca-old:t1:${thread1}`)).toBeNull();
+      else
+        expect(await kv(`ca-old:t1:${thread1}`)).toMatchObject({
+          members: [kim, raj],
+          retry: { n: 1 },
+        });
+      await noLoop();
+    },
+  );
+
+  it("removes everyone from a deleted team's thread", async () => {
+    await withThreadInTeamChannel();
+    await inServer((_, sql) =>
+      sql.exec("UPDATE games SET status = 'cancelled'"),
+    );
+    await workshop().profileMutation(admin, {
+      requestId: crypto.randomUUID(),
+      action: "team-delete",
+      id: "t1",
+    });
+    await alarm();
+    expect(
+      path("/thread-members/", "DELETE")
+        .map((c) => c.path)
+        .sort(),
+    ).toEqual([
+      `/channels/${thread1}/thread-members/${kim}`,
+      `/channels/${thread1}/thread-members/${raj}`,
+    ]);
+    expect(await kv(`ca-gone:${thread1}`)).toBeNull();
+    await noLoop();
+  });
+
+  it("a team deleted while its new thread is being made leaves nothing behind", async () => {
+    await withThreadInTeamChannel();
+    await setCaptains(captainsA);
+    await inServer((_, sql) =>
+      sql.exec("UPDATE games SET status = 'cancelled'"),
+    );
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let first = true;
+    const base = outbound.getMockImplementation() as typeof fetch;
+    outbound.mockImplementation(async (url, init) => {
+      if (
+        init?.method === "POST" &&
+        String(url).endsWith(`/channels/${captainsA}/threads`) &&
+        first
+      ) {
+        first = false;
+        await held;
+      }
+      return base(url, init);
+    });
+    const slow = dispatch();
+    await vi.waitFor(() => expect(first).toBe(false));
+    await workshop().profileMutation(admin, {
+      requestId: crypto.randomUUID(),
+      action: "team-delete",
+      id: "t1",
+    });
+    release();
+    await slow;
+    await dispatch();
+    const left = await inServer((core) =>
+      [...core.storage.kv.list({ prefix: "ca-" })]
+        .map(([key]) => key)
+        .filter((key) => key.includes("t1")),
+    );
+    expect(left).toEqual([]);
+  });
+
+  it("drops a half-made thread whose place is no longer usable", async () => {
+    await withThreadInTeamChannel();
+    await setCaptains(captainsA);
+    refuse(
+      (m, url) =>
+        m === "PUT" &&
+        url.endsWith(`/channels/${thread2}/thread-members/${raj}`),
+      500,
+    );
+    await dispatch();
+    expect(await kv("ca-move:t1")).toMatchObject({
+      step: "members",
+      members: [kim],
+    });
+    await setCaptains("");
+    vi.setSystemTime(new Date(Date.now() + 2 * 60 * 1000));
+    calls.length = 0;
+    await dispatch();
+    expect(await kv("ca-move:t1")).toBeNull();
+    expect(await threadRows()).toEqual([thread1]);
+    expect(path(`/channels/${thread2}/thread-members/`, "PUT")).toEqual([]);
+    expect(
+      path(`/channels/${thread2}/thread-members/`, "DELETE").map((c) => c.path),
+    ).toEqual([`/channels/${thread2}/thread-members/${kim}`]);
+    await noLoop();
+  });
+
+  it("sends by DM while a first thread cannot be made", async () => {
+    await seed({ channel: false });
+    await setCaptains(captainsA);
+    await alertFor();
+    discord();
+    refuse(
+      (m, url) =>
+        m === "POST" && url.endsWith(`/channels/${captainsA}/threads`),
+      500,
+    );
+    await dispatch();
+    expect((await notices()).map((n) => n.user_id)).toEqual([kim, raj]);
+    expect(await kv("ca-move:t1")).toMatchObject({ retry: { n: 1 } });
+    await noLoop();
   });
 });

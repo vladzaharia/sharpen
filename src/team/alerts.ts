@@ -324,6 +324,14 @@ export function currentCa(core: Core, teamId: string): Ca[] {
       .toArray()
       .map((row) => [row.person_id, row.discord_id]),
   );
+  // A person merged away is not in `people`: their server name stands in, else they stay unnamed.
+  const serverName = (discordId: string) =>
+    sql
+      .exec<{ name: string }>(
+        "SELECT name FROM members WHERE id = ?",
+        discordId,
+      )
+      .toArray()[0]?.name ?? "";
   const result: Ca[] = [];
   for (const personId of teamMemberIds(sql, teamId)) {
     const discordId = accounts.get(personId);
@@ -333,7 +341,7 @@ export function currentCa(core: Core, teamId: string): Ca[] {
     result.push({
       personId,
       discordId,
-      name: names.get(personId)?.name ?? "Captain",
+      name: names.get(personId)?.name ?? serverName(discordId),
       rank,
     });
   }
@@ -1199,8 +1207,30 @@ type Move = {
 };
 const moveKey = (teamId: string) => `ca-move:${teamId}`;
 /** A thread the team left: for a week, anyone who loses Captain or Alternate is removed from it too. */
-type OldThread = { thread: string; members: string[]; until: number };
+type OldThread = {
+  thread: string;
+  members: string[];
+  until: number;
+  /** A Discord failure: tried again when the wait ends. */
+  retry?: FailState;
+};
 const oldKey = (teamId: string, thread: string) => `ca-old:${teamId}:${thread}`;
+/** A thread no team uses any more (its place went, or its team was deleted): everyone in it is removed, whatever team it was, for up to a week. */
+type GoneThread = OldThread;
+const goneKey = (thread: string) => `ca-gone:${thread}`;
+const markGone = (
+  storage: Pick<DurableObjectStorage, "kv">,
+  thread: string,
+  members: string[],
+  now: number,
+) => {
+  if (members.length)
+    storage.kv.put<GoneThread>(goneKey(thread), {
+      thread,
+      members,
+      until: now + 7 * DAY,
+    });
+};
 /** A thread made by an attempt that lost the race: used by the next move to the same place, else left empty to archive. */
 type Spare = { thread: string; parent: string; at: number };
 const spareKey = (teamId: string) => `ca-spare:${teamId}`;
@@ -1229,11 +1259,38 @@ const backoffEnd = (state: FailState | undefined) =>
 const failUntil = (core: Core, teamId: string) =>
   backoffEnd(core.storage.kv.get<FailState>(failKey(teamId)));
 
-/** A team that is gone keeps no thread, no move and no retry state, so nothing wakes for it again. */
+/** A team that is gone keeps no thread, no move and no retry state, so nothing wakes for it again; everyone is taken out of its threads. */
 export function forgetTeamThreads(
   storage: Pick<DurableObjectStorage, "kv" | "sql">,
   teamId: string,
 ) {
+  const now = Math.floor(Date.now() / 1000);
+  const thread = storage.sql
+    .exec<{ thread_id: string }>(
+      "SELECT thread_id FROM ca_threads WHERE team_id = ?",
+      teamId,
+    )
+    .toArray()[0]?.thread_id;
+  if (thread)
+    markGone(
+      storage,
+      thread,
+      storage.sql
+        .exec<{ user_id: string }>(
+          "SELECT user_id FROM ca_thread_members WHERE team_id = ? ORDER BY user_id",
+          teamId,
+        )
+        .toArray()
+        .map((row) => row.user_id),
+      now,
+    );
+  const move = storage.kv.get<Move>(moveKey(teamId));
+  if (move?.thread && move.thread !== thread)
+    markGone(storage, move.thread, move.members ?? [], now);
+  for (const [, old] of [
+    ...storage.kv.list<OldThread>({ prefix: `ca-old:${teamId}:` }),
+  ])
+    markGone(storage, old.thread, old.members, now);
   storage.sql.exec("DELETE FROM ca_threads WHERE team_id = ?", teamId);
   storage.sql.exec("DELETE FROM ca_thread_members WHERE team_id = ?", teamId);
   for (const key of [
@@ -1424,7 +1481,7 @@ async function ensureThread(
     core.storage.kv.delete(moveKey(team.id));
   if (!core.storage.kv.get(moveKey(team.id)) && !choices.length) {
     const left = threadRow(core, team.id);
-    if (left) await retireThread(core, team.id, left, now);
+    if (left) retireThread(core, team.id, left, now);
     return null;
   }
   const existing = threadRow(core, team.id);
@@ -1598,6 +1655,8 @@ async function resumeMove(
         }
       if (!id) throw new Error("Discord returned no thread");
       if (!ours()) {
+        // A team deleted meanwhile keeps nothing.
+        if (!confirmedTeam(core, team.id)) return null;
         kv.put<Spare>(spareKey(team.id), {
           thread: id,
           parent: move.to,
@@ -1622,6 +1681,19 @@ async function resumeMove(
       });
     }
     if (move.step === "members") {
+      // A place that went before the switch gets no thread: whoever was added is taken out again.
+      if (!parentChoices(core, team.id).includes(move.to)) {
+        core.storage.transactionSync(() => {
+          markGone(
+            core.storage,
+            move.thread as string,
+            move.members ?? [],
+            now,
+          );
+          kv.delete(key);
+        });
+        return current();
+      }
       const keep = (next: Move) => {
         if (ours()) save(next);
         else move = next;
@@ -1800,6 +1872,42 @@ async function syncMembers(
   return have;
 }
 
+/**
+ * Takes `leave` out of a thread the bot made, recording each removal in `key`. A thread Discord
+ * refuses (archived, gone, or no longer the bot's: 400, 403, 404) is let go; any other failure
+ * is tried again after a growing wait. Never throws, so it holds no alert back.
+ */
+async function removeFrom(
+  core: Core,
+  key: string,
+  record: OldThread,
+  leave: string[],
+  now: number,
+) {
+  const kv = core.storage.kv;
+  let members = record.members;
+  try {
+    for (const user of leave) {
+      await removeMember(record.thread, user, core.env?.DISCORD_BOT_TOKEN);
+      // A team deleted meanwhile keeps nothing.
+      if (!kv.get(key)) return;
+      members = members.filter((id) => id !== user);
+      kv.put<OldThread>(key, { ...record, members });
+    }
+    if (!members.length) kv.delete(key);
+  } catch (error) {
+    if (!kv.get(key)) return;
+    if (error instanceof DiscordError && [400, 403, 404].includes(error.status))
+      kv.delete(key);
+    else
+      kv.put<OldThread>(key, {
+        ...record,
+        members,
+        retry: { n: (record.retry?.n ?? 0) + 1, at: now },
+      });
+  }
+}
+
 /** The threads a team left: anyone there who no longer holds Captain or Alternate is removed, for a week after the move. */
 async function syncOld(core: Core, teamId: string, now: number) {
   const kv = core.storage.kv;
@@ -1807,26 +1915,15 @@ async function syncOld(core: Core, teamId: string, now: number) {
   for (const [key, old] of [
     ...kv.list<OldThread>({ prefix: `ca-old:${teamId}:` }),
   ]) {
-    if (old.until <= now) {
-      kv.delete(key);
-      continue;
-    }
-    let members = old.members;
-    for (const user of old.members.filter((id) => !want.has(id))) {
-      try {
-        await removeMember(old.thread, user, core.env?.DISCORD_BOT_TOKEN);
-      } catch (error) {
-        // The thread is gone or no longer the bot's to manage.
-        if (error instanceof DiscordError && error.status === 403) {
-          members = [];
-          break;
-        }
-        throw error;
-      }
-      members = members.filter((id) => id !== user);
-      kv.put<OldThread>(key, { ...old, members });
-    }
-    if (!members.length) kv.delete(key);
+    if (old.until <= now) kv.delete(key);
+    else if (backoffEnd(old.retry) <= now)
+      await removeFrom(
+        core,
+        key,
+        old,
+        old.members.filter((id) => !want.has(id)),
+        now,
+      );
   }
 }
 
@@ -1836,32 +1933,31 @@ const oldNeedsWork = (core: Core, teamId: string, now: number) => {
   return [
     ...core.storage.kv.list<OldThread>({ prefix: `ca-old:${teamId}:` }),
   ].some(
-    ([, old]) => old.until <= now || old.members.some((id) => !want.has(id)),
+    ([, old]) =>
+      old.until <= now ||
+      (backoffEnd(old.retry) <= now && old.members.some((id) => !want.has(id))),
   );
 };
 
-/**
- * The team's thread has no place left: its members are removed, its open alerts and status
- * cards go by DM instead, and the thread is forgotten. A refused removal still forgets it.
- */
-async function retireThread(
-  core: Core,
-  teamId: string,
-  thread: string,
-  now: number,
-) {
-  const sql = core.storage.sql;
-  const roster = tableRoster(core, teamId);
-  for (const user of roster.have()) {
-    try {
-      await removeMember(thread, user, core.env?.DISCORD_BOT_TOKEN);
-    } catch (error) {
-      if (!(error instanceof DiscordError) || error.status !== 403) throw error;
-      break;
-    }
-    roster.remove(user);
+/** Empties the threads no team uses any more. */
+async function clearGone(core: Core, now: number) {
+  const kv = core.storage.kv;
+  for (const [key, gone] of [...kv.list<GoneThread>({ prefix: "ca-gone:" })]) {
+    if (gone.until <= now) kv.delete(key);
+    else if (backoffEnd(gone.retry) <= now)
+      await removeFrom(core, key, gone, gone.members, now);
   }
+}
+
+/**
+ * The team's thread has no place left: its open alerts and status cards go by DM instead, the
+ * thread is forgotten, and its members are removed afterwards (see `clearGone`), so a thread
+ * Discord will not let go of holds nothing back.
+ */
+function retireThread(core: Core, teamId: string, thread: string, now: number) {
+  const sql = core.storage.sql;
   core.storage.transactionSync(() => {
+    markGone(core.storage, thread, tableRoster(core, teamId).have(), now);
     const ca = currentCa(core, teamId);
     for (const post of sql
       .exec<{ id: string; kind: string; message_id: string | null }>(
@@ -2181,7 +2277,7 @@ export async function checkThreadAgain(
     core.storage.kv.put(stateKey(teamId), before);
 }
 
-/** Who among the team's Captains and Alternates the thread could not add, by name: they get their alerts by DM, and the team page says so. */
+/** Who among the team's Captains and Alternates the thread could not add, by name (empty for someone whose name is not known): they get their alerts by DM, and the team page says so. */
 export function caUnadded(core: Core, teamId: string): string[] {
   if (!threadRow(core, teamId)) return [];
   return currentCa(core, teamId)
@@ -2209,7 +2305,6 @@ export async function dispatchAlerts(core: Core, now: number) {
     try {
       thread = await ensureThread(core, team, now);
       if (thread) members = await syncMembers(core, teamId, thread, now);
-      await syncOld(core, teamId, now);
       core.storage.kv.delete(failKey(teamId));
     } catch (error) {
       if (thread && error instanceof DiscordError && error.status === 403) {
@@ -2330,7 +2425,10 @@ export async function dispatchAlerts(core: Core, now: number) {
           );
       }
     }
+    // The threads the team left are tidied last: a failure there never holds an alert back.
+    await syncOld(core, teamId, now);
   }
+  await clearGone(core, now);
 }
 
 /** When the alarm must come for C/A work: at once while something is pending, else at the next 72, 48 or 12 h edge of a game with a card. */
@@ -2350,8 +2448,19 @@ export function alertWakes(core: Core, now: number): number[] {
   // A move held back by a failure resumes when its wait ends; a left thread is let go after its week.
   for (const [, move] of core.storage.kv.list<Move>({ prefix: "ca-move:" }))
     ahead(backoffEnd(move.retry));
-  for (const [, old] of core.storage.kv.list<OldThread>({ prefix: "ca-old:" }))
+  for (const [, old] of core.storage.kv.list<OldThread>({
+    prefix: "ca-old:",
+  })) {
     ahead(old.until);
+    ahead(backoffEnd(old.retry));
+  }
+  // A thread no team uses is emptied at once, or when its wait ends.
+  for (const [, gone] of core.storage.kv.list<GoneThread>({
+    prefix: "ca-gone:",
+  })) {
+    const at = Math.max(backoffEnd(gone.retry), now);
+    times.push(Math.min(at, gone.until) * 1000);
+  }
   // A place that failed its check is looked at again when the hour ends, for a thread that could move there.
   for (const [key, skip] of core.storage.kv.list<RouteState>({
     prefix: "ca-skip:",

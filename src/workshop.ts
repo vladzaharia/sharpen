@@ -1753,8 +1753,9 @@ export class Workshop extends DurableObject<Env> {
       else if (payload.action === "team-save")
         extra = { teamId: this.profiles.saveTeam(payload) };
       else if (payload.action === "team-delete") {
-        this.profiles.deleteTeam(String(payload.id));
+        // Before the team row goes, which takes its thread row with it; a refused delete rolls both back.
         forgetTeamThreads(this.ctx.storage, String(payload.id));
+        this.profiles.deleteTeam(String(payload.id));
       } else if (
         payload.action === "team-rank-set" ||
         payload.action === "team-rank-clear"
