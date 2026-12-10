@@ -4040,12 +4040,15 @@ export class Workshop extends DurableObject<Env> {
         throw new InputError(
           "Restrict session creation to a role or allow every member, not both.",
         );
-      if (options.has("organizer_role"))
+      if (options.has("organizer_role")) {
         settings.organizerRoleId = String(options.get("organizer_role"));
+        settings.everyoneCanSchedule = false;
+      }
       if (options.has("operator_role"))
         settings.operatorRoleId = String(options.get("operator_role"));
-      if (options.get("everyone_can_create") === true)
-        settings.organizerRoleId = "";
+      if (options.has("everyone_can_create"))
+        settings.everyoneCanSchedule =
+          options.get("everyone_can_create") === true;
       this.saveSettings(
         validateSettings(
           settings,

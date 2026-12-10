@@ -16,6 +16,7 @@ import {
   CYCLES_LEFT,
   counted,
   cyclesLeft,
+  EVERY_MEMBER_CAN_SCHEDULE,
   MODULE_NAMES,
   MODULE_OFF_EFFECT,
   MODULE_ON_EFFECT,
@@ -247,7 +248,9 @@ export function settingsMessage(
   return richMessage(
     "Settings",
     [
-      `Create sessions · ${settings.organizerRoleId ? `<@&${settings.organizerRoleId}>` : "Sharpeners"}`,
+      settings.everyoneCanSchedule
+        ? EVERY_MEMBER_CAN_SCHEDULE
+        : `Create sessions · ${settings.organizerRoleId ? `<@&${settings.organizerRoleId}>` : "Sharpeners"}`,
       `Run equipment · ${settings.operatorRoleId ? `<@&${settings.operatorRoleId}> + managers` : "server managers"}`,
       settings.managerRoleIds.length
         ? `Managers: ${settings.managerRoleIds.map((id) => `<@&${id}>`).join(" ")}`

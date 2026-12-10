@@ -1,7 +1,9 @@
-import { SELF } from "cloudflare:test";
+import { runInDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { signCookie } from "../src/auth";
-import { SCHEDULE_REFUSED } from "../src/copy";
+import { EVERY_MEMBER_CAN_SCHEDULE, SCHEDULE_REFUSED } from "../src/copy";
+import { settingsMessage } from "../src/discord-ui";
+import type { Settings } from "../src/settings";
 import {
   admin,
   channelId,
@@ -36,6 +38,26 @@ const configure = (organizerRoleId: string) =>
       managerRoleIds: [roles.manager],
     },
   });
+const stored = async () =>
+  (await workshop().settingsRead(admin, guildId)).settings as Settings;
+const settingsCommand = (who: Who, options: Record<string, string | boolean>) =>
+  registeredHandle(
+    interaction({
+      data: {
+        name: "sharpen-settings",
+        options: Object.entries(options).map(([name, value]) => ({
+          name,
+          type: typeof value === "boolean" ? 5 : 8,
+          value,
+        })),
+      },
+      member: {
+        user: { id: userId, username: "Skater" },
+        roles: who.roles,
+        permissions: who.permissions,
+      },
+    }),
+  );
 const sharpen = (who: Who, name = "sharpen") =>
   registeredHandle(
     interaction({
@@ -178,6 +200,90 @@ describe("who may schedule", () => {
         expect(JSON.stringify(await sharpen(who))).not.toContain(
           SCHEDULE_REFUSED,
         );
+    });
+  });
+  describe("every member allowed", () => {
+    it("lets a member with no roles schedule and see the control on both surfaces", async () => {
+      await configure("");
+      await settingsCommand(people.serverManager, {
+        everyone_can_create: true,
+      });
+      expect(JSON.stringify(settingsMessage(await stored()))).toContain(
+        EVERY_MEMBER_CAN_SCHEDULE,
+      );
+      expect(JSON.stringify(await sharpen(people.member))).not.toContain(
+        SCHEDULE_REFUSED,
+      );
+      expect(JSON.stringify(await upcoming(people.member))).toContain(
+        "sharpen:new",
+      );
+      const { status, listed } = await web(people.member);
+      expect(status).toBe(200);
+      expect(listed).toHaveLength(1);
+    });
+    it("keeps the stored role when turned on, and choosing a role turns it off", async () => {
+      await configure(roles.organizer);
+      await settingsCommand(people.serverManager, {
+        everyone_can_create: true,
+      });
+      expect((await stored()).organizerRoleId).toBe(roles.organizer);
+      expect(JSON.stringify(await sharpen(people.member))).not.toContain(
+        SCHEDULE_REFUSED,
+      );
+      await settingsCommand(people.serverManager, {
+        organizer_role: roles.organizer,
+      });
+      expect(JSON.stringify(await sharpen(people.member))).toContain(
+        SCHEDULE_REFUSED,
+      );
+      expect(JSON.stringify(await upcoming(people.member))).not.toContain(
+        "sharpen:new",
+      );
+      expect((await stored()).everyoneCanSchedule).toBe(false);
+    });
+    it("is set only by someone who may change settings", async () => {
+      await configure("");
+      for (const who of [people.member, people.sharpener, people.manager])
+        expect(
+          JSON.stringify(
+            await settingsCommand(who, { everyone_can_create: true }),
+          ),
+        ).toContain("Only server managers can change settings");
+      await runInDurableObject(workshop(), (instance) =>
+        expect(
+          instance.mutate(
+            { ...admin, permissions: "0", roles: [roles.sharpener] },
+            guildId,
+            {
+              requestId: crypto.randomUUID(),
+              action: "settings",
+              settings: { everyoneCanSchedule: true },
+            },
+          ),
+        ).rejects.toThrow("Only server managers"),
+      );
+      expect(JSON.stringify(await sharpen(people.member))).toContain(
+        SCHEDULE_REFUSED,
+      );
+    });
+    it("reads a server with only an empty stored role as closed", async () => {
+      await runInDurableObject(workshop(), async (_instance, state) =>
+        state.storage.kv.put("settings", { organizerRoleId: "" }),
+      );
+      expect(JSON.stringify(await sharpen(people.member))).toContain(
+        SCHEDULE_REFUSED,
+      );
+      expect((await stored()).everyoneCanSchedule).toBe(false);
+    });
+    it("keeps the choice through a settings save that does not name it", async () => {
+      await configure("");
+      await settingsCommand(people.serverManager, {
+        everyone_can_create: true,
+      });
+      await configure("");
+      expect(JSON.stringify(await sharpen(people.member))).not.toContain(
+        SCHEDULE_REFUSED,
+      );
     });
   });
 });

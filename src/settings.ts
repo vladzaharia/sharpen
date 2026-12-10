@@ -10,6 +10,8 @@ import { DEFAULT_TIMEZONE, timeZoneName } from "./zones";
 export const DEFAULT_SETTINGS = {
   timeZone: DEFAULT_TIMEZONE,
   organizerRoleId: "",
+  /** Every member may create sessions; chosen explicitly, never implied by an empty role. */
+  everyoneCanSchedule: false,
   operatorRoleId: "",
   managerRoleIds: [] as string[],
   captainRoleId: "",
@@ -64,7 +66,7 @@ export function isOperator(
       ))
   );
 }
-// The one session-creation gate for /sharpen and the dashboard. Administrators and managers always may; the organizer role's holders may; with none set, Sharpeners may.
+// The one session-creation gate for /sharpen and the dashboard. Administrators and managers always may; with the everyone choice on, every member may; otherwise the organizer role's holders may; with none set, Sharpeners may.
 export function canSchedule(
   actor: Actor,
   settings: Settings,
@@ -76,6 +78,7 @@ export function canSchedule(
   )
     return true;
   if (!sharpening) return false;
+  if (settings.everyoneCanSchedule) return true;
   if (!settings.organizerRoleId) return isOperator(actor, settings, sharpening);
   return actor.roles.includes(settings.organizerRoleId);
 }
@@ -114,6 +117,22 @@ export function validateSettings(
       throw new InputError("Choose a role other than @everyone.", key);
     settings[key] = value;
   }
+  // Choosing a different organizer role turns the everyone choice off; a save that does not name it keeps it.
+  const everyone =
+    (input as Record<string, unknown>).everyoneCanSchedule ??
+    previous?.everyoneCanSchedule ??
+    false;
+  if (typeof everyone !== "boolean")
+    throw new InputError(
+      "Choose who can create sessions.",
+      "everyoneCanSchedule",
+    );
+  settings.everyoneCanSchedule =
+    everyone &&
+    !(
+      settings.organizerRoleId &&
+      settings.organizerRoleId !== previous?.organizerRoleId
+    );
   settings.announcementChannelId = slotValue(
     "sharpening.sessions",
     (input as Record<string, unknown>).announcementChannelId,

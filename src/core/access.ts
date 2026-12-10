@@ -48,7 +48,9 @@ export function computeAccess(
         ? "manager"
         : sharpener
           ? "sharpener"
-          : organizer && settings.organizerRoleId
+          : organizer &&
+              settings.organizerRoleId &&
+              !settings.everyoneCanSchedule
             ? "organizer"
             : "member",
     administrator,
