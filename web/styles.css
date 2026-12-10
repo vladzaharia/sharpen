@@ -3207,6 +3207,10 @@
     max-inline-size: 100%;
     min-inline-size: 0;
   }
+  .person-name > .avatar,
+  .person-name > .jersey-disc {
+    flex: none;
+  }
   .person-name > span:last-child {
     overflow: hidden;
     text-overflow: ellipsis;

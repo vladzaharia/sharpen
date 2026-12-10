@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { HOLLOW_CHANGE_BADGE } from "../src/copy";
+import { HOLLOW_CHANGE_BADGE, WALK_IN } from "../src/copy";
 import { HOLLOW_CATALOG } from "../src/hollows";
+import { JerseyDisc } from "./brand";
 import { type EventRoster, get, workspaceKey } from "./client";
-import { JerseyNumber } from "./player";
 import {
   Avatar,
   Empty,
@@ -66,7 +66,7 @@ function Name({ person }: { person: Person }) {
             : undefined
         }
       />
-      {person.number && <JerseyNumber number={String(person.number)} />}
+      {person.number && <JerseyDisc number={String(person.number)} size={24} />}
       <span>{person.name}</span>
     </span>
   );
@@ -124,7 +124,7 @@ export function ReservationRows({
           <ReservationRow
             slot="+"
             name={<Name person={w} />}
-            meta="Walk-in"
+            meta={WALK_IN}
             hollow={<HollowValue id={w.hollow_id} catalog={HOLLOW_CATALOG} />}
             status={<StatusBadge status="sharpened" />}
             onClick={() => onSelect(w.user_id)}
