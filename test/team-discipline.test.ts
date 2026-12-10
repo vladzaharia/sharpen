@@ -656,6 +656,7 @@ describe("suspension actions", () => {
         seedRules(state.storage);
         const sql = state.storage.sql;
         const blue = new Profiles(sql).saveTeam({ name: "Blue Team" });
+        linkTeam(sql, blue, "11260");
         sql.exec(
           "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES (?, ?, 'test', 0)",
           blue,
@@ -682,6 +683,70 @@ describe("suspension actions", () => {
         expect(
           view?.suspensions.find((row) => row.games === 2)?.appealDeadline,
         ).toBeNull();
+      },
+    ));
+
+  it("takes no league's appeal rules for a team with no league link", () =>
+    runInDurableObject(
+      namespace().getByName(`team-discipline-${sequence++}`),
+      async (_, state) => {
+        const { seedRules } = await import("../src/team/rules/store");
+        runMigrations(state.storage, CORE_MIGRATIONS);
+        runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
+        seedRules(state.storage);
+        const sql = state.storage.sql;
+        const teams = new Profiles(sql);
+        const blue = teams.saveTeam({ name: "Blue Team" });
+        const red = teams.saveTeam({ name: "Red Team" });
+        linkTeam(sql, blue, "11260");
+        for (const [team, role] of [
+          [blue, BLUE_ROLE],
+          [red, RED_ROLE],
+        ])
+          sql.exec(
+            "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES (?, ?, 'test', 0)",
+            team,
+            role,
+          );
+        for (const [n, role] of [
+          [1, BLUE_ROLE],
+          [3, RED_ROLE],
+        ] as const) {
+          sql.exec(
+            "INSERT INTO people (id, name) VALUES (?, ?)",
+            `p${n}`,
+            `Skater ${n}`,
+          );
+          sql.exec(
+            "INSERT INTO profiles (discord_id, person_id, roles) VALUES (?, ?, ?)",
+            `10000000000000040${n}`,
+            `p${n}`,
+            JSON.stringify([role]),
+          );
+        }
+        const blueShort = enter(sql, blue, "p1", "2026-12-08", 2);
+        const redShort = enter(sql, red, "p3", "2026-12-08", 2);
+        // Linked: the league's minimum of 3 refuses an appeal.
+        expect(() =>
+          act(sql, manager, {
+            action: "susp-appeal",
+            id: blueShort,
+            expectedVersion: 0,
+          }),
+        ).toThrow("too short");
+        // Unlinked: no league rule, so it is appealable with no deadline.
+        expect(() =>
+          act(sql, manager, {
+            action: "susp-appeal",
+            id: redShort,
+            expectedVersion: 0,
+          }),
+        ).not.toThrow();
+        enter(sql, red, "p3", "2026-12-09", 3);
+        const view = disciplineView(sql, manager, red);
+        expect(view?.suspensions.map((row) => row.appealDeadline)).toEqual(
+          view?.suspensions.map(() => null),
+        );
       },
     ));
 
