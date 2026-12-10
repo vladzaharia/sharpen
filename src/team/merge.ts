@@ -107,6 +107,33 @@ const ROWS: Spec[] = [
   { table: "ca_alerts", column: "claimed_by", key: ["id"] },
   { table: "team_events", column: "created_by", key: ["id"], remap: true },
   { table: "team_events", column: "updated_by", key: ["id"], remap: true },
+  // Player app. A remap sits after the column that moves with it: an Unlink undoes the moves last to first.
+  { table: "duty_optins", column: "person_id", key: ["team_id", "duty"] },
+  { table: "game_duties", column: "person_id", key: ["game_id", "duty"] },
+  // A hand-set duty names who set it; a pass list (`pass:a,~b`) is rewritten by `rewriteDutyPasses`.
+  {
+    table: "game_duties",
+    column: "set_by",
+    key: ["game_id", "duty"],
+    remap: true,
+  },
+  { table: "team_subs", column: "person_id", key: ["team_id"] },
+  {
+    table: "team_subs",
+    column: "added_by",
+    key: ["team_id", "person_id"],
+    remap: true,
+  },
+  { table: "sub_asks", column: "started_by", key: ["id"], remap: true },
+  { table: "sub_ask_people", column: "person_id", key: ["ask_id"] },
+  { table: "person_phones", column: "person_id", key: [] },
+  {
+    table: "person_phones",
+    column: "set_by",
+    key: ["person_id"],
+    remap: true,
+  },
+  { table: "player_prefs", column: "person_id", key: [] },
   {
     table: "attendance",
     column: "person_id",
@@ -186,6 +213,9 @@ type Moved = {
   key: Row;
   originals?: Stored[];
   opened?: string[];
+  /** A pass list rewritten in place: the value before and after. */
+  before?: string;
+  after?: string;
 };
 type Stored = { slot: string; personId: string | null; rankUsed?: unknown };
 type Dropped = { table: string; row: Row; vacated?: true };
@@ -430,6 +460,39 @@ function moveGameday(
 }
 
 /**
+ * A duty's `set_by` can be a pass list (`pass:a,~b`: who passed it, `~` for one who left). The merged person is
+ * renamed inside the list, markers kept, and listed once.
+ */
+function rewriteDutyPasses(sql: Sql, from: string, to: string, moved: Moved[]) {
+  for (const row of sql
+    .exec<{ game_id: string; duty: string; set_by: string }>(
+      "SELECT game_id, duty, set_by FROM game_duties WHERE set_by LIKE 'pass:%' AND instr(set_by, ?) > 0",
+      from,
+    )
+    .toArray()) {
+    const ids = row.set_by
+      .slice("pass:".length)
+      .split(",")
+      .map((id) => (id === from ? to : id === `~${from}` ? `~${to}` : id));
+    const after = `pass:${[...new Set(ids)].join(",")}`;
+    if (after === row.set_by) continue;
+    sql.exec(
+      "UPDATE game_duties SET set_by = ? WHERE game_id = ? AND duty = ?",
+      after,
+      row.game_id,
+      row.duty,
+    );
+    moved.push({
+      table: "game_duties",
+      column: "set_by",
+      key: { game_id: row.game_id, duty: row.duty },
+      before: row.set_by,
+      after,
+    });
+  }
+}
+
+/**
  * An alert's detail names the person in its key (`<person>:<log row>`) and in its Move In suggestion. The key
  * follows the person, and the suggestion is dropped so Apply cannot act on the merged-away person: the next
  * detection offers a fresh one, and the post is drawn again.
@@ -645,6 +708,7 @@ export function linkAccount(
   for (const s of ROWS)
     if (!s.external && exists(sql, s.table))
       moveRows(sql, s, from, personId, moved, dropped, fromWins);
+  if (exists(sql, "game_duties")) rewriteDutyPasses(sql, from, personId, moved);
   moveGameday(sql, from, personId, moved, dropped);
   rewriteAlerts(sql, from, personId);
   if (exists(sql, "rosters")) rewritePublished(sql, from, personId, moved);
@@ -743,10 +807,24 @@ export function unlinkAccount(
       to,
       merge.at,
     );
-  for (const item of JSON.parse(merge.moved) as Moved[]) {
+  // Last move first, so a column keyed by a person that moved is restored before it.
+  for (const item of (JSON.parse(merge.moved) as Moved[]).reverse()) {
     if (!exists(sql, item.table)) continue;
     if (item.table === "rosters") {
       miss(item.table, restorePublished(sql, item, to));
+      continue;
+    }
+    if (item.before !== undefined) {
+      const key = match(Object.keys(item.key), item.key);
+      if (
+        !sql.exec(
+          `UPDATE ${item.table} SET ${item.column} = ? WHERE ${item.column} = ?${key.sql}`,
+          item.before,
+          item.after as string,
+          ...key.values,
+        ).rowsWritten
+      )
+        miss(item.table);
       continue;
     }
     const s = spec(item.table, item.column);
