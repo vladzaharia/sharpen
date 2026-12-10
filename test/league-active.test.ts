@@ -1055,7 +1055,9 @@ describe("choosing the source of a stopped team again (3.4)", () => {
         { source: "khl" },
       ]),
     );
-    await settleAt(t, LATER + 24 * HOUR);
+    // The new season has nothing on the fixture site: one tick is enough to show the old season is left alone, more only retry the empty fetches.
+    vi.setSystemTime(LATER + 22 * HOUR);
+    await t.tick(LATER + 24 * HOUR);
     const after = await shop((sql) => sizes(sql));
     expect(after.imports).toBe(before.imports);
     expect(after.games).toBe(before.games);
