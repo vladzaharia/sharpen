@@ -221,6 +221,33 @@ describe("no evidence", () => {
 });
 
 describe("decay", () => {
+  it("never weighs a game above 1 when the anchor day is earlier than the game", () => {
+    expect(ageWeight(-30)).toBe(1);
+    const team = rateTeam([row({ day: 10, goals: 1 })], 0);
+    expect(team.people[0]?.nEff).toBe(1);
+    const pairs = pairScores(
+      [
+        {
+          gameId: "g1",
+          day: 10,
+          units: [
+            {
+              type: "F",
+              members: [
+                { personId: "a", present: true },
+                { personId: "b", present: true },
+              ],
+            },
+          ],
+          goals: [],
+        },
+      ],
+      "played",
+      0,
+    );
+    expect(pairs[0]?.together).toBe(1);
+  });
+
   it("halves each year and drops a long absence to no usable stats", () => {
     expect(ageWeight(0)).toBe(1);
     expect(ageWeight(365)).toBeCloseTo(0.5, 12);

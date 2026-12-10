@@ -88,8 +88,9 @@ export type TeamRatings = {
   people: RatedPerson[]; // sorted by personId, then role
 };
 
+// A negative age (a game after the anchor day) weighs as today, never above 1.
 function weightOf(ageDays: number, halfLife: number): number {
-  return 0.5 ** (ageDays / halfLife);
+  return 0.5 ** (Math.max(0, ageDays) / halfLife);
 }
 
 export function ageWeight(ageDays: number): number {
