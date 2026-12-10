@@ -3,7 +3,7 @@ import { assertToastClear } from "../browser-media.mjs";
 
 /** Words a lineup panel never shows: a level, tier, rating, band, seat reason or score. Read from the lineup's own panels, never the page body. */
 const hidden = /\b(levels?|tiers?|ratings?|bands?|reasons?|scores?)\b/i;
-const lineupPanels = ".lineup-method, .player-panel";
+const lineupPanels = ".method-switch, .player-panel";
 
 /** Lineup and Wrap-up. */
 export async function run(h, size) {
@@ -207,17 +207,71 @@ export async function run(h, size) {
       ];
     });
     await t.page.goto(`${url("/g1")}&tab=lineup`);
-    const control = t.page.getByRole("group", { name: "Lineup method" });
+    const control = t.page.getByRole("switch", { name: "Hone" });
+    const line = t.page.locator(".method-switch-line");
+    const HONE = "Learns from previous games and league records.";
+    const TRADITIONAL = "Puts the strongest line first.";
+    const SAVING = "Your last change is still being saved.";
     await control.waitFor();
-    const smart = control.getByRole("button", { name: "SmartMatch" });
-    const traditional = control.getByRole("button", { name: "Traditional" });
-    assert.equal(await smart.getAttribute("aria-pressed"), "true");
-    const info = t.page.getByRole("button", { name: "About lineup methods" });
+    assert.equal(await control.getAttribute("aria-checked"), "true");
+    assert.equal(await line.textContent(), HONE);
+    assert.equal(
+      await t.page
+        .getByRole("button", { name: "About lineup methods" })
+        .count(),
+      0,
+      "the info button is gone",
+    );
+    assert.deepEqual(
+      await control.locator(".method-switch-side").allTextContents(),
+      ["Hone", "Traditional"],
+    );
+    const geometry = await t.page.evaluate(() => {
+      const box = (el) => el.getBoundingClientRect();
+      const c = document.querySelector(".method-switch-control");
+      const [a, b] = [...c.querySelectorAll(".method-switch-side")];
+      const marks = [...c.querySelectorAll("svg")].map((m) => [
+        m.getAttribute("aria-hidden"),
+        box(m).width,
+      ]);
+      const parent = c.parentElement.getBoundingClientRect();
+      return {
+        height: box(c).height,
+        width: box(c).width,
+        parent: parent.width,
+        halves: [box(a).width, box(b).width],
+        marks,
+        cursor: getComputedStyle(c).cursor,
+        radius: getComputedStyle(c).borderRadius,
+        thumbHeight: box(c.querySelector(".method-switch-thumb")).height,
+      };
+    });
+    assert.equal(geometry.height, 56);
+    assert.equal(geometry.radius, "28px");
+    assert.equal(geometry.thumbHeight, 48);
+    assert.equal(Math.round(geometry.width), Math.round(geometry.parent));
+    assert.ok(
+      Math.abs(geometry.halves[0] - geometry.halves[1]) < 1,
+      "halves differ",
+    );
+    assert.deepEqual(geometry.marks, [
+      ["true", 20],
+      ["true", 18],
+    ]);
+    assert.equal(geometry.cursor, "pointer");
     const place = async () => ({
       control: await control.boundingBox(),
-      info: await info.boundingBox(),
+      line: await line.boundingBox(),
     });
     const before = await place();
+    const lineHeight = before.line.height;
+    const thumbLeft = () =>
+      t.page.evaluate(
+        () =>
+          document.querySelector(".method-switch-thumb").getBoundingClientRect()
+            .left,
+      );
+    const thumbHone = await thumbLeft();
     const places = () =>
       t.page.evaluate(() =>
         [...document.querySelectorAll(".player-row")].map((r) => [
@@ -226,20 +280,9 @@ export async function run(h, size) {
         ]),
       );
     const drafted = await places();
-    // The popover holds exactly the two lines, and closes on Escape.
-    await info.click();
-    const popover = t.page.locator(".popover-popup");
-    await popover.waitFor();
-    assert.deepEqual(await popover.locator("p").allTextContents(), [
-      "SmartMatch: spreads stronger and newer players across every line.",
-      "Traditional: puts the strongest line first.",
-    ]);
-    await noOverflow(t, "lineup method info");
-    await shot(t, "lineup-method-info");
-    await t.page.keyboard.press("Escape");
-    await popover.waitFor({ state: "detached" });
-    // Keyboard: Tab to Traditional and press Enter.
-    await traditional.focus();
+    await shot(t, "lineup-method-hone-on");
+    // Keyboard: focus the switch and press Enter.
+    await control.focus();
     const sent = await t.written(
       () => t.page.keyboard.press("Enter"),
       (p) => p.action === "lineup-method",
@@ -249,9 +292,12 @@ export async function run(h, size) {
       ["traditional", "g1", "t1"],
     );
     await t.page.waitForFunction(
-      () => !document.querySelector(".lineup-method[data-queued]"),
+      () => !document.querySelector(".method-switch[data-queued]"),
     );
-    await traditional.and(t.page.locator("[aria-pressed=true]")).waitFor();
+    await control.and(t.page.locator("[aria-checked=false]")).waitFor();
+    assert.equal(await line.textContent(), TRADITIONAL);
+    await t.page.waitForTimeout(400);
+    assert.ok((await thumbLeft()) > thumbHone + 20, "the thumb did not slide");
     const after = await places();
     assert.notDeepEqual(
       after,
@@ -264,60 +310,136 @@ export async function run(h, size) {
       await t.page.getByRole("button", { name: "Update lineup" }).isEnabled(),
       "Update lineup is not offered for the staged rebuild",
     );
-    assert.ok(
-      await smart.isEnabled(),
-      "method control disabled after a switch",
-    );
-    assert.ok(
-      await traditional.isEnabled(),
-      "method control disabled after a switch",
-    );
+    assert.equal(await control.getAttribute("aria-disabled"), null);
     const lock = (list) => list.find(([, name]) => name === "Sam Ortiz");
     assert.deepEqual(lock(after), lock(drafted), "locked player moved");
     assert.deepEqual(await place(), before, `method ${size[0]}: control moved`);
     await noOverflow(t, "lineup method");
-    await shot(t, "lineup-method");
+    await shot(t, "lineup-method-traditional-on");
     assert.doesNotMatch(
       (await t.page.locator(lineupPanels).allInnerTexts()).join(" "),
       hidden,
     );
-    const bar = await control.locator(".segmented").boundingBox();
-    assert.equal(
-      Math.round(before.info.height),
-      Math.round(bar.height),
-      "info button and control differ in height",
+    // Space toggles back; a click toggles again.
+    await control.focus();
+    await t.written(
+      () => t.page.keyboard.press("Space"),
+      (p) => p.action === "lineup-method" && p.method === "smart",
     );
-    // Offline: the choice shows at once as waiting, the control holds still, and goes out on reconnect.
+    await t.page.waitForFunction(
+      () => !document.querySelector(".method-switch[data-queued]"),
+    );
+    assert.equal(await control.getAttribute("aria-checked"), "true");
+    assert.equal(await line.textContent(), HONE);
+    // Offline: the choice shows at once, the switch holds still and says why, and the change goes out on reconnect.
     await t.context.setOffline(true);
-    await smart.click();
-    await t.page.locator(".lineup-method[data-queued]").waitFor();
-    assert.equal(await smart.getAttribute("aria-pressed"), "true");
-    assert.ok(
-      await traditional.isDisabled(),
-      "method buttons stay live while queued",
+    await control.click({ position: { x: 20, y: 28 } });
+    await t.page.locator(".method-switch[data-queued]").waitFor();
+    assert.equal(await control.getAttribute("aria-checked"), "false");
+    assert.equal(await control.getAttribute("aria-disabled"), "true");
+    assert.equal(await line.textContent(), SAVING);
+    assert.deepEqual(
+      await control.locator(".method-switch-side").allTextContents(),
+      ["Hone", "Traditional"],
+      "the control was relabelled",
     );
-    assert.deepEqual(await place(), before, "control moved while queued");
-    await shot(t, "lineup-method-queued");
+    const writes = t.server.methodWrites ?? 0;
+    await control.click({ force: true });
+    await control.focus();
+    await t.page.keyboard.press("Enter");
+    await t.page.keyboard.press("Space");
+    assert.equal(
+      await control.getAttribute("aria-checked"),
+      "false",
+      "a held switch toggled",
+    );
+    assert.equal(
+      await t.page.evaluate(() => document.activeElement?.getAttribute("role")),
+      "switch",
+      "a held switch lost focus",
+    );
+    const held = await place();
+    assert.equal(held.control.height, before.control.height);
+    assert.equal(held.line.height, lineHeight, "line height changed");
+    assert.equal(held.line.y, before.line.y, "line moved while held");
+    assert.equal(
+      await control.evaluate((el) => getComputedStyle(el).cursor),
+      "not-allowed",
+    );
+    await shot(t, "lineup-method-pending");
     const resent = await t.written(
       () => t.context.setOffline(false),
       (p) => p.action === "lineup-method",
     );
-    assert.equal(resent.method, "smart");
+    assert.equal(resent.method, "traditional");
     await t.page.waitForFunction(
-      () => !document.querySelector(".lineup-method[data-queued]"),
+      () => !document.querySelector(".method-switch[data-queued]"),
+    );
+    assert.equal(
+      (t.server.methodWrites ?? 0) - writes,
+      1,
+      "a held switch wrote another change",
+    );
+    await t.page.waitForFunction(
+      () => !document.querySelector(".method-switch[data-queued]"),
     );
     // A refused change returns to the saved value and says so.
     t.server.methodRefused = true;
-    await traditional.click();
+    await control.click();
     await t.page
       .locator(".toast-title", { hasText: "Couldn't change the lineup method" })
       .waitFor();
     await t.page.waitForFunction(
-      () => !document.querySelector(".lineup-method[data-queued]"),
+      () => !document.querySelector(".method-switch[data-queued]"),
     );
-    assert.equal(await smart.getAttribute("aria-pressed"), "true");
-    assert.deepEqual(await place(), before, "control moved after a failure");
+    assert.equal(await control.getAttribute("aria-checked"), "false");
+    assert.equal(await line.textContent(), TRADITIONAL);
+    assert.equal((await place()).line.height, lineHeight);
     await shot(t, "lineup-method-failed");
+    await t.context.close();
+  }
+  // A game that is not open to change: the switch is held and says so, whatever is pressed.
+  for (const overrides of [{ startsAt: now - 600 }, { status: "cancelled" }]) {
+    const t = await open(size, (s) => {
+      s.games = [lineupGame(overrides)];
+    });
+    await t.page.goto(`${url("/g1")}&tab=lineup`);
+    const control = t.page.getByRole("switch", { name: "Hone" });
+    await control.waitFor();
+    const line = t.page.locator(".method-switch-line");
+    assert.equal(
+      await line.textContent(),
+      "The method can't change for this game.",
+    );
+    assert.equal(await control.getAttribute("aria-disabled"), "true");
+    assert.equal(await control.getAttribute("aria-checked"), "true");
+    await control.click({ force: true });
+    await control.focus();
+    await t.page.keyboard.press("Enter");
+    await t.page.keyboard.press("Space");
+    assert.equal(await control.getAttribute("aria-checked"), "true");
+    assert.equal(t.server.methodWrites ?? 0, 0, "a held switch wrote a change");
+    assert.equal(
+      await control.evaluate((el) => getComputedStyle(el).cursor),
+      "not-allowed",
+    );
+    assert.equal((await control.boundingBox()).height, 56);
+    await noOverflow(t, "lineup method held");
+    if (overrides.startsAt) await shot(t, "lineup-method-started");
+    await t.context.close();
+  }
+  // A team with no league source: the Hone line names only its own games.
+  {
+    const t = await open(size, (s) => {
+      s.games = [lineupGame({ leagueLinked: false })];
+    });
+    await t.page.goto(`${url("/g1")}&tab=lineup`);
+    await t.page.locator(".method-switch-line").waitFor();
+    assert.equal(
+      await t.page.locator(".method-switch-line").textContent(),
+      "Learns from previous games.",
+    );
+    assert.equal(await t.page.getByText(/stronger and newer/).count(), 0);
     await t.context.close();
   }
   // A player's read carries no method: no control, no method name, no hidden value.
@@ -327,18 +449,9 @@ export async function run(h, size) {
     });
     await t.page.goto(`${url("/g1")}&tab=lineup`);
     await t.page.locator(".player-panel").waitFor();
-    assert.equal(
-      await t.page.getByRole("group", { name: "Lineup method" }).count(),
-      0,
-    );
-    assert.equal(
-      await t.page
-        .getByRole("button", { name: "About lineup methods" })
-        .count(),
-      0,
-    );
+    assert.equal(await t.page.getByRole("switch", { name: "Hone" }).count(), 0);
     const text = (await t.page.locator("body").allInnerTexts()).join(" ");
-    assert.doesNotMatch(text, /SmartMatch|Traditional/);
+    assert.doesNotMatch(text, /Hone|SmartMatch|Traditional/);
     assert.doesNotMatch(
       (await t.page.locator(lineupPanels).allInnerTexts()).join(" "),
       hidden,

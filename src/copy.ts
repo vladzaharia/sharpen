@@ -662,6 +662,15 @@ export const GAME_STATS = "Game stats";
 /** The launcher: where a person picks an app. */
 export const HOME_BASE = "Home base";
 export const NO_SHOW = "No-show";
+export const TIME_CHANGED = "Time changed";
+export const STILL_IN = "Still in";
+export const RUNNING_LATE = "Running late";
+/** Sharpening refusals Discord and the Player app share. */
+export const NO_RESERVATION = "You don’t have a reservation for this session.";
+export const REQUEST_HOLLOW_INVALID =
+  "Choose a valid hollow and keep the note under 200 characters.";
+export const REQUEST_HOLLOW_AVAILABLE =
+  "That hollow is already available for booking.";
 /** Your own phone number, as the Discord profile and the Player app's Settings say it. */
 export const PHONE_NONE = "No number saved";
 export const PHONE_SAVED_BY = {
@@ -704,16 +713,24 @@ export const SETUP_DONE_CHIRP = "Everything is in place. Drop the puck.";
 
 /** The two ways a lineup is arranged; the wire names are `smart` and `traditional`. */
 export const LINEUP_METHOD_LABEL = "Lineup method";
+/** The Game Day switch announces itself by the method it turns on. */
+export const LINEUP_METHOD_SWITCH_LABEL = "Hone";
 export const LINEUP_METHODS = [
-  { value: "smart", label: "SmartMatch" },
+  { value: "smart", label: "Hone" },
   { value: "traditional", label: "Traditional" },
 ] as const;
-export const LINEUP_METHOD_INFO = [
-  {
-    label: "SmartMatch",
-    text: "spreads stronger and newer players across every line.",
-  },
-  { label: "Traditional", text: "puts the strongest line first." },
-] as const;
-export const LINEUP_METHOD_INFO_LABEL = "About lineup methods";
+/** The line under the Game Day switch: what the chosen method does, or why the switch is held. */
+export const lineupMethodLine = (
+  method: "smart" | "traditional",
+  leagueLinked: boolean,
+) =>
+  method === "smart"
+    ? leagueLinked
+      ? "Learns from previous games and league records."
+      : "Learns from previous games."
+    : "Puts the strongest line first.";
+export const LINEUP_METHOD_HELD_SAVING =
+  "Your last change is still being saved.";
+export const LINEUP_METHOD_HELD_CLOSED =
+  "The method can't change for this game.";
 export const LINEUP_METHOD_FAILED = "Couldn't change the lineup method";

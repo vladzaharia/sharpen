@@ -54,6 +54,15 @@ describe("app manifests", () => {
     const other = await manifest("sharpening");
     expect(other.name).toBe("Sharpening");
     expect(other.icons[0]?.src).toBe("/app-icons/sharpening/192.png");
+    const player = await manifest("player");
+    expect(player).toMatchObject({
+      id: "/apps/player",
+      name: "Sharpen",
+      short_name: "Sharpen",
+      start_url: "/apps/player",
+      scope: "/apps/player",
+    });
+    expect(player.icons[0]?.src).toBe("/app-icons/player/192.png");
   });
 
   it("answers 404 for an unknown app", async () => {
@@ -104,6 +113,17 @@ describe("app document head", () => {
     expect(html).toContain("<title>Game Day</title>");
   });
 
+  it.each([
+    "/apps/player",
+    "/apps/player/games/abc",
+    "/apps/player/players/p1",
+  ])("%s carries the Sharpen head", async (path) => {
+    const html = await (await get(path)).text();
+    expect(html).toContain("/apps/player/manifest.webmanifest");
+    expect(html).toContain("<title>Sharpen</title>");
+    expect(html).not.toContain("/apps/gameday/");
+  });
+
   it("carries the Sharpening head under its own route", async () => {
     const html = await (await get("/apps/sharpening")).text();
     expect(html).toContain("/apps/sharpening/manifest.webmanifest");
@@ -145,6 +165,8 @@ describe("app document head", () => {
   });
 
   it.each([
+    "/apps/player",
+    "/apps/player/games/abc",
     "/apps/gameday",
     "/apps/gameday/team/players",
     "/apps/sharpening",

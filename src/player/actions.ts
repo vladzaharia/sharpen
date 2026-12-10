@@ -42,6 +42,10 @@ export const PLAYER_ACTIONS = [
   "phone-save",
   "reserve",
   "ice-pick",
+  "cancel-reservation",
+  "request-hollow",
+  "withdraw-request",
+  "register",
 ] as const;
 export type PlayerActionName = (typeof PLAYER_ACTIONS)[number];
 
@@ -99,6 +103,18 @@ export type PlayerAction =
       key: string;
       going: boolean;
       as?: "skater" | "goalie";
+    }
+  | { action: "cancel-reservation"; sessionId: string; slot?: number }
+  | { action: "request-hollow"; hollow: string; note: string }
+  | { action: "withdraw-request"; hollow: string }
+  | {
+      action: "register";
+      name: string;
+      number: string;
+      /** A team's id, or "custom" for Other / Independent. */
+      teamId: string;
+      customTeam: string;
+      hollow: string | null;
     };
 
 const text = (value: unknown, field: string, max = 200): string => {
@@ -251,6 +267,23 @@ export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
         key: text(body.key, "key"),
         going: body.going,
         ...(body.as === undefined ? {} : { as: body.as }),
+      };
+    }
+    case "cancel-reservation":
+    case "request-hollow":
+    case "withdraw-request":
+      return parseSharpening(name, body);
+    case "register": {
+      // The values are the registration form's, checked by the one domain function that saves them.
+      const word = (value: unknown) => (typeof value === "string" ? value : "");
+      return {
+        action: name,
+        name: word(body.name),
+        number: word(body.number),
+        teamId: word(body.teamId),
+        customTeam: word(body.customTeam),
+        hollow:
+          typeof body.hollow === "string" && body.hollow ? body.hollow : null,
       };
     }
   }
@@ -458,4 +491,38 @@ export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
     default:
       throw new InputError("Unknown action.");
   }
+}
+
+// N-API sharpening: what a player does about sharpening besides reserving.
+/** Run by the Workshop, which owns the sessions and requests; they share the module gate of Reserve. */
+export const SHARPENING_ACTIONS: readonly string[] = [
+  "cancel-reservation",
+  "request-hollow",
+  "withdraw-request",
+];
+
+function parseSharpening(
+  name: "cancel-reservation" | "request-hollow" | "withdraw-request",
+  body: Record<string, unknown>,
+): PlayerAction {
+  if (name === "cancel-reservation") {
+    const slot = body.slot;
+    if (
+      slot !== undefined &&
+      !(typeof slot === "number" && Number.isInteger(slot) && slot >= 1)
+    )
+      throw new InputError(REQUEST_OUT_OF_DATE, "slot");
+    return {
+      action: name,
+      sessionId: text(body.sessionId, "sessionId"),
+      ...(slot === undefined ? {} : { slot }),
+    };
+  }
+  const hollow = text(body.hollow, "hollow");
+  if (name === "withdraw-request") return { action: name, hollow };
+  return {
+    action: name,
+    hollow,
+    note: typeof body.note === "string" ? body.note : "",
+  };
 }

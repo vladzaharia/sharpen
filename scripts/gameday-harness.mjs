@@ -466,7 +466,7 @@ export async function open(size, setup) {
           return route.fulfill({
             status: 400,
             json: {
-              error: "Pick SmartMatch or Traditional.",
+              error: "Pick Hone or Traditional.",
               code: "bad-input",
             },
           });
@@ -802,6 +802,7 @@ export const lineupGame = (overrides = {}) =>
     },
     alerts: [],
     method: "smart",
+    leagueLinked: true,
     ...overrides,
   });
 export const alert = (id, kind, more = {}) => ({
