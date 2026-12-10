@@ -21,6 +21,7 @@ import {
 } from "../src/core/sections";
 import type { Interaction, ModalComponent } from "../src/protocol";
 import type { Actor, Settings } from "../src/settings";
+import { stickPuckModule } from "../src/stick-puck/module";
 import { teamModule } from "../src/team/module";
 import {
   admin,
@@ -35,7 +36,10 @@ import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
 beforeAll(() => {
-  restore = useTeamModule(teamModule);
+  const undo = [useTeamModule(teamModule), useTeamModule(stickPuckModule)];
+  restore = () => {
+    for (const run of undo.reverse()) run();
+  };
 });
 afterAll(() => restore());
 
@@ -148,6 +152,10 @@ const GOOD: Record<string, unknown> = {
   quietEnd: "07:00",
   fetchScope: "schedule",
   autoRollover: true,
+  area: "seattle",
+  groups: ["stick-puck:female", "drop-in:youth"],
+  postDay: 5,
+  postHour: 20,
 };
 const good = (field: SectionField) =>
   field.kind === "channel"
@@ -404,7 +412,7 @@ describe("one set of rules", () => {
             `${who.id} ${section.id}.${field.id}: ${answer}`,
           ).toBe(visible && mayEdit(field.editor, access));
         }
-  });
+  }, 20_000);
 });
 
 describe("what a rank sees", () => {
@@ -446,6 +454,22 @@ describe("a stale save", () => {
     expect(
       await web(workshop(), admin, "sharpening", { maxSlots: 4 }, undefined, {
         maxSlots: maxSlots + 2,
+      }),
+    ).toBe("");
+  });
+  it("covers a section's own values the same way", async () => {
+    await server(workshop());
+    expect(await web(workshop(), admin, "ice-times", { postHour: 20 })).toBe(
+      "",
+    );
+    expect(
+      await web(workshop(), admin, "ice-times", { postHour: 22 }, undefined, {
+        postHour: 18,
+      }),
+    ).toBe(SETTINGS_STALE);
+    expect(
+      await web(workshop(), admin, "ice-times", { postHour: 22 }, undefined, {
+        postHour: 20,
       }),
     ).toBe("");
   });

@@ -3,13 +3,19 @@ import {
   MODULE_OFF,
   type SECTION_NAMES,
   type SETTING_GROUP_NAMES,
+  SETTING_INVALID,
   SETTINGS_STALE,
   SETTINGS_UNKNOWN,
+  SLOT_CHANNEL_REFUSED,
+  SLOT_ROLE_REFUSED,
 } from "../copy";
 import { InputError } from "../errors";
 import { type Settings, validateSettings } from "../settings";
+import { PACKS } from "../stick-puck/packs";
+import { GROUP_KEYS, SP_DAYS, SP_HOURS } from "../stick-puck/types";
 import { checkGameSettings } from "../team/settings";
 import type { Access } from "./access";
+import type { Core } from "./module";
 import {
   type ModuleId,
   type ModuleSource,
@@ -36,11 +42,13 @@ export type FieldKind =
   | "boolean"
   | "text"
   | "choice"
+  | "choices"
+  | "weekday"
   | "messages";
 export type SectionField = {
   /** The value key of the web payload; the last segment of `path`, so a validation error's field names it. */
   id: string;
-  /** Dotted path into the stored settings; none for the message defaults, stored in their own table. */
+  /** Dotted path into the stored settings; none for the message defaults and for a section's own store (`SectionStore`). */
   path?: string;
   kind: FieldKind;
   group: GroupId;
@@ -52,8 +60,24 @@ export type SectionField = {
   discord?: string;
   /** An older modal that carried this field: its group and component id. */
   legacy?: { group: GroupId; discord: string };
-  /** Choices of a `choice` field, as stored. */
+  /** Choices of a `choice` or `choices` field, as stored. */
   choices?: readonly string[];
+  /** The ISO weekdays (1 Monday to 7 Sunday) a `weekday` field accepts, in display order. */
+  days?: readonly number[];
+  /** The whole numbers an `integer` field of a section's own store accepts, both ends included. */
+  range?: readonly [number, number];
+  /** The field may be unset: "" or null is stored as null. */
+  optional?: true;
+};
+/**
+ * A section whose values live outside the settings (a module's own table). Its fields have no
+ * `path`: `validateSection` checks them by kind and returns them under `own`, and the section save
+ * writes them in the same transaction as the settings. Attached on the server (`sectionStore`), so
+ * this file stays free of server code.
+ */
+export type SectionStore = {
+  read(core: Core): Record<string, unknown>;
+  save(core: Core, values: Record<string, unknown>, by: string): void;
 };
 export type SectionDescriptor = {
   id: SectionId;
@@ -86,6 +110,10 @@ const slotField = (
       : ROLE_REGISTRY[slot as RoleSlotId].editor,
     { slot, ...extra },
   );
+
+/** A field kept in its section's own store: no path. */
+const ownField = ({ path: _path, ...field }: SectionField): SectionField =>
+  field;
 
 /** Sections in display order, Teams before Sharpening. Modules is its own switch (`module-state`), not a section save. */
 export const SECTIONS: readonly SectionDescriptor[] = [
@@ -245,6 +273,43 @@ export const SECTIONS: readonly SectionDescriptor[] = [
         }),
     ),
   },
+  {
+    id: "ice-times",
+    owner: "stick-puck",
+    fields: [
+      ownField(
+        f("area", "ice-times", "choice", "admin", {
+          choices: Object.keys(PACKS),
+          optional: true,
+        }),
+      ),
+      ownField(
+        slotField("channelId", "ice-times", "channel", "stick-puck.schedule", {
+          optional: true,
+        }),
+      ),
+      ownField(
+        slotField(
+          "dropInChannelId",
+          "ice-times",
+          "channel",
+          "stick-puck.dropIn",
+          { optional: true },
+        ),
+      ),
+      ownField(
+        f("groups", "ice-times", "choices", "admin", { choices: GROUP_KEYS }),
+      ),
+      ownField(
+        f("postDay", "ice-times", "weekday", "admin", { days: SP_DAYS }),
+      ),
+      ownField(
+        f("postHour", "ice-times", "integer", "admin", {
+          range: [SP_HOURS[0] ?? 6, SP_HOURS.at(-1) ?? 23],
+        }),
+      ),
+    ],
+  },
 ];
 /** Fields edited on the web only: every other field has a Discord component, so parity covers it. */
 export const WEB_ONLY: readonly string[] = ["messages"];
@@ -337,6 +402,8 @@ const same = (a: unknown, b: unknown) =>
   JSON.stringify(a ?? "") === JSON.stringify(b ?? "");
 
 export type SectionContext = {
+  /** The section's own stored values (`SectionStore.read`), for a section that has a store. */
+  own?: Record<string, unknown>;
   access: Access;
   modules: ModuleSource;
   guildId?: string;
@@ -346,7 +413,73 @@ export type SectionResult = {
   settings: Settings;
   /** The server's message defaults to save, when the save names them. */
   messages?: Record<string, unknown>;
+  /** The values of the section's own store to save, keyed by section id. */
+  own?: Partial<Record<SectionId, Record<string, unknown>>>;
 };
+
+const SNOWFLAKE = /^\d{17,20}$/;
+/** An array of choices compares in any order. */
+const canon = (field: SectionField, value: unknown) =>
+  field.kind === "choices" && Array.isArray(value) ? [...value].sort() : value;
+/**
+ * A value of a section's own store, checked by its kind with the same refusals as a stored field:
+ * the value to keep, or an error naming the field. Unset ("" or null) is kept as null.
+ */
+function checkOwn(field: SectionField, value: unknown): unknown {
+  const bad = (message: string) => new InputError(message, field.id);
+  if (field.optional && (value === "" || value === null)) return null;
+  switch (field.kind) {
+    case "channel":
+      if (typeof value !== "string" || !SNOWFLAKE.test(value))
+        throw bad(SLOT_CHANNEL_REFUSED);
+      return value;
+    case "role":
+      if (typeof value !== "string" || !SNOWFLAKE.test(value))
+        throw bad(SLOT_ROLE_REFUSED);
+      return value;
+    case "roles":
+      if (
+        !Array.isArray(value) ||
+        !value.every((id) => typeof id === "string" && SNOWFLAKE.test(id))
+      )
+        throw bad(SLOT_ROLE_REFUSED);
+      return value;
+    case "choice":
+      if (typeof value !== "string" || !field.choices?.includes(value))
+        throw bad(SETTING_INVALID);
+      return value;
+    case "choices":
+      if (
+        !Array.isArray(value) ||
+        new Set(value).size !== value.length ||
+        !value.every(
+          (item) => typeof item === "string" && field.choices?.includes(item),
+        )
+      )
+        throw bad(SETTING_INVALID);
+      return value;
+    case "weekday":
+      if (typeof value !== "number" || !field.days?.includes(value))
+        throw bad(SETTING_INVALID);
+      return value;
+    case "integer":
+      if (
+        typeof value !== "number" ||
+        !Number.isInteger(value) ||
+        (field.range && (value < field.range[0] || value > field.range[1]))
+      )
+        throw bad(SETTING_INVALID);
+      return value;
+    case "boolean":
+      if (typeof value !== "boolean") throw bad(SETTING_INVALID);
+      return value;
+    case "text":
+      if (typeof value !== "string") throw bad(SETTING_INVALID);
+      return value;
+    default:
+      throw bad(SETTINGS_UNKNOWN);
+  }
+}
 
 /**
  * The one check of a section save, for the web action and the Discord modal alike. A field the
@@ -368,19 +501,24 @@ export function validateSection(
     throw new InputError(SETTINGS_UNKNOWN);
   let input = structuredClone(previous) as unknown as Record<string, unknown>;
   let messages: Record<string, unknown> | undefined;
+  const own: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(values)) {
     const field = section.fields.find((candidate) => candidate.id === key);
     if (!field) throw new InputError(SETTINGS_UNKNOWN, key);
     if (!rankSees(field, ctx.access))
       throw new InputError(EDITOR_REFUSED[field.editor], key);
+    const inStore = !field.path && field.kind !== "messages";
     const stored =
       field.kind === "messages"
         ? undefined
-        : valueAt(previous, field.path ?? field.id);
+        : inStore
+          ? ctx.own?.[field.id]
+          : valueAt(previous, field.path ?? field.id);
     const opened = base && Object.hasOwn(base, key) ? base[key] : stored;
     if (field.kind !== "messages") {
-      if (same(opened, value)) continue;
-      if (!same(opened, stored)) throw new InputError(SETTINGS_STALE, key);
+      if (same(canon(field, opened), canon(field, value))) continue;
+      if (!same(canon(field, opened), canon(field, stored)))
+        throw new InputError(SETTINGS_STALE, key);
     }
     const off =
       sectionOff(section.owner, ctx.modules) ??
@@ -395,6 +533,10 @@ export function validateSection(
       messages = value as Record<string, unknown>;
       continue;
     }
+    if (inStore) {
+      own[field.id] = checkOwn(field, value);
+      continue;
+    }
     input = withValue(input, field.path ?? field.id, value);
   }
   const settings = validateSettings(
@@ -403,7 +545,11 @@ export function validateSection(
     ctx.linkedRoles,
     previous,
   );
-  return messages ? { settings, messages } : { settings };
+  return {
+    settings,
+    ...(messages ? { messages } : {}),
+    ...(Object.keys(own).length ? { own: { [sectionId]: own } } : {}),
+  };
 }
 
 /** The fields a group's Discord modal carries: its own, and those an older modal of that id carried. */

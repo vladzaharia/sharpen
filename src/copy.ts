@@ -53,6 +53,7 @@ export const SECTION_NAMES = {
   teams: "Teams",
   sharpening: "Sharpening",
   offers: "Offers",
+  "ice-times": "Ice times",
 } as const;
 /** A section's groups: one web panel and one Discord modal each. */
 export const SETTING_GROUP_NAMES = {
@@ -66,6 +67,7 @@ export const SETTING_GROUP_NAMES = {
   announcements: "Posts",
   equipment: "Rings",
   offers: "Offers",
+  "ice-times": "Posts",
 } as const;
 /** Settings field labels shared by the web and the Discord modals. */
 export const FIELD_LABELS = {
@@ -98,6 +100,8 @@ export const EDITOR_REFUSED = {
   manager: "Only a manager can change this.",
   sharpener: "Only a sharpener can change this.",
 } as const;
+/** A section value outside what the field offers. */
+export const SETTING_INVALID = "Choose from the list.";
 export const SETTINGS_UNKNOWN = "These settings are not recognised.";
 /** A save made from values another editor has changed since they were opened. */
 export const SETTINGS_STALE = "Settings changed. Open them again.";
@@ -340,6 +344,33 @@ export const GROUP_NAMES = {
   skills: "Skills classes",
   youth: "Youth",
 } as const;
+/** The Ice times settings: field labels, and the words of a group, a weekday and an hour. */
+export const ICE_FIELD_LABELS = {
+  area: "Area",
+  channelId: `${KIND_NAMES["stick-puck"]} channel`,
+  dropInChannelId: `${KIND_NAMES["drop-in"]} channel`,
+  groups: "Groups",
+  postDay: "Post day",
+  postHour: "Post time",
+} as const;
+/** A group of one kind, as the settings list it. */
+export const groupKeyName = (key: string) => {
+  const [kind, group] = key.split(":") as [
+    keyof typeof KIND_NAMES,
+    keyof typeof GROUP_NAMES,
+  ];
+  return `${KIND_NAMES[kind]}: ${GROUP_NAMES[group]}`;
+};
+/** ISO weekdays the post can go out on. */
+export const WEEKDAY_NAMES: Record<number, string> = {
+  1: "Monday",
+  4: "Thursday",
+  5: "Friday",
+  6: "Saturday",
+  7: "Sunday",
+};
+export const hourName = (hour: number) =>
+  `${hour % 12 || 12} ${hour < 12 ? "AM" : "PM"}`;
 export const noDropIn = (range: string) => `No drop in ${range}`;
 export const skaterSpotsLeft = (count: number) =>
   `${counted(count, "skater spot")} left`;

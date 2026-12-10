@@ -11,6 +11,8 @@ import {
   type PackId,
   type SessionGroup,
   type SessionKind,
+  SP_DAYS,
+  SP_HOURS,
 } from "./types";
 
 export type SpSettings = {
@@ -21,13 +23,7 @@ export type SpSettings = {
   postHour: number;
   groups: GroupKey[];
 };
-/** The hours a post can go out: a US clock change never lands in them, so a stored choice stays valid. */
-export const SP_HOURS: readonly number[] = Array.from(
-  { length: 18 },
-  (_, i) => i + 6,
-);
-/** ISO weekdays the post can go out on, in the order the form lists them: Thursday through Monday. */
-export const SP_DAYS: readonly number[] = [4, 5, 6, 7, 1];
+export { SP_DAYS, SP_HOURS };
 
 type Row = {
   area: string | null;
@@ -79,11 +75,11 @@ export function saveSpSettings(
       (patch.groups ?? current.groups).includes(key),
     ),
   };
-  if (patch.area !== undefined && !packOf(patch.area))
+  if (patch.area !== undefined && patch.area !== null && !packOf(patch.area))
     throw new InputError("Choose an area from the list.", "area");
   for (const [value, field] of [
-    [patch.channelId, "channel"],
-    [patch.dropInChannelId, "dropInChannel"],
+    [patch.channelId, "channelId"],
+    [patch.dropInChannelId, "dropInChannelId"],
   ] as const)
     if (
       value !== undefined &&

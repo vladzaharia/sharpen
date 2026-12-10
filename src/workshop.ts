@@ -35,6 +35,7 @@ import {
   SETTINGS_UNKNOWN,
   SHARPENING_OFF,
   SLOT_CHANNEL_REFUSED,
+  STICK_PUCK_UNAVAILABLE,
   TEAMS_OFF,
   TEAMS_UNAVAILABLE,
   TEAMS_UNAVAILABLE_NOTICE,
@@ -104,7 +105,9 @@ import {
   recordSummary,
   unchangedServers,
 } from "./core/platform";
+import { SECTION_STORES } from "./core/section-stores";
 import {
+  isSectionId,
   mayEdit,
   SECTIONS,
   type SectionId,
@@ -503,25 +506,14 @@ const settingsOnDashboard = (admin: boolean) =>
 function channelTarget(i: Interaction): unknown {
   return (
     i.data?.options?.find((option) => option.name === "channel")?.value ??
-    /^sharpen:create:(\d{17,20})$/.exec(i.data?.custom_id ?? "")?.[1] ??
-    (i.data?.custom_id === "sharpen:settings-submit:stick-puck"
-      ? modalValue(i, "channel")?.values?.[0]
-      : undefined)
+    /^sharpen:create:(\d{17,20})$/.exec(i.data?.custom_id ?? "")?.[1]
   );
 }
 // The channel an interaction names that Discord must confirm, with its slot.
 function channelChecks(i: Interaction): [SlotId, unknown][] {
-  const custom = i.data?.custom_id ?? "";
   const destination = channelTarget(i);
   return destination !== undefined && destination !== i.channel_id
-    ? [
-        [
-          /stick-puck$/.test(custom)
-            ? "stick-puck.schedule"
-            : "sharpening.sessions",
-          destination,
-        ],
-      ]
+    ? [["sharpening.sessions", destination]]
     : [];
 }
 
@@ -529,6 +521,11 @@ type SessionSeries = RepeatSchedule & {
   base: SessionConfig;
   days: number;
 };
+/** A section's own stored values as the settings read carries them: plain values, so they cross the RPC boundary. */
+type OwnValues = Record<
+  string,
+  Record<string, string | number | boolean | string[] | null>
+>;
 type Assignable = Set<string> | "failed" | null;
 export class Workshop extends DurableObject<Env> {
   private flushing: Promise<void> | undefined;
@@ -5776,7 +5773,7 @@ export class Workshop extends DurableObject<Env> {
   }
   /** The stored settings, so a save checks in Discord only the values it changes. */
   async storedSettings(): Promise<Record<string, unknown>> {
-    return this.settings();
+    return { ...this.settings(), own: this.ownValues() };
   }
   /** `POST /api/settings`: the module switch or a section save, one mutation through `runMutation`'s transaction. */
   async submitSettings(
@@ -5798,27 +5795,28 @@ export class Workshop extends DurableObject<Env> {
     )
       return { error: "This request is out of date." };
     try {
-      return {
-        result: runMutation(
-          this.ctx.storage,
-          "mutations",
-          `section:${actor.id}:${payload.requestId}`,
-          () => {
-            recordVerified(this.ctx.storage, verified);
-            this.saveSections(
-              actor,
-              guildId,
-              [[payload.section, payload.values]],
-              payload.base &&
-                typeof payload.base === "object" &&
-                !Array.isArray(payload.base)
-                ? (payload.base as Record<string, unknown>)
-                : undefined,
-            );
-            return { saved: true as const };
-          },
-        ),
-      };
+      const result = runMutation(
+        this.ctx.storage,
+        "mutations",
+        `section:${actor.id}:${payload.requestId}`,
+        () => {
+          recordVerified(this.ctx.storage, verified);
+          this.saveSections(
+            actor,
+            guildId,
+            [[payload.section, payload.values]],
+            payload.base &&
+              typeof payload.base === "object" &&
+              !Array.isArray(payload.base)
+              ? (payload.base as Record<string, unknown>)
+              : undefined,
+          );
+          return { saved: true as const };
+        },
+      );
+      // The posts a save created are sent when they are due.
+      await this.schedule();
+      return { result };
     } catch (error) {
       if (error instanceof InputError)
         return { error: error.message, field: error.field };
@@ -5848,12 +5846,27 @@ export class Workshop extends DurableObject<Env> {
     };
     let settings = before;
     const messages: Record<string, unknown>[] = [];
+    const core = this.leagueCore();
+    const owned: [SectionId, Record<string, unknown>][] = [];
     for (const [section, values] of entries) {
-      const result = validateSection(section, values, settings, ctx, base);
+      const result = validateSection(
+        section,
+        values,
+        settings,
+        {
+          ...ctx,
+          own: isSectionId(section) ? this.ownRead(section, core) : undefined,
+        },
+        base,
+      );
       settings = result.settings;
       if (result.messages) messages.push(result.messages);
+      for (const [id, own] of Object.entries(result.own ?? {}))
+        owned.push([id as SectionId, own]);
     }
     this.saveSettings(settings);
+    for (const [id, own] of owned)
+      SECTION_STORES[id]?.save(core, own, actor.id);
     for (const patch of messages)
       saveGameSettings(this.ctx.storage.sql, "*", patch);
     if (settings.team.fetchScope !== before.team.fetchScope)
@@ -5881,6 +5894,28 @@ export class Workshop extends DurableObject<Env> {
     }
   }
   /** The part of the snapshot that Settings reads, which needs no sharpening data. */
+  /** A section's own stored values for a save; a store that cannot be read refuses the save. */
+  private ownRead(section: SectionId, core: Core) {
+    try {
+      return SECTION_STORES[section]?.read(core);
+    } catch {
+      throw new InputError(STICK_PUCK_UNAVAILABLE);
+    }
+  }
+  /** Each section's own stored values (`SectionStore.read`), keyed by section id. */
+  private ownValues(): OwnValues {
+    const core = this.leagueCore();
+    return Object.fromEntries(
+      Object.entries(SECTION_STORES).flatMap(([id, store]) => {
+        try {
+          return [[id, store.read(core)]];
+        } catch {
+          // A module that failed to start has no store to read.
+          return [];
+        }
+      }),
+    ) as OwnValues;
+  }
   private settingsFields(
     actor: Actor,
     settings: Settings,
@@ -5894,6 +5929,8 @@ export class Workshop extends DurableObject<Env> {
         epoch: this.ctx.storage.kv.get<number>("equipment-epoch") ?? 0,
       },
       settings,
+      /** The values of sections that keep their own (`SectionStore`), keyed by section id. */
+      own: this.ownValues(),
       enabledModules: enabledModules(modulesOf(this.ctx.storage)),
       teamModule: this.teamModuleStatus(assignable),
       /** The server's message defaults, for Settings; null while teams are off. */
