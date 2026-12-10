@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "edition": "2025-29",
+  "revision": 1,
+  "effectiveFrom": null,
+  "reviewBy": "2027-06-30",
+  "documents": [
+    {
+      "id": "rules",
+      "url": "https://cdn3.sportngin.com/attachments/document/4f1a-3442850/2025-29_USAH_Playing_Rules___Casebook.pdf",
+      "sha256": "09b96e5b3de801b532cac3df79707dc4c726f7d93b8fabca97b4b33d771d1c90",
+      "pageOffset": 34
+    }
+  ],
+  "claims": {
+    "penalty_length": {
+      "unset": true
+    },
+    "three_penalty_limit": {
+      "unset": true
+    },
+    "three_penalty_ladder": {
+      "unset": true
+    },
+    "major_minimum": {
+      "unset": true
+    },
+    "second_major_minimum": {
+      "unset": true
+    },
+    "third_major_minimum": {
+      "unset": true
+    },
+    "game_misconduct_games": {
+      "value": {
+        "games": 1
+      },
+      "rule": "404(b)",
+      "page": 87
+    },
+    "match_minimum": {
+      "value": {
+        "games": 1,
+        "openEnded": true
+      },
+      "rule": "405",
+      "page": 88
+    },
+    "window_months": {
+      "unset": true
+    },
+    "appeal_minimum_games": {
+      "unset": true
+    },
+    "appeal_days": {
+      "unset": true
+    },
+    "roster_skaters": {
+      "unset": true
+    },
+    "roster_goalies": {
+      "unset": true
+    },
+    "start_minimum": {
+      "value": {
+        "players": 6
+      },
+      "rule": "201(a)",
+      "page": 15
+    },
+    "forfeit_below": {
+      "value": {
+        "players": 4
+      },
+      "rule": "201(a)",
+      "page": 15
+    },
+    "playoff_minimum_games": {
+      "unset": true
+    },
+    "division_gap": {
+      "unset": true
+    },
+    "forfeit_playoff_risk": {
+      "unset": true
+    },
+    "ineligible_ladder": {
+      "unset": true
+    },
+    "reentry_total_games": {
+      "unset": true
+    },
+    "served_on_forfeit": {
+      "unset": true
+    },
+    "served_across_teams": {
+      "unset": true
+    },
+    "count_game_misconduct_with_major": {
+      "unset": true
+    },
+    "count_match": {
+      "unset": true
+    },
+    "reentry_window": {
+      "unset": true
+    }
+  },
+  "entries": [],
+  "gaps": [],
+  "notes": [
+    "Converted from the app's seed. Unchecked. Only the four values the app already holds; every other key is unset."
+  ]
+}

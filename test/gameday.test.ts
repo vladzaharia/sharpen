@@ -327,7 +327,7 @@ describe("attendance-confirm and attendance-all-showed", () => {
     });
   });
 
-  it("uses the roster without Not playing once one exists", async () => {
+  it("uses the roster without Scratch once one exists", async () => {
     await seed();
     const g = await game(nowSeconds() - HOUR);
     await inServer((sql) => {
