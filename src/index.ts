@@ -76,6 +76,9 @@ import { errorControls } from "./workshop";
 
 export { Workshop } from "./workshop";
 
+/** The one response allowed to keep its own Content-Security-Policy; every other response gets the strict default. */
+const ownPolicy = new WeakSet<Response>();
+
 /** The marketing page. Its own inline script and style run under a per-request nonce; style attributes are allowed because the page's drawings set them. */
 function marketingPage(env: Env) {
   const nonce = btoa(
@@ -88,12 +91,14 @@ function marketingPage(env: Env) {
     .replaceAll("{{install}}", install)
     .replaceAll("<script>", `<script nonce="${nonce}">`)
     .replaceAll("<style>", `<style nonce="${nonce}">`);
-  return new Response(html, {
+  const page = new Response(html, {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
-      "Content-Security-Policy": `default-src 'self'; script-src 'nonce-${nonce}'; style-src-elem 'nonce-${nonce}'; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
+      "Content-Security-Policy": `default-src 'self'; script-src 'nonce-${nonce}'; style-src-elem 'nonce-${nonce}'; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
     },
   });
+  ownPolicy.add(page);
+  return page;
 }
 
 const security = {
@@ -899,7 +904,7 @@ export default {
     for (const [name, value] of Object.entries(security))
       if (
         !(immutable && name === "Cache-Control") &&
-        !(name === "Content-Security-Policy" && response.headers.has(name))
+        !(name === "Content-Security-Policy" && ownPolicy.has(response))
       )
         secured.headers.set(name, value);
     if (secured.headers.get("Content-Type") === "image/svg+xml")

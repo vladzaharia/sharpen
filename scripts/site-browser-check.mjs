@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { chromium } from "playwright";
 
 // The signed-out marketing page at /: no overflow, no console errors, no request
 // to another origin, the hero card lit after 3 s, and with reduced motion the end scene still and lit.
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
-const output = process.env.SHARPEN_SCREENSHOTS || "/private/tmp/sharpen-site";
+const output =
+  process.env.SHARPEN_SCREENSHOTS || path.join(os.tmpdir(), "sharpen-site");
 await fs.mkdir(output, { recursive: true });
 const sections = ["top", "week", "lineup", "web", "sharpening", "start"];
 
@@ -45,7 +48,7 @@ try {
       );
       assert.equal(await page.locator('a[href="#"]').count(), 0);
       assert.ok(
-        await page.locator(".stage.lit").count(),
+        await page.locator("#top .stage.lit").count(),
         `${label}: hero card lit`,
       );
       if (reduce) {
@@ -57,11 +60,7 @@ try {
             lit: lit && getComputedStyle(lit).opacity,
             running: document
               .getAnimations()
-              .filter(
-                (a) =>
-                  a.playState === "running" &&
-                  a.effect?.target?.closest?.("#start"),
-              ).length,
+              .filter((a) => a.playState === "running").length,
           };
         });
         assert.equal(end.done, true, `${label}: end scene done`);
@@ -72,8 +71,9 @@ try {
         const section = page.locator(`#${id}`);
         await section.scrollIntoViewIfNeeded();
         await page.waitForTimeout(reduce ? 100 : 1500);
-        if (!reduce)
-          await section.screenshot({ path: `${output}/${width}-${id}.png` });
+        await section.screenshot({
+          path: `${output}/${reduce ? "reduced-" : ""}${width}-${id}.png`,
+        });
       }
       assert.deepEqual(problems, [], `${label}: ${problems.join("; ")}`);
       await context.close();

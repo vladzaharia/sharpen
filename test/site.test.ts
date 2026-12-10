@@ -67,4 +67,20 @@ describe("the marketing page at /", () => {
       "frame-ancestors 'self' https://discord.com",
     );
   });
+
+  it("keeps the strict policy on every other route, whatever the request says", async () => {
+    const strict = "script-src 'self'; style-src 'self'";
+    for (const path of ["/signin", "/?guild=1", "/privacy", "/nowhere"]) {
+      const response = await SELF.fetch(`${origin}${path}`, {
+        headers: { "Content-Security-Policy": "default-src *" },
+      });
+      await response.arrayBuffer();
+      const policy = response.headers.get("Content-Security-Policy") ?? "";
+      expect(policy, path).toContain(strict);
+      expect(policy, path).not.toContain("nonce-");
+    }
+    const home = await SELF.fetch(`${origin}/`);
+    await home.arrayBuffer();
+    expect(home.headers.get("Content-Security-Policy")).toContain("nonce-");
+  });
 });
