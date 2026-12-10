@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useRef } from "react";
 import {
+  CHANGED_SHOWING_LATEST,
   SUB_ASK_FAILED,
-  SUB_LIST_CHANGED,
   SUB_LIST_FAILED,
 } from "../../../src/copy";
 import { ApiError, get, post } from "../../client";
@@ -172,7 +172,7 @@ export function useSubQueue(
           )
           .map((entry) => entry.opId);
         if (rest.length) void queued.current?.remove(rest);
-        toast(SUB_LIST_CHANGED, "neutral");
+        toast(CHANGED_SHOWING_LATEST, "neutral");
         refresh();
       },
       onDrop: (op, error) => {

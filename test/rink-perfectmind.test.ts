@@ -827,10 +827,10 @@ describe("bot line", () => {
     const lines = botLines();
     expect(lines.rinkSites).toContain("PerfectMind");
     expect(lines.rinkHourly).toContain(
-      "PerfectMind, which it asks every 6 hours in Vancouver and every hour in Seattle for the spots left in each session",
+      "PerfectMind, which it asks every hour in Seattle for the spots left in each session",
     );
     expect(lines.rinkWaits).toContain(
-      "After an error from PerfectMind it waits at least an hour before asking for that schedule again.",
+      "PerfectMind or ActiveNet it waits at least an hour before asking for that schedule again.",
     );
   });
 

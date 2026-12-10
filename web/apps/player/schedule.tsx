@@ -310,6 +310,7 @@ type FilterProps = {
   prefs: Prefs;
   counts: Record<string, number>;
   arenas: PlayerSchedule["arenas"];
+  regions: PlayerSchedule["regions"];
   ice: boolean;
   change: (next: Partial<Prefs>) => void;
 };
@@ -317,7 +318,36 @@ type FilterProps = {
 const toggle = (list: string[], value: string) =>
   list.includes(value) ? list.filter((one) => one !== value) : [...list, value];
 
-function FilterFields({ prefs, counts, arenas, ice, change }: FilterProps) {
+function ArenaCheck({
+  arena,
+  prefs,
+  change,
+}: {
+  arena: PlayerSchedule["arenas"][number];
+  prefs: Prefs;
+  change: FilterProps["change"];
+}) {
+  return (
+    <label className="sched-check">
+      <input
+        type="checkbox"
+        checked={prefs.arenas.includes(arena.rinkId)}
+        onChange={() => change({ arenas: toggle(prefs.arenas, arena.rinkId) })}
+      />
+      <span>{arena.name}</span>
+      <small>{arena.count}</small>
+    </label>
+  );
+}
+
+function FilterFields({
+  prefs,
+  counts,
+  arenas,
+  regions,
+  ice,
+  change,
+}: FilterProps) {
   const types = [
     "game",
     ...(ice ? ICE_TYPES : []),
@@ -345,19 +375,54 @@ function FilterFields({ prefs, counts, arenas, ice, change }: FilterProps) {
       {ice && arenas.length ? (
         <fieldset className="sched-group">
           <legend>Arena</legend>
-          {arenas.map((arena) => (
-            <label key={arena.rinkId} className="sched-check">
-              <input
-                type="checkbox"
-                checked={prefs.arenas.includes(arena.rinkId)}
-                onChange={() =>
-                  change({ arenas: toggle(prefs.arenas, arena.rinkId) })
-                }
-              />
-              <span>{arena.name}</span>
-              <small>{arena.count}</small>
-            </label>
-          ))}
+          {regions.length
+            ? [
+                ...regions.map((region) => ({
+                  id: region.id,
+                  name: region.name,
+                  list: arenas.filter((arena) => arena.region === region.id),
+                })),
+                {
+                  id: "",
+                  name: "",
+                  list: arenas.filter(
+                    (arena) =>
+                      !arena.region ||
+                      !regions.some((region) => region.id === arena.region),
+                  ),
+                },
+              ]
+                .filter((section) => section.list.length)
+                .map((section) => {
+                  const rows = section.list.map((arena) => (
+                    <ArenaCheck
+                      key={arena.rinkId}
+                      arena={arena}
+                      prefs={prefs}
+                      change={change}
+                    />
+                  ));
+                  return section.name ? (
+                    <fieldset key={section.id} className="sched-region-group">
+                      <legend className="nav-heading sched-region">
+                        {section.name}
+                      </legend>
+                      {rows}
+                    </fieldset>
+                  ) : (
+                    <div key="none" className="sched-region-rest">
+                      {rows}
+                    </div>
+                  );
+                })
+            : arenas.map((arena) => (
+                <ArenaCheck
+                  key={arena.rinkId}
+                  arena={arena}
+                  prefs={prefs}
+                  change={change}
+                />
+              ))}
         </fieldset>
       ) : null}
     </div>
@@ -755,6 +820,7 @@ function ScheduleBody({ base }: { base: PlayerSchedule }) {
   }, [windowed]);
   const ice = base.iceTimeZone !== null;
   const arenas = read.arenas.length ? read.arenas : base.arenas;
+  const regions = (read.arenas.length ? read : base).regions ?? [];
   const visibleArenas = arenas.filter(
     (arena) => !prefs.arenas.length || prefs.arenas.includes(arena.rinkId),
   );
@@ -771,6 +837,7 @@ function ScheduleBody({ base }: { base: PlayerSchedule }) {
     prefs,
     counts,
     arenas,
+    regions,
     ice,
     change: update,
   };

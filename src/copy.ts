@@ -593,6 +593,19 @@ export const appealDeadlinePassed = (date: string) =>
   `Appeal deadline passed ${date}`;
 export const APPEAL_RECORD = "Record appeal";
 export const APPEAL_RECORD_CONFIRM = "Record";
+
+/** A team's suspensions in Game Day. */
+export const SUSPENSIONS = "Suspensions";
+export const NO_SUSPENSIONS = "No open suspensions.";
+export const NO_SUSPENSIONS_CHIRP = "Nobody sitting out.";
+export const SUSPENDED = "Suspended";
+export const MARK_GAMES = "Mark games";
+export const GAME_SERVED = "Served";
+export const GAME_NOT_SERVED = "Not served";
+export const GAME_LEAGUE_DECIDES = "League decides";
+export const CHANGED_SHOWING_LATEST = "This changed. Showing the latest.";
+export const NO_GAMES_TO_MARK = "No games to mark yet.";
+export const servedCount = (count: number) => `${count} served`;
 export const PENALTY_SOURCE_NAMES = {
   league: "League",
   upload: "Game sheet",
@@ -760,7 +773,6 @@ export const SUB_UP = "Up";
 export const SUB_DOWN = "Down";
 export const SUB_ADD = "Add sub";
 export const SUB_REMOVE = "Remove";
-export const SUB_LIST_CHANGED = "This changed. Showing the latest.";
 export const SUB_ACCEPTED = "Accepted";
 export const SUB_UP_NOW = "Up now";
 export const SUB_NEXT = "Next";
