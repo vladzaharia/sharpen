@@ -355,13 +355,17 @@ describe("who may open a team", () => {
     ).toBe("unknown-game");
   });
 
-  it("allows a manager acting for the team everywhere, and shows no phone", async () => {
+  it("allows a manager acting for the team everywhere, and sees a player's phone", async () => {
     const { g1 } = await seed();
     const both = every(manager, "t1", g1);
     for (const read of await both.reads()) expect(read.code).toBeNull();
     for (const out of await both.actions()) expect("result" in out).toBe(true);
     expect(
       await workshop().playerPhone(manager, { team: "t1", person: "p1" }),
+    ).toEqual({ phone: "+14035550100" });
+    // Not a player of the team it named.
+    expect(
+      await workshop().playerPhone(manager, { team: "t2", person: "p1" }),
     ).toEqual({ phone: null });
   });
 
@@ -374,13 +378,10 @@ describe("who may open a team", () => {
     expect(
       await workshop().playerPhone(alternate, { team: "t1", person: "p1" }),
     ).toEqual(number);
-    // A player, a manager, a Captain of another team, an unknown team and a person with no number.
+    // A player, a Captain of another team, an unknown team and a person with no number.
     const none = { phone: null };
     expect(
       await workshop().playerPhone(player, { team: "t1", person: "p1" }),
-    ).toEqual(none);
-    expect(
-      await workshop().playerPhone(manager, { team: "t1", person: "p1" }),
     ).toEqual(none);
     expect(
       await workshop().playerPhone(rival, { team: "t1", person: "p1" }),

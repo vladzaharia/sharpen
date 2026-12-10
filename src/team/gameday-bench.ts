@@ -121,8 +121,8 @@ const text = (value: unknown, field: string): string => {
 const nameOrEmpty = (sql: Sql, personId: string) =>
   personNameOf(sql, personId) ?? "";
 
-/** The one rule for whether a manager or administrator acting for a team sees a player's number. Owner decision pending: change this one line. */
-const managerSeesPhone = () => false;
+/** The one rule for whether a manager or administrator acting for a team sees a player's number. Owner decision: they do. */
+const managerSeesPhone = () => true;
 
 // Reads ---------------------------------------------------------------------
 
