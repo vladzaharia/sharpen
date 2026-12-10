@@ -396,6 +396,8 @@ describe("who sits does not depend on stage 2", () => {
   const chains = (from: number, to: number) => {
     let slotModeDiffers = 0;
     let withLocks = 0;
+    let goalieOuts = 0;
+    let linesAboveStart = 0;
     for (let seed = from; seed < to; seed++) {
       const rng = mulberry32(1000 + seed);
       const bench = makeBench(rng, {
@@ -497,6 +499,11 @@ describe("who sits does not depend on stage 2", () => {
             .slice(0, int(rng, 0, 2))
             .map((p) => p.personId),
         );
+        // Sometimes the goalie goes Out too: nobody in goal changes nothing about who sits.
+        if (rng() < 0.2) {
+          out.add("g1");
+          goalieOuts++;
+        }
         pool = pool.filter((p) => !out.has(p.personId));
         for (let i = int(rng, 0, 2); i > 0; i--)
           pool.push(
@@ -505,9 +512,11 @@ describe("who sits does not depend on stage 2", () => {
         if (rng() < 0.4)
           template = {
             ...template,
-            lines: int(rng, 1, bench.template.lines) as 1 | 2 | 3 | 4,
+            // Any number of lines, so the count also rises above where it started.
+            lines: int(rng, 1, 4) as 1 | 2 | 3 | 4,
             pairs: int(rng, 2, 3) as 2 | 3,
           };
+        if (template.lines > bench.template.lines) linesAboveStart++;
         for (const chain of chains) {
           const there = new Set(pool.map((p) => p.personId));
           chain.locked = chain.locked.map((l) => ({
@@ -529,6 +538,9 @@ describe("who sits does not depend on stage 2", () => {
     expect(withLocks).toBeGreaterThan((to - from) / 2);
     // The comparison has teeth: slot-based continuity does let stage 2 decide.
     expect(slotModeDiffers).toBeGreaterThan(0);
+    // And the chains do include a goalie Out and a shape with more lines than the start.
+    expect(goalieOuts).toBeGreaterThan(0);
+    expect(linesAboveStart).toBeGreaterThan(0);
   };
   it("five builds in a row with Outs, Ins, locks and reshapes (cases 1 to 200)", () => {
     chains(0, CASES / 2);
