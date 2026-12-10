@@ -203,6 +203,29 @@ export const healthReads = (roles?: GuildRole[]): HealthReads => ({
 });
 
 /**
+ * What `slotHealth` last found for a slot, with no Discord call: the one derivation of a slot
+ * that has no usable channel, and of the stored state for one that has. Anything that counts
+ * slots (the server directory) reads here, never from its own rule.
+ */
+export function knownSlotHealth(
+  core: Core,
+  slotId: SlotId,
+  teamId?: string,
+): SlotHealth {
+  if (!channelOf(resolveChannel(core, slotId, teamId))) {
+    // A stored channel Discord refused to show the bot is not used, and reads as Can't post.
+    const stored = storedChannel(core, slotId, teamId);
+    return stored && stored in refusedChannels(core.storage)
+      ? "cant-post"
+      : "unset";
+  }
+  return (
+    core.storage.kv.get<SlotHealth>(`slot-health:${slotId}:${teamId ?? ""}`) ??
+    "unknown"
+  );
+}
+
+/**
  * The one answer to whether a slot works, for the effective channel it resolves to; Settings,
  * the Teams page and the Discord cards all ask here, passing one `healthReads` per render.
  * A rate limit or an outage answers the last known state, or "unknown"; it never throws.
@@ -215,13 +238,7 @@ export async function slotHealth(
   reads: HealthReads = healthReads(),
 ): Promise<SlotHealth> {
   const channelId = channelOf(resolveChannel(core, slotId, teamId));
-  if (!channelId) {
-    // A stored channel Discord refused to show the bot is not used, and reads as Can't post.
-    const stored = storedChannel(core, slotId, teamId);
-    return stored && stored in refusedChannels(core.storage)
-      ? "cant-post"
-      : "unset";
-  }
+  if (!channelId) return knownSlotHealth(core, slotId, teamId);
   const env = core.env;
   const guildId =
     core.storage.kv.get<string>("guild-id") ?? core.league?.guildId;

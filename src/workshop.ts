@@ -7,6 +7,7 @@ import {
   channelPermissions,
   hasPanelPermissions,
   hasPostPermissions,
+  knownSlotHealth,
   roleFits,
   validateSlotChannel,
 } from "./channel-permissions";
@@ -28,6 +29,8 @@ import {
   passesPerBlade,
   SCHEDULE_REFUSED,
   SECTION_REFUSED,
+  SERVER_PAUSED,
+  SERVER_PAUSED_OPEN,
   SESSION_IN_PROGRESS,
   SETTINGS_STALE,
   SETTINGS_UNKNOWN,
@@ -67,6 +70,7 @@ import {
   postKinds,
 } from "./core/module";
 import {
+  CHANNEL_SLOTS,
   enabledModules,
   interactionAction,
   isModuleId,
@@ -87,6 +91,17 @@ import {
   withdrawSessionOffers,
   withdrawSurplus,
 } from "./core/offers";
+import {
+  cleanSummary,
+  DIRECTORY_ACTIONS,
+  finishGeneration,
+  HEARTBEAT_MS,
+  openGeneration,
+  type PlatformSummary,
+  recordOperatorAction,
+  recordPage,
+  recordSummary,
+} from "./core/platform";
 import {
   type GroupId,
   groupFields,
@@ -727,8 +742,14 @@ export class Workshop extends DurableObject<Env> {
       after: string;
       next: number;
       error: string | null;
+      gen?: number;
     }>("guild-sync");
     if (!job || job.next > Date.now()) return;
+    // A pass is one generation, kept in the job so a retry or a restart continues it.
+    const gen = job.gen ?? openGeneration(this.ctx.storage, Date.now());
+    // Kept before the first await: a restart continues this pass instead of leaving it unfinished.
+    if (job.gen === undefined)
+      this.ctx.storage.kv.put("guild-sync", { ...job, gen });
     try {
       const guilds = await discordRequest<
         { id: string; name?: string; icon?: string | null }[]
@@ -745,6 +766,18 @@ export class Workshop extends DurableObject<Env> {
             guild.id,
             guild,
           );
+      recordPage(
+        this.ctx.storage,
+        gen,
+        guilds
+          .filter((guild) => isSnowflake(guild.id))
+          .map((guild) => ({
+            id: guild.id,
+            name: cleanServerName(guild.name) ?? null,
+            icon: avatarHash(guild.icon) ?? null,
+          })),
+        Date.now(),
+      );
       const last = guilds.at(-1)?.id;
       const more = guilds.length === 200 && last && last !== job.after;
       const seen = new Set([
@@ -759,8 +792,10 @@ export class Workshop extends DurableObject<Env> {
             await this.env.WORKSHOPS.getByName(id).forgetServer();
         this.ctx.storage.kv.put("guild-known", [...seen]);
         this.ctx.storage.kv.delete("guild-seen");
+        finishGeneration(this.ctx.storage, gen, Date.now());
       }
       this.ctx.storage.kv.put("guild-sync", {
+        ...(more ? { gen } : {}),
         after: more ? last : "",
         next: Date.now() + (guilds.length === 200 ? 1000 : 6 * 60 * 60 * 1000),
         error: null,
@@ -768,10 +803,192 @@ export class Workshop extends DurableObject<Env> {
     } catch {
       this.ctx.storage.kv.put("guild-sync", {
         ...job,
+        gen,
         next: Date.now() + 30 * 60 * 1000,
         error: "Server discovery failed.",
       });
     }
+  }
+
+  private directoryOnly() {
+    if (this.ctx.id.name !== "member-directory")
+      throw new InputError("Unknown action.");
+  }
+  /** Directory side: a server's heartbeat. Counts and flags only; anything else is dropped. */
+  reportSummary(guildId: string, summary: unknown) {
+    this.directoryOnly();
+    if (!isSnowflake(guildId)) throw new InputError("Choose a Discord server.");
+    recordSummary(this.ctx.storage, guildId, cleanSummary(summary), Date.now());
+  }
+  /** Directory side: an operator's write, audited. */
+  recordPlatformAction(entry: {
+    operatorId: string;
+    action: string;
+    guildId: string;
+    detail?: string;
+    suspended?: boolean;
+  }) {
+    this.directoryOnly();
+    if (!DIRECTORY_ACTIONS.includes(entry.action))
+      throw new InputError("Unknown action.");
+    if (!isSnowflake(entry.guildId) || !isSnowflake(entry.operatorId))
+      throw new InputError("Choose a Discord server.");
+    return recordOperatorAction(this.ctx.storage, entry, Date.now());
+  }
+  /** The counts and flags this server reports. No member field. */
+  private platformCounts(): PlatformSummary {
+    const sql = this.ctx.storage.sql;
+    const one = (query: string, ...bindings: unknown[]) => {
+      try {
+        return sql.exec<{ n: number }>(query, ...bindings).one().n;
+      } catch {
+        return 0; // a module's table that failed to migrate
+      }
+    };
+    const core = this.slotCore();
+    const teamIds = (() => {
+      try {
+        return sql
+          .exec<{ id: string }>("SELECT id FROM teams")
+          .toArray()
+          .map((row) => row.id);
+      } catch {
+        return []; // the team module's table failed to migrate
+      }
+    })();
+    const health = CHANNEL_SLOTS.flatMap((slot) =>
+      slot.scope === "team"
+        ? teamIds.map((id) => knownSlotHealth(core, slot.id, id))
+        : [knownSlotHealth(core, slot.id)],
+    );
+    const modules = modulesOf(this.ctx.storage);
+    return {
+      modulesOn: MODULE_IDS.filter((id) => moduleOn(modules, id)),
+      modulesBroken: MODULE_IDS.filter(
+        (id) => this.ctx.storage.kv.get(`module-broken:${id}`) !== undefined,
+      ),
+      failedPosts: one(
+        "SELECT COUNT(*) AS n FROM posts WHERE active = 0 AND last_error IS NOT NULL AND expires_at > ?",
+        Date.now(),
+      ),
+      noticesRetrying: one(
+        "SELECT COUNT(*) AS n FROM notices WHERE attempts > 0",
+      ),
+      cantPost: health.filter((state) => state === "cant-post").length,
+      missingSlots: health.filter((state) => state === "missing").length,
+      teams: one("SELECT COUNT(*) AS n FROM teams"),
+      sessions: one("SELECT COUNT(*) AS n FROM sessions"),
+      lastInteractionAt:
+        this.ctx.storage.kv.get<number>("last-interaction") ?? null,
+    };
+  }
+  /** For the platform pages: the summary read live, and whether the server is paused. */
+  platformSummary() {
+    return {
+      ...this.platformCounts(),
+      suspended: this.suspended(),
+    };
+  }
+  /** Pauses or resumes this server. The audit row is written first, so a pause is never unrecorded; repeating the call is safe. */
+  async platformSuspend(on: boolean, operatorId: string) {
+    if (typeof on !== "boolean") throw new InputError("Unknown action.");
+    const guildId = this.serverId();
+    const recorded = await this.env.WORKSHOPS.getByName(
+      "member-directory",
+    ).recordPlatformAction({
+      operatorId,
+      action: on ? "suspend" : "resume",
+      guildId,
+      suspended: on,
+    });
+    if (!recorded) throw new InputError("Choose a Discord server.");
+    if (on) this.ctx.storage.kv.put("suspended", Date.now());
+    else this.ctx.storage.kv.delete("suspended");
+    console.log(
+      JSON.stringify({
+        event: "platform_action",
+        operator: operatorId,
+        action: on ? "suspend" : "resume",
+        guild: guildId,
+      }),
+    );
+    await this.schedule();
+    return { suspended: on };
+  }
+  /** Queues failed posts or notices again. */
+  async platformRetry(kind: "posts" | "notices", operatorId: string) {
+    if (kind !== "posts" && kind !== "notices")
+      throw new InputError("Unknown action.");
+    const guildId = this.serverId();
+    await this.env.WORKSHOPS.getByName("member-directory").recordPlatformAction(
+      {
+        operatorId,
+        action: `retry-${kind}`,
+        guildId,
+      },
+    );
+    const sql = this.ctx.storage.sql;
+    const retried = this.ctx.storage.transactionSync(() =>
+      kind === "posts"
+        ? sql.exec(
+            "UPDATE posts SET active = 1, attempts = 0, next_attempt = 0, last_error = NULL WHERE active = 0 AND last_error IS NOT NULL AND expires_at > ?",
+            Date.now(),
+          ).rowsWritten
+        : sql.exec(
+            "UPDATE notices SET next_attempt = ? WHERE attempts > 0",
+            Date.now(),
+          ).rowsWritten,
+    );
+    console.log(
+      JSON.stringify({
+        event: "platform_action",
+        operator: operatorId,
+        action: `retry-${kind}`,
+        guild: guildId,
+      }),
+    );
+    await this.schedule();
+    return { retried };
+  }
+  /** A write of a paused server is refused before it reads or stores anything. */
+  private pauseRefusal() {
+    if (this.suspended()) throw new InputError(`${SERVER_PAUSED}.`);
+  }
+  private suspended(): boolean {
+    return this.ctx.storage.kv.get("suspended") !== undefined;
+  }
+  /** After a tick, at most every 15 minutes: this server's counts go to the directory. Never throws, and a failure is tried again after the next tick. */
+  private async heartbeat(): Promise<void> {
+    const guildId = this.ctx.storage.kv.get<string>("guild-id");
+    const sent = this.ctx.storage.kv.get<number>("summary-sent") ?? 0;
+    if (!guildId || !isSnowflake(guildId) || this.suspended()) return;
+    if (Date.now() - sent < HEARTBEAT_MS) return;
+    try {
+      await this.env.WORKSHOPS.getByName("member-directory").reportSummary(
+        guildId,
+        this.platformCounts(),
+      );
+      this.ctx.storage.kv.put("summary-sent", Date.now());
+    } catch {
+      // The directory is only a view; the next tick tries again.
+    }
+  }
+  /** The answer to any interaction while the server is paused. */
+  private pausedReply(interaction: Interaction, origin?: string) {
+    if (interaction.type === 4) return { type: 8, data: { choices: [] } };
+    return privateReply(SERVER_PAUSED, [
+      {
+        type: 1,
+        components: [
+          {
+            type: 2 as const,
+            style: 5 as const,
+            label: SERVER_PAUSED_OPEN,
+            url: withWebOrigin(origin, interaction.guild_id, () => webUrl("/")),
+          },
+        ],
+      },
+    ]);
   }
 
   async profile(actor: Actor, id = actor.id, code?: string, _guildId?: string) {
@@ -822,6 +1039,7 @@ export class Workshop extends DurableObject<Env> {
   }
   /** Retry after a failed league logo fetch (managers). */
   async logoRetry(actor: Actor, teamId: string) {
+    this.pauseRefusal();
     this.teamReader(actor);
     retryLogo(this.leagueCore(), teamId, Math.floor(Date.now() / 1000));
     await this.schedule();
@@ -844,6 +1062,7 @@ export class Workshop extends DurableObject<Env> {
     bytes: ArrayBuffer,
     mime: string,
   ) {
+    this.pauseRefusal();
     this.teamReader(actor);
     new TeamLogos(this.ctx.storage.sql).store(hash, bytes, mime, Date.now());
   }
@@ -854,6 +1073,7 @@ export class Workshop extends DurableObject<Env> {
     expect: string | null,
     next: Parameters<TeamLogos["commit"]>[2],
   ) {
+    this.pauseRefusal();
     this.teamReader(actor);
     this.ctx.storage.transactionSync(() =>
       new TeamLogos(this.ctx.storage.sql).commit(
@@ -866,6 +1086,7 @@ export class Workshop extends DurableObject<Env> {
   }
   /** A sync records the league image of a team without touching the chosen source. */
   async logoLeagueImage(teamId: string, hash: string | null) {
+    this.pauseRefusal();
     new TeamLogos(this.ctx.storage.sql).setLeagueImage(teamId, hash);
   }
   /** Links, suggestions and the setup state behind the Teams page. */
@@ -990,6 +1211,7 @@ export class Workshop extends DurableObject<Env> {
     payload: Record<string, unknown>,
   ): Promise<{ error: string; field?: string } | { result: object }> {
     try {
+      this.pauseRefusal();
       const off = this.teamOff();
       if (off) throw new InputError(off);
       if (
@@ -1024,6 +1246,7 @@ export class Workshop extends DurableObject<Env> {
     payload: Record<string, unknown>,
   ): Promise<{ error: string } | { result: object }> {
     try {
+      this.pauseRefusal();
       const off = this.teamOff();
       if (off) throw new InputError(off);
       if (
@@ -1172,6 +1395,7 @@ export class Workshop extends DurableObject<Env> {
     payload: Record<string, unknown>,
   ): Promise<{ error: string; code: RefusalCode } | { result: OpResult }> {
     try {
+      this.pauseRefusal();
       const off = this.teamOff();
       if (off) throw new GamedayRefusal(off, "teams-off");
       const key = gamedayOpKey(actor.id, payload);
@@ -1313,6 +1537,7 @@ export class Workshop extends DurableObject<Env> {
     verified: readonly string[] = [],
   ): Promise<{ error: string; field?: string } | { result: object }> {
     try {
+      this.pauseRefusal();
       return { result: await this.teamMutation(actor, payload, verified) };
     } catch (error) {
       if (error instanceof InputError)
@@ -1487,6 +1712,7 @@ export class Workshop extends DurableObject<Env> {
     return result;
   }
   async profileMutation(actor: Actor, payload: Record<string, unknown>) {
+    this.pauseRefusal();
     if (
       typeof payload.requestId !== "string" ||
       !/^[a-f\d-]{36}$/i.test(payload.requestId)
@@ -2030,6 +2256,7 @@ export class Workshop extends DurableObject<Env> {
   }
   /** Refuses a web write whose module is off (settings design 2.5). Call it inside the write's transaction. */
   private writeRefusal(action: unknown) {
+    this.pauseRefusal();
     const off = refusingModule(
       modulesOf(this.ctx.storage),
       String(action),
@@ -2241,6 +2468,8 @@ export class Workshop extends DurableObject<Env> {
   private async syncEquipment(
     guildId = this.serverIdOrNull() ?? "",
   ): Promise<void> {
+    // A read on a paused server shows what is stored and changes nothing.
+    if (this.suspended()) return;
     if (!isSnowflake(guildId)) {
       guildId =
         this.ctx.storage.sql
@@ -2367,6 +2596,7 @@ export class Workshop extends DurableObject<Env> {
     requestId: string = crypto.randomUUID(),
     confirmLeavePool?: string,
   ) {
+    this.pauseRefusal();
     if (!isAdmin(actor))
       throw new InputError("Only server managers can connect equipment pools.");
     const result = await this.ctx.blockConcurrencyWhile(async () => {
@@ -2446,6 +2676,8 @@ export class Workshop extends DurableObject<Env> {
     return { saved: true };
   }
   async refreshEquipment(): Promise<void> {
+    // The pool's notice waits for the resume: a paused server changes nothing.
+    if (this.suspended()) return;
     await this.syncEquipment();
     this.dirtyPanels();
     await this.schedule();
@@ -2822,7 +3054,8 @@ export class Workshop extends DurableObject<Env> {
     );
   }
 
-  async deferEquipment(interaction: Interaction) {
+  async deferEquipment(interaction: Interaction, origin?: string) {
+    if (this.suspended()) return this.pausedReply(interaction, origin);
     const member = interaction.member;
     const refused =
       member &&
@@ -2899,6 +3132,7 @@ export class Workshop extends DurableObject<Env> {
     return visible;
   }
   async handle(interaction: Interaction, origin?: string) {
+    if (this.suspended()) return this.pausedReply(interaction, origin);
     const member = interaction.member;
     if (
       !member ||
@@ -2932,6 +3166,9 @@ export class Workshop extends DurableObject<Env> {
           )
         : { type: 8, data: { choices: [] } };
     }
+    const lastSeen = this.ctx.storage.kv.get<number>("last-interaction") ?? 0;
+    if (Date.now() - lastSeen >= 5 * 60 * 1000)
+      this.ctx.storage.kv.put("last-interaction", Date.now());
     // The pool is another object, so nothing waits for it before acknowledging;
     // routing uses the local equipment state and the alarm retries a failed sync.
     this.syncEquipment(interaction.guild_id).catch(async (error) => {
@@ -3060,6 +3297,7 @@ export class Workshop extends DurableObject<Env> {
       return refuse("shape", "Use Sharpen in a server channel");
     if (this.ctx.storage.kv.get("guild-id") !== guildId)
       return refuse("guild", "Use Sharpen in a server channel");
+    if (this.suspended()) return reply(SERVER_PAUSED);
     const prior = () =>
       this.ctx.storage.sql
         .exec<{ in_place: number }>(
@@ -6036,6 +6274,7 @@ export class Workshop extends DurableObject<Env> {
     payload: Record<string, unknown>,
     verified: readonly string[] = [],
   ) {
+    this.pauseRefusal();
     // Scheduling uses the /sharpen organizer gate; a module switch checks canSwitchModules; everything else needs an operator.
     if (payload.action === "schedule") {
       if (!canSchedule(actor, this.settings(), this.sharpeningOn()))
@@ -6692,11 +6931,14 @@ export class Workshop extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
+    // A paused server does no ticks and has no alarm until it is resumed.
+    if (this.suspended()) return this.ctx.storage.deleteAlarm();
     if (!this.flushing)
       this.flushing = this.deliver().finally(() => {
         this.flushing = undefined;
       });
     await this.flushing;
+    await this.heartbeat();
   }
   /** The sharpening tick's series step: at most 10 due series, each in its own transaction. */
   private expandDueSeries(): void {
@@ -7469,6 +7711,7 @@ export class Workshop extends DurableObject<Env> {
     );
   }
   private async schedule(): Promise<void> {
+    if (this.suspended()) return this.ctx.storage.deleteAlarm();
     const now = Date.now();
     const times: number[] = [];
     const sync = this.ctx.storage.kv.get<{ next: number }>("member-sync");

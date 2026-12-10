@@ -3,9 +3,11 @@ import { clear, confirm, leagueRef, PASSED_OVER } from "../core/links";
 /** The team_audit subject of a declined claim: before = the league player, actor = who declined it. */
 const DECLINED = "declined:player-league";
 
+import { NO_LEAGUE_TO_LINK } from "../copy";
 import { InputError } from "../errors";
 import { leagueLinkConfirmed, suspensionShownTo } from "./discipline";
 import type { Who } from "./games";
+import { teamSource } from "./league/active";
 import {
   currentRoster,
   isStrongMatch,
@@ -15,9 +17,8 @@ import {
   type RosterRow,
   teamMembership,
 } from "./league/matching";
+import { leagueSource, leagueSources } from "./league/source";
 import { sourceOf } from "./league/sources";
-import { khlProvider } from "./league/sources/khl/khl";
-import { KHL_LEAGUE_REF } from "./league/sources/khl/refs";
 import { activeMerges, teamText } from "./merge";
 import { rankedPositions, readRanking } from "./positions";
 
@@ -1073,20 +1074,38 @@ function seasonLink(
       .toArray().length
   )
     throw new InputError("Team not found.");
-  const parsed =
+  const chosen = teamSource(sql, teamId) ?? "none";
+  const input =
     typeof payload.url === "string"
-      ? khlProvider.parseUrl?.(payload.url)
-      : null;
-  const season = String(parsed?.seasonRef ?? payload.seasonRef ?? "");
-  const leagueTeam = String(
-    parsed?.leagueTeamRef ?? payload.leagueTeamRef ?? "",
-  );
-  if (!/^\d{1,20}$/.test(season) || !/^\d{1,20}$/.test(leagueTeam))
+      ? payload.url
+      : {
+          seasonRef: String(payload.seasonRef ?? ""),
+          leagueTeamRef: String(payload.leagueTeamRef ?? ""),
+        };
+  // A team with no league takes it from the pasted link: the source whose `identify` accepts it.
+  const sources =
+    chosen === "none"
+      ? typeof input === "string"
+        ? leagueSources()
+        : []
+      : [leagueSource(chosen)];
+  const found = sources
+    .map((source) => ({ source, target: source?.identify?.(input) }))
+    .find((hit) => hit.target);
+  if (!sources.some((source) => source?.identify))
+    throw new InputError(NO_LEAGUE_TO_LINK);
+  const source = found?.source;
+  const target = found?.target;
+  if (
+    !source ||
+    !target ||
+    !/^\d{1,20}$/.test(target.seasonRef) ||
+    !/^\d{1,20}$/.test(target.leagueTeamRef)
+  )
     throw new InputError("Paste a league team link with its season.", "url");
-  const league = KHL_LEAGUE_REF;
-  const target = `khl:${league}:${season}:${leagueTeam}`;
-  confirm(sql, "team-league", teamId, target, actorId);
-  return { targetRef: target };
+  const targetRef = `${source.id}:${target.leagueRef}:${target.seasonRef}:${target.leagueTeamRef}`;
+  confirm(sql, "team-league", teamId, targetRef, actorId);
+  return { targetRef };
 }
 
 /** The person linked to a league player, if any. */

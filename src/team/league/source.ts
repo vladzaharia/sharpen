@@ -107,8 +107,19 @@ export type FeedRules = {
   samples: Partial<Record<PageKind, string>>;
 };
 
+/** What a pasted link names: the one place a league reference is written is here, from the source. */
+export type LinkTarget = {
+  leagueRef: string;
+  seasonRef: string;
+  leagueTeamRef: string;
+};
+
 export interface LeagueSource extends SourceDescriptor {
   feed: FeedRules;
+  /** The league team a pasted link (or a season and league team given by reference) names, with its league reference; null when it names none. No fetch. */
+  identify?(
+    input: string | { seasonRef: string; leagueTeamRef: string },
+  ): LinkTarget | null;
   /** The jobs a need takes; [] when the scope or a capability excludes it. */
   jobsFor(need: Need, ctx: PlanCtx): JobSpec[];
   /** The page a job reads and whether it is read for the whole league. */
