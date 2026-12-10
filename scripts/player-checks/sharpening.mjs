@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { fixtureMedia } from "../browser-media.mjs";
-import { mockPlayer, playerUrl, sharpeningPayload } from "./fixture.mjs";
-
-// A fixed instant, not the wall clock. The lead may swap this for the shared one exported from fixture.mjs.
-const NOW = Date.UTC(2026, 11, 9, 18, 0) / 1000;
+import {
+  mockPlayer,
+  PINNED_NOW,
+  playerUrl,
+  sharpeningPayload,
+} from "./fixture.mjs";
 
 const widths = [390, 820, 1440];
 const heights = { 390: 844, 820: 1180, 1440: 900 };
@@ -83,7 +85,7 @@ const states = (now) => ({
 });
 
 export default async function ({ browser, origin, output }) {
-  const now = NOW;
+  const now = PINNED_NOW;
   for (const width of widths) {
     for (const [name, initial] of Object.entries(states(now))) {
       const { page, context } = await open(browser, origin, width, {
