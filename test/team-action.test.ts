@@ -3,7 +3,14 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { signCookie } from "../src/auth";
 import type { Actor } from "../src/settings";
 import { teamModule } from "../src/team/module";
-import { admin, failure, guildId, userId, workshop } from "./helpers";
+import {
+  admin,
+  failure,
+  guildId,
+  sessionCookie,
+  userId,
+  workshop,
+} from "./helpers";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -331,7 +338,12 @@ describe("team routes while Teams is off", () => {
         return Response.json({ owner_id: "100000000000000099" });
       throw new Error("Unexpected network request");
     });
-    const cookie = `sharpen_session=${await signCookie({ id: userId, name: "Skater", csrf, expires: Date.now() + 600000 }, "test-session-secret-at-least-32-characters")}`;
+    const cookie = sessionCookie(
+      await signCookie(
+        { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
+        "test-session-secret-at-least-32-characters",
+      ),
+    );
     return SELF.fetch(`https://sharpen.example${path}&guild=${guildId}`, {
       method,
       headers: {

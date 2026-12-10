@@ -9,7 +9,7 @@ import { signCookie } from "../src/auth";
 import { installUrl } from "../src/channel-permissions";
 import type { Env } from "../src/env";
 import worker from "../src/index";
-import { userId } from "./helpers";
+import { sessionCookie, userId } from "./helpers";
 import { outbound } from "./setup";
 
 const origin = "https://sharpen.example";
@@ -48,6 +48,12 @@ describe("the marketing page at /", () => {
     const scriptSrc = /script-src ([^;]+)/.exec(policy)?.[1] ?? "";
     const styleSrc = /style-src-elem ([^;]+)/.exec(policy)?.[1] ?? "";
     expect(scriptSrc).not.toContain("'self'");
+    expect(
+      scriptSrc.split(" ").filter((s) => !s.startsWith("'sha256-")),
+    ).toEqual(["https://static.cloudflareinsights.com"]);
+    expect(policy).toContain(
+      "connect-src 'self' https://cloudflareinsights.com;",
+    );
     expect(styleSrc).not.toContain("'self'");
     expect(policy).toContain("frame-src 'none'");
     const sha = async (body: string) => {
@@ -79,7 +85,7 @@ describe("the marketing page at /", () => {
     );
     const response = await SELF.fetch(`${origin}/`, {
       redirect: "manual",
-      headers: { Cookie: `sharpen_session=${session}` },
+      headers: { Cookie: sessionCookie(session) },
     });
     expect(response.status).toBe(302);
     expect(response.headers.get("Location")).toBe(`${origin}/profile`);
@@ -98,7 +104,8 @@ describe("the marketing page at /", () => {
   });
 
   it("keeps the strict policy on every other route, whatever the request says", async () => {
-    const strict = "script-src 'self'; style-src 'self'";
+    const strict =
+      "script-src 'self' https://static.cloudflareinsights.com; style-src 'self'";
     for (const path of ["/signin", "/?guild=1", "/privacy", "/nowhere"]) {
       const response = await SELF.fetch(`${origin}${path}`, {
         headers: { "Content-Security-Policy": "default-src *" },
@@ -106,6 +113,10 @@ describe("the marketing page at /", () => {
       await response.arrayBuffer();
       const policy = response.headers.get("Content-Security-Policy") ?? "";
       expect(policy, path).toContain(strict);
+      expect(policy, path).toContain(
+        "connect-src 'self' https://cloudflareinsights.com;",
+      );
+      expect(policy, path).not.toMatch(/[*]|unsafe-inline|unsafe-eval/);
       expect(policy, path).not.toContain("nonce-");
     }
     const home = await SELF.fetch(`${origin}/`);
@@ -121,7 +132,7 @@ describe("the marketing page at /", () => {
     const ctx = createExecutionContext();
     const page = await worker.fetch(
       new Request(`${origin}/platform`, {
-        headers: { Cookie: `sharpen_session=${session}` },
+        headers: { Cookie: sessionCookie(session) },
       }),
       {
         ...env,
@@ -139,7 +150,9 @@ describe("the marketing page at /", () => {
     await page.arrayBuffer();
     await waitOnExecutionContext(ctx);
     const policy = page.headers.get("Content-Security-Policy") ?? "";
-    expect(policy).toContain("script-src 'self'");
+    expect(policy).toContain(
+      "script-src 'self' https://static.cloudflareinsights.com;",
+    );
     expect(policy).not.toContain("default-src *");
   });
 });
