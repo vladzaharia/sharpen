@@ -4744,6 +4744,23 @@
     padding-block: var(--space-sm);
     min-block-size: calc(var(--control-height) + var(--space));
   }
+  .team-row:first-child {
+    padding-block-start: 0;
+  }
+  .team-row:last-child {
+    padding-block-end: 0;
+  }
+  .team-row__suggested {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+    color: var(--muted);
+  }
+  .team-row__suggested > .link-value {
+    color: inherit;
+    margin-inline-start: 0;
+  }
   .team-row > .crest {
     flex: none;
   }
