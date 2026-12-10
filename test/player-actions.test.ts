@@ -789,6 +789,17 @@ describe("player rules read", () => {
     expect((await rules("zzzzqx")).entries).toEqual([]);
   });
 
+  it("cuts a long query to 10 words and 100 characters without an error", async () => {
+    const found = await rules("three pen");
+    // Words past the tenth are dropped, so they cannot empty the result.
+    const tenth = `${"three pen ".repeat(5)}zzzzqx`.trim();
+    expect((await rules(tenth)).entries.length).toBeGreaterThan(0);
+    // Characters past the hundredth are dropped.
+    const padded = `three pen${" ".repeat(95)}zzzzqx`;
+    expect((await rules(padded)).entries).toEqual(found.entries);
+    expect((await rules("a".repeat(5000))).entries).toEqual([]);
+  });
+
   it("is the same for every member and refused while Teams is off", async () => {
     expect(await rules("appeal", "stranger")).toEqual(await rules("appeal"));
     await runInDurableObject(workshop(), (_, state) =>
@@ -827,8 +838,22 @@ describe("player test DM", () => {
       result: { sent: true },
     });
     expect(await queued("player")).toEqual([]);
-    // A second press with a new id replaces the waiting DM, never adds one.
-    await act("player", { action: "test-dm" });
+  });
+
+  it("refuses a second Test DM within a minute, says when to try again, and allows one after", async () => {
+    vi.setSystemTime(new Date("2026-12-14T15:00:00Z"));
+    const requestId = crypto.randomUUID();
+    await act("player", { action: "test-dm" }, requestId);
+    vi.setSystemTime(new Date("2026-12-14T15:00:15Z"));
+    expect(await refusal("player", { action: "test-dm" })).toBe(
+      "Test DM sent a moment ago. Try again in 45 seconds.",
+    );
+    // A replayed request id answers from the ledger and is no second press.
+    expect(await act("player", { action: "test-dm" }, requestId)).toEqual({
+      result: { sent: true },
+    });
+    expect(await queued("player")).toHaveLength(1);
+    vi.setSystemTime(new Date("2026-12-14T15:01:00Z"));
     await act("player", { action: "test-dm" });
     expect(await queued("player")).toHaveLength(1);
   });

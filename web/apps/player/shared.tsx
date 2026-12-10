@@ -1099,7 +1099,7 @@ function DeclineButton({
   const key = `decline:${offer.sessionId}`;
   return (
     <Button
-      variant="quiet"
+      variant="secondary"
       disabled={isBusy(key) || leaving}
       onClick={async () => {
         const outcome = await write(key, "offer-decline", {
@@ -1173,17 +1173,19 @@ export function OfferRows({
   now: number;
   timeZone: string;
 }) {
-  const [leaving, setLeaving] = useState<SharpeningOffer[]>([]);
+  const [leaving, setLeaving] = useState<
+    { offer: SharpeningOffer; at: number }[]
+  >([]);
   const gone = (id: string) =>
-    setLeaving((was) => was.filter((offer) => offer.sessionId !== id));
-  const shown = [
-    ...offers.filter(
-      (offer) => !leaving.some((l) => l.sessionId === offer.sessionId),
-    ),
-    ...leaving,
-  ];
-  return shown.map((offer) => {
-    const out = leaving.some((l) => l.sessionId === offer.sessionId);
+    setLeaving((was) => was.filter((l) => l.offer.sessionId !== id));
+  const shown = offers.filter(
+    (offer) => !leaving.some((l) => l.offer.sessionId === offer.sessionId),
+  );
+  // A declined row keeps its place while it collapses.
+  for (const l of leaving.toSorted((a, b) => a.at - b.at))
+    shown.splice(Math.min(l.at, shown.length), 0, l.offer);
+  return shown.map((offer, index) => {
+    const out = leaving.some((l) => l.offer.sessionId === offer.sessionId);
     return (
       <OfferRow
         key={offer.sessionId}
@@ -1193,7 +1195,7 @@ export function OfferRows({
         leaving={out}
         onDeclined={(declined) => {
           if (prefersReducedMotion()) return;
-          setLeaving((was) => [...was, declined]);
+          setLeaving((was) => [...was, { offer: declined, at: index }]);
         }}
         onGone={() => gone(offer.sessionId)}
       />

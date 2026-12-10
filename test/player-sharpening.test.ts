@@ -16,6 +16,7 @@ import {
   REQUEST_OUT_OF_DATE,
   SHARPENING_OFF,
 } from "../src/copy";
+import { OFFER_SWEEP_KEY } from "../src/core/offers";
 import type {
   PlayerHome,
   PlayerSharpening,
@@ -644,6 +645,10 @@ describe("player offer decline", () => {
             )
             .one().decided_at,
       );
+    // The next sweep is asked for, so the next person is offered.
+    expect(
+      await inServer((_, state) => state.storage.kv.get(OFFER_SWEEP_KEY)),
+    ).toBeDefined();
     const at = await decidedAt();
     vi.setSystemTime(START + 60_000);
     expect(await act(me, body, requestId)).toEqual(first);

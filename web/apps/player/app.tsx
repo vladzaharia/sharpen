@@ -9,6 +9,7 @@ import {
   Swords,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { RULES } from "../../../src/copy";
 import { JerseyDisc } from "../../brand";
 import { playerPaths } from "../../routes";
 import { Avatar, Brand } from "../../ui";
@@ -74,6 +75,15 @@ export function PlayerApp({
                 <span>{label}</span>
               </Link>
             ))}
+            <Link
+              to={playerPaths.rules}
+              search={search}
+              className="player-tab player-tab--rules"
+              activeProps={{ "aria-current": "page", "data-active": "" }}
+            >
+              <BookOpen aria-hidden />
+              <span>{RULES}</span>
+            </Link>
             {gameDay ? (
               <Link
                 to="/apps/gameday"
@@ -109,8 +119,10 @@ export function PlayerApp({
         <Link
           to={playerPaths.rules}
           search={search}
-          className="player-server"
-          aria-label="Rules"
+          className="player-server player-header__rules"
+          aria-label={RULES}
+          title={RULES}
+          activeProps={{ "aria-current": "page" }}
         >
           <BookOpen aria-hidden size={20} />
         </Link>

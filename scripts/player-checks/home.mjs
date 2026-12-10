@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { fixtureMedia } from "../browser-media.mjs";
 import {
   actionDone,
+  homePayload,
   mockPlayer,
   PINNED_NOW,
   playerUrl,
@@ -365,6 +366,70 @@ export default async function ({ browser, origin, output }) {
       fullPage: true,
     });
     await opened.context.close();
+  }
+
+  // With two offers, a declined row keeps its place while it collapses.
+  {
+    const two = await open(browser, origin, 390, { scenario: "day" });
+    const [first] = homePayload("day", two.state.now).sharpening;
+    two.state.offers = [
+      first,
+      { ...first, sessionId: "s2", startsAt: first.startsAt + 3600 },
+    ];
+    await two.page.goto(playerUrl(origin), { waitUntil: "domcontentloaded" });
+    const declines = two.page.getByRole("button", { name: "No thanks" });
+    await declines.nth(1).waitFor();
+    const top = () =>
+      two.page.locator(".player-row", {
+        has: two.page.getByRole("button", { name: "No thanks" }),
+      });
+    const tops = async () =>
+      top().evaluateAll((all) =>
+        all.map((el) =>
+          Math.round(
+            el.getBoundingClientRect().top -
+              el.parentElement.getBoundingClientRect().top,
+          ),
+        ),
+      );
+    const [, secondTop] = await tops();
+    // Decline the first offer: the second row must not jump above or below where it started
+    // until the first one leaves; sample the first row's position while it collapses.
+    const positions = [];
+    await two.page.exposeFunction("sampleOffer", (y) => positions.push(y));
+    await two.page.evaluate(() => {
+      const row = [...document.querySelectorAll(".player-row")].find((el) =>
+        el.textContent?.includes("No thanks"),
+      );
+      const watch = () => {
+        if (!row.isConnected) return;
+        window.sampleOffer(
+          Math.round(
+            row.getBoundingClientRect().top -
+              row.parentElement.getBoundingClientRect().top,
+          ),
+        );
+        requestAnimationFrame(watch);
+      };
+      watch();
+    });
+    const declined = actionDone(two.page, (a) => a.action === "offer-decline");
+    await declines.first().click();
+    await declined;
+    await two.page.waitForFunction(
+      () =>
+        [...document.querySelectorAll("button")].filter(
+          (b) => b.textContent === "No thanks",
+        ).length === 1,
+    );
+    assert.ok(positions.length > 0, "the declined row was watched");
+    assert.equal(
+      new Set(positions).size,
+      1,
+      "the declined row keeps its position until it leaves",
+    );
+    assert.ok(secondTop > positions[0], "the declined row is the upper one");
+    await two.context.close();
   }
 
   // A failed sharpening read says so, and Reserve can be pressed again.

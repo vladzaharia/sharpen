@@ -67,9 +67,7 @@ export function RulesPage() {
         ) : read.isError && !data ? (
           <Failure error={read.error} retry={() => void read.refetch()} />
         ) : data && data.entries.length === 0 ? (
-          <Panel>
-            <Empty>No rules found</Empty>
-          </Panel>
+          <Empty>No rules found</Empty>
         ) : data ? (
           <Panel className="player-rules__list">
             <ul className="player-rows" aria-busy={read.isPlaceholderData}>

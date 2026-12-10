@@ -698,9 +698,14 @@ export const PHONE_SAVED_BY = {
 export const PHONE_CHANGE_LABEL = "Change";
 /** A sharpening offer's decline, as Discord's offer DM and the Player app word it. */
 export const NO_THANKS = "No thanks";
+/** The rules lookup, as the Player app names it in its menus. */
+export const RULES = "Rules";
 /** The Test DM control and its answer, as Discord's profile card and the Player app word them. */
 export const TEST_DM = "Test DM";
 export const TEST_DM_SENT = "Test DM sent";
+/** The refusal of a second Test DM within a minute: when to try again, in words. */
+export const testDmWait = (seconds: number) =>
+  `Test DM sent a moment ago. Try again in ${seconds} ${seconds === 1 ? "second" : "seconds"}.`;
 
 /** The gates of a publish and of an answer for a suspended player (18.7): Discord and Game Day word them alike. */
 export const PUBLISH_ANYWAY = "Publish anyway";
