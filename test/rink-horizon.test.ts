@@ -16,6 +16,8 @@ import { arenaWeek, dropInWeek, WEEK_MONDAY } from "./stick-puck-fixtures";
 import {
   drainScale,
   listDays,
+  listedFrom,
+  scaleCalls,
   scaleFeed,
   startScale,
   useScale,
@@ -97,6 +99,49 @@ describe("the listing horizon in the feed", () => {
     expect(again.version).toBe(first.version);
   });
 
+  it("reads the horizon against the first page's request", async () => {
+    listDays(T02, 13);
+    await startToken();
+    await drainScale(START + HOUR);
+    const keys = scaleCalls
+      .filter((c) => c.host === T02 && c.path.startsWith("/data/"))
+      .map((c) => new URLSearchParams(c.body ?? "").get("nextKey"));
+    expect(new Set(keys).size).toBeGreaterThan(1);
+    expect(listedFrom.length).toBeGreaterThan(0);
+    expect(listedFrom.every((key) => key === keys[0])).toBe(true);
+  });
+
+  it("a legacy database keeps its rows and gets the column empty", async () => {
+    await runInDurableObject(scaleFeed(), (_i, state) => {
+      const sql = state.storage.sql;
+      sql.exec("DROP TABLE rink_kinds");
+      sql.exec(
+        "CREATE TABLE rinks (id TEXT PRIMARY KEY, last_success INTEGER, last_attempt INTEGER, last_error TEXT, failures INTEGER NOT NULL DEFAULT 0, next_attempt INTEGER NOT NULL DEFAULT 0)",
+      );
+      sql.exec(
+        "INSERT INTO rinks VALUES ('r40', 1796300000000, 1796300000000, NULL, 2, 1796999999999)",
+      );
+    });
+    const { RinkFeed } = await import("../src/stick-puck/feed");
+    const row = await runInDurableObject(scaleFeed(), (_i, state) => {
+      new RinkFeed(state, (_i as unknown as { env: never }).env);
+      return state.storage.sql
+        .exec<{
+          last_success: number;
+          failures: number;
+          listed_to: string | null;
+        }>(
+          "SELECT last_success, failures, listed_to FROM rink_kinds WHERE rink_id='r40' AND kind='stick-puck'",
+        )
+        .one();
+    });
+    expect(row).toEqual({
+      last_success: 1796300000000,
+      failures: 2,
+      listed_to: null,
+    });
+  });
+
   it("an existing database gets the column", async () => {
     await runInDurableObject(scaleFeed(), (_i, state) => {
       const sql = state.storage.sql;
@@ -144,6 +189,8 @@ describe("the arena message of a listing horizon", () => {
     ),
     status: { ...week.status, listedTo },
   });
+  /** A day before the week, so the week is one still to come. */
+  const EARLY = "2026-12-10";
   const whole = (week: ArenaWeek) =>
     arenaMessage(
       week,
@@ -154,23 +201,35 @@ describe("the arena message of a listing horizon", () => {
 
   it("derives the state from one function", () => {
     const status = (listedTo?: string) => ({ listedTo });
-    expect(horizonOf(status(), WEEK_MONDAY, WEEK_MONDAY)).toEqual({
-      state: "listed",
+    const early = "2026-12-10";
+    const read = (listedTo: string | undefined, today = early) =>
+      horizonOf(status(listedTo), WEEK_MONDAY, today);
+    expect(read(undefined)).toEqual({ state: "listed" });
+    expect(read("2026-12-20")).toEqual({ state: "listed" });
+    // Sunday lists the whole week; Monday lists one day; the day before lists none of it.
+    expect(read("2026-12-20")).toEqual({ state: "listed" });
+    expect(read("2026-12-14")).toEqual({
+      state: "partial",
+      through: "2026-12-14",
     });
-    expect(horizonOf(status("2026-12-20"), WEEK_MONDAY, WEEK_MONDAY)).toEqual({
-      state: "listed",
-    });
-    expect(horizonOf(status("2026-12-13"), WEEK_MONDAY, WEEK_MONDAY)).toEqual({
-      state: "not-listed",
-    });
-    expect(horizonOf(status("2026-12-16"), WEEK_MONDAY, WEEK_MONDAY)).toEqual({
+    expect(read("2026-12-13")).toEqual({ state: "not-listed" });
+    expect(read("2026-12-16")).toEqual({
       state: "partial",
       through: "2026-12-16",
     });
+    // In the week under way the horizon runs from today.
+    expect(read("2026-12-16", "2026-12-15")).toEqual({
+      state: "partial",
+      through: "2026-12-16",
+    });
+    expect(read("2026-12-20", "2026-12-17")).toEqual({ state: "listed" });
+    // A horizon before today is old, not a week that is not listed.
+    expect(read("2026-12-15", "2026-12-16")).toEqual({ state: "listed" });
+    expect(read("2026-12-13", WEEK_MONDAY)).toEqual({ state: "listed" });
   });
 
   it("says Not listed yet, with the site link and no button, when none of the week is listed", () => {
-    const week = withHorizon(arenaWeek("kraken", 0), "2026-12-13");
+    const week = withHorizon(arenaWeek("kraken", 0, 0, EARLY), "2026-12-13");
     const message = whole(week);
     expectRich(message as Message);
     expect(lines(message)).toEqual([
@@ -219,7 +278,7 @@ describe("the arena message of a listing horizon", () => {
   });
 
   it("a failed source still reads Schedule not available", () => {
-    const week = withHorizon(arenaWeek("kraken", 0), "2026-12-13");
+    const week = withHorizon(arenaWeek("kraken", 0, 0, EARLY), "2026-12-13");
     const failed = { ...week, status: { ...week.status, fetchedAt: null } };
     expect(lines(whole(failed))).toEqual([
       "### Kraken Community Iceplex",
@@ -227,13 +286,66 @@ describe("the arena message of a listing horizon", () => {
     ]);
   });
 
-  it("the post is edited as the horizon moves, and only then", () => {
-    const base = arenaWeek("kraken", 0);
-    const a = arenaHash(withHorizon(base, "2026-12-16"));
-    expect(arenaHash(withHorizon(base, "2026-12-16"))).toBe(a);
-    expect(arenaHash(withHorizon(base, "2026-12-17"))).not.toBe(a);
-    // A rink that declares no horizon hashes as it always did.
-    expect(arenaHash(base)).not.toBe(a);
+  it("the post is edited as what it shows changes, and only then", () => {
+    const early = arenaWeek("kraken", 0, 0, EARLY);
+    const at = (listedTo: string, base = early) =>
+      arenaHash(withHorizon(base, listedTo));
+    // Fully listed: the date a daily horizon has reached is not shown.
+    expect(at("2026-12-20")).toBe(at("2026-12-27"));
+    expect(at("2026-12-20")).toBe(arenaHash(early));
+    // Not listed: nor is how far before the week it stops.
+    expect(at("2026-12-12")).toBe(at("2026-12-13"));
+    expect(at("2026-12-13")).not.toBe(arenaHash(early));
+    // Partly listed: the through-date is shown.
+    expect(at("2026-12-16")).toBe(at("2026-12-16"));
+    expect(at("2026-12-16")).not.toBe(at("2026-12-17"));
+    // Partial to listed changes it once.
+    expect(at("2026-12-19")).not.toBe(at("2026-12-20"));
+    expect(at("2026-12-20")).toBe(at("2026-12-27"));
+    expect(at("2026-12-13")).not.toBe(at("2026-12-16"));
+  });
+
+  it("sessions past the through-date neither show nor edit the post", () => {
+    const base = arenaWeek("kraken", 0, 0, EARLY);
+    const moved = {
+      ...base,
+      status: { ...base.status, listedTo: "2026-12-16" },
+    };
+    const days = dayBlocks(moved).map((b) => b.date);
+    expect(days).toEqual(["2026-12-14", "2026-12-15", "2026-12-16"]);
+    expect(lines(whole(moved)).at(-1)).toBe("Listed through Wed, Dec 16");
+    const fewer = withHorizon(base, "2026-12-16");
+    expect(arenaHash(moved)).toBe(arenaHash(fewer));
+  });
+
+  it("a horizon already behind today is not Not listed yet", () => {
+    const base = arenaWeek("kraken", 0, 0, "2026-12-16");
+    const stale = { ...base.status, listedTo: "2026-12-15" };
+    const healthy = { ...base, status: stale };
+    const shown = lines(whole(healthy));
+    expect(shown.some((l) => l.includes("Not listed yet"))).toBe(false);
+    expect(shown.some((l) => l.includes("Listed through"))).toBe(false);
+    expect(shown.some((l) => l.startsWith("**Wed, Dec 16**"))).toBe(true);
+    for (const status of [
+      { ...stale, fetchedAt: null },
+      { ...stale, stale: true },
+    ])
+      expect(lines(whole({ ...base, status }))).toEqual([
+        "### Kraken Community Iceplex",
+        "Schedule not available",
+      ]);
+    expect(arenaHash(healthy)).toBe(arenaHash(base));
+  });
+
+  it("a one-day range reads as one day", () => {
+    const week = {
+      ...withHorizon(arenaWeek("kraken", 0, 0, EARLY), "2026-12-14"),
+      sessions: [],
+    };
+    expect(lines(arenaMessage(week, 1, 1, []))).toEqual([
+      "### Kraken Community Iceplex",
+      "No Stick and Puck Dec 14",
+    ]);
   });
 
   it("keeps the text and component budgets with the Listed through line", () => {
@@ -252,5 +364,22 @@ describe("the arena message of a listing horizon", () => {
     const last = days.length - 1;
     const final = arenaMessage(base, parts, parts, days[last] ?? []);
     expect(lines(final).at(-1)).toBe("Listed through Sat, Dec 19");
+  });
+
+  it("keeps the budgets with the Not listed yet message", () => {
+    const base = withHorizon(arenaWeek("kraken", 6, 4, EARLY), "2026-12-13");
+    const parts = partsFor(base, 1);
+    const message = arenaMessage(
+      base,
+      1,
+      parts,
+      splitDays(base, parts)[0] ?? [],
+    );
+    expectRich(message as Message);
+    const size = messageSize(message as Message);
+    expect(size.text).toBeLessThanOrEqual(BUDGET.text);
+    expect(size.text).toBeLessThanOrEqual(LIMITS.text);
+    expect(size.components).toBeLessThanOrEqual(BUDGET.components);
+    expect(lines(message).at(-1)).toBe("Not listed yet");
   });
 });

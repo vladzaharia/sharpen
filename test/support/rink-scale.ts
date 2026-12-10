@@ -179,6 +179,9 @@ export const scalePlain = {
   },
 } satisfies AdapterDescriptor<"scaleplain", ScalePlainConfig>;
 
+/** The `nextKey` of each request `scaleToken` was asked to read a horizon against. Emptied before each test. */
+export const listedFrom: string[] = [];
+
 export type ScaleTokenConfig = { adapter: "scaletoken"; host: string };
 /** Days one scaleToken page covers. */
 const TOKEN_PAGE_DAYS = 4;
@@ -220,7 +223,8 @@ export const scaleToken = {
   reportsSpots: true,
   maxPages: 5,
 
-  listedThrough: (body) => {
+  listedThrough: (body, request) => {
+    listedFrom.push(new URLSearchParams(request.body).get("nextKey") ?? "");
     const { maxDate } = JSON.parse(body) as Partial<TokenDoc>;
     return maxDate || null;
   },
@@ -661,6 +665,7 @@ export function useScale({ token = false } = {}) {
   afterAll(() => unregister());
   beforeEach(() => {
     scaleCalls.length = 0;
+    listedFrom.length = 0;
     switches.fail.clear();
     switches.robots.clear();
     switches.expire.clear();

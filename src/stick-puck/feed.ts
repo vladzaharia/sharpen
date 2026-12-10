@@ -95,6 +95,8 @@ type Budget = { day: string; sent: number; logged?: boolean };
 type HostDay = { day: string; sent: number; logged?: boolean };
 type Cursor = {
   request: SourceRequest;
+  /** The first page's request, kept once paging moves `request` on: it is the one that defines the range. */
+  first?: SourceRequest;
   rinkIds: string[];
   /** Pages already read; their bodies are held under `cpage:` keys. */
   pages?: number;
@@ -1040,6 +1042,7 @@ export class RinkFeed extends DurableObject<Env> {
         this.kv.put<Cursor>(`cursor:${key}`, {
           ...rest,
           request: next,
+          first: cursor.first ?? cursor.request,
           pages: held + 1,
         });
         return;
@@ -1102,7 +1105,8 @@ export class RinkFeed extends DurableObject<Env> {
     const today = localDate(Math.floor(now / 1000), pack.timeZone);
     const declared =
       adapter.listsDays !== undefined || adapter.listedThrough !== undefined;
-    const through = adapter.listedThrough?.(body, cursor.request) ?? null;
+    const through =
+      adapter.listedThrough?.(body, cursor.first ?? cursor.request) ?? null;
     this.ctx.storage.transactionSync(() => {
       for (const { rinkId, kind } of pairs) {
         // The last day the source lists: a day after it is not listed yet, and its rows from an earlier, longer listing stay.

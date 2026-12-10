@@ -170,6 +170,8 @@ export function horizonOf(
   const { listedTo } = status;
   if (listedTo === undefined || listedTo >= addDays(monday, 6))
     return { state: "listed" };
+  // In the week under way a horizon before today is only old: a source that lists days from today moved it on at its last refresh. A failed or stale source reads Schedule not available before this is asked; a healthy one shows its stored sessions.
+  if (today >= monday && listedTo < today) return { state: "listed" };
   return listedTo < first
     ? { state: "not-listed" }
     : { state: "partial", through: listedTo };
@@ -179,11 +181,15 @@ export function horizonOf(
 export function dayBlocks(week: ArenaWeek): { date: string; text: string }[] {
   if (!loaded(week)) return [];
   const first = [week.today, week.monday].sort().at(-1) ?? week.monday;
+  const horizon = horizonOf(week.status, week.monday, week.today);
+  // Rows kept from an earlier, longer listing lie past the day the source lists to now.
+  const last =
+    horizon.state === "partial" ? horizon.through : addDays(week.monday, 6);
   const byDay = new Map<string, Session[]>();
   for (const session of week.sessions) {
     if (session.rinkId !== week.rink.id) continue;
     const date = localDate(session.startsAt, week.pack.timeZone);
-    if (date < first || date >= addDays(week.monday, 7)) continue;
+    if (date < first || date > last) continue;
     byDay.set(date, [...(byDay.get(date) ?? []), session]);
   }
   return [...byDay.keys()].sort().map((date) => {
