@@ -1,5 +1,6 @@
-import { answersFor } from "./availability";
+import { answersFor, shownAnswers } from "./availability";
 import { teamMemberIds } from "./card";
+import { suspendedAmong } from "./eligibility";
 import {
   CALLED_OFF_LIMIT,
   dayOf,
@@ -21,11 +22,11 @@ import {
   rankedPositions,
   type SkaterPosition,
 } from "./positions";
-import type { Rank, RankRoles } from "./ranks";
+import { effectiveRank, type Rank, type RankRoles } from "./ranks";
 import { restorable } from "./restorable";
-import { readRoster, slotKind } from "./roster";
+import { readRoster, slotKind, slotLine, slotOrder, slotWords } from "./roster";
 import { gameSettings } from "./settings";
-import { seated } from "./waitlist";
+import { benchCount, seated, waitingFor } from "./waitlist";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -192,6 +193,170 @@ function kindsOf(sql: Sql, teamId: string): Map<string, PlayerKind> {
     .toArray())
     kinds.set(row.person_id, row.kind);
   return kinds;
+}
+
+/** A person's ranked positions on a team, first choice first; a Goalie is G. The one reader Game Day's players and the game page share. */
+function rankedPositionsOf(sql: Sql, teamId: string) {
+  const kinds = kindsOf(sql, teamId);
+  const ranked = new Map<string, SkaterPosition[]>();
+  for (const row of sql
+    .exec<{ person_id: string; position: SkaterPosition }>(
+      "SELECT person_id, position FROM position_ranks WHERE rank IS NOT NULL AND position <> 'G' ORDER BY rank",
+    )
+    .toArray())
+    ranked.set(row.person_id, [
+      ...(ranked.get(row.person_id) ?? []),
+      row.position,
+    ]);
+  return (personId: string) => {
+    const kind = kinds.get(personId) ?? null;
+    return rankedPositions(
+      kind,
+      kind === "goalie" ? [] : (ranked.get(personId) ?? []),
+    );
+  };
+}
+
+/** The headcount of one game as Home's rows show it, with the seat counts and limits the card shows. */
+export function gameCounts(sql: Sql, gameId: string, teamId: string) {
+  const members = teamMemberIds(sql, teamId);
+  const kinds = kindsOf(sql, teamId);
+  const {
+    in: playing,
+    noReply,
+    hasGoalie,
+    lineup,
+  } = standing(sql, gameId, {
+    members,
+    goalies: new Set(
+      [...kinds].filter(([, kind]) => kind === "goalie").map(([id]) => id),
+    ),
+    reach: new Map(),
+    names: new Map(),
+  });
+  const bench = benchCount(sql, gameId);
+  const settings = gameSettings(sql, teamId);
+  return {
+    in: playing,
+    noReply,
+    hasGoalie,
+    lineup,
+    skaters: bench.skaters,
+    goalies: bench.goalies,
+    waitlist: bench.waitlist,
+    minDressed: settings.min_dressed,
+    maxDressed: settings.max_dressed,
+  };
+}
+
+/** The lineup the players were told: the published one only, by line; null while none is out (a draft is never shown). No ratings travel with it. */
+export function publishedLineup(sql: Sql, gameId: string) {
+  const roster = readRoster(sql, gameId);
+  if (roster?.state !== "published" || !roster.publishedSlots) return null;
+  const lines: {
+    kind: ReturnType<typeof slotKind>;
+    number: number;
+    slots: { slot: string; label: string; personId: string }[];
+  }[] = [];
+  for (const spot of [...roster.publishedSlots].sort((a, b) =>
+    slotOrder(a.slot, b.slot),
+  )) {
+    const kind = slotKind(spot.slot);
+    const number = slotLine(spot.slot);
+    let line = lines.find((l) => l.kind === kind && l.number === number);
+    if (!line) {
+      line = { kind, number, slots: [] };
+      lines.push(line);
+    }
+    line.slots.push({
+      slot: spot.slot,
+      label: slotWords(spot.slot),
+      personId: spot.personId,
+    });
+  }
+  return { at: roster.publishedAt, lines };
+}
+
+/** The players of a game's team with their answers: the rows of the game page. A suspended In counts Out, as on the card. */
+export function gameRoster(
+  sql: Sql,
+  roles: RankRoles,
+  gameId: string,
+  teamId: string,
+) {
+  const answers = new Map(
+    shownAnswers(sql, gameId).map((row) => [row.person_id, row]),
+  );
+  const members = teamMemberIds(sql, teamId);
+  const memberSet = new Set(members);
+  // Everyone who answered counts toward the headcount, so they are rows too: subs and guests after the team.
+  const everyone = [
+    ...members,
+    ...[...answers.keys()].filter((id) => !memberSet.has(id)),
+  ];
+  const out = suspendedAmong(sql, gameId, everyone);
+  const places = new Map(
+    waitingFor(sql, gameId).map((waiter) => [waiter.personId, waiter.place]),
+  );
+  const positionsOf = rankedPositionsOf(sql, teamId);
+  const people = new Map<
+    string,
+    { name: string; number: string; merged: boolean }
+  >();
+  for (let at = 0; at < everyone.length; at += ID_BATCH) {
+    const chunk = everyone.slice(at, at + ID_BATCH);
+    for (const row of sql
+      .exec<{
+        id: string;
+        name: string;
+        number: string;
+        merged_into: string | null;
+      }>(
+        `SELECT id, name, number, merged_into FROM people WHERE id IN (${chunk.map(() => "?").join(",")})`,
+        ...chunk,
+      )
+      .toArray())
+      people.set(row.id, {
+        name: row.name,
+        number: row.number,
+        merged: row.merged_into !== null,
+      });
+  }
+  return everyone
+    .flatMap((personId) => {
+      const person = people.get(personId);
+      const row = answers.get(personId);
+      const member = memberSet.has(personId);
+      if (member ? !person || person.merged : false) return [];
+      const place = places.get(personId) ?? null;
+      const rank = member ? effectiveRank(sql, roles, personId, teamId) : null;
+      return [
+        {
+          personId,
+          name: person?.name || "Player",
+          number: person?.number ?? "",
+          kind: member
+            ? ("member" as const)
+            : row?.guest === 1
+              ? ("guest" as const)
+              : ("sub" as const),
+          position: positionsOf(personId)[0]?.position ?? null,
+          mark: rank === "captain" || rank === "alternate" ? rank : null,
+          answer: row
+            ? place !== null && row.status === "in"
+              ? ("waiting" as const)
+              : row.status
+            : ("none" as const),
+          place,
+          answeredAt: row?.set_at ?? null,
+          suspended: out.has(personId),
+        },
+      ];
+    })
+    .sort(
+      (a, b) =>
+        a.name.localeCompare(b.name) || a.personId.localeCompare(b.personId),
+    );
 }
 
 /**
@@ -443,17 +608,7 @@ export function gamedayPlayers(
       .filter((row) => row.team_id === id || onTeamByRole(row.person_id))
       .map((row) => row.person_id),
   );
-  const kinds = kindsOf(sql, id);
-  const ranked = new Map<string, SkaterPosition[]>();
-  for (const row of sql
-    .exec<{ person_id: string; position: SkaterPosition }>(
-      "SELECT person_id, position FROM position_ranks WHERE rank IS NOT NULL AND position <> 'G' ORDER BY rank",
-    )
-    .toArray())
-    ranked.set(row.person_id, [
-      ...(ranked.get(row.person_id) ?? []),
-      row.position,
-    ]);
+  const positionsOf = rankedPositionsOf(sql, id);
   const named = new Map(
     inBatches<{
       id: string;
@@ -474,11 +629,7 @@ export function gamedayPlayers(
     const person = named.get(personId);
     if (!person) return [];
     const discordId = accounts.get(personId)?.discordId;
-    const kind = kinds.get(personId) ?? null;
-    const positions = rankedPositions(
-      kind,
-      kind === "goalie" ? [] : (ranked.get(personId) ?? []),
-    );
+    const positions = positionsOf(personId);
     const player: GamedayPlayer = {
       personId,
       name: person.name || person.member_name || "Player",

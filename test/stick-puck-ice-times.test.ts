@@ -14,7 +14,7 @@ import { InputError } from "../src/errors";
 import { arenaOptions, offeredKeys } from "../src/stick-puck/going";
 import { iceTimes } from "../src/stick-puck/ice-times";
 import { stickPuckModule } from "../src/stick-puck/module";
-import { SEATTLE } from "../src/stick-puck/packs";
+import { SEATTLE } from "../src/stick-puck/packs/index";
 import { arenaWeekOf } from "../src/stick-puck/posts";
 import { saveSpSettings } from "../src/stick-puck/settings";
 import {

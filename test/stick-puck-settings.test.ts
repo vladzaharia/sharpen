@@ -25,7 +25,7 @@ import { SECTION_STORES } from "../src/core/section-stores";
 import { SECTIONS } from "../src/core/sections";
 import { DEFAULT_SETTINGS } from "../src/settings";
 import { stickPuckModule } from "../src/stick-puck/module";
-import { SEATTLE } from "../src/stick-puck/packs";
+import { SEATTLE } from "../src/stick-puck/packs/index";
 import { saveSpSettings, spSettings } from "../src/stick-puck/settings";
 import { stickPuckTick, stickPuckWake } from "../src/stick-puck/tick";
 import type { Session } from "../src/stick-puck/types";
@@ -591,7 +591,8 @@ describe("what a save starts", () => {
     vi.setSystemTime(new Date("2026-12-14T03:00:00Z"));
     const sessions = RINKS.flatMap((id) => arenaWeek(id, 0).sessions);
     const base = sessions.find((x) => x.rinkId === "snoking-renton") as Session;
-    const huge = Array.from({ length: 120 }, (_, i) => ({
+    // Enough sessions on one day to break the message limits; each more only adds layout time.
+    const huge = Array.from({ length: 90 }, (_, i) => ({
       ...base,
       ref: `huge-${i}`,
     }));
