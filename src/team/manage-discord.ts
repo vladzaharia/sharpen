@@ -8,6 +8,9 @@ import {
   ANSWERS_CLOSED,
   CA_ONLY,
   counted,
+  GAME_ADDED,
+  GAME_CANCEL_TELLS,
+  GAME_SAVED,
   resultAction,
   WRITE_REFUSAL,
 } from "../copy";
@@ -21,9 +24,10 @@ import {
   withoutEmoji,
 } from "../discord-layout";
 import { modalValue, privateMessage, privateReply } from "../discord-ui";
-import { textEmoji } from "../emojis";
+import { componentEmoji, textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { Message, MessageRows } from "../protocol";
+import { DEFAULT_TIMEZONE, zoneName } from "../zones";
 import {
   ANSWERS,
   type Answer,
@@ -53,7 +57,18 @@ import {
   mvpCandidates,
   unmarkedLineup,
 } from "./gameday";
-import { gameWho, mayWrite, restoreGame, type Who } from "./games";
+import {
+  addGame,
+  cancelGame,
+  editGame,
+  type GameEdit,
+  type GameRow,
+  gameWho,
+  mayWrite,
+  type NewGame,
+  restoreGame,
+  type Who,
+} from "./games";
 import { activeLinks } from "./league/active";
 import { effectiveScope } from "./league/jobs";
 import {
@@ -63,7 +78,7 @@ import {
   queueLineupChanged,
   queueNudge,
 } from "./nudges";
-import { cardPostId, gameSeasonStarted, quietTimes } from "./posts";
+import { cardPostId, gameSeasonStarted, quietTimes, settingsOf } from "./posts";
 import { enterResult, mayEnterResult, resultLineOf } from "./result";
 import {
   ensureRoster,
@@ -470,6 +485,18 @@ function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
     keepOrder([
       ...(captainSeat(context, game)
         ? [tabs(context.core, game.id, "game")]
+        : []),
+      ...(captainSeat(context, game) && game.status === "scheduled"
+        ? [
+            {
+              type: 1 as const,
+              components: [
+                button(game.id, "edit", "Edit game"),
+                button(game.id, "cancel", "Cancel game"),
+                button(game.team_id, "add", "Add game"),
+              ],
+            },
+          ]
         : []),
       {
         type: 1,
@@ -1521,6 +1548,494 @@ const saveSettings: TeamHandler = (context) => {
   });
 };
 
+/** The domain keeps rink, opponent and locker room under 120 characters (games.ts), so a stored value always opens. */
+const TEXT_MAX = 120;
+const textField = (
+  id: string,
+  label: string,
+  { value = "", required = false, hint = "" } = {},
+) => {
+  const input = new TextInputBuilder()
+    .setCustomId(id)
+    .setStyle(1)
+    .setRequired(required)
+    .setMaxLength(TEXT_MAX);
+  if (value) input.setValue(value);
+  if (hint) input.setPlaceholder(hint);
+  return new LabelBuilder().setLabel(label).setTextInputComponent(input);
+};
+const timeLabel = (zone: string, at: number) =>
+  `Time, ${zoneName(zone, at * 1000)}`.slice(0, 45);
+const TIME_HINT = "HH:mm, 24-hour";
+const DATE_HINT = "YYYY-MM-DD";
+const KINDS = [
+  ["scrimmage", "Scrimmage"],
+  ["practice", "Practice"],
+  ["game", "Game"],
+] as [string, string][];
+const zoneOf = (core: Core) => settingsOf(core)?.timeZone ?? DEFAULT_TIMEZONE;
+const textOf = (context: TeamContext, id: string) =>
+  (modalValue(context.i, id)?.value ?? "").trim();
+/** The time field: `19:00`, or `01:30 PST` to choose the one of a time that happens twice. */
+const clockOf = (context: TeamContext) => {
+  const [time = "", pick] = textOf(context, "time").split(/\s+/);
+  return { time, ...(pick ? { pick } : {}) };
+};
+
+/** What the private step chose: the type, and the other team when the opponent is a server team. */
+type Step = { kind: string; opponentTeamId?: string };
+type Draft = Step & {
+  date: string;
+  time: string;
+  pick?: string;
+  opponent: string;
+  rink: string;
+  minutes: string;
+};
+const OTHER_TEAM = "other";
+const MAX_OPPONENTS = 24;
+const draftKey = (teamId: string, actorId: string) =>
+  `tm-add:${teamId}:${actorId}`;
+const stepKey = (teamId: string, actorId: string) =>
+  `tm-add-step:${teamId}:${actorId}`;
+const FIRST_STEP: Step = { kind: "scrimmage" };
+/** The step and the draft are forgotten after this many seconds. */
+const ADD_KEPT = 15 * 60;
+const remember = (core: Core, key: string, value: Step | Draft) =>
+  core.storage.kv.put(key, { at: nowSeconds(), value });
+/** What was remembered, unless it is older than ADD_KEPT; an expired entry is deleted. */
+function recall<T>(core: Core, key: string): T | undefined {
+  const kept = core.storage.kv.get<{ at?: number; value: T }>(key);
+  if (!kept) return undefined;
+  if (typeof kept.at === "number" && nowSeconds() - kept.at <= ADD_KEPT)
+    return kept.value;
+  core.storage.kv.delete(key);
+  return undefined;
+}
+const stepOf = (context: TeamContext, teamId: string) =>
+  recall<Step>(context.core, stepKey(teamId, context.actor.id));
+const draftOf = (context: TeamContext, teamId: string) =>
+  recall<Draft>(context.core, draftKey(teamId, context.actor.id));
+
+/** The team and the caller when they are its Captain or Alternate; otherwise the card that says why not. */
+function allowedTeam(
+  context: TeamContext,
+  teamId: string,
+): { who: Who } | { error: object } {
+  const team = context.core.storage.sql
+    .exec("SELECT 1 FROM teams WHERE id = ? AND archived_at IS NULL", teamId)
+    .toArray();
+  if (!team.length) return { error: refuse("Team not found") };
+  const who = whoOf(context);
+  if (!mayWrite(who, teamId)) return { error: refuse(WRITE_REFUSAL) };
+  const rank = who.rank(teamId);
+  if (rank !== "captain" && rank !== "alternate")
+    return { error: refuse(CA_ONLY) };
+  return { who };
+}
+
+/** Add game, first step: the type and the opponent, as the web form's selects. */
+function addStep(context: TeamContext, teamId: string, step: Step) {
+  const teams = context.core.storage.sql
+    .exec<{
+      id: string;
+      name: string;
+      logo_emoji_id: string | null;
+      logo_emoji_name: string | null;
+    }>(
+      "SELECT id, name, logo_emoji_id, logo_emoji_name FROM teams WHERE archived_at IS NULL AND id != ? ORDER BY name LIMIT ?",
+      teamId,
+      MAX_OPPONENTS,
+    )
+    .toArray();
+  const rows: MessageRows = [
+    {
+      type: 1,
+      components: [
+        {
+          type: 3,
+          custom_id: customId(`tm:game:${teamId}:add-kind`),
+          placeholder: "Type",
+          options: KINDS.map(([value, label]) => ({
+            label,
+            value,
+            default: value === step.kind,
+          })),
+        },
+      ],
+    },
+  ];
+  if (step.kind !== "practice")
+    rows.push({
+      type: 1,
+      components: [
+        {
+          type: 3,
+          custom_id: customId(`tm:game:${teamId}:add-opponent`),
+          placeholder: "Opponent",
+          options: [
+            ...teams.map((team) => ({
+              label: team.name.slice(0, 100),
+              value: team.id,
+              default: team.id === step.opponentTeamId,
+              emoji: team.logo_emoji_id
+                ? {
+                    id: team.logo_emoji_id,
+                    name: team.logo_emoji_name ?? "team",
+                  }
+                : componentEmoji("team"),
+            })),
+            {
+              label: "Another team",
+              value: OTHER_TEAM,
+              default: !step.opponentTeamId,
+            },
+          ],
+        },
+      ],
+    });
+  rows.push({
+    type: 1,
+    components: [button(teamId, "add-next", "Next")],
+  });
+  return update(richMessage("Add game", [], keepOrder(rows), [], GREY));
+}
+
+/** Add game, second step: the web form's text fields. The opponent is typed only for Another team. */
+function addModal(
+  context: TeamContext,
+  teamId: string,
+  step: Step,
+  draft?: Draft,
+) {
+  const zone = zoneOf(context.core);
+  return {
+    type: 9,
+    data: new ModalBuilder()
+      .setCustomId(customId(`tm:game:${teamId}:add-submit`))
+      .setTitle("Add game")
+      .addLabelComponents(
+        textField("date", "Date", {
+          required: true,
+          value: draft?.date,
+          hint: DATE_HINT,
+        }),
+        textField("time", timeLabel(zone, nowSeconds()), {
+          required: true,
+          value: draft ? `${draft.time} ${draft.pick ?? ""}`.trim() : "",
+          hint: TIME_HINT,
+        }),
+        ...(step.kind !== "practice" && !step.opponentTeamId
+          ? [textField("opponent", "Opponent", { value: draft?.opponent })]
+          : []),
+        textField("rink", "Rink", { value: draft?.rink }),
+        textField("minutes", "Length, minutes", {
+          value: draft?.minutes,
+          hint: "Minutes",
+        }),
+      )
+      .toJSON(),
+  };
+}
+
+/** Add game: a fresh start with the private step. */
+const openAdd: TeamHandler = (context) => {
+  const { core, actor, target } = context;
+  const checked = allowedTeam(context, target.subject);
+  if ("error" in checked) return checked.error;
+  core.storage.kv.delete(draftKey(target.subject, actor.id));
+  core.storage.kv.delete(stepKey(target.subject, actor.id));
+  remember(core, stepKey(target.subject, actor.id), FIRST_STEP);
+  return addStep(context, target.subject, FIRST_STEP);
+};
+
+/** Whether the value is the id of a team of this server, not archived and not the game's own. */
+const otherTeam = (context: TeamContext, teamId: string, id: string) =>
+  id !== teamId &&
+  context.core.storage.sql
+    .exec("SELECT 1 FROM teams WHERE id = ? AND archived_at IS NULL", id)
+    .toArray().length > 0;
+
+/** The type or the opponent chosen in the step. */
+const chooseStep =
+  (field: "kind" | "opponent"): TeamHandler =>
+  (context) => {
+    const { core, actor, target, i } = context;
+    const checked = allowedTeam(context, target.subject);
+    if ("error" in checked) return checked.error;
+    const value =
+      (i.data as { values?: string[] } | undefined)?.values?.[0] ?? "";
+    const step = stepOf(context, target.subject) ?? FIRST_STEP;
+    const next: Step =
+      field === "kind"
+        ? KINDS.some(([kind]) => kind === value)
+          ? {
+              kind: value,
+              ...(value !== "practice" && step.opponentTeamId
+                ? { opponentTeamId: step.opponentTeamId }
+                : {}),
+            }
+          : step
+        : value === OTHER_TEAM || otherTeam(context, target.subject, value)
+          ? {
+              kind: step.kind,
+              ...(value === OTHER_TEAM ? {} : { opponentTeamId: value }),
+            }
+          : step;
+    remember(core, stepKey(target.subject, actor.id), next);
+    return addStep(context, target.subject, next);
+  };
+
+/** Next, or Add game after a refusal: the modal, with the last draft in it. */
+const openAddForm: TeamHandler = (context) => {
+  const checked = allowedTeam(context, context.target.subject);
+  if ("error" in checked) return checked.error;
+  const step = stepOf(context, context.target.subject);
+  if (!step) return addStep(context, context.target.subject, FIRST_STEP);
+  return addModal(
+    context,
+    context.target.subject,
+    step,
+    draftOf(context, context.target.subject),
+  );
+};
+
+/** What a new game shows the person who added it, and the way into its controls. */
+function addedPanel(context: TeamContext, gameId: string) {
+  const game = find(context.core.storage.sql, gameId);
+  if (!game) return refuse("Game not found");
+  const kind = KINDS.find(([value]) => value === game.kind)?.[1] ?? "Game";
+  return update(
+    richMessage(
+      GAME_ADDED,
+      [
+        gameName(game),
+        `${textEmoji("game")} ${kind} <t:${game.starts_at}:f>`,
+        ...(game.rink
+          ? [`${textEmoji("rink")} ${escapeMarkdown(game.rink)}`]
+          : []),
+      ],
+      keepOrder([
+        {
+          type: 1,
+          components: [button(game.id, "manage", "Manage game")],
+        },
+      ]),
+      [],
+      GREY,
+    ),
+  );
+}
+
+/** Adds the game for the draft once per interaction; a refusal keeps the draft so Add game opens with it again. */
+const addFromDraft = (
+  context: TeamContext,
+  read: () => Draft | undefined,
+  force: boolean,
+) => {
+  const { core, i, actor, target } = context;
+  const sql = core.storage.sql;
+  return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
+    const teamId = target.subject;
+    const checked = allowedTeam(context, teamId);
+    if ("error" in checked) return checked.error;
+    const key = draftKey(teamId, actor.id);
+    const draft = read();
+    if (!draft) return addStep(context, teamId, FIRST_STEP);
+    const minutes = draft.minutes.trim();
+    try {
+      const added = addGame(sql, checked.who, zoneOf(core), nowSeconds(), {
+        teamId,
+        kind: draft.kind,
+        date: draft.date,
+        time: draft.time,
+        ...(draft.pick ? { pick: draft.pick } : {}),
+        ...(minutes ? { minutes: Number(minutes) } : {}),
+        ...(draft.kind === "practice"
+          ? {}
+          : draft.opponentTeamId
+            ? { opponentTeamId: draft.opponentTeamId }
+            : { opponent: draft.opponent }),
+        rink: draft.rink,
+        ...(force ? { force: true } : {}),
+      } satisfies NewGame);
+      core.storage.kv.delete(key);
+      core.storage.kv.delete(stepKey(teamId, actor.id));
+      return addedPanel(context, added.id);
+    } catch (error) {
+      if (!(error instanceof InputError)) throw error;
+      remember(core, key, draft);
+      return update(
+        richMessage(
+          error.message.replace(/\.$/, ""),
+          [],
+          keepOrder([
+            {
+              type: 1,
+              components: [
+                button(teamId, "add-next", "Add game"),
+                ...(error.field === "force"
+                  ? [button(teamId, "add-anyway", "Add anyway")]
+                  : []),
+              ],
+            },
+          ]),
+          [],
+          0xc9463d,
+        ),
+      );
+    }
+  });
+};
+
+const submitAdd: TeamHandler = (context) =>
+  addFromDraft(
+    context,
+    () => {
+      const step = stepOf(context, context.target.subject);
+      return step
+        ? {
+            ...step,
+            date: textOf(context, "date"),
+            ...clockOf(context),
+            opponent: textOf(context, "opponent"),
+            rink: textOf(context, "rink"),
+            minutes: textOf(context, "minutes"),
+          }
+        : undefined;
+    },
+    false,
+  );
+
+/** Add anyway, after the refusal that a league game is near: the same draft with the warning accepted. */
+const addAnyway: TeamHandler = (context) =>
+  addFromDraft(context, () => draftOf(context, context.target.subject), true);
+
+const rowOf = (context: TeamContext, id: string) =>
+  context.core.storage.sql
+    .exec<GameRow>("SELECT * FROM games WHERE id = ?", id)
+    .one();
+
+/** Edit game: today's values; the opponent only for a game whose opponent is a name. */
+const openEdit: TeamHandler = (context) => {
+  const checked = allowed(context, context.target.subject);
+  if ("error" in checked) return checked.error;
+  const game = rowOf(context, checked.game.id);
+  return {
+    type: 9,
+    data: new ModalBuilder()
+      .setCustomId(customId(`tm:game:${game.id}:edit-submit`))
+      .setTitle("Edit game")
+      .addLabelComponents(
+        textField("date", "Date", {
+          required: true,
+          value: game.local_date,
+          hint: DATE_HINT,
+        }),
+        textField("time", timeLabel(game.time_zone, game.starts_at), {
+          required: true,
+          value: game.local_time,
+          hint: TIME_HINT,
+        }),
+        textField("rink", "Rink", { value: game.rink }),
+        ...(!game.opponent_team_id && game.kind !== "practice"
+          ? [textField("opponent", "Opponent", { value: game.opponent })]
+          : []),
+        textField("lockerRoom", "Locker room", { value: game.locker_room }),
+      )
+      .toJSON(),
+  };
+};
+
+/** Saves only what changed, as the web form does. */
+const submitEdit: TeamHandler = (context) => {
+  const { core, i, target } = context;
+  const sql = core.storage.sql;
+  return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
+    const checked = allowed(context, target.subject);
+    if ("error" in checked) return checked.error;
+    const game = rowOf(context, checked.game.id);
+    const clock = clockOf(context);
+    const patch: GameEdit = {};
+    const date = textOf(context, "date");
+    if (date !== game.local_date) patch.date = date;
+    if (clock.time !== game.local_time) patch.time = clock.time;
+    if (clock.pick && (patch.date || patch.time)) patch.pick = clock.pick;
+    const rink = textOf(context, "rink");
+    if (rink !== game.rink) patch.rink = rink;
+    if (
+      modalValue(i, "opponent") &&
+      textOf(context, "opponent") !== game.opponent
+    )
+      patch.opponent = textOf(context, "opponent");
+    const locker = textOf(context, "lockerRoom");
+    if (locker !== game.locker_room) patch.lockerRoom = locker;
+    try {
+      if (Object.keys(patch).length)
+        editGame(sql, whoOf(context), nowSeconds(), game.id, patch);
+    } catch (error) {
+      if (!(error instanceof InputError)) throw error;
+      return privateReply(error.message, [
+        {
+          type: 1,
+          components: [
+            button(game.id, "edit", "Edit game"),
+            button(game.id, "manage", "Manage game"),
+          ],
+        },
+      ]);
+    }
+    const fresh = find(sql, game.id) ?? checked.game;
+    return update(
+      gameTab(context, fresh, {
+        notice: Object.keys(patch).length ? GAME_SAVED : undefined,
+      }),
+    );
+  });
+};
+
+/** Cancel game asks first and says what the players will see. */
+const askCancel: TeamHandler = (context) => {
+  const checked = allowed(context, context.target.subject);
+  if ("error" in checked) return checked.error;
+  const { game } = checked;
+  if (game.status !== "scheduled") return tabHandler("game")(context);
+  return update(
+    richMessage(
+      `Cancel ${gameName(game)}?`,
+      [GAME_CANCEL_TELLS],
+      keepOrder([
+        {
+          type: 1,
+          components: [
+            button(game.id, "cancel-confirm", "Cancel game", 4),
+            withoutEmoji(button(game.id, "game", "Keep game")),
+          ],
+        },
+      ]),
+      [],
+      GREY,
+    ),
+  );
+};
+
+const confirmCancel: TeamHandler = (context) => {
+  const { core, i, target } = context;
+  const sql = core.storage.sql;
+  return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
+    const checked = allowed(context, target.subject);
+    if ("error" in checked) return checked.error;
+    const { game } = checked;
+    try {
+      cancelGame(sql, whoOf(context), nowSeconds(), game.id);
+    } catch (error) {
+      if (!(error instanceof InputError)) throw error;
+      return refuseGame(error.message, game.id);
+    }
+    return update(calledOffPanel(context, find(sql, game.id) ?? game));
+  });
+};
+
 /** `tm:game:<gameId>:<action>` of Manage Game, by action. */
 export const MANAGE_HANDLERS: Partial<Record<string, TeamHandler>> = {
   manage: tabHandler("answers"),
@@ -1529,6 +2044,16 @@ export const MANAGE_HANDLERS: Partial<Record<string, TeamHandler>> = {
   answers: tabHandler("answers"),
   back: tabHandler("answers"),
   game: tabHandler("game"),
+  add: openAdd,
+  "add-kind": chooseStep("kind"),
+  "add-opponent": chooseStep("opponent"),
+  "add-next": openAddForm,
+  "add-submit": submitAdd,
+  "add-anyway": addAnyway,
+  edit: openEdit,
+  "edit-submit": submitEdit,
+  cancel: askCancel,
+  "cancel-confirm": confirmCancel,
   after: tabHandler("after"),
   result: openResult,
   "result-submit": submitResult,

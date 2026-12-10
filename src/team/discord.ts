@@ -11,6 +11,7 @@ import { alertLate, alertManage, alertRetry, alertSheet } from "./alerts";
 import { rankRoles } from "./card";
 import { DM_ID, dmRows, refusalRows } from "./dm";
 import {
+  addGameButton,
   DM_GAME_HANDLERS,
   GAME_HANDLERS,
   ME_GAME_HANDLERS,
@@ -193,12 +194,8 @@ function teamCommand(core: Core, actor: Actor, picked?: string) {
   const rank = personId
     ? effectiveRank(sql, rankRoles(core), personId, shown.id, actor.roles)
     : null;
-  const next = nextGame(
-    sql,
-    shown.id,
-    actor,
-    rank === "captain" || rank === "alternate",
-  );
+  const writes = rank === "captain" || rank === "alternate";
+  const next = nextGame(sql, shown.id, actor, writes);
   const select: MessageRows =
     teams.length > 1
       ? [
@@ -221,7 +218,11 @@ function teamCommand(core: Core, actor: Actor, picked?: string) {
   return privateMessage(
     richMessage(teamTitle(shown), next ? next.lines : ["No games yet"], [
       ...select,
-      ...(next ? next.rows : [teamsLinkRow()]),
+      ...(next
+        ? next.rows
+        : writes
+          ? [{ type: 1 as const, components: [addGameButton(shown.id)] }]
+          : [teamsLinkRow()]),
     ]),
   );
 }

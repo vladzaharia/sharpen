@@ -559,7 +559,7 @@ describe("claim", () => {
     expect(text(second)).toContain(`tm:game:${g}:answers`);
     expect((await alerts())[0]?.claimed_by).toBe("raj");
     const refused = await press(pat, [role], ref);
-    expect(text(refused)).toContain("Captains and alternates only");
+    expect(text(refused)).toContain("Captains and Alternates only");
     // The same interaction delivered twice: the first reply, nothing written again.
     expect(text(await press(kim, [role, captainRole], ref, "i-1"))).toBe(
       text(won),

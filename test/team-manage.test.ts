@@ -674,11 +674,11 @@ describe("After tab", () => {
     expect(managed).not.toContain("Enter result");
     expect(managed).not.toContain("Confirm attendance");
     expect(text(await send(click(`tm:game:${id}:result`, admin)))).toContain(
-      "Captains and alternates only",
+      "Captains and Alternates only",
     );
     expect(
       text(await send(click(`tm:game:${id}:mvp:-`, admin, { values: ["pl"] }))),
-    ).toContain("Captains and alternates only");
+    ).toContain("Captains and Alternates only");
   });
 
   it("saves an unofficial result once, even when the interaction is delivered twice", async () => {
