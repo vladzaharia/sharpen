@@ -71,9 +71,8 @@ export function addManualPlayer(
   const jersey = jerseyOf(input.jersey);
   const kind = PLAYER_KINDS.find((k) => k === input.kind);
   if (!kind) throw new InputError("Choose Skater or Goalie.", "kind");
-  const members = teamMembership(sql, teamId).map((m) =>
-    shown(sql, m.personId),
-  );
+  const here = teamMembership(sql, teamId).map((m) => m.personId);
+  const members = here.map((id) => shown(sql, id));
   if (jersey) {
     const holder = members.find((m) => m.number === jersey);
     if (holder)
@@ -83,13 +82,41 @@ export function addManualPlayer(
   const same = members.find((m) => normalizeName(m.name) === key);
   if (same && input.confirm !== true)
     throw new InputError(`${same.name} is already on the team.`, "force");
-  const personId = crypto.randomUUID();
-  sql.exec(
-    "INSERT INTO people (id, name, number, origin) VALUES (?, ?, ?, 'manual')",
-    personId,
-    name,
-    jersey,
-  );
+  // The same person on another team of the server: one match is offered, never a second person made.
+  const elsewhere = [
+    ...new Set(
+      sql
+        .exec<{ id: string }>(
+          "SELECT id FROM teams WHERE id <> ? AND archived_at IS NULL",
+          teamId,
+        )
+        .toArray()
+        .flatMap((other) =>
+          teamMembership(sql, other.id).map((m) => m.personId),
+        ),
+    ),
+  ]
+    .filter((id) => !here.includes(id))
+    .map((id) => ({ id, ...shown(sql, id) }))
+    .filter(
+      (m) =>
+        normalizeName(m.name) === key &&
+        (!jersey || !m.number || m.number === jersey),
+    );
+  const existing = elsewhere.length === 1 ? elsewhere[0] : undefined;
+  if (existing && input.confirm !== true)
+    throw new InputError(
+      `${existing.name} is already on another team. Add anyway to put them on this team.`,
+      "force",
+    );
+  const personId = existing?.id ?? crypto.randomUUID();
+  if (!existing)
+    sql.exec(
+      "INSERT INTO people (id, name, number, origin) VALUES (?, ?, ?, 'manual')",
+      personId,
+      name,
+      jersey,
+    );
   sql.exec(
     "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES (?, ?, ?, ?)",
     teamId,
@@ -98,7 +125,12 @@ export function addManualPlayer(
     now,
   );
   saveTeamKind(sql, personId, teamId, kind, "ca", who.actorId, now);
-  return { personId, name, jersey, kind };
+  return {
+    personId,
+    name: existing?.name ?? name,
+    jersey: existing?.number || jersey,
+    kind,
+  };
 }
 
 /** Whether the player was added by hand to this team and has no Discord account: the only players Remove from team takes off. */
