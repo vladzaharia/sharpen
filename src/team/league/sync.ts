@@ -17,13 +17,6 @@ import {
   takeStoredPenalties,
 } from "../penalties";
 import { gameSettings } from "../settings";
-// The owners of every table that follows a merged game register their handler when they load.
-import "../alerts";
-import "../availability";
-import "../duties";
-import "../gameday";
-import "../nudges";
-import "../sub-asks";
 import { ACTIVE_FROM, activeLinks, activeWhere, teamZone } from "./active";
 import { onGameMerged, runGameMerged } from "./game-merged";
 import {

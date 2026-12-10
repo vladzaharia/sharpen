@@ -6,8 +6,8 @@ import {
   gameMergedTables,
   onGameMerged,
 } from "../src/team/league/game-merged";
-// Loading the sync loads the owners of the tables that follow a merged game, which register their handlers.
-import "../src/team/league/sync";
+// Loading the team module loads the owners of the tables that follow a merged game, which register their handlers.
+import "../src/team/module";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { namespace } from "./helpers";
 
@@ -87,7 +87,7 @@ describe("tables that follow a merged game", () => {
       expect([...moved].filter((t) => !withGameId.has(t))).toEqual([]);
     }));
 
-  it("loading the sync registers every owner's handler", () => {
+  it("loading the team module registers every owner's handler", () => {
     expect(gameMergedHandlers().sort()).toEqual(
       [
         "attendance",

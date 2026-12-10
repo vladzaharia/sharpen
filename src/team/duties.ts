@@ -4,7 +4,6 @@ import { enqueueNotice } from "../core/delivery";
 import { InputError } from "../errors";
 import { noMentions } from "../protocol";
 import type { Answerer } from "./availability";
-import { tableExists } from "./games";
 import { onGameMerged } from "./league/game-merged";
 import { teamMembership } from "./league/matching";
 import { seated, seatHolders } from "./waitlist";
@@ -515,7 +514,6 @@ export function cantDoIt(
 onGameMerged(
   "game_duties",
   (sql, from, to, now) => {
-    if (!tableExists(sql, "game_duties")) return;
     sql.exec(
       "UPDATE OR IGNORE game_duties SET game_id = ? WHERE game_id = ?",
       to,
