@@ -17,6 +17,7 @@ import { stickPuckModule } from "../src/stick-puck/module";
 import { SEATTLE } from "../src/stick-puck/packs";
 import { saveSpSettings } from "../src/stick-puck/settings";
 import { answer, answerOf } from "../src/team/availability";
+import { applyDisciplineAction } from "../src/team/discipline";
 import { teamModule } from "../src/team/module";
 import { cardPostId } from "../src/team/posts";
 import { saveGameSettings } from "../src/team/settings";
@@ -33,6 +34,7 @@ import {
   verifyStored,
   workshop,
 } from "./helpers";
+import { outbound } from "./setup";
 import { arenaWeek, dropInWeek } from "./stick-puck-fixtures";
 import { swapModule, useTeamModule } from "./team-stub";
 
@@ -52,6 +54,7 @@ afterEach(() => {
 
 const teamRole = "100000000000000031";
 const captainRole = "100000000000000032";
+const managerRole = "100000000000000033";
 const people = {
   captain: {
     id: "100000000000000501",
@@ -61,6 +64,11 @@ const people = {
   player: { id: "100000000000000502", name: "Rookie", roles: [teamRole] },
   other: { id: "100000000000000503", name: "Other", roles: [teamRole] },
   stranger: { id: "100000000000000504", name: "Stranger", roles: [] },
+  manager: {
+    id: "100000000000000505",
+    name: "Boss",
+    roles: [teamRole, managerRole],
+  },
 };
 type Name = keyof typeof people;
 const actor = (n: Name): Actor => ({ ...people[n], permissions: "0" });
@@ -111,7 +119,7 @@ async function seed() {
       ...stored,
       captainRoleId: captainRole,
       alternateRoleId: "",
-      managerRoleIds: [],
+      managerRoleIds: [managerRole],
     });
     state.storage.kv.put("guild-id", guildId);
     state.storage.kv.put("modules", { team: { on: true, at: 0, by: "test" } });
@@ -363,6 +371,66 @@ describe("player actions", () => {
     ).toBe("Choose the games to skip");
   });
 
+  it("appeal records my own suspension once and nobody else's", async () => {
+    const id = await inServer((sql) => {
+      const made = applyDisciplineAction(
+        {
+          sql,
+          who: {
+            access: { manager: true },
+            actorId: "boss",
+            rank: () => null,
+          },
+          personId: undefined,
+          now: Math.floor(Date.now() / 1000),
+          zone: "America/Los_Angeles",
+        },
+        { action: "susp-add", teamId: "t1", personId: "player", games: 3 },
+      );
+      return made.suspensionId as string;
+    });
+    const read = async (n: Name) =>
+      (
+        (await workshop().player(actor(n), "me")) as unknown as {
+          discipline: {
+            suspensions: {
+              id: string;
+              appealSentOn: string | null;
+              version: number;
+            }[];
+          } | null;
+        }
+      ).discipline;
+    const mineNow = await read("player");
+    expect(mineNow?.suspensions).toMatchObject([{ id, appealSentOn: null }]);
+    expect(await read("other")).toBeNull();
+    const body = { action: "appeal", id, expectedVersion: 0 };
+    expect(await refusal("other", body)).toMatch(/Only the player/);
+    // A Captain and a manager keep their access elsewhere; here the record is the player's own.
+    const written = () =>
+      inServer((sql) =>
+        sql
+          .exec(
+            "SELECT version, appeal_sent_on FROM suspensions WHERE id = ?",
+            id,
+          )
+          .toArray(),
+      );
+    const before = await written();
+    for (const n of ["captain", "manager"] as const)
+      expect(await refusal(n, body)).toMatch(/Only the player/);
+    expect(await written()).toEqual(before);
+    const requestId = crypto.randomUUID();
+    const first = await act("player", body, requestId);
+    expect(first).toEqual({ result: { saved: true } });
+    expect(await act("player", body, requestId)).toEqual(first);
+    expect((await read("player"))?.suspensions[0]?.appealSentOn).toBeTruthy();
+    expect(await refusal("player", { ...body, expectedVersion: 0 })).toMatch(
+      /changed/,
+    );
+    expect(() => parsePlayerAction({ action: "appeal", id })).toThrow();
+  });
+
   it("phone-save cannot set someone else's number", async () => {
     await act("other", { action: "phone-save", phone: "206 555 0101" });
     const before = await inServer((sql) =>
@@ -433,6 +501,171 @@ describe("player actions", () => {
           .one(),
       ),
     ).toEqual({ phone: "+12065550147" });
+  });
+
+  const REGISTER_WORDS = "Enter your name, team, and number (0–99 or 00).";
+  const registerBody = {
+    action: "register",
+    name: "Rookie Rick",
+    number: "17",
+    teamId: "t1",
+    hollow: "radius-1_2",
+  };
+  const stored = (personId: string) =>
+    inServer((sql) =>
+      sql
+        .exec<{
+          name: string;
+          number: string;
+          team_id: string | null;
+          team_override: string;
+          preferred_hollow: string | null;
+          registered_at: number | null;
+        }>(
+          `SELECT p.name, p.number, p.team_id, p.team_override, f.preferred_hollow, f.registered_at
+           FROM people p JOIN profiles f ON f.person_id = p.id WHERE p.id = ?`,
+          personId,
+        )
+        .one(),
+    );
+  const readMe = async (n: Name) => {
+    const me = await workshop().player(actor(n), "me");
+    return me as import("../src/player/views").PlayerMe;
+  };
+
+  it("register round trip: the profile is saved, the me read says so, an edit keeps the first date", async () => {
+    const before = await readMe("player");
+    expect(before.registered).toBe(false);
+    expect(before.registration.teams).toEqual([
+      { id: "t1", name: "Blue Team" },
+    ]);
+    expect(before.registration.hollows.map((h) => h.id)).toContain(
+      "radius-1_2",
+    );
+    expect(await act("player", registerBody)).toEqual({
+      result: { saved: true },
+    });
+    const first = await stored("player");
+    expect(first).toMatchObject({
+      name: "Rookie Rick",
+      number: "17",
+      team_id: "t1",
+      team_override: "",
+      preferred_hollow: "radius-1_2",
+    });
+    expect(first.registered_at).toBeGreaterThan(0);
+    const after = await readMe("player");
+    expect(after.registered).toBe(true);
+    expect(after.registration).toMatchObject({
+      name: "Rookie Rick",
+      number: "17",
+      teamId: "t1",
+      customTeam: "",
+      hollow: "radius-1_2",
+    });
+    // Edit: same action; a custom team and no hollow, as the Discord form saves them.
+    await act("player", {
+      action: "register",
+      name: "Rick",
+      number: "7",
+      teamId: "custom",
+      customTeam: "Pickup Kings",
+    });
+    expect(await stored("player")).toMatchObject({
+      name: "Rick",
+      number: "7",
+      team_id: null,
+      team_override: "Pickup Kings",
+      preferred_hollow: null,
+      registered_at: first.registered_at,
+    });
+    await act("player", { ...registerBody, teamId: "custom" });
+    expect(await stored("player")).toMatchObject({
+      team_override: "Independent",
+    });
+  });
+
+  it("register applies once for a duplicate delivery and after a restart", async () => {
+    const id = crypto.randomUUID();
+    const first = await act("player", registerBody, id);
+    await act("player", { ...registerBody, name: "Changed", number: "9" });
+    await evictDurableObject(workshop());
+    expect(await act("player", registerBody, id)).toEqual(first);
+    expect(await stored("player")).toMatchObject({
+      name: "Changed",
+      number: "9",
+    });
+    expect(
+      await refusal("player", { ...registerBody, name: "Other" }, id),
+    ).toBe(REQUEST_OUT_OF_DATE);
+  });
+
+  it("register refuses bad input with Discord's words and writes nothing", async () => {
+    const was = await stored("player");
+    for (const bad of [{ name: "" }, { number: "ab" }, { teamId: "nope" }])
+      expect(await refusal("player", { ...registerBody, ...bad })).toBe(
+        REGISTER_WORDS,
+      );
+    expect(await refusal("player", { ...registerBody, number: "123" })).toBe(
+      "Enter a valid name, team, and jersey number.",
+    );
+    expect(await refusal("player", { ...registerBody, hollow: "nope" })).toBe(
+      "Choose a valid hollow.",
+    );
+    expect(await stored("player")).toEqual(was);
+    expect(was.registered_at).toBeNull();
+  });
+
+  it("register writes only the session's own profile", async () => {
+    const was = await stored("other");
+    await act("player", {
+      ...registerBody,
+      personId: "other",
+      profileId: people.other.id,
+      discordId: people.other.id,
+    });
+    expect(await stored("other")).toEqual(was);
+    expect(await stored("player")).toMatchObject({ name: "Rookie Rick" });
+  });
+
+  it("a member the server has not seen yet can register", async () => {
+    const out = await workshop().playerAction(
+      {
+        id: "100000000000000599",
+        name: "Newcomer",
+        roles: [],
+        permissions: "0",
+      },
+      {
+        requestId: crypto.randomUUID(),
+        ...registerBody,
+        teamId: "custom",
+        customTeam: "Walk-ins",
+      },
+    );
+    expect(out).toEqual({ result: { saved: true } });
+    expect(
+      await inServer((sql) =>
+        sql
+          .exec(
+            "SELECT 1 FROM profiles WHERE discord_id = '100000000000000599' AND registered_at IS NOT NULL",
+          )
+          .toArray(),
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("register works with Sharpening off", async () => {
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.kv.put("modules", {
+        team: { on: true, at: 0, by: "test" },
+        sharpening: { on: false, at: 0, by: "test" },
+      }),
+    );
+    expect(await act("player", registerBody)).toEqual({
+      result: { saved: true },
+    });
+    expect((await readMe("player")).registered).toBe(true);
   });
 
   it("ice-pick uses the session actor: a body naming another person changes nothing for them", async () => {
@@ -553,7 +786,16 @@ describe("player action route", () => {
 
 describe("player reserve", () => {
   const START = Date.UTC(2030, 0, 7, 20);
-  beforeEach(() => vi.setSystemTime(START));
+  beforeEach(() => {
+    vi.setSystemTime(START);
+    outbound.mockImplementation(async (url) =>
+      Response.json(
+        String(url).endsWith("/roles")
+          ? [{ id: guildId, permissions: "1024" }]
+          : [{ id: channelId, permission_overwrites: [] }],
+      ),
+    );
+  });
 
   const session = async () => {
     await registeredHandle(
@@ -574,12 +816,14 @@ describe("player reserve", () => {
         },
       }),
     );
-    return inServer(
-      (sql) =>
+    return inServer((sql) => {
+      const id =
         sql
           .exec<{ id: string }>("SELECT id FROM sessions ORDER BY rowid DESC")
-          .toArray()[0]?.id ?? "",
-    );
+          .toArray()[0]?.id ?? "";
+      sql.exec("UPDATE posts SET message_id = 'posted' WHERE id = ?", id);
+      return id;
+    });
   };
 
   it("reserve without hollow refused", async () => {

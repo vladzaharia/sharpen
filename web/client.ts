@@ -58,6 +58,8 @@ export type ProfileContext = {
   manager: boolean;
   /** Holds Game Day, where a Captain or Alternate with no dashboard tier works. */
   gameday: boolean;
+  /** Holds the Player app, whose Profile page is the member's own. */
+  player: boolean;
   profile: Profile;
   events?: Rpc<"sharpeningSessions">;
   teams: Team[];

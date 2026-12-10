@@ -4,8 +4,9 @@ import { workEndsAt } from "../session-state";
 import type { Actor, Settings } from "../settings";
 import { effectiveRank } from "../team/ranks";
 import type { Access } from "./access";
+import { teamLogoPath } from "./team-logos";
 
-export type AppId = "sharpening" | "gameday" | "dashboard";
+export type AppId = "player" | "sharpening" | "gameday" | "dashboard";
 export type AppTeam = { id: string; name: string; logo: string | null };
 /** What a server grants one person in one app. */
 export type AppGrant = {
@@ -32,6 +33,8 @@ export interface AppDefinition {
   route: string;
   /** How the Activity opens it: in its frame, or in the browser. */
   embedded: "frame" | "browser";
+  /** Where sign-in lands a person with no other app. It does not count toward the one-app rule. */
+  fallback?: true;
   /** How the app pins to a phone's home screen. `icons` is the base path of its PNGs. Absent for an app that is not installed on its own. */
   install?: {
     name: string;
@@ -103,8 +106,32 @@ function ranked(context: AppContext): AppTeam[] {
     .map((team) => ({
       id: team.id,
       name: team.name,
-      logo: team.logo_emoji_id ? `/team-logos/${team.logo_emoji_id}.png` : null,
+      logo: teamLogoPath(team.logo_emoji_id),
     }));
+}
+
+/** Teams the person plays on. Empty while the team module has no tables or no profile. */
+function playing(context: AppContext): AppTeam[] {
+  const { sql, actor } = context;
+  try {
+    return sql
+      .exec<{ id: string; name: string; logo_emoji_id: string | null }>(
+        `SELECT teams.id, teams.name, teams.logo_emoji_id FROM teams
+          JOIN team_players ON team_players.team_id = teams.id
+          JOIN profiles ON profiles.person_id = team_players.person_id
+          WHERE profiles.discord_id = ? AND teams.archived_at IS NULL
+          ORDER BY teams.name COLLATE NOCASE`,
+        actor.id,
+      )
+      .toArray()
+      .map((team) => ({
+        id: team.id,
+        name: team.name,
+        logo: teamLogoPath(team.logo_emoji_id),
+      }));
+  } catch {
+    return [];
+  }
 }
 
 const plural = (count: number, one: string) =>
@@ -164,8 +191,28 @@ function gameLine(
   };
 }
 
-/** Game Day, Sharpening and the Dashboard, in the order the launcher lists them. */
+/** Sharpen, Game Day, Sharpening and the Dashboard, in the order the launcher lists them. */
 export const APPS: AppDefinition[] = [
+  {
+    id: "player",
+    name: "Sharpen",
+    route: "/apps/player",
+    install: {
+      name: "Sharpen",
+      shortName: "Sharpen",
+      icons: "/app-icons/player",
+      themeColor: "#0f161c",
+      backgroundColor: "#0f161c",
+    },
+    embedded: "browser",
+    fallback: true,
+    // Every member of a server holds it, with or without a team.
+    allowed(context) {
+      const teams = playing(context);
+      if (!teams.length) return { context: "No games yet", today: false };
+      return gameLine(context, teams);
+    },
+  },
   {
     id: "gameday",
     name: "Game Day",

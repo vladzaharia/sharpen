@@ -1,7 +1,14 @@
+import { hollowSize } from "../emojis";
+import { HOLLOW_CATALOG } from "../hollows";
+import { opponentLogoPath } from "../team/card";
+import { ownDiscipline } from "../team/discipline-own";
 import { dutyOptIns } from "../team/duties";
 import { teamMembership } from "../team/league/matching";
-import { phoneSource } from "../team/phone";
+import { phoneFor, phoneSource } from "../team/phone";
+import { playerPrefs } from "../team/player-prefs";
 import { playerKind, skaterPositions } from "../team/positions";
+import { reminderLevel } from "../team/reminders";
+import { scoreWords } from "../team/result";
 import { lastGames, playerStats } from "../team/stats";
 import { people as namesOf } from "../team/whos-in";
 import {
@@ -11,7 +18,13 @@ import {
   type PlayerCtx,
   playerTeams,
 } from "./games";
-import type { PlayerMe, PlayerProfile, StatsLine } from "./views";
+import type {
+  MyTeam,
+  PlayerMe,
+  PlayerProfile,
+  PlayerRegistration,
+  StatsLine,
+} from "./views";
 
 const NO_ROLES = { captainRoleId: "", alternateRoleId: "" };
 
@@ -22,6 +35,32 @@ const onTeam = (ctx: PlayerCtx, teamId: string, personId: string) =>
 
 /** The shape of a stats line a teammate may see: no penalty minutes. */
 const shown = ({ pim: _pim, ...line }: StatsLine & { pim?: number }) => line;
+
+type LastGames = PlayerProfile["lastGames"];
+
+/** Each game's score in the words Discord uses, its outcome and the opponent's logo. */
+function withScores(ctx: PlayerCtx, games: LastGames): LastGames {
+  if (!games.length) return games;
+  const rows = new Map(
+    gamesOf(
+      ctx,
+      `games.id IN (${games.map(() => "?").join(",")})`,
+      ...games.map((g) => g.gameId),
+    ).map((row) => [row.id, row]),
+  );
+  return games.map((g) => {
+    const row = rows.get(g.gameId);
+    const words = row ? scoreWords(row) : null;
+    const gf = row?.goals_for ?? 0;
+    const ga = row?.goals_against ?? 0;
+    return {
+      ...g,
+      score: words?.text ?? null,
+      result: words ? (gf === ga ? "tied" : gf > ga ? "won" : "lost") : null,
+      opponentLogo: row ? opponentLogoPath(ctx.core, row) : null,
+    };
+  });
+}
 
 /** A person's profile; null unless it is mine or they share a team with me. Never penalty minutes, reliability or a phone. `gameDay` is about the viewer. */
 export function personView(
@@ -76,21 +115,97 @@ export function personView(
       teamName: t.teamName,
       line: shown(t.line),
     })),
-    lastGames: lastGames(ctx.sql, personId, 20)
-      .filter((g) => shared.has(g.teamId))
-      .slice(0, 5),
+    lastGames: withScores(
+      ctx,
+      lastGames(ctx.sql, personId, 20)
+        .filter((g) => shared.has(g.teamId))
+        .slice(0, 5),
+    ),
     nextTogether: game
       ? {
           game,
           answer: theirs && !theirs.reconfirm ? theirs.status : null,
         }
       : null,
+    timeZone: ctx.zone,
     canMessage:
       personId !== me &&
       ctx.sql
         .exec("SELECT 1 FROM profiles WHERE person_id = ?", personId)
         .toArray().length > 0,
   };
+}
+
+const roleOn = (ctx: PlayerCtx, teamId: string): MyTeam["role"] => {
+  const rank = ctx.rank(teamId);
+  return rank === "captain" || rank === "alternate" ? rank : null;
+};
+
+/** My next scheduled game on a team of mine. */
+const nextGame = (ctx: PlayerCtx) => {
+  const next = gamesOf(
+    ctx,
+    "games.starts_at > ? AND games.status = 'scheduled' ORDER BY games.starts_at, games.id LIMIT 20",
+    ctx.now,
+  ).find((g) => ctx.rank(g.team_id) !== null);
+  return next ? gameRow(ctx, next) : null;
+};
+
+/** The registration form's saved values and choices: every team and every hollow, as Discord's form lists them. */
+function registrationOf(ctx: PlayerCtx): {
+  registered: boolean;
+  registration: PlayerRegistration;
+} {
+  const row = ctx.sql
+    .exec<{
+      name: string | null;
+      number: string | null;
+      team_id: string | null;
+      team_override: string | null;
+      preferred_hollow: string | null;
+      registered_at: number | null;
+    }>(
+      `SELECT p.name, p.number, p.team_id, p.team_override, f.preferred_hollow, f.registered_at
+       FROM profiles f JOIN people p ON p.id = f.person_id WHERE f.discord_id = ?`,
+      ctx.actorId,
+    )
+    .toArray()[0];
+  return {
+    registered: Boolean(row?.registered_at),
+    registration: {
+      name: row?.name || ctx.actorName,
+      number: row?.number ?? "",
+      teamId: row?.team_override ? null : (row?.team_id ?? null),
+      customTeam: row?.team_override ?? "",
+      hollow: row?.preferred_hollow ?? null,
+      teams: ctx.sql
+        .exec<{ id: string; name: string }>(
+          "SELECT id, name FROM teams ORDER BY name COLLATE NOCASE",
+        )
+        .toArray(),
+      hollows: HOLLOW_CATALOG.map((h) => ({
+        id: h.id,
+        label: hollowSize(h.id),
+      })),
+    },
+  };
+}
+
+/** Each team's stored logo path, for the teams listed; null when it has none. */
+function teamLogos(ctx: PlayerCtx, ids: readonly string[]) {
+  const logos = new Map<string, string | null>();
+  if (!ids.length) return logos;
+  for (const t of ctx.sql
+    .exec<{ id: string; logo_emoji_id: string | null }>(
+      `SELECT id, logo_emoji_id FROM teams WHERE id IN (${ids.map(() => "?").join(",")})`,
+      ...ids,
+    )
+    .toArray())
+    logos.set(
+      t.id,
+      t.logo_emoji_id ? `/team-logos/${t.logo_emoji_id}.png` : null,
+    );
+  return logos;
 }
 
 const ownPhoneSource = (sql: PlayerCtx["sql"], me: string) => {
@@ -102,8 +217,14 @@ const ownPhoneSource = (sql: PlayerCtx["sql"], me: string) => {
 export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
   const me = ctx.personId;
   const teams = playerTeams(ctx);
+  const form = registrationOf(ctx);
+  const logos = teamLogos(
+    ctx,
+    teams.map((t) => t.id),
+  );
   if (!me)
     return {
+      ...form,
       ...gameDayFlag(
         ctx,
         teams.map((t) => t.id),
@@ -113,7 +234,14 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
       numeral: "",
       kind: null,
       positions: [],
-      teams,
+      teams: teams.map((t) => ({
+        ...t,
+        role: roleOn(ctx, t.id),
+        numeral: "",
+        logo: logos.get(t.id) ?? null,
+      })),
+      phone: null,
+      timeZone: ctx.zone,
       phoneSource: null,
       stats: [],
       lastGames: [],
@@ -122,6 +250,7 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
   const known = namesOf(ctx.sql).get(me);
   const ids = new Set(teams.map((t) => t.id));
   return {
+    ...form,
     ...gameDayFlag(
       ctx,
       teams.map((t) => t.id),
@@ -131,7 +260,23 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
     numeral: known?.number ?? "",
     kind: playerKind(ctx.sql, me, null),
     positions: skaterPositions(ctx.sql, me, null),
-    teams,
+    teams: teams.map((t) => ({
+      ...t,
+      role: roleOn(ctx, t.id),
+      numeral: known?.number ?? "",
+      logo: logos.get(t.id) ?? null,
+    })),
+    phone: phoneFor(ctx.sql, me, me, NO_ROLES),
+    prefs: {
+      ...playerPrefs(ctx.sql, me),
+      reminders: reminderLevel(ctx.sql, me),
+    },
+    discipline:
+      ctx.teamOn === false
+        ? null
+        : ownDiscipline(ctx.sql, me, ctx.now, ctx.zone),
+    nextGame: nextGame(ctx),
+    timeZone: ctx.zone,
     phoneSource: ownPhoneSource(ctx.sql, me),
     stats: playerStats(ctx.sql, me, me, { seasonId: params.season }, NO_ROLES)
       .teams.filter((t) => ids.has(t.teamId))
@@ -146,7 +291,7 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
           played: 0,
         },
       })),
-    lastGames: lastGames(ctx.sql, me, 5),
+    lastGames: withScores(ctx, lastGames(ctx.sql, me, 5)),
     dutyOptIns: dutyOptIns(ctx.sql, me).filter((d) => ids.has(d.teamId)),
   };
 }

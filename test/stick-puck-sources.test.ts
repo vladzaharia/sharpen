@@ -273,7 +273,7 @@ describe("daysmart adapter", () => {
   });
 
   const allDaysmart = SEATTLE.rinks.filter(
-    (r) => r.source.adapter === "daysmart",
+    (r) => r.source?.adapter === "daysmart",
   );
 
   it("Sno-King with every DaySmart rink lands on the right arena, never Kraken", () => {
@@ -368,7 +368,7 @@ describe("daysmart adapter", () => {
 
   it("plan for 2026-12-01..2026-12-15 is four requests", () => {
     const requests = daysmart.plan(
-      SEATTLE.rinks.filter((r) => r.source.adapter === "daysmart"),
+      SEATTLE.rinks.filter((r) => r.source?.adapter === "daysmart"),
       { from: "2026-12-01", to: "2026-12-15" },
     );
     expect(requests).toHaveLength(4);
@@ -424,7 +424,7 @@ describe("daysmart adapter", () => {
 });
 
 describe("rectimes adapter", () => {
-  const rinks = SEATTLE.rinks.filter((r) => r.source.adapter === "rectimes");
+  const rinks = SEATTLE.rinks.filter((r) => r.source?.adapter === "rectimes");
   const parse = (bookings: unknown) =>
     rectimes.parse(rinks, JSON.stringify(bookings), SEATTLE, SP);
   const booking = (over: Record<string, unknown>) => ({
@@ -689,10 +689,10 @@ describe("bond adapter", () => {
 describe("parsed fixtures", () => {
   it("give unique refs per rink and unique session keys", () => {
     const daysmartRinks = SEATTLE.rinks.filter(
-      (r) => r.source.adapter === "daysmart",
+      (r) => r.source?.adapter === "daysmart",
     );
     const rectimesRinks = SEATTLE.rinks.filter(
-      (r) => r.source.adapter === "rectimes",
+      (r) => r.source?.adapter === "rectimes",
     );
     const everett = SEATTLE.rinks.filter((r) => r.id === "everett");
     const all = [

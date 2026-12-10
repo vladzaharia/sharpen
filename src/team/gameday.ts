@@ -1,5 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { CA_ONLY } from "../copy";
+import { teamLogoPath } from "../core/team-logos";
 import { InputError } from "../errors";
 import { shownAnswers } from "./availability";
 import { recountGame } from "./discipline";
@@ -16,6 +17,7 @@ import { restorable } from "./restorable";
 
 const CALLED_OFF = ["cancelled", "postponed"];
 
+import { leagueLinked } from "./league/active";
 import type { Rank } from "./ranks";
 import { readRoster, slotKind, stagedChanges } from "./roster";
 import { gameSettings } from "./settings";
@@ -1117,7 +1119,7 @@ export function gamedaySnapshot(
           id: team.id,
           name: team.name,
           minDressed: gameSettings(sql, game.team_id).min_dressed,
-          logo: team.logo_emoji_id ? `/team-logos/${team.id}.png` : null,
+          logo: teamLogoPath(team.logo_emoji_id),
         }
       : null,
     opponent: game.opponent,
@@ -1167,6 +1169,7 @@ export function gamedaySnapshot(
     people,
     // Only the team's Captains, Alternates and managers read a snapshot; players never get the method.
     method: wireOf(methodOf(sql, game.team_id)),
+    leagueLinked: leagueLinked(sql, game.team_id),
     roster: roster && {
       state: roster.state,
       revision: roster.revision,
@@ -1327,7 +1330,7 @@ export function teamRef(sql: Sql, id: string) {
   return {
     id,
     name: team.name,
-    logo: team.logo_emoji_id ? `/team-logos/${team.logo_emoji_id}.png` : null,
+    logo: teamLogoPath(team.logo_emoji_id),
   };
 }
 

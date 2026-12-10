@@ -50,6 +50,8 @@ export type IceTimesSession = {
 export type IceTimesArena = {
   rinkId: string;
   name: string;
+  /** The rink's region id in its pack; absent when it has none. */
+  region?: string;
   urls: Record<SessionKind, string>; // Arena site per kind
   /** Pack-local date through which the schedule is known: the minimum over the returned kinds; null when any of them never loaded in a stored week. */
   knownThrough: string | null;
@@ -59,6 +61,8 @@ export type IceTimesArena = {
 export type IceTimes = {
   area: PackId | null;
   timeZone: string | null;
+  /** The pack's regions in pack order, limited to those with an arena in `arenas`. */
+  regions: { id: string; name: string }[];
   arenas: IceTimesArena[];
 };
 
@@ -113,7 +117,7 @@ export function iceTimes(
   const area = settings.area;
   const pack = area ? PACKS[area] : undefined;
   if (!area || !pack || !moduleOn(modulesOf(core.storage), "stick-puck"))
-    return { area: null, timeZone: null, arenas: [] };
+    return { area: null, timeZone: null, regions: [], arenas: [] };
   const zone = pack.timeZone;
   const kinds = SESSION_KINDS.filter(
     (kind) => asked.includes(kind) && kindChannel(core, kind),
@@ -237,6 +241,7 @@ export function iceTimes(
       return {
         rinkId: rink.id,
         name: rink.name,
+        ...(rink.region ? { region: rink.region } : {}),
         urls: {
           "stick-puck": rink.url,
           "drop-in": rink.dropInUrl ?? rink.url,
@@ -249,13 +254,18 @@ export function iceTimes(
         sessions,
       };
     });
+  const shown = query.mine
+    ? arenas
+        .map((a) => ({ ...a, sessions: a.sessions.filter((s) => s.mine) }))
+        .filter((a) => a.sessions.length)
+    : arenas;
+  const present = new Set(shown.map((a) => a.region));
   return {
     area,
     timeZone: zone,
-    arenas: query.mine
-      ? arenas
-          .map((a) => ({ ...a, sessions: a.sessions.filter((s) => s.mine) }))
-          .filter((a) => a.sessions.length)
-      : arenas,
+    regions: (pack.regions ?? [])
+      .filter((r) => present.has(r.id))
+      .map((r) => ({ id: r.id, name: r.name })),
+    arenas: shown,
   };
 }

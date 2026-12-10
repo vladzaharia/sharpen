@@ -1,0 +1,303 @@
+/* My profile and another player's page. */
+@layer features {
+  .profile {
+    display: grid;
+    gap: 1rem;
+    align-items: start;
+  }
+  .profile__lead,
+  .profile__games {
+    display: grid;
+    gap: 1rem;
+    min-inline-size: 0;
+  }
+  .profile-head {
+    display: grid;
+    gap: 1rem;
+  }
+  .profile-who {
+    display: flex;
+    align-items: center;
+    gap: 1.25rem;
+    min-inline-size: 0;
+  }
+  .profile-disc {
+    flex: none;
+    display: grid;
+  }
+  .profile-name {
+    display: grid;
+    gap: 0.25rem;
+    min-inline-size: 0;
+  }
+  .profile-name h2 {
+    margin: 0;
+    font: 800 var(--text-display) / 1 var(--font-display);
+    overflow-wrap: anywhere;
+  }
+  .profile-name__me {
+    color: var(--accent);
+  }
+  .profile-name p {
+    margin: 0;
+    color: var(--muted);
+  }
+  .profile-name b {
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+  }
+  .profile-teams {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .profile-teams li {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-block-size: 2.75rem;
+  }
+  .profile-teams b {
+    font-weight: var(--weight-strong);
+  }
+  .profile-teams__role {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .profile-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    justify-self: start;
+  }
+  .profile-actions .button {
+    gap: 0.5rem;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .profile-h {
+    margin: 0;
+    font-size: var(--text-md);
+    font-weight: var(--weight-strong);
+  }
+  .profile-next {
+    display: grid;
+    gap: 0.5rem;
+  }
+  .profile-nx {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-block-size: 4rem;
+    padding-block: 0.5rem;
+    border-block: 1px solid var(--line);
+    color: inherit;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .profile-nx:focus-visible,
+  .profile-last:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .profile-nx__pair {
+    display: flex;
+    gap: 0.25rem;
+  }
+  .profile-nx__when {
+    flex: 1;
+    display: grid;
+    min-inline-size: 0;
+  }
+  .profile-nx__when > span {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .profile-nx b {
+    font-weight: var(--weight-strong);
+  }
+  .profile-season {
+    display: grid;
+    gap: 0.25rem;
+    padding-block-end: 1rem;
+  }
+  .profile-season__title {
+    margin: 0;
+    padding: 1.1rem 1rem 0;
+    font-size: var(--text-md);
+    font-weight: var(--weight-strong);
+  }
+  .profile-stats {
+    display: flex;
+    padding: 0.5rem 1rem;
+  }
+  .profile-stat {
+    flex: 1;
+    display: grid;
+    gap: 0.15rem;
+    min-inline-size: 0;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .profile-stat b {
+    font: 800 var(--text-display) / 1 var(--font-display);
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+  .profile-stat .profile-stat--lit {
+    color: var(--accent);
+  }
+  .profile-chirp {
+    margin: 0;
+    padding: 0 1rem;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .profile-chirp b {
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+  }
+  .profile-panel {
+    padding: 0;
+    gap: 0;
+    overflow: hidden;
+  }
+  .profile-panel .panel-heading {
+    padding: 0.75rem 1rem 0.25rem;
+  }
+  .profile-list {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .profile-list > li + li,
+  .profile-list > div + div {
+    border-block-start: 1px solid var(--line);
+  }
+  .profile-line {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+    min-block-size: 3rem;
+    padding: 0.75rem 1rem;
+  }
+  .profile-line b,
+  .profile-record dd {
+    font-weight: var(--weight-strong);
+  }
+  .profile-line span {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .profile-record dt {
+    color: var(--ink);
+  }
+  .profile-record dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .profile-discipline .profile-line {
+    align-items: center;
+  }
+  .profile-discipline .profile-discipline__label {
+    color: var(--ink);
+    font-size: inherit;
+  }
+  .profile-appeal {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.75rem;
+  }
+  .profile-appeal__passed {
+    color: var(--muted);
+  }
+  .profile-last {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 0.75rem;
+    min-block-size: 3.25rem;
+    padding: 0.5rem 1rem;
+    color: inherit;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .profile-last b {
+    font-weight: var(--weight-strong);
+    overflow-wrap: anywhere;
+  }
+  .profile-last__vs {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .profile-last span,
+  .profile-last time {
+    color: var(--muted);
+    font-size: var(--text-sm);
+    white-space: nowrap;
+  }
+  @media (hover: hover) {
+    .profile-last:hover,
+    .profile-nx:hover {
+      background: var(--raised);
+    }
+  }
+  @media (max-width: 30rem) {
+    .profile-line {
+      display: grid;
+      gap: 0.15rem;
+    }
+    .profile-record .profile-line,
+    .profile-discipline .profile-line {
+      display: flex;
+    }
+    .profile-name h2 {
+      font-size: var(--text-xl);
+    }
+    .profile-stat b {
+      font-size: var(--text-xl);
+    }
+  }
+  @media (min-width: 64rem) {
+    .profile {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 28rem);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .profile-stamp {
+      animation: profile-stamp 0.45s var(--motion-spring, ease-out)
+        var(--at, 0.2s) backwards;
+    }
+    .profile-chirp {
+      animation: profile-fade 0.4s ease 0.45s backwards;
+    }
+    .profile-disc {
+      animation: profile-slide 0.5s var(--motion-spring, ease-out) backwards;
+    }
+    @keyframes profile-stamp {
+      from {
+        scale: 1.35;
+        opacity: 0;
+      }
+    }
+    @keyframes profile-fade {
+      from {
+        opacity: 0;
+      }
+    }
+    @keyframes profile-slide {
+      from {
+        translate: -1rem 0;
+        opacity: 0;
+      }
+    }
+  }
+}

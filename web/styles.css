@@ -446,25 +446,6 @@
     box-shadow: var(--shadow-overlay);
     outline: 0;
   }
-  .popover-positioner {
-    z-index: 40;
-    outline: 0;
-  }
-  .popover-popup {
-    display: grid;
-    gap: 0.4rem;
-    max-inline-size: min(20rem, var(--available-width));
-    padding: 0.75rem 0.9rem;
-    background: var(--overlay);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-control);
-    box-shadow: var(--shadow-overlay);
-    font-size: var(--text-sm);
-    outline: 0;
-  }
-  .popover-popup p {
-    margin: 0;
-  }
   .select-item {
     display: flex;
     align-items: center;
@@ -1052,10 +1033,13 @@
   /* Access cards */
   .access-actions {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-sm);
   }
   .access-actions > .button {
     inline-size: 100%;
+    white-space: normal;
+    text-align: center;
   }
 
   /* Layers: Modal, Sheet and ConfirmDialog */
@@ -3752,9 +3736,6 @@
   .game-row.row--next {
     box-shadow: inset 3px 0 0 var(--accent);
   }
-  .next-game .actions {
-    justify-content: center;
-  }
   @media (max-width: 520px) {
     .game-row__link {
       grid-template-columns: 5.25rem minmax(0, 1fr);
@@ -4091,7 +4072,9 @@
     border-block-end: 1px solid var(--line);
   }
   .site-top .site-wrap {
-    block-size: 4.5rem;
+    flex-wrap: wrap;
+    min-block-size: 4.5rem;
+    padding-block: 0.25rem;
   }
   .site-lockup {
     display: inline-flex;
@@ -4121,6 +4104,11 @@
     font-weight: var(--weight-strong);
     text-decoration: none;
     border-radius: var(--radius-control);
+    overflow-wrap: anywhere;
+    text-align: start;
+  }
+  .policy :is(h1, h2, p, li) {
+    overflow-wrap: anywhere;
   }
   .site-signin {
     margin-inline-start: auto;

@@ -1,10 +1,12 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Core } from "../src/core/module";
+import { webUrl } from "../src/discord-layout";
 import { answer, requestReconfirm } from "../src/team/availability";
 import { cardMessage, GAME_SQL } from "../src/team/card";
 import { applyDisciplineAction } from "../src/team/discipline";
-import { dutiesOf, saveDutiesOn } from "../src/team/duties";
+import { dutiesOf, saveDutiesOn, setDuty } from "../src/team/duties";
+import { confirmation } from "../src/team/game-discord";
 import type { Who } from "../src/team/games";
 import { teamModule } from "../src/team/module";
 import { savePositions } from "../src/team/positions";
@@ -457,7 +459,10 @@ describe("who is in", () => {
       ),
     );
     const who = await inServer((sql) => whoIsIn(sql, g, ""));
-    expect(who.gap).toEqual({ maybe: maybeGoalie });
+    expect(who.gap).toEqual({
+      maybe: maybeGoalie,
+      maybeName: `Player ${maybeGoalie.slice(1)}`,
+    });
     expect(who.groups.map((group) => group.key)).toEqual([
       "C",
       "maybe",
@@ -471,6 +476,7 @@ describe("who is in", () => {
     });
     expect(stranger.viewerIsSub).toBe(true);
     expect(stranger.groups).toEqual([]);
+    expect(stranger.gap).toEqual({ maybe: null, maybeName: null });
     expect(stranger.header.skaters.in).toBe(1);
   });
 });
@@ -616,6 +622,120 @@ describe("game stats", () => {
       ),
     );
     expect(withSheet).toContain(`tm:game:${g}:game-stats`);
+  });
+
+  it("Game stats and the private answer carry Open Sharpen to the game page; the public cards do not", async () => {
+    await seed();
+    const g = await game(true);
+    const p = await person();
+    await sheet(g);
+    const url = webUrl(`/apps/player/games/${g}`, guildId);
+    expect(url).toMatch(
+      new RegExp(`/apps/player/games/${g}\\?guild=${guildId}&sig=`),
+    );
+    const stats = JSON.stringify(
+      await workshop().handle(
+        click(`tm:game:${g}:game-stats`, member(discordOf(p), "Player")),
+      ),
+    );
+    expect(stats).toContain(JSON.stringify(url).slice(1, -1));
+    expect(stats).toContain('"label":"Open Sharpen"');
+    expect(stats).toContain("tm:me:-:my-games");
+    const open = await game(false);
+    const answered = JSON.stringify(
+      await workshop().handle(click(`tm:game:${open}:in`, captain)),
+    );
+    expect(answered).toContain(
+      JSON.stringify(webUrl(`/apps/player/games/${open}`, guildId)).slice(
+        1,
+        -1,
+      ),
+    );
+    expect(answered).toContain('"label":"Open Sharpen"');
+    expect(answered).toContain(`tm:game:${open}:out`);
+    const cards = await inServer((sql, core) => [
+      text(
+        cardMessage(
+          core,
+          sql.exec(`${GAME_SQL} WHERE games.id = ?`, open).one() as never,
+          NOW,
+        ),
+      ),
+      text(
+        finalCard(
+          core,
+          sql.exec(`${GAME_SQL} WHERE games.id = ?`, g).one() as never,
+        ),
+      ),
+    ]);
+    for (const card of cards) expect(card).not.toContain("apps/player");
+  });
+
+  it("the private answer never has a row over five buttons and loses no control", async () => {
+    await seed();
+    const first = await game();
+    const second = await game();
+    await inServer((sql) => {
+      saveDutiesOn(sql, "t1", ["pucks", "water"], NOW);
+      for (const gameId of [first, second])
+        answer(
+          sql,
+          { personId: "cap", rank: () => "captain", onTeam: () => true },
+          nowSeconds(),
+          { gameId, status: "in" },
+        );
+      for (const duty of ["pucks", "water"] as const)
+        setDuty(
+          sql,
+          { personId: "cap", rank: () => "captain" },
+          second,
+          duty,
+          "cap",
+          nowSeconds(),
+        );
+    });
+    const response = await workshop().handle(click(`tm:game:${second}:in`));
+    const rows: { type: number; components?: { custom_id?: string }[] }[] = [];
+    const walk = (node: unknown) => {
+      const part = node as { type?: number; components?: unknown[] };
+      if (part.type === 1) rows.push(part as never);
+      part.components?.forEach(walk);
+    };
+    walk((response as unknown as { data: unknown }).data);
+    for (const row of rows)
+      expect(row.components?.length).toBeLessThanOrEqual(5);
+    const ids = rows.flatMap(
+      (r) => r.components?.map((c) => c.custom_id) ?? [],
+    );
+    expect(ids).toEqual(
+      expect.arrayContaining([
+        `tm:game:${second}:note`,
+        `tm:game:${second}:out`,
+        `tm:game:${first}:out-other`,
+        `tm:game:${second}:manage`,
+      ]),
+    );
+    expect(ids.filter((id) => id?.includes(":cant-do-it:"))).toHaveLength(2);
+  });
+
+  it("the private answer has no Open Sharpen link without a server id", async () => {
+    await seed();
+    const g = await game();
+    const answered = await inServer((sql) =>
+      JSON.stringify(
+        confirmation(
+          sql,
+          sql.exec(`${GAME_SQL} WHERE games.id = ?`, g).one() as never,
+          "cap",
+          "in",
+          NOW,
+          true,
+          undefined,
+        ),
+      ),
+    );
+    expect(answered).toContain(`tm:game:${g}:out`);
+    expect(answered).not.toContain("Open Sharpen");
   });
 
   it("My stats is private and refuses a stranger", async () => {
