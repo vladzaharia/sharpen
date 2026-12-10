@@ -325,7 +325,7 @@ const EQUIPMENT_CONTROLS: MessageRows = [
       {
         type: 2,
         style: 2,
-        label: "Equipment Pool",
+        label: "Equipment pool",
         custom_id: "sharpen:equipment",
       },
     ],
@@ -354,12 +354,12 @@ export function errorControls(customId = ""): MessageRows {
           {
             type: 2 as const,
             style: 5 as const,
-            label: "Open League",
+            label: "Open league",
             url: webUrl("/league"),
           },
         ]
       : game
-        ? [button("Manage Game", `tm:game:${game}:manage`)]
+        ? [button("Manage game", `tm:game:${game}:manage`)]
         : /^(?:profile|teams|tm):/.test(customId)
           ? [button("My profile", "profile:view")]
           : /^hollows:/.test(customId)
@@ -3006,7 +3006,7 @@ export class Workshop extends DurableObject<Env> {
                   {
                     type: 2,
                     style: 2,
-                    label: "Manage Session",
+                    label: "Manage session",
                     custom_id: `sharpen:manage:${config.id}`,
                   },
                 ],
@@ -3325,7 +3325,7 @@ export class Workshop extends DurableObject<Env> {
           {
             type: 2,
             style: 1,
-            label: "Create Session",
+            label: "Create session",
             custom_id: "sharpen:new",
           },
         ],
@@ -3446,13 +3446,13 @@ export class Workshop extends DurableObject<Env> {
                 {
                   type: 2,
                   style: 2,
-                  label: "View Ring",
+                  label: "View ring",
                   custom_id: `hollows:ring:${hollow}`,
                 },
                 {
                   type: 2,
                   style: 2,
-                  label: "Log Sharpening",
+                  label: "Log sharpening",
                   custom_id: `hollows:usage:${hollow}`,
                 },
               ],
@@ -3514,7 +3514,7 @@ export class Workshop extends DurableObject<Env> {
                   {
                     type: 2,
                     style: 4,
-                    label: "Confirm New Ring",
+                    label: "Confirm new ring",
                     custom_id: `hollows:replace-confirm:${ring.id}:${ring.generation}`,
                   },
                 ],
@@ -3656,7 +3656,7 @@ export class Workshop extends DurableObject<Env> {
                   ...(config.channelId === i.channel_id
                     ? {
                         style: 2 as const,
-                        label: "Manage Session",
+                        label: "Manage session",
                         custom_id: `sharpen:manage:${config.id}`,
                       }
                     : {
@@ -3994,13 +3994,13 @@ export class Workshop extends DurableObject<Env> {
                     {
                       type: 2,
                       style: 1,
-                      label: "Confirm Reservation",
+                      label: "Confirm reservation",
                       custom_id: `sharpen:confirm-hollow:${i.id}`,
                     },
                     {
                       type: 2,
                       style: 2,
-                      label: "Go Back",
+                      label: "Go back",
                       custom_id: `sharpen:revise-hollow:${i.id}`,
                     },
                   ],
@@ -4125,7 +4125,7 @@ export class Workshop extends DurableObject<Env> {
                   {
                     type: 2,
                     style: 2,
-                    label: "Go Back",
+                    label: "Go back",
                     custom_id: `sharpen:finish-back:${i.id}`,
                   },
                   {
@@ -4169,13 +4169,13 @@ export class Workshop extends DurableObject<Env> {
                 {
                   type: 2,
                   style: 2,
-                  label: "Cancel Session",
+                  label: "Cancel session",
                   custom_id: `sharpen:confirm-close:${config.id}`,
                 },
                 {
                   type: 2,
                   style: 2,
-                  label: "Keep Session",
+                  label: "Keep session",
                   custom_id: `sharpen:manage:${config.id}`,
                 },
               ],
@@ -4197,7 +4197,7 @@ export class Workshop extends DurableObject<Env> {
                 {
                   type: 2,
                   style: 2,
-                  label: "View Sessions",
+                  label: "View sessions",
                   custom_id: "sharpen:upcoming",
                 },
               ],
@@ -4472,13 +4472,13 @@ export class Workshop extends DurableObject<Env> {
                   {
                     type: 2,
                     style: 1,
-                    label: "Confirm Reservation",
+                    label: "Confirm reservation",
                     custom_id: `tm:dm:${guildId}:${i.id}:reserve-confirm`,
                   },
                   {
                     type: 2,
                     style: 2,
-                    label: "Go Back",
+                    label: "Go back",
                     custom_id: `${here}:revise-hollow`,
                   },
                 ],
@@ -4751,14 +4751,14 @@ export class Workshop extends DurableObject<Env> {
                   {
                     type: 2 as const,
                     style: 1 as const,
-                    label: "Reserve Again",
+                    label: "Reserve again",
                     custom_id: `sharpen:reserve:${config.id}`,
                   },
                 ]),
             {
               type: 2,
               style: 2,
-              label: "View Session",
+              label: "View session",
               custom_id: `sharpen:view:${config.id}`,
             },
           ],
@@ -4789,13 +4789,13 @@ export class Workshop extends DurableObject<Env> {
             {
               type: 2,
               style: 2,
-              label: "Manage Session",
+              label: "Manage session",
               custom_id: `sharpen:manage:${config.id}`,
             },
             {
               type: 2,
               style: 2,
-              label: "View Ring",
+              label: "View ring",
               custom_id: `hollows:ring:${actual}`,
             },
           ],

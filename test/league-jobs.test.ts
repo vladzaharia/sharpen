@@ -678,7 +678,7 @@ describe("reserve", () => {
   });
 });
 
-describe("Sync Now", () => {
+describe("Sync now", () => {
   it("allows a manager, a Captain or an Alternate, with a 15-minute cooldown and 6 a day", async () => {
     await inServer(async (ctx) => {
       await imported(ctx);
@@ -938,7 +938,7 @@ describe("through the Workshop and the league feed", () => {
     ).toBe(2);
   });
 
-  it("runs Sync Now and uploads as team actions, once per request", async () => {
+  it("runs Sync now and uploads as team actions, once per request", async () => {
     await server(true);
     await runDurableObjectAlarm(workshop());
     await drain(NOW + 5 * MINUTE);
@@ -1071,7 +1071,7 @@ describe("review fixes", () => {
         ),
       ).toEqual([]);
       expect(ctx.job("schedule-check:next")?.state).toBe("failed");
-      // Sync Now is the way back.
+      // Sync now is the way back.
       syncNow(ctx.core, manager, ctx.team, ctx.feed.status, ZONE, now + HOUR);
       expect(ctx.job("schedule-check:next")?.state).toBe("due");
       expect((await ctx.run(now + HOUR)).map((one) => one.jobId)).toContain(
@@ -1080,7 +1080,7 @@ describe("review fixes", () => {
     });
   });
 
-  it("refuses Sync Now when the global budget cannot hold it", async () => {
+  it("refuses Sync now when the global budget cannot hold it", async () => {
     await inServer(async (ctx) => {
       ctx.link();
       const status = structuredClone(ctx.feed.status);
@@ -1093,7 +1093,7 @@ describe("review fixes", () => {
     });
   });
 
-  it("revives only this season's failed jobs and the last week's on Sync Now", async () => {
+  it("revives only this season's failed jobs and the last week's on Sync now", async () => {
     await inServer(async (ctx) => {
       ctx.link();
       const add = (id: string, season: string, updated: number) =>
@@ -1317,9 +1317,9 @@ describe("league alerts", () => {
       expect(message).toContain(`tm:alert:${ctx.team}:sync`);
       expect(message).toContain("Ice Owls");
       expect(message).toContain("League sync failed <t:");
-      expect(message).toContain("Open League");
+      expect(message).toContain("Open league");
       expect(leagueAlert.phase(ctx.core, post)).toBe("failed");
-      // Sync Now revives the page: the same message turns into a recovery, never a second post.
+      // Sync now revives the page: the same message turns into a recovery, never a second post.
       syncNow(ctx.core, manager, ctx.team, ctx.feed.status, ZONE, NOW + DAY);
       // Still failed: the jobs are due again, but nothing has been applied yet.
       expect(leagueAlert.phase(ctx.core, post)).toBe("failed");
@@ -1372,8 +1372,8 @@ describe("league alerts", () => {
       expect(text).toContain("krakenhockeyleague.com");
       expect(text).toContain("League site refused Sharpen");
       expect(text).toContain("Stopped <t:");
-      expect(text).toContain("Open League");
-      expect(text).not.toContain("Open Dashboard");
+      expect(text).toContain("Open league");
+      expect(text).not.toContain("Open dashboard");
       ctx.feed.status.hold = null;
       await ctx.run(NOW + 2 * MINUTE);
       ctx.feed.status.hold = { until: s(NOW) * 1000 + DAY, reason: "refused" };

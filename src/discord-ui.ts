@@ -189,7 +189,7 @@ export function settingsMessage(settings: Settings): Message {
           {
             type: 2,
             style: 2,
-            label: "Ring Defaults",
+            label: "Ring defaults",
             custom_id: "sharpen:settings:equipment",
           },
         ],
@@ -200,19 +200,19 @@ export function settingsMessage(settings: Settings): Message {
           {
             type: 2,
             style: 2,
-            label: "Manage Rings",
+            label: "Manage rings",
             custom_id: "hollows:manage",
           },
           {
             type: 2,
             style: 2,
-            label: "Available Hollows",
+            label: "Available hollows",
             custom_id: "hollows:configure",
           },
           {
             type: 2,
             style: 2,
-            label: "Hollow Requests",
+            label: "Hollow requests",
             custom_id: "hollows:requests",
           },
           { type: 2, style: 2, label: "Teams", custom_id: "teams:list" },
@@ -230,13 +230,13 @@ export function settingsMessage(settings: Settings): Message {
           {
             type: 2,
             style: 2,
-            label: "Equipment Pool",
+            label: "Equipment pool",
             custom_id: "sharpen:equipment",
           },
           {
             type: 2,
             style: 2,
-            label: "Open Dashboard",
+            label: "Open dashboard",
             custom_id: "sharpen:activity",
           },
         ],
@@ -535,19 +535,19 @@ export function ringMessage(
           {
             type: 2,
             style: 1,
-            label: "Log Sharpening",
+            label: "Log sharpening",
             custom_id: `hollows:usage:${ring.id}`,
           },
           {
             type: 2,
             style: 2,
-            label: "Replace Ring",
+            label: "Replace ring",
             custom_id: `hollows:replace:${ring.id}:${ring.generation}`,
           },
           {
             type: 2,
             style: 2,
-            label: "Set Ring Life",
+            label: "Set ring life",
             custom_id: `hollows:remaining:${ring.id}:${ring.generation}`,
           },
           {
@@ -559,7 +559,7 @@ export function ringMessage(
           {
             type: 2,
             style: 2,
-            label: "Open Dashboard",
+            label: "Open dashboard",
             custom_id: "sharpen:activity",
           },
         ],
@@ -602,7 +602,7 @@ export function hollowModal(
               {
                 type: 2,
                 style: 2,
-                label: "Browse Hollows",
+                label: "Browse hollows",
                 custom_id: "hollows:catalog:common",
               },
             ],
@@ -720,7 +720,7 @@ export function managementMessage(
         {
           type: 2,
           style: 2,
-          label: "Cancel Session",
+          label: "Cancel session",
           custom_id: `sharpen:close:${config.id}`,
         },
       ],
@@ -732,13 +732,13 @@ export function managementMessage(
         ? {
             type: 2,
             style: 2,
-            label: "Open Dashboard",
+            label: "Open dashboard",
             custom_id: "sharpen:activity",
           }
         : {
             type: 2,
             style: 2,
-            label: "View Session",
+            label: "View session",
             custom_id: `sharpen:view:${config.id}`,
           },
     ],
@@ -794,28 +794,28 @@ export function renderPanel(stock: HollowStock[]): Message {
           {
             type: 2,
             style: 1,
-            label: "Request a Hollow",
+            label: "Request a hollow",
             custom_id: "hollows:request",
           },
           {
             type: 2,
             style: 2,
-            label: "Browse Hollows",
+            label: "Browse hollows",
             custom_id: "hollows:catalog:common",
           },
           {
             type: 2,
             style: 2,
-            label: "My Requests",
+            label: "My requests",
             custom_id: "hollows:mine",
           },
           {
             type: 2,
             style: 2,
-            label: "View Sessions",
+            label: "View sessions",
             custom_id: "sharpen:upcoming",
           },
-          { type: 2, style: 2, label: "My Profile", custom_id: "profile:view" },
+          { type: 2, style: 2, label: "My profile", custom_id: "profile:view" },
         ],
       },
     ],
@@ -919,7 +919,7 @@ export function statisticsMessage(
       {
         type: 2,
         style: 2,
-        label: "Open Dashboard",
+        label: "Open dashboard",
         custom_id: "sharpen:activity",
       },
     ],
@@ -1004,7 +1004,7 @@ export function catalogueMessage(
         {
           type: 2,
           style: 1,
-          label: "Request a Hollow",
+          label: "Request a hollow",
           custom_id: "hollows:request",
         },
       ],

@@ -629,7 +629,7 @@ describe("the Captains thread", () => {
       ).allowed_mentions?.users.sort(),
     ).toEqual([kim, raj]);
     expect(text(alertSend?.body)).toContain(`<@${kim}>`);
-    expect(text(alertSend?.body)).toContain("Manage Game");
+    expect(text(alertSend?.body)).toContain("Manage game");
   });
 
   it("links every post the loop publishes into its own server", async () => {
@@ -1173,7 +1173,7 @@ describe("quiet hours", () => {
 });
 
 describe("the status card", () => {
-  it("is posted with the card, edited in place as answers change, and has Manage Game", async () => {
+  it("is posted with the card, edited in place as answers change, and has Manage game", async () => {
     await seed();
     const g = await game(nowSeconds() + 30 * HOUR);
     discord();

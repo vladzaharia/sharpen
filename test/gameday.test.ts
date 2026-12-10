@@ -538,7 +538,7 @@ describe("the game", () => {
     expect(await rows("ca_alerts")).toEqual([]);
   });
 
-  it("moves its poll revision on every Game Day change, a card answer included", async () => {
+  it("moves its poll revision on every Game day change, a card answer included", async () => {
     await seed();
     const g = await game(nowSeconds() + HOUR);
     const read = (since: number | null) =>

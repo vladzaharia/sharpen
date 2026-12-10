@@ -71,8 +71,8 @@ export function isThisYouMessage(
     rows.map(({ row, id }) => ({
       type: 1,
       components: [
-        { type: 2, style: 1, label: "That's Me", custom_id: id("claim") },
-        { type: 2, style: 2, label: "Not Me", custom_id: id("not-me") },
+        { type: 2, style: 1, label: "That's me", custom_id: id("claim") },
+        { type: 2, style: 2, label: "Not me", custom_id: id("not-me") },
         ...leagueButton(row),
       ],
     })) as MessageRows,

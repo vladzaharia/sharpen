@@ -120,7 +120,7 @@ describe("rich empty states, errors, and request controls", () => {
       interaction({ type: 3, data: { custom_id: "hollows:mine" } }),
     )) as unknown as { data: Message };
     expectRich(empty.data);
-    expect(JSON.stringify(empty)).toContain("Request a Hollow");
+    expect(JSON.stringify(empty)).toContain("Request a hollow");
   });
   it("lets members browse and withdraw only their own requested hollows", async () => {
     const request = (actor: string) =>
@@ -331,9 +331,9 @@ describe("emoji carry meaning", () => {
   });
   it("never reads an emoji from a title or a label", () => {
     for (const title of [
-      "Cancel Reservation",
+      "Cancel reservation",
       "Sharpening complete",
-      "Hollow Requests",
+      "Hollow requests",
       "Profile settings",
       "Reserve a ring",
       "Team history",

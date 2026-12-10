@@ -63,7 +63,7 @@ function reservedContainer(
               {
                 type: 2,
                 style: 2,
-                label: "Cancel Reservation",
+                label: "Cancel reservation",
                 custom_id: `tm:dm:${config?.guildId}:${sessionId}:cancel`,
                 emoji: componentEmoji("cancel"),
               },
@@ -118,7 +118,7 @@ function endedContainer(
         {
           type: 1,
           components: [
-            button("My Games", `tm:dm:${config?.guildId}:-:my-games`),
+            button("My games", `tm:dm:${config?.guildId}:-:my-games`),
             ...(dmRows()[0]?.components ?? []),
           ],
         },
@@ -128,9 +128,9 @@ function endedContainer(
           type: 1,
           components: [
             ...(open
-              ? [button("Reserve Slot", `sharpen:reserve:${sessionId}`, 1)]
+              ? [button("Reserve slot", `sharpen:reserve:${sessionId}`, 1)]
               : []),
-            button("My Games", "tm:me:-:my-games"),
+            button("My games", "tm:me:-:my-games"),
           ],
         },
       ];
@@ -187,7 +187,7 @@ export function offerEnded(
               {
                 type: 2,
                 style: 1,
-                label: "Reserve Slot",
+                label: "Reserve slot",
                 custom_id: `sharpen:reserve:${sessionId}`,
               },
             ],

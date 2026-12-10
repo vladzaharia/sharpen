@@ -577,7 +577,7 @@ describe("game sheet apply", () => {
         scoresheet: scoresheet.replace("Player 19", "Zed Quill"),
         "team-stats": teamStats,
       });
-      // The row stays, cleared, so Game Day sees a version move rather than a missing row.
+      // The row stays, cleared, so Game day sees a version move rather than a missing row.
       expect(ctx.attendance()).toMatchObject([
         { person_id: "a", status: null, source: "game-sheet", version: 1 },
         { person_id: "b", status: "here", source: "roll-call", version: 0 },
@@ -585,7 +585,7 @@ describe("game sheet apply", () => {
     });
   });
 
-  it("moves the Game Day revision when a sheet clears a mark, and a queued op that saw no row conflicts", async () => {
+  it("moves the Game day revision when a sheet clears a mark, and a queued op that saw no row conflicts", async () => {
     await inServer(async (ctx) => {
       ctx.person("a", "Ann", "900019");
       await ctx.night(NOW);
@@ -1106,8 +1106,8 @@ describe("backfill", () => {
   });
 });
 
-describe("Use Sheet and Keep Mine", () => {
-  it("puts Use Sheet, Keep Mine and the game on the alert until it is resolved", async () => {
+describe("Use sheet and Keep mine", () => {
+  it("puts Use sheet, Keep mine and the game on the alert until it is resolved", async () => {
     await inServer(async (ctx) => {
       ctx.person("b", "Bea", "900003");
       ctx.mark("b", "no_show");
@@ -1123,9 +1123,9 @@ describe("Use Sheet and Keep Mine", () => {
       expect(shown).toContain(":use-sheet");
       expect(shown).toContain(":keep-mine");
       expect(shown).toContain(`/apps/gameday/${GAME}`);
-      expect(shown).toContain('"label":"Game Day"');
+      expect(shown).toContain('"label":"Game day"');
       expect(shown).toContain("sharpen_game_day");
-      expect(shown).not.toContain("Open Game");
+      expect(shown).not.toContain("Open game");
       expect(shown).toContain("Marked no-show");
       expect(shown).not.toMatch(/\p{Extended_Pictographic}/u);
       resolveAlert(ctx.core, alert?.id as string, s(NOW));
@@ -1177,7 +1177,7 @@ describe("Use Sheet and Keep Mine", () => {
     });
   });
 
-  it("does not make a no-show of a player the sheet leaves off when Use Sheet is pressed", async () => {
+  it("does not make a no-show of a player the sheet leaves off when Use sheet is pressed", async () => {
     await inServer(async (ctx) => {
       ctx.person("c", "Cy", "900777");
       ctx.mark("c", "here");

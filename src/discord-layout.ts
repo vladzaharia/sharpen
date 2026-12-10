@@ -128,8 +128,7 @@ export function linkedMessage(
       .setStyle(LINK_STYLE)
       .setLabel(link.label)
       .setURL(link.url);
-    const icon = linkEmoji(link.label);
-    const emoji = icon && componentEmoji(icon);
+    const emoji = componentEmoji(linkEmoji(link.url));
     if (emoji) button.setEmoji(emoji);
     container.addSectionComponents(
       new SectionBuilder()
@@ -253,16 +252,30 @@ const teamAction =
     const emoji = TEAM_ACTION[rest[at] ?? ""];
     return typeof emoji === "function" ? emoji(rest.slice(at + 1)) : emoji;
   };
-// Link buttons carry no custom id, so their emoji comes from here, by label.
-const LINK_EMOJI: Record<string, EmojiName> = {
-  "league profile": "league",
-  "game sheet": "league",
-  "open league": "league",
-  "all rules": "rules",
-  "game day": "game_day",
+// Link buttons carry no custom id, so their emoji comes from where they lead: Discord, or the first Sharpen page
+// that matches. A link to any other site is the league's.
+const LINK_DESTINATION: [RegExp, EmojiName][] = [
+  [/^\/dashboard/, "dashboard"],
+  [/^\/teams/, "team"],
+  [/^\/league/, "league"],
+  [/^\/games\//, "game"],
+  [/^\/apps\/gameday/, "game_day"],
+  [/^\/rules/, "rules"],
+  [/^\/$/, "sharpen"],
+];
+export const linkEmoji = (url: string): EmojiName => {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return "league";
+  }
+  if (parsed.hostname === "discord.com") return "servers";
+  return (
+    LINK_DESTINATION.find(([pattern]) => pattern.test(parsed.pathname))?.[1] ??
+    "league"
+  );
 };
-export const linkEmoji = (label: string): EmojiName | undefined =>
-  LINK_EMOJI[label.toLowerCase()];
 /**
  * The one emoji for each control, keyed by its custom id's action (the first two segments); the rest of the id
  * can pick the specific hollow. Every emoji depicts the thing or state the control is about and means one thing.
@@ -352,12 +365,12 @@ export function messageRows(rows: MessageRows): MessageRows {
         button = {
           type: 2,
           style: 5,
-          label: "Open Dashboard",
+          label: "Open dashboard",
           url: webUrl("/dashboard"),
           emoji: componentEmoji("dashboard"),
         };
       else if ("custom_id" in button && id === "profile:activity")
-        button = { ...button, label: "Open Profile" };
+        button = { ...button, label: "Open profile" };
       const label = "label" in button ? (button.label ?? "") : "";
       if ("custom_id" in button) {
         if (destructive.test(label)) button = { ...button, style: 4 };
@@ -369,10 +382,10 @@ export function messageRows(rows: MessageRows): MessageRows {
         const icon = paging.test(label) ? undefined : actionEmoji(id);
         const emoji = icon && componentEmoji(icon);
         button = emoji ? { ...plain, emoji } : plain;
-      } else if (button.style === 5 && !button.emoji) {
-        const icon = linkEmoji(label);
-        const emoji = icon && componentEmoji(icon);
-        if (emoji) button = { ...button, emoji };
+      } else if (button.style === 5) {
+        const emoji = componentEmoji(linkEmoji(button.url ?? ""));
+        const { emoji: _, ...plain } = button;
+        button = emoji ? { ...plain, emoji } : plain;
       }
       if (button.style === 5 || id === "profile:activity") links.push(button);
       else buttons.push(button);

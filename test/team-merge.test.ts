@@ -153,7 +153,7 @@ function seed(sql: Sql) {
   sql.exec(
     "INSERT INTO review_flags (subject, flag, set_by, set_at) VALUES ('person:pa', 'non-league', 'test', 1)",
   );
-  // Game Day: both people have attendance for g1 (the player's stays), the account's alone for g2.
+  // Game day: both people have attendance for g1 (the player's stays), the account's alone for g2.
   for (const [gameId, who, status] of [
     ["g1", "pa", "late"],
     ["g1", "px", "here"],
@@ -694,7 +694,7 @@ describe("Unlink reports what it could not restore", () => {
     }));
 });
 
-describe("Game Day after a merge", () => {
+describe("Game day after a merge", () => {
   it("moves attendance and awards, keeps the player's row and restores on unlink", () =>
     inServer((sql) => {
       seed(sql);

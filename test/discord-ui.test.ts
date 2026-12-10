@@ -304,7 +304,7 @@ describe("player flows in Discord", () => {
       throw new Error("Unexpected network request in test");
     });
   });
-  it("escapes link and heading syntax and shows Manage Session only to those who can use it", () => {
+  it("escapes link and heading syntax and shows Manage session only to those who can use it", () => {
     const stockAll = stock;
     const post = text(renderSession(config, [], 1_900_000_000, stockAll));
     expect(post).not.toContain("[Pay here](");
@@ -391,14 +391,14 @@ describe("player flows in Discord", () => {
       }),
     );
     const button = text(response).match(
-      /"style":(\d),"label":"Confirm New Ring"/,
+      /"style":(\d),"label":"Confirm new ring"/,
     );
     expect(button?.[1]).toBe("4");
   });
   it("lets a player change a reservation from any channel instead of dead-ending, once per delivery", async () => {
     const id = await reserved();
     const again = await workshop().handle(card(`sharpen:reserve:${id}`));
-    expect(text(again)).toContain("Change Hollow");
+    expect(text(again)).toContain("Change hollow");
     expect(text(again)).toContain(`sharpen:cancel:${id}`);
     const change = submitBook(id, "fire-3_8");
     const pending = await workshop().handle(change);
@@ -415,7 +415,7 @@ describe("player flows in Discord", () => {
     expect(text(await queued())).toContain("Reserved");
     expect(await reservedEvents(id)).toEqual([{ hollow_id: "fire-3_8" }]);
   });
-  it("opens the hollow form from Change Hollow and counts a changed booking once", async () => {
+  it("opens the hollow form from Change hollow and counts a changed booking once", async () => {
     const id = await reserved();
     const change = card(`sharpen:change:${id}`);
     const form = await workshop().handle(change);
@@ -429,7 +429,7 @@ describe("player flows in Discord", () => {
     await workshop().handle(submitBook(id, "radius-1_2"));
     expect(await reservedEvents(id)).toHaveLength(2);
   });
-  it("shows Change Hollow only while bookings are open", () => {
+  it("shows Change hollow only while bookings are open", () => {
     const closed = {
       ...config,
       bookingCloseAt: 1_000_000_000,
@@ -457,7 +457,7 @@ describe("player flows in Discord", () => {
     expect(await workshop().handle(view)).toMatchObject({ type: 6 });
     expect(await workshop().handle(view)).toMatchObject({ type: 6 });
   });
-  it("shows Manage Session only in the session's own channel", async () => {
+  it("shows Manage session only in the session's own channel", async () => {
     const id = await reserved();
     const operator = (channel: string) => {
       const input = card(`sharpen:view:${id}`, userId, channel);
@@ -496,7 +496,7 @@ describe("player flows in Discord", () => {
     const open = card("profile:reservation");
     open.data = { ...open.data, values: [id] };
     expect(await workshop().handle(open)).toMatchObject({ type: 6 });
-    expect(text(await queued())).toContain("Change Hollow");
+    expect(text(await queued())).toContain("Change hollow");
     outbound.mockImplementation(async () => Response.json({ id: nextId() }));
     await due();
     await runDurableObjectAlarm(workshop());
@@ -615,6 +615,6 @@ describe("player flows in Discord", () => {
       ids: [...INITIAL_HOLLOWS, "radius-3_8"],
     });
     expect(text(await notices())).toContain("Open server");
-    expect(text(await notices())).not.toContain("Reserve Slot");
+    expect(text(await notices())).not.toContain("Reserve slot");
   });
 });

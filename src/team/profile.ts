@@ -65,7 +65,7 @@ export function teamProfileSection(
             {
               type: 2 as const,
               style: 2 as const,
-              label: "My Games",
+              label: "My games",
               custom_id: "tm:me:-:my-games",
             },
           ]

@@ -408,14 +408,14 @@ export const positionsRow = (): MessageRows[number] => ({
 export const myGamesRow = (): MessageRows[number] => ({
   type: 1,
   components: [
-    { type: 2, style: 2, label: "My Games", custom_id: "tm:me:-:my-games" },
+    { type: 2, style: 2, label: "My games", custom_id: "tm:me:-:my-games" },
   ],
 });
 
 export const profileRow = (): MessageRows[number] => ({
   type: 1,
   components: [
-    { type: 2, style: 2, label: "Open Profile", custom_id: "profile:activity" },
+    { type: 2, style: 2, label: "Open profile", custom_id: "profile:activity" },
   ],
 });
 
@@ -488,7 +488,7 @@ export function cardMessage(core: Core, game: CardGame, now: number): Message {
   const silent = noReply(sql, game.id, teamMemberIds(sql, game.team_id)).length;
 
   const lines = [
-    `${textEmoji("game")} <t:${game.starts_at}:F> · <t:${game.starts_at}:R>`,
+    `${textEmoji("game")} Game <t:${game.starts_at}:F> · <t:${game.starts_at}:R>`,
   ];
   if (
     game.previous_starts_at &&

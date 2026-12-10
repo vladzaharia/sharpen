@@ -104,7 +104,7 @@ describe("/rules", () => {
     );
     const nodes = flat(reply);
     expect(nodes.some((n) => n.type === 3)).toBe(false);
-    const link = nodes.find((n) => n.label === "All Rules");
+    const link = nodes.find((n) => n.label === "All rules");
     expect(link?.style).toBe(5);
     expect(String(link?.url)).toBe(
       "https://krakenhockeyleague.com/uploads/9941/files/KrakenLeagueGuidelinesandRules_v5.7.2026.pdf",
@@ -160,7 +160,7 @@ describe("/rules", () => {
     expect(reply.type).toBe(4);
     expect(text(reply)).toContain("## No rules found");
     expect(
-      flat(reply).some((n) => n.label === "All Rules" && n.style === 5),
+      flat(reply).some((n) => n.label === "All rules" && n.style === 5),
     ).toBe(true);
     expect(flat(reply).some((n) => n.type === 3)).toBe(false);
   });
@@ -180,7 +180,7 @@ describe("/rules", () => {
     const nodes = flat(reply);
     expect((reply as unknown as { type: number }).type).toBe(7);
     expect(text(reply)).toContain("This rule is no longer listed");
-    expect(nodes.some((n) => n.label === "All Rules" && n.style === 5)).toBe(
+    expect(nodes.some((n) => n.label === "All rules" && n.style === 5)).toBe(
       true,
     );
     expect(text(reply)).not.toContain("profile:");
@@ -195,7 +195,7 @@ describe("/rules", () => {
     const reply = await workshop().handle(search("zzzzqx"));
     const nodes = flat(reply);
     expect(text(reply)).toContain("## No rules found");
-    expect(nodes.some((n) => n.label === "All Rules")).toBe(false);
+    expect(nodes.some((n) => n.label === "All rules")).toBe(false);
     expect(nodes.some((n) => n.label === "Open Sharpen")).toBe(true);
   });
 

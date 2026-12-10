@@ -72,7 +72,7 @@ const find = (sql: Sql, gameId: string) =>
 
 const TITLES: Record<Answer, [EmojiName, string]> = {
   in: ["answer_in", "You're in"],
-  maybe: ["answer_maybe", "You're a Maybe"],
+  maybe: ["answer_maybe", "You're a maybe"],
   out: ["answer_out", "You're out"],
 };
 const WHEN = (game: CardGame) =>
@@ -142,7 +142,7 @@ function confirmation(
         ).slice(0, 80),
       ),
     );
-  if (manage) row.push(gameButton(game.id, "manage", "Manage Game"));
+  if (manage) row.push(gameButton(game.id, "manage", "Manage game"));
   // Green is for what was done for the team; leaving is neutral.
   return privateMessage(
     richMessage(
@@ -180,13 +180,13 @@ function dropConfirm(
             {
               type: 2,
               style: 4,
-              label: "Drop Out",
+              label: "Drop out",
               custom_id: id(
                 status === "maybe" && context.dm ? "drop-maybe" : "drop",
                 `:${status}`,
               ),
             },
-            { type: 2, style: 2, label: "Stay In", custom_id: id("in") },
+            { type: 2, style: 2, label: "Stay in", custom_id: id("in") },
           ],
         },
       ],
@@ -241,7 +241,7 @@ function check(context: TeamContext, gameId: string, now: number): Checked {
                   {
                     type: 2 as const,
                     style: 2 as const,
-                    label: "Manage Game",
+                    label: "Manage game",
                     custom_id: `tm:game:${game.id}:manage`,
                   },
                 ],
@@ -625,7 +625,7 @@ function testDm(context: TeamContext) {
               {
                 type: 2,
                 style: 2,
-                label: "My Games",
+                label: "My games",
                 custom_id: myGamesId({ dm: context.dm, guildId }),
               },
             ],
@@ -739,7 +739,7 @@ export function nextGame(
         ? [
             {
               type: 1,
-              components: [gameButton(game.id, "manage", "Manage Game")],
+              components: [gameButton(game.id, "manage", "Manage game")],
             },
           ]
         : []),

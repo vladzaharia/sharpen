@@ -306,7 +306,7 @@ const kinds = (kind: string) =>
       .toArray(),
   );
 
-describe("staged edits and Update Lineup", () => {
+describe("staged edits and Update lineup", () => {
   it("tells each affected player once however many updates ran", async () => {
     await seed();
     const g = await game();
@@ -365,7 +365,7 @@ describe("drop out after publish", () => {
     expect(asked).toContain(`tm:game:${g}:drop:out`);
     expect(asked).toContain(`tm:game:${g}:in`);
     expect(await slotOf(g, who)).toBe(was);
-    // Stay In changes nothing.
+    // Stay in changes nothing.
     await send(click(`tm:game:${g}:in`, playerOf(who)));
     expect(await slotOf(g, who)).toBe(was);
     await send(
@@ -416,7 +416,7 @@ describe("drop out after publish", () => {
     expect(await notices()).toHaveLength(2);
   });
 
-  it("raises a late In alert, and Add as Spare and Keep Off deal with it", async () => {
+  it("raises a late In alert, and Add as Spare and Keep off deal with it", async () => {
     await seed();
     const g = await game();
     await players(g, ...full);
@@ -882,7 +882,7 @@ describe("late alerts", () => {
     expect(outs[1]?.resolved_at).toBeNull();
   });
 
-  it("refuses players on Add as Spare, Keep Off and Scratch", async () => {
+  it("refuses players on Add as Spare, Keep off and Scratch", async () => {
     await seed();
     await inServer((sql) =>
       saveGameSettings(sql, "t1", { min_dressed: 4, max_dressed: 11 }),
@@ -1133,7 +1133,7 @@ describe("drop out from a DM, and with teams off", () => {
     return { ...rest, user: { id: discord, username: "Player" } };
   };
 
-  it("Drop Out and Drop to Maybe in a DM leave the place open", async () => {
+  it("Drop out and Drop to Maybe in a DM leave the place open", async () => {
     await seed(small);
     const g = await game();
     const ids = await players(g, ...tenth);
@@ -1167,7 +1167,7 @@ describe("drop out from a DM, and with teams off", () => {
     }
   });
 
-  it("Move In and Drop Out do nothing while teams are off", async () => {
+  it("Move In and Drop out do nothing while teams are off", async () => {
     await seed(small);
     const g = await game();
     const ids = await players(g, ...tenth);
@@ -1189,7 +1189,7 @@ describe("drop out from a DM, and with teams off", () => {
   });
 });
 
-describe("with the Game Day API", () => {
+describe("with the Game day API", () => {
   const dayCaptain = {
     id: userId,
     name: "Skater",
@@ -1248,7 +1248,7 @@ describe("with the Game Day API", () => {
     );
   });
 
-  it("raises, publishes and fills nothing for a cancelled game, and the Game Day API calls it closed", async () => {
+  it("raises, publishes and fills nothing for a cancelled game, and the Game day API calls it closed", async () => {
     await seed(small);
     const g = await game();
     const ids = await players(g, ...tenth);

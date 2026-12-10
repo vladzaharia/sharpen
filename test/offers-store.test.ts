@@ -882,7 +882,7 @@ describe("offer messages", () => {
   };
   const json = (value: unknown) => JSON.stringify(value);
 
-  it("Reserve Slot reserves only after the modal, closes the offer as reserved and swaps the offer for the reservation", async () => {
+  it("Reserve slot reserves only after the modal, closes the offer as reserved and swaps the offer for the reservation", async () => {
     const s = await setup();
     const player = s.players[0] ?? "";
     await dmOffer(s, player);
@@ -972,7 +972,7 @@ describe("offer messages", () => {
     expect((await offers()).find((r) => r.user_id === a)?.outcome).toBeNull();
   });
 
-  it("No Thanks declines, keeps the rest of the message and leaves nothing to edit", async () => {
+  it("No thanks declines, keeps the rest of the message and leaves nothing to edit", async () => {
     const s = await setup();
     const player = s.players[0] ?? "";
     await dmOffer(s, player);
@@ -983,7 +983,7 @@ describe("offer messages", () => {
     expect(declined.type).toBe(7);
     expect(json(declined)).toContain("Offer declined");
     // An ended offer is neutral and keeps a way on.
-    expect(json(declined)).toContain("My Games");
+    expect(json(declined)).toContain("My games");
     expect(json(declined)).not.toContain("denied");
     expect((await offers())[0]?.outcome).toBe("declined");
     // A second press on the ended offer is plain words with a control.
@@ -1119,7 +1119,7 @@ describe("offer messages", () => {
       data: { custom_id: customId, ...extra },
     } as never);
 
-  it("the In confirmation carries the offer as its second container; No Thanks leaves the first untouched", async () => {
+  it("the In confirmation carries the offer as its second container; No thanks leaves the first untouched", async () => {
     const s = await setup();
     const player = s.players[0] ?? "";
     const confirmation = json(
@@ -1133,7 +1133,18 @@ describe("offer messages", () => {
       id: "400000000000000001",
       flags: (1 << 15) | 64,
       components: [
-        { type: 17, components: [{ type: 10, content: "## In" }] },
+        {
+          type: 17,
+          components: [
+            { type: 10, content: "## In" },
+            {
+              type: 1,
+              components: [
+                { type: 2, style: 2, label: "Open", custom_id: "other:thing" },
+              ],
+            },
+          ],
+        },
         {
           type: 17,
           components: [
@@ -1162,10 +1173,10 @@ describe("offer messages", () => {
       ),
     );
     expect(ended).toContain("Offer ended");
-    expect(ended).toContain("Reserve Slot");
+    expect(ended).toContain("Reserve slot");
   });
 
-  it("Reserve Slot from the confirmation swaps only the offer for the reservation", async () => {
+  it("Reserve slot from the confirmation swaps only the offer for the reservation", async () => {
     const s = await setup();
     const player = s.players[0] ?? "";
     await say(s, player, "in");
@@ -1173,7 +1184,18 @@ describe("offer messages", () => {
       id: "400000000000000001",
       flags: (1 << 15) | 64,
       components: [
-        { type: 17, components: [{ type: 10, content: "## In" }] },
+        {
+          type: 17,
+          components: [
+            { type: 10, content: "## In" },
+            {
+              type: 1,
+              components: [
+                { type: 2, style: 2, label: "Open", custom_id: "other:thing" },
+              ],
+            },
+          ],
+        },
         {
           type: 17,
           components: [
@@ -1219,7 +1241,7 @@ describe("offer messages", () => {
         sharpening: { ...DEFAULT_SETTINGS.sharpening, offerExtra },
       });
     });
-  it("a DM reservation carries Cancel Reservation and cancelling frees the slot", async () => {
+  it("a DM reservation carries Cancel reservation and cancelling frees the slot", async () => {
     const s = await setup({ players: 1, slots: 1 });
     const [a = ""] = s.players;
     await dmOffer(s, a);
@@ -1273,7 +1295,18 @@ describe("offer messages", () => {
       id: "400000000000000001",
       flags: (1 << 15) | 64,
       components: [
-        { type: 17, components: [{ type: 10, content: "## In" }] },
+        {
+          type: 17,
+          components: [
+            { type: 10, content: "## In" },
+            {
+              type: 1,
+              components: [
+                { type: 2, style: 2, label: "Open", custom_id: "other:thing" },
+              ],
+            },
+          ],
+        },
         {
           type: 17,
           components: [
@@ -1389,7 +1422,18 @@ describe("offer messages", () => {
       [a, b].sort(),
     );
     const original = [
-      { type: 17, components: [{ type: 10, content: "## In" }] },
+      {
+        type: 17,
+        components: [
+          { type: 10, content: "## In" },
+          {
+            type: 1,
+            components: [
+              { type: 2, style: 2, label: "Open", custom_id: "other:thing" },
+            ],
+          },
+        ],
+      },
       {
         type: 17,
         components: [
@@ -1549,7 +1593,7 @@ describe("offer messages", () => {
     const body = JSON.parse(bodies[0] ?? "{}") as {
       components: unknown[];
     };
-    expect(JSON.stringify(body.components[0])).toContain("Today");
+    expect(JSON.stringify(body.components[0])).toContain("Game today");
     expect(JSON.stringify(body.components.at(-1))).toContain(
       "Sharpen before the game?",
     );

@@ -48,7 +48,7 @@ export function leagueButton(row: RosterRow) {
     row.season_ref,
   );
   return url
-    ? [{ type: 2 as const, style: 5 as const, label: "League Profile", url }]
+    ? [{ type: 2 as const, style: 5 as const, label: "League profile", url }]
     : [];
 }
 
@@ -149,7 +149,7 @@ export function linkSection(core: Core, personId: string): ProfileSection {
         buttons.push({
           type: 2,
           style: 2,
-          label: "Ask for Access",
+          label: "Ask for access",
           custom_id: `tm:me:${team.id}:ask-access`,
         });
     }
@@ -168,13 +168,13 @@ export function linkSection(core: Core, personId: string): ProfileSection {
       {
         type: 2,
         style: 1,
-        label: "That's Me",
+        label: "That's me",
         custom_id: `tm:me:${serverSubject(only)}:claim`,
       },
       {
         type: 2,
         style: 2,
-        label: "Not Me",
+        label: "Not me",
         custom_id: `tm:me:${serverSubject(only)}:not-me`,
       },
       ...leagueButton(row),
@@ -184,7 +184,7 @@ export function linkSection(core: Core, personId: string): ProfileSection {
     buttons.push({
       type: 2,
       style: 2,
-      label: "Is This Me?",
+      label: "Is this me?",
       custom_id: "tm:me:-:link",
     });
   }

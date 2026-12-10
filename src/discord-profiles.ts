@@ -129,7 +129,7 @@ export function profileMessage(
     {
       type: 2,
       style: profile.registered_at ? 2 : 1,
-      label: profile.registered_at ? "Edit Profile" : "Register",
+      label: profile.registered_at ? "Edit profile" : "Register",
       custom_id: "profile:edit",
     },
     ...(section?.buttons ?? []),
@@ -142,13 +142,13 @@ export function profileMessage(
     {
       type: 2,
       style: 2,
-      label: "View Sessions",
+      label: "View sessions",
       custom_id: "sharpen:upcoming",
     },
     {
       type: 2,
       style: 2,
-      label: "Open Profile",
+      label: "Open profile",
       custom_id: "profile:activity",
     },
   ];
@@ -162,7 +162,7 @@ export function profileMessage(
         {
           type: 2,
           style: 2,
-          label: "Manage Rings",
+          label: "Manage rings",
           custom_id: "hollows:manage",
         },
         { type: 2, style: 2, label: "Teams", custom_id: "teams:list" },
@@ -175,7 +175,7 @@ export function profileMessage(
         {
           type: 2,
           style: 2,
-          label: "Hollow Requests",
+          label: "Hollow requests",
           custom_id: "hollows:requests",
         },
       ],
@@ -186,7 +186,7 @@ export function profileMessage(
         {
           type: 2,
           style: 5,
-          label: "Open Dashboard",
+          label: "Open dashboard",
           url: webUrl("/dashboard", guildId || undefined),
           emoji: componentEmoji("dashboard"),
         },
@@ -200,7 +200,7 @@ export function profileMessage(
         {
           type: 2,
           style: 1,
-          label: "Request a Hollow",
+          label: "Request a hollow",
           custom_id: "hollows:request",
         },
       ],
@@ -212,7 +212,7 @@ export function profileMessage(
         {
           type: 2,
           style: 1,
-          label: "Choose Hollow",
+          label: "Choose hollow",
           custom_id: `sharpen:reserve:${continuation.slice(8)}`,
         },
       ],
@@ -339,7 +339,7 @@ export function historyMessage(profile: Profile, page: number): Message {
             custom_id: `profile:history:${offset / 10 + 1}`,
             disabled: offset + 10 >= profile.history.length,
           },
-          { type: 2, style: 2, label: "My Profile", custom_id: "profile:view" },
+          { type: 2, style: 2, label: "My profile", custom_id: "profile:view" },
         ],
       },
     ],

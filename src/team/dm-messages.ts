@@ -40,7 +40,7 @@ const cardLink = (url: string | undefined): MessageRows =>
             {
               type: 2,
               style: 5,
-              label: "Game Card",
+              label: "Game card",
               url,
               emoji: componentEmoji("game"),
             },
@@ -56,7 +56,7 @@ export const offerGameMessage = (
 ): Message =>
   richMessage(
     title(game),
-    [`${textEmoji("game")} <t:${game.starts_at}:F>`],
+    [`${textEmoji("game")} Game <t:${game.starts_at}:F>`],
     cardLink(cardUrl),
   );
 
@@ -114,7 +114,7 @@ const myGamesButton = (guildId: string) =>
   ({
     type: 2,
     style: 2,
-    label: "My Games",
+    label: "My games",
     custom_id: myGamesId({ dm: true, guildId }),
   }) as const;
 
@@ -178,7 +178,7 @@ export function nudgeMessage(
   const lines = [
     `${textEmoji(emoji)} ${state}`,
     ...(flags.length ? [flags.join(" · ")] : []),
-    `${textEmoji("game")} <t:${game.starts_at}:F> · <t:${game.starts_at}:R>`,
+    `${textEmoji("game")} Game <t:${game.starts_at}:F> · <t:${game.starts_at}:R>`,
   ];
   const where = game.rink
     ? `${textEmoji("rink")} ${escapeMarkdown(game.rink)}`
@@ -235,7 +235,7 @@ export function gameDayMessage(
   spot?: Spot,
 ): Message {
   const lines = [
-    `${textEmoji("game_day")} Today <t:${game.starts_at}:t> · <t:${game.starts_at}:R>`,
+    `${textEmoji("game_day")} Game today <t:${game.starts_at}:t> · <t:${game.starts_at}:R>`,
   ];
   const detail = details(game);
   if (detail) lines.push(detail);
@@ -272,10 +272,10 @@ export function gameDayMessage(
             {
               type: 2,
               style: late ? 1 : 2,
-              label: "Running Late",
+              label: "Running late",
               custom_id: id("late"),
             },
-            { type: 2, style: 2, label: "Can't Make It", custom_id: id("out") },
+            { type: 2, style: 2, label: "Can't make it", custom_id: id("out") },
           ],
         };
   return richMessage(
@@ -307,7 +307,7 @@ export function answeredForMessage(
       by
         ? `${textEmoji(emoji)} ${escapeMarkdown(by.name)} ${textEmoji(by.rank === "captain" ? "rank_c" : "rank_a")} marked you ${word}`
         : `${textEmoji(emoji)} ${state}`,
-      `${textEmoji("game")} <t:${game.starts_at}:f>`,
+      `${textEmoji("game")} Game <t:${game.starts_at}:f>`,
     ],
     keepOrder([
       {
@@ -379,7 +379,7 @@ export function movedMessage(
     }) as const;
   const choices =
     reask && !answered
-      ? [button("still-in", "Still In"), button("out", "Out")]
+      ? [button("still-in", "Still in"), button("out", "Out")]
       : mine?.status === "out"
         ? [button("in", "In")]
         : [button("out", "Out")];
@@ -418,8 +418,8 @@ export function lineupChangedMessage(
       spotLine(spot, true),
       ...(row ? [row] : []),
       today
-        ? `${textEmoji("game_day")} Today <t:${game.starts_at}:t>`
-        : `${textEmoji("game")} <t:${game.starts_at}:f>`,
+        ? `${textEmoji("game_day")} Game today <t:${game.starts_at}:t>`
+        : `${textEmoji("game")} Game <t:${game.starts_at}:f>`,
       ...(out ? [`${textEmoji("answer_out")} You're out`] : []),
     ],
     keepOrder([
@@ -431,7 +431,7 @@ export function lineupChangedMessage(
             : {
                 type: 2,
                 style: 2,
-                label: "Can't Make It",
+                label: "Can't make it",
                 custom_id: id("out"),
               },
           ...cardLink(cardUrl).flatMap((link) => link.components),

@@ -1,5 +1,6 @@
 import { reset } from "cloudflare:test";
 import { afterEach, beforeEach, expect, vi } from "vitest";
+import { messagesIn, messageViolations } from "./message-rules";
 import { brokenMode, registerTeamStub, STUB_EVENTS } from "./team-stub";
 
 // Second run of the whole suite (`vitest run --mode broken`): a team module whose migrations and hooks throw is registered for every test, and its isolation events are expected on top of each test's own declaration.
@@ -27,7 +28,20 @@ const eventOf = (line: string) => {
   }
 };
 export const outbound = vi.fn<typeof fetch>();
+// Every Discord message a test builds, whether it is answered or sent, follows the UI rules.
+const broken = new Set<string>();
+const check = (value: unknown) => {
+  for (const message of messagesIn(value))
+    for (const violation of messageViolations(message)) broken.add(violation);
+};
+const realJson = Response.prototype.json;
+Response.prototype.json = async function (this: Response) {
+  const value = await realJson.call(this);
+  check(value);
+  return value;
+};
 beforeEach(() => {
+  broken.clear();
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2030-01-01T12:00:00Z"));
   outbound
@@ -42,6 +56,12 @@ beforeEach(() => {
     });
 });
 afterEach(async () => {
+  for (const [, init] of outbound.mock.calls)
+    if (typeof init?.body === "string")
+      try {
+        check(JSON.parse(init.body));
+      } catch {}
+  expect([...broken].sort(), "Discord message rules").toEqual([]);
   await reset();
   vi.unstubAllGlobals();
   vi.useRealTimers();

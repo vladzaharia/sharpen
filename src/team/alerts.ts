@@ -543,7 +543,7 @@ function lateButtons(
       {
         type: 2,
         style: 5,
-        label: "Open Game",
+        label: "Open game",
         url: webUrl(`/games/${gameId}`),
       },
     ];
@@ -566,9 +566,9 @@ function lateButtons(
     return [
       ...move,
       button("Add as Spare", "add-spare"),
-      button("Keep Off", "keep-off"),
+      button("Keep off", "keep-off"),
     ];
-  return [...move, button("Manage Game", "manage")];
+  return [...move, button("Manage game", "manage")];
 }
 
 /** The alert as a message: in the Captains thread (`dm` false), or in a direct message, where only links work. */
@@ -621,20 +621,20 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
                   {
                     type: 2 as const,
                     style: 1 as const,
-                    label: "Use Sheet",
+                    label: "Use sheet",
                     custom_id: `tm:alert:${ref}:use-sheet`,
                   },
                   {
                     type: 2 as const,
                     style: 2 as const,
-                    label: "Keep Mine",
+                    label: "Keep mine",
                     custom_id: `tm:alert:${ref}:keep-mine`,
                   },
                 ]),
             {
               type: 2,
               style: 5,
-              label: "Game Day",
+              label: "Game day",
               url: webUrl(`/apps/gameday/${game.id}`),
             },
           ]
@@ -645,7 +645,7 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
                 {
                   type: 2,
                   style: 2,
-                  label: "Manage Game",
+                  label: "Manage game",
                   custom_id: `tm:alert:${ref}:manage`,
                 },
               ]
@@ -654,13 +654,13 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
                   {
                     type: 2,
                     style: 2,
-                    label: "I'm On It",
+                    label: "I'm on it",
                     custom_id: `tm:alert:${ref}:manage`,
                   },
                   {
                     type: 2,
                     style: 5,
-                    label: "Open Game",
+                    label: "Open game",
                     url: webUrl(`/games/${game.id}`),
                   },
                 ]
@@ -668,7 +668,7 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
                   {
                     type: 2,
                     style: 5,
-                    label: game && dm ? "Open Game" : "Open Dashboard",
+                    label: game && dm ? "Open game" : "Open dashboard",
                     url: webUrl(
                       game && dm
                         ? `/games/${game.id}`
@@ -750,13 +750,13 @@ function statusMessage(core: Core, gameId: string, dm = false): Message | null {
             ? {
                 type: 2,
                 style: 5,
-                label: "Open Game",
+                label: "Open game",
                 url: webUrl(`/games/${game.id}`),
               }
             : {
                 type: 2,
                 style: 2,
-                label: "Manage Game",
+                label: "Manage game",
                 custom_id: `tm:game:${game.id}:manage`,
               },
         ],
@@ -1967,7 +1967,7 @@ export const alertManage: TeamHandler = (context) => {
                     {
                       type: 2,
                       style: 2,
-                      label: "Manage Game",
+                      label: "Manage game",
                       custom_id: `tm:game:${gameId}:manage`,
                     },
                   ],
@@ -2015,7 +2015,7 @@ export const alertLate: TeamHandler = (context) => {
           {
             type: 2 as const,
             style: 2 as const,
-            label: "Manage Game",
+            label: "Manage game",
             custom_id: `tm:game:${alert.game_id}:manage`,
           },
         ],

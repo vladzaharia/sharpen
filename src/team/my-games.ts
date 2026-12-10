@@ -129,7 +129,7 @@ export function myGamesMessage(
   const container = new ContainerBuilder().setAccentColor(0x28a07c);
   container.addTextDisplayComponents(
     new TextDisplayBuilder().setContent(
-      games.length ? "## My Games" : "## My Games\nNo games yet",
+      games.length ? "## My games" : "## My games\nNo games yet",
     ),
   );
   for (const game of games) {
@@ -186,7 +186,7 @@ export function myGamesMessage(
       type: 1,
       components: [
         ...(games.length
-          ? [button(meId(where, "-", "games"), "Skip Games")]
+          ? [button(meId(where, "-", "games"), "Skip games")]
           : []),
         button(meId(where, "-", "ranks"), "Positions"),
         button(meId(where, "-", "reminders"), "Reminders"),
@@ -238,7 +238,7 @@ export function skipModal(
     type: 9,
     data: new ModalBuilder()
       .setCustomId(submitId)
-      .setTitle("Skip Games")
+      .setTitle("Skip games")
       .addLabelComponents(
         new LabelBuilder().setLabel("Games").setStringSelectMenuComponent(
           new StringSelectMenuBuilder()

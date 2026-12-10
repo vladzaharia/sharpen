@@ -130,7 +130,7 @@ type TeamRow = {
 const dashboard = (): MessageRows[number]["components"][number] => ({
   type: 2,
   style: 5,
-  label: "Open League",
+  label: "Open league",
   url: webUrl("/league"),
 });
 
@@ -197,7 +197,7 @@ function failedMessage(core: Core, teamId: string): Message | null {
           {
             type: 2,
             style: 2,
-            label: "Sync Now",
+            label: "Sync now",
             custom_id: `tm:alert:${teamId}:sync`,
           },
           dashboard(),

@@ -32,7 +32,7 @@ export const refusalRows = (dm: boolean): MessageRows =>
             {
               type: 2,
               style: 2,
-              label: "Open Profile",
+              label: "Open profile",
               custom_id: "profile:activity",
             },
           ],
