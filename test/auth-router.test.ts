@@ -77,16 +77,16 @@ describe("the routing rule", () => {
     const cookie = await login("32");
     for (const host of HOMES) {
       expect(await where(at(host, "/?next=%2Fhollows"), cookie), host).toBe(
-        "https://sharpen.here/hollows",
+        "https://admin.sharpen.here/hollows",
       );
       expect(
         await where(at(host, "/?next=https%3A%2F%2Fevil.example"), cookie),
         host,
-      ).toBe(`https://sharpen.here/dashboard?guild=${guildId}`);
+      ).toBe(`https://admin.sharpen.here/?guild=${guildId}`);
       expect(
         await where(at(host, "/?next=%2F%2Fevil.example"), cookie),
         host,
-      ).toBe(`https://sharpen.here/dashboard?guild=${guildId}`);
+      ).toBe(`https://admin.sharpen.here/?guild=${guildId}`);
     }
   });
 
@@ -95,7 +95,7 @@ describe("the routing rule", () => {
     const cookie = await login("32");
     for (const host of [...HOMES, "sharpen.here"])
       expect(await where(at(host, "/go"), cookie), host).toBe(
-        `https://sharpen.here/dashboard?guild=${guildId}`,
+        `https://admin.sharpen.here/?guild=${guildId}`,
       );
   });
 
@@ -104,7 +104,7 @@ describe("the routing rule", () => {
     const several = await login("32");
     for (const host of HOMES)
       expect(await where(at(host, "/"), several), host).toBe(
-        "https://sharpen.here/apps?from=app",
+        "https://home.sharpen.here/?from=app",
       );
     // Not a member of any server: no app, not even the Player app.
     const none = await login("0");
@@ -113,10 +113,10 @@ describe("the routing rule", () => {
       throw new Error("Unexpected network request");
     });
     expect(await where(at("go.sharpen.here", "/"), none)).toBe(
-      "https://sharpen.here/apps?from=app",
+      "https://home.sharpen.here/?from=app",
     );
     // Home base itself is served, not redirected.
-    const base = await SELF.fetch(at("sharpen.here", "/apps"), {
+    const base = await SELF.fetch(at("home.sharpen.here", "/?from=app"), {
       headers: { Cookie: several },
       redirect: "manual",
     });
@@ -128,13 +128,16 @@ describe("the routing rule", () => {
     const cookie = await login("0");
     for (const host of HOMES)
       expect(await where(at(host, "/"), cookie), host).toBe(
-        `https://sharpen.here/apps/player?guild=${guildId}`,
+        `https://player.sharpen.here/?guild=${guildId}`,
       );
   });
 
   it("sends a signed-out visit to Home base to auth and back to it", async () => {
     expect(await where(at("sharpen.here", "/apps"))).toBe(
-      "https://auth.sharpen.here/?next=%2Fapps",
+      "https://home.sharpen.here/",
+    );
+    expect(await where(at("home.sharpen.here", "/"))).toBe(
+      "https://auth.sharpen.here/?next=%2Fgo",
     );
   });
 });
@@ -189,7 +192,7 @@ describe("the auth page", () => {
 
   it("sends every other path to the page that owns it", async () => {
     expect(await where(at("auth.sharpen.here", "/hollows?x=1"))).toBe(
-      "https://sharpen.here/hollows?x=1",
+      "https://admin.sharpen.here/hollows?x=1",
     );
   });
 
@@ -245,13 +248,13 @@ describe("the auth page", () => {
     const cookie = await login("0");
     expect(
       await where(at("auth.sharpen.here", "/?next=%2Fhollows"), cookie),
-    ).toBe("https://sharpen.here/hollows");
+    ).toBe("https://admin.sharpen.here/hollows");
     expect(
       await where(at("sharpen.here", "/signin?next=%2Fhollows"), cookie),
     ).toBe("https://auth.sharpen.here/?next=%2Fhollows");
     expect(
       await where(at("auth.sharpen.here", "/?next=%2F%2Fevil.example"), cookie),
-    ).toBe("https://sharpen.here/go");
+    ).toBe("https://go.sharpen.here/");
   });
 
   it("keeps a signed server link through to the sign-in page", async () => {

@@ -47,13 +47,13 @@ const urlOf = (v: string | URL | undefined) => new URL(v as string | URL);
 const at = (host: string, path: string) => new URL(`https://${host}${path}`);
 
 describe("client host rewrite", () => {
-  it("is off in single-host mode, in the Activity and while the apex owns every page", () => {
+  it("is off in single-host mode, in the Activity and while the apex owns every page, and on by default", () => {
     expect(hostRewrite(at("sharpen.example", "/"), false, ALL)).toBeUndefined();
     expect(hostRewrite(at("sharpen.here", "/"), true, ALL)).toBeUndefined();
     expect(
       hostRewrite(at("sharpen.here", "/"), false, APEX_ONLY),
     ).toBeUndefined();
-    expect(hostRewrite(at("sharpen.here", "/"), false)).toBeUndefined();
+    expect(hostRewrite(at("sharpen.here", "/"), false)).toBeDefined();
   });
 
   it("is the identity on the apex whatever the table says", () => {
@@ -171,8 +171,11 @@ describe("client host rewrite", () => {
 
 describe("client host links", () => {
   it("leaves every link on the apex while the apex owns every page", () => {
-    expect(appHref("/apps/sharpening?guild=1")).toBe(
+    expect(appHref("/apps/sharpening?guild=1", APEX_ONLY)).toBe(
       "https://sharpen.here/apps/sharpening?guild=1",
+    );
+    expect(appHref("/apps/sharpening?guild=1")).toBe(
+      "https://sharpening.sharpen.here/?guild=1",
     );
     expect(appHref("/apps/gameday?guild=1", GAMEDAY_OWNS)).toBe(
       "https://gameday.sharpen.here/?guild=1",
@@ -186,19 +189,24 @@ describe("client host links", () => {
     expect(
       appHref(
         `/apps/sharpening?guild=${guild}&event=${encodeURIComponent(event)}`,
+        APEX_ONLY,
       ),
     ).toBe(old);
-    expect(appHref(`/apps/sharpening?guild=${guild}&event=ev1`)).toBe(
-      "https://sharpen.here/apps/sharpening?guild=123&event=ev1",
-    );
+    expect(
+      appHref(`/apps/sharpening?guild=${guild}&event=ev1`, APEX_ONLY),
+    ).toBe("https://sharpen.here/apps/sharpening?guild=123&event=ev1");
   });
 
   it("signs in on /signin until the auth host serves", () => {
     const loc = { origin: "https://sharpen.here", hostname: "sharpen.here" };
-    expect(signInHref("/apps?x=1", loc, false)).toBe(
+    expect(signInHref("/apps?x=1", loc, false, APEX_ONLY)).toBe(
       "/signin?next=%2Fapps%3Fx%3D1",
     );
-    expect(signedOutHref(loc)).toBe("/");
+    expect(signedOutHref(loc, APEX_ONLY)).toBe("/");
+    expect(signInHref("/apps?x=1", loc, false)).toBe(
+      "https://auth.sharpen.here/?next=%2Fapps%3Fx%3D1",
+    );
+    expect(signedOutHref(loc)).toBe("https://auth.sharpen.here/");
   });
 
   it("keeps an installed apex window in scope today", () => {
@@ -270,13 +278,17 @@ describe("legacy app paths on the apex", () => {
     expect(legacyAppUrl(at("sharpen.here", "/apps/player"), player)?.href).toBe(
       "https://player.sharpen.here/",
     );
-    expect(legacyAppUrl(at("sharpen.here", "/apps/player"))).toBeNull();
+    expect(
+      legacyAppUrl(at("sharpen.here", "/apps/player"), APEX_ONLY),
+    ).toBeNull();
     expect(legacyAppUrl(at("sharpen.here", "/apps"), ALL)).toBeNull();
     expect(legacyAppUrl(at("sharpen.here", "/apps/unknown"), ALL)).toBeNull();
   });
 
   it("do not move while the apex owns them", () => {
-    expect(legacyAppUrl(at("sharpen.here", "/apps/gameday"))).toBeNull();
+    expect(
+      legacyAppUrl(at("sharpen.here", "/apps/gameday"), APEX_ONLY),
+    ).toBeNull();
   });
   it("move to the app's host once it serves, keeping the query", () => {
     expect(
@@ -323,7 +335,7 @@ describe("legacy notice", () => {
     expect(notice.action === "notice" && notice.name).toBe("Sharpen");
   });
   it("does nothing today, on the app's own host, or in single-host mode", () => {
-    expect(legacyNotice(old, false, false).action).toBe("none");
+    expect(legacyNotice(old, false, false, APEX_ONLY).action).toBe("none");
     expect(
       legacyNotice(
         "https://gameday.sharpen.here/apps/gameday/team/lineup",

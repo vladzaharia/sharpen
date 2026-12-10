@@ -98,9 +98,7 @@ describe("one sign-in on every host", () => {
       "sharpen_session=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax",
       "__Host-sharpen_login=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax",
     ]);
-    expect(done.headers.get("Location")).toBe(
-      "https://sharpen.here/apps/gameday",
-    );
+    expect(done.headers.get("Location")).toBe("https://gameday.sharpen.here/");
   });
 
   it("starts on auth from every host but the apex, query kept", async () => {
@@ -226,7 +224,7 @@ describe("one sign-in on every host", () => {
       `__Secure-sharpen_session=${sessionOf(dev.done)}; Domain=sharpen.localhost; Path=/; Max-Age=43200; Secure; HttpOnly; SameSite=Lax`,
     );
     expect(dev.done.headers.get("Location")).toBe(
-      "https://sharpen.localhost/apps/gameday",
+      "https://gameday.sharpen.localhost/",
     );
   });
 });
@@ -354,14 +352,16 @@ describe("next never leaves the host table", () => {
       const { done } = await signIn("sharpen.here", next);
       expect(done.status, next).toBe(302);
       expect(done.headers.get("Location"), next).toBe(
-        "https://sharpen.here/go",
+        "https://go.sharpen.here/",
       );
     }
   });
   it("carries a valid destination, query and all", async () => {
     const next = "/apps/gameday?guild=100000000000000001";
     const { done } = await signIn("sharpen.here", next);
-    expect(done.headers.get("Location")).toBe(`https://sharpen.here${next}`);
+    expect(done.headers.get("Location")).toBe(
+      "https://gameday.sharpen.here/?guild=100000000000000001",
+    );
   });
 });
 
@@ -391,18 +391,16 @@ describe("a signed-out visit to an app host returns to the exact page", () => {
       );
       const { done } = await signIn(host, asked);
       expect(done.headers.get("Location"), host).toBe(
-        `https://sharpen.here${asked}`,
+        "https://gameday.sharpen.here/?guild=100000000000000001",
       );
     }
   });
-  it("sends an app host's own address to the page it stands for", async () => {
+  it("serves an app host's own address as the page it stands for", async () => {
     const response = await SELF.fetch(at("gameday.sharpen.here", "/"), {
       redirect: "manual",
     });
-    expect(response.status).toBe(302);
-    expect(response.headers.get("Location")).toBe(
-      "https://sharpen.here/apps/gameday",
-    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Location")).toBeNull();
   });
 });
 

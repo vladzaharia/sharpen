@@ -52,8 +52,8 @@ export const HOST_ROLES: readonly HostRole[] = [
   ...(Object.keys(SUBDOMAINS) as Exclude<HostRole, "apex">[]),
 ];
 
-/** Hosts that serve their own pages. Every other host sends its pages to the apex. */
-export const PAGE_HOSTS: ReadonlySet<HostRole> = new Set<HostRole>(["apex"]);
+/** Hosts that serve their own pages: every role, each app on its own host. */
+export const PAGE_HOSTS: ReadonlySet<HostRole> = new Set<HostRole>(HOST_ROLES);
 
 /** Hosts that run the OAuth callback: auth, and the apex for apps pinned before the move. */
 const OAUTH_HOSTS: ReadonlySet<HostRole> = new Set<HostRole>(["apex", "auth"]);
