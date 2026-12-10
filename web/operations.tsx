@@ -9,8 +9,8 @@ import {
   HOLLOW_CHANGE_NEEDS,
   HOLLOW_CHANGE_PASSES,
   OPEN_IN_DISCORD,
-  postFailedIn,
   postRetryingIn,
+  sessionPostFailed,
 } from "../src/copy";
 import { postDelivery } from "../src/core/post-state";
 import { parseRepeat, type RepeatRule } from "../src/recurrence";
@@ -308,12 +308,8 @@ function SessionsContent({ data }: { data: Dashboard }) {
   };
   const renderSession = (session: Session) => {
     const scheduled = sessionStatus(session, now) === "scheduled";
-    const failed =
-      postDelivery({
-        error: session.deliveryError,
-        active: session.deliveryActive,
-        attempts: session.deliveryAttempts,
-      }) === "failed";
+    const delivery = pendingPost(session, now);
+    const failed = delivery === "failed";
     const channel = data.channels.find(
       (choice) => choice.id === session.channelId,
     )?.name;
@@ -446,14 +442,11 @@ function SessionsContent({ data }: { data: Dashboard }) {
               />
             </div>
           ))}
-          {session.deliveryError && !session.messageId && (
-            <Notice tone={session.deliveryActive ? "warning" : "error"}>
-              {session.deliveryActive
+          {(delivery === "failed" || delivery === "retrying") && (
+            <Notice tone={delivery === "retrying" ? "warning" : "error"}>
+              {delivery === "retrying"
                 ? postRetryingIn(channel ? `#${channel}` : "the channel")
-                : postFailedIn(
-                    "Sharpen",
-                    channel ? `#${channel}` : "the channel",
-                  )}
+                : sessionPostFailed(channel)}
             </Notice>
           )}
           {!session.cancelled && (
@@ -518,6 +511,7 @@ function SessionsContent({ data }: { data: Dashboard }) {
                 )}
                 {scheduled && (
                   <RowMenuItem
+                    destructive
                     onClick={() => show({ kind: "cancel", session })}
                   >
                     Cancel session

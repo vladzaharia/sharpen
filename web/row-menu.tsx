@@ -15,7 +15,6 @@ export function RowMenu({
       <Menu.Trigger
         className="button button--quiet icon-button"
         aria-label={label}
-        title={label}
       >
         <Ellipsis size={18} aria-hidden />
       </Menu.Trigger>
@@ -38,9 +37,19 @@ export function RowMenu({
 
 export function RowMenuItem({
   render,
+  destructive,
   ...props
 }: Omit<ComponentProps<typeof Menu.Item>, "render"> & {
   render?: ReactElement;
+  /** An action that deletes or revokes: the text takes the error tone. */
+  destructive?: boolean;
 }) {
-  return <Menu.Item className="row-menu-item" render={render} {...props} />;
+  return (
+    <Menu.Item
+      className="row-menu-item"
+      data-destructive={destructive || undefined}
+      render={render}
+      {...props}
+    />
+  );
 }
