@@ -223,10 +223,28 @@ export default async function ({ browser, origin, output }) {
       fullPage: true,
     });
 
+    // The control ends at the same edge answered or not, and answering does not move it.
+    const edge = async (row) => {
+      const box = await row.getByRole("radiogroup").boundingBox();
+      return { left: box.x, right: box.x + box.width };
+    };
+    const before = await edge(open_);
+    const kept = await edge(answered);
+    assert.ok(
+      Math.abs(before.right - kept.right) < 0.5,
+      `home events ${width}: answered and open controls share a right edge`,
+    );
     await open_.getByText("Out", { exact: true }).click();
     await open_.locator(".is-chosen", { hasText: "Out" }).waitFor();
     await page.waitForFunction(
       () => document.querySelectorAll(".player-row--rail").length === 3,
+    );
+    await settle(page);
+    const after = await edge(open_);
+    assert.ok(
+      Math.abs(after.left - before.left) < 0.5 &&
+        Math.abs(after.right - before.right) < 0.5,
+      `home events ${width}: answering does not move the control`,
     );
     const sent = state.actions.at(-1);
     assert.equal(sent.action, "event-answer");

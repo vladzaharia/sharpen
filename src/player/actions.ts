@@ -92,7 +92,12 @@ export type PlayerAction =
     }
   | { action: "phone-save"; phone: string }
   | { action: "appeal"; id: string; expectedVersion: number }
-  | { action: "event-answer"; eventId: string; answer: Answer }
+  | {
+      action: "event-answer";
+      eventId: string;
+      answer: Answer;
+      expectedVersion?: number | null;
+    }
   | {
       action: "reserve";
       sessionId: string;
@@ -251,10 +256,19 @@ export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
     case "event-answer":
       if (!ANSWERS.includes(body.answer as Answer))
         throw new InputError("Choose In, Maybe or Out.", "answer");
+      if (
+        body.expectedVersion !== undefined &&
+        body.expectedVersion !== null &&
+        !Number.isInteger(body.expectedVersion)
+      )
+        throw new InputError(REQUEST_OUT_OF_DATE, "expectedVersion");
       return {
         action: name,
         eventId: text(body.eventId, "eventId"),
         answer: body.answer as Answer,
+        ...(body.expectedVersion === undefined
+          ? {}
+          : { expectedVersion: body.expectedVersion as number | null }),
       };
     case "phone-save":
       if (typeof body.phone !== "string")
@@ -510,6 +524,7 @@ export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
         action.eventId,
         action.answer,
         env.now,
+        action.expectedVersion,
       );
       return {
         answer: {

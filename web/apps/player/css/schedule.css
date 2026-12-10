@@ -205,7 +205,6 @@
   }
   .sched-body > .player-answer {
     margin-block-start: 0.35rem;
-    max-inline-size: 20rem;
   }
   .sched-act {
     align-self: center;

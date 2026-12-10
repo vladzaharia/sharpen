@@ -239,7 +239,64 @@ describe("event answers", () => {
       act("player", { action: "event-answer", eventId: id, answer: "maybe" }),
     ]);
     expect(results.every((r) => !("error" in r))).toBe(true);
-    expect(await answersOf(id)).toHaveLength(1);
+    const stored = await answersOf(id);
+    expect(stored).toHaveLength(1);
+    // Requests run one after the other: the one that wrote last holds version 1.
+    const versions = results.map((r) =>
+      "result" in r
+        ? (r.result as { answer: { status: string; version: number } }).answer
+        : null,
+    );
+    expect(versions.find((a) => a?.version === 1)?.status).toBe(
+      stored[0]?.status,
+    );
+  });
+
+  it("an expected version that is not the stored one is refused", async () => {
+    const id = await event();
+    const send = (extra: Record<string, unknown>) =>
+      refusal("player", {
+        action: "event-answer",
+        eventId: id,
+        answer: "in",
+        ...extra,
+      });
+    expect(await send({ expectedVersion: 3 })).toBe("Answers changed.");
+    expect(await send({ expectedVersion: "x" })).toBe(
+      "This request is out of date.",
+    );
+    expect(await send({ expectedVersion: null })).toBe("");
+    expect(await send({ expectedVersion: 0 })).toBe("");
+    expect(
+      await refusal("player", {
+        action: "event-answer",
+        eventId: id,
+        answer: "out",
+        expectedVersion: null,
+      }),
+    ).toBe("Answers changed.");
+  });
+
+  it("an archived team's event takes no answers", async () => {
+    const id = await event();
+    await inServer((sql) => {
+      sql.exec("UPDATE teams SET archived_at = ? WHERE id = 't1'", NOW);
+      expect(fails(() => answerEvent(sql, as("player"), id, "in", NOW))).toBe(
+        "Event not found.",
+      );
+      sql.exec("UPDATE teams SET archived_at = NULL WHERE id = 't1'");
+    });
+  });
+
+  it("counts and names only people still on the team", async () => {
+    const id = await event();
+    await inServer((sql) => {
+      answerEvent(sql, as("player"), id, "in", NOW);
+      answerEvent(sql, as("other"), id, "out", NOW);
+      sql.exec("UPDATE profiles SET roles = '[]' WHERE person_id = 'other'");
+      expect(eventAnswerCounts(sql, id)).toEqual({ in: 1, maybe: 0, out: 0 });
+      expect(eventAnswers(sql, id).map((a) => a.personId)).toEqual(["player"]);
+    });
   });
 
   it("answers survive a restart", async () => {

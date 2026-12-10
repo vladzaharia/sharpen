@@ -465,21 +465,21 @@ function moveRows(
     // Where `to` holds a row too and `from`'s is newer, `to`'s goes (kept in `dropped` for Unlink) and `from`'s moves.
     let fromNewer = false;
     if (collides && s.newest) {
-      const held = sql
+      const theirs = sql
         .exec<Row>(
           `SELECT * FROM ${s.table} WHERE ${s.column} = ?${where}${unique.sql}`,
           personValue(s, to),
           ...unique.values,
         )
         .toArray()[0];
-      fromNewer = !!held && Number(row[s.newest]) > Number(held[s.newest]);
-      if (held && fromNewer) {
+      fromNewer = !!theirs && Number(row[s.newest]) > Number(theirs[s.newest]);
+      if (theirs && fromNewer) {
         sql.exec(
           `DELETE FROM ${s.table} WHERE ${s.column} = ?${where}${unique.sql}`,
           personValue(s, to),
           ...unique.values,
         );
-        dropped.push({ table: s.table, row: held });
+        dropped.push({ table: s.table, row: theirs });
       }
     }
     if (!collides || fromNewer) {

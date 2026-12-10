@@ -591,7 +591,7 @@ export function Row({
 }) {
   return (
     <li
-      className={`player-row${rail ? " player-row--rail" : ""}${muted ? " player-row--muted" : ""} ${className}`}
+      className={`player-row${rail ? " player-row--rail" : ""}${muted ? " player-row--muted" : ""}${action ? "" : " player-row--stack"} ${className}`}
     >
       {day ? (
         <DayBlock
@@ -738,7 +738,6 @@ export function GameStreamRow({
     <Row
       day={{ ...row, now }}
       rail={needsAnswer(row)}
-      className={needsAnswer(row) ? "player-row--stack" : ""}
       action={
         !unanswered && !reconfirm && row.state === "scheduled" ? (
           <AnswerChip row={row} />
@@ -788,7 +787,7 @@ export function SubAskRow({
       );
   };
   return (
-    <Row day={{ ...game, now }} rail className="player-row--stack">
+    <Row day={{ ...game, now }} rail>
       <p className="player-row__title">Can you sub?</p>
       <TeamsLine row={game} />
       <p className="player-facts">
@@ -1210,7 +1209,6 @@ export function StreamRow({
           day={{ startsAt: item.event.startsAt, timeZone, now }}
           muted={item.event.cancelled}
           rail={needsAnswer(item.event)}
-          className={needsAnswer(item.event) ? "player-row--stack" : ""}
         >
           <p className="player-row__title">{item.event.title}</p>
           <p className="player-facts">
