@@ -35,7 +35,7 @@ export function teamProblem(
   | typeof CANT_ADD
   | undefined {
   if (link.channelId && channelBroken(data, link)) return "Can't post";
-  if (!link.channelId) return "No channel";
+  if (!link.channelId && !link.effective) return "No channel";
   if (!link.roles.some((role) => !roleGone(data, role))) return "No roles";
   if (link.thread) return NO_THREAD;
   if (link.unadded.length) return CANT_ADD;

@@ -135,6 +135,7 @@ import {
   recordVerified,
   resolveChannel,
   snapshotPending,
+  teamPostChannel,
   verifiedChannels,
 } from "./core/slots";
 import { parseLogoEmoji, TeamLogos } from "./core/team-logos";
@@ -361,7 +362,7 @@ import {
   savePositions,
 } from "./team/positions";
 import { importPositions } from "./team/positions-import";
-import { turnOnCounts } from "./team/posts";
+import { followChannels, turnOnCounts } from "./team/posts";
 import { effectiveRank } from "./team/ranks";
 import { enterResult } from "./team/result";
 import { registerRosterStorage } from "./team/roster";
@@ -1182,6 +1183,8 @@ export class Workshop extends DurableObject<Env> {
       links: result.links.map((link) => ({
         ...link,
         thread: on ? (caThreadNote(core, link.id) ?? null) : null,
+        // The same resolver the sender uses, so the page and the posts agree.
+        effective: on ? (teamPostChannel(core, link.id) ?? null) : null,
         // Names of Captains and Alternates are for managers only.
         unadded: on && access.manager ? caUnadded(core, link.id) : [],
       })),
@@ -1280,6 +1283,8 @@ export class Workshop extends DurableObject<Env> {
       id,
       Math.floor(Date.now() / 1000),
       settings.team.autoRollover,
+      (teamId) =>
+        teamPostChannel({ storage: this.ctx.storage }, teamId)?.channelId,
     );
   }
   /** `/api/team/upload`: a schedule or roster file for a linked team, applied like a fetched page (5.8). */
@@ -1614,6 +1619,7 @@ export class Workshop extends DurableObject<Env> {
       // The route found it among this server's channels.
       if (state && state !== "missing")
         recordVerified(this.ctx.storage, [payload.channelId]);
+      followChannels({ storage: this.ctx.storage });
     } else if (payload.action === "team-link-check" && state)
       recordChannelCheck(sql, access, String(payload.teamId ?? ""), state);
     else throw new InputError("Choose a team link.");
@@ -7478,10 +7484,13 @@ export class Workshop extends DurableObject<Env> {
             Math.floor(Date.now() / 1000),
           ),
       noChannel: this.ctx.storage.sql
-        .exec<{ name: string }>(
-          "SELECT name FROM teams WHERE archived_at IS NULL AND channel_id IS NULL AND id IN (SELECT team_id FROM team_roles) ORDER BY name",
+        .exec<{ id: string; name: string }>(
+          "SELECT id, name FROM teams WHERE archived_at IS NULL AND id IN (SELECT team_id FROM team_roles) ORDER BY name",
         )
         .toArray()
+        .filter(
+          (row) => !teamPostChannel({ storage: this.ctx.storage }, row.id),
+        )
         .map((row) => row.name),
     };
   }
