@@ -380,7 +380,7 @@ import {
   withdrawMisfitOffers,
 } from "./team/offer-store";
 import { teamPage, writeRank } from "./team/page";
-import { phoneDigest, setPhone } from "./team/phone";
+import { forgetPhone, phoneDigest, setPhone } from "./team/phone";
 import {
   applyPlayerAction,
   type ClaimOutcome,
@@ -2842,7 +2842,19 @@ export class Workshop extends DurableObject<Env> {
             next: Date.now() + 1000,
             error: null,
           });
-        else
+        else {
+          // The bot hears no leave event: whoever a whole pass did not list has left, and their number goes.
+          const gone = this.profiles.finishMemberPass();
+          if (
+            gone.length &&
+            this.ctx.storage.sql
+              .exec(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'person_phones'",
+              )
+              .toArray().length
+          )
+            for (const personId of gone)
+              forgetPhone(this.ctx.storage.sql, personId);
           this.ctx.storage.kv.put("member-sync", {
             after: "0",
             count: 0,
@@ -2851,6 +2863,7 @@ export class Workshop extends DurableObject<Env> {
             completedAt: Date.now(),
             error: null,
           });
+        }
       });
     } catch (error) {
       this.memberSyncAnswered({

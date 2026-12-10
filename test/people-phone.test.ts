@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PHONE_WHO, REQUEST_OUT_OF_DATE, PHONE_WHO_THEIRS } from "../src/copy";
 import { teamModule } from "../src/team/module";
 import { admin, guildId, workshop } from "./helpers";
+import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -150,5 +151,78 @@ describe("who sees a phone number", () => {
   it("names whose Captains and Alternates see it", () => {
     expect(PHONE_WHO).toBe("Only your Captains and Alternates see it.");
     expect(PHONE_WHO_THEIRS).toBe("Only their Captains and Alternates see it.");
+  });
+});
+
+describe("a number is forgotten when its owner is gone from the server", () => {
+  const SNOW = ["300000000000000001", "300000000000000002"];
+  const sync = (listed: string[]) => {
+    outbound.mockImplementation(async () =>
+      Response.json(
+        listed.map((id) => ({ user: { id, username: id }, roles: [] })),
+      ),
+    );
+    return runInDurableObject(workshop(), async (instance, state) => {
+      state.storage.kv.put("guild-id", guildId);
+      state.storage.kv.put("member-sync", {
+        after: "0",
+        count: 0,
+        next: 0,
+        completedAt: null,
+        error: null,
+      });
+      await (
+        instance as unknown as { syncMemberPage: () => Promise<void> }
+      ).syncMemberPage();
+    });
+  };
+  const phones = () =>
+    inServer((sql) =>
+      sql
+        .exec<{ person_id: string }>(
+          "SELECT person_id FROM person_phones ORDER BY person_id",
+        )
+        .toArray()
+        .map((row) => row.person_id),
+    );
+
+  it("a finished member pass drops the number of someone it did not list, and keeps the rest", async () => {
+    await workshop().bootstrap(guildId);
+    await inServer((sql) => {
+      for (const [index, id] of SNOW.entries()) {
+        sql.exec(
+          "INSERT INTO people (id, name) VALUES (?, ?)",
+          `x${index}`,
+          id,
+        );
+        sql.exec(
+          "INSERT INTO profiles (discord_id, person_id, roles) VALUES (?, ?, '[]')",
+          id,
+          `x${index}`,
+        );
+        sql.exec(
+          "INSERT INTO person_phones (person_id, phone, set_by, set_at) VALUES (?, '+14155550100', 'x', 0)",
+          `x${index}`,
+        );
+      }
+    });
+    await sync([SNOW[0]]);
+    expect(await phones()).toEqual(["x0"]);
+  });
+
+  it("an empty listing forgets nothing", async () => {
+    await workshop().bootstrap(guildId);
+    await inServer((sql) => {
+      sql.exec("INSERT INTO people (id, name) VALUES ('x0', 'A')");
+      sql.exec(
+        "INSERT INTO profiles (discord_id, person_id, roles) VALUES (?, 'x0', '[]')",
+        SNOW[0],
+      );
+      sql.exec(
+        "INSERT INTO person_phones (person_id, phone, set_by, set_at) VALUES ('x0', '+14155550100', 'x', 0)",
+      );
+    });
+    await sync([]);
+    expect(await phones()).toEqual(["x0"]);
   });
 });
