@@ -5,7 +5,6 @@ import { noMentions } from "../protocol";
 import {
   type Answerer,
   answersOpen,
-  registeredFor,
   seated,
 } from "./availability";
 import { suspendedAmong } from "./eligibility";
@@ -142,7 +141,7 @@ export function benchCount(sql: Sql, gameId: string) {
   return count;
 }
 
-/** Who the lineup is built from: holding a seat and not reconfirming. Narrower than the seat count, which keeps a reconfirming player's seat. */
+/** The one list of who is In and playing: the In counts, All Showed and the lineup read it. `benchCount` is wider on purpose: a reconfirming player keeps their seat there, so a seat is never given away. */
 export { seated };
 
 /** Everyone In and holding a seat (not waiting), a reconfirming player included: those who are still playing though their answer awaits a second look. */

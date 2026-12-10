@@ -255,7 +255,7 @@ describe("add a player by hand", () => {
     });
   });
 
-  it("offers the person already on another team instead of making a second one", async () => {
+  it("neither reveals nor attaches a same-name person on another team", async () => {
     await seed();
     await inServer((sql) => {
       sql.exec("INSERT INTO teams (id, name) VALUES ('t2', 'Red Team')");
@@ -265,29 +265,15 @@ describe("add a player by hand", () => {
       sql.exec(
         "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES ('t2', 'sam', 'test', 0)",
       );
-      const offer = refusal(() =>
-        add(sql, who("captain"), { name: "sam  ray", jersey: "" }),
-      );
-      expect(offer?.field).toBe("force");
-      // Only that the person exists: no team, number or contact.
-      expect(offer?.message).not.toMatch(/Red|5\b/);
-      // A different jersey number is a different person.
-      expect(
-        add(sql, who("captain"), { name: "Sam Ray", jersey: "8" }).personId,
-      ).not.toBe("sam");
-      const added = add(sql, who("captain"), {
-        name: "Sam Ray",
-        jersey: "",
-        confirm: true,
-      });
-      expect(added).toMatchObject({ personId: "sam", jersey: "5" });
+      const added = add(sql, who("captain"), { name: "Sam Ray", jersey: "" });
+      expect(added.personId).not.toBe("sam");
       expect(
         sql
           .exec(
-            "SELECT 1 FROM team_players WHERE team_id = 't1' AND person_id = 'sam'",
+            "SELECT 1 FROM team_players WHERE person_id = 'sam' AND team_id = 't1'",
           )
           .toArray(),
-      ).toHaveLength(1);
+      ).toHaveLength(0);
       expect(
         sql.exec("SELECT 1 FROM people WHERE name = 'Sam Ray'").toArray(),
       ).toHaveLength(2);
