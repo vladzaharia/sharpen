@@ -31,11 +31,13 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { moduleOn } from "../src/core/module-registry";
 import { CANONICAL_ORIGIN } from "../src/origin";
 import {
   ApiError,
   activityStage,
   appsQuery,
+  dashboardQuery,
   embedded,
   get,
   hostSession,
@@ -704,8 +706,10 @@ function DashboardShell({
   const leadTeams = (teamsOn.data?.teams ?? []).filter(
     (team) => team.rank === "captain" || team.rank === "alternate",
   );
+  const dashboard = useQuery({ ...dashboardQuery(guild), enabled: operator });
   const navigation = operatorGroups({
     scheduler: !!server?.scheduler,
+    sharpening: moduleOn(dashboard.data, "sharpening"),
     teams: {
       // The one place the menu reads whether Teams is on: the server refuses the overview while it is off.
       on: !teamsOn.isError,
