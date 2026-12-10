@@ -18,7 +18,12 @@ import {
   type RobotsRules,
 } from "./robots.ts";
 import { type LeagueSource, leagueSource } from "./source.ts";
-import { sourceOff } from "./sources.ts";
+import {
+  budgetValue,
+  DEFAULT_MIN_INTERVAL_MS,
+  DEFAULT_PER_HOST_DAY,
+  sourceOff,
+} from "./sources.ts";
 import { sha256Hex } from "./util.ts";
 
 /** Every outbound league request goes through this object, one per source. Its limits and rules come from the source's descriptor; robots.txt, spacing and holds are kept per host. */
@@ -110,10 +115,7 @@ export function leagueDay(now: number): { day: string; endsAt: number } {
   };
 }
 
-export const budgetValue = (value: unknown, fallback: number) => {
-  const number = Number(value);
-  return Number.isInteger(number) && number >= 0 ? number : fallback;
-};
+export { budgetValue };
 
 /** Seconds or an HTTP date; 15 minutes when absent or unreadable. */
 export function retryAfter(value: string | null, now: number): number {
@@ -185,6 +187,21 @@ export class LeagueFeed extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS host_budget (day TEXT NOT NULL, host TEXT NOT NULL, count INTEGER NOT NULL, PRIMARY KEY(day, host));
       ${IMAGES_SCHEMA};
     `);
+    // A feed object made when `responses.url` was NOT NULL: rebuild the table so a per-link response can store no url.
+    if (
+      ctx.storage.sql
+        .exec<{ name: string; notnull: number }>("PRAGMA table_info(responses)")
+        .toArray()
+        .some((column) => column.name === "url" && column.notnull)
+    )
+      ctx.storage.transactionSync(() => {
+        ctx.storage.sql.exec(`
+          CREATE TABLE responses_new (key TEXT PRIMARY KEY, url TEXT, status INTEGER NOT NULL, etag TEXT, last_modified TEXT, body BLOB, body_hash TEXT, fetched_at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
+          INSERT INTO responses_new SELECT key,url,status,etag,last_modified,body,body_hash,fetched_at,expires_at FROM responses;
+          DROP TABLE responses;
+          ALTER TABLE responses_new RENAME TO responses;
+        `);
+      });
   }
 
   private get sql() {
@@ -226,8 +243,38 @@ export class LeagueFeed extends DurableObject<Env> {
       this.env.LEAGUE_GLOBAL_BUDGET,
     );
   }
+  /** A limit counts only when it is a positive finite number; a missing or broken one never means unlimited. */
+  private positive(value: number | undefined): number | undefined {
+    return typeof value === "number" && Number.isFinite(value) && value > 0
+      ? value
+      : undefined;
+  }
   private get minGap() {
-    return this.source?.politeness.minGapMs ?? 10 * SECOND;
+    return this.positive(this.source?.politeness.minGapMs) ?? 10 * SECOND;
+  }
+  /** Per host per day: a per-link source gets the conservative default when it states none; a fixed-host source has no host limit. */
+  private get hostDay(): number | undefined {
+    return (
+      this.positive(this.source?.politeness.perHostDay) ??
+      (this.perLink ? DEFAULT_PER_HOST_DAY : undefined)
+    );
+  }
+  /** The shortest time between two fetches of one link. */
+  private get minInterval(): number {
+    return (
+      this.positive(this.source?.politeness.minIntervalMs) ??
+      (this.perLink ? DEFAULT_MIN_INTERVAL_MS : 0)
+    );
+  }
+
+  /** A per-link request key is exactly `<source>:<guild>:<sha256 hex>`: nothing of the link, not even a path, can ride in it. */
+  private linkKey(guildId: string, key: string): boolean {
+    return (
+      /^\d{17,20}$/.test(guildId) &&
+      /^[a-z][a-z0-9]*$/.test(this.providerId) &&
+      key === key.toLowerCase() &&
+      new RegExp(`^${this.providerId}:${guildId}:[0-9a-f]{64}$`).test(key)
+    );
   }
 
   /** Queues one request for a server's job; idempotent on (guildId, key). A refused or cached request is delivered at once. `scope` is the server's fetch scope, kept for its later requests. */
@@ -252,9 +299,7 @@ export class LeagueFeed extends DurableObject<Env> {
       !this.source?.feed.kinds.includes(request.page) ||
       !Object.hasOwn(ACCEPT, request.accept) ||
       ![0, 1, 2, 3, 4, 5].includes(request.cls) ||
-      (this.perLink &&
-        (!request.key.startsWith(`${this.providerId}:${guildId}:`) ||
-          request.key.includes(request.url)))
+      (this.perLink && !this.linkKey(guildId, request.key))
     )
       throw new Error("Invalid league request.");
     const now = Date.now();
@@ -542,7 +587,7 @@ export class LeagueFeed extends DurableObject<Env> {
     if (!row || (!missing && (row.status !== 200 || row.body === null)))
       return false;
     const age = now - row.fetched_at;
-    const minInterval = this.source?.politeness.minIntervalMs ?? 0;
+    const minInterval = this.minInterval;
     const fresh =
       (request.page === "suspensions" && age < SUSPENSIONS_EVERY_MS) ||
       (minInterval > 0 && age < minInterval) ||
@@ -685,7 +730,7 @@ export class LeagueFeed extends DurableObject<Env> {
     const { day } = leagueDay(now);
     const all = this.sent(day);
     const server = leagueWide ? 0 : this.sent(day, guildId);
-    const perHost = this.source?.politeness.perHostDay;
+    const perHost = this.hostDay;
     const hostCount =
       perHost !== undefined && host ? this.hostSent(day, host) : 0;
     const hostFull =
@@ -763,7 +808,11 @@ export class LeagueFeed extends DurableObject<Env> {
     const source = this.source;
     if (!source) return;
     let skipped = 0;
-    for (let i = 0; i < 500; i++) {
+    // Every queued row is looked at at most twice (a hold, then a skip), so held hosts never crowd out a ready one.
+    const queued = this.sql
+      .exec<{ n: number }>("SELECT COUNT(*) AS n FROM queue")
+      .one().n;
+    for (let i = 0; i < queued * 2 + 1; i++) {
       const row = this.sql
         .exec<QueueRow>(
           "SELECT q.* FROM queue q LEFT JOIN servers s ON s.guild_id=q.guild_id WHERE q.due_at<=? ORDER BY q.cls DESC, COALESCE(s.served_at,0) ASC, q.enqueued_at ASC LIMIT 1 OFFSET ?",
@@ -881,7 +930,7 @@ export class LeagueFeed extends DurableObject<Env> {
     this.ctx.storage.transactionSync(() => {
       this.kv.put(this.slot("lastSent", host), now);
       this.charge(guildId, cls, now);
-      if (this.source?.politeness.perHostDay !== undefined && name)
+      if (this.hostDay !== undefined && name)
         this.sql.exec(
           "INSERT INTO host_budget(day,host,count) VALUES (?,?,1) ON CONFLICT(day,host) DO UPDATE SET count=count+1",
           leagueDay(now).day,
@@ -959,7 +1008,9 @@ export class LeagueFeed extends DurableObject<Env> {
     const previous = this.robotsState(host);
     const hosts = "fixed" in source.hosts ? source.hosts.fixed : [host];
     // A redirect from the bare origin to the league's other host is followed once, a request later, after the spacing.
-    const followed = this.kv.get<string>(this.slot("robotsRedirect", host));
+    const followed = this.kv.get<{ target: string }>(
+      this.slot("robotsRedirect", host),
+    )?.target;
     this.kv.delete(this.slot("robotsRedirect", host));
     const got = await this.get(followed ?? url, "text", 500_000);
     const response = got?.response;
@@ -974,7 +1025,7 @@ export class LeagueFeed extends DurableObject<Env> {
         hosts,
       );
       if (target) {
-        this.kv.put(this.slot("robotsRedirect", host), target);
+        this.kv.put(this.slot("robotsRedirect", host), { target, at: now });
         return;
       }
     }
@@ -1246,6 +1297,10 @@ export class LeagueFeed extends DurableObject<Env> {
       prefix: "robots:",
     }))
       if (now - state.checkedAt >= 2 * DAY) this.kv.delete(key);
+    for (const [key, redirect] of this.kv.list<{ at: number }>({
+      prefix: "robotsRedirect:",
+    }))
+      if (now - redirect.at >= 2 * DAY) this.kv.delete(key);
     for (const [key, sentAt] of this.kv.list<number>({ prefix: "lastSent:" }))
       if (now - sentAt >= DAY) this.kv.delete(key);
     for (const [key, hold] of this.kv.list<Hold>({ prefix: "hold:" }))

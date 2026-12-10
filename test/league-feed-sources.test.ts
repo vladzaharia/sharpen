@@ -21,6 +21,13 @@ import {
 } from "../src/team/league/feed";
 import type { FeedResponse } from "../src/team/league/provider";
 import type { LeagueSource } from "../src/team/league/source";
+import {
+  assertPoliteness,
+  DEFAULT_MIN_INTERVAL_MS,
+  DEFAULT_PER_HOST_DAY,
+  LEAGUE_SOURCES,
+} from "../src/team/league/sources";
+import { icalSource } from "../src/team/league/sources/ical/index";
 import { SOURCE_RUNTIMES } from "../src/team/league/sources/runtimes";
 import { sha256Hex } from "../src/team/league/util";
 import { nextId } from "./helpers";
@@ -70,12 +77,20 @@ const FAKES = {
       minIntervalMs: 6 * HOUR,
     },
   ),
+  linkb: fake(
+    "linkb",
+    { perLink: true },
+    { minGapMs: 4 * SECOND, perServerDay: 500, sourceDay: 5000 },
+  ),
 };
 const runtimes = SOURCE_RUNTIMES as unknown as Record<string, LeagueSource>;
 const fixa = () =>
   env.LEAGUE_FEEDS.getByName("fixa") as DurableObjectStub<LeagueFeed>;
 const linka = () =>
   env.LEAGUE_FEEDS.getByName("linka") as DurableObjectStub<LeagueFeed>;
+
+const linkb = () =>
+  env.LEAGUE_FEEDS.getByName("linkb") as DurableObjectStub<LeagueFeed>;
 
 const received: { guild: string; jobId: string; response: FeedResponse }[] = [];
 const receiver: Module = {
@@ -368,6 +383,47 @@ describe("hosts of a per-link source", () => {
     expect(await refused(own)).toBe("accepted");
   });
 
+  it("accepts only <source>:<guild>:<64 hex> and stores nothing from a refused key", async () => {
+    const guild = await server();
+    const own = linkRequest(guild, "a.test", "/secret/cal.ics");
+    const hash = own.key.split(":")[2] ?? "";
+    const refusedKeys = [
+      `linka:${guild}:a.test/secret/cal.ics`,
+      `linka:${guild}:${hash}#a.test/secret`,
+      `linka:${guild}:${hash.slice(0, 40)}`,
+      `linka:${guild}:${hash.toUpperCase()}`,
+      `linka:${guild}:${hash}/secret`,
+      `linka:${guild}:${hash}x`,
+      `linka:g1:${hash}`,
+      `linka:${guild}x:${hash}`,
+    ];
+    const outcomes = await runInDurableObject(
+      linka(),
+      async (instance: LeagueFeed) => {
+        const results: string[] = [];
+        for (const key of refusedKeys)
+          try {
+            await instance.request(guild, "j", { ...own, key });
+            results.push("accepted");
+          } catch (error) {
+            results.push((error as Error).message);
+          }
+        return results;
+      },
+    );
+    expect(outcomes).toEqual(refusedKeys.map(() => "Invalid league request."));
+    const rows = await runInDurableObject(linka(), (_instance, state) =>
+      ["queue", "responses", "deliveries"].map(
+        (table) =>
+          state.storage.sql
+            .exec<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table}`)
+            .one().n,
+      ),
+    );
+    expect(rows).toEqual([0, 0, 0]);
+    await linka().request(guild, "j", own);
+  });
+
   it("stores no part of the link once the request is sent", async () => {
     const guild = await server();
     const request = linkRequest(
@@ -417,6 +473,167 @@ describe("hosts of a per-link source", () => {
         .toArray(),
     );
     expect(urls).toEqual([{ url: null }]);
+  });
+});
+
+describe("a per-link source that sets no limits of its own", () => {
+  it("caps one host per day and spaces its requests", async () => {
+    expectLogs("league_budget");
+    const guilds = await Promise.all(
+      Array.from({ length: DEFAULT_PER_HOST_DAY + 2 }, () => server()),
+    );
+    for (const guild of guilds) {
+      const url = `https://a.test/${guild}.ics`;
+      await linkb().request(guild, "j", {
+        ...linkRequest(guild, "a.test", `/${guild}.ics`),
+        key: `linkb:${guild}:${sha256Hex(new TextEncoder().encode(url))}`,
+      });
+    }
+    const end = midnight();
+    await drain(linkb(), end - 1);
+    // The host's robots.txt read counts toward its day too.
+    expect(site.calls).toHaveLength(DEFAULT_PER_HOST_DAY);
+    expect(pages()).toHaveLength(DEFAULT_PER_HOST_DAY - 1);
+    for (const gap of gaps(site.calls))
+      expect(gap).toBeGreaterThanOrEqual(4 * SECOND);
+  });
+
+  it("serves a link from its copy inside the default interval", async () => {
+    const guild = await server();
+    const make = (extra: Partial<QueuedRequest> = {}) => ({
+      ...linkRequest(guild, "a.test", undefined, extra),
+      key: `linkb:${guild}:${sha256Hex(new TextEncoder().encode("https://a.test/cal.ics?token=abc123"))}`,
+    });
+    await linkb().request(guild, "first", make());
+    await drain(linkb());
+    vi.setSystemTime(Date.now() + 2 * HOUR);
+    await linkb().request(guild, "again", make({ bypassTtl: true }));
+    await drain(linkb());
+    expect(pages()).toHaveLength(1);
+    expect(DEFAULT_MIN_INTERVAL_MS).toBeGreaterThan(2 * HOUR);
+  });
+});
+
+describe("every source states positive limits", () => {
+  const sources = [
+    ...Object.values(LEAGUE_SOURCES),
+    ...Object.values(SOURCE_RUNTIMES).filter((s) => !(s.id in FAKES)),
+    icalSource,
+  ];
+  it("has a positive finite number for every limit it sets", () => {
+    for (const source of sources) {
+      expect(() =>
+        assertPoliteness(source.id, source.politeness),
+      ).not.toThrow();
+      for (const name of ["minGapMs", "perServerDay", "sourceDay"] as const)
+        expect(Number.isFinite(source.politeness[name])).toBe(true);
+    }
+  });
+  it("refuses zero, negative, missing and non-finite limits", () => {
+    const ok = { minGapMs: 1, perServerDay: 1, sourceDay: 1 };
+    for (const bad of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(() => assertPoliteness("x", { ...ok, minGapMs: bad })).toThrow();
+      expect(() => assertPoliteness("x", { ...ok, perHostDay: bad })).toThrow();
+      expect(() =>
+        assertPoliteness("x", { ...ok, minIntervalMs: bad }),
+      ).toThrow();
+    }
+    expect(() =>
+      assertPoliteness("x", { minGapMs: 1, perServerDay: 1 } as never),
+    ).toThrow();
+  });
+  it("keeps the defaults no looser than the calendar source", () => {
+    expect(DEFAULT_PER_HOST_DAY).toBeLessThanOrEqual(
+      icalSource.politeness.perHostDay ?? 0,
+    );
+    expect(DEFAULT_MIN_INTERVAL_MS).toBeGreaterThanOrEqual(
+      icalSource.politeness.minIntervalMs ?? Number.POSITIVE_INFINITY,
+    );
+  });
+});
+
+describe("the queue loop", () => {
+  it("sends a ready host though held hosts have many older rows", async () => {
+    const heldGuild = await server();
+    site.page["held.test"] = () =>
+      new Response("slow", { status: 429, headers: { "Retry-After": "3600" } });
+    await linka().request(
+      heldGuild,
+      "h0",
+      linkRequest(heldGuild, "held.test", "/0.ics"),
+    );
+    await drain(linka(), Date.now() + 30 * SECOND);
+    const crowd = await server();
+    await runInDurableObject(linka(), (_instance, state) => {
+      const now = Date.now();
+      for (let n = 0; n < 600; n++) {
+        const request = JSON.stringify({
+          ...linkRequest(crowd, "held.test", `/h${n}.ics`),
+        });
+        state.storage.sql.exec(
+          "INSERT INTO queue(guild_id,key,job_id,request,cls,due_at,enqueued_at) VALUES (?,?,?,?,?,?,?)",
+          crowd,
+          `linka:${crowd}:${sha256Hex(new TextEncoder().encode(`h${n}`))}`,
+          "h",
+          request,
+          5,
+          now,
+          now - 100_000 + n,
+        );
+      }
+    });
+    const guild = await server();
+    await linka().request(guild, "ready", linkRequest(guild, "ok.test"));
+    await drain(linka(), Date.now() + 30 * SECOND);
+    expect(pages().map((call) => call.url)).toContain(
+      "https://ok.test/cal.ics?token=abc123",
+    );
+  });
+
+  it("prunes a robots redirect on the schedule of other robots state", async () => {
+    await runInDurableObject(linka(), async (instance, state) => {
+      state.storage.kv.put("robotsRedirect:gone.test", {
+        target: "https://x/robots.txt",
+        at: Date.now() - 3 * DAY,
+      });
+      state.storage.kv.put("robotsRedirect:new.test", {
+        target: "https://x/robots.txt",
+        at: Date.now(),
+      });
+      await (instance as unknown as { prune(): void }).prune();
+      expect(state.storage.kv.get("robotsRedirect:gone.test")).toBeUndefined();
+      expect(state.storage.kv.get("robotsRedirect:new.test")).toBeDefined();
+    });
+  });
+});
+
+describe("a feed object made before responses.url became optional", () => {
+  it("accepts a response with no url once it starts, and keeps its rows", async () => {
+    await runInDurableObject(linkb(), (_instance, state) => {
+      const sql = state.storage.sql;
+      sql.exec("DROP TABLE responses");
+      sql.exec(
+        "CREATE TABLE responses (key TEXT PRIMARY KEY, url TEXT NOT NULL, status INTEGER NOT NULL, etag TEXT, last_modified TEXT, body BLOB, body_hash TEXT, fetched_at INTEGER NOT NULL, expires_at INTEGER NOT NULL)",
+      );
+      sql.exec(
+        "INSERT INTO responses(key,url,status,fetched_at,expires_at) VALUES ('old','https://x/y',200,1,2)",
+      );
+    });
+    await evictDurableObject(linkb());
+    const rows = await runInDurableObject(linkb(), (_instance, state) => {
+      state.storage.sql.exec(
+        "INSERT INTO responses(key,url,status,fetched_at,expires_at) VALUES ('new',NULL,200,1,2)",
+      );
+      return state.storage.sql
+        .exec<{ key: string; url: string | null }>(
+          "SELECT key,url FROM responses ORDER BY key",
+        )
+        .toArray();
+    });
+    expect(rows).toEqual([
+      { key: "new", url: null },
+      { key: "old", url: "https://x/y" },
+    ]);
   });
 });
 
