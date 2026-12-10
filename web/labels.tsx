@@ -228,7 +228,7 @@ function LabelList({
             key={JSON.stringify([search.q, search.state, batch])}
             onSubmit={filter}
           >
-            <Field label="Find">
+            <Field label="Search">
               <input
                 type="search"
                 name="q"

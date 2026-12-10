@@ -538,7 +538,7 @@ try {
       assert.match(text, /^(Full|Cancelled|Post failed|Retrying)$/);
     assert.equal(
       (await page.locator(".session summary").allTextContents()).some((text) =>
-        /\d+\/\d+ booked/.test(text),
+        /\d+ of \d+ booked/.test(text),
       ),
       true,
     );
