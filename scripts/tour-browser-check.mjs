@@ -158,13 +158,6 @@ try {
       if (problems.length) await shot(`failed-${label}`);
       assert.deepEqual(problems, [], `${name} ${label}`);
     }
-    const focusedOn = () =>
-      page.evaluate(
-        () =>
-          document.activeElement?.closest("[data-tour]")?.dataset.tour ??
-          document.activeElement?.textContent,
-      );
-
     const statuses = () =>
       tours.map((write) => `${write.status} ${write.step}`);
     const started = await written(() => page.goto(`${origin}/hollows`));
@@ -173,7 +166,10 @@ try {
       ["demo", "started", 0, 1],
     );
     await card("Ring life").waitFor();
-    assert.equal(await focusedOn(), "Ring life");
+    // Focus moves in an effect after the card shows: wait for it.
+    await page.waitForFunction(
+      () => document.activeElement?.textContent === "Ring life",
+    );
     assert.equal(await coach.getAttribute("aria-modal"), "false");
     await placed("rings", "hollows-ring");
     await shot("rings");
@@ -272,6 +268,25 @@ try {
     );
     await coach.waitFor({ state: "detached" });
     assert.equal(await page.locator(".tour-spot").count(), 0);
+    // Focus lands on the page heading, and no container shows a focus ring.
+    await page.waitForFunction(
+      () => document.activeElement?.matches("main h1") === true,
+    );
+    assert.deepEqual(
+      await page.evaluate(() =>
+        [...document.querySelectorAll(":focus-visible")]
+          .filter(
+            (node) =>
+              getComputedStyle(node).outlineStyle !== "none" &&
+              !node.matches(
+                'a[href], button, input, select, textarea, [role="button"], [role="menuitem"]',
+              ),
+          )
+          .map((node) => node.className || node.tagName),
+      ),
+      [],
+      `${name}: no focus ring on a container after the tour`,
+    );
     assert.equal(
       tours.filter((write) => write.status !== "started").length,
       1,
@@ -330,16 +345,14 @@ try {
       `${name}: a quiet end records nothing`,
     );
 
-    // Focus goes back to the anchor when the end leaves it nowhere, and stays where the
+    // Focus goes to the page heading when the end leaves it nowhere, and stays where the
     // person put it otherwise.
     await resume();
     await coach.getByRole("heading", { name: "Set availability" }).focus();
     await page.keyboard.press("Escape");
     await coach.waitFor({ state: "detached" });
     await page.waitForFunction(
-      () =>
-        document.activeElement?.closest("[data-tour]")?.dataset.tour ===
-        "hollows-availability",
+      () => document.activeElement?.matches("main h1") === true,
     );
     await resume();
     await away().focus();

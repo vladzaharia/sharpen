@@ -174,12 +174,17 @@ export default function TourEngine({
       live.current.record(state.outcome, Math.max(0, before.index));
     const active = document.activeElement;
     if (!active || active === document.body) {
-      const anchor = anchorOf(before.tour, before.index);
-      const target =
-        (anchor?.matches(focusable)
-          ? anchor
-          : anchor?.querySelector(focusable)) ?? opener.current;
-      if (target instanceof HTMLElement && target.isConnected) target.focus();
+      // The control that started the tour, else the page's heading; never a panel the tour
+      // made focusable.
+      const from = opener.current;
+      const target: HTMLElement | null =
+        from instanceof HTMLElement &&
+        from.isConnected &&
+        from.matches(focusable)
+          ? from
+          : document.querySelector<HTMLElement>("main h1");
+      if (target && !target.matches(focusable)) target.tabIndex = -1;
+      target?.focus();
     }
     live.current.onEnd(state.outcome);
   }, [state]);
