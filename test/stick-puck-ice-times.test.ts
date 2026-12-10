@@ -9,6 +9,7 @@ import {
   vi,
 } from "vitest";
 import type { Core } from "../src/core/module";
+import { setModule } from "../src/core/module-registry";
 import { InputError } from "../src/errors";
 import { arenaOptions, offeredKeys } from "../src/stick-puck/going";
 import { iceTimes } from "../src/stick-puck/ice-times";
@@ -312,5 +313,35 @@ describe("iceTimes", () => {
       await expect(read(range)).rejects.toThrow(
         new InputError("Choose a date range."),
       );
+  });
+
+  it("rejects a range of more than eight weeks and accepts eight", async () => {
+    await expect(read({ from: WEEK, to: "2027-02-14" })).rejects.toThrow(
+      "Choose a date range.",
+    );
+    await expect(read({ from: WEEK, to: "2027-02-07" })).resolves.toBeDefined();
+  });
+
+  it("rejects kinds and rink ids of the wrong shape", async () => {
+    await expect(
+      read({ rinkIds: "kraken" as unknown as string[] }),
+    ).rejects.toThrow(InputError);
+    await expect(
+      read({ kinds: "drop-in" as unknown as SessionKind[] }),
+    ).rejects.toThrow("Choose Stick and Puck or Drop in.");
+  });
+
+  it("answers nothing while the module is off", async () => {
+    await inCore((core) =>
+      setModule(core.storage, "stick-puck", false, "test", 0),
+    );
+    expect(await read()).toEqual({ area: null, timeZone: null, arenas: [] });
+  });
+
+  it("keeps the sessions of a fresh week when another stored week is stale", async () => {
+    await store({ monday: NEXT, sessions: [], stale: true });
+    const result = kraken(await read({ to: NEXT }));
+    expect(result?.stale).toBe(true);
+    expect(result?.sessions.length).toBeGreaterThan(0);
   });
 });

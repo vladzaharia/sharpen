@@ -13,12 +13,15 @@ import {
   vi,
 } from "vitest";
 import type { Core } from "../src/core/module";
+import { setModule } from "../src/core/module-registry";
 import type { Interaction } from "../src/protocol";
 import { stickPuckModule } from "../src/stick-puck/module";
 import { SEATTLE } from "../src/stick-puck/packs";
 import { saveSpSettings } from "../src/stick-puck/settings";
 import { stickPuckTick } from "../src/stick-puck/tick";
+import { zonedEpoch } from "../src/stick-puck/time";
 import {
+  type GroupKey,
   type Session,
   sessionKey,
   type WeekSnapshot,
@@ -88,19 +91,14 @@ const urlOf = (id: string) =>
     return `/channels/${row.channel_id}/messages/${row.message_id}`;
   });
 
-/** The message rules treat these two names as data; the fixture's own would read as Title Case labels. */
-const rename = (s: Session): Session => ({
-  ...s,
-  name: s.name === "Novice" ? "Game night" : "Friday game",
-});
-const dropIns = () => dropInWeek("kraken", 0).sessions.map(rename);
+const dropIns = () => dropInWeek("kraken", 0).sessions;
 const stickPucks = () => arenaWeek("kraken", 0).sessions;
 const first = (sessions: Session[]) => sessions[0] as Session;
 
 beforeEach(async () => {
   feed.sessions = RINKS.flatMap((id) => [
     ...arenaWeek(id, 0).sessions,
-    ...dropInWeek(id, 0).sessions.map(rename),
+    ...dropInWeek(id, 0).sessions,
   ]);
   calls.length = 0;
   vi.setSystemTime(Date.parse(SUNDAY));
@@ -210,10 +208,22 @@ describe("I'm going for drop-ins", () => {
     const options = menu?.options ?? [];
     expect(options.length).toBeGreaterThan(0);
     expect(options.every((o) => o.value.includes(":drop-in:"))).toBe(true);
-    const target = first(dropIns());
-    const option = options.find((o) => o.value === sessionKey(target));
-    expect(option?.label).toMatch(
-      /^Mon, Dec 14 · 5:00 AM to 6:45 AM · Rink 1 · Game night$/,
+    const planned: Session = {
+      ...first(dropIns()),
+      ref: "planned",
+      startsAt: zonedEpoch("2026-12-17", "06:00:00", SEATTLE.timeZone) ?? 0,
+      endsAt: zonedEpoch("2026-12-17", "07:15:00", SEATTLE.timeZone) ?? 0,
+      surface: "Rink 2",
+      name: "Novice",
+    };
+    feed.sessions = [...feed.sessions, planned];
+    await pass();
+    const again = await handled(press(BUTTON, MAYA));
+    const option = selects(again)[0]?.options?.find(
+      (o) => o.value === sessionKey(planned),
+    );
+    expect(option?.label).toBe(
+      "Thu, Dec 17 · 6:00 AM to 7:15 AM · Rink 2 · Novice",
     );
     expect(option?.description).toBe(
       "12 skater spots left · 1 goalie spot left",
@@ -281,7 +291,7 @@ describe("I'm going for drop-ins", () => {
 
   it("two named drop-ins at the same time and sheet stay separate", async () => {
     const base = first(dropIns());
-    const twin: Session = { ...base, ref: "twin", name: "Friday game" };
+    const twin: Session = { ...base, ref: "twin", name: "Lunch hockey" };
     feed.sessions = [...feed.sessions, twin];
     await pass();
     const keys = [sessionKey(base), sessionKey(twin)];
@@ -359,5 +369,81 @@ describe("I'm going for drop-ins", () => {
     expect(reply.type).toBe(7);
     expect(words(reply)).toContain("Already started");
     expect(await rows()).toEqual([]);
+  });
+
+  it("a picked session in a group turned off is kept and not offered", async () => {
+    const base = first(dropIns());
+    const moms: Session = {
+      ...base,
+      ref: "moms",
+      surface: "Rink 2",
+      name: "Moms",
+      group: "female",
+    };
+    const other = dropIns().find(
+      (d) => d.ref !== base.ref && d.ref !== "moms",
+    ) as Session;
+    const setGroups = (groups: GroupKey[]) =>
+      runInDurableObject(workshop(), (_instance, state) => {
+        saveSpSettings(state.storage.sql, { groups }, admin.id, Date.now());
+      });
+    await setGroups(["drop-in:female"]);
+    feed.sessions = [...feed.sessions, moms];
+    await pass();
+    const key = sessionKey(moms);
+    await handled(press(PICK, MAYA, [key]));
+    expect((await rows()).map((r) => r.session_key)).toEqual([key]);
+    await setGroups([]);
+    await pass();
+    const opened = await handled(press(BUTTON, MAYA));
+    const offered = selects(opened).flatMap((m) => m.options ?? []);
+    expect(offered.map((o) => o.value)).not.toContain(key);
+    await handled(press(PICK, MAYA, [sessionKey(other)]));
+    expect((await rows()).map((r) => r.session_key).sort()).toEqual(
+      [key, sessionKey(other)].sort(),
+    );
+  });
+
+  it("while Ice times are off the drop-in controls answer that they are off", async () => {
+    await runInDurableObject(workshop(), (_instance, state) =>
+      setModule(state.storage, "stick-puck", false, "test", 0),
+    );
+    for (const id of [BUTTON, `sp:dropin-day:${WEEK}:kraken`, PICK]) {
+      const reply = await handled(press(id, MAYA));
+      expect(reply.type).toBe(4);
+      expect(words(reply)).toContain("Ice times are off");
+    }
+    expect(await rows()).toEqual([]);
+  });
+
+  it("a kind without a channel answers This has expired, for both kinds", async () => {
+    await runInDurableObject(workshop(), (_instance, state) => {
+      saveSpSettings(
+        state.storage.sql,
+        { channelId: null, dropInChannelId: null },
+        admin.id,
+        Date.now(),
+      );
+    });
+    for (const id of [BUTTON, `sp:going:${WEEK}:kraken`, PICK, SP_PICK])
+      expect(words(await handled(press(id, MAYA)))).toContain(
+        "This has expired",
+      );
+  });
+
+  it("a drop-in refusal links the drop-in Arena site", async () => {
+    feed.sessions = feed.sessions.filter(
+      (s) => !(s.kind === "drop-in" && s.rinkId === "snoking-kirkland"),
+    );
+    await pass();
+    const reply = await handled(
+      press(`sp:dropin:${WEEK}:snoking-kirkland`, MAYA),
+    );
+    const link = parts(reply).find((p) => p.type === 2 && "url" in p) as
+      | { url?: string }
+      | undefined;
+    expect(link?.url).toBe(
+      SEATTLE.rinks.find((r) => r.id === "snoking-kirkland")?.dropInUrl,
+    );
   });
 });

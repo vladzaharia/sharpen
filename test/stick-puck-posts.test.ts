@@ -1056,17 +1056,11 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
   });
 
   it("a drop-in pick edits only the drop-in message", async () => {
-    // The message rules read the fixture's names as Title Case labels; these two they take as data.
-    const named = dropIns().map((d) => ({
-      ...d,
-      name: d.name === "Novice" ? "Game night" : "Friday game",
-    }));
-    feed.weeks.set(WEEK, both(WEEK, [...fixtureSessions(), ...named], "named"));
     now("2026-12-14T02:00:00Z");
     await pass();
     calls.length = 0;
     const target = await urlOf(`di:${WEEK}:kraken`);
-    const session = named.find((d) => d.rinkId === "kraken") as Session;
+    const session = dropIns().find((d) => d.rinkId === "kraken") as Session;
     const reply = (await workshop().handle(
       interaction({
         id: nextId(),

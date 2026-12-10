@@ -27,7 +27,7 @@ import { arenaOptions, type SessionOption, setPicks } from "./going";
 import { PACKS } from "./packs";
 import { arenaWeekOf } from "./posts";
 import { type ArenaWeek, dayLabel, loaded } from "./render";
-import { spSettings } from "./settings";
+import { kindChannel, spSettings } from "./settings";
 import { localDate, weekBounds } from "./time";
 import { type SessionKind, sessionKey } from "./types";
 
@@ -72,7 +72,7 @@ export function goingMessage(
   const prefix = PREFIX[kind];
   const area = spSettings(core.storage.sql).area;
   const week = area ? arenaWeekOf(core, area, monday, rinkId, now, kind) : null;
-  if (!week) return refusal(SCHEDULE_NOT_AVAILABLE, rinkId);
+  if (!week) return refusal(SCHEDULE_NOT_AVAILABLE, rinkId, kind);
   const options = arenaOptions(week, now);
   const mine = new Set(
     options
@@ -195,7 +195,13 @@ export function routeGoing(core: Core, i: Interaction, userId: string): object {
     ? "drop-in"
     : "stick-puck";
   const opens = action === "going" || action === "dropin";
-  if (!match || !pack || !known || !isMonday(monday))
+  if (
+    !match ||
+    !pack ||
+    !known ||
+    !isMonday(monday) ||
+    !kindChannel(core, kind)
+  )
     return refuse(i, GOING_EXPIRED, known ? rinkId : undefined, kind);
   if (now >= weekBounds(monday, pack.timeZone).end * 1000)
     return refuse(i, GOING_WEEK_ENDED, rinkId, kind);
