@@ -730,7 +730,10 @@ describe("a stopped team beside an active one in the same league (3.3)", () => {
       const before = await shop((sql) => ofT2(sql));
       // The league plays on: the schedule changes, a game is missing and another is new.
       t.site.serve(SCHEDULE, open.split("\n").slice(0, 2).join("\n"));
-      await t.settle(LATER + days * 24 * HOUR);
+      // Jump to the last day: alarms due in between run once, as after a long gap, instead of every hour.
+      const end = LATER + days * 24 * HOUR;
+      vi.setSystemTime(end - 24 * HOUR);
+      await t.settle(end);
       expect(
         await shop((sql) =>
           count(sql, "SELECT COUNT(*) FROM games WHERE team_id = 't1'"),

@@ -5,6 +5,7 @@ import {
   TextInputBuilder,
 } from "@discordjs/builders";
 import {
+  ADD_ANYWAY,
   ANSWERS_CLOSED,
   CA_ONLY,
   counted,
@@ -13,6 +14,16 @@ import {
   GAME_DAY,
   GAME_SAVED,
   OPEN_TEAMS,
+  PLAYER_ADD,
+  PLAYER_ADDED,
+  PLAYER_JERSEY_LABEL,
+  PLAYER_KIND_LABEL,
+  PLAYER_KIND_NAMES,
+  PLAYER_NAME_LABEL,
+  PLAYER_NAME_MAX,
+  PLAYER_REMOVE,
+  PLAYER_REMOVED,
+  removePlayerTitle,
   resultAction,
   TEAM_SETTINGS_ON_DASHBOARD,
   WRITE_REFUSAL,
@@ -26,7 +37,12 @@ import {
   webUrl,
   withoutEmoji,
 } from "../discord-layout";
-import { modalValue, privateMessage, privateReply } from "../discord-ui";
+import {
+  ERROR_TONE,
+  modalValue,
+  privateMessage,
+  privateReply,
+} from "../discord-ui";
 import { componentEmoji, textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { Message, MessageRows } from "../protocol";
@@ -74,6 +90,11 @@ import {
 } from "./games";
 import { activeLinks } from "./league/active";
 import { effectiveScope } from "./league/jobs";
+import {
+  addManualPlayer,
+  removable,
+  removeManualPlayer,
+} from "./manual-player";
 import {
   lastNudges,
   nudgeable,
@@ -400,6 +421,11 @@ function answersTab(
         ],
       });
   }
+  if (captainSeat(context, game))
+    out.push({
+      type: 1,
+      components: [button(game.team_id, `player-add:${game.id}`, PLAYER_ADD)],
+    });
   return richMessage(title, lines, keepOrder(out), [], GREY);
 }
 
@@ -451,6 +477,16 @@ function answerForPanel(
           button(game.id, "back", "Back"),
         ],
       },
+      ...(removable(sql, game.team_id, personId) && captainSeat(context, game)
+        ? [
+            {
+              type: 1 as const,
+              components: [
+                button(game.id, `player-remove:${personId}`, PLAYER_REMOVE),
+              ],
+            },
+          ]
+        : []),
     ]),
     [],
     GREY,
@@ -1544,7 +1580,7 @@ const stepKey = (teamId: string, actorId: string) =>
 const FIRST_STEP: Step = { kind: "scrimmage" };
 /** The step and the draft are forgotten after this many seconds. */
 const ADD_KEPT = 15 * 60;
-const remember = (core: Core, key: string, value: Step | Draft) =>
+const remember = (core: Core, key: string, value: Step | Draft | NewPlayer) =>
   core.storage.kv.put(key, { at: nowSeconds(), value });
 /** What was remembered, unless it is older than ADD_KEPT; an expired entry is deleted. */
 function recall<T>(core: Core, key: string): T | undefined {
@@ -1824,7 +1860,7 @@ const addFromDraft = (
             },
           ]),
           [],
-          0xc9463d,
+          ERROR_TONE,
         ),
       );
     }
@@ -1853,6 +1889,224 @@ const submitAdd: TeamHandler = (context) =>
 /** Add anyway, after the refusal that a league game is near: the same draft with the warning accepted. */
 const addAnyway: TeamHandler = (context) =>
   addFromDraft(context, () => draftOf(context, context.target.subject), true);
+
+/** Add player: what the modal held, kept for Add anyway and for the way back after a refusal. */
+type NewPlayer = { name: string; jersey: string; kind: string };
+const playerKey = (teamId: string, actorId: string) =>
+  `tm-player:${teamId}:${actorId}`;
+const KIND_WORDS = Object.entries(PLAYER_KIND_NAMES) as [string, string][];
+
+const playerField = (
+  id: string,
+  label: string,
+  max: number,
+  { value = "", required = false } = {},
+) => {
+  const input = new TextInputBuilder()
+    .setCustomId(id)
+    .setStyle(1)
+    .setRequired(required)
+    .setMaxLength(max);
+  if (value) input.setValue(value);
+  return new LabelBuilder().setLabel(label).setTextInputComponent(input);
+};
+
+/** The game whose Answers tab the person came from; the way back after adding. */
+const fromGame = (context: TeamContext) => context.target.arg ?? "";
+
+const playerModal = (context: TeamContext, draft?: NewPlayer) => ({
+  type: 9,
+  data: new ModalBuilder()
+    .setCustomId(
+      customId(
+        `tm:game:${context.target.subject}:player-add-submit:${fromGame(context)}`,
+      ),
+    )
+    .setTitle(PLAYER_ADD)
+    .addLabelComponents(
+      playerField("name", PLAYER_NAME_LABEL, PLAYER_NAME_MAX, {
+        required: true,
+        ...(draft ? { value: draft.name } : {}),
+      }),
+      playerField("jersey", PLAYER_JERSEY_LABEL, 2, {
+        ...(draft ? { value: draft.jersey } : {}),
+      }),
+      select("kind", PLAYER_KIND_LABEL, KIND_WORDS, draft?.kind ?? "skater"),
+    )
+    .toJSON(),
+});
+
+const openAddPlayer: TeamHandler = (context) => {
+  const checked = allowedTeam(context, context.target.subject);
+  if ("error" in checked) return checked.error;
+  return playerModal(
+    context,
+    recall<NewPlayer>(
+      context.core,
+      playerKey(context.target.subject, context.actor.id),
+    ),
+  );
+};
+
+/** Adds the player once per interaction; a refusal keeps what was typed so the modal and Add anyway reuse it. */
+const addPlayerFrom = (
+  context: TeamContext,
+  read: () => NewPlayer | undefined,
+  confirm: boolean,
+) => {
+  const { core, i, actor, target } = context;
+  const sql = core.storage.sql;
+  return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
+    const teamId = target.subject;
+    const checked = allowedTeam(context, teamId);
+    if ("error" in checked) return checked.error;
+    const key = playerKey(teamId, actor.id);
+    const draft = read();
+    if (!draft) return openAddPlayer(context);
+    const back = fromGame(context);
+    const toAnswers = back ? [button(back, "answers", "Answers")] : [];
+    try {
+      const added = addManualPlayer(sql, checked.who, nowSeconds(), {
+        teamId,
+        ...draft,
+        confirm,
+      });
+      core.storage.kv.delete(key);
+      return update(
+        richMessage(
+          PLAYER_ADDED,
+          [
+            [
+              added.jersey,
+              escapeMarkdown(added.name),
+              PLAYER_KIND_NAMES[added.kind],
+            ]
+              .filter(Boolean)
+              .join(" · "),
+          ],
+          keepOrder([
+            {
+              type: 1,
+              components: [
+                button(teamId, `player-add:${back}`, PLAYER_ADD),
+                ...toAnswers,
+              ],
+            },
+          ]),
+          [],
+          GREY,
+        ),
+      );
+    } catch (error) {
+      if (!(error instanceof InputError)) throw error;
+      remember(core, key, draft);
+      return update(
+        richMessage(
+          error.message.replace(/\.$/, ""),
+          [],
+          keepOrder([
+            {
+              type: 1,
+              components: [
+                button(teamId, `player-add-next:${back}`, PLAYER_ADD),
+                ...(error.field === "force"
+                  ? [button(teamId, `player-add-anyway:${back}`, ADD_ANYWAY)]
+                  : []),
+              ],
+            },
+          ]),
+          [],
+          ERROR_TONE,
+        ),
+      );
+    }
+  });
+};
+
+const submitAddPlayer: TeamHandler = (context) =>
+  addPlayerFrom(
+    context,
+    () => ({
+      name: textOf(context, "name"),
+      jersey: textOf(context, "jersey"),
+      kind: modalValue(context.i, "kind")?.values?.[0] ?? "",
+    }),
+    false,
+  );
+
+const addPlayerAnyway: TeamHandler = (context) =>
+  addPlayerFrom(
+    context,
+    () =>
+      recall<NewPlayer>(
+        context.core,
+        playerKey(context.target.subject, context.actor.id),
+      ),
+    true,
+  );
+
+/** Remove from team, step one: who goes, and the way to keep them. */
+const askRemovePlayer: TeamHandler = (context) => {
+  const checked = allowed(context, context.target.subject);
+  if ("error" in checked) return checked.error;
+  const { game } = checked;
+  const personId = context.target.arg ?? "";
+  const sql = context.core.storage.sql;
+  if (!removable(sql, game.team_id, personId))
+    return update(answersTab(context, game, nowSeconds()));
+  const name = names(sql, [personId]).get(personId)?.label ?? "Player";
+  return update(
+    richMessage(
+      removePlayerTitle(escapeMarkdown(name)),
+      [],
+      keepOrder([
+        {
+          type: 1,
+          components: [
+            button(game.id, `player-remove-yes:${personId}`, PLAYER_REMOVE, 4),
+            withoutEmoji(button(game.id, "answers", "Keep player")),
+          ],
+        },
+      ]),
+      [],
+      GREY,
+    ),
+  );
+};
+
+/** Remove from team, step two: once per interaction; a refusal says why and leads back to the Answers tab. */
+const confirmRemovePlayer: TeamHandler = (context) => {
+  const { core, i, target } = context;
+  const sql = core.storage.sql;
+  return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
+    const checked = allowed(context, target.subject);
+    if ("error" in checked) return checked.error;
+    const { game } = checked;
+    const back = keepOrder([
+      { type: 1, components: [button(game.id, "answers", "Answers")] },
+    ]);
+    try {
+      const removed = removeManualPlayer(sql, whoOf(context), nowSeconds(), {
+        teamId: game.team_id,
+        personId: target.arg ?? "",
+      });
+      return update(
+        richMessage(
+          PLAYER_REMOVED,
+          [escapeMarkdown(removed.name)],
+          back,
+          [],
+          GREY,
+        ),
+      );
+    } catch (error) {
+      if (!(error instanceof InputError)) throw error;
+      return update(
+        richMessage(error.message.replace(/\.$/, ""), [], back, [], ERROR_TONE),
+      );
+    }
+  });
+};
 
 const rowOf = (context: TeamContext, id: string) =>
   context.core.storage.sql
@@ -1993,6 +2247,12 @@ export const MANAGE_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "add-next": openAddForm,
   "add-submit": submitAdd,
   "add-anyway": addAnyway,
+  "player-add": openAddPlayer,
+  "player-add-next": openAddPlayer,
+  "player-add-submit": submitAddPlayer,
+  "player-add-anyway": addPlayerAnyway,
+  "player-remove": askRemovePlayer,
+  "player-remove-yes": confirmRemovePlayer,
   edit: openEdit,
   "edit-submit": submitEdit,
   cancel: askCancel,

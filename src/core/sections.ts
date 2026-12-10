@@ -62,10 +62,13 @@ export type SectionField = {
   legacy?: { group: GroupId; discord: string };
   /** Choices of a `choice` or `choices` field, as stored. */
   choices?: readonly string[];
+  /** The accepted range of an `integer` field, both ends included: the control and the save read this one declaration. */
+  min?: number;
+  max?: number;
+  /** Words after an `integer` field's number. */
+  unit?: string;
   /** The ISO weekdays (1 Monday to 7 Sunday) a `weekday` field accepts, in display order. */
   days?: readonly number[];
-  /** The whole numbers an `integer` field of a section's own store accepts, both ends included. */
-  range?: readonly [number, number];
   /** The field may be unset: "" or null is stored as null. */
   optional?: true;
 };
@@ -242,37 +245,67 @@ export const SECTIONS: readonly SectionDescriptor[] = [
     fields: [
       f("slotMinutes", "booking", "integer", "admin", {
         discord: "slotMinutes",
+        min: 1,
+        max: 30,
+        unit: "min",
       }),
-      f("maxSlots", "booking", "integer", "admin", { discord: "maxSlots" }),
+      f("maxSlots", "booking", "integer", "admin", {
+        discord: "maxSlots",
+        min: 1,
+        max: 20,
+      }),
       f("bookingCloseMinutes", "booking", "integer", "admin", {
         discord: "bookingCloseMinutes",
+        min: 0,
+        max: 1440,
+        unit: "min",
       }),
       f("cancellationCloseMinutes", "booking", "integer", "admin", {
         discord: "cancellationCloseMinutes",
+        min: 0,
+        max: 1440,
+        unit: "min",
       }),
       f("everyoneCanSchedule", "booking", "boolean", "admin", {
         discord: "everyone",
       }),
       f("announcementDaysBefore", "announcements", "integer", "sharpener", {
         discord: "days",
+        min: 0,
+        max: 60,
+        unit: "days before",
       }),
       f("cyclesPerBlade", "equipment", "integer", "admin", {
         discord: "cycles",
+        min: 1,
+        max: 20,
+        unit: "per blade",
       }),
       f("lowRingPercent", "equipment", "integer", "admin", {
         discord: "lowRingPercent",
+        min: 0,
+        max: 50,
+        unit: "%",
       }),
     ],
   },
   {
     id: "offers",
     owner: "offers",
-    fields: (["offerHoldDays", "offerExtra", "offerSweepHours"] as const).map(
-      (id) =>
-        f(id, "offers", "integer", "admin", {
-          path: `sharpening.${id}`,
-          discord: id,
-        }),
+    fields: (
+      [
+        ["offerHoldDays", 7, 28, "days after a sharpen"],
+        ["offerExtra", 0, 3, undefined],
+        ["offerSweepHours", 6, 72, "hours before"],
+      ] as const
+    ).map(([id, min, max, unit]) =>
+      f(id, "offers", "integer", "admin", {
+        path: `sharpening.${id}`,
+        discord: id,
+        min,
+        max,
+        unit,
+      }),
     ),
   },
   {
@@ -307,7 +340,8 @@ export const SECTIONS: readonly SectionDescriptor[] = [
       ),
       ownField(
         f("postHour", "ice-times", "integer", "admin", {
-          range: [SP_HOURS[0] ?? 6, SP_HOURS.at(-1) ?? 23],
+          min: SP_HOURS[0] ?? 6,
+          max: SP_HOURS.at(-1) ?? 23,
         }),
       ),
     ],
@@ -318,6 +352,19 @@ export const WEB_ONLY: readonly string[] = ["messages"];
 export const SECTION_REGISTRY = Object.fromEntries(
   SECTIONS.map((section) => [section.id, section]),
 ) as Record<SectionId, SectionDescriptor>;
+/** The accepted range of an integer field, from its declaration. */
+export function integerBounds(id: string): { min: number; max: number } {
+  for (const section of SECTIONS)
+    for (const field of section.fields)
+      if (
+        field.id === id &&
+        field.kind === "integer" &&
+        field.min !== undefined &&
+        field.max !== undefined
+      )
+        return { min: field.min, max: field.max };
+  throw new Error(`No range declared for ${id}`);
+}
 export const isSectionId = (value: unknown): value is SectionId =>
   typeof value === "string" && Object.hasOwn(SECTION_REGISTRY, value);
 
@@ -468,7 +515,8 @@ function checkOwn(field: SectionField, value: unknown): unknown {
       if (
         typeof value !== "number" ||
         !Number.isInteger(value) ||
-        (field.range && (value < field.range[0] || value > field.range[1]))
+        (field.min !== undefined && value < field.min) ||
+        (field.max !== undefined && value > field.max)
       )
         throw bad(SETTING_INVALID);
       return value;

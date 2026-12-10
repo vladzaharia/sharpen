@@ -1,17 +1,7 @@
 import { useState } from "react";
 import { DEFENSE_PAIRS, FORWARD_LINES, OPEN_IN_DISCORD } from "../../src/copy";
 import type { GameSettings } from "../../src/team/settings";
-import type { Choice } from "../client";
-import {
-  Button,
-  Field,
-  Form,
-  Modal,
-  Options,
-  Panel,
-  SelectField,
-  toast,
-} from "../ui";
+import { Button, Field, Form, Modal, Panel, SelectField, toast } from "../ui";
 import { useWrite } from "../use-write";
 import { useWorkspace } from "../workspace";
 import { dayLabel, plural, stamp } from "./format";
@@ -127,7 +117,7 @@ const ROWS: Row[] = [
 ];
 
 /** The text fields of a form, one string per control. */
-type Values = {
+export type Values = {
   open_days: string;
   ping_role: string;
   nudge: string;
@@ -139,7 +129,7 @@ type Values = {
   max_dressed: string;
 };
 
-const toValues = (s: GameSettings): Values => ({
+export const toValues = (s: GameSettings): Values => ({
   open_days: String(s.open_days),
   ping_role: s.ping_role ? "yes" : "no",
   nudge: s.nudge ? String(s.nudge_minutes) : "off",
@@ -155,7 +145,7 @@ const toValues = (s: GameSettings): Values => ({
 });
 
 /** Only what changed, in the shape of the settings columns. */
-function patchOf(from: GameSettings, values: Values) {
+export function patchOf(from: GameSettings, values: Values) {
   const next = toValues(from);
   const patch: Record<string, unknown> = {};
   if (values.open_days !== next.open_days)
@@ -193,7 +183,7 @@ const withCurrent = (
         (a, b) => Number(a.value) - Number(b.value),
       );
 
-function MessageFields({
+export function MessageFields({
   values,
   onChange,
   error,
@@ -471,166 +461,6 @@ export function MessagesPanel({
           </Form>
         </Modal>
       )}
-    </Panel>
-  );
-}
-
-/** Settings: Quiet hours (design 8.4). */
-export function QuietHoursPanel({
-  csrf,
-  start,
-  end,
-  channel,
-  channels,
-  editable,
-}: {
-  csrf: string;
-  start: string;
-  end: string;
-  channel: string | null;
-  channels: Choice[];
-  editable: boolean;
-}) {
-  const { guild } = useWorkspace();
-  const write = useWrite(guild, csrf, "settings");
-  const alerts = useWrite(guild, csrf, "settings");
-  const [from, setFrom] = useState(start);
-  const [until, setUntil] = useState(end);
-  const [alertsTo, setAlertsTo] = useState(channel ?? "");
-  const quietChanged = from !== start || until !== end;
-  const channelChanged = alertsTo !== (channel ?? "");
-  const failed = write.error as (Error & { field?: string }) | null;
-  const problem = (field: string) =>
-    failed?.field === field ? failed.message : null;
-  return (
-    <Panel title="Time and alerts">
-      <Form
-        className="form-grid"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (quietChanged)
-            write.mutate(
-              {
-                action: "settings-section",
-                section: "time",
-                values: { quietStart: from, quietEnd: until },
-                base: { quietStart: start, quietEnd: end },
-              },
-              { onSuccess: () => toast("Quiet hours saved.") },
-            );
-          if (channelChanged)
-            alerts.mutate(
-              {
-                action: "settings-section",
-                section: "channels",
-                values: { alertsChannelId: alertsTo },
-                base: { alertsChannelId: channel ?? "" },
-              },
-              {
-                onSuccess: () => toast("Alerts channel saved."),
-                onError: (error) => toast(error.message, "error"),
-              },
-            );
-        }}
-      >
-        <Field label="Quiet from" error={problem("quietStart")}>
-          <input
-            name="quietStart"
-            type="time"
-            required
-            value={from}
-            onChange={(event) => setFrom(event.target.value)}
-            disabled={!editable}
-          />
-        </Field>
-        <Field label="Quiet until" error={problem("quietEnd")}>
-          <input
-            name="quietEnd"
-            type="time"
-            required
-            value={until}
-            onChange={(event) => setUntil(event.target.value)}
-            disabled={!editable}
-          />
-        </Field>
-        <Field label="Alerts channel">
-          <Options
-            name="alertsChannelId"
-            options={channels}
-            empty="None"
-            value={alertsTo}
-            onChange={(event) => setAlertsTo(event.target.value)}
-            disabled={!editable}
-          />
-        </Field>
-        <Button
-          type="submit"
-          variant="primary"
-          disabled={
-            !editable ||
-            write.isPending ||
-            alerts.isPending ||
-            !(quietChanged || channelChanged)
-          }
-        >
-          Save
-        </Button>
-        {failed && !failed.field && (
-          <p className="field-error">{failed.message}</p>
-        )}
-      </Form>
-    </Panel>
-  );
-}
-
-/** Settings: Message defaults (design 11.5). */
-export function MessageDefaultsPanel({
-  csrf,
-  defaults,
-  editable,
-}: {
-  csrf: string;
-  defaults: GameSettings;
-  editable: boolean;
-}) {
-  const { guild } = useWorkspace();
-  const write = useWrite(guild, csrf, "settings");
-  const [values, setValues] = useState(() => toValues(defaults));
-  const patch = patchOf(defaults, values);
-  return (
-    <Panel title="Message defaults">
-      <Form
-        className="stack"
-        onSubmit={(event) => {
-          event.preventDefault();
-          write.mutate(
-            {
-              action: "settings-section",
-              section: "teams",
-              values: { messages: patch },
-            },
-            {
-              onSuccess: () => toast("Defaults saved."),
-              onError: (error) => toast(error.message, "error"),
-            },
-          );
-        }}
-      >
-        <fieldset disabled={!editable} className="fieldset-plain">
-          <MessageFields values={values} onChange={setValues} />
-        </fieldset>
-        <div className="actions">
-          <Button
-            type="submit"
-            variant="primary"
-            disabled={
-              !editable || write.isPending || Object.keys(patch).length === 0
-            }
-          >
-            Save
-          </Button>
-        </div>
-      </Form>
     </Panel>
   );
 }
