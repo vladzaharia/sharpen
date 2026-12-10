@@ -9,7 +9,7 @@ import {
 import type { Message, MessageRows } from "../protocol";
 import type { Answer, AnswerRow } from "./availability";
 import { isLate, leavesEarly } from "./availability";
-import { type CardGame, calledOffWord, gameName, teamLogo } from "./card";
+import { type CardGame, calledOffWord, gameName } from "./card";
 import { myGamesId } from "./my-games";
 import { reminderIds } from "./reminders";
 import { type Spot, slotKind, slotLine, slotPosition } from "./roster";
@@ -28,7 +28,7 @@ const AMBER = 0xdb8e3c;
 
 const dmId = (guildId: string, subject: string, action: string) =>
   `tm:dm:${guildId}:${subject}:${action}`;
-const title = (game: CardGame) => `${teamLogo(game)} ${gameName(game)}`;
+const title = (game: CardGame) => gameName(game);
 
 /** The game's Who's in card in the channel, when it has been posted. */
 const cardLink = (url: string | undefined): MessageRows =>
@@ -305,7 +305,7 @@ export function answeredForMessage(
     title(game),
     [
       by
-        ? `${textEmoji(emoji)} ${escapeMarkdown(by.name)} ${textEmoji(by.rank === "captain" ? "rank_c" : "rank_a")} marked you ${word}`
+        ? `${textEmoji(emoji)} ${escapeMarkdown(by.name)} (${textEmoji(by.rank === "captain" ? "rank_c" : "rank_a")} ${by.rank === "captain" ? "Captain" : "Alternate"}) marked you ${word}`
         : `${textEmoji(emoji)} ${state}`,
       `${textEmoji("game")} Game <t:${game.starts_at}:f>`,
     ],
@@ -414,7 +414,7 @@ export function lineupChangedMessage(
   return richMessage(
     `${textEmoji("lineup_published")} Lineup changed`,
     [
-      `${teamLogo(game)} ${gameName(game)}`,
+      gameName(game),
       spotLine(spot, true),
       ...(row ? [row] : []),
       today

@@ -329,8 +329,9 @@ export function currentCa(core: Core, teamId: string): Ca[] {
   return result.sort((a, b) => a.discordId.localeCompare(b.discordId));
 }
 
-const rankEmoji = (rank: Ca["rank"]) =>
-  textEmoji(rank === "captain" ? "rank_c" : "rank_a");
+/** "(rank emoji Captain)": the rank in words with its emoji beside it. */
+const rankTag = (rank: Ca["rank"]) =>
+  `(${textEmoji(rank === "captain" ? "rank_c" : "rank_a")} ${rank === "captain" ? "Captain" : "Alternate"})`;
 
 // ---- Messages ----
 
@@ -473,9 +474,14 @@ function filledDone(
         " · ",
       ),
       ...(mover
-        ? [
-            `${ca ? `${rankEmoji(ca.rank)} ` : ""}${escapeMarkdown(mover.name)} moved ${first(filler)} in · <t:${now}:t>`,
-          ]
+        ? ca
+          ? [
+              `${escapeMarkdown(mover.name)} ${rankTag(ca.rank)}`,
+              `Moved ${first(filler)} in · <t:${now}:t>`,
+            ]
+          : [
+              `${escapeMarkdown(mover.name)} moved ${first(filler)} in · <t:${now}:t>`,
+            ]
         : []),
     ],
   };
@@ -586,7 +592,7 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
       (c) => c.personId === alert.claimed_by,
     );
     lines.push(
-      `${ca ? `${rankEmoji(ca.rank)} ` : ""}${escapeMarkdown(claimant ?? "A Captain")} is on it · <t:${alert.claimed_at}:t>`,
+      `${escapeMarkdown(claimant ?? "A Captain")}${ca ? ` ${rankTag(ca.rank)}` : ""} is on it · <t:${alert.claimed_at}:t>`,
     );
   }
   if (resolved && !done)
@@ -1957,7 +1963,7 @@ export const alertManage: TeamHandler = (context) => {
       );
       return privateMessage(
         richMessage(
-          `${holder ? `${rankEmoji(holder.rank)} ` : ""}${escapeMarkdown(name)} is on it`,
+          `${escapeMarkdown(name)}${holder ? ` ${rankTag(holder.rank)}` : ""} is on it`,
           [`<t:${claim.alert.claimed_at}:t>`],
           gameId
             ? [

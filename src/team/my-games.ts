@@ -149,7 +149,7 @@ export function myGamesMessage(
     const spot =
       row?.status === "out" ? null : publishedSpot(sql, game.id, personId);
     const lines = [
-      `**${teamLogo(game)} ${gameName(game)}** · <t:${game.starts_at}:f>`,
+      `**${gameName(game)}** · <t:${game.starts_at}:f>`,
       [
         spot ? spotLine(spot) : `${textEmoji(emoji as never)} ${word}`,
         ...flags,

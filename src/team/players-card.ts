@@ -1,6 +1,6 @@
 import type { Core, ProfileSection } from "../core/module";
 import { escapeMarkdown } from "../discord-layout";
-import { numberEmoji, textEmoji } from "../emojis";
+import { textEmoji } from "../emojis";
 import { currentRoster, playerTarget, type RosterRow } from "./league/matching";
 import { leagueName, playerPage } from "./players";
 
@@ -24,9 +24,7 @@ export const logo = (team: Team | undefined) =>
     ? `<:${team.logo_emoji_name ?? "team"}:${team.logo_emoji_id}>`
     : textEmoji("team");
 export const jersey = (number: string, name: string) =>
-  [number ? `${numberEmoji(number)} #${number}` : "", escapeMarkdown(name)]
-    .filter(Boolean)
-    .join(" ");
+  [number ? `#${number}` : "", escapeMarkdown(name)].filter(Boolean).join(" ");
 
 /** The server id segment of a league player: `khl.9941.900001` (server subjects carry no colons). */
 export const serverSubject = (target: string) => target.replaceAll(":", ".");

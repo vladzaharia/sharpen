@@ -449,7 +449,7 @@ export const calledOffStatus = (game: Pick<CardGame, "status">) =>
 /** The card of a game that was called off: no answers, only the player's own games (design 8.5). */
 export function calledOffCard(game: CardGame): Message {
   return richMessage(
-    `${teamLogo(game)} ${gameName(game)}`,
+    gameName(game),
     [`${calledOffStatus(game)} · <t:${game.starts_at}:F>`],
     [myGamesRow()],
     [],
@@ -536,7 +536,7 @@ export function cardMessage(core: Core, game: CardGame, now: number): Message {
     ? [answerRow(game.id), toolsRow()]
     : [myGamesRow()];
   const message = richMessage(
-    `${teamLogo(game)} ${gameName(game)}`,
+    gameName(game),
     lines,
     rows,
     opponentImage(core, game),

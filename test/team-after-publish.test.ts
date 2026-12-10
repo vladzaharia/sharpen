@@ -653,9 +653,7 @@ describe("late alerts", () => {
     const done = rowsOf(await rendered(first?.id as string));
     expect(done[0]).toContain("roster_full");
     expect(done[0]).toContain("Late out filled · vs Wolves");
-    expect(done.some((row) => row.includes("Skater moved Player in"))).toBe(
-      true,
-    );
+    expect(done.some((row) => row.includes("Moved Player in"))).toBe(true);
     for (const row of done) expect(shown(row), row).toBeLessThan(40);
 
     // A full Update with the place still open does not clear its alert.

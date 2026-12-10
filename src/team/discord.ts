@@ -242,7 +242,7 @@ export function routeTeam(
   access: Access,
 ): object {
   const dm = !i.guild_id;
-  const refuse = (title: string) => privateReply(title, refusalRows(dm));
+  const _refuse = (title: string) => privateReply(title, refusalRows(dm));
   const refuseOff = (title: string) => privateReply(title, dmRows());
   const on = teamOn(core);
   // Typing in /rules: no choices rather than an error while Teams is off or unavailable.
