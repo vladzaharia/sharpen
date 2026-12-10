@@ -307,6 +307,9 @@ describe("legacy notice", () => {
     );
     const installed = legacyNotice(old, false, true, GAMEDAY_OWNS);
     expect(installed.action === "notice" && installed.name).toBe("Game Day");
+    expect(installed.action === "notice" && installed.target.href).toBe(
+      "https://gameday.sharpen.here/apps/gameday/team/lineup",
+    );
     expect(legacyNotice(old, true, false, GAMEDAY_OWNS).action).toBe("none");
     expect(legacyNotice(old, true, true, GAMEDAY_OWNS).action).toBe("none");
   });

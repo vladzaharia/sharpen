@@ -1,5 +1,5 @@
 import type { LocationRewrite } from "@tanstack/react-router";
-import { APPS } from "../src/core/apps";
+import { APP_NAMES } from "../src/core/app-names";
 import {
   authUrl,
   type HostRole,
@@ -121,7 +121,8 @@ export function legacyNotice(
   const role = target && legacyAppRole(url.pathname);
   if (!target || !role) return { action: "none" };
   if (!installed) return { action: "redirect", target };
-  const name = APPS.find((app) => app.id === role)?.name;
+  const name =
+    role in APP_NAMES ? APP_NAMES[role as keyof typeof APP_NAMES] : undefined;
   return name ? { action: "notice", target, name } : { action: "none" };
 }
 

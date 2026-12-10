@@ -4,6 +4,7 @@ import { workEndsAt } from "../session-state";
 import type { Actor, Settings } from "../settings";
 import { effectiveRank } from "../team/ranks";
 import type { Access } from "./access";
+import { APP_NAMES } from "./app-names";
 
 export type AppId = "player" | "sharpening" | "gameday" | "dashboard";
 export type AppTeam = { id: string; name: string; logo: string | null };
@@ -196,7 +197,7 @@ function gameLine(
 export const APPS: AppDefinition[] = [
   {
     id: "player",
-    name: "Sharpen",
+    name: APP_NAMES.player,
     route: "/apps/player",
     install: {
       name: "Sharpen",
@@ -216,7 +217,7 @@ export const APPS: AppDefinition[] = [
   },
   {
     id: "gameday",
-    name: "Game Day",
+    name: APP_NAMES.gameday,
     route: "/apps/gameday",
     install: {
       name: "Game Day",
@@ -236,7 +237,7 @@ export const APPS: AppDefinition[] = [
   },
   {
     id: "sharpening",
-    name: "Sharpening",
+    name: APP_NAMES.sharpening,
     route: "/apps/sharpening",
     install: {
       name: "Sharpening",
@@ -260,7 +261,7 @@ export const APPS: AppDefinition[] = [
   },
   {
     id: "dashboard",
-    name: "Dashboard",
+    name: APP_NAMES.dashboard,
     route: "/dashboard",
     embedded: "browser",
     // Every tier above a plain member opens the dashboard, as the pages themselves admit.
