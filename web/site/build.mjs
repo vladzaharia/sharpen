@@ -1,0 +1,164 @@
+// Assembles page.html into web/generated/site.html: inlines the custom emoji
+// the page uses (already Night rink coloured in assets/emojis) and draws the
+// scoreboard numerals. The Worker fills {{install}} per request.
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const DIR = dirname(fileURLToPath(import.meta.url));
+const EMOJI = join(DIR, "../../assets/emojis");
+let html = readFileSync(join(DIR, "page.html"), "utf8");
+
+/* ---------- Custom emoji ---------- */
+const used = new Set();
+// A player's jersey number is always the jersey emoji: #7 uses number_07, which
+// draws a plain 7 (only the name is padded). The single-digit number_N emoji are
+// scoreboard digits, for scores only.
+const emo = (raw) => {
+  const name = raw.startsWith("#")
+    ? `number_${raw.slice(1).padStart(2, "0")}`
+    : raw;
+  used.add(name);
+  return `<svg class="emo" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><use href="#e-${name}" width="64" height="64"/></svg>`;
+};
+// {{n:19 Kim rank_c}}: a player's number, name and optional mark, kept on one line.
+html = html.replace(
+  /\{\{n:(\d+) (\w+)(?: (\w+))?\}\}/g,
+  (_, number, who, mark) =>
+    `<span class="nw">${emo(`#${number}`)} ${who}${mark ? ` ${emo(mark)}` : ""}</span>`,
+);
+html = html.replace(/\{\{e:([#\w]+)\}\}/g, (_, raw) => emo(raw));
+// Emoji drawn inside other SVG (the skate label) reference the sprite directly.
+for (const [, name] of html.matchAll(/href="#e-(\w+)"/g)) used.add(name);
+
+function source(name) {
+  for (const file of [name, `sharpen_${name}`]) {
+    const path = join(EMOJI, `${file}.svg`);
+    if (existsSync(path)) return readFileSync(path, "utf8");
+  }
+  throw new Error(`No emoji named ${name}`);
+}
+
+function symbol(name) {
+  let s = source(name);
+  const radius = /<feMorphology[^>]*radius="([\d.]+)"/.exec(s)?.[1];
+  const filter = radius === "3.5" ? "k35" : "k";
+  s = s
+    .replace(/^[\s\S]*?<svg[^>]*>/, "")
+    .replace(/<\/svg>\s*$/, "")
+    .replace(/<title>[\s\S]*?<\/title>/, "")
+    .replace(/<defs><filter id="k"[\s\S]*?<\/filter><\/defs>/, "");
+  if (s.includes("<filter")) throw new Error(`Unexpected filter in ${name}`);
+  s = s
+    .replace(/url\(#k\)/g, `url(#${filter})`)
+    .replace(/id="([^"]+)"/g, (_, id) => `id="${name}-${id}"`)
+    .replace(/url\(#(?!k\)|k35\))([^)]+)\)/g, (_, id) => `url(#${name}-${id})`);
+  return `<symbol id="e-${name}" viewBox="0 0 64 64">${s}</symbol>`;
+}
+
+const keyline = (id, r) =>
+  `<filter id="${id}" filterUnits="userSpaceOnUse" x="-6" y="-6" width="76" height="76"><feMorphology in="SourceAlpha" operator="dilate" radius="${r}" result="d"/><feFlood flood-color="#0F161C"/><feComposite in2="d" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
+
+const emojiDefs =
+  keyline("k", 2.5) +
+  keyline("k35", 3.5) +
+  [...used].sort().map(symbol).join("");
+
+/* ---------- Board numerals ---------- */
+const SEGMENTS = {
+  0: "abcdef",
+  1: "bc",
+  2: "abged",
+  3: "abgcd",
+  4: "fgbc",
+  5: "afgcd",
+  6: "afgecd",
+  7: "abc",
+  8: "abcdefg",
+  9: "abcdfg",
+};
+const DIGIT = 38;
+const COLON = 9;
+const GAP = 10;
+
+function digitPath(d, x) {
+  const on = new Set(SEGMENTS[d]);
+  const lit = (...names) => names.some((n) => on.has(n));
+  const across = (yt, yb, left, right) => {
+    const yc = (yt + yb) / 2;
+    return (
+      (left
+        ? `M${x + 12.5} ${yb}L${x + 7} ${yc}L${x + 12.5} ${yt}`
+        : `M${x} ${yb}L${x} ${yt}`) +
+      (right
+        ? `L${x + 25.5} ${yt}L${x + 31} ${yc}L${x + 25.5} ${yb}Z`
+        : `L${x + DIGIT} ${yt}L${x + DIGIT} ${yb}Z`)
+    );
+  };
+  const upper = (xl, top) =>
+    `${
+      top
+        ? `M${xl} 12.5L${xl + 5.5} 7L${xl + 11} 12.5`
+        : `M${xl} 0L${xl + 11} 0`
+    }L${xl + 11} 21L${xl + 5.5} 26.5L${xl} 21Z`;
+  const lower = (xl, bottom) =>
+    `M${xl} 35L${xl + 5.5} 29.5L${xl + 11} 35` +
+    (bottom
+      ? `L${xl + 11} 43.5L${xl + 5.5} 49L${xl} 43.5Z`
+      : `L${xl + 11} 56L${xl} 56Z`);
+  let p = "";
+  if (lit("a")) p += across(0, 11, lit("f"), lit("b"));
+  if (lit("b")) p += upper(x + 27, lit("a"));
+  if (lit("c")) p += lower(x + 27, lit("d"));
+  if (lit("d")) p += across(45, 56, lit("e"), lit("c"));
+  if (lit("e")) p += lower(x, lit("d"));
+  if (lit("f")) p += upper(x, lit("a"));
+  if (lit("g")) p += across(22.5, 33.5, lit("f", "e"), lit("b", "c"));
+  return p;
+}
+const colonPath = (x) => `M${x} 12.3h9v9h-9ZM${x} 34.7h9v9h-9Z`;
+
+/** Lays out a time or number; a leading 1 is trimmed to its lit column. */
+function layout(text) {
+  const parts = [];
+  let x = 0;
+  for (const ch of text) {
+    if (ch === ":") {
+      parts.push({ ch, x });
+      x += COLON + GAP;
+    } else {
+      parts.push({ ch, x });
+      x += DIGIT + GAP;
+    }
+  }
+  const last = parts.at(-1);
+  const width = last.x + (last.ch === ":" ? COLON : DIGIT);
+  const start = text[0] === "1" ? 27 : 0;
+  return { parts, start, width };
+}
+const glyph = ({ ch, x }) =>
+  ch === ":" ? colonPath(x) : digitPath(Number(ch), x);
+
+html = html.replace(/\{\{board:([\d:]+)\}\}/g, (_, text) => {
+  const { parts, start, width } = layout(text);
+  return `<svg class="board" viewBox="${start} 0 ${width - start} 56" aria-hidden="true" focusable="false"><path d="${parts.map(glyph).join("")}"/></svg>`;
+});
+
+html = html.replace("{{emoji}}", emojiDefs);
+
+const left = (html.match(/\{\{[^}]*\}\}/g) ?? []).filter(
+  (token) => token !== "{{install}}",
+);
+if (left.length) throw new Error(`Unexpanded placeholders: ${left.join(", ")}`);
+
+mkdirSync(join(DIR, "../generated"), { recursive: true });
+const out = join(DIR, "../generated/site.html");
+writeFileSync(out, html);
+const kb = statSync(out).size / 1024;
+if (kb > 300) throw new Error(`Site over 300 KB: ${kb.toFixed(1)}`);
