@@ -751,3 +751,30 @@ export const LINEUP_METHOD_HELD_SAVING =
 export const LINEUP_METHOD_HELD_CLOSED =
   "The method can't change for this game.";
 export const LINEUP_METHOD_FAILED = "Couldn't change the lineup method";
+
+/** Team events in Game Day: the form, the row, the cancel dialog and what each save says. */
+export const EVENT_ADD = "Add event";
+export const EVENT_EDIT = "Edit event";
+export const EVENT_SAVE = "Save changes";
+export const EVENT_KIND = "Event";
+export const EVENT_TITLE_LABEL = "Title";
+export const EVENT_PLACE_LABEL = "Place";
+export const EVENT_WHO = "The team sees the title and place.";
+export const EVENT_END_AFTER = "The end must be after the start.";
+export const EVENT_CANCEL = "Cancel event";
+export const EVENT_CANCEL_TITLE = "Cancel this event?";
+export const EVENT_KEEP = "Keep event";
+export const EVENT_NO_MESSAGE =
+  "No one is messaged. It stays on the schedule as cancelled.";
+export const EVENT_ADDED = "Event added.";
+export const EVENT_SAVED = "Event saved.";
+export const EVENT_CANCELLED = "Event cancelled.";
+export const EVENT_TO_SEND = "To send";
+export const eventTimeGap = (day: string) =>
+  `That time doesn't exist on ${day}.`;
+export const eventTimeFold = (day: string) =>
+  `That time happens twice on ${day}. Choose another.`;
+export const eventChanged = (by: string | null) =>
+  `${by ?? "Someone"} changed this event. Your changes are still here.`;
+export const eventChangedCancel = (by: string | null) =>
+  `${by ?? "Someone"} changed this event. Check it, then cancel again.`;

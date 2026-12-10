@@ -1,0 +1,24 @@
+/* Team events: the entry beside Add game, and the date and time fields of the event form. */
+@layer features {
+  .gd-panel-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+  .gd-event-times {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-sm);
+  }
+  .gd-event-times > :first-child {
+    grid-column: 1 / -1;
+  }
+  @media (min-width: 600px) {
+    .gd-event-times {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .gd-event-times > :first-child {
+      grid-column: auto;
+    }
+  }
+}
