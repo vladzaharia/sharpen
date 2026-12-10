@@ -911,7 +911,7 @@ function DashboardShell({
       to={operator || settingsOpen ? "/" : "/profile"}
       search={scopedSearch(search, guild)}
     >
-      <img src="/icon.svg" width="30" height="30" alt="" />{" "}
+      <img src="/brand/four-reverse.svg" width="30" height="30" alt="" />{" "}
       <strong>Sharpen</strong>
     </Link>
   );
@@ -1130,7 +1130,7 @@ function DashboardShell({
             to="/"
             search={scopedSearch(search, guild)}
           >
-            <img src="/icon.svg" width="28" height="28" alt="" />
+            <img src="/brand/four-reverse.svg" width="28" height="28" alt="" />
             <span className="sr-only">Sharpen</span>
             {server && (
               <>

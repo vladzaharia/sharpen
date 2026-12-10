@@ -402,12 +402,18 @@ export const SEASON_ACTIONS = ["season-start", "season-name", "season-link"];
 
 type Counts = { games: number; teams: number; posts: number; channels: number };
 
-/** What Start season sends: one Who's in card per coming game of a team with a channel. */
-function startCounts(sql: Sql, row: SeasonRow, now: number): Counts {
+type ChannelOf = (teamId: string) => string | undefined;
+
+/** What Start season sends: one Who's in card per coming game of a team with somewhere to post. */
+function startCounts(
+  sql: Sql,
+  row: SeasonRow,
+  now: number,
+  channelOf: ChannelOf,
+): Counts {
   const games = sql
-    .exec<{ team_id: string; channel_id: string | null }>(
-      `SELECT g.team_id,
-         CASE WHEN t.channel_id IS NOT NULL AND t.channel_confirmed_at IS NOT NULL AND t.channel_conflict IS NULL THEN t.channel_id END AS channel_id
+    .exec<{ team_id: string }>(
+      `SELECT g.team_id
        FROM games g JOIN teams t ON t.id = g.team_id
        WHERE g.provider = ? AND g.league_ref = ? AND g.season_ref = ? AND g.status IN ('scheduled','postponed')
          AND g.archived_at IS NULL AND g.time_issue IS NULL AND g.starts_at > ? AND t.archived_at IS NULL`,
@@ -416,7 +422,8 @@ function startCounts(sql: Sql, row: SeasonRow, now: number): Counts {
       row.season_ref,
       now,
     )
-    .toArray();
+    .toArray()
+    .map((game) => ({ ...game, channel_id: channelOf(game.team_id) }));
   const posting = games.filter((game) => game.channel_id);
   return {
     games: games.length,
@@ -434,7 +441,13 @@ const status = (row: SeasonRow) =>
       : ("not-started" as const);
 
 /** The Season page (design 11.8): its teams against the previous season, its schedule per team, and what Start season sends. */
-export function seasonView(sql: Sql, ref: string, now: number, auto: boolean) {
+export function seasonView(
+  sql: Sql,
+  ref: string,
+  now: number,
+  auto: boolean,
+  channelOf: ChannelOf = () => undefined,
+) {
   const row = findSeason(sql, ref);
   if (!row) return null;
   const previous = previousOf(sql, row);
@@ -546,7 +559,7 @@ export function seasonView(sql: Sql, ref: string, now: number, auto: boolean) {
     teams,
     schedule,
     start: {
-      ...startCounts(sql, row, now),
+      ...startCounts(sql, row, now, channelOf),
       previousLeft:
         previous && left ? { name: seasonName(previous), games: left } : null,
     },

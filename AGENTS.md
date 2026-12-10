@@ -26,13 +26,14 @@ These hold for every screen, message and diff. A change that breaks one does not
 ### Every surface
 
 - Each decoration must orient, show state or save a step. Delete any that does none of these.
-- No eyebrow labels, section numbers, taglines or slogans. A heading names the content (the session's name, "Hollows"), never the product.
+- No eyebrow labels, section numbers, taglines or product slogans. A chirp from the app voice may follow a fact on an empty state, receipt, result, gap, waitlist, duty, leaders or profile line. Never on a button, label, badge, error or permission message. One chirp per state; the fact comes first and is exact. A heading names the content (the session's name, "Hollows"), never the product.
 - Copy is about the person's task. Never describe the system, its architecture, its queue or its storage, and never show an enum, field or option name.
 - One name per concept: "Walk-in" (never "Ad-hoc" or "Walk-up"), "passes" for blade work, "cycles" for ring life. Shared words live in `src/copy.ts`.
 - Sentence case everywhere, including promo art. The one exception is a menu group heading, which is small, uppercase and dimmed. No trailing period on a heading, no zero-padded numbers, real plurals ("1 pair", "2 pairs").
 - No line of copy that repeats a nearby button, select value or heading.
 - A disabled control keeps its action label and looks disabled. It is never relabelled as an instruction.
 - Never show a hard-coded value as data.
+- A field whose value other people see states who sees it, in one line.
 - Numbers shown to people are one-based.
 
 ### Status
@@ -41,7 +42,7 @@ These hold for every screen, message and diff. A change that breaks one does not
 - No status column whose value is the same on every row, and no "ready", "online", "live" or "verified" indicator.
 - Tone follows the outcome: success only for completed work, error only for a failure, "Not sharpened" neutral.
 - Two surfaces showing the same state derive it from the same function.
-- Animate only an in-flight process, with a reduced-motion guard.
+- Animate an in-flight process, a change of state (a move up, an answer saved, a spot filled) or an outcome (a final score, a celly). Every animation has a reduced-motion guard and never delays or moves a control.
 
 ### Web
 
@@ -61,3 +62,4 @@ These hold for every screen, message and diff. A change that breaks one does not
 - A title carries an emoji only when it is the message's status.
 - Every message has controls that relate to it and that its reader may use. Never inject the same control into every message.
 - No thumbnail or image unless it shows what the message is about.
+- A message may end its facts with one short chirp. Never on errors, cancellations, permission problems or a Captain alert's action line.

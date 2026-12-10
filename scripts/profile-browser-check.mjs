@@ -32,9 +32,9 @@ const playersFixture = JSON.parse(
     "utf8",
   ),
 );
-const labelIcon = (
-  await fs.readFile(new URL("../assets/icon-128.png", import.meta.url))
-).toString("base64");
+const labelIcon = JSON.parse(
+  await fs.readFile(new URL("../src/label-icon.json", import.meta.url), "utf8"),
+).data;
 const tileImageBytes = await fs.readFile(teamImage);
 const logo = `data:image/png;base64,${(await fs.readFile(teamImage)).toString("base64")}`;
 const team = {
