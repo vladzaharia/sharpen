@@ -750,6 +750,10 @@ export function removeTeamGames(sql: Sql, teamId: string) {
   if (people.length) evaluatePeople(sql, people, now);
   sql.exec("DELETE FROM team_game_settings WHERE team_id = ?", teamId);
   if (tableExists(sql, "team_events")) forgetTeamEvents(sql, teamId);
+  // A team made again under this id starts from the default duties, with nobody opted in.
+  for (const table of ["team_duties", "team_duty_own", "duty_optins"])
+    if (tableExists(sql, table))
+      sql.exec(`DELETE FROM ${table} WHERE team_id = ?`, teamId);
 }
 
 /** The teams a caller reads games of: every team for a manager, else those they are Captain or Alternate of. */

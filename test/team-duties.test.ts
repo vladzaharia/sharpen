@@ -26,7 +26,7 @@ import {
   setDuty,
   settleDuties,
 } from "../src/team/duties";
-import { deleteGame, type Who } from "../src/team/games";
+import { deleteGame, removeTeamGames, type Who } from "../src/team/games";
 import { teamModule } from "../src/team/module";
 import { noticeReady, planNotices } from "../src/team/nudges";
 import type { Rank } from "../src/team/ranks";
@@ -223,6 +223,22 @@ describe("duties", () => {
       saveDutiesOn(sql, "blue", []);
       expect(dutiesOn(sql, "blue")).toEqual([]);
       expect(dutiesOn(sql, "*")).toEqual(["pucks", "water"]);
+    });
+  });
+
+  it("a deleted team leaves no duty setting for a team made again under its id", async () => {
+    await seed(["beer"]);
+    await inServer(({ sql }) => {
+      saveDefaultDuties(sql, ["pucks"]);
+      saveDutiesOn(sql, "blue", []);
+      sql.exec("UPDATE games SET status = 'final' WHERE team_id = 'blue'");
+      removeTeamGames(sql, "blue");
+      sql.exec("DELETE FROM teams WHERE id = 'blue'");
+      sql.exec("INSERT INTO teams (id, name) VALUES ('blue', 'Blue Team')");
+      expect(dutiesOn(sql, "blue")).toEqual(["pucks"]);
+      expect(
+        sql.exec("SELECT 1 FROM duty_optins WHERE team_id = 'blue'").toArray(),
+      ).toEqual([]);
     });
   });
 
