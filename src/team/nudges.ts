@@ -460,10 +460,15 @@ const ANSWERED_ID = /^game:([^:]+):answered:/;
 export const movedManyKey = (noticeId: string) => `upload-moved:${noticeId}`;
 export type MovedMany = {
   gameId: string;
+  /** The start the upload gave the game; a game that moved again since is left out. */
   startsAt: number;
-  from: string;
-  to: string;
+  /** The start it had before. */
+  was: number;
 }[];
+
+/** The Moved DM is sent or given up: its list of games goes with it. */
+export const movedManyDone = (core: Core, noticeId: string) =>
+  core.storage.kv.delete(movedManyKey(noticeId));
 
 /** The one Moved DM of a person whose several answered games an upload moved: only the moves that still hold are listed. */
 function movedMany(
@@ -490,9 +495,12 @@ function movedMany(
       continue;
     const mine = answerOf(sql, game.id, who.personId);
     if (reask ? mine && !mine.reconfirm : mine?.status === "out") continue;
-    lines.push({ game, from: entry.from, to: entry.to });
+    lines.push({ game, was: entry.was, to: entry.startsAt });
   }
-  if (!guildId || !lines.length) return "drop";
+  if (!guildId || !lines.length) {
+    movedManyDone(core, noticeId);
+    return "drop";
+  }
   sql.exec(
     "UPDATE notices SET message = ? WHERE id = ?",
     JSON.stringify(movedManyMessage(guildId, lines)),

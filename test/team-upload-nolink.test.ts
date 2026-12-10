@@ -1,4 +1,8 @@
-import { runInDurableObject } from "cloudflare:test";
+import {
+  evictDurableObject,
+  runDurableObjectAlarm,
+  runInDurableObject,
+} from "cloudflare:test";
 import {
   afterAll,
   beforeAll,
@@ -608,14 +612,82 @@ describe("a game people have answered", () => {
       return { ready, message };
     });
     expect(sent.ready).toBe("send");
+    const at = (day: number, hour: number) =>
+      `<t:${Date.UTC(2030, 0, day, hour) / 1000}:f>`;
     for (const text of [
-      "Wed, Jan 9, 7:00 PM to Wed, Jan 9, 8:00 PM",
-      "Wed, Jan 16, 7:00 PM to Wed, Jan 16, 8:00 PM",
+      `moved from ${at(10, 3)} to ${at(10, 4)}`,
+      `moved from ${at(17, 3)} to ${at(17, 4)}`,
       "Night Ferns",
       "Pine Hawks",
       "My Games",
     ])
       expect(sent.message).toContain(text);
+  });
+
+  it("sends the combined message once after a restart, and keeps nothing afterwards", async () => {
+    await answered();
+    await confirm(moved);
+    const keys = () =>
+      runInDurableObject(
+        workshop(),
+        (_, state) =>
+          [...state.storage.kv.list({ prefix: "upload-moved:" })].length,
+      );
+    expect(await keys()).toBe(1);
+    const sends: string[] = [];
+    outbound.mockImplementation(async (url, init) => {
+      if (String(url).endsWith("/messages")) sends.push(String(init?.body));
+      return Response.json({ id: "1", channel_id: "1" });
+    });
+    await runInDurableObject(workshop(), (instance) =>
+      (instance as unknown as { schedule(): Promise<void> }).schedule(),
+    );
+    await evictDurableObject(workshop());
+    await runDurableObjectAlarm(workshop());
+    await runDurableObjectAlarm(workshop());
+    expect(sends).toHaveLength(1);
+    expect(sends[0]).toContain("Games moved");
+    expect(await rows("SELECT id FROM notices")).toEqual([]);
+    expect(await keys()).toBe(0);
+  });
+
+  it("keeps nothing when every moved game is gone before the message is sent", async () => {
+    await answered();
+    await confirm(moved);
+    const left = await runInDurableObject(workshop(), (_, state) => {
+      state.storage.sql.exec("UPDATE games SET status = 'cancelled'");
+      const core = { storage: state.storage } as Core;
+      const [notice] = state.storage.sql
+        .exec<{ id: string }>("SELECT id FROM notices")
+        .toArray();
+      return {
+        ready: noticeReady(core, String(notice?.id), NOW),
+        keys: [...state.storage.kv.list({ prefix: "upload-moved:" })].length,
+      };
+    });
+    expect(left).toEqual({ ready: "drop", keys: 0 });
+  });
+
+  it("leaves out a game that moved again after the upload", async () => {
+    await answered();
+    await confirm(moved);
+    const message = await runInDurableObject(workshop(), (_, state) => {
+      state.storage.sql.exec(
+        "UPDATE games SET starts_at = starts_at + 900 WHERE opponent = 'Night Ferns'",
+      );
+      const [notice] = state.storage.sql
+        .exec<{ id: string }>("SELECT id FROM notices")
+        .toArray();
+      noticeReady({ storage: state.storage } as Core, String(notice?.id), NOW);
+      return state.storage.sql
+        .exec<{ message: string }>(
+          "SELECT message FROM notices WHERE id = ?",
+          String(notice?.id),
+        )
+        .one().message;
+    });
+    expect(message).toContain("Pine Hawks");
+    expect(message).not.toContain("Night Ferns");
   });
 
   it("returns the summary, every skipped row, and the moves with what confirms them", async () => {

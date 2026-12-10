@@ -170,8 +170,8 @@ type Row = {
   rink: string;
 };
 
-/** A game the upload moved: its old and new time written in the server's zone. */
-type Move = { id: string; from: string; to: string };
+/** A game the upload moved, with the start it had. */
+type Move = { id: string; was: number };
 
 /**
  * One Moved message per person for the whole upload, naming every game of theirs it moved, earliest first. The
@@ -202,8 +202,7 @@ function oneMovedPerPerson(core: Core, moved: Move[]) {
       const entry = {
         gameId: move.id,
         startsAt: at,
-        from: move.from,
-        to: move.to,
+        was: move.was,
       };
       const seen = people.get(notice.user_id);
       if (seen) {
@@ -419,12 +418,7 @@ function uploadGames(
         String(set[name]),
       );
     onChanged(sql, game.id, game, now);
-    if ("starts_at" in set)
-      moved.push({
-        id: game.id,
-        from: label(game.local_date, game.local_time, ""),
-        to: label(row.localDate, row.localTime, ""),
-      });
+    if ("starts_at" in set) moved.push({ id: game.id, was: game.starts_at });
     out.changed.push(game.id);
     totals.updated++;
   }
