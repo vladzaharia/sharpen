@@ -1155,6 +1155,33 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   {
+    // Reserved as team-0028: a team's rink schedule link and the rink events matched to its games.
+    // `told_at` is when the feed was told of the link; NULL means the feed still has to be told.
+    // The unique index covers live events only: a rescheduled game whose old event is gone may take a new one.
+    name: "team-0028-rink-games",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS team_rink_teams (
+          team_id TEXT NOT NULL, company TEXT NOT NULL, rink_team_id INTEGER NOT NULL,
+          name TEXT NOT NULL, season TEXT NOT NULL,
+          confirmed_by TEXT NOT NULL, confirmed_at INTEGER NOT NULL, told_at INTEGER,
+          PRIMARY KEY (team_id, company, rink_team_id)
+        );
+        CREATE TABLE IF NOT EXISTS game_rink_events (
+          team_id TEXT NOT NULL, company TEXT NOT NULL, event_id TEXT NOT NULL,
+          game_id TEXT, side TEXT NOT NULL CHECK (side IN ('home','away')),
+          starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL,
+          rink TEXT NOT NULL, sheet TEXT NOT NULL, locker_room TEXT,
+          opponent TEXT, changed_at INTEGER NOT NULL, fetched_at INTEGER NOT NULL,
+          matched TEXT CHECK (matched IN ('auto','person')),
+          tie TEXT, gone_at INTEGER,
+          PRIMARY KEY (team_id, company, event_id)
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS game_rink_events_game ON game_rink_events(team_id, game_id) WHERE game_id IS NOT NULL AND gone_at IS NULL;
+      `);
+    },
+  },
+  {
     // Reserved as team-0021: the waitlist. `wait_seq` NULL is not waitlisted; both maximums start NULL (no maximum). Appended after
     // team-0026; migrations are applied by name, so a database already past it still gets this one.
     name: "team-0021-waitlist",

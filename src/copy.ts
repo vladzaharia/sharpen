@@ -546,3 +546,6 @@ export const SUB_REQUESTS = {
   any: "Any team",
 } as const;
 export const SEAT = { skater: "Skaters", goalie: "Goalies" } as const;
+/** The rink schedule link: the refusal while its switch is off, and the one that asks for a fresh look-up. */
+export const RINK_GAMES_OFF = "Rink schedules are off.";
+export const RINK_LOOK_AGAIN = "Look the team up again.";

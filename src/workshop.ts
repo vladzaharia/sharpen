@@ -351,6 +351,20 @@ import { importPositions } from "./team/positions-import";
 import { followChannels, turnOnCounts } from "./team/posts";
 import { effectiveRank, isOnTeam } from "./team/ranks";
 import { enterResult } from "./team/result";
+import {
+  confirmRinkTeam,
+  forgetTeamRinks,
+  linkedCompanies,
+  lookupRinkTeam,
+  pickRinkGame,
+  RINK_PACK,
+  type RinkStatus,
+  rinkGamesOn,
+  rinkView,
+  settleRinks,
+  syncRinks,
+  unlinkRinkTeam,
+} from "./team/rink/link";
 import { registerRosterStorage } from "./team/roster";
 import { applyRuleAction, isRuleAction } from "./team/rules/actions";
 import { rulesView } from "./team/rules/api";
@@ -1371,6 +1385,108 @@ export class Workshop extends DurableObject<Env> {
   ): Promise<{ error: string } | { result: object }> {
     return this.teamLeagueSourceSet(actor, { ...payload, source: "none" });
   }
+  /** The rink row of a team's page (league cadence design 4.1): managers only; the feed's state is read before the synchronous part. */
+  async teamRink(actor: Actor, teamId: string) {
+    const off = this.teamOff();
+    if (off) throw new InputError(off);
+    const access = computeAccess(actor, this.settings(), this.sharpeningOn());
+    if (!access.manager) return null;
+    const core = this.leagueCore();
+    const status: RinkStatus = {};
+    if (core.rinks && rinkGamesOn(this.env))
+      for (const company of linkedCompanies(core, teamId))
+        try {
+          status[company] = await core.rinks
+            .feed(RINK_PACK)
+            .gamesStatus({ company });
+        } catch {
+          // The row shows no state for a company the feed cannot answer for.
+        }
+    return rinkView(core, teamId, status, Math.floor(Date.now() / 1000));
+  }
+  /** Looks a team up on its rink's schedule, confirms a candidate, unlinks it or picks a game for an event (design 4.1); managers only. Safe to send twice. */
+  async teamRinkSet(
+    actor: Actor,
+    payload: Record<string, unknown>,
+  ): Promise<{ error: string } | { result: object }> {
+    try {
+      this.pauseRefusal();
+      const off = this.teamOff();
+      if (off) throw new InputError(off);
+      if (
+        typeof payload.requestId !== "string" ||
+        !/^[a-f\d-]{36}$/i.test(payload.requestId)
+      )
+        throw new InputError("This request is out of date.");
+      if (!computeAccess(actor, this.settings(), this.sharpeningOn()).manager)
+        throw new InputError("Only a manager can change this.");
+      const core = this.leagueCore();
+      const teamId = String(payload.teamId ?? "");
+      const company = String(payload.company ?? "");
+      const now = Math.floor(Date.now() / 1000);
+      let result: object;
+      if (payload.op === "look") {
+        const season =
+          typeof payload.season === "string" && payload.season
+            ? payload.season
+            : undefined;
+        const answer = await lookupRinkTeam(
+          core,
+          {
+            serverId: core.league?.guildId ?? "",
+            teamId,
+            company,
+            ...(season ? { seasonHint: season } : {}),
+          },
+          now,
+        );
+        result = answer;
+      } else {
+        result = runMutation(
+          this.ctx.storage,
+          "mutations",
+          `team-rink:${actor.id}:${payload.requestId}`,
+          () => {
+            if (payload.op === "confirm")
+              return {
+                changed: confirmRinkTeam(
+                  core,
+                  {
+                    teamId,
+                    company,
+                    rinkTeamId: Number(payload.rinkTeamId),
+                    by: actor.id,
+                  },
+                  now,
+                ),
+              };
+            if (payload.op === "unlink")
+              return {
+                changed: unlinkRinkTeam(core, {
+                  teamId,
+                  ...(company ? { company } : {}),
+                }),
+              };
+            if (payload.op === "pick")
+              return {
+                changed: pickRinkGame(core, {
+                  teamId,
+                  eventId: String(payload.eventId ?? ""),
+                  gameId: String(payload.gameId ?? ""),
+                }),
+              };
+            throw new InputError("Choose what to do.");
+          },
+        );
+      }
+      await syncRinks(core, Date.now(), payload.op !== "look");
+      await this.schedule();
+      return { result };
+    } catch (error) {
+      if (error instanceof InputError) return { error: error.message };
+      throw error;
+    }
+  }
   private teamGamesWho(actor: Actor): Who {
     const off = this.teamOff();
     if (off) throw new InputError(off);
@@ -1904,6 +2020,7 @@ export class Workshop extends DurableObject<Env> {
       else if (payload.action === "team-delete") {
         // Before the team row goes, which takes its thread row with it; a refused delete rolls both back.
         forgetTeamThreads(this.ctx.storage, String(payload.id));
+        forgetTeamRinks(this.leagueCore(), String(payload.id));
         this.profiles.deleteTeam(String(payload.id));
       } else if (
         payload.action === "team-rank-set" ||
@@ -2017,6 +2134,7 @@ export class Workshop extends DurableObject<Env> {
         this.profiles.batch(result.batchId),
         this.serverId(),
       );
+    if (payload.action === "team-delete") await settleRinks(this.leagueCore());
     try {
       await this.flushEquipment();
     } finally {
@@ -7267,6 +7385,7 @@ export class Workshop extends DurableObject<Env> {
   private async afterModuleSwitch(guildId: string) {
     if (this.enabledModules().has("team")) return;
     this.ctx.storage.kv.delete("league-plan");
+    await settleRinks(this.leagueCore());
     await Promise.all(
       LEAGUE_SOURCE_IDS.map((source) =>
         this.env.LEAGUE_FEEDS.getByName(source)
