@@ -303,6 +303,7 @@ export const PLAYER_KIND_NAMES = {
   goalie: "Goalie",
 } as const;
 export const CHOOSE_KIND = "Choose Skater or Goalie";
+export const CHOOSE_POSITION = "Choose a position";
 export const TEAMS_UNAVAILABLE_NOTICE = "Teams are unavailable on this server.";
 
 /** Refusals shared by Discord and the web, one per rule. */

@@ -1,4 +1,4 @@
-import { REQUEST_OUT_OF_DATE } from "../copy";
+import { CHOOSE_POSITION, REQUEST_OUT_OF_DATE } from "../copy";
 import { InputError } from "../errors";
 import { type Answerer, answersOpen } from "./availability";
 import { type Duty, dutiesOn, gameDuties, setDuty } from "./duties";
@@ -20,6 +20,9 @@ import {
   unseenGame,
 } from "./gameday";
 import { teamMembership } from "./league/matching";
+import { addManualPlayer } from "./manual-player";
+import { setPhone } from "./phone";
+import { SKATER_POSITIONS, savePositions } from "./positions";
 import { reliability } from "./reliability";
 import {
   type AskMode,
@@ -629,6 +632,118 @@ function conflict(
       current: event,
       by: by ? personNameOf(sql, by.updated_by) : null,
       at: by?.updated_at ?? 0,
+    },
+  };
+}
+
+const PEOPLE_ACTIONS = ["player-add", "phone-set"] as const;
+
+/** What the people actions keep of a person: never the number. */
+type Added = { personId: string; name: string; jersey: string; kind: string };
+
+/**
+ * Setting a number as Game Day's team access allows it. The team was opened through `gamedayAccess` above, which is the rule
+ * (Captain or Alternate of the team, or a manager acting for it), so the dashboard writer is called as the one that has been let in:
+ * it validates and normalises the number and writes the audit row ("set", "changed" or "cleared", never the number).
+ */
+function writePhone(
+  sql: Sql,
+  caller: BenchCaller,
+  personId: string,
+  phone: unknown,
+  now: number,
+) {
+  if (phone !== null && typeof phone !== "string")
+    throw bad("Enter a valid phone number.", "phone");
+  try {
+    setPhone(sql, caller.personId, personId, phone, now, {
+      roles: {} as never,
+      manager: true,
+    });
+  } catch (error) {
+    if (error instanceof InputError && !(error instanceof GamedayRefusal))
+      throw bad(error.message, "phone");
+    throw error;
+  }
+}
+
+/**
+ * Add player and a Captain's phone number, for one team. The number travels only in this request: the ledger keeps a digest of
+ * it (the Workshop swaps it before the request is stored), the result never carries it and the audit row never names it.
+ */
+export function peopleAction(
+  sql: Sql,
+  caller: BenchCaller,
+  now: number,
+  input: Record<string, unknown>,
+): BenchResult {
+  const action = input.action;
+  if (!PEOPLE_ACTIONS.includes(action as (typeof PEOPLE_ACTIONS)[number]))
+    throw new GamedayRefusal("Unknown action.", "unknown-action");
+  const { team, access } = open(sql, caller, input.team);
+  if (action === "phone-set") {
+    const personId = teamPerson(sql, team, input.personId);
+    writePhone(sql, caller, personId, input.phone ?? null, now);
+    return { saved: true, changed: true, current: { personId } };
+  }
+  const who = {
+    access: { manager: false },
+    rank: (id: string) =>
+      access === "manager" && id === team
+        ? ("captain" as const)
+        : caller.rank(id),
+    actorId: caller.discordId,
+  };
+  const position = input.position;
+  const kind = input.kind;
+  if (
+    kind === "skater" &&
+    !SKATER_POSITIONS.includes(position as (typeof SKATER_POSITIONS)[number])
+  )
+    throw bad(CHOOSE_POSITION, "position");
+  const phone = typeof input.phone === "string" ? input.phone.trim() : "";
+  if (
+    input.phone !== undefined &&
+    input.phone !== null &&
+    typeof input.phone !== "string"
+  )
+    throw bad("Enter a valid phone number.", "phone");
+  const added: Added = refusing(() =>
+    addManualPlayer(sql, who, now, {
+      teamId: team,
+      name: input.name as string,
+      jersey: input.jersey as string | number | null | undefined,
+      kind: kind as string,
+      confirm: input.confirm === true,
+    }),
+  );
+  if (phone) writePhone(sql, caller, added.personId, phone, now);
+  if (kind === "skater") {
+    // The first choice is 1st; the other two follow in the usual order.
+    const order = [
+      position as string,
+      ...SKATER_POSITIONS.filter((p) => p !== position),
+    ];
+    savePositions(
+      sql,
+      added.personId,
+      {
+        kind: "skater",
+        ...Object.fromEntries(order.map((p, n) => [p, n + 1])),
+      },
+      "ca",
+      caller.discordId,
+      now,
+    );
+  }
+  return {
+    saved: true,
+    changed: true,
+    current: {
+      personId: added.personId,
+      name: added.name,
+      jersey: added.jersey,
+      kind: added.kind,
     },
   };
 }

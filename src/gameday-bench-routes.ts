@@ -28,6 +28,7 @@ const WRITES = new Set([
   "/api/gameday/bench/action",
   "/api/gameday/bench/subs",
   "/api/gameday/bench/events",
+  "/api/gameday/bench/people",
 ]);
 
 /** A JSON object body, at most 100 kB; anything else is a bad-input refusal. */
@@ -111,7 +112,9 @@ export async function gamedayBenchRoute(
         ? await workshop.gamedayBenchAction(actor, payload)
         : url.pathname === "/api/gameday/bench/subs"
           ? await workshop.gamedaySubAction(actor, payload)
-          : await workshop.gamedayEventAction(actor, payload);
+          : url.pathname === "/api/gameday/bench/people"
+            ? await workshop.gamedayPeopleAction(actor, payload)
+            : await workshop.gamedayEventAction(actor, payload);
     if ("error" in outcome)
       return refusal(outcome.error, outcome.code, outcome.field);
     return Response.json(outcome.result);
@@ -125,6 +128,7 @@ export async function gamedayBenchRoute(
   if (url.pathname === "/api/gameday/bench/phone")
     return Response.json(
       await workshop.playerPhone(actor, { team, person: query("person") }),
+      { headers: { "Cache-Control": "no-store" } },
     );
   const read =
     url.pathname === "/api/gameday/bench/duties"

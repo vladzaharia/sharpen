@@ -26,6 +26,7 @@ import {
   type RollRow,
 } from "./ops";
 import { Jersey } from "./parts";
+import { PhoneRow } from "./phone";
 import { FindPlayer, samePosition } from "./roll-call";
 
 type Chip = "in" | "short" | "none" | "out";
@@ -662,6 +663,12 @@ function PlayerSheet({
           <Jersey number={person.number} size={48} />
         </div>
       )}
+      <PhoneRow
+        guild={game.guildId}
+        csrf={game.csrf}
+        team={game.teamId}
+        personId={person.id}
+      />
       <p className="game-line">
         {[
           saved?.by && !answer?.queued ? `Answered by ${saved.by}` : null,
@@ -711,16 +718,6 @@ function PlayerSheet({
             )}
           </select>
         </label>
-      )}
-      {person.discordId && (
-        <a
-          className="button button--secondary"
-          href={`https://discord.com/users/${person.discordId}`}
-          target="_blank"
-          rel="noreferrer"
-        >
-          Message
-        </a>
       )}
     </Sheet>
   );
