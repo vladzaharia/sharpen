@@ -367,7 +367,7 @@ describe("sub candidates and asks, who may be asked", () => {
         now,
         QUIET,
       );
-      expect(people(sql, ask.id).x1.state).toBe("expired");
+      expect(people(sql, ask.id).x1?.state).toBe("expired");
       expect(teamId).toBeTruthy();
     });
   });
