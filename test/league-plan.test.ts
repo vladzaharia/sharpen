@@ -1854,6 +1854,52 @@ describe("the Kraken Hockey League's jobs", () => {
       expect(await requestsInAWeek("score")).toBe(15);
     });
 
+    it("drops the old shapes still queued before they are due, runs the one already due once, and plans none again", () =>
+      inServer((core, sql) => {
+        seed(sql, { provider: "khl", league: LEAGUE, season: SEASON });
+        sql.exec("UPDATE team_league_links SET league_team_ref = ?", OURS);
+        confirmedAt(sql, NOW - 30 * DAY);
+        const game = khlGame(sql, NOW + 2 * DAY, THEIRS);
+        khlGame(sql, NOW + 10 * DAY, THEIRS);
+        const old = [
+          ["schedule-check", `schedule-check:t1:${SEASON}:d2030-01-02`],
+          ["results", `results:${game.id}:${game.ends}:t1`],
+          ["results", `results:${game.id}:${game.ends}:t2`],
+          ["results", `results:${game.id}:${game.ends}:t3`],
+          ["results", `results:${game.id}:${game.ends}:csv`],
+          ["results", `results:${game.id}:${game.ends}:late`],
+          ["game-sheet", `game-sheet:${game.id}:final:summary`],
+          ["game-sheet", `game-sheet:${game.id}:r12:summary`],
+          ["game-sheet", `game-sheet:${game.id}:r48:summary`],
+        ] as const;
+        const insert = (id: string, kind: string, due: number) =>
+          sql.exec(
+            "INSERT INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, updated_at) VALUES (?, 't1', ?, '{}', ?, 2, 'due', 0)",
+            id,
+            kind,
+            due,
+          );
+        for (const [kind, id] of old) insert(id, kind, NOW + 3 * DAY);
+        // One that was already due when the new plan arrived: it runs once, as it would have.
+        const dueNow = `schedule-check:t1:${SEASON}:d2029-12-31`;
+        insert(dueNow, "schedule-check", NOW - HOUR);
+        for (let hour = 0; hour <= 7 * 24; hour++)
+          plan(core, NOW + hour * HOUR);
+        const left = allRows(sql)
+          .map((row) => row.id)
+          .filter(
+            (id) => old.some(([, oldId]) => oldId === id) || id === dueNow,
+          );
+        expect(left).toEqual([dueNow]);
+        expect(
+          allRows(sql)
+            .filter((row) =>
+              /:(t1|t2|t3|csv|late|final|r12|r48)$|:d\d{4}-/.test(row.id),
+            )
+            .map((row) => row.id),
+        ).toEqual([dueNow]);
+      }));
+
     it("never plans a retired shape for a season of games", () =>
       inServer((core, sql) => {
         timeline(sql);
