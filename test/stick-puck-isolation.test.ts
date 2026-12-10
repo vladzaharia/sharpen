@@ -127,4 +127,31 @@ describe("a broken stick-puck module", () => {
     expect(seen.length).toBeGreaterThan(0);
     expect(typeof seen[0]?.rinks?.feed("seattle").week).toBe("function");
   });
+
+  it("runs the stub's sp-week hooks on a stored post and records the failure", async () => {
+    expectLogs(
+      "module_migration_failed",
+      "module_tick_failed",
+      "module_wake_failed",
+      "post_render_failed",
+    );
+    outbound.mockImplementation(async () => Response.json({ id: nextId() }));
+    await runInDurableObject(workshop(), (_instance, state) => {
+      state.storage.sql.exec(
+        "INSERT INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module, subject) VALUES ('sp:2030-01-01:kraken', 'sp-week', '100000000000000777', ?, 0, 0, 'stick-puck', '2030-01-01')",
+        Date.now() + 86_400_000,
+      );
+      state.storage.setAlarm(Date.now());
+    });
+    await runDurableObjectAlarm(workshop());
+    const row = await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.sql
+        .exec<{ attempts: number; last_error: string | null }>(
+          "SELECT attempts, last_error FROM posts WHERE id = 'sp:2030-01-01:kraken'",
+        )
+        .one(),
+    );
+    expect(row.attempts).toBe(1);
+    expect(row.last_error).toBeTruthy();
+  });
 });

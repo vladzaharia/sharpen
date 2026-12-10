@@ -1,4 +1,8 @@
-import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import {
+  evictDurableObject,
+  runDurableObjectAlarm,
+  runInDurableObject,
+} from "cloudflare:test";
 import {
   afterAll,
   beforeAll,
@@ -8,10 +12,12 @@ import {
   it,
   vi,
 } from "vitest";
-import type { Core } from "../src/core/module";
+import type { Core, Post } from "../src/core/module";
 import { setModule } from "../src/core/module-registry";
+import { CLEANUP_TRIES } from "../src/stick-puck/cleanup";
 import { stickPuckModule } from "../src/stick-puck/module";
 import { SEATTLE } from "../src/stick-puck/packs";
+import { spWeek } from "../src/stick-puck/posts";
 import { saveSpSettings } from "../src/stick-puck/settings";
 import { stickPuckTick, stickPuckWake } from "../src/stick-puck/tick";
 import type { Session, WeekSnapshot } from "../src/stick-puck/types";
@@ -121,6 +127,23 @@ const spPosts = () =>
       )
       .toArray(),
   );
+const cleanupRows = () =>
+  runInDurableObject(workshop(), (_instance, state) =>
+    state.storage.sql
+      .exec<{ channel_id: string; message_id: string }>(
+        "SELECT channel_id, message_id FROM sp_cleanup",
+      )
+      .toArray(),
+  );
+const messagesOf = async (monday: string) =>
+  (await spPosts())
+    .filter((p) => p.id.startsWith(`sp:${monday}:`) && p.message_id)
+    .map((p) => p.message_id as string)
+    .sort();
+const deletedIds = () =>
+  sent("DELETE")
+    .map((c) => c.url.split("/").pop() as string)
+    .sort();
 /** Alarm passes: the tick pulls and writes the rows, the next pass publishes them. */
 const pass = async (times = 2) => {
   for (let i = 0; i < times; i++) {
@@ -234,7 +257,13 @@ describe("weekly posts", () => {
     await pass();
     const fresh = sent("POST").filter((c) => c.url.includes(OTHER_CHANNEL));
     expect(fresh.map(named).sort()).toEqual([...RINKS, ...RINKS].sort());
-    expect(sent("DELETE")).toHaveLength(0);
+    // The 14 messages left in the old channel go.
+    const gone = sent("DELETE");
+    expect(gone).toHaveLength(14);
+    expect(
+      gone.every((c) => c.url.includes(`/channels/${CHANNEL}/messages/`)),
+    ).toBe(true);
+    expect(await cleanupRows()).toEqual([]);
   });
 
   it("holds the posts while the module is off and resumes edits when it is on", async () => {
@@ -248,9 +277,11 @@ describe("weekly posts", () => {
     await pass();
     expect(calls).toHaveLength(0);
     expect(feed.asked).toHaveLength(0);
+    expect(await cleanupRows()).toEqual([]);
     await turnModule(true);
     await pass();
     expect(sent("PATCH").map(named)).toEqual(["kraken"]);
+    expect(sent("DELETE")).toHaveLength(0);
   });
 
   it("splits a long arena into a continuation message", async () => {
@@ -299,5 +330,271 @@ describe("a server with nothing configured", () => {
   it("pulls and posts nothing without a channel", async () => {
     await configure({ channelId: undefined });
     await fresh();
+  });
+});
+
+describe("retired posts", () => {
+  beforeEach(async () => {
+    discord();
+    now("2026-12-14T02:00:00Z");
+    await configure();
+    await pass();
+  });
+
+  it("deletes all seven messages of a week that has ended, once, under duplicate ticks", async () => {
+    const week = [
+      ...(await messagesOf(PAST)),
+      ...(await messagesOf(WEEK)),
+    ].sort();
+    expect(week).toHaveLength(14);
+    now("2026-12-21T08:00:01Z");
+    await pass();
+    expect(deletedIds()).toEqual(week);
+    expect(sent("DELETE").every((c) => c.url.includes(CHANNEL))).toBe(true);
+    await Promise.all([
+      runDurableObjectAlarm(workshop()),
+      runDurableObjectAlarm(workshop()),
+    ]);
+    await pass(2);
+    expect(sent("DELETE")).toHaveLength(14);
+    expect(await cleanupRows()).toEqual([]);
+  });
+
+  it("counts a message Discord no longer has as deleted", async () => {
+    outbound.mockImplementation(async (url, init) => {
+      calls.push({
+        method: String(init?.method),
+        url: String(url),
+        body: {},
+      });
+      return init?.method === "DELETE"
+        ? new Response("{}", { status: 404 })
+        : Response.json({ id: nextId() });
+    });
+    now("2026-12-21T08:00:01Z");
+    await pass();
+    const first = sent("DELETE").length;
+    expect(first).toBeGreaterThanOrEqual(7);
+    expect(await cleanupRows()).toEqual([]);
+    now("2026-12-21T12:00:00Z");
+    await pass();
+    expect(sent("DELETE")).toHaveLength(first);
+  });
+
+  it("retries another failure on later ticks and gives up at the cap", async () => {
+    expectLogs("sp_cleanup_failed", "sp_cleanup_dropped");
+    outbound.mockImplementation(async (url, init) => {
+      calls.push({
+        method: String(init?.method),
+        url: String(url),
+        body: {},
+      });
+      return init?.method === "DELETE"
+        ? new Response("{}", { status: 500 })
+        : Response.json({ id: nextId() });
+    });
+    const week = await messagesOf(WEEK);
+    now("2026-12-21T08:00:01Z");
+    await pass(2);
+    const tries = () =>
+      sent("DELETE").filter((c) => week.some((id) => c.url.endsWith(id)));
+    expect(tries()).toHaveLength(7);
+    // Not again before the backoff.
+    await pass();
+    expect(tries()).toHaveLength(7);
+    for (let day = 22; day < 28; day++) {
+      now(`2026-12-${day}T08:00:00Z`);
+      await pass(1);
+    }
+    expect(tries()).toHaveLength(7 * CLEANUP_TRIES);
+    expect(await cleanupRows()).toEqual([]);
+  });
+
+  it("deletes a continuation message that is no longer needed, and posts it again when it is", async () => {
+    const renton = fixtureSessions().filter(
+      (s) => s.rinkId === "snoking-renton",
+    );
+    const extra = Array.from({ length: 70 }, (_, i): Session => {
+      const base = renton[i % renton.length] as Session;
+      return { ...base, ref: `extra-${i}`, startsAt: base.startsAt + 60 };
+    });
+    const long = snapshotOf(WEEK, [...fixtureSessions(), ...extra], "long");
+    feed.weeks.set(WEEK, long);
+    now("2026-12-14T02:05:00Z");
+    await pass();
+    const part2 = `sp:${WEEK}:snoking-renton:2`;
+    const rowOf = async () => (await spPosts()).find((p) => p.id === part2);
+    const message = (await rowOf())?.message_id;
+    expect(message).toBeTruthy();
+    // A pull that finds no sessions retires it.
+    feed.weeks.set(WEEK, snapshotOf(WEEK, [], "none"));
+    calls.length = 0;
+    now("2026-12-14T02:10:00Z");
+    await pass(3);
+    expect(await rowOf()).toMatchObject({ active: 0, message_id: null });
+    expect(deletedIds()).toEqual([message]);
+    // The sessions come back: the part is active again and has a new message.
+    feed.weeks.set(
+      WEEK,
+      snapshotOf(WEEK, [...fixtureSessions(), ...extra], "back"),
+    );
+    calls.length = 0;
+    now("2026-12-14T02:15:00Z");
+    await pass(3);
+    const back = await rowOf();
+    expect(back?.active).toBe(1);
+    expect(back?.message_id).toBeTruthy();
+    expect(back?.message_id).not.toBe(message);
+    expect(sent("DELETE")).toHaveLength(0);
+  });
+
+  it("deletes the messages when the area is cleared", async () => {
+    const old = [
+      ...(await messagesOf(PAST)),
+      ...(await messagesOf(WEEK)),
+    ].sort();
+    await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.sql.exec("UPDATE sp_settings SET area = NULL WHERE id = 1"),
+    );
+    await pass(3);
+    expect(deletedIds()).toEqual(old);
+  });
+});
+
+describe("a week the feed cannot give", () => {
+  beforeEach(async () => {
+    discord();
+    now("2026-12-14T02:00:00Z");
+    await configure();
+  });
+
+  it("posts from the stored snapshot while the feed is down", async () => {
+    expectLogs("module_tick_failed");
+    feed.fail = true;
+    await runInDurableObject(workshop(), (_instance, state) => {
+      const snapshot = snapshotOf(WEEK, fixtureSessions(), "stored");
+      state.storage.sql.exec(
+        "INSERT INTO sp_weeks (pack_id, week_start, snapshot, version, fetched_at) VALUES ('seattle', ?, ?, ?, 0)",
+        WEEK,
+        JSON.stringify(snapshot),
+        snapshot.version,
+      );
+    });
+    await pass();
+    expect(sent("POST").map(named).sort()).toEqual([...RINKS].sort());
+  });
+
+  it("ends a tick that died between the feed and the write with one row per arena and the newer snapshot", async () => {
+    expectLogs("module_tick_failed");
+    // The second week's answer never comes: the tick dies before anything is written.
+    feed.weeks.set(WEEK, snapshotOf(WEEK, fixtureSessions(), "old"));
+    const failing = {
+      feed: () => ({
+        week: async (from: string) => {
+          if (from === WEEK) throw new Error("restart");
+          return snapshotOf(from, [], "p1");
+        },
+      }),
+    };
+    await runInDurableObject(workshop(), (_instance, state) =>
+      stickPuckTick({ storage: state.storage, rinks: failing }),
+    );
+    await evictDurableObject(workshop());
+    expect(await spPosts()).toHaveLength(0);
+    now("2026-12-14T03:30:00Z");
+    feed.weeks.set(WEEK, snapshotOf(WEEK, fixtureSessions(["kraken"]), "new"));
+    await pass(3);
+    const rows = (await spPosts()).filter((p) =>
+      p.id.startsWith(`sp:${WEEK}:`),
+    );
+    expect(rows.map((r) => r.id).sort()).toEqual(
+      RINKS.map((id) => `sp:${WEEK}:${id}`).sort(),
+    );
+    const version = await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.sql
+        .exec<{ version: string }>(
+          "SELECT version FROM sp_weeks WHERE week_start = ?",
+          WEEK,
+        )
+        .one(),
+    );
+    expect(version.version).toBe("new");
+  });
+});
+
+describe("an arena that does not fit", () => {
+  it("is logged with its rink and leaves the other arenas posted", async () => {
+    expectLogs("sp_arena_sync_failed");
+    discord();
+    now("2026-12-14T02:00:00Z");
+    await configure();
+    const renton = fixtureSessions().filter(
+      (s) => s.rinkId === "snoking-renton",
+    );
+    const huge = Array.from({ length: 400 }, (_, i): Session => {
+      const base = renton[0] as Session;
+      return { ...base, ref: `huge-${i}` };
+    });
+    feed.weeks.set(
+      WEEK,
+      snapshotOf(
+        WEEK,
+        [...fixtureSessions(["snoking-renton"]), ...huge],
+        "huge",
+      ),
+    );
+    const logged = vi.spyOn(console, "error");
+    await pass(2);
+    expect(
+      sent("POST")
+        .filter((c) => c.url.includes(CHANNEL))
+        .map(named)
+        .filter((id) => id !== "snoking-renton"),
+    ).toHaveLength(12);
+    expect(
+      logged.mock.calls.some(([line]) =>
+        String(line).includes('"rinkId":"snoking-renton"'),
+      ),
+    ).toBe(true);
+  });
+});
+
+describe("the parsed snapshot", () => {
+  it("is parsed once per version while the object lives", async () => {
+    now("2026-12-14T02:00:00Z");
+    const snapshot = snapshotOf(WEEK, fixtureSessions(), "memo");
+    await runInDurableObject(workshop(), (_instance, state) => {
+      state.storage.sql.exec(
+        "INSERT INTO sp_weeks (pack_id, week_start, snapshot, version, fetched_at) VALUES ('seattle', ?, ?, ?, 0)",
+        WEEK,
+        JSON.stringify(snapshot),
+        snapshot.version,
+      );
+      saveSpSettings(
+        state.storage.sql,
+        { area: "seattle", channelId: CHANNEL },
+        admin.id,
+        Date.now(),
+      );
+      const parse = vi.spyOn(JSON, "parse");
+      const post = { id: `sp:${WEEK}:kraken`, channel_id: CHANNEL } as Post;
+      const core = { storage: state.storage };
+      for (let i = 0; i < 6; i++) spWeek.phase(core, post);
+      const parsedSnapshots = parse.mock.calls.filter(([text]) =>
+        String(text).includes('"sessions"'),
+      );
+      expect(parsedSnapshots).toHaveLength(1);
+      state.storage.sql.exec(
+        "UPDATE sp_weeks SET version = 'memo2', snapshot = ? WHERE week_start = ?",
+        JSON.stringify({ ...snapshot, version: "memo2", sessions: [] }),
+        WEEK,
+      );
+      spWeek.phase(core, post);
+      expect(
+        parse.mock.calls.filter(([text]) =>
+          String(text).includes('"sessions"'),
+        ),
+      ).toHaveLength(2);
+    });
   });
 });

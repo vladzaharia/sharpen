@@ -43,4 +43,18 @@ export const STICK_PUCK_MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    name: "sp-0002-cleanup",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS sp_cleanup (
+          channel_id TEXT NOT NULL,
+          message_id TEXT NOT NULL,
+          attempts INTEGER NOT NULL DEFAULT 0,
+          next_attempt INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY (channel_id, message_id)
+        );
+      `);
+    },
+  },
 ];

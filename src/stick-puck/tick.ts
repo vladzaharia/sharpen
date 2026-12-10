@@ -1,20 +1,28 @@
 import { runModuleStep } from "../core/delivery";
 import type { Core } from "../core/module";
+import { cleanupWake, collectRetired, deleteNoted } from "./cleanup";
 import { packOf } from "./packs";
 import { syncArenaPosts } from "./posts";
 import { dueWeeks, publishAt, pullWeeks, weekStarts } from "./schedule";
-import { serverZone, spChannel, spSettings } from "./settings";
+import { type SpSettings, serverZone, spChannel, spSettings } from "./settings";
 import { localDate, mondayOf } from "./time";
-import type { WeekSnapshot } from "./types";
+import type { Pack, WeekSnapshot } from "./types";
 
 const HOUR = 3_600_000;
 const LATE_MS = 15 * 60_000;
 
-/** Pulls the weeks and posts what is due. Does nothing, and asks no one, until an area and a channel are set. */
+/** Pulls the weeks, posts what is due from the stored weeks, removes what is retired and prunes. Each is its own step, so a feed that is down never holds back a stored week. Does nothing, and asks no one, until an area and a channel are set. */
 export async function stickPuckTick(core: Core): Promise<void> {
   const s = spSettings(core.storage.sql);
   const pack = packOf(s.area);
-  if (!pack || !spChannel(core)) return;
+  if (pack && spChannel(core)) await work(core, s, pack);
+  await runModuleStep(core.storage, "stick-puck", "tick:clean", async () => {
+    collectRetired(core);
+    await deleteNoted(core);
+  });
+}
+
+async function work(core: Core, s: SpSettings, pack: Pack): Promise<void> {
   const sql = core.storage.sql;
   await runModuleStep(core.storage, "stick-puck", "tick:pull", async () => {
     if (!core.rinks) return;
@@ -41,8 +49,10 @@ export async function stickPuckTick(core: Core): Promise<void> {
           now,
         );
       }
-      syncArenaPosts(core, now);
     });
+  });
+  await runModuleStep(core.storage, "stick-puck", "tick:post", async () => {
+    core.storage.transactionSync(() => syncArenaPosts(core, Date.now()));
   });
   await runModuleStep(core.storage, "stick-puck", "tick:prune", async () => {
     const current = mondayOf(
@@ -57,7 +67,9 @@ export async function stickPuckTick(core: Core): Promise<void> {
 export function stickPuckWake(core: Core): number[] {
   const s = spSettings(core.storage.sql);
   const pack = packOf(s.area);
-  if (!pack || !spChannel(core)) return [];
+  const clean = cleanupWake(core);
+  if (!pack || !spChannel(core))
+    return clean === null ? [] : [clean || Date.now()];
   const now = Date.now();
   const zone = serverZone(core);
   const times = [(Math.floor(now / HOUR) + 1) * HOUR];
@@ -87,5 +99,6 @@ export function stickPuckWake(core: Core): number[] {
     const late = publishAt(monday, s.postDay, s.postHour, zone) + LATE_MS;
     times.push(pulled && late > now ? late : now);
   }
+  if (clean !== null) times.push(clean || now);
   return times;
 }

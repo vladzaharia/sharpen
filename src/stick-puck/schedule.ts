@@ -1,5 +1,6 @@
+import { Temporal } from "@js-temporal/polyfill";
 import type { SpSettings } from "./settings";
-import { addDays, localDate, mondayOf, weekBounds, zonedEpoch } from "./time";
+import { addDays, localDate, mondayOf, weekBounds } from "./time";
 import type { Pack } from "./types";
 
 const HOUR = 3_600_000;
@@ -12,13 +13,11 @@ export function publishAt(
   serverZone: string,
 ): number {
   const day = addDays(monday, -((8 - postDay) % 7));
-  const at = zonedEpoch(
-    day,
-    `${String(postHour).padStart(2, "0")}:00`,
-    serverZone,
-  );
-  if (at === null) throw new Error(`no post time on ${day}`);
-  return at * 1000;
+  // A time the bot computes, not one a person typed: a skipped hour moves forward, a repeated one takes the first.
+  return Temporal.PlainDateTime.from(
+    `${day}T${String(postHour).padStart(2, "0")}:00`,
+  ).toZonedDateTime(serverZone, { disambiguation: "compatible" })
+    .epochMilliseconds;
 }
 
 /** The Mondays of the weeks around now: this one, the next and the one after. */

@@ -1,13 +1,14 @@
 import { Temporal } from "@js-temporal/polyfill";
 import type { Core, Post, PostKind } from "../core/module";
 import type { Message } from "../protocol";
+import { forgetMessage } from "./cleanup";
 import { partsFor, splitDays } from "./layout";
 import { PACKS, packOf } from "./packs";
 import { type ArenaWeek, arenaMessage } from "./render";
 import { dueWeeks, publishAt } from "./schedule";
-import { serverZone, spChannel, spSettings } from "./settings";
+import { type SpSettings, serverZone, spChannel, spSettings } from "./settings";
 import { addDays, localDate, weekBounds } from "./time";
-import type { PackId, WeekSnapshot } from "./types";
+import type { Pack, PackId, WeekSnapshot } from "./types";
 
 export const SP_KIND = "sp-week";
 const MODULE = "stick-puck";
@@ -28,20 +29,41 @@ export const parseSpPostId = (id: string) => {
     : null;
 };
 
+/** Parsed snapshots by object, week and version: a stored snapshot is parsed once while the object lives. */
+const parsed = new WeakMap<object, Map<string, WeekSnapshot>>();
+const KEPT = 8;
+
 /** The stored snapshot of a week. */
 export function spSnapshot(
   core: Core,
   pack: PackId,
   monday: string,
 ): WeekSnapshot | null {
-  const row = core.storage.sql
+  const sql = core.storage.sql;
+  const row = sql
+    .exec<{ version: string }>(
+      "SELECT version FROM sp_weeks WHERE pack_id = ? AND week_start = ?",
+      pack,
+      monday,
+    )
+    .toArray()[0];
+  if (!row) return null;
+  const cache = parsed.get(core.storage) ?? new Map<string, WeekSnapshot>();
+  parsed.set(core.storage, cache);
+  const key = `${pack}:${monday}:${row.version}`;
+  const hit = cache.get(key);
+  if (hit) return hit;
+  const stored = sql
     .exec<{ snapshot: string }>(
       "SELECT snapshot FROM sp_weeks WHERE pack_id = ? AND week_start = ?",
       pack,
       monday,
     )
-    .toArray()[0];
-  return row ? (JSON.parse(row.snapshot) as WeekSnapshot) : null;
+    .one();
+  const snapshot = JSON.parse(stored.snapshot) as WeekSnapshot;
+  if (cache.size >= KEPT) cache.delete(cache.keys().next().value as string);
+  cache.set(key, snapshot);
+  return snapshot;
 }
 
 const arenaRow = (core: Core, pack: PackId, monday: string, rinkId: string) =>
@@ -97,8 +119,8 @@ export function arenaWeekOf(
 const weekEndMs = (monday: string, zone: string) =>
   weekBounds(monday, zone).end * 1000;
 
-/** Inside the caller's transaction, for each due week with a snapshot and each rink of the pack: stores the part count and upserts the rows. No-op without area or channel. */
-export function syncArenaPosts(core: Core, now: number): void {
+/** Inside the caller's transaction, for each due week with a snapshot and each rink of the pack: stores the part count and upserts the rows. A row that was retired comes back when its part is needed again; with `rearm`, a failed one does too. An arena that throws is logged and skipped. No-op without area or channel. */
+export function syncArenaPosts(core: Core, now: number, rearm = false): void {
   const s = spSettings(core.storage.sql);
   const channel = spChannel(core);
   const pack = packOf(s.area);
@@ -107,44 +129,95 @@ export function syncArenaPosts(core: Core, now: number): void {
   for (const monday of dueWeeks(now, s, pack, zone)) {
     const snapshot = spSnapshot(core, pack.id, monday);
     if (!snapshot) continue;
-    const at = publishAt(monday, s.postDay, s.postHour, zone);
-    if (!snapshot.rinks.some((r) => r.fetchedAt !== null) && now < at + LATE_MS)
-      continue;
-    const expires = weekEndMs(monday, pack.timeZone);
-    for (const rink of pack.rinks) {
-      const week = arenaWeekOf(core, pack.id, monday, rink.id, now);
-      if (!week) continue;
-      const previous = arenaRow(core, pack.id, monday, rink.id);
-      const parts = partsFor(week, previous?.parts ?? 1);
-      core.storage.sql.exec(
-        "INSERT INTO sp_arenas (pack_id, week_start, rink_id, parts) VALUES (?, ?, ?, ?) ON CONFLICT(pack_id, week_start, rink_id) DO UPDATE SET parts = excluded.parts",
-        pack.id,
-        monday,
-        rink.id,
-        parts,
-      );
-      const first = core.storage.sql
-        .exec<{ publish_at: number }>(
-          "SELECT publish_at FROM posts WHERE id = ?",
-          spPostId(monday, rink.id),
-        )
-        .toArray()[0]?.publish_at;
-      for (let part = 1; part <= parts; part++)
-        core.storage.sql.exec(
-          `INSERT INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module, subject)
-           VALUES (?, ?, ?, ?, ?, 0, ?, ?)
-           ON CONFLICT(id) DO UPDATE SET channel_id = excluded.channel_id, message_id = NULL, active = 1,
-             revision = posts.revision + 1, generation = posts.generation + 1, attempts = 0, next_attempt = 0
-           WHERE posts.channel_id <> excluded.channel_id`,
-          spPostId(monday, rink.id, part),
-          SP_KIND,
-          channel,
-          expires,
-          first ?? Math.max(at, now),
-          MODULE,
-          monday,
+    for (const rink of pack.rinks)
+      try {
+        syncArena(
+          core,
+          now,
+          rearm,
+          { s, channel, pack, zone, monday, snapshot },
+          rink.id,
         );
-    }
+      } catch (error) {
+        console.error(
+          JSON.stringify({
+            event: "sp_arena_sync_failed",
+            rinkId: rink.id,
+            week: monday,
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        );
+      }
+  }
+}
+
+function syncArena(
+  core: Core,
+  now: number,
+  rearm: boolean,
+  week: {
+    s: SpSettings;
+    channel: string;
+    pack: Pack;
+    zone: string;
+    monday: string;
+    snapshot: WeekSnapshot;
+  },
+  rinkId: string,
+): void {
+  const { s, channel, pack, zone, monday, snapshot } = week;
+  const sql = core.storage.sql;
+  const at = publishAt(monday, s.postDay, s.postHour, zone);
+  if (!snapshot.rinks.some((r) => r.fetchedAt !== null) && now < at + LATE_MS)
+    return;
+  const arena = arenaWeekOf(core, pack.id, monday, rinkId, now);
+  if (!arena) return;
+  const previous = arenaRow(core, pack.id, monday, rinkId);
+  const parts = partsFor(arena, previous?.parts ?? 1);
+  sql.exec(
+    "INSERT INTO sp_arenas (pack_id, week_start, rink_id, parts) VALUES (?, ?, ?, ?) ON CONFLICT(pack_id, week_start, rink_id) DO UPDATE SET parts = excluded.parts",
+    pack.id,
+    monday,
+    rinkId,
+    parts,
+  );
+  const first = sql
+    .exec<{ publish_at: number }>(
+      "SELECT publish_at FROM posts WHERE id = ?",
+      spPostId(monday, rinkId),
+    )
+    .toArray()[0]?.publish_at;
+  const days = parts > 1 ? splitDays(arena, parts) : [];
+  for (let part = 1; part <= parts; part++) {
+    // A continuation with no days renders nothing; it is not woken until it has some.
+    if (part > 1 && !days[part - 1]?.length) continue;
+    const id = spPostId(monday, rinkId, part);
+    const old = sql
+      .exec<{ channel_id: string; message_id: string | null }>(
+        "SELECT channel_id, message_id FROM posts WHERE id = ?",
+        id,
+      )
+      .toArray()[0];
+    if (old?.message_id && old.channel_id !== channel)
+      forgetMessage(sql, old.channel_id, old.message_id);
+    sql.exec(
+      `INSERT INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module, subject)
+       VALUES (?, ?, ?, ?, ?, 0, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         message_id = CASE WHEN posts.channel_id <> excluded.channel_id THEN NULL ELSE posts.message_id END,
+         channel_id = excluded.channel_id, active = 1,
+         revision = posts.revision + 1, generation = posts.generation + 1, attempts = 0, next_attempt = 0
+       WHERE posts.channel_id <> excluded.channel_id
+         OR (posts.active = 0 AND (posts.last_error IS NULL OR ?))`,
+      id,
+      SP_KIND,
+      channel,
+      weekEndMs(monday, pack.timeZone),
+      first ?? Math.max(at, now),
+      MODULE,
+      monday,
+      rearm ? 1 : 0,
+    );
   }
 }
 

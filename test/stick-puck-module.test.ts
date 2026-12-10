@@ -10,6 +10,7 @@ import {
   spChannel,
   spSettings,
 } from "../src/stick-puck/settings";
+import { zoneLabel } from "../src/zones";
 import { workshop } from "./helpers";
 
 const LA = "America/Los_Angeles";
@@ -45,6 +46,58 @@ describe("schedule", () => {
     expect(
       pullWeeks(at("2026-12-14T01:00:00Z"), defaults, SEATTLE, LA),
     ).toEqual(["2026-12-07", "2026-12-14"]);
+  });
+});
+
+describe("schedule around clock changes and the year's end", () => {
+  const LONDON = "Europe/London";
+  it("posts at the post time on both sides of a clock change", () => {
+    expect(publishAt("2027-03-29", 7, 18, LONDON)).toBe(
+      at("2027-03-28T17:00:00Z"),
+    );
+    expect(publishAt("2026-10-26", 7, 18, LONDON)).toBe(
+      at("2026-10-25T18:00:00Z"),
+    );
+    expect(publishAt("2027-03-15", 7, 18, LA)).toBe(at("2027-03-15T01:00:00Z"));
+    expect(publishAt("2026-11-02", 7, 18, LA)).toBe(at("2026-11-02T02:00:00Z"));
+  });
+
+  it("moves a post time the clock skips forward and takes the first of one it repeats", () => {
+    // Nuuk's clock change fell at 22:00 on a Saturday.
+    expect(publishAt("2013-04-01", 6, 22, "America/Godthab")).toBe(
+      at("2013-03-31T01:00:00Z"),
+    );
+    expect(publishAt("2013-10-28", 6, 22, "America/Godthab")).toBe(
+      at("2013-10-27T00:00:00Z"),
+    );
+  });
+
+  it("posts the week of 28 December on the 27th and the week of 4 January on the 3rd", () => {
+    expect(publishAt("2026-12-28", 7, 18, LA)).toBe(at("2026-12-28T02:00:00Z"));
+    expect(publishAt("2027-01-04", 7, 18, LA)).toBe(at("2027-01-04T02:00:00Z"));
+    expect(dueWeeks(at("2026-12-28T03:00:00Z"), defaults, SEATTLE, LA)).toEqual(
+      ["2026-12-21", "2026-12-28"],
+    );
+    expect(dueWeeks(at("2027-01-04T03:00:00Z"), defaults, SEATTLE, LA)).toEqual(
+      ["2026-12-28", "2027-01-04"],
+    );
+    expect(
+      pullWeeks(at("2027-01-04T01:00:00Z"), defaults, SEATTLE, LA),
+    ).toEqual(["2026-12-28", "2027-01-04"]);
+    expect(
+      pullWeeks(at("2027-01-04T00:59:00Z"), defaults, SEATTLE, LA),
+    ).toEqual(["2026-12-28"]);
+  });
+});
+
+describe("zone names", () => {
+  it("says a zone as people do", () => {
+    expect(zoneLabel("America/Los_Angeles")).toBe("Pacific time");
+    expect(zoneLabel("America/New_York")).toBe("Eastern time");
+    expect(zoneLabel("Europe/London")).toMatch(
+      /^[A-Z][a-z]+( [A-Z][a-z]+)* time$/,
+    );
+    expect(zoneLabel("Europe/London")).not.toContain("/");
   });
 });
 
