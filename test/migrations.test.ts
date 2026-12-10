@@ -323,6 +323,8 @@ describe("migrations", () => {
       "team-0030-phone",
       "team-0031-player-prefs",
     ];
+    // Start the object so its constructor migrations have finished.
+    await workshop().profileDirectory(admin);
     await runInDurableObject(workshop(), async (_, state) => {
       const sql = state.storage.sql;
       const names = () => applied(state.storage, "team").map((r) => r.name);
