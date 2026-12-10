@@ -655,6 +655,20 @@ try {
       const saved = await written(() => save.click());
       assert.deepEqual(saved.values.follow, ["region:north", "region:east"]);
       await page.getByText("Ice times saved.").waitFor();
+      await page.reload();
+      await ice.waitFor();
+      assert.equal(await region.isChecked(), true);
+      assert.equal(
+        await ice.getByLabel("East side", { exact: true }).isChecked(),
+        true,
+      );
+      const east = ice.getByLabel("Harbor Ice 3", { exact: true });
+      assert.equal(await east.isChecked(), true);
+      assert.equal(await east.isDisabled(), true);
+      assert.equal(
+        await ice.getByLabel("Harbor Ice 5", { exact: true }).isChecked(),
+        false,
+      );
     });
 
     // A failed save shows the shared failure and keeps what was typed.

@@ -185,7 +185,8 @@ export const iceStore: SectionStore = {
       ...rest
     } = values as Omit<SpPatch, "follow"> & { follow?: unknown };
     const patch: SpPatch = rest;
-    if (askedFollow !== undefined)
+    // An area that is not the pack's is refused on the area by the save.
+    if (askedFollow !== undefined && !(area && !packOf(area)))
       patch.follow = followOfList(area, askedFollow);
     if (asked) {
       // The names come from what the feed offers now, else the ones kept; never from the request.

@@ -40,7 +40,7 @@ import {
   workshop,
 } from "./helpers";
 import { outbound } from "./setup";
-import { arenaWeek, fakeRinks } from "./stick-puck-fixtures";
+import { arenaWeek, dropInWeek, fakeRinks } from "./stick-puck-fixtures";
 import { swapModule } from "./team-stub";
 
 const WEEK = "2026-12-14";
@@ -82,13 +82,17 @@ const snapshotOf = (from: string, sessions: Session[]): WeekSnapshot => ({
   from,
   sessions,
   version: `v${sessions.length}:${from}`,
-  rinks: RINKS.map((id) => ({
-    id,
-    fetchedAt: 1_700_000_000_000,
-    stale: false,
-  })),
+  rinks: RINKS.flatMap((id) =>
+    (["stick-puck", "drop-in"] as const).map((kind) => ({
+      id,
+      kind,
+      fetchedAt: 1_700_000_000_000,
+      stale: false,
+    })),
+  ),
 });
 const everySession = () => RINKS.flatMap((id) => arenaWeek(id, 0).sessions);
+const everyDropIn = () => RINKS.flatMap((id) => dropInWeek(id, 0).sessions);
 const feed = { sessions: everySession() };
 const rinks = fakeRinks({
   week: async (from: string) =>
@@ -148,11 +152,14 @@ const configure = async (patch: Parameters<typeof saveSpSettings>[1] = {}) => {
   });
   await verifyStored();
 };
-const follows = (follow: {
-  all?: boolean;
-  regions?: string[];
-  rinks?: string[];
-}) => configure({ follow: { all: false, regions: [], rinks: [], ...follow } });
+const follows = (
+  follow: { all?: boolean; regions?: string[]; rinks?: string[] },
+  patch: Parameters<typeof saveSpSettings>[1] = {},
+) =>
+  configure({
+    ...patch,
+    follow: { all: false, regions: [], rinks: [], ...follow },
+  });
 type Row = { id: string; message_id: string | null; active: number };
 const posts = () =>
   inCore((core) =>
@@ -239,6 +246,61 @@ describe("following and posting", () => {
     expect(lines.length).toBeGreaterThan(0);
     expect(lines).not.toContain(NO_RINKS_NO_POSTS);
     expect(lines.join(" ")).not.toMatch(/Kraken/);
+  });
+  it("unfollowing an arena retires both kinds of it, edits no other arena, and following posts it again", async () => {
+    feed.sessions = [...everySession(), ...everyDropIn()];
+    await configure({ dropInChannelId: OTHER });
+    await pass();
+    expect(sent("POST")).toHaveLength((await messagesOf()).length);
+    const kraken = await messagesOf("kraken");
+    expect(kraken.length).toBeGreaterThanOrEqual(2);
+    calls.length = 0;
+    await follows(
+      { rinks: RINKS.filter((id) => id !== "kraken") },
+      { dropInChannelId: OTHER },
+    );
+    await pass();
+    expect(deleted()).toEqual(kraken);
+    expect(sent("POST")).toHaveLength(0);
+    expect(sent("PATCH")).toHaveLength(0);
+    calls.length = 0;
+    await follows({ all: true }, { dropInChannelId: OTHER });
+    await pass();
+    expect(sent("POST")).toHaveLength(kraken.length);
+    expect(sent("DELETE")).toHaveLength(0);
+    expect(sent("PATCH")).toHaveLength(0);
+  });
+
+  it("unfollowing every rink after the posts went out deletes them all and posts nothing", async () => {
+    await configure();
+    await pass();
+    const all = await messagesOf();
+    expect(all).toHaveLength(7);
+    calls.length = 0;
+    await follows({});
+    await pass();
+    expect(deleted()).toEqual(all);
+    expect(sent("POST")).toHaveLength(0);
+    expect(sent("PATCH")).toHaveLength(0);
+  });
+
+  it("an arena unfollowed and followed again before a pass sends nothing", async () => {
+    await configure();
+    await pass();
+    calls.length = 0;
+    await follows({ rinks: RINKS.filter((id) => id !== "kraken") });
+    await follows({ all: true });
+    await pass();
+    expect(calls).toHaveLength(0);
+  });
+
+  it("an unrelated save keeps the follows", async () => {
+    await configure();
+    await follows({ rinks: ["kraken"] });
+    await configure({ postHour: 19 });
+    expect(await inCore((core) => spSettings(core.storage.sql).follow)).toEqual(
+      { all: false, regions: [], rinks: ["kraken"] },
+    );
   });
 });
 
@@ -456,6 +518,91 @@ describe("regions and defaults", () => {
       follow: ["region:north", "region:east", "rink:h11", "rink:h12"],
     });
     expect(await stored()).toEqual({ all: true, regions: [], rinks: [] });
+  });
+
+  it("migrates a database with no settings row and a row with no area, then a large area starts on none", async () => {
+    const migrate = () =>
+      inCore((core) => {
+        const sql = core.storage.sql;
+        sql.exec("ALTER TABLE sp_settings DROP COLUMN follow");
+        STICK_PUCK_MIGRATIONS.find((m) => m.name === "sp-0005-follow")?.run(
+          sql,
+        );
+      });
+    await inCore((core) => core.storage.sql.exec("DELETE FROM sp_settings"));
+    await migrate();
+    expect(await stored()).toEqual({ all: false, regions: [], rinks: [] });
+    await inCore((core) =>
+      core.storage.sql.exec(
+        "INSERT INTO sp_settings (id, area) VALUES (1, NULL)",
+      ),
+    );
+    await migrate();
+    expect(await stored()).toEqual({ all: false, regions: [], rinks: [] });
+    expect(await save({ area: "harbor" })).toBe("");
+    expect(await stored()).toEqual({ all: false, regions: [], rinks: [] });
+    expect(await save({ area: "seattle" })).toBe("");
+    expect(await stored()).toEqual({ all: true, regions: [], rinks: [] });
+  });
+
+  it("reads a missing or damaged value as the area's default", async () => {
+    for (const area of ["seattle", "harbor"]) {
+      await save({ area });
+      for (const raw of [null, "nonsense", "null", "[]", "3"]) {
+        await inCore((core) =>
+          core.storage.sql.exec("UPDATE sp_settings SET follow = ?", raw),
+        );
+        expect(await stored()).toEqual({
+          all: area === "seattle",
+          regions: [],
+          rinks: [],
+        });
+      }
+    }
+  });
+
+  it("refuses an area that is not the pack's on the area, even with follows", async () => {
+    const outcome = await workshop().submitSettings(
+      admin,
+      guildId,
+      {
+        action: "settings-section",
+        requestId: crypto.randomUUID(),
+        section: "ice-times",
+        values: { area: "nowhere", follow: ["rink:kraken"] },
+      },
+      [channelId, OTHER],
+    );
+    expect("error" in outcome && outcome.error).toBe(SETTING_INVALID);
+  });
+
+  it("refuses a save of follows from someone who is not an administrator", async () => {
+    await save({ area: "harbor" });
+    const outcome = await workshop().submitSettings(
+      { ...admin, id: "100000000000000321", permissions: "0" },
+      guildId,
+      {
+        action: "settings-section",
+        requestId: crypto.randomUUID(),
+        section: "ice-times",
+        values: { follow: ["rink:h1"] },
+      },
+      [channelId, OTHER],
+    );
+    expect("error" in outcome).toBe(true);
+    expect(await stored()).toEqual({ all: false, regions: [], rinks: [] });
+  });
+
+  it("leaves out a kind's receives line when no followed rink lists it", async () => {
+    HARBOR.rinks.push({
+      ...harborRink(13, "east"),
+      source: undefined as never,
+    });
+    await save({ area: "harbor", channelId });
+    expect(await save({ follow: ["rink:h13"] })).toBe("");
+    const lines = (await own()).receives ?? [];
+    expect(lines.some((l) => l.startsWith("Stick and Puck"))).toBe(false);
+    expect(lines.some((l) => l.startsWith("Drop in"))).toBe(true);
   });
 
   it("has no Discord control: the field is web only", () => {

@@ -24,6 +24,7 @@ import {
   groupWords,
   packIdOf,
   packOf,
+  rinkSource,
 } from "./packs/index";
 import { localDate, mondayOf } from "./time";
 import {
@@ -87,16 +88,19 @@ const orderGroups = (
     .sort(),
 ];
 
-/** The stored follows of an area: ids the pack no longer has are dropped, and a row with none is the area's default. */
+/** The stored follows of an area: ids the pack no longer has are dropped, and a row with none or a damaged one is the area's default. */
 const parseFollow = (area: unknown, raw: string | null | undefined): Follow => {
   const pack = packOf(area);
   if (!pack || !raw) return defaultFollow(pack);
-  let stored: Partial<Follow> = {};
+  let stored: Partial<Follow>;
   try {
-    stored = JSON.parse(raw) ?? {};
+    stored = JSON.parse(raw);
   } catch {
-    // A damaged value follows nothing.
+    return defaultFollow(pack);
   }
+  // A damaged value is the area's default, as a row with none.
+  if (typeof stored !== "object" || stored === null || Array.isArray(stored))
+    return defaultFollow(pack);
   const only = (list: unknown, known: readonly string[]) =>
     known.filter((id) => Array.isArray(list) && list.includes(id));
   return {
@@ -348,6 +352,8 @@ export function iceReceivesLines(
   if (!followedRinks(pack, s).length) return [NO_RINKS_NO_POSTS];
   const lines: string[] = [];
   SESSION_KINDS.forEach((kind, i) => {
+    // A kind no followed rink lists posts nothing.
+    if (!followedRinks(pack, s).some((r) => rinkSource(r, kind))) return;
     const channel = channels[i];
     const name = KIND_NAMES[kind];
     if (!channel) {
