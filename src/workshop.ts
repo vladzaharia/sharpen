@@ -1690,6 +1690,7 @@ export class Workshop extends DurableObject<Env> {
       this.teamGamesWho(actor),
       id,
       this.settings(),
+      this.settings(),
     );
     return { ...game, opponentLogo: opponentLogoPath(this.leagueCore(), game) };
   }
