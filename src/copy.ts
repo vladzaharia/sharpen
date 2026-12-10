@@ -713,18 +713,26 @@ export const SETUP_DONE_CHIRP = "Everything is in place. Drop the puck.";
 
 /** The two ways a lineup is arranged; the wire names are `smart` and `traditional`. */
 export const LINEUP_METHOD_LABEL = "Lineup method";
+/** The Game Day switch announces itself by the method it turns on. */
+export const LINEUP_METHOD_SWITCH_LABEL = "Hone";
 export const LINEUP_METHODS = [
   { value: "smart", label: "Hone" },
   { value: "traditional", label: "Traditional" },
 ] as const;
-export const LINEUP_METHOD_INFO = [
-  {
-    label: "Hone",
-    text: "spreads stronger and newer players across every line.",
-  },
-  { label: "Traditional", text: "puts the strongest line first." },
-] as const;
-export const LINEUP_METHOD_INFO_LABEL = "About lineup methods";
+/** The line under the Game Day switch: what the chosen method does, or why the switch is held. */
+export const lineupMethodLine = (
+  method: "smart" | "traditional",
+  leagueLinked: boolean,
+) =>
+  method === "smart"
+    ? leagueLinked
+      ? "Learns from previous games and league records."
+      : "Learns from previous games."
+    : "Puts the strongest line first.";
+export const LINEUP_METHOD_HELD_SAVING =
+  "Your last change is still being saved.";
+export const LINEUP_METHOD_HELD_CLOSED =
+  "The method can't change for this game.";
 export const LINEUP_METHOD_FAILED = "Couldn't change the lineup method";
 export const appMoved = (app: string, host: string) =>
   `${app} has moved. Add ${host} to your home screen.`;
