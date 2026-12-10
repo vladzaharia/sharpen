@@ -305,13 +305,7 @@ export function GameSummary({
     ...(data.home === null ? [] : [data.home ? "Home" : "Away"]),
   ].join(" · ");
   const top = scored
-    ? [
-        "Final",
-        ENDED_IN[data.decided_in ?? ""],
-        data.resultInfo.score?.unofficial ? "Unofficial" : undefined,
-      ]
-        .filter(Boolean)
-        .join(" · ")
+    ? ["Final", ENDED_IN[data.decided_in ?? ""]].filter(Boolean).join(" · ")
     : today
       ? "Today"
       : ((note || KINDS[data.kind]) ?? "Game");
@@ -343,9 +337,19 @@ export function GameSummary({
         right={away ? us : them}
         top={{ text: top }}
         under={
-          moved && data.previous_starts_at !== null
-            ? `Moved from ${stamp(data.previous_starts_at, data.timeZone)}`
-            : undefined
+          scored ? (
+            <>
+              {data.resultInfo.score?.text}
+              {data.resultInfo.score?.unofficial && (
+                <>
+                  {" "}
+                  <span className="muted">Unofficial</span>
+                </>
+              )}
+            </>
+          ) : moved && data.previous_starts_at !== null ? (
+            `Moved from ${stamp(data.previous_starts_at, data.timeZone)}`
+          ) : undefined
         }
       >
         {scored && homeScore !== null && awayScore !== null ? (

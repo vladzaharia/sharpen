@@ -2779,7 +2779,7 @@ try {
       .waitFor();
     // A league opponent's stored logo sits beside the title; a game without one shows none.
     await page.goto(`${origin}/games/g-last?guild=${guildId}`);
-    await page.locator("img[src*='/league-logos/']").waitFor();
+    await page.locator("svg.crest image[href*='/league-logos/']").waitFor();
     await screenshot("game-opponent-logo");
     // A scrimmage with a score and no league result: Edit result sends the score as the app does.
     await page.getByRole("heading", { name: "Result", exact: true }).waitFor();
@@ -2819,10 +2819,19 @@ try {
       .waitFor();
     assert.equal(await page.title(), "Ice Owls vs Fog Hawks · Sharpen");
     await page.getByRole("link", { name: "Open in Discord" }).waitFor();
-    assert.equal(await page.locator("img[src*='/league-logos/']").count(), 0);
+    assert.equal(
+      await page.locator("svg.crest image[href*='/league-logos/']").count(),
+      0,
+    );
     await page.getByText("The channel is missing.").waitFor();
     await page.getByText("Post failed", { exact: true }).waitFor();
-    await page.getByText("Kraken Iceplex, Rink 2 · Locker room 5").waitFor();
+    // The rink and the locker room are separate facts under the crests.
+    await page
+      .locator(".facts-row__item", { hasText: /^Kraken Iceplex, Rink 2$/ })
+      .waitFor();
+    await page
+      .locator(".facts-row__item", { hasText: /^Locker room 5$/ })
+      .waitFor();
     await screenshot("game");
     const postRetried = await written(() =>
       page.getByRole("button", { name: "Retry", exact: true }).click(),
