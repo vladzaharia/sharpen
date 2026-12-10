@@ -6,6 +6,10 @@ export type SourceConfig =
       eventTypeId?: string;
       teamNameLike?: string;
       facilityId?: number;
+      /** Filters by event type in code only; never sent in the request. */
+      keepEventType?: string;
+      /** The team name must contain Skater or Goalie. */
+      needsRole?: boolean;
     }
   | { adapter: "rectimes"; facility: string; venueId: number }
   | { adapter: "bond"; slug: string };
@@ -15,6 +19,10 @@ export type Rink = {
   name: string;
   url: string;
   source: SourceConfig;
+  /** Absent: the rink lists no drop-ins. */
+  dropIn?: SourceConfig;
+  /** The Drop in message's Arena site link; defaults to `url`. */
+  dropInUrl?: string;
   surfaces?: Record<string, string>;
 };
 export type Pack = {
@@ -23,18 +31,50 @@ export type Pack = {
   timeZone: string;
   rinks: Rink[];
 };
+export type SessionKind = "stick-puck" | "drop-in";
+export const SESSION_KINDS: readonly SessionKind[] = ["stick-puck", "drop-in"];
+export type SessionGroup =
+  | "youth-family"
+  | "female"
+  | "named"
+  | "45-plus"
+  | "invite-only"
+  | "skills"
+  | "youth";
+export const KIND_GROUPS: Record<SessionKind, readonly SessionGroup[]> = {
+  "stick-puck": ["youth-family", "female"],
+  "drop-in": ["named", "45-plus", "invite-only", "skills", "female", "youth"],
+};
+export type GroupKey = `${SessionKind}:${SessionGroup}`;
+/** Settings order, and the order of the card select's options. */
+export const GROUP_KEYS: readonly GroupKey[] = [
+  "stick-puck:youth-family",
+  "stick-puck:female",
+  "drop-in:named",
+  "drop-in:45-plus",
+  "drop-in:invite-only",
+  "drop-in:skills",
+  "drop-in:female",
+  "drop-in:youth",
+];
+export type Spots = { left: number; capacity: number };
 export type Session = {
   rinkId: string;
   ref: string;
-  startsAt: number;
+  kind: SessionKind; // required in memory; readers fill "stick-puck" for legacy data
+  startsAt: number; // epoch s
   endsAt: number;
   surface?: string;
-  spots?: { left: number; capacity: number };
-}; // epoch s
+  spots?: Spots; // skaters, for a drop-in
+  goalies?: Spots; // drop-in only
+  name?: string; // drop-in variant ("Novice", "Lunch hockey", "DBHL"); absent for the plain unnamed one
+  group?: SessionGroup; // absent = plain; plain always posts
+};
 export type DateRange = { from: string; to: string }; // ISO dates, inclusive, pack-local
 export type SourceRequest = {
   key: string;
   rinkIds: string[];
+  kinds: SessionKind[];
   method: "GET" | "POST";
   url: string;
   body?: string;
@@ -44,11 +84,19 @@ export type SourceRequest = {
 export interface Adapter {
   reportsSpots?: boolean; // its sessions can carry spots: the feed refreshes them hourly
   plan(rinks: Rink[], range: DateRange): SourceRequest[];
-  parse(rinks: Rink[], body: string, pack: Pack): Session[]; // throws on an unreadable payload
+  merge?(bodies: string[]): string; // one document from the pages of a paged request, so parse can pair across pages
+  parse(
+    rinks: Rink[],
+    body: string,
+    pack: Pack,
+    kinds: readonly SessionKind[],
+  ): Session[]; // throws on an unreadable payload
   next?(request: SourceRequest, body: string): SourceRequest | null; // daysmart paging only
 }
+/** kind absent = Stick and Puck (snapshots stored before drop-ins, and the many test literals). */
 export type RinkStatus = {
   id: string;
+  kind?: SessionKind;
   fetchedAt: number | null;
   stale: boolean;
 }; // fetchedAt: epoch ms of last success
@@ -62,6 +110,13 @@ export interface RinkWeekSource {
   week(from: string): Promise<WeekSnapshot>;
 }
 export type RinkPort = { feed(packId: PackId): RinkWeekSource };
+export const kindOf = (x: { kind?: SessionKind }): SessionKind =>
+  x.kind ?? "stick-puck";
 export const sessionKey = (
-  s: Pick<Session, "rinkId" | "startsAt" | "surface">,
-) => `${s.rinkId}:${s.startsAt}:${s.surface ?? ""}`;
+  s: Pick<Session, "rinkId" | "startsAt" | "surface" | "name"> & {
+    kind?: SessionKind;
+  },
+) =>
+  kindOf(s) === "drop-in"
+    ? `${s.rinkId}:${s.startsAt}:${s.surface ?? ""}:drop-in:${s.name ?? ""}`
+    : `${s.rinkId}:${s.startsAt}:${s.surface ?? ""}`; // unchanged, so stored picks keep working
