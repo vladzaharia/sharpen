@@ -3,6 +3,13 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { moduleOn } from "../src/core/module-registry";
 import { type Actor, validateSettings } from "../src/settings";
 import { DM_HANDLERS, TEAM_ID } from "../src/team/discord";
+import type { LeagueFeed } from "../src/team/league/feed";
+import {
+  LEAGUE_SOURCE_IDS,
+  LEAGUE_SOURCES,
+  type SourceDescriptor,
+  type SourceId,
+} from "../src/team/league/sources";
 import { teamModule } from "../src/team/module";
 import type { Workshop } from "../src/workshop";
 import {
@@ -147,6 +154,45 @@ describe("team module switch", () => {
     expect(await legacy("everything")).toBe(
       "Couldn’t change modules. Try again.",
     );
+  });
+
+  it("Teams off turns every registered league source off for the server", async () => {
+    // A second, test-only source proves "every": the code under test reads the registry, not one id.
+    const second = "second-league" as SourceId;
+    const sources = LEAGUE_SOURCES as Partial<
+      Record<SourceId, SourceDescriptor>
+    >;
+    sources[second] = {
+      ...LEAGUE_SOURCES[LEAGUE_SOURCE_IDS[0] as SourceId],
+      id: second,
+    };
+    LEAGUE_SOURCE_IDS.push(second);
+    const scopeOf = (id: string) =>
+      runInDurableObject(env.LEAGUE_FEEDS.getByName(id), (_, state) =>
+        state.storage.sql
+          .exec<{ scope: string }>(
+            "SELECT scope FROM servers WHERE guild_id = ?",
+            guildId,
+          )
+          .toArray()
+          .map((row) => row.scope),
+      );
+    try {
+      expect(LEAGUE_SOURCE_IDS.length).toBeGreaterThan(1);
+      for (const id of LEAGUE_SOURCE_IDS)
+        await (
+          env.LEAGUE_FEEDS.getByName(id) as DurableObjectStub<LeagueFeed>
+        ).scope(guildId, "full");
+      for (const id of LEAGUE_SOURCE_IDS)
+        expect(await scopeOf(id)).toEqual(["full"]);
+      expect(await setTeams(false)).toBe("");
+      for (const id of LEAGUE_SOURCE_IDS)
+        expect(await scopeOf(id)).toEqual(["off"]);
+    } finally {
+      LEAGUE_SOURCE_IDS.pop();
+      delete sources[second];
+      await setTeams(true);
+    }
   });
 
   it("switches only registered modules", async () => {

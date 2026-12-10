@@ -242,6 +242,7 @@ import {
 import { leagueLogoStates, retryLogo } from "./team/league/logos";
 import { leagueView } from "./team/league/page";
 import type { FeedResponse } from "./team/league/provider";
+import { LEAGUE_SOURCE_IDS } from "./team/league/sources";
 import { decideReview } from "./team/league/sync";
 import { applyMergeAction, isMergeAction } from "./team/merge";
 import { teamMessages } from "./team/messages";
@@ -6680,9 +6681,13 @@ export class Workshop extends DurableObject<Env> {
   private async afterModuleSwitch(guildId: string) {
     if (this.enabledModules().has("team")) return;
     this.ctx.storage.kv.delete("league-plan");
-    await this.env.LEAGUE_FEEDS.getByName("khl")
-      .scope(guildId, "off")
-      .catch(() => {});
+    await Promise.all(
+      LEAGUE_SOURCE_IDS.map((source) =>
+        this.env.LEAGUE_FEEDS.getByName(source)
+          .scope(guildId, "off")
+          .catch(() => {}),
+      ),
+    );
   }
   /**
    * Whether a session is between its start and the end of its work window, or a finish is

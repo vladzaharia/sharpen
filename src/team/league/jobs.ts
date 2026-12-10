@@ -17,6 +17,7 @@ import type {
   SyncBatch,
 } from "./provider";
 import { sheetGame, sheetResponse, uploadSheet } from "./sheet";
+import { LEAGUE_SOURCE_IDS, sourceOf } from "./sources";
 import {
   type ApplyResult,
   applyBatch,
@@ -70,6 +71,7 @@ const SYNC_PER_DAY = 6;
 const UPLOAD_GAMES = 500;
 const UPLOAD_PLAYERS = 100;
 const SCOPES: Scope[] = ["off", "schedule", "full"];
+// The runtime contract per source (parse and plan) moves into the registry with L02b; until then ids are asked of sourceOf and behaviour of this map.
 const PROVIDERS: Record<string, LeagueProvider> = { khl: khlProvider };
 const PLAN_KEY = "league-plan";
 const RESERVE_KEY = "league-reserve";
@@ -521,7 +523,7 @@ export function leagueWake(core: Core, nowMs = Date.now()): number[] {
   const sql = core.storage.sql;
   const state = planState(core);
   // Only a link whose provider is known is ever planned, so only it may wake the alarm.
-  const known = Object.keys(PROVIDERS);
+  const known = [...LEAGUE_SOURCE_IDS];
   const inKnown = `provider IN (${known.map(() => "?").join(",")})`;
   const linked =
     sql
@@ -686,13 +688,13 @@ export async function runLeagueJobs(core: Core, nowMs = Date.now()) {
     )
     .toArray()
     .map((row) => row.provider)
-    .filter((provider) => PROVIDERS[provider]);
+    .filter((provider) => sourceOf(provider));
   const scope = effectiveScope(core, league.fetch);
   const previous = planState(core);
   const { day } = leagueDay(nowMs);
   if (!providers.length || scope === "off") {
     if (previous?.scope !== scope && previous)
-      for (const provider of Object.keys(PROVIDERS))
+      for (const provider of LEAGUE_SOURCE_IDS)
         await league.feed(provider).scope(league.guildId, scope);
     core.storage.kv.put(PLAN_KEY, {
       scope,
@@ -781,7 +783,7 @@ export async function syncNowStatus(
   teamId: string,
 ): Promise<FeedStatus | null> {
   const link = linkOf(core, teamId);
-  if (!core.league || !link || !PROVIDERS[link.provider]) return null;
+  if (!core.league || !link || !sourceOf(link.provider)) return null;
   return core.league.feed(link.provider).status(core.league.guildId);
 }
 
@@ -816,7 +818,8 @@ export function syncNow(
   const link = linkOf(core, teamId);
   if (!link) throw new InputError("Link this team to a league season first.");
   const scope = effectiveScope(core, core.league?.fetch ?? "off");
-  if (scope === "off" || !status) throw new InputError("League sync is off.");
+  if (scope === "off" || !status || status.fetch === "off")
+    throw new InputError("League sync is off.");
   const { day } = leagueDay(nowMs);
   const stored = core.storage.kv.get<SyncState>(syncKey(teamId));
   const today = stored?.day === day ? stored : { day, count: 0, at: 0 };
