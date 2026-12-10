@@ -334,6 +334,7 @@ import {
   ridesGameDay,
   withdrawMisfitOffers,
 } from "./team/offer-store";
+import { overviewGames } from "./team/overview-games";
 import { teamPage, writeRank } from "./team/page";
 import {
   applyPlayerAction,
@@ -1642,6 +1643,15 @@ export class Workshop extends DurableObject<Env> {
           )
         : null,
     };
+  }
+  /** `/api/team/overview-games`: the Overview's games, answers and problems. */
+  async teamOverviewGames(actor: Actor) {
+    return overviewGames(
+      this.ctx.storage.sql,
+      this.teamGamesWho(actor),
+      Math.floor(Date.now() / 1000),
+      this.settings().timeZone,
+    );
   }
   async teamGames(actor: Actor, filter: GameFilter) {
     return listGames(

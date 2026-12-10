@@ -217,6 +217,7 @@ export async function profileRoute(
     "/api/profiles",
     "/api/teams",
     "/api/team/overview",
+    "/api/team/overview-games",
     "/api/team/me",
     "/api/team/games",
     "/api/team/game",
@@ -393,6 +394,8 @@ export async function profileRoute(
         });
       if (url.pathname === "/api/team/overview")
         return Response.json(await workshop.teamOverview(auth.actor));
+      if (url.pathname === "/api/team/overview-games")
+        return Response.json(await workshop.teamOverviewGames(auth.actor));
       const meta = {
         timeZone: await workshop.timeZone(),
         csrf: auth.csrf,
