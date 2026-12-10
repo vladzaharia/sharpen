@@ -36,17 +36,53 @@ const checked = (duties: readonly string[]): Duty[] => {
   return inOrder(duties as Duty[]);
 };
 
-/** The duties a team has turned on, in the fixed order. */
-export const dutiesOn = (sql: Sql, teamId: string): Duty[] =>
-  inOrder(
+/** The server default, kept under this team id the way `team_game_settings` keeps its own. */
+const DEFAULT_TEAM = "*";
+
+/**
+ * The duties a team has turned on, in the fixed order: its own rows, or the server default
+ * when it has none, so a team made later inherits what the default says.
+ */
+export const dutiesOn = (sql: Sql, teamId: string): Duty[] => {
+  const rows = (id: string) =>
     sql
       .exec<{ duty: Duty }>(
         "SELECT duty FROM team_duties WHERE team_id = ?",
-        teamId,
+        id,
       )
       .toArray()
-      .map((row) => row.duty),
+      .map((row) => row.duty);
+  const own = rows(teamId);
+  return inOrder(
+    own.length || teamId === DEFAULT_TEAM ? own : rows(DEFAULT_TEAM),
   );
+};
+
+/** (team_id, duty) of every duty that is on, with the default applied to teams that have no rows of their own. */
+export const EFFECTIVE_DUTIES = `(SELECT team_id, duty FROM team_duties WHERE team_id <> '*'
+  UNION ALL SELECT t.id, d.duty FROM teams t JOIN team_duties d ON d.team_id = '*'
+    WHERE NOT EXISTS (SELECT 1 FROM team_duties o WHERE o.team_id = t.id))`;
+
+/** A duty off for a team leaves the games that have not started, with its holders and unsent handover DMs. */
+function clearFutureHolders(sql: Sql, teamId: string, duty: Duty, now: number) {
+  for (const { id } of sql
+    .exec<{ id: string }>(
+      "SELECT id FROM games WHERE team_id = ? AND starts_at > ? AND status NOT IN ('final', 'forfeit')",
+      teamId,
+      now,
+    )
+    .toArray()) {
+    sql.exec(
+      "DELETE FROM game_duties WHERE game_id = ? AND duty = ?",
+      id,
+      duty,
+    );
+    sql.exec(
+      "DELETE FROM notices WHERE id LIKE ?",
+      `game:${id}:duty:${duty}:%`,
+    );
+  }
+}
 
 /**
  * Replaces the duties a team has on. A duty turned off leaves the games that have not started, with its holders and
@@ -60,28 +96,59 @@ export function saveDutiesOn(
 ) {
   const next = checked(duties);
   for (const duty of dutiesOn(sql, teamId).filter((d) => !next.includes(d)))
-    for (const { id } of sql
-      .exec<{ id: string }>(
-        "SELECT id FROM games WHERE team_id = ? AND starts_at > ? AND status NOT IN ('final', 'forfeit')",
-        teamId,
-        now,
-      )
-      .toArray()) {
-      sql.exec(
-        "DELETE FROM game_duties WHERE game_id = ? AND duty = ?",
-        id,
-        duty,
-      );
-      sql.exec(
-        "DELETE FROM notices WHERE id LIKE ?",
-        `game:${id}:duty:${duty}:%`,
-      );
-    }
+    clearFutureHolders(sql, teamId, duty, now);
   sql.exec("DELETE FROM team_duties WHERE team_id = ?", teamId);
   for (const duty of next)
     sql.exec(
       "INSERT INTO team_duties (team_id, duty) VALUES (?, ?)",
       teamId,
+      duty,
+    );
+}
+
+/**
+ * The dashboard's duties: the server default. A team with no rows of its own follows it; a team with its own rows
+ * gets only the change (a duty added or removed), so what a team set for itself is never wiped. Turning a duty
+ * off clears its future holders in each team that had it on. In the caller's transaction.
+ */
+export function saveDefaultDuties(
+  sql: Sql,
+  duties: Duty[],
+  now = Math.floor(Date.now() / 1000),
+) {
+  const next = checked(duties);
+  const before = dutiesOn(sql, DEFAULT_TEAM);
+  const added = next.filter((d) => !before.includes(d));
+  const removed = before.filter((d) => !next.includes(d));
+  for (const { id } of sql
+    .exec<{ id: string }>("SELECT id FROM teams")
+    .toArray()) {
+    const own = sql
+      .exec("SELECT 1 FROM team_duties WHERE team_id = ?", id)
+      .toArray().length;
+    for (const duty of removed) {
+      if (!dutiesOn(sql, id).includes(duty)) continue;
+      clearFutureHolders(sql, id, duty, now);
+      if (own)
+        sql.exec(
+          "DELETE FROM team_duties WHERE team_id = ? AND duty = ?",
+          id,
+          duty,
+        );
+    }
+    if (own)
+      for (const duty of added)
+        sql.exec(
+          "INSERT OR IGNORE INTO team_duties (team_id, duty) VALUES (?, ?)",
+          id,
+          duty,
+        );
+  }
+  sql.exec("DELETE FROM team_duties WHERE team_id = ?", DEFAULT_TEAM);
+  for (const duty of next)
+    sql.exec(
+      "INSERT INTO team_duties (team_id, duty) VALUES (?, ?)",
+      DEFAULT_TEAM,
       duty,
     );
 }
@@ -417,7 +484,7 @@ export function dutyGames(sql: Sql, now: number): string[] {
   return sql
     .exec<{ id: string }>(
       `SELECT id FROM games WHERE status = 'scheduled' AND archived_at IS NULL AND starts_at > ? AND starts_at < ?
-         AND team_id IN (SELECT team_id FROM team_duties) ORDER BY starts_at, id`,
+         AND team_id IN (SELECT team_id FROM ${EFFECTIVE_DUTIES}) ORDER BY starts_at, id`,
       now,
       // The widest zone offset a game can have; assignDuties applies the exact edge.
       now + (DUTY_ASSIGN_BEFORE + 2) * 86400,
@@ -446,7 +513,7 @@ export function nextDutyWake(sql: Sql, now: number): number | null {
     .exec<Pick<Game, "starts_at" | "time_zone">>(
       `SELECT starts_at, time_zone FROM games
          WHERE status = 'scheduled' AND archived_at IS NULL AND starts_at > ?
-           AND EXISTS (SELECT 1 FROM team_duties td WHERE td.team_id = games.team_id
+           AND EXISTS (SELECT 1 FROM ${EFFECTIVE_DUTIES} td WHERE td.team_id = games.team_id
              AND NOT EXISTS (SELECT 1 FROM game_duties gd WHERE gd.game_id = games.id AND gd.duty = td.duty))`,
       now,
     )

@@ -206,7 +206,7 @@ describe("a number is forgotten when its owner is gone from the server", () => {
         );
       }
     });
-    await sync([SNOW[0]]);
+    await sync([SNOW[0] as string]);
     expect(await phones()).toEqual(["x0"]);
   });
 

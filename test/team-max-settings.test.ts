@@ -1,6 +1,7 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type Answerer, answer } from "../src/team/availability";
+import { dutiesOn } from "../src/team/duties";
 import { teamModule } from "../src/team/module";
 import { saveTeamKind } from "../src/team/positions";
 import { seated, waitingFor } from "../src/team/waitlist";
@@ -131,15 +132,7 @@ describe("team maximums and duties", () => {
     await workshop().bootstrap(guildId);
     await seed();
     expect(await section({ dutiesOn: ["beer", "pucks"] })).toBe("");
-    const rows = () =>
-      inServer((sql) =>
-        sql
-          .exec<{ duty: string }>(
-            "SELECT duty FROM team_duties WHERE team_id = 'blue' ORDER BY duty",
-          )
-          .toArray()
-          .map((row) => row.duty),
-      );
+    const rows = () => inServer((sql) => dutiesOn(sql, "blue"));
     expect(await rows()).toEqual(["beer", "pucks"]);
     expect(await section({ dutiesOn: ["laundry"] })).toBe("");
     expect(await rows()).toEqual(["laundry"]);
@@ -174,5 +167,67 @@ describe("team maximums and duties", () => {
     // Saving the same duties again changes nothing.
     expect(await section({ dutiesOn: ["pucks"] })).toBe("");
     expect(await held()).toEqual(["future:pucks", "past:beer", "past:pucks"]);
+  });
+
+  it("a team made later inherits the default duties, and saving one duty on turns no other off", async () => {
+    await workshop().bootstrap(guildId);
+    await seed();
+    expect(await section({ dutiesOn: ["beer"] })).toBe("");
+    await inServer((sql) => {
+      sql.exec("INSERT INTO teams (id, name) VALUES ('red', 'Red Team')");
+    });
+    expect(await inServer((sql) => dutiesOn(sql, "red"))).toEqual(["beer"]);
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO game_duties (game_id, duty, person_id, set_by, set_at) VALUES ('future', 'beer', 'a', 'test', 0)",
+      );
+    });
+    expect(await section({ dutiesOn: ["beer", "pucks"] })).toBe("");
+    expect(await inServer((sql) => dutiesOn(sql, "red"))).toEqual([
+      "beer",
+      "pucks",
+    ]);
+    expect(await inServer((sql) => dutiesOn(sql, "blue"))).toEqual([
+      "beer",
+      "pucks",
+    ]);
+    const held = () =>
+      inServer((sql) =>
+        sql
+          .exec<{ duty: string }>("SELECT duty FROM game_duties")
+          .toArray()
+          .map((row) => row.duty),
+      );
+    expect(await held()).toEqual(["beer"]);
+    // Turning another duty off clears only that duty's future holders.
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO game_duties (game_id, duty, person_id, set_by, set_at) VALUES ('future', 'pucks', 'b', 'test', 0)",
+      );
+    });
+    expect(await section({ dutiesOn: ["beer"] })).toBe("");
+    expect(await held()).toEqual(["beer"]);
+  });
+
+  it("a team's own duties are kept unless the save changes that duty", async () => {
+    await workshop().bootstrap(guildId);
+    await seed();
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO team_duties (team_id, duty) VALUES ('blue', 'laundry'), ('blue', 'beer')",
+      );
+    });
+    expect(await section({ dutiesOn: ["pucks"] })).toBe("");
+    expect(await inServer((sql) => dutiesOn(sql, "blue"))).toEqual([
+      "beer",
+      "pucks",
+      "laundry",
+    ]);
+    expect(await section({ dutiesOn: ["pucks", "beer"] })).toBe("");
+    expect(await section({ dutiesOn: ["pucks"] })).toBe("");
+    expect(await inServer((sql) => dutiesOn(sql, "blue"))).toEqual([
+      "pucks",
+      "laundry",
+    ]);
   });
 });
