@@ -14,7 +14,7 @@ import { postDelivery } from "../src/core/post-state";
 import { parseRepeat, type RepeatRule } from "../src/recurrence";
 import { sessionStatus, workEndsAt } from "../src/session-state";
 import { DEFAULT_TIMEZONE } from "../src/zones";
-import type { Dashboard } from "./client";
+import { ApiError, type Dashboard } from "./client";
 import { DashboardContent, download } from "./dashboard";
 import { DateOverview } from "./overview";
 import { RepeatFields } from "./repeat";
@@ -48,10 +48,33 @@ import {
 } from "./workspace";
 
 export function Overview() {
+  const { operator } = useWorkspace();
+  // The dashboard read is the Sharpener's and administrator's: a manager gets the team parts only.
+  if (!operator) return <ManagerOverview />;
   return (
     <DashboardContent>
       {(data) => <OverviewContent data={data} />}
     </DashboardContent>
+  );
+}
+
+function ManagerOverview() {
+  const { guild } = useWorkspace();
+  const team = useTeamOverview(guild);
+  const likely = team.data?.likelySuspensions ?? 0;
+  // Teams off, or no game list for this person: say so instead of an empty page.
+  const none =
+    (team.error instanceof ApiError && team.error.status < 500) ||
+    (!!team.data && !(team.data.manager && team.data.games));
+  return (
+    <>
+      <PageHeading title="Overview" />
+      {none ? (
+        <Empty>No games to show.</Empty>
+      ) : (
+        <DateOverview lowRings={0} requests={0} likely={likely} />
+      )}
+    </>
   );
 }
 
