@@ -1,7 +1,7 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Core } from "../src/core/module";
-import { textEmoji } from "../src/emojis";
+import { jerseyEmoji, scoreEmoji, textEmoji } from "../src/emojis";
 import {
   answer,
   answerCounts,
@@ -275,6 +275,18 @@ describe("lineup draft", () => {
     expect(body).toMatch(/"style":1,"label":"Lineup"/);
     // A draft stays off the card.
     expect(await card(g)).not.toContain("lineup_published");
+  });
+
+  it("shows each jersey as the two-digit emoji and never a score digit", async () => {
+    await seed();
+    const g = await game();
+    const ids = await players(g, ...full);
+    await open(g);
+    await publish(g);
+    const published = await card(g);
+    const number = String(ids[0]).replace("p", "");
+    expect(published).toContain(jerseyEmoji(number));
+    expect(published).not.toContain(scoreEmoji(Number(number)));
   });
 
   it("rebuilds an unlocked draft on an answer or a ranking change, and never undoes a move", async () => {

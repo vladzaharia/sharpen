@@ -6,7 +6,13 @@ import {
   richMessage,
   webUrl,
 } from "../discord-layout";
-import { lineEmoji, pairEmoji, positionEmoji, textEmoji } from "../emojis";
+import {
+  jerseyEmoji,
+  lineEmoji,
+  pairEmoji,
+  positionEmoji,
+  textEmoji,
+} from "../emojis";
 import type { Message, MessageRows } from "../protocol";
 import {
   type AnswerRow,
@@ -207,7 +213,7 @@ export function markPerson(core: Core, teamId: string) {
     const rank = effectiveRank(sql, roles, personId, teamId);
     return [
       person?.number
-        ? `${person.number} ${rowName(person.name)}`
+        ? `${jerseyEmoji(person.number)} ${rowName(person.name)}`
         : rowName(person?.name ?? "Player"),
       rank === "captain"
         ? textEmoji("rank_c")
