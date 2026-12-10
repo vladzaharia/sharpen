@@ -117,9 +117,18 @@ export function Alert({
   fixes,
   claim,
   dealt = false,
+  tone = "warning",
+  note,
+  done = "Dealt with",
   onDismiss,
 }: {
   title: ReactNode;
+  /** A failure is an error; anything else that needs a Captain is a warning. */
+  tone?: "warning" | "error";
+  /** The line under the title while it is open and nobody is on it. */
+  note?: ReactNode;
+  /** The line under the title once it is dealt with. */
+  done?: ReactNode;
   fixes: Fix[];
   claim?: {
     /** Who is on it; nobody yet when empty. */
@@ -133,22 +142,18 @@ export function Alert({
   const taken = Boolean(claim?.by);
   return (
     <div
-      className="notice notice--warning gd-alert"
+      className={`notice notice--${tone} gd-alert`}
       data-dealt={dealt || undefined}
     >
       <span className="gd-alert-text">
         <strong>{title}</strong>
         {/* The line is always there, so claiming or dealing with an alert never changes its height. */}
         <small>
-          {dealt || taken ? (
-            dealt ? (
-              "Dealt with"
-            ) : (
-              `${claim?.by} is on it`
-            )
-          ) : (
-            <span aria-hidden="true">{"\u00a0"}</span>
-          )}
+          {dealt
+            ? done
+            : taken
+              ? `${claim?.by} is on it`
+              : (note ?? <span aria-hidden="true">{"\u00a0"}</span>)}
         </small>
       </span>
       <span className="gd-alert-actions">

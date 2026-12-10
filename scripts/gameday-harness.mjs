@@ -89,6 +89,8 @@ export function game(id, overrides = {}) {
     attendance: [],
     mvp: null,
     alerts: [],
+    post: { failed: false, reason: null, retryable: false },
+    leagueChanges: [],
     penalties: { league: false, rows: [], held: null },
     revision: 1,
     ...overrides,
@@ -557,6 +559,42 @@ export async function open(size, setup) {
             revision: server.revision,
           },
         });
+      if (g && payload.action === "post-retry") {
+        g.post = { failed: false, reason: null, retryable: false };
+        server.revision += 1;
+        return route.fulfill({
+          json: {
+            saved: true,
+            changed: true,
+            current: { gameId: g.id, key: "card" },
+            revision: server.revision,
+          },
+        });
+      }
+      if (g && payload.action === "league-decide") {
+        // The race loser: the change is gone already.
+        if (!g.leagueChanges.some((item) => item.id === payload.id))
+          return route.fulfill({
+            status: 400,
+            json: { error: "Already decided.", code: "bad-input" },
+          });
+        g.leagueChanges = g.leagueChanges.filter(
+          (item) => item.id !== payload.id,
+        );
+        server.revision += 1;
+        return route.fulfill({
+          json: {
+            saved: true,
+            changed: true,
+            current: {
+              reviewId: payload.id,
+              decision: payload.decision,
+              gameId: g.id,
+            },
+            revision: server.revision,
+          },
+        });
+      }
       if (g && payload.action === "alert-claim")
         g.alerts = g.alerts.map((a) =>
           a.id === payload.alertId ? { ...a, claimedBy: "Vlad" } : a,

@@ -4,6 +4,7 @@ import { type ReactNode, useState } from "react";
 import { dayLabel } from "../../team/format";
 import type { Op } from "../queue-store";
 import { AppShell } from "../shell";
+import { GameAlerts } from "./alerts";
 import { Dock, type DockLine } from "./dock";
 import { useGameActions } from "./game-actions";
 import { gameTitle, type Held } from "./gameday";
@@ -152,6 +153,12 @@ export function GameFrame({
             <Steps step={step} onStep={onStep} game={game} />
           </div>
           <section className="gd-main" id={STEP_PANEL_ID} aria-label={label}>
+            <GameAlerts
+              game={game}
+              online={props.online}
+              ops={props.ops}
+              send={props.send}
+            />
             {children}
           </section>
           {aside && <aside className="gd-aside">{aside}</aside>}

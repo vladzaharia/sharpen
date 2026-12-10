@@ -717,3 +717,15 @@ export const LINEUP_METHOD_INFO = [
 ] as const;
 export const LINEUP_METHOD_INFO_LABEL = "About lineup methods";
 export const LINEUP_METHOD_FAILED = "Couldn't change the lineup method";
+
+/** Game Day alerts: a failed post and a difference from the league. */
+export const POST_RETRY = "Retry";
+export const POST_RETRYING = "Retrying";
+export const POST_RETRIED = "Post sent again.";
+export const LEAGUE_DECIDED = "Decided.";
+/** The line under a league change: its value and ours. */
+export const leagueChangeNote = (league: string | null, ours: string | null) =>
+  league && ours ? `League ${league} · Ours ${ours}` : null;
+/** The title of a league change, by what differs. */
+export const leagueChangeTitle = (what: string) =>
+  `League ${what.toLowerCase()} differs`;
