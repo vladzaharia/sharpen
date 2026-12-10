@@ -297,7 +297,6 @@ const INTERACTIONS: Record<string, Owner> = {
     "teams:save",
   ]),
   ...owned("offers", ["tm:offer"]),
-  ...owned("stick-puck", ["ice-pick"]),
   ...owned("sharpening", [
     "/sharpen",
     "/hollows",
@@ -374,6 +373,7 @@ const WRITES: Record<string, Owner> = {
     "team-link-channel",
     "team-link-check",
   ]),
+  ...owned("stick-puck", ["ice-pick"]),
   ...owned("sharpening", [
     "schedule",
     "session-edit",

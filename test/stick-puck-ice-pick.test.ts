@@ -305,6 +305,16 @@ describe("icePick", () => {
     );
   });
 
+  it("picks with Team management and Sharpening off while Ice times is on", async () => {
+    await runInDurableObject(workshop(), (_instance, state) => {
+      setModule(state.storage, "team", false, "test", 0);
+      setModule(state.storage, "sharpening", false, "test", 0);
+    });
+    expect(await pick(MAYA, drop(), true)).toEqual({
+      result: { going: [MAYA], mine: true },
+    });
+  });
+
   it("refuses while the server is paused", async () => {
     await runInDurableObject(workshop(), (_instance, state) =>
       state.storage.kv.put("suspended", true),
