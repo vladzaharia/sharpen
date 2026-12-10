@@ -13,6 +13,7 @@ import {
   confirmPasses,
   counted,
   cycles as cyclesCount,
+  EDITOR_REFUSED,
   HOLLOW_CHANGE_DETAIL,
   HOLLOW_CHANGE_NEEDS,
   HOLLOW_CHANGE_ORDER,
@@ -69,6 +70,7 @@ import {
   moduleOn,
   modulesOf,
   refusingModule,
+  type SlotId,
   setModule,
 } from "./core/module-registry";
 import {
@@ -80,6 +82,18 @@ import {
   withdrawSessionOffers,
   withdrawSurplus,
 } from "./core/offers";
+import {
+  type GroupId,
+  groupFields,
+  groupSection,
+  isGroupId,
+  isSectionId,
+  mayEdit,
+  type SectionId,
+  sectionOff,
+  validateSection,
+  valueAt,
+} from "./core/sections";
 import {
   SCRUB_READS,
   SCRUB_RETRY_MS,
@@ -134,10 +148,7 @@ import {
   renderPanel,
   richMessage,
   ringMessage,
-  type SettingsSection,
   sessionModal,
-  settingsMessage,
-  settingsModal,
   statisticsMessage,
   usageModal,
 } from "./discord-ui";
@@ -217,6 +228,13 @@ import {
   type Settings,
   validateSettings,
 } from "./settings";
+import {
+  type CardContext,
+  modalFieldValue,
+  settingsMessage,
+  settingsModal,
+  viewableSections,
+} from "./settings-card";
 import { sharpeningModule, sharpeningOn } from "./sharpening/module";
 import { caThreadNote, checkThreadAgain } from "./team/alerts";
 import { opponentLogoPath } from "./team/card";
@@ -320,7 +338,6 @@ import {
   DEFAULT_TEAM_SETTINGS,
   gameSettings,
   saveGameSettings,
-  validateTeamSettings,
 } from "./team/settings";
 import {
   acceptSuggestions,
@@ -428,7 +445,7 @@ export function errorControls(customId = ""): MessageRows {
             : /^sharpen:settings:module/.test(customId)
               ? [button("Modules", "sharpen:settings:modules")]
               : /^sharpen:settings/.test(customId)
-                ? [button("Settings", "sharpen:settings:access")]
+                ? [button("Open settings", "sharpen:settings:modules")]
                 : /^sharpen:stats/.test(customId)
                   ? [button("Stats", "sharpen:stats:overview")]
                   : /^sharpen:equipment/.test(customId)
@@ -441,17 +458,58 @@ export function errorControls(customId = ""): MessageRows {
                         ];
   return [{ type: 1, components }];
 }
+// A group modal's submission as section saves: each component the modal carried, read as the web sends it.
+function sectionValues(i: Interaction, group: GroupId) {
+  const sections = new Map<SectionId, Record<string, unknown>>();
+  for (const { section, field, discord } of groupFields(group)) {
+    const component = modalValue(i, discord);
+    if (!component) continue;
+    const values = sections.get(section) ?? {};
+    values[field.id] = modalFieldValue(field, component);
+    sections.set(section, values);
+  }
+  return [...sections];
+}
 // The channel an interaction will post in, when it names one.
 function channelTarget(i: Interaction): unknown {
   return (
     i.data?.options?.find((option) => option.name === "channel")?.value ??
     /^sharpen:create:(\d{17,20})$/.exec(i.data?.custom_id ?? "")?.[1] ??
-    (/^sharpen:settings-submit:(announcements|stick-puck)$/.test(
-      i.data?.custom_id ?? "",
-    )
+    (i.data?.custom_id === "sharpen:settings-submit:stick-puck"
       ? modalValue(i, "channel")?.values?.[0]
       : undefined)
   );
+}
+// The channels an interaction names that Discord must confirm, each with its slot: a settings group's changed channels, or the one it posts in.
+function channelChecks(
+  i: Interaction,
+  settings: Settings,
+): [SlotId, unknown][] {
+  const custom = i.data?.custom_id ?? "";
+  const group = /^sharpen:settings-submit:([a-z-]+)$/.exec(custom)?.[1];
+  if (isGroupId(group))
+    return groupFields(group).flatMap(({ field, discord }) => {
+      const id =
+        field.kind === "channel"
+          ? modalValue(i, discord)?.values?.[0]
+          : undefined;
+      return id &&
+        id !== i.channel_id &&
+        id !== valueAt(settings, field.path ?? field.id)
+        ? [[field.slot as SlotId, id] as [SlotId, unknown]]
+        : [];
+    });
+  const destination = channelTarget(i);
+  return destination !== undefined && destination !== i.channel_id
+    ? [
+        [
+          /stick-puck$/.test(custom)
+            ? "stick-puck.schedule"
+            : "sharpening.sessions",
+          destination,
+        ],
+      ]
+    : [];
 }
 
 type SessionSeries = RepeatSchedule & {
@@ -1345,50 +1403,11 @@ export class Workshop extends DurableObject<Env> {
         allow(who, teamId);
         if (payload.useDefaults === true) clearGameSettings(sql, teamId);
         else saveGameSettings(sql, teamId, patch);
-      } else if (action === "settings-defaults") {
-        deny(access.manager, "Only a manager can change this.");
-        saveGameSettings(sql, "*", patch);
-      } else if (action === "quiet-hours") {
-        deny(access.manager, "Only a manager can change this.");
-        this.saveSettings({
-          ...settings,
-          team: validateTeamSettings(
-            {
-              quietStart: payload.quietStart,
-              quietEnd: payload.quietEnd,
-            },
-            settings.team,
-            settings.timeZone,
-          ),
-        });
-      } else if (action === "alerts-channel" || action === "season-auto") {
-        deny(access.manager, "Only a manager can change this.");
-        this.saveSettings({
-          ...settings,
-          team: validateTeamSettings(
-            action === "alerts-channel"
-              ? { alertsChannelId: payload.channelId || null }
-              : { autoRollover: payload.on },
-            settings.team,
-            settings.timeZone,
-          ),
-        });
       } else if (SEASON_ACTIONS.includes(action)) {
         extra = seasonAction(sql, access, actor.id, payload, now);
         // A newly linked team's games come with the next league plan (the feed keeps one request per page).
         if (action === "season-link" && Number(extra.linked) > 0)
           requestReplan(this.leagueCore(), now);
-      } else if (action === "league-scope") {
-        deny(access.administrator, "Only an administrator can change this.");
-        this.saveSettings({
-          ...settings,
-          team: validateTeamSettings(
-            { fetchScope: payload.scope },
-            settings.team,
-            settings.timeZone,
-          ),
-        });
-        requestReplan(this.leagueCore(), now);
       } else if (action === "league-decide") {
         const decision = payload.decision;
         if (decision !== "apply" && decision !== "keep")
@@ -2906,17 +2925,17 @@ export class Workshop extends DurableObject<Env> {
     if (refused) return refused;
     // Checking another channel is a Discord call: acknowledge now, then check
     // and route from the alarm. A /sharpen form opens at once; its submission is checked.
-    const destination = channelTarget(interaction);
+    const checks = channelChecks(interaction, this.settings());
+    const destination = checks[0]?.[1] ?? channelTarget(interaction);
     if (
-      destination !== undefined &&
-      destination !== interaction.channel_id &&
+      checks.length &&
       !(
         interaction.type === 2 &&
         interaction.data?.name === "sharpen" &&
         !interaction.data.options?.some((option) => option.name !== "channel")
       )
     ) {
-      if (!isSnowflake(destination))
+      if (checks.some(([, id]) => !isSnowflake(id)))
         return privateReply(
           "Choose a text channel in this server.",
           errorControls(interaction.data?.custom_id),
@@ -2928,6 +2947,7 @@ export class Workshop extends DurableObject<Env> {
         interaction.token,
         JSON.stringify({
           channelCheck: destination,
+          channelChecks: checks,
           interaction,
           actor,
           origin,
@@ -3079,44 +3099,52 @@ export class Workshop extends DurableObject<Env> {
     reply: PendingReply,
     pending: {
       channelCheck: string;
+      /** Each channel to check and its slot; absent on replies queued before settings groups. */
+      channelChecks?: [SlotId, string][];
       interaction: Interaction;
       actor: Actor;
       origin?: string;
     },
   ): Promise<Message> {
     const { channelCheck, interaction, actor, origin } = pending;
-    let channel: { guild_id?: string; type: number } | null = null;
-    try {
-      channel = await discordRequest<{ guild_id?: string; type: number }>(
-        "GET",
-        `/channels/${channelCheck}`,
-        undefined,
-        this.env.DISCORD_BOT_TOKEN,
-      );
-    } catch (error) {
-      // Anything but a refusal is retried with the reply.
-      if (
-        !(error instanceof DiscordError) ||
-        ![403, 404].includes(error.status)
-      )
-        throw error;
+    const checks = pending.channelChecks ?? [
+      [
+        /stick-puck$/.test(interaction.data?.custom_id ?? "")
+          ? "stick-puck.schedule"
+          : "sharpening.sessions",
+        channelCheck,
+      ],
+    ];
+    let fits = true;
+    for (const [slot, id] of checks) {
+      let channel: { guild_id?: string; type: number } | null = null;
+      try {
+        channel = await discordRequest<{ guild_id?: string; type: number }>(
+          "GET",
+          `/channels/${id}`,
+          undefined,
+          this.env.DISCORD_BOT_TOKEN,
+        );
+      } catch (error) {
+        // Anything but a refusal is retried with the reply.
+        if (
+          !(error instanceof DiscordError) ||
+          ![403, 404].includes(error.status)
+        )
+          throw error;
+      }
+      // The same rule as every slot save (`validateSlotChannel`): a post channel in this server.
+      fits &&= channelFits(channel, interaction.guild_id ?? "", slot);
     }
     let message: Message | undefined;
     try {
-      // The same rule as every slot save (`validateSlotChannel`): a post channel in this server.
-      if (
-        !channelFits(
-          channel,
-          interaction.guild_id ?? "",
-          /stick-puck$/.test(interaction.data?.custom_id ?? "")
-            ? "stick-puck.schedule"
-            : "sharpening.sessions",
-        )
-      )
-        throw new InputError(SLOT_CHANNEL_REFUSED);
+      if (!fits) throw new InputError(SLOT_CHANNEL_REFUSED);
       message = this.ctx.storage.transactionSync(() => {
         this.ctx.storage.sql.exec("DELETE FROM replies WHERE id=?", reply.id);
-        recordVerified(this.ctx.storage, [channelCheck]);
+        recordVerified(
+          this.ctx.storage,
+          checks.map(([, id]) => id),
+        );
         this.profiles.ensure(actor);
         // A switch may have landed while the channel was checked.
         const result = (this.moduleRefusal(interaction, actor) ??
@@ -3692,74 +3720,60 @@ export class Workshop extends DurableObject<Env> {
         return { type: 7, data: modulesMessage(lines(), admin) };
       });
     }
-    const settingsAction =
-      /^sharpen:(settings|settings-submit):(access|ranks|booking|announcements|equipment)$/.exec(
-        custom,
-      );
-    if (settingsAction && (i.type === 3 || i.type === 5)) {
-      if (!isAdmin(actor))
-        throw new InputError("Only server managers can change settings.");
-      const current = this.settings();
-      const section = settingsAction[2] as SettingsSection;
-      if (i.type === 3 && settingsAction[1] === "settings")
-        return settingsModal(current, section);
-      if (i.type !== 5 || settingsAction[1] !== "settings-submit")
+    // A section card from the select; Modules is its own card.
+    if (i.type === 3 && custom === "sharpen:settings:section") {
+      const section = i.data?.values?.[0];
+      if (section === "switches")
+        return this.route(
+          { ...i, data: { ...i.data, custom_id: "sharpen:settings:modules" } },
+          actor,
+        );
+      const ctx = this.cardContext(actor);
+      if (!isSectionId(section) || !viewableSections(ctx).includes(section))
+        throw new InputError(EDITOR_REFUSED.manager);
+      return { type: 7, data: settingsMessage(this.settings(), section, ctx) };
+    }
+    // A group's modal and its submit; old messages' ids (access, ranks, booking, announcements, equipment) are groups too.
+    const settingsGroup = /^sharpen:(settings|settings-submit):([a-z-]+)$/.exec(
+      custom,
+    );
+    if (
+      settingsGroup &&
+      isGroupId(settingsGroup[2]) &&
+      (i.type === 3 || i.type === 5)
+    ) {
+      const group = settingsGroup[2] as GroupId;
+      const ctx = this.cardContext(actor);
+      const section = groupSection(group);
+      const off = sectionOff(section.owner, ctx.modules);
+      if (off) throw new InputError(MODULE_OFF[off]);
+      if (i.type === 3 && settingsGroup[1] === "settings") {
+        const editor = groupFields(group).find(
+          ({ field }) =>
+            field.group === group &&
+            !sectionOff(field.module, ctx.modules) &&
+            mayEdit(field.editor, ctx.access),
+        );
+        if (!editor)
+          throw new InputError(
+            EDITOR_REFUSED[
+              section.fields.find((f) => f.group === group)?.editor ?? "admin"
+            ],
+          );
+        return settingsModal(this.settings(), group, ctx);
+      }
+      if (i.type !== 5 || settingsGroup[1] !== "settings-submit")
         throw new InputError(
           "This control is no longer available.",
           undefined,
           "This button expired",
         );
-      const patch: Partial<Settings> =
-        section === "access"
-          ? {
-              organizerRoleId: modalValue(i, "organizer")?.values?.[0] ?? "",
-              operatorRoleId: modalValue(i, "operator")?.values?.[0] ?? "",
-              priorityRoleId: modalValue(i, "priority")?.values?.[0] ?? "",
-              bookingRoleId: modalValue(i, "booking")?.values?.[0] ?? "",
-            }
-          : section === "ranks"
-            ? {
-                managerRoleIds: modalValue(i, "managers")?.values ?? [],
-                captainRoleId: modalValue(i, "captain")?.values?.[0] ?? "",
-                alternateRoleId: modalValue(i, "alternate")?.values?.[0] ?? "",
-              }
-            : section === "booking"
-              ? {
-                  slotMinutes: Number(modalValue(i, "slotMinutes")?.value),
-                  maxSlots: Number(modalValue(i, "maxSlots")?.value),
-                  timeZone:
-                    modalValue(i, "timeZone")?.value ?? current.timeZone,
-                  bookingCloseMinutes: Number(
-                    modalValue(i, "bookingCloseMinutes")?.value,
-                  ),
-                  cancellationCloseMinutes: Number(
-                    modalValue(i, "cancellationCloseMinutes")?.value,
-                  ),
-                }
-              : section === "announcements"
-                ? {
-                    announcementChannelId:
-                      modalValue(i, "channel")?.values?.[0] ?? "",
-                    announcementDaysBefore: Number(
-                      modalValue(i, "days")?.values?.[0],
-                    ),
-                  }
-                : {
-                    cyclesPerBlade: Number(
-                      modalValue(i, "cycles")?.values?.[0],
-                    ),
-                    lowRingPercent: Number(
-                      modalValue(i, "lowRingPercent")?.value,
-                    ),
-                  };
-      const settings = validateSettings(
-        { ...current, ...patch },
+      const settings = this.saveSections(
+        actor,
         i.guild_id,
-        linkedTeamRoles(this.ctx.storage.sql),
-        current,
+        sectionValues(i, group),
       );
-      this.saveSettings(settings);
-      return this.queue(i, settingsMessage(settings, this.sharpeningOn()));
+      return this.queue(i, settingsMessage(settings, section.id, ctx));
     }
     if (i.type === 5 && custom === "hollows:usage-submit") {
       this.operator(actor);
@@ -4086,11 +4100,11 @@ export class Workshop extends DurableObject<Env> {
         "request",
       );
     if (i.type === 2 && name === "sharpen-settings") {
-      if (!isAdmin(actor))
-        throw new InputError("Only server managers can change settings.");
-      const settings = this.settings();
+      const ctx = this.cardContext(actor);
+      const first = viewableSections(ctx)[0];
+      if (!first) throw new InputError(EDITOR_REFUSED.manager);
       if (!i.data?.options?.length)
-        return privateMessage(settingsMessage(settings, this.sharpeningOn()));
+        return privateMessage(settingsMessage(this.settings(), first, ctx));
       if (
         options.get("everyone_can_create") === true &&
         options.has("organizer_role")
@@ -4098,24 +4112,21 @@ export class Workshop extends DurableObject<Env> {
         throw new InputError(
           "Restrict session creation to a role or allow every member, not both.",
         );
-      if (options.has("organizer_role")) {
-        settings.organizerRoleId = String(options.get("organizer_role"));
-        settings.everyoneCanSchedule = false;
-      }
+      const roles: Record<string, unknown> = {};
+      if (options.has("organizer_role"))
+        roles.organizerRoleId = String(options.get("organizer_role"));
       if (options.has("operator_role"))
-        settings.operatorRoleId = String(options.get("operator_role"));
-      if (options.has("everyone_can_create"))
-        settings.everyoneCanSchedule =
-          options.get("everyone_can_create") === true;
-      this.saveSettings(
-        validateSettings(
-          settings,
-          i.guild_id,
-          linkedTeamRoles(this.ctx.storage.sql),
-          this.settings(),
-        ),
-      );
-      return this.queue(i, settingsMessage(settings, this.sharpeningOn()));
+        roles.operatorRoleId = String(options.get("operator_role"));
+      const entries: [SectionId, Record<string, unknown>][] = [];
+      if (Object.keys(roles).length) entries.push(["roles", roles]);
+      // Choosing an organizer role turns the everyone choice off, even when the role is the stored one.
+      if (options.has("everyone_can_create") || options.has("organizer_role"))
+        entries.push([
+          "sharpening",
+          { everyoneCanSchedule: options.get("everyone_can_create") === true },
+        ]);
+      const settings = this.saveSections(actor, i.guild_id, entries);
+      return this.queue(i, settingsMessage(settings, first, ctx));
     }
     if (i.type === 2 && name === "hollows") {
       const sub = i.data?.options?.[0];
@@ -5680,9 +5691,80 @@ export class Workshop extends DurableObject<Env> {
     actor: Actor,
     guildId: string,
     payload: Record<string, unknown>,
+    verified: readonly string[] = [],
+  ): Promise<
+    | { error: string; field?: string }
+    | { result: Awaited<ReturnType<Workshop["mutate"]>> | { saved: true } }
+  > {
+    if (payload.action === "module-state")
+      return this.submit(actor, guildId, payload);
+    if (payload.action !== "settings-section")
+      return { error: "Unknown action." };
+    if (
+      typeof payload.requestId !== "string" ||
+      !/^[a-f\d-]{36}$/i.test(payload.requestId)
+    )
+      return { error: "This request is out of date." };
+    try {
+      return {
+        result: runMutation(
+          this.ctx.storage,
+          "mutations",
+          `section:${actor.id}:${payload.requestId}`,
+          () => {
+            recordVerified(this.ctx.storage, verified);
+            this.saveSections(actor, guildId, [
+              [payload.section, payload.values],
+            ]);
+            return { saved: true as const };
+          },
+        ),
+      };
+    } catch (error) {
+      if (error instanceof InputError)
+        return { error: error.message, field: error.field };
+      throw error;
+    }
+  }
+  /**
+   * Section saves (settings design 4.3) in the current transaction, from the web or a Discord
+   * modal: each through `validateSection`, then the settings, the message defaults and what a
+   * change starts. Several sections save together (an older modal spanned two).
+   */
+  private cardContext(actor: Actor): CardContext {
+    return {
+      access: computeAccess(actor, this.settings(), this.sharpeningOn()),
+      modules: modulesOf(this.ctx.storage),
+    };
+  }
+  private saveSections(
+    actor: Actor,
+    guildId: string | undefined,
+    entries: readonly (readonly [unknown, unknown])[],
   ) {
-    if (payload.action !== "module-state") return { error: "Unknown action." };
-    return this.submit(actor, guildId, payload);
+    const before = this.settings();
+    const access = computeAccess(actor, before, this.sharpeningOn());
+    if (!access.manager && !access.sharpener)
+      throw new InputError(EDITOR_REFUSED.manager);
+    const ctx = {
+      access,
+      modules: modulesOf(this.ctx.storage),
+      guildId,
+      linkedRoles: linkedTeamRoles(this.ctx.storage.sql),
+    };
+    let settings = before;
+    const messages: Record<string, unknown>[] = [];
+    for (const [section, values] of entries) {
+      const result = validateSection(section, values, settings, ctx);
+      settings = result.settings;
+      if (result.messages) messages.push(result.messages);
+    }
+    this.saveSettings(settings);
+    for (const patch of messages)
+      saveGameSettings(this.ctx.storage.sql, "*", patch);
+    if (settings.team.fetchScope !== before.team.fetchScope)
+      requestReplan(this.leagueCore(), Math.floor(Date.now() / 1000));
+    return settings;
   }
   async dashboard(actor: Actor, guildId?: string) {
     this.operator(actor);

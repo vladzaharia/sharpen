@@ -1,9 +1,9 @@
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { COMPONENTS_V2 } from "../src/discord-layout";
-import { settingsModal } from "../src/discord-ui";
 import type { Interaction, ModalComponent } from "../src/protocol";
 import { DEFAULT_SETTINGS } from "../src/settings";
+import { settingsModal } from "../src/settings-card";
 import {
   admin,
   channelId,
@@ -111,6 +111,11 @@ describe("shared Discord and web controls", () => {
       "booking",
       "announcements",
       "equipment",
+      "channels",
+      "team-channels",
+      "time",
+      "teams",
+      "offers",
     ] as const) {
       const form = settingsModal(DEFAULT_SETTINGS, section);
       expect(form.data.components.length).toBeLessThanOrEqual(5);
@@ -121,7 +126,7 @@ describe("shared Discord and web controls", () => {
           { component: { type: 6 } },
           { component: { type: 6 } },
         ]);
-      if (section === "announcements")
+      if (section === "channels")
         expect(form.data.components[0]).toMatchObject({
           component: { type: 8, channel_types: [0, 5] },
         });
@@ -139,7 +144,7 @@ describe("shared Discord and web controls", () => {
       type: 4,
       data: { flags: COMPONENTS_V2 | 64 },
     });
-    expect(JSON.stringify(open)).toContain("Up to 3 slots");
+    expect(JSON.stringify(open)).toContain(`<@&${role}>`);
     await workshop().handle(
       submit("sharpen:settings-submit:booking", {
         slotMinutes: "6",
@@ -173,9 +178,9 @@ describe("shared Discord and web controls", () => {
     const [m1, m2, cap] = [nextId(), nextId(), nextId()];
     const form = settingsModal(DEFAULT_SETTINGS, "ranks");
     expect(form.data.components).toMatchObject([
-      { label: "Manager roles", component: { type: 6, max_values: 5 } },
-      { label: "Captain role", component: { type: 6 } },
-      { label: "Alternate role", component: { type: 6 } },
+      { label: "Managers", component: { type: 6, max_values: 5 } },
+      { label: "Captains", component: { type: 6 } },
+      { label: "Alternates", component: { type: 6 } },
     ]);
     await workshop().handle(
       submit("sharpen:settings-submit:ranks", {

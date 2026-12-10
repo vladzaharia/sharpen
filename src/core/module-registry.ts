@@ -340,6 +340,7 @@ const INTERACTIONS: Record<string, Owner> = {
 const WRITES: Record<string, Owner> = {
   ...owned("core", [
     "settings",
+    "settings-section",
     "module-state",
     "profile-save",
     "profile-preference",
@@ -356,7 +357,6 @@ const WRITES: Record<string, Owner> = {
     "team-link-roles",
     "team-link-channel",
     "team-link-check",
-    "alerts-channel",
   ]),
   ...owned("sharpening", [
     "schedule",

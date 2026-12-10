@@ -651,6 +651,17 @@ describe("start season on the team action route", () => {
       season: SEASON,
       ...body,
     });
+  const section = (
+    actor: Actor,
+    values: Record<string, unknown>,
+    id?: string,
+  ) =>
+    workshop().submitSettings(actor, guildId, {
+      requestId: id ?? crypto.randomUUID(),
+      action: "settings-section",
+      section: "alertsChannelId" in values ? "channels" : "teams",
+      values,
+    });
   const nobody: Actor = {
     id: "100000000000000297",
     name: "P",
@@ -671,10 +682,16 @@ describe("start season on the team action route", () => {
     for (const body of [
       { action: "season-name", name: "Spring" },
       { action: "season-link" },
-      { action: "season-auto", on: true },
-      { action: "alerts-channel", channelId: "100000000000000555" },
     ])
       expect("error" in (await submit(nobody, body)), body.action).toBe(true);
+    for (const values of [
+      { autoRollover: true },
+      { alertsChannelId: "100000000000000555" },
+    ])
+      expect(
+        "error" in (await section(nobody, values)),
+        Object.keys(values)[0],
+      ).toBe(true);
     expect(await audits()).toBe(0);
   });
 
@@ -699,14 +716,13 @@ describe("start season on the team action route", () => {
   it("saves Start automatically once per delivery and refuses a value that is not on or off", async () => {
     await seeded();
     const id = crypto.randomUUID();
-    const first = await submit(admin, { action: "season-auto", on: true }, id);
+    const first = await section(admin, { autoRollover: true }, id);
     expect("error" in first).toBe(false);
-    expect(
-      await submit(admin, { action: "season-auto", on: true }, id),
-    ).toEqual(first);
-    expect(
-      "error" in (await submit(admin, { action: "season-auto", on: "yes" })),
-    ).toBe(true);
+    await evictDurableObject(workshop());
+    expect(await section(admin, { autoRollover: true }, id)).toEqual(first);
+    expect("error" in (await section(admin, { autoRollover: "yes" }))).toBe(
+      true,
+    );
   });
 
   it("links the same teams once, asks for an import, and replays a duplicate delivery", async () => {

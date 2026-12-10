@@ -44,6 +44,61 @@ export const SCRATCH = "Scratch";
 /** The settings section for the Manager, Captain and Alternate roles. */
 export const RANKS = "Ranks";
 
+/** Settings sections (settings design 4.1), each a page on the web and a view of the Discord card. */
+export const SECTION_NAMES = {
+  switches: "Modules",
+  roles: "Roles",
+  channels: "Channels",
+  time: "Time",
+  sharpening: "Sharpening",
+  teams: "Teams",
+  offers: "Offers",
+} as const;
+/** A section's groups: one web panel and one Discord modal each. */
+export const GROUP_NAMES = {
+  ranks: RANKS,
+  access: "Sharpening roles",
+  channels: "Channels",
+  "team-channels": "Team channels",
+  time: "Time",
+  booking: "Bookings",
+  announcements: "Posts",
+  equipment: "Rings",
+  teams: "Teams",
+  offers: "Offers",
+} as const;
+/** Settings field labels shared by the web and the Discord modals. */
+export const FIELD_LABELS = {
+  timeZone: "Time zone",
+  quietStart: "Quiet hours from",
+  quietEnd: "Quiet hours until",
+  slotMinutes: "Minutes per slot (1–30)",
+  maxSlots: "Maximum slots (1–20)",
+  bookingCloseMinutes: "Close bookings: minutes before (0–1440)",
+  cancellationCloseMinutes: "Close cancellations: minutes before (0–1440)",
+  everyoneCanSchedule: "Every member can create sessions",
+  announcementDaysBefore: "Post days before",
+  cyclesPerBlade: PASSES_PER_BLADE,
+  lowRingPercent: "Low ring threshold (0–50%)",
+  fetchScope: "League",
+  autoRollover: "Start next season automatically",
+  messages: "Messages",
+  ...OFFER_SETTING_LABELS,
+} as const;
+/** League fetch scope choices, in words. */
+export const FETCH_SCOPE_NAMES = {
+  off: "Off",
+  schedule: "Schedule only",
+  full: "Schedule, rosters and results",
+} as const;
+/** A settings change the person's rank does not cover, by the rank it needs. */
+export const EDITOR_REFUSED = {
+  admin: "Only an administrator can change this.",
+  manager: "Only a manager can change this.",
+  sharpener: "Only a sharpener can change this.",
+} as const;
+export const SETTINGS_UNKNOWN = "These settings are not recognised.";
+
 /** Shown on a post that could not be rendered. */
 export const POST_FAILED = "Discord kept failing. Repost to try again.";
 /** The error recorded for a post whose message a moderator deleted. */

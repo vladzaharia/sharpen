@@ -69,7 +69,7 @@ export const commands = [
         .setDescription("Service panel channel")
         .addChannelTypes(0, 5),
     ),
-  base("sharpen-settings", "Configure who can create and operate sessions")
+  base("sharpen-settings", "Server settings")
     .setDefaultMemberPermissions(32n)
     .addRoleOption((o) =>
       o

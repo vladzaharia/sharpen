@@ -2,8 +2,9 @@ import { runInDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { signCookie } from "../src/auth";
 import { EVERY_MEMBER_CAN_SCHEDULE, SCHEDULE_REFUSED } from "../src/copy";
-import { settingsMessage } from "../src/discord-ui";
+import { computeAccess } from "../src/core/access";
 import type { Settings } from "../src/settings";
+import { settingsMessage } from "../src/settings-card";
 import {
   admin,
   channelId,
@@ -208,9 +209,13 @@ describe("who may schedule", () => {
       await settingsCommand(people.serverManager, {
         everyone_can_create: true,
       });
-      expect(JSON.stringify(settingsMessage(await stored()))).toContain(
-        EVERY_MEMBER_CAN_SCHEDULE,
-      );
+      const settings = await stored();
+      const card = settingsMessage(settings, "sharpening", {
+        access: computeAccess(admin, settings),
+        modules: null,
+      });
+      expect(JSON.stringify(card)).toContain(EVERY_MEMBER_CAN_SCHEDULE);
+      expect(JSON.stringify(card)).toContain("On");
       expect(JSON.stringify(await sharpen(people.member))).not.toContain(
         SCHEDULE_REFUSED,
       );
@@ -248,7 +253,7 @@ describe("who may schedule", () => {
           JSON.stringify(
             await settingsCommand(who, { everyone_can_create: true }),
           ),
-        ).toContain("Only server managers can change settings");
+        ).toMatch(/Only an? (administrator|manager) can change this/);
       await runInDurableObject(workshop(), (instance) =>
         expect(
           instance.mutate(

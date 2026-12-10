@@ -1,10 +1,8 @@
 import {
   ActionRowBuilder,
-  ChannelSelectMenuBuilder,
   ContainerBuilder,
   LabelBuilder,
   ModalBuilder,
-  RoleSelectMenuBuilder,
   SectionBuilder,
   StringSelectMenuBuilder,
   TextDisplayBuilder,
@@ -16,17 +14,11 @@ import {
   CYCLES_LEFT,
   counted,
   cyclesLeft,
-  EVERY_MEMBER_CAN_SCHEDULE,
-  MODULE_NAMES,
   MODULE_OFF_EFFECT,
   MODULE_ON_EFFECT,
   PASSES_PER_BLADE,
   pairs,
-  passesPerBlade,
-  RANKS,
-  timeZoneName,
 } from "./copy";
-import { sessionsChannel } from "./core/slots";
 import {
   COMPONENTS_V2,
   escapeMarkdown,
@@ -142,43 +134,6 @@ export function sessionModal(settings: Settings, channelId?: string) {
   return { type: 9, data: modal.toJSON() };
 }
 
-export type SettingsSection =
-  | "access"
-  | "ranks"
-  | "booking"
-  | "announcements"
-  | "equipment";
-/** The Sharpening controls of the settings card. */
-const sharpeningRow = {
-  type: 1 as const,
-  components: [
-    {
-      type: 2 as const,
-      style: 2 as const,
-      label: "Manage rings",
-      custom_id: "hollows:manage",
-    },
-    {
-      type: 2,
-      style: 2,
-      label: "Available hollows",
-      custom_id: "hollows:configure",
-    },
-    {
-      type: 2,
-      style: 2,
-      label: "Hollow requests",
-      custom_id: "hollows:requests",
-    },
-    { type: 2, style: 2, label: "Teams", custom_id: "teams:list" },
-    {
-      type: 2,
-      style: 2,
-      label: "Statistics",
-      custom_id: "sharpen:stats:overview",
-    },
-  ],
-};
 type ModuleLine = {
   id: keyof typeof MODULE_OFF_EFFECT;
   name: string;
@@ -239,268 +194,6 @@ export function moduleOffMessage(module: ModuleLine): Message {
       },
     ],
   );
-}
-/** The settings card; while Sharpening is off its Sharpening controls are left out. */
-export function settingsMessage(
-  settings: Settings,
-  sharpening = true,
-): Message {
-  return richMessage(
-    "Settings",
-    [
-      settings.everyoneCanSchedule
-        ? EVERY_MEMBER_CAN_SCHEDULE
-        : `Create sessions · ${settings.organizerRoleId ? `<@&${settings.organizerRoleId}>` : "Sharpeners"}`,
-      `Run equipment · ${settings.operatorRoleId ? `<@&${settings.operatorRoleId}> + managers` : "server managers"}`,
-      settings.managerRoleIds.length
-        ? `Managers: ${settings.managerRoleIds.map((id) => `<@&${id}>`).join(" ")}`
-        : "No managers yet",
-      ...(settings.captainRoleId || settings.alternateRoleId
-        ? [
-            [
-              settings.captainRoleId &&
-                `Captain: <@&${settings.captainRoleId}>`,
-              settings.alternateRoleId &&
-                `Alternate: <@&${settings.alternateRoleId}>`,
-            ]
-              .filter(Boolean)
-              .join(" · "),
-          ]
-        : []),
-      `Books first · ${settings.priorityRoleId ? `<@&${settings.priorityRoleId}>` : "no role"}`,
-      `Can reserve · ${settings.bookingRoleId ? `<@&${settings.bookingRoleId}>` : "every member"}`,
-      `Up to ${settings.maxSlots} slots · ${settings.slotMinutes} minutes each · ${timeZoneName(settings.timeZone)}`,
-      settings.bookingCloseMinutes || settings.cancellationCloseMinutes
-        ? `Reservations close ${settings.bookingCloseMinutes ? `${settings.bookingCloseMinutes} min before` : "at the start"} · cancellations ${settings.cancellationCloseMinutes ? `${settings.cancellationCloseMinutes} min before` : "at the start"}`
-        : "Reservations close at the start · cancellations close at the start",
-      `Posts ${counted(settings.announcementDaysBefore, "day")} before${sessionsChannel(settings) ? ` in <#${sessionsChannel(settings)}>` : ""}`,
-      `${passesPerBlade(settings.cyclesPerBlade)} · ring low at ${settings.lowRingPercent}%`,
-    ],
-    [
-      {
-        type: 1,
-        components: [
-          {
-            type: 2,
-            style: 2,
-            label: "Access",
-            custom_id: "sharpen:settings:access",
-          },
-          {
-            type: 2,
-            style: 2,
-            label: RANKS,
-            custom_id: "sharpen:settings:ranks",
-          },
-          {
-            type: 2,
-            style: 2,
-            label: "Booking",
-            custom_id: "sharpen:settings:booking",
-          },
-          {
-            type: 2,
-            style: 2,
-            label: "Announcements",
-            custom_id: "sharpen:settings:announcements",
-          },
-          {
-            type: 2,
-            style: 2,
-            label: "Ring defaults",
-            custom_id: "sharpen:settings:equipment",
-          },
-        ],
-      },
-      ...(sharpening ? [sharpeningRow] : []),
-      {
-        type: 1,
-        components: [
-          {
-            type: 2,
-            style: 2,
-            label: "Modules",
-            custom_id: "sharpen:settings:modules",
-          },
-          ...(sharpening
-            ? [
-                {
-                  type: 2 as const,
-                  style: 2 as const,
-                  label: "Equipment pool",
-                  custom_id: "sharpen:equipment",
-                },
-              ]
-            : []),
-          {
-            type: 2,
-            style: 2,
-            label: MODULE_NAMES["stick-puck"],
-            custom_id: "sharpen:settings:stick-puck",
-          },
-          {
-            type: 2,
-            style: 2,
-            label: "Open dashboard",
-            custom_id: "sharpen:activity",
-          },
-        ],
-      },
-    ],
-  );
-}
-const SETTINGS_TITLES: Record<SettingsSection, string> = {
-  access: "Access",
-  ranks: RANKS,
-  booking: "Booking",
-  announcements: "Announcements",
-  equipment: "Ring defaults",
-};
-export function settingsModal(
-  settings: Settings,
-  section: SettingsSection = "access",
-) {
-  const role = (
-    id: string,
-    label: string,
-    selected: string,
-    placeholder: string,
-  ) => {
-    const select = new RoleSelectMenuBuilder()
-      .setCustomId(id)
-      .setRequired(false)
-      .setMinValues(0)
-      .setMaxValues(1)
-      .setPlaceholder(placeholder);
-    if (selected) select.setDefaultRoles(selected);
-    return new LabelBuilder()
-      .setLabel(label)
-      .setRoleSelectMenuComponent(select);
-  };
-  const days = new StringSelectMenuBuilder()
-    .setCustomId("days")
-    .setRequired(true)
-    .addOptions(
-      [...new Set([0, 1, 2, 3, 7, 14, 30, 60, settings.announcementDaysBefore])]
-        .sort((a, b) => a - b)
-        .map((n) => ({
-          label: n ? `${counted(n, "day")} before` : "Post now",
-          value: String(n),
-          default: n === settings.announcementDaysBefore,
-        })),
-    );
-  const modal = new ModalBuilder()
-    .setCustomId(`sharpen:settings-submit:${section}`)
-    .setTitle(SETTINGS_TITLES[section]);
-  const number = (id: string, label: string, value: number) =>
-    new LabelBuilder()
-      .setLabel(label)
-      .setTextInputComponent(
-        new TextInputBuilder()
-          .setCustomId(id)
-          .setStyle(1)
-          .setRequired(true)
-          .setMaxLength(5)
-          .setValue(String(value)),
-      );
-  if (section === "access")
-    modal.addLabelComponents(
-      role(
-        "organizer",
-        "Who can create sessions",
-        settings.organizerRoleId,
-        "Sharpeners",
-      ),
-      role(
-        "operator",
-        "Sharpener role",
-        settings.operatorRoleId,
-        "Server managers",
-      ),
-      role(
-        "priority",
-        "Default priority role",
-        settings.priorityRoleId,
-        "No priority role",
-      ),
-      role(
-        "booking",
-        "Who can reserve",
-        settings.bookingRoleId,
-        "Every member",
-      ),
-    );
-  if (section === "ranks") {
-    const managers = new RoleSelectMenuBuilder()
-      .setCustomId("managers")
-      .setRequired(false)
-      .setMinValues(0)
-      .setMaxValues(5)
-      .setPlaceholder("None");
-    if (settings.managerRoleIds.length)
-      managers.setDefaultRoles(settings.managerRoleIds);
-    modal.addLabelComponents(
-      new LabelBuilder()
-        .setLabel("Manager roles")
-        .setRoleSelectMenuComponent(managers),
-      role("captain", "Captain role", settings.captainRoleId, "None"),
-      role("alternate", "Alternate role", settings.alternateRoleId, "None"),
-    );
-  }
-  if (section === "booking")
-    modal.addLabelComponents(
-      new LabelBuilder()
-        .setLabel("Time zone")
-        .setTextInputComponent(
-          new TextInputBuilder()
-            .setCustomId("timeZone")
-            .setStyle(1)
-            .setRequired(true)
-            .setMaxLength(64)
-            .setValue(settings.timeZone),
-        ),
-      number("slotMinutes", "Minutes per slot (1–30)", settings.slotMinutes),
-      number("maxSlots", "Maximum slots (1–20)", settings.maxSlots),
-      number(
-        "bookingCloseMinutes",
-        "Close bookings: minutes before (0–1440)",
-        settings.bookingCloseMinutes,
-      ),
-      number(
-        "cancellationCloseMinutes",
-        "Close cancellations: minutes before (0–1440)",
-        settings.cancellationCloseMinutes,
-      ),
-    );
-  if (section === "announcements") {
-    const channel = new ChannelSelectMenuBuilder()
-      .setCustomId("channel")
-      .setRequired(false)
-      .setMinValues(0)
-      .setMaxValues(1)
-      .setChannelTypes(0, 5)
-      .setPlaceholder("Choose per session");
-    if (settings.announcementChannelId)
-      channel.setDefaultChannels(settings.announcementChannelId);
-    modal.addLabelComponents(
-      new LabelBuilder()
-        .setLabel("Default announcement channel")
-        .setChannelSelectMenuComponent(channel),
-      new LabelBuilder()
-        .setLabel("Announcement")
-        .setStringSelectMenuComponent(days),
-    );
-  }
-  if (section === "equipment")
-    modal.addLabelComponents(
-      cycleField(settings.cyclesPerBlade),
-      number(
-        "lowRingPercent",
-        "Low ring threshold (0–50%)",
-        settings.lowRingPercent,
-      ),
-    );
-  return { type: 9, data: modal.toJSON() };
 }
 
 function cycleField(cycles: number) {
