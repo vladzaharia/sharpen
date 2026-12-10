@@ -1,0 +1,461 @@
+import { Temporal } from "@js-temporal/polyfill";
+import { REQUEST_OUT_OF_DATE } from "../copy";
+import { InputError } from "../errors";
+import {
+  ANSWERS,
+  type Answer,
+  type Answerer,
+  answerOf,
+  isLate,
+  leavesEarly,
+  type Timing,
+} from "../team/availability";
+import { type CardGame, GAME_SQL } from "../team/card";
+import { cantDoIt, gameDuties, saveDutyOptIns } from "../team/duties";
+import { SKIP_GAMES, skipGames, upcomingGames } from "../team/my-games";
+import {
+  answerAndRevise,
+  DROP_OUT_ASKED,
+  dropOutSpot,
+} from "../team/offer-store";
+import { setPhone } from "../team/phone";
+import { savePlayerPrefs } from "../team/player-prefs";
+import { positionsPerson, savePositions } from "../team/positions";
+import type { RankRoles } from "../team/ranks";
+import { saveReminderLevel } from "../team/reminders";
+import { type Quiet, replyAsk } from "../team/sub-asks";
+
+/**
+ * Every write the Player app makes, by action name. A Captain or Alternate
+ * action is not here: those live in Game Day and Discord, and a name outside
+ * this list is refused the same way for everyone.
+ */
+export const PLAYER_ACTIONS = [
+  "answer",
+  "still-in",
+  "note",
+  "running-late",
+  "skip-games",
+  "cant-do-it",
+  "sub-reply",
+  "settings-save",
+  "phone-save",
+  "reserve",
+  "ice-pick",
+] as const;
+export type PlayerActionName = (typeof PLAYER_ACTIONS)[number];
+
+const TIMINGS: readonly Timing[] = ["on_time", "late", "early", "late_early"];
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const POSITION_KEYS = [
+  "positions",
+  "dutyOptIns",
+  "subRequests",
+  "subPositions",
+];
+
+export type PlayerAction =
+  | {
+      action: "answer";
+      gameId: string;
+      status: Answer;
+      timing?: Timing;
+      note?: string;
+      expectedVersion?: number | null;
+      confirmed: boolean;
+    }
+  | { action: "still-in"; gameId: string }
+  | { action: "note"; gameId: string; note: string }
+  | { action: "running-late"; gameId: string }
+  | {
+      action: "skip-games";
+      gameIds?: string[];
+      from?: string;
+      to?: string;
+    }
+  | { action: "cant-do-it"; gameId: string; duty: string }
+  | { action: "sub-reply"; askId: string; reply: "accept" | "decline" }
+  | {
+      action: "settings-save";
+      positions?: unknown;
+      dutyOptIns?: { teamId: string; duties: string[] }[];
+      subRequests?: unknown;
+      subPositions?: unknown;
+      reminders?: unknown;
+    }
+  | { action: "phone-save"; phone: string }
+  | {
+      action: "reserve";
+      sessionId: string;
+      hollow: string;
+      currentHollow?: string;
+      changeConfirmed: boolean;
+    }
+  | {
+      action: "ice-pick";
+      kind: string;
+      monday: string;
+      rinkId: string;
+      key: string;
+      going: boolean;
+      as?: "skater" | "goalie";
+    };
+
+const text = (value: unknown, field: string, max = 200): string => {
+  if (typeof value !== "string" || !value || value.length > max)
+    throw new InputError(REQUEST_OUT_OF_DATE, field);
+  return value;
+};
+
+/** The actor and the server come from the session; the body names only the thing acted on. */
+export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
+  const action = body.action;
+  if (
+    typeof action !== "string" ||
+    !(PLAYER_ACTIONS as readonly string[]).includes(action)
+  )
+    throw new InputError("Unknown action.");
+  const name = action as PlayerActionName;
+  switch (name) {
+    case "answer": {
+      if (!ANSWERS.includes(body.status as Answer))
+        throw new InputError("Choose In, Maybe or Out.", "status");
+      if (body.timing !== undefined && !TIMINGS.includes(body.timing as Timing))
+        throw new InputError(REQUEST_OUT_OF_DATE, "timing");
+      const version = body.expectedVersion;
+      if (
+        version !== undefined &&
+        version !== null &&
+        !(typeof version === "number" && Number.isInteger(version))
+      )
+        throw new InputError(REQUEST_OUT_OF_DATE, "expectedVersion");
+      return {
+        action: name,
+        gameId: text(body.gameId, "gameId"),
+        status: body.status as Answer,
+        ...(body.timing === undefined ? {} : { timing: body.timing as Timing }),
+        ...(body.note === undefined ? {} : { note: String(body.note) }),
+        ...(version === undefined ? {} : { expectedVersion: version }),
+        confirmed: body.confirmed === true,
+      } as PlayerAction;
+    }
+    case "still-in":
+    case "running-late":
+      return {
+        action: name,
+        gameId: text(body.gameId, "gameId"),
+      } as PlayerAction;
+    case "note":
+      return {
+        action: name,
+        gameId: text(body.gameId, "gameId"),
+        note: typeof body.note === "string" ? body.note : "",
+      };
+    case "skip-games": {
+      const ids = body.gameIds;
+      if (ids !== undefined) {
+        if (!Array.isArray(ids) || ids.some((id) => typeof id !== "string"))
+          throw new InputError("Choose the games to skip");
+        return { action: name, gameIds: ids as string[] };
+      }
+      if (
+        typeof body.from !== "string" ||
+        !DATE.test(body.from) ||
+        typeof body.to !== "string" ||
+        !DATE.test(body.to) ||
+        body.to < body.from
+      )
+        throw new InputError("Choose the games to skip");
+      return { action: name, from: body.from, to: body.to };
+    }
+    case "cant-do-it":
+      return {
+        action: name,
+        gameId: text(body.gameId, "gameId"),
+        duty: text(body.duty, "duty"),
+      };
+    case "sub-reply":
+      if (body.reply !== "accept" && body.reply !== "decline")
+        throw new InputError(REQUEST_OUT_OF_DATE, "reply");
+      return {
+        action: name,
+        askId: text(body.askId, "askId"),
+        reply: body.reply,
+      };
+    case "settings-save": {
+      const keys = [...POSITION_KEYS, "reminders"].filter(
+        (key) => body[key] !== undefined,
+      );
+      if (!keys.length) throw new InputError(REQUEST_OUT_OF_DATE);
+      const optIns = body.dutyOptIns;
+      if (
+        optIns !== undefined &&
+        (!Array.isArray(optIns) ||
+          optIns.some(
+            (row) =>
+              !row ||
+              typeof row.teamId !== "string" ||
+              !Array.isArray(row.duties) ||
+              row.duties.some((duty: unknown) => typeof duty !== "string"),
+          ))
+      )
+        throw new InputError("Choose a duty.");
+      return {
+        action: name,
+        ...(body.positions === undefined ? {} : { positions: body.positions }),
+        ...(optIns === undefined
+          ? {}
+          : {
+              dutyOptIns: (
+                optIns as { teamId: string; duties: string[] }[]
+              ).map((row) => ({ teamId: row.teamId, duties: row.duties })),
+            }),
+        ...(body.subRequests === undefined
+          ? {}
+          : { subRequests: body.subRequests }),
+        ...(body.subPositions === undefined
+          ? {}
+          : { subPositions: body.subPositions }),
+        ...(body.reminders === undefined ? {} : { reminders: body.reminders }),
+      };
+    }
+    case "phone-save":
+      if (typeof body.phone !== "string")
+        throw new InputError("Enter a valid phone number.", "phone");
+      return { action: name, phone: body.phone };
+    case "reserve":
+      return {
+        action: name,
+        sessionId: text(body.sessionId, "sessionId"),
+        hollow:
+          typeof body.hollow === "string" && body.hollow
+            ? body.hollow
+            : (() => {
+                throw new InputError("Choose a hollow.", "hollow");
+              })(),
+        ...(typeof body.currentHollow === "string" && body.currentHollow
+          ? { currentHollow: body.currentHollow }
+          : {}),
+        changeConfirmed: body.changeConfirmed === true,
+      };
+    case "ice-pick": {
+      if (typeof body.going !== "boolean")
+        throw new InputError(REQUEST_OUT_OF_DATE, "going");
+      if (body.as !== undefined && body.as !== "skater" && body.as !== "goalie")
+        throw new InputError(REQUEST_OUT_OF_DATE, "as");
+      return {
+        action: name,
+        kind: text(body.kind, "kind"),
+        monday: text(body.monday, "monday"),
+        rinkId: text(body.rinkId, "rinkId"),
+        key: text(body.key, "key"),
+        going: body.going,
+        ...(body.as === undefined ? {} : { as: body.as }),
+      };
+    }
+  }
+}
+
+/** What the team-side actions need, read once by the Workshop for the session's actor. */
+export type PlayerEnv = {
+  storage: DurableObjectStorage;
+  actorId: string;
+  personId: string;
+  /** The actor's rank on a team; null when not on it. */
+  rank: Answerer["rank"];
+  onTeam: Answerer["onTeam"];
+  roles: RankRoles;
+  /** Undefined while the team module is off. */
+  quiet: Quiet | undefined;
+  /** The team module's refusal while it is off. */
+  teamOff: string | null;
+  now: number;
+};
+
+const notFound = () => new InputError("Game not found.");
+
+const gameOf = (env: PlayerEnv, gameId: string): CardGame => {
+  const game = env.storage.sql
+    .exec<CardGame>(`${GAME_SQL} WHERE games.id = ?`, gameId)
+    .toArray()[0];
+  // A game on a team the player is not on does not exist for them.
+  if (!game || !env.rank(game.team_id)) throw notFound();
+  return game;
+};
+
+const answerer = (env: PlayerEnv): Answerer => ({
+  personId: env.personId,
+  rank: env.rank,
+  onTeam: env.onTeam,
+});
+
+/** The Discord answer, for the web: the same lineup confirmation, domain call and card refresh. */
+function answerGame(
+  env: PlayerEnv,
+  game: CardGame,
+  change: {
+    status: Answer;
+    late?: boolean;
+    early?: boolean;
+    note?: string;
+    expectedVersion?: number | null;
+    confirmed?: boolean;
+  },
+) {
+  const sql = env.storage.sql;
+  const { confirmed, ...input } = change;
+  if (dropOutSpot(sql, game.id, env.personId, input.status, confirmed))
+    throw new InputError(DROP_OUT_ASKED, "confirmed");
+  const result = answerAndRevise(env.storage, answerer(env), env.now, {
+    gameId: game.id,
+    ...input,
+    source: "web",
+  });
+  const mine = answerOf(sql, game.id, env.personId);
+  return {
+    answer: mine && {
+      gameId: game.id,
+      status: mine.status,
+      timing: mine.timing,
+      note: mine.note,
+      version: mine.version,
+      waitlisted: result.waitlisted,
+      changed: result.changed,
+    },
+    offer: result.offer,
+  };
+}
+
+const localDate = (game: CardGame) =>
+  Temporal.Instant.fromEpochMilliseconds(game.starts_at * 1000)
+    .toZonedDateTimeISO(
+      (game as { time_zone?: string }).time_zone ?? "America/Los_Angeles",
+    )
+    .toPlainDate()
+    .toString();
+
+/** Runs a team-side action inside the caller's transaction; reserve and ice-pick are the Workshop's. */
+export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
+  const sql = env.storage.sql;
+  switch (action.action) {
+    case "answer": {
+      const timing = action.timing;
+      return answerGame(env, gameOf(env, action.gameId), {
+        status: action.status,
+        ...(timing === undefined
+          ? {}
+          : { late: isLate(timing), early: leavesEarly(timing) }),
+        ...(action.note === undefined ? {} : { note: action.note }),
+        ...(action.expectedVersion === undefined
+          ? {}
+          : { expectedVersion: action.expectedVersion }),
+        confirmed: action.confirmed,
+      });
+    }
+    case "still-in": {
+      const game = gameOf(env, action.gameId);
+      // Keeps a Maybe a Maybe, as the reminder button does.
+      const kept =
+        answerOf(sql, game.id, env.personId)?.status === "maybe"
+          ? "maybe"
+          : "in";
+      return answerGame(env, game, { status: kept });
+    }
+    case "note": {
+      const game = gameOf(env, action.gameId);
+      const mine = answerOf(sql, game.id, env.personId);
+      if (!mine) throw new InputError("Answer first", "gameId");
+      return answerGame(env, game, {
+        status: mine.status,
+        note: action.note,
+        confirmed: true,
+      });
+    }
+    case "running-late": {
+      const game = gameOf(env, action.gameId);
+      if (answerOf(sql, game.id, env.personId)?.status !== "in")
+        throw new InputError("Answer in first", "gameId");
+      return answerGame(env, game, { status: "in", late: true });
+    }
+    case "skip-games": {
+      const games = upcomingGames(sql, env.rank, env.now, 1000);
+      const ids =
+        action.gameIds ??
+        games
+          .filter((game) => {
+            const day = localDate(game);
+            return day >= (action.from ?? "") && day <= (action.to ?? "");
+          })
+          .map((game) => game.id)
+          .slice(0, SKIP_GAMES);
+      // Only the player's own games can be skipped.
+      const own = new Set(games.map((game) => game.id));
+      const result = skipGames(
+        sql,
+        answerer(env),
+        env.now,
+        ids.filter((id) => own.has(id)),
+      );
+      if (!result.skipped && result.message)
+        throw new InputError(result.message);
+      return { skipped: result.skipped };
+    }
+    case "cant-do-it": {
+      const game = gameOf(env, action.gameId);
+      const held = gameDuties(sql, game.id).some(
+        (row) => row.duty === action.duty && row.personId === env.personId,
+      );
+      if (!held) throw notFound();
+      cantDoIt(sql, env.personId, game.id, action.duty as never, env.now);
+      return { passed: true };
+    }
+    case "sub-reply": {
+      if (!env.quiet) throw new InputError(env.teamOff ?? REQUEST_OUT_OF_DATE);
+      return replyAsk(
+        sql,
+        action.askId,
+        env.personId,
+        action.reply,
+        env.now,
+        env.quiet,
+      );
+    }
+    case "settings-save": {
+      if (action.positions !== undefined) {
+        const person = positionsPerson(sql, {
+          off: env.teamOff,
+          actorId: env.actorId,
+        });
+        savePositions(sql, person, action.positions, "self", env.actorId);
+      }
+      for (const row of action.dutyOptIns ?? [])
+        saveDutyOptIns(
+          sql,
+          env.personId,
+          row.teamId,
+          row.duties as never,
+          env.now,
+        );
+      if (action.subRequests !== undefined || action.subPositions !== undefined)
+        savePlayerPrefs(sql, env.personId, {
+          ...(action.subRequests === undefined
+            ? {}
+            : { subRequests: action.subRequests as never }),
+          ...(action.subPositions === undefined
+            ? {}
+            : { subPositions: action.subPositions as never }),
+        });
+      if (action.reminders !== undefined)
+        saveReminderLevel(sql, env.actorId, action.reminders);
+      return { saved: true };
+    }
+    case "phone-save":
+      // The player's own number only: the person is the session's, never the body's.
+      setPhone(sql, env.personId, env.personId, action.phone, env.now, {
+        roles: env.roles,
+      });
+      return { saved: true };
+    default:
+      throw new InputError("Unknown action.");
+  }
+}

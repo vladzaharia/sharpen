@@ -227,7 +227,7 @@ describe("who has the dashboard shell", () => {
       teams: on,
     });
     expect(names(groups)).toEqual([
-      [TEAM_MANAGEMENT, ["Games", "Players", "Teams", "League"]],
+      [TEAM_MANAGEMENT, ["Games", "Players", "People", "Teams", "League"]],
       [null, ["Settings"]],
     ]);
   });
@@ -242,7 +242,7 @@ describe("who has the dashboard shell", () => {
       if (item.to !== "/settings")
         expect(managerOpens(item.to), item.to).toBe(true);
     expect(managerOpens("/teams/abc")).toBe(true);
-    expect(managerOpens("/profiles")).toBe(false);
+    expect(managerOpens("/hollows")).toBe(false);
   });
 
   it("gives a Sharpener who is not a manager Sharpening and Settings, no Teams group", () => {

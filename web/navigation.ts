@@ -95,11 +95,18 @@ export const hasDashboardShell = (who: {
   manager: boolean;
 }) => who.operator || who.manager;
 
-/** The pages a manager opens on the dashboard, with or without a Sharpener role: the Teams group. The route guard reads this list too. */
-const MANAGER_PAGES: readonly NavItem[] = [games, players, teams, league];
+/** The pages a manager opens on the dashboard, with or without a Sharpener role: the Teams group. The menu and the route guard both read this list. */
+const MANAGER_PAGES: readonly NavItem[] = [
+  games,
+  players,
+  people,
+  teams,
+  league,
+];
 
-/** Whether the path is one of the manager's pages (or under one). */
+/** Whether the path is one of the manager's pages (or under one), or a person's own profile, which a manager opens to fill in a phone number. */
 export const managerOpens = (pathname: string) =>
+  pathname === "/profile" ||
   MANAGER_PAGES.some(
     (item) => pathname === item.to || pathname.startsWith(`${item.to}/`),
   );
@@ -112,7 +119,7 @@ export function operatorGroups({
   teams: state,
 }: {
   scheduler: boolean;
-  /** Whether the API treats this person as a Sharpener or administrator; a manager without that gets the Teams pages and Settings only. */
+  /** Whether the API treats this person as a Sharpener or administrator; a manager without that gets the Teams pages, People and Settings only. */
   operator?: boolean;
   /** Whether Sharpening is on; off, its group is gone and Teams stays. */
   sharpening?: boolean;
@@ -123,11 +130,10 @@ export function operatorGroups({
     return sharpening ? [{ module: "server", items: [sessions] }] : [];
   // Games, players and teams are the dashboard's pages for managers: everyone else works in Discord and Game Day.
   const teamGroup = state.on && state.manager;
-  // People is a Sharpener's read: the API refuses it to a manager who is not one.
   const teamItems: NavItem[] = [
     games,
     ...(state.players ? [players] : []),
-    ...(operator ? [people] : []),
+    people,
     teams,
     league,
   ];
@@ -138,7 +144,7 @@ export function operatorGroups({
     hollows,
     requests,
     labels,
-    ...(teamGroup || !operator ? [] : [people]),
+    ...(teamGroup ? [] : [people]),
   ];
   const groups: NavGroup[] = [];
   // Overview leads the menu on its own, above the modules.

@@ -61,6 +61,38 @@ export function clashWith(
   return undefined;
 }
 
+/** Which of these games clash with another game the player is In for: the same rule as `clashWith`, from one read. */
+export function clashingGames(
+  sql: Sql,
+  personId: string,
+  games: readonly Pick<CardGame, "id" | "starts_at">[],
+  now: number,
+  rank: (teamId: string) => Rank | null,
+): Set<string> {
+  const mine = sql
+    .exec<CardGame>(
+      `${GAME_SQL} JOIN availability ON availability.game_id = games.id
+       WHERE availability.person_id = ? AND availability.status = 'in'
+         AND games.status = 'scheduled' AND games.archived_at IS NULL AND teams.archived_at IS NULL
+         AND games.starts_at > ?`,
+      personId,
+      now,
+    )
+    .toArray()
+    .filter((other) => rank(other.team_id));
+  return new Set(
+    games
+      .filter((game) =>
+        mine.some(
+          (other) =>
+            other.id !== game.id &&
+            Math.abs(other.starts_at - game.starts_at) < CLASH,
+        ),
+      )
+      .map((game) => game.id),
+  );
+}
+
 /** The player's next games that can still be answered, across the teams they are on, soonest first. */
 export function upcomingGames(
   sql: Sql,
@@ -88,16 +120,15 @@ export function answersOf(
   games: readonly { id: string }[],
 ): Map<string, AnswerRow> {
   const own = new Map<string, AnswerRow>();
-  for (const game of games) {
-    const row = sql
-      .exec<AnswerRow>(
-        "SELECT * FROM availability WHERE game_id = ? AND person_id = ?",
-        game.id,
-        personId,
-      )
-      .toArray()[0];
-    if (row) own.set(game.id, row);
-  }
+  if (games.length === 0) return own;
+  for (const row of sql
+    .exec<AnswerRow>(
+      `SELECT * FROM availability WHERE person_id = ? AND game_id IN (${games.map(() => "?").join(",")})`,
+      personId,
+      ...games.map((game) => game.id),
+    )
+    .toArray())
+    own.set(row.game_id, row);
   return own;
 }
 

@@ -40,6 +40,7 @@ import {
   modelWake,
   refreshModels,
 } from "./smartmatch/store";
+import { subNoticeReady } from "./subs-discord";
 
 /** What the other parts of the module do when a game is called off, restored or moved: games.onChanged tells each one. */
 onGameChanged(({ sql, gameId, now, kind }) => {
@@ -151,7 +152,9 @@ export const teamModule: Module = {
   noticeReady: (core, noticeId) =>
     noticeId.startsWith("ca:")
       ? alertNoticeReady(core, noticeId)
-      : noticeReady(core, noticeId),
+      : noticeId.startsWith("sub:")
+        ? subNoticeReady(core, noticeId)
+        : noticeReady(core, noticeId),
   noticeDone: (core, noticeId) => movedManyDone(core, noticeId),
   noticeSent: (core, noticeId, userId, sent) =>
     recordGameDayDm(core, noticeId, userId, sent),

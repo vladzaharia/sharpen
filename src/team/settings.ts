@@ -1,6 +1,9 @@
+import { DUTY_NAMES } from "../copy";
+import type { SectionStore } from "../core/sections";
 import { slotValue } from "../core/slots";
 import { InputError } from "../errors";
 import { DEFAULT_TIMEZONE } from "../zones";
+import { type Duty, dutiesOn, saveDefaultDuties } from "./duties";
 import { validateQuietHours } from "./timing";
 
 /** How much of the league's site this server may read: nothing, the schedule, or everything (5.1). */
@@ -259,3 +262,27 @@ export function clearGameSettings(sql: Sql, teamId: string) {
   if (teamId === "*") throw new InputError("Choose a team.");
   sql.exec("DELETE FROM team_game_settings WHERE team_id = ?", teamId);
 }
+
+/**
+ * The Teams section's store: the server default maximums to show, and the default duties, which
+ * a team with none of its own follows; the maximums save with the message defaults,
+ * which settle seats (`SectionField.column`).
+ */
+export const teamsStore: SectionStore = {
+  read(core) {
+    const sql = core.storage.sql;
+    const defaults = gameSettings(sql, "*");
+    return {
+      maxSkaters: defaults.max_skaters,
+      maxGoalies: defaults.max_goalies,
+      dutiesOn: Object.keys(DUTY_NAMES).filter((duty) =>
+        dutiesOn(sql, "*").includes(duty as Duty),
+      ),
+    };
+  },
+  save(core, values) {
+    if (!("dutiesOn" in values)) return;
+    const sql = core.storage.sql;
+    saveDefaultDuties(sql, values.dutiesOn as Duty[]);
+  },
+};

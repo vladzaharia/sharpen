@@ -992,7 +992,7 @@ try {
     }
     await page.goto(`${origin}/signin`);
     await page.screenshot({ path: `${output}/sign-in-${name}.png` });
-    // Focus order: header lockup, primary, footer lockup, Terms, Privacy.
+    // Focus order: header lockup, primary, then the footer links.
     const order = [];
     for (let index = 0; index < 5; index += 1) {
       await page.keyboard.press("Tab");
@@ -1001,10 +1001,22 @@ try {
     assert.deepEqual(order, [
       "Sharpen",
       "Continue with Discord",
-      "Sharpen",
       "Terms",
       "Privacy",
+      "support@sharpen.here",
     ]);
+    // The footer touches the bottom edge on a page shorter than the screen.
+    assert.equal(
+      await page.evaluate(
+        () =>
+          Math.round(
+            document.querySelector(".site-foot").getBoundingClientRect().bottom,
+          ) === innerHeight &&
+          document.documentElement.scrollHeight <= innerHeight,
+      ),
+      true,
+    );
+    assert.equal(await page.locator(".site-lockup").count(), 1);
     const primaryHref = await page
       .getByRole("link", { name: "Continue with Discord", exact: true })
       .getAttribute("href");

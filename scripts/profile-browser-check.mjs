@@ -84,6 +84,9 @@ let playersNav = true;
 let captainOnly = false;
 // A manager who holds no Sharpener role still opens Settings and the Team pages.
 let managerSettings = false;
+// A manager who is not an operator opens people to fill in a phone number.
+let managerPhone = false;
+let managerPhoneSaved = "";
 const nowSeconds = Math.floor(Date.now() / 1000);
 const leagueBase = {
   seasons: [
@@ -628,11 +631,115 @@ const gamesFixture = [
     opponent_team_id: null,
   }),
 ];
+// A game later today, outside the games list.
+const todayGame = gameRow("g-today", 0, { time: "23:30" });
+const people = [
+  ["p1", "Rae Park", "9", "W", "in"],
+  ["p2", "Kim Lee", "19", "C", "in"],
+  ["p3", "Lu Chen", "27", "W", "in"],
+  ["p4", "Moe Diaz", "88", "W", "in"],
+  ["p5", "Sam Roe", "7", "C", "in"],
+  ["p6", "Nik Voss", "4", "D", "in"],
+  ["p7", "Ola Berg", "2", "D", "in"],
+  ["p8", "Vic Hart", "17", "G", "in"],
+  ["p9", "Bo Reyes", "12", "W", "maybe"],
+  ["p10", "Tom Fry", "23", "D", "out"],
+  ["p11", "Jo Kim", "14", "W", "waiting"],
+  ["p12", "Dee Wolfe", "100", "C", "none"],
+  ["p13", "Pip Moss", "6", "D", "none"],
+  ["p14", "Cal Ward", "31", "G", "waiting"],
+  ["p15", "Sid Park", "55", null, "in"],
+].map(([personId, name, number, position, answer], index) => ({
+  personId,
+  name,
+  number,
+  kind: personId === "p15" ? "sub" : "member",
+  position,
+  mark: index === 1 ? "captain" : null,
+  answer,
+  place: answer === "waiting" ? 1 : null,
+  answeredAt: answer === "none" ? null : 1900000000,
+  suspended: personId === "p10",
+}));
+const countsOf = (roster, extra = {}) => ({
+  in: roster.filter((row) => row.answer === "in").length,
+  noReply: roster.filter((row) => row.answer === "none").length,
+  hasGoalie: roster.some((row) => row.answer === "in" && row.position === "G"),
+  lineup: null,
+  skaters: {
+    in: roster.filter((row) => row.answer === "in" && row.position !== "G")
+      .length,
+    max: 12,
+  },
+  goalies: {
+    in: roster.filter((row) => row.answer === "in" && row.position === "G")
+      .length,
+    max: 2,
+  },
+  waitlist: {
+    skaters: roster.filter(
+      (row) => row.answer === "waiting" && row.position !== "G",
+    ).length,
+    goalies: roster.filter(
+      (row) => row.answer === "waiting" && row.position === "G",
+    ).length,
+  },
+  minDressed: 8,
+  maxDressed: null,
+  ...extra,
+});
+const seat = (slot, label, personId) => ({ slot, label, personId });
+const lineupFixture = {
+  at: 1900000000,
+  lines: [
+    {
+      kind: "line",
+      number: 1,
+      slots: [
+        seat("L1W1", "Line 1 wing", "p1"),
+        seat("L1C", "Line 1 center", "p2"),
+        seat("L1W2", "Line 1 wing", "p3"),
+      ],
+    },
+    {
+      kind: "line",
+      number: 2,
+      slots: [
+        seat("L2W1", "Line 2 wing", "p4"),
+        seat("L2C", "Line 2 center", "p5"),
+      ],
+    },
+    {
+      kind: "pair",
+      number: 1,
+      slots: [seat("P1L", "D pair 1", "p6"), seat("P1R", "D pair 1", "p7")],
+    },
+    { kind: "goal", number: 1, slots: [seat("G1", "Goalie", "p8")] },
+  ],
+};
+const rosterFor = (id) => {
+  if (id === "g-held" || id === "g-moved" || id === "g-postponed")
+    return people.map((row) => ({
+      ...row,
+      answer: "none",
+      place: null,
+      answeredAt: null,
+      suspended: false,
+    }));
+  if (id === "g-channel") return [];
+  return people;
+};
 const gameDetail = (id) => {
-  const row = gamesFixture.find((item) => item.id === id);
+  const row = [...gamesFixture, todayGame].find((item) => item.id === id);
   const at = row.starts_at;
+  const roster = rosterFor(id);
+  const published = id === "g-next" || id === "g-today";
   return {
     ...row,
+    roster,
+    counts: countsOf(roster, { lineup: published ? "published" : null }),
+    lineup: published ? lineupFixture : null,
+    colours: { team: "#C3E8DE", opponent: null },
     settings: {},
     team: { id: team.id, name: team.name, logo_emoji_id: team.logo_emoji_id },
     opponentTeam: row.opponent_team_id
@@ -660,7 +767,8 @@ const gameDetail = (id) => {
               outcome: id === "g-old" ? "Won" : "Lost",
               unofficial: row.result_source === "ca",
             },
-      ...(id === "g-old"
+      // A called-off game keeps a stale sheet in the fixture: the page must not show it.
+      ...(id === "g-old" || id === "g-cancelled"
         ? {
             mvp: "Jane Doe",
             goals: [
@@ -1071,6 +1179,23 @@ try {
             status: 400,
             json: { error: "Profile not found." },
           });
+        if (managerPhone)
+          return route.fulfill({
+            json: {
+              ...common,
+              profile: {
+                ...jordan,
+                preferred_hollow: null,
+                current_hollow: null,
+                codes: [],
+                reservations: [],
+                history: [],
+                used_hollows: [],
+              },
+              teams: [team],
+              hollows: fixture.hollows,
+            },
+          });
         return route.fulfill({
           json: {
             ...common,
@@ -1096,14 +1221,28 @@ try {
           },
         });
       }
+      if (u.pathname === "/api/person-phone")
+        return route.fulfill({
+          json: managerPhone
+            ? { phone: managerPhoneSaved || null, edit: true }
+            : { phone: null, edit: false },
+        });
       if (u.pathname === "/api/profiles")
         return route.fulfill({
           json: {
             ...common,
-            profiles: [profile],
+            profiles: managerPhone
+              ? [jordan, sam].map((p) => ({
+                  ...p,
+                  preferred_hollow: null,
+                  current_hollow: null,
+                  reservations: [],
+                  used_hollows: [],
+                }))
+              : [profile],
             hollows: fixture.hollows,
-            total: 1,
-            sync: { completedAt: 1893499200000 },
+            total: managerPhone ? 2 : 1,
+            sync: managerPhone ? null : { completedAt: 1893499200000 },
           },
         });
       if (
@@ -1497,6 +1636,7 @@ try {
             },
           });
         }
+        if (payload.action === "phone-save") managerPhoneSaved = payload.phone;
         if (payload.action === "profile-hollows") {
           assert.equal(
             payload.expectedCurrentHollow,
@@ -2886,6 +3026,59 @@ try {
     );
     await page.getByText("The channel is missing.").waitFor();
     await page.getByText("Post failed", { exact: true }).waitFor();
+    // Who's in: the bar from the rows, answers in order, an empty group left out, exception badges only.
+    const whosIn = page.locator("section.panel", {
+      has: page.getByRole("heading", { name: "Who's in", exact: true }),
+    });
+    await whosIn.waitFor();
+    assert.equal(await whosIn.locator(".nr-headcount__bar > i").count(), 5);
+    assert.match(
+      (await whosIn.locator(".nr-headcount__legend").textContent()) ?? "",
+      /In\s*9.*Waitlist\s*2.*Maybe\s*1.*Out\s*1.*No reply\s*2/,
+    );
+    assert.deepEqual(
+      (await whosIn.locator(".game-group > h3").allTextContents()).map((text) =>
+        text.replace(/\s*\d+$/, ""),
+      ),
+      ["In", "Waitlist", "Goalie waitlist", "Maybe", "Out", "No reply"],
+    );
+    assert.equal(await whosIn.locator(".game-person").count(), 15);
+    await whosIn.getByText("Skaters", { exact: false }).first().waitFor();
+    assert.equal(await whosIn.locator(".jersey-disc").count(), 15);
+    assert.deepEqual(await whosIn.locator(".badge").allTextContents(), [
+      "1st",
+      "1st",
+      "Suspended",
+    ]);
+    // The lineup by line and pair, with the open place shown.
+    const ice = page.locator(".game-lineup");
+    await ice.waitFor();
+    assert.deepEqual(await ice.locator(".game-line > h3").allTextContents(), [
+      "Line 1",
+      "Line 2",
+      "Pair 1",
+      "Goalies",
+    ]);
+    assert.equal(await ice.locator(".game-seat--open").count(), 1);
+    assert.equal(await ice.locator(".jersey-disc--gap").count(), 1);
+    // Who's in comes first, the lineup next, posts last; the two sit side by side only on a wide screen.
+    const boxes = await Promise.all(
+      ["Who's in", "Lineup", "Posts"].map((name) =>
+        page.getByRole("heading", { name, exact: true }).boundingBox(),
+      ),
+    );
+    if (width >= 1024)
+      assert.ok(
+        Math.abs(boxes[0].y - boxes[1].y) < 4 && boxes[0].x < boxes[1].x,
+      );
+    else assert.ok(boxes[0].y < boxes[1].y && boxes[1].y < boxes[2].y);
+    // Nobody has answered: one group, no In, a dimmed bar of No reply.
+    await page.goto(`${origin}/games/g-held?guild=${guildId}`);
+    await page.getByRole("heading", { name: /^No reply 15$/ }).waitFor();
+    assert.equal(await page.locator(".game-group").count(), 1);
+    assert.equal(await page.locator(".game-lineup").count(), 0);
+    await page.getByText("No lineup yet.").waitFor();
+    await page.goto(`${origin}/games/g-next?guild=${guildId}`);
     // The rink and the locker room are separate facts under the crests.
     await page
       .locator(".facts-row__item", { hasText: /^Kraken Iceplex, Rink 2$/ })
@@ -3640,6 +3833,66 @@ try {
     await screenshot("manager-navigation");
     await links.getByRole("link", { name: "Players", exact: true }).click();
     await page.getByRole("heading", { name: "Players", exact: true }).waitFor();
+    // A manager who is not an operator lists people and fills in a phone number, and nothing else.
+    managerPhone = true;
+    managerPhoneSaved = "";
+    if (width <= 850)
+      await header.getByRole("button", { name: "Menu" }).click();
+    await links.getByRole("link", { name: "People", exact: true }).click();
+    await page.getByRole("heading", { name: "People", exact: true }).waitFor();
+    await page.getByRole("link", { name: /Jordan Reed/ }).waitFor();
+    for (const name of ["Sync members"])
+      assert.equal(
+        await page.getByRole("button", { name }).count(),
+        0,
+        `${device} manager sees ${name}`,
+      );
+    await page.waitForLoadState("networkidle");
+    await screenshot("manager-people");
+    await page.getByRole("link", { name: /Jordan Reed/ }).click();
+    await page
+      .getByRole("heading", { name: "Player profile", exact: true })
+      .waitFor();
+    for (const name of ["Reservations", "Sharpening history"])
+      assert.equal(
+        await page.getByRole("heading", { name, exact: true }).count(),
+        0,
+        `${device} manager sees ${name}`,
+      );
+    await page.getByRole("button", { name: "Edit profile" }).click();
+    const phoneModal = page.getByRole("dialog", { name: "Edit profile" });
+    await phoneModal.getByLabel("Phone", { exact: true }).waitFor();
+    await phoneModal
+      .getByText("Their Captains, Alternates and managers see it.")
+      .waitFor();
+    for (const name of ["Name", "Number", "Team", "Hollow"])
+      assert.equal(
+        await phoneModal.getByLabel(name, { exact: true }).count(),
+        0,
+        `${device} manager modal has ${name}`,
+      );
+    await screenshot("manager-phone-modal");
+    if (device === "desktop") {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await screenshot("manager-phone-modal-1440");
+      await page.setViewportSize({ width, height });
+    }
+    await phoneModal.getByLabel("Phone", { exact: true }).fill("415 555 0132");
+    const phoneSaved = await written(() =>
+      phoneModal.getByRole("button", { name: "Save", exact: true }).click(),
+    );
+    assert.equal(phoneSaved.action, "phone-save");
+    assert.equal(phoneSaved.phone, "415 555 0132");
+    await page
+      .getByRole("status")
+      .filter({ hasText: "Profile saved." })
+      .waitFor();
+    assert.equal(
+      writes.some((w) => w.action === "profile-save"),
+      false,
+      `${device} manager saved the profile`,
+    );
+    managerPhone = false;
     managerSettings = false;
     teamsManager = true;
     teamsOn = false;

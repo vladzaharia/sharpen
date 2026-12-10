@@ -62,6 +62,7 @@ import {
   type NavGroup,
   type NavItem,
   operatorGroups,
+  people,
   phoneTabs,
   players,
   resolveTeamScope,
@@ -1129,7 +1130,10 @@ function DashboardShell({
   if (!shell) {
     // Home base alone fits the header; more links than that move into the Menu at phone width.
     const hasLinks =
-      !!teamsOn.data?.games || !!teamsOn.data?.players || settingsOpen;
+      !!teamsOn.data?.games ||
+      !!teamsOn.data?.players ||
+      !!teamsOn.data?.manager ||
+      settingsOpen;
     return (
       <Dialog.Root open={menu} onOpenChange={setMenu}>
         <div
@@ -1151,6 +1155,9 @@ function DashboardShell({
               )}
               {teamsOn.data?.players && (
                 <NavigationLink item={players} className="member-apps" />
+              )}
+              {teamsOn.data?.manager && (
+                <NavigationLink item={people} className="member-apps" />
               )}
               {appsLink && (
                 <NavigationLink item={apps} className="member-apps" />
@@ -1193,6 +1200,11 @@ function DashboardShell({
                     {teamsOn.data?.players && (
                       <li>
                         <NavigationLink item={players} />
+                      </li>
+                    )}
+                    {teamsOn.data?.manager && (
+                      <li>
+                        <NavigationLink item={people} />
                       </li>
                     )}
                     {appsLink && (
