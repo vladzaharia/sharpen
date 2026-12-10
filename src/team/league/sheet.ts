@@ -4,6 +4,7 @@ import { escapeMarkdown } from "../../discord-layout";
 import { textEmoji } from "../../emojis";
 import { InputError } from "../../errors";
 import { raiseAlert, resolveAlert } from "../alerts";
+import { recountGame } from "../discipline";
 import { teamBroken } from "../discord";
 import { writeMark } from "../gameday";
 import { gameSeasonStarted } from "../posts";
@@ -780,6 +781,7 @@ export function applySheet(
       if (open) closeRow(run, open);
     }
   applyAttendance(core, game, people, unmatched.length > 0, now);
+  recountGame(core.storage.sql, game.id, now);
   return result;
 }
 
@@ -954,6 +956,7 @@ export function takeDressed(
     gameId,
     personId,
   );
+  recountGame(sql, gameId, now);
 }
 
 /**
@@ -1010,5 +1013,6 @@ export function chooseSheet(
     gameId,
     personId,
   );
+  recountGame(sql, gameId, now);
   return "here";
 }

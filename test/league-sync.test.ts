@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core } from "../src/core/module";
 import { Profiles } from "../src/profiles";
+import { onSuspensionChanged, recountAll } from "../src/team/discipline";
 import {
   addGame,
   cancelGame,
@@ -319,6 +320,88 @@ describe("apply steps", () => {
           .toArray(),
       ).toEqual([{ name: "Ice Owls" }]);
     });
+  });
+
+  it("counts a game that arrives already played for a suspended player", async () => {
+    await inServer(({ sql, blue, apply, link, start, games }) => {
+      link(blue, OURS);
+      start();
+      sql.exec("INSERT INTO people (id, name) VALUES ('p1', 'Skater')");
+      sql.exec(
+        "INSERT INTO suspensions (id, person_id, team_id, source, state, on_date, games, entered_by, created_at) VALUES ('s1', 'p1', ?, 'entered', 'active', '2026-12-01', 1, 'm', 0)",
+        blue,
+      );
+      apply(teamBatch([{ ref: "880001", date: "Jan 3, 2027", score: [3, 2] }]));
+      const [first] = games(blue);
+      expect(
+        sql
+          .exec("SELECT person_id, game_id, state FROM suspension_games")
+          .toArray(),
+      ).toEqual([
+        { person_id: "p1", game_id: first?.id, state: "league-decides" },
+      ]);
+    });
+  });
+
+  it("a batch that moves several games recounts their team once, and ends where recounting per game ends", async () => {
+    const played = (ref: string, date: string): Row => ({
+      ref,
+      date,
+      score: [3, 2],
+    });
+    const before = [
+      played("880001", "Jan 3, 2027"),
+      played("880002", "Jan 10, 2027"),
+      played("880003", "Jan 17, 2027"),
+    ];
+    const afterOne = [
+      played("880001", "Jan 24, 2027"),
+      before[1] as Row,
+      before[2] as Row,
+    ];
+    const afterBoth = [
+      afterOne[0] as Row,
+      played("880002", "Jan 31, 2027"),
+      before[2] as Row,
+    ];
+    /** What the one suspended player's served rows say after `batches`, and how many served changes were told. */
+    const run = (batches: Row[][]) =>
+      inServer(({ sql, blue, apply, link, start }) => {
+        link(blue, OURS);
+        start();
+        sql.exec("INSERT INTO people (id, name) VALUES ('p1', 'Skater')");
+        sql.exec(
+          "INSERT INTO suspensions (id, person_id, team_id, source, state, on_date, games, entered_by, created_at) VALUES ('s1', 'p1', ?, 'entered', 'active', '2026-12-01', 1, 'm', 0)",
+          blue,
+        );
+        apply(teamBatch(before));
+        sql.exec("UPDATE games SET roll_call_confirmed_at = starts_at + 3600");
+        recountAll(sql, NOW);
+        let told = 0;
+        const stop = onSuspensionChanged((_, change) => {
+          if (change.kind === "served") told++;
+        });
+        try {
+          for (const batch of batches) apply(teamBatch(batch));
+        } finally {
+          stop();
+        }
+        return {
+          told,
+          rows: sql
+            .exec(
+              "SELECT games.game_ref, suspension_games.state FROM suspension_games JOIN games ON games.id = suspension_games.game_id ORDER BY games.game_ref",
+            )
+            .toArray(),
+        };
+      });
+    const together = await run([afterBoth]);
+    const apart = await run([afterOne, afterBoth]);
+    expect(together.rows).toEqual([{ game_ref: "880003", state: "served" }]);
+    expect(together.rows).toEqual(apart.rows);
+    // The first game's row goes, the third takes its place: no row for the second in between.
+    expect(together.told).toBe(2);
+    expect(apart.told).toBe(4);
   });
 
   it("changes nothing when the same batch arrives twice", async () => {
