@@ -277,8 +277,20 @@ async function open(size, setup) {
         });
       };
       if (g && payload.action === "availability-for") {
+        // The server's rule: no row inserts, the stored value again is a no-op,
+        // and a changed answer moves the lineup's revision.
         const row = g.answers.find((a) => a.personId === payload.personId);
-        if ((row?.version ?? null) !== payload.expectedVersion) {
+        const rosterFrom = g.roster?.revision ?? null;
+        if (row && row.status === payload.status)
+          return route.fulfill({
+            json: {
+              saved: true,
+              changed: false,
+              current: { ...row, rosterFrom, rosterRevision: rosterFrom },
+              revision: server.revision,
+            },
+          });
+        if (row && row.version !== payload.expectedVersion) {
           server.shown.delete(g.id);
           return route.fulfill({
             json: {
@@ -302,12 +314,17 @@ async function open(size, setup) {
           ...g.answers.filter((a) => a.personId !== payload.personId),
           next,
         ];
+        if (g.roster) g.roster.revision += 1;
         server.revision += 1;
         return route.fulfill({
           json: {
             saved: true,
             changed: true,
-            current: next,
+            current: {
+              ...next,
+              rosterFrom,
+              rosterRevision: g.roster?.revision ?? null,
+            },
             revision: server.revision,
           },
         });
@@ -1081,18 +1098,19 @@ try {
         t.server.games[0].answers.find((a) => a.personId === "p5")?.status,
         "in",
       );
-      // Update goes out after everything before it, on the latest revision.
+      // Update goes out after everything before it, on the revision the two answers left (each moves it).
       await t.page.getByText("Saving…").waitFor({ state: "detached" });
       const update = await t.written(
         () => t.page.getByRole("button", { name: "Update lineup" }).click(),
         (p) => p.action === "roster-update",
       );
-      assert.equal(update.expectedRevision, 5);
+      assert.equal(update.expectedRevision, 7);
       await t.page.getByText("Lineup updated").waitFor();
       await assertToastClear(t.page, `lineup ${size[0]}`);
       // After: correct a mark, then choose the MVP.
       await tab(t, "After").click();
       assert.match(t.page.url(), /tab=after/);
+      await assertToastClear(t.page, `after ${size[0]}`);
       await t.page
         .getByRole("button", { name: "Choose MVP" })
         .first()
