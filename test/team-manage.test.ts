@@ -8,6 +8,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { WRITE_REFUSAL } from "../src/copy";
 import { customId } from "../src/team/manage-discord";
 import { teamModule } from "../src/team/module";
 import { gameSettings } from "../src/team/settings";
@@ -141,6 +142,8 @@ const nudges = () =>
       )
       .toArray(),
   );
+// A Discord heading carries no trailing period.
+const said = WRITE_REFUSAL.replace(/\.$/, "");
 const settings = () => inServer((sql) => gameSettings(sql, "t1"));
 
 const settingsForm = (id: string, values: Record<string, string>) =>
@@ -171,13 +174,13 @@ describe("Manage game access", () => {
     expect(body).toContain("(no Discord)");
     expect(body).toContain(`tm:game:${id}:answers`);
     const refused = text(await send(click(`tm:game:${id}:manage`, player)));
-    expect(refused).toContain("Captains and alternates only");
+    expect(refused).toContain(said);
     expect(refused).toContain("My games");
     expect(text(await send(click(`tm:game:${id}:game`, player)))).toContain(
-      "Captains and alternates only",
+      said,
     );
     expect(text(await send(click(`tm:game:${id}:manage`, outsider)))).toContain(
-      "Not on Blue Team",
+      said,
     );
     expect(text(await send(click(`tm:game:nope:manage`)))).toContain(
       "Game not found",
@@ -222,7 +225,7 @@ describe("Manage game on a game that was called off", () => {
     expect(await status(id)).toBe("cancelled");
     expect(
       text(await send(click(`tm:game:${id}:restore-confirm`, player))),
-    ).toContain("Captains and alternates only");
+    ).toContain("Only a Captain, an Alternate or a manager can change games");
     expect(await status(id)).toBe("cancelled");
     await send(click(`tm:game:${id}:restore-confirm`));
     expect(await status(id)).toBe("scheduled");
@@ -277,11 +280,11 @@ describe("answer for", () => {
     await seed();
     const id = await game();
     expect(text(await send(click(`tm:game:${id}:in:cap`, player)))).toContain(
-      "Captains and alternates only",
+      said,
     );
     expect(
       text(await send(click(`tm:game:${id}:for`, player, { values: ["cap"] }))),
-    ).toContain("Captains and alternates only");
+    ).toContain(said);
     const started = await game(nowSeconds() + 3600);
     await inServer((sql) =>
       sql.exec(
@@ -436,7 +439,7 @@ describe("Nudge Now", () => {
     const id = await game();
     expect(
       text(await send(click(`tm:game:${id}:nudge-send`, player))),
-    ).toContain("Captains and alternates only");
+    ).toContain(said);
     await inServer((sql) =>
       sql.exec(
         "UPDATE games SET starts_at = ? WHERE id = ?",
@@ -500,7 +503,7 @@ describe("Team settings", () => {
     await seed();
     const id = await game();
     expect(text(await send(click(`tm:game:${id}:settings`, player)))).toContain(
-      "Captains and alternates only",
+      "Only a Captain, an Alternate or a manager can change games",
     );
     const save = settingsForm(id, { max_lines: "4" });
     const one = text(await send(save));

@@ -1,4 +1,9 @@
-import { NO_FIRST_CHOICE, POSITION_NAMES, RANK_TWICE } from "../copy";
+import {
+  NO_FIRST_CHOICE,
+  POSITION_NAMES,
+  POSITIONS_UNAVAILABLE,
+  RANK_TWICE,
+} from "../copy";
 import { InputError } from "../errors";
 import { rosterRanked } from "./roster";
 
@@ -93,6 +98,23 @@ export function readRanking(sql: Sql, personId: string): SavedRanking | null {
  * a person or a Captain entered; it returns false then. A bulk caller passes `refresh` false and calls
  * `rosterRankedMany` once afterwards.
  */
+/**
+ * The one gate for saving a ranking, on the web and in Discord: Teams is on
+ * (`off` is its refusal, or null), the profile has a person, and it is the
+ * caller's own; a ranking saved here is the player's own choice. Returns the person.
+ */
+export function positionsPerson(
+  sql: Sql,
+  gate: { off: string | null; actorId: string; profileId?: string },
+): string {
+  if (gate.off) throw new InputError(gate.off);
+  if ((gate.profileId ?? gate.actorId) !== gate.actorId)
+    throw new InputError(POSITIONS_UNAVAILABLE);
+  const person = personOf(sql, gate.actorId);
+  if (!person) throw new InputError(POSITIONS_UNAVAILABLE);
+  return person;
+}
+
 export function saveRanking(
   sql: Sql,
   personId: string,

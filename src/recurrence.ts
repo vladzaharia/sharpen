@@ -1,6 +1,19 @@
 import { Temporal } from "@js-temporal/polyfill";
+import { LEAD_DAYS_REFUSAL } from "./copy";
 import { InputError } from "./errors";
 import { parseLocalTime } from "./local-time";
+
+/** Days before a session to announce it: a whole number from 0 to 60. */
+export function leadDays(days: unknown, field?: string): number {
+  if (
+    typeof days !== "number" ||
+    !Number.isInteger(days) ||
+    days < 0 ||
+    days > 60
+  )
+    throw new InputError(LEAD_DAYS_REFUSAL, field);
+  return days;
+}
 
 export type Frequency = "daily" | "weekly" | "monthly" | "yearly";
 export type RepeatRule = {
