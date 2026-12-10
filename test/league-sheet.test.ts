@@ -759,6 +759,27 @@ describe("a page that does not fully parse", () => {
     });
   });
 
+  it("hands a retrying page to the next round: one row for the page at a time, and its failed attempts carry over", async () => {
+    await inServer(async (ctx) => {
+      await ctx.night(NOW, { ...FULL, "team-stats": BAD });
+      expect(job(ctx, "team-stats")).toMatchObject({
+        state: "due",
+        attempts: 1,
+      });
+      // The 12 h round comes while the 3 h page is retrying: it replaces it, it does not run beside it.
+      await ctx.night(NOW + 9 * HOUR, { "team-stats": BAD });
+      const rows = ctx.sql
+        .exec<{ id: string; attempts: number }>(
+          "SELECT id, attempts FROM league_jobs WHERE id LIKE ? AND state IN ('due', 'waiting') ORDER BY id",
+          `game-sheet:${GAME}:h%:team-stats`,
+        )
+        .toArray();
+      expect(rows).toEqual([
+        { id: `game-sheet:${GAME}:h12:team-stats`, attempts: 2 },
+      ]);
+    });
+  });
+
   it("ends as failed after five attempts, alerts the managers once, and is not fetched again", async () => {
     await inServer(async (ctx) => {
       ctx.storage.kv.put("settings", {

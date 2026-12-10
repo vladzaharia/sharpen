@@ -594,6 +594,8 @@ function suspensionsResponse(
 /**
  * The next round after a game ends, for each source with rounds: the engine plans a round only once its time has
  * passed, so the alarm must be there then. Each round hour has one nearest game, so this is a handful of queries.
+ * A game that already has everything still wakes the alarm at its rounds: an empty wake plans nothing and costs no
+ * request, and asking which parts are missing here would repeat the planner's own question.
  */
 function nextRounds(core: Core, nowMs: number): number[] {
   const sql = core.storage.sql;
