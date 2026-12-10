@@ -4,7 +4,7 @@ import { lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { ApiError } from "./client";
 import { router } from "./router";
-import { ComponentProvider, Pending } from "./ui";
+import { ComponentProvider, ErrorBoundary, Pending } from "./ui";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -27,9 +27,11 @@ if (root)
   createRoot(root).render(
     <ComponentProvider>
       <QueryClientProvider client={queryClient}>
-        <Suspense fallback={<Pending />}>
-          {platform ? <PlatformApp /> : <RouterProvider router={router} />}
-        </Suspense>
+        <ErrorBoundary>
+          <Suspense fallback={<Pending />}>
+            {platform ? <PlatformApp /> : <RouterProvider router={router} />}
+          </Suspense>
+        </ErrorBoundary>
       </QueryClientProvider>
     </ComponentProvider>,
   );

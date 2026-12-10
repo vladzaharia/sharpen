@@ -218,7 +218,7 @@ export async function openOutside(url: string) {
     const notice = document.createElement("div");
     notice.setAttribute("role", "status");
     notice.style.cssText =
-      "position:fixed;bottom:1rem;left:50%;transform:translateX(-50%);padding:.5rem 1rem;background:#222;color:#fff;border-radius:.5rem;z-index:9";
+      "position:fixed;bottom:1rem;left:50%;transform:translateX(-50%);padding:.5rem 1rem;background:var(--overlay);color:var(--ink);border-radius:.5rem;z-index:9";
     notice.textContent = "Unable to open the link.";
     document.body.appendChild(notice);
     setTimeout(() => notice.remove(), 4000);
@@ -264,6 +264,32 @@ export function endpoint(
   return url;
 }
 
+/** How long a request may wait for the server before the page shows a failure with Retry. */
+const REQUEST_TIMEOUT = 20_000;
+
+async function fetchWithin(url: URL, init: RequestInit) {
+  const controller = new AbortController();
+  const caller = init.signal;
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, REQUEST_TIMEOUT);
+  const stop = () => controller.abort();
+  if (caller?.aborted) stop();
+  caller?.addEventListener("abort", stop, { once: true });
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (error) {
+    if (timedOut && !caller?.aborted)
+      throw new ApiError("The server took too long. Try again.", 408);
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    caller?.removeEventListener("abort", stop);
+  }
+}
+
 export async function request(
   path: string | URL,
   options: RequestInit = {},
@@ -279,7 +305,11 @@ export async function request(
     headers.set("Authorization", `Bearer ${session.session}`);
     if (options.method === "POST") headers.set("X-CSRF-Token", session.csrf);
   }
-  const response = await fetch(url, { cache: "no-store", ...options, headers });
+  const response = await fetchWithin(url, {
+    cache: "no-store",
+    ...options,
+    headers,
+  });
   if (!response.ok) {
     const body = await response
       .json<{ error?: string; field?: string; code?: string }>()
@@ -349,7 +379,11 @@ export type { AppList };
 export const appsQuery = () =>
   queryOptions({
     queryKey: ["apps"],
-    queryFn: ({ signal }) => get<AppList>("/api/apps", { signal }),
+    queryFn: async ({ signal }) => {
+      const list = await get<AppList>("/api/apps", { signal });
+      // A response with no dashboard field means no dashboard access.
+      return { ...list, dashboard: list.dashboard ?? [] };
+    },
   });
 export const workspaceKey = (guild: string) => ["workshop", guild] as const;
 export const dashboardQuery = (guild: string) =>
