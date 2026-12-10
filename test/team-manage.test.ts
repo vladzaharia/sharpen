@@ -726,6 +726,44 @@ describe("After tab", () => {
     expect(await mvp()).toEqual({ person_id: "cap", version: 1 });
   });
 
+  it("keeps the MVP select within 25 options for a team with more than 24 candidates", async () => {
+    await seed();
+    const id = await game(nowSeconds() - 3600);
+    await inServer((sql) => {
+      for (let n = 0; n < 30; n++) {
+        sql.exec(
+          "INSERT INTO people (id, name, number) VALUES (?, ?, '')",
+          `bulk${n}`,
+          `Bulk ${n}`,
+        );
+        sql.exec(
+          "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES ('t1', ?, 'test', 0)",
+          `bulk${n}`,
+        );
+      }
+      sql.exec(
+        "INSERT INTO game_awards (game_id, award, person_id, set_by, set_at, version) VALUES (?, 'mvp', 'bulk29', 'x', 0, 0)",
+        id,
+      );
+    });
+    const tab = (await send(click(`tm:game:${id}:after`))) as unknown;
+    const selects: { options: { value: string }[] }[] = [];
+    const walk = (node: unknown) => {
+      if (Array.isArray(node)) return node.forEach(walk);
+      if (node && typeof node === "object") {
+        const value = node as { type?: number; options?: never };
+        if (value.type === 3 && value.options) selects.push(value as never);
+        Object.values(node).forEach(walk);
+      }
+    };
+    walk(tab);
+    expect(selects).toHaveLength(1);
+    const values = selects[0]?.options.map((option) => option.value) ?? [];
+    expect(values.length).toBeLessThanOrEqual(25);
+    expect(values).toContain("bulk29");
+    expect(values).toContain("none");
+  });
+
   it("confirms attendance once", async () => {
     await seed();
     const id = await game(nowSeconds() - 3600);

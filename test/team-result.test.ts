@@ -8,6 +8,7 @@ import type { Core } from "../src/core/module";
 import { cardMessage } from "../src/team/card";
 import type { GamedayCaller } from "../src/team/gameday";
 import { applyGamedayOp } from "../src/team/gameday";
+import { type GameRow, onChanged } from "../src/team/games";
 import { teamModule } from "../src/team/module";
 import { cardPostId } from "../src/team/posts";
 import {
@@ -183,6 +184,34 @@ describe("result post", () => {
 
   it("mentions only the linked players it names, never roles or everyone", async () => {
     const built = await inServer((core) => resultMessage(core, "g1"));
+    expect(built?.users).toEqual(["100000000000000001"]);
+    const mentions = await inServer((core) =>
+      gameResult.mentions?.(core, { id: resultPostId("g1") } as never),
+    );
+    expect(mentions).toEqual({ parse: [], users: ["100000000000000001"] });
+  });
+
+  it("a player, team or opponent name that looks like a mention or @everyone pings nobody", async () => {
+    await inServer((_, sql) => {
+      sql.exec(
+        "UPDATE people SET name = '<@123> @everyone' WHERE id IN ('ann', 'bo')",
+      );
+      sql.exec("UPDATE teams SET name = '<@456> @here' WHERE id = 't1'");
+      sql.exec(
+        "UPDATE games SET opponent = '<@789> @everyone' WHERE id = 'g1'",
+      );
+    });
+    const built = await inServer((core) => resultMessage(core, "g1"));
+    const out = text(built?.message);
+    // Only the linked scorer's own mention survives; every name's opener is escaped.
+    expect(out.replaceAll("<@100000000000000001>", "")).not.toMatch(
+      /(^|[^\\])<@/,
+    );
+    expect(out).toContain("\\\\<@456");
+    expect(
+      ((built?.message ?? {}) as { allowed_mentions?: unknown })
+        .allowed_mentions,
+    ).toEqual({ parse: [] });
     expect(built?.users).toEqual(["100000000000000001"]);
     const mentions = await inServer((core) =>
       gameResult.mentions?.(core, { id: resultPostId("g1") } as never),
@@ -372,6 +401,42 @@ describe("result post through the alarm", () => {
     expect((await posts())[0]?.publish_at).toBe(
       (NOW - 2 * HOUR + RESULT_WAIT) * 1000,
     );
+  });
+});
+
+describe("a game that is already final and posted", () => {
+  it("keeps its final_at and sends no second post when a league re-sync changes it", async () => {
+    const at = await inServer(() => Math.floor(Date.now() / 1000));
+    const stamped = at - 2 * HOUR;
+    await inServer((core, sql) => {
+      sql.exec(
+        "UPDATE games SET starts_at = ?, ends_at = ?, final_at = ? WHERE id = 'g1'",
+        at - 5 * HOUR,
+        at - 3 * HOUR,
+        stamped,
+      );
+      sql.exec(
+        "INSERT INTO posts (id, kind, channel_id, message_id, expires_at, publish_at, revision, published_revision, next_attempt, module, subject) VALUES (?, 'game-result', ?, '555', ?, 0, 0, 0, 0, 'team', 'g1')",
+        resultPostId("g1"),
+        channelId,
+        (at + 7 * 86400) * 1000,
+      );
+      const before = sql
+        .exec("SELECT * FROM games WHERE id = 'g1'")
+        .one() as unknown as GameRow;
+      sql.exec("UPDATE games SET opponent = 'Wolves II' WHERE id = 'g1'");
+      onChanged(sql, "g1", before, at);
+      planResultPosts(core, at);
+    });
+    discord();
+    await alarm();
+    await alarm();
+    const row = await inServer((_, sql) =>
+      sql.exec("SELECT final_at FROM games WHERE id = 'g1'").one(),
+    );
+    expect(row.final_at).toBe(stamped);
+    expect(calls.filter((call) => call.method === "POST")).toEqual([]);
+    expect(await posts()).toHaveLength(1);
   });
 });
 
