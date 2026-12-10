@@ -137,6 +137,7 @@ try {
                 enabledModules,
                 settings: who.settings !== false,
                 operator: false,
+                manager: who.manager,
                 guildId: guild,
                 server,
                 csrf: fixture.csrf,
@@ -367,7 +368,10 @@ try {
         async ({ page, shot }) => {
           await page.goto(`${origin}/s/ABCD1234EFGH?guild=${guild}`);
           await page.getByText("Sharpening is off", { exact: true }).waitFor();
-          await page.getByRole("link", { name: "My profile" }).waitFor();
+          await page
+            .locator("#main")
+            .getByRole("link", { name: "My profile" })
+            .waitFor();
           assert.equal(
             await page.getByRole("link", { name: "Open settings" }).count(),
             role === "manager" ? 1 : 0,
