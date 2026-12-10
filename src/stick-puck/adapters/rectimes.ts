@@ -1,4 +1,5 @@
-import { excludedTitle } from "../exclude";
+import { classify } from "../groups";
+import { rinkSource } from "../packs";
 import {
   addDays,
   assertUniqueRefs,
@@ -6,11 +7,22 @@ import {
   splitLocal,
   zonedEpoch,
 } from "../time";
-import type { Adapter, Rink, Session, SourceRequest } from "../types";
+import {
+  type Adapter,
+  type Rink,
+  SESSION_KINDS,
+  type Session,
+  type SessionKind,
+  type SourceRequest,
+} from "../types";
 
 type Source = Extract<Rink["source"], { adapter: "rectimes" }>;
-const sourceOf = (rink: Rink): Source | null =>
-  rink.source.adapter === "rectimes" ? rink.source : null;
+const sourceOf = (rink: Rink, kind: SessionKind): Source | null => {
+  const source = rinkSource(rink, kind);
+  return source?.adapter === "rectimes" ? source : null;
+};
+const STICK_PUCK = /\bstick\s*(?:&|and|n)\s*puck\b/i;
+const DROP_IN = /\bdrop[- ]?in\b|\blunch hockey\b/i;
 
 type Booking = {
   id: number | string;
@@ -24,26 +36,30 @@ type Booking = {
 export const rectimes: Adapter = {
   plan(rinks, range) {
     const byKey = new Map<string, SourceRequest & { venueIds: number[] }>();
-    for (const rink of rinks) {
-      const source = sourceOf(rink);
-      if (!source) continue;
-      const key = `rectimes:${source.facility}`;
-      const planned = byKey.get(key);
-      if (planned) {
-        planned.rinkIds.push(rink.id);
-        planned.venueIds.push(source.venueId);
-        continue;
+    for (const rink of rinks)
+      for (const kind of SESSION_KINDS) {
+        const source = sourceOf(rink, kind);
+        if (!source) continue;
+        const key = `rectimes:${source.facility}`;
+        const planned = byKey.get(key);
+        if (planned) {
+          if (!planned.rinkIds.includes(rink.id)) planned.rinkIds.push(rink.id);
+          if (!planned.kinds.includes(kind)) planned.kinds.push(kind);
+          if (!planned.venueIds.includes(source.venueId))
+            planned.venueIds.push(source.venueId);
+          continue;
+        }
+        byKey.set(key, {
+          key,
+          rinkIds: [rink.id],
+          kinds: [kind],
+          venueIds: [source.venueId],
+          method: "POST",
+          url: `https://api.rectimes.com/api/v1/facilities/${source.facility}/bookings/get_for_calendar`,
+          headers: { "content-type": "application/json" },
+          maxBytes: 2_000_000,
+        });
       }
-      byKey.set(key, {
-        key,
-        rinkIds: [rink.id],
-        venueIds: [source.venueId],
-        method: "POST",
-        url: `https://api.rectimes.com/api/v1/facilities/${source.facility}/bookings/get_for_calendar`,
-        headers: { "content-type": "application/json" },
-        maxBytes: 2_000_000,
-      });
-    }
     return [...byKey.values()].map(({ venueIds, ...request }) => ({
       ...request,
       body: JSON.stringify({
@@ -54,28 +70,41 @@ export const rectimes: Adapter = {
     }));
   },
 
-  parse(rinks, body, pack) {
+  parse(rinks, body, pack, kinds) {
     const bookings = JSON.parse(body) as Booking[];
     if (!Array.isArray(bookings)) throw new Error("rectimes: not an array");
     const sessions: Session[] = [];
     for (const b of bookings) {
       const group = typeof b.groupName === "string" ? b.groupName : "";
-      if (group.trim().toLowerCase() !== "stick & puck") continue;
-      if (b.hiddenFromPublic === true || excludedTitle(group)) continue;
-      if (typeof b.venueId !== "number")
-        throw new Error(`rectimes: bad venueId ${b.venueId}`);
-      const rink = rinks.find((r) => sourceOf(r)?.venueId === b.venueId);
-      const [startDate, startTime] = splitLocal(b.startTimeLocal);
-      const [endDate, endTime] = splitLocal(b.endTimeLocal);
-      const startsAt = zonedEpoch(startDate, startTime, pack.timeZone);
-      const endsAt = zonedEpoch(endDate, endTime, pack.timeZone);
-      if (!rink) continue;
-      const ref = String(b.id);
-      if (startsAt === null || endsAt === null || endsAt <= startsAt) {
-        logRejected(rink.id, ref);
-        continue;
+      if (b.hiddenFromPublic === true) continue;
+      for (const kind of kinds) {
+        const rink = rinks.find(
+          (r) => sourceOf(r, kind)?.venueId === b.venueId,
+        );
+        const source = rink && sourceOf(rink, kind);
+        const facility = (source ? source.facility : "").replace(
+          /[.*+?^${}()|[\]\\]/g,
+          "\\$&",
+        );
+        const title = group.replace(new RegExp(`^${facility}\\s+`, "i"), "");
+        // A title that is both is Stick and Puck, never two sessions with one ref.
+        if (kind === "drop-in" && STICK_PUCK.test(title)) continue;
+        if (!(kind === "drop-in" ? DROP_IN : STICK_PUCK).test(title)) continue;
+        if (typeof b.venueId !== "number")
+          throw new Error(`rectimes: bad venueId ${b.venueId}`);
+        const c = classify(kind, title);
+        const [startDate, startTime] = splitLocal(b.startTimeLocal);
+        const [endDate, endTime] = splitLocal(b.endTimeLocal);
+        const startsAt = zonedEpoch(startDate, startTime, pack.timeZone);
+        const endsAt = zonedEpoch(endDate, endTime, pack.timeZone);
+        if (!rink || !c) continue;
+        const ref = String(b.id);
+        if (startsAt === null || endsAt === null || endsAt <= startsAt) {
+          logRejected(rink.id, ref);
+          continue;
+        }
+        sessions.push({ rinkId: rink.id, ref, kind, startsAt, endsAt, ...c });
       }
-      sessions.push({ rinkId: rink.id, ref, startsAt, endsAt });
     }
     assertUniqueRefs(sessions);
     return sessions;

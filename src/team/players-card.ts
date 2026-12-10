@@ -1,6 +1,6 @@
 import type { Core, ProfileSection } from "../core/module";
 import { escapeMarkdown } from "../discord-layout";
-import { textEmoji } from "../emojis";
+import { jerseyEmoji, textEmoji } from "../emojis";
 import { currentRoster, playerTarget, type RosterRow } from "./league/matching";
 import { leagueName, playerPage } from "./players";
 
@@ -24,7 +24,7 @@ export const logo = (team: Team | undefined) =>
     ? `<:${team.logo_emoji_name ?? "team"}:${team.logo_emoji_id}>`
     : textEmoji("team");
 export const jersey = (number: string, name: string) =>
-  [number ? `#${number}` : "", escapeMarkdown(name)].filter(Boolean).join(" ");
+  [jerseyEmoji(number), escapeMarkdown(name)].filter(Boolean).join(" ");
 
 /** The server id segment of a league player: `khl.9941.900001` (server subjects carry no colons). */
 export const serverSubject = (target: string) => target.replaceAll(":", ".");
@@ -137,7 +137,7 @@ export function linkSection(core: Core, personId: string): ProfileSection {
       const name = row?.name ?? player?.name ?? "";
       if (!name) continue;
       lines.push(
-        `${textEmoji("link_linked")} ${escapeMarkdown(name)}${row?.roster_number ? ` #${row.roster_number}` : ""}`,
+        `${textEmoji("link_linked")} ${escapeMarkdown(name)}${row?.roster_number ? ` ${jerseyEmoji(row.roster_number)}` : ""}`,
       );
     }
     for (const { team } of noAccessTeams(sql, personId)) {

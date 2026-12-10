@@ -216,12 +216,16 @@ export function hollowWords(id: string) {
 }
 
 export const hollowTextEmoji = textHollowEmoji;
-export function numberEmoji(number: string) {
-  return Array.from(number, (digit) => {
-    const emoji = emojis[`number_${digit}`];
-    return emoji ? `<:${emoji.name}:${emoji.id}>` : digit;
-  }).join("");
+/** A jersey number: the two-digit emoji (7 is `number_07`), or `#7` in text when there is none. Never a score digit. */
+export function jerseyEmoji(number: string) {
+  const text = number.trim();
+  if (!/^\d{1,2}$/.test(text)) return text ? `#${text}` : "";
+  if (text === "0") return "#0";
+  return textEmoji(`number_${text.padStart(2, "0")}`);
 }
+/** A score: one digit emoji per digit. */
+export const scoreEmoji = (score: number) =>
+  Array.from(String(score), (digit) => textEmoji(`number_${digit}`)).join("");
 
 const position = /^(?:c|w|d|g)$/;
 export const positionEmoji = (position_: string, lower = false): EmojiName => {

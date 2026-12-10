@@ -789,6 +789,25 @@ describe("a merge after the account was active", () => {
     }));
 });
 
+describe("penalties", () => {
+  it("follow the person through a merge and back through Unlink", () =>
+    inServer((sql) => {
+      seed(sql);
+      game(sql, "g3");
+      sql.exec(
+        "INSERT INTO penalties (id, game_id, team_id, seq, person_id, period, class, source, entered_by, created_at) VALUES ('upload:g3:1', 'g3', 'blue', 1, 'pa', '1', 'minor', 'upload', 'test', 1)",
+      );
+      act(sql, manager, merge());
+      expect(
+        rows(sql, "SELECT person_id FROM penalties WHERE id = 'upload:g3:1'"),
+      ).toEqual([{ person_id: "px" }]);
+      act(sql, manager, unlink);
+      expect(
+        rows(sql, "SELECT person_id FROM penalties WHERE id = 'upload:g3:1'"),
+      ).toEqual([{ person_id: "pa" }]);
+    }));
+});
+
 describe("every table that names a person", () => {
   /** Stays where it is, and why. */
   const STAYS: Record<string, string> = {
@@ -807,6 +826,8 @@ describe("every table that names a person", () => {
     "review_flags.subject":
       "a flag on the old person does not apply to the player, and returns with the account",
     "suspensions.replaced_by": "a suspension id",
+    "discipline_events.person_id":
+      "derived from the penalties: a merge evaluates both people again",
     "league_review.subject": "a league player or team reference",
     "posts.subject": "the game or team a post is about",
     "team_audit.subject": "the kind of change",
