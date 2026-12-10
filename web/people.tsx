@@ -24,6 +24,7 @@ import {
   profileQuery,
 } from "./client";
 import { QueryContent } from "./dashboard";
+import { DisciplinePanel } from "./discipline";
 import { HollowReadout, Identity, SharpenForm } from "./player";
 import { PositionsPanel } from "./positions";
 import {
@@ -292,6 +293,9 @@ function ProfileView({ data, self }: { data: ProfileContext; self: boolean }) {
           kind={data.positions.kind}
           ranking={data.positions.ranking}
         />
+      )}
+      {self && data.discipline && (
+        <DisciplinePanel data={{ ...data, discipline: data.discipline }} />
       )}
       {sharpening && (
         <div className="panel-grid">

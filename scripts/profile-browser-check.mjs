@@ -363,6 +363,131 @@ const teamMembers = [
     reason: "role",
   }),
 ];
+const disciplineFixture = {
+  teamId: "t1",
+  csrf: "fixture-csrf",
+  suspensions: [
+    {
+      id: "s1",
+      personId: "p4",
+      name: "Grace Liu",
+      teamId: "t1",
+      leagueTeam: null,
+      source: "league",
+      state: "active",
+      onDate: "2026-12-01",
+      games: 3,
+      openEnded: false,
+      edited: [],
+      note: "",
+      appealSentOn: null,
+      appealDeadline: "2026-12-14",
+      appealable: true,
+      liftReason: null,
+      version: 2,
+      served: [{ gameId: "g1", state: "served", source: "system", version: 1 }],
+    },
+  ],
+  reviews: [],
+  standing: {
+    p4: {
+      owed: 3,
+      served: 1,
+      remaining: 2,
+      openEnded: false,
+      covered: ["g2"],
+      warnings: [],
+    },
+    p2: {
+      owed: 0,
+      served: 0,
+      remaining: 0,
+      openEnded: false,
+      covered: [],
+      warnings: [],
+    },
+  },
+  record: [
+    {
+      personId: "p4",
+      name: "Grace Liu",
+      threePenalty: 2,
+      majors: 1,
+      likely: false,
+    },
+    {
+      personId: "p2",
+      name: "Priya Shah",
+      threePenalty: 1,
+      majors: 0,
+      likely: true,
+    },
+  ],
+  warnings: [
+    {
+      id: "e1",
+      personId: "p2",
+      name: "Priya Shah",
+      kind: "three-penalty",
+      gameId: "g1",
+      teamId: "t1",
+      opponent: "Fog Hawks",
+      startsAt: 1900000000,
+      localDate: "2026-12-05",
+      ordinal: 1,
+      minimum: 1,
+      openEnded: false,
+      leagueDecides: false,
+      penalties: [
+        {
+          period: "2",
+          clock: "10:12",
+          infraction: "Tripping",
+          class: "minor",
+          seconds: 120,
+          source: "league",
+          sheetDiffers: true,
+        },
+      ],
+    },
+  ],
+  games: {
+    g1: {
+      opponent: "Fog Hawks",
+      startsAt: 1900000000,
+      localDate: "2026-12-05",
+      teamId: "t1",
+    },
+    g2: {
+      opponent: "Ice Owls",
+      startsAt: 1900600000,
+      localDate: "2026-12-12",
+      teamId: "t1",
+    },
+  },
+};
+const ownDisciplineFixture = {
+  suspensions: [
+    {
+      id: "s1",
+      version: 2,
+      teamName: "Fog Hawks",
+      left: 2,
+      appealDeadline: "2026-12-14",
+      appealSentOn: null,
+      appealable: true,
+      leagueDecides: false,
+    },
+  ],
+  next: {
+    gameId: "g2",
+    teamName: "Fog Hawks",
+    opponent: "Ice Owls",
+    startsAt: 1900600000,
+  },
+  threePenalty: 2,
+  majors: 1,
+};
 const teamHistory = [
   {
     id: 2,
@@ -710,7 +835,7 @@ try {
   for (const [device, width, height] of [
     ["phone", 390, 844],
     ["tablet", 820, 1180],
-    ["desktop", 1440, 1000],
+    ["desktop", 1280, 900],
   ]) {
     const page = await browser.newPage({
       viewport: { width, height },
@@ -934,6 +1059,9 @@ try {
             ],
             teams: [team],
             positions: u.searchParams.has("id") ? undefined : positions,
+            discipline: u.searchParams.has("id")
+              ? undefined
+              : ownDisciplineFixture,
             hollows: fixture.hollows,
           },
         });
@@ -1083,6 +1211,7 @@ try {
                 manager: teamsManager,
                 players: playersNav,
                 games: ledTeams.length > 0 || teamsManager,
+                likelySuspensions: teamsManager ? 1 : null,
               },
             })
           : route.fulfill({
@@ -1125,6 +1254,10 @@ try {
             guildId,
           },
         });
+      if (u.pathname === "/api/team/discipline") {
+        assert.equal(u.searchParams.get("team"), team.id);
+        return route.fulfill({ json: { ...disciplineFixture, guildId } });
+      }
       if (u.pathname === "/api/team/team") {
         assert.equal(u.searchParams.get("id"), team.id);
         return route.fulfill({
@@ -1429,6 +1562,20 @@ try {
           await page.locator(".profile-summary .hollow-value img").count(),
           1,
         );
+        const own = page.locator(".panel", {
+          has: page.getByRole("heading", { name: "Discipline", exact: true }),
+        });
+        await own.waitFor();
+        await own.getByText("2 games left").waitFor();
+        await own.getByText("Fog Hawks vs Ice Owls").waitFor();
+        await own.scrollIntoViewIfNeeded();
+        await screenshot("profile-discipline");
+        const ownAppeal = await written(() =>
+          own.getByRole("button", { name: "Appeal sent" }).click(),
+        );
+        assert.equal(ownAppeal.action, "susp-appeal");
+        assert.equal(ownAppeal.expectedVersion, 2);
+        await page.evaluate(() => window.scrollTo(0, 0));
         if (device === "phone") {
           assert.equal(
             await page
@@ -1747,6 +1894,46 @@ try {
           0,
         );
         await screenshot("team-members");
+        // Discipline: the record, then one person's sheet with its actions.
+        const record = page.getByRole("region", { name: "Discipline" });
+        await record.waitFor();
+        assert.equal(await record.locator("tbody tr").count(), 2);
+        assert.equal(
+          await record.getByText("Likely suspension", { exact: true }).count(),
+          1,
+        );
+        assert.equal(await record.getByText("2 games left").count(), 1);
+        await record.scrollIntoViewIfNeeded();
+        await screenshot("team-discipline");
+        await record.getByRole("button", { name: "Grace Liu" }).click();
+        const sheet = page.getByRole("dialog", { name: "Grace Liu" });
+        await sheet.getByText("Counted by Sharpen").waitFor();
+        await sheet.getByText("Appeal by Dec 14").waitFor();
+        await screenshot("team-discipline-sheet");
+        const appealed = await written(() =>
+          sheet.getByRole("button", { name: "Appeal sent" }).click(),
+        );
+        assert.equal(appealed.action, "susp-appeal");
+        assert.equal(appealed.id, "s1");
+        assert.equal(appealed.expectedVersion, 2);
+        await sheet.getByRole("button", { name: "Lift" }).click();
+        await page
+          .getByRole("dialog", { name: "Lift suspension for Grace Liu?" })
+          .waitFor();
+        await screenshot("team-discipline-lift");
+        const lifted = await written(() =>
+          page
+            .getByRole("dialog", { name: "Lift suspension for Grace Liu?" })
+            .getByRole("button", { name: "Lift" })
+            .click(),
+        );
+        assert.equal(lifted.action, "susp-lift");
+        assert.equal(lifted.reason, "league");
+        await page
+          .getByRole("dialog", { name: "Lift suspension for Grace Liu?" })
+          .waitFor({ state: "hidden" });
+        await sheet.getByRole("button", { name: "Close" }).click();
+        await sheet.waitFor({ state: "hidden" });
         await page.getByRole("combobox", { name: "Rank of Grace Liu" }).click();
         const rankSet = await written(() =>
           page.getByRole("option", { name: "Captain" }).click(),

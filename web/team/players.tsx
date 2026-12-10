@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useSearch } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import {
   acceptMatches,
@@ -91,7 +92,8 @@ const PAGE = 100;
 export function PlayersPage() {
   const { guild } = useWorkspace();
   const [team, setTeam] = useState("");
-  const [status, setStatus] = useState("");
+  const search = useSearch({ strict: false });
+  const [status, setStatus] = useState(search.status ?? "");
   const query = useQuery({
     queryKey: [...workspaceKey(guild), "team-players", team, status],
     queryFn: ({ signal }) =>

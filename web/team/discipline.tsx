@@ -1,0 +1,567 @@
+import { useQuery } from "@tanstack/react-query";
+import { Plus } from "lucide-react";
+import { useState } from "react";
+import { gamesLeft } from "../../src/copy";
+import type { disciplineView } from "../../src/team/discipline";
+import { ApiError, get, workspaceKey } from "../client";
+import {
+  Badge,
+  Button,
+  ConfirmDialog,
+  Empty,
+  Field,
+  Form,
+  formData,
+  Modal,
+  Notice,
+  Panel,
+  SelectField,
+  Sheet,
+  Table,
+  toast,
+} from "../ui";
+import { useWrite } from "../use-write";
+import { useWorkspace } from "../workspace";
+
+type View = NonNullable<ReturnType<typeof disciplineView>> & {
+  csrf: string;
+};
+type Suspension = View["suspensions"][number];
+type Member = { personId: string; name: string };
+
+const LIFT_REASONS = [
+  { value: "league", label: "League lifted it" },
+  { value: "appeal", label: "Appeal upheld" },
+  { value: "other", label: "Other" },
+];
+const MARKS = [
+  { value: "served", label: "Served" },
+  { value: "not-served", label: "Not served" },
+  { value: "league-decides", label: "League decides" },
+];
+
+const day = (date: string) =>
+  new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+
+const PENALTY_SOURCE = {
+  league: "League",
+  upload: "Game sheet",
+  ca: "Entered",
+} as const;
+
+/** What a suspension owes, from the one standing the dashboard and the profile both read. */
+const owedOf = (standing: View["standing"][string] | undefined) =>
+  standing && (standing.openEnded || standing.remaining > 0)
+    ? gamesLeft(standing.openEnded ? null : standing.remaining)
+    : "None";
+
+export function DisciplinePanel({
+  teamId,
+  members,
+}: {
+  teamId: string;
+  members: Member[];
+}) {
+  const { guild } = useWorkspace();
+  const query = useQuery({
+    queryKey: [...workspaceKey(guild), "team-discipline", teamId],
+    queryFn: ({ signal }) =>
+      get<View>("/api/team/discipline", {
+        guild,
+        values: { team: teamId },
+        signal,
+      }),
+    retry: (count, error) =>
+      !(error instanceof ApiError && error.status < 500) && count < 2,
+  });
+  const [open, setOpen] = useState<string | null>(null);
+  const [adding, setAdding] = useState<string | null | false>(false);
+  const data = query.data;
+  if (!data) return null;
+  return (
+    <DisciplineContent
+      data={data}
+      teamId={teamId}
+      members={members}
+      open={open}
+      setOpen={setOpen}
+      adding={adding}
+      setAdding={setAdding}
+    />
+  );
+}
+
+function DisciplineContent({
+  data,
+  teamId,
+  members,
+  open,
+  setOpen,
+  adding,
+  setAdding,
+}: {
+  data: View;
+  teamId: string;
+  members: Member[];
+  open: string | null;
+  setOpen: (id: string | null) => void;
+  adding: string | null | false;
+  setAdding: (id: string | null | false) => void;
+}) {
+  const { guild } = useWorkspace();
+  const write = useWrite(guild, data.csrf, "team");
+  const run = (payload: object, done?: () => void) => {
+    write
+      .mutateAsync(
+        (payload as { action: string }).action === "susp-add"
+          ? { teamId, ...payload }
+          : payload,
+      )
+      .then(() => done?.())
+      .catch((error: unknown) =>
+        toast(
+          error instanceof Error ? error.message : "Unable to save.",
+          "error",
+        ),
+      );
+  };
+  const people = new Map<
+    string,
+    { name: string; record?: View["record"][number] }
+  >();
+  for (const row of data.record)
+    people.set(row.personId, { name: row.name, record: row });
+  for (const suspension of data.suspensions) {
+    if (suspension.state !== "active") continue;
+    const known = people.get(suspension.personId);
+    people.set(suspension.personId, {
+      name: suspension.name,
+      record: known?.record,
+    });
+  }
+  const rows = [...people].map(([personId, { name, record }]) => {
+    const active = data.suspensions.filter(
+      (row) => row.personId === personId && row.state === "active",
+    );
+    const appealBy = active
+      .filter((row) => row.appealable && !row.appealSentOn)
+      .map((row) => row.appealDeadline)
+      .filter((date): date is string => !!date)
+      .sort()[0];
+    return {
+      key: personId,
+      cells: [
+        <button
+          key="name"
+          type="button"
+          className="link-value"
+          onClick={() => setOpen(personId)}
+        >
+          {name}
+        </button>,
+        <span className="discipline-cell" key="suspension">
+          {owedOf(data.standing[personId])}
+          {record?.likely && <Badge tone="warning">Likely suspension</Badge>}
+          {appealBy && <Badge>Appeal by {day(appealBy)}</Badge>}
+        </span>,
+        record?.threePenalty ?? 0,
+        record?.majors ?? 0,
+      ],
+    };
+  });
+  const person = open ? people.get(open) : undefined;
+  return (
+    <Panel
+      title="Discipline"
+      actions={
+        <Button onClick={() => setAdding(null)}>
+          <Plus size={17} aria-hidden /> Add suspension
+        </Button>
+      }
+    >
+      <Table
+        label="Discipline"
+        headers={["Player", "Suspension", "3-penalty games", "Majors"]}
+        numeric={[2, 3]}
+        empty="No penalties in 12 months."
+        rows={rows}
+      />
+      {open && person && (
+        <PersonSheet
+          data={data}
+          personId={open}
+          name={person.name}
+          busy={write.isPending}
+          run={run}
+          onAdd={() => setAdding(open)}
+          onClose={() => setOpen(null)}
+        />
+      )}
+      {adding !== false && (
+        <SuspensionForm
+          members={members}
+          personId={adding}
+          busy={write.isPending}
+          error={write.error}
+          onClose={() => {
+            setAdding(false);
+            write.reset();
+          }}
+          onSave={(fields) =>
+            run({ action: "susp-add", ...fields }, () => setAdding(false))
+          }
+        />
+      )}
+    </Panel>
+  );
+}
+
+function PersonSheet({
+  data,
+  personId,
+  name,
+  busy,
+  run,
+  onAdd,
+  onClose,
+}: {
+  data: View;
+  personId: string;
+  name: string;
+  busy: boolean;
+  run: (payload: object, done?: () => void) => void;
+  onAdd: () => void;
+  onClose: () => void;
+}) {
+  const [lifting, setLifting] = useState<Suspension | null>(null);
+  const [reason, setReason] = useState("league");
+  const [editing, setEditing] = useState<Suspension | null>(null);
+  const suspensions = data.suspensions.filter(
+    (row) => row.personId === personId,
+  );
+  const warnings = data.warnings.filter((row) => row.personId === personId);
+  const standing = data.standing[personId];
+  const covered = (standing?.covered ?? []).filter(
+    (id) =>
+      !suspensions.some((row) => row.served.some((game) => game.gameId === id)),
+  );
+  const gameLabel = (id: string) => {
+    const found = data.games[id];
+    return found ? `${day(found.localDate)} · ${found.opponent}` : "Game";
+  };
+  return (
+    <Sheet
+      title={name}
+      onClose={onClose}
+      busy={busy}
+      footer={
+        <Button variant="primary" onClick={onAdd} disabled={busy}>
+          Add suspension
+        </Button>
+      }
+    >
+      {suspensions.map((row) => (
+        <section className="discipline-block" key={row.id}>
+          <header className="discipline-line">
+            <h3>
+              {row.openEnded
+                ? gamesLeft(null)
+                : `${row.games} ${row.games === 1 ? "game" : "games"}`}
+            </h3>
+            {row.state === "lifted" && <Badge>Lifted</Badge>}
+          </header>
+          <p className="discipline-meta">
+            {row.source === "league"
+              ? `League · ${day(row.onDate)}`
+              : `Entered · ${day(row.onDate)}`}
+            {row.leagueTeam ? ` · ${row.leagueTeam}` : ""}
+          </p>
+          {row.note && <p>{row.note}</p>}
+          {row.state === "active" && row.appealable && (
+            <p className="discipline-meta">
+              {row.appealSentOn
+                ? `Appeal sent ${day(row.appealSentOn)}`
+                : row.appealDeadline
+                  ? `Appeal by ${day(row.appealDeadline)}`
+                  : null}
+            </p>
+          )}
+          <div className="actions">
+            {row.state === "active" && (
+              <>
+                <Button disabled={busy} onClick={() => setEditing(row)}>
+                  Edit
+                </Button>
+                {row.appealable && !row.appealSentOn && (
+                  <Button
+                    disabled={busy}
+                    onClick={() =>
+                      run({
+                        action: "susp-appeal",
+                        id: row.id,
+                        expectedVersion: row.version,
+                      })
+                    }
+                  >
+                    Appeal sent
+                  </Button>
+                )}
+                <Button
+                  variant="quiet"
+                  className="is-danger"
+                  disabled={busy}
+                  onClick={() => {
+                    setReason("league");
+                    setLifting(row);
+                  }}
+                >
+                  Lift
+                </Button>
+              </>
+            )}
+            {row.state === "lifted" && (
+              <Button
+                disabled={busy}
+                onClick={() =>
+                  run({
+                    action: "susp-restore",
+                    id: row.id,
+                    expectedVersion: row.version,
+                  })
+                }
+              >
+                Restore
+              </Button>
+            )}
+          </div>
+          {row.served.length > 0 && (
+            <div className="discipline-games">
+              <h4>Counted by Sharpen</h4>
+              <ul className="discipline-list">
+                {row.served.map((served) => (
+                  <li key={served.gameId}>
+                    <span>{gameLabel(served.gameId)}</span>
+                    <SelectField
+                      label={`Mark ${day(data.games[served.gameId]?.localDate ?? row.onDate)}`}
+                      hideLabel
+                      options={MARKS}
+                      value={served.state}
+                      disabled={busy}
+                      onValueChange={(state) => {
+                        if (state !== served.state)
+                          run({
+                            action: "susp-game-mark",
+                            personId,
+                            gameId: served.gameId,
+                            state,
+                            expectedVersion: served.version,
+                          });
+                      }}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
+      ))}
+      {covered.length > 0 && (
+        <section className="discipline-block">
+          <h4>Next games</h4>
+          <ul className="discipline-list">
+            {covered.map((id) => (
+              <li key={id}>{gameLabel(id)}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {warnings.map((warning) => (
+        <section className="discipline-block" key={warning.id}>
+          <header className="discipline-line">
+            <h3>Likely suspension</h3>
+          </header>
+          <p className="discipline-meta">
+            {day(warning.localDate)} · {warning.opponent}
+          </p>
+          <ul className="discipline-list">
+            {warning.penalties.map((penalty) => (
+              <li
+                key={`${penalty.period}:${penalty.clock}:${penalty.infraction}`}
+              >
+                <span>
+                  {penalty.period} {penalty.clock} · {penalty.infraction}
+                  {penalty.seconds !== null
+                    ? ` · ${Math.round(penalty.seconds / 60)} min`
+                    : ""}
+                  {` · ${penalty.class} · ${PENALTY_SOURCE[penalty.source]}`}
+                </span>
+                {penalty.sheetDiffers && (
+                  <Badge tone="warning">Sheet totals differ</Badge>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      {!suspensions.length && !warnings.length && (
+        <Empty>No suspensions.</Empty>
+      )}
+      {lifting && (
+        <ConfirmDialog
+          title={`Lift suspension for ${name}?`}
+          confirm="Lift"
+          tone="danger"
+          busy={busy}
+          onClose={() => setLifting(null)}
+          onConfirm={() =>
+            run(
+              {
+                action: "susp-lift",
+                id: lifting.id,
+                reason,
+                expectedVersion: lifting.version,
+              },
+              () => setLifting(null),
+            )
+          }
+        >
+          <SelectField
+            label="Reason"
+            options={LIFT_REASONS}
+            value={reason}
+            onValueChange={setReason}
+          />
+        </ConfirmDialog>
+      )}
+      {editing && (
+        <SuspensionForm
+          edit={editing}
+          members={[]}
+          personId={personId}
+          busy={busy}
+          onClose={() => setEditing(null)}
+          onSave={(fields) =>
+            run(
+              {
+                action: "susp-edit",
+                id: editing.id,
+                expectedVersion: editing.version,
+                ...fields,
+              },
+              () => setEditing(null),
+            )
+          }
+        />
+      )}
+    </Sheet>
+  );
+}
+
+type Fields = {
+  personId?: string;
+  games?: number;
+  openEnded?: boolean;
+  date: string;
+  note: string;
+};
+
+function SuspensionForm({
+  edit,
+  members,
+  personId,
+  busy,
+  error,
+  onClose,
+  onSave,
+}: {
+  edit?: Suspension;
+  members: Member[];
+  personId: string | null;
+  busy: boolean;
+  error?: Error | null;
+  onClose: () => void;
+  onSave: (fields: Fields) => void;
+}) {
+  const [who, setWho] = useState(personId ?? "");
+  const [open, setOpen] = useState(edit?.openEnded ?? false);
+  const id = "suspension-form";
+  return (
+    <Modal
+      title={edit ? "Edit suspension" : "Add suspension"}
+      onClose={onClose}
+      busy={busy}
+      footer={
+        <>
+          <Button onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button type="submit" form={id} variant="primary" disabled={busy}>
+            Save
+          </Button>
+        </>
+      }
+    >
+      <Form
+        id={id}
+        className="stack"
+        onSubmit={(event) => {
+          const form = formData(event);
+          onSave({
+            ...(edit ? {} : { personId: who }),
+            ...(open
+              ? { openEnded: true }
+              : { games: Number(form.get("games")) }),
+            date: String(form.get("date") ?? ""),
+            note: String(form.get("note") ?? ""),
+          });
+        }}
+      >
+        {!edit && !personId && (
+          <SelectField
+            label="Player"
+            options={members.map((member) => ({
+              value: member.personId,
+              label: member.name,
+            }))}
+            value={who}
+            onValueChange={setWho}
+            required
+          />
+        )}
+        <SelectField
+          label="Length"
+          options={[
+            { value: "games", label: "Games" },
+            { value: "open", label: "Until the league rules" },
+          ]}
+          value={open ? "open" : "games"}
+          onValueChange={(value) => setOpen(value === "open")}
+        />
+        {!open && (
+          <Field label="Games">
+            <input
+              name="games"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={99}
+              required
+              defaultValue={edit?.games ?? ""}
+            />
+          </Field>
+        )}
+        <Field label="Date">
+          <input name="date" type="date" defaultValue={edit?.onDate ?? ""} />
+        </Field>
+        <Field label="Note">
+          <input name="note" maxLength={500} defaultValue={edit?.note ?? ""} />
+        </Field>
+        {error && <Notice tone="error">{error.message}</Notice>}
+      </Form>
+    </Modal>
+  );
+}

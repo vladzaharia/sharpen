@@ -29,6 +29,10 @@ export const counted = (count: number, noun: string, many = `${noun}s`) =>
   `${count} ${count === 1 ? noun : many}`;
 export const pairs = (count: number) => counted(count, "pair");
 
+/** What a suspension still owes: "2 games left", or "Until the league rules" when its length is open. */
+export const gamesLeft = (left: number | null) =>
+  left === null ? "Until the league rules" : `${counted(left, "game")} left`;
+
 /** The offer settings, named once for the web form and the validation errors. */
 export const OFFER_SETTING_LABELS = {
   offerHoldDays: "No offer for",

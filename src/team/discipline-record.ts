@@ -1,0 +1,197 @@
+import { Temporal } from "@js-temporal/polyfill";
+
+/**
+ * A person's penalty record as the dashboard shows it (design 11.4, 18.12): the three-penalty games and majors in the
+ * window, and the early warnings the penalties raised. Reads only; the evaluator in penalties.ts writes the events.
+ */
+
+type Sql = Pick<SqlStorage, "exec">;
+
+/** The window the panel counts over: the design's "12 months". */
+export const RECORD_MONTHS = 12;
+
+export type PenaltyLine = {
+  period: string;
+  clock: string;
+  infraction: string;
+  class: string;
+  seconds: number | null;
+  source: "league" | "upload" | "ca";
+  sheetDiffers: boolean;
+};
+
+export type WarningView = {
+  id: string;
+  personId: string;
+  name: string;
+  kind: string;
+  gameId: string;
+  teamId: string;
+  opponent: string;
+  startsAt: number;
+  localDate: string;
+  ordinal: number;
+  minimum: number | null;
+  openEnded: boolean;
+  leagueDecides: boolean;
+  penalties: PenaltyLine[];
+};
+
+export type RecordRow = {
+  personId: string;
+  name: string;
+  /** Three-penalty games in the window. */
+  threePenalty: number;
+  majors: number;
+  /** An open early warning: a suspension is likely until the league rules. */
+  likely: boolean;
+};
+
+type EventRow = {
+  id: string;
+  kind: string;
+  person_id: string;
+  name: string;
+  team_id: string;
+  game_id: string;
+  local_date: string;
+  ordinal: number;
+  minimum: number | null;
+  open_ended: number;
+  league_decides: number;
+  basis: string;
+  warning: string | null;
+  opponent: string;
+  starts_at: number;
+};
+
+/** The first date inside the window ending on `today`. */
+export const windowStart = (today: string) =>
+  Temporal.PlainDate.from(today)
+    .subtract({ months: RECORD_MONTHS })
+    .add({ days: 1 })
+    .toString();
+
+const EVENTS = `SELECT e.id, e.kind, e.person_id, p.name, e.team_id, e.game_id, e.local_date, e.ordinal, e.minimum, e.open_ended,
+  e.league_decides, e.basis, e.warning, g.opponent, g.starts_at
+  FROM discipline_events e JOIN people p ON p.id = e.person_id JOIN games g ON g.id = e.game_id
+  WHERE e.kind <> 'ineligible-forfeit' AND (e.warning IS NULL OR e.warning <> 'withdrawn')`;
+
+/** The penalties an event used, in game order. */
+function penaltiesOf(sql: Sql, basis: string): PenaltyLine[] {
+  const ids = (JSON.parse(basis) as { penalties?: string[] }).penalties ?? [];
+  return ids.flatMap((id) =>
+    sql
+      .exec<{
+        period: string;
+        clock: string;
+        infraction: string;
+        class: string;
+        seconds: number | null;
+        source: PenaltyLine["source"];
+        pim_mismatch: number;
+      }>(
+        "SELECT period, clock, infraction, class, seconds, source, pim_mismatch FROM penalties WHERE id = ? AND superseded_at IS NULL",
+        id,
+      )
+      .toArray()
+      .map((row) => ({
+        period: row.period,
+        clock: row.clock,
+        infraction: row.infraction,
+        class: row.class,
+        seconds: row.seconds,
+        source: row.source,
+        sheetDiffers: row.pim_mismatch === 1,
+      })),
+  );
+}
+
+/**
+ * The people with a record in the window and the open warnings, for the events `shown` lets through. A person has a
+ * record row when they have a count or an open warning; suspensions are added by the caller.
+ */
+export function teamRecord(
+  sql: Sql,
+  today: string,
+  shown: (event: { person_id: string; team_id: string }) => boolean,
+): { rows: RecordRow[]; warnings: WarningView[] } {
+  const events = sql
+    .exec<EventRow>(
+      `${EVENTS} AND e.local_date >= ? ORDER BY e.local_date, e.id`,
+      windowStart(today),
+    )
+    .toArray()
+    .filter(shown);
+  const rows = new Map<string, RecordRow>();
+  const warnings: WarningView[] = [];
+  for (const event of events) {
+    const row = rows.get(event.person_id) ?? {
+      personId: event.person_id,
+      name: event.name,
+      threePenalty: 0,
+      majors: 0,
+      likely: false,
+    };
+    rows.set(event.person_id, row);
+    if (event.kind === "three-penalty") row.threePenalty++;
+    if (event.kind === "major") row.majors++;
+    if (event.warning !== "open") continue;
+    row.likely = true;
+    warnings.push({
+      id: event.id,
+      personId: event.person_id,
+      name: event.name,
+      kind: event.kind,
+      gameId: event.game_id,
+      teamId: event.team_id,
+      opponent: event.opponent,
+      startsAt: event.starts_at,
+      localDate: event.local_date,
+      ordinal: event.ordinal,
+      minimum: event.minimum,
+      openEnded: event.open_ended === 1,
+      leagueDecides: event.league_decides === 1,
+      penalties: penaltiesOf(sql, event.basis),
+    });
+  }
+  return {
+    rows: [...rows.values()].filter(
+      (row) => row.likely || row.threePenalty > 0 || row.majors > 0,
+    ),
+    warnings,
+  };
+}
+
+/** One person's counts in the window, for their own profile. */
+export function personCounts(sql: Sql, personId: string, today: string) {
+  const counts = { threePenalty: 0, majors: 0 };
+  for (const row of sql
+    .exec<{ kind: string; n: number }>(
+      `SELECT kind, COUNT(*) n FROM discipline_events WHERE person_id = ? AND kind IN ('three-penalty','major')
+         AND (warning IS NULL OR warning <> 'withdrawn') AND local_date >= ? GROUP BY kind`,
+      personId,
+      windowStart(today),
+    )
+    .toArray()) {
+    if (row.kind === "three-penalty") counts.threePenalty = row.n;
+    else counts.majors = row.n;
+  }
+  return counts;
+}
+
+/** The open early warnings of everyone: the Overview metric, for managers only. */
+export const openWarnings = (sql: Sql) =>
+  sql
+    .exec<{ n: number }>(
+      "SELECT COUNT(*) n FROM discipline_events WHERE warning = 'open' AND kind <> 'ineligible-forfeit'",
+    )
+    .one().n;
+
+/** The people with an open early warning, for the Players page filter. */
+export const likelyPeople = (sql: Sql) =>
+  sql
+    .exec<{ person_id: string; team_id: string }>(
+      "SELECT DISTINCT person_id, team_id FROM discipline_events WHERE warning = 'open' AND kind <> 'ineligible-forfeit'",
+    )
+    .toArray();
