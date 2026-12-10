@@ -1,6 +1,6 @@
 import type { Core, Post, PostKind } from "../core/module";
 import { moduleOn, modulesOf } from "../core/module-registry";
-import { teamChannel } from "../core/slots";
+import { teamPostChannel } from "../core/slots";
 import type { AllowedMentions } from "../protocol";
 import { DEFAULT_TIMEZONE } from "../zones";
 import {
@@ -96,7 +96,7 @@ export function candidates(core: Core, now: number): Candidate[] {
     .toArray()
     .map((game) => ({
       ...game,
-      channel_id: teamChannel(core, game.team_id) || null,
+      channel_id: teamPostChannel(core, game.team_id)?.channelId ?? null,
     }));
 }
 
@@ -157,12 +157,54 @@ export function quietTimes(core: Core): QuietTimes | undefined {
 }
 
 /**
+ * Unpublished card and result posts follow their team's resolved channel: a team that sets,
+ * changes or clears its channel, or a server that changes its Game posts or Announcements
+ * channel, moves only the posts of the teams that channel serves. A post goes through its
+ * game to its team (posts have no team column). A team with nowhere to post has its unpublished
+ * posts stopped; sent posts stay where they are.
+ */
+export function followChannels(core: Core) {
+  const sql = core.storage.sql;
+  // A server whose Teams module never created its tables has no game posts.
+  if (
+    !sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'games'").toArray()
+      .length
+  )
+    return;
+  const resolved = new Map<string, string | undefined>();
+  const channelOf = (teamId: string) => {
+    if (!resolved.has(teamId))
+      resolved.set(teamId, teamPostChannel(core, teamId)?.channelId);
+    return resolved.get(teamId);
+  };
+  for (const post of sql
+    .exec<{ id: string; channel_id: string; team_id: string }>(
+      `SELECT p.id, p.channel_id, g.team_id FROM posts p JOIN games g ON g.id = p.subject
+       WHERE p.module = ? AND p.active = 1 AND p.message_id IS NULL
+         AND (p.id = 'game:' || g.id || ':card' OR p.id = 'game:' || g.id || ':result')`,
+      TEAM_KEY,
+    )
+    .toArray()) {
+    const to = channelOf(post.team_id);
+    if (to === post.channel_id) continue;
+    if (to)
+      sql.exec(
+        "UPDATE posts SET channel_id = ?, revision = revision + 1 WHERE id = ?",
+        to,
+        post.id,
+      );
+    else sql.exec("UPDATE posts SET active = 0 WHERE id = ?", post.id);
+  }
+}
+
+/**
  * Creates the card post of every eligible game whose open time is within two
  * days (design 7.3, 8.4). Safe to run again: a game with a post row is skipped,
  * and a row that was retired before it posted comes back only when nothing
  * failed. `now` is epoch seconds. Returns the number of rows created.
  */
 export function planGamePosts(core: Core, now: number): number {
+  followChannels(core);
   const time = quietTimes(core);
   if (!time) return 0;
   let created = 0;
@@ -172,7 +214,8 @@ export function planGamePosts(core: Core, now: number): number {
     if (opens - now > HORIZON) continue;
     if (game.planned) {
       core.storage.sql.exec(
-        "UPDATE posts SET active = 1, revision = revision + 1 WHERE id = ? AND active = 0 AND message_id IS NULL AND last_error IS NULL",
+        "UPDATE posts SET active = 1, channel_id = ?, revision = revision + 1 WHERE id = ? AND active = 0 AND message_id IS NULL AND last_error IS NULL",
+        game.channel_id,
         cardPostId(game.id),
       );
       continue;

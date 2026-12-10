@@ -146,13 +146,28 @@ export const resolveChannel = (
 ): Resolved => candidates(core, slotId, teamId, invoked)[0] ?? { none: true };
 
 /**
- * A team's own channel by the resolver's reader, without its fallbacks: the games, results and
- * Captains posters read only this entry (the fallback to Game posts and Announcements is S06's).
- * It is read while Teams is off too, for the counts of what turning it on starts; delivery skips
- * a module that is off.
+ * A team's own channel by the resolver's reader, without its fallbacks: the Captains poster reads
+ * only this entry. Game cards and results read `teamPostChannel`. It is read while Teams is off
+ * too; delivery skips a module that is off.
  */
 export const teamChannel = (core: Core, teamId: string) =>
   ownChannel(core, teamId)("team.channel");
+
+/**
+ * Where a team's game posts go: its own channel, else the server's Game posts, else Announcements
+ * (the registry's chain for `team.channel`, walked as `resolveChannel` walks it). `via` says which entry
+ * answered; none when nothing is set. The sender and the Teams page both read this.
+ */
+export function teamPostChannel(
+  core: Core,
+  teamId: string,
+): { channelId: string; via: SlotId } | null {
+  // The same walk as `resolveChannel`, with Teams counted on: the counts of what turning it on starts read this too.
+  const found = walkSlot("team.channel", ownChannel(core, teamId), () => true);
+  return "channelId" in found && found.via !== "invoked"
+    ? { channelId: found.channelId, via: found.via }
+    : null;
+}
 
 /** The channel ids a slot may resolve to. */
 export const verifiedChannels = (storage: Storage) =>
