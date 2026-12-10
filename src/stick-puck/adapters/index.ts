@@ -4,6 +4,7 @@ import {
   type Pack,
   SESSION_KINDS,
   type SessionKind,
+  type SourceConfig as Source,
   type SourceRequest,
 } from "../types";
 import { activenet } from "./activenet";
@@ -54,6 +55,14 @@ const allAdapters = (): AnyAdapter[] => [
   ...(Object.values(ADAPTERS) as AnyAdapter[]),
   ...extraAdapters.values(),
 ];
+
+/** How long a source waits before it is asked again: the pack's own period, else its adapter's. */
+export const refreshOf = (pack: Pack, source: Source) => {
+  const adapter = adapterOf(source.adapter);
+  if (!adapter) throw new Error(`unknown adapter ${source.adapter}`);
+  const refresh = pack.refreshMs ?? adapter.refreshMs;
+  return adapter.reportsSpots ? refresh.spots : refresh.plain;
+};
 
 /** The hosts each system of the pack's rinks goes to: adapter id to hosts, from every rink's source configs. */
 export function packHosts(pack: Pack): Map<string, Set<string>> {
@@ -130,19 +139,38 @@ export function botLines(): Record<
   "rinkSites" | "rinkHourly" | "rinkWaits",
   string
 > {
+  const packs = [...Object.values(PACKS), ...extraPacks.values()] as Pack[];
   const used = new Set<string>();
-  for (const pack of [...Object.values(PACKS), ...extraPacks.values()])
+  for (const pack of packs)
     for (const id of packHosts(pack).keys()) used.add(id);
   const all = allAdapters().filter((a) => used.has(a.id));
   const asked = all.filter((a) => a.botLine);
   const every = (a: (typeof all)[number]) => period(a.refreshMs.spots);
+  /** The period the feed enforces for the system in each pack that uses it, grouped: "hour" or "hour in Seattle and every 6 hours in Vancouver". */
+  const enforced = (a: (typeof all)[number]) => {
+    const byPeriod = new Map<string, string[]>();
+    for (const pack of packs) {
+      const source = pack.rinks
+        .flatMap((r) => SESSION_KINDS.map((kind) => rinkSource(r, kind)))
+        .find((config) => config?.adapter === a.id);
+      if (!source) continue;
+      const words = period(refreshOf(pack, source));
+      byPeriod.set(words, [...(byPeriod.get(words) ?? []), pack.name]);
+    }
+    const parts = [...byPeriod];
+    return parts.length === 1
+      ? (parts[0]?.[0] ?? "")
+      : parts
+          .map(([words, names]) => `${words} in ${list(names)}`)
+          .join(" and every ");
+  };
   return {
     rinkSites: list(all.map((a) => a.name)),
     rinkHourly: asked.length
       ? `, except ${asked
           .map(
             (a) =>
-              `${a.name}, which it ${a.botLine?.replaceAll("{every}", every(a))}`,
+              `${a.name}, which it ${a.botLine?.replaceAll("{every}", enforced(a))}`,
           )
           .join("; ")}`
       : "",
