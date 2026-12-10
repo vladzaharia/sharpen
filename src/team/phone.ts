@@ -1,0 +1,146 @@
+import { InputError } from "../errors";
+import { leagueRoster } from "./league/matching";
+import { effectiveRank, type RankRoles } from "./ranks";
+
+type Sql = Pick<SqlStorage, "exec">;
+
+/** Who is acting, for the rank checks: the server's rank roles, and whether the actor manages the server (dashboard). */
+export type PhoneActor = { roles: RankRoles; manager?: boolean };
+
+/** E.164 with a US default: ten digits, or eleven starting with 1, or a plus and 8 to 15 digits. Anything else is refused. */
+function normalizePhone(input: string): string {
+  const text = input.trim();
+  const digits = text.replace(/\D/g, "");
+  const plus = text.startsWith("+");
+  const clean = /^[+\d\s().-]+$/.test(text);
+  if (clean && plus && /^[1-9]\d{7,14}$/.test(digits)) return `+${digits}`;
+  if (clean && !plus && digits.length === 10 && /^[2-9]/.test(digits))
+    return `+1${digits}`;
+  if (clean && !plus && digits.length === 11 && /^1[2-9]/.test(digits))
+    return `+${digits}`;
+  throw new InputError("Enter a valid phone number.");
+}
+
+/** Teams the person is on, by role or by roster. */
+function onTeams(sql: Sql, roles: RankRoles, personId: string): string[] {
+  const listed = new Set(
+    sql
+      .exec<{ team_id: string }>(
+        "SELECT p.team_id FROM team_players p JOIN teams t ON t.id = p.team_id WHERE p.person_id = ? AND t.archived_at IS NULL",
+        personId,
+      )
+      .toArray()
+      .map((row) => row.team_id),
+  );
+  const onRoster = leagueRoster(sql as SqlStorage);
+  for (const { id } of sql
+    .exec<{ id: string }>("SELECT id FROM teams WHERE archived_at IS NULL")
+    .toArray())
+    if (effectiveRank(sql, roles, personId, id, undefined, onRoster))
+      listed.add(id);
+  return [...listed];
+}
+
+/** Whether the viewer is a Captain or Alternate of a team the person is on. */
+function leadsTeamOf(
+  sql: Sql,
+  roles: RankRoles,
+  viewerId: string,
+  personId: string,
+) {
+  const onRoster = leagueRoster(sql as SqlStorage);
+  return onTeams(sql, roles, personId).some((teamId) => {
+    const rank = effectiveRank(
+      sql,
+      roles,
+      viewerId,
+      teamId,
+      undefined,
+      onRoster,
+    );
+    return rank === "captain" || rank === "alternate";
+  });
+}
+
+/**
+ * The only way to read a number. Non-null for the player, and for a Captain or
+ * Alternate of a team the player is on; null for everyone else.
+ */
+export function phoneFor(
+  sql: Sql,
+  viewerPersonId: string,
+  personId: string,
+  roles: RankRoles,
+): string | null {
+  if (
+    viewerPersonId !== personId &&
+    !leadsTeamOf(sql, roles, viewerPersonId, personId)
+  )
+    return null;
+  return (
+    sql
+      .exec<{ phone: string }>(
+        "SELECT phone FROM person_phones WHERE person_id = ?",
+        personId,
+      )
+      .toArray()[0]?.phone ?? null
+  );
+}
+
+/**
+ * Sets or, with null or an empty string, clears a number. The player may; so
+ * may a Captain or Alternate of one of their teams, and a manager. When the
+ * actor is not the player, the audit row says "set", "changed" or "cleared",
+ * never the number.
+ */
+export function setPhone(
+  sql: Sql,
+  actorPersonId: string,
+  personId: string,
+  input: string | null,
+  now: number,
+  actor: PhoneActor,
+) {
+  const mayWrite =
+    actorPersonId === personId ||
+    actor.manager === true ||
+    leadsTeamOf(sql, actor.roles, actorPersonId, personId);
+  if (!mayWrite)
+    throw new InputError("Only the player or a Captain can set this.");
+  if (input !== null && typeof input !== "string")
+    throw new InputError("Enter a valid phone number.");
+  const next =
+    input === null || input.trim() === "" ? null : normalizePhone(input);
+  const before =
+    sql
+      .exec<{ phone: string }>(
+        "SELECT phone FROM person_phones WHERE person_id = ?",
+        personId,
+      )
+      .toArray()[0]?.phone ?? null;
+  if (next === before) return;
+  if (next === null)
+    sql.exec("DELETE FROM person_phones WHERE person_id = ?", personId);
+  else
+    sql.exec(
+      `INSERT INTO person_phones (person_id, phone, set_by, set_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT(person_id) DO UPDATE SET phone = excluded.phone, set_by = excluded.set_by, set_at = excluded.set_at`,
+      personId,
+      next,
+      actorPersonId,
+      now,
+    );
+  if (actorPersonId === personId) return;
+  sql.exec(
+    "INSERT INTO team_audit (team_id, person_id, subject, before, after, actor_id, at) VALUES (NULL, ?, 'phone', NULL, ?, ?, ?)",
+    personId,
+    next === null ? "cleared" : before === null ? "set" : "changed",
+    actorPersonId,
+    now,
+  );
+}
+
+/** Removes the number when the player leaves the server or their last team. */
+export function forgetPhone(sql: Sql, personId: string) {
+  sql.exec("DELETE FROM person_phones WHERE person_id = ?", personId);
+}

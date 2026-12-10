@@ -2,6 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import type { Core } from "../../core/module";
 import { warningFetches } from "../penalties";
 import { ACTIVE_FROM, type ActiveLink, activeWhere, teamZone } from "./active";
+import type { LeagueSheetRecord } from "./provider";
 import {
   type GameRef,
   type JobSpec,
@@ -9,7 +10,9 @@ import {
   type LeagueSource,
   leagueSource,
   type Need,
+  type PostPart,
   type SourceLink,
+  stageKey,
 } from "./source";
 import { DEFAULT_ZONE } from "./sources";
 import type { JobPayload, PlanGate } from "./sync";
@@ -25,12 +28,10 @@ export const HOUR_S = 60 * MINUTE_S;
 export const DAY_S = 24 * HOUR_S;
 /** Pre-game checks and results are planned only for games inside this window, like posts (8.4). */
 export const JOB_HORIZON = 2 * DAY_S;
-/** The daily check keeps running while a game this recent has no final result. */
+/** The schedule check keeps running while a game this recent has no final result. */
 export const LATE_RESULT_DAYS = 14;
-/** The early polls after a game's scheduled end, until a result is final. */
-const POLL_AFTER = [30 * MINUTE_S, 90 * MINUTE_S, 3 * HOUR_S] as const;
-export const CORRECTION_AFTER = 48 * HOUR_S;
-const PRE_GAME = 6 * HOUR_S;
+/** The last round after a game stays plannable this long; after it nothing more is read for the game. */
+const POST_GRACE = DAY_S;
 export const CHECK_HOUR = 6;
 /** Probing for the next season starts this long before the current one's last game. */
 const PROBE_BEFORE = 14 * DAY_S;
@@ -40,11 +41,11 @@ const PROBE_WEEKLY = 56 * DAY_S;
 const LOGO_HORIZON = 8 * DAY_S;
 /** Sheets of games played before the link, fetched at class 0: the feed sheds the rest to later days. */
 const SHEET_BACKFILL_DAY = 40;
-/** The early check for a game's sheet after its final result, then the correction rounds. */
-const SHEET_CORRECTIONS = [
-  ["r12", 12 * HOUR_S],
-  ["r48", CORRECTION_AFTER],
-] as const;
+/**
+ * Whether the rink schedule already tells a game's time: a covered game needs no read of the league just before it.
+ * Nothing reads rink schedules yet (RG2 replaces this), so every game is uncovered.
+ */
+const covered = (_game: PlanGame) => false;
 
 /** The next instant after `now` at `hour`:00 in `zone`, on `weekday` (1 Monday) when given. */
 export function nextLeagueTime(
@@ -90,10 +91,56 @@ export const sourceLink = (link: ActiveLink): SourceLink => ({
 
 type PlanGame = {
   id: string;
+  game_ref: string | null;
   starts_at: number;
   ends_at: number;
   status: string;
+  result_source: string | null;
 };
+
+/** The sheet and stats a staged record has, by the source's rule or the default: every section the part needs. */
+const haveOf = (source: LeagueSource, record: LeagueSheetRecord) =>
+  source.sheet?.have?.(record) ?? {
+    summary:
+      record.complete && record.sections.goals && record.sections.penalties,
+    scoresheet: record.complete && record.sections.dressed,
+    "team-stats": record.complete && record.sections.stats,
+  };
+
+/**
+ * What a game still lacks (cadence design 2.3). The score is in when the league's row is final, or a result held for
+ * a person is open or was kept as theirs (it was fetched); the sheet pages are in when the staged pages say so.
+ */
+function missingParts(
+  p: Planner,
+  link: ActiveLink,
+  source: LeagueSource,
+  game: PlanGame,
+): PostPart[] {
+  const missing: PostPart[] = [];
+  const score =
+    ((game.status === "final" || game.status === "forfeit") &&
+      game.result_source !== "ca") ||
+    p.sql
+      .exec(
+        "SELECT 1 FROM league_review WHERE kind = 'result' AND subject = ? AND (decision IS NULL OR decision = 'keep') AND json_extract(detail, '$.superseded') IS NULL LIMIT 1",
+        `game:${game.id}`,
+      )
+      .toArray().length > 0;
+  if (!score) missing.push("score");
+  // A game played before the link has its sheet from the backfill.
+  if (!source.sheet || !game.game_ref || game.ends_at <= link.confirmed_at)
+    return missing;
+  const key = stageKey(link.provider, link.league_ref, game.game_ref);
+  const record = source.sheet.compose(
+    game.game_ref,
+    (key ? p.kv.get<object>(key) : undefined) ?? {},
+  );
+  const have = haveOf(source, record);
+  for (const page of ["summary", "scoresheet", "team-stats"] as const)
+    if (!have[page]) missing.push(page);
+  return missing;
+}
 
 /** One job a source takes for a need, with its payload and whether robots.txt lets its page be read. */
 type Resolved = {
@@ -171,6 +218,7 @@ export function planner(
   };
   return {
     sql,
+    kv: core.storage.kv,
     now,
     gate,
     wanted,
@@ -301,7 +349,7 @@ export function planLink(
   }
   const games = sql
     .exec<PlanGame>(
-      "SELECT id, starts_at, ends_at, status FROM games WHERE team_id = ? AND provider = ? AND league_ref = ? AND season_ref = ? AND archived_at IS NULL",
+      "SELECT id, game_ref, starts_at, ends_at, status, result_source FROM games WHERE team_id = ? AND provider = ? AND league_ref = ? AND season_ref = ? AND archived_at IS NULL",
       link.team_id,
       link.provider,
       link.league_ref,
@@ -319,9 +367,11 @@ export function planLink(
       game.starts_at <= now &&
       game.starts_at >= now - LATE_RESULT_DAYS * DAY_S,
   );
-  if (future || late) {
-    const at = next(CHECK_HOUR);
-    plan(schedule(future), `d${date(at)}`, at);
+  const { refresh, preGame, postGame } = source.cadence;
+  if (refresh && (future || late)) {
+    const weekly = refresh.every === "week";
+    const at = next(refresh.hour, weekly ? refresh.weekday : undefined);
+    plan(schedule(future), `${weekly ? "w" : "d"}${date(at)}`, at);
   }
   if (future) {
     const at = next(CHECK_HOUR, 1);
@@ -401,90 +451,79 @@ export function planLink(
       true,
     );
   for (const game of games) {
-    const ref: GameRef = {
-      id: game.id,
-      startsAt: game.starts_at,
-      endsAt: game.ends_at,
-    };
     if (
+      preGame &&
       game.status === "scheduled" &&
       game.starts_at > now &&
-      game.starts_at <= now + JOB_HORIZON
+      game.starts_at <= now + JOB_HORIZON &&
+      (preGame.when === "always" || !covered(game))
     )
       for (const job of resolve(schedule(true)))
         if (job.allowed) {
           const id = idOf(job, `pre:${game.id}:${game.starts_at}`);
-          // Inside the 6 hours already (a new or moved game): the apply that brought it is fresher.
-          if (game.starts_at - PRE_GAME >= now)
+          // Inside the lead time already (a new or moved game): the apply that brought it is fresher.
+          if (game.starts_at - preGame.before >= now)
             p.add(
               link,
               id,
               job.spec.kind,
-              game.starts_at - PRE_GAME,
+              game.starts_at - preGame.before,
               job.spec.cls,
               job.payload,
             );
           else p.wanted.add(id);
         }
-    if (
-      (game.status !== "scheduled" && game.status !== "final") ||
-      game.ends_at < now - 3 * DAY_S ||
-      game.ends_at > now + JOB_HORIZON
-    )
+    if (!postGame || (game.status !== "scheduled" && game.status !== "final"))
       continue;
-    const results = (step: "poll" | "settle" | "correct", poll?: number) =>
-      resolve({ kind: "results", link: sl, game: ref, step, poll })[0];
-    const when = String(game.ends_at);
-    const polls = POLL_AFTER.map((_, i) => results("poll", i + 1)).filter(
-      (job): job is Resolved => job !== undefined,
+    // Only the latest round whose time has passed: a game found late is read once, never in a burst, and the last
+    // round stays plannable for a day.
+    const round = postGame.after
+      .filter((hours) => game.ends_at + hours * HOUR_S <= now)
+      .at(-1);
+    const last = postGame.after.at(-1) ?? 0;
+    if (round === undefined || now > game.ends_at + last * HOUR_S + POST_GRACE)
+      continue;
+    const missing = missingParts(p, link, source, game);
+    if (!missing.length) continue;
+    const post = (hours: number, parts: PostPart[]) =>
+      resolve({
+        kind: "post",
+        link: sl,
+        game: {
+          id: game.id,
+          ref: game.game_ref ?? undefined,
+          startsAt: game.starts_at,
+          endsAt: game.ends_at,
+        },
+        round: `h${hours}`,
+        missing: parts,
+      });
+    const jobs = post(round, missing);
+    // The jobs of a round are read whole: a page robots.txt bars holds back the rest.
+    if (jobs.some((job) => !job.allowed)) continue;
+    // One round at a time for a game: an earlier round not yet sent gives way to this one (a retrying job is `due`
+    // again with its attempts counted, so it does too), and one in flight holds this one back until its answer is in.
+    const stale = postGame.after
+      .filter((hours) => hours < round)
+      .flatMap((hours) =>
+        [["score"], ["summary", "scoresheet", "team-stats"]].flatMap((parts) =>
+          post(hours, parts as PostPart[]).map((job) => idOf(job, `h${hours}`)),
+        ),
+      );
+    const inFlight = stale.some(
+      (id) =>
+        sql
+          .exec(
+            "SELECT 1 FROM league_jobs WHERE id = ? AND state = 'waiting'",
+            id,
+          )
+          .toArray().length > 0,
     );
-    const settle = results("settle");
-    const correct = results("correct");
-    // An edit of a game that just ended starts a new chain only when no other chain ran in the last day.
-    const first = polls[0] ?? settle;
-    if (
-      first &&
-      sql
-        .exec(
-          "SELECT 1 FROM league_jobs WHERE id LIKE ? AND id != ? AND state != 'due' AND updated_at >= ? LIMIT 1",
-          jobId(first.spec.kind, first.spec.key, "%", first.spec.part),
-          idOf(first, when),
-          now - DAY_S,
-        )
-        .toArray().length
-    )
-      continue;
-    const ids = polls.map((job) => idOf(job, when));
-    for (const [i, job] of polls.entries())
-      if (job.allowed) p.wanted.add(ids[i] as string);
-    for (const job of [settle, correct])
-      if (job?.allowed) p.wanted.add(idOf(job, when));
-    if (
-      game.status === "scheduled" &&
-      game.ends_at >= now - DAY_S &&
-      polls[0]?.allowed
-    )
-      for (const [i, job] of polls.entries()) {
-        const id = ids[i] as string;
-        if (!p.stateOf(id)) {
-          if (i === 0 || p.settled(ids[i - 1] as string))
-            put(job, when, game.ends_at + (POLL_AFTER[i] ?? 0));
-          break;
-        }
-        if (!p.settled(id)) break;
-      }
-    // The settled pull once, when the polls show the game final or after the last of them; then +48 h for corrections.
-    if (
-      settle?.allowed &&
-      (!polls.length || p.settled(ids[0] as string)) &&
-      (game.status === "final" ||
-        !polls.length ||
-        p.settled(ids[ids.length - 1] as string))
-    ) {
-      put(settle, when, now);
-      if (correct?.allowed && p.settled(idOf(settle, when)))
-        put(correct, when, game.ends_at + CORRECTION_AFTER);
-    }
+    if (inFlight) continue;
+    for (const id of stale)
+      sql.exec("DELETE FROM league_jobs WHERE id = ? AND state = 'due'", id);
+    for (const job of jobs)
+      put(job, `h${round}`, game.ends_at + round * HOUR_S, true);
   }
   return true;
 }
@@ -518,9 +557,9 @@ export function sheetBackfill(p: Planner) {
 }
 
 /**
- * Game sheets (5.7): at the final result, again at 12 h and 48 h, then daily for 14 days while none is in. The source
- * says which pages each round reads. A sheet is planned whole: when a page of its final round is out of scope or
- * barred by robots.txt, none of its rounds are.
+ * Game sheets of games played before the link (5.7): oldest season first and the newest game first within it, at most
+ * 40 requests a day for the server, at class 0. The sheets of later games are read by the rounds after the game
+ * (`planLink`). A sheet is planned whole: when a page of it is out of scope or barred by robots.txt, none is.
  */
 export function planSheets(
   p: Planner,
@@ -528,18 +567,19 @@ export function planSheets(
   source: LeagueSource,
   backfill: ReturnType<typeof sheetBackfill>,
 ) {
-  const { sql, now } = p;
+  const { sql } = p;
   const zone = p.zoneOf(link);
   const sl = sourceLink(link);
   const resolve = resolver(p, source, basePayload(link));
   const confirmed = String(link.confirmed_at);
   const finals = sql
     .exec<{ id: string; game_ref: string; ends_at: number }>(
-      "SELECT id, game_ref, ends_at FROM games WHERE team_id = ? AND provider = ? AND league_ref = ? AND season_ref = ? AND archived_at IS NULL AND status = 'final' AND game_ref IS NOT NULL ORDER BY ends_at DESC",
+      "SELECT id, game_ref, ends_at FROM games WHERE team_id = ? AND provider = ? AND league_ref = ? AND season_ref = ? AND archived_at IS NULL AND status = 'final' AND game_ref IS NOT NULL AND ends_at <= ? ORDER BY ends_at DESC",
       link.team_id,
       link.provider,
       link.league_ref,
       link.season_ref,
+      link.confirmed_at,
     )
     .toArray();
   const fetched = (ref: string) =>
@@ -553,59 +593,28 @@ export function planSheets(
       .toArray().length > 0;
   for (const game of finals) {
     const ref: GameRef = { id: game.id, ref: game.game_ref };
-    const jobsOf = (name: string) =>
-      resolve({ kind: "sheet", link: sl, game: ref, round: name });
-    const round = (name: string) => jobsOf(name).filter((job) => job.allowed);
-    const final = jobsOf("final");
-    if (!final.length || !final.every((job) => job.allowed)) continue;
-    if (game.ends_at <= link.confirmed_at) {
-      // Games played before the link, oldest season first and the newest game first within it: at most 40 sheet
-      // requests a day for the server, at class 0. A settled page, or a game whose league sheet is in, is never asked for again.
-      if (fetched(game.game_ref)) continue;
-      for (const job of round("backfill")) {
-        const id = idOf(job, confirmed);
-        const state = p.stateOf(id);
-        if (state === "done" || state === "failed") continue;
-        const counted =
-          state === "due" ||
-          state === "waiting" ||
-          (state === "skipped" && backfill.tried(id));
-        if (!counted) {
-          if (!backfill.take()) continue;
-          p.retry(id, zone);
-        }
-        p.add(link, id, job.spec.kind, now, job.spec.cls, job.payload);
+    const jobs = resolve({
+      kind: "sheet",
+      link: sl,
+      game: ref,
+      round: "backfill",
+    });
+    if (!jobs.length || !jobs.every((job) => job.allowed)) continue;
+    // A settled page, or a game whose league sheet is in, is never asked for again.
+    if (fetched(game.game_ref)) continue;
+    for (const job of jobs) {
+      const id = idOf(job, confirmed);
+      const state = p.stateOf(id);
+      if (state === "done" || state === "failed") continue;
+      const counted =
+        state === "due" ||
+        state === "waiting" ||
+        (state === "skipped" && backfill.tried(id));
+      if (!counted) {
+        if (!backfill.take()) continue;
+        p.retry(id, zone);
       }
-      continue;
-    }
-    if (game.ends_at < now - LATE_RESULT_DAYS * DAY_S) continue;
-    const put = (job: Resolved, when: string, due: number, retry = false) => {
-      const id = idOf(job, when);
-      if (retry) p.retry(id, zone);
-      p.add(link, id, job.spec.kind, due, job.spec.cls, job.payload);
-    };
-    for (const job of final) put(job, "final", now, true);
-    for (const [name, after] of SHEET_CORRECTIONS)
-      for (const job of round(name)) put(job, name, game.ends_at + after);
-    // A sheet published after 48 h is still picked up: the daily check runs until one is in.
-    const last = round("r48")[0];
-    if (
-      last &&
-      p.settled(idOf(last, "r48")) &&
-      !fetched(game.game_ref) &&
-      // A league sheet held against an upload is waiting for a person, not for another fetch.
-      !sql
-        .exec(
-          "SELECT 1 FROM league_review WHERE kind = 'sheet' AND game_id = ? AND decision IS NULL LIMIT 1",
-          game.id,
-        )
-        .toArray().length
-    ) {
-      const at = nextLeagueTime(now, zone, CHECK_HOUR);
-      if (at < game.ends_at + LATE_RESULT_DAYS * DAY_S) {
-        const name = `late-${leagueDate(at, zone)}`;
-        for (const job of round(name)) put(job, name, at);
-      }
+      p.add(link, id, job.spec.kind, p.now, job.spec.cls, job.payload);
     }
   }
 }

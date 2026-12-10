@@ -40,8 +40,8 @@ export type GameRef = {
   endsAt?: number;
 };
 
-/** The steps of a game's results: early polls after its end (1 to 3), the settled pull, the correction two days on. */
-export type ResultsStep = "poll" | "settle" | "correct";
+/** What a finished game still lacks: its score, or one page of its sheet. */
+export type PostPart = "score" | "summary" | "scoresheet" | "team-stats";
 
 /**
  * What the engine asks of a source, in the engine's words: the engine decides when (`plan.ts`), the source which jobs.
@@ -57,19 +57,22 @@ export type Need =
       window: "rolling" | "season";
       upcoming: boolean;
     }
+  /**
+   * One round after a game ends (`h3`, `h12`, ...): the engine says which parts are still missing, the source which
+   * jobs read them. A job's id carries the round, so a round is read once.
+   */
   | {
-      kind: "results";
+      kind: "post";
       link: SourceLink;
       game: GameRef;
-      step: ResultsStep;
-      poll?: number;
+      round: string;
+      missing: PostPart[];
     }
   | { kind: "roster"; link: SourceLink }
   | { kind: "logo"; link: SourceLink; teamRef: string; file: string }
   | { kind: "preview"; link: SourceLink; game: GameRef }
   /**
-   * One round of a game's sheet, named by the engine: `final` at the result, `r12` and `r48` after it, `late-<date>`
-   * while none is in, `backfill` for a game played before the link. The source says which pages the round reads.
+   * The sheet of a game played before the link: `round` is `backfill`. The source says which pages it reads.
    */
   | { kind: "sheet"; link: SourceLink; game: GameRef; round: string }
   /**
@@ -193,6 +196,11 @@ export type SheetCapability = {
   }): { staged: unknown; ask: string[] };
   /** The sheet the staged pages make: its sections say what arrived and `complete` whether every section the source declares did. */
   compose(gameRef: string, staged: unknown): LeagueSheetRecord;
+  /**
+   * Which pages of the sheet are in: the summary (goals, penalties), the scoresheet (who dressed) and the team stats.
+   * Absent: the sections say it, and a league that never publishes who dressed overrides it.
+   */
+  have?(record: LeagueSheetRecord): Record<Exclude<PostPart, "score">, boolean>;
   /**
    * Migration hook: brings a sheet held for review before sections existed (a `league_review` row of kind `sheet` or
    * `penalties` saved with the old `pages` shape) to today's record. Not part of what a new source must model: it

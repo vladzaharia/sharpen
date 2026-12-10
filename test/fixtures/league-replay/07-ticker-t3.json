@@ -7,7 +7,7 @@
   },
   "jobs": [
     {
-      "id": "game-sheet:game-53470#1:final:scoresheet",
+      "id": "game-sheet:game-53470#1:h3:scoresheet",
       "team_id": "t1",
       "kind": "game-sheet",
       "payload": {
@@ -18,7 +18,7 @@
         "gameId": "game-53470#1",
         "gameRef": "53470",
         "page": "scoresheet",
-        "round": "final"
+        "round": "h3"
       },
       "due_at": 1893640500,
       "cls": 5,
@@ -29,7 +29,7 @@
       "requested_by": null
     },
     {
-      "id": "game-sheet:game-53470#1:final:summary",
+      "id": "game-sheet:game-53470#1:h3:summary",
       "team_id": "t1",
       "kind": "game-sheet",
       "payload": {
@@ -40,7 +40,7 @@
         "gameId": "game-53470#1",
         "gameRef": "53470",
         "page": "summary",
-        "round": "final"
+        "round": "h3"
       },
       "due_at": 1893640500,
       "cls": 5,
@@ -51,7 +51,7 @@
       "requested_by": null
     },
     {
-      "id": "game-sheet:game-53470#1:final:team-stats",
+      "id": "game-sheet:game-53470#1:h3:team-stats",
       "team_id": "t1",
       "kind": "game-sheet",
       "payload": {
@@ -62,7 +62,7 @@
         "gameId": "game-53470#1",
         "gameRef": "53470",
         "page": "team-stats",
-        "round": "final"
+        "round": "h3"
       },
       "due_at": 1893640500,
       "cls": 4,
@@ -70,50 +70,6 @@
       "request_key": null,
       "attempts": 0,
       "last_error": "not published",
-      "requested_by": null
-    },
-    {
-      "id": "game-sheet:game-53470#1:r12:summary",
-      "team_id": "t1",
-      "kind": "game-sheet",
-      "payload": {
-        "provider": "khl",
-        "leagueRef": "9941",
-        "seasonRef": "2132",
-        "leagueTeamRef": "9939",
-        "gameId": "game-53470#1",
-        "gameRef": "53470",
-        "page": "summary",
-        "round": "r12"
-      },
-      "due_at": 1893672900,
-      "cls": 2,
-      "state": "due",
-      "request_key": null,
-      "attempts": 0,
-      "last_error": null,
-      "requested_by": null
-    },
-    {
-      "id": "game-sheet:game-53470#1:r48:summary",
-      "team_id": "t1",
-      "kind": "game-sheet",
-      "payload": {
-        "provider": "khl",
-        "leagueRef": "9941",
-        "seasonRef": "2132",
-        "leagueTeamRef": "9939",
-        "gameId": "game-53470#1",
-        "gameRef": "53470",
-        "page": "summary",
-        "round": "r48"
-      },
-      "due_at": 1893802500,
-      "cls": 2,
-      "state": "due",
-      "request_key": null,
-      "attempts": 0,
-      "last_error": null,
       "requested_by": null
     },
     {
@@ -194,87 +150,7 @@
       "requested_by": null
     },
     {
-      "id": "results:game-53470#1:1893629700:csv",
-      "team_id": "t1",
-      "kind": "results",
-      "payload": {
-        "provider": "khl",
-        "leagueRef": "9941",
-        "seasonRef": "2132",
-        "leagueTeamRef": "9939",
-        "step": "csv",
-        "gameId": "game-53470#1"
-      },
-      "due_at": 1893640500,
-      "cls": 5,
-      "state": "done",
-      "request_key": "khl:schedule:2132:9939",
-      "attempts": 0,
-      "last_error": null,
-      "requested_by": null
-    },
-    {
-      "id": "results:game-53470#1:1893629700:late",
-      "team_id": "t1",
-      "kind": "results",
-      "payload": {
-        "provider": "khl",
-        "leagueRef": "9941",
-        "seasonRef": "2132",
-        "leagueTeamRef": "9939",
-        "step": "csv",
-        "gameId": "game-53470#1"
-      },
-      "due_at": 1893802500,
-      "cls": 2,
-      "state": "due",
-      "request_key": null,
-      "attempts": 0,
-      "last_error": null,
-      "requested_by": null
-    },
-    {
-      "id": "results:game-53470#1:1893629700:t1",
-      "team_id": "t1",
-      "kind": "results",
-      "payload": {
-        "provider": "khl",
-        "leagueRef": "9941",
-        "seasonRef": "2132",
-        "leagueTeamRef": "9939",
-        "step": "ticker",
-        "gameId": "game-53470#1"
-      },
-      "due_at": 1893631500,
-      "cls": 5,
-      "state": "done",
-      "request_key": "khl:ticker",
-      "attempts": 0,
-      "last_error": null,
-      "requested_by": null
-    },
-    {
-      "id": "results:game-53470#1:1893629700:t2",
-      "team_id": "t1",
-      "kind": "results",
-      "payload": {
-        "provider": "khl",
-        "leagueRef": "9941",
-        "seasonRef": "2132",
-        "leagueTeamRef": "9939",
-        "step": "ticker",
-        "gameId": "game-53470#1"
-      },
-      "due_at": 1893635100,
-      "cls": 5,
-      "state": "done",
-      "request_key": "khl:ticker",
-      "attempts": 0,
-      "last_error": null,
-      "requested_by": null
-    },
-    {
-      "id": "results:game-53470#1:1893629700:t3",
+      "id": "results:game-53470#1:1893629700:h3",
       "team_id": "t1",
       "kind": "results",
       "payload": {
@@ -330,42 +206,6 @@
       "requested_by": null
     },
     {
-      "id": "schedule-check:t1:2132:d2030-01-02",
-      "team_id": "t1",
-      "kind": "schedule-check",
-      "payload": {
-        "provider": "khl",
-        "leagueRef": "9941",
-        "seasonRef": "2132",
-        "leagueTeamRef": "9939"
-      },
-      "due_at": 1893592800,
-      "cls": 5,
-      "state": "done",
-      "request_key": "khl:schedule:2132:9939",
-      "attempts": 0,
-      "last_error": null,
-      "requested_by": null
-    },
-    {
-      "id": "schedule-check:t1:2132:d2030-01-03",
-      "team_id": "t1",
-      "kind": "schedule-check",
-      "payload": {
-        "provider": "khl",
-        "leagueRef": "9941",
-        "seasonRef": "2132",
-        "leagueTeamRef": "9939"
-      },
-      "due_at": 1893679200,
-      "cls": 5,
-      "state": "due",
-      "request_key": null,
-      "attempts": 0,
-      "last_error": null,
-      "requested_by": null
-    },
-    {
       "id": "schedule-check:t1:2132:pre:game-53470#1:1893625200",
       "team_id": "t1",
       "kind": "schedule-check",
@@ -379,6 +219,24 @@
       "cls": 5,
       "state": "done",
       "request_key": "khl:schedule:2132:9939",
+      "attempts": 0,
+      "last_error": null,
+      "requested_by": null
+    },
+    {
+      "id": "schedule-check:t1:2132:w2030-01-07",
+      "team_id": "t1",
+      "kind": "schedule-check",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939"
+      },
+      "due_at": 1894024800,
+      "cls": 5,
+      "state": "due",
+      "request_key": null,
       "attempts": 0,
       "last_error": null,
       "requested_by": null
@@ -499,7 +357,7 @@
         "pageNumber": 2,
         "round": "d2030-01-02"
       },
-      "due_at": 1893592810,
+      "due_at": 1893592800,
       "cls": 5,
       "state": "done",
       "request_key": null,
@@ -581,7 +439,7 @@
       "disallowed": [],
       "day": "2030-01-02"
     },
-    "league-reserve": "2030-01-02:3"
+    "league-reserve": "2030-01-02:2"
   },
   "domain": {
     "teams": [
@@ -631,7 +489,7 @@
         "division": "",
         "logo_file": "Orcas-Logo.png",
         "logo_hash": "ec1ce2e42f72bdfba82bf1611a476341eba3fdcd52c6bbf6face32a90689c84a",
-        "seen_at": 1893640500,
+        "seen_at": 1893640510,
         "division_number": null,
         "division_number_by": null
       },
@@ -644,7 +502,7 @@
         "division": "",
         "logo_file": "McPucks24.png",
         "logo_hash": "1d2300c102503adaa1c661ea39d10f9c84ebc8b6a2775e6da982ee8e5d75d647",
-        "seen_at": 1893640580,
+        "seen_at": 1893640510,
         "division_number": null,
         "division_number_by": null
       }
@@ -829,19 +687,19 @@
         "note": "",
         "locker_room": "",
         "jersey": null,
-        "league_hash": "8d9b1a6de804b78f176de238cc35e957eea6f023922d61a8ef05617c543adc40",
+        "league_hash": "566d58085f08037eb0b1282f82f91d57ac7732bb4e2f7999a9914136bbc94b1c",
         "missing_syncs": 0,
         "time_issue": null,
         "roll_call_confirmed_by": null,
         "roll_call_confirmed_at": null,
         "revision": 1,
-        "gameday_revision": 5,
+        "gameday_revision": 3,
         "created_at": 1893528010,
-        "updated_at": 1893640500,
+        "updated_at": 1893640510,
         "archived_at": null,
         "forfeit_reason": null,
         "forfeit_reason_by": null,
-        "final_at": 1893640500
+        "final_at": 1893640510
       },
       {
         "id": "game-57001#1",
@@ -880,10 +738,10 @@
         "time_issue": null,
         "roll_call_confirmed_by": null,
         "roll_call_confirmed_at": null,
-        "revision": 2,
-        "gameday_revision": 4,
+        "revision": 0,
+        "gameday_revision": 0,
         "created_at": 1893528010,
-        "updated_at": 1893640580,
+        "updated_at": 1893528010,
         "archived_at": null,
         "forfeit_reason": null,
         "forfeit_reason_by": null,
@@ -893,18 +751,8 @@
     "game_changes": [
       {
         "id": 1,
-        "game_id": "game-57001#1",
-        "at": 1893635100,
-        "source": "league",
-        "field": "status",
-        "before": "scheduled",
-        "after": "cancelled",
-        "actor_id": null
-      },
-      {
-        "id": 2,
         "game_id": "game-53470#1",
-        "at": 1893640500,
+        "at": 1893640510,
         "source": "league",
         "field": "status",
         "before": "scheduled",
@@ -912,23 +760,13 @@
         "actor_id": null
       },
       {
-        "id": 3,
+        "id": 2,
         "game_id": "game-53470#1",
-        "at": 1893640500,
+        "at": 1893640510,
         "source": "league",
         "field": "result",
         "before": null,
         "after": "4-2",
-        "actor_id": null
-      },
-      {
-        "id": 4,
-        "game_id": "game-57001#1",
-        "at": 1893640580,
-        "source": "league",
-        "field": "status",
-        "before": "cancelled",
-        "after": "scheduled",
         "actor_id": null
       }
     ],
@@ -1076,33 +914,24 @@
       },
       {
         "id": 16,
-        "job_id": "schedule-check:t1:2132:d2030-01-02",
-        "team_id": "t1",
-        "kind": "schedule-check",
-        "outcome": "applied",
-        "detail": "{\"season\":\"2132\",\"complete\":true,\"inserted\":0,\"changed\":0,\"adopted\":0,\"held\":0,\"warnings\":0}",
-        "at": 1893592800
-      },
-      {
-        "id": 17,
         "job_id": "suspensions:khl:9941:d2030-01-02:p1",
         "team_id": "t1",
         "kind": "suspensions",
         "outcome": "applied",
         "detail": "{\"page\":1,\"rows\":25,\"stop\":null}",
-        "at": 1893592810
+        "at": 1893592800
       },
       {
-        "id": 18,
+        "id": 17,
         "job_id": "suspensions:khl:9941:d2030-01-02:p2",
         "team_id": "t1",
         "kind": "suspensions",
         "outcome": "applied",
         "detail": "{\"page\":2,\"rows\":3,\"stop\":\"short\"}",
-        "at": 1893592860
+        "at": 1893592810
       },
       {
-        "id": 19,
+        "id": 18,
         "job_id": "schedule-check:t1:2132:pre:game-53470#1:1893625200",
         "team_id": "t1",
         "kind": "schedule-check",
@@ -1111,35 +940,17 @@
         "at": 1893603600
       },
       {
+        "id": 19,
+        "job_id": "results:game-53470#1:1893629700:h3",
+        "team_id": null,
+        "kind": "results",
+        "outcome": "applied",
+        "detail": "{\"season\":\"2132\",\"complete\":true,\"inserted\":0,\"changed\":1,\"adopted\":0,\"held\":0,\"warnings\":0}",
+        "at": 1893640510
+      },
+      {
         "id": 20,
-        "job_id": "results:game-53470#1:1893629700:t1",
-        "team_id": null,
-        "kind": "results",
-        "outcome": "applied",
-        "detail": "{\"season\":\"2132\",\"complete\":true,\"inserted\":0,\"changed\":0,\"adopted\":0,\"held\":0,\"warnings\":0}",
-        "at": 1893631510
-      },
-      {
-        "id": 21,
-        "job_id": "results:game-53470#1:1893629700:t2",
-        "team_id": null,
-        "kind": "results",
-        "outcome": "applied",
-        "detail": "{\"season\":\"2132\",\"complete\":true,\"inserted\":0,\"changed\":1,\"adopted\":0,\"held\":0,\"warnings\":0}",
-        "at": 1893635100
-      },
-      {
-        "id": 22,
-        "job_id": "results:game-53470#1:1893629700:t3",
-        "team_id": null,
-        "kind": "results",
-        "outcome": "applied",
-        "detail": "{\"season\":\"2132\",\"complete\":true,\"inserted\":0,\"changed\":1,\"adopted\":0,\"held\":0,\"warnings\":0}",
-        "at": 1893640500
-      },
-      {
-        "id": 23,
-        "job_id": "game-sheet:game-53470#1:final:scoresheet",
+        "job_id": "game-sheet:game-53470#1:h3:scoresheet",
         "team_id": "t1",
         "kind": "game-sheet",
         "outcome": "applied",
@@ -1147,8 +958,8 @@
         "at": 1893640560
       },
       {
-        "id": 24,
-        "job_id": "game-sheet:game-53470#1:final:summary",
+        "id": 21,
+        "job_id": "game-sheet:game-53470#1:h3:summary",
         "team_id": "t1",
         "kind": "game-sheet",
         "outcome": "applied",
@@ -1156,22 +967,13 @@
         "at": 1893640570
       },
       {
-        "id": 25,
-        "job_id": "results:game-53470#1:1893629700:csv",
-        "team_id": "t1",
-        "kind": "results",
-        "outcome": "applied",
-        "detail": "{\"season\":\"2132\",\"complete\":true,\"inserted\":0,\"changed\":1,\"adopted\":0,\"held\":0,\"warnings\":0}",
-        "at": 1893640580
-      },
-      {
-        "id": 26,
-        "job_id": "game-sheet:game-53470#1:final:team-stats",
+        "id": 22,
+        "job_id": "game-sheet:game-53470#1:h3:team-stats",
         "team_id": "t1",
         "kind": "game-sheet",
         "outcome": "applied",
         "detail": "{\"error\":\"not published\"}",
-        "at": 1893640590
+        "at": 1893640580
       }
     ],
     "logo_images": []
@@ -1180,11 +982,11 @@
   "discord": [],
   "feed": {
     "kv": {
-      "lastSent": 1893640590000,
+      "lastSent": 1893640580000,
       "robots": {
         "text": "User-agent: *\nAllow: /\n",
-        "readAt": 1893631500000,
-        "checkedAt": 1893631500000,
+        "readAt": 1893640500000,
+        "checkedAt": 1893640500000,
         "failed": false
       }
     },
@@ -1240,10 +1042,10 @@
         "status": 200,
         "etag": null,
         "last_modified": null,
-        "body_bytes": 729,
-        "body_hash": "9d94cbf7a2ef2749d50e3c6b9bbac908d9b00854ad0a62691ffcb409bda27143",
-        "fetched_at": 1893640580000,
-        "expires_at": 1893644180000
+        "body_bytes": 715,
+        "body_hash": "8cf7bc010d2515b83f669e6d652b26ce46832f4ba654e5798cf74a4989bb4ffe",
+        "fetched_at": 1893603600000,
+        "expires_at": 1893607200000
       },
       {
         "key": "khl:scoresheet:53470",
@@ -1297,8 +1099,8 @@
         "last_modified": null,
         "body_bytes": 34179,
         "body_hash": "fb0c59fc3694f7c050bb78a0436f1a2d781a11bf84e37c61860282a6362fae2e",
-        "fetched_at": 1893592810000,
-        "expires_at": 1893596410000
+        "fetched_at": 1893592800000,
+        "expires_at": 1893596400000
       },
       {
         "key": "khl:suspensions:2",
@@ -1308,8 +1110,8 @@
         "last_modified": null,
         "body_bytes": 21423,
         "body_hash": "57bfb692f33f2248e4a7b0211d49097dabf4b40ab8124eb7e2262d9f7aac0c91",
-        "fetched_at": 1893592860100,
-        "expires_at": 1893596460100
+        "fetched_at": 1893592810000,
+        "expires_at": 1893596410000
       },
       {
         "key": "khl:team-stats:53470",
@@ -1319,8 +1121,8 @@
         "last_modified": null,
         "body_bytes": null,
         "body_hash": null,
-        "fetched_at": 1893640590000,
-        "expires_at": 1893644190000
+        "fetched_at": 1893640580000,
+        "expires_at": 1893644180000
       },
       {
         "key": "khl:team-stats:56740",
@@ -1341,8 +1143,8 @@
         "last_modified": null,
         "body_bytes": 647,
         "body_hash": "818b42fb016aeb27e7732cd51d554f2640e385d1809dc7df5f82d79976f4541f",
-        "fetched_at": 1893640500000,
-        "expires_at": 1893640800000
+        "fetched_at": 1893640510000,
+        "expires_at": 1893640810000
       }
     ],
     "deliveries": [],
@@ -1387,7 +1189,7 @@
         "day": "2030-01-02",
         "guild_id": "*",
         "cls": 5,
-        "count": 6
+        "count": 4
       },
       {
         "day": "2030-01-02",
@@ -1405,7 +1207,7 @@
         "day": "2030-01-02",
         "guild_id": "100000000000000002",
         "cls": 5,
-        "count": 5
+        "count": 3
       }
     ],
     "reserves": [
@@ -1424,16 +1226,16 @@
       {
         "guild_id": "100000000000000002",
         "scope": "full",
-        "served_at": 1893640590000
+        "served_at": 1893640580000
       }
     ],
     "delivered": [
       {
-        "jobId": "results:game-53470#1:1893629700:t3",
+        "jobId": "results:game-53470#1:1893629700:h3",
         "response": {
           "key": "khl:ticker",
           "status": 200,
-          "fetchedAt": 1893640500000,
+          "fetchedAt": 1893640510000,
           "fromCache": false,
           "body": {
             "chars": 647
@@ -1441,7 +1243,7 @@
         }
       },
       {
-        "jobId": "game-sheet:game-53470#1:final:scoresheet",
+        "jobId": "game-sheet:game-53470#1:h3:scoresheet",
         "response": {
           "key": "khl:scoresheet:53470",
           "status": 404,
@@ -1453,7 +1255,7 @@
         }
       },
       {
-        "jobId": "game-sheet:game-53470#1:final:summary",
+        "jobId": "game-sheet:game-53470#1:h3:summary",
         "response": {
           "key": "khl:summary:53470",
           "status": 404,
@@ -1465,23 +1267,11 @@
         }
       },
       {
-        "jobId": "results:game-53470#1:1893629700:csv",
-        "response": {
-          "key": "khl:schedule:2132:9939",
-          "status": 200,
-          "fetchedAt": 1893640580000,
-          "fromCache": false,
-          "body": {
-            "chars": 729
-          }
-        }
-      },
-      {
-        "jobId": "game-sheet:game-53470#1:final:team-stats",
+        "jobId": "game-sheet:game-53470#1:h3:team-stats",
         "response": {
           "key": "khl:team-stats:53470",
           "status": 404,
-          "fetchedAt": 1893640590000,
+          "fetchedAt": 1893640580000,
           "fromCache": false,
           "body": {
             "chars": 0
@@ -1494,7 +1284,6 @@
       "/hlm/ticker_api.php",
       "/scoresheet-complete/53470",
       "/game/53470/summary",
-      "/hlm/schedule_export.asp?season=2132&team=9939",
       "/game/53470/team-stats"
     ],
     "unrouted": [

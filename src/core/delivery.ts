@@ -91,7 +91,7 @@ export function enqueueNotice(
 type Backoff = { until: number; n: number };
 const backoffKey = (module: string, step: string) =>
   `module-backoff:${module}:${step}`;
-const activeBackoff = (
+export const activeBackoff = (
   storage: DurableObjectStorage,
   module: string,
   step: string,
