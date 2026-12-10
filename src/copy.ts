@@ -219,7 +219,8 @@ export const MODULE_OFF = {
 } as const;
 /** The private answer while a platform operator has paused the server. */
 export const SERVER_PAUSED = "Sharpen is paused on this server";
-export const SERVER_PAUSED_OPEN = "Open Sharpen";
+export const OPEN_SHARPEN = "Open Sharpen";
+export const SERVER_PAUSED_OPEN = OPEN_SHARPEN;
 export const SESSION_IN_PROGRESS =
   "A session is in progress. Turn off after it ends.";
 /** What a module switch changes for people, beside the switch in both directions. */
@@ -247,6 +248,15 @@ export const POSITION_NAMES = {
   G: "Goalie",
 } as const;
 export const RANK_WORDS = ["1st", "2nd", "3rd", "4th"] as const;
+/** 1 reads "1st", 12 reads "12th", 22 reads "22nd". */
+export const ordinal = (n: number) => {
+  const tens = n % 100;
+  const suffix =
+    tens >= 11 && tens <= 13
+      ? "th"
+      : ({ 1: "st", 2: "nd", 3: "rd" }[n % 10] ?? "th");
+  return `${n}${suffix}`;
+};
 export const RANK_TWICE = "Use each rank once";
 export const NO_FIRST_CHOICE = "Pick a 1st choice";
 export const PLAYER_KIND_NAMES = {
@@ -494,3 +504,24 @@ export const PENALTY_CLASS_NAMES = {
 /** The two answers to a difference between the league's penalties and a person's. */
 export const USE_LEAGUE = "Use league";
 export const KEEP_OURS = "Keep ours";
+
+/** The Player app and what it offers a player. */
+export const DUTY_NAMES = {
+  beer: "Beer",
+  pucks: "Pucks",
+  water: "Water",
+  snacks: "Snacks",
+  laundry: "Laundry",
+  scorekeeper: "Scorekeeper",
+} as const;
+export const WAITLIST = "Waitlist";
+export const SUB = "Sub";
+export const APP_PLAYER = "Player";
+export const PHONE = "Phone";
+export const PHONE_WHO = "Only your Captains and Alternates see it.";
+export const SUB_REQUESTS = {
+  off: "Off",
+  teams: "My teams",
+  any: "Any team",
+} as const;
+export const SEAT = { skater: "Skaters", goalie: "Goalies" } as const;
