@@ -6,7 +6,6 @@ import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent } from "../dashboard";
 import { TeamLogo } from "../teams";
 import {
-  Badge,
   Button,
   Empty,
   Failure,
@@ -17,13 +16,14 @@ import {
   PageHeading,
   Panel,
   SelectField,
+  StatusBadge,
   Table,
   toast,
 } from "../ui";
 import { useWrite } from "../use-write";
 import { scopedSearch, useWorkspace } from "../workspace";
 import {
-  calledOffWord,
+  calledOffKey,
   clock,
   dayLabel,
   foldChoices,
@@ -42,9 +42,9 @@ type Game = View["games"][number];
 type TeamRef = View["teams"][number];
 
 const PROBLEMS = {
-  failed: { label: "Failed", tone: "error" },
-  held: { label: "Held", tone: "warning" },
-  channel: { label: "No channel", tone: "warning" },
+  failed: "post-failed",
+  held: "held",
+  channel: "no-channel",
 } as const;
 
 const KIND_NOTE: Record<string, string> = {
@@ -226,7 +226,7 @@ function Games({ data }: { data: View }) {
                   key: game.id,
                   className: [
                     game.id === nextId ? "row--next" : "",
-                    calledOffWord(game.status) ? "row--cancelled" : "",
+                    calledOffKey(game.status) ? "row--cancelled" : "",
                   ]
                     .filter(Boolean)
                     .join(" "),
@@ -257,10 +257,11 @@ function Games({ data }: { data: View }) {
                       }
                     />,
                     game.rink,
-                    !calledOffWord(game.status) && game.problem ? (
-                      <Badge key="posts" tone={PROBLEMS[game.problem].tone}>
-                        {PROBLEMS[game.problem].label}
-                      </Badge>
+                    !calledOffKey(game.status) && game.problem ? (
+                      <StatusBadge
+                        key="posts"
+                        status={PROBLEMS[game.problem]}
+                      />
                     ) : null,
                     <Outcome key="result" game={game} />,
                   ],
@@ -327,15 +328,15 @@ export function Opponent({
 }
 
 function Outcome({ game }: { game: Game }) {
-  const calledOff = calledOffWord(game.status);
-  if (calledOff) return <Badge tone="neutral">{calledOff}</Badge>;
+  const calledOff = calledOffKey(game.status);
+  if (calledOff) return <StatusBadge status={calledOff} />;
   if (game.goals_for === null || game.goals_against === null) return null;
   return (
     <span className="result">
       <span>
         {game.result ?? ""} {game.goals_for}–{game.goals_against}
       </span>
-      {game.result_source !== "league" && (
+      {game.result_source !== "league" && game.kind !== "scrimmage" && (
         <span className="muted">Unofficial</span>
       )}
     </span>
@@ -438,7 +439,7 @@ function AddGame({
             return picked ? <TeamName team={picked} /> : <span>Team</span>;
           }}
         />
-        <Segmented label="Kind">
+        <Segmented label="Game type" hideLabel>
           {KINDS.map((item) => (
             <Button
               key={item.value}

@@ -819,6 +819,7 @@ describe("every table that names a person", () => {
     "pending_bookings.user_id": "Discord id: sharpening",
     "pending_completions.user_id": "Discord id: sharpening",
     "requests.user_id": "Discord id: sharpening",
+    "tour_progress.discord_id": "Discord id: the account's own tours",
     "reservations.user_id": "Discord id: sharpening",
     "sharpen_offers.user_id": "Discord id: sharpening",
     "sp_going.user_id": "Discord id: Stick and Puck picks",

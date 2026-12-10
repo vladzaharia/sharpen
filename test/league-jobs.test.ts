@@ -30,6 +30,7 @@ import {
   syncNow,
   uploadFile,
 } from "../src/team/league/jobs";
+import { leagueView } from "../src/team/league/page";
 import type { FeedResponse, Scope } from "../src/team/league/provider";
 import { teamModule } from "../src/team/module";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
@@ -770,11 +771,15 @@ describe("upload", () => {
         kind,
         text,
       });
+      // With no link the rows are kept as the team's own (team-upload-nolink.test.ts).
       expect(
-        fails(() =>
-          uploadFile(ctx.core, manager, body("schedule", exportOf([])), NOW),
+        uploadFile(
+          ctx.core,
+          manager,
+          body("schedule", "date,time,rink,opponent,home\n"),
+          NOW,
         ),
-      ).toBe("Link this team to a league season first.");
+      ).toMatchObject({ inserted: [] });
       ctx.link();
       expect(
         fails(() =>
@@ -1379,11 +1384,50 @@ describe("league alerts", () => {
       expect(text).toContain("Stopped <t:");
       expect(text).toContain("Open league");
       expect(text).not.toContain("Open dashboard");
+      const copy = (reason: string) =>
+        JSON.stringify(
+          leagueAlert.render(
+            ctx.core,
+            ctx.sql
+              .exec<Post>(
+                "SELECT * FROM posts WHERE subject = ?",
+                `stopped:khl:${reason}`,
+              )
+              .one(),
+          ),
+        );
+      expect(copy("budget")).toContain("Can't read league games today");
+      expect(copy("pages")).toContain(
+        "Can't read league games today. Try again tomorrow",
+      );
       ctx.feed.status.hold = null;
       await ctx.run(NOW + 2 * MINUTE);
       ctx.feed.status.hold = { until: s(NOW) * 1000 + DAY, reason: "refused" };
       await ctx.run(NOW + 3 * MINUTE);
       expect(alerts(ctx)).toHaveLength(3);
+    });
+  });
+
+  it("tells the same stops on the League page, and that updates are off", async () => {
+    await inServer(async (ctx) => {
+      const notices = (fetch: string | undefined, status: FeedStatus) => {
+        ctx.core.league = fetch ? ({ fetch } as never) : undefined;
+        return leagueView(ctx.core, status, true, s(NOW)).notices.map(
+          (notice) => notice.text,
+        );
+      };
+      const stopped = {
+        ...ctx.feed.status,
+        hold: { until: s(NOW) * 1000 + DAY, reason: "refused" as const },
+        paused: true,
+        disallowed: ["roster"] as FeedStatus["disallowed"],
+      };
+      expect(notices("full", stopped)).toEqual([
+        "Can't read league games today. Try again tomorrow",
+      ]);
+      expect(notices(undefined, ctx.feed.status)).toEqual([
+        "League updates are off",
+      ]);
     });
   });
 

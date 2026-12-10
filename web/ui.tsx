@@ -24,6 +24,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { POST_FAILED_LABEL } from "../src/copy";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { ApiError, type Choice, type Hollow } from "./client";
 
@@ -208,14 +209,17 @@ export function Panel({
   actions,
   children,
   className = "",
+  ...anchor
 }: {
   title?: string;
   actions?: ReactNode;
   children: ReactNode;
   className?: string;
+  /** A tour step's anchor. */
+  "data-tour"?: string;
 }) {
   return (
-    <section className={`panel ${className}`}>
+    <section className={`panel ${className}`} {...anchor}>
       {title && (
         <header className="panel-heading">
           <h2>{title}</h2>
@@ -312,6 +316,13 @@ export const STATUS = {
   "not-sharpened": { label: "Not sharpened", tone: "neutral" },
   low: { label: "Low", tone: "warning" },
   empty: { label: "Empty", tone: "error" },
+  full: { label: "Full", tone: "neutral" },
+  cancelled: { label: "Cancelled", tone: "neutral" },
+  postponed: { label: "Postponed", tone: "neutral" },
+  "post-failed": { label: POST_FAILED_LABEL, tone: "error" },
+  retrying: { label: "Retrying", tone: "warning" },
+  held: { label: "Held", tone: "warning" },
+  "no-channel": { label: "No channel", tone: "warning" },
 } as const satisfies Record<string, { label: string; tone: Tone }>;
 
 export type Status = keyof typeof STATUS;
@@ -1075,7 +1086,9 @@ export function Table({
                   <td
                     key={headers[index]}
                     className={align(index)}
-                    data-label={headers[index]}
+                    data-label={
+                      headers[index] === "Actions" ? "" : headers[index]
+                    }
                   >
                     {cell}
                   </td>

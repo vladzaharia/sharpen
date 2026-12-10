@@ -184,7 +184,7 @@ export function leagueView(
   if (globalScope === "off")
     notices.push({
       tone: "warning",
-      text: "Fetching is off for every server",
+      text: "League updates are off",
     });
   if (
     status?.hold?.reason === "refused" ||
@@ -192,6 +192,11 @@ export function leagueView(
     status?.paused
   )
     notices.push({ tone: "error", text: LEAGUE_UNREADABLE });
+  const uploadTeams = sql
+    .exec<{ id: string; name: string }>(
+      "SELECT id, name FROM teams WHERE archived_at IS NULL ORDER BY name COLLATE NOCASE",
+    )
+    .toArray();
   const { seasons, newSeason } = leagueSeasons(sql);
   const provider = rows[0]?.provider ?? null;
   return {
@@ -211,6 +216,7 @@ export function leagueView(
     notices,
     paused: Boolean(status?.paused),
     teams,
+    uploadTeams,
     held,
     runs,
     seasons,

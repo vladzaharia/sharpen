@@ -5,7 +5,6 @@ import {
   CheckCheck,
   ImagePlus,
   Plus,
-  Shield,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -89,7 +88,9 @@ export function TeamLogo({
 }) {
   const [failed, setFailed] = useState<string>();
   const url = src ?? (id ? `/team-logos/${id}.png` : undefined);
-  return url && url !== failed ? (
+  // No logo, no mark: a stand-in on every row would orient nobody.
+  if (!url || url === failed) return null;
+  return (
     <img
       className="team-logo"
       src={url}
@@ -98,14 +99,6 @@ export function TeamLogo({
       alt=""
       onError={() => setFailed(url)}
     />
-  ) : (
-    <span
-      className="logo-placeholder"
-      style={{ width: size, height: size }}
-      aria-hidden
-    >
-      <Shield size={Math.min(20, size)} />
-    </span>
   );
 }
 

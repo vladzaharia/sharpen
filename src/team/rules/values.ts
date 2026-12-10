@@ -13,7 +13,7 @@ function object(v: unknown, keys: string[]): Json {
   if (!isObject(v)) throw new Error("an object");
   for (const key of Object.keys(v))
     if (!keys.includes(key)) throw new Error(`no ${key}`);
-  for (const key of keys) if (!(key in v)) throw new Error(`${key}`);
+  for (const key of keys) if (!Object.hasOwn(v, key)) throw new Error(`${key}`);
   return v;
 }
 const flag = (v: unknown) => {
@@ -45,7 +45,7 @@ const steps = (
 };
 
 /** Each key's typed value (design 18.4); a check throws a short description of what it wants. */
-const KEYS: Record<string, (v: unknown) => void> = {
+const KEYS = {
   penalty_length: (v) => {
     const o = object(v, [
       "early",
@@ -133,7 +133,7 @@ const KEYS: Record<string, (v: unknown) => void> = {
   reentry_window: (v) => {
     whole(object(v, ["months"]).months, 1, 120);
   },
-};
+} satisfies Record<string, (v: unknown) => void>;
 function rosterRange(v: unknown) {
   const o = object(v, ["min", "max"]);
   if (whole(o.min, 0, 100) > whole(o.max, 0, 100))
@@ -143,11 +143,95 @@ function players(v: unknown) {
   whole(object(v, ["players"]).players, 1, 30);
 }
 
-export const VALUE_KEYS = Object.keys(KEYS);
+export type RuleKey = keyof typeof KEYS;
+export const VALUE_KEYS = Object.keys(KEYS) as RuleKey[];
+const isRuleKey = (key: string): key is RuleKey => Object.hasOwn(KEYS, key);
+
+/**
+ * The keys each schema version reads (rulebook design 2.8). A key's shape never
+ * changes in place: a new shape is a new key, added in a new version that lists
+ * every earlier key too. Revision files and overrides carry their version.
+ * Each list is frozen once a file uses it: adding a key to `KEYS` means a new
+ * version, never an edit here, so existing files keep their hashes. A version
+ * that adds keys also needs the validator to refuse a child that inherits a
+ * key its parent's version does not read.
+ */
+export const SCHEMA_VERSIONS: Readonly<Record<number, readonly RuleKey[]>> = {
+  1: Object.freeze([
+    "penalty_length",
+    "three_penalty_limit",
+    "three_penalty_ladder",
+    "major_minimum",
+    "second_major_minimum",
+    "third_major_minimum",
+    "game_misconduct_games",
+    "match_minimum",
+    "window_months",
+    "appeal_minimum_games",
+    "appeal_days",
+    "roster_skaters",
+    "roster_goalies",
+    "start_minimum",
+    "forfeit_below",
+    "playoff_minimum_games",
+    "division_gap",
+    "forfeit_playoff_risk",
+    "ineligible_ladder",
+    "reentry_total_games",
+    "served_on_forfeit",
+    "served_across_teams",
+    "count_game_misconduct_with_major",
+    "count_match",
+    "reentry_window",
+  ] as const),
+};
+/** The version new revision files and overrides are written in. */
+export const SCHEMA_VERSION = 1;
+
+/** The keys a schema version reads, or null when no reader knows that version. */
+export const keysOf = (version: unknown): readonly RuleKey[] | null =>
+  typeof version === "number" && Object.hasOwn(SCHEMA_VERSIONS, version)
+    ? (SCHEMA_VERSIONS[version] ?? null)
+    : null;
+
+/** What a value needs under a schema version, or null when it fits. */
+export function checkValue(
+  key: string,
+  value: unknown,
+  version: number,
+): string | null {
+  const keys = keysOf(version);
+  if (!keys) return `schema version ${version} has no reader`;
+  if (!isRuleKey(key) || !keys.includes(key)) return `no key ${key}`;
+  try {
+    KEYS[key](value);
+    return null;
+  } catch (error) {
+    return (error as Error).message;
+  }
+}
+
+/**
+ * Keys whose value is one number, and that number's field: the only keys a
+ * book may mark as a floor (rulebook design 2.7).
+ */
+export const FLOOR_FIELDS: Readonly<
+  Partial<Record<RuleKey, "games" | "days" | "players">>
+> = {
+  major_minimum: "games",
+  second_major_minimum: "games",
+  third_major_minimum: "games",
+  game_misconduct_games: "games",
+  appeal_minimum_games: "games",
+  reentry_total_games: "games",
+  appeal_days: "days",
+  start_minimum: "players",
+  forfeit_below: "players",
+};
 
 /** The value as stored JSON, or null to unset it. Throws an InputError naming the key. */
 export function validateValue(key: string, value: unknown): string | null {
-  const check = KEYS[key];
+  const check = isRuleKey(key) ? KEYS[key] : undefined;
   if (!check) throw new InputError("Choose a rule value.", "key");
   if (value === null || value === undefined) return null;
   try {

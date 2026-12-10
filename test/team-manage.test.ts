@@ -171,10 +171,10 @@ describe("Manage game access", () => {
     expect(body).toContain("(no Discord)");
     expect(body).toContain(`tm:game:${id}:answers`);
     const refused = text(await send(click(`tm:game:${id}:manage`, player)));
-    expect(refused).toContain("Captains and Alternates only");
+    expect(refused).toContain("Captains and alternates only");
     expect(refused).toContain("My games");
     expect(text(await send(click(`tm:game:${id}:game`, player)))).toContain(
-      "Captains and Alternates only",
+      "Captains and alternates only",
     );
     expect(text(await send(click(`tm:game:${id}:manage`, outsider)))).toContain(
       "Not on Blue Team",
@@ -222,7 +222,7 @@ describe("Manage game on a game that was called off", () => {
     expect(await status(id)).toBe("cancelled");
     expect(
       text(await send(click(`tm:game:${id}:restore-confirm`, player))),
-    ).toContain("Captains and Alternates only");
+    ).toContain("Captains and alternates only");
     expect(await status(id)).toBe("cancelled");
     await send(click(`tm:game:${id}:restore-confirm`));
     expect(await status(id)).toBe("scheduled");
@@ -277,11 +277,11 @@ describe("answer for", () => {
     await seed();
     const id = await game();
     expect(text(await send(click(`tm:game:${id}:in:cap`, player)))).toContain(
-      "Captains and Alternates only",
+      "Captains and alternates only",
     );
     expect(
       text(await send(click(`tm:game:${id}:for`, player, { values: ["cap"] }))),
-    ).toContain("Captains and Alternates only");
+    ).toContain("Captains and alternates only");
     const started = await game(nowSeconds() + 3600);
     await inServer((sql) =>
       sql.exec(
@@ -436,7 +436,7 @@ describe("Nudge Now", () => {
     const id = await game();
     expect(
       text(await send(click(`tm:game:${id}:nudge-send`, player))),
-    ).toContain("Captains and Alternates only");
+    ).toContain("Captains and alternates only");
     await inServer((sql) =>
       sql.exec(
         "UPDATE games SET starts_at = ? WHERE id = ?",
@@ -500,7 +500,7 @@ describe("Team settings", () => {
     await seed();
     const id = await game();
     expect(text(await send(click(`tm:game:${id}:settings`, player)))).toContain(
-      "Captains and Alternates only",
+      "Captains and alternates only",
     );
     const save = settingsForm(id, { max_lines: "4" });
     const one = text(await send(save));
