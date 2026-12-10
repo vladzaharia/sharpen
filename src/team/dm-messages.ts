@@ -1,4 +1,12 @@
-import { A_MANAGER } from "../copy";
+import {
+  A_MANAGER,
+  PHONE_AT,
+  PHONE_CLEARED,
+  PHONE_CLEARED_LINE,
+  PHONE_SAVED,
+  PHONE_SET_TITLE,
+  PHONE_WHO,
+} from "../copy";
 import { escapeMarkdown, keepOrder, richMessage } from "../discord-layout";
 import {
   componentEmoji,
@@ -14,6 +22,7 @@ import { type CardGame, calledOffWord, gameName } from "./card";
 import type { Duty } from "./duties";
 import { dutyWord } from "./duties-discord";
 import { myGamesId } from "./my-games";
+import { phoneChangeRow, phoneClearRow } from "./phone-controls";
 import { placeLine } from "./place";
 import { reminderIds } from "./reminders";
 import { type Spot, slotKind, slotLine, slotPosition } from "./roster";
@@ -541,3 +550,23 @@ export function lineupChangedMessage(
     ]),
   );
 }
+
+/** The DM that tells a person someone else saved a number for them, with the one control that clears it. */
+export const phoneSetMessage = (
+  guildId: string,
+  role: keyof typeof PHONE_SET_TITLE,
+  serverName?: string,
+): Message =>
+  richMessage(
+    PHONE_SET_TITLE[role],
+    [...(serverName ? [PHONE_AT(escapeMarkdown(serverName))] : []), PHONE_WHO],
+    [phoneClearRow(guildId)],
+  );
+
+/** What that DM becomes once the number is cleared: the way back is to add one. */
+export const phoneClearedMessage = (guildId: string): Message =>
+  richMessage(PHONE_CLEARED, [PHONE_CLEARED_LINE], [phoneChangeRow(guildId)]);
+
+/** The answer to a number the person added themself: it can be cleared again. */
+export const phoneSavedMessage = (guildId: string): Message =>
+  richMessage(PHONE_SAVED, [PHONE_WHO], [phoneClearRow(guildId)]);

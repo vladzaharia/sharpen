@@ -628,6 +628,22 @@ export const PHONE = "Phone";
 export const PHONE_WHO = "Your Captains, Alternates and managers see it.";
 export const PHONE_WHO_THEIRS =
   "Their Captains, Alternates and managers see it.";
+/** What a write refuses with when the person asked that nobody keep a number for them. */
+export const PHONE_REFUSED = "They asked us not to keep a number";
+/** The DM that tells a person a number was saved for them, and what clearing it says. */
+export const PHONE_SET_TITLE = {
+  captain: "A Captain saved your phone number",
+  alternate: "An Alternate saved your phone number",
+  manager: "A manager saved your phone number",
+} as const;
+export const PHONE_CLEAR = "Clear";
+export const PHONE_CHANGE = "Add my number";
+export const PHONE_MODAL_TITLE = "Phone number";
+export const PHONE_SAVED = "Number saved";
+export const PHONE_RETRY = "Try again";
+export const PHONE_AT = (server: string) => `In ${server}.`;
+export const PHONE_CLEARED = "Number cleared";
+export const PHONE_CLEARED_LINE = "Nobody can add one for you.";
 export const SUB_REQUESTS = {
   off: "Off",
   teams: "My teams",

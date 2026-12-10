@@ -2167,6 +2167,8 @@ export class Workshop extends DurableObject<Env> {
                   rank: who.rank,
                   manager: who.access.manager,
                   personId,
+                  guildId: this.ctx.storage.kv.get<string>("guild-id"),
+                  guildName: this.serverBrand()?.name,
                 },
                 Math.floor(Date.now() / 1000),
                 requestId,
@@ -6788,7 +6790,12 @@ export class Workshop extends DurableObject<Env> {
             payload.personId,
             payload.phone,
             Math.floor(Date.now() / 1000),
-            { roles: settings, manager: true },
+            {
+              roles: settings,
+              manager: true,
+              guildId: this.ctx.storage.kv.get<string>("guild-id"),
+              guildName: this.serverBrand()?.name,
+            },
           );
           // The number is never kept in the ledger: a replay compares a digest of it.
           return { personId: payload.personId, digest, saved: true as const };
@@ -6796,6 +6803,8 @@ export class Workshop extends DurableObject<Env> {
       );
       if (stored.personId !== payload.personId || stored.digest !== digest)
         return { error: REQUEST_OUT_OF_DATE };
+      // The notice that tells the person goes out now, not at the next unrelated alarm.
+      await this.schedule();
       return { result: { saved: true } };
     } catch (error) {
       if (error instanceof InputError) return { error: error.message };

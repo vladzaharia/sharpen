@@ -10,6 +10,7 @@ import {
   MERGED_COLUMNS,
 } from "../src/team/merge";
 import { teamModule } from "../src/team/module";
+import { setPhone } from "../src/team/phone";
 import { playersView } from "../src/team/players";
 import { savePositions } from "../src/team/positions";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
@@ -1055,6 +1056,99 @@ describe("Player app rows on a merge", () => {
       act(sql, manager, unlink);
       expect(snapshot(sql)).toEqual(before);
     }));
+
+  describe("a refused number", () => {
+    const meta = (
+      sql: Sql,
+      who: string,
+      refused: number | null,
+      role: string | null,
+    ) =>
+      sql.exec(
+        "INSERT INTO person_phone_meta (person_id, set_role, refused_at) VALUES (?, ?, ?)",
+        who,
+        role,
+        refused,
+      );
+    const state = (sql: Sql) => ({
+      phones: rows(sql, "SELECT person_id, phone FROM person_phones"),
+      meta: rows(
+        sql,
+        "SELECT person_id, set_role, refused_at FROM person_phone_meta ORDER BY person_id",
+      ),
+    });
+
+    it("keeps the refusal and drops the player's number when the account refused", () =>
+      inServer((sql) => {
+        seed(sql);
+        phone(sql, "px", "+15550101", "pb");
+        meta(sql, "px", null, "captain");
+        meta(sql, "pa", 5, null);
+        const before = state(sql);
+        act(sql, manager, merge());
+        expect(state(sql)).toEqual({
+          phones: [],
+          meta: [{ person_id: "px", set_role: null, refused_at: 5 }],
+        });
+        act(sql, manager, unlink);
+        expect(state(sql)).toEqual(before);
+      }));
+
+    it("keeps the refusal when the player's side had none and no meta row", () =>
+      inServer((sql) => {
+        seed(sql);
+        phone(sql, "px", "+15550101", "pb");
+        meta(sql, "pa", 5, null);
+        const before = state(sql);
+        act(sql, manager, merge());
+        expect(state(sql)).toEqual({
+          phones: [],
+          meta: [{ person_id: "px", set_role: null, refused_at: 5 }],
+        });
+        act(sql, manager, unlink);
+        expect(state(sql)).toEqual(before);
+      }));
+
+    it("Unlink after a refusal made while merged gives neither side a number and both the refusal", () =>
+      inServer((sql) => {
+        seed(sql);
+        phone(sql, "px", "+15550101", "pb");
+        meta(sql, "px", null, "captain");
+        phone(sql, "pa", "+15550100", "pa");
+        meta(sql, "pa", null, "self");
+        act(sql, manager, merge());
+        setPhone(sql, "px", "px", "", 9_999_999_999, {
+          roles: { captainRoleId: "c", alternateRoleId: "a" },
+        });
+        act(sql, manager, unlink);
+        expect(state(sql).phones).toEqual([]);
+        expect(
+          rows(
+            sql,
+            "SELECT person_id, refused_at IS NOT NULL AS refused FROM person_phone_meta ORDER BY person_id",
+          ),
+        ).toEqual([
+          { person_id: "pa", refused: 1 },
+          { person_id: "px", refused: 1 },
+        ]);
+      }));
+
+    it("keeps the player's refusal and drops the account's number", () =>
+      inServer((sql) => {
+        seed(sql);
+        phone(sql, "pa", "+15550100", "pa");
+        meta(sql, "pa", null, "self");
+        meta(sql, "px", 7, null);
+        const before = state(sql);
+        act(sql, manager, merge());
+        expect(state(sql)).toEqual({
+          phones: [],
+          meta: [{ person_id: "px", set_role: null, refused_at: 7 }],
+        });
+        act(sql, manager, unlink);
+        expect(state(sql)).toEqual(before);
+      }));
+  });
 
   it("Unlink gives the retired person's rows back", () =>
     inServer((sql) => {
