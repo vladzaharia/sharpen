@@ -196,6 +196,45 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
   const search = useSearch({ strict: false });
   const { guild } = useWorkspace();
   const threadCheck = useWrite(guild, data.csrf, "team");
+  const acceptWrite = useWrite(guild, data.csrf, true);
+  const [accepting, setAccepting] = useState(false);
+  /** One call per suggestion, so each outcome stands alone and the toast says what happened to each. */
+  const acceptEach = async (
+    items: Suggestion[],
+    text: (item: Suggestion) => string,
+  ) => {
+    setAccepting(true);
+    const saved: string[] = [];
+    const missed: string[] = [];
+    for (const item of items) {
+      try {
+        const result = await acceptWrite.mutateAsync({
+          action: "team-suggestions-accept",
+          items: [
+            {
+              kind: item.kind,
+              teamId: item.teamId,
+              targetRef: item.targetRef,
+            },
+          ],
+          strongOnly: false,
+        });
+        if (result.applied) saved.push(text(item));
+        else missed.push(`${text(item)} is no longer available to link`);
+      } catch (error) {
+        missed.push(
+          `${text(item)}: ${error instanceof Error ? error.message : "Unable to save."}`,
+        );
+      }
+    }
+    setAccepting(false);
+    if (missed.length === 0) toast(`Saved ${saved.join(" and ")}.`);
+    else
+      toast(
+        `${saved.length ? `Saved ${saved.join(" and ")}. ` : ""}Couldn’t save ${missed.join("; ")}`,
+        "error",
+      );
+  };
   const linkOf = (team: Team) =>
     data.links.find((link) => link.id === team.id) ?? {
       id: team.id,
@@ -352,23 +391,29 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                   Open
                 </Link>
               );
+              const reinstallPrimary = pending.length === 0 && !!reinstall;
+              const reinstallLink = (className?: string) =>
+                reinstall ? (
+                  <a
+                    className={className}
+                    href={reinstall}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={(event) => {
+                      if (!embedded) return;
+                      event.preventDefault();
+                      void openOutside(reinstall);
+                    }}
+                  >
+                    Reinstall
+                  </a>
+                ) : null;
               const suggestionText = (item: Suggestion) =>
                 item.kind === "team-role"
                   ? `@${roleName(data, item.targetRef)}`
                   : `#${channelName(data, item.targetRef)}`;
               const accept = (items: Suggestion[]) =>
-                void act(
-                  {
-                    action: "team-suggestions-accept",
-                    items: items.map((item) => ({
-                      kind: item.kind,
-                      teamId: item.teamId,
-                      targetRef: item.targetRef,
-                    })),
-                    strongOnly: false,
-                  },
-                  "Link saved.",
-                );
+                void acceptEach(items, suggestionText);
               const rolesFree =
                 data.manager && link.roles.length === 0 && !roleSuggestion;
               const channelFree =
@@ -423,32 +468,33 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                           <Chips data={data} link={link} />
                         </LinkCell>
                       )}
-                      {(link.channelId || link.effective) && (
-                        <LinkCell
-                          manager={data.manager}
-                          label={`Channel of ${team.name}`}
-                          onOpen={() => setDialog({ kind: "channel", team })}
-                        >
-                          {link.channelId && !diverted(link) ? (
-                            !data.channels ? (
-                              <span className="link-empty">Unavailable</span>
-                            ) : channel ? (
-                              <span>#{channel}</span>
-                            ) : (
-                              <span className="link-chip link-chip--deleted">
-                                Deleted channel
+                      {!channelSuggestion &&
+                        (link.channelId || link.effective) && (
+                          <LinkCell
+                            manager={data.manager}
+                            label={`Channel of ${team.name}`}
+                            onOpen={() => setDialog({ kind: "channel", team })}
+                          >
+                            {link.channelId && !diverted(link) ? (
+                              !data.channels ? (
+                                <span className="link-empty">Unavailable</span>
+                              ) : channel ? (
+                                <span>#{channel}</span>
+                              ) : (
+                                <span className="link-chip link-chip--deleted">
+                                  Deleted channel
+                                </span>
+                              )
+                            ) : link.effective ? (
+                              <span>
+                                {SLOT_COPY[link.effective.via].label}
+                                {data.channels &&
+                                  channelName(data, link.effective.channelId) &&
+                                  ` · #${channelName(data, link.effective.channelId)}`}
                               </span>
-                            )
-                          ) : link.effective ? (
-                            <span>
-                              {SLOT_COPY[link.effective.via].label}
-                              {data.channels &&
-                                channelName(data, link.effective.channelId) &&
-                                ` · #${channelName(data, link.effective.channelId)}`}
-                            </span>
-                          ) : null}
-                        </LinkCell>
-                      )}
+                            ) : null}
+                          </LinkCell>
+                        )}
                       {pending.length > 0 && (
                         <span className="team-row__suggested">
                           <span className="link-empty">Suggested:</span>
@@ -489,11 +535,13 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                         aria-label={`Accept ${pending
                           .map(suggestionText)
                           .join(" and ")} for ${team.name}`}
-                        disabled={busy}
+                        disabled={busy || accepting}
                         onClick={() => accept(pending)}
                       >
                         Accept
                       </Button>
+                    ) : reinstallPrimary ? (
+                      reinstallLink("button button--primary")
                     ) : canRecheck ? (
                       <Button
                         variant="primary"
@@ -523,7 +571,7 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                         pending.map((item) => (
                           <RowMenuItem
                             key={item.kind}
-                            disabled={busy}
+                            disabled={busy || accepting}
                             onClick={() => accept([item])}
                           >
                             Accept {suggestionText(item)}
@@ -553,24 +601,17 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                             Link channel
                           </RowMenuItem>
                         )}
-                      {canRecheck && pending.length > 0 && (
-                        <RowMenuItem onClick={recheck}>Check again</RowMenuItem>
-                      )}
-                      {reinstall && (
-                        <RowMenuItem
-                          render={
-                            <a
-                              href={reinstall}
-                              target="_blank"
-                              rel="noreferrer"
-                              onClick={(event) => {
-                                if (!embedded) return;
-                                event.preventDefault();
-                                void openOutside(reinstall);
-                              }}
-                            />
-                          }
-                        >
+                      {canRecheck &&
+                        (pending.length > 0 || reinstallPrimary) && (
+                          <RowMenuItem
+                            disabled={busy || threadCheck.isPending}
+                            onClick={recheck}
+                          >
+                            Check again
+                          </RowMenuItem>
+                        )}
+                      {reinstall && !reinstallPrimary && (
+                        <RowMenuItem render={reinstallLink() ?? undefined}>
                           Reinstall
                         </RowMenuItem>
                       )}

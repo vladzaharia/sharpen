@@ -1619,6 +1619,10 @@ try {
             json: { error: "Unable to confirm sharpening." },
           });
         }
+        if (payload.action === "team-suggestions-accept")
+          return route.fulfill({
+            json: { saved: true, applied: payload.items.length },
+          });
         if (payload.action === "positions-import") {
           assert.match(payload.csv, /^Name,/);
           const imported = payload.dryRun ? 0 : 3;
@@ -1858,9 +1862,10 @@ try {
         );
         await page
           .getByRole("status")
-          .filter({ hasText: "Link saved." })
+          .filter({ hasText: "Saved @Fog Hawks" })
           .waitFor();
         assert.equal(accepted.action, "team-suggestions-accept");
+        assert.equal(accepted.items.length, 1);
         assert.equal(accepted.items[0].teamId, team2.id);
         await page.getByRole("button", { name: "Roles of Ice Owls" }).click();
         const rolesDialog = page.getByRole("dialog", {
@@ -2069,24 +2074,23 @@ try {
         await page.getByText("No thread", { exact: true }).waitFor();
         const teamRow = (name) =>
           page.locator(".team-row").filter({ hasText: name });
-        await teamRow(team.name)
-          .getByRole("button", { name: `Actions for ${team.name}` })
-          .click();
         const reinstall = new URL(
-          await page
-            .getByRole("menuitem", { name: "Reinstall", exact: true })
+          await teamRow(team.name)
+            .getByRole("link", { name: "Reinstall", exact: true })
             .getAttribute("href"),
         );
-        await page.keyboard.press("Escape");
         assert.equal(reinstall.searchParams.get("guild_id"), guildId);
         assert.equal(
           reinstall.searchParams.get("permissions"),
           "2252143411088384",
         );
         await screenshot("teams-no-thread");
+        await teamRow(team.name)
+          .getByRole("button", { name: `Actions for ${team.name}` })
+          .click();
         const threadCheck = await written(() =>
-          teamRow(team.name)
-            .getByRole("button", { name: "Check again", exact: true })
+          page
+            .getByRole("menuitem", { name: "Check again", exact: true })
             .click(),
         );
         assert.equal(threadCheck.action, "thread-check");
