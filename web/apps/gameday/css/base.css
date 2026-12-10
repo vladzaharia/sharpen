@@ -631,17 +631,7 @@
   .player-row.is-exception .player-name small {
     color: var(--warning);
   }
-  .lineup-method {
-    display: grid;
-    grid-template-columns: minmax(0, 24rem) auto;
-    justify-content: start;
-    gap: var(--control-gap);
-    align-items: center;
-  }
   @media (prefers-reduced-motion: no-preference) {
-    .lineup-method[data-queued] .segmented > .button[aria-pressed="true"] {
-      animation: roll-sending 1s ease-in-out infinite alternate;
-    }
     .player-panel {
       animation: lineup-redraw 0.28s ease-out;
     }

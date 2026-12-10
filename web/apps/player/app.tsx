@@ -1,0 +1,126 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link, useRouterState } from "@tanstack/react-router";
+import {
+  CalendarDays,
+  CircleUserRound,
+  House,
+  Snowflake,
+  Swords,
+} from "lucide-react";
+import type { ReactNode } from "react";
+import { JerseyDisc } from "../../brand";
+import { playerPaths } from "../../routes";
+import { Avatar, Brand } from "../../ui";
+import { scopedSearch, useWorkspace } from "../../workspace";
+import { AppShell } from "../shell";
+import { meQuery } from "./api";
+import "./css/app.css";
+
+const TABS = [
+  { to: playerPaths.home, label: "Home", icon: House },
+  { to: playerPaths.schedule, label: "Schedule", icon: CalendarDays },
+  { to: playerPaths.games, label: "Games", icon: Swords },
+  { to: playerPaths.sharpening, label: "Sharpening", icon: Snowflake },
+  { to: playerPaths.profile, label: "Profile", icon: CircleUserRound },
+] as const;
+
+/** The Player app frame: tabs at the bottom on a phone and down the left from a tablet up. */
+export function PlayerApp({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  const { guild, server } = useWorkspace();
+  const me = useQuery({ ...meQuery(guild), retry: false });
+  const search = scopedSearch({}, guild);
+  const path = useRouterState({ select: (state) => state.location.pathname });
+  // Settings lives under Profile.
+  const onSettings = path.startsWith(playerPaths.settings);
+  const gameDay = me.data?.gameDay === true;
+  const numeral = me.data?.numeral;
+  return (
+    <AppShell
+      app="player"
+      title={title}
+      label="Sharpen"
+      dock={
+        <>
+          <Brand
+            to={playerPaths.home}
+            search={search}
+            className="player-brand"
+          />
+          <nav className="player-tabs" aria-label="Sharpen">
+            {TABS.map(({ to, label, icon: Icon }) => (
+              <Link
+                key={to}
+                to={to}
+                search={search}
+                className="player-tab"
+                activeOptions={{ exact: to === playerPaths.home }}
+                activeProps={{ "aria-current": "page", "data-active": "" }}
+                {...(onSettings && to === playerPaths.profile
+                  ? { "aria-current": "page", "data-active": "" }
+                  : {})}
+              >
+                {to === playerPaths.profile && numeral ? (
+                  <JerseyDisc number={numeral} size={24} variant="default" />
+                ) : (
+                  <Icon aria-hidden />
+                )}
+                <span>{label}</span>
+              </Link>
+            ))}
+            {gameDay ? (
+              <Link
+                to="/apps/gameday"
+                search={search}
+                className="player-tab player-tab--gameday"
+              >
+                <Swords aria-hidden />
+                <span>Game Day</span>
+              </Link>
+            ) : null}
+          </nav>
+        </>
+      }
+    >
+      <header className="app-header player-header">
+        <img
+          className="player-header__logo"
+          src="/brand/four-reverse.svg"
+          width="28"
+          height="28"
+          alt="Sharpen"
+        />
+        <h1>{title}</h1>
+        {gameDay ? (
+          <Link
+            to="/apps/gameday"
+            search={search}
+            className="button button--secondary player-header__gameday"
+          >
+            Game Day
+          </Link>
+        ) : null}
+        <Link
+          to="/apps"
+          search={{ from: "app" }}
+          className="player-server"
+          aria-label={server?.name ? `${server.name}, all apps` : "All apps"}
+        >
+          <Avatar
+            name={server?.name ?? "Sharpen"}
+            src={server?.icon}
+            size={32}
+          />
+        </Link>
+      </header>
+      <div className="app-page">
+        <div className="player-page">{children}</div>
+      </div>
+    </AppShell>
+  );
+}

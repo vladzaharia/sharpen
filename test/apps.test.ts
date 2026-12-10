@@ -1,10 +1,9 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { signCookie } from "../src/auth";
-import { type AppContext, appGrants } from "../src/core/apps";
+import { type AppContext, type AppGrant, appGrants } from "../src/core/apps";
 import { confirm } from "../src/core/links";
 import { runMigrations } from "../src/core/migrations";
-import { setModule } from "../src/core/module-registry";
 import { Profiles } from "../src/profiles";
 import { signServer } from "../src/server-link";
 import type { Actor, Settings } from "../src/settings";
@@ -25,6 +24,10 @@ const settings = {
   alternateRoleId: "alt",
   timeZone: "America/Los_Angeles",
 } as Settings;
+const ids = (result: { apps: { id: string }[] }) =>
+  result.apps.map((app) => app.id);
+const gameDay = (result: { apps: { id: string; grant: AppGrant }[] }) =>
+  result.apps.find((app) => app.id === "gameday");
 const member = (roles: string[], id = "100000000000000050"): Actor => ({
   id,
   name: "Member",
@@ -40,6 +43,7 @@ function grants(
     modules = ["team"],
     sharpener = false,
     games = [] as [string, string, string, string][],
+    playsFor = false,
   } = {},
 ) {
   return runInDurableObject(
@@ -53,6 +57,13 @@ function grants(
       confirm(sql, "team-role", blue, "b", "admin");
       confirm(sql, "team-role", purple, "p", "admin");
       profiles.ensure(actor);
+      if (playsFor)
+        sql.exec(
+          "INSERT INTO team_players (team_id, person_id, added_by, added_at) SELECT ?, person_id, ?, 0 FROM profiles WHERE discord_id = ?",
+          blue,
+          actor.id,
+          actor.id,
+        );
       for (const [team, date, time, opponent] of games)
         addGame(
           sql,
@@ -81,15 +92,15 @@ function grants(
 describe("app grants", () => {
   it("gives Game day to a Captain or Alternate with the team module on, listing their teams", async () => {
     const result = await grants(member(["b", "p", "cap"]));
-    expect(result.apps.map((app) => app.id)).toEqual(["gameday"]);
+    expect(ids(result)).toEqual(["player", "gameday"]);
     // A Captain or Alternate is offered Game day, never the Dashboard.
-    expect(result.apps[0]?.grant.teams?.map((team) => team.name)).toEqual([
+    expect(gameDay(result)?.grant.teams?.map((team) => team.name)).toEqual([
       "Blue Team",
       "Purple Team",
     ]);
-    expect(result.apps[0]?.grant.context).toBe("Blue Team · Purple Team");
+    expect(gameDay(result)?.grant.context).toBe("Blue Team · Purple Team");
     const alternate = await grants(member(["p", "alt"]));
-    expect(alternate.apps[0]?.grant.teams?.map((team) => team.name)).toEqual([
+    expect(gameDay(alternate)?.grant.teams?.map((team) => team.name)).toEqual([
       "Purple Team",
     ]);
   });
@@ -98,14 +109,14 @@ describe("app grants", () => {
     const tonight = await grants(member(["b", "p", "cap"]), {
       games: [["blue", "2030-03-17", "22:15", "Wolves"]],
     });
-    expect(tonight.apps[0]?.grant).toMatchObject({
+    expect(gameDay(tonight)?.grant).toMatchObject({
       context: "Blue Team vs Wolves · Tonight 10:15 PM",
       today: true,
     });
     const later = await grants(member(["b", "cap"]), {
       games: [["blue", "2030-03-19", "19:00", "Wolves"]],
     });
-    expect(later.apps[0]?.grant).toMatchObject({
+    expect(gameDay(later)?.grant).toMatchObject({
       context: "Blue Team vs Wolves · Tue, Mar 19 7:00 PM",
       today: false,
     });
@@ -115,25 +126,44 @@ describe("app grants", () => {
         ["purple", "2030-03-17", "21:00", "Owls"],
       ],
     });
-    expect(two.apps[0]?.grant).toMatchObject({
+    expect(gameDay(two)?.grant).toMatchObject({
       context: "Purple Team · Blue Team · 2 games today",
       today: true,
     });
   });
 
-  it("gives Game day to nobody who is only a player, or an administrator without a rank", async () => {
-    expect((await grants(member(["b"]))).apps).toEqual([]);
+  it("gives Sharpen to every member, with their next game, and Game day to nobody who is only a player or an administrator without a rank", async () => {
+    const skater = await grants(member(["b"]));
+    expect(ids(skater)).toEqual(["player"]);
+    expect(skater.apps[0]?.grant).toEqual({
+      context: "No games yet",
+      today: false,
+    });
     const administrator = {
       ...member([], "100000000000000051"),
       permissions: "8",
     };
-    expect((await grants(administrator)).apps).toEqual([]);
+    expect(ids(await grants(administrator))).toEqual(["player"]);
   });
 
-  it("hides Game day while the team module is off", async () => {
-    expect((await grants(member(["b", "cap"]), { modules: [] })).apps).toEqual(
-      [],
-    );
+  it("hides Game day while the team module is off, and keeps Sharpen", async () => {
+    expect(ids(await grants(member(["b", "cap"]), { modules: [] }))).toEqual([
+      "player",
+    ]);
+  });
+
+  it("gives Sharpen to a member with a team, with their next game", async () => {
+    const result = await grants(member(["b"]), {
+      playsFor: true,
+      games: [["blue", "2030-03-19", "19:00", "Wolves"]],
+    });
+    expect(result.apps[0]).toMatchObject({
+      id: "player",
+      grant: {
+        context: "Blue Team vs Wolves · Tue, Mar 19 7:00 PM",
+        today: false,
+      },
+    });
   });
 
   it("gives Sharpening to a sharpener, labelled Walk-in with no session today", async () => {
@@ -141,31 +171,30 @@ describe("app grants", () => {
       sharpener: true,
       modules: ["sharpening"],
     });
-    expect(result.apps).toEqual([
-      {
-        id: "sharpening",
-        grant: { context: "Walk-in", today: false },
-      },
-      { id: "dashboard", grant: { context: "Sharpener", today: false } },
-    ]);
+    expect(ids(result)).toEqual(["player", "sharpening", "dashboard"]);
+    expect(result.apps).toContainEqual({
+      id: "sharpening",
+      grant: { context: "Walk-in", today: false },
+    });
+    expect(result.apps).toContainEqual({
+      id: "dashboard",
+      grant: { context: "Sharpener", today: false },
+    });
   });
 
   it("gives no Sharpening app while the module is off", async () => {
     const result = await grants(member([]), { sharpener: true, modules: [] });
-    expect(result.apps.map((app) => app.id)).toEqual(["dashboard"]);
+    expect(ids(result)).toEqual(["player", "dashboard"]);
   });
 });
 
 describe("Workshop.apps", () => {
-  it("answers for the live actor, with only Sharpening while teams are off", async () => {
+  it("answers for the live actor, with Sharpen and no Game day while teams are off", async () => {
     await workshop().bootstrap(guildId);
     const operator = await workshop().apps(admin);
-    expect(operator.apps.map((app) => app.id)).toEqual([
-      "sharpening",
-      "dashboard",
-    ]);
+    expect(ids(operator)).toEqual(["player", "sharpening", "dashboard"]);
     const player = await workshop().apps(member(["cap"]));
-    expect(player).toEqual({ apps: [] });
+    expect(ids(player)).toEqual(["player"]);
   });
 });
 
@@ -201,22 +230,14 @@ describe("apps over HTTP", () => {
     return sessionCookie(session);
   }
 
-  // With Sharpening off the dashboard is the one app an administrator holds.
-  const onlyDashboard = async () => {
-    await workshop().bootstrap(guildId);
-    await runInDurableObject(workshop(), (_, state) =>
-      setModule(state.storage, "sharpening", false, "test", 0),
-    );
-  };
-
   it("refuses the list to someone who is not signed in", async () => {
     const response = await SELF.fetch("https://sharpen.example/api/apps");
     expect(response.status).toBe(401);
   });
 
   it("lists the apps a person holds and sends a single app straight to it", async () => {
-    await onlyDashboard();
-    const cookie = await login("32");
+    await workshop().bootstrap(guildId);
+    const cookie = await login("0");
     const list = await SELF.fetch("https://sharpen.example/api/apps", {
       headers: { Cookie: cookie },
     });
@@ -224,7 +245,7 @@ describe("apps over HTTP", () => {
     const body = (await list.json()) as {
       apps: { id: string; servers: { guildId: string }[] }[];
     };
-    expect(body.apps.map((app) => app.id)).toEqual(["dashboard"]);
+    expect(body.apps.map((app) => app.id)).toEqual(["player"]);
     expect(body.apps[0]?.servers[0]?.guildId).toBe(guildId);
 
     const entry = await SELF.fetch("https://sharpen.example/apps", {
@@ -233,18 +254,22 @@ describe("apps over HTTP", () => {
     });
     expect(entry.status).toBe(302);
     expect(entry.headers.get("Location")).toBe(
-      `https://sharpen.example/dashboard?guild=${guildId}`,
+      `https://sharpen.example/apps/player?guild=${guildId}`,
     );
+
+    // An administrator holds more than one app: the entry shows the list.
+    const several = await SELF.fetch("https://sharpen.example/apps", {
+      headers: { Cookie: await login("32") },
+      redirect: "manual",
+    });
+    expect(several.status).not.toBe(302);
   });
 
   it("opens the named server only when the person is in it", async () => {
     const other = "100000000000000777";
-    await onlyDashboard();
+    await workshop().bootstrap(guildId);
     await namespace().getByName(other).bootstrap(other);
-    await runInDurableObject(namespace().getByName(other), (_, state) =>
-      setModule(state.storage, "sharpening", false, "test", 0),
-    );
-    const cookie = await login("32", [guildId, other]);
+    const cookie = await login("0", [guildId, other]);
     const open = async (named: string, remembered: string) => {
       const entry = await SELF.fetch(
         `https://sharpen.example/apps?guild=${named}&sig=${signServer(secret, named)}`,
@@ -257,31 +282,25 @@ describe("apps over HTTP", () => {
     };
     // The named server wins over the remembered one, in either direction.
     expect(await open(other, guildId)).toBe(
-      `https://sharpen.example/dashboard?guild=${other}`,
+      `https://sharpen.example/apps/player?guild=${other}`,
     );
     expect(await open(guildId, other)).toBe(
-      `https://sharpen.example/dashboard?guild=${guildId}`,
+      `https://sharpen.example/apps/player?guild=${guildId}`,
     );
     // A server the person is not in falls back to the remembered one, signature or not.
     for (const named of ["100000000000000888", "abc", `${guildId}x`])
       expect(await open(named, other), named).toBe(
-        `https://sharpen.example/dashboard?guild=${other}`,
+        `https://sharpen.example/apps/player?guild=${other}`,
       );
   });
 
-  it("shows the list when arriving from an app, and when there is no app", async () => {
-    await onlyDashboard();
-    const cookie = await login("32");
+  it("shows the list when arriving from an app, even for a member with one app", async () => {
+    await workshop().bootstrap(guildId);
+    const cookie = await login("0");
     const fromApp = await SELF.fetch("https://sharpen.example/apps?from=app", {
       headers: { Cookie: cookie },
       redirect: "manual",
     });
     expect(fromApp.status).not.toBe(302);
-    const none = await login("0");
-    const empty = await SELF.fetch("https://sharpen.example/apps", {
-      headers: { Cookie: none },
-      redirect: "manual",
-    });
-    expect(empty.status).not.toBe(302);
   });
 });

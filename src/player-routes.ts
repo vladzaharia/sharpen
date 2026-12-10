@@ -12,6 +12,7 @@ function readOf(path: string): { view: PlayerView; id?: string } | null {
   if (path === "/api/player/games") return { view: "games" };
   if (path === "/api/player/me") return { view: "me" };
   if (path === "/api/player/schedule") return { view: "schedule" };
+  if (path === "/api/player/sharpening") return { view: "sharpening" };
   const game = /^\/api\/player\/games\/([^/]+)$/.exec(path);
   if (game) return { view: "game", id: decodeURIComponent(game[1] ?? "") };
   const person = /^\/api\/player\/players\/([^/]+)$/.exec(path);

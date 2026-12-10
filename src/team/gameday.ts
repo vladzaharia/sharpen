@@ -16,6 +16,7 @@ import { restorable } from "./restorable";
 
 const CALLED_OFF = ["cancelled", "postponed"];
 
+import { leagueLinked } from "./league/active";
 import type { Rank } from "./ranks";
 import { readRoster, slotKind, stagedChanges } from "./roster";
 import { gameSettings } from "./settings";
@@ -1167,6 +1168,7 @@ export function gamedaySnapshot(
     people,
     // Only the team's Captains, Alternates and managers read a snapshot; players never get the method.
     method: wireOf(methodOf(sql, game.team_id)),
+    leagueLinked: leagueLinked(sql, game.team_id),
     roster: roster && {
       state: roster.state,
       revision: roster.revision,

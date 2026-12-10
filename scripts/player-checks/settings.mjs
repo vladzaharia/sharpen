@@ -1,0 +1,295 @@
+import assert from "node:assert/strict";
+import { fixtureMedia } from "../browser-media.mjs";
+import { guildId, mockPlayer, person, playerUrl, teams } from "./fixture.mjs";
+
+const widths = [390, 820, 1440];
+const heights = { 390: 844, 820: 1180, 1440: 900 };
+
+const me = (o = {}) => ({
+  csrf: "csrf",
+  guildId,
+  ...person,
+  kind: "skater",
+  positions: ["W", "C", "D"],
+  teams,
+  stats: [],
+  lastGames: [],
+  dutyOptIns: [{ teamId: "t1", duties: ["beer", "water"] }],
+  gameDay: false,
+  phone: "+12065550199",
+  phoneSource: { by: "self", refused: false },
+  prefs: { subRequests: "any", subPositions: ["C", "D"], reminders: "all" },
+  ...o,
+});
+
+async function open(browser, origin, width, payload, refusing) {
+  const context = await browser.newContext({
+    bypassCSP: true,
+    viewport: { width, height: heights[width] },
+  });
+  const page = await context.newPage();
+  await fixtureMedia(page);
+  const state = await mockPlayer(page, origin, {});
+  // What each write saved, so the next read shows it.
+  const saved = { ...payload };
+  await page.route(`${origin}/api/player/me*`, (route) =>
+    route.fulfill({ json: saved }),
+  );
+  await page.route(`${origin}/api/player/action*`, async (route) => {
+    const body = route.request().postDataJSON();
+    state.actions.push(body);
+    if (refusing?.(body))
+      return route.fulfill({
+        status: 400,
+        json: {
+          error: "Enter a valid phone number.",
+          field: "phone",
+        },
+      });
+    if (body.action === "settings-save" && body.dutyOptIns)
+      saved.dutyOptIns = [
+        ...saved.dutyOptIns.filter(
+          (d) => d.teamId !== body.dutyOptIns[0].teamId,
+        ),
+        ...body.dutyOptIns,
+      ];
+    if (body.action === "settings-save" && body.positions) {
+      const p = body.positions;
+      saved.kind = p.kind;
+      saved.positions =
+        p.kind === "goalie" ? [] : ["C", "W", "D"].sort((a, b) => p[a] - p[b]);
+    }
+    return route.fulfill({ json: { saved: true } });
+  });
+  return { page, context, state };
+}
+
+const noOverflow = async (page, label) =>
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+    `${label}: wider than the viewport`,
+  );
+
+/** Waits until every finite animation on the page has finished. */
+const settled = (page) =>
+  page.waitForFunction(() =>
+    document
+      .getAnimations()
+      .every(
+        (a) =>
+          a.playState === "finished" ||
+          a.effect?.getTiming().iterations === Number.POSITIVE_INFINITY,
+      ),
+  );
+
+export default async function ({ browser, origin, output }) {
+  for (const width of widths) {
+    for (const [name, payload] of [
+      ["skater", me()],
+      ["goalie", me({ kind: "goalie", positions: [], teams: [teams[0]] })],
+    ]) {
+      const { page, context } = await open(browser, origin, width, payload);
+      await page.goto(playerUrl(origin, "/settings"), {
+        waitUntil: "domcontentloaded",
+      });
+      await page.getByRole("textbox", { name: "Phone" }).waitFor();
+      await page
+        .getByText("Your Captains, Alternates and managers see it.")
+        .waitFor();
+      await settled(page);
+      await noOverflow(page, `settings ${name} ${width}`);
+      await page.screenshot({
+        path: `${output}/settings-${name}-${width}.png`,
+        fullPage: true,
+      });
+      await context.close();
+    }
+    for (const [name, payload, line] of [
+      [
+        "captain",
+        me({ phoneSource: { by: "captain", refused: false } }),
+        "A Captain saved it",
+      ],
+      [
+        "refused",
+        me({ phone: null, phoneSource: { by: null, refused: true } }),
+        "Nobody can add one for you.",
+      ],
+    ]) {
+      const { page, context } = await open(browser, origin, width, payload);
+      await page.goto(playerUrl(origin, "/settings"), {
+        waitUntil: "domcontentloaded",
+      });
+      await page.getByRole("textbox", { name: "Phone" }).waitFor();
+      await page.getByText(line, { exact: true }).waitFor();
+      await page
+        .getByText("Your Captains, Alternates and managers see it.")
+        .waitFor();
+      await settled(page);
+      await noOverflow(page, `settings ${name} ${width}`);
+      await page.screenshot({
+        path: `${output}/settings-phone-${name}-${width}.png`,
+        fullPage: true,
+      });
+      await context.close();
+    }
+    for (const kind of ["failure", "loading"]) {
+      const context = await browser.newContext({
+        bypassCSP: true,
+        viewport: { width, height: heights[width] },
+      });
+      const page = await context.newPage();
+      await fixtureMedia(page);
+      await mockPlayer(page, origin, {});
+      await page.route(`${origin}/api/player/me*`, async (route) => {
+        if (kind === "loading") await new Promise((r) => setTimeout(r, 4000));
+        return route.fulfill({
+          status: 500,
+          json: { error: "Couldn’t load that." },
+        });
+      });
+      await page.goto(playerUrl(origin, "/settings"), {
+        waitUntil: "domcontentloaded",
+      });
+      if (kind === "failure")
+        await page.getByRole("button", { name: /retry/i }).waitFor();
+      else await page.locator(".player-loading").waitFor();
+      await noOverflow(page, `settings ${kind} ${width}`);
+      await page.screenshot({
+        path: `${output}/settings-${kind}-${width}.png`,
+        fullPage: true,
+      });
+      await context.close();
+    }
+  }
+
+  // Writes, from the phone.
+  const { page, state, context } = await open(
+    browser,
+    origin,
+    390,
+    me(),
+    (body) => body.action === "phone-save" && body.phone === "(206) 555-0000",
+  );
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto(playerUrl(origin, "/settings"), {
+    waitUntil: "domcontentloaded",
+  });
+  const phone = page.getByRole("textbox", { name: "Phone" });
+  await phone.waitFor();
+  assert.equal(await phone.inputValue(), "(206) 555-0199", "saved number");
+  assert.equal(
+    await page.getByText("A Captain saved it").count(),
+    0,
+    "no role line for my own number",
+  );
+  assert.equal(
+    await page.getByRole("radio", { name: /^All/ }).isChecked(),
+    true,
+    "reminders start on the saved level",
+  );
+  assert.equal(
+    await page.getByRole("switch", { name: "Center", exact: true }).isChecked(),
+    true,
+  );
+  assert.equal(
+    await page.getByRole("switch", { name: "Wing", exact: true }).isChecked(),
+    false,
+  );
+  await page.getByRole("switch", { name: "Wing", exact: true }).click();
+  await page
+    .getByText(/Sub at/)
+    .first()
+    .waitFor();
+  assert.deepEqual(state.actions.at(-1).subPositions, ["C", "W", "D"]);
+  const save = page.getByRole("button", { name: "Save" });
+  const clear = page.getByRole("button", { name: "Clear" });
+
+  // The number formats as it is typed; Save waits for a whole number.
+  await phone.fill("2065550142");
+  assert.equal(await phone.inputValue(), "(206) 555-0142");
+  await phone.fill("1 206 555 0142");
+  assert.equal(await phone.inputValue(), "(206) 555-0142");
+  await phone.fill("20655");
+  assert.equal(await save.isDisabled(), true);
+  assert.equal(await clear.isDisabled(), false);
+  await phone.fill("2065550142");
+  await save.click();
+  await page.getByText("Phone saved.").waitFor();
+  const phoneWrite = state.actions.find((a) => a.action === "phone-save");
+  assert.equal(phoneWrite.phone, "(206) 555-0142");
+  assert.match(phoneWrite.requestId, /^[0-9a-f-]{36}$/);
+  assert.equal(await phone.inputValue(), "(206) 555-0142");
+  assert.equal(await save.isDisabled(), true);
+
+  // A refused number says why under the field and keeps what was typed.
+  await phone.fill("2065550000");
+  await save.click();
+  await page
+    .locator(".field-error")
+    .getByText("Enter a valid phone number.")
+    .waitFor();
+  assert.equal(await phone.inputValue(), "(206) 555-0000");
+
+  // Clear sends an empty number and empties the field.
+  await clear.click();
+  await page.getByText("Phone cleared.").waitFor();
+  assert.equal(state.actions.at(-1).phone, "");
+  assert.equal(await phone.inputValue(), "");
+
+  // Positions: move Center up, then switch to Goalie.
+  await page.getByRole("button", { name: "Move Center up" }).click();
+  await page.getByText("Center first.").waitFor();
+  const ranked = state.actions.find((a) => a.positions);
+  assert.deepEqual(ranked.positions, { kind: "skater", C: 1, W: 2, D: 3 });
+  await page.getByText("Goalie", { exact: true }).first().click();
+  await page.getByText("Goalie first.").waitFor();
+  assert.deepEqual(state.actions.at(-1).positions, { kind: "goalie" });
+  assert.equal(
+    await page.getByRole("button", { name: /Move .* up/ }).count(),
+    0,
+  );
+
+  // A duty switch writes the team's whole list.
+  const pucks = page.getByRole("switch", { name: "Pucks" }).first();
+  assert.equal(await pucks.isChecked(), false);
+  await pucks.click();
+  await page.getByText(/Pucks on\./).waitFor();
+  const duty = state.actions.at(-1);
+  assert.equal(duty.dutyOptIns[0].teamId, "t1");
+  assert.deepEqual(duty.dutyOptIns[0].duties, ["beer", "pucks", "water"]);
+  assert.equal(await pucks.isChecked(), true);
+  await page.getByRole("switch", { name: "Beer" }).first().click();
+  await page.getByText("Beer off.").waitFor();
+  assert.deepEqual(state.actions.at(-1).dutyOptIns[0].duties, [
+    "pucks",
+    "water",
+  ]);
+
+  // Reminders and sub requests say what they bring and write one value.
+  await page.getByText("Game day", { exact: true }).click();
+  await page.getByText("Reminders: game day.").waitFor();
+  assert.equal(state.actions.at(-1).reminders, "gameday");
+  await page.getByText("My teams", { exact: true }).click();
+  await page.getByText("Sub requests: my teams.").waitFor();
+  assert.equal(state.actions.at(-1).subRequests, "teams");
+
+  // A failed write restores the control.
+  await page.route(`${origin}/api/player/action*`, (route) =>
+    route.fulfill({ status: 400, json: { error: "Couldn’t save that." } }),
+  );
+  await page.getByRole("switch", { name: "Snacks" }).first().click();
+  await page.getByText("Couldn’t save that.").first().waitFor();
+  await page.waitForFunction(
+    () =>
+      !document.querySelector('input[role="switch"]:disabled') &&
+      ![...document.querySelectorAll('input[role="switch"]')].some(
+        (i) => i.closest("li")?.textContent === "Snacks" && i.checked,
+      ),
+  );
+  assert.deepEqual(errors, []);
+  await context.close();
+}

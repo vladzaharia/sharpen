@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { Temporal } from "@js-temporal/polyfill";
 import { guildDetails, type ServerList, SignIns } from "./auth";
 import {
   type ChannelOverwrite,
@@ -25,6 +26,7 @@ import {
   HOLLOW_CHANGE_PASSES,
   HOLLOW_CHANGE_RULE,
   MODULE_OFF,
+  NO_RESERVATION,
   OPEN_EQUIPMENT,
   OPEN_SETTINGS,
   OPEN_TEAMS,
@@ -36,6 +38,8 @@ import {
   POST_REJECTED,
   pairs,
   passesPerBlade,
+  REQUEST_HOLLOW_AVAILABLE,
+  REQUEST_HOLLOW_INVALID,
   REQUEST_OUT_OF_DATE,
   RINK_UNAVAILABLE,
   SCHEDULE_REFUSED,
@@ -241,6 +245,7 @@ import {
   type PlayerEnv,
   parsePlayerAction,
   runPlayerAction,
+  SHARPENING_ACTIONS,
 } from "./player/actions";
 import { playerRead } from "./player/home";
 import type { PlayerReply, PlayerView } from "./player/views";
@@ -271,6 +276,7 @@ import {
   type RepeatSchedule,
 } from "./recurrence";
 import { cleanServerName } from "./server-name";
+import { sessionListed } from "./session-listing";
 import {
   sessionLifecycle,
   sessionStatus,
@@ -1670,6 +1676,13 @@ export class Workshop extends DurableObject<Env> {
   ): Promise<PlayerReply | null> {
     const who = this.teamGamesWho(actor);
     const sql = this.ctx.storage.sql;
+    if (view === "sharpening" && !this.sharpeningOn())
+      throw new InputError(SHARPENING_OFF);
+    const guildId = this.serverIdOrNull();
+    const viewable =
+      view === "sharpening" && guildId
+        ? await this.visibleChannelsIn(guildId, actor)
+        : undefined;
     return playerRead(
       {
         core: this.leagueCore(),
@@ -1680,6 +1693,10 @@ export class Workshop extends DurableObject<Env> {
         rank: who.rank,
         now: Math.floor(Date.now() / 1000),
         zone: this.settings().timeZone,
+        roles: actor.roles,
+        guildId,
+        viewable,
+        sharpeningOn: this.sharpeningOn(),
       },
       view,
       params,
@@ -1764,15 +1781,37 @@ export class Workshop extends DurableObject<Env> {
             }
           : action,
       );
+      // The channels this member can see are asked of Discord before the transaction opens.
       const key = `player:${actor.id}:${requestId}`;
+      // A replayed request does no fetch: its stored answer is returned as it was.
+      const replayed =
+        this.ctx.storage.sql
+          .exec("SELECT 1 FROM mutations WHERE id = ?", key)
+          .toArray().length > 0;
+      const viewable =
+        action.action === "reserve" && this.serverIdOrNull() && !replayed
+          ? await this.visibleChannelsIn(this.serverId(), actor)
+          : new Set<string>();
       const stored = runMutation(this.ctx.storage, "mutations", key, () => {
         this.writeRefusal(
-          action.action === "reserve" ? "player-reserve" : "player-action",
+          action.action === "register"
+            ? "profile-save"
+            : action.action === "reserve"
+              ? "player-reserve"
+              : SHARPENING_ACTIONS.includes(action.action)
+                ? "player-sharpening"
+                : "player-action",
         );
         const result =
-          action.action === "reserve"
-            ? this.playerReserve(actor, action)
-            : runPlayerAction(this.playerEnv(actor), action);
+          action.action === "register"
+            ? this.playerRegister(actor, action)
+            : action.action === "reserve"
+              ? this.playerReserve(actor, action, viewable)
+              : action.action === "cancel-reservation" ||
+                  action.action === "request-hollow" ||
+                  action.action === "withdraw-request"
+                ? this.playerSharpening(actor, action)
+                : runPlayerAction(this.playerEnv(actor), action);
         return { sent, result };
       });
       if (stored.sent !== sent) throw new InputError(REQUEST_OUT_OF_DATE);
@@ -1780,9 +1819,46 @@ export class Workshop extends DurableObject<Env> {
       return { result: stored.result };
     } catch (error) {
       if (error instanceof InputError)
-        return { error: error.message, field: error.field };
+        return {
+          error: await this.plainText(error.message),
+          field: error.field,
+        };
       throw error;
     }
+  }
+  /** Discord markup in a refusal as the web shows it: a role's name and a time in the server's zone. */
+  private async plainText(text: string): Promise<string> {
+    let out = text;
+    const roleIds = [...text.matchAll(/<@&(\d+)>/g)].map((m) => m[1] ?? "");
+    if (roleIds.length) {
+      const guildId = this.serverIdOrNull();
+      const named = guildId
+        ? await discordRequest<{ id: string; name: string }[]>(
+            "GET",
+            `/guilds/${guildId}/roles`,
+            undefined,
+            this.env.DISCORD_BOT_TOKEN,
+          ).catch(() => null)
+        : null;
+      for (const id of roleIds)
+        out = out.replaceAll(
+          `<@&${id}>`,
+          named?.find((r) => r.id === id)?.name ?? "a role",
+        );
+    }
+    const zone = this.settings().timeZone;
+    return out.replace(/<t:(\d+)(?::[a-zA-Z])?>/g, (_, at: string) => {
+      const when = Temporal.Instant.fromEpochMilliseconds(
+        Number(at) * 1000,
+      ).toZonedDateTimeISO(zone);
+      return when.toLocaleString("en-US", {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+      });
+    });
   }
   private playerEnv(actor: Actor): PlayerEnv {
     const sql = this.ctx.storage.sql;
@@ -1803,6 +1879,29 @@ export class Workshop extends DurableObject<Env> {
       now: Math.floor(Date.now() / 1000),
     };
   }
+  /** Register and edit: the Discord form's values into the same `profiles.register`, for the session's own profile only. */
+  private playerRegister(
+    actor: Actor,
+    action: Extract<
+      ReturnType<typeof parsePlayerAction>,
+      { action: "register" }
+    >,
+  ) {
+    this.profiles.ensure(actor);
+    const override = action.customTeam.trim();
+    this.profiles.register(actor.id, {
+      name: action.name,
+      number: action.number,
+      team:
+        override ||
+        (action.teamId === "custom"
+          ? "Independent"
+          : this.profiles.teams().find((t) => t.id === action.teamId)?.name) ||
+        "",
+      preferredHollow: action.hollow,
+    });
+    return { saved: true };
+  }
   /** The hollow comes from the submitted form; a reservation is never ring usage. */
   private playerReserve(
     actor: Actor,
@@ -1810,10 +1909,30 @@ export class Workshop extends DurableObject<Env> {
       ReturnType<typeof parsePlayerAction>,
       { action: "reserve" }
     >,
+    viewable: ReadonlySet<string>,
   ) {
     const config = this.config(action.sessionId);
     if (!config || config.guildId !== this.serverIdOrNull())
       throw new InputError("Session not found.");
+    // Only a session Discord's list shows this member: posted, active, in a channel they can view.
+    const post = this.ctx.storage.sql
+      .exec<{ active: number; message_id: string | null }>(
+        "SELECT active, message_id FROM posts WHERE id = ?",
+        config.id,
+      )
+      .toArray()[0];
+    // An offer or a reservation already held is a way in that Discord honours without the list.
+    const involved =
+      this.ctx.storage.sql
+        .exec(
+          "SELECT 1 FROM sharpen_offers WHERE session_id = ? AND user_id = ? AND outcome IS NULL",
+          config.id,
+          actor.id,
+        )
+        .toArray().length > 0 ||
+      this.bookings(config.id).some((r) => r.user_id === actor.id);
+    if (!involved && !sessionListed(post, config.channelId, viewable))
+      throw new InputError("This session is no longer available.");
     this.profiles.ensure(actor);
     this.canBook(config, actor, true);
     if (!this.profiles.read(actor.id).registered_at)
@@ -1832,10 +1951,77 @@ export class Workshop extends DurableObject<Env> {
     return {
       reserved: {
         sessionId: config.id,
-        slot: mine?.slot ?? null,
+        slot: mine ? mine.slot + 1 : null,
         hollow: action.hollow,
       },
     };
+  }
+  // N-API sharpening: the player's cancel and hollow requests, through the same methods as Discord.
+  private playerSharpening(
+    actor: Actor,
+    action: Extract<
+      ReturnType<typeof parsePlayerAction>,
+      { action: "cancel-reservation" | "request-hollow" | "withdraw-request" }
+    >,
+  ) {
+    if (action.action === "request-hollow") {
+      this.profiles.ensure(actor);
+      if (!this.profiles.read(actor.id).registered_at)
+        throw new InputError("Register first.");
+      const hollow = this.requestHollow(actor.id, action.hollow, action.note);
+      return { requested: { hollow } };
+    }
+    if (action.action === "withdraw-request") {
+      this.withdrawRequest(actor.id, action.hollow);
+      return { withdrawn: { hollow: action.hollow } };
+    }
+    const config = this.config(action.sessionId);
+    if (!config || config.guildId !== this.serverIdOrNull())
+      throw new InputError("Session not found.");
+    const booking = this.bookings(config.id).find(
+      (r) => r.user_id === actor.id,
+    );
+    // A slot the player no longer holds is stale; a session with no booking gets Discord's own refusal.
+    if (
+      booking &&
+      action.slot !== undefined &&
+      booking.slot + 1 !== action.slot
+    )
+      throw new InputError(REQUEST_OUT_OF_DATE);
+    this.cancel(config, actor.id);
+    return {
+      cancelled: { sessionId: config.id, slot: (booking?.slot ?? 0) + 1 },
+    };
+  }
+  /** A hollow request, as the Discord form and the Player app both make it; returns the hollow asked for. */
+  private requestHollow(
+    userId: string,
+    hollow: string | undefined,
+    note: string,
+  ): string {
+    if (
+      !hollow ||
+      !HOLLOW_CATALOG.some((h) => h.id === hollow) ||
+      note.length > 200
+    )
+      throw new InputError(REQUEST_HOLLOW_INVALID);
+    if (this.stock().some((h) => h.id === hollow && bookable(h)))
+      throw new InputError(REQUEST_HOLLOW_AVAILABLE);
+    this.ctx.storage.sql.exec(
+      "INSERT INTO requests VALUES (?, ?, ?, ?) ON CONFLICT(user_id, hollow_id) DO UPDATE SET note = excluded.note, created_at = excluded.created_at",
+      userId,
+      hollow,
+      note.trim(),
+      Date.now(),
+    );
+    return hollow;
+  }
+  private withdrawRequest(userId: string, hollow: string): void {
+    this.ctx.storage.sql.exec(
+      "DELETE FROM requests WHERE user_id = ? AND hollow_id = ?",
+      userId,
+      hollow,
+    );
   }
   /** `/api/gameday/game`: a refusal with its code for a missing game or anyone but its team's C/A. */
   async gamedayGame(actor: Actor, id: string, since: number | null) {
@@ -4031,29 +4217,34 @@ export class Workshop extends DurableObject<Env> {
   }
   // Channels the member can see, set just before a route lists or opens sessions.
   private viewable?: Set<string>;
-  private async visibleChannels(
-    i: Interaction,
+  private visibleChannels(i: Interaction, actor: Actor): Promise<Set<string>> {
+    return this.visibleChannelsIn(i.guild_id ?? "", actor, i.channel_id);
+  }
+  /** The channels of a server this member can view, from Discord; only `current` when Discord cannot be asked. */
+  private async visibleChannelsIn(
+    guildId: string,
     actor: Actor,
+    current?: string,
   ): Promise<Set<string>> {
-    const visible = new Set<string>(i.channel_id ? [i.channel_id] : []);
+    const visible = new Set<string>(current ? [current] : []);
     const token = this.env.DISCORD_BOT_TOKEN;
     try {
       const [roles, channels] = await Promise.all([
         discordRequest<{ id: string; permissions: string }[]>(
           "GET",
-          `/guilds/${i.guild_id}/roles`,
+          `/guilds/${guildId}/roles`,
           undefined,
           token,
         ),
         discordRequest<
           { id: string; permission_overwrites?: ChannelOverwrite[] }[]
-        >("GET", `/guilds/${i.guild_id}/channels`, undefined, token),
+        >("GET", `/guilds/${guildId}/channels`, undefined, token),
       ]);
       for (const channel of channels ?? [])
         if (
           canViewChannel(
             channelPermissions(
-              i.guild_id ?? "",
+              guildId,
               actor.id,
               actor.roles,
               roles ?? [],
@@ -4757,11 +4948,7 @@ export class Workshop extends DurableObject<Env> {
     }
     const withdraw = /^hollows:withdraw:([a-z0-9_-]+)$/.exec(custom);
     if (i.type === 3 && withdraw) {
-      this.ctx.storage.sql.exec(
-        "DELETE FROM requests WHERE user_id = ? AND hollow_id = ?",
-        actor.id,
-        withdraw[1] ?? "",
-      );
+      this.withdrawRequest(actor.id, withdraw[1] ?? "");
       return this.queue(i, requestsMessage(this.requestRows(actor.id)));
     }
     const stats = /^sharpen:stats:(overview|hollows|people|member)$/.exec(
@@ -4783,14 +4970,20 @@ export class Workshop extends DurableObject<Env> {
     }
     if (i.type === 3 && custom === "sharpen:upcoming") {
       const sessions = this.ctx.storage.sql
-        .exec<{ config: string; message_id: string | null }>(
-          "SELECT config, message_id FROM sessions JOIN posts ON sessions.id = posts.id WHERE posts.active = 1 AND json_extract(config, '$.startsAt') > ? AND COALESCE(json_extract(config, '$.cancelled'), 0) = 0 ORDER BY json_extract(config, '$.startsAt')",
+        .exec<{ config: string; message_id: string | null; active: number }>(
+          "SELECT config, message_id, posts.active FROM sessions JOIN posts ON sessions.id = posts.id WHERE posts.active = 1 AND json_extract(config, '$.startsAt') > ? AND COALESCE(json_extract(config, '$.cancelled'), 0) = 0 ORDER BY json_extract(config, '$.startsAt')",
           Math.floor(Date.now() / 1000),
         )
         .toArray()
         .filter((s) => this.viewable?.has(JSON.parse(s.config).channelId))
         .slice(0, 10);
-      const choices = sessions.filter((s) => s.message_id);
+      const choices = sessions.filter((s) =>
+        sessionListed(
+          s,
+          JSON.parse(s.config).channelId,
+          this.viewable ?? new Set(),
+        ),
+      );
       const components: import("./protocol").MessageRows = [];
       if (choices.length)
         components.push({
@@ -4860,7 +5053,11 @@ export class Workshop extends DurableObject<Env> {
         )
         .toArray()[0];
       const listed = post && this.config(post.id);
-      if (!listed || !this.viewable?.has(listed.channelId))
+      if (
+        !post ||
+        !listed ||
+        !sessionListed(post, listed.channelId, this.viewable ?? new Set())
+      )
         throw new InputError("This session is no longer available.");
       return this.route(
         { ...i, data: { custom_id: `sharpen:view:${post.id}` } },
@@ -5178,24 +5375,10 @@ export class Workshop extends DurableObject<Env> {
         return privateMessage(
           profileMessage(this.profiles.read(actor.id), "request"),
         );
-      const hollow = modalValue(i, "hollow")?.values?.[0];
-      const note = modalValue(i, "note")?.value ?? "";
-      if (
-        !hollow ||
-        !HOLLOW_CATALOG.some((h) => h.id === hollow) ||
-        note.length > 200
-      )
-        throw new InputError(
-          "Choose a valid hollow and keep the note under 200 characters.",
-        );
-      if (this.stock().some((h) => h.id === hollow && bookable(h)))
-        throw new InputError("That hollow is already available for booking.");
-      this.ctx.storage.sql.exec(
-        "INSERT INTO requests VALUES (?, ?, ?, ?) ON CONFLICT(user_id, hollow_id) DO UPDATE SET note = excluded.note, created_at = excluded.created_at",
+      const hollow = this.requestHollow(
         actor.id,
-        hollow,
-        note.trim(),
-        Date.now(),
+        modalValue(i, "hollow")?.values?.[0],
+        modalValue(i, "note")?.value ?? "",
       );
       return this.queue(
         i,
@@ -6032,7 +6215,7 @@ export class Workshop extends DurableObject<Env> {
     const booking = this.bookings(config.id).find((r) => r.user_id === userId);
     if (!booking)
       throw new InputError(
-        "You don’t have a reservation for this session.",
+        NO_RESERVATION,
         undefined,
         "No reservation for this session",
       );

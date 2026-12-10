@@ -55,7 +55,7 @@ type ResultGame = CardGame & {
 const isFinal = (game: Pick<CardGame, "status">) =>
   game.status === "final" || game.status === "forfeit";
 
-const resultGame = (sql: Sql, gameId: string) =>
+export const resultGame = (sql: Sql, gameId: string) =>
   sql.exec<ResultGame>(`${GAME_SQL} WHERE games.id = ?`, gameId).toArray()[0];
 
 /** One goal line's people, as league player refs. */

@@ -77,6 +77,7 @@ import { TourLauncher } from "./tour/launch";
 import {
   AccessCard,
   Avatar,
+  Brand,
   Button,
   Empty,
   Failure,
@@ -474,7 +475,8 @@ function WorkspaceScope() {
   const { pathname, searchStr } = useLocation();
   const search = useSearch({ strict: false });
   const self = pathname === "/profile" && !search.id;
-  const gameday = /^\/apps\/gameday(\/|$)/.test(pathname);
+  // Game Day and the Player app run bare, outside the dashboard.
+  const gameday = /^\/apps\/(gameday|player)(\/|$)/.test(pathname);
   const scanner =
     pathname === "/apps/sharpening" || /^\/s\//i.test(pathname) || gameday;
   const directScan = /^\/s\//i.test(pathname);
@@ -1061,14 +1063,10 @@ function DashboardShell({
     }
   }
   const brand = (
-    <Link
-      className="brand"
+    <Brand
       to={operator || settingsOpen ? "/" : "/profile"}
       search={linkSearch(search, guild, "/", team)}
-    >
-      <img src="/brand/four-reverse.svg" width="30" height="30" alt="" />{" "}
-      <strong>Sharpen</strong>
-    </Link>
+    />
   );
   const selectServer = (id: string) => {
     rememberServer(id);
