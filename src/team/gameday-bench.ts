@@ -67,6 +67,8 @@ export type BenchCaller = Pick<
   personId: string;
   /** The server, for the DM that tells a player a number was saved for them. */
   guildId?: string;
+  /** The server's name, so a person in two servers knows which one saved it. */
+  guildName?: string;
 };
 
 const notFound = () => new GamedayRefusal("Not found.", "unknown-game");
@@ -669,6 +671,7 @@ function writePhone(
       manager: true,
       role,
       guildId: caller.guildId,
+      guildName: caller.guildName,
     });
   } catch (error) {
     if (error instanceof InputError && !(error instanceof GamedayRefusal))

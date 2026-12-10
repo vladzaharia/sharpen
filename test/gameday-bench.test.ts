@@ -1229,6 +1229,15 @@ describe("Add player and a Captain's phone number", () => {
     expect(told[0]?.message).toContain("An Alternate saved your phone number");
   });
 
+  it("queues no DM for a new player added with a number, who has no account", async () => {
+    await seed();
+    saved(asOutcome(await people(captain, add)));
+    const told = await inServer((sql) =>
+      sql.exec("SELECT id FROM notices WHERE id LIKE 'phone-set:%'").toArray(),
+    );
+    expect(told).toEqual([]);
+  });
+
   it("caps the players a team adds by hand", async () => {
     await seed();
     await inServer((sql) => {

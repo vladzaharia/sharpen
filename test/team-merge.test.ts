@@ -1056,6 +1056,75 @@ describe("Player app rows on a merge", () => {
       expect(snapshot(sql)).toEqual(before);
     }));
 
+  describe("a refused number", () => {
+    const meta = (
+      sql: Sql,
+      who: string,
+      refused: number | null,
+      role: string | null,
+    ) =>
+      sql.exec(
+        "INSERT INTO person_phone_meta (person_id, set_role, refused_at) VALUES (?, ?, ?)",
+        who,
+        role,
+        refused,
+      );
+    const state = (sql: Sql) => ({
+      phones: rows(sql, "SELECT person_id, phone FROM person_phones"),
+      meta: rows(
+        sql,
+        "SELECT person_id, set_role, refused_at FROM person_phone_meta ORDER BY person_id",
+      ),
+    });
+
+    it("keeps the refusal and drops the player's number when the account refused", () =>
+      inServer((sql) => {
+        seed(sql);
+        phone(sql, "px", "+15550101", "pb");
+        meta(sql, "px", null, "captain");
+        meta(sql, "pa", 5, null);
+        const before = state(sql);
+        act(sql, manager, merge());
+        expect(state(sql)).toEqual({
+          phones: [],
+          meta: [{ person_id: "px", set_role: null, refused_at: 5 }],
+        });
+        act(sql, manager, unlink);
+        expect(state(sql)).toEqual(before);
+      }));
+
+    it("keeps the refusal when the player's side had none and no meta row", () =>
+      inServer((sql) => {
+        seed(sql);
+        phone(sql, "px", "+15550101", "pb");
+        meta(sql, "pa", 5, null);
+        const before = state(sql);
+        act(sql, manager, merge());
+        expect(state(sql)).toEqual({
+          phones: [],
+          meta: [{ person_id: "px", set_role: null, refused_at: 5 }],
+        });
+        act(sql, manager, unlink);
+        expect(state(sql)).toEqual(before);
+      }));
+
+    it("keeps the player's refusal and drops the account's number", () =>
+      inServer((sql) => {
+        seed(sql);
+        phone(sql, "pa", "+15550100", "pa");
+        meta(sql, "pa", null, "self");
+        meta(sql, "px", 7, null);
+        const before = state(sql);
+        act(sql, manager, merge());
+        expect(state(sql)).toEqual({
+          phones: [],
+          meta: [{ person_id: "px", set_role: null, refused_at: 7 }],
+        });
+        act(sql, manager, unlink);
+        expect(state(sql)).toEqual(before);
+      }));
+  });
+
   it("Unlink gives the retired person's rows back", () =>
     inServer((sql) => {
       seed(sql);

@@ -1,6 +1,8 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { PHONE_REFUSED } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { InputError } from "../errors";
+import { DEFAULT_TIMEZONE } from "../zones";
 import { phoneSetMessage } from "./dm-messages";
 import { leagueRoster } from "./league/matching";
 import { effectiveRank, type RankRoles } from "./ranks";
@@ -15,6 +17,8 @@ export type PhoneActor = {
   role?: "captain" | "alternate" | "manager";
   /** The server, for the DM that tells the person; without it no DM is queued. */
   guildId?: string;
+  /** The server's name, so a person in two servers knows which one saved the number. */
+  guildName?: string;
 };
 
 export type PhoneRole = "self" | "captain" | "alternate" | "manager";
@@ -201,7 +205,8 @@ export function setPhone(
   const next =
     input === null || input.trim() === "" ? null : normalizePhone(input);
   const self = actorPersonId === personId;
-  if (!self && phoneSource(sql, personId).refused)
+  // Setting a number against the person's refusal is refused; clearing one never is.
+  if (!self && next !== null && phoneSource(sql, personId).refused)
     throw new InputError(PHONE_REFUSED, "phone");
   const before =
     sql
@@ -237,7 +242,7 @@ export function setPhone(
       actorPersonId,
       now,
     );
-  if (self) return;
+  if (role === "self") return;
   if (next !== null && actor.guildId) {
     const who = sql
       .exec<{ discord_id: string }>(
@@ -245,16 +250,34 @@ export function setPhone(
         personId,
       )
       .toArray()[0];
-    if (who && role !== "self")
+    // At most one DM per person per local day, however many times the number changes.
+    const day = Temporal.Instant.fromEpochMilliseconds(now * 1000)
+      .toZonedDateTimeISO(DEFAULT_TIMEZONE)
+      .toPlainDate()
+      .toString();
+    const told =
+      sql
+        .exec<{ told_day: string | null }>(
+          "SELECT told_day FROM person_phone_meta WHERE person_id = ?",
+          personId,
+        )
+        .toArray()[0]?.told_day === day;
+    if (who && !told) {
       enqueueNotice(
         { sql },
         {
-          id: `phone-set:${personId}:${now}`,
+          id: `phone-set:${personId}:${day}`,
           userId: who.discord_id,
           module: "team",
-          message: phoneSetMessage(actor.guildId, role),
+          message: phoneSetMessage(actor.guildId, role, actor.guildName),
         },
       );
+      sql.exec(
+        "UPDATE person_phone_meta SET told_day = ? WHERE person_id = ?",
+        day,
+        personId,
+      );
+    }
   }
   sql.exec(
     "INSERT INTO team_audit (team_id, person_id, subject, before, after, actor_id, at) VALUES (NULL, ?, 'phone', NULL, ?, ?, ?)",
@@ -265,8 +288,11 @@ export function setPhone(
   );
 }
 
-/** Removes the number when the player leaves the server or their last team. */
+/** Removes the number when the player leaves the server or their last team. A refusal stays: it is the person's, not the number's. */
 export function forgetPhone(sql: Sql, personId: string) {
   sql.exec("DELETE FROM person_phones WHERE person_id = ?", personId);
-  sql.exec("DELETE FROM person_phone_meta WHERE person_id = ?", personId);
+  sql.exec(
+    "UPDATE person_phone_meta SET set_role = NULL WHERE person_id = ?",
+    personId,
+  );
 }

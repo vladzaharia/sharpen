@@ -502,17 +502,101 @@ describe("a person's say over the number Captains hold", () => {
     });
   });
 
-  it("tells the person once, and still has the notice after a restart", async () => {
+  it("tells the person once however the request is delivered, and keeps the notice across a restart", async () => {
     await workshop().bootstrap(guildId);
     await seed();
     await profile(owner, "p1");
-    const id = crypto.randomUUID();
-    await save(manager, "415 555 0132", id);
-    await save(manager, "415 555 0132", id);
-    await save(manager, "(415) 555-0132");
+    const first = crypto.randomUUID();
+    await save(manager, "415 555 0132", first);
+    // Another request changes the number, then request A arrives again later.
+    await save(manager, "415 555 0133");
     await evictDurableObject(workshop());
+    expect(await save(manager, "415 555 0132", first)).toEqual({
+      result: { saved: true },
+    });
+    // The replay did not run again: the number is the later one, and still one notice.
+    expect(await held("p1")).toBe("+14155550133");
     expect(await notices()).toHaveLength(1);
     expect((await notices())[0]?.user_id).toBe(owner);
+  });
+
+  it("wakes the alarm at or before the notice is due", async () => {
+    await workshop().bootstrap(guildId);
+    await seed();
+    await profile(owner, "p1");
+    await save(manager, "415 555 0132");
+    const due = await inServer(
+      (sql) =>
+        sql
+          .exec<{ next_attempt: number }>(
+            "SELECT next_attempt FROM notices WHERE id LIKE 'phone-set:%'",
+          )
+          .toArray()[0]?.next_attempt,
+    );
+    const alarm = await runInDurableObject(workshop(), (_, state) =>
+      state.storage.getAlarm(),
+    );
+    expect(due).toBeDefined();
+    expect(alarm).not.toBeNull();
+    expect(alarm as number).toBeLessThanOrEqual((due as number) * 1000 + 1000);
+  });
+
+  it("lets the person add a number from the confirmation, which lifts the refusal", async () => {
+    await workshop().bootstrap(guildId);
+    await seed();
+    await profile(owner, "p1");
+    outbound.mockImplementation(async () =>
+      Response.json({ roles: [], user: { id: owner } }),
+    );
+    const press = (custom_id: string, type = 3, extra: object = {}) => {
+      const {
+        guild_id: _g,
+        member: _m,
+        ...rest
+      } = interaction({
+        type,
+        data: { custom_id, ...extra },
+        message: { flags: 0 } as never,
+      });
+      return workshop().handleDm({
+        ...rest,
+        user: { id: owner, username: "u" },
+      });
+    };
+    const submit = (value: string) =>
+      press(`tm:dm:${guildId}:-:phone-submit`, 5, {
+        components: [
+          {
+            type: 18,
+            component: { type: 4, custom_id: "phone", value },
+          },
+        ],
+      });
+    const cleared = JSON.stringify(await clearPress(owner));
+    expect(cleared).toContain("Add my number");
+    expect(cleared).toContain(`tm:dm:${guildId}:-:phone-change`);
+    expect(cleared).not.toContain('"url"');
+    const modal = JSON.stringify(
+      await press(`tm:dm:${guildId}:-:phone-change`),
+    );
+    expect(modal).toContain('"type":9');
+    expect(modal).toContain(PHONE_WHO);
+    // A number that does not pass comes back privately, with a way to try again.
+    const bad = JSON.stringify(await submit("12"));
+    expect(bad).toContain("phone-change");
+    expect(bad).toContain("Try again");
+    expect(bad).toContain('"flags":');
+    expect(await held("p1")).toBeNull();
+    expect(await save(manager, "415 555 0132")).toEqual({
+      error: PHONE_REFUSED,
+    });
+    expect(JSON.stringify(await submit("415 555 0100"))).toContain(
+      "Number saved",
+    );
+    expect(await held("p1")).toBe("+14155550100");
+    expect(await save(manager, "415 555 0132")).toEqual({
+      result: { saved: true },
+    });
   });
 
   it("clears for the person who presses, and for nobody else", async () => {

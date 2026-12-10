@@ -183,6 +183,9 @@ describe("phone numbers", () => {
     }));
 });
 
+/** 2023-11-14 14:13 in Los Angeles. */
+const DAY = 1_700_000_000;
+
 describe("a refused number", () => {
   const guild = "100000000000000001";
   const told = { roles, guildId: guild };
@@ -239,7 +242,7 @@ describe("a refused number", () => {
       expect(phoneFor(sql, player, player, roles)).toBe("+14155550133");
     }));
 
-  it("is set by clearing a held number too, and forgotten with the number", () =>
+  it("is set by clearing a held number too, and outlasts leaving the server", () =>
     inServer(({ sql, member }) => {
       const player = member("1", ["b"]);
       const cap = member("2", ["b", "cap"]);
@@ -247,7 +250,45 @@ describe("a refused number", () => {
       setPhone(sql, player, player, "", 2, actor);
       expect(phoneSource(sql, player).refused).toBe(true);
       forgetPhone(sql, player);
-      expect(phoneSource(sql, player).refused).toBe(false);
+      expect(phoneSource(sql, player).refused).toBe(true);
+      expect(() => setPhone(sql, cap, player, "4155550133", 3, actor)).toThrow(
+        PHONE_REFUSED,
+      );
+    }));
+
+  it("forgets the number and its setter on leaving, and a rejoin starts with no number", () =>
+    inServer(({ sql, member }) => {
+      const player = member("1", ["b"]);
+      const cap = member("2", ["b", "cap"]);
+      setPhone(sql, cap, player, "4155550132", 1, actor);
+      forgetPhone(sql, player);
+      expect(phoneSource(sql, player)).toEqual({
+        by: null,
+        at: null,
+        refused: false,
+      });
+      expect(phoneFor(sql, player, player, roles)).toBeNull();
+      setPhone(sql, cap, player, "4155550133", 2, actor);
+      expect(phoneFor(sql, player, player, roles)).toBe("+14155550133");
+    }));
+
+  it("lets someone else clear a number of a person who refused, but not set one", () =>
+    inServer(({ sql, member }) => {
+      const player = member("1", ["b"]);
+      const cap = member("2", ["b", "cap"]);
+      setPhone(sql, player, player, "", 1, actor);
+      // The inconsistent state a merge could once leave: refused and held at once.
+      sql.exec(
+        "INSERT INTO person_phones (person_id, phone, set_by, set_at) VALUES (?, '+14155550132', ?, 1)",
+        player,
+        cap,
+      );
+      setPhone(sql, cap, player, null, 2, actor);
+      expect(phoneFor(sql, player, player, roles)).toBeNull();
+      expect(phoneSource(sql, player).refused).toBe(true);
+      expect(() => setPhone(sql, cap, player, "4155550133", 3, actor)).toThrow(
+        PHONE_REFUSED,
+      );
     }));
 
   it("says who set the number by role only", () =>
@@ -273,28 +314,39 @@ describe("a refused number", () => {
       expect(JSON.stringify(source())).not.toContain(cap);
     }));
 
-  it("queues one DM when someone else saves or changes a number", () =>
+  it("queues one DM a day when someone else saves or changes a number", () =>
     inServer(({ sql, member }) => {
       const player = member("1", ["b"]);
       const cap = member("2", ["b", "cap"]);
-      setPhone(sql, cap, player, "4155550132", 10, told);
+      setPhone(sql, cap, player, "4155550132", DAY, {
+        ...told,
+        guildName: "Pond *Hockey*",
+      });
       // The same write again changes nothing and queues nothing.
-      setPhone(sql, cap, player, "4155550132", 10, told);
-      setPhone(sql, cap, player, "415-555-0132", 11, told);
+      setPhone(sql, cap, player, "4155550132", DAY, told);
+      setPhone(sql, cap, player, "4155550133", DAY + 60, told);
+      setPhone(sql, cap, player, "4155550134", DAY + 120, told);
       const queued = notices(sql);
       expect(queued).toHaveLength(1);
-      expect(queued[0]).toMatchObject({
-        id: `phone-set:${player}:10`,
-        user_id: "1",
-      });
+      expect(queued[0]).toMatchObject({ user_id: "1" });
+      expect(queued[0]?.id).toMatch(
+        new RegExp(`^phone-set:${player}:2023-11-14$`),
+      );
       const text = queued[0]?.message ?? "";
       expect(text).toContain("A Captain saved your phone number");
+      expect(text).toContain("In Pond ");
+      expect(text).toContain("Hockey");
       expect(text).toContain("Your Captains, Alternates and managers see it.");
       expect(text).toContain(`tm:dm:${guild}:-:phone-clear`);
       expect(text).not.toContain("5550132");
-      // A changed number is told again.
-      setPhone(sql, cap, player, "4155550133", 12, told);
-      expect(notices(sql)).toHaveLength(2);
+      // The delivered notice is gone, and the day still holds the bound.
+      sql.exec("DELETE FROM notices");
+      setPhone(sql, cap, player, "4155550135", DAY + 180, told);
+      expect(notices(sql)).toHaveLength(0);
+      // The next day tells once more.
+      setPhone(sql, cap, player, "4155550136", DAY + 86400, told);
+      setPhone(sql, cap, player, "4155550137", DAY + 86460, told);
+      expect(notices(sql)).toHaveLength(1);
     }));
 
   it("queues no DM for the person's own number, a clear, or a person with no Discord account", () =>
@@ -320,8 +372,8 @@ describe("a refused number", () => {
     inServer(({ sql, member }) => {
       const player = member("1", ["b"]);
       const alt = member("3", ["b", "alt"]);
-      setPhone(sql, alt, player, "4155550132", 1, told);
-      setPhone(sql, "mgr", player, "4155550133", 2, {
+      setPhone(sql, alt, player, "4155550132", DAY, told);
+      setPhone(sql, "mgr", player, "4155550133", DAY + 86400, {
         roles,
         manager: true,
         guildId: guild,

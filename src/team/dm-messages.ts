@@ -1,8 +1,9 @@
 import {
   A_MANAGER,
-  PHONE_CLEAR,
+  PHONE_AT,
   PHONE_CLEARED,
   PHONE_CLEARED_LINE,
+  PHONE_SAVED,
   PHONE_SET_TITLE,
   PHONE_WHO,
 } from "../copy";
@@ -18,10 +19,10 @@ import type { Message, MessageRows } from "../protocol";
 import type { Answer, AnswerRow } from "./availability";
 import { isLate, leavesEarly } from "./availability";
 import { type CardGame, calledOffWord, gameName } from "./card";
-import { dmRows } from "./dm";
 import type { Duty } from "./duties";
 import { dutyWord } from "./duties-discord";
 import { myGamesId } from "./my-games";
+import { phoneChangeRow, phoneClearRow } from "./phone-controls";
 import { placeLine } from "./place";
 import { reminderIds } from "./reminders";
 import { type Spot, slotKind, slotLine, slotPosition } from "./roster";
@@ -554,25 +555,18 @@ export function lineupChangedMessage(
 export const phoneSetMessage = (
   guildId: string,
   role: keyof typeof PHONE_SET_TITLE,
+  serverName?: string,
 ): Message =>
   richMessage(
     PHONE_SET_TITLE[role],
-    [PHONE_WHO],
-    [
-      {
-        type: 1,
-        components: [
-          {
-            type: 2,
-            style: 2,
-            label: PHONE_CLEAR,
-            custom_id: dmId(guildId, "-", "phone-clear"),
-          },
-        ],
-      },
-    ],
+    [...(serverName ? [PHONE_AT(escapeMarkdown(serverName))] : []), PHONE_WHO],
+    [phoneClearRow(guildId)],
   );
 
-/** What that DM becomes once the number is cleared: no control left behind. */
-export const phoneClearedMessage = (): Message =>
-  richMessage(PHONE_CLEARED, [PHONE_CLEARED_LINE], dmRows());
+/** What that DM becomes once the number is cleared: the way back is to add one. */
+export const phoneClearedMessage = (guildId: string): Message =>
+  richMessage(PHONE_CLEARED, [PHONE_CLEARED_LINE], [phoneChangeRow(guildId)]);
+
+/** The answer to a number the person added themself: it can be cleared again. */
+export const phoneSavedMessage = (guildId: string): Message =>
+  richMessage(PHONE_SAVED, [PHONE_WHO], [phoneClearRow(guildId)]);

@@ -300,6 +300,37 @@ function ownRank(sql: Sql, s: Spec, personId: string) {
 }
 
 /**
+ * A person who refused a held number keeps that refusal through a merge. When either side has refused, no number survives
+ * (each is dropped, so Unlink restores it) and the refusal outlasts the other side's meta row, so Captains cannot write again.
+ */
+function settlePhones(sql: Sql, from: string, to: string, dropped: Dropped[]) {
+  const refused = (personId: string) =>
+    sql
+      .exec(
+        "SELECT 1 FROM person_phone_meta WHERE person_id = ? AND refused_at IS NOT NULL",
+        personId,
+      )
+      .toArray().length > 0;
+  const fromRefused = refused(from);
+  if (!fromRefused && !refused(to)) return;
+  for (const personId of [from, to])
+    for (const row of sql
+      .exec<Row>("SELECT * FROM person_phones WHERE person_id = ?", personId)
+      .toArray()) {
+      dropped.push({ table: "person_phones", row });
+      sql.exec("DELETE FROM person_phones WHERE person_id = ?", personId);
+    }
+  if (!fromRefused || refused(to)) return;
+  // Only the account's refusal is set: the survivor's row would shadow it, so it steps aside.
+  for (const row of sql
+    .exec<Row>("SELECT * FROM person_phone_meta WHERE person_id = ?", to)
+    .toArray()) {
+    dropped.push({ table: "person_phone_meta", row });
+    sql.exec("DELETE FROM person_phone_meta WHERE person_id = ?", to);
+  }
+}
+
+/**
  * Decides once whose answer to "Skater or Goalie" stands, from each person's default kind row, or their best team row when they have none: the best source wins,
  * the account holder's on a tie. All of the loser's kind rows are dropped, and the ranks follow the same winner, so kind and
  * ranks never come from two people. Null when neither person has answered.
@@ -719,6 +750,8 @@ export function linkAccount(
   const fromWins = exists(sql, "player_kinds")
     ? settleKind(sql, from, personId, dropped)
     : null;
+  if (exists(sql, "person_phone_meta") && exists(sql, "person_phones"))
+    settlePhones(sql, from, personId, dropped);
   for (const s of ROWS)
     if (!s.external && exists(sql, s.table))
       moveRows(sql, s, from, personId, moved, dropped, fromWins);

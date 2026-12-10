@@ -635,6 +635,11 @@ export const PHONE_SET_TITLE = {
   manager: "A manager saved your phone number",
 } as const;
 export const PHONE_CLEAR = "Clear";
+export const PHONE_CHANGE = "Add my number";
+export const PHONE_MODAL_TITLE = "Phone number";
+export const PHONE_SAVED = "Number saved";
+export const PHONE_RETRY = "Try again";
+export const PHONE_AT = (server: string) => `In ${server}.`;
 export const PHONE_CLEARED = "Number cleared";
 export const PHONE_CLEARED_LINE = "Nobody can add one for you.";
 export const SUB_REQUESTS = {
