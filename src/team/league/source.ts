@@ -30,8 +30,44 @@ export type SourceLink = {
   leagueTeamRef: string;
 };
 
-/** What the engine asks of a source, in the engine's words. Planning's needs join when planning moves to the source; a source switches on `kind` exhaustively, so a new need is a type error until it answers it. */
-export type Need = { kind: "sync"; link: SourceLink };
+/** One game of a link's season, as a need names it. */
+export type GameRef = {
+  id: string;
+  /** The league's own id for it, when planning has read it. */
+  ref?: string;
+  /** Set when planning has read the game's times; a need that needs none leaves them out. */
+  startsAt?: number;
+  endsAt?: number;
+};
+
+/** The steps of a game's results: early polls after its end (1 to 3), the settled pull, the correction two days on. */
+export type ResultsStep = "poll" | "settle" | "correct";
+
+/**
+ * What the engine asks of a source, in the engine's words: the engine decides when (`plan.ts`), the source which jobs.
+ * A source switches on `kind` exhaustively, so a new need is a type error until it answers it.
+ */
+export type Need =
+  /** The season's import (no `probe`), or the check for the season `probe` after it (1 to 3). */
+  | { kind: "season"; link: SourceLink; probe?: number }
+  /** The schedule: the season's daily or pre-game check; `upcoming` when games are still to come. */
+  | {
+      kind: "schedule";
+      link: SourceLink;
+      window: "rolling" | "season";
+      upcoming: boolean;
+    }
+  | {
+      kind: "results";
+      link: SourceLink;
+      game: GameRef;
+      step: ResultsStep;
+      poll?: number;
+    }
+  | { kind: "roster"; link: SourceLink }
+  | { kind: "logo"; link: SourceLink; teamRef: string; file: string }
+  | { kind: "preview"; link: SourceLink; game: GameRef }
+  | { kind: "sync"; link: SourceLink };
 
 export type PlanCtx = { scope: Scope };
 
@@ -45,6 +81,8 @@ export type JobSpec = {
   cls: BudgetClass;
   /** What the job adds to the link's payload. */
   payload?: Partial<JobPayload>;
+  /** A protected request: the day's reserve counts it until its job exists. */
+  reserve?: true;
 };
 
 /** A stored job, as the source reads it. */

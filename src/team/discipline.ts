@@ -1,7 +1,12 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { InputError } from "../errors";
 import type { Who } from "./games";
-import { ACTIVE_FROM, activeWhere, sourceWhere } from "./league/active";
+import {
+  ACTIVE_FROM,
+  activeWhere,
+  sourceWhere,
+  teamZone,
+} from "./league/active";
 import type { LeagueSuspensionRecord } from "./league/provider";
 import {
   type ApplyResult,
@@ -272,6 +277,7 @@ const runOf = (
   provider,
   league,
   now,
+  zone: teamZone(sql, undefined, provider),
   result: {
     applied: true,
     inserted: [],

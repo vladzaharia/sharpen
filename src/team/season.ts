@@ -7,11 +7,11 @@ import { InputError } from "../errors";
 import type { Message } from "../protocol";
 import { recountAll } from "./discipline";
 import { createAlert } from "./league/alerts";
+import { DEFAULT_ZONE, sourceOf } from "./league/sources";
 import {
   KHL_LEAGUE_REF,
   KHL_LEGACY_LEAGUE_REF,
 } from "./league/sources/khl/refs";
-import { LEAGUE_ZONE } from "./league/sync";
 import { expireWarnings } from "./penalties";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -47,12 +47,14 @@ const number = (ref: string) => (/^\d+$/.test(ref) ? Number(ref) : null);
 
 /** A season's name: the one a manager gave, else its months (the schedule names none). Every surface uses this. */
 export function seasonName(
-  row: Pick<SeasonRow, "name" | "first_game_at" | "season_ref">,
+  row: Pick<SeasonRow, "name" | "first_game_at" | "season_ref"> & {
+    provider?: string;
+  },
 ): string {
   if (row.name.trim()) return row.name.trim();
   if (row.first_game_at === null) return `Season ${row.season_ref}`;
   const date = Temporal.Instant.fromEpochMilliseconds(row.first_game_at * 1000)
-    .toZonedDateTimeISO(LEAGUE_ZONE)
+    .toZonedDateTimeISO(sourceOf(row.provider ?? "")?.zone ?? DEFAULT_ZONE)
     .toPlainDate();
   const month = date.month;
   // December's games belong to the winter that ends in the next year.

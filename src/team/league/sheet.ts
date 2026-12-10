@@ -9,6 +9,7 @@ import { teamBroken } from "../discord";
 import { writeMark } from "../gameday";
 import { applyPenalties } from "../penalties";
 import { gameSeasonStarted } from "../posts";
+import { teamZone } from "./active";
 import type { FeedResponse, LeagueSheetRecord, Side } from "./provider";
 import { leagueSource, reviveSheet, stageKey } from "./source";
 import {
@@ -654,6 +655,7 @@ export function applySheet(
     provider: game.provider,
     league: game.league_ref,
     now,
+    zone: teamZone(sql, game.team_id, game.provider),
     result,
     ...(source === "upload" ? { upload: true } : {}),
   };

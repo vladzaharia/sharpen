@@ -7,6 +7,7 @@ import {
   type LeagueRosterRecord,
   type LeagueTeamRecord,
   type ParseContext,
+  ROLLING_WINDOW,
   type SyncBatch,
   type SyncJob,
 } from "../../provider.ts";
@@ -700,7 +701,7 @@ function parseKhl(
     case "results": {
       const csv = gate("schedule:", (body) => parseScheduleCsv(body, ctx));
       const ticker = gate("ticker", (body) =>
-        parseTicker(body, { ...ctx, seasonRef: "" }),
+        parseTicker(body, { ...ctx, seasonRef: ROLLING_WINDOW }),
       );
       if (!csv.games)
         return { ...ticker, warnings: [...csv.warnings, ...ticker.warnings] };
