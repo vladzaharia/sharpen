@@ -12,6 +12,7 @@ import {
   KHL_LEGACY_LEAGUE_REF,
 } from "./league/sources/khl/refs";
 import { LEAGUE_ZONE } from "./league/sync";
+import { expireWarnings } from "./penalties";
 
 type Sql = Pick<SqlStorage, "exec">;
 type Payload = Record<string, unknown>;
@@ -340,6 +341,7 @@ function archive(core: Core, now: number) {
 export function seasonTick(core: Core, now = Math.floor(Date.now() / 1000)) {
   decide(core, now);
   archive(core, now);
+  core.storage.transactionSync(() => expireWarnings(core.storage.sql, now));
 }
 
 /** The manager's season writes (design 11.8). Runs inside the team mutation. */
