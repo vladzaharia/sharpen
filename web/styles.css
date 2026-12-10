@@ -4675,5 +4675,14 @@
   .overview-list .facts-row {
     justify-content: flex-start;
   }
+  /* Wide: each column lines up from one game to the next. */
+  @media (min-width: 1000px) {
+    .overview-list > li {
+      display: grid;
+      grid-template-columns:
+        minmax(15rem, 1fr) minmax(0, 1.2fr) minmax(14rem, 0.9fr)
+        auto;
+    }
+  }
 }
 /* end overview */
