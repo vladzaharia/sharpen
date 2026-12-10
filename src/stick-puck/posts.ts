@@ -149,6 +149,29 @@ export function goingFor(
   return going;
 }
 
+/** Who is going in goal to each session of an arena's week, in the order they joined; a subset of goingFor. */
+export function goaliesFor(
+  sql: Pick<SqlStorage, "exec">,
+  packId: PackId,
+  monday: string,
+  rinkId: string,
+): Map<string, string[]> {
+  const goalies = new Map<string, string[]>();
+  for (const row of sql
+    .exec<{ session_key: string; user_id: string }>(
+      "SELECT session_key, user_id FROM sp_going WHERE pack_id = ? AND week_start = ? AND rink_id = ? AND role = 'goalie' ORDER BY joined_at, rowid",
+      packId,
+      monday,
+      rinkId,
+    )
+    .toArray())
+    goalies.set(row.session_key, [
+      ...(goalies.get(row.session_key) ?? []),
+      row.user_id,
+    ]);
+  return goalies;
+}
+
 /** One arena's week of a kind from the stored snapshot and picks, with the groups the server posts; null without a snapshot or for a rink the pack lacks. */
 export function arenaWeekOf(
   core: Core,
@@ -185,6 +208,7 @@ export function arenaWeekOf(
       stale: false,
     },
     going: goingFor(core.storage.sql, packId, monday, rinkId),
+    goalies: goaliesFor(core.storage.sql, packId, monday, rinkId),
   };
 }
 

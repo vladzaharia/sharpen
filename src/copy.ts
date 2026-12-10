@@ -377,6 +377,8 @@ export const noStickAndPuck = (range: string) => `No Stick and Puck ${range}`;
 export const SCHEDULE_REFUSED = "You can’t create sessions here";
 export const SCHEDULE_NOT_AVAILABLE = "Schedule not available";
 export const GOING = "Going";
+/** A web request that does not match what the server expects. */
+export const REQUEST_OUT_OF_DATE = "This request is out of date.";
 export const IM_GOING = "I’m going";
 export const FULL = "Full";
 export const spotsLeftShort = (count: number) => `${count} left`;
@@ -464,6 +466,11 @@ export const ICE_ARENA_CHOICE = "Choose arenas from the list.";
 export const GOING_NOT_OFFERED = "Choose from the sessions listed";
 export const CHOOSE_SESSIONS = "Choose sessions";
 export const CHOOSE_DAY = "Choose a day";
+/** Skater or goalie on a drop-in: the two selects, the web toggle and the going line. */
+export const SKATER = "Skater";
+export const GOALIE = "Goalie";
+export const goalieList = (mentions: string, count: number) =>
+  `${count === 1 ? "goalie" : "goalies"} ${mentions}`;
 /** The Ice times lines of what the server will receive. */
 export const NO_CHANNEL = "No channel";
 export const NO_AREA_NO_POSTS = "Nothing posts without an area";
