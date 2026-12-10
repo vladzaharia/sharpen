@@ -1,10 +1,24 @@
-import { loadOps, type QueueStore } from "./queue-store";
+import { loadOps, type Op, type QueueStore } from "./queue-store";
 
 export const MIN_BACKOFF = 2000;
 export const MAX_BACKOFF = 60000;
 export const MAX_RETRY_AFTER = 300000;
 
-export type QueueState = { queued: number; rejected: number };
+export type QueueState = {
+  queued: number;
+  rejected: number;
+  /** The operation on the wire, if any. */
+  sending: string | null;
+  /** The operation that waits for the person or a fresh page; nothing behind it is sent. */
+  held: string | null;
+};
+
+/**
+ * What a failed send means for the operation: `retry` keeps it and tries again
+ * after the backoff; `hold` keeps it too but needs the person (or a reload)
+ * first, so nothing behind it is sent; `drop` removes it for good.
+ */
+export type Outcome = "retry" | "hold" | "drop";
 
 export type QueueDeps<R> = {
   store: QueueStore;
@@ -17,6 +31,27 @@ export type QueueDeps<R> = {
   clearTimer(handle: unknown): void;
   newId(): string;
   onChange(state: QueueState): void;
+  /** Nothing is sent while this is false (credentials or the person not known yet). */
+  ready?(): boolean;
+  /** An operation that waits, kept in place, while later ones go out (a row in conflict). */
+  blocked?(op: Op): boolean;
+  /** The body sent for an operation, read just before each attempt. */
+  prepare?(op: Op): object;
+  /** How a failure is treated; the default retries a transport, 5xx, 408 and 429 failure and drops any other. */
+  classify?(error: unknown): Outcome;
+  /**
+   * An operation the server answered (a saved or a conflict result). The next
+   * operation is sent only once this settles, so it can rewrite what follows.
+   */
+  onResult?(op: Op, result: R): void | Promise<void>;
+  /** An operation the server refused for good, removed from the queue. */
+  onDrop?(op: Op, error: unknown): void;
+  /** The operation at the head is kept and waits for the person or a reload. */
+  onHold?(op: Op, error: unknown): void;
+  /** Operations removed for being older than 48 hours. */
+  onExpired?(count: number): void;
+  /** The operations still queued, in order, after every change. */
+  onOps?(ops: Op[]): void;
 };
 
 const statusOf = (error: unknown) => {
@@ -25,36 +60,81 @@ const statusOf = (error: unknown) => {
 };
 
 /** A transport failure, a server error, a timeout or a rate limit may succeed later; any other 4xx never will. */
-const retryable = (error: unknown) => {
+export const defaultClassify = (error: unknown): Outcome => {
   const status = statusOf(error);
-  return (
-    status === undefined || status >= 500 || status === 408 || status === 429
-  );
+  return status === undefined ||
+    status >= 500 ||
+    status === 408 ||
+    status === 429
+    ? "retry"
+    : "drop";
 };
 
 /**
- * The offline queue without React: operations are stored one record each,
- * replayed in enqueue order, and retried under their own id with a 2 to 60
- * second backoff (or the server's Retry-After). A rejected or expired
+ * The offline queue without React. Every operation is stored first, one record
+ * each, and one sender sends them one at a time in enqueue order, online or
+ * not, skipping only a `blocked` one. A retried operation keeps its id, with a
+ * 2 to 60 second backoff (or the server's Retry-After). A rejected or expired
  * operation is dropped and counted in `rejected`.
  */
 export function createQueue<R>(deps: QueueDeps<R>) {
   const { store, name } = deps;
-  let queued = 0;
+  let stored: Op[] = [];
+  /** Appended operations not yet read back from the store, shown at once. */
+  let adding: Op[] = [];
+  /** Store writes from this page run in call order. */
+  let tail: Promise<unknown> = Promise.resolve();
+  let reads = 0;
+  let shown = 0;
   let rejected = 0;
+  let sending: string | null = null;
+  let held: string | null = null;
   let running = false;
   let again = false;
   let disposed = false;
   let timer: unknown;
   let backoff = MIN_BACKOFF;
+  /** Callers of `send` that wait for their operation's answer. */
+  const waiters = new Map<
+    string,
+    { resolve(value: R | undefined): void; reject(error: unknown): void }
+  >();
 
-  const emit = () => deps.onChange({ queued, rejected });
+  const classify = deps.classify ?? defaultClassify;
+  const all = () => {
+    const known = new Set(stored.map((op) => op.opId));
+    return [...stored, ...adding.filter((op) => !known.has(op.opId))];
+  };
+  const emit = () => {
+    const ops = all();
+    deps.onChange({ queued: ops.length, rejected, sending, held });
+    deps.onOps?.(ops);
+  };
+  const write = <T>(run: () => Promise<T>) => {
+    const next = tail.then(run);
+    tail = next.catch(() => undefined);
+    return next;
+  };
+  /** A listener that throws must not turn an answered operation into a failed one. */
+  const answered = async (op: Op, result: R) => {
+    try {
+      await deps.onResult?.(op, result);
+    } catch {
+      /* The answer is already applied on the server. */
+    }
+  };
 
+  /** Reads the store; a read that finishes after a newer one is ignored. */
   async function pending() {
+    const read = ++reads;
     const { ops, expired } = await loadOps(store, name, deps.now());
     rejected += expired;
-    queued = ops.length;
+    if (read > shown) {
+      shown = read;
+      stored = ops;
+    }
     emit();
+    if (expired) deps.onExpired?.(expired);
     return ops;
   }
 
@@ -70,6 +150,8 @@ export function createQueue<R>(deps: QueueDeps<R>) {
     timer = deps.setTimer(() => void replay(), delay);
   }
 
+  const canSend = () => !disposed && deps.online() && (deps.ready?.() ?? true);
+
   async function replay(): Promise<void> {
     if (running) {
       again = true;
@@ -80,53 +162,128 @@ export function createQueue<R>(deps: QueueDeps<R>) {
     try {
       do {
         again = false;
-        for (
-          let ops = await pending();
-          ops[0] && deps.online() && !disposed;
-          ops = await pending()
-        ) {
-          const op = ops[0];
+        await tail;
+        for (let ops = await pending(); canSend(); ops = await pending()) {
+          const op = ops.find((item) => !deps.blocked?.(item));
+          if (!op) break;
+          sending = op.opId;
+          held = null;
+          emit();
+          let result: R;
           try {
-            await deps.post(op.payload, op.opId);
+            result = await deps.post(deps.prepare?.(op) ?? op.payload, op.opId);
           } catch (error) {
-            if (retryable(error)) return retryLater(error);
-            rejected += 1;
+            sending = null;
+            const outcome = classify(error);
+            if (outcome !== "drop") {
+              if (outcome === "hold") {
+                held = op.opId;
+                deps.onHold?.(op, error);
+              }
+              emit();
+              return retryLater(error);
+            }
+            const waiter = waiters.get(op.opId);
+            if (waiter) waiter.reject(error);
+            else {
+              rejected += 1;
+              deps.onDrop?.(op, error);
+            }
+            backoff = MIN_BACKOFF;
+            await store.remove(name, op.opId);
+            continue;
           }
+          sending = null;
           backoff = MIN_BACKOFF;
+          await answered(op, result);
+          waiters.get(op.opId)?.resolve(result);
           await store.remove(name, op.opId);
         }
-      } while (again);
+      } while (again && !disposed);
     } catch {
       retryLater();
     } finally {
       running = false;
+      sending = null;
+      // A caller whose operation is still queued gets no answer now.
+      for (const waiter of waiters.values()) waiter.resolve(undefined);
+      waiters.clear();
+      emit();
     }
   }
 
-  /** Online with an empty queue it is a plain write; otherwise the operation is stored and replayed. */
-  async function send(payload: object): Promise<R | undefined> {
-    const opId = deps.newId();
-    let failure: unknown;
-    if (deps.online() && queued === 0) {
-      try {
-        return await deps.post(payload, opId);
-      } catch (error) {
-        if (!retryable(error)) throw error;
-        failure = error;
-      }
+  /** Stores the operation; it is shown at once and sent in turn. */
+  async function enqueue(payload: object, opId = deps.newId()): Promise<Op> {
+    const op = { opId, at: deps.now(), payload };
+    adding = [...adding, op];
+    emit();
+    try {
+      await write(() => store.append(name, op));
+      // A failed read is retried by the sender; the operation is stored.
+      await pending().catch(() => undefined);
+    } finally {
+      adding = adding.filter((item) => item.opId !== op.opId);
     }
-    await store.append(name, { opId, at: deps.now(), payload });
-    await pending();
-    if (failure !== undefined) retryLater(failure);
-    else if (deps.online()) void replay();
+    emit();
+    // A held queue waits for its timer, the network, or the person.
+    if (deps.online() && !held) void replay();
+    return op;
+  }
+
+  /**
+   * Online with an idle, empty queue it waits for the answer, and throws a
+   * refusal that will never pass; otherwise it resolves once stored.
+   */
+  async function send(payload: object): Promise<R | undefined> {
+    if (!canSend() || running || all().length > 0) {
+      await enqueue(payload);
+      return undefined;
+    }
+    const opId = deps.newId();
+    const answer = new Promise<R | undefined>((resolve, reject) =>
+      waiters.set(opId, { resolve, reject }),
+    );
+    await enqueue(payload, opId);
+    return answer;
   }
 
   return {
     send,
+    enqueue,
     replay,
+    /** The queued operations, in order, including ones still being stored. */
+    ops: all,
+    /** Rewrites a queued operation in place (its id and position stay). */
+    async update(op: Op) {
+      stored = stored.map((item) => (item.opId === op.opId ? op : item));
+      adding = adding.map((item) => (item.opId === op.opId ? op : item));
+      emit();
+      await write(() => store.update(name, op));
+    },
+    /** Removes these operations; one already on the wire is still answered under its own id. */
+    async remove(opIds: string[]) {
+      await write(async () => {
+        for (const opId of opIds) await store.remove(name, opId);
+      });
+      await pending();
+      if (held && opIds.includes(held)) {
+        held = null;
+        emit();
+        if (deps.online()) void replay();
+      }
+    },
     dismiss() {
       rejected = 0;
       emit();
+    },
+    /** Removes every queued operation (Discard all). */
+    async clear() {
+      await write(async () => {
+        for (const op of await store.list(name))
+          await store.remove(name, op.opId);
+      });
+      held = null;
+      await pending();
     },
     dispose() {
       disposed = true;

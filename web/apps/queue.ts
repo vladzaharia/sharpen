@@ -1,10 +1,19 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useWrite } from "../use-write";
-import { createQueue, type QueueState } from "./queue-controller";
-import { indexedDbStore, type QueueStore } from "./queue-store";
+import {
+  createQueue,
+  defaultClassify,
+  type QueueDeps,
+  type QueueState,
+} from "./queue-controller";
+import { indexedDbStore, type Op, type QueueStore } from "./queue-store";
 
 const key = (app: string, guild: string) => `sharpen-queue:${app}:${guild}`;
 const defaultStore = indexedDbStore();
+const IDLE: QueueState = { queued: 0, rejected: 0, sending: null, held: null };
+
+/** Sign-out: no queued change is ever sent under the next person's session. */
+export const clearQueues = () => defaultStore.clearAll();
 
 /**
  * `useWrite` with an offline queue (see `createQueue`). Online it is the same
@@ -20,7 +29,7 @@ export function useQueuedWrite(
   const write = useWrite(guild, csrf, profile);
   const { mutateAsync } = write;
   const name = key(app, guild);
-  const [state, setState] = useState<QueueState>({ queued: 0, rejected: 0 });
+  const [state, setState] = useState<QueueState>(IDLE);
   const queue = useMemo(
     () =>
       createQueue({
@@ -56,4 +65,80 @@ export function useQueuedWrite(
     dismiss: queue.dismiss,
     replay: queue.replay,
   };
+}
+
+type Listeners<R> = Pick<
+  QueueDeps<R>,
+  | "classify"
+  | "onResult"
+  | "onDrop"
+  | "onHold"
+  | "onExpired"
+  | "blocked"
+  | "prepare"
+>;
+
+/**
+ * The offline queue for an app that sends its own requests: `post` gets the
+ * operation's payload and its id (the id is the same on every attempt) and
+ * returns what the server answered. Listeners always see the latest closure.
+ * Credentials are never stored; `post` reads them when it sends, and nothing
+ * is sent until `ready`. `scope` names whose queue it is (server and person).
+ */
+export function useOfflineQueue<R>(
+  app: string,
+  scope: string,
+  post: (payload: object, opId: string) => Promise<R>,
+  listeners: Listeners<R>,
+  ready: boolean,
+  store: QueueStore = defaultStore,
+) {
+  const name = key(app, scope);
+  const latest = useRef({ post, listeners, ready });
+  latest.current = { post, listeners, ready };
+  const [state, setState] = useState<QueueState>(IDLE);
+  const [ops, setOps] = useState<Op[]>([]);
+  const queue = useMemo(
+    () =>
+      createQueue<R>({
+        store,
+        name,
+        post: (payload, opId) => latest.current.post(payload, opId),
+        online: () => navigator.onLine,
+        now: () => Date.now(),
+        setTimer: (run, ms) => setTimeout(run, ms),
+        clearTimer: (handle) => clearTimeout(handle as number),
+        newId: () => crypto.randomUUID(),
+        onChange: setState,
+        onOps: setOps,
+        ready: () => latest.current.ready,
+        blocked: (op) => latest.current.listeners.blocked?.(op) ?? false,
+        prepare: (op) => latest.current.listeners.prepare?.(op) ?? op.payload,
+        classify: (error) =>
+          (latest.current.listeners.classify ?? defaultClassify)(error),
+        onResult: (op, result) =>
+          latest.current.listeners.onResult?.(op, result),
+        onDrop: (op, error) => latest.current.listeners.onDrop?.(op, error),
+        onHold: (op, error) => latest.current.listeners.onHold?.(op, error),
+        onExpired: (count) => latest.current.listeners.onExpired?.(count),
+      }),
+    [name, store],
+  );
+
+  useEffect(() => {
+    const replay = () => void queue.replay();
+    window.addEventListener("online", replay);
+    document.addEventListener("visibilitychange", replay);
+    return () => {
+      queue.dispose();
+      window.removeEventListener("online", replay);
+      document.removeEventListener("visibilitychange", replay);
+    };
+  }, [queue]);
+  // Replays once the credentials and the person are known, and after every reload.
+  useEffect(() => {
+    if (ready) void queue.replay();
+  }, [queue, ready]);
+
+  return { ...state, ops, queue, store, name };
 }

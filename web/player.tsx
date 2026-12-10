@@ -43,11 +43,7 @@ import {
 import { useWrite } from "./use-write";
 import { scopedSearch } from "./workspace";
 
-const jerseyGlyphs = import.meta.glob<string>("../assets/emojis/number_*.png", {
-  eager: true,
-  query: "?url",
-  import: "default",
-});
+/** A jersey number as text, so it always takes the colour of its surface. */
 export function JerseyNumber({
   number,
   large,
@@ -57,21 +53,12 @@ export function JerseyNumber({
 }) {
   return (
     <span
-      role="img"
-      aria-label={`Jersey ${number}`}
       className={
         large ? "jersey-number scan-jersey" : "jersey-number jersey-pill"
       }
     >
-      {Array.from(number, (digit, i) => (
-        <span
-          key={number.slice(0, i + 1)}
-          className="jersey-digit"
-          style={{
-            maskImage: `url(${jerseyGlyphs[`../assets/emojis/number_${digit}.png`]})`,
-          }}
-        />
-      ))}
+      <span aria-hidden>{number}</span>
+      <span className="sr-only">Jersey {number}</span>
     </span>
   );
 }

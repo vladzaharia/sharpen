@@ -2263,20 +2263,7 @@
   .jersey-number {
     display: inline-flex;
     align-items: center;
-  }
-  .jersey-digit {
-    inline-size: 0.64em;
-    block-size: 1em;
-    background: currentColor;
-    mask-position: center;
-    mask-size: auto 100%;
-    mask-repeat: no-repeat;
-  }
-  @media (forced-colors: active) {
-    .jersey-digit {
-      background: CanvasText;
-      forced-color-adjust: none;
-    }
+    font-variant-numeric: tabular-nums;
   }
   .identity--scan .avatar {
     inline-size: 2.15rem;
@@ -3587,5 +3574,240 @@
   .coach[data-side="above"] > .coach-arrow {
     bottom: -0.5rem;
     transform: rotate(225deg);
+
+/* game day */
+@layer features {
+  .game-page {
+    padding-block-end: calc(var(--dock-space, 9rem) + 1rem);
+  }
+  .game-body {
+    inline-size: min(39rem, 100%);
+    display: grid;
+    gap: var(--space);
+    align-content: start;
+    min-inline-size: 0;
+    padding-block-start: var(--space-sm);
+  }
+  .game-header {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-inline-size: 0;
+  }
+  .game-header .game-logos {
+    display: flex;
+    flex: none;
+  }
+  .game-header .game-logos > .team-logo {
+    inline-size: 2.25rem;
+    block-size: 2.25rem;
+  }
+  .game-header .game-logos > .team-logo + .team-logo {
+    margin-inline-start: -0.5rem;
+    box-shadow: 0 0 0 2px var(--background);
+  }
+  .game-header .game-title {
+    display: grid;
+    min-inline-size: 0;
+  }
+  .game-header h2 {
+    font-size: var(--text-lg);
+  }
+  .game-header p,
+  .game-line {
+    margin: 0;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .work-option-label {
+    display: grid;
+    min-inline-size: 0;
+  }
+  .work-option-label small {
+    color: var(--muted);
+  }
+  .filter-chips {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-inline-size: 0;
+  }
+  .filter-chips .segmented {
+    display: flex;
+  }
+  .filter-chips .segmented > .button {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    padding-inline: 0.3rem;
+  }
+  .filter-chips .segmented > .button > b {
+    font-variant-numeric: tabular-nums;
+  }
+  .player-panel {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    background: var(--surface);
+    overflow: clip;
+  }
+  .player-section + .player-section {
+    border-block-start: 1px solid var(--line);
+  }
+  .player-group {
+    display: block;
+    margin: 0;
+    padding: 0.35rem 0.85rem;
+    background: var(--raised);
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+  }
+  summary.player-group {
+    cursor: pointer;
+    min-block-size: var(--control-height);
+    align-content: center;
+  }
+  .player-rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .player-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding-inline-end: 0.35rem;
+    min-inline-size: 0;
+  }
+  .player-row + .player-row {
+    border-block-start: 1px solid var(--line);
+  }
+  .player-row-label {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    min-block-size: 3.5rem;
+    min-inline-size: 0;
+    padding: 0.4rem 0.35rem 0.4rem 0.85rem;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .player-row-label .jersey-number {
+    flex: none;
+    min-inline-size: 2.6rem;
+    justify-content: center;
+  }
+  .player-name {
+    display: grid;
+    flex: 1;
+    min-inline-size: 0;
+  }
+  .player-name small {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .player-row--running .player-name small {
+    color: var(--warning);
+  }
+  .player-row.is-exception .player-name small {
+    color: var(--warning);
+  }
+  /* The mark: filled when saved, an outline with a dashed edge while it is not. */
+  .roll-mark {
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    inline-size: 2.15rem;
+    block-size: 2.15rem;
+    border: 2px solid var(--line-strong);
+    border-radius: 50%;
+    color: var(--muted);
+  }
+  .player-row--here .roll-mark {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--background);
+  }
+  .player-row--late .roll-mark {
+    border-color: var(--warning);
+    background: var(--warning);
+    color: var(--background);
+  }
+  .player-row--running .roll-mark {
+    border-color: var(--warning);
+    color: var(--warning);
+  }
+  .player-row--no_show .roll-mark,
+  .player-row--excused .roll-mark {
+    border-color: var(--muted);
+    color: var(--ink);
+  }
+  .player-row.is-queued .roll-mark {
+    border-style: dashed;
+    background: transparent;
+  }
+  .player-row--here.is-queued .roll-mark {
+    color: var(--accent);
+  }
+  .player-row--late.is-queued .roll-mark {
+    color: var(--warning);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .player-row.is-sending .roll-mark {
+      animation: roll-sending 1s ease-in-out infinite alternate;
+    }
+  }
+  @keyframes roll-sending {
+    to {
+      opacity: 0.45;
+    }
+  }
+  .player-row.is-exception .roll-mark {
+    border-style: dotted;
+    border-color: var(--warning);
+    background: transparent;
+    color: var(--warning);
+  }
+  .dock-line {
+    flex: 1 1 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    min-inline-size: 0;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+  }
+  .scanner-status--warning {
+    color: var(--warning);
+  }
+  .more-actions {
+    display: grid;
+    gap: var(--space-sm);
+  }
+  .work-choice--list {
+    flex-direction: column;
+  }
+  .conflict-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+  }
+  .conflict-list li {
+    display: grid;
+    gap: 0.25rem;
+    padding-block: var(--space-sm);
+  }
+  .conflict-list li + li {
+    border-block-start: 1px solid var(--line);
+  }
+  .conflict-list p {
+    margin: 0;
+    color: var(--muted);
   }
 }

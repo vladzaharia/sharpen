@@ -6,6 +6,7 @@ import jsQR from "jsqr";
 import { chromium } from "playwright";
 import { labelSize, labelSvg } from "../src/labels.ts";
 import {
+  assertReadable,
   assertToastClear,
   assertToastStable,
   avatarHash,
@@ -2544,9 +2545,9 @@ try {
     });
     const displayedRing = instructions.locator("img");
     const displayedPasses = instructions.locator(".scan-passes dd");
-    const jersey = review.getByRole("img", { name: "Jersey 87" });
-    assert.equal(await jersey.locator(".jersey-digit").count(), 2);
-    assert.equal(await jersey.textContent(), "");
+    const jersey = review.locator(".jersey-number", { hasText: "87" });
+    await assertReadable(page, ".scan-jersey > [aria-hidden]", "jersey number");
+    assert.equal(await jersey.getByText("Jersey 87").count(), 1);
     assert.equal(
       await review.getByText("Left skate", { exact: true }).count(),
       0,

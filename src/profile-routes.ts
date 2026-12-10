@@ -396,9 +396,17 @@ export async function profileRoute(
       const off = await workshop.teamRefusal();
       if (off) return gamedayRefusal(off, "teams-off");
       if (url.pathname === "/api/gameday/today") {
-        const { view, timeZone } = await workshop.gamedayToday(auth.actor);
+        const { view, timeZone, viewer } = await workshop.gamedayToday(
+          auth.actor,
+        );
         if (!view) return gamedayRefusal(`${CA_ONLY}.`, "not-captain");
-        return Response.json({ ...view, timeZone, csrf: auth.csrf, guildId });
+        return Response.json({
+          ...view,
+          timeZone,
+          csrf: auth.csrf,
+          guildId,
+          viewer,
+        });
       }
       const since = Number(url.searchParams.get("since") ?? "");
       const read = await workshop.gamedayGame(
@@ -412,6 +420,7 @@ export async function profileRoute(
         timeZone: await workshop.timeZone(),
         csrf: auth.csrf,
         guildId,
+        viewer: read.viewer,
       });
     }
     if (url.pathname === "/api/label-details" && !operator)
