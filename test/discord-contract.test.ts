@@ -5,13 +5,16 @@ import {
   ACTION_EMOJI,
   actionEmoji,
   COMPONENTS_V2,
+  linkedMessage,
   messageRows,
+  messageSize,
   richMessage,
 } from "../src/discord-layout";
 import { requestsMessage } from "../src/discord-requests";
 import { componentEmoji, textEmoji } from "../src/emojis";
 import { renderSession } from "../src/model";
 import type { Message } from "../src/protocol";
+import { expectRich } from "./discord-expect";
 import {
   admin,
   due,
@@ -36,50 +39,6 @@ const forms = new Set([
   "hollows log",
   "hollows configure",
 ]);
-function expectRich(message: Message) {
-  expect((message.flags ?? 0) & COMPONENTS_V2).toBe(COMPONENTS_V2);
-  expect(message.content).toBeUndefined();
-  expect(message.embeds).toBeUndefined();
-  expect(message.components?.[0]?.type).toBe(17);
-  expect(message.allowed_mentions.parse).toEqual([]);
-  expect(
-    JSON.stringify(message).match(/"custom_id":"profile:activity"/g)?.length ??
-      0,
-  ).toBeLessThanOrEqual(1);
-  let controls = 0;
-  for (const container of message.components ?? []) {
-    if (container.type !== 17) continue;
-    let external = false;
-    for (const row of container.components) {
-      if (row.type !== 1) continue;
-      expect(row.components.length).toBeLessThanOrEqual(5);
-      controls += row.components.length;
-      for (const button of row.components) {
-        if (button.type !== 2 || !("label" in button)) continue;
-        // A control's emoji comes only from its action, never from its label.
-        if ("custom_id" in button) {
-          const icon = /^(?:Previous|Next)$/.test(button.label ?? "")
-            ? undefined
-            : actionEmoji(button.custom_id);
-          expect(button.emoji, button.custom_id).toEqual(
-            icon ? componentEmoji(icon) : undefined,
-          );
-        }
-        const isExternal =
-          button.style === 5 ||
-          ("custom_id" in button && button.custom_id === "profile:activity");
-        if (isExternal) external = true;
-        else
-          expect(
-            external,
-            "External links must occupy the final separate row",
-          ).toBe(false);
-      }
-    }
-  }
-  expect(controls, "Every message has a contextual control").toBeGreaterThan(0);
-}
-
 describe("every registered Discord command", () => {
   it.each(entrypoints)(
     "/$command $sub provides a native form or rich message",
@@ -269,6 +228,9 @@ describe("emoji carry meaning", () => {
         "sharpen:stats",
         "sharpen:upcoming",
         "sharpen:view",
+        "sp:going",
+        "sp:going-day",
+        "sp:going-pick",
         "teams:list",
         "teams:new",
         "tm:alert",
@@ -309,6 +271,9 @@ describe("emoji carry meaning", () => {
           "profile:edit",
           "profile:history:0",
           "profile:activity",
+          "sp:going:2026-12-14:kraken",
+          "sp:going-day:2026-12-14:kraken",
+          "sp:going-pick:2026-12-14:kraken",
           "teams:list",
           "teams:new",
           "sharpen:stats:overview",
@@ -352,6 +317,9 @@ describe("emoji carry meaning", () => {
       "profile:edit": "register",
       "profile:history:0": "history",
       "profile:activity": "activity",
+      "sp:going:2026-12-14:kraken": "answer_in",
+      "sp:going-day:2026-12-14:kraken": null,
+      "sp:going-pick:2026-12-14:kraken": null,
       "teams:list": "team",
       "teams:new": "team",
       "sharpen:stats:overview": "stats",
@@ -425,5 +393,67 @@ describe("emoji carry meaning", () => {
     expect(
       title(renderSession({ ...config, cancelled: true }, [], 1_900_000_000)),
     ).toBe(`${textEmoji("cancel")} Cancelled ring request`);
+  });
+});
+
+describe("linkedMessage", () => {
+  const link = { label: "Arena site", url: "https://example.com/arena" };
+  it("passes expectRich, with the heading accessory counted and checked like a link button", () => {
+    const message = linkedMessage("Kraken", link, ["one", "two"]);
+    expectRich(message);
+    expect(JSON.stringify(message)).toContain('"content":"### Kraken"');
+    expect(JSON.stringify(message)).toContain(
+      '"url":"https://example.com/arena"',
+    );
+    const going = linkedMessage(
+      "Kraken",
+      link,
+      ["one"],
+      [
+        {
+          type: 1,
+          components: [
+            {
+              type: 2,
+              style: 3,
+              label: "I’m going",
+              custom_id: "sp:going:2026-12-14:kraken",
+            },
+          ],
+        },
+      ],
+    );
+    expectRich(going);
+    expect(() =>
+      expectRich({ ...linkedMessage("Kraken", null, ["one"]) }),
+    ).toThrow();
+  });
+  it("counts a container, a section with text and accessory, two text displays and a one-button row as 7 components", () => {
+    const message = linkedMessage(
+      "Kraken",
+      link,
+      ["body"],
+      [
+        {
+          type: 1,
+          components: [
+            {
+              type: 2,
+              style: 3,
+              label: "Go",
+              custom_id: "sp:going:2026-12-14:kraken",
+            },
+          ],
+        },
+      ],
+    );
+    expect(messageSize(message)).toEqual({
+      text: "### Kraken".length + "body".length,
+      components: 7,
+    });
+  });
+  it("pins sp:going to answer_in", () => {
+    expect(Object.keys(ACTION_EMOJI)).toContain("sp:going");
+    expect(actionEmoji("sp:going:2026-12-14:kraken")).toBe("answer_in");
   });
 });

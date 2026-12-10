@@ -88,7 +88,7 @@ const controls = (core: Core): unknown[] => {
         new ButtonBuilder()
           .setStyle(5)
           .setLabel("Open Sharpen")
-          .setURL(webUrl("/", "")),
+          .setURL(webUrl("/")),
       )
       .toJSON(),
   ];

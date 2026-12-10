@@ -2,6 +2,7 @@ import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Actor } from "../src/settings";
+import { stickPuckModule } from "../src/stick-puck/module";
 import type { Who } from "../src/team/games";
 import {
   applyMergeAction,
@@ -21,11 +22,14 @@ import {
   workshop,
 } from "./helpers";
 import { outbound } from "./setup";
-import { useTeamModule } from "./team-stub";
+import { swapModule } from "./team-stub";
 
 let restore = () => {};
 beforeAll(() => {
-  restore = useTeamModule(teamModule);
+  const undo = [swapModule(teamModule), swapModule(stickPuckModule)];
+  restore = () => {
+    for (const run of undo.reverse()) run();
+  };
 });
 afterAll(() => restore());
 
@@ -818,6 +822,7 @@ describe("every table that names a person", () => {
     "tour_progress.discord_id": "Discord id: the account's own tours",
     "reservations.user_id": "Discord id: sharpening",
     "sharpen_offers.user_id": "Discord id: sharpening",
+    "sp_going.user_id": "Discord id: Stick and Puck picks",
     "game_changes.actor_id": "Discord id of who made the change",
     "ring_adjustments.actor_id": "Discord id of who made the change",
     "ring_history.actor_id": "Discord id of who made the change",

@@ -523,6 +523,42 @@ describe("cache", () => {
     expect((await feed().status(a ?? "")).server.sent).toBe(1);
   });
 
+  it("shares a page that is not published yet across servers for the hour, then asks again", async () => {
+    site.page = () => new Response("", { status: 404 });
+    const [a, b, c, d] = await Promise.all([
+      server(),
+      server(),
+      server(),
+      server(),
+    ]);
+    const sheet = request("/game/7/summary", {
+      page: "summary",
+      accept: "html",
+    });
+    await feed().request(a ?? "", "a", sheet, "full");
+    await feed().request(b ?? "", "b", sheet, "full");
+    await drain();
+    expect(pages()).toHaveLength(1);
+    expect(responses(a)).toMatchObject([{ status: 404 }]);
+    expect(responses(b)).toMatchObject([{ status: 404 }]);
+    vi.setSystemTime(Date.now() + 30 * MINUTE);
+    await feed().request(c ?? "", "c", sheet, "full");
+    await drain();
+    expect(pages()).toHaveLength(1);
+    expect(responses(c)).toMatchObject([{ status: 404 }]);
+    vi.setSystemTime(Date.now() + 31 * MINUTE);
+    await feed().request(d ?? "", "d", sheet, "full");
+    await drain();
+    expect(pages()).toHaveLength(2);
+  });
+
+  it("keeps the higher class when the same page is queued again by another job", async () => {
+    const guild = await server();
+    await feed().request(guild, "final", schedule("cls", { cls: 5 }));
+    await feed().request(guild, "backfill", schedule("cls", { cls: 0 }));
+    expect(await queued()).toMatchObject([{ cls: 5 }]);
+  });
+
   it("sends conditional headers after the TTL and serves the stored body on a 304", async () => {
     const guild = await server();
     await feed().request(guild, "a", schedule("a"));
@@ -561,6 +597,43 @@ describe("cache", () => {
     await feed().request(guild, "c", suspensions);
     await drain();
     expect(pages()).toHaveLength(2);
+  });
+});
+
+describe("suspensions pages", () => {
+  const listing = (page: number) =>
+    request(`/suspensions/?page=${page}`, {
+      page: "suspensions",
+      accept: "html",
+      ttlMs: 0,
+    });
+
+  it("refuses a page robots.txt disallows and never fetches it", async () => {
+    site.robots = () =>
+      new Response("User-agent: *\nDisallow: /suspensions/\n");
+    const guild = await server();
+    await feed().request(guild, "a", listing(1));
+    await drain();
+    expect(pages()).toEqual([]);
+    expect(responses(guild)).toMatchObject([
+      { key: listing(1).key, status: 0, refused: "disallowed" },
+    ]);
+  });
+
+  it("sends the pages of the list 10 s apart by the feed's clock", async () => {
+    const guild = await server();
+    await feed().request(guild, "a", listing(1));
+    await feed().request(guild, "b", listing(2));
+    await drain();
+    expect(site.calls.map((call) => call.url)).toEqual([
+      `${ORIGIN}/robots.txt`,
+      `${ORIGIN}/suspensions/?page=1`,
+      `${ORIGIN}/suspensions/?page=2`,
+    ]);
+    for (let i = 1; i < site.calls.length; i++)
+      expect(
+        (site.calls[i]?.at ?? 0) - (site.calls[i - 1]?.at ?? 0),
+      ).toBeGreaterThanOrEqual(10 * SECOND);
   });
 });
 

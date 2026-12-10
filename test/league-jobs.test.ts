@@ -141,8 +141,8 @@ function fake(fetch = "full"): Fake {
   };
   const feed = {
     request: async (_guild: string, jobId: string, request: Sent) => {
-      // Logos and previews are covered in league-logos.test.ts; here they are not counted.
-      if (request.page === "preview" || request.page === "logo") return;
+      // Logos and previews are covered in league-logos.test.ts, the suspensions list in team-served.test.ts; here they are not counted.
+      if (["preview", "logo", "suspensions"].includes(request.page)) return;
       sent.push({
         jobId,
         key: request.key,
@@ -208,7 +208,7 @@ async function inServer<T>(
     const jobs = () =>
       sql
         .exec<Job>(
-          "SELECT * FROM league_jobs WHERE kind NOT IN ('logo', 'preview') ORDER BY due_at, id",
+          "SELECT * FROM league_jobs WHERE kind NOT IN ('logo', 'preview', 'suspensions') ORDER BY due_at, id",
         )
         .toArray();
     return run({
@@ -537,11 +537,12 @@ describe("results", () => {
       expect(gameId(ctx, "880001").status).toBe("final");
       const late = ctx.job(`results:${game.id}:${game.ends_at}:late`);
       expect(late).toMatchObject({ cls: 2, due_at: game.ends_at + 48 * 3600 });
-      // With the day's check for the game still to come.
-      expect(kinds(await ctx.run(end + 48 * HOUR))).toEqual([
-        "schedule-check:schedule:5",
-        "results:schedule:2",
-      ]);
+      // With the day's check for the game still to come. The game sheet has its own plan (league-sheet tests).
+      expect(
+        kinds(await ctx.run(end + 48 * HOUR)).filter(
+          (kind) => !kind.startsWith("game-sheet"),
+        ),
+      ).toEqual(["schedule-check:schedule:5", "results:schedule:2"]);
     });
   });
 
@@ -576,11 +577,16 @@ describe("results", () => {
         day3,
       );
       expect(gameId(ctx, "880004").status).toBe("final");
-      // No future game and no missing result: no more checks, only the probe for the next season.
+      // No future game and no missing result: no more checks, only the probe for the next season and the sheet, backfilled as the game is from before the link.
       expect(
         ctx
           .jobs()
-          .filter((row) => row.state === "due" && row.kind !== "season-probe"),
+          .filter(
+            (row) =>
+              row.state === "due" &&
+              row.kind !== "season-probe" &&
+              row.kind !== "sheet-backfill",
+          ),
       ).toEqual([]);
     });
     await inServer(async (ctx) => {
@@ -591,10 +597,16 @@ describe("results", () => {
         exportOf([{ ref: "880005", date: "Dec 10, 2029" }]),
         NOW,
       );
+      // A game before the link only gets its sheet backfilled.
       expect(
         ctx
           .jobs()
-          .filter((row) => row.state === "due" && row.kind !== "season-probe"),
+          .filter(
+            (row) =>
+              row.state === "due" &&
+              row.kind !== "season-probe" &&
+              row.kind !== "sheet-backfill",
+          ),
       ).toEqual([]);
     });
   });
@@ -912,7 +924,12 @@ describe("through the Workshop and the league feed", () => {
       { kind: "roster", state: "done" },
       { kind: "season-import", state: "done" },
     ]);
-    expect(calls.filter((url) => !url.endsWith("/robots.txt"))).toHaveLength(2);
+    // The first read of the suspensions list goes out too (team-served.test.ts).
+    expect(
+      calls.filter(
+        (url) => !url.endsWith("/robots.txt") && !url.includes("/suspensions/"),
+      ),
+    ).toHaveLength(2);
     expect(
       await runInDurableObject(
         workshop(),
