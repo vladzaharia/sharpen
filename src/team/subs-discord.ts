@@ -36,7 +36,13 @@ import {
   startAsk,
   stopAsk,
 } from "./sub-asks";
-import { saveTeamSubs, subCandidates, teamSubs } from "./subs";
+import {
+  saveTeamSubs,
+  subCandidates,
+  teamSubs,
+  withoutSub,
+  withSub,
+} from "./subs";
 
 type Sql = SqlStorage;
 type Entry = { personId: string; position: string };
@@ -463,13 +469,8 @@ export const SUB_HANDLERS: Partial<Record<string, TeamHandler>> = {
     const personId = personOf(sql, values(context)[0] ?? "");
     if (!personId) throw new InputError("No profile for that player");
     const position = (context.target.arg ?? "w").toUpperCase();
-    const known = list.some((entry) => entry.personId === personId);
     return {
-      list: known
-        ? list.map((entry) =>
-            entry.personId === personId ? { personId, position } : entry,
-          )
-        : [...list, { personId, position }],
+      list: withSub(list, personId, position),
       pos: context.target.arg,
       picked: personId,
     };
@@ -483,7 +484,7 @@ export const SUB_HANDLERS: Partial<Record<string, TeamHandler>> = {
     picked: target.arg,
   })),
   "sub-remove": listWrite((list, { target }) => ({
-    list: list.filter((entry) => entry.personId !== target.arg),
+    list: withoutSub(list, target.arg ?? ""),
   })),
 };
 

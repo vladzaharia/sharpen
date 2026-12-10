@@ -40,6 +40,40 @@ export function teamSubs(sql: Sql, teamId: string): TeamSub[] {
     });
 }
 
+/** A team's sub list version: 0 until it first changes, then one more for every change to its list. */
+export function subListVersion(sql: Sql, teamId: string): number {
+  return (
+    sql
+      .exec<{ version: number }>(
+        "SELECT version FROM team_sub_lists WHERE team_id = ?",
+        teamId,
+      )
+      .toArray()[0]?.version ?? 0
+  );
+}
+
+/** Moves `personId` to the one-based place `to` among the subs of `position`; the other positions stay where they are. */
+export function moveSub(
+  list: { personId: string; position: string }[],
+  personId: string,
+  position: string,
+  to: number,
+): { personId: string; position: string }[] {
+  const group = list.filter((entry) => entry.position === position);
+  const moving = group.find((entry) => entry.personId === personId);
+  if (!moving) throw new InputError("That sub is not listed here.");
+  if (!Number.isInteger(to) || to < 1 || to > group.length)
+    throw new InputError("Choose a place in the list.", "to");
+  const order = group.filter((entry) => entry !== moving);
+  order.splice(to - 1, 0, moving);
+  let at = 0;
+  return list.map((entry) =>
+    entry.position === position
+      ? (order[at++] as (typeof list)[number])
+      : entry,
+  );
+}
+
 /** Replaces a team's sub list with `list`, in that order. Captains and Alternates only. */
 export function saveTeamSubs(
   sql: Sql,
@@ -63,6 +97,7 @@ export function saveTeamSubs(
     )
       throw new InputError("Player not found.");
   }
+  const before = JSON.stringify(teamSubs(sql, teamId));
   const kept = new Map(
     sql
       .exec<{ person_id: string; added_by: string; added_at: number }>(
@@ -85,8 +120,40 @@ export function saveTeamSubs(
       before?.added_at ?? now,
     );
   });
-  return teamSubs(sql, teamId);
+  const saved = teamSubs(sql, teamId);
+  if (JSON.stringify(saved) !== before)
+    sql.exec(
+      `INSERT INTO team_sub_lists (team_id, version, updated_at) VALUES (?, 1, ?)
+       ON CONFLICT (team_id) DO UPDATE SET version = version + 1, updated_at = excluded.updated_at`,
+      teamId,
+      now,
+    );
+  return saved;
 }
+
+/** The list with `personId` added at `position`, or moved to it when already listed. */
+export function withSub<T extends { personId: string; position: string }>(
+  list: T[],
+  personId: string,
+  position: string,
+): { personId: string; position: string }[] {
+  return list.some((entry) => entry.personId === personId)
+    ? list.map((entry) =>
+        entry.personId === personId
+          ? { personId, position }
+          : { personId: entry.personId, position: entry.position },
+      )
+    : [
+        ...list.map((e) => ({ personId: e.personId, position: e.position })),
+        { personId, position },
+      ];
+}
+
+/** The list without `personId`. */
+export const withoutSub = <T extends { personId: string }>(
+  list: T[],
+  personId: string,
+) => list.filter((entry) => entry.personId !== personId);
 
 /** The people on the other team of this game: never subs for it. */
 export function opponentMembers(sql: Sql, gameId: string): Set<string> {
