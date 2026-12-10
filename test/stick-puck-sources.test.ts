@@ -3,7 +3,7 @@ import { ADAPTERS, planPack } from "../src/stick-puck/adapters";
 import { bond } from "../src/stick-puck/adapters/bond";
 import { daysmart } from "../src/stick-puck/adapters/daysmart";
 import { rectimes } from "../src/stick-puck/adapters/rectimes";
-import { PACKS, packOf, SEATTLE } from "../src/stick-puck/packs";
+import { PACKS, packOf, SEATTLE } from "../src/stick-puck/packs/index";
 import {
   addDays,
   localDate,

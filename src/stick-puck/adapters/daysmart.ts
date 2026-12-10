@@ -1,6 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { classify } from "../groups";
-import { rinkSource } from "../packs";
+import { rinkSource } from "../packs/index";
 import { assertUniqueRefs, logRejected, splitLocal, zonedEpoch } from "../time";
 import {
   type Adapter,

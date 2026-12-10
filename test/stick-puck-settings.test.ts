@@ -25,7 +25,7 @@ import { SECTION_STORES } from "../src/core/section-stores";
 import { SECTIONS } from "../src/core/sections";
 import { DEFAULT_SETTINGS } from "../src/settings";
 import { stickPuckModule } from "../src/stick-puck/module";
-import { SEATTLE } from "../src/stick-puck/packs";
+import { SEATTLE } from "../src/stick-puck/packs/index";
 import { saveSpSettings, spSettings } from "../src/stick-puck/settings";
 import { stickPuckTick, stickPuckWake } from "../src/stick-puck/tick";
 import type { Session } from "../src/stick-puck/types";

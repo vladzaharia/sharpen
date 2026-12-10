@@ -11,7 +11,7 @@ import {
 } from "../copy";
 import { InputError } from "../errors";
 import { type Settings, validateSettings } from "../settings";
-import { PACKS } from "../stick-puck/packs";
+import { PACKS } from "../stick-puck/packs/index";
 import { SP_DAYS, SP_HOURS } from "../stick-puck/types";
 import { checkGameSettings } from "../team/settings";
 import type { Access } from "./access";

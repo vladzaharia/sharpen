@@ -4,7 +4,7 @@ import type { Core } from "../core/module";
 import { moduleOn, modulesOf } from "../core/module-registry";
 import { InputError } from "../errors";
 import { arenaOptions } from "./going";
-import { PACKS, rinkSource } from "./packs";
+import { PACKS, rinkSource } from "./packs/index";
 import { goaliesFor, goingFor, spSnapshot } from "./posts";
 import { type ArenaWeek, loaded } from "./render";
 import { groupOn, kindChannel, sharedChannel, spSettings } from "./settings";

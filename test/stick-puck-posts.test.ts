@@ -19,7 +19,7 @@ import { DEFAULT_SETTINGS } from "../src/settings";
 import { CLEANUP_TRIES } from "../src/stick-puck/cleanup";
 import { setPicks } from "../src/stick-puck/going";
 import { stickPuckModule } from "../src/stick-puck/module";
-import { SEATTLE } from "../src/stick-puck/packs";
+import { SEATTLE } from "../src/stick-puck/packs/index";
 import { spWeek } from "../src/stick-puck/posts";
 import { saveSpSettings } from "../src/stick-puck/settings";
 import { stickPuckTick, stickPuckWake } from "../src/stick-puck/tick";
