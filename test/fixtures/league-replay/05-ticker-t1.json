@@ -353,7 +353,7 @@
       "disallowed": [],
       "day": "2030-01-02"
     },
-    "league-reserve": "2030-01-02:1"
+    "league-reserve": "2030-01-02:0"
   },
   "domain": {
     "teams": [
@@ -1026,7 +1026,7 @@
       {
         "day": "2030-01-02",
         "guild_id": "100000000000000002",
-        "count": 1
+        "count": 0
       }
     ],
     "servers": [
