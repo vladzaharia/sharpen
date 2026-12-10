@@ -6,6 +6,14 @@ import { dutyOptIns } from "../team/duties";
 import { teamMembership } from "../team/league/matching";
 import { phoneFor, phoneSource } from "../team/phone";
 import { playerPrefs } from "../team/player-prefs";
+import { leagueName } from "../team/players";
+import {
+  ASK_EVERY,
+  accessMarker,
+  noAccessTeams,
+  openSuggestions,
+  rosterRow,
+} from "../team/players-card";
 import { playerKind, skaterPositions } from "../team/positions";
 import { reminderLevel } from "../team/reminders";
 import { scoreWords } from "../team/result";
@@ -213,6 +221,66 @@ const ownPhoneSource = (sql: PlayerCtx["sql"], me: string) => {
   return { by, refused };
 };
 
+/** Discord's link line, as data: open suggestions while nothing is linked, otherwise the teams to ask for access. */
+function claimsOf(ctx: PlayerCtx, me: string) {
+  const sql = ctx.sql;
+  if (ctx.teamOn === false) return { leagueSuggestions: [], accessAsks: [] };
+  const linked =
+    sql
+      .exec(
+        "SELECT 1 FROM player_league_links WHERE person_id = ? AND conflict IS NULL",
+        me,
+      )
+      .toArray().length > 0;
+  if (!linked) {
+    const rows = openSuggestions(sql, me).flatMap((target) => {
+      const row = rosterRow(sql, target);
+      return row ? [{ target, row }] : [];
+    });
+    const logos = teamLogos(ctx, [...new Set(rows.map((r) => r.row.team_id))]);
+    const claimed = new Set(
+      sql
+        .exec<{ target_ref: string }>(
+          "SELECT target_ref FROM link_suggestions WHERE kind = 'player-league' AND subject_id = ? AND dismissed_at IS NULL AND source = 'claim'",
+          me,
+        )
+        .toArray()
+        .map((r) => r.target_ref),
+    );
+    return {
+      leagueSuggestions: rows.map(({ target, row }) => ({
+        target,
+        name: row.name,
+        numeral: row.roster_number,
+        teamName: row.league_team ?? "",
+        league: leagueName(row.provider),
+        claimed: claimed.has(target),
+        logo: logos.get(row.team_id) ?? null,
+      })),
+      accessAsks: [],
+    };
+  }
+  const asks = noAccessTeams(sql, me);
+  const logos = teamLogos(
+    ctx,
+    asks.map((a) => a.team.id),
+  );
+  return {
+    leagueSuggestions: [],
+    accessAsks: asks.map(({ team }) => {
+      const last = ctx.core.storage.kv.get<number>(
+        accessMarker(team.id, ctx.actorId),
+      );
+      return {
+        teamId: team.id,
+        teamName: team.name,
+        logo: logos.get(team.id) ?? null,
+        asked: last !== undefined && ctx.now * 1000 - last < ASK_EVERY,
+      };
+    }),
+  };
+}
+
 /** My own profile: the only payload with my penalty minutes and reliability and who set my number. No payload has a number. */
 export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
   const me = ctx.personId;
@@ -234,6 +302,8 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
       numeral: "",
       kind: null,
       positions: [],
+      leagueSuggestions: [],
+      accessAsks: [],
       teams: teams.map((t) => ({
         ...t,
         role: roleOn(ctx, t.id),
@@ -260,6 +330,7 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
     numeral: known?.number ?? "",
     kind: playerKind(ctx.sql, me, null),
     positions: skaterPositions(ctx.sql, me, null),
+    ...claimsOf(ctx, me),
     teams: teams.map((t) => ({
       ...t,
       role: roleOn(ctx, t.id),

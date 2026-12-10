@@ -658,6 +658,8 @@ export function mePayload() {
     ...person,
     kind: "skater",
     positions: [],
+    leagueSuggestions: [],
+    accessAsks: [],
     teams,
     stats: [],
     lastGames: [],
@@ -1182,6 +1184,14 @@ export async function mockPlayer(page, origin, initial = {}) {
         });
       if (body.action === "register" || body.action === "appeal")
         return route.fulfill({ json: { saved: true } });
+      if (body.action === "league-claim")
+        return route.fulfill({
+          json: { claim: state.claimResult ?? "linked" },
+        });
+      if (body.action === "league-not-me")
+        return route.fulfill({ json: { dismissed: true } });
+      if (body.action === "access-ask")
+        return route.fulfill({ json: { asked: true } });
       if (body.action === "skip-games")
         return route.fulfill({ json: { skipped: 2 } });
       if (body.action === "reserve") {

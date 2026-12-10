@@ -59,6 +59,8 @@ function mine(now, kind) {
     registration,
     kind: "skater",
     positions: ["W", "C"],
+    leagueSuggestions: [],
+    accessAsks: [],
     teams,
     stats: [
       {
@@ -378,6 +380,7 @@ export default async function ({ browser, origin, output }) {
 
   await registerRoundTrip(browser, origin, output);
   await appealRoundTrip(browser, origin, output);
+  await claimsChecks(browser, origin, output);
 
   // The saved fields: next game, role and number per team, scored last games.
   for (const width of widths) {
@@ -557,4 +560,179 @@ async function appealRoundTrip(browser, origin, output) {
     assert.deepEqual(errors, []);
     await context.close();
   }
+}
+
+const suggestion = (target, name, numeral, o = {}) => ({
+  target,
+  name,
+  numeral,
+  teamName: "Kraken Blue",
+  league: "Kings Hockey League",
+  logo: null,
+  claimed: false,
+  ...o,
+});
+
+// League claims and access: That's me, Not me, Ask for access and the empty state, each as one write.
+async function claimsChecks(browser, origin, output) {
+  const first = suggestion("khl:1:900001", "Jane Doe", "17");
+  const second = suggestion("khl:1:900002", "Jane Doh", "4");
+  for (const width of widths) {
+    const { page, context, state } = await open(
+      browser,
+      origin,
+      width,
+      "skater",
+    );
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const view = { suggestions: [first, second], asks: [], claimed: new Set() };
+    await page.route(`${origin}/api/player/me*`, (route) => {
+      const gone = new Set(
+        state.actions
+          .filter(
+            (a) =>
+              a.action === "league-not-me" ||
+              (a.action === "league-claim" && state.claimResult !== "claimed"),
+          )
+          .map((a) => a.target),
+      );
+      const asked = state.actions.some((a) => a.action === "access-ask");
+      return route.fulfill({
+        json: {
+          ...mine(state.now, "skater"),
+          leagueSuggestions: view.suggestions
+            .filter((row) => !gone.has(row.target))
+            .map((row) => ({
+              ...row,
+              claimed: state.actions.some(
+                (a) => a.action === "league-claim" && a.target === row.target,
+              ),
+            })),
+          accessAsks: view.asks.map((row) => ({ ...row, asked })),
+        },
+      });
+    });
+    await page.goto(playerUrl(origin, "/profile"), {
+      waitUntil: "domcontentloaded",
+    });
+    const panel = page.locator(".profile-panel", {
+      has: page.getByRole("heading", { name: "Is this you?" }),
+    });
+    const rows = panel.locator(".claim-row");
+    await rows.first().waitFor();
+    assert.equal(await rows.count(), 2);
+    await settled(page);
+    await noOverflow(page, `claims ${width}`);
+    await page.screenshot({
+      path: `${output}/profile-claims-${width}.png`,
+      fullPage: true,
+    });
+
+    // Not me: one write naming the target; the row leaves and the other stays.
+    await rows.first().getByRole("button", { name: "Not me" }).click();
+    await page.waitForFunction(
+      () => document.querySelectorAll(".claim-row").length === 1,
+    );
+    const notMe = state.actions.filter((a) => a.action === "league-not-me");
+    assert.equal(notMe.length, 1);
+    assert.equal(notMe[0].target, first.target);
+    assert.match(notMe[0].requestId, /^[0-9a-f-]{36}$/);
+
+    // That's me, waiting for a Captain: the row stays and says so in words.
+    state.claimResult = "claimed";
+    await rows.first().getByRole("button", { name: "That's me" }).click();
+    await rows.first().getByText("Waiting for a Captain").waitFor();
+    assert.equal(
+      await rows.first().getByRole("button", { name: "That's me" }).count(),
+      0,
+    );
+    await settled(page);
+    await page.screenshot({
+      path: `${output}/profile-claims-waiting-${width}.png`,
+      fullPage: true,
+    });
+
+    // That's me, linked: the last row leaves and the panel goes with it.
+    state.claimResult = "linked";
+    state.actions.length = 0;
+    view.suggestions = [second];
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await rows.first().waitFor();
+    await rows.first().getByRole("button", { name: "That's me" }).click();
+    await page.waitForFunction(
+      () => document.querySelectorAll(".claim-row").length === 0,
+    );
+    assert.equal(await panel.count(), 0);
+    const claims = state.actions.filter((a) => a.action === "league-claim");
+    assert.equal(claims.at(-1).target, second.target);
+    await noOverflow(page, `claims done ${width}`);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+
+  // Ask for access: one write, then the asked state in words and no button.
+  for (const width of widths) {
+    const { page, context, state } = await open(
+      browser,
+      origin,
+      width,
+      "skater",
+    );
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.route(`${origin}/api/player/me*`, (route) =>
+      route.fulfill({
+        json: {
+          ...mine(state.now, "skater"),
+          accessAsks: [
+            {
+              teamId: "t1",
+              teamName: "Blue Team",
+              logo: null,
+              asked: state.actions.some((a) => a.action === "access-ask"),
+            },
+          ],
+        },
+      }),
+    );
+    await page.goto(playerUrl(origin, "/profile"), {
+      waitUntil: "domcontentloaded",
+    });
+    const ask = page.getByRole("button", { name: "Ask for access" });
+    await ask.waitFor();
+    await page.screenshot({
+      path: `${output}/profile-access-${width}.png`,
+      fullPage: true,
+    });
+    const before = await page.locator(".claim-row").boundingBox();
+    await ask.click();
+    await page.locator(".claim-row").getByText("Access asked").waitFor();
+    assert.equal(await ask.count(), 0);
+    const after = await page.locator(".claim-row").boundingBox();
+    assert.equal(after.height, before.height);
+    const sent = state.actions.filter((a) => a.action === "access-ask");
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].teamId, "t1");
+    await settled(page);
+    await page.screenshot({
+      path: `${output}/profile-access-asked-${width}.png`,
+      fullPage: true,
+    });
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+
+  // Nothing to answer: no panel at all.
+  const { page, context } = await open(browser, origin, 390, "skater");
+  await page.goto(playerUrl(origin, "/profile"), {
+    waitUntil: "domcontentloaded",
+  });
+  await page.getByRole("heading", { name: "Season" }).first().waitFor();
+  assert.equal(await page.locator(".claim-row").count(), 0);
+  assert.equal(
+    await page.getByRole("heading", { name: "Is this you?" }).count(),
+    0,
+  );
+  await context.close();
 }

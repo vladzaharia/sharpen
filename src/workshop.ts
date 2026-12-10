@@ -1871,8 +1871,11 @@ export class Workshop extends DurableObject<Env> {
     if (!personId) throw new InputError("Profile not found.");
     this.profiles.ensure(actor);
     return {
+      core: this.leagueCore(),
       storage: this.ctx.storage,
       actorId: actor.id,
+      actorName: actor.name,
+      actorRoles: actor.roles,
       personId,
       rank: who.rank,
       onTeam: (teamId, id) => isOnTeam(sql, roles, id, teamId),
