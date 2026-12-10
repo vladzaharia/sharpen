@@ -1,5 +1,6 @@
 import { CalendarDays, DoorOpen } from "lucide-react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
   AnswerControl,
@@ -8,6 +9,19 @@ import {
   GameHero,
   JerseyDisc,
 } from "../web/brand";
+
+vi.mock("react", async (original) => ({
+  ...(await original<typeof import("react")>()),
+  useId: () => "group",
+}));
+
+const inputs = (node: ReactNode): ReactElement<Record<string, unknown>>[] => {
+  if (Array.isArray(node)) return node.flatMap(inputs);
+  if (!isValidElement<{ children?: ReactNode }>(node)) return [];
+  if (node.type === "input")
+    return [node as ReactElement<Record<string, unknown>>];
+  return inputs(node.props.children);
+};
 
 const html = (node: React.ReactElement) => renderToStaticMarkup(node);
 
@@ -77,6 +91,21 @@ describe("AnswerControl", () => {
     expect(out.match(/checked=""/g)).toHaveLength(1);
     expect(out).toMatch(/checked=""[^>]*value="maybe"/);
     expect(out.match(/is-chosen/g)).toHaveLength(1);
+  });
+  it("reports the value of the option that changed", () => {
+    const onChange = vi.fn();
+    const tree = AnswerControl({
+      label: "Going",
+      options: [options[0], options[1], options[2]],
+      value: "maybe",
+      onChange,
+    });
+    const radios = inputs(tree);
+    expect(radios).toHaveLength(3);
+    for (const radio of radios) (radio.props.onChange as () => void)();
+    expect(onChange.mock.calls.map((call) => call[0])).toEqual(
+      options.map((option) => option.value),
+    );
   });
   it("is keyboard operable: native radios share one name, only the chosen is in tab order", () => {
     const out = html(

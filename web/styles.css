@@ -1396,6 +1396,43 @@
       border: 1px solid currentColor;
     }
   }
+
+  /* Chosen: the pressed state of a segment */
+  .is-chosen {
+    background: var(--ice);
+    border-color: var(--ice);
+    color: var(--canvas);
+  }
+
+  /* Badge fills */
+  .badge.badge--fill-warning {
+    background: var(--warning);
+    color: var(--canvas);
+  }
+  .badge.badge--fill-danger {
+    background: var(--danger);
+    color: var(--canvas);
+  }
+  .badge.badge--fill-neutral {
+    background: var(--raised);
+    color: var(--muted);
+  }
+
+  /* Rail: a 4 px left edge. Clock when an answer is needed, Amber for an alert. */
+  .rail {
+    position: relative;
+  }
+  .rail::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    inline-size: var(--rail-width);
+    background: var(--rail-answer);
+  }
+  .rail--alert::before {
+    background: var(--rail-alert);
+  }
 }
 @layer layout {
   .app-shell {

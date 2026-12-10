@@ -692,7 +692,6 @@ try {
     page.on("pageerror", (error) => failures.push(error.message));
     // Each entry point lands on the same screen; the primary action carries the destination.
     for (const [entry, primary] of [
-      ["/", "/profile"],
       ["/signin", "/profile"],
       ["/signin?next=%2Fdashboard", "/dashboard"],
       ["/dashboard", "/dashboard"],
@@ -860,7 +859,7 @@ try {
   const context = await browser.newContext();
   const page = await context.newPage();
   page.on("pageerror", (error) => failures.push(error.message));
-  await page.goto(origin);
+  await page.goto(`${origin}/signin`);
   await page.getByRole("link", { name: "Continue with Discord" }).waitFor();
   assert.equal(
     await page.getByRole("button", { name: "Menu", exact: true }).count(),
@@ -874,7 +873,7 @@ try {
     .waitFor();
   await page.screenshot({ path: `${output}/error-missing.png` });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(origin);
+  await page.goto(`${origin}/signin`);
   await page.getByRole("link", { name: "Continue with Discord" }).waitFor();
   await page.screenshot({ path: `${output}/phone-sign-in.png` });
   const callback = await page.goto(`${origin}/auth/callback`);

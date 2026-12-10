@@ -43,12 +43,13 @@ describe("brand mark", () => {
       expect(html).toContain('href="/fonts/big-shoulders-latin.woff2"');
     }
   });
-  it("every /brand file the pages reference exists", () => {
+  it("every /brand file the pages reference exists", async () => {
+    const shell = await signInPage().text();
     const present = Object.keys(
       import.meta.glob("../public/brand/*", { query: "?url" }),
     ).map((key) => key.replace("../public", ""));
     const files = new Set<string>();
-    for (const html of [index, bot, emojis, privacy, terms])
+    for (const html of [index, shell, bot, emojis, privacy, terms])
       for (const m of html.matchAll(/\/brand\/[\w.-]+/g)) files.add(m[0]);
     expect(files.size).toBeGreaterThan(0);
     for (const f of files) expect(present, f).toContain(f);
