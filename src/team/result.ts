@@ -22,7 +22,7 @@ import { effectiveScope } from "./league/jobs";
 import { gameSeasonStarted, quietTimes } from "./posts";
 import { quietAdjust } from "./timing";
 
-type Sql = SqlStorage;
+type Sql = Pick<SqlStorage, "exec">;
 const GREEN = 0x28a07c;
 const GREY = 0x747f8d;
 const HOUR = 3600;
@@ -396,6 +396,30 @@ export function finalCard(core: Core, game: CardGame): Message | null {
     [],
     GREEN,
   );
+}
+
+/** What the Game page's Result panel lists beside the score: the MVP and our goals, in plain words (no mentions). */
+export function resultSummary(sql: Sql, gameId: string) {
+  const game = resultGame(sql, gameId);
+  if (!game) return { mvp: null, goals: [] as string[] };
+  const mvp = mvpOf(sql, gameId);
+  const sheet = sheetOf(sql, game);
+  const name = (ref: string | null) =>
+    (ref && sheet?.players.get(ref)?.name) ||
+    ref?.replace(/^name:/, "") ||
+    "Unknown";
+  return {
+    mvp: mvp
+      ? (sql
+          .exec<{ name: string }>("SELECT name FROM people WHERE id = ?", mvp)
+          .toArray()[0]?.name ?? null)
+      : null,
+    goals: (sheet?.goals ?? [])
+      .filter((goal) => goal.ours)
+      .map((goal) =>
+        `${PERIOD_WORD[goal.period] ?? ""}${goal.clock ? ` ${goal.clock}` : ""} ${name(goal.scorer)}${goal.assists.length ? ` (${goal.assists.map(name).join(", ")})` : ""}`.trim(),
+      ),
+  };
 }
 
 /** The post kind: one message per game, edited in place by every sheet, MVP or correction. */

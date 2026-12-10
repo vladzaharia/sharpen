@@ -7,6 +7,7 @@ import { forgetUnsent, queueCancelled, queueMoved } from "./nudges";
 import { withdrawGameOffers } from "./offer-store";
 import { cardOpensAt } from "./posts";
 import type { Rank } from "./ranks";
+import { resultSummary } from "./result";
 import { gameSettings } from "./settings";
 import { localInstant, quietAdjust } from "./timing";
 
@@ -877,6 +878,8 @@ export function readGame(sql: Sql, who: Who, id: string, time?: TimeSettings) {
     opponentTeam: opponent,
     season,
     posts: time ? gamePosts(sql, game, time) : [],
+    /** The Result panel: the MVP and our goals from the sheet. */
+    resultInfo: resultSummary(sql, id),
     /** A manual game with nothing posted can be deleted. */
     deletable: game.source === "manual" && !posted,
     changes: sql

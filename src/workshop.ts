@@ -276,6 +276,7 @@ import { personOf, readRanking, saveRanking } from "./team/positions";
 import { importPositions } from "./team/positions-import";
 import { turnOnCounts } from "./team/posts";
 import { effectiveRank } from "./team/ranks";
+import { enterResult } from "./team/result";
 import { registerRosterStorage } from "./team/roster";
 import { applyRuleAction, isRuleAction } from "./team/rules/actions";
 import { rulesView } from "./team/rules/api";
@@ -1258,6 +1259,13 @@ export class Workshop extends DurableObject<Env> {
       else if (action === "game-cancel") cancelGame(sql, who, now, gameId);
       else if (action === "game-restore") restoreGame(sql, who, now, gameId);
       else if (action === "game-delete") deleteGame(sql, who, gameId);
+      else if (action === "result-enter")
+        enterResult(sql, { discordId: actor.id, rank: who.rank }, now, {
+          gameId,
+          goalsFor: payload.goalsFor,
+          goalsAgainst: payload.goalsAgainst,
+          decidedIn: payload.decidedIn,
+        });
       else if (action === "post-retry")
         retryGamePost(sql, who, now, gameId, String(payload.key ?? ""));
       else if (action === "settings-team") {

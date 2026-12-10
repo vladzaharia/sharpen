@@ -489,6 +489,16 @@ const gameDetail = (id) => {
         ? "/league-logos/kraken/0000000000000000000000000000000000000000000000000000000000000000.png"
         : null,
     deletable: row.source === "manual",
+    resultInfo:
+      id === "g-old"
+        ? {
+            mvp: "Jane Doe",
+            goals: [
+              "1st period 5:12 Jane Doe (Sam Roe)",
+              "Overtime 2:01 Sam Roe",
+            ],
+          }
+        : { mvp: null, goals: [] },
     changes: [],
     posts: [
       {
@@ -2342,6 +2352,29 @@ try {
     await page.goto(`${origin}/games/g-last?guild=${guildId}`);
     await page.locator("img[src*='/league-logos/']").waitFor();
     await screenshot("game-opponent-logo");
+    // A scrimmage with a score and no league result: Edit result sends the score as the app does.
+    await page.getByRole("heading", { name: "Result", exact: true }).waitFor();
+    const resulted = await written(async () => {
+      await page.getByRole("button", { name: "Edit result" }).click();
+      const entering = page.getByRole("dialog");
+      await entering.getByLabel("Ice Owls").fill("2");
+      await entering.getByLabel("Wolves").fill("1");
+      await screenshot("game-result-modal");
+      await entering.getByRole("button", { name: "Save", exact: true }).click();
+    });
+    assert.equal(resulted.action, "result-enter");
+    assert.equal(resulted.goalsFor, "2");
+    assert.equal(resulted.goalsAgainst, "1");
+    // The league's own result lists the MVP and the sheet's goals, with nothing to enter.
+    await page.goto(`${origin}/games/g-old?guild=${guildId}`);
+    await page.getByRole("heading", { name: "Result", exact: true }).waitFor();
+    await page.getByText("Jane Doe", { exact: true }).first().waitFor();
+    await page.getByText("1st period 5:12 Jane Doe (Sam Roe)").waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: /result$/i }).count(),
+      0,
+    );
+    await screenshot("game-result");
     await page.goto(`${origin}/games/g-next?guild=${guildId}`);
     await page
       .getByRole("heading", { name: "Ice Owls vs Fog Hawks", exact: true })
