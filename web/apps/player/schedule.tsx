@@ -410,7 +410,9 @@ function FilterFields({
                       {rows}
                     </fieldset>
                   ) : (
-                    <div key="none">{rows}</div>
+                    <div key="none" className="sched-region-rest">
+                      {rows}
+                    </div>
                   );
                 })
             : arenas.map((arena) => (
