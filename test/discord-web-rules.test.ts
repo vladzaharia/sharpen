@@ -15,7 +15,7 @@ import {
   validateSettings,
 } from "../src/settings";
 import { teamModule } from "../src/team/module";
-import { readRanking } from "../src/team/positions";
+import { readPositions } from "../src/team/positions";
 import { reminderLevel } from "../src/team/reminders";
 import { gameSettings } from "../src/team/settings";
 import {
@@ -360,8 +360,8 @@ describe("a Captain of another team", () => {
   });
 });
 
-const ranking = { C: 1, W: 2, D: 3, G: 4 };
-const ranks = (person: string) => inServer((sql) => readRanking(sql, person));
+const ranking = { C: 1, W: 2, D: 3 };
+const ranks = (person: string) => inServer((sql) => readPositions(sql, person));
 const positionsModal = (n: Name) =>
   workshop().handle(
     interaction({
@@ -381,7 +381,7 @@ const profileSave = async (who: Actor, profileId?: string) => {
   const out = await workshop().submitProfile(who, {
     requestId: crypto.randomUUID(),
     action: "positions-save",
-    positions: ranking,
+    positions: { kind: "skater", ...ranking },
     ...(profileId ? { profileId } : {}),
   });
   return "error" in out ? String(out.error) : "";
@@ -393,7 +393,9 @@ describe("positions: one gate on every surface", () => {
     expect(await profileSave(actor("player"))).toBe("");
     expect((await ranks("player"))?.source).toBe("self");
     await inServer((sql) =>
-      sql.exec("DELETE FROM position_ranks WHERE person_id = 'captain'"),
+      sql.exec(
+        "DELETE FROM player_kinds WHERE person_id = 'captain'; DELETE FROM position_ranks WHERE person_id = 'captain'",
+      ),
     );
     // A player, an operator who is not a manager, and a manager operator: none saves another person's.
     expect(await profileSave(actor("player"), people.captain.id)).not.toBe("");
@@ -414,7 +416,10 @@ describe("positions: one gate on every surface", () => {
     const off = `${MODULE_OFF.team}.`;
     expect(text(await positionsModal("captain"))).toContain(MODULE_OFF.team);
     expect(
-      await web("captain", { action: "positions", positions: ranking }),
+      await web("captain", {
+        action: "positions",
+        positions: { kind: "skater", ...ranking },
+      }),
     ).toBe(off);
     expect(await profileSave(actor("captain"))).toBe(off);
     expect(await ranks("captain")).toBeNull();

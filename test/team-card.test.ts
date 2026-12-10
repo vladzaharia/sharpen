@@ -4,6 +4,7 @@ import type { Core } from "../src/core/module";
 import { recordVerified } from "../src/core/slots";
 import { type GameRow, gamePosts, onChanged } from "../src/team/games";
 import { teamModule } from "../src/team/module";
+import { savePositions } from "../src/team/positions";
 import { cardPostId, nextPlanning, planGamePosts } from "../src/team/posts";
 import { gameSettings } from "../src/team/settings";
 import { admin, channelId, interaction, userId, workshop } from "./helpers";
@@ -564,6 +565,36 @@ describe("the card", () => {
     expect(body).not.toContain("Out 0");
     expect(body).not.toContain("No reply 0");
     expect(body).toContain(`tm:game:${id}:in`);
+  });
+
+  it("groups the people In by their kind: a Goalie under Goalies, a Skater who once ranked Goalie under their skating position", async () => {
+    await seed();
+    const id = await game(nowSeconds() + DAY);
+    await plan();
+    await workshop().handle(click(`tm:game:${id}:in`));
+    const render = () =>
+      inServer((core) => {
+        const post = core.storage.sql
+          .exec<never>("SELECT * FROM posts WHERE id = ?", cardPostId(id))
+          .one();
+        return text(teamModule.posts?.["game-card"]?.render(core, post));
+      });
+    const save = (positions: Record<string, unknown>) =>
+      inServer((_, sql) => {
+        const who = sql
+          .exec<{ person_id: string }>(
+            "SELECT person_id FROM availability WHERE game_id = ?",
+            id,
+          )
+          .one().person_id;
+        savePositions(sql, who, positions, "self", who);
+      });
+    await save({ kind: "goalie" });
+    expect(await render()).toMatch(/Goalies? ·/);
+    await save({ kind: "skater", C: 1, W: null, D: null });
+    const skater = await render();
+    expect(skater).not.toMatch(/Goalies? ·/);
+    expect(skater).toMatch(/Cent(er|ers) ·/);
   });
 
   it("shows Cancelled when its game is cancelled", async () => {

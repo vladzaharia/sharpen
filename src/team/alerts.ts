@@ -43,6 +43,7 @@ import { standing } from "./game-discord";
 import { CALLED_OFF, retryGamePost } from "./games";
 import { chooseSheet } from "./league/sheet";
 import { header, MANAGE_HANDLERS, publishFillLineup } from "./manage-discord";
+import { playerKind } from "./positions";
 import { cardPostId, gameSeasonStarted, quietTimes } from "./posts";
 import { effectiveRank } from "./ranks";
 import {
@@ -1130,28 +1131,20 @@ function lateAlerts(
   }
 }
 
-/** The last In goalie going Out: a goalie (first choice Goalie) who was In, is now Out, with none In. */
+/** The last In goalie going Out: a Goalie on this team who was In, is now Out, with none In. */
 function goalieOut(
   core: Core,
   game: CardGame,
   names: Map<string, { name: string; number: string }>,
 ): { name: string; number: string; at: number } | undefined {
   const sql = core.storage.sql;
-  const goalies = new Set(
-    sql
-      .exec<{ person_id: string }>(
-        "SELECT person_id FROM position_ranks WHERE position = 'G' AND rank = 1",
-      )
-      .toArray()
-      .map((row) => row.person_id),
-  );
   const answers = sql
     .exec<{ person_id: string; status: string; set_at: number }>(
       "SELECT person_id, status, set_at FROM availability WHERE game_id = ?",
       game.id,
     )
     .toArray()
-    .filter((row) => goalies.has(row.person_id));
+    .filter((row) => playerKind(sql, row.person_id, game.team_id) === "goalie");
   if (answers.some((row) => row.status === "in")) return undefined;
   const dropped = answers
     .filter(

@@ -396,7 +396,7 @@ describe("detection", () => {
     const g = await game(nowSeconds() + 30 * HOUR);
     await inServer((_, sql) => {
       sql.exec(
-        "INSERT INTO position_ranks (person_id, position, rank, source, updated_by, updated_at) VALUES ('pat', 'G', 1, 'self', 'pat', 0)",
+        "INSERT INTO player_kinds (person_id, team_id, kind, source, updated_by, updated_at) VALUES ('pat', '', 'goalie', 'self', 'pat', 0)",
       );
     });
     await answer(g, "pat", "in");

@@ -808,7 +808,7 @@ try {
         endsAt: sundayStarts + 7200,
       },
     ];
-    let positions = { ranking: { C: 1, W: 2, D: 3, G: null } };
+    let positions = { kind: "skater", ranking: { C: 1, W: 2, D: 3 } };
     let playersEmpty = false;
     // Jamie H's account merged into the league player Jamie Holt, until Unlink.
     let playersMerged = false;
@@ -1336,7 +1336,10 @@ try {
         if (payload.action === "profile-preference")
           profileFixture.preferred_hollow = payload.preferredHollow;
         if (payload.action === "positions")
-          positions = { ranking: payload.positions };
+          positions = {
+            kind: payload.positions.kind,
+            ranking: payload.positions,
+          };
         if (payload.action === "player-merge") playersMerged = true;
         if (payload.action === "player-account-unlink") playersMerged = false;
         return route.fulfill({ json: { saved: true, batchId: "batch" } });
@@ -3274,11 +3277,28 @@ try {
       .getByRole("status")
       .filter({ hasText: "Positions saved." })
       .waitFor();
-    assert.deepEqual(positionsSaved.positions, { C: 2, W: 1, D: 3, G: null });
-    await pick("Goalie", "1st");
+    assert.deepEqual(positionsSaved.positions, {
+      kind: "skater",
+      C: 2,
+      W: 1,
+      D: 3,
+    });
+    await pick("Wing", "2nd");
     await panel.getByText("Use each rank once", { exact: true }).waitFor();
     assert.equal(await save.isDisabled(), true);
     await screenshot("positions-error");
+    // A Goalie answers in one step: the ranking goes away.
+    await pick("Plays", "Goalie");
+    assert.equal(
+      await panel
+        .getByRole("combobox", { name: "Center", exact: true })
+        .count(),
+      0,
+    );
+    assert.equal(await save.isDisabled(), false);
+    const goalieSaved = await written(() => save.click());
+    assert.equal(goalieSaved.positions.kind, "goalie");
+    await screenshot("positions-goalie");
     // A Captain who is not an operator opens the team page, read-only, in the member shell.
     await page.goto(`${origin}/teams/${team.id}?guild=${guildId}`);
     await page

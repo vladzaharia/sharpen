@@ -1,11 +1,13 @@
 import { useId, useState } from "react";
-import { POSITION_NAMES, RANK_WORDS } from "../src/copy";
+import { PLAYER_KIND_NAMES, POSITION_NAMES, RANK_WORDS } from "../src/copy";
 import { InputError } from "../src/errors";
 import {
-  POSITIONS,
-  type Position,
+  PLAYER_KINDS,
+  type PlayerKind,
   type Ranking,
-  validateRanking,
+  SKATER_POSITIONS,
+  type SkaterPosition,
+  validatePositions,
 } from "../src/team/positions";
 import type { ProfileContext } from "./client";
 import { Button, Form, Panel, SelectField, toast } from "./ui";
@@ -14,49 +16,65 @@ import { WriteError } from "./write-error";
 
 const NONE = "no";
 const OPTIONS = [
-  ...RANK_WORDS.map((label, at) => ({ value: String(at + 1), label })),
+  ...RANK_WORDS.slice(0, SKATER_POSITIONS.length).map((label, at) => ({
+    value: String(at + 1),
+    label,
+  })),
   { value: NONE, label: "No" },
 ];
+const KINDS = PLAYER_KINDS.map((value) => ({
+  value,
+  label: PLAYER_KIND_NAMES[value],
+}));
 const toValue = (rank: number | null | undefined) =>
   rank ? String(rank) : rank === null ? NONE : "";
 
-/** The member's own ranking: one select per position, the whole ranking saved at once. */
+/** The member's own answer: Skater or Goalie, then a Skater's ranking, saved at once. */
 export function PositionsPanel({
   data,
+  kind,
   ranking,
 }: {
   data: ProfileContext;
+  kind: PlayerKind | null;
   ranking: Ranking | null;
 }) {
   const form = useId();
-  const saved = Object.fromEntries(
-    POSITIONS.map((p) => [p, toValue(ranking?.[p])]),
-  ) as Record<Position, string>;
+  const saved = {
+    kind: kind ?? "",
+    ...Object.fromEntries(
+      SKATER_POSITIONS.map((p) => [
+        p,
+        kind === "skater" ? toValue(ranking?.[p]) : "",
+      ]),
+    ),
+  } as Record<SkaterPosition | "kind", string>;
   const [values, setValues] = useState(saved);
   const write = useWrite(data.guildId, data.csrf, "team");
-  const dirty = POSITIONS.some((p) => values[p] !== saved[p]);
+  const skater = values.kind === "skater";
+  const fields = skater
+    ? (["kind", ...SKATER_POSITIONS] as const)
+    : (["kind"] as const);
+  const dirty = fields.some((f) => values[f] !== saved[f]);
+  const positions = {
+    kind: values.kind,
+    ...Object.fromEntries(
+      SKATER_POSITIONS.map((p) => [
+        p,
+        values[p] === NONE ? null : Number(values[p]),
+      ]),
+    ),
+  };
   let problem = "";
   try {
-    validateRanking(
-      Object.fromEntries(
-        POSITIONS.map((p) => [p, values[p] === NONE ? null : values[p]]),
-      ),
-    );
+    validatePositions(positions);
   } catch (error) {
     if (error instanceof InputError) problem = error.message;
   }
-  const incomplete = POSITIONS.some((p) => !values[p]);
+  const incomplete = fields.some((f) => !values[f]);
   async function save() {
     try {
-      await write.mutateAsync({
-        action: "positions",
-        positions: Object.fromEntries(
-          POSITIONS.map((p) => [
-            p,
-            values[p] === NONE ? null : Number(values[p]),
-          ]),
-        ),
-      });
+      await write.mutateAsync({ action: "positions", positions });
       toast("Positions saved.");
     } catch {}
   }
@@ -83,7 +101,19 @@ export function PositionsPanel({
         }}
       >
         <div className="form-grid">
-          {POSITIONS.map((position) => (
+          <SelectField
+            label="Plays"
+            value={values.kind}
+            options={KINDS}
+            empty="Choose"
+            required
+            disabled={write.isPending}
+            onValueChange={(value) => {
+              setValues({ ...values, kind: value });
+              write.reset();
+            }}
+          />
+          {(skater ? SKATER_POSITIONS : []).map((position) => (
             <SelectField
               key={position}
               label={POSITION_NAMES[position]}

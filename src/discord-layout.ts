@@ -202,6 +202,8 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   ...anyOf("cancel", ["cancel", "cancel-confirm"]),
   ...anyOf("note", ["note"]),
   ...anyOf("positions", ["ranks"]),
+  ...anyOf("pos_s", ["ranks-skater"]),
+  ...anyOf("pos_g", ["ranks-goalie"]),
   ...anyOf("reminder", ["reminders"]),
   ...anyOf("game_manage", ["manage", "game"]),
   ...anyOf("people", ["answers"]),
