@@ -1,0 +1,644 @@
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import type { Core, Post } from "../src/core/module";
+import { setModule } from "../src/core/module-registry";
+import { InputError } from "../src/errors";
+import type { Interaction } from "../src/protocol";
+import { arenaOptions, goingFor, setPicks } from "../src/stick-puck/going";
+import { stickPuckModule } from "../src/stick-puck/module";
+import { SEATTLE } from "../src/stick-puck/packs";
+import { arenaWeekOf, spWeek } from "../src/stick-puck/posts";
+import { saveSpSettings } from "../src/stick-puck/settings";
+import { stickPuckTick } from "../src/stick-puck/tick";
+import {
+  type Session,
+  sessionKey,
+  type WeekSnapshot,
+} from "../src/stick-puck/types";
+import { expectRich } from "./discord-expect";
+import { admin, interaction, nextId, workshop } from "./helpers";
+import { outbound } from "./setup";
+import { arenaWeek } from "./stick-puck-fixtures";
+import { swapModule } from "./team-stub";
+
+const WEEK = "2026-12-14";
+const CHANNEL = "100000000000000777";
+const RINKS = SEATTLE.rinks.map((r) => r.id);
+const at = (iso: string) => Date.parse(iso);
+/** Tuesday 7:40 AM in Seattle: Monday's and Tuesday's early sessions have started. */
+const TUESDAY = "2026-12-15T15:40:00Z";
+const MAYA = "100000000000000501";
+const THEO = "100000000000000502";
+const JUN = "100000000000000503";
+const SAM = "100000000000000504";
+const ROB = "100000000000000505";
+
+const sessionsOf = (...ids: string[]) =>
+  ids.flatMap((id) => arenaWeek(id, 0).sessions);
+
+/** The RinkFeed port, faked: the snapshot it serves for the week. */
+const feed = { sessions: [] as Session[], version: 1, stale: [] as string[] };
+const snapshot = (from: string): WeekSnapshot => ({
+  from,
+  sessions: from === WEEK ? feed.sessions : [],
+  version: `${from}:${from === WEEK ? feed.version : 0}`,
+  rinks: RINKS.map((id) => ({
+    id,
+    fetchedAt: 1_700_000_000_000,
+    stale: feed.stale.includes(id),
+  })),
+});
+const rinks = {
+  feed: () => ({ week: async (from: string) => snapshot(from) }),
+};
+
+let restore = () => {};
+beforeAll(() => {
+  restore = swapModule({
+    ...stickPuckModule,
+    tick: (core: Core) => stickPuckTick({ ...core, rinks }),
+  });
+});
+afterAll(() => restore());
+
+type Call = { method: string; url: string; body: Record<string, unknown> };
+const calls: Call[] = [];
+const sent = (method: string) => calls.filter((c) => c.method === method);
+const named = (call: Call) =>
+  SEATTLE.rinks.find((r) => JSON.stringify(call.body).includes(r.name))?.id;
+const pass = async (times = 2) => {
+  for (let i = 0; i < times; i++) {
+    await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.setAlarm(Date.now()),
+    );
+    await runDurableObjectAlarm(workshop());
+  }
+};
+const inCore = <T>(run: (core: Core) => T) =>
+  runInDurableObject(workshop(), (_instance, state) =>
+    state.storage.transactionSync(() => run({ storage: state.storage })),
+  );
+
+beforeEach(async () => {
+  feed.sessions = sessionsOf(...RINKS);
+  feed.version = 1;
+  feed.stale = [];
+  vi.setSystemTime(at(TUESDAY));
+  calls.length = 0;
+  outbound.mockImplementation(async (url, init) => {
+    calls.push({
+      method: String(init?.method),
+      url: String(url),
+      body: init?.body ? JSON.parse(String(init.body)) : {},
+    });
+    if (init?.method === "DELETE") return new Response(null, { status: 204 });
+    return Response.json({ id: nextId() });
+  });
+  await runInDurableObject(workshop(), (_instance, state) => {
+    saveSpSettings(
+      state.storage.sql,
+      { area: "seattle", channelId: CHANNEL },
+      admin.id,
+      Date.now(),
+    );
+  });
+  await pass();
+  calls.length = 0;
+});
+
+const press = (
+  custom_id: string,
+  user: string,
+  values?: string[],
+  id = nextId(),
+): Interaction =>
+  interaction({
+    id,
+    type: 3,
+    member: {
+      user: { id: user, username: "Skater" },
+      roles: [],
+      permissions: "0",
+    },
+    data: { custom_id, ...(values && { values }) },
+  });
+type Reply = { type: number; data: Record<string, unknown> };
+const handled = async (input: Interaction) =>
+  (await workshop().handle(input)) as unknown as Reply;
+
+const BUTTON = (rink: string) => `sp:going:${WEEK}:${rink}`;
+const DAY = (rink: string) => `sp:going-day:${WEEK}:${rink}`;
+const PICK = (rink: string, date = "") =>
+  `sp:going-pick:${WEEK}:${rink}${date && `:${date}`}`;
+type Part = {
+  type: number;
+  content?: string;
+  custom_id?: string;
+  options?: {
+    value: string;
+    label: string;
+    default?: boolean;
+    description?: string;
+    emoji?: unknown;
+  }[];
+  min_values?: number;
+  max_values?: number;
+  components?: Part[];
+};
+const flat = (part: Part): Part[] => [
+  part,
+  ...(part.components ?? []).flatMap(flat),
+];
+const parts = (reply: Reply) =>
+  flat({ type: 0, components: (reply.data.components ?? []) as Part[] });
+const selects = (reply: Reply) => parts(reply).filter((p) => p.type === 3);
+const words = (reply: Reply) =>
+  parts(reply)
+    .filter((p) => p.type === 10)
+    .map((p) => p.content)
+    .join("\n");
+const buttons = (reply: Reply) => parts(reply).filter((p) => p.type === 2);
+const picksOf = (reply: Reply) =>
+  selects(reply)
+    .filter((s) => s.custom_id?.startsWith("sp:going-pick:"))
+    .flatMap((s) => s.options ?? [])
+    .filter((o) => o.default)
+    .map((o) => o.value);
+const rev = (rink: string) =>
+  runInDurableObject(
+    workshop(),
+    (_instance, state) =>
+      state.storage.sql
+        .exec<{ going_rev: number }>(
+          "SELECT going_rev FROM sp_arenas WHERE rink_id = ? AND week_start = ?",
+          rink,
+          WEEK,
+        )
+        .one().going_rev,
+  );
+const rows = (user?: string) =>
+  runInDurableObject(workshop(), (_instance, state) =>
+    state.storage.sql
+      .exec<{ session_key: string; user_id: string }>(
+        `SELECT session_key, user_id FROM sp_going ${user ? "WHERE user_id = ?" : ""} ORDER BY rowid`,
+        ...(user ? [user] : []),
+      )
+      .toArray(),
+  );
+const unstarted = (rink: string) =>
+  sessionsOf(rink)
+    .filter((s) => s.startsAt * 1000 > Date.now())
+    .map(sessionKey);
+
+describe("going picks", () => {
+  it("labels sessions in the pack's zone and leaves out the ones that started", () => {
+    const week = arenaWeek("kraken", 0);
+    const early = arenaOptions(week, at("2026-12-13T00:00:00Z"));
+    expect(early).toHaveLength(15);
+    expect(early[0]?.label).toBe("Mon, Dec 14 · 5:00 AM to 6:45 AM · Rink 1");
+    expect(early[1]?.label).toBe("Mon, Dec 14 · 7:00 AM to 8:45 AM · Rink 2");
+    const late = arenaOptions(week, at(TUESDAY));
+    expect(late).toHaveLength(10);
+    expect(late[0]?.label).toMatch(/^Wed, Dec 16 · 5:00 AM/);
+    expect(late.map((o) => o.key)).toEqual(
+      [...late.map((o) => o.key)].sort(
+        (a, b) => Number(a.split(":")[1]) - Number(b.split(":")[1]),
+      ),
+    );
+  });
+
+  it("offers nothing for a stale or not loaded arena", () => {
+    const week = arenaWeek("kraken", 0);
+    expect(
+      arenaOptions({ ...week, status: { ...week.status, stale: true } }, 0),
+    ).toEqual([]);
+    expect(
+      arenaOptions({ ...week, status: { ...week.status, fetchedAt: null } }, 0),
+    ).toEqual([]);
+  });
+
+  it("picks, changes and drops out, bumping the revision on each change only", async () => {
+    const [a, b, c] = unstarted("kraken") as [string, string, string];
+    const set = (picked: string[]) =>
+      inCore((core) =>
+        setPicks(
+          core,
+          WEEK,
+          "kraken",
+          MAYA,
+          unstarted("kraken"),
+          picked,
+          Date.now(),
+        ),
+      );
+    expect(await rev("kraken")).toBe(0);
+    expect(await set([a, b])).toBe(true);
+    expect(await rev("kraken")).toBe(1);
+    expect(await set([b, c])).toBe(true);
+    expect(await rev("kraken")).toBe(2);
+    expect(await set([b, c])).toBe(false);
+    expect(await rev("kraken")).toBe(2);
+    expect(await set([])).toBe(true);
+    expect(await rev("kraken")).toBe(3);
+    expect(await rows()).toEqual([]);
+  });
+
+  it("keeps when a member joined for a pick that stays", async () => {
+    const [a, b] = unstarted("kraken") as [string, string];
+    const set = (user: string, picked: string[]) =>
+      inCore((core) => {
+        vi.setSystemTime(Date.now() + 1000);
+        return setPicks(
+          core,
+          WEEK,
+          "kraken",
+          user,
+          unstarted("kraken"),
+          picked,
+          Date.now(),
+        );
+      });
+    await set(MAYA, [a]);
+    await set(THEO, [a]);
+    await set(MAYA, [a, b]);
+    const going = await inCore((core) =>
+      goingFor(core.storage.sql, "seattle", WEEK, "kraken"),
+    );
+    expect(going.get(a)).toEqual([MAYA, THEO]);
+    expect(going.get(b)).toEqual([MAYA]);
+  });
+
+  it("refuses a pick outside the offered sessions", async () => {
+    const [a, b] = unstarted("kraken") as [string, string];
+    const result = await inCore((core) => {
+      try {
+        setPicks(core, WEEK, "kraken", MAYA, [a], [a, b], Date.now());
+        return null;
+      } catch (error) {
+        return error instanceof InputError;
+      }
+    });
+    expect(result).toBe(true);
+    expect(await rows()).toEqual([]);
+  });
+
+  it("bumps only the arena that was picked at", async () => {
+    const [key] = unstarted("snoking-renton") as [string];
+    await inCore((core) =>
+      setPicks(core, WEEK, "snoking-renton", MAYA, [key], [key], Date.now()),
+    );
+    expect(await rev("snoking-renton")).toBe(1);
+    expect(await rev("kraken")).toBe(0);
+  });
+});
+
+describe("the private Going message", () => {
+  it("opens a private picker for the arena, with one multi-select and no picks", async () => {
+    const open = await handled(press(BUTTON("kraken"), MAYA));
+    expect(open.type).toBe(4);
+    expect((open.data.flags as number) & 64).toBe(64);
+    expectRich(open.data as never);
+    expect(words(open)).toBe("## Kraken Community Iceplex\nNot going to any");
+    const [menu, ...others] = selects(open);
+    expect(others).toEqual([]);
+    expect(menu?.custom_id).toBe(PICK("kraken"));
+    expect(menu?.min_values).toBe(0);
+    expect(menu?.max_values).toBe(10);
+    expect(menu?.options?.map((o) => o.value)).toEqual(unstarted("kraken"));
+    expect(picksOf(open)).toEqual([]);
+  });
+
+  it("saves a pick in place, in words, with no list of sessions", async () => {
+    const [a, b] = unstarted("kraken") as [string, string];
+    const done = await handled(press(PICK("kraken"), MAYA, [a, b]));
+    expect(done.type).toBe(7);
+    expectRich(done.data as never);
+    expect(words(done)).toMatch(
+      /^## Kraken Community Iceplex\n.* Going to 2 sessions$/,
+    );
+    expect(picksOf(done)).toEqual([a, b]);
+    const one = await handled(press(PICK("kraken"), MAYA, [b]));
+    expect(words(one)).toMatch(/ Going to 1 session$/);
+    const none = await handled(press(PICK("kraken"), MAYA, []));
+    expect(words(none)).toBe("## Kraken Community Iceplex\nNot going to any");
+    expect(await rows()).toEqual([]);
+  });
+
+  it("starts an arena with more than 25 sessions at the day, today first", async () => {
+    const open = await handled(press(BUTTON("snoking-renton"), MAYA));
+    expectRich(open.data as never);
+    const [menu, ...others] = selects(open);
+    expect(others).toEqual([]);
+    expect(menu?.custom_id).toBe(DAY("snoking-renton"));
+    expect(menu?.options?.map((o) => o.label)).toEqual([
+      "Tue, Dec 15",
+      "Wed, Dec 16",
+      "Thu, Dec 17",
+      "Fri, Dec 18",
+      "Sat, Dec 19",
+      "Sun, Dec 20",
+    ]);
+    expect(menu?.options?.[0]?.description).toBe("4 sessions");
+    expect(words(open)).toContain("Not going to any");
+  });
+
+  it("shows the sessions of the chosen day with the picks ticked, and the day marked", async () => {
+    const day = await handled(
+      press(DAY("snoking-renton"), MAYA, ["2026-12-17"]),
+    );
+    expect(day.type).toBe(7);
+    const [days, sessions] = selects(day);
+    expect(days?.options?.find((o) => o.default)?.value).toBe("2026-12-17");
+    expect(sessions?.custom_id).toBe(PICK("snoking-renton", "2026-12-17"));
+    expect(sessions?.options).toHaveLength(6);
+    const first = sessions?.options?.[0]?.value as string;
+    const picked = await handled(
+      press(sessions?.custom_id as string, MAYA, [first]),
+    );
+    expect(words(picked)).toMatch(/ Going to 1 session$/);
+    expect(picksOf(picked)).toEqual([first]);
+    const again = await handled(
+      press(DAY("snoking-renton"), MAYA, ["2026-12-18"]),
+    );
+    const marked = selects(again)[0]?.options?.find(
+      (o) => o.value === "2026-12-17",
+    );
+    expect(marked?.description).toBe("6 sessions · going to 1");
+    expect(marked?.emoji).toBeDefined();
+    expect(words(again)).toMatch(/ Going to 1 session$/);
+  });
+
+  it("ignores a day that has no sessions left", async () => {
+    const day = await handled(
+      press(DAY("snoking-renton"), MAYA, ["2026-12-14"]),
+    );
+    expect(selects(day)).toHaveLength(1);
+  });
+
+  it("edits only the arena that was picked at, without a ping, on the next alarm", async () => {
+    const [a] = unstarted("kraken") as [string];
+    await handled(press(PICK("kraken"), MAYA, [a]));
+    await pass();
+    expect(sent("PATCH").map(named)).toEqual(["kraken"]);
+    expect(sent("POST")).toHaveLength(0);
+    for (const call of sent("PATCH"))
+      expect(call.body.allowed_mentions).toEqual({ parse: [] });
+    expect(JSON.stringify(sent("PATCH")[0]?.body)).toContain(`<@${MAYA}>`);
+  });
+
+  it("refuses a session that has started and offers the picker again", async () => {
+    const [a] = unstarted("kraken") as [string];
+    const [started] = sessionsOf("kraken").map(sessionKey) as [string];
+    await handled(press(PICK("kraken"), MAYA, [a]));
+    const refused = await handled(press(PICK("kraken"), MAYA, [a, started]));
+    expect(refused.type).toBe(7);
+    expectRich(refused.data as never);
+    expect(words(refused)).toMatch(
+      /^## .* Already started\nYour picks didn't change$/,
+    );
+    expect(picksOf(refused)).toEqual([a]);
+    expect(selects(refused)[0]?.options?.map((o) => o.value)).toEqual(
+      unstarted("kraken"),
+    );
+    expect(await rows()).toEqual([{ session_key: a, user_id: MAYA }]);
+    expect(await rev("kraken")).toBe(1);
+  });
+
+  it("refuses a session that is no longer scheduled, or that belongs to another arena", async () => {
+    const [a] = unstarted("kraken") as [string];
+    const [other] = unstarted("lynnwood") as [string];
+    for (const value of ["kraken:1:", other]) {
+      const refused = await handled(press(PICK("kraken"), MAYA, [a, value]));
+      expect(words(refused)).toMatch(
+        /No longer scheduled\nYour picks didn't change$/,
+      );
+      expect(selects(refused)).toHaveLength(1);
+    }
+    expect(await rows()).toEqual([]);
+  });
+
+  it("offers the sessions the server knows, not the ones the payload names", async () => {
+    const [, , c] = unstarted("kraken") as [string, string, string];
+    // A pick id scoped to a day refuses a session of another day.
+    const refused = await handled(
+      press(PICK("kraken", "2026-12-16"), MAYA, [c]),
+    );
+    expect(words(refused)).toContain("No longer scheduled");
+    expect(await rows()).toEqual([]);
+  });
+
+  it("answers a stale arena with the arena's site", async () => {
+    feed.stale = ["kraken"];
+    feed.version++;
+    await pass();
+    const stale = await handled(press(BUTTON("kraken"), MAYA));
+    expectRich(stale.data as never);
+    expect(words(stale)).toContain("Schedule not available");
+    expect(buttons(stale).map((b) => (b as { label?: string }).label)).toEqual([
+      "Arena site",
+    ]);
+    const inPlace = await handled(press(PICK("kraken"), MAYA, []));
+    expect(inPlace.type).toBe(7);
+    expect(words(inPlace)).toContain("Schedule not available");
+  });
+
+  it("answers a stale arena, a missing week and an ended week with a card that has the arena's site", async () => {
+    feed.sessions = feed.sessions.filter((s) => s.rinkId !== "kraken");
+    feed.version++;
+    await pass();
+    const none = await handled(press(BUTTON("kraken"), MAYA));
+    expectRich(none.data as never);
+    expect(words(none)).toContain("No sessions left");
+    expect(buttons(none).map((b) => (b as { label?: string }).label)).toEqual([
+      "Arena site",
+    ]);
+    const gone = await handled(press(`sp:going:2026-12-28:kraken`, MAYA));
+    expectRich(gone.data as never);
+    expect(words(gone)).toContain("Schedule not available");
+    expect(buttons(gone).map((b) => (b as { label?: string }).label)).toEqual([
+      "Arena site",
+    ]);
+    vi.setSystemTime(at("2026-12-21T09:00:00Z"));
+    const ended = await handled(press(BUTTON("kraken"), MAYA));
+    expectRich(ended.data as never);
+    expect(words(ended)).toContain("This week has ended");
+    expect(buttons(ended)).toHaveLength(1);
+    const inPlace = await handled(press(PICK("kraken"), MAYA, []));
+    expect(inPlace.type).toBe(7);
+    expect(words(inPlace)).toContain("This week has ended");
+  });
+
+  it("answers an id it does not know with a card that leads to the profile", async () => {
+    const expired = await handled(press(`sp:going:${WEEK}:nowhere`, MAYA));
+    expectRich(expired.data as never);
+    expect(words(expired)).toContain("This button expired");
+    expect(JSON.stringify(expired)).toContain("profile:activity");
+  });
+
+  it("answers while the module is off with its own refusal, writing nothing", async () => {
+    await runInDurableObject(workshop(), (_instance, state) =>
+      setModule(state.storage, "stick-puck", false, "test", 0),
+    );
+    for (const id of [BUTTON("kraken"), DAY("kraken"), PICK("kraken")]) {
+      const reply = await handled(
+        press(id, MAYA, unstarted("kraken").slice(0, 1)),
+      );
+      expect(reply.type).toBe(4);
+      expectRich(reply.data as never);
+      expect(words(reply)).toMatch(/^## <:\w+:\d+> Stick and Puck is off$/);
+      expect(JSON.stringify(reply)).toContain("profile:activity");
+    }
+    expect(await rows()).toEqual([]);
+  });
+
+  it("answers while the module is unavailable with its own refusal", async () => {
+    await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.kv.put("module-broken:stick-puck", true),
+    );
+    const reply = await handled(press(BUTTON("kraken"), MAYA));
+    expectRich(reply.data as never);
+    expect(words(reply)).toContain("Stick and Puck is unavailable");
+    expect(JSON.stringify(reply)).toContain("profile:activity");
+  });
+});
+
+describe("going end to end", () => {
+  it("lands two members picking the same session at once", async () => {
+    const [a] = unstarted("kraken") as [string];
+    const [one, two] = await Promise.all([
+      handled(press(PICK("kraken"), MAYA, [a])),
+      handled(press(PICK("kraken"), THEO, [a])),
+    ]);
+    expect(one.type).toBe(7);
+    expect(two.type).toBe(7);
+    expect((await rows()).map((r) => r.user_id).sort()).toEqual(
+      [MAYA, THEO].sort(),
+    );
+    expect(await rev("kraken")).toBe(2);
+  });
+
+  it("writes a duplicate delivery once and replays the first reply", async () => {
+    const [a, b] = unstarted("kraken") as [string, string];
+    const id = nextId();
+    const first = await handled(press(PICK("kraken"), MAYA, [a], id));
+    // A different pick under the same interaction id must not be written.
+    const again = await handled(press(PICK("kraken"), MAYA, [a, b], id));
+    expect(again).toEqual(first);
+    expect(await rows()).toEqual([{ session_key: a, user_id: MAYA }]);
+    expect(await rev("kraken")).toBe(1);
+  });
+
+  it("shows three members and +1 more for the fourth", async () => {
+    const [a] = unstarted("kraken") as [string];
+    for (const user of [MAYA, THEO, JUN])
+      await handled(press(PICK("kraken"), user, [a]));
+    const render = () =>
+      inCore((core) => {
+        const post = core.storage.sql
+          .exec<Post>("SELECT * FROM posts WHERE id = ?", `sp:${WEEK}:kraken`)
+          .one();
+        return JSON.stringify(spWeek.render(core, post));
+      });
+    expect(await render()).not.toContain("+1 more");
+    await handled(press(PICK("kraken"), SAM, [a]));
+    const text = await render();
+    expect(text).toContain("+1 more");
+    expect(text).toContain(`<@${MAYA}> <@${THEO}> <@${JUN}>`);
+    expect(text).not.toContain(`<@${SAM}>`);
+  });
+
+  it("adds a continuation when picks push an arena past the limit, with I'm going on the last part", async () => {
+    const renton = unstarted("snoking-renton");
+    // Four members on the first 16 sessions: three shown and "+1 more", still one message.
+    await inCore((core) => {
+      for (const user of [MAYA, THEO, JUN, SAM])
+        setPicks(
+          core,
+          WEEK,
+          "snoking-renton",
+          user,
+          renton,
+          renton.slice(0, 16),
+          Date.now(),
+        );
+    });
+    const ids = () =>
+      runInDurableObject(workshop(), (_instance, state) =>
+        state.storage.sql
+          .exec<{ id: string }>(
+            "SELECT id FROM posts WHERE id LIKE ? ORDER BY id",
+            `sp:${WEEK}:snoking-renton%`,
+          )
+          .toArray()
+          .map((r) => r.id),
+      );
+    expect(await ids()).toEqual([`sp:${WEEK}:snoking-renton`]);
+    await inCore((core) =>
+      setPicks(core, WEEK, "snoking-renton", ROB, renton, renton, Date.now()),
+    );
+    const before = await ids();
+    expect(before.length).toBeGreaterThan(1);
+    const shown = await inCore((core) =>
+      before.map((id) => {
+        const post = core.storage.sql
+          .exec<Post>("SELECT * FROM posts WHERE id = ?", id)
+          .one();
+        return JSON.stringify(spWeek.render(core, post));
+      }),
+    );
+    const last = shown.length - 1;
+    shown.forEach((text, i) => {
+      expect(text.includes(BUTTON("snoking-renton")), `part ${i + 1}`).toBe(
+        i === last,
+      );
+    });
+    await pass();
+    expect(
+      sent("POST")
+        .concat(sent("PATCH"))
+        .every((c) => named(c) === "snoking-renton"),
+    ).toBe(true);
+  });
+
+  it("drops the going line of a session whose time changed", async () => {
+    const [a] = unstarted("kraken") as [string];
+    await handled(press(PICK("kraken"), MAYA, [a]));
+    const shown = () =>
+      inCore((core) => {
+        const week = arenaWeekOf(core, "seattle", WEEK, "kraken", Date.now());
+        return week
+          ? [...week.going.keys()].filter((k) =>
+              week.sessions.some((s) => sessionKey(s) === k),
+            )
+          : [];
+      });
+    expect(await shown()).toEqual([a]);
+    feed.sessions = feed.sessions.map((s) =>
+      sessionKey(s) === a
+        ? { ...s, startsAt: s.startsAt + 1800, endsAt: s.endsAt + 1800 }
+        : s,
+    );
+    feed.version++;
+    await pass();
+    expect(await shown()).toEqual([]);
+    const refused = await handled(press(PICK("kraken"), MAYA, [a]));
+    expect(words(refused)).toContain("No longer scheduled");
+  });
+
+  it("prunes the picks once the week has ended", async () => {
+    const [a] = unstarted("kraken") as [string];
+    await handled(press(PICK("kraken"), MAYA, [a]));
+    expect(await rows()).toHaveLength(1);
+    vi.setSystemTime(at("2026-12-21T09:00:00Z"));
+    await pass(3);
+    expect(await rows()).toEqual([]);
+  });
+});
