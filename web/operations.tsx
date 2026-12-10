@@ -1,7 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { Link, useSearch } from "@tanstack/react-router";
 import { ChevronRight, Download, Pencil, Plus } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, Fragment, useState } from "react";
 import {
   CYCLES_LEFT,
   confirmPasses,
@@ -249,7 +249,7 @@ const day = (seconds: number, timeZone: string) =>
   }).format(seconds * 1000);
 
 const booked = (session: Pick<Session, "reservations" | "capacity">) =>
-  `${session.reservations.length}/${session.capacity} booked`;
+  `${session.reservations.length} of ${session.capacity} booked`;
 const isFull = (session: Pick<Session, "reservations" | "capacity">) =>
   session.capacity > 0 && session.reservations.length >= session.capacity;
 
@@ -307,23 +307,42 @@ function SessionsContent({ data }: { data: Dashboard }) {
         active: session.deliveryActive,
         attempts: session.deliveryAttempts,
       }) === "failed";
+    const channel = data.channels.find(
+      (choice) => choice.id === session.channelId,
+    )?.name;
     return (
       <details
         className="session"
         key={session.id}
         open={session.id === search.session || undefined}
       >
-        <summary>
-          <span className="record-label">
+        <summary className="session-row">
+          <span className="session-line">
             <strong>{session.description}</strong>
-            <span className="session-when">
-              {when(session.startsAt, zone)}
-              {!session.cancelled && ` · ${booked(session)}`}
-              {pendingPost(session, now) === "waiting" &&
-                ` · Posts ${day(session.publishAt ?? session.startsAt, zone)}`}
+            <span className="session-meta">
+              {[
+                when(session.startsAt, zone),
+                channel && `#${channel}`,
+                pendingPost(session, now) === "waiting" &&
+                  `Posts ${day(session.publishAt ?? session.startsAt, zone)}`,
+              ]
+                .filter(Boolean)
+                .map((part, index, parts) => (
+                  <Fragment key={String(part)}>
+                    <span>
+                      {part}
+                      {index < parts.length - 1 && " ·"}
+                    </span>{" "}
+                  </Fragment>
+                ))}
             </span>
           </span>
-          <SessionState session={session} now={now} />
+          <span className="session-side">
+            {!session.cancelled && (
+              <span className="session-count">{booked(session)}</span>
+            )}
+            <SessionState session={session} now={now} />
+          </span>
           <ChevronRight size={19} className="disclosure-icon" aria-hidden />
         </summary>
         <div className="session-body stack">
@@ -491,28 +510,18 @@ function SessionsContent({ data }: { data: Dashboard }) {
           <Plus size={18} aria-hidden /> Schedule
         </Button>
       </PageHeading>
-      {!data.sessions.length && (
-        <Empty
-          action={
-            <Button
-              variant="primary"
-              onClick={() => show({ kind: "schedule" })}
-            >
-              <Plus size={18} aria-hidden /> Schedule
-            </Button>
-          }
-        >
-          No sessions scheduled.
-        </Empty>
-      )}
-      {upcoming.length > 0 && (
-        <div className="panel session-list">{upcoming.map(renderSession)}</div>
-      )}
-      {past.length > 0 && (
-        <>
-          <h2>Past sessions</h2>
-          <div className="panel session-list">{past.map(renderSession)}</div>
-        </>
+      {data.sessions.length === 0 ? (
+        <Empty>No sessions scheduled.</Empty>
+      ) : (
+        <Panel className="session-list">
+          {upcoming.map(renderSession)}
+          {past.length > 0 && (
+            <>
+              {upcoming.length > 0 && <h2 className="session-group">Past</h2>}
+              {past.map(renderSession)}
+            </>
+          )}
+        </Panel>
       )}
       {action?.kind === "cancel" && (
         <ConfirmDialog
