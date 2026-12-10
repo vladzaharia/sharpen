@@ -35,7 +35,7 @@ export type PenaltyGame = {
   league_ref: string;
   game_ref: string;
 };
-type Stored = {
+export type Stored = {
   id: string;
   seq: number | null;
   player_ref: string | null;
@@ -58,7 +58,7 @@ const periodOf = (value: string) => (PERIODS.has(value) ? value : "");
  * Who a row is about, for comparing two versions of a game's penalties: the person it names or its player's confirmed
  * link, else the player's league id, else the name. Rows of the same person agree whatever name each version gives.
  */
-function identifier(sql: Sql, game: PenaltyGame) {
+export function identifier(sql: Sql, game: PenaltyGame) {
   const links = new Map(
     sql
       .exec<{ player_ref: string; person_id: string }>(
@@ -108,7 +108,7 @@ const lineOf = (
 ) => `${who(row)} ${row.class} ${row.period}`;
 
 /** The penalties a sheet lists for one side, with the name the sheet gives each player and the class inferred from the text. */
-function incomingOf(
+export function incomingOf(
   sql: Sql,
   game: PenaltyGame,
   sheet: LeagueSheetRecord,
@@ -150,10 +150,10 @@ function incomingOf(
     }));
 }
 
-const rowsOf = (sql: Sql, gameId: string) =>
+export const rowsOf = (sql: Sql, gameId: string) =>
   sql
     .exec<Stored>(
-      "SELECT id, seq, player_ref, person_id, sheet_name, period, clock, infraction, seconds, class, source, superseded_at FROM penalties WHERE game_id = ? ORDER BY seq, id",
+      "SELECT id, seq, player_ref, person_id, sheet_name, period, clock, infraction, seconds, class, source, superseded_at FROM penalties WHERE game_id = ? ORDER BY seq, rowid",
       gameId,
     )
     .toArray();
@@ -243,6 +243,14 @@ function writeRows(
   for (const row of rows) {
     keep.add(row.id);
     const before = stored.get(row.id);
+    // A class someone picked survives the same row coming again unclassified; a class the sheet states wins.
+    const klass =
+      row.class === "unknown" &&
+      before &&
+      before.infraction === row.infraction &&
+      before.seconds === row.seconds
+        ? before.class
+        : row.class;
     if (
       before &&
       before.superseded_at === null &&
@@ -266,7 +274,7 @@ function writeRows(
           row.clock,
           row.infraction,
           row.seconds,
-          row.class,
+          klass,
         ])
     )
       continue;
@@ -287,7 +295,7 @@ function writeRows(
       row.clock,
       row.infraction,
       row.seconds,
-      row.class,
+      klass,
       source,
       source === "league" ? "league" : "upload",
       now,

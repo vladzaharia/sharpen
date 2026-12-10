@@ -1,0 +1,229 @@
+import { Temporal } from "@js-temporal/polyfill";
+import { ICE_ARENA_CHOICE, ICE_DATE_RANGE, ICE_KIND_CHOICE } from "../copy";
+import type { Core } from "../core/module";
+import { moduleOn, modulesOf } from "../core/module-registry";
+import { InputError } from "../errors";
+import { arenaOptions } from "./going";
+import { PACKS, rinkSource } from "./packs";
+import { goingFor, spSnapshot } from "./posts";
+import { type ArenaWeek, loaded } from "./render";
+import { groupOn, kindChannel, sharedChannel, spSettings } from "./settings";
+import { addDays, FEED_HORIZON_DAYS, localDate, mondayOf } from "./time";
+import {
+  type PackId,
+  SESSION_KINDS,
+  type SessionGroup,
+  type SessionKind,
+  type Spots,
+  sessionKey,
+} from "./types";
+
+export type IceTimesQuery = {
+  from: string; // pack-local ISO dates, inclusive; from <= to
+  to: string;
+  kinds?: SessionKind[]; // default both
+  rinkIds?: string[]; // default every rink of the area; unknown ids ignored
+  userId: string;
+};
+/** What a member may do now, from `arenaOptions`, the Discord picker's function:
+ *  "open" pickable; "full" no skater (or Stick and Puck) spots left but still pickable, because I'm going is not registration; "started" not pickable. */
+export type IceTimeState = "open" | "started" | "full";
+export type IceTimesSession = {
+  key: string; // sessionKey; the value setPicks takes
+  kind: SessionKind;
+  rinkId: string;
+  monday: string; // the week's Monday, for setPicks
+  startsAt: number; // epoch s
+  endsAt: number;
+  surface: string | null;
+  name: string | null;
+  group: SessionGroup | null; // only groups the server posts appear
+  spots: Spots | null; // skaters for a drop-in
+  goalies: Spots | null;
+  going: string[]; // user ids in join order
+  mine: boolean;
+  state: IceTimeState;
+};
+export type IceTimesArena = {
+  rinkId: string;
+  name: string;
+  urls: Record<SessionKind, string>; // Arena site per kind
+  /** Pack-local date through which the schedule is known: the minimum over the returned kinds; null when any of them never loaded in a stored week. */
+  knownThrough: string | null;
+  stale: boolean; // any in-range stored week of a returned kind is stale; that week's sessions are omitted, those of fresh weeks are still returned
+  sessions: IceTimesSession[]; // startsAt, endsAt, surface order; deduped by key, first wins (as the picker)
+};
+export type IceTimes = {
+  area: PackId | null;
+  timeZone: string | null;
+  arenas: IceTimesArena[];
+};
+
+const date = (value: unknown) => {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))
+    throw new InputError(ICE_DATE_RANGE);
+  try {
+    return Temporal.PlainDate.from(value, { overflow: "reject" }).toString();
+  } catch {
+    throw new InputError(ICE_DATE_RANGE);
+  }
+};
+
+/** Longest range, in weeks (Mondays). */
+const MOST_WEEKS = 8;
+const byStart = (a: IceTimesSession, b: IceTimesSession) =>
+  a.startsAt - b.startsAt ||
+  a.endsAt - b.endsAt ||
+  (a.surface ?? "").localeCompare(b.surface ?? "");
+
+/** The sessions of the posted kinds in a date range, from the stored weeks, as the Discord messages and picker show them. Reads only; nothing while the module is off. */
+export function iceTimes(
+  core: Core,
+  query: IceTimesQuery,
+  now: number,
+): IceTimes {
+  const from = date(query.from);
+  const to = date(query.to);
+  const first = mondayOf(from);
+  const last = mondayOf(to);
+  if (
+    from > to ||
+    Temporal.PlainDate.from(first).until(last, { largestUnit: "days" }).days >=
+      MOST_WEEKS * 7
+  )
+    throw new InputError(ICE_DATE_RANGE);
+  const { kinds: askedKinds, rinkIds: wanted } = query;
+  const isStrings = (x: unknown): x is string[] =>
+    Array.isArray(x) && x.every((v) => typeof v === "string");
+  if (wanted !== undefined && !isStrings(wanted))
+    throw new InputError(ICE_ARENA_CHOICE);
+  if (
+    askedKinds !== undefined &&
+    !(
+      isStrings(askedKinds) &&
+      askedKinds.every((k) => SESSION_KINDS.includes(k as SessionKind))
+    )
+  )
+    throw new InputError(ICE_KIND_CHOICE);
+  const asked = askedKinds ?? SESSION_KINDS;
+  const settings = spSettings(core.storage.sql);
+  const area = settings.area;
+  const pack = area ? PACKS[area] : undefined;
+  if (!area || !pack || !moduleOn(modulesOf(core.storage), "stick-puck"))
+    return { area: null, timeZone: null, arenas: [] };
+  const zone = pack.timeZone;
+  const kinds = SESSION_KINDS.filter(
+    (kind) => asked.includes(kind) && kindChannel(core, kind),
+  );
+  const titled = sharedChannel(core);
+  const today = localDate(Math.floor(now / 1000), zone);
+  // One read of the stored weeks in range; the snapshot of each is parsed once.
+  const stored = core.storage.sql
+    .exec<{ week_start: string }>(
+      "SELECT week_start FROM sp_weeks WHERE pack_id = ? AND week_start BETWEEN ? AND ? ORDER BY week_start",
+      area,
+      first,
+      last,
+    )
+    .toArray()
+    .flatMap((row) => {
+      const snapshot = spSnapshot(core, area, row.week_start);
+      return snapshot ? [{ monday: row.week_start, snapshot }] : [];
+    });
+  const arenas = pack.rinks
+    .filter((rink) => !wanted || wanted.includes(rink.id))
+    .map((rink): IceTimesArena => {
+      const sessions: IceTimesSession[] = [];
+      const known: (string | null)[] = [];
+      let stale = false;
+      const picks = new Map(
+        stored.map(({ monday }) => [
+          monday,
+          goingFor(core.storage.sql, area, monday, rink.id),
+        ]),
+      );
+      for (const kind of kinds) {
+        if (!rinkSource(rink, kind)) continue;
+        let through: string | null = null;
+        for (const { monday, snapshot } of stored) {
+          const week: ArenaWeek = {
+            pack,
+            rink,
+            kind,
+            titled,
+            monday,
+            today,
+            now,
+            sessions: snapshot.sessions.filter(
+              (s) =>
+                s.rinkId === rink.id &&
+                s.kind === kind &&
+                groupOn(settings, kind, s.group),
+            ),
+            status: snapshot.rinks.find(
+              (r) => r.id === rink.id && r.kind === kind,
+            ) ?? { id: rink.id, fetchedAt: null, stale: false },
+            going: picks.get(monday) ?? new Map(),
+          };
+          if (week.status.stale) stale = true;
+          if (!loaded(week)) continue;
+          const reach = addDays(
+            localDate(Math.floor((week.status.fetchedAt ?? 0) / 1000), zone),
+            FEED_HORIZON_DAYS,
+          );
+          through = [reach, addDays(monday, 6)].sort()[0] ?? reach;
+          const options = new Map(
+            arenaOptions(week, now).map((o) => [o.key, o]),
+          );
+          const seen = new Set<string>();
+          const ordered = week.sessions.toSorted(
+            (a, b) =>
+              a.startsAt - b.startsAt ||
+              a.endsAt - b.endsAt ||
+              (a.surface ?? "").localeCompare(b.surface ?? ""),
+          );
+          for (const s of ordered) {
+            const key = sessionKey(s);
+            const day = localDate(s.startsAt, zone);
+            if (seen.has(key) || day < from || day > to) continue;
+            seen.add(key);
+            const going = week.going.get(key) ?? [];
+            const option = options.get(key);
+            sessions.push({
+              key,
+              kind,
+              rinkId: rink.id,
+              monday,
+              startsAt: s.startsAt,
+              endsAt: s.endsAt,
+              surface: s.surface ?? null,
+              name: s.name ?? null,
+              group: s.group ?? null,
+              spots: s.spots ?? null,
+              goalies: s.goalies ?? null,
+              going,
+              mine: going.includes(query.userId),
+              state: !option ? "started" : option.full ? "full" : "open",
+            });
+          }
+        }
+        known.push(through);
+      }
+      sessions.sort(byStart);
+      return {
+        rinkId: rink.id,
+        name: rink.name,
+        urls: {
+          "stick-puck": rink.url,
+          "drop-in": rink.dropInUrl ?? rink.url,
+        },
+        knownThrough:
+          known.length && known.every((d) => d !== null)
+            ? ((known as string[]).sort()[0] ?? null)
+            : null,
+        stale,
+        sessions,
+      };
+    });
+  return { area, timeZone: zone, arenas };
+}

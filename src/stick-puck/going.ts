@@ -2,13 +2,28 @@ import { Temporal } from "@js-temporal/polyfill";
 import { GOING_EXPIRED, GOING_NOT_OFFERED } from "../copy";
 import type { Core } from "../core/module";
 import { InputError } from "../errors";
-import { goingFor, syncArenaPosts } from "./posts";
-import { type ArenaWeek, dayLabel, loaded, spotsLabel } from "./render";
+import { arenaWeekOf, goingFor, syncArenaPosts } from "./posts";
+import {
+  type ArenaWeek,
+  dayLabel,
+  dropInSpotsLabel,
+  loaded,
+  spotsLabel,
+} from "./render";
 import { spSettings } from "./settings";
 import { localDate } from "./time";
-import { type Session, sessionKey } from "./types";
+import { type Session, type SessionKind, sessionKey } from "./types";
 
-export type SessionOption = { key: string; label: string };
+/** `full`: no spots left; the option stays selectable, because I'm going is not registration. */
+export type SessionOption = {
+  key: string;
+  label: string;
+  description?: string;
+  full: boolean;
+};
+
+/** Discord's longest option label or description. */
+const LONGEST = 100;
 
 const clock = (epoch: number, zone: string) => {
   const at = Temporal.Instant.fromEpochMilliseconds(
@@ -19,7 +34,8 @@ const clock = (epoch: number, zone: string) => {
 };
 
 /** The arena's unstarted sessions this week, in time order; [] when the arena is stale or not loaded.
- *  "Mon, Dec 14 · 6:00 AM to 7:15 AM", with " · Rink 2" on a day the arena runs more than one sheet. */
+ *  "Mon, Dec 14 · 6:00 AM to 7:15 AM", with " · Rink 2" on a day the arena runs more than one sheet.
+ *  A drop-in adds " · Novice" and carries its spots in the description. */
 export function arenaOptions(week: ArenaWeek, now: number): SessionOption[] {
   if (!loaded(week)) return [];
   const zone = week.pack.timeZone;
@@ -44,13 +60,39 @@ export function arenaOptions(week: ArenaWeek, now: number): SessionOption[] {
     const date = localDate(s.startsAt, zone);
     const surface =
       (sheets.get(date)?.size ?? 0) > 1 && s.surface ? ` · ${s.surface}` : "";
+    const when = `${dayLabel(date)} · ${clock(s.startsAt, zone)} to ${clock(s.endsAt, zone)}${surface}`;
+    const full = s.spots?.left === 0;
+    if (week.kind === "drop-in") {
+      const description = dropInSpotsLabel(s);
+      options.push({
+        key,
+        label: `${when}${s.name ? ` · ${s.name}` : ""}`.slice(0, LONGEST),
+        ...(description && { description: description.slice(0, LONGEST) }),
+        full,
+      });
+      continue;
+    }
     const spots = spotsLabel(s);
     options.push({
       key,
-      label: `${dayLabel(date)} · ${clock(s.startsAt, zone)} to ${clock(s.endsAt, zone)}${surface}${spots ? ` · ${spots}` : ""}`,
+      label: `${when}${spots ? ` · ${spots}` : ""}`,
+      full,
     });
   }
   return options;
+}
+
+/** The keys a member may pick for one arena, kind and week: what setPicks's `offered` must be. */
+export function offeredKeys(
+  core: Core,
+  monday: string,
+  rinkId: string,
+  kind: SessionKind,
+  now: number,
+): string[] {
+  const area = spSettings(core.storage.sql).area;
+  const week = area ? arenaWeekOf(core, area, monday, rinkId, now, kind) : null;
+  return week ? arenaOptions(week, now).map((o) => o.key) : [];
 }
 
 /** Sets the member's picks among `offered` to `picked`, keeping joined_at for kept picks. Bumps sp_arenas.going_rev and
@@ -63,6 +105,7 @@ export function setPicks(
   offered: string[],
   picked: string[],
   now: number,
+  kind: SessionKind = "stick-puck",
 ): boolean {
   const sql = core.storage.sql;
   const pack = spSettings(sql).area;
@@ -96,10 +139,11 @@ export function setPicks(
       now,
     );
   sql.exec(
-    "INSERT INTO sp_arenas (pack_id, week_start, rink_id, kind, going_rev) VALUES (?, ?, ?, 'stick-puck', 1) ON CONFLICT(pack_id, week_start, rink_id, kind) DO UPDATE SET going_rev = going_rev + 1",
+    "INSERT INTO sp_arenas (pack_id, week_start, rink_id, kind, going_rev) VALUES (?, ?, ?, ?, 1) ON CONFLICT(pack_id, week_start, rink_id, kind) DO UPDATE SET going_rev = going_rev + 1",
     pack,
     monday,
     rinkId,
+    kind,
   );
   syncArenaPosts(core, now);
   return true;

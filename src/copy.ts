@@ -53,6 +53,7 @@ export const SECTION_NAMES = {
   teams: "Teams",
   sharpening: "Sharpening",
   offers: "Offers",
+  "ice-times": "Ice times",
 } as const;
 /** A section's groups: one web panel and one Discord modal each. */
 export const SETTING_GROUP_NAMES = {
@@ -66,6 +67,7 @@ export const SETTING_GROUP_NAMES = {
   announcements: "Posts",
   equipment: "Rings",
   offers: "Offers",
+  "ice-times": "Posts",
 } as const;
 /** Settings field labels shared by the web and the Discord modals. */
 export const FIELD_LABELS = {
@@ -84,6 +86,12 @@ export const FIELD_LABELS = {
   fetchScope: "League",
   autoRollover: "Start next season automatically",
   messages: "Messages",
+  area: "Area",
+  channelId: "Stick and Puck channel",
+  dropInChannelId: "Drop in channel",
+  groups: "Also post",
+  postDay: "Post day",
+  postHour: "Post time",
   ...OFFER_SETTING_LABELS,
 } as const;
 /** League fetch scope choices, in words. */
@@ -98,6 +106,8 @@ export const EDITOR_REFUSED = {
   manager: "Only a manager can change this.",
   sharpener: "Only a sharpener can change this.",
 } as const;
+/** A section value outside what the field offers. */
+export const SETTING_INVALID = "Choose from the list.";
 export const SETTINGS_UNKNOWN = "These settings are not recognised.";
 /** A save made from values another editor has changed since they were opened. */
 export const SETTINGS_STALE = "Settings changed. Open them again.";
@@ -360,6 +370,16 @@ export const GROUP_NAMES = {
   skills: "Skills classes",
   youth: "Youth",
 } as const;
+/** ISO weekdays the post can go out on. */
+export const WEEKDAY_NAMES: Record<number, string> = {
+  1: "Monday",
+  4: "Thursday",
+  5: "Friday",
+  6: "Saturday",
+  7: "Sunday",
+};
+export const hourName = (hour: number) =>
+  `${hour % 12 || 12} ${hour < 12 ? "AM" : "PM"}`;
 export const noDropIn = (range: string) => `No drop in ${range}`;
 export const skaterSpotsLeft = (count: number) =>
   `${counted(count, "skater spot")} left`;
@@ -414,14 +434,27 @@ export const GOING_NO_SESSIONS = "No sessions left";
 export const GOING_WEEK_ENDED = "This week has ended";
 /** Answers a button and a select alike. */
 export const GOING_EXPIRED = "This has expired";
+export const ICE_DATE_RANGE = "Choose a date range.";
+export const ICE_KIND_CHOICE = "Choose Stick and Puck or Drop in.";
+export const ICE_ARENA_CHOICE = "Choose arenas from the list.";
 export const GOING_NOT_OFFERED = "Choose from the sessions listed";
 export const CHOOSE_SESSIONS = "Choose sessions";
 export const CHOOSE_DAY = "Choose a day";
-/** The settings card's line for a week's post that did not go out. */
-export const stickPuckPostFailed = (channelId: string) =>
-  `Couldn’t post in <#${channelId}>`;
-/** A setting that is not set yet. */
-export const MISSING = "Missing";
+/** The Ice times lines of what the server will receive. */
+export const NO_CHANNEL = "No channel";
+export const kindPosts = (
+  kind: string,
+  day: string,
+  time: string,
+  channel: string,
+) => `${kind} posts ${day} at ${time} in ${channel}`;
+export const alsoPosts = (kind: string, groups: string[]) =>
+  `${kind} also posts ${groups.join(", ")}`;
+/** The line for a week's post that did not go out. */
+export const postFailedIn = (kind: string, channel: string) =>
+  `${kind} couldn’t post in ${channel}`;
+/** The post time label, with the server's zone. */
+export const postTimeLabel = (zone: string) => `Post time (${zone})`;
 
 /** How a game ended, written out once for Discord and the web: never W, OTL, OT or SO. */
 export const OUTCOME_WORDS = {
@@ -459,3 +492,19 @@ export const placeWords = (
     .join(" · ");
 /** The toast for a nudge that quiet hours left no time to send. */
 export const NUDGE_QUIET = "Too late to nudge";
+
+/** The penalty classes, written out once for Discord and the web: never a code or an abbreviation. */
+export const PENALTY_CLASS_NAMES = {
+  minor: "Minor",
+  double: "Double minor",
+  major: "Major",
+  misconduct: "Misconduct",
+  game: "Game misconduct",
+  match: "Match",
+  shot: "Penalty shot",
+  bench: "Bench minor",
+  unknown: "Class unknown",
+} as const;
+/** The two answers to a difference between the league's penalties and a person's. */
+export const USE_LEAGUE = "Use league";
+export const KEEP_OURS = "Keep ours";

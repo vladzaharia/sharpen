@@ -13,6 +13,7 @@ import {
   type Person,
   rollGroups,
 } from "./ops";
+import { Penalties } from "./penalties";
 import { GameFrame, type ScreenProps } from "./tabs";
 
 type Filter = "here" | "late" | "no_show" | "none";
@@ -304,6 +305,7 @@ export function After(props: ScreenProps) {
           ))}
         </div>
       )}
+      <Penalties game={game} ops={ops} send={send} />
     </GameFrame>
   );
 }

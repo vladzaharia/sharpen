@@ -158,30 +158,47 @@ describe("team page links", () => {
       );
     }));
 
-  it("moves scheduled posts with the channel and stops them on clear", () =>
-    inServer(true, (sql, [blue]) => {
-      const save = (channelId: string | null, move?: boolean) =>
+  it("counts a team's scheduled posts through its game, whatever channel they are in", () =>
+    inServer(true, (sql, [blue, red]) => {
+      const save = (channelId: string | null) =>
         saveChannel(
           sql,
           manager,
           "a",
-          { teamId: blue, channelId, expected: stampOf(sql, blue), move },
+          { teamId: blue, channelId, expected: stampOf(sql, blue) },
           "ok",
         );
+      for (const [team, game] of [
+        [blue, "gb"],
+        [red, "gr"],
+      ] as const) {
+        sql.exec(
+          `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at)
+           VALUES (?, ?, 9, 9, 'America/Los_Angeles', '2030-01-01', '12:00', 'Wolves', 'manual', 'scheduled', 0, 0)`,
+          game,
+          team,
+        );
+        sql.exec(
+          "INSERT INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module, subject) VALUES (?, 'x', ?, 9, 1, 1, 'team', ?)",
+          `game:${game}:card`,
+          chan(9),
+          game,
+        );
+      }
       save(chan(1));
-      sql.exec(
-        "INSERT INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module) VALUES ('p1', 'x', ?, 9, 1, 1, 'team')",
-        chan(1),
-      );
-      expect(view(sql).links[0]?.posts).toBe(1);
-      save(chan(2));
-      expect(
-        sql.exec("SELECT channel_id c FROM posts WHERE id = 'p1'").one().c,
-      ).toBe(chan(2));
+      const links = view(sql).links;
+      expect(links.find((l) => l.id === blue)?.posts).toBe(1);
+      expect(links.find((l) => l.id === red)?.posts).toBe(1);
+      // Saving or clearing a channel leaves the posts to the resolver (`followChannels`).
       save(null);
       expect(
-        sql.exec("SELECT active a FROM posts WHERE id = 'p1'").one().a,
-      ).toBe(0);
+        sql
+          .exec(
+            "SELECT COUNT(*) n FROM posts WHERE channel_id = ? AND active = 1",
+            chan(9),
+          )
+          .one().n,
+      ).toBe(2);
     }));
 
   it("accepts only strong suggestions in bulk and skips taken targets", () =>
