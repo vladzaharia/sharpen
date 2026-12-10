@@ -15,6 +15,7 @@ import {
 } from "vitest";
 import { signCookie } from "../src/auth";
 import type { Actor } from "../src/settings";
+import { stickPuckModule } from "../src/stick-puck/module";
 import { SEATTLE } from "../src/stick-puck/packs";
 import { zonedEpoch } from "../src/stick-puck/time";
 import type {
@@ -28,11 +29,15 @@ import { rinkCompanies, rinkWake, syncRinks } from "../src/team/rink/link";
 import { guildId, namespace, userId, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
 import { fakeRinks } from "./stick-puck-fixtures";
-import { useTeamModule } from "./team-stub";
+import { swapModule, useTeamModule } from "./team-stub";
 
 let restore = () => {};
 beforeAll(() => {
-  restore = useTeamModule(teamModule);
+  // Broken mode registers stubs for both modules; these tests need the real ones (the area lives in Stick and Puck).
+  const undo = [swapModule(stickPuckModule), useTeamModule(teamModule)];
+  restore = () => {
+    for (const run of undo.reverse()) run();
+  };
 });
 afterAll(() => restore());
 
@@ -967,6 +972,21 @@ describe("a registration at the feed is always let go", () => {
     );
     await runInDurableObject(workshop(), (_, state) => off(state));
     expect(await wake()).toBe(true);
+    expect(current.state.unregistered.map((c) => c.teamId)).toEqual([501]);
+  });
+
+  it("refuses a look, and still lets a link go, when the server has no Stick and Puck settings", async () => {
+    expectLogs("module_wake_failed");
+    await server();
+    await install();
+    await link("t1", BLUE);
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql.exec("DROP TABLE sp_settings"),
+    );
+    expect(await said(manager, { op: "look" })).toBe(
+      "Rink schedules are not available.",
+    );
+    await ok(manager, { op: "unlink", teamId: "t1" });
     expect(current.state.unregistered.map((c) => c.teamId)).toEqual([501]);
   });
 

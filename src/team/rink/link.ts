@@ -80,8 +80,13 @@ export const rinkCompanies = (pack: Pack): string[] => {
 
 /** The pack of the server's ice-times area: where its teams look for a rink schedule. */
 const areaPack = (core: Pick<Core, "storage">): Pack | undefined => {
-  const area = spSettings(core.storage.sql).area;
-  return area ? PACKS[area] : undefined;
+  try {
+    const area = spSettings(core.storage.sql).area;
+    return area ? PACKS[area] : undefined;
+  } catch {
+    // Stick and Puck failed to set up: no area, so no rink to look up, and Teams carries on.
+    return undefined;
+  }
 };
 
 /** The companies the server's teams can link at; none while it has no area. */
