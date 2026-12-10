@@ -95,7 +95,7 @@
     min-inline-size: 0;
   }
   /* Arenas outside every region sit apart, so they do not read as the last region's. */
-  .sched-region-rest:not(:first-child) {
+  .sched-region-group + .sched-region-rest {
     margin-block-start: 0.5rem;
     border-block-start: 1px solid var(--line);
     padding-block-start: 0.25rem;
