@@ -1,6 +1,5 @@
-import { ExternalLink } from "lucide-react";
 import { useState } from "react";
-import { DEFENSE_PAIRS, FORWARD_LINES } from "../../src/copy";
+import { DEFENSE_PAIRS, FORWARD_LINES, OPEN_IN_DISCORD } from "../../src/copy";
 import type { GameSettings } from "../../src/team/settings";
 import type { Choice } from "../client";
 import {
@@ -424,8 +423,7 @@ export function MessagesPanel({
                   target="_blank"
                   rel="noreferrer"
                 >
-                  <ExternalLink size={16} aria-hidden />
-                  Open in Discord
+                  {OPEN_IN_DISCORD}
                 </a>
               )}
             </div>

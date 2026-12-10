@@ -283,7 +283,7 @@ window.addEventListener('message', (event) => {
       await links.getByRole("link", { name: label, exact: true }).click();
     };
     await frame
-      .getByRole("heading", { name: "My Profile", exact: true })
+      .getByRole("heading", { name: "My profile", exact: true })
       .waitFor();
     await go("Overview");
     await frame
@@ -406,9 +406,9 @@ window.addEventListener('message', (event) => {
     await frame
       .getByRole("heading", { name: "Overview", exact: true })
       .waitFor();
-    await go("My Profile");
+    await go("My profile");
     await frame
-      .getByRole("heading", { name: "My Profile", exact: true })
+      .getByRole("heading", { name: "My profile", exact: true })
       .waitFor();
     await frame.getByText("Friday game", { exact: true }).waitFor();
     await frame
@@ -478,7 +478,7 @@ window.addEventListener('message', (event) => {
     });
     await frame
       .locator(".app-shell--member")
-      .getByRole("heading", { name: "My Profile", exact: true })
+      .getByRole("heading", { name: "My profile", exact: true })
       .waitFor();
     await frame
       .getByRole("button", { name: "Change hollow", exact: true })

@@ -75,6 +75,13 @@ import {
   withdrawSurplus,
 } from "./core/offers";
 import { TeamLogos } from "./core/team-logos";
+import { readTourProgress, writeTourProgress } from "./core/tour-progress";
+import {
+  TOURS,
+  type TourDescriptor,
+  type TourRank,
+  toursFor,
+} from "./core/tours";
 import { DiscordError, discordRequest } from "./discord";
 import {
   COMPONENTS_V2,
@@ -207,6 +214,7 @@ import {
   type OpResult,
   type RefusalCode,
 } from "./team/gameday";
+import { applyLineupOp, isLineupAction } from "./team/gameday-lineup";
 import {
   addGame,
   cancelGame,
@@ -1024,10 +1032,32 @@ export class Workshop extends DurableObject<Env> {
       const result = runMutation(this.ctx.storage, "gameday_ops", key, () => {
         this.profiles.ensure(actor);
         const who = this.teamGamesWho(actor);
-        return applyGamedayOp(
-          this.ctx.storage.sql,
-          { discordId: actor.id, rank: who.rank },
-          Math.floor(Date.now() / 1000),
+        const now = Math.floor(Date.now() / 1000);
+        if (!isLineupAction(payload.action))
+          return applyGamedayOp(
+            this.ctx.storage.sql,
+            { discordId: actor.id, rank: who.rank },
+            now,
+            payload,
+          );
+        const sql = this.ctx.storage.sql;
+        const settings = this.settings();
+        const personId = sql
+          .exec<{ person_id: string }>(
+            "SELECT person_id FROM profiles WHERE discord_id = ?",
+            actor.id,
+          )
+          .one().person_id;
+        return applyLineupOp(
+          {
+            discordId: actor.id,
+            rank: who.rank,
+            personId,
+            onTeam: (teamId, id) =>
+              effectiveRank(sql, settings, id, teamId) !== null,
+            core: this.leagueCore(),
+          },
+          now,
           payload,
         );
       });
@@ -5350,6 +5380,70 @@ export class Workshop extends DurableObject<Env> {
   }
   async accessTiers(actor: Actor): Promise<Access> {
     return computeAccess(actor, this.settings(), this.sharpeningOn());
+  }
+  /** The caller's own tour progress and the tours they may take here (module on, rank held). */
+  async tours(actor: Actor, list: readonly TourDescriptor[] = TOURS) {
+    const settings = this.settings();
+    const modules = this.enabledModules();
+    const access = computeAccess(actor, settings);
+    const ranks = new Set<TourRank>();
+    if (access.administrator) ranks.add("administrator");
+    if (access.manager) ranks.add("manager");
+    if (access.sharpener) ranks.add("sharpener");
+    const sql = this.ctx.storage.sql;
+    if (modules.has("team")) {
+      if (access.captain) ranks.add("captain");
+      if (access.alternate) ranks.add("alternate");
+      const person = sql
+        .exec<{ person_id: string }>(
+          "SELECT person_id FROM profiles WHERE discord_id = ?",
+          actor.id,
+        )
+        .toArray()[0]?.person_id;
+      if (person)
+        for (const { id } of sql
+          .exec<{ id: string }>(
+            "SELECT id FROM teams WHERE archived_at IS NULL",
+          )
+          .toArray()) {
+          const rank = effectiveRank(sql, settings, person, id, actor.roles);
+          if (rank === "captain" || rank === "alternate") ranks.add(rank);
+        }
+    }
+    return {
+      progress: readTourProgress(sql, actor.id),
+      available: toursFor(list, { modules, ranks }).map((tour) => tour.id),
+    };
+  }
+  /** Records the caller's own progress on a tour; idempotent per request id. */
+  async submitTour(
+    actor: Actor,
+    payload: Record<string, unknown>,
+  ): Promise<{ error: string } | { result: object }> {
+    if (
+      typeof payload.requestId !== "string" ||
+      !/^[a-f\d-]{36}$/i.test(payload.requestId)
+    )
+      return { error: "This request is out of date." };
+    try {
+      return {
+        result: runMutation(
+          this.ctx.storage,
+          "mutations",
+          `tour:${actor.id}:${payload.requestId}`,
+          () =>
+            writeTourProgress(
+              this.ctx.storage.sql,
+              actor.id,
+              payload,
+              Date.now(),
+            ),
+        ),
+      };
+    } catch (error) {
+      if (error instanceof InputError) return { error: error.message };
+      throw error;
+    }
   }
   /** The apps this person may open here and the line the launcher shows for each; from the live actor. */
   async apps(actor: Actor): Promise<AppGrants> {

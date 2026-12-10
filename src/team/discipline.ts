@@ -1128,6 +1128,11 @@ function sheetOf(
   return held ? "partial" : "complete";
 }
 
+/** The rules of a linked season; with no link no league's rules apply, never another league's latest. */
+function linkedSets(sql: Sql, season: string | null) {
+  return season ? boundSets(sql, season) : { league: null, usah: null };
+}
+
 /** `served_on_forfeit` of the team's latest linked season. */
 function forfeitValue(
   sql: Sql,
@@ -1141,7 +1146,7 @@ function forfeitValue(
     .toArray()[0];
   const value = ruleValue<boolean>(
     sql,
-    boundSets(
+    linkedSets(
       sql,
       link ? `${link.provider}:${link.league_ref}:${link.season_ref}` : null,
     ),
@@ -1385,7 +1390,7 @@ function recounting<T>(sql: Sql, now: number, write: () => T): T {
 
 /** The appeal deadline: the Date plus `appeal_days`, when the suspension is long enough to appeal; null otherwise. */
 function appealOf(sql: Sql, row: SuspensionRow) {
-  const sets = boundSets(sql, seasonOf(sql, row));
+  const sets = linkedSets(sql, seasonOf(sql, row));
   const minimum = ruleValue<{ games: number }>(
     sql,
     sets,

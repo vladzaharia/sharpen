@@ -1,18 +1,23 @@
 import { describe, expect, it } from "vitest";
+import { conflictWords } from "../web/apps/gameday/lineup-model";
 import {
   applyPoll,
   applySaved,
   type Conflict,
   classifyGameday,
   conflictOf,
+  conflictRows,
   effectiveMarks,
   type Game,
   gamedayWiring,
+  latestFor,
   type MarkPayload,
   type Payload,
   replacement,
+  resolveConflict,
   resultWords,
   sendFresh,
+  shownConflict,
   stampMark,
   tapBounced,
 } from "../web/apps/gameday/ops";
@@ -70,7 +75,7 @@ function setup(
   let online = true;
   let id = 0;
   const timers: { run: () => void; live: boolean }[] = [];
-  const queue = createQueue<unknown>({
+  const queue: ReturnType<typeof createQueue<unknown>> = createQueue<unknown>({
     store,
     name: "gameday",
     post: async (payload, opId) => {
@@ -92,7 +97,9 @@ function setup(
       log.state = state;
     },
     classify: classifyGameday,
-    onResult: (op, result) => log.results.push([op.opId, result]),
+    onResult: (op, result) => {
+      log.results.push([op.opId, result]);
+    },
     onDrop: (op, error) => log.drops.push([op.opId, error]),
     onHold: (op) => log.holds.push(op.opId),
     onExpired: (count) => {
@@ -301,17 +308,20 @@ describe("game day queue", () => {
       { opId, at: 5000, payload: mark("a", "here", 2) },
       result,
     );
-    expect(conflict?.current.version).toBe(3);
+    expect(
+      (conflict?.current as { version?: number } | undefined)?.version,
+    ).toBe(3);
     expect(conflict?.by).toBe("Sam");
-    // Keep drops the conflict and sends nothing; Replace sends a new op on the server's version.
+    // Keep drops the conflict and sends nothing; Replace sends a new op on the version shown.
     expect(t.calls.length).toBe(1);
     if (!conflict) throw new Error("no conflict");
     const next = replacement(conflict);
     expect(next).toMatchObject({
       personId: "a",
       status: "here",
-      base: "current",
+      expectedVersion: 3,
     });
+    expect(next).not.toHaveProperty("base");
     await t.queue.send(next);
     expect(t.calls.length).toBe(2);
     expect(t.calls[1]?.opId).not.toBe(t.calls[0]?.opId);
@@ -460,10 +470,18 @@ function fakeServer(lineup: string[]) {
     { status: MarkPayload["status"]; version: number }
   >();
   const answered = new Map<string, unknown>();
+  const answers = new Map<
+    string,
+    { status: string; version: number; reconfirm?: boolean }
+  >();
+  let mvp: { personId: string | null; version: number } | null = null;
   let revision = 0;
   let open = 0;
   const server = {
     rows,
+    answers,
+    roster: { state: "draft", revision: 0, staged: 0 },
+    mvp: () => mvp,
     token: "t1",
     most: 0,
     bodies: [] as Payload[],
@@ -472,6 +490,28 @@ function fakeServer(lineup: string[]) {
       const row = rows.get(personId);
       rows.set(personId, { status, version: row ? row.version + 1 : 0 });
       revision += 1;
+    },
+    /** Who the other Captain is, as a conflict names them. */
+    by: "Sam",
+    /** Another Captain's answer for a player, the MVP or a lineup change. */
+    otherAnswer(personId: string, status: string) {
+      const row = answers.get(personId);
+      answers.set(personId, { status, version: row ? row.version + 1 : 0 });
+      server.otherLineup();
+    },
+    /** A game time change: every answer must be confirmed again. */
+    reconfirm(personId: string) {
+      const row = answers.get(personId);
+      if (row) answers.set(personId, { ...row, reconfirm: true });
+    },
+    otherMvp(personId: string) {
+      mvp = { personId, version: mvp ? mvp.version + 1 : 0 };
+    },
+    otherLineup() {
+      server.roster = {
+        ...server.roster,
+        revision: server.roster.revision + 1,
+      };
     },
     async post(body: object, opId: string, token: string) {
       open += 1;
@@ -522,7 +562,13 @@ function fakeServer(lineup: string[]) {
               status: op.noShow.includes(id) ? "no_show" : "here",
               version: row ? row.version + 1 : 0,
             });
-            changed.push({ personId: id, ...(rows.get(id) as never) });
+            changed.push({
+              personId: id,
+              ...(rows.get(id) as {
+                status: MarkPayload["status"];
+                version: number;
+              }),
+            });
           }
         revision += 1;
         result = {
@@ -531,6 +577,82 @@ function fakeServer(lineup: string[]) {
           current: { rows: changed, confirmed: { by: "Kim", at: 1 } },
           revision,
         };
+      } else if (op.action === "availability-for") {
+        // The server's rule: no row (or one to confirm again, which the device never sees) inserts,
+        // the stored value again is a no-op, and a changed answer moves the lineup's revision.
+        const row = answers.get(op.personId);
+        const from = server.roster.revision;
+        const current = () => ({
+          personId: op.personId,
+          ...answers.get(op.personId),
+          rosterFrom: from,
+          rosterRevision: server.roster.revision,
+        });
+        if (row && row.status === op.status && !row.reconfirm)
+          result = {
+            saved: true,
+            changed: false,
+            current: current(),
+            revision,
+          };
+        else if (
+          row &&
+          (row.reconfirm
+            ? op.expectedVersion !== null
+            : row.version !== op.expectedVersion)
+        )
+          result = {
+            conflict: { current: current(), by: server.by, at: 1 },
+            revision,
+          };
+        else {
+          answers.set(op.personId, {
+            status: op.status,
+            version: row ? row.version + 1 : 0,
+          });
+          server.roster = {
+            ...server.roster,
+            revision: server.roster.revision + 1,
+          };
+          result = { saved: true, changed: true, current: current(), revision };
+        }
+      } else if (op.action === "mvp-set") {
+        if ((mvp?.version ?? null) !== op.expectedVersion)
+          result = {
+            conflict: { current: mvp, by: server.by, at: 1 },
+            revision,
+          };
+        else {
+          mvp = { personId: op.personId, version: mvp ? mvp.version + 1 : 0 };
+          result = { saved: true, changed: true, current: mvp, revision };
+        }
+      } else if (
+        op.action === "roster-move" ||
+        op.action === "roster-publish" ||
+        op.action === "roster-update" ||
+        op.action === "roster-rebuild"
+      ) {
+        if (op.expectedRevision !== server.roster.revision)
+          result = {
+            conflict: { current: { ...server.roster }, by: server.by, at: 1 },
+            revision,
+          };
+        else {
+          server.roster = {
+            state:
+              op.action === "roster-publish"
+                ? "published"
+                : server.roster.state,
+            revision: server.roster.revision + 1,
+            staged: op.action === "roster-move" ? server.roster.staged + 1 : 0,
+          };
+          result = {
+            saved: true,
+            changed: true,
+            current: { ...server.roster },
+            revision,
+          };
+        }
       } else result = { saved: true, changed: false, current: null, revision };
       answered.set(opId, result);
       return result;
@@ -538,6 +660,8 @@ function fakeServer(lineup: string[]) {
   };
   return server;
 }
+
+type GamedayQueue = ReturnType<typeof createQueue<unknown>>;
 
 /** The Game Day screen's queue, without React: the same wiring, store and cache rules. */
 function gameday(
@@ -552,12 +676,21 @@ function gameday(
     revision: 0,
     csrf: server.token,
     people: lineup.map((id) => ({ id, name: id, number: "", discordId: null })),
-    answers: lineup.map((id) => ({
-      personId: id,
-      status: "in",
-      runningLateAt: null,
-    })),
-    roster: null,
+    answers: [],
+    mvp: null,
+    roster: {
+      state: "draft",
+      revision: 0,
+      staged: 0,
+      published: null,
+      slots: lineup.map((id, at) => ({
+        slot: `L1W${at + 1}`,
+        personId: id,
+        position: "W",
+        line: 1,
+        locked: false,
+      })),
+    },
     attendance: [...server.rows].map(([personId, row]) => ({
       personId,
       ...row,
@@ -576,11 +709,12 @@ function gameday(
   };
   const review: Op[] = [];
   const conflicted = new Set<string>();
+  const reviewName = "sharpen-queue:gameday:guild:alice:review";
   let online = true;
   let id = 0;
   const holds: string[] = [];
   const timers: (() => void)[] = [];
-  const queue = createQueue<unknown>({
+  const queue: GamedayQueue = createQueue<unknown>({
     store,
     name: "sharpen-queue:gameday:guild:alice",
     post: (payload, opId) =>
@@ -609,13 +743,32 @@ function gameday(
       queue: () => queue,
       conflicted,
       saveConflict: async (record) => {
-        await store.append("sharpen-queue:gameday:guild:alice:review", record);
+        await store.append(reviewName, record);
         review.push(record);
       },
       now: () => 5000,
       counts: { saved: 0, conflicted: 0 },
     }),
   });
+  /** Reads the review store again, as the screen does after Keep or Replace. */
+  const reload = async () => {
+    const records = await store.list(reviewName);
+    review.splice(0, review.length, ...records);
+    conflicted.clear();
+    for (const key of conflictRows(records.map((r) => r.payload as Conflict)))
+      conflicted.add(key);
+  };
+  const resolve = async (conflict: Conflict, replace: boolean) => {
+    await resolveConflict(
+      { queue, store, reviewName, reload },
+      conflict,
+      replace,
+    );
+    await settle();
+  };
+  const find = (personId: string) =>
+    review.find((r) => (r.payload as Conflict).personId === personId)
+      ?.payload as Conflict;
   return {
     server,
     queue,
@@ -630,38 +783,39 @@ function gameday(
       queue.enqueue(stampMark(mark(personId, status), game, queue.ops())),
     allShowed: (noShow: string[] = []) =>
       queue.enqueue({ action: "attendance-all-showed", gameId: "g1", noShow }),
-    keep: async (personId: string) => {
-      const rowOps = queue
-        .ops()
-        .filter((op) => (op.payload as MarkPayload).personId === personId);
-      await queue.remove(rowOps.map((op) => op.opId));
-      conflicted.delete(`g1:${personId}`);
-      await queue.replay();
+    /** Another device's answer as the poll brings it in. */
+    poll: (update: (game: Game) => Game) => {
+      game = update(game);
     },
-    replace: async (personId: string) => {
-      const record = review.find(
-        (r) => (r.payload as Conflict).personId === personId,
-      );
-      const conflict = record?.payload as Conflict;
-      const rowOps = queue
-        .ops()
-        .filter((op) => (op.payload as MarkPayload).personId === personId);
-      const mine =
-        (rowOps.at(-1)?.payload as MarkPayload | undefined)?.status ??
-        conflict.mine;
-      await queue.remove(rowOps.map((op) => op.opId));
-      conflicted.delete(`g1:${personId}`);
-      await queue.enqueue(replacement(conflict, mine));
-      await settle();
-    },
+    send: (payload: Payload) =>
+      queue.enqueue(stampMark(payload, game, queue.ops())),
+    /** Rebuild, Publish and Update: in turn behind every queued change, answered when it is sent. */
+    sendInOrder: (payload: Payload) =>
+      queue.send(stampMark(payload, game, queue.ops())),
+    store,
+    reviewName,
+    resolve,
+    find,
+    /** The conflict as the review shows it, from the cached game. */
+    shown: (conflict: Conflict) => shownConflict(conflict, game),
+    keep: (personId: string) =>
+      resolve(shownConflict(find(personId), game), false),
+    replace: (personId: string) =>
+      resolve(shownConflict(find(personId), game), true),
   };
 }
 
 const sent = (t: ReturnType<typeof gameday>) =>
   t.server.bodies.map((body) =>
-    body.action === "attendance-mark"
+    body.action === "attendance-mark" || body.action === "availability-for"
       ? `${body.personId}:${body.status}@${body.expectedVersion}`
-      : body.action,
+      : body.action === "mvp-set"
+        ? `mvp:${body.personId}@${body.expectedVersion}`
+        : body.action === "roster-move"
+          ? `move:${body.from}>${body.to}@${body.expectedRevision}`
+          : "expectedRevision" in body
+            ? `${body.action}@${body.expectedRevision}`
+            : body.action,
   );
 
 describe("game day sending", () => {
@@ -751,6 +905,362 @@ describe("game day sending", () => {
     await settle();
     expect(t.holds).toEqual(["op1"]);
     t.server.post = post;
+  });
+});
+
+describe("game day answers, MVP and lineup changes", () => {
+  const answer = (personId: string, status: "in" | "maybe" | "out") =>
+    ({
+      action: "availability-for",
+      gameId: "g1",
+      personId,
+      status,
+      expectedVersion: null,
+    }) as Payload;
+  const mvp = (personId: string | null) =>
+    ({
+      action: "mvp-set",
+      gameId: "g1",
+      personId,
+      expectedVersion: null,
+    }) as Payload;
+  const move = (from: string, to: string) =>
+    ({
+      action: "roster-move",
+      gameId: "g1",
+      from,
+      to,
+      expectedRevision: null,
+    }) as Payload;
+
+  it("a second answer made before the first is answered goes out on the version that answer gave", async () => {
+    const t = gameday();
+    t.server.otherAnswer("a", "maybe");
+    t.poll((game) => ({
+      ...game,
+      answers: [{ personId: "a", status: "maybe", version: 0 }] as never,
+    }));
+    t.setOnline(false);
+    await t.send(answer("a", "in"));
+    await t.send(answer("a", "out"));
+    t.setOnline(true);
+    await t.queue.replay();
+    expect(sent(t)).toEqual(["a:in@0", "a:out@1"]);
+    expect(t.server.answers.get("a")).toEqual({ status: "out", version: 2 });
+    expect(t.review).toEqual([]);
+  });
+
+  it("a second MVP choice waits for the first answer and takes its version", async () => {
+    const t = gameday();
+    t.setOnline(false);
+    await t.send(mvp("a"));
+    await t.send(mvp("b"));
+    t.setOnline(true);
+    await t.queue.replay();
+    expect(sent(t)).toEqual(["mvp:a@null", "mvp:b@0"]);
+    expect(t.server.mvp()).toEqual({ personId: "b", version: 1 });
+  });
+
+  it("moves go out one at a time, each on the revision the move before it was saved at", async () => {
+    const t = gameday();
+    t.setOnline(false);
+    await t.send(move("L1W1", "L1W2"));
+    await t.send(move("L1W2", "L1W1"));
+    t.setOnline(true);
+    await t.queue.replay();
+    expect(sent(t)).toEqual(["move:L1W1>L1W2@0", "move:L1W2>L1W1@1"]);
+    expect(t.game().roster?.revision).toBe(2);
+    expect(t.review).toEqual([]);
+  });
+
+  it("Publish waits behind the moves queued before it and goes out on their revision", async () => {
+    const t = gameday();
+    t.setOnline(false);
+    await t.send(move("L1W1", "L1W2"));
+    t.setOnline(true);
+    const published = t.sendInOrder({
+      action: "roster-publish",
+      gameId: "g1",
+      expectedRevision: null,
+    } as Payload);
+    await t.queue.replay();
+    await published;
+    await settle();
+    expect(sent(t)).toEqual(["move:L1W1>L1W2@0", "roster-publish@1"]);
+    expect(t.server.roster.state).toBe("published");
+  });
+
+  it("a move and Publish queued after an answer go out on the revision that answer left", async () => {
+    const t = gameday();
+    t.setOnline(false);
+    await t.send(answer("a", "out"));
+    await t.send(answer("b", "maybe"));
+    await t.send(move("L1W1", "L1W2"));
+    t.setOnline(true);
+    const published = t.sendInOrder({
+      action: "roster-publish",
+      gameId: "g1",
+      expectedRevision: null,
+    } as Payload);
+    await t.queue.replay();
+    await published;
+    await settle();
+    expect(sent(t)).toEqual([
+      "a:out@null",
+      "b:maybe@null",
+      "move:L1W1>L1W2@2",
+      "roster-publish@3",
+    ]);
+    expect(t.review).toEqual([]);
+    expect(t.server.roster).toMatchObject({ state: "published", revision: 4 });
+  });
+
+  it("a lineup another Captain changed while an answer was queued is still a conflict in their name", async () => {
+    const t = gameday();
+    t.setOnline(false);
+    await t.send(answer("a", "out"));
+    await t.send(move("L1W1", "L1W2"));
+    t.server.by = "Lee";
+    t.server.otherLineup();
+    t.setOnline(true);
+    await t.queue.replay();
+    expect(sent(t)).toEqual(["a:out@null", "move:L1W1>L1W2@0"]);
+    const conflict = t.review[0]?.payload as Conflict;
+    expect(conflict).toMatchObject({ kind: "roster", by: "Lee" });
+    expect(conflictWords(conflict, t.game()).theirs).toBe(
+      "Lee changed the lineup",
+    );
+  });
+
+  it("an answer for a player whose answer must be confirmed again saves with no version", async () => {
+    const t = gameday();
+    t.server.otherAnswer("a", "in");
+    t.server.reconfirm("a");
+    await t.send(answer("a", "in"));
+    await settle();
+    expect(sent(t)).toEqual(["a:in@null"]);
+    expect(t.review).toEqual([]);
+    expect(t.server.answers.get("a")).toEqual({ status: "in", version: 1 });
+  });
+
+  it("Replace on an answer changed again since the review was shown shows the newer change instead of overwriting it", async () => {
+    const t = gameday();
+    t.setOnline(false);
+    await t.send(answer("a", "in"));
+    t.server.otherAnswer("a", "maybe");
+    t.setOnline(true);
+    await t.queue.replay();
+    const shown = t.shown(t.find("a"));
+    expect(conflictWords(shown, t.game()).theirs).toBe("Sam answered Maybe");
+    // Sam changes it again; no poll has brought it in yet.
+    t.server.otherAnswer("a", "out");
+    await t.resolve(shown, true);
+    expect(sent(t)).toEqual(["a:in@null", "a:in@0"]);
+    expect(t.server.answers.get("a")).toMatchObject({ status: "out" });
+    expect(conflictWords(t.shown(t.find("a")), t.game()).theirs).toBe(
+      "Sam answered Out",
+    );
+    // A poll brings a newer answer in before the tap: the card shows it.
+    t.server.otherAnswer("a", "maybe");
+    t.poll((game) => ({
+      ...game,
+      answers: [
+        { personId: "a", status: "maybe", version: 2, by: "Sam" },
+      ] as never,
+    }));
+    expect(conflictWords(t.shown(t.find("a")), t.game()).theirs).toBe(
+      "Sam answered Maybe",
+    );
+    await t.resolve(t.shown(t.find("a")), true);
+    expect(t.server.answers.get("a")).toEqual({ status: "in", version: 3 });
+  });
+
+  it("a lineup conflict says who moved which player where", async () => {
+    const t = gameday();
+    t.setOnline(false);
+    await t.send(move("L1W1", "L1W2"));
+    t.server.otherLineup();
+    t.setOnline(true);
+    await t.queue.replay();
+    // The poll brings Sam's change in: a went to the spare place.
+    t.poll((game) => {
+      const roster = game.roster as NonNullable<Game["roster"]>;
+      return {
+        ...game,
+        roster: {
+          ...roster,
+          revision: 1,
+          slots: [
+            ...roster.slots.map((slot) =>
+              slot.personId === "a" ? { ...slot, personId: null } : slot,
+            ),
+            {
+              ...(roster.slots[0] as (typeof roster.slots)[number]),
+              slot: "S1",
+              personId: "a",
+            },
+          ],
+        },
+      };
+    });
+    const shown = t.shown(t.review[0]?.payload as Conflict);
+    expect(conflictWords(shown, t.game()).theirs).toBe("Sam moved a to Spare");
+    await t.resolve(shown, true);
+    expect(sent(t)).toEqual(["move:L1W1>L1W2@0", "move:L1W1>L1W2@1"]);
+  });
+
+  it("an answer someone else changed first is kept for review; Replace sends the latest intent", async () => {
+    const t = gameday();
+    t.setOnline(false);
+    await t.send(answer("a", "in"));
+    t.server.otherAnswer("a", "out");
+    t.setOnline(true);
+    await t.queue.replay();
+    expect(t.review.map((r) => (r.payload as Conflict).kind)).toEqual([
+      "answer",
+    ]);
+    expect(t.conflicted.has("g1:answer:a")).toBe(true);
+    // A later tap while the review is open waits and merges into the intent.
+    await t.send(answer("a", "maybe"));
+    await settle();
+    expect(sent(t)).toEqual(["a:in@null"]);
+    expect(latestFor(t.find("a"), t.queue.ops()).mine).toBe("maybe");
+    t.poll((game) => ({
+      ...game,
+      answers: [{ personId: "a", status: "out", version: 0 }] as never,
+    }));
+    await t.replace("a");
+    expect(sent(t)).toEqual(["a:in@null", "a:maybe@0"]);
+    expect(t.server.answers.get("a")).toEqual({ status: "maybe", version: 1 });
+    expect(t.queue.ops()).toEqual([]);
+    expect(t.review).toEqual([]);
+  });
+
+  it("Keep on an answer conflict leaves the other Captain's answer and drops every held tap", async () => {
+    const t = gameday();
+    t.setOnline(false);
+    await t.send(answer("a", "in"));
+    t.server.otherAnswer("a", "out");
+    t.setOnline(true);
+    await t.queue.replay();
+    await t.send(answer("a", "maybe"));
+    await t.keep("a");
+    expect(sent(t)).toEqual(["a:in@null"]);
+    expect(t.server.answers.get("a")).toEqual({ status: "out", version: 0 });
+    expect(t.queue.ops()).toEqual([]);
+  });
+
+  it("an MVP someone else chose first is kept for review and Replace takes it over", async () => {
+    const t = gameday();
+    t.setOnline(false);
+    await t.send(mvp("a"));
+    t.server.otherMvp("b");
+    t.setOnline(true);
+    await t.queue.replay();
+    const conflict = t.review[0]?.payload as Conflict;
+    expect(conflict.kind).toBe("mvp");
+    t.poll((game) => ({ ...game, mvp: t.server.mvp() as never }));
+    await t.resolve(conflict, true);
+    expect(sent(t)).toEqual(["mvp:a@null", "mvp:a@0"]);
+    expect(t.server.mvp()).toEqual({ personId: "a", version: 1 });
+  });
+
+  it("a move on a lineup someone else changed holds the moves after it; Retry sends them again in order", async () => {
+    const t = gameday();
+    t.setOnline(false);
+    await t.send(move("L1W1", "L1W2"));
+    await t.send(move("L1W2", "L1W1"));
+    await t.send(mark("b", "here"));
+    t.server.otherLineup();
+    t.setOnline(true);
+    await t.queue.replay();
+    // The second move waits for review; the mark is not held by it.
+    expect(sent(t)).toEqual(["move:L1W1>L1W2@0", "b:here@null"]);
+    const conflict = t.review[0]?.payload as Conflict;
+    expect(conflict.kind).toBe("roster");
+    expect(t.queue.ops().map((op) => (op.payload as Payload).action)).toEqual([
+      "roster-move",
+    ]);
+    t.poll((game) => ({
+      ...game,
+      roster: { ...(game.roster as NonNullable<Game["roster"]>), revision: 1 },
+    }));
+    await t.resolve(conflict, true);
+    expect(sent(t).slice(2)).toEqual(["move:L1W1>L1W2@1", "move:L1W2>L1W1@2"]);
+    expect(t.queue.ops()).toEqual([]);
+  });
+
+  it("Discard on a lineup conflict drops the conflicted move and the moves held behind it", async () => {
+    const t = gameday();
+    t.setOnline(false);
+    await t.send(move("L1W1", "L1W2"));
+    await t.send(move("L1W2", "L1W1"));
+    t.server.otherLineup();
+    t.setOnline(true);
+    await t.queue.replay();
+    await t.resolve(t.review[0]?.payload as Conflict, false);
+    expect(sent(t)).toEqual(["move:L1W1>L1W2@0"]);
+    expect(t.queue.ops()).toEqual([]);
+    expect(t.server.roster.revision).toBe(1);
+  });
+
+  it("a later mark on a row in conflict merges into the latest intent, and Replace sends it", async () => {
+    const t = gameday({ seed: [["a", "here"]] });
+    t.setOnline(false);
+    await t.tap("a", "late");
+    t.server.other("a", "no_show");
+    t.setOnline(true);
+    await t.queue.replay();
+    await t.tap("a", "excused");
+    await settle();
+    expect(sent(t)).toEqual(["a:late@0"]);
+    expect(latestFor(t.find("a"), t.queue.ops()).mine).toBe("excused");
+    await t.replace("a");
+    expect(sent(t).at(-1)).toBe("a:excused@1");
+  });
+
+  it("a conflict record is kept under its own key and blocks its row after a reload", async () => {
+    const t = gameday({ seed: [["a", "here"]] });
+    t.setOnline(false);
+    await t.tap("a", "late");
+    await t.tap("a", "excused");
+    t.server.other("a", "no_show");
+    t.setOnline(true);
+    await t.queue.replay();
+    const records = await t.store.list(t.reviewName);
+    expect(records.map((r) => r.opId)).toEqual(["review:op1"]);
+    // The next page load reads the queue and the review records from the same store.
+    const loaded = await loadOps(
+      t.store,
+      "sharpen-queue:gameday:guild:alice",
+      5000,
+    );
+    expect(ids(loaded.ops)).toEqual(["op2"]);
+    const held = conflictRows(records.map((r) => r.payload as Conflict));
+    expect([...held]).toEqual(["g1:a"]);
+    const calls: string[] = [];
+    const next = createQueue<unknown>({
+      store: t.store,
+      name: "sharpen-queue:gameday:guild:alice",
+      post: async (_payload, opId) => {
+        calls.push(opId);
+        return { saved: true };
+      },
+      online: () => true,
+      now: () => 5000,
+      setTimer: () => ({}),
+      clearTimer: () => {},
+      newId: () => "fresh",
+      onChange: () => {},
+      classify: classifyGameday,
+      blocked: (op) => held.has(`g1:${(op.payload as MarkPayload).personId}`),
+      onResult: () => {},
+      onDrop: () => {},
+      onHold: () => {},
+      onExpired: () => {},
+    });
+    await next.replay();
+    expect(calls).toEqual([]);
   });
 });
 

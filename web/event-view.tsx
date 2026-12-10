@@ -21,6 +21,7 @@ import {
   Panel,
   Pending,
   Sheet,
+  StatusBadge,
   toast,
   when,
 } from "./ui";
@@ -150,9 +151,7 @@ function Roster({ event }: { event: EventRoster }) {
               reserved, {event.offers.open} open
             </span>
           )}
-          {event.status === "cancelled" && (
-            <Badge tone="error">Cancelled</Badge>
-          )}
+          {event.status === "cancelled" && <StatusBadge status="cancelled" />}
         </div>
         <ReservationRows
           event={event}

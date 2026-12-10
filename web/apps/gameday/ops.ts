@@ -45,7 +45,88 @@ export type AllShowedPayload = {
   gameId: string;
   noShow: string[];
 };
-export type Payload = MarkPayload | ConfirmPayload | AllShowedPayload;
+/** Device-only fields of a versioned op: see `MarkPayload`. */
+type Chained = { after?: string; base?: "current" };
+export type AnswerStatus = "in" | "maybe" | "out";
+export type AnswerForPayload = Chained & {
+  action: "availability-for";
+  gameId: string;
+  personId: string;
+  status: AnswerStatus;
+  expectedVersion: number | null;
+};
+export type MovePayload = Chained & {
+  action: "roster-move";
+  gameId: string;
+  from: string;
+  to: string;
+  expectedRevision: number | null;
+};
+export type MvpPayload = Chained & {
+  action: "mvp-set";
+  gameId: string;
+  personId: string | null;
+  expectedVersion: number | null;
+};
+export type AlertPayload =
+  | { action: "alert-claim"; gameId: string; alertId: string }
+  | { action: "alert-add-spare"; gameId: string; alertId: string }
+  | { action: "alert-keep-off"; gameId: string; alertId: string }
+  | {
+      action: "alert-apply";
+      gameId: string;
+      alertId: string;
+      slot: string;
+      personId: string;
+      revision: number;
+    };
+/** Rebuild, Publish and Update: sent in turn after the changes queued before them, only while online. */
+export type RosterPayload = Chained & {
+  action: "roster-rebuild" | "roster-publish" | "roster-update";
+  gameId: string;
+  expectedRevision: number | null;
+};
+export type Payload =
+  | MarkPayload
+  | ConfirmPayload
+  | AllShowedPayload
+  | AnswerForPayload
+  | MovePayload
+  | RosterPayload
+  | MvpPayload
+  | AlertPayload;
+
+const ROSTER_WRITES = new Set<string>([
+  "roster-move",
+  "roster-rebuild",
+  "roster-publish",
+  "roster-update",
+]);
+/** The ops whose saved answer gives the lineup's next revision. */
+const ROSTER_CHANGERS = new Set<string>([
+  ...ROSTER_WRITES,
+  "alert-apply",
+  "alert-add-spare",
+  "alert-keep-off",
+]);
+export const isRosterWrite = (
+  payload: Payload,
+): payload is MovePayload | RosterPayload => ROSTER_WRITES.has(payload.action);
+
+/**
+ * The stored value a versioned op writes: one attendance row, one answer, the
+ * MVP, or the lineup. Ops with one key go out in order, each on the version
+ * the answer before it gave; a conflict holds only the ops with its key.
+ */
+export function opKey(payload: Payload): string | null {
+  if (payload.action === "attendance-mark")
+    return rowKey(payload.gameId, payload.personId);
+  if (payload.action === "availability-for")
+    return `${payload.gameId}:answer:${payload.personId}`;
+  if (payload.action === "mvp-set") return `${payload.gameId}:mvp`;
+  if (isRosterWrite(payload)) return `${payload.gameId}:roster`;
+  return null;
+}
 
 /**
  * What a failed Game Day send means (the contract in `src/team/gameday.ts`):
@@ -201,7 +282,8 @@ export function stampMark(
   game: Game | undefined,
   ops: Op[],
 ): Payload {
-  if (payload.action !== "attendance-mark") return payload;
+  if (payload.action !== "attendance-mark")
+    return stampOther(payload, game, ops);
   const rows = game?.attendance ?? [];
   const before = game
     ? effectiveMarks(
@@ -220,14 +302,119 @@ export function stampMark(
   };
 }
 
+/**
+ * An answer, the MVP or a lineup change as it is queued: on the version (or
+ * revision) the server last answered, chained to the queued op before it with
+ * the same key (any lineup change before it, for the lineup), whose answer
+ * gives the version instead. Nothing is ever guessed.
+ */
+function stampOther(
+  payload: Payload,
+  game: Game | undefined,
+  ops: Op[],
+): Payload {
+  const key = opKey(payload);
+  if (!key) return payload;
+  const { after: _after, base: _base, ...plain } = payload as Chained & Payload;
+  const before = ops
+    .filter((op) => {
+      const queued = op.payload as Payload;
+      return isRosterWrite(payload)
+        ? queued.gameId === payload.gameId && ROSTER_CHANGERS.has(queued.action)
+        : opKey(queued) === key;
+    })
+    .at(-1);
+  const chained = before ? { after: before.opId } : {};
+  if (payload.action === "availability-for")
+    return {
+      ...(plain as AnswerForPayload),
+      expectedVersion:
+        game?.answers.find((row) => row.personId === payload.personId)
+          ?.version ?? null,
+      ...chained,
+    };
+  if (payload.action === "mvp-set")
+    return {
+      ...(plain as MvpPayload),
+      expectedVersion: game?.mvp?.version ?? null,
+      ...chained,
+    };
+  return {
+    ...(plain as MovePayload | RosterPayload),
+    expectedRevision: game?.roster?.revision ?? null,
+    ...chained,
+  };
+}
+
+/** The version (or revision) a saved answer gives the op chained to it. */
+function answeredBase(result: OpResult, follow: Payload): number | undefined {
+  if (!("saved" in result) || !result.current) return undefined;
+  const current = result.current as {
+    personId?: string;
+    version?: number;
+    revision?: number;
+  };
+  if (isRosterWrite(follow)) return current.revision;
+  if (follow.action === "availability-for")
+    return current.personId === follow.personId ? current.version : undefined;
+  if (follow.action === "mvp-set") return current.version;
+  return undefined;
+}
+
+/**
+ * The lineup revisions a saved answer for a player moved between. An answer
+ * rebuilds a draft or opens a place, so the lineup's revision moves; the
+ * server says from which revision to which, and only a write queued on that
+ * same revision takes the new one. A change by someone else in between keeps
+ * the old revision, and is a conflict in their name.
+ */
+function answerMoved(payload: Payload, result: OpResult) {
+  if (payload.action !== "availability-for" || !("saved" in result))
+    return null;
+  const current = result.current as {
+    rosterFrom?: unknown;
+    rosterRevision?: unknown;
+  } | null;
+  const from = current?.rosterFrom;
+  const to = current?.rosterRevision;
+  return typeof from === "number" && typeof to === "number" && from !== to
+    ? { from, to }
+    : null;
+}
+
 /** The queued ops chained to `op`, rewritten to the version its saved answer gave. */
 export function followers(op: Op, result: OpResult, ops: Op[]): Op[] {
   const payload = op.payload as Payload;
   const next: Op[] = [];
+  const moved = answerMoved(payload, result);
   for (const item of ops) {
     const follow = item.payload as Payload;
-    if (follow.action !== "attendance-mark" || follow.after !== op.opId)
+    // A lineup write queued on the revision this answer moved from goes out on the one it left.
+    if (
+      moved &&
+      isRosterWrite(follow) &&
+      follow.gameId === payload.gameId &&
+      follow.expectedRevision === moved.from
+    ) {
+      next.push({
+        ...item,
+        payload: { ...follow, expectedRevision: moved.to },
+      });
       continue;
+    }
+    if ((follow as Chained).after !== op.opId) continue;
+    if (follow.action !== "attendance-mark") {
+      const base = answeredBase(result, follow);
+      const { after: _after, ...rest } = follow as Chained & Payload;
+      const field = isRosterWrite(follow)
+        ? "expectedRevision"
+        : "expectedVersion";
+      next.push({
+        ...item,
+        payload: base === undefined ? rest : { ...rest, [field]: base },
+      });
+      continue;
+    }
     const intended =
       payload.action === "attendance-mark"
         ? payload.status
@@ -248,7 +435,20 @@ export function followers(op: Op, result: OpResult, ops: Op[]): Op[] {
 
 /** The body sent for a queued op: device-only fields removed, Replace on the version held now. */
 export function wirePayload(payload: Payload, game: Game | undefined): Payload {
-  if (payload.action !== "attendance-mark") return payload;
+  if (payload.action !== "attendance-mark") {
+    if (!opKey(payload)) return payload;
+    const { after: _after, base, ...wire } = payload as Chained & Payload;
+    if (base !== "current") return wire as Payload;
+    if (wire.action === "availability-for")
+      wire.expectedVersion =
+        game?.answers.find((row) => row.personId === wire.personId)?.version ??
+        null;
+    else if (wire.action === "mvp-set")
+      wire.expectedVersion = game?.mvp?.version ?? null;
+    else
+      (wire as MovePayload).expectedRevision = game?.roster?.revision ?? null;
+    return wire as Payload;
+  }
   const { after: _after, base, ...wire } = payload;
   if (base === "current")
     wire.expectedVersion =
@@ -275,7 +475,8 @@ export function applyConflict(
   const floor = {
     savedRevision: Math.max(game.savedRevision ?? 0, result.revision),
   };
-  if (payload.action !== "attendance-mark") return { ...game, ...floor };
+  if (payload.action !== "attendance-mark")
+    return { ...withStored(game, payload, result.conflict.current), ...floor };
   const row = result.conflict.current as unknown as AttendanceRow;
   return {
     ...game,
@@ -285,6 +486,75 @@ export function applyConflict(
       row,
     ],
   };
+}
+
+type AnswerRow = Game["answers"][number];
+type MvpRow = NonNullable<Game["mvp"]>;
+type RosterView = { state: string; revision: number; staged: number };
+
+/** An answer, the MVP or the lineup's revision as the server says it is stored now. */
+function withStored(
+  game: Game,
+  payload: Payload,
+  current: unknown,
+  saved = false,
+): Game {
+  if (payload.action === "availability-for") {
+    const { rosterFrom, rosterRevision, ...row } = (current ??
+      {}) as AnswerRow & {
+      rosterFrom?: number | null;
+      rosterRevision?: number | null;
+    };
+    const roster =
+      saved &&
+      game.roster &&
+      typeof rosterRevision === "number" &&
+      game.roster.revision === rosterFrom
+        ? { ...game.roster, revision: rosterRevision }
+        : game.roster;
+    return {
+      ...game,
+      roster,
+      answers: [
+        ...game.answers.filter((item) => item.personId !== payload.personId),
+        ...(current ? [row as AnswerRow] : []),
+      ],
+    };
+  }
+  if (payload.action === "mvp-set")
+    return { ...game, mvp: current as MvpRow | null };
+  const view = current as Partial<RosterView> | null;
+  if (
+    ROSTER_CHANGERS.has(payload.action) &&
+    game.roster &&
+    typeof view?.revision === "number"
+  ) {
+    let slots = game.roster.slots;
+    // A saved swap of two places shows at once; anything else waits for the poll.
+    if (saved && payload.action === "roster-move") {
+      const from = slots.find((slot) => slot.slot === payload.from);
+      const to = slots.find((slot) => slot.slot === payload.to);
+      if (from && to)
+        slots = slots.map((slot) =>
+          slot === from
+            ? { ...slot, personId: to.personId }
+            : slot === to
+              ? { ...slot, personId: from.personId }
+              : slot,
+        );
+    }
+    return {
+      ...game,
+      roster: {
+        ...game.roster,
+        slots,
+        state: (view.state ?? game.roster.state) as typeof game.roster.state,
+        revision: view.revision,
+        staged: view.staged ?? game.roster.staged,
+      },
+    };
+  }
+  return game;
 }
 
 /** How a finished batch of changes went, in words. */
@@ -354,55 +624,260 @@ export function applySaved(before: Game, payload: Payload, result: OpResult) {
     };
   }
   if (payload.action === "attendance-confirm" && current === null) return game;
-  return game;
+  return withStored(game, payload, current, true);
 }
 
-/** A version conflict waiting for Keep or Replace; stored so it survives a reload. */
-export type Conflict = {
+type ConflictBase = {
   opId: string;
   gameId: string;
-  personId: string;
-  /** What this device tried to set. */
-  mine: Mark;
   /** When this device made the change, epoch ms. */
   madeAt: number;
-  /** What the server holds. */
-  current: AttendanceRow;
   by: string | null;
   at: number;
 };
+/** A mark conflict (records stored before kinds existed have no `kind`). */
+export type MarkConflict = ConflictBase & {
+  kind?: "mark";
+  personId: string;
+  /** What this device tried to set. */
+  mine: Mark;
+  /** What the server holds. */
+  current: AttendanceRow;
+};
+export type AnswerConflict = ConflictBase & {
+  kind: "answer";
+  personId: string;
+  mine: AnswerStatus;
+  current: AnswerRow | null;
+};
+export type MvpConflict = ConflictBase & {
+  kind: "mvp";
+  personId: "";
+  mine: string | null;
+  current: MvpRow | null;
+};
+/** A lineup change made on a lineup someone else changed first: Retry or Discard. */
+export type RosterConflict = ConflictBase & {
+  kind: "roster";
+  personId: "";
+  mine: MovePayload | RosterPayload;
+  current: RosterView;
+  /** The places as this device held them when the change was made, to say what the other change moved. */
+  seen?: { slot: string; personId: string | null }[];
+};
+/** A version conflict waiting for review; stored so it survives a reload. */
+export type Conflict =
+  | MarkConflict
+  | AnswerConflict
+  | MvpConflict
+  | RosterConflict;
+export const isMarkConflict = (conflict: Conflict): conflict is MarkConflict =>
+  !conflict.kind || conflict.kind === "mark";
 
 export function conflictOf(
   op: Op,
   result: Extract<OpResult, { conflict: unknown }>,
+  game?: Game,
 ): Conflict | undefined {
   const payload = op.payload as Payload;
-  if (payload.action !== "attendance-mark") return undefined;
-  return {
+  const base = {
     opId: op.opId,
     gameId: payload.gameId,
-    personId: payload.personId,
-    mine: payload.status,
     madeAt: op.at,
-    current: result.conflict.current as unknown as AttendanceRow,
     by: result.conflict.by,
     at: result.conflict.at,
   };
+  const current = result.conflict.current as never;
+  if (payload.action === "attendance-mark")
+    return {
+      ...base,
+      kind: "mark",
+      personId: payload.personId,
+      mine: payload.status,
+      current,
+    };
+  if (payload.action === "availability-for")
+    return {
+      ...base,
+      kind: "answer",
+      personId: payload.personId,
+      mine: payload.status,
+      current,
+    };
+  if (payload.action === "mvp-set")
+    return {
+      ...base,
+      kind: "mvp",
+      personId: "",
+      mine: payload.personId,
+      current,
+    };
+  if (isRosterWrite(payload)) {
+    const { after: _after, base: _base, ...mine } = payload;
+    const seen = game?.roster?.slots.map(({ slot, personId }) => ({
+      slot,
+      personId,
+    }));
+    return {
+      ...base,
+      kind: "roster",
+      personId: "",
+      mine,
+      current,
+      ...(seen ? { seen } : {}),
+    };
+  }
+  return undefined;
 }
 
-/** Replace: a new operation for the value this device chose last, sent on the version the device holds when it goes out. */
-export const replacement = (
+/**
+ * A conflict as the review shows it: theirs is what the cached game holds now,
+ * which a poll may have moved past the stored conflict. Keep and Replace act
+ * on exactly this.
+ */
+export function shownConflict(
   conflict: Conflict,
-  mine = conflict.mine,
-): MarkPayload => ({
-  action: "attendance-mark",
-  gameId: conflict.gameId,
-  personId: conflict.personId,
-  status: mine,
-  expectedVersion: conflict.current.version,
-  deviceAt: Date.now(),
-  base: "current",
-});
+  game: Game | undefined,
+): Conflict {
+  if (!game || game.id !== conflict.gameId) return conflict;
+  const newer = (
+    row: { version: number } | null | undefined,
+    stored: { version: number } | null,
+  ) => !!row && (!stored || row.version > stored.version);
+  if (conflict.kind === "answer") {
+    const row = game.answers.find(
+      (item) => item.personId === conflict.personId,
+    );
+    return newer(row, conflict.current)
+      ? { ...conflict, current: row as AnswerRow, by: row?.by ?? conflict.by }
+      : conflict;
+  }
+  if (conflict.kind === "mvp")
+    return newer(game.mvp, conflict.current)
+      ? { ...conflict, current: game.mvp, by: game.mvp?.by ?? conflict.by }
+      : conflict;
+  if (conflict.kind === "roster") {
+    const roster = game.roster;
+    return roster && roster.revision > conflict.current.revision
+      ? {
+          ...conflict,
+          current: {
+            state: roster.state,
+            revision: roster.revision,
+            staged: roster.staged,
+          },
+        }
+      : conflict;
+  }
+  const row = game.attendance.find(
+    (item) => item.personId === conflict.personId,
+  );
+  return newer(row, conflict.current)
+    ? { ...conflict, current: row as AttendanceRow, by: row?.by ?? conflict.by }
+    : conflict;
+}
+
+/** The key of the ops a conflict holds. */
+export const conflictKey = (conflict: Conflict) =>
+  conflict.kind === "answer"
+    ? `${conflict.gameId}:answer:${conflict.personId}`
+    : conflict.kind === "mvp"
+      ? `${conflict.gameId}:mvp`
+      : conflict.kind === "roster"
+        ? `${conflict.gameId}:roster`
+        : rowKey(conflict.gameId, conflict.personId);
+
+/** The ops a conflict holds, and the latest intent among them: later taps for the row merge into it. */
+export function latestFor(conflict: Conflict, ops: Op[]) {
+  const key = conflictKey(conflict);
+  const rowOps = ops.filter((op) => opKey(op.payload as Payload) === key);
+  const last = rowOps.at(-1)?.payload as Payload | undefined;
+  const mine =
+    !last || conflict.kind === "roster"
+      ? conflict.mine
+      : last.action === "attendance-mark" || last.action === "availability-for"
+        ? last.status
+        : last.action === "mvp-set"
+          ? last.personId
+          : conflict.mine;
+  return { rowOps, mine: mine as never };
+}
+
+/**
+ * Replace: a new operation for the value this device chose last, sent on the
+ * version the review showed (see `shownConflict`), so a change made since
+ * conflicts again and is shown instead of being overwritten.
+ */
+export function replacement(conflict: MarkConflict, mine?: Mark): MarkPayload;
+export function replacement(conflict: Conflict, mine?: unknown): Payload;
+export function replacement(
+  conflict: Conflict,
+  mine: unknown = conflict.mine,
+): Payload {
+  const base = { gameId: conflict.gameId };
+  if (conflict.kind === "answer")
+    return {
+      ...base,
+      action: "availability-for",
+      personId: conflict.personId,
+      status: mine as AnswerStatus,
+      expectedVersion: conflict.current?.version ?? null,
+    } satisfies AnswerForPayload;
+  if (conflict.kind === "mvp")
+    return {
+      ...base,
+      action: "mvp-set",
+      personId: mine as string | null,
+      expectedVersion: conflict.current?.version ?? null,
+    } satisfies MvpPayload;
+  if (conflict.kind === "roster")
+    return { ...conflict.mine, expectedRevision: conflict.current.revision };
+  return {
+    ...base,
+    action: "attendance-mark",
+    personId: conflict.personId,
+    status: mine as Mark,
+    expectedVersion: conflict.current.version,
+    deviceAt: Date.now(),
+  } satisfies MarkPayload;
+}
+
+/**
+ * Keep (or Discard) and Replace (or Retry), the same for every kind: the ops
+ * the conflict holds are removed while still blocked, then the review record;
+ * Replace sends the latest intent on the version held when it goes out, and a
+ * lineup Retry sends the conflicted change and the held ones after it again,
+ * in order, each on the answer before it.
+ */
+export async function resolveConflict(
+  deps: {
+    queue: {
+      ops(): Op[];
+      remove(opIds: string[]): Promise<void>;
+      enqueue(payload: object): Promise<Op>;
+      replay(): Promise<void>;
+    };
+    store: { remove(name: string, opId: string): Promise<void> };
+    reviewName: string;
+    /** Reads the review store again (it clears the held keys). */
+    reload(): Promise<void>;
+  },
+  conflict: Conflict,
+  replace: boolean,
+) {
+  const { rowOps, mine } = latestFor(conflict, deps.queue.ops());
+  await deps.queue.remove(rowOps.map((op) => op.opId));
+  await deps.store.remove(deps.reviewName, `review:${conflict.opId}`);
+  await deps.reload();
+  if (!replace) return void deps.queue.replay();
+  const first = await deps.queue.enqueue(replacement(conflict, mine));
+  if (conflict.kind !== "roster") return;
+  let after = first.opId;
+  for (const op of rowOps) {
+    const { base: _base, ...payload } = op.payload as Chained & Payload;
+    after = (await deps.queue.enqueue({ ...payload, after })).opId;
+  }
+}
 
 export const MARK_WORDS: Record<Attendance, string> = {
   here: "Here",
@@ -410,6 +885,15 @@ export const MARK_WORDS: Record<Attendance, string> = {
   no_show: "No-show",
   excused: "Excused",
 };
+/**
+ * The badge of a mark, the one map both the roll call and After use: Late is a
+ * warning; No-show and Excused are outcomes, not failures, and Here has none.
+ */
+export const MARK_BADGE = {
+  late: [MARK_WORDS.late, "warning"],
+  no_show: [MARK_WORDS.no_show, "neutral"],
+  excused: [MARK_WORDS.excused, "neutral"],
+} as const;
 export const markWord = (status: Mark) =>
   status ? MARK_WORDS[status] : "not marked";
 
@@ -565,16 +1049,15 @@ export function gamedayWiring(deps: {
   /** Rows in conflict; `conflicts` below keeps it in step with the review store. */
   conflicted: Set<string>;
   saveConflict(record: Op): Promise<void>;
+  /** A result the person is told about with no review: an alert already dealt with. */
+  notice?(message: string): void;
   now(): number;
   counts: { saved: number; conflicted: number };
 }) {
   return {
     blocked(op: Op) {
-      const payload = op.payload as Payload;
-      return (
-        payload.action === "attendance-mark" &&
-        deps.conflicted.has(rowKey(payload.gameId, payload.personId))
-      );
+      const key = opKey(op.payload as Payload);
+      return key !== null && deps.conflicted.has(key);
     },
     prepare(op: Op) {
       const payload = op.payload as Payload;
@@ -584,14 +1067,27 @@ export function gamedayWiring(deps: {
       const payload = op.payload as Payload;
       const body = result as OpResult;
       if ("conflict" in body) {
-        deps.counts.conflicted += 1;
+        const seen = deps.game(payload.gameId);
         deps.setGame(payload.gameId, (game) =>
           applyConflict(game, payload, body),
         );
-        const conflict = conflictOf(op, body);
-        if (!conflict) return;
+        const conflict = conflictOf(op, body, seen);
+        if (!conflict) {
+          // An alert someone already dealt with, or an offer the lineup moved past: nothing to review.
+          const resolved = (body.conflict.current as { resolved?: boolean })
+            ?.resolved;
+          deps.notice?.(
+            resolved === false
+              ? "Lineup changed"
+              : body.conflict.by
+                ? `${body.conflict.by} dealt with this`
+                : "Already dealt with",
+          );
+          return;
+        }
+        deps.counts.conflicted += 1;
         // Blocks the row before the next op goes out, then keeps it across a reload.
-        deps.conflicted.add(rowKey(conflict.gameId, conflict.personId));
+        deps.conflicted.add(conflictKey(conflict));
         await deps.saveConflict(reviewRecord(op, conflict, deps.now()));
         return;
       }
@@ -606,4 +1102,25 @@ export function gamedayWiring(deps: {
 
 /** The rows in conflict, as the wiring reads them. */
 export const conflictRows = (conflicts: Conflict[]) =>
-  new Set(conflicts.map((item) => rowKey(item.gameId, item.personId)));
+  new Set(conflicts.map(conflictKey));
+
+/** A 403 on the game read, even after load: the person lost Captain or Teams went off. */
+export const deniedBy = (error: unknown) =>
+  error instanceof Error && (error as { status?: unknown }).status === 403
+    ? (error as Error & { status: 403; code?: string })
+    : null;
+
+/** What the game screen shows: a refusal on the poll wins over the cached game. */
+export const gameScreen = (game: unknown, error: unknown) =>
+  deniedBy(error) ? "denied" : game ? "game" : "waiting";
+
+export const VOLATILE = "Changes not saved yet are lost if you close the app.";
+/** Tells the person once per page, not on every change, that the browser keeps no queue on disk. */
+export function volatileWarning(tell: (message: string) => void) {
+  let told = false;
+  return (store: { durable(): boolean }) => {
+    if (told || store.durable()) return;
+    told = true;
+    tell(VOLATILE);
+  };
+}

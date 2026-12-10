@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { useState } from "react";
+import { acceptMatches } from "../../src/copy";
 import type { SeasonView } from "../../src/team/season";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent } from "../dashboard";
@@ -140,7 +141,7 @@ function Season({ data }: { data: View }) {
                   )
                 }
               >
-                Accept suggestions ({suggestions})
+                {acceptMatches(suggestions)}
               </Button>
             ) : undefined
           }

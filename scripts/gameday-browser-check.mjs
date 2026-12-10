@@ -114,10 +114,19 @@ async function open(size, setup) {
       (request) =>
         new URL(request.url()).pathname === "/api/gameday/action" &&
         match(request.postDataJSON()),
+      { timeout: 10_000 },
     );
     await trigger();
     return (await landed).postDataJSON();
   };
+  /** The answer to the next matching write, once the page has it. */
+  const answered = (match) =>
+    page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === "/api/gameday/action" &&
+        match(response.request().postDataJSON()),
+      { timeout: 10_000 },
+    );
   const server = {
     games: [game("g1")],
     today: null,
@@ -129,6 +138,8 @@ async function open(size, setup) {
     viewer: { discordId: "200000000000000001", personId: null },
     unseen: new Set(),
     refused: 0,
+    // What this page last saw of a game, when someone else changed it since.
+    shown: new Map(),
   };
   setup?.(server);
   await page.route(`${origin}/api/**`, async (route) => {
@@ -175,9 +186,9 @@ async function open(size, setup) {
       });
     }
     if (path === "/api/gameday/game") {
-      const found = server.games.find(
-        (g) => g.id === url.searchParams.get("id"),
-      );
+      const found =
+        server.shown.get(url.searchParams.get("id")) ??
+        server.games.find((g) => g.id === url.searchParams.get("id"));
       if (!found)
         return route.fulfill({
           status: 404,
@@ -214,6 +225,8 @@ async function open(size, setup) {
     if (path === "/api/gameday/action") {
       const payload = route.request().postDataJSON();
       writes.push(payload);
+      if (process.env.SHARPEN_DEBUG)
+        console.log("write", JSON.stringify(payload));
       if (route.request().headers()["x-csrf-token"] !== server.csrf) {
         server.refused += 1;
         return route.fulfill({
@@ -232,6 +245,153 @@ async function open(size, setup) {
         await server.action(answered, payload);
         if (handled) return;
       }
+      const g = server.games.find((item) => item.id === payload.gameId);
+      const lineupConflict = (expected) => {
+        if (!g?.roster || expected === g.roster.revision) return null;
+        server.shown.delete(g.id);
+        return route.fulfill({
+          json: {
+            conflict: {
+              current: { ...g.roster },
+              by: "Sam",
+              at: now,
+            },
+            revision: server.revision,
+          },
+        });
+      };
+      const lineupSaved = () => {
+        g.roster = { ...g.roster, revision: g.roster.revision + 1 };
+        server.revision += 1;
+        return route.fulfill({
+          json: {
+            saved: true,
+            changed: true,
+            current: {
+              state: g.roster.state,
+              revision: g.roster.revision,
+              staged: g.roster.staged ?? 0,
+            },
+            revision: server.revision,
+          },
+        });
+      };
+      if (g && payload.action === "availability-for") {
+        // The server's rule: no row inserts, the stored value again is a no-op,
+        // and a changed answer moves the lineup's revision.
+        const row = g.answers.find((a) => a.personId === payload.personId);
+        const rosterFrom = g.roster?.revision ?? null;
+        if (row && row.status === payload.status)
+          return route.fulfill({
+            json: {
+              saved: true,
+              changed: false,
+              current: { ...row, rosterFrom, rosterRevision: rosterFrom },
+              revision: server.revision,
+            },
+          });
+        if (row && row.version !== payload.expectedVersion) {
+          server.shown.delete(g.id);
+          return route.fulfill({
+            json: {
+              conflict: { current: row ?? null, by: row?.by ?? "Sam", at: now },
+              revision: server.revision,
+            },
+          });
+        }
+        const next = {
+          timing: "",
+          note: "",
+          runningLateAt: null,
+          ...row,
+          personId: payload.personId,
+          status: payload.status,
+          by: "Vlad",
+          at: now,
+          version: row ? row.version + 1 : 0,
+        };
+        g.answers = [
+          ...g.answers.filter((a) => a.personId !== payload.personId),
+          next,
+        ];
+        if (g.roster) g.roster.revision += 1;
+        server.revision += 1;
+        return route.fulfill({
+          json: {
+            saved: true,
+            changed: true,
+            current: {
+              ...next,
+              rosterFrom,
+              rosterRevision: g.roster?.revision ?? null,
+            },
+            revision: server.revision,
+          },
+        });
+      }
+      if (g && payload.action === "mvp-set") {
+        if ((g.mvp?.version ?? null) !== payload.expectedVersion) {
+          server.shown.delete(g.id);
+          return route.fulfill({
+            json: {
+              conflict: { current: g.mvp, by: g.mvp?.by ?? "Sam", at: now },
+              revision: server.revision,
+            },
+          });
+        }
+        g.mvp = payload.personId
+          ? {
+              personId: payload.personId,
+              by: "Vlad",
+              byId: server.viewer.discordId,
+              at: now,
+              version: g.mvp ? g.mvp.version + 1 : 0,
+            }
+          : null;
+        server.revision += 1;
+        return route.fulfill({
+          json: {
+            saved: true,
+            changed: true,
+            current: g.mvp,
+            revision: server.revision,
+          },
+        });
+      }
+      if (
+        g &&
+        [
+          "roster-move",
+          "roster-publish",
+          "roster-update",
+          "roster-rebuild",
+        ].includes(payload.action)
+      ) {
+        const refused = lineupConflict(payload.expectedRevision);
+        if (refused) return refused;
+        if (payload.action === "roster-move") {
+          const from = g.roster.slots.find((x) => x.slot === payload.from);
+          const to = g.roster.slots.find((x) => x.slot === payload.to);
+          g.roster.slots = g.roster.slots.map((x) =>
+            x === from
+              ? { ...x, personId: to.personId }
+              : x === to
+                ? { ...x, personId: from.personId }
+                : x,
+          );
+        }
+        return lineupSaved();
+      }
+      if (g && payload.action === "alert-apply") {
+        const refused = lineupConflict(payload.revision);
+        if (refused) return refused;
+        g.alerts = g.alerts.filter((a) => a.id !== payload.alertId);
+        return lineupSaved();
+      }
+      if (g && payload.action === "alert-claim")
+        g.alerts = g.alerts.map((a) =>
+          a.id === payload.alertId ? { ...a, claimedBy: "Vlad" } : a,
+        );
       if (payload.action === "attendance-mark") {
         // The server's version rule: a conflict only when the row exists, its
         // status differs and the expected version is not the stored one.
@@ -340,7 +500,13 @@ async function open(size, setup) {
   });
   if (process.env.SHARPEN_DEBUG)
     page.on("console", (m) => console.log("console", m.text()));
-  return { page, context, server, writes, written, errors, size };
+  // Every flow ends with no uncaught page error.
+  const close = context.close.bind(context);
+  context.close = async () => {
+    await close();
+    assert.deepEqual(errors, [], `page errors at ${width}px`);
+  };
+  return { page, context, server, writes, written, answered, errors, size };
 }
 
 const shot = (t, name) =>
@@ -763,6 +929,416 @@ try {
       const sent = t.writes.filter((p) => p.personId === "p1");
       assert.equal(sent.length, 2);
       assert.equal(new Set(sent.map((p) => p.opId)).size, 1);
+      await t.context.close();
+    }
+
+    // Lineup and After tabs.
+    const lineupGame = (overrides = {}) =>
+      game("g1", {
+        team: {
+          id: "t1",
+          name: "Blue Team",
+          logo: logo("#2f6fed"),
+          minDressed: 8,
+        },
+        rollCall: { by: "Sam", at: now },
+        roster: {
+          state: "published",
+          revision: 3,
+          slots: [
+            ...slots,
+            {
+              slot: "L2C",
+              personId: null,
+              position: "C",
+              line: 2,
+              locked: false,
+            },
+          ],
+          staged: 1,
+          published: {
+            at: now - 600,
+            by: "Vlad",
+            slots: slots.map((x) => ({ slot: x.slot, personId: x.personId })),
+            open: [],
+          },
+        },
+        alerts: [],
+        ...overrides,
+      });
+    const alert = (id, kind, more = {}) => ({
+      id,
+      kind,
+      claimedBy: null,
+      claimedById: null,
+      claimedAt: null,
+      slot: null,
+      personId: null,
+      suggest: null,
+      ...more,
+    });
+    const tab = (t, name) => t.page.getByRole("tab", { name, exact: true });
+    const row = (t, name) =>
+      t.page.locator(".player-row-label", { hasText: name });
+    {
+      const t = await open(size, (s) => {
+        s.games = [
+          lineupGame({
+            alerts: [
+              alert("a1", "late-out", {
+                slot: "L1W1",
+                personId: "p2",
+                suggest: { slot: "L1W1", personId: "p7", revision: 3 },
+              }),
+              alert("a2", "late-in", { personId: "p3" }),
+              alert("a3", "goalie-out", {
+                personId: "p6",
+                claimedBy: "Sam",
+                claimedById: "dp2",
+                claimedAt: now,
+              }),
+              alert("a4", "below-min"),
+              alert("a5", "sheet-differs"),
+            ],
+          }),
+        ];
+      });
+      await t.page.goto(`${url("/g1")}&tab=lineup`);
+      await t.page.getByText("Late out · Sam Ortiz (Line 1)").waitFor();
+      assert.deepEqual(await t.page.getByRole("tab").allTextContents(), [
+        "Lineup",
+        "Roll call",
+        "After",
+      ]);
+      await tab(t, "Lineup")
+        .and(t.page.locator("[aria-selected=true]"))
+        .waitFor();
+      await t.page.getByText("Late out · Sam Ortiz (Line 1)").waitFor();
+      await t.page.getByText("Late in · Jo Park").waitFor();
+      await t.page.getByText("Goalie out · Dana Cruz").waitFor();
+      await t.page.getByText("Sam is on it").waitFor();
+      await t.page.getByText("In 1 · need 8").waitFor();
+      await t.page.getByText("Game sheet differs").waitFor();
+      await noOverflow(t, "lineup");
+      await shot(t, "lineup-alerts");
+      // Someone else's claim never stops this Captain: the goalie alert keeps Dismiss.
+      const goalie = t.page.locator(".alert-banner", { hasText: "Goalie out" });
+      assert.equal(await goalie.getByRole("button").count(), 1);
+      // The offer claims, then applies on the revision it was made for.
+      const applied = t.answered((p) => p.action === "alert-apply");
+      const apply = await t.written(
+        () => t.page.getByRole("button", { name: /^Max Hill →/ }).click(),
+        (p) => p.action === "alert-apply",
+      );
+      await applied;
+      const claim = t.writes.find((p) => p.action === "alert-claim");
+      assert.equal(claim?.alertId, "a1");
+      assert.ok(
+        t.writes.indexOf(claim) <
+          t.writes.findIndex((p) => p.action === "alert-apply"),
+      );
+      assert.deepEqual(
+        [apply.slot, apply.personId, apply.revision],
+        ["L1W1", "p7", 3],
+      );
+      // Dealt with, it stays where it was until dismissed.
+      await t.page
+        .locator(".alert-banner")
+        .first()
+        .getByText("Dealt with")
+        .waitFor();
+      // Dismiss hides it here only; the list keeps its place.
+      await t.page
+        .locator(".alert-banner", { hasText: "Game sheet differs" })
+        .getByRole("button", { name: "Dismiss" })
+        .click();
+      await t.page
+        .getByText("Game sheet differs")
+        .waitFor({ state: "detached" });
+      await shot(t, "lineup");
+      // A move from the player sheet goes out on the revision the apply saved.
+      await row(t, "Alex Wu").click();
+      await t.page.getByRole("dialog", { name: "#88 Alex Wu" }).waitFor();
+      await noOverflow(t, "lineup sheet");
+      await shot(t, "lineup-sheet");
+      const moved = t.answered((p) => p.action === "roster-move");
+      const swap = await t.written(
+        () =>
+          t.page
+            .getByRole("dialog", { name: "#88 Alex Wu" })
+            .getByLabel("Slot")
+            .selectOption("P1R"),
+        (p) => p.action === "roster-move",
+      );
+      assert.deepEqual(
+        [swap.from, swap.to, swap.expectedRevision],
+        ["P1L", "P1R", 4],
+      );
+      await moved;
+      await t.page
+        .getByRole("dialog", { name: "#88 Alex Wu" })
+        .waitFor({ state: "detached" });
+      // Two answers in a row: the second waits for the first's version.
+      await row(t, "Riley Fox").click();
+      const sheet = t.page.getByRole("dialog", { name: "#31 Riley Fox" });
+      await sheet.waitFor();
+      const out = await t.written(
+        () => sheet.getByRole("button", { name: "Out", exact: true }).click(),
+        (p) => p.action === "availability-for",
+      );
+      assert.deepEqual([out.status, out.expectedVersion], ["out", null]);
+      const back = await t.written(
+        () => sheet.getByRole("button", { name: "In", exact: true }).click(),
+        (p) => p.action === "availability-for" && p.status === "in",
+      );
+      assert.equal(back.expectedVersion, 0);
+      await t.page.keyboard.press("Escape");
+      await sheet.waitFor({ state: "detached" });
+      assert.equal(
+        t.server.games[0].answers.find((a) => a.personId === "p5")?.status,
+        "in",
+      );
+      // Update goes out after everything before it, on the revision the two answers left (each moves it).
+      await t.page.getByText("Saving…").waitFor({ state: "detached" });
+      const update = await t.written(
+        () => t.page.getByRole("button", { name: "Update lineup" }).click(),
+        (p) => p.action === "roster-update",
+      );
+      assert.equal(update.expectedRevision, 7);
+      await t.page.getByText("Lineup updated").waitFor();
+      await assertToastClear(t.page, `lineup ${size[0]}`);
+      // After: correct a mark, then choose the MVP.
+      await tab(t, "After").click();
+      assert.match(t.page.url(), /tab=after/);
+      // A receipt from the Lineup tab does not follow to After.
+      await t.page.locator(".toast").waitFor({ state: "detached" });
+      // The summary cells are apart and each holds its own text.
+      const cells = await t.page.evaluate(() =>
+        [
+          ...document.querySelectorAll(".filter-chips .segmented > .button"),
+        ].map((b) => {
+          const r = b.getBoundingClientRect();
+          return {
+            left: r.left,
+            right: r.right,
+            fits: b.scrollWidth <= b.clientWidth,
+          };
+        }),
+      );
+      assert.equal(cells.length, 4);
+      cells.forEach((c, i) => {
+        assert.ok(c.fits, `after ${size[0]}: summary cell ${i} overflows`);
+        if (i)
+          assert.ok(
+            c.left - cells[i - 1].right >= 4,
+            `after ${size[0]}: summary cells ${i - 1} and ${i} touch`,
+          );
+      });
+      await t.page
+        .getByRole("button", { name: "Choose MVP" })
+        .first()
+        .waitFor();
+      await noOverflow(t, "after");
+      await shot(t, "after");
+      await row(t, "Kim Lee").click();
+      const here = await t.written(
+        () =>
+          t.page
+            .getByRole("dialog", { name: "Kim Lee" })
+            .getByRole("button", { name: "Here", exact: true })
+            .click(),
+        (p) => p.action === "attendance-mark",
+      );
+      assert.equal(here.status, "here");
+      await t.page.keyboard.press("Escape");
+      await t.page.getByRole("button", { name: "Choose MVP" }).first().click();
+      const picker = t.page.getByRole("dialog", { name: "MVP" });
+      await picker.getByText("Kim Lee").click();
+      await shot(t, "after-mvp");
+      const mvp = await t.written(
+        () => picker.getByRole("button", { name: "Save MVP" }).click(),
+        (p) => p.action === "mvp-set",
+      );
+      assert.deepEqual([mvp.personId, mvp.expectedVersion], ["p1", null]);
+      await t.page.getByText("MVP Kim Lee").waitFor();
+      await t.context.close();
+    }
+
+    // After, offline then back online: the receipt leaves After's content clear.
+    {
+      const t = await open(size);
+      await t.page.goto(`${url("/g1")}&tab=after`);
+      await row(t, "Kim Lee").waitFor();
+      await t.context.setOffline(true);
+      await row(t, "Kim Lee").click();
+      await t.page
+        .getByRole("dialog", { name: "Kim Lee" })
+        .getByRole("button", { name: "Here", exact: true })
+        .click();
+      await t.page.keyboard.press("Escape");
+      await t.page
+        .getByText(/not saved/)
+        .first()
+        .waitFor();
+      await t.context.setOffline(false);
+      await t.page.locator(".toast").waitFor();
+      await assertToastClear(t.page, `after ${size[0]}`);
+      await t.context.close();
+    }
+
+    // Someone else got there first: a move offers Retry or Discard.
+    {
+      const t = await open(size, (s) => {
+        const seen = lineupGame();
+        s.games = [lineupGame()];
+        s.games[0].roster = { ...s.games[0].roster, revision: 4 };
+        s.shown.set("g1", seen);
+      });
+      await t.page.goto(`${url("/g1")}&tab=lineup`);
+      await row(t, "Alex Wu").click();
+      const first = await t.written(
+        () =>
+          t.page
+            .getByRole("dialog", { name: "#88 Alex Wu" })
+            .getByLabel("Slot")
+            .selectOption("P1R"),
+        (p) => p.action === "roster-move",
+      );
+      assert.equal(first.expectedRevision, 3);
+      await t.page.getByText("1 change not applied").waitFor();
+      await t.page.getByRole("button", { name: "Review" }).click();
+      await t.page.getByText("Sam changed the lineup").waitFor();
+      await t.page.getByText("You moved Alex Wu to Pair 1").waitFor();
+      await noOverflow(t, "move conflict");
+      await shot(t, "move-conflict");
+      const retried = await t.written(
+        () => t.page.getByRole("button", { name: "Retry" }).click(),
+        (p) => p.action === "roster-move",
+      );
+      assert.equal(retried.expectedRevision, 4);
+      await t.page
+        .getByText("1 change not applied")
+        .waitFor({ state: "detached" });
+      assert.equal(t.server.games[0].roster.revision, 5);
+      await t.context.close();
+    }
+
+    // An answer someone else changed: taps while it is held join the same
+    // review, and Replace sends the latest one on their version.
+    {
+      const t = await open(size, (s) => {
+        const seen = lineupGame();
+        s.games = [lineupGame()];
+        s.games[0].answers = s.games[0].answers.map((a) =>
+          a.personId === "p7"
+            ? { ...a, status: "in", by: "Sam", version: 1 }
+            : a,
+        );
+        s.shown.set("g1", seen);
+      });
+      await t.page.goto(`${url("/g1")}&tab=lineup`);
+      await t.page.getByText(/^Out · 1/).click();
+      await row(t, "Max Hill").click();
+      const sheet = t.page.getByRole("dialog", { name: "#4 Max Hill" });
+      await t.written(
+        () => sheet.getByRole("button", { name: "Maybe", exact: true }).click(),
+        (p) => p.action === "availability-for",
+      );
+      await t.page.getByText("1 change not applied").waitFor();
+      const before = t.writes.length;
+      await sheet.getByRole("button", { name: "Out", exact: true }).click();
+      await sheet
+        .getByRole("button", { name: "Out", exact: true })
+        .and(t.page.locator("[aria-pressed=true]"))
+        .waitFor();
+      await t.page.keyboard.press("Escape");
+      await t.page.getByRole("button", { name: "Review" }).click();
+      await t.page.getByText("Sam answered In").waitFor();
+      await t.page.getByText("You answered Out").waitFor();
+      assert.equal(t.writes.length, before, "a held row sends nothing more");
+      await noOverflow(t, "answer conflict");
+      await shot(t, "answer-conflict");
+      const replaced = await t.written(
+        () => t.page.getByRole("button", { name: "Replace" }).click(),
+        (p) => p.action === "availability-for",
+      );
+      assert.deepEqual([replaced.status, replaced.expectedVersion], ["out", 1]);
+      await t.page
+        .getByText("1 change not applied")
+        .waitFor({ state: "detached" });
+      await t.context.close();
+    }
+
+    // The MVP someone else chose: Keep leaves theirs.
+    {
+      const t = await open(size, (s) => {
+        const seen = lineupGame();
+        s.games = [
+          lineupGame({
+            mvp: {
+              personId: "p3",
+              by: "Sam",
+              byId: "dp2",
+              at: now,
+              version: 0,
+            },
+          }),
+        ];
+        s.shown.set("g1", seen);
+      });
+      await t.page.goto(`${url("/g1")}&tab=after`);
+      await t.page.getByRole("button", { name: "Choose MVP" }).first().click();
+      const picker = t.page.getByRole("dialog", { name: "MVP" });
+      await picker.getByText("Kim Lee").click();
+      await t.written(
+        () => picker.getByRole("button", { name: "Save MVP" }).click(),
+        (p) => p.action === "mvp-set",
+      );
+      await t.page.getByText("1 change not applied").waitFor();
+      await t.page.getByRole("button", { name: "Review" }).click();
+      await t.page.getByText("Sam chose Jo Park").waitFor();
+      await t.page.getByText("You chose Kim Lee").waitFor();
+      await shot(t, "mvp-conflict");
+      const before = t.writes.length;
+      await t.page.getByRole("button", { name: "Keep" }).click();
+      await t.page
+        .getByText("1 change not applied")
+        .waitFor({ state: "detached" });
+      assert.equal(t.writes.length, before);
+      assert.equal(t.server.games[0].mvp.personId, "p3");
+      await t.context.close();
+    }
+
+    // A refused change with more behind it: Discard drops only the held one.
+    {
+      const t = await open(size, (s) => {
+        s.action = (route, payload) => {
+          if (payload.personId === "p1")
+            return route.fulfill({
+              status: 403,
+              json: { error: "Not allowed.", code: "not-captain" },
+            });
+        };
+      });
+      await t.page.goto(url("/g1"));
+      await row(t, "Kim Lee").click();
+      await t.page
+        .locator(".player-row", { hasText: "Kim Lee" })
+        .locator(".badge", { hasText: "Not saved" })
+        .waitFor();
+      await row(t, "Jo Park").click();
+      await t.page.getByRole("button", { name: "Discard" }).click();
+      const jo = await t.written(
+        () =>
+          t.page
+            .getByRole("button", { name: "Discard the held change" })
+            .click(),
+        (p) => p.personId === "p3",
+      );
+      assert.equal(jo.status, "late");
+      await t.page.getByText("Saving…").waitFor({ state: "detached" });
+      assert.equal(t.server.attendance.get("p3").status, "late");
+      assert.equal(t.server.attendance.has("p1"), false);
       await t.context.close();
     }
   }

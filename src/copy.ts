@@ -1,5 +1,7 @@
 /** Shared wording for the web client and the Discord messages. */
 
+import type { BookId } from "./team/rules/books/books";
+
 /** The one unit for blade work. Ring life is counted in cycles elsewhere. */
 export const PASSES = "passes";
 export const PASSES_PER_BLADE = "Passes per blade";
@@ -36,6 +38,8 @@ export const OFFER_SETTING_LABELS = {
 
 /** The one name for sharpening outside a session. */
 export const WALK_IN = "Walk-in";
+/** A rostered player taken out of tonight's lineup, on Discord and the web. */
+export const SCRATCH = "Scratch";
 
 /** The settings section for the Manager, Captain and Alternate roles. */
 export const RANKS = "Ranks";
@@ -55,6 +59,13 @@ export const MODULE_NAMES = {
   "stick-puck": "Stick and Puck",
 } as const;
 export const TEAMS_OFF = `${MODULE_NAMES.team} is off`;
+/** Rulebook names, one per book (`src/team/rules/books/books.ts`). */
+export const RULEBOOK_NAMES: Record<BookId, string> = {
+  usah: "USA Hockey",
+  "hockey-canada": "Hockey Canada",
+  "bc-hockey": "BC Hockey",
+  khl: "Kraken Hockey League",
+};
 /** The Sharpening switch: the refusal while it is off, and the one it answers while a session runs. */
 export const SHARPENING_OFF = `${MODULE_NAMES.sharpening} is off`;
 export const STICK_PUCK_OFF = `${MODULE_NAMES["stick-puck"]} is off`;
@@ -91,7 +102,7 @@ export const NO_FIRST_CHOICE = "Pick a 1st choice";
 export const TEAMS_UNAVAILABLE_NOTICE = "Teams are unavailable on this server.";
 
 /** Refusals for answering a game. */
-export const CA_ONLY = "Captains and Alternates only";
+export const CA_ONLY = "Captains and alternates only";
 export const ANSWERS_CLOSED = "Answers closed";
 
 /**
@@ -139,6 +150,16 @@ export const linkAccountReplaces = (player: string) => `Replaces ${player}.`;
 export const TEAM_MANAGEMENT = "Teams";
 export const SHARPENING_MODULE = "Sharpening";
 
+/** The tour coach card's controls (settings design 7.3). Step words live in each tour's descriptor. */
+export const TOUR_COPY = {
+  back: "Back",
+  next: "Next",
+  done: "Done",
+  skip: "Skip",
+  close: "Close tour",
+  position: (n: number, of: number) => `${n} of ${of}`,
+} as const;
+
 /** Stick and Puck. */
 export const noStickAndPuck = (range: string) => `No Stick and Puck ${range}`;
 export const SCHEDULE_NOT_AVAILABLE = "Schedule not available";
@@ -149,6 +170,22 @@ export const ARENA_SITE = "Arena site";
 
 /** One user-facing name per league source. */
 export const LEAGUE_SOURCE_NAMES = { khl: "Kraken Hockey League" } as const;
+
+/** The profile destination, one spelling in the header, the menu and the page. */
+export const MY_PROFILE = "My profile";
+
+/** Accepting the league matches the app suggests: one verb and noun on the Players and Season pages. */
+export const acceptMatches = (count: number) =>
+  `Accept ${counted(count, "match", "matches")}`;
+
+/** The one name for the link from a row to its Discord message. */
+export const OPEN_IN_DISCORD = "Open in Discord";
+/** Status labels shared by every screen that shows the state. */
+export const POST_FAILED_LABEL = "Post failed";
+
+export const LEAGUE_UPDATE_ALL = "Update all";
+export const LEAGUE_UPDATE_NOW = "Update now";
+export const LEAGUE_UPDATED = "Updated";
 export const STICK_PUCK_UNAVAILABLE = "Stick and Puck is unavailable";
 /** The private Going message. */
 export const goingTo = (count: number) =>

@@ -43,6 +43,7 @@ const BASELINE = {
   "src/team/league/sheet.ts": 1,
   "src/team/league/upload.ts": 4,
   "src/team/players.ts": 4,
+  "src/team/rules/books/books.ts": 3,
   "src/team/rules/seed/khl-2026-09-15.ts": 3,
   "src/team/rules/store.ts": 1,
 };

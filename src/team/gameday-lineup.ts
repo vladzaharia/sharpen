@@ -1,0 +1,428 @@
+import { ANSWERS_CLOSED } from "../copy";
+import type { Core } from "../core/module";
+import { InputError } from "../errors";
+import { alertById, claimAlert, lateAction, offerToken } from "./alerts";
+import { ANSWERS, type Answer, answer, answerOf } from "./availability";
+import {
+  answerRowView,
+  type GamedayCaller,
+  GamedayRefusal,
+  type OpResult,
+  opGame,
+  personNameOf,
+  revisionOf,
+} from "./gameday";
+import { publishLineup } from "./manage-discord";
+import { queueAnsweredFor } from "./nudges";
+import { cardPostId } from "./posts";
+import {
+  ensureRoster,
+  moveSlot,
+  type Roster,
+  readRoster,
+  rebuildRoster,
+  stagedChanges,
+} from "./roster";
+
+/**
+ * The Game Day actions of the Lineup and After tabs. Each reuses the function
+ * Discord's button calls (`moveSlot`, `rebuildRoster`, `publishLineup`, `answer`,
+ * `lateAction`, `claimAlert`), so the two surfaces share one rule and one set of
+ * Lineup changed and Answered for you notices.
+ */
+export const LINEUP_ACTIONS = [
+  "availability-for",
+  "roster-move",
+  "roster-rebuild",
+  "roster-publish",
+  "roster-update",
+  "alert-claim",
+  "alert-apply",
+  "alert-add-spare",
+  "alert-keep-off",
+] as const;
+export type LineupAction = (typeof LINEUP_ACTIONS)[number];
+export const isLineupAction = (action: unknown): action is LineupAction =>
+  LINEUP_ACTIONS.includes(action as LineupAction);
+
+/** The caller as the lineup actions need it: the person behind the account, who is on a team, and the module's core. */
+export type LineupCaller = GamedayCaller & {
+  personId: string;
+  onTeam: (teamId: string, personId: string) => boolean;
+  core: Core;
+};
+
+type Sql = Core["storage"]["sql"];
+const bad = (message = "This request is out of date.") =>
+  new GamedayRefusal(message, "bad-input");
+
+/** A game still open to lineup work: on, and not yet started (a started game's lineup is fixed). */
+function openGame(caller: LineupCaller, now: number, payload: object) {
+  const game = opGame(
+    caller.core.storage.sql,
+    caller,
+    now,
+    (payload as { gameId?: unknown }).gameId,
+  );
+  if (game.status !== "scheduled" || game.starts_at <= now)
+    throw new GamedayRefusal("The game has started.", "game-closed");
+  return game;
+}
+
+const revisionField = (value: unknown, nullable = false): number | null => {
+  if (value === null && nullable) return null;
+  if (typeof value === "number" && Number.isInteger(value) && value >= 0)
+    return value;
+  throw bad();
+};
+const text = (value: unknown) => {
+  if (typeof value !== "string" || !value || value.length > 40) throw bad();
+  return value;
+};
+
+/** What a device needs of a roster after a write: enough to redraw the dock before the next poll. */
+const rosterView = (roster: Roster) => ({
+  state: roster.state,
+  revision: roster.revision,
+  staged: stagedChanges(roster),
+});
+
+const rosterConflict = (
+  sql: Sql,
+  gameId: string,
+  roster: Roster,
+): OpResult => ({
+  conflict: {
+    current: rosterView(roster),
+    by: roster.updatedBy ? personNameOf(sql, roster.updatedBy) : null,
+    at: roster.updatedAt,
+  },
+  revision: revisionOf(sql, gameId),
+});
+
+/** The lineup the device edited, or a refusal; a stale revision is the conflict the device reviews with Retry and Discard. */
+function rosterAt(
+  sql: Sql,
+  gameId: string,
+  payload: Record<string, unknown>,
+): { roster: Roster } | { conflict: OpResult } {
+  const roster = readRoster(sql, gameId);
+  if (!roster) throw bad("Lineup changed");
+  const revision = revisionField(payload.expectedRevision);
+  return roster.revision === revision
+    ? { roster }
+    : { conflict: rosterConflict(sql, gameId, roster) };
+}
+
+function moveOp(
+  caller: LineupCaller,
+  now: number,
+  payload: Record<string, unknown>,
+): OpResult {
+  const sql = caller.core.storage.sql;
+  const game = openGame(caller, now, payload);
+  const from = text(payload.from);
+  const to = text(payload.to);
+  const at = rosterAt(sql, game.id, payload);
+  if ("conflict" in at) return at.conflict;
+  let next: Roster;
+  try {
+    next = moveSlot(
+      sql,
+      game.id,
+      caller.personId,
+      from,
+      to,
+      at.roster.revision,
+      now,
+    );
+  } catch (error) {
+    if (error instanceof InputError) throw bad(error.message);
+    throw error;
+  }
+  return {
+    saved: true,
+    changed: next.revision !== at.roster.revision,
+    current: rosterView(next),
+    revision: revisionOf(sql, game.id),
+  };
+}
+
+/** Without a lineup the device has none to name: a null revision builds the first draft. */
+function rebuildOp(
+  caller: LineupCaller,
+  now: number,
+  payload: Record<string, unknown>,
+): OpResult {
+  const sql = caller.core.storage.sql;
+  const game = openGame(caller, now, payload);
+  if (!readRoster(sql, game.id)) {
+    revisionField(payload.expectedRevision, true);
+    const created = ensureRoster(sql, game.id, caller.personId, now);
+    return {
+      saved: true,
+      changed: true,
+      current: rosterView(created),
+      revision: revisionOf(sql, game.id),
+    };
+  }
+  const at = rosterAt(sql, game.id, payload);
+  if ("conflict" in at) return at.conflict;
+  try {
+    const next = rebuildRoster(
+      sql,
+      game.id,
+      caller.personId,
+      at.roster.revision,
+      now,
+    );
+    return {
+      saved: true,
+      changed: next.revision !== at.roster.revision,
+      current: rosterView(next),
+      revision: revisionOf(sql, game.id),
+    };
+  } catch (error) {
+    if (error instanceof InputError) throw bad(error.message);
+    throw error;
+  }
+}
+
+/** Publish Lineup (a draft) and Update Lineup (a published one): the same write, card revision and told count as Discord's button. */
+function publishOp(
+  caller: LineupCaller,
+  now: number,
+  payload: Record<string, unknown>,
+): OpResult {
+  const sql = caller.core.storage.sql;
+  const game = openGame(caller, now, payload);
+  const at = rosterAt(sql, game.id, payload);
+  if ("conflict" in at) return at.conflict;
+  const first = payload.action === "roster-publish";
+  if ((at.roster.state === "draft") !== first)
+    throw bad(first ? "Already published" : "Publish the lineup first");
+  try {
+    const result = publishLineup(
+      caller.core,
+      game.id,
+      caller.personId,
+      at.roster.revision,
+      now,
+    );
+    const next = readRoster(sql, game.id) as Roster;
+    return {
+      saved: true,
+      changed: result.changed,
+      current: { ...rosterView(next), told: result.told },
+      revision: revisionOf(sql, game.id),
+    };
+  } catch (error) {
+    if (error instanceof InputError) throw bad(error.message);
+    throw error;
+  }
+}
+
+/**
+ * A saved answer, with the lineup revisions it moved between: a lineup write
+ * queued on `rosterFrom` goes out on `rosterRevision` (null without a lineup).
+ */
+const answeredView = (
+  sql: Sql,
+  gameId: string,
+  personId: string,
+  rosterFrom: number | null,
+) => {
+  const row = answerRowView(sql, gameId, personId);
+  return (
+    row && {
+      ...row,
+      rosterFrom,
+      rosterRevision: readRoster(sql, gameId)?.revision ?? null,
+    }
+  );
+};
+
+/** Answer for a player (In, Maybe or Out): the answer rule, the Answered for you notice and the card's revision are Discord's. */
+function answerForOp(
+  caller: LineupCaller,
+  now: number,
+  payload: Record<string, unknown>,
+): OpResult {
+  const sql = caller.core.storage.sql;
+  const game = openGame(caller, now, payload);
+  const personId = text(payload.personId);
+  const status = payload.status as Answer;
+  if (!ANSWERS.includes(status)) throw bad("Choose In, Maybe or Out.");
+  const version = revisionField(payload.expectedVersion, true);
+  const before = answerOf(sql, game.id, personId);
+  const rosterFrom = readRoster(sql, game.id)?.revision ?? null;
+  if (before && before.status === status && !before.reconfirm)
+    return {
+      saved: true,
+      changed: false,
+      current: answeredView(sql, game.id, personId, rosterFrom),
+      revision: revisionOf(sql, game.id),
+    };
+  // An answer to confirm again is no answer on the device (the snapshot leaves it out): it is sent with no version.
+  if (before && version !== (before.reconfirm ? null : before.version))
+    return {
+      conflict: {
+        current: answerRowView(sql, game.id, personId) as object,
+        by: personNameOf(sql, before.set_by),
+        at: before.set_at,
+      },
+      revision: revisionOf(sql, game.id),
+    };
+  try {
+    const result = answer(
+      sql,
+      {
+        personId: caller.personId,
+        rank: caller.rank,
+        onTeam: caller.onTeam,
+      },
+      now,
+      { gameId: game.id, personId, status },
+    );
+    if (result.changed) {
+      const rank =
+        caller.rank(game.team_id) === "captain" ? "captain" : "alternate";
+      queueAnsweredFor(
+        caller.core,
+        game.id,
+        personId,
+        status,
+        { name: personNameOf(sql, caller.personId) ?? "A captain", rank },
+        now,
+      );
+      sql.exec(
+        "UPDATE posts SET revision = revision + 1 WHERE id = ?",
+        cardPostId(game.id),
+      );
+    }
+    return {
+      saved: true,
+      changed: result.changed,
+      current: answeredView(sql, game.id, personId, rosterFrom),
+      revision: revisionOf(sql, game.id),
+    };
+  } catch (error) {
+    if (error instanceof InputError) {
+      if (error.message === ANSWERS_CLOSED)
+        throw new GamedayRefusal("The game has started.", "game-closed");
+      throw new GamedayRefusal(
+        error.message,
+        error.message === "That player is not on this team."
+          ? "not-on-roster"
+          : "bad-input",
+      );
+    }
+    throw error;
+  }
+}
+
+/** Who is on an alert. A claim only says so: any Captain or Alternate may still act, or take it over. */
+const claimView = (sql: Sql, row: { claimed_by: string | null }) => ({
+  claimedById: row.claimed_by,
+  claimedBy: row.claimed_by ? personNameOf(sql, row.claimed_by) : null,
+});
+
+function alertOp(
+  caller: LineupCaller,
+  now: number,
+  payload: Record<string, unknown>,
+): OpResult {
+  const core = caller.core;
+  const sql = core.storage.sql;
+  const game = openGame(caller, now, payload);
+  const alertId = text(payload.alertId);
+  const alert = alertById(core, alertId);
+  if (!alert || alert.game_id !== game.id) throw bad("Alert not found");
+  const taken = (): OpResult => ({
+    conflict: {
+      current: {
+        alertId,
+        resolved: alert.resolved_at !== null,
+        ...claimView(sql, alert),
+      },
+      by: alert.claimed_by ? personNameOf(sql, alert.claimed_by) : null,
+      at: alert.claimed_at ?? alert.resolved_at ?? now,
+    },
+    revision: revisionOf(sql, game.id),
+  });
+  // Already dealt with: the device shows who, and does nothing.
+  if (alert.resolved_at !== null) return taken();
+  const action = payload.action;
+  if (action === "alert-claim") {
+    const claim = claimAlert(core, alertId, caller.personId, now);
+    const after = alertById(core, alertId) ?? alert;
+    return {
+      saved: true,
+      changed: claim?.previous !== caller.personId,
+      current: { alertId, ...claimView(sql, after) },
+      revision: revisionOf(sql, game.id),
+    };
+  }
+  let token: string | undefined;
+  if (action === "alert-apply") {
+    const slot = text(payload.slot);
+    const personId = text(payload.personId);
+    const revision = revisionField(payload.revision) as number;
+    token = offerToken({ slot, personId, revision });
+  }
+  try {
+    const outcome = lateAction(
+      core,
+      alert,
+      caller.personId,
+      now,
+      String(action).slice("alert-".length),
+      token,
+    );
+    if (outcome.kind === "started")
+      throw new GamedayRefusal("The game has started.", "game-closed");
+    if (outcome.kind === "missing") throw bad("Lineup changed");
+    if (outcome.kind === "dealt" || outcome.kind === "stale")
+      return {
+        conflict: {
+          current: { alertId, resolved: outcome.kind === "dealt" },
+          by: null,
+          at: now,
+        },
+        revision: revisionOf(sql, game.id),
+      };
+    const roster = readRoster(sql, game.id);
+    return {
+      saved: true,
+      changed: true,
+      current: {
+        alertId,
+        notice: outcome.notice,
+        told: outcome.told,
+        ...(roster ? rosterView(roster) : {}),
+      },
+      revision: revisionOf(sql, game.id),
+    };
+  } catch (error) {
+    if (error instanceof InputError && !(error instanceof GamedayRefusal))
+      throw bad(error.message);
+    throw error;
+  }
+}
+
+/** Applies one lineup op inside the caller's `runMutation` transaction; rank is read here, when it is applied. */
+export function applyLineupOp(
+  caller: LineupCaller,
+  now: number,
+  payload: Record<string, unknown>,
+): OpResult {
+  const action = payload.action;
+  if (action === "availability-for") return answerForOp(caller, now, payload);
+  if (action === "roster-move") return moveOp(caller, now, payload);
+  if (action === "roster-rebuild") return rebuildOp(caller, now, payload);
+  if (action === "roster-publish" || action === "roster-update")
+    return publishOp(caller, now, payload);
+  if (typeof action === "string" && action.startsWith("alert-"))
+    return alertOp(caller, now, payload);
+  throw new GamedayRefusal("Unknown action.", "unknown-action");
+}
