@@ -764,7 +764,7 @@ describe("retrying a failed post", () => {
       ).toEqual({ active: 1, attempts: 0, last_error: null });
       expect(state()).toBe("planned");
       expect(() => retryGamePost(sql, manager, NOW, id, "card")).toThrow(
-        "This post is still retrying.",
+        "This post is waiting to be sent.",
       );
       fail(sql, `game:${id}:card`, 1);
       expect(state()).toBe("retrying");

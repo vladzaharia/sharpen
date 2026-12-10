@@ -393,6 +393,16 @@ describe("Game Day post retry", () => {
       error: "This post is still retrying.",
     });
     expect((await snapshot(skater, gameId)).post.failed).toBe(false);
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE posts SET attempts = 0, last_error = NULL WHERE id = ?",
+        `game:${gameId}:card`,
+      ),
+    );
+    expect(await refused(retry(skater, gameId, { key: "card" }))).toEqual({
+      code: "bad-input",
+      error: "This post is waiting to be sent.",
+    });
     await post(gameId, "sent");
     expect(await refused(retry(skater, gameId, { key: "card" }))).toEqual({
       code: "bad-input",
@@ -418,7 +428,7 @@ describe("Game Day post retry", () => {
     });
     expect(await refused(retry(alt, gameId))).toEqual({
       code: "bad-input",
-      error: "This post is still retrying.",
+      error: "This post is waiting to be sent.",
     });
     outbound.mockReset();
     outbound.mockImplementation(async () =>
@@ -884,6 +894,9 @@ describe("Game Day suspensions", () => {
           served: 0,
           remaining: 2,
           canMark: true,
+          // No rules seeded on this server: the suspension still reads, appealable, with no deadline.
+          canAppeal: true,
+          appealDeadline: null,
           matches: [{ gameId, date: "2030-06-01", state: null, version: 0 }],
         },
       ],

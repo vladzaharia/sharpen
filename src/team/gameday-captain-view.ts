@@ -163,17 +163,18 @@ export function suspendedPeople(
   personIds: string[],
   teamId: string,
 ): Set<string> {
+  const wanted = new Set(personIds);
   const out = new Set<string>();
-  for (const personId of personIds)
-    if (
-      sql
-        .exec<{ person_id: string; team_id: string | null }>(
-          "SELECT person_id, team_id FROM suspensions WHERE person_id = ? AND state = 'active'",
-          personId,
-        )
-        .toArray()
-        .some((row) => suspensionShownTo(sql, row, teamId))
+  for (const row of sql
+    .exec<{ person_id: string; team_id: string | null }>(
+      "SELECT person_id, team_id FROM suspensions WHERE state = 'active'",
     )
-      out.add(personId);
+    .toArray())
+    if (
+      wanted.has(row.person_id) &&
+      !out.has(row.person_id) &&
+      suspensionShownTo(sql, row, teamId)
+    )
+      out.add(row.person_id);
   return out;
 }
