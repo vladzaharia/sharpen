@@ -228,6 +228,7 @@ export const perfectmind: AdapterDescriptor<"perfectmind", PerfectMindConfig> =
     refreshMs: REFRESH,
     reportsSpots: true,
     maxPages: 4,
+    listedThrough,
 
     isConfig(value): value is PerfectMindConfig {
       const v = recordOf(value);

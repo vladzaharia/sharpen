@@ -7,7 +7,8 @@ export type Rink = {
   id: string;
   name: string;
   url: string;
-  source: SourceConfig;
+  /** Absent: the rink lists no Stick and Puck. */
+  source?: SourceConfig;
   /** Absent: the rink lists no drop-ins. */
   dropIn?: SourceConfig;
   /** The Drop in message's Arena site link; defaults to `url`. */

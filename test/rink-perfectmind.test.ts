@@ -815,8 +815,7 @@ describe("bot line", () => {
   let undo = () => {};
   afterEach(() => undo());
 
-  it("names PerfectMind once a pack uses it and says what it asks", () => {
-    expect(botLines().rinkSites).not.toContain("PerfectMind");
+  it("names PerfectMind and says what it asks", () => {
     undo = registerForTests({
       packs: [{ ...contract.pack, id: "test-perfectmind" }],
       adapters: [],
