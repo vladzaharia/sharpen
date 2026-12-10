@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { fixtureMedia } from "../browser-media.mjs";
-import { mockPlayer, playerUrl } from "./fixture.mjs";
+import {
+  actionDone,
+  mockPlayer,
+  playerUrl,
+  settle,
+  sharpeningPayload,
+} from "./fixture.mjs";
 
 const widths = [390, 820, 1440];
 const heights = { 390: 844, 820: 1180, 1440: 900 };
@@ -22,6 +28,7 @@ async function open(browser, origin, width, initial) {
   const page = await context.newPage();
   await fixtureMedia(page);
   const state = await mockPlayer(page, origin, initial);
+  state.sharpening ??= sharpeningPayload(state.now);
   return { page, state, context };
 }
 
@@ -63,7 +70,7 @@ export default async function ({ browser, origin, output }) {
           .locator(".player-page ul.player-rows, .player-ice, .player-final")
           .first()
           .waitFor();
-      await page.waitForTimeout(400);
+      await settle(page);
       await noOverflow(page, `home ${name} ${width}`);
       await page.screenshot({
         path: `${output}/home-${name}-${width}.png`,
@@ -168,25 +175,29 @@ export default async function ({ browser, origin, output }) {
   // Running late shows once the answer is In.
   state.refuse = undefined;
   await page.locator(".player-ice").getByText("In", { exact: true }).click();
+  const late = actionDone(page, (a) => a.action === "running-late");
   await page.getByRole("button", { name: "Running late" }).click();
-  await page.waitForTimeout(200);
+  await late;
   assert.ok(state.actions.some((a) => a.action === "running-late"));
 
   await clearToasts(page);
   // Sub ask, still in, ice.
+  const subbed = actionDone(page, (a) => a.action === "sub-reply");
   await page.getByRole("button", { name: "I'm in" }).click();
-  await page.waitForTimeout(200);
+  await subbed;
   assert.ok(
     state.actions.some((a) => a.action === "sub-reply" && a.reply === "accept"),
   );
   await clearToasts(page);
+  const stillIn = actionDone(page, (a) => a.action === "still-in");
   await page.getByRole("button", { name: "Still in" }).click();
-  await page.waitForTimeout(200);
+  await stillIn;
   assert.ok(state.actions.some((a) => a.action === "still-in"));
   await clearToasts(page);
   await page.getByRole("button", { name: "Going" }).click();
+  const picked = actionDone(page, (a) => a.action === "ice-pick");
   await page.getByRole("button", { name: "Skater" }).click();
-  await page.waitForTimeout(200);
+  await picked;
   const ice = state.actions.find((a) => a.action === "ice-pick");
   assert.equal(ice.going, true);
   assert.equal(ice.as, "skater");
@@ -198,7 +209,7 @@ export default async function ({ browser, origin, output }) {
   await page.getByRole("dialog").waitFor();
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Cancel" })
+    .getByRole("button", { name: "Go back" })
     .click();
   assert.equal(state.actions.length, before, "opening Reserve reserved");
 

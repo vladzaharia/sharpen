@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import {
   CalendarDays,
   CircleUserRound,
@@ -35,6 +35,9 @@ export function PlayerApp({
   const { guild, server } = useWorkspace();
   const me = useQuery({ ...meQuery(guild), retry: false });
   const search = scopedSearch({}, guild);
+  const path = useRouterState({ select: (state) => state.location.pathname });
+  // Settings lives under Profile.
+  const onSettings = path.startsWith(playerPaths.settings);
   const gameDay = me.data?.gameDay === true;
   const numeral = me.data?.numeral;
   return (
@@ -52,6 +55,9 @@ export function PlayerApp({
               className="player-tab"
               activeOptions={{ exact: to === playerPaths.home }}
               activeProps={{ "aria-current": "page", "data-active": "" }}
+              {...(onSettings && to === playerPaths.profile
+                ? { "aria-current": "page", "data-active": "" }
+                : {})}
             >
               {to === playerPaths.profile && numeral ? (
                 <JerseyDisc number={numeral} size={24} variant="default" />

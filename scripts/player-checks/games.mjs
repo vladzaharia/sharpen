@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { fixtureMedia } from "../browser-media.mjs";
-import { mockPlayer, playerUrl } from "./fixture.mjs";
+import { actionDone, mockPlayer, playerUrl, settle } from "./fixture.mjs";
 
 const widths = [390, 820, 1440];
 const heights = { 390: 844, 820: 1180, 1440: 900 };
@@ -35,7 +35,7 @@ export default async function ({ browser, origin, output }) {
       else if (name === "failure")
         await page.getByRole("button", { name: /try again|retry/i }).waitFor();
       else {
-        await page.locator(".player-segments").waitFor();
+        await page.getByRole("group", { name: "Games" }).waitFor();
         if (segment !== "Upcoming")
           await page
             .getByRole("button", { name: segment, exact: true })
@@ -45,7 +45,7 @@ export default async function ({ browser, origin, output }) {
           .first()
           .waitFor();
       }
-      await page.waitForTimeout(400);
+      await settle(page);
       assert.ok(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -65,25 +65,34 @@ export default async function ({ browser, origin, output }) {
     waitUntil: "domcontentloaded",
   });
   await page.locator(".player-rows").waitFor();
+  // The segmented control is as tall as the selects beside it.
+  const segmentedBox = await page.locator(".segmented").boundingBox();
+  const selectBox = await page.getByRole("combobox").first().boundingBox();
+  assert.ok(
+    Math.abs(segmentedBox.height - selectBox.height) <= 1,
+    `segmented ${segmentedBox.height} against select ${selectBox.height}`,
+  );
   // The divider and the dimmed rows beyond it; the cancelled game is badged.
   await page.getByText(/^After /).waitFor();
   await page.getByText("Cancelled").waitFor();
   // Answering an unanswered row.
+  const answeredBears = actionDone(page, (a) => a.action === "answer");
   await page
     .locator(".player-game", { hasText: "Bears" })
     .getByText("Maybe", { exact: true })
     .click();
-  await page.waitForTimeout(200);
+  await answeredBears;
   assert.equal(state.actions.at(-1).status, "maybe");
   // Skip games.
   await page.getByRole("button", { name: "Skip games" }).click();
   await page.getByLabel("From").fill("2026-12-20");
   await page.getByLabel("To").fill("2026-12-27");
+  const skipped = actionDone(page, (a) => a.action === "skip-games");
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Skip games" })
     .click();
-  await page.waitForTimeout(200);
+  await skipped;
   const skip = state.actions.find((a) => a.action === "skip-games");
   assert.deepEqual([skip.from, skip.to], ["2026-12-20", "2026-12-27"]);
   // The listing shows both crests: a logo is plain, the opponent without one is lettered.
@@ -99,12 +108,13 @@ export default async function ({ browser, origin, output }) {
   await page.getByText("Loss 2–4").waitFor();
   await page.getByText("1 goal, 2 assists").waitFor();
   await page.getByText("No points").waitFor();
-  await page.getByText("Short memory.").waitFor();
   await page.getByText("Shutout, 24 saves").waitFor();
-  await page.getByText("Nothing got past the pads.").waitFor();
+  // One chirp for the list, on the latest result.
+  assert.equal(await page.locator(".player-game__chirp").count(), 1);
   await page.getByRole("combobox", { name: "Season" }).click();
+  const seasonRead = page.waitForResponse((r) => r.url().includes("season=s1"));
   await page.getByRole("option", { name: "Fall 2026" }).click();
-  await page.waitForTimeout(300);
+  await seasonRead;
   assert.ok(state.gamesRequests.some((q) => q.includes("season=s1")));
   // Leaders: numerals, my row, shutouts, the chirps and the expander.
   await page.getByRole("button", { name: "Leaders", exact: true }).click();

@@ -1,6 +1,7 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { Temporal } from "@js-temporal/polyfill";
+import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Calendar, Clock, Goal, MapPin, Shirt, Trophy } from "lucide-react";
+import { ArrowRight, type Clock, Timer } from "lucide-react";
 import {
   type ReactNode,
   useCallback,
@@ -10,7 +11,9 @@ import {
 } from "react";
 import {
   DUTY_NAMES,
+  HOLLOW_CHANGE_PASSES,
   NO_SHOW,
+  passesPerBlade,
   RUNNING_LATE,
   STILL_IN,
   TIME_CHANGED,
@@ -24,6 +27,7 @@ import {
   DayBlock,
   motionClass,
 } from "../../brand";
+import type { Hollow } from "../../client";
 import {
   Badge,
   Button,
@@ -31,9 +35,11 @@ import {
   Form,
   HollowSelect,
   Modal,
+  Sheet,
   toast,
 } from "../../ui";
 import "./css/shared.css";
+import "./css/sharpening.css";
 import { playerPaths } from "../../routes";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import {
@@ -47,6 +53,7 @@ import {
   playerKey,
   type SharpeningOffer,
   type StreamItem,
+  sharpeningQuery,
 } from "./api";
 
 /* Time: always the payload's zone, never the browser's. */
@@ -101,9 +108,19 @@ export const dayKey = (seconds: number, timeZone: string) =>
 export function relativeDay(seconds: number, now: number, timeZone: string) {
   const key = dayKey(seconds, timeZone);
   if (key === dayKey(now, timeZone)) return "Today";
-  if (key === dayKey(now + 86400, timeZone)) return "Tomorrow";
+  const tomorrow = Temporal.PlainDate.from(dayKey(now, timeZone)).add({
+    days: 1,
+  });
+  if (key === tomorrow.toString()) return "Tomorrow";
   return dateShort(seconds, timeZone);
 }
+/** The same wall-clock moment `days` calendar days on in the zone, across a clock change. */
+export const addDays = (seconds: number, timeZone: string, days: number) =>
+  Math.floor(
+    Temporal.Instant.fromEpochMilliseconds(seconds * 1000)
+      .toZonedDateTimeISO(timeZone)
+      .add({ days }).epochMilliseconds / 1000,
+  );
 /** "Wed 10:10 AM" for a deadline. */
 export const deadline = (seconds: number, timeZone: string) =>
   `${weekday(seconds, timeZone)} ${clock(seconds, timeZone)}`;
@@ -158,6 +175,36 @@ export function useNow(serverNow: number | undefined, everyMs = 30_000) {
     return () => clearInterval(timer);
   }, [everyMs]);
   return now;
+}
+
+/** "3:45" or "1:05:09" until puck drop. */
+export function countdown(seconds: number) {
+  const left = Math.max(0, seconds);
+  const hours = Math.floor(left / 3600);
+  const minutes = Math.floor((left % 3600) / 60);
+  const rest = left % 60;
+  const two = (value: number) => String(value).padStart(2, "0");
+  return hours
+    ? `${hours}:${two(minutes)}:${two(rest)}`
+    : `${minutes}:${two(rest)}`;
+}
+
+/** The ticking countdown lives here, so only this line re-renders each second. */
+export function PuckDrop({
+  startsAt,
+  serverNow,
+}: {
+  startsAt: number;
+  serverNow?: number;
+}) {
+  const now = useNow(serverNow, 1000);
+  const until = startsAt - now;
+  if (until <= 0) return null;
+  return (
+    <span className="player-until">
+      <Timer aria-hidden /> Puck drop in {countdown(until)}
+    </span>
+  );
 }
 
 /* Words. */
@@ -243,7 +290,8 @@ export function myLineWords(line: PlayerGameRow["myLine"] | undefined) {
 export function useWrite() {
   const { guild } = useWorkspace();
   const queryClient = useQueryClient();
-  const [busy, setBusy] = useState<string | null>(null);
+  // Every write in flight, by key: two at once never clear each other.
+  const [flying, setFlying] = useState<string[]>([]);
   const reload = useCallback(
     () => queryClient.invalidateQueries({ queryKey: playerKey(guild) }),
     [guild, queryClient],
@@ -253,30 +301,42 @@ export function useWrite() {
       key: string,
       action: A,
       body: Actions[A]["body"],
+      options: { saysChanged?: boolean } = {},
     ): Promise<Outcome<Actions[A]["result"]>> => {
-      setBusy(key);
+      setFlying((was) => [...was, key]);
       try {
         const outcome = await act(guild, action, body);
         if (outcome.ok) void reload();
         else if (outcome.kind === "changed") {
-          // Somebody moved the answers: show what they are now.
-          toast("Answers changed.", "neutral");
-          void reload();
+          // Somebody moved the answers: show what they are now. A caller that names the change says it itself.
+          if (options.saysChanged) await reload();
+          else {
+            toast(outcome.message, "neutral");
+            void reload();
+          }
         } else if (outcome.kind === "failed") toast(outcome.message, "error");
         return outcome;
       } finally {
-        setBusy(null);
+        setFlying((was) => {
+          const at = was.indexOf(key);
+          return at < 0 ? was : was.filter((_, index) => index !== at);
+        });
       }
     },
     [reload, guild],
   );
-  return { busy, write, reload };
+  const isBusy = useCallback((key: string) => flying.includes(key), [flying]);
+  // `busy` is the latest write still in flight, or null.
+  return { busy: flying.at(-1) ?? null, isBusy, write, reload };
 }
 
 /** Answering one game: the server's answer is what shows, a lineup drop-out asks first, and the version rides along. */
 export function useAnswerer(row: PlayerGameRow) {
-  const { busy, write } = useWrite();
+  const { busy, isBusy, write } = useWrite();
   const [applied, setApplied] = useState<AnswerStatus | null>(null);
+  const { guild } = useWorkspace();
+  const fetching = useIsFetching({ queryKey: playerKey(guild) });
+  const [changed, setChanged] = useState(false);
   const [receipt, setReceipt] = useState<{
     fact: string;
     chirp: string;
@@ -284,11 +344,23 @@ export function useAnswerer(row: PlayerGameRow) {
   const [asking, setAsking] = useState<AnswerStatus | null>(null);
   const version = useRef<number | null>(row.mine?.version ?? null);
   const serverVersion = row.mine?.version ?? null;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a newer read replaces what this page kept.
   useEffect(() => {
     version.current = serverVersion;
     setApplied(null);
-  }, [serverVersion, row.mine?.status]);
+  }, [serverVersion]);
+
+  // A refused answer said the answers moved: once they are read again, say what they are.
+  useEffect(() => {
+    if (!changed || fetching > 0) return;
+    setChanged(false);
+    const status = row.mine?.status;
+    toast(
+      status
+        ? `Answers changed. You're ${ANSWER_WORDS[status]} now.`
+        : "Answers changed. You have no answer now.",
+      "neutral",
+    );
+  }, [changed, fetching, row.mine?.status]);
 
   const saved = (status: AnswerStatus, data: Actions["answer"]["result"]) => {
     if (data.answer) {
@@ -305,14 +377,20 @@ export function useAnswerer(row: PlayerGameRow) {
     toast(`${next.fact} ${next.chirp}`);
   };
   const answer = async (status: AnswerStatus, confirmed = false) => {
-    const outcome = await write(status, "answer", {
-      gameId: row.id,
+    const outcome = await write(
       status,
-      expectedVersion: version.current,
-      ...(confirmed ? { confirmed: true } : {}),
-    });
+      "answer",
+      {
+        gameId: row.id,
+        status,
+        expectedVersion: version.current,
+        ...(confirmed ? { confirmed: true } : {}),
+      },
+      { saysChanged: true },
+    );
     if (outcome.ok) saved(status, outcome.data);
     else if (outcome.kind === "confirm") setAsking(status);
+    else if (outcome.kind === "changed") setChanged(true);
   };
   const stillIn = async () => {
     const outcome = await write("still-in", "still-in", { gameId: row.id });
@@ -347,6 +425,7 @@ export function useAnswerer(row: PlayerGameRow) {
   return {
     value: applied ?? row.mine?.status ?? null,
     busy,
+    isBusy,
     receipt,
     answer,
     stillIn,
@@ -389,6 +468,39 @@ export const NoShowBadge = () => (
     {NO_SHOW}
   </Badge>
 );
+
+export type GameStatus = "cancelled" | "postponed" | "no-show" | "time-changed";
+
+/** The one status a game row carries, or null for a default state: every surface reads it from here. */
+export function gameStatus(
+  row: Pick<PlayerGameRow, "state" | "mark" | "reconfirm">,
+): GameStatus | null {
+  if (row.state === "cancelled") return "cancelled";
+  if (row.state === "postponed") return "postponed";
+  if (row.state === "final" && row.mark) return "no-show";
+  if (row.reconfirm) return "time-changed";
+  return null;
+}
+
+/** The badge for `gameStatus`; nothing for a default state. */
+export function GameStatusBadge({
+  row,
+}: {
+  row: Pick<PlayerGameRow, "state" | "mark" | "reconfirm">;
+}) {
+  switch (gameStatus(row)) {
+    case "cancelled":
+      return <Badge>Cancelled</Badge>;
+    case "postponed":
+      return <Badge>Postponed</Badge>;
+    case "no-show":
+      return <NoShowBadge />;
+    case "time-changed":
+      return <TimeChangedBadge />;
+    default:
+      return null;
+  }
+}
 
 /* Rows. */
 
@@ -448,16 +560,17 @@ export function TeamsLine({ row }: { row: PlayerGameRow }) {
   );
 }
 
+/** One fact in a row's line; an icon only where a caller asks for one. */
 export function Fact({
   icon: Icon,
   children,
 }: {
-  icon: typeof Clock;
+  icon?: typeof Clock;
   children: ReactNode;
 }) {
   return (
     <span className="player-fact">
-      <Icon aria-hidden />
+      {Icon ? <Icon aria-hidden /> : null}
       {children}
     </span>
   );
@@ -473,7 +586,7 @@ export function GameFacts({
 }) {
   return (
     <p className="player-facts">
-      <Fact icon={Clock}>
+      <Fact>
         <b>{clock(row.startsAt, row.timeZone)}</b>
         {row.previousStartsAt ? (
           <s className="player-was">
@@ -481,20 +594,20 @@ export function GameFacts({
           </s>
         ) : null}
       </Fact>
-      {place && row.place ? <Fact icon={MapPin}>{row.place}</Fact> : null}
+      {place && row.place ? <Fact>{row.place}</Fact> : null}
     </p>
   );
 }
 
 /** Still in / Out for a game whose time moved. */
 export function Reconfirm({ row }: { row: PlayerGameRow }) {
-  const { busy, stillIn, answer, dialog } = useAnswerer(row);
+  const { isBusy, stillIn, answer, dialog } = useAnswerer(row);
   return (
     <div className="player-pair">
-      <Button disabled={busy === "still-in"} onClick={() => void stillIn()}>
+      <Button disabled={isBusy("still-in")} onClick={() => void stillIn()}>
         {STILL_IN}
       </Button>
-      <Button disabled={busy === "out"} onClick={() => void answer("out")}>
+      <Button disabled={isBusy("out")} onClick={() => void answer("out")}>
         Out
       </Button>
       {dialog}
@@ -546,7 +659,7 @@ export function GameStreamRow({
   rail,
 }: {
   row: PlayerGameRow;
-  now: number;
+  now?: number;
   title?: string;
   rail?: boolean;
 }) {
@@ -555,7 +668,7 @@ export function GameStreamRow({
   const waitlist = waitlistWords(row);
   return (
     <Row
-      day={row}
+      day={{ ...row, now }}
       rail={rail ?? (unanswered || reconfirm)}
       className={unanswered || reconfirm ? "player-row--stack" : ""}
       action={
@@ -564,7 +677,7 @@ export function GameStreamRow({
         ) : undefined
       }
     >
-      {reconfirm ? <TimeChangedBadge /> : null}
+      <GameStatusBadge row={row} />
       {title ? <p className="player-row__title">{title}</p> : null}
       {waitlist ? <p className="player-row__note">{waitlist}</p> : null}
       <TeamsLine row={row} />
@@ -576,7 +689,6 @@ export function GameStreamRow({
       ))}
       {reconfirm ? <Reconfirm row={row} /> : null}
       {unanswered && !reconfirm ? <AnswerBlock row={row} /> : null}
-      <span hidden data-now={now} />
     </Row>
   );
 }
@@ -597,7 +709,7 @@ export function SubAskRow({
   until: number;
   now: number;
 }) {
-  const { busy, write } = useWrite();
+  const { isBusy, write } = useWrite();
   const reply = async (answer: "accept" | "decline") => {
     const outcome = await write(answer, "sub-reply", { askId, reply: answer });
     if (outcome.ok)
@@ -612,25 +724,22 @@ export function SubAskRow({
       <p className="player-row__title">Can you sub?</p>
       <TeamsLine row={game} />
       <p className="player-facts">
-        <Fact icon={Calendar}>
-          {weekday(game.startsAt, game.timeZone)}{" "}
-          {clock(game.startsAt, game.timeZone)}
+        <Fact>
+          <b>{clock(game.startsAt, game.timeZone)}</b>
         </Fact>
-        <Fact icon={Shirt}>
-          {position ?? (seat === "goalie" ? "Goalie" : "Skater")}
-        </Fact>
-        <Fact icon={Clock}>Answer by {deadline(until, game.timeZone)}</Fact>
+        <Fact>{position ?? (seat === "goalie" ? "Goalie" : "Skater")}</Fact>
+        <Fact>Answer by {deadline(until, game.timeZone)}</Fact>
       </p>
       <div className="player-pair">
         <Button
           className="player-accept"
-          disabled={busy === "accept"}
+          disabled={isBusy("accept")}
           onClick={() => void reply("accept")}
         >
           I'm in
         </Button>
         <Button
-          disabled={busy === "decline"}
+          disabled={isBusy("decline")}
           onClick={() => void reply("decline")}
         >
           Can't
@@ -704,10 +813,10 @@ export function IceStreamRow({
     >
       <p className="player-row__title">{session.title}</p>
       <p className="player-facts">
-        <Fact icon={Clock}>
+        <Fact>
           <b>{clock(session.startsAt, timeZone)}</b>
         </Fact>
-        <Fact icon={MapPin}>
+        <Fact>
           {session.name
             ? `${session.rinkName} · ${session.name}`
             : session.rinkName}
@@ -717,62 +826,229 @@ export function IceStreamRow({
   );
 }
 
-/** Reserve opens the hollow modal; only its submit reserves. */
-export function ReserveButton({ offer }: { offer: SharpeningOffer }) {
+/* Reserving: choose a hollow, see what a change costs, then submit; only the submit reserves. */
+
+type ReserveTarget = {
+  sessionId: string;
+  startsAt: number;
+  /** The hollow already booked, when this is a change. */
+  hollow?: string;
+};
+
+/** Radii: a smaller number cuts deeper. Fire rings have no depth to draw. */
+function radiusOf(hollow: Hollow | undefined) {
+  if (hollow?.kind !== "Radius") return null;
+  const [whole = "0", fraction] = hollow.label.replace('"', "").split("-");
+  const part = (text: string) => {
+    const [top = 0, bottom = 0] = text.split("/").map(Number);
+    return bottom ? top / bottom : top;
+  };
+  return fraction ? Number(whole) + part(fraction) : part(whole);
+}
+
+function Blade({ radius }: { radius: number }) {
+  const depth = Math.min(14, 3.6 / radius);
+  return (
+    <svg viewBox="0 0 96 28" aria-hidden className="player-sharp__blade">
+      <path
+        d={`M4 3H92V25H62Q48 ${25 - 2 * depth} 34 25H4Z`}
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
+function HollowChange({ from, to }: { from: Hollow; to: Hollow }) {
+  const a = radiusOf(from);
+  const b = radiusOf(to);
+  const sense = a && b ? (b > a ? "shallower" : "deeper") : null;
+  const fromSense = a && b ? (b > a ? "deeper" : "shallower") : null;
+  return (
+    <div className="player-sharp__change">
+      {a && b ? (
+        <div
+          className="player-sharp__blades"
+          role="img"
+          aria-label={`Hollow changes from ${from.label}, ${fromSense}, to ${to.label}, ${sense}`}
+        >
+          <figure>
+            <Blade radius={a} />
+            <figcaption>
+              {from.label} {fromSense}
+            </figcaption>
+          </figure>
+          <ArrowRight aria-hidden />
+          <figure>
+            <Blade radius={b} />
+            <figcaption>
+              <b>
+                {to.label} {sense}
+              </b>
+            </figcaption>
+          </figure>
+        </div>
+      ) : (
+        <p className="player-sharp__shift">
+          <b>{from.label}</b> <ArrowRight aria-hidden /> <b>{to.label}</b>
+        </p>
+      )}
+      <p className="player-sharp__rule">
+        {passesPerBlade(HOLLOW_CHANGE_PASSES)}
+      </p>
+    </div>
+  );
+}
+
+/** Phone: a sheet. Tablet and up: a modal. */
+function useTabletUp() {
+  const query = "(min-width: 48rem)";
+  const [wide, setWide] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const list = window.matchMedia(query);
+    const update = () => setWide(list.matches);
+    list.addEventListener("change", update);
+    return () => list.removeEventListener("change", update);
+  }, []);
+  return wide;
+}
+
+/** Choose a hollow, see what a change costs, then submit: only the submit reserves. */
+export function ReserveLayer({
+  target,
+  available,
+  saved,
+  onSkates,
+  timeZone,
+  onClose,
+  onReserved,
+}: {
+  target: ReserveTarget;
+  available: Hollow[];
+  saved: string;
+  onSkates: string | null;
+  timeZone: string;
+  onClose: () => void;
+  onReserved: (startsAt: number) => void;
+}) {
+  const wide = useTabletUp();
   const { busy, write } = useWrite();
+  const [hollow, setHollow] = useState(
+    available.some((entry) => entry.id === saved) ? saved : "",
+  );
+  const [current, setCurrent] = useState(onSkates ?? "");
+  const form = "player-reserve";
+  const from = HOLLOW_CATALOG.find((entry) => entry.id === current);
+  const to = available.find((entry) => entry.id === hollow);
+  const change = Boolean(from && to && from.id !== to.id);
+  const working = busy !== null;
+  const footer = (
+    <>
+      <Button onClick={onClose} disabled={working}>
+        Go back
+      </Button>
+      <Button type="submit" form={form} variant="primary" disabled={working}>
+        Confirm reservation
+      </Button>
+    </>
+  );
+  const body = (
+    <Form
+      id={form}
+      className="player-sharp__form"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        const outcome = await write("reserve", "reserve", {
+          sessionId: target.sessionId,
+          hollow,
+          ...(onSkates ? {} : { currentHollow: current }),
+          changeConfirmed: change,
+        });
+        if (!outcome.ok) return;
+        onReserved(target.startsAt);
+        onClose();
+      }}
+    >
+      <p className="player-sharp__session">
+        <Fact>
+          <b>{dateShort(target.startsAt, timeZone)}</b>
+          {clock(target.startsAt, timeZone)}
+        </Fact>
+      </p>
+      <HollowSelect
+        label="Hollow"
+        catalog={available}
+        value={hollow}
+        onChange={setHollow}
+        required
+      />
+      <HollowSelect
+        label="Hollow on skates"
+        catalog={HOLLOW_CATALOG}
+        value={current}
+        onChange={setCurrent}
+        disabled={onSkates !== null}
+        required
+      />
+      {change && from && to ? (
+        <div key={`${from.id}-${to.id}`} className={motionClass.enter}>
+          <HollowChange from={from} to={to} />
+        </div>
+      ) : null}
+    </Form>
+  );
+  return wide ? (
+    <Modal
+      title="Reserve slot"
+      onClose={onClose}
+      busy={working}
+      footer={footer}
+    >
+      {body}
+    </Modal>
+  ) : (
+    <Sheet
+      title="Reserve slot"
+      onClose={onClose}
+      busy={working}
+      footer={footer}
+    >
+      {body}
+    </Sheet>
+  );
+}
+
+/** Reserve opens the reserve layer with my current hollow and only the hollows that are available. */
+export function ReserveButton({ offer }: { offer: SharpeningOffer }) {
+  const { guild } = useWorkspace();
   const [open, setOpen] = useState(false);
-  const saved =
-    HOLLOW_CATALOG.find((hollow) => hollow.label === offer.hollow)?.id ?? "";
-  const [hollow, setHollow] = useState(saved);
+  const read = useQuery({ ...sharpeningQuery(guild), enabled: open });
+  const data = read.data;
+  const available = data
+    ? HOLLOW_CATALOG.filter((hollow) =>
+        data.hollows.some((entry) => entry.id === hollow.id && entry.available),
+      )
+    : [];
   return (
     <>
-      <Button disabled={busy !== null} onClick={() => setOpen(true)}>
+      <Button
+        disabled={open && read.isPending}
+        onClick={() => {
+          if (read.isError) void read.refetch();
+          setOpen(true);
+        }}
+      >
         Reserve
       </Button>
-      {open ? (
-        <Modal
-          title="Reserve"
+      {open && data ? (
+        <ReserveLayer
+          target={{ sessionId: offer.sessionId, startsAt: offer.startsAt }}
+          available={[...available]}
+          saved={offer.hollowId ?? data.saved?.id ?? data.current?.id ?? ""}
+          onSkates={data.current?.id ?? null}
+          timeZone={data.timeZone}
           onClose={() => setOpen(false)}
-          busy={busy !== null}
-          footer={
-            <>
-              <Button onClick={() => setOpen(false)} disabled={busy !== null}>
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                form="player-reserve"
-                variant="primary"
-                disabled={busy !== null}
-              >
-                Reserve
-              </Button>
-            </>
-          }
-        >
-          <Form
-            id="player-reserve"
-            onSubmit={async (event) => {
-              event.preventDefault();
-              const outcome = await write("reserve", "reserve", {
-                sessionId: offer.sessionId,
-                hollow,
-              });
-              if (outcome.ok) {
-                setOpen(false);
-                toast("Reserved. Fresh edges.");
-              }
-            }}
-          >
-            <HollowSelect
-              label="Hollow"
-              catalog={[...HOLLOW_CATALOG] as never}
-              value={hollow}
-              onChange={setHollow}
-              required
-            />
-          </Form>
-        </Modal>
+          onReserved={() => toast("Reserved. Fresh edges.")}
+        />
       ) : null}
     </>
   );
@@ -794,7 +1070,7 @@ export function OfferRow({
     >
       <p className="player-row__title">Sharpen before puck drop?</p>
       <p className="player-facts">
-        <Fact icon={Clock}>
+        <Fact>
           <b>{clock(offer.startsAt, timeZone)}</b>
         </Fact>
       </p>
@@ -815,9 +1091,9 @@ export function LastGameRow({ row, now }: { row: PlayerGameRow; now: number }) {
       <p className="player-row__note">Last game</p>
       <TeamsLine row={row} />
       <p className="player-facts">
-        {score ? <Fact icon={Trophy}>Final {score}</Fact> : null}
-        {line ? <Fact icon={Goal}>{line}</Fact> : null}
-        {row.mark ? <NoShowBadge /> : null}
+        {score ? <Fact>Final {score}</Fact> : null}
+        {line ? <Fact>{line}</Fact> : null}
+        <GameStatusBadge row={row} />
       </p>
     </Row>
   );
@@ -861,12 +1137,10 @@ export function StreamRow({
         >
           <p className="player-row__title">{item.event.title}</p>
           <p className="player-facts">
-            <Fact icon={Clock}>
+            <Fact>
               <b>{clock(item.event.startsAt, timeZone)}</b>
             </Fact>
-            {item.event.place ? (
-              <Fact icon={MapPin}>{item.event.place}</Fact>
-            ) : null}
+            {item.event.place ? <Fact>{item.event.place}</Fact> : null}
             {item.event.cancelled ? <Badge>Cancelled</Badge> : null}
           </p>
         </Row>
@@ -876,11 +1150,18 @@ export function StreamRow({
 
 /* Loading holds the room the page will fill, so nothing jumps. */
 
-export function PlayerLoading({ rows = 4 }: { rows?: number }) {
+export function PlayerLoading({
+  rows = 4,
+  hero = true,
+}: {
+  rows?: number;
+  /** False for a page whose first block is a list. */
+  hero?: boolean;
+}) {
   return (
     <div className="player-loading" aria-busy="true" role="status">
       <span className="sr-only">Loading</span>
-      <div className="player-loading__hero" />
+      {hero ? <div className="player-loading__hero" /> : null}
       <div className="player-loading__list">
         {Array.from({ length: rows }, (_, row) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity

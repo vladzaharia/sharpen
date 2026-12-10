@@ -21,15 +21,10 @@
     gap: 0.75rem;
   }
   .pgame__who h2,
-  .pgame-ask h2,
-  .pgame-offer h2,
   .pgame-goals h2 {
     margin: 0;
     font-size: var(--text-lg);
     font-weight: var(--weight-strong);
-  }
-  .pgame-state {
-    margin: 0;
   }
   .pgame-moved {
     display: inline-flex;
@@ -95,34 +90,15 @@
     font-size: var(--text-sm);
   }
 
-  /* Sub ask */
-  .pgame-ask {
-    display: grid;
-    gap: 0.75rem;
-    padding: 1rem;
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-panel);
-    background: var(--surface);
-  }
-  .pgame-ask__line {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
+  /* Sub ask and sharpening offer: plain rows, no panel. */
+  .pgame-bare {
     margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .pgame-struck {
     color: var(--muted);
-    font-size: var(--text-sm);
-  }
-  .pgame-ask__line svg {
-    inline-size: 1rem;
-    block-size: 1rem;
-  }
-  .pgame-ask__line b {
-    color: var(--ink);
-  }
-  .pgame-ask__acts {
-    display: grid;
-    gap: 0.5rem;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    text-decoration: line-through;
   }
 
   /* Headcount */
@@ -196,7 +172,7 @@
   }
   .pgame-person--me {
     background: var(--surface);
-    box-shadow: inset var(--rail-width, 3px) 0 0 var(--brand);
+    border-inline-start: var(--rail-width, 3px) solid var(--brand);
   }
   .pgame-person__place {
     flex: none;
@@ -282,8 +258,13 @@
     text-align: start;
     cursor: pointer;
   }
-  .pgame-out h3 {
+  .pgame-out__title {
     flex: none;
+    font-size: var(--text-lg);
+    font-weight: var(--weight-strong);
+  }
+  .pgame-out__title span {
+    color: var(--muted);
   }
   .pgame-out__names {
     flex: 1;
@@ -310,21 +291,6 @@
   .pgame-side {
     display: grid;
     gap: 0.75rem;
-  }
-  .pgame-offer {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    padding: 1rem;
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-panel);
-    background: var(--surface);
-  }
-  .pgame-offer p {
-    margin: 0.125rem 0 0;
-    color: var(--muted);
-    font-size: var(--text-sm);
   }
 
   /* Final */
@@ -403,7 +369,7 @@
   }
   .pgame-played__row--me {
     background: var(--surface);
-    box-shadow: inset var(--rail-width, 3px) 0 0 var(--brand);
+    border-inline-start: var(--rail-width, 3px) solid var(--brand);
   }
   .pgame-played__stat {
     flex: none;
@@ -540,14 +506,14 @@
     align-items: center;
     gap: 0.5rem;
     padding: 0.5rem 0.75rem;
-    animation: pgame-rise 0.35s ease-out calc(var(--k, 0) * 0.05s) backwards;
+    animation: pgame-fade 0.35s ease-out calc(var(--k, 0) * 0.05s) backwards;
   }
   .pgame-lineup__row + .pgame-lineup__row {
     border-block-start: 1px solid var(--line);
   }
   .pgame-lineup__row--me {
     background: var(--surface);
-    box-shadow: inset var(--rail-width, 3px) 0 0 var(--brand);
+    border-inline-start: var(--rail-width, 3px) solid var(--brand);
   }
   .pgame .pgame-lineup__row h3 {
     display: flex;
@@ -664,6 +630,12 @@
     from {
       opacity: 0;
       transform: translateY(0.5rem);
+    }
+  }
+
+  @keyframes pgame-fade {
+    from {
+      opacity: 0;
     }
   }
 
