@@ -221,6 +221,25 @@ html[data-motion=on] .scene.done .s-said-in,html[data-motion=on] .scene.done .s-
 .s-tap{transform-box:fill-box;transform-origin:center}
 html[data-motion=on] .scene.done .s-tap{animation:sc-tap .5s ease-out 1.7s}
 @keyframes sc-tap{0%{opacity:.55;transform:scale(.4)}100%{opacity:0;transform:scale(1.5)}}
+.s-t-was{opacity:0}
+.s-night{position:absolute;left:0;right:0;top:19.59%;bottom:0;background:var(--rafters);opacity:0;pointer-events:none}
+.s-bin-door{position:absolute;left:41.667%;top:52.58%;width:18.75%;height:23.71%;transform-origin:0 50%;transform:perspective(500px) rotateY(-72deg)}
+.s-dm-back,.s-dm-front{transform:translate(176px,168px)}
+.ready [data-scene="bin"]:not(.done) .s-t-was{opacity:1}
+.ready [data-scene="bin"]:not(.done) .s-t-now{opacity:0}
+.ready [data-scene="bin"]:not(.done) .s-night{opacity:.8}
+.ready [data-scene="bin"]:not(.done) .s-bin-door{transform:perspective(500px)}
+.ready [data-scene="bin"]:not(.done) :is(.s-dm-back,.s-dm-front){transform:none}
+html[data-motion=on] .scene.done .s-t-was{animation:sc-roll-out .45s var(--glide) .3s both}
+html[data-motion=on] .scene.done .s-t-now{animation:sc-roll-in .45s var(--glide) .3s both}
+@keyframes sc-roll-out{from{opacity:1;transform:none}to{opacity:1;transform:translateY(-44px)}}
+@keyframes sc-roll-in{from{transform:translateY(44px)}}
+html[data-motion=on] .scene.done .s-night{animation:sc-dawn-n .6s steps(3,jump-none) .9s both}
+@keyframes sc-dawn-n{from{opacity:.8}to{opacity:0}}
+html[data-motion=on] .scene.done .s-bin-door{animation:sc-swing-out .9s var(--hinge) 1.5s both}
+@keyframes sc-swing-out{from{transform:perspective(500px)}}
+html[data-motion=on] .scene.done :is(.s-dm-back,.s-dm-front){animation:sc-leave 1.3s var(--glide) 2s both}
+@keyframes sc-leave{0%{transform:none}35%{transform:translate(0,94px)}100%{transform:translate(176px,168px)}}
 /* end scenes */
 
 /* Discord drawings */
@@ -1005,44 +1024,46 @@ main{overflow-x:clip}
           <h3>Quiet hours</h3>
           <p>From 10 PM to 8 AM, DMs wait in the sin bin, or go out before it opens. Every player also picks how much they hear, and each choice says what it sends.</p>
         </div>
-        <div class="fig stack">
-          <figure class="dc held" data-once role="img" aria-label="A direct message from Sharpen held through quiet hours and delivered at 8:00 AM on December 16, 2026: Ice Owls vs Northshore. You haven't answered. Game Thursday, December 17, 2026 at 9:30 PM, in 2 days, at Kirkland, Rink 2, locker room 3, dark jersey, with In, Maybe, Out, Note, My games and Reminders buttons.">
-            <div class="dc-head"><svg class="av" viewBox="0 0 64 64"><use href="#bot" width="64" height="64"/></svg>Sharpen</div>
-            <div class="dc-body">
-              <p class="divider"><span class="dt"><span>December 15, 2026</span><span>December 16, 2026</span></span></p>
-              <div class="msg">
-                <svg class="av" viewBox="0 0 64 64"><use href="#bot" width="64" height="64"/></svg>
-                <div class="mb">
-                  <p class="meta"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/16/2026 8:00 AM</span></p>
-                  <div class="card">
-                    <p class="title">Ice Owls vs Northshore</p>
-                    <p>{{e:answer_none}} You haven't answered</p>
-                    <p>{{e:game}} Game Thursday, December 17, 2026 at 9:30 PM · in 2 days</p>
-                    <p><span class="nw">{{e:rink}} Kirkland · Rink 2</span> · <span class="nw">{{e:locker}} Locker room 3</span> · <span class="nw">{{e:jersey_dark}} Dark jersey</span></p>
-                    <div class="btns"><span class="btn">{{e:answer_in}}In</span><span class="btn">{{e:answer_maybe}}Maybe</span><span class="btn">{{e:answer_out}}Out</span><span class="btn">{{e:note}}Note</span></div>
-                    <div class="btns"><span class="btn">{{e:game}}My games</span><span class="btn">{{e:reminder}}Reminders</span></div>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <i class="night" aria-hidden="true"></i>
+        <figure class="fig scene" data-scene="bin" data-once>
+          <div role="img" aria-label="A DM card sits in the penalty box overnight. The box clock goes from 10:00 PM to 8:00 AM, the arena lights come up, the box door opens and the DM goes out onto the ice."><div class="scene-box" style="aspect-ratio:480/388">
+<svg class="scene-svg" viewBox="0 0 480 388" aria-hidden="true" focusable="false">
+<defs><clipPath id="sc-bin-front"><rect x="200" y="204" width="90" height="92"/><rect x="290" y="210" width="190" height="178"/></clipPath><clipPath id="sc-bin-clock"><rect x="168" y="26" width="144" height="40"/></clipPath></defs>
+<path d="M190 0v18M290 0v18" stroke="#2C353F" stroke-width="2"/>
+<rect x="158" y="16" width="164" height="58" rx="3" fill="#171D23"/>
+<rect x="168" y="26" width="144" height="40" fill="#0F161C"/>
+<g clip-path="url(#sc-bin-clock)"><text class="s-bs s-t-was" x="240" y="57" font-size="31" text-anchor="middle" fill="#7FD3C2">10:00 PM</text><text class="s-bs s-t-now" x="240" y="57" font-size="31" text-anchor="middle" fill="#7FD3C2">8:00 AM</text></g>
+<rect x="84" y="92" width="312" height="106" fill="#171D23"/>
+<path d="M84 150H396" stroke="#1F262E" stroke-width="2"/>
+<rect x="0" y="86" width="480" height="6" fill="#2C353F"/>
+<path d="M3 92v106M84 92v106M240 92v106M396 92v106M477 92v106" stroke="#2C353F" stroke-width="6"/>
+<g class="s-dm s-dm-back"><g transform="translate(196 140)">
+<rect width="88" height="64" rx="6" fill="#46515C"/><rect width="4" height="64" fill="#169B88"/>
+<circle cx="22" cy="20" r="12" fill="#0F161C"/><svg x="14" y="12" width="16" height="16" viewBox="0 0 15 15"><use href="#sharpen-mark"/></svg>
+<rect x="40" y="14" width="38" height="5" rx="2" fill="#C3CCD3"/><rect x="40" y="24" width="26" height="5" rx="2" fill="#8E9AA5"/>
+<rect x="12" y="42" width="20" height="12" rx="3" fill="#2C353F"/><rect x="36" y="42" width="20" height="12" rx="3" fill="#2C353F"/><rect x="60" y="42" width="20" height="12" rx="3" fill="#2C353F"/>
+</g></g>
+<rect y="196" width="480" height="6" fill="#C3CCD3"/>
+<rect y="202" width="480" height="94" fill="#DCE3E5"/>
+<rect y="284" width="480" height="12" fill="#8E9AA5"/>
+<path d="M84 202v94M396 202v94" stroke="#C5CFD2" stroke-width="2"/>
+<rect x="200" y="204" width="90" height="92" fill="#0F161C"/>
+<rect x="212" y="258" width="66" height="8" fill="#2C353F"/>
+<rect y="296" width="480" height="92" fill="#F2F5F4"/>
+<path d="M30 318q40-4 80 0M60 366q60 5 120-2M300 344q50 4 100-2" fill="none" stroke="#DCE3E5" stroke-width="3" stroke-linecap="round"/>
+<g clip-path="url(#sc-bin-front)"><g class="s-dm s-dm-front"><g transform="translate(196 140)">
+<rect width="88" height="64" rx="6" fill="#46515C"/><rect width="4" height="64" fill="#169B88"/>
+<circle cx="22" cy="20" r="12" fill="#0F161C"/><svg x="14" y="12" width="16" height="16" viewBox="0 0 15 15"><use href="#sharpen-mark"/></svg>
+<rect x="40" y="14" width="38" height="5" rx="2" fill="#C3CCD3"/><rect x="40" y="24" width="26" height="5" rx="2" fill="#8E9AA5"/>
+<rect x="12" y="42" width="20" height="12" rx="3" fill="#2C353F"/><rect x="36" y="42" width="20" height="12" rx="3" fill="#2C353F"/><rect x="60" y="42" width="20" height="12" rx="3" fill="#2C353F"/>
+</g></g></g>
+</svg>
+<svg class="s-bin-door" viewBox="0 0 90 92" aria-hidden="true" focusable="false">
+<rect width="90" height="92" fill="#D3DBDE"/><path d="M0 30H90M0 58H90" stroke="#C5CFD2" stroke-width="2"/>
+<rect y="80" width="90" height="12" fill="#8E9AA5"/><rect x="74" y="34" width="7" height="18" rx="3" fill="#46515C"/>
+</svg>
+<i class="s-night" aria-hidden="true"></i>
+</div></div>
           </figure>
-          <figure class="modal" role="img" aria-label="The Reminders form in Discord. Game reminders: All sends Who's in, reminders, game day, offers and changes. Game day sends game day, offers and changes. Essentials sends changes and cancellations.">
-            <div class="mh"><p class="mt">Reminders</p><svg class="ic" viewBox="0 0 24 24"><use href="#i-x"/></svg></div>
-            <div class="mbd">
-              <div>
-                <p class="fl">Game reminders</p>
-                <div class="sel open"><span>{{e:reminder}}All</span><svg class="ic" viewBox="0 0 24 24"><use href="#i-up"/></svg></div>
-                <div class="menu">
-                  <p class="opt on">{{e:reminder}}<b>All</b><span>Who's in, reminders, game day, offers, changes</span></p>
-                  <p class="opt">{{e:game_day}}<b>Game day</b><span>Game day, offers, changes</span></p>
-                  <p class="opt"><i></i><b>Essentials</b><span>Changes and cancellations</span></p>
-                </div>
-              </div>
-            </div>
-            <div class="mf"><span class="fb">Cancel</span><span class="fb submit">Submit</span></div>
-          </figure>
-        </div>
       </li>
 
       <li class="step">
