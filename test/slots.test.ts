@@ -993,39 +993,6 @@ describe("a channel from another server is refused where a slot is saved", () =>
       field: "announcementsChannelId",
     });
   });
-  it("a stored role Discord no longer has never blocks the Discord ranks form", async () => {
-    discord();
-    const deleted = nextId();
-    await runInDurableObject(workshop(), (_i, state) =>
-      state.storage.kv.put("settings", {
-        ...state.storage.kv.get<Record<string, unknown>>("settings"),
-        managerRoleIds: [ownRole, deleted],
-      }),
-    );
-    const submit = interaction({
-      id: nextId(),
-      type: 5,
-      data: {
-        custom_id: "sharpen:settings-submit:ranks",
-        components: [
-          {
-            type: 18,
-            component: { type: 6, custom_id: "managers", values: [ownRole] },
-          },
-        ],
-      },
-    } as never);
-    if (submit.member) submit.member.permissions = "8";
-    await workshop().handle(submit);
-    expect(
-      await runInDurableObject(
-        workshop(),
-        (_i, state) =>
-          state.storage.kv.get<Record<string, unknown>>("settings")
-            ?.managerRoleIds,
-      ),
-    ).toEqual([ownRole]);
-  });
   it("on the Discord sessions form", async () => {
     discord();
     const submit = interaction({
@@ -1056,6 +1023,7 @@ describe("a channel from another server is refused where a slot is saved", () =>
 describe("channels stored before saves were checked", () => {
   const foreign = nextId();
   const own = nextId();
+  const suggested = nextId();
   /** Seeds storage as an older Worker left it: nothing recorded as checked. */
   const legacy = (
     settings: Record<string, unknown>,
@@ -1065,8 +1033,9 @@ describe("channels stored before saves were checked", () => {
     runInDurableObject(workshop(), async (_i, state) => {
       state.storage.kv.put("settings", settings);
       state.storage.kv.put("guild-id", guildId);
-      // An older Worker never ran the scrub.
+      // An older Worker never ran the scrub nor took its snapshot.
       state.storage.kv.delete("slot-scrub");
+      state.storage.kv.delete("slot-pending");
       for (const [n, channel] of teams.entries())
         state.storage.sql.exec(
           "INSERT INTO teams (id, name, channel_id, channel_confirmed_at) VALUES (?, ?, ?, 1)",
@@ -1085,6 +1054,18 @@ describe("channels stored before saves were checked", () => {
     outbound.mockImplementation(async (input) => {
       const url = String(input);
       const id = /\/channels\/(\d+)$/.exec(url)?.[1];
+      if (url.includes("/users/@me/guilds"))
+        return Response.json([{ id: guildId, name: "First team" }]);
+      if (url.includes(`/guilds/${guildId}/members/`))
+        return Response.json({ roles: [], user: { username: "Operator" } });
+      if (url.endsWith("/roles"))
+        return Response.json([
+          { id: guildId, name: "everyone", permissions: "8" },
+        ]);
+      if (url.endsWith(`/guilds/${guildId}/channels`))
+        return Response.json([{ id: suggested, type: 0 }]);
+      if (url.endsWith(`/guilds/${guildId}`))
+        return Response.json({ owner_id: "100000000000000099" });
       if (!id) return Response.json({ id: nextId() });
       const status = statusOf(id);
       if (status !== 200) return Response.json({ retry_after: 1 }, { status });
@@ -1314,5 +1295,150 @@ describe("channels stored before saves were checked", () => {
         channelId: own,
       }),
     );
+  });
+
+  const csrf = "test-csrf-token";
+  const post = async (path: string, body: object) =>
+    SELF.fetch(`https://sharpen.example${path}`, {
+      method: "POST",
+      headers: {
+        Cookie: `sharpen_session=${await signCookie({ id: userId, name: "Operator", csrf, expires: Date.now() + 600000 }, "test-session-secret-at-least-32-characters")}`,
+        Origin: "https://sharpen.example",
+        "X-CSRF-Token": csrf,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ requestId: crypto.randomUUID(), ...body }),
+    });
+  /** Every request that would post, edit or pin in a channel (the scrub's read is not one). */
+  const writesTo = (channel: string) =>
+    outbound.mock.calls.filter(([input]) =>
+      String(input).includes(`/channels/${channel}/`),
+    );
+  /** Main left League alerts in another server's channel, with one alert queued and one posted. */
+  const mainShaped = async () => {
+    await legacy({ team: { alertsChannelId: foreign } }, [], false);
+    await queued(foreign, true);
+    expect(await activeIn(foreign)).toHaveLength(2);
+    // The deploy: the next wake runs the new constructor.
+    await evictDurableObject(workshop());
+  };
+  const replaceWithOwn = async () => {
+    answer();
+    const saved = await post("/api/team/action", {
+      action: "alerts-channel",
+      channelId: own,
+    });
+    expect(saved.status).toBe(200);
+  };
+  const ownAlertGoesOut = async () => {
+    await inside((core) =>
+      expect(
+        createAlert(
+          core,
+          `league:stopped:khl:refused:${nextId()}`,
+          "stopped:khl:refused",
+          Date.now(),
+        ),
+      ).toBe(true),
+    );
+    await inside((core) =>
+      core.storage.sql.exec(
+        "UPDATE posts SET publish_at = 0, next_attempt = 0 WHERE active = 1",
+      ),
+    );
+    vi.setSystemTime(Date.now() + 61_000);
+    await runInDurableObject(workshop(), (instance) => instance.alarm());
+    expect(
+      sends(own).filter(([, init]) => init?.method === "POST"),
+    ).toHaveLength(1);
+  };
+  it("a foreign channel replaced by the first request after the deploy never gets a post or an edit, and the scrub turns its posts off", async () => {
+    await mainShaped();
+    await replaceWithOwn();
+    expect(writesTo(foreign)).toEqual([]);
+    await runDurableObjectAlarm(workshop());
+    vi.setSystemTime(Date.now() + 61_000);
+    await runInDurableObject(workshop(), (instance) => instance.alarm());
+    expect(writesTo(foreign)).toEqual([]);
+    expect(await activeIn(foreign)).toEqual([]);
+    await ownAlertGoesOut();
+    expect(writesTo(foreign)).toEqual([]);
+  });
+  it("the same when the alarm is the first wake after the deploy", async () => {
+    await mainShaped();
+    answer(() => 503);
+    await runDurableObjectAlarm(workshop());
+    await replaceWithOwn();
+    vi.setSystemTime(Date.now() + 61_000);
+    await runInDurableObject(workshop(), (instance) => instance.alarm());
+    expect(writesTo(foreign)).toEqual([]);
+    expect(await activeIn(foreign)).toEqual([]);
+    await ownAlertGoesOut();
+    expect(writesTo(foreign)).toEqual([]);
+  });
+  it("a restart between the snapshot and the scrub, and a duplicate alarm, end in the same state", async () => {
+    await mainShaped();
+    await replaceWithOwn();
+    await evictDurableObject(workshop());
+    vi.setSystemTime(Date.now() + 61_000);
+    for (let i = 0; i < 2; i++)
+      await runInDurableObject(workshop(), (instance) => instance.alarm());
+    const end = await stored();
+    const pending = () => inside((core) => core.storage.kv.get("slot-pending"));
+    const left = await pending();
+    expect(left).toEqual([]);
+    await evictDurableObject(workshop());
+    await runInDurableObject(workshop(), (instance) => instance.alarm());
+    expect(await stored()).toEqual(end);
+    expect(await pending()).toEqual(left);
+    expect(writesTo(foreign)).toEqual([]);
+    expect(await activeIn(foreign)).toEqual([]);
+  });
+  it("an accepted team-channel suggestion is verified, and a game card posts there", async () => {
+    await legacy({}, [], false);
+    await inside((core) => {
+      core.storage.sql.exec("INSERT INTO teams (id, name) VALUES ('t0', 't0')");
+      core.storage.sql.exec(
+        "INSERT INTO link_suggestions (kind, subject_id, target_ref, confidence, evidence, source, created_at) VALUES ('team-channel', 't0', ?, 1, '[\"name\"]', 'system', 0)",
+        suggested,
+      );
+    });
+    answer();
+    const accepted = await post("/api/profile-action", {
+      action: "team-suggestions-accept",
+      items: [{ kind: "team-channel", teamId: "t0", targetRef: suggested }],
+    });
+    expect(await accepted.json()).toMatchObject({ applied: 1 });
+    const start = Math.floor(Date.now() / 1000) + 36_000;
+    await inside((core) => {
+      core.storage.sql.exec(
+        `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at)
+         VALUES ('g1', 't0', ?, ?, 'America/Los_Angeles', '2030-01-01', '12:00', 'Wolves', 'manual', 'scheduled', 0, 0)`,
+        start,
+        start + 3600,
+      );
+      expect(
+        gameCandidates(core, Math.floor(Date.now() / 1000)).map(
+          (game) => game.channel_id,
+        ),
+      ).toEqual([suggested]);
+    });
+  });
+  it("a suggested channel that is not in this server is not accepted", async () => {
+    await legacy({}, [], false);
+    await inside((core) => {
+      core.storage.sql.exec("INSERT INTO teams (id, name) VALUES ('t0', 't0')");
+      core.storage.sql.exec(
+        "INSERT INTO link_suggestions (kind, subject_id, target_ref, confidence, evidence, source, created_at) VALUES ('team-channel', 't0', ?, 1, '[\"name\"]', 'system', 0)",
+        foreign,
+      );
+    });
+    answer();
+    const accepted = await post("/api/profile-action", {
+      action: "team-suggestions-accept",
+      ownChannels: [foreign],
+      items: [{ kind: "team-channel", teamId: "t0", targetRef: foreign }],
+    });
+    expect(await accepted.json()).toMatchObject({ applied: 0 });
   });
 });

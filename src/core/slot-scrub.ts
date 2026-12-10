@@ -1,10 +1,16 @@
 import { DiscordError, discordRequest } from "../discord";
 import { isSnowflake } from "../protocol";
-import { clearStoredChannel, heldChannels, recordVerified } from "./slots";
+import {
+  clearStoredChannel,
+  heldChannels,
+  recordVerified,
+  resolvePending,
+} from "./slots";
 
 /**
  * The one-time check of channels stored before every slot save was checked: each id a slot
- * stores and that was never verified is read from Discord. One in this server is recorded as
+ * stores, or that was pending at the first wake after the deploy, and that was never verified is
+ * read from Discord. One in this server is recorded as
  * verified; one in another server, or that Discord refuses (403) or no longer has (404), is
  * cleared. A rate limit, an outage or a failed read leaves the id as it is and retries later.
  * Until an id is verified no slot resolves to it. The state lives in kv, so a restart or a
@@ -77,8 +83,11 @@ export async function scrubSlotChannels(
       }
       // A save may have landed while Discord answered: act only on what is stored now.
       if (!pending(storage).includes(id)) continue;
-      if (guild === guildId) recordVerified(storage, [id]);
-      else storage.transactionSync(() => clearStoredChannel(storage, id));
+      storage.transactionSync(() => {
+        if (guild === guildId) recordVerified(storage, [id]);
+        else clearStoredChannel(storage, id);
+        resolvePending(storage, id);
+      });
     }
     if (pending(storage).length) later(SCRUB_STEP_MS);
     else storage.kv.put<State>(SCRUB, "done");

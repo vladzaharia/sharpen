@@ -826,6 +826,25 @@ export async function profileRoute(
         payload.channelState = found?.state ?? "missing";
       }
     }
+    // An accepted team channel must be one of this server's channels.
+    if (action === "team-suggestions-accept") {
+      delete payload.ownChannels;
+      const items = Array.isArray(payload.items) ? payload.items : [];
+      if (items.some((item) => item?.kind === "team-channel")) {
+        const roles = await discordRequest<GuildRole[]>(
+          "GET",
+          `/guilds/${guildId}/roles`,
+          undefined,
+          env.DISCORD_BOT_TOKEN,
+        );
+        const channels = await readChannels(env, guildId, roles ?? []).catch(
+          () => {
+            throw new InputError("Couldn’t check that channel. Try again.");
+          },
+        );
+        payload.ownChannels = channels.map((channel) => channel.id);
+      }
+    }
     const outcome = await workshop.submitProfile(auth.actor, payload);
     if ("error" in outcome) throw new InputError(outcome.error);
     const result = outcome.result;

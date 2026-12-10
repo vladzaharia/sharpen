@@ -25,6 +25,8 @@ type Stored = Record<string, unknown> | null | undefined;
  * reads as unset (fail closed).
  */
 const VERIFIED = "slot-verified";
+/** kv: channel ids in use at the first wake after the deploy that the scrub has not read yet. */
+const PENDING = "slot-pending";
 
 type Storage = Core["storage"];
 const isChannelId = (id: unknown): id is string =>
@@ -177,24 +179,53 @@ export function storedChannels(storage: Storage): Set<string> {
   return new Set(ids.filter(isChannelId));
 }
 
-/** Channels a slot stores that were never verified: nothing is sent, edited or pinned there. */
+/** The channels an older Worker left in use, that only the scrub resolves. */
+export const pendingChannels = (storage: Storage) =>
+  new Set(storage.kv.get<string[]>(PENDING) ?? []);
+
+/**
+ * Once, at the object's first wake after the deploy and before it handles anything: every
+ * channel an active post (queued, or sent and still edited or pinned) or a slot uses becomes
+ * pending, so replacing it in a slot does not release its posts before the scrub has read it.
+ */
+export function snapshotPending(storage: Storage) {
+  if (storage.kv.get(PENDING) !== undefined) return;
+  const posts = channelRows(
+    storage,
+    "SELECT DISTINCT channel_id FROM posts WHERE active = 1 AND channel_id IS NOT NULL",
+  );
+  storage.kv.put(PENDING, [
+    ...new Set([...posts.filter(isChannelId), ...storedChannels(storage)]),
+  ]);
+}
+
+/** The scrub has read a pending channel and verified or cleared it. */
+export function resolvePending(storage: Storage, channelId: string) {
+  const pending = pendingChannels(storage);
+  if (pending.delete(channelId)) storage.kv.put(PENDING, [...pending]);
+}
+
+/** Channels stored or pending that were never verified: nothing is sent, edited or pinned there. */
 export function heldChannels(storage: Storage): Set<string> {
   const verified = verifiedChannels(storage);
   return new Set(
-    [...storedChannels(storage)].filter((id) => !verified.has(id)),
+    [...storedChannels(storage), ...pendingChannels(storage)].filter(
+      (id) => !verified.has(id),
+    ),
   );
 }
 
 /**
  * Records channels just read from Discord and found in this server. Call it inside the
- * transaction that stores them; ids no slot stores any more are dropped.
+ * transaction that stores them; ids no slot stores and none pending are dropped.
  */
 export function recordVerified(storage: Storage, ids: readonly unknown[]) {
   const fresh = [...new Set(ids.filter(isChannelId))];
   if (!fresh.length) return;
   const stored = storedChannels(storage);
+  const pending = pendingChannels(storage);
   const kept = [...verifiedChannels(storage)].filter(
-    (id) => stored.has(id) && !fresh.includes(id),
+    (id) => (stored.has(id) || pending.has(id)) && !fresh.includes(id),
   );
   storage.kv.put(VERIFIED, [...kept, ...fresh]);
 }

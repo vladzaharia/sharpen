@@ -85,6 +85,7 @@ import {
   heldChannels,
   recordVerified,
   resolveChannel,
+  snapshotPending,
 } from "./core/slots";
 import { parseLogoEmoji, TeamLogos } from "./core/team-logos";
 import { readTourProgress, writeTourProgress } from "./core/tour-progress";
@@ -480,6 +481,8 @@ export class Workshop extends DurableObject<Env> {
         isSnowflake(ctx.id.name)
       )
         ctx.storage.kv.put("guild-id", ctx.id.name);
+      // Before the first request or alarm after the deploy: channels in use wait for the scrub.
+      snapshotPending(ctx.storage);
       if (ctx.storage.kv.get("messageStyle") !== "profile-actions-v1") {
         ctx.storage.sql.exec(
           "UPDATE posts SET revision = revision + 1 WHERE active = 1 AND message_id IS NOT NULL",
@@ -1498,7 +1501,8 @@ export class Workshop extends DurableObject<Env> {
           this.settings(),
           this.sharpeningOn(),
         );
-        if (payload.action === "team-suggestions-accept")
+        if (payload.action === "team-suggestions-accept") {
+          const channels: string[] = [];
           extra = {
             applied: acceptSuggestions(
               this.ctx.storage.sql,
@@ -1506,9 +1510,13 @@ export class Workshop extends DurableObject<Env> {
               this.settings(),
               actor.id,
               payload,
+              channels,
             ),
           };
-        else dismissSuggestion(this.ctx.storage.sql, access, actor.id, payload);
+          // The route found each among this server's channels.
+          recordVerified(this.ctx.storage, channels);
+        } else
+          dismissSuggestion(this.ctx.storage.sql, access, actor.id, payload);
       } else if (payload.action === "sync-members")
         this.ctx.storage.kv.put("member-sync", {
           after: "0",

@@ -499,6 +499,18 @@ describe("result post timing", () => {
     expect(await posts()).toHaveLength(0);
   });
 
+  it("plans nothing for a stored team channel that was never verified", async () => {
+    await inServer((core, sql) => {
+      core.storage.kv.delete("slot-verified");
+      expect(planResultPosts(core, NOW)).toBe(0);
+      recordVerified(core.storage, [channelId]);
+      expect(planResultPosts(core, NOW)).toBe(1);
+      expect(sql.exec("SELECT channel_id FROM posts").one().channel_id).toBe(
+        channelId,
+      );
+    });
+  });
+
   it("a sheet or an MVP edits the posted result in place", async () => {
     await inServer((core, sql) => {
       planResultPosts(core, NOW);

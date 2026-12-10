@@ -78,7 +78,7 @@ beforeEach(() => {
 });
 
 /** Team t1 with a confirmed channel, a Captain (Kim), an Alternate (Raj) and a player (Pat). */
-const seed = (options: { channel?: boolean } = {}) =>
+const seed = (options: { channel?: boolean; verified?: boolean } = {}) =>
   inServer((core, sql) => {
     sql.exec("INSERT INTO teams (id, name) VALUES ('t1', 'Blue Team')");
     sql.exec(
@@ -90,7 +90,7 @@ const seed = (options: { channel?: boolean } = {}) =>
         "UPDATE teams SET channel_id = ?, channel_confirmed_at = 1 WHERE id = 't1'",
         channel,
       );
-    recordVerified(core.storage, [channel]);
+    if (options.verified !== false) recordVerified(core.storage, [channel]);
     for (const [id, name, discord, roles] of [
       ["kim", "Kim", kim, [role, captainRole]],
       ["raj", "Raj", raj, [role, alternateRole]],
@@ -578,6 +578,14 @@ describe("the Captains thread", () => {
     );
     return { g, id };
   };
+
+  it("creates no thread under a stored team channel that was never verified", async () => {
+    await seed({ verified: false });
+    await raiseOne();
+    discord();
+    await dispatch();
+    expect(path(`/channels/${channel}/threads`, "POST")).toEqual([]);
+  });
 
   it("creates one private thread, adds the Captain and the Alternate, and posts into it", async () => {
     await seed();
