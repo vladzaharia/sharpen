@@ -14,7 +14,7 @@ describe("app icons", () => {
       it(`${app}/${name}.png is a ${size} px PNG`, () => {
         const uri = icons[`../public/app-icons/${app}/${name}.png`];
         expect(uri, "missing").toBeDefined();
-        const bytes = Uint8Array.from(atob(uri.split(",")[1]), (c) =>
+        const bytes = Uint8Array.from(atob(uri?.split(",")[1] ?? ""), (c) =>
           c.charCodeAt(0),
         );
         const view = new DataView(bytes.buffer);
