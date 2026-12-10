@@ -31,6 +31,10 @@ export const counted = (count: number, noun: string, many = `${noun}s`) =>
   `${count} ${count === 1 ? noun : many}`;
 export const pairs = (count: number) => counted(count, "pair");
 
+/** What a suspension still owes: "2 games left", or "Until the league rules" when its length is open. */
+export const gamesLeft = (left: number | null) =>
+  left === null ? "Until the league rules" : `${counted(left, "game")} left`;
+
 /** The offer settings, named once for the web form and the validation errors. */
 export const OFFER_SETTING_LABELS = {
   offerHoldDays: "No offer for",
@@ -527,6 +531,25 @@ export const PENALTY_CLASS_NAMES = {
 export const USE_LEAGUE = "Use league";
 export const KEEP_OURS = "Keep ours";
 
+/** Discipline words, shared by the Team page and the web profile. */
+export const THREE_PENALTY_GAMES = "3-penalty games";
+export const MAJORS = "Majors";
+export const GAMES_SERVED = "Games served";
+export const inTwelveMonths = (label: string) => `${label}, 12 months`;
+export const appealBy = (date: string) => `Appeal by ${date}`;
+export const appealSent = (date: string) => `Appeal sent ${date}`;
+export const PENALTY_SOURCE_NAMES = {
+  league: "League",
+  upload: "Game sheet",
+  ca: "Entered",
+} as const;
+/** "Period 2", "Overtime"; nothing when the sheet gives no period. */
+export const penaltyPeriod = (period: string) =>
+  period === "OT" ? "Overtime" : period ? `Period ${period}` : "";
+/** The penalty class in words; a class this list lacks reads as unknown. */
+export const penaltyClass = (value: string) =>
+  PENALTY_CLASS_NAMES[value as keyof typeof PENALTY_CLASS_NAMES] ??
+  PENALTY_CLASS_NAMES.unknown;
 /** The Player app and what it offers a player. */
 export const DUTY_NAMES = {
   beer: "Beer",
