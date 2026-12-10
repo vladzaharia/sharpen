@@ -1,6 +1,7 @@
 import { ChevronDown } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import {
+  DUTY_NAMES,
   FETCH_SCOPE_NAMES,
   FIELD_LABELS,
   hourName,
@@ -79,6 +80,7 @@ export const fieldLabel = (field: SectionField): string | undefined =>
 
 /** Words for the values of a `choice` field, by field. */
 const CHOICES: Record<string, Record<string, string>> = {
+  dutiesOn: DUTY_NAMES,
   fetchScope: FETCH_SCOPE_NAMES,
   area: Object.fromEntries(
     Object.entries(PACKS).map(([id, pack]) => [id, pack.name]),

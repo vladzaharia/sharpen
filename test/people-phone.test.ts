@@ -1,0 +1,132 @@
+import { runInDurableObject } from "cloudflare:test";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { teamModule } from "../src/team/module";
+import { admin, guildId, workshop } from "./helpers";
+import { useTeamModule } from "./team-stub";
+
+let restore = () => {};
+beforeAll(() => {
+  restore = useTeamModule(teamModule);
+});
+afterAll(() => restore());
+
+const inServer = <T>(
+  run: (sql: SqlStorage, storage: DurableObjectStorage) => T,
+) =>
+  runInDurableObject(workshop(), (_, state) =>
+    state.storage.transactionSync(() => run(state.storage.sql, state.storage)),
+  );
+
+const manager = {
+  id: "200000000000000001",
+  name: "Manager",
+  roles: ["mgr"],
+  permissions: "0",
+};
+const player = { ...manager, id: "200000000000000002", roles: ["plr"] };
+const captain = { ...manager, id: "200000000000000003", roles: ["cap"] };
+
+const seed = () =>
+  inServer((sql, storage) => {
+    storage.kv.put("guild-id", guildId);
+    const stored = storage.kv.get<object>("settings") ?? {};
+    storage.kv.put("settings", {
+      ...stored,
+      managerRoleIds: ["mgr"],
+      captainRoleId: "cap",
+      alternateRoleId: "alt",
+    });
+    storage.kv.put("modules", { team: { on: true, at: 0, by: "test" } });
+    sql.exec("INSERT INTO people (id, name, number) VALUES ('p1', 'P', '1')");
+  });
+
+const save = (
+  actor: typeof manager,
+  phone: string,
+  requestId = crypto.randomUUID(),
+  personId = "p1",
+) => workshop().savePlayerPhone(actor, { requestId, personId, phone });
+const stored = () =>
+  inServer(
+    (sql) =>
+      sql
+        .exec<{ phone: string }>(
+          "SELECT phone FROM person_phones WHERE person_id = 'p1'",
+        )
+        .toArray()[0]?.phone ?? null,
+  );
+const audit = () =>
+  inServer((sql) =>
+    sql
+      .exec<{ after: string; actor_id: string }>(
+        "SELECT after, actor_id FROM team_audit WHERE subject = 'phone' ORDER BY id",
+      )
+      .toArray(),
+  );
+
+describe("a manager's phone field", () => {
+  it("manager phone edit audited", async () => {
+    await workshop().bootstrap(guildId);
+    await seed();
+    expect(await save(manager, "(415) 555-0132")).toEqual({
+      result: { saved: true },
+    });
+    expect(await stored()).toBe("+14155550132");
+    expect(await save(manager, "415 555 0133")).toEqual({
+      result: { saved: true },
+    });
+    expect(await save(admin, "")).toEqual({ result: { saved: true } });
+    expect(await stored()).toBeNull();
+    expect(await audit()).toEqual([
+      { after: "set", actor_id: manager.id },
+      { after: "changed", actor_id: manager.id },
+      { after: "cleared", actor_id: admin.id },
+    ]);
+  });
+
+  it("a repeated request answers the same and writes once", async () => {
+    await workshop().bootstrap(guildId);
+    await seed();
+    const id = crypto.randomUUID();
+    await save(manager, "415 555 0132", id);
+    await save(manager, "415 555 0132", id);
+    expect(await audit()).toHaveLength(1);
+    expect(await save(manager, "415 555 0132", id, "other")).toEqual({
+      error: expect.any(String),
+    });
+    // The number is not kept in the ledger.
+    const ledger = await inServer((sql) =>
+      JSON.stringify(sql.exec("SELECT * FROM mutations").toArray()),
+    );
+    expect(ledger).not.toContain("5550132");
+  });
+
+  it("refuses a player, a Captain, a bad number, an unknown person and a paused server", async () => {
+    await workshop().bootstrap(guildId);
+    await seed();
+    for (const actor of [player, captain])
+      expect(await save(actor, "415 555 0132")).toHaveProperty("error");
+    expect(await save(manager, "not a number")).toHaveProperty("error");
+    expect(await save(manager, "415 555 0132", undefined, "nobody")).toEqual({
+      error: "Player not found.",
+    });
+    expect(await stored()).toBeNull();
+    await inServer((_, storage) => storage.kv.put("suspended", true));
+    expect(await save(manager, "415 555 0132")).toHaveProperty("error");
+    expect(await stored()).toBeNull();
+  });
+
+  it("only a manager or administrator reads the number for the form", async () => {
+    await workshop().bootstrap(guildId);
+    await seed();
+    await save(manager, "415 555 0132");
+    expect(await workshop().personPhone(manager, "p1")).toEqual({
+      phone: "+14155550132",
+    });
+    expect(await workshop().personPhone(admin, "p1")).toEqual({
+      phone: "+14155550132",
+    });
+    expect(await workshop().personPhone(player, "p1")).toBeNull();
+    expect(await workshop().personPhone(captain, "p1")).toBeNull();
+  });
+});

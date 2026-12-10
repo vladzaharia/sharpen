@@ -137,7 +137,7 @@ describe("integer fields", () => {
             { id: "1", name: "Admin", roles: [], permissions: "32" },
             DEFAULT_SETTINGS,
           ),
-          modules: { enabledModules: ["stick-puck"] },
+          modules: { enabledModules: ["stick-puck", "team"] },
           own: {},
         });
     expect(ownStore.length).toBeGreaterThan(0);

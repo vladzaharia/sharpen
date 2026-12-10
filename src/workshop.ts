@@ -380,6 +380,7 @@ import {
   withdrawMisfitOffers,
 } from "./team/offer-store";
 import { teamPage, writeRank } from "./team/page";
+import { setPhone } from "./team/phone";
 import {
   applyPlayerAction,
   type ClaimOutcome,
@@ -6452,6 +6453,77 @@ export class Workshop extends DurableObject<Env> {
           as: stored.as,
         },
       };
+    } catch (error) {
+      if (error instanceof InputError) return { error: error.message };
+      throw error;
+    }
+  }
+  // P09a: a person's phone number on the People page; managers and administrators only.
+  /** The number a manager or administrator may edit for a person; null for anyone else, so the form is theirs alone. */
+  async personPhone(
+    actor: Actor,
+    personId: string,
+  ): Promise<{ phone: string | null } | null> {
+    if (this.teamOff() !== null || typeof personId !== "string") return null;
+    const access = computeAccess(actor, this.settings(), this.sharpeningOn());
+    if (!access.manager) return null;
+    return {
+      phone:
+        this.ctx.storage.sql
+          .exec<{ phone: string }>(
+            "SELECT phone FROM person_phones WHERE person_id = ?",
+            personId,
+          )
+          .toArray()[0]?.phone ?? null,
+    };
+  }
+  /** A manager or administrator sets or, with an empty number, clears a person's phone; a repeated request id replays. */
+  async savePlayerPhone(
+    actor: Actor,
+    payload: { requestId: string; personId: string; phone: string },
+  ): Promise<{ error: string } | { result: { saved: true } }> {
+    // A paused server refuses before it reads the request.
+    if (this.suspended()) return { error: `${SERVER_PAUSED}.` };
+    if (
+      typeof payload?.requestId !== "string" ||
+      !/^[a-f\d-]{36}$/i.test(payload.requestId)
+    )
+      return { error: REQUEST_OUT_OF_DATE };
+    try {
+      const stored = runMutation(
+        this.ctx.storage,
+        "mutations",
+        `phone-save:${actor.id}:${payload.requestId}`,
+        () => {
+          this.writeRefusal("phone-save");
+          const settings = this.settings();
+          if (!computeAccess(actor, settings, this.sharpeningOn()).manager)
+            throw new InputError(EDITOR_REFUSED.manager);
+          const sql = this.ctx.storage.sql;
+          if (
+            typeof payload.personId !== "string" ||
+            !sql
+              .exec("SELECT 1 FROM people WHERE id = ?", payload.personId)
+              .toArray().length
+          )
+            throw new InputError("Player not found.");
+          if (typeof payload.phone !== "string")
+            throw new InputError("Enter a valid phone number.");
+          setPhone(
+            sql,
+            personOf(sql, actor.id) ?? actor.id,
+            payload.personId,
+            payload.phone,
+            Math.floor(Date.now() / 1000),
+            { roles: settings, manager: true },
+          );
+          // The number is never kept in the ledger: a replay answers with who it was for.
+          return { personId: payload.personId, saved: true as const };
+        },
+      );
+      if (stored.personId !== payload.personId)
+        return { error: REQUEST_OUT_OF_DATE };
+      return { result: { saved: true } };
     } catch (error) {
       if (error instanceof InputError) return { error: error.message };
       throw error;

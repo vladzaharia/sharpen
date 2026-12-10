@@ -48,8 +48,6 @@ export const describe = {
   max_lines: (s: GameSettings) => String(s.max_lines),
   max_pairs: (s: GameSettings) => String(s.max_pairs),
   min_dressed: (s: GameSettings) => plural(s.min_dressed, "player"),
-  max_dressed: (s: GameSettings) =>
-    s.max_dressed === null ? "No limit" : plural(s.max_dressed, "player"),
 };
 
 type Row = {
@@ -108,12 +106,6 @@ const ROWS: Row[] = [
     columns: ["min_dressed"],
     text: describe.min_dressed,
   },
-  {
-    key: "max_dressed",
-    label: "Maximum",
-    columns: ["max_dressed"],
-    text: describe.max_dressed,
-  },
 ];
 
 /** The text fields of a form, one string per control. */
@@ -126,7 +118,6 @@ export type Values = {
   max_lines: string;
   max_pairs: string;
   min_dressed: string;
-  max_dressed: string;
 };
 
 export const toValues = (s: GameSettings): Values => ({
@@ -141,7 +132,6 @@ export const toValues = (s: GameSettings): Values => ({
   max_lines: String(s.max_lines),
   max_pairs: String(s.max_pairs),
   min_dressed: String(s.min_dressed),
-  max_dressed: s.max_dressed === null ? "" : String(s.max_dressed),
 });
 
 /** Only what changed, in the shape of the settings columns. */
@@ -166,9 +156,6 @@ export function patchOf(from: GameSettings, values: Values) {
     patch.max_pairs = Number(values.max_pairs);
   if (values.min_dressed !== next.min_dressed)
     patch.min_dressed = Number(values.min_dressed);
-  if (values.max_dressed !== next.max_dressed)
-    patch.max_dressed =
-      values.max_dressed === "" ? null : Number(values.max_dressed);
   return patch;
 }
 
@@ -285,17 +272,6 @@ export function MessageFields({
           required
           value={values.min_dressed}
           onChange={(event) => set("min_dressed")(event.target.value)}
-        />
-      </Field>
-      <Field label="Maximum" suffix="players" error={problem("max_dressed")}>
-        <input
-          type="number"
-          inputMode="numeric"
-          min={1}
-          max={40}
-          placeholder="No limit"
-          value={values.max_dressed}
-          onChange={(event) => set("max_dressed")(event.target.value)}
         />
       </Field>
     </div>

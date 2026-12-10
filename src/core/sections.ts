@@ -1,4 +1,5 @@
 import {
+  DUTY_NAMES,
   EDITOR_REFUSED,
   MODULE_OFF,
   type SECTION_NAMES,
@@ -73,6 +74,8 @@ export type SectionField = {
   days?: readonly number[];
   /** The field may be unset: "" or null is stored as null. */
   optional?: true;
+  /** The server default row's column this field saves to, with the message defaults, so a maximum settles seats. Read through the section's store. */
+  column?: "max_skaters" | "max_goalies";
 };
 /**
  * A section whose values live outside the settings (a module's own table). Its fields have no
@@ -241,6 +244,27 @@ export const SECTIONS: readonly SectionDescriptor[] = [
         path: "team.autoRollover",
         discord: "autoRollover",
       }),
+      ownField(
+        f("maxSkaters", "teams", "integer", "manager", {
+          column: "max_skaters",
+          min: 1,
+          max: 40,
+          optional: true,
+        }),
+      ),
+      ownField(
+        f("maxGoalies", "teams", "integer", "manager", {
+          column: "max_goalies",
+          min: 1,
+          max: 4,
+          optional: true,
+        }),
+      ),
+      ownField(
+        f("dutiesOn", "teams", "choices", "manager", {
+          choices: Object.keys(DUTY_NAMES),
+        }),
+      ),
       { id: "messages", group: "teams", kind: "messages", editor: "manager" },
     ],
   },
@@ -589,11 +613,13 @@ export function validateSection(
       if (!value || typeof value !== "object" || Array.isArray(value))
         throw new InputError(SETTINGS_UNKNOWN, key);
       checkGameSettings(value as Record<string, unknown>, true);
-      messages = value as Record<string, unknown>;
+      messages = { ...messages, ...(value as Record<string, unknown>) };
       continue;
     }
     if (inStore) {
-      own[field.id] = checkOwn(field, value);
+      const kept = checkOwn(field, value);
+      if (field.column) messages = { ...messages, [field.column]: kept };
+      else own[field.id] = kept;
       continue;
     }
     input = withValue(input, field.path ?? field.id, value);

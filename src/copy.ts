@@ -103,6 +103,9 @@ export const FIELD_LABELS = {
   groups: "Also post",
   postDay: "Post day",
   postHour: "Post time",
+  maxSkaters: "Skater maximum",
+  maxGoalies: "Goalie maximum",
+  dutiesOn: "Duties",
   ...OFFER_SETTING_LABELS,
 } as const;
 /** League fetch scope choices, in words. */

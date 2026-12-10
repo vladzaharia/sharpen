@@ -12,6 +12,8 @@ import {
   HOLLOW_CHANGE_BADGE,
   HOLLOW_CHANGE_PASSES,
   MY_PROFILE,
+  PHONE,
+  PHONE_WHO,
   passes,
   passesPerBlade,
 } from "../src/copy";
@@ -21,6 +23,7 @@ import {
   type Directory,
   directoryQuery,
   type ProfileContext,
+  personPhoneQuery,
   profileQuery,
 } from "./client";
 import { QueryContent } from "./dashboard";
@@ -407,9 +410,18 @@ function EditProfile({
     profile.team?.id || (profile.person.team_override ? OTHER : ""),
   );
   const write = useWrite(guildId, data.csrf, true);
+  const phone = useQuery(personPhoneQuery(guildId, profile.person.id));
+  const editPhone = phone.data?.edit === true;
   async function save(event: FormEvent<HTMLFormElement>) {
     const fields = formData(event);
     try {
+      const number = String(fields.get("phone") ?? "");
+      if (editPhone && number !== (phone.data?.phone ?? ""))
+        await write.mutateAsync({
+          action: "phone-save",
+          personId: profile.person.id,
+          phone: number,
+        });
       await write.mutateAsync({
         action: "profile-save",
         profileId: profile.discord_id,
@@ -491,6 +503,18 @@ function EditProfile({
             empty="Not set"
           />
         )}
+        {editPhone && (
+          <Field label={PHONE}>
+            <input
+              name="phone"
+              type="tel"
+              autoComplete="off"
+              defaultValue={phone.data?.phone ?? ""}
+              maxLength={32}
+            />
+          </Field>
+        )}
+        {editPhone && <p className="note">{PHONE_WHO}</p>}
         {write.error && (
           <WriteError error={write.error} guild={guildId} reset={write.reset} />
         )}

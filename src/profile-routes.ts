@@ -218,6 +218,7 @@ export async function profileRoute(
   }
   const paths = [
     "/api/profile",
+    "/api/person-phone",
     "/api/sharpening-events",
     "/api/event-roster",
     "/api/profiles",
@@ -494,6 +495,16 @@ export async function profileRoute(
         guildId,
         server: auth.actor.server,
       });
+    // Managers and administrators read a person's number to edit it; anyone else gets none.
+    if (url.pathname === "/api/person-phone") {
+      const read = await workshop.personPhone(
+        auth.actor,
+        url.searchParams.get("person") ?? "",
+      );
+      return Response.json(
+        read ? { ...read, edit: true } : { phone: null, edit: false },
+      );
+    }
     if (url.pathname === "/api/profile") {
       if (
         !operator &&
@@ -785,6 +796,15 @@ export async function profileRoute(
     return Response.json(outcome.result);
   }
   if (url.pathname === "/api/profile-action") {
+    if (payload.action === "phone-save") {
+      const outcome = await workshop.savePlayerPhone(auth.actor, {
+        requestId: String(payload.requestId ?? ""),
+        personId: String(payload.personId ?? ""),
+        phone: String(payload.phone ?? ""),
+      });
+      if ("error" in outcome) throw new InputError(outcome.error);
+      return Response.json(outcome.result);
+    }
     // Managers own team setup and links, so they need no operator role for them.
     const linking = /^team-(link|suggestion|logo|save|delete)/.test(
       String(payload.action),
