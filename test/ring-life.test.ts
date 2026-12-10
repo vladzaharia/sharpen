@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ringMessage } from "../src/discord-ui";
 import type { HollowStock } from "../src/hollows";
+import { ringPercent, ringStatus } from "../src/ring-status";
 import {
   action,
   admin,
@@ -95,6 +96,7 @@ describe("replaceable ring life", () => {
       action: "ring-remaining",
       hollow: "radius-1_2",
       remaining: 16,
+      shown: 5,
       generation: 1,
     });
     expect((await workshop().dashboard(admin)).stats.lowRings).toBe(1);
@@ -103,6 +105,7 @@ describe("replaceable ring life", () => {
       action: "ring-remaining",
       hollow: "radius-1_2",
       remaining: 0,
+      shown: 0,
       generation: 1,
     });
     const create = creation();
@@ -125,31 +128,54 @@ describe("replaceable ring life", () => {
 
 describe("low and empty rings are worked out one way", () => {
   const cases = [
-    { name: "fresh", remaining: 320, low: 20, expected: undefined },
+    { name: "fresh", remaining: 320, shown: 100, low: 20, expected: undefined },
     {
       name: "one above the threshold",
       remaining: 65,
+      shown: 21,
       low: 20,
       expected: undefined,
     },
-    { name: "at the threshold", remaining: 64, low: 20, expected: "low" },
-    { name: "below the threshold", remaining: 63, low: 20, expected: "low" },
+    {
+      name: "at the threshold",
+      remaining: 64,
+      shown: 20,
+      low: 20,
+      expected: "low",
+    },
+    {
+      name: "below the threshold",
+      remaining: 63,
+      shown: 20,
+      low: 20,
+      expected: "low",
+    },
     {
       name: "5.3 percent left at a 5 percent threshold",
       remaining: 17,
+      shown: 6,
       low: 5,
       expected: undefined,
     },
     {
       name: "5 percent left at a 5 percent threshold",
       remaining: 16,
+      shown: 5,
       low: 5,
       expected: "low",
     },
-    { name: "empty", remaining: 0, low: 20, expected: "empty" },
+    {
+      name: "4.7 percent left at a 5 percent threshold",
+      remaining: 15,
+      shown: 5,
+      low: 5,
+      expected: "low",
+    },
+    { name: "empty", remaining: 0, shown: 0, low: 20, expected: "empty" },
     {
       name: "with a reservation pending",
       remaining: 65,
+      shown: 21,
       low: 20,
       expected: undefined,
       reserve: true,
@@ -157,6 +183,7 @@ describe("low and empty rings are worked out one way", () => {
     {
       name: "low with a reservation pending",
       remaining: 64,
+      shown: 20,
       low: 20,
       expected: "low",
       reserve: true,
@@ -164,6 +191,7 @@ describe("low and empty rings are worked out one way", () => {
     {
       name: "low after completed work",
       remaining: 64,
+      shown: 20,
       low: 20,
       expected: "low",
       complete: true,
@@ -199,11 +227,18 @@ describe("low and empty rings are worked out one way", () => {
     const ring = snapshot.hollows.find((h) => h.id === "radius-1_2");
     expect(ring).toBeDefined();
     if (!ring) return;
+    const remaining = (ring.cycle_capacity ?? 0) - (ring.cycles_used ?? 0);
+    const capacity = ring.cycle_capacity ?? 0;
     expect(snapshot.settings.lowRingPercent).toBe(c.low);
     expect(snapshot.stats.lowRings).toBe(c.expected ? 1 : 0);
     const text = JSON.stringify(
       ringMessage([], ring as HollowStock, 3, snapshot.settings.lowRingPercent),
     );
+    expect(
+      ringStatus(remaining, capacity, snapshot.settings.lowRingPercent),
+    ).toBe(c.expected);
+    expect(ringPercent(remaining, capacity)).toBe(c.shown);
+    expect(text).toContain(`Ring life **${c.shown}%**`);
     expect(text.includes(" · low")).toBe(c.expected === "low");
     expect(text.includes(" · empty")).toBe(c.expected === "empty");
   });

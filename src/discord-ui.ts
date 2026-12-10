@@ -52,7 +52,7 @@ import {
   type ModalComponent,
   noMentions,
 } from "./protocol";
-import { ringStatus } from "./ring-status";
+import { ringPercent, ringStatus } from "./ring-status";
 import { sessionLifecycle } from "./session-state";
 import type { Settings } from "./settings";
 import { zoneName } from "./zones";
@@ -224,10 +224,7 @@ export function ringMessage(
   lowRingPercent: number,
 ): Message {
   const remaining = Math.max(0, ring.cycle_capacity - ring.cycles_used);
-  const percent = Math.max(
-    0,
-    Math.min(100, Math.round((remaining / ring.cycle_capacity) * 100)),
-  );
+  const percent = ringPercent(remaining, ring.cycle_capacity);
   const selector = new StringSelectMenuBuilder()
     .setCustomId("hollows:ring")
     .setPlaceholder("Choose a ring")
