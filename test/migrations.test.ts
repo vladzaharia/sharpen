@@ -329,7 +329,8 @@ describe("migrations", () => {
       runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
       const names = () => applied(state.storage, "team").map((r) => r.name);
       const listed = TEAM_SCHEMA_MIGRATIONS.map((m) => m.name);
-      expect(listed.slice(-5)).toEqual(added);
+      // The lineup model's two migrations follow them.
+      expect(listed.slice(-7, -2)).toEqual(added);
       // Take the snapshot back to team-0026.
       for (const table of [
         "team_duties",
@@ -350,7 +351,7 @@ describe("migrations", () => {
         sql.exec("DELETE FROM _migrations WHERE name = ?", name);
       expect(names()).not.toContain("team-0031-player-prefs");
       runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
-      expect(names().slice(-5)).toEqual(added);
+      expect(names().filter((n) => added.includes(n))).toEqual(added);
       const before = schema(state.storage);
       runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
       expect(schema(state.storage)).toEqual(before);

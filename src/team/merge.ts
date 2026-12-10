@@ -6,6 +6,7 @@ import { moveGamedayPerson } from "./gameday";
 import type { Who } from "./games";
 import { mergeEvents, unmergeEvents } from "./penalties";
 import { sourcePrecedence } from "./positions";
+import { markPersonDirty, onMerged } from "./smartmatch/store";
 
 type Sql = Pick<SqlStorage, "exec">;
 type Row = Record<string, SqlStorageValue>;
@@ -666,6 +667,7 @@ export function linkAccount(
     from,
   );
   repointProfile(sql, discordId, personId);
+  onMerged(sql, from, personId, now);
   for (const row of recountMoved(sql, from, personId, now))
     dropped.push({ table: "discipline_events", row });
   const id = crypto.randomUUID();
@@ -804,6 +806,8 @@ export function unlinkAccount(
     to,
   );
   repointProfile(sql, discordId, from);
+  markPersonDirty(sql, from, now);
+  markPersonDirty(sql, to, now);
   recountMoved(sql, from, to, now, set);
   sql.exec(
     "UPDATE player_merges SET undone_at = ? WHERE id = ?",

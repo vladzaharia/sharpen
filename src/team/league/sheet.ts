@@ -10,6 +10,7 @@ import { writeMark } from "../gameday";
 import { applyPenalties } from "../penalties";
 import { gameSeasonStarted } from "../posts";
 import { isOnTeam } from "../ranks";
+import { markDirty } from "../smartmatch/store";
 import { teamZone } from "./active";
 import type { FeedResponse, LeagueSheetRecord, Side } from "./provider";
 import { leagueSource, reviveSheet, stageKey } from "./source";
@@ -690,6 +691,7 @@ export function applySheet(
     }
   }
   writeStats(sql, game, sheet, source, refs.ref, now);
+  markDirty(sql, game.team_id, now);
   applyPenalties(core, game, sheet, refs.side, source, now);
   const { people, unmatched, count } = matchDressed(
     sql,

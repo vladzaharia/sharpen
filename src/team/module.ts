@@ -32,6 +32,7 @@ import { markTimeChanged } from "./roster";
 import { seedRules } from "./rules/store";
 import { TEAM_SCHEMA_MIGRATIONS } from "./schema";
 import { seasonTick } from "./season";
+import { modelWake, refreshModels } from "./smartmatch/store";
 
 /** What the other parts of the module do when a game is called off, restored or moved: games.onChanged tells each one. */
 onGameChanged(({ sql, gameId, now, kind }) => {
@@ -66,6 +67,7 @@ export const teamModule: Module = {
       () => alertWakes(core, Math.floor(Date.now() / 1000)),
       () => autoPublishWakes(core, Math.floor(Date.now() / 1000)),
       () => gamedayWake(core.storage.sql),
+      () => modelWake(core, Date.now()),
     ]) {
       try {
         times.push(...source());
@@ -104,6 +106,9 @@ export const teamModule: Module = {
       runLeagueJobs(core),
     );
     await resultStep(core);
+    await runModuleStep(core.storage, "team", "tick:lineup-model", async () => {
+      refreshModels(core, Date.now());
+    });
     await runModuleStep(core.storage, "team", "tick:match", async () => {
       matchTick(core);
     });

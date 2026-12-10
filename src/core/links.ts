@@ -1,4 +1,5 @@
 import { InputError } from "../model";
+import { markDirty, markPersonDirty } from "../team/smartmatch/store";
 
 /** The link kinds a person confirms (design 6). Player accounts arrive with the merge package. */
 export type LinkKind =
@@ -20,6 +21,9 @@ type Owner = { id: string; name: string };
 const tableExists = (sql: Sql, name: string) =>
   sql.exec("SELECT 1 FROM sqlite_master WHERE name = ?", name).toArray()
     .length > 0;
+
+/** A league link changed: the lineup model reads it on its next tick. */
+const changedAt = () => Math.floor(Date.now() / 1000);
 
 /** The team_audit subject of a person passed over for a league player: before = the league player, after = the person chosen. */
 export const PASSED_OVER = "passed-over:player-league";
@@ -278,6 +282,7 @@ export function confirm(
   assertStored(kind);
   if (kind === "player-league") {
     confirmPlayer(sql, subjectId, targetRef, actor);
+    markPersonDirty(sql, subjectId, changedAt());
     // A suggestion the person dismissed for another player stays dismissed.
     if (tableExists(sql, "link_suggestions"))
       sql.exec(
@@ -291,6 +296,7 @@ export function confirm(
   team(sql, subjectId);
   if (kind === "team-league") {
     confirmLeagueTeam(sql, subjectId, targetRef, actor);
+    markDirty(sql, subjectId, changedAt());
     if (tableExists(sql, "link_suggestions"))
       dropSuggestions(sql, kind, subjectId);
     return;
@@ -380,6 +386,9 @@ export function clear(
       );
       audit(sql, kind, subjectId, ref, null, actor);
     }
+    if (gone.length)
+      if (player) markPersonDirty(sql, subjectId, changedAt());
+      else markDirty(sql, subjectId, changedAt());
     return;
   }
   if (kind === "team-role") {
@@ -431,6 +440,7 @@ export function markConflict(
       ref.league,
       ref.player,
     );
+    markPersonDirty(sql, subjectId, changedAt());
   } else if (kind === "team-league") {
     const ref = leagueRef(kind, targetRef ?? "");
     sql.exec(
@@ -441,6 +451,7 @@ export function markConflict(
       ref.league,
       ref.season,
     );
+    markDirty(sql, subjectId, changedAt());
   } else if (kind === "team-role")
     sql.exec(
       "UPDATE team_roles SET conflict = ? WHERE team_id = ? AND role_id = ?",
