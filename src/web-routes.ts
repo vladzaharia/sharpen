@@ -81,7 +81,7 @@ const shell = (
   heading = `<h1>${title}</h1>`,
 ) =>
   new Response(
-    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0f161c"><title>${title} · Sharpen</title><link rel="icon" type="image/svg+xml" href="/brand/four-favicon-32.svg"><link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png"><meta name="color-scheme" content="dark"><link rel="preload" href="/fonts/public-sans-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/big-shoulders-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/access.css">${SITE_TOP}<main id="main" class="entry"><section class="panel entry-card">${heading}${body}</section></main>${SITE_FOOT}</html>`,
+    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0f161c"><title>${title} · Sharpen</title><link rel="icon" type="image/svg+xml" href="/brand/four-favicon-32.svg"><link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png"><meta name="color-scheme" content="dark"><link rel="preload" href="/fonts/public-sans-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/big-shoulders-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/access.css"><a class="skip-link" href="#main">Skip to content</a>${SITE_TOP}<main id="main" class="entry" tabindex="-1"><section class="panel entry-card">${heading}${body}</section></main>${SITE_FOOT}</html>`,
     {
       status,
       headers: {
