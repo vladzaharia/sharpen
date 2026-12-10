@@ -2,9 +2,18 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { Pencil, Settings } from "lucide-react";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
-import { POSITION_NAMES } from "../../../src/copy";
+import {
+  appealBy,
+  appealSent,
+  gamesLeft,
+  inTwelveMonths,
+  MAJORS,
+  POSITION_NAMES,
+  THREE_PENALTY_GAMES,
+} from "../../../src/copy";
 import { Crest, countRoll, IceSheet, JerseyDisc } from "../../brand";
 import { playerPaths } from "../../routes";
+import { dateLabel } from "../../team/format";
 import { Button, Empty, Failure, Panel } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import {
@@ -24,6 +33,7 @@ import {
   ownTeam,
   PlayerLoading,
   plural,
+  useWrite,
 } from "./shared";
 import "./css/profile.css";
 
@@ -294,6 +304,73 @@ function Record({ person }: { person: PlayerMe }) {
   );
 }
 
+/** My own suspensions, the next game one covers and the 12-month counts; the page leaves it out when the server sends nothing. */
+function Discipline({ person }: { person: PlayerMe }) {
+  const { isBusy, write } = useWrite();
+  const found = person.discipline;
+  if (!found) return null;
+  const zone = person.timeZone ?? ZONE;
+  const { suspensions, next, threePenalty, majors } = found;
+  return (
+    <Panel title="Discipline" className="profile-panel">
+      <ul className="profile-list profile-discipline">
+        {suspensions.map((row) => (
+          <li key={row.id} className="profile-line">
+            <b>
+              {gamesLeft(row.left)}
+              {row.teamName ? ` · ${row.teamName}` : ""}
+            </b>
+            {row.appealable ? (
+              row.appealSentOn ? (
+                <span>{appealSent(dateLabel(row.appealSentOn))}</span>
+              ) : (
+                <span className="profile-appeal">
+                  {row.appealDeadline ? (
+                    <span>{appealBy(dateLabel(row.appealDeadline))}</span>
+                  ) : null}
+                  <Button
+                    disabled={isBusy(row.id)}
+                    onClick={() =>
+                      void write(row.id, "appeal", {
+                        id: row.id,
+                        expectedVersion: row.version,
+                      })
+                    }
+                  >
+                    Appeal sent
+                  </Button>
+                </span>
+              )
+            ) : null}
+          </li>
+        ))}
+        {next ? (
+          <li className="profile-line">
+            <b>
+              {next.teamName} vs {next.opponent}
+            </b>
+            <span>
+              {dateShort(next.startsAt, zone)} {clock(next.startsAt, zone)}
+            </span>
+          </li>
+        ) : null}
+        <li className="profile-line">
+          <span className="profile-discipline__label">
+            {inTwelveMonths(THREE_PENALTY_GAMES)}
+          </span>
+          <b>{threePenalty}</b>
+        </li>
+        <li className="profile-line">
+          <span className="profile-discipline__label">
+            {inTwelveMonths(MAJORS)}
+          </span>
+          <b>{majors}</b>
+        </li>
+      </ul>
+    </Panel>
+  );
+}
+
 const kindWord = (person: Person) =>
   person.kind === "goalie"
     ? POSITION_NAMES.G
@@ -421,6 +498,7 @@ function Body({
       <div className="profile__games">
         <LastGames person={person} />
         {mine ? <Record person={person as PlayerMe} /> : null}
+        {mine ? <Discipline person={person as PlayerMe} /> : null}
       </div>
     </div>
   );

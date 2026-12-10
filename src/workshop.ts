@@ -1697,6 +1697,7 @@ export class Workshop extends DurableObject<Env> {
         guildId,
         viewable,
         sharpeningOn: this.sharpeningOn(),
+        teamOn: this.enabledModules().has("team"),
       },
       view,
       params,
@@ -1805,13 +1806,15 @@ export class Workshop extends DurableObject<Env> {
         const result =
           action.action === "register"
             ? this.playerRegister(actor, action)
-            : action.action === "reserve"
-              ? this.playerReserve(actor, action, viewable)
-              : action.action === "cancel-reservation" ||
-                  action.action === "request-hollow" ||
-                  action.action === "withdraw-request"
-                ? this.playerSharpening(actor, action)
-                : runPlayerAction(this.playerEnv(actor), action);
+            : action.action === "appeal"
+              ? this.playerAppeal(actor, action)
+              : action.action === "reserve"
+                ? this.playerReserve(actor, action, viewable)
+                : action.action === "cancel-reservation" ||
+                    action.action === "request-hollow" ||
+                    action.action === "withdraw-request"
+                  ? this.playerSharpening(actor, action)
+                  : runPlayerAction(this.playerEnv(actor), action);
         return { sent, result };
       });
       if (stored.sent !== sent) throw new InputError(REQUEST_OUT_OF_DATE);
@@ -1900,6 +1903,29 @@ export class Workshop extends DurableObject<Env> {
         "",
       preferredHollow: action.hollow,
     });
+    return { saved: true };
+  }
+  /** The appeal sent for the session's own suspension: the same domain write as the dashboard and Discord. */
+  private playerAppeal(
+    actor: Actor,
+    action: Extract<ReturnType<typeof parsePlayerAction>, { action: "appeal" }>,
+  ) {
+    const sql = this.ctx.storage.sql;
+    seedRules(this.ctx.storage);
+    applyDisciplineAction(
+      {
+        sql,
+        who: this.teamGamesWho(actor),
+        personId: personOf(sql, actor.id),
+        now: Math.floor(Date.now() / 1000),
+        zone: this.settings().timeZone,
+      },
+      {
+        action: "susp-appeal",
+        id: action.id,
+        expectedVersion: action.expectedVersion,
+      },
+    );
     return { saved: true };
   }
   /** The hollow comes from the submitted form; a reservation is never ring usage. */
@@ -6824,6 +6850,7 @@ export class Workshop extends DurableObject<Env> {
   }
   /** What the profile page needs to follow the modules: which are on, and whether this person may open Settings. */
   async profileModules(actor: Actor) {
+    const held = (await this.apps(actor)).apps;
     const access = computeAccess(actor, this.settings(), this.sharpeningOn());
     return {
       enabledModules: enabledModules(modulesOf(this.ctx.storage)),
@@ -6831,9 +6858,9 @@ export class Workshop extends DurableObject<Env> {
       // A manager works on the dashboard whether or not they hold a Sharpener role.
       manager: access.manager,
       // Holds Game Day: a Captain or Alternate with no dashboard tier is sent there from a dashboard link.
-      gameday: (await this.apps(actor)).apps.some(
-        (app) => app.id === "gameday",
-      ),
+      gameday: held.some((app) => app.id === "gameday"),
+      // Holds the Player app, where the member's own profile now lives.
+      player: held.some((app) => app.id === "player"),
     };
   }
   /** Writes `guild-id` the first time a guild-scoped request reaches a server the Worker has not seen (settings design 6.1). */

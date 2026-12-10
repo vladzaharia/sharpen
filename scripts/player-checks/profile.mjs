@@ -78,6 +78,36 @@ function mine(now, kind) {
     dutyOptIns: [],
     gameDay: true,
   };
+  if (kind === "suspended")
+    return {
+      ...skater,
+      discipline: {
+        suspensions: [
+          {
+            id: "s1",
+            version: 0,
+            teamName: "Blue Team",
+            left: 2,
+            appealDeadline: "2026-12-14",
+            appealSentOn: null,
+            appealable: true,
+          },
+        ],
+        next: {
+          gameId: "g-next",
+          teamName: "Blue Team",
+          opponent: "Wolves",
+          startsAt: now + 2 * DAY,
+        },
+        threePenalty: 1,
+        majors: 2,
+      },
+    };
+  if (kind === "counts")
+    return {
+      ...skater,
+      discipline: { suspensions: [], next: null, threePenalty: 0, majors: 1 },
+    };
   if (kind === "empty")
     return { ...skater, stats: [], lastGames: [], teams: [teams[0]] };
   if (kind === "none")
@@ -201,7 +231,15 @@ const settled = (page) =>
   );
 
 export default async function ({ browser, origin, output }) {
-  const mineStates = ["skater", "empty", "none", "loading", "failure"];
+  const mineStates = [
+    "skater",
+    "suspended",
+    "counts",
+    "empty",
+    "none",
+    "loading",
+    "failure",
+  ];
   const theirStates = ["skater", "goalie"];
   for (const width of widths) {
     for (const kind of mineStates) {
@@ -226,12 +264,29 @@ export default async function ({ browser, origin, output }) {
           .getByText("3 points")
           .waitFor();
         assert.equal(await page.getByText("Message").count(), 0);
+        // Nothing to show: no discipline panel.
+        assert.equal(await page.getByText("Discipline").count(), 0);
         // Rolled numbers settle on the totals: 12 + 4 games, 9 goals, 12 assists, 21 points.
         await page.waitForFunction(
           () =>
             [...document.querySelectorAll(".profile-stat b")]
               .map((b) => b.textContent)
               .join(",") === "16,9,12,21",
+        );
+      } else if (kind === "suspended") {
+        await page.getByRole("heading", { name: "Discipline" }).waitFor();
+        await page.getByText("2 games left · Blue Team").waitFor();
+        await page.getByText("Appeal by Dec 14").waitFor();
+        await page.getByText("Blue Team vs Wolves").waitFor();
+        await page.getByText("3-penalty games, 12 months").waitFor();
+        await page.getByText("Majors, 12 months").waitFor();
+      } else if (kind === "counts") {
+        await page.getByRole("heading", { name: "Discipline" }).waitFor();
+        await page.getByText("Majors, 12 months").waitFor();
+        assert.equal(await page.getByText(/games? left/).count(), 0);
+        assert.equal(
+          await page.getByRole("button", { name: "Appeal sent" }).count(),
+          0,
         );
       } else if (kind === "empty")
         await page.getByText("No games played yet.").waitFor();
@@ -305,6 +360,7 @@ export default async function ({ browser, origin, output }) {
   await context.close();
 
   await registerRoundTrip(browser, origin, output);
+  await appealRoundTrip(browser, origin, output);
 
   // The saved fields: next game, role and number per team, scored last games.
   for (const width of widths) {
@@ -414,6 +470,65 @@ async function registerRoundTrip(browser, origin, output) {
       fullPage: true,
     });
     await noOverflow(page, `register ${width}`);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+}
+
+// Appeal from the Profile page: one write naming the suspension and its version, then the sent line.
+async function appealRoundTrip(browser, origin, output) {
+  for (const width of widths) {
+    const { page, context, state } = await open(
+      browser,
+      origin,
+      width,
+      "suspended",
+    );
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.route(`${origin}/api/player/me*`, (route) => {
+      const body = mine(state.now, "suspended");
+      if (state.actions.some((a) => a.action === "appeal"))
+        body.discipline.suspensions[0].appealSentOn = "2026-12-10";
+      return route.fulfill({ json: body });
+    });
+    await page.goto(playerUrl(origin, "/profile"), {
+      waitUntil: "domcontentloaded",
+    });
+    const send = page.getByRole("button", { name: "Appeal sent" });
+    await send.waitFor();
+    assert.equal(state.actions.length, 0);
+    await page.screenshot({
+      path: `${output}/profile-discipline-${width}.png`,
+      fullPage: true,
+    });
+    await page
+      .locator(".profile-panel", { has: page.locator(".profile-discipline") })
+      .screenshot({ path: `${output}/profile-discipline-panel-${width}.png` });
+    // A refusal keeps the button and says so.
+    state.refuse = "fail";
+    await send.click();
+    await page.getByText("Couldn’t save that.").first().waitFor();
+    await send.waitFor();
+    await page.waitForFunction(
+      () =>
+        ![...document.querySelectorAll("button")].find(
+          (b) => b.textContent === "Appeal sent",
+        )?.disabled,
+    );
+    await send.click();
+    await page.getByText("Appeal sent Dec 10").waitFor();
+    assert.equal(await send.count(), 0);
+    const sent = state.actions.filter((a) => a.action === "appeal").at(-1);
+    assert.equal(sent.id, "s1");
+    assert.equal(sent.expectedVersion, 0);
+    assert.match(sent.requestId, /^[0-9a-f-]{36}$/);
+    await settled(page);
+    await noOverflow(page, `discipline ${width}`);
+    await page.screenshot({
+      path: `${output}/profile-discipline-sent-${width}.png`,
+      fullPage: true,
+    });
     assert.deepEqual(errors, []);
     await context.close();
   }

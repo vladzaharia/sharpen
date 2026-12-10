@@ -183,6 +183,10 @@ export type Actions = {
     result: { saved: true };
   };
   "phone-save": { body: { phone: string }; result: { saved: true } };
+  appeal: {
+    body: { id: string; expectedVersion: number };
+    result: { saved: true };
+  };
   register: {
     body: {
       name: string;

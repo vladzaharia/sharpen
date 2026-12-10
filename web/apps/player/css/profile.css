@@ -202,6 +202,19 @@
     margin: 0;
     font-variant-numeric: tabular-nums;
   }
+  .profile-discipline .profile-line {
+    align-items: center;
+  }
+  .profile-discipline .profile-discipline__label {
+    color: var(--ink);
+    font-size: inherit;
+  }
+  .profile-appeal {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.75rem;
+  }
   .profile-last {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;
@@ -239,7 +252,8 @@
       display: grid;
       gap: 0.15rem;
     }
-    .profile-record .profile-line {
+    .profile-record .profile-line,
+    .profile-discipline .profile-line {
       display: flex;
     }
     .profile-name h2 {
