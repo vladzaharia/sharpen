@@ -403,6 +403,8 @@ export const SCALE: Pack<"scale"> = {
   name: "Scale",
   timeZone: "America/Los_Angeles",
   dailyBudget: 600,
+  hostDaily: { default: 40, hosts: { "t01.scale.test": 120 } },
+  refreshMs: { spots: 6 * HOUR, plain: 6 * HOUR },
   regions: REGIONS,
   rinks,
   groups: GROUPS,
@@ -606,6 +608,9 @@ export type ScaleCall = {
   method: string;
   /** The cookie header and the body the request carried. */
   cookie: string | null;
+  contentType: string | null;
+  /** The `x-page` header, which a test sets to see which headers a request keeps. */
+  xPage: string | null;
   body: string | null;
 };
 /** Every request the scale hosts received, in order. Emptied before each test. */
@@ -645,6 +650,8 @@ export function useScale({ token = false } = {}) {
         at: Date.now(),
         method: init?.method ?? "GET",
         cookie: new Headers(init?.headers).get("cookie"),
+        contentType: new Headers(init?.headers).get("content-type"),
+        xPage: new Headers(init?.headers).get("x-page"),
         body: typeof init?.body === "string" ? init.body : null,
       });
       return scaleSite(input, init);

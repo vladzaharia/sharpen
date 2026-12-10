@@ -1,4 +1,4 @@
-import { rinkSource } from "../packs/index";
+import { PACKS, rinkSource } from "../packs/index";
 import {
   type DateRange,
   type Pack,
@@ -110,11 +110,20 @@ export function botLines(): Record<
           )
           .join("; ")}`
       : "",
-    rinkWaits: asked
-      .map(
+    rinkWaits: [
+      ...asked.map(
         (a) =>
           `After an error from ${a.name} it waits at least ${every(a) === "hour" ? "an hour" : every(a)} before asking for ${a.botWait} again.`,
-      )
-      .join(" "),
+      ),
+      ...(Object.values(PACKS) as Pack[]).flatMap(({ name, refreshMs }) =>
+        refreshMs
+          ? [
+              refreshMs.spots === refreshMs.plain
+                ? `${name} schedules are read every ${period(refreshMs.plain)}.`
+                : `${name} schedules are read every ${period(refreshMs.plain)}, and those that show spots every ${period(refreshMs.spots)}.`,
+            ]
+          : [],
+      ),
+    ].join(" "),
   };
 }

@@ -79,16 +79,11 @@ import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
 import { validServerSignature } from "./server-link";
 import { botLines } from "./stick-puck/adapters/index";
-import { RINK_DEFAULT_BUDGET } from "./stick-puck/feed";
+import { rinkLimits } from "./stick-puck/packs/index";
 import { dmGuild } from "./team/dm";
 import { USER_AGENT } from "./team/league/feed";
 import { IMAGE_EXTENSION } from "./team/league/images";
-import {
-  botLimits,
-  budgetValue,
-  sourceOf,
-  unknownSourcesOff,
-} from "./team/league/sources";
+import { botLimits, sourceOf, unknownSourcesOff } from "./team/league/sources";
 import {
   dashboardPage,
   errorPage,
@@ -502,10 +497,7 @@ async function route(
       gap: String(limits.gap),
       daily: limits.daily.toLocaleString("en-US"),
       global: limits.global.toLocaleString("en-US"),
-      rinks: budgetValue(
-        env.RINK_DAILY_BUDGET,
-        RINK_DEFAULT_BUDGET,
-      ).toLocaleString("en-US"),
+      rinkLimits: rinkLimits(env),
     };
     return new Response(
       botPage.replace(/\{\{(\w+)\}\}/g, (_, name: string) => fill[name] ?? ""),

@@ -35,6 +35,65 @@ export function packOf(id: unknown): (typeof PACKS)[PackId] | undefined {
     : undefined;
 }
 
+/** The pack's own number, lowered by the environment: `"450"` caps every pack, `"vancouver=200,*=450"` caps the named pack and, with `*`, the rest. An unreadable value or entry is ignored. */
+export const packBudget = (pack: Pack, value: unknown): number => {
+  const text = String(value ?? "").trim();
+  const number = (n: string) => (/^\d+$/.test(n) ? Number(n) : undefined);
+  let cap: number | undefined;
+  if (number(text) !== undefined) cap = number(text);
+  else {
+    let rest: number | undefined;
+    for (const entry of text.split(",")) {
+      const at = entry.indexOf("=");
+      const n = number(entry.slice(at + 1).trim());
+      if (at < 0 || n === undefined) continue;
+      const id = entry.slice(0, at).trim();
+      if (id === pack.id) cap = n;
+      else if (id === "*") rest = n;
+    }
+    cap ??= rest;
+  }
+  return Math.min(pack.dailyBudget, cap ?? pack.dailyBudget);
+};
+
+/** Requests a day the pack may send to the host; undefined means no cap. */
+export const hostCap = (pack: Pack, host: string): number | undefined => {
+  const own = pack.hostDaily?.hosts;
+  return own && Object.hasOwn(own, host) ? own[host] : pack.hostDaily?.default;
+};
+
+/** The largest host cap of the pack, if it has any. */
+const largestHostCap = (pack: Pack): number | undefined => {
+  const caps = [
+    pack.hostDaily?.default,
+    ...Object.values(pack.hostDaily?.hosts ?? {}),
+  ].filter((n): n is number => n !== undefined);
+  return caps.length ? Math.max(...caps) : undefined;
+};
+
+/** The bot page's daily limits for rink schedules, from the numbers the feed enforces. */
+export const rinkLimits = (env: { RINK_DAILY_BUDGET?: unknown }): string => {
+  const packs = Object.values(PACKS) as Pack[];
+  const budgets = packs.map((p) => packBudget(p, env.RINK_DAILY_BUDGET));
+  const caps = packs
+    .map(largestHostCap)
+    .filter((n): n is number => n !== undefined);
+  const fmt = (n: number) => n.toLocaleString("en-US");
+  const parts = packs.map((p, i) =>
+    i === 0
+      ? `${fmt(budgets[i] ?? 0)} requests for ${p.name} rink schedule sites`
+      : `${fmt(budgets[i] ?? 0)} for ${p.name}`,
+  );
+  const budget = budgets.every((n) => n === budgets[0])
+    ? `${fmt(budgets[0] ?? 0)} requests for ice rink schedule sites in each city`
+    : parts.length > 1
+      ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`
+      : (parts[0] ?? "");
+  return caps.length
+    ? `${budget}, and at most ${fmt(Math.max(...caps))} to any one site`
+    : budget;
+};
+
 /** The rink's source for a kind; undefined when it lists none. */
 export const rinkSource = (
   rink: Rink,
