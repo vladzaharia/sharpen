@@ -7,7 +7,7 @@ import {
   TEAMS_UNAVAILABLE_NOTICE,
 } from "../src/copy";
 import { MODULES, type ModuleId, moduleOn } from "../src/core/module-registry";
-import type { Choice, Dashboard } from "./client";
+import type { Choice, SettingsData } from "./client";
 import {
   Button,
   ConfirmDialog,
@@ -21,9 +21,9 @@ import { useWrite } from "./use-write";
 import { useWorkspace } from "./workspace";
 
 /** The module switches, in registry order: Turn on and Turn off, for server administrators (settings design 2.1). */
-export function ModuleSwitches({ data }: { data: Dashboard }) {
+export function ModuleSwitches({ data }: { data: SettingsData }) {
   const { guild } = useWorkspace();
-  const write = useWrite(guild, data.csrf);
+  const write = useWrite(guild, data.csrf, "settings");
   const [open, setOpen] = useState<ModuleId | null>(null);
   const status = data.teamModule;
   const canSwitch = data.actor.canSwitchModules;
@@ -247,7 +247,7 @@ export function AccessPanel({
   locked,
   error,
 }: {
-  data: Dashboard;
+  data: SettingsData;
   /** The Sharpener and Organizer roles show only while Sharpening is on. */
   sharpening: boolean;
   locked: boolean;

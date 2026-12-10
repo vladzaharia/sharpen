@@ -36,6 +36,12 @@ export type Dashboard = Omit<Rpc<"dashboard">, "ringHistory"> & {
     replaced_at: number;
   }[];
 };
+/** `GET /api/settings`: what the Settings page and the menu read, with no module work. */
+export type SettingsData = Rpc<"settingsRead"> & {
+  channels: Choice[];
+  roles: Choice[];
+  csrf: string;
+};
 export type ProfileContext = {
   timeZone?: string;
   profile: Profile;
@@ -338,6 +344,12 @@ export const dashboardQuery = (guild: string) =>
     queryKey: [...workspaceKey(guild), "dashboard"],
     queryFn: ({ signal }) =>
       get<Dashboard>("/api/dashboard", { guild, signal }),
+  });
+export const settingsQuery = (guild: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(guild), "settings"],
+    queryFn: ({ signal }) =>
+      get<SettingsData>("/api/settings", { guild, signal }),
   });
 export const profileQuery = (guild: string, id?: string) =>
   queryOptions({

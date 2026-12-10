@@ -5,8 +5,8 @@ import { CYCLES, cyclesLeft, OFFER_SETTING_LABELS } from "../src/copy";
 import { moduleOn, offersEnabled } from "../src/core/module-registry";
 import { OFFERS_LIVE } from "../src/core/offers";
 import { DEFAULT_TIMEZONE } from "../src/zones";
-import { type Dashboard, serversQuery } from "./client";
-import { DashboardContent } from "./dashboard";
+import { type Dashboard, type SettingsData, serversQuery } from "./client";
+import { DashboardContent, SettingsReadContent } from "./dashboard";
 import { AccessPanel, ModuleSwitches } from "./settings";
 import { LeagueConnectionPanel } from "./team/league";
 import { MessageDefaultsPanel, QuietHoursPanel } from "./team/messages";
@@ -505,9 +505,9 @@ function RequestList({ data }: { data: Dashboard }) {
 
 export function Settings() {
   return (
-    <DashboardContent>
+    <SettingsReadContent>
       {(data) => <SettingsContent data={data} />}
-    </DashboardContent>
+    </SettingsReadContent>
   );
 }
 
@@ -603,7 +603,7 @@ function ZoneField({ defaultValue }: { defaultValue: string }) {
   );
 }
 
-function SettingsContent({ data }: { data: Dashboard }) {
+function SettingsContent({ data }: { data: SettingsData }) {
   const { guild } = useWorkspace();
   const servers = useQuery(serversQuery());
   const save = useWrite(guild, data.csrf);

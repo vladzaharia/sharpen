@@ -5417,6 +5417,29 @@ export class Workshop extends DurableObject<Env> {
     new SignIns(this.ctx.storage.sql).forget(key);
   }
 
+  /**
+   * What the Settings page reads (settings design 4.2): a manager, an administrator or a sharpener
+   * may ask, with no module work and no equipment sync, so it loads with every module off.
+   */
+  async settingsRead(actor: Actor, guildId?: string) {
+    const access = computeAccess(actor, this.settings(), this.sharpeningOn());
+    if (!access.manager && !access.sharpener)
+      throw new InputError("Operator access required.");
+    return this.settingsFields(
+      actor,
+      this.settings(),
+      await this.assignableRoles(guildId),
+    );
+  }
+  /** `POST /api/settings`: the module switch, one mutation through `runMutation`'s transaction. */
+  async submitSettings(
+    actor: Actor,
+    guildId: string,
+    payload: Record<string, unknown>,
+  ) {
+    if (payload.action !== "module-state") return { error: "Unknown action." };
+    return this.submit(actor, guildId, payload);
+  }
   async dashboard(actor: Actor, guildId?: string) {
     this.operator(actor);
     await this.syncEquipment(guildId);
@@ -5439,6 +5462,49 @@ export class Workshop extends DurableObject<Env> {
     } catch {
       return "failed";
     }
+  }
+  /** The part of the snapshot that Settings reads, which needs no sharpening data. */
+  private settingsFields(
+    actor: Actor,
+    settings: Settings,
+    assignable: Assignable,
+  ) {
+    return {
+      equipment: {
+        ...this.equipmentPolicy(),
+        id: this.equipmentId(),
+        members: this.ctx.storage.kv.get<string[]>("equipment-members") ?? [],
+        epoch: this.ctx.storage.kv.get<number>("equipment-epoch") ?? 0,
+      },
+      settings,
+      enabledModules: enabledModules(modulesOf(this.ctx.storage)),
+      teamModule: this.teamModuleStatus(assignable),
+      /** The server's message defaults, for Settings; null while teams are off. */
+      messageDefaults: this.messageDefaults(),
+      actor: {
+        id: actor.id,
+        name: actor.name,
+        avatar: actor.avatar,
+        admin: isAdmin(actor),
+        manager: computeAccess(actor, this.settings(), this.sharpeningOn())
+          .manager,
+        canSwitchModules: canSwitchModules(
+          computeAccess(actor, this.settings()),
+        ),
+      },
+      panels: this.ctx.storage.sql
+        .exec<{
+          id: string;
+          channel_id: string;
+          message_id: string | null;
+          active: number;
+          pin: number;
+          last_error: string | null;
+        }>(
+          "SELECT id, channel_id, message_id, active, pin, last_error FROM posts WHERE kind = 'panel' AND (active = 1 OR last_error IS NOT NULL) ORDER BY publish_at DESC",
+        )
+        .toArray(),
+    };
   }
   private snapshot(actor: Actor, assignable: Assignable = null) {
     this.operator(actor);
@@ -5504,28 +5570,7 @@ export class Workshop extends DurableObject<Env> {
       )
       .toArray();
     return {
-      equipment: {
-        ...this.equipmentPolicy(),
-        id: this.equipmentId(),
-        members: this.ctx.storage.kv.get<string[]>("equipment-members") ?? [],
-        epoch: this.ctx.storage.kv.get<number>("equipment-epoch") ?? 0,
-      },
-      settings,
-      enabledModules: enabledModules(modulesOf(this.ctx.storage)),
-      teamModule: this.teamModuleStatus(assignable),
-      /** The server's message defaults, for Settings; null while teams are off. */
-      messageDefaults: this.messageDefaults(),
-      actor: {
-        id: actor.id,
-        name: actor.name,
-        avatar: actor.avatar,
-        admin: isAdmin(actor),
-        manager: computeAccess(actor, this.settings(), this.sharpeningOn())
-          .manager,
-        canSwitchModules: canSwitchModules(
-          computeAccess(actor, this.settings()),
-        ),
-      },
+      ...this.settingsFields(actor, settings, assignable),
       hollows: HOLLOW_CATALOG.map((h) => ({
         ...h,
         common: commonHollowIds(this.stock()).includes(h.id),
@@ -5536,18 +5581,6 @@ export class Workshop extends DurableObject<Env> {
       })),
       sessions,
       requests: this.requestRows(),
-      panels: this.ctx.storage.sql
-        .exec<{
-          id: string;
-          channel_id: string;
-          message_id: string | null;
-          active: number;
-          pin: number;
-          last_error: string | null;
-        }>(
-          "SELECT id, channel_id, message_id, active, pin, last_error FROM posts WHERE kind = 'panel' AND (active = 1 OR last_error IS NOT NULL) ORDER BY publish_at DESC",
-        )
-        .toArray(),
       ringHistory: this.ctx.storage.sql
         .exec("SELECT * FROM ring_history ORDER BY replaced_at DESC LIMIT 100")
         .toArray(),

@@ -1,0 +1,220 @@
+import { runInDurableObject, SELF } from "cloudflare:test";
+import { describe, expect, it } from "vitest";
+import { signCookie } from "../src/auth";
+import { MODULE_IDS, moduleOn } from "../src/core/module-registry";
+import type { Actor } from "../src/settings";
+import {
+  admin,
+  channelId,
+  failure,
+  guildId,
+  nextId,
+  userId,
+  workshop,
+} from "./helpers";
+import { expectLogs, outbound } from "./setup";
+
+const secret = "test-session-secret-at-least-32-characters";
+const csrf = "test-csrf-token";
+const [managerRole, sharpenerRole, captainRole] = [
+  "100000000000000601",
+  "100000000000000602",
+  "100000000000000603",
+];
+const adminRole = "100000000000000604";
+const as = (roles: string[], permissions = "0"): Actor => ({
+  id: nextId(),
+  name: "Someone",
+  roles,
+  permissions,
+});
+// A fresh person per call: the server remembers a member's roles for a while.
+let who = userId;
+const cookie = async () =>
+  `sharpen_session=${await signCookie({ id: who, name: "Someone", csrf, expires: Date.now() + 600000 }, secret)}`;
+function member(roles: string[]) {
+  who = nextId();
+  outbound.mockImplementation(async (input) => {
+    const url = String(input);
+    if (url.includes("/users/@me/guilds"))
+      return Response.json([{ id: guildId, name: "First team" }]);
+    if (url.endsWith(`/members/${who}`))
+      return Response.json({ roles, user: { username: "Someone" } });
+    if (url.endsWith("/roles"))
+      return Response.json([
+        { id: guildId, name: "everyone", permissions: "0" },
+        { id: adminRole, name: "Admins", permissions: "32" },
+      ]);
+    if (url.endsWith(`/guilds/${guildId}`))
+      return Response.json({ owner_id: "100000000000000099" });
+    if (url.endsWith("/channels"))
+      return Response.json([{ id: channelId, name: "team", type: 0 }]);
+    throw new Error("Unexpected network request");
+  });
+}
+const configure = () =>
+  workshop().mutate(admin, guildId, {
+    requestId: crypto.randomUUID(),
+    action: "settings",
+    settings: {
+      managerRoleIds: [managerRole],
+      operatorRoleId: sharpenerRole,
+      captainRoleId: captainRole,
+    },
+  });
+const switchModule = (
+  actor: Actor,
+  module: string,
+  on: boolean,
+  requestId = crypto.randomUUID(),
+) =>
+  workshop().submitSettings(actor, guildId, {
+    requestId,
+    action: "module-state",
+    module,
+    on,
+  });
+const get = async () =>
+  SELF.fetch("https://sharpen.example/api/settings", {
+    headers: { Cookie: await cookie() },
+  });
+const post = async (body: object) =>
+  SELF.fetch("https://sharpen.example/api/settings", {
+    method: "POST",
+    headers: {
+      Cookie: await cookie(),
+      Origin: "https://sharpen.example",
+      "X-CSRF-Token": csrf,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ requestId: crypto.randomUUID(), ...body }),
+  });
+const allOff = async () => {
+  for (const id of MODULE_IDS) await switchModule(admin, id, false);
+};
+
+describe("GET /api/settings", () => {
+  it("answers administrators and managers, and refuses a Captain and a player", async () => {
+    await configure();
+    member([adminRole]);
+    expect((await get()).status).toBe(200);
+    member([managerRole]);
+    const manager = await get();
+    expect(manager.status).toBe(200);
+    expect(await manager.json()).toMatchObject({
+      actor: { manager: true, canSwitchModules: false },
+      csrf,
+    });
+    member([captainRole]);
+    expect((await get()).status).toBe(403);
+    member([]);
+    expect((await get()).status).toBe(403);
+  });
+
+  it("loads with every module off, does no equipment sync and lists every registered module", async () => {
+    await configure();
+    await allOff();
+    member([managerRole]);
+    const response = await get();
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { enabledModules: string[] };
+    expect(body.enabledModules).toEqual([]);
+    for (const id of MODULE_IDS)
+      expect(moduleOn(body as never, id)).toBe(false);
+    const syncs = outbound.mock.calls.filter(([input]) =>
+      String(input).includes("/equipment"),
+    );
+    expect(syncs).toEqual([]);
+    await runInDurableObject(workshop(), async (instance) => {
+      expect(
+        await instance.settingsRead(as([managerRole]), guildId),
+      ).toMatchObject({ enabledModules: [] });
+    });
+    await switchModule(admin, "team", true);
+    await switchModule(admin, "sharpening", true);
+    await switchModule(admin, "stick-puck", true);
+  });
+
+  it("refuses a sharpener once Sharpening is off, who then holds no rank", async () => {
+    await configure();
+    await switchModule(admin, "sharpening", false);
+    member([sharpenerRole]);
+    expect((await get()).status).toBe(403);
+    await switchModule(admin, "sharpening", true);
+    member([sharpenerRole]);
+    expect((await get()).status).toBe(200);
+  });
+});
+
+describe("POST /api/settings", () => {
+  it("lets an administrator switch a module and refuses everyone else", async () => {
+    await configure();
+    expectLogs("request_failed:input");
+    member([managerRole]);
+    expect(
+      (await post({ action: "module-state", module: "team", on: false }))
+        .status,
+    ).toBe(400);
+    member([sharpenerRole]);
+    expect(
+      (await post({ action: "module-state", module: "team", on: false }))
+        .status,
+    ).toBe(400);
+    member([captainRole]);
+    expect(
+      (await post({ action: "module-state", module: "team", on: false }))
+        .status,
+    ).toBe(403);
+    member([adminRole]);
+    const response = await post({
+      action: "module-state",
+      module: "stick-puck",
+      on: false,
+    });
+    expect(response.status).toBe(200);
+    expect(
+      (await workshop().settingsRead(admin, guildId)).enabledModules,
+    ).not.toContain("stick-puck");
+    await switchModule(admin, "stick-puck", true);
+  });
+
+  it("refuses any other action", async () => {
+    expectLogs("request_failed:input");
+    member([adminRole]);
+    expect((await post({ action: "settings", settings: {} })).status).toBe(400);
+  });
+
+  it("serialises concurrent switches and treats a duplicate delivery as one", async () => {
+    const requestId = crypto.randomUUID();
+    const results = await Promise.all([
+      switchModule(admin, "team", false, requestId),
+      switchModule(admin, "team", false, requestId),
+      switchModule(admin, "sharpening", false),
+      switchModule(admin, "stick-puck", false),
+    ]);
+    for (const result of results) expect(result).toHaveProperty("result");
+    expect(
+      (await workshop().settingsRead(admin, guildId)).enabledModules,
+    ).toEqual([]);
+    // The duplicate delivery answers with the first result.
+    expect(results[1]).toEqual(results[0]);
+    await Promise.all(MODULE_IDS.map((id) => switchModule(admin, id, true)));
+    expect(
+      (await workshop().settingsRead(admin, guildId)).enabledModules,
+    ).toEqual(expect.arrayContaining(["sharpening", "stick-puck"]));
+  });
+
+  it("rejects a switch from a manager inside the Workshop", async () => {
+    await configure();
+    expect(
+      await failure((instance) =>
+        instance.mutate(as([managerRole]), guildId, {
+          requestId: crypto.randomUUID(),
+          action: "module-state",
+          module: "team",
+          on: false,
+        }),
+      ),
+    ).toBe("Only a server administrator can change this.");
+  });
+});

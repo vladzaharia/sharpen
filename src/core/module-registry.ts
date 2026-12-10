@@ -181,6 +181,8 @@ const CALLS: Record<string, Owner> = {
     "bootstrap",
     "bootstrapGuildDirectory",
     "dashboard",
+    "settingsRead",
+    "submitSettings",
     "serverBrand",
     "timeZone",
     "profile",

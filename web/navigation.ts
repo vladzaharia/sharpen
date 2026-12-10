@@ -135,3 +135,8 @@ export function operatorGroups({
   groups.push({ module: "server", items: [settings] });
   return groups;
 }
+
+/** Where `/` lands while Sharpening is off: the first module that is on and has a page, else Settings. */
+export const MODULE_HOME: Partial<Record<string, string>> = {
+  team: games.to,
+};

@@ -205,7 +205,7 @@ async function checkActivityAt(
           },
         });
       }
-      if (url.pathname === "/api/dashboard")
+      if (url.pathname === "/api/dashboard" || url.pathname === "/api/settings")
         return route.fulfill({ json: fixture });
       if (url.pathname === "/api/action") {
         assert.equal(request.headers()["x-csrf-token"], "activity-csrf");

@@ -896,7 +896,7 @@ try {
             sync: { completedAt: 1893499200000 },
           },
         });
-      if (u.pathname === "/api/dashboard")
+      if (u.pathname === "/api/dashboard" || u.pathname === "/api/settings")
         return route.fulfill({
           json: teamsOn
             ? {

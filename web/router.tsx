@@ -5,6 +5,7 @@ import {
   lazyRouteComponent,
 } from "@tanstack/react-router";
 import { labelScanCaseSensitive, routePaths } from "./routes";
+import { gated, Home } from "./sharpening-gate";
 import { NotFound, Workspace } from "./workspace";
 
 export type Search = Record<string, string | undefined>;
@@ -13,10 +14,16 @@ const root = createRootRoute({
   component: Workspace,
   notFoundComponent: NotFound,
 });
+const OverviewPage = lazyRouteComponent(
+  () => import("./operations"),
+  "Overview",
+);
 const overview = createRoute({
   getParentRoute: () => root,
   path: "/",
-  component: lazyRouteComponent(() => import("./operations"), "Overview"),
+  component: function Landing() {
+    return <Home Overview={OverviewPage} />;
+  },
 });
 const dashboard = createRoute({
   getParentRoute: () => root,
@@ -91,14 +98,13 @@ const team = createRoute({
 const labels = createRoute({
   getParentRoute: () => root,
   path: "/labels",
-  component: lazyRouteComponent(() => import("./labels"), "Labels"),
+  component: gated(lazyRouteComponent(() => import("./labels"), "Labels")),
 });
 const scan = createRoute({
   getParentRoute: () => root,
   path: routePaths.scan,
-  component: lazyRouteComponent(
-    () => import("./apps/sharpening/scan-setup"),
-    "Scanner",
+  component: gated(
+    lazyRouteComponent(() => import("./apps/sharpening/scan-setup"), "Scanner"),
   ),
 });
 const eventView = createRoute({
@@ -110,9 +116,8 @@ const labelScan = createRoute({
   getParentRoute: () => root,
   path: routePaths.labelScan,
   caseSensitive: labelScanCaseSensitive,
-  component: lazyRouteComponent(
-    () => import("./apps/sharpening/scan-setup"),
-    "Scanner",
+  component: gated(
+    lazyRouteComponent(() => import("./apps/sharpening/scan-setup"), "Scanner"),
   ),
 });
 const apps = createRoute({

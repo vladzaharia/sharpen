@@ -90,7 +90,14 @@ try {
             json: { error: "Team management is off." },
           }),
     );
-    await page.route(`${origin}/api/action**`, async (route) => {
+    // Settings and the menu read the modules from /api/settings; the switch posts there too.
+    const act = async (route) => {
+      if (route.request().method() === "GET") {
+        await route.fulfill({
+          json: { ...fixture, equipment, enabledModules },
+        });
+        return;
+      }
       const payload = route.request().postDataJSON();
       writes.push(payload);
       for (const resolve of writeWaiters.splice(0)) resolve(payload);
@@ -127,7 +134,9 @@ try {
                 members: ["100000000000000002", "100000000000000009"],
               };
       await route.fulfill({ json: { saved: true } });
-    });
+    };
+    await page.route(`${origin}/api/action**`, act);
+    await page.route(`${origin}/api/settings**`, act);
     await page.route(`${origin}/api/profile?*`, (route) =>
       route.fulfill({ status: 403, json: { error: "Profile unavailable." } }),
     );
@@ -375,6 +384,13 @@ try {
     await navigation("Settings");
     await page.locator('[name="slotMinutes"]').waitFor();
     // Both modules ship on: each switch says what stops before it turns off.
+    // One row per registered module, in registry order, from the settings read.
+    const moduleRows = page.locator(".record-list .record strong");
+    assert.deepEqual(await moduleRows.allTextContents(), [
+      "Team management",
+      "Sharpening",
+      "Stick and Puck",
+    ]);
     const switchButton = (state, module) =>
       page.getByRole("button", {
         name: `Turn ${state} ${module}`,

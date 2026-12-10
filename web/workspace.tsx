@@ -32,14 +32,13 @@ import {
   useSyncExternalStore,
 } from "react";
 import { MY_PROFILE } from "../src/copy";
-import { moduleOn } from "../src/core/module-registry";
+import { type ModuleId, moduleOn } from "../src/core/module-registry";
 import { CANONICAL_ORIGIN } from "../src/origin";
 import { clearQueues } from "./apps/queue";
 import {
   ApiError,
   activityStage,
   appsQuery,
-  dashboardQuery,
   embedded,
   get,
   hostSession,
@@ -49,6 +48,7 @@ import {
   rememberServer,
   type Server,
   serversQuery,
+  settingsQuery,
   signOut as signOutRequest,
   subscribeStage,
   workspaceKey,
@@ -705,18 +705,18 @@ function DashboardShell({
     enabled: true,
     retry: false,
   });
-  const modules = useQuery({ ...dashboardQuery(guild), enabled: operator });
+  // The menu and Settings read the same modules from the same endpoint.
+  const modules = useQuery({ ...settingsQuery(guild), enabled: operator });
   // A Captain or Alternate who is not an operator reaches their pages from the header; the server's rank decides.
   const leadTeams = (teamsOn.data?.teams ?? []).filter(
     (team) => team.rank === "captain" || team.rank === "alternate",
   );
-  const dashboard = useQuery({ ...dashboardQuery(guild), enabled: operator });
+  const on = (id: ModuleId) => moduleOn(modules.data, id);
   const navigation = operatorGroups({
     scheduler: !!server?.scheduler,
-    sharpening: moduleOn(dashboard.data, "sharpening"),
+    sharpening: on("sharpening"),
     teams: {
-      // Read as Settings reads it: from the enabled modules the dashboard sends.
-      on: moduleOn(modules.data, "team"),
+      on: on("team"),
       players: !!teamsOn.data?.players,
       manager: !!teamsOn.data?.manager,
     },
