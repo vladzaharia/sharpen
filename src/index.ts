@@ -24,7 +24,9 @@ import {
   validCsrf,
   validOrigin,
 } from "./auth";
-import { installUrl } from "./channel-permissions";
+import { installUrl, validateSlotChannel } from "./channel-permissions";
+import { SLOT_CHANNEL_REFUSED } from "./copy";
+import { CHANNEL_SLOTS, type SlotId } from "./core/module-registry";
 import { discordRequest, verifyDiscordRequest } from "./discord";
 import { webUrl, withWebOrigin } from "./discord-layout";
 import { privateReply } from "./discord-ui";
@@ -589,33 +591,48 @@ async function route(
             : undefined,
         ),
       );
-    const destination =
+    // Every channel a slot is saved or posted to is checked in this server first.
+    const destinations: [SlotId, unknown][] =
       payload.action === "settings"
-        ? (payload.settings as Record<string, unknown> | undefined)
-            ?.announcementChannelId
-        : payload.action === "schedule" ||
-            payload.action === "panel" ||
-            payload.action === "post-channel" ||
-            payload.action === "session-edit"
-          ? payload.channelId
-          : undefined;
-    if (destination) {
+        ? CHANNEL_SLOTS.flatMap((slot): [SlotId, unknown][] =>
+            "settings" in slot.stored
+              ? [
+                  [
+                    slot.id,
+                    slot.stored.settings
+                      .split(".")
+                      .reduce<unknown>(
+                        (node, key) =>
+                          node && typeof node === "object"
+                            ? (node as Record<string, unknown>)[key]
+                            : undefined,
+                        payload.settings,
+                      ),
+                  ],
+                ]
+              : [],
+          ).filter(([, id]) => typeof id === "string" && isSnowflake(id))
+        : payload.action === "panel" || payload.action === "post-channel"
+          ? [["sharpening.panel", payload.channelId]]
+          : payload.action === "schedule" || payload.action === "session-edit"
+            ? [["sharpening.sessions", payload.channelId]]
+            : [];
+    for (const [slot, destination] of destinations) {
+      if (!destination) continue;
       if (!isSnowflake(destination))
         return Response.json(
           { error: "Choose a Discord channel." },
           { status: 400 },
         );
-      const channel = await discordRequest<{ guild_id?: string; type: number }>(
-        "GET",
-        `/channels/${destination}`,
-        undefined,
-        env.DISCORD_BOT_TOKEN,
-      );
-      if (channel?.guild_id !== guildId || ![0, 5].includes(channel.type))
-        return Response.json(
-          { error: "Choose a text channel in this server." },
-          { status: 400 },
-        );
+      if (
+        !(await validateSlotChannel(
+          env.DISCORD_BOT_TOKEN,
+          guildId,
+          slot,
+          destination,
+        ))
+      )
+        return Response.json({ error: SLOT_CHANNEL_REFUSED }, { status: 400 });
     }
     const outcome = await workshop.submit(auth.actor, guildId, payload);
     if ("error" in outcome) throw new InputError(outcome.error, outcome.field);

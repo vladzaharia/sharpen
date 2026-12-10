@@ -77,9 +77,31 @@ export const SLOT_COPY = {
   },
   "team.leagueAlerts": {
     label: "League alerts",
-    receives: "Season and sync problems",
+    receives: "Season and schedule problems",
+  },
+  "stick-puck.schedule": {
+    label: "Stick and Puck",
+    receives: "The weekly Stick and Puck post",
   },
 } as const;
+/** Role slots: the label and what the role grants (settings design 3.2, second table). */
+export const ROLE_SLOT_COPY = {
+  "core.managers": { label: "Managers", grants: "Settings and teams" },
+  "sharpening.sharpeners": { label: "Sharpeners", grants: "Run sessions" },
+  "sharpening.organizers": { label: "Organizers", grants: "Schedule sessions" },
+  "sharpening.reserve": { label: "Can reserve", grants: "Book a slot" },
+  "sharpening.priority": { label: "Priority", grants: "Book early" },
+  "team.captains": { label: "Captains", grants: "Captain on their teams" },
+  "team.alternates": {
+    label: "Alternates",
+    grants: "Alternate on their teams",
+  },
+  "team.role": { label: "Team role", grants: "Team membership and card ping" },
+} as const;
+/** A slot's value that is not a channel id. */
+export const SLOT_CHANNEL_INVALID = "Choose a channel.";
+/** A slot's channel that is in another server, is not a text channel, or cannot be found. */
+export const SLOT_CHANNEL_REFUSED = "Choose a text channel in this server.";
 /** The badge of a slot that is set but not working; a working or unset slot gets none. */
 export const SLOT_BADGE = {
   missing: "Missing",

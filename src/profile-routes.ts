@@ -14,8 +14,9 @@ import {
   channelPermissions,
   hasPostPermissions,
   installUrl,
+  validateSlotChannel,
 } from "./channel-permissions";
-import { CA_ONLY } from "./copy";
+import { CA_ONLY, SLOT_CHANNEL_REFUSED } from "./copy";
 import { moduleOn } from "./core/module-registry";
 import {
   type LogoPorts,
@@ -717,22 +718,18 @@ export async function profileRoute(
   if (url.pathname === "/api/team/action") {
     const off = await workshop.teamRefusal();
     if (off) throw new InputError(off);
-    // The Alerts channel must be one the bot can read in this server; the Workshop checks the tier.
-    if (payload.action === "alerts-channel" && payload.channelId) {
-      const roles = await discordRequest<GuildRole[]>(
-        "GET",
-        `/guilds/${guildId}/roles`,
-        undefined,
+    // The League alerts channel must be in this server; the Workshop checks the tier.
+    if (
+      payload.action === "alerts-channel" &&
+      payload.channelId &&
+      !(await validateSlotChannel(
         env.DISCORD_BOT_TOKEN,
-      );
-      const channels = await readChannels(env, guildId, roles ?? []).catch(
-        () => {
-          throw new InputError("Couldn’t check that channel. Try again.");
-        },
-      );
-      if (!channels.some((channel) => channel.id === payload.channelId))
-        throw new InputError("Choose a channel in this server.", "channelId");
-    }
+        guildId,
+        "team.leagueAlerts",
+        String(payload.channelId),
+      ))
+    )
+      throw new InputError(SLOT_CHANNEL_REFUSED, "channelId");
     const outcome = await workshop.submitTeam(auth.actor, payload);
     if ("error" in outcome) throw new InputError(outcome.error, outcome.field);
     return Response.json(outcome.result);

@@ -1,4 +1,4 @@
-import { MODULE_NAMES, type SLOT_COPY } from "../copy";
+import { MODULE_NAMES, type ROLE_SLOT_COPY, type SLOT_COPY } from "../copy";
 
 /**
  * The modules a server can switch, as pure data shared by the Worker and the
@@ -21,7 +21,7 @@ export const MODULES: readonly ModuleDescriptor[] = [
   { id: "stick-puck", name: MODULE_NAMES["stick-puck"], default: "on" },
 ];
 
-/** Where a slot is stored: a path into the settings, or a team's own channel. */
+/** A channel slot's id. */
 export type SlotId = keyof typeof SLOT_COPY;
 /** What a slot's channel must allow the bot: post, post and pin, or start a private thread. */
 export type SlotNeeds = "post" | "pin" | "thread";
@@ -39,8 +39,10 @@ export type ChannelSlot = {
   /** "core" slots never switch off. */
   module: ModuleId | "core";
   scope: "server" | "team";
-  /** Dotted path into the stored settings, or `teams.channel_id` for a team's own channel. */
-  stored: string;
+  /** A dotted path into the stored settings, or a table column (a team's own channel, the Stick and Puck channel). */
+  stored:
+    | { settings: string }
+    | { column: "teams.channel_id" | "sp_settings.channel_id" };
   /** Tried in order by their own stored value only, not by their chains: a Captains thread never lands in the Game posts channel. */
   fallback: readonly SlotId[];
   end: SlotEnd;
@@ -53,7 +55,7 @@ export const CHANNEL_SLOTS: readonly ChannelSlot[] = [
     id: "core.announcements",
     module: "core",
     scope: "server",
-    stored: "announcementsChannelId",
+    stored: { settings: "announcementsChannelId" },
     fallback: [],
     end: "none",
     needs: "post",
@@ -63,7 +65,7 @@ export const CHANNEL_SLOTS: readonly ChannelSlot[] = [
     id: "sharpening.sessions",
     module: "sharpening",
     scope: "server",
-    stored: "announcementChannelId",
+    stored: { settings: "announcementChannelId" },
     fallback: ["core.announcements"],
     end: "invoked",
     needs: "post",
@@ -73,7 +75,7 @@ export const CHANNEL_SLOTS: readonly ChannelSlot[] = [
     id: "sharpening.panel",
     module: "sharpening",
     scope: "server",
-    stored: "sharpening.panelChannelId",
+    stored: { settings: "sharpening.panelChannelId" },
     fallback: ["sharpening.sessions", "core.announcements"],
     end: "invoked",
     needs: "pin",
@@ -83,7 +85,7 @@ export const CHANNEL_SLOTS: readonly ChannelSlot[] = [
     id: "team.channel",
     module: "team",
     scope: "team",
-    stored: "teams.channel_id",
+    stored: { column: "teams.channel_id" },
     fallback: ["team.games", "core.announcements"],
     end: "none",
     needs: "post",
@@ -93,7 +95,7 @@ export const CHANNEL_SLOTS: readonly ChannelSlot[] = [
     id: "team.games",
     module: "team",
     scope: "server",
-    stored: "team.gamesChannelId",
+    stored: { settings: "team.gamesChannelId" },
     fallback: ["core.announcements"],
     end: "none",
     needs: "post",
@@ -103,7 +105,7 @@ export const CHANNEL_SLOTS: readonly ChannelSlot[] = [
     id: "team.captains",
     module: "team",
     scope: "server",
-    stored: "team.captainsChannelId",
+    stored: { settings: "team.captainsChannelId" },
     fallback: ["team.channel"],
     end: "dm",
     needs: "thread",
@@ -113,8 +115,18 @@ export const CHANNEL_SLOTS: readonly ChannelSlot[] = [
     id: "team.leagueAlerts",
     module: "team",
     scope: "server",
-    stored: "team.alertsChannelId",
+    stored: { settings: "team.alertsChannelId" },
     fallback: [],
+    end: "none",
+    needs: "post",
+    editor: "manager",
+  },
+  {
+    id: "stick-puck.schedule",
+    module: "stick-puck",
+    scope: "server",
+    stored: { column: "sp_settings.channel_id" },
+    fallback: ["core.announcements"],
     end: "none",
     needs: "post",
     editor: "manager",
@@ -123,6 +135,103 @@ export const CHANNEL_SLOTS: readonly ChannelSlot[] = [
 export const SLOT_REGISTRY = Object.fromEntries(
   CHANNEL_SLOTS.map((slot) => [slot.id, slot]),
 ) as Record<SlotId, ChannelSlot>;
+
+export type RoleSlotId = keyof typeof ROLE_SLOT_COPY;
+/**
+ * A role slot (settings design 3.2, second table): a rank a role grants. A server maps each to
+ * existing roles; the bot never creates one. `unset` says what holds while no role is chosen.
+ */
+export type RoleSlot = {
+  id: RoleSlotId;
+  module: ModuleId | "core";
+  scope: "server" | "team";
+  /** A settings key, or the team's linked roles. */
+  stored: { settings: string } | { table: "team_roles" };
+  /** How many roles it takes; one when absent. */
+  many?: number;
+  editor: "admin" | "manager";
+  unset:
+    | "administrators"
+    | "sharpeners and administrators"
+    | "everyone"
+    | "no early booking"
+    | "rank overrides"
+    | "no members";
+};
+const role = (
+  id: RoleSlotId,
+  module: RoleSlot["module"],
+  stored: RoleSlot["stored"],
+  editor: RoleSlot["editor"],
+  unset: RoleSlot["unset"],
+  extra: Partial<RoleSlot> = {},
+): RoleSlot => ({
+  id,
+  module,
+  scope: "server",
+  stored,
+  editor,
+  unset,
+  ...extra,
+});
+export const ROLE_SLOTS: readonly RoleSlot[] = [
+  role(
+    "core.managers",
+    "core",
+    { settings: "managerRoleIds" },
+    "admin",
+    "administrators",
+    { many: 5 },
+  ),
+  role(
+    "sharpening.sharpeners",
+    "sharpening",
+    { settings: "operatorRoleId" },
+    "admin",
+    "administrators",
+  ),
+  role(
+    "sharpening.organizers",
+    "sharpening",
+    { settings: "organizerRoleId" },
+    "admin",
+    "sharpeners and administrators",
+  ),
+  role(
+    "sharpening.reserve",
+    "sharpening",
+    { settings: "bookingRoleId" },
+    "admin",
+    "everyone",
+  ),
+  role(
+    "sharpening.priority",
+    "sharpening",
+    { settings: "priorityRoleId" },
+    "admin",
+    "no early booking",
+  ),
+  role(
+    "team.captains",
+    "team",
+    { settings: "captainRoleId" },
+    "manager",
+    "rank overrides",
+  ),
+  role(
+    "team.alternates",
+    "team",
+    { settings: "alternateRoleId" },
+    "manager",
+    "rank overrides",
+  ),
+  role("team.role", "team", { table: "team_roles" }, "manager", "no members", {
+    scope: "team",
+  }),
+];
+export const ROLE_REGISTRY = Object.fromEntries(
+  ROLE_SLOTS.map((slot) => [slot.id, slot]),
+) as Record<RoleSlotId, RoleSlot>;
 
 /**
  * Who owns a Workshop entry point (settings design 2.5): a module, refused while it is off;

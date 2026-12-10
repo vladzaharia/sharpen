@@ -1,4 +1,5 @@
 import { OFFER_SETTING_LABELS } from "./copy";
+import { slotValue } from "./core/slots";
 import { InputError } from "./errors";
 import { isSnowflake } from "./protocol";
 import { DEFAULT_TEAM_SETTINGS, validateTeamSettings } from "./team/settings";
@@ -101,7 +102,6 @@ export function validateSettings(
     "alternateRoleId",
     "priorityRoleId",
     "bookingRoleId",
-    "announcementChannelId",
   ] as const) {
     const value = (input as Record<string, unknown>)[key] ?? "";
     if (typeof value !== "string" || (value !== "" && !isSnowflake(value)))
@@ -111,20 +111,16 @@ export function validateSettings(
       throw new InputError("Choose a role other than @everyone.", key);
     settings[key] = value;
   }
+  settings.announcementChannelId = slotValue(
+    "sharpening.sessions",
+    (input as Record<string, unknown>).announcementChannelId,
+  );
   // A save from a screen without the Announcements slot keeps it.
-  const announcements =
+  settings.announcementsChannelId = slotValue(
+    "core.announcements",
     (input as Record<string, unknown>).announcementsChannelId ??
-    previous?.announcementsChannelId ??
-    "";
-  if (
-    typeof announcements !== "string" ||
-    (announcements !== "" && !isSnowflake(announcements))
-  )
-    throw new InputError(
-      "Choose a role or channel from the list.",
-      "announcementsChannelId",
-    );
-  settings.announcementsChannelId = announcements;
+      previous?.announcementsChannelId,
+  );
   const managers = (input as Record<string, unknown>).managerRoleIds ?? [];
   if (
     !Array.isArray(managers) ||
@@ -202,10 +198,10 @@ export function validateSettings(
       throw new InputError(`${name}: choose ${min}–${max}.`, key);
     settings.sharpening[key] = value;
   }
-  const panel = given.panelChannelId ?? stored.panelChannelId;
-  if (typeof panel !== "string" || (panel !== "" && !isSnowflake(panel)))
-    throw new InputError("Choose a channel.", "panelChannelId");
-  settings.sharpening.panelChannelId = panel;
+  settings.sharpening.panelChannelId = slotValue(
+    "sharpening.panel",
+    given.panelChannelId ?? stored.panelChannelId,
+  );
   settings.team = validateTeamSettings(
     (input as Record<string, unknown>).team,
     previous?.team,

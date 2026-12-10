@@ -1,18 +1,42 @@
-import { evictDurableObject, runInDurableObject } from "cloudflare:test";
+import {
+  evictDurableObject,
+  runDurableObjectAlarm,
+  runInDurableObject,
+  SELF,
+} from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { slotHealth } from "../src/channel-permissions";
+import { signCookie } from "../src/auth";
+import { healthReads, slotHealth } from "../src/channel-permissions";
+import { SLOT_CHANNEL_REFUSED } from "../src/copy";
 import type { Core } from "../src/core/module";
 import {
   CHANNEL_SLOTS,
+  ROLE_SLOTS,
   type SlotId,
   setModule,
 } from "../src/core/module-registry";
-import { channelOf, resolveChannel } from "../src/core/slots";
+import {
+  candidates,
+  channelOf,
+  resolveChannel,
+  resolveRole,
+  writeSlot,
+} from "../src/core/slots";
 import { validateSettings } from "../src/settings";
+import { spChannel } from "../src/stick-puck/settings";
 import { createAlert } from "../src/team/league/alerts";
-import { admin, guildId, nextId, workshop } from "./helpers";
-import { outbound } from "./setup";
+import { validateTeamSettings } from "../src/team/settings";
+import {
+  admin,
+  due,
+  guildId,
+  interaction,
+  nextId,
+  userId,
+  workshop,
+} from "./helpers";
+import { expectLogs, outbound } from "./setup";
 
 const SEND = 1n << 11n;
 const VIEW = 1n << 10n;
@@ -380,7 +404,10 @@ describe("slotHealth", () => {
         return Response.json([
           { id: guildId, permissions: String(permissions) },
         ]);
-      return channel?.() ?? Response.json({ permission_overwrites: [] });
+      return (
+        channel?.() ??
+        Response.json({ guild_id: guildId, type: 0, permission_overwrites: [] })
+      );
     });
   const health = (slot: SlotId, settings: Record<string, unknown> = all) =>
     within(settings, (core) => slotHealth(core, slot));
@@ -421,5 +448,396 @@ describe("slotHealth", () => {
     expect(
       await health("team.games", { announcementsChannelId: announce }),
     ).toBe("missing");
+  });
+});
+
+const elsewhere = "100000000000000999";
+const replyFor = (
+  permissions: bigint,
+  channel: (() => Response) | null = null,
+) =>
+  outbound.mockImplementation(async (input) => {
+    const url = String(input);
+    if (url.includes("/members/")) return Response.json({ roles: [] });
+    if (url.endsWith("/roles"))
+      return Response.json([{ id: guildId, permissions: String(permissions) }]);
+    return (
+      channel?.() ??
+      Response.json({ guild_id: guildId, type: 0, permission_overwrites: [] })
+    );
+  });
+const healthOf = (slot: SlotId, settings: Record<string, unknown> = all) =>
+  within(settings, (core) => slotHealth(core, slot));
+
+describe("slotHealth: guild, cost and failures", () => {
+  it("is missing for a channel in another server, which is then never posted to", async () => {
+    replyFor(SEND | VIEW, () =>
+      Response.json({
+        guild_id: elsewhere,
+        type: 0,
+        permission_overwrites: [],
+      }),
+    );
+    const settings = { team: { alertsChannelId: alerts } };
+    expect(await healthOf("team.leagueAlerts", settings)).toBe("missing");
+    await within(settings, (core) => {
+      expect(resolveChannel(core, "team.leagueAlerts")).toEqual({ none: true });
+      expect(createAlert(core, "a:f", "stopped:f", 1_000)).toBe(false);
+    });
+  });
+  it("reads the bot's roles once and each channel once for every slot of a render", async () => {
+    replyFor(SEND | VIEW | PIN | THREAD);
+    await within(all, async (core) => {
+      const reads = healthReads();
+      for (const slot of CHANNEL_SLOTS)
+        await slotHealth(core, slot.id, undefined, reads);
+    });
+    const urls = outbound.mock.calls.map(([input]) => String(input));
+    expect(urls.filter((url) => url.includes("/members/"))).toHaveLength(1);
+    expect(urls.filter((url) => url.endsWith("/roles"))).toHaveLength(1);
+    expect(urls.filter((url) => url.includes("/channels/"))).toHaveLength(6);
+  });
+  it("a rate limit reports the last known state, or unknown, without throwing", async () => {
+    replyFor(SEND | VIEW, () => new Response("{}", { status: 429 }));
+    expect(await healthOf("sharpening.sessions")).toBe("unknown");
+    replyFor(SEND | VIEW);
+    expect(await healthOf("sharpening.sessions")).toBe("ok");
+    replyFor(SEND | VIEW, () => new Response("{}", { status: 503 }));
+    expect(await healthOf("sharpening.sessions")).toBe("ok");
+  });
+  it("needs the server's bindings to judge a set slot", async () => {
+    await expect(
+      within(all, (core) =>
+        slotHealth({ storage: core.storage }, "sharpening.sessions"),
+      ),
+    ).rejects.toThrow();
+  });
+});
+
+describe("candidates", () => {
+  it("lists a slot's channels in order with their source, then its end", async () => {
+    await within(
+      all,
+      (core) => {
+        expect(candidates(core, "team.captains", "t1")).toEqual([
+          { channelId: captains, via: "team.captains" },
+          { channelId: games, via: "team.channel" },
+          { dm: true },
+        ]);
+        expect(candidates(core, "team.channel")).toEqual([
+          { channelId: games, via: "team.games" },
+          { channelId: announce, via: "core.announcements" },
+        ]);
+        expect(
+          candidates(core, "sharpening.sessions", undefined, "inv"),
+        ).toEqual([
+          { channelId: sessions, via: "sharpening.sessions" },
+          { channelId: announce, via: "core.announcements" },
+          { channelId: "inv", via: "invoked" },
+        ]);
+        expect(resolveChannel(core, "team.captains", "t1")).toEqual(
+          candidates(core, "team.captains", "t1")[0],
+        );
+      },
+      [["t1", games]],
+    );
+  });
+  it("a module that is off lists nothing, on every post path", async () => {
+    await within(all, (core) => {
+      setModule(core.storage, "sharpening", false, "test", 0);
+      expect(candidates(core, "sharpening.sessions", undefined, "inv")).toEqual(
+        [],
+      );
+      expect(candidates(core, "sharpening.panel")).toEqual([]);
+      core.storage.sql.exec(
+        "INSERT OR REPLACE INTO sp_settings (id, channel_id, post_day, post_hour) VALUES (1, ?, 7, 18)",
+        games,
+      );
+      expect(spChannel(core)).toBe(games);
+      setModule(core.storage, "stick-puck", false, "test", 0);
+      expect(spChannel(core)).toBeNull();
+    });
+  });
+});
+
+describe("Stick and Puck is a slot", () => {
+  it("posts to its own channel, else to announcements, else nowhere", async () => {
+    await within({ announcementsChannelId: announce }, (core) => {
+      core.storage.sql.exec("DELETE FROM sp_settings");
+      expect(spChannel(core)).toBe(announce);
+      core.storage.sql.exec(
+        "INSERT OR REPLACE INTO sp_settings (id, channel_id, post_day, post_hour) VALUES (1, ?, 7, 18)",
+        games,
+      );
+      expect(resolveChannel(core, "stick-puck.schedule")).toEqual({
+        channelId: games,
+        via: "stick-puck.schedule",
+      });
+      expect(spChannel(core)).toBe(games);
+    });
+    await within({}, (core) => {
+      core.storage.sql.exec("DELETE FROM sp_settings");
+      expect(spChannel(core)).toBeNull();
+    });
+  });
+});
+
+describe("one unset and one validation", () => {
+  it("reads null and empty alike, and writes empty", async () => {
+    await within(
+      { announcementsChannelId: null, team: { gamesChannelId: null } },
+      (core) => {
+        expect(resolveChannel(core, "team.games")).toEqual({ none: true });
+      },
+    );
+    const team = validateTeamSettings({ alertsChannelId: null });
+    expect([
+      team.alertsChannelId,
+      team.captainsChannelId,
+      team.gamesChannelId,
+    ]).toEqual(["", "", ""]);
+    expect(writeSlot({}, "sharpening.panel", null)).toEqual({
+      sharpening: { panelChannelId: "" },
+    });
+    expect(writeSlot({}, "team.captains", captains)).toEqual({
+      team: { captainsChannelId: captains },
+    });
+    for (const input of [
+      { announcementsChannelId: "nope" },
+      { announcementChannelId: "nope" },
+      { sharpening: { panelChannelId: "nope" } },
+      { team: { alertsChannelId: "nope" } },
+    ])
+      expect(() => validateSettings(input)).toThrow("Choose a channel.");
+  });
+});
+
+describe("role slots", () => {
+  it("declares every role slot of the design", () => {
+    expect(ROLE_SLOTS.map((slot) => slot.id)).toEqual([
+      "core.managers",
+      "sharpening.sharpeners",
+      "sharpening.organizers",
+      "sharpening.reserve",
+      "sharpening.priority",
+      "team.captains",
+      "team.alternates",
+      "team.role",
+    ]);
+  });
+  it("resolves the stored roles, and nothing for a module that is off", async () => {
+    const [manager, sharpener, role] = [nextId(), nextId(), nextId()];
+    await within(
+      { managerRoleIds: [manager], operatorRoleId: sharpener },
+      (core) => {
+        core.storage.sql.exec(
+          "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES ('t1', ?, 'x', 1)",
+          role,
+        );
+        expect(resolveRole(core, "core.managers")).toEqual([manager]);
+        expect(resolveRole(core, "sharpening.sharpeners")).toEqual([sharpener]);
+        expect(resolveRole(core, "sharpening.priority")).toEqual([]);
+        expect(resolveRole(core, "team.role", "t1")).toEqual([role]);
+        setModule(core.storage, "sharpening", false, "test", 0);
+        expect(resolveRole(core, "sharpening.sharpeners")).toEqual([]);
+      },
+      [["t1", null]],
+    );
+  });
+});
+
+describe("the posts behind the slots", () => {
+  const set = (settings: Record<string, unknown>) =>
+    workshop().mutate(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "settings",
+      settings,
+    });
+  const posts = () =>
+    runInDurableObject(workshop(), (_i, s) =>
+      s.storage.sql
+        .exec<{ id: string; kind: string; channel_id: string }>(
+          "SELECT id, kind, channel_id FROM posts ORDER BY id",
+        )
+        .toArray(),
+    );
+  const schedule = (requestId: string) =>
+    workshop().mutate(admin, guildId, {
+      requestId,
+      action: "schedule",
+      sessions: [
+        { date: "2030-01-08", time: "18:00", description: "Game", slots: 3 },
+      ],
+    });
+  const sessionChannels = async () =>
+    (await posts())
+      .filter((p) => p.kind === "session")
+      .map((p) => p.channel_id);
+  it("the panel prefers sessions to announcements", async () => {
+    replyFor(SEND | VIEW | PIN);
+    await set({
+      announcementsChannelId: announce,
+      announcementChannelId: sessions,
+    });
+    await workshop().mutate(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "panel",
+    });
+    expect((await posts()).filter((p) => p.kind === "panel")).toEqual([
+      { id: `panel:${sessions}`, kind: "panel", channel_id: sessions },
+    ]);
+  });
+  it("a session post delivered twice is posted once", async () => {
+    await set({ announcementsChannelId: announce });
+    const requestId = crypto.randomUUID();
+    await schedule(requestId);
+    await schedule(requestId);
+    expect((await workshop().dashboard(admin)).sessions).toHaveLength(1);
+    expect(await sessionChannels()).toEqual([announce]);
+  });
+  it("a restart between resolving and posting keeps the resolved channel", async () => {
+    await set({ announcementsChannelId: announce });
+    const requestId = crypto.randomUUID();
+    await schedule(requestId);
+    await evictDurableObject(workshop());
+    await set({ announcementsChannelId: games });
+    await schedule(requestId);
+    expect(await sessionChannels()).toEqual([announce]);
+  });
+});
+
+describe("a channel from another server is refused where a slot is saved", () => {
+  const secret = "test-session-secret-at-least-32-characters";
+  const csrf = "test-csrf-token";
+  const [own, news, foreign, voice, gone] = [
+    nextId(),
+    nextId(),
+    nextId(),
+    nextId(),
+    nextId(),
+  ];
+  const discord = () =>
+    outbound.mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/users/@me/guilds"))
+        return Response.json([{ id: guildId, name: "First team" }]);
+      if (url.endsWith(`/members/${userId}`))
+        return Response.json({ roles: [], user: { username: "Operator" } });
+      if (url.endsWith("/roles"))
+        return Response.json([
+          { id: guildId, name: "everyone", permissions: "8" },
+        ]);
+      if (url.endsWith(`/guilds/${guildId}`))
+        return Response.json({ owner_id: "100000000000000099" });
+      if (url.endsWith(`/channels/${foreign}`))
+        return Response.json({ id: foreign, guild_id: elsewhere, type: 0 });
+      if (url.endsWith(`/channels/${voice}`))
+        return Response.json({ id: voice, guild_id: guildId, type: 2 });
+      if (url.endsWith(`/channels/${news}`))
+        return Response.json({ id: news, guild_id: guildId, type: 5 });
+      if (url.endsWith(`/channels/${gone}`))
+        return new Response("{}", { status: 404 });
+      if (url.endsWith(`/channels/${own}`))
+        return Response.json({ id: own, guild_id: guildId, type: 0 });
+      return Response.json({ id: nextId() });
+    });
+  const post = async (path: string, body: object) =>
+    SELF.fetch(`https://sharpen.example${path}`, {
+      method: "POST",
+      headers: {
+        Cookie: `sharpen_session=${await signCookie({ id: userId, name: "Operator", csrf, expires: Date.now() + 600000 }, secret)}`,
+        Origin: "https://sharpen.example",
+        "X-CSRF-Token": csrf,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ requestId: crypto.randomUUID(), ...body }),
+    });
+  const slotOf = (slot: SlotId) =>
+    runInDurableObject(workshop(), (_i, state) =>
+      channelOf(resolveChannel({ storage: state.storage }, slot)),
+    );
+  const saves: [SlotId, (id: string) => Record<string, unknown>][] = [
+    ["sharpening.sessions", (id) => ({ announcementChannelId: id })],
+    ["core.announcements", (id) => ({ announcementsChannelId: id })],
+    ["sharpening.panel", (id) => ({ sharpening: { panelChannelId: id } })],
+    ["team.games", (id) => ({ team: { gamesChannelId: id } })],
+    ["team.captains", (id) => ({ team: { captainsChannelId: id } })],
+    ["team.leagueAlerts", (id) => ({ team: { alertsChannelId: id } })],
+  ];
+  it("on the web settings save, for every slot", async () => {
+    discord();
+    for (const [slot, settings] of saves) {
+      for (const bad of [foreign, voice, gone]) {
+        const response = await post("/api/action", {
+          action: "settings",
+          settings: settings(bad),
+        });
+        expect(response.status).toBe(400);
+        expect(await response.json()).toEqual({ error: SLOT_CHANNEL_REFUSED });
+        expect(await slotOf(slot)).not.toBe(bad);
+      }
+      const saved = await post("/api/action", {
+        action: "settings",
+        settings: settings(own),
+      });
+      expect(saved.status).toBe(200);
+      expect(await slotOf(slot)).toBe(own);
+    }
+  });
+  it("Captains needs a channel that can hold private threads", async () => {
+    discord();
+    const response = await post("/api/action", {
+      action: "settings",
+      settings: { team: { captainsChannelId: news } },
+    });
+    expect(response.status).toBe(400);
+    const panel = await post("/api/action", {
+      action: "settings",
+      settings: { sharpening: { panelChannelId: news } },
+    });
+    expect(panel.status).toBe(200);
+  });
+  it("on the league alerts save", async () => {
+    expectLogs("request_failed:input");
+    discord();
+    const response = await post("/api/team/action", {
+      action: "alerts-channel",
+      channelId: foreign,
+    });
+    expect(response.status).toBe(400);
+    expect(JSON.stringify(await response.json())).toContain(
+      SLOT_CHANNEL_REFUSED,
+    );
+    expect(await slotOf("team.leagueAlerts")).toBe("");
+    await post("/api/team/action", {
+      action: "alerts-channel",
+      channelId: own,
+    });
+    expect(await slotOf("team.leagueAlerts")).toBe(own);
+  });
+  it("on the Discord sessions form", async () => {
+    discord();
+    const submit = interaction({
+      id: nextId(),
+      type: 5,
+      data: {
+        custom_id: "sharpen:settings-submit:announcements",
+        components: [
+          {
+            type: 18,
+            component: { type: 8, custom_id: "channel", values: [foreign] },
+          },
+          {
+            type: 18,
+            component: { type: 3, custom_id: "days", values: ["3"] },
+          },
+        ],
+      },
+    } as never);
+    if (submit.member) submit.member.permissions = "8";
+    await workshop().handle(submit);
+    await due();
+    await runDurableObjectAlarm(workshop());
+    expect(await slotOf("sharpening.sessions")).not.toBe(foreign);
   });
 });

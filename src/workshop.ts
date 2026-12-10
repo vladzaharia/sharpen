@@ -3,6 +3,7 @@ import { guildActor, guildDetails, type ServerList, SignIns } from "./auth";
 import {
   type ChannelOverwrite,
   canViewChannel,
+  channelFits,
   channelPermissions,
   hasPanelPermissions,
   hasPostPermissions,
@@ -24,6 +25,7 @@ import {
   passesPerBlade,
   SESSION_IN_PROGRESS,
   SHARPENING_OFF,
+  SLOT_CHANNEL_REFUSED,
   TEAMS_OFF,
   TEAMS_UNAVAILABLE,
   TEAMS_UNAVAILABLE_NOTICE,
@@ -829,10 +831,11 @@ export class Workshop extends DurableObject<Env> {
   async teamRefusal(): Promise<string | null> {
     return this.teamOff();
   }
-  /** A module's core with this server's way to `LeagueFeed` (design 5.3). */
+  /** A core for the slot resolver and its health check. */
   private slotCore(): Core {
-    return { storage: this.ctx.storage };
+    return { storage: this.ctx.storage, env: this.env };
   }
+  /** A module's core with this server's way to `LeagueFeed` (design 5.3). */
   private leagueCore(): Core {
     return {
       storage: this.ctx.storage,
@@ -3020,13 +3023,17 @@ export class Workshop extends DurableObject<Env> {
     }
     let message: Message | undefined;
     try {
-      if (!channel)
-        throw new InputError("Choose a text channel I can see in this server.");
+      // The same rule as every slot save (`validateSlotChannel`): a post channel in this server.
       if (
-        channel.guild_id !== interaction.guild_id ||
-        ![0, 5].includes(channel.type)
+        !channelFits(
+          channel,
+          interaction.guild_id ?? "",
+          /stick-puck$/.test(interaction.data?.custom_id ?? "")
+            ? "stick-puck.schedule"
+            : "sharpening.sessions",
+        )
       )
-        throw new InputError("Choose a text channel in this server.");
+        throw new InputError(SLOT_CHANNEL_REFUSED);
       message = this.ctx.storage.transactionSync(() => {
         this.ctx.storage.sql.exec("DELETE FROM replies WHERE id=?", reply.id);
         this.profiles.ensure(actor);

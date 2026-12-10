@@ -276,7 +276,7 @@ describe("the channel a form names", () => {
     await due();
     await runDurableObjectAlarm(workshop());
     expect(String(reply()?.[1]?.body)).toContain(
-      "Choose a text channel I can see",
+      "Choose a text channel in this server",
     );
     expect(await stored()).toMatchObject({ area: null, channelId: null });
   });
