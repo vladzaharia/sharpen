@@ -32,8 +32,6 @@ export interface AppDefinition {
   route: string;
   /** How the Activity opens it: in its frame, or in the browser. */
   embedded: "frame" | "browser";
-  /** Where sign-in lands a person with no other app. It does not count toward the one-app rule. */
-  fallback?: true;
   /** How the app pins to a phone's home screen. `icons` is the base path of its PNGs. Absent for an app that is not installed on its own. */
   install?: {
     name: string;
@@ -206,7 +204,6 @@ export const APPS: AppDefinition[] = [
       backgroundColor: "#0f161c",
     },
     embedded: "browser",
-    fallback: true,
     // Every member of a server holds it, with or without a team.
     allowed(context) {
       const teams = playing(context);

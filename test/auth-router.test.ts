@@ -82,28 +82,20 @@ describe("the routing rule", () => {
       expect(
         await where(at(host, "/?next=https%3A%2F%2Fevil.example"), cookie),
         host,
-      ).toBe(`https://sharpen.here/dashboard?guild=${guildId}`);
+      ).toBe("https://sharpen.here/apps?from=app");
       expect(
         await where(at(host, "/?next=%2F%2Fevil.example"), cookie),
         host,
-      ).toBe(`https://sharpen.here/dashboard?guild=${guildId}`);
+      ).toBe("https://sharpen.here/apps?from=app");
     }
   });
 
-  it("opens the one app a person has", async () => {
+  it("shows Home base to a person with several apps, the Player app among them, or no app at all", async () => {
     await sharpeningOff();
-    const cookie = await login("32");
-    for (const host of [...HOMES, "sharpen.here"])
-      expect(await where(at(host, "/go"), cookie), host).toBe(
-        `https://sharpen.here/dashboard?guild=${guildId}`,
-      );
-  });
-
-  it("shows Home base to a person with several apps, or no app at all", async () => {
-    await workshop().bootstrap(guildId);
+    // A manager holds the dashboard and the Player app.
     const several = await login("32");
-    for (const host of HOMES)
-      expect(await where(at(host, "/"), several), host).toBe(
+    for (const host of [...HOMES, "sharpen.here"])
+      expect(await where(at(host, "/go"), several), host).toBe(
         "https://sharpen.here/apps?from=app",
       );
     // Not a member of any server: no app, not even the Player app.
