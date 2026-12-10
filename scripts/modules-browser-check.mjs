@@ -208,7 +208,7 @@ try {
       await page.getByRole("button", { name: "Turn off Sharpening" }).waitFor();
       assert.deepEqual(
         await page.locator(".record-list .record strong").allTextContents(),
-        ["Teams", "Sharpening", "Stick and Puck"],
+        ["Teams", "Sharpening", "Ice times"],
       );
       for (const button of await page
         .getByRole("button", { name: /^Turn (on|off) / })

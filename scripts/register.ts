@@ -1,4 +1,4 @@
-import { INSTALL_PERMISSIONS } from "../src/channel-permissions.ts";
+import { INSTALL_PERMISSIONS } from "../src/install-permissions.ts";
 import { registerCommands } from "../src/registration.ts";
 
 const applicationId = process.env.DISCORD_APPLICATION_ID;

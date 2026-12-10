@@ -380,19 +380,20 @@ describe("one set of rules", () => {
             ).editor,
           );
   });
-  it("lets each rank change exactly the fields its editor allows", async () => {
-    for (const who of [admin, manager, sharpener, captain])
+  // One server per rank, put back as seeded before each field: an earlier save may move a rank's role or set the value. A server per field started over a hundred of them.
+  for (const who of [admin, manager, sharpener, captain])
+    it(`lets ${who.id} change exactly the fields its editor allows`, async () => {
+      const stub = namespace().getByName(`rank-${who.id}`);
+      await server(stub);
+      const seeded = (await stored(stub)) as Settings;
+      const access = computeAccess(who, seeded, true);
+      let checked = 0;
       for (const section of SECTIONS)
         for (const field of section.fields) {
           if (field.kind === "messages" || good(field) === undefined) continue;
-          // A fresh server per field: an earlier save may move a rank's role or set the value.
-          const stub = namespace().getByName(`rank-${who.id}-${field.id}`);
-          await server(stub);
-          const access = computeAccess(
-            who,
-            (await stored(stub)) as Settings,
-            true,
-          );
+          await runInDurableObject(stub, (_, state) => {
+            state.storage.kv.put("settings", seeded);
+          });
           const answer = await web(stub, who, section.id, {
             [field.id]: good(field),
           });
@@ -403,9 +404,10 @@ describe("one set of rules", () => {
             answer === "",
             `${who.id} ${section.id}.${field.id}: ${answer}`,
           ).toBe(visible && mayEdit(field.editor, access));
+          checked++;
         }
-    // Seeds a fresh server per rank and field: ~2.6s alone, over the 5s default when the whole suite runs in parallel.
-  }, 30_000);
+      expect(checked).toBeGreaterThan(10);
+    });
 });
 
 describe("what a rank sees", () => {

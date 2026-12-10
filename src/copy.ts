@@ -127,7 +127,7 @@ export const TEAMS_UNAVAILABLE = "Teams are unavailable";
 export const MODULE_NAMES = {
   team: "Teams",
   sharpening: "Sharpening",
-  "stick-puck": "Stick and Puck",
+  "stick-puck": "Ice times",
 } as const;
 /** Channel slots: the label and what the slot receives (`src/core/module-registry.ts`, settings design 3.2). */
 export const SLOT_COPY = {
@@ -153,6 +153,10 @@ export const SLOT_COPY = {
   "stick-puck.schedule": {
     label: "Stick and Puck",
     receives: "The weekly Stick and Puck post",
+  },
+  "stick-puck.dropIn": {
+    label: "Drop in",
+    receives: "The weekly Drop in post",
   },
 } as const;
 /** Role slots: the label and what the role grants (settings design 3.2, second table). */
@@ -190,7 +194,7 @@ export const RULEBOOK_NAMES: Record<BookId, string> = {
 };
 /** The Sharpening switch: the refusal while it is off, and the one it answers while a session runs. */
 export const SHARPENING_OFF = `${MODULE_NAMES.sharpening} is off`;
-export const STICK_PUCK_OFF = `${MODULE_NAMES["stick-puck"]} is off`;
+export const STICK_PUCK_OFF = `${MODULE_NAMES["stick-puck"]} are off`;
 /** The private refusal each module answers while it is off. */
 export const MODULE_OFF = {
   team: TEAMS_OFF,
@@ -378,7 +382,7 @@ export const POST_FAILED_LABEL = "Post failed";
 export const LEAGUE_UPDATE_ALL = "Update all";
 export const LEAGUE_UPDATE_NOW = "Update now";
 export const LEAGUE_UPDATED = "Updated";
-export const STICK_PUCK_UNAVAILABLE = "Stick and Puck is unavailable";
+export const STICK_PUCK_UNAVAILABLE = "Ice times are unavailable";
 /** The private Going message. */
 export const goingTo = (count: number) =>
   `Going to ${counted(count, "session")}`;
