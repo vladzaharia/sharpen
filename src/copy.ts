@@ -589,6 +589,8 @@ export const SUB_REQUESTS = {
   any: "Any team",
 } as const;
 export const SEAT = { skater: "Skaters", goalie: "Goalies" } as const;
+/** The launcher: where a person picks an app. */
+export const HOME_BASE = "Home base";
 
 /** The gates of a publish and of an answer for a suspended player (18.7): Discord and Game Day word them alike. */
 export const PUBLISH_ANYWAY = "Publish anyway";
