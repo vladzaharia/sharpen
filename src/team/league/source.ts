@@ -87,6 +87,11 @@ export type Need =
       round: string;
       page: number;
     }
+  /**
+   * The weekly read of one division of the link's season: `divisionRef` is the league's own reference for it and `week`
+   * names the week (the Monday's date). The source says which pages it takes; a division of a season is read once a week.
+   */
+  | { kind: "division"; link: SourceLink; divisionRef: string; week: string }
   | { kind: "sync"; link: SourceLink };
 
 export type PlanCtx = { scope: Scope };
@@ -238,6 +243,16 @@ export interface LeagueSource extends SourceDescriptor {
   /** Absent: the source has no game sheets, and nothing is staged or applied for it. */
   sheet?: SheetCapability;
   uploads?: readonly UploadTemplate[];
+  /**
+   * Absent: the source has no division pages. Present: it declares `divisionStats`, takes a `division` need with one job
+   * whose first response names `division` in its batch (and `next` jobs for further pages), and keeps to its feed rules.
+   */
+  divisionStats?: true;
+  /**
+   * The divisions of a season, strongest first, from the divisions known for it (the stored teams' own). Pure, no fetch;
+   * [] when `divisionRef` is not among them. Absent: the source has no ladder, so no division is borrowed from.
+   */
+  divisionLadder?(divisionRef: string, known: readonly string[]): string[];
   /** The class of a penalty from what the source prints, for a source that publishes penalties; without it a row reads as unknown. */
   penaltyClass?(row: {
     infraction: string;

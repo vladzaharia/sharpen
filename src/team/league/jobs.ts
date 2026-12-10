@@ -13,6 +13,7 @@ import {
   teamZone,
 } from "./active";
 import { raiseSyncFailed, syncStoppedAlerts } from "./alerts";
+import { applyDivision } from "./division";
 import { type FeedStatus, type LeagueFeed, leagueDay } from "./feed";
 import { autoPlanned } from "./plan";
 import type {
@@ -387,6 +388,38 @@ export function leagueJobResponse(
           row.id,
         );
         core.storage.kv.delete(streakKey(row));
+      } catch (error) {
+        fail(
+          core,
+          row,
+          error instanceof Error ? error.message : String(error),
+          now,
+        );
+      }
+      continue;
+    }
+    if (row.kind === "division-stats" && response.status === 200) {
+      try {
+        const { batch, next } = parsed(core, source, row, response);
+        // A page that did not parse whole stores nothing and retries on the normal backoff.
+        const error = core.storage.transactionSync(() => {
+          if (!batch?.division) return batch ? "no division" : null;
+          if (!batch.coverage.complete)
+            return batch.warnings[0] ?? "incomplete";
+          const stored = applyDivision(
+            sql,
+            payloadOf(row),
+            batch.division,
+            now,
+          );
+          if (!stored && next?.length) queueNext(core, row, next, now);
+          return stored;
+        });
+        if (error) {
+          fail(core, row, error, now);
+          continue;
+        }
+        settle(core, row, {}, now);
       } catch (error) {
         fail(
           core,

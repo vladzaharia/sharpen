@@ -18,6 +18,7 @@ import {
 } from "../penalties";
 import { gameSettings } from "../settings";
 import { ACTIVE_FROM, activeLinks, activeWhere, teamZone } from "./active";
+import { planDivisions } from "./division";
 import { onGameMerged, runGameMerged } from "./game-merged";
 import {
   leagueDate,
@@ -1695,6 +1696,8 @@ export type JobPayload = {
   /** suspensions: the page of the list, from 1, and the newest Date stored when the run began. */
   pageNumber?: number;
   newest?: string;
+  /** division-stats: the league's reference for the division. */
+  divisionRef?: string;
 };
 /** Consecutive failures after which a job is failed until a person or the daily retry asks again. */
 export const FAILED_AFTER = 5;
@@ -1759,6 +1762,7 @@ export function planJobs(
     planSheets(planning, link, source, backfill);
   }
   planSuspensions(core, planning);
+  planDivisions(core, planning);
   const { wanted } = planning;
   // A planned job no longer wanted (a moved game, a lower scope, a disallowed page) goes before it is due; retries and Sync Now stay.
   const teams = new Set(links.map((link) => link.team_id));

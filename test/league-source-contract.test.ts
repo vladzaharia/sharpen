@@ -127,6 +127,7 @@ const CAPABILITIES: Capability[] = [
   "suspensions",
   "playerHome",
   "restricted",
+  "divisionStats",
 ];
 const SCOPES: Scope[] = ["off", "schedule", "full"];
 
@@ -194,6 +195,10 @@ const NEEDS = (link: SourceLink): [Need, Capability][] => [
       page: 1,
     },
     "suspensions",
+  ],
+  [
+    { kind: "division", link, divisionRef: "A", week: "w2030-01-07" },
+    "divisionStats",
   ],
 ];
 
@@ -268,6 +273,25 @@ describe.each(sources)("league source contract: %s", (id) => {
       ])
         expect(feed.kinds).toContain(kind);
       for (const kind of feed.schedule) expect(feed.kinds).toContain(kind);
+    });
+
+    it("has a division read only when it says so, at full scope, with a ladder that is pure and names only known divisions", () => {
+      const schedule = descriptor.scopes.schedule ?? [];
+      const full = descriptor.scopes.full ?? [];
+      expect(full.includes("divisionStats")).toBe(!!source.divisionStats);
+      expect(schedule).not.toContain("divisionStats");
+      if (!source.divisionStats) {
+        expect(source.divisionLadder).toBeUndefined();
+        return;
+      }
+      expect(source.feed.kinds).toContain("division");
+      expect(source.feed.schedule).not.toContain("division");
+      if (!source.divisionLadder) return;
+      const known = ["A", "B", "C"];
+      const ladder = source.divisionLadder("B", known);
+      expect(ladder).toEqual(source.divisionLadder("B", known));
+      for (const division of ladder) expect(known).toContain(division);
+      expect(source.divisionLadder("none", known)).toEqual([]);
     });
 
     it("has a sheet and uploads only when it says so", () => {

@@ -126,6 +126,9 @@ export function khlJobsFor(need: Need, ctx: PlanCtx): JobSpec[] {
             },
           ]
         : [];
+    // Nothing reads a division yet: the capability is absent.
+    case "division":
+      return [];
     case "sync": {
       if (ctx.scope === "off") return [];
       // Sync now: the team's schedule check, the ticker, and at full scope its roster.

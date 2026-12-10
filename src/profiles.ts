@@ -5,6 +5,7 @@ import { InputError } from "./model";
 import { avatarHash, isSnowflake } from "./protocol";
 import type { Actor } from "./settings";
 import { removeTeamGames } from "./team/games";
+import { pruneDivisionRows } from "./team/league/division-rows";
 
 export type Team = {
   id: string;
@@ -360,6 +361,7 @@ export class Profiles {
     );
     this.sql.exec("DELETE FROM team_roles WHERE team_id=?", id);
     this.sql.exec("DELETE FROM teams WHERE id=?", id);
+    pruneDivisionRows(this.sql);
   }
   list(query = "", offset = 0) {
     const rows = this.sql

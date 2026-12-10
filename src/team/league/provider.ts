@@ -12,7 +12,8 @@ export type Capability =
   | "sheet"
   | "suspensions"
   | "playerHome"
-  | "restricted";
+  | "restricted"
+  | "divisionStats";
 export type PageKind =
   | "robots"
   | "schedule"
@@ -26,7 +27,8 @@ export type PageKind =
   | "team-stats"
   | "suspensions"
   | "player-home"
-  | "restricted";
+  | "restricted"
+  | "division";
 
 export type JobKind =
   | "robots"
@@ -43,6 +45,7 @@ export type JobKind =
   | "suspensions"
   | "player-home"
   | "restricted-list"
+  | "division-stats"
   | "upload";
 
 /** One unit of league work (5.5). The refs are the provider's own ids as strings. */
@@ -136,6 +139,8 @@ export type SyncBatch = {
   roster?: LeagueRosterRecord[];
   sheet?: LeagueSheetRecord;
   suspensions?: LeagueSuspensionRecord[];
+  /** One page of a division's weekly read; stored by `league/division.ts` and never shown. */
+  division?: LeagueDivisionRecord;
   logo?:
     | {
         leagueTeamRef: string;
@@ -221,6 +226,28 @@ export type LeagueSheetRecord = {
     clock: string;
     infraction: string;
     seconds: number | null;
+  }[];
+};
+/**
+ * What one page of a division read holds. `skaterTeams` are the teams whose skater rows this page lists whole: their stored
+ * rows are replaced by `skaters`. Results are final games only and are kept by game, never removed.
+ */
+export type LeagueDivisionRecord = {
+  divisionRef: string;
+  skaterTeams?: string[];
+  skaters?: {
+    leagueTeamRef: string;
+    playerRef: string;
+    games: number;
+    goals: number;
+    assists: number;
+  }[];
+  results?: {
+    gameRef: string;
+    homeRef: string;
+    awayRef: string;
+    homeScore: number;
+    awayScore: number;
   }[];
 };
 export type LeagueSuspensionRecord = {
