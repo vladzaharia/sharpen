@@ -1,5 +1,5 @@
 import { runDurableObjectAlarm } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { commands } from "../src/commands";
 import {
   ACTION_EMOJI,
@@ -24,7 +24,7 @@ import {
   userId,
   workshop,
 } from "./helpers";
-import { outbound } from "./setup";
+import { allowNoControl, outbound } from "./setup";
 
 const entrypoints = commands.flatMap((command) => {
   const subcommands = command.options?.filter((o) => o.type === 1) ?? [];
@@ -336,6 +336,7 @@ describe("emoji carry meaning", () => {
     });
   });
   it("never reads an emoji from a title or a label", () => {
+    allowNoControl();
     for (const title of [
       "Cancel reservation",
       "Sharpening complete",
@@ -395,6 +396,8 @@ describe("emoji carry meaning", () => {
     ).toBe(`${textEmoji("cancel")} Cancelled ring request`);
   });
 });
+
+beforeEach(allowNoControl);
 
 describe("linkedMessage", () => {
   const link = { label: "Arena site", url: "https://example.com/arena" };

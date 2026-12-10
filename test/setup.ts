@@ -1,5 +1,6 @@
 import { reset } from "cloudflare:test";
 import { afterEach, beforeEach, expect, vi } from "vitest";
+import type * as Layout from "../src/discord-layout";
 import { messagesIn, messageViolations } from "./message-rules";
 import { brokenMode, registerStubs, STUB_EVENTS } from "./team-stub";
 
@@ -30,10 +31,33 @@ const eventOf = (line: string) => {
 export const outbound = vi.fn<typeof fetch>();
 // Every Discord message a test builds, whether it is answered or sent, follows the UI rules.
 const broken = new Set<string>();
+let controlless = false;
+/** The running test builds a message without controls on purpose (a builder probe or a card that gets its controls later). */
+export function allowNoControl() {
+  controlless = true;
+}
 const check = (value: unknown) => {
   for (const message of messagesIn(value))
-    for (const violation of messageViolations(message)) broken.add(violation);
+    for (const violation of messageViolations(message))
+      if (!(controlless && violation.startsWith("no control")))
+        broken.add(violation);
 };
+const seen = (value: unknown) => {
+  check(value);
+
+  return value;
+};
+// Every message the two message builders return, also those that are never sent in a test.
+vi.mock("../src/discord-layout", async (original) => {
+  const layout = await original<typeof Layout>();
+  return {
+    ...layout,
+    richMessage: (...args: Parameters<typeof layout.richMessage>) =>
+      seen(layout.richMessage(...args)),
+    linkedMessage: (...args: Parameters<typeof layout.linkedMessage>) =>
+      seen(layout.linkedMessage(...args)),
+  };
+});
 const realJson = Response.prototype.json;
 Response.prototype.json = async function <T>(this: Response): Promise<T> {
   const value = (await realJson.call(this)) as T;
@@ -42,6 +66,7 @@ Response.prototype.json = async function <T>(this: Response): Promise<T> {
 };
 beforeEach(() => {
   broken.clear();
+  controlless = false;
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2030-01-01T12:00:00Z"));
   outbound

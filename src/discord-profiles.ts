@@ -252,12 +252,9 @@ export function profileMessage(
     [
       ...(profile.person.number
         ? [
-            `${teamText(team)} ${[
-              profile.team_name && escapeMarkdown(profile.team_name),
-              `#${profile.person.number}`,
-            ]
-              .filter(Boolean)
-              .join(" ")}`,
+            profile.team_name
+              ? `${teamText(team)} ${escapeMarkdown(profile.team_name)} #${profile.person.number}`
+              : `Number #${profile.person.number}`,
           ]
         : []),
       ...(section?.lines ?? []),

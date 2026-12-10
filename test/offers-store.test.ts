@@ -48,7 +48,7 @@ import {
   turnTeamsOff,
   workshop,
 } from "./helpers";
-import { expectLogs, outbound } from "./setup";
+import { allowNoControl, expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -61,6 +61,7 @@ const TZ = "America/Los_Angeles";
 /** Noon in Los Angeles the day before the session: outside quiet hours, before the sweep window. */
 const START = Date.UTC(2030, 0, 7, 20);
 beforeEach(() => {
+  allowNoControl();
   vi.setSystemTime(START);
 });
 const seconds = () => Math.floor(Date.now() / 1000);

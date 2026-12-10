@@ -18,7 +18,7 @@ import {
   isLate,
   leavesEarly,
 } from "./availability";
-import { type CardGame, GAME_SQL, gameName, teamLogo, versus } from "./card";
+import { type CardGame, GAME_SQL, gameName, versus } from "./card";
 import { refusalRows } from "./dm";
 import { spotLine } from "./dm-messages";
 import { cardPostId } from "./posts";
@@ -162,7 +162,7 @@ export function myGamesMessage(
         : clashWith(sql, personId, game, now, rank);
     if (clash)
       lines.push(
-        `${textEmoji("warning")} Same day · ${teamLogo(clash)} ${gameName(clash)} <t:${clash.starts_at}:t>`,
+        `${textEmoji("warning")} Same day · ${gameName(clash)} <t:${clash.starts_at}:t>`,
       );
     container.addTextDisplayComponents(
       new TextDisplayBuilder().setContent(lines.join("\n")),

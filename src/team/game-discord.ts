@@ -34,7 +34,6 @@ import {
   people,
   positionsRow,
   rankRoles,
-  teamLogo,
   versus,
 } from "./card";
 import type { TeamContext, TeamHandler } from "./discord";
@@ -93,7 +92,7 @@ function confirmation(
   manage: boolean,
 ) {
   const [emoji, title] = TITLES[status];
-  const lines = [`${teamLogo(game)} ${gameName(game)} · ${WHEN(game)}`];
+  const lines = [`${gameName(game)} · ${WHEN(game)}`];
   const mine = answerOf(sql, game.id, personId);
   const recorded = [
     mine && isLate(mine.timing)
@@ -119,7 +118,7 @@ function confirmation(
     status === "in" ? clashWith(sql, personId, game, now) : undefined;
   if (clash)
     lines.push(
-      `${textEmoji("warning")} Same day · ${teamLogo(clash)} ${gameName(clash)} <t:${clash.starts_at}:t>`,
+      `${textEmoji("warning")} Same day · ${gameName(clash)} <t:${clash.starts_at}:t>`,
     );
   const note = gameButton(game.id, "note", "Note");
   const out = gameButton(game.id, "out", "Out");
@@ -169,10 +168,7 @@ function dropConfirm(
   return privateMessage(
     richMessage(
       "Drop out of the lineup?",
-      [
-        `${teamLogo(game)} ${gameName(game)} · <t:${game.starts_at}:R>`,
-        spotLine(spot),
-      ],
+      [`${gameName(game)} · <t:${game.starts_at}:R>`, spotLine(spot)],
       [
         {
           type: 1,

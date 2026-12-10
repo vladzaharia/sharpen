@@ -529,7 +529,7 @@ function lateOf(core: Core, alert: AlertRow): LateChange | undefined {
     : undefined;
 }
 
-/** Late out: Move <name> In for the player it names, Manage Game. Late in: Move <name> In back to the place they left, Add as Spare, Keep Off. In a direct message only the link works. */
+/** Late out: Move <name> in for the player it names, Manage game. Late in: Move <name> in back to the place they left, Add as spare, Keep off. In a direct message only the link works. */
 function lateButtons(
   core: Core,
   alert: AlertRow,
@@ -561,7 +561,7 @@ function lateButtons(
     ? [
         {
           ...button(
-            `Move ${first} In`.slice(0, 80),
+            `Move ${first} in`.slice(0, 80),
             `apply:${slotArg(s.slot)}.${suggestToken(s)}`,
           ),
           style: 1 as const,
@@ -571,7 +571,7 @@ function lateButtons(
   if (alert.kind === "late-in")
     return [
       ...move,
-      button("Add as Spare", "add-spare"),
+      button("Add as spare", "add-spare"),
       button("Keep off", "keep-off"),
     ];
   return [...move, button("Manage game", "manage")];

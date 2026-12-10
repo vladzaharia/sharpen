@@ -4,7 +4,6 @@ import type { Core } from "../core/module";
 import { moduleOn, modulesOf } from "../core/module-registry";
 import { escapeMarkdown, richMessage, webUrl } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
-import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { Interaction, MessageRows } from "../protocol";
 import type { Actor } from "../settings";
@@ -174,8 +173,7 @@ function memberTeams(core: Core, actor: Actor): MemberTeam[] {
     )
     .toArray();
 }
-const teamTitle = (team: MemberTeam) =>
-  `${team.logo_emoji_id ? `<:${team.logo_emoji_name ?? "team"}:${team.logo_emoji_id}>` : textEmoji("team")} ${escapeMarkdown(team.name)}`;
+const teamTitle = (team: MemberTeam) => escapeMarkdown(team.name);
 
 const teamsLinkRow = (): MessageRows[number] => ({
   type: 1,

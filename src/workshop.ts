@@ -8,6 +8,7 @@ import {
   hasPostPermissions,
 } from "./channel-permissions";
 import {
+  confirmPasses,
   counted,
   cycles as cyclesCount,
   HOLLOW_CHANGE_DETAIL,
@@ -4122,7 +4123,7 @@ export class Workshop extends DurableObject<Env> {
                   {
                     type: 2,
                     style: 1,
-                    label: `Confirm ${HOLLOW_CHANGE_PASSES} Passes`,
+                    label: confirmPasses(HOLLOW_CHANGE_PASSES),
                     custom_id: `sharpen:finish-confirm:${i.id}`,
                   },
                   {

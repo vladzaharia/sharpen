@@ -367,7 +367,7 @@ describe("player flows in Discord", () => {
         },
       ]),
     );
-    expect(message).toContain("#87 Pat Lee · Slot 1");
+    expect(message).toContain("#87 Pat Lee · slot 1");
   });
   it("builds dashboard links from the request origin with the server", async () => {
     const operator = interaction({ data: { name: "sharpen-profile" } });

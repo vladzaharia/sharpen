@@ -46,10 +46,21 @@ const PROPER = new Set([
   "G",
   "S",
   "Pacific",
+  // Position and answer terms defined in src/copy.ts and the answer buttons.
+  "Center",
+  "Wing",
+  "In",
+  "Out",
+  "Maybe",
 ]);
+/** Values a test supplies as data: names of people, teams, rinks and servers. */
+const DATA = [
+  /#\d+ [^·]*/g,
+  /Blue Team|First team|Large Ice|Small Ice|Rink \d|Player/g,
+];
 /** A label in Title Case: a later word that starts with a capital and has a lowercase letter, not a proper noun. */
 export function titleCase(label: string): boolean {
-  const words = label
+  const words = DATA.reduce((text, data) => text.replace(data, " "), label)
     .replace(CUSTOM_EMOJI, " ")
     .split(/[\s·/(),:]+/)
     .filter(Boolean);
@@ -95,10 +106,7 @@ export function messageViolations(message: unknown): string[] {
   for (const line of lines.flatMap((text) => text.split("\n"))) {
     if (GLYPHS.test(line)) found.push(`unicode glyph: ${line}`);
     const rest = line.replace(CUSTOM_EMOJI, "").replace(/^[#\-\s]+/, "");
-    if (
-      line !== rest &&
-      /^[\d\s·#:/,.-]*(?:<t:\d+:\w>)?[\d\s·#:/,.-]*$/.test(rest)
-    )
+    if (line !== rest && /^(?:[\d\s·#:/,.-]|<t:\d+:\w>)*$/.test(rest))
       found.push(`emoji with a bare value: ${line}`);
   }
   for (const control of buttons) {

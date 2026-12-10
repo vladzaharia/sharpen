@@ -198,10 +198,7 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   ...anyOf("people", ["answers"]),
   ...anyOf("game_day", ["gameday"]),
   ...anyOf("game", ["card", "my-games"]),
-  ...anyOf("lineup_published", ["publish", "update", "publish-anyway"]),
   ...anyOf("lineup_rebuild", ["rebuild", "rebuild-confirm"]),
-  // The Lineup tab and Keep lineup share one id and one emoji; the state is in the body.
-  ...anyOf("lineup_draft", ["lineup"]),
   ...anyOf("roster_spare", ["add-spare"]),
   ...anyOf("roster_scratch", ["scratch"]),
   ...anyOf("roster_sub", [

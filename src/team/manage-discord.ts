@@ -33,7 +33,6 @@ import {
   lineupState,
   people,
   rowName,
-  teamLogo,
   teamMemberIds,
 } from "./card";
 import type { TeamContext, TeamHandler } from "./discord";
@@ -167,7 +166,7 @@ export const header = (
   );
   const roster = lineup ? readRoster(sql, game.id) : null;
   return {
-    title: `${teamLogo(game)} ${gameName(game)} · <t:${game.starts_at}:f>`,
+    title: `${gameName(game)} · <t:${game.starts_at}:f>`,
     status: [
       counts.in ? `${textEmoji("answer_in")} In ${counts.in}` : "",
       state.text,

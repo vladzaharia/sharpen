@@ -416,7 +416,7 @@ describe("drop out after publish", () => {
     expect(await notices()).toHaveLength(2);
   });
 
-  it("raises a late In alert, and Add as Spare and Keep off deal with it", async () => {
+  it("raises a late In alert, and Add as spare and Keep off deal with it", async () => {
     await seed();
     const g = await game();
     await players(g, ...full);
@@ -865,7 +865,7 @@ describe("late alerts", () => {
     // The title and the "Lineup out" line are the spec's; the player rows stay short.
     for (const row of rows.slice(2)) expect(shown(row), row).toBeLessThan(40);
     const body = await rendered(back?.id as string);
-    expect(body).toContain("Add as Spare");
+    expect(body).toContain("Add as spare");
     expect(
       await pressId((await moveIdOf(back?.id as string)) as string),
     ).toContain("Lineup updated");
@@ -880,7 +880,7 @@ describe("late alerts", () => {
     expect(outs[1]?.resolved_at).toBeNull();
   });
 
-  it("refuses players on Add as Spare, Keep off and Scratch", async () => {
+  it("refuses players on Add as spare, Keep off and Scratch", async () => {
     await seed();
     await inServer((sql) =>
       saveGameSettings(sql, "t1", { min_dressed: 4, max_dressed: 11 }),

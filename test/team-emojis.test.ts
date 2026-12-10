@@ -143,7 +143,6 @@ describe("team action emoji", () => {
     people: ["answers"],
     game_day: ["gameday"],
     game: ["card", "my-games"],
-    lineup_published: ["publish", "update", "publish-anyway"],
     lineup_rebuild: ["rebuild"],
     roster_spare: ["add-spare"],
     roster_sub: [

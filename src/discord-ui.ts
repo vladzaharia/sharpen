@@ -706,7 +706,7 @@ export function managementMessage(
       .addOptions(
         pending.map((r) => ({
           label: ((r.player_name ?? r.user_name)
-            ? `${r.player_number ? `#${r.player_number} ` : ""}${r.player_name ?? r.user_name} · Slot ${r.slot + 1}`
+            ? `${r.player_number ? `#${r.player_number} ` : ""}${r.player_name ?? r.user_name} · slot ${r.slot + 1}`
             : `Slot ${r.slot + 1}`
           ).slice(0, 100),
           description: hollowLabel(r.hollow_id ?? ""),
