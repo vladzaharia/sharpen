@@ -23,6 +23,9 @@ const LABEL_LINES: Record<string, string> = { postHour: "postTimeLabel" };
 /** A `choices` field whose store lists its choices in words, by the line that carries them. */
 const CHOICE_LINES: Record<string, string> = { groups: "groupChoices" };
 
+/** A field whose choices belong to another field's value: it is hidden while that field is changed and not saved. */
+const DEPENDS_ON: Record<string, string> = { groups: "area" };
+
 const optionsOf = (own: Record<string, unknown> | undefined, id: string) => {
   const said = own?.[CHOICE_LINES[id] ?? ""];
   return Array.isArray(said)
@@ -82,6 +85,17 @@ export function SettingsForm({
         : undefined;
       const label = typeof said === "string" ? said : fieldLabel(field);
       if (!renderer || !label) return [];
+      const own = ownOf(data)[section.id];
+      // Choices the store lists are none without them, and stale once the field they depend on is changed.
+      if (CHOICE_LINES[field.id] && !optionsOf(own, field.id)?.length)
+        return [];
+      const parent = DEPENDS_ON[field.id];
+      if (
+        parent &&
+        Object.hasOwn(touched, parent) &&
+        (touched[parent] || null) !== (own?.[parent] ?? null)
+      )
+        return [];
       const stored = storedValue(
         field,
         { settings: data.settings, own: ownOf(data) },

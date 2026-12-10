@@ -476,11 +476,12 @@ function ChoicesControl({
   options,
 }: ControlProps) {
   const chosen = asList(draft);
+  const names = CHOICES[field.id] ?? {};
   const choices =
     options ??
     (field.choices ?? []).map((value) => ({
       value,
-      label: UNKNOWN_CHOICE,
+      label: names[value] ?? UNKNOWN_CHOICE,
     }));
   return (
     <fieldset disabled={disabled} className="fieldset-plain">

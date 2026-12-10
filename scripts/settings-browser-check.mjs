@@ -558,6 +558,16 @@ try {
       await page.getByText("Ice times saved.").waitFor();
       await shot("cleared");
       await layout("ice-times cleared");
+      // A changed, unsaved area hides the old area's groups and sends none.
+      await pick(ice, "Area", "None");
+      assert.equal(
+        await ice.getByLabel("Drop in · Female only", { exact: true }).count(),
+        0,
+      );
+      saved = await written(() => save.click());
+      assert.equal(saved.values.area, "");
+      assert.equal("groups" in saved.values, false);
+      await page.getByText("Ice times saved.").waitFor();
     });
 
     // A failed save shows the shared failure and keeps what was typed.

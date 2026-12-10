@@ -1,3 +1,5 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { computeAccess } from "../src/core/access";
 import type { SectionField, SectionId } from "../src/core/sections";
@@ -36,6 +38,30 @@ describe("settings field renderers", () => {
     const day = rendererOf({ kind: "weekday" });
     expect(day?.toValue?.(day.toDraft?.(5, {} as never), {} as never)).toBe(5);
     expect(day?.toValue?.("", {} as never)).toBeNull();
+  });
+
+  it("labels a fixed list of choices from the field's names, and an own list from its own labels", () => {
+    const control = (
+      field: Partial<SectionField>,
+      options?: { value: string; label: string }[],
+    ) =>
+      renderToStaticMarkup(
+        createElement(rendererOf({ kind: "choices" })?.Control as never, {
+          field: { kind: "choices", ...field },
+          label: "Things",
+          draft: [],
+          onChange: () => {},
+          options,
+        }),
+      );
+    const fixed = control({ id: "fetchScope", choices: ["off", "full"] });
+    expect(fixed).toContain("Schedule, rosters and results");
+    expect(fixed).not.toContain("Unknown");
+    expect(
+      control({ id: "groups", checkedBy: "store" }, [
+        { value: "drop-in:youth", label: "Drop in · Youth" },
+      ]),
+    ).toContain("Drop in · Youth");
   });
 
   it("lists the choices of every choices field, or has its store check them", () => {

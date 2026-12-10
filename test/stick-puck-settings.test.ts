@@ -248,6 +248,11 @@ describe("the Ice times section's values", () => {
     );
     expect(wake.some((at) => at <= Date.now())).toBe(true);
     await pass(1);
+    // The week is stored, so the early wake is gone and the next one is at the normal time.
+    const later = await runInDurableObject(workshop(), (_instance, state) =>
+      stickPuckWake({ storage: state.storage } as Core),
+    );
+    expect(later.some((at) => at <= Date.now())).toBe(false);
     const answer = await workshop().settingsRead(admin, guildId);
     const own = "own" in answer ? answer.own["ice-times"] : undefined;
     expect(
