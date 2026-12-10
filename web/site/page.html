@@ -181,6 +181,33 @@ html[data-motion=on] .lit .lights i{opacity:0}
 .w{display:inline-block;animation:land .55s var(--glide) both;animation-delay:calc(var(--i) * 70ms + 60ms)}
 @keyframes land{from{opacity:0;transform:translateY(.35em)}}
 
+/* Scenes: each finished frame is the default; .ready .done plays the story once */
+:root{--land:cubic-bezier(.34,1.45,.64,1);--hinge:cubic-bezier(.3,.7,.2,1)}
+.scene{min-width:0;width:100%;margin:0}
+.scene-svg{display:block;width:100%;height:auto;overflow:visible}
+.scene-box{position:relative;width:100%}
+.scene-box>.scene-svg{position:absolute;inset:0;height:100%}
+.fig.wide{max-width:600px}
+.hero .scene{max-width:640px}
+.s-bs{font-family:var(--display);font-weight:800}
+.s-ps{font-family:var(--text);font-weight:700}
+.s-pt{font-family:var(--text);font-weight:600}
+.s-jn{font-family:var(--font-jersey)}
+@keyframes sc-on{from{opacity:0}}
+@keyframes sc-out{from{opacity:1}to{opacity:0}}
+@keyframes sc-unroll{from{transform:scaleX(0)}}
+.ready [data-scene="bench"]:not(.done) .s-bank{opacity:0}
+.ready [data-scene="bench"]:not(.done) .s-pl{opacity:0}
+.s-dark{opacity:0}
+.ready [data-scene="bench"]:not(.done) .s-dark{opacity:.86}
+html[data-motion=on] .scene.done .s-bank{animation:sc-on .12s steps(2,jump-none) both;animation-delay:calc(var(--b) * 260ms + 150ms)}
+html[data-motion=on] .scene.done .s-dark{animation:sc-dawn .7s steps(3,jump-none) .7s both}
+@keyframes sc-dawn{from{opacity:.86}to{opacity:0}}
+html[data-motion=on] .scene.done .s-pl{animation:sc-sit .55s var(--land) both;animation-delay:calc(var(--i) * 110ms + 1.4s)}
+html[data-motion=on] .scene.done .s-gk{animation-delay:2.75s}
+@keyframes sc-sit{from{opacity:0;transform:translateY(-34px)}}
+/* end scenes */
+
 /* Discord drawings */
 .dc,.modal{--lh:1.375em;font-family:var(--text);font-size:.9375rem;line-height:var(--lh);color:var(--dc-text);text-align:left}
 @media (min-width:600px){.dc,.modal{font-size:1rem}}
@@ -769,6 +796,111 @@ main{overflow-x:clip}
       </div>
     </div>
 
+    <figure class="scene" data-scene="bench" data-once>
+      <div role="img" aria-label="The Ice Owls bench seen from behind as the arena lights come up: eleven skaters and goalie 31 sit down one by one, and the boards read In 12."><svg class="scene-svg" viewBox="0 0 640 400" aria-hidden="true" focusable="false">
+<defs><pattern id="sc-seat" width="20" height="14" patternUnits="userSpaceOnUse"><rect x="2" y="3" width="16" height="7" rx="1.5" fill="#171D23"/></pattern></defs>
+<rect y="44" width="640" height="56" fill="url(#sc-seat)"/>
+<path d="M0 70H640" stroke="#2C353F" stroke-width="2"/>
+<path d="M40 70v28M200 70v28M360 70v28M520 70v28" stroke="#2C353F" stroke-width="2"/>
+<rect y="98" width="640" height="5" fill="#C3CCD3"/>
+<rect y="103" width="640" height="34" fill="#DCE3E5"/>
+<rect y="131" width="640" height="6" fill="#8E9AA5"/>
+<text id="sc-hero-count" x="320" y="129" class="s-bs" font-size="28" text-anchor="middle" fill="#0F161C">In 12</text>
+<rect y="137" width="640" height="99" fill="#F2F5F4"/>
+<path d="M60 170q40-4 90 2M420 214q60 6 120-2M230 200q30-6 70-4M520 160q40 2 70 8" fill="none" stroke="#DCE3E5" stroke-width="3" stroke-linecap="round"/>
+<rect class="s-dark" y="40" width="640" height="196" fill="#0F161C"/>
+<path d="M50 0v13M130 0v13" stroke="#2C353F" stroke-width="2"/><rect x="30" y="13" width="120" height="20" rx="2" fill="#1F262E"/><path d="M36 21h18v8h-18zM58 21h18v8h-18zM80 21h18v8h-18zM102 21h18v8h-18zM124 21h18v8h-18z" fill="#2C353F"/><path class="s-bank" style="--b:1" d="M36 21h18v8h-18zM58 21h18v8h-18zM80 21h18v8h-18zM102 21h18v8h-18zM124 21h18v8h-18z" fill="#F2F5F4"/><path d="M205 0v13M285 0v13" stroke="#2C353F" stroke-width="2"/><rect x="185" y="13" width="120" height="20" rx="2" fill="#1F262E"/><path d="M191 21h18v8h-18zM213 21h18v8h-18zM235 21h18v8h-18zM257 21h18v8h-18zM279 21h18v8h-18z" fill="#2C353F"/><path class="s-bank" style="--b:0" d="M191 21h18v8h-18zM213 21h18v8h-18zM235 21h18v8h-18zM257 21h18v8h-18zM279 21h18v8h-18z" fill="#F2F5F4"/><path d="M360 0v13M440 0v13" stroke="#2C353F" stroke-width="2"/><rect x="340" y="13" width="120" height="20" rx="2" fill="#1F262E"/><path d="M346 21h18v8h-18zM368 21h18v8h-18zM390 21h18v8h-18zM412 21h18v8h-18zM434 21h18v8h-18z" fill="#2C353F"/><path class="s-bank" style="--b:2" d="M346 21h18v8h-18zM368 21h18v8h-18zM390 21h18v8h-18zM412 21h18v8h-18zM434 21h18v8h-18z" fill="#F2F5F4"/><path d="M515 0v13M595 0v13" stroke="#2C353F" stroke-width="2"/><rect x="495" y="13" width="120" height="20" rx="2" fill="#1F262E"/><path d="M501 21h18v8h-18zM523 21h18v8h-18zM545 21h18v8h-18zM567 21h18v8h-18zM589 21h18v8h-18z" fill="#2C353F"/><path class="s-bank" style="--b:1" d="M501 21h18v8h-18zM523 21h18v8h-18zM545 21h18v8h-18zM567 21h18v8h-18zM589 21h18v8h-18z" fill="#F2F5F4"/>
+<rect y="234" width="640" height="8" fill="#8E9AA5"/>
+<rect y="242" width="640" height="92" fill="#46515C"/>
+<path d="M0 290H640" stroke="#3E4852" stroke-width="2"/>
+<rect y="334" width="640" height="12" fill="#8E9AA5"/>
+<rect y="346" width="640" height="54" fill="#171D23"/>
+<path d="M24 346v40M616 346v40M320 346v40" stroke="#2C353F" stroke-width="6"/>
+<path d="M0 392H640" stroke="#1F262E" stroke-width="2"/>
+<g transform="rotate(-9 630 300)"><rect x="624" y="196" width="5" height="84" fill="#C3CCD3"/><rect x="620" y="276" width="12" height="60" fill="#C3CCD3"/><rect x="620" y="296" width="12" height="3" fill="#8E9AA5"/></g>
+<g class="s-pl" style="--i:0">
+<path d="M23 338V270q0-14 12-16h18q12 2 12 16v68z" fill="#1F262E"/>
+<rect x="23" y="320" width="42" height="6" fill="#169B88"/>
+<text x="44" y="307" class="s-jn" font-size="27" text-anchor="middle" fill="#F2F5F4">19</text>
+<path d="M30 255v-14a14 14 0 0 1 28 0v14z" fill="#0F161C"/>
+<path d="M37 233h14" stroke="#2C353F" stroke-width="2"/></g><g class="s-pl" style="--i:1">
+<path d="M72 338V270q0-14 12-16h18q12 2 12 16v68z" fill="#1F262E"/>
+<rect x="72" y="320" width="42" height="6" fill="#169B88"/>
+<text x="93" y="307" class="s-jn" font-size="27" text-anchor="middle" fill="#F2F5F4">9</text>
+<path d="M79 255v-14a14 14 0 0 1 28 0v14z" fill="#0F161C"/>
+<path d="M86 233h14" stroke="#2C353F" stroke-width="2"/></g><g class="s-pl" style="--i:2">
+<path d="M121 338V270q0-14 12-16h18q12 2 12 16v68z" fill="#1F262E"/>
+<rect x="121" y="320" width="42" height="6" fill="#169B88"/>
+<text x="142" y="307" class="s-jn" font-size="27" text-anchor="middle" fill="#F2F5F4">27</text>
+<path d="M128 255v-14a14 14 0 0 1 28 0v14z" fill="#0F161C"/>
+<path d="M135 233h14" stroke="#2C353F" stroke-width="2"/></g><g class="s-pl" style="--i:3">
+<path d="M170 338V270q0-14 12-16h18q12 2 12 16v68z" fill="#1F262E"/>
+<rect x="170" y="320" width="42" height="6" fill="#169B88"/>
+<text x="191" y="307" class="s-jn" font-size="27" text-anchor="middle" fill="#F2F5F4">7</text>
+<path d="M177 255v-14a14 14 0 0 1 28 0v14z" fill="#0F161C"/>
+<path d="M184 233h14" stroke="#2C353F" stroke-width="2"/></g><g class="s-pl" style="--i:4">
+<path d="M219 338V270q0-14 12-16h18q12 2 12 16v68z" fill="#1F262E"/>
+<rect x="219" y="320" width="42" height="6" fill="#169B88"/>
+<text x="240" y="307" class="s-jn" font-size="27" text-anchor="middle" fill="#F2F5F4">88</text>
+<path d="M226 255v-14a14 14 0 0 1 28 0v14z" fill="#0F161C"/>
+<path d="M233 233h14" stroke="#2C353F" stroke-width="2"/></g><g class="s-pl" style="--i:5">
+<path d="M268 338V270q0-14 12-16h18q12 2 12 16v68z" fill="#1F262E"/>
+<rect x="268" y="320" width="42" height="6" fill="#169B88"/>
+<text x="289" y="307" class="s-jn" font-size="27" text-anchor="middle" fill="#F2F5F4">12</text>
+<path d="M275 255v-14a14 14 0 0 1 28 0v14z" fill="#0F161C"/>
+<path d="M282 233h14" stroke="#2C353F" stroke-width="2"/></g><g class="s-pl" style="--i:6">
+<path d="M317 338V270q0-14 12-16h18q12 2 12 16v68z" fill="#1F262E"/>
+<rect x="317" y="320" width="42" height="6" fill="#169B88"/>
+<text x="338" y="307" class="s-jn" font-size="27" text-anchor="middle" fill="#F2F5F4">44</text>
+<path d="M324 255v-14a14 14 0 0 1 28 0v14z" fill="#0F161C"/>
+<path d="M331 233h14" stroke="#2C353F" stroke-width="2"/></g><g class="s-pl" style="--i:7">
+<path d="M366 338V270q0-14 12-16h18q12 2 12 16v68z" fill="#1F262E"/>
+<rect x="366" y="320" width="42" height="6" fill="#169B88"/>
+<text x="387" y="307" class="s-jn" font-size="27" text-anchor="middle" fill="#F2F5F4">14</text>
+<path d="M373 255v-14a14 14 0 0 1 28 0v14z" fill="#0F161C"/>
+<path d="M380 233h14" stroke="#2C353F" stroke-width="2"/></g><g class="s-pl" style="--i:8">
+<path d="M415 338V270q0-14 12-16h18q12 2 12 16v68z" fill="#1F262E"/>
+<rect x="415" y="320" width="42" height="6" fill="#169B88"/>
+<text x="436" y="307" class="s-jn" font-size="27" text-anchor="middle" fill="#F2F5F4">4</text>
+<path d="M422 255v-14a14 14 0 0 1 28 0v14z" fill="#0F161C"/>
+<path d="M429 233h14" stroke="#2C353F" stroke-width="2"/></g><g class="s-pl" style="--i:9">
+<path d="M464 338V270q0-14 12-16h18q12 2 12 16v68z" fill="#1F262E"/>
+<rect x="464" y="320" width="42" height="6" fill="#169B88"/>
+<text x="485" y="307" class="s-jn" font-size="27" text-anchor="middle" fill="#F2F5F4">2</text>
+<path d="M471 255v-14a14 14 0 0 1 28 0v14z" fill="#0F161C"/>
+<path d="M478 233h14" stroke="#2C353F" stroke-width="2"/></g><g class="s-pl" style="--i:10">
+<path d="M513 338V270q0-14 12-16h18q12 2 12 16v68z" fill="#1F262E"/>
+<rect x="513" y="320" width="42" height="6" fill="#169B88"/>
+<text x="534" y="307" class="s-jn" font-size="27" text-anchor="middle" fill="#F2F5F4">55</text>
+<path d="M520 255v-14a14 14 0 0 1 28 0v14z" fill="#0F161C"/>
+<path d="M527 233h14" stroke="#2C353F" stroke-width="2"/></g><g class="s-pl s-gk" style="--i:11">
+<path d="M571 338V268q0-15 14-17h26q14 2 14 17v70z" fill="#1F262E"/>
+<rect x="571" y="320" width="54" height="6" fill="#169B88"/>
+<text x="598" y="307" class="s-jn" font-size="27" text-anchor="middle" fill="#F2F5F4">31</text>
+<path d="M582 252v-16a16 16 0 0 1 32 0v16z" fill="#0F161C"/>
+<rect x="589" y="238" width="18" height="9" rx="2" fill="#8E9AA5"/></g>
+</svg></div>
+      </figure>
+  </div>
+</section>
+
+<section class="sec" id="week" aria-labelledby="week-h">
+  <div class="wrap">
+    <div class="head">
+      <h2 id="week-h">Run your hockey team from the Discord it already uses</h2>
+      <p class="lede">Nobody downloads an app or makes an account. Your Discord is already the room; Sharpen fills in the whiteboard.</p>
+    </div>
+
+    <ol class="week">
+      <li class="step">
+        <time class="at" datetime="2026-12-10T21:30"><span class="day"><span>Thu, Dec 10</span></span><span class="t"><span class="tn">9:30</span><span class="pm">PM</span></span></time>
+        <div class="copy">
+          <h3>The card goes up</h3>
+          <p>A week before puck drop, the card posts in your game channel and pings the team role once. Answers land on it in place, so nobody scrolls back to count heads.</p>
+          <h3>A teammate isn't on Discord?</h3>
+          <p>A Captain or Alternate answers for them in Manage game.</p>
+        </div>
+        <div class="fig" data-once data-enter="rise">
     <div class="stage" data-step="4">
       <div class="sheet">
         <svg class="end" viewBox="0 0 560 140" preserveAspectRatio="xMidYMin slice" aria-hidden="true" focusable="false"><use href="#rink-end"/></svg>
@@ -808,49 +940,8 @@ main{overflow-x:clip}
         <div class="lights" aria-hidden="true"><i style="--r:0"></i><i style="--r:1"></i><i style="--r:2"></i></div>
       </div>
     </div>
-    <script>if (document.documentElement.dataset.motion === "on") document.querySelector(".stage").dataset.step = "0";</script>
-  </div>
-</section>
-
-<section class="sec" id="week" aria-labelledby="week-h">
-  <div class="wrap">
-    <div class="head">
-      <h2 id="week-h">Run your hockey team from the Discord it already uses</h2>
-      <p class="lede">Nobody downloads an app or makes an account. Your Discord is already the room; Sharpen fills in the whiteboard.</p>
-    </div>
-
-    <ol class="week">
-      <li class="step">
-        <time class="at" datetime="2026-12-10T21:30"><span class="day"><span>Thu, Dec 10</span></span><span class="t"><span class="tn">9:30</span><span class="pm">PM</span></span></time>
-        <div class="copy">
-          <h3>The card goes up</h3>
-          <p>A week before puck drop, the card posts in your game channel and pings the team role once. Answers land on it in place, so nobody scrolls back to count heads.</p>
-          <h3>A teammate isn't on Discord?</h3>
-          <p>A Captain or Alternate answers for them in Manage game.</p>
+          <script>if (document.documentElement.dataset.motion === "on") document.querySelector(".stage").dataset.step = "0";</script>
         </div>
-        <figure class="fig" data-once data-enter="rise" role="img" aria-label="The Who's in card just posted in #ice-owls: Ice Owls vs Northshore, game Thursday, December 17, 2026 at 9:30 PM, in 7 days, at Kirkland, Rink 2, locker room 3, dark jersey. No answers yet. Buttons: In, Maybe, Out, Note, Positions, My games.">
-          <div class="dc">
-            <div class="dc-head"><span class="hash">#</span>ice-owls</div>
-            <div class="dc-body">
-              <div class="msg">
-                <svg class="av" viewBox="0 0 64 64"><use href="#bot" width="64" height="64"/></svg>
-                <div class="mb">
-                  <p class="meta"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 9:30 PM</span></p>
-                  <p><span class="mention">@Ice Owls</span></p>
-                  <div class="card">
-                    <p class="title">Ice Owls vs Northshore</p>
-                    <p>{{e:game}} Game Thursday, December 17, 2026 at 9:30 PM · in 7 days</p>
-                    <p><span class="nw">{{e:rink}} Kirkland · Rink 2</span> · <span class="nw">{{e:locker}} Locker room 3</span> · <span class="nw">{{e:jersey_dark}} Dark jersey</span></p>
-                    <hr class="sep">
-                    <p>No answers yet</p>
-                    <div class="btns"><span class="btn green">{{e:answer_in}}In</span><span class="btn">{{e:answer_maybe}}Maybe</span><span class="btn">{{e:answer_out}}Out</span><span class="btn">{{e:note}}Note</span></div>
-                    <div class="btns"><span class="btn">{{e:positions}}Positions</span><span class="btn">{{e:game}}My games</span></div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </figure>
       </li>
 
       <li class="step">
@@ -2097,7 +2188,17 @@ main{overflow-x:clip}
   // Sharpening: the pack crosses the section line once, when the line is well into view.
   seen(document.querySelector(".crossing"), 1, crossOn, "0px 0px -20% 0px");
 
-  for (const el of all("[data-once]")) if (el !== jo || !beside) seen(el, 0.35, () => el.classList.add("done"));
+  // The hero bench: the count on the boards climbs as each player sits down.
+  const count = document.getElementById("sc-hero-count");
+  count.textContent = "In 0";
+  const climb = () => {
+    for (let n = 1; n <= 12; n++) setTimeout(() => { count.textContent = `In ${n}`; }, 1650 + (n === 12 ? 1350 : (n - 1) * 110));
+  };
+
+  for (const el of all("[data-once]")) if (el !== jo || !beside) seen(el, 0.35, () => {
+    el.classList.add("done");
+    if (el.dataset.scene === "bench") climb();
+  });
   // Reveals hide their content only once this script has run to the end.
   root.classList.add("ready");
 })();
