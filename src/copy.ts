@@ -235,6 +235,12 @@ export const MODULE_OFF = {
 } as const;
 /** The private answer while a platform operator has paused the server. */
 export const SERVER_PAUSED = "Sharpen is paused on this server";
+/** Finishing setup before every step is done or skipped. */
+export const SETUP_STEPS_OPEN = "Finish or skip every step first.";
+/** Finishing setup while an initialise step is waiting or has failed. */
+export const SETUP_RUNNING = "Setup has a step waiting or failed.";
+/** The panel channel was changed while the initialise checked it. */
+export const SETUP_PANEL_CHANGED = "The panel channel changed. Run it again.";
 export const OPEN_SHARPEN = "Open Sharpen";
 export const SERVER_PAUSED_OPEN = OPEN_SHARPEN;
 export const SESSION_IN_PROGRESS =
