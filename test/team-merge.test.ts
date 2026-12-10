@@ -1167,6 +1167,7 @@ describe("every table that names a person", () => {
   const STAYS: Record<string, string> = {
     "profiles.person_id": "the merge repoints the profile itself",
     "profiles.discord_id": "the account keeps its Discord id",
+    "member_sync_seen.discord_id": "Discord id: transient member pass list",
     "people.merged_into": "the tombstone's own pointer",
     "player_merges.from_person": "the merge's own record",
     "player_merges.to_person": "the merge's own record",

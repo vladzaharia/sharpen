@@ -2830,6 +2830,7 @@ export class Workshop extends DurableObject<Env> {
       next: number;
       completedAt: number | null;
       error: string | null;
+      full?: boolean;
     }>("member-sync");
     if (!job || job.next > Date.now()) return;
     try {
@@ -2841,6 +2842,10 @@ export class Workshop extends DurableObject<Env> {
       );
       if (!Array.isArray(members)) throw new Error("Invalid member list");
       this.ctx.storage.transactionSync(() => {
+        // Only a pass that began at the start with an empty seen list may forget anyone; one already under way
+        // when this shipped has a partial list.
+        const full = job.full ?? job.after === "0";
+        if (job.full === undefined && full) this.profiles.beginMemberPass();
         const count = job.count + this.profiles.importMembers(members);
         this.memberSyncAnswered({ status: "done", at: Date.now() });
         const last = members.at(-1)?.user.id;
@@ -2852,6 +2857,7 @@ export class Workshop extends DurableObject<Env> {
         )
           this.ctx.storage.kv.put("member-sync", {
             ...job,
+            full,
             after: last,
             count,
             next: Date.now() + 1000,
@@ -2859,7 +2865,7 @@ export class Workshop extends DurableObject<Env> {
           });
         else {
           // The bot hears no leave event: whoever a whole pass did not list has left, and their number goes.
-          const gone = this.profiles.finishMemberPass();
+          const gone = this.profiles.finishMemberPass(full);
           if (
             gone.length &&
             this.ctx.storage.sql

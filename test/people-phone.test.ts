@@ -1,4 +1,4 @@
-import { runInDurableObject } from "cloudflare:test";
+import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PHONE_WHO, PHONE_WHO_THEIRS, REQUEST_OUT_OF_DATE } from "../src/copy";
 import { teamModule } from "../src/team/module";
@@ -210,6 +210,99 @@ describe("a number is forgotten when its owner is gone from the server", () => {
     });
     await sync([SNOW[0] as string]);
     expect(await phones()).toEqual(["x0"]);
+  });
+
+  /** Pages of 1000 ids that follow the `after` cursor; the last page is short. */
+  const BASE = 400000000000000000n;
+  const pages = (total: number) => {
+    const ids = Array.from({ length: total }, (_, n) =>
+      String(BASE + BigInt(n)),
+    );
+    outbound.mockImplementation(async (input: unknown) => {
+      const after = BigInt(
+        new URL(
+          String(input instanceof Request ? input.url : input),
+        ).searchParams.get("after") ?? "0",
+      );
+      const list = ids.filter((id) => BigInt(id) > after).slice(0, 1000);
+      return Response.json(
+        list.map((id) => ({ user: { id, username: id }, roles: [] })),
+      );
+    });
+    return ids;
+  };
+  const step = (job?: Record<string, unknown>) =>
+    runInDurableObject(workshop(), async (instance, state) => {
+      state.storage.kv.put("guild-id", guildId);
+      if (job)
+        state.storage.kv.put("member-sync", {
+          after: "0",
+          count: 0,
+          next: 0,
+          completedAt: null,
+          error: null,
+          ...job,
+        });
+      else {
+        const now =
+          state.storage.kv.get<Record<string, unknown>>("member-sync");
+        state.storage.kv.put("member-sync", { ...now, next: 0 });
+      }
+      await (
+        instance as unknown as { syncMemberPage: () => Promise<void> }
+      ).syncMemberPage();
+      return state.storage.kv.get<{
+        after: string;
+        completedAt: number | null;
+      }>("member-sync");
+    });
+  const gone = async () => {
+    await workshop().bootstrap(guildId);
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO people (id, name) VALUES ('x0', 'A'), ('nophone', 'B')",
+      );
+      sql.exec(
+        "INSERT INTO profiles (discord_id, person_id, roles) VALUES (?, 'x0', '[]')",
+        SNOW[0],
+      );
+      sql.exec(
+        "INSERT INTO person_phones (person_id, phone, set_by, set_at) VALUES ('x0', '+14155550100', 'x', 0), ('nophone', '+14155550101', 'x', 0)",
+      );
+    });
+  };
+
+  it("a pass over several pages forgets whoever no page listed, and never someone with a number and no account", async () => {
+    await gone();
+    pages(1500);
+    expect((await step({}))?.completedAt).toBeNull();
+    expect((await step())?.completedAt).not.toBeNull();
+    expect(await phones()).toEqual(["nophone"]);
+  });
+
+  it("a failure between pages then a resume still forgets, and a restart mid-pass keeps the list", async () => {
+    await gone();
+    pages(1500);
+    await step({});
+    outbound.mockImplementation(
+      async () => new Response("{}", { status: 500 }),
+    );
+    await step();
+    pages(1500);
+    await evictDurableObject(workshop());
+    expect((await step())?.completedAt).not.toBeNull();
+    expect(await phones()).toEqual(["nophone"]);
+  });
+
+  it("a pass that began mid-way forgets nobody", async () => {
+    await gone();
+    pages(1500);
+    // The state a server is in when this ships partway through a pass: a cursor and nothing seen.
+    const last = String(BASE + 999n);
+    expect(
+      (await step({ after: last, count: 1000 }))?.completedAt,
+    ).not.toBeNull();
+    expect(await phones()).toEqual(["nophone", "x0"]);
   });
 
   it("an empty listing forgets nothing", async () => {

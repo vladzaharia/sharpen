@@ -41,9 +41,8 @@ const DEFAULT_TEAM = "*";
 
 /** Whether a team has a setting of its own; its rows are then the whole answer, even when there are none. */
 const hasOwn = (sql: Sql, teamId: string) =>
-  sql
-    .exec("SELECT 1 FROM team_duty_own WHERE team_id = ?", teamId)
-    .toArray().length > 0;
+  sql.exec("SELECT 1 FROM team_duty_own WHERE team_id = ?", teamId).toArray()
+    .length > 0;
 
 /**
  * The duties a team has turned on, in the fixed order: its own rows when it has a setting of its own (even none),
@@ -106,10 +105,7 @@ export function saveDutiesOn(
   for (const duty of dutiesOn(sql, teamId).filter((d) => !next.includes(d)))
     clearFutureHolders(sql, teamId, duty, now);
   sql.exec("DELETE FROM team_duties WHERE team_id = ?", teamId);
-  sql.exec(
-    "INSERT OR IGNORE INTO team_duty_own (team_id) VALUES (?)",
-    teamId,
-  );
+  sql.exec("INSERT OR IGNORE INTO team_duty_own (team_id) VALUES (?)", teamId);
   for (const duty of next)
     sql.exec(
       "INSERT INTO team_duties (team_id, duty) VALUES (?, ?)",
