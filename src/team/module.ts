@@ -15,6 +15,8 @@ import { leagueAlert } from "./league/alerts";
 import { leagueJobResponse, leagueWake, runLeagueJobs } from "./league/jobs";
 import { leagueLogoWake, syncLeagueLogos } from "./league/logos";
 import {
+  draftLineups,
+  draftWakes,
   gameDayEditTarget,
   movedManyDone,
   noticeReady,
@@ -30,6 +32,7 @@ import { matchTick } from "./players-discord";
 import { gameCard, nextPlanning, planGamePosts } from "./posts";
 import { teamProfileSection } from "./profile";
 import { gameResult, resultStep } from "./result";
+import { rinkWake, syncRinks } from "./rink/link";
 import { markTimeChanged } from "./roster";
 import { seedRules } from "./rules/store";
 import { TEAM_SCHEMA_MIGRATIONS } from "./schema";
@@ -40,6 +43,7 @@ import {
   modelWake,
   refreshModels,
 } from "./smartmatch/store";
+import { subNoticeReady } from "./subs-discord";
 
 /** What the other parts of the module do when a game is called off, restored or moved: games.onChanged tells each one. */
 onGameChanged(({ sql, gameId, now, kind }) => {
@@ -75,11 +79,13 @@ export const teamModule: Module = {
       () => nextPlanning(core, Math.floor(Date.now() / 1000)),
       () => leagueWake(core),
       () => noticeWakes(core, Math.floor(Date.now() / 1000)),
+      () => draftWakes(core, Math.floor(Date.now() / 1000)),
       () => leagueLogoWake(core),
       () => offerWakes(core.storage),
       () => alertWakes(core, Math.floor(Date.now() / 1000)),
       () => autoPublishWakes(core, Math.floor(Date.now() / 1000)),
       () => gamedayWake(core.storage.sql),
+      () => rinkWake(core),
       () => modelWake(core, Date.now()),
     ]) {
       try {
@@ -109,7 +115,9 @@ export const teamModule: Module = {
       planGamePosts(core, Math.floor(Date.now() / 1000));
     });
     await runModuleStep(core.storage, "team", "tick:lineups", async () => {
-      autoPublish(core, Math.floor(Date.now() / 1000));
+      const now = Math.floor(Date.now() / 1000);
+      draftLineups(core, now);
+      autoPublish(core, now);
     });
     await runModuleStep(core.storage, "team", "tick:notices", async () => {
       planNotices(core, Math.floor(Date.now() / 1000));
@@ -117,6 +125,9 @@ export const teamModule: Module = {
     });
     await runModuleStep(core.storage, "team", "tick:league", () =>
       runLeagueJobs(core),
+    );
+    await runModuleStep(core.storage, "team", "tick:rinks", () =>
+      syncRinks(core),
     );
     await resultStep(core);
     await runModuleStep(core.storage, "team", "tick:lineup-model", async () => {
@@ -151,7 +162,9 @@ export const teamModule: Module = {
   noticeReady: (core, noticeId) =>
     noticeId.startsWith("ca:")
       ? alertNoticeReady(core, noticeId)
-      : noticeReady(core, noticeId),
+      : noticeId.startsWith("sub:")
+        ? subNoticeReady(core, noticeId)
+        : noticeReady(core, noticeId),
   noticeDone: (core, noticeId) => movedManyDone(core, noticeId),
   noticeSent: (core, noticeId, userId, sent) =>
     recordGameDayDm(core, noticeId, userId, sent),

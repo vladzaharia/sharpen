@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sharpen: run your hockey team from Discord</title>
 <meta name="description" content="Run your hockey team from its Discord: one Who's in card per game, nudges by DM, Lineups from ranked positions and Captain alerts. Free.">
 <meta name="theme-color" content="#0F161C">
@@ -44,7 +44,7 @@
 *,*::before,*::after{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;scroll-padding-top:88px}
 @media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
-body{margin:0;background:var(--rafters);color:var(--ice);font:400 1rem/1.5 var(--text);-webkit-font-smoothing:antialiased;overflow-wrap:break-word}
+body{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;margin:0;background:var(--rafters);color:var(--ice);font:400 1rem/1.5 var(--text);-webkit-font-smoothing:antialiased;overflow-wrap:break-word}
 h1,h2,h3{margin:0;font-family:var(--display);font-weight:800;letter-spacing:0;text-wrap:balance}
 p{margin:0;text-wrap:pretty}
 .dc p,.modal p{text-wrap:wrap}
@@ -75,8 +75,6 @@ svg{display:block}
 .bar-2{--b:1}.bar-3{--b:2}.bar-4{--b:4}
 .top .mk .bar{animation:bar .55s var(--glide) both;animation-delay:calc(var(--b,0) * 80ms + 80ms)}
 @keyframes bar{from{transform:translateX(var(--dx))}}
-.foot .mk .bar{transition:opacity .4s ease,transform .7s var(--glide);transition-delay:calc(var(--b,0) * 90ms + 100ms)}
-.ready .foot:not(.done) .mk .bar{opacity:0;transform:translateX(calc(var(--dx) * .2))}
 .word{font:800 1.75rem/1 var(--display)}
 
 /* Header */
@@ -702,14 +700,12 @@ html[data-motion=on] .row:has(.smart.done) .hlock .b{animation:hbar .5s var(--gl
 main{overflow-x:clip}
 
 /* Footer */
-.foot{padding:40px 0 48px;border-top:1px solid var(--glass)}
+.foot{margin-top:auto;padding:12px 0 calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--glass)}
 .foot .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:12px 32px}
-.foot p{color:var(--frost);font-size:.875rem}
-.foot nav{display:flex;flex-wrap:wrap;gap:0 20px;margin-left:auto}
+.foot nav{display:flex;flex-wrap:wrap;gap:0 20px}
 .foot nav a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;color:var(--frost);font-size:.875rem;text-decoration:none;transition:color .15s ease}
 .foot nav a.edge-link::after{left:0;right:0;bottom:8px;height:2px}
 .foot nav a:hover,.copy a:hover{color:var(--ice)}
-@media (max-width:719px){.foot nav{margin-left:0}}
 
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition-property:color,background-color,border-color,opacity,display,overlay!important}}
 </style>
@@ -1515,8 +1511,6 @@ main{overflow-x:clip}
 
 <footer class="foot" data-once>
   <div class="wrap">
-    <a class="lockup" href="#top"><svg class="mk" viewBox="0 0 15 15" aria-hidden="true" focusable="false"><use href="#sharpen-mark" width="15" height="15"/></svg><span class="word">Sharpen</span></a>
-    <p>Sharpen is operated by Polaris Key LLC.</p>
     <nav aria-label="Legal and support">
       <a class="edge-link" href="/terms">Terms</a>
       <a class="edge-link" href="/privacy">Privacy</a>
@@ -1988,7 +1982,6 @@ main{overflow-x:clip}
     watch.observe(el);
   };
 
-  for (const mk of document.querySelectorAll(".foot .mk")) mk.replaceChildren(...all("#sharpen-mark .bar").map((bar) => bar.cloneNode()));
 
   // Section headings land word by word, once.
   for (const h of all("main h2:not(.mt)")) {

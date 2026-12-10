@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Check, Clock, MessageSquareX, Search, X } from "lucide-react";
+import { Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { clock, plural } from "../../team/format";
 import {
@@ -22,12 +22,13 @@ import {
   type Mark,
   type MarkPayload,
   markWord,
+  nextMark,
   type RollRow,
   type RowState,
   rollGroups,
-  tapBounced,
 } from "./ops";
 import { Jersey } from "./parts";
+import { RollDisc } from "./roll-disc";
 
 type Filter = "all" | "missing" | "here" | "late";
 const FILTERS: [Filter, string][] = [
@@ -36,12 +37,6 @@ const FILTERS: [Filter, string][] = [
   ["late", "Late"],
   ["all", "All"],
 ];
-const MARK_ICON = {
-  here: Check,
-  late: Clock,
-  no_show: X,
-  excused: MessageSquareX,
-} as const;
 
 /** Roll call: who is here, one tap each, then confirm. */
 export function RollCall(props: ScreenProps) {
@@ -52,7 +47,6 @@ export function RollCall(props: ScreenProps) {
   const [confirm, setConfirm] = useState<"all" | "noshow" | null>(null);
   const [anyway, setAnyway] = useState<RollRow | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const bounce = useRef(new Map<string, number>());
   const [receipt, setReceipt] = useState<{
     id: string;
     text: string;
@@ -110,7 +104,7 @@ export function RollCall(props: ScreenProps) {
       .map((row) => row.person.id),
   );
 
-  const mark = (row: RollRow, status: Mark) => {
+  const mark = (row: RollRow, status: Mark, settles = false) => {
     const before = statusOf(row.person.id);
     const payload: MarkPayload = {
       action: "attendance-mark",
@@ -130,21 +124,22 @@ export function RollCall(props: ScreenProps) {
     });
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setReceipt(null), 6000);
-    void send(payload);
+    void send(payload, { settle: settles });
   };
   // An Out player who shows up is confirmed first; everything else is one tap.
-  const request = (row: RollRow, status: Mark) => {
+  const request = (row: RollRow, status: Mark, settles = false) => {
     const out = row.answer === "out" || row.answer === "scratch";
     if (status === "here" && out && statusOf(row.person.id) !== "here")
       return setAnyway(row);
-    mark(row, status);
-    bounce.current.set(row.person.id, Date.now());
+    mark(row, status, settles);
   };
-  const tap = (row: RollRow) => {
-    if (tapBounced(bounce.current.get(row.person.id), Date.now())) return;
-    const current = statusOf(row.person.id);
-    request(row, current ? null : row.runningLateAt ? "late" : "here");
-  };
+  // The disc moves a row one step round the cycle, however fast it is tapped.
+  const tap = (row: RollRow) =>
+    request(
+      row,
+      nextMark(statusOf(row.person.id), Boolean(row.runningLateAt)),
+      true,
+    );
   const confirmRoll = async () => {
     setConfirming(true);
     try {
@@ -454,7 +449,6 @@ function Rows({
   same,
   marks,
   game,
-  online,
   viewer,
   onTap,
   onMore,
@@ -471,7 +465,7 @@ function Rows({
           sync === "conflict"
             ? "Changed"
             : sync === "held"
-              ? "Not saved"
+              ? "Couldn’t save"
               : null;
         const badge =
           status && status !== "here" ? MARK_BADGE[status] : undefined;
@@ -487,42 +481,38 @@ function Rows({
               ? `Marked by ${saved.by}`
               : undefined;
         const position = same ? null : row.position;
-        const Icon = status ? MARK_ICON[status] : null;
         const noteId = `note-${person.id}`;
         return (
           <li
             key={person.id}
-            className={`player-row player-row--${status ?? (row.runningLateAt ? "running" : "none")}${waiting ? " is-queued" : ""}${sync === "sending" && online ? " is-sending" : ""}${exception ? " is-exception" : ""}`}
+            className={`player-row roll-row player-row--${status ?? (row.runningLateAt ? "running" : "none")}${waiting ? " is-queued" : ""}${exception ? " is-exception" : ""}`}
           >
-            <button
-              type="button"
-              className="player-row-label"
-              aria-label={`Mark ${person.name} ${row.runningLateAt && !status ? "late" : "here"}`}
-              aria-describedby={noteId}
-              aria-pressed={Boolean(status)}
-              onClick={() => onTap(row)}
-            >
-              <Jersey number={person.number} />
-              <span className="player-name">
-                <strong>{person.name}</strong>
-                {(position || note) && (
-                  <small>{[position, note].filter(Boolean).join(" · ")}</small>
-                )}
-              </span>
-              <span className="sr-only" id={noteId}>
-                {[markWord(status), exception, waiting ? "not saved yet" : null]
-                  .filter(Boolean)
-                  .join(", ")}
-              </span>
-              {exception ? (
-                <Badge tone="warning">{exception}</Badge>
-              ) : (
-                badge && <Badge tone={badge[1]}>{badge[0]}</Badge>
+            <RollDisc
+              name={person.name}
+              number={person.number}
+              status={status}
+              runningLate={Boolean(row.runningLateAt)}
+              sync={sync}
+              describedBy={noteId}
+              onTap={() => onTap(row)}
+            />
+            <div className="player-name roll-name">
+              <strong>{person.name}</strong>
+              {(position || note) && (
+                <small>{[position, note].filter(Boolean).join(" · ")}</small>
               )}
-              <span className="roll-mark" aria-hidden>
-                {Icon && <Icon size={20} />}
+              <span className="sr-only" id={noteId}>
+                {exception ?? (waiting ? "To send" : "saved")}
               </span>
-            </button>
+            </div>
+            {exception ? (
+              <Badge tone="warning">{exception}</Badge>
+            ) : (
+              <>
+                {sync === "queued" && <Badge tone="neutral">To send</Badge>}
+                {badge && <Badge tone={badge[1]}>{badge[0]}</Badge>}
+              </>
+            )}
             <Button
               variant="quiet"
               aria-label={`More for ${person.name}`}

@@ -104,6 +104,9 @@ export const FIELD_LABELS = {
   groups: "Also post",
   postDay: "Post day",
   postHour: "Post time",
+  maxSkaters: "Skater maximum",
+  maxGoalies: "Goalie maximum",
+  dutiesOn: "Duties",
   ...OFFER_SETTING_LABELS,
 } as const;
 /** League fetch scope choices, in words. */
@@ -246,16 +249,16 @@ export const OPEN_SHARPEN = "Open Sharpen";
 export const SERVER_PAUSED_OPEN = OPEN_SHARPEN;
 export const SESSION_IN_PROGRESS =
   "A session is in progress. Turn off after it ends.";
-/** What a module switch changes for people, beside the switch in both directions. */
+/** What a module switch changes for people, said in the confirmation where they choose. */
 export const MODULE_OFF_EFFECT = {
   team: "Cards, reminders and alerts stop. Posted messages stay.",
   sharpening: "Session posts, requests and DMs stop. Bookings stay.",
   "stick-puck": "Weekly posts and Going stop. Posted messages stay.",
 } as const;
 export const MODULE_ON_EFFECT = {
-  team: "Cards, reminders and alerts start again.",
-  sharpening: "Session posts, requests and DMs start again.",
-  "stick-puck": "Weekly posts and Going start again.",
+  team: "Cards, reminders and alerts start.",
+  sharpening: "Session posts, requests and DMs start.",
+  "stick-puck": "Weekly posts and Going start.",
 } as const;
 /** The Captains thread could not be made: a badge on the Teams page. */
 export const NO_THREAD = "No thread";
@@ -270,6 +273,19 @@ export const POSITION_NAMES = {
   D: "Defense",
   G: "Goalie",
 } as const;
+export const POSITION_GROUP_NAMES = {
+  C: "Centers",
+  W: "Wings",
+  D: "Defense",
+  G: "Goalies",
+} as const;
+export const SKATERS = "Skaters";
+export const NO_POSITION = "No position";
+export const RANK_NAMES = {
+  captain: "Captain",
+  alternate: "Alternate",
+} as const;
+export const NO_PLAYERS = "No players.";
 export const RANK_WORDS = ["1st", "2nd", "3rd", "4th"] as const;
 /** 1 reads "1st", 12 reads "12th", 22 reads "22nd". */
 export const ordinal = (n: number) => {
@@ -287,6 +303,7 @@ export const PLAYER_KIND_NAMES = {
   goalie: "Goalie",
 } as const;
 export const CHOOSE_KIND = "Choose Skater or Goalie";
+export const CHOOSE_POSITION = "Choose a position";
 export const TEAMS_UNAVAILABLE_NOTICE = "Teams are unavailable on this server.";
 
 /** Refusals shared by Discord and the web, one per rule. */
@@ -312,6 +329,10 @@ export const A_MANAGER = "a manager";
 
 /** Refusals for answering a game. */
 export const PLAYER_NAME_MAX = 60;
+/** Players a team may add by hand. */
+export const MANUAL_PLAYERS_MAX = 60;
+export const MANUAL_PLAYERS_FULL =
+  "This team has the most players it can add by hand.";
 export const PLAYER_ADDED = "Player added";
 export const playerAdded = (name: string) => `${name} added`;
 /** Add and remove a player by hand: one name per word, on Discord and the web. */
@@ -387,6 +408,8 @@ export const TOUR_COPY = {
 export const noStickAndPuck = (range: string) => `No Stick and Puck ${range}`;
 export const SCHEDULE_REFUSED = "You can’t create sessions here";
 export const SCHEDULE_NOT_AVAILABLE = "Schedule not available";
+export const NOT_LISTED_YET = "Not listed yet";
+export const listedThrough = (day: string) => `Listed through ${day}`;
 export const GOING = "Going";
 /** A web request that does not match what the server expects. */
 export const REQUEST_OUT_OF_DATE = "This request is out of date.";
@@ -590,21 +613,39 @@ export const DUTY_NAMES = {
 export const WAITLIST = "Waitlist";
 export const GOALIE_WAITLIST = "Goalie waitlist";
 export const SUB = "Sub";
+export const SUB_LIST = "Sub list";
+export const SPOT_TAKEN = "Spot taken";
+/** What a sub-ask DM edits to once its ask is over. */
+export const SUB_ASK_ENDED = {
+  filled: SPOT_TAKEN,
+  stopped: "Ask stopped",
+  ended: "Ask expired",
+} as const;
+/** A tap on an ask that is gone or was never the person's. */
+export const SUB_ASK_GONE = "Ask closed";
 export const APP_PLAYER = "Player";
 export const PHONE = "Phone";
-export const PHONE_WHO = "Only your Captains and Alternates see it.";
+export const PHONE_WHO = "Your Captains, Alternates and managers see it.";
+export const PHONE_WHO_THEIRS =
+  "Their Captains, Alternates and managers see it.";
 export const SUB_REQUESTS = {
   off: "Off",
   teams: "My teams",
   any: "Any team",
 } as const;
 export const SEAT = { skater: "Skaters", goalie: "Goalies" } as const;
+/** The rink schedule link: the refusal when the server has no rink area, the one that asks for a fresh look-up, an archived team and a rink team another team holds. */
+export const RINK_UNAVAILABLE = "Rink schedules are not available.";
+export const RINK_LOOK_AGAIN = "Look the team up again.";
+export const RINK_TEAM_ARCHIVED = "This team is archived.";
+export const rinkTaken = (name: string) => `${name} belongs to another team.`;
 export const NO_GOALIE = "No goalie";
 export const MY_STATS = "My stats";
 export const PLAYER_STATS = "Player stats";
 export const GAME_STATS = "Game stats";
 /** The launcher: where a person picks an app. */
 export const HOME_BASE = "Home base";
+export const NO_SHOW = "No-show";
 
 /** The gates of a publish and of an answer for a suspended player (18.7): Discord and Game Day word them alike. */
 export const PUBLISH_ANYWAY = "Publish anyway";
@@ -636,3 +677,19 @@ export function issueWords(
   return null;
 }
 export const SETUP_DONE_CHIRP = "Everything is in place. Drop the puck.";
+
+/** The two ways a lineup is arranged; the wire names are `smart` and `traditional`. */
+export const LINEUP_METHOD_LABEL = "Lineup method";
+export const LINEUP_METHODS = [
+  { value: "smart", label: "SmartMatch" },
+  { value: "traditional", label: "Traditional" },
+] as const;
+export const LINEUP_METHOD_INFO = [
+  {
+    label: "SmartMatch",
+    text: "spreads stronger and newer players across every line.",
+  },
+  { label: "Traditional", text: "puts the strongest line first." },
+] as const;
+export const LINEUP_METHOD_INFO_LABEL = "About lineup methods";
+export const LINEUP_METHOD_FAILED = "Couldn't change the lineup method";

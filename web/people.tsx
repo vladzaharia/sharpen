@@ -1,33 +1,33 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import {
-  ArrowRight,
-  ChevronRight,
-  Pencil,
-  RotateCw,
-  Search,
-} from "lucide-react";
+import { ArrowRight, Pencil, RotateCw, Search } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import {
   HOLLOW_CHANGE_BADGE,
   HOLLOW_CHANGE_PASSES,
   MY_PROFILE,
+  PHONE,
+  PHONE_WHO_THEIRS,
   passes,
   passesPerBlade,
 } from "../src/copy";
 import { moduleOn } from "../src/core/module-registry";
 import { playerHollow } from "../src/hollows";
+import type { Profile } from "../src/profiles";
+import { Crest, JerseyDisc } from "./brand";
 import {
   type Directory,
   directoryQuery,
   type ProfileContext,
+  personPhoneQuery,
   profileQuery,
 } from "./client";
 import { QueryContent } from "./dashboard";
 import { DisciplinePanel } from "./discipline";
-import { HollowReadout, Identity, SharpenForm } from "./player";
+import { HollowReadout, SharpenForm } from "./player";
 import { PositionsPanel } from "./positions";
 import {
+  Avatar,
   Badge,
   Button,
   Empty,
@@ -54,13 +54,84 @@ export function People() {
   const search = useSearch({ strict: false });
   const q = search.q || "";
   const offset = Math.max(0, Number(search.offset) || 0);
+  const query = useQuery(directoryQuery(guild, q, offset));
   return (
     <>
-      <PageHeading title="People" />
-      <QueryContent query={useQuery(directoryQuery(guild, q, offset))}>
+      <PageHeading title="People">
+        {query.data && <SyncMembers data={query.data} />}
+      </PageHeading>
+      <QueryContent query={query}>
         {(data) => <PeopleList data={data} q={q} offset={offset} />}
       </QueryContent>
     </>
+  );
+}
+
+function SyncMembers({ data }: { data: Directory }) {
+  const { guild, operator } = useWorkspace();
+  const write = useWrite(guild, data.csrf, true);
+  if (!operator) return null;
+  const synced = data.sync?.completedAt
+    ? `Synced ${when(data.sync.completedAt / 1000, data.timeZone)}`
+    : undefined;
+  return (
+    <Button
+      disabled={write.isPending}
+      title={synced}
+      onClick={() =>
+        write.mutate(
+          { action: "sync-members" },
+          {
+            onSuccess: () => toast("Syncing members."),
+            onError: (error) => toast(error.message, "error"),
+          },
+        )
+      }
+    >
+      <RotateCw size={16} aria-hidden /> Sync members
+    </Button>
+  );
+}
+
+/** A person as the lists show them: picture, jersey disc, name, and the team by its logo. */
+function PersonLine({
+  profile,
+  size = 32,
+}: {
+  profile: Profile;
+  /** The jersey disc and the picture share one size. */
+  size?: 32 | 48;
+}) {
+  const name = profile.person.name || profile.discord_name;
+  const logo =
+    !profile.person.team_override && profile.team?.logo_emoji_id
+      ? `/team-logos/${profile.team.logo_emoji_id}.png`
+      : null;
+  const team = profile.team_name;
+  return (
+    <span className="person-line">
+      <Avatar
+        name={name}
+        size={size}
+        src={
+          profile.avatar
+            ? `/avatars/${profile.discord_id}/${profile.avatar}.png`
+            : undefined
+        }
+      />
+      {profile.person.number && (
+        <JerseyDisc number={profile.person.number} size={size} />
+      )}
+      <span className="person-line__text">
+        <strong>{name}</strong>
+        <span className="person-line__team">
+          {profile.team && !profile.person.team_override && (
+            <Crest team={{ name: team, logoUrl: logo }} size={22} decorative />
+          )}
+          {team || (profile.registered_at ? "No team" : "Unregistered")}
+        </span>
+      </span>
+    </span>
   );
 }
 
@@ -73,99 +144,80 @@ function PeopleList({
   q: string;
   offset: number;
 }) {
-  const { guild } = useWorkspace();
+  const { guild, operator } = useWorkspace();
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
-  const write = useWrite(guild, data.csrf, true);
-  const synced = data.sync?.completedAt
-    ? `Synced ${when(data.sync.completedAt / 1000, data.timeZone)}`
-    : undefined;
-  const sync = () =>
-    write.mutate(
-      { action: "sync-members" },
-      {
-        onSuccess: () => toast("Syncing members."),
-        onError: (error) => toast(error.message, "error"),
-      },
-    );
   const nextSearch = (query: string, next = 0) =>
     scopedSearch(search, guild, {
       q: query || undefined,
       offset: next ? String(next) : undefined,
     });
+  const paged =
+    offset > 0 || (data.profiles.length === 100 && offset + 100 < data.total);
   return (
-    <Panel
-      title="Directory"
-      actions={
-        <Button
-          disabled={write.isPending}
-          title={synced}
-          onClick={() => sync()}
+    <Panel className="people">
+      <search>
+        <form
+          key={q}
+          className="search-row"
+          onSubmit={(e) => {
+            const value = String(formData(e).get("q") ?? "").trim();
+            void navigate({ to: "/profiles", search: nextSearch(value) });
+          }}
         >
-          <RotateCw size={16} aria-hidden /> Sync members
-        </Button>
-      }
-    >
-      <div className="stack">
-        <search>
-          <form
-            key={q}
-            className="search-row"
-            onSubmit={(e) => {
-              const value = String(formData(e).get("q") ?? "").trim();
-              void navigate({ to: "/profiles", search: nextSearch(value) });
-            }}
-          >
-            <input
-              type="search"
-              name="q"
-              aria-label="Search people"
-              placeholder="Name, number, or team"
-              defaultValue={q}
-              maxLength={100}
-            />
-            <Button type="submit" aria-label="Search">
-              <Search size={18} aria-hidden />
-            </Button>
-          </form>
-        </search>
-        {data.sync?.error && <Notice tone="warning">{data.sync.error}</Notice>}
-        {data.profiles.length === 0 && (
-          <Empty
-            action={
-              q ? (
-                <Link
-                  className="button button--secondary"
-                  to="/profiles"
-                  search={nextSearch("")}
-                >
-                  Clear search
-                </Link>
-              ) : (
-                <Button disabled={write.isPending} onClick={() => sync()}>
-                  <RotateCw size={16} aria-hidden /> Sync members
-                </Button>
-              )
-            }
-          >
-            {q ? "No matching players." : "No players yet."}
-          </Empty>
-        )}
-        <div className="record-list">
+          <input
+            type="search"
+            name="q"
+            aria-label="Search people"
+            placeholder="Name, number, or team"
+            defaultValue={q}
+            maxLength={100}
+          />
+          <Button type="submit" aria-label="Search">
+            <Search size={18} aria-hidden />
+          </Button>
+        </form>
+      </search>
+      {data.sync?.error && <Notice tone="warning">{data.sync.error}</Notice>}
+      {data.profiles.length === 0 ? (
+        <Empty
+          action={
+            q && (
+              <Link
+                className="button button--secondary"
+                to="/profiles"
+                search={nextSearch("")}
+              >
+                Clear search
+              </Link>
+            )
+          }
+        >
+          {q ? "No matching players." : "No players yet."}
+        </Empty>
+      ) : (
+        <ul className="record-list people-list" aria-label="People">
           {data.profiles.map((profile) => (
-            <Link
-              key={profile.discord_id}
-              to="/profile"
-              search={scopedSearch(search, guild, { id: profile.discord_id })}
-              className="record record--link"
-            >
-              <Identity profile={profile} />
-              <HollowValue id={playerHollow(profile)} catalog={data.hollows} />
-              {!profile.registered_at && <Badge>Unregistered</Badge>}
-              <ChevronRight size={17} aria-hidden />
-            </Link>
+            <li key={profile.discord_id}>
+              <Link
+                to="/profile"
+                search={scopedSearch(search, guild, { id: profile.discord_id })}
+                className="people-row"
+              >
+                <PersonLine profile={profile} />
+                {operator && (
+                  <HollowValue
+                    id={playerHollow(profile)}
+                    catalog={data.hollows}
+                  />
+                )}
+                {!profile.registered_at && <Badge>Unregistered</Badge>}
+              </Link>
+            </li>
           ))}
-        </div>
+        </ul>
+      )}
+      {paged && (
         <div className="actions pagination">
           {offset > 0 && (
             <Link
@@ -186,7 +238,7 @@ function PeopleList({
             </Link>
           )}
         </div>
-      </div>
+      )}
     </Panel>
   );
 }
@@ -229,9 +281,10 @@ function ProfileView({ data, self }: { data: ProfileContext; self: boolean }) {
     setMode(undefined);
   };
   const registered = Boolean(profile.registered_at);
-  const edit = registered ? "Edit profile" : "Set up profile";
-  // Sharpening's sections leave the profile while it is off.
-  const sharpening = moduleOn(data, "sharpening");
+  const edit =
+    registered || (!self && !data.operator) ? "Edit profile" : "Set up profile";
+  // Sharpening's sections leave the profile while it is off, and a manager who is not an operator never sees another person's.
+  const sharpening = moduleOn(data, "sharpening") && (self || data.operator);
   const pending =
     sharpening &&
     profile.preferred_hollow &&
@@ -269,7 +322,7 @@ function ProfileView({ data, self }: { data: ProfileContext; self: boolean }) {
         </Button>
       </PageHeading>
       <Panel className="profile-summary">
-        <Identity profile={profile} />
+        <PersonLine profile={profile} size={48} />
         {sharpening && (
           <div className="profile-hollows">
             <HollowReadout profile={profile} catalog={hollows} />
@@ -339,10 +392,10 @@ function ProfileView({ data, self }: { data: ProfileContext; self: boolean }) {
             {profile.used_hollows.length > 0 && (
               <div className="actions history-hollows">
                 {profile.used_hollows.map((use) => (
-                  <Badge key={use.hollow_id}>
-                    <HollowValue id={use.hollow_id} catalog={hollows} />{" "}
-                    {use.completed}×
-                  </Badge>
+                  <span className="history-hollow" key={use.hollow_id}>
+                    <HollowValue id={use.hollow_id} catalog={hollows} />
+                    <span className="muted">{use.completed}×</span>
+                  </span>
                 ))}
               </div>
             )}
@@ -356,7 +409,9 @@ function ProfileView({ data, self }: { data: ProfileContext; self: boolean }) {
                   </span>
                   <HollowValue id={event.hollow_id} catalog={hollows} />
                   {event.passes_per_blade ? (
-                    <Badge>{passes(Math.round(event.passes_per_blade))}</Badge>
+                    <span className="muted">
+                      {passes(Math.round(event.passes_per_blade))}
+                    </span>
                   ) : (
                     <span />
                   )}
@@ -369,6 +424,7 @@ function ProfileView({ data, self }: { data: ProfileContext; self: boolean }) {
       {mode === "edit" && (
         <EditProfile
           data={data}
+          phoneOnly={!self && !data.operator}
           onClose={() => setMode(undefined)}
           onSaved={done}
         />
@@ -393,10 +449,13 @@ const OTHER = "other";
 
 function EditProfile({
   data,
+  phoneOnly,
   onClose,
   onSaved,
 }: {
   data: ProfileContext;
+  /** A manager who is not an operator fills in another person's phone number and nothing else. */
+  phoneOnly: boolean;
   onClose: () => void;
   onSaved: (message: string) => void;
 }) {
@@ -407,9 +466,19 @@ function EditProfile({
     profile.team?.id || (profile.person.team_override ? OTHER : ""),
   );
   const write = useWrite(guildId, data.csrf, true);
+  const phone = useQuery(personPhoneQuery(guildId, profile.person.id));
+  const editPhone = phone.data?.edit === true;
   async function save(event: FormEvent<HTMLFormElement>) {
     const fields = formData(event);
     try {
+      const number = String(fields.get("phone") ?? "");
+      if (editPhone && number !== (phone.data?.phone ?? ""))
+        await write.mutateAsync({
+          action: "phone-save",
+          personId: profile.person.id,
+          phone: number,
+        });
+      if (phoneOnly) return onSaved("Profile saved.");
       await write.mutateAsync({
         action: "profile-save",
         profileId: profile.discord_id,
@@ -426,7 +495,9 @@ function EditProfile({
   }
   return (
     <Modal
-      title={profile.registered_at ? "Edit profile" : "Set up profile"}
+      title={
+        profile.registered_at || phoneOnly ? "Edit profile" : "Set up profile"
+      }
       onClose={onClose}
       busy={write.isPending}
       footer={
@@ -441,56 +512,72 @@ function EditProfile({
       }
     >
       <Form id={form} className="stack" onSubmit={(e) => void save(e)}>
-        <Field label="Name">
-          <input
-            name="name"
-            defaultValue={profile.person.name || profile.discord_name}
-            maxLength={80}
-            required
-          />
-        </Field>
-        <div className="form-grid">
-          <Field label="Number">
+        {!phoneOnly && (
+          <>
+            <Field label="Name">
+              <input
+                name="name"
+                defaultValue={profile.person.name || profile.discord_name}
+                maxLength={80}
+                required
+              />
+            </Field>
+            <div className="form-grid">
+              <Field label="Number">
+                <input
+                  name="number"
+                  defaultValue={profile.person.number}
+                  inputMode="numeric"
+                  pattern="[0-9]{1,2}"
+                  data-invalid="Use 0 to 99."
+                  maxLength={2}
+                  required
+                />
+              </Field>
+              <SelectField
+                label="Team"
+                value={team}
+                onValueChange={setTeam}
+                empty="Independent"
+                options={[
+                  ...teams.map((t) => ({ value: t.id, label: t.name })),
+                  { value: OTHER, label: "Other" },
+                ]}
+              />
+            </div>
+            {team === OTHER && (
+              <Field label="Team name">
+                <input
+                  name="teamOverride"
+                  defaultValue={profile.person.team_override}
+                  maxLength={80}
+                  required
+                />
+              </Field>
+            )}
+            {!profile.registered_at && (
+              <HollowSelect
+                label="Hollow"
+                catalog={hollows}
+                value={preferred}
+                onChange={setPreferred}
+                empty="Not set"
+              />
+            )}
+          </>
+        )}
+        {editPhone && (
+          <Field label={PHONE}>
             <input
-              name="number"
-              defaultValue={profile.person.number}
-              inputMode="numeric"
-              pattern="[0-9]{1,2}"
-              data-invalid="Use 0 to 99."
-              maxLength={2}
-              required
-            />
-          </Field>
-          <SelectField
-            label="Team"
-            value={team}
-            onValueChange={setTeam}
-            empty="Independent"
-            options={[
-              ...teams.map((t) => ({ value: t.id, label: t.name })),
-              { value: OTHER, label: "Other" },
-            ]}
-          />
-        </div>
-        {team === OTHER && (
-          <Field label="Team name">
-            <input
-              name="teamOverride"
-              defaultValue={profile.person.team_override}
-              maxLength={80}
-              required
+              name="phone"
+              type="tel"
+              autoComplete="off"
+              defaultValue={phone.data?.phone ?? ""}
+              maxLength={32}
             />
           </Field>
         )}
-        {!profile.registered_at && (
-          <HollowSelect
-            label="Hollow"
-            catalog={hollows}
-            value={preferred}
-            onChange={setPreferred}
-            empty="Not set"
-          />
-        )}
+        {editPhone && <p className="note">{PHONE_WHO_THEIRS}</p>}
         {write.error && (
           <WriteError error={write.error} guild={guildId} reset={write.reset} />
         )}

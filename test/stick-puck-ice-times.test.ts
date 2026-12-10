@@ -52,6 +52,7 @@ type Stored = {
   fetchedAt?: number | null;
   stale?: boolean;
   kinds?: SessionKind[];
+  listedTo?: string;
 };
 let stamp = 0;
 const store = (
@@ -71,6 +72,7 @@ const store = (
           kind,
           fetchedAt,
           stale,
+          ...(rest.listedTo ? { listedTo: rest.listedTo } : {}),
         })),
       ),
     };
@@ -320,6 +322,16 @@ describe("iceTimes", () => {
     expect(kraken(await read({ to: NEXT }))?.knownThrough).toBe("2026-12-27");
     await store({ fetchedAt: null });
     expect(kraken(await read())?.knownThrough).toBeNull();
+  });
+
+  it("knownThrough is capped at the day the source lists through", async () => {
+    await store({ listedTo: "2026-12-16" });
+    expect(kraken(await read())?.knownThrough).toBe("2026-12-16");
+    await store({ listedTo: "2026-12-27" });
+    expect(kraken(await read())?.knownThrough).toBe("2026-12-20");
+    // A listed day before today is only old, as on the arena message.
+    await store({ listedTo: "2026-12-13" });
+    expect(kraken(await read())?.knownThrough).toBe("2026-12-20");
   });
 
   it("mine returns only the picked sessions, across kinds and arenas", async () => {

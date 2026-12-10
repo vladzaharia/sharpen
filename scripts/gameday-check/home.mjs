@@ -20,9 +20,9 @@ export async function run(h, size) {
       };
     });
     await t.page.goto(url());
-    await t.page.getByText("No upcoming games.").waitFor();
+    await t.page.getByText("No game today").waitFor();
     await t.page.getByRole("button", { name: "Add game" }).click();
-    const dialog = t.page.getByRole("dialog", { name: "New game" });
+    const dialog = t.page.getByRole("dialog", { name: "Add game" });
     await dialog.getByLabel("Team name").waitFor();
     assert.equal(
       await dialog.getByLabel("Team", { exact: true }).count(),
@@ -67,7 +67,7 @@ export async function run(h, size) {
       },
     );
     assert.ok(added.opId, "an add carries its op id");
-    await t.page.getByRole("heading", { name: "Blue Team vs Hawks" }).waitFor();
+    await t.page.getByText("Game added.").waitFor();
     await t.context.close();
   }
 
@@ -81,7 +81,7 @@ export async function run(h, size) {
     await edit.getByLabel("Time").fill("19:15");
     await shot(t, "edit-game");
     const edited = await t.written(() =>
-      edit.getByRole("button", { name: "Save" }).click(),
+      edit.getByRole("button", { name: "Save changes" }).click(),
     );
     assert.deepEqual(
       { action: edited.action, gameId: edited.gameId, time: edited.time },
@@ -93,13 +93,8 @@ export async function run(h, size) {
     await t.page.getByRole("button", { name: "Options" }).click();
     await t.page.getByRole("button", { name: "Cancel game" }).click();
     const confirm = t.page.getByRole("dialog", {
-      name: "Cancel Blue Team vs Wolves?",
+      name: "Cancel this game?",
     });
-    assert.equal(
-      await confirm.locator("p").count(),
-      0,
-      "title and buttons only",
-    );
     await shot(t, "cancel-confirm");
     const cancelled = await t.written(() =>
       confirm.getByRole("button", { name: "Cancel game" }).click(),
@@ -117,29 +112,25 @@ export async function run(h, size) {
     await t.context.close();
   }
 
-  // A called-off game can be restored from the list.
+  // Games rows: edit and cancel from a row, restore a called-off game.
   {
     const t = await open(size, (s) => {
       s.games = [
         game("g1", { status: "cancelled" }),
-        game("g2", { startsAt: now + 3 * 3600 }),
-        game("g3", { startsAt: now + 5 * 3600 }),
+        game("g2", { startsAt: now + 2 * 86400 }),
+        game("g3", { startsAt: now + 5 * 86400 }),
         game("g4", {
           status: "cancelled",
           source: "league",
           restorable: false,
-          startsAt: now + 26 * 3600,
+          startsAt: now + 6 * 86400,
         }),
       ];
     });
-    await t.page.goto(`${url()}&pick=1`);
-    await t.page.getByRole("heading", { name: "Called off" }).waitFor();
-    await t.page
-      .locator(".called-off .badge", { hasText: "Cancelled" })
-      .first()
-      .waitFor();
-    await noOverflow(t, "called off");
-    await shot(t, "chooser-called-off");
+    await t.page.goto(url());
+    await t.page.getByRole("heading", { name: "Games" }).waitFor();
+    await noOverflow(t, "games");
+    await shot(t, "home-games");
     assert.equal(
       await t.page
         .getByRole("button", { name: "Restore", exact: true })
@@ -151,9 +142,49 @@ export async function run(h, size) {
       t.page.getByRole("button", { name: "Restore", exact: true }).click(),
     );
     assert.deepEqual([back.action, back.gameId], ["game-restore", "g1"]);
+    await t.page.getByText("Game restored.").waitFor();
+    // Edit from the row, then cancel from the edit sheet.
+    await t.page.getByRole("button", { name: /^Edit game vs Hawks/ }).click();
+    const edit = t.page.getByRole("dialog", { name: "Edit game" });
+    await edit.getByLabel("Time").fill("19:15");
+    await shot(t, "edit-game-row");
+    const edited = await t.written(() =>
+      edit.getByRole("button", { name: "Save changes" }).click(),
+    );
+    assert.deepEqual(
+      { action: edited.action, gameId: edited.gameId, time: edited.time },
+      { action: "game-edit", gameId: "g2", time: "19:15" },
+    );
+    await edit.waitFor({ state: "detached" });
+    await t.page.getByRole("button", { name: /^Edit game vs Hawks/ }).click();
     await t.page
-      .getByRole("button", { name: "Restore", exact: true })
-      .waitFor({ state: "detached" });
+      .getByRole("dialog", { name: "Edit game" })
+      .getByRole("button", { name: "Cancel game" })
+      .click();
+    const confirm = t.page.getByRole("dialog", { name: "Cancel this game?" });
+    await shot(t, "cancel-game-row");
+    const cancelled = await t.written(() =>
+      confirm.getByRole("button", { name: "Cancel game" }).click(),
+    );
+    assert.deepEqual(
+      [cancelled.action, cancelled.gameId],
+      ["game-cancel", "g2"],
+    );
+    await t.page.getByText(/cancelled\. Players told\./).waitFor();
+    await t.context.close();
+  }
+
+  // Players: a link to the team's Players page with the team's count.
+  {
+    const t = await open(size, (s) => (s.games = []));
+    await t.page.goto(url());
+    const link = t.page.getByRole("link", { name: /^Players/ });
+    await link.waitFor();
+    assert.match(await link.textContent(), /12/);
+    assert.match(
+      await link.getAttribute("href"),
+      /\/apps\/gameday\/team\/players\?/,
+    );
     await t.context.close();
   }
 

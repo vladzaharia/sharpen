@@ -656,6 +656,7 @@ const GAME_DEPENDENTS = [
   "discipline_events",
   "penalties",
   "gameday_dms",
+  "game_rink_events",
   "game_duties",
 ];
 export const tableExists = (sql: Sql, name: string) =>
@@ -765,6 +766,10 @@ export function removeTeamGames(sql: Sql, teamId: string) {
   sql.exec("DELETE FROM team_game_settings WHERE team_id = ?", teamId);
   forgetTeam(sql, teamId);
   if (tableExists(sql, "team_events")) forgetTeamEvents(sql, teamId);
+  // A team made again under this id starts from the default duties, with nobody opted in.
+  for (const table of ["team_duties", "team_duty_own", "duty_optins"])
+    if (tableExists(sql, table))
+      sql.exec(`DELETE FROM ${table} WHERE team_id = ?`, teamId);
 }
 
 /** The teams a caller reads games of: every team for a manager, else those they are Captain or Alternate of. */
@@ -1010,6 +1015,15 @@ export function readGame(
   };
 }
 
+/** The games whose Discord post failed: tried at least once and not yet posted. The Games page and the Overview both read it, so they agree. */
+export function failedGamePosts(sql: Sql): { id: string }[] {
+  return sql
+    .exec<{ id: string }>(
+      "SELECT DISTINCT substr(id, 6, 36) AS id FROM posts WHERE module = 'team' AND id LIKE 'game:%' AND message_id IS NULL AND active = 1 AND attempts > 0",
+    )
+    .toArray();
+}
+
 /** `/api/team/games` for the Games page: the games with what the list shows beside each, the teams the caller reads and the seasons. */
 export function gamesView(sql: Sql, who: Who, now: number, filter: GameFilter) {
   const games = listGames(sql, who, now, filter);
@@ -1032,14 +1046,7 @@ export function gamesView(sql: Sql, who: Who, now: number, filter: GameFilter) {
     for (const row of rows) problems.set(row.id, problem);
   };
   if (ids.length) {
-    mark(
-      sql
-        .exec<{ id: string }>(
-          "SELECT DISTINCT substr(id, 6, 36) AS id FROM posts WHERE module = 'team' AND id LIKE 'game:%' AND message_id IS NULL AND active = 1 AND attempts > 0",
-        )
-        .toArray(),
-      "failed",
-    );
+    mark(failedGamePosts(sql), "failed");
     mark(
       sql
         .exec<{ id: string }>(

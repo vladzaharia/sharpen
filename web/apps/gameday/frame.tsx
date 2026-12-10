@@ -27,7 +27,7 @@ export type ScreenProps = {
   live: Live;
   held: Held | null;
   conflicts: Conflict[];
-  send: (payload: Payload) => Promise<void>;
+  send: (payload: Payload, options?: { settle?: boolean }) => Promise<void>;
   /** Rebuild, Publish and Update: sent in turn after every change queued before them; the answer, or undefined while it waits. */
   sendInOrder: (payload: RosterPayload | GamePayload) => Promise<unknown>;
   resolve: (conflict: Conflict, replace: boolean) => Promise<void>;
@@ -42,10 +42,13 @@ export type ScreenProps = {
 /** The bar at the top of every Game Day page: Back, the title, and what the page keeps at the end. */
 export function GameHeader({
   title,
+  lead,
   back,
   children,
 }: {
   title: string;
+  /** Drawn between Back and the title, such as the team's crest. */
+  lead?: ReactNode;
   back: {
     to: "/apps" | "/apps/gameday";
     search: Record<string, string | undefined>;
@@ -62,6 +65,7 @@ export function GameHeader({
       >
         <ChevronLeft size={20} aria-hidden />
       </Link>
+      {lead}
       <h1>{title}</h1>
       {children && <div className="gd-header-end">{children}</div>}
     </header>

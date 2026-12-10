@@ -3,6 +3,8 @@ import { loadOps, type Op, type QueueStore } from "./queue-store";
 export const MIN_BACKOFF = 2000;
 export const MAX_BACKOFF = 60000;
 export const MAX_RETRY_AFTER = 300000;
+/** A refusal that holds an operation is tried this many times in a row, then waits for the person. */
+export const MAX_HOLD_TRIES = 5;
 
 export type QueueState = {
   queued: number;
@@ -35,6 +37,11 @@ export type QueueDeps<R> = {
   ready?(): boolean;
   /** An operation that waits, kept in place, while later ones go out (a row in conflict). */
   blocked?(op: Op): boolean;
+  /**
+   * Milliseconds an operation still waits before it may be sent (0 or less: now).
+   * It is stored at once; later operations that are ready go out in the meantime.
+   */
+  wait?(op: Op): number;
   /** The body sent for an operation, read just before each attempt. */
   prepare?(op: Op): object;
   /** How a failure is treated; the default retries a transport, 5xx, 408 and 429 failure and drops any other. */
@@ -94,6 +101,24 @@ export function createQueue<R>(deps: QueueDeps<R>) {
   let disposed = false;
   let timer: unknown;
   let backoff = MIN_BACKOFF;
+  let holdTries = 0;
+  let holdFor: string | null = null;
+  /** Operations this page stored; one loaded from the store was not made here and may have been sent. */
+  const mine = new Set<string>();
+  /** Operations sent at least once, until they are removed; the server may have applied them. */
+  const attempted = new Set<string>();
+  const forget = (opId: string) => {
+    mine.delete(opId);
+    attempted.delete(opId);
+    edited.delete(opId);
+    if (holdFor === opId) {
+      holdFor = null;
+      holdTries = 0;
+    }
+  };
+  /** Operations rewritten in place, so a read begun before the rewrite cannot bring the old body back. */
+  const edited = new Map<string, Op>();
+  const withEdits = (ops: Op[]) => ops.map((op) => edited.get(op.opId) ?? op);
   /** Callers of `send` that wait for their operation's answer. */
   const waiters = new Map<
     string,
@@ -131,11 +156,11 @@ export function createQueue<R>(deps: QueueDeps<R>) {
     rejected += expired;
     if (read > shown) {
       shown = read;
-      stored = ops;
+      stored = withEdits(ops);
     }
     emit();
     if (expired) deps.onExpired?.(expired);
-    return ops;
+    return withEdits(ops);
   }
 
   function retryLater(error?: unknown) {
@@ -152,23 +177,68 @@ export function createQueue<R>(deps: QueueDeps<R>) {
 
   const canSend = () => !disposed && deps.online() && (deps.ready?.() ?? true);
 
+  /** One sender per queue name across tabs, where the browser has locks. */
+  const exclusive = <T>(run: () => Promise<T>): Promise<T> => {
+    const locks = (
+      globalThis as {
+        navigator?: {
+          locks?: {
+            request<T>(name: string, run: () => Promise<T>): Promise<T>;
+          };
+        };
+      }
+    ).navigator?.locks;
+    return locks ? locks.request(`queue:${name}`, run) : run();
+  };
+
   async function replay(): Promise<void> {
     if (running) {
       again = true;
       return;
     }
     running = true;
+    await exclusive(drain);
+  }
+
+  async function drain(): Promise<void> {
     deps.clearTimer(timer);
     try {
       do {
         again = false;
         await tail;
         for (let ops = await pending(); canSend(); ops = await pending()) {
-          const op = ops.find((item) => !deps.blocked?.(item));
-          if (!op) break;
+          let op: Op | undefined;
+          let soonest = Number.POSITIVE_INFINITY;
+          for (const item of ops) {
+            if (deps.blocked?.(item)) continue;
+            const left = deps.wait?.(item) ?? 0;
+            if (left > 0) soonest = Math.min(soonest, left);
+            else {
+              op = item;
+              break;
+            }
+          }
+          if (!op) {
+            if (soonest < Number.POSITIVE_INFINITY) {
+              deps.clearTimer(timer);
+              timer = deps.setTimer(() => void replay(), soonest);
+            }
+            break;
+          }
+          const picked = op;
           sending = op.opId;
+          attempted.add(op.opId);
           held = null;
           emit();
+          // Marked sent in the store before the post, so no tab rewrites the body the server may apply.
+          const sent = await write(() => store.markSent(name, picked));
+          if (!sent) {
+            // Another tab sent it and removed it.
+            forget(op.opId);
+            sending = null;
+            continue;
+          }
+          op = sent;
           let result: R;
           try {
             result = await deps.post(deps.prepare?.(op) ?? op.payload, op.opId);
@@ -178,9 +248,16 @@ export function createQueue<R>(deps: QueueDeps<R>) {
             if (outcome !== "drop") {
               if (outcome === "hold") {
                 held = op.opId;
+                if (holdFor !== op.opId) {
+                  holdFor = op.opId;
+                  holdTries = 0;
+                }
+                holdTries += 1;
                 deps.onHold?.(op, error);
               }
               emit();
+              // A held operation that keeps being refused waits for the person, not for ever.
+              if (outcome === "hold" && holdTries >= MAX_HOLD_TRIES) return;
               return retryLater(error);
             }
             const waiter = waiters.get(op.opId);
@@ -191,13 +268,22 @@ export function createQueue<R>(deps: QueueDeps<R>) {
             }
             backoff = MIN_BACKOFF;
             await store.remove(name, op.opId);
+            forget(op.opId);
             continue;
           }
-          sending = null;
           backoff = MIN_BACKOFF;
+          if (holdFor === op.opId) {
+            holdFor = null;
+            holdTries = 0;
+          }
+          // The operation stays "on the wire" until it is out of the store, so a rewrite cannot land in between.
+          // Read again first: another tab may have chained a change to it while it was on the wire.
+          await pending().catch(() => undefined);
           await answered(op, result);
           waiters.get(op.opId)?.resolve(result);
           await store.remove(name, op.opId);
+          forget(op.opId);
+          sending = null;
         }
       } while (again && !disposed);
     } catch {
@@ -215,6 +301,7 @@ export function createQueue<R>(deps: QueueDeps<R>) {
   /** Stores the operation; it is shown at once and sent in turn. */
   async function enqueue(payload: object, opId = deps.newId()): Promise<Op> {
     const op = { opId, at: deps.now(), payload };
+    mine.add(opId);
     adding = [...adding, op];
     emit();
     try {
@@ -253,17 +340,34 @@ export function createQueue<R>(deps: QueueDeps<R>) {
     replay,
     /** The queued operations, in order, including ones still being stored. */
     ops: all,
-    /** Rewrites a queued operation in place (its id and position stay). */
-    async update(op: Op) {
+    /** The operation on the wire now, if any. */
+    sending: () => sending,
+    /** True while a rewrite of this operation cannot be lost: made here and never sent. */
+    rewritable: (opId: string) => mine.has(opId) && !attempted.has(opId),
+    /**
+     * Rewrites a queued operation in place (its id and position stay). False when
+     * the store refuses: it is gone or was sent, by any tab, and nothing was rewritten.
+     */
+    async update(op: Op): Promise<boolean> {
+      edited.set(op.opId, op);
       stored = stored.map((item) => (item.opId === op.opId ? op : item));
       adding = adding.map((item) => (item.opId === op.opId ? op : item));
       emit();
-      await write(() => store.update(name, op));
+      const kept = await write(() => store.update(name, op));
+      if (!kept) {
+        edited.delete(op.opId);
+        mine.delete(op.opId);
+        await pending().catch(() => undefined);
+      }
+      return kept;
     },
     /** Removes these operations; one already on the wire is still answered under its own id. */
     async remove(opIds: string[]) {
       await write(async () => {
-        for (const opId of opIds) await store.remove(name, opId);
+        for (const opId of opIds) {
+          await store.remove(name, opId);
+          forget(opId);
+        }
       });
       await pending();
       if (held && opIds.includes(held)) {
@@ -283,6 +387,11 @@ export function createQueue<R>(deps: QueueDeps<R>) {
           await store.remove(name, op.opId);
       });
       held = null;
+      holdTries = 0;
+      holdFor = null;
+      edited.clear();
+      mine.clear();
+      attempted.clear();
       await pending();
     },
     dispose() {

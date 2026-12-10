@@ -21,7 +21,7 @@ registerHooks({
   },
 });
 const { SECTIONS } = await import("../src/core/sections.ts");
-const { SETTINGS_STALE } = await import("../src/copy.ts");
+const { SETTINGS_STALE, MODULE_NAMES } = await import("../src/copy.ts");
 const { SEATTLE } = await import("../src/stick-puck/packs/index.ts");
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
@@ -75,7 +75,8 @@ try {
   for (const [size, width, height] of [
     ["phone", 390, 844],
     ["tablet", 820, 1180],
-    ["desktop", 1280, 900],
+    ["laptop", 1280, 900],
+    ["desktop", 1440, 900],
   ]) {
     if (process.env.SETTINGS_SIZE && process.env.SETTINGS_SIZE !== size)
       continue;
@@ -123,6 +124,7 @@ try {
           ],
           postTimeLabel: "Post time (Pacific Time)",
         },
+        teams: { maxSkaters: 12, maxGoalies: 2, dutiesOn: ["beer", "pucks"] },
       };
       if (options.grouped) {
         const ice = own["ice-times"];
@@ -405,6 +407,16 @@ try {
         .waitFor();
       await shot("overview");
       await layout("overview");
+      // Team management comes before Sharpening in the menu.
+      const headings = await page
+        .locator(".settings-menu .nav-heading")
+        .allTextContents();
+      assert.ok(
+        headings.indexOf(MODULE_NAMES.team) >= 0 &&
+          headings.indexOf(MODULE_NAMES.team) <
+            headings.indexOf(MODULE_NAMES.sharpening),
+        `${size}: group order ${headings.join(", ")}`,
+      );
 
       await open("/roles");
       for (const name of ["Ranks", "Sharpening roles"])
@@ -455,6 +467,18 @@ try {
       await pick(teams, "League", "Schedule only");
       saved = await written(() => save.click());
       assert.deepEqual(saved.values, { fetchScope: "schedule" });
+      // The maximums and the duties that are on show and save with the page.
+      assert.equal(await teams.getByLabel("Skater maximum").inputValue(), "12");
+      assert.equal(await teams.getByLabel("Goalie maximum").inputValue(), "2");
+      assert.equal(await teams.getByLabel("Beer").isChecked(), true);
+      assert.equal(await teams.getByLabel("Laundry").isChecked(), false);
+      await teams.getByLabel("Skater maximum").fill("14");
+      await teams.getByLabel("Laundry").check();
+      saved = await written(() => save.click());
+      assert.deepEqual(saved.values, {
+        maxSkaters: 14,
+        dutiesOn: ["beer", "pucks", "laundry"],
+      });
 
       await open("/sharpening");
       for (const name of ["Bookings", "Posts", "Rings", "Equipment pool"])

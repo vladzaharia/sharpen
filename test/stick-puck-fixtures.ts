@@ -2,12 +2,18 @@ import { SEATTLE } from "../src/stick-puck/packs/index";
 import type { ArenaWeek } from "../src/stick-puck/render";
 import { addDays, zonedEpoch } from "../src/stick-puck/time";
 import {
+  type Pack,
+  type Rink,
   type RinkPort,
   type Session,
   type SessionKind,
   sessionKey,
   type WeekSnapshot,
 } from "../src/stick-puck/types";
+import activenetBurnaby from "./fixtures/stick-puck/activenet/burnaby.json";
+import activenetPoco from "./fixtures/stick-puck/activenet/cityofportcoquitlam.json";
+import activenetVancouver from "./fixtures/stick-puck/activenet/vancouver.json";
+import activenetWestvan from "./fixtures/stick-puck/activenet/westvanrec.json";
 import bondSample from "./fixtures/stick-puck/bond/bond.json";
 import dropInBond from "./fixtures/stick-puck/bond/dropin-bond.json";
 import dropInKraken from "./fixtures/stick-puck/daysmart/dropin-kraken.json";
@@ -19,6 +25,8 @@ import krakenSample from "./fixtures/stick-puck/daysmart/kraken.json";
 import snokingSample from "./fixtures/stick-puck/daysmart/snoking.json";
 import dropInRectimes from "./fixtures/stick-puck/rectimes/dropin-rectimes.json";
 import rectimesSample from "./fixtures/stick-puck/rectimes/rectimes.json";
+import showpassSample from "./fixtures/stick-puck/showpass/showpass.json";
+import ubcSample from "./fixtures/stick-puck/ubc/ubc.json";
 
 /** Fresh copies of the trimmed real responses, safe to edit in a test. */
 const copy = <T>(value: T): T => structuredClone(value);
@@ -29,6 +37,30 @@ export const gamesKrakenDoc = () => ({ ...copy(gamesKraken), meta: onePage });
 export const gamesSnokingDoc = () => ({ ...copy(gamesSnoking), meta: onePage });
 export const rectimesBookings = () => copy(rectimesSample);
 export const bondSlots = () => copy(bondSample);
+/** A pack of fixture rinks on Seattle's groups and zone, for a system no registered pack uses yet. */
+export const fixturePack = (rinks: Rink[]): Pack => ({
+  ...SEATTLE,
+  id: "fixture",
+  rinks,
+});
+export type ActivenetDoc = {
+  headers: Record<string, unknown> & { page_info?: Record<string, unknown> };
+  body: { activity_items: Record<string, unknown>[] };
+};
+/** A sample ActiveNet activity list of an instance. */
+export const activenetDoc = (
+  instance: "vancouver" | "westvanrec" | "burnaby" | "cityofportcoquitlam",
+): ActivenetDoc =>
+  copy(
+    {
+      vancouver: activenetVancouver,
+      westvanrec: activenetWestvan,
+      burnaby: activenetBurnaby,
+      cityofportcoquitlam: activenetPoco,
+    }[instance],
+  ) as unknown as ActivenetDoc;
+export const ubcEvents = () => copy(ubcSample);
+export const showpassDoc = () => copy(showpassSample);
 
 type DropInSample = {
   events: { id: string; [key: string]: unknown }[];

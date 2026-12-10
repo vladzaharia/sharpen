@@ -1,0 +1,32 @@
+{
+  "classes": [
+    {
+      "EventId": "bbce5e75-af4f-4b4c-ad2b-a27309c550ac",
+      "CourseId": "257575",
+      "EventName": " Stick, Puck & Ring",
+      "Spots": "",
+      "OccurrenceDate": "20261213",
+      "FormattedStartDate": "Sun, Dec 13th, 2026",
+      "FormattedStartTime": "3:00 PM",
+      "FormattedEndTime": "4:15 PM",
+      "DurationInMinutes": 75,
+      "Facility": "Ice",
+      "Location": "Moody Park Arena"
+    },
+    {
+      "EventId": "927406cb-6353-41aa-8a47-d80242d1abfc",
+      "CourseId": "260374",
+      "EventName": " Stick, Puck & Ring",
+      "Spots": "",
+      "OccurrenceDate": "20261220",
+      "FormattedStartDate": "Sun, Dec 20th, 2026",
+      "FormattedStartTime": "3:00 PM",
+      "FormattedEndTime": "4:15 PM",
+      "DurationInMinutes": 75,
+      "Facility": "Ice",
+      "Location": "Moody Park Arena"
+    }
+  ],
+  "classesMaxEndDateString": "20-Dec-2026 4:15 PM",
+  "nextKey": "2026-12-20"
+}

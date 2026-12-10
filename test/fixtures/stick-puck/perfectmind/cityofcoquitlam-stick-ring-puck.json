@@ -1,0 +1,57 @@
+{
+  "classes": [
+    {
+      "EventId": "09a66d3a-f2db-0fb0-a3e2-60e836aae733",
+      "CourseId": "236260",
+      "EventName": "Stick, Ring & Puck ",
+      "Spots": "9 spots left",
+      "OccurrenceDate": "20261211",
+      "FormattedStartDate": "Fri, Dec 11th, 2026",
+      "FormattedStartTime": "03:45 PM",
+      "FormattedEndTime": "04:45 PM",
+      "DurationInMinutes": 60,
+      "Facility": "Poirier Ice Arena 3",
+      "Location": "Poirier Sport & Leisure Complex"
+    },
+    {
+      "EventId": "3931f6d1-426b-a4dc-3c4c-72c1dc0927ba",
+      "CourseId": "237435",
+      "EventName": "Stick, Ring & Puck ",
+      "Spots": "24 spots left",
+      "OccurrenceDate": "20261211",
+      "FormattedStartDate": "Fri, Dec 11th, 2026",
+      "FormattedStartTime": "05:00 PM",
+      "FormattedEndTime": "06:00 PM",
+      "DurationInMinutes": 60,
+      "Facility": "Poirier Ice Arena 3",
+      "Location": "Poirier Sport & Leisure Complex"
+    },
+    {
+      "EventId": "d59af3c2-4b62-b587-7335-3ab09f353b52",
+      "CourseId": "236314",
+      "EventName": "Adult Stick, Ring & Puck ",
+      "Spots": "27 spots left",
+      "OccurrenceDate": "20261211",
+      "FormattedStartDate": "Fri, Dec 11th, 2026",
+      "FormattedStartTime": "10:00 PM",
+      "FormattedEndTime": "11:00 PM",
+      "DurationInMinutes": 60,
+      "Facility": "Poirier Ice Arena 2",
+      "Location": "Poirier Sport & Leisure Complex"
+    },
+    {
+      "EventId": "c730b5d9-1362-47b4-a79e-4d3d5cbe4c38",
+      "CourseId": "249157",
+      "EventName": "Stick, Ring & Puck ",
+      "Spots": "30 spots left",
+      "OccurrenceDate": "20261212",
+      "FormattedStartDate": "Sat, Dec 12th, 2026",
+      "FormattedStartTime": "10:00 AM",
+      "FormattedEndTime": "11:00 AM",
+      "DurationInMinutes": 60,
+      "Facility": "Poirier Ice Arena 3",
+      "Location": "Poirier Sport & Leisure Complex"
+    }
+  ],
+  "nextKey": "2026-12-23"
+}

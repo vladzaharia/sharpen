@@ -149,6 +149,18 @@ export async function open(size, setup) {
     shown: new Map(),
   };
   setup?.(server);
+  // The Game Day page is a framed request, which the server serves without a session; a
+  // scenario sets `unframed` to load it the way a browser tab would.
+  await page.route(`${origin}/apps/gameday**`, (route) =>
+    route.request().resourceType() === "document" && !server.unframed
+      ? route.continue({
+          headers: {
+            ...route.request().headers(),
+            "sec-fetch-dest": "iframe",
+          },
+        })
+      : route.fallback(),
+  );
   await page.route(`${origin}/api/**`, async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname;
@@ -210,18 +222,37 @@ export async function open(size, setup) {
         .filter((item) => (item.teamId ?? server.teams[0].id) === team.id)
         .sort((a, b) => a.startsAt - b.startsAt);
       const live = mine.filter((item) => !calledOff(item));
+      // Today is the first game when it starts within the day; the rest are upcoming.
+      const isToday = live[0] && live[0].startsAt < now + 20 * 3600;
+      const standing = (item) => ({
+        in: item.answers?.filter((a) => a.status === "in").length ?? 0,
+        noReply: item.nudgeable?.length ?? 2,
+        lineup: item.roster ? "published" : null,
+        hasGoalie: true,
+        nudge: {
+          count: item.nudgeable?.length ?? 2,
+          people: (item.nudgeable ?? ["p1", "p2"]).slice(0, 4).map((id) => {
+            const who = item.people.find((p) => p.id === id);
+            return { id, name: who?.name ?? id, number: who?.number ?? null };
+          }),
+        },
+      });
+      const upcoming = live.slice(isToday ? 1 : 0);
       return route.fulfill({
         json: {
           date: "2026-12-09",
           team: { ...team, minDressed: 6 },
           teams: server.teams,
-          today: live[0] ?? null,
-          upcoming: live.slice(1),
+          today: isToday ? { ...live[0], standing: standing(live[0]) } : null,
+          upcoming: upcoming.map((item) => ({
+            ...item,
+            standing: standing(item),
+          })),
           calledOff: mine.filter(calledOff).map((item) => ({
             ...item,
             restorable: item.restorable ?? true,
           })),
-          played: [],
+          played: server.played ?? [],
           players: 12,
           attention: [],
           timeZone: "America/Los_Angeles",
@@ -428,6 +459,47 @@ export async function open(size, setup) {
         }
         return lineupSaved();
       }
+      if (g && payload.action === "lineup-method") {
+        server.methodWrites = (server.methodWrites ?? 0) + 1;
+        if (server.methodDelay) await server.methodDelay();
+        if (server.methodRefused)
+          return route.fulfill({
+            status: 400,
+            json: {
+              error: "Pick SmartMatch or Traditional.",
+              code: "bad-input",
+            },
+          });
+        const changed = g.method !== payload.method;
+        if (changed) {
+          g.method = payload.method;
+          // The draft is rebuilt: the people who are not locked take the other order, locked ones stay.
+          const free = g.roster.slots.filter((x) => x.personId && !x.locked);
+          const order = free.map((x) => x.personId).reverse();
+          g.roster.slots = g.roster.slots.map((x) =>
+            free.includes(x) ? { ...x, personId: order[free.indexOf(x)] } : x,
+          );
+          // A published lineup stays as it was: the rebuilt seats wait as staged changes under Update lineup.
+          if (g.roster.state === "published")
+            g.roster.staged =
+              (g.roster.staged ?? 0) +
+              free.filter((x, i) => x.personId !== order[i]).length;
+          g.roster.revision += 1;
+          server.revision += 1;
+        }
+        return route.fulfill({
+          json: {
+            saved: true,
+            changed,
+            current: {
+              method: g.method,
+              teamId: g.teamId,
+              gameId: g.id,
+            },
+            revision: server.revision,
+          },
+        });
+      }
       if (g && payload.action === "alert-apply") {
         const refused = lineupConflict(payload.revision);
         if (refused) return refused;
@@ -622,7 +694,7 @@ export const guide = async (t, name) => {
   const found = await t.page.evaluate(() => {
     const width = document.documentElement.clientWidth;
     const overlay =
-      ".modal, .sheet, .select-popup, [data-base-ui-toast], .toast, .tour-spot, .coach";
+      ".modal, .sheet, .select-popup, .popover-popup, [data-base-ui-toast], .toast, .tour-spot, .coach";
     const wide = [];
     const shadows = [];
     for (const node of document.querySelectorAll("body *")) {
@@ -647,7 +719,7 @@ export const guide = async (t, name) => {
     const icons = [];
     for (const row of document.querySelectorAll(".player-row")) {
       const stray = [...row.querySelectorAll("svg")].filter(
-        (icon) => !icon.closest(".roll-mark"),
+        (icon) => !icon.closest(".roll-disc"),
       );
       if (
         stray.length ||
@@ -729,6 +801,7 @@ export const lineupGame = (overrides = {}) =>
       },
     },
     alerts: [],
+    method: "smart",
     ...overrides,
   });
 export const alert = (id, kind, more = {}) => ({

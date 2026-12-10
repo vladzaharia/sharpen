@@ -7,6 +7,7 @@ import {
 import { PACKS, rinkSource, SEATTLE } from "../src/stick-puck/packs/index";
 import {
   SESSION_KINDS,
+  type Session,
   type SessionKind,
   type SourceRequest,
 } from "../src/stick-puck/types";
@@ -24,12 +25,14 @@ const FIXTURES = Object.fromEntries(
 ) as Record<string, Fixture | undefined>;
 
 const ids = Object.keys(ADAPTERS) as AdapterId[];
+/** The pack whose rinks exercise a system: its fixture's own when no registered pack uses it, else Seattle. */
+const packOf = (id: AdapterId) => FIXTURES[id]?.pack ?? SEATTLE;
 const kindsOf = (id: AdapterId): SessionKind[] =>
   SESSION_KINDS.filter((kind) =>
-    SEATTLE.rinks.some((r) => rinkSource(r, kind)?.adapter === id),
+    packOf(id).rinks.some((r) => rinkSource(r, kind)?.adapter === id),
   );
 const rinksOf = (id: AdapterId) =>
-  SEATTLE.rinks.filter((r) =>
+  packOf(id).rinks.filter((r) =>
     SESSION_KINDS.some((kind) => rinkSource(r, kind)?.adapter === id),
   );
 
@@ -41,7 +44,7 @@ describe.each(ids)("adapter %s", (id) => {
   const adapter = ADAPTERS[id];
   const fixture = FIXTURES[id] as Fixture;
   const parse = (body: string) =>
-    adapter.parse(rinksOf(id), body, SEATTLE, ["stick-puck"]);
+    adapter.parse(rinksOf(id), body, packOf(id), ["stick-puck"]);
 
   it("is registered under its own id with a name and domains", () => {
     expect(adapter.id).toBe(id);
@@ -87,7 +90,10 @@ describe.each(ids)("adapter %s", (id) => {
   });
 
   it("plans requests to the hosts of its rinks, under its domains, each carrying its id", () => {
-    for (const pack of Object.values(PACKS)) {
+    for (const pack of [
+      ...Object.values(PACKS),
+      ...(fixture.pack ? [fixture.pack] : []),
+    ]) {
       const own = pack.rinks.filter((r) =>
         SESSION_KINDS.some((kind) => rinkSource(r, kind)?.adapter === id),
       );
@@ -154,20 +160,35 @@ describe.each(ids)("adapter %s", (id) => {
     }
     const limit = adapter.maxPages ?? 0;
     expect(limit).toBeGreaterThan(1);
-    const first = planPack(SEATTLE, {
+    const first = planPack(packOf(id), {
       from: "2026-12-14",
       to: "2026-12-27",
     }).find((r) => r.adapter === id) as SourceRequest;
-    const meta = (last: number) =>
-      JSON.stringify({ meta: { page: { "last-page": last } } });
+    const page = fixture.page;
+    if (!page) throw new Error(`${id} pages and its fixture has no page`);
     let request: SourceRequest | null = first;
     let pages = 0;
     while (request && pages < limit) {
       pages++;
-      request = adapter.next(request, meta(limit));
+      request = adapter.next(request, page(pages, limit));
     }
     expect(request).toBeNull();
     expect(pages).toBe(limit);
     expect(() => adapter.next?.(first, "{}")).toThrow();
+  });
+
+  it("merges its pages into the sessions of the whole", () => {
+    if (!adapter.merge || !fixture.page) {
+      expect(adapter.merge === undefined).toBe(fixture.page === undefined);
+      return;
+    }
+    const pages = [1, 2].map((n) =>
+      (fixture.page as NonNullable<Fixture["page"]>)(n, 2),
+    );
+    const byRef = (a: Session, b: Session) =>
+      `${a.rinkId}:${a.ref}`.localeCompare(`${b.rinkId}:${b.ref}`);
+    const whole = parse(adapter.merge([fixture.body()])).sort(byRef);
+    expect(whole.length).toBeGreaterThan(0);
+    expect(parse(adapter.merge(pages)).sort(byRef)).toEqual(whole);
   });
 });

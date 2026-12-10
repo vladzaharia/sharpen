@@ -2,6 +2,7 @@ import { SCRATCH } from "../../../src/copy";
 import {
   type Conflict,
   type Game,
+  type MethodPayload,
   type MovePayload,
   markPhrase,
   type Payload,
@@ -250,4 +251,33 @@ export function conflictWords(conflict: Conflict, game: Game) {
     keep: "Keep",
     replace: "Replace",
   };
+}
+
+/** The lineup method change for this game: its draft takes it now. */
+export const methodOp = (
+  game: Game,
+  method: MethodPayload["method"],
+): MethodPayload => ({
+  action: "lineup-method",
+  gameId: game.id,
+  teamId: game.teamId,
+  method,
+});
+
+/**
+ * The method the control shows: the saved one with the last unsent change for
+ * this game applied. `queued` is true while that change has not been saved.
+ */
+export function effectiveMethod(
+  game: Game,
+  ops: { payload: object }[],
+): { method: MethodPayload["method"]; queued: boolean } | null {
+  if (!game.method) return null;
+  const last = ops
+    .map(({ payload }) => payload as Payload)
+    .filter((op) => op.action === "lineup-method" && op.gameId === game.id)
+    .at(-1) as MethodPayload | undefined;
+  return last
+    ? { method: last.method, queued: true }
+    : { method: game.method, queued: false };
 }

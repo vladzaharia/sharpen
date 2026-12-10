@@ -45,6 +45,14 @@ function fingerprint(text: string) {
 
 const six = (n: number) => n.toFixed(6);
 
+/**
+ * The format of what a model stores, written at the front of its content hash. Bump it when the rating constants or
+ * the meaning of a stored value change: a model stored under another format is not read, and the team recomputes.
+ * f2: k_F 4, k_D 6, baselines F 0.30 and D 0.21, band widths F 0.24 and D 0.135.
+ */
+export const MODEL_FORMAT = "f2";
+const inFormat = (hash: string) => hash.startsWith(`${MODEL_FORMAT}:`);
+
 /** The band and its uncertainty per person and role; a person with no row is not in the result. */
 export function levelsFor(
   sql: Sql,
@@ -53,6 +61,7 @@ export function levelsFor(
 ): Record<string, Partial<Record<Role, Level>>> {
   const wanted = personIds ? new Set(personIds) : null;
   const out: Record<string, Partial<Record<Role, Level>>> = {};
+  if (!modelVersion(sql, teamId)) return out;
   for (const row of sql
     .exec<{
       person_id: string;
@@ -76,6 +85,7 @@ export function levelsFor(
           SIGMA_SCALE[row.role] / Math.sqrt(SHRINKAGE_K[row.role] + row.n_eff),
       },
       0,
+      row.role,
     );
   }
   return out;
@@ -89,6 +99,7 @@ export function pairsFor(
 ): Record<string, number> {
   const wanted = personIds ? new Set(personIds) : null;
   const out: Record<string, number> = {};
+  if (!modelVersion(sql, teamId)) return out;
   for (const row of sql
     .exec<{
       unit: Role;
@@ -109,14 +120,13 @@ export function pairsFor(
 
 /** A counter that moves only when what a lineup would read changes; 0 for a team with no model. */
 export function modelVersion(sql: Sql, teamId: string): number {
-  return (
-    sql
-      .exec<{ version: number }>(
-        "SELECT version FROM lineup_model WHERE team_id = ?",
-        teamId,
-      )
-      .toArray()[0]?.version ?? 0
-  );
+  const row = sql
+    .exec<{ version: number; content_hash: string }>(
+      "SELECT version, content_hash FROM lineup_model WHERE team_id = ?",
+      teamId,
+    )
+    .toArray()[0];
+  return row && inFormat(row.content_hash) ? row.version : 0;
 }
 
 /**
@@ -152,7 +162,7 @@ export function recompute(
     (p) =>
       evidence.members.has(p.personId) && evidence.members.has(p.partnerId),
   );
-  const hash = fingerprint(
+  const hash = `${MODEL_FORMAT}:${fingerprint(
     [
       ...ratings.map(
         (r) => `R|${r.personId}|${r.role}|${six(r.mu)}|${six(r.nEff)}`,
@@ -162,7 +172,7 @@ export function recompute(
           `P|${p.unit}|${p.personId}|${p.partnerId}|${six(p.score)}|${six(p.together)}`,
       ),
     ].join("\n"),
-  );
+  )}`;
   const last = sql
     .exec<{ version: number; content_hash: string }>(
       "SELECT version, content_hash FROM lineup_model WHERE team_id = ?",
@@ -218,7 +228,9 @@ export function markDirty(sql: Sql, teamId: string, now: number) {
 const teamsOf = (sql: Sql, personId: string) =>
   sql
     .exec<{ team_id: string }>(
-      "SELECT team_id FROM team_players WHERE person_id = ? UNION SELECT team_id FROM lineup_ratings WHERE person_id = ?",
+      "SELECT team_id FROM team_players WHERE person_id = ? UNION SELECT team_id FROM lineup_ratings WHERE person_id = ? UNION SELECT team_id FROM lineup_pairs WHERE person_id = ? OR partner_id = ?",
+      personId,
+      personId,
       personId,
       personId,
     )
@@ -292,9 +304,12 @@ export function onUnmerged(
   markPersonDirty(sql, split, now);
 }
 
-/** Deletion on request: the person's rows go, and from now on they count as having no usable stats. */
-export function forget(sql: Sql, personId: string, now: number) {
-  if (!present(sql)) return;
+/**
+ * Deletion on request: the person's rows go, and from now on they count as having no usable stats. False when the
+ * server holds no lineup tables, so nothing was deleted.
+ */
+export function forget(sql: Sql, personId: string, now: number): boolean {
+  if (!present(sql)) return false;
   const teams = teamsOf(sql, personId);
   sql.exec("DELETE FROM lineup_ratings WHERE person_id = ?", personId);
   sql.exec(
@@ -310,11 +325,12 @@ export function forget(sql: Sql, personId: string, now: number) {
   for (const teamId of teams) {
     // The rows changed now, so the version moves now; the next tick bumps it again for the rebuilt rows.
     sql.exec(
-      "UPDATE lineup_model SET version = version + 1, content_hash = '' WHERE team_id = ?",
+      `UPDATE lineup_model SET version = version + 1, content_hash = CASE WHEN content_hash LIKE '${MODEL_FORMAT}:%' THEN '${MODEL_FORMAT}:' ELSE content_hash END WHERE team_id = ?`,
       teamId,
     );
     markDirty(sql, teamId, now);
   }
+  return true;
 }
 
 /** A deleted team leaves nothing behind. */

@@ -1,0 +1,123 @@
+{
+  "classes": [
+    {
+      "EventId": "13896a00-2a56-4e1b-9913-c626e9bfe55b",
+      "CourseId": "00111159",
+      "EventName": "Adult Skate 11:45am Thu",
+      "Spots": "500 spots left",
+      "OccurrenceDate": "20261210",
+      "FormattedStartDate": "Thu, Dec 10th, 2026",
+      "FormattedStartTime": "11:45 AM",
+      "FormattedEndTime": "12:45 PM",
+      "DurationInMinutes": 60,
+      "Facility": "NDRC Arena Ice",
+      "Location": "North Delta Recreation Centre & Outdoor Pool"
+    },
+    {
+      "EventId": "921d50c5-82d2-4175-8a6b-58a31fedd322",
+      "CourseId": "00111262",
+      "EventName": "Adult Skate 12pm Thu",
+      "Spots": "500 spots left",
+      "OccurrenceDate": "20261210",
+      "FormattedStartDate": "Thu, Dec 10th, 2026",
+      "FormattedStartTime": "12:00 PM",
+      "FormattedEndTime": "01:00 PM",
+      "DurationInMinutes": 60,
+      "Facility": "SDRC Arena Ice",
+      "Location": "South Delta Recreation Centre"
+    },
+    {
+      "EventId": "4bcadcdc-0fbc-4f40-a1cb-043597c2ad38",
+      "CourseId": "00111171",
+      "EventName": "Adult Skate 12pm Thu",
+      "Spots": "500 spots left",
+      "OccurrenceDate": "20261210",
+      "FormattedStartDate": "Thu, Dec 10th, 2026",
+      "FormattedStartTime": "12:00 PM",
+      "FormattedEndTime": "01:00 PM",
+      "DurationInMinutes": 60,
+      "Facility": "SRC Arena Ice",
+      "Location": "Sungod Recreation Centre"
+    },
+    {
+      "EventId": "65bd8ecf-c527-8c4c-8107-fa9f9745bebc",
+      "CourseId": "00111234",
+      "EventName": "Adult Drop In Hockey 10:45am Fri",
+      "Spots": "22 spots left",
+      "OccurrenceDate": "20261211",
+      "FormattedStartDate": "Fri, Dec 11th, 2026",
+      "FormattedStartTime": "10:45 AM",
+      "FormattedEndTime": "11:45 AM",
+      "DurationInMinutes": 60,
+      "Facility": "SDRC Arena Ice",
+      "Location": "South Delta Recreation Centre"
+    },
+    {
+      "EventId": "a1885161-fc5c-4bca-9b09-fb4a06a18d62",
+      "CourseId": "00111168",
+      "EventName": "Adult Drop In Hockey 11:45am Fri",
+      "Spots": "24 spots left",
+      "OccurrenceDate": "20261211",
+      "FormattedStartDate": "Fri, Dec 11th, 2026",
+      "FormattedStartTime": "11:45 AM",
+      "FormattedEndTime": "01:00 PM",
+      "DurationInMinutes": 75,
+      "Facility": "NDRC Arena Ice",
+      "Location": "North Delta Recreation Centre & Outdoor Pool"
+    },
+    {
+      "EventId": "686c981d-52b2-34f5-902d-b81ca9ecb4e0",
+      "CourseId": "00111170",
+      "EventName": "Stick & Puck 3+ 2:30pm Sat",
+      "Spots": "8 spots left",
+      "OccurrenceDate": "20261212",
+      "FormattedStartDate": "Sat, Dec 12th, 2026",
+      "FormattedStartTime": "02:30 PM",
+      "FormattedEndTime": "03:15 PM",
+      "DurationInMinutes": 45,
+      "Facility": "SRC Arena Ice",
+      "Location": "Sungod Recreation Centre"
+    },
+    {
+      "EventId": "b3ce5f6f-61c1-aab0-2f09-752e2b1e452f",
+      "CourseId": "00111198",
+      "EventName": "Stick & Puck 3+ 7:45pm Sat",
+      "Spots": "22 spots left",
+      "OccurrenceDate": "20261212",
+      "FormattedStartDate": "Sat, Dec 12th, 2026",
+      "FormattedStartTime": "07:45 PM",
+      "FormattedEndTime": "08:15 PM",
+      "DurationInMinutes": 30,
+      "Facility": "LLC Arena Ice",
+      "Location": "Ladner Leisure Centre"
+    },
+    {
+      "EventId": "15937b7b-49f6-4798-91de-02ef5882aa63",
+      "CourseId": "00111187",
+      "EventName": "Adult Skate 11:45am Mon",
+      "Spots": "500 spots left",
+      "OccurrenceDate": "20261214",
+      "FormattedStartDate": "Mon, Dec 14th, 2026",
+      "FormattedStartTime": "11:45 AM",
+      "FormattedEndTime": "12:45 PM",
+      "DurationInMinutes": 60,
+      "Facility": "LLC Arena Ice",
+      "Location": "Ladner Leisure Centre"
+    },
+    {
+      "EventId": "3627c882-7d8c-43f3-b8da-891a0a451231",
+      "CourseId": "00111235",
+      "EventName": "Stick & Puck 3+ 3:30pm Mon",
+      "Spots": "",
+      "OccurrenceDate": "20261214",
+      "FormattedStartDate": "Mon, Dec 14th, 2026",
+      "FormattedStartTime": "03:30 PM",
+      "FormattedEndTime": "04:15 PM",
+      "DurationInMinutes": 45,
+      "Facility": "SDRC Arena Ice",
+      "Location": "South Delta Recreation Centre"
+    }
+  ],
+  "classesMaxEndDateString": "20-Dec-2026 08:00 PM",
+  "nextKey": "2026-12-20"
+}

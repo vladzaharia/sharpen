@@ -4,6 +4,7 @@ import type { Core } from "../src/core/module";
 import { answer, requestReconfirm } from "../src/team/availability";
 import { cardMessage, GAME_SQL } from "../src/team/card";
 import { applyDisciplineAction } from "../src/team/discipline";
+import { dutiesOf, saveDutiesOn } from "../src/team/duties";
 import type { Who } from "../src/team/games";
 import { teamModule } from "../src/team/module";
 import { savePositions } from "../src/team/positions";
@@ -147,6 +148,34 @@ const click = (customId: string, who = captain) =>
   });
 
 describe("who is in", () => {
+  it("a person who holds two duties is listed with both, in duty order", async () => {
+    await seed();
+    const g = await game();
+    const p = await person();
+    await reply(g, p, "in");
+    await inServer((sql) => {
+      saveDutiesOn(sql, "t1", ["beer", "pucks"], 0);
+      for (const duty of ["pucks", "beer"])
+        sql.exec(
+          "INSERT INTO game_duties (game_id, duty, person_id, set_by, set_at) VALUES (?, ?, ?, 'rotation', 0)",
+          g,
+          duty,
+          p,
+        );
+    });
+    const rows = await inServer((sql) =>
+      whoIsIn(sql, g, "cap").groups.flatMap((x) => x.rows),
+    );
+    expect(rows.find((r) => r.personId === p)?.duties).toEqual([
+      "beer",
+      "pucks",
+    ]);
+    expect(await inServer((sql) => dutiesOf(sql, g, p))).toEqual([
+      "beer",
+      "pucks",
+    ]);
+  });
+
   it("a suspended In is listed Out, so the groups sum to the header", async () => {
     await seed();
     const g = await game();

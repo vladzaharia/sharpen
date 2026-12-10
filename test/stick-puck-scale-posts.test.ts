@@ -1,0 +1,674 @@
+import {
+  evictDurableObject,
+  runDurableObjectAlarm,
+  runInDurableObject,
+} from "cloudflare:test";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import type { Core } from "../src/core/module";
+import { discordRequest } from "../src/discord";
+import { stickPuckModule } from "../src/stick-puck/module";
+import { PACKS } from "../src/stick-puck/packs/index";
+import { snapshotIndexBuilds } from "../src/stick-puck/posts";
+import { saveSpSettings } from "../src/stick-puck/settings";
+import { stickPuckTick } from "../src/stick-puck/tick";
+import { addDays, zonedEpoch } from "../src/stick-puck/time";
+import {
+  SESSION_KINDS,
+  type Session,
+  type SessionKind,
+  type WeekSnapshot,
+} from "../src/stick-puck/types";
+import { admin, guildId, nextId, verifyStored, workshop } from "./helpers";
+import { expectLogs, outbound } from "./setup";
+import { fakeRinks } from "./stick-puck-fixtures";
+import { SCALE, useScale } from "./support/rink-scale";
+import { swapModule } from "./team-stub";
+
+/** A Thursday evening: the week it lies in starts on the Monday three days before. */
+const PINNED = "2027-03-04T20:00:00Z";
+const TODAY = PINNED.slice(0, 10);
+const WEEK = addDays(TODAY, -3);
+const CHANNELS: Record<SessionKind, string> = {
+  "stick-puck": "100000000000000777",
+  "drop-in": "100000000000000778",
+};
+const BUCKET = 5;
+const QUIET_MS = 30_000;
+const WINDOW_MS = 5000;
+const PER_PASS = 30;
+const RINK_IDS = SCALE.rinks.map((r) => r.id);
+/** The rinks the server follows: each test says how many, and 50 only where 50 is what it proves. */
+let followed: string[] = RINK_IDS;
+const FEW = 10;
+const firstRinks = (n: number) => RINK_IDS.slice(0, n);
+/** Messages a burst makes: one per followed rink and kind. */
+const total = () => followed.length * SESSION_KINDS.length;
+const packOrder = () => followed.map((id) => Number(id.slice(1)));
+
+const followedRinks = () => SCALE.rinks.filter((r) => followed.includes(r.id));
+const sessionsOf = (spots: Record<string, number> = {}): Session[] =>
+  followedRinks().flatMap((rink) =>
+    SESSION_KINDS.flatMap((kind) =>
+      [1, 2, 3].map((day) => {
+        const startsAt = zonedEpoch(
+          addDays(WEEK, day),
+          "19:00:00",
+          SCALE.timeZone,
+        ) as number;
+        return {
+          rinkId: rink.id,
+          ref: `${rink.id}-${kind}-${day}`,
+          kind,
+          startsAt,
+          endsAt: startsAt + 90 * 60,
+          ...(kind === "drop-in" && { name: "Adult drop-in" }),
+          spots: {
+            left: spots[`${rink.id}:${kind}`] ?? 10,
+            capacity: 20,
+          },
+        } as Session;
+      }),
+    ),
+  );
+const snapshotOf = (version: string, spots?: Record<string, number>) =>
+  ({
+    from: WEEK,
+    version,
+    sessions: sessionsOf(spots),
+    rinks: followedRinks().flatMap((rink) =>
+      SESSION_KINDS.map((kind) => ({
+        id: rink.id,
+        kind,
+        fetchedAt: 1_700_000_000_000,
+        stale: false,
+      })),
+    ),
+  }) satisfies WeekSnapshot;
+
+const feed = { snapshot: snapshotOf("v1") };
+const rinks = fakeRinks({
+  week: async (from: string) =>
+    from === WEEK
+      ? feed.snapshot
+      : { from, sessions: [], rinks: [], version: "none" },
+});
+
+type Call = {
+  method: string;
+  channel: string;
+  at: number;
+  rink: string;
+  id: string;
+  status: number;
+  pass: number;
+};
+const calls: Call[] = [];
+/** The fake Discord: five messages per five seconds per channel, as `X-RateLimit-*` headers say. */
+const bucket = new Map<string, { start: number; count: number }>();
+const discord = {
+  limit: true,
+  /** The next request to this channel answers 429 with this Retry-After (seconds). */
+  retry: new Map<string, number>(),
+  /** The next pin in any channel answers 429 with this Retry-After (seconds). */
+  pinRetry: undefined as number | undefined,
+  /** Successful writes report an empty bucket that refills after this many seconds. */
+  emptyFor: undefined as number | undefined,
+  pass: 0,
+  rinkOf: new Map<string, string>(),
+};
+const reset = () => {
+  calls.length = 0;
+  bucket.clear();
+  discord.limit = true;
+  discord.retry.clear();
+  discord.pinRetry = undefined;
+  discord.emptyFor = undefined;
+  discord.pass = 0;
+  discord.rinkOf.clear();
+};
+function installDiscord() {
+  outbound.mockImplementation(async (url, init) => {
+    const method = String(init?.method);
+    const path = new URL(String(url)).pathname;
+    const channel = /channels\/(\d+)\/messages/.exec(path)?.[1] ?? "";
+    if (method === "GET")
+      return Response.json({ id: nextId(), guild_id: guildId, type: 0 });
+    if (method === "PUT" && discord.pinRetry !== undefined) {
+      const wait = discord.pinRetry;
+      discord.pinRetry = undefined;
+      calls.push({
+        method,
+        channel,
+        at: Date.now(),
+        status: 429,
+        id: "",
+        pass: discord.pass,
+        rink: "",
+      });
+      return Response.json(
+        { retry_after: wait, global: false },
+        { status: 429, headers: { "Retry-After": String(wait) } },
+      );
+    }
+    if (!channel || (method !== "POST" && method !== "PATCH"))
+      return method === "DELETE"
+        ? new Response(null, { status: 204 })
+        : Response.json({ id: nextId() });
+    const now = Date.now();
+    const call = (status: number, id = ""): Call => {
+      const made = {
+        method,
+        channel,
+        at: now,
+        status,
+        id,
+        pass: discord.pass,
+        rink:
+          /Scale rink (\d+)\b/.exec(String(init?.body))?.[1] ??
+          discord.rinkOf.get(path.split("/").pop() ?? "") ??
+          "",
+      };
+      calls.push(made);
+      return made;
+    };
+    const wait = discord.retry.get(channel);
+    if (wait !== undefined) {
+      discord.retry.delete(channel);
+      call(429);
+      return Response.json(
+        { retry_after: wait, global: false },
+        { status: 429, headers: { "Retry-After": String(wait) } },
+      );
+    }
+    let state = bucket.get(channel);
+    if (!state || now >= state.start + WINDOW_MS) {
+      state = { start: now, count: 0 };
+      bucket.set(channel, state);
+    }
+    if (discord.limit && state.count >= BUCKET) {
+      call(429);
+      const wait = (state.start + WINDOW_MS - now) / 1000;
+      return Response.json(
+        { retry_after: wait, global: false },
+        { status: 429, headers: { "Retry-After": String(wait) } },
+      );
+    }
+    state.count++;
+    const id =
+      method === "PATCH" ? (path.split("/").pop() as string) : nextId();
+    const made = call(200, id);
+    discord.rinkOf.set(id, made.rink);
+    return Response.json(
+      { id },
+      discord.emptyFor !== undefined
+        ? {
+            headers: {
+              "X-RateLimit-Remaining": "0",
+              "X-RateLimit-Reset-After": String(discord.emptyFor),
+            },
+          }
+        : discord.limit
+          ? {
+              headers: {
+                "X-RateLimit-Remaining": String(BUCKET - state.count),
+                "X-RateLimit-Reset-After": String(
+                  (state.start + WINDOW_MS - now) / 1000,
+                ),
+              },
+            }
+          : {},
+    );
+  });
+}
+
+const configure = async () => {
+  await runInDurableObject(workshop(), (_instance, state) => {
+    saveSpSettings(
+      state.storage.sql,
+      {
+        area: "scale" as never,
+        channelId: CHANNELS["stick-puck"],
+        dropInChannelId: CHANNELS["drop-in"],
+        follow: { all: false, regions: [], rinks: followed },
+      },
+      admin.id,
+      Date.now(),
+    );
+  });
+  await verifyStored();
+};
+const alarmAt = () =>
+  runInDurableObject(workshop(), (_instance, state) =>
+    state.storage.getAlarm(),
+  );
+type Inside = { alarm(): Promise<void> };
+/** When the Workshop's own records say the next send may happen: null when no post is waiting. */
+const pendingIn = (state: DurableObjectState) => {
+  const holds = new Map<string, number>();
+  const hold = (channel: string, until: number) =>
+    holds.set(channel, Math.max(holds.get(channel) ?? 0, until));
+  for (const [key, until] of state.storage.kv.list<number>({
+    prefix: "channelHold:",
+  }))
+    hold(key.slice("channelHold:".length), until);
+  for (const [key, refusal] of state.storage.kv.list<{ until: number }>({
+    prefix: "channelRefusal:",
+  }))
+    hold(key.slice("channelRefusal:".length), refusal.until);
+  const waiting = state.storage.sql
+    .exec<{ channel_id: string; at: number }>(
+      "SELECT channel_id, MAX(next_attempt, publish_at) AS at FROM posts WHERE active = 1 AND (message_id IS NULL OR revision != published_revision)",
+    )
+    .toArray()
+    .map((p) => Math.max(p.at, holds.get(p.channel_id) ?? 0));
+  return waiting.length ? Math.min(...waiting) : null;
+};
+/** Runs `count` alarm passes in one visit to the Workshop, each at the time its own records say a send may happen (or now). The fake clock owns time: the stored alarm is on the real clock, so it is never read to move the clock. */
+const passes = (count: number, wait = true) =>
+  runInDurableObject(workshop(), async (instance, state) => {
+    for (let i = 0; i < count; i++) {
+      const at = wait ? pendingIn(state) : null;
+      if (at !== null && at > Date.now()) vi.setSystemTime(at);
+      discord.pass++;
+      await (instance as unknown as Inside).alarm();
+    }
+  });
+/** One alarm pass right now, wherever the clock is. */
+const alarm = () => passes(1, false);
+/** When the Workshop's own records say the next send may happen: null when no post is waiting. */
+const pendingAt = () => runInDurableObject(workshop(), (_i, s) => pendingIn(s));
+/** One alarm pass at the time the stored records say a send may happen next. */
+const pass = () => passes(1);
+/** Passes until nothing is waiting on a hold or backoff: the feed's own wake is far off. */
+const settle = (max = 80) =>
+  runInDurableObject(workshop(), async (instance, state) => {
+    let quiet = 0;
+    for (let i = 0; i < max; i++) {
+      const at = pendingIn(state);
+      if (at !== null && at > Date.now()) vi.setSystemTime(at);
+      const before = calls.length;
+      discord.pass++;
+      await (instance as unknown as Inside).alarm();
+      const next = pendingIn(state);
+      // A pass that sent nothing may only have fetched the feed: one more shows whether it queued work.
+      quiet =
+        (next === null || next - Date.now() > QUIET_MS) &&
+        calls.length === before
+          ? quiet + 1
+          : 0;
+      if (quiet === 2) return;
+    }
+    throw new Error("The Workshop never settled");
+  });
+const start = async () => {
+  await runInDurableObject(workshop(), (_instance, state) =>
+    state.storage.setAlarm(Date.now()),
+  );
+};
+const posted = () =>
+  calls.filter((c) => c.method === "POST" && c.status === 200);
+const edited = () =>
+  calls.filter((c) => c.method === "PATCH" && c.status === 200);
+const rejected = () => calls.filter((c) => c.status === 429);
+const perPass = () => {
+  const counts = new Map<number, number>();
+  for (const c of calls) counts.set(c.pass, (counts.get(c.pass) ?? 0) + 1);
+  return [...counts.values()];
+};
+const rinkNumbers = (channel: string) =>
+  posted()
+    .filter((c) => c.channel === channel)
+    .map((c) => Number(c.rink));
+const holdOf = (channel: string) =>
+  runInDurableObject(
+    workshop(),
+    (_instance, state) =>
+      state.storage.kv.get<number>(`channelHold:${channel}`) ?? 0,
+  );
+
+let restore = () => {};
+let removeKit = () => {};
+beforeAll(() => {
+  restore = swapModule({
+    ...stickPuckModule,
+    tick: (core: Core) => stickPuckTick({ ...core, rinks }),
+  });
+});
+afterAll(() => restore());
+
+describe("a server following 50 rinks", () => {
+  useScale();
+  // The kit registers the pack for the feed; the Workshop reads areas from PACKS, so the file adds it there too.
+  beforeAll(() => {
+    Object.assign(PACKS, { scale: SCALE });
+    removeKit = () => {
+      delete (PACKS as Record<string, unknown>).scale;
+    };
+  });
+  afterAll(() => removeKit());
+  beforeEach(() => {
+    reset();
+    vi.setSystemTime(Date.parse(PINNED));
+    installDiscord();
+  });
+  /** The server follows these rinks, with the first week of them in the feed. */
+  const follow = async (rinkIds: string[]) => {
+    followed = rinkIds;
+    feed.snapshot = snapshotOf("v1");
+    await configure();
+  };
+
+  it("posts every message once, in pack order, with no 429 and no channel over five sends in five seconds", async () => {
+    await follow(RINK_IDS);
+    await start();
+    await settle();
+    expect(posted()).toHaveLength(total());
+    expect(rejected()).toHaveLength(0);
+    for (const channel of Object.values(CHANNELS))
+      expect(rinkNumbers(channel)).toEqual(packOrder());
+    for (const channel of Object.values(CHANNELS)) {
+      const times = calls.filter((c) => c.channel === channel).map((c) => c.at);
+      for (const at of times)
+        expect(
+          times.filter((t) => t >= at && t < at + WINDOW_MS).length,
+        ).toBeLessThanOrEqual(BUCKET);
+    }
+    expect(Math.max(...perPass())).toBeLessThanOrEqual(PER_PASS);
+    // Nothing is waiting for a later pass.
+    const next = await pendingAt();
+    expect(next === null || next - Date.now() > QUIET_MS).toBe(true);
+  });
+
+  it("does not hold another channel behind a full one", async () => {
+    await follow(firstRinks(FEW));
+    await start();
+    await pass();
+    await pass();
+    const first = calls.filter((c) => c.pass === 2);
+    expect(first.some((c) => c.channel === CHANNELS["stick-puck"])).toBe(true);
+    expect(first.some((c) => c.channel === CHANNELS["drop-in"])).toBe(true);
+  });
+
+  it("holds a channel whose bucket is empty past the pass, and wakes the alarm when the hold ends", async () => {
+    await follow(firstRinks(FEW));
+    await start();
+    await pass();
+    await pass();
+    const sent = calls.length;
+    expect(sent).toBeLessThanOrEqual(2 * BUCKET);
+    const hold = await holdOf(CHANNELS["stick-puck"]);
+    expect(hold).toBeGreaterThan(Date.now());
+    // The pass did not wait: the clock is where it was, and the Workshop has asked to wake.
+    expect(await alarmAt()).not.toBeNull();
+    const held = () =>
+      calls.filter((c) => c.channel === CHANNELS["stick-puck"]).length;
+    const before = held();
+    // A pass just before the hold ends sends nothing to the channel; one at its end does.
+    vi.setSystemTime(hold - 1);
+    await alarm();
+    expect(held()).toBe(before);
+    vi.setSystemTime(hold);
+    await alarm();
+    expect(held()).toBeGreaterThan(before);
+    await settle();
+    expect(posted()).toHaveLength(total());
+    expect(rejected()).toHaveLength(0);
+  });
+
+  it("drops a hold once it has passed", async () => {
+    await follow(firstRinks(FEW));
+    await start();
+    await settle();
+    vi.setSystemTime(Date.now() + 60_000);
+    await start();
+    await pass();
+    const left = await runInDurableObject(workshop(), (_instance, state) => [
+      ...state.storage.kv.list({ prefix: "channelHold:" }),
+    ]);
+    expect(left).toEqual([]);
+  });
+
+  it("spreads a burst over passes of at most 30 when Discord reports no limit", async () => {
+    await follow(RINK_IDS);
+    discord.limit = false;
+    await start();
+    await settle();
+    expect(posted()).toHaveLength(total());
+    expect(perPass().every((n) => n <= PER_PASS)).toBe(true);
+    expect(Math.max(...perPass())).toBe(PER_PASS);
+    for (const channel of Object.values(CHANNELS))
+      expect(rinkNumbers(channel)).toEqual(packOrder());
+  });
+
+  it("holds a channel on a 429 with Retry-After and sends nothing behind the failed post meanwhile", async () => {
+    await follow(firstRinks(FEW));
+    expectLogs("discord_delivery_retry");
+    discord.limit = false;
+    discord.retry.set(CHANNELS["stick-puck"], 7);
+    await start();
+    await settle();
+    const failed = rejected();
+    expect(failed).toHaveLength(1);
+    const at = failed[0] as Call;
+    // Nothing later in that channel went out before the retry time; the other channel was not held.
+    const later = calls.filter(
+      (c) => c.channel === at.channel && c.at > at.at && c.status === 200,
+    );
+    expect(Math.min(...later.map((c) => c.at))).toBeGreaterThanOrEqual(
+      at.at + 7000,
+    );
+    expect(
+      calls.some((c) => c.channel === CHANNELS["drop-in"] && c.at === at.at),
+    ).toBe(true);
+    expect(posted()).toHaveLength(total());
+    expect(rinkNumbers(CHANNELS["stick-puck"])).toEqual(packOrder());
+  });
+
+  /** A Game post due `after` ms from now in the stick-puck channel, from another module. */
+  const gamePostDue = async (after: number) => {
+    await workshop().mutate(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "schedule",
+      channelId: CHANNELS["stick-puck"],
+      daysBefore: 0,
+      sessions: [
+        {
+          date: addDays(TODAY, 365),
+          time: "18:00",
+          description: "Game",
+          slots: 3,
+        },
+      ],
+    });
+    await verifyStored();
+    await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.sql.exec(
+        "UPDATE posts SET publish_at = ? WHERE module = 'sharpening'",
+        Date.now() + after,
+      ),
+    );
+  };
+  const gameCalls = () =>
+    calls.filter(
+      (c) => c.method === "POST" && c.rink === "" && c.status === 200,
+    );
+
+  it("holds a channel for Discord's wait alone on a 429, whatever the failed post's own backoff, and lets another module's post through right after", async () => {
+    await follow(firstRinks(FEW));
+    expectLogs("discord_delivery_retry");
+    discord.limit = false;
+    await gamePostDue(1000);
+    await start();
+    await alarm();
+    // The posts of the channel have failed many times already.
+    await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.sql.exec(
+        "UPDATE posts SET attempts = 12, next_attempt = 0 WHERE module = 'stick-puck'",
+      ),
+    );
+    discord.retry.set(CHANNELS["stick-puck"], 2);
+    await start();
+    await pass();
+    const failed = rejected().at(-1) as Call;
+    const own = await runInDurableObject(
+      workshop(),
+      (_instance, state) =>
+        state.storage.sql
+          .exec<{ next_attempt: number }>(
+            "SELECT MAX(next_attempt) AS next_attempt FROM posts WHERE attempts = 13",
+          )
+          .one().next_attempt,
+    );
+    // The failed post keeps its own backoff; the channel does not.
+    expect(own).toBeGreaterThanOrEqual(failed.at + 60_000);
+    // The error text is not what holds the channel.
+    await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.sql.exec("UPDATE posts SET last_error = 'Try again later'"),
+    );
+    for (let i = 0; i < 6 && !gameCalls().length; i++) await pass();
+    const game = gameCalls()[0] as Call;
+    expect(game.at).toBe(failed.at + 2000);
+    expect(
+      calls.filter(
+        (c) =>
+          c.channel === failed.channel &&
+          c.status === 200 &&
+          c.at > failed.at &&
+          c.at < failed.at + 2000,
+      ),
+    ).toEqual([]);
+  });
+
+  it("holds a channel no longer than a minute, whatever the reset header says", async () => {
+    await follow(firstRinks(FEW));
+    discord.emptyFor = 3600;
+    await start();
+    await pass();
+    await pass();
+    const hold = await holdOf(CHANNELS["stick-puck"]);
+    expect(hold).toBe(Date.now() + 60_000);
+  });
+
+  it("does not hold message creates after a 429 on a pin", async () => {
+    await follow(firstRinks(FEW));
+    expectLogs("discord_delivery_retry");
+    discord.limit = false;
+    await start();
+    await pass();
+    await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.sql.exec(
+        "UPDATE posts SET pin = 1 WHERE id = (SELECT id FROM posts WHERE message_id IS NULL AND channel_id = ? ORDER BY rowid LIMIT 1)",
+        CHANNELS["stick-puck"],
+      ),
+    );
+    discord.pinRetry = 30;
+    await start();
+    await pass();
+    const at = rejected().at(-1) as Call;
+    expect(at.method).toBe("PUT");
+    expect(
+      calls.some(
+        (c) =>
+          c.method === "POST" &&
+          c.channel === at.channel &&
+          c.status === 200 &&
+          c.at >= at.at &&
+          c.at < at.at + 30_000 &&
+          calls.indexOf(c) > calls.indexOf(at),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not fail or repeat a send when the rate listener throws", async () => {
+    outbound.mockClear();
+    outbound.mockImplementation(async () =>
+      Response.json(
+        { id: "1" },
+        {
+          headers: {
+            "X-RateLimit-Remaining": "0",
+            "X-RateLimit-Reset-After": "1",
+          },
+        },
+      ),
+    );
+    const result = await discordRequest<{ id: string }>(
+      "POST",
+      "/channels/1/messages",
+      {},
+      "token",
+      undefined,
+      () => {
+        throw new Error("listener");
+      },
+    );
+    expect(result).toEqual({ id: "1" });
+    expect(outbound).toHaveBeenCalledTimes(1);
+  });
+
+  it("posts nothing twice after a restart in the middle of the burst", async () => {
+    await follow(firstRinks(20));
+    await start();
+    await passes(3);
+    await evictDurableObject(workshop());
+    installDiscord();
+    await settle();
+    expect(posted()).toHaveLength(total());
+    expect(new Set(posted().map((c) => c.id)).size).toBe(total());
+    for (const channel of Object.values(CHANNELS))
+      expect(rinkNumbers(channel)).toEqual(packOrder());
+    expect(rejected()).toHaveLength(0);
+  });
+
+  it("posts nothing twice when an alarm is delivered twice at once", async () => {
+    await follow(firstRinks(30));
+    discord.limit = false;
+    await start();
+    for (let i = 0; i < 6; i++)
+      await Promise.all([
+        runDurableObjectAlarm(workshop()),
+        runDurableObjectAlarm(workshop()),
+      ]);
+    await settle();
+    expect(posted()).toHaveLength(total());
+    expect(new Set(posted().map((c) => `${c.channel}:${c.rink}`)).size).toBe(
+      total(),
+    );
+  });
+
+  it("indexes each parse once, and a spots change edits only the messages it touches", async () => {
+    await follow([...firstRinks(6), "r07", "r31"]);
+    await start();
+    await settle();
+    const builds = snapshotIndexBuilds.count;
+    expect(builds).toBeGreaterThan(0);
+    const before = calls.length;
+    // Nothing changed: another pass sends nothing, and the index is not built again.
+    await start();
+    await settle();
+    expect(calls.length).toBe(before);
+    expect(snapshotIndexBuilds.count).toBe(builds);
+
+    feed.snapshot = snapshotOf("v2", {
+      "r07:stick-puck": 3,
+      "r31:drop-in": 4,
+    });
+    vi.setSystemTime(Date.now() + 2 * 60 * 60_000);
+    await start();
+    await settle();
+    expect(posted()).toHaveLength(total());
+    const changed = edited();
+    expect(changed.map((c) => `${c.channel}:${Number(c.rink)}`).sort()).toEqual(
+      [`${CHANNELS["stick-puck"]}:7`, `${CHANNELS["drop-in"]}:31`].sort(),
+    );
+    expect(rejected()).toHaveLength(0);
+  });
+});

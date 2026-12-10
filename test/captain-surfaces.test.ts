@@ -126,6 +126,7 @@ const ONLY_MANAGER = { error: "Only a manager can do this." };
 
 const reads = [
   "/api/team/games",
+  "/api/team/overview-games",
   "/api/team/game?id=x",
   "/api/team/team?id=t1",
   "/api/team/players?team=t1",
@@ -306,5 +307,31 @@ describe("the profile", () => {
       permissions: "0",
     });
     expect(manager).toMatchObject({ settings: true, gameday: false });
+  });
+
+  it("tells the page who is a manager, which a Sharpener role does not make", async () => {
+    await server();
+    const manager = async (roles: string[], permissions = "0") =>
+      (
+        await workshop().profileModules({
+          id: userId,
+          name: "Skater",
+          roles,
+          permissions,
+        })
+      ).manager;
+    expect({
+      manager: await manager([managerRole]),
+      sharpener: await manager([operatorRole]),
+      administrator: await manager([], "8"),
+      captain: await manager([teamRole, captainRole]),
+      player: await manager([teamRole]),
+    }).toEqual({
+      manager: true,
+      sharpener: false,
+      administrator: true,
+      captain: false,
+      player: false,
+    });
   });
 });

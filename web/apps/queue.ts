@@ -75,6 +75,7 @@ type Listeners<R> = Pick<
   | "onHold"
   | "onExpired"
   | "blocked"
+  | "wait"
   | "prepare"
 >;
 
@@ -113,6 +114,7 @@ export function useOfflineQueue<R>(
         onOps: setOps,
         ready: () => latest.current.ready,
         blocked: (op) => latest.current.listeners.blocked?.(op) ?? false,
+        wait: (op) => latest.current.listeners.wait?.(op) ?? 0,
         prepare: (op) => latest.current.listeners.prepare?.(op) ?? op.payload,
         classify: (error) =>
           (latest.current.listeners.classify ?? defaultClassify)(error),

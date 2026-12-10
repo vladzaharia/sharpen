@@ -7,6 +7,30 @@ import type {
   SourceRequest,
 } from "../types";
 
+/** What a handshake response gives the adapter: status, the Set-Cookie lines, and the body (HTML). */
+export type SourceResponse = {
+  status: number;
+  setCookie: readonly string[];
+  body: string;
+};
+/** A session the source opened: the cookie header value (name=value pairs) and the token, if any. */
+export type Credential = { cookie: string; token: string | null; at: number };
+/** How a source opens a session before its data requests. The feed sends the page and keeps the credential; the adapter only reads and applies it. */
+export type Handshake = {
+  /** Requests with the same scope share one credential: "activenet:vancouver", "perfectmind:cityofsurrey:<calendarId>". */
+  scope(request: SourceRequest): string;
+  /** The page that opens the session (GET, same host as the data request). */
+  request(request: SourceRequest): SourceRequest;
+  /** The token from the page; throws when it is missing (an unreadable page is a failure). */
+  read(response: SourceResponse): { token: string | null };
+  /** The data request with the credential applied: a header, a cookie, a form field. Pure. */
+  apply(request: SourceRequest, credential: Credential): SourceRequest;
+  /** A 200 body that means the session expired. */
+  expired?(body: string): boolean;
+  /** How long a credential is reused. */
+  ttlMs: number;
+};
+
 /** How long a source waits before it is asked again: every hour when its sessions carry spots, else every 6 hours. */
 export const REFRESH = { spots: 3_600_000, plain: 21_600_000 } as const;
 
@@ -43,8 +67,14 @@ type AdapterBase<Id extends string, C extends { adapter: Id }> = {
   refreshMs: { spots: number; plain: number };
   /** Its sessions can carry spots: the feed refreshes them at `refreshMs.spots`. */
   reportsSpots: boolean;
+  /** Opens a session before data requests; absent when the source needs none. */
+  handshake?: Handshake;
   /** Pack validation: a stored or declared source config of this system, with no key it does not know. */
   isConfig(value: unknown): value is C;
+  /** Days ahead the system lists, counted from today (1 = today only). Absent: it lists the whole range. */
+  listsDays?: number;
+  /** The last date (pack-local ISO) this response lists, when the source says it. Null: no statement. */
+  listedThrough?(body: string, request: SourceRequest): string | null;
   /** Each request carries `adapter: id`. */
   plan(rinks: Rink[], range: DateRange): SourceRequest[];
   /** Throws on an unreadable payload. */

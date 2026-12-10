@@ -20,6 +20,7 @@ import {
   noReply,
   shownAnswers,
 } from "./availability";
+import { dutyLine } from "./duties-discord";
 import { IMAGE_EXTENSION, type ImageMime } from "./league/images";
 import { buildLineup, type LineupPlayer } from "./lineup";
 import { placeLine } from "./place";
@@ -453,6 +454,8 @@ export function cardMessage(core: Core, game: CardGame, now: number): Message {
     const state = lineupState(core, game, ins);
     if (open && state.tone === "short") color = AMBER;
     lines.push(whosInHeader(who, state.text), ...whosInLines(who, mark));
+    const duties = dutyLine(who);
+    if (duties) lines.push(duties);
     lines.push(
       ...tally(
         counts.out,

@@ -11,12 +11,14 @@ import {
   ANSWERS_CLOSED,
   CA_ONLY,
   counted,
+  DUTY_NAMES,
   GAME_ADDED,
   GAME_CANCEL_TELLS,
   GAME_DAY,
   GAME_SAVED,
   ISSUES_CHANGED,
   OPEN_TEAMS,
+  ordinal,
   PLAYER_ADD,
   PLAYER_ADDED,
   PLAYER_JERSEY_LABEL,
@@ -75,6 +77,8 @@ import {
 } from "./card";
 import type { TeamContext, TeamHandler } from "./discord";
 import { refusalRows } from "./dm";
+import { DUTIES, type Duty, gameDuties } from "./duties";
+import { applyDutyPick, dutyVersion, dutyWord } from "./duties-discord";
 import {
   AnswerAnywayError,
   type IssueKind,
@@ -136,7 +140,18 @@ import {
   stagedChanges,
 } from "./roster";
 import { gameSettings } from "./settings";
+import { subsRow } from "./subs-discord";
 import { quietAdjust } from "./timing";
+import {
+  benchCount,
+  moveIn,
+  moveWaiter,
+  seated,
+  seatOf,
+  toWaitlist,
+  waitingFor,
+} from "./waitlist";
+import { whoIsIn } from "./whos-in";
 
 type Sql = SqlStorage;
 const MAX_OPTIONS = 25;
@@ -468,6 +483,8 @@ function answersTab(
       type: 1,
       components: [button(game.team_id, `player-add:${game.id}`, PLAYER_ADD)],
     });
+  const seats = open ? seatSelect(context, game) : undefined;
+  if (seats) out.push(seats);
   return richMessage(title, lines, keepOrder(out), [], GREY);
 }
 
@@ -593,6 +610,9 @@ function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
               ],
             },
           ]
+        : []),
+      ...(captainSeat(context, game) && game.status === "scheduled"
+        ? [subsRow(game.id)]
         : []),
       ...(syncRow.length ? [{ type: 1 as const, components: syncRow }] : []),
     ]),
@@ -1331,6 +1351,344 @@ const chooseMvp = afterWrite((context, game, caller, now) => {
   }
   return undefined;
 });
+
+// Waitlist and duties (P12). Move in, To waitlist, Move up, Move down and Set duty serve Captains and Alternates only.
+/** The answer's version rides in each button, so a tap on a panel shown before the answer changed is told. */
+const seatId = (
+  gameId: string,
+  action: string,
+  personId: string,
+  version: number,
+) => customId(`tm:game:${gameId}:${action}:${personId}.${version}`);
+const SEAT_CHANGED = "Answers changed";
+const SEAT_KEY = { skater: "skaters", goalie: "goalies" } as const;
+const SEAT_NOUN = { skater: "Skaters", goalie: "Goalies" } as const;
+const OPEN_DUTY = "open";
+
+type SeatRow = {
+  status: string;
+  wait_seq: number | null;
+  guest: number;
+  version: number;
+};
+const seatRow = (sql: Sql, gameId: string, personId: string) =>
+  sql
+    .exec<SeatRow>(
+      "SELECT status, wait_seq, guest, version FROM availability WHERE game_id = ? AND person_id = ?",
+      gameId,
+      personId,
+    )
+    .toArray()[0];
+
+/** The pick of the Answers tab for the waitlist and duties: a waiting player, a player over the maximum, or a duty. */
+function seatSelect(context: TeamContext, game: CardGame) {
+  if (!captainSeat(context, game)) return undefined;
+  const sql = context.core.storage.sql;
+  const who = whoIsIn(sql, game.id, "");
+  const duties = gameDuties(sql, game.id).map((row) => ({
+    label: `${DUTY_NAMES[row.duty]} duty`,
+    value: `d:${row.duty}`,
+    emoji: componentEmoji(`duty_${row.duty}`),
+    description: who.duties.find((d) => d.duty === row.duty)?.name ?? "Open",
+  }));
+  const players = who.groups
+    .filter((group) => !["maybe", "none", "out"].includes(group.key))
+    .flatMap(({ key, rows }) =>
+      key === "waitlist" || key === "goalieWaitlist"
+        ? rows.map((row) => ({
+            label: row.name.slice(0, 100),
+            value: `p:${row.personId}`,
+            description: `${ordinal(row.place ?? 0)} on the waitlist`,
+          }))
+        : overSeat(sql, game, rows[0]?.personId)
+          ? rows.map((row) => ({
+              label: row.name.slice(0, 100),
+              value: `p:${row.personId}`,
+              description: "In",
+            }))
+          : [],
+    );
+  const options = [...players.slice(0, MAX_OPTIONS - duties.length), ...duties];
+  if (!options.length) return undefined;
+  return {
+    type: 1 as const,
+    components: [
+      {
+        type: 3 as const,
+        custom_id: `tm:game:${game.id}:seat`,
+        placeholder: "Waitlist and duties",
+        options,
+      },
+    ],
+  };
+}
+
+/** Whether the seat of this player is over its maximum. */
+function overSeat(sql: Sql, game: CardGame, personId: string | undefined) {
+  if (!personId) return false;
+  const count = benchCount(sql, game.id)[
+    seatOf(sql, personId, game.team_id) === "goalie" ? "goalies" : "skaters"
+  ];
+  return count.max !== null && count.in > count.max;
+}
+
+/** One player's seat: Move in, Move up and Move down while they wait; To waitlist only over the maximum. `ask` is a Move in that needs a second tap. */
+function seatPanel(
+  context: TeamContext,
+  game: CardGame,
+  personId: string,
+  panel: Panel & { ask?: string } = {},
+) {
+  const { core } = context;
+  const sql = core.storage.sql;
+  const row = seatRow(sql, game.id, personId);
+  const label = names(sql, [personId]).get(personId)?.label ?? "Player";
+  const { title, status } = header(core, game, true);
+  const lines = [status];
+  if (panel.notice) lines.push(panel.notice);
+  const back = button(game.id, "back", "Back");
+  if (row?.status !== "in") {
+    lines.push(SEAT_CHANGED);
+    return richMessage(
+      title,
+      lines,
+      keepOrder([{ type: 1, components: [back] }]),
+      [],
+      GREY,
+    );
+  }
+  const out: MessageRows = [];
+  const id = (action: string) => seatId(game.id, action, personId, row.version);
+  const press = (action: string, text: string, disabled = false) => ({
+    type: 2 as const,
+    style: 2 as const,
+    label: text,
+    custom_id: id(action),
+    disabled,
+  });
+  if (panel.ask) {
+    lines.push(panel.ask);
+    out.push({
+      type: 1,
+      components: [
+        { ...press("move-in-yes", "Move in anyway"), style: 1 as const },
+        back,
+      ],
+    });
+  } else if (row.wait_seq !== null) {
+    const waiting = waitingFor(sql, game.id, {
+      kind: seatOf(sql, personId, game.team_id),
+    });
+    const place = waiting.find((w) => w.personId === personId)?.place ?? 0;
+    lines.push(`${label} · ${ordinal(place)} on the waitlist`);
+    out.push({
+      type: 1,
+      components: [
+        press("move-in", "Move in"),
+        press("move-up", "Move up", place <= 1),
+        press("move-down", "Move down", place >= waiting.length),
+        back,
+      ],
+    });
+  } else {
+    lines.push(`${label} · In`);
+    out.push({
+      type: 1,
+      components: [
+        ...(!row.guest && overSeat(sql, game, personId)
+          ? [press("to-waitlist", "To waitlist")]
+          : []),
+        back,
+      ],
+    });
+  }
+  return richMessage(title, lines, keepOrder(out), [], GREY);
+}
+
+/** One duty: who holds it, with a pick of the players who hold a seat, or Open. The version it was shown at rides in each value. */
+function dutyPanel(
+  context: TeamContext,
+  game: CardGame,
+  duty: Duty,
+  panel: Panel = {},
+) {
+  const sql = context.core.storage.sql;
+  const { title, status } = header(context.core, game, true);
+  const lines = [status];
+  if (panel.notice) lines.push(panel.notice);
+  const holder = gameDuties(sql, game.id).find(
+    (row) => row.duty === duty,
+  )?.personId;
+  const version = dutyVersion(sql, game.id, duty);
+  const label = names(sql, [...seated(sql, game.id)]);
+  const players = [...label]
+    .sort((a, b) => a[1].label.localeCompare(b[1].label))
+    .slice(0, MAX_OPTIONS - 1);
+  lines.push(
+    `${dutyWord(duty)} duty · ${holder ? (names(sql, [holder]).get(holder)?.label ?? "Player") : "Open"}`,
+  );
+  return richMessage(
+    title,
+    lines,
+    keepOrder([
+      {
+        type: 1,
+        components: [
+          {
+            type: 3,
+            custom_id: customId(`tm:game:${game.id}:set-duty:${duty}`),
+            placeholder: "Set duty",
+            options: [
+              {
+                label: "Open",
+                value: `${OPEN_DUTY}.${version}`,
+                default: !holder,
+              },
+              ...players.map(([id, name]) => ({
+                label: name.label.slice(0, 100),
+                value: `${id}.${version}`,
+                default: id === holder,
+              })),
+            ],
+          },
+        ],
+      },
+      { type: 1, components: [button(game.id, "back", "Back")] },
+    ]),
+    [],
+    GREY,
+  );
+}
+
+const pickSeat: TeamHandler = (context) => {
+  const checked = allowed(context, context.target.subject);
+  if ("error" in checked) return checked.error;
+  const [value = ""] =
+    (context.i.data as { values?: string[] } | undefined)?.values ?? [];
+  if (
+    value.startsWith("d:") &&
+    (DUTIES as readonly string[]).includes(value.slice(2))
+  )
+    return update(dutyPanel(context, checked.game, value.slice(2) as Duty));
+  if (value.startsWith("p:"))
+    return update(seatPanel(context, checked.game, value.slice(2)));
+  return update(answersTab(context, checked.game, nowSeconds()));
+};
+
+/** One write on a player's seat, once per interaction; a tap on a panel shown before the answer changed is told, never applied. `ask` gives the words of a confirmation the first tap needs. */
+const seatWrite =
+  (
+    write: (
+      context: TeamContext,
+      game: CardGame,
+      who: NonNullable<ReturnType<typeof standing>>["who"],
+      personId: string,
+      now: number,
+    ) => string,
+    ask?: (sql: Sql, game: CardGame, personId: string) => string | undefined,
+  ): TeamHandler =>
+  (context) =>
+    runMutation(
+      context.core.storage,
+      "mutations",
+      `tm-int:${context.i.id}`,
+      () => {
+        const checked = allowed(context, context.target.subject);
+        if ("error" in checked) return checked.error;
+        const { game, seat } = checked;
+        const sql = context.core.storage.sql;
+        const arg = context.target.arg ?? "";
+        const at = arg.lastIndexOf(".");
+        const personId = at < 0 ? arg : arg.slice(0, at);
+        const row = seatRow(sql, game.id, personId);
+        if (at < 0 || row?.version !== Number(arg.slice(at + 1)))
+          return update(
+            seatPanel(context, game, personId, { notice: SEAT_CHANGED }),
+          );
+        const warning = ask?.(sql, game, personId);
+        if (warning)
+          return update(seatPanel(context, game, personId, { ask: warning }));
+        let notice: string;
+        try {
+          notice = write(context, game, seat.who, personId, nowSeconds());
+        } catch (error) {
+          if (!(error instanceof InputError)) throw error;
+          return update(
+            seatPanel(context, game, personId, { notice: error.message }),
+          );
+        }
+        return update(seatPanel(context, game, personId, { notice }));
+      },
+    );
+
+const moveInNow = (
+  context: TeamContext,
+  game: CardGame,
+  who: NonNullable<ReturnType<typeof standing>>["who"],
+  personId: string,
+  now: number,
+) => {
+  moveIn(context.core.storage.sql, who, game.id, personId, now);
+  return "Moved in";
+};
+/** Move in past the maximum asks first, naming the count it would make. */
+const moveInHandler = seatWrite(moveInNow, (sql, game, personId) => {
+  const seat = seatOf(sql, personId, game.team_id);
+  const count = benchCount(sql, game.id)[SEAT_KEY[seat]];
+  return count.max !== null && count.in >= count.max
+    ? `${SEAT_NOUN[seat]} ${count.in + 1} of ${count.max}`
+    : undefined;
+});
+const moveInYesHandler = seatWrite(moveInNow);
+const toWaitlistHandler = seatWrite((context, game, who, personId, now) => {
+  toWaitlist(context.core.storage.sql, who, game.id, personId, now);
+  return "Moved to the waitlist";
+});
+const moveWaiterHandler = (by: -1 | 1) =>
+  seatWrite((context, game, who, personId, now) => {
+    moveWaiter(context.core.storage.sql, who, game.id, personId, by, now);
+    return by === -1 ? "Moved up" : "Moved down";
+  });
+/** Set duty: `tm:game:<gameId>:set-duty:<duty>` with the picked player, or Open, and the version shown; a duty that changed since is told, never applied. */
+const setDutyHandler: TeamHandler = (context) =>
+  runMutation(
+    context.core.storage,
+    "mutations",
+    `tm-int:${context.i.id}`,
+    () => {
+      const checked = allowed(context, context.target.subject);
+      if ("error" in checked) return checked.error;
+      const { game, seat } = checked;
+      const duty = context.target.arg ?? "";
+      if (!(DUTIES as readonly string[]).includes(duty))
+        return update(answersTab(context, game, nowSeconds()));
+      const picked =
+        (context.i.data as { values?: string[] } | undefined)?.values?.[0] ??
+        "";
+      try {
+        applyDutyPick(
+          context.core.storage.sql,
+          seat.who,
+          game.id,
+          duty as Duty,
+          picked,
+          nowSeconds(),
+        );
+      } catch (error) {
+        if (!(error instanceof InputError)) throw error;
+        return update(
+          dutyPanel(context, game, duty as Duty, { notice: error.message }),
+        );
+      }
+      return update(
+        dutyPanel(context, game, duty as Duty, {
+          notice: picked.startsWith(`${OPEN_DUTY}.`)
+            ? `${DUTY_NAMES[duty as Duty]} left open`
+            : `${DUTY_NAMES[duty as Duty]} set`,
+        }),
+      );
+    },
+  );
 
 const tabHandler =
   (tab: Tab): TeamHandler =>
@@ -2400,6 +2758,13 @@ export const MANAGE_HANDLERS: Partial<Record<string, TeamHandler>> = {
   for: pickPlayer,
   nudge: pickNudges,
   "nudge-send": sendNudge,
+  seat: pickSeat,
+  "move-in": moveInHandler,
+  "move-in-yes": moveInYesHandler,
+  "to-waitlist": toWaitlistHandler,
+  "move-up": moveWaiterHandler(-1),
+  "move-down": moveWaiterHandler(1),
+  "set-duty": setDutyHandler,
   settings: settingsMoved,
   "settings-submit": settingsMoved,
 };

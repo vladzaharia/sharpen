@@ -59,6 +59,7 @@ import { privateReply } from "./discord-ui";
 import { emojiCatalogue, emojiFile } from "./emoji-gallery";
 import type { Env } from "./env";
 import { connectEquipment } from "./equipment-controls";
+import { gamedayBenchRoute } from "./gameday-bench-routes";
 import { HOLLOW_CATALOG, hollowImage } from "./hollows";
 import {
   hostMode,
@@ -72,20 +73,17 @@ import {
 import { InputError } from "./model";
 import { CANONICAL_ORIGIN } from "./origin";
 import { platformRoute } from "./platform-routes";
+import { playerActionRoute } from "./player-action-routes";
+import { playerRoute } from "./player-routes";
 import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
 import { validServerSignature } from "./server-link";
 import { botLines } from "./stick-puck/adapters/index";
-import { RINK_DEFAULT_BUDGET } from "./stick-puck/feed";
+import { rinkLimits } from "./stick-puck/packs/index";
 import { dmGuild } from "./team/dm";
 import { USER_AGENT } from "./team/league/feed";
 import { IMAGE_EXTENSION } from "./team/league/images";
-import {
-  botLimits,
-  budgetValue,
-  sourceOf,
-  unknownSourcesOff,
-} from "./team/league/sources";
+import { botLimits, sourceOf, unknownSourcesOff } from "./team/league/sources";
 import {
   dashboardPage,
   errorPage,
@@ -395,6 +393,12 @@ async function route(
     });
   const profileResponse = await profileRoute(request, env);
   if (profileResponse) return profileResponse;
+  const playerResponse = await playerRoute(request, env);
+  if (playerResponse) return playerResponse;
+  const playerActionResponse = await playerActionRoute(request, env);
+  if (playerActionResponse) return playerActionResponse;
+  const benchResponse = await gamedayBenchRoute(request, env);
+  if (benchResponse) return benchResponse;
   if (url.pathname === "/auth/activity") {
     if (request.method !== "POST")
       return new Response("Method not allowed", { status: 405 });
@@ -493,10 +497,7 @@ async function route(
       gap: String(limits.gap),
       daily: limits.daily.toLocaleString("en-US"),
       global: limits.global.toLocaleString("en-US"),
-      rinks: budgetValue(
-        env.RINK_DAILY_BUDGET,
-        RINK_DEFAULT_BUDGET,
-      ).toLocaleString("en-US"),
+      rinkLimits: rinkLimits(env),
     };
     return new Response(
       botPage.replace(/\{\{(\w+)\}\}/g, (_, name: string) => fill[name] ?? ""),

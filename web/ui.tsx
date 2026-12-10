@@ -1,6 +1,7 @@
 import { CSPProvider } from "@base-ui/react/csp-provider";
 import { Dialog } from "@base-ui/react/dialog";
 import { Drawer } from "@base-ui/react/drawer";
+import { Popover as BasePopover } from "@base-ui/react/popover";
 import { Select as BaseSelect } from "@base-ui/react/select";
 import { Toast } from "@base-ui/react/toast";
 import {
@@ -37,11 +38,17 @@ export type Tone = "neutral" | "warning" | "success" | "error";
 const toastManager = Toast.createToastManager();
 
 /** `neutral` is for an answer where nothing was done. */
+let toastCalls = 0;
+
 export function toast(
   title: string,
   tone: "success" | "error" | "neutral" = "success",
 ) {
+  const call = ++toastCalls;
   const add = () => {
+    // Toasts are ordered by when toast() was called, not by when a frame ran:
+    // a refusal overtaken by a newer toast is stale and never shown over it.
+    if (call !== toastCalls) return;
     // A failure already shown inline is not repeated here, or announced twice.
     if (tone === "error" && inline.has(title)) return;
     toastManager.add({
@@ -191,6 +198,40 @@ export function IconButton({
       aria-label={label}
       title={label}
     />
+  );
+}
+
+/** A small overlay anchored to its icon button: for a short fact a control needs beside it. */
+export function InfoPopover({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <BasePopover.Root>
+      <BasePopover.Trigger
+        render={
+          <IconButton label={label}>
+            <Info size={17} aria-hidden />
+          </IconButton>
+        }
+      />
+      <BasePopover.Portal>
+        <BasePopover.Positioner
+          className="popover-positioner"
+          side="bottom"
+          align="end"
+          sideOffset={6}
+          collisionPadding={8}
+        >
+          <BasePopover.Popup className="popover-popup" aria-label={label}>
+            {children}
+          </BasePopover.Popup>
+        </BasePopover.Positioner>
+      </BasePopover.Portal>
+    </BasePopover.Root>
   );
 }
 

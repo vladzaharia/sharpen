@@ -17,6 +17,8 @@ import {
 } from "./timing";
 import { benchCount } from "./waitlist";
 
+export { acceptedSpot } from "./sub-seat";
+
 type Sql = SqlStorage;
 type Who = Pick<Answerer, "personId" | "rank">;
 /** The server's zone and quiet hours, from `quietTimes(core)`. */

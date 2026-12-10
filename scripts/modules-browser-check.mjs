@@ -137,6 +137,7 @@ try {
                 enabledModules,
                 settings: who.settings !== false,
                 operator: false,
+                manager: who.manager,
                 guildId: guild,
                 server,
                 csrf: fixture.csrf,
@@ -202,6 +203,21 @@ try {
       };
       const menuLinks = async () => {
         const menu = page.getByRole("button", { name: "Menu", exact: true });
+        const more = page.getByRole("button", { name: "More", exact: true });
+        // The operator's phone shell: tab bar links, then the More sheet.
+        if (width <= 720 && (await more.count())) {
+          const tabs = await page
+            .getByRole("navigation", { name: "Dashboard", exact: true })
+            .getByRole("link")
+            .allTextContents();
+          await more.click();
+          const rest = await page
+            .getByRole("dialog", { name: "More", exact: true })
+            .getByRole("link")
+            .allTextContents();
+          await page.keyboard.press("Escape");
+          return [...tabs, ...rest].map((text) => text.trim());
+        }
         if (compact && (await menu.count())) await menu.click();
         const links = await page.getByRole("link").allTextContents();
         if (compact && (await menu.count()))
@@ -217,8 +233,11 @@ try {
       // From the profile page the manager has no URL to type: the menu leads to Settings.
       await page.goto(`${origin}/profile?guild=${guild}`);
       await page.getByRole("link", { name: "Sharpen" }).first().waitFor();
-      if (compact)
-        await page.getByRole("button", { name: "Menu", exact: true }).click();
+      // A phone opens More or Menu, by shell.
+      for (const label of ["More", "Menu"]) {
+        const trigger = page.getByRole("button", { name: label, exact: true });
+        if (compact && (await trigger.count())) await trigger.click();
+      }
       const link = page.getByRole("link", { name: "Settings", exact: true });
       await (compact ? link.last() : link.first()).click();
       await page.waitForURL((url) => url.pathname === "/settings");
@@ -313,6 +332,20 @@ try {
                 deletable: true,
                 posts: [],
                 changes: [],
+                roster: [],
+                counts: {
+                  in: 0,
+                  noReply: 0,
+                  hasGoalie: false,
+                  lineup: null,
+                  skaters: { in: 0, max: null },
+                  goalies: { in: 0, max: null },
+                  waitlist: { skaters: 0, goalies: 0 },
+                  minDressed: 8,
+                  maxDressed: null,
+                },
+                lineup: null,
+                colours: { team: null, opponent: null },
                 resultInfo: {
                   score: score ? { text: score.join("-") } : null,
                   mvp: null,
@@ -349,7 +382,10 @@ try {
         async ({ page, shot }) => {
           await page.goto(`${origin}/s/ABCD1234EFGH?guild=${guild}`);
           await page.getByText("Sharpening is off", { exact: true }).waitFor();
-          await page.getByRole("link", { name: "My profile" }).waitFor();
+          await page
+            .locator("#main")
+            .getByRole("link", { name: "My profile" })
+            .waitFor();
           assert.equal(
             await page.getByRole("link", { name: "Open settings" }).count(),
             role === "manager" ? 1 : 0,

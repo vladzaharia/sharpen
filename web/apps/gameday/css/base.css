@@ -94,61 +94,32 @@
     color: var(--muted);
     font-size: var(--text-sm);
   }
-  /* The mark: filled when saved, an outline with a dashed edge while it is not. */
+  /* The wrap-up row's mark: filled by the saved state. */
   .roll-mark {
     flex: none;
-    display: inline-grid;
-    place-items: center;
     inline-size: 2.15rem;
     block-size: 2.15rem;
     border: 2px solid var(--line-strong);
     border-radius: 50%;
-    color: var(--muted);
   }
   .player-row--here .roll-mark {
     border-color: var(--accent);
     background: var(--accent);
-    color: var(--background);
   }
   .player-row--late .roll-mark {
     border-color: var(--warning);
     background: var(--warning);
-    color: var(--background);
   }
-  .player-row--none .roll-mark,
-  .player-row--running .roll-mark {
+  .player-row--none .roll-mark {
     border-color: transparent;
   }
   .player-row--no_show .roll-mark,
   .player-row--excused .roll-mark {
     border-color: var(--muted);
-    color: var(--ink);
   }
   .player-row.is-queued .roll-mark {
     border-style: dashed;
     background: transparent;
-  }
-  .player-row--here.is-queued .roll-mark {
-    color: var(--accent);
-  }
-  .player-row--late.is-queued .roll-mark {
-    color: var(--warning);
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .player-row.is-sending .roll-mark {
-      animation: roll-sending 1s ease-in-out infinite alternate;
-    }
-  }
-  @keyframes roll-sending {
-    to {
-      opacity: 0.45;
-    }
-  }
-  .player-row.is-exception .roll-mark {
-    border-style: dotted;
-    border-color: var(--warning);
-    background: transparent;
-    color: var(--warning);
   }
   /* An alert in the page, with its one fix and Dismiss. */
   .alert-banner {
@@ -231,31 +202,6 @@
   .conflict-list p {
     margin: 0;
     color: var(--muted);
-  }
-  /* Games a Captain called off: plain rows with dividers under the pick list. */
-  .called-off-section {
-    margin-block-start: var(--space-md);
-  }
-  .called-off-section .player-group {
-    padding-inline: 0;
-    background: none;
-  }
-  .called-off {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  .called-off-row {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-    min-block-size: 3.5rem;
-  }
-  .called-off-row + .called-off-row {
-    border-block-start: 1px solid var(--line);
-  }
-  .called-off .work-option-label {
-    flex: 1;
   }
   /* Penalties: a heading with its one action, then one panel of rows with dividers. */
   .penalty-section {
@@ -476,6 +422,7 @@
   /* The line is reserved even when empty, so the hero keeps its height. */
   .gd-countdown {
     display: block;
+    white-space: nowrap;
     min-block-size: 1.3em;
     color: var(--warning);
     font-weight: var(--weight-strong);
@@ -654,6 +601,7 @@
   }
   .gd-count {
     color: var(--dim);
+    font-family: var(--font-body);
     font-variant-numeric: tabular-nums;
   }
   .gd-alert {
@@ -695,30 +643,6 @@
     align-content: start;
     padding-block-start: var(--space-sm);
   }
-  .gd-games {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  .gd-games > li + li {
-    border-block-start: 1px solid var(--line);
-  }
-  .gd-game-row {
-    display: grid;
-    min-block-size: 3.5rem;
-    align-content: center;
-    padding: 0.4rem 0.85rem;
-    color: inherit;
-    text-decoration: none;
-    cursor: pointer;
-  }
-  a.gd-game-row small {
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
-  .gd-game-row:hover strong {
-    text-decoration: underline;
-  }
   .filter-chips .segmented > .button {
     flex: 1 1 0;
     flex-direction: column;
@@ -736,5 +660,25 @@
   }
   .player-row.is-exception .player-name small {
     color: var(--warning);
+  }
+  .lineup-method {
+    display: grid;
+    grid-template-columns: minmax(0, 24rem) auto;
+    justify-content: start;
+    gap: var(--control-gap);
+    align-items: center;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .lineup-method[data-queued] .segmented > .button[aria-pressed="true"] {
+      animation: roll-sending 1s ease-in-out infinite alternate;
+    }
+    .player-panel {
+      animation: lineup-redraw 0.28s ease-out;
+    }
+  }
+  @keyframes lineup-redraw {
+    from {
+      opacity: 0.35;
+    }
   }
 }
