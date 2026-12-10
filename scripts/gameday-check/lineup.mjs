@@ -187,4 +187,136 @@ export async function run(h, size) {
     await t.page.getByText("MVP Kim Lee").waitFor();
     await t.context.close();
   }
+  // Lineup method: the control is the Captain's, switching redraws the draft, locks stay, the control never moves.
+  {
+    const hidden = /\b(levels?|tiers?|ratings?|bands?|reasons?|scores?)\b/i;
+    const base = lineupGame();
+    const t = await open(size, (s) => {
+      s.games = [
+        lineupGame({
+          roster: {
+            ...base.roster,
+            slots: base.roster.slots.map((x) =>
+              x.slot === "L1W1" ? { ...x, locked: true } : x,
+            ),
+          },
+        }),
+      ];
+    });
+    await t.page.goto(`${url("/g1")}&tab=lineup`);
+    const control = t.page.getByRole("group", { name: "Lineup method" });
+    await control.waitFor();
+    const smart = control.getByRole("button", { name: "SmartMatch" });
+    const traditional = control.getByRole("button", { name: "Traditional" });
+    assert.equal(await smart.getAttribute("aria-pressed"), "true");
+    const info = t.page.getByRole("button", { name: "About lineup methods" });
+    const place = async () => ({
+      control: await control.boundingBox(),
+      info: await info.boundingBox(),
+    });
+    const before = await place();
+    const places = () =>
+      t.page.evaluate(() =>
+        [...document.querySelectorAll(".player-row")].map((r) => [
+          r.closest(".player-section")?.querySelector("h3")?.textContent,
+          r.querySelector("strong")?.textContent,
+        ]),
+      );
+    const drafted = await places();
+    // The popover holds exactly the two lines, and closes on Escape.
+    await info.click();
+    const popover = t.page.locator(".popover-popup");
+    await popover.waitFor();
+    assert.deepEqual(await popover.locator("p").allTextContents(), [
+      "SmartMatch: spreads stronger and newer players across every line.",
+      "Traditional: puts the strongest line first.",
+    ]);
+    await noOverflow(t, "lineup method info");
+    await shot(t, "lineup-method-info");
+    await t.page.keyboard.press("Escape");
+    await popover.waitFor({ state: "detached" });
+    // Keyboard: Tab to Traditional and press Enter.
+    await traditional.focus();
+    const sent = await t.written(
+      () => t.page.keyboard.press("Enter"),
+      (p) => p.action === "lineup-method",
+    );
+    assert.deepEqual(
+      [sent.method, sent.gameId, sent.teamId],
+      ["traditional", "g1", "t1"],
+    );
+    await t.page.waitForFunction(
+      () => !document.querySelector(".lineup-method[data-queued]"),
+    );
+    await traditional.and(t.page.locator("[aria-pressed=true]")).waitFor();
+    const after = await places();
+    assert.notDeepEqual(
+      after,
+      drafted,
+      `method ${size[0]}: draft did not redraw`,
+    );
+    const lock = (list) => list.find(([, name]) => name === "Sam Ortiz");
+    assert.deepEqual(lock(after), lock(drafted), "locked player moved");
+    assert.deepEqual(await place(), before, `method ${size[0]}: control moved`);
+    await noOverflow(t, "lineup method");
+    await shot(t, "lineup-method");
+    assert.doesNotMatch(
+      (await t.page.locator("body").allInnerTexts()).join(" "),
+      hidden,
+    );
+    // Offline: the choice shows at once as waiting, the control holds still, and goes out on reconnect.
+    await t.context.setOffline(true);
+    await smart.click();
+    await t.page.locator(".lineup-method[data-queued]").waitFor();
+    assert.equal(await smart.getAttribute("aria-pressed"), "true");
+    assert.deepEqual(await place(), before, "control moved while queued");
+    await shot(t, "lineup-method-queued");
+    const resent = await t.written(
+      () => t.context.setOffline(false),
+      (p) => p.action === "lineup-method",
+    );
+    assert.equal(resent.method, "smart");
+    await t.page.waitForFunction(
+      () => !document.querySelector(".lineup-method[data-queued]"),
+    );
+    // A refused change returns to the saved value and says so.
+    t.server.methodRefused = true;
+    await traditional.click();
+    await t.page
+      .locator(".toast-title", { hasText: "Couldn't save" })
+      .waitFor();
+    await t.page.waitForFunction(
+      () => !document.querySelector(".lineup-method[data-queued]"),
+    );
+    assert.equal(await smart.getAttribute("aria-pressed"), "true");
+    assert.deepEqual(await place(), before, "control moved after a failure");
+    await shot(t, "lineup-method-failed");
+    await t.context.close();
+  }
+  // A player's read carries no method: no control, no method name, no hidden value.
+  {
+    const t = await open(size, (s) => {
+      s.games = [lineupGame({ method: undefined })];
+    });
+    await t.page.goto(`${url("/g1")}&tab=lineup`);
+    await t.page.locator(".player-panel").waitFor();
+    assert.equal(
+      await t.page.getByRole("group", { name: "Lineup method" }).count(),
+      0,
+    );
+    assert.equal(
+      await t.page
+        .getByRole("button", { name: "About lineup methods" })
+        .count(),
+      0,
+    );
+    const text = (await t.page.locator("body").allInnerTexts()).join(" ");
+    assert.doesNotMatch(text, /SmartMatch|Traditional/);
+    assert.doesNotMatch(
+      text,
+      /\b(levels?|tiers?|ratings?|bands?|reasons?|scores?)\b/i,
+    );
+    await noOverflow(t, "lineup without method");
+    await t.context.close();
+  }
 }

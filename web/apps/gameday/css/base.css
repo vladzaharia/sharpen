@@ -737,4 +737,33 @@
   .player-row.is-exception .player-name small {
     color: var(--warning);
   }
+  .lineup-method {
+    display: grid;
+    grid-template-columns: minmax(0, 24rem) auto;
+    justify-content: start;
+    gap: var(--control-gap);
+    align-items: center;
+  }
+  .lineup-method .segmented {
+    display: flex;
+    flex-wrap: nowrap;
+    inline-size: 100%;
+  }
+  .lineup-method .segmented > .button {
+    flex: 1 1 0;
+    min-inline-size: 0;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .lineup-method[data-queued] .segmented > .button[aria-pressed="true"] {
+      animation: roll-sending 1s ease-in-out infinite alternate;
+    }
+    .player-panel {
+      animation: lineup-redraw 0.28s ease-out;
+    }
+  }
+  @keyframes lineup-redraw {
+    from {
+      opacity: 0.35;
+    }
+  }
 }

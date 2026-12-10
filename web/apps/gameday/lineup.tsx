@@ -1,7 +1,22 @@
 import { Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  LINEUP_METHOD_INFO,
+  LINEUP_METHOD_INFO_LABEL,
+  LINEUP_METHOD_LABEL,
+  LINEUP_METHODS,
+} from "../../../src/copy";
 import { clock } from "../../team/format";
-import { Badge, Button, Empty, IconButton, Sheet, toast } from "../../ui";
+import { Segmented } from "../../team/segmented";
+import {
+  Badge,
+  Button,
+  Empty,
+  IconButton,
+  InfoPopover,
+  Sheet,
+  toast,
+} from "../../ui";
 import type { DockLine } from "./dock";
 import { GameFrame, type ScreenProps } from "./frame";
 import { NudgeButton } from "./game-actions";
@@ -12,8 +27,10 @@ import {
   bannerAlerts,
   effectiveAnswers,
   effectiveLineup,
+  effectiveMethod,
   type GameAlert,
   type LineupRow,
+  methodOp,
   moveOp,
   slotTitle,
 } from "./lineup-model";
@@ -86,6 +103,7 @@ export function Lineup(props: ScreenProps) {
     [game.people],
   );
   const lineup = useMemo(() => effectiveLineup(game, ops), [game, ops]);
+  const method = useMemo(() => effectiveMethod(game, ops), [game, ops]);
   const answers = useMemo(() => effectiveAnswers(game, ops), [game, ops]);
   const placed = new Map<string, LineupRow>();
   for (const group of lineup.groups)
@@ -380,6 +398,36 @@ export function Lineup(props: ScreenProps) {
         </>
       }
     >
+      {roster && method && (
+        <div
+          className="lineup-method"
+          data-queued={method.queued ? "" : undefined}
+        >
+          <Segmented label={LINEUP_METHOD_LABEL} hideLabel>
+            {LINEUP_METHODS.map((item) => (
+              <Button
+                key={item.value}
+                variant="secondary"
+                aria-pressed={method.method === item.value}
+                disabled={frozen}
+                onClick={() => {
+                  if (method.method !== item.value)
+                    void send(methodOp(game, item.value));
+                }}
+              >
+                {item.label}
+              </Button>
+            ))}
+          </Segmented>
+          <InfoPopover label={LINEUP_METHOD_INFO_LABEL}>
+            {LINEUP_METHOD_INFO.map((item) => (
+              <p key={item.label}>
+                <strong>{item.label}:</strong> {item.text}
+              </p>
+            ))}
+          </InfoPopover>
+        </div>
+      )}
       <fieldset className="filter-chips">
         <legend className="sr-only">Show</legend>
         <div className="segmented">
@@ -453,7 +501,7 @@ export function Lineup(props: ScreenProps) {
       ) : !roster ? (
         <Empty>No lineup yet.</Empty>
       ) : (
-        <div className="player-panel">
+        <div className="player-panel" key={game.method ?? "none"}>
           {lineup.groups
             .map((group) => ({
               ...group,

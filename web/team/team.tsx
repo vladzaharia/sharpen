@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams, useSearch } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
+import { LINEUP_METHOD_LABEL, LINEUP_METHODS } from "../../src/copy";
 import type { Member, TeamPage as TeamData } from "../../src/team/page";
 import type { Rank } from "../../src/team/ranks";
 import { ApiError, get, workspaceKey } from "../client";
@@ -10,6 +11,7 @@ import {
   Badge,
   Button,
   Failure,
+  Form,
   PageHeading,
   Panel,
   SelectField,
@@ -85,6 +87,23 @@ function Team({ data }: { data: Page }) {
   return (
     <>
       <PageHeading title={data.team.name} />
+      {data.administrator && (
+        <Form
+          className="lineup-method-form"
+          onSubmit={(event) => event.preventDefault()}
+        >
+          <SelectField
+            label={LINEUP_METHOD_LABEL}
+            options={[...LINEUP_METHODS]}
+            value={data.method}
+            disabled={write.isPending}
+            onValueChange={(method) => {
+              if (method !== data.method)
+                void act({ action: "lineup-method", method });
+            }}
+          />
+        </Form>
+      )}
       <Panel title="Members">
         <Table
           label="Members"

@@ -428,6 +428,42 @@ export async function open(size, setup) {
         }
         return lineupSaved();
       }
+      if (g && payload.action === "lineup-method") {
+        server.methodWrites = (server.methodWrites ?? 0) + 1;
+        if (server.methodDelay) await server.methodDelay();
+        if (server.methodRefused)
+          return route.fulfill({
+            status: 400,
+            json: {
+              error: "Pick SmartMatch or Traditional.",
+              code: "bad-input",
+            },
+          });
+        const changed = g.method !== payload.method;
+        if (changed) {
+          g.method = payload.method;
+          // The draft is rebuilt: the people who are not locked take the other order, locked ones stay.
+          const free = g.roster.slots.filter((x) => x.personId && !x.locked);
+          const order = free.map((x) => x.personId).reverse();
+          g.roster.slots = g.roster.slots.map((x) =>
+            free.includes(x) ? { ...x, personId: order[free.indexOf(x)] } : x,
+          );
+          g.roster.revision += 1;
+          server.revision += 1;
+        }
+        return route.fulfill({
+          json: {
+            saved: true,
+            changed,
+            current: {
+              method: g.method,
+              teamId: g.teamId,
+              gameId: g.id,
+            },
+            revision: server.revision,
+          },
+        });
+      }
       if (g && payload.action === "alert-apply") {
         const refused = lineupConflict(payload.revision);
         if (refused) return refused;
@@ -622,7 +658,7 @@ export const guide = async (t, name) => {
   const found = await t.page.evaluate(() => {
     const width = document.documentElement.clientWidth;
     const overlay =
-      ".modal, .sheet, .select-popup, [data-base-ui-toast], .toast, .tour-spot, .coach";
+      ".modal, .sheet, .select-popup, .popover-popup, [data-base-ui-toast], .toast, .tour-spot, .coach";
     const wide = [];
     const shadows = [];
     for (const node of document.querySelectorAll("body *")) {
@@ -729,6 +765,7 @@ export const lineupGame = (overrides = {}) =>
       },
     },
     alerts: [],
+    method: "smart",
     ...overrides,
   });
 export const alert = (id, kind, more = {}) => ({

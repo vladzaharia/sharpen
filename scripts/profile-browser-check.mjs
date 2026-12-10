@@ -1338,6 +1338,7 @@ try {
               logo_emoji_id: team.logo_emoji_id,
             },
             administrator: operator,
+            method: "smart",
             timeZone: "America/Los_Angeles",
             members: teamMembers,
             history: teamHistory,
@@ -2009,13 +2010,29 @@ try {
           "Teams",
         );
         // The select is offered only on rows of members who are on the team with an account.
-        assert.equal(await page.getByRole("combobox").count(), 4);
+        assert.equal(await page.getByRole("combobox").count(), 5);
         assert.equal(
           await page
             .getByRole("combobox", { name: "Rank of Mia Tran" })
             .count(),
           0,
         );
+        // The lineup method is the manager's choice here: two options, saved on change, no helper line.
+        const method = page.getByRole("combobox", { name: "Lineup method" });
+        assert.match(await method.textContent(), /SmartMatch/);
+        await method.click();
+        await page.getByRole("option").first().waitFor();
+        assert.deepEqual(await page.getByRole("option").allTextContents(), [
+          "SmartMatch",
+          "Traditional",
+        ]);
+        await screenshot("team-lineup-method");
+        const methodSet = await written(() =>
+          page.getByRole("option", { name: "Traditional" }).click(),
+        );
+        assert.equal(methodSet.action, "lineup-method");
+        assert.equal(methodSet.method, "traditional");
+        assert.equal(methodSet.teamId, team.id);
         await screenshot("team-members");
         // Discipline: the record, then one person's sheet with its actions.
         const record = page.getByRole("region", { name: "Discipline" });

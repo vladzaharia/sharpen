@@ -98,6 +98,13 @@ export type RosterPayload = Chained & {
   anyway?: boolean;
   hash?: string;
 };
+/** The team's lineup method, chosen from a game: its draft takes it now, locks kept. */
+export type MethodPayload = {
+  action: "lineup-method";
+  gameId: string;
+  teamId: string;
+  method: "smart" | "traditional";
+};
 /** What a Captain or Alternate changes on a game; the fields are the ones the edit form sends. */
 export type GamePayload =
   | {
@@ -148,7 +155,8 @@ export type Payload =
   | MovePayload
   | RosterPayload
   | MvpPayload
-  | AlertPayload;
+  | AlertPayload
+  | MethodPayload;
 
 const ROSTER_WRITES = new Set<string>([
   "roster-move",
@@ -159,6 +167,7 @@ const ROSTER_WRITES = new Set<string>([
 /** The ops whose saved answer gives the lineup's next revision. */
 const ROSTER_CHANGERS = new Set<string>([
   ...ROSTER_WRITES,
+  "lineup-method",
   "alert-apply",
   "alert-add-spare",
   "alert-keep-off",
@@ -439,7 +448,13 @@ function answerMoved(payload: Payload, result: OpResult) {
 }
 
 /** The queued ops chained to `op`, rewritten to the version its saved answer gave. */
-export function followers(op: Op, result: OpResult, ops: Op[]): Op[] {
+export function followers(
+  op: Op,
+  result: OpResult,
+  ops: Op[],
+  /** The lineup's revision after a method change, read from the game once it is fetched again. */
+  rosterRevision?: number,
+): Op[] {
   const payload = op.payload as Payload;
   const next: Op[] = [];
   const moved = answerMoved(payload, result);
@@ -460,7 +475,10 @@ export function followers(op: Op, result: OpResult, ops: Op[]): Op[] {
     }
     if ((follow as Chained).after !== op.opId) continue;
     if (follow.action !== "attendance-mark") {
-      const base = answeredBase(result, follow);
+      const base =
+        payload.action === "lineup-method" && isRosterWrite(follow)
+          ? rosterRevision
+          : answeredBase(result, follow);
       const { after: _after, ...rest } = follow as Chained & Payload;
       const field = isRosterWrite(follow)
         ? "expectedRevision"
@@ -680,6 +698,8 @@ export function applySaved(before: Game, payload: Payload, result: OpResult) {
     };
   }
   if (payload.action === "attendance-confirm" && current === null) return game;
+  if (payload.action === "lineup-method" && current)
+    return { ...game, method: current.method as MethodPayload["method"] };
   return withStored(game, payload, current, true);
 }
 
@@ -1116,6 +1136,8 @@ export function gamedayWiring(deps: {
   saveConflict(record: Op): Promise<void>;
   /** A result the person is told about with no review: an alert already dealt with. */
   notice?(message: string): void;
+  /** Reads the game again from the server and puts it in the cache. */
+  refresh?(gameId: string): Promise<unknown>;
   now(): number;
   counts: { saved: number; conflicted: number };
 }) {
@@ -1158,8 +1180,16 @@ export function gamedayWiring(deps: {
       }
       deps.counts.saved += 1;
       deps.setGame(payload.gameId, (game) => applySaved(game, payload, body));
+      // A method change rebuilds the draft: the lineup's new revision is read again before anything queued behind it goes out.
+      if (payload.action === "lineup-method")
+        await deps.refresh?.(payload.gameId);
       const queue = deps.queue();
-      for (const next of followers(op, body, queue?.ops() ?? []))
+      for (const next of followers(
+        op,
+        body,
+        queue?.ops() ?? [],
+        deps.game(payload.gameId)?.roster?.revision,
+      ))
         await queue?.update(next);
     },
   };
