@@ -84,26 +84,6 @@
       "requested_by": null
     },
     {
-      "id": "results:game-53470#1:1893629700:t1",
-      "team_id": "t1",
-      "kind": "results",
-      "payload": {
-        "provider": "khl",
-        "leagueRef": "9941",
-        "seasonRef": "2132",
-        "leagueTeamRef": "9939",
-        "step": "ticker",
-        "gameId": "game-53470#1"
-      },
-      "due_at": 1893631500,
-      "cls": 5,
-      "state": "due",
-      "request_key": null,
-      "attempts": 0,
-      "last_error": null,
-      "requested_by": null
-    },
-    {
       "id": "roster:t1:2132:1893528000",
       "team_id": "t1",
       "kind": "roster",
@@ -140,24 +120,6 @@
       "requested_by": null
     },
     {
-      "id": "schedule-check:t1:2132:d2030-01-02",
-      "team_id": "t1",
-      "kind": "schedule-check",
-      "payload": {
-        "provider": "khl",
-        "leagueRef": "9941",
-        "seasonRef": "2132",
-        "leagueTeamRef": "9939"
-      },
-      "due_at": 1893592800,
-      "cls": 5,
-      "state": "due",
-      "request_key": null,
-      "attempts": 0,
-      "last_error": null,
-      "requested_by": null
-    },
-    {
       "id": "schedule-check:t1:2132:pre:game-53470#1:1893625200",
       "team_id": "t1",
       "kind": "schedule-check",
@@ -168,6 +130,24 @@
         "leagueTeamRef": "9939"
       },
       "due_at": 1893603600,
+      "cls": 5,
+      "state": "due",
+      "request_key": null,
+      "attempts": 0,
+      "last_error": null,
+      "requested_by": null
+    },
+    {
+      "id": "schedule-check:t1:2132:w2030-01-07",
+      "team_id": "t1",
+      "kind": "schedule-check",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939"
+      },
+      "due_at": 1894024800,
       "cls": 5,
       "state": "due",
       "request_key": null,
@@ -333,7 +313,7 @@
       "disallowed": [],
       "day": "2030-01-02"
     },
-    "league-reserve": "2030-01-02:3"
+    "league-reserve": "2030-01-02:1"
   },
   "domain": {
     "teams": [
@@ -965,7 +945,7 @@
       {
         "day": "2030-01-02",
         "guild_id": "100000000000000002",
-        "count": 3
+        "count": 1
       }
     ],
     "servers": [
