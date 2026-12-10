@@ -13,7 +13,7 @@ import {
   it,
   vi,
 } from "vitest";
-import type { Core } from "../src/core/module";
+import type { Core, Post } from "../src/core/module";
 import { recordVerified } from "../src/core/slots";
 import { textEmoji } from "../src/emojis";
 import { signServer } from "../src/server-link";
