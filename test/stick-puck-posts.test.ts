@@ -28,7 +28,7 @@ import {
   sessionKey,
   type WeekSnapshot,
 } from "../src/stick-puck/types";
-import { admin, nextId, verifyStored, workshop } from "./helpers";
+import { admin, interaction, nextId, verifyStored, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
 import { arenaWeek, dropInWeek } from "./stick-puck-fixtures";
 import { swapModule } from "./team-stub";
@@ -1056,22 +1056,34 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
   });
 
   it("a drop-in pick edits only the drop-in message", async () => {
+    // The message rules read the fixture's names as Title Case labels; these two they take as data.
+    const named = dropIns().map((d) => ({
+      ...d,
+      name: d.name === "Novice" ? "Game night" : "Friday game",
+    }));
+    feed.weeks.set(WEEK, both(WEEK, [...fixtureSessions(), ...named], "named"));
     now("2026-12-14T02:00:00Z");
     await pass();
     calls.length = 0;
     const target = await urlOf(`di:${WEEK}:kraken`);
-    const session = dropIns().find((d) => d.rinkId === "kraken") as Session;
-    await sql((db) => {
-      db.exec(
-        "INSERT INTO sp_going (pack_id, week_start, rink_id, session_key, user_id, joined_at) VALUES ('seattle', ?, 'kraken', ?, '900000000000000002', 1)",
-        WEEK,
-        sessionKey(session),
-      );
-      db.exec(
-        "UPDATE sp_arenas SET going_rev = going_rev + 1 WHERE rink_id = 'kraken' AND week_start = ? AND kind = 'drop-in'",
-        WEEK,
-      );
-    });
+    const session = named.find((d) => d.rinkId === "kraken") as Session;
+    const reply = (await workshop().handle(
+      interaction({
+        id: nextId(),
+        type: 3,
+        message: { id: nextId(), flags: 64 },
+        member: {
+          user: { id: "900000000000000002", username: "Skater" },
+          roles: [],
+          permissions: "0",
+        },
+        data: {
+          custom_id: `sp:dropin-pick:${WEEK}:kraken`,
+          values: [sessionKey(session)],
+        },
+      }),
+    )) as unknown as { type: number };
+    expect(reply.type).toBe(7);
     now("2026-12-14T02:05:00Z");
     await pass();
     expect(sent("PATCH")).toHaveLength(1);
