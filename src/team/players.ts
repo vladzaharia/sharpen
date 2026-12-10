@@ -864,6 +864,7 @@ export function applyPlayerAction(
     return { personId: added.personId, message: playerAdded(added.name) };
   }
   if (action === "player-remove") {
+    manager();
     const removed = removeManualPlayer(sql, who, now, {
       teamId: String(payload.teamId ?? ""),
       personId: String(payload.personId ?? ""),

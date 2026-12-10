@@ -595,6 +595,73 @@ describe("remove a player by hand", () => {
     expect(left).toEqual({ answers: [past], slots: 0 });
   });
 
+  it("clears answers and lineup places only for scheduled future games; other games keep the person's name", async () => {
+    await seed();
+    const live = await game();
+    const done = await game();
+    const old = await game(nowSeconds() - DAY);
+    await inServer((sql) => {
+      saveKind(sql);
+      sql.exec("UPDATE games SET status = 'postponed' WHERE id = ?", live);
+      sql.exec("UPDATE games SET status = 'final' WHERE id = ?", done);
+      for (const id of [live, done, old])
+        sql.exec(
+          "INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at) VALUES (?, 'nodisc', 'in', 'ca', 'cap', 0, 0)",
+          id,
+        );
+      for (const id of [live, done]) ensureRoster(sql, id, "cap", NOW);
+      sql.exec(
+        "UPDATE roster_slots SET person_id = 'nodisc' WHERE game_id IN (?, ?) AND rowid IN (SELECT MIN(rowid) FROM roster_slots GROUP BY game_id)",
+        live,
+        done,
+      );
+      sql.exec(
+        "INSERT INTO attendance (game_id, person_id, status, source, recorded_by, recorded_at) VALUES (?, 'nodisc', 'here', 'roll-call', 'cap', 0)",
+        old,
+      );
+      sql.exec(
+        "INSERT INTO penalties (id, game_id, team_id, person_id, sheet_name, period, class, source, entered_by, created_at) VALUES ('pen1', ?, 't1', 'nodisc', 'Bea', '1', 'minor', 'ca', 'cap', 0)",
+        old,
+      );
+      sql.exec(
+        "INSERT INTO game_awards (game_id, award, person_id, set_by, set_at) VALUES (?, 'mvp', 'nodisc', 'cap', 0)",
+        old,
+      );
+      removeManualPlayer(sql, who("captain"), nowSeconds(), {
+        teamId: "t1",
+        personId: "nodisc",
+      });
+    });
+    const kept = await inServer((sql) => ({
+      answers: sql
+        .exec("SELECT 1 FROM availability WHERE person_id = 'nodisc'")
+        .toArray().length,
+      slots: sql
+        .exec("SELECT 1 FROM roster_slots WHERE person_id = 'nodisc'")
+        .toArray().length,
+      attended: sql
+        .exec("SELECT 1 FROM attendance WHERE person_id = 'nodisc'")
+        .toArray().length,
+      penalties: sql
+        .exec("SELECT 1 FROM penalties WHERE person_id = 'nodisc'")
+        .toArray().length,
+      mvp: sql
+        .exec("SELECT 1 FROM game_awards WHERE person_id = 'nodisc'")
+        .toArray().length,
+      name: sql
+        .exec<{ name: string }>("SELECT name FROM people WHERE id = 'nodisc'")
+        .one().name,
+    }));
+    expect(kept).toEqual({
+      answers: 3,
+      slots: 2,
+      attended: 1,
+      penalties: 1,
+      mvp: 1,
+      name: "Bea",
+    });
+  });
+
   it("is for a Captain, an Alternate or a manager of the team, and never for an account", async () => {
     await seed();
     await inServer((sql) => {
@@ -619,8 +686,8 @@ describe("remove a player by hand", () => {
     await webSeed();
     const request = crypto.randomUUID();
     const body = { action: "player-remove", teamId: "t1", personId: "nodisc" };
-    expect(await post(playerActor, body)).toContain("Captain");
-    expect(await post(rivalActor, body)).toContain("Captain");
+    for (const by of [playerActor, rivalActor, captainActor])
+      expect(await post(by, body)).toBe("Only a manager can do this.");
     expect((await beaRows()).places).toBe(1);
     expect(await post(managerActor, body, request)).toBe("");
     expect(await beaRows()).toMatchObject({ places: 0, person: 1 });

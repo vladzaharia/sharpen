@@ -146,7 +146,7 @@ export function removeManualPlayer(
   )
     throw new InputError(REMOVE_ACCOUNT_REFUSAL);
   const { name } = shown(sql, personId);
-  const upcoming = `SELECT id FROM games WHERE team_id = ? AND starts_at > ?`;
+  const upcoming = `SELECT id FROM games WHERE team_id = ? AND starts_at > ? AND status = 'scheduled'`;
   sql.exec(
     `DELETE FROM availability WHERE person_id = ? AND game_id IN (${upcoming})`,
     personId,

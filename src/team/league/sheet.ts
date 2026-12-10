@@ -9,6 +9,7 @@ import { teamBroken } from "../discord";
 import { writeMark } from "../gameday";
 import { applyPenalties } from "../penalties";
 import { gameSeasonStarted } from "../posts";
+import { isOnTeam } from "../ranks";
 import { teamZone } from "./active";
 import type { FeedResponse, LeagueSheetRecord, Side } from "./provider";
 import { leagueSource, reviveSheet, stageKey } from "./source";
@@ -857,14 +858,11 @@ export function takeDressed(
   now: number,
 ) {
   if (!gameId || !personId) throw new InputError("Choose a player.", "target");
-  const member = sql
-    .exec(
-      "SELECT 1 FROM team_players WHERE team_id = ? AND person_id = ?",
-      teamId,
-      personId,
-    )
-    .toArray().length;
-  if (!member) throw new InputError("Choose a player.", "target");
+  if (
+    !teamId ||
+    !isOnTeam(sql, { captainRoleId: "", alternateRoleId: "" }, personId, teamId)
+  )
+    throw new InputError("Choose a player.", "target");
   const game = gameOf(sql, gameId);
   if (!game) throw new InputError("Game not found.");
   const row = sql
