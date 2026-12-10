@@ -298,6 +298,29 @@ describe("a manager without a rank, through Manage game", () => {
       expect(after).not.toContain(control(id, hidden));
   });
 
+  it("never gets the After tab's controls, on a game under way or a finished one", async () => {
+    await seed();
+    const ids = [await game(), await game("final")];
+    await inServer((sql) => {
+      sql.exec("UPDATE games SET starts_at = 1, ends_at = 2");
+    });
+    for (const id of ids) {
+      for (const action of ["manage", "after"]) {
+        const panel = text(await discord("manager", `tm:game:${id}:${action}`));
+        for (const hidden of [
+          "answers",
+          "lineup",
+          "after",
+          "result",
+          "all-showed",
+          "confirm-roll",
+        ])
+          expect(panel).not.toContain(control(id, hidden));
+        expect(panel).not.toContain(`tm:game:${id}:mvp:`);
+      }
+    }
+  });
+
   it("keeps a Captain's full panel", async () => {
     await seed();
     const id = await game();

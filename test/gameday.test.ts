@@ -8,8 +8,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { signCookie } from "../src/auth";
 import type { Actor } from "../src/settings";
 import {
+  gamedayGame,
   gamedayWake,
   moveGamedayPerson,
+  mvpCandidates,
   OP_AGE_MS,
   pruneGamedayOps,
 } from "../src/team/gameday";
@@ -1331,5 +1333,45 @@ describe("triggers and the ledger", () => {
     await inServer((_, storage) => storage.setAlarm(Date.now()));
     await runDurableObjectAlarm(workshop());
     expect(await rows("gameday_ops")).toHaveLength(1);
+  });
+});
+
+describe("the MVP candidates in the snapshot", () => {
+  const candidates = async (marks: [string, string][]) => {
+    await seed();
+    const g = await game(nowSeconds() - HOUR);
+    return inServer((sql) => {
+      for (const [person, status] of marks)
+        sql.exec(
+          "INSERT INTO attendance (game_id, person_id, status, source, recorded_by, recorded_at, version) VALUES (?, ?, ?, 'roll-call', 'cap', 0, 0)",
+          g,
+          person,
+          status,
+        );
+      const snapshot = gamedayGame(
+        sql,
+        { discordId: captain.id, rank: () => "captain" } as never,
+        g,
+        null,
+        "America/Los_Angeles",
+      ) as { mvpCandidates: string[] };
+      return { app: snapshot.mvpCandidates, discord: mvpCandidates(sql, g) };
+    });
+  };
+
+  it("is the list Discord offers: a late player, never a no-show or an unmarked one", async () => {
+    const { app, discord } = await candidates([
+      ["alt", "late"],
+      ["cap", "no_show"],
+    ]);
+    expect(app).toEqual(discord);
+    expect(app).toEqual(["alt"]);
+  });
+
+  it("falls back to everyone but the no-show while nobody is marked here", async () => {
+    const { app, discord } = await candidates([["cap", "no_show"]]);
+    expect(app).toEqual(discord);
+    expect(app).not.toContain("cap");
+    expect(app).toContain("me");
   });
 });

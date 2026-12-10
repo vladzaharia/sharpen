@@ -65,11 +65,8 @@ export function After(props: ScreenProps) {
       mvpId = op.personId ?? null;
   }
   const mvp = game.people.find((person) => person.id === mvpId);
-  const played = ids.filter((id) =>
-    ["here", "late"].includes(statusOf(id) ?? ""),
-  );
-  const candidates = rows.filter((row) =>
-    played.length ? played.includes(row.person.id) : true,
+  const candidates = game.people.filter((person) =>
+    game.mvpCandidates.includes(person.id),
   );
   const done = confirmed && Boolean(mvp);
 
@@ -206,7 +203,7 @@ export function After(props: ScreenProps) {
           )}
           {picker && (
             <MvpPicker
-              rows={candidates.map((row) => row.person)}
+              rows={candidates}
               chosen={mvpId}
               onClose={() => setPicker(false)}
               onSave={(personId) => {

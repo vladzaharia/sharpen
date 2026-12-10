@@ -58,6 +58,8 @@ function game(id, overrides = {}) {
     jersey: null,
     result: null,
     rollCall: { by: null, at: null },
+    // The server's list: the lineup but for a no-show (Riley Fox).
+    mvpCandidates: ["p1", "p2", "p3", "p4", "p6"],
     people,
     roster: { state: "published", revision: 1, slots },
     answers: [
@@ -1210,6 +1212,11 @@ try {
       await t.page.keyboard.press("Escape");
       await t.page.getByRole("button", { name: "Choose MVP" }).first().click();
       const picker = t.page.getByRole("dialog", { name: "MVP" });
+      // The candidates are the server's list, never a list the app builds.
+      assert.deepEqual(
+        await picker.locator(".work-option strong").allTextContents(),
+        ["Kim Lee", "Sam Ortiz", "Jo Park", "Alex Wu", "Dana Cruz"],
+      );
       await picker.getByText("Kim Lee").click();
       await shot(t, "after-mvp");
       const mvp = await t.written(

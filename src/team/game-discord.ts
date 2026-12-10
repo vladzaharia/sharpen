@@ -635,6 +635,7 @@ function testDm(context: TeamContext) {
 /** The member's own controls, `tm:me:<subject>:<action>`: My Games and what it offers. */
 export const ME_GAME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "my-games": openMyGames,
+  next: openMyGames,
   games: openSkip,
   "away-submit": submitSkip,
   testdm: testDm,

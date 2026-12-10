@@ -25,6 +25,7 @@ import { offerTick, offerWakes, withdrawGameOffers } from "./offer-store";
 import { matchTick } from "./players-discord";
 import { gameCard, nextPlanning, planGamePosts } from "./posts";
 import { teamProfileSection } from "./profile";
+import { gameResult, resultStep } from "./result";
 import { markTimeChanged } from "./roster";
 import { seedRules } from "./rules/store";
 import { TEAM_SCHEMA_MIGRATIONS } from "./schema";
@@ -44,7 +45,12 @@ export const teamModule: Module = {
   enabled: (core) => teamOn(core) && !teamBroken(core),
   owns: teamOwns,
   route: routeTeam,
-  posts: { "game-card": gameCard, "league-alert": leagueAlert, ...ALERT_POSTS },
+  posts: {
+    "game-card": gameCard,
+    "game-result": gameResult,
+    "league-alert": leagueAlert,
+    ...ALERT_POSTS,
+  },
   wake: (core) => {
     // One failing source must not hide the other's wake; retry the failed one in a minute.
     const retry = Date.now() + 60_000;
@@ -95,6 +101,7 @@ export const teamModule: Module = {
     await runModuleStep(core.storage, "team", "tick:league", () =>
       runLeagueJobs(core),
     );
+    await resultStep(core);
     await runModuleStep(core.storage, "team", "tick:match", async () => {
       matchTick(core);
     });
