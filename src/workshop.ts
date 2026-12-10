@@ -288,6 +288,7 @@ import {
 } from "./settings";
 import { sharpeningModule, sharpeningOn } from "./sharpening/module";
 import { icePick as pickIce } from "./stick-puck/going";
+import { withdrawInterest } from "./stick-puck/tick";
 import type { SessionKind } from "./stick-puck/types";
 import {
   caThreadNote,
@@ -1388,7 +1389,10 @@ export class Workshop extends DurableObject<Env> {
         fetch: String(this.env.LEAGUE_FETCH ?? "full"),
         feed: (provider) => this.env.LEAGUE_FEEDS.getByName(provider),
       },
-      rinks: { feed: (pack) => this.env.RINK_FEEDS.getByName(pack) },
+      rinks: {
+        serverId: this.serverIdOrNull() ?? "",
+        feed: (pack) => this.env.RINK_FEEDS.getByName(pack),
+      },
     };
   }
   /** The League page (design 8.3): managers only; the feed's counts are read here, before the synchronous part. */
@@ -8531,6 +8535,8 @@ export class Workshop extends DurableObject<Env> {
     }
   }
   private async afterModuleSwitch(guildId: string) {
+    if (!this.enabledModules().has("stick-puck"))
+      await withdrawInterest(this.leagueCore()).catch(() => {});
     if (this.enabledModules().has("team")) return;
     this.ctx.storage.kv.delete("league-plan");
     await this.tellRinks();

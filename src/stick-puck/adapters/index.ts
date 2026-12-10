@@ -3,6 +3,7 @@ import {
   type DateRange,
   type Pack,
   SESSION_KINDS,
+  type SessionKind,
   type SourceRequest,
 } from "../types";
 import { activenet } from "./activenet";
@@ -69,14 +70,34 @@ export function packHosts(pack: Pack): Map<string, Set<string>> {
   return hosts;
 }
 
-/** One request per key; rinks sharing a request are merged. */
-export function planPack(pack: Pack, range: DateRange): SourceRequest[] {
+/** One request per key; rinks sharing a request are merged. With `wanted`, only those rinks and kinds are planned: a request that serves several rinks is planned while any is wanted and carries only the wanted ones; its key does not change. */
+export function planPack(
+  pack: Pack,
+  range: DateRange,
+  wanted?: (rinkId: string, kind: SessionKind) => boolean,
+): SourceRequest[] {
   const byKey = new Map<string, SourceRequest>();
   for (const adapter of allAdapters()) {
     const rinks = pack.rinks.filter((r) =>
-      SESSION_KINDS.some((kind) => rinkSource(r, kind)?.adapter === adapter.id),
+      SESSION_KINDS.some(
+        (kind) =>
+          rinkSource(r, kind)?.adapter === adapter.id &&
+          (!wanted || wanted(r.id, kind)),
+      ),
     );
-    for (const request of adapter.plan(rinks, range)) {
+    for (const asked of adapter.plan(rinks, range)) {
+      const request = wanted
+        ? {
+            ...asked,
+            rinkIds: asked.rinkIds.filter((id) =>
+              SESSION_KINDS.some((kind) => wanted(id, kind)),
+            ),
+            kinds: asked.kinds.filter((kind) =>
+              asked.rinkIds.some((id) => wanted(id, kind)),
+            ),
+          }
+        : asked;
+      if (wanted && !request.rinkIds.length) continue;
       const planned = byKey.get(request.key);
       if (planned) {
         for (const id of request.rinkIds)
