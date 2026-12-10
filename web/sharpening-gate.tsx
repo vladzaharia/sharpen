@@ -45,6 +45,15 @@ export const gated = (Page: ComponentType) =>
     );
   };
 
+/** Like `gated`, for a page a manager without a Sharpener role opens too: the gate is the Sharpener's. */
+export const operatorGated = (Page: ComponentType) => {
+  const Gated = gated(Page);
+  return function OperatorGatedPage() {
+    const { operator } = useWorkspace();
+    return operator ? <Gated /> : <Page />;
+  };
+};
+
 /** Leaves once; the pending location re-renders this, and a bare Navigate would fire again. */
 function Leave({ to }: { to: string }) {
   const { guild } = useWorkspace();
