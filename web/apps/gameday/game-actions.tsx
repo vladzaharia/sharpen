@@ -20,7 +20,7 @@ import {
 } from "../../ui";
 import { scopedSearch } from "../../workspace";
 import { gameTitle } from "./gameday";
-import { nudgeWords } from "./nudge-words";
+import { nudgeSent, nudgeWords } from "./nudge-words";
 import { type Game, type GamePayload, sendFresh, type Today } from "./ops";
 
 export const todayKey = (guild: string) => [
@@ -393,7 +393,10 @@ export function NudgeButton({
         onClick={() =>
           void op.run({ action: "game-nudge", gameId: game.id }, (result) => {
             if (result === undefined) return;
-            toast(nudgeWords(result, game.timeZone));
+            toast(
+              nudgeWords(result, game.timeZone),
+              nudgeSent(result) ? "success" : "neutral",
+            );
           })
         }
       >

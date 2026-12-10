@@ -329,4 +329,4 @@ export const resultAction = (scored: boolean) =>
   scored ? "Edit result" : "Enter result";
 
 /** The toast for a nudge that quiet hours left no time to send. */
-export const NUDGE_QUIET = "Too late to nudge tonight";
+export const NUDGE_QUIET = "Too late to nudge";

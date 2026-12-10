@@ -1138,6 +1138,12 @@
   .toast--error > svg {
     color: var(--danger);
   }
+  .toast--neutral {
+    border-inline-start-color: var(--line);
+  }
+  .toast--neutral > svg {
+    color: var(--muted);
+  }
   .toast-title {
     flex: 1 1 auto;
     min-inline-size: 0;

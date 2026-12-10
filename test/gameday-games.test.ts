@@ -768,14 +768,29 @@ describe("Game Day game actions on a league game, a paused server and a merged i
     await runInDurableObject(workshop(), (_, state) =>
       state.storage.kv.put("suspended", { at: 0 }),
     );
-    for (const body of [
-      { action: "game-add", ...input },
-      { action: "game-edit", gameId: a, rink: "x" },
-      { action: "game-cancel", gameId: a },
-      { action: "game-restore", gameId: a },
-      { action: "game-nudge", gameId: a },
-    ])
-      await expect(op(skater, body)).rejects.toThrow("paused");
+    // Called inside the object: a refusal thrown across the stub is reported as unhandled.
+    const refusals = await runInDurableObject(workshop(), async (instance) => {
+      const said: string[] = [];
+      for (const body of [
+        { action: "game-add", ...input },
+        { action: "game-edit", gameId: a, rink: "x" },
+        { action: "game-cancel", gameId: a },
+        { action: "game-restore", gameId: a },
+        { action: "game-nudge", gameId: a },
+      ])
+        try {
+          await instance.submitGameday(skater, {
+            opId: crypto.randomUUID(),
+            ...body,
+          });
+          said.push("accepted");
+        } catch (error) {
+          said.push(error instanceof Error ? error.message : "unknown");
+        }
+      return said;
+    });
+    expect(refusals).toHaveLength(5);
+    for (const message of refusals) expect(message).toContain("paused");
     expect(await gameStatus(a)).toBe("scheduled");
     expect(await count()).toBe(1);
   });

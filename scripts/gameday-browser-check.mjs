@@ -1612,7 +1612,7 @@ try {
       await t.written(() =>
         t.page.getByRole("button", { name: "Nudge 2 players" }).click(),
       );
-      await t.page.getByText("Too late to nudge tonight").waitFor();
+      await t.page.getByText("Too late to nudge").waitFor();
       await shot(t, "nudge-quiet");
       await t.context.close();
     }

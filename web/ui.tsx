@@ -8,6 +8,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  Info,
   RotateCw,
   X,
 } from "lucide-react";
@@ -34,7 +35,11 @@ export type Tone = "neutral" | "warning" | "success" | "error";
 
 const toastManager = Toast.createToastManager();
 
-export function toast(title: string, tone: "success" | "error" = "success") {
+/** `neutral` is for an answer where nothing was done. */
+export function toast(
+  title: string,
+  tone: "success" | "error" | "neutral" = "success",
+) {
   const add = () => {
     // A failure already shown inline is not repeated here, or announced twice.
     if (tone === "error" && inline.has(title)) return;
@@ -121,6 +126,8 @@ function ToastRegion() {
           >
             {item.type === "error" ? (
               <AlertCircle size={18} aria-hidden />
+            ) : item.type === "neutral" ? (
+              <Info size={18} aria-hidden />
             ) : (
               <CheckCircle2 size={18} aria-hidden />
             )}
