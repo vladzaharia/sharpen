@@ -323,7 +323,7 @@ export function teamsRequest(company: string, name: string): SourceRequest {
   params.set("sort", "-id");
   params.set("page[size]", "20");
   return {
-    key: `teams:${company}:${name.toLowerCase()}`,
+    key: `search-${company}-${name.toLowerCase()}`,
     rinkIds: [],
     kinds: [],
     lookup: { company, name },

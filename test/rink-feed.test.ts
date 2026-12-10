@@ -30,6 +30,7 @@ const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
+const HALF_DAY = DAY / 2;
 const START = Date.parse("2026-12-01T16:00:00Z");
 const MONDAY_1 = "2026-11-30";
 const MONDAY_2 = "2026-12-07";
@@ -614,7 +615,7 @@ describe("spots", () => {
   it("a source that alternates success and failure asks no more than on steady success", async () => {
     expectLogs("rink_source_failed");
     await start();
-    await drain(START + DAY);
+    await drain(START + HALF_DAY);
     const steady = daysmartCalls("snoking").length;
     site.calls = [];
     await runInDurableObject(feed(), (_instance, state) => {
@@ -628,8 +629,8 @@ describe("spots", () => {
       n++ % 2 === 0
         ? Response.json(snokingDoc())
         : new Response("down", { status: 500 });
-    vi.setSystemTime(START + DAY);
-    await drain(START + 2 * DAY);
+    vi.setSystemTime(START + HALF_DAY);
+    await drain(START + 2 * HALF_DAY);
     expect(daysmartCalls("snoking").length).toBeLessThanOrEqual(steady);
   });
 
