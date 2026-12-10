@@ -99,15 +99,23 @@ describe("equipment pool permissions", () => {
       [3, "sharpen:equipment-select"],
       [3, "sharpen:equipment-leave:4"],
     ];
-    for (const [permissions, link] of [
-      ["32", true],
-      ["0", false],
+    // A sharpener, a manager role without Administrator and a Captain hold roles but no permission bits.
+    for (const [permissions, roles, link] of [
+      ["32", [], true],
+      ["0", [], false],
+      ["0", ["100000000000000041"], false],
+      ["16", ["100000000000000042"], false],
+      ["0", ["100000000000000043", "100000000000000044"], false],
     ] as const)
       for (const [type, custom] of ids) {
         const reply = (await workshop().handle(
           interaction({
             type,
-            member: { user: { id: userId }, roles: [], permissions },
+            member: {
+              user: { id: userId },
+              roles: [...roles],
+              permissions,
+            },
             data: { custom_id: custom, values: ["own"] },
           }),
         )) as unknown as { type: number; data: { flags: number } };

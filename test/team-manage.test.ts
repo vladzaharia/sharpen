@@ -470,6 +470,7 @@ describe("Team settings", () => {
     const tab = text(await send(click(`tm:game:${id}:game`)));
     expect(tab).toContain("forward line");
     expect(tab).not.toContain(":settings");
+    expect(tab).not.toContain("/games/");
   });
 
   it("answers an old settings button or form without saving", async () => {
@@ -485,6 +486,18 @@ describe("Team settings", () => {
       expect(text(reply)).not.toContain("settings-submit");
     }
     expect(await settings()).toEqual(before);
+  });
+
+  it("offers a Captain the game and a player their profile on an old settings button", async () => {
+    await seed();
+    const id = await game();
+    const asCaptain = text(await send(click(`tm:game:${id}:settings`)));
+    expect(asCaptain).toContain("Manage game");
+    expect(asCaptain).not.toContain("profile:view");
+    const asPlayer = text(await send(click(`tm:game:${id}:settings`, player)));
+    expect(asPlayer).toContain("profile:view");
+    expect(asPlayer).not.toContain("Manage game");
+    expect(asPlayer).not.toContain(`tm:game:${id}:manage`);
   });
 });
 

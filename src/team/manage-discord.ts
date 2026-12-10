@@ -1475,7 +1475,16 @@ const settingsMoved: TeamHandler = (context) =>
                   url: webUrl("/teams"),
                 },
               ]
-            : [button(context.target.subject, "manage", "Manage game")],
+            : "error" in allowedWriter(context, context.target.subject)
+              ? [
+                  {
+                    type: 2,
+                    style: 2,
+                    label: "My profile",
+                    custom_id: "profile:view",
+                  },
+                ]
+              : [button(context.target.subject, "manage", "Manage game")],
         },
       ],
     ),

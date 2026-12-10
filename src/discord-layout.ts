@@ -349,7 +349,7 @@ export const keepOrder = (rows: MessageRows): MessageRows => {
 
 type Button = Extract<MessageRows[number]["components"][number], { type: 2 }>;
 const navigation =
-  /^(?:View |Browse |Manage |My |History$|Previous$|Next$|Go back$|Back$|Common$|Other |Overview$|By |Access$|Ranks$|Booking$|Announcements$|Ring defaults$|Equipment pool$|Teams$|Statistics$|Hollow requests$)/i;
+  /^(?:View |Browse |Manage |My |History$|Previous$|Next$|Go back$|Back$|Common$|Other |Overview$|By |Access$|Ranks$|Booking$|Announcements$|Ring defaults$|Teams$|Statistics$|Hollow requests$)/i;
 const paging = /^(?:Previous|Next)$/;
 const destructive =
   /^(?:Cancel session|Cancel reservation|Confirm cancellation|Confirm new ring)$/i;
