@@ -1,0 +1,98 @@
+/* Suspensions: one panel, a row each; the games to mark open in a sheet. */
+@layer features {
+  .gd-discipline {
+    inline-size: min(39rem, 100%);
+  }
+  .gd-discipline .gd-panel-head h2 {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    margin: 0;
+    font-size: var(--text-md, 1rem);
+  }
+  .gd-discipline-rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .gd-susp {
+    display: grid;
+    gap: 0.2rem;
+    padding: 0.7rem 0.85rem;
+    border-inline-start: 3px solid var(--warning);
+  }
+  .gd-susp + .gd-susp {
+    border-block-start: 1px solid var(--line);
+  }
+  .gd-susp-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    min-inline-size: 0;
+  }
+  .gd-susp-head strong {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .gd-susp-left {
+    flex: none;
+    color: var(--warning);
+    font-weight: var(--weight-strong);
+    font-variant-numeric: tabular-nums;
+  }
+  .gd-susp-facts {
+    margin: 0;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .gd-susp-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+    margin-block-start: 0.35rem;
+  }
+  .gd-susp-games {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .gd-susp-game {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.4rem var(--space-sm);
+    padding-block: 0.6rem;
+  }
+  .gd-susp-game + .gd-susp-game {
+    border-block-start: 1px solid var(--line);
+  }
+  .gd-susp-game-name {
+    display: grid;
+    min-inline-size: 0;
+  }
+  .gd-susp-game-name small {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .gd-susp-game .field {
+    margin: 0;
+  }
+  .gd-susp-game[data-queued] .segmented > .button[aria-pressed="true"] {
+    border-style: dashed;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .gd-susp {
+      animation: gd-rise var(--gd-slow) var(--gd-ease) both;
+      animation-delay: calc(var(--at, 0) * 30ms);
+    }
+  }
+}
+@layer features {
+  .gd-mark-link {
+    display: inline-flex;
+    text-decoration: none;
+    cursor: pointer;
+  }
+}
