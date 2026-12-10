@@ -33,7 +33,7 @@ export function EventView() {
   const search = useSearch({ strict: false });
   const query = useEventRoster(guild, eventId);
   if (query.data) return <Roster key={query.data.id} event={query.data} />;
-  if (query.isPending) return <Pending />;
+  if (query.isPending) return <Pending page />;
   const missing = query.error instanceof ApiError && query.error.status === 404;
   return (
     <>
@@ -114,7 +114,7 @@ function Roster({ event }: { event: EventRoster }) {
             </Link>
           ))}
         <Link
-          className="button button--quiet"
+          className="button button--quiet event-actions"
           to="/sessions"
           search={scopedSearch(search, guild, { session: event.id })}
         >

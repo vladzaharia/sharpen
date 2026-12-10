@@ -1,13 +1,30 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
-import { Pencil, X } from "lucide-react";
+import {
+  CalendarDays,
+  ClipboardPen,
+  DoorOpen,
+  MapPin,
+  Pencil,
+  Shirt,
+  Star,
+  Trophy,
+  X,
+} from "lucide-react";
 import { useEffect, useState } from "react";
-import { OPEN_IN_DISCORD, placeWords, resultAction } from "../../src/copy";
+import { lockerRoomName, OPEN_IN_DISCORD, resultAction } from "../../src/copy";
 import type { readGame } from "../../src/team/games";
 import { restorable } from "../../src/team/restorable";
+import {
+  type Fact,
+  FactsRow,
+  GameHero,
+  motionClass,
+  SegmentScore,
+  SegmentTime,
+} from "../brand";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent } from "../dashboard";
-import { TeamLogo } from "../teams";
 import {
   Button,
   ConfirmDialog,
@@ -81,18 +98,20 @@ function GameView({ data }: { data: Game }) {
   const { guild } = useWorkspace();
   const navigate = useNavigate();
   const write = useWrite(guild, data.csrf, "team");
-  const [dialog, setDialog] = useState<"edit" | "cancel" | "restore">();
+  const [dialog, setDialog] = useState<
+    "edit" | "cancel" | "restore" | "result"
+  >();
   const calledOffStatus = calledOffKey(data.status);
   const cancelled = calledOffStatus !== null;
   const postponed = data.status === "postponed";
   const canRestore = restorable(data);
-  const gameNote = [
-    ...(data.kind === "scrimmage" || data.kind === "playoff"
-      ? [KINDS[data.kind]]
-      : []),
-    ...(data.home === null ? [] : [data.home ? "Home" : "Away"]),
-  ];
   const live = !cancelled && data.status !== "final";
+  const mayEnter =
+    data.mayEnterResult &&
+    !cancelled &&
+    data.kind !== "practice" &&
+    (data.goals_for !== null || data.starts_at * 1000 <= Date.now());
+  const goals = data.resultInfo.goals ?? [];
   const title =
     data.kind === "practice"
       ? `${data.team?.name ?? "Team"} practice`
@@ -127,18 +146,15 @@ function GameView({ data }: { data: Game }) {
     );
   return (
     <>
-      <PageHeading
-        title={title}
-        leading={
-          data.opponentTeam ? (
-            <TeamLogo id={data.opponentTeam.logo_emoji_id} size={40} />
-          ) : data.opponentLogo ? (
-            <TeamLogo src={data.opponentLogo} size={40} />
-          ) : undefined
-        }
-      >
+      <PageHeading title={title}>
         {calledOffStatus && <StatusBadge status={calledOffStatus} />}
         <div className="game-actions">
+          {mayEnter && (
+            <Button onClick={() => setDialog("result")}>
+              <ClipboardPen size={16} aria-hidden />
+              {resultAction(data.goals_for !== null)}
+            </Button>
+          )}
           {live && (
             <>
               <Button onClick={() => setDialog("edit")}>
@@ -158,36 +174,8 @@ function GameView({ data }: { data: Game }) {
           )}
         </div>
       </PageHeading>
-      <div className="panel-grid">
-        <Panel title="Details">
-          <dl className="details">
-            <dt>When</dt>
-            <dd className={cancelled ? "struck" : undefined}>
-              {dayLabel(data.starts_at, data.timeZone)},{" "}
-              {clock(data.starts_at, data.timeZone)}
-              {gameNote.length > 0 && (
-                <span className="muted"> · {gameNote.join(" · ")}</span>
-              )}
-              {data.previous_starts_at !== null && !cancelled && (
-                <span className="muted moved">
-                  Moved from {stamp(data.previous_starts_at, data.timeZone)}
-                </span>
-              )}
-            </dd>
-            {placeWords(data.rink, data.locker_room) && (
-              <>
-                <dt>Where</dt>
-                <dd>{placeWords(data.rink, data.locker_room)}</dd>
-              </>
-            )}
-            {data.season && (
-              <>
-                <dt>Season</dt>
-                <dd>{data.season}</dd>
-              </>
-            )}
-          </dl>
-        </Panel>
+      <GameSummary data={data} cancelled={cancelled} />
+      <div className="panel-grid game-panels">
         <Panel title="Posts">
           {visible.length === 0 ? (
             <p className="empty">No posts.</p>
@@ -244,8 +232,22 @@ function GameView({ data }: { data: Game }) {
             </div>
           )}
         </Panel>
-        <ResultPanel data={data} cancelled={cancelled} />
+        {goals.length > 0 && (
+          <Panel title="Goals">
+            <div className="record-list">
+              {goals.map((line, index) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: goal lines repeat and keep the sheet's order
+                <div className="record" key={index}>
+                  {line}
+                </div>
+              ))}
+            </div>
+          </Panel>
+        )}
       </div>
+      {dialog === "result" && (
+        <ResultModal data={data} onClose={() => setDialog(undefined)} />
+      )}
       {dialog === "edit" && (
         <EditGame
           data={data}
@@ -294,148 +296,204 @@ function GameView({ data }: { data: Game }) {
   );
 }
 
+const ENDED_IN: Record<string, string> = {
+  OT: "Overtime",
+  SO: "Shootout",
+};
+
+/** Both crests with the time or the final score, and the date, rink, locker room and jersey under them. */
+export function GameSummary({
+  data,
+  cancelled = false,
+  now = Math.floor(Date.now() / 1000),
+}: {
+  data: Game;
+  cancelled?: boolean;
+  now?: number;
+}) {
+  const us = {
+    name: data.team?.name ?? "Team",
+    logoUrl: data.team?.logo_emoji_id
+      ? `/team-logos/${data.team.logo_emoji_id}.png`
+      : null,
+  };
+  const them = {
+    name: opponentName(data),
+    logoUrl: data.opponentTeam?.logo_emoji_id
+      ? `/team-logos/${data.opponentTeam.logo_emoji_id}.png`
+      : data.opponentLogo,
+  };
+  const away = data.home === 0;
+  const scored = data.goals_for !== null && data.goals_against !== null;
+  const day = dayLabel(data.starts_at, data.timeZone);
+  const today = !scored && !cancelled && day === dayLabel(now, data.timeZone);
+  const [time = "", period] = clock(data.starts_at, data.timeZone).split(/\s/);
+  const note = [
+    ...(data.kind === "scrimmage" || data.kind === "playoff"
+      ? [KINDS[data.kind]]
+      : []),
+    ...(data.home === null ? [] : [data.home ? "Home" : "Away"]),
+  ].join(" · ");
+  const top = scored
+    ? ["Final", ENDED_IN[data.decided_in ?? ""]].filter(Boolean).join(" · ")
+    : today
+      ? "Today"
+      : ((note || KINDS[data.kind]) ?? "Game");
+  const facts: Fact[] = [
+    { icon: CalendarDays, text: day },
+    ...(data.rink.trim() ? [{ icon: MapPin, text: data.rink.trim() }] : []),
+    ...(data.locker_room.trim()
+      ? [{ icon: DoorOpen, text: lockerRoomName(data.locker_room) }]
+      : []),
+    ...(data.jersey
+      ? [
+          {
+            icon: Shirt,
+            text: `${data.jersey === "dark" ? "Dark" : "Light"} jersey`,
+          },
+        ]
+      : []),
+    ...(data.season ? [{ icon: Trophy, text: data.season }] : []),
+    ...(data.resultInfo.mvp
+      ? [{ icon: Star, text: `MVP ${data.resultInfo.mvp}` }]
+      : []),
+  ];
+  const homeScore = away ? data.goals_against : data.goals_for;
+  const awayScore = away ? data.goals_for : data.goals_against;
+  const moved = data.previous_starts_at !== null && !cancelled && !scored;
+  const unreported =
+    !scored &&
+    !cancelled &&
+    data.kind !== "practice" &&
+    data.starts_at <= now &&
+    !moved;
+  return (
+    <section
+      className={`panel game-summary ${motionClass.enter}${cancelled ? " game-summary--off" : ""}`}
+    >
+      <GameHero
+        left={away ? them : us}
+        right={away ? us : them}
+        top={{ text: top }}
+        under={
+          scored ? (
+            <>
+              {data.resultInfo.score?.outcome}
+              {data.resultInfo.score?.unofficial && (
+                <>
+                  {data.resultInfo.score.outcome ? " · " : ""}
+                  <span className="muted">Unofficial</span>
+                </>
+              )}
+            </>
+          ) : moved && data.previous_starts_at !== null ? (
+            `Moved from ${stamp(data.previous_starts_at, data.timeZone)}`
+          ) : unreported ? (
+            "No result"
+          ) : undefined
+        }
+      >
+        {scored && homeScore !== null && awayScore !== null ? (
+          <span className={motionClass.pop}>
+            <SegmentScore home={homeScore} away={awayScore} />
+          </span>
+        ) : (
+          <SegmentTime
+            time={time}
+            period={period === "AM" || period === "PM" ? period : undefined}
+          />
+        )}
+      </GameHero>
+      <FactsRow items={facts} />
+    </section>
+  );
+}
+
 const ENDED = Object.entries({
   REG: "Regulation",
   OT: "Overtime",
   SO: "Shootout",
 });
 
-/** The score, the MVP and our goals; a Captain or Alternate enters the score of a game the league has not reported. */
-function ResultPanel({ data, cancelled }: { data: Game; cancelled: boolean }) {
+/** A Captain or Alternate enters the score of a game the league has not reported. */
+function ResultModal({ data, onClose }: { data: Game; onClose: () => void }) {
   const { guild } = useWorkspace();
   const write = useWrite(guild, data.csrf, "team");
-  const [open, setOpen] = useState(false);
-  const started = data.starts_at * 1000 <= Date.now();
-  const scored = data.goals_for !== null && data.goals_against !== null;
-  if (cancelled || data.kind === "practice" || (!scored && !started))
-    return null;
-  const mayEnter = data.mayEnterResult;
-  const score = data.resultInfo.score;
-  const goals = data.resultInfo.goals;
   return (
-    <>
-      <Panel
-        title="Result"
-        className="panel--wide"
-        actions={
-          mayEnter && (
-            <Button onClick={() => setOpen(true)}>
-              {resultAction(scored)}
-            </Button>
-          )
-        }
-      >
-        <dl className="details">
-          {scored && (
-            <>
-              <dt>Score</dt>
-              <dd>
-                {score?.text}
-                {score?.unofficial && (
-                  <span className="muted"> Unofficial</span>
-                )}
-              </dd>
-            </>
-          )}
-          {data.resultInfo.mvp && (
-            <>
-              <dt>MVP</dt>
-              <dd>{data.resultInfo.mvp}</dd>
-            </>
-          )}
-        </dl>
-        {goals.length > 0 && (
-          <div className="record-list">
-            {goals.map((line, index) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: goal lines repeat and keep the sheet's order
-              <div className="record" key={index}>
-                {line}
-              </div>
-            ))}
-          </div>
-        )}
-        {!scored && !data.resultInfo.mvp && <p className="empty">No result.</p>}
-      </Panel>
-      {open && (
-        <Modal
-          title="Enter result"
-          onClose={() => setOpen(false)}
-          busy={write.isPending}
-          footer={
-            <Button
-              type="submit"
-              form="enter-result"
-              variant="primary"
-              disabled={write.isPending}
-            >
-              Save
-            </Button>
-          }
+    <Modal
+      title="Enter result"
+      onClose={onClose}
+      busy={write.isPending}
+      footer={
+        <Button
+          type="submit"
+          form="enter-result"
+          variant="primary"
+          disabled={write.isPending}
         >
-          <Form
-            id="enter-result"
-            className="stack"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const form = new FormData(event.currentTarget);
-              write.mutate(
-                {
-                  action: "result-enter",
-                  id: data.id,
-                  goalsFor: String(form.get("goalsFor") ?? ""),
-                  goalsAgainst: String(form.get("goalsAgainst") ?? ""),
-                  decidedIn: String(form.get("decidedIn") ?? "REG"),
-                },
-                {
-                  onSuccess: () => {
-                    toast("Result saved.");
-                    setOpen(false);
-                  },
-                  onError: (error) => toast(error.message, "error"),
-                },
-              );
-            }}
-          >
-            <div className="form-grid form-grid--two">
-              <Field label={data.team?.name ?? "Our goals"}>
-                <input
-                  name="goalsFor"
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  max={99}
-                  required
-                  defaultValue={data.goals_for ?? ""}
-                />
-              </Field>
-              <Field label={opponentName(data)}>
-                <input
-                  name="goalsAgainst"
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  max={99}
-                  required
-                  defaultValue={data.goals_against ?? ""}
-                />
-              </Field>
-              <Field label="Ended in">
-                <select
-                  name="decidedIn"
-                  defaultValue={data.decided_in ?? "REG"}
-                >
-                  {ENDED.map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            </div>
-          </Form>
-        </Modal>
-      )}
-    </>
+          Save
+        </Button>
+      }
+    >
+      <Form
+        id="enter-result"
+        className="stack"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          write.mutate(
+            {
+              action: "result-enter",
+              id: data.id,
+              goalsFor: String(form.get("goalsFor") ?? ""),
+              goalsAgainst: String(form.get("goalsAgainst") ?? ""),
+              decidedIn: String(form.get("decidedIn") ?? "REG"),
+            },
+            {
+              onSuccess: () => {
+                toast("Result saved.");
+                onClose();
+              },
+              onError: (error) => toast(error.message, "error"),
+            },
+          );
+        }}
+      >
+        <div className="form-grid form-grid--two">
+          <Field label={data.team?.name ?? "Our goals"}>
+            <input
+              name="goalsFor"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={99}
+              required
+              defaultValue={data.goals_for ?? ""}
+            />
+          </Field>
+          <Field label={opponentName(data)}>
+            <input
+              name="goalsAgainst"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={99}
+              required
+              defaultValue={data.goals_against ?? ""}
+            />
+          </Field>
+          <Field label="Ended in">
+            <select name="decidedIn" defaultValue={data.decided_in ?? "REG"}>
+              {ENDED.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+      </Form>
+    </Modal>
   );
 }
 

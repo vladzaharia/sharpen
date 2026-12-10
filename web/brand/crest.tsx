@@ -1,5 +1,4 @@
-import { useId } from "react";
-import "./css/core.css";
+import { useState } from "react";
 
 export type CrestSize = 22 | 48 | 56;
 
@@ -22,7 +21,7 @@ function inkOn(colour: string): string {
   return luma > 150 ? "var(--canvas)" : "var(--ink)";
 }
 
-/** Angular plate with a keyline: the team logo, or its initials in the display font. Size 22 inline, 48, 56 hero. `decorative` hides it from assistive tech when the name sits beside it. */
+/** The team logo plain, or without one (or when it fails to load) an angular plate with a keyline and its initials in the display font. Size 22 inline, 48, 56 hero. `decorative` hides it from assistive tech when the name sits beside it. */
 export function Crest({
   team,
   size = 48,
@@ -32,13 +31,25 @@ export function Crest({
   size?: CrestSize;
   decorative?: boolean;
 }) {
-  const clip = useId();
+  const [failed, setFailed] = useState<string | null>(null);
   const fill = team.colour || "var(--raised)";
   const initials = (
     team.initials ??
     Array.from(team.name)[0] ??
     ""
   ).toUpperCase();
+  if (team.logoUrl && failed !== team.logoUrl)
+    return (
+      <img
+        className="crest crest--logo"
+        src={team.logoUrl}
+        width={size}
+        height={size}
+        alt={decorative ? "" : team.name}
+        aria-hidden={decorative || undefined}
+        onError={() => setFailed(team.logoUrl ?? null)}
+      />
+    );
   return (
     <svg
       className="crest"
@@ -50,32 +61,15 @@ export function Crest({
       aria-hidden={decorative || undefined}
     >
       <path d={PLATE} fill={fill} />
-      {team.logoUrl ? (
-        <>
-          <clipPath id={clip}>
-            <path d={PLATE} />
-          </clipPath>
-          <image
-            href={team.logoUrl}
-            x="6"
-            y="6"
-            width="28"
-            height="28"
-            preserveAspectRatio="xMidYMid meet"
-            clipPath={`url(#${clip})`}
-          />
-        </>
-      ) : (
-        <text
-          className="crest__initials"
-          x="20"
-          y="27.6"
-          fontSize="22"
-          fill={team.colour ? inkOn(team.colour) : "var(--ink)"}
-        >
-          {initials}
-        </text>
-      )}
+      <text
+        className="crest__initials"
+        x="20"
+        y="27.6"
+        fontSize="22"
+        fill={team.colour ? inkOn(team.colour) : "var(--ink)"}
+      >
+        {initials}
+      </text>
       <path
         d={PLATE}
         fill="none"

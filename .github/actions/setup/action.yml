@@ -26,8 +26,24 @@ runs:
         path: ~/.cache/ms-playwright
         key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
     - if: inputs.playwright == 'true' && steps.browsers.outputs.cache-hit != 'true'
-      run: npx playwright install --with-deps chromium
+      run: npx playwright install chromium
       shell: bash
-    - if: inputs.playwright == 'true' && steps.browsers.outputs.cache-hit == 'true'
-      run: npx playwright install-deps chromium
+    # The runner image already carries what Chromium needs, so system packages are installed only when
+    # it cannot start. That keeps a package mirror that fails to answer out of every browser job.
+    - if: inputs.playwright == 'true'
+      run: |
+        launch() {
+          node -e 'import("playwright").then(async ({ chromium }) => { const b = await chromium.launch(); await b.close(); })'
+        }
+        if launch; then
+          echo "Chromium starts with the image's own packages."
+          exit 0
+        fi
+        for attempt in 1 2 3; do
+          if npx playwright install-deps chromium && launch; then exit 0; fi
+          echo "::warning::System packages for Chromium did not install (attempt $attempt)."
+          sleep $((attempt * 15))
+        done
+        echo "::error::Chromium cannot start and its system packages could not be installed."
+        exit 1
       shell: bash

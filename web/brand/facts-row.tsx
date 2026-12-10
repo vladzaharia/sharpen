@@ -1,5 +1,4 @@
 import type { LucideIcon } from "lucide-react";
-import "./css/core.css";
 
 export type Fact = { icon: LucideIcon; text: string };
 

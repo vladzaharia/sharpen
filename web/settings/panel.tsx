@@ -21,15 +21,18 @@ import {
 /** A field a section's store labels itself (`SectionStore.describe`), by the line that carries the label. */
 const LABEL_LINES: Record<string, string> = { postHour: "postTimeLabel" };
 /** A `choices` field whose store lists its choices in words, by the line that carries them. */
-const CHOICE_LINES: Record<string, string> = { groups: "groupChoices" };
+const CHOICE_LINES: Record<string, string> = {
+  groups: "groupChoices",
+  follow: "followChoices",
+};
 
 /** A field whose choices belong to another field's value: it is hidden while that field is changed and not saved. */
-const DEPENDS_ON: Record<string, string> = { groups: "area" };
+const DEPENDS_ON: Record<string, string> = { groups: "area", follow: "area" };
 
 const optionsOf = (own: Record<string, unknown> | undefined, id: string) => {
   const said = own?.[CHOICE_LINES[id] ?? ""];
   return Array.isArray(said)
-    ? (said as { value: string; label: string }[])
+    ? (said as { value: string; label: string; parent?: string }[])
     : undefined;
 };
 

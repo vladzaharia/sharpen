@@ -231,8 +231,9 @@ describe("sign-in screen", () => {
       ["Continue with Discord", "/auth/discord?next=%2Fprofile"],
       ["Home base", "/auth/discord?next=%2Fapps"],
       ["Dashboard", "/auth/discord?next=%2Fdashboard"],
-      ["Privacy", "/privacy"],
       ["Terms", "/terms"],
+      ["Privacy", "/privacy"],
+      ["support@sharpen.here", "mailto:support@sharpen.here"],
     ]);
   });
   it("is not stored or framed", async () => {
@@ -536,7 +537,7 @@ describe("the server named by a signed link", () => {
     expect(html).toContain(
       '<div class="entry-server"><span>Harbor Skate Club</span></div>',
     );
-    expect(html.match(/<img /g)).toHaveLength(1);
+    expect(html).not.toContain("/guild-icons/");
   });
   it("escapes the name, and keeps no markup characters in it", async () => {
     await brand(guild, `<img src=x onerror=alert(1)> "&'`, null);
