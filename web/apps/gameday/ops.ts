@@ -896,6 +896,15 @@ export const MARK_BADGE = {
 } as const;
 export const markWord = (status: Mark) =>
   status ? MARK_WORDS[status] : "not marked";
+/** The mark as it reads inside a sentence. */
+const MARK_PHRASES: Record<Attendance, string> = {
+  here: "here",
+  late: "late",
+  no_show: "no-show",
+  excused: "excused",
+};
+export const markPhrase = (status: Mark) =>
+  status ? MARK_PHRASES[status] : "not marked";
 
 const kindOf = (slot: string) =>
   slot.startsWith("L")

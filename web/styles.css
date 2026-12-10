@@ -3596,7 +3596,7 @@
   }
   .game-header .game-logos > .team-logo + .team-logo {
     margin-inline-start: -0.5rem;
-    box-shadow: 0 0 0 2px var(--background);
+    outline: 2px solid var(--background);
   }
   .game-header .game-title {
     display: grid;
@@ -3737,9 +3737,9 @@
     background: var(--warning);
     color: var(--background);
   }
+  .player-row--none .roll-mark,
   .player-row--running .roll-mark {
-    border-color: var(--warning);
-    color: var(--warning);
+    border-color: transparent;
   }
   .player-row--no_show .roll-mark,
   .player-row--excused .roll-mark {
@@ -3796,6 +3796,10 @@
   .alert-banner {
     padding-block: 0.4rem;
     padding-inline-end: 0.4rem;
+  }
+  /* A dealt-with banner keeps its fix buttons, hidden, so the list never jumps. */
+  .alert-banner.is-dealt .alert-actions > :not(.button--quiet) {
+    visibility: hidden;
   }
   .alert-banner.is-dealt {
     color: var(--muted);
