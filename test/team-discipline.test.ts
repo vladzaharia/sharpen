@@ -959,7 +959,7 @@ describe("workshop", () => {
   it("runs the susp-* actions once per request, by tier, inside the Teams gate", async () => {
     await server(false);
     expect(await send(captain, { action: "susp-add" })).toEqual({
-      error: "Team management is off.",
+      error: "Teams are off.",
     });
     await server(true);
     const target = await personId(player);
@@ -1047,9 +1047,7 @@ describe("workshop", () => {
     await server(false);
     const off = await get();
     expect(off.status).toBeGreaterThanOrEqual(400);
-    expect(JSON.stringify(await off.json())).toContain(
-      "Team management is off.",
-    );
+    expect(JSON.stringify(await off.json())).toContain("Teams are off.");
     await server(true);
     const member = await get();
     expect(member.status).toBe(404);

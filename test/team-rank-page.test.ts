@@ -90,7 +90,7 @@ describe("team page", () => {
   it("is unreachable while Teams is off", async () => {
     await server(false);
     expect(await failure((w) => w.teamPage(admin, "t1"))).toBe(
-      "Team management is off.",
+      "Teams are off.",
     );
     const member = person(1, [teamRole]);
     await register(member);
@@ -100,7 +100,7 @@ describe("team page", () => {
         personId: await personId(member),
         rank: "captain",
       }),
-    ).toBe("Team management is off.");
+    ).toBe("Teams are off.");
   });
 
   it("gives the team page its message settings, and the dashboard the defaults only while Teams is on", async () => {

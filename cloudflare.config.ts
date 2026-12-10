@@ -43,7 +43,7 @@ export default defineConfig({
       LEAGUE_GLOBAL_BUDGET: bindings.text<string>("2000"),
       LEAGUE_SOURCES_OFF: bindings.text<string>(""),
       RINK_FETCH: bindings.text<string>("on"),
-      RINK_DAILY_BUDGET: bindings.text<string>("100"),
+      RINK_DAILY_BUDGET: bindings.text<string>("300"),
     },
     observability: {
       enabled: true,

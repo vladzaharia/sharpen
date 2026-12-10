@@ -1591,7 +1591,7 @@ describe("Teams off", () => {
     await server(false);
     const before = await state();
     expect(before.served).toHaveLength(1);
-    const off = { error: "Team management is off." };
+    const off = { error: "Teams are off." };
     expect(await request(asked.add)).toEqual(off);
     expect(await request(asked.edit)).toEqual(off);
     expect(await here()).toEqual({ ...off, code: "teams-off" });

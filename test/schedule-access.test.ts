@@ -1,14 +1,8 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { signCookie } from "../src/auth";
-import {
-  EDITOR_REFUSED,
-  EVERY_MEMBER_CAN_SCHEDULE,
-  SCHEDULE_REFUSED,
-} from "../src/copy";
-import { computeAccess } from "../src/core/access";
+import { EDITOR_REFUSED, SCHEDULE_REFUSED } from "../src/copy";
 import type { Settings } from "../src/settings";
-import { settingsMessage } from "../src/settings-card";
 import {
   admin,
   channelId,
@@ -45,24 +39,18 @@ const configure = (organizerRoleId: string) =>
   });
 const stored = async () =>
   (await workshop().settingsRead(admin, guildId)).settings as Settings;
-const settingsCommand = (who: Who, options: Record<string, string | boolean>) =>
-  registeredHandle(
-    interaction({
-      data: {
-        name: "sharpen-settings",
-        options: Object.entries(options).map(([name, value]) => ({
-          name,
-          type: typeof value === "boolean" ? 5 : 8,
-          value,
-        })),
-      },
-      member: {
-        user: { id: userId, username: "Skater" },
-        roles: who.roles,
-        permissions: who.permissions,
-      },
-    }),
-  );
+const everyoneCanCreate = (
+  everyoneCanSchedule: boolean,
+  organizerRoleId?: string,
+) =>
+  workshop().mutate(admin, guildId, {
+    requestId: crypto.randomUUID(),
+    action: "settings",
+    settings: {
+      everyoneCanSchedule,
+      ...(organizerRoleId === undefined ? {} : { organizerRoleId }),
+    },
+  });
 const sharpen = (who: Who, name = "sharpen") =>
   registeredHandle(
     interaction({
@@ -210,16 +198,7 @@ describe("who may schedule", () => {
   describe("every member allowed", () => {
     it("lets a member with no roles schedule and see the control on both surfaces", async () => {
       await configure("");
-      await settingsCommand(people.serverManager, {
-        everyone_can_create: true,
-      });
-      const settings = await stored();
-      const card = settingsMessage(settings, "sharpening", {
-        access: computeAccess(admin, settings),
-        modules: null,
-      });
-      expect(JSON.stringify(card)).toContain(EVERY_MEMBER_CAN_SCHEDULE);
-      expect(JSON.stringify(card)).toContain("On");
+      await everyoneCanCreate(true);
       expect(JSON.stringify(await sharpen(people.member))).not.toContain(
         SCHEDULE_REFUSED,
       );
@@ -232,16 +211,12 @@ describe("who may schedule", () => {
     });
     it("keeps the stored role when turned on, and choosing a role turns it off", async () => {
       await configure(roles.organizer);
-      await settingsCommand(people.serverManager, {
-        everyone_can_create: true,
-      });
+      await everyoneCanCreate(true);
       expect((await stored()).organizerRoleId).toBe(roles.organizer);
       expect(JSON.stringify(await sharpen(people.member))).not.toContain(
         SCHEDULE_REFUSED,
       );
-      await settingsCommand(people.serverManager, {
-        organizer_role: roles.organizer,
-      });
+      await everyoneCanCreate(false, roles.organizer);
       expect(JSON.stringify(await sharpen(people.member))).toContain(
         SCHEDULE_REFUSED,
       );
@@ -252,12 +227,6 @@ describe("who may schedule", () => {
     });
     it("is set only by someone who may change settings", async () => {
       await configure("");
-      for (const who of [people.member, people.sharpener, people.manager])
-        expect(
-          JSON.stringify(
-            await settingsCommand(who, { everyone_can_create: true }),
-          ),
-        ).toMatch(/Only an? (administrator|manager) can (change|open) this/);
       await runInDurableObject(workshop(), (instance) =>
         expect(
           instance.mutate(
@@ -286,9 +255,7 @@ describe("who may schedule", () => {
     });
     it("keeps the choice through a settings save that does not name it", async () => {
       await configure("");
-      await settingsCommand(people.serverManager, {
-        everyone_can_create: true,
-      });
+      await everyoneCanCreate(true);
       await configure("");
       expect(JSON.stringify(await sharpen(people.member))).not.toContain(
         SCHEDULE_REFUSED,

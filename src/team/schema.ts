@@ -1122,7 +1122,22 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   {
-    name: "team-0026-penalty-revision",
+    // Reserved as team-0026: the game-day DM each person was sent, so a change of the rink or the locker room edits it in place.
+    // `place` is the place line that DM shows. Only DMs sent after this migration are kept.
+    name: "team-0026-dm-message",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS gameday_dms (
+          game_id TEXT NOT NULL, user_id TEXT NOT NULL,
+          channel_id TEXT NOT NULL, message_id TEXT NOT NULL,
+          place TEXT NOT NULL DEFAULT '', starts_at INTEGER NOT NULL,
+          PRIMARY KEY (game_id, user_id)
+        );
+      `);
+    },
+  },
+  {
+    name: "team-0027-penalty-revision",
     run(sql) {
       // A penalty or a held difference of a game moves its Game Day revision, from any surface, so a poll sees it.
       sql.exec(`
