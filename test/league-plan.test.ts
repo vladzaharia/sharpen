@@ -1,4 +1,5 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
+import { Temporal } from "@js-temporal/polyfill";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core } from "../src/core/module";
@@ -188,6 +189,12 @@ const rows = (sql: SqlStorage) =>
 const dues = (sql: SqlStorage) =>
   Object.fromEntries(rows(sql).map((row) => [row.id, row.due_at]));
 const plan = (core: Core, now = NOW, gate = FULL) => planJobs(core, now, gate);
+/** What the runner does with the jobs that are due by `now`: it sends them and they are done. */
+const sendDue = (sql: SqlStorage, now: number) =>
+  sql.exec(
+    "UPDATE league_jobs SET state = 'done' WHERE state = 'due' AND due_at <= ?",
+    now,
+  );
 
 describe("league planning cadence", () => {
   it("plans the confirmation's jobs at once and the schedule check at the next Monday 06:00 in the link's zone", () =>
@@ -257,8 +264,10 @@ describe("league planning cadence", () => {
       inServer((core, sql) => {
         seed(sql);
         const game = addGame(sql, NOW - 5 * HOUR);
-        for (const hours of [3, 12, 24, 48])
+        for (const hours of [3, 12, 24, 48]) {
           plan(core, game.ends + hours * HOUR);
+          sendDue(sql, game.ends + hours * HOUR);
+        }
         expect(Object.keys(results(sql)).sort()).toEqual(
           ["h12", "h24", "h3", "h48"].map((name) => round(game, name)),
         );
@@ -287,6 +296,7 @@ describe("league planning cadence", () => {
         const game = addGame(sql, NOW - 5 * HOUR);
         finish(sql, game.id, "ca");
         plan(core, game.ends + 3 * HOUR);
+        sendDue(sql, game.ends + 3 * HOUR);
         expect(Object.keys(results(sql))).toEqual([round(game, "h3")]);
         sql.exec(
           "INSERT INTO league_review (id, game_id, team_id, kind, subject, detail, created_at, updated_at) VALUES ('r1', ?, 't1', 'result', ?, '{}', 0, 0)",
@@ -295,8 +305,14 @@ describe("league planning cadence", () => {
         );
         plan(core, game.ends + 12 * HOUR);
         expect(Object.keys(results(sql))).toEqual([round(game, "h3")]);
-        // An answered difference is a person's result again: the league is asked once more.
+        // A kept score was fetched and decided: the score counts as in, so the league is not asked for it again.
         sql.exec("UPDATE league_review SET decision = 'keep'");
+        plan(core, game.ends + 24 * HOUR);
+        expect(Object.keys(results(sql))).toEqual([round(game, "h3")]);
+        // A keep set aside by a later difference is a person's result again: the league is asked once more.
+        sql.exec(
+          "UPDATE league_review SET detail = json_set(detail, '$.superseded', 1)",
+        );
         plan(core, game.ends + 24 * HOUR);
         expect(Object.keys(results(sql)).sort()).toEqual([
           round(game, "h24"),
@@ -334,6 +350,49 @@ describe("league planning cadence", () => {
         plan(core, game.ends + 24 * HOUR);
         expect(results(sql)[round(game, "h24")]).toBe(at(2030, 3, 31, 22));
         expect(at(2030, 3, 31, 22) - game.ends).toBe(24 * HOUR);
+      }));
+
+    it("reads one round at a time for a game: the next round replaces one not yet sent or retrying, and waits for one in flight", () =>
+      inServer((core, sql) => {
+        seed(sql);
+        const game = addGame(sql, NOW - 5 * HOUR);
+        const state = (name: string) =>
+          sql
+            .exec<{ state: string }>(
+              "SELECT state FROM league_jobs WHERE id = ?",
+              round(game, name),
+            )
+            .toArray()[0]?.state;
+        plan(core, game.ends + 3 * HOUR);
+        // The 3-hour round is still waiting for its answer when the next round's time comes: the next waits.
+        sql.exec(
+          "UPDATE league_jobs SET state = 'waiting' WHERE id = ?",
+          round(game, "h3"),
+        );
+        plan(core, game.ends + 12 * HOUR);
+        expect(state("h3")).toBe("waiting");
+        expect(state("h12")).toBeUndefined();
+        // It answers: the next is planned.
+        sql.exec(
+          "UPDATE league_jobs SET state = 'done' WHERE id = ?",
+          round(game, "h3"),
+        );
+        plan(core, game.ends + 12 * HOUR);
+        expect(state("h3")).toBe("done");
+        expect(state("h12")).toBe("due");
+        // Retrying (attempts 2) when the 24-hour round comes: it is dropped for the new round.
+        sql.exec(
+          "UPDATE league_jobs SET attempts = 2 WHERE id = ?",
+          round(game, "h12"),
+        );
+        plan(core, game.ends + 24 * HOUR);
+        expect(state("h12")).toBeUndefined();
+        expect(state("h24")).toBe("due");
+        expect(state("h3")).toBe("done");
+        // Planning again changes nothing.
+        const before = rows(sql);
+        plan(core, game.ends + 24 * HOUR);
+        expect(rows(sql)).toEqual(before);
       }));
 
     it("plans nothing twice for a duplicate tick and the same after a restart", async () => {
@@ -472,6 +531,78 @@ describe("league planning cadence", () => {
       "schedule-check:t1:77:w2030-04-01": at(2030, 4, 1, 13),
       "roster:t1:77:w2030-04-01": at(2030, 4, 1, 13),
     });
+  });
+
+  it("plans the Monday refresh and the rounds in Los Angeles across both clock changes", async () => {
+    const la = (local: string) =>
+      s(
+        Temporal.ZonedDateTime.from(`${local}[America/Los_Angeles]`)
+          .epochMilliseconds,
+      );
+    const cases = [
+      // Saturday before the clocks go forward on 10 March: Monday 06:00 is PDT (UTC-7).
+      {
+        now: at(2030, 3, 9, 20),
+        monday: "2030-03-11",
+        due: la("2030-03-11T06:00"),
+      },
+      // Saturday before they go back on 3 November: Monday 06:00 is PST (UTC-8).
+      {
+        now: at(2030, 11, 2, 20),
+        monday: "2030-11-04",
+        due: la("2030-11-04T06:00"),
+      },
+    ];
+    expect(cases.map(({ due: at }) => at)).toEqual([
+      at(2030, 3, 11, 13),
+      at(2030, 11, 4, 14),
+    ]);
+    for (const { now, monday, due } of cases) {
+      const planned = await inServer((core, sql) => {
+        seed(sql, { last: now + 30 * DAY });
+        addGame(sql, now + 3 * DAY);
+        plan(core, now);
+        return dues(sql);
+      });
+      expect(planned[`schedule-check:t1:77:w${monday}`]).toBe(due);
+      expect(planned[`roster:t1:77:w${monday}`]).toBe(due);
+    }
+    // A game ending an hour before the clocks change: each round is that many hours later, not that many hours on the wall clock.
+    const ends = la("2030-03-10T01:00");
+    for (const hours of [3, 12, 24, 48]) {
+      const planned = await inServer((core, sql) => {
+        seed(sql, { last: ends + 30 * DAY });
+        const game = addGame(sql, ends - HOUR);
+        plan(core, ends + hours * HOUR);
+        return dues(sql)[`results:${game.id}:${game.ends}:h${hours}`];
+      });
+      const instant = Temporal.Instant.fromEpochMilliseconds(ends * 1000)
+        .add({ hours })
+        .toZonedDateTimeISO("America/Los_Angeles");
+      expect(planned).toBe(s(instant.epochMilliseconds));
+    }
+    // 24 hours after 01:00 PST on the 10th is 02:00 PDT on the 11th.
+    expect(
+      Temporal.Instant.fromEpochMilliseconds((ends + 24 * HOUR) * 1000)
+        .toZonedDateTimeISO("America/Los_Angeles")
+        .toPlainTime()
+        .toString(),
+    ).toBe("02:00:00");
+    // The same in November: 24 hours after 00:30 PDT on 3 November is 23:30 PST that evening.
+    const fall = la("2030-11-03T00:30");
+    const planned = await inServer((core, sql) => {
+      seed(sql, { last: fall + 30 * DAY });
+      const game = addGame(sql, fall - HOUR);
+      plan(core, fall + 24 * HOUR);
+      return dues(sql)[`results:${game.id}:${game.ends}:h24`];
+    });
+    expect(planned).toBe(fall + 24 * HOUR);
+    expect(
+      Temporal.Instant.fromEpochMilliseconds((planned ?? 0) * 1000)
+        .toZonedDateTimeISO("America/Los_Angeles")
+        .toPlainTime()
+        .toString(),
+    ).toBe("23:30:00");
   });
 
   it("names the day in the link's zone, not in UTC", () =>
@@ -778,9 +909,7 @@ const V2_SHEETS = {
       'game-sheet:g1:h12:scoresheet | 4 | 1893556800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","gameId":"g1","gameRef":"880001","page":"scoresheet","round":"h12"}',
       'game-sheet:g1:h12:summary | 4 | 1893556800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","gameId":"g1","gameRef":"880001","page":"summary","round":"h12"}',
       'game-sheet:g1:h12:team-stats | 4 | 1893556800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","gameId":"g1","gameRef":"880001","page":"team-stats","round":"h12"}',
-      'game-sheet:g1:h3:scoresheet | 5 | 1893524400 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","gameId":"g1","gameRef":"880001","page":"scoresheet","round":"h3"}',
       'game-sheet:g1:h3:summary | 5 | 1893524400 | done | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","gameId":"g1","gameRef":"880001","page":"summary","round":"h3"}',
-      'game-sheet:g1:h3:team-stats | 4 | 1893524400 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","gameId":"g1","gameRef":"880001","page":"team-stats","round":"h3"}',
       'game-sheet:g2:h48:scoresheet | 2 | 1893441600 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","gameId":"g2","gameRef":"880002","page":"scoresheet","round":"h48"}',
       'game-sheet:g2:h48:summary | 2 | 1893441600 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","gameId":"g2","gameRef":"880002","page":"summary","round":"h48"}',
       'game-sheet:g2:h48:team-stats | 2 | 1893441600 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","gameId":"g2","gameRef":"880002","page":"team-stats","round":"h48"}',
@@ -1727,10 +1856,10 @@ describe("the Kraken Hockey League's jobs", () => {
         const game = ended(sql, 3);
         const id = (round: string) =>
           `results:${game.id}:${game.ends}:${round}`;
-        plan(core, game.ends + 3 * HOUR);
-        plan(core, game.ends + 12 * HOUR);
-        plan(core, game.ends + 24 * HOUR);
-        plan(core, game.ends + 48 * HOUR);
+        for (const hours of [3, 12, 24, 48]) {
+          plan(core, game.ends + hours * HOUR);
+          sendDue(sql, game.ends + hours * HOUR);
+        }
         expect(ids(sql, "results:")).toEqual([
           `${id("h12")} | 4`,
           `${id("h24")} | 2`,
@@ -1770,6 +1899,43 @@ describe("the Kraken Hockey League's jobs", () => {
         plan(core, game.ends + 12 * HOUR);
         expect(ids(sql, `game-sheet:${game.id}:h12`)).toEqual([
           `game-sheet:${game.id}:h12:team-stats | 4`,
+        ]);
+      }));
+
+    it("reads the sheet pages for a Captain's score the league was asked about and the Captain kept, and only the pages missing", () =>
+      inServer((core, sql) => {
+        const game = ended(sql, 3);
+        sql.exec(
+          "UPDATE games SET status = 'final', goals_for = 3, goals_against = 2, result_source = 'ca' WHERE id = ?",
+          game.id,
+        );
+        sql.exec(
+          "INSERT INTO league_review (id, game_id, team_id, kind, subject, detail, decision, created_at, updated_at) VALUES ('r1', ?, 't1', 'result', ?, '{}', 'keep', 0, 0)",
+          game.id,
+          `game:${game.id}`,
+        );
+        plan(core, game.ends + 3 * HOUR);
+        // The score counts as in: the league is not asked for it again, and the sheet is read.
+        expect(ids(sql, "results:")).toEqual([]);
+        expect(ids(sql, "game-sheet:")).toEqual([
+          `game-sheet:${game.id}:h3:scoresheet | 5`,
+          `game-sheet:${game.id}:h3:summary | 5`,
+          `game-sheet:${game.id}:h3:team-stats | 4`,
+        ]);
+        sql.exec("UPDATE league_jobs SET state = 'done'");
+        // Only the summary is in: the scoresheet and team stats are asked for, not the summary again.
+        stage(core, refOf(game), ["summary"]);
+        plan(core, game.ends + 12 * HOUR);
+        expect(ids(sql, `game-sheet:${game.id}:h12`)).toEqual([
+          `game-sheet:${game.id}:h12:scoresheet | 4`,
+          `game-sheet:${game.id}:h12:team-stats | 4`,
+        ]);
+        // A Captain's score nobody has asked the league about is still read for.
+        sql.exec("DELETE FROM league_review");
+        sql.exec("DELETE FROM league_jobs");
+        plan(core, game.ends + 24 * HOUR);
+        expect(ids(sql, "results:")).toEqual([
+          `results:${game.id}:${game.ends}:h24 | 2`,
         ]);
       }));
 
@@ -1827,6 +1993,7 @@ describe("the Kraken Hockey League's jobs", () => {
         for (let hour = 0; hour <= 7 * 24; hour++) {
           const now = NOW + hour * HOUR;
           plan(core, now);
+          sendDue(sql, now);
           if (arrives === "nothing" || now !== game.ends + 3 * HOUR) continue;
           // The ticker answered at 3 h with a final score, and the pages are in an hour later.
           sql.exec(

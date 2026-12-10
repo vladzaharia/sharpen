@@ -545,6 +545,118 @@ describe("results", () => {
     });
   });
 
+  it("counts no miss for a game a round did not ask about, however many rounds run in a week", async () => {
+    await inServer(async (ctx) => {
+      ctx.link();
+      const sent = await ctx.run(NOW);
+      ctx.answer(
+        sent[0] as Sent,
+        exportOf([...SEASON_ROWS, { ref: "880003", date: "Jan 3, 2030" }]),
+        NOW,
+      );
+      ctx.answer(sent[1] as Sent, rosterHtml, NOW);
+      const first = gameId(ctx, "880001");
+      const second = gameId(ctx, "880003");
+      const untouched = () => {
+        expect(
+          ctx.sql
+            .exec(
+              "SELECT game_ref FROM games WHERE missing_syncs > 0 OR status != 'scheduled'",
+            )
+            .toArray(),
+        ).toEqual([]);
+        expect(ctx.sql.exec("SELECT 1 FROM league_review").toArray()).toEqual(
+          [],
+        );
+      };
+      untouched();
+      // Two rounds for one game (3 hours, then 12), and the 3-hour round of another game, each answered by the ticker.
+      for (const [game, hours] of [
+        [first, 3],
+        [first, 12],
+        [second, 3],
+      ] as const) {
+        const at = game.ends_at * 1000 + hours * HOUR;
+        const rounds = (await ctx.run(at)).filter((one) =>
+          one.jobId.startsWith(`results:${game.id}:`),
+        );
+        expect(rounds).toHaveLength(1);
+        ctx.answer(rounds[0] as Sent, ticker, at);
+        untouched();
+      }
+    });
+  });
+
+  it("sends the old-shaped jobs already due or retrying once each and plans none of their shapes again", async () => {
+    await inServer(async (ctx) => {
+      await imported(ctx);
+      const game = gameId(ctx, "880001");
+      const base = {
+        provider: "khl",
+        leagueRef: LEAGUE,
+        seasonRef: SEASON,
+        leagueTeamRef: OURS,
+      };
+      const insert = (
+        id: string,
+        kind: string,
+        payload: object,
+        attempts: number,
+      ) =>
+        ctx.sql.exec(
+          "INSERT INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, attempts, updated_at) VALUES (?, ?, ?, ?, ?, 2, 'due', ?, 0)",
+          id,
+          ctx.team,
+          kind,
+          JSON.stringify({ ...base, ...payload }),
+          s(NOW),
+          attempts,
+        );
+      // Already due, never sent; retrying after two attempts; and a settle read.
+      const due = `schedule-check:${ctx.team}:${SEASON}:d2030-01-01`;
+      const retrying = `results:${game.id}:${game.ends_at}:t1`;
+      const settle = `results:${game.id}:${game.ends_at}:csv`;
+      insert(due, "schedule-check", {}, 0);
+      insert(retrying, "results", { step: "ticker", gameId: game.id }, 2);
+      insert(settle, "results", { step: "csv", gameId: game.id }, 0);
+      const sent = await ctx.run(NOW + MINUTE);
+      for (const id of [due, retrying, settle])
+        expect(sent.filter((one) => one.jobId === id)).toHaveLength(1);
+      for (const one of sent)
+        ctx.answer(
+          one,
+          one.page === "ticker" ? ticker : exportOf(SEASON_ROWS),
+          NOW + MINUTE,
+        );
+      for (const id of [due, retrying, settle])
+        expect(ctx.job(id)?.state).toBe("done");
+      // Nothing sends them again, and the planner makes none of the old shapes.
+      const later = [] as Sent[];
+      for (let hour = 1; hour <= 7 * 24; hour++) {
+        const batch = await ctx.run(NOW + hour * HOUR);
+        later.push(...batch);
+        for (const one of batch)
+          ctx.answer(
+            one,
+            one.page === "ticker" ? ticker : exportOf(SEASON_ROWS),
+            NOW + hour * HOUR,
+          );
+      }
+      expect(
+        later.filter((one) => [due, retrying, settle].includes(one.jobId)),
+      ).toEqual([]);
+      expect(
+        ctx
+          .jobs()
+          .filter(
+            (row) =>
+              ![due, retrying, settle].includes(row.id) &&
+              /:(t1|t2|t3|csv|late|final|r12|r48)$|:d\d{4}-/.test(row.id),
+          ),
+      ).toEqual([]);
+    });
+  });
+
   it("leaves a result still missing after the rounds to the weekly refresh, with no daily check", async () => {
     const weekly = (ctx: Ctx) =>
       ctx
@@ -655,9 +767,10 @@ describe("reserve", () => {
         ["2030-01-01", 1],
         ["2030-01-01", 0],
       ]);
-      // Tomorrow: the pre-game check and the game's first round after it ends (the ticker at 3 hours).
+      // Tomorrow: the pre-game check. The game's first round after it ends is the league-wide ticker at 3 hours,
+      // which is charged to the global ceiling only, whether or not its job exists yet.
       const tomorrow = at("2030-01-02T08:30:00Z");
-      expect(leagueReserve(ctx.core, s(tomorrow))).toBe(2);
+      expect(leagueReserve(ctx.core, s(tomorrow))).toBe(1);
     });
   });
 });

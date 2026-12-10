@@ -154,11 +154,11 @@ export const khlSheet: SheetCapability = {
     return { staged, ask: [...ask] };
   },
   compose: (gameRef, staged) => composeSheet(gameRef, staged as Staged),
-  // A page is staged only when it parsed whole, so a section's presence is the page being in: the sheet is the summary
-  // and the scoresheet, the stats are the team stats.
+  // A page is staged only when it parsed whole, so a section's presence is its page being in.
   have: ({ sections }) => ({
-    sheet: sections.goals && sections.dressed && sections.penalties,
-    stats: sections.stats,
+    summary: sections.goals && sections.penalties,
+    scoresheet: sections.dressed,
+    "team-stats": sections.stats,
   }),
   revive(stored) {
     const { pages = {}, ...sheet } = stored as LeagueSheetRecord & {

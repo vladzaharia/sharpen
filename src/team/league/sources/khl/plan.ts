@@ -59,12 +59,7 @@ export function khlJobsFor(need: Need, ctx: PlanCtx): JobSpec[] {
         ];
       }
       if (!allows(ctx.scope, "sheet") || !game.ref) return [];
-      const pages = [
-        ...(missing.includes("sheet")
-          ? (["summary", "scoresheet"] as const)
-          : []),
-        ...(missing.includes("stats") ? (["team-stats"] as const) : []),
-      ];
+      const pages = SHEET_PAGES.filter((page) => missing.includes(page));
       return pages.map((page) => ({
         kind: "game-sheet" as const,
         key: gameId,

@@ -40,8 +40,8 @@ export type GameRef = {
   endsAt?: number;
 };
 
-/** What a finished game still lacks: its score, its sheet (goals, who dressed, penalties) or its player stats. */
-export type PostPart = "score" | "sheet" | "stats";
+/** What a finished game still lacks: its score, or one page of its sheet. */
+export type PostPart = "score" | "summary" | "scoresheet" | "team-stats";
 
 /**
  * What the engine asks of a source, in the engine's words: the engine decides when (`plan.ts`), the source which jobs.
@@ -197,10 +197,10 @@ export type SheetCapability = {
   /** The sheet the staged pages make: its sections say what arrived and `complete` whether every section the source declares did. */
   compose(gameRef: string, staged: unknown): LeagueSheetRecord;
   /**
-   * What of the sheet is in: `sheet` (goals, who dressed, penalties) and `stats`. Absent: the sections say it, and a
-   * league that never publishes who dressed overrides it.
+   * Which pages of the sheet are in: the summary (goals, penalties), the scoresheet (who dressed) and the team stats.
+   * Absent: the sections say it, and a league that never publishes who dressed overrides it.
    */
-  have?(record: LeagueSheetRecord): { sheet: boolean; stats: boolean };
+  have?(record: LeagueSheetRecord): Record<Exclude<PostPart, "score">, boolean>;
   /**
    * Migration hook: brings a sheet held for review before sections existed (a `league_review` row of kind `sheet` or
    * `penalties` saved with the old `pages` shape) to today's record. Not part of what a new source must model: it

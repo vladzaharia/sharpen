@@ -101,17 +101,15 @@ type PlanGame = {
 /** The sheet and stats a staged record has, by the source's rule or the default: every section the part needs. */
 const haveOf = (source: LeagueSource, record: LeagueSheetRecord) =>
   source.sheet?.have?.(record) ?? {
-    sheet:
-      record.complete &&
-      record.sections.goals &&
-      record.sections.dressed &&
-      record.sections.penalties,
-    stats: record.complete && record.sections.stats,
+    summary:
+      record.complete && record.sections.goals && record.sections.penalties,
+    scoresheet: record.complete && record.sections.dressed,
+    "team-stats": record.complete && record.sections.stats,
   };
 
 /**
  * What a game still lacks (cadence design 2.3). The score is in when the league's row is final, or a result held for
- * a person is open (it was fetched); the sheet and stats are in when the staged pages say so.
+ * a person is open or was kept as theirs (it was fetched); the sheet pages are in when the staged pages say so.
  */
 function missingParts(
   p: Planner,
@@ -125,7 +123,7 @@ function missingParts(
       game.result_source !== "ca") ||
     p.sql
       .exec(
-        "SELECT 1 FROM league_review WHERE kind = 'result' AND subject = ? AND decision IS NULL LIMIT 1",
+        "SELECT 1 FROM league_review WHERE kind = 'result' AND subject = ? AND (decision IS NULL OR decision = 'keep') AND json_extract(detail, '$.superseded') IS NULL LIMIT 1",
         `game:${game.id}`,
       )
       .toArray().length > 0;
@@ -139,8 +137,8 @@ function missingParts(
     (key ? p.kv.get<object>(key) : undefined) ?? {},
   );
   const have = haveOf(source, record);
-  if (!have.sheet) missing.push("sheet");
-  if (!have.stats) missing.push("stats");
+  for (const page of ["summary", "scoresheet", "team-stats"] as const)
+    if (!have[page]) missing.push(page);
   return missing;
 }
 
@@ -487,20 +485,43 @@ export function planLink(
       continue;
     const missing = missingParts(p, link, source, game);
     if (!missing.length) continue;
-    const jobs = resolve({
-      kind: "post",
-      link: sl,
-      game: {
-        id: game.id,
-        ref: game.game_ref ?? undefined,
-        startsAt: game.starts_at,
-        endsAt: game.ends_at,
-      },
-      round: `h${round}`,
-      missing,
-    });
+    const post = (hours: number, parts: PostPart[]) =>
+      resolve({
+        kind: "post",
+        link: sl,
+        game: {
+          id: game.id,
+          ref: game.game_ref ?? undefined,
+          startsAt: game.starts_at,
+          endsAt: game.ends_at,
+        },
+        round: `h${hours}`,
+        missing: parts,
+      });
+    const jobs = post(round, missing);
     // The jobs of a round are read whole: a page robots.txt bars holds back the rest.
     if (jobs.some((job) => !job.allowed)) continue;
+    // One round at a time for a game: an earlier round not yet sent (or retrying) gives way to this one, and one in
+    // flight holds this one back until its answer is in.
+    const stale = postGame.after
+      .filter((hours) => hours < round)
+      .flatMap((hours) =>
+        [["score"], ["summary", "scoresheet", "team-stats"]].flatMap((parts) =>
+          post(hours, parts as PostPart[]).map((job) => idOf(job, `h${hours}`)),
+        ),
+      );
+    const inFlight = stale.some(
+      (id) =>
+        sql
+          .exec(
+            "SELECT 1 FROM league_jobs WHERE id = ? AND state = 'waiting'",
+            id,
+          )
+          .toArray().length > 0,
+    );
+    if (inFlight) continue;
+    for (const id of stale)
+      sql.exec("DELETE FROM league_jobs WHERE id = ? AND state = 'due'", id);
     for (const job of jobs)
       put(job, `h${round}`, game.ends_at + round * HOUR_S, true);
   }

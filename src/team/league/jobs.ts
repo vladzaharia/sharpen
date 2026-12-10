@@ -804,7 +804,8 @@ export function leagueReserve(core: Core, now: number): number {
       const due = game.ends_at + first * HOUR;
       if (due >= end || due < now - HOUR) return false;
       const round = `h${first}`;
-      return leagueSource(game.provider)
+      const source = leagueSource(game.provider);
+      return source
         ?.jobsFor(
           {
             kind: "post",
@@ -824,6 +825,17 @@ export function leagueReserve(core: Core, now: number): number {
         .some(
           (spec) =>
             spec.reserve &&
+            // A league-wide page is charged to the global ceiling only, as it is once its job exists.
+            !source.pageOf({
+              kind: spec.kind,
+              payload: {
+                provider: game.provider,
+                leagueRef: game.league_ref,
+                seasonRef: game.season_ref,
+                leagueTeamRef: game.league_team_ref,
+                ...spec.payload,
+              },
+            }).leagueWide &&
             !sql
               .exec(
                 "SELECT 1 FROM league_jobs WHERE id = ?",

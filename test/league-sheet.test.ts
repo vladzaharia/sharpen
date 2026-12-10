@@ -766,7 +766,7 @@ describe("a page that does not fully parse", () => {
       });
       recordVerified(ctx.storage, ["700000000000000001"]);
       for (let i = 0; i < 5; i++)
-        await ctx.night(NOW + i * 7 * HOUR, { ...FULL, "team-stats": BAD });
+        await ctx.night(NOW + i * HOUR, { ...FULL, "team-stats": BAD });
       expect(job(ctx, "team-stats")).toMatchObject({
         state: "failed",
         attempts: 5,
