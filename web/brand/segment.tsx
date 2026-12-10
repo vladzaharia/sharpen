@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 /** Seven-segment numerals for a game time or a score. Never for a jersey number. */
 export const SEGMENTS: Record<string, string> = {
   "0": "abcdef",
@@ -154,7 +156,12 @@ export type SegmentSize = "hero" | "compact";
 function Digits({ text }: { text: string }) {
   const { width, paths } = segmentLayout(text);
   return (
-    <svg viewBox={`0 0 ${num(width)} 56`} aria-hidden="true" focusable="false">
+    <svg
+      viewBox={`0 0 ${num(width)} 56`}
+      aria-hidden="true"
+      focusable="false"
+      style={{ "--seg-ratio": num(width / 56) } as CSSProperties}
+    >
       {paths.map((d) => (
         <path key={d} d={d} />
       ))}

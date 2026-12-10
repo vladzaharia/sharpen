@@ -14,7 +14,7 @@ import { InputError } from "../src/errors";
 import type { Interaction } from "../src/protocol";
 import { arenaOptions, setPicks } from "../src/stick-puck/going";
 import { stickPuckModule } from "../src/stick-puck/module";
-import { SEATTLE } from "../src/stick-puck/packs";
+import { SEATTLE } from "../src/stick-puck/packs/index";
 import { arenaWeekOf, goingFor, spWeek } from "../src/stick-puck/posts";
 import { saveSpSettings } from "../src/stick-puck/settings";
 import { stickPuckTick } from "../src/stick-puck/tick";

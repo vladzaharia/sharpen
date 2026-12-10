@@ -89,7 +89,7 @@ describe("host table", () => {
     expect(cookieDomain("sharpen.example")).toBeUndefined();
   });
 
-  it("runs OAuth on five hosts", () => {
+  it("runs OAuth on auth and the apex", () => {
     expect(
       (
         [
@@ -103,7 +103,7 @@ describe("host table", () => {
           "sharpening",
         ] as const
       ).filter(oauthHost),
-    ).toEqual(["apex", "auth", "gameday", "player", "sharpening"]);
+    ).toEqual(["apex", "auth"]);
   });
 
   it("covers every route the router and the server know", () => {

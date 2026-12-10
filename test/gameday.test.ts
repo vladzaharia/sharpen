@@ -19,7 +19,13 @@ import {
 } from "../src/team/gameday";
 import { moveDependents } from "../src/team/league/sync";
 import { teamModule } from "../src/team/module";
-import { guildId, interaction, userId, workshop } from "./helpers";
+import {
+  guildId,
+  interaction,
+  sessionCookie,
+  userId,
+  workshop,
+} from "./helpers";
 import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -687,7 +693,12 @@ describe("/api/gameday", () => {
       throw new Error("Unexpected network request");
     });
   const call = async (path: string, body?: Record<string, unknown>) => {
-    const cookie = `sharpen_session=${await signCookie({ id: userId, name: "Skater", csrf, expires: Date.now() + 600000 }, "test-session-secret-at-least-32-characters")}`;
+    const cookie = sessionCookie(
+      await signCookie(
+        { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
+        "test-session-secret-at-least-32-characters",
+      ),
+    );
     const join = path.includes("?") ? "&" : "?";
     return SELF.fetch(`https://sharpen.example${path}${join}guild=${guildId}`, {
       method: body ? "POST" : "GET",
@@ -1024,7 +1035,12 @@ describe("refusal codes", () => {
       body?: Record<string, unknown>,
       token = csrf,
     ) => {
-      const cookie = `sharpen_session=${await signCookie({ id: userId, name: "Skater", csrf, expires: Date.now() + 600000 }, "test-session-secret-at-least-32-characters")}`;
+      const cookie = sessionCookie(
+        await signCookie(
+          { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
+          "test-session-secret-at-least-32-characters",
+        ),
+      );
       return SELF.fetch(`https://sharpen.example${path}&guild=${guildId}`, {
         method: body ? "POST" : "GET",
         headers: {

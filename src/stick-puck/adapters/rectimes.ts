@@ -1,5 +1,5 @@
 import { classify } from "../groups";
-import { rinkSource } from "../packs";
+import { rinkSource } from "../packs/index";
 import {
   addDays,
   assertUniqueRefs,

@@ -10,6 +10,7 @@ import {
   failure,
   guildId,
   nextId,
+  sessionCookie,
   userId,
   workshop,
 } from "./helpers";
@@ -33,7 +34,12 @@ const as = (roles: string[], permissions = "0"): Actor => ({
 // A fresh person per call: the server remembers a member's roles for a while.
 let who = userId;
 const cookie = async () =>
-  `sharpen_session=${await signCookie({ id: who, name: "Someone", csrf, expires: Date.now() + 600000 }, secret)}`;
+  sessionCookie(
+    await signCookie(
+      { id: who, name: "Someone", csrf, expires: Date.now() + 600000 },
+      secret,
+    ),
+  );
 function member(roles: string[]) {
   who = nextId();
   outbound.mockImplementation(async (input) => {

@@ -27,7 +27,14 @@ import {
   tourReducer,
 } from "../web/tour/machine";
 import { placeCard } from "../web/tour/place";
-import { guildId, nextId, turnTeamsOff, userId, workshop } from "./helpers";
+import {
+  guildId,
+  nextId,
+  sessionCookie,
+  turnTeamsOff,
+  userId,
+  workshop,
+} from "./helpers";
 import { expectLogs, outbound } from "./setup";
 import { brokenMode } from "./team-stub";
 
@@ -526,7 +533,7 @@ async function save(body: Record<string, unknown>, headers: HeadersInit = {}) {
   return SELF.fetch(url, {
     method: "POST",
     headers: {
-      Cookie: `sharpen_session=${await session()}`,
+      Cookie: sessionCookie(await session()),
       Origin: "https://sharpen.example",
       "Content-Type": "application/json",
       "X-CSRF-Token": "csrf",
@@ -561,7 +568,7 @@ describe("/api/tours", () => {
       ),
     );
     const response = await SELF.fetch(url, {
-      headers: { Cookie: `sharpen_session=${await session()}` },
+      headers: { Cookie: sessionCookie(await session()) },
     });
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
@@ -571,7 +578,7 @@ describe("/api/tours", () => {
     });
     expect((await save({})).status).toBe(200);
     const again = await SELF.fetch(url, {
-      headers: { Cookie: `sharpen_session=${await session()}` },
+      headers: { Cookie: sessionCookie(await session()) },
     });
     expect(await again.json()).toMatchObject({
       progress: { demo: { status: "started", step: 0, version: 1 } },
