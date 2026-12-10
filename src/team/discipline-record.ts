@@ -23,17 +23,8 @@ export type PenaltyLine = {
 export type WarningView = {
   id: string;
   personId: string;
-  name: string;
-  kind: string;
-  gameId: string;
-  teamId: string;
   opponent: string;
-  startsAt: number;
   localDate: string;
-  ordinal: number;
-  minimum: number | null;
-  openEnded: boolean;
-  leagueDecides: boolean;
   penalties: PenaltyLine[];
 };
 
@@ -141,17 +132,8 @@ export function teamRecord(
     warnings.push({
       id: event.id,
       personId: event.person_id,
-      name: event.name,
-      kind: event.kind,
-      gameId: event.game_id,
-      teamId: event.team_id,
       opponent: event.opponent,
-      startsAt: event.starts_at,
       localDate: event.local_date,
-      ordinal: event.ordinal,
-      minimum: event.minimum,
-      openEnded: event.open_ended === 1,
-      leagueDecides: event.league_decides === 1,
       penalties: penaltiesOf(sql, event.basis),
     });
   }
@@ -180,18 +162,19 @@ export function personCounts(sql: Sql, personId: string, today: string) {
   return counts;
 }
 
-/** The open early warnings of everyone: the Overview metric, for managers only. */
-export const openWarnings = (sql: Sql) =>
-  sql
-    .exec<{ n: number }>(
-      "SELECT COUNT(*) n FROM discipline_events WHERE warning = 'open' AND kind <> 'ineligible-forfeit'",
-    )
-    .one().n;
-
-/** The people with an open early warning, for the Players page filter. */
-export const likelyPeople = (sql: Sql) =>
+/**
+ * The one rule for "open early warning": an unwithdrawn warning in the window, by person and origin team. The panel,
+ * the Overview metric and the Players filter all read it.
+ */
+export const openWarningPeople = (sql: Sql, today: string) =>
   sql
     .exec<{ person_id: string; team_id: string }>(
-      "SELECT DISTINCT person_id, team_id FROM discipline_events WHERE warning = 'open' AND kind <> 'ineligible-forfeit'",
+      `SELECT DISTINCT person_id, team_id FROM discipline_events
+        WHERE warning = 'open' AND kind <> 'ineligible-forfeit' AND local_date >= ?`,
+      windowStart(today),
     )
     .toArray();
+
+/** People with an open early warning: the Overview metric, for managers only. */
+export const openWarnings = (sql: Sql, today: string) =>
+  new Set(openWarningPeople(sql, today).map((row) => row.person_id)).size;

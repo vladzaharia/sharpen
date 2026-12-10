@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { clear, confirm, leagueRef, PASSED_OVER } from "../core/links";
 
 /** The team_audit subject of a declined claim: before = the league player, actor = who declined it. */
@@ -6,7 +7,7 @@ const DECLINED = "declined:player-league";
 import { NO_LEAGUE_TO_LINK } from "../copy";
 import { InputError } from "../errors";
 import { leagueLinkConfirmed, suspensionShownTo } from "./discipline";
-import { likelyPeople } from "./discipline-record";
+import { openWarningPeople } from "./discipline-record";
 import type { Who } from "./games";
 import { teamSource } from "./league/active";
 import {
@@ -158,7 +159,12 @@ type PersonRow = {
  * The Players page (design 11.6): everyone holding a team role, every league player on a linked team's
  * current roster, and anyone with a league link or an open suggestion. Null for anyone but managers and C/A.
  */
-export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
+export function playersView(
+  sql: Sql,
+  who: Who,
+  filter: PlayerFilter = {},
+  today = Temporal.Now.plainDateISO("UTC").toString(),
+) {
   if (!canSeePlayers(sql, who)) return null;
   const visibleTeams = playerTeams(sql, who);
   const mine = new Set(visibleTeams.map((t) => t.id));
@@ -319,7 +325,7 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
     );
   // Whose open early warnings the caller sees, by the same rule as a suspension (18.12).
   const warnedIn = new Map<string, (string | null)[]>();
-  for (const r of likelyPeople(sql))
+  for (const r of openWarningPeople(sql, today))
     warnedIn.set(r.person_id, [
       ...(warnedIn.get(r.person_id) ?? []),
       r.team_id,

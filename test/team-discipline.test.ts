@@ -969,16 +969,14 @@ describe("workshop", () => {
       personId: target,
       games: 2,
     };
-    expect(await send(player, body)).toMatchObject({
-      error: expect.stringContaining("Captain"),
-    });
-    expect(await send(rival, body)).toMatchObject({
-      error: expect.stringContaining("Captain"),
-    });
+    for (const who of [player, rival, captain])
+      expect(await send(who, body)).toEqual({
+        error: "Only a manager can do this.",
+      });
     const requestId = crypto.randomUUID();
     const [one, two] = await Promise.all([
-      send(captain, body, requestId),
-      send(captain, body, requestId),
+      send(boss, body, requestId),
+      send(boss, body, requestId),
     ]);
     expect(one).toEqual(two);
     const id = (one as { result: { suspensionId: string } }).result
@@ -994,9 +992,9 @@ describe("workshop", () => {
           .one().n,
     );
     expect(count).toBe(1);
-    // Two leads lift at once from the same version: one wins.
+    // Two managers lift at once from the same version: one wins.
     const lifts = await Promise.all([
-      send(captain, {
+      send(boss, {
         action: "susp-lift",
         id,
         expectedVersion: 0,

@@ -365,6 +365,7 @@ const teamMembers = [
 ];
 const disciplineFixture = {
   teamId: "t1",
+  manager: true,
   csrf: "fixture-csrf",
   suspensions: [
     {
@@ -476,7 +477,6 @@ const ownDisciplineFixture = {
       appealDeadline: "2026-12-14",
       appealSentOn: null,
       appealable: true,
-      leagueDecides: false,
     },
   ],
   next: {
@@ -1907,7 +1907,7 @@ try {
         await screenshot("team-discipline");
         await record.getByRole("button", { name: "Grace Liu" }).click();
         const sheet = page.getByRole("dialog", { name: "Grace Liu" });
-        await sheet.getByText("Counted by Sharpen").waitFor();
+        await sheet.getByText("Games served").waitFor();
         await sheet.getByText("Appeal by Dec 14").waitFor();
         await screenshot("team-discipline-sheet");
         const appealed = await written(() =>

@@ -2104,9 +2104,33 @@ export function disciplineView(
         teamId,
       ),
   );
+  // A viewer gets only their own team's games; managers get all of them.
+  const gameInfo = (id: string) =>
+    sql
+      .exec<{
+        opponent: string;
+        starts_at: number;
+        local_date: string;
+        team_id: string;
+      }>(
+        "SELECT opponent, starts_at, local_date, team_id FROM games WHERE id = ?",
+        id,
+      )
+      .toArray()[0];
+  const visibleGame = (id: string) => {
+    const game = gameInfo(id);
+    return (
+      game !== undefined && (who.access.manager || game.team_id === teamId)
+    );
+  };
+  for (const row of suspensions)
+    row.served = row.served.filter((game) => visibleGame(game.gameId));
   const standings = Object.fromEntries(
     [...new Set([...people, ...record.rows.map((row) => row.personId)])].map(
-      (personId) => [personId, standing(sql, personId)],
+      (personId) => {
+        const own = standing(sql, personId);
+        return [personId, { ...own, covered: own.covered.filter(visibleGame) }];
+      },
     ),
   );
   // The games the sheet names: those served and those still covered.
@@ -2116,17 +2140,7 @@ export function disciplineView(
   ]);
   const games = Object.fromEntries(
     [...gameIds].flatMap((id) => {
-      const game = sql
-        .exec<{
-          opponent: string;
-          starts_at: number;
-          local_date: string;
-          team_id: string;
-        }>(
-          "SELECT opponent, starts_at, local_date, team_id FROM games WHERE id = ?",
-          id,
-        )
-        .toArray()[0];
+      const game = gameInfo(id);
       return game
         ? [
             [
@@ -2144,6 +2158,7 @@ export function disciplineView(
   );
   return {
     teamId,
+    manager: who.access.manager,
     suspensions,
     reviews,
     standing: standings,

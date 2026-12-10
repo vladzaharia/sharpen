@@ -258,9 +258,7 @@ describe("a person's own discipline", () => {
         majors: 1,
         threePenalty: 0,
         next: { gameId: g2, teamName: "Blue Team" },
-        suspensions: [
-          { id, left: 3, leagueDecides: false, teamName: "Blue Team" },
-        ],
+        suspensions: [{ id, left: 3, teamName: "Blue Team" }],
       });
       expect(ownDiscipline(sql, "p2", NOW, ZONE)).toBeNull();
       expect(ownDiscipline(sql, "p3", NOW, ZONE)).toBeNull();

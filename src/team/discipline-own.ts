@@ -18,8 +18,6 @@ export type OwnSuspension = {
   appealSentOn: string | null;
   /** Long enough to appeal. */
   appealable: boolean;
-  /** The suspension belongs to a league team that is not on this server. */
-  leagueDecides: boolean;
 };
 export type OwnDiscipline = {
   suspensions: OwnSuspension[];
@@ -66,7 +64,6 @@ export function ownDiscipline(
       appealDeadline: appeal.deadline,
       appealSentOn: row.appeal_sent_on,
       appealable: appeal.appealable,
-      leagueDecides: row.team_id === null,
     };
   });
   const next = standing(sql, personId)

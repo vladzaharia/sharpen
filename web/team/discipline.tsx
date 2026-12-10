@@ -1,7 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useState } from "react";
-import { gamesLeft } from "../../src/copy";
+import {
+  appealBy,
+  appealSent,
+  counted,
+  GAMES_SERVED,
+  gamesLeft,
+  MAJORS,
+  PENALTY_SOURCE_NAMES,
+  penaltyClass,
+  penaltyPeriod,
+  THREE_PENALTY_GAMES,
+} from "../../src/copy";
 import type { disciplineView } from "../../src/team/discipline";
 import { ApiError, get, workspaceKey } from "../client";
 import {
@@ -22,6 +33,7 @@ import {
 } from "../ui";
 import { useWrite } from "../use-write";
 import { useWorkspace } from "../workspace";
+import { dateLabel as day } from "./format";
 
 type View = NonNullable<ReturnType<typeof disciplineView>> & {
   csrf: string;
@@ -40,24 +52,11 @@ const MARKS = [
   { value: "league-decides", label: "League decides" },
 ];
 
-const day = (date: string) =>
-  new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  });
-
-const PENALTY_SOURCE = {
-  league: "League",
-  upload: "Game sheet",
-  ca: "Entered",
-} as const;
-
 /** What a suspension owes, from the one standing the dashboard and the profile both read. */
 const owedOf = (standing: View["standing"][string] | undefined) =>
   standing && (standing.openEnded || standing.remaining > 0)
     ? gamesLeft(standing.openEnded ? null : standing.remaining)
-    : "None";
+    : "";
 
 export function DisciplinePanel({
   teamId,
@@ -147,7 +146,7 @@ function DisciplineContent({
     const active = data.suspensions.filter(
       (row) => row.personId === personId && row.state === "active",
     );
-    const appealBy = active
+    const appealDate = active
       .filter((row) => row.appealable && !row.appealSentOn)
       .map((row) => row.appealDeadline)
       .filter((date): date is string => !!date)
@@ -166,7 +165,9 @@ function DisciplineContent({
         <span className="discipline-cell" key="suspension">
           {owedOf(data.standing[personId])}
           {record?.likely && <Badge tone="warning">Likely suspension</Badge>}
-          {appealBy && <Badge>Appeal by {day(appealBy)}</Badge>}
+          {appealDate && (
+            <span className="discipline-meta">{appealBy(day(appealDate))}</span>
+          )}
         </span>,
         record?.threePenalty ?? 0,
         record?.majors ?? 0,
@@ -178,14 +179,16 @@ function DisciplineContent({
     <Panel
       title="Discipline"
       actions={
-        <Button onClick={() => setAdding(null)}>
-          <Plus size={17} aria-hidden /> Add suspension
-        </Button>
+        data.manager && (
+          <Button onClick={() => setAdding(null)}>
+            <Plus size={17} aria-hidden /> Add suspension
+          </Button>
+        )
       }
     >
       <Table
         label="Discipline"
-        headers={["Player", "Suspension", "3-penalty games", "Majors"]}
+        headers={["Player", "Suspension", THREE_PENALTY_GAMES, MAJORS]}
         numeric={[2, 3]}
         empty="No penalties in 12 months."
         rows={rows}
@@ -259,9 +262,11 @@ function PersonSheet({
       onClose={onClose}
       busy={busy}
       footer={
-        <Button variant="primary" onClick={onAdd} disabled={busy}>
-          Add suspension
-        </Button>
+        data.manager && (
+          <Button variant="primary" onClick={onAdd} disabled={busy}>
+            Add suspension
+          </Button>
+        )
       }
     >
       {suspensions.map((row) => (
@@ -270,7 +275,7 @@ function PersonSheet({
             <h3>
               {row.openEnded
                 ? gamesLeft(null)
-                : `${row.games} ${row.games === 1 ? "game" : "games"}`}
+                : counted(row.games ?? 0, "game")}
             </h3>
             {row.state === "lifted" && <Badge>Lifted</Badge>}
           </header>
@@ -284,14 +289,14 @@ function PersonSheet({
           {row.state === "active" && row.appealable && (
             <p className="discipline-meta">
               {row.appealSentOn
-                ? `Appeal sent ${day(row.appealSentOn)}`
+                ? appealSent(day(row.appealSentOn))
                 : row.appealDeadline
-                  ? `Appeal by ${day(row.appealDeadline)}`
+                  ? appealBy(day(row.appealDeadline))
                   : null}
             </p>
           )}
           <div className="actions">
-            {row.state === "active" && (
+            {data.manager && row.state === "active" && (
               <>
                 <Button disabled={busy} onClick={() => setEditing(row)}>
                   Edit
@@ -323,7 +328,7 @@ function PersonSheet({
                 </Button>
               </>
             )}
-            {row.state === "lifted" && (
+            {data.manager && row.state === "lifted" && (
               <Button
                 disabled={busy}
                 onClick={() =>
@@ -340,28 +345,37 @@ function PersonSheet({
           </div>
           {row.served.length > 0 && (
             <div className="discipline-games">
-              <h4>Counted by Sharpen</h4>
+              <h4>{GAMES_SERVED}</h4>
               <ul className="discipline-list">
                 {row.served.map((served) => (
                   <li key={served.gameId}>
                     <span>{gameLabel(served.gameId)}</span>
-                    <SelectField
-                      label={`Mark ${day(data.games[served.gameId]?.localDate ?? row.onDate)}`}
-                      hideLabel
-                      options={MARKS}
-                      value={served.state}
-                      disabled={busy}
-                      onValueChange={(state) => {
-                        if (state !== served.state)
-                          run({
-                            action: "susp-game-mark",
-                            personId,
-                            gameId: served.gameId,
-                            state,
-                            expectedVersion: served.version,
-                          });
-                      }}
-                    />
+                    {data.manager ? (
+                      <SelectField
+                        label={`Mark ${day(data.games[served.gameId]?.localDate ?? row.onDate)}`}
+                        hideLabel
+                        options={MARKS}
+                        value={served.state}
+                        disabled={busy}
+                        onValueChange={(state) => {
+                          if (state !== served.state)
+                            run({
+                              action: "susp-game-mark",
+                              personId,
+                              gameId: served.gameId,
+                              state,
+                              expectedVersion: served.version,
+                            });
+                        }}
+                      />
+                    ) : (
+                      <span className="discipline-meta">
+                        {
+                          MARKS.find((mark) => mark.value === served.state)
+                            ?.label
+                        }
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -393,11 +407,14 @@ function PersonSheet({
                 key={`${penalty.period}:${penalty.clock}:${penalty.infraction}`}
               >
                 <span>
-                  {penalty.period} {penalty.clock} · {penalty.infraction}
+                  {[penaltyPeriod(penalty.period), penalty.clock]
+                    .filter(Boolean)
+                    .join(" ")}{" "}
+                  · {penalty.infraction}
                   {penalty.seconds !== null
                     ? ` · ${Math.round(penalty.seconds / 60)} min`
                     : ""}
-                  {` · ${penalty.class} · ${PENALTY_SOURCE[penalty.source]}`}
+                  {` · ${penaltyClass(penalty.class)} · ${PENALTY_SOURCE_NAMES[penalty.source]}`}
                 </span>
                 {penalty.sheetDiffers && (
                   <Badge tone="warning">Sheet totals differ</Badge>

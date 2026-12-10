@@ -259,6 +259,7 @@ import {
   applyDisciplineAction,
   disciplineView,
   isDisciplineAction,
+  todayIn,
 } from "./team/discipline";
 import { ownDiscipline } from "./team/discipline-own";
 import { openWarnings } from "./team/discipline-record";
@@ -526,6 +527,15 @@ type OwnValues = Record<
   Record<string, string | number | boolean | string[] | null>
 >;
 type Assignable = Set<string> | "failed" | null;
+/** The discipline writes only the dashboard's managers make; Discord and Game Day reach the domain directly. */
+const DASHBOARD_DISCIPLINE = new Set([
+  "susp-add",
+  "susp-edit",
+  "susp-lift",
+  "susp-restore",
+  "susp-game-mark",
+]);
+
 export class Workshop extends DurableObject<Env> {
   private flushing: Promise<void> | undefined;
   private readonly modules: Module[];
@@ -1513,7 +1523,15 @@ export class Workshop extends DurableObject<Env> {
       players: canSeePlayers(sql, who),
       games: readableTeams(sql, who).length > 0,
       // A count only managers act on (design 11.9); everyone else gets nothing to count.
-      likelySuspensions: who.access.manager ? openWarnings(sql) : null,
+      likelySuspensions: who.access.manager
+        ? openWarnings(
+            sql,
+            todayIn(
+              Math.floor(Date.now() / 1000),
+              this.settings().timeZone,
+            ).toString(),
+          )
+        : null,
     };
   }
   async teamGames(actor: Actor, filter: GameFilter) {
@@ -1566,7 +1584,15 @@ export class Workshop extends DurableObject<Env> {
   }
   /** The Players page; null for anyone but managers and C/A (design 11.6). */
   async teamPlayers(actor: Actor, filter: PlayerFilter) {
-    return playersView(this.ctx.storage.sql, this.teamGamesWho(actor), filter);
+    return playersView(
+      this.ctx.storage.sql,
+      this.teamGamesWho(actor),
+      filter,
+      todayIn(
+        Math.floor(Date.now() / 1000),
+        this.settings().timeZone,
+      ).toString(),
+    );
   }
   /** One team's members, ranks and history; null for a team that is missing and for anyone but its C/A and managers. */
   async teamPage(actor: Actor, teamId: string) {
@@ -1765,6 +1791,9 @@ export class Workshop extends DurableObject<Env> {
         seedRules(this.ctx.storage);
         extra = applyRuleAction(sql, access, actor.id, payload);
       } else if (isDisciplineAction(action)) {
+        // The dashboard is for managers; appeals stay open to the suspended person's own profile.
+        if (DASHBOARD_DISCIPLINE.has(action))
+          deny(access.manager, "Only a manager can do this.");
         seedRules(this.ctx.storage);
         extra = applyDisciplineAction(
           {

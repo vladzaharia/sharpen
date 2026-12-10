@@ -1,14 +1,15 @@
-import { gamesLeft } from "../src/copy";
+import {
+  appealBy,
+  appealSent,
+  gamesLeft,
+  inTwelveMonths,
+  MAJORS,
+  THREE_PENALTY_GAMES,
+} from "../src/copy";
 import type { ProfileContext } from "./client";
-import { Badge, Button, Panel, toast, when } from "./ui";
+import { dateLabel } from "./team/format";
+import { Button, Panel, toast, when } from "./ui";
 import { useWrite } from "./use-write";
-
-const day = (date: string) =>
-  new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  });
 
 /** The member's own suspensions, next covered game and 12-month counts. */
 export function DisciplinePanel({
@@ -40,12 +41,14 @@ export function DisciplinePanel({
             </span>
             {row.appealable &&
               (row.appealSentOn ? (
-                <Badge>Appeal sent {day(row.appealSentOn)}</Badge>
+                <span className="discipline-meta">
+                  {appealSent(dateLabel(row.appealSentOn))}
+                </span>
               ) : (
                 <span className="actions">
                   {row.appealDeadline && (
                     <span className="discipline-meta">
-                      Appeal by {day(row.appealDeadline)}
+                      {appealBy(dateLabel(row.appealDeadline))}
                     </span>
                   )}
                   <Button
@@ -69,11 +72,11 @@ export function DisciplinePanel({
           </li>
         )}
         <li>
-          <span>3-penalty games, 12 months</span>
+          <span>{inTwelveMonths(THREE_PENALTY_GAMES)}</span>
           <span>{threePenalty}</span>
         </li>
         <li>
-          <span>Majors, 12 months</span>
+          <span>{inTwelveMonths(MAJORS)}</span>
           <span>{majors}</span>
         </li>
       </ul>

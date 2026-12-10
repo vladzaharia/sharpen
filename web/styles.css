@@ -1011,6 +1011,17 @@
     z-index: 20;
     background: var(--scrim);
   }
+  /* On a phone a full-height layer ends above the toast lane, so the lane is opaque: no page shows below it. */
+  @media (max-width: 600px) {
+    html:has(.sheet-viewport)::after {
+      content: "";
+      position: fixed;
+      z-index: 20;
+      inset: auto 0 0;
+      block-size: var(--toast-size);
+      background: var(--background);
+    }
+  }
   .modal-viewport,
   .sheet-viewport {
     position: fixed;
@@ -4039,11 +4050,11 @@
     flex-wrap: wrap;
     padding-inline-end: 0.5rem;
   }
-  .penalty-row .penalty-label {
-    flex: 1 1 12rem;
-  }
   .penalty-label {
     cursor: default;
+  }
+  .penalty-row .penalty-label {
+    flex: 1 1 12rem;
   }
   .penalty-title {
     display: flex;
