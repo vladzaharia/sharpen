@@ -22,7 +22,15 @@ import {
 } from "../src/core/module-registry";
 import { SECTIONS } from "../src/core/sections";
 import type { Actor } from "../src/settings";
-import { admin, channelId, guildId, nextId, userId, workshop } from "./helpers";
+import {
+  admin,
+  channelId,
+  guildId,
+  nextId,
+  sessionCookie,
+  userId,
+  workshop,
+} from "./helpers";
 import { expectLogs, outbound } from "./setup";
 import { brokenMode } from "./team-stub";
 
@@ -113,7 +121,12 @@ function answer(roles: string[] = []) {
   });
 }
 const cookie = async () =>
-  `sharpen_session=${await signCookie({ id: who, name: "Someone", csrf, expires: Date.now() + 600000 }, secret)}`;
+  sessionCookie(
+    await signCookie(
+      { id: who, name: "Someone", csrf, expires: Date.now() + 600000 },
+      secret,
+    ),
+  );
 const get = async (lists = false) =>
   SELF.fetch(`https://sharpen.example/api/setup${lists ? "?lists=1" : ""}`, {
     headers: { Cookie: await cookie(), "X-Sharpen-Guild": guildId },

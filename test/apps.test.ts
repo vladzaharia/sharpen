@@ -9,7 +9,14 @@ import { signServer } from "../src/server-link";
 import type { Actor, Settings } from "../src/settings";
 import { addGame } from "../src/team/games";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
-import { admin, guildId, namespace, userId, workshop } from "./helpers";
+import {
+  admin,
+  guildId,
+  namespace,
+  sessionCookie,
+  userId,
+  workshop,
+} from "./helpers";
 
 const secret = "test-session-secret-at-least-32-characters";
 const settings = {
@@ -189,7 +196,7 @@ describe("apps over HTTP", () => {
       },
       secret,
     );
-    return `sharpen_session=${session}`;
+    return sessionCookie(session);
   }
 
   it("refuses the list to someone who is not signed in", async () => {

@@ -539,7 +539,7 @@ describe("retired posts", () => {
       const base = renton[i % renton.length] as Session;
       return { ...base, ref: `extra-${i}`, startsAt: base.startsAt + 60 };
     });
-    const long = snapshotOf(WEEK, [...fixtureSessions(), ...extra], "long");
+    const long = snapshotOf(WEEK, [...renton, ...extra], "long");
     feed.weeks.set(WEEK, long);
     now("2026-12-14T02:05:00Z");
     await pass();
@@ -555,10 +555,7 @@ describe("retired posts", () => {
     expect(await rowOf()).toMatchObject({ active: 0, message_id: null });
     expect(deletedIds()).toEqual([message]);
     // The sessions come back: the part is active again and has a new message.
-    feed.weeks.set(
-      WEEK,
-      snapshotOf(WEEK, [...fixtureSessions(), ...extra], "back"),
-    );
+    feed.weeks.set(WEEK, snapshotOf(WEEK, [...renton, ...extra], "back"));
     calls.length = 0;
     now("2026-12-14T02:15:00Z");
     await pass(3);
@@ -577,10 +574,7 @@ describe("retired posts", () => {
       const base = renton[i % renton.length] as Session;
       return { ...base, ref: `extra-${i}`, startsAt: base.startsAt + 60 };
     });
-    feed.weeks.set(
-      WEEK,
-      snapshotOf(WEEK, [...fixtureSessions(), ...extra], "long"),
-    );
+    feed.weeks.set(WEEK, snapshotOf(WEEK, [...renton, ...extra], "long"));
     now("2026-12-14T02:05:00Z");
     await pass();
     const part2 = `sp:${WEEK}:snoking-renton:2`;
@@ -792,7 +786,7 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
         both(
           week,
           week === WEEK
-            ? [...fixtureSessions(), ...dropIns(skip), ...extra]
+            ? [...fixtureSessions(skip), ...dropIns(skip), ...extra]
             : [],
           `${version}-${week}`,
         ),
@@ -999,6 +993,13 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
   });
 
   it("creates each Drop in post once under duplicate ticks and after a restart mid-tick", async () => {
+    // Two arenas are enough to tell a post made once from one made twice.
+    const served = ["kraken", "everett"];
+    serve(
+      "once",
+      [],
+      RINKS.filter((id) => !served.includes(id)),
+    );
     now("2026-12-14T02:00:00Z");
     await pass();
     for (let i = 0; i < 3; i++)
@@ -1012,7 +1013,7 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
     const created = (await idsOf(`di:${WEEK}:`)).map((p) => p.id);
     expect(new Set(created).size).toBe(created.length);
     expect(created).toEqual(
-      expect.arrayContaining(RINKS.map((id) => `di:${WEEK}:${id}`)),
+      expect.arrayContaining(served.map((id) => `di:${WEEK}:${id}`)),
     );
     expect(sent("POST")).toHaveLength((await spPosts()).length);
     calls.length = 0;
@@ -1220,7 +1221,12 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
       endsAt: base.endsAt + 3600,
       group: "female",
     };
-    serve("g", [female]);
+    // One arena carries the group; the others add only render time.
+    serve(
+      "g",
+      [female],
+      RINKS.filter((id) => id !== "kraken"),
+    );
     now("2026-12-14T02:00:00Z");
     await pass();
     calls.length = 0;

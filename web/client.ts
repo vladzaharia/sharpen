@@ -3,6 +3,7 @@ import type { AppList } from "../src/apps";
 import type { ModuleId } from "../src/core/module-registry";
 import type { LogoState } from "../src/core/team-logos";
 import type { HOLLOW_CATALOG } from "../src/hollows";
+import { cookieDomain } from "../src/hosts";
 import type { Profile, Team } from "../src/profiles";
 import type { Workshop } from "../src/workshop";
 
@@ -412,5 +413,5 @@ export function rememberServer(id: string) {
   } catch {}
   // The server reads this one to open the right server from /apps.
   // biome-ignore lint/suspicious/noDocumentCookie: Safari lacks the Cookie Store API.
-  document.cookie = `sharpen_server=${id}; Path=/; Max-Age=31536000; Secure; SameSite=Lax`;
+  document.cookie = `sharpen_server=${id};${cookieDomain(location.hostname) ? ` Domain=${cookieDomain(location.hostname)};` : ""} Path=/; Max-Age=31536000; Secure; SameSite=Lax`;
 }

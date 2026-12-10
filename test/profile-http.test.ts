@@ -1,7 +1,14 @@
 import { SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { safeReturnPath, signCookie } from "../src/auth";
-import { admin, guildId, registerPlayer, userId, workshop } from "./helpers";
+import {
+  admin,
+  guildId,
+  registerPlayer,
+  sessionCookie,
+  userId,
+  workshop,
+} from "./helpers";
 import { expectLogs, outbound } from "./setup";
 
 const csrf = "test-profile-csrf";
@@ -20,7 +27,12 @@ async function login(operator = true) {
       return Response.json({ owner_id: "100000000000000099" });
     throw new Error("Unexpected network request");
   });
-  return `sharpen_session=${await signCookie({ id: userId, name: "Skater", csrf, expires: Date.now() + 600000 }, "test-session-secret-at-least-32-characters")}`;
+  return sessionCookie(
+    await signCookie(
+      { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
+      "test-session-secret-at-least-32-characters",
+    ),
+  );
 }
 async function inventory() {
   await workshop().bootstrap(guildId);
@@ -98,7 +110,9 @@ describe("profile and label HTTP boundaries", () => {
     });
     expect(complete.status).toBe(302);
     expect(complete.headers.get("Location")).toBe(next);
-    expect(complete.headers.get("Set-Cookie")).toContain("sharpen_session=");
+    expect(complete.headers.get("Set-Cookie")).toContain(
+      "__Secure-sharpen_session=",
+    );
   });
   it.each([false, true])(
     "opens a new member's own profile without a target ID (operator: %s)",
@@ -533,7 +547,12 @@ describe("profile and label HTTP boundaries", () => {
         if (url.endsWith("/emojis")) return Response.json([]);
         throw new Error(`Unexpected network request ${url}`);
       });
-      const cookie = `sharpen_session=${await signCookie({ id: userId, name: "Skater", csrf, expires: Date.now() + 600000 }, "test-session-secret-at-least-32-characters")}`;
+      const cookie = sessionCookie(
+        await signCookie(
+          { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
+          "test-session-secret-at-least-32-characters",
+        ),
+      );
       const response = await SELF.fetch(
         `https://sharpen.example/api/teams?guild=${guildId}`,
         { headers: { Cookie: cookie } },
