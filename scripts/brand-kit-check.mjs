@@ -66,6 +66,83 @@ function Section() {
   </section>);
 }`,
   },
+  {
+    name: "BR3b data",
+    imports: `
+import { CapacityTicks, DayBlock, HeadcountBar, IceSheet, SegmentScore, SegmentTime } from "./web/brand/data";`,
+    source: `
+function Section() {
+  return (
+    <section className="kit" data-section="data">
+      <IceSheet className="kit-pad">
+        <div className="kit-row"><SegmentTime time="10:15" period="PM" /><SegmentScore home={5} away={3} /></div>
+        <div className="kit-row"><SegmentTime time="9:30" period="AM" size="compact" /><SegmentScore home={12} away={10} size="compact" /><SegmentTime time="11:11" size="compact" /></div>
+        <CapacityTicks label="Skaters" filled={15} capacity={15} />
+        <CapacityTicks label="Goalies" filled={1} capacity={2} />
+        <HeadcountBar counts={{ in: 12, waitlist: 2, maybe: 3, out: 1, noReply: 5 }} />
+        <HeadcountBar counts={{ in: 30, maybe: 0, out: 1, noReply: 0 }} />
+        <div className="kit-row"><DayBlock weekday="Wed" date={9} /><DayBlock weekday="Thu" date={10} today /><DayBlock weekday="Fri" date={11} /></div>
+      </IceSheet>
+    </section>
+  );
+}`,
+    async check(page) {
+      const widthOf = (selector) =>
+        page.$$eval(selector, (nodes) =>
+          nodes.map((n) => n.getBoundingClientRect().width),
+        );
+      const heights = await page.$$eval(".nr-seg--hero", (n) =>
+        n.map((e) => e.getBoundingClientRect().height),
+      );
+      assert.ok(
+        heights.every((h) => Math.abs(h - 52) < 1),
+        `hero height ${heights}`,
+      );
+      const compact = await page.$$eval(".nr-seg--compact", (n) =>
+        n.map((e) => e.getBoundingClientRect().height),
+      );
+      assert.ok(
+        compact.every((h) => Math.abs(h - 32) < 1),
+        `compact height ${compact}`,
+      );
+      assert.equal(
+        await page
+          .locator(".nr-seg path")
+          .evaluateAll(
+            (p) =>
+              p.filter((e) => getComputedStyle(e).fill === "rgba(0, 0, 0, 0)")
+                .length,
+          ),
+        0,
+        "every segment is filled",
+      );
+      const bars = await widthOf(".nr-headcount__bar > i");
+      assert.ok(
+        bars.every((w) => w >= 4),
+        `segment widths ${bars}`,
+      );
+      assert.equal(
+        await page
+          .locator(".nr-capacity__ticks")
+          .first()
+          .locator("i.on")
+          .count(),
+        15,
+      );
+      assert.equal(
+        await page.locator(".nr-headcount__bar").nth(1).locator("i").count(),
+        2,
+        "zero segments omitted",
+      );
+      assert.equal(await page.locator(".nr-day--today").count(), 1);
+      assert.equal(
+        await page
+          .locator(".nr-ice")
+          .evaluate((e) => getComputedStyle(e).boxShadow),
+        "none",
+      );
+    },
+  },
 ];
 
 const entry = `
@@ -96,7 +173,7 @@ assert(js, "bundle produced no script");
 const page = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Brand kit</title>
 <link rel="stylesheet" href="/web/styles.css"><link rel="stylesheet" href="/kit.css">
-<style>@layer features{body{padding:1rem}h2{margin:1.25rem 0 .5rem}.row{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem;padding:.4rem 0}}</style>
+<style>@layer features{body{padding:1rem}h2{margin:1.25rem 0 .5rem}.row{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem;padding:.4rem 0}.kit{padding:1rem}.kit-pad{display:grid;gap:1.25rem;padding:1.25rem}.kit-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:1.5rem}}</style>
 </head><body><div id="root"></div><script type="module" src="/kit.js"></script></body></html>`;
 
 const static_ = {
@@ -167,6 +244,13 @@ try {
       const chosen = await group.locator(".is-chosen").textContent();
       if ((chosen ?? "").trim() !== "Out")
         failures.push(`answer: arrow chose "${chosen}"`);
+    }
+    for (const section of sections) {
+      try {
+        await section.check?.(tab);
+      } catch (e) {
+        failures.push(`${name}: ${section.name}: ${e.message}`);
+      }
     }
     await tab.screenshot({
       path: path.join(output, `br3a-${name}-${width}.png`),
