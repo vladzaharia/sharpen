@@ -27,16 +27,33 @@ import {
 import { teamMembership } from "./league/matching";
 import { addManualPlayer } from "./manual-player";
 import { setPhone } from "./phone";
-import { SKATER_POSITIONS, savePositions } from "./positions";
+import {
+  type PlayerKind,
+  playerKind,
+  rankedPositions,
+  SKATER_POSITIONS,
+  type SkaterPosition,
+  savePositions,
+  skaterPositions,
+} from "./positions";
 import { reliability } from "./reliability";
 import {
   type AskMode,
+  askRoster,
   askStatus,
   type Quiet,
   startAsk,
   stopAsk,
 } from "./sub-asks";
-import { saveTeamSubs, subCandidates, teamSubs } from "./subs";
+import {
+  moveSub,
+  saveTeamSubs,
+  subCandidates,
+  subListVersion,
+  teamSubs,
+  withoutSub,
+  withSub,
+} from "./subs";
 import {
   benchCount,
   moveIn,
@@ -163,31 +180,138 @@ export function duties(
   };
 }
 
-/** The team's sub list, who could be asked for each kind of spot, and the asks of the game. */
+/** A person's jersey number as stored; "" for none. */
+const numeralOf = (sql: Sql, personId: string) =>
+  sql
+    .exec<{ number: string }>(
+      "SELECT number FROM people WHERE id = ?",
+      personId,
+    )
+    .toArray()[0]?.number ?? "";
+
+/** The sub list as the read and every sub action show it, with the version a save must name. */
+function subListView(sql: Sql, team: string) {
+  return {
+    list: teamSubs(sql, team).map((sub) => ({
+      ...sub,
+      name: nameOrEmpty(sql, sub.personId),
+      numeral: numeralOf(sql, sub.personId),
+    })),
+    version: subListVersion(sql, team),
+  };
+}
+
+/**
+ * The team's sub list, who could be asked for each kind of spot, the asks of the game and who may be
+ * added to the list. With no game (a team-level read) there are no candidates and no asks.
+ */
 export function subs(
   sql: Sql,
   caller: BenchCaller,
-  input: { team: unknown; game: unknown },
+  input: { team: unknown; game?: unknown },
   now: number,
 ) {
   const { team } = open(sql, caller, input.team);
-  const game = teamGame(sql, team, input.game);
+  const game =
+    input.game === null || input.game === undefined
+      ? null
+      : teamGame(sql, team, input.game);
   const named = <T extends { personId: string }>(row: T) => ({
     ...row,
     name: nameOrEmpty(sql, row.personId),
   });
+  const person = (personId: string) => ({
+    personId,
+    name: nameOrEmpty(sql, personId),
+    numeral: numeralOf(sql, personId),
+    positions: rankedPositions(
+      playerKind(sql, personId, team),
+      skaterPositions(sql, personId, team),
+    ).map((ranked) => ranked.position as string),
+  });
+  const list = teamSubs(sql, team);
+  const skip = new Set([
+    ...list.map((sub) => sub.personId),
+    ...teamMembership(sql, team).map((m) => m.personId),
+  ]);
+  const profiles = sql
+    .exec<{ person_id: string; name: string; number: string }>(
+      `SELECT profiles.person_id, people.name, people.number FROM profiles JOIN people ON people.id = profiles.person_id
+       WHERE people.merged_into IS NULL ORDER BY people.name, people.id`,
+    )
+    .toArray()
+    .filter((row) => !skip.has(row.person_id));
+  const kinds = new Map<string, PlayerKind>();
+  for (const row of sql
+    .exec<{ person_id: string; kind: PlayerKind; team_id: string }>(
+      "SELECT person_id, kind, team_id FROM player_kinds WHERE team_id IN (?, '') ORDER BY team_id <> ''",
+      team,
+    )
+    .toArray())
+    if (!kinds.has(row.person_id)) kinds.set(row.person_id, row.kind);
+  const ranked = new Map<string, SkaterPosition[]>();
+  for (const row of sql
+    .exec<{ person_id: string; position: SkaterPosition }>(
+      "SELECT person_id, position FROM position_ranks WHERE rank IS NOT NULL AND position <> 'G' ORDER BY rank",
+    )
+    .toArray())
+    ranked.set(row.person_id, [
+      ...(ranked.get(row.person_id) ?? []),
+      row.position,
+    ]);
+  const addable = profiles.map((row) => ({
+    personId: row.person_id,
+    name: row.name,
+    numeral: row.number,
+    positions: rankedPositions(
+      kinds.get(row.person_id) ?? null,
+      kinds.get(row.person_id) === "goalie"
+        ? []
+        : (ranked.get(row.person_id) ?? []),
+    ).map((r) => r.position as string),
+  }));
   return {
-    list: teamSubs(sql, team).map(named),
-    candidates: {
-      skater: subCandidates(sql, game.id, { kind: "skater" }, now).map(named),
-      goalie: subCandidates(sql, game.id, { kind: "goalie" }, now).map(named),
-    },
-    asks: askStatus(sql, game.id).map((ask) => ({
-      ...ask,
-      current: ask.current
-        ? { ...ask.current, name: nameOrEmpty(sql, ask.current.personId) }
-        : null,
-    })),
+    ...subListView(sql, team),
+    addable,
+    candidates: game
+      ? {
+          skater: subCandidates(sql, game.id, { kind: "skater" }, now).map(
+            named,
+          ),
+          goalie: subCandidates(sql, game.id, { kind: "goalie" }, now).map(
+            named,
+          ),
+        }
+      : { skater: [], goalie: [] },
+    asks: game
+      ? askStatus(sql, game.id).map((ask) => {
+          const roster = askRoster(sql, ask.askId);
+          return {
+            ...ask,
+            current: ask.current
+              ? { ...ask.current, name: nameOrEmpty(sql, ask.current.personId) }
+              : null,
+            askedPeople: roster.asked.map((entry) => ({
+              ...person(entry.personId),
+              state: entry.state,
+              at: entry.at,
+            })),
+            upPersonId:
+              ask.current && ask.current.until > now
+                ? ask.current.personId
+                : null,
+            skipped: roster.skipped.map(person),
+            next: roster.next.map(person),
+            acceptedBy: roster.accepted
+              ? {
+                  personId: roster.accepted,
+                  name: nameOrEmpty(sql, roster.accepted),
+                  numeral: numeralOf(sql, roster.accepted),
+                }
+              : null,
+          };
+        })
+      : [],
   };
 }
 
@@ -463,7 +587,23 @@ export function benchAction(
   };
 }
 
-const SUB_ACTIONS = ["sub-list-save", "ask-start", "ask-stop"] as const;
+const SUB_ACTIONS = [
+  "sub-list-save",
+  "add",
+  "remove",
+  "move",
+  "ask-start",
+  "ask-stop",
+] as const;
+const SUB_LIST_ACTIONS: string[] = ["sub-list-save", "add", "remove", "move"];
+
+const updatedAt = (sql: Sql, team: string) =>
+  sql
+    .exec<{ updated_at: number }>(
+      "SELECT updated_at FROM team_sub_lists WHERE team_id = ?",
+      team,
+    )
+    .toArray()[0]?.updated_at ?? 0;
 
 /** The sub list and the asks for a spot. `quiet` is the server's quiet hours (null while Teams is off). */
 export function subAction(
@@ -478,21 +618,52 @@ export function subAction(
     throw new GamedayRefusal("Unknown action.", "unknown-action");
   const { team, access } = open(sql, caller, input.team);
   const who = whoOf(caller, team, access);
-  if (action === "sub-list-save") {
-    if (!Array.isArray(input.list)) throw bad(REQUEST_OUT_OF_DATE, "list");
-    const list = input.list.map((entry) => {
-      const row = (entry ?? {}) as Record<string, unknown>;
+  if (SUB_LIST_ACTIONS.includes(action as string)) {
+    const version = input.expectedVersion;
+    if (!Number.isInteger(version))
+      throw bad(REQUEST_OUT_OF_DATE, "expectedVersion");
+    if (version !== subListVersion(sql, team))
       return {
-        personId: text(row.personId, "personId"),
-        position: text(row.position, "position"),
+        conflict: {
+          current: subListView(sql, team),
+          by: null,
+          at: updatedAt(sql, team),
+        },
       };
-    });
-    const before = JSON.stringify(teamSubs(sql, team));
-    const saved = saveTeamSubs(sql, who, team, list, now);
+    const before = teamSubs(sql, team);
+    const current = before.map(({ personId, position }) => ({
+      personId,
+      position,
+    }));
+    let next: { personId: string; position: string }[];
+    if (action === "sub-list-save") {
+      if (!Array.isArray(input.list)) throw bad(REQUEST_OUT_OF_DATE, "list");
+      next = input.list.map((entry) => {
+        const row = (entry ?? {}) as Record<string, unknown>;
+        return {
+          personId: text(row.personId, "personId"),
+          position: text(row.position, "position"),
+        };
+      });
+    } else {
+      const personId = text(input.personId, "personId");
+      next =
+        action === "add"
+          ? withSub(current, personId, text(input.position, "position"))
+          : action === "move"
+            ? moveSub(
+                current,
+                personId,
+                text(input.position, "position"),
+                input.to as number,
+              )
+            : withoutSub(current, personId);
+    }
+    const saved = saveTeamSubs(sql, who, team, next, now);
     return {
       saved: true,
-      changed: JSON.stringify(saved) !== before,
-      current: { list: saved },
+      changed: JSON.stringify(saved) !== JSON.stringify(before),
+      current: subListView(sql, team),
     };
   }
   if (action === "ask-stop") {

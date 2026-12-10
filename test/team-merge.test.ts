@@ -210,6 +210,8 @@ const SKIP = new Set([
   "player_merges",
   // A queue of teams to recompute: a merge and its Unlink each mark the teams again.
   "lineup_dirty",
+  // A merge and its Unlink each count a change to the sub list of every team they moved a row of.
+  "team_sub_lists",
 ]);
 /** Every row of every table except the merge's own records, in a stable order. */
 function snapshot(sql: Sql) {
@@ -979,6 +981,29 @@ describe("Player app rows on a merge", () => {
       who,
       state,
     );
+
+  it("counts a change to the sub list of every team a merge or an Unlink moved a row of", () =>
+    inServer((sql) => {
+      seed(sql);
+      sub(sql, "blue", "pa", "pb", 1);
+      sub(sql, "red", "pa", "pb", 1);
+      sub(sql, "red", "px", "pb", 2);
+      const versions = () =>
+        rows(
+          sql,
+          "SELECT team_id, version FROM team_sub_lists ORDER BY team_id",
+        );
+      act(sql, manager, merge());
+      expect(versions()).toEqual([
+        { team_id: "blue", version: 1 },
+        { team_id: "red", version: 1 },
+      ]);
+      act(sql, manager, unlink);
+      expect(versions()).toEqual([
+        { team_id: "blue", version: 2 },
+        { team_id: "red", version: 2 },
+      ]);
+    }));
 
   it("moves a retired person's rows where the survivor had none, and keeps the survivor's where both had one", () =>
     inServer((sql) => {
