@@ -191,9 +191,10 @@ async function inServer(
           s(NOW),
         ) &&
         sql.exec(
-          "UPDATE team_league_sources SET source = ? WHERE team_id = ?",
-          provider,
+          // A test source is not in the registry the trigger was built from, so the server sets it.
+          "INSERT INTO team_league_sources (team_id, source, set_by, set_at) VALUES (?, ?, 'm', 0) ON CONFLICT(team_id) DO UPDATE SET source = excluded.source",
           team,
+          provider,
         ),
       row: (id) =>
         sql

@@ -1,10 +1,10 @@
 import { Temporal } from "@js-temporal/polyfill";
 import type { Migration } from "../core/migrations";
+import { LEAGUE_SOURCE_IDS } from "./league/sources";
 import {
   KHL_LEAGUE_REF,
   KHL_LEGACY_LEAGUE_REF,
 } from "./league/sources/khl/refs";
-import { LEAGUE_SOURCE_IDS } from "./league/sources";
 import { checkValue, keysOf } from "./rules/values";
 
 /** Canonical JSON, so two writings of one value compare equal. */
