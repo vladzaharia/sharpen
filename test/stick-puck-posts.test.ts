@@ -539,7 +539,7 @@ describe("retired posts", () => {
       const base = renton[i % renton.length] as Session;
       return { ...base, ref: `extra-${i}`, startsAt: base.startsAt + 60 };
     });
-    const long = snapshotOf(WEEK, [...fixtureSessions(), ...extra], "long");
+    const long = snapshotOf(WEEK, [...renton, ...extra], "long");
     feed.weeks.set(WEEK, long);
     now("2026-12-14T02:05:00Z");
     await pass();
@@ -555,10 +555,7 @@ describe("retired posts", () => {
     expect(await rowOf()).toMatchObject({ active: 0, message_id: null });
     expect(deletedIds()).toEqual([message]);
     // The sessions come back: the part is active again and has a new message.
-    feed.weeks.set(
-      WEEK,
-      snapshotOf(WEEK, [...fixtureSessions(), ...extra], "back"),
-    );
+    feed.weeks.set(WEEK, snapshotOf(WEEK, [...renton, ...extra], "back"));
     calls.length = 0;
     now("2026-12-14T02:15:00Z");
     await pass(3);
@@ -577,10 +574,7 @@ describe("retired posts", () => {
       const base = renton[i % renton.length] as Session;
       return { ...base, ref: `extra-${i}`, startsAt: base.startsAt + 60 };
     });
-    feed.weeks.set(
-      WEEK,
-      snapshotOf(WEEK, [...fixtureSessions(), ...extra], "long"),
-    );
+    feed.weeks.set(WEEK, snapshotOf(WEEK, [...renton, ...extra], "long"));
     now("2026-12-14T02:05:00Z");
     await pass();
     const part2 = `sp:${WEEK}:snoking-renton:2`;
