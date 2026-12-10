@@ -25,6 +25,9 @@ import { teamRecord } from "./discipline-record";
 import { evaluateAll, evaluateLinked, settleWarnings } from "./penalties";
 import { isOnTeam } from "./ranks";
 import { boundSets, ruleValue } from "./rules/store";
+import { FIFO, SUSPENSION_KIND, standing } from "./standing";
+
+export { type Standing, standing } from "./standing";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -78,7 +81,9 @@ export type SuspensionChange = {
     | "replaced"
     | "appeal"
     | "marked"
-    | "served";
+    | "served"
+    /** The games a suspension covers may have moved (a game cancelled, merged or recounted): the card and the seats follow. */
+    | "recounted";
   suspension: SuspensionRow;
   before: SuspensionRow | null;
   actorId: string;
@@ -105,7 +110,7 @@ function emit(sql: Sql, change: SuspensionChange) {
   for (const listener of [...listeners]) listener(sql, change);
 }
 
-const KIND = "suspension";
+const KIND = SUSPENSION_KIND;
 const PAIR_DAYS = 7;
 const ENTRY_DAYS = 14;
 const APPEAL_ENTRY_DAYS = 7;
@@ -907,103 +912,6 @@ function follow(run: Run, row: LeagueSuspensionRow, known: SuspensionRow) {
     );
 }
 
-// Standing (design 18.6).
-
-export type Standing = {
-  owed: number;
-  served: number;
-  remaining: number;
-  openEnded: boolean;
-  covered: string[];
-  warnings: ("origin-unknown" | "held" | "list-incomplete")[];
-};
-
-const FIFO = "ORDER BY on_date, created_at, id";
-
-/** The first read of a league's suspensions list has not reached its end (a page refused, failed or still to come). */
-function listIncomplete(sql: Sql) {
-  return (
-    sql
-      .exec(
-        "SELECT 1 FROM league_jobs WHERE kind = 'suspensions' AND id GLOB 'suspensions:*:first:*' AND state <> 'done' LIMIT 1",
-      )
-      .toArray().length > 0
-  );
-}
-
-/** What a person owes now: active suspensions and their served games (the recount writes those). */
-export function standing(sql: Sql, personId: string): Standing {
-  const active = sql
-    .exec<SuspensionRow>(
-      `SELECT * FROM suspensions WHERE person_id = ? AND state = 'active' ${FIFO}`,
-      personId,
-    )
-    .toArray();
-  const servedOf = (id: string) =>
-    sql
-      .exec<{ n: number }>(
-        "SELECT COUNT(*) n FROM suspension_games WHERE suspension_id = ? AND state = 'served'",
-        id,
-      )
-      .one().n;
-  let owed = 0;
-  let served = 0;
-  let remaining = 0;
-  const covered: string[] = [];
-  const taken = new Map<string, Set<string>>();
-  for (const row of active) {
-    const done = servedOf(row.id);
-    served += done;
-    const left = row.open_ended ? null : Math.max(0, (row.games ?? 0) - done);
-    if (!row.open_ended) {
-      owed += row.games ?? 0;
-      remaining += left ?? 0;
-    }
-    if (!row.team_id || left === 0) continue;
-    const used = taken.get(row.team_id) ?? new Set<string>();
-    taken.set(row.team_id, used);
-    const next = sql
-      .exec<{ id: string }>(
-        `SELECT id FROM games WHERE team_id = ? AND kind IN ('game','playoff') AND status = 'scheduled' AND archived_at IS NULL AND local_date > ?
-           AND id NOT IN (SELECT game_id FROM suspension_games WHERE person_id = ?)
-         ORDER BY starts_at, id`,
-        row.team_id,
-        row.on_date,
-        personId,
-      )
-      .toArray()
-      .map((game) => game.id)
-      .filter((id) => !used.has(id));
-    for (const id of left === null ? next : next.slice(0, left)) {
-      used.add(id);
-      covered.push(id);
-    }
-  }
-  const warnings: Standing["warnings"] = [];
-  if (active.some((row) => row.team_id === null))
-    warnings.push("origin-unknown");
-  if (
-    sql
-      .exec(
-        "SELECT 1 FROM league_review WHERE kind = ? AND decision IS NULL AND json_extract(detail, '$.personId') = ? LIMIT 1",
-        KIND,
-        personId,
-      )
-      .toArray().length
-  )
-    warnings.push("held");
-  // The league's list has not been read to its start yet: a suspension of the league's may be missing, so the league decides.
-  if (listIncomplete(sql)) warnings.push("list-incomplete");
-  return {
-    owed,
-    served,
-    remaining,
-    openEnded: active.some((row) => row.open_ended === 1),
-    covered,
-    warnings,
-  };
-}
-
 // Served games (design 18.6).
 
 export type RecountInput = {
@@ -1296,6 +1204,15 @@ function recountTeam(sql: Sql, personId: string, teamId: string, now: number) {
     );
     tell(row.suspensionId, row.gameId, before?.state ?? null, row.state);
   }
+  // Coverage is read from the schedule, so a cancelled or merged game moves it with no row written: the seats and the card settle here.
+  const active = suspensions.find((row) => row.state === "active");
+  if (active)
+    emit(sql, {
+      kind: "recounted",
+      suspension: active,
+      before: null,
+      actorId: "system",
+    });
   return changed;
 }
 
@@ -1393,7 +1310,7 @@ export function recountAll(sql: Sql, now: number) {
 function recounting<T>(sql: Sql, now: number, write: () => T): T {
   const people = new Set<string>();
   const stop = onSuspensionChanged((_, change) => {
-    if (change.kind === "served") return;
+    if (change.kind === "served" || change.kind === "recounted") return;
     people.add(change.suspension.person_id);
     if (change.before) people.add(change.before.person_id);
   });

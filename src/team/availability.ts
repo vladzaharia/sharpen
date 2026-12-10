@@ -1,6 +1,7 @@
 import { ANSWERS_CLOSED, CA_ONLY } from "../copy";
 import { InputError } from "../errors";
 import { afterAnswer } from "./answer-effects";
+import { checkAnswerIn, suspendedAmong } from "./eligibility";
 import type { Rank } from "./ranks";
 import { waitlistPlace } from "./waitlist";
 
@@ -63,6 +64,9 @@ export type AnswerInput = {
   source?: AnswerSource;
   /** The version the caller saw; null for "no answer yet". A mismatch is refused. */
   expectedVersion?: number | null;
+  /** An answer-for the Captain confirmed after being asked: In for a suspended player (18.7), with the hash of the issue they were shown. */
+  anyway?: boolean;
+  hash?: string;
 };
 
 type Game = {
@@ -179,6 +183,16 @@ export function answer(
     .exec("SELECT 1 FROM people WHERE id = ?", target)
     .toArray();
   if (!person.length) throw new InputError("Player not found.");
+  if (input.status === "in")
+    checkAnswerIn(
+      sql,
+      game.id,
+      target,
+      forOther,
+      input.anyway === true && typeof input.hash === "string"
+        ? input.hash
+        : null,
+    );
 
   const before = answerOf(sql, game.id, target);
   if (
@@ -278,9 +292,22 @@ export function heldAnswersFor(sql: Sql, gameId: string): AnswerRow[] {
     .toArray();
 }
 
+/** The answers as the card shows them: an In from a player suspended for the game counts Out, with no mark (18.7). */
+export function shownAnswers(sql: Sql, gameId: string): AnswerRow[] {
+  const rows = answersFor(sql, gameId);
+  const out = suspendedAmong(
+    sql,
+    gameId,
+    rows.filter((row) => row.status === "in").map((row) => row.person_id),
+  );
+  return rows.map((row) =>
+    out.has(row.person_id) ? { ...row, status: "out" as const } : row,
+  );
+}
+
 export function answerCounts(sql: Sql, gameId: string): Record<Answer, number> {
   const counts: Record<Answer, number> = { in: 0, maybe: 0, out: 0 };
-  for (const row of answersFor(sql, gameId)) counts[row.status]++;
+  for (const row of shownAnswers(sql, gameId)) counts[row.status]++;
   return counts;
 }
 
