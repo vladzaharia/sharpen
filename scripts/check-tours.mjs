@@ -1,0 +1,96 @@
+// Fails when a tour step points at an anchor its page's source does not draw, names a page that
+// is not a route, an unknown module or rank, or has copy over the limits. Anchors are read from
+// each file's compiled JSX, so one in a comment or a string does not count. Before checking the
+// real tours it plants a bad one and fails unless that is caught.
+// Usage: node scripts/check-tours.mjs [web dir]
+import { readdir, readFile } from "node:fs/promises";
+import { registerHooks } from "node:module";
+import { join, relative, resolve, sep } from "node:path";
+import { transformSync } from "esbuild";
+
+// The app's own imports leave off ".ts" (the bundler resolves them); plain node needs it.
+registerHooks({
+  resolve(specifier, context, next) {
+    try {
+      return next(specifier, context);
+    } catch (error) {
+      if (error?.code !== "ERR_MODULE_NOT_FOUND" || !specifier.startsWith("."))
+        throw error;
+      return next(`${specifier}.ts`, context);
+    }
+  },
+});
+const { DEMO_TOUR, KNOWN_TOURS, tourProblems } = await import(
+  "../src/core/tours.ts"
+);
+
+const root = resolve(process.argv[2] ?? join(import.meta.dirname, "../web"));
+const ATTRIBUTE = /"data-tour":\s*((?:[^,}"]|"[^"]*")*)/g;
+
+/** The `data-tour` values a file's JSX sets, literal or chosen by a condition. */
+function anchorsIn(source, loader = "tsx") {
+  const { code } = transformSync(source, {
+    loader,
+    jsx: "automatic",
+    legalComments: "none",
+  });
+  const found = new Set();
+  for (const [, value] of code.matchAll(ATTRIBUTE))
+    for (const [, literal] of value.matchAll(/"([\w-]+)"/g)) found.add(literal);
+  return found;
+}
+
+const anchors = new Map();
+for (const entry of await readdir(root, {
+  recursive: true,
+  withFileTypes: true,
+})) {
+  if (!entry.isFile() || !/\.tsx?$/.test(entry.name)) continue;
+  const path = join(entry.parentPath, entry.name);
+  anchors.set(
+    relative(root, path).split(sep).join("/"),
+    anchorsIn(
+      await readFile(path, "utf8"),
+      entry.name.endsWith(".tsx") ? "tsx" : "ts",
+    ),
+  );
+}
+const router = await readFile(join(root, "router.tsx"), "utf8").catch(() => "");
+const routes = await readFile(join(root, "routes.ts"), "utf8").catch(() => "");
+const pages = new Set(
+  [
+    ...`${router}\n${routes}`.matchAll(/(?:path|scan|labelScan):\s*"([^"]+)"/g),
+  ].map(([, path]) => path),
+);
+
+// The guard must catch a planted anchor that exists only in a comment and a string.
+const plant = new Map(anchors);
+plant.set(
+  "equipment.tsx",
+  anchorsIn(
+    `// <li data-tour="planted-anchor">\nconst text = 'data-tour="planted-anchor"';\nexport const A = () => <p>data-tour="planted-anchor"</p>;`,
+  ),
+);
+const planted = tourProblems(
+  [
+    {
+      ...DEMO_TOUR,
+      id: "planted",
+      steps: [{ ...DEMO_TOUR.steps[0], anchor: "planted-anchor" }],
+    },
+  ],
+  plant,
+  pages,
+);
+if (!planted.some((problem) => problem.includes("planted-anchor"))) {
+  console.error("check-tours: a planted bad tour passed; the check is broken");
+  process.exit(1);
+}
+
+const problems = tourProblems(KNOWN_TOURS, anchors, pages);
+if (problems.length) {
+  for (const problem of problems) console.error(`check-tours: ${problem}`);
+  process.exit(1);
+}
+const count = [...anchors.values()].reduce((sum, set) => sum + set.size, 0);
+console.log(`check-tours: ${KNOWN_TOURS.length} tours, ${count} anchors`);
