@@ -21,7 +21,7 @@ import {
   type SectionField,
   valueAt,
 } from "../../src/core/sections";
-import { PACKS } from "../../src/stick-puck/packs";
+import { PACKS } from "../../src/stick-puck/packs/index";
 import type { GameSettings } from "../../src/team/settings";
 import { DEFAULT_TIMEZONE } from "../../src/zones";
 import type { Choice } from "../client";
@@ -49,7 +49,7 @@ export type ControlProps = {
   error?: string | null;
   env: FieldEnv;
   /** The choices the store gives a `choices` field, in words; they replace the field's own list. */
-  options?: { value: string; label: string }[];
+  options?: { value: string; label: string; parent?: string }[];
 };
 /**
  * How one kind of field is edited: its control, how a stored value becomes a draft, and how a
@@ -477,7 +477,7 @@ function ChoicesControl({
 }: ControlProps) {
   const chosen = asList(draft);
   const names = CHOICES[field.id] ?? {};
-  const choices =
+  const choices: NonNullable<ControlProps["options"]> =
     options ??
     (field.choices ?? []).map((value) => ({
       value,
@@ -487,13 +487,20 @@ function ChoicesControl({
     <fieldset disabled={disabled} className="fieldset-plain">
       <legend className="field-label">{label}</legend>
       <div>
-        {choices.map(({ value, label: words }) => (
-          <label key={value} className="check-row">
+        {choices.map(({ value, label: words, parent }) => (
+          <label
+            key={value}
+            className={parent ? "check-row check-row-nested" : "check-row"}
+          >
             <input
               type="checkbox"
               name={field.id}
               value={value}
-              checked={chosen.includes(value)}
+              // A choice under a ticked parent is followed with it.
+              checked={
+                chosen.includes(value) || (!!parent && chosen.includes(parent))
+              }
+              disabled={!!parent && chosen.includes(parent)}
               onChange={(event) =>
                 onChange(
                   choices

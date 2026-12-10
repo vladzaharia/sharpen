@@ -4,7 +4,7 @@ import type { Core } from "../core/module";
 import { moduleOn, modulesOf } from "../core/module-registry";
 import { InputError } from "../errors";
 import { arenaOptions } from "./going";
-import { PACKS, rinkSource } from "./packs";
+import { followedRinks, PACKS, rinkSource } from "./packs/index";
 import { goaliesFor, goingFor, spSnapshot } from "./posts";
 import { type ArenaWeek, loaded } from "./render";
 import { groupOn, kindChannel, sharedChannel, spSettings } from "./settings";
@@ -133,7 +133,7 @@ export function iceTimes(
       const snapshot = spSnapshot(core, area, row.week_start);
       return snapshot ? [{ monday: row.week_start, snapshot }] : [];
     });
-  const arenas = pack.rinks
+  const arenas = followedRinks(pack, settings)
     .filter((rink) => !wanted || wanted.includes(rink.id))
     .map((rink): IceTimesArena => {
       const sessions: IceTimesSession[] = [];

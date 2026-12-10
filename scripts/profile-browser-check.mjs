@@ -36,6 +36,9 @@ const labelIcon = JSON.parse(
   await fs.readFile(new URL("../src/label-icon.json", import.meta.url), "utf8"),
 ).data;
 const tileImageBytes = await fs.readFile(teamImage);
+const leagueImageBytes = await fs.readFile(
+  new URL("../test/fixtures/media/server.webp", import.meta.url),
+);
 const logo = `data:image/png;base64,${(await fs.readFile(teamImage)).toString("base64")}`;
 const team = {
   id: "5c4533ae-612f-4a56-9e89-249a55dac16c",
@@ -654,6 +657,7 @@ const gameDetail = (id) => {
           ? null
           : {
               text: id === "g-old" ? "Won 4–2 in overtime" : "Lost 1–3",
+              outcome: id === "g-old" ? "Won" : "Lost",
               unofficial: row.result_source === "ca",
             },
       ...(id === "g-old"
@@ -979,8 +983,9 @@ try {
     // Jamie H's account merged into the league player Jamie Holt, until Unlink.
     let playersMerged = false;
     await fixtureMedia(page);
+    // A league logo is a different image from a team logo, so a crest that borrows the other's shows.
     await page.route(`${origin}/league-logos/**`, (route) =>
-      route.fulfill({ contentType: "image/png", body: tileImageBytes }),
+      route.fulfill({ contentType: "image/webp", body: leagueImageBytes }),
     );
     await page.route(`${origin}/team-logos/*`, (route) =>
       route.fulfill({
@@ -2745,19 +2750,13 @@ try {
     await page.goto(`${origin}/games?guild=${guildId}`);
     await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
     await page
-      .getByRole("region", { name: /^[A-Z][a-z]+ \d{4}$/ })
+      .getByRole("list", { name: /^[A-Z][a-z]+ \d{4}$/ })
       .first()
       .waitFor();
     assert.equal(await currentDestination(page, device === "phone"), "Games");
-    assert.equal(
-      (await page.getByRole("columnheader", { name: "Team" }).count()) > 0,
-      true,
-    );
-    // A missing logo shows nothing: no placeholder shield.
-    assert.equal(
-      await page.locator(".logo-placeholder, .team-logo svg").count(),
-      0,
-    );
+    assert.equal((await page.locator(".game-row__team").count()) > 0, true);
+    // A missing logo shows the Crest's initial plate.
+    assert.equal((await page.locator(".game-row .crest").count()) > 0, true);
     assert.equal(await page.locator(".row--next").count(), 1);
     assert.equal(await page.getByText("Postponed", { exact: true }).count(), 1);
     assert.equal(
@@ -2772,10 +2771,7 @@ try {
     await screenshot("games");
     await page.getByRole("combobox", { name: "Team", exact: true }).click();
     await page.getByRole("option", { name: team.name }).click();
-    assert.equal(
-      await page.getByRole("columnheader", { name: "Team" }).count(),
-      0,
-    );
+    assert.equal(await page.locator(".game-row__team").count(), 0);
     assert.equal(await page.locator(".row--next").count(), 1);
     const upcomingButton = page.getByRole("button", {
       name: "Upcoming",
@@ -2797,7 +2793,7 @@ try {
     await upcomingButton.click();
     assert.equal(await page.locator(".row--next").count(), 1);
     await page.getByRole("searchbox", { name: "Search" }).fill("orcas");
-    assert.equal(await page.locator("tbody tr").count(), 1);
+    assert.equal(await page.locator(".game-row").count(), 1);
     await screenshot("games-filtered");
     await page.getByRole("searchbox", { name: "Search" }).fill("zzz");
     await page.getByText("No games.").waitFor();
@@ -2837,19 +2833,19 @@ try {
       .waitFor();
     // A league opponent's stored logo sits beside the title; a game without one shows none.
     await page.goto(`${origin}/games/g-last?guild=${guildId}`);
-    await page.locator("image[href*='/league-logos/']").waitFor();
+    await page.locator("img.crest[src*='/league-logos/']").waitFor();
     await screenshot("game-opponent-logo");
     // A scrimmage with a score and no league result: Edit result sends the score as the app does.
-    await page.getByRole("heading", { name: "Result", exact: true }).waitFor();
-    // The hero shows the score as segments, and Unofficial only because the shared isUnofficial says so.
-    const hero = page.locator(".game-hero");
-    await hero.getByText("Final · Unofficial", { exact: true }).waitFor();
+    // Under the digits: the outcome the digits do not say, and Unofficial only because the shared isUnofficial says so.
+    await page
+      .locator(".game-summary", { hasText: /Lost · Unofficial/ })
+      .waitFor();
+    assert.equal(await page.getByText("Lost 1–3").count(), 0);
     assert.equal(
-      await hero
-        .locator('[aria-label="3 to 1"], [aria-label="1 to 3"]')
-        .count(),
-      1,
+      await page.getByRole("heading", { name: "Result" }).count(),
+      0,
     );
+    await page.getByText("Unofficial", { exact: true }).waitFor();
     assert.equal(await page.getByText(/^(W|L|OT|SO)$/).count(), 0);
     const resulted = await written(async () => {
       await page.getByRole("button", { name: "Edit result" }).click();
@@ -2864,21 +2860,11 @@ try {
     assert.equal(resulted.goalsAgainst, "1");
     // The league's own result lists the MVP and the sheet's goals, with nothing to enter.
     await page.goto(`${origin}/games/g-old?guild=${guildId}`);
-    await page.getByRole("heading", { name: "Result", exact: true }).waitFor();
-    await page.getByText("Jane Doe", { exact: true }).first().waitFor();
+    await page.getByText("MVP Jane Doe", { exact: true }).waitFor();
+    await page.getByRole("heading", { name: "Goals", exact: true }).waitFor();
     await page.getByText("1st period 5:12 Jane Doe (Sam Roe)").waitFor();
-    await page
-      .locator(".game-hero")
-      .getByText(/^Final/)
-      .waitFor();
-    assert.equal(
-      await page
-        .locator(
-          '.game-hero [aria-label="2 to 4"], .game-hero [aria-label="4 to 2"]',
-        )
-        .count(),
-      1,
-    );
+    await page.getByText("Won", { exact: true }).waitFor();
+    assert.equal(await page.getByText("Won 4–2 in overtime").count(), 0);
     assert.equal(
       await page.getByText("Unofficial", { exact: true }).count(),
       0,
@@ -2895,13 +2881,18 @@ try {
     assert.equal(await page.title(), "Ice Owls vs Fog Hawks · Sharpen");
     await page.getByRole("link", { name: "Open in Discord" }).waitFor();
     assert.equal(
-      await page.locator("image[href*='/league-logos/']").count(),
+      await page.locator("img.crest[src*='/league-logos/']").count(),
       0,
     );
     await page.getByText("The channel is missing.").waitFor();
     await page.getByText("Post failed", { exact: true }).waitFor();
-    await page.getByText("Kraken Iceplex, Rink 2", { exact: true }).waitFor();
-    await page.getByText("Locker room 5", { exact: true }).waitFor();
+    // The rink and the locker room are separate facts under the crests.
+    await page
+      .locator(".facts-row__item", { hasText: /^Kraken Iceplex, Rink 2$/ })
+      .waitFor();
+    await page
+      .locator(".facts-row__item", { hasText: /^Locker room 5$/ })
+      .waitFor();
     await screenshot("game");
     const postRetried = await written(() =>
       page.getByRole("button", { name: "Retry", exact: true }).click(),

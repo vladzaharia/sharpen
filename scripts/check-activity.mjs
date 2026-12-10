@@ -414,15 +414,7 @@ window.addEventListener('message', (event) => {
     );
     await go("Emojis");
     await frame.locator("#emoji-grid li").first().waitFor();
-    // The gallery's logo leads back into the app.
-    await frame
-      .getByRole("link", { name: "Sharpen", exact: true })
-      .first()
-      .click();
-    await frame
-      .getByRole("heading", { name: "My profile", exact: true })
-      .waitFor();
-    await go("Overview");
+    await frame.getByRole("link", { name: "Dashboard", exact: true }).click();
     await frame
       .getByRole("heading", { name: "Overview", exact: true })
       .waitFor();

@@ -1,4 +1,6 @@
-export type PackId = "seattle";
+import type { PackId } from "./packs/index";
+
+export type { PackId };
 export type SourceConfig =
   | {
       adapter: "daysmart";
@@ -24,7 +26,13 @@ export type Rink = {
   /** The Drop in message's Arena site link; defaults to `url`. */
   dropInUrl?: string;
   surfaces?: Record<string, string>;
+  /** A region id of its pack. */
+  region?: string;
 };
+/** The rinks a server follows: every rink, or the rinks of the chosen regions (by id) plus the chosen rinks. */
+export type Follow = { all: boolean; regions: string[]; rinks: string[] };
+/** A group of rinks a pack declares, for choosing among them. */
+export type Region = { id: string; name: string };
 /** A group a pack declares: the switch is `kind:group`, and `name` is what people read. */
 export type PackGroup = { kind: SessionKind; group: string; name: string };
 /** The rule that puts a session of a kind in a group. A pack lists them in order; the first that matches wins. */
@@ -33,10 +41,13 @@ export type GroupRule = {
   group: string;
   test: (title: string, flags?: { inviteOnly?: boolean }) => boolean;
 };
-export type Pack = {
-  id: PackId;
+export type Pack<Id extends string = string> = {
+  id: Id;
   name: string;
   timeZone: string;
+  /** Requests a day this pack may use. */
+  dailyBudget: number;
+  regions?: readonly Region[];
   rinks: Rink[];
   /** The fixed groups of this area, in settings order. */
   groups: readonly PackGroup[];

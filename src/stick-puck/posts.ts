@@ -4,7 +4,7 @@ import type { Core, Post, PostKind } from "../core/module";
 import type { Message } from "../protocol";
 import { forgetMessage } from "./cleanup";
 import { partsFor, splitDays } from "./layout";
-import { PACKS, packOf, rinkSource } from "./packs";
+import { followedRinks, PACKS, packOf, rinkSource } from "./packs/index";
 import { type ArenaWeek, arenaMessage } from "./render";
 import { dueWeeks, publishAt } from "./schedule";
 import {
@@ -182,10 +182,10 @@ export function arenaWeekOf(
   kind: SessionKind = "stick-puck",
 ): ArenaWeek | null {
   const pack = PACKS[packId];
-  const rink = pack.rinks.find((r) => r.id === rinkId);
+  const settings = spSettings(core.storage.sql);
+  const rink = followedRinks(pack, settings).find((r) => r.id === rinkId);
   const snapshot = spSnapshot(core, packId, monday);
   if (!rink || !snapshot) return null;
-  const settings = spSettings(core.storage.sql);
   return {
     pack,
     rink,
@@ -227,7 +227,7 @@ export function syncArenaPosts(core: Core, now: number, rearm = false): void {
     for (const monday of dueWeeks(now, s, pack, zone)) {
       const snapshot = spSnapshot(core, pack.id, monday);
       if (!snapshot) continue;
-      for (const rink of pack.rinks) {
+      for (const rink of followedRinks(pack, s)) {
         if (!rinkSource(rink, kind)) continue;
         try {
           syncArena(
@@ -261,7 +261,7 @@ function syncArena(
     s: SpSettings;
     kind: SessionKind;
     channel: string;
-    pack: Pack;
+    pack: Pack<PackId>;
     zone: string;
     monday: string;
     snapshot: WeekSnapshot;

@@ -27,7 +27,9 @@ export function GameHero({
           key={i === 0 ? "left" : "right"}
         >
           <Crest team={team} size={56} decorative />
-          <span>{team.name}</span>
+          <span className="game-hero__name" title={team.name}>
+            {team.name}
+          </span>
         </div>
       ))}
       <div className="game-hero__when">

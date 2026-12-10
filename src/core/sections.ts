@@ -11,7 +11,7 @@ import {
 } from "../copy";
 import { InputError } from "../errors";
 import { type Settings, validateSettings } from "../settings";
-import { PACKS } from "../stick-puck/packs";
+import { PACKS } from "../stick-puck/packs/index";
 import { SP_DAYS, SP_HOURS } from "../stick-puck/types";
 import { checkGameSettings } from "../team/settings";
 import type { Access } from "./access";
@@ -322,6 +322,9 @@ export const SECTIONS: readonly SectionDescriptor[] = [
           choices: Object.keys(PACKS),
           optional: true,
         }),
+      ),
+      ownField(
+        f("follow", "ice-times", "choices", "admin", { checkedBy: "store" }),
       ),
       ownField(
         slotField("channelId", "ice-times", "channel", "stick-puck.schedule", {

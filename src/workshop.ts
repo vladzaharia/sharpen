@@ -1758,11 +1758,13 @@ export class Workshop extends DurableObject<Env> {
     );
   }
   async teamGame(actor: Actor, id: string) {
+    const settings = this.settings();
     const game = readGame(
       this.ctx.storage.sql,
       this.teamGamesWho(actor),
       id,
-      this.settings(),
+      settings,
+      settings,
     );
     return { ...game, opponentLogo: opponentLogoPath(this.leagueCore(), game) };
   }
