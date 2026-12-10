@@ -60,9 +60,19 @@ export const STICK_PUCK_MIGRATIONS: Migration[] = [
   {
     name: "sp-0003-drop-in",
     run(sql) {
+      const has = (table: string, column: string) =>
+        sql
+          .exec<{ name: string }>(`PRAGMA table_info(${table})`)
+          .toArray()
+          .some((row) => row.name === column);
+      if (!has("sp_settings", "drop_in_channel_id"))
+        sql.exec("ALTER TABLE sp_settings ADD COLUMN drop_in_channel_id TEXT");
+      if (!has("sp_settings", "group_keys"))
+        sql.exec(
+          "ALTER TABLE sp_settings ADD COLUMN group_keys TEXT NOT NULL DEFAULT '[]'",
+        );
+      if (has("sp_arenas", "kind")) return;
       sql.exec(`
-        ALTER TABLE sp_settings ADD COLUMN drop_in_channel_id TEXT;
-        ALTER TABLE sp_settings ADD COLUMN group_keys TEXT NOT NULL DEFAULT '[]';
         CREATE TABLE sp_arenas_next (
           pack_id TEXT NOT NULL,
           week_start TEXT NOT NULL,
