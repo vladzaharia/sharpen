@@ -206,7 +206,7 @@ export async function run(h, size) {
     await t.page.goto(`${url("/g1")}&tab=lineup`);
     const control = t.page.getByRole("group", { name: "Lineup method" });
     await control.waitFor();
-    const smart = control.getByRole("button", { name: "SmartMatch" });
+    const smart = control.getByRole("button", { name: "Hone" });
     const traditional = control.getByRole("button", { name: "Traditional" });
     assert.equal(await smart.getAttribute("aria-pressed"), "true");
     const info = t.page.getByRole("button", { name: "About lineup methods" });
@@ -228,7 +228,7 @@ export async function run(h, size) {
     const popover = t.page.locator(".popover-popup");
     await popover.waitFor();
     assert.deepEqual(await popover.locator("p").allTextContents(), [
-      "SmartMatch: spreads stronger and newer players across every line.",
+      "Hone: spreads stronger and newer players across every line.",
       "Traditional: puts the strongest line first.",
     ]);
     await noOverflow(t, "lineup method info");
@@ -337,7 +337,7 @@ export async function run(h, size) {
       0,
     );
     const text = (await t.page.locator("body").allInnerTexts()).join(" ");
-    assert.doesNotMatch(text, /SmartMatch|Traditional/);
+    assert.doesNotMatch(text, /Hone|SmartMatch|Traditional/);
     assert.doesNotMatch(
       (await t.page.locator(".player-panel").allInnerTexts()).join(" "),
       /\b(levels?|tiers?|ratings?|bands?|reasons?|scores?)\b/i,

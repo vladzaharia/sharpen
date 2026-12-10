@@ -2146,11 +2146,11 @@ try {
         );
         // The lineup method is the manager's choice here: two options, saved on change, no helper line.
         const method = page.getByRole("combobox", { name: "Lineup method" });
-        assert.match(await method.textContent(), /SmartMatch/);
+        assert.match(await method.textContent(), /Hone/);
         await method.click();
         await page.getByRole("option").first().waitFor();
         assert.deepEqual(await page.getByRole("option").allTextContents(), [
-          "SmartMatch",
+          "Hone",
           "Traditional",
         ]);
         await screenshot("team-lineup-method");
