@@ -297,6 +297,70 @@ describe("iceTimes", () => {
     expect(kraken(await read())?.knownThrough).toBeNull();
   });
 
+  it("mine returns only the picked sessions, across kinds and arenas", async () => {
+    const stick = sessions("kraken")[0] as Session;
+    const drop = dropInWeek("kraken", 0).sessions[0] as Session;
+    await going(sessionKey(drop), MAYA, 1);
+    await going(sessionKey(stick), MAYA, 2);
+    await going(sessionKey(stick), THEO, 3);
+    const spare = dropInWeek("kraken", 0).sessions[1] as Session;
+    await going(sessionKey(spare), THEO, 4);
+    const result = await read({ mine: true });
+    expect(result.arenas.map((a) => a.rinkId)).toEqual(["kraken"]);
+    const picked = kraken(result)?.sessions ?? [];
+    expect(picked.map((s) => s.key).sort()).toEqual(
+      [sessionKey(drop), sessionKey(stick)].sort(),
+    );
+    expect(picked.every((s) => s.mine)).toBe(true);
+    expect(picked.find((s) => s.key === sessionKey(stick))?.going).toEqual([
+      MAYA,
+      THEO,
+    ]);
+    const full = await read();
+    expect(full.arenas.map((a) => a.rinkId)).toEqual(RINKS);
+    expect(full.timeZone).toBe(result.timeZone);
+    expect(full.area).toBe(result.area);
+  });
+
+  it("mine without picks has no arenas", async () => {
+    await going(
+      sessionKey(dropInWeek("kraken", 0).sessions[0] as Session),
+      THEO,
+      1,
+    );
+    expect((await read({ mine: true })).arenas).toEqual([]);
+  });
+
+  it("mine keeps a picked session that has started, with state started", async () => {
+    const drop = dropInWeek("kraken", 0).sessions[0] as Session;
+    await going(sessionKey(drop), MAYA, 1);
+    const result = await read({ mine: true }, (drop.startsAt + 1) * 1000);
+    const found = kraken(result)?.sessions.find(
+      (s) => s.key === sessionKey(drop),
+    );
+    expect(found?.state).toBe("started");
+  });
+
+  it("mine drops a picked session of a group since turned off", async () => {
+    const base = dropInWeek("kraken", 0).sessions[0] as Session;
+    const grouped: Session = {
+      ...base,
+      ref: "g",
+      name: "Moms",
+      group: "female",
+    };
+    await store({ sessions: [...RINKS.flatMap(sessions), grouped] });
+    await configure({ groups: ["drop-in:female"] });
+    await going(sessionKey(grouped), MAYA, 1);
+    expect(
+      (await read({ mine: true })).arenas
+        .flatMap((a) => a.sessions)
+        .map((s) => s.key),
+    ).toEqual([sessionKey(grouped)]);
+    await configure({ groups: [] });
+    expect((await read({ mine: true })).arenas).toEqual([]);
+  });
+
   it("answers nothing without an area", async () => {
     await inCore((core) =>
       core.storage.sql.exec("UPDATE sp_settings SET area = NULL"),
