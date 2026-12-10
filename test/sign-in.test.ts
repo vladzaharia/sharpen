@@ -232,8 +232,10 @@ describe("sign-in screen", () => {
       "https://discord.com",
     );
   });
-  it("is the landing for a signed-out visit to the root", async () => {
-    expect(await (await SELF.fetch(`${origin}/`)).text()).toContain(
+  it("keeps the sign-in screen at /signin, not at the root", async () => {
+    const root = await (await SELF.fetch(`${origin}/`)).text();
+    expect(root).not.toContain("<h1>Sign in</h1>");
+    expect(await (await SELF.fetch(`${origin}/signin`)).text()).toContain(
       "<h1>Sign in</h1>",
     );
   });
