@@ -798,7 +798,7 @@ describe("Discord delivery", () => {
     await runDurableObjectAlarm(workshop());
     expect(webhooks()).toHaveLength(1);
     expect(String(webhooks()[0]?.[1]?.body)).toContain(
-      "Choose a text channel I can see",
+      "Choose a text channel in this server",
     );
     expect(String(webhooks()[0]?.[1]?.body)).toContain("sharpen:upcoming");
   });
