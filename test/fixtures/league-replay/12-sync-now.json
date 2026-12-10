@@ -7,7 +7,7 @@
   },
   "jobs": [
     {
-      "id": "game-sheet:game-53470#1:final:scoresheet",
+      "id": "game-sheet:game-53470#1:h12:scoresheet",
       "team_id": "t1",
       "kind": "game-sheet",
       "payload": {
@@ -18,18 +18,18 @@
         "gameId": "game-53470#1",
         "gameRef": "53470",
         "page": "scoresheet",
-        "round": "final"
+        "round": "h12"
       },
-      "due_at": 1893640500,
-      "cls": 5,
+      "due_at": 1893672900,
+      "cls": 4,
       "state": "done",
       "request_key": null,
       "attempts": 0,
-      "last_error": "not published",
+      "last_error": null,
       "requested_by": null
     },
     {
-      "id": "game-sheet:game-53470#1:final:summary",
+      "id": "game-sheet:game-53470#1:h12:summary",
       "team_id": "t1",
       "kind": "game-sheet",
       "payload": {
@@ -40,18 +40,18 @@
         "gameId": "game-53470#1",
         "gameRef": "53470",
         "page": "summary",
-        "round": "final"
+        "round": "h12"
       },
-      "due_at": 1893640500,
-      "cls": 5,
+      "due_at": 1893672900,
+      "cls": 4,
       "state": "done",
       "request_key": null,
       "attempts": 0,
-      "last_error": "not published",
+      "last_error": null,
       "requested_by": null
     },
     {
-      "id": "game-sheet:game-53470#1:final:team-stats",
+      "id": "game-sheet:game-53470#1:h12:team-stats",
       "team_id": "t1",
       "kind": "game-sheet",
       "payload": {
@@ -62,7 +62,73 @@
         "gameId": "game-53470#1",
         "gameRef": "53470",
         "page": "team-stats",
-        "round": "final"
+        "round": "h12"
+      },
+      "due_at": 1893672900,
+      "cls": 4,
+      "state": "done",
+      "request_key": null,
+      "attempts": 0,
+      "last_error": null,
+      "requested_by": null
+    },
+    {
+      "id": "game-sheet:game-53470#1:h3:scoresheet",
+      "team_id": "t1",
+      "kind": "game-sheet",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939",
+        "gameId": "game-53470#1",
+        "gameRef": "53470",
+        "page": "scoresheet",
+        "round": "h3"
+      },
+      "due_at": 1893640500,
+      "cls": 5,
+      "state": "done",
+      "request_key": null,
+      "attempts": 0,
+      "last_error": "not published",
+      "requested_by": null
+    },
+    {
+      "id": "game-sheet:game-53470#1:h3:summary",
+      "team_id": "t1",
+      "kind": "game-sheet",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939",
+        "gameId": "game-53470#1",
+        "gameRef": "53470",
+        "page": "summary",
+        "round": "h3"
+      },
+      "due_at": 1893640500,
+      "cls": 5,
+      "state": "done",
+      "request_key": null,
+      "attempts": 0,
+      "last_error": "not published",
+      "requested_by": null
+    },
+    {
+      "id": "game-sheet:game-53470#1:h3:team-stats",
+      "team_id": "t1",
+      "kind": "game-sheet",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939",
+        "gameId": "game-53470#1",
+        "gameRef": "53470",
+        "page": "team-stats",
+        "round": "h3"
       },
       "due_at": 1893640500,
       "cls": 4,
@@ -70,94 +136,6 @@
       "request_key": null,
       "attempts": 0,
       "last_error": "not published",
-      "requested_by": null
-    },
-    {
-      "id": "game-sheet:game-53470#1:r12:scoresheet",
-      "team_id": "t1",
-      "kind": "game-sheet",
-      "payload": {
-        "provider": "khl",
-        "leagueRef": "9941",
-        "seasonRef": "2132",
-        "leagueTeamRef": "9939",
-        "gameId": "game-53470#1",
-        "gameRef": "53470",
-        "page": "scoresheet",
-        "round": "r12"
-      },
-      "due_at": 1893672900,
-      "cls": 2,
-      "state": "done",
-      "request_key": null,
-      "attempts": 0,
-      "last_error": null,
-      "requested_by": null
-    },
-    {
-      "id": "game-sheet:game-53470#1:r12:summary",
-      "team_id": "t1",
-      "kind": "game-sheet",
-      "payload": {
-        "provider": "khl",
-        "leagueRef": "9941",
-        "seasonRef": "2132",
-        "leagueTeamRef": "9939",
-        "gameId": "game-53470#1",
-        "gameRef": "53470",
-        "page": "summary",
-        "round": "r12"
-      },
-      "due_at": 1893672900,
-      "cls": 2,
-      "state": "done",
-      "request_key": null,
-      "attempts": 0,
-      "last_error": null,
-      "requested_by": null
-    },
-    {
-      "id": "game-sheet:game-53470#1:r12:team-stats",
-      "team_id": "t1",
-      "kind": "game-sheet",
-      "payload": {
-        "provider": "khl",
-        "leagueRef": "9941",
-        "seasonRef": "2132",
-        "leagueTeamRef": "9939",
-        "gameId": "game-53470#1",
-        "gameRef": "53470",
-        "page": "team-stats",
-        "round": "r12"
-      },
-      "due_at": 1893672900,
-      "cls": 2,
-      "state": "done",
-      "request_key": null,
-      "attempts": 0,
-      "last_error": null,
-      "requested_by": null
-    },
-    {
-      "id": "game-sheet:game-53470#1:r48:summary",
-      "team_id": "t1",
-      "kind": "game-sheet",
-      "payload": {
-        "provider": "khl",
-        "leagueRef": "9941",
-        "seasonRef": "2132",
-        "leagueTeamRef": "9939",
-        "gameId": "game-53470#1",
-        "gameRef": "53470",
-        "page": "summary",
-        "round": "r48"
-      },
-      "due_at": 1893802500,
-      "cls": 2,
-      "state": "done",
-      "request_key": null,
-      "attempts": 0,
-      "last_error": null,
       "requested_by": null
     },
     {
@@ -238,87 +216,7 @@
       "requested_by": null
     },
     {
-      "id": "results:game-53470#1:1893629700:csv",
-      "team_id": "t1",
-      "kind": "results",
-      "payload": {
-        "provider": "khl",
-        "leagueRef": "9941",
-        "seasonRef": "2132",
-        "leagueTeamRef": "9939",
-        "step": "csv",
-        "gameId": "game-53470#1"
-      },
-      "due_at": 1893640500,
-      "cls": 5,
-      "state": "done",
-      "request_key": "khl:schedule:2132:9939",
-      "attempts": 0,
-      "last_error": null,
-      "requested_by": null
-    },
-    {
-      "id": "results:game-53470#1:1893629700:late",
-      "team_id": "t1",
-      "kind": "results",
-      "payload": {
-        "provider": "khl",
-        "leagueRef": "9941",
-        "seasonRef": "2132",
-        "leagueTeamRef": "9939",
-        "step": "csv",
-        "gameId": "game-53470#1"
-      },
-      "due_at": 1893802500,
-      "cls": 2,
-      "state": "done",
-      "request_key": "khl:schedule:2132:9939",
-      "attempts": 0,
-      "last_error": null,
-      "requested_by": null
-    },
-    {
-      "id": "results:game-53470#1:1893629700:t1",
-      "team_id": "t1",
-      "kind": "results",
-      "payload": {
-        "provider": "khl",
-        "leagueRef": "9941",
-        "seasonRef": "2132",
-        "leagueTeamRef": "9939",
-        "step": "ticker",
-        "gameId": "game-53470#1"
-      },
-      "due_at": 1893631500,
-      "cls": 5,
-      "state": "done",
-      "request_key": "khl:ticker",
-      "attempts": 0,
-      "last_error": null,
-      "requested_by": null
-    },
-    {
-      "id": "results:game-53470#1:1893629700:t2",
-      "team_id": "t1",
-      "kind": "results",
-      "payload": {
-        "provider": "khl",
-        "leagueRef": "9941",
-        "seasonRef": "2132",
-        "leagueTeamRef": "9939",
-        "step": "ticker",
-        "gameId": "game-53470#1"
-      },
-      "due_at": 1893635100,
-      "cls": 5,
-      "state": "done",
-      "request_key": "khl:ticker",
-      "attempts": 0,
-      "last_error": null,
-      "requested_by": null
-    },
-    {
-      "id": "results:game-53470#1:1893629700:t3",
+      "id": "results:game-53470#1:1893629700:h3",
       "team_id": "t1",
       "kind": "results",
       "payload": {
@@ -374,114 +272,6 @@
       "requested_by": null
     },
     {
-      "id": "schedule-check:t1:2132:d2030-01-02",
-      "team_id": "t1",
-      "kind": "schedule-check",
-      "payload": {
-        "provider": "khl",
-        "leagueRef": "9941",
-        "seasonRef": "2132",
-        "leagueTeamRef": "9939"
-      },
-      "due_at": 1893592800,
-      "cls": 5,
-      "state": "done",
-      "request_key": "khl:schedule:2132:9939",
-      "attempts": 0,
-      "last_error": null,
-      "requested_by": null
-    },
-    {
-      "id": "schedule-check:t1:2132:d2030-01-03",
-      "team_id": "t1",
-      "kind": "schedule-check",
-      "payload": {
-        "provider": "khl",
-        "leagueRef": "9941",
-        "seasonRef": "2132",
-        "leagueTeamRef": "9939"
-      },
-      "due_at": 1893679200,
-      "cls": 5,
-      "state": "done",
-      "request_key": "khl:schedule:2132:9939",
-      "attempts": 0,
-      "last_error": null,
-      "requested_by": null
-    },
-    {
-      "id": "schedule-check:t1:2132:d2030-01-04",
-      "team_id": "t1",
-      "kind": "schedule-check",
-      "payload": {
-        "provider": "khl",
-        "leagueRef": "9941",
-        "seasonRef": "2132",
-        "leagueTeamRef": "9939"
-      },
-      "due_at": 1893765600,
-      "cls": 5,
-      "state": "done",
-      "request_key": "khl:schedule:2132:9939",
-      "attempts": 0,
-      "last_error": null,
-      "requested_by": null
-    },
-    {
-      "id": "schedule-check:t1:2132:d2030-01-05",
-      "team_id": "t1",
-      "kind": "schedule-check",
-      "payload": {
-        "provider": "khl",
-        "leagueRef": "9941",
-        "seasonRef": "2132",
-        "leagueTeamRef": "9939"
-      },
-      "due_at": 1893852000,
-      "cls": 5,
-      "state": "done",
-      "request_key": "khl:schedule:2132:9939",
-      "attempts": 0,
-      "last_error": null,
-      "requested_by": null
-    },
-    {
-      "id": "schedule-check:t1:2132:d2030-01-06",
-      "team_id": "t1",
-      "kind": "schedule-check",
-      "payload": {
-        "provider": "khl",
-        "leagueRef": "9941",
-        "seasonRef": "2132",
-        "leagueTeamRef": "9939"
-      },
-      "due_at": 1893952800,
-      "cls": 5,
-      "state": "done",
-      "request_key": "khl:schedule:2132:9939",
-      "attempts": 0,
-      "last_error": null,
-      "requested_by": null
-    },
-    {
-      "id": "schedule-check:t1:2132:d2030-01-07",
-      "team_id": "t1",
-      "kind": "schedule-check",
-      "payload": {
-        "provider": "khl",
-        "leagueRef": "9941",
-        "seasonRef": "2132",
-        "leagueTeamRef": "9939"
-      },
-      "due_at": 1894024800,
-      "cls": 5,
-      "state": "due",
-      "request_key": null,
-      "attempts": 0,
-      "last_error": null,
-      "requested_by": null
-    },
-    {
       "id": "schedule-check:t1:2132:pre:game-53470#1:1893625200",
       "team_id": "t1",
       "kind": "schedule-check",
@@ -495,6 +285,24 @@
       "cls": 5,
       "state": "done",
       "request_key": "khl:schedule:2132:9939",
+      "attempts": 0,
+      "last_error": null,
+      "requested_by": null
+    },
+    {
+      "id": "schedule-check:t1:2132:w2030-01-07",
+      "team_id": "t1",
+      "kind": "schedule-check",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939"
+      },
+      "due_at": 1894024800,
+      "cls": 5,
+      "state": "due",
+      "request_key": null,
       "attempts": 0,
       "last_error": null,
       "requested_by": null
@@ -615,7 +423,7 @@
         "pageNumber": 2,
         "round": "d2030-01-02"
       },
-      "due_at": 1893592810,
+      "due_at": 1893592800,
       "cls": 5,
       "state": "done",
       "request_key": null,
@@ -655,7 +463,7 @@
         "pageNumber": 2,
         "round": "d2030-01-03"
       },
-      "due_at": 1893679210,
+      "due_at": 1893679200,
       "cls": 5,
       "state": "done",
       "request_key": null,
@@ -695,7 +503,7 @@
         "pageNumber": 2,
         "round": "d2030-01-04"
       },
-      "due_at": 1893765620,
+      "due_at": 1893765610,
       "cls": 5,
       "state": "done",
       "request_key": null,
@@ -735,7 +543,7 @@
         "pageNumber": 2,
         "round": "d2030-01-05"
       },
-      "due_at": 1893852020,
+      "due_at": 1893852010,
       "cls": 5,
       "state": "done",
       "request_key": null,
@@ -775,7 +583,7 @@
         "pageNumber": 2,
         "round": "d2030-01-06"
       },
-      "due_at": 1893938420,
+      "due_at": 1893938410,
       "cls": 5,
       "state": "done",
       "request_key": null,
@@ -936,184 +744,13 @@
       "disallowed": [],
       "day": "2030-01-06"
     },
-    "league-reserve": "2030-01-06:1",
+    "league-reserve": "2030-01-06:2",
     "league-sync-now:t1": {
       "day": "2030-01-06",
       "count": 1,
       "at": 1893952800000
     },
     "sheet-pages:khl:9941:53470": {
-      "summary": {
-        "hash": "057ed6a02bd4d76bb324f1f0fb7942cbe05ae723fdda00fee36e4f97d7b8999c",
-        "page": {
-          "coverage": {
-            "complete": true,
-            "confirmed": true
-          },
-          "warnings": [],
-          "teams": [
-            {
-              "side": "away",
-              "leagueTeamRef": "9939",
-              "name": "Scrooge McPuck",
-              "logoFile": "McPucks24.png"
-            },
-            {
-              "side": "home",
-              "leagueTeamRef": "15309",
-              "name": "Orcas",
-              "logoFile": "Orcas-Logo.png"
-            }
-          ],
-          "goals": [
-            {
-              "seq": 1,
-              "side": "home",
-              "leagueTeamRef": "15309",
-              "period": "1",
-              "clock": "17:26",
-              "scorerRef": "900015",
-              "assistRefs": [
-                "900013"
-              ]
-            },
-            {
-              "seq": 2,
-              "side": "home",
-              "leagueTeamRef": "15309",
-              "period": "1",
-              "clock": "15:33",
-              "scorerRef": "900008",
-              "assistRefs": [
-                "900016"
-              ]
-            },
-            {
-              "seq": 3,
-              "side": "home",
-              "leagueTeamRef": "15309",
-              "period": "1",
-              "clock": "13:56",
-              "scorerRef": "900009",
-              "assistRefs": []
-            },
-            {
-              "seq": 4,
-              "side": "away",
-              "leagueTeamRef": "9939",
-              "period": "1",
-              "clock": "9:20",
-              "scorerRef": "900003",
-              "assistRefs": [
-                "900001"
-              ]
-            },
-            {
-              "seq": 5,
-              "side": "home",
-              "leagueTeamRef": "15309",
-              "period": "1",
-              "clock": "2:55",
-              "scorerRef": "900010",
-              "assistRefs": [
-                "900017",
-                "900008"
-              ],
-              "strength": "SH"
-            },
-            {
-              "seq": 6,
-              "side": "home",
-              "leagueTeamRef": "15309",
-              "period": "2",
-              "clock": "16:42",
-              "scorerRef": "900015",
-              "assistRefs": []
-            },
-            {
-              "seq": 7,
-              "side": "home",
-              "leagueTeamRef": "15309",
-              "period": "2",
-              "clock": "15:05",
-              "scorerRef": "900008",
-              "assistRefs": []
-            },
-            {
-              "seq": 8,
-              "side": "home",
-              "leagueTeamRef": "15309",
-              "period": "3",
-              "clock": "10:44",
-              "scorerRef": "900010",
-              "assistRefs": [
-                "900018"
-              ]
-            },
-            {
-              "seq": 9,
-              "side": "away",
-              "leagueTeamRef": "9939",
-              "period": "3",
-              "clock": "10:35",
-              "scorerRef": "900019",
-              "assistRefs": [
-                "900002"
-              ]
-            },
-            {
-              "seq": 10,
-              "side": "home",
-              "leagueTeamRef": "15309",
-              "period": "3",
-              "clock": "7:52",
-              "scorerRef": "900010",
-              "assistRefs": []
-            }
-          ],
-          "penalties": [
-            {
-              "seq": 1,
-              "side": "away",
-              "leagueTeamRef": "9939",
-              "playerRef": "900001",
-              "bench": false,
-              "period": "1",
-              "clock": "8:21",
-              "infraction": "Hooking",
-              "seconds": 120
-            },
-            {
-              "seq": 2,
-              "side": "home",
-              "leagueTeamRef": "15309",
-              "playerRef": "900020",
-              "bench": false,
-              "period": "1",
-              "clock": "5:18",
-              "infraction": "Tripping",
-              "seconds": 120
-            },
-            {
-              "seq": 3,
-              "side": "away",
-              "leagueTeamRef": "9939",
-              "playerRef": "900001",
-              "bench": false,
-              "period": "3",
-              "clock": "0:01",
-              "infraction": "Roughing",
-              "seconds": 120
-            }
-          ],
-          "gameRef": "53470",
-          "seasonRef": "2132",
-          "score": {
-            "home": 8,
-            "away": 2
-          }
-        }
-      },
       "scoresheet": {
         "hash": "bf5157e8e5cb1d3c07eeefd410e255457e75c29793852e5940d7761894dd67b2",
         "page": {
@@ -1483,6 +1120,177 @@
           "localTime": "21:15",
           "division": "Division 8A",
           "arena": "Olympic View Arena",
+          "score": {
+            "home": 8,
+            "away": 2
+          }
+        }
+      },
+      "summary": {
+        "hash": "057ed6a02bd4d76bb324f1f0fb7942cbe05ae723fdda00fee36e4f97d7b8999c",
+        "page": {
+          "coverage": {
+            "complete": true,
+            "confirmed": true
+          },
+          "warnings": [],
+          "teams": [
+            {
+              "side": "away",
+              "leagueTeamRef": "9939",
+              "name": "Scrooge McPuck",
+              "logoFile": "McPucks24.png"
+            },
+            {
+              "side": "home",
+              "leagueTeamRef": "15309",
+              "name": "Orcas",
+              "logoFile": "Orcas-Logo.png"
+            }
+          ],
+          "goals": [
+            {
+              "seq": 1,
+              "side": "home",
+              "leagueTeamRef": "15309",
+              "period": "1",
+              "clock": "17:26",
+              "scorerRef": "900015",
+              "assistRefs": [
+                "900013"
+              ]
+            },
+            {
+              "seq": 2,
+              "side": "home",
+              "leagueTeamRef": "15309",
+              "period": "1",
+              "clock": "15:33",
+              "scorerRef": "900008",
+              "assistRefs": [
+                "900016"
+              ]
+            },
+            {
+              "seq": 3,
+              "side": "home",
+              "leagueTeamRef": "15309",
+              "period": "1",
+              "clock": "13:56",
+              "scorerRef": "900009",
+              "assistRefs": []
+            },
+            {
+              "seq": 4,
+              "side": "away",
+              "leagueTeamRef": "9939",
+              "period": "1",
+              "clock": "9:20",
+              "scorerRef": "900003",
+              "assistRefs": [
+                "900001"
+              ]
+            },
+            {
+              "seq": 5,
+              "side": "home",
+              "leagueTeamRef": "15309",
+              "period": "1",
+              "clock": "2:55",
+              "scorerRef": "900010",
+              "assistRefs": [
+                "900017",
+                "900008"
+              ],
+              "strength": "SH"
+            },
+            {
+              "seq": 6,
+              "side": "home",
+              "leagueTeamRef": "15309",
+              "period": "2",
+              "clock": "16:42",
+              "scorerRef": "900015",
+              "assistRefs": []
+            },
+            {
+              "seq": 7,
+              "side": "home",
+              "leagueTeamRef": "15309",
+              "period": "2",
+              "clock": "15:05",
+              "scorerRef": "900008",
+              "assistRefs": []
+            },
+            {
+              "seq": 8,
+              "side": "home",
+              "leagueTeamRef": "15309",
+              "period": "3",
+              "clock": "10:44",
+              "scorerRef": "900010",
+              "assistRefs": [
+                "900018"
+              ]
+            },
+            {
+              "seq": 9,
+              "side": "away",
+              "leagueTeamRef": "9939",
+              "period": "3",
+              "clock": "10:35",
+              "scorerRef": "900019",
+              "assistRefs": [
+                "900002"
+              ]
+            },
+            {
+              "seq": 10,
+              "side": "home",
+              "leagueTeamRef": "15309",
+              "period": "3",
+              "clock": "7:52",
+              "scorerRef": "900010",
+              "assistRefs": []
+            }
+          ],
+          "penalties": [
+            {
+              "seq": 1,
+              "side": "away",
+              "leagueTeamRef": "9939",
+              "playerRef": "900001",
+              "bench": false,
+              "period": "1",
+              "clock": "8:21",
+              "infraction": "Hooking",
+              "seconds": 120
+            },
+            {
+              "seq": 2,
+              "side": "home",
+              "leagueTeamRef": "15309",
+              "playerRef": "900020",
+              "bench": false,
+              "period": "1",
+              "clock": "5:18",
+              "infraction": "Tripping",
+              "seconds": 120
+            },
+            {
+              "seq": 3,
+              "side": "away",
+              "leagueTeamRef": "9939",
+              "playerRef": "900001",
+              "bench": false,
+              "period": "3",
+              "clock": "0:01",
+              "infraction": "Roughing",
+              "seconds": 120
+            }
+          ],
+          "gameRef": "53470",
+          "seasonRef": "2132",
           "score": {
             "home": 8,
             "away": 2
@@ -1919,245 +1727,245 @@
         "league_ref": "9941",
         "player_ref": "7530",
         "name": "Player 4",
-        "seen_at": 1893952810
+        "seen_at": 1893952800
       },
       {
         "provider": "khl",
         "league_ref": "9941",
         "player_ref": "900001",
         "name": "Player 30",
-        "seen_at": 1893672970
+        "seen_at": 1893672920
       },
       {
         "provider": "khl",
         "league_ref": "9941",
         "player_ref": "900002",
         "name": "Player 21",
-        "seen_at": 1893672970
+        "seen_at": 1893672920
       },
       {
         "provider": "khl",
         "league_ref": "9941",
         "player_ref": "900003",
         "name": "Player 29",
-        "seen_at": 1893672970
+        "seen_at": 1893672920
       },
       {
         "provider": "khl",
         "league_ref": "9941",
         "player_ref": "900006",
         "name": "PLAYER 16",
-        "seen_at": 1893672970
+        "seen_at": 1893672920
       },
       {
         "provider": "khl",
         "league_ref": "9941",
         "player_ref": "900008",
         "name": "Player 7",
-        "seen_at": 1893672970
+        "seen_at": 1893672920
       },
       {
         "provider": "khl",
         "league_ref": "9941",
         "player_ref": "900009",
         "name": "Player 6",
-        "seen_at": 1893672970
+        "seen_at": 1893672920
       },
       {
         "provider": "khl",
         "league_ref": "9941",
         "player_ref": "900010",
         "name": "Player 13",
-        "seen_at": 1893672970
+        "seen_at": 1893672920
       },
       {
         "provider": "khl",
         "league_ref": "9941",
         "player_ref": "900011",
         "name": "Player 8",
-        "seen_at": 1893672970
+        "seen_at": 1893672920
       },
       {
         "provider": "khl",
         "league_ref": "9941",
         "player_ref": "900013",
         "name": "Player 1",
-        "seen_at": 1893672970
+        "seen_at": 1893672920
       },
       {
         "provider": "khl",
         "league_ref": "9941",
         "player_ref": "900015",
         "name": "Player 14",
-        "seen_at": 1893672970
+        "seen_at": 1893672920
       },
       {
         "provider": "khl",
         "league_ref": "9941",
         "player_ref": "900016",
         "name": "Player 5",
-        "seen_at": 1893672970
+        "seen_at": 1893672920
       },
       {
         "provider": "khl",
         "league_ref": "9941",
         "player_ref": "900017",
         "name": "Player 11",
-        "seen_at": 1893672970
+        "seen_at": 1893672920
       },
       {
         "provider": "khl",
         "league_ref": "9941",
         "player_ref": "900018",
         "name": "Player 2",
-        "seen_at": 1893672970
+        "seen_at": 1893672920
       },
       {
         "provider": "khl",
         "league_ref": "9941",
         "player_ref": "900019",
         "name": "Player 19",
-        "seen_at": 1893672970
+        "seen_at": 1893672920
       },
       {
         "provider": "khl",
         "league_ref": "9941",
         "player_ref": "900020",
         "name": "Player 15",
-        "seen_at": 1893672970
+        "seen_at": 1893672920
       },
       {
         "provider": "khl",
         "league_ref": "9941",
         "player_ref": "900021",
         "name": "Player 18",
-        "seen_at": 1893672970
+        "seen_at": 1893672920
       },
       {
         "provider": "khl",
         "league_ref": "9941",
         "player_ref": "900022",
         "name": "Player 20",
-        "seen_at": 1893672970
+        "seen_at": 1893672920
       },
       {
         "provider": "khl",
         "league_ref": "9941",
         "player_ref": "900023",
         "name": "Player 22",
-        "seen_at": 1893672970
+        "seen_at": 1893672920
       },
       {
         "provider": "khl",
         "league_ref": "9941",
         "player_ref": "900024",
         "name": "Player 23",
-        "seen_at": 1893672970
+        "seen_at": 1893672920
       },
       {
         "provider": "khl",
         "league_ref": "9941",
         "player_ref": "900025",
         "name": "Player 24",
-        "seen_at": 1893672970
+        "seen_at": 1893672920
       },
       {
         "provider": "khl",
         "league_ref": "9941",
         "player_ref": "900026",
         "name": "Player 25",
-        "seen_at": 1893672970
+        "seen_at": 1893672920
       },
       {
         "provider": "khl",
         "league_ref": "9941",
         "player_ref": "900027",
         "name": "Player 26",
-        "seen_at": 1893672970
+        "seen_at": 1893672920
       },
       {
         "provider": "khl",
         "league_ref": "9941",
         "player_ref": "900028",
         "name": "Player 27",
-        "seen_at": 1893672970
+        "seen_at": 1893672920
       },
       {
         "provider": "khl",
         "league_ref": "9941",
         "player_ref": "900029",
         "name": "Player 28",
-        "seen_at": 1893672970
+        "seen_at": 1893672920
       },
       {
         "provider": "khl",
         "league_ref": "9941",
         "player_ref": "900030",
         "name": "PLAYER 17",
-        "seen_at": 1893672970
+        "seen_at": 1893672920
       },
       {
         "provider": "khl",
         "league_ref": "9941",
         "player_ref": "900031",
         "name": "Player 3",
-        "seen_at": 1893672970
+        "seen_at": 1893672920
       },
       {
         "provider": "khl",
         "league_ref": "9941",
         "player_ref": "900032",
         "name": "Player 4",
-        "seen_at": 1893672970
+        "seen_at": 1893672920
       },
       {
         "provider": "khl",
         "league_ref": "9941",
         "player_ref": "900033",
         "name": "Player 9",
-        "seen_at": 1893672970
+        "seen_at": 1893672920
       },
       {
         "provider": "khl",
         "league_ref": "9941",
         "player_ref": "900034",
         "name": "Player 10",
-        "seen_at": 1893672970
+        "seen_at": 1893672920
       },
       {
         "provider": "khl",
         "league_ref": "9941",
         "player_ref": "900035",
         "name": "Player 12",
-        "seen_at": 1893672970
+        "seen_at": 1893672920
       },
       {
         "provider": "khl",
         "league_ref": "9941",
         "player_ref": "910001",
         "name": "Player 1",
-        "seen_at": 1893952810
+        "seen_at": 1893952800
       },
       {
         "provider": "khl",
         "league_ref": "9941",
         "player_ref": "910002",
         "name": "Player 2",
-        "seen_at": 1893952810
+        "seen_at": 1893952800
       },
       {
         "provider": "khl",
         "league_ref": "9941",
         "player_ref": "910003",
         "name": "Player 3",
-        "seen_at": 1893952810
+        "seen_at": 1893952800
       },
       {
         "provider": "khl",
         "league_ref": "9941",
         "player_ref": "910005",
         "name": "Player 5",
-        "seen_at": 1893952810
+        "seen_at": 1893952800
       }
     ],
     "league_roster": [
@@ -2170,7 +1978,7 @@
         "roster_number": "3",
         "position": "S",
         "first_seen": 1893528020,
-        "last_seen": 1893952810,
+        "last_seen": 1893952800,
         "removed_at": null
       },
       {
@@ -2182,7 +1990,7 @@
         "roster_number": "0",
         "position": "G",
         "first_seen": 1893528020,
-        "last_seen": 1893952810,
+        "last_seen": 1893952800,
         "removed_at": null
       },
       {
@@ -2194,7 +2002,7 @@
         "roster_number": "0",
         "position": "S",
         "first_seen": 1893528020,
-        "last_seen": 1893952810,
+        "last_seen": 1893952800,
         "removed_at": null
       },
       {
@@ -2206,7 +2014,7 @@
         "roster_number": "1",
         "position": "G",
         "first_seen": 1893528020,
-        "last_seen": 1893952810,
+        "last_seen": 1893952800,
         "removed_at": null
       },
       {
@@ -2218,7 +2026,7 @@
         "roster_number": "4",
         "position": "S",
         "first_seen": 1893528020,
-        "last_seen": 1893952810,
+        "last_seen": 1893952800,
         "removed_at": null
       }
     ],
@@ -2309,13 +2117,13 @@
         "roll_call_confirmed_by": null,
         "roll_call_confirmed_at": null,
         "revision": 3,
-        "gameday_revision": 9,
+        "gameday_revision": 7,
         "created_at": 1893528010,
         "updated_at": 1893952820,
         "archived_at": null,
         "forfeit_reason": null,
         "forfeit_reason_by": null,
-        "final_at": 1893640500
+        "final_at": 1893640510
       },
       {
         "id": "game-57001#1",
@@ -2354,10 +2162,10 @@
         "time_issue": null,
         "roll_call_confirmed_by": null,
         "roll_call_confirmed_at": null,
-        "revision": 2,
-        "gameday_revision": 5,
+        "revision": 0,
+        "gameday_revision": 3,
         "created_at": 1893528010,
-        "updated_at": 1893640580,
+        "updated_at": 1893528010,
         "archived_at": null,
         "forfeit_reason": null,
         "forfeit_reason_by": null,
@@ -2367,18 +2175,8 @@
     "game_changes": [
       {
         "id": 1,
-        "game_id": "game-57001#1",
-        "at": 1893635100,
-        "source": "league",
-        "field": "status",
-        "before": "scheduled",
-        "after": "cancelled",
-        "actor_id": null
-      },
-      {
-        "id": 2,
         "game_id": "game-53470#1",
-        "at": 1893640500,
+        "at": 1893640510,
         "source": "league",
         "field": "status",
         "before": "scheduled",
@@ -2386,9 +2184,9 @@
         "actor_id": null
       },
       {
-        "id": 3,
+        "id": 2,
         "game_id": "game-53470#1",
-        "at": 1893640500,
+        "at": 1893640510,
         "source": "league",
         "field": "result",
         "before": null,
@@ -2396,19 +2194,9 @@
         "actor_id": null
       },
       {
-        "id": 4,
-        "game_id": "game-57001#1",
-        "at": 1893640580,
-        "source": "league",
-        "field": "status",
-        "before": "cancelled",
-        "after": "scheduled",
-        "actor_id": null
-      },
-      {
-        "id": 5,
+        "id": 3,
         "game_id": "game-53470#1",
-        "at": 1893852010,
+        "at": 1893952810,
         "source": "league",
         "field": "result",
         "before": "4-2",
@@ -2416,7 +2204,7 @@
         "actor_id": null
       },
       {
-        "id": 6,
+        "id": 4,
         "game_id": "game-53470#1",
         "at": 1893952820,
         "source": "league",
@@ -2445,7 +2233,7 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672970
+        "fetched_at": 1893672920
       },
       {
         "provider": "khl",
@@ -2465,7 +2253,7 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672970
+        "fetched_at": 1893672920
       },
       {
         "provider": "khl",
@@ -2485,7 +2273,7 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672970
+        "fetched_at": 1893672920
       },
       {
         "provider": "khl",
@@ -2505,7 +2293,7 @@
         "minutes": "27:00",
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672970
+        "fetched_at": 1893672920
       },
       {
         "provider": "khl",
@@ -2525,7 +2313,7 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672970
+        "fetched_at": 1893672920
       },
       {
         "provider": "khl",
@@ -2545,7 +2333,7 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672970
+        "fetched_at": 1893672920
       },
       {
         "provider": "khl",
@@ -2565,7 +2353,7 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672970
+        "fetched_at": 1893672920
       },
       {
         "provider": "khl",
@@ -2585,7 +2373,7 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672970
+        "fetched_at": 1893672920
       },
       {
         "provider": "khl",
@@ -2605,7 +2393,7 @@
         "minutes": "54:00",
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672970
+        "fetched_at": 1893672920
       },
       {
         "provider": "khl",
@@ -2625,7 +2413,7 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672970
+        "fetched_at": 1893672920
       },
       {
         "provider": "khl",
@@ -2645,7 +2433,7 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672970
+        "fetched_at": 1893672920
       },
       {
         "provider": "khl",
@@ -2665,7 +2453,7 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672970
+        "fetched_at": 1893672920
       },
       {
         "provider": "khl",
@@ -2685,7 +2473,7 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672970
+        "fetched_at": 1893672920
       },
       {
         "provider": "khl",
@@ -2705,7 +2493,7 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672970
+        "fetched_at": 1893672920
       },
       {
         "provider": "khl",
@@ -2725,7 +2513,7 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672970
+        "fetched_at": 1893672920
       },
       {
         "provider": "khl",
@@ -2745,7 +2533,7 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672970
+        "fetched_at": 1893672920
       },
       {
         "provider": "khl",
@@ -2765,7 +2553,7 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672970
+        "fetched_at": 1893672920
       },
       {
         "provider": "khl",
@@ -2785,7 +2573,7 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672970
+        "fetched_at": 1893672920
       },
       {
         "provider": "khl",
@@ -2805,7 +2593,7 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672970
+        "fetched_at": 1893672920
       },
       {
         "provider": "khl",
@@ -2825,7 +2613,7 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672970
+        "fetched_at": 1893672920
       },
       {
         "provider": "khl",
@@ -2845,7 +2633,7 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672970
+        "fetched_at": 1893672920
       },
       {
         "provider": "khl",
@@ -2865,7 +2653,7 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672970
+        "fetched_at": 1893672920
       },
       {
         "provider": "khl",
@@ -2885,7 +2673,7 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672970
+        "fetched_at": 1893672920
       },
       {
         "provider": "khl",
@@ -2905,7 +2693,7 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672970
+        "fetched_at": 1893672920
       },
       {
         "provider": "khl",
@@ -2925,7 +2713,7 @@
         "minutes": "27:00",
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672970
+        "fetched_at": 1893672920
       },
       {
         "provider": "khl",
@@ -2945,7 +2733,7 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672970
+        "fetched_at": 1893672920
       },
       {
         "provider": "khl",
@@ -2965,7 +2753,7 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672970
+        "fetched_at": 1893672920
       },
       {
         "provider": "khl",
@@ -2985,7 +2773,7 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672970
+        "fetched_at": 1893672920
       },
       {
         "provider": "khl",
@@ -3005,7 +2793,7 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672970
+        "fetched_at": 1893672920
       },
       {
         "provider": "khl",
@@ -3025,7 +2813,7 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672970
+        "fetched_at": 1893672920
       }
     ],
     "game_goals": [
@@ -3312,33 +3100,24 @@
       },
       {
         "id": 16,
-        "job_id": "schedule-check:t1:2132:d2030-01-02",
-        "team_id": "t1",
-        "kind": "schedule-check",
-        "outcome": "applied",
-        "detail": "{\"season\":\"2132\",\"complete\":true,\"inserted\":0,\"changed\":0,\"adopted\":0,\"held\":0,\"warnings\":0}",
-        "at": 1893592800
-      },
-      {
-        "id": 17,
         "job_id": "suspensions:khl:9941:d2030-01-02:p1",
         "team_id": "t1",
         "kind": "suspensions",
         "outcome": "applied",
         "detail": "{\"page\":1,\"rows\":25,\"stop\":null}",
-        "at": 1893592810
+        "at": 1893592800
       },
       {
-        "id": 18,
+        "id": 17,
         "job_id": "suspensions:khl:9941:d2030-01-02:p2",
         "team_id": "t1",
         "kind": "suspensions",
         "outcome": "applied",
         "detail": "{\"page\":2,\"rows\":3,\"stop\":\"short\"}",
-        "at": 1893592860
+        "at": 1893592810
       },
       {
-        "id": 19,
+        "id": 18,
         "job_id": "schedule-check:t1:2132:pre:game-53470#1:1893625200",
         "team_id": "t1",
         "kind": "schedule-check",
@@ -3347,35 +3126,17 @@
         "at": 1893603600
       },
       {
+        "id": 19,
+        "job_id": "results:game-53470#1:1893629700:h3",
+        "team_id": null,
+        "kind": "results",
+        "outcome": "applied",
+        "detail": "{\"season\":\"2132\",\"complete\":true,\"inserted\":0,\"changed\":1,\"adopted\":0,\"held\":0,\"warnings\":0}",
+        "at": 1893640510
+      },
+      {
         "id": 20,
-        "job_id": "results:game-53470#1:1893629700:t1",
-        "team_id": null,
-        "kind": "results",
-        "outcome": "applied",
-        "detail": "{\"season\":\"2132\",\"complete\":true,\"inserted\":0,\"changed\":0,\"adopted\":0,\"held\":0,\"warnings\":0}",
-        "at": 1893631510
-      },
-      {
-        "id": 21,
-        "job_id": "results:game-53470#1:1893629700:t2",
-        "team_id": null,
-        "kind": "results",
-        "outcome": "applied",
-        "detail": "{\"season\":\"2132\",\"complete\":true,\"inserted\":0,\"changed\":1,\"adopted\":0,\"held\":0,\"warnings\":0}",
-        "at": 1893635100
-      },
-      {
-        "id": 22,
-        "job_id": "results:game-53470#1:1893629700:t3",
-        "team_id": null,
-        "kind": "results",
-        "outcome": "applied",
-        "detail": "{\"season\":\"2132\",\"complete\":true,\"inserted\":0,\"changed\":1,\"adopted\":0,\"held\":0,\"warnings\":0}",
-        "at": 1893640500
-      },
-      {
-        "id": 23,
-        "job_id": "game-sheet:game-53470#1:final:scoresheet",
+        "job_id": "game-sheet:game-53470#1:h3:scoresheet",
         "team_id": "t1",
         "kind": "game-sheet",
         "outcome": "applied",
@@ -3383,8 +3144,8 @@
         "at": 1893640560
       },
       {
-        "id": 24,
-        "job_id": "game-sheet:game-53470#1:final:summary",
+        "id": 21,
+        "job_id": "game-sheet:game-53470#1:h3:summary",
         "team_id": "t1",
         "kind": "game-sheet",
         "outcome": "applied",
@@ -3392,26 +3153,17 @@
         "at": 1893640570
       },
       {
-        "id": 25,
-        "job_id": "results:game-53470#1:1893629700:csv",
-        "team_id": "t1",
-        "kind": "results",
-        "outcome": "applied",
-        "detail": "{\"season\":\"2132\",\"complete\":true,\"inserted\":0,\"changed\":1,\"adopted\":0,\"held\":0,\"warnings\":0}",
-        "at": 1893640580
-      },
-      {
-        "id": 26,
-        "job_id": "game-sheet:game-53470#1:final:team-stats",
+        "id": 22,
+        "job_id": "game-sheet:game-53470#1:h3:team-stats",
         "team_id": "t1",
         "kind": "game-sheet",
         "outcome": "applied",
         "detail": "{\"error\":\"not published\"}",
-        "at": 1893640590
+        "at": 1893640580
       },
       {
-        "id": 27,
-        "job_id": "game-sheet:game-53470#1:r12:summary",
+        "id": 23,
+        "job_id": "game-sheet:game-53470#1:h12:scoresheet",
         "team_id": "t1",
         "kind": "game-sheet",
         "outcome": "applied",
@@ -3419,70 +3171,52 @@
         "at": 1893672900
       },
       {
-        "id": 28,
-        "job_id": "game-sheet:game-53470#1:r12:scoresheet",
+        "id": 24,
+        "job_id": "game-sheet:game-53470#1:h12:summary",
         "team_id": "t1",
         "kind": "game-sheet",
         "outcome": "applied",
         "detail": "{}",
-        "at": 1893672960
+        "at": 1893672910
       },
       {
-        "id": 29,
-        "job_id": "game-sheet:game-53470#1:r12:team-stats",
+        "id": 25,
+        "job_id": "game-sheet:game-53470#1:h12:team-stats",
         "team_id": "t1",
         "kind": "game-sheet",
         "outcome": "applied",
         "detail": "{}",
-        "at": 1893672970
+        "at": 1893672920
       },
       {
-        "id": 30,
-        "job_id": "schedule-check:t1:2132:d2030-01-03",
-        "team_id": "t1",
-        "kind": "schedule-check",
-        "outcome": "applied",
-        "detail": "{\"season\":\"2132\",\"complete\":true,\"inserted\":0,\"changed\":0,\"adopted\":0,\"held\":0,\"warnings\":0}",
-        "at": 1893679200
-      },
-      {
-        "id": 31,
+        "id": 26,
         "job_id": "suspensions:khl:9941:d2030-01-03:p1",
         "team_id": "t1",
         "kind": "suspensions",
         "outcome": "applied",
         "detail": "{\"page\":1,\"rows\":25,\"stop\":null}",
-        "at": 1893679210
+        "at": 1893679200
       },
       {
-        "id": 32,
+        "id": 27,
         "job_id": "suspensions:khl:9941:d2030-01-03:p2",
         "team_id": "t1",
         "kind": "suspensions",
         "outcome": "applied",
         "detail": "{\"page\":2,\"rows\":3,\"stop\":\"short\"}",
-        "at": 1893679260
+        "at": 1893679210
       },
       {
-        "id": 33,
-        "job_id": "schedule-check:t1:2132:d2030-01-04",
-        "team_id": "t1",
-        "kind": "schedule-check",
-        "outcome": "applied",
-        "detail": "{\"season\":\"2132\",\"complete\":true,\"inserted\":0,\"changed\":0,\"adopted\":0,\"held\":0,\"warnings\":0}",
-        "at": 1893765610
-      },
-      {
-        "id": 34,
+        "id": 28,
         "job_id": "suspensions:khl:9941:d2030-01-04:p1",
         "team_id": "t1",
         "kind": "suspensions",
         "outcome": "applied",
         "detail": "{\"page\":1,\"rows\":25,\"stop\":null}",
-        "at": 1893765620
+        "at": 1893765610
       },
       {
-        "id": 35,
+        "id": 29,
         "job_id": "suspensions:khl:9941:d2030-01-04:p2",
         "team_id": "t1",
         "kind": "suspensions",
@@ -3491,43 +3225,16 @@
         "at": 1893765660
       },
       {
-        "id": 36,
-        "job_id": "game-sheet:game-53470#1:r48:summary",
-        "team_id": "t1",
-        "kind": "game-sheet",
-        "outcome": "applied",
-        "detail": "{}",
-        "at": 1893802500
-      },
-      {
-        "id": 37,
-        "job_id": "results:game-53470#1:1893629700:late",
-        "team_id": "t1",
-        "kind": "results",
-        "outcome": "applied",
-        "detail": "{\"season\":\"2132\",\"complete\":true,\"inserted\":0,\"changed\":0,\"adopted\":0,\"held\":0,\"warnings\":0}",
-        "at": 1893802510
-      },
-      {
-        "id": 38,
-        "job_id": "schedule-check:t1:2132:d2030-01-05",
-        "team_id": "t1",
-        "kind": "schedule-check",
-        "outcome": "applied",
-        "detail": "{\"season\":\"2132\",\"complete\":true,\"inserted\":0,\"changed\":1,\"adopted\":0,\"held\":0,\"warnings\":0}",
-        "at": 1893852010
-      },
-      {
-        "id": 39,
+        "id": 30,
         "job_id": "suspensions:khl:9941:d2030-01-05:p1",
         "team_id": "t1",
         "kind": "suspensions",
         "outcome": "applied",
         "detail": "{\"page\":1,\"rows\":25,\"stop\":null}",
-        "at": 1893852020
+        "at": 1893852010
       },
       {
-        "id": 40,
+        "id": 31,
         "job_id": "suspensions:khl:9941:d2030-01-05:p2",
         "team_id": "t1",
         "kind": "suspensions",
@@ -3536,25 +3243,16 @@
         "at": 1893852060
       },
       {
-        "id": 41,
-        "job_id": "schedule-check:t1:2132:d2030-01-06",
-        "team_id": "t1",
-        "kind": "schedule-check",
-        "outcome": "retry",
-        "detail": "{\"error\":\"status 404\",\"attempts\":1}",
-        "at": 1893938410
-      },
-      {
-        "id": 42,
+        "id": 32,
         "job_id": "suspensions:khl:9941:d2030-01-06:p1",
         "team_id": "t1",
         "kind": "suspensions",
         "outcome": "applied",
         "detail": "{\"page\":1,\"rows\":25,\"stop\":null}",
-        "at": 1893938420
+        "at": 1893938410
       },
       {
-        "id": 43,
+        "id": 33,
         "job_id": "suspensions:khl:9941:d2030-01-06:p2",
         "team_id": "t1",
         "kind": "suspensions",
@@ -3563,70 +3261,25 @@
         "at": 1893938460
       },
       {
-        "id": 44,
-        "job_id": "schedule-check:t1:2132:d2030-01-06",
-        "team_id": "t1",
-        "kind": "schedule-check",
-        "outcome": "retry",
-        "detail": "{\"error\":\"status 404\",\"attempts\":2}",
-        "at": 1893938710
-      },
-      {
-        "id": 45,
-        "job_id": "schedule-check:t1:2132:d2030-01-06",
-        "team_id": "t1",
-        "kind": "schedule-check",
-        "outcome": "retry",
-        "detail": "{\"error\":\"status 404\",\"attempts\":3}",
-        "at": 1893939310
-      },
-      {
-        "id": 46,
-        "job_id": "schedule-check:t1:2132:d2030-01-06",
-        "team_id": "t1",
-        "kind": "schedule-check",
-        "outcome": "retry",
-        "detail": "{\"error\":\"status 404\",\"attempts\":4}",
-        "at": 1893940510
-      },
-      {
-        "id": 47,
-        "job_id": "schedule-check:t1:2132:d2030-01-06",
-        "team_id": "t1",
-        "kind": "schedule-check",
-        "outcome": "failed",
-        "detail": "{\"error\":\"status 404\",\"attempts\":5}",
-        "at": 1893942910
-      },
-      {
-        "id": 48,
-        "job_id": "sync:t1:2132:1893952800000:schedule",
-        "team_id": "t1",
-        "kind": "schedule-check",
-        "outcome": "applied",
-        "detail": "{\"season\":\"2132\",\"complete\":true,\"inserted\":0,\"changed\":0,\"adopted\":0,\"held\":0,\"warnings\":0}",
-        "at": 1893952800
-      },
-      {
-        "id": 49,
-        "job_id": "schedule-check:t1:2132:d2030-01-06",
-        "team_id": "t1",
-        "kind": "schedule-check",
-        "outcome": "applied",
-        "detail": "{\"season\":\"2132\",\"complete\":true,\"inserted\":0,\"changed\":0,\"adopted\":0,\"held\":0,\"warnings\":0}",
-        "at": 1893952800
-      },
-      {
-        "id": 50,
+        "id": 34,
         "job_id": "sync:t1:2132:1893952800000:roster",
         "team_id": "t1",
         "kind": "roster",
         "outcome": "applied",
         "detail": "{\"season\":\"2132\",\"complete\":true,\"inserted\":0,\"changed\":0,\"adopted\":0,\"held\":0,\"warnings\":0}",
+        "at": 1893952800
+      },
+      {
+        "id": 35,
+        "job_id": "sync:t1:2132:1893952800000:schedule",
+        "team_id": "t1",
+        "kind": "schedule-check",
+        "outcome": "applied",
+        "detail": "{\"season\":\"2132\",\"complete\":true,\"inserted\":0,\"changed\":1,\"adopted\":0,\"held\":0,\"warnings\":0}",
         "at": 1893952810
       },
       {
-        "id": 51,
+        "id": 36,
         "job_id": "sync:t1:2132:1893952800000:ticker",
         "team_id": null,
         "kind": "results",
@@ -3635,7 +3288,7 @@
         "at": 1893952820
       },
       {
-        "id": 52,
+        "id": 37,
         "job_id": "suspensions:khl:9941:now1893952800000:p1",
         "team_id": "t1",
         "kind": "suspensions",
@@ -3646,57 +3299,8 @@
     ],
     "logo_images": []
   },
-  "alerts": [
-    {
-      "id": "league:failed:t1:1893942910",
-      "kind": "league-alert",
-      "channel_id": "300000000000000001",
-      "subject": "failed:t1",
-      "active": 1,
-      "publish_at": 1893945600000,
-      "expires_at": 1894547710000,
-      "message_id": "900000000000000024",
-      "published_revision": 0,
-      "attempts": 0,
-      "message": {
-        "flags": 32768,
-        "components": [
-          {
-            "type": 17,
-            "accent_color": 2662524,
-            "components": [
-              {
-                "type": 10,
-                "content": "## Pucks\n<:sharpen_sync:1580191658044035194> League sync is back"
-              },
-              {
-                "type": 1,
-                "components": [
-                  {
-                    "type": 2,
-                    "style": 5,
-                    "label": "Open league",
-                    "url": "https://sharpen.here/league",
-                    "emoji": {
-                      "id": "1580191596391964774",
-                      "name": "sharpen_league",
-                      "animated": false
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "allowed_mentions": {
-          "parse": []
-        }
-      }
-    }
-  ],
-  "discord": [
-    "PATCH channels/300000000000000001/messages/900000000000000023"
-  ],
+  "alerts": [],
+  "discord": [],
   "feed": {
     "kv": {
       "lastSent": 1893952830100,
@@ -3750,8 +3354,8 @@
         "last_modified": null,
         "body_bytes": 1057,
         "body_hash": "a9a468319d82c800756101c6de6319c3f73e182af7f903a01615c78bb7d81bd7",
-        "fetched_at": 1893952810100,
-        "expires_at": 1894039210100
+        "fetched_at": 1893952800100,
+        "expires_at": 1894039200100
       },
       {
         "key": "khl:schedule:2132:9939",
@@ -3761,8 +3365,8 @@
         "last_modified": null,
         "body_bytes": 729,
         "body_hash": "443b1af311cd8e76f803f8f45d42086fc0a588c9564e8c0e6dddb0ad050d0f48",
-        "fetched_at": 1893952800100,
-        "expires_at": 1893956400100
+        "fetched_at": 1893952810100,
+        "expires_at": 1893956410100
       },
       {
         "key": "khl:scoresheet:53470",
@@ -3772,8 +3376,8 @@
         "last_modified": null,
         "body_bytes": 107372,
         "body_hash": "bf5157e8e5cb1d3c07eeefd410e255457e75c29793852e5940d7761894dd67b2",
-        "fetched_at": 1893672960000,
-        "expires_at": 1893676560000
+        "fetched_at": 1893672900000,
+        "expires_at": 1893676500000
       },
       {
         "key": "khl:scoresheet:56740",
@@ -3794,8 +3398,8 @@
         "last_modified": null,
         "body_bytes": 24578,
         "body_hash": "057ed6a02bd4d76bb324f1f0fb7942cbe05ae723fdda00fee36e4f97d7b8999c",
-        "fetched_at": 1893802500000,
-        "expires_at": 1893806100000
+        "fetched_at": 1893672910000,
+        "expires_at": 1893676510000
       },
       {
         "key": "khl:summary:56740",
@@ -3838,8 +3442,8 @@
         "last_modified": null,
         "body_bytes": 5703,
         "body_hash": "03a118061e0ea352670b5ed445321be5947d2d6c748a5d0a5aaf7461db849623",
-        "fetched_at": 1893672970000,
-        "expires_at": 1893676570000
+        "fetched_at": 1893672920000,
+        "expires_at": 1893676520000
       },
       {
         "key": "khl:team-stats:56740",
@@ -3906,7 +3510,7 @@
         "day": "2030-01-02",
         "guild_id": "*",
         "cls": 5,
-        "count": 6
+        "count": 4
       },
       {
         "day": "2030-01-02",
@@ -3924,7 +3528,7 @@
         "day": "2030-01-02",
         "guild_id": "100000000000000002",
         "cls": 5,
-        "count": 5
+        "count": 3
       },
       {
         "day": "2030-01-03",
@@ -3935,14 +3539,8 @@
       {
         "day": "2030-01-03",
         "guild_id": "100000000000000002",
-        "cls": 2,
+        "cls": 4,
         "count": 3
-      },
-      {
-        "day": "2030-01-03",
-        "guild_id": "100000000000000002",
-        "cls": 5,
-        "count": 1
       },
       {
         "day": "2030-01-04",
@@ -3951,28 +3549,10 @@
         "count": 3
       },
       {
-        "day": "2030-01-04",
-        "guild_id": "100000000000000002",
-        "cls": 2,
-        "count": 2
-      },
-      {
-        "day": "2030-01-04",
-        "guild_id": "100000000000000002",
-        "cls": 5,
-        "count": 1
-      },
-      {
         "day": "2030-01-05",
         "guild_id": "*",
         "cls": 5,
         "count": 3
-      },
-      {
-        "day": "2030-01-05",
-        "guild_id": "100000000000000002",
-        "cls": 5,
-        "count": 1
       },
       {
         "day": "2030-01-06",
@@ -3990,7 +3570,7 @@
         "day": "2030-01-06",
         "guild_id": "100000000000000002",
         "cls": 5,
-        "count": 7
+        "count": 2
       }
     ],
     "reserves": [
@@ -4034,26 +3614,26 @@
     ],
     "delivered": [
       {
-        "jobId": "sync:t1:2132:1893952800000:schedule",
-        "response": {
-          "key": "khl:schedule:2132:9939",
-          "status": 200,
-          "fetchedAt": 1893952800100,
-          "fromCache": false,
-          "body": {
-            "chars": 729
-          }
-        }
-      },
-      {
         "jobId": "sync:t1:2132:1893952800000:roster",
         "response": {
           "key": "khl:roster:9939:2132",
           "status": 200,
-          "fetchedAt": 1893952810100,
+          "fetchedAt": 1893952800100,
           "fromCache": false,
           "body": {
             "chars": 1057
+          }
+        }
+      },
+      {
+        "jobId": "sync:t1:2132:1893952800000:schedule",
+        "response": {
+          "key": "khl:schedule:2132:9939",
+          "status": 200,
+          "fetchedAt": 1893952810100,
+          "fromCache": false,
+          "body": {
+            "chars": 729
           }
         }
       },
@@ -4084,8 +3664,8 @@
     ],
     "robots": 5,
     "fetched": [
-      "/hlm/schedule_export.asp?season=2132&team=9939",
       "/team/9939/roster/?season=2132",
+      "/hlm/schedule_export.asp?season=2132&team=9939",
       "/hlm/ticker_api.php",
       "/suspensions/?page=1"
     ],
