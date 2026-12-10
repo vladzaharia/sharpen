@@ -192,7 +192,7 @@ export function iceReceivesLines(core: Core, now: number): string[] {
       !s.area
         ? `${name} channel · <#${channel}>`
         : weekFailing(core, s, kind, now)
-          ? postFailedIn(`<#${channel}>`)
+          ? postFailedIn(name, `<#${channel}>`)
           : kindPosts(
               name,
               WEEKDAY_NAMES[s.postDay] ?? "",

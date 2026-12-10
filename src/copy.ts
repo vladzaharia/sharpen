@@ -428,7 +428,8 @@ export const kindPosts = (
 export const alsoPosts = (kind: string, groups: string[]) =>
   `${kind} also posts ${groups.join(", ")}`;
 /** The line for a week's post that did not go out. */
-export const postFailedIn = (channel: string) => `Couldn’t post in ${channel}`;
+export const postFailedIn = (kind: string, channel: string) =>
+  `${kind} couldn’t post in ${channel}`;
 /** The post time label, with the server's zone. */
 export const postTimeLabel = (zone: string) => `Post time (${zone})`;
 

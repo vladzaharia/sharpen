@@ -563,6 +563,35 @@ describe("what the settings read says about Ice times", () => {
     }
   });
 
+  it("gives the dashboard answer the same values by rank", async () => {
+    await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.kv.put("settings", {
+        ...DEFAULT_SETTINGS,
+        operatorRoleId: roles.sharpener,
+      }),
+    );
+    await save(FULL);
+    const read = (who: typeof admin) =>
+      runInDurableObject(workshop(), async (instance) => {
+        const answer = (await instance.dashboard(who, guildId)) as {
+          own?: Record<string, Record<string, unknown>>;
+        };
+        return answer.own?.["ice-times"];
+      });
+    expect(await read(admin)).toMatchObject({
+      area: "seattle",
+      channelId: CHANNEL,
+      receives: [
+        `Stick and Puck posts Sunday at 6 PM in <#${CHANNEL}>`,
+        "Drop in · No channel",
+      ],
+      postTimeLabel: "Post time (Pacific)",
+    });
+    expect(
+      await read(person("100000000000000402", [roles.sharpener])),
+    ).toBeUndefined();
+  });
+
   it("says what each kind will receive", async () => {
     // Neither kind has a channel.
     expect(await lines()).toEqual([
@@ -613,7 +642,7 @@ describe("what the settings read says about Ice times", () => {
     );
     expect(await lines()).toEqual([
       `Stick and Puck posts Sunday at 6 PM in <#${CHANNEL}>`,
-      `Couldn’t post in <#${OTHER}>`,
+      `Drop in couldn’t post in <#${OTHER}>`,
     ]);
   });
 });
