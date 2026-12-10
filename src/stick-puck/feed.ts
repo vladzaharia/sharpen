@@ -4,7 +4,7 @@ import type { Env } from "../env";
 import { MIN_GAP_MS } from "../team/league/feed";
 import { allowed, parseRobots, ROBOTS_AGENT } from "../team/league/robots";
 import { sha256Hex } from "../team/league/util";
-import { adapterOf, packHosts, planPack } from "./adapters";
+import { adapterOf, packHosts, planPack, refreshOf } from "./adapters";
 import type { Credential, Handshake } from "./adapters/types";
 import { COOKIE_MAX, cookieJar, type Fetched, fetchSource } from "./fetch";
 import { createGamesJob, type FeedJob } from "./jobs/daysmart-games";
@@ -31,7 +31,6 @@ import {
   type Session,
   type SessionGroup,
   type SessionKind,
-  type SourceConfig,
   type SourceRequest,
   type WeekSnapshot,
 } from "./types";
@@ -66,13 +65,6 @@ const adapterFor = (id: string) => {
   const adapter = adapterOf(id);
   if (!adapter) throw new Error(`unknown adapter ${id}`);
   return adapter;
-};
-
-/** How long a source waits before it is asked again: the pack's own period, else its adapter's. */
-const refreshOf = (pack: Pack, source: SourceConfig) => {
-  const adapter = adapterFor(source.adapter);
-  const refresh = pack.refreshMs ?? adapter.refreshMs;
-  return adapter.reportsSpots ? refresh.spots : refresh.plain;
 };
 
 type Robots = { text: string; readAt: number };

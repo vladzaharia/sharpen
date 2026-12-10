@@ -1156,7 +1156,7 @@ export async function mockPlayer(page, origin, initial = {}) {
             offer: null,
           },
         });
-      if (body.action === "register")
+      if (body.action === "register" || body.action === "appeal")
         return route.fulfill({ json: { saved: true } });
       if (body.action === "skip-games")
         return route.fulfill({ json: { skipped: 2 } });

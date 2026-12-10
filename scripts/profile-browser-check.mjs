@@ -82,6 +82,7 @@ async function currentDestination(page, phone) {
 let playersNav = true;
 // A Captain or Alternate who holds Game Day and nothing on the dashboard.
 let captainOnly = false;
+let playerApp = false;
 // A manager who holds no Sharpener role still opens Settings and the Team pages.
 let managerSettings = false;
 // A manager who is not an operator opens people to fill in a phone number.
@@ -1111,6 +1112,7 @@ try {
         operator,
         settings: operator || managerSettings,
         gameday: captainOnly,
+        player: playerApp,
         enabledModules: teamsOn
           ? fixture.enabledModules
           : fixture.enabledModules.filter((id) => id !== "team"),
@@ -1758,6 +1760,9 @@ try {
         if (payload.action === "player-account-unlink") playersMerged = false;
         return route.fulfill({ json: { saved: true, batchId: "batch" } });
       }
+      // The Player app's own reads are not under test here: the redirect is.
+      if (u.pathname.startsWith("/api/player"))
+        return route.fulfill({ status: 404, json: { error: "Not found." } });
       throw new Error(`Unexpected route ${u.pathname}`);
     });
     async function screenshot(name) {
@@ -1798,7 +1803,9 @@ try {
       ["labels", "Labels"],
     ]) {
       await page.goto(`${origin}/${path}?guild=${guildId}`);
-      await page.getByRole("heading", { name: heading, exact: true }).waitFor();
+      await page
+        .getByRole("heading", { name: heading, exact: true })
+        .waitFor({ timeout: 8000 });
       if (path === "profile") {
         assert.equal(profileRequests.at(-1)?.searchParams.has("id"), false);
         await page
@@ -3811,6 +3818,15 @@ try {
       );
     }
     await screenshot("member-only");
+    // Holding the Player app, my own profile is its Profile; a manager's view of someone else stays here.
+    playerApp = true;
+    await page.goto(`${origin}/profile?guild=${guildId}`);
+    await page.waitForURL(
+      (url) =>
+        url.pathname === "/apps/player/profile" &&
+        url.searchParams.get("guild") === guildId,
+    );
+    playerApp = false;
     // A Captain or Alternate with no dashboard standing has no Team pages in the header: Game Day is one link away.
     teamsOn = true;
     teamsManager = false;
@@ -3872,7 +3888,9 @@ try {
     if (width <= 850)
       await header.getByRole("button", { name: "Menu" }).click();
     await links.getByRole("link", { name: "People", exact: true }).click();
-    await page.getByRole("heading", { name: "People", exact: true }).waitFor();
+    await page
+      .getByRole("heading", { name: "People", exact: true })
+      .waitFor({ timeout: 8000 });
     await page.getByRole("link", { name: /Jordan Reed/ }).waitFor();
     for (const name of ["Sync members"])
       assert.equal(

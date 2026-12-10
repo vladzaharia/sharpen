@@ -1,6 +1,10 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { afterEach, describe, expect, it } from "vitest";
-import { botLines } from "../src/stick-puck/adapters/index";
+import {
+  ADAPTERS,
+  type AnyAdapter,
+  botLines,
+} from "../src/stick-puck/adapters/index";
 import {
   listedThrough,
   type PerfectMindConfig,
@@ -815,8 +819,7 @@ describe("bot line", () => {
   let undo = () => {};
   afterEach(() => undo());
 
-  it("names PerfectMind once a pack uses it and says what it asks", () => {
-    expect(botLines().rinkSites).not.toContain("PerfectMind");
+  it("names PerfectMind because a pack uses it, and says what it asks", () => {
     undo = registerForTests({
       packs: [{ ...contract.pack, id: "test-perfectmind" }],
       adapters: [],
@@ -824,10 +827,24 @@ describe("bot line", () => {
     const lines = botLines();
     expect(lines.rinkSites).toContain("PerfectMind");
     expect(lines.rinkHourly).toContain(
-      "PerfectMind, which it asks every hour for the spots left in each session",
+      "PerfectMind, which it asks every 6 hours in Vancouver and every hour in Seattle for the spots left in each session",
     );
     expect(lines.rinkWaits).toContain(
       "After an error from PerfectMind it waits at least an hour before asking for that schedule again.",
     );
+  });
+
+  it("does not name an adapter that no pack uses", () => {
+    const unused = {
+      ...ADAPTERS.perfectmind,
+      id: "test-unused",
+      name: "Unused Booking",
+    } as unknown as AnyAdapter;
+    undo = registerForTests({ packs: [], adapters: [unused] });
+    const lines = botLines();
+    expect(lines.rinkSites).not.toContain("Unused Booking");
+    expect(lines.rinkHourly).not.toContain("Unused Booking");
+    expect(lines.rinkWaits).not.toContain("Unused Booking");
+    expect(lines.rinkSites).toContain("PerfectMind");
   });
 });

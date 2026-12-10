@@ -4,6 +4,7 @@ import { workEndsAt } from "../session-state";
 import type { Actor, Settings } from "../settings";
 import { effectiveRank } from "../team/ranks";
 import type { Access } from "./access";
+import { teamLogoPath } from "./team-logos";
 
 export type AppId = "player" | "sharpening" | "gameday" | "dashboard";
 export type AppTeam = { id: string; name: string; logo: string | null };
@@ -105,7 +106,7 @@ function ranked(context: AppContext): AppTeam[] {
     .map((team) => ({
       id: team.id,
       name: team.name,
-      logo: team.logo_emoji_id ? `/team-logos/${team.logo_emoji_id}.png` : null,
+      logo: teamLogoPath(team.logo_emoji_id),
     }));
 }
 
@@ -126,9 +127,7 @@ function playing(context: AppContext): AppTeam[] {
       .map((team) => ({
         id: team.id,
         name: team.name,
-        logo: team.logo_emoji_id
-          ? `/team-logos/${team.logo_emoji_id}.png`
-          : null,
+        logo: teamLogoPath(team.logo_emoji_id),
       }));
   } catch {
     return [];
