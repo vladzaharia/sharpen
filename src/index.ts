@@ -57,6 +57,7 @@ import { privateReply } from "./discord-ui";
 import { emojiCatalogue, emojiFile } from "./emoji-gallery";
 import type { Env } from "./env";
 import { connectEquipment } from "./equipment-controls";
+import { gamedayBenchRoute } from "./gameday-bench-routes";
 import { HOLLOW_CATALOG, hollowImage } from "./hollows";
 import { hostRole, internalPath, originOf, ownerOf } from "./hosts";
 import { InputError } from "./model";
@@ -332,6 +333,8 @@ async function route(
   if (playerResponse) return playerResponse;
   const playerActionResponse = await playerActionRoute(request, env);
   if (playerActionResponse) return playerActionResponse;
+  const benchResponse = await gamedayBenchRoute(request, env);
+  if (benchResponse) return benchResponse;
   if (url.pathname === "/auth/activity") {
     if (request.method !== "POST")
       return new Response("Method not allowed", { status: 405 });

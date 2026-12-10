@@ -322,6 +322,7 @@ import {
   gamedayDiscipline,
   isCaptainAction,
 } from "./team/gameday-captain";
+import * as bench from "./team/gameday-bench";
 import { applyGameOp, isGameAction } from "./team/gameday-games";
 import { gamedayHome, gamedayPlayers } from "./team/gameday-home";
 import { applyLineupOp, isLineupAction } from "./team/gameday-lineup";
@@ -1837,6 +1838,179 @@ export class Workshop extends DurableObject<Env> {
         };
       throw error;
     }
+  }
+  // P09b: Game Day's readers and actions for duties, subs, the waitlist, phones, reliability and team events.
+  // Each names its team and opens it through gamedayAccess (see src/team/gameday-bench.ts).
+  private benchRead<T>(
+    actor: Actor,
+    read: (caller: bench.BenchCaller, now: number, zone: string) => T,
+  ) {
+    const sql = this.ctx.storage.sql;
+    return this.gamedayRead(actor, (caller, now, zone) =>
+      read(
+        {
+          ...caller,
+          personId:
+            sql
+              .exec<{ person_id: string }>(
+                "SELECT person_id FROM profiles WHERE discord_id = ?",
+                actor.id,
+              )
+              .toArray()[0]?.person_id ?? "",
+        },
+        now,
+        zone,
+      ),
+    );
+  }
+  /** A duty per row: its holder, and whether the actor may set it. */
+  async gamedayDuties(actor: Actor, input: { team: unknown; game: unknown }) {
+    return this.benchRead(actor, (caller, now) =>
+      bench.duties(this.ctx.storage.sql, caller, input, now),
+    );
+  }
+  /** The team's sub list, the candidates for a spot and the game's asks. */
+  async gamedaySubs(actor: Actor, input: { team: unknown; game: unknown }) {
+    return this.benchRead(actor, (caller, now) =>
+      bench.subs(this.ctx.storage.sql, caller, input, now),
+    );
+  }
+  /** Who is in, the waitlist, and what a Captain may do to each row. */
+  async gamedayWaitlist(actor: Actor, input: { team: unknown; game: unknown }) {
+    return this.benchRead(actor, (caller, now) =>
+      bench.waitlist(this.ctx.storage.sql, caller, input, now),
+    );
+  }
+  /** A player's number, or `{ phone: null }` for no number and for a caller who may not see it alike. */
+  async playerPhone(actor: Actor, input: { team: unknown; person: unknown }) {
+    try {
+      const read = this.benchRead(actor, (caller) =>
+        bench.phone(this.ctx.storage.sql, caller, input),
+      );
+      return read.view ?? { phone: null };
+    } catch (error) {
+      if (error instanceof InputError) return { phone: null };
+      throw error;
+    }
+  }
+  async playerReliability(
+    actor: Actor,
+    input: { team: unknown; person: unknown },
+  ) {
+    return this.benchRead(actor, (caller) =>
+      bench.playerReliability(this.ctx.storage.sql, caller, input),
+    );
+  }
+  /** The team's events starting in [from, to), in epoch seconds. */
+  async gamedayEvents(
+    actor: Actor,
+    input: { team: unknown; from: unknown; to: unknown },
+  ) {
+    return this.benchRead(actor, (caller) =>
+      bench.events(this.ctx.storage.sql, caller, input),
+    );
+  }
+  /**
+   * One Game Day write of the bench, replayed by `requestId`. A paused server refuses before the input
+   * is read; a refusal rolls back, so it can be sent again.
+   */
+  private async benchWrite(
+    actor: Actor,
+    family: string,
+    input: Record<string, unknown>,
+    apply: (
+      caller: bench.BenchCaller,
+      now: number,
+      requestId: string,
+    ) => bench.BenchResult,
+  ): Promise<
+    | { error: string; code: RefusalCode; field?: string }
+    | { result: bench.BenchResult }
+  > {
+    try {
+      this.pauseRefusal();
+      const off = this.teamOff();
+      if (off) throw new GamedayRefusal(off, "teams-off");
+      const requestId = input?.requestId;
+      if (
+        typeof requestId !== "string" ||
+        !/^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i.test(
+          requestId,
+        )
+      )
+        throw new GamedayRefusal(REQUEST_OUT_OF_DATE, "bad-input");
+      const { requestId: _, ...rest } = input;
+      const sent = JSON.stringify(rest);
+      const stored = runMutation(
+        this.ctx.storage,
+        "gameday_ops",
+        `gameday-${family}:${actor.id}:${requestId}`,
+        () => {
+          this.profiles.ensure(actor);
+          const who = this.teamGamesWho(actor);
+          const sql = this.ctx.storage.sql;
+          const personId = personOf(sql, actor.id) ?? "";
+          return {
+            sent,
+            result: bench.refusing(() =>
+              apply(
+                {
+                  discordId: actor.id,
+                  rank: who.rank,
+                  manager: who.access.manager,
+                  personId,
+                },
+                Math.floor(Date.now() / 1000),
+                requestId,
+              ),
+            ),
+          };
+        },
+      );
+      if (stored.sent !== sent)
+        throw new GamedayRefusal(REQUEST_OUT_OF_DATE, "bad-input");
+      await this.schedule();
+      return { result: stored.result };
+    } catch (error) {
+      if (error instanceof InputError)
+        return {
+          error: error.message,
+          code: error instanceof GamedayRefusal ? error.code : "bad-input",
+          ...(error.field ? { field: error.field } : {}),
+        };
+      throw error;
+    }
+  }
+  /** Waitlist moves and duties: move-in, to-waitlist, move-up, move-down, set-duty, clear-duty. */
+  async gamedayBenchAction(actor: Actor, input: Record<string, unknown>) {
+    return this.benchWrite(actor, "bench", input, (caller, now) =>
+      bench.benchAction(this.ctx.storage.sql, caller, now, input),
+    );
+  }
+  /** The sub list and the asks: sub-list-save, ask-start, ask-stop. */
+  async gamedaySubAction(actor: Actor, input: Record<string, unknown>) {
+    return this.benchWrite(actor, "subs", input, (caller, now) =>
+      bench.subAction(
+        this.ctx.storage.sql,
+        caller,
+        now,
+        input,
+        quietTimes(this.leagueCore()),
+      ),
+    );
+  }
+  /** Team events: event-add, event-edit, event-cancel. */
+  async gamedayEventAction(actor: Actor, input: Record<string, unknown>) {
+    return this.benchWrite(actor, "events", input, (caller, now, requestId) =>
+      bench.eventAction(
+        this.ctx.storage.sql,
+        caller,
+        now,
+        input,
+        this.settings().timeZone,
+        requestId,
+      ),
+    );
   }
   async teamOverview(actor: Actor) {
     const who = this.teamGamesWho(actor);
