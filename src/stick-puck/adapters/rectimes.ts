@@ -41,7 +41,8 @@ type Booking = {
 export const rectimes: AdapterDescriptor<"rectimes", RectimesConfig> = {
   id: "rectimes",
   name: "RecTimes",
-  hosts: ["api.rectimes.com"],
+  domains: ["rectimes.com"],
+  hostsOf: () => ["api.rectimes.com"],
   refreshMs: REFRESH,
   reportsSpots: false,
 
