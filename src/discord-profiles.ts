@@ -148,7 +148,7 @@ export function profileMessage(
     {
       type: 2,
       style: 2,
-      label: "Open profile",
+      label: "My profile",
       custom_id: "profile:activity",
     },
   ];

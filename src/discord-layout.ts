@@ -364,7 +364,7 @@ export function messageRows(rows: MessageRows): MessageRows {
           emoji: componentEmoji("dashboard"),
         };
       else if ("custom_id" in button && id === "profile:activity")
-        button = { ...button, label: "Open profile" };
+        button = { ...button, label: "My profile" };
       const label = "label" in button ? (button.label ?? "") : "";
       if ("custom_id" in button) {
         if (destructive.test(label)) button = { ...button, style: 4 };
