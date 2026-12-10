@@ -360,6 +360,50 @@ describe("staged edits and Update lineup", () => {
 });
 
 describe("drop out after publish", () => {
+  it("Discord and the Player app give the same refusal and write the same rows", async () => {
+    await seed(small);
+    const g = await game();
+    const ids = await players(g, ...tenth);
+    await open(g);
+    await publish(g);
+    const [a, b] = [ids[1] as string, ids[2] as string];
+    const viaApp = (who: string, confirmed?: boolean) =>
+      workshop().playerAction(
+        {
+          id: discordOf(who),
+          name: who,
+          roles: [teamRole],
+          permissions: "0",
+        },
+        {
+          requestId: crypto.randomUUID(),
+          action: "answer",
+          gameId: g,
+          status: "out",
+          ...(confirmed ? { confirmed: true } : {}),
+        },
+      );
+    const rows = (who: string) =>
+      inServer((sql) => ({
+        status: answerOf(sql, g, who)?.status,
+        spot: readRoster(sql, g)?.slots.find((s) => s.personId === who)?.slot,
+      }));
+    const before = await _post(g);
+    const asked = await send(click(`tm:game:${g}:out`, playerOf(a)));
+    const refused = await viaApp(b);
+    expect(asked).toContain("Drop out of the lineup?");
+    expect(refused).toMatchObject({ error: "Drop out of the lineup?" });
+    expect((await _post(g)).revision).toBe(before.revision);
+    expect((await rows(a)).status).toBe("in");
+    expect((await rows(b)).status).toBe("in");
+    await send(click(`tm:game:${g}:drop:out`, playerOf(a)));
+    await viaApp(b, true);
+    const [ra, rb] = [await rows(a), await rows(b)];
+    expect(ra.status).toBe("out");
+    expect(rb.status).toBe(ra.status);
+    expect((await _post(g)).revision).toBe(before.revision + 2);
+  });
+
   it("asks first, leaves the place open and alerts the Captains without telling players", async () => {
     await seed(small);
     const g = await game();

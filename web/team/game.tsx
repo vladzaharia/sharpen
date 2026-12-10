@@ -41,6 +41,7 @@ import { useWrite } from "../use-write";
 import { scopedSearch, useWorkspace } from "../workspace";
 import { calledOffKey, clock, dayLabel, stamp } from "./format";
 import { EditGameForm, type ScheduleError } from "./game-form";
+import { LineupEmpty, LineupSheet, WhosIn } from "./game-roster";
 
 type Game = ReturnType<typeof readGame> & {
   opponentLogo: string | null;
@@ -89,6 +90,9 @@ export function GamePage() {
   );
 }
 
+/** Whether a game has begun, by the one reading of the clock the page holds. */
+export const started = (startsAt: number, now: number) => startsAt <= now;
+
 const opponentName = (data: Game) =>
   data.opponentTeam?.name ||
   data.opponent ||
@@ -105,13 +109,17 @@ function GameView({ data }: { data: Game }) {
   const cancelled = calledOffStatus !== null;
   const postponed = data.status === "postponed";
   const canRestore = restorable(data);
+  // One reading of the clock decides "started" for the hero and for the Enter result button.
+  const [now] = useState(() => Math.floor(Date.now() / 1000));
   const live = !cancelled && data.status !== "final";
   const mayEnter =
     data.mayEnterResult &&
     !cancelled &&
     data.kind !== "practice" &&
-    (data.goals_for !== null || data.starts_at * 1000 <= Date.now());
-  const goals = data.resultInfo.goals ?? [];
+    (data.goals_for !== null || started(data.starts_at, now));
+  // A called-off game and a practice have no result to show.
+  const scored = !cancelled && data.kind !== "practice";
+  const goals = scored ? (data.resultInfo.goals ?? []) : [];
   const title =
     data.kind === "practice"
       ? `${data.team?.name ?? "Team"} practice`
@@ -174,76 +182,84 @@ function GameView({ data }: { data: Game }) {
           )}
         </div>
       </PageHeading>
-      <GameSummary data={data} cancelled={cancelled} />
-      <div className="panel-grid game-panels">
-        <Panel title="Posts">
-          {visible.length === 0 ? (
-            <p className="empty">No posts.</p>
-          ) : (
-            <div className="record-list">
-              {visible.map((post) => (
-                <div className="record" key={post.key}>
-                  <span className="record-label">
-                    <strong>{post.label}</strong>
-                    <span className="muted">
-                      {post.state === "failed" && post.error
-                        ? post.error
-                        : post.at === null
-                          ? "After final"
-                          : stamp(post.at, data.timeZone)}
-                    </span>
-                  </span>
-                  {post.state === "failed" && (
-                    <span className="actions">
-                      <StatusBadge status="post-failed" />
-                      {mayRetry && (
-                        <Button
-                          disabled={write.isPending}
-                          onClick={() =>
-                            act(
-                              { action: "post-retry", key: post.key },
-                              "Retrying.",
-                              false,
-                            )
-                          }
-                        >
-                          Retry
-                        </Button>
-                      )}
-                    </span>
-                  )}
-                  {post.state === "retrying" && (
-                    <StatusBadge status="retrying" />
-                  )}
-                  {post.state === "posted" &&
-                    post.channelId &&
-                    post.messageId && (
-                      <a
-                        className="button"
-                        href={`https://discord.com/channels/${data.guildId}/${post.channelId}/${post.messageId}`}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        {OPEN_IN_DISCORD}
-                      </a>
-                    )}
-                </div>
-              ))}
-            </div>
+      <GameSummary data={data} cancelled={cancelled} now={now} />
+      <div className="game-panels">
+        <WhosIn roster={data.roster} counts={data.counts} open={live} />
+        <div className="game-side">
+          {data.lineup ? (
+            <LineupSheet lineup={data.lineup} roster={data.roster} />
+          ) : cancelled || data.status === "final" ? null : (
+            <LineupEmpty />
           )}
-        </Panel>
-        {goals.length > 0 && (
-          <Panel title="Goals">
-            <div className="record-list">
-              {goals.map((line, index) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: goal lines repeat and keep the sheet's order
-                <div className="record" key={index}>
-                  {line}
-                </div>
-              ))}
-            </div>
+          <Panel title="Posts">
+            {visible.length === 0 ? (
+              <p className="empty">No posts.</p>
+            ) : (
+              <div className="record-list">
+                {visible.map((post) => (
+                  <div className="record" key={post.key}>
+                    <span className="record-label">
+                      <strong>{post.label}</strong>
+                      <span className="muted">
+                        {post.state === "failed" && post.error
+                          ? post.error
+                          : post.at === null
+                            ? "After final"
+                            : stamp(post.at, data.timeZone)}
+                      </span>
+                    </span>
+                    {post.state === "failed" && (
+                      <span className="actions">
+                        <StatusBadge status="post-failed" />
+                        {mayRetry && (
+                          <Button
+                            disabled={write.isPending}
+                            onClick={() =>
+                              act(
+                                { action: "post-retry", key: post.key },
+                                "Retrying.",
+                                false,
+                              )
+                            }
+                          >
+                            Retry
+                          </Button>
+                        )}
+                      </span>
+                    )}
+                    {post.state === "retrying" && (
+                      <StatusBadge status="retrying" />
+                    )}
+                    {post.state === "posted" &&
+                      post.channelId &&
+                      post.messageId && (
+                        <a
+                          className="button"
+                          href={`https://discord.com/channels/${data.guildId}/${post.channelId}/${post.messageId}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {OPEN_IN_DISCORD}
+                        </a>
+                      )}
+                  </div>
+                ))}
+              </div>
+            )}
           </Panel>
-        )}
+          {goals.length > 0 && (
+            <Panel title="Goals">
+              <div className="record-list">
+                {goals.map((line, index) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: goal lines repeat and keep the sheet's order
+                  <div className="record" key={index}>
+                    {line}
+                  </div>
+                ))}
+              </div>
+            </Panel>
+          )}
+        </div>
       </div>
       {dialog === "result" && (
         <ResultModal data={data} onClose={() => setDialog(undefined)} />
@@ -354,7 +370,7 @@ export function GameSummary({
         ]
       : []),
     ...(data.season ? [{ icon: Trophy, text: data.season }] : []),
-    ...(data.resultInfo.mvp
+    ...(data.resultInfo.mvp && !cancelled && data.kind !== "practice"
       ? [{ icon: Star, text: `MVP ${data.resultInfo.mvp}` }]
       : []),
   ];
@@ -365,7 +381,7 @@ export function GameSummary({
     !scored &&
     !cancelled &&
     data.kind !== "practice" &&
-    data.starts_at <= now &&
+    started(data.starts_at, now) &&
     !moved;
   return (
     <section

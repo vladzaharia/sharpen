@@ -4165,6 +4165,117 @@
   }
 }
 
+/* game page: who's in and the lineup */
+@layer features {
+  .game-panels {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space);
+    align-items: start;
+  }
+  @media (min-width: 64rem) {
+    .game-panels {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  /* The lineup, posts and goals stack beside the long list, so neither column leaves a void. */
+  .game-side {
+    display: grid;
+    gap: var(--space);
+    align-items: start;
+    min-inline-size: 0;
+  }
+  .game-roster .nr-headcount {
+    margin-block-end: var(--space-sm);
+  }
+  .game-capacity {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm) var(--space);
+    margin-block-end: var(--space-sm);
+  }
+  .game-group > h3 {
+    margin: var(--space) 0 0.25rem;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+  }
+  .game-group ul,
+  .game-line ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .game-person {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-block-size: 2.75rem;
+    padding-block: 0.3rem;
+    border-block-end: 1px solid var(--line);
+  }
+  .game-person:last-child {
+    border-block-end: 0;
+  }
+  .game-person__blank {
+    flex: none;
+    inline-size: 32px;
+  }
+  .game-person__name {
+    display: grid;
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    line-height: 1.25;
+  }
+  .game-person__name > .muted {
+    font-size: var(--text-sm);
+  }
+  .game-lineup {
+    padding: var(--space);
+  }
+  .game-lineup > h2 {
+    margin: 0 0 var(--space-sm);
+  }
+  .game-line > h3 {
+    margin: var(--space-sm) 0 0.15rem;
+    font-size: var(--text-sm);
+    color: var(--muted);
+    font-weight: var(--weight-strong);
+  }
+  .game-seat {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-block-size: 2.75rem;
+    padding-block: 0.3rem;
+    border-block-end: 1px solid var(--line);
+  }
+  .game-seat:last-child {
+    border-block-end: 0;
+  }
+  /* Tablet and up: a line reads across the ice, wing, center, wing. */
+  @media (min-width: 40rem) {
+    .game-line {
+      display: grid;
+      grid-template-columns: 4.5rem minmax(0, 1fr);
+      align-items: center;
+      border-block-end: 1px solid var(--line);
+    }
+    .game-line:last-child {
+      border-block-end: 0;
+    }
+    .game-line > h3 {
+      margin: 0;
+    }
+    .game-line ul {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    }
+    .game-seat {
+      border-block-end: 0;
+    }
+  }
+}
+
 /* Setup: the steps of a new server */
 @layer features {
   .setup {
