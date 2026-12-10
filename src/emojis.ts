@@ -15,6 +15,7 @@ export const EMOJI_MEANING = {
   right_skate: "Skate sharpened with the right-hand setting",
   warning: "Something needs the reader's attention and action",
   sharpen: "Sharpen, the app itself",
+  sharpening: "The Sharpening module",
   blade: "Blade work, passes",
   radius: "Radius cut of a blade",
   fire: "Fire cut of a blade",
