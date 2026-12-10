@@ -1,10 +1,22 @@
-import { gamesLeft, POSITION_NAMES, RANK_WORDS } from "../copy";
+import {
+  gamesLeft,
+  PHONE,
+  PHONE_CHANGE_LABEL,
+  PHONE_CLEARED_LINE,
+  PHONE_NONE,
+  PHONE_SAVED_BY,
+  PHONE_WHO,
+  POSITION_NAMES,
+  RANK_WORDS,
+} from "../copy";
 import type { Core, ProfileSection } from "../core/module";
 import { escapeMarkdown } from "../discord-layout";
 import { positionEmoji, textEmoji } from "../emojis";
 import { DEFAULT_TIMEZONE } from "../zones";
-import { teamMemberIds } from "./card";
+import { rankRoles, teamMemberIds } from "./card";
 import { ownDiscipline } from "./discipline-own";
+import { phoneFor, phoneSource } from "./phone";
+import { phoneChangeRow, phoneClearRow } from "./phone-controls";
 import { linkSection } from "./players-card";
 import { playerKind, rankedPositions, skaterPositions } from "./positions";
 import { settingsOf } from "./posts";
@@ -76,6 +88,33 @@ export function disciplineLines(core: Core, personId: string): string[] {
   ];
 }
 
+/** The person's own phone, in words, with Change or Add and Clear; only ever built for the person themselves. */
+function phoneSection(core: Core, personId: string): ProfileSection {
+  const sql = core.storage.sql;
+  const guildId = core.storage.kv.get<string>("guild-id") ?? "";
+  const number = phoneFor(sql, personId, personId, rankRoles(core));
+  const source = phoneSource(sql, personId);
+  const by =
+    number !== null && source.by && source.by !== "self"
+      ? PHONE_SAVED_BY[source.by]
+      : null;
+  return {
+    lines: [
+      `${PHONE}: ${number === null ? PHONE_NONE : escapeMarkdown(number)}`,
+      ...(by ? [by] : []),
+      ...(number === null && source.refused ? [PHONE_CLEARED_LINE] : []),
+      PHONE_WHO,
+    ],
+    buttons: [
+      ...phoneChangeRow(
+        guildId,
+        number === null ? undefined : PHONE_CHANGE_LABEL,
+      ).components,
+      ...(number === null ? [] : phoneClearRow(guildId).components),
+    ],
+  };
+}
+
 /** What the team module adds to the profile card: the positions line and button, My Games for a member of a team, and the blocked DMs line with Test DM. */
 export function teamProfileSection(
   core: Core,
@@ -85,12 +124,14 @@ export function teamProfileSection(
   const sql = core.storage.sql;
   const blocked = dmBlocked(sql, personId);
   const link = linkSection(core, personId);
+  const phone = personId === viewerId ? phoneSection(core, personId) : null;
   return {
     lines: [
       positionsLine(sql, personId, null),
       ...(blocked ? [`${textEmoji("dm_blocked")} DMs blocked`] : []),
       ...link.lines,
       ...disciplineLines(core, personId),
+      ...(phone?.lines ?? []),
     ],
     buttons: [
       positionsButton(),
@@ -121,6 +162,7 @@ export function teamProfileSection(
             },
           ]
         : []),
+      ...(phone?.buttons ?? []),
       ...link.buttons,
     ],
   };
