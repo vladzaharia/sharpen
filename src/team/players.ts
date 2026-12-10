@@ -17,7 +17,7 @@ import {
 } from "./league/matching";
 import { sourceOf } from "./league/sources";
 import { khlProvider } from "./league/sources/khl/khl";
-import { KHL_LEAGUE_REF } from "./league/sources/khl/refs";
+import { KHL_LEAGUE_REF } from "./league/sources/refs";
 import { activeMerges, teamText } from "./merge";
 import { rankedPositions, readRanking } from "./positions";
 

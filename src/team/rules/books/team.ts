@@ -2,7 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import {
   KHL_LEAGUE_REF,
   KHL_LEGACY_LEAGUE_REF,
-} from "../../league/sources/khl/refs";
+} from "../../league/sources/refs";
 import { BOOK_IDS, type BookId } from "./books";
 
 /**

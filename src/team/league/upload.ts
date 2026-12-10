@@ -7,7 +7,7 @@ import {
   type ParseContext,
   type SyncBatch,
 } from "./provider.ts";
-import { looksLikeKhlCsv, parseScheduleCsv } from "./sources/khl/khl.ts";
+import { leagueSources } from "./source.ts";
 import {
   normalizeName,
   parseCsv,
@@ -16,15 +16,20 @@ import {
   playerRefOf,
 } from "./util.ts";
 
-export type UploadTemplate = "khl-csv" | "schedule" | "roster" | "sheet";
-
 const cells = (row: string[] | undefined) =>
   (row ?? []).map((cell) => cell.trim().toLowerCase());
 const SHEET_ROWS = new Set(["player", "goal", "penalty"]);
 
-/** Which template a file is, by its first row: the KHL export by its header, the schedule and roster templates by theirs, a game sheet by its typed rows. */
-export function detectUpload(text: string): UploadTemplate | null {
-  if (looksLikeKhlCsv(text)) return "khl-csv";
+/** The league source export a file is, by its header. */
+const sourceTemplate = (text: string) =>
+  leagueSources()
+    .flatMap((source) => source.uploads ?? [])
+    .find((template) => template.detect(text));
+
+/** Which template a file is, by its first row: a league source's export by its header, the schedule and roster templates by theirs, a game sheet by its typed rows. */
+export function detectUpload(text: string): string | null {
+  const exported = sourceTemplate(text);
+  if (exported) return exported.id;
   const first = cells(parseCsv(text)[0]);
   if (first.join(",") === "date,time,rink,opponent,home") return "schedule";
   if (first[0] === "number" && first[1] === "name" && first[2] === "position") {
@@ -282,9 +287,9 @@ export const uploadProvider: LeagueProvider = {
     if (!input || input.refused || input.status !== 200) {
       return emptyBatch(ctx.seasonRef, ctx.leagueTeamRef, "upload: no file");
     }
+    const exported = sourceTemplate(input.body);
+    if (exported) return exported.parse(input.body, ctx);
     switch (detectUpload(input.body)) {
-      case "khl-csv":
-        return parseScheduleCsv(input.body, ctx);
       case "schedule":
         return parseScheduleTemplate(input.body, ctx);
       case "roster":
