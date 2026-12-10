@@ -13,6 +13,8 @@ type Saved = {
   /** A setup save answers the steps and the initialise state as they now stand. */
   setup?: SetupView;
   failed?: string[];
+  /** How many accepted suggestions were applied. */
+  applied?: number;
 };
 
 export function useWrite(

@@ -255,6 +255,31 @@ describe("add a player by hand", () => {
     });
   });
 
+  it("neither reveals nor attaches a same-name person on another team", async () => {
+    await seed();
+    await inServer((sql) => {
+      sql.exec("INSERT INTO teams (id, name) VALUES ('t2', 'Red Team')");
+      sql.exec(
+        "INSERT INTO people (id, name, number, origin) VALUES ('sam', 'Sam Ray', '5', 'manual')",
+      );
+      sql.exec(
+        "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES ('t2', 'sam', 'test', 0)",
+      );
+      const added = add(sql, who("captain"), { name: "Sam Ray", jersey: "" });
+      expect(added.personId).not.toBe("sam");
+      expect(
+        sql
+          .exec(
+            "SELECT 1 FROM team_players WHERE person_id = 'sam' AND team_id = 't1'",
+          )
+          .toArray(),
+      ).toHaveLength(0);
+      expect(
+        sql.exec("SELECT 1 FROM people WHERE name = 'Sam Ray'").toArray(),
+      ).toHaveLength(2);
+    });
+  });
+
   it("is for a Captain or Alternate of the team or a manager", async () => {
     await seed();
     await inServer((sql) => {

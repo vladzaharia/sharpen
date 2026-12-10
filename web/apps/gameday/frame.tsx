@@ -4,6 +4,7 @@ import { type ReactNode, useState } from "react";
 import { dayLabel } from "../../team/format";
 import type { Op } from "../queue-store";
 import { AppShell } from "../shell";
+import { useGameAlerts } from "./alerts";
 import { Dock, type DockLine } from "./dock";
 import { useGameActions } from "./game-actions";
 import { gameTitle, type Held } from "./gameday";
@@ -102,6 +103,7 @@ export function GameFrame({
   const gameActions = useGameActions(props);
   const [options, setOptions] = useState(false);
   const [review, setReview] = useState(false);
+  const alerts = useGameAlerts(props);
   const label = STEPS.find(({ key }) => key === step)?.label;
   return (
     <AppShell
@@ -112,7 +114,9 @@ export function GameFrame({
         <GameHeader
           title={dayLabel(game.startsAt, game.timeZone)}
           back={change}
-        />
+        >
+          {alerts.bell}
+        </GameHeader>
       }
       dock={
         <Dock
@@ -158,6 +162,7 @@ export function GameFrame({
         </div>
       </div>
       {layers}
+      {alerts.sheet}
       {gameActions.layers}
       {review && conflicts.length > 0 && (
         <ConflictReview

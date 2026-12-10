@@ -1,5 +1,5 @@
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core } from "../src/core/module";
 import { Profiles } from "../src/profiles";
@@ -33,6 +33,7 @@ import {
 } from "../src/team/league/jobs";
 import type { FeedResponse } from "../src/team/league/provider";
 import { takeDressed } from "../src/team/league/sheet";
+import { leagueSource } from "../src/team/league/source";
 import { decideReview } from "../src/team/league/sync";
 import { linkAccount, unlinkAccount } from "../src/team/merge";
 import { teamModule } from "../src/team/module";
@@ -1202,6 +1203,53 @@ describe("the suspensions job", () => {
           )
           .one().n,
       ).toBe(0);
+    }));
+
+  it("queues the follow-up jobs a suspensions response asks for", () =>
+    withFeed(async ({ run, answer, jobs }) => {
+      const source = leagueSource("khl");
+      if (!source) throw new Error("no source");
+      const parse = source.parse.bind(source);
+      const spy = vi.spyOn(source, "parse").mockImplementation((...args) => ({
+        ...parse(...args),
+        next: [
+          {
+            kind: "suspensions",
+            key: "9941:extra",
+            part: "p9",
+            cls: 5,
+          },
+        ],
+      }));
+      try {
+        answer(only(await run(JAN1)), listPage(1000, 25, "2030-01-01"), JAN1);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(jobs().map((job) => job.id)).toContain(
+        "suspensions:9941:extra:p9",
+      );
+    }));
+
+  it("resumes after the page a job's payload names, not one read from its id", () =>
+    withFeed(async ({ run, answer, jobs, sql }) => {
+      const first = only(await run(JAN1));
+      answer(first, listPage(1000, 25, "2030-01-01"), JAN1);
+      const second = only(await run(JAN1 + 1000));
+      answer(second, "", JAN1 + 1000, { status: 0, refused: "budget" });
+      // The stored jobs say page 3 was read; their ids carry no page.
+      sql.exec(
+        "UPDATE league_jobs SET id = 'suspensions:khl:9941:first:' || substr(id, -2) || 'x' WHERE state = 'done'",
+      );
+      sql.exec(
+        "UPDATE league_jobs SET payload = json_set(payload, '$.pageNumber', 3) WHERE state = 'done'",
+      );
+      sql.exec(
+        "UPDATE league_jobs SET state = 'skipped' WHERE state = 'due' AND id GLOB '*:first:*'",
+      );
+      expect(await run(JAN1 + 1000)).toEqual([]);
+      const again = only(await run(JAN1 + 1000 + HOUR));
+      expect(again.jobId).toBe("suspensions:khl:9941:first:p4");
     }));
 
   it("an empty page after a full one ends the run", () =>

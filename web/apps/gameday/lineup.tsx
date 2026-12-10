@@ -6,6 +6,7 @@ import {
 } from "../../../src/copy";
 import { clock } from "../../team/format";
 import { Badge, Button, Empty, IconButton, Sheet, toast } from "../../ui";
+import { alertPlace, inPlace, LineupAlert } from "./alerts";
 import type { DockLine } from "./dock";
 import { GameFrame, type ScreenProps } from "./frame";
 import { NudgeButton } from "./game-actions";
@@ -180,6 +181,7 @@ export function Lineup(props: ScreenProps) {
       (alert) => !game.alerts.some((item) => item.id === alert.id),
     ),
   ]
+    .filter((alert) => inPlace(game, alert.id))
     .filter((alert) => !dismissed.has(alert.id))
     .sort((a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id));
   const dismiss = (alert: GameAlert) => {
@@ -187,6 +189,30 @@ export function Lineup(props: ScreenProps) {
     localStorage.setItem(dismissedKey(game.id), JSON.stringify([...next]));
     setDismissed(next);
   };
+
+  /** An alert sits in the group it is about; one with no group shown goes above the lineup. */
+  const groupTitles = new Set(lineup.groups.map((group) => group.title));
+  const placeOf = (alert: GameAlert) => {
+    const place = alertPlace(alert);
+    return !chip && roster && place && groupTitles.has(place) ? place : null;
+  };
+  const topBanners = shownBanners.filter((alert) => !placeOf(alert));
+  const alertView = (alert: GameAlert) => (
+    <li key={alert.id}>
+      <LineupAlert
+        alert={alert}
+        game={game}
+        online={online}
+        dealt={!game.alerts.some((item) => item.id === alert.id)}
+        send={(payload) => {
+          setActed((before) => new Map(before).set(alert.id, alert));
+          return send(payload);
+        }}
+        onStep={props.onStep}
+        onDismiss={() => dismiss(alert)}
+      />
+    </li>
+  );
 
   const rowView = (row: LineupRow, same: boolean) => {
     const person = row.personId ? people.get(row.personId) : undefined;
@@ -422,26 +448,8 @@ export function Lineup(props: ScreenProps) {
           ))}
         </div>
       </fieldset>
-      {shownBanners.length > 0 && (
-        <ul className="alert-list">
-          {shownBanners.map((alert) => (
-            <li key={alert.id}>
-              <AlertBanner
-                alert={alert}
-                game={game}
-                online={online}
-                people={people}
-                dealt={!game.alerts.some((item) => item.id === alert.id)}
-                send={(payload) => {
-                  setActed((before) => new Map(before).set(alert.id, alert));
-                  return send(payload);
-                }}
-                onStep={props.onStep}
-                onDismiss={() => dismiss(alert)}
-              />
-            </li>
-          ))}
-        </ul>
+      {topBanners.length > 0 && (
+        <ul className="alert-list">{topBanners.map(alertView)}</ul>
       )}
       {chip === "none" && !frozen && (
         <NudgeButton game={game} online={online} send={sendInOrder} />
@@ -491,6 +499,15 @@ export function Lineup(props: ScreenProps) {
             .map((group) => (
               <section className="player-section" key={group.title}>
                 <h3 className="player-group">{group.title}</h3>
+                {shownBanners.some(
+                  (alert) => placeOf(alert) === group.title,
+                ) && (
+                  <ul className="alert-list">
+                    {shownBanners
+                      .filter((alert) => placeOf(alert) === group.title)
+                      .map(alertView)}
+                  </ul>
+                )}
                 <ul className="player-rows">
                   {group.rows.map((row) => rowView(row, group.same))}
                 </ul>
@@ -529,112 +546,6 @@ export function Lineup(props: ScreenProps) {
         </div>
       )}
     </GameFrame>
-  );
-}
-
-/**
- * One open alert with its one fix and Dismiss for this device. Acting claims
- * it first, so the other Captain or Alternate sees who is on it; a claim never
- * stops them acting.
- */
-export function AlertBanner({
-  alert,
-  game,
-  online,
-  people,
-  dealt,
-  send,
-  onStep,
-  onDismiss,
-}: {
-  alert: GameAlert;
-  game: Game;
-  online: boolean;
-  people: Map<string, Person>;
-  dealt: boolean;
-  send: ScreenProps["send"];
-  onStep: ScreenProps["onStep"];
-  onDismiss: () => void;
-}) {
-  const name = alert.personId ? people.get(alert.personId)?.name : undefined;
-  const min = game.team?.minDressed ?? 0;
-  // The count the server alerted on: saved answers only, as the Discord alert counts.
-  const inCount = game.answers.filter((a) => a.status === "in").length;
-  const text =
-    alert.kind === "late-out"
-      ? `Late out · ${name ?? "A player"}${alert.slot ? ` (${slotTitle(alert.slot)})` : ""}`
-      : alert.kind === "late-in"
-        ? `Late in · ${name ?? "A player"}`
-        : alert.kind === "goalie-out"
-          ? `Goalie out${name ? ` · ${name}` : ""}`
-          : alert.kind === "below-min"
-            ? `In ${inCount} · need ${min}`
-            : "Game sheet differs";
-  const base = { gameId: game.id, alertId: alert.id } as const;
-  const act = async (payload: Parameters<ScreenProps["send"]>[0]) => {
-    await send({ action: "alert-claim", ...base });
-    await send(payload);
-  };
-  const suggest = alert.suggest;
-  const who = suggest ? people.get(suggest.personId)?.name : undefined;
-  const off = !online;
-  return (
-    <div
-      className={`notice notice--warning alert-banner${dealt ? " is-dealt" : ""}`}
-    >
-      <span className="alert-text">
-        {text}
-        {dealt ? (
-          <small className="alert-claim">Dealt with</small>
-        ) : (
-          alert.claimedBy && (
-            <small className="alert-claim">{alert.claimedBy} is on it</small>
-          )
-        )}
-      </span>
-      <span className="alert-actions">
-        {alert.kind === "late-out" && suggest && (
-          <Button
-            disabled={off || dealt}
-            onClick={() =>
-              void act({
-                action: "alert-apply",
-                ...base,
-                slot: suggest.slot,
-                personId: suggest.personId,
-                revision: suggest.revision,
-              })
-            }
-          >
-            {who ?? "Player"} → {slotTitle(suggest.slot)}
-          </Button>
-        )}
-        {alert.kind === "late-in" && (
-          <>
-            <Button
-              disabled={off || dealt}
-              onClick={() => void act({ action: "alert-add-spare", ...base })}
-            >
-              Add as spare
-            </Button>
-            <Button
-              disabled={off || dealt}
-              onClick={() => void act({ action: "alert-keep-off", ...base })}
-            >
-              Keep off
-            </Button>
-          </>
-        )}
-        {alert.kind === "sheet-differs" && (
-          <Button disabled={dealt} onClick={() => onStep("after")}>
-            Review
-          </Button>
-        )}
-        <Button variant="quiet" onClick={onDismiss}>
-          Dismiss
-        </Button>
-      </span>
-    </div>
   );
 }
 

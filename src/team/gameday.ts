@@ -2,7 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { CA_ONLY } from "../copy";
 import { teamLogoPath } from "../core/team-logos";
 import { InputError } from "../errors";
-import { shownAnswers } from "./availability";
+import { seated, shownAnswers } from "./availability";
 import { recountGame } from "./discipline";
 import {
   leagueChanges,
@@ -626,8 +626,9 @@ function lineupPeople(sql: Sql, gameId: string): string[] {
       s.personId && slotKind(s.slot) !== "scratch" ? [s.personId] : [],
     );
   // The In names the card shows: a suspended player's In counts Out there, so no one is marked Here for it.
+  const playing = seated(sql, gameId);
   return shownAnswers(sql, gameId)
-    .filter((row) => row.status === "in" && row.reconfirm === 0)
+    .filter((row) => playing.has(row.person_id))
     .sort(
       (a, b) =>
         a.first_set_at - b.first_set_at ||
