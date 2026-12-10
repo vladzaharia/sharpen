@@ -800,6 +800,8 @@ const extent = (body) => {
   return [x0 / 8 - 16, y0 / 8 - 16, x1 / 8 - 16, y1 / 8 - 16];
 };
 const familyOf = (name) => {
+  // The redrawn skater fits on its own, so the position boards keep their shared fit.
+  if (name === "pos_s") return "pos_s";
   if (/^number_\d$/.test(name)) return "score";
   if (/^number_\d\d$/.test(name)) return "jersey_number";
   const m = name.match(/^sharpen_(game|stat|roster|reminder|sync|lineup|link)/);
