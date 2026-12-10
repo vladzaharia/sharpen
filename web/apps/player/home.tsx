@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ChartNoAxesColumn, DoorOpen, Shirt, Timer } from "lucide-react";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { ChartNoAxesColumn, DoorOpen, Shirt } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { GAME_STATS, NO_GOALIE } from "../../../src/copy";
 import {
   AnswerControl,
@@ -30,12 +30,14 @@ import {
   ANSWER_OPTIONS,
   clock,
   dateShort,
+  GameStatusBadge,
   LastGameRow,
   myLineWords,
   OfferRow,
   opponentTeam,
   ownTeam,
   PlayerLoading,
+  PuckDrop,
   plural,
   Reconfirm,
   relativeDay,
@@ -53,34 +55,9 @@ const RESULT_CHIRP = {
   tie: "A point each, no celly.",
 } as const;
 
-/** "3:45" or "1:05:09" until puck drop. */
-function countdown(seconds: number) {
-  const left = Math.max(0, seconds);
-  const hours = Math.floor(left / 3600);
-  const minutes = Math.floor((left % 3600) / 60);
-  const rest = left % 60;
-  const two = (value: number) => String(value).padStart(2, "0");
-  return hours
-    ? `${hours}:${two(minutes)}:${two(rest)}`
-    : `${minutes}:${two(rest)}`;
-}
-
 function splitClock(text: string) {
   const [time = "", period = "PM"] = text.split(" ");
   return { time, period: period === "AM" ? ("AM" as const) : ("PM" as const) };
-}
-
-/** True from the desktop width on, where the sub ask moves under the hero. */
-function useWide() {
-  return useSyncExternalStore(
-    (notify) => {
-      const query = window.matchMedia("(min-width: 64rem)");
-      query.addEventListener("change", notify);
-      return () => query.removeEventListener("change", notify);
-    },
-    () => window.matchMedia("(min-width: 64rem)").matches,
-    () => false,
-  );
 }
 
 type Lineup = NonNullable<Hero["lineup"]>;
@@ -113,13 +90,16 @@ function GoalieRow({ lineup }: { lineup: Lineup }) {
 }
 
 /** The ice card: answer, headcount, my spot, running late, and the receipt of a saved answer. */
-function IceCard({ hero, now }: { hero: Hero; now: number }) {
+function IceCard({ hero }: { hero: Hero }) {
   const row = hero.game;
-  const { value, busy, receipt, answer, runningLate, dialog } =
+  const { value, busy, isBusy, receipt, answer, runningLate, dialog } =
     useAnswerer(row);
   const counts = hero.counts;
   const skaters = counts?.skaters;
-  const noGoalie = counts ? counts.goalies.in === 0 : false;
+  // One answer for "no goalie": the lineup's goalie counts as one.
+  const noGoalie = counts
+    ? counts.goalies.in === 0 && !hero.lineup?.goalie
+    : false;
   const day = hero.stage === "day";
   const waitlist = waitlistWords(row);
   const lineup = hero.lineup ?? null;
@@ -127,7 +107,7 @@ function IceCard({ hero, now }: { hero: Hero; now: number }) {
   const lateButton =
     day && value === "in" ? (
       <Button
-        disabled={busy === "running-late" || row.mine?.late === true}
+        disabled={isBusy("running-late") || row.mine?.late === true}
         onClick={() => void runningLate()}
       >
         Running late
@@ -181,8 +161,8 @@ function IceCard({ hero, now }: { hero: Hero; now: number }) {
       {dutyLine ? <p className="player-count">{dutyLine}</p> : null}
       {row.spot || lineup ? (
         <div className="player-lineup">
-          <div className={`player-lineup__row ${motionClass.enter}`}>
-            <span className="player-lineup__who">
+          <div className="player-lineup__row">
+            <span className={`player-lineup__who ${motionClass.enter}`}>
               <span className="player-lineup__label">Your spot</span>
               <b>{row.spot ?? lineup?.label}</b>
             </span>
@@ -203,7 +183,6 @@ function IceCard({ hero, now }: { hero: Hero; now: number }) {
           {chirp}
         </p>
       ) : null}
-      <span hidden data-now={now} />
       {dialog}
     </section>
   );
@@ -331,16 +310,20 @@ function FinalCard({
           <ChartNoAxesColumn size={17} aria-hidden /> {GAME_STATS}
         </Link>
       </div>
-      {row.mark ? (
-        <Badge tone="error" fill="danger">
-          {row.mark}
-        </Badge>
-      ) : null}
+      <GameStatusBadge row={row} />
     </div>
   );
 }
 
-function HeroBlock({ hero, now }: { hero: Hero; now: number }) {
+function HeroBlock({
+  hero,
+  now,
+  serverNow,
+}: {
+  hero: Hero;
+  now: number;
+  serverNow: number;
+}) {
   const row = hero.game;
   const zone = row.timeZone;
   const final = hero.stage === "final";
@@ -374,10 +357,11 @@ function HeroBlock({ hero, now }: { hero: Hero; now: number }) {
           top={{ text: `Final · ${dateShort(row.startsAt, zone)}` }}
           rink={row.place || undefined}
         >
-          <SegmentScore
-            home={result?.goalsFor ?? 0}
-            away={result?.goalsAgainst ?? 0}
-          />
+          {result &&
+          result.goalsFor !== null &&
+          result.goalsAgainst !== null ? (
+            <SegmentScore home={result.goalsFor} away={result.goalsAgainst} />
+          ) : null}
         </GameHero>
         <FinalCard row={row} outcome={outcome} />
       </section>
@@ -390,7 +374,6 @@ function HeroBlock({ hero, now }: { hero: Hero; now: number }) {
           /^(\w{3} \w{3} \d+) · \1$/,
           "$1",
         );
-  const until = row.startsAt - now;
   return (
     <section className="player-hero">
       <GameHero
@@ -404,10 +387,8 @@ function HeroBlock({ hero, now }: { hero: Hero; now: number }) {
               <TimeChangedBadge />
               <s>was {clock(row.previousStartsAt, zone)}</s>
             </span>
-          ) : hero.stage === "day" && until > 0 ? (
-            <span className="player-until">
-              <Timer aria-hidden /> Puck drop in {countdown(until)}
-            </span>
+          ) : hero.stage === "day" ? (
+            <PuckDrop startsAt={row.startsAt} serverNow={serverNow} />
           ) : undefined
         }
       >
@@ -417,7 +398,7 @@ function HeroBlock({ hero, now }: { hero: Hero; now: number }) {
       {hero.stage === "started" && hero.lineup ? (
         <StartedCard hero={hero} />
       ) : (
-        <IceCard hero={hero} now={now} />
+        <IceCard hero={hero} />
       )}
     </section>
   );
@@ -438,8 +419,7 @@ function streamKey(item: StreamItem) {
 
 function HomeBody({ data }: { data: PlayerHome }) {
   const { guild } = useWorkspace();
-  const now = useNow(data.now, 1000);
-  const wide = useWide();
+  const now = useNow(data.now);
   const hero = data.hero;
   const heroId = hero && hero.stage !== "final" ? hero.game.id : null;
   const acts = data.stream.filter(
@@ -452,11 +432,8 @@ function HomeBody({ data }: { data: PlayerHome }) {
         item.game.id === heroId
       ),
   );
-  // From the desktop width the sub ask sits under the hero, the rest of the week beside it.
-  const asks = wide ? acts.filter((item) => item.kind === "ask") : [];
-  const week = wide ? acts.filter((item) => item.kind !== "ask") : acts;
-  const urgent = week.filter((item) => item.actBy !== null);
-  const rest = week.filter((item) => item.actBy === null);
+  const urgent = acts.filter((item) => item.actBy !== null);
+  const rest = acts.filter((item) => item.actBy === null);
   const offers = data.sharpening;
   const last = hero?.stage === "final" ? null : data.lastGame;
   const empty = !hero && !acts.length && !offers.length && !last;
@@ -464,7 +441,6 @@ function HomeBody({ data }: { data: PlayerHome }) {
   const quiet = !hero || hero.stage === "far";
   const iceOnly =
     quiet &&
-    !asks.length &&
     urgent.length === 0 &&
     offers.length === 0 &&
     rest.some((item) => item.kind === "ice");
@@ -482,18 +458,11 @@ function HomeBody({ data }: { data: PlayerHome }) {
   return (
     <div className="player-home">
       <div className="player-home__hero">
-        {hero ? <HeroBlock hero={hero} now={now} /> : null}
+        {hero ? <HeroBlock hero={hero} now={now} serverNow={data.now} /> : null}
         {!hero || hero.stage === "far" ? (
           <p className="player-chirp">
             No games this week. Stickhandle in the kitchen.
           </p>
-        ) : null}
-        {asks.length ? (
-          <Panel>
-            <ul className="player-rows" aria-label="Sub ask">
-              {rows(asks)}
-            </ul>
-          </Panel>
         ) : null}
       </div>
       {hasStream || quiet ? (

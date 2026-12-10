@@ -1112,3 +1112,26 @@ export async function mockPlayer(page, origin, initial = {}) {
 
 export const playerUrl = (origin, path = "") =>
   `${origin}/apps/player${path}?guild=${guildId}`;
+
+/** Resolves once the player action matching `test` has been answered; start it before the click. */
+export const actionDone = (page, test = () => true) =>
+  page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/player/action" &&
+      test(response.request().postDataJSON()),
+  );
+
+/** Resolves when fonts are loaded and every finite animation has finished. */
+export const settle = (page) =>
+  page.evaluate(async () => {
+    await document.fonts.ready;
+    await Promise.all(
+      document
+        .getAnimations()
+        .filter(
+          (animation) =>
+            animation.effect?.getComputedTiming().iterations !== Infinity,
+        )
+        .map((animation) => animation.finished.catch(() => undefined)),
+    );
+  });

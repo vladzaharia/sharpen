@@ -50,6 +50,10 @@
     min-block-size: var(--control-height);
     padding-block: 0.25rem;
   }
+  /* The card is the button's own ground: give it an edge so it reads as a control. */
+  .player-lineup__row > .button {
+    border-color: var(--line-strong);
+  }
   .player-lineup__row:nth-child(2) {
     animation-delay: 60ms;
   }

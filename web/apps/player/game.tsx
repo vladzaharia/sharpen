@@ -3,11 +3,9 @@ import { Link, useParams } from "@tanstack/react-router";
 import {
   Calendar,
   ChevronDown,
-  Clock,
   DoorOpen,
   ListOrdered,
   Shirt,
-  Timer,
 } from "lucide-react";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import {
@@ -19,7 +17,6 @@ import {
 import {
   AnswerControl,
   CapacityTicks,
-  Crest,
   countRoll,
   FactsRow,
   GameHero,
@@ -43,7 +40,6 @@ import {
   Field,
   Form,
   Modal,
-  StatusBadge,
   toast,
 } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -61,20 +57,23 @@ import {
   dateShort,
   dayKey,
   dutyWords,
+  GameStatusBadge,
+  gameStatus,
+  OfferRow,
   opponentTeam,
   ordinal,
   ownTeam,
   PlayerLoading,
+  PuckDrop,
   plural,
   Reconfirm,
-  ReserveButton,
   relativeDay,
+  SubAskRow,
   TimeChangedBadge,
   useAnswerer,
   useNow,
   useWrite,
   waitlistWords,
-  weekdayLong,
 } from "./shared";
 import "./css/game.css";
 
@@ -112,18 +111,6 @@ function splitClock(text: string) {
   return { time, period: period === "AM" ? ("AM" as const) : ("PM" as const) };
 }
 
-/** "3:45" or "1:05:09" until puck drop. */
-function countdown(seconds: number) {
-  const left = Math.max(0, seconds);
-  const hours = Math.floor(left / 3600);
-  const minutes = Math.floor((left % 3600) / 60);
-  const rest = left % 60;
-  const two = (value: number) => String(value).padStart(2, "0");
-  return hours
-    ? `${hours}:${two(minutes)}:${two(rest)}`
-    : `${minutes}:${two(rest)}`;
-}
-
 /** A number that rolls to its new value; the first paint is the value itself. */
 function Rolling({ value }: { value: number }) {
   const node = useRef<HTMLElement>(null);
@@ -135,15 +122,38 @@ function Rolling({ value }: { value: number }) {
   return <b ref={node} />;
 }
 
+/** A stable key per item, with a suffix only where two share one. */
+function uniqueKeys<T extends object>(
+  items: readonly T[],
+  base: (item: T) => string,
+): Map<T, string> {
+  const seen = new Map<string, number>();
+  const keys = new Map<T, string>();
+  for (const item of items) {
+    const key = base(item);
+    const n = seen.get(key) ?? 0;
+    seen.set(key, n + 1);
+    keys.set(item, n === 0 ? key : `${key}#${n}`);
+  }
+  return keys;
+}
+
 const allRows = (who: WhosIn) => who.groups.flatMap((group) => group.rows);
 const rowsOf = (who: WhosIn, ...keys: string[]) =>
   who.groups.filter((group) => keys.includes(group.key)).flatMap((g) => g.rows);
 
-function headcountOf(who: WhosIn): Headcount {
+/** The server's counts where it gives them (In and the waitlist); the rest are the rows it sent. */
+function headcountOf(data: PlayerGame): Headcount {
+  const who = data.whoIsIn;
+  const server = data.hero.counts;
   const count = (...keys: string[]) => rowsOf(who, ...keys).length;
   return {
-    in: count("goalies", "C", "W", "D", "any"),
-    waitlist: count("waitlist", "goalieWaitlist"),
+    in: server
+      ? server.skaters.in + server.goalies.in
+      : who.header.skaters.in + who.header.goalies,
+    waitlist: server
+      ? server.waitlist.skaters + server.waitlist.goalies
+      : count("waitlist", "goalieWaitlist"),
     maybe: count("maybe"),
     out: count("out"),
     noReply: count("none"),
@@ -152,21 +162,29 @@ function headcountOf(who: WhosIn): Headcount {
 
 /* Hero */
 
-function HeroBlock({ data, now }: { data: PlayerGame; now: number }) {
+function HeroBlock({
+  data,
+  now,
+  serverNow,
+}: {
+  data: PlayerGame;
+  now: number;
+  serverNow: number | undefined;
+}) {
   const row = data.game;
   const zone = row.timeZone;
   const stage = data.hero.stage;
   const final = row.state === "final" || stage === "final";
+  const called = gameStatus(row) === "cancelled" || row.state === "postponed";
   const result = row.result;
   const { time, period } = splitClock(clock(row.startsAt, zone));
-  const until = row.startsAt - now;
   const day = relativeDay(row.startsAt, now, zone);
   const top = final
     ? { text: "Final" }
-    : stage === "started"
-      ? { text: "Started", icon: Clock }
-      : stage === "day" && until > 0 && row.state === "scheduled"
-        ? { text: `Puck drop in ${countdown(until)}`, icon: Timer }
+    : called
+      ? { text: dateShort(row.startsAt, zone), icon: Calendar }
+      : stage === "started"
+        ? { text: "Started" }
         : {
             text:
               day === dateShort(row.startsAt, zone)
@@ -186,12 +204,22 @@ function HeroBlock({ data, now }: { data: PlayerGame; now: number }) {
       <s>was {clock(row.previousStartsAt, zone)}</s>
     </span>
   ) : null;
+  const countdown =
+    !final && !called && stage === "day" && row.state === "scheduled" ? (
+      <PuckDrop startsAt={row.startsAt} serverNow={serverNow} />
+    ) : null;
   return (
     <GameHero
       left={ownTeam(row)}
       right={opponentTeam(row)}
       top={top}
-      under={final ? undefined : (moved ?? undefined)}
+      under={
+        final ? undefined : called ? (
+          <GameStatusBadge row={row} />
+        ) : (
+          (moved ?? countdown ?? undefined)
+        )
+      }
       rink={data.rink || undefined}
     >
       {final5 ? (
@@ -201,7 +229,11 @@ function HeroBlock({ data, now }: { data: PlayerGame; now: number }) {
             away={result?.goalsAgainst ?? 0}
           />
         </div>
-      ) : (
+      ) : called ? (
+        <s className="pgame-struck">
+          {time} {period}
+        </s>
+      ) : final ? null : (
         <SegmentTime time={time} period={period} />
       )}
     </GameHero>
@@ -381,53 +413,20 @@ function MyBar({ data }: { data: PlayerGame }) {
 
 /* Sub ask */
 
-function SubAsk({ data }: { data: PlayerGame }) {
+function SubAsk({ data, now }: { data: PlayerGame; now: number }) {
   const ask = data.ask;
-  const { busy, write } = useWrite();
   if (!ask) return null;
-  const game = ask.game;
-  const reply = async (answer: "accept" | "decline") => {
-    const outcome = await write(answer, "sub-reply", {
-      askId: ask.askId,
-      reply: answer,
-    });
-    if (outcome.ok)
-      toast(
-        answer === "accept"
-          ? `Subbing ${weekdayLong(game.startsAt, game.timeZone)}. Bench is whole again.`
-          : `Passed on ${weekdayLong(game.startsAt, game.timeZone)}. The ${game.teamName} ask the next sub.`,
-      );
-  };
-  const seat = ask.position ?? (ask.seat === "goalie" ? "Goalie" : "Skater");
   return (
-    <section className="pgame-ask" aria-label="Sub ask">
-      <h2>Can you sub?</h2>
-      <p className="pgame-ask__line">
-        <Crest team={ownTeam(game)} size={22} decorative />
-        {seat} for the {game.teamName}
-      </p>
-      <p className="pgame-ask__line">
-        <Clock aria-hidden />
-        <span>
-          Answer by <b>{clock(ask.until, game.timeZone)}</b>
-        </span>
-      </p>
-      <div className="pgame-ask__acts">
-        <Button
-          className="player-accept"
-          disabled={busy === "accept"}
-          onClick={() => void reply("accept")}
-        >
-          I'm in
-        </Button>
-        <Button
-          disabled={busy === "decline"}
-          onClick={() => void reply("decline")}
-        >
-          Can't
-        </Button>
-      </div>
-    </section>
+    <ul className="player-rows pgame-bare" aria-label="Sub ask">
+      <SubAskRow
+        askId={ask.askId}
+        game={ask.game}
+        seat={ask.seat}
+        position={ask.position}
+        until={ask.until}
+        now={now}
+      />
+    </ul>
   );
 }
 
@@ -787,9 +786,9 @@ function Bench({ who, meId }: { who: WhosIn; meId: string | undefined }) {
             aria-expanded={showOut}
             onClick={() => setShowOut((was) => !was)}
           >
-            <h3>
+            <span className="pgame-out__title">
               Out <span>{out.length}</span>
-            </h3>
+            </span>
             {showOut ? null : (
               <span className="pgame-out__names">
                 {out
@@ -839,6 +838,14 @@ function Final({ data, meId }: { data: PlayerGame; meId: string | undefined }) {
     : null;
   const skaters = [...(played?.skaters ?? [])].sort(
     (a, b) => b.p - a.p || b.g - a.g || a.name.localeCompare(b.name),
+  );
+  const goalieKeys = uniqueKeys(
+    played?.goalies ?? [],
+    (goalie) => `g-${goalie.personId ?? goalie.name}`,
+  );
+  const skaterKeys = uniqueKeys(
+    skaters,
+    (skater) => `s-${skater.personId ?? skater.name}`,
   );
   return (
     <>
@@ -910,7 +917,7 @@ function Final({ data, meId }: { data: PlayerGame; meId: string | undefined }) {
           <ul className="pgame-played__rows">
             {played.goalies.map((goalie) => {
               return (
-                <li className="pgame-played__row" key={`g-${goalie.name}`}>
+                <li className="pgame-played__row" key={goalieKeys.get(goalie)}>
                   <PlayedWho
                     guild={guild}
                     personId={goalie.personId}
@@ -930,7 +937,7 @@ function Final({ data, meId }: { data: PlayerGame; meId: string | undefined }) {
               return (
                 <li
                   className={`pgame-played__row${skater.personId === meId ? " pgame-played__row--me" : ""}`}
-                  key={`s-${skater.personId ?? skater.name}`}
+                  key={skaterKeys.get(skater)}
                 >
                   <PlayedWho
                     guild={guild}
@@ -968,6 +975,7 @@ function GoalTimeline({
   goals: GoalRow[];
   numerals: Map<string, string | null | undefined>;
 }) {
+  const goalKeys = uniqueKeys(goals, (goal) => `${goal.time}-${goal.scorer}`);
   const periods = [...new Set(goals.map((goal) => goal.period))].sort(
     (a, b) => (a ?? 99) - (b ?? 99),
   );
@@ -982,10 +990,7 @@ function GoalTimeline({
               {goals
                 .filter((goal) => goal.period === period)
                 .map((goal) => (
-                  <li
-                    className="pgame-timeline__goal"
-                    key={`${goal.time}-${goal.scorer}`}
-                  >
+                  <li className="pgame-timeline__goal" key={goalKeys.get(goal)}>
                     <JerseyDisc
                       number={
                         numerals.get(goal.scorer) ||
@@ -1060,23 +1065,11 @@ function PlayedWho({
 
 function Offer({ data, now }: { data: PlayerGame; now: number }) {
   const offer = data.sharpening;
-  const zone = data.game.timeZone;
   if (!offer) return null;
   return (
-    <div className="pgame-side">
-      {offer ? (
-        <section className="pgame-offer" aria-label="Sharpening">
-          <div>
-            <h2>Sharpen before puck drop?</h2>
-            <p>
-              {relativeDay(offer.startsAt, now, zone)} ·{" "}
-              {clock(offer.startsAt, zone)}
-            </p>
-          </div>
-          <ReserveButton offer={offer} />
-        </section>
-      ) : null}
-    </div>
+    <ul className="player-rows pgame-bare" aria-label="Sharpening">
+      <OfferRow offer={offer} now={now} timeZone={data.game.timeZone} />
+    </ul>
   );
 }
 
@@ -1084,12 +1077,14 @@ function GameBody({ data }: { data: PlayerGame }) {
   const { guild } = useWorkspace();
   const me = useQuery({ ...meQuery(guild), retry: false });
   const meId = me.data?.personId ?? undefined;
-  const now = useNow(undefined, 1000);
+  // The server's instant when the read has one; the device clock only moves it on.
+  const serverNow = (data as { now?: number }).now;
+  const now = useNow(serverNow);
   const row = data.game;
   const final = row.state === "final" && data.played !== null;
   const cancelled = row.state === "cancelled" || row.state === "postponed";
   const who = data.whoIsIn;
-  const counts = headcountOf(who);
+  const counts = headcountOf(data);
   const hasOffer = Boolean(data.sharpening);
   const facts = [
     data.lockerRoom ? { icon: DoorOpen, text: data.lockerRoom } : null,
@@ -1127,17 +1122,10 @@ function GameBody({ data }: { data: PlayerGame }) {
       className={`pgame${final ? " pgame--final" : ""}${hasOffer ? "" : " pgame--bare"}${who.viewerIsSub ? " pgame--sub" : ""}`}
     >
       <div className="pgame__head">
-        <HeroBlock data={data} now={now} />
+        <HeroBlock data={data} now={now} serverNow={serverNow} />
         {facts.length ? <FactsRow items={facts} /> : null}
-        {cancelled ? (
-          <p className="pgame-state">
-            <StatusBadge
-              status={row.state === "cancelled" ? "cancelled" : "postponed"}
-            />
-          </p>
-        ) : null}
         {data.ask ? (
-          <SubAsk data={data} />
+          <SubAsk data={data} now={now} />
         ) : who.viewerIsSub || final || cancelled ? null : (
           <MyBar data={data} />
         )}
@@ -1146,7 +1134,7 @@ function GameBody({ data }: { data: PlayerGame }) {
         <div className="pgame__final">
           <Final data={data} meId={meId} />
         </div>
-      ) : (
+      ) : cancelled ? null : (
         <>
           <div className="pgame__who">
             <h2>Who's in</h2>

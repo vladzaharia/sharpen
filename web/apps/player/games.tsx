@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Clock } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Crest, JerseyDisc, motionClass } from "../../brand";
 import { playerPaths } from "../../routes";
+import { Segmented } from "../../team/segmented";
 import {
   Badge,
   Button,
@@ -28,6 +28,7 @@ import { PlayerApp } from "./app";
 import {
   AnswerBlock,
   AnswerChip,
+  addDays,
   clock,
   dateShort,
   dutyWords,
@@ -51,30 +52,6 @@ const SEGMENTS: { value: GamesSegment; label: string }[] = [
   { value: "leaders", label: "Leaders" },
 ];
 const ALL = "all";
-
-function Segments({
-  value,
-  onChange,
-}: {
-  value: GamesSegment;
-  onChange: (value: GamesSegment) => void;
-}) {
-  return (
-    <fieldset className="player-segments">
-      <legend className="sr-only">Games</legend>
-      {SEGMENTS.map((segment) => (
-        <button
-          key={segment.value}
-          type="button"
-          aria-pressed={segment.value === value}
-          onClick={() => onChange(segment.value)}
-        >
-          {segment.label}
-        </button>
-      ))}
-    </fieldset>
-  );
-}
 
 function SkipGames({ onClose }: { onClose: () => void }) {
   const { busy, write } = useWrite();
@@ -225,7 +202,6 @@ function UpcomingRow({
       </div>
       {row.previousStartsAt ? (
         <p className="player-game__was">
-          <Clock aria-hidden />
           <s>was {clock(row.previousStartsAt, row.timeZone)}</s>
         </p>
       ) : null}
@@ -261,7 +237,8 @@ function Upcoming({ data }: { data: PlayerGames }) {
         ))}
         {divider !== null && after.length ? (
           <li className="player-divider" aria-label="Further out">
-            After {dateShort(divider - 86400, data.timeZone)}
+            After{" "}
+            {dateShort(addDays(divider, data.timeZone, -1), data.timeZone)}
           </li>
         ) : null}
         {after.map((row) => (
@@ -290,7 +267,7 @@ function Results({ data }: { data: PlayerGames }) {
   return (
     <Panel>
       <ul className="player-rows player-games__list" aria-label="Results">
-        {data.games.map((row) => {
+        {data.games.map((row, index) => {
           const result = row.result;
           const gf = result?.goalsFor ?? null;
           const ga = result?.goalsAgainst ?? null;
@@ -303,7 +280,8 @@ function Results({ data }: { data: PlayerGames }) {
                 ? "Loss"
                 : "Tie";
           const words = myLineWords(row.myLine);
-          const chirp = words ? resultChirp(row, word) : null;
+          // One chirp for the list: the latest result carries it.
+          const chirp = words && index === 0 ? resultChirp(row, word) : null;
           return (
             <GameItem key={row.id}>
               <Listing
@@ -526,12 +504,13 @@ export function GamesPage() {
     ...(team !== ALL ? { team } : {}),
     ...(season && segment !== "upcoming" ? { season } : {}),
   };
-  const games = useQuery({
-    ...gamesQuery(guild, params),
-    placeholderData: (previous) => previous,
-  });
+  // A segment, team or season has its own list: nothing carries over while it loads.
+  const games = useQuery(gamesQuery(guild, params));
   const data = games.data;
-  const teams = data?.teams ?? [];
+  // The team list outlives a load, so the control bar keeps its shape.
+  const known = useRef(data);
+  if (data) known.current = data;
+  const teams = (data ?? known.current)?.teams ?? [];
   const leaders = segment === "leaders";
   const seasons = segment === "upcoming" ? [] : (data?.seasons ?? []);
   const pickedSeason = season || data?.season || seasons[0]?.id || "";
@@ -540,8 +519,20 @@ export function GamesPage() {
   return (
     <PlayerApp title="Games">
       <div className="player-games">
-        <div className="player-games__bar">
-          <Segments value={segment} onChange={setSegment} />
+        <div
+          className={`player-games__bar${data ? "" : " player-games__bar--pending"}`}
+        >
+          <Segmented label="Games" hideLabel>
+            {SEGMENTS.map((option) => (
+              <Button
+                key={option.value}
+                aria-pressed={option.value === segment}
+                onClick={() => setSegment(option.value)}
+              >
+                {option.label}
+              </Button>
+            ))}
+          </Segmented>
           {teams.length > 1 ? (
             <SelectField
               label="Team"
@@ -576,7 +567,7 @@ export function GamesPage() {
           ) : null}
         </div>
         {games.isPending ? (
-          <PlayerLoading />
+          <PlayerLoading hero={false} />
         ) : games.isError ? (
           <Failure error={games.error} retry={() => void games.refetch()} />
         ) : segment === "upcoming" ? (

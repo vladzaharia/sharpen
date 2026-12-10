@@ -3,6 +3,7 @@
   [data-app="player"] .app-header {
     z-index: 3;
     min-block-size: 3.6rem;
+    background: var(--surface);
   }
   [data-app="player"] .app-header h1 {
     flex: 1;
@@ -10,6 +11,7 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    padding-inline: var(--space-sm);
   }
   .player-header__gameday {
     display: none;
@@ -86,6 +88,8 @@
   @media (min-width: 48rem) {
     [data-app="player"] .app-header {
       inset-inline-start: 14rem;
+      /* Above the dock, so the logo it holds shows in the sidebar corner. */
+      z-index: 4;
     }
     [data-app="player"] .app-dock {
       inset: 0 auto 0 0;

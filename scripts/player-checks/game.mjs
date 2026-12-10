@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { fixtureMedia } from "../browser-media.mjs";
-import { game, guildId, mockPlayer, playerUrl } from "./fixture.mjs";
+import {
+  actionDone,
+  game,
+  guildId,
+  mockPlayer,
+  playerUrl,
+  settle,
+  sharpeningPayload,
+} from "./fixture.mjs";
 
 const widths = [390, 820, 1440];
 const heights = { 390: 844, 820: 1180, 1440: 900 };
@@ -103,6 +111,7 @@ function payload(name, now) {
       startsAt: now + 2 * DAY,
       endsAt: now + 2 * DAY + HOUR,
       place: "<:rink:123> Iceplex Rink 2 · Locker room 3",
+      opponentTeamLogo: "/team-logos/hogs.png",
       ...o,
     });
   const base = (g, stage, o = {}) => ({
@@ -367,6 +376,7 @@ async function open(browser, origin, width, scenario, extra = {}) {
   await fixtureMedia(page);
   const state = await mockPlayer(page, origin, {});
   state.game = scenario;
+  state.sharpening ??= sharpeningPayload(state.now);
   Object.assign(state, extra);
   // Registered last, so it answers before the shared mock.
   await page.route(`${origin}/api/player/games/*`, async (route) => {
@@ -428,7 +438,7 @@ export default async function ({ browser, origin, output }) {
       else if (name === "failure")
         await page.getByRole("button", { name: /try again|retry/i }).waitFor();
       else await page.locator(".pgame").waitFor();
-      await page.waitForTimeout(600);
+      await settle(page);
       await noOverflow(page, `game ${name} ${width}`);
       await page.screenshot({
         path: `${output}/game-${name}-${width}.png`,
@@ -508,14 +518,16 @@ export default async function ({ browser, origin, output }) {
   await clearToasts(page);
 
   // Running late, can't do it.
+  const late = actionDone(page, (a) => a.action === "running-late");
   await page.getByRole("button", { name: "Running late" }).click();
-  await page.waitForTimeout(200);
+  await late;
   assert.ok(
     state.actions.some((a) => a.action === "running-late" && a.gameId === "g1"),
   );
   await clearToasts(page);
+  const passed = actionDone(page, (a) => a.action === "cant-do-it");
   await page.getByRole("button", { name: "Can't do it" }).click();
-  await page.waitForTimeout(200);
+  await passed;
   const pass = state.actions.find((a) => a.action === "cant-do-it");
   assert.equal(pass.duty, "beer");
   await clearToasts(page);
@@ -526,18 +538,35 @@ export default async function ({ browser, origin, output }) {
   await page.getByRole("dialog").waitFor();
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Cancel" })
+    .getByRole("button", { name: "Go back" })
     .click();
   assert.equal(state.actions.length, before, "opening Reserve reserved");
   assert.deepEqual(errors, []);
   await context.close();
 
+  // A cancelled game: struck time, no countdown, no lineup, the status beside the teams.
+  const cancelled = await open(browser, origin, 390, "cancelled");
+  await cancelled.page.goto(url(origin), { waitUntil: "domcontentloaded" });
+  await cancelled.page.locator(".pgame-struck").waitFor();
+  await cancelled.page.getByText("Cancelled").first().waitFor();
+  assert.equal(await cancelled.page.getByText(/Puck drop in/).count(), 0);
+  assert.equal(await cancelled.page.locator(".pgame__who").count(), 0);
+  await cancelled.context.close();
+
+  // The hero shows both logos, plain.
+  const logos = await open(browser, origin, 390, "upcoming");
+  await logos.page.goto(url(origin), { waitUntil: "domcontentloaded" });
+  await logos.page.locator(".pgame").waitFor();
+  assert.ok((await logos.page.locator(".pgame img.crest--logo").count()) >= 2);
+  await logos.context.close();
+
   // Sub ask.
   const sub = await open(browser, origin, 390, "sub");
   await sub.page.goto(url(origin), { waitUntil: "domcontentloaded" });
   await sub.page.getByText("Can you sub?").waitFor();
+  const subbed = actionDone(sub.page, (a) => a.action === "sub-reply");
   await sub.page.getByRole("button", { name: "I'm in" }).click();
-  await sub.page.waitForTimeout(200);
+  await subbed;
   const reply = sub.state.actions.find((a) => a.action === "sub-reply");
   assert.equal(reply.reply, "accept");
   assert.equal(reply.askId, "ask-1");
