@@ -213,6 +213,12 @@ export function scoreLine(game: ResultGame): string {
   return `${textEmoji(emoji)} ${word} ${score}${where}${unofficial}`;
 }
 
+/** The score line of a finished game, or null while it has no result (the After tab). */
+export function resultLineOf(sql: Sql, gameId: string): string | null {
+  const game = resultGame(sql, gameId);
+  return game && isFinal(game) ? scoreLine(game) : null;
+}
+
 const mvpOf = (sql: Sql, gameId: string) =>
   sql
     .exec<{ person_id: string | null }>(
