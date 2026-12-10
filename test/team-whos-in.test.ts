@@ -457,7 +457,10 @@ describe("who is in", () => {
       ),
     );
     const who = await inServer((sql) => whoIsIn(sql, g, ""));
-    expect(who.gap).toEqual({ maybe: maybeGoalie });
+    expect(who.gap).toEqual({
+      maybe: maybeGoalie,
+      maybeName: `Player ${maybeGoalie.slice(1)}`,
+    });
     expect(who.groups.map((group) => group.key)).toEqual([
       "C",
       "maybe",
@@ -471,6 +474,7 @@ describe("who is in", () => {
     });
     expect(stranger.viewerIsSub).toBe(true);
     expect(stranger.groups).toEqual([]);
+    expect(stranger.gap).toEqual({ maybe: null, maybeName: null });
     expect(stranger.header.skaters.in).toBe(1);
   });
 });
