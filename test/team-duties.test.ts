@@ -13,6 +13,7 @@ import {
   assignDuties,
   cantDoIt,
   DUTIES,
+  DUTY_RETRY,
   type Duty,
   dutiesOn,
   dutyNoticeId,
@@ -495,26 +496,22 @@ describe("duties", () => {
     });
   });
 
-  it("a sweep with a failed game throws once the other games are given their duties", async () => {
+  it("a game that fails in duties is logged, the others get theirs, and the alarm does not spin", async () => {
     expectLogs("team_duties_failed");
     await seed();
-    await expect(
-      inServer(({ sql, storage }) => {
-        addGame(sql, "bad", at("2026-12-11", "20:00"));
-        sql.exec("UPDATE games SET time_zone = 'Not/AZone' WHERE id = 'bad'");
-        for (const id of ["ann", "bob", "cy"]) {
-          putIn(sql, "g1", id);
-          putIn(sql, "bad", id);
-        }
-        try {
-          runTeamSweeps({ storage }, NOW + 60);
-        } catch (error) {
-          // The good game was assigned before the sweep gave up.
-          expect(holder(sql)).toBe("ann");
-          throw error;
-        }
-      }),
-    ).rejects.toThrow("1 of 2 games");
+    await inServer(({ sql, storage }) => {
+      addGame(sql, "bad", at("2026-12-11", "20:00"));
+      for (const id of ["ann", "bob", "cy"]) {
+        putIn(sql, "g1", id);
+        putIn(sql, "bad", id);
+      }
+      // Still in the window with no rows: due again after the pause, never in the past.
+      expect(teamWake(sql, NOW + 60)).toBe(NOW + 60 + DUTY_RETRY);
+      sql.exec("UPDATE games SET time_zone = 'Not/AZone' WHERE id = 'bad'");
+      runTeamSweeps({ storage }, NOW + 60);
+      expect(holder(sql)).toBe("ann");
+      expect(count(sql, "bad")).toBe(0);
+    });
   });
 
   it("restart mid-sweep assigns once", async () => {
@@ -574,7 +571,7 @@ describe("duties", () => {
       for (const id of ["ann", "bob", "cy"])
         saveDutyOptIns(sql, id, "blue", [], NOW);
       const now = at("2026-12-10", "12:00");
-      expect(teamWake(sql, now)).toBe(at("2026-12-05", "00:00"));
+      expect(teamWake(sql, now)).toBe(now + DUTY_RETRY);
       runTeamSweeps({ storage }, now);
       expect(holder(sql)).toBeNull();
       expect(teamWake(sql, now)).toBeNull();

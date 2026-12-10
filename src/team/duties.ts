@@ -428,9 +428,12 @@ export function dutyGames(sql: Sql, now: number): string[] {
 
 /**
  * The next moment a game of a team with a duty on enters the assignment window while it has no duty rows yet, epoch
- * seconds; null when none will. A game already in the window is overdue until the sweep gives it rows, which it does
- * even when nobody can take a duty, so a game that was tried (or whose zone cannot be read) wakes nothing.
+ * seconds; null when none will. A game already in the window is due again DUTY_RETRY from now until the sweep gives it rows,
+ * which it does even when nobody can take a duty, so a game that was tried (or whose zone cannot be read) wakes nothing.
  */
+/** How long a game already in the window waits before the sweep tries it again, in seconds. */
+export const DUTY_RETRY = 300;
+
 export function nextDutyWake(sql: Sql, now: number): number | null {
   const tables = sql
     .exec<{ n: number }>(
@@ -449,7 +452,8 @@ export function nextDutyWake(sql: Sql, now: number): number | null {
     )
     .toArray())
     try {
-      const at = opensAt(game);
+      // A game already in the window is tried again after a pause, never at once: a failure that lasts must not spin the alarm.
+      const at = Math.max(opensAt(game), now + DUTY_RETRY);
       if (next === null || at < next) next = at;
     } catch {
       // An unreadable zone cannot be assigned either; it is not woken for.

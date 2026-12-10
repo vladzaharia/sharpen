@@ -43,7 +43,7 @@ const logFailure = (event: string, error: unknown, game?: string) =>
 /**
  * The team's timed work, run by the alarm. Sub asks move on in one transaction, so a restart resumes from what is stored.
  * Duties are given out afterwards, one transaction per game: a game that fails is logged and holds back neither the asks
- * nor the duties of other games; once all are tried the sweep throws, and the next one comes after its backoff.
+ * nor the duties of other games, and is tried again at the next duty wake, which is never sooner than DUTY_RETRY.
  */
 export function runTeamSweeps(core: Pick<Core, "storage">, now: number) {
   const quiet = quietTimes(core);
@@ -56,15 +56,10 @@ export function runTeamSweeps(core: Pick<Core, "storage">, now: number) {
   } catch (error) {
     logFailure("team_duties_failed", error);
   }
-  let failed = 0;
   for (const id of games)
     try {
       storage.transactionSync(() => assignDuties(storage.sql, id, now));
     } catch (error) {
-      failed++;
       logFailure("team_duties_failed", error, id);
     }
-  // The step fails, so its backoff applies; without it a game that keeps failing has no rows and wakes the alarm again at once.
-  if (failed)
-    throw new Error(`Duties failed for ${failed} of ${games.length} games`);
 }
