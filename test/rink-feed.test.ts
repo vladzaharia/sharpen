@@ -167,7 +167,7 @@ beforeEach(() => {
       headers: new Headers(init?.headers),
       method: init?.method ?? "GET",
     });
-    if (url.pathname === "/robots.txt") return site.robots(url.host, url);
+    if (url.pathname.endsWith("/robots.txt")) return site.robots(url.host, url);
     if (url.host === "api.daysmartrecreation.com") {
       const page = Number(url.searchParams.get("page[number]") ?? 1);
       const company = url.searchParams.get("company") ?? "";
@@ -1053,6 +1053,25 @@ describe("robots", () => {
     site.robots = () => new Response("User-agent: *\nAllow: /\n");
     await drain(START + 33 * HOUR);
     expect(bondCalls().length).toBeGreaterThan(0);
+  });
+
+  it("follows a redirect to a robots.txt the host keeps elsewhere and applies it", async () => {
+    expectLogs("rink_source_failed");
+    site.robots = (host, url) =>
+      host === BOND && url.pathname === "/robots.txt"
+        ? new Response(null, {
+            status: 301,
+            headers: { Location: "/static/robots.txt" },
+          })
+        : new Response(
+            host === BOND
+              ? "User-agent: *\nDisallow: /\n"
+              : "User-agent: *\nAllow: /\n",
+          );
+    await start();
+    await drain(START + 7 * HOUR);
+    expect(bondCalls()).toHaveLength(0);
+    expect((await rinkRow("everett")).last_error).toBe("robots");
   });
 
   it("blocks the host after five redirects", async () => {
