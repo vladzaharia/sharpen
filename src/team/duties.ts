@@ -4,6 +4,7 @@ import { enqueueNotice } from "../core/delivery";
 import { InputError } from "../errors";
 import { noMentions } from "../protocol";
 import type { Answerer } from "./availability";
+import { onGameMerged } from "./league/game-merged";
 import { teamMembership } from "./league/matching";
 import { seated, seatHolders } from "./waitlist";
 
@@ -619,3 +620,22 @@ export function cantDoIt(
   if (!row || row.person_id !== personId) return;
   pass(sql, game, row, now, "cant");
 }
+
+// A merged game keeps the survivor's holder for a duty both had; the duties are then given again for the answers that moved.
+// It runs last: who holds a seat is read from the answers, the sub asks and the suspension rows, which must have moved.
+onGameMerged(
+  "game_duties",
+  (sql, from, to, now) => {
+    sql.exec(
+      "UPDATE OR IGNORE game_duties SET game_id = ? WHERE game_id = ?",
+      to,
+      from,
+    );
+    sql.exec("DELETE FROM game_duties WHERE game_id = ?", from);
+    assignDuties(sql, to, now);
+  },
+  {
+    tables: ["game_duties"],
+    after: ["availability", "seats", "sub_asks", "suspension_games"],
+  },
+);

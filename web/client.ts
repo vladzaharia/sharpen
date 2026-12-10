@@ -391,11 +391,7 @@ export type { AppList };
 export const appsQuery = () =>
   queryOptions({
     queryKey: ["apps"],
-    queryFn: async ({ signal }) => {
-      const list = await get<AppList>("/api/apps", { signal });
-      // A response with no dashboard field means no dashboard access.
-      return { ...list, dashboard: list.dashboard ?? [] };
-    },
+    queryFn: ({ signal }) => get<AppList>("/api/apps", { signal }),
   });
 export const workspaceKey = (guild: string) => ["workshop", guild] as const;
 export const dashboardQuery = (guild: string) =>

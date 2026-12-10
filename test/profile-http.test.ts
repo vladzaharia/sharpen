@@ -519,7 +519,7 @@ describe("profile and label HTTP boundaries", () => {
       "/\\evil.example",
       "/s/code\r\nLocation:x",
     ])
-      expect(safeReturnPath(unsafe)).toBe("/profile");
+      expect(safeReturnPath(unsafe)).toBe("/go");
   });
   it("lists channel names only to a manager, and gives a Sharpener no Teams page", async () => {
     const operator = "100000000000000041";

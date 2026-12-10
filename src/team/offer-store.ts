@@ -24,6 +24,7 @@ import {
 } from "./availability";
 import { type CardGame, GAME_SQL } from "./card";
 import { offerGameMessage } from "./dm-messages";
+import { onGameMerged } from "./league/game-merged";
 import {
   type OfferMember,
   offerCapacity,
@@ -1363,6 +1364,17 @@ export function withdrawMisfitOffers(
     now,
   );
 }
+
+onGameMerged(
+  "sharpen_offers",
+  (sql, from, to) =>
+    sql.exec(
+      "UPDATE OR IGNORE sharpen_offers SET game_id = ? WHERE game_id = ?",
+      to,
+      from,
+    ),
+  { tables: ["sharpen_offers"] },
+);
 
 /** A game cancelled, deleted or moved before the session's last slot withdraws its outstanding offers. Runs in the caller's transaction. */
 export function withdrawGameOffers(sql: Sql, gameId: string, now: number) {

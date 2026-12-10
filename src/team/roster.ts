@@ -11,6 +11,7 @@ import {
   recordPublish,
   suspendedAmong,
 } from "./eligibility";
+import { onGameMerged } from "./league/game-merged";
 import { buildLineup, type LineupPlayer, type Position } from "./lineup";
 import { lineupRanks } from "./positions";
 import { gameSettings } from "./settings";
@@ -442,6 +443,12 @@ export function moveRoster(sql: Sql, from: string, to: string) {
       s.vacatedBy,
     );
 }
+
+// The lineup follows the survivor after seats are settled, which may have placed a moved-up player in the survivor's lineup.
+onGameMerged("roster", moveRoster, {
+  tables: ["rosters", "roster_slots"],
+  after: ["seats"],
+});
 
 /** A game's start time moved: its lineup, if one exists, asks to be looked at again. No revision change. */
 export function markTimeChanged(sql: Sql, gameId: string) {

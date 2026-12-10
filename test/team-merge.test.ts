@@ -207,6 +207,8 @@ const SKIP = new Set([
   "mutations",
   "team_audit",
   "player_merges",
+  // A queue of teams to recompute: a merge and its Unlink each mark the teams again.
+  "lineup_dirty",
 ]);
 /** Every row of every table except the merge's own records, in a stable order. */
 function snapshot(sql: Sql) {
@@ -1186,6 +1188,18 @@ describe("every table that names a person", () => {
     "league_review.subject": "a league player or team reference",
     "posts.subject": "the game or team a post is about",
     "team_audit.subject": "the kind of change",
+    "lineup_ratings.person_id":
+      "hidden model rows are rebuilt from the re-keyed games; none is ever copied into the merge record",
+    "lineup_pairs.person_id":
+      "hidden model rows are rebuilt, as lineup_ratings",
+    "lineup_pairs.partner_id":
+      "hidden model rows are rebuilt, as lineup_ratings",
+    "lineup_excluded.person_id":
+      "a forgotten person stays forgotten; the store excludes the survivor itself",
+    "lineup_excluded_via.person_id":
+      "the survivor of a merge; the store sets and clears it itself",
+    "lineup_excluded_via.via":
+      "a forgotten person merged in; the store sets and clears it itself",
     "ca_thread_members.user_id": "Discord id",
     "dm_channels.user_id": "Discord id",
     "gameday_dms.user_id":

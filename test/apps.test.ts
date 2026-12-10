@@ -4,6 +4,7 @@ import { signCookie } from "../src/auth";
 import { type AppContext, appGrants } from "../src/core/apps";
 import { confirm } from "../src/core/links";
 import { runMigrations } from "../src/core/migrations";
+import { setModule } from "../src/core/module-registry";
 import { Profiles } from "../src/profiles";
 import { signServer } from "../src/server-link";
 import type { Actor, Settings } from "../src/settings";
@@ -82,7 +83,6 @@ describe("app grants", () => {
     const result = await grants(member(["b", "p", "cap"]));
     expect(result.apps.map((app) => app.id)).toEqual(["gameday"]);
     // A Captain or Alternate is offered Game day, never the Dashboard.
-    expect(result.dashboard).toBe(false);
     expect(result.apps[0]?.grant.teams?.map((team) => team.name)).toEqual([
       "Blue Team",
       "Purple Team",
@@ -146,13 +146,13 @@ describe("app grants", () => {
         id: "sharpening",
         grant: { context: "Walk-in", today: false },
       },
+      { id: "dashboard", grant: { context: "Sharpener", today: false } },
     ]);
-    expect(result.dashboard).toBe(true);
   });
 
   it("gives no Sharpening app while the module is off", async () => {
     const result = await grants(member([]), { sharpener: true, modules: [] });
-    expect(result.apps).toEqual([]);
+    expect(result.apps.map((app) => app.id)).toEqual(["dashboard"]);
   });
 });
 
@@ -160,10 +160,12 @@ describe("Workshop.apps", () => {
   it("answers for the live actor, with only Sharpening while teams are off", async () => {
     await workshop().bootstrap(guildId);
     const operator = await workshop().apps(admin);
-    expect(operator.apps.map((app) => app.id)).toEqual(["sharpening"]);
-    expect(operator.dashboard).toBe(true);
+    expect(operator.apps.map((app) => app.id)).toEqual([
+      "sharpening",
+      "dashboard",
+    ]);
     const player = await workshop().apps(member(["cap"]));
-    expect(player).toEqual({ dashboard: false, apps: [] });
+    expect(player).toEqual({ apps: [] });
   });
 });
 
@@ -199,13 +201,21 @@ describe("apps over HTTP", () => {
     return sessionCookie(session);
   }
 
+  // With Sharpening off the dashboard is the one app an administrator holds.
+  const onlyDashboard = async () => {
+    await workshop().bootstrap(guildId);
+    await runInDurableObject(workshop(), (_, state) =>
+      setModule(state.storage, "sharpening", false, "test", 0),
+    );
+  };
+
   it("refuses the list to someone who is not signed in", async () => {
     const response = await SELF.fetch("https://sharpen.example/api/apps");
     expect(response.status).toBe(401);
   });
 
   it("lists the apps a person holds and sends a single app straight to it", async () => {
-    await workshop().bootstrap(guildId);
+    await onlyDashboard();
     const cookie = await login("32");
     const list = await SELF.fetch("https://sharpen.example/api/apps", {
       headers: { Cookie: cookie },
@@ -214,7 +224,7 @@ describe("apps over HTTP", () => {
     const body = (await list.json()) as {
       apps: { id: string; servers: { guildId: string }[] }[];
     };
-    expect(body.apps.map((app) => app.id)).toEqual(["sharpening"]);
+    expect(body.apps.map((app) => app.id)).toEqual(["dashboard"]);
     expect(body.apps[0]?.servers[0]?.guildId).toBe(guildId);
 
     const entry = await SELF.fetch("https://sharpen.example/apps", {
@@ -223,14 +233,17 @@ describe("apps over HTTP", () => {
     });
     expect(entry.status).toBe(302);
     expect(entry.headers.get("Location")).toBe(
-      `https://sharpen.example/apps/sharpening?guild=${guildId}`,
+      `https://sharpen.example/dashboard?guild=${guildId}`,
     );
   });
 
   it("opens the named server only when the person is in it", async () => {
     const other = "100000000000000777";
-    await workshop().bootstrap(guildId);
+    await onlyDashboard();
     await namespace().getByName(other).bootstrap(other);
+    await runInDurableObject(namespace().getByName(other), (_, state) =>
+      setModule(state.storage, "sharpening", false, "test", 0),
+    );
     const cookie = await login("32", [guildId, other]);
     const open = async (named: string, remembered: string) => {
       const entry = await SELF.fetch(
@@ -244,20 +257,20 @@ describe("apps over HTTP", () => {
     };
     // The named server wins over the remembered one, in either direction.
     expect(await open(other, guildId)).toBe(
-      `https://sharpen.example/apps/sharpening?guild=${other}`,
+      `https://sharpen.example/dashboard?guild=${other}`,
     );
     expect(await open(guildId, other)).toBe(
-      `https://sharpen.example/apps/sharpening?guild=${guildId}`,
+      `https://sharpen.example/dashboard?guild=${guildId}`,
     );
     // A server the person is not in falls back to the remembered one, signature or not.
     for (const named of ["100000000000000888", "abc", `${guildId}x`])
       expect(await open(named, other), named).toBe(
-        `https://sharpen.example/apps/sharpening?guild=${other}`,
+        `https://sharpen.example/dashboard?guild=${other}`,
       );
   });
 
   it("shows the list when arriving from an app, and when there is no app", async () => {
-    await workshop().bootstrap(guildId);
+    await onlyDashboard();
     const cookie = await login("32");
     const fromApp = await SELF.fetch("https://sharpen.example/apps?from=app", {
       headers: { Cookie: cookie },

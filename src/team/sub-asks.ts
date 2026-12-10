@@ -3,6 +3,8 @@ import { enqueueNotice } from "../core/delivery";
 import { richMessage } from "../discord-layout";
 import { InputError } from "../errors";
 import { type Answerer, answer, answersOpen } from "./availability";
+import { tableExists } from "./games";
+import { onGameMerged } from "./league/game-merged";
 import { teamMembership } from "./league/matching";
 import type { quietTimes } from "./posts";
 import { dmBlocked } from "./profile";
@@ -558,3 +560,12 @@ export function advanceAsks(sql: Sql, now: number, quiet: Quiet) {
     .toArray())
     advanceAsk(sql, ask, now, quiet);
 }
+
+onGameMerged(
+  "sub_asks",
+  (sql, from, to) => {
+    if (tableExists(sql, "sub_asks"))
+      sql.exec("UPDATE sub_asks SET game_id = ? WHERE game_id = ?", to, from);
+  },
+  { tables: ["sub_asks"], after: ["seats"] },
+);

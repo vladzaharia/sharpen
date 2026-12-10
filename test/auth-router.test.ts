@@ -1,0 +1,281 @@
+import { runInDurableObject, SELF } from "cloudflare:test";
+import { describe, expect, it, vi } from "vitest";
+import { signCookie } from "../src/auth";
+import { setModule } from "../src/core/module-registry";
+import { callbackUrl } from "../src/hosts";
+import { avatarUrl } from "../src/protocol";
+import { guildId, sessionCookie, userId, workshop } from "./helpers";
+import { outbound } from "./setup";
+
+const secret = "test-session-secret-at-least-32-characters";
+const at = (host: string, path: string) => `https://${host}${path}`;
+
+/** A signed-in browser: Discord answers the guild list and the role lookups with these permissions. */
+async function login(permissions: string, avatar?: string) {
+  // Role permission bits are cached for a minute.
+  vi.setSystemTime(Date.now() + 61_000);
+  outbound.mockImplementation(async (input) => {
+    const url = String(input);
+    if (url.includes("/users/@me/guilds"))
+      return Response.json([{ id: guildId, name: "Harbor", icon: null }]);
+    if (url.endsWith(`/members/${userId}`))
+      return Response.json({ roles: [], user: { username: "Skater" } });
+    const roles = /\/guilds\/(\d+)\/roles$/.exec(url)?.[1];
+    if (roles)
+      return Response.json([{ id: roles, name: "everyone", permissions }]);
+    if (url.endsWith(`/guilds/${guildId}`))
+      return Response.json({ owner_id: "100000000000000099" });
+    throw new Error("Unexpected network request");
+  });
+  const session = await signCookie(
+    {
+      id: userId,
+      name: "Skater <b>",
+      ...(avatar ? { avatar } : {}),
+      csrf: "router-csrf",
+      expires: Date.now() + 600000,
+    },
+    secret,
+  );
+  return sessionCookie(session);
+}
+const sharpeningOff = async () => {
+  await workshop().bootstrap(guildId);
+  await runInDurableObject(workshop(), (_, state) =>
+    setModule(state.storage, "sharpening", false, "test", 0),
+  );
+};
+const where = async (url: string, cookie?: string) =>
+  (
+    await SELF.fetch(url, {
+      headers: cookie ? { Cookie: cookie } : {},
+      redirect: "manual",
+    })
+  ).headers.get("Location");
+const HOMES = ["go.sharpen.here", "home.sharpen.here"];
+
+describe("the routing rule", () => {
+  it("sends no session to auth, with the way back", async () => {
+    for (const host of HOMES)
+      expect(await where(at(host, "/")), host).toBe(
+        "https://auth.sharpen.here/?next=%2Fgo",
+      );
+    expect(await where(at("sharpen.here", `/go?guild=${guildId}`))).toBe(
+      `https://auth.sharpen.here/?next=${encodeURIComponent(`/go?guild=${guildId}`)}&guild=${guildId}`,
+    );
+    // A valid next is what they were going to; a hostile one is dropped.
+    expect(await where(at("go.sharpen.here", "/?next=%2Fhollows"))).toBe(
+      "https://auth.sharpen.here/?next=%2Fhollows",
+    );
+    expect(
+      await where(at("go.sharpen.here", "/?next=%2F%2Fevil.example")),
+    ).toBe("https://auth.sharpen.here/?next=%2Fgo");
+  });
+
+  it("sends a valid next there, and a hostile next to the rule", async () => {
+    await sharpeningOff();
+    const cookie = await login("32");
+    for (const host of HOMES) {
+      expect(await where(at(host, "/?next=%2Fhollows"), cookie), host).toBe(
+        "https://sharpen.here/hollows",
+      );
+      expect(
+        await where(at(host, "/?next=https%3A%2F%2Fevil.example"), cookie),
+        host,
+      ).toBe(`https://sharpen.here/dashboard?guild=${guildId}`);
+      expect(
+        await where(at(host, "/?next=%2F%2Fevil.example"), cookie),
+        host,
+      ).toBe(`https://sharpen.here/dashboard?guild=${guildId}`);
+    }
+  });
+
+  it("opens the one app a person has", async () => {
+    await sharpeningOff();
+    const cookie = await login("32");
+    for (const host of [...HOMES, "sharpen.here"])
+      expect(await where(at(host, "/go"), cookie), host).toBe(
+        `https://sharpen.here/dashboard?guild=${guildId}`,
+      );
+  });
+
+  it("shows Home base to a person with several apps, or none", async () => {
+    await workshop().bootstrap(guildId);
+    const several = await login("32");
+    for (const host of HOMES)
+      expect(await where(at(host, "/"), several), host).toBe(
+        "https://sharpen.here/apps?from=app",
+      );
+    const none = await login("0");
+    expect(await where(at("go.sharpen.here", "/"), none)).toBe(
+      "https://sharpen.here/apps?from=app",
+    );
+    // Home base itself is served, not redirected.
+    const base = await SELF.fetch(at("sharpen.here", "/apps"), {
+      headers: { Cookie: several },
+      redirect: "manual",
+    });
+    expect(base.status).toBe(200);
+  });
+
+  it("sends a signed-out visit to Home base to auth and back to it", async () => {
+    expect(await where(at("sharpen.here", "/apps"))).toBe(
+      "https://auth.sharpen.here/?next=%2Fapps",
+    );
+  });
+});
+
+describe("the auth page", () => {
+  it("offers the Discord button alone when signed out", async () => {
+    const response = await SELF.fetch(at("auth.sharpen.here", "/"));
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toContain('href="/auth/discord?next=%2Fgo"');
+    expect(html).toContain("button--discord");
+    expect(html).not.toContain("Sign out");
+    expect(html).not.toMatch(/href="\/(apps|dashboard)/);
+  });
+
+  it("names the person, shows their picture and offers sign-out when signed in", async () => {
+    const hash = "a".repeat(32);
+    const cookie = await login("0", hash);
+    const response = await SELF.fetch(at("auth.sharpen.here", "/"), {
+      headers: { Cookie: cookie },
+    });
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toContain("Signed in as");
+    expect(html).toContain("<h1>Skater &#60;b&#62;</h1>");
+    expect(html).toContain(
+      `src="https://cdn.discordapp.com/avatars/${userId}/${hash}.png?size=128"`,
+    );
+    expect(html).toContain('action="/auth/logout"');
+    expect(html).not.toContain("Continue with Discord");
+    // Only the site lockups and the footer lead anywhere.
+    const links = [...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map(
+      (match) => match[1],
+    );
+    expect(links).toEqual([
+      "/",
+      "/",
+      "/terms",
+      "/privacy",
+      "mailto:support@sharpen.here",
+    ]);
+    expect(response.headers.get("Content-Security-Policy")).toContain(
+      "https://cdn.discordapp.com",
+    );
+  });
+
+  it("keeps /signin on the apex working, with next kept", async () => {
+    expect(await where(at("sharpen.here", "/signin?next=%2Fhollows"))).toBe(
+      "https://auth.sharpen.here/?next=%2Fhollows",
+    );
+  });
+
+  it("sends every other path to the page that owns it", async () => {
+    expect(await where(at("auth.sharpen.here", "/hollows?x=1"))).toBe(
+      "https://sharpen.here/hollows?x=1",
+    );
+  });
+
+  it("signs out from the auth page and shows the signed-out page after", async () => {
+    const cookie = await login("0");
+    const out = await SELF.fetch(at("auth.sharpen.here", "/auth/logout"), {
+      method: "POST",
+      headers: {
+        Cookie: cookie,
+        Origin: "https://auth.sharpen.here",
+        "Sec-Fetch-Site": "same-origin",
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({ csrf: "router-csrf" }),
+      redirect: "manual",
+    });
+    expect(out.status).toBe(303);
+    expect(out.headers.get("Location")).toBe("/");
+    expect(out.headers.getSetCookie().join(";")).toContain("Max-Age=0");
+    const after = await SELF.fetch(at("auth.sharpen.here", "/"));
+    expect(await after.text()).toContain("Continue with Discord");
+    // The old cookie is refused: the session was revoked, not only forgotten by the browser.
+    const reused = await SELF.fetch(at("auth.sharpen.here", "/"), {
+      headers: { Cookie: cookie },
+    });
+    expect(await reused.text()).toContain("Continue with Discord");
+    expect(await where(at("go.sharpen.here", "/"), cookie)).toBe(
+      "https://auth.sharpen.here/?next=%2Fgo",
+    );
+  });
+
+  it("never frames the auth page, whatever the request asks", async () => {
+    const cookie = await login("0");
+    for (const path of ["/?frame_id=1", "/signin?frame_id=1"]) {
+      for (const headers of [
+        { Cookie: cookie } as Record<string, string>,
+        { Cookie: cookie, "Sec-Fetch-Dest": "iframe" },
+        {} as Record<string, string>,
+      ]) {
+        const response = await SELF.fetch(at("auth.sharpen.here", path), {
+          headers,
+          redirect: "manual",
+        });
+        expect(response.status, path).toBe(200);
+        const csp = response.headers.get("Content-Security-Policy") ?? "";
+        expect(csp, path).toContain("frame-ancestors 'none'");
+        expect(csp, path).not.toContain("discord.com");
+      }
+    }
+  });
+
+  it("goes on to a valid next when already signed in, and says who is signed in without one", async () => {
+    const cookie = await login("0");
+    expect(
+      await where(at("auth.sharpen.here", "/?next=%2Fhollows"), cookie),
+    ).toBe("https://sharpen.here/hollows");
+    expect(
+      await where(at("sharpen.here", "/signin?next=%2Fhollows"), cookie),
+    ).toBe("https://auth.sharpen.here/?next=%2Fhollows");
+    expect(
+      await where(at("auth.sharpen.here", "/?next=%2F%2Fevil.example"), cookie),
+    ).toBe("https://sharpen.here/go");
+  });
+
+  it("keeps a signed server link through to the sign-in page", async () => {
+    const sig = "A".repeat(22);
+    expect(
+      await where(at("sharpen.here", `/go?guild=${guildId}&sig=${sig}`)),
+    ).toBe(
+      `https://auth.sharpen.here/?next=${encodeURIComponent(`/go?guild=${guildId}`)}&guild=${guildId}&sig=${sig}`,
+    );
+    expect(
+      await where(at("sharpen.here", `/go?guild=${guildId}&sig=bad`)),
+    ).toBe(
+      `https://auth.sharpen.here/?next=${encodeURIComponent(`/go?guild=${guildId}`)}&guild=${guildId}`,
+    );
+  });
+});
+
+describe("avatar URL", () => {
+  it("uses the picture when there is a hash, the default one otherwise", () => {
+    const hash = "b".repeat(32);
+    expect(avatarUrl("100000000000000004", hash)).toBe(
+      "https://cdn.discordapp.com/avatars/100000000000000004/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.png?size=128",
+    );
+    for (const none of [undefined, null, "", "not-a-hash"])
+      expect(avatarUrl("100000000000000004", none)).toBe(
+        "https://cdn.discordapp.com/embed/avatars/0.png",
+      );
+  });
+});
+
+describe("the redirect URI", () => {
+  it("is one of the two registered callbacks, chosen by the start host", () => {
+    expect(callbackUrl("https://sharpen.here")).toBe(
+      "https://sharpen.here/auth/callback",
+    );
+    for (const host of ["auth", "gameday", "go", "admin"])
+      expect(callbackUrl(`https://${host}.sharpen.here`)).toBe(
+        "https://auth.sharpen.here/auth/callback",
+      );
+  });
+});

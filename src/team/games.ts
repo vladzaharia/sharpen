@@ -19,6 +19,7 @@ import { effectiveRank, type Rank, type RankRoles } from "./ranks";
 import { restorable } from "./restorable";
 import { mayEnterResult, resultSummary } from "./result";
 import { gameSettings } from "./settings";
+import { forgetTeam, markDirty } from "./smartmatch/store";
 import { forgetGameAsks } from "./sub-asks";
 import { localInstant, quietAdjust } from "./timing";
 
@@ -264,6 +265,19 @@ export function onChanged(
       gameId,
     );
   }
+  // A game that becomes final, stops being final or changes its result changes what the lineup model learns.
+  if (
+    (isFinalStatus(game.status) || isFinalStatus(before.status)) &&
+    ["game", "playoff"].some((k) => k === game.kind || k === before.kind) &&
+    (game.status !== before.status ||
+      game.kind !== before.kind ||
+      game.goals_for !== before.goals_for ||
+      game.goals_against !== before.goals_against ||
+      game.result !== before.result ||
+      game.decided_in !== before.decided_in ||
+      game.starts_at !== before.starts_at)
+  )
+    markDirty(sql, game.team_id, now);
   recountGame(sql, gameId, now);
   const told = game.starts_at > now && seasonStarted(sql, game);
   const live = game.status === "scheduled";
@@ -749,6 +763,7 @@ export function removeTeamGames(sql: Sql, teamId: string) {
   if (tableExists(sql, "suspensions")) recountTeamPeople(sql, teamId, now);
   if (people.length) evaluatePeople(sql, people, now);
   sql.exec("DELETE FROM team_game_settings WHERE team_id = ?", teamId);
+  forgetTeam(sql, teamId);
   if (tableExists(sql, "team_events")) forgetTeamEvents(sql, teamId);
   // A team made again under this id starts from the default duties, with nobody opted in.
   for (const table of ["team_duties", "team_duty_own", "duty_optins"])

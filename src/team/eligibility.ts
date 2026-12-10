@@ -1,6 +1,7 @@
 import { InputError } from "../errors";
 import { registeredAnswers } from "./availability";
 import type { Who } from "./games";
+import { onGameMerged } from "./league/game-merged";
 import { boundSets, ruleValue } from "./rules/store";
 import { standing } from "./standing";
 
@@ -574,3 +575,17 @@ export function applyApprovalAction(
   audit(subjectOf("approval-set"), before ?? null, { note, scope });
   return { changed: true };
 }
+
+// An approval noted for the absorbed game covers the game that survives; where both have one for a person, the survivor's stays.
+onGameMerged(
+  "league_approvals",
+  (sql, from, to) => {
+    sql.exec(
+      "UPDATE OR IGNORE league_approvals SET game_id = ? WHERE game_id = ?",
+      to,
+      from,
+    );
+    sql.exec("DELETE FROM league_approvals WHERE game_id = ?", from);
+  },
+  { tables: ["league_approvals"] },
+);
