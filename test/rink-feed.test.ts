@@ -1013,7 +1013,27 @@ describe("robots", () => {
     expect(bondCalls()).toHaveLength(1);
   });
 
-  it("blocks the host on any other redirect until the next robots check", async () => {
+  it("follows a redirect to another host and applies its file", async () => {
+    site.robots = (host) =>
+      host === BOND
+        ? new Response(null, {
+            status: 302,
+            headers: { Location: "https://example.com/robots.txt" },
+          })
+        : new Response(
+            host === "example.com"
+              ? "User-agent: *\nDisallow: /private\n"
+              : "User-agent: *\nAllow: /\n",
+          );
+    await start();
+    await drain(START + HOUR);
+    expect(
+      site.calls.filter((c) => new URL(c.url).host === "example.com"),
+    ).toHaveLength(1);
+    expect(bondCalls()).toHaveLength(1);
+  });
+
+  it("applies the file of the host a redirect ends at", async () => {
     expectLogs("rink_source_failed");
     site.robots = (host) =>
       host === BOND
@@ -1021,7 +1041,11 @@ describe("robots", () => {
             status: 302,
             headers: { Location: "https://example.com/robots.txt" },
           })
-        : new Response("User-agent: *\nAllow: /\n");
+        : new Response(
+            host === "example.com"
+              ? "User-agent: *\nDisallow: /\n"
+              : "User-agent: *\nAllow: /\n",
+          );
     await start();
     await drain(START + 7 * HOUR);
     expect(bondCalls()).toHaveLength(0);
@@ -1031,17 +1055,41 @@ describe("robots", () => {
     expect(bondCalls().length).toBeGreaterThan(0);
   });
 
-  it("blocks the host when the followed redirect redirects again", async () => {
+  it("blocks the host after five redirects", async () => {
+    expectLogs("rink_source_failed");
+    site.robots = (host, url) =>
+      host === BOND
+        ? new Response(null, {
+            status: 301,
+            headers: {
+              Location: `https://${BOND}/robots.txt?v=${Number(url.searchParams.get("v") ?? 0) + 1}`,
+            },
+          })
+        : new Response("User-agent: *\nAllow: /\n");
+    await start();
+    await drain(START + HOUR);
+    expect(site.calls.filter((c) => bondRobots(new URL(c.url)))).toHaveLength(
+      6,
+    );
+    expect(bondCalls()).toHaveLength(0);
+    expect((await rinkRow("everett")).last_error).toBe("robots");
+  });
+
+  it("blocks a redirect to http", async () => {
     expectLogs("rink_source_failed");
     site.robots = (host) =>
       host === BOND
         ? new Response(null, {
             status: 301,
-            headers: { Location: `https://${BOND}/robots.txt?v=2` },
+            headers: { Location: "http://example.com/robots.txt" },
           })
         : new Response("User-agent: *\nAllow: /\n");
     await start();
     await drain(START + HOUR);
+    expect(site.calls.filter((c) => bondRobots(new URL(c.url)))).toHaveLength(
+      1,
+    );
+    expect(site.calls.some((c) => c.url.startsWith("http://"))).toBe(false);
     expect(bondCalls()).toHaveLength(0);
     expect((await rinkRow("everett")).last_error).toBe("robots");
   });
