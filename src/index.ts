@@ -59,6 +59,7 @@ import { privateReply } from "./discord-ui";
 import { emojiCatalogue, emojiFile } from "./emoji-gallery";
 import type { Env } from "./env";
 import { connectEquipment } from "./equipment-controls";
+import { gamedayBenchRoute } from "./gameday-bench-routes";
 import { HOLLOW_CATALOG, hollowImage } from "./hollows";
 import {
   hostMode,
@@ -72,6 +73,8 @@ import {
 import { InputError } from "./model";
 import { CANONICAL_ORIGIN } from "./origin";
 import { platformRoute } from "./platform-routes";
+import { playerActionRoute } from "./player-action-routes";
+import { playerRoute } from "./player-routes";
 import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
 import { validServerSignature } from "./server-link";
@@ -395,6 +398,12 @@ async function route(
     });
   const profileResponse = await profileRoute(request, env);
   if (profileResponse) return profileResponse;
+  const playerResponse = await playerRoute(request, env);
+  if (playerResponse) return playerResponse;
+  const playerActionResponse = await playerActionRoute(request, env);
+  if (playerActionResponse) return playerActionResponse;
+  const benchResponse = await gamedayBenchRoute(request, env);
+  if (benchResponse) return benchResponse;
   if (url.pathname === "/auth/activity") {
     if (request.method !== "POST")
       return new Response("Method not allowed", { status: 405 });

@@ -14,7 +14,7 @@ import {
   type SourceRequest,
   type TeamCandidate,
 } from "../types";
-
+import { baseTitle, DAYSMART_ROLES, pairRoles, roleOf } from "./pairing";
 import { type AdapterDescriptor, hasOnly, REFRESH, recordOf } from "./types";
 
 export type DaysmartConfig = {
@@ -35,12 +35,6 @@ const sourceOf = (rink: Rink, kind: SessionKind): Source | null => {
 };
 const keyOf = (s: Source, kind: SessionKind) =>
   `daysmart:${kind === "drop-in" ? "drop-in:" : ""}${s.company}:${s.eventTypeId ?? ""}:${s.teamNameLike ?? ""}`;
-const ROLE = /^(skater|goalie)\s*-\s*|\b(skater|goalie)\b/gi;
-const roleOf = (title: string): "skater" | "goalie" | undefined => {
-  const found = /^(skater|goalie)\s*-|\b(skater|goalie)\b/i.exec(title);
-  const word = (found?.[1] ?? found?.[2])?.toLowerCase();
-  return word === "skater" || word === "goalie" ? word : undefined;
-};
 const LOCKER = /^LR\d+|^locker room/i;
 
 type Resource = { name: string; facilityId: number | null };
@@ -93,7 +87,8 @@ export const daysmart: AdapterDescriptor<"daysmart", DaysmartConfig> = {
   botLine:
     "asks every {every} for the spots left in each session, for the league games of teams that use Sharpen, and, when a manager adds a team, for that team by name",
   botWait: "that schedule, those games or that team",
-  hosts: ["api.daysmartrecreation.com"],
+  domains: ["daysmartrecreation.com"],
+  hostsOf: () => ["api.daysmartrecreation.com"],
   refreshMs: REFRESH,
   reportsSpots: true,
   maxPages: 5,
@@ -230,7 +225,7 @@ export const daysmart: AdapterDescriptor<"daysmart", DaysmartConfig> = {
         if (!rink) continue;
         const role =
           kind === "drop-in"
-            ? (roleOf(title) ??
+            ? (roleOf(title, DAYSMART_ROLES) ??
               (sourceOf(rink, kind)?.needsRole ? undefined : "skater"))
             : "skater";
         if (!role) continue;
@@ -252,7 +247,7 @@ export const daysmart: AdapterDescriptor<"daysmart", DaysmartConfig> = {
           summary: summaries.get(
             String(event.relationships?.summary?.data?.id),
           ),
-          pair: `${a.resource_id}|${a.start}|${title.replace(ROLE, " ").replace(/\s+/g, " ").trim().toLowerCase()}`,
+          pair: `${a.resource_id}|${a.start}|${baseTitle(title, DAYSMART_ROLES)}`,
         });
       }
       if (kind === "stick-puck") {
@@ -272,12 +267,10 @@ export const daysmart: AdapterDescriptor<"daysmart", DaysmartConfig> = {
         }
         continue;
       }
-      const goalies = new Map<string, Part>();
-      for (const p of parts)
-        if (p.role === "goalie" && !goalies.has(p.pair)) goalies.set(p.pair, p);
-      for (const p of parts) {
-        if (p.role !== "skater") continue;
-        const goalie = goalies.get(p.pair);
+      const pairs = pairRoles(
+        parts.map((p) => ({ pair: p.pair, role: p.role, item: p })),
+      );
+      for (const { skater: p, goalie } of pairs) {
         const c = classify(pack, kind, p.title, {
           inviteOnly:
             p.summary?.registration_status === "invite-only" ||

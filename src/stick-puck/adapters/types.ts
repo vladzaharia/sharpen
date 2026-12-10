@@ -36,8 +36,10 @@ type AdapterBase<Id extends string, C extends { adapter: Id }> = {
   botLine?: string;
   /** Bot page: what waits after an error, as "that schedule, those games or that team". Present with `botLine`. */
   botWait?: string;
-  /** Every host a request of this system may go to. */
-  hosts: readonly string[];
+  /** Registrable domains this system's hosts end with: "perfectmind.com". Names it in the source check. */
+  domains: readonly string[];
+  /** The exact hosts one config's requests go to. */
+  hostsOf(config: C): readonly string[];
   refreshMs: { spots: number; plain: number };
   /** Its sessions can carry spots: the feed refreshes them at `refreshMs.spots`. */
   reportsSpots: boolean;

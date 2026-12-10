@@ -1,0 +1,645 @@
+import { REQUEST_OUT_OF_DATE } from "../copy";
+import { InputError } from "../errors";
+import { type Answerer, answersOpen } from "./availability";
+import { type Duty, dutiesOn, gameDuties, setDuty } from "./duties";
+import {
+  addEvent,
+  cancelEvent,
+  editEvent,
+  eventTimes,
+  teamEvents,
+} from "./events";
+import {
+  type GamedayAccess,
+  type GamedayCaller,
+  GamedayRefusal,
+  gamedayAccess,
+  personNameOf,
+  resolveGame,
+  revisionOf,
+  unseenGame,
+} from "./gameday";
+import { teamMembership } from "./league/matching";
+import { reliability } from "./reliability";
+import {
+  type AskMode,
+  askStatus,
+  type Quiet,
+  startAsk,
+  stopAsk,
+} from "./sub-asks";
+import { saveTeamSubs, subCandidates, teamSubs } from "./subs";
+import {
+  benchCount,
+  moveIn,
+  moveWaiter,
+  seated,
+  seatOf,
+  toWaitlist,
+  waitingFor,
+  waitlistPlace,
+} from "./waitlist";
+import { whoIsIn } from "./whos-in";
+
+/**
+ * Game Day's readers and actions for the bench: duties, subs, the waitlist, a player's phone and
+ * reliability, and team events. Every one names its team and opens it through `gamedayAccess`
+ * (the one access check of Game Day, `gamedayTeam`'s own): Captains and Alternates of the team,
+ * and a manager or administrator acting for it. A team the caller may not open and a team that
+ * does not exist answer alike. A game, ask, event or person that is not that team's is not found.
+ */
+
+type Sql = SqlStorage;
+
+export type BenchCaller = Pick<
+  GamedayCaller,
+  "discordId" | "rank" | "manager"
+> & {
+  /** The caller's person; "" for a read that needs none. */
+  personId: string;
+};
+
+const notFound = () => new GamedayRefusal("Not found.", "unknown-game");
+const bad = (message: string, field?: string) =>
+  new GamedayRefusal(message, "bad-input", field);
+
+/** The team the caller may open, and how; the one refusal for a team that is unseen or absent. */
+function open(sql: Sql, caller: BenchCaller, team: unknown) {
+  const access = gamedayAccess(sql, caller, team);
+  if (!access) throw unseenGame();
+  return { team: team as string, access };
+}
+
+/**
+ * The caller as the domain functions need them. A manager acting for the team is a Captain of that
+ * one team for this one call: nothing is stored and no rank is shown, and `gamedayAccess` stays the check.
+ */
+function whoOf(
+  caller: BenchCaller,
+  team: string,
+  access: GamedayAccess,
+): Pick<Answerer, "personId" | "rank"> {
+  return {
+    personId: caller.personId,
+    rank: (id) =>
+      access === "manager" && id === team ? "captain" : caller.rank(id),
+  };
+}
+
+type GameRow = {
+  id: string;
+  status: string;
+  starts_at: number;
+  archived_at: number | null;
+};
+
+/** The team's game an id names (a merged-away id is followed); another team's game is not found. */
+function teamGame(sql: Sql, team: string, gameId: unknown): GameRow {
+  const game = resolveGame(sql, gameId);
+  if (!game || game.team_id !== team) throw notFound();
+  return game;
+}
+
+/** A person on the team: a Discord member, a league player or one added by hand. */
+function teamPerson(sql: Sql, team: string, personId: unknown): string {
+  if (
+    typeof personId !== "string" ||
+    !teamMembership(sql, team).some(
+      (m) => m.personId === personId && (m.discord || m.league || m.manual),
+    )
+  )
+    throw notFound();
+  return personId;
+}
+
+const text = (value: unknown, field: string): string => {
+  if (typeof value !== "string" || !value)
+    throw bad(REQUEST_OUT_OF_DATE, field);
+  return value;
+};
+
+const nameOrEmpty = (sql: Sql, personId: string) =>
+  personNameOf(sql, personId) ?? "";
+
+/** The one rule for whether a manager or administrator acting for a team sees a player's number. Owner decision: they do. */
+const managerSeesPhone = () => true;
+
+// Reads ---------------------------------------------------------------------
+
+/** Each duty the team has on: who holds it for the game, and whether the actor may set it. */
+export function duties(
+  sql: Sql,
+  caller: BenchCaller,
+  input: { team: unknown; game: unknown },
+  now: number,
+) {
+  const { team } = open(sql, caller, input.team);
+  const game = teamGame(sql, team, input.game);
+  const mayEdit = answersOpen(game, now);
+  return {
+    game: game.id,
+    duties: gameDuties(sql, game.id).map(({ duty, personId }) => ({
+      duty,
+      holder: personId ? { personId, name: nameOrEmpty(sql, personId) } : null,
+      mayEdit,
+    })),
+    /** Who may be given a duty: players who are in and hold a seat. */
+    eligible: [...seated(sql, game.id)].map((personId) => ({
+      personId,
+      name: nameOrEmpty(sql, personId),
+    })),
+  };
+}
+
+/** The team's sub list, who could be asked for each kind of spot, and the asks of the game. */
+export function subs(
+  sql: Sql,
+  caller: BenchCaller,
+  input: { team: unknown; game: unknown },
+  now: number,
+) {
+  const { team } = open(sql, caller, input.team);
+  const game = teamGame(sql, team, input.game);
+  const named = <T extends { personId: string }>(row: T) => ({
+    ...row,
+    name: nameOrEmpty(sql, row.personId),
+  });
+  return {
+    list: teamSubs(sql, team).map(named),
+    candidates: {
+      skater: subCandidates(sql, game.id, { kind: "skater" }, now).map(named),
+      goalie: subCandidates(sql, game.id, { kind: "goalie" }, now).map(named),
+    },
+    asks: askStatus(sql, game.id).map((ask) => ({
+      ...ask,
+      current: ask.current
+        ? { ...ask.current, name: nameOrEmpty(sql, ask.current.personId) }
+        : null,
+    })),
+  };
+}
+
+export type BenchMay = {
+  moveIn: boolean;
+  toWaitlist: boolean;
+  moveUp: boolean;
+  moveDown: boolean;
+};
+
+/** Who is in, and what a Captain may do to each row: `may` is keyed by person id. */
+export function waitlist(
+  sql: Sql,
+  caller: BenchCaller,
+  input: { team: unknown; game: unknown },
+  now: number,
+) {
+  const { team } = open(sql, caller, input.team);
+  const game = teamGame(sql, team, input.game);
+  const bench = benchCount(sql, game.id);
+  const card = whoIsIn(sql, game.id, "");
+  const waiting = waitingFor(sql, game.id);
+  const live = answersOpen(game, now);
+  const may: Record<string, BenchMay> = {};
+  for (const waiter of waiting) {
+    const line = waiting.filter((w) => w.kind === waiter.kind).length;
+    may[waiter.personId] = {
+      moveIn: live,
+      toWaitlist: false,
+      moveUp: live && waiter.place > 1,
+      moveDown: live && waiter.place < line,
+    };
+  }
+  const guests = new Set(
+    sql
+      .exec<{ person_id: string }>(
+        "SELECT person_id FROM availability WHERE game_id = ? AND guest = 1",
+        game.id,
+      )
+      .toArray()
+      .map((row) => row.person_id),
+  );
+  for (const group of card.groups) {
+    if (group.key === "maybe" || group.key === "none" || group.key === "out")
+      continue;
+    for (const row of group.rows) {
+      if (may[row.personId] || guests.has(row.personId)) continue;
+      const seat = seatOf(sql, row.personId, team);
+      const count = bench[seat === "goalie" ? "goalies" : "skaters"];
+      may[row.personId] = {
+        moveIn: false,
+        toWaitlist: live && count.max !== null && count.in > count.max,
+        moveUp: false,
+        moveDown: false,
+      };
+    }
+  }
+  return { game: game.id, whoIsIn: card, bench, may };
+}
+
+/**
+ * How to reach a player: their number and their Discord account. For a Captain or Alternate of a team the player is
+ * on, or a manager or administrator acting for the team. The answer is the same shape, all null, whether there is
+ * nothing to show or the caller may not see it. A Discord account the bot is blocked by counts as none, as in the
+ * players list's `hasContact`.
+ */
+export function phone(
+  sql: Sql,
+  caller: BenchCaller,
+  input: { team: unknown; person: unknown },
+): {
+  phone: string | null;
+  discordId: string | null;
+  discordName: string | null;
+} {
+  const none = { phone: null, discordId: null, discordName: null };
+  const access = gamedayAccess(sql, caller, input.team);
+  if (!access || (access === "manager" && !managerSeesPhone())) return none;
+  const team = input.team as string;
+  const onTeam = teamMembership(sql, team).some(
+    (m) => m.personId === input.person && (m.discord || m.league || m.manual),
+  );
+  if (!onTeam || typeof input.person !== "string") return none;
+  // Access to the named team is settled above, so the contact is read directly.
+  const account = sql
+    .exec<{ discord_id: string; name: string | null }>(
+      `SELECT profiles.discord_id, members.name FROM profiles
+         LEFT JOIN members ON members.id = profiles.discord_id
+        WHERE profiles.person_id = ?
+          AND profiles.discord_id NOT IN (SELECT user_id FROM dm_channels WHERE blocked_at IS NOT NULL)`,
+      input.person,
+    )
+    .toArray()[0];
+  return {
+    phone:
+      sql
+        .exec<{ phone: string }>(
+          "SELECT phone FROM person_phones WHERE person_id = ?",
+          input.person,
+        )
+        .toArray()[0]?.phone ?? null,
+    discordId: account?.discord_id ?? null,
+    discordName: account?.name ?? null,
+  };
+}
+
+/** A player's reliability on this team. */
+export function playerReliability(
+  sql: Sql,
+  caller: BenchCaller,
+  input: { team: unknown; person: unknown },
+) {
+  const { team } = open(sql, caller, input.team);
+  const person = teamPerson(sql, team, input.person);
+  return { personId: person, reliability: reliability(sql, person, team) };
+}
+
+/** The team's events that start in [from, to), cancelled ones included. */
+export function events(
+  sql: Sql,
+  caller: BenchCaller,
+  input: { team: unknown; from: unknown; to: unknown },
+) {
+  const { team } = open(sql, caller, input.team);
+  const { from, to } = input;
+  if (
+    !Number.isInteger(from) ||
+    !Number.isInteger(to) ||
+    (to as number) <= (from as number)
+  )
+    throw bad("Choose a start and an end.", "from");
+  return {
+    events: teamEvents(sql, [team], from as number, to as number),
+    mayManage: true,
+  };
+}
+
+// Actions -------------------------------------------------------------------
+
+/** What an action returns: the stored value it changed, or the stored value a stale version found. */
+export type BenchResult =
+  | { saved: true; changed: boolean; current: object | null; revision?: number }
+  | {
+      conflict: { current: object; by: string | null; at: number };
+      revision?: number;
+    };
+
+const BENCH_ACTIONS = [
+  "move-in",
+  "to-waitlist",
+  "move-up",
+  "move-down",
+  "set-duty",
+  "clear-duty",
+] as const;
+
+type Held = { version: number; set_by: string; set_at: number };
+
+const answerHeld = (sql: Sql, gameId: string, personId: string) =>
+  sql
+    .exec<Held>(
+      "SELECT version, set_by, set_at FROM availability WHERE game_id = ? AND person_id = ?",
+      gameId,
+      personId,
+    )
+    .toArray()[0];
+
+const rowView = (sql: Sql, gameId: string, personId: string) => ({
+  personId,
+  place: waitlistPlace(sql, gameId, personId),
+  version: answerHeld(sql, gameId, personId)?.version ?? null,
+});
+
+function expected(value: unknown): number | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (!Number.isInteger(value))
+    throw bad(REQUEST_OUT_OF_DATE, "expectedVersion");
+  return value as number;
+}
+
+/** A waitlist move or a duty change for one game of the team. */
+export function benchAction(
+  sql: Sql,
+  caller: BenchCaller,
+  now: number,
+  input: Record<string, unknown>,
+): BenchResult {
+  const action = input.action;
+  if (!BENCH_ACTIONS.includes(action as (typeof BENCH_ACTIONS)[number]))
+    throw new GamedayRefusal("Unknown action.", "unknown-action");
+  const { team, access } = open(sql, caller, input.team);
+  const game = teamGame(sql, team, input.game);
+  const who = whoOf(caller, team, access);
+  const version = expected(input.expectedVersion);
+  if (action === "set-duty" || action === "clear-duty") {
+    const duty = text(input.duty, "duty") as Duty;
+    const holder =
+      action === "clear-duty" || input.personId === null
+        ? null
+        : text(input.personId, "personId");
+    const before = sql
+      .exec<{
+        person_id: string | null;
+        version: number;
+        set_by: string;
+        set_at: number;
+      }>(
+        "SELECT person_id, version, set_by, set_at FROM game_duties WHERE game_id = ? AND duty = ?",
+        game.id,
+        duty,
+      )
+      .toArray()[0];
+    const view = (): object => ({
+      duty,
+      holder:
+        gameDuties(sql, game.id).find((d) => d.duty === duty)?.personId ?? null,
+      version:
+        sql
+          .exec<{ version: number }>(
+            "SELECT version FROM game_duties WHERE game_id = ? AND duty = ?",
+            game.id,
+            duty,
+          )
+          .toArray()[0]?.version ?? null,
+    });
+    if (!dutiesOn(sql, team).includes(duty))
+      throw bad("That duty is not on for this team.", "duty");
+    if (version !== undefined && (before?.version ?? null) !== version)
+      return {
+        conflict: {
+          current: view(),
+          by: before ? personNameOf(sql, before.set_by) : null,
+          at: before?.set_at ?? 0,
+        },
+        revision: revisionOf(sql, game.id),
+      };
+    const was = view();
+    setDuty(sql, who, game.id, duty, holder, now);
+    const current = view();
+    return {
+      saved: true,
+      changed: JSON.stringify(was) !== JSON.stringify(current),
+      current,
+      revision: revisionOf(sql, game.id),
+    };
+  }
+  const personId = text(input.personId, "personId");
+  const held = answerHeld(sql, game.id, personId);
+  if (!held) throw notFound();
+  if (version !== undefined && held.version !== version)
+    return {
+      conflict: {
+        current: rowView(sql, game.id, personId),
+        by: personNameOf(sql, held.set_by),
+        at: held.set_at,
+      },
+      revision: revisionOf(sql, game.id),
+    };
+  const before = rowView(sql, game.id, personId);
+  if (action === "move-in") moveIn(sql, who, game.id, personId, now);
+  else if (action === "to-waitlist")
+    toWaitlist(sql, who, game.id, personId, now);
+  else
+    moveWaiter(sql, who, game.id, personId, action === "move-up" ? -1 : 1, now);
+  const current = rowView(sql, game.id, personId);
+  return {
+    saved: true,
+    changed:
+      before.place !== current.place || before.version !== current.version,
+    current: { ...current, bench: benchCount(sql, game.id) },
+    revision: revisionOf(sql, game.id),
+  };
+}
+
+const SUB_ACTIONS = ["sub-list-save", "ask-start", "ask-stop"] as const;
+
+/** The sub list and the asks for a spot. `quiet` is the server's quiet hours (null while Teams is off). */
+export function subAction(
+  sql: Sql,
+  caller: BenchCaller,
+  now: number,
+  input: Record<string, unknown>,
+  quiet: Quiet | undefined,
+): BenchResult {
+  const action = input.action;
+  if (!SUB_ACTIONS.includes(action as (typeof SUB_ACTIONS)[number]))
+    throw new GamedayRefusal("Unknown action.", "unknown-action");
+  const { team, access } = open(sql, caller, input.team);
+  const who = whoOf(caller, team, access);
+  if (action === "sub-list-save") {
+    if (!Array.isArray(input.list)) throw bad(REQUEST_OUT_OF_DATE, "list");
+    const list = input.list.map((entry) => {
+      const row = (entry ?? {}) as Record<string, unknown>;
+      return {
+        personId: text(row.personId, "personId"),
+        position: text(row.position, "position"),
+      };
+    });
+    const before = JSON.stringify(teamSubs(sql, team));
+    const saved = saveTeamSubs(sql, who, team, list, now);
+    return {
+      saved: true,
+      changed: JSON.stringify(saved) !== before,
+      current: { list: saved },
+    };
+  }
+  if (action === "ask-stop") {
+    const askId = text(input.askId, "askId");
+    const ask = sql
+      .exec<{ game_id: string; team_id: string }>(
+        "SELECT a.game_id, g.team_id FROM sub_asks a JOIN games g ON g.id = a.game_id WHERE a.id = ?",
+        askId,
+      )
+      .toArray()[0];
+    if (!ask || ask.team_id !== team) throw notFound();
+    const was = askStatus(sql, ask.game_id).find((a) => a.askId === askId);
+    stopAsk(sql, who, askId, now);
+    const current =
+      askStatus(sql, ask.game_id).find((a) => a.askId === askId) ?? null;
+    return {
+      saved: true,
+      changed: was?.state !== current?.state,
+      current,
+      revision: revisionOf(sql, ask.game_id),
+    };
+  }
+  const game = teamGame(sql, team, input.game);
+  if (!quiet) throw bad(REQUEST_OUT_OF_DATE);
+  const personIds = Array.isArray(input.personIds)
+    ? input.personIds.map((id) => text(id, "personIds"))
+    : [];
+  const ask = startAsk(
+    sql,
+    who,
+    game.id,
+    {
+      kind: input.kind as "skater" | "goalie",
+      position: typeof input.position === "string" ? input.position : undefined,
+      mode: input.mode as AskMode,
+      personIds,
+    },
+    now,
+    quiet,
+  );
+  return {
+    saved: true,
+    changed: true,
+    current: askStatus(sql, game.id).find((a) => a.askId === ask.id) ?? null,
+    revision: revisionOf(sql, game.id),
+  };
+}
+
+const EVENT_ACTIONS = ["event-add", "event-edit", "event-cancel"] as const;
+
+const optionalText = (value: unknown, field: string) => {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string") throw bad(REQUEST_OUT_OF_DATE, field);
+  return value;
+};
+
+/** Add, edit or cancel a team event. Times are local dates and clock times in the server's zone. */
+export function eventAction(
+  sql: Sql,
+  caller: BenchCaller,
+  now: number,
+  input: Record<string, unknown>,
+  zone: string,
+  requestId: string,
+): BenchResult {
+  const action = input.action;
+  if (!EVENT_ACTIONS.includes(action as (typeof EVENT_ACTIONS)[number]))
+    throw new GamedayRefusal("Unknown action.", "unknown-action");
+  const { team } = open(sql, caller, input.team);
+  const who = { personId: caller.personId, mayManage: true };
+  const fields = {
+    title: optionalText(input.title, "title"),
+    place: optionalText(input.place, "place"),
+    note: optionalText(input.note, "note"),
+  };
+  const local = [input.date, input.start, input.end];
+  const times = () => {
+    if (local.some((v) => typeof v !== "string"))
+      throw bad("Choose a date, a start and an end.", "date");
+    return eventTimes(
+      {
+        date: input.date as string,
+        start: input.start as string,
+        end: input.end as string,
+      },
+      zone,
+    );
+  };
+  if (action === "event-add") {
+    const { startsAt, endsAt } = times();
+    const event = addEvent(
+      sql,
+      who,
+      team,
+      { ...fields, title: fields.title ?? "", startsAt, endsAt, id: requestId },
+      now,
+    );
+    return { saved: true, changed: true, current: event };
+  }
+  const eventId = text(input.eventId, "eventId");
+  const read = () =>
+    teamEvents(sql, [team], 0, Number.MAX_SAFE_INTEGER).find(
+      (e) => e.id === eventId,
+    );
+  const event = read();
+  if (!event) throw notFound();
+  const version = input.expectedVersion;
+  if (!Number.isInteger(version))
+    throw bad(REQUEST_OUT_OF_DATE, "expectedVersion");
+  const actor = { ...who, teamId: team };
+  if (action === "event-cancel") {
+    if (!event.cancelled && event.version !== version)
+      return conflict(sql, event);
+    const done = cancelEvent(sql, actor, eventId, version as number, now);
+    return { saved: true, changed: !event.cancelled, current: done };
+  }
+  if (event.version !== version) return conflict(sql, event);
+  const patch = local.some((v) => v !== undefined) ? times() : {};
+  const done = editEvent(
+    sql,
+    actor,
+    eventId,
+    { ...fields, ...patch },
+    version as number,
+    now,
+  );
+  return {
+    saved: true,
+    changed: done.version !== event.version,
+    current: done,
+  };
+}
+
+function conflict(
+  sql: Sql,
+  event: { id: string; version: number },
+): BenchResult {
+  const by = sql
+    .exec<{ updated_by: string; updated_at: number }>(
+      "SELECT updated_by, updated_at FROM team_events WHERE id = ?",
+      event.id,
+    )
+    .toArray()[0];
+  return {
+    conflict: {
+      current: event,
+      by: by ? personNameOf(sql, by.updated_by) : null,
+      at: by?.updated_at ?? 0,
+    },
+  };
+}
+
+/** A domain refusal is a bad-input refusal that keeps the field a form shows it on. */
+export function refusing<T>(run: () => T): T {
+  try {
+    return run();
+  } catch (error) {
+    if (error instanceof InputError && !(error instanceof GamedayRefusal))
+      throw new GamedayRefusal(error.message, "bad-input", error.field);
+    throw error;
+  }
+}
