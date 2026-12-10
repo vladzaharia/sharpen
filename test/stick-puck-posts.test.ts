@@ -30,6 +30,7 @@ const PAST = "2026-12-07";
 const WEEK = "2026-12-14";
 const CHANNEL = "100000000000000777";
 const OTHER_CHANNEL = "100000000000000778";
+const MINUTE_MS = 60_000;
 const at = (iso: string) => Date.parse(iso);
 const RINKS = SEATTLE.rinks.map((r) => r.id);
 
@@ -213,6 +214,50 @@ describe("weekly posts", () => {
     await pass();
     expect(sent("PATCH").map(named)).toEqual(["kraken"]);
     expect(sent("POST")).toHaveLength(0);
+  });
+
+  it("edits only the arena whose spots changed", async () => {
+    const spotted = (left: number) =>
+      fixtureSessions().map((s) =>
+        s.rinkId === "kraken" ? { ...s, spots: { left, capacity: 34 } } : s,
+      );
+    feed.weeks.set(WEEK, snapshotOf(WEEK, spotted(20), "s1"));
+    now("2026-12-14T02:00:00Z");
+    await pass();
+    calls.length = 0;
+    feed.weeks.set(WEEK, snapshotOf(WEEK, spotted(19), "s2"));
+    now("2026-12-14T02:05:00Z");
+    await pass();
+    expect(sent("PATCH").map(named)).toEqual(["kraken"]);
+    expect(sent("POST")).toHaveLength(0);
+  });
+
+  it("edits the arena once when a session with spots starts, with no feed change", async () => {
+    const sessions = fixtureSessions().map((s) =>
+      s.rinkId === "kraken" ? { ...s, spots: { left: 9, capacity: 34 } } : s,
+    );
+    feed.weeks.set(WEEK, snapshotOf(WEEK, sessions, "s1"));
+    now("2026-12-14T02:00:00Z");
+    await pass();
+    const first = sessions.find((s) => s.rinkId === "kraken") as Session;
+    const count = (list: Call[]) =>
+      (
+        list
+          .map(text)
+          .join("")
+          .match(/9 spots left/g) ?? []
+      ).length;
+    const before = count(sent("POST").filter((c) => named(c) === "kraken"));
+    expect(before).toBeGreaterThan(0);
+    calls.length = 0;
+    vi.setSystemTime(first.startsAt * 1000 + MINUTE_MS);
+    await pass();
+    const edits = sent("PATCH");
+    expect(edits.map(named)).toEqual(["kraken"]);
+    expect(count(edits)).toBe(before - 1);
+    calls.length = 0;
+    await pass();
+    expect(calls).toHaveLength(0);
   });
 
   it("keeps the posts as they were when the feed is unreachable", async () => {

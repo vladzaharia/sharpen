@@ -226,6 +226,29 @@ describe("going picks", () => {
     );
   });
 
+  it("ends the option label with the spots, and a full session stays offered", () => {
+    const week = arenaWeek("kraken", 0);
+    const spots = [
+      { left: 17, capacity: 20 },
+      { left: 1, capacity: 20 },
+      { left: 0, capacity: 20 },
+    ];
+    const withSpots = {
+      ...week,
+      sessions: week.sessions.map((s, i) =>
+        spots[i] ? { ...s, spots: spots[i] } : s,
+      ),
+    };
+    const options = arenaOptions(withSpots, at("2026-12-13T00:00:00Z"));
+    expect(options[0]?.label).toBe(
+      "Mon, Dec 14 · 5:00 AM to 6:45 AM · Rink 1 · 17 spots left",
+    );
+    expect(options[1]?.label.endsWith(" · Rink 2 · 1 spot left")).toBe(true);
+    expect(options[2]?.label.endsWith(" · Full")).toBe(true);
+    expect(options).toHaveLength(15);
+    expect(options[3]?.label).not.toMatch(/spot|Full/);
+  });
+
   it("offers nothing for a stale or not loaded arena", () => {
     const week = arenaWeek("kraken", 0);
     expect(

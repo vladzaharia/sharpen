@@ -22,6 +22,30 @@ type Doc = {
   }[];
 };
 
+const whole = (value: unknown): value is number =>
+  typeof value === "number" && Number.isInteger(value);
+
+/** Spots from an event summary; undefined when it is missing, closed, invite-only or not whole numbers. */
+function spotsOf(
+  summary: Record<string, unknown> | undefined,
+  registerCapacity: unknown,
+): Session["spots"] {
+  if (!summary) return undefined;
+  const status = summary.registration_status;
+  if (status !== "open" && status !== "full") return undefined;
+  const capacity = whole(summary.composite_capacity)
+    ? summary.composite_capacity
+    : registerCapacity;
+  const remaining = summary.remaining_registration_slots;
+  if (!whole(capacity) || capacity <= 0 || !whole(remaining)) return undefined;
+  return {
+    left: status === "full" ? 0 : Math.min(Math.max(remaining, 0), capacity),
+    capacity,
+  };
+}
+
+const spotsField = (spots: Session["spots"]) => (spots ? { spots } : {});
+
 const withPage = (url: string, page: number) => {
   const u = new URL(url);
   u.searchParams.set("page[number]", String(page));
@@ -29,6 +53,8 @@ const withPage = (url: string, page: number) => {
 };
 
 export const daysmart: Adapter = {
+  reportsSpots: true,
+
   plan(rinks, range) {
     const byKey = new Map<string, SourceRequest>();
     for (const rink of rinks) {
@@ -47,7 +73,7 @@ export const daysmart: Adapter = {
         params.set("filter[event_type_id]", source.eventTypeId);
       if (source.teamNameLike)
         params.set("filter[homeTeam.name__like]", source.teamNameLike);
-      params.set("include", "resource,homeTeam");
+      params.set("include", "resource,homeTeam,summary");
       params.set("sort", "start");
       params.set("page[size]", "200");
       params.set("page[number]", "1");
@@ -70,9 +96,11 @@ export const daysmart: Adapter = {
       throw new Error("daysmart: no included array");
     const teams = new Map<string, string>();
     const resources = new Map<string, Resource>();
+    const summaries = new Map<string, Record<string, unknown>>();
     for (const item of doc.included ?? []) {
       const a = item.attributes ?? {};
       if (item.type === "teams") teams.set(item.id, String(a.name ?? ""));
+      if (item.type === "event-summaries") summaries.set(item.id, a);
       if (item.type === "resources")
         resources.set(item.id, {
           name: String(a.name ?? "").trim(),
@@ -121,6 +149,12 @@ export const daysmart: Adapter = {
         startsAt,
         endsAt,
         surface: rink.surfaces?.[resource.name] ?? resource.name,
+        ...spotsField(
+          spotsOf(
+            summaries.get(String(event.relationships?.summary?.data?.id)),
+            a.register_capacity,
+          ),
+        ),
       });
     }
     assertUniqueRefs(sessions);
