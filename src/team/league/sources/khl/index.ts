@@ -9,6 +9,7 @@ import {
   parseTicker,
 } from "./khl";
 import { parseSuspensions } from "./khl-pages";
+import { KHL_LEAGUE_REF } from "./refs";
 
 /** The page a KHL job's request reads. */
 function pageOf({
@@ -29,6 +30,14 @@ function pageOf({
 export const khlSource: LeagueSource = {
   ...LEAGUE_SOURCES.khl,
   feed: khlFeedRules,
+  identify(input) {
+    const named =
+      typeof input === "string" ? khlProvider.parseUrl(input) : input;
+    const { seasonRef, leagueTeamRef } = named ?? {};
+    return seasonRef && leagueTeamRef
+      ? { leagueRef: KHL_LEAGUE_REF, seasonRef, leagueTeamRef }
+      : null;
+  },
   jobsFor(need, ctx) {
     switch (need.kind) {
       case "sync":
