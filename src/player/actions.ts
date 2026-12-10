@@ -45,6 +45,7 @@ export const PLAYER_ACTIONS = [
   "cancel-reservation",
   "request-hollow",
   "withdraw-request",
+  "offer-decline",
   "register",
   "appeal",
 ] as const;
@@ -109,6 +110,7 @@ export type PlayerAction =
   | { action: "cancel-reservation"; sessionId: string; slot?: number }
   | { action: "request-hollow"; hollow: string; note: string }
   | { action: "withdraw-request"; hollow: string }
+  | { action: "offer-decline"; sessionId: string }
   | {
       action: "register";
       name: string;
@@ -283,6 +285,8 @@ export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
     case "request-hollow":
     case "withdraw-request":
       return parseSharpening(name, body);
+    case "offer-decline":
+      return { action: name, sessionId: text(body.sessionId, "sessionId") };
     case "register": {
       // The values are the registration form's, checked by the one domain function that saves them.
       const word = (value: unknown) => (typeof value === "string" ? value : "");

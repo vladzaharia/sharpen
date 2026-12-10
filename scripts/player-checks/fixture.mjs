@@ -1040,6 +1040,9 @@ export async function mockPlayer(page, origin, initial = {}) {
           ...base,
           ...homePayload(state.scenario, state.now),
           ...(state.offers ? { sharpening: state.offers } : {}),
+          sharpening: (
+            state.offers ?? homePayload(state.scenario, state.now).sharpening
+          ).filter((offer) => !state.declined?.includes(offer.sessionId)),
         }),
       });
     }
@@ -1180,6 +1183,12 @@ export async function mockPlayer(page, origin, initial = {}) {
             offer: null,
           },
         });
+      if (body.action === "offer-decline") {
+        state.declined = [...(state.declined ?? []), body.sessionId];
+        return route.fulfill({
+          json: { declined: { sessionId: body.sessionId } },
+        });
+      }
       if (body.action === "register" || body.action === "appeal")
         return route.fulfill({ json: { saved: true } });
       if (body.action === "skip-games")

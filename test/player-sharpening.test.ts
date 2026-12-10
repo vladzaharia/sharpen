@@ -602,6 +602,83 @@ describe("player sharpening actions", () => {
   });
 });
 
+describe("player offer decline", () => {
+  const offer = (id: string, who: Actor) =>
+    inServer((sql) =>
+      sql.exec(
+        "INSERT INTO sharpen_offers (session_id, user_id, team_id, game_id, score, via, shown_at, expires_at) VALUES (?, ?, 't1', 'g1', 1, 'dm', ?, ?)",
+        id,
+        who.id,
+        START / 1000 - 60,
+        START / 1000 + 3600,
+      ),
+    );
+  const outcomes = (id: string) =>
+    inServer((sql) =>
+      sql
+        .exec<{ user_id: string; outcome: string | null }>(
+          "SELECT user_id, outcome FROM sharpen_offers WHERE session_id = ? ORDER BY user_id",
+          id,
+        )
+        .toArray(),
+    );
+
+  it("declines the reader's own open offer once per request id", async () => {
+    const id = await session(3);
+    const me = await player();
+    await offer(id, me);
+    const body = { action: "offer-decline", sessionId: id };
+    const requestId = crypto.randomUUID();
+    const first = await act(me, body, requestId);
+    expect(first).toEqual({ result: { declined: { sessionId: id } } });
+    expect(await outcomes(id)).toEqual([
+      { user_id: me.id, outcome: "declined" },
+    ]);
+    const decidedAt = () =>
+      inServer(
+        (sql) =>
+          sql
+            .exec<{ decided_at: number }>(
+              "SELECT decided_at FROM sharpen_offers WHERE session_id = ?",
+              id,
+            )
+            .one().decided_at,
+      );
+    const at = await decidedAt();
+    vi.setSystemTime(START + 60_000);
+    expect(await act(me, body, requestId)).toEqual(first);
+    expect(await decidedAt()).toBe(at);
+    // A new request on the ended offer says so, as Discord does.
+    expect(await refusal(me, body)).toBe("Offer ended");
+  });
+
+  it("never declines another player's offer", async () => {
+    const id = await session(3);
+    const [mine, theirs] = [await player(), await player()];
+    await offer(id, theirs);
+    expect(
+      await refusal(mine, { action: "offer-decline", sessionId: id }),
+    ).toBe("Offer ended");
+    expect(await outcomes(id)).toEqual([{ user_id: theirs.id, outcome: null }]);
+  });
+
+  it("is refused while either module is off", async () => {
+    const id = await session(3);
+    const me = await player();
+    await offer(id, me);
+    await inServer((_, state) =>
+      state.storage.kv.put("modules", {
+        team: { on: true, at: 0, by: "test" },
+        sharpening: { on: false, at: 0, by: "test" },
+      }),
+    );
+    expect(await refusal(me, { action: "offer-decline", sessionId: id })).toBe(
+      SHARPENING_OFF,
+    );
+    expect(await outcomes(id)).toEqual([{ user_id: me.id, outcome: null }]);
+  });
+});
+
 describe("player sessions follow Discord's list", () => {
   const GONE = "This session is no longer available.";
   const reserve = (who: Actor, id: string) =>

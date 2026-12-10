@@ -33,7 +33,7 @@ import {
   GameStatusBadge,
   LastGameRow,
   myLineWords,
-  OfferRow,
+  OfferRows,
   opponentTeam,
   ownTeam,
   PlayerLoading,
@@ -464,14 +464,7 @@ function HomeBody({ data }: { data: PlayerHome }) {
           <Panel className="player-home__stream">
             <ul className="player-rows" aria-label="Next 7 days">
               {rows(urgent)}
-              {offers.map((offer) => (
-                <OfferRow
-                  key={offer.sessionId}
-                  offer={offer}
-                  now={now}
-                  timeZone={data.timeZone}
-                />
-              ))}
+              <OfferRows offers={offers} now={now} timeZone={data.timeZone} />
               {rows(rest)}
               {last ? <LastGameRow row={last} now={now} /> : null}
               {quiet ? (

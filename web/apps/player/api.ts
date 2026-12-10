@@ -219,6 +219,10 @@ export type Actions = {
     body: { hollow: string };
     result: { withdrawn: { hollow: string } };
   };
+  "offer-decline": {
+    body: { sessionId: string };
+    result: { declined: { sessionId: string } };
+  };
   "ice-pick": {
     body: {
       kind: string;
