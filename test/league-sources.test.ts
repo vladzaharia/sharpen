@@ -8,8 +8,6 @@ import {
   MIN_GAP_MS,
   PROVIDERS,
 } from "../src/team/league/feed";
-import { khlProvider } from "../src/team/league/khl";
-import khlSource from "../src/team/league/khl.ts?raw";
 import { playerTarget } from "../src/team/league/matching";
 import {
   LEAGUE_SOURCES,
@@ -17,6 +15,8 @@ import {
   sourceOff,
   unknownSourcesOff,
 } from "../src/team/league/sources";
+import { khlProvider } from "../src/team/league/sources/khl/khl";
+import khlSource from "../src/team/league/sources/khl/khl.ts?raw";
 import { leagueName, playerPage } from "../src/team/players";
 import { serverSubject } from "../src/team/players-card";
 

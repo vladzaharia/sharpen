@@ -1,5 +1,8 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { KHL_LEAGUE_REF, KHL_LEGACY_LEAGUE_REF } from "../../league/refs";
+import {
+  KHL_LEAGUE_REF,
+  KHL_LEGACY_LEAGUE_REF,
+} from "../../league/sources/khl/refs";
 import { BOOK_IDS, type BookId } from "./books";
 
 /**

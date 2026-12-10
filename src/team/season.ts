@@ -7,7 +7,10 @@ import { InputError } from "../errors";
 import type { Message } from "../protocol";
 import { recountAll } from "./discipline";
 import { createAlert } from "./league/alerts";
-import { KHL_LEAGUE_REF, KHL_LEGACY_LEAGUE_REF } from "./league/refs";
+import {
+  KHL_LEAGUE_REF,
+  KHL_LEGACY_LEAGUE_REF,
+} from "./league/sources/khl/refs";
 import { LEAGUE_ZONE } from "./league/sync";
 
 type Sql = Pick<SqlStorage, "exec">;

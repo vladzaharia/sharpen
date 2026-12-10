@@ -1,4 +1,3 @@
-import { parsePreview } from "./khl-pages.ts";
 import {
   emptyBatch,
   type FeedRequest,
@@ -10,8 +9,8 @@ import {
   type ParseContext,
   type SyncBatch,
   type SyncJob,
-} from "./provider.ts";
-import { LEAGUE_SOURCES } from "./sources.ts";
+} from "../../provider.ts";
+import { LEAGUE_SOURCES } from "../../sources.ts";
 import {
   decodeEntities,
   htmlText,
@@ -20,7 +19,8 @@ import {
   parseLocalClock,
   parseLocalDate,
   sha256Hex,
-} from "./util.ts";
+} from "../../util.ts";
+import { parsePreview } from "./khl-pages.ts";
 
 const HOST = "krakenhockeyleague.com";
 const ORIGIN = `https://${HOST}`;

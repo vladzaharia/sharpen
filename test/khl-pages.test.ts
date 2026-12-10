@@ -6,7 +6,7 @@ import {
   parseSummary,
   parseSuspensions,
   parseTeamStats,
-} from "../src/team/league/khl-pages.ts";
+} from "../src/team/league/sources/khl/khl-pages.ts";
 import preview from "./fixtures/khl/g53470_game_53470_preview.html?raw";
 import scoresheet from "./fixtures/khl/g53470_game_53470_scoresheet_complete.html?raw";
 import summary from "./fixtures/khl/g53470_game_53470_summary.html?raw";

@@ -6,8 +6,6 @@ import { applySuspensions } from "../discipline";
 import type { Who } from "../games";
 import { raiseSyncFailed, syncStoppedAlerts } from "./alerts";
 import { type FeedStatus, type LeagueFeed, leagueDay } from "./feed";
-import { khlProvider, parseTicker } from "./khl";
-import { parseSuspensions } from "./khl-pages";
 import type {
   FeedRequest,
   FeedResponse,
@@ -18,6 +16,8 @@ import type {
 } from "./provider";
 import { sheetGame, sheetResponse, uploadSheet } from "./sheet";
 import { LEAGUE_SOURCE_IDS, sourceOf } from "./sources";
+import { khlProvider, parseTicker } from "./sources/khl/khl";
+import { parseSuspensions } from "./sources/khl/khl-pages";
 import {
   type ApplyResult,
   applyBatch,

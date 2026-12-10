@@ -7,7 +7,10 @@ import {
   runMigrations,
 } from "../src/core/migrations";
 import { Profiles } from "../src/profiles";
-import { KHL_LEAGUE_REF, KHL_LEGACY_LEAGUE_REF } from "../src/team/league/refs";
+import {
+  KHL_LEAGUE_REF,
+  KHL_LEGACY_LEAGUE_REF,
+} from "../src/team/league/sources/khl/refs";
 import { teamModule } from "../src/team/module";
 import {
   leagueRulebook,
