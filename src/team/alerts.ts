@@ -7,7 +7,7 @@ import { CA_ONLY } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { runMutation } from "../core/ledger";
 import type { Core, Post, PostKind } from "../core/module";
-import { teamChannel } from "../core/slots";
+import { teamChannel, verifiedChannels } from "../core/slots";
 import { DiscordError, discordRequest } from "../discord";
 import {
   escapeMarkdown,
@@ -1195,6 +1195,7 @@ function rehome(core: Core, teamId: string, thread: string) {
 
 type ThreadInfo = {
   id: string;
+  guild_id?: string;
   owner_id?: string;
   thread_metadata?: { archived?: boolean };
 };
@@ -1212,7 +1213,13 @@ async function ensureThread(
   now: number,
 ): Promise<string | null> {
   const { env, league } = core;
-  if (!env || !league || !team.channel_id) return null;
+  if (
+    !env ||
+    !league ||
+    !team.channel_id ||
+    !verifiedChannels(core.storage).has(team.channel_id)
+  )
+    return null;
   const token = env.DISCORD_BOT_TOKEN;
   const sql = core.storage.sql;
   const existing = threadRow(core, team.id);
@@ -1224,7 +1231,10 @@ async function ensureThread(
         undefined,
         token,
       );
-      if (thread?.owner_id !== env.DISCORD_APPLICATION_ID) {
+      if (
+        thread?.owner_id !== env.DISCORD_APPLICATION_ID ||
+        thread.guild_id !== league.guildId
+      ) {
         sql.exec("DELETE FROM ca_threads WHERE team_id = ?", team.id);
         sql.exec("DELETE FROM ca_thread_members WHERE team_id = ?", team.id);
       } else {
@@ -1266,13 +1276,19 @@ async function ensureThread(
         undefined,
         token,
       ),
-      discordRequest<{ permission_overwrites?: ChannelOverwrite[] }>(
-        "GET",
-        `/channels/${team.channel_id}`,
-        undefined,
-        token,
-      ),
+      discordRequest<{
+        guild_id?: string;
+        permission_overwrites?: ChannelOverwrite[];
+      }>("GET", `/channels/${team.channel_id}`, undefined, token),
     ]);
+    // A channel of another server gets no thread and no member, whatever is stored.
+    if (channel?.guild_id !== guildId) {
+      core.storage.kv.put<RouteState>(stateKey(team.id), {
+        note: "channel",
+        at: now,
+      });
+      return null;
+    }
     granted = channelPermissions(
       guildId,
       botId,

@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { signCookie } from "../src/auth";
 import { healthReads, slotHealth } from "../src/channel-permissions";
 import { SLOT_CHANNEL_REFUSED, SLOT_ROLE_REFUSED } from "../src/copy";
-import type { Core } from "../src/core/module";
+import type { Core, Post } from "../src/core/module";
 import {
   CHANNEL_SLOTS,
   ROLE_SLOTS,
@@ -456,7 +456,7 @@ describe("slotHealth", () => {
     reply(SEND | VIEW, () => new Response("{}", { status: 404 }));
     expect(await health("sharpening.sessions")).toBe("missing");
     reply(SEND | VIEW, () => new Response("{}", { status: 403 }));
-    expect(await health("team.leagueAlerts")).toBe("missing");
+    expect(await health("team.leagueAlerts")).toBe("cant-post");
     reply(SEND);
     expect(await health("sharpening.sessions")).toBe("missing");
   });
@@ -1165,6 +1165,63 @@ describe("channels stored before saves were checked", () => {
     await runInDurableObject(workshop(), (instance) => instance.alarm());
     expect(sends(own)).toHaveLength(1);
   });
+  it("a channel Discord refuses stays stored, gets nothing, reads Can't post, and is verified and sent once when Discord shows it again", async () => {
+    await legacy({ team: { alertsChannelId: own } });
+    await queued(own);
+    answer((id) => (id === own ? 403 : 200));
+    await runDurableObjectAlarm(workshop());
+    expect(sends(own)).toEqual([]);
+    expect((await stored()).settings).toMatchObject({
+      team: { alertsChannelId: own },
+    });
+    expect((await stored()).verified).toEqual([]);
+    expect(await activeIn(own)).toHaveLength(1);
+    expect(
+      await runInDurableObject(workshop(), (_i, state) =>
+        slotHealth(
+          {
+            storage: state.storage,
+            env: env as unknown as NonNullable<Core["env"]>,
+          },
+          "team.leagueAlerts",
+        ),
+      ),
+    ).toBe("cant-post");
+    // Within the day it is not read again.
+    const reads = channelReads();
+    answer();
+    vi.setSystemTime(Date.now() + 3_600_000);
+    await runInDurableObject(workshop(), (instance) => instance.alarm());
+    expect(channelReads()).toBe(reads);
+    expect(sends(own)).toEqual([]);
+    // After the day Discord shows it: verified, the queued post goes out once.
+    vi.setSystemTime(Date.now() + 86_400_000);
+    await runInDurableObject(workshop(), (instance) => instance.alarm());
+    await runInDurableObject(workshop(), (instance) => instance.alarm());
+    expect((await stored()).verified).toEqual([own]);
+    expect(sends(own)).toHaveLength(1);
+  });
+  it("a settings save reads a refused channel again at once, not only after a day", async () => {
+    await legacy({ team: { alertsChannelId: own } });
+    await queued(own);
+    answer((id) => (id === own ? 403 : 200));
+    await runDurableObjectAlarm(workshop());
+    const reads = channelReads();
+    await runInDurableObject(workshop(), (instance) => instance.alarm());
+    expect(channelReads()).toBe(reads);
+    await workshop().mutate(
+      admin,
+      guildId,
+      {
+        requestId: crypto.randomUUID(),
+        action: "settings",
+        settings: { timeZone: "America/Los_Angeles" },
+      },
+      ids,
+    );
+    await runInDurableObject(workshop(), (instance) => instance.alarm());
+    expect(channelReads()).toBeGreaterThan(reads);
+  });
   it("a quiet server checks its channels on its first wake after the deploy, and a due post goes out", async () => {
     await legacy({ team: { alertsChannelId: own } }, [], false);
     await queued(own);
@@ -1568,6 +1625,22 @@ describe("channels stored before saves were checked", () => {
     await tick();
     expect(writesTo(foreign)).toEqual([]);
     expect(await activeIn(foreign)).toEqual([]);
+  });
+  it("the sender itself writes nothing to an unverified channel when reached without the delivery check", async () => {
+    await unlisted(foreign, true);
+    answer();
+    outbound.mockClear();
+    await runInDurableObject(workshop(), async (instance, state) => {
+      const rows = state.storage.sql
+        .exec<Post>("SELECT * FROM posts WHERE active = 1")
+        .toArray();
+      expect(rows).toHaveLength(2);
+      for (const row of rows)
+        await (
+          instance as unknown as { publish(post: Post): Promise<void> }
+        ).publish(row);
+    });
+    expect(writesTo(foreign)).toEqual([]);
   });
   it("a rate limit on the check leaves the post queued, and it is sent later", async () => {
     await unlisted(own);

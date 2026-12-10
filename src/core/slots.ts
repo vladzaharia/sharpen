@@ -96,11 +96,18 @@ function ownChannel(core: Core, teamId?: string) {
       teamId,
     );
   };
-  return (id: SlotId) => {
-    const channelId = own(id);
-    return verified.has(channelId) ? channelId : "";
-  };
+  return Object.assign(
+    (id: SlotId) => {
+      const channelId = own(id);
+      return verified.has(channelId) ? channelId : "";
+    },
+    { stored: own },
+  );
 }
+
+/** A slot's stored channel whether or not it is verified: only for what a person is told about it. */
+export const storedChannel = (core: Core, slotId: SlotId, teamId?: string) =>
+  ownChannel(core, teamId).stored(slotId);
 
 /**
  * Every place a slot's post may go, in order, each with its source: the slot's channel, its
@@ -179,6 +186,28 @@ export function storedChannels(storage: Storage): Set<string> {
   return new Set(ids.filter(isChannelId));
 }
 
+const REFUSED = "slot-refused";
+/** Channels Discord answered 403 for, each with when: kept stored, never verified, read again after a day. */
+export const refusedChannels = (storage: Storage) =>
+  storage.kv.get<Record<string, number>>(REFUSED) ?? {};
+export function markRefused(storage: Storage, channelId: string, at: number) {
+  storage.kv.put(REFUSED, { ...refusedChannels(storage), [channelId]: at });
+}
+/** Forgets the refusals, one channel or all: the next check reads again at once. */
+export function clearRefused(storage: Storage, channelId?: string) {
+  const refused = refusedChannels(storage);
+  if (channelId === undefined) storage.kv.delete(REFUSED);
+  else if (delete refused[channelId]) storage.kv.put(REFUSED, refused);
+}
+/** Whether a channel was refused within the last day: it is not read again yet. */
+export const REFUSED_RETRY_MS = 86_400_000;
+export const refusedRecently = (
+  storage: Storage,
+  channelId: string,
+  now = Date.now(),
+) =>
+  now - (refusedChannels(storage)[channelId] ?? -Infinity) < REFUSED_RETRY_MS;
+
 /** The channels an older Worker left in use, that only the scrub resolves. */
 export const pendingChannels = (storage: Storage) =>
   new Set(storage.kv.get<string[]>(PENDING) ?? []);
@@ -235,6 +264,7 @@ export function recordVerified(storage: Storage, ids: readonly unknown[]) {
     (id) => used.has(id) && !fresh.includes(id),
   );
   storage.kv.put(VERIFIED, [...kept, ...fresh]);
+  for (const id of fresh) clearRefused(storage, id);
 }
 
 /** A stored channel found in another server or gone: no slot resolves to it again. */
@@ -270,6 +300,7 @@ export function clearStoredChannel(storage: Storage, channelId: string) {
       // That module's table is missing: it stores nothing.
     }
   forgetVerified(storage, channelId);
+  clearRefused(storage, channelId);
 }
 
 /** The channel id of a result, or "" when the post goes by DM or is skipped. */

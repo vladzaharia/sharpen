@@ -1,6 +1,12 @@
 import type { Core } from "./core/module";
 import { SLOT_REGISTRY, type SlotId } from "./core/module-registry";
-import { channelOf, forgetVerified, resolveChannel } from "./core/slots";
+import {
+  channelOf,
+  forgetVerified,
+  refusedChannels,
+  resolveChannel,
+  storedChannel,
+} from "./core/slots";
 import { DiscordError, discordRequest } from "./discord";
 
 export interface ChannelOverwrite {
@@ -200,7 +206,13 @@ export async function slotHealth(
   reads: HealthReads = healthReads(),
 ): Promise<SlotHealth> {
   const channelId = channelOf(resolveChannel(core, slotId, teamId));
-  if (!channelId) return "unset";
+  if (!channelId) {
+    // A stored channel Discord refused to show the bot is not used, and reads as Can't post.
+    const stored = storedChannel(core, slotId, teamId);
+    return stored && stored in refusedChannels(core.storage)
+      ? "cant-post"
+      : "unset";
+  }
   const env = core.env;
   const guildId =
     core.storage.kv.get<string>("guild-id") ?? core.league?.guildId;
@@ -254,7 +266,7 @@ export async function slotHealth(
       (error.status !== 403 && error.status !== 404)
     )
       return core.storage.kv.get<SlotHealth>(known) ?? "unknown";
-    state = "missing";
+    state = error.status === 403 ? "cant-post" : "missing";
   }
   core.storage.kv.put(known, state);
   return state;

@@ -188,6 +188,7 @@ type Behaviour = {
   archived?: boolean;
   active?: { id: string; parent_id: string; name: string; type: number }[];
   postStatus?: number;
+  channelGuild?: string;
 };
 let behaviour: Behaviour = {};
 const discord = (next: Behaviour = {}) => {
@@ -208,12 +209,16 @@ const discord = (next: Behaviour = {}) => {
         { id: guildId, permissions: String(behaviour.permissions ?? NEEDED) },
       ]);
     if (method === "GET" && target === `/channels/${channel}`)
-      return Response.json({ guild_id: guildId, permission_overwrites: [] });
+      return Response.json({
+        guild_id: behaviour.channelGuild ?? guildId,
+        permission_overwrites: [],
+      });
     if (method === "GET" && target === `/channels/${thread}`)
       return behaviour.threadStatus
         ? new Response("{}", { status: behaviour.threadStatus })
         : Response.json({
             id: thread,
+            guild_id: guildId,
             owner_id: behaviour.threadOwner ?? env.DISCORD_APPLICATION_ID,
             thread_metadata: { archived: behaviour.archived ?? false },
           });
@@ -592,6 +597,32 @@ describe("the Captains thread", () => {
     expect(path(`/channels/${channel}/threads`, "POST")).toEqual([]);
   });
 
+  const noThreadWrites = () => {
+    expect(path(`/channels/${channel}/threads`, "POST")).toEqual([]);
+    expect(path("/thread-members/")).toEqual([]);
+    expect(path("", "PATCH")).toEqual([]);
+  };
+
+  it("makes no thread, adds no one and patches nothing in a team channel not yet verified, for a due alert and Check again; Captains get DMs", async () => {
+    await seed({ verified: false });
+    const { id } = await raiseOne();
+    discord();
+    await dispatch();
+    await inServer((core) => checkThreadAgain(core, "t1", nowSeconds()));
+    noThreadWrites();
+    expect((await notices()).map((n) => n.id)).toContain(`ca:${id}:${kim}`);
+  });
+
+  it("makes no thread and adds no one when Discord says the stored channel is in another server", async () => {
+    await seed();
+    const { id } = await raiseOne();
+    discord({ channelGuild: "100000000000000999" });
+    await dispatch();
+    await inServer((core) => checkThreadAgain(core, "t1", nowSeconds() + 3600));
+    noThreadWrites();
+    expect((await notices()).map((n) => n.id)).toContain(`ca:${id}:${kim}`);
+  });
+
   it("creates one private thread, adds the Captain and the Alternate, and posts into it", async () => {
     await seed();
     const { id, g } = await raiseOne();
@@ -728,6 +759,7 @@ describe("the Captains thread", () => {
       if (target === `/channels/${thread}`)
         return Response.json({
           id: thread,
+          guild_id: guildId,
           owner_id: env.DISCORD_APPLICATION_ID,
           thread_metadata: { archived: false },
         });
@@ -771,6 +803,7 @@ describe("the Captains thread", () => {
       if (method === "DELETE") return new Response("{}", { status: 403 });
       return Response.json({
         id: thread,
+        guild_id: guildId,
         owner_id: env.DISCORD_APPLICATION_ID,
         thread_metadata: { archived: false },
       });

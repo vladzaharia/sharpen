@@ -88,6 +88,7 @@ import {
 } from "./core/slot-scrub";
 import {
   channelOf,
+  clearRefused,
   heldChannels,
   recordVerified,
   resolveChannel,
@@ -2000,6 +2001,8 @@ export class Workshop extends DurableObject<Env> {
   private saveSettings(settings: Settings): void {
     const previous = this.settings();
     this.ctx.storage.kv.put("settings", settings);
+    // A save reads the channels Discord refused again at once.
+    clearRefused(this.ctx.storage);
     if (previous.bookingRoleId !== settings.bookingRoleId) {
       this.ctx.storage.sql.exec(
         "UPDATE sessions SET config=json_set(config,'$.bookingRoleId',?) WHERE json_extract(config,'$.startsAt')>?",
