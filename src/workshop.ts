@@ -1582,7 +1582,14 @@ export class Workshop extends DurableObject<Env> {
       // The ledger never keeps a phone number: it keeps a digest of it.
       const sent = JSON.stringify(
         action.action === "phone-save"
-          ? { ...action, phone: await phoneDigest(requestId, action.phone) }
+          ? {
+              ...action,
+              phone: await phoneDigest(
+                this.env.SESSION_SECRET,
+                requestId,
+                action.phone,
+              ),
+            }
           : action,
       );
       const key = `player:${actor.id}:${requestId}`;
@@ -6532,6 +6539,7 @@ export class Workshop extends DurableObject<Env> {
       return { error: REQUEST_OUT_OF_DATE };
     try {
       const digest = await phoneDigest(
+        this.env.SESSION_SECRET,
         payload.requestId,
         typeof payload.phone === "string" ? payload.phone : "",
       );

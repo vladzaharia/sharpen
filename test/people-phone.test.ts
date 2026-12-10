@@ -101,6 +101,19 @@ describe("a manager's phone field", () => {
       JSON.stringify(sql.exec("SELECT * FROM mutations").toArray()),
     );
     expect(ledger).not.toContain("5550132");
+    // Nor a bare SHA-256 of it, which could be guessed number by number.
+    const bare = [
+      ...new Uint8Array(
+        await crypto.subtle.digest(
+          "SHA-256",
+          new TextEncoder().encode(`${id}:+14155550132`),
+        ),
+      ),
+    ]
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join("");
+    expect(ledger).not.toContain(bare);
+    expect(ledger).toMatch(/[a-f\d]{64}/);
   });
 
   it("the same request with another number is refused and writes nothing", async () => {

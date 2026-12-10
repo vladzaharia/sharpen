@@ -22,11 +22,12 @@ function normalizePhone(input: string): string {
 }
 
 /**
- * What a request ledger keeps in place of a number: SHA-256 of the request id and the
- * normalised number (an empty one for a clear), so a replay can tell whether the number
- * changed without the number being stored. An invalid number hashes as typed; the save refuses it.
+ * What a request ledger keeps in place of a number: an HMAC-SHA-256 of the request id and the
+ * normalised number (an empty one for a clear), keyed from the server's secret with a fixed label,
+ * so a replay can tell whether the number changed without the number being stored or guessable. An invalid number hashes as typed; the save refuses it.
  */
 export async function phoneDigest(
+  secret: string,
   requestId: string,
   input: string,
 ): Promise<string> {
@@ -37,13 +38,24 @@ export async function phoneDigest(
     } catch {
       // The save itself refuses it.
     }
-  const bytes = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(`${requestId}:${number}`),
-  );
-  return [...new Uint8Array(bytes)]
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("");
+  const encoder = new TextEncoder();
+  const sign = async (key: Uint8Array, data: string) =>
+    new Uint8Array(
+      await crypto.subtle.sign(
+        "HMAC",
+        await crypto.subtle.importKey(
+          "raw",
+          key,
+          { name: "HMAC", hash: "SHA-256" },
+          false,
+          ["sign"],
+        ),
+        encoder.encode(data),
+      ),
+    );
+  const key = await sign(encoder.encode(secret), "sharpen:phone-digest:v1");
+  const bytes = await sign(key, `${requestId}:${number}`);
+  return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 /** Teams the person is on, by role or by roster. */
