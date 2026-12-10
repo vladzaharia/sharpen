@@ -1,6 +1,7 @@
 import type { Core, Module, Post, PostKind } from "../core/module";
+import { moduleOn, modulesOf } from "../core/module-registry";
 import { renderPanel } from "../discord-ui";
-import type { HollowStock } from "../hollows";
+import { bookable, type HollowStock } from "../hollows";
 import type { Reservation, SessionConfig } from "../model";
 import { phase, renderSession } from "../model";
 import { sessionLifecycle, workEndsAt } from "../session-state";
@@ -10,7 +11,18 @@ export interface SharpeningHost {
   config(id: string): SessionConfig | undefined;
   bookings(id: string): Reservation[];
   stock(): HollowStock[];
+  /** Expands the session series that are due (future occurrences only). */
+  expandSeries(): void;
+  /** Tells requesters their hollow can be booked. */
+  fulfilRequests(): void;
 }
+
+/** Whether this server has Sharpening on (kv `modules`; on unless a manager turned it off). */
+export const sharpeningOn = (core: Pick<Core, "storage">) =>
+  moduleOn(modulesOf(core.storage), "sharpening");
+
+/** `request:<hollow>:<user>:<created>`: the hollow of a "Hollow available" notice. */
+const REQUEST_NOTICE = /^request:(.+):([^:]+):(\d+)$/;
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 
@@ -61,14 +73,44 @@ export function sharpeningModule(host: SharpeningHost): Module {
   return {
     id: "sharpening",
     migrations: [],
-    enabled: () => true,
+    enabled: sharpeningOn,
     // Sharpening interactions keep their routes in the Workshop.
     owns: () => false,
     route: () => {
       throw new Error("Sharpening routes in the Workshop");
     },
     posts: { session: kind, panel: kind },
-    wake: () => [],
-    tick: async () => {},
+    // Series wake from storage alone, so nothing wakes for a series while Sharpening is off.
+    wake: (core) => {
+      const next = core.storage.sql
+        .exec<{ next: number | null }>(
+          "SELECT MIN(wake_at) AS next FROM session_series",
+        )
+        .one().next;
+      return next === null ? [] : [next];
+    },
+    tick: async () => {
+      host.expandSeries();
+      host.fulfilRequests();
+    },
+    // Outcomes are true whenever they arrive; "Hollow available" only while the hollow can still be booked.
+    noticeReady: (_, noticeId) => {
+      const hollow = REQUEST_NOTICE.exec(noticeId)?.[1];
+      if (hollow === undefined) return "send";
+      return host.stock().some((h) => h.id === hollow && bookable(h))
+        ? "send"
+        : "drop";
+    },
+    // The request is answered only once its notice is sent or given up; a dropped notice leaves it waiting.
+    noticeDone: (core, noticeId) => {
+      const [, hollow, user, created] = REQUEST_NOTICE.exec(noticeId) ?? [];
+      if (hollow)
+        core.storage.sql.exec(
+          "DELETE FROM requests WHERE user_id = ? AND hollow_id = ? AND created_at = ?",
+          user,
+          hollow,
+          Number(created),
+        );
+    },
   };
 }
