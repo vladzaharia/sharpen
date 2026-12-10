@@ -1390,6 +1390,30 @@ describe("the suspensions job", () => {
       expect(extra()).toHaveLength(2);
     }));
 
+  it("the extra read for an open warning stops after its one page", () =>
+    withFeed(async ({ run, answer, jobs, sql }) => {
+      answer(only(await run(JAN1)), listPage(1000, 5, "2030-01-01"), JAN1);
+      const team = sql.exec<{ id: string }>("SELECT id FROM teams").one().id;
+      sql.exec("INSERT INTO people (id, name) VALUES ('w1', 'Warned')");
+      sql.exec(
+        "INSERT INTO discipline_events (id, kind, person_id, team_id, game_id, local_date, ordinal, minimum, basis, warning, opened_at) VALUES ('major:g1:w1:1', 'major', 'w1', ?, 'g1', '2030-01-01', 1, 2, '{}', 'open', ?)",
+        team,
+        s(JAN1),
+      );
+      const warn = (ms: number) =>
+        run(ms).then((sent) => sent.filter((one) => one.jobId.includes(":w:")));
+      expect(await warn(JAN1 + HOUR)).toEqual([]);
+      const sent = await warn(JAN1 + 3 * HOUR);
+      expect(sent).toMatchObject([{ key: "khl:suspensions:1", cls: 2 }]);
+      // A full page: the extra read still stops after its one page.
+      answer(only(sent), listPage(2000, 25, "2030-01-01"), JAN1 + 3 * HOUR);
+      expect(
+        jobs().filter(
+          (job) => job.id.includes(":w:") && job.id.endsWith(":p2"),
+        ),
+      ).toEqual([]);
+    }));
+
   it("plans no extra fetch for a page already queued", () =>
     withFeed(async ({ run, answer, jobs, sql }) => {
       const p1 = only(await run(JAN1));

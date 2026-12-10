@@ -68,10 +68,10 @@ describe(NAME, () => {
     inServer((_, storage) => {
       const names = TEAM_SCHEMA_MIGRATIONS.map((m) => m.name);
       expect(names.indexOf(NAME)).toBeGreaterThan(
-        names.indexOf("team-0020-final-at"),
+        names.indexOf("team-0019-rulebooks"),
       );
       expect(names.indexOf(NAME)).toBeGreaterThan(
-        names.indexOf("team-0019-rulebooks"),
+        names.indexOf("team-0020-final-at"),
       );
       expect(new Set(names).size).toBe(names.length);
       migrate(storage);
