@@ -201,6 +201,33 @@ describe("stats", () => {
       expect(view(player)?.teamId).toBe(blue);
     }));
 
+  it("lists every team the player is on, with zeros for a team without sheet lines", () =>
+    inServer(({ sql, blue, member, game, line, link }) => {
+      const player = member("1", ["b", "p"]);
+      const purpleId = new Profiles(sql).saveTeam({ name: "Purple Team" });
+      confirm(sql, "team-role", purpleId, "p", "admin");
+      link(player, "s1");
+      line(game(), "s1", { goals: 2 });
+      const stats = playerStats(sql, player, player, {}, roles);
+      expect(stats.teams.map((t) => t.teamId).sort()).toEqual(
+        [blue, purpleId].sort(),
+      );
+      const purple = stats.teams.find((t) => t.teamId === purpleId);
+      expect(purple?.line).toMatchObject({
+        games: 0,
+        goals: 0,
+        points: 0,
+        pim: 0,
+      });
+      expect(purple?.reliability).toEqual({
+        answered: 0,
+        of: 0,
+        noShows: 0,
+        played: 0,
+      });
+      expect(stats.teams.find((t) => t.teamId === blue)?.line.goals).toBe(2);
+    }));
+
   it("unlinked sheet names returned without person", () =>
     inServer(({ sql, member, game, line, link }) => {
       const player = member("1", ["b"]);
@@ -234,6 +261,18 @@ describe("stats", () => {
         .exec<{ team_id: string }>("SELECT team_id FROM games WHERE id = ?", id)
         .one().team_id;
       expect(leaders(sql, team, SEASON).points).toHaveLength(1);
+    }));
+
+  it("leaders returns every qualifying player, uncapped", () =>
+    inServer(({ sql, blue, member, game, line, link }) => {
+      const id = game();
+      for (let i = 0; i < 12; i++) {
+        const p = member(`m${i}`, ["b"]);
+        link(p, `r${i}`);
+        line(id, `r${i}`, { goals: 1 });
+      }
+      const top = leaders(sql, blue, SEASON);
+      expect(top.points).toHaveLength(12);
     }));
 
   it("leaders rank points and goalies, lists last games, and ignores a season not started", () =>

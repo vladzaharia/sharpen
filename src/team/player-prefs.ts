@@ -13,6 +13,8 @@ export type PlayerPrefs = {
   subPositions: string[];
 };
 
+const PREF_KEYS = ["subRequests", "subPositions"];
+
 export type PlayerPrefsPatch = Partial<PlayerPrefs>;
 
 export function playerPrefs(sql: Sql, personId: string): PlayerPrefs {
@@ -36,6 +38,10 @@ export function savePlayerPrefs(
   personId: string,
   patch: PlayerPrefsPatch,
 ): PlayerPrefs {
+  if (typeof patch !== "object" || patch === null || Array.isArray(patch))
+    throw new InputError("Choose who may ask you to sub.");
+  if (Object.keys(patch).some((key) => !PREF_KEYS.includes(key)))
+    throw new InputError("Choose who may ask you to sub.");
   if (
     patch.subRequests !== undefined &&
     !SUB_REQUEST_CHOICES.includes(patch.subRequests)
@@ -43,9 +49,12 @@ export function savePlayerPrefs(
     throw new InputError("Choose who may ask you to sub.");
   if (
     patch.subPositions !== undefined &&
-    !patch.subPositions.every((position) =>
-      (POSITIONS as readonly string[]).includes(position),
-    )
+    (!Array.isArray(patch.subPositions) ||
+      !patch.subPositions.every(
+        (position) =>
+          typeof position === "string" &&
+          (POSITIONS as readonly string[]).includes(position),
+      ))
   )
     throw new InputError("Choose positions from C, W, D and G.");
   const next = { ...playerPrefs(sql, personId), ...patch };

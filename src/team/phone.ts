@@ -8,7 +8,7 @@ type Sql = Pick<SqlStorage, "exec">;
 export type PhoneActor = { roles: RankRoles; manager?: boolean };
 
 /** E.164 with a US default: ten digits, or eleven starting with 1, or a plus and 8 to 15 digits. Anything else is refused. */
-export function normalizePhone(input: string): string {
+function normalizePhone(input: string): string {
   const text = input.trim();
   const digits = text.replace(/\D/g, "");
   const plus = text.startsWith("+");

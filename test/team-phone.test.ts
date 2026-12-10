@@ -2,13 +2,9 @@ import { runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { confirm } from "../src/core/links";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
+import { InputError } from "../src/errors";
 import { Profiles } from "../src/profiles";
-import {
-  forgetPhone,
-  normalizePhone,
-  phoneFor,
-  setPhone,
-} from "../src/team/phone";
+import { forgetPhone, phoneFor, setPhone } from "../src/team/phone";
 import { playerPrefs, savePlayerPrefs } from "../src/team/player-prefs";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { namespace } from "./helpers";
@@ -51,20 +47,31 @@ async function inServer<T>(
 }
 
 describe("phone numbers", () => {
-  it("normalizes to E.164 with a US default and refuses anything else", () => {
-    expect(normalizePhone("(415) 555-0132")).toBe("+14155550132");
-    expect(normalizePhone("1 415 555 0132")).toBe("+14155550132");
-    expect(normalizePhone("+44 20 7946 0958")).toBe("+442079460958");
-    for (const bad of [
-      "",
-      "555-0132",
-      "abc",
-      "0155550132",
-      "+1",
-      "415-555-0132 ext 5",
-    ])
-      expect(() => normalizePhone(bad)).toThrow();
-  });
+  it("normalizes to E.164 with a US default and refuses anything else", () =>
+    inServer(({ sql, member }) => {
+      const player = member("1", ["b"]);
+      const stored = (input: string) => {
+        setPhone(sql, player, player, input, 1, actor);
+        return phoneFor(sql, player, player, roles);
+      };
+      expect(stored("(415) 555-0132")).toBe("+14155550132");
+      expect(stored("1 415 555 0132")).toBe("+14155550132");
+      expect(stored("+44 20 7946 0958")).toBe("+442079460958");
+      for (const bad of [
+        "",
+        "555-0132",
+        "abc",
+        "0155550132",
+        "+1",
+        "415-555-0132 ext 5",
+      ]) {
+        if (bad !== "")
+          expect(() => setPhone(sql, player, player, bad, 2, actor)).toThrow();
+      }
+      expect(phoneFor(sql, player, player, roles)).toBe("+442079460958");
+      setPhone(sql, player, player, "", 3, actor);
+      expect(phoneFor(sql, player, player, roles)).toBeNull();
+    }));
 
   it("an archived team's Captain loses phone access", () =>
     inServer(({ sql, blue, member }) => {
@@ -135,6 +142,10 @@ describe("phone numbers", () => {
         "cleared",
       ]);
       expect(JSON.stringify(rows)).not.toMatch(/555|\+1/);
+      const audit = JSON.stringify(
+        sql.exec("SELECT * FROM team_audit").toArray(),
+      );
+      expect(audit).not.toMatch(/0132|0199|0111/);
       expect(
         rows.every((row) => row.actor_id === cap && row.person_id === player),
       ).toBe(true);
@@ -168,6 +179,19 @@ describe("player preferences", () => {
       ).toThrow();
       expect(() =>
         savePlayerPrefs(sql, player, { subPositions: ["X"] }),
-      ).toThrow();
+      ).toThrow(InputError);
+      expect(() =>
+        savePlayerPrefs(sql, player, { subPositions: "GD" as never }),
+      ).toThrow(InputError);
+      expect(() =>
+        savePlayerPrefs(sql, player, { subPositions: { 0: "G" } as never }),
+      ).toThrow(InputError);
+      expect(() =>
+        savePlayerPrefs(sql, player, { subRequests: "off", extra: 1 } as never),
+      ).toThrow(InputError);
+      expect(() => savePlayerPrefs(sql, player, null as never)).toThrow(
+        InputError,
+      );
+      expect(playerPrefs(sql, player).subPositions).toEqual(["G", "D"]);
     }));
 });

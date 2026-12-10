@@ -1,3 +1,4 @@
+import { teamMembership } from "./league/matching";
 import { effectiveRank, type RankRoles } from "./ranks";
 import { type Reliability, reliability, seasonClause } from "./reliability";
 
@@ -191,6 +192,17 @@ export function playerStats(
     addLine(line, row);
     byTeam.set(row.team_id, line);
   }
+  for (const { id } of sql
+    .exec<{ id: string }>("SELECT id FROM teams WHERE archived_at IS NULL")
+    .toArray())
+    if (
+      !byTeam.has(id) &&
+      (!options.teamId || options.teamId === id) &&
+      teamMembership(sql as SqlStorage, id).some(
+        (m) => m.personId === personId && (m.discord || m.league || m.manual),
+      )
+    )
+      byTeam.set(id, empty());
   const teams: TeamStats[] = [];
   for (const [teamId, line] of byTeam) {
     const name = sql
@@ -316,18 +328,15 @@ export function leaders(sql: Sql, teamId: string, seasonId: string): Leaders {
     }
   }
   return {
-    points: [...skaters.values()]
-      .sort(
-        (a, b) =>
-          b.points - a.points ||
-          b.goals - a.goals ||
-          a.name.localeCompare(b.name),
-      )
-      .slice(0, 10),
+    points: [...skaters.values()].sort(
+      (a, b) =>
+        b.points - a.points ||
+        b.goals - a.goals ||
+        a.name.localeCompare(b.name),
+    ),
     goalies: [...goalies.values()]
       .map(({ row }) => row)
-      .sort((a, b) => b.games - a.games || a.name.localeCompare(b.name))
-      .slice(0, 10),
+      .sort((a, b) => b.games - a.games || a.name.localeCompare(b.name)),
   };
 }
 
