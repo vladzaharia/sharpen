@@ -464,52 +464,40 @@ describe("Nudge Now", () => {
 });
 
 describe("Team settings", () => {
-  it("opens a modal with the current values and saves Forward lines 1 to 4", async () => {
+  it("shows the settings in words with no button to change them", async () => {
     await seed();
     const id = await game();
-    const modal = text(await send(click(`tm:game:${id}:settings`)));
-    expect(modal).toContain(`tm:game:${id}:settings-submit`);
-    expect(modal).toContain("Forward lines");
-    expect(modal).toContain("Defense pairs");
-    for (const lines of [1, 2, 3, 4]) {
-      const reply = await send(
-        settingsForm(id, { max_lines: String(lines), max_pairs: "2" }),
-      );
-      expect((reply as unknown as { type: number }).type).toBe(7);
-      expect((await settings()).max_lines).toBe(lines);
+    const tab = text(await send(click(`tm:game:${id}:game`)));
+    expect(tab).toContain("forward line");
+    expect(tab).not.toContain(":settings");
+    expect(tab).not.toContain("/games/");
+  });
+
+  it("answers an old settings button or form without saving", async () => {
+    await seed();
+    const id = await game();
+    const before = await settings();
+    for (const reply of [
+      await send(click(`tm:game:${id}:settings`)),
+      await send(settingsForm(id, { max_lines: "4" })),
+    ]) {
+      expect(text(reply)).toContain("Team settings are on the dashboard");
+      expect(text(reply)).not.toContain("/teams");
+      expect(text(reply)).not.toContain("settings-submit");
     }
-    expect((await settings()).max_pairs).toBe(2);
-    expect(text(await send(click(`tm:game:${id}:game`)))).toContain(
-      "4 forward lines",
-    );
+    expect(await settings()).toEqual(before);
   });
 
-  it("saves the nudge, game day and Who's in choices, and refuses a value outside the options", async () => {
+  it("offers a Captain the game and a player their profile on an old settings button", async () => {
     await seed();
     const id = await game();
-    await send(settingsForm(id, { open_days: "5", nudge: "0", gameday: "3h" }));
-    expect(await settings()).toMatchObject({
-      open_days: 5,
-      nudge: false,
-      gameday: "3h",
-    });
-    expect(text(await send(settingsForm(id, { max_lines: "5" })))).toContain(
-      "Forward lines",
-    );
-    expect((await settings()).max_lines).toBe(3);
-  });
-
-  it("is refused to a player, and a redelivered save writes once", async () => {
-    await seed();
-    const id = await game();
-    expect(text(await send(click(`tm:game:${id}:settings`, player)))).toContain(
-      "Only a Captain, an Alternate or a manager can change games",
-    );
-    const save = settingsForm(id, { max_lines: "4" });
-    const one = text(await send(save));
-    await send(settingsForm(id, { max_lines: "2" }));
-    expect(text(await send(save))).toBe(one);
-    expect((await settings()).max_lines).toBe(2);
+    const asCaptain = text(await send(click(`tm:game:${id}:settings`)));
+    expect(asCaptain).toContain("Manage game");
+    expect(asCaptain).not.toContain("profile:view");
+    const asPlayer = text(await send(click(`tm:game:${id}:settings`, player)));
+    expect(asPlayer).toContain("profile:view");
+    expect(asPlayer).not.toContain("Manage game");
+    expect(asPlayer).not.toContain(`tm:game:${id}:manage`);
   });
 });
 

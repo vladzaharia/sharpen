@@ -29,7 +29,12 @@ export function AppShell({
     <main className="app" id="main" data-app={app} aria-label={label}>
       {brand && (
         <header className="app-header">
-          <img src="/icon.svg" width="28" height="28" alt="Sharpen" />
+          <img
+            src="/brand/four-reverse.svg"
+            width="28"
+            height="28"
+            alt="Sharpen"
+          />
           <h1>{title}</h1>
         </header>
       )}

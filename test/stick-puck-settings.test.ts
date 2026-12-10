@@ -1,4 +1,8 @@
-import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import {
+  runDurableObjectAlarm,
+  runInDurableObject,
+  SELF,
+} from "cloudflare:test";
 import {
   afterAll,
   beforeAll,
@@ -8,22 +12,27 @@ import {
   it,
   vi,
 } from "vitest";
+import { signCookie } from "../src/auth";
+import {
+  MODULE_OFF,
+  SETTING_INVALID,
+  SETTINGS_STALE,
+  SLOT_CHANNEL_REFUSED,
+} from "../src/copy";
 import type { Core } from "../src/core/module";
 import { setModule } from "../src/core/module-registry";
-import type { Message, ModalComponent } from "../src/protocol";
+import { SECTION_STORES } from "../src/core/section-stores";
+import { SECTIONS } from "../src/core/sections";
 import { DEFAULT_SETTINGS } from "../src/settings";
 import { stickPuckModule } from "../src/stick-puck/module";
 import { SEATTLE } from "../src/stick-puck/packs";
 import { saveSpSettings, spSettings } from "../src/stick-puck/settings";
 import { stickPuckTick } from "../src/stick-puck/tick";
 import type { Session } from "../src/stick-puck/types";
-import { expectRich } from "./discord-expect";
 import {
   admin,
   channelId,
-  due,
   guildId,
-  interaction,
   nextId,
   verifyStored,
   workshop,
@@ -32,9 +41,8 @@ import { expectLogs, outbound } from "./setup";
 import { arenaWeek, fakeRinks } from "./stick-puck-fixtures";
 import { swapModule } from "./team-stub";
 
-/** The channel the form is submitted in: no channel check is needed. */
 const CHANNEL = channelId;
-const ELSEWHERE = "100000000000000777";
+const OTHER = "100000000000000777";
 const RINKS = SEATTLE.rinks.map((r) => r.id);
 
 /** The RinkFeed port, faked: every week has every rink loaded and no sessions. */
@@ -59,169 +67,43 @@ beforeAll(() => {
   });
 });
 afterAll(() => restore());
-beforeEach(() => {
+beforeEach(async () => {
   vi.setSystemTime(new Date("2026-12-10T20:00:00Z"));
+  await workshop().bootstrap(guildId);
 });
 
-const as = (permissions: string, overrides = {}) => {
-  const result = interaction(overrides);
-  if (result.member) result.member.permissions = permissions;
-  return result;
-};
-const press = (custom_id: string, permissions = "32") =>
-  as(permissions, { type: 3, data: { custom_id } });
-const field = (custom_id: string, values: string[]): ModalComponent => ({
-  type: 18,
-  component: { type: 3, custom_id, values },
-});
-const submit = (
-  fields: Partial<Record<"area" | "channel" | "day" | "hour", string>> = {},
-  permissions = "32",
-  id = nextId(),
+/** A save of the Ice times section as the web sends it; the error and its field, or "". */
+const save = async (
+  values: Record<string, unknown>,
+  options: {
+    requestId?: string;
+    base?: Record<string, unknown>;
+    verified?: string[];
+  } = {},
 ) => {
-  const all = {
-    area: "seattle",
-    channel: CHANNEL,
-    day: "7",
-    hour: "18",
-    ...fields,
-  };
-  return as(permissions, {
-    id,
-    type: 5,
-    data: {
-      custom_id: "sharpen:settings-submit:stick-puck",
-      components: Object.entries(all).map(([key, value]) =>
-        field(key, [value]),
-      ),
+  const outcome = await workshop().submitSettings(
+    admin,
+    guildId,
+    {
+      action: "settings-section",
+      requestId: options.requestId ?? crypto.randomUUID(),
+      section: "ice-times",
+      values,
+      base: options.base,
     },
-  });
+    options.verified ?? [CHANNEL, OTHER],
+  );
+  return "error" in outcome
+    ? { error: outcome.error, field: outcome.field }
+    : { error: "", field: undefined };
 };
-const handled = async (input: ReturnType<typeof interaction>) =>
-  (await workshop().handle(input)) as unknown as {
-    type: number;
-    data: Message & { title?: string; custom_id?: string };
-  };
-const words = (value: unknown) => JSON.stringify(value).replace(/\\n/g, "\n");
+const FULL = { area: "seattle", channelId: CHANNEL, postDay: 7, postHour: 18 };
 const stored = () =>
   runInDurableObject(workshop(), (_instance, state) =>
     spSettings(state.storage.sql),
   );
-const configure = async () => {
-  await runInDurableObject(workshop(), (_instance, state) =>
-    saveSpSettings(
-      state.storage.sql,
-      { area: "seattle", channelId: CHANNEL },
-      admin.id,
-      Date.now(),
-    ),
-  );
-  await verifyStored();
-};
-
-describe("the Stick and Puck settings section", () => {
-  it("shows Missing for an area and a channel that are not set", async () => {
-    const card = await handled(press("sharpen:settings:stick-puck"));
-    expect(card.type).toBe(7);
-    expectRich(card.data);
-    expect(words(card)).toContain("Area · Missing");
-    expect(words(card)).toContain("Channel · Missing");
-  });
-
-  it("shows what the server receives once set", async () => {
-    await configure();
-    const card = await handled(press("sharpen:settings:stick-puck"));
-    expectRich(card.data);
-    expect(words(card)).toContain("Area · Seattle");
-    expect(words(card)).toContain(`Posts Sunday at 6 PM in <#${CHANNEL}>`);
-    expect(words(card)).not.toContain("Missing");
-  });
-
-  it("opens a four-field form with the current values", async () => {
-    await configure();
-    const form = await handled(press("sharpen:settings:stick-puck:edit"));
-    expect(form.type).toBe(9);
-    expect(form.data.custom_id).toBe("sharpen:settings-submit:stick-puck");
-    const text = words(form);
-    for (const id of ["area", "channel", "day", "hour"])
-      expect(text).toContain(`"custom_id":"${id}"`);
-    expect(text).toContain(CHANNEL);
-    expect(text).toContain('"value":"seattle","default":true');
-    expect(text).toContain('"value":"7","default":true');
-    expect(text).toContain('"value":"18","default":true');
-  });
-
-  it("answers a save in place and keeps the choices", async () => {
-    const saved = await handled(submit({ day: "5", hour: "20" }));
-    expect(saved.type).toBe(7);
-    expect(words(saved)).toContain(`Posts Friday at 8 PM in <#${CHANNEL}>`);
-    expect(await stored()).toMatchObject({
-      area: "seattle",
-      channelId: CHANNEL,
-      postDay: 5,
-      postHour: 20,
-    });
-  });
-
-  it("refuses everyone who cannot change the server's settings", async () => {
-    const refused = await handled(submit({}, "0"));
-    expect(words(refused)).toContain(
-      "Only server managers can change settings",
-    );
-    expect(await stored()).toMatchObject({ area: null, channelId: null });
-    const card = await handled(press("sharpen:settings:stick-puck", "0"));
-    expect(words(card)).toContain("Only server managers can change settings");
-    const form = await handled(press("sharpen:settings:stick-puck:edit", "0"));
-    expect(form.type).not.toBe(9);
-  });
-
-  it("refuses an hour outside 6 AM to 11 PM and an unknown area", async () => {
-    for (const bad of [{ hour: "5" }, { hour: "24" }, { area: "nowhere" }]) {
-      const refused = await handled(submit(bad));
-      expect(refused.type).not.toBe(7);
-      expect(await stored()).toMatchObject({ area: null, channelId: null });
-    }
-  });
-
-  it("still opens and saves while the module is off", async () => {
-    await runInDurableObject(workshop(), (_instance, state) =>
-      setModule(state.storage, "stick-puck", false, "test", 0),
-    );
-    const card = await handled(press("sharpen:settings:stick-puck"));
-    expect(card.type).toBe(7);
-    expect(words(card)).toContain("Area · Missing");
-    const saved = await handled(submit());
-    expect(saved.type).toBe(7);
-    expect(await stored()).toMatchObject({ area: "seattle" });
-  });
-
-  it("saves once when Discord delivers a submit twice", async () => {
-    const id = nextId();
-    await handled(submit({ hour: "18" }, "32", id));
-    await handled(submit({ hour: "20" }, "32", id));
-    expect((await stored()).postHour).toBe(18);
-  });
-
-  it("posts the current week at once when saved mid-week", async () => {
-    const calls: string[] = [];
-    outbound.mockImplementation(async (url, init) => {
-      calls.push(`${init?.method} ${url}`);
-      return Response.json({ id: nextId() });
-    });
-    const saved = await handled(submit());
-    expect(saved.type).toBe(7);
-    for (let i = 0; i < 3; i++) {
-      await runInDurableObject(workshop(), (_instance, state) =>
-        state.storage.setAlarm(Date.now()),
-      );
-      await runDurableObjectAlarm(workshop());
-    }
-    const posts = calls.filter(
-      (call) => call.startsWith("POST") && call.includes(CHANNEL),
-    );
-    expect(posts).toHaveLength(7);
-  });
-});
+const sql = <T>(run: (sql: SqlStorage) => T) =>
+  runInDurableObject(workshop(), (_instance, state) => run(state.storage.sql));
 
 type Call = { method: string; url: string };
 const calls: Call[] = [];
@@ -250,239 +132,288 @@ const pass = async (times = 3) => {
     await runDurableObjectAlarm(workshop());
   }
 };
-const sql = <T>(run: (sql: SqlStorage) => T) =>
-  runInDurableObject(workshop(), (_instance, state) => run(state.storage.sql));
-const posted = (url: string) => url.includes(`/channels/${CHANNEL}/messages`);
+const posted = (url: string, channel = CHANNEL) =>
+  url.includes(`/channels/${channel}/messages`);
+const posts = (channel = CHANNEL) =>
+  calls.filter((c) => c.method === "POST" && posted(c.url, channel));
 
-describe("the channel a form names", () => {
-  const reply = () =>
-    outbound.mock.calls.find(([url]) => String(url).includes("/webhooks/"));
+describe("the Ice times section's values", () => {
+  it("stores each field and reads it back with the settings", async () => {
+    expect(await save({ ...FULL, dropInChannelId: OTHER })).toEqual({
+      error: "",
+      field: undefined,
+    });
+    await save({ groups: ["drop-in:youth", "stick-puck:female"], postDay: 5 });
+    expect(await stored()).toMatchObject({
+      area: "seattle",
+      channelId: CHANNEL,
+      dropInChannelId: OTHER,
+      postDay: 5,
+      postHour: 18,
+      // Kept in the settings' order, whatever order they were sent in.
+      groups: ["stick-puck:female", "drop-in:youth"],
+    });
+    const read = await workshop().settingsRead(admin, guildId);
+    expect("own" in read && read.own["ice-times"]).toMatchObject({
+      area: "seattle",
+      channelId: CHANNEL,
+      postDay: 5,
+      groups: ["stick-puck:female", "drop-in:youth"],
+    });
+  });
 
-  it("is refused when the bot cannot see it", async () => {
-    outbound.mockImplementation(async (url) =>
-      String(url).includes("/webhooks/")
-        ? Response.json({ id: nextId() })
-        : new Response("{}", { status: 403 }),
+  it("clears the area and the channels", async () => {
+    await save({ ...FULL, dropInChannelId: OTHER });
+    expect(
+      await save({ area: "", channelId: null, dropInChannelId: "" }),
+    ).toEqual({ error: "", field: undefined });
+    expect(await stored()).toMatchObject({
+      area: null,
+      channelId: null,
+      dropInChannelId: null,
+    });
+  });
+
+  it.each([
+    ["area", { area: "nowhere" }, SETTING_INVALID],
+    ["area", { area: 5 }, SETTING_INVALID],
+    ["channelId", { channelId: "general" }, SLOT_CHANNEL_REFUSED],
+    ["dropInChannelId", { dropInChannelId: 12 }, SLOT_CHANNEL_REFUSED],
+    ["groups", { groups: ["stick-puck:named"] }, SETTING_INVALID],
+    ["groups", { groups: "drop-in:youth" }, SETTING_INVALID],
+    ["groups", { groups: ["drop-in:youth", "drop-in:youth"] }, SETTING_INVALID],
+    ["postDay", { postDay: 2 }, SETTING_INVALID],
+    ["postDay", { postDay: "7" }, SETTING_INVALID],
+    ["postHour", { postHour: 5 }, SETTING_INVALID],
+    ["postHour", { postHour: 24 }, SETTING_INVALID],
+    ["postHour", { postHour: 18.5 }, SETTING_INVALID],
+  ])("refuses a bad %s and stores nothing", async (field, values, message) => {
+    expect(await save(values)).toEqual({ error: message, field });
+    expect(await stored()).toMatchObject({ area: null, channelId: null });
+    expect((await stored()).groups).toEqual([]);
+  });
+
+  it("refuses a field the section does not have", async () => {
+    expect((await save({ postMinute: 3 })).field).toBe("postMinute");
+  });
+
+  it("refuses a channel Discord has not confirmed to this server's checks", async () => {
+    // Saved, but unconfirmed, it is not a channel the module posts in.
+    await save({ ...FULL }, { verified: [] });
+    discord();
+    await pass();
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("is refused below an administrator", async () => {
+    const manager = { ...admin, id: nextId(), permissions: "0", roles: [] };
+    const outcome = await workshop().submitSettings(manager, guildId, {
+      action: "settings-section",
+      requestId: crypto.randomUUID(),
+      section: "ice-times",
+      values: { postHour: 20 },
+    });
+    expect("error" in outcome).toBe(true);
+    expect((await stored()).postHour).toBe(18);
+  });
+
+  it("is refused while the module is off, and stores nothing", async () => {
+    await runInDurableObject(workshop(), (_instance, state) =>
+      setModule(state.storage, "stick-puck", false, "test", 0),
     );
-    await handled(submit({ channel: ELSEWHERE }));
-    await due();
-    await runDurableObjectAlarm(workshop());
-    expect(String(reply()?.[1]?.body)).toContain(
-      "Choose a text channel in this server",
-    );
+    expect(await save(FULL)).toMatchObject({ error: MODULE_OFF["stick-puck"] });
     expect(await stored()).toMatchObject({ area: null, channelId: null });
   });
 
-  it("is refused in another server or when it is not a text channel", async () => {
-    for (const body of [
-      { id: ELSEWHERE, guild_id: nextId(), type: 0 },
-      { id: ELSEWHERE, guild_id: guildId, type: 2 },
-    ]) {
-      outbound.mockReset();
-      outbound.mockImplementation(async (url, init) =>
-        init?.method === "GET" && String(url).endsWith(`/channels/${ELSEWHERE}`)
-          ? Response.json(body)
-          : Response.json({ id: nextId() }),
-      );
-      await handled(submit({ channel: ELSEWHERE }, "32", nextId()));
-      await due();
-      await runDurableObjectAlarm(workshop());
-      expect(String(reply()?.[1]?.body)).toContain("Choose a text channel in");
-      expect(await stored()).toMatchObject({ channelId: null });
-    }
+  it("saves once when the same request is delivered twice", async () => {
+    const requestId = crypto.randomUUID();
+    await save({ postHour: 18 }, { requestId });
+    await save({ postHour: 20 }, { requestId });
+    expect((await stored()).postHour).toBe(18);
+    // A later save is not undone by the first request arriving again.
+    await save({ postHour: 21 });
+    await save({ postHour: 18 }, { requestId });
+    expect((await stored()).postHour).toBe(21);
   });
 
-  it("is saved once the bot has checked it", async () => {
-    outbound.mockImplementation(async (url, init) =>
-      init?.method === "GET" && String(url).endsWith(`/channels/${ELSEWHERE}`)
-        ? Response.json({ id: ELSEWHERE, guild_id: guildId, type: 0 })
-        : Response.json({ id: nextId() }),
-    );
-    await handled(submit({ channel: ELSEWHERE }));
-    expect(await stored()).toMatchObject({ channelId: null });
-    await due();
-    await runDurableObjectAlarm(workshop());
-    expect(await stored()).toMatchObject({ channelId: ELSEWHERE });
+  it("refuses a save based on values another editor has changed", async () => {
+    await save({ postHour: 20 });
+    expect(
+      await save({ postHour: 22 }, { base: { postHour: 18 } }),
+    ).toMatchObject({ error: SETTINGS_STALE, field: "postHour" });
+    expect((await stored()).postHour).toBe(20);
+    expect(await save({ postHour: 22 }, { base: { postHour: 20 } })).toEqual({
+      error: "",
+      field: undefined,
+    });
+    // The same groups in another order are not a change.
+    await save({ groups: ["drop-in:youth", "stick-puck:female"] });
+    expect(
+      await save(
+        { groups: ["stick-puck:female", "drop-in:youth"], postHour: 7 },
+        { base: { groups: ["drop-in:youth", "stick-puck:female"] } },
+      ),
+    ).toEqual({ error: "", field: undefined });
   });
 });
 
-describe("the section's lines", () => {
-  const card = async () =>
-    words(await handled(press("sharpen:settings:stick-puck")));
-  const save = async (patch: Parameters<typeof saveSpSettings>[1]) => {
-    await sql((db) => saveSpSettings(db, patch, admin.id, Date.now()));
-    await verifyStored();
-  };
-
-  it("shows only what is set when one of area and channel is missing", async () => {
-    await save({ channelId: CHANNEL });
-    let text = await card();
-    expect(text).toContain("Area · Missing");
-    expect(text).toContain(`Channel · <#${CHANNEL}>`);
-    expect(text).not.toContain("Posts ");
-    await sql((db) => db.exec("DELETE FROM sp_settings"));
-    await save({ area: "seattle" });
-    text = await card();
-    expect(text).toContain("Area · Seattle");
-    expect(text).toContain("Channel · Missing");
-    expect(text).not.toContain("Posts ");
+describe("what a save starts", () => {
+  it("posts the current week at once when saved mid-week", async () => {
+    discord();
+    expect((await save(FULL)).error).toBe("");
+    await pass();
+    expect(posts()).toHaveLength(7);
   });
 
-  const announce = async () => {
-    await sql((db) => db.exec("DELETE FROM sp_settings"));
+  it("arms the alarm for the posts it creates", async () => {
+    discord();
+    await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.deleteAlarm(),
+    );
+    await save(FULL);
+    const alarm = await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.getAlarm(),
+    );
+    expect(alarm).not.toBeNull();
+    expect(alarm as number).toBeLessThanOrEqual(Date.now() + 1000);
+  });
+
+  it("posts nothing without a channel, even when Announcements is set", async () => {
+    discord();
     await runInDurableObject(workshop(), (_instance, state) =>
       state.storage.kv.put("settings", {
         ...DEFAULT_SETTINGS,
-        announcementsChannelId: ELSEWHERE,
+        announcementsChannelId: OTHER,
       }),
     );
     await verifyStored();
-  };
-
-  it("shows Channel · Missing when only Announcements is set: Ice times has no fallback", async () => {
-    await announce();
     await save({ area: "seattle" });
-    const text = await card();
-    expect(text).toContain("Channel · Missing");
-    expect(text).not.toContain("Posts ");
+    await pass();
+    expect(posts()).toHaveLength(0);
+    expect(posts(OTHER)).toHaveLength(0);
   });
 
-  it("shows Channel · Missing when no channel resolves", async () => {
-    await save({ area: "seattle" });
-    const text = await card();
-    expect(text).toContain("Channel · Missing");
-    expect(text).not.toContain("Posts ");
-  });
-
-  it("does not name a post that gave up in a channel the module no longer posts to", async () => {
-    await announce();
-    await save({ area: "seattle" });
-    await sql((db) =>
-      db.exec(
-        `INSERT INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module, subject, active, last_error)
-         VALUES ('sp-fallback', 'stick-puck', '${ELSEWHERE}', 0, 0, 0, 'stick-puck', '2026-12-07', 0, 'Discord denied access to the channel.')`,
-      ),
-    );
-    const text = await card();
-    expect(text).toContain("Channel · Missing");
-    expect(text).not.toContain("Couldn’t post");
-  });
-
-  it("says where it posts, before and after the first post, and never that it posted", async () => {
+  it("retires a kind's messages when its channel is cleared", async () => {
     discord();
-    await configure();
-    expect(await card()).toContain(`Posts Sunday at 6 PM in <#${CHANNEL}>`);
-    await handled(submit());
+    await save({ ...FULL, dropInChannelId: OTHER });
     await pass();
-    const after = await card();
-    expect(after).toContain(`Posts Sunday at 6 PM in <#${CHANNEL}>`);
-    expect(after).not.toContain("Posted this week");
-  });
-
-  it("names the channel of a week's post that gave up in place of the Posts line, until one does, and ignores last week", async () => {
-    expectLogs("post_unavailable");
-    discord(403);
-    await handled(submit());
+    expect(posts(OTHER).length).toBeGreaterThan(0);
+    const before = posts().length;
+    await save({ dropInChannelId: null });
     await pass();
-    const failed = await card();
-    expect(failed).toContain(`Couldn’t post in <#${CHANNEL}>`);
-    expect(failed).not.toContain("Posts Sunday");
-    expect(failed).not.toMatch(/Repost|Announcement|denied|Posted this week/);
-    discord();
-    await handled(submit());
-    await pass();
-    const fixed = await card();
-    expect(fixed).not.toContain("Couldn’t post");
-    expect(fixed).toContain(`Posts Sunday at 6 PM in <#${CHANNEL}>`);
-    await sql((db) =>
-      db.exec(
-        "UPDATE posts SET active = 0, last_error = 'Discord denied access to the channel.' WHERE id = (SELECT id FROM posts WHERE module = 'stick-puck' LIMIT 1)",
-      ),
+    expect(calls.filter((c) => c.method === "DELETE").length).toBeGreaterThan(
+      0,
     );
-    expect(await card()).toContain("Couldn’t post");
-    await sql((db) =>
-      db.exec(
-        "UPDATE posts SET subject = '2026-11-30' WHERE last_error IS NOT NULL",
-      ),
-    );
-    expect(await card()).not.toContain("Couldn’t post");
-  });
-
-  it("shows no warning while an error is still being retried", async () => {
-    discord();
-    await handled(submit());
-    await pass();
-    await sql((db) =>
-      db.exec(
-        "UPDATE posts SET last_error = 'Discord kept failing. Repost to try again.' WHERE module = 'stick-puck'",
-      ),
-    );
-    const text = await card();
-    expect(text).not.toContain("Couldn’t post");
-    expect(text).toContain(`Posts Sunday at 6 PM in <#${CHANNEL}>`);
-  });
-
-  it("posts a new message after a moderator deleted the old one and the settings are saved", async () => {
-    expectLogs("post_unavailable");
-    discord();
-    await handled(submit());
-    await pass();
-    const ids = () =>
-      sql((db) =>
-        db
-          .exec<{ id: string; message_id: string | null }>(
-            "SELECT id, message_id FROM posts WHERE module = 'stick-puck' ORDER BY id",
-          )
-          .toArray(),
-      );
-    const before = await ids();
-    expect(before.every((r) => r.message_id)).toBe(true);
-    // The next edit finds the message gone.
-    outbound.mockImplementation(async (url, init) => {
-      calls.push({ method: String(init?.method), url: String(url) });
-      return init?.method === "PATCH"
-        ? new Response("{}", { status: 404 })
-        : init?.method === "DELETE"
-          ? new Response(null, { status: 204 })
-          : Response.json({ id: nextId() });
-    });
-    await sql((db) =>
-      db.exec(
-        "UPDATE posts SET revision = revision + 1 WHERE module = 'stick-puck'",
-      ),
-    );
-    await pass();
-    expect(await card()).toContain(`Couldn’t post in <#${CHANNEL}>`);
-    // A post that gave up keeps its message until it is re-armed; nothing deletes it.
-    expect((await ids()).map((r) => r.message_id)).toEqual(
-      before.map((r) => r.message_id),
-    );
-    expect(calls.filter((c) => c.method === "DELETE")).toHaveLength(0);
-    discord();
-    await handled(submit());
-    await pass();
-    const after = await ids();
-    expect(after.every((r) => r.message_id)).toBe(true);
-    expect(after.map((r) => r.message_id)).not.toEqual(
-      before.map((r) => r.message_id),
-    );
+    // The other kind keeps its messages.
+    expect(posts()).toHaveLength(before);
     expect(
-      calls.filter((c) => c.method === "POST" && posted(c.url)),
-    ).toHaveLength(7);
-    expect(await card()).not.toContain("Couldn’t post");
+      await sql((db) =>
+        db
+          .exec<{ n: number }>(
+            "SELECT COUNT(*) AS n FROM posts WHERE module = 'stick-puck' AND channel_id = ? AND active = 1",
+            OTHER,
+          )
+          .one(),
+      ),
+    ).toEqual({ n: 0 });
+  });
+
+  it.each([
+    ["Stick and Puck", "channelId", null, CHANNEL, OTHER],
+    ["Stick and Puck", "channelId", "", CHANNEL, OTHER],
+    ["Drop in", "dropInChannelId", null, OTHER, CHANNEL],
+    ["Drop in", "dropInChannelId", "", OTHER, CHANNEL],
+  ])(
+    "retires %s's messages when the page clears %s with %j",
+    async (_kind, field, empty, cleared, kept) => {
+      discord();
+      await save({ ...FULL, dropInChannelId: OTHER });
+      await pass();
+      expect(posts(cleared).length).toBeGreaterThan(0);
+      const active = (channel: string) =>
+        sql(
+          (db) =>
+            db
+              .exec<{ n: number }>(
+                "SELECT COUNT(*) AS n FROM posts WHERE module = 'stick-puck' AND channel_id = ? AND active = 1",
+                channel,
+              )
+              .one().n,
+        );
+      expect(await active(cleared)).toBeGreaterThan(0);
+      const secret = "test-session-secret-at-least-32-characters";
+      const csrf = "test-csrf-token";
+      const adminRole = "100000000000000604";
+      const who = nextId();
+      outbound.mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.includes("/users/@me/guilds"))
+          return Response.json([{ id: guildId, name: "First team" }]);
+        if (url.endsWith(`/members/${who}`))
+          return Response.json({
+            roles: [adminRole],
+            user: { username: "Someone" },
+          });
+        if (url.endsWith("/roles"))
+          return Response.json([
+            { id: guildId, name: "everyone", permissions: "0" },
+            { id: adminRole, name: "Admins", permissions: "32" },
+          ]);
+        if (url.endsWith(`/guilds/${guildId}`))
+          return Response.json({ owner_id: "100000000000000099" });
+        throw new Error("Unexpected network request");
+      });
+      const response = await SELF.fetch(
+        "https://sharpen.example/api/settings",
+        {
+          method: "POST",
+          headers: {
+            Cookie: `sharpen_session=${await signCookie({ id: who, name: "Someone", csrf, expires: Date.now() + 600000 }, secret)}`,
+            "X-Sharpen-Guild": guildId,
+            Origin: "https://sharpen.example",
+            "X-CSRF-Token": csrf,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            requestId: crypto.randomUUID(),
+            action: "settings-section",
+            section: "ice-times",
+            values: { [field]: empty },
+          }),
+        },
+      );
+      expect(await response.json()).toEqual({ saved: true });
+      discord();
+      await pass();
+      expect(await active(cleared)).toBe(0);
+      expect(await active(kept)).toBeGreaterThan(0);
+    },
+  );
+
+  it("edits the posts without posting again when the groups change", async () => {
+    discord();
+    await save(FULL);
+    await pass();
+    const before = posts().length;
+    expect(before).toBeGreaterThan(0);
+    calls.length = 0;
+    await save({ groups: ["stick-puck:female"] });
+    await pass();
+    expect(posts()).toHaveLength(0);
+    expect(calls.filter((c) => c.method === "DELETE")).toHaveLength(0);
+    await save({ groups: [] });
+    await pass();
+    expect(posts()).toHaveLength(0);
   });
 
   it("posts a week a refusal had stopped after the same channel is saved again, and not before", async () => {
     expectLogs("post_unavailable");
     discord(403);
-    await handled(submit());
+    await save(FULL);
     await pass();
-    const attempts = calls.filter((c) => c.method === "POST" && posted(c.url));
-    expect(attempts).toHaveLength(7);
+    expect(posts()).toHaveLength(7);
     await pass(3);
-    expect(
-      calls.filter((c) => c.method === "POST" && posted(c.url)),
-    ).toHaveLength(7);
+    expect(posts()).toHaveLength(7);
     expect(
       await sql((db) =>
         db
@@ -493,7 +424,7 @@ describe("the section's lines", () => {
       ),
     ).toEqual({ n: 7 });
     discord();
-    await handled(submit());
+    await save({ postHour: 19 });
     await pass();
     const rows = await sql((db) =>
       db
@@ -505,21 +436,6 @@ describe("the section's lines", () => {
     expect(rows).toHaveLength(7);
     expect(rows.every((r) => r.active === 1 && r.message_id)).toBe(true);
   });
-});
-
-describe("a save and the clock", () => {
-  it("arms the alarm for the posts it creates", async () => {
-    discord();
-    await runInDurableObject(workshop(), (_instance, state) =>
-      state.storage.deleteAlarm(),
-    );
-    await handled(submit());
-    const alarm = await runInDurableObject(workshop(), (_instance, state) =>
-      state.storage.getAlarm(),
-    );
-    expect(alarm).not.toBeNull();
-    expect(alarm as number).toBeLessThanOrEqual(Date.now() + 1000);
-  });
 
   it("posts at the post time in a server zone that is not the pack's", async () => {
     discord();
@@ -529,23 +445,15 @@ describe("a save and the clock", () => {
         timeZone: "America/New_York",
       }),
     );
-    await configure();
-    expect(
-      words(await handled(press("sharpen:settings:stick-puck:edit"))),
-    ).toContain("Post time (Eastern)");
-    // Sunday 6 PM in New York is 23:00 UTC; the week starts Monday in Seattle.
+    await save(FULL);
+    // Sunday 6 PM in New York is 23:00 UTC.
     vi.setSystemTime(new Date("2026-12-13T22:59:00Z"));
     await pass(2);
-    const early = calls.filter(
-      (c) => c.method === "POST" && posted(c.url),
-    ).length;
-    expect(early).toBe(7);
+    expect(posts()).toHaveLength(7);
     calls.length = 0;
     vi.setSystemTime(new Date("2026-12-13T23:00:00Z"));
     await pass(2);
-    expect(
-      calls.filter((c) => c.method === "POST" && posted(c.url)),
-    ).toHaveLength(7);
+    expect(posts()).toHaveLength(7);
   });
 
   it("saves when one arena's week cannot be laid out, and posts the others", async () => {
@@ -568,15 +476,15 @@ describe("a save and the clock", () => {
         stale: false,
       })),
     };
-    await runInDurableObject(workshop(), (_instance, state) =>
-      state.storage.sql.exec(
+    await sql((db) =>
+      db.exec(
         "INSERT INTO sp_weeks (pack_id, week_start, snapshot, version, fetched_at) VALUES ('seattle', '2026-12-14', ?, 'huge', 0)",
         JSON.stringify(snapshot),
       ),
     );
-    expect((await handled(submit())).type).toBe(7);
-    const rows = await runInDurableObject(workshop(), (_instance, state) =>
-      state.storage.sql
+    expect((await save(FULL)).error).toBe("");
+    const rows = await sql((db) =>
+      db
         .exec<{ id: string }>(
           "SELECT id FROM posts WHERE module = 'stick-puck' AND subject = '2026-12-14'",
         )
@@ -584,5 +492,167 @@ describe("a save and the clock", () => {
     );
     expect(rows.map((r) => r.id)).not.toContain("sp:2026-12-14:snoking-renton");
     expect(rows).toHaveLength(6);
+  });
+
+  it("keeps what the domain saver stores when called directly", async () => {
+    await sql((db) =>
+      saveSpSettings(db, { area: "seattle" }, admin.id, Date.now()),
+    );
+    expect((await stored()).area).toBe("seattle");
+    await save({ area: null });
+    expect((await stored()).area).toBeNull();
+  });
+});
+
+describe("what the settings read says about Ice times", () => {
+  const roles = {
+    manager: "100000000000000943",
+    sharpener: "100000000000000944",
+    captain: "100000000000000945",
+  };
+  const person = (id: string, list: string[], permissions = "0") => ({
+    id,
+    name: "Person",
+    roles: list,
+    permissions,
+  });
+  const ice = async (
+    who: Parameters<ReturnType<typeof workshop>["settingsRead"]>[0],
+  ) => {
+    const read = await workshop().settingsRead(who, guildId);
+    return "own" in read ? read.own["ice-times"] : undefined;
+  };
+  const lines = () =>
+    runInDurableObject(
+      workshop(),
+      async (instance) =>
+        (await instance.settingsRead(admin, guildId)) as {
+          own: Record<string, { receives?: string[] }>;
+        },
+    ).then((read) => read.own["ice-times"]?.receives);
+
+  it("gives the values to an administrator and to nobody below", async () => {
+    await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.kv.put("settings", {
+        ...DEFAULT_SETTINGS,
+        managerRoleIds: [roles.manager],
+        operatorRoleId: roles.sharpener,
+        captainRoleId: roles.captain,
+      }),
+    );
+    await save(FULL);
+    expect(await ice(admin)).toMatchObject({
+      area: "seattle",
+      channelId: CHANNEL,
+      postTimeLabel: "Post time (Pacific)",
+    });
+    for (const who of [
+      person("100000000000000401", [roles.manager]),
+      person("100000000000000402", [roles.sharpener]),
+      person("100000000000000403", [roles.captain]),
+    ]) {
+      // A Captain is refused the read altogether.
+      const read = await runInDurableObject(workshop(), (instance) =>
+        instance.settingsRead(who, guildId).catch(() => undefined),
+      );
+      expect(
+        read && "own" in read ? read.own["ice-times"] : undefined,
+      ).toBeUndefined();
+    }
+  });
+
+  it("gives the dashboard answer the same values by rank", async () => {
+    await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.kv.put("settings", {
+        ...DEFAULT_SETTINGS,
+        operatorRoleId: roles.sharpener,
+      }),
+    );
+    await save(FULL);
+    const read = (who: typeof admin) =>
+      runInDurableObject(workshop(), async (instance) => {
+        const answer = (await instance.dashboard(who, guildId)) as {
+          own?: Record<string, Record<string, unknown>>;
+        };
+        return answer.own?.["ice-times"];
+      });
+    expect(await read(admin)).toMatchObject({
+      area: "seattle",
+      channelId: CHANNEL,
+      receives: [
+        `Stick and Puck posts Sunday at 6 PM in <#${CHANNEL}>`,
+        "Drop in · No channel",
+      ],
+      postTimeLabel: "Post time (Pacific)",
+    });
+    expect(
+      await read(person("100000000000000402", [roles.sharpener])),
+    ).toBeUndefined();
+  });
+
+  it("says what each kind will receive", async () => {
+    // Neither kind has a channel.
+    expect(await lines()).toEqual([
+      "Stick and Puck · No channel",
+      "Drop in · No channel",
+    ]);
+    // Separate channels, with groups on.
+    await save({
+      ...FULL,
+      dropInChannelId: OTHER,
+      groups: ["stick-puck:female", "drop-in:named", "drop-in:45-plus"],
+    });
+    expect(await lines()).toEqual([
+      `Stick and Puck posts Sunday at 6 PM in <#${CHANNEL}>`,
+      "Stick and Puck also posts Female only",
+      `Drop in posts Sunday at 6 PM in <#${OTHER}>`,
+      "Drop in also posts Named groups, 45 and over",
+    ]);
+    // One channel for both.
+    await save({ dropInChannelId: CHANNEL, groups: [] });
+    expect(await lines()).toEqual([
+      `Stick and Puck posts Sunday at 6 PM in <#${CHANNEL}>`,
+      `Drop in posts Sunday at 6 PM in <#${CHANNEL}>`,
+    ]);
+    // One kind without a channel.
+    await save({ dropInChannelId: null });
+    expect(await lines()).toEqual([
+      `Stick and Puck posts Sunday at 6 PM in <#${CHANNEL}>`,
+      "Drop in · No channel",
+    ]);
+    // No area: the channels are named but nothing posts.
+    await save({ area: null });
+    expect(await lines()).toEqual([
+      `Stick and Puck channel · <#${CHANNEL}>`,
+      "Drop in · No channel",
+    ]);
+  });
+
+  it("replaces a kind's line when its week's post gave up", async () => {
+    discord();
+    await save({ ...FULL, dropInChannelId: OTHER });
+    await pass();
+    await sql((db) =>
+      db.exec(
+        "UPDATE posts SET active = 0, last_error = 'Discord denied access to the channel.' WHERE module = 'stick-puck' AND channel_id = ?",
+        OTHER,
+      ),
+    );
+    expect(await lines()).toEqual([
+      `Stick and Puck posts Sunday at 6 PM in <#${CHANNEL}>`,
+      `Drop in couldn’t post in <#${OTHER}>`,
+    ]);
+  });
+});
+
+describe("a section with values of its own", () => {
+  it("has a store", () => {
+    for (const section of SECTIONS)
+      if (
+        section.fields.some((f) => !f.path && f.kind !== "messages") &&
+        !SECTION_STORES[section.id]
+      )
+        throw new Error(`${section.id} has no store`);
+    expect(SECTION_STORES["ice-times"]).toBeDefined();
   });
 });
