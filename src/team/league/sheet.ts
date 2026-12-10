@@ -9,6 +9,7 @@ import { teamBroken } from "../discord";
 import { writeMark } from "../gameday";
 import { gameSeasonStarted } from "../posts";
 import type { FeedResponse, LeagueSheetRecord, Side } from "./provider";
+import { stageKey } from "./source";
 import {
   parseScoresheet,
   parseSummary,
@@ -57,8 +58,6 @@ type Mark = {
   disagreement: "sheet-played" | "sheet-absent" | null;
 };
 
-export const sheetPagesKey = (provider: string, league: string, game: string) =>
-  `sheet-pages:${provider}:${league}:${game}`;
 const hashOf = (text: string) => sha256Hex(new TextEncoder().encode(text));
 const emptyResult = (): ApplyResult => ({
   applied: true,
@@ -797,7 +796,10 @@ export const stagedSheet = (
   provider: string,
   league: string,
   gameRef: string,
-) => core.storage.kv.get<Staged>(sheetPagesKey(provider, league, gameRef));
+) => {
+  const key = stageKey(provider, league, gameRef);
+  return key ? core.storage.kv.get<Staged>(key) : undefined;
+};
 
 /**
  * A game-sheet page delivered by the feed: staged, compared with the last copy, and the game's sheet applied again.
@@ -816,7 +818,8 @@ export function sheetResponse(
   const sql = core.storage.sql;
   const game = gameOf(sql, payload.gameId);
   if (!game) return "no game";
-  const key = sheetPagesKey(game.provider, game.league_ref, game.game_ref);
+  const key = stageKey(game.provider, game.league_ref, game.game_ref);
+  if (!key) return "no source";
   const staged = core.storage.kv.get<Staged>(key) ?? {};
   const hash = hashOf(response.body);
   const page = payload.page as SheetPage;

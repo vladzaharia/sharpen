@@ -35,10 +35,7 @@ const SITE =
 const BASELINE = {
   "src/team/league/feed.ts": 2,
   "src/team/league/images.ts": 1,
-  "src/team/league/jobs.ts": 6,
-  "src/team/league/provider.ts": 1,
   "src/team/league/sheet.ts": 1,
-  "src/team/league/upload.ts": 4,
   "src/team/players.ts": 5,
   "src/team/rules/books/books.ts": 3,
   // One is the rulebook id; one names the league that suggests it, until R05b moves that to the source; one is the refs import path.

@@ -1704,18 +1704,6 @@ type PlanGame = {
   status: GameRow["status"];
 };
 
-/** The page a job's request reads. */
-export function jobPage(kind: string, payload: JobPayload): PageKind {
-  if (kind === "roster") return "roster";
-  if (kind === "logo") return "logo";
-  if (kind === "preview") return "preview";
-  if (kind === "results" && payload.step === "ticker") return "ticker";
-  if ((kind === "game-sheet" || kind === "sheet-backfill") && payload.page)
-    return payload.page;
-  if (kind === "suspensions") return "suspensions";
-  return "schedule";
-}
-
 /** The next instant after `now` at `hour`:00 league time, on `weekday` (1 Monday) when given. */
 export function nextLeagueTime(
   now: number,

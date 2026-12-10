@@ -1,3 +1,5 @@
+import type { SourceId } from "./sources";
+
 export type Scope = "off" | "schedule" | "full";
 export type Capability =
   | "schedule"
@@ -69,7 +71,7 @@ export type ParseContext = {
 };
 
 export interface LeagueProvider {
-  id: "khl" | "upload";
+  id: SourceId | "upload";
   /** schedule: schedule, results, teamIds, logos, rulesFile; full: all. */
   capabilities(scope: Scope): Set<Capability>;
   /** [] when the scope excludes the job. */

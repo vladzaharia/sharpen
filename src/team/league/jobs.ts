@@ -10,21 +10,27 @@ import type {
   FeedRequest,
   FeedResponse,
   JobKind,
-  LeagueProvider,
   Scope,
   SyncBatch,
 } from "./provider";
 import { sheetGame, sheetResponse, uploadSheet } from "./sheet";
+import {
+  type JobSpec,
+  jobId,
+  type LeagueSource,
+  leagueSource,
+  type ParseCtx,
+  type SourceJob,
+  stageKey,
+} from "./source";
 import { LEAGUE_SOURCE_IDS, sourceOf } from "./sources";
-import { khlProvider, parseTicker } from "./sources/khl/khl";
-import { parseSuspensions } from "./sources/khl/khl-pages";
 import {
   type ApplyResult,
   applyBatch,
   FAILED_AFTER,
   type JobPayload,
-  jobPage,
   jobStreakKey,
+  LEAGUE_ZONE,
   type PlanGate,
   planJobs,
 } from "./sync";
@@ -71,8 +77,6 @@ const SYNC_PER_DAY = 6;
 const UPLOAD_GAMES = 500;
 const UPLOAD_PLAYERS = 100;
 const SCOPES: Scope[] = ["off", "schedule", "full"];
-// The runtime contract per source (parse and plan) moves into the registry with L02b; until then ids are asked of sourceOf and behaviour of this map.
-const PROVIDERS: Record<string, LeagueProvider> = { khl: khlProvider };
 const PLAN_KEY = "league-plan";
 const RESERVE_KEY = "league-reserve";
 const REPLAN_KEY = "league-replan";
@@ -87,6 +91,16 @@ export const SYNC_PAUSED = LEAGUE_UNREADABLE;
 
 const seconds = () => Math.floor(Date.now() / 1000);
 const payloadOf = (row: JobRow) => JSON.parse(row.payload) as JobPayload;
+/** The page a stored job reads, as its source names it; a job of no source reads its own kind. */
+const pageOf = (row: JobRow) => {
+  const payload = payloadOf(row);
+  return (
+    leagueSource(payload.provider)?.pageOf({ kind: row.kind, payload }) ?? {
+      page: row.kind,
+      leagueWide: false,
+    }
+  );
+};
 const lower = (a: Scope, b: Scope) =>
   SCOPES[Math.min(SCOPES.indexOf(a), SCOPES.indexOf(b))] as Scope;
 
@@ -152,7 +166,7 @@ const streakKey = (row: JobRow) => {
     row.kind === "game-sheet" || row.kind === "sheet-backfill"
       ? `:${payload.gameId}`
       : "";
-  return `league-fail:${row.team_id}:${payload.seasonRef}:${jobPage(row.kind, payload)}${game}`;
+  return `league-fail:${row.team_id}:${payload.seasonRef}:${pageOf(row).page}${game}`;
 };
 const streakOf = (core: Core, row: JobRow) =>
   core.storage.kv.get<number>(streakKey(row)) ?? 0;
@@ -184,59 +198,89 @@ function fail(core: Core, row: JobRow, error: string, now: number) {
     raiseSyncFailed(core, row.team_id, now);
 }
 
-/** The one request a job sends: the provider's plan for it, narrowed to the job's page. */
-function requestFor(row: JobRow, scope: Scope): FeedRequest | null {
-  const payload = payloadOf(row);
-  const provider = PROVIDERS[payload.provider];
-  if (!provider || row.kind === "upload") return null;
-  const page = jobPage(row.kind, payload);
-  const plan = provider.plan(
-    {
-      // A backfill job sends the same game-sheet page, at class 0.
-      kind: (row.kind === "sheet-backfill"
-        ? "game-sheet"
-        : row.kind) as JobKind,
-      seasonRef: payload.seasonRef,
-      leagueTeamRef: payload.leagueTeamRef,
-      file: payload.file,
-      gameRef: payload.gameRef,
-      pageNumber: payload.pageNumber,
-    },
-    { scope },
-  );
-  // A probe job sends one of the plan's three requests: the season it was planned for.
-  if (row.kind === "season-probe")
-    return plan[(payload.probe ?? 1) - 1] ?? null;
-  return plan.find((request) => request.page === page) ?? null;
+/** A stored job as its source reads it. */
+const sourceJob = (row: JobRow): SourceJob => ({
+  id: row.id,
+  kind: row.kind,
+  payload: payloadOf(row),
+});
+
+/** The one request a job sends, asked of the job's source. */
+async function requestFor(
+  row: JobRow,
+  scope: Scope,
+  guildId: string,
+): Promise<FeedRequest | null> {
+  const source = leagueSource(payloadOf(row).provider);
+  if (!source || row.kind === "upload") return null;
+  // No link stores a secret yet.
+  return source.request(sourceJob(row), {
+    scope,
+    guildId,
+    secret: async () => null,
+  });
 }
 
-function parse(row: JobRow, response: FeedResponse): SyncBatch {
+/** What a source's parse reads besides the response: the job's link and its source's staged pages. */
+function parseCtx(core: Core, row: JobRow): ParseCtx {
   const payload = payloadOf(row);
-  if (jobPage(row.kind, payload) === "ticker")
-    return parseTicker(response.body, { seasonRef: "" });
-  const provider = PROVIDERS[payload.provider] ?? khlProvider;
-  const kind =
-    row.kind === "roster" ||
-    row.kind === "logo" ||
-    row.kind === "preview" ||
-    row.kind === "season-probe"
-      ? row.kind
-      : "schedule-check";
-  return provider.parse(
-    {
-      kind,
+  return {
+    link: {
+      teamId: row.team_id ?? "",
+      provider: payload.provider,
+      leagueRef: payload.leagueRef,
       seasonRef: payload.seasonRef,
       leagueTeamRef: payload.leagueTeamRef,
-      file: payload.file,
-      gameRef: payload.gameRef,
+      zone: LEAGUE_ZONE,
     },
-    [response],
-    {
-      seasonRef: payload.seasonRef,
-      leagueTeamRef: payload.leagueTeamRef,
-      gameRef: payload.gameRef,
+    stage: {
+      get<T>(gameRef: string) {
+        const key = stageKey(payload.provider, payload.leagueRef, gameRef);
+        return key ? core.storage.kv.get<T>(key) : undefined;
+      },
     },
+  };
+}
+
+/** Queues the follow-up jobs a response asks for, on the job's team and link; a job already planned is kept. */
+function queueNext(core: Core, row: JobRow, next: JobSpec[], now: number) {
+  for (const spec of next)
+    core.storage.sql.exec(
+      "INSERT OR IGNORE INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'due', ?)",
+      jobId(spec.kind, spec.key, undefined, spec.part),
+      row.team_id,
+      spec.kind,
+      JSON.stringify({ ...payloadOf(row), ...spec.payload }),
+      now,
+      spec.cls,
+      now,
+    );
+}
+
+/** A response that holds nothing to write: the job is done. */
+function settle(
+  core: Core,
+  row: JobRow,
+  detail: Record<string, unknown>,
+  now: number,
+) {
+  core.storage.sql.exec(
+    "UPDATE league_jobs SET state = 'done', last_error = NULL, request_key = NULL, updated_at = ? WHERE id = ?",
+    now,
+    row.id,
   );
+  log(core, row, "applied", detail, now);
+  core.storage.kv.delete(streakKey(row));
+}
+
+/** Parses a 200 with the job's source. */
+function parsed(
+  core: Core,
+  source: LeagueSource,
+  row: JobRow,
+  response: FeedResponse,
+) {
+  return source.parse(sourceJob(row), response, parseCtx(core, row));
 }
 
 /**
@@ -247,7 +291,7 @@ function parse(row: JobRow, response: FeedResponse): SyncBatch {
  */
 export function leagueJobResponse(
   core: Core,
-  jobId: string,
+  first: string,
   response: FeedResponse,
   now = seconds(),
 ): void {
@@ -256,7 +300,7 @@ export function leagueJobResponse(
     .exec<JobRow>(
       "SELECT * FROM league_jobs WHERE state = 'waiting' AND request_key = ? ORDER BY id = ? DESC, id",
       response.key,
-      jobId,
+      first,
     )
     .toArray();
   for (const row of rows) {
@@ -264,12 +308,16 @@ export function leagueJobResponse(
       skip(core, row, response.refused ?? "not sent", now);
       continue;
     }
-    if (
-      (row.kind === "logo" || row.kind === "season-probe") &&
-      [404, 410].includes(response.status)
-    ) {
-      // A team with no logo file, or a season not on the site yet: settled, not a failure.
-      const error = row.kind === "logo" ? "no image" : "no season";
+    const source = leagueSource(payloadOf(row).provider);
+    if (!source) {
+      skip(core, row, "no source", now);
+      continue;
+    }
+    const error = [404, 410].includes(response.status)
+      ? source.notFound(sourceJob(row))
+      : null;
+    if (error !== null) {
+      // The source says the page is missing for good: settled, not a failure.
       sql.exec(
         "UPDATE league_jobs SET state = 'done', last_error = ?, request_key = NULL, updated_at = ? WHERE id = ?",
         error,
@@ -309,8 +357,13 @@ export function leagueJobResponse(
     }
     if (row.kind === "suspensions" && response.status === 200) {
       try {
+        const { batch } = parsed(core, source, row, response);
+        if (!batch) {
+          settle(core, row, {}, now);
+          continue;
+        }
         const error = core.storage.transactionSync(() =>
-          suspensionsResponse(core, row, response.body, now),
+          suspensionsResponse(core, row, batch, now),
         );
         if (error) {
           fail(core, row, error, now);
@@ -350,7 +403,13 @@ export function leagueJobResponse(
       leagueRef: payload.leagueRef,
     };
     try {
-      const batch = parse(row, response);
+      const { batch, next, link } = parsed(core, source, row, response);
+      if (next?.length) queueNext(core, row, next, now);
+      if (!batch) {
+        // Nothing to write: settled, never retried.
+        settle(core, row, link ? { link } : {}, now);
+        continue;
+      }
       if (!batch.coverage.complete) {
         // What parsed still applies (an incomplete batch never counts a miss); the job retries.
         applyBatch(core, job, batch, now);
@@ -391,7 +450,7 @@ const listedKey = (payload: JobPayload) =>
 function suspensionsResponse(
   core: Core,
   row: JobRow,
-  body: string,
+  batch: SyncBatch,
   now: number,
 ): string | null {
   const sql = core.storage.sql;
@@ -399,7 +458,7 @@ function suspensionsResponse(
   const league = { provider: payload.provider, leagueRef: payload.leagueRef };
   const page = payload.pageNumber ?? 1;
   const first = payload.round === "first";
-  const parsed = parseSuspensions(body);
+  const parsed = { ...batch, suspensions: batch.suspensions ?? [] };
   const listed =
     page === 1 ? [] : (core.storage.kv.get<string[]>(listedKey(payload)) ?? []);
   // The newest Date stored before this run began.
@@ -581,7 +640,7 @@ async function dispatch(
   now: number,
 ) {
   const sql = core.storage.sql;
-  const request = requestFor(row, scope);
+  const request = await requestFor(row, scope, league.guildId);
   if (streakOf(core, row) >= FAILED_AFTER) {
     // The page already failed five times in a row: a new job for it is not sent until Sync Now.
     core.storage.transactionSync(() => {
@@ -598,7 +657,16 @@ async function dispatch(
   }
   if (!request || disallowed.includes(request.page)) {
     core.storage.transactionSync(() =>
-      skip(core, row, request ? "disallowed" : "scope", now),
+      skip(
+        core,
+        row,
+        request
+          ? "disallowed"
+          : leagueSource(payloadOf(row).provider)
+            ? "scope"
+            : "no source",
+        now,
+      ),
     );
     return;
   }
@@ -655,11 +723,8 @@ export function leagueReserve(core: Core, now: number): number {
       end,
     )
     .toArray()
-    // The ticker and the suspensions list are league-wide: charged to the global ceiling only.
-    .filter(
-      (row) =>
-        !["ticker", "suspensions"].includes(jobPage(row.kind, payloadOf(row))),
-    ).length;
+    // A league-wide page is charged to the global ceiling only.
+    .filter((row) => !pageOf(row).leagueWide).length;
   const { games } = sql
     .exec<{ games: number }>(
       "SELECT COUNT(*) AS games FROM games g WHERE g.provider IS NOT NULL AND g.status = 'scheduled' AND g.archived_at IS NULL AND g.ends_at < ? AND g.ends_at >= ? AND EXISTS (SELECT 1 FROM team_league_links l WHERE l.team_id = g.team_id AND l.provider = g.provider AND l.league_ref = g.league_ref AND l.season_ref = g.season_ref AND l.conflict IS NULL AND l.sync = 'auto') AND NOT EXISTS (SELECT 1 FROM league_jobs j WHERE j.id = 'results:' || g.id || ':' || g.ends_at || ':csv')",
@@ -794,8 +859,8 @@ const clock = (ms: number, timeZone: string) => {
 };
 
 /**
- * Sync Now for one team (5.5): its schedule check and the ticker, and at
- * full scope its roster, past the page TTL. A 15-minute cooldown, at most 6
+ * Sync Now for one team (5.5): the jobs its source takes for a sync, past
+ * the page TTL. A 15-minute cooldown, at most 6
  * a day, and refused when its requests do not fit in what is left of the
  * server's budget.
  */
@@ -831,26 +896,9 @@ export function syncNow(
     throw new InputError(
       `Synced ${SYNC_PER_DAY} times today. Try again tomorrow.`,
     );
+  const source = leagueSource(link.provider);
+  if (!source) throw new InputError("League sync is off.");
   const disallowed = new Set<string>(status.disallowed);
-  const kinds = (
-    [
-      ["schedule-check", "csv", "schedule"],
-      ["results", "ticker", "ticker"],
-      ["roster", "csv", "roster"],
-    ] as const
-  ).filter(
-    ([, , page]) =>
-      (page !== "roster" || scope === "full") && !disallowed.has(page),
-  );
-  // The ticker is league-wide: it counts toward the global ceiling, not the server's budget.
-  const charged = kinds.filter(([, , page]) => page !== "ticker").length;
-  const left =
-    status.server.budget - status.server.sent - status.server.reserve;
-  // Every request counts toward the global ceiling, the ticker too.
-  const globalLeft = status.all.budget - status.all.sent - status.all.reserve;
-  if (status.paused || left < charged || globalLeft < kinds.length)
-    throw new InputError(SYNC_PAUSED);
-  const now = Math.floor(nowMs / 1000);
   const base: JobPayload = {
     provider: link.provider,
     leagueRef: link.league_ref,
@@ -858,14 +906,46 @@ export function syncNow(
     leagueTeamRef: link.league_team_ref,
     syncNow: true,
   };
-  for (const [kind, step, page] of kinds)
+  const kinds = source
+    .jobsFor(
+      {
+        kind: "sync",
+        link: {
+          teamId,
+          provider: link.provider,
+          leagueRef: link.league_ref,
+          seasonRef: link.season_ref,
+          leagueTeamRef: link.league_team_ref,
+        },
+      },
+      { scope },
+    )
+    .map((spec) => ({
+      spec,
+      page: source.pageOf({
+        kind: spec.kind,
+        payload: { ...base, ...spec.payload },
+      }),
+    }))
+    .filter(({ page }) => !disallowed.has(page.page));
+  // A league-wide page counts toward the global ceiling, not the server's budget.
+  const charged = kinds.filter(({ page }) => !page.leagueWide).length;
+  const left =
+    status.server.budget - status.server.sent - status.server.reserve;
+  // Every request counts toward the global ceiling, the ticker too.
+  const globalLeft = status.all.budget - status.all.sent - status.all.reserve;
+  if (status.paused || left < charged || globalLeft < kinds.length)
+    throw new InputError(SYNC_PAUSED);
+  const now = Math.floor(nowMs / 1000);
+  for (const { spec } of kinds)
     core.storage.sql.exec(
-      "INSERT OR IGNORE INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, requested_by, updated_at) VALUES (?, ?, ?, ?, ?, 5, 'due', ?, ?)",
-      `sync:${teamId}:${link.season_ref}:${nowMs}:${page}`,
+      "INSERT OR IGNORE INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, requested_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'due', ?, ?)",
+      jobId("sync", spec.key, String(nowMs), spec.part),
       teamId,
-      kind,
-      JSON.stringify(kind === "results" ? { ...base, step } : base),
+      spec.kind,
+      JSON.stringify({ ...base, ...spec.payload }),
       now,
+      spec.cls,
       who.actorId,
       now,
     );
