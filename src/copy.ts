@@ -93,7 +93,7 @@ export const FIELD_LABELS = {
   everyoneCanSchedule: "Every member can create sessions",
   announcementDaysBefore: "Post",
   cyclesPerBlade: "Passes",
-  lowRingPercent: "Low ring threshold",
+  lowRingPercent: "Low at or below",
   fetchScope: "League",
   autoRollover: "Start next season automatically",
   messages: "Messages",
