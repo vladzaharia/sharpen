@@ -588,6 +588,14 @@ export const DUTY_NAMES = {
 export const WAITLIST = "Waitlist";
 export const GOALIE_WAITLIST = "Goalie waitlist";
 export const SUB = "Sub";
+export const SUB_LIST = "Sub list";
+export const SPOT_TAKEN = "Spot taken";
+/** What a sub-ask DM edits to once its ask is over. */
+export const SUB_ASK_ENDED = {
+  filled: SPOT_TAKEN,
+  stopped: "Ask stopped",
+  ended: "Ask expired",
+} as const;
 export const APP_PLAYER = "Player";
 export const PHONE = "Phone";
 export const PHONE_WHO = "Only your Captains and Alternates see it.";

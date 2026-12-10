@@ -140,6 +140,7 @@ import {
   stagedChanges,
 } from "./roster";
 import { gameSettings } from "./settings";
+import { subsRow } from "./subs-discord";
 import { quietAdjust } from "./timing";
 import {
   benchCount,
@@ -609,6 +610,9 @@ function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
               ],
             },
           ]
+        : []),
+      ...(captainSeat(context, game) && game.status === "scheduled"
+        ? [subsRow(game.id)]
         : []),
       ...(syncRow.length ? [{ type: 1 as const, components: syncRow }] : []),
     ]),
