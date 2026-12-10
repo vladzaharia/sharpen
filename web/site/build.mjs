@@ -209,6 +209,6 @@ const csp = JSON.stringify({
   style: hashes("style"),
 });
 const kb = Buffer.byteLength(html) / 1024;
-if (kb > 340) throw new Error(`Site over 340 KB: ${kb.toFixed(1)}`);
+if (kb > 300) throw new Error(`Site over 300 KB: ${kb.toFixed(1)}`);
 writeFileSync(out, html);
 writeFileSync(join(DIR, "../generated/site-csp.json"), csp);
