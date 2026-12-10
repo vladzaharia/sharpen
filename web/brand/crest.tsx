@@ -1,5 +1,4 @@
 import { useId } from "react";
-import "./css/core.css";
 
 export type CrestSize = 22 | 48 | 56;
 

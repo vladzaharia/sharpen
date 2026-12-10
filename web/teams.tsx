@@ -52,6 +52,7 @@ import {
   PageHeading,
   Panel,
   Table,
+  TEAM_COLOR_FALLBACK,
   type Tone,
   toast,
 } from "./ui";
@@ -615,7 +616,14 @@ function TeamEditor({
       ? { id: team.logo_emoji_id, name: team.logo_emoji_name ?? "team" }
       : undefined,
   );
-  const [color, setColor] = useState(team?.label_color ?? "#c3e8de");
+  const [color, setColor] = useState(
+    () =>
+      team?.label_color ??
+      (getComputedStyle(document.documentElement)
+        .getPropertyValue("--team-color")
+        .trim() ||
+        TEAM_COLOR_FALLBACK),
+  );
   const [uploading, setUploading] = useState(false);
   const [fileError, setFileError] = useState("");
   const [deleting, setDeleting] = useState(false);

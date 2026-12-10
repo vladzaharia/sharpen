@@ -1,7 +1,6 @@
 import { type LucideIcon, MapPin } from "lucide-react";
 import type { ReactNode } from "react";
 import { Crest, type CrestTeam } from "./crest";
-import "./css/core.css";
 
 /** TV listing: two crests with names, a top line, the time or score as children, an optional line under it and the rink. */
 export function GameHero({

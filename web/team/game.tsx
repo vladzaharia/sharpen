@@ -1,13 +1,28 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
-import { Pencil, X } from "lucide-react";
+import {
+  CalendarDays,
+  DoorOpen,
+  MapPin,
+  Pencil,
+  Shirt,
+  Trophy,
+  X,
+} from "lucide-react";
 import { useEffect, useState } from "react";
-import { OPEN_IN_DISCORD, placeWords, resultAction } from "../../src/copy";
+import { lockerRoomName, OPEN_IN_DISCORD, resultAction } from "../../src/copy";
 import type { readGame } from "../../src/team/games";
 import { restorable } from "../../src/team/restorable";
+import {
+  type Fact,
+  FactsRow,
+  GameHero,
+  motionClass,
+  SegmentScore,
+  SegmentTime,
+} from "../brand";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent } from "../dashboard";
-import { TeamLogo } from "../teams";
 import {
   Button,
   ConfirmDialog,
@@ -86,12 +101,6 @@ function GameView({ data }: { data: Game }) {
   const cancelled = calledOffStatus !== null;
   const postponed = data.status === "postponed";
   const canRestore = restorable(data);
-  const gameNote = [
-    ...(data.kind === "scrimmage" || data.kind === "playoff"
-      ? [KINDS[data.kind]]
-      : []),
-    ...(data.home === null ? [] : [data.home ? "Home" : "Away"]),
-  ];
   const live = !cancelled && data.status !== "final";
   const title =
     data.kind === "practice"
@@ -127,16 +136,7 @@ function GameView({ data }: { data: Game }) {
     );
   return (
     <>
-      <PageHeading
-        title={title}
-        leading={
-          data.opponentTeam ? (
-            <TeamLogo id={data.opponentTeam.logo_emoji_id} size={40} />
-          ) : data.opponentLogo ? (
-            <TeamLogo src={data.opponentLogo} size={40} />
-          ) : undefined
-        }
-      >
+      <PageHeading title={title}>
         {calledOffStatus && <StatusBadge status={calledOffStatus} />}
         <div className="game-actions">
           {live && (
@@ -158,36 +158,8 @@ function GameView({ data }: { data: Game }) {
           )}
         </div>
       </PageHeading>
-      <div className="panel-grid">
-        <Panel title="Details">
-          <dl className="details">
-            <dt>When</dt>
-            <dd className={cancelled ? "struck" : undefined}>
-              {dayLabel(data.starts_at, data.timeZone)},{" "}
-              {clock(data.starts_at, data.timeZone)}
-              {gameNote.length > 0 && (
-                <span className="muted"> · {gameNote.join(" · ")}</span>
-              )}
-              {data.previous_starts_at !== null && !cancelled && (
-                <span className="muted moved">
-                  Moved from {stamp(data.previous_starts_at, data.timeZone)}
-                </span>
-              )}
-            </dd>
-            {placeWords(data.rink, data.locker_room) && (
-              <>
-                <dt>Where</dt>
-                <dd>{placeWords(data.rink, data.locker_room)}</dd>
-              </>
-            )}
-            {data.season && (
-              <>
-                <dt>Season</dt>
-                <dd>{data.season}</dd>
-              </>
-            )}
-          </dl>
-        </Panel>
+      <GameSummary data={data} cancelled={cancelled} />
+      <div className="panel-grid game-panels">
         <Panel title="Posts">
           {visible.length === 0 ? (
             <p className="empty">No posts.</p>
@@ -294,6 +266,104 @@ function GameView({ data }: { data: Game }) {
   );
 }
 
+const ENDED_IN: Record<string, string> = {
+  OT: "Overtime",
+  SO: "Shootout",
+};
+
+/** Both crests with the time or the final score, and the date, rink, locker room and jersey under them. */
+export function GameSummary({
+  data,
+  cancelled = false,
+  now = Math.floor(Date.now() / 1000),
+}: {
+  data: Game;
+  cancelled?: boolean;
+  now?: number;
+}) {
+  const us = {
+    name: data.team?.name ?? "Team",
+    logoUrl: data.team?.logo_emoji_id
+      ? `/team-logos/${data.team.logo_emoji_id}.png`
+      : null,
+  };
+  const them = {
+    name: opponentName(data),
+    logoUrl: data.opponentTeam?.logo_emoji_id
+      ? `/team-logos/${data.opponentTeam.logo_emoji_id}.png`
+      : data.opponentLogo,
+  };
+  const away = data.home === 0;
+  const scored = data.goals_for !== null && data.goals_against !== null;
+  const day = dayLabel(data.starts_at, data.timeZone);
+  const today = !scored && !cancelled && day === dayLabel(now, data.timeZone);
+  const [time = "", period] = clock(data.starts_at, data.timeZone).split(/\s/);
+  const note = [
+    ...(data.kind === "scrimmage" || data.kind === "playoff"
+      ? [KINDS[data.kind]]
+      : []),
+    ...(data.home === null ? [] : [data.home ? "Home" : "Away"]),
+  ].join(" · ");
+  const top = scored
+    ? [
+        "Final",
+        ENDED_IN[data.decided_in ?? ""],
+        data.resultInfo.score?.unofficial ? "Unofficial" : undefined,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : today
+      ? "Today"
+      : ((note || KINDS[data.kind]) ?? "Game");
+  const facts: Fact[] = [
+    { icon: CalendarDays, text: day },
+    ...(data.rink.trim() ? [{ icon: MapPin, text: data.rink.trim() }] : []),
+    ...(data.locker_room.trim()
+      ? [{ icon: DoorOpen, text: lockerRoomName(data.locker_room) }]
+      : []),
+    ...(data.jersey
+      ? [
+          {
+            icon: Shirt,
+            text: `${data.jersey === "dark" ? "Dark" : "Light"} jersey`,
+          },
+        ]
+      : []),
+    ...(data.season ? [{ icon: Trophy, text: data.season }] : []),
+  ];
+  const homeScore = away ? data.goals_against : data.goals_for;
+  const awayScore = away ? data.goals_for : data.goals_against;
+  const moved = data.previous_starts_at !== null && !cancelled && !scored;
+  return (
+    <section
+      className={`panel game-summary ${motionClass.enter}${cancelled ? " game-summary--off" : ""}`}
+    >
+      <GameHero
+        left={away ? them : us}
+        right={away ? us : them}
+        top={{ text: top }}
+        under={
+          moved && data.previous_starts_at !== null
+            ? `Moved from ${stamp(data.previous_starts_at, data.timeZone)}`
+            : undefined
+        }
+      >
+        {scored && homeScore !== null && awayScore !== null ? (
+          <span className={motionClass.pop}>
+            <SegmentScore home={homeScore} away={awayScore} />
+          </span>
+        ) : (
+          <SegmentTime
+            time={time}
+            period={period === "AM" || period === "PM" ? period : undefined}
+          />
+        )}
+      </GameHero>
+      <FactsRow items={facts} />
+    </section>
+  );
+}
+
 const ENDED = Object.entries({
   REG: "Regulation",
   OT: "Overtime",
@@ -310,7 +380,6 @@ function ResultPanel({ data, cancelled }: { data: Game; cancelled: boolean }) {
   if (cancelled || data.kind === "practice" || (!scored && !started))
     return null;
   const mayEnter = data.mayEnterResult;
-  const score = data.resultInfo.score;
   const goals = data.resultInfo.goals;
   return (
     <>
@@ -326,17 +395,6 @@ function ResultPanel({ data, cancelled }: { data: Game; cancelled: boolean }) {
         }
       >
         <dl className="details">
-          {scored && (
-            <>
-              <dt>Score</dt>
-              <dd>
-                {score?.text}
-                {score?.unofficial && (
-                  <span className="muted"> Unofficial</span>
-                )}
-              </dd>
-            </>
-          )}
           {data.resultInfo.mvp && (
             <>
               <dt>MVP</dt>
