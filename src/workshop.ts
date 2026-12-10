@@ -362,7 +362,7 @@ import {
 } from "./team/positions";
 import { importPositions } from "./team/positions-import";
 import { turnOnCounts } from "./team/posts";
-import { effectiveRank } from "./team/ranks";
+import { addedByHand, effectiveRank } from "./team/ranks";
 import { enterResult } from "./team/result";
 import { registerRosterStorage } from "./team/roster";
 import { applyRuleAction, isRuleAction } from "./team/rules/actions";
@@ -1515,7 +1515,8 @@ export class Workshop extends DurableObject<Env> {
             rank: who.rank,
             personId,
             onTeam: (teamId, id) =>
-              effectiveRank(sql, settings, id, teamId) !== null,
+              effectiveRank(sql, settings, id, teamId) !== null ||
+              addedByHand(sql, id, teamId),
             core: this.leagueCore(),
           },
           now,

@@ -253,6 +253,9 @@ export const GAME_CANCEL_TELLS =
   "The card shows Cancelled and players who are In or Maybe get a message";
 
 /** Refusals for answering a game. */
+export const PLAYER_NAME_MAX = 60;
+export const PLAYER_ADDED = "Player added";
+export const playerAdded = (name: string) => `${name} added`;
 export const CA_ONLY = "Captains and Alternates only";
 export const ANSWERS_CLOSED = "Answers closed";
 

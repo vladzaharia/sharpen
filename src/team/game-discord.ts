@@ -63,7 +63,7 @@ import { withOffer } from "./offer-discord";
 import { answerWithOffer } from "./offer-store";
 import { personOf, playerKind, skaterPositions } from "./positions";
 import { cardPostId } from "./posts";
-import { effectiveRank } from "./ranks";
+import { addedByHand, effectiveRank } from "./ranks";
 import { publishedSpot, readRoster, slotKind } from "./roster";
 
 type Sql = SqlStorage;
@@ -217,7 +217,9 @@ export function standing(
     who: {
       personId,
       rank,
-      onTeam: (teamId, id) => effectiveRank(sql, roles, id, teamId) !== null,
+      onTeam: (teamId, id) =>
+        effectiveRank(sql, roles, id, teamId) !== null ||
+        addedByHand(sql, id, teamId),
     },
   };
 }

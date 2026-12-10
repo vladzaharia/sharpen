@@ -34,6 +34,7 @@ import {
 } from "../ui";
 import { useWrite } from "../use-write";
 import { useWorkspace } from "../workspace";
+import { AddPlayer } from "./add-player";
 import { ImportPositions } from "./positions-import";
 
 type View = NonNullable<ReturnType<typeof playersView>> & {
@@ -150,6 +151,7 @@ function Players({
   const [open, setOpen] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [page, setPage] = useState(1);
   const teams = useMemo(
     () => new Map(data.teams.map((item) => [item.id, item])),
@@ -198,6 +200,9 @@ function Players({
       <PageHeading title="Players">
         {data.manager && (
           <Button onClick={() => setImporting(true)}>Import positions</Button>
+        )}
+        {data.manager && data.teams.length > 0 && (
+          <Button onClick={() => setAdding(true)}>Add player</Button>
         )}
         {data.strong.count > 0 && (
           <Button
@@ -376,6 +381,14 @@ function Players({
           guild={guild}
           csrf={data.csrf}
           onClose={() => setImporting(false)}
+        />
+      )}
+      {adding && (
+        <AddPlayer
+          guild={guild}
+          csrf={data.csrf}
+          teams={data.teams}
+          onClose={() => setAdding(false)}
         />
       )}
       {confirming && (

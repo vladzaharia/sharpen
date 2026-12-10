@@ -49,6 +49,19 @@ function standing(
   };
 }
 
+/** A player added by hand: on the team without an account, so no rank. */
+export function addedByHand(sql: Sql, personId: string, teamId: string) {
+  return (
+    sql
+      .exec(
+        "SELECT 1 FROM team_players WHERE person_id = ? AND team_id = ?",
+        personId,
+        teamId,
+      )
+      .toArray().length > 0
+  );
+}
+
 /** The rank tables come from the team migrations and are absent while the module could not migrate. */
 const ranksReady = (sql: Sql) =>
   sql

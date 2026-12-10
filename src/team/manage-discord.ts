@@ -11,6 +11,8 @@ import {
   GAME_ADDED,
   GAME_CANCEL_TELLS,
   GAME_SAVED,
+  PLAYER_ADDED,
+  PLAYER_NAME_MAX,
   resultAction,
   WRITE_REFUSAL,
 } from "../copy";
@@ -71,6 +73,7 @@ import {
 } from "./games";
 import { activeLinks } from "./league/active";
 import { effectiveScope } from "./league/jobs";
+import { addManualPlayer } from "./manual-player";
 import {
   lastNudges,
   nudgeable,
@@ -397,6 +400,11 @@ function answersTab(
         ],
       });
   }
+  if (captainSeat(context, game))
+    out.push({
+      type: 1,
+      components: [button(game.team_id, `player-add:${game.id}`, "Add player")],
+    });
   return richMessage(title, lines, keepOrder(out), [], GREY);
 }
 
@@ -1601,7 +1609,7 @@ const stepKey = (teamId: string, actorId: string) =>
 const FIRST_STEP: Step = { kind: "scrimmage" };
 /** The step and the draft are forgotten after this many seconds. */
 const ADD_KEPT = 15 * 60;
-const remember = (core: Core, key: string, value: Step | Draft) =>
+const remember = (core: Core, key: string, value: Step | Draft | NewPlayer) =>
   core.storage.kv.put(key, { at: nowSeconds(), value });
 /** What was remembered, unless it is older than ADD_KEPT; an expired entry is deleted. */
 function recall<T>(core: Core, key: string): T | undefined {
@@ -1911,6 +1919,164 @@ const submitAdd: TeamHandler = (context) =>
 const addAnyway: TeamHandler = (context) =>
   addFromDraft(context, () => draftOf(context, context.target.subject), true);
 
+/** Add player: what the modal held, kept for Add anyway and for the way back after a refusal. */
+type NewPlayer = { name: string; jersey: string; kind: string };
+const playerKey = (teamId: string, actorId: string) =>
+  `tm-player:${teamId}:${actorId}`;
+const KIND_WORDS = [
+  ["skater", "Skater"],
+  ["goalie", "Goalie"],
+] as [string, string][];
+
+const playerField = (
+  id: string,
+  label: string,
+  max: number,
+  { value = "", required = false } = {},
+) => {
+  const input = new TextInputBuilder()
+    .setCustomId(id)
+    .setStyle(1)
+    .setRequired(required)
+    .setMaxLength(max);
+  if (value) input.setValue(value);
+  return new LabelBuilder().setLabel(label).setTextInputComponent(input);
+};
+
+/** The game whose Answers tab the person came from; the way back after adding. */
+const fromGame = (context: TeamContext) => context.target.arg ?? "";
+
+const playerModal = (context: TeamContext, draft?: NewPlayer) => ({
+  type: 9,
+  data: new ModalBuilder()
+    .setCustomId(
+      customId(
+        `tm:game:${context.target.subject}:player-add-submit:${fromGame(context)}`,
+      ),
+    )
+    .setTitle("Add player")
+    .addLabelComponents(
+      playerField("name", "Name", PLAYER_NAME_MAX, {
+        required: true,
+        ...(draft ? { value: draft.name } : {}),
+      }),
+      playerField("jersey", "Jersey number", 2, {
+        ...(draft ? { value: draft.jersey } : {}),
+      }),
+      select("kind", "Position", KIND_WORDS, draft?.kind ?? "skater"),
+    )
+    .toJSON(),
+});
+
+const openAddPlayer: TeamHandler = (context) => {
+  const checked = allowedTeam(context, context.target.subject);
+  if ("error" in checked) return checked.error;
+  return playerModal(
+    context,
+    recall<NewPlayer>(
+      context.core,
+      playerKey(context.target.subject, context.actor.id),
+    ),
+  );
+};
+
+/** Adds the player once per interaction; a refusal keeps what was typed so the modal and Add anyway reuse it. */
+const addPlayerFrom = (
+  context: TeamContext,
+  read: () => NewPlayer | undefined,
+  confirm: boolean,
+) => {
+  const { core, i, actor, target } = context;
+  const sql = core.storage.sql;
+  return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
+    const teamId = target.subject;
+    const checked = allowedTeam(context, teamId);
+    if ("error" in checked) return checked.error;
+    const key = playerKey(teamId, actor.id);
+    const draft = read();
+    if (!draft) return openAddPlayer(context);
+    const back = fromGame(context);
+    const toAnswers = back ? [button(back, "answers", "Answers")] : [];
+    try {
+      const added = addManualPlayer(sql, checked.who, nowSeconds(), {
+        teamId,
+        ...draft,
+        confirm,
+      });
+      core.storage.kv.delete(key);
+      return update(
+        richMessage(
+          PLAYER_ADDED,
+          [
+            [
+              added.jersey,
+              escapeMarkdown(added.name),
+              added.kind === "goalie" ? "Goalie" : "Skater",
+            ]
+              .filter(Boolean)
+              .join(" · "),
+          ],
+          keepOrder([
+            {
+              type: 1,
+              components: [
+                button(teamId, `player-add:${back}`, "Add player"),
+                ...toAnswers,
+              ],
+            },
+          ]),
+          [],
+          GREY,
+        ),
+      );
+    } catch (error) {
+      if (!(error instanceof InputError)) throw error;
+      remember(core, key, draft);
+      return update(
+        richMessage(
+          error.message.replace(/\.$/, ""),
+          [],
+          keepOrder([
+            {
+              type: 1,
+              components: [
+                button(teamId, `player-add-next:${back}`, "Add player"),
+                ...(error.field === "force"
+                  ? [button(teamId, `player-add-anyway:${back}`, "Add anyway")]
+                  : []),
+              ],
+            },
+          ]),
+          [],
+          0xc9463d,
+        ),
+      );
+    }
+  });
+};
+
+const submitAddPlayer: TeamHandler = (context) =>
+  addPlayerFrom(
+    context,
+    () => ({
+      name: textOf(context, "name"),
+      jersey: textOf(context, "jersey"),
+      kind: modalValue(context.i, "kind")?.values?.[0] ?? "",
+    }),
+    false,
+  );
+
+const addPlayerAnyway: TeamHandler = (context) =>
+  addPlayerFrom(
+    context,
+    () =>
+      recall<NewPlayer>(
+        context.core,
+        playerKey(context.target.subject, context.actor.id),
+      ),
+    true,
+  );
+
 const rowOf = (context: TeamContext, id: string) =>
   context.core.storage.sql
     .exec<GameRow>("SELECT * FROM games WHERE id = ?", id)
@@ -2050,6 +2216,10 @@ export const MANAGE_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "add-next": openAddForm,
   "add-submit": submitAdd,
   "add-anyway": addAnyway,
+  "player-add": openAddPlayer,
+  "player-add-next": openAddPlayer,
+  "player-add-submit": submitAddPlayer,
+  "player-add-anyway": addPlayerAnyway,
   edit: openEdit,
   "edit-submit": submitEdit,
   cancel: askCancel,
