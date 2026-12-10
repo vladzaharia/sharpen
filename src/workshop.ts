@@ -173,7 +173,7 @@ import {
   type TourRank,
   toursFor,
 } from "./core/tours";
-import { DiscordError, discordRequest } from "./discord";
+import { DiscordError, discordRequest, type RateInfo } from "./discord";
 import {
   COMPONENTS_V2,
   escapeMarkdown,
@@ -494,6 +494,10 @@ const managerTeamAction = (action: string) =>
 const STRAY_ATTEMPTS = 20;
 // About 15 minutes of backoff before an unpublished post is dead-lettered.
 const POST_ATTEMPTS = 20;
+/** Posts sent or edited in one alarm pass; a bigger burst spreads over the next passes. */
+const POSTS_PER_PASS = 30;
+/** Key prefix of a channel's hold: Discord said its bucket is empty or it answered 429. */
+const CHANNEL_HOLD = "channelHold:";
 const deferredPrivate = { type: 5, data: { flags: 64 } };
 const SESSION_ACTION =
   /^sharpen:(view|reserve|change|book|cancel):([a-zA-Z0-9-]{1,40})/;
@@ -7626,6 +7630,9 @@ export class Workshop extends DurableObject<Env> {
     await this.sweepStrays();
     // A channel the scrub has not verified yet waits for it; the scrub ran first in this pass.
     const waiting = heldChannels(this.ctx.storage);
+    this.dropExpiredChannelHolds();
+    let sends = 0;
+    let refused = this.refusedChannels();
     for (const post of this.ctx.storage.sql
       .exec<Post>(
         `SELECT * FROM posts WHERE active = 1 AND publish_at <= ? AND next_attempt <= ? AND ${LIVE_POSTS} ORDER BY module = 'sharpening' DESC, publish_at, rowid`,
@@ -7647,9 +7654,17 @@ export class Workshop extends DurableObject<Env> {
           post.repost === 1 ||
           post.pin === 1
         );
-      })
-      .slice(0, 30)) {
+      })) {
       if (this.discordHold() > Date.now()) break;
+      // A channel Discord asked us to wait on is skipped, not waited for: the alarm returns when the hold ends.
+      if (
+        Math.max(
+          this.channelHold(post.channel_id),
+          refused.get(post.channel_id) ?? 0,
+        ) > Date.now()
+      )
+        continue;
+      if (sends++ >= POSTS_PER_PASS) break;
       // A channel is written to only once it is verified in this server: read it once first.
       if (!verifiedChannels(this.ctx.storage).has(post.channel_id)) {
         if (reads <= 0 || !post.channel_id) continue;
@@ -7676,6 +7691,7 @@ export class Workshop extends DurableObject<Env> {
         }
       }
       await this.publish(post);
+      refused = this.refusedChannels();
     }
     // Again after the pool sync and the posts, so a hollow that just opened links to a session posted in this pass.
     if (enabled.has("sharpening"))
@@ -8209,6 +8225,8 @@ export class Workshop extends DurableObject<Env> {
               : {}),
           },
           original && !post.message_id ? undefined : this.env.DISCORD_BOT_TOKEN,
+          undefined,
+          (rate) => this.noteChannelRate(post.channel_id, rate),
         );
         messageId = result?.id ?? null;
         if (!messageId) throw new Error("Missing Discord message ID");
@@ -8353,6 +8371,39 @@ export class Workshop extends DurableObject<Env> {
   private discordHold(): number {
     return this.ctx.storage.kv.get<number>("discord-hold") ?? 0;
   }
+  /** When a channel may be written to again; 0 when Discord has not asked us to wait. */
+  private channelHold(channel: string): number {
+    return this.ctx.storage.kv.get<number>(`${CHANNEL_HOLD}${channel}`) ?? 0;
+  }
+  private holdChannel(channel: string, until: number): void {
+    if (until > this.channelHold(channel))
+      this.ctx.storage.kv.put(`${CHANNEL_HOLD}${channel}`, until);
+  }
+  /** A channel whose bucket is empty is held until Discord says it refills. */
+  private noteChannelRate(channel: string, rate: RateInfo): void {
+    if (rate.remaining <= 0)
+      this.holdChannel(channel, Date.now() + rate.resetAfterMs);
+  }
+  /** Channels where a post is backing off from a 429: the posts behind it wait too, so the order holds. */
+  private refusedChannels(): Map<string, number> {
+    return new Map(
+      this.ctx.storage.sql
+        .exec<{ channel_id: string; until: number }>(
+          "SELECT channel_id, MAX(next_attempt) AS until FROM posts WHERE active = 1 AND next_attempt > ? AND last_error = ? GROUP BY channel_id",
+          Date.now(),
+          "Discord returned 429.",
+        )
+        .toArray()
+        .map((row) => [row.channel_id, row.until]),
+    );
+  }
+  private dropExpiredChannelHolds(): void {
+    const now = Date.now();
+    for (const [key, until] of this.ctx.storage.kv.list<number>({
+      prefix: CHANNEL_HOLD,
+    }))
+      if (until <= now) this.ctx.storage.kv.delete(key);
+  }
   private retry(error: unknown, attempts: number): number {
     if (error instanceof DiscordError && error.global)
       this.ctx.storage.kv.put("discord-hold", Date.now() + error.retryAfterMs);
@@ -8398,6 +8449,7 @@ export class Workshop extends DurableObject<Env> {
       times.push(Math.max(now + 100, strays.next, this.discordHold()));
     const enabled = this.enabledModules();
     const held = heldChannels(this.ctx.storage);
+    const refused = this.refusedChannels();
     for (const post of this.ctx.storage.sql
       .exec<Post>(`SELECT * FROM posts WHERE active = 1 AND ${LIVE_POSTS}`)
       .toArray()) {
@@ -8419,7 +8471,15 @@ export class Workshop extends DurableObject<Env> {
         post.repost === 1 ||
         post.pin === 1
       )
-        times.push(Math.max(now + 100, post.next_attempt, this.discordHold()));
+        times.push(
+          Math.max(
+            now + 100,
+            post.next_attempt,
+            this.discordHold(),
+            this.channelHold(post.channel_id),
+            refused.get(post.channel_id) ?? 0,
+          ),
+        );
       // A throwing edges() only means no future wake from it; the post is not retried for that.
       const edges = callKind(() =>
         this.kind(post).edges({ storage: this.ctx.storage }, post),

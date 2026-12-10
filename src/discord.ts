@@ -26,12 +26,28 @@ export async function editDiscordMessage(
   return result?.id ?? null;
 }
 
+/** What Discord says about the route's bucket on a successful call. */
+export type RateInfo = { remaining: number; resetAfterMs: number };
+
+/** The bucket headers of a response; null when Discord sent none. */
+export function rateInfo(headers: Headers): RateInfo | null {
+  const remaining = headers.get("X-RateLimit-Remaining");
+  const reset = headers.get("X-RateLimit-Reset-After");
+  if (remaining === null || reset === null) return null;
+  const left = Number(remaining);
+  const seconds = Number(reset);
+  if (!Number.isFinite(left) || !Number.isFinite(seconds)) return null;
+  return { remaining: left, resetAfterMs: Math.ceil(seconds * 1000) };
+}
+
+/** `onRate` hears the bucket headers of a successful response; no caller needs it but the send loop. */
 export async function discordRequest<T>(
   method: string,
   path: string,
   payload?: unknown,
   botToken?: string,
   timeoutMs = 5000,
+  onRate?: (info: RateInfo) => void,
 ): Promise<T | null> {
   if (
     method === "PATCH" &&
@@ -85,6 +101,8 @@ export async function discordRequest<T>(
       }
       throw new DiscordError(response.status, retryAfterMs, global);
     }
+    const rate = onRate ? rateInfo(response.headers) : null;
+    if (rate) onRate?.(rate);
     if (response.status === 204) return null;
     return (await response.json()) as T;
   } finally {
