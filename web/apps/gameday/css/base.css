@@ -232,31 +232,6 @@
     margin: 0;
     color: var(--muted);
   }
-  /* Games a Captain called off: plain rows with dividers under the pick list. */
-  .called-off-section {
-    margin-block-start: var(--space-md);
-  }
-  .called-off-section .player-group {
-    padding-inline: 0;
-    background: none;
-  }
-  .called-off {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  .called-off-row {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-    min-block-size: 3.5rem;
-  }
-  .called-off-row + .called-off-row {
-    border-block-start: 1px solid var(--line);
-  }
-  .called-off .work-option-label {
-    flex: 1;
-  }
   /* Penalties: a heading with its one action, then one panel of rows with dividers. */
   .penalty-section {
     margin-block-start: var(--space-md);
@@ -476,6 +451,7 @@
   /* The line is reserved even when empty, so the hero keeps its height. */
   .gd-countdown {
     display: block;
+    white-space: nowrap;
     min-block-size: 1.3em;
     color: var(--warning);
     font-weight: var(--weight-strong);
@@ -654,6 +630,7 @@
   }
   .gd-count {
     color: var(--dim);
+    font-family: var(--font-body);
     font-variant-numeric: tabular-nums;
   }
   .gd-alert {
@@ -694,30 +671,6 @@
     gap: var(--space);
     align-content: start;
     padding-block-start: var(--space-sm);
-  }
-  .gd-games {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  .gd-games > li + li {
-    border-block-start: 1px solid var(--line);
-  }
-  .gd-game-row {
-    display: grid;
-    min-block-size: 3.5rem;
-    align-content: center;
-    padding: 0.4rem 0.85rem;
-    color: inherit;
-    text-decoration: none;
-    cursor: pointer;
-  }
-  a.gd-game-row small {
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
-  .gd-game-row:hover strong {
-    text-decoration: underline;
   }
   .filter-chips .segmented > .button {
     flex: 1 1 0;

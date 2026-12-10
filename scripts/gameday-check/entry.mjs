@@ -2,26 +2,25 @@ import assert from "node:assert/strict";
 
 /** Home and the states that stand in for a game: none, several, denied, offline, a game that is gone. */
 export async function run(h, size) {
-  const { open, shot, noOverflow, url, origin, guildId, game, now } = h;
+  const { open, shot, noOverflow, url, game, now } = h;
   {
     const t = await open(size, (s) => (s.games = []));
     await t.page.goto(url());
-    await t.page.getByText("No upcoming games.").waitFor();
+    await t.page.getByText("No game today").waitFor();
     await noOverflow(t, "none");
     await shot(t, "home-none");
     await t.context.close();
   }
   {
-    // One game is a row on Home; nothing opens it for the Captain.
+    // A game today: the hero, the steps and one dock button into the game.
     const t = await open(size);
     await t.page.goto(url());
-    const link = t.page.getByRole("link", { name: /Blue Team vs Wolves/ });
-    await link.waitFor();
-    assert.equal(t.page.url(), url());
+    await t.page.getByRole("link", { name: "Open roll call" }).waitFor();
     assert.equal(await t.page.getByRole("heading", { level: 1 }).count(), 1);
-    await shot(t, "home-one");
-    await link.click();
-    await t.page.waitForURL(`${origin}/apps/gameday/g1?guild=${guildId}`);
+    await noOverflow(t, "game day");
+    await shot(t, "home-game-day");
+    await t.page.getByRole("link", { name: "Open roll call" }).click();
+    await t.page.waitForURL(/\/apps\/gameday\/g1\?/);
     await t.page
       .getByRole("heading", { name: "Blue Team vs Wolves" })
       .waitFor();
@@ -29,19 +28,30 @@ export async function run(h, size) {
     await t.context.close();
   }
   {
-    const t = await open(
-      size,
-      (s) => (s.games = [game("g1"), game("g2", { startsAt: now + 3 * 3600 })]),
-    );
+    // Two teams: a chooser; picking one shows its Home.
+    const t = await open(size, (s) => {
+      s.teams = [
+        { id: "t1", name: "Blue Team", logo: null },
+        { id: "t2", name: "Red Team", logo: null },
+      ];
+      s.games = [
+        game("g1", { startsAt: now + 3 * 86400 }),
+        game("g2", { teamId: "t2", startsAt: now + 4 * 86400 }),
+      ];
+    });
     await t.page.goto(url());
-    const rows = t.page.locator(".gd-game-row");
-    await rows.first().waitFor();
-    assert.equal(await rows.count(), 2);
-    assert.match(await rows.first().textContent(), /Wolves/);
-    await shot(t, "home-several");
-    await t.page.getByRole("link", { name: /Hawks/ }).click();
-    await t.page.getByRole("heading", { name: "Blue Team vs Hawks" }).waitFor();
-    await noOverflow(t, "several");
+    const red = t.page.locator(".gd-choice", { hasText: "Red Team" });
+    await red.waitFor();
+    await noOverflow(t, "chooser");
+    await shot(t, "home-chooser");
+    await red.click();
+    await t.page.locator(".gd-choice", { hasText: "Red Team" }).waitFor();
+    assert.equal(
+      await t.page
+        .locator(".gd-choice", { hasText: "Red Team" })
+        .getAttribute("aria-pressed"),
+      "true",
+    );
     await t.context.close();
   }
   for (const [name, status, code, text] of [
@@ -77,6 +87,17 @@ export async function run(h, size) {
     await t.page.getByText("You are offline.").waitFor();
     await t.page.getByRole("button", { name: "Retry" }).first().waitFor();
     await shot(t, "home-offline");
+    await t.context.close();
+  }
+  {
+    // Opened in a tab with no session, the apps page goes to sign-in rather than into the app.
+    const t = await open(size, (s) => (s.unframed = true));
+    const apps = new URL("/apps", url());
+    apps.search = new URL(url()).search;
+    await t.page.goto(apps.href, { waitUntil: "commit" });
+    await t.page.waitForURL((address) =>
+      address.pathname.startsWith("/signin"),
+    );
     await t.context.close();
   }
 }
