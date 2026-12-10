@@ -4296,7 +4296,6 @@
   }
 }
 
-
 /* game page */
 @layer features {
   .game-summary {
@@ -4680,7 +4679,7 @@
     .overview-list > li {
       display: grid;
       grid-template-columns:
-        minmax(15rem, 1fr) minmax(0, 1.2fr) minmax(14rem, 0.9fr)
+        minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 0.9fr)
         auto;
     }
   }

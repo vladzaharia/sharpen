@@ -238,6 +238,17 @@ try {
                 .count()) >= 1,
               true,
             );
+            // Wide: facts and headcount columns line up from game to game.
+            if ((page.viewportSize()?.width ?? 0) >= 1000) {
+              for (const column of [".facts-row", ".nr-headcount"]) {
+                const lefts = await page
+                  .locator(`.overview-list > li ${column}`)
+                  .evaluateAll((nodes) =>
+                    nodes.map((node) => node.getBoundingClientRect().left),
+                  );
+                assert.equal(new Set(lefts).size, 1, `${column} ${lefts}`);
+              }
+            }
           },
         ],
         [
