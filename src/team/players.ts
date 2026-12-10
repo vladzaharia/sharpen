@@ -16,6 +16,7 @@ import {
   type RosterRow,
   teamMembership,
 } from "./league/matching";
+import { KHL_LEAGUE_REF } from "./league/refs";
 import { sourceOf } from "./league/sources";
 import { activeMerges, teamText } from "./merge";
 import { rankedPositions, readRanking } from "./positions";
@@ -1082,20 +1083,7 @@ function seasonLink(
   );
   if (!/^\d{1,20}$/.test(season) || !/^\d{1,20}$/.test(leagueTeam))
     throw new InputError("Paste a league team link with its season.", "url");
-  // The league of a known season, else the one the server's links use.
-  const league =
-    sql
-      .exec<{ league_ref: string }>(
-        "SELECT league_ref FROM league_seasons WHERE provider = 'khl' AND season_ref = ? LIMIT 1",
-        season,
-      )
-      .toArray()[0]?.league_ref ??
-    sql
-      .exec<{ league_ref: string }>(
-        "SELECT league_ref FROM team_league_links WHERE provider = 'khl' ORDER BY confirmed_at DESC LIMIT 1",
-      )
-      .toArray()[0]?.league_ref ??
-    "khl";
+  const league = KHL_LEAGUE_REF;
   const target = `khl:${league}:${season}:${leagueTeam}`;
   confirm(sql, "team-league", teamId, target, actorId);
   return { targetRef: target };

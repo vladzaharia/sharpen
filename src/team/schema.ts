@@ -1,4 +1,5 @@
 import type { Migration } from "../core/migrations";
+import { KHL_LEAGUE_REF, KHL_LEGACY_LEAGUE_REF } from "./league/refs";
 
 /**
  * Team migrations for players and links. They hold only tables no sharpening
@@ -530,6 +531,61 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
             .toArray().length
         )
           sql.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+    },
+  },
+  {
+    // Links saved before the fix carried the provider's name as the league; the rules are keyed by the league's own reference.
+    name: "team-0017-league-ref",
+    run(sql) {
+      const [from, to] = [KHL_LEGACY_LEAGUE_REF, KHL_LEAGUE_REF];
+      for (const table of [
+        "league_seasons",
+        "league_teams",
+        "team_league_links",
+        "league_players",
+        "league_roster",
+        "player_league_links",
+        "games",
+        "game_player_stats",
+        "game_goals",
+        "season_rule_sets",
+        "league_suspension_rows",
+        "suspensions",
+      ])
+        sql.exec(
+          `UPDATE OR IGNORE ${table} SET league_ref = ? WHERE provider = 'khl' AND league_ref = ?`,
+          to,
+          from,
+        );
+      sql.exec(
+        "UPDATE OR IGNORE link_suggestions SET target_ref = ? || substr(target_ref, ?) WHERE kind IN ('team-league','player-league') AND target_ref LIKE ?",
+        `khl:${to}:`,
+        `khl:${from}:`.length + 1,
+        `khl:${from}:%`,
+      );
+      sql.exec(
+        "UPDATE OR IGNORE review_flags SET subject = ? || substr(subject, ?) WHERE subject LIKE ?",
+        `league:khl:${to}:`,
+        `league:khl:${from}:`.length + 1,
+        `league:khl:${from}:%`,
+      );
+      sql.exec(
+        "UPDATE league_review SET detail = json_set(detail, '$.leagueRef', ?) WHERE json_extract(detail, '$.leagueRef') = ?",
+        to,
+        from,
+      );
+      // The one job id that carries the league: a logo already fetched stays done, so nothing is asked for twice.
+      sql.exec(
+        "UPDATE OR IGNORE league_jobs SET id = ? || substr(id, ?) WHERE id LIKE ?",
+        `logo:khl:${to}:`,
+        `logo:khl:${from}:`.length + 1,
+        `logo:khl:${from}:%`,
+      );
+      sql.exec(
+        "UPDATE league_jobs SET payload = json_set(payload, '$.leagueRef', ?) WHERE json_extract(payload, '$.provider') = 'khl' AND json_extract(payload, '$.leagueRef') = ?",
+        to,
+        from,
+      );
     },
   },
 ];
