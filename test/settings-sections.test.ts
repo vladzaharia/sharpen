@@ -19,6 +19,7 @@ import {
   SECTIONS,
   type SectionField,
   type SectionId,
+  valueAt,
   viewableFields,
 } from "../src/core/sections";
 import type { Interaction, ModalComponent } from "../src/protocol";
@@ -489,6 +490,37 @@ describe("what a rank sees", () => {
         .sort(),
     );
   });
+  it("reads a sharpener no stored value outside viewableFields and the operating numbers", async () => {
+    await server(workshop());
+    await runInDurableObject(workshop(), (_, state) => {
+      state.storage.kv.put("settings", {
+        ...state.storage.kv.get<Settings>("settings"),
+        organizerRoleId: role,
+        bookingRoleId: role,
+        announcementsChannelId: channelId,
+        slotMinutes: 9,
+        offerHoldDays: 21,
+      });
+    });
+    const read = await workshop().dashboard(sharpener, guildId);
+    const own = read.settings as unknown as Record<string, unknown>;
+    expect(own.managerRoleIds).toEqual([]);
+    expect(own.captainRoleId).toBe("");
+    expect(own.organizerRoleId).toBe("");
+    expect(own.bookingRoleId).toBe("");
+    expect(own.announcementsChannelId).toBe("");
+    expect(own.slotMinutes).not.toBe(9);
+    expect(read.messageDefaults).toBeNull();
+    const settings = await stored(workshop());
+    const access = computeAccess(sharpener, settings as Settings, true);
+    for (const { field } of viewableFields(access)) {
+      const value = valueAt(settings, field.path ?? field.id);
+      if (value !== undefined) expect(own[field.id]).toEqual(value);
+    }
+    const managed = await workshop().dashboard(admin, guildId);
+    expect(managed.settings.managerRoleIds).toEqual([managerRole]);
+    expect(managed.settings.bookingRoleId).toBe(role);
+  });
 });
 
 describe("a stale save", () => {
@@ -534,6 +566,106 @@ describe("a stale save", () => {
         postHour: 20,
       }),
     ).toBe("");
+  });
+});
+
+describe("an Ice times save from the web", () => {
+  it("is read back as saved, in the same read that says what people receive", async () => {
+    await server(workshop());
+    const values = {
+      area: "seattle",
+      channelId,
+      groups: ["drop-in:youth", "stick-puck:female"],
+      postDay: 5,
+      postHour: 9,
+    };
+    expect(await web(workshop(), admin, "ice-times", values)).toBe("");
+    const read = await workshop().settingsRead(admin, guildId);
+    const own = (read as { own: Record<string, Record<string, unknown>> }).own[
+      "ice-times"
+    ];
+    expect(own).toMatchObject({ ...values, groups: expect.any(Array) });
+    expect([...((own?.groups ?? []) as string[])].sort()).toEqual(
+      [...values.groups].sort(),
+    );
+    expect(own?.receives).toEqual(expect.any(Array));
+    expect(own?.postTimeLabel).toEqual(expect.any(String));
+    // Clearing an optional field saves it as unset.
+    expect(await web(workshop(), admin, "ice-times", { channelId: "" })).toBe(
+      "",
+    );
+    const after = await workshop().settingsRead(admin, guildId);
+    expect(
+      (after as { own: Record<string, Record<string, unknown>> }).own[
+        "ice-times"
+      ]?.channelId,
+    ).toBeNull();
+  });
+});
+
+describe("a page save", () => {
+  const across = { maxSlots: 8, announcementDaysBefore: 5, cyclesPerBlade: 7 };
+  it("writes the fields of every group of the page in one request", async () => {
+    await server(workshop());
+    const opened = (await workshop().storedSettings()) as Record<
+      string,
+      unknown
+    >;
+    expect(
+      await web(
+        workshop(),
+        admin,
+        "sharpening",
+        across,
+        undefined,
+        Object.fromEntries(Object.keys(across).map((id) => [id, opened[id]])),
+      ),
+    ).toBe("");
+    expect(await stored(workshop())).toMatchObject(across);
+  });
+  it("writes none of it when one value is refused or one base is stale", async () => {
+    await server(workshop());
+    const opened = (await workshop().storedSettings()) as Record<
+      string,
+      unknown
+    >;
+    const before = await stored(workshop());
+    expect(
+      await web(workshop(), admin, "sharpening", {
+        ...across,
+        cyclesPerBlade: -1,
+      }),
+    ).not.toBe("");
+    expect(await stored(workshop())).toEqual(before);
+    expect(
+      await web(workshop(), admin, "sharpening", across, undefined, {
+        maxSlots: Number(opened.maxSlots) + 1,
+        announcementDaysBefore: opened.announcementDaysBefore,
+      }),
+    ).toBe(SETTINGS_STALE);
+    expect(await stored(workshop())).toEqual(before);
+  });
+});
+
+describe("a sharpener's page save", () => {
+  it("writes their own field and refuses the whole save when one is not theirs", async () => {
+    await server(workshop());
+    expect(
+      await web(workshop(), sharpener, "sharpening", {
+        announcementDaysBefore: 4,
+      }),
+    ).toBe("");
+    expect(await stored(workshop())).toMatchObject({
+      announcementDaysBefore: 4,
+    });
+    const before = await stored(workshop());
+    expect(
+      await web(workshop(), sharpener, "sharpening", {
+        announcementDaysBefore: 6,
+        cyclesPerBlade: 9,
+      }),
+    ).not.toBe("");
+    expect(await stored(workshop())).toEqual(before);
   });
 });
 

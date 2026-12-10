@@ -375,6 +375,7 @@ describe("settings across servers and deliveries", () => {
     const body = (await response.json()) as Record<string, unknown>;
     expect(Object.keys(body).sort()).toEqual(
       [
+        "access",
         "actor",
         "channels",
         "csrf",

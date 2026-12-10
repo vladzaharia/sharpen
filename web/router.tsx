@@ -52,7 +52,18 @@ const requests = createRoute({
 const settings = createRoute({
   getParentRoute: () => root,
   path: "/settings",
-  component: lazyRouteComponent(() => import("./equipment"), "Settings"),
+  component: lazyRouteComponent(
+    () => import("./settings/page"),
+    "SettingsOverview",
+  ),
+});
+const settingsSection = createRoute({
+  getParentRoute: () => root,
+  path: "/settings/$section",
+  component: lazyRouteComponent(
+    () => import("./settings/page"),
+    "SettingsSection",
+  ),
 });
 const people = createRoute({
   getParentRoute: () => root,
@@ -154,6 +165,7 @@ export const router = createRouter({
     hollows,
     requests,
     settings,
+    settingsSection,
     people,
     profile,
     teams,

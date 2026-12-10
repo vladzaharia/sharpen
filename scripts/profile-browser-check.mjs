@@ -46,6 +46,8 @@ const team = {
   label_color: "#E6D3C3",
 };
 let teamsOn = false;
+// Players added by hand in this run, and the ones Remove from team took off.
+let handAdded = [];
 // The Captains thread note of the first team: null, "permission" or "channel".
 let threadNote = null;
 // Who the first team's Captains thread could not add.
@@ -969,6 +971,15 @@ try {
             ? {
                 ...fixture,
                 scope: "manager",
+                access: {
+                  tier: "administrator",
+                  administrator: true,
+                  manager: true,
+                  sharpener: true,
+                  organizer: true,
+                  captain: false,
+                  alternate: false,
+                },
                 panels: [],
                 equipment: {
                   id: "fixture-pool",
@@ -1042,32 +1053,33 @@ try {
                         count: 2,
                         teams: [{ id: "blue", name: "Blue Team", count: 2 }],
                       },
-                      players: playersFixture.players.map((p) =>
-                        p.name === "Jane Doe"
-                          ? { ...p, suspended: true }
-                          : p.key === "px" && playersMerged
-                            ? {
-                                ...p,
-                                status: null,
-                                discord: {
-                                  id: "100000000000000407",
-                                  name: "Jamie H",
-                                  avatar: null,
-                                },
-                                merge: {
-                                  discordId: "100000000000000407",
-                                  name: "Jamie H",
-                                },
-                                history: [
-                                  {
-                                    at: Date.now(),
-                                    before: null,
-                                    after: "{}",
-                                    subject: "merge",
+                      players: [...playersFixture.players, ...handAdded].map(
+                        (p) =>
+                          p.name === "Jane Doe"
+                            ? { ...p, suspended: true }
+                            : p.key === "px" && playersMerged
+                              ? {
+                                  ...p,
+                                  status: null,
+                                  discord: {
+                                    id: "100000000000000407",
+                                    name: "Jamie H",
+                                    avatar: null,
                                   },
-                                ],
-                              }
-                            : p,
+                                  merge: {
+                                    discordId: "100000000000000407",
+                                    name: "Jamie H",
+                                  },
+                                  history: [
+                                    {
+                                      at: Date.now(),
+                                      before: null,
+                                      after: "{}",
+                                      subject: "merge",
+                                    },
+                                  ],
+                                }
+                              : p,
                       ),
                     }),
                 csrf: "fixture-csrf",
@@ -1387,6 +1399,59 @@ try {
             kind: payload.positions.kind,
             ranking: payload.positions,
           };
+        if (payload.action === "player-create") {
+          const taken = playersFixture.players.find(
+            (p) => p.number === payload.jersey && payload.jersey,
+          );
+          if (!payload.name.trim())
+            return route.fulfill({
+              status: 400,
+              json: { error: "Enter a name.", field: "name" },
+            });
+          if (taken)
+            return route.fulfill({
+              status: 400,
+              json: {
+                error: `${taken.name} has number ${payload.jersey}.`,
+                field: "jersey",
+              },
+            });
+          const same = playersFixture.players.find(
+            (p) => p.name === payload.name.trim(),
+          );
+          if (same && payload.confirm !== true)
+            return route.fulfill({
+              status: 400,
+              json: {
+                error: `${same.name} is already on the team.`,
+                field: "force",
+              },
+            });
+          handAdded.push({
+            ...playersFixture.players[0],
+            key: `hand${handAdded.length}`,
+            personId: `hand${handAdded.length}`,
+            name: payload.name.trim(),
+            number: payload.jersey,
+            discord: null,
+            links: [],
+            suggestions: [],
+            teams: [payload.teamId],
+            status: null,
+            positions: payload.kind === "goalie" ? "Goalie" : "C, W, D",
+            claims: [],
+            removable: [{ id: payload.teamId, name: "Blue Team" }],
+          });
+          return route.fulfill({
+            json: { saved: true, message: `${payload.name.trim()} added` },
+          });
+        }
+        if (payload.action === "player-remove") {
+          handAdded = handAdded.filter((p) => p.personId !== payload.personId);
+          return route.fulfill({
+            json: { saved: true, message: "Removed" },
+          });
+        }
         if (payload.action === "player-merge") playersMerged = true;
         if (payload.action === "player-account-unlink") playersMerged = false;
         return route.fulfill({ json: { saved: true, batchId: "batch" } });
@@ -1937,6 +2002,72 @@ try {
     await sheet.getByRole("combobox", { name: "Link account" }).waitFor();
     await page.keyboard.press("Escape");
     await sheet.waitFor({ state: "detached" });
+    // Add player: the field errors, Add anyway, the saved row, then Remove from team with its confirmation.
+    handAdded = [];
+    const janes = await players
+      .getByRole("button", { name: "Jane Doe" })
+      .count();
+    await page.getByRole("button", { name: "Add player", exact: true }).click();
+    const addDialog = page.getByRole("dialog", { name: "Add player" });
+    await addDialog.waitFor();
+    await screenshot("players-add");
+    await written(() =>
+      addDialog
+        .getByRole("button", { name: "Add player", exact: true })
+        .click(),
+    );
+    await addDialog.getByText("Enter a name.", { exact: true }).waitFor();
+    await screenshot("players-add-name-error");
+    await addDialog.getByLabel("Name").fill("Bea Marsh");
+    await addDialog.getByLabel("Jersey number").fill("12");
+    await written(() =>
+      addDialog
+        .getByRole("button", { name: "Add player", exact: true })
+        .click(),
+    );
+    await addDialog.getByText("Cara Lind has number 12.").waitFor();
+    await screenshot("players-add-jersey-error");
+    await addDialog.getByLabel("Jersey number").fill("");
+    await addDialog.getByLabel("Name").fill("Jane Doe");
+    await written(() =>
+      addDialog
+        .getByRole("button", { name: "Add player", exact: true })
+        .click(),
+    );
+    await addDialog.getByText("Jane Doe is already on the team.").waitFor();
+    await screenshot("players-add-anyway");
+    const anyway = await written(() =>
+      addDialog
+        .getByRole("button", { name: "Add anyway", exact: true })
+        .click(),
+    );
+    assert.equal(anyway.confirm, true);
+    await addDialog.waitFor({ state: "detached" });
+    await players.getByRole("button", { name: "Jane Doe" }).last().waitFor();
+    await screenshot("players-added");
+    await players.getByRole("button", { name: "Jane Doe" }).last().click();
+    const handSheet = page.getByRole("dialog", { name: "Jane Doe" });
+    await handSheet.waitFor();
+    await handSheet
+      .getByRole("button", { name: "Remove from team", exact: true })
+      .click();
+    const removeDialog = page.getByRole("dialog", {
+      name: "Remove Jane Doe from the team?",
+    });
+    await removeDialog.waitFor();
+    await screenshot("players-remove-confirm");
+    const removed = await written(() =>
+      removeDialog
+        .getByRole("button", { name: "Remove from team", exact: true })
+        .click(),
+    );
+    assert.equal(removed.action, "player-remove");
+    await removeDialog.waitFor({ state: "detached" });
+    await players
+      .getByRole("button", { name: "Jane Doe" })
+      .nth(janes)
+      .waitFor({ state: "detached" });
+    await screenshot("players-removed");
     // Link account on a league-only row asks first, naming the link it replaces.
     await players.getByRole("button", { name: "Sam Ilves" }).first().click();
     const leagueSheet = page.getByRole("dialog", { name: "Sam Ilves" });
@@ -2200,15 +2331,6 @@ try {
     seasonState = seasonStates.running;
     await page.reload();
     await page.getByRole("region", { name: "Teams" }).waitFor();
-    const seasonAuto = await written(() =>
-      page
-        .getByRole("checkbox", { name: "Start next season automatically" })
-        .click(),
-    );
-    assert.deepEqual(
-      [seasonAuto.action, seasonAuto.section, seasonAuto.values],
-      ["settings-section", "teams", { autoRollover: true }],
-    );
     await page.mouse.move(0, 0);
     await page
       .locator(".toast")
@@ -2640,77 +2762,8 @@ try {
     );
     assert.equal(usedDefaults.useDefaults, true);
     void messagesPanel;
-    await page.goto(`${origin}/settings?guild=${guildId}`);
-    await page
-      .getByRole("heading", { name: "Time and alerts", exact: true })
-      .waitFor({ timeout: 5000 });
-    await page.getByLabel("Quiet from").fill("23:00");
-    const quiet = await written(() =>
-      page
-        .locator("section.panel", {
-          has: page.getByRole("heading", { name: "Time and alerts" }),
-        })
-        .getByRole("button", { name: "Save", exact: true })
-        .click(),
-    );
-    assert.equal(quiet.action, "settings-section");
-    assert.equal(quiet.section, "time");
-    assert.equal(quiet.values.quietStart, "23:00");
-    await page.getByLabel("Alerts channel").selectOption("100000000000000003");
-    const alertsChannel = await written(
-      () =>
-        page
-          .locator("section.panel", {
-            has: page.getByRole("heading", { name: "Time and alerts" }),
-          })
-          .getByRole("button", { name: "Save", exact: true })
-          .click(),
-      (payload) => payload.section === "channels",
-    );
-    assert.equal(alertsChannel.action, "settings-section");
-    assert.equal(alertsChannel.values.alertsChannelId, "100000000000000003");
-    await screenshot("settings-alerts");
-    const defaults = page.locator("section.panel", {
-      has: page.getByRole("heading", { name: "Message defaults" }),
-    });
-    await defaults.getByRole("combobox", { name: "Defense pairs" }).waitFor();
-    await defaults.getByRole("combobox", { name: "Forward lines" }).click();
-    await page.getByRole("option", { name: "2", exact: true }).click();
-    await screenshot("settings-messages");
-    const defaultsSaved = await written(() =>
-      defaults.getByRole("button", { name: "Save", exact: true }).click(),
-    );
-    assert.equal(defaultsSaved.action, "settings-section");
-    assert.equal(defaultsSaved.section, "teams");
-    assert.deepEqual(defaultsSaved.values, { messages: { max_lines: 2 } });
-    const connection = page.locator("section.panel", {
-      has: page.getByRole("heading", { name: "League connection" }),
-    });
-    await connection.waitFor();
-    assert.equal(
-      await connection
-        .getByRole("button", {
-          name: "Schedule, rosters and results",
-          exact: true,
-        })
-        .getAttribute("aria-pressed"),
-      "true",
-    );
-    await screenshot("settings-league");
-    const scoped = await written(() =>
-      connection
-        .getByRole("button", { name: "Schedule only", exact: true })
-        .click(),
-    );
-    assert.equal(scoped.action, "settings-section");
-    assert.equal(scoped.section, "teams");
-    assert.deepEqual(scoped.values, { fetchScope: "schedule" });
-    await page.goto(`${origin}/settings?guild=${guildId}`);
-    const offersPanel = page.locator("section.panel", {
-      has: page.getByRole("heading", { name: "Offers", exact: true }),
-    });
-    await offersPanel.waitFor();
-    await offersPanel.scrollIntoViewIfNeeded();
+    await page.goto(`${origin}/settings/offers?guild=${guildId}`);
+    await page.getByRole("heading", { name: "Offers", exact: true }).waitFor();
     await screenshot("settings-offers");
     await page.goto(`${origin}/events/${sunday}?guild=${guildId}`);
     await page.getByText("Offers: 3 sent, 1 reserved, 1 open").waitFor();

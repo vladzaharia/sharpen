@@ -1,4 +1,5 @@
 import { OFFER_SETTING_LABELS } from "./copy";
+import { integerBounds } from "./core/sections";
 import { slotValue } from "./core/slots";
 import { InputError } from "./errors";
 import { isSnowflake } from "./protocol";
@@ -177,14 +178,15 @@ export function validateSettings(
     if (team && !previous?.managerRoleIds.includes(id))
       throw new InputError(`Linked to ${team}.`, "managerRoleIds");
   }
-  for (const [key, name, min, max] of [
-    ["slotMinutes", "Slot length", 1, 30],
-    ["maxSlots", "Max slots", 1, 20],
-    ["bookingCloseMinutes", "Booking cutoff", 0, 1440],
-    ["cancellationCloseMinutes", "Cancel cutoff", 0, 1440],
-    ["cyclesPerBlade", "Passes per blade", 1, 20],
-    ["lowRingPercent", "Low ring", 0, 50],
+  for (const [key, name] of [
+    ["slotMinutes", "Slot length"],
+    ["maxSlots", "Max slots"],
+    ["bookingCloseMinutes", "Booking cutoff"],
+    ["cancellationCloseMinutes", "Cancel cutoff"],
+    ["cyclesPerBlade", "Passes per blade"],
+    ["lowRingPercent", "Low ring"],
   ] as const) {
+    const { min, max } = integerBounds(key);
     const value =
       (input as Record<string, unknown>)[key] ?? DEFAULT_SETTINGS[key];
     if (
@@ -209,11 +211,12 @@ export function validateSettings(
       : {};
   const stored = previous?.sharpening ?? DEFAULT_SETTINGS.sharpening;
   settings.sharpening = { ...stored };
-  for (const [key, name, min, max] of [
-    ["offerHoldDays", OFFER_SETTING_LABELS.offerHoldDays, 7, 28],
-    ["offerExtra", OFFER_SETTING_LABELS.offerExtra, 0, 3],
-    ["offerSweepHours", OFFER_SETTING_LABELS.offerSweepHours, 6, 72],
+  for (const [key, name] of [
+    ["offerHoldDays", OFFER_SETTING_LABELS.offerHoldDays],
+    ["offerExtra", OFFER_SETTING_LABELS.offerExtra],
+    ["offerSweepHours", OFFER_SETTING_LABELS.offerSweepHours],
   ] as const) {
+    const { min, max } = integerBounds(key);
     const value = given[key] ?? stored[key];
     if (
       typeof value !== "number" ||

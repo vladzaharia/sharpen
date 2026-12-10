@@ -349,7 +349,7 @@ import {
 } from "./team/positions";
 import { importPositions } from "./team/positions-import";
 import { followChannels, turnOnCounts } from "./team/posts";
-import { effectiveRank } from "./team/ranks";
+import { effectiveRank, isOnTeam } from "./team/ranks";
 import { enterResult } from "./team/result";
 import { registerRosterStorage } from "./team/roster";
 import { applyRuleAction, isRuleAction } from "./team/rules/actions";
@@ -378,6 +378,33 @@ const PERMANENT = [400, 403, 404];
 // A completed session's final post is published once and never needs another pass.
 const LIVE_POSTS =
   "(COALESCE(published_phase, '') <> 'complete' OR revision IS NOT published_revision OR pin = 1)";
+/** What the sessions and rings pages read besides the fields a sharpener may view. */
+const SHARPENER_OPERATING = [
+  "maxSlots",
+  "cyclesPerBlade",
+  "lowRingPercent",
+  "priorityRoleId",
+] as const;
+/** The settings a rank below manager reads: the viewable fields and the operating ones, every other value at its default. */
+export function sharpenerSettings(
+  settings: Settings,
+  access: Access,
+): Settings {
+  const out = structuredClone(DEFAULT_SETTINGS) as Settings;
+  const target = out as unknown as Record<string, unknown>;
+  const paths = [
+    ...viewableFields(access).map(({ field }) => field.path ?? field.id),
+    ...SHARPENER_OPERATING,
+  ];
+  for (const path of paths) {
+    const keys = path.split(".");
+    const last = keys.pop() as string;
+    let node = target;
+    for (const key of keys) node = node[key] as Record<string, unknown>;
+    node[last] = valueAt(settings, path);
+  }
+  return out;
+}
 function reportedCut(answer: string | undefined, requested: string) {
   if (answer === "same") return requested;
   if (answer === "change") return null;
@@ -1495,8 +1522,7 @@ export class Workshop extends DurableObject<Env> {
             discordId: actor.id,
             rank: who.rank,
             personId,
-            onTeam: (teamId, id) =>
-              effectiveRank(sql, settings, id, teamId) !== null,
+            onTeam: (teamId, id) => isOnTeam(sql, settings, id, teamId),
             core: this.leagueCore(),
           },
           now,
@@ -5780,6 +5806,7 @@ export class Workshop extends DurableObject<Env> {
     if (access.manager)
       return {
         scope: "manager" as const,
+        access,
         ...this.settingsFields(
           actor,
           settings,
@@ -5789,6 +5816,7 @@ export class Workshop extends DurableObject<Env> {
     // A sharpener who is not a manager sees what `viewableFields` gives that rank: Sharpening › Posts.
     return {
       scope: "posts" as const,
+      access,
       settings: Object.fromEntries(
         viewableFields(access).map(({ field }) => [
           field.id,
@@ -5984,7 +6012,15 @@ export class Workshop extends DurableObject<Env> {
   async dashboard(actor: Actor, guildId?: string) {
     this.operator(actor);
     await this.syncEquipment(guildId);
-    return this.snapshot(actor, await this.assignableRoles(guildId));
+    const view = this.snapshot(actor, await this.assignableRoles(guildId));
+    const access = computeAccess(actor, this.settings(), this.sharpeningOn());
+    if (access.manager) return view;
+    // A sharpener who is not a manager reads what `viewableFields` gives that rank, and the numbers and role the sessions and rings pages run on.
+    return {
+      ...view,
+      settings: sharpenerSettings(view.settings, access),
+      messageDefaults: null,
+    };
   }
   /** Ids of the guild's roles a team can be linked to and given: they exist and are not managed; "failed" when Discord cannot say, null when no team has a role. */
   private async assignableRoles(guildId?: string): Promise<Assignable> {

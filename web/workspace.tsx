@@ -640,7 +640,7 @@ function WorkspaceScope() {
     !gameday &&
     !pathname.startsWith("/teams/") &&
     !teamGames(pathname) &&
-    !(settingsOpen && pathname === "/settings") &&
+    !(settingsOpen && pathname.startsWith("/settings")) &&
     ((!operator && !self) || (embedded && pathname === "/"))
   )
     return <OwnProfileRedirect guild={guild} />;
@@ -673,7 +673,7 @@ function WorkspaceScope() {
         gameday={gamedayOnly}
       >
         {pageOpen(pathname, operator, settingsOpen) ||
-        (settingsOpen && pathname === "/settings") ? (
+        (settingsOpen && pathname.startsWith("/settings")) ? (
           <Outlet />
         ) : (
           <Suspense fallback={<Pending />}>
@@ -794,7 +794,7 @@ function NavigationLink({
             ? { id: profileId }
             : {},
       )}
-      activeOptions={{ exact: true, includeSearch: false }}
+      activeOptions={{ exact: item !== settings, includeSearch: false }}
       onClick={onClick}
       className={`nav-link ${className}`}
       aria-current={
