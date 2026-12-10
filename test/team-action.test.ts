@@ -28,6 +28,9 @@ const captain = person(1, [teamRole, captainRole]);
 const player = person(2, [teamRole]);
 const manager = person(3, [managerRole]);
 const rival = person(4, [otherRole, captainRole]);
+/** A Captain who is also a manager keeps the dashboard. */
+const lead = person(5, [teamRole, captainRole, managerRole]);
+const ONLY_MANAGER = "Only a manager can do this.";
 
 async function server(on: boolean) {
   await workshop().bootstrap(guildId);
@@ -125,25 +128,31 @@ describe("team action dispatcher", () => {
 
   it("checks the tier of each game write", async () => {
     await server(true);
-    for (const who of [captain, player, manager, rival]) await register(who);
-    expect(await refused(player, newGame("t1"))).toContain("Captain");
-    expect(await refused(rival, newGame("t1"))).toContain("Captain");
-    const added = await send(captain, newGame("t1"));
+    for (const who of [captain, player, manager, rival, lead])
+      await register(who);
+    // Captains and Alternates work in Discord and Game Day: the dashboard route is for managers.
+    expect(await refused(player, newGame("t1"))).toBe(ONLY_MANAGER);
+    expect(await refused(rival, newGame("t1"))).toBe(ONLY_MANAGER);
+    expect(await refused(captain, newGame("t1"))).toBe(ONLY_MANAGER);
+    expect(await gameCount()).toBe(0);
+    const added = await send(lead, newGame("t1"));
     expect(added).toMatchObject({ result: { saved: true } });
     const gameId = (added as { result: { gameId: string } }).result.gameId;
+    for (const action of [
+      { action: "game-cancel", id: gameId },
+      { action: "game-edit", id: gameId, rink: "Rink 2" },
+      { action: "game-restore", id: gameId },
+      { action: "game-delete", id: gameId },
+      { action: "result-enter", id: gameId, goalsFor: 1, goalsAgainst: 0 },
+      { action: "sync-now", teamId: "t1" },
+      { action: "settings-team", teamId: "t1", useDefaults: true },
+    ])
+      for (const who of [captain, rival])
+        expect(await refused(who, action), action.action).toBe(ONLY_MANAGER);
     expect(
-      await refused(rival, { action: "game-cancel", id: gameId }),
-    ).toContain("Captain");
-    expect(
-      await refused(captain, {
-        action: "game-edit",
-        id: gameId,
-        rink: "Rink 2",
-      }),
+      await refused(lead, { action: "game-edit", id: gameId, rink: "Rink 2" }),
     ).toBe("");
-    expect(await refused(captain, { action: "game-cancel", id: gameId })).toBe(
-      "",
-    );
+    expect(await refused(lead, { action: "game-cancel", id: gameId })).toBe("");
     expect(await refused(manager, { action: "game-restore", id: gameId })).toBe(
       "",
     );
@@ -157,15 +166,25 @@ describe("team action dispatcher", () => {
     expect(await refused(manager, newGame("t2"))).toBe("");
   });
 
-  it("answers a duplicate request once", async () => {
+  it("leaves a Captain the actions that have no Discord or Game Day screen yet", async () => {
     await server(true);
     await register(captain);
+    // These reach their own checks, not the manager refusal.
+    for (const action of ["post-retry", "league-decide", "susp-add"])
+      expect(await refused(captain, { action, id: "gone" }), action).not.toBe(
+        ONLY_MANAGER,
+      );
+  });
+
+  it("answers a duplicate request once", async () => {
+    await server(true);
+    await register(lead);
     const id = crypto.randomUUID();
-    const first = await send(captain, newGame("t1"), id);
-    const again = await send(captain, newGame("t1"), id);
+    const first = await send(lead, newGame("t1"), id);
+    const again = await send(lead, newGame("t1"), id);
     expect(again).toEqual(first);
     expect(await gameCount()).toBe(1);
-    expect(await refused(captain, { ...newGame("t1"), requestId: "x" })).toBe(
+    expect(await refused(lead, { ...newGame("t1"), requestId: "x" })).toBe(
       "This request is out of date.",
     );
   });
@@ -183,16 +202,16 @@ describe("team action dispatcher", () => {
   });
   it("refuses an unknown action and a stale edit of a deleted game", async () => {
     await server(true);
-    await register(captain);
-    expect(await refused(captain, { action: "nope" })).toBe("Unknown action.");
-    expect(await refused(captain, { action: "game-edit", id: "gone" })).toBe(
+    await register(lead);
+    expect(await refused(lead, { action: "nope" })).toBe("Unknown action.");
+    expect(await refused(lead, { action: "game-edit", id: "gone" })).toBe(
       "Game not found.",
     );
   });
 
   it("limits quiet hours and server defaults to managers, and team settings to the team's C/A", async () => {
     await server(true);
-    for (const who of [captain, manager, rival]) await register(who);
+    for (const who of [captain, manager, rival, lead]) await register(who);
     const hours = { quietStart: "23:00", quietEnd: "07:00" };
     expect(await section(captain, "time", hours)).toContain("manager");
     expect(await section(manager, "time", hours)).toBe("");
@@ -214,10 +233,11 @@ describe("team action dispatcher", () => {
       teamId: "t1",
       patch: { max_lines: 3 },
     };
-    expect(await refused(rival, own)).toContain("Captain");
-    expect(await refused(captain, own)).toBe("");
+    expect(await refused(rival, own)).toBe(ONLY_MANAGER);
+    expect(await refused(captain, own)).toBe(ONLY_MANAGER);
+    expect(await refused(lead, own)).toBe("");
     expect(
-      await refused(captain, {
+      await refused(lead, {
         action: "settings-team",
         teamId: "t1",
         useDefaults: true,
@@ -278,14 +298,14 @@ describe("deleting a team that has games", () => {
     );
   it("refuses while a game is still to be played, then deletes the finished ones with the team", async () => {
     await server(true);
-    await register(captain);
-    const added = await send(captain, newGame("t1"));
+    await register(lead);
+    const added = await send(lead, newGame("t1"));
     const gameId = (added as { result: { gameId: string } }).result.gameId;
     expect(await remove("t1")).toBe(
       "Finish or cancel this team's games first.",
     );
     expect(await gameCount()).toBe(1);
-    await send(captain, { action: "game-cancel", id: gameId });
+    await send(lead, { action: "game-cancel", id: gameId });
     expect(await remove("t1")).toBe("");
     expect(await gameCount()).toBe(0);
     const teams = await runInDurableObject(workshop(), (_, state) =>

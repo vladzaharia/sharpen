@@ -1,0 +1,166 @@
+@layer tokens, base, components, layout, features, print;
+
+/* Steps track tokens for Lineup, Roll call and Wrap-up. A track is a bar along the top of each step: off, on, and the step in progress. */
+@layer tokens {
+  :root {
+    --step-track-height: 4px;
+    --step-track-radius: 2px;
+    --step-track-off: var(--line-strong);
+    --step-track-on: var(--brand);
+    --step-track-on-ice: var(--accent);
+    --step-track-fill-ms: 800ms;
+    --step-track-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+    --step-gap: 6px;
+    --step-min-height: 60px;
+  }
+}
+
+@layer components {
+  .nr-seg {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 0.4rem;
+    color: var(--brand);
+    line-height: 1;
+  }
+  .nr-seg svg {
+    display: block;
+    block-size: 100%;
+    inline-size: auto;
+    fill: currentColor;
+  }
+  .nr-seg--hero {
+    block-size: 52px;
+  }
+  .nr-seg--compact {
+    block-size: 32px;
+  }
+  .nr-seg small {
+    align-self: flex-end;
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+    line-height: 1.2;
+  }
+
+  .nr-headcount {
+    display: grid;
+    gap: 0.5rem;
+    min-inline-size: 0;
+  }
+  .nr-headcount__bar {
+    display: flex;
+    gap: 2px;
+    block-size: 10px;
+    border-radius: 5px;
+    overflow: hidden;
+  }
+  .nr-headcount__bar > i {
+    flex-basis: 0;
+    flex-shrink: 1;
+  }
+  .nr-headcount__in {
+    background: var(--answer-in);
+  }
+  .nr-headcount__waitlist {
+    background: var(--accent);
+  }
+  .nr-headcount__maybe {
+    background: var(--answer-maybe);
+  }
+  .nr-headcount__out {
+    background: var(--answer-out);
+  }
+  .nr-headcount__none {
+    background: var(--answer-none);
+  }
+  .nr-headcount__legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .nr-headcount__legend li {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .nr-headcount__legend i {
+    inline-size: 8px;
+    block-size: 8px;
+    border-radius: 2px;
+  }
+  .nr-headcount__legend b {
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+  }
+
+  .nr-capacity {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.75rem;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .nr-capacity b {
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+  }
+  .nr-capacity__ticks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+  }
+  .nr-capacity__ticks i {
+    inline-size: 5px;
+    block-size: 16px;
+    border-radius: 1px;
+    background: var(--line-strong);
+  }
+  .nr-capacity__ticks i.on {
+    background: var(--brand);
+  }
+
+  .nr-day {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    flex: none;
+    inline-size: 44px;
+    color: var(--dim);
+    font-size: var(--text-xs);
+    line-height: 1.1;
+  }
+  .nr-day b {
+    color: var(--ink);
+    font-size: 1.2rem;
+    font-weight: var(--weight-strong);
+    line-height: 1.15;
+  }
+  .nr-day--today b {
+    color: var(--accent);
+  }
+
+  .nr-ice {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid var(--line-strong);
+    border-radius: 1.5rem;
+    background: var(--overlay);
+    color: var(--ink);
+  }
+  .nr-ice::before {
+    content: "";
+    position: absolute;
+    inset: 0 1.5rem auto;
+    block-size: 2px;
+    border-radius: 0 0 2px 2px;
+    background: var(--brand);
+  }
+}

@@ -130,7 +130,7 @@ const refused = async (outcome: ReturnType<typeof op>) => {
   return value as { error: string; code: string; field?: string };
 };
 const made = async () => {
-  const outcome = await dashboard(skater, { action: "game-add", ...input });
+  const outcome = await dashboard(manager, { action: "game-add", ...input });
   if ("error" in outcome) throw new Error(outcome.error);
   return (outcome.result as { gameId: string }).gameId;
 };
