@@ -3352,7 +3352,7 @@ try {
     assert.equal(Math.round(bounds.height), 120);
     await page.emulateMedia({ media: "screen" });
 
-    await page.getByRole("link", { name: "Assign label", exact: true }).click();
+    await page.getByRole("link", { name: new RegExp(labels[1].code) }).click();
     const editor = page.getByRole("dialog", {
       name: `Label ${labels[1].code}`,
       exact: true,

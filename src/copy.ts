@@ -521,6 +521,14 @@ export const alsoPosts = (kind: string, groups: string[]) =>
 /** The line for a week's post that did not go out. */
 export const postFailedIn = (kind: string, channel: string) =>
   `${kind} couldn’t post in ${channel}`;
+/** A session's post that failed: the next step, and the cause when the channel no longer exists. */
+export const sessionPostFailed = (channel: string | undefined) =>
+  channel
+    ? `${postFailedIn("Sharpen", `#${channel}`)}. Repost or change channel.`
+    : "The channel was deleted. Change channel.";
+/** A session's post that is being retried. */
+export const postRetryingIn = (channel: string) =>
+  `Retrying the post in ${channel}`;
 /** The post time label, with the server's zone. */
 export const postTimeLabel = (zone: string) => `Post time (${zone})`;
 
