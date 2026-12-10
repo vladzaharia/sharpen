@@ -537,6 +537,11 @@ export const PENALTY_CLASS_NAMES = {
 /** The two answers to a difference between the league's penalties and a person's. */
 export const USE_LEAGUE = "Use league";
 export const KEEP_OURS = "Keep ours";
+/** What a league change is about, by its kind (a Captain or Alternate decides these two). */
+export const LEAGUE_CHANGE_WHAT = {
+  result: "Result",
+  sheet: "Game sheet",
+} as const;
 
 /** Discipline words, shared by the Team page and the web profile. */
 export const THREE_PENALTY_GAMES = "3-penalty games";

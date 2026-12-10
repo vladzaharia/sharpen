@@ -1,5 +1,6 @@
 import {
   KEEP_OURS,
+  LEAGUE_CHANGE_WHAT,
   POST_DELETED,
   POST_DENIED,
   POST_FAILED,
@@ -11,8 +12,12 @@ import {
 import { postDelivery } from "../core/post-state";
 import { suspensionShownTo } from "./discipline";
 import { postRetryable } from "./games";
+import { scoreWords } from "./result";
 
 type Sql = Pick<SqlStorage, "exec">;
+
+/** The kinds of league change a Captain or Alternate decides; the rest are manager work, and penalties have `penalty-decide`. */
+export const CAPTAIN_KINDS = ["result", "sheet"] as const;
 
 /** What a Captain, an Alternate, or a manager acting for the team, sees of a game's failed post, league changes and suspensions. */
 
@@ -26,33 +31,44 @@ const REASONS = new Set([
 ]);
 
 /**
- * The game's first post that stopped for good, with the reason in words (a stored reason outside the known ones reads as
- * POST_FAILED, never a status code) and whether it can still be sent. `key` is what `post-retry` takes.
+ * The game's first post that stopped for good and is not answered, with the reason in words (a stored reason outside the
+ * known ones reads as POST_FAILED, never a status code) and whether it can still be sent. `key` is what `post-retry`
+ * takes. A failed post that can no longer be sent (the game is called off) is still reported, with `retryable` false and
+ * no Retry to show. It clears when a newer post of the game has been sent, when the game has ended (its card and
+ * reminders have no more use; the result post stays until sent), or when a retry sends it.
  */
 export function postView(
   sql: Sql,
   game: { id: string; status: string; ends_at: number },
   now: number,
 ) {
-  const failed = sql
+  const rows = sql
     .exec<{
       id: string;
       active: number;
       attempts: number;
       last_error: string | null;
+      message_id: string | null;
+      publish_at: number;
     }>(
-      "SELECT id, active, attempts, last_error FROM posts WHERE module = 'team' AND id LIKE ? AND message_id IS NULL ORDER BY publish_at, id",
+      "SELECT id, active, attempts, last_error, message_id, publish_at FROM posts WHERE module = 'team' AND id LIKE ? ORDER BY publish_at, id",
       `game:${game.id}:%`,
     )
-    .toArray()
-    .find(
-      (row) =>
-        postDelivery({
-          error: row.last_error,
-          active: row.active,
-          attempts: row.attempts,
-        }) === "failed",
-    );
+    .toArray();
+  const failed = rows.find(
+    (row) =>
+      row.message_id === null &&
+      postDelivery({
+        error: row.last_error,
+        active: row.active,
+        attempts: row.attempts,
+      }) === "failed" &&
+      !rows.some(
+        (other) =>
+          other.message_id !== null && other.publish_at > row.publish_at,
+      ) &&
+      (row.id.endsWith(":result") || game.ends_at > now),
+  );
   if (!failed)
     return {
       failed: false,
@@ -72,32 +88,12 @@ export function postView(
   };
 }
 
-const RESULT_WORDS: Record<string, string> = {
-  W: "Won",
-  L: "Lost",
-  T: "Tied",
-  OTL: "Lost in overtime",
-  SOL: "Lost in shootout",
-};
-
-type Score = {
-  for: number | null;
-  against: number | null;
-  result: string | null;
-};
-function scoreWords(value: unknown): string {
-  const score = value as Score | null;
-  if (!score || score.for === null || score.against === null) return "No score";
-  const word = score.result ? RESULT_WORDS[score.result] : undefined;
-  return `${word ? `${word} ` : ""}${score.for}–${score.against}`;
-}
-
 export type LeagueChange = {
   id: string;
   kind: string;
-  /** The difference in words: "Result" or "Game sheet". */
+  /** The difference in words (copy.ts `LEAGUE_CHANGE_WHAT`). */
   what: string;
-  /** The league's value and ours in words; null where the change has no values to show. */
+  /** The league's value and ours in words (the score line the Discord card shows); null where the change has no values to show. */
   league: string | null;
   ours: string | null;
   /** The two answers: `apply` takes the league's side, `keep` keeps ours. */
@@ -108,29 +104,48 @@ export type LeagueChange = {
   }[];
 };
 
+type ReviewScore = {
+  for: number | null;
+  against: number | null;
+  decidedIn: string | null;
+};
+
+/** A review's stored score in the words every surface uses (`scoreWords`); null while it has none. */
+const wordsOf = (score: ReviewScore | null) =>
+  score
+    ? (scoreWords({
+        goals_for: score.for,
+        goals_against: score.against,
+        decided_in: score.decidedIn,
+        status: "final",
+        result_source: "league",
+      })?.text ?? null)
+    : null;
+
 /**
  * The game's open differences from the league that a Captain or Alternate may decide (a result, a game sheet), each with
  * its two answers. Edited, missing and merge changes are manager work on the dashboard; penalties have `penalty-decide`.
  */
 export function leagueChanges(sql: Sql, gameId: string): LeagueChange[] {
   return sql
-    .exec<{ id: string; kind: string; detail: string }>(
-      "SELECT id, kind, detail FROM league_review WHERE game_id = ? AND decision IS NULL AND kind IN ('result','sheet') ORDER BY created_at, id",
+    .exec<{ id: string; kind: "result" | "sheet"; detail: string }>(
+      `SELECT id, kind, detail FROM league_review WHERE game_id = ? AND decision IS NULL AND kind IN (${CAPTAIN_KINDS.map(() => "?").join(",")}) ORDER BY created_at, id`,
       gameId,
+      ...CAPTAIN_KINDS,
     )
     .toArray()
     .map((row) => {
       const detail = JSON.parse(row.detail) as {
-        league: unknown;
-        yours: unknown;
+        league: ReviewScore | null;
+        yours: ReviewScore | null;
       };
       const result = row.kind === "result";
       return {
         id: row.id,
         kind: row.kind,
-        what: result ? "Result" : "Game sheet",
-        league: result ? scoreWords(detail.league) : null,
-        ours: result ? scoreWords(detail.yours) : null,
+        what: LEAGUE_CHANGE_WHAT[row.kind],
+        league: result ? wordsOf(detail.league) : null,
+        ours: result ? wordsOf(detail.yours) : null,
         choices: [
           { decision: "apply" as const, label: USE_LEAGUE, target: null },
           { decision: "keep" as const, label: KEEP_OURS, target: null },

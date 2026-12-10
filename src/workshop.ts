@@ -281,6 +281,7 @@ import {
   gamedayToday,
   type OpResult,
   type RefusalCode,
+  touchGame,
 } from "./team/gameday";
 import {
   applyCaptainOp,
@@ -1565,14 +1566,13 @@ export class Workshop extends DurableObject<Env> {
   }
   /** `/api/gameday/discipline`: one team's open suspensions and what its Captain may do about them. */
   async gamedayDiscipline(actor: Actor, team: unknown) {
-    return this.gamedayRead(actor, (caller, now, zone) => {
-      seedRules(this.ctx.storage);
-      return gamedayDiscipline(
+    return this.gamedayRead(actor, (caller, now, zone) =>
+      gamedayDiscipline(
         { ...caller, zone, core: this.leagueCore() },
         team,
         now,
-      );
-    });
+      ),
+    );
   }
   /**
    * `/api/gameday/action`: one Game Day op, replayed by `opId`. Rank is read
@@ -7813,6 +7813,7 @@ export class Workshop extends DurableObject<Env> {
           post.id,
           post.channel_id,
         ).rowsWritten;
+        if (wrote) this.touchGameOfPost(post);
         if (!wrote) {
           // The post moved to another channel while this message was on its way: the message
           // does not belong to it. Record it in this same step; the alarm takes it down, and
@@ -7882,6 +7883,7 @@ export class Workshop extends DurableObject<Env> {
                 : POST_REJECTED,
           post.id,
         );
+        this.touchGameOfPost(post);
         console.error(
           JSON.stringify({
             event: "post_unavailable",
@@ -7929,6 +7931,17 @@ export class Workshop extends DurableObject<Env> {
         );
       }
     }
+  }
+  /** A game's post stopped or was sent: the game's Game Day revision moves with it, in the same step as the post's own write. */
+  private touchGameOfPost(post: Pick<Post, "module" | "id">) {
+    if (post.module !== "team" || !post.id.startsWith("game:")) return;
+    const game = this.ctx.storage.sql
+      .exec<{ subject: string | null }>(
+        "SELECT subject FROM posts WHERE id = ?",
+        post.id,
+      )
+      .toArray()[0]?.subject;
+    if (game) touchGame(this.ctx.storage.sql, game);
   }
   private discordHold(): number {
     return this.ctx.storage.kv.get<number>("discord-hold") ?? 0;

@@ -1,29 +1,27 @@
-import { KEEP_OURS, USE_LEAGUE } from "../copy";
 import {
   appealOf,
   applyDisciplineAction,
-  disciplineView,
   type SuspensionRow,
   suspensionShownTo,
 } from "./discipline";
 import {
   GamedayRefusal,
-  gamedayAccess,
   gamedayTeam,
   type OpResult,
   resolveGame,
   revisionOf,
+  touchGame,
   unseenGame,
 } from "./gameday";
-import { postView } from "./gameday-captain-view";
+import { CAPTAIN_KINDS, postView } from "./gameday-captain-view";
 import {
   captainWho,
+  decideOp,
   type GameCaller,
   ownGame,
   refusing,
 } from "./gameday-games";
 import { retryGamePost } from "./games";
-import { decideReview } from "./league/sync";
 import { seedRules } from "./rules/store";
 
 /**
@@ -44,13 +42,6 @@ export const isCaptainAction = (action: unknown): action is CaptainAction =>
 
 type Sql = GameCaller["core"]["storage"]["sql"];
 
-/** The game's revision moves, so a device polling it reads the change. */
-const touch = (sql: Sql, gameId: string) =>
-  sql.exec(
-    "UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id = ?",
-    gameId,
-  );
-
 function retry(
   caller: GameCaller,
   now: number,
@@ -58,14 +49,23 @@ function retry(
 ): OpResult {
   const sql = caller.core.storage.sql;
   const game = ownGame(caller, payload.gameId);
+  // Without a key: the failed post, else the one still queued (which answers "still retrying"), else none.
   const key =
     typeof payload.key === "string"
       ? payload.key
-      : (postView(sql, game, now).key ?? "");
+      : (postView(sql, game, now).key ??
+        sql
+          .exec<{ id: string }>(
+            "SELECT id FROM posts WHERE module = 'team' AND id LIKE ? AND message_id IS NULL ORDER BY publish_at, id LIMIT 1",
+            `game:${game.id}:%`,
+          )
+          .toArray()[0]
+          ?.id.split(":")[2] ??
+        "");
   refusing(() =>
     retryGamePost(sql, captainWho(caller, game.team_id), now, game.id, key),
   );
-  touch(sql, game.id);
+  touchGame(sql, game.id);
   return {
     saved: true,
     changed: true,
@@ -80,36 +80,10 @@ function decide(
   payload: Record<string, unknown>,
 ): OpResult {
   const sql = caller.core.storage.sql;
-  const game = ownGame(caller, payload.gameId);
-  const decision = payload.decision;
-  if (decision !== "apply" && decision !== "keep")
-    throw new GamedayRefusal(
-      `Choose ${USE_LEAGUE} or ${KEEP_OURS}.`,
-      "bad-input",
-      "decision",
-    );
-  const held = sql
-    .exec<{ id: string }>(
-      "SELECT id FROM league_review WHERE id = ? AND game_id = ?",
-      String(payload.id ?? ""),
-      game.id,
-    )
-    .toArray()[0];
-  if (!held) throw new GamedayRefusal("Change not found.", "bad-input");
-  const row = refusing(() =>
-    decideReview(
-      sql,
-      captainWho(caller, game.team_id),
-      now,
-      held.id,
-      decision,
-      typeof payload.target === "string" ? payload.target : undefined,
-      caller.core,
-    ),
-  );
+  const { row, decision, game } = decideOp(caller, now, payload, CAPTAIN_KINDS);
   // A merge keeps the manual game and drops this one: the answer names the game that stands.
   const stands = resolveGame(sql, game.id) ?? game;
-  touch(sql, stands.id);
+  touchGame(sql, stands.id);
   return {
     saved: true,
     changed: true,
@@ -165,9 +139,9 @@ function mark(
       )
       .toArray()[0];
   const before = row()?.version ?? 0;
-  suspension(caller, now, game.team_id, payload);
+  suspension(caller, now, game.team_id, { ...payload, gameId: game.id });
   const after = row();
-  touch(sql, game.id);
+  touchGame(sql, game.id);
   return {
     saved: true,
     changed: (after?.version ?? 0) !== before,
@@ -236,13 +210,13 @@ export function applyCaptainOp(
   }
 }
 
-const LEADS = ["captain", "alternate"];
 const MATCHES = 30;
 const CALLED_OFF = ["cancelled", "postponed"];
 
 /**
- * `GET /api/gameday/discipline`: a team's open suspensions, the games that can count toward each and what the caller
- * may do. Null for a team the caller may not open (the reader refuses first).
+ * `GET /api/gameday/discipline`: a team's open suspensions, the team's own games that can count toward each and what the
+ * caller may do. One team at a time: a suspension that arose on another team of the caller's lists no games and offers
+ * no mark here, but `served` and `remaining` are the person's, across teams. Refuses a team the caller may not open.
  */
 export function gamedayDiscipline(
   caller: GameCaller,
@@ -250,76 +224,74 @@ export function gamedayDiscipline(
   now: number,
 ) {
   const sql = caller.core.storage.sql;
-  if (!gamedayAccess(sql, caller, teamId)) throw unseenGame();
-  const id = teamId as string;
-  const who = captainWho(caller, id);
-  const view = disciplineView(sql, who, id);
-  if (!view) throw unseenGame();
+  const id = gamedayTeam(sql, caller, teamId);
   return {
     teamId: id,
-    // Adding, editing, lifting and restoring a suspension are manager work on the dashboard.
-    may: { markServed: true, appeal: true },
-    open: view.suspensions
-      .filter((row) => row.state === "active")
+    open: sql
+      .exec<SuspensionRow & { name: string }>(
+        "SELECT s.*, p.name FROM suspensions s JOIN people p ON p.id = s.person_id WHERE s.state = 'active' ORDER BY s.on_date DESC, s.created_at DESC, s.id",
+      )
+      .toArray()
+      .filter((row) => suspensionShownTo(sql, row, id))
       .map((row) => {
-        const leads =
-          row.teamId !== null && LEADS.includes(who.rank(row.teamId) ?? "");
+        const own = row.team_id === id;
         const marks = new Map(
           sql
             .exec<{ game_id: string; state: string; version: number }>(
               "SELECT game_id, state, version FROM suspension_games WHERE person_id = ?",
-              row.personId,
+              row.person_id,
             )
             .toArray()
             .map((item) => [item.game_id, item]),
         );
-        const matches =
-          leads && row.teamId
-            ? sql
-                .exec<{ id: string; local_date: string; opponent: string }>(
-                  `SELECT id, local_date, opponent FROM games
-                   WHERE team_id = ? AND kind IN ('game','playoff') AND archived_at IS NULL
-                     AND status NOT IN (${CALLED_OFF.map(() => "?").join(",")})
-                     AND local_date > ? AND starts_at <= ?
-                   ORDER BY starts_at DESC, id LIMIT ?`,
-                  row.teamId,
-                  ...CALLED_OFF,
-                  row.onDate,
-                  now,
-                  MATCHES,
-                )
-                .toArray()
-                .reverse()
-                .map((game) => ({
-                  gameId: game.id,
-                  date: game.local_date,
-                  opponent: game.opponent,
-                  state: marks.get(game.id)?.state ?? null,
-                  version: marks.get(game.id)?.version ?? 0,
-                }))
-            : [];
-        const served = row.served.filter(
-          (item) => item.state === "served",
-        ).length;
-        const stored = sql
-          .exec<SuspensionRow>("SELECT * FROM suspensions WHERE id = ?", row.id)
-          .one();
+        const matches = own
+          ? sql
+              .exec<{ id: string; local_date: string; opponent: string }>(
+                `SELECT id, local_date, opponent FROM games
+                 WHERE team_id = ? AND kind IN ('game','playoff') AND archived_at IS NULL
+                   AND status NOT IN (${CALLED_OFF.map(() => "?").join(",")})
+                   AND local_date > ? AND starts_at <= ?
+                 ORDER BY starts_at DESC, id LIMIT ?`,
+                id,
+                ...CALLED_OFF,
+                row.on_date,
+                now,
+                MATCHES,
+              )
+              .toArray()
+              .reverse()
+              .map((game) => ({
+                gameId: game.id,
+                date: game.local_date,
+                opponent: game.opponent,
+                state: marks.get(game.id)?.state ?? null,
+                version: marks.get(game.id)?.version ?? 0,
+              }))
+          : [];
+        const served = sql
+          .exec<{ n: number }>(
+            "SELECT COUNT(*) AS n FROM suspension_games WHERE suspension_id = ? AND state = 'served'",
+            row.id,
+          )
+          .one().n;
+        const appeal = appealOf(sql, row);
         return {
           id: row.id,
-          personId: row.personId,
+          personId: row.person_id,
           name: row.name,
-          onDate: row.onDate,
+          onDate: row.on_date,
           games: row.games,
-          openEnded: row.openEnded,
+          openEnded: row.open_ended === 1,
           served,
-          remaining: row.openEnded
-            ? null
-            : Math.max(0, (row.games ?? 0) - served),
-          appealSentOn: row.appealSentOn,
-          appealDeadline: row.appealDeadline,
+          remaining:
+            row.open_ended === 1
+              ? null
+              : Math.max(0, (row.games ?? 0) - served),
+          appealSentOn: row.appeal_sent_on,
+          appealDeadline: appeal.deadline,
           version: row.version,
-          canAppeal: leads && appealOf(sql, stored).appealable,
-          canMark: leads && matches.length > 0,
+          canAppeal: own && appeal.appealable,
+          canMark: matches.length > 0,
           matches,
         };
       }),

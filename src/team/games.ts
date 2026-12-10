@@ -590,7 +590,7 @@ export function retryGamePost(
     active: row.active,
     attempts: row.attempts,
   });
-  if (state === "retrying")
+  if (state === "retrying" || (row.active === 1 && row.last_error === null))
     throw new InputError("This post is still retrying.");
   if (state !== "failed") throw new InputError("Post not found.");
   if (!postRetryable(game, key, now))

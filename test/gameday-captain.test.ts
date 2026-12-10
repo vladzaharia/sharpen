@@ -1,10 +1,15 @@
-import { evictDurableObject, runInDurableObject } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  evictDurableObject,
+  runDurableObjectAlarm,
+  runInDurableObject,
+} from "cloudflare:test";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Core } from "../src/core/module";
-import { decideReview } from "../src/team/league/sync";
+import { recordVerified } from "../src/core/slots";
+import { type Run, review as raise } from "../src/team/league/sync";
 import { teamModule } from "../src/team/module";
-import { seedRules } from "../src/team/rules/store";
-import { guildId, teamsOff, userId, workshop } from "./helpers";
+import { channelId, guildId, teamsOff, userId, workshop } from "./helpers";
+import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -37,6 +42,11 @@ const member = actor("100000000000000010", "Member", [teamRole]);
 const sharpener = actor("100000000000000011", "Sharpener", [
   teamRole,
   sharpenerRole,
+]);
+const dual = actor("100000000000000014", "Dual", [
+  teamRole,
+  otherRole,
+  captainRole,
 ]);
 const manager = actor("100000000000000012", "Manager", [managerRole]);
 const administrator = actor("100000000000000013", "Admin", [], "32");
@@ -78,6 +88,7 @@ async function seed() {
       [sharpener, "sharp"],
       [manager, "man"],
       [administrator, "adm"],
+      [dual, "dual"],
     ] as const) {
       sql.exec("INSERT INTO people (id, name) VALUES (?, ?)", person, who.name);
       sql.exec(
@@ -139,7 +150,7 @@ const make = async (teamId = "t1") => {
 };
 type Snapshot = {
   revision: number;
-  post: { failed: boolean; reason: string | null };
+  post: { failed: boolean; reason: string | null; retryable: boolean };
   leagueChanges: {
     id: string;
     kind: string;
@@ -153,14 +164,21 @@ type Snapshot = {
 const snapshot = async (who: Who, gameId: string) =>
   (await workshop().gamedayGame(who, gameId, null)).game as Snapshot;
 
-/** The card post stopped for good with a reason, or still being tried. */
-const post = (gameId: string, state: "failed" | "retrying" | "sent") =>
+/** The game's post stopped for good with a reason, still being tried, or sent. */
+const post = (
+  gameId: string,
+  state: "failed" | "retrying" | "sent",
+  key = "card",
+  publishAt = 0,
+) =>
   inServer((sql) =>
     sql.exec(
-      `INSERT INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module, subject, active, attempts, last_error)
-       VALUES (?, 'game-card', 'c', 0, 0, 0, 'team', ?, ?, ?, ?)
-       ON CONFLICT (id) DO UPDATE SET active = excluded.active, attempts = excluded.attempts, last_error = excluded.last_error`,
-      `game:${gameId}:card`,
+      `INSERT INTO posts (id, kind, channel_id, message_id, expires_at, publish_at, next_attempt, module, subject, active, attempts, last_error)
+       VALUES (?, 'game-card', 'c', ?, 0, ?, 0, 'team', ?, ?, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET active = excluded.active, attempts = excluded.attempts, last_error = excluded.last_error, message_id = excluded.message_id`,
+      `game:${gameId}:${key}`,
+      state === "sent" ? "m1" : null,
+      publishAt,
       gameId,
       state === "failed" ? 0 : 1,
       state === "sent" ? 0 : 20,
@@ -254,7 +272,6 @@ const suspend = (id = "s1", teamId: string | null = "t1", person = "mem") =>
 
 const setup = async () => {
   await seed();
-  await runInDurableObject(workshop(), (_, state) => seedRules(state.storage));
   await inServer((sql) =>
     sql.exec(
       "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES ('t1', 'mem', 'm', 0)",
@@ -289,18 +306,46 @@ const mark = (who: Who, gameId: string, state = "served", version = 0) =>
 const appeal = (who: Who, teamId = "t1", id = "s1", version = 0) =>
   op(who, { action: "susp-appeal", teamId, id, expectedVersion: version });
 
+/** A card post the alarm can send now: the channel is verified and the team has it. */
+const sendable = (gameId: string) =>
+  inServer((sql, core) => {
+    recordVerified(core.storage, [channelId]);
+    sql.exec(
+      `INSERT INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module, subject)
+       VALUES (?, 'game-card', ?, ?, 0, 0, 'team', ?)`,
+      `game:${gameId}:card`,
+      channelId,
+      Date.now() + 86_400_000,
+      gameId,
+    );
+  });
+const tick = async () => {
+  await runInDurableObject(workshop(), (_, state) =>
+    state.storage.setAlarm(Date.now()),
+  );
+  await runDurableObjectAlarm(workshop());
+};
+const sends = () =>
+  outbound.mock.calls.filter(
+    ([url, init]) =>
+      init?.method === "POST" &&
+      String(url).endsWith(`/channels/${channelId}/messages`),
+  ).length;
+
 describe("Game Day post retry", () => {
   it("shows a failed post in words and queues it again for a Captain, once per op", async () => {
     const gameId = await setup();
     expect((await snapshot(skater, gameId)).post).toEqual({
       failed: false,
       reason: null,
+      retryable: false,
     });
     await post(gameId, "failed");
     const before = await snapshot(skater, gameId);
     expect(before.post).toEqual({
       failed: true,
       reason: "Discord denied access to the channel.",
+      retryable: true,
     });
     const opId = crypto.randomUUID();
     const first = await saved(
@@ -343,14 +388,105 @@ describe("Game Day post retry", () => {
   it("refuses while the post is still being tried, and a post that is not failed", async () => {
     const gameId = await setup();
     await post(gameId, "retrying");
-    expect(await refused(retry(skater, gameId, { key: "card" }))).toMatchObject(
-      { code: "bad-input", error: "This post is still retrying." },
-    );
+    expect(await refused(retry(skater, gameId, { key: "card" }))).toEqual({
+      code: "bad-input",
+      error: "This post is still retrying.",
+    });
     expect((await snapshot(skater, gameId)).post.failed).toBe(false);
     await post(gameId, "sent");
-    expect((await refused(retry(skater, gameId, { key: "card" }))).error).toBe(
-      "Post not found.",
+    expect(await refused(retry(skater, gameId, { key: "card" }))).toEqual({
+      code: "bad-input",
+      error: "Post not found.",
+    });
+  });
+
+  it("answers a second retry while the first is queued, and sends the post once", async () => {
+    expectLogs("post_unavailable");
+    const gameId = await setup();
+    await sendable(gameId);
+    outbound.mockImplementation(
+      async () => new Response("{}", { status: 403 }),
     );
+    await tick();
+    expect((await snapshot(skater, gameId)).post.failed).toBe(true);
+    await saved(retry(skater, gameId));
+    // The real state after a retry: queued, no attempts, no error.
+    expect(await postState(gameId)).toEqual({
+      active: 1,
+      attempts: 0,
+      last_error: null,
+    });
+    expect(await refused(retry(alt, gameId))).toEqual({
+      code: "bad-input",
+      error: "This post is still retrying.",
+    });
+    outbound.mockReset();
+    outbound.mockImplementation(async () =>
+      Response.json({ id: "2000000000000001" }),
+    );
+    vi.setSystemTime(Date.now() + 5_000);
+    await tick();
+    expect(sends()).toBe(1);
+    expect((await snapshot(skater, gameId)).post.failed).toBe(false);
+    await tick();
+    expect(sends()).toBe(1);
+  });
+
+  it("moves the game's revision when its post stops for good and when it is sent", async () => {
+    expectLogs("post_unavailable");
+    const gameId = await setup();
+    await sendable(gameId);
+    const start = (await snapshot(skater, gameId)).revision;
+    outbound.mockImplementation(
+      async () => new Response("{}", { status: 403 }),
+    );
+    await tick();
+    const failed = await snapshot(skater, gameId);
+    expect(failed.post.failed).toBe(true);
+    expect(failed.revision).toBeGreaterThan(start);
+    await saved(retry(skater, gameId));
+    outbound.mockReset();
+    outbound.mockImplementation(async () =>
+      Response.json({ id: "2000000000000001" }),
+    );
+    vi.setSystemTime(Date.now() + 5_000);
+    const queued = (await snapshot(skater, gameId)).revision;
+    await tick();
+    const sent = await snapshot(skater, gameId);
+    expect(sent.post.failed).toBe(false);
+    expect(sent.revision).toBeGreaterThan(queued);
+  });
+
+  it("shows a post of a called-off game as failed with no retry, and clears it when a newer post is sent or the game ends", async () => {
+    const gameId = await setup();
+    await post(gameId, "failed");
+    await saved(op(alt, { action: "game-cancel", gameId }));
+    expect((await snapshot(skater, gameId)).post).toEqual({
+      failed: true,
+      reason: "Discord denied access to the channel.",
+      retryable: false,
+    });
+    expect(await refused(retry(skater, gameId))).toEqual({
+      code: "bad-input",
+      error: "This post can no longer be sent.",
+    });
+    // A newer post of the game that went out answers it.
+    await post(gameId, "sent", "reminder", 100);
+    expect((await snapshot(skater, gameId)).post.failed).toBe(false);
+    await inServer((sql) =>
+      sql.exec("DELETE FROM posts WHERE id = ?", `game:${gameId}:reminder`),
+    );
+    expect((await snapshot(skater, gameId)).post.failed).toBe(true);
+    // The game ending clears a card that did not go out; the result post stays until sent.
+    await inServer((sql) =>
+      sql.exec("UPDATE games SET ends_at = 1 WHERE id = ?", gameId),
+    );
+    expect((await snapshot(skater, gameId)).post.failed).toBe(false);
+    await post(gameId, "failed", "result");
+    expect((await snapshot(skater, gameId)).post).toMatchObject({
+      failed: true,
+      retryable: false,
+    });
   });
 
   it("answers a Captain of another team, a sharpener and a player with one refusal; a manager acts for any team", async () => {
@@ -405,6 +541,49 @@ describe("Game Day league changes", () => {
     expect(await goalsOf(gameId)).toBe(3);
   });
 
+  it("words a score as the Discord card and the web do, and a sheet change has no values", async () => {
+    const gameId = await setup();
+    await review(gameId, "rv1", "result", "", {
+      league: { for: 2, against: 3, decidedIn: "OT", result: "OTL" },
+      yours: { for: null, against: null, decidedIn: null, result: null },
+    });
+    await review(gameId, "rv2", "sheet", "", { league: {}, yours: {} });
+    const shown = (await snapshot(skater, gameId)).leagueChanges;
+    expect(
+      shown.map(({ id, what, league, ours }) => ({ id, what, league, ours })),
+    ).toEqual([
+      { id: "rv1", what: "Result", league: "Lost 2–3 in overtime", ours: null },
+      { id: "rv2", what: "Game sheet", league: null, ours: null },
+    ]);
+  });
+
+  it("moves an open game's revision when a league sync raises, changes and closes a change", async () => {
+    const gameId = await setup();
+    const run = (sql: SqlStorage) =>
+      ({ sql, now: 5, result: { held: [] } }) as unknown as Run;
+    const held = {
+      kind: "result",
+      subject: `game:${gameId}`,
+      gameId,
+      teamId: "t1",
+    } as const;
+    const step = (league: unknown, yours: unknown) =>
+      inServer((sql) => raise(run(sql), held as never, league, yours));
+    const before = (await snapshot(skater, gameId)).revision;
+    expect(await step(score(3, 2, "W"), score(2, 3, "L"))).toBe("held");
+    const raised = await snapshot(skater, gameId);
+    expect(raised.revision).toBeGreaterThan(before);
+    expect(raised.leagueChanges).toHaveLength(1);
+    expect(await step(score(4, 2, "W"), score(2, 3, "L"))).toBe("held");
+    const changed = await snapshot(skater, gameId);
+    expect(changed.revision).toBeGreaterThan(raised.revision);
+    expect(changed.leagueChanges[0]?.league).toBe("Won 4–2");
+    expect(await step(score(2, 3, "L"), score(2, 3, "L"))).toBe("agree");
+    const closed = await snapshot(skater, gameId);
+    expect(closed.revision).toBeGreaterThan(changed.revision);
+    expect(closed.leagueChanges).toEqual([]);
+  });
+
   it("does not offer a change only a manager decides, to a Captain or to a manager acting in Game Day", async () => {
     const gameId = await setup();
     await review(gameId, "rv1", "edited", "rink", {
@@ -413,9 +592,9 @@ describe("Game Day league changes", () => {
     });
     expect((await snapshot(skater, gameId)).leagueChanges).toEqual([]);
     for (const who of [skater, manager])
-      expect(await refused(decide(who, gameId, "apply"))).toMatchObject({
+      expect(await refused(decide(who, gameId, "apply"))).toEqual({
         code: "bad-input",
-        error: "Only a manager can decide this.",
+        error: "Change not found.",
       });
     expect(await rinkOf(gameId)).toBe("Rink 2");
     expect(await decision()).toBeNull();
@@ -425,12 +604,36 @@ describe("Game Day league changes", () => {
     const gameId = await setup();
     await review(gameId);
     const stranger = await make();
-    expect((await refused(decide(skater, stranger, "keep"))).error).toBe(
-      "Change not found.",
-    );
-    expect(await refused(decide(skater, gameId, "later"))).toMatchObject({
+    expect(await refused(decide(skater, stranger, "keep"))).toEqual({
       code: "bad-input",
+      error: "Change not found.",
+    });
+    expect(await refused(decide(skater, gameId, "later"))).toEqual({
+      code: "bad-input",
+      error: "Choose Use league or Keep ours.",
       field: "decision",
+    });
+    // A change of the other team's game, with the other team's id, is not found from this one.
+    const reds = await make("t2");
+    await inServer((sql) =>
+      sql.exec(
+        `INSERT INTO league_review (id, game_id, team_id, kind, subject, field, detail, created_at, updated_at)
+         VALUES ('rv9', ?, 't2', 'result', ?, '', ?, 1, 1)`,
+        reds,
+        `game:${reds}`,
+        JSON.stringify({ league: score(1, 0, "W"), yours: score(0, 1, "L") }),
+      ),
+    );
+    expect(
+      await refused(decide(skater, gameId, "keep", { id: "rv9" })),
+    ).toEqual({
+      code: "bad-input",
+      error: "Change not found.",
+    });
+    expect(
+      await refused(decide(skater, reds, "keep", { id: "rv9" })),
+    ).toMatchObject({
+      code: "not-captain",
     });
     const first = await refused(decide(rival, gameId, "keep"));
     expect(first.code).toBe("not-captain");
@@ -441,40 +644,31 @@ describe("Game Day league changes", () => {
     expect(await decision()).toBe("keep");
   });
 
-  it("lets one side win when Discord and Game Day answer the same change", async () => {
+  it("lets one side win when the dashboard and Game Day answer the same change", async () => {
     const gameId = await setup();
-    const asManager = {
-      access: { manager: true },
-      rank: () => null,
-      actorId: manager.id,
-    };
+    const onDashboard = (id: string, choice: string) =>
+      dashboard(manager, { action: "league-decide", id, decision: choice });
     await review(gameId);
-    // Game Day first: the other surface gets the existing answer.
+    // Game Day first: the dashboard gets the existing answer.
     await saved(decide(skater, gameId, "apply"));
-    const late = await inServer((sql, core) => {
-      try {
-        decideReview(sql, asManager, 1, "rv1", "keep", undefined, core);
-        return "decided";
-      } catch (error) {
-        return (error as Error).message;
-      }
+    expect(await onDashboard("rv1", "keep")).toMatchObject({
+      error: "Already decided.",
     });
-    expect(late).toBe("Already decided.");
     expect(await goalsOf(gameId)).toBe(3);
-    // The other surface first: Game Day is refused with the same answer, and nothing changes.
+    // The dashboard first: Game Day is refused with the same answer, and nothing changes.
     await review(gameId, "rv3", "result", "", {
       league: score(5, 0, "W"),
       yours: score(3, 2, "W"),
     });
-    await inServer((sql, core) =>
-      decideReview(sql, asManager, 1, "rv3", "keep", undefined, core),
-    );
-    const before = await revisionOfGame(gameId);
+    const open = await revisionOfGame(gameId);
+    expect(await onDashboard("rv3", "keep")).not.toHaveProperty("error");
+    const answered = await revisionOfGame(gameId);
+    expect(answered).toBeGreaterThan(open);
     expect(
       await refused(decide(skater, gameId, "apply", { id: "rv3" })),
-    ).toMatchObject({ code: "bad-input", error: "Already decided." });
+    ).toEqual({ code: "bad-input", error: "Already decided." });
     expect(await goalsOf(gameId)).toBe(3);
-    expect(await revisionOfGame(gameId)).toBe(before);
+    expect(await revisionOfGame(gameId)).toBe(answered);
   });
 });
 
@@ -496,8 +690,9 @@ describe("Game Day suspensions", () => {
       current: { gameId, personId: "mem", state: "served", version: 1 },
     });
     expect(await saved(op(skater, body, opId))).toEqual(first);
-    expect(await refused(mark(skater, gameId, "not-served", 0))).toMatchObject({
+    expect(await refused(mark(skater, gameId, "not-served", 0))).toEqual({
       code: "bad-input",
+      error: "This game changed. Reload and try again.",
     });
     const again = await saved(mark(alt, gameId, "not-served", 1));
     expect(again.current).toMatchObject({ state: "not-served", version: 2 });
@@ -522,7 +717,10 @@ describe("Game Day suspensions", () => {
     });
     expect(first.current?.appealSentOn).toEqual(expect.any(String));
     expect(await saved(op(skater, body, opId))).toEqual(first);
-    expect((await refused(appeal(alt, "t1", "s1", 0))).code).toBe("bad-input");
+    expect(await refused(appeal(alt, "t1", "s1", 0))).toEqual({
+      code: "bad-input",
+      error: "This suspension changed. Reload and try again.",
+    });
   });
 
   it("gives a rival Captain, a sharpener and a player one refusal, and a manager what a Captain gets", async () => {
@@ -543,9 +741,10 @@ describe("Game Day suspensions", () => {
     await saved(appeal(administrator));
     // Adding, lifting and the rest stay on the dashboard.
     for (const action of ["susp-add", "susp-lift", "susp-edit", "susp-restore"])
-      expect((await refused(op(manager, { action, gameId }))).code).toBe(
-        "unknown-action",
-      );
+      expect(await refused(op(manager, { action, gameId }))).toEqual({
+        code: "unknown-action",
+        error: "Unknown action.",
+      });
   });
 
   it("flags a suspended player in the snapshot without the length or reason", async () => {
@@ -555,6 +754,109 @@ describe("Game Day suspensions", () => {
     const flags = shown.people.filter((person) => person.suspended);
     expect(flags.map((person) => person.id)).toEqual(["mem"]);
     expect(JSON.stringify(shown)).not.toContain("private reason");
+  });
+
+  it("keeps each field to the team: another team's person, and a player on both teams", async () => {
+    const gameId = await setup();
+    await suspend();
+    // A person of the other team is refused like an unknown one.
+    const outsider = await refused(
+      op(skater, {
+        action: "susp-game-mark",
+        gameId,
+        personId: "riv",
+        state: "served",
+        expectedVersion: 0,
+      }),
+    );
+    expect(outsider).toEqual({
+      code: "bad-input",
+      error: "Choose a player on the team.",
+      field: "personId",
+    });
+    expect(
+      await refused(
+        op(skater, {
+          action: "susp-game-mark",
+          gameId,
+          personId: "nobody",
+          state: "served",
+          expectedVersion: 0,
+        }),
+      ),
+    ).toEqual(outsider);
+    // A player on both teams whose suspension arose on the other team: it counts no blue game.
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES ('t1', 'riv', 'm', 0)",
+      ),
+    );
+    await suspend("s3", "t2", "riv");
+    expect(
+      await refused(
+        op(skater, {
+          action: "susp-game-mark",
+          gameId,
+          personId: "riv",
+          state: "served",
+          expectedVersion: 0,
+        }),
+      ),
+    ).toEqual({
+      code: "bad-input",
+      error: "No suspension counts this game.",
+    });
+    // The blue Captain sees it, and may not appeal it: the red Captains and the player may.
+    expect(await refused(appeal(skater, "t1", "s3"))).toEqual({
+      code: "bad-input",
+      error:
+        "Only the player, a Captain, an Alternate or a manager can record this.",
+    });
+  });
+
+  it("reads one team at a time for a Captain of two teams", async () => {
+    const blue = await setup();
+    const red = await make("t2");
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES ('t2', 'mem', 'm', 0)",
+      );
+      for (const id of [blue, red])
+        sql.exec(
+          "UPDATE games SET starts_at = 1700000000, ends_at = 1700003600, local_date = '2030-06-01' WHERE id = ?",
+          id,
+        );
+    });
+    await suspend("s3", "t2", "mem");
+    await saved(mark(dual, red));
+    const read = async (team: string) =>
+      (await workshop().gamedayDiscipline(dual, team)).view?.open ?? [];
+    // Viewed as red: the red game and its mark.
+    expect(await read("t2")).toMatchObject([
+      {
+        id: "s3",
+        served: 1,
+        remaining: 1,
+        canMark: true,
+        matches: [{ gameId: red, state: "served" }],
+      },
+    ]);
+    // Viewed as blue: the suspension is shown, with the person's count, and none of red's games.
+    const shown = await read("t1");
+    expect(shown).toMatchObject([
+      {
+        id: "s3",
+        served: 1,
+        remaining: 1,
+        canMark: false,
+        canAppeal: false,
+        matches: [],
+      },
+    ]);
+    expect(JSON.stringify(shown)).not.toContain(red);
+    expect(await mark(dual, blue)).toMatchObject({
+      error: "No suspension counts this game.",
+    });
   });
 
   it("reads a team's open suspensions and what its Captain may do", async () => {
@@ -572,7 +874,6 @@ describe("Game Day suspensions", () => {
     expect(own.error).toBeNull();
     expect(own.view).toMatchObject({
       teamId: "t1",
-      may: { markServed: true, appeal: true },
       open: [
         {
           id: "s1",
@@ -653,7 +954,60 @@ describe("Game Day Captain actions, restarts and gates", () => {
     expect((await postState(gameId)).active).toBe(0);
   });
 
-  it("refuses while Teams is off and while the server is paused", async () => {
+  it("replays every Captain op after the server restarts, without applying twice", async () => {
+    const gameId = await setup();
+    await suspend();
+    await review(gameId);
+    const bodies = [
+      { action: "league-decide", gameId, id: "rv1", decision: "apply" },
+      {
+        action: "susp-game-mark",
+        gameId,
+        personId: "mem",
+        state: "served",
+        expectedVersion: 0,
+      },
+      { action: "susp-appeal", teamId: "t1", id: "s1", expectedVersion: 0 },
+    ];
+    for (const body of bodies) {
+      const opId = crypto.randomUUID();
+      const first = await saved(op(skater, body, opId));
+      await evictDurableObject(workshop());
+      expect(await saved(op(skater, body, opId))).toEqual(first);
+    }
+    expect(await goalsOf(gameId)).toBe(3);
+    expect(
+      await inServer((sql) => ({
+        mark: sql
+          .exec<{ version: number }>(
+            "SELECT version FROM suspension_games WHERE game_id = ?",
+            gameId,
+          )
+          .one().version,
+        appeal: sql
+          .exec<{ version: number }>(
+            "SELECT version FROM suspensions WHERE id = 's1'",
+          )
+          .one().version,
+      })),
+    ).toEqual({ mark: 1, appeal: 1 });
+  });
+
+  it("marks the standing game for a queued op naming a game a merge absorbed", async () => {
+    const gameId = await setup();
+    await suspend();
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO gameday_ops (id, result, created_at) VALUES ('redirect:gone', ?, 0)",
+        JSON.stringify({ to: gameId }),
+      ),
+    );
+    expect(await saved(mark(skater, "gone"))).toMatchObject({
+      current: { gameId, state: "served" },
+    });
+  });
+
+  it("refuses while the server is paused", async () => {
     const gameId = await setup();
     await post(gameId, "failed");
     await runInDurableObject(workshop(), (_, state) =>

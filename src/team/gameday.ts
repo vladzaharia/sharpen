@@ -151,18 +151,26 @@ type Sql = Pick<SqlStorage, "exec">;
  * GD1b: the four actions above call the dashboard's functions (`retryGamePost`, `decideReview`,
  * `applyDisciplineAction`) as a Captain of the team (a manager acting for the team gets what a Captain
  * gets, no more) and are replayed by `opId` like the rest. Refusals are the existing ones: a post that is
- * still being tried is bad-input, a change already decided is bad-input "Already decided.", a suspension
- * written meanwhile is a bad-input refusal naming the stale version. `current`: post-retry {gameId, key};
+ * still being tried is bad-input, a change already decided is bad-input "Already decided.", a mark or an appeal
+ * on a suspension written meanwhile is bad-input "This game changed. Reload and try again." or "This suspension
+ * changed. Reload and try again." (no version named). league-decide takes only a result or a game sheet change:
+ * any other id or kind is bad-input "Change not found.". `current`: post-retry {gameId, key};
  * league-decide {reviewId, decision, gameId} (gameId is the game that stands: a merge drops this one);
  * susp-game-mark {gameId, personId, state, version}; susp-appeal {id, version, appealSentOn} with revision 0
  * (an appeal belongs to a suspension, not a game). Adding, editing, lifting and restoring a suspension, and
- * the dashboard's wider powers, stay with managers. The game snapshot gains `post: {failed, reason}` (reason in
- * words, null unless failed), `leagueChanges: [{id, kind, what, league, ours, choices: [{decision, label,
- * target}]}]` and `people[].suspended` (an active suspension a Captain of the team may know of; no more).
- *   GET  /api/gameday/discipline?team   the team's open suspensions, per player the team's games that can
- *     count, `canMark`, `canAppeal`, and `may` (gameday-captain.ts)
- * Revisions move on these ops, not on a post failing in delivery or a league sync; a device reads those at its
- * next poll without `since` or the next change that moves the revision.
+ * the dashboard's wider powers, stay with managers.
+ * The game snapshot gains `post: {failed, reason, retryable}`, `leagueChanges: [{id, kind, what, league, ours,
+ * choices: [{decision, label, target}]}]` and `people[].suspended` (an active suspension a Captain of the team
+ * may know of; no more). `post` is the game's first post that stopped for good (reason in words, null unless
+ * failed). `retryable` false (the game is called off) means show it as failed with no Retry: post-retry would
+ * refuse. A failed post clears from `post` when a newer post of the game has been sent, when the game has ended
+ * (all but the result post), or when a retry sends it. GD5: the alert is `post.failed`; show Retry only when
+ * `post.retryable`. The game's revision moves when a post stops for good, when a post is sent, when a league sync
+ * raises or closes a change, and when one is answered from any surface; `people[].suspended` is read at each
+ * snapshot, but a suspension written on another surface, and the game ending, do not move the revision: they show at the next change or the next read without `since`.
+ *   GET  /api/gameday/discipline?team   the team's open suspensions; per player the team's own games that can
+ *     count (`matches`, empty for a suspension that arose on another of the caller's teams), `served` and
+ *     `remaining` (the person's, across teams), `canMark` and `canAppeal` (gameday-captain.ts)
  *
  * Snapshot fields added by T24 (additive; none renamed): team.minDressed; roster.slots[].rankUsed
  * and vacatedBy (a person id: who left the place); roster.staged (players whose spot differs from
@@ -356,6 +364,13 @@ export const revisionOf = (sql: Sql, gameId: string) =>
       gameId,
     )
     .one().gameday_revision;
+
+/** Moves a game's revision, for a change no trigger sees (a post that stopped, a league change raised or answered), so a device polling it reads the change. */
+export const touchGame = (sql: Sql, gameId: string) =>
+  sql.exec(
+    "UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id = ?",
+    gameId,
+  );
 
 /** The game an id names, following the redirect a merge left when the id was absorbed into another game. */
 export function resolveGame(sql: Sql, gameId: unknown): Game | undefined {
@@ -1133,9 +1148,11 @@ export function gamedaySnapshot(
     mvp: award && awardView(sql, award),
     alerts: alertViews(sql, gameId, roster),
     penalties: penaltyView(sql, gameId),
-    post: (({ failed, reason }) => ({ failed, reason }))(
-      postView(sql, game, now),
-    ),
+    post: (({ failed, reason, retryable }) => ({
+      failed,
+      reason,
+      retryable,
+    }))(postView(sql, game, now)),
     leagueChanges: leagueChanges(sql, gameId),
     revision: game.gameday_revision,
   };
