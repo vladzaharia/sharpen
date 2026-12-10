@@ -1,3 +1,8 @@
+import type { Core } from "./core/module";
+import { SLOT_REGISTRY, type SlotId } from "./core/module-registry";
+import { channelOf, resolveChannel } from "./core/slots";
+import { DiscordError, discordRequest } from "./discord";
+
 export interface ChannelOverwrite {
   id: string;
   type: number;
@@ -78,4 +83,72 @@ export function hasPostPermissions(permissions: bigint) {
 export function hasThreadPermissions(permissions: bigint) {
   const needed = VIEW_CHANNEL | CREATE_PRIVATE_THREADS | SEND_IN_THREADS;
   return (permissions & needed) === needed;
+}
+
+/** "unset": no channel serves the slot (a DM or no post). "missing": deleted or unreadable. "cant-post": the bot lacks a permission the slot needs. */
+export type SlotHealth = "ok" | "unset" | "missing" | "cant-post";
+
+/**
+ * The one answer to whether a slot works, for the effective channel it resolves to; Settings,
+ * the Teams page and the Discord cards all ask here.
+ */
+export async function slotHealth(
+  core: Core,
+  slotId: SlotId,
+  teamId?: string,
+): Promise<SlotHealth> {
+  const channelId = channelOf(resolveChannel(core, slotId, teamId));
+  if (!channelId) return "unset";
+  const env = core.env;
+  const guildId =
+    core.storage.kv.get<string>("guild-id") ?? core.league?.guildId;
+  if (!env || !guildId) return "unset";
+  const botId = env.DISCORD_APPLICATION_ID;
+  const token = env.DISCORD_BOT_TOKEN;
+  let granted: bigint;
+  try {
+    const [member, roles, channel] = await Promise.all([
+      discordRequest<{ roles: string[] }>(
+        "GET",
+        `/guilds/${guildId}/members/${botId}`,
+        undefined,
+        token,
+      ),
+      discordRequest<{ id: string; permissions: string }[]>(
+        "GET",
+        `/guilds/${guildId}/roles`,
+        undefined,
+        token,
+      ),
+      discordRequest<{ permission_overwrites?: ChannelOverwrite[] }>(
+        "GET",
+        `/channels/${channelId}`,
+        undefined,
+        token,
+      ),
+    ]);
+    granted = channelPermissions(
+      guildId,
+      botId,
+      member?.roles ?? [],
+      roles ?? [],
+      channel?.permission_overwrites ?? [],
+    );
+  } catch (error) {
+    if (
+      error instanceof DiscordError &&
+      (error.status === 403 || error.status === 404)
+    )
+      return "missing";
+    throw error;
+  }
+  if (!canViewChannel(granted)) return "missing";
+  const needs = SLOT_REGISTRY[slotId].needs;
+  const allowed =
+    needs === "thread"
+      ? hasThreadPermissions
+      : needs === "pin"
+        ? hasPanelPermissions
+        : hasPostPermissions;
+  return allowed(granted) ? "ok" : "cant-post";
 }

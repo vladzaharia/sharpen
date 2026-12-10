@@ -12,6 +12,10 @@ export const DEFAULT_TEAM_SETTINGS = {
   fetchScope: "full" as FetchScope,
   /** Where league alerts post; null: they don't post. */
   alertsChannelId: null as string | null,
+  /** The slot `team.captains`: the server-wide Captains channel; null: not set. */
+  captainsChannelId: null as string | null,
+  /** The slot `team.games`: cards for teams without a channel; null: not set. */
+  gamesChannelId: null as string | null,
   /** Start a found season by itself when every team carries over (design 8.3). */
   autoRollover: false,
 };
@@ -57,15 +61,23 @@ export function validateTeamSettings(
     DEFAULT_TEAM_SETTINGS.fetchScope;
   if (!FETCH_SCOPES.includes(scope as FetchScope))
     throw new InputError("Pick Off, Schedule or Full.", "fetchScope");
-  const channel =
-    given.alertsChannelId !== undefined
-      ? given.alertsChannelId
-      : (previous?.alertsChannelId ?? null);
-  if (
-    channel !== null &&
-    (typeof channel !== "string" || !/^\d{17,20}$/.test(channel))
-  )
-    throw new InputError("Choose a channel.", "alertsChannelId");
+  const channels = Object.fromEntries(
+    (["alertsChannelId", "captainsChannelId", "gamesChannelId"] as const).map(
+      (key) => {
+        const channel =
+          given[key] !== undefined ? given[key] : (previous?.[key] ?? null);
+        if (
+          channel !== null &&
+          (typeof channel !== "string" || !/^\d{17,20}$/.test(channel))
+        )
+          throw new InputError("Choose a channel.", key);
+        return [key, channel];
+      },
+    ),
+  ) as Pick<
+    TeamSettings,
+    "alertsChannelId" | "captainsChannelId" | "gamesChannelId"
+  >;
   const auto = given.autoRollover ?? previous?.autoRollover ?? false;
   if (typeof auto !== "boolean")
     throw new InputError("Choose on or off.", "autoRollover");
@@ -73,7 +85,7 @@ export function validateTeamSettings(
     ...DEFAULT_TEAM_SETTINGS,
     ...quiet,
     fetchScope: scope as FetchScope,
-    alertsChannelId: channel,
+    ...channels,
     autoRollover: auto,
   };
 }

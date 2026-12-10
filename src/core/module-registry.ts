@@ -1,4 +1,4 @@
-import { MODULE_NAMES } from "../copy";
+import { MODULE_NAMES, type SLOT_COPY } from "../copy";
 
 /**
  * The modules a server can switch, as pure data shared by the Worker and the
@@ -20,6 +20,109 @@ export const MODULES: readonly ModuleDescriptor[] = [
   { id: "sharpening", name: MODULE_NAMES.sharpening, default: "on" },
   { id: "stick-puck", name: MODULE_NAMES["stick-puck"], default: "on" },
 ];
+
+/** Where a slot is stored: a path into the settings, or a team's own channel. */
+export type SlotId = keyof typeof SLOT_COPY;
+/** What a slot's channel must allow the bot: post, post and pin, or start a private thread. */
+export type SlotNeeds = "post" | "pin" | "thread";
+/** After the fallback slots: a DM, the channel the command ran in, or no post. */
+export type SlotEnd = "dm" | "invoked" | "none";
+
+/**
+ * A channel slot (settings design 3.1): every place a module posts. A server maps each to one
+ * existing channel, and several slots may share one. The bot never creates a channel. A module
+ * that is off declares no slots in effect: its stored values are kept, and `resolveChannel`
+ * answers none for them.
+ */
+export type ChannelSlot = {
+  id: SlotId;
+  /** "core" slots never switch off. */
+  module: ModuleId | "core";
+  scope: "server" | "team";
+  /** Dotted path into the stored settings, or `teams.channel_id` for a team's own channel. */
+  stored: string;
+  /** Tried in order by their own stored value only, not by their chains: a Captains thread never lands in the Game posts channel. */
+  fallback: readonly SlotId[];
+  end: SlotEnd;
+  needs: SlotNeeds;
+  editor: "admin" | "manager";
+};
+
+export const CHANNEL_SLOTS: readonly ChannelSlot[] = [
+  {
+    id: "core.announcements",
+    module: "core",
+    scope: "server",
+    stored: "announcementsChannelId",
+    fallback: [],
+    end: "none",
+    needs: "post",
+    editor: "admin",
+  },
+  {
+    id: "sharpening.sessions",
+    module: "sharpening",
+    scope: "server",
+    stored: "announcementChannelId",
+    fallback: ["core.announcements"],
+    end: "invoked",
+    needs: "post",
+    editor: "admin",
+  },
+  {
+    id: "sharpening.panel",
+    module: "sharpening",
+    scope: "server",
+    stored: "sharpening.panelChannelId",
+    fallback: ["sharpening.sessions", "core.announcements"],
+    end: "invoked",
+    needs: "pin",
+    editor: "admin",
+  },
+  {
+    id: "team.channel",
+    module: "team",
+    scope: "team",
+    stored: "teams.channel_id",
+    fallback: ["team.games", "core.announcements"],
+    end: "none",
+    needs: "post",
+    editor: "manager",
+  },
+  {
+    id: "team.games",
+    module: "team",
+    scope: "server",
+    stored: "team.gamesChannelId",
+    fallback: ["core.announcements"],
+    end: "none",
+    needs: "post",
+    editor: "manager",
+  },
+  {
+    id: "team.captains",
+    module: "team",
+    scope: "server",
+    stored: "team.captainsChannelId",
+    fallback: ["team.channel"],
+    end: "dm",
+    needs: "thread",
+    editor: "manager",
+  },
+  {
+    id: "team.leagueAlerts",
+    module: "team",
+    scope: "server",
+    stored: "team.alertsChannelId",
+    fallback: [],
+    end: "none",
+    needs: "post",
+    editor: "manager",
+  },
+];
+export const SLOT_REGISTRY = Object.fromEntries(
+  CHANNEL_SLOTS.map((slot) => [slot.id, slot]),
+) as Record<SlotId, ChannelSlot>;
 
 /**
  * Who owns a Workshop entry point (settings design 2.5): a module, refused while it is off;

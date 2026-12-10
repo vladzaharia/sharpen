@@ -15,6 +15,8 @@ export const DEFAULT_SETTINGS = {
   priorityRoleId: "",
   bookingRoleId: "",
   announcementChannelId: "",
+  /** The slot `core.announcements`: posts without their own channel. */
+  announcementsChannelId: "",
   slotMinutes: 5,
   maxSlots: 20,
   announcementDaysBefore: 3,
@@ -23,7 +25,13 @@ export const DEFAULT_SETTINGS = {
   cyclesPerBlade: 4,
   lowRingPercent: 20,
   team: DEFAULT_TEAM_SETTINGS,
-  sharpening: { offerHoldDays: 14, offerExtra: 0, offerSweepHours: 24 },
+  sharpening: {
+    offerHoldDays: 14,
+    offerExtra: 0,
+    offerSweepHours: 24,
+    /** The slot `sharpening.panel`. */
+    panelChannelId: "",
+  },
 };
 export type Settings = typeof DEFAULT_SETTINGS;
 export type Actor = {
@@ -103,6 +111,20 @@ export function validateSettings(
       throw new InputError("Choose a role other than @everyone.", key);
     settings[key] = value;
   }
+  // A save from a screen without the Announcements slot keeps it.
+  const announcements =
+    (input as Record<string, unknown>).announcementsChannelId ??
+    previous?.announcementsChannelId ??
+    "";
+  if (
+    typeof announcements !== "string" ||
+    (announcements !== "" && !isSnowflake(announcements))
+  )
+    throw new InputError(
+      "Choose a role or channel from the list.",
+      "announcementsChannelId",
+    );
+  settings.announcementsChannelId = announcements;
   const managers = (input as Record<string, unknown>).managerRoleIds ?? [];
   if (
     !Array.isArray(managers) ||
@@ -180,6 +202,10 @@ export function validateSettings(
       throw new InputError(`${name}: choose ${min}–${max}.`, key);
     settings.sharpening[key] = value;
   }
+  const panel = given.panelChannelId ?? stored.panelChannelId;
+  if (typeof panel !== "string" || (panel !== "" && !isSnowflake(panel)))
+    throw new InputError("Choose a channel.", "panelChannelId");
+  settings.sharpening.panelChannelId = panel;
   settings.team = validateTeamSettings(
     (input as Record<string, unknown>).team,
     previous?.team,

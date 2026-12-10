@@ -58,6 +58,33 @@ export const MODULE_NAMES = {
   sharpening: "Sharpening",
   "stick-puck": "Stick and Puck",
 } as const;
+/** Channel slots: the label and what the slot receives (`src/core/module-registry.ts`, settings design 3.2). */
+export const SLOT_COPY = {
+  "core.announcements": {
+    label: "Announcements",
+    receives: "Posts without their own channel",
+  },
+  "sharpening.sessions": { label: "Sessions", receives: "Session posts" },
+  "sharpening.panel": { label: "Service panel", receives: "The booking panel" },
+  "team.channel": { label: "Team channel", receives: "Game cards and results" },
+  "team.games": {
+    label: "Game posts",
+    receives: "Cards for teams without a channel",
+  },
+  "team.captains": {
+    label: "Captains",
+    receives: "Captain alerts, a private thread per team",
+  },
+  "team.leagueAlerts": {
+    label: "League alerts",
+    receives: "Season and sync problems",
+  },
+} as const;
+/** The badge of a slot that is set but not working; a working or unset slot gets none. */
+export const SLOT_BADGE = {
+  missing: "Missing",
+  "cant-post": "Can't post",
+} as const;
 export const TEAMS_OFF = `${MODULE_NAMES.team} is off`;
 /** Rulebook names, one per book (`src/team/rules/books/books.ts`). */
 export const RULEBOOK_NAMES: Record<BookId, string> = {

@@ -75,6 +75,7 @@ import {
   withdrawSessionOffers,
   withdrawSurplus,
 } from "./core/offers";
+import { channelOf, resolveChannel } from "./core/slots";
 import { TeamLogos } from "./core/team-logos";
 import { readTourProgress, writeTourProgress } from "./core/tour-progress";
 import {
@@ -829,6 +830,9 @@ export class Workshop extends DurableObject<Env> {
     return this.teamOff();
   }
   /** A module's core with this server's way to `LeagueFeed` (design 5.3). */
+  private slotCore(): Core {
+    return { storage: this.ctx.storage };
+  }
   private leagueCore(): Core {
     return {
       storage: this.ctx.storage,
@@ -3839,8 +3843,14 @@ export class Workshop extends DurableObject<Env> {
       );
       config.channelId = String(
         options.get("channel") ||
-          settings.announcementChannelId ||
-          config.channelId,
+          channelOf(
+            resolveChannel(
+              this.slotCore(),
+              "sharpening.sessions",
+              undefined,
+              config.channelId,
+            ),
+          ),
       );
       if (!isSnowflake(config.channelId))
         throw new InputError("Choose a Discord channel.");
@@ -3912,8 +3922,14 @@ export class Workshop extends DurableObject<Env> {
       this.operator(actor);
       const targetChannel = String(
         options.get("channel") ||
-          this.settings().announcementChannelId ||
-          i.channel_id,
+          channelOf(
+            resolveChannel(
+              this.slotCore(),
+              "sharpening.panel",
+              undefined,
+              i.channel_id,
+            ),
+          ),
       );
       if (!isSnowflake(targetChannel))
         throw new InputError("Choose a Discord channel.");
@@ -5809,7 +5825,10 @@ export class Workshop extends DurableObject<Env> {
     if (!replay && payload.action === "panel")
       await this.assertPanelPermissions(
         guildId,
-        String(payload.channelId || this.settings().announcementChannelId),
+        String(
+          payload.channelId ||
+            channelOf(resolveChannel(this.slotCore(), "sharpening.panel")),
+        ),
       );
     if (!replay && payload.action === "post-channel")
       await this.assertPanelPermissions(
@@ -6043,7 +6062,8 @@ export class Workshop extends DurableObject<Env> {
       )
         throw new InputError("Schedule between 1 and 60 sessions at once.");
       const channelId = String(
-        payload.channelId || settings.announcementChannelId || "",
+        payload.channelId ||
+          channelOf(resolveChannel(this.slotCore(), "sharpening.sessions")),
       );
       if (!isSnowflake(channelId))
         throw new InputError("Choose a Discord channel.");
@@ -6204,7 +6224,8 @@ export class Workshop extends DurableObject<Env> {
       } else this.close(config);
     } else if (payload.action === "panel") {
       const channelId = String(
-        payload.channelId || settings.announcementChannelId || "",
+        payload.channelId ||
+          channelOf(resolveChannel(this.slotCore(), "sharpening.panel")),
       );
       if (!isSnowflake(channelId))
         throw new InputError("Choose a Discord channel.");
