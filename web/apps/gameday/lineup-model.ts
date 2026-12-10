@@ -68,6 +68,14 @@ export function effectiveLineup(game: Game, ops: { payload: object }[]) {
   for (const { payload } of ops) {
     const op = payload as Payload;
     if (op.action !== "roster-move" || op.gameId !== game.id) continue;
+    // Answered already: the saved lineup moved past the revision it was sent on.
+    if (
+      !(op as { after?: string }).after &&
+      revision !== null &&
+      op.expectedRevision !== null &&
+      op.expectedRevision < revision
+    )
+      continue;
     const from = slots.get(op.from);
     const to = slots.get(op.to);
     if (!from || !to) continue;

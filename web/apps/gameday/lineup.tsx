@@ -6,6 +6,7 @@ import { Badge, Button, Empty, Sheet, toast } from "../../ui";
 import {
   type AnswerState,
   answerWord,
+  BANNER_KINDS,
   bannerAlerts,
   effectiveAnswers,
   effectiveLineup,
@@ -159,12 +160,17 @@ export function Lineup(props: ScreenProps) {
     }
   };
 
+  // Banners keep one order by kind, so one dealt with never moves the rest.
+  const rank = (alert: GameAlert) =>
+    (BANNER_KINDS as readonly string[]).indexOf(alert.kind);
   const shownBanners = [
     ...bannerAlerts(game),
     ...[...acted.values()].filter(
       (alert) => !game.alerts.some((item) => item.id === alert.id),
     ),
-  ].filter((alert) => !dismissed.has(alert.id));
+  ]
+    .filter((alert) => !dismissed.has(alert.id))
+    .sort((a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id));
   const dismiss = (alert: GameAlert) => {
     const next = new Set(dismissed).add(alert.id);
     localStorage.setItem(dismissedKey(game.id), JSON.stringify([...next]));

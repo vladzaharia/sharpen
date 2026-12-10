@@ -46,6 +46,42 @@ describe("Game Day lineup on the device", () => {
     expect(place("L2C")?.queued).toBe(true);
   });
 
+  it("does not swap again a move the saved lineup already shows", () => {
+    // Saved at revision 3; the cached lineup now holds it at revision 4.
+    const saved = {
+      ...game,
+      roster: {
+        ...game.roster,
+        revision: 4,
+        slots: [
+          { slot: "L1C", personId: "b", position: "C", line: 1, locked: false },
+          {
+            slot: "L1W1",
+            personId: "a",
+            position: "W",
+            line: 1,
+            locked: false,
+          },
+          {
+            slot: "L2C",
+            personId: null,
+            position: "C",
+            line: 2,
+            locked: false,
+          },
+        ],
+      },
+    } as unknown as Game;
+    const answered = moveOp(game, "L1C", "L1W1");
+    const next = { ...moveOp(game, "L1W1", "L2C"), after: "op1" };
+    const view = effectiveLineup(saved, [op(answered), op(next)]);
+    const place = (slot: string) =>
+      view.groups.flatMap((g) => g.rows).find((r) => r.slot === slot);
+    expect(place("L1C")?.personId).toBe("b");
+    expect(place("L1C")?.queued).toBe(false);
+    expect(place("L2C")?.personId).toBe("a");
+  });
+
   it("shows an unsent answer on the saved version, never a guessed one", () => {
     const answers = effectiveAnswers(game, [
       op({
