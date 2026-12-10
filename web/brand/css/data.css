@@ -164,13 +164,4 @@
     background: var(--overlay);
     color: var(--ink);
   }
-  .nr-ice::before {
-    content: "";
-    position: absolute;
-    inset: 0 1.5rem auto;
-    block-size: 2px;
-    border-radius: 0 0 2px 2px;
-    background: var(--brand);
-    z-index: 1;
-  }
 }
