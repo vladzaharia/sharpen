@@ -28,6 +28,7 @@ const defaults = {
   postDay: 7,
   postHour: 18,
   groups: [],
+  follow: { all: false, regions: [], rinks: [] },
 };
 
 describe("schedule", () => {
@@ -146,6 +147,7 @@ describe("settings", () => {
         channelId: "100000000000000009",
         dropInChannelId: "100000000000000010",
         groups: ["stick-puck:female", "drop-in:youth"],
+        follow: { all: true, regions: [], rinks: [] },
         postDay: 6,
         postHour: 17,
       },

@@ -5,6 +5,7 @@ import {
   kindPosts,
   NO_AREA_NO_POSTS,
   NO_CHANNEL,
+  NO_RINKS_NO_POSTS,
   postFailedIn,
   SETTING_INVALID,
   WEEKDAY_NAMES,
@@ -16,10 +17,18 @@ import { InputError } from "../errors";
 import type { Settings } from "../settings";
 import { DEFAULT_TIMEZONE } from "../zones";
 import { NAME_MAX, nameKey } from "./groups";
-import { groupKey, groupWords, packIdOf, packOf } from "./packs/index";
+import {
+  defaultFollow,
+  followedRinks,
+  groupKey,
+  groupWords,
+  packIdOf,
+  packOf,
+} from "./packs/index";
 import { localDate, mondayOf } from "./time";
 import {
   DI_KIND,
+  type Follow,
   type GroupKey,
   NAMED_MAX,
   NAMED_PREFIX,
@@ -40,6 +49,7 @@ export type SpSettings = {
   postDay: number;
   postHour: number;
   groups: (GroupKey | NamedKey)[];
+  follow: Follow;
 };
 /** What a save may carry besides the settings: the name of each named key that is on, as the feed gave it (the store sets it, never the client). */
 export type SpPatch = Partial<SpSettings> & {
@@ -54,6 +64,7 @@ type Row = {
   post_day: number;
   post_hour: number;
   group_keys: string;
+  follow: string | null;
 };
 
 /** The key of a named switch, or null when the text is not one. */
@@ -75,6 +86,31 @@ const orderGroups = (
     .filter((key): key is NamedKey => namedKeyOf(key) !== null)
     .sort(),
 ];
+
+/** The stored follows of an area: ids the pack no longer has are dropped, and a row with none is the area's default. */
+const parseFollow = (area: unknown, raw: string | null | undefined): Follow => {
+  const pack = packOf(area);
+  if (!pack || !raw) return defaultFollow(pack);
+  let stored: Partial<Follow> = {};
+  try {
+    stored = JSON.parse(raw) ?? {};
+  } catch {
+    // A damaged value follows nothing.
+  }
+  const only = (list: unknown, known: readonly string[]) =>
+    known.filter((id) => Array.isArray(list) && list.includes(id));
+  return {
+    all: stored.all === true,
+    regions: only(
+      stored.regions,
+      (pack.regions ?? []).map((r) => r.id),
+    ),
+    rinks: only(
+      stored.rinks,
+      pack.rinks.map((r) => r.id),
+    ),
+  };
+};
 
 /** The stored switches: a list (older rows) or the keys with the names beside them. */
 const parseGroups = (area: unknown, raw: string | undefined) => {
@@ -101,7 +137,7 @@ const namesOn = (
 export function spSettings(sql: Pick<SqlStorage, "exec">): SpSettings {
   const row = sql
     .exec<Row>(
-      "SELECT area, channel_id, drop_in_channel_id, post_day, post_hour, group_keys FROM sp_settings WHERE id = 1",
+      "SELECT area, channel_id, drop_in_channel_id, post_day, post_hour, group_keys, follow FROM sp_settings WHERE id = 1",
     )
     .toArray()[0];
   const area = packIdOf(row?.area) ?? null;
@@ -113,6 +149,7 @@ export function spSettings(sql: Pick<SqlStorage, "exec">): SpSettings {
     postDay: row?.post_day ?? 7,
     postHour: row?.post_hour ?? 18,
     groups: stored.groups,
+    follow: parseFollow(area, row?.follow),
   };
 }
 
@@ -155,9 +192,47 @@ export function saveSpSettings(
     !(Array.isArray(patch.groups) && patch.groups.length === 0)
   )
     throw new InputError(SETTING_INVALID, "groups");
+  const asked = patch.follow;
+  if (asked !== undefined) {
+    const regionIds = (pack?.regions ?? []).map((r) => r.id);
+    const rinkIds = pack?.rinks.map((r) => r.id) ?? [];
+    const valid = (list: unknown, known: string[]): list is string[] =>
+      Array.isArray(list) &&
+      list.length <= known.length &&
+      new Set(list).size === list.length &&
+      list.every((id) => typeof id === "string" && known.includes(id));
+    if (
+      !pack ||
+      typeof asked !== "object" ||
+      asked === null ||
+      typeof asked.all !== "boolean" ||
+      !valid(asked.regions, regionIds) ||
+      !valid(asked.rinks, rinkIds)
+    )
+      throw new InputError(SETTING_INVALID, "follow");
+  }
+  const follow: Follow =
+    asked && pack
+      ? {
+          all: asked.all,
+          regions: asked.all
+            ? []
+            : (pack.regions ?? [])
+                .map((r) => r.id)
+                .filter((id) => asked.regions.includes(id)),
+          rinks: asked.all
+            ? []
+            : pack.rinks
+                .map((r) => r.id)
+                .filter((id) => asked.rinks.includes(id)),
+        }
+      : moved
+        ? defaultFollow(pack)
+        : current.follow;
   const next = {
     ...current,
     ...patch,
+    follow,
     groups: orderGroups(area, patch.groups ?? (moved ? [] : current.groups)),
   };
   const groupNames = namesOn(next.groups, {
@@ -181,11 +256,11 @@ export function saveSpSettings(
   if (patch.postHour !== undefined && !SP_HOURS.includes(patch.postHour))
     throw new InputError("Choose a time from 6 AM to 11 PM.", "postHour");
   sql.exec(
-    `INSERT INTO sp_settings (id, area, channel_id, drop_in_channel_id, post_day, post_hour, group_keys, updated_by, updated_at)
-     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO sp_settings (id, area, channel_id, drop_in_channel_id, post_day, post_hour, group_keys, follow, updated_by, updated_at)
+     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET area = excluded.area, channel_id = excluded.channel_id,
        drop_in_channel_id = excluded.drop_in_channel_id,
-       post_day = excluded.post_day, post_hour = excluded.post_hour, group_keys = excluded.group_keys,
+       post_day = excluded.post_day, post_hour = excluded.post_hour, group_keys = excluded.group_keys, follow = excluded.follow,
        updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
     next.area,
     next.channelId,
@@ -193,6 +268,7 @@ export function saveSpSettings(
     next.postDay,
     next.postHour,
     JSON.stringify({ keys: next.groups, names: groupNames }),
+    JSON.stringify(next.follow),
     actorId,
     now,
   );
@@ -269,6 +345,7 @@ export function iceReceivesLines(
   const channels = SESSION_KINDS.map((kind) => kindChannel(core, kind));
   const pack = packOf(s.area);
   if (!pack) return [NO_AREA_NO_POSTS];
+  if (!followedRinks(pack, s).length) return [NO_RINKS_NO_POSTS];
   const lines: string[] = [];
   SESSION_KINDS.forEach((kind, i) => {
     const channel = channels[i];
