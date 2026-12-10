@@ -25,6 +25,17 @@ export async function stickPuckTick(core: Core): Promise<void> {
   const pack = packOf(s.area);
   if (pack && SESSION_KINDS.some((kind) => kindChannel(core, kind)))
     await work(core, s, pack);
+  if (pack)
+    await runModuleStep(core.storage, "stick-puck", "tick:prune", async () => {
+      const current = mondayOf(
+        localDate(Math.floor(Date.now() / 1000), pack.timeZone),
+      );
+      for (const table of ["sp_weeks", "sp_arenas", "sp_going"])
+        core.storage.sql.exec(
+          `DELETE FROM ${table} WHERE week_start < ?`,
+          current,
+        );
+    });
   await runModuleStep(core.storage, "stick-puck", "tick:replies", async () => {
     // The replies kept for a repeated delivery: the mutations table has no age, so it comes from the snowflake id.
     core.storage.sql.exec(
@@ -73,13 +84,6 @@ async function work(core: Core, s: SpSettings, pack: Pack): Promise<void> {
   });
   await runModuleStep(core.storage, "stick-puck", "tick:post", async () => {
     core.storage.transactionSync(() => syncArenaPosts(core, Date.now()));
-  });
-  await runModuleStep(core.storage, "stick-puck", "tick:prune", async () => {
-    const current = mondayOf(
-      localDate(Math.floor(Date.now() / 1000), pack.timeZone),
-    );
-    for (const table of ["sp_weeks", "sp_arenas", "sp_going"])
-      sql.exec(`DELETE FROM ${table} WHERE week_start < ?`, current);
   });
 }
 

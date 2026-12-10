@@ -64,6 +64,14 @@ export function saveSpSettings(
   now: number,
 ): SpSettings {
   const current = spSettings(sql);
+  if (
+    patch.groups !== undefined &&
+    !(
+      Array.isArray(patch.groups) &&
+      patch.groups.every((key) => GROUP_KEYS.includes(key))
+    )
+  )
+    throw new InputError("Choose groups from the list.", "groups");
   const next = {
     ...current,
     ...patch,
@@ -83,14 +91,6 @@ export function saveSpSettings(
       !(typeof value === "string" && /^\d{17,20}$/.test(value))
     )
       throw new InputError("Choose a text channel.", field);
-  if (
-    patch.groups !== undefined &&
-    !(
-      Array.isArray(patch.groups) &&
-      patch.groups.every((key) => GROUP_KEYS.includes(key))
-    )
-  )
-    throw new InputError("Choose groups from the list.", "groups");
   if (patch.postDay !== undefined && !SP_DAYS.includes(patch.postDay))
     throw new InputError("Choose Thursday through Monday.", "postDay");
   if (patch.postHour !== undefined && !SP_HOURS.includes(patch.postHour))

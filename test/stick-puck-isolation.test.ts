@@ -55,11 +55,16 @@ describe("stick-puck migrations", () => {
     await runInDurableObject(
       namespace().getByName("sp-upgrade"),
       async (_, state) => {
-        runMigrations(
-          state.storage,
-          STICK_PUCK_MIGRATIONS.filter((m) => !m.name.startsWith("sp-0003")),
-          "stick-puck",
+        const sql = state.storage.sql;
+        runMigrations(state.storage, STICK_PUCK_MIGRATIONS, "stick-puck");
+        // Put the object back as it was before sp-0003: the old tables, no record of it.
+        sql.exec("DROP TABLE sp_arenas");
+        sql.exec(
+          "CREATE TABLE sp_arenas (pack_id TEXT NOT NULL, week_start TEXT NOT NULL, rink_id TEXT NOT NULL, parts INTEGER NOT NULL DEFAULT 1, going_rev INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (pack_id, week_start, rink_id))",
         );
+        sql.exec("ALTER TABLE sp_settings DROP COLUMN drop_in_channel_id");
+        sql.exec("ALTER TABLE sp_settings DROP COLUMN group_keys");
+        sql.exec("DELETE FROM _migrations WHERE name = 'sp-0003-drop-in'");
         state.storage.sql.exec(
           "INSERT INTO sp_arenas (pack_id, week_start, rink_id, parts, going_rev) VALUES ('seattle', '2026-12-14', 'kraken', 2, 5)",
         );
@@ -89,6 +94,15 @@ describe("stick-puck migrations", () => {
             drop_in_channel_id: null,
             group_keys: "[]",
           },
+        ]);
+        // Running it again changes nothing.
+        runMigrations(state.storage, STICK_PUCK_MIGRATIONS, "stick-puck");
+        expect(
+          state.storage.sql
+            .exec("SELECT rink_id, kind, parts, going_rev FROM sp_arenas")
+            .toArray(),
+        ).toEqual([
+          { rink_id: "kraken", kind: "stick-puck", parts: 2, going_rev: 5 },
         ]);
         // One row per kind.
         state.storage.sql.exec(

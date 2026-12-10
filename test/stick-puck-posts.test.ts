@@ -844,7 +844,7 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
       ),
     );
     await pass();
-    // The stored week as it was before drop-ins: no kind anywhere.
+    // The stored week as it was before drop-ins: no drop-in session, no drop-in-only rink, no kind anywhere.
     await sql((db) => {
       for (const week of [PAST, WEEK]) {
         const row = db
@@ -854,19 +854,40 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
           )
           .one();
         const old = JSON.parse(row.snapshot) as WeekSnapshot;
-        old.sessions = old.sessions.map(
-          ({ kind: _kind, ...rest }) => rest as Session,
-        );
-        old.rinks = old.rinks.map(({ kind: _kind, ...rest }) => rest);
+        old.sessions = old.sessions
+          .filter((s) => (s.kind ?? "stick-puck") === "stick-puck" && !s.group)
+          .map(({ kind: _kind, ...rest }) => rest as Session);
+        old.rinks = old.rinks
+          .filter((r) => (r.kind ?? "stick-puck") === "stick-puck")
+          .map(({ kind: _kind, ...rest }) => rest);
         db.exec(
           "UPDATE sp_weeks SET snapshot = ? WHERE week_start = ?",
           JSON.stringify(old),
           week,
         );
       }
+      // The phases the code before drop-ins stored for these posts, computed by that code at commit f83aa0d~1 for these fixtures at this time (kraken has one pick).
+      const legacy: Record<string, string> = {
+        "sp:2026-12-07:everett": "940db740:0:1:2026-12-13:0",
+        "sp:2026-12-07:kraken": "940db740:0:1:2026-12-13:0",
+        "sp:2026-12-07:lynnwood": "940db740:0:1:2026-12-13:0",
+        "sp:2026-12-07:olympicview": "940db740:0:1:2026-12-13:0",
+        "sp:2026-12-07:snoking-kirkland": "940db740:0:1:2026-12-13:0",
+        "sp:2026-12-07:snoking-renton": "940db740:0:1:2026-12-13:0",
+        "sp:2026-12-07:snoking-snoqualmie": "940db740:0:1:2026-12-13:0",
+        "sp:2026-12-14:everett": "a4c4d9b4:0:1:2026-12-14:0",
+        "sp:2026-12-14:kraken": "fba608b1:1:1:2026-12-14:0",
+        "sp:2026-12-14:lynnwood": "f2348bc6:0:1:2026-12-14:0",
+        "sp:2026-12-14:olympicview": "e1136854:0:1:2026-12-14:0",
+        "sp:2026-12-14:snoking-kirkland": "721104d7:0:1:2026-12-14:0",
+        "sp:2026-12-14:snoking-renton": "bb26436f:0:1:2026-12-14:0",
+        "sp:2026-12-14:snoking-snoqualmie": "bbe620de:0:1:2026-12-14:0",
+      };
+      for (const [id, phase] of Object.entries(legacy))
+        db.exec("UPDATE posts SET published_phase = ? WHERE id = ?", phase, id);
     });
+    await evictDurableObject(workshop());
     const before = (await spPosts()).map((p) => [p.id, p.message_id]);
-    serve("b");
     calls.length = 0;
     now("2026-12-14T02:05:00Z");
     await pass();
@@ -1017,9 +1038,36 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
     );
   });
 
+  it("prunes past weeks even when neither kind has a channel", async () => {
+    await configure({ channelId: null, dropInChannelId: null });
+    now("2026-12-14T02:00:00Z");
+    await sql((db) => {
+      db.exec(
+        "INSERT INTO sp_weeks (pack_id, week_start, snapshot, version, fetched_at) VALUES ('seattle', '2026-11-30', '{}', 'old', 1)",
+      );
+      db.exec(
+        "INSERT INTO sp_arenas (pack_id, week_start, rink_id, kind) VALUES ('seattle', '2026-11-30', 'kraken', 'stick-puck')",
+      );
+      db.exec(
+        "INSERT INTO sp_going (pack_id, week_start, rink_id, session_key, user_id, joined_at) VALUES ('seattle', '2026-11-30', 'kraken', 'k', '900000000000000003', 1)",
+      );
+    });
+    await pass();
+    const left = await sql((db) =>
+      ["sp_weeks", "sp_arenas", "sp_going"].map(
+        (table) =>
+          db
+            .exec<{ n: number }>(
+              `SELECT COUNT(*) AS n FROM ${table} WHERE week_start = '2026-11-30'`,
+            )
+            .one().n,
+      ),
+    );
+    expect(left).toEqual([0, 0, 0]);
+  });
+
   it("posts nowhere for a kind without a channel of its own, with Announcements set", async () => {
     await configure({ channelId: null, dropInChannelId: null });
-    await sql((db) => db.exec("SELECT 1"));
     await runInDurableObject(workshop(), (_instance, state) =>
       state.storage.kv.put("settings", {
         ...DEFAULT_SETTINGS,

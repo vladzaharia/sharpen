@@ -165,6 +165,8 @@ describe("settings", () => {
         { channelId: "general" },
         { dropInChannelId: "general" },
         { groups: ["stick-puck:named" as never] },
+        { groups: 5 as never },
+        { groups: "named" as never },
       ].map((patch) => {
         try {
           saveSpSettings(storage.sql, patch, "1", 1);
@@ -174,7 +176,7 @@ describe("settings", () => {
         }
       }),
     );
-    expect(refused).toEqual(Array(7).fill("InputError"));
+    expect(refused).toEqual(Array(9).fill("InputError"));
     expect(await inObject((storage) => spSettings(storage.sql))).toEqual(
       defaults,
     );
