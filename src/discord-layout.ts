@@ -197,6 +197,7 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
     "drop-maybe",
     "games",
     "out-other",
+    "cant-do-it",
   ]),
   ...anyOf("answer_late", ["late"]),
   ...anyOf("cancel", ["cancel", "cancel-confirm"]),
@@ -219,14 +220,20 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
     "ask-selected",
     "ask-more",
     "add-walkin",
+    "ask-all",
+    "ask-order",
+    "sub-list",
   ]),
+  ...anyOf("cancel", ["stop-asking"]),
+  ...anyOf("answer_in", ["move-in"]),
+  ...anyOf("waitlist", ["to-waitlist"]),
   ...anyOf("mvp", ["mvp"]),
   ...anyOf("roll_here", ["confirm-roll"]),
   ...anyOf("sync", ["sync", "retry"]),
   ...anyOf("link_linked", ["claim", "link"]),
   ...anyOf("link_unlinked", ["not-me", "unlink"]),
   ...anyOf("link_suggested", ["ask-access"]),
-  ...anyOf("stats", ["stats", "season"]),
+  ...anyOf("stats", ["stats", "season", "game-stats"]),
   ...anyOf("next", ["next"]),
   ...anyOf("back", ["back"]),
   ...anyOf("activity", ["profile"]),
@@ -262,6 +269,7 @@ const LINK_DESTINATION: [RegExp, EmojiName][] = [
   [/^\/league/, "league"],
   [/^\/games\//, "game"],
   [/^\/apps\/gameday/, "game_day"],
+  [/^\/apps\/player/, "sharpen"],
   [/^\/rules/, "rules"],
   [/^\/$/, "sharpen"],
 ];
@@ -299,6 +307,9 @@ export const ACTION_EMOJI: Record<string, ActionEmoji> = {
   // The day and session selects carry no emoji of their own.
   "sp:going-day": () => undefined,
   "sp:going-pick": () => undefined,
+  "sp:dropin": "answer_in",
+  "sp:dropin-day": () => undefined,
+  "sp:dropin-pick": () => undefined,
   "sharpen:reserve": "reserved",
   "sharpen:new": "calendar",
   "sharpen:view": "calendar",
@@ -324,10 +335,7 @@ export const ACTION_EMOJI: Record<string, ActionEmoji> = {
   "profile:edit": "register",
   "profile:history": "history",
   "profile:activity": "activity",
-  "teams:list": "team",
-  "teams:new": "team",
   "sharpen:stats": ([tab]) => (tab === "overview" ? "stats" : undefined),
-  "sharpen:equipment": ([page]) => (page === undefined ? "pool" : undefined),
 };
 export function actionEmoji(customId: string): EmojiName | undefined {
   const [scope, action, ...rest] = customId.split(":");
@@ -352,7 +360,7 @@ export const keepOrder = (rows: MessageRows): MessageRows => {
 
 type Button = Extract<MessageRows[number]["components"][number], { type: 2 }>;
 const navigation =
-  /^(?:View |Browse |Manage |My |History$|Previous$|Next$|Go back$|Back$|Common$|Other |Overview$|By |Access$|Ranks$|Booking$|Announcements$|Ring defaults$|Equipment pool$|Teams$|Statistics$|Hollow requests$)/i;
+  /^(?:View |Browse |Manage |My |History$|Previous$|Next$|Go back$|Back$|Common$|Other |Overview$|By |Access$|Ranks$|Booking$|Announcements$|Ring defaults$|Teams$|Statistics$|Hollow requests$)/i;
 const paging = /^(?:Previous|Next)$/;
 const destructive =
   /^(?:Cancel session|Cancel reservation|Confirm cancellation|Confirm new ring)$/i;

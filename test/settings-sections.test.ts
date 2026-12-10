@@ -7,6 +7,8 @@ import {
   SETTING_GROUP_NAMES,
   SETTINGS_ON_DASHBOARD,
   SETTINGS_STALE,
+  TEAM_SETTINGS_ON_DASHBOARD,
+  TEAMS_ON_DASHBOARD,
 } from "../src/copy";
 import { computeAccess } from "../src/core/access";
 import { ROLE_REGISTRY, SLOT_REGISTRY } from "../src/core/module-registry";
@@ -22,6 +24,7 @@ import {
 } from "../src/core/sections";
 import type { Interaction, ModalComponent } from "../src/protocol";
 import type { Actor, Settings } from "../src/settings";
+import { stickPuckModule } from "../src/stick-puck/module";
 import { teamModule } from "../src/team/module";
 import {
   admin,
@@ -36,7 +39,10 @@ import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
 beforeAll(() => {
-  restore = useTeamModule(teamModule);
+  const undo = [useTeamModule(teamModule), useTeamModule(stickPuckModule)];
+  restore = () => {
+    for (const run of undo.reverse()) run();
+  };
 });
 afterAll(() => restore());
 
@@ -52,6 +58,7 @@ const person = (id: string, roles: string[], permissions = "0"): Actor => ({
 const manager = person("100000000000000301", [managerRole]);
 const sharpener = person("100000000000000302", [sharpenerRole]);
 const captain = person("100000000000000303", [captainRole]);
+const player = person("100000000000000304", []);
 const role = nextId();
 /** A distinct role per field, so Captain and Alternate never share one. */
 const roleFor = (field: SectionField) =>
@@ -149,6 +156,10 @@ const GOOD: Record<string, unknown> = {
   quietEnd: "07:00",
   fetchScope: "schedule",
   autoRollover: true,
+  area: "seattle",
+  groups: ["stick-puck:female", "drop-in:youth"],
+  postDay: 5,
+  postHour: 20,
 };
 const good = (field: SectionField) =>
   field.kind === "channel"
@@ -262,14 +273,17 @@ describe("persisted custom ids", () => {
       "module:team:off-confirm",
       "module:team:on",
       "module:sharpening:off-confirm",
+      "stick-puck",
+      "stick-puck:edit",
     ].map((id): [number, string] => [3, `sharpen:settings:${id}`]),
     [3, "sharpen:settings"],
     [5, "sharpen:settings-submit"],
     [5, "sharpen:settings-submit:booking"],
     [5, "sharpen:settings-submit:booking:1a2b"],
     [5, "sharpen:settings-submit:access"],
+    [5, "sharpen:settings-submit:stick-puck"],
   ];
-  for (const who of [admin, manager, sharpener, captain])
+  for (const who of [admin, manager, sharpener, captain, player])
     it(`answer ${who.id} with the dashboard link and store nothing`, async () => {
       await server(workshop());
       const before = JSON.stringify([
@@ -306,7 +320,7 @@ describe("persisted custom ids", () => {
         expect(reply.data.flags & 64, custom).toBe(64);
         expect(text, custom).toContain(SETTINGS_ON_DASHBOARD);
         // Whoever may edit a section: an administrator, a manager, or a sharpener (Sharpening posts).
-        const mayChange = who !== captain;
+        const mayChange = who !== captain && who !== player;
         expect(text.includes(DASHBOARD), custom).toBe(mayChange);
         expect(text.includes("profile:view"), custom).toBe(!mayChange);
         expect(text, custom).not.toContain("sharpen:settings");
@@ -319,6 +333,59 @@ describe("persisted custom ids", () => {
           ),
         ]),
       ).toBe(before);
+    });
+});
+
+describe("team and game controls that left Discord", () => {
+  const ids: [number, string, string, string][] = [
+    [3, "teams:list", TEAMS_ON_DASHBOARD, "/teams"],
+    [3, "teams:new", TEAMS_ON_DASHBOARD, "/teams"],
+    [3, "teams:edit", TEAMS_ON_DASHBOARD, "/teams"],
+    [5, "teams:save:new", TEAMS_ON_DASHBOARD, "/teams"],
+    [5, "teams:save:t1", TEAMS_ON_DASHBOARD, "/teams"],
+    [3, "tm:game:g1:settings", TEAM_SETTINGS_ON_DASHBOARD, "/teams"],
+    [5, "tm:game:g1:settings-submit", TEAM_SETTINGS_ON_DASHBOARD, "/teams"],
+  ];
+  for (const who of [admin, manager, captain, player])
+    it(`answer ${who.id} with the link only for a manager and store nothing`, async () => {
+      await server(workshop());
+      const snapshot = () =>
+        runInDurableObject(workshop(), (_, state) =>
+          JSON.stringify([
+            state.storage.kv.get("settings"),
+            state.storage.sql.exec("SELECT * FROM teams").toArray(),
+          ]),
+        );
+      const before = await snapshot();
+      for (const [type, custom, title, path] of ids) {
+        const reply = (await workshop().handle(
+          asDiscord(who, {
+            type: type as 3 | 5,
+            data: {
+              custom_id: custom,
+              values: ["t1"],
+              components:
+                type === 5
+                  ? [
+                      {
+                        type: 18,
+                        component: { type: 4, custom_id: "name", value: "X" },
+                      },
+                    ]
+                  : undefined,
+            },
+          }),
+        )) as unknown as { type: number; data: { flags: number } };
+        const text = JSON.stringify(reply);
+        expect(reply.type, custom).toBe(4);
+        expect(reply.data.flags & 64, custom).toBe(64);
+        expect(text, custom).toContain(title);
+        expect(text.includes(path), custom).toBe(
+          who === admin || who === manager,
+        );
+        expect(text, custom).not.toContain("teams:");
+      }
+      expect(await snapshot()).toBe(before);
     });
 });
 
@@ -481,6 +548,22 @@ describe("a stale save", () => {
     expect(
       await web(workshop(), admin, "sharpening", { maxSlots: 4 }, undefined, {
         maxSlots: maxSlots + 2,
+      }),
+    ).toBe("");
+  });
+  it("covers a section's own values the same way", async () => {
+    await server(workshop());
+    expect(await web(workshop(), admin, "ice-times", { postHour: 20 })).toBe(
+      "",
+    );
+    expect(
+      await web(workshop(), admin, "ice-times", { postHour: 22 }, undefined, {
+        postHour: 18,
+      }),
+    ).toBe(SETTINGS_STALE);
+    expect(
+      await web(workshop(), admin, "ice-times", { postHour: 22 }, undefined, {
+        postHour: 20,
       }),
     ).toBe("");
   });

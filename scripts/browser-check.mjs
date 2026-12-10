@@ -155,6 +155,14 @@ try {
         throw error;
       });
     assert.equal(await page.locator(".metric").count(), 4);
+    // The brand faces are served by the app itself, never by a third party.
+    const faces = await page.evaluate(async () => {
+      await document.fonts.ready;
+      return ["400 1rem 'Public Sans'", "700 1rem 'Big Shoulders'"].map(
+        (face) => document.fonts.check(face),
+      );
+    });
+    assert.deepEqual(faces, [true, true], `${name}: brand fonts loaded`);
     const menu = page.getByRole("button", { name: "Menu", exact: true });
     const compact = width <= 850;
     async function navigation(label) {

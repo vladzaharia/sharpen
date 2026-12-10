@@ -2,7 +2,6 @@ import { runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { clear, confirm, markConflict, suggest } from "../src/core/links";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
-import { teamModal, teamsMessage } from "../src/discord-profiles";
 import { Profiles } from "../src/profiles";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { namespace } from "./helpers";
@@ -148,9 +147,6 @@ describe("team roles in the profile code", () => {
       expect(profiles.teams().find((t) => t.id === blue)?.role_ids).toEqual([
         "100000000000000011",
       ]);
-      expect(JSON.stringify(teamsMessage(profiles.teams()))).toContain(
-        "<@&100000000000000011>",
-      );
       profiles.saveTeam({
         id: blue,
         name: "Blue Team",
@@ -168,23 +164,6 @@ describe("team roles in the profile code", () => {
       profiles.deleteTeam(blue);
       expect(rows(sql, "SELECT * FROM team_roles")).toEqual([]);
     }));
-
-  it("the team modal has no role select", () => {
-    const team = {
-      id: "t",
-      name: "Blue",
-      role_ids: ["100000000000000011"],
-      logo_emoji_id: null,
-      logo_emoji_name: null,
-      label_color: "#C3E8DE",
-    };
-    for (const modal of [teamModal(team as never), teamModal()]) {
-      const json = JSON.stringify(modal.data);
-      expect(json).not.toContain('"type":6');
-      expect(json).not.toContain("100000000000000011");
-      expect(json).toContain("teams:save:");
-    }
-  });
 });
 
 describe("core-0002-people-teams", () => {

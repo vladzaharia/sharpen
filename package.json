@@ -25,10 +25,12 @@
     "check": "npm run lint && node scripts/check-module-reads.mjs && node scripts/check-league-sources.mjs && node scripts/check-tours.mjs && npm run typecheck && npm test && npm run build",
     "register": "node --env-file-if-exists=.env scripts/register.ts",
     "register:emojis": "node --env-file-if-exists=.env scripts/register-emojis.ts",
+    "generate:icons": "node scripts/generate-icons.mjs",
     "generate:jerseys": "node scripts/generate-jerseys.mjs",
     "configure:profiles": "node --env-file-if-exists=.env scripts/configure-profiles.ts",
     "generate:profile-emojis": "node scripts/generate-profile-emojis.mjs",
     "generate:team-emojis": "node scripts/generate-team-emojis.mjs",
+    "recolour:emojis": "node scripts/recolour-emojis.mjs",
     "test:profiles:browser": "node scripts/profile-browser-check.mjs"
   },
   "dependencies": {

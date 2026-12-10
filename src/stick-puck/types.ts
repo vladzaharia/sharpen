@@ -32,6 +32,9 @@ export type Pack = {
   rinks: Rink[];
 };
 export type SessionKind = "stick-puck" | "drop-in";
+/** The post kind of each session kind's week post. */
+export const SP_KIND = "sp-week";
+export const DI_KIND = "di-week";
 export const SESSION_KINDS: readonly SessionKind[] = ["stick-puck", "drop-in"];
 export type SessionGroup =
   | "youth-family"
@@ -45,6 +48,13 @@ export const KIND_GROUPS: Record<SessionKind, readonly SessionGroup[]> = {
   "stick-puck": ["youth-family", "female"],
   "drop-in": ["named", "45-plus", "invite-only", "skills", "female", "youth"],
 };
+/** The hours a post can go out: a US clock change never lands in them, so a stored choice stays valid. */
+export const SP_HOURS: readonly number[] = Array.from(
+  { length: 18 },
+  (_, i) => i + 6,
+);
+/** ISO weekdays the post can go out on, in the order the form lists them: Thursday through Monday. */
+export const SP_DAYS: readonly number[] = [4, 5, 6, 7, 1];
 export type GroupKey = `${SessionKind}:${SessionGroup}`;
 /** Settings order, and the order of the card select's options. */
 export const GROUP_KEYS: readonly GroupKey[] = [
@@ -80,6 +90,10 @@ export type SourceRequest = {
   body?: string;
   headers?: Record<string, string>;
   maxBytes: number;
+  /** League games of one DaySmart company; the feed stores events, not sessions. */
+  games?: { company: string };
+  /** A team search of one DaySmart company; the feed caches the teams. */
+  lookup?: { company: string; name: string };
 };
 export interface Adapter {
   reportsSpots?: boolean; // its sessions can carry spots: the feed refreshes them hourly
@@ -109,7 +123,67 @@ export type WeekSnapshot = {
 export interface RinkWeekSource {
   week(from: string): Promise<WeekSnapshot>;
 }
-export type RinkPort = { feed(packId: PackId): RinkWeekSource };
+/** One side of a game; id and name are null while a playoff slot has no team. */
+export type GameSide = {
+  id: number | null;
+  name: string | null;
+  lockerRoom: string | null;
+};
+/** A league game; `id` is the company and DaySmart's event id. Times are epoch seconds, `fetchedAt` is epoch ms; `changedAt` is the later of the game's and its locker rooms' last change. */
+export type RinkEvent = {
+  id: string;
+  startsAt: number;
+  endsAt: number;
+  /** The pack rink's name when the game is at one, else the venue DaySmart names. */
+  rink: string;
+  /** The pack rink's id; null at a venue outside the pack. */
+  rinkId: string | null;
+  sheet: string;
+  home: GameSide;
+  away: GameSide;
+  changedAt: number;
+  fetchedAt: number;
+};
+export type TeamCandidate = { id: number; name: string; season: string };
+/** `pending`: the team search has not run yet; ask again later. */
+export type GamesLookup =
+  | { status: "matched"; team: TeamCandidate }
+  | { status: "candidates"; candidates: TeamCandidate[] }
+  | { status: "pending" }
+  /** Too many searches are waiting; ask again later. */
+  | { status: "busy" };
+export interface RinkGamesSource {
+  /** Registers the server's interest in the team when exactly one matches; never a best guess. Registrations are shared per pack; a company is fetched while any server has a team there. */
+  games(query: {
+    serverId: string;
+    company: string;
+    teamName: string;
+    seasonHint?: string;
+  }): Promise<GamesLookup>;
+  registerTeam(query: {
+    serverId: string;
+    company: string;
+    teamId: number;
+  }): Promise<void>;
+  unregisterTeam(query: {
+    serverId: string;
+    company: string;
+    teamId: number;
+  }): Promise<void>;
+  /** When the games of a company were last fetched (epoch ms) and whether the last attempt failed; a failed fetch keeps the earlier events. */
+  gamesStatus(query: {
+    company: string;
+  }): Promise<{ fetchedAt: number | null; failing: boolean }>;
+  /** Stored games of these teams starting in [from, to) epoch seconds, in time order; never fetches. */
+  rinkEvents(query: {
+    teams: { company: string; id: number }[];
+    from: number;
+    to: number;
+  }): Promise<RinkEvent[]>;
+}
+export type RinkPort = {
+  feed(packId: PackId): RinkWeekSource & RinkGamesSource;
+};
 export const kindOf = (x: { kind?: SessionKind }): SessionKind =>
   x.kind ?? "stick-puck";
 export const sessionKey = (

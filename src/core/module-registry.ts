@@ -267,6 +267,13 @@ const INTERACTIONS: Record<string, Owner> = {
     "/profile",
     "sharpen:settings",
     "sharpen:settings-submit",
+    "sharpen:equipment",
+    "sharpen:equipment-select",
+    "sharpen:equipment-leave",
+    "teams:list",
+    "teams:new",
+    "teams:edit",
+    "teams:save",
     "sharpen:activity",
     "profile:view",
     "profile:edit",
@@ -291,10 +298,7 @@ const INTERACTIONS: Record<string, Owner> = {
     "tm:rules",
     "tm:me",
     "tm:dm",
-    "teams:list",
-    "teams:new",
-    "teams:edit",
-    "teams:save",
+    "tm:sub",
   ]),
   ...owned("offers", ["tm:offer"]),
   ...owned("sharpening", [
@@ -321,9 +325,6 @@ const INTERACTIONS: Record<string, Owner> = {
       "confirm-hollow",
       "revise-hollow",
       "create",
-      "equipment",
-      "equipment-select",
-      "equipment-leave",
     ].map((action) => `sharpen:${action}`),
     ...[
       "catalog",
@@ -353,6 +354,7 @@ const INTERACTIONS: Record<string, Owner> = {
 
 /** Web writes by `payload.action`: `/api/action`, `/api/profile-action` and `/api/team/action`'s route checks. */
 const WRITES: Record<string, Owner> = {
+  ...owned("team", ["player-action"]),
   ...owned("core", [
     "settings",
     "settings-section",
@@ -373,6 +375,7 @@ const WRITES: Record<string, Owner> = {
     "team-link-channel",
     "team-link-check",
   ]),
+  ...owned("stick-puck", ["ice-pick"]),
   ...owned("sharpening", [
     "schedule",
     "session-edit",
@@ -461,13 +464,17 @@ const CALLS: Record<string, Owner> = {
     "submitGameday",
     "gamedayToday",
     "gamedayGame",
+    "gamedayDuties",
+    "gamedaySubs",
+    "player",
+    "playerPhone",
+    "playerReliability",
     "profileTeams",
     "profilePositions",
     "leagueResponse",
   ]),
   ...owned("sharpening", [
     "connectEquipment",
-    "deferEquipment",
     "equipmentDescriptor",
     "sharpeningSessions",
     "schedulingView",

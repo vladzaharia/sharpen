@@ -1,16 +1,9 @@
-import {
-  evictDurableObject,
-  runDurableObjectAlarm,
-  SELF,
-} from "cloudflare:test";
-import { env } from "cloudflare:workers";
+import { runInDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { signCookie } from "../src/auth";
-import type { Env } from "../src/env";
-import { equipmentInteraction } from "../src/equipment-controls";
+import { EQUIPMENT_ON_DASHBOARD } from "../src/copy";
 import {
   admin,
-  due,
   guildId,
   interaction,
   namespace,
@@ -21,46 +14,6 @@ import {
 import { expectLogs, outbound } from "./setup";
 
 describe("equipment pool permissions", () => {
-  it("acknowledges native controls without network access and resumes their private reply after a restart", async () => {
-    const control = interaction({
-      type: 3,
-      member: { user: { id: userId }, roles: [], permissions: "32" },
-      data: { custom_id: "sharpen:equipment" },
-    });
-    expect(await workshop().deferEquipment(control)).toEqual({
-      type: 5,
-      data: { flags: 64 },
-    });
-    expect(outbound).not.toHaveBeenCalled();
-    await evictDurableObject(workshop());
-    let reply: { method?: string; body: string } | undefined;
-    outbound.mockImplementation(async (input, options) => {
-      const path = new URL(String(input)).pathname;
-      if (path.endsWith(`/members/${userId}`))
-        return Response.json({ roles: [], user: { username: "Manager" } });
-      if (path.endsWith("/roles"))
-        return Response.json([{ id: guildId, permissions: "32" }]);
-      if (path.endsWith(`/guilds/${guildId}`))
-        return Response.json({ owner_id: userId });
-      if (path.endsWith("/users/@me/guilds"))
-        return Response.json([{ id: guildId, name: "Team" }]);
-      if (path.endsWith("/messages/@original")) {
-        reply = { method: options?.method, body: String(options?.body) };
-        return Response.json({ id: nextId() });
-      }
-      throw new Error("Unexpected network request");
-    });
-    await due();
-    await runDurableObjectAlarm(workshop());
-    expect(
-      outbound.mock.calls.some(([input]) =>
-        String(input).endsWith("/messages/@original"),
-      ),
-    ).toBe(true);
-    expect(reply?.method).toBe("PATCH");
-    expect(reply?.body).toContain("Equipment pool");
-    expect(reply?.body).not.toContain("equipmentControl");
-  });
   it("requires current management permission in both servers before linking their equipment", async () => {
     expectLogs("request_failed:input");
     const secondId = nextId();
@@ -126,61 +79,55 @@ describe("equipment pool permissions", () => {
       (await workshop().equipmentDescriptor(admin, guildId)).id,
     );
     expect(shared.members).toHaveLength(2);
-    const native = await equipmentInteraction(
-      interaction({
-        type: 3,
-        guild_id: secondId,
-        member: { user: { id: userId }, roles: [], permissions: "32" },
-        message: { id: nextId(), flags: 64 },
-        data: { custom_id: "sharpen:equipment" },
-      }),
-      env as unknown as Env,
-    );
-    expect(native).toMatchObject({ type: 7 });
-    expect(JSON.stringify(native)).toContain("Shared · 2 servers");
-    const choose = (custom: string, values?: string[]) =>
-      equipmentInteraction(
-        interaction({
-          type: 3,
-          guild_id: secondId,
-          member: { user: { id: userId }, roles: [], permissions: "32" },
-          message: { id: nextId(), flags: 64 },
-          data: { custom_id: custom, values },
-        }),
-        env as unknown as Env,
-      );
-    const prompt = await choose("sharpen:equipment-select", ["own"]);
-    expect(JSON.stringify(prompt)).toContain("Leave permanently");
-    expect(
-      (
-        await namespace()
-          .getByName(secondId)
-          .equipmentDescriptor(admin, secondId)
-      ).exclusive,
-    ).toBe(false);
-    const result = await choose(`sharpen:equipment-leave:${shared.epoch}`);
-    expect(JSON.stringify(result)).toContain("Sharing permanently disabled");
-    expect(JSON.stringify(result)).toContain("Equipment settings");
-    expect(JSON.stringify(result)).not.toContain("sharpen:settings");
-    expect(
-      (
-        await namespace()
-          .getByName(secondId)
-          .equipmentDescriptor(admin, secondId)
-      ).exclusive,
-    ).toBe(true);
     sourceManager = false;
     // Role permission bits are cached for a minute.
     vi.setSystemTime(Date.now() + 61_000);
     expect((await save()).status).toBe(400);
   });
-  it("does not fetch other servers when a member without management permission opens pool controls", async () => {
-    const refusal = await equipmentInteraction(
-      interaction({ type: 3, data: { custom_id: "sharpen:equipment" } }),
-      env as unknown as Env,
-    );
-    expect(refusal).toMatchObject({ type: 4 });
-    expect(JSON.stringify(refusal)).not.toContain("Equipment settings");
+  it("answers an old pool control with the dashboard link for a manager only", async () => {
+    const stored = () =>
+      runInDurableObject(workshop(), (_, state) =>
+        JSON.stringify([
+          state.storage.sql.exec("SELECT * FROM replies").toArray(),
+          state.storage.sql.exec("SELECT * FROM equipment_jobs").toArray(),
+        ]),
+      );
+    const before = await stored();
+    const ids: [number, string][] = [
+      [3, "sharpen:equipment"],
+      [3, "sharpen:equipment:1"],
+      [3, "sharpen:equipment-select"],
+      [3, "sharpen:equipment-leave:4"],
+    ];
+    // A sharpener, a manager role without Administrator and a Captain hold roles but no permission bits.
+    for (const [permissions, roles, link] of [
+      ["32", [], true],
+      ["0", [], false],
+      ["0", ["100000000000000041"], false],
+      ["16", ["100000000000000042"], false],
+      ["0", ["100000000000000043", "100000000000000044"], false],
+    ] as const)
+      for (const [type, custom] of ids) {
+        const reply = (await workshop().handle(
+          interaction({
+            type,
+            member: {
+              user: { id: userId },
+              roles: [...roles],
+              permissions,
+            },
+            data: { custom_id: custom, values: ["own"] },
+          }),
+        )) as unknown as { type: number; data: { flags: number } };
+        const text = JSON.stringify(reply);
+        expect(reply.type, custom).toBe(4);
+        expect(reply.data.flags & 64, custom).toBe(64);
+        expect(text, custom).toContain(EQUIPMENT_ON_DASHBOARD);
+        expect(text.includes("/settings"), custom).toBe(link);
+        expect(text.includes("profile:view"), custom).toBe(!link);
+        expect(text, custom).not.toContain("sharpen:equipment");
+      }
+    expect(await stored()).toBe(before);
     expect(outbound).not.toHaveBeenCalled();
   });
 });

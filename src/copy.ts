@@ -53,6 +53,7 @@ export const SECTION_NAMES = {
   teams: "League and messages",
   sharpening: "Sharpening",
   offers: "Offers",
+  "ice-times": "Ice times",
 } as const;
 /** A section's groups: one web panel and one Discord modal each. */
 export const SETTING_GROUP_NAMES = {
@@ -66,6 +67,7 @@ export const SETTING_GROUP_NAMES = {
   announcements: "Posts",
   equipment: "Rings",
   offers: "Offers",
+  "ice-times": "Posts",
 } as const;
 /** The settings menu group of the sections no module owns. */
 export const SETTINGS_SERVER = "Server";
@@ -89,6 +91,12 @@ export const FIELD_LABELS = {
   fetchScope: "League",
   autoRollover: "Start next season automatically",
   messages: "Messages",
+  area: "Area",
+  channelId: "Stick and Puck channel",
+  dropInChannelId: "Drop in channel",
+  groups: "Also post",
+  postDay: "Post day",
+  postHour: "Post time",
   ...OFFER_SETTING_LABELS,
 } as const;
 /** League fetch scope choices, in words. */
@@ -103,6 +111,8 @@ export const EDITOR_REFUSED = {
   manager: "Only a manager can change this.",
   sharpener: "Only a sharpener can change this.",
 } as const;
+/** A section value outside what the field offers. */
+export const SETTING_INVALID = "Choose from the list.";
 export const SETTINGS_UNKNOWN = "These settings are not recognised.";
 /** A save made from values another editor has changed since they were opened. */
 export const SETTINGS_STALE =
@@ -126,6 +136,12 @@ export const POST_NOT_SENT = "Couldn’t post. Repost to try again.";
 /** Settings live on the dashboard: the private answer to an old settings control, and its link. */
 export const SETTINGS_ON_DASHBOARD = "Settings are on the dashboard";
 export const OPEN_SETTINGS = "Open settings";
+/** The same for the controls that moved with it: equipment sharing, teams, a team's game settings. */
+export const EQUIPMENT_ON_DASHBOARD = "Equipment sharing is on the dashboard";
+export const OPEN_EQUIPMENT = "Open equipment";
+export const TEAMS_ON_DASHBOARD = "Teams are on the dashboard";
+export const TEAM_SETTINGS_ON_DASHBOARD = "Team settings are on the dashboard";
+export const OPEN_TEAMS = "Open teams";
 
 /** The team module's switch and health, in Discord and on Settings. */
 export const TEAMS_UNAVAILABLE = "Teams are unavailable";
@@ -209,7 +225,8 @@ export const MODULE_OFF = {
 } as const;
 /** The private answer while a platform operator has paused the server. */
 export const SERVER_PAUSED = "Sharpen is paused on this server";
-export const SERVER_PAUSED_OPEN = "Open Sharpen";
+export const OPEN_SHARPEN = "Open Sharpen";
+export const SERVER_PAUSED_OPEN = OPEN_SHARPEN;
 export const SESSION_IN_PROGRESS =
   "A session is in progress. Turn off after it ends.";
 /** What a module switch changes for people, beside the switch in both directions. */
@@ -237,6 +254,15 @@ export const POSITION_NAMES = {
   G: "Goalie",
 } as const;
 export const RANK_WORDS = ["1st", "2nd", "3rd", "4th"] as const;
+/** 1 reads "1st", 12 reads "12th", 22 reads "22nd". */
+export const ordinal = (n: number) => {
+  const tens = n % 100;
+  const suffix =
+    tens >= 11 && tens <= 13
+      ? "th"
+      : ({ 1: "st", 2: "nd", 3: "rd" }[n % 10] ?? "th");
+  return `${n}${suffix}`;
+};
 export const RANK_TWICE = "Use each rank once";
 export const NO_FIRST_CHOICE = "Pick a 1st choice";
 export const PLAYER_KIND_NAMES = {
@@ -345,6 +371,16 @@ export const GROUP_NAMES = {
   skills: "Skills classes",
   youth: "Youth",
 } as const;
+/** ISO weekdays the post can go out on. */
+export const WEEKDAY_NAMES: Record<number, string> = {
+  1: "Monday",
+  4: "Thursday",
+  5: "Friday",
+  6: "Saturday",
+  7: "Sunday",
+};
+export const hourName = (hour: number) =>
+  `${hour % 12 || 12} ${hour < 12 ? "AM" : "PM"}`;
 export const noDropIn = (range: string) => `No drop in ${range}`;
 export const skaterSpotsLeft = (count: number) =>
   `${counted(count, "skater spot")} left`;
@@ -399,14 +435,27 @@ export const GOING_NO_SESSIONS = "No sessions left";
 export const GOING_WEEK_ENDED = "This week has ended";
 /** Answers a button and a select alike. */
 export const GOING_EXPIRED = "This has expired";
+export const ICE_DATE_RANGE = "Choose a date range.";
+export const ICE_KIND_CHOICE = "Choose Stick and Puck or Drop in.";
+export const ICE_ARENA_CHOICE = "Choose arenas from the list.";
 export const GOING_NOT_OFFERED = "Choose from the sessions listed";
 export const CHOOSE_SESSIONS = "Choose sessions";
 export const CHOOSE_DAY = "Choose a day";
-/** The settings card's line for a week's post that did not go out. */
-export const stickPuckPostFailed = (channelId: string) =>
-  `Couldn’t post in <#${channelId}>`;
-/** A setting that is not set yet. */
-export const MISSING = "Missing";
+/** The Ice times lines of what the server will receive. */
+export const NO_CHANNEL = "No channel";
+export const kindPosts = (
+  kind: string,
+  day: string,
+  time: string,
+  channel: string,
+) => `${kind} posts ${day} at ${time} in ${channel}`;
+export const alsoPosts = (kind: string, groups: string[]) =>
+  `${kind} also posts ${groups.join(", ")}`;
+/** The line for a week's post that did not go out. */
+export const postFailedIn = (kind: string, channel: string) =>
+  `${kind} couldn’t post in ${channel}`;
+/** The post time label, with the server's zone. */
+export const postTimeLabel = (zone: string) => `Post time (${zone})`;
 
 /** How a game ended, written out once for Discord and the web: never W, OTL, OT or SO. */
 export const OUTCOME_WORDS = {
@@ -444,3 +493,40 @@ export const placeWords = (
     .join(" · ");
 /** The toast for a nudge that quiet hours left no time to send. */
 export const NUDGE_QUIET = "Too late to nudge";
+
+/** The penalty classes, written out once for Discord and the web: never a code or an abbreviation. */
+export const PENALTY_CLASS_NAMES = {
+  minor: "Minor",
+  double: "Double minor",
+  major: "Major",
+  misconduct: "Misconduct",
+  game: "Game misconduct",
+  match: "Match",
+  shot: "Penalty shot",
+  bench: "Bench minor",
+  unknown: "Class unknown",
+} as const;
+/** The two answers to a difference between the league's penalties and a person's. */
+export const USE_LEAGUE = "Use league";
+export const KEEP_OURS = "Keep ours";
+
+/** The Player app and what it offers a player. */
+export const DUTY_NAMES = {
+  beer: "Beer",
+  pucks: "Pucks",
+  water: "Water",
+  snacks: "Snacks",
+  laundry: "Laundry",
+  scorekeeper: "Scorekeeper",
+} as const;
+export const WAITLIST = "Waitlist";
+export const SUB = "Sub";
+export const APP_PLAYER = "Player";
+export const PHONE = "Phone";
+export const PHONE_WHO = "Only your Captains and Alternates see it.";
+export const SUB_REQUESTS = {
+  off: "Off",
+  teams: "My teams",
+  any: "Any team",
+} as const;
+export const SEAT = { skater: "Skaters", goalie: "Goalies" } as const;

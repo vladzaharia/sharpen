@@ -1,14 +1,41 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { GOING_EXPIRED, GOING_NOT_OFFERED } from "../copy";
+import {
+  GOING_EXPIRED,
+  GOING_NO_SESSIONS,
+  GOING_NOT_OFFERED,
+  GOING_WEEK_ENDED,
+  SCHEDULE_NOT_AVAILABLE,
+} from "../copy";
 import type { Core } from "../core/module";
 import { InputError } from "../errors";
-import { goingFor, syncArenaPosts } from "./posts";
-import { type ArenaWeek, dayLabel, loaded, spotsLabel } from "./render";
-import { spSettings } from "./settings";
-import { localDate } from "./time";
-import { type Session, sessionKey } from "./types";
+import { PACKS } from "./packs";
+import { arenaWeekOf, goingFor, syncArenaPosts } from "./posts";
+import {
+  type ArenaWeek,
+  dayLabel,
+  dropInSpotsLabel,
+  loaded,
+  spotsLabel,
+} from "./render";
+import { kindChannel, spSettings } from "./settings";
+import { localDate, weekBounds } from "./time";
+import {
+  SESSION_KINDS,
+  type Session,
+  type SessionKind,
+  sessionKey,
+} from "./types";
 
-export type SessionOption = { key: string; label: string };
+/** `full`: no spots left; the option stays selectable, because I'm going is not registration. */
+export type SessionOption = {
+  key: string;
+  label: string;
+  description?: string;
+  full: boolean;
+};
+
+/** Discord's longest option label or description. */
+const LONGEST = 100;
 
 const clock = (epoch: number, zone: string) => {
   const at = Temporal.Instant.fromEpochMilliseconds(
@@ -19,7 +46,8 @@ const clock = (epoch: number, zone: string) => {
 };
 
 /** The arena's unstarted sessions this week, in time order; [] when the arena is stale or not loaded.
- *  "Mon, Dec 14 · 6:00 AM to 7:15 AM", with " · Rink 2" on a day the arena runs more than one sheet. */
+ *  "Mon, Dec 14 · 6:00 AM to 7:15 AM", with " · Rink 2" on a day the arena runs more than one sheet.
+ *  A drop-in adds " · Novice" and carries its spots in the description. */
 export function arenaOptions(week: ArenaWeek, now: number): SessionOption[] {
   if (!loaded(week)) return [];
   const zone = week.pack.timeZone;
@@ -44,13 +72,39 @@ export function arenaOptions(week: ArenaWeek, now: number): SessionOption[] {
     const date = localDate(s.startsAt, zone);
     const surface =
       (sheets.get(date)?.size ?? 0) > 1 && s.surface ? ` · ${s.surface}` : "";
+    const when = `${dayLabel(date)} · ${clock(s.startsAt, zone)} to ${clock(s.endsAt, zone)}${surface}`;
+    const full = s.spots?.left === 0;
+    if (week.kind === "drop-in") {
+      const description = dropInSpotsLabel(s);
+      options.push({
+        key,
+        label: `${when}${s.name ? ` · ${s.name}` : ""}`.slice(0, LONGEST),
+        ...(description && { description: description.slice(0, LONGEST) }),
+        full,
+      });
+      continue;
+    }
     const spots = spotsLabel(s);
     options.push({
       key,
-      label: `${dayLabel(date)} · ${clock(s.startsAt, zone)} to ${clock(s.endsAt, zone)}${surface}${spots ? ` · ${spots}` : ""}`,
+      label: `${when}${spots ? ` · ${spots}` : ""}`,
+      full,
     });
   }
   return options;
+}
+
+/** The keys a member may pick for one arena, kind and week: what setPicks's `offered` must be. */
+export function offeredKeys(
+  core: Core,
+  monday: string,
+  rinkId: string,
+  kind: SessionKind,
+  now: number,
+): string[] {
+  const area = spSettings(core.storage.sql).area;
+  const week = area ? arenaWeekOf(core, area, monday, rinkId, now, kind) : null;
+  return week ? arenaOptions(week, now).map((o) => o.key) : [];
 }
 
 /** Sets the member's picks among `offered` to `picked`, keeping joined_at for kept picks. Bumps sp_arenas.going_rev and
@@ -63,6 +117,7 @@ export function setPicks(
   offered: string[],
   picked: string[],
   now: number,
+  kind: SessionKind = "stick-puck",
 ): boolean {
   const sql = core.storage.sql;
   const pack = spSettings(sql).area;
@@ -96,11 +151,90 @@ export function setPicks(
       now,
     );
   sql.exec(
-    "INSERT INTO sp_arenas (pack_id, week_start, rink_id, kind, going_rev) VALUES (?, ?, ?, 'stick-puck', 1) ON CONFLICT(pack_id, week_start, rink_id, kind) DO UPDATE SET going_rev = going_rev + 1",
+    "INSERT INTO sp_arenas (pack_id, week_start, rink_id, kind, going_rev) VALUES (?, ?, ?, ?, 1) ON CONFLICT(pack_id, week_start, rink_id, kind) DO UPDATE SET going_rev = going_rev + 1",
     pack,
     monday,
     rinkId,
+    kind,
   );
   syncArenaPosts(core, now);
   return true;
+}
+
+const isMonday = (date: string) => {
+  try {
+    return (
+      Temporal.PlainDate.from(date, { overflow: "reject" }).dayOfWeek === 1
+    );
+  } catch {
+    return false;
+  }
+};
+
+/** What a going control may act on: the arena's week and its sessions on offer, or the words that refuse it
+ *  (`rinkId` only when the rink is the pack's). Shared by the Discord controls and the web. */
+export type GoingGate =
+  | { week: ArenaWeek; options: SessionOption[] }
+  | { refusal: string; rinkId?: string };
+export function goingGate(
+  core: Core,
+  monday: string,
+  rinkId: string,
+  kind: SessionKind,
+  now: number,
+): GoingGate {
+  const area = spSettings(core.storage.sql).area;
+  const pack = area ? PACKS[area] : undefined;
+  const known = pack?.rinks.some((r) => r.id === rinkId);
+  if (!pack || !known || !isMonday(monday) || !kindChannel(core, kind))
+    return { refusal: GOING_EXPIRED, rinkId: known ? rinkId : undefined };
+  if (now >= weekBounds(monday, pack.timeZone).end * 1000)
+    return { refusal: GOING_WEEK_ENDED, rinkId };
+  const week = arenaWeekOf(core, pack.id, monday, rinkId, now, kind);
+  if (!week || !loaded(week))
+    return { refusal: SCHEDULE_NOT_AVAILABLE, rinkId };
+  const options = arenaOptions(week, now);
+  if (!options.length) return { refusal: GOING_NO_SESSIONS, rinkId };
+  return { week, options };
+}
+
+export type IcePick = {
+  kind: SessionKind;
+  monday: string;
+  rinkId: string;
+  key: string;
+  going: boolean;
+};
+
+/** The web's I'm going: marks one session picked or not for the member, through setPicks, so the arena's Discord message follows.
+ *  InputError with the gate's words, or the expired message when the session is not on offer (started, unknown, or in a
+ *  group that is off). Caller's transaction, after the pause and module checks; returns the session's going list. */
+export function icePick(
+  core: Core,
+  userId: string,
+  pick: IcePick,
+  now: number,
+): { going: string[]; mine: boolean } {
+  const { kind, monday, rinkId, key } = pick;
+  if (!SESSION_KINDS.includes(kind) || typeof key !== "string")
+    throw new InputError(GOING_EXPIRED);
+  const gate = goingGate(core, monday, rinkId, kind, now);
+  if ("refusal" in gate) throw new InputError(gate.refusal);
+  if (!gate.options.some((o) => o.key === key))
+    throw new InputError(GOING_EXPIRED);
+  setPicks(
+    core,
+    monday,
+    rinkId,
+    userId,
+    [key],
+    pick.going ? [key] : [],
+    now,
+    kind,
+  );
+  const area = spSettings(core.storage.sql).area as NonNullable<
+    ReturnType<typeof spSettings>["area"]
+  >;
+  const going = goingFor(core.storage.sql, area, monday, rinkId).get(key) ?? [];
+  return { going, mine: going.includes(userId) };
 }
