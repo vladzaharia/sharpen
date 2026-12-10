@@ -286,6 +286,8 @@ export const RANK_NAMES = {
   alternate: "Alternate",
 } as const;
 export const NO_PLAYERS = "No players.";
+/** The rank a member holds when no Captain or Alternate role applies. */
+export const PLAYER_RANK_NAME = "Player";
 export const RANK_WORDS = ["1st", "2nd", "3rd", "4th"] as const;
 /** 1 reads "1st", 12 reads "12th", 22 reads "22nd". */
 export const ordinal = (n: number) => {
@@ -381,7 +383,7 @@ export const DEFENSE_PAIRS = "Defense pairs";
 
 /** Team page: what each game message choice gives people, said where it is chosen. */
 export const MESSAGE_CHOICE = {
-  openDays: "Players get the game post",
+  openDays: "Players get the Who's in card",
   pingRole: "Mention team roles in the game post",
   nudge: "Nudge players who haven't answered",
   gameday: "Players get a game-day reminder",
@@ -389,6 +391,7 @@ export const MESSAGE_CHOICE = {
   lineupByHand: "By Captain or Alternate",
   minimum: "Players needed to play",
   lineupGroup: "Lineup",
+  messagesGroup: "Messages",
 } as const;
 
 /** Team page: the one rank menu on a member. */

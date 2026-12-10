@@ -385,6 +385,7 @@ const teamMembers = [
     fromRoles: "player",
   }),
   member("p4", "Grace Liu", "31", "player"),
+  member("p8", "Tess Wu", "12", null),
   member("p5", "Mia Tran", "6", null, { eligible: false, reason: "role" }),
   member("p6", "Sol Park", "16", null, {
     discordId: null,
@@ -2256,6 +2257,17 @@ try {
           .waitFor({ state: "hidden" });
         await sheet.getByRole("button", { name: "Close" }).click();
         await sheet.waitFor({ state: "hidden" });
+        // A member with no rank can be set to any of the three, Player included.
+        await page
+          .getByRole("button", { name: "Change rank: Tess Wu" })
+          .click();
+        await page.getByRole("menuitem").first().waitFor();
+        assert.deepEqual(await page.getByRole("menuitem").allTextContents(), [
+          "Captain",
+          "Alternate",
+          "Player",
+        ]);
+        await page.keyboard.press("Escape");
         await page
           .getByRole("button", { name: "Change rank: Grace Liu" })
           .click();
@@ -3278,7 +3290,7 @@ try {
     const messages = page.getByRole("dialog", { name: "Messages · Ice Owls" });
     await messages.waitFor();
     await messages
-      .getByRole("combobox", { name: "Players get the game post" })
+      .getByRole("combobox", { name: "Players get the Who's in card" })
       .click();
     await page.getByRole("option", { name: "3 days before" }).click();
     await screenshot("team-messages-edit");

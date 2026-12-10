@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
   DEFENSE_PAIRS,
   FORWARD_LINES,
@@ -190,9 +190,17 @@ export function MessageFields({
   const minutes = (value: string) => span(Number(value));
   const problem = (...fields: string[]) =>
     error?.field && fields.includes(error.field) ? error.message : null;
+  const messagesId = useId();
+  const lineupId = useId();
   return (
     <>
-      <div className="form-grid form-grid--two">
+      <h3 className="message-group-heading" id={messagesId}>
+        {MESSAGE_CHOICE.messagesGroup}
+      </h3>
+      <fieldset
+        className="form-grid form-grid--two"
+        aria-labelledby={messagesId}
+      >
         <SelectField
           label={MESSAGE_CHOICE.openDays}
           value={values.open_days}
@@ -253,9 +261,11 @@ export function MessageFields({
             ),
           ]}
         />
-      </div>
-      <h3 className="group-heading">{MESSAGE_CHOICE.lineupGroup}</h3>
-      <div className="form-grid form-grid--two">
+      </fieldset>
+      <h3 className="message-group-heading" id={lineupId}>
+        {MESSAGE_CHOICE.lineupGroup}
+      </h3>
+      <fieldset className="form-grid form-grid--two" aria-labelledby={lineupId}>
         <SelectField
           label={FORWARD_LINES}
           value={values.max_lines}
@@ -274,11 +284,7 @@ export function MessageFields({
             label: String(pairs),
           }))}
         />
-        <Field
-          label={MESSAGE_CHOICE.minimum}
-          suffix="players"
-          error={problem("min_dressed")}
-        >
+        <Field label={MESSAGE_CHOICE.minimum} error={problem("min_dressed")}>
           <input
             type="number"
             inputMode="numeric"
@@ -289,7 +295,7 @@ export function MessageFields({
             onChange={(event) => set("min_dressed")(event.target.value)}
           />
         </Field>
-      </div>
+      </fieldset>
     </>
   );
 }
@@ -413,7 +419,7 @@ export function MessagesPanel({
           ))}
         </div>
       )}
-      <h3 className="group-heading">{MESSAGE_CHOICE.lineupGroup}</h3>
+      <h3 className="message-group-heading">{MESSAGE_CHOICE.lineupGroup}</h3>
       <div className="record-list">
         {ROWS.filter((row) => LINEUP_ROWS.includes(row.key)).map(rowView)}
       </div>

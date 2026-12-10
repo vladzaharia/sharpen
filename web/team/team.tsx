@@ -7,6 +7,8 @@ import {
   DISCORD_ROLES_SAY,
   LINEUP_METHOD_LABEL,
   LINEUP_METHODS,
+  PLAYER_RANK_NAME,
+  RANK_NAMES,
   USE_ROLES,
 } from "../../src/copy";
 import type { Member, TeamPage as TeamData } from "../../src/team/page";
@@ -40,9 +42,9 @@ type Page = TeamData & {
 };
 
 const RANKS: { value: Rank; label: string }[] = [
-  { value: "captain", label: "Captain" },
-  { value: "alternate", label: "Alternate" },
-  { value: "player", label: "Player" },
+  { value: "captain", label: RANK_NAMES.captain },
+  { value: "alternate", label: RANK_NAMES.alternate },
+  { value: "player", label: PLAYER_RANK_NAME },
 ];
 const rankLabel = (rank: Rank | null) =>
   RANKS.find((item) => item.value === rank)?.label ?? "";
@@ -185,7 +187,6 @@ function MemberRow({
 }) {
   const clear = () =>
     void act({ action: "rank-clear", personId: member.personId });
-  const rank = member.rank ?? "player";
   const live = !member.inactive && member.eligible;
   const note = member.inactive
     ? rankLabel(member.override)
@@ -193,7 +194,7 @@ function MemberRow({
       ? member.reason === "account"
         ? "No Discord account"
         : `No ${team} role`
-      : rankLabel(rank);
+      : rankLabel(member.rank);
   return (
     <li className="team-member">
       {member.number ? (
@@ -225,26 +226,28 @@ function MemberRow({
         {editable && (member.inactive || member.eligible) && (
           <RowMenu label={`${CHANGE_RANK}: ${member.name}`}>
             {member.inactive ? (
-              <RowMenuItem disabled={busy} onClick={clear}>
+              <RowMenuItem destructive disabled={busy} onClick={clear}>
                 {CLEAR_RANK}
               </RowMenuItem>
             ) : (
               <>
-                {RANKS.filter((item) => item.value !== rank).map((item) => (
-                  <RowMenuItem
-                    key={item.value}
-                    disabled={busy}
-                    onClick={() =>
-                      void act({
-                        action: "rank-set",
-                        personId: member.personId,
-                        rank: item.value,
-                      })
-                    }
-                  >
-                    {item.label}
-                  </RowMenuItem>
-                ))}
+                {RANKS.filter((item) => item.value !== member.rank).map(
+                  (item) => (
+                    <RowMenuItem
+                      key={item.value}
+                      disabled={busy}
+                      onClick={() =>
+                        void act({
+                          action: "rank-set",
+                          personId: member.personId,
+                          rank: item.value,
+                        })
+                      }
+                    >
+                      {item.label}
+                    </RowMenuItem>
+                  ),
+                )}
                 {member.override && (
                   <RowMenuItem disabled={busy} onClick={clear}>
                     {USE_ROLES}
