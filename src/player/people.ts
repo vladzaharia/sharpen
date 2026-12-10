@@ -1,6 +1,7 @@
 import { hollowSize } from "../emojis";
 import { HOLLOW_CATALOG } from "../hollows";
 import { opponentLogoPath } from "../team/card";
+import { ownDiscipline } from "../team/discipline-own";
 import { dutyOptIns } from "../team/duties";
 import { teamMembership } from "../team/league/matching";
 import { phoneFor, phoneSource } from "../team/phone";
@@ -270,6 +271,10 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
       ...playerPrefs(ctx.sql, me),
       reminders: reminderLevel(ctx.sql, me),
     },
+    discipline:
+      ctx.teamOn === false
+        ? null
+        : ownDiscipline(ctx.sql, me, ctx.now, ctx.zone),
     nextGame: nextGame(ctx),
     timeZone: ctx.zone,
     phoneSource: ownPhoneSource(ctx.sql, me),

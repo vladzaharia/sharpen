@@ -12,6 +12,7 @@ import {
   rememberServer,
 } from "../client";
 import { appHref } from "../hosts";
+import { ownProfilePath } from "../own-profile";
 import { Avatar, Button, Empty, Failure, Pending, SelectField } from "../ui";
 import { ExternalLink, signInUrl, useSignOut } from "../workspace";
 import { APP_REGISTRY } from "./registry";
@@ -181,7 +182,13 @@ export function Launcher() {
                 })}
               </ul>
               <div className="actions app-footer">
-                <Link className="button" to="/profile" search={scoped}>
+                <Link
+                  className="button"
+                  to={ownProfilePath(
+                    rows.some(({ app }) => app.id === "player"),
+                  )}
+                  search={scoped}
+                >
                   <CircleUser size={18} aria-hidden /> My profile
                 </Link>
               </div>

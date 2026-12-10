@@ -589,6 +589,10 @@ export const GAMES_SERVED = "Games served";
 export const inTwelveMonths = (label: string) => `${label}, 12 months`;
 export const appealBy = (date: string) => `Appeal by ${date}`;
 export const appealSent = (date: string) => `Appeal sent ${date}`;
+export const appealDeadlinePassed = (date: string) =>
+  `Appeal deadline passed ${date}`;
+export const APPEAL_RECORD = "Record appeal";
+export const APPEAL_RECORD_CONFIRM = "Record";
 export const PENALTY_SOURCE_NAMES = {
   league: "League",
   upload: "Game sheet",
