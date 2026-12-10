@@ -1,3 +1,4 @@
+import { InputError } from "../model";
 import { MODULE_IDS } from "./module-registry";
 
 /**
@@ -13,6 +14,8 @@ export const DIRECTORY_ACTIONS: readonly string[] = [
   "resume",
   "retry-posts",
   "retry-notices",
+  "remove",
+  "remove-failed",
 ];
 
 /** Counts and flags only. Adding a field that names a person fails test/platform.test.ts. */
@@ -192,4 +195,178 @@ export function recordOperatorAction(
     );
     return true;
   });
+}
+
+/** A server as an operator sees it: its own name and icon, its marks and its last report. Nothing about a member. */
+export type PlatformServer = {
+  id: string;
+  name: string | null;
+  icon: string | null;
+  installedAt: number;
+  removedAt: number | null;
+  suspendedAt: number | null;
+  lastActivityAt: number | null;
+  summary: PlatformSummary | null;
+};
+
+type ServerRow = {
+  guild_id: string;
+  name: string | null;
+  icon: string | null;
+  installed_at: number;
+  removed_at: number | null;
+  suspended_at: number | null;
+  last_activity_at: number | null;
+  summary: string | null;
+};
+const SERVER_COLUMNS =
+  "guild_id, name, icon, installed_at, removed_at, suspended_at, last_activity_at, summary";
+const ICON_HASH = /^(?:a_)?[a-f\d]{32}$/;
+
+const asServer = (row: ServerRow): PlatformServer => ({
+  id: row.guild_id,
+  name: row.name,
+  icon:
+    row.icon && ICON_HASH.test(row.icon)
+      ? `/guild-icons/${row.guild_id}/${row.icon}.png`
+      : null,
+  installedAt: row.installed_at,
+  removedAt: row.removed_at,
+  suspendedAt: row.suspended_at,
+  lastActivityAt: row.last_activity_at,
+  summary: row.summary ? cleanSummary(JSON.parse(row.summary)) : null,
+});
+
+/** How many servers one page of the list holds. */
+export const SERVER_PAGE = 200;
+
+const SERVER_ORDER =
+  "(removed_at IS NOT NULL), COALESCE(name, '') COLLATE NOCASE, guild_id";
+
+/** A cursor is the sort key of the last row of a page: gone, name, id. Anything else is refused. */
+export function readCursor(after: string) {
+  try {
+    const bytes = Uint8Array.from(
+      atob(after.replace(/-/g, "+").replace(/_/g, "/")),
+      (char) => char.charCodeAt(0),
+    );
+    const key: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    if (
+      Array.isArray(key) &&
+      key.length === 3 &&
+      (key[0] === 0 || key[0] === 1) &&
+      typeof key[1] === "string" &&
+      typeof key[2] === "string" &&
+      key[1].length <= 200 &&
+      /^\d{17,20}$/.test(key[2])
+    )
+      return key as [0 | 1, string, string];
+  } catch {
+    // falls through to the refusal
+  }
+  throw new InputError("Choose a page of servers.");
+}
+const writeCursor = (row: ServerRow) =>
+  btoa(
+    String.fromCharCode(
+      ...new TextEncoder().encode(
+        JSON.stringify([
+          row.removed_at === null ? 0 : 1,
+          row.name ?? "",
+          row.guild_id,
+        ]),
+      ),
+    ),
+  )
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_");
+
+/**
+ * Servers the directory knows, installed ones first, one page after the cursor. `next` is the
+ * cursor of the page after this one, or null at the end.
+ */
+export function listServers(
+  storage: DurableObjectStorage,
+  after: string | null = null,
+  limit = SERVER_PAGE,
+) {
+  const key = after === null ? null : readCursor(after);
+  const found = storage.sql
+    .exec<ServerRow>(
+      `SELECT ${SERVER_COLUMNS} FROM platform_servers
+       ${key ? `WHERE ((removed_at IS NOT NULL), COALESCE(name, '') COLLATE NOCASE, guild_id) > (?, ?, ?)` : ""}
+       ORDER BY ${SERVER_ORDER} LIMIT ?`,
+      ...(key ?? []),
+      limit + 1,
+    )
+    .toArray();
+  const page = found.slice(0, limit);
+  const last = page.at(-1);
+  return {
+    servers: page.map(asServer),
+    next: found.length > limit && last ? writeCursor(last) : null,
+  };
+}
+
+/** One server, or null for an id the directory does not know. */
+export function findServer(storage: DurableObjectStorage, guildId: string) {
+  const row = storage.sql
+    .exec<ServerRow>(
+      `SELECT ${SERVER_COLUMNS} FROM platform_servers WHERE guild_id = ?`,
+      guildId,
+    )
+    .toArray()[0];
+  return row ? asServer(row) : null;
+}
+
+export type PlatformAudit = {
+  id: number;
+  at: number;
+  operatorId: string;
+  action: string;
+  guildId: string;
+  name: string | null;
+};
+
+/** The latest operator writes, newest first. */
+export function auditRows(storage: DurableObjectStorage, limit = 200) {
+  return storage.sql
+    .exec<{
+      id: number;
+      at: number;
+      operator_id: string;
+      action: string;
+      guild_id: string;
+      name: string | null;
+    }>(
+      `SELECT a.id, a.at, a.operator_id, a.action, a.guild_id, s.name
+       FROM platform_audit a LEFT JOIN platform_servers s ON s.guild_id = a.guild_id
+       ORDER BY a.id DESC LIMIT ?`,
+      limit,
+    )
+    .toArray()
+    .map(
+      (row): PlatformAudit => ({
+        id: row.id,
+        at: row.at,
+        operatorId: row.operator_id,
+        action: row.action,
+        guildId: row.guild_id,
+        name: row.name,
+      }),
+    );
+}
+
+/** The bot has left: the server shows as removed until a pass lists it again. */
+export function markRemoved(
+  storage: DurableObjectStorage,
+  guildId: string,
+  now: number,
+) {
+  storage.sql.exec(
+    "UPDATE platform_servers SET removed_at = COALESCE(removed_at, ?), updated_at = ? WHERE guild_id = ?",
+    now,
+    now,
+    guildId,
+  );
 }

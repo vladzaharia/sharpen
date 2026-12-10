@@ -85,10 +85,14 @@ import {
   withdrawSurplus,
 } from "./core/offers";
 import {
+  auditRows,
   cleanSummary,
   DIRECTORY_ACTIONS,
+  findServer,
   finishGeneration,
   HEARTBEAT_MS,
+  listServers,
+  markRemoved,
   openGeneration,
   type PlatformSummary,
   recordOperatorAction,
@@ -233,7 +237,12 @@ import {
   validateSettings,
 } from "./settings";
 import { sharpeningModule, sharpeningOn } from "./sharpening/module";
-import { caThreadNote, checkThreadAgain } from "./team/alerts";
+import {
+  caThreadNote,
+  caUnadded,
+  checkThreadAgain,
+  forgetTeamThreads,
+} from "./team/alerts";
 import { opponentLogoPath } from "./team/card";
 import {
   applyDisciplineAction,
@@ -391,6 +400,8 @@ const deferredPrivate = { type: 5, data: { flags: 64 } };
 const SESSION_ACTION =
   /^sharpen:(view|reserve|change|book|cancel):([a-zA-Z0-9-]{1,40})/;
 const TOKEN_MS = 14 * 60 * 1000;
+/** A Remove that has not ended in this long is taken as dead, and the next one may begin. */
+const LEAVE_MS = 60 * 1000;
 // How long a live roster poll may trust an earlier operator check.
 const LIVE_ROSTER_TRUST_MS = 15 * 1000;
 // Every error card offers the way back to what the member was doing.
@@ -754,6 +765,27 @@ export class Workshop extends DurableObject<Env> {
       throw new InputError("Choose a Discord server.");
     return recordOperatorAction(this.ctx.storage, entry, Date.now());
   }
+  /** Directory side: the servers an operator lists. */
+  platformServers(after: string | null) {
+    this.directoryOnly();
+    return listServers(this.ctx.storage, after);
+  }
+  /** Directory side: one server, or null for an id the directory does not know. */
+  platformServer(guildId: string) {
+    this.directoryOnly();
+    return isSnowflake(guildId) ? findServer(this.ctx.storage, guildId) : null;
+  }
+  /** Directory side: the latest operator writes. */
+  platformAudit() {
+    this.directoryOnly();
+    return auditRows(this.ctx.storage);
+  }
+  /** Directory side: the bot has left this server. */
+  platformRemoved(guildId: string) {
+    this.directoryOnly();
+    if (!isSnowflake(guildId)) throw new InputError("Choose a Discord server.");
+    markRemoved(this.ctx.storage, guildId, Date.now());
+  }
   /** The counts and flags this server reports. No member field. */
   private platformCounts(): PlatformSummary {
     const sql = this.ctx.storage.sql;
@@ -808,31 +840,70 @@ export class Workshop extends DurableObject<Env> {
       suspended: this.suspended(),
     };
   }
-  /** Pauses or resumes this server. The audit row is written first, so a pause is never unrecorded; repeating the call is safe. */
+  /** Pauses or resumes this server. The audit row is written first, so a pause is never unrecorded. A server already in that state records and changes nothing, and two calls never interleave. */
   async platformSuspend(on: boolean, operatorId: string) {
     if (typeof on !== "boolean") throw new InputError("Unknown action.");
     const guildId = this.serverId();
-    const recorded = await this.env.WORKSHOPS.getByName(
-      "member-directory",
-    ).recordPlatformAction({
-      operatorId,
-      action: on ? "suspend" : "resume",
-      guildId,
-      suspended: on,
-    });
-    if (!recorded) throw new InputError("Choose a Discord server.");
-    if (on) this.ctx.storage.kv.put("suspended", Date.now());
-    else this.ctx.storage.kv.delete("suspended");
-    console.log(
-      JSON.stringify({
-        event: "platform_action",
-        operator: operatorId,
+    // A throw inside would reset the object, so the outcome leaves the block and is acted on after.
+    const outcome = await this.ctx.blockConcurrencyWhile(async () => {
+      if (this.suspended() === on) return "same";
+      const recorded = await this.env.WORKSHOPS.getByName(
+        "member-directory",
+      ).recordPlatformAction({
+        operatorId,
         action: on ? "suspend" : "resume",
-        guild: guildId,
-      }),
-    );
-    await this.schedule();
+        guildId,
+        suspended: on,
+      });
+      if (!recorded) return "unknown";
+      if (on) this.ctx.storage.kv.put("suspended", Date.now());
+      else this.ctx.storage.kv.delete("suspended");
+      return "changed";
+    });
+    if (outcome === "unknown") throw new InputError("Choose a Discord server.");
+    if (outcome === "changed") {
+      console.log(
+        JSON.stringify({
+          event: "platform_action",
+          operator: operatorId,
+          action: on ? "suspend" : "resume",
+          guild: guildId,
+        }),
+      );
+      await this.schedule();
+    }
     return { suspended: on };
+  }
+  /**
+   * The first step of Remove: the audit row, then the pause, so this server does no more work
+   * once the bot has left. False, with nothing written, while another Remove is under way.
+   */
+  async platformLeave(operatorId: string) {
+    const guildId = this.serverId();
+    const outcome = await this.ctx.blockConcurrencyWhile(async () => {
+      const began = this.ctx.storage.kv.get<number>("leaving");
+      if (began !== undefined && Date.now() - began < LEAVE_MS) return "busy";
+      const recorded = await this.env.WORKSHOPS.getByName(
+        "member-directory",
+      ).recordPlatformAction({
+        operatorId,
+        action: "remove",
+        guildId,
+        suspended: true,
+      });
+      if (!recorded) return "unknown";
+      this.ctx.storage.kv.put("leaving", Date.now());
+      if (!this.suspended()) this.ctx.storage.kv.put("suspended", Date.now());
+      return "started";
+    });
+    if (outcome === "unknown") throw new InputError("Choose a Discord server.");
+    if (outcome === "busy") return false;
+    await this.schedule();
+    return true;
+  }
+  /** Remove is over, whether Sharpen left or not. The server stays paused. */
+  platformLeaveEnded() {
+    this.ctx.storage.kv.delete("leaving");
   }
   /** Queues failed posts or notices again. */
   async platformRetry(kind: "posts" | "notices", operatorId: string) {
@@ -1012,20 +1083,23 @@ export class Workshop extends DurableObject<Env> {
   async teamLinks(actor: Actor) {
     this.teamReader(actor);
     const settings = this.settings();
+    const access = computeAccess(actor, settings, this.sharpeningOn());
     const result = teamLinks(
       this.ctx.storage.sql,
-      computeAccess(actor, settings, this.sharpeningOn()),
+      access,
       settings,
       this.modules,
     );
     const on = this.enabledModules().has("team");
     const core = { storage: this.ctx.storage };
-    // Why a team has no Captains thread, for the No thread badge; none while Teams is off.
+    // Why a team has no Captains thread, and who it could not add, for the badges; none while Teams is off.
     return {
       ...result,
       links: result.links.map((link) => ({
         ...link,
         thread: on ? (caThreadNote(core, link.id) ?? null) : null,
+        // Names of Captains and Alternates are for managers only.
+        unadded: on && access.manager ? caUnadded(core, link.id) : [],
       })),
     };
   }
@@ -1744,9 +1818,11 @@ export class Workshop extends DurableObject<Env> {
         this.profiles.revokeLabel(String(payload.code));
       else if (payload.action === "team-save")
         extra = { teamId: this.profiles.saveTeam(payload) };
-      else if (payload.action === "team-delete")
+      else if (payload.action === "team-delete") {
+        // Before the team row goes, which takes its thread row with it; a refused delete rolls both back.
+        forgetTeamThreads(this.ctx.storage, String(payload.id));
         this.profiles.deleteTeam(String(payload.id));
-      else if (
+      } else if (
         payload.action === "team-rank-set" ||
         payload.action === "team-rank-clear"
       ) {
