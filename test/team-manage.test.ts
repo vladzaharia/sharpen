@@ -205,7 +205,7 @@ describe("Manage game on a game that was called off", () => {
           .one().status,
     );
 
-  it("shows what happened with Restore and Open dashboard, and restores after a confirmation", async () => {
+  it("shows what happened with Restore and Open game, and restores after a confirmation", async () => {
     await seed();
     const id = await game();
     await inServer((sql) =>
@@ -214,7 +214,7 @@ describe("Manage game on a game that was called off", () => {
     const panel = text(await send(click(`tm:game:${id}:manage`)));
     expect(panel).toContain("Cancelled");
     expect(panel).toContain("Restore game");
-    expect(panel).toContain("Open dashboard");
+    expect(panel).toContain("Open game");
     expect(panel).not.toContain(`tm:game:${id}:lineup`);
     const ask = text(await send(click(`tm:game:${id}:restore`)));
     expect(ask).toContain("restore-confirm");

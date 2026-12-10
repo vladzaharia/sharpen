@@ -178,8 +178,22 @@ export function offerEnded(
         userId,
       )
       .toArray().length > 0;
+  const guildId = sessionConfig(sql, sessionId)?.guildId;
   const rows: MessageRows = dm
-    ? dmRows()
+    ? [
+        {
+          type: 1,
+          components: [
+            {
+              type: 2,
+              style: 2,
+              label: "My games",
+              custom_id: `tm:dm:${guildId}:-:my-games`,
+            },
+            ...(dmRows()[0]?.components ?? []),
+          ],
+        },
+      ]
     : reserved
       ? cancelButton(sessionId)
       : [

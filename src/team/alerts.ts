@@ -675,7 +675,7 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
                   {
                     type: 2,
                     style: 5,
-                    label: game && dm ? "Open game" : "Open dashboard",
+                    label: game && dm ? "Open game" : "Open team",
                     url: webUrl(
                       game && dm
                         ? `/games/${game.id}`

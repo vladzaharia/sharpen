@@ -917,7 +917,7 @@ function calledOffPanel(context: TeamContext, game: CardGame, confirm = false) {
               {
                 type: 2,
                 style: 5,
-                label: "Open dashboard",
+                label: "Open game",
                 url: webUrl(`/games/${game.id}`),
               },
             ],

@@ -232,6 +232,11 @@ export function messageViolations(message: unknown): string[] {
     } else if (typeof control.url === "string") {
       if (!sameEmoji(emoji, componentEmoji(linkEmoji(control.url))))
         found.push(`emoji not from the link map: ${label}`);
+      if (
+        label === "Open dashboard" &&
+        !/^\/dashboard/.test(new URL(control.url).pathname)
+      )
+        found.push(`Open dashboard that leads elsewhere: ${control.url}`);
     }
   }
   return found;

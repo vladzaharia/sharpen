@@ -392,10 +392,12 @@ export function errorControls(customId = ""): MessageRows {
                   ? [button("Stats", "sharpen:stats:overview")]
                   : /^sharpen:equipment/.test(customId)
                     ? [button("Equipment pool", "sharpen:equipment")]
-                    : [
-                        button("View sessions", "sharpen:upcoming"),
-                        button("Hollows", "hollows:list"),
-                      ];
+                    : /^sharpen:create/.test(customId)
+                      ? [button("New session", "sharpen:new")]
+                      : [
+                          button("View sessions", "sharpen:upcoming"),
+                          button("My profile", "profile:view"),
+                        ];
   return [{ type: 1, components }];
 }
 // The channel an interaction will post in, when it names one.
@@ -2355,6 +2357,19 @@ export class Workshop extends DurableObject<Env> {
     module = "sharpening",
   ): void {
     enqueueNotice(this.ctx.storage, { id, userId, message, module });
+  }
+  private noticeLinks(links: [label: string, url: string][]): MessageRows {
+    return [
+      {
+        type: 1,
+        components: links.map(([label, url]) => ({
+          type: 2 as const,
+          style: 5 as const,
+          label,
+          url,
+        })),
+      },
+    ];
   }
   private noticeLink(
     label: string,
@@ -6073,10 +6088,18 @@ export class Workshop extends DurableObject<Env> {
             ? `${textEmoji("complete")} Hollow request done`
             : "Hollow request dismissed",
           [hollowWords(hollow)],
-          this.noticeLink(
-            "Open server",
-            `https://discord.com/channels/${this.ctx.storage.kv.get<string>("guild-id") ?? this.env.DISCORD_GUILD_ID}`,
-          ),
+          outcome === "dismissed"
+            ? this.noticeLinks([
+                [
+                  "Open server",
+                  `https://discord.com/channels/${this.ctx.storage.kv.get<string>("guild-id") ?? this.env.DISCORD_GUILD_ID}`,
+                ],
+                ["Open dashboard", webUrl("/dashboard")],
+              ])
+            : this.noticeLink(
+                "Open server",
+                `https://discord.com/channels/${this.ctx.storage.kv.get<string>("guild-id") ?? this.env.DISCORD_GUILD_ID}`,
+              ),
           [{ url: hollowImage(hollow), description: hollowLabel(hollow) }],
         ),
       );

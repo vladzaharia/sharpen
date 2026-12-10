@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { actionEmoji } from "../src/discord-layout";
+import { actionEmoji, linkEmoji } from "../src/discord-layout";
+import { componentEmoji } from "../src/emojis";
+import { errorControls } from "../src/workshop";
 import { messageViolations, titleCase } from "./message-rules";
 
 const message = (text: string, label = "Open") => ({
@@ -73,5 +75,63 @@ describe("message rules", () => {
   it("rejects a position shown in the middle of a label", () => {
     expect(titleCase("Line 1 Center")).toBe(true);
     expect(titleCase("Line 1 center")).toBe(false);
+  });
+  it("gives every cancel action the cancel emoji, in a DM too", () => {
+    const cancel = componentEmoji("cancel");
+    for (const id of [
+      "sharpen:cancel:session-1",
+      "tm:dm:100000000000000002:session-1:cancel",
+      "tm:game:g:cancel",
+    ])
+      expect(componentEmoji(actionEmoji(id) ?? "sharpen")).toEqual(cancel);
+  });
+  it("gives each error a control that relates to it, never the generic pair alone for a form", () => {
+    const labels = (id?: string) =>
+      errorControls(id).flatMap((row) =>
+        row.components.map((c) => ("label" in c ? c.label : "")),
+      );
+    expect(labels("sharpen:create")).toEqual(["New session"]);
+    expect(labels("sharpen:create:100000000000000002")).toEqual([
+      "New session",
+    ]);
+    // No error offers Hollows unless it came from a hollow control.
+    for (const id of [undefined, "sharpen:unknown", "sharpen:create"])
+      expect(labels(id)).not.toContain("Hollows");
+    expect(labels("hollows:request")).toEqual(["Hollows"]);
+  });
+  it("sends Open dashboard to the dashboard only", () => {
+    const link = (url: string, label: string) => ({
+      flags: 32768,
+      components: [
+        {
+          type: 17,
+          components: [
+            { type: 10, content: "Hi" },
+            {
+              type: 1,
+              components: [
+                {
+                  type: 2,
+                  style: 5,
+                  label,
+                  url,
+                  emoji: componentEmoji(linkEmoji(url)),
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(
+      messageViolations(
+        link("https://sharpen.here/teams/t1", "Open dashboard"),
+      ).join(),
+    ).toContain("Open dashboard that leads elsewhere");
+    expect(
+      messageViolations(
+        link("https://sharpen.here/dashboard", "Open dashboard"),
+      ).join(),
+    ).toBe("");
   });
 });
