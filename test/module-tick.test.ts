@@ -18,8 +18,16 @@ import {
   runModuleStep,
 } from "../src/core/delivery";
 import type { Core, Module, PostKind } from "../src/core/module";
+import { recordVerified } from "../src/core/slots";
 import { noMentions } from "../src/protocol";
-import { creation, due, nextId, registeredHandle, workshop } from "./helpers";
+import {
+  creation,
+  due,
+  nextId,
+  registeredHandle,
+  verifyPosted,
+  workshop,
+} from "./helpers";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -120,6 +128,7 @@ const insert = (
       row.repost,
       row.generation,
     );
+    recordVerified(state.storage, [row.channel]);
     return row;
   });
 };
@@ -502,6 +511,7 @@ describe("delivery order", () => {
           nextId(),
           Date.now() + 86_400_000,
         );
+        verifyPosted(state.storage);
       });
     await run();
     const posted = calls.filter((call) => call.method === "POST");

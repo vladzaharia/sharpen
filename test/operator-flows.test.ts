@@ -8,6 +8,7 @@ import {
   guildId,
   nextId,
   registeredHandle,
+  verifyPosted,
   workshop,
 } from "./helpers";
 import { outbound } from "./setup";
@@ -270,6 +271,9 @@ describe("operator flows", () => {
     await sql(
       "UPDATE posts SET message_id='100000000000000555', active=0, last_error='Announcement was deleted.' WHERE id=?",
       session.id,
+    );
+    await runInDurableObject(workshop(), (_i, state) =>
+      verifyPosted(state.storage),
     );
     expect((await workshop().dashboard(admin)).sessions[0]).toMatchObject({
       messageId: null,

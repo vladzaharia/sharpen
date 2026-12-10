@@ -21,6 +21,7 @@ import {
   registeredHandle,
   reservations,
   userId,
+  verifyPosted,
   workshop,
 } from "./helpers";
 import { expectLogs, outbound } from "./setup";
@@ -313,11 +314,12 @@ describe("durable announcements", () => {
         slots: 3,
       })),
     });
-    await runInDurableObject(workshop(), (_instance, state) =>
+    await runInDurableObject(workshop(), (_instance, state) => {
       state.storage.sql.exec(
         "UPDATE posts SET publish_at = 0, next_attempt = 0",
-      ),
-    );
+      );
+      verifyPosted(state.storage);
+    });
     outbound.mockClear();
     await runDurableObjectAlarm(workshop());
     await runDurableObjectAlarm(workshop());
@@ -359,6 +361,7 @@ describe("durable announcements", () => {
       state.storage.sql.exec(
         "UPDATE posts SET publish_at = 0, next_attempt = 0",
       );
+      verifyPosted(state.storage);
     });
     outbound.mockImplementation(async () => Response.json({ id: nextId() }));
     await runDurableObjectAlarm(workshop());

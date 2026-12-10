@@ -271,7 +271,12 @@ const alerts = () =>
       .toArray(),
   );
 const alarm = async () => {
-  await inServer((core) => core.storage.setAlarm(Date.now()));
+  await inServer((core) => {
+    // The Captains thread is a channel the loop already checked.
+    const known = core.storage.kv.get<string[]>("slot-verified") ?? [];
+    core.storage.kv.put("slot-verified", [...new Set([...known, thread])]);
+    return core.storage.setAlarm(Date.now());
+  });
   await runDurableObjectAlarm(workshop());
 };
 const dispatch = () => inServer((core) => dispatchAlerts(core, nowSeconds()));
