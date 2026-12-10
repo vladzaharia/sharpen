@@ -7,7 +7,7 @@ import type {
   Scope,
   SyncBatch,
 } from "./provider";
-import { type SourceDescriptor, type SourceId, sourceOf } from "./sources";
+import type { SourceDescriptor } from "./sources";
 import { SOURCE_RUNTIMES } from "./sources/runtimes";
 import type { JobPayload } from "./sync";
 
@@ -28,7 +28,7 @@ export type SourceLink = {
   leagueTeamRef: string;
 };
 
-/** What the engine asks of a source, in the engine's words. Planning's needs join when planning moves to the source. */
+/** What the engine asks of a source, in the engine's words. Planning's needs join when planning moves to the source; a source switches on `kind` exhaustively, so a new need is a type error until it answers it. */
 export type Need = { kind: "sync"; link: SourceLink };
 
 export type PlanCtx = { scope: Scope };
@@ -40,13 +40,9 @@ export type JobSpec = {
   key: string;
   /** One request of a need that takes several. */
   part?: string;
-  /** The page it reads; the engine holds back a page robots.txt disallows. */
-  page: PageKind;
   cls: BudgetClass;
   /** What the job adds to the link's payload. */
   payload?: Partial<JobPayload>;
-  /** Read for the whole league: charged to the source's ceiling, not the server's budget. */
-  leagueWide?: true;
 };
 
 /** A stored job, as the source reads it. */
@@ -54,14 +50,39 @@ export type SourceJob = {
   id: string;
   kind: string;
   payload: JobPayload;
-  /** The page the job was planned to read. */
-  page: PageKind;
 };
 
-export type RequestCtx = { scope: Scope };
+/** The page a job reads, as `pageOf` names it. */
+export type JobPage = {
+  /** The engine holds back a page robots.txt disallows, and counts a page's failures together. */
+  page: PageKind;
+  /** Read for the whole league: charged to the source's ceiling, not the server's budget. */
+  leagueWide: boolean;
+};
+
+export type RequestCtx = {
+  scope: Scope;
+  guildId: string;
+  /** The link's stored secret, decrypted (a private calendar's URL); null when it holds none. */
+  secret(): Promise<string | null>;
+};
+
+export type ParseCtx = {
+  /** The link the job was planned for, with the zone its local times are read in. */
+  link: SourceLink & { zone: string };
+  /** The pages staged for one game under the source's prefix. */
+  stage: { get<T>(gameRef: string): T | undefined };
+};
 
 /** What one response holds. */
-export type SourceResult = { batch: SyncBatch };
+export type SourceResult = {
+  /** The records to apply; absent when the response holds nothing to write, which settles the job. */
+  batch?: SyncBatch;
+  /** Follow-up jobs the response asks for (its next pages). */
+  next?: JobSpec[];
+  /** What the response says about the link itself. */
+  link?: { zone?: string };
+};
 
 /** A file a person may upload that only this source's export matches. */
 export type UploadTemplate = {
@@ -73,11 +94,13 @@ export type UploadTemplate = {
 export interface LeagueSource extends SourceDescriptor {
   /** The jobs a need takes; [] when the scope or a capability excludes it. */
   jobsFor(need: Need, ctx: PlanCtx): JobSpec[];
+  /** The page a job reads and whether it is read for the whole league. */
+  pageOf(job: Pick<SourceJob, "kind" | "payload">): JobPage;
   /** The one request a job sends; null settles it as skipped. */
-  request(job: SourceJob, ctx: RequestCtx): FeedRequest | null;
-  /** The records in a 200 response. */
-  parse(job: SourceJob, response: FeedResponse): SourceResult;
-  /** Why a 404 or 410 settles the job as done, or null when it counts as a failure. */
+  request(job: SourceJob, ctx: RequestCtx): Promise<FeedRequest | null>;
+  /** What a 200 response holds. */
+  parse(job: SourceJob, response: FeedResponse, ctx: ParseCtx): SourceResult;
+  /** Why a 404 or 410 settles the job as done, or null when it counts as a failure. Asked before a game sheet is staged: a reason skips staging. */
   notFound(job: SourceJob): string | null;
   /** The KV prefix of pages staged per game until they compose one record. */
   staging?: { prefix: string };
@@ -92,25 +115,15 @@ export const jobId = (
   part?: string,
 ) => [name, key, ...(when ? [when] : []), ...(part ? [part] : [])].join(":");
 
-const added = new Map<string, LeagueSource>();
-
 /** The runtime of the source with that stored id; undefined for anything else (`upload`, an unknown value). */
 export const leagueSource = (id: string): LeagueSource | undefined =>
-  sourceOf(id) ? SOURCE_RUNTIMES[id as SourceId] : added.get(id);
+  Object.hasOwn(SOURCE_RUNTIMES, id)
+    ? SOURCE_RUNTIMES[id as keyof typeof SOURCE_RUNTIMES]
+    : undefined;
 
 /** Every source's runtime. */
-export const leagueSources = (): LeagueSource[] => [
-  ...Object.values(SOURCE_RUNTIMES),
-  ...added.values(),
-];
-
-/** Adds a source after the registry, for a contract test; returns the call that removes it. */
-export function registerSource(source: LeagueSource): () => void {
-  if (leagueSource(source.id))
-    throw new Error(`Source ${source.id} is registered.`);
-  added.set(source.id, source);
-  return () => added.delete(source.id);
-}
+export const leagueSources = (): LeagueSource[] =>
+  Object.values(SOURCE_RUNTIMES);
 
 /** The KV key of one game's staged pages under its source's prefix; null when the source stages nothing. */
 export function stageKey(

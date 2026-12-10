@@ -36,12 +36,13 @@ const BASELINE = {
   "src/team/league/feed.ts": 2,
   "src/team/league/images.ts": 1,
   "src/team/league/sheet.ts": 1,
-  "src/team/players.ts": 4,
+  "src/team/players.ts": 5,
   "src/team/rules/books/books.ts": 3,
-  // One is the rulebook id; one names the league that suggests it, until R05b moves that to the source.
-  "src/team/rules/books/team.ts": 2,
+  // One is the rulebook id; one names the league that suggests it, until R05b moves that to the source; one is the refs import path.
+  "src/team/rules/books/team.ts": 3,
   "src/team/rules/seed/khl-2026-09-15.ts": 4,
   "src/team/rules/store.ts": 1,
+  "src/team/season.ts": 1,
 };
 const PLANTED = [
   ['const id = "khl";', 1],

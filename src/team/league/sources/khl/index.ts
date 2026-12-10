@@ -1,5 +1,5 @@
-import type { JobKind } from "../../provider";
-import type { JobSpec, LeagueSource } from "../../source";
+import type { JobKind, PageKind } from "../../provider";
+import type { JobSpec, LeagueSource, SourceJob } from "../../source";
 import { LEAGUE_SOURCES } from "../../sources";
 import {
   khlProvider,
@@ -9,10 +9,34 @@ import {
 } from "./khl";
 import { parseSuspensions } from "./khl-pages";
 
+/** The page a KHL job's request reads. */
+function pageOf({
+  kind,
+  payload,
+}: Pick<SourceJob, "kind" | "payload">): PageKind {
+  if (kind === "roster") return "roster";
+  if (kind === "logo") return "logo";
+  if (kind === "preview") return "preview";
+  if (kind === "results" && payload.step === "ticker") return "ticker";
+  if ((kind === "game-sheet" || kind === "sheet-backfill") && payload.page)
+    return payload.page;
+  if (kind === "suspensions") return "suspensions";
+  return "schedule";
+}
+
 /** The Kraken Hockey League's runtime: today's KHL plan and parsers behind the source contract. */
 export const khlSource: LeagueSource = {
   ...LEAGUE_SOURCES.khl,
   jobsFor(need, ctx) {
+    switch (need.kind) {
+      case "sync":
+        break;
+      default: {
+        const unknown: never = need.kind;
+        void unknown;
+        return [];
+      }
+    }
     if (ctx.scope === "off") return [];
     // Sync now: the team's schedule check, the ticker, and at full scope its roster.
     const key = `${need.link.teamId}:${need.link.seasonRef}`;
@@ -21,17 +45,14 @@ export const khlSource: LeagueSource = {
         kind: "schedule-check",
         key,
         part: "schedule",
-        page: "schedule",
         cls: 5,
       },
       {
         kind: "results",
         key,
         part: "ticker",
-        page: "ticker",
         cls: 5,
         payload: { step: "ticker" },
-        leagueWide: true,
       },
     ];
     if (ctx.scope === "full")
@@ -39,12 +60,17 @@ export const khlSource: LeagueSource = {
         kind: "roster",
         key,
         part: "roster",
-        page: "roster",
         cls: 5,
       });
     return jobs;
   },
-  request({ kind, payload, page }, { scope }) {
+  pageOf: (job) => {
+    const page = pageOf(job);
+    // The ticker and the suspensions list are read for the whole league.
+    return { page, leagueWide: page === "ticker" || page === "suspensions" };
+  },
+  // KHL pages are public: no secret.
+  async request({ kind, payload }, { scope }) {
     const plan = khlProvider.plan(
       {
         // A backfill job sends the same game-sheet page, at class 0.
@@ -59,10 +85,12 @@ export const khlSource: LeagueSource = {
     );
     // A probe job sends one of the plan's three requests: the season it was planned for.
     if (kind === "season-probe") return plan[(payload.probe ?? 1) - 1] ?? null;
+    const page = pageOf({ kind, payload });
     return plan.find((request) => request.page === page) ?? null;
   },
-  parse({ kind, payload, page }, response) {
-    if (page === "ticker")
+  parse({ kind, payload }, response) {
+    // The ticker lists the whole league: no one season's coverage, so it never counts a miss (A16).
+    if (pageOf({ kind, payload }) === "ticker")
       return { batch: parseTicker(response.body, { seasonRef: "" }) };
     if (kind === "suspensions") {
       const list = parseSuspensions(response.body);
