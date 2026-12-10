@@ -122,15 +122,13 @@ export function setPicks(
   picked: string[],
   now: number,
   kind: SessionKind = "stick-puck",
-  goalies: string[] = [],
+  goalies?: string[],
 ): boolean {
   const sql = core.storage.sql;
   const pack = spSettings(sql).area;
   if (!pack) throw new InputError(GOING_EXPIRED);
   if (!picked.every((key) => offered.includes(key)))
     throw new InputError(GOING_NOT_OFFERED);
-  const roleOf = (key: string): GoingRole | null =>
-    kind === "drop-in" ? (goalies.includes(key) ? "goalie" : "skater") : null;
   const inGoal = goaliesFor(sql, pack, monday, rinkId);
   const mine = new Map<string, GoingRole | null>(
     [...goingFor(sql, pack, monday, rinkId)]
@@ -144,6 +142,15 @@ export function setPicks(
             : "skater",
       ]),
   );
+  // Without `goalies` a kept pick keeps its stored role.
+  const roleOf = (key: string): GoingRole | null =>
+    kind !== "drop-in"
+      ? null
+      : goalies
+        ? goalies.includes(key)
+          ? "goalie"
+          : "skater"
+        : (mine.get(key) ?? "skater");
   const wanted = new Set(picked);
   const added = [...wanted].filter((key) => !mine.has(key));
   const dropped = [...mine.keys()].filter((key) => !wanted.has(key));
@@ -246,6 +253,10 @@ export function icePick(
   const { kind, monday, rinkId, key } = pick;
   if (!SESSION_KINDS.includes(kind) || typeof key !== "string")
     throw new InputError(GOING_EXPIRED);
+  const gate = goingGate(core, monday, rinkId, kind, now);
+  if ("refusal" in gate) throw new InputError(gate.refusal);
+  if (!gate.options.some((o) => o.key === key))
+    throw new InputError(GOING_EXPIRED);
   if (
     kind === "drop-in" &&
     pick.going &&
@@ -253,10 +264,6 @@ export function icePick(
     pick.as !== "goalie"
   )
     throw new InputError(REQUEST_OUT_OF_DATE);
-  const gate = goingGate(core, monday, rinkId, kind, now);
-  if ("refusal" in gate) throw new InputError(gate.refusal);
-  if (!gate.options.some((o) => o.key === key))
-    throw new InputError(GOING_EXPIRED);
   setPicks(
     core,
     monday,

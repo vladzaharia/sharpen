@@ -9,6 +9,7 @@ import {
   vi,
 } from "vitest";
 import type { Core } from "../src/core/module";
+import { setModule } from "../src/core/module-registry";
 import type { Interaction } from "../src/protocol";
 import { stickPuckModule } from "../src/stick-puck/module";
 import { SEATTLE } from "../src/stick-puck/packs";
@@ -66,10 +67,6 @@ const patches = () => calls.filter((c) => c.method === "PATCH");
 const pass = async () => {
   for (let i = 0; i < 2; i++) await runDurableObjectAlarm(workshop());
 };
-const _alarm = () =>
-  runInDurableObject(workshop(), (_instance, state) =>
-    state.storage.getAlarm(),
-  );
 const sql = <T>(run: (db: SqlStorage) => T) =>
   runInDurableObject(workshop(), (_instance, state) => run(state.storage.sql));
 const rows = () =>
@@ -256,16 +253,121 @@ describe("skater or goalie on a drop-in", () => {
     expect(c).toBeDefined();
   });
 
-  it("a session in both selects is refused in words and nothing is saved", async () => {
+  it("choosing a session in the other select moves it, keeping the join order, and edits the post once", async () => {
     const key = sessionKey(drop());
     await pick(MAYA, drop(), true);
+    await pick(THEO, drop(), true);
     const before = await rev();
-    const { text } = await selectsOf(GOALIE, MAYA, [key]);
-    expect(text).toContain("Choose skater or goalie for each session");
+    const joined = (await roles()).map((r) => r.joined_at);
+    const { selects, text } = await selectsOf(GOALIE, MAYA, [key]);
+    expect(text).not.toContain("Choose skater or goalie");
     expect(await roles()).toEqual([
-      { user_id: MAYA, role: "skater", joined_at: expect.any(Number) },
+      { user_id: MAYA, role: "goalie", joined_at: joined[0] },
+      { user_id: THEO, role: "skater", joined_at: joined[1] },
     ]);
+    expect(await rev()).toBe(before + 1);
+    const picked = selects.map((x) =>
+      (x.options ?? []).filter((o) => o.default).map((o) => o.value),
+    );
+    expect(picked).toEqual([[], [key]]);
+    calls.length = 0;
+    await pass();
+    expect(patches()).toHaveLength(1);
+    // And back: choosing it under Skating moves it again.
+    const back = await selectsOf(PICK, MAYA, [key]);
+    expect(
+      back.selects.map(
+        (x) => (x.options ?? []).filter((o) => o.default).length,
+      ),
+    ).toEqual([1, 0]);
+    expect((await roles())[0]?.joined_at).toBe(joined[0]);
+  });
+
+  it("deselecting in one select keeps the other role's picks", async () => {
+    const [a, b] = dropInWeek("kraken", 0).sessions.map(sessionKey) as string[];
+    await workshop().handle(press(PICK, MAYA, [a as string]));
+    await workshop().handle(press(GOALIE, MAYA, [b as string]));
+    await workshop().handle(press(PICK, MAYA, []));
+    expect((await rows()).map((r) => r.session_key)).toEqual([b]);
+    expect((await roles()).map((r) => r.role)).toEqual(["goalie"]);
+    await workshop().handle(press(PICK, MAYA, [a as string]));
+    await workshop().handle(press(GOALIE, MAYA, []));
+    expect((await roles()).map((r) => r.role)).toEqual(["skater"]);
+  });
+
+  it("each role select is named by a text above it, and Stick and Puck keeps one plain select", async () => {
+    const { text, selects } = await selectsOf(BUTTON, MAYA);
+    const at = (needle: string) => text.indexOf(needle);
+    expect(at('"**Skating**"')).toBeGreaterThan(-1);
+    expect(at('"**Skating**"')).toBeLessThan(at(PICK));
+    expect(at('"**In goal**"')).toBeGreaterThan(at(PICK));
+    expect(at('"**In goal**"')).toBeLessThan(at(GOALIE));
+    expect(selects).toHaveLength(2);
+    const sp = await selectsOf(`sp:going:${WEEK}:kraken`, MAYA);
+    expect(sp.selects.map((x) => x.custom_id)).toEqual([
+      `sp:going-pick:${WEEK}:kraken`,
+    ]);
+    expect(sp.text).not.toContain("In goal");
+    expect(sp.text).not.toContain("Skating");
+  });
+
+  it("a repeated delivery of the same goalie select answers alike and saves once", async () => {
+    const key = sessionKey(drop());
+    const input = press(GOALIE, MAYA, [key]);
+    const first = await workshop().handle(input);
+    const before = await rev();
+    expect(await workshop().handle(input)).toEqual(first);
     expect(await rev()).toBe(before);
+    expect(await roles()).toHaveLength(1);
+  });
+
+  it("day-first: with more than 25 sessions both selects follow the chosen day", async () => {
+    const base = drop();
+    feed.sessions = [
+      ...feed.sessions,
+      ...Array.from({ length: 30 }, (_, i) => ({
+        ...base,
+        ref: `extra-${i}`,
+        startsAt: base.startsAt + (i + 1) * 4 * 3600,
+        endsAt: base.endsAt + (i + 1) * 4 * 3600,
+      })),
+    ];
+    await pass();
+    const opened = await selectsOf(BUTTON, MAYA);
+    expect(opened.selects.map((x) => x.custom_id)).toEqual([
+      `sp:dropin-day:${WEEK}:kraken`,
+    ]);
+    const days = (opened.selects[0]?.options ?? []).map((o) => o.value);
+    expect(days.length).toBeGreaterThan(1);
+    const [d1, d2] = days as string[];
+    const day = await selectsOf(`sp:dropin-day:${WEEK}:kraken`, MAYA, [
+      d1 as string,
+    ]);
+    expect(day.selects.map((x) => x.custom_id)).toEqual([
+      `sp:dropin-day:${WEEK}:kraken`,
+      `sp:dropin-pick:${WEEK}:kraken:${d1}`,
+      `sp:dropin-goalie:${WEEK}:kraken:${d1}`,
+    ]);
+    const one = day.selects[2]?.options?.[0]?.value as string;
+    const other = (
+      await selectsOf(`sp:dropin-day:${WEEK}:kraken`, MAYA, [d2 as string])
+    ).selects[1]?.options?.[0]?.value as string;
+    await workshop().handle(
+      press(`sp:dropin-pick:${WEEK}:kraken:${d2}`, MAYA, [other]),
+    );
+    const saved = await selectsOf(
+      `sp:dropin-goalie:${WEEK}:kraken:${d1}`,
+      MAYA,
+      [one],
+    );
+    expect((await roles()).map((r) => [r.role])).toEqual([
+      ["skater"],
+      ["goalie"],
+    ]);
+    expect(
+      saved.selects[2]?.options?.filter((o) => o.default).map((o) => o.value),
+    ).toEqual([one]);
+    expect(saved.text).toContain("**Skating**");
   });
 
   it("a role change keeps the join order, bumps the revision and edits the message", async () => {
@@ -324,21 +426,37 @@ describe("skater or goalie on a drop-in", () => {
     expect(await roles()).toHaveLength(1);
   });
 
-  it("two members picking the same session in different roles both end up saved", async () => {
-    const [a, b] = await Promise.all([
-      pick(MAYA, drop(), true, { as: "goalie" }),
-      pick(THEO, drop(), true, { as: "skater" }),
-    ]);
-    expect(a).toHaveProperty("result");
-    expect(b).toHaveProperty("result");
+  it("two members picking the same session in turn, from the web and from Discord, are both saved once", async () => {
+    const key = sessionKey(drop());
+    expect(await pick(MAYA, drop(), true, { as: "goalie" })).toHaveProperty(
+      "result",
+    );
+    await workshop().handle(press(PICK, THEO, [key]));
+    await workshop().handle(press(GOALIE, MAYA, [key]));
+    expect(await pick(THEO, drop(), true, { as: "skater" })).toMatchObject({
+      result: { going: [MAYA, THEO], goalies: [MAYA] },
+    });
     expect(await roles()).toEqual([
       { user_id: MAYA, role: "goalie", joined_at: expect.any(Number) },
       { user_id: THEO, role: "skater", joined_at: expect.any(Number) },
     ]);
-    const last = await pick(MAYA, drop(), true, { as: "goalie" });
-    expect(last).toMatchObject({
-      result: { goalies: [MAYA], as: "goalie" },
+  });
+
+  it("a paused server and a module that is off refuse with their own words, with or without as", async () => {
+    await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.kv.put("suspended", true),
+    );
+    const paused = await pick(MAYA, drop(), true, { as: undefined });
+    expect(paused).toHaveProperty("error");
+    expect(paused).not.toEqual({ error: "This request is out of date." });
+    await runInDurableObject(workshop(), (_instance, state) => {
+      state.storage.kv.delete("suspended");
+      setModule(state.storage, "stick-puck", false, "test", 0);
     });
+    expect(await pick(MAYA, drop(), true, { as: undefined })).toEqual({
+      error: "Ice times are off",
+    });
+    expect(await rows()).toEqual([]);
   });
 
   it("iceTimes carries everyone, the goalies and the member's own role", async () => {

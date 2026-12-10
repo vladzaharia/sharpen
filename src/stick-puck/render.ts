@@ -40,7 +40,7 @@ export type ArenaWeek = {
   sessions: Session[];
   status: RinkStatus;
   going: Map<string, string[]>; // sessionKey → user ids in joined order
-  goalies?: Map<string, string[]>; // sessionKey → the subset of going who are in goal (drop-in)
+  goalies: Map<string, string[]>; // sessionKey → the subset of going who are in goal (drop-in)
 };
 
 const GREEN = 0x28a07c;
@@ -190,7 +190,7 @@ export function dayBlocks(week: ArenaWeek): { date: string; text: string }[] {
         lines.push(`${time}${group ? ` · ${group}` : ""}${tail}`);
       }
       const users = week.going.get(sessionKey(session)) ?? [];
-      const goalies = week.goalies?.get(sessionKey(session)) ?? [];
+      const goalies = week.goalies.get(sessionKey(session)) ?? [];
       if (users.length) lines.push(goingLine(users, goalies));
     }
     return { date, text: lines.join("\n") };

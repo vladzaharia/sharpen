@@ -31,6 +31,7 @@ import {
   POST_FAILED,
   pairs,
   passesPerBlade,
+  REQUEST_OUT_OF_DATE,
   SCHEDULE_REFUSED,
   SERVER_PAUSED,
   SERVER_PAUSED_OPEN,
@@ -1322,7 +1323,7 @@ export class Workshop extends DurableObject<Env> {
         typeof payload.requestId !== "string" ||
         !/^[a-f\d-]{36}$/i.test(payload.requestId)
       )
-        throw new InputError("This request is out of date.");
+        throw new InputError(REQUEST_OUT_OF_DATE);
       const result = runMutation(
         this.ctx.storage,
         "mutations",
@@ -1357,7 +1358,7 @@ export class Workshop extends DurableObject<Env> {
         typeof payload.requestId !== "string" ||
         !/^[a-f\d-]{36}$/i.test(payload.requestId)
       )
-        throw new InputError("This request is out of date.");
+        throw new InputError(REQUEST_OUT_OF_DATE);
       const result = runMutation(
         this.ctx.storage,
         "mutations",
@@ -1792,7 +1793,7 @@ export class Workshop extends DurableObject<Env> {
       typeof payload.requestId !== "string" ||
       !/^[a-f\d-]{36}$/i.test(payload.requestId)
     )
-      throw new InputError("This request is out of date.");
+      throw new InputError(REQUEST_OUT_OF_DATE);
     const action = String(payload.action);
     const key = `team:${actor.id}:${payload.requestId}`;
     // Sync Now needs the day's league counts, read before the transaction; a replay never asks.
@@ -1966,7 +1967,7 @@ export class Workshop extends DurableObject<Env> {
       typeof payload.requestId !== "string" ||
       !/^[a-f\d-]{36}$/i.test(payload.requestId)
     )
-      throw new InputError("This request is out of date.");
+      throw new InputError(REQUEST_OUT_OF_DATE);
     await this.syncEquipment(this.serverId());
     const result = this.ctx.storage.transactionSync(() => {
       this.profiles.ensure(actor);
@@ -5847,7 +5848,7 @@ export class Workshop extends DurableObject<Env> {
       typeof payload.requestId !== "string" ||
       !/^[a-f\d-]{36}$/i.test(payload.requestId)
     )
-      return { error: "This request is out of date." };
+      return { error: REQUEST_OUT_OF_DATE };
     try {
       return {
         result: runMutation(
@@ -6018,14 +6019,16 @@ export class Workshop extends DurableObject<Env> {
       typeof payload?.requestId !== "string" ||
       !/^[a-f\d-]{36}$/i.test(payload.requestId)
     )
-      return { error: "This request is out of date." };
+      return { error: REQUEST_OUT_OF_DATE };
     const sent = [
       payload.kind,
       payload.monday,
       payload.rinkId,
       payload.key,
       payload.going === true,
-      payload.kind === "drop-in" && payload.going === true ? payload.as : "",
+      ...(payload.kind === "drop-in" && payload.going === true
+        ? [payload.as]
+        : []),
     ].join("|");
     try {
       const stored = runMutation(
@@ -6046,8 +6049,7 @@ export class Workshop extends DurableObject<Env> {
         },
       );
       // The same request id with other values is not the request that was answered.
-      if (stored.sent !== sent)
-        return { error: "This request is out of date." };
+      if (stored.sent !== sent) return { error: REQUEST_OUT_OF_DATE };
       await this.schedule();
       return {
         result: {
@@ -6084,7 +6086,7 @@ export class Workshop extends DurableObject<Env> {
       typeof payload.requestId !== "string" ||
       !/^[a-f\d-]{36}$/i.test(payload.requestId)
     )
-      return { error: "This request is out of date." };
+      return { error: REQUEST_OUT_OF_DATE };
     try {
       const result = runMutation(
         this.ctx.storage,
@@ -6447,7 +6449,7 @@ export class Workshop extends DurableObject<Env> {
       typeof payload.requestId !== "string" ||
       !/^[a-f\d-]{36}$/i.test(payload.requestId)
     )
-      throw new InputError("This request is out of date.");
+      throw new InputError(REQUEST_OUT_OF_DATE);
     const replay =
       this.ctx.storage.sql
         .exec("SELECT id FROM mutations WHERE id = ?", payload.requestId)

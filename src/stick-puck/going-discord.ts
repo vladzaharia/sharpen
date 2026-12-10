@@ -6,7 +6,6 @@ import {
   counted,
   GOING_EXPIRED,
   GOING_GONE,
-  GOING_ROLE_BOTH,
   GOING_STARTED,
   goingTo,
   IN_GOAL,
@@ -81,7 +80,7 @@ export function goingMessage(
   );
   const goalies = new Set(
     options
-      .filter((o) => week.goalies?.get(o.key)?.includes(userId))
+      .filter((o) => week.goalies.get(o.key)?.includes(userId))
       .map((o) => o.key),
   );
   const rows: MessageRows = [];
@@ -146,7 +145,27 @@ export function goingMessage(
   const line = mine.size
     ? `${textEmoji("answer_in")} ${goingTo(mine.size)}`.trim()
     : NOT_GOING;
-  return richMessage(name, [line], keepOrder(rows));
+  const message = richMessage(name, [line], keepOrder(rows));
+  return kind === "drop-in" ? labelRoleSelects(message) : message;
+}
+
+const ROLE_LABELS: Record<string, string> = {
+  pick: SKATING,
+  goalie: IN_GOAL,
+};
+
+/** A select shows its placeholder only while nothing is chosen, so a text display above each role select names it. */
+function labelRoleSelects(message: Message): Message {
+  const container = message.components?.[0] as
+    | { components: { type: number; components?: { custom_id?: string }[] }[] }
+    | undefined;
+  if (!container) return message;
+  container.components = container.components.flatMap((part) => {
+    const id = part.components?.[0]?.custom_id ?? "";
+    const label = ROLE_LABELS[/^sp:dropin-(pick|goalie):/.exec(id)?.[1] ?? ""];
+    return label ? [{ type: 10, content: `**${label}**` }, part] : [part];
+  }) as typeof container.components;
+  return message;
 }
 
 /** A private reply's message without the private flag, for a reply that updates a message in place. */
@@ -226,16 +245,16 @@ export function routeGoing(core: Core, i: Interaction, userId: string): object {
       };
     }
     if (kind === "drop-in") {
-      // Each select sets its own role; the other role's picks stay as stored.
+      // Each select sets its own role; the other role's picks stay as stored. A session chosen here moves out of the other role.
       const inGoal = (key: string) =>
-        week.goalies?.get(key)?.includes(userId) ?? false;
+        week.goalies.get(key)?.includes(userId) ?? false;
       const there = offered.filter((key) =>
         week.going.get(key)?.includes(userId),
       );
       const goalie = action === "dropin-goalie";
-      const kept = there.filter((key) => inGoal(key) !== goalie);
-      if (values.some((key) => kept.includes(key)))
-        return { type: 7, data: open(date, GOING_ROLE_BOTH) };
+      const kept = there.filter(
+        (key) => inGoal(key) !== goalie && !values.includes(key),
+      );
       const skaters = goalie ? kept : values;
       const goalies = goalie ? values : kept;
       setPicks(

@@ -472,7 +472,6 @@ export const IN_GOAL = "In goal";
 export const SKATER = "Skater";
 export const GOALIE = "Goalie";
 export const inGoalList = (mentions: string) => `in goal ${mentions}`;
-export const GOING_ROLE_BOTH = "Choose skater or goalie for each session";
 /** The Ice times lines of what the server will receive. */
 export const NO_CHANNEL = "No channel";
 export const NO_AREA_NO_POSTS = "Nothing posts without an area";

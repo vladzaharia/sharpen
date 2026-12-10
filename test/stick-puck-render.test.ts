@@ -83,6 +83,7 @@ describe("one arena's message", () => {
       sessions,
       status: { id: "kraken", fetchedAt: 1, stale: false },
       going: new Map<string, string[]>(),
+      goalies: new Map<string, string[]>(),
     } satisfies ArenaWeek;
   };
 

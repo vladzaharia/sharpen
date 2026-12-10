@@ -198,7 +198,7 @@ export function iceTimes(
             if (seen.has(key) || day < from || day > to) continue;
             seen.add(key);
             const going = week.going.get(key) ?? [];
-            const goalies = week.goalies?.get(key) ?? [];
+            const goalies = week.goalies.get(key) ?? [];
             const mine = going.includes(query.userId);
             const option = options.get(key);
             sessions.push({
