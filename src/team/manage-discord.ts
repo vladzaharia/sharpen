@@ -6,6 +6,8 @@ import {
 } from "@discordjs/builders";
 import {
   ADD_ANYWAY,
+  ANSWER_IN_ANYWAY,
+  ANSWER_IN_ANYWAY_ASK,
   ANSWERS_CLOSED,
   CA_ONLY,
   counted,
@@ -13,6 +15,7 @@ import {
   GAME_CANCEL_TELLS,
   GAME_DAY,
   GAME_SAVED,
+  ISSUES_CHANGED,
   OPEN_TEAMS,
   PLAYER_ADD,
   PLAYER_ADDED,
@@ -23,6 +26,8 @@ import {
   PLAYER_NAME_MAX,
   PLAYER_REMOVE,
   PLAYER_REMOVED,
+  PUBLISH_ANYWAY,
+  PUBLISH_ANYWAY_ASK,
   removePlayerTitle,
   resultAction,
   TEAM_SETTINGS_ON_DASHBOARD,
@@ -54,6 +59,7 @@ import {
   answerCounts,
   answersFor,
   noReply,
+  shownAnswers,
 } from "./availability";
 import {
   type CardGame,
@@ -69,6 +75,13 @@ import {
 } from "./card";
 import type { TeamContext, TeamHandler } from "./discord";
 import { refusalRows } from "./dm";
+import {
+  AnswerAnywayError,
+  type IssueKind,
+  type IssuesError,
+  type PublishGate,
+  PublishIssuesError,
+} from "./eligibility";
 import { standing } from "./game-discord";
 import {
   applyGamedayOp,
@@ -88,6 +101,7 @@ import {
   restoreGame,
   type Who,
 } from "./games";
+import { issueLines } from "./issues-view";
 import { activeLinks } from "./league/active";
 import { effectiveScope } from "./league/jobs";
 import {
@@ -149,6 +163,34 @@ const update = (message: Message) => ({
   type: 7,
   data: privateMessage(message).data,
 });
+
+const ISSUE_EMOJI: Partial<Record<IssueKind, Parameters<typeof textEmoji>[0]>> =
+  {
+    suspended: "susp_active",
+    "below-start": "roster_short",
+  };
+
+/** A refused gate in words: each hard issue, and the rows with the button that passes it. A refusal carries no chirp. */
+export function issuesPanel(
+  core: Core,
+  error: IssuesError,
+  ask: string,
+  rows: MessageRows,
+): Message {
+  const lines = issueLines(core.storage.sql, error.issues).map(
+    ({ kind, text }) => {
+      const emoji = ISSUE_EMOJI[kind];
+      return emoji ? `${textEmoji(emoji)} ${text}` : text;
+    },
+  );
+  return richMessage(
+    error.stale ? ISSUES_CHANGED : ask,
+    lines,
+    keepOrder(rows),
+    [],
+    GREY,
+  );
+}
 
 type Tab = "answers" | "lineup" | "game" | "after";
 type Name = { label: string; mark: string; account: boolean };
@@ -237,7 +279,7 @@ export const header = (
   lineup = true,
 ) => {
   const sql = core.storage.sql;
-  const rows = answersFor(sql, game.id);
+  const rows = shownAnswers(sql, game.id);
   const counts = answerCounts(sql, game.id);
   const silent = noReply(sql, game.id, teamMemberIds(sql, game.team_id)).length;
   const state = lineupState(
@@ -937,9 +979,10 @@ export function publishLineup(
   by: string,
   revision: number,
   now: number,
+  gate?: PublishGate,
 ): { changed: boolean; first: boolean; told: number } {
   const sql = core.storage.sql;
-  const result = publishRoster(sql, gameId, by, revision, now);
+  const result = publishRoster(sql, gameId, by, revision, now, gate);
   if (!result.changed) return { changed: false, first: false, told: 0 };
   sql.exec(
     "UPDATE posts SET revision = revision + 1, repost = CASE WHEN ? THEN 1 ELSE repost END WHERE id = ?",
@@ -964,9 +1007,19 @@ export function publishFillLineup(
   slot: string,
   personId: string,
   now: number,
+  gate?: PublishGate,
 ): number {
   const sql = core.storage.sql;
-  const result = publishFill(sql, gameId, by, revision, slot, personId, now);
+  const result = publishFill(
+    sql,
+    gameId,
+    by,
+    revision,
+    slot,
+    personId,
+    now,
+    gate,
+  );
   sql.exec(
     "UPDATE posts SET revision = revision + 1 WHERE id = ?",
     cardPostId(gameId),
@@ -974,15 +1027,50 @@ export function publishFillLineup(
   return queueLineupChanged(core, gameId, result.moved, now);
 }
 
-const publish = lineupWrite((context, game, seat, now) => {
-  currentRoster(context, game);
-  const result = publishLineup(
-    context.core,
-    game.id,
-    seat.personId,
-    revisionOf(context),
-    now,
-  );
+/**
+ * `publish` and `update` carry the lineup revision; `publish-anyway` carries `<revision>.<hash>` of the issues the
+ * refusal listed. A refusal lists the issues now standing, with the button that publishes over exactly those; a
+ * hash that no longer matches asks again with the new list.
+ */
+const publishWith = (anyway: boolean) =>
+  lineupWrite((context, game, seat, now) => {
+    currentRoster(context, game);
+    const [revision, hash] = (context.target.arg ?? "").split(".");
+    let result: ReturnType<typeof publishLineup>;
+    try {
+      result = publishLineup(
+        context.core,
+        game.id,
+        seat.personId,
+        Number(revision ?? -1),
+        now,
+        anyway ? { acknowledged: hash ?? null } : undefined,
+      );
+    } catch (error) {
+      if (!(error instanceof PublishIssuesError)) throw error;
+      return {
+        message: update(
+          issuesPanel(context.core, error, PUBLISH_ANYWAY_ASK, [
+            {
+              type: 1,
+              components: [
+                button(
+                  game.id,
+                  `publish-anyway:${Number(revision ?? -1)}.${error.hash}`,
+                  PUBLISH_ANYWAY,
+                  1,
+                ),
+                button(game.id, "lineup", "Back"),
+              ],
+            },
+          ]),
+        ),
+      };
+    }
+    return publishedNotice(result);
+  });
+
+const publishedNotice = (result: ReturnType<typeof publishLineup>) => {
   // The same lineup is already out: nothing to say beyond the status line.
   if (!result.changed) return { notice: "No changes since publish" };
   if (result.first)
@@ -992,7 +1080,9 @@ const publish = lineupWrite((context, game, seat, now) => {
       result.told ? ` · ${counted(result.told, "player")} told` : ""
     }`,
   };
-});
+};
+const publish = publishWith(false);
+const publishAnyway = publishWith(true);
 
 const isFinished = (game: { status: string }) =>
   game.status === "final" || game.status === "forfeit";
@@ -1343,9 +1433,17 @@ const pickPlayer: TeamHandler = (context) => {
   return update(answerForPanel(context, checked.game, personId));
 };
 
-/** In, Maybe or Out for a player, from the panel `pickPlayer` opened: `tm:game:<id>:<answer>:<personId>`. */
+/** The hash of the issue an answer-for refusal showed: the button's id has no room for it after the player. */
+const anywayKey = (gameId: string, actorId: string, personId: string) =>
+  `tm-anyway:${gameId}:${actorId}:${personId}`;
+
+/**
+ * In, Maybe or Out for a player, from the panel `pickPlayer` opened: `tm:game:<id>:<answer>:<personId>`. An In for a
+ * suspended player is asked first; `in-anyway` (`anyway`) answers over the issue the refusal showed, and asks again
+ * if it is no longer the same.
+ */
 export const answerForHandler =
-  (status: Answer): TeamHandler =>
+  (status: Answer, anyway = false): TeamHandler =>
   (context) => {
     const { core, i, target } = context;
     const sql = core.storage.sql;
@@ -1357,11 +1455,15 @@ export const answerForHandler =
       const now = nowSeconds();
       let notice = "";
       try {
+        const key = anywayKey(game.id, context.actor.id, target.arg ?? "");
+        const shown = anyway ? core.storage.kv.get<string>(key) : undefined;
         const result = answer(sql, seat.who, now, {
           gameId: game.id,
           personId: target.arg,
           status,
+          ...(typeof shown === "string" ? { anyway: true, hash: shown } : {}),
         });
+        core.storage.kv.delete(key);
         if (result.changed && target.arg) {
           queueAnsweredFor(
             core,
@@ -1390,6 +1492,28 @@ export const answerForHandler =
         const word = { in: "In", maybe: "Maybe", out: "Out" }[status];
         notice = `${who} ${result.changed ? "marked" : "is already"} ${word}`;
       } catch (error) {
+        if (error instanceof AnswerAnywayError) {
+          core.storage.kv.put(
+            anywayKey(game.id, context.actor.id, target.arg ?? ""),
+            error.hash,
+          );
+          return update(
+            issuesPanel(core, error, ANSWER_IN_ANYWAY_ASK, [
+              {
+                type: 1,
+                components: [
+                  button(
+                    game.id,
+                    `in-anyway:${target.arg}`,
+                    ANSWER_IN_ANYWAY,
+                    1,
+                  ),
+                  button(game.id, "back", "Back"),
+                ],
+              },
+            ]),
+          );
+        }
         if (!(error instanceof InputError)) throw error;
         return refuseGame(error.message, game.id);
       }
@@ -2268,6 +2392,7 @@ export const MANAGE_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "move-to": moveTo,
   publish,
   update: publish,
+  "publish-anyway": publishAnyway,
   rebuild: askRebuild,
   "rebuild-confirm": confirmRebuild,
   scratch: scratch(false),
@@ -2280,6 +2405,7 @@ export const MANAGE_HANDLERS: Partial<Record<string, TeamHandler>> = {
 };
 /** The answer buttons of the Answer for panel carry the player after the action. */
 export const ANSWER_FOR: Partial<Record<string, TeamHandler>> =
-  Object.fromEntries(
-    ANSWERS.map((status) => [status, answerForHandler(status)]),
-  );
+  Object.fromEntries([
+    ...ANSWERS.map((status) => [status, answerForHandler(status)]),
+    ["in-anyway", answerForHandler("in", true)],
+  ]);

@@ -1,14 +1,17 @@
-import { runInDurableObject } from "cloudflare:test";
+import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Core } from "../src/core/module";
 import { alertRef, detectAlerts } from "../src/team/alerts";
-import { answer, requestReconfirm } from "../src/team/availability";
+import { answer, answerOf, requestReconfirm } from "../src/team/availability";
+import { applyDisciplineAction } from "../src/team/discipline";
+import type { Who as GamesWho } from "../src/team/games";
 import { teamModule } from "../src/team/module";
 import { savePositions } from "../src/team/positions";
 import { cardPostId } from "../src/team/posts";
 import { readRoster } from "../src/team/roster";
 import { saveGameSettings } from "../src/team/settings";
 import { channelId, guildId, teamsOff, userId, workshop } from "./helpers";
+import { expectLogs } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -1032,6 +1035,157 @@ describe("alerts", () => {
       op(skater, { action: "alert-claim", gameId: g, alertId: alert.id }),
     );
     expect(await revisionOf(g)).toBeGreaterThan(before);
+  });
+});
+
+describe("gates that ask first", () => {
+  const manager: GamesWho = {
+    access: { manager: true },
+    actorId: "100000000000000300",
+    rank: () => null,
+  };
+  const suspend = (personId: string) =>
+    inServer((sql) =>
+      applyDisciplineAction(
+        {
+          sql,
+          who: manager,
+          personId: undefined,
+          now: nowSeconds(),
+          zone: "America/Los_Angeles",
+        },
+        { action: "susp-add", teamId: "t1", personId, games: 1 },
+      ),
+    );
+  /** A drafted lineup of the first ten, the first of them locked in and then suspended. */
+  async function held() {
+    await seed();
+    const g = await game();
+    await realDate(g);
+    const ids = await players(g, ...tenth);
+    await build(g);
+    const first = ids[0] as string;
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE roster_slots SET locked = 1 WHERE game_id = ? AND person_id = ?",
+        g,
+        first,
+      ),
+    );
+    await suspend(first);
+    return { g, first, ids };
+  }
+  /** The game a day after the test clock's today, so a suspension entered today covers it. */
+  const realDate = (g: string) =>
+    inServer((sql) =>
+      sql.exec("UPDATE games SET local_date = '2030-01-02' WHERE id = ?", g),
+    );
+  type Refusal = {
+    error: string;
+    code: string;
+    detail?: { hash: string; issues: unknown[]; lines: string[] };
+  };
+  const refused = async (outcome: ReturnType<typeof op>) => {
+    const value = (await outcome) as Partial<Refusal>;
+    expect(value).toMatchObject({ code: "issues" });
+    return value as Refusal;
+  };
+  const publishBody = async (g: string, extra = {}) => ({
+    action: "roster-publish",
+    gameId: g,
+    expectedRevision: await rosterRevision(g),
+    ...extra,
+  });
+
+  it("refuses a publish with the issues, their hash and a line in words, and writes nothing", async () => {
+    const { g } = await held();
+    const outcome = await refused(op(skater, await publishBody(g)));
+    expect(outcome.error).toBe("Publish anyway?");
+    expect(outcome.detail?.hash).toMatch(/^[0-9a-f]{8}$/);
+    expect(outcome.detail?.issues).toMatchObject([{ kind: "suspended" }]);
+    expect(outcome.detail?.lines).toEqual([
+      expect.stringContaining("is suspended"),
+    ]);
+    expect((await roster(g))?.state).toBe("draft");
+  });
+
+  it("publishes on the resend with the hash, once for a request delivered twice, also after a restart", async () => {
+    const { g } = await held();
+    const { detail } = await refused(op(skater, await publishBody(g)));
+    const body = await publishBody(g, { anyway: true, hash: detail?.hash });
+    expectLogs("eligibility_publish");
+    const id = crypto.randomUUID();
+    const first = await result(op(skater, body, id));
+    await evictDurableObject(workshop());
+    expect(await result(op(skater, body, id))).toEqual(first);
+    expect((await roster(g))?.state).toBe("published");
+    expect((await roster(g))?.publishes).toBe(1);
+  });
+
+  it("refuses again with the new issues when the hash changed between the refusal and the resend", async () => {
+    const { g, ids } = await held();
+    const { detail } = await refused(op(skater, await publishBody(g)));
+    // A second player is suspended and locked in before the resend arrives.
+    const second = ids[1] as string;
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE roster_slots SET locked = 1 WHERE game_id = ? AND person_id = ?",
+        g,
+        second,
+      ),
+    );
+    await suspend(second);
+    const again = await refused(
+      op(skater, await publishBody(g, { anyway: true, hash: detail?.hash })),
+    );
+    expect(again.error).toBe("Issues changed.");
+    expect(again.detail?.hash).not.toBe(detail?.hash);
+    expect(again.detail?.lines).toHaveLength(2);
+    expect((await roster(g))?.state).toBe("draft");
+    // The hash it gave now goes through, after a restart between the two.
+    expectLogs("eligibility_publish");
+    await evictDurableObject(workshop());
+    await result(
+      op(
+        skater,
+        await publishBody(g, { anyway: true, hash: again.detail?.hash }),
+      ),
+    );
+    expect((await roster(g))?.state).toBe("published");
+  });
+
+  it("asks before answering In for a suspended player, and stores it on the resend with the hash", async () => {
+    await seed();
+    const g = await game();
+    await realDate(g);
+    const [p] = await players(g, W);
+    await inServer((sql) =>
+      sql.exec("DELETE FROM availability WHERE person_id = ?", p),
+    );
+    await suspend(p as string);
+    const body = {
+      action: "availability-for",
+      gameId: g,
+      personId: p,
+      status: "in",
+      expectedVersion: null,
+    };
+    const asked = await refused(op(skater, body));
+    expect(asked.error).toBe("Answer In anyway?");
+    expect(asked.detail?.lines).toEqual([
+      expect.stringContaining("is suspended"),
+    ]);
+    expect(await inServer((sql) => answerOf(sql, g, p as string))).toBeNull();
+    const wrong = await refused(
+      op(skater, { ...body, anyway: true, hash: "00000000" }),
+    );
+    expect(wrong.error).toBe("Issues changed.");
+    await result(
+      op(skater, { ...body, anyway: true, hash: asked.detail?.hash }),
+    );
+    expect(
+      await inServer((sql) => answerOf(sql, g, p as string)),
+    ).toMatchObject({ status: "in" });
   });
 });
 

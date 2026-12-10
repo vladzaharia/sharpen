@@ -58,6 +58,9 @@ export type AnswerForPayload = Chained & {
   personId: string;
   status: AnswerStatus;
   expectedVersion: number | null;
+  /** Sent after an "Answer In anyway?" refusal, with the hash it gave. */
+  anyway?: boolean;
+  hash?: string;
 };
 export type MovePayload = Chained & {
   action: "roster-move";
@@ -83,12 +86,17 @@ export type AlertPayload =
       slot: string;
       personId: string;
       revision: number;
+      anyway?: boolean;
+      hash?: string;
     };
 /** Rebuild, Publish and Update: sent in turn after the changes queued before them, only while online. */
 export type RosterPayload = Chained & {
   action: "roster-rebuild" | "roster-publish" | "roster-update";
   gameId: string;
   expectedRevision: number | null;
+  /** Sent after a "Publish anyway?" refusal, with the hash it gave. */
+  anyway?: boolean;
+  hash?: string;
 };
 /** What a Captain or Alternate changes on a game; the fields are the ones the edit form sends. */
 export type GamePayload =
@@ -188,6 +196,8 @@ const BY_CODE: Record<string, Outcome> = {
   "game-closed": "drop",
   "bad-input": "drop",
   "not-on-roster": "drop",
+  // A gate that asks first: the dialog sends it again with the hash.
+  issues: "drop",
 };
 export function classifyGameday(error: unknown): Outcome {
   const { code, status } = (error ?? {}) as {

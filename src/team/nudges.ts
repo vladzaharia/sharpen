@@ -6,8 +6,8 @@ import type { Message } from "../protocol";
 import {
   type Answer,
   answerOf,
-  answersFor,
   heldAnswersFor,
+  shownAnswers,
 } from "./availability";
 import { GAME_SQL, lineupRowFor, teamMemberIds } from "./card";
 import {
@@ -85,7 +85,7 @@ export function lastNudges(sql: Sql, gameId: string): Map<string, number> {
 /** The team's people a nudge can reach: no reply or Maybe, with a Discord account. */
 export function nudgeable(sql: Sql, gameId: string, teamId: string): string[] {
   const answered = new Map(
-    answersFor(sql, gameId).map((row) => [row.person_id, row.status]),
+    shownAnswers(sql, gameId).map((row) => [row.person_id, row.status]),
   );
   const accounts = new Set(
     sql
@@ -182,7 +182,7 @@ function recipients(
   only?: ReadonlySet<string>,
 ) {
   const answers = new Map(
-    answersFor(sql, game.id).map((row) => [row.person_id, row]),
+    shownAnswers(sql, game.id).map((row) => [row.person_id, row]),
   );
   return members(sql, game.team_id).flatMap((who) => {
     if (only && !only.has(who.personId)) return [];
@@ -655,7 +655,7 @@ export function noticeReady(
   const who = members(sql, game.team_id).find((m) => m.discordId === discordId);
   if (!who) return "drop";
   const mine =
-    answersFor(sql, game.id).find((row) => row.person_id === who.personId) ??
+    shownAnswers(sql, game.id).find((row) => row.person_id === who.personId) ??
     null;
   if (!wants(kind, mine?.status)) return "drop";
   if (!LEVELS[kind].includes(reminderLevel(sql, who.personId))) return "drop";
@@ -1110,7 +1110,7 @@ function gameDayEditReady(
   const who = members(sql, game.team_id).find((m) => m.discordId === discordId);
   if (!who) return "drop";
   const mine =
-    answersFor(sql, game.id).find((row) => row.person_id === who.personId) ??
+    shownAnswers(sql, game.id).find((row) => row.person_id === who.personId) ??
     null;
   const noticeId = gameDayEditId(gameId, discordId);
   core.storage.kv.put(`gdplace:${noticeId}`, place);
