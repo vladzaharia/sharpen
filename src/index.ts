@@ -89,10 +89,14 @@ import { errorControls } from "./workshop";
 
 export { Workshop } from "./workshop";
 
+/** The two origins Cloudflare Web Analytics needs: its beacon script, and where the beacon reports. */
+const beaconScript = "https://static.cloudflareinsights.com";
+const beaconConnect = "https://cloudflareinsights.com";
+
 /** The one response allowed to keep its own Content-Security-Policy; every other response gets the strict default. */
 const ownPolicy = new WeakSet<Response>();
 
-/** The marketing page. Its inline script and style blocks are admitted by hash, so nothing injected at the edge runs; style attributes are allowed because the page's drawings and animations set them. */
+/** The marketing page. Its inline script and style blocks are admitted by hash, so nothing injected at the edge runs except the Cloudflare Web Analytics beacon; style attributes are allowed because the page's drawings and animations set them. */
 function marketingPage(env: Env) {
   const install = installUrl(env.DISCORD_APPLICATION_ID)
     .replaceAll("&", "&amp;")
@@ -101,7 +105,7 @@ function marketingPage(env: Env) {
   const page = new Response(html, {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
-      "Content-Security-Policy": `default-src 'self'; script-src ${siteHashes.script}; style-src-elem ${siteHashes.style}; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
+      "Content-Security-Policy": `default-src 'self'; script-src ${siteHashes.script} ${beaconScript}; style-src-elem ${siteHashes.style}; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ${beaconConnect}; frame-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
     },
   });
   ownPolicy.add(page);
@@ -109,8 +113,7 @@ function marketingPage(env: Env) {
 }
 
 const security = {
-  "Content-Security-Policy":
-    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://cdn.shopify.com https://cdn.discordapp.com; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+  "Content-Security-Policy": `default-src 'self'; script-src 'self' ${beaconScript}; style-src 'self'; img-src 'self' data: https://cdn.shopify.com https://cdn.discordapp.com; connect-src 'self' ${beaconConnect}; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
   "Permissions-Policy": "camera=(self), microphone=(), geolocation=()",
