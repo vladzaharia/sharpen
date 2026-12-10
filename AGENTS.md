@@ -10,6 +10,9 @@
 - Full code gate is the `check` package script. UI changes also require the browser-check script against the local preview and visual inspection at phone, tablet, and desktop widths.
 - Use the cf CLI and cloudflare.config.ts, never introduce a Wrangler configuration.
 - Keep operational knowledge and owner runbooks in ~/kb/projects/sharpen. Keep only app documentation in this repository.
+- A league source's name appears only in its own folder under `src/team/league/sources/`. Shared code asks the registry.
+- A new league source passes the contract suite (`test/league-source-contract.test.ts`) before it merges.
+- Every league source is listed in the registry (`src/team/league/sources.ts`). `scripts/check-league-sources.mjs` enforces all three.
 
 ## Surface by role
 
