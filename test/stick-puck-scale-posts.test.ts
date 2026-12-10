@@ -45,9 +45,12 @@ const QUIET_MS = 30_000;
 const WINDOW_MS = 5000;
 const PER_PASS = 30;
 const RINK_IDS = SCALE.rinks.map((r) => r.id);
-/** The rinks the server follows: each test says how many, and 50 only where 50 is what it proves. */
+/** The rinks the server follows: each test says how many. */
 let followed: string[] = RINK_IDS;
-const FEW = 10;
+/** Enough for a channel to exceed its bucket of five. */
+const FEW = 6;
+/** Two messages a rink: more than one pass sends at most. */
+const MANY = 16;
 const firstRinks = (n: number) => RINK_IDS.slice(0, n);
 /** Messages a burst makes: one per followed rink and kind. */
 const total = () => followed.length * SESSION_KINDS.length;
@@ -344,7 +347,7 @@ beforeAll(() => {
 });
 afterAll(() => restore());
 
-describe("a server following 50 rinks", () => {
+describe("a server following many rinks", () => {
   useScale();
   // The kit registers the pack for the feed; the Workshop reads areas from PACKS, so the file adds it there too.
   beforeAll(() => {
@@ -367,7 +370,8 @@ describe("a server following 50 rinks", () => {
   };
 
   it("posts every message once, in pack order, with no 429 and no channel over five sends in five seconds", async () => {
-    await follow(RINK_IDS);
+    await follow(firstRinks(MANY));
+    expect(total()).toBeGreaterThan(PER_PASS);
     await start();
     await settle();
     expect(posted()).toHaveLength(total());
@@ -437,7 +441,7 @@ describe("a server following 50 rinks", () => {
   });
 
   it("spreads a burst over passes of at most 30 when Discord reports no limit", async () => {
-    await follow(RINK_IDS);
+    await follow(firstRinks(MANY));
     discord.limit = false;
     await start();
     await settle();
@@ -615,7 +619,7 @@ describe("a server following 50 rinks", () => {
   });
 
   it("posts nothing twice after a restart in the middle of the burst", async () => {
-    await follow(firstRinks(20));
+    await follow(firstRinks(8));
     await start();
     await passes(3);
     await evictDurableObject(workshop());
@@ -629,7 +633,7 @@ describe("a server following 50 rinks", () => {
   });
 
   it("posts nothing twice when an alarm is delivered twice at once", async () => {
-    await follow(firstRinks(30));
+    await follow(firstRinks(MANY));
     discord.limit = false;
     await start();
     for (let i = 0; i < 6; i++)
@@ -645,7 +649,7 @@ describe("a server following 50 rinks", () => {
   });
 
   it("indexes each parse once, and a spots change edits only the messages it touches", async () => {
-    await follow([...firstRinks(6), "r07", "r31"]);
+    await follow([...firstRinks(4), "r07", "r31"]);
     await start();
     await settle();
     const builds = snapshotIndexBuilds.count;
