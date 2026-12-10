@@ -8,6 +8,7 @@ import {
   POSITION_NAMES,
   SPOT_TAKEN,
   SUB_ASK_ENDED,
+  SUB_ASK_GONE,
   SUB_LIST,
   SUB_REQUESTS,
   TEAMS_UNAVAILABLE,
@@ -130,12 +131,7 @@ const SOURCES = {
   team: SUB_LIST,
   server: SUB_REQUESTS.any,
 } as const;
-const ENDED = {
-  asking: "",
-  filled: "Spot filled",
-  stopped: "Stopped",
-  ended: "No answer",
-} as const;
+const ENDED = { asking: "", ...SUB_ASK_ENDED } as const;
 
 /** Find sub and Find goalie: who can be asked, the asks under way, and the controls that follow. */
 function findPanel(
@@ -587,13 +583,13 @@ const reply =
       const askId = target.subject;
       const ask = askGame(sql, askId);
       const seat = standing(context, context.actor);
-      const gone = () => closed(ask, "Request closed", textEmoji("denied"));
+      const gone = () => closed(ask, SUB_ASK_GONE, textEmoji("denied"));
       if (!ask || !seat) return gone();
       const outcome = () =>
         closed(
           ask,
           SUB_ASK_ENDED[ask.state as keyof typeof SUB_ASK_ENDED] ??
-            "Request closed",
+            SUB_ASK_GONE,
           textEmoji("denied"),
         );
       const before = sql

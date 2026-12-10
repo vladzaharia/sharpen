@@ -274,6 +274,20 @@ describe("Find sub", () => {
   });
 });
 
+describe("one name for how an ask ended", () => {
+  it.each([
+    ["filled", "Spot taken"],
+    ["stopped", "Ask stopped"],
+    ["ended", "Ask expired"],
+  ])("the Captain's panel says %s as '%s'", async (state, word) => {
+    await started();
+    await inServer((sql) => sql.exec("UPDATE sub_asks SET state = ?", state));
+    const panel = text(await send(click("tm:game:g1:find-sub")));
+    expect(panel).toContain(word);
+    expect(panel).not.toMatch(/Spot filled|Stopped|No answer\b/);
+  });
+});
+
 describe("the sub-ask DM", () => {
   it("reads the spot, the team and the game's local day and time", () => {
     // 2030-01-12 05:00 UTC is Fri 9:00 PM in Los Angeles.
@@ -364,7 +378,7 @@ describe("the sub-ask DM", () => {
   it("a tap on an ask that is not theirs edits the DM to closed", async () => {
     const askId = await started();
     const stranger = await dm("sub-accept", askId, "100000000000000077");
-    expect(text(stranger)).toContain("Request closed");
+    expect(text(stranger)).toContain("Ask closed");
     expect(await seats()).toEqual([]);
   });
 

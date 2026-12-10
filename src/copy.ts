@@ -599,10 +599,13 @@ export const SUB_ASK_ENDED = {
   stopped: "Ask stopped",
   ended: "Ask expired",
 } as const;
+/** A tap on an ask that is gone or was never the person's. */
+export const SUB_ASK_GONE = "Ask closed";
 export const APP_PLAYER = "Player";
 export const PHONE = "Phone";
 export const PHONE_WHO = "Your Captains, Alternates and managers see it.";
-export const PHONE_WHO_THEIRS = "Their Captains, Alternates and managers see it.";
+export const PHONE_WHO_THEIRS =
+  "Their Captains, Alternates and managers see it.";
 export const SUB_REQUESTS = {
   off: "Off",
   teams: "My teams",
