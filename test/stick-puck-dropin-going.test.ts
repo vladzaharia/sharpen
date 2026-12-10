@@ -28,7 +28,7 @@ import {
 } from "../src/stick-puck/types";
 import { admin, interaction, nextId, verifyStored, workshop } from "./helpers";
 import { outbound } from "./setup";
-import { arenaWeek, dropInWeek } from "./stick-puck-fixtures";
+import { arenaWeek, dropInWeek, fakeRinks } from "./stick-puck-fixtures";
 import { swapModule } from "./team-stub";
 
 const WEEK = "2026-12-14";
@@ -54,9 +54,7 @@ const snapshot = (from: string): WeekSnapshot => ({
     })),
   ),
 });
-const rinks = {
-  feed: () => ({ week: async (from: string) => snapshot(from) }),
-};
+const rinks = fakeRinks({ week: async (from: string) => snapshot(from) });
 
 let restore = () => {};
 beforeAll(() => {

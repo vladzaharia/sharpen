@@ -1,0 +1,64 @@
+import "./css/data.css";
+
+export type Headcount = {
+  in: number;
+  waitlist?: number;
+  maybe: number;
+  out: number;
+  noReply: number;
+};
+
+/** A non-zero segment is never narrower than this. */
+export const HEADCOUNT_MIN_PX = 4;
+
+const KINDS = [
+  ["in", "In", "in"],
+  ["waitlist", "Waitlist", "waitlist"],
+  ["maybe", "Maybe", "maybe"],
+  ["out", "Out", "out"],
+  ["noReply", "No reply", "none"],
+] as const;
+
+/** The bar's segments in order: zero counts are left out. */
+export function headcountSegments(counts: Headcount) {
+  return KINDS.flatMap(([key, label, tone]) => {
+    const count = counts[key] ?? 0;
+    return count > 0 ? [{ key, label, tone, count }] : [];
+  });
+}
+
+/** The legend: a word and its count; a waitlist appears only when one is given. */
+export function headcountLegend(counts: Headcount) {
+  return KINDS.flatMap(([key, label, tone]) =>
+    key === "waitlist" && counts.waitlist === undefined
+      ? []
+      : [{ key, label, tone, count: counts[key] ?? 0 }],
+  );
+}
+
+export function HeadcountBar({ counts }: { counts: Headcount }) {
+  return (
+    <div className="nr-headcount">
+      <div className="nr-headcount__bar" aria-hidden="true">
+        {headcountSegments(counts).map((segment) => (
+          <i
+            key={segment.key}
+            className={`nr-headcount__${segment.tone}`}
+            style={{
+              flexGrow: segment.count,
+              minInlineSize: `${HEADCOUNT_MIN_PX}px`,
+            }}
+          />
+        ))}
+      </div>
+      <ul className="nr-headcount__legend">
+        {headcountLegend(counts).map((entry) => (
+          <li key={entry.key}>
+            <i className={`nr-headcount__${entry.tone}`} aria-hidden="true" />
+            {entry.label} <b>{entry.count}</b>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

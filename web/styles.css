@@ -65,6 +65,11 @@
     --answer-maybe: #f3b642;
     --answer-out: #e46b70;
     --answer-none: #46515c;
+    --rail-answer: var(--brand);
+    --rail-alert: var(--warning);
+    --rail-width: 0.25rem;
+    --divider-bench: var(--line);
+    --glyph-chip: 1rem;
     --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23c3ccd3' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 
     /* Type: five sizes, two weights */
@@ -1401,6 +1406,43 @@
     .badge {
       border: 1px solid currentColor;
     }
+  }
+
+  /* Chosen: the pressed state of a segment */
+  .is-chosen {
+    background: var(--ice);
+    border-color: var(--ice);
+    color: var(--canvas);
+  }
+
+  /* Badge fills */
+  .badge.badge--fill-warning {
+    background: var(--warning);
+    color: var(--canvas);
+  }
+  .badge.badge--fill-danger {
+    background: var(--danger);
+    color: var(--canvas);
+  }
+  .badge.badge--fill-neutral {
+    background: var(--raised);
+    color: var(--muted);
+  }
+
+  /* Rail: a 4 px left edge. Clock when an answer is needed, Amber for an alert. */
+  .rail {
+    position: relative;
+  }
+  .rail::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    inline-size: var(--rail-width);
+    background: var(--rail-answer);
+  }
+  .rail--alert::before {
+    background: var(--rail-alert);
   }
 }
 @layer layout {
