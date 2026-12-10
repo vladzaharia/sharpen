@@ -337,6 +337,7 @@ async function route(
       status: configured ? "ok" : "setup_required",
       service: "sharpen",
       version: "0.7.0",
+      commit: env.COMMIT,
     });
   }
   const platform = await platformRoute(request, env);
