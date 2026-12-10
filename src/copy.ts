@@ -175,11 +175,11 @@ export const SLOT_COPY = {
     receives: "Season and schedule problems",
   },
   "stick-puck.schedule": {
-    label: "Stick and Puck",
+    label: "Stick and Puck channel",
     receives: "The weekly Stick and Puck post",
   },
   "stick-puck.dropIn": {
-    label: "Drop in",
+    label: "Drop in channel",
     receives: "The weekly Drop in post",
   },
 } as const;
