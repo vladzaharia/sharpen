@@ -26,6 +26,7 @@ export default defineConfig({
   ],
   test: {
     exclude: [...configDefaults.exclude, "**/.claude/**"],
+    reporters: ["default", "./test/message-reporter.ts"],
     setupFiles: ["./test/setup.ts"],
     deps: {
       optimizer: { ssr: { enabled: true, include: ["@discordjs/builders"] } },

@@ -50,9 +50,11 @@ function reservedContainer(
     (config?.startsAt ?? 0) +
     (booking?.slot ?? 0) * (config?.slotMinutes ?? 5) * 60;
   return richMessage(
-    `${textEmoji("reserved")} Reserved${booking ? ` · slot ${booking.slot + 1}` : ""}`,
+    booking
+      ? `Slot ${booking.slot + 1} · ${escapeMarkdown(config?.description ?? "")}`
+      : escapeMarkdown(config?.description ?? "Your reservation"),
     [
-      `${config?.description ? `**${escapeMarkdown(config.description)}** · ` : ""}<t:${at}:F> · <t:${at}:R>`,
+      `<t:${at}:F> · <t:${at}:R>`,
       ...(booking ? [`Hollow · ${hollowWords(booking.hollow_id)}`] : []),
     ],
     dm
@@ -63,7 +65,7 @@ function reservedContainer(
               {
                 type: 2,
                 style: 2,
-                label: "Cancel Reservation",
+                label: "Cancel reservation",
                 custom_id: `tm:dm:${config?.guildId}:${sessionId}:cancel`,
                 emoji: componentEmoji("cancel"),
               },
@@ -118,7 +120,7 @@ function endedContainer(
         {
           type: 1,
           components: [
-            button("My Games", `tm:dm:${config?.guildId}:-:my-games`),
+            button("My games", `tm:dm:${config?.guildId}:-:my-games`),
             ...(dmRows()[0]?.components ?? []),
           ],
         },
@@ -128,9 +130,9 @@ function endedContainer(
           type: 1,
           components: [
             ...(open
-              ? [button("Reserve Slot", `sharpen:reserve:${sessionId}`, 1)]
+              ? [button("Reserve slot", `sharpen:reserve:${sessionId}`, 1)]
               : []),
-            button("My Games", "tm:me:-:my-games"),
+            button("My games", "tm:me:-:my-games"),
           ],
         },
       ];
@@ -176,8 +178,22 @@ export function offerEnded(
         userId,
       )
       .toArray().length > 0;
+  const guildId = sessionConfig(sql, sessionId)?.guildId;
   const rows: MessageRows = dm
-    ? dmRows()
+    ? [
+        {
+          type: 1,
+          components: [
+            {
+              type: 2,
+              style: 2,
+              label: "My games",
+              custom_id: `tm:dm:${guildId}:-:my-games`,
+            },
+            ...(dmRows()[0]?.components ?? []),
+          ],
+        },
+      ]
     : reserved
       ? cancelButton(sessionId)
       : [
@@ -187,7 +203,7 @@ export function offerEnded(
               {
                 type: 2,
                 style: 1,
-                label: "Reserve Slot",
+                label: "Reserve slot",
                 custom_id: `sharpen:reserve:${sessionId}`,
               },
             ],

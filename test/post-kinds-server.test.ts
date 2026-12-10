@@ -26,7 +26,23 @@ const linksOf = async (name: string) => {
         probe.kinds.set(kind, {
           render: () => {
             seen.set(kind, webUrl("/probe"));
-            return richMessage("Probe", ["line"]);
+            return richMessage(
+              "Probe",
+              ["line"],
+              [
+                {
+                  type: 1,
+                  components: [
+                    {
+                      type: 2,
+                      style: 2,
+                      label: "Probe",
+                      custom_id: "sharpen:upcoming",
+                    },
+                  ],
+                },
+              ],
+            );
           },
           phase: () => "p",
           edges: () => [],

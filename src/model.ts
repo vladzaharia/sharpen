@@ -161,7 +161,7 @@ export function cancelButton(sessionId: string): MessageRows {
         {
           type: 2,
           style: 2,
-          label: "Cancel Reservation",
+          label: "Cancel reservation",
           custom_id: `sharpen:cancel:${sessionId}`,
         },
       ],
@@ -184,16 +184,15 @@ export function reservationCard(
   const changeable =
     !reservation.completed_at && phase(config, now) !== "closed";
   return richMessage(
-    `${textEmoji("reserved")} Reserved`,
+    reservation.hollow_change
+      ? escapeMarkdown(config.description)
+      : `Slot ${reservation.slot + 1} · ${escapeMarkdown(config.description)}`,
     [
-      reservation.hollow_change
-        ? `**${escapeMarkdown(config.description)}**`
-        : `**${escapeMarkdown(config.description)}** · Starts <t:${time}:F> · <t:${time}:R>`,
       ...(reservation.hollow_change
         ? [
             `${textEmoji("hollow_change")} ${HOLLOW_CHANGE_RULE} · ${HOLLOW_CHANGE_ORDER}`,
           ]
-        : []),
+        : [`Starts <t:${time}:F> · <t:${time}:R>`]),
       `Hollow · ${hollowWords(reservation.hollow_id ?? "radius-1_2")}`,
     ],
     [
@@ -205,7 +204,7 @@ export function reservationCard(
                 {
                   type: 2 as const,
                   style: 1 as const,
-                  label: "Change Hollow",
+                  label: "Change hollow",
                   custom_id: `sharpen:change:${config.id}`,
                 },
               ]
@@ -215,7 +214,7 @@ export function reservationCard(
                 {
                   type: 2 as const,
                   style: 2 as const,
-                  label: "Cancel Reservation",
+                  label: "Cancel reservation",
                   custom_id: `sharpen:cancel:${config.id}`,
                 },
               ]
@@ -223,7 +222,7 @@ export function reservationCard(
           {
             type: 2 as const,
             style: 2 as const,
-            label: "My Profile",
+            label: "My profile",
             custom_id: "profile:view",
           },
           ...(messageUrl
@@ -231,7 +230,7 @@ export function reservationCard(
                 {
                   type: 2 as const,
                   style: 5 as const,
-                  label: "Open Post",
+                  label: "Open post",
                   url: messageUrl,
                   emoji: componentEmoji("calendar"),
                 },
@@ -264,7 +263,7 @@ export function renderSession(
               {
                 type: 2,
                 style: 2,
-                label: "View Session",
+                label: "View session",
                 custom_id: `sharpen:view:${config.id}`,
               },
             ],
@@ -278,7 +277,7 @@ export function renderSession(
                 {
                   type: 2,
                   style: 2,
-                  label: "Manage Session",
+                  label: "Manage session",
                   custom_id: `sharpen:manage:${config.id}`,
                 },
               ],
@@ -306,7 +305,7 @@ export function renderSession(
   const roster = Array.from({ length: config.capacity }, (_, index) => {
     const reservation = reservations.find((entry) => entry.slot === index);
     if (reservation?.hollow_change) return null;
-    return `${index + 1}. <t:${config.startsAt + index * (config.slotMinutes ?? 5) * 60}:t> · ${reservation ? `<@${reservation.user_id}> · ${result(reservation)}` : "Available"}`;
+    return `${index + 1}. <t:${config.startsAt + index * (config.slotMinutes ?? 5) * 60}:t>${reservation ? ` · <@${reservation.user_id}> · ${result(reservation)}` : ""}`;
   }).filter((row): row is string => row !== null);
   const changes = reservations.filter((r) => r.hollow_change);
   if (changes.length)
@@ -332,7 +331,7 @@ export function renderSession(
     );
   const available = stock.filter(bookable);
   return richMessage(
-    `${textEmoji("calendar")} ${description}`,
+    description,
     [
       `Starts <t:${config.startsAt}:F> · <t:${config.startsAt}:R>`,
       status === "closed"
@@ -366,7 +365,7 @@ export function renderSession(
           {
             type: 2,
             style: 1,
-            label: "Reserve Slot",
+            label: "Reserve slot",
             custom_id: `sharpen:reserve:${config.id}`,
             disabled:
               status === "closed" ||
@@ -376,7 +375,7 @@ export function renderSession(
           {
             type: 2,
             style: 2,
-            label: "Cancel Reservation",
+            label: "Cancel reservation",
             custom_id: `sharpen:cancel:${config.id}`,
             disabled:
               Boolean(config.cancelled) ||

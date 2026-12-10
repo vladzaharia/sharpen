@@ -1,7 +1,7 @@
 import { ActionRowBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
 import { counted } from "./copy";
 import { escapeMarkdown, richMessage } from "./discord-layout";
-import { hollowRingEmoji, hollowWords, textEmoji } from "./emojis";
+import { hollowRingEmoji, hollowWords } from "./emojis";
 import { hollowImage, hollowLabel } from "./hollows";
 import type { Message, MessageRows } from "./protocol";
 
@@ -46,7 +46,7 @@ export function requestsMessage(
     actions.components.push({
       type: 2,
       style: 2,
-      label: "Withdraw Request",
+      label: "Withdraw request",
       custom_id: `hollows:withdraw:${hollow}`,
     });
   if (review && hollow && pages > 1)
@@ -71,13 +71,13 @@ export function requestsMessage(
       ? {
           type: 2,
           style: 2,
-          label: "Manage Rings",
+          label: "Manage rings",
           custom_id: "hollows:manage",
         }
       : {
           type: 2,
           style: 1,
-          label: "Request a Hollow",
+          label: "Request a hollow",
           custom_id: "hollows:request",
         },
   );
@@ -94,7 +94,7 @@ export function requestsMessage(
       ]
     : ["No requests yet."];
   return richMessage(
-    `${textEmoji("request")} ${review ? "Hollow requests" : "My hollow requests"}`,
+    review ? "Hollow requests" : "My hollow requests",
     lines,
     rows,
     hollow

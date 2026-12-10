@@ -596,13 +596,13 @@ export function offerMessage(
           {
             type: 2,
             style: 1,
-            label: "Reserve Slot",
+            label: "Reserve slot",
             custom_id: control("reserve"),
           },
           {
             type: 2,
             style: 2,
-            label: "No Thanks",
+            label: "No thanks",
             custom_id: control("no-thanks"),
           },
         ],

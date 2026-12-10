@@ -306,7 +306,7 @@ const kinds = (kind: string) =>
       .toArray(),
   );
 
-describe("staged edits and Update Lineup", () => {
+describe("staged edits and Update lineup", () => {
   it("tells each affected player once however many updates ran", async () => {
     await seed();
     const g = await game();
@@ -365,7 +365,7 @@ describe("drop out after publish", () => {
     expect(asked).toContain(`tm:game:${g}:drop:out`);
     expect(asked).toContain(`tm:game:${g}:in`);
     expect(await slotOf(g, who)).toBe(was);
-    // Stay In changes nothing.
+    // Stay in changes nothing.
     await send(click(`tm:game:${g}:in`, playerOf(who)));
     expect(await slotOf(g, who)).toBe(was);
     await send(
@@ -416,7 +416,7 @@ describe("drop out after publish", () => {
     expect(await notices()).toHaveLength(2);
   });
 
-  it("raises a late In alert, and Add as Spare and Keep Off deal with it", async () => {
+  it("raises a late In alert, and Add as spare and Keep off deal with it", async () => {
     await seed();
     const g = await game();
     await players(g, ...full);
@@ -632,7 +632,7 @@ describe("late alerts", () => {
     const before = rowsOf(await rendered(first?.id as string));
     expect(before.some((row) => row.includes("Dropped out"))).toBe(true);
     expect(before.some((row) => row.includes("Spare"))).toBe(true);
-    expect(before.some((row) => /Moves to .*Line 1 Wing/.test(row))).toBe(true);
+    expect(before.some((row) => /Moves to .*Line 1 wing/.test(row))).toBe(true);
     for (const row of before) expect(shown(row), row).toBeLessThan(40);
 
     expect(
@@ -651,11 +651,9 @@ describe("late alerts", () => {
     expect(now[0]?.resolved_at).not.toBeNull();
     expect(now[1]?.resolved_at).toBeNull();
     const done = rowsOf(await rendered(first?.id as string));
-    expect(done[0]).toContain("lineup_published");
+    expect(done[0]).toContain("roster_full");
     expect(done[0]).toContain("Late out filled · vs Wolves");
-    expect(done.some((row) => row.includes("Skater moved Player in"))).toBe(
-      true,
-    );
+    expect(done.some((row) => row.includes("Moved Player in"))).toBe(true);
     for (const row of done) expect(shown(row), row).toBeLessThan(40);
 
     // A full Update with the place still open does not clear its alert.
@@ -863,11 +861,11 @@ describe("late alerts", () => {
     expect((await suggestion(back?.id as string))?.slot).toBe(was);
     const rows = rowsOf(await rendered(back?.id as string));
     expect(rows.some((row) => row.includes("Not placed"))).toBe(true);
-    expect(rows.some((row) => /Moves to .*Line 1 Wing/.test(row))).toBe(true);
+    expect(rows.some((row) => /Moves to .*Line 1 wing/.test(row))).toBe(true);
     // The title and the "Lineup out" line are the spec's; the player rows stay short.
     for (const row of rows.slice(2)) expect(shown(row), row).toBeLessThan(40);
     const body = await rendered(back?.id as string);
-    expect(body).toContain("Add as Spare");
+    expect(body).toContain("Add as spare");
     expect(
       await pressId((await moveIdOf(back?.id as string)) as string),
     ).toContain("Lineup updated");
@@ -882,7 +880,7 @@ describe("late alerts", () => {
     expect(outs[1]?.resolved_at).toBeNull();
   });
 
-  it("refuses players on Add as Spare, Keep Off and Scratch", async () => {
+  it("refuses players on Add as spare, Keep off and Scratch", async () => {
     await seed();
     await inServer((sql) =>
       saveGameSettings(sql, "t1", { min_dressed: 4, max_dressed: 11 }),
@@ -1131,7 +1129,7 @@ describe("drop out from a DM, and with teams off", () => {
     return { ...rest, user: { id: discord, username: "Player" } };
   };
 
-  it("Drop Out and Drop to Maybe in a DM leave the place open", async () => {
+  it("Drop out and Drop to Maybe in a DM leave the place open", async () => {
     await seed(small);
     const g = await game();
     const ids = await players(g, ...tenth);
@@ -1165,7 +1163,7 @@ describe("drop out from a DM, and with teams off", () => {
     }
   });
 
-  it("Move In and Drop Out do nothing while teams are off", async () => {
+  it("Move In and Drop out do nothing while teams are off", async () => {
     await seed(small);
     const g = await game();
     const ids = await players(g, ...tenth);
@@ -1187,7 +1185,7 @@ describe("drop out from a DM, and with teams off", () => {
   });
 });
 
-describe("with the Game Day API", () => {
+describe("with the Game day API", () => {
   const dayCaptain = {
     id: userId,
     name: "Skater",
@@ -1246,7 +1244,7 @@ describe("with the Game Day API", () => {
     );
   });
 
-  it("raises, publishes and fills nothing for a cancelled game, and the Game Day API calls it closed", async () => {
+  it("raises, publishes and fills nothing for a cancelled game, and the Game day API calls it closed", async () => {
     await seed(small);
     const g = await game();
     const ids = await players(g, ...tenth);

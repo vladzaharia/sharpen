@@ -134,13 +134,7 @@ export function arenaMessage(
   const lowest = part === 1;
   if (!loaded(week))
     return lowest
-      ? linkedMessage(
-          name,
-          link,
-          [`${textEmoji("warning")} ${SCHEDULE_NOT_AVAILABLE}`.trim()],
-          [],
-          AMBER,
-        )
+      ? linkedMessage(name, link, [SCHEDULE_NOT_AVAILABLE], [], AMBER)
       : null;
   const blocks = dayBlocks(week);
   if (!blocks.length)

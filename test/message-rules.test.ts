@@ -1,0 +1,137 @@
+import { describe, expect, it } from "vitest";
+import { actionEmoji, linkEmoji } from "../src/discord-layout";
+import { componentEmoji } from "../src/emojis";
+import { errorControls } from "../src/workshop";
+import { messageViolations, titleCase } from "./message-rules";
+
+const message = (text: string, label = "Open") => ({
+  flags: 32768,
+  components: [
+    {
+      type: 17,
+      components: [
+        { type: 10, content: text },
+        { type: 1, components: [{ type: 2, style: 2, label, custom_id: "x" }] },
+      ],
+    },
+  ],
+});
+
+describe("message rules", () => {
+  it("rejects an emoji beside two timestamps and nothing else", () => {
+    const line = "<:sharpen_game:1> <t:1894161600:F> · <t:1894161600:R>";
+    expect(messageViolations(message(line)).join()).toContain("bare value");
+    expect(
+      messageViolations(
+        message(
+          `${line.replace("<:sharpen_game:1> ", "<:sharpen_game:1> Game ")}`,
+        ),
+      ).join(),
+    ).not.toContain("bare value");
+  });
+  it("rejects Title Case in labels and keeps defined terms", () => {
+    expect(titleCase("Add as Spare")).toBe(true);
+    expect(titleCase("Confirm 10 Passes")).toBe(true);
+    expect(titleCase("Add as spare")).toBe(false);
+
+    expect(messageViolations(message("Hi", "Move Pat In")).join()).toContain(
+      "title case button",
+    );
+  });
+  it("gives the lineup emojis one meaning each", () => {
+    for (const id of [
+      "tm:game:g:lineup",
+      "tm:game:g:publish",
+      "tm:game:g:update",
+    ])
+      expect(actionEmoji(id)).toBeUndefined();
+  });
+  it("keeps the team emoji out of titles, and emojis in titles to a status", () => {
+    const team = "<:sharpen_team:1580191661277839361>";
+    const stats = "<:sharpen_stats:1580191655082860554>";
+    expect(messageViolations(message(`## ${team} Blue Team`)).join()).toContain(
+      "team emoji in a title",
+    );
+    expect(
+      messageViolations(message(`## Teams\n${team} Blue\n${team} Red`)).join(),
+    ).not.toContain("team emoji");
+    expect(
+      messageViolations(message(`## ${stats} Statistics`)).join(),
+    ).toContain("not a status");
+  });
+  it("rejects a heading with a period, a zero-padded number and a wrong plural", () => {
+    expect(messageViolations(message("## Done.")).join()).toContain("period");
+    expect(messageViolations(message("Jersey 07 is out")).join()).toContain(
+      "zero-padded",
+    );
+    expect(messageViolations(message("1 pairs left")).join()).toContain(
+      "plural",
+    );
+    expect(messageViolations(message("2 pair left")).join()).toContain(
+      "plural",
+    );
+    expect(messageViolations(message("1 pair, 2 pairs")).join()).toBe("");
+  });
+  it("rejects a position shown in the middle of a label", () => {
+    expect(titleCase("Line 1 Center")).toBe(true);
+    expect(titleCase("Line 1 center")).toBe(false);
+  });
+  it("gives every cancel action the cancel emoji, in a DM too", () => {
+    const cancel = componentEmoji("cancel");
+    for (const id of [
+      "sharpen:cancel:session-1",
+      "tm:dm:100000000000000002:session-1:cancel",
+      "tm:game:g:cancel",
+    ])
+      expect(componentEmoji(actionEmoji(id) ?? "sharpen")).toEqual(cancel);
+  });
+  it("gives each error a control that relates to it, never the generic pair alone for a form", () => {
+    const labels = (id?: string) =>
+      errorControls(id).flatMap((row) =>
+        row.components.map((c) => ("label" in c ? c.label : "")),
+      );
+    expect(labels("sharpen:create")).toEqual(["New session"]);
+    expect(labels("sharpen:create:100000000000000002")).toEqual([
+      "New session",
+    ]);
+    // No error offers Hollows unless it came from a hollow control.
+    for (const id of [undefined, "sharpen:unknown", "sharpen:create"])
+      expect(labels(id)).not.toContain("Hollows");
+    expect(labels("hollows:request")).toEqual(["Hollows"]);
+  });
+  it("sends Open dashboard to the dashboard only", () => {
+    const link = (url: string, label: string) => ({
+      flags: 32768,
+      components: [
+        {
+          type: 17,
+          components: [
+            { type: 10, content: "Hi" },
+            {
+              type: 1,
+              components: [
+                {
+                  type: 2,
+                  style: 5,
+                  label,
+                  url,
+                  emoji: componentEmoji(linkEmoji(url)),
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(
+      messageViolations(
+        link("https://sharpen.here/teams/t1", "Open dashboard"),
+      ).join(),
+    ).toContain("Open dashboard that leads elsewhere");
+    expect(
+      messageViolations(
+        link("https://sharpen.here/dashboard", "Open dashboard"),
+      ).join(),
+    ).toBe("");
+  });
+});

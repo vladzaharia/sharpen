@@ -8,7 +8,7 @@ import { type Ranking, rankedPositions, readRanking } from "./positions";
 /** The words and glyphs of a ranking: "Center 1st · Wing 2nd"; a green board for a first choice, white for lower. */
 export function positionsLine(ranking: Ranking | null): string {
   const ranked = ranking ? rankedPositions(ranking) : [];
-  if (!ranked.length) return `${textEmoji("pos_any")} No positions set`;
+  if (!ranked.length) return "No positions set";
   return ranked
     .map(({ position, rank }) =>
       [
@@ -65,7 +65,7 @@ export function teamProfileSection(
             {
               type: 2 as const,
               style: 2 as const,
-              label: "My Games",
+              label: "My games",
               custom_id: "tm:me:-:my-games",
             },
           ]

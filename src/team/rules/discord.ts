@@ -78,7 +78,7 @@ const controls = (core: Core): unknown[] => {
     return [
       new ActionRowBuilder<ButtonBuilder>()
         .addComponents(
-          new ButtonBuilder().setStyle(5).setLabel("All Rules").setURL(url),
+          new ButtonBuilder().setStyle(5).setLabel("All rules").setURL(url),
         )
         .toJSON(),
     ];
