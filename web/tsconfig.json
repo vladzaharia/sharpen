@@ -10,6 +10,7 @@
     "./**/*.ts",
     "./**/*.tsx",
     "../test/queue.test.ts",
+    "../test/brand-kit.test.tsx",
     "../test/gameday-queue.test.ts",
     "../test/gameday-lineup-client.test.ts",
     "../test/gameday-device.test.ts",
