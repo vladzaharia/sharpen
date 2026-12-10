@@ -1353,10 +1353,13 @@ const chooseMvp = afterWrite((context, game, caller, now) => {
 });
 
 // Waitlist and duties (P12). Move in, To waitlist, Move up, Move down and Set duty serve Captains and Alternates only.
-const seatKey = (gameId: string, actorId: string) =>
-  `tm-seat:${gameId}:${actorId}`;
-const seatId = (gameId: string, action: string, personId: string) =>
-  customId(`tm:game:${gameId}:${action}:${personId}`);
+/** The answer's version rides in each button, so a tap on a panel shown before the answer changed is told. */
+const seatId = (
+  gameId: string,
+  action: string,
+  personId: string,
+  version: number,
+) => customId(`tm:game:${gameId}:${action}:${personId}.${version}`);
 const SEAT_CHANGED = "Answers changed";
 const SEAT_KEY = { skater: "skaters", goalie: "goalies" } as const;
 const SEAT_NOUN = { skater: "Skaters", goalie: "Goalies" } as const;
@@ -1454,12 +1457,8 @@ function seatPanel(
       GREY,
     );
   }
-  core.storage.kv.put(seatKey(game.id, actor.id), {
-    personId,
-    version: row.version,
-  });
   const out: MessageRows = [];
-  const id = (action: string) => seatId(game.id, action, personId);
+  const id = (action: string) => seatId(game.id, action, personId, row.version);
   const press = (action: string, text: string, disabled = false) => ({
     type: 2 as const,
     style: 2 as const,
@@ -1598,17 +1597,11 @@ const seatWrite =
         if ("error" in checked) return checked.error;
         const { game, seat } = checked;
         const sql = context.core.storage.sql;
-        const personId = context.target.arg ?? "";
-        const shown = context.core.storage.kv.get<{
-          personId: string;
-          version: number;
-        }>(seatKey(game.id, context.actor.id));
+        const arg = context.target.arg ?? "";
+        const at = arg.lastIndexOf(".");
+        const personId = at < 0 ? arg : arg.slice(0, at);
         const row = seatRow(sql, game.id, personId);
-        if (
-          !shown ||
-          shown.personId !== personId ||
-          row?.version !== shown.version
-        )
+        if (at < 0 || row?.version !== Number(arg.slice(at + 1)))
           return update(
             seatPanel(context, game, personId, { notice: SEAT_CHANGED }),
           );

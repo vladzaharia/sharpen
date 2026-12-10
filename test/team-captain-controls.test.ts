@@ -113,6 +113,17 @@ const click = (
   );
 const open = (personId: string) =>
   click("tm:game:g1:seat", captain, [`p:${personId}`]);
+/** A seat button's id as the panel builds it: the person and the answer's version. */
+const seatButton = (action: string, personId: string) =>
+  inServer((sql) => {
+    const { version } = sql
+      .exec<{ version: number }>(
+        "SELECT version FROM availability WHERE game_id = 'g1' AND person_id = ?",
+        personId,
+      )
+      .one();
+    return `tm:game:g1:${action}:${personId}.${version}`;
+  });
 const card = () =>
   inServer((sql, core) => {
     const game = sql
@@ -141,12 +152,36 @@ describe("captain controls", () => {
     expect(await card()).not.toContain("16 of 15");
     const panel = text(await open("p16"));
     expect(panel).toContain("Move in");
-    const asked = text(await click("tm:game:g1:move-in:p16"));
+    const asked = text(await click(await seatButton("move-in", "p16")));
     expect(asked).toContain("Skaters 16 of 15");
     expect(asked).toContain("Move in anyway");
     expect(await card()).not.toContain("16 of 15");
-    await click("tm:game:g1:move-in-yes:p16");
+    await click(await seatButton("move-in-yes", "p16"));
     expect(await card()).toContain("Skaters 16 of 15");
+  });
+
+  it("opening player A, then B, then pressing on A's panel still applies; a real change is told", async () => {
+    await seed(3);
+    await inServer((sql) => {
+      saveGameSettings(sql, "t1", { max_skaters: 2 });
+      for (let n = 1; n <= 3; n++) sayIn(sql, n);
+      sql.exec(
+        "UPDATE availability SET wait_seq = NULL WHERE game_id = 'g1' AND person_id = 'p3'",
+      );
+    });
+    await open("p1");
+    await open("p2");
+    const moved = text(await click(await seatButton("to-waitlist", "p1")));
+    expect(moved).toContain("Moved to the waitlist");
+    expect(moved).not.toContain("Answers changed");
+    // A panel shown before the answer changed is told, never applied.
+    const stale = await seatButton("move-in", "p1");
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE availability SET version = version + 1 WHERE game_id = 'g1' AND person_id = 'p1'",
+      ),
+    );
+    expect(text(await click(stale))).toContain("Answers changed");
   });
 
   it("To waitlist hidden at or under the maximum", async () => {
@@ -168,7 +203,7 @@ describe("captain controls", () => {
       );
     });
     expect(text(await open("p1"))).toContain("To waitlist");
-    await click("tm:game:g1:to-waitlist:p1");
+    await click(await seatButton("to-waitlist", "p1"));
     await inServer((sql) => {
       const row = sql
         .exec<{ wait_seq: number | null }>(
