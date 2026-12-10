@@ -633,6 +633,20 @@ describe("review fixes (L05a)", () => {
       });
     });
 
+    it("is refused while Team management is off, and changes nothing", async () => {
+      await begin();
+      await shop((_, storage) =>
+        storage.kv.put("modules", { team: { on: false, at: 0, by: "test" } }),
+      );
+      expect(await choose("cal")).toEqual({ error: "Teams are off." });
+      expect(await stop()).toEqual({ error: "Teams are off." });
+      await shop((sql) => {
+        expect(
+          sql.exec("SELECT source FROM team_league_sources").toArray(),
+        ).not.toContainEqual({ source: "cal" });
+      });
+    });
+
     it("a link of another registered source than the team's is not active", async () => {
       await begin();
       await shop((sql, storage) => {

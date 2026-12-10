@@ -701,7 +701,7 @@ export function planSuspensions(core: Core, p: Planner) {
     // The first run is its jobs: a page that was refused or failed is read again where it stopped, never from page 1.
     const first = sql
       .exec<{ id: string; state: string; updated_at: number; page: number }>(
-        "SELECT id, state, updated_at, COALESCE(json_extract(payload, '$.pageNumber'), 1) AS page FROM league_jobs WHERE id GLOB ?",
+        "SELECT id, state, updated_at, CAST(substr(id, length(rtrim(id, '0123456789')) + 1) AS INTEGER) AS page FROM league_jobs WHERE id GLOB ?",
         `${base}:first:*`,
       )
       .toArray();
