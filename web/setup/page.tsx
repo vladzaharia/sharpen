@@ -3,7 +3,11 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ROLE_SLOT_COPY, SLOT_COPY } from "../../src/copy";
-import type { RoleSlotId, SlotId } from "../../src/core/module-registry";
+import {
+  type RoleSlotId,
+  type SlotId,
+  switchesModules,
+} from "../../src/core/module-registry";
 import type { SetupView, StepView } from "../../src/core/onboarding";
 import type { SectionField } from "../../src/core/sections";
 import { EquipmentPoolGroup, useEquipmentPool } from "../settings/extras";
@@ -203,10 +207,9 @@ function Flow({ data }: { data: SetupData }) {
             continue;
           }
         } else if (entry && !skip) {
-          const { values, base } =
-            current.module === "core" && current.id === "modules"
-              ? { values: modulesOn(), base: undefined }
-              : changes(current);
+          const { values, base } = switchesModules(current)
+            ? { values: modulesOn(), base: undefined }
+            : changes(current);
           const none = !Object.keys(values).length;
           // A step the data tells is done stays as it is until something changes.
           if (current.status === "done" && none) continue;
@@ -298,7 +301,7 @@ function Flow({ data }: { data: SetupData }) {
           void submit(false);
         }}
       >
-        {page.key === "modules" ? (
+        {page.key === "switches" ? (
           <div className="record-list">
             {data.modules.map((item) => (
               <div className="record" key={item.id}>
@@ -355,7 +358,7 @@ function Flow({ data }: { data: SetupData }) {
             </Button>
           )}
           <div className="setup-actions__end">
-            {page.key !== "modules" && (
+            {page.key !== "switches" && (
               <Button
                 variant="quiet"
                 disabled={busy}

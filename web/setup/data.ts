@@ -4,6 +4,7 @@ import {
   MODULES,
   type ModuleId,
   ONBOARDING,
+  switchesModules,
 } from "../../src/core/module-registry";
 import type { SetupView, StepView } from "../../src/core/onboarding";
 import { SECTIONS, type SectionField } from "../../src/core/sections";
@@ -42,7 +43,7 @@ export const setupQuery = (guild: string) =>
   });
 
 /** A page of the flow: the module switches, the basics, one module's steps, or the finish. */
-export type PageKey = "modules" | "basics" | ModuleId | "finish";
+export type PageKey = "switches" | "basics" | ModuleId | "finish";
 export type Page = { key: PageKey; title: string; steps: StepView[] };
 
 export const MODULES_TITLE = "Modules";
@@ -58,11 +59,12 @@ export function pagesOf(
   const steps = data.steps.filter(shown);
   const core = (id: string) =>
     steps.filter((step) => step.module === "core" && step.id === id);
-  if (core("modules").length)
+  const switches = steps.filter((step) => switchesModules(step));
+  if (switches.length)
     pages.push({
-      key: "modules",
+      key: "switches",
       title: MODULES_TITLE,
-      steps: core("modules"),
+      steps: switches,
     });
   if (core("basics").length)
     pages.push({ key: "basics", title: BASICS_TITLE, steps: core("basics") });
