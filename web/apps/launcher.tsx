@@ -20,8 +20,9 @@ type Entry = AppList["apps"][number];
 type Server = Entry["servers"][number];
 
 /** The server the list opens on: the remembered one, else one with a game or session today, else the first. */
-function firstServer(servers: Server[], remembered?: string) {
+function firstServer(servers: Server[], remembered?: string, named?: string) {
   return (
+    servers.find((server) => server.guildId === named) ??
     servers.find((server) => server.guildId === remembered) ??
     servers.find((server) => server.today) ??
     servers[0]
@@ -29,11 +30,11 @@ function firstServer(servers: Server[], remembered?: string) {
 }
 
 /** Where the person goes straight away: the only app, in a frame the Activity can show or in the browser. */
-function directTarget(list: AppList) {
+function directTarget(list: AppList, named?: string) {
   const app = list.apps[0];
   if (list.apps.length !== 1 || !app || (embedded && app.embedded !== "frame"))
     return undefined;
-  const server = firstServer(app.servers, rememberedServer());
+  const server = firstServer(app.servers, rememberedServer(), named);
   return server && `${app.route}?guild=${server.guildId}`;
 }
 
@@ -44,7 +45,9 @@ export function Launcher() {
   const { pending, signOut } = useSignOut();
   const [chosen, setChosen] = useState<string>();
   const target =
-    apps.data && search.from !== "app" ? directTarget(apps.data) : undefined;
+    apps.data && search.from !== "app"
+      ? directTarget(apps.data, search.guild)
+      : undefined;
   useEffect(() => {
     if (target) router.history.replace(target);
   }, [router, target]);
@@ -64,7 +67,7 @@ export function Launcher() {
   const all = [...servers.values()];
   const guild =
     all.find((server) => server.guildId === chosen)?.guildId ??
-    firstServer(all, rememberedServer())?.guildId;
+    firstServer(all, rememberedServer(), search.guild)?.guildId;
   const rows =
     list?.apps.flatMap((app) => {
       const server = app.servers.find((item) => item.guildId === guild);

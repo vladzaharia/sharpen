@@ -19,12 +19,14 @@ import {
   revokeSession,
   type ServerList,
   safeReturnPath,
+  signInDestination,
   tooManyRequests,
   validCsrf,
   validOrigin,
 } from "./auth";
 import { installUrl } from "./channel-permissions";
 import { discordRequest, verifyDiscordRequest } from "./discord";
+import { webUrl, withWebOrigin } from "./discord-layout";
 import { privateReply } from "./discord-ui";
 import { emojiCatalogue, emojiFile } from "./emoji-gallery";
 import type { Env } from "./env";
@@ -34,6 +36,7 @@ import { InputError } from "./model";
 import { CANONICAL_ORIGIN } from "./origin";
 import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
+import { validServerSignature } from "./server-link";
 import { dmGuild } from "./team/dm";
 import {
   budgetValue,
@@ -44,7 +47,12 @@ import {
 } from "./team/league/feed";
 import { IMAGE_EXTENSION } from "./team/league/images";
 import { sourceOf } from "./team/league/sources";
-import { DEFAULT_RETURN, dashboardPage, signInPage } from "./web-routes";
+import {
+  dashboardPage,
+  type ServerBrand,
+  serverOf,
+  signInPage,
+} from "./web-routes";
 
 export { EquipmentPool } from "./equipment";
 export { RinkFeed } from "./stick-puck/feed";
@@ -87,7 +95,45 @@ async function bodyText(request: Request, limit = 65536): Promise<string> {
     reader.releaseLock();
   }
 }
-const openSharpen = (origin: string) => [
+/** How long the sign-in page waits for a server's name, and how long a name is kept per server. */
+export const BRAND_WAIT_MS = 800;
+export const BRAND_CACHE_SECONDS = 180;
+/** One cache entry per server: the key never carries the signature. */
+export const brandKey = (guild: string) =>
+  new Request(`https://sharpen.invalid/server-brand/${guild}`);
+/**
+ * The server a sign-in link names, only when Sharpen issued the link: nothing is cached or looked up before the signature verifies.
+ * It never breaks the page: any error, or a lookup slower than the bound, is the plain page.
+ */
+export async function signedServer(env: Env, next: string) {
+  const { guild, sig } = serverOf(next);
+  if (!guild || !validServerSignature(env.SESSION_SECRET, guild, sig))
+    return undefined;
+  try {
+    const key = brandKey(guild);
+    const hit = await caches.default.match(key);
+    if (hit) return ((await hit.json()) as ServerBrand | null) ?? undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const brand = await Promise.race([
+      env.WORKSHOPS.getByName(guild).serverBrand(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("slow")), BRAND_WAIT_MS);
+      }),
+    ]).finally(() => clearTimeout(timer));
+    await caches.default
+      .put(
+        key,
+        Response.json(brand, {
+          headers: { "Cache-Control": `max-age=${BRAND_CACHE_SECONDS}` },
+        }),
+      )
+      .catch(() => undefined);
+    return brand ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+const openSharpen = (origin: string, guildId?: string) => [
   {
     type: 1 as const,
     components: [
@@ -95,7 +141,7 @@ const openSharpen = (origin: string) => [
         type: 2 as const,
         style: 5 as const,
         label: "Open Sharpen",
-        url: origin,
+        url: withWebOrigin(origin, guildId, () => webUrl("/")),
       },
     ],
   },
@@ -127,13 +173,14 @@ async function route(
       return Response.redirect(
         new URL(
           url.pathname === "/signin"
-            ? safeReturnPath(url.searchParams.get("next"))
-            : `${DEFAULT_RETURN}${url.search}`,
+            ? signInDestination(url.searchParams)
+            : safeReturnPath(`/${url.search}`),
           url,
         ).href,
         302,
       );
-    return signInPage(safeReturnPath(url.searchParams.get("next")));
+    const next = signInDestination(url.searchParams);
+    return signInPage(next, await signedServer(env, next));
   }
   if (request.method === "GET" && dashboardPage(url.pathname))
     return env.ASSETS.fetch(new Request(new URL("/index.html", url)));
