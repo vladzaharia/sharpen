@@ -291,6 +291,7 @@ const INTERACTIONS: Record<string, Owner> = {
     "tm:rules",
     "tm:me",
     "tm:dm",
+    "tm:sub",
     "teams:list",
     "teams:new",
     "teams:edit",
@@ -353,6 +354,7 @@ const INTERACTIONS: Record<string, Owner> = {
 
 /** Web writes by `payload.action`: `/api/action`, `/api/profile-action` and `/api/team/action`'s route checks. */
 const WRITES: Record<string, Owner> = {
+  ...owned("team", ["player-action"]),
   ...owned("core", [
     "settings",
     "settings-section",
@@ -461,6 +463,11 @@ const CALLS: Record<string, Owner> = {
     "submitGameday",
     "gamedayToday",
     "gamedayGame",
+    "gamedayDuties",
+    "gamedaySubs",
+    "player",
+    "playerPhone",
+    "playerReliability",
     "profileTeams",
     "profilePositions",
     "leagueResponse",
