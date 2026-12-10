@@ -260,7 +260,10 @@ describe("writes must be same-origin", () => {
   });
   it("accepts a same-origin write, with or without the fetch metadata header", async () => {
     for (const host of HOSTS) {
-      for (const site of [{}, { "Sec-Fetch-Site": "same-origin" }]) {
+      for (const site of [{}, { "Sec-Fetch-Site": "same-origin" }] as Record<
+        string,
+        string
+      >[]) {
         const { response } = await post(host, {
           Origin: at(host, ""),
           ...site,
@@ -276,7 +279,7 @@ describe("writes must be same-origin", () => {
       secret,
     );
     for (const headers of [
-      { Origin: "https://home.sharpen.here" },
+      { Origin: "https://home.sharpen.here" } as Record<string, string>,
       { Origin: "https://gameday.sharpen.here", "Sec-Fetch-Site": "same-site" },
     ]) {
       const response = await SELF.fetch(
@@ -348,7 +351,7 @@ describe("a signed-out visit to an app host returns to the exact page", () => {
     const asked = "/apps/gameday?guild=100000000000000001";
     for (const host of ["gameday.sharpen.here", "sharpen.here"]) {
       const first = await SELF.fetch(
-        at(host, "/signin?next=" + encodeURIComponent(asked)),
+        at(host, `/signin?next=${encodeURIComponent(asked)}`),
         {
           redirect: "manual",
         },
@@ -385,13 +388,13 @@ describe("a signed-out visit to an app host returns to the exact page", () => {
 
 describe("where a sign-in starts", () => {
   const roles = Object.keys(OAUTH_START) as HostRole[];
-  it("the plan's table: own origin on the OAuth hosts, auth for the rest", () => {
+  it("the plan's table: auth for every host but the apex", () => {
     expect(OAUTH_START).toEqual({
       apex: "apex",
       auth: "auth",
-      gameday: "gameday",
-      player: "player",
-      sharpening: "sharpening",
+      gameday: "auth",
+      player: "auth",
+      sharpening: "auth",
       go: "auth",
       home: "auth",
       admin: "auth",
