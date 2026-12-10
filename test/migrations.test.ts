@@ -331,7 +331,10 @@ describe("migrations", () => {
       runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
       const names = () => applied(state.storage, "team").map((r) => r.name);
       const listed = TEAM_SCHEMA_MIGRATIONS.map((m) => m.name);
-      expect(listed.slice(-added.length)).toEqual(added);
+      // They are listed together and in order; later migrations may follow.
+      const start = listed.indexOf(added[0] ?? "");
+      expect(start).toBeGreaterThanOrEqual(0);
+      expect(listed.slice(start, start + added.length)).toEqual(added);
       // Take the snapshot back to team-0026.
       for (const table of [
         "team_duties",
@@ -353,7 +356,7 @@ describe("migrations", () => {
         sql.exec("DELETE FROM _migrations WHERE name = ?", name);
       expect(names()).not.toContain("team-0031-player-prefs");
       runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
-      expect(names().slice(-added.length)).toEqual(added);
+      expect(names().filter((n) => added.includes(n))).toEqual(added);
       const before = schema(state.storage);
       runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
       expect(schema(state.storage)).toEqual(before);
