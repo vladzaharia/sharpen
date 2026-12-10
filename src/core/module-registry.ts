@@ -135,7 +135,7 @@ export const CHANNEL_SLOTS: readonly ChannelSlot[] = [
     fallback: [],
     end: "none",
     needs: "post",
-    editor: "manager",
+    editor: "admin",
   },
   {
     id: "stick-puck.dropIn",
