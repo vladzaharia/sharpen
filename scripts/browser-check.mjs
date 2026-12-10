@@ -358,7 +358,7 @@ try {
     async function flip(state, module) {
       await switchButton(state, module).click();
       const dialog = page.getByRole("dialog", {
-        name: `Turn ${state} ${module}?`,
+        name: `Turn ${state} ${module.toLowerCase()}?`,
       });
       const payload = await written(() =>
         dialog
@@ -406,7 +406,7 @@ try {
     await screenshot("settings", true);
     await teamsOff.click();
     const offDialog = page.getByRole("dialog", {
-      name: "Turn off Team management?",
+      name: "Turn off team management?",
     });
     await offDialog
       .getByText("Cards, reminders and alerts stop. Posted messages stay.")
@@ -428,12 +428,22 @@ try {
       ["Overview", "People", ...sharpeningLinks],
       teamLinks,
     );
+    assert.equal(
+      await page.getByText("Captain role", { exact: true }).count(),
+      0,
+      `${name}: Captain role shown with Team management off`,
+    );
+    assert.equal(
+      await page.getByText("Alternate role", { exact: true }).count(),
+      0,
+      `${name}: Alternate role shown with Team management off`,
+    );
     assert.equal((await flip("on", "Team management")).on, true);
     await teamsOff.waitFor();
     // Sharpening is refused while a session runs, then turns off and leaves the nav.
     await sharpeningOff.click();
     const sharpeningDialog = page.getByRole("dialog", {
-      name: "Turn off Sharpening?",
+      name: "Turn off sharpening?",
     });
     await sharpeningDialog
       .getByText("Session posts, requests and DMs stop. Bookings stay.")
@@ -463,6 +473,21 @@ try {
       ["Overview", "People", ...teamLinks],
       sharpeningLinks,
     );
+    // The Sharpening sections of Settings follow the module, as on Discord.
+    for (const title of [
+      "Bookings",
+      "Announcements",
+      "Ring defaults",
+      "Offers",
+      "Equipment pool",
+      "Sharpener role",
+      "Organizer role",
+    ])
+      assert.equal(
+        await page.getByText(title, { exact: true }).count(),
+        0,
+        `${name}: ${title} shown with Sharpening off`,
+      );
     await flip("off", "Team management");
     await modulesShot(
       "both-off",
@@ -472,6 +497,12 @@ try {
     assert.equal((await flip("on", "Team management")).on, true);
     assert.equal((await flip("on", "Sharpening")).on, true);
     await sharpeningOff.waitFor();
+    for (const title of ["Bookings", "Ring defaults", "Equipment pool"])
+      assert.equal(
+        await page.getByText(title, { exact: true }).count(),
+        1,
+        `${name}: ${title} missing with Sharpening on`,
+      );
     await page.locator('[name="slotMinutes"]').fill("6");
     const zoneField = page.getByLabel("Time zone", { exact: true });
     await zoneField.fill("America/Toronto");

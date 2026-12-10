@@ -316,6 +316,18 @@ describe("Sharpening off", () => {
 
   it("refuses every Sharpening action with its controls", async () => {
     expect(await setModule("sharpening", false)).toBe("");
+    const written = () =>
+      runInDurableObject(workshop(), (_, state) => ({
+        usage: state.storage.sql
+          .exec<{ n: number }>("SELECT COUNT(*) AS n FROM usage_log")
+          .one().n,
+        done: state.storage.sql
+          .exec<{ n: number }>(
+            "SELECT COUNT(*) AS n FROM notices WHERE id LIKE 'done:%'",
+          )
+          .one().n,
+      }));
+    const before = await written();
     for (const action of owned("interactions", "sharpening")) {
       for (const manager of [true, false]) {
         const response = action.startsWith("/")
@@ -349,6 +361,32 @@ describe("Sharpening off", () => {
           await failure((instance) => instance.mutate(admin, guildId, payload)),
         ).toBe(SHARPENING_OFF);
     }
+    // A refusal writes nothing: no usage row, and no "done" notice queued for a profile or scanner Sharpen or Complete.
+    for (const action of ["profile-sharpen", "profile-complete"])
+      expect(
+        await workshop().submitProfile(admin, {
+          requestId: crypto.randomUUID(),
+          action,
+          hollow: "radius-1_2",
+          uses: 1,
+          sessionId: "s1",
+          userId,
+        }),
+      ).toEqual({ error: SHARPENING_OFF });
+    for (const action of ["usage", "complete"])
+      expect(
+        await failure((instance) =>
+          instance.mutate(admin, guildId, {
+            requestId: crypto.randomUUID(),
+            action,
+            hollow: "radius-1_2",
+            uses: 1,
+            sessionId: "s1",
+            userId,
+          }),
+        ),
+      ).toBe(SHARPENING_OFF);
+    expect(await written()).toEqual(before);
   });
 
   it("keeps every always-answerable action working while both modules are off", async () => {
@@ -496,6 +534,21 @@ describe("Sharpening off", () => {
 });
 
 describe("one module off leaves the other alone", () => {
+  it("/teams and its teams: actions answer while only Sharpening is off", async () => {
+    expect(await setModule("sharpening", false)).toBe("");
+    for (const response of [
+      await workshop().handle(command("teams")),
+      ...(await Promise.all(
+        owned("interactions", "team")
+          .filter((action) => action.startsWith("teams:"))
+          .map((action) => workshop().handle(press(`${action}:x`))),
+      )),
+    ]) {
+      expect(text(response)).not.toContain(SHARPENING_OFF);
+      expect(text(response)).not.toContain(TEAMS_OFF);
+    }
+    expect(ENTRY_POINTS.interactions["/teams"]).toBe("team");
+  });
   it("Teams answer while only Sharpening is off", async () => {
     expect(await setModule("sharpening", false)).toBe("");
     const team = await workshop().handle(command("team", false));
@@ -758,6 +811,21 @@ function teamWrites(): string[] {
   ];
 }
 
+describe("the web dashboard", () => {
+  // The web Settings and equipment sections render from this list, so they follow the module state.
+  it("lists the enabled modules after every switch", async () => {
+    const listed = async () =>
+      (await workshop().dashboard(admin)).enabledModules;
+    expect(await listed()).toEqual(["team", "sharpening"]);
+    expect(await setModule("sharpening", false)).toBe("");
+    expect(await listed()).toEqual(["team"]);
+    expect(await setModule("team", false)).toBe("");
+    expect(await listed()).toEqual([]);
+    expect(await setModule("sharpening", true)).toBe("");
+    expect(await listed()).toEqual(["sharpening"]);
+  });
+});
+
 describe("Team management off", () => {
   it("refuses every team write, a suspension included, for an administrator", async () => {
     const writes = teamWrites();
@@ -781,6 +849,72 @@ describe("Team management off", () => {
           action,
         }),
       ).toMatchObject({ error: expect.stringContaining(TEAMS_OFF) });
+  });
+});
+
+// Offer DMs wait in the queue while either module is off. Each guard is tested alone:
+// the wake-up the alarm is set for, and the delivery itself when the alarm fires anyway.
+describe("queued offer notices", () => {
+  const offerId = "offer:hold-test";
+  const alarmAt = () =>
+    runInDurableObject(workshop(), (_, state) => state.storage.getAlarm());
+  it("go out while both modules are on", async () => {
+    await enqueue(offerId, "team");
+    discord();
+    await alarm();
+    expect(text(dms())).toContain(offerId);
+  });
+  it.each([
+    ["sharpening", "Sharpening"],
+    ["team", "Team management"],
+  ])("set no alarm while %s is off", async (module) => {
+    expect(await setModule(module, false)).toBe("");
+    await enqueue(offerId, "team");
+    expect(await alarmAt()).toBeNull();
+  });
+  it.each([
+    ["sharpening", "Sharpening"],
+    ["team", "Team management"],
+  ])(
+    "are not delivered by an alarm that fires while %s is off",
+    async (module) => {
+      expect(await setModule(module, false)).toBe("");
+      await enqueue(offerId, "team");
+      await runInDurableObject(workshop(), (_, state) =>
+        state.storage.setAlarm(Date.now()),
+      );
+      discord();
+      await alarm();
+      expect(dms()).toEqual([]);
+      expect((await notices()).map((notice) => notice.id)).toContain(offerId);
+    },
+  );
+});
+
+describe("held notices and a restart", () => {
+  it("sends the rest exactly once when the object restarts between passes", async () => {
+    expect(await setModule("sharpening", false)).toBe("");
+    const ids = Array.from({ length: 23 }, (_, n) => `done:r${n}:${userId}`);
+    for (const id of ids) await enqueue(id);
+    expect(await setModule("sharpening", true)).toBe("");
+    discord();
+    const due = () =>
+      runInDurableObject(workshop(), (_, state) =>
+        state.storage.sql.exec("UPDATE notices SET next_attempt = 0"),
+      );
+    await due();
+    await alarm();
+    const first = (await notices()).length;
+    expect(first).toBeLessThan(ids.length);
+    await evictDurableObject(workshop());
+    for (let pass = 0; pass < 5 && (await notices()).length; pass++) {
+      await due();
+      await alarm();
+      await evictDurableObject(workshop());
+    }
+    expect(await notices()).toEqual([]);
+    const sent = dms().map((call) => String(call.body.content));
+    expect([...sent].sort()).toEqual([...ids].sort());
   });
 });
 

@@ -33,6 +33,8 @@ const owned = (owner: Owner, keys: readonly string[]) =>
 /** Interactions: `/<command>`, or a custom id's first two segments (`sharpen:reserve`). Exact, never a prefix. */
 const INTERACTIONS: Record<string, Owner> = {
   ...owned("core", [
+    // Not a custom id: the purpose string of the sign-in server link signature.
+    "sharpen:server-link",
     "/sharpen-settings",
     "/profile",
     "/sharpen-profile",
@@ -177,6 +179,7 @@ const CALLS: Record<string, Owner> = {
     "bootstrap",
     "bootstrapGuildDirectory",
     "dashboard",
+    "serverBrand",
     "timeZone",
     "profile",
     "profileDirectory",

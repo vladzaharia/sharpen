@@ -55,11 +55,6 @@ export function ModuleSwitches({ data }: { data: Dashboard }) {
             <div className="record" key={module.id}>
               <div className="record-label">
                 <strong>{module.name}</strong>
-                <span className="muted">
-                  {moduleIsOn
-                    ? MODULE_OFF_EFFECT[module.id]
-                    : MODULE_ON_EFFECT[module.id]}
-                </span>
               </div>
               <Button
                 variant={moduleIsOn ? "secondary" : "primary"}
@@ -81,7 +76,7 @@ export function ModuleSwitches({ data }: { data: Dashboard }) {
       </div>
       {switching && (
         <ConfirmDialog
-          title={`Turn ${on ? "off" : "on"} ${switching.name}?`}
+          title={`Turn ${on ? "off" : "on"} ${switching.name.toLowerCase()}?`}
           tone={on ? "danger" : undefined}
           confirm={on ? "Turn off" : "Turn on"}
           busy={write.isPending}
@@ -264,6 +259,8 @@ export function AccessPanel({
     ),
   );
   const [managers, setManagers] = useState(data.settings.managerRoleIds);
+  // Captain and Alternate rank team members: they show only while Team management is on, and keep their values.
+  const team = moduleOn(data, "team");
   const same =
     roles.captainRoleId && roles.captainRoleId === roles.alternateRoleId;
   const sameMessage = "Captain and Alternate need different roles.";
@@ -298,19 +295,28 @@ export function AccessPanel({
           disabled={locked}
           error={refusal("managerRoleIds")}
         />
-        {RANKS.map(([key, label]) => (
-          <RoleSelect
-            key={key}
-            name={key}
-            label={label}
-            empty="None"
-            roles={data.roles}
-            value={roles[key] ?? ""}
-            onChange={pick(key)}
-            disabled={locked}
-            error={refusal(key)}
-          />
-        ))}
+        {RANKS.map(([key, label]) =>
+          team ? (
+            <RoleSelect
+              key={key}
+              name={key}
+              label={label}
+              empty="None"
+              roles={data.roles}
+              value={roles[key] ?? ""}
+              onChange={pick(key)}
+              disabled={locked}
+              error={refusal(key)}
+            />
+          ) : (
+            <input
+              key={key}
+              type="hidden"
+              name={key}
+              value={roles[key] ?? ""}
+            />
+          ),
+        )}
       </div>
     </Panel>
   );
