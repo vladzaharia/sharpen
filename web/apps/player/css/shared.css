@@ -70,11 +70,16 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.25rem 0.45rem;
+    gap: 0.25rem 0;
+    margin-inline-start: -0.9rem;
+    /* A separator that wraps to the start of a line falls in the clipped gutter. */
+    clip-path: inset(0 0 0 0.9rem);
     color: var(--muted);
     font-size: var(--text-sm);
   }
   .player-fact {
+    position: relative;
+    padding-inline-start: 0.9rem;
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
@@ -130,6 +135,8 @@
   }
   .player-facts > .player-fact + .player-fact::before {
     content: "·";
+    position: absolute;
+    inset-inline-start: 0.3rem;
     color: var(--dim);
   }
   .player-chirp {

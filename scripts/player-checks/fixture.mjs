@@ -671,8 +671,13 @@ export function meFields(now, o = {}) {
     nextGame: game("g-next", now, { opponent: "Hawks" }),
     timeZone: zone,
     teams: [
-      { ...teams[0], role: "captain", numeral: "19" },
-      { ...teams[1], role: null, numeral: "19" },
+      {
+        ...teams[0],
+        logo: "/team-logos/blue.png",
+        role: "captain",
+        numeral: "19",
+      },
+      { ...teams[1], logo: null, role: null, numeral: "19" },
     ],
     lastGames: [
       last("lg1", 3, "Wolves", "Won 5–3", "won"),
@@ -721,6 +726,8 @@ export function sharpeningPayload(now, o = {}) {
           teamId: "t1",
           teamName: "Blue Team",
           opponent: "Wolves",
+          teamLogo: "/team-logos/blue.png",
+          opponentLogo: null,
           name: "Blue Team vs Wolves",
         },
       },
