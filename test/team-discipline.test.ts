@@ -784,7 +784,7 @@ describe("suspension actions", () => {
       );
       mark(lead(blue), { state: "not-served", expectedVersion: 1 });
       mark(lead(blue), { expectedVersion: 2 });
-      expect(standing(sql, "p1")).toEqual({
+      expect(standing(sql, "p1")).toMatchObject({
         owed: 2,
         served: 1,
         remaining: 1,

@@ -3,7 +3,13 @@ import {
   channelPermissions,
   hasThreadPermissions,
 } from "../channel-permissions";
-import { CA_MOVED, CA_ONLY, OPEN_THREAD } from "../copy";
+import {
+  APPLY_ANYWAY,
+  CA_MOVED,
+  CA_ONLY,
+  OPEN_THREAD,
+  PUBLISH_ANYWAY_ASK,
+} from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { runMutation } from "../core/ledger";
 import type { Core, Post, PostKind } from "../core/module";
@@ -27,6 +33,7 @@ import {
 import { InputError } from "../errors";
 import type { AllowedMentions, Message, MessageRows } from "../protocol";
 import { DEFAULT_TIMEZONE } from "../zones";
+import { answerCounts } from "./availability";
 import {
   type CardGame,
   calledOffStatus,
@@ -39,10 +46,16 @@ import {
 } from "./card";
 import type { TeamHandler } from "./discord";
 import { refusalRows } from "./dm";
+import { type PublishGate, PublishIssuesError } from "./eligibility";
 import { standing } from "./game-discord";
 import { CALLED_OFF, retryGamePost } from "./games";
 import { chooseSheet } from "./league/sheet";
-import { header, MANAGE_HANDLERS, publishFillLineup } from "./manage-discord";
+import {
+  header,
+  issuesPanel,
+  MANAGE_HANDLERS,
+  publishFillLineup,
+} from "./manage-discord";
 import { placeLine } from "./place";
 import { playerKind } from "./positions";
 import { cardPostId, gameSeasonStarted, quietTimes } from "./posts";
@@ -912,12 +925,7 @@ export function detectAlerts(core: Core, now: number) {
     }
     if (live && published && away <= 48 * HOUR) {
       const need = gameSettings(sql, game.team_id).min_dressed;
-      const inCount = sql
-        .exec<{ n: number }>(
-          "SELECT COUNT(*) AS n FROM availability WHERE game_id = ? AND status = 'in'",
-          game.id,
-        )
-        .one().n;
+      const inCount = answerCounts(sql, game.id).in;
       if (inCount < need) {
         mark("below-min", game);
         raiseAlert(core, {
@@ -2647,6 +2655,7 @@ export function lateAction(
   now: number,
   action: string,
   token: string | undefined,
+  gate: PublishGate = {},
 ): LateOutcome {
   const sql = core.storage.sql;
   const game = gameOf(core, alert.game_id as string);
@@ -2682,6 +2691,7 @@ export function lateAction(
       offer.slot,
       offer.personId,
       now,
+      gate,
     );
     const after = readRoster(sql, game.id);
     done =
@@ -2756,14 +2766,18 @@ export const alertLate: TeamHandler = (context) => {
         ],
       },
     ];
+    // `apply-anyway:<place>.<check>.<hash>` moves the player in over the hard issues the refusal listed.
+    const [place, check, shown] = (target.arg ?? "").split(".");
+    const anyway = target.action === "apply-anyway";
     try {
       const outcome = lateAction(
         core,
         alert,
         seat.personId,
         now,
-        target.action ?? "",
-        (target.arg ?? "").split(".")[1],
+        anyway ? "apply" : (target.action ?? ""),
+        check,
+        anyway ? { acknowledged: shown ?? null } : undefined,
       );
       if (outcome.kind === "started")
         return privateReply("The game has started", manage);
@@ -2775,6 +2789,23 @@ export const alertLate: TeamHandler = (context) => {
         return privateReply(outcome.message, manage);
       return privateMessage(richMessage(outcome.notice, [], manage, [], GREY));
     } catch (error) {
+      if (error instanceof PublishIssuesError)
+        return privateMessage(
+          issuesPanel(core, error, PUBLISH_ANYWAY_ASK, [
+            {
+              type: 1,
+              components: [
+                {
+                  type: 2,
+                  style: 1,
+                  label: APPLY_ANYWAY,
+                  custom_id: `tm:alert:${target.subject}:apply-anyway:${place}.${check}.${error.hash}`,
+                },
+                ...(manage[0]?.components ?? []),
+              ],
+            },
+          ]),
+        );
       if (error instanceof InputError)
         return privateReply(error.message, manage);
       throw error;

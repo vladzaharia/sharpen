@@ -1,7 +1,6 @@
 import { InputError } from "../errors";
 import { registeredAnswers } from "./availability";
 import type { Who } from "./games";
-import { leagueRoster } from "./league/matching";
 import { boundSets, ruleValue } from "./rules/store";
 import { standing } from "./standing";
 
@@ -44,12 +43,13 @@ type GameRow = {
   team_id: string;
   season_ref: string | null;
   opponent: string;
+  starts_at: number;
 };
 
 function gameRow(sql: Sql, gameId: string): GameRow {
   const game = sql
     .exec<GameRow>(
-      "SELECT id, team_id, season_ref, opponent FROM games WHERE id = ?",
+      "SELECT id, team_id, season_ref, opponent, starts_at FROM games WHERE id = ?",
       gameId,
     )
     .toArray()[0];
@@ -57,8 +57,11 @@ function gameRow(sql: Sql, gameId: string): GameRow {
   return game;
 }
 
-/** The team's latest confirmed league link. */
-function linkOf(sql: Sql, teamId: string) {
+/**
+ * The team's confirmed league link for the game's season: a game of a season the team has no link for has no league
+ * source. A game without a season takes the latest link.
+ */
+function linkOf(sql: Sql, game: GameRow) {
   return (
     sql
       .exec<{
@@ -67,8 +70,12 @@ function linkOf(sql: Sql, teamId: string) {
         season_ref: string;
         league_team_ref: string;
       }>(
-        "SELECT provider, league_ref, season_ref, league_team_ref FROM team_league_links WHERE team_id = ? AND conflict IS NULL ORDER BY confirmed_at DESC LIMIT 1",
-        teamId,
+        `SELECT provider, league_ref, season_ref, league_team_ref FROM team_league_links
+         WHERE team_id = ? AND conflict IS NULL AND (? IS NULL OR season_ref = ?)
+         ORDER BY confirmed_at DESC LIMIT 1`,
+        game.team_id,
+        game.season_ref,
+        game.season_ref,
       )
       .toArray()[0] ?? null
   );
@@ -87,6 +94,31 @@ function rosterKnown(sql: Sql, link: NonNullable<ReturnType<typeof linkOf>>) {
       )
       .toArray().length > 0
   );
+}
+
+/** Whether the player's confirmed league link says they are on the team's league roster, or null when no link ties them to the league. */
+function onLeagueRoster(
+  sql: Sql,
+  link: NonNullable<ReturnType<typeof linkOf>>,
+  personId: string,
+) {
+  const rows = sql
+    .exec<{ listed: number }>(
+      `SELECT EXISTS (
+         SELECT 1 FROM league_roster r
+         WHERE r.provider = pl.provider AND r.league_ref = pl.league_ref AND r.season_ref = ?
+           AND r.league_team_ref = ? AND r.player_ref = pl.player_ref AND r.removed_at IS NULL
+       ) listed
+       FROM player_league_links pl
+       WHERE pl.person_id = ? AND pl.provider = ? AND pl.league_ref = ? AND pl.conflict IS NULL`,
+      link.season_ref,
+      link.league_team_ref,
+      personId,
+      link.provider,
+      link.league_ref,
+    )
+    .toArray();
+  return rows.length ? rows.some((row) => row.listed === 1) : null;
 }
 
 /** The approval that covers this game, the game's own before the rest of the season's. */
@@ -115,24 +147,21 @@ export function eligibility(
   const game = gameRow(sql, gameId);
   const issues: Issue[] = [];
   const owing = standing(sql, personId);
-  const at = owing.covered.indexOf(gameId);
-  if (at >= 0)
+  const item = owing.items.find((row) => row.covered.includes(gameId));
+  if (item)
     issues.push({
       kind: "suspended",
       hard: true,
       personId,
-      game: owing.served + at + 1,
-      of: owing.openEnded ? null : owing.owed,
+      game: item.served + item.covered.indexOf(gameId) + 1,
+      of: item.openEnded ? null : item.owed,
     });
-  const link = linkOf(sql, game.team_id);
-  const elsewhere =
-    sql
-      .exec(
-        "SELECT 1 FROM suspensions WHERE person_id = ? AND state = 'active' AND (team_id IS NULL OR team_id <> ?) LIMIT 1",
-        personId,
-        game.team_id,
-      )
-      .toArray().length > 0;
+  const link = linkOf(sql, game);
+  const elsewhere = owing.items.some(
+    (row) =>
+      (row.openEnded || (row.left ?? 0) > 0) &&
+      (row.teamId === null || row.teamId !== game.team_id),
+  );
   if (
     elsewhere &&
     ruleValue(
@@ -148,10 +177,12 @@ export function eligibility(
   if (
     sql
       .exec(
-        "SELECT 1 FROM discipline_events WHERE person_id = ? AND team_id = ? AND warning = 'open' AND game_id <> ? LIMIT 1",
+        `SELECT 1 FROM discipline_events d JOIN games e ON e.id = d.game_id
+         WHERE d.person_id = ? AND d.team_id = ? AND d.warning = 'open' AND d.game_id <> ? AND e.starts_at < ? LIMIT 1`,
         personId,
         game.team_id,
         game.id,
+        game.starts_at,
       )
       .toArray().length
   )
@@ -159,7 +190,7 @@ export function eligibility(
   if (link) {
     if (!rosterKnown(sql, link))
       issues.push({ kind: "roster-unknown", hard: false, personId });
-    else if (!leagueRoster(sql)(personId, game.team_id)) {
+    else if (onLeagueRoster(sql, link, personId) === false) {
       const approval = approvalOf(sql, game, personId);
       issues.push(
         approval
@@ -171,7 +202,7 @@ export function eligibility(
               note: approval.note,
               scope: approval.game_id === "*" ? "season" : "game",
             }
-          : { kind: "not-on-roster", hard: true, personId },
+          : { kind: "not-on-roster", hard: false, personId },
       );
     }
   }
@@ -207,7 +238,7 @@ function dressed(sql: Sql, gameId: string) {
 export function gameIssues(sql: Sql, gameId: string): Issue[] {
   const game = gameRow(sql, gameId);
   const issues: Issue[] = [];
-  const link = linkOf(sql, game.team_id);
+  const link = linkOf(sql, game);
   const minimum = ruleValue<{ players: number }>(
     sql,
     boundSets(
@@ -297,30 +328,60 @@ export class SuspendedError extends InputError {
   }
 }
 
-/** A Captain or Alternate answering In for a suspended player is asked first (18.7 rule 2). */
-export class AnswerAnywayError extends InputError {
-  issue: Issue;
-  constructor(issue: Issue) {
-    super("Answer In anyway?", "status");
-    this.name = "AnswerAnywayError";
-    this.issue = issue;
+/** A refusal that a Captain or Alternate can pass with `anyway` and the hash of the issues it names, as they stand now. */
+export class IssuesError extends InputError {
+  issues: Issue[];
+  hash: string;
+  /** The caller had acknowledged issues, and they are not the ones that stand now. */
+  stale: boolean;
+  constructor(
+    message: string,
+    issues: Issue[],
+    hash: string,
+    stale: boolean,
+    field?: string,
+  ) {
+    super(message, field);
+    this.name = "IssuesError";
+    this.issues = issues;
+    this.hash = hash;
+    this.stale = stale;
   }
 }
 
-/** Refuses an In answer for a suspended player: the player's own always, an answer-for unless it says `anyway`. */
+/** A Captain or Alternate answering In for a suspended player is asked first (18.7 rule 2). */
+export class AnswerAnywayError extends IssuesError {
+  constructor(issue: Issue, hash: string, stale: boolean) {
+    super(
+      stale ? "Issues changed." : "Answer In anyway?",
+      [issue],
+      hash,
+      stale,
+      "status",
+    );
+    this.name = "AnswerAnywayError";
+  }
+}
+
+/**
+ * Refuses an In answer for a suspended player: the player's own always, an answer-for unless `acknowledged` is the
+ * hash of the issue as it stands now (a changed one is asked again).
+ */
 export function checkAnswerIn(
   sql: Sql,
   gameId: string,
   personId: string,
   forOther: boolean,
-  anyway: boolean,
+  acknowledged: string | null,
 ) {
   const issue = eligibility(sql, gameId, personId).find(
     (item) => item.kind === "suspended",
   );
   if (!issue) return;
   if (!forOther) throw new SuspendedError(issue, gameRow(sql, gameId));
-  if (!anyway) throw new AnswerAnywayError(issue);
+  const hash = issuesHash([issue]);
+  if (acknowledged !== hash)
+    throw new AnswerAnywayError(issue, hash, typeof acknowledged === "string");
 }
 
 /** What the caller said about the hard issues of a publish. */
@@ -332,24 +393,26 @@ export type PublishGate = {
 };
 
 /** A publish over hard issues the caller has not acknowledged, with the issues as they stand now. */
-export class PublishIssuesError extends InputError {
-  issues: Issue[];
-  hash: string;
+export class PublishIssuesError extends IssuesError {
   constructor(issues: Issue[], hash: string, stale: boolean) {
-    super(stale ? "Issues changed." : "Publish anyway?");
+    super(stale ? "Issues changed." : "Publish anyway?", issues, hash, stale);
     this.name = "PublishIssuesError";
-    this.issues = issues;
-    this.hash = hash;
   }
 }
 
-/** The hard issues a publish goes over; refused unless the caller acknowledged exactly these. Writes nothing. */
+/**
+ * The hard issues a publish goes over, or one player's when `personId` is given (a fill); refused unless the caller
+ * acknowledged exactly these. Writes nothing.
+ */
 export function checkPublish(
   sql: Sql,
   gameId: string,
   gate: PublishGate,
+  personId?: string,
 ): Issue[] {
-  const hard = publishIssues(sql, gameId).filter((issue) => issue.hard);
+  const hard = (
+    personId ? eligibility(sql, gameId, personId) : publishIssues(sql, gameId)
+  ).filter((issue) => issue.hard);
   if (!hard.length) return [];
   const hash = issuesHash(hard);
   if (gate.automatic || gate.acknowledged !== hash)
@@ -361,26 +424,41 @@ export function checkPublish(
   return hard;
 }
 
-/** Records the hard issues a publish went over: on the roster, in the audit and in the log. */
+/**
+ * Records the hard issues a publish went over: on the roster (`NULL` for a clean publish), and in the audit and the
+ * log when there are any. A fill adds its player's to what the lineup already went over.
+ */
 export function recordPublish(
   sql: Sql,
   gameId: string,
   by: string,
   hard: Issue[],
   now: number,
+  fill = false,
 ) {
-  if (!hard.length) return;
-  const json = JSON.stringify(hard);
+  if (fill && !hard.length) return;
+  const kept = fill
+    ? (sql
+        .exec<{ published_issues: string | null }>(
+          "SELECT published_issues FROM rosters WHERE game_id = ?",
+          gameId,
+        )
+        .toArray()[0]?.published_issues ?? null)
+    : null;
+  const json = hard.length
+    ? JSON.stringify([...(kept ? JSON.parse(kept) : []), ...hard])
+    : null;
   sql.exec(
     "UPDATE rosters SET published_issues = ? WHERE game_id = ?",
     json,
     gameId,
   );
+  if (!hard.length) return;
   sql.exec(
     "INSERT INTO team_audit (team_id, person_id, subject, before, after, actor_id, at) VALUES (?, NULL, ?, NULL, ?, ?, ?)",
     gameRow(sql, gameId).team_id,
     `publish-issues:${gameId}`,
-    json,
+    JSON.stringify(hard),
     by,
     now,
   );
@@ -420,11 +498,16 @@ export function applyApprovalAction(
   if (!sql.exec("SELECT 1 FROM people WHERE id = ?", personId).toArray().length)
     throw new InputError("Player not found.");
   const scope = payload.scope === "season" ? "season" : "game";
+  // A game outside a season has no season to approve for: its approval is the game's own.
+  if (scope === "season" && !game.season_ref)
+    throw new InputError("This game has no season.", "scope");
   const key = {
     team: game.team_id,
     season: game.season_ref ?? "",
     game: scope === "season" ? "*" : game.id,
   };
+  const subjectOf = (action: string) =>
+    `${action}:${key.team}:${personId}:${key.game}`;
   const before = sql
     .exec<{ note: string; noted_by: string }>(
       "SELECT note, noted_by FROM league_approvals WHERE team_id = ? AND person_id = ? AND season_ref = ? AND game_id = ?",
@@ -454,7 +537,7 @@ export function applyApprovalAction(
       key.season,
       key.game,
     );
-    audit("approval-clear", before, null);
+    audit(subjectOf("approval-clear"), before, null);
     return { changed: true };
   }
   const note = String(payload.note ?? "").trim();
@@ -474,6 +557,6 @@ export function applyApprovalAction(
     who.actorId,
     now,
   );
-  audit("approval-set", before ?? null, { note, scope });
+  audit(subjectOf("approval-set"), before ?? null, { note, scope });
   return { changed: true };
 }

@@ -525,3 +525,33 @@ export const SUB_REQUESTS = {
   any: "Any team",
 } as const;
 export const SEAT = { skater: "Skaters", goalie: "Goalies" } as const;
+
+/** The gates of a publish and of an answer for a suspended player (18.7): Discord and Game Day word them alike. */
+export const PUBLISH_ANYWAY = "Publish anyway";
+export const PUBLISH_ANYWAY_ASK = "Publish anyway?";
+export const ANSWER_IN_ANYWAY = "In anyway";
+export const ANSWER_IN_ANYWAY_ASK = "Answer in anyway?";
+export const ISSUES_CHANGED = "Issues changed";
+export const APPLY_ANYWAY = "Move in anyway";
+
+/** One hard issue in words, for the name it concerns: "Lee is suspended · game 1 of 2". Soft issues have no line here. */
+export function issueWords(
+  issue: {
+    kind: string;
+    game?: number;
+    of?: number | null;
+    count?: number;
+    minimum?: number;
+  },
+  name: string,
+): string | null {
+  if (issue.kind === "suspended")
+    return `${name} is suspended · ${
+      issue.of == null
+        ? "until the league rules"
+        : `game ${issue.game ?? 1} of ${issue.of}`
+    }`;
+  if (issue.kind === "below-start")
+    return `${counted(issue.count ?? 0, "player")} eligible and In · ${issue.minimum ?? 0} to start`;
+  return null;
+}

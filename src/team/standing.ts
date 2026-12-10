@@ -7,7 +7,21 @@ export const SUSPENSION_KIND = "suspension";
 
 // Standing (design 18.6).
 
+/** One active suspension: its own games and the next games of its origin team it covers. */
+export type StandingItem = {
+  id: string;
+  /** Null while the origin is unknown: nothing counts. */
+  teamId: string | null;
+  openEnded: boolean;
+  owed: number;
+  served: number;
+  /** Games still owed; null while open-ended. */
+  left: number | null;
+  covered: string[];
+};
+
 export type Standing = {
+  items: StandingItem[];
   owed: number;
   served: number;
   remaining: number;
@@ -48,6 +62,7 @@ export function standing(sql: Sql, personId: string): Standing {
   let served = 0;
   let remaining = 0;
   const covered: string[] = [];
+  const items: StandingItem[] = [];
   const taken = new Map<string, Set<string>>();
   for (const row of active) {
     const done = servedOf(row.id);
@@ -57,6 +72,16 @@ export function standing(sql: Sql, personId: string): Standing {
       owed += row.games ?? 0;
       remaining += left ?? 0;
     }
+    const item: StandingItem = {
+      id: row.id,
+      teamId: row.team_id,
+      openEnded: row.open_ended === 1,
+      owed: row.games ?? 0,
+      served: done,
+      left,
+      covered: [],
+    };
+    items.push(item);
     if (!row.team_id || left === 0) continue;
     const used = taken.get(row.team_id) ?? new Set<string>();
     taken.set(row.team_id, used);
@@ -75,6 +100,7 @@ export function standing(sql: Sql, personId: string): Standing {
     for (const id of left === null ? next : next.slice(0, left)) {
       used.add(id);
       covered.push(id);
+      item.covered.push(id);
     }
   }
   const warnings: Standing["warnings"] = [];
@@ -93,6 +119,7 @@ export function standing(sql: Sql, personId: string): Standing {
   // The league's list has not been read to its start yet: a suspension of the league's may be missing, so the league decides.
   if (listIncomplete(sql)) warnings.push("list-incomplete");
   return {
+    items,
     owed,
     served,
     remaining,

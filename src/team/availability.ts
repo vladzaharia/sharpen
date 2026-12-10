@@ -54,8 +54,9 @@ export type AnswerInput = {
   source?: AnswerSource;
   /** The version the caller saw; null for "no answer yet". A mismatch is refused. */
   expectedVersion?: number | null;
-  /** An answer-for the Captain confirmed after being asked: In for a suspended player (18.7). */
+  /** An answer-for the Captain confirmed after being asked: In for a suspended player (18.7), with the hash of the issue they were shown. */
   anyway?: boolean;
+  hash?: string;
 };
 
 type Game = {
@@ -171,7 +172,15 @@ export function answer(
     .toArray();
   if (!person.length) throw new InputError("Player not found.");
   if (input.status === "in")
-    checkAnswerIn(sql, game.id, target, forOther, input.anyway === true);
+    checkAnswerIn(
+      sql,
+      game.id,
+      target,
+      forOther,
+      input.anyway === true && typeof input.hash === "string"
+        ? input.hash
+        : null,
+    );
 
   const before = answerOf(sql, game.id, target);
   if (

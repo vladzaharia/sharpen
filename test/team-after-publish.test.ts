@@ -8,8 +8,10 @@ import { moduleWake } from "../src/core/delivery";
 import type { Core, Module, Post } from "../src/core/module";
 import { ALERT_POSTS, alertRef, detectAlerts } from "../src/team/alerts";
 import { autoPublish, autoPublishWakes } from "../src/team/auto-publish";
-import { answer } from "../src/team/availability";
+import { answer, answerOf } from "../src/team/availability";
 import { cardMessage } from "../src/team/card";
+import { applyDisciplineAction } from "../src/team/discipline";
+import type { Who } from "../src/team/games";
 import { teamModule } from "../src/team/module";
 import { noticeReady } from "../src/team/nudges";
 import { savePositions } from "../src/team/positions";
@@ -24,7 +26,7 @@ import {
   userId,
   workshop,
 } from "./helpers";
-import { outbound } from "./setup";
+import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 // The real team module in both modes; broken mode's stub steps aside for this file.
@@ -1456,5 +1458,111 @@ describe("with the Game day API", () => {
       return { ran, wake: moduleWake(state.storage, overdue) };
     });
     expect(result.wake).toEqual([result.ran + 60_000]);
+  });
+});
+
+describe("gates that ask first", () => {
+  const manager: Who = {
+    access: { manager: true },
+    actorId: "100000000000000300",
+    rank: () => null,
+  };
+  const suspend = (personId: string) =>
+    inServer((sql) =>
+      applyDisciplineAction(
+        {
+          sql,
+          who: manager,
+          personId: undefined,
+          now: nowSeconds(),
+          zone: "America/Los_Angeles",
+        },
+        { action: "susp-add", teamId: "t1", personId, games: 1 },
+      ),
+    );
+  /** The game the day after the test clock's today, so a suspension entered today covers it. */
+  const later = (g: string) =>
+    inServer((sql) =>
+      sql.exec("UPDATE games SET local_date = '2030-01-02' WHERE id = ?", g),
+    );
+  const lock = (g: string, personId: string) =>
+    inServer((sql) =>
+      sql.exec(
+        "UPDATE roster_slots SET locked = 1 WHERE game_id = ? AND person_id = ?",
+        g,
+        personId,
+      ),
+    );
+  /** A drafted lineup whose first player is locked in and then suspended. */
+  async function held() {
+    await seed(small);
+    const g = await game();
+    await later(g);
+    const ids = await players(g, ...tenth);
+    await open(g);
+    await lock(g, ids[0] as string);
+    await suspend(ids[0] as string);
+    return { g, ids };
+  }
+  const anywayOf = (body: string) =>
+    /tm:game:g\d+:publish-anyway:(\d+\.[0-9a-f]{8})/.exec(body)?.[0];
+
+  it("answers a refused publish with the issue in words and a Publish anyway button, and no chirp", async () => {
+    const { g } = await held();
+    const body = await publish(g);
+    expect(body).toContain("Publish anyway?");
+    expect(body).toContain("is suspended");
+    expect(anywayOf(body)).toBeDefined();
+    expect((await roster(g))?.state).toBe("draft");
+  });
+
+  it("publishes on Publish anyway once for a click delivered twice, also after a restart", async () => {
+    const { g } = await held();
+    const id = anywayOf(await publish(g)) as string;
+    expectLogs("eligibility_publish");
+    const again = "300000000000000010";
+    expect(await pressId(id, captain, again)).toContain("Lineup published");
+    await evictDurableObject(workshop());
+    await pressId(id, captain, again);
+    expect((await roster(g))?.state).toBe("published");
+    expect((await roster(g))?.publishes).toBe(1);
+  });
+
+  it("refuses again with the new list when the issues changed between the refusal and the click", async () => {
+    const { g, ids } = await held();
+    const id = anywayOf(await publish(g)) as string;
+    await lock(g, ids[1] as string);
+    await suspend(ids[1] as string);
+    // The old hash on the lineup as it stands now.
+    const oldHash = id.split(".")[1];
+    const body = await pressId(
+      `tm:game:${g}:publish-anyway:${(await roster(g))?.revision}.${oldHash}`,
+    );
+    expect(body).toContain("## Issues changed\\n");
+    expect(body.match(/is suspended/g)).toHaveLength(2);
+    expect((await roster(g))?.state).toBe("draft");
+    const fresh = anywayOf(await publish(g)) as string;
+    expect(fresh).not.toBe(id);
+    expectLogs("eligibility_publish");
+    expect(await pressId(fresh)).toContain("Lineup published");
+  });
+
+  it("asks before answering In for a suspended player and stores it on In anyway", async () => {
+    await seed(small);
+    const g = await game();
+    await later(g);
+    const [p] = await players(g, W);
+    await inServer((sql) =>
+      sql.exec("DELETE FROM availability WHERE person_id = ?", p),
+    );
+    await suspend(p as string);
+    const asked = await send(click(`tm:game:${g}:in:${p}`));
+    expect(asked).toContain("Answer in anyway?");
+    expect(asked).toContain(`tm:game:${g}:in-anyway:${p}`);
+    expect(await inServer((sql) => answerOf(sql, g, p as string))).toBeNull();
+    await send(click(`tm:game:${g}:in-anyway:${p}`));
+    expect(
+      await inServer((sql) => answerOf(sql, g, p as string)),
+    ).toMatchObject({ status: "in" });
   });
 });

@@ -1037,6 +1037,7 @@ export function publishFill(
   slot: string,
   personId: string,
   now: number,
+  gate: PublishGate = {},
 ): PublishResult {
   const roster = required(sql, gameId);
   checkRevision(sql, roster, revision);
@@ -1051,6 +1052,8 @@ export function publishFill(
     !["spare", "unplaced"].includes(slotKind(from.slot))
   )
     throw new InputError(changedBy(sql, roster));
+  // The filling player's hard issues go through the publish gate; a fill adds nothing the others did not face.
+  const hard = checkPublish(sql, gameId, gate, personId);
   const after = moveSlot(sql, gameId, by, from.slot, slot, revision, now);
   const json = sql
     .exec<{ published_slots: string }>(
@@ -1079,6 +1082,7 @@ export function publishFill(
     text,
     gameId,
   );
+  recordPublish(sql, gameId, by, hard, now, true);
   return {
     roster: readRoster(sql, gameId) as Roster,
     changed: true,
