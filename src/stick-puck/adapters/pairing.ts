@@ -11,6 +11,13 @@ export const DAYSMART_ROLES: RoleWords = {
   strip: /^(skater|goalie)\s*-\s*|\b(skater|goalie)\b/gi,
 };
 
+/** DaySmart titles where goalies are plural, as in "Shinny Goalies". */
+export const DAYSMART_PLURAL_ROLES: RoleWords = {
+  goalie: /\bgoalies?\b/i,
+  skater: /\bskaters?\b/i,
+  strip: /^(skaters?|goalies?)\s*-\s*|\b(skaters?|goalies?)\b/gi,
+};
+
 /** City registration titles: player(s), goalie(s), "(Players Only)", "Goalie Registration", "Goalie-no charge", "- Goalie". */
 export const REGISTRATION_ROLES: RoleWords = {
   goalie: /\bgoalies?\b/i,
