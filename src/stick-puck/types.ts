@@ -84,6 +84,7 @@ export type SourceRequest = {
 export interface Adapter {
   reportsSpots?: boolean; // its sessions can carry spots: the feed refreshes them hourly
   plan(rinks: Rink[], range: DateRange): SourceRequest[];
+  merge?(bodies: string[]): string; // one document from the pages of a paged request, so parse can pair across pages
   parse(
     rinks: Rink[],
     body: string,

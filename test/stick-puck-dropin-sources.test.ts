@@ -80,7 +80,7 @@ describe("Kraken drop-ins", () => {
     const doc = krakenDropInDoc();
     const base = doc.data.find((e) => e.id === "398835");
     if (!base) throw new Error("fixture");
-    ["Aspire Freestyle | Drop-in", "Open Freestyle | Drop-in"].forEach(
+    ["Skater - Aspire Freestyle | Drop-in", "Open Freestyle | Drop-in"].forEach(
       (name, i) => {
         const id = String(900 + i);
         doc.included.push({
@@ -204,6 +204,22 @@ describe("RecTimes drop-ins", () => {
       });
   });
 
+  it("a title that is both is one Stick and Puck session", () => {
+    const bookings = rectimesWithDropIns();
+    const base = bookings.find((x) => x.id === 8084061);
+    if (!base) throw new Error("fixture");
+    bookings.push({ ...base, id: 1, groupName: "Stick & Puck Drop in" });
+    const sessions = rectimes.parse(
+      rinks,
+      JSON.stringify(bookings),
+      SEATTLE,
+      BOTH,
+    );
+    expect(sessions.filter((x) => x.ref === "1")).toMatchObject([
+      { kind: "stick-puck" },
+    ]);
+  });
+
   it("both kinds from one response; Stick and Puck rows keep their kind", () => {
     const both = parse(BOTH);
     expect(both.filter((s) => s.kind === "stick-puck").length).toBeGreaterThan(
@@ -235,6 +251,17 @@ describe("Bond drop-ins", () => {
     }
   });
 
+  it("strips leading emoji before classifying", () => {
+    const slots = bondWithDropIns();
+    const slot = slots.find((x) => x.id === 6370843);
+    if (slot) slot.title = "🥅 Drop In - Pay At Desk";
+    const found = bond
+      .parse(rinks, bondPage(slots), SEATTLE, DROP)
+      .find((x) => x.ref === "6370843");
+    expect(found).toBeDefined();
+    expect(found).not.toHaveProperty("name");
+  });
+
   it("both kinds from one response", () => {
     const both = parse(BOTH);
     expect(both.some((s) => s.kind === "stick-puck")).toBe(true);
@@ -242,7 +269,55 @@ describe("Bond drop-ins", () => {
   });
 });
 
+describe("paged DaySmart documents", () => {
+  const pages = () => {
+    const doc = krakenDropInDoc();
+    const goalie = doc.data.filter((e) => e.id === "398851");
+    const first = {
+      ...doc,
+      data: doc.data.filter((e) => e.id !== "398851"),
+    };
+    const second = { ...doc, data: goalie };
+    return { doc, first, second };
+  };
+  const merged = (...docs: unknown[]) =>
+    daysmart.merge?.(docs.map((d) => JSON.stringify(d))) ?? "";
+
+  it("a skater on one page and its goalie on the next pair after merge", () => {
+    const { first, second } = pages();
+    expect(by(parseKraken(first), "398835")).not.toHaveProperty("goalies");
+    expect(parseKraken(second)).toEqual([]);
+    expect(
+      by(
+        daysmart.parse(kraken, merged(first, second), SEATTLE, DROP),
+        "398835",
+      ),
+    ).toMatchObject({ goalies: { left: 0, capacity: 2 } });
+  });
+
+  it("merging one page does not change what parse returns", () => {
+    const { doc } = pages();
+    expect(daysmart.parse(kraken, merged(doc), SEATTLE, DROP)).toEqual(
+      parseKraken(doc),
+    );
+  });
+
+  it("de-duplicates included by type and id", () => {
+    const { first, second } = pages();
+    const out = JSON.parse(merged(first, second));
+    const keys = out.included.map(
+      (i: { type: string; id: string }) => `${i.type}:${i.id}`,
+    );
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+});
+
 describe("classify", () => {
+  it("Stick and Puck keeps titles the old exclusions kept", () => {
+    for (const title of ["Figure Stick & Puck", "LTS Stick & Puck"])
+      expect(classify("stick-puck", title)).toEqual({});
+  });
+
   type Flags = { inviteOnly?: boolean } | undefined;
   const cases: [SessionKind, string, Flags, unknown][] = [
     ["drop-in", "Drop-In", undefined, {}],

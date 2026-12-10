@@ -82,10 +82,13 @@ export const rectimes: Adapter = {
           (r) => sourceOf(r, kind)?.venueId === b.venueId,
         );
         const source = rink && sourceOf(rink, kind);
-        const title = group.replace(
-          new RegExp(`^${source ? source.facility : ""}\\s+`, "i"),
-          "",
+        const facility = (source ? source.facility : "").replace(
+          /[.*+?^${}()|[\]\\]/g,
+          "\\$&",
         );
+        const title = group.replace(new RegExp(`^${facility}\\s+`, "i"), "");
+        // A title that is both is Stick and Puck, never two sessions with one ref.
+        if (kind === "drop-in" && STICK_PUCK.test(title)) continue;
         if (!(kind === "drop-in" ? DROP_IN : STICK_PUCK).test(title)) continue;
         if (typeof b.venueId !== "number")
           throw new Error(`rectimes: bad venueId ${b.venueId}`);

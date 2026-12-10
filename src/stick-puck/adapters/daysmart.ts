@@ -251,6 +251,23 @@ export const daysmart: Adapter = {
     return sessions;
   },
 
+  merge(bodies) {
+    const docs = bodies.map((body) => JSON.parse(body) as Doc);
+    const seen = new Set<string>();
+    const included: NonNullable<Doc["included"]> = [];
+    for (const item of docs.flatMap((doc) => doc.included ?? [])) {
+      const key = `${item.type}:${item.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      included.push(item);
+    }
+    return JSON.stringify({
+      ...docs[0],
+      data: docs.flatMap((doc) => doc.data ?? []),
+      included,
+    });
+  },
+
   next(request, body) {
     const page = (
       JSON.parse(body) as { meta?: { page?: Record<string, unknown> } }

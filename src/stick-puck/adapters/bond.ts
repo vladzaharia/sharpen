@@ -119,6 +119,7 @@ export const bond: Adapter = {
             : undefined;
       if (!kind || !sourceOf(rink, kind)) continue;
       const title = raw
+        .replace(/^[^\p{L}\p{N}]+/u, "")
         .replace(/\(LR[^)]*\)/g, "")
         .replace(/\s*-\s*pay at desk\b/i, "")
         .trim();

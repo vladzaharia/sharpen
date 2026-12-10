@@ -90,7 +90,8 @@ export function classify(
   title: string,
   flags?: { inviteOnly?: boolean },
 ): Classified | null {
-  if (NEVER.some((re) => re.test(title))) return null;
+  // Stick and Puck keeps every title it kept before groups existed.
+  if (kind === "drop-in" && NEVER.some((re) => re.test(title))) return null;
   const name = kind === "drop-in" ? dropInName(title) : "";
   const named = name ? { name } : {};
   for (const rule of RULES)
