@@ -65,6 +65,8 @@ export type BenchCaller = Pick<
 > & {
   /** The caller's person; "" for a read that needs none. */
   personId: string;
+  /** The server, for the DM that tells a player a number was saved for them. */
+  guildId?: string;
 };
 
 const notFound = () => new GamedayRefusal("Not found.", "unknown-game");
@@ -657,6 +659,7 @@ function writePhone(
   personId: string,
   phone: unknown,
   now: number,
+  role: "captain" | "alternate" | "manager",
 ) {
   if (phone !== null && typeof phone !== "string")
     throw bad("Enter a valid phone number.", "phone");
@@ -664,6 +667,8 @@ function writePhone(
     setPhone(sql, caller.personId, personId, phone, now, {
       roles: {} as never,
       manager: true,
+      role,
+      guildId: caller.guildId,
     });
   } catch (error) {
     if (error instanceof InputError && !(error instanceof GamedayRefusal))
@@ -688,7 +693,7 @@ export function peopleAction(
   const { team, access } = open(sql, caller, input.team);
   if (action === "phone-set") {
     const personId = teamPerson(sql, team, input.personId);
-    writePhone(sql, caller, personId, input.phone ?? null, now);
+    writePhone(sql, caller, personId, input.phone ?? null, now, access);
     return { saved: true, changed: true, current: { personId } };
   }
   const who = {
@@ -729,7 +734,7 @@ export function peopleAction(
       confirm: input.confirm === true,
     }),
   );
-  if (phone) writePhone(sql, caller, added.personId, phone, now);
+  if (phone) writePhone(sql, caller, added.personId, phone, now, access);
   if (kind === "skater") {
     // The first choice is 1st; the other two follow in the usual order.
     const order = [

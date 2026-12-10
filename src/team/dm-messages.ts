@@ -1,4 +1,11 @@
-import { A_MANAGER } from "../copy";
+import {
+  A_MANAGER,
+  PHONE_CLEAR,
+  PHONE_CLEARED,
+  PHONE_CLEARED_LINE,
+  PHONE_SET_TITLE,
+  PHONE_WHO,
+} from "../copy";
 import { escapeMarkdown, keepOrder, richMessage } from "../discord-layout";
 import {
   componentEmoji,
@@ -11,6 +18,7 @@ import type { Message, MessageRows } from "../protocol";
 import type { Answer, AnswerRow } from "./availability";
 import { isLate, leavesEarly } from "./availability";
 import { type CardGame, calledOffWord, gameName } from "./card";
+import { dmRows } from "./dm";
 import type { Duty } from "./duties";
 import { dutyWord } from "./duties-discord";
 import { myGamesId } from "./my-games";
@@ -541,3 +549,30 @@ export function lineupChangedMessage(
     ]),
   );
 }
+
+/** The DM that tells a person someone else saved a number for them, with the one control that clears it. */
+export const phoneSetMessage = (
+  guildId: string,
+  role: keyof typeof PHONE_SET_TITLE,
+): Message =>
+  richMessage(
+    PHONE_SET_TITLE[role],
+    [PHONE_WHO],
+    [
+      {
+        type: 1,
+        components: [
+          {
+            type: 2,
+            style: 2,
+            label: PHONE_CLEAR,
+            custom_id: dmId(guildId, "-", "phone-clear"),
+          },
+        ],
+      },
+    ],
+  );
+
+/** What that DM becomes once the number is cleared: no control left behind. */
+export const phoneClearedMessage = (): Message =>
+  richMessage(PHONE_CLEARED, [PHONE_CLEARED_LINE], dmRows());

@@ -1,10 +1,16 @@
 import { runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
+import { PHONE_REFUSED } from "../src/copy";
 import { confirm } from "../src/core/links";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import { InputError } from "../src/errors";
 import { Profiles } from "../src/profiles";
-import { forgetPhone, phoneFor, setPhone } from "../src/team/phone";
+import {
+  forgetPhone,
+  phoneFor,
+  phoneSource,
+  setPhone,
+} from "../src/team/phone";
 import { playerPrefs, savePlayerPrefs } from "../src/team/player-prefs";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { namespace } from "./helpers";
@@ -174,6 +180,155 @@ describe("phone numbers", () => {
       setPhone(sql, player, player, "4155550132", 1, actor);
       forgetPhone(sql, player);
       expect(phoneFor(sql, player, player, roles)).toBeNull();
+    }));
+});
+
+describe("a refused number", () => {
+  const guild = "100000000000000001";
+  const told = { roles, guildId: guild };
+  const notices = (sql: SqlStorage) =>
+    sql
+      .exec<{ id: string; user_id: string; message: string }>(
+        "SELECT id, user_id, message FROM notices ORDER BY id",
+      )
+      .toArray();
+
+  it("is set when the person saves an empty number, and lifted when they save one", () =>
+    inServer(({ sql, member }) => {
+      const player = member("1", ["b"]);
+      const cap = member("2", ["b", "cap"]);
+      expect(phoneSource(sql, player)).toEqual({
+        by: null,
+        at: null,
+        refused: false,
+      });
+      setPhone(sql, player, player, "", 1, actor);
+      expect(phoneSource(sql, player).refused).toBe(true);
+      expect(() => setPhone(sql, cap, player, "4155550132", 2, actor)).toThrow(
+        new InputError(PHONE_REFUSED, "phone"),
+      );
+      expect(() =>
+        setPhone(sql, "mgr", player, "4155550132", 2, {
+          roles,
+          manager: true,
+        }),
+      ).toThrow(PHONE_REFUSED);
+      expect(phoneFor(sql, player, player, roles)).toBeNull();
+      setPhone(sql, player, player, "4155550199", 3, actor);
+      expect(phoneSource(sql, player)).toEqual({
+        by: "self",
+        at: 3,
+        refused: false,
+      });
+      setPhone(sql, cap, player, "4155550132", 4, actor);
+      expect(phoneFor(sql, player, player, roles)).toBe("+14155550132");
+    }));
+
+  it("is not set when a Captain clears a number", () =>
+    inServer(({ sql, member }) => {
+      const player = member("1", ["b"]);
+      const cap = member("2", ["b", "cap"]);
+      setPhone(sql, cap, player, "4155550132", 1, actor);
+      setPhone(sql, cap, player, null, 2, actor);
+      expect(phoneSource(sql, player)).toEqual({
+        by: null,
+        at: null,
+        refused: false,
+      });
+      setPhone(sql, cap, player, "4155550133", 3, actor);
+      expect(phoneFor(sql, player, player, roles)).toBe("+14155550133");
+    }));
+
+  it("is set by clearing a held number too, and forgotten with the number", () =>
+    inServer(({ sql, member }) => {
+      const player = member("1", ["b"]);
+      const cap = member("2", ["b", "cap"]);
+      setPhone(sql, cap, player, "4155550132", 1, actor);
+      setPhone(sql, player, player, "", 2, actor);
+      expect(phoneSource(sql, player).refused).toBe(true);
+      forgetPhone(sql, player);
+      expect(phoneSource(sql, player).refused).toBe(false);
+    }));
+
+  it("says who set the number by role only", () =>
+    inServer(({ sql, member }) => {
+      const player = member("1", ["b"]);
+      const cap = member("2", ["b", "cap"]);
+      const alt = member("3", ["b", "alt"]);
+      const source = () => phoneSource(sql, player);
+      setPhone(sql, player, player, "4155550101", 1, actor);
+      expect(source()).toEqual({ by: "self", at: 1, refused: false });
+      setPhone(sql, cap, player, "4155550102", 2, actor);
+      expect(source()).toEqual({ by: "captain", at: 2, refused: false });
+      setPhone(sql, alt, player, "4155550103", 3, actor);
+      expect(source()).toEqual({ by: "alternate", at: 3, refused: false });
+      setPhone(sql, "mgr", player, "4155550104", 4, { roles, manager: true });
+      expect(source()).toEqual({ by: "manager", at: 4, refused: false });
+      setPhone(sql, "mgr", player, "4155550105", 5, {
+        roles,
+        manager: true,
+        role: "alternate",
+      });
+      expect(source().by).toBe("alternate");
+      expect(JSON.stringify(source())).not.toContain(cap);
+    }));
+
+  it("queues one DM when someone else saves or changes a number", () =>
+    inServer(({ sql, member }) => {
+      const player = member("1", ["b"]);
+      const cap = member("2", ["b", "cap"]);
+      setPhone(sql, cap, player, "4155550132", 10, told);
+      // The same write again changes nothing and queues nothing.
+      setPhone(sql, cap, player, "4155550132", 10, told);
+      setPhone(sql, cap, player, "415-555-0132", 11, told);
+      const queued = notices(sql);
+      expect(queued).toHaveLength(1);
+      expect(queued[0]).toMatchObject({
+        id: `phone-set:${player}:10`,
+        user_id: "1",
+      });
+      const text = queued[0]?.message ?? "";
+      expect(text).toContain("A Captain saved your phone number");
+      expect(text).toContain("Your Captains, Alternates and managers see it.");
+      expect(text).toContain(`tm:dm:${guild}:-:phone-clear`);
+      expect(text).not.toContain("5550132");
+      // A changed number is told again.
+      setPhone(sql, cap, player, "4155550133", 12, told);
+      expect(notices(sql)).toHaveLength(2);
+    }));
+
+  it("queues no DM for the person's own number, a clear, or a person with no Discord account", () =>
+    inServer(({ sql, member }) => {
+      const player = member("1", ["b"]);
+      const cap = member("2", ["b", "cap"]);
+      setPhone(sql, player, player, "4155550132", 1, told);
+      setPhone(sql, player, player, "4155550133", 2, told);
+      setPhone(sql, cap, player, null, 3, told);
+      expect(notices(sql)).toEqual([]);
+      sql.exec(
+        "INSERT INTO people (id, name, number) VALUES ('by-hand', 'Hand', '')",
+      );
+      setPhone(sql, cap, "by-hand", "4155550134", 4, {
+        roles,
+        manager: true,
+        guildId: guild,
+      });
+      expect(notices(sql)).toEqual([]);
+    }));
+
+  it("names a manager and an Alternate by role", () =>
+    inServer(({ sql, member }) => {
+      const player = member("1", ["b"]);
+      const alt = member("3", ["b", "alt"]);
+      setPhone(sql, alt, player, "4155550132", 1, told);
+      setPhone(sql, "mgr", player, "4155550133", 2, {
+        roles,
+        manager: true,
+        guildId: guild,
+      });
+      const messages = notices(sql).map((row) => row.message);
+      expect(messages[0]).toContain("An Alternate saved your phone number");
+      expect(messages[1]).toContain("A manager saved your phone number");
     }));
 });
 
