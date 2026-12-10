@@ -167,7 +167,7 @@ export class Profiles {
         label TEXT NOT NULL, created_at INTEGER NOT NULL, id TEXT NOT NULL UNIQUE,
         batch_id TEXT NOT NULL, revoked_at INTEGER
       );
-      CREATE TABLE IF NOT EXISTS member_sync_seen (discord_id TEXT PRIMARY KEY);
+      CREATE TABLE IF NOT EXISTS member_sync_seen (member TEXT PRIMARY KEY);
       CREATE INDEX IF NOT EXISTS skate_labels_owner ON skate_labels(profile_id);
       CREATE INDEX IF NOT EXISTS skate_labels_batch ON skate_labels(batch_id);
       CREATE INDEX IF NOT EXISTS events_person ON events(user_id, kind, created_at);
@@ -234,7 +234,7 @@ export class Profiles {
         permissions: "0",
       });
       this.sql.exec(
-        "INSERT OR IGNORE INTO member_sync_seen(discord_id) VALUES (?)",
+        "INSERT OR IGNORE INTO member_sync_seen(member) VALUES (?)",
         member.user.id,
       );
       count++;
@@ -253,7 +253,7 @@ export class Profiles {
     const gone = listed
       ? this.sql
           .exec<{ person_id: string }>(
-            "SELECT person_id FROM profiles WHERE discord_id NOT IN (SELECT discord_id FROM member_sync_seen)",
+            "SELECT person_id FROM profiles WHERE discord_id NOT IN (SELECT member FROM member_sync_seen)",
           )
           .toArray()
           .map((row) => row.person_id)
