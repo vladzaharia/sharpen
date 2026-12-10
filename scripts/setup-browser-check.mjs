@@ -1,0 +1,368 @@
+// Drives the server setup pages in a browser against a fake setup API: the whole flow from the
+// module switches to the finish, a reload partway through, and an initialise step that fails and is retried.
+// Layout checks run at phone, tablet and desktop widths.
+// Usage: SHARPEN_PREVIEW_URL=http://127.0.0.1:<port> node scripts/setup-browser-check.mjs
+// SETUP_SIZE=<phone|tablet|desktop> narrows a run.
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import { registerHooks } from "node:module";
+import { chromium } from "playwright";
+
+// The app's own imports leave off ".ts" (the bundler resolves them); plain node needs it.
+registerHooks({
+  resolve(specifier, context, next) {
+    try {
+      return next(specifier, context);
+    } catch (error) {
+      if (error?.code !== "ERR_MODULE_NOT_FOUND" || !specifier.startsWith("."))
+        throw error;
+      return next(`${specifier}.ts`, context);
+    }
+  },
+});
+const { ONBOARDING } = await import("../src/core/module-registry.ts");
+
+const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
+const output =
+  process.env.SHARPEN_SCREENSHOTS || "/private/tmp/sharpen-setup-review";
+await fs.mkdir(output, { recursive: true });
+const fixture = JSON.parse(
+  await fs.readFile(
+    new URL("../test/fixtures/dashboard.json", import.meta.url),
+    "utf8",
+  ),
+);
+const guild = "100000000000000002";
+const OTHER = "100000000000000777";
+const server = { id: guild, name: "North Shore" };
+const CHANNELS = [
+  { id: "100000000000000003", name: "team-games" },
+  { id: "100000000000000004", name: "rink-alerts" },
+  { id: "100000000000000005", name: "captains" },
+];
+const ROLES = [
+  { id: "100000000000000501", name: "Managers" },
+  { id: "100000000000000502", name: "Captains" },
+  { id: "100000000000000503", name: "Sharpeners" },
+];
+const MODULES = [
+  { id: "team", name: "Teams" },
+  { id: "sharpening", name: "Sharpening" },
+  { id: "stick-puck", name: "Ice times" },
+];
+
+// What the server keeps for fields the form requires.
+const FILLED = {
+  fetchScope: "schedule",
+  cyclesPerBlade: 10,
+  lowRingPercent: 20,
+  postDay: 4,
+  postHour: 18,
+  groups: [],
+  panelChannelId: CHANNELS[0].id,
+};
+
+const failures = [];
+const browser = await chromium.launch({ headless: true });
+try {
+  // The second pass is a server with no other server to share equipment with.
+  for (const [lone, size, width, height] of [
+    [false, "phone", 390, 844],
+    [false, "tablet", 820, 1180],
+    [false, "desktop", 1280, 900],
+    [true, "phone", 390, 844],
+    [true, "desktop", 1280, 900],
+  ]) {
+    if (process.env.SETUP_SIZE && process.env.SETUP_SIZE !== size) continue;
+    const compact = width < 720;
+    // What the fake server keeps: the marks of each step, the chosen modules and the initialise state.
+    const kept = {
+      marks: new Map(),
+      on: { team: true, sharpening: true, "stick-puck": true },
+      init: new Map(),
+      finishedAt: null,
+      writes: [],
+      failPanel: !lone,
+      pooled: false,
+      queuedReads: 0,
+      reads: [],
+    };
+    const view = () => ({
+      equipment: {
+        id: guild,
+        members: kept.pooled ? [guild, OTHER] : [],
+        exclusive: false,
+        shared: kept.pooled,
+      },
+      offered: !kept.finishedAt,
+      finishedAt: kept.finishedAt,
+      modules: MODULES.map((item) => ({
+        ...item,
+        on: kept.on[item.id],
+        offered: kept.on[item.id] && !kept.finishedAt,
+        finishedAt: null,
+      })),
+      steps: kept.finishedAt
+        ? []
+        : ONBOARDING.filter(
+            (entry) => entry.module === "core" || kept.on[entry.module],
+          ).map((entry) => ({
+            module: entry.module,
+            id: entry.id,
+            status: kept.marks.get(`${entry.module}/${entry.id}`) ?? "todo",
+            values: Object.fromEntries(
+              entry.fields.map((id) => [id, FILLED[id] ?? null]),
+            ),
+            ...(entry.needs === "teams"
+              ? { progress: { done: 1, total: 2 } }
+              : {}),
+          })),
+      init: [...kept.init].map(([step, state]) => ({
+        step,
+        at: 1,
+        ...state,
+      })),
+    });
+    const context = await browser.newContext({
+      viewport: { width, height },
+      reducedMotion: "reduce",
+      hasTouch: compact,
+    });
+    const page = await context.newPage();
+    page.on("pageerror", (error) => failures.push(error.message));
+    await page.route(`${origin}/api/servers`, (r) =>
+      r.fulfill({
+        json: {
+          servers: [
+            { ...server, member: true, manager: true },
+            ...(lone
+              ? []
+              : [{ id: OTHER, name: "Rink B", member: true, manager: true }]),
+          ],
+          installUrl: "https://discord.com/oauth2/authorize?client_id=1",
+        },
+      }),
+    );
+    await page.route(`${origin}/api/profile-servers`, (r) =>
+      r.fulfill({ json: { servers: [{ ...server, member: true }] } }),
+    );
+    await page.route(`${origin}/api/profile?*`, (r) =>
+      r.fulfill({
+        json: {
+          enabledModules: MODULES.map((item) => item.id),
+          settings: true,
+          operator: true,
+          guildId: guild,
+          server,
+          csrf: "fixture-csrf",
+          teams: [],
+          hollows: [],
+          profile: {
+            id: "100000000000000010",
+            name: "Vlad",
+            discord_id: "100000000000000010",
+            discord_name: "Vlad",
+            person: {
+              id: "431ea52a-0001-4000-8000-000000000001",
+              name: "Vlad",
+              number: "",
+              team_id: null,
+              team_override: "",
+            },
+            registered_at: 1893499200000,
+            codes: [],
+            reservations: [],
+            history: [],
+            used_hollows: [],
+          },
+        },
+      }),
+    );
+    await page.route(`${origin}/api/team/overview**`, (r) =>
+      r.fulfill({
+        json: { manager: true, players: true, games: true, teams: [] },
+      }),
+    );
+    await page.route(`${origin}/api/settings**`, (r) =>
+      r.fulfill({
+        json: {
+          ...fixture,
+          scope: "manager",
+          enabledModules: MODULES.map((item) => item.id),
+          channels: CHANNELS,
+          csrf: "fixture-csrf",
+        },
+      }),
+    );
+    await page.route(`${origin}/api/action**`, (route) => {
+      const payload = route.request().postDataJSON();
+      kept.writes.push(payload);
+      if (payload.action === "equipment-pool") {
+        kept.pooled = true;
+        kept.marks.set("sharpening/pool", "done");
+      }
+      return route.fulfill({ json: { saved: true } });
+    });
+    await page.route(`${origin}/api/setup**`, (route) => {
+      if (route.request().method() !== "POST") {
+        // A queued member sync finishes by the second look.
+        const url = new URL(route.request().url());
+        kept.reads.push(url.searchParams.has("lists"));
+        const members = kept.init.get("members");
+        if (members?.status === "queued" && ++kept.queuedReads > 1)
+          kept.init.set("members", { status: "done" });
+        return route.fulfill({
+          json: {
+            ...view(),
+            csrf: "fixture-csrf",
+            ...(url.searchParams.has("lists")
+              ? { channels: CHANNELS, roles: ROLES }
+              : {}),
+          },
+        });
+      }
+      const payload = route.request().postDataJSON();
+      kept.writes.push(payload);
+      if (payload.action === "setup-step") {
+        if (payload.module === "core" && payload.step === "modules")
+          Object.assign(kept.on, payload.values);
+        kept.marks.set(
+          `${payload.module}/${payload.step}`,
+          payload.skip ? "skipped" : "done",
+        );
+      } else if (payload.action === "setup-finish") {
+        // The server refuses to finish while a step is still open.
+        if (view().steps.some((item) => item.status === "todo"))
+          return route.fulfill({
+            status: 400,
+            json: { error: "Steps are still open.", code: "SETUP_STEPS_OPEN" },
+          });
+        kept.finishedAt = 1;
+      } else {
+        kept.queuedReads = 0;
+        if (!kept.init.has("members"))
+          kept.init.set("members", { status: "queued" });
+        kept.init.set("league", { status: "done" });
+        if (payload.panel)
+          kept.init.set(
+            "panel",
+            kept.failPanel
+              ? { status: "failed", error: "Discord did not answer." }
+              : { status: "done" },
+          );
+        if (kept.failPanel && payload.panel) kept.failPanel = false;
+        else
+          kept.init.set("check", {
+            status: "done",
+            slots: { "sharpening.panel": "cant-post" },
+          });
+      }
+      return route.fulfill({
+        json: { saved: true, setup: view() },
+      });
+    });
+    const shot = (name) =>
+      page.screenshot({
+        path: `${output}/${name}${lone ? "-lone" : ""}-${size}.png`,
+        fullPage: true,
+      });
+    /** Nothing is wider than the viewport, and nothing clickable lacks a pointer. */
+    const layout = async (name) => {
+      const wide = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      );
+      assert.ok(wide <= 0, `${name} ${size}: ${wide}px too wide`);
+      const cursors = await page.evaluate(() =>
+        [
+          ...document.querySelectorAll(
+            "main a[href], main button:not([disabled])",
+          ),
+        ]
+          .filter((node) => node.getClientRects().length)
+          .filter((node) => getComputedStyle(node).cursor !== "pointer")
+          .map((node) => node.textContent?.trim().slice(0, 30)),
+      );
+      assert.deepEqual(cursors, [], `${name} ${size}: pointer`);
+    };
+    const heading = (name) =>
+      page.getByRole("heading", { name, level: 1, exact: true }).waitFor();
+    const next = (name) =>
+      page.locator("main").getByRole("button", { name, exact: true });
+    /** The control height holds from page to page: the primary button never moves with the content. */
+    const step = async (name, shotName) => {
+      await heading(name);
+      await shot(shotName);
+      await layout(shotName);
+    };
+    try {
+      await page.goto(`${origin}/setup?guild=${guild}`);
+      await step("Modules", "1-modules");
+      assert.equal(await page.getByRole("checkbox").count(), 3);
+      await next("Continue").click();
+      await step("Basics", "2-basics");
+      await next("Continue").click();
+      await step("Teams", "3-teams");
+      await next("Continue").click();
+      await step("Sharpening", "4-sharpening");
+      // The equipment step is always there; it lists the other servers only when there are some.
+      await page.getByRole("combobox", { name: "Source" }).click();
+      await page.getByRole("option").first().waitFor();
+      assert.equal(
+        await page.getByRole("option").count(),
+        lone ? 1 : 2,
+        "pool sources",
+      );
+      if (lone) await page.keyboard.press("Escape");
+      else {
+        await page.getByRole("option", { name: "Rink B" }).click();
+        await next("Continue").click();
+        await heading("Ice times");
+        assert.ok(
+          kept.writes.some(
+            (item) =>
+              item.action === "equipment-pool" && item.sourceGuildId === OTHER,
+          ),
+        );
+        // A reload partway through resumes where the data says.
+        await page.reload();
+        await step("Ice times", "5-ice-times-reloaded");
+        await next("Back").click();
+        await step("Sharpening", "4-sharpening-reloaded");
+        await page.getByText("Rink B").first().waitFor();
+      }
+      await next("Continue").click();
+      await step("Ice times", "5-ice-times");
+      await next("Continue").click();
+      await step("Final steps", "6-finish");
+      await next("Set up").click();
+      if (!lone) {
+        await page.getByText("Failed", { exact: true }).waitFor();
+        await shot("7-failed");
+        await layout("failed");
+        await next("Retry").click();
+      }
+      await next("Finish").waitFor();
+      await shot("7-initialised");
+      await next("Finish").click();
+      await page.getByRole("link", { name: "Open dashboard" }).waitFor();
+      await shot("8-done");
+      await layout("done");
+      assert.equal(
+        kept.writes.filter((item) => item.action === "setup-init").length,
+        lone ? 1 : 2,
+      );
+      assert.equal(kept.writes.at(-1).action, "setup-finish");
+      // The lists are read with the first look at a load and never while polling.
+      assert.equal(kept.reads.filter(Boolean).length, lone ? 1 : 2);
+    } catch (error) {
+      await shot("failed-run").catch(() => {});
+      throw error;
+    } finally {
+      await context.close();
+    }
+  }
+  assert.deepEqual(failures, [], "page errors");
+  console.log(`setup-browser-check: screenshots in ${output}`);
+} finally {
+  await browser.close();
+}

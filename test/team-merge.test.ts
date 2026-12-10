@@ -13,6 +13,7 @@ import { teamModule } from "../src/team/module";
 import { playersView } from "../src/team/players";
 import { savePositions } from "../src/team/positions";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
+import { replyAsk } from "../src/team/sub-asks";
 import {
   admin,
   failure,
@@ -927,11 +928,248 @@ describe("penalties", () => {
     }));
 });
 
+describe("Player app rows on a merge", () => {
+  const DUTY = (sql: Sql, who: string, duty = "beer", team = "blue") =>
+    sql.exec(
+      "INSERT INTO duty_optins (team_id, person_id, duty, at) VALUES (?, ?, ?, 1)",
+      team,
+      who,
+      duty,
+    );
+  const held = (sql: Sql, g: string, duty: string, who: string, by: string) =>
+    sql.exec(
+      "INSERT INTO game_duties (game_id, duty, person_id, counted, set_by, set_at) VALUES (?, ?, ?, 1, ?, 1)",
+      g,
+      duty,
+      who,
+      by,
+    );
+  const sub = (sql: Sql, team: string, who: string, by: string, seq: number) =>
+    sql.exec(
+      "INSERT INTO team_subs (team_id, person_id, position, seq, added_by, added_at) VALUES (?, ?, 'W', ?, ?, 1)",
+      team,
+      who,
+      seq,
+      by,
+    );
+  const phone = (sql: Sql, who: string, number: string, by: string) =>
+    sql.exec(
+      "INSERT INTO person_phones (person_id, phone, set_by, set_at) VALUES (?, ?, ?, 1)",
+      who,
+      number,
+      by,
+    );
+  const pref = (sql: Sql, who: string, mode: string) =>
+    sql.exec(
+      "INSERT INTO player_prefs (person_id, sub_requests) VALUES (?, ?)",
+      who,
+      mode,
+    );
+  const ask = (sql: Sql, id: string, by: string) =>
+    sql.exec(
+      "INSERT INTO sub_asks (id, game_id, kind, mode, state, started_by, started_at) VALUES (?, 'g1', 'skater', 'all', 'asking', ?, 1)",
+      id,
+      by,
+    );
+  const asked = (sql: Sql, id: string, who: string, state = "asked") =>
+    sql.exec(
+      "INSERT INTO sub_ask_people (ask_id, person_id, seq, state) VALUES (?, ?, 1, ?)",
+      id,
+      who,
+      state,
+    );
+
+  it("moves a retired person's rows where the survivor had none, and keeps the survivor's where both had one", () =>
+    inServer((sql) => {
+      seed(sql);
+      DUTY(sql, "pa", "beer");
+      DUTY(sql, "pa", "water");
+      DUTY(sql, "px", "water");
+      held(sql, "g1", "beer", "pa", "pb");
+      sub(sql, "blue", "pa", "pb", 1);
+      sub(sql, "blue", "pb", "pa", 2);
+      sub(sql, "red", "pa", "pb", 1);
+      sub(sql, "red", "px", "pb", 2);
+      ask(sql, "k1", "pa");
+      asked(sql, "k1", "pa");
+      phone(sql, "pa", "+15550100", "pa");
+      pref(sql, "pa", "any");
+      act(sql, manager, merge());
+      expect(
+        rows(
+          sql,
+          "SELECT team_id, person_id, duty FROM duty_optins ORDER BY duty",
+        ),
+      ).toEqual([
+        { team_id: "blue", person_id: "px", duty: "beer" },
+        { team_id: "blue", person_id: "px", duty: "water" },
+      ]);
+      expect(rows(sql, "SELECT person_id, set_by FROM game_duties")).toEqual([
+        { person_id: "px", set_by: "pb" },
+      ]);
+      expect(
+        rows(
+          sql,
+          "SELECT team_id, person_id, added_by FROM team_subs ORDER BY team_id, seq",
+        ),
+      ).toEqual([
+        { team_id: "blue", person_id: "px", added_by: "pb" },
+        { team_id: "blue", person_id: "pb", added_by: "px" },
+        { team_id: "red", person_id: "px", added_by: "pb" },
+      ]);
+      expect(rows(sql, "SELECT started_by FROM sub_asks")).toEqual([
+        { started_by: "px" },
+      ]);
+      expect(rows(sql, "SELECT person_id FROM sub_ask_people")).toEqual([
+        { person_id: "px" },
+      ]);
+      expect(rows(sql, "SELECT person_id, set_by FROM person_phones")).toEqual([
+        { person_id: "px", set_by: "px" },
+      ]);
+      expect(
+        rows(sql, "SELECT person_id, sub_requests FROM player_prefs"),
+      ).toEqual([{ person_id: "px", sub_requests: "any" }]);
+    }));
+
+  it("keeps the survivor's phone, preferences and ask answer when both had one", () =>
+    inServer((sql) => {
+      seed(sql);
+      phone(sql, "px", "+15550101", "px");
+      phone(sql, "pa", "+15550100", "pa");
+      pref(sql, "px", "off");
+      pref(sql, "pa", "any");
+      ask(sql, "k1", "pb");
+      asked(sql, "k1", "px", "declined");
+      asked(sql, "k1", "pa");
+      const before = snapshot(sql);
+      act(sql, manager, merge());
+      expect(rows(sql, "SELECT person_id, phone FROM person_phones")).toEqual([
+        { person_id: "px", phone: "+15550101" },
+      ]);
+      expect(
+        rows(sql, "SELECT person_id, sub_requests FROM player_prefs"),
+      ).toEqual([{ person_id: "px", sub_requests: "off" }]);
+      expect(rows(sql, "SELECT person_id, state FROM sub_ask_people")).toEqual([
+        { person_id: "px", state: "declined" },
+      ]);
+      act(sql, manager, unlink);
+      expect(snapshot(sql)).toEqual(before);
+    }));
+
+  it("Unlink gives the retired person's rows back", () =>
+    inServer((sql) => {
+      seed(sql);
+      DUTY(sql, "pa", "beer");
+      held(sql, "g1", "beer", "pa", "pa");
+      held(sql, "g1", "water", "pb", "pa");
+      sub(sql, "blue", "pa", "pb", 1);
+      sub(sql, "red", "pb", "pa", 2);
+      ask(sql, "k1", "pa");
+      asked(sql, "k1", "pa");
+      phone(sql, "pa", "+15550100", "pb");
+      phone(sql, "pb", "+15550102", "pa");
+      pref(sql, "pa", "any");
+      const before = snapshot(sql);
+      act(sql, manager, merge());
+      expect(snapshot(sql)).not.toEqual(before);
+      act(sql, manager, unlink);
+      expect(snapshot(sql)).toEqual(before);
+    }));
+
+  it("leaves a duty held by both people in one game with the survivor holding both", () =>
+    inServer((sql) => {
+      seed(sql);
+      held(sql, "g1", "beer", "px", "rotation");
+      held(sql, "g1", "water", "pa", "rotation");
+      act(sql, manager, merge());
+      expect(
+        rows(sql, "SELECT duty, person_id FROM game_duties ORDER BY duty"),
+      ).toEqual([
+        { duty: "beer", person_id: "px" },
+        { duty: "water", person_id: "px" },
+      ]);
+    }));
+
+  it("remaps a person in set_by and in a pass list, and keeps the markers", () =>
+    inServer((sql) => {
+      seed(sql);
+      held(sql, "g1", "beer", "pb", "pa");
+      held(sql, "g1", "water", "pb", "rotation");
+      held(sql, "g1", "snacks", null as unknown as string, "pass:pa,pb");
+      held(sql, "g1", "pucks", null as unknown as string, "pass:~pa,~pb");
+      held(sql, "g1", "laundry", null as unknown as string, "pass:px,pa");
+      const before = snapshot(sql);
+      act(sql, manager, merge());
+      expect(
+        rows(sql, "SELECT duty, set_by FROM game_duties ORDER BY duty"),
+      ).toEqual([
+        { duty: "beer", set_by: "px" },
+        { duty: "laundry", set_by: "pass:px" },
+        { duty: "pucks", set_by: "pass:~px,~pb" },
+        { duty: "snacks", set_by: "pass:px,pb" },
+        { duty: "water", set_by: "rotation" },
+      ]);
+      act(sql, manager, unlink);
+      expect(snapshot(sql)).toEqual(before);
+    }));
+
+  it("a sub ask the retired person was being asked in is still answerable by the survivor", () =>
+    inServer((sql) => {
+      seed(sql);
+      ask(sql, "k1", "pb");
+      asked(sql, "k1", "pa");
+      sql.exec(
+        "UPDATE sub_ask_people SET asked_at = 1 WHERE ask_id = 'k1' AND person_id = 'pa'",
+      );
+      sql.exec(
+        "UPDATE games SET starts_at = 200000, ends_at = 207200 WHERE id = 'g1'",
+      );
+      act(sql, manager, merge());
+      expect(
+        rows(
+          sql,
+          "SELECT state FROM sub_ask_people WHERE ask_id = 'k1' AND person_id = 'px' AND state = 'asked'",
+        ),
+      ).toHaveLength(1);
+      expect(
+        replyAsk(sql, "k1", "px", "accept", 2, {
+          timeZone: "America/Los_Angeles",
+          team: { quietStart: "22:00", quietEnd: "08:00" },
+        }),
+      ).toEqual({ state: "subbing" });
+      expect(
+        rows(
+          sql,
+          "SELECT state FROM sub_ask_people WHERE ask_id = 'k1' AND person_id = 'px'",
+        ),
+      ).toEqual([{ state: "accepted" }]);
+    }));
+
+  it("Unlink names the Player app rows it could not restore in words", () =>
+    inServer((sql) => {
+      seed(sql);
+      DUTY(sql, "pa", "beer");
+      sub(sql, "red", "pa", "pb", 1);
+      phone(sql, "pa", "+15550100", "pa");
+      pref(sql, "pa", "any");
+      act(sql, manager, merge());
+      sql.exec("DELETE FROM duty_optins");
+      sql.exec("DELETE FROM team_subs");
+      sql.exec("DELETE FROM person_phones");
+      sql.exec("DELETE FROM player_prefs");
+      expect(act(sql, manager, unlink)).toMatchObject({
+        message:
+          "1 duty, 1 sub, 2 phone numbers and 1 preference were not restored.",
+      });
+    }));
+});
+
 describe("every table that names a person", () => {
   /** Stays where it is, and why. */
   const STAYS: Record<string, string> = {
     "profiles.person_id": "the merge repoints the profile itself",
     "profiles.discord_id": "the account keeps its Discord id",
+    "member_sync_seen.discord_id": "Discord id: transient member pass list",
     "people.merged_into": "the tombstone's own pointer",
     "player_merges.from_person": "the merge's own record",
     "player_merges.to_person": "the merge's own record",
@@ -983,16 +1221,6 @@ describe("every table that names a person", () => {
     "usage_log.actor_id": "Discord id of who made the change",
     "team_audit.actor_id": "Discord id of who made the change",
     "player_merges.actor_id": "Discord id of who made the change",
-    "duty_optins.person_id": "moved by merge.ts ROWS (sharpen-42 follow-up)",
-    "game_duties.person_id": "moved by merge.ts ROWS (sharpen-42 follow-up)",
-    "game_duties.set_by": "moved by merge.ts ROWS (sharpen-42 follow-up)",
-    "team_subs.person_id": "moved by merge.ts ROWS (sharpen-42 follow-up)",
-    "team_subs.added_by": "moved by merge.ts ROWS (sharpen-42 follow-up)",
-    "sub_asks.started_by": "moved by merge.ts ROWS (sharpen-42 follow-up)",
-    "sub_ask_people.person_id": "moved by merge.ts ROWS (sharpen-42 follow-up)",
-    "person_phones.person_id": "moved by merge.ts ROWS (sharpen-42 follow-up)",
-    "person_phones.set_by": "moved by merge.ts ROWS (sharpen-42 follow-up)",
-    "player_prefs.person_id": "moved by merge.ts ROWS (sharpen-42 follow-up)",
   };
   /** A column of "whoever did it": a Discord id, kept as written. */
   const ACTOR = /(^|_)by$/;

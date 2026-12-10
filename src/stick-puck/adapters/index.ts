@@ -26,10 +26,41 @@ export type SourceConfig = {
     : never;
 }[AdapterId];
 
+export type AnyAdapter = AdapterDescriptor<string, { adapter: string }>;
+/** Systems a test registered (`registerForTests`); empty in production. */
+export const extraAdapters = new Map<string, AnyAdapter>();
+
+/** The adapter of an id: a registered system, or one a test added. */
+export const adapterOf = (id: string): AnyAdapter | undefined =>
+  Object.hasOwn(ADAPTERS, id)
+    ? (ADAPTERS as Record<string, AnyAdapter>)[id]
+    : extraAdapters.get(id);
+
+/** Every registered system, then those a test added. */
+const allAdapters = (): AnyAdapter[] => [
+  ...(Object.values(ADAPTERS) as AnyAdapter[]),
+  ...extraAdapters.values(),
+];
+
+/** The hosts each system of the pack's rinks goes to: adapter id to hosts, from every rink's source configs. */
+export function packHosts(pack: Pack): Map<string, Set<string>> {
+  const hosts = new Map<string, Set<string>>();
+  for (const rink of pack.rinks)
+    for (const kind of SESSION_KINDS) {
+      const config = rinkSource(rink, kind);
+      const adapter = config && adapterOf(config.adapter);
+      if (!config || !adapter) continue;
+      const set = hosts.get(adapter.id) ?? new Set<string>();
+      for (const host of adapter.hostsOf(config)) set.add(host);
+      hosts.set(adapter.id, set);
+    }
+  return hosts;
+}
+
 /** One request per key; rinks sharing a request are merged. */
 export function planPack(pack: Pack, range: DateRange): SourceRequest[] {
   const byKey = new Map<string, SourceRequest>();
-  for (const adapter of Object.values(ADAPTERS)) {
+  for (const adapter of allAdapters()) {
     const rinks = pack.rinks.filter((r) =>
       SESSION_KINDS.some((kind) => rinkSource(r, kind)?.adapter === adapter.id),
     );
@@ -66,8 +97,7 @@ export function botLines(): Record<
   "rinkSites" | "rinkHourly" | "rinkWaits",
   string
 > {
-  const all: AdapterDescriptor<string, { adapter: string }>[] =
-    Object.values(ADAPTERS);
+  const all = allAdapters();
   const asked = all.filter((a) => a.botLine);
   const every = (a: (typeof all)[number]) => period(a.refreshMs.spots);
   return {

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // A booking system is named only in its own adapter file: no file under src/stick-puck/ outside it may carry its
-// id, its name or one of its hosts. Exempt: the registry (adapters/index.ts), the pack data files (packs/), and
+// id, its name or one of its domains. Exempt: the registry (adapters/index.ts), the pack data files (packs/), and
 // the DaySmart games and team-search job (jobs/daysmart-games.ts).
-// Comments do not count. Before scanning it plants offenders in a temporary directory and fails unless each is caught.
+// No file under src/ imports the test registry (testing.ts). Comments do not count. Before scanning it plants offenders in a temporary directory and fails unless each is caught.
 import {
   mkdirSync,
   mkdtempSync,
@@ -35,8 +35,8 @@ const PACKS = join(DIR, "packs") + sep;
 const GAMES = { daysmart: [join(DIR, "jobs", "daysmart-games.ts")] };
 
 const quote = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-/** The words that name a system: its id, its name and its hosts. */
-const termsOf = (adapter) => [adapter.id, adapter.name, ...adapter.hosts];
+/** The words that name a system: its id, its name and its domains. */
+const termsOf = (adapter) => [adapter.id, adapter.name, ...adapter.domains];
 const stripComments = (text) =>
   text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(?<![:"'`\w])\/\/.*$/gm, "");
 
@@ -71,9 +71,22 @@ function offences(root, adapters) {
   return found;
 }
 
+const TESTING = join(DIR, "testing.ts");
+const TESTING_IMPORT =
+  /from\s+["'][^"']*\/testing(?:\.ts)?["']|import\s*\(\s*["'][^"']*\/testing(?:\.ts)?["']/;
+/** Files under src/ that import the test registry. */
+function testingImports(root) {
+  return files(join(root, "src"))
+    .filter((file) => relative(root, file) !== TESTING)
+    .filter((file) =>
+      TESTING_IMPORT.test(stripComments(readFileSync(file, "utf8"))),
+    )
+    .map((file) => relative(root, file));
+}
+
 const sample = [
-  { id: "alpha", name: "Alpha Sports", hosts: ["api.alpha.example"] },
-  { id: "beta", name: "Beta", hosts: ["beta.example"] },
+  { id: "alpha", name: "Alpha Sports", domains: ["alpha.example"] },
+  { id: "beta", name: "Beta", domains: ["beta.example"] },
 ];
 const PLANTED = [
   ["adapters/alpha.ts", 'const id = "alpha";', false],
@@ -97,6 +110,18 @@ try {
     if (offences(root, sample).length > 0 !== offends)
       wrong.push(`${name}: ${text}`);
   }
+  for (const [index, [text, offends]] of [
+    ['import { registerForTests } from "../testing";', true],
+    ['import { registerForTests } from "./stick-puck/testing";', true],
+    ['import { x } from "./testing-tools";', false],
+    ['// import { x } from "./testing";', false],
+  ].entries()) {
+    const root = join(planted, `testing-${index}`);
+    const path = join(root, "src", "feed.ts");
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, `${text}\n`);
+    if (testingImports(root).length > 0 !== offends) wrong.push(text);
+  }
   if (wrong.length) {
     console.error(
       `check-rink-sources: the guard is wrong about:\n${wrong.join("\n")}`,
@@ -105,6 +130,14 @@ try {
   }
 } finally {
   rmSync(planted, { recursive: true, force: true });
+}
+
+const imported = testingImports(process.cwd());
+if (imported.length) {
+  console.error(
+    `Only tests import src/stick-puck/testing.ts:\n${imported.join("\n")}`,
+  );
+  process.exit(1);
 }
 
 const { ADAPTERS } = await import(

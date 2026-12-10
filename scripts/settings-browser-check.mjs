@@ -123,6 +123,7 @@ try {
           ],
           postTimeLabel: "Post time (Pacific Time)",
         },
+        teams: { maxSkaters: 12, maxGoalies: 2, dutiesOn: ["beer", "pucks"] },
       };
       if (options.grouped) {
         const ice = own["ice-times"];
@@ -455,6 +456,18 @@ try {
       await pick(teams, "League", "Schedule only");
       saved = await written(() => save.click());
       assert.deepEqual(saved.values, { fetchScope: "schedule" });
+      // The maximums and the duties that are on show and save with the page.
+      assert.equal(await teams.getByLabel("Skater maximum").inputValue(), "12");
+      assert.equal(await teams.getByLabel("Goalie maximum").inputValue(), "2");
+      assert.equal(await teams.getByLabel("Beer").isChecked(), true);
+      assert.equal(await teams.getByLabel("Laundry").isChecked(), false);
+      await teams.getByLabel("Skater maximum").fill("14");
+      await teams.getByLabel("Laundry").check();
+      saved = await written(() => save.click());
+      assert.deepEqual(saved.values, {
+        maxSkaters: 14,
+        dutiesOn: ["beer", "pucks", "laundry"],
+      });
 
       await open("/sharpening");
       for (const name of ["Bookings", "Posts", "Rings", "Equipment pool"])
