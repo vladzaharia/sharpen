@@ -1,4 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
+import { KHL_LEAGUE_REF, KHL_LEGACY_LEAGUE_REF } from "../../league/refs";
 import { BOOK_IDS, type BookId } from "./books";
 
 /**
@@ -9,8 +10,9 @@ type Sql = SqlStorage;
 const isBook = (id: unknown): id is BookId => BOOK_IDS.includes(id as BookId);
 
 /**
- * The rulebook a team played under on a date (`YYYY-MM-DD`, the team's local
- * day), or null for None, for a team that never chose, and for a stored book
+ * The rulebook a team played under on a date (`YYYY-MM-DD`, the server's day:
+ * callers pass `Temporal.Now.plainDateISO(zone)`, America/Los_Angeles unless
+ * the server set another zone), or null for None, for a team that never chose, and for a stored book
  * this build does not know. A change applies from its own day; the team's first
  * choice applies to its whole history (design 2.3), so a date before it reads
  * that choice.
@@ -48,4 +50,19 @@ export function rulebooksOn(sql: Sql): BookId[] {
       .map((row) => row.rulebook),
   );
   return BOOK_IDS.filter((id) => enabled.has(id));
+}
+
+/**
+ * The rulebook a league suggests, for a league suspension no team is linked to:
+ * it has no team row, so it resolves through its own league (design 2.2), as it
+ * reads that league's rules today. Null for any other league.
+ */
+export function leagueRulebook(
+  provider: string | null,
+  leagueRef: string | null,
+): BookId | null {
+  return provider === "khl" &&
+    (leagueRef === KHL_LEAGUE_REF || leagueRef === KHL_LEGACY_LEAGUE_REF)
+    ? "khl"
+    : null;
 }
