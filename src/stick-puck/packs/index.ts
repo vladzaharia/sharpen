@@ -8,10 +8,14 @@ import type {
 } from "../types";
 import { SESSION_KINDS } from "../types";
 import { SEATTLE } from "./seattle";
+import { VANCOUVER } from "./vancouver";
 
-export { SEATTLE };
+export { SEATTLE, VANCOUVER };
 
-export const PACKS = { seattle: SEATTLE } satisfies Record<string, Pack>;
+export const PACKS = {
+  seattle: SEATTLE,
+  vancouver: VANCOUVER,
+} satisfies Record<string, Pack>;
 
 /** A registered pack's id, derived from the registry. */
 export type PackId = keyof typeof PACKS;

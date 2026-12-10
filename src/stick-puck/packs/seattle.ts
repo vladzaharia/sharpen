@@ -1,5 +1,5 @@
 import { GROUP_NAMES } from "../../copy";
-import type { GroupRule, Pack, PackGroup, Rink } from "../types";
+import type { GroupRule, Pack, PackGroup, PlainRule, Rink } from "../types";
 
 const SNOKING = {
   adapter: "daysmart",
@@ -137,6 +137,12 @@ const SEATTLE_RULES: GroupRule[] = [
   { kind: "drop-in", group: "skills", test: (t) => SKILLS.test(t) },
 ];
 
+/** A drop-in whose name reduces to one of these is the plain drop-in. "weekend" has no name of its own; the others label it. */
+const SEATTLE_PLAIN: PlainRule[] = [
+  { test: /^weekend$/i },
+  { test: /^(lunch hockey|novice|beginner)$/i, named: true },
+];
+
 export const SEATTLE: Pack<"seattle"> = {
   id: "seattle",
   name: "Seattle",
@@ -145,6 +151,7 @@ export const SEATTLE: Pack<"seattle"> = {
   rinks,
   groups: SEATTLE_GROUPS,
   rules: SEATTLE_RULES,
+  plain: SEATTLE_PLAIN,
   never: {
     // Stick and Puck keeps every title it kept before groups existed.
     "stick-puck": [],

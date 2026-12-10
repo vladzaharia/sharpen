@@ -282,7 +282,8 @@ export const activenet: AdapterDescriptor<"activenet", ActivenetConfig> = {
         if (!planned.rinkIds.includes(rink.id)) planned.rinkIds.push(rink.id);
         byKey.set(key, planned);
       }
-    return [...byKey].map(([key, { instance, kind, sources, rinkIds }]) => {
+    const requests = [...byKey].map(([key, planned]) => {
+      const { instance, kind, sources, rinkIds } = planned;
       const queries = new Set(sources.map((s) => s.query));
       if (queries.size > 1)
         throw new Error(`activenet: rinks of ${key} disagree on the query`);
@@ -334,6 +335,20 @@ export const activenet: AdapterDescriptor<"activenet", ActivenetConfig> = {
         until: range.to,
       } satisfies SourceRequest;
     });
+    // One search that asks the same of both kinds is sent once and read for both.
+    const sent = new Map<string, SourceRequest>();
+    for (const request of requests) {
+      const same = `${request.url}\n${request.body}`;
+      const first = sent.get(same);
+      if (!first) {
+        sent.set(same, request);
+        continue;
+      }
+      first.key = `activenet:${instanceOf(first)}`;
+      first.kinds.push(...request.kinds);
+      first.rinkIds = [...new Set([...first.rinkIds, ...request.rinkIds])];
+    }
+    return [...sent.values()];
   },
 
   parse(rinks, body, pack, kinds) {

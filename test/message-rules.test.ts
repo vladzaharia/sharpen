@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { actionEmoji, linkEmoji } from "../src/discord-layout";
 import { componentEmoji, textEmoji } from "../src/emojis";
+import { PACKS } from "../src/stick-puck/packs/index";
 import { errorControls } from "../src/workshop";
 import { messageViolations, titleCase } from "./message-rules";
 
@@ -28,6 +29,14 @@ describe("message rules", () => {
         ),
       ).join(),
     ).not.toContain("bare value");
+  });
+  it("takes every rink's name, in any pack, as a proper name", () => {
+    const names = Object.values(PACKS).flatMap((pack) =>
+      pack.rinks.map((rink) => rink.name),
+    );
+    expect(names.length).toBeGreaterThan(40);
+    for (const name of names) expect(titleCase(`Open ${name}`)).toBe(false);
+    expect(titleCase("Open Another Name")).toBe(true);
   });
   it("rejects Title Case in labels and keeps defined terms", () => {
     expect(titleCase("Add as Spare")).toBe(true);

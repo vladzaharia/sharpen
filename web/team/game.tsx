@@ -25,6 +25,7 @@ import {
 } from "../brand";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent } from "../dashboard";
+import { useOwnProfilePath } from "../own-profile";
 import {
   Button,
   ConfirmDialog,
@@ -60,6 +61,7 @@ const KINDS: Record<string, string> = {
 export function GamePage() {
   const { gameId } = useParams({ from: "/games/$gameId" });
   const { guild, operator } = useWorkspace();
+  const mine = useOwnProfilePath(guild);
   const query = useQuery({
     queryKey: [...workspaceKey(guild), "team-game", gameId],
     queryFn: ({ signal }) =>
@@ -75,7 +77,7 @@ export function GamePage() {
         action={
           <Link
             className="button"
-            to={operator ? "/games" : "/profile"}
+            to={operator ? "/games" : mine}
             search={scopedSearch({}, guild)}
           >
             {operator ? "Games" : "My profile"}

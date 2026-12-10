@@ -71,7 +71,9 @@ import {
   staysOnPage,
   teamScoped,
 } from "./navigation";
+import { ownProfilePath } from "./own-profile";
 import type { Search } from "./router";
+import { playerPaths } from "./routes";
 import { labelFailure } from "./scan-result";
 import { TourLauncher } from "./tour/launch";
 import {
@@ -411,7 +413,7 @@ function OwnProfileRedirect({
   to = "/profile",
 }: {
   guild: string;
-  to?: "/profile" | "/games" | "/settings";
+  to?: "/profile" | "/games" | "/settings" | typeof playerPaths.profile;
 }) {
   const navigate = useNavigate();
   const search = useSearch({ strict: false });
@@ -604,6 +606,9 @@ function WorkspaceScope() {
         profile={!self}
       />
     );
+  // My own profile is the Player app's Profile, for anyone who holds the app.
+  if (self && own.data?.player)
+    return <OwnProfileRedirect guild={guild} to={playerPaths.profile} />;
   // A scanned code while Sharpening is off says so, in the person's terms.
   if (
     directScan &&
@@ -627,7 +632,7 @@ function WorkspaceScope() {
               <>
                 <Link
                   className="button"
-                  to="/profile"
+                  to={ownProfilePath(own.data?.player)}
                   search={scopedSearch(search, guild)}
                 >
                   {MY_PROFILE}
@@ -756,7 +761,7 @@ function Tours({
 type Destination = NavItem | typeof apps | typeof profile;
 const apps = { to: "/apps", label: HOME_BASE, icon: LayoutGrid } as const;
 const profile = {
-  to: "/profile",
+  to: "/profile" as "/profile" | typeof playerPaths.profile,
   label: MY_PROFILE,
   icon: CircleUser,
 } as const;
@@ -1044,6 +1049,10 @@ function DashboardShell({
   const { pending: signingOut, signOut } = useSignOut();
   const viewerAccount = useQuery({ ...profileQuery(guild), enabled: shell });
   const user = viewer ?? viewerAccount.data?.profile;
+  const mine = {
+    ...profile,
+    to: ownProfilePath(viewerAccount.data?.player),
+  };
   // In the Activity the apps are one tap from the navigation, for anyone who has one.
   const appList = useQuery({ ...appsQuery(), enabled: embedded });
   // Someone who holds Game Day and no dashboard page gets there from the navigation.
@@ -1064,7 +1073,11 @@ function DashboardShell({
   }
   const brand = (
     <Brand
-      to={operator || settingsOpen ? "/" : "/profile"}
+      to={
+        operator || settingsOpen
+          ? "/"
+          : ownProfilePath(viewerAccount.data?.player)
+      }
       search={linkSearch(search, guild, "/", team)}
     />
   );
@@ -1316,7 +1329,7 @@ function DashboardShell({
             <RotateCw size={18} aria-hidden />
           </IconButton>
           <NavigationLink
-            item={profile}
+            item={mine}
             className="utility-profile"
             photo={photo}
           />
@@ -1333,7 +1346,7 @@ function DashboardShell({
           (rest.some((group) =>
             group.items.some((item) => isCurrent(item.to, pathname)),
           ) ||
-            isCurrent(profile.to, pathname) ||
+            isCurrent(mine.to, pathname) ||
             isCurrent(apps.to, pathname))
         }
         moreOpen={more}
@@ -1376,7 +1389,7 @@ function DashboardShell({
                   </li>
                 )}
                 <li>
-                  <NavigationLink item={profile} photo={photo} />
+                  <NavigationLink item={mine} photo={photo} />
                 </li>
               </ul>
             </nav>
