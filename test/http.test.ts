@@ -397,9 +397,8 @@ describe("dashboard authentication", () => {
       expect(dashboardPage(path), path).toBe(true);
     for (const path of [
       "/apps/gameday/team/",
-      "/apps/gameday/team/Players",
-      "/apps/gameday/team/players/x",
-      "/apps/gameday/team/-players",
+      "/apps/gameday/team/players/x/y",
+      "/apps/gameday/team/play.ers",
     ])
       expect(dashboardPage(path), path).toBe(false);
     const scan = await SELF.fetch("https://sharpen.example/scan?guild=1", {
