@@ -161,7 +161,19 @@ export type Side = "home" | "away";
 export type LeagueSheetRecord = {
   gameRef: string;
   seasonRef?: string;
-  pages: { summary: boolean; scoresheet: boolean; teamStats: boolean };
+  /** What the sheet holds, whatever its source calls its pages: a section that is false never clears what is stored. */
+  sections: {
+    /** `game_goals` are replaced only when true. */
+    goals: boolean;
+    /** `dressed` names who played; otherwise attendance reads the players and goalies. */
+    dressed: boolean;
+    /** `game_player_stats` (players and goalies) are replaced only when true. */
+    stats: boolean;
+    /** The game's penalties are replaced only when true. */
+    penalties: boolean;
+  };
+  /** False while a section the source declares is still to arrive or did not parse whole: nothing is written until it is true. */
+  complete: boolean;
   teams: {
     side: Side;
     leagueTeamRef?: string;

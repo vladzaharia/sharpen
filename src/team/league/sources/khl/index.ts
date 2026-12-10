@@ -11,6 +11,7 @@ import {
 import { parseSuspensions } from "./khl-pages";
 import { khlPenaltyClass } from "./penalty-class";
 import { KHL_LEAGUE_REF } from "./refs";
+import { khlSheet } from "./sheet";
 
 /** The page a KHL job's request reads. */
 function pageOf({
@@ -142,7 +143,7 @@ export const khlSource: LeagueSource = {
   // A team with no logo file, or a season not on the site yet: settled, not a failure.
   notFound: ({ kind }) =>
     kind === "logo" ? "no image" : kind === "season-probe" ? "no season" : null,
-  staging: { prefix: "sheet-pages:" },
+  sheet: khlSheet,
   uploads: [
     { id: "khl-csv", detect: looksLikeKhlCsv, parse: parseScheduleCsv },
   ],

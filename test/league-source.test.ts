@@ -94,7 +94,7 @@ const fake = {
     calls.notFound.push(job);
     return answers.notFound;
   },
-  staging: { prefix: "fake-pages:" },
+  sheet: { prefix: "fake-pages:" },
 } as unknown as LeagueSource;
 
 /** Adds a source to the runtime list for this file only; returns the call that removes it. */
