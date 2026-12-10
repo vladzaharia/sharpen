@@ -5,7 +5,7 @@ import type { Actor, Settings } from "../settings";
 import { effectiveRank } from "../team/ranks";
 import type { Access } from "./access";
 
-export type AppId = "sharpening" | "gameday";
+export type AppId = "sharpening" | "gameday" | "dashboard";
 export type AppTeam = { id: string; name: string; logo: string | null };
 /** What a server grants one person in one app. */
 export type AppGrant = {
@@ -32,8 +32,8 @@ export interface AppDefinition {
   route: string;
   /** How the Activity opens it: in its frame, or in the browser. */
   embedded: "frame" | "browser";
-  /** How the app pins to a phone's home screen. `icons` is the base path of its PNGs. */
-  install: {
+  /** How the app pins to a phone's home screen. `icons` is the base path of its PNGs. Absent for an app that is not installed on its own. */
+  install?: {
     name: string;
     shortName: string;
     icons: string;
@@ -164,7 +164,7 @@ function gameLine(
   };
 }
 
-/** Sharpening and Game Day, in the order the launcher lists them. */
+/** Game Day, Sharpening and the Dashboard, in the order the launcher lists them. */
 export const APPS: AppDefinition[] = [
   {
     id: "gameday",
@@ -210,11 +210,23 @@ export const APPS: AppDefinition[] = [
       };
     },
   },
+  {
+    id: "dashboard",
+    name: "Dashboard",
+    route: "/dashboard",
+    embedded: "browser",
+    // Every tier above a plain member opens the dashboard, as the pages themselves admit.
+    allowed({ access }) {
+      if (access.tier === "member") return null;
+      return {
+        context: access.tier[0]?.toUpperCase() + access.tier.slice(1),
+        today: false,
+      };
+    },
+  },
 ];
 
 export type AppGrants = {
-  /** Holds a tier that opens the dashboard. */
-  dashboard: boolean;
   apps: { id: AppId; grant: AppGrant }[];
 };
 
@@ -236,5 +248,5 @@ export function appGrants(context: AppContext): AppGrants {
     }
     if (grant) apps.push({ id: app.id, grant });
   }
-  return { dashboard: context.access.tier !== "member", apps };
+  return { apps };
 }

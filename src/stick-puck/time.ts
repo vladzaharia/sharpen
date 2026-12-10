@@ -76,3 +76,10 @@ export function weekBounds(
 export function logRejected(rinkId: string, ref: string) {
   console.warn(JSON.stringify({ event: "rink_session_rejected", rinkId, ref }));
 }
+
+/** Epoch seconds of 00:00 on a pack-local date. */
+export const dayStart = (date: string, timeZone: string) =>
+  Math.floor(
+    Temporal.PlainDate.from(date).toZonedDateTime(timeZone).epochMilliseconds /
+      1000,
+  );
