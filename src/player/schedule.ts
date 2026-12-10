@@ -1,5 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { GROUP_NAMES, ICE_DATE_RANGE, KIND_NAMES } from "../copy";
+import { ICE_DATE_RANGE, KIND_NAMES } from "../copy";
 import type { Core } from "../core/module";
 import { InputError } from "../errors";
 import {
@@ -7,6 +7,7 @@ import {
   type IceTimesSession,
   iceTimes,
 } from "../stick-puck/ice-times";
+import { groupWords, PACKS } from "../stick-puck/packs";
 import { dropInSpotsLabel, spotsLabel } from "../stick-puck/render";
 import { teamEvents } from "../team/events";
 import { playerKind } from "../team/positions";
@@ -79,7 +80,11 @@ export function iceSession(
     endsAt: s.endsAt,
     surface: s.surface,
     name: s.name,
-    group: s.group ? GROUP_NAMES[s.group] : null,
+    group: s.group
+      ? (Object.values(PACKS)
+          .map((pack) => groupWords(pack, s.kind, s.group as string))
+          .find(Boolean) ?? null)
+      : null,
     spots: s.kind === "drop-in" ? dropInSpotsLabel(left) : spotsLabel(left),
     goingCount: s.going.length,
     goingSkaters: s.going.length - s.goingGoalies.length,
