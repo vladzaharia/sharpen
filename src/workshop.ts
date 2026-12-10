@@ -7,6 +7,7 @@ import {
   channelPermissions,
   hasPanelPermissions,
   hasPostPermissions,
+  validateSlotChannel,
 } from "./channel-permissions";
 import {
   confirmPasses,
@@ -78,7 +79,8 @@ import {
   withdrawSessionOffers,
   withdrawSurplus,
 } from "./core/offers";
-import { channelOf, resolveChannel } from "./core/slots";
+import { scrubSlotChannels, scrubWake } from "./core/slot-scrub";
+import { channelOf, recordVerified, resolveChannel } from "./core/slots";
 import { parseLogoEmoji, TeamLogos } from "./core/team-logos";
 import { readTourProgress, writeTourProgress } from "./core/tour-progress";
 import {
@@ -1154,9 +1156,12 @@ export class Workshop extends DurableObject<Env> {
     const state = payload.channelState as ChannelState | undefined;
     if (payload.action === "team-link-roles")
       saveRoles(sql, access, settings, actor.id, payload);
-    else if (payload.action === "team-link-channel")
+    else if (payload.action === "team-link-channel") {
       saveChannel(sql, access, actor.id, payload, state);
-    else if (payload.action === "team-link-check" && state)
+      // The route found it among this server's channels.
+      if (state && state !== "missing")
+        recordVerified(this.ctx.storage, [payload.channelId]);
+    } else if (payload.action === "team-link-check" && state)
       recordChannelCheck(sql, access, String(payload.teamId ?? ""), state);
     else throw new InputError("Choose a team link.");
     return {};
@@ -1165,19 +1170,25 @@ export class Workshop extends DurableObject<Env> {
    * The one dispatcher for team writes (`/api/team/action`). The tier of each
    * action is checked here, inside the transaction, from the verified actor.
    */
+  /** `verified`: channels the route read from Discord and found in this server. */
   async submitTeam(
     actor: Actor,
     payload: Record<string, unknown>,
+    verified: readonly string[] = [],
   ): Promise<{ error: string; field?: string } | { result: object }> {
     try {
-      return { result: await this.teamMutation(actor, payload) };
+      return { result: await this.teamMutation(actor, payload, verified) };
     } catch (error) {
       if (error instanceof InputError)
         return { error: error.message, field: error.field };
       throw error;
     }
   }
-  private async teamMutation(actor: Actor, payload: Record<string, unknown>) {
+  private async teamMutation(
+    actor: Actor,
+    payload: Record<string, unknown>,
+    verified: readonly string[],
+  ) {
     const off = this.teamOff();
     if (off) throw new InputError(off);
     if (
@@ -1231,6 +1242,7 @@ export class Workshop extends DurableObject<Env> {
       };
       let extra: Record<string, unknown> = {};
       this.profiles.ensure(actor);
+      recordVerified(this.ctx.storage, verified);
       if (action === "rank-set" || action === "rank-clear")
         writeRank(sql, access, actor, payload);
       else if (action === "positions") {
@@ -2854,6 +2866,9 @@ export class Workshop extends DurableObject<Env> {
       await this.schedule();
       return this.inPlace(interaction) ? { type: 6 } : deferredPrivate;
     }
+    // The channel Discord delivered this interaction from is in this server.
+    if (destination === interaction.channel_id)
+      recordVerified(this.ctx.storage, [destination]);
     this.viewable = undefined;
     const custom = interaction.data?.custom_id ?? "";
     // A session post opened from another channel is checked against the member's view of its channel.
@@ -3032,6 +3047,7 @@ export class Workshop extends DurableObject<Env> {
         throw new InputError(SLOT_CHANNEL_REFUSED);
       message = this.ctx.storage.transactionSync(() => {
         this.ctx.storage.sql.exec("DELETE FROM replies WHERE id=?", reply.id);
+        recordVerified(this.ctx.storage, [channelCheck]);
         this.profiles.ensure(actor);
         // A switch may have landed while the channel was checked.
         const result = (this.moduleRefusal(interaction, actor) ??
@@ -5758,16 +5774,18 @@ export class Workshop extends DurableObject<Env> {
 
   // Browser requests call these so an expected rejection returns as a value
   // instead of throwing across the Durable Object RPC boundary.
+  /** `verified`: channels the route read from Discord and found in this server. */
   async submit(
     actor: Actor,
     guildId: string,
     payload: Record<string, unknown>,
+    verified: readonly string[] = [],
   ): Promise<
     | { error: string; field?: string }
     | { result: Awaited<ReturnType<Workshop["mutate"]>> }
   > {
     try {
-      return { result: await this.mutate(actor, guildId, payload) };
+      return { result: await this.mutate(actor, guildId, payload, verified) };
     } catch (error) {
       if (error instanceof InputError)
         return { error: error.message, field: error.field };
@@ -5794,6 +5812,7 @@ export class Workshop extends DurableObject<Env> {
     actor: Actor,
     guildId: string,
     payload: Record<string, unknown>,
+    verified: readonly string[] = [],
   ) {
     // Scheduling uses the /sharpen organizer gate; a module switch checks canSwitchModules; everything else needs an operator.
     if (payload.action === "schedule") {
@@ -5828,6 +5847,19 @@ export class Workshop extends DurableObject<Env> {
         String(payload.channelId),
         false,
       );
+    // A chosen session channel is in this server; the route checked it too.
+    if (
+      !replay &&
+      payload.action === "schedule" &&
+      payload.channelId &&
+      !(await validateSlotChannel(
+        this.env.DISCORD_BOT_TOKEN,
+        guildId,
+        "sharpening.sessions",
+        String(payload.channelId),
+      ))
+    )
+      throw new InputError(SLOT_CHANNEL_REFUSED);
     if (!replay && payload.action === "session-edit" && payload.channelId) {
       const current = this.config(String(payload.sessionId));
       if (current && payload.channelId !== current.channelId)
@@ -5851,6 +5883,7 @@ export class Workshop extends DurableObject<Env> {
           error?: string;
         };
       this.writeRefusal(payload.action);
+      recordVerified(this.ctx.storage, verified);
       const value = this.applyMutation(actor, guildId, payload);
       this.ctx.storage.sql.exec(
         "INSERT INTO mutations VALUES (?, ?)",
@@ -5904,6 +5937,7 @@ export class Workshop extends DurableObject<Env> {
     const token = this.env.DISCORD_BOT_TOKEN;
     const botId = this.env.DISCORD_APPLICATION_ID;
     let granted: bigint;
+    let channelGuild: string | undefined;
     try {
       const [member, roles, channel] = await Promise.all([
         discordRequest<{ roles: string[] }>(
@@ -5918,13 +5952,12 @@ export class Workshop extends DurableObject<Env> {
           undefined,
           token,
         ),
-        discordRequest<{ permission_overwrites?: ChannelOverwrite[] }>(
-          "GET",
-          `/channels/${channelId}`,
-          undefined,
-          token,
-        ),
+        discordRequest<{
+          guild_id?: string;
+          permission_overwrites?: ChannelOverwrite[];
+        }>("GET", `/channels/${channelId}`, undefined, token),
       ]);
+      channelGuild = channel?.guild_id;
       granted = channelPermissions(
         guildId,
         botId,
@@ -5935,6 +5968,7 @@ export class Workshop extends DurableObject<Env> {
     } catch {
       throw new InputError("Couldn’t check that channel. Try again.");
     }
+    if (channelGuild !== guildId) throw new InputError(SLOT_CHANNEL_REFUSED);
     if (!(pin ? hasPanelPermissions : hasPostPermissions)(granted))
       throw new InputError(
         pin
@@ -6442,6 +6476,13 @@ export class Workshop extends DurableObject<Env> {
     }
   }
   private async deliver(): Promise<void> {
+    // Checks channels stored before slot saves were checked; bounded, and never throws.
+    if (this.discordHold() <= Date.now())
+      await scrubSlotChannels(
+        this.ctx.storage,
+        this.ctx.storage.kv.get<string>("guild-id"),
+        this.env.DISCORD_BOT_TOKEN,
+      );
     const enabled = this.enabledModules();
     // Sharpening's tick runs first, so a session it adds publishes in this pass; while it is off, series and requests wait.
     const sharpening = this.modules.find(({ id }) => id === "sharpening");
@@ -7158,6 +7199,9 @@ export class Workshop extends DurableObject<Env> {
     const guildSync = this.ctx.storage.kv.get<{ next: number }>("guild-sync");
     if (guildSync)
       times.push(Math.max(now + 100, guildSync.next, this.discordHold()));
+    const scrub = scrubWake(this.ctx.storage);
+    if (scrub !== undefined)
+      times.push(Math.max(now + 100, scrub, this.discordHold()));
     const retry = this.ctx.storage.kv.get<number>("equipment-retry");
     if (retry) times.push(Math.max(now + 100, retry, this.discordHold()));
     const equipment = this.ctx.storage.sql

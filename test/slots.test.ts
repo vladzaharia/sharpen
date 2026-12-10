@@ -5,10 +5,10 @@ import {
   SELF,
 } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { signCookie } from "../src/auth";
 import { healthReads, slotHealth } from "../src/channel-permissions";
-import { SLOT_CHANNEL_REFUSED } from "../src/copy";
+import { SLOT_CHANNEL_REFUSED, SLOT_ROLE_REFUSED } from "../src/copy";
 import type { Core } from "../src/core/module";
 import {
   CHANNEL_SLOTS,
@@ -19,8 +19,10 @@ import {
 import {
   candidates,
   channelOf,
+  recordVerified,
   resolveChannel,
   resolveRole,
+  storedChannels,
   writeSlot,
 } from "../src/core/slots";
 import { validateSettings } from "../src/settings";
@@ -58,6 +60,7 @@ async function within<T>(
   settings: Record<string, unknown>,
   body: (core: Core) => T | Promise<T>,
   teams: [string, string | null][] = [],
+  verify = true,
 ): Promise<T> {
   return runInDurableObject(workshop(), async (_i, state) => {
     state.storage.kv.put("settings", settings);
@@ -70,6 +73,9 @@ async function within<T>(
         channel,
         channel ? 1 : null,
       );
+    // Seeded as a checked save stores them.
+    if (verify)
+      recordVerified(state.storage, [...storedChannels(state.storage)]);
     return body({
       storage: state.storage,
       env: env as unknown as NonNullable<Core["env"]>,
@@ -301,14 +307,15 @@ describe("service panel and session posts read the slots", () => {
           { id: guildId, permissions: String(permissions) },
         ]);
       if (status !== 200) return new Response("{}", { status });
-      return Response.json({ permission_overwrites: [] });
+      return Response.json({ guild_id: guildId, permission_overwrites: [] });
     });
   const set = (settings: Record<string, unknown>) =>
-    workshop().mutate(admin, guildId, {
-      requestId: crypto.randomUUID(),
-      action: "settings",
-      settings,
-    });
+    workshop().mutate(
+      admin,
+      guildId,
+      { requestId: crypto.randomUUID(), action: "settings", settings },
+      ids,
+    );
   it("posts the panel to the panel slot, and a replay does not post twice", async () => {
     grant(SEND | VIEW | PIN);
     await set({ sharpening: { panelChannelId: panel } });
@@ -480,10 +487,17 @@ describe("slotHealth: guild, cost and failures", () => {
     );
     const settings = { team: { alertsChannelId: alerts } };
     expect(await healthOf("team.leagueAlerts", settings)).toBe("missing");
-    await within(settings, (core) => {
-      expect(resolveChannel(core, "team.leagueAlerts")).toEqual({ none: true });
-      expect(createAlert(core, "a:f", "stopped:f", 1_000)).toBe(false);
-    });
+    await within(
+      settings,
+      (core) => {
+        expect(resolveChannel(core, "team.leagueAlerts")).toEqual({
+          none: true,
+        });
+        expect(createAlert(core, "a:f", "stopped:f", 1_000)).toBe(false);
+      },
+      [],
+      false,
+    );
   });
   it("reads the bot's roles once and each channel once for every slot of a render", async () => {
     replyFor(SEND | VIEW | PIN | THREAD);
@@ -553,6 +567,7 @@ describe("candidates", () => {
         "INSERT OR REPLACE INTO sp_settings (id, channel_id, post_day, post_hour) VALUES (1, ?, 7, 18)",
         games,
       );
+      recordVerified(core.storage, [games]);
       expect(spChannel(core)).toBe(games);
       setModule(core.storage, "stick-puck", false, "test", 0);
       expect(spChannel(core)).toBeNull();
@@ -569,6 +584,7 @@ describe("Stick and Puck is a slot", () => {
         "INSERT OR REPLACE INTO sp_settings (id, channel_id, post_day, post_hour) VALUES (1, ?, 7, 18)",
         games,
       );
+      recordVerified(core.storage, [games]);
       expect(resolveChannel(core, "stick-puck.schedule")).toEqual({
         channelId: games,
         via: "stick-puck.schedule",
@@ -648,11 +664,12 @@ describe("role slots", () => {
 
 describe("the posts behind the slots", () => {
   const set = (settings: Record<string, unknown>) =>
-    workshop().mutate(admin, guildId, {
-      requestId: crypto.randomUUID(),
-      action: "settings",
-      settings,
-    });
+    workshop().mutate(
+      admin,
+      guildId,
+      { requestId: crypto.randomUUID(), action: "settings", settings },
+      ids,
+    );
   const posts = () =>
     runInDurableObject(workshop(), (_i, s) =>
       s.storage.sql
@@ -709,6 +726,7 @@ describe("the posts behind the slots", () => {
 describe("a channel from another server is refused where a slot is saved", () => {
   const secret = "test-session-secret-at-least-32-characters";
   const csrf = "test-csrf-token";
+  const ownRole = nextId();
   const [own, news, foreign, voice, gone] = [
     nextId(),
     nextId(),
@@ -726,6 +744,7 @@ describe("a channel from another server is refused where a slot is saved", () =>
       if (url.endsWith("/roles"))
         return Response.json([
           { id: guildId, name: "everyone", permissions: "8" },
+          { id: ownRole, name: "Sharpeners", permissions: "0" },
         ]);
       if (url.endsWith(`/guilds/${guildId}`))
         return Response.json({ owner_id: "100000000000000099" });
@@ -815,6 +834,98 @@ describe("a channel from another server is refused where a slot is saved", () =>
     });
     expect(await slotOf("team.leagueAlerts")).toBe(own);
   });
+  const scheduleBody = (channelId: string) => ({
+    action: "schedule",
+    channelId,
+    sessions: [
+      { date: "2030-01-09", time: "18:00", description: "Game", slots: 3 },
+    ],
+  });
+  const written = async () => ({
+    sessions: (await workshop().dashboard(admin)).sessions.map(
+      (session) => session.channelId,
+    ),
+    posts: await runInDurableObject(workshop(), (_i, state) =>
+      state.storage.sql
+        .exec("SELECT id, channel_id FROM posts ORDER BY id")
+        .toArray(),
+    ),
+  });
+  const refusals: [string, (sessionId: string) => Record<string, unknown>][] = [
+    ["schedule", () => scheduleBody(foreign)],
+    ["panel", () => ({ action: "panel", channelId: foreign })],
+    [
+      "post-channel",
+      (sessionId) => ({
+        action: "post-channel",
+        sessionId,
+        channelId: foreign,
+      }),
+    ],
+    [
+      "session-edit",
+      (sessionId) => ({
+        action: "session-edit",
+        sessionId,
+        channelId: foreign,
+      }),
+    ],
+  ];
+  for (const [action, body] of refusals)
+    it(`on ${action}, at the route and in the Workshop`, async () => {
+      discord();
+      expect((await post("/api/action", scheduleBody(own))).status).toBe(200);
+      const sessionId = String(
+        (await workshop().dashboard(admin)).sessions[0]?.id,
+      );
+      const before = await written();
+      const response = await post("/api/action", body(sessionId));
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: SLOT_CHANNEL_REFUSED });
+      const refused = await runInDurableObject(workshop(), async (instance) => {
+        try {
+          await instance.mutate(admin, guildId, {
+            requestId: crypto.randomUUID(),
+            ...body(sessionId),
+          });
+          return "";
+        } catch (error) {
+          return (error as Error).message;
+        }
+      });
+      expect(refused).toBe(SLOT_CHANNEL_REFUSED);
+      expect(await written()).toEqual(before);
+      expect(
+        outbound.mock.calls.some(([input]) =>
+          String(input).includes(`/channels/${foreign}/messages`),
+        ),
+      ).toBe(false);
+    });
+  it("a role from another server is refused on the web settings save", async () => {
+    discord();
+    for (const settings of [
+      { operatorRoleId: nextId() },
+      { managerRoleIds: [ownRole, nextId()] },
+      { team: {}, captainRoleId: guildId },
+    ]) {
+      const response = await post("/api/action", {
+        action: "settings",
+        settings,
+      });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: SLOT_ROLE_REFUSED });
+    }
+    const saved = await post("/api/action", {
+      action: "settings",
+      settings: { operatorRoleId: ownRole },
+    });
+    expect(saved.status).toBe(200);
+    expect(
+      await runInDurableObject(workshop(), (_i, state) =>
+        resolveRole({ storage: state.storage }, "sharpening.sharpeners"),
+      ),
+    ).toEqual([ownRole]);
+  });
   it("on the Discord sessions form", async () => {
     discord();
     const submit = interaction({
@@ -839,5 +950,168 @@ describe("a channel from another server is refused where a slot is saved", () =>
     await due();
     await runDurableObjectAlarm(workshop());
     expect(await slotOf("sharpening.sessions")).not.toBe(foreign);
+  });
+});
+
+describe("channels stored before saves were checked", () => {
+  const foreign = nextId();
+  const own = nextId();
+  /** Seeds storage as an older Worker left it: nothing recorded as checked. */
+  const legacy = (settings: Record<string, unknown>, teams: string[] = []) =>
+    runInDurableObject(workshop(), async (_i, state) => {
+      state.storage.kv.put("settings", settings);
+      state.storage.kv.put("guild-id", guildId);
+      // An older Worker never ran the scrub.
+      state.storage.kv.delete("slot-scrub");
+      for (const [n, channel] of teams.entries())
+        state.storage.sql.exec(
+          "INSERT INTO teams (id, name, channel_id, channel_confirmed_at) VALUES (?, ?, ?, 1)",
+          `t${n}`,
+          `t${n}`,
+          channel,
+        );
+      await state.storage.setAlarm(Date.now());
+    });
+  const channelReads = () =>
+    outbound.mock.calls.filter(([input]) =>
+      /\/channels\/\d+$/.test(String(input)),
+    ).length;
+  const answer = (statusOf: (id: string) => number = () => 200) =>
+    outbound.mockImplementation(async (input) => {
+      const url = String(input);
+      const id = /\/channels\/(\d+)$/.exec(url)?.[1];
+      if (!id) return Response.json({ id: nextId() });
+      const status = statusOf(id);
+      if (status !== 200) return Response.json({ retry_after: 1 }, { status });
+      return Response.json({
+        id,
+        type: 0,
+        guild_id: id === foreign ? elsewhere : guildId,
+      });
+    });
+  const alertPosts = (core: Core) =>
+    core.storage.sql
+      .exec<{ channel_id: string }>(
+        "SELECT channel_id FROM posts WHERE kind = 'league-alert'",
+      )
+      .toArray();
+  const inside = <T>(body: (core: Core) => T) =>
+    runInDurableObject(workshop(), (_i, state) =>
+      body({ storage: state.storage }),
+    );
+  const stored = () =>
+    inside((core) => ({
+      settings: core.storage.kv.get<Record<string, unknown>>("settings"),
+      teams: core.storage.sql
+        .exec("SELECT id, channel_id FROM teams ORDER BY id")
+        .toArray(),
+      scrub: core.storage.kv.get("slot-scrub"),
+      verified: [
+        ...(core.storage.kv.get<string[]>("slot-verified") ?? []),
+      ].sort(),
+    }));
+
+  it("never posts to another server's alerts channel, and the scrub clears it", async () => {
+    await legacy({ team: { alertsChannelId: foreign } });
+    await inside((core) => {
+      expect(resolveChannel(core, "team.leagueAlerts")).toEqual({ none: true });
+      expect(createAlert(core, "a:1", "stopped:x", 1_000)).toBe(false);
+    });
+    answer();
+    await runDurableObjectAlarm(workshop());
+    await inside((core) => {
+      expect(
+        core.storage.kv.get<{ team: Record<string, unknown> }>("settings")?.team
+          .alertsChannelId,
+      ).toBe("");
+      expect(createAlert(core, "a:2", "stopped:x", 2_000)).toBe(false);
+      expect(alertPosts(core)).toEqual([]);
+    });
+    expect(
+      outbound.mock.calls.some(([input]) =>
+        String(input).includes(`/channels/${foreign}/messages`),
+      ),
+    ).toBe(false);
+  });
+  it("an own channel waits for the scrub, then posts again", async () => {
+    await legacy({ team: { alertsChannelId: own } });
+    await inside((core) =>
+      expect(createAlert(core, "a:1", "stopped:x", 1_000)).toBe(false),
+    );
+    answer();
+    await runDurableObjectAlarm(workshop());
+    await inside((core) => {
+      expect(resolveChannel(core, "team.leagueAlerts")).toMatchObject({
+        channelId: own,
+      });
+      expect(createAlert(core, "a:2", "stopped:y", 2_000)).toBe(true);
+      expect(alertPosts(core)).toEqual([{ channel_id: own }]);
+    });
+  });
+  it("reads five channels a tick; a restart and a duplicate alarm end in the same state", async () => {
+    const teams = [own, nextId(), nextId(), nextId(), nextId(), foreign];
+    await legacy(
+      { announcementsChannelId: own, team: { gamesChannelId: foreign } },
+      teams,
+    );
+    answer();
+    await runDurableObjectAlarm(workshop());
+    expect(channelReads()).toBe(5);
+    await evictDurableObject(workshop());
+    vi.setSystemTime(Date.now() + 2_000);
+    for (let i = 0; i < 2; i++)
+      await runInDurableObject(workshop(), (instance) => instance.alarm());
+    const end = await stored();
+    expect(end.scrub).toBe("done");
+    expect(end.settings).toMatchObject({
+      announcementsChannelId: own,
+      team: { gamesChannelId: "" },
+    });
+    expect(end.teams).toEqual(
+      teams.map((channel, n) => ({
+        id: `t${n}`,
+        channel_id: channel === foreign ? null : channel,
+      })),
+    );
+    await inside((core) => {
+      for (const n of [0, 1, 2, 3, 4])
+        expect(channelOf(resolveChannel(core, "team.channel", `t${n}`))).toBe(
+          teams[n],
+        );
+      expect(channelOf(resolveChannel(core, "team.channel", "t5"))).toBe(own);
+    });
+    expect(channelReads()).toBe(teams.length);
+    await runInDurableObject(workshop(), (instance) => instance.alarm());
+    expect(await stored()).toEqual(end);
+    expect(channelReads()).toBe(teams.length);
+  });
+  it("a rate limit leaves the channel unchecked and stored, and retries later", async () => {
+    await legacy({ team: { alertsChannelId: own } });
+    answer(() => 429);
+    await runDurableObjectAlarm(workshop());
+    await inside((core) => {
+      expect(resolveChannel(core, "team.leagueAlerts")).toEqual({ none: true });
+      expect(
+        core.storage.kv.get<{ team: Record<string, unknown> }>("settings")?.team
+          .alertsChannelId,
+      ).toBe(own);
+      expect(
+        core.storage.kv.get<{ next: number }>("slot-scrub")?.next,
+      ).toBeGreaterThanOrEqual(Date.now() + 60_000);
+    });
+    answer(() => 503);
+    vi.setSystemTime(Date.now() + 61_000);
+    await runInDurableObject(workshop(), (instance) => instance.alarm());
+    await inside((core) =>
+      expect(resolveChannel(core, "team.leagueAlerts")).toEqual({ none: true }),
+    );
+    answer();
+    vi.setSystemTime(Date.now() + 61_000);
+    await runInDurableObject(workshop(), (instance) => instance.alarm());
+    await inside((core) =>
+      expect(resolveChannel(core, "team.leagueAlerts")).toMatchObject({
+        channelId: own,
+      }),
+    );
   });
 });

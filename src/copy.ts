@@ -102,6 +102,8 @@ export const ROLE_SLOT_COPY = {
 export const SLOT_CHANNEL_INVALID = "Choose a channel.";
 /** A slot's channel that is in another server, is not a text channel, or cannot be found. */
 export const SLOT_CHANNEL_REFUSED = "Choose a text channel in this server.";
+/** A slot's role that is not one of this server's roles members can hold. */
+export const SLOT_ROLE_REFUSED = "Choose a role in this server.";
 /** The badge of a slot that is set but not working; a working or unset slot gets none. */
 export const SLOT_BADGE = {
   missing: "Missing",

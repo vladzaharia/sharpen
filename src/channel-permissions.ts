@@ -1,6 +1,6 @@
 import type { Core } from "./core/module";
 import { SLOT_REGISTRY, type SlotId } from "./core/module-registry";
-import { channelOf, markForeign, resolveChannel } from "./core/slots";
+import { channelOf, forgetVerified, resolveChannel } from "./core/slots";
 import { DiscordError, discordRequest } from "./discord";
 
 export interface ChannelOverwrite {
@@ -143,6 +143,36 @@ export async function validateSlotChannel(
 }
 
 /**
+ * The one check of roles chosen for role slots: each is a role of this server that members can
+ * hold (not @everyone, not a bot's managed role). A refusal reads `SLOT_ROLE_REFUSED`.
+ */
+export async function validateSlotRole(
+  token: string,
+  guildId: string,
+  roleIds: readonly string[],
+): Promise<boolean> {
+  if (!roleIds.length) return true;
+  try {
+    const roles = await discordRequest<{ id: string; managed?: boolean }[]>(
+      "GET",
+      `/guilds/${guildId}/roles`,
+      undefined,
+      token,
+    );
+    return roleIds.every((id) =>
+      roles?.some((role) => role.id === id && id !== guildId && !role.managed),
+    );
+  } catch (error) {
+    if (
+      error instanceof DiscordError &&
+      (error.status === 403 || error.status === 404)
+    )
+      return false;
+    throw error;
+  }
+}
+
+/**
  * The Discord reads behind `slotHealth`, shared by every slot of one render: the bot's member
  * and the guild's roles once, and each channel once. A caller that already holds the guild's
  * roles passes them in.
@@ -195,7 +225,7 @@ export async function slotHealth(
   try {
     const [[member, roles], channel] = await Promise.all([reads.guild, read]);
     if (channel?.guild_id !== undefined && channel.guild_id !== guildId) {
-      markForeign(core, channelId);
+      forgetVerified(core.storage, channelId);
       state = "missing";
     } else {
       const granted = channelPermissions(

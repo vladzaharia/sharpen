@@ -730,7 +730,13 @@ export async function profileRoute(
       ))
     )
       throw new InputError(SLOT_CHANNEL_REFUSED, "channelId");
-    const outcome = await workshop.submitTeam(auth.actor, payload);
+    const outcome = await workshop.submitTeam(
+      auth.actor,
+      payload,
+      payload.action === "alerts-channel" && payload.channelId
+        ? [String(payload.channelId)]
+        : [],
+    );
     if ("error" in outcome) throw new InputError(outcome.error, outcome.field);
     return Response.json(outcome.result);
   }

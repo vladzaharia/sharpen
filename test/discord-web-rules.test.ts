@@ -28,6 +28,7 @@ import {
   teamsOff,
   workshop,
 } from "./helpers";
+import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -406,6 +407,9 @@ describe("announcement lead time: one rule", () => {
       ),
     );
     expect(post).toContain(LEAD_DAYS_REFUSAL.replace(/\.$/, ""));
+    outbound.mockImplementation(async () =>
+      Response.json({ id: "1", guild_id: guildId, type: 0 }),
+    );
     const schedule = await failure((w) =>
       w.mutate(admin, guildId, {
         requestId: crypto.randomUUID(),

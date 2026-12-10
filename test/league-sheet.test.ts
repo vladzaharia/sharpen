@@ -2,6 +2,7 @@ import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core, Post } from "../src/core/module";
+import { recordVerified } from "../src/core/slots";
 import { Profiles } from "../src/profiles";
 import { alertTitle, resolveAlert } from "../src/team/alerts";
 import { applyGamedayOp } from "../src/team/gameday";
@@ -729,8 +730,9 @@ describe("a page that does not fully parse", () => {
   it("ends as failed after five attempts, alerts the managers once, and is not fetched again", async () => {
     await inServer(async (ctx) => {
       ctx.storage.kv.put("settings", {
-        team: { state: "on", alertsChannelId: "c1" },
+        team: { state: "on", alertsChannelId: "700000000000000001" },
       });
+      recordVerified(ctx.storage, ["700000000000000001"]);
       for (let i = 0; i < 5; i++)
         await ctx.night(NOW + i * 7 * HOUR, { ...FULL, "team-stats": BAD });
       expect(job(ctx, "team-stats")).toMatchObject({

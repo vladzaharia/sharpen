@@ -24,9 +24,13 @@ import {
   validCsrf,
   validOrigin,
 } from "./auth";
-import { installUrl, validateSlotChannel } from "./channel-permissions";
-import { SLOT_CHANNEL_REFUSED } from "./copy";
-import { CHANNEL_SLOTS, type SlotId } from "./core/module-registry";
+import {
+  installUrl,
+  validateSlotChannel,
+  validateSlotRole,
+} from "./channel-permissions";
+import { SLOT_CHANNEL_REFUSED, SLOT_ROLE_REFUSED } from "./copy";
+import { CHANNEL_SLOTS, ROLE_SLOTS, type SlotId } from "./core/module-registry";
 import { discordRequest, verifyDiscordRequest } from "./discord";
 import { webUrl, withWebOrigin } from "./discord-layout";
 import { privateReply } from "./discord-ui";
@@ -617,6 +621,7 @@ async function route(
           : payload.action === "schedule" || payload.action === "session-edit"
             ? [["sharpening.sessions", payload.channelId]]
             : [];
+    const verified: string[] = [];
     for (const [slot, destination] of destinations) {
       if (!destination) continue;
       if (!isSnowflake(destination))
@@ -633,8 +638,32 @@ async function route(
         ))
       )
         return Response.json({ error: SLOT_CHANNEL_REFUSED }, { status: 400 });
+      verified.push(destination);
     }
-    const outcome = await workshop.submit(auth.actor, guildId, payload);
+    // Every role a role slot is saved with is one of this server's roles.
+    const settingsPayload =
+      payload.action === "settings" &&
+      payload.settings &&
+      typeof payload.settings === "object"
+        ? (payload.settings as Record<string, unknown>)
+        : {};
+    const roleIds = ROLE_SLOTS.flatMap((slot) =>
+      "settings" in slot.stored ? [settingsPayload[slot.stored.settings]] : [],
+    )
+      .flat()
+      .filter((id): id is string => typeof id === "string" && id !== "");
+    if (
+      !(await validateSlotRole(env.DISCORD_BOT_TOKEN, guildId, [
+        ...new Set(roleIds),
+      ]))
+    )
+      return Response.json({ error: SLOT_ROLE_REFUSED }, { status: 400 });
+    const outcome = await workshop.submit(
+      auth.actor,
+      guildId,
+      payload,
+      verified,
+    );
     if ("error" in outcome) throw new InputError(outcome.error, outcome.field);
     return Response.json(outcome.result);
   }

@@ -2,6 +2,7 @@ import { SLOT_CHANNEL_INVALID } from "../copy";
 import { InputError } from "../errors";
 import type { Core } from "./module";
 import {
+  CHANNEL_SLOTS,
   moduleOn,
   modulesOf,
   ROLE_REGISTRY,
@@ -18,8 +19,16 @@ export type Resolved =
 
 type Stored = Record<string, unknown> | null | undefined;
 
-/** kv: channel ids found in another server; no slot resolves to them. */
-const FOREIGN = "slot-foreign";
+/**
+ * kv: channel ids read from Discord and found in this server, by a slot save or by the scrub of
+ * ids stored before saves were checked. A slot resolves only to these, so an id never checked
+ * reads as unset (fail closed).
+ */
+const VERIFIED = "slot-verified";
+
+type Storage = Core["storage"];
+const isChannelId = (id: unknown): id is string =>
+  typeof id === "string" && /^\d{17,20}$/.test(id);
 
 /** A stored value at a dotted path; unset, whether `""`, null or absent, reads as `""`. */
 const at = (settings: Stored, path: string): string => {
@@ -80,7 +89,7 @@ export function candidates(
 ): Resolved[] {
   const settings = core.storage.kv.get<Record<string, unknown>>("settings");
   const modules = modulesOf(core.storage);
-  const foreign = new Set(core.storage.kv.get<string[]>(FOREIGN) ?? []);
+  const verified = verifiedChannels(core.storage);
   const column = (sql: string, ...bindings: string[]) =>
     core.storage.sql
       .exec<{ channel_id: string | null }>(sql, ...bindings)
@@ -101,7 +110,7 @@ export function candidates(
     slotId,
     (id) => {
       const channelId = own(id);
-      return foreign.has(channelId) ? "" : channelId;
+      return verified.has(channelId) ? channelId : "";
     },
     (module) => moduleOn(modules, module as never),
     invoked,
@@ -120,11 +129,86 @@ export const resolveChannel = (
   invoked?: string,
 ): Resolved => candidates(core, slotId, teamId, invoked)[0] ?? { none: true };
 
-/** Records a stored channel found in another server, so no slot posts to it again. */
-export function markForeign(core: Core, channelId: string) {
-  const foreign = core.storage.kv.get<string[]>(FOREIGN) ?? [];
-  if (!foreign.includes(channelId))
-    core.storage.kv.put(FOREIGN, [...foreign, channelId].slice(-50));
+/** The channel ids a slot may resolve to. */
+export const verifiedChannels = (storage: Storage) =>
+  new Set(storage.kv.get<string[]>(VERIFIED) ?? []);
+
+/** Rows of a module's table; none while that table is missing (its module failed to migrate). */
+const channelRows = (storage: Storage, sql: string) => {
+  try {
+    return storage.sql
+      .exec<{ channel_id: string | null }>(sql)
+      .toArray()
+      .map((row) => row.channel_id);
+  } catch {
+    return [];
+  }
+};
+
+/** Every channel id a slot stores: the settings slots, each team's channel and Stick and Puck's. */
+export function storedChannels(storage: Storage): Set<string> {
+  const settings = storage.kv.get<Record<string, unknown>>("settings");
+  const ids = [
+    ...CHANNEL_SLOTS.map((slot) => {
+      const path = settingsPath(slot.id);
+      return path ? at(settings, path) : "";
+    }),
+    ...channelRows(
+      storage,
+      "SELECT channel_id FROM teams WHERE channel_id IS NOT NULL",
+    ),
+    ...channelRows(
+      storage,
+      "SELECT channel_id FROM sp_settings WHERE channel_id IS NOT NULL",
+    ),
+  ];
+  return new Set(ids.filter(isChannelId));
+}
+
+/**
+ * Records channels just read from Discord and found in this server. Call it inside the
+ * transaction that stores them; ids no slot stores any more are dropped.
+ */
+export function recordVerified(storage: Storage, ids: readonly unknown[]) {
+  const fresh = [...new Set(ids.filter(isChannelId))];
+  if (!fresh.length) return;
+  const stored = storedChannels(storage);
+  const kept = [...verifiedChannels(storage)].filter(
+    (id) => stored.has(id) && !fresh.includes(id),
+  );
+  storage.kv.put(VERIFIED, [...kept, ...fresh]);
+}
+
+/** A stored channel found in another server or gone: no slot resolves to it again. */
+export function forgetVerified(storage: Storage, channelId: string) {
+  const verified = verifiedChannels(storage);
+  if (verified.delete(channelId)) storage.kv.put(VERIFIED, [...verified]);
+}
+
+/**
+ * Unsets a channel wherever a slot stores it: the settings slots, a team's channel (with its
+ * confirmation) and Stick and Puck's. Run it in one transaction.
+ */
+export function clearStoredChannel(storage: Storage, channelId: string) {
+  let settings = storage.kv.get<Record<string, unknown>>("settings");
+  if (settings) {
+    for (const slot of CHANNEL_SLOTS) {
+      const path = settingsPath(slot.id);
+      if (path && at(settings, path) === channelId)
+        settings = writeSlot(settings, slot.id, "");
+    }
+    storage.kv.put("settings", settings);
+  }
+  for (const sql of [
+    "UPDATE teams SET channel_id = NULL, channel_confirmed_by = NULL, channel_confirmed_at = NULL, channel_conflict = NULL WHERE channel_id = ?",
+    "UPDATE sp_settings SET channel_id = NULL WHERE channel_id = ?",
+  ])
+    try {
+      storage.sql.exec(sql, channelId);
+    } catch {
+      // That module's table is missing: it stores nothing.
+    }
+  forgetVerified(storage, channelId);
 }
 
 /** The channel id of a result, or "" when the post goes by DM or is skipped. */

@@ -25,6 +25,7 @@ import {
   guildId,
   interaction,
   nextId,
+  verifyStored,
   workshop,
 } from "./helpers";
 import { expectLogs, outbound } from "./setup";
@@ -108,8 +109,8 @@ const stored = () =>
   runInDurableObject(workshop(), (_instance, state) =>
     spSettings(state.storage.sql),
   );
-const configure = () =>
-  runInDurableObject(workshop(), (_instance, state) =>
+const configure = async () => {
+  await runInDurableObject(workshop(), (_instance, state) =>
     saveSpSettings(
       state.storage.sql,
       { area: "seattle", channelId: CHANNEL },
@@ -117,6 +118,8 @@ const configure = () =>
       Date.now(),
     ),
   );
+  await verifyStored();
+};
 
 describe("the Stick and Puck settings section", () => {
   it("is a button on the settings card", async () => {
@@ -317,8 +320,10 @@ describe("the channel a form names", () => {
 describe("the section's lines", () => {
   const card = async () =>
     words(await handled(press("sharpen:settings:stick-puck")));
-  const save = (patch: Parameters<typeof saveSpSettings>[1]) =>
-    sql((db) => saveSpSettings(db, patch, admin.id, Date.now()));
+  const save = async (patch: Parameters<typeof saveSpSettings>[1]) => {
+    await sql((db) => saveSpSettings(db, patch, admin.id, Date.now()));
+    await verifyStored();
+  };
 
   it("shows only what is set when one of area and channel is missing", async () => {
     await save({ channelId: CHANNEL });

@@ -298,6 +298,9 @@ describe("reservations and ring usage", () => {
 
 describe("durable announcements", () => {
   it("delivers later batches after earlier posts are already clean", async () => {
+    outbound.mockImplementation(async () =>
+      Response.json({ id: nextId(), guild_id: guildId, type: 0 }),
+    );
     await workshop().mutate(admin, guildId, {
       requestId: crypto.randomUUID(),
       action: "schedule",
@@ -315,7 +318,7 @@ describe("durable announcements", () => {
         "UPDATE posts SET publish_at = 0, next_attempt = 0",
       ),
     );
-    outbound.mockImplementation(async () => Response.json({ id: nextId() }));
+    outbound.mockClear();
     await runDurableObjectAlarm(workshop());
     await runDurableObjectAlarm(workshop());
     expect(outbound).toHaveBeenCalledTimes(35);
@@ -324,6 +327,9 @@ describe("durable announcements", () => {
     ).toHaveLength(35);
   });
   it("queues a batch three days ahead, deduplicates submissions, and posts only when due", async () => {
+    outbound.mockImplementation(async () =>
+      Response.json({ id: nextId(), guild_id: guildId, type: 0 }),
+    );
     const payload = {
       requestId: crypto.randomUUID(),
       action: "schedule",
@@ -340,6 +346,7 @@ describe("durable announcements", () => {
     };
     await workshop().mutate(admin, guildId, payload);
     await workshop().mutate(admin, guildId, payload);
+    outbound.mockClear();
     const snapshot = await workshop().dashboard(admin);
     expect(snapshot.sessions).toHaveLength(1);
     const session = snapshot.sessions[0];
