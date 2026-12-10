@@ -45,9 +45,17 @@ const QUIET_MS = 30_000;
 const WINDOW_MS = 5000;
 const PER_PASS = 30;
 const RINK_IDS = SCALE.rinks.map((r) => r.id);
+/** The rinks the server follows: each test says how many, and 50 only where 50 is what it proves. */
+let followed: string[] = RINK_IDS;
+const FEW = 10;
+const firstRinks = (n: number) => RINK_IDS.slice(0, n);
+/** Messages a burst makes: one per followed rink and kind. */
+const total = () => followed.length * SESSION_KINDS.length;
+const packOrder = () => followed.map((id) => Number(id.slice(1)));
 
+const followedRinks = () => SCALE.rinks.filter((r) => followed.includes(r.id));
 const sessionsOf = (spots: Record<string, number> = {}): Session[] =>
-  SCALE.rinks.flatMap((rink) =>
+  followedRinks().flatMap((rink) =>
     SESSION_KINDS.flatMap((kind) =>
       [1, 2, 3].map((day) => {
         const startsAt = zonedEpoch(
@@ -75,7 +83,7 @@ const snapshotOf = (version: string, spots?: Record<string, number>) =>
     from: WEEK,
     version,
     sessions: sessionsOf(spots),
-    rinks: SCALE.rinks.flatMap((rink) =>
+    rinks: followedRinks().flatMap((rink) =>
       SESSION_KINDS.map((kind) => ({
         id: rink.id,
         kind,
@@ -229,7 +237,7 @@ const configure = async () => {
         area: "scale" as never,
         channelId: CHANNELS["stick-puck"],
         dropInChannelId: CHANNELS["drop-in"],
-        follow: { all: true, regions: [], rinks: [] },
+        follow: { all: false, regions: [], rinks: followed },
       },
       admin.id,
       Date.now(),
@@ -241,58 +249,65 @@ const alarmAt = () =>
   runInDurableObject(workshop(), (_instance, state) =>
     state.storage.getAlarm(),
   );
-/** The fake clock owns time: the stored alarm is on the real clock, so it is only ever set to now and never read to move the clock. */
-const alarm = async () => {
-  await runInDurableObject(workshop(), (_instance, state) =>
-    state.storage.setAlarm(Date.now()),
-  );
-  discord.pass++;
-  await runDurableObjectAlarm(workshop());
-};
+type Inside = { alarm(): Promise<void> };
 /** When the Workshop's own records say the next send may happen: null when no post is waiting. */
-const pendingAt = () =>
-  runInDurableObject(workshop(), (_instance, state) => {
-    const holds = new Map<string, number>();
-    const hold = (channel: string, until: number) =>
-      holds.set(channel, Math.max(holds.get(channel) ?? 0, until));
-    for (const [key, until] of state.storage.kv.list<number>({
-      prefix: "channelHold:",
-    }))
-      hold(key.slice("channelHold:".length), until);
-    for (const [key, refusal] of state.storage.kv.list<{ until: number }>({
-      prefix: "channelRefusal:",
-    }))
-      hold(key.slice("channelRefusal:".length), refusal.until);
-    const waiting = state.storage.sql
-      .exec<{ channel_id: string; at: number }>(
-        "SELECT channel_id, MAX(next_attempt, publish_at) AS at FROM posts WHERE active = 1 AND (message_id IS NULL OR revision != published_revision)",
-      )
-      .toArray()
-      .map((p) => Math.max(p.at, holds.get(p.channel_id) ?? 0));
-    return waiting.length ? Math.min(...waiting) : null;
+const pendingIn = (state: DurableObjectState) => {
+  const holds = new Map<string, number>();
+  const hold = (channel: string, until: number) =>
+    holds.set(channel, Math.max(holds.get(channel) ?? 0, until));
+  for (const [key, until] of state.storage.kv.list<number>({
+    prefix: "channelHold:",
+  }))
+    hold(key.slice("channelHold:".length), until);
+  for (const [key, refusal] of state.storage.kv.list<{ until: number }>({
+    prefix: "channelRefusal:",
+  }))
+    hold(key.slice("channelRefusal:".length), refusal.until);
+  const waiting = state.storage.sql
+    .exec<{ channel_id: string; at: number }>(
+      "SELECT channel_id, MAX(next_attempt, publish_at) AS at FROM posts WHERE active = 1 AND (message_id IS NULL OR revision != published_revision)",
+    )
+    .toArray()
+    .map((p) => Math.max(p.at, holds.get(p.channel_id) ?? 0));
+  return waiting.length ? Math.min(...waiting) : null;
+};
+/** Runs `count` alarm passes in one visit to the Workshop, each at the time its own records say a send may happen (or now). The fake clock owns time: the stored alarm is on the real clock, so it is never read to move the clock. */
+const passes = (count: number, wait = true) =>
+  runInDurableObject(workshop(), async (instance, state) => {
+    for (let i = 0; i < count; i++) {
+      const at = wait ? pendingIn(state) : null;
+      if (at !== null && at > Date.now()) vi.setSystemTime(at);
+      discord.pass++;
+      await (instance as unknown as Inside).alarm();
+    }
   });
+/** One alarm pass right now, wherever the clock is. */
+const alarm = () => passes(1, false);
+/** When the Workshop's own records say the next send may happen: null when no post is waiting. */
+const pendingAt = () => runInDurableObject(workshop(), (_i, s) => pendingIn(s));
 /** One alarm pass at the time the stored records say a send may happen next. */
-const pass = async () => {
-  const at = await pendingAt();
-  if (at !== null && at > Date.now()) vi.setSystemTime(at);
-  await alarm();
-};
+const pass = () => passes(1);
 /** Passes until nothing is waiting on a hold or backoff: the feed's own wake is far off. */
-const settle = async (max = 80) => {
-  let quiet = 0;
-  for (let i = 0; i < max; i++) {
-    const before = calls.length;
-    await pass();
-    const at = await pendingAt();
-    // A pass that sent nothing may only have fetched the feed: one more shows whether it queued work.
-    quiet =
-      (at === null || at - Date.now() > QUIET_MS) && calls.length === before
-        ? quiet + 1
-        : 0;
-    if (quiet === 2) return;
-  }
-  throw new Error("The Workshop never settled");
-};
+const settle = (max = 80) =>
+  runInDurableObject(workshop(), async (instance, state) => {
+    let quiet = 0;
+    for (let i = 0; i < max; i++) {
+      const at = pendingIn(state);
+      if (at !== null && at > Date.now()) vi.setSystemTime(at);
+      const before = calls.length;
+      discord.pass++;
+      await (instance as unknown as Inside).alarm();
+      const next = pendingIn(state);
+      // A pass that sent nothing may only have fetched the feed: one more shows whether it queued work.
+      quiet =
+        (next === null || next - Date.now() > QUIET_MS) &&
+        calls.length === before
+          ? quiet + 1
+          : 0;
+      if (quiet === 2) return;
+    }
+    throw new Error("The Workshop never settled");
+  });
 const start = async () => {
   await runInDurableObject(workshop(), (_instance, state) =>
     state.storage.setAlarm(Date.now()),
@@ -312,7 +327,6 @@ const rinkNumbers = (channel: string) =>
   posted()
     .filter((c) => c.channel === channel)
     .map((c) => Number(c.rink));
-const PACK_ORDER = RINK_IDS.map((_, i) => i + 1);
 const holdOf = (channel: string) =>
   runInDurableObject(
     workshop(),
@@ -340,21 +354,26 @@ describe("a server following 50 rinks", () => {
     };
   });
   afterAll(() => removeKit());
-  beforeEach(async () => {
+  beforeEach(() => {
     reset();
-    feed.snapshot = snapshotOf("v1");
     vi.setSystemTime(Date.parse(PINNED));
     installDiscord();
-    await configure();
   });
+  /** The server follows these rinks, with the first week of them in the feed. */
+  const follow = async (rinkIds: string[]) => {
+    followed = rinkIds;
+    feed.snapshot = snapshotOf("v1");
+    await configure();
+  };
 
   it("posts every message once, in pack order, with no 429 and no channel over five sends in five seconds", async () => {
+    await follow(RINK_IDS);
     await start();
     await settle();
-    expect(posted()).toHaveLength(100);
+    expect(posted()).toHaveLength(total());
     expect(rejected()).toHaveLength(0);
     for (const channel of Object.values(CHANNELS))
-      expect(rinkNumbers(channel)).toEqual(PACK_ORDER);
+      expect(rinkNumbers(channel)).toEqual(packOrder());
     for (const channel of Object.values(CHANNELS)) {
       const times = calls.filter((c) => c.channel === channel).map((c) => c.at);
       for (const at of times)
@@ -369,6 +388,7 @@ describe("a server following 50 rinks", () => {
   });
 
   it("does not hold another channel behind a full one", async () => {
+    await follow(firstRinks(FEW));
     await start();
     await pass();
     await pass();
@@ -378,6 +398,7 @@ describe("a server following 50 rinks", () => {
   });
 
   it("holds a channel whose bucket is empty past the pass, and wakes the alarm when the hold ends", async () => {
+    await follow(firstRinks(FEW));
     await start();
     await pass();
     await pass();
@@ -398,11 +419,12 @@ describe("a server following 50 rinks", () => {
     await alarm();
     expect(held()).toBeGreaterThan(before);
     await settle();
-    expect(posted()).toHaveLength(100);
+    expect(posted()).toHaveLength(total());
     expect(rejected()).toHaveLength(0);
   });
 
   it("drops a hold once it has passed", async () => {
+    await follow(firstRinks(FEW));
     await start();
     await settle();
     vi.setSystemTime(Date.now() + 60_000);
@@ -415,17 +437,19 @@ describe("a server following 50 rinks", () => {
   });
 
   it("spreads a burst over passes of at most 30 when Discord reports no limit", async () => {
+    await follow(RINK_IDS);
     discord.limit = false;
     await start();
     await settle();
-    expect(posted()).toHaveLength(100);
+    expect(posted()).toHaveLength(total());
     expect(perPass().every((n) => n <= PER_PASS)).toBe(true);
     expect(Math.max(...perPass())).toBe(PER_PASS);
     for (const channel of Object.values(CHANNELS))
-      expect(rinkNumbers(channel)).toEqual(PACK_ORDER);
+      expect(rinkNumbers(channel)).toEqual(packOrder());
   });
 
   it("holds a channel on a 429 with Retry-After and sends nothing behind the failed post meanwhile", async () => {
+    await follow(firstRinks(FEW));
     expectLogs("discord_delivery_retry");
     discord.limit = false;
     discord.retry.set(CHANNELS["stick-puck"], 7);
@@ -444,8 +468,8 @@ describe("a server following 50 rinks", () => {
     expect(
       calls.some((c) => c.channel === CHANNELS["drop-in"] && c.at === at.at),
     ).toBe(true);
-    expect(posted()).toHaveLength(100);
-    expect(rinkNumbers(CHANNELS["stick-puck"])).toEqual(PACK_ORDER);
+    expect(posted()).toHaveLength(total());
+    expect(rinkNumbers(CHANNELS["stick-puck"])).toEqual(packOrder());
   });
 
   /** A Game post due `after` ms from now in the stick-puck channel, from another module. */
@@ -478,6 +502,7 @@ describe("a server following 50 rinks", () => {
     );
 
   it("holds a channel for Discord's wait alone on a 429, whatever the failed post's own backoff, and lets another module's post through right after", async () => {
+    await follow(firstRinks(FEW));
     expectLogs("discord_delivery_retry");
     discord.limit = false;
     await gamePostDue(1000);
@@ -523,6 +548,7 @@ describe("a server following 50 rinks", () => {
   });
 
   it("holds a channel no longer than a minute, whatever the reset header says", async () => {
+    await follow(firstRinks(FEW));
     discord.emptyFor = 3600;
     await start();
     await pass();
@@ -532,6 +558,7 @@ describe("a server following 50 rinks", () => {
   });
 
   it("does not hold message creates after a 429 on a pin", async () => {
+    await follow(firstRinks(FEW));
     expectLogs("discord_delivery_retry");
     discord.limit = false;
     await start();
@@ -588,21 +615,21 @@ describe("a server following 50 rinks", () => {
   });
 
   it("posts nothing twice after a restart in the middle of the burst", async () => {
+    await follow(firstRinks(20));
     await start();
-    await pass();
-    await pass();
-    await pass();
+    await passes(3);
     await evictDurableObject(workshop());
     installDiscord();
     await settle();
-    expect(posted()).toHaveLength(100);
-    expect(new Set(posted().map((c) => c.id)).size).toBe(100);
+    expect(posted()).toHaveLength(total());
+    expect(new Set(posted().map((c) => c.id)).size).toBe(total());
     for (const channel of Object.values(CHANNELS))
-      expect(rinkNumbers(channel)).toEqual(PACK_ORDER);
+      expect(rinkNumbers(channel)).toEqual(packOrder());
     expect(rejected()).toHaveLength(0);
   });
 
   it("posts nothing twice when an alarm is delivered twice at once", async () => {
+    await follow(firstRinks(30));
     discord.limit = false;
     await start();
     for (let i = 0; i < 6; i++)
@@ -611,13 +638,14 @@ describe("a server following 50 rinks", () => {
         runDurableObjectAlarm(workshop()),
       ]);
     await settle();
-    expect(posted()).toHaveLength(100);
+    expect(posted()).toHaveLength(total());
     expect(new Set(posted().map((c) => `${c.channel}:${c.rink}`)).size).toBe(
-      100,
+      total(),
     );
   });
 
   it("indexes each parse once, and a spots change edits only the messages it touches", async () => {
+    await follow([...firstRinks(6), "r07", "r31"]);
     await start();
     await settle();
     const builds = snapshotIndexBuilds.count;
@@ -636,7 +664,7 @@ describe("a server following 50 rinks", () => {
     vi.setSystemTime(Date.now() + 2 * 60 * 60_000);
     await start();
     await settle();
-    expect(posted()).toHaveLength(100);
+    expect(posted()).toHaveLength(total());
     const changed = edited();
     expect(changed.map((c) => `${c.channel}:${Number(c.rink)}`).sort()).toEqual(
       [`${CHANNELS["stick-puck"]}:7`, `${CHANNELS["drop-in"]}:31`].sort(),
