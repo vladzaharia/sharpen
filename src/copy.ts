@@ -379,6 +379,22 @@ export type ReminderLevel = (typeof REMINDER_LEVELS)[number]["value"];
 export const FORWARD_LINES = "Forward lines";
 export const DEFENSE_PAIRS = "Defense pairs";
 
+/** Team page: what each game message choice gives people, said where it is chosen. */
+export const MESSAGE_CHOICE = {
+  openDays: "Players get the game post",
+  pingRole: "Mention team roles in the game post",
+  nudge: "Nudge players who haven't answered",
+  gameday: "Players get a game-day reminder",
+  lineup: "Players get the lineup",
+  lineupByHand: "By Captain or Alternate",
+  minimum: "Players needed to play",
+} as const;
+
+/** Team page: the one rank menu on a member. */
+export const CHANGE_RANK = "Change rank";
+export const USE_ROLES = "Use roles";
+export const CLEAR_RANK = "Clear rank";
+
 /** Players page: removing a league link and undoing a merge are two different actions. */
 export const UNLINK_LEAGUE = "Unlink";
 export const UNDO_MERGE = "Undo merge";

@@ -1,5 +1,10 @@
 import { useState } from "react";
-import { DEFENSE_PAIRS, FORWARD_LINES, OPEN_IN_DISCORD } from "../../src/copy";
+import {
+  DEFENSE_PAIRS,
+  FORWARD_LINES,
+  MESSAGE_CHOICE,
+  OPEN_IN_DISCORD,
+} from "../../src/copy";
 import type { GameSettings } from "../../src/team/settings";
 import { Button, Field, Form, Modal, Panel, SelectField, toast } from "../ui";
 import { useWrite } from "../use-write";
@@ -43,7 +48,7 @@ export const describe = {
   gameday: (s: GameSettings) => GAMEDAY[s.gameday],
   roster_publish_minutes: (s: GameSettings) =>
     s.roster_publish_minutes === null
-      ? "Captain or Alternate"
+      ? MESSAGE_CHOICE.lineupByHand
       : `${span(s.roster_publish_minutes)} before`,
   max_lines: (s: GameSettings) => String(s.max_lines),
   max_pairs: (s: GameSettings) => String(s.max_pairs),
@@ -60,31 +65,31 @@ type Row = {
 const ROWS: Row[] = [
   {
     key: "open_days",
-    label: "Who's in",
+    label: MESSAGE_CHOICE.openDays,
     columns: ["open_days"],
     text: describe.open_days,
   },
   {
     key: "ping_role",
-    label: "Mention team roles",
+    label: MESSAGE_CHOICE.pingRole,
     columns: ["ping_role"],
     text: describe.ping_role,
   },
   {
     key: "nudge",
-    label: "Nudge players who haven't answered",
+    label: MESSAGE_CHOICE.nudge,
     columns: ["nudge", "nudge_minutes"],
     text: describe.nudge,
   },
   {
     key: "gameday",
-    label: "Game-day reminder",
+    label: MESSAGE_CHOICE.gameday,
     columns: ["gameday"],
     text: describe.gameday,
   },
   {
     key: "roster_publish_minutes",
-    label: "Lineup publish",
+    label: MESSAGE_CHOICE.lineup,
     columns: ["roster_publish_minutes"],
     text: describe.roster_publish_minutes,
   },
@@ -102,7 +107,7 @@ const ROWS: Row[] = [
   },
   {
     key: "min_dressed",
-    label: "Minimum",
+    label: MESSAGE_CHOICE.minimum,
     columns: ["min_dressed"],
     text: describe.min_dressed,
   },
@@ -187,7 +192,7 @@ export function MessageFields({
   return (
     <div className="form-grid form-grid--two">
       <SelectField
-        label="Who's in"
+        label={MESSAGE_CHOICE.openDays}
         value={values.open_days}
         onValueChange={set("open_days")}
         options={[3, 5, 6, 7].map((days) => ({
@@ -196,7 +201,7 @@ export function MessageFields({
         }))}
       />
       <SelectField
-        label="Mention team roles"
+        label={MESSAGE_CHOICE.pingRole}
         value={values.ping_role}
         onValueChange={set("ping_role")}
         options={[
@@ -205,7 +210,7 @@ export function MessageFields({
         ]}
       />
       <SelectField
-        label="Nudge players who haven't answered"
+        label={MESSAGE_CHOICE.nudge}
         value={values.nudge}
         onValueChange={set("nudge")}
         options={[
@@ -221,7 +226,7 @@ export function MessageFields({
         ]}
       />
       <SelectField
-        label="Game-day reminder"
+        label={MESSAGE_CHOICE.gameday}
         value={values.gameday}
         onValueChange={set("gameday")}
         options={Object.entries(GAMEDAY).map(([value, label]) => ({
@@ -230,11 +235,11 @@ export function MessageFields({
         }))}
       />
       <SelectField
-        label="Lineup publish"
+        label={MESSAGE_CHOICE.lineup}
         value={values.roster}
         onValueChange={set("roster")}
         options={[
-          { value: "hand", label: "Captain or Alternate" },
+          { value: "hand", label: MESSAGE_CHOICE.lineupByHand },
           ...withCurrent(
             [60, 120, 180, 1440].map((value) => ({
               value: String(value),
@@ -263,7 +268,11 @@ export function MessageFields({
           label: String(pairs),
         }))}
       />
-      <Field label="Minimum" suffix="players" error={problem("min_dressed")}>
+      <Field
+        label={MESSAGE_CHOICE.minimum}
+        suffix="players"
+        error={problem("min_dressed")}
+      >
         <input
           type="number"
           inputMode="numeric"

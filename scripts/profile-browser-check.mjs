@@ -2136,11 +2136,11 @@ try {
           await currentDestination(page, device === "phone"),
           "Teams",
         );
-        // The select is offered only on rows of members who are on the team with an account.
-        assert.equal(await page.getByRole("combobox").count(), 5);
+        // The rank menu is offered only on rows of members who are on the team with an account.
+        assert.equal(await page.getByRole("combobox").count(), 1);
         assert.equal(
           await page
-            .getByRole("combobox", { name: "Rank of Mia Tran" })
+            .getByRole("button", { name: "Change rank: Mia Tran" })
             .count(),
           0,
         );
@@ -2214,23 +2214,24 @@ try {
           .waitFor({ state: "hidden" });
         await sheet.getByRole("button", { name: "Close" }).click();
         await sheet.waitFor({ state: "hidden" });
-        await page.getByRole("combobox", { name: "Rank of Grace Liu" }).click();
+        await page
+          .getByRole("button", { name: "Change rank: Grace Liu" })
+          .click();
         const rankSet = await written(() =>
-          page.getByRole("option", { name: "Captain" }).click(),
+          page.getByRole("menuitem", { name: "Captain" }).click(),
         );
         assert.equal(rankSet.action, "rank-set");
         assert.equal(rankSet.personId, "p4");
         assert.equal(rankSet.rank, "captain");
+        await page
+          .getByRole("button", { name: "Change rank: Nadia Okafor" })
+          .click();
         const rankUse = await written(() =>
-          page
-            .getByRole("button", { name: "Use roles for Nadia Okafor" })
-            .click(),
+          page.getByRole("menuitem", { name: "Use roles" }).click(),
         );
         assert.equal(rankUse.action, "rank-clear");
         const rankClear = await written(() =>
-          page
-            .getByRole("button", { name: "Clear rank of Ivan Petrov" })
-            .click(),
+          page.getByRole("button", { name: "Clear rank: Ivan Petrov" }).click(),
         );
         assert.equal(rankClear.personId, "p7");
         await page.getByText("History", { exact: true }).click();
@@ -3231,7 +3232,9 @@ try {
     await page.getByRole("button", { name: "Edit", exact: true }).click();
     const messages = page.getByRole("dialog", { name: "Messages · Ice Owls" });
     await messages.waitFor();
-    await messages.getByRole("combobox", { name: "Who's in" }).click();
+    await messages
+      .getByRole("combobox", { name: "Players get the game post" })
+      .click();
     await page.getByRole("option", { name: "3 days before" }).click();
     await screenshot("team-messages-edit");
     const teamSettings = await written(() =>
