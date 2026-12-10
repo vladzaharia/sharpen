@@ -380,6 +380,8 @@ export type PlayerProfile = GameDayFlag & {
 export type MyTeam = PlayerTeam & {
   role: "captain" | "alternate" | null;
   numeral: string;
+  /** Path of the team's stored logo, or null. */
+  logo: string | null;
 };
 
 /** What the registration form needs: my saved values and what to choose from. */
@@ -495,6 +497,10 @@ export type SharpeningGame = {
   teamId: string;
   teamName: string;
   opponent: string | null;
+  /** Path of my team's stored logo, or null. */
+  teamLogo: string | null;
+  /** Path of the opponent's stored logo, or null. */
+  opponentLogo: string | null;
   /** "Blue Team vs Wolves". */
   name: string;
 };

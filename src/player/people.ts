@@ -191,10 +191,31 @@ function registrationOf(ctx: PlayerCtx): {
   };
 }
 
+/** Each team's stored logo path, for the teams listed; null when it has none. */
+function teamLogos(ctx: PlayerCtx, ids: readonly string[]) {
+  const logos = new Map<string, string | null>();
+  if (!ids.length) return logos;
+  for (const t of ctx.sql
+    .exec<{ id: string; logo_emoji_id: string | null }>(
+      `SELECT id, logo_emoji_id FROM teams WHERE id IN (${ids.map(() => "?").join(",")})`,
+      ...ids,
+    )
+    .toArray())
+    logos.set(
+      t.id,
+      t.logo_emoji_id ? `/team-logos/${t.logo_emoji_id}.png` : null,
+    );
+  return logos;
+}
+
 export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
   const me = ctx.personId;
   const teams = playerTeams(ctx);
   const form = registrationOf(ctx);
+  const logos = teamLogos(
+    ctx,
+    teams.map((t) => t.id),
+  );
   if (!me)
     return {
       ...form,
@@ -207,7 +228,12 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
       numeral: "",
       kind: null,
       positions: [],
-      teams: teams.map((t) => ({ ...t, role: roleOn(ctx, t.id), numeral: "" })),
+      teams: teams.map((t) => ({
+        ...t,
+        role: roleOn(ctx, t.id),
+        numeral: "",
+        logo: logos.get(t.id) ?? null,
+      })),
       phone: null,
       timeZone: ctx.zone,
       stats: [],
@@ -231,6 +257,7 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
       ...t,
       role: roleOn(ctx, t.id),
       numeral: known?.number ?? "",
+      logo: logos.get(t.id) ?? null,
     })),
     phone: phoneFor(ctx.sql, me, me, NO_ROLES),
     prefs: {

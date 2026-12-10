@@ -243,7 +243,23 @@ describe("player sharpening read", () => {
       teamId: "t1",
       teamName: "Blue Team",
       opponent: "Wolves",
+      teamLogo: null,
+      opponentLogo: null,
       name: "Blue Team vs Wolves",
+    });
+    // A team with a stored logo sends its path, and an opponent that is a server team sends its own.
+    await inServer((sql) => {
+      sql.exec(
+        "UPDATE teams SET logo_emoji_id = '123456789012345678' WHERE id = 't1'",
+      );
+      sql.exec(
+        "INSERT INTO teams (id, name, logo_emoji_id) VALUES ('t9', 'Wolves', '987654321098765432')",
+      );
+      sql.exec("UPDATE games SET opponent_team_id = 't9' WHERE id = 'g1'");
+    });
+    expect(sessionOf(await read(me), id).game).toMatchObject({
+      teamLogo: "/team-logos/123456789012345678.png",
+      opponentLogo: "/team-logos/987654321098765432.png",
     });
     // Nobody else sees the tie.
     expect(sessionOf(await read(await player()), id).game).toBeNull();

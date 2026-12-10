@@ -1384,10 +1384,27 @@ describe("Player app profile fields", () => {
     await inServer((sql) =>
       sql.exec("UPDATE people SET number = '17' WHERE id = 'me'"),
     );
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE teams SET logo_emoji_id = '123456789012345678' WHERE id = 't1'",
+      ),
+    );
     const me = (await read("me", NOW, asLead)) as PlayerMe;
     expect(me.teams).toEqual([
-      { id: "t1", name: "Blue Team", role: "captain", numeral: "17" },
-      { id: "t2", name: "Purple Team", role: null, numeral: "17" },
+      {
+        id: "t1",
+        name: "Blue Team",
+        role: "captain",
+        numeral: "17",
+        logo: "/team-logos/123456789012345678.png",
+      },
+      {
+        id: "t2",
+        name: "Purple Team",
+        role: null,
+        numeral: "17",
+        logo: null,
+      },
     ]);
     expect(me.timeZone).toBe(ZONE);
     const mate = (await read("person", NOW, undefined, {

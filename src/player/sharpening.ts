@@ -4,6 +4,7 @@ import { bookable, HOLLOW_CATALOG, type HollowStock } from "../hollows";
 import { phase, type SessionConfig } from "../model";
 import { sessionListed } from "../session-listing";
 import { workOpen } from "../session-state";
+import { opponentLogoPath } from "../team/card";
 import { sessionConfig } from "../team/offer-store";
 import type { PlayerCtx } from "./games";
 import type {
@@ -64,6 +65,9 @@ const ref = (id: string | null): SharpeningHollowRef | null =>
 
 const slotSeconds = (config: SessionConfig) => (config.slotMinutes ?? 5) * 60;
 
+const logoPath = (emojiId: string | null) =>
+  emojiId ? `/team-logos/${emojiId}.png` : null;
+
 /** The game a session is tied to for this player: the one their own offer for it names. */
 function gameOfOffer(ctx: PlayerCtx, sessionId: string): SharpeningGame | null {
   const row = ctx.sql
@@ -72,9 +76,18 @@ function gameOfOffer(ctx: PlayerCtx, sessionId: string): SharpeningGame | null {
       team_id: string;
       team_name: string;
       opponent: string | null;
+      provider: string | null;
+      league_ref: string | null;
+      season_ref: string | null;
+      opponent_ref: string | null;
+      team_logo: string | null;
+      opponent_team_logo: string | null;
     }>(
-      `SELECT games.id, games.team_id, teams.name AS team_name, games.opponent
+      `SELECT games.id, games.team_id, teams.name AS team_name, games.opponent, games.provider, games.league_ref,
+              games.season_ref, games.opponent_ref, teams.logo_emoji_id AS team_logo,
+              opponents.logo_emoji_id AS opponent_team_logo
        FROM sharpen_offers o JOIN games ON games.id = o.game_id JOIN teams ON teams.id = games.team_id
+       LEFT JOIN teams opponents ON opponents.id = games.opponent_team_id
        WHERE o.session_id = ? AND o.user_id = ? ORDER BY o.shown_at DESC LIMIT 1`,
       sessionId,
       ctx.actorId,
@@ -86,6 +99,9 @@ function gameOfOffer(ctx: PlayerCtx, sessionId: string): SharpeningGame | null {
     teamId: row.team_id,
     teamName: row.team_name,
     opponent: row.opponent || null,
+    teamLogo: logoPath(row.team_logo),
+    opponentLogo:
+      logoPath(row.opponent_team_logo) ?? opponentLogoPath(ctx.core, row),
     name: row.opponent ? `${row.team_name} vs ${row.opponent}` : row.team_name,
   };
 }
