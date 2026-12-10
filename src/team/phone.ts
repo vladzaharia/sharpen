@@ -107,6 +107,8 @@ export function setPhone(
     leadsTeamOf(sql, actor.roles, actorPersonId, personId);
   if (!mayWrite)
     throw new InputError("Only the player or a Captain can set this.");
+  if (input !== null && typeof input !== "string")
+    throw new InputError("Enter a valid phone number.");
   const next =
     input === null || input.trim() === "" ? null : normalizePhone(input);
   const before =

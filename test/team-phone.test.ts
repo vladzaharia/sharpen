@@ -73,6 +73,17 @@ describe("phone numbers", () => {
       expect(phoneFor(sql, player, player, roles)).toBeNull();
     }));
 
+  it("refuses a number that is not text", () =>
+    inServer(({ sql, member }) => {
+      const player = member("1", ["b"]);
+      setPhone(sql, player, player, "4155550132", 1, actor);
+      for (const bad of [4155550132, {}, [], true, undefined])
+        expect(() =>
+          setPhone(sql, player, player, bad as never, 2, actor),
+        ).toThrow(InputError);
+      expect(phoneFor(sql, player, player, roles)).toBe("+14155550132");
+    }));
+
   it("an archived team's Captain loses phone access", () =>
     inServer(({ sql, blue, member }) => {
       const player = member("1", ["b"]);

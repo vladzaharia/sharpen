@@ -2,7 +2,7 @@ import { ANSWERS_CLOSED, CA_ONLY, SEAT } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { InputError } from "../errors";
 import { noMentions } from "../protocol";
-import { type Answerer, answersOpen, registeredFor } from "./availability";
+import { type Answerer, answersOpen } from "./availability";
 import { playerKind, skaterPositions } from "./positions";
 import { publishSpare, rosterAnswered } from "./roster";
 import { gameSettings } from "./settings";
@@ -59,6 +59,25 @@ function findGame(sql: Sql, gameId: string): Game {
 export const seatOf = (sql: Sql, personId: string, teamId: string): Seat =>
   playerKind(sql, personId, teamId) === "goalie" ? "goalie" : "skater";
 
+/** The seat someone takes in a game: a sub the kind of the ask they accepted, anyone else their own on the team. */
+export function seatIn(
+  sql: Sql,
+  game: { id: string; team_id: string },
+  personId: string,
+  guest: boolean,
+): Seat {
+  const asked = guest
+    ? sql
+        .exec<{ kind: Seat }>(
+          "SELECT a.kind FROM sub_ask_people p JOIN sub_asks a ON a.id = p.ask_id WHERE a.game_id = ? AND p.person_id = ? AND p.state = 'accepted' ORDER BY p.answered_at DESC LIMIT 1",
+          game.id,
+          personId,
+        )
+        .toArray()[0]?.kind
+    : undefined;
+  return asked ?? seatOf(sql, personId, game.team_id);
+}
+
 /** The team's maximums after inheritance; null is no maximum, so nobody waits. */
 export function maximums(
   sql: Sql,
@@ -76,7 +95,13 @@ const held = (sql: Sql, game: Game): HeldRow[] =>
       game.id,
     )
     .toArray()
-    .map((row) => ({ ...row, seat: seatOf(sql, row.person_id, game.team_id) }));
+    .map((row) => ({
+      ...row,
+      seat: seatIn(sql, game, row.person_id, row.guest === 1),
+    }));
+
+/** A reconfirm row is not an answer yet: it holds no seat, and a waiting one keeps its place but does not move up. */
+const holdsSeat = (row: HeldRow) => row.wait_seq === null && !row.reconfirm;
 
 /** The one count the card, the web and Game Day show: playing and waiting per seat, with the maximums. */
 export function benchCount(sql: Sql, gameId: string) {
@@ -88,15 +113,18 @@ export function benchCount(sql: Sql, gameId: string) {
     waitlist: { skaters: 0, goalies: 0 },
   };
   for (const row of held(sql, game))
-    if (row.reconfirm) continue;
-    else if (row.wait_seq === null) count[KEY[row.seat]].in++;
-    else count.waitlist[KEY[row.seat]]++;
+    if (holdsSeat(row)) count[KEY[row.seat]].in++;
+    else if (!row.reconfirm) count.waitlist[KEY[row.seat]]++;
   return count;
 }
 
-/** In and not waitlisted: who the lineup is built from. */
+/** In and holding a seat: who the lineup is built from. */
 export const seated = (sql: Sql, gameId: string): Set<string> =>
-  new Set(registeredFor(sql, gameId));
+  new Set(
+    held(sql, findGame(sql, gameId))
+      .filter(holdsSeat)
+      .map((row) => row.person_id),
+  );
 
 /** The waitlist in place order; `kind` or `position` narrows it (`S` is any skater, `G` a goalie). */
 export function waitingFor(
@@ -159,7 +187,7 @@ export function joinSeat(sql: Sql, gameId: string, personId: string) {
   const others = rows.filter(
     (row) => row.seat === mine.seat && row.person_id !== personId,
   );
-  const playing = others.filter((row) => row.wait_seq === null).length;
+  const playing = others.filter(holdsSeat).length;
   if (playing < max && !others.some((row) => row.wait_seq !== null)) return;
   sql.exec(
     "UPDATE availability SET wait_seq = (SELECT COALESCE(MAX(wait_seq), 0) + 1 FROM availability WHERE game_id = ?), moved_up_at = NULL WHERE game_id = ? AND person_id = ?",
@@ -238,7 +266,7 @@ export function settleSeats(sql: Sql, gameId: string, now: number): SeatMove[] {
       const rows = held(sql, game).filter((row) => row.seat === seat);
       const first = rows.find((row) => row.wait_seq !== null && !row.reconfirm);
       if (!first) break;
-      const playing = rows.filter((row) => row.wait_seq === null).length;
+      const playing = rows.filter(holdsSeat).length;
       if (limit !== null && playing >= limit) break;
       moves.push(moveUp(sql, game, first, now));
     }

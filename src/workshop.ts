@@ -915,6 +915,8 @@ export class Workshop extends DurableObject<Env> {
           guild: guildId,
         }),
       );
+      // A maximum saved while paused moved nobody; the seats settle now.
+      if (!on) this.ctx.storage.transactionSync(() => this.settleTeams());
       await this.schedule();
     }
     return { suspended: on };
@@ -991,6 +993,15 @@ export class Workshop extends DurableObject<Env> {
   }
   private suspended(): boolean {
     return this.ctx.storage.kv.get("suspended") !== undefined;
+  }
+  /** Moves waiters in up to each team's maximum; a paused server or one with Teams off moves nobody until it resumes. */
+  private settleTeams() {
+    if (this.suspended() || this.teamOff() !== null) return;
+    const now = Math.floor(Date.now() / 1000);
+    for (const { id } of this.ctx.storage.sql
+      .exec<{ id: string }>("SELECT id FROM teams")
+      .toArray())
+      rebalanceTeam(this.ctx.storage.sql, id, now);
   }
   /** After a tick, at most every 15 minutes: this server's counts go to the directory. Never throws, and a failure is tried again after the next tick. */
   private async heartbeat(): Promise<void> {
@@ -5960,11 +5971,7 @@ export class Workshop extends DurableObject<Env> {
     for (const patch of messages)
       saveGameSettings(this.ctx.storage.sql, "*", patch);
     // A raised or cleared default maximum moves waiters in with the save, on every team that uses it.
-    if (messages.some(changesSeats))
-      for (const { id } of this.ctx.storage.sql
-        .exec<{ id: string }>("SELECT id FROM teams")
-        .toArray())
-        rebalanceTeam(this.ctx.storage.sql, id, Math.floor(Date.now() / 1000));
+    if (messages.some(changesSeats)) this.settleTeams();
     if (settings.team.fetchScope !== before.team.fetchScope)
       requestReplan(this.leagueCore(), Math.floor(Date.now() / 1000));
     return settings;

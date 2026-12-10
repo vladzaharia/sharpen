@@ -236,12 +236,14 @@ export function answer(
     who.personId,
     now,
   );
+  // A reconfirming In held no seat, so it takes one again like a new In.
   afterAnswer(
     sql,
     game,
     target,
     now,
-    input.status === "in" && before?.status !== "in",
+    input.status === "in" &&
+      (before?.status !== "in" || before.reconfirm === 1),
   );
   const saved = answerOf(sql, game.id, target);
   if (!saved) throw new InputError("Answers changed.");

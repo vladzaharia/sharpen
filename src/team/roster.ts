@@ -4,7 +4,7 @@ import { registeredAnswers, registeredFor } from "./availability";
 import { buildLineup, type LineupPlayer, type Position } from "./lineup";
 import { lineupRanks } from "./positions";
 import { gameSettings } from "./settings";
-import { benchCount, type Seat, seatOf } from "./waitlist";
+import { benchCount, type Seat, seatIn } from "./waitlist";
 
 /**
  * The lineup store (design 9.3): one roster per game, built by `buildLineup` from the people In and
@@ -1138,10 +1138,11 @@ export function overMaximum(
 ): { limit: number; over: number; suggested: string[] } | null {
   const game = findGame(sql, roster.gameId);
   const bench = benchCount(sql, roster.gameId);
-  const seat = (personId: string) => seatOf(sql, personId, game.team_id);
   const answers = new Map(
     registeredAnswers(sql, roster.gameId).map((row) => [row.person_id, row]),
   );
+  const seat = (personId: string) =>
+    seatIn(sql, game, personId, answers.get(personId)?.guest === 1);
   const sub = (s: RosterSlot) =>
     answers.get(s.personId as string)?.guest ? 0 : 1;
   const answered = (s: RosterSlot) =>

@@ -7,7 +7,9 @@ import { Profiles } from "../src/profiles";
 import { type Answerer, answer } from "../src/team/availability";
 import { addGame, deleteGame, removeTeamGames } from "../src/team/games";
 import { teamModule } from "../src/team/module";
+import { saveTeamKind } from "../src/team/positions";
 import type { Rank } from "../src/team/ranks";
+import { ensureRoster, overMaximum } from "../src/team/roster";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { saveGameSettings } from "../src/team/settings";
 import {
@@ -906,48 +908,133 @@ describe("sub asks", () => {
     });
   });
 
-  it("a position fits its kind, and one ask per spot holds across positions", async () => {
+  it("a position fits its kind; asks of one kind run together, but nobody is asked twice", async () => {
     const { inside } = await server();
     await inside(({ sql, gameId, startsAt }) => {
       const now = startsAt - 86400;
       const start = (
         kind: "skater" | "goalie",
         position: string | undefined,
-        personId: string,
+        personIds: string[],
+        mode: "all" | "order" = "all",
       ) =>
         startAsk(
           sql,
           as("cap"),
           gameId,
-          {
-            kind,
-            ...(position ? { position } : {}),
-            mode: "all",
-            personIds: [personId],
-          },
+          { kind, ...(position ? { position } : {}), mode, personIds },
           now,
           QUIET,
         );
-      expect(fails(() => start("goalie", "W", "g1"))).toBe(
+      expect(fails(() => start("goalie", "W", ["g1"]))).toBe(
         "Choose a position.",
       );
-      expect(fails(() => start("skater", "G", "s1"))).toBe(
+      expect(fails(() => start("skater", "G", ["s1"]))).toBe(
         "Choose a position.",
       );
-      const any = start("skater", undefined, "s1");
-      expect(fails(() => start("skater", "W", "s2"))).toBe(
-        "Already asking for this spot.",
+      // Two skaters short: two skater asks run at once.
+      const any = start("skater", undefined, ["s1"]);
+      const wing = start("skater", "W", ["s2"]);
+      expect(askStatus(sql, gameId).map((a) => a.state)).toEqual([
+        "asking",
+        "asking",
+      ]);
+      // The same start delivered again asks nobody twice.
+      expect(fails(() => start("skater", undefined, ["s1"]))).toBe(
+        "Already asking them.",
       );
-      start("goalie", "G", "g1");
-      expect(fails(() => start("goalie", undefined, "g1"))).toBe(
-        "Already asking for this spot.",
+      // Someone waiting their turn in another ask is not asked either.
+      const goalie = start("goalie", "G", ["g1", "s3"], "order");
+      expect(people(sql, goalie.id)).toMatchObject({
+        g1: { state: "asked" },
+        s3: { state: "waiting" },
+      });
+      expect(fails(() => start("skater", "D", ["s3", "s2"]))).toBe(
+        "Already asking them.",
       );
       stopAsk(sql, as("cap"), any.id, now);
-      start("skater", "W", "s2");
-      expect(fails(() => start("skater", undefined, "s3"))).toBe(
-        "Already asking for this spot.",
+      const defence = start("skater", "D", ["s3", "s1"]);
+      expect(Object.keys(people(sql, defence.id))).toEqual(["s1"]);
+      expect(people(sql, wing.id)).toMatchObject({ s2: { state: "asked" } });
+      expect(
+        notices(sql)
+          .map((n) => n.user_id)
+          .sort(),
+      ).toEqual(["d-g1", "d-s1", "d-s2"]);
+      expect(askStatus(sql, gameId)).toHaveLength(4);
+    });
+  });
+
+  it("someone who declined cannot accept later; someone whose turn ran out can", async () => {
+    const { inside } = await server();
+    await inside(({ sql, gameId, startsAt }) => {
+      const now = startsAt - 86400;
+      const all = startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        { kind: "skater", mode: "all", personIds: ["s1", "s2"] },
+        now,
+        QUIET,
       );
-      start("skater", "D", "s3");
+      expect(replyAsk(sql, all.id, "s1", "decline", now + 1, QUIET)).toEqual({
+        state: "passed",
+      });
+      expect(replyAsk(sql, all.id, "s1", "accept", now + 2, QUIET)).toEqual({
+        state: "passed",
+      });
+      expect(people(sql, all.id).s1?.state).toBe("declined");
+      expect(seated(sql, gameId).has("s1")).toBe(false);
+      expect(askStatus(sql, gameId)[0]?.state).toBe("asking");
+      stopAsk(sql, as("cap"), all.id, now + 3);
+      const order = startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        { kind: "skater", mode: "order", personIds: ["s3", "g1"] },
+        now + 4,
+        QUIET,
+      );
+      const until = people(sql, order.id).s3?.until ?? 0;
+      advanceAsks(sql, until, QUIET);
+      expect(people(sql, order.id)).toMatchObject({
+        s3: { state: "expired" },
+        g1: { state: "asked" },
+      });
+      expect(replyAsk(sql, order.id, "s3", "accept", until + 1, QUIET)).toEqual(
+        { state: "subbing" },
+      );
+      expect(seated(sql, gameId).has("s3")).toBe(true);
+    });
+  });
+
+  it("a goalie sub sits in the goalie seat, whatever their own kind", async () => {
+    const { inside } = await server();
+    await inside(({ sql, teamId, gameId, startsAt }) => {
+      const now = startsAt - 86400;
+      saveGameSettings(sql, teamId, { max_skaters: 2, max_goalies: 1 });
+      saveTeamKind(sql, "s1", "", "skater", "ca", "m", 0);
+      answer(sql, as("p1"), now, { gameId, status: "in" });
+      answer(sql, as("p2"), now + 1, { gameId, status: "in" });
+      const before = benchCount(sql, gameId);
+      const ask = startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        { kind: "goalie", mode: "all", personIds: ["s1"] },
+        now + 2,
+        QUIET,
+      );
+      expect(replyAsk(sql, ask.id, "s1", "accept", now + 3, QUIET)).toEqual({
+        state: "subbing",
+      });
+      const after = benchCount(sql, gameId);
+      expect(after.goalies.in).toBe(before.goalies.in + 1);
+      expect(after.skaters).toEqual(before.skaters);
+      const roster = ensureRoster(sql, gameId, "cap", now + 4);
+      const slot = roster.slots.find((s) => s.personId === "s1")?.slot;
+      expect(slot).toBeDefined();
+      expect(overMaximum(sql, roster)?.suggested ?? []).not.toContain(slot);
     });
   });
 

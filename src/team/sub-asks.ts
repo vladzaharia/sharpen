@@ -274,7 +274,8 @@ function advanceAsk(sql: Sql, ask: AskRow, now: number, quiet: Quiet) {
 
 /**
  * Starts asking `personIds` for one open spot: everyone at once, or one at a
- * time in the order given. Captains and Alternates only; one ask per spot.
+ * time in the order given. Captains and Alternates only; anyone already being
+ * asked, or waiting to be, for this game is left out.
  */
 export function startAsk(
   sql: Sql,
@@ -318,17 +319,19 @@ export function startAsk(
   }
   if (!answersOpen(game, now) || now >= game.starts_at - ASK_STOP_BEFORE)
     throw new InputError("Too close to the game to ask.");
-  // An ask for any position covers every position of its kind, and the other way round.
-  const open = sql
-    .exec(
-      "SELECT 1 FROM sub_asks WHERE game_id = ? AND kind = ? AND (position IS ? OR position IS NULL OR ? IS NULL) AND state = 'asking'",
-      gameId,
-      input.kind,
-      position,
-      position,
-    )
-    .toArray().length;
-  if (open) throw new InputError("Already asking for this spot.");
+  // Several spots may be asked for at once, but nobody is in two open asks for a game: a start
+  // delivered twice finds everyone already asked and is refused, so nobody gets a second DM.
+  const busy = new Set(
+    sql
+      .exec<{ person_id: string }>(
+        "SELECT p.person_id FROM sub_ask_people p JOIN sub_asks a ON a.id = p.ask_id WHERE a.game_id = ? AND a.state = 'asking' AND p.state IN ('asked','waiting')",
+        gameId,
+      )
+      .toArray()
+      .map((row) => row.person_id),
+  );
+  const asking = ids.filter((personId) => !busy.has(personId));
+  if (!asking.length) throw new InputError("Already asking them.", "personIds");
   const id = crypto.randomUUID();
   sql.exec(
     "INSERT INTO sub_asks (id, game_id, kind, position, mode, state, started_by, started_at) VALUES (?, ?, ?, ?, ?, 'asking', ?, ?)",
@@ -340,7 +343,7 @@ export function startAsk(
     who.personId,
     now,
   );
-  for (const [index, personId] of ids.entries())
+  for (const [index, personId] of asking.entries())
     sql.exec(
       "INSERT INTO sub_ask_people (ask_id, person_id, seq, state) VALUES (?, ?, ?, 'waiting')",
       id,
@@ -386,7 +389,12 @@ export function replyAsk(
   if (person.state === "accepted") return { state: "subbing" };
   if (ask.state === "filled" || person.state === "taken")
     return { state: "taken" };
-  if (person.asked_at === null)
+  // A decline stands: only someone asked, or whose turn ran out, may answer.
+  if (person.state === "declined") return { state: "passed" };
+  if (
+    person.asked_at === null ||
+    (person.state !== "asked" && person.state !== "expired")
+  )
     throw new InputError("This request is out of date.");
   if (ask.state === "asking") advanceAsk(sql, ask, now, quiet);
   if (askRow(sql, askId)?.state !== "asking") return { state: "closed" };
