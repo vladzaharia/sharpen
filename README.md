@@ -109,10 +109,23 @@ Required connection values are `DISCORD_APPLICATION_ID`, `DISCORD_PUBLIC_KEY`, a
 
 Operational setup and deployment instructions for the owner live in the `sharpen` project runbooks in `~/kb`.
 
+## Adding a league source
+
+A source is one folder under `src/team/league/sources/<id>/` that implements `LeagueSource` (`src/team/league/source.ts`). Nothing outside that folder names it.
+
+1. Describe it in `LEAGUE_SOURCES` in `src/team/league/sources.ts`: hosts, politeness limits, scopes, capabilities and `botLine`.
+2. Give it a display name in `LEAGUE_SOURCE_NAMES` in `src/copy.ts`.
+3. Put its bot line on `web/bot.html`, word for word.
+4. Export its runtime from the folder and add it to `SOURCE_RUNTIMES` in `src/team/league/sources/runtimes.ts`.
+5. Add fixtures under `test/fixtures/<id>/` and an entry for it in `FIXTURES` in `test/league-source-contract.test.ts`. The suite runs against every registered source.
+6. Run `node scripts/check-league-sources.mjs` and the contract suite.
+
+The guard fails when a source folder is not listed, a listed source has no name or runtime, a bot line is missing from the bot page, or a file outside the folder names the source.
+
 ## Continuous integration
 
 `.github/workflows/check.yml` runs on every pull request as parallel jobs: static checks, the build, the test suite in shards for each mode (merged afterwards so the whole-suite message rules still apply), and browser checks in groups against a local preview. Pull requests that change only Markdown skip all but the static checks. The `check` job needs every other job and is the one required status check.
 
-`.github/workflows/deploy.yml` runs the same checks on each push to `main`, then deploys with `npm run deploy` in the `production` environment, whose secrets it uses, and waits until `/health` reports the deployed commit. Push deploys run only when the repository variable `DEPLOY_ENABLED` is `true`; until then the checks still run and the deploy is skipped. A push that is no longer the head of `main` when its turn comes is skipped. Running it by hand with a commit of `main` that passed `check` redeploys that commit; this works for commits from the pipeline's introduction onward.
+`.github/workflows/deploy.yml` runs the same checks on each push to `main`, then deploys with `npm run deploy` in the `production` environment, whose secrets it uses, and waits until `/health` reports the deployed commit. A push that is no longer the head of `main` when its turn comes is skipped. Running it by hand with a commit of `main` that passed `check` redeploys that commit; this works for commits from the pipeline's introduction onward.
 
 To add a job, add it to `check.yml`, start it with `actions/checkout` (with `persist-credentials: false`) and `./.github/actions/setup` (Node, cached install, client bundle; `playwright: "true"` adds Chromium), give it `permissions`, `timeout-minutes` and, if it should skip docs-only changes, `needs: changes` with `if: needs.changes.outputs.code == 'true'`. Then add it to the `needs` of the `check` job. A new browser check script in `test:browser` runs in the `rest` group without changes to the workflow.

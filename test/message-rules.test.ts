@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { actionEmoji, linkEmoji } from "../src/discord-layout";
-import { componentEmoji } from "../src/emojis";
+import { componentEmoji, textEmoji } from "../src/emojis";
 import { errorControls } from "../src/workshop";
 import { messageViolations, titleCase } from "./message-rules";
 
@@ -47,8 +47,8 @@ describe("message rules", () => {
       expect(actionEmoji(id)).toBeUndefined();
   });
   it("keeps the team emoji out of titles, and emojis in titles to a status", () => {
-    const team = "<:sharpen_team:1580191661277839361>";
-    const stats = "<:sharpen_stats:1580191655082860554>";
+    const team = textEmoji("team");
+    const stats = textEmoji("stats");
     expect(messageViolations(message(`## ${team} Blue Team`)).join()).toContain(
       "team emoji in a title",
     );
