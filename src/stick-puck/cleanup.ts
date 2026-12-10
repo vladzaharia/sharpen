@@ -1,4 +1,4 @@
-import type { Core } from "../core/module";
+import type { Core, Post } from "../core/module";
 import { DiscordError, discordRequest } from "../discord";
 
 const MODULE = "stick-puck";
@@ -19,33 +19,36 @@ export function forgetMessage(
   );
 }
 
-/** Posts the delivery retired for good (their render returned null) hand over their message; a failed post keeps its message and may be re-armed. */
-export function collectRetired(core: Core): void {
+/** Inactive posts that still hold a message, with `last_error` kept off the `Post` type. */
+const inactive = (core: Core) =>
+  core.storage.sql
+    .exec<Post>(
+      "SELECT * FROM posts WHERE module = ? AND active = 0 AND message_id IS NOT NULL",
+      MODULE,
+    )
+    .toArray();
+
+/** Posts the delivery retired on purpose hand over their message. A retired post's render is null, which a post that stopped because posting failed for good never is until its week ends; the failed one keeps its message and may be re-armed. */
+export function collectRetired(
+  core: Core,
+  retired: (post: Post) => boolean,
+): void {
   const sql = core.storage.sql;
   core.storage.transactionSync(() => {
-    for (const row of sql
-      .exec<{ id: string; channel_id: string; message_id: string }>(
-        "SELECT id, channel_id, message_id FROM posts WHERE module = ? AND active = 0 AND message_id IS NOT NULL AND last_error IS NULL",
-        MODULE,
-      )
-      .toArray()) {
-      forgetMessage(sql, row.channel_id, row.message_id);
+    for (const row of inactive(core).filter(retired)) {
+      forgetMessage(sql, row.channel_id, row.message_id as string);
       sql.exec("UPDATE posts SET message_id = NULL WHERE id = ?", row.id);
     }
   });
 }
 
 /** True while a retired post still holds its message, or a delete is waiting. */
-export function cleanupWake(core: Core): number | null {
-  const sql = core.storage.sql;
-  const retired = sql
-    .exec(
-      "SELECT 1 FROM posts WHERE module = ? AND active = 0 AND message_id IS NOT NULL AND last_error IS NULL LIMIT 1",
-      MODULE,
-    )
-    .toArray().length;
-  if (retired) return 0;
-  return sql
+export function cleanupWake(
+  core: Core,
+  retired: (post: Post) => boolean,
+): number | null {
+  if (inactive(core).some(retired)) return 0;
+  return core.storage.sql
     .exec<{ at: number | null }>(
       "SELECT MIN(next_attempt) AS at FROM sp_cleanup",
     )

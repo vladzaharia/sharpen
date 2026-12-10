@@ -1,12 +1,11 @@
-import { STICK_PUCK_OFF, STICK_PUCK_UNAVAILABLE } from "../copy";
+import { GOING_EXPIRED, STICK_PUCK_OFF, STICK_PUCK_UNAVAILABLE } from "../copy";
 import type { Access } from "../core/access";
 import type { Core } from "../core/module";
 import { moduleOn, modulesOf } from "../core/module-registry";
-import { privateReply } from "../discord-ui";
 import { InputError } from "../errors";
 import type { Interaction } from "../protocol";
 import type { Actor } from "../settings";
-import { isGoingId, profileRows, routeGoing } from "./going-discord";
+import { isGoingId, refuse, routeGoing } from "./going-discord";
 import { routeSettings } from "./settings-discord";
 
 /** The ids this module answers: its posts' controls and its section of the settings card. */
@@ -27,10 +26,9 @@ export function routeStickPuck(
 ): object {
   // The going controls answer a module that is off or broken with a private refusal of their own.
   if (isGoingId(i.data?.custom_id ?? "")) {
-    if (spBroken(core))
-      return privateReply(STICK_PUCK_UNAVAILABLE, profileRows());
+    if (spBroken(core)) return refuse(i, STICK_PUCK_UNAVAILABLE);
     if (!moduleOn(modulesOf(core.storage), "stick-puck"))
-      return privateReply(STICK_PUCK_OFF, profileRows());
+      return refuse(i, STICK_PUCK_OFF);
     return routeGoing(core, i, actor.id);
   }
   if (spBroken(core))
@@ -44,6 +42,6 @@ export function routeStickPuck(
   throw new InputError(
     "This control is no longer available.",
     undefined,
-    "This button expired",
+    GOING_EXPIRED,
   );
 }

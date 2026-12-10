@@ -12,10 +12,10 @@ import type { Core, Post } from "../src/core/module";
 import { setModule } from "../src/core/module-registry";
 import { InputError } from "../src/errors";
 import type { Interaction } from "../src/protocol";
-import { arenaOptions, goingFor, setPicks } from "../src/stick-puck/going";
+import { arenaOptions, setPicks } from "../src/stick-puck/going";
 import { stickPuckModule } from "../src/stick-puck/module";
 import { SEATTLE } from "../src/stick-puck/packs";
-import { arenaWeekOf, spWeek } from "../src/stick-puck/posts";
+import { arenaWeekOf, goingFor, spWeek } from "../src/stick-puck/posts";
 import { saveSpSettings } from "../src/stick-puck/settings";
 import { stickPuckTick } from "../src/stick-puck/tick";
 import {
@@ -119,10 +119,14 @@ const press = (
   user: string,
   values?: string[],
   id = nextId(),
+  source: "public" | "private" = custom_id.startsWith("sp:going:")
+    ? "public"
+    : "private",
 ): Interaction =>
   interaction({
     id,
     type: 3,
+    message: { id: nextId(), flags: source === "private" ? 64 : 0 },
     member: {
       user: { id: user, username: "Skater" },
       roles: [],
@@ -402,7 +406,7 @@ describe("the private Going message", () => {
     expect(refused.type).toBe(7);
     expectRich(refused.data as never);
     expect(words(refused)).toMatch(
-      /^## .* Already started\nYour picks didn't change$/,
+      /^## .* Already started\nYour picks didn’t change$/,
     );
     expect(picksOf(refused)).toEqual([a]);
     expect(selects(refused)[0]?.options?.map((o) => o.value)).toEqual(
@@ -418,7 +422,7 @@ describe("the private Going message", () => {
     for (const value of ["kraken:1:", other]) {
       const refused = await handled(press(PICK("kraken"), MAYA, [a, value]));
       expect(words(refused)).toMatch(
-        /No longer scheduled\nYour picks didn't change$/,
+        /No longer scheduled\nYour picks didn’t change$/,
       );
       expect(selects(refused)).toHaveLength(1);
     }
@@ -479,7 +483,7 @@ describe("the private Going message", () => {
   it("answers an id it does not know with a card that leads to the profile", async () => {
     const expired = await handled(press(`sp:going:${WEEK}:nowhere`, MAYA));
     expectRich(expired.data as never);
-    expect(words(expired)).toContain("This button expired");
+    expect(words(expired)).toContain("This has expired");
     expect(JSON.stringify(expired)).toContain("profile:activity");
   });
 
@@ -491,10 +495,41 @@ describe("the private Going message", () => {
       const reply = await handled(
         press(id, MAYA, unstarted("kraken").slice(0, 1)),
       );
-      expect(reply.type).toBe(4);
+      // A select inside the private picker is updated in place; a control on the arena's message opens a private message.
+      expect(reply.type).toBe(id === BUTTON("kraken") ? 4 : 7);
+      expect(((reply.data.flags as number) & 64) === 64).toBe(reply.type === 4);
       expectRich(reply.data as never);
       expect(words(reply)).toMatch(/^## <:\w+:\d+> Stick and Puck is off$/);
       expect(JSON.stringify(reply)).toContain("profile:activity");
+    }
+    const fromChannel = await handled(
+      press(PICK("kraken"), MAYA, [], nextId(), "public"),
+    );
+    expect(fromChannel.type).toBe(4);
+    expect((fromChannel.data.flags as number) & 64).toBe(64);
+    expect(await rows()).toEqual([]);
+  });
+
+  it("answers an id it cannot use by where it came from, never over the arena's message", async () => {
+    const bad = [
+      `sp:going:${WEEK}:nowhere`,
+      "sp:going:2026-12-15:kraken",
+      "sp:going:2026-02-31:kraken",
+      "sp:going-pick:2026-12-15:kraken",
+      "sp:going-day:2026-02-31:kraken",
+    ];
+    for (const id of bad) {
+      const fromChannel = await handled(
+        press(id, MAYA, [], nextId(), "public"),
+      );
+      expect(fromChannel.type).toBe(4);
+      expect((fromChannel.data.flags as number) & 64).toBe(64);
+
+      const inPicker = await handled(press(id, MAYA, [], nextId(), "private"));
+      expect(inPicker.type).toBe(7);
+      expect((inPicker.data.flags as number) & 64).toBe(0);
+      expect(words(inPicker)).toContain("This has expired");
+      expectRich(inPicker.data as never);
     }
     expect(await rows()).toEqual([]);
   });
@@ -536,6 +571,62 @@ describe("going end to end", () => {
     expect(await rev("kraken")).toBe(1);
   });
 
+  it("switches from the day picker to one select when an arena drops from 26 sessions to 25", async () => {
+    const rink = "snoking-renton";
+    const trim = (keep: number) => {
+      const mine = sessionsOf(rink).filter(
+        (s) => s.startsAt * 1000 > Date.now(),
+      );
+      const drop = new Set(mine.slice(keep).map((s) => s.ref));
+      feed.sessions = sessionsOf(...RINKS).filter(
+        (s) => s.rinkId !== rink || !drop.has(s.ref),
+      );
+      feed.version++;
+    };
+    trim(26);
+    await pass();
+    const many = await handled(press(BUTTON(rink), MAYA));
+    expect(selects(many).map((s) => s.custom_id)).toEqual([DAY(rink)]);
+    trim(25);
+    await pass();
+    const few = await handled(press(BUTTON(rink), MAYA));
+    const [menu, ...others] = selects(few);
+    expect(others).toEqual([]);
+    expect(menu?.custom_id).toBe(PICK(rink));
+    expect(menu?.options).toHaveLength(25);
+  });
+
+  it("keeps a stored reply for 15 minutes and then deletes it, leaving other keys alone", async () => {
+    const [a, b] = unstarted("kraken") as [string, string];
+    const snowflake = (ms: number) =>
+      ((BigInt(ms) - 1_420_070_400_000n) << 22n).toString();
+    const old = snowflake(Date.now() - 20 * 60_000);
+    const fresh = snowflake(Date.now() - 5 * 60_000);
+    await handled(press(PICK("kraken"), MAYA, [a], old));
+    const first = await handled(press(PICK("kraken"), THEO, [a], fresh));
+    await inCore((core) =>
+      core.storage.sql.exec(
+        "INSERT INTO mutations VALUES ('other:1', '{}'), ('sp-int:not-a-number', '{}')",
+      ),
+    );
+    await pass();
+    const kept = () =>
+      inCore((core) =>
+        core.storage.sql
+          .exec<{ id: string }>("SELECT id FROM mutations ORDER BY id")
+          .toArray()
+          .map((r) => r.id)
+          .filter((id) => id.startsWith("sp-int:") || id === "other:1"),
+      );
+    expect(await kept()).toEqual(
+      [`sp-int:${fresh}`, "sp-int:not-a-number", "other:1"].sort(),
+    );
+    // A repeat inside the window still gets the first reply and writes nothing.
+    const again = await handled(press(PICK("kraken"), THEO, [a, b], fresh));
+    expect(again).toEqual(first);
+    expect(await rows(THEO)).toEqual([{ session_key: a, user_id: THEO }]);
+  });
+
   it("shows three members and +1 more for the fourth", async () => {
     const [a] = unstarted("kraken") as [string];
     for (const user of [MAYA, THEO, JUN])
@@ -555,7 +646,7 @@ describe("going end to end", () => {
     expect(text).not.toContain(`<@${SAM}>`);
   });
 
-  it("adds a continuation when picks push an arena past the limit, with I'm going on the last part", async () => {
+  it("adds a continuation when picks push an arena past the limit, with I’m going on the last part", async () => {
     const renton = unstarted("snoking-renton");
     // Four members on the first 16 sessions: three shown and "+1 more", still one message.
     await inCore((core) => {
@@ -606,6 +697,20 @@ describe("going end to end", () => {
         .concat(sent("PATCH"))
         .every((c) => named(c) === "snoking-renton"),
     ).toBe(true);
+  });
+
+  it("still shows a member who left the server as a mention, and nothing throws", async () => {
+    const [a] = unstarted("kraken") as [string];
+    // No member record exists for this id: the line is built from the id alone.
+    const gone = "100000000000000999";
+    await handled(press(PICK("kraken"), gone, [a]));
+    const rendered = await inCore((core) => {
+      const post = core.storage.sql
+        .exec<Post>("SELECT * FROM posts WHERE id = ?", `sp:${WEEK}:kraken`)
+        .one();
+      return JSON.stringify(spWeek.render(core, post));
+    });
+    expect(rendered).toContain(`<@${gone}>`);
   });
 
   it("drops the going line of a session whose time changed", async () => {

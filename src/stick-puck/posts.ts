@@ -17,6 +17,8 @@ export const spPostId = (monday: string, rinkId: string, part = 1) =>
   part === 1 ? `sp:${monday}:${rinkId}` : `sp:${monday}:${rinkId}:${part}`;
 const POST_ID = /^sp:(\d{4}-\d{2}-\d{2}):([a-z0-9-]+)(?::(\d+))?$/;
 const LATE_MS = 15 * 60_000;
+/** The error the delivery records for a message a moderator deleted (a 404 on its edit); its message_id is dead. */
+const DELETED = "Announcement was deleted.";
 
 export const parseSpPostId = (id: string) => {
   const match = POST_ID.exec(id);
@@ -76,6 +78,29 @@ const arenaRow = (core: Core, pack: PackId, monday: string, rinkId: string) =>
     )
     .toArray()[0];
 
+/** Who is going to each session of an arena's week, in the order they joined. */
+export function goingFor(
+  sql: Pick<SqlStorage, "exec">,
+  packId: PackId,
+  monday: string,
+  rinkId: string,
+): Map<string, string[]> {
+  const going = new Map<string, string[]>();
+  for (const row of sql
+    .exec<{ session_key: string; user_id: string }>(
+      "SELECT session_key, user_id FROM sp_going WHERE pack_id = ? AND week_start = ? AND rink_id = ? ORDER BY joined_at, rowid",
+      packId,
+      monday,
+      rinkId,
+    )
+    .toArray())
+    going.set(row.session_key, [
+      ...(going.get(row.session_key) ?? []),
+      row.user_id,
+    ]);
+  return going;
+}
+
 /** One arena's week from the stored snapshot and picks; null without a snapshot or for a rink the pack lacks. */
 export function arenaWeekOf(
   core: Core,
@@ -88,19 +113,6 @@ export function arenaWeekOf(
   const rink = pack.rinks.find((r) => r.id === rinkId);
   const snapshot = spSnapshot(core, packId, monday);
   if (!rink || !snapshot) return null;
-  const going = new Map<string, string[]>();
-  for (const row of core.storage.sql
-    .exec<{ session_key: string; user_id: string }>(
-      "SELECT session_key, user_id FROM sp_going WHERE pack_id = ? AND week_start = ? AND rink_id = ? ORDER BY joined_at, rowid",
-      packId,
-      monday,
-      rinkId,
-    )
-    .toArray())
-    going.set(row.session_key, [
-      ...(going.get(row.session_key) ?? []),
-      row.user_id,
-    ]);
   return {
     pack,
     rink,
@@ -112,7 +124,7 @@ export function arenaWeekOf(
       fetchedAt: null,
       stale: false,
     },
-    going,
+    going: goingFor(core.storage.sql, packId, monday, rinkId),
   };
 }
 
@@ -204,7 +216,7 @@ function syncArena(
       `INSERT INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module, subject)
        VALUES (?, ?, ?, ?, ?, 0, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
-         message_id = CASE WHEN posts.channel_id <> excluded.channel_id THEN NULL ELSE posts.message_id END,
+         message_id = CASE WHEN posts.channel_id <> excluded.channel_id OR posts.last_error = ? THEN NULL ELSE posts.message_id END,
          channel_id = excluded.channel_id, active = 1,
          revision = posts.revision + 1, generation = posts.generation + 1, attempts = 0, next_attempt = 0
        WHERE posts.channel_id <> excluded.channel_id
@@ -216,6 +228,7 @@ function syncArena(
       first ?? Math.max(at, now),
       MODULE,
       monday,
+      DELETED,
       rearm ? 1 : 0,
     );
   }

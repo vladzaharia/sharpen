@@ -28,3 +28,7 @@ export function zoneLabel(timeZone: string, at = Date.now()): string {
     return generic.replace(/ Time$/, " time");
   return name("short") ?? timeZone;
 }
+
+/** The zone without the word "time", for a label that already says time: "Pacific", "Eastern". */
+export const zoneName = (timeZone: string, at = Date.now()): string =>
+  zoneLabel(timeZone, at).replace(/ time$/, "");

@@ -1,8 +1,8 @@
 import { runModuleStep } from "../core/delivery";
-import type { Core } from "../core/module";
+import type { Core, Post } from "../core/module";
 import { cleanupWake, collectRetired, deleteNoted } from "./cleanup";
 import { packOf } from "./packs";
-import { syncArenaPosts } from "./posts";
+import { spWeek, syncArenaPosts } from "./posts";
 import { dueWeeks, publishAt, pullWeeks, weekStarts } from "./schedule";
 import { type SpSettings, serverZone, spChannel, spSettings } from "./settings";
 import { localDate, mondayOf } from "./time";
@@ -10,6 +10,9 @@ import type { Pack, WeekSnapshot } from "./types";
 
 const HOUR = 3_600_000;
 const LATE_MS = 15 * 60_000;
+const DISCORD_EPOCH = 1_420_070_400_000;
+/** Discord sends an interaction again only within minutes; a stored reply older than this is never read. */
+const REPLAY_MS = 15 * 60_000;
 
 /** Pulls the weeks, posts what is due from the stored weeks, removes what is retired and prunes. Each is its own step, so a feed that is down never holds back a stored week. Does nothing, and asks no one, until an area and a channel are set. */
 export async function stickPuckTick(core: Core): Promise<void> {
@@ -17,10 +20,12 @@ export async function stickPuckTick(core: Core): Promise<void> {
   const pack = packOf(s.area);
   if (pack && spChannel(core)) await work(core, s, pack);
   await runModuleStep(core.storage, "stick-puck", "tick:clean", async () => {
-    collectRetired(core);
+    collectRetired(core, (post) => retired(core, post));
     await deleteNoted(core);
   });
 }
+
+const retired = (core: Core, post: Post) => spWeek.render(core, post) === null;
 
 async function work(core: Core, s: SpSettings, pack: Pack): Promise<void> {
   const sql = core.storage.sql;
@@ -60,6 +65,12 @@ async function work(core: Core, s: SpSettings, pack: Pack): Promise<void> {
     );
     for (const table of ["sp_weeks", "sp_arenas", "sp_going"])
       sql.exec(`DELETE FROM ${table} WHERE week_start < ?`, current);
+    // The replies kept for a repeated delivery: the mutations table has no age, so it comes from the snowflake id.
+    sql.exec(
+      "DELETE FROM mutations WHERE id GLOB 'sp-int:[0-9]*' AND ((CAST(substr(id, 8) AS INTEGER) >> 22) + ?) < ?",
+      DISCORD_EPOCH,
+      Date.now() - REPLAY_MS,
+    );
   });
 }
 
@@ -67,7 +78,7 @@ async function work(core: Core, s: SpSettings, pack: Pack): Promise<void> {
 export function stickPuckWake(core: Core): number[] {
   const s = spSettings(core.storage.sql);
   const pack = packOf(s.area);
-  const clean = cleanupWake(core);
+  const clean = cleanupWake(core, (post) => retired(core, post));
   if (!pack || !spChannel(core))
     return clean === null ? [] : [clean || Date.now()];
   const now = Date.now();

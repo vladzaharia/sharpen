@@ -321,42 +321,107 @@ describe("the section's lines", () => {
     expect(text).not.toContain("Posts ");
   });
 
-  it("says nothing about posting before the first post and says where after it", async () => {
+  it("says where it posts, before and after the first post, and never that it posted", async () => {
     discord();
     await configure();
     expect(await card()).toContain(`Posts Sunday at 6 PM in <#${CHANNEL}>`);
-    expect(await card()).not.toContain("Posted this week");
     await handled(submit());
-    expect(await card()).not.toContain("Posted this week");
     await pass();
-    expect(await card()).toContain(`Posted this week in <#${CHANNEL}>`);
+    const after = await card();
+    expect(after).toContain(`Posts Sunday at 6 PM in <#${CHANNEL}>`);
+    expect(after).not.toContain("Posted this week");
   });
 
-  it("names the channel of a week's post that did not go out, until one does, and ignores last week", async () => {
+  it("names the channel of a week's post that gave up in place of the Posts line, until one does, and ignores last week", async () => {
     expectLogs("post_unavailable");
     discord(403);
     await handled(submit());
     await pass();
     const failed = await card();
     expect(failed).toContain(`Couldn’t post in <#${CHANNEL}>`);
-    expect(failed).not.toMatch(/Repost|Announcement|denied/);
-    expect(failed).not.toContain("Posted this week");
+    expect(failed).not.toContain("Posts Sunday");
+    expect(failed).not.toMatch(/Repost|Announcement|denied|Posted this week/);
     discord();
     await handled(submit());
     await pass();
     const fixed = await card();
     expect(fixed).not.toContain("Couldn’t post");
-    expect(fixed).toContain(`Posted this week in <#${CHANNEL}>`);
+    expect(fixed).toContain(`Posts Sunday at 6 PM in <#${CHANNEL}>`);
     await sql((db) =>
       db.exec(
-        "UPDATE posts SET last_error = 'Discord denied access to the channel.' WHERE id = (SELECT id FROM posts WHERE module = 'stick-puck' LIMIT 1)",
+        "UPDATE posts SET active = 0, last_error = 'Discord denied access to the channel.' WHERE id = (SELECT id FROM posts WHERE module = 'stick-puck' LIMIT 1)",
       ),
     );
+    expect(await card()).toContain("Couldn’t post");
     await sql((db) =>
       db.exec(
         "UPDATE posts SET subject = '2026-11-30' WHERE last_error IS NOT NULL",
       ),
     );
+    expect(await card()).not.toContain("Couldn’t post");
+  });
+
+  it("shows no warning while an error is still being retried", async () => {
+    discord();
+    await handled(submit());
+    await pass();
+    await sql((db) =>
+      db.exec(
+        "UPDATE posts SET last_error = 'Discord kept failing. Repost to try again.' WHERE module = 'stick-puck'",
+      ),
+    );
+    const text = await card();
+    expect(text).not.toContain("Couldn’t post");
+    expect(text).toContain(`Posts Sunday at 6 PM in <#${CHANNEL}>`);
+  });
+
+  it("posts a new message after a moderator deleted the old one and the settings are saved", async () => {
+    expectLogs("post_unavailable");
+    discord();
+    await handled(submit());
+    await pass();
+    const ids = () =>
+      sql((db) =>
+        db
+          .exec<{ id: string; message_id: string | null }>(
+            "SELECT id, message_id FROM posts WHERE module = 'stick-puck' ORDER BY id",
+          )
+          .toArray(),
+      );
+    const before = await ids();
+    expect(before.every((r) => r.message_id)).toBe(true);
+    // The next edit finds the message gone.
+    outbound.mockImplementation(async (url, init) => {
+      calls.push({ method: String(init?.method), url: String(url) });
+      return init?.method === "PATCH"
+        ? new Response("{}", { status: 404 })
+        : init?.method === "DELETE"
+          ? new Response(null, { status: 204 })
+          : Response.json({ id: nextId() });
+    });
+    await sql((db) =>
+      db.exec(
+        "UPDATE posts SET revision = revision + 1 WHERE module = 'stick-puck'",
+      ),
+    );
+    await pass();
+    expect(await card()).toContain(`Couldn’t post in <#${CHANNEL}>`);
+    // A post that gave up keeps its message until it is re-armed; nothing deletes it.
+    expect((await ids()).map((r) => r.message_id)).toEqual(
+      before.map((r) => r.message_id),
+    );
+    expect(calls.filter((c) => c.method === "DELETE")).toHaveLength(0);
+    discord();
+    await handled(submit());
+    await pass();
+    const after = await ids();
+    expect(after.every((r) => r.message_id)).toBe(true);
+    expect(after.map((r) => r.message_id)).not.toEqual(
+      before.map((r) => r.message_id),
+    );
+    expect(
+      calls.filter((c) => c.method === "POST" && posted(c.url)),
+    ).toHaveLength(7);
     expect(await card()).not.toContain("Couldn’t post");
   });
 
@@ -420,7 +485,7 @@ describe("a save and the clock", () => {
     await configure();
     expect(
       words(await handled(press("sharpen:settings:stick-puck:edit"))),
-    ).toContain("Post time (Eastern time)");
+    ).toContain("Post time (Eastern)");
     // Sunday 6 PM in New York is 23:00 UTC; the week starts Monday in Seattle.
     vi.setSystemTime(new Date("2026-12-13T22:59:00Z"));
     await pass(2);

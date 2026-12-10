@@ -119,7 +119,7 @@ export const SHARPENING_MODULE = "Sharpening";
 export const noStickAndPuck = (range: string) => `No Stick and Puck ${range}`;
 export const SCHEDULE_NOT_AVAILABLE = "Schedule not available";
 export const GOING = "Going";
-export const IM_GOING = "I'm going";
+export const IM_GOING = "I’m going";
 export const CONTINUED = "continued";
 export const ARENA_SITE = "Arena site";
 export const STICK_PUCK_UNAVAILABLE = "Stick and Puck is unavailable";
@@ -128,12 +128,14 @@ export const STICK_PUCK_OFF = `${MODULE_NAMES["stick-puck"]} is off`;
 export const goingTo = (count: number) =>
   `Going to ${counted(count, "session")}`;
 export const NOT_GOING = "Not going to any";
-export const PICKS_UNCHANGED = "Your picks didn't change";
+export const PICKS_UNCHANGED = "Your picks didn’t change";
 export const GOING_STARTED = "Already started";
 export const GOING_GONE = "No longer scheduled";
 export const GOING_NO_SESSIONS = "No sessions left";
 export const GOING_WEEK_ENDED = "This week has ended";
-export const GOING_EXPIRED = "This button expired";
+/** Answers a button and a select alike. */
+export const GOING_EXPIRED = "This has expired";
+export const GOING_NOT_OFFERED = "Choose from the sessions listed";
 export const CHOOSE_SESSIONS = "Choose sessions";
 export const CHOOSE_DAY = "Choose a day";
 /** The settings card's line for a week's post that did not go out. */

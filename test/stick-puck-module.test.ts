@@ -10,7 +10,7 @@ import {
   spChannel,
   spSettings,
 } from "../src/stick-puck/settings";
-import { zoneLabel } from "../src/zones";
+import { zoneLabel, zoneName } from "../src/zones";
 import { workshop } from "./helpers";
 
 const LA = "America/Los_Angeles";
@@ -98,6 +98,9 @@ describe("zone names", () => {
       /^[A-Z][a-z]+( [A-Z][a-z]+)* time$/,
     );
     expect(zoneLabel("Europe/London")).not.toContain("/");
+    expect(zoneName("America/Los_Angeles")).toBe("Pacific");
+    expect(zoneName("America/New_York")).toBe("Eastern");
+    expect(zoneName("Europe/London")).toBe("United Kingdom");
   });
 });
 

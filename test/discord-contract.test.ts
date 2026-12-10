@@ -416,7 +416,7 @@ describe("linkedMessage", () => {
             {
               type: 2,
               style: 3,
-              label: "I'm going",
+              label: "I’m going",
               custom_id: "sp:going:2026-12-14:kraken",
             },
           ],

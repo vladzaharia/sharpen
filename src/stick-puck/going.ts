@@ -1,11 +1,12 @@
 import { Temporal } from "@js-temporal/polyfill";
+import { GOING_EXPIRED, GOING_NOT_OFFERED } from "../copy";
 import type { Core } from "../core/module";
 import { InputError } from "../errors";
-import { syncArenaPosts } from "./posts";
+import { goingFor, syncArenaPosts } from "./posts";
 import { type ArenaWeek, dayLabel, loaded } from "./render";
 import { spSettings } from "./settings";
 import { localDate } from "./time";
-import { type PackId, type Session, sessionKey } from "./types";
+import { type Session, sessionKey } from "./types";
 
 export type SessionOption = { key: string; label: string };
 
@@ -51,29 +52,6 @@ export function arenaOptions(week: ArenaWeek, now: number): SessionOption[] {
   return options;
 }
 
-/** Who is going to each session of an arena's week, in the order they joined. */
-export function goingFor(
-  sql: Pick<SqlStorage, "exec">,
-  packId: PackId,
-  monday: string,
-  rinkId: string,
-): Map<string, string[]> {
-  const going = new Map<string, string[]>();
-  for (const row of sql
-    .exec<{ session_key: string; user_id: string }>(
-      "SELECT session_key, user_id FROM sp_going WHERE pack_id = ? AND week_start = ? AND rink_id = ? ORDER BY joined_at, rowid",
-      packId,
-      monday,
-      rinkId,
-    )
-    .toArray())
-    going.set(row.session_key, [
-      ...(going.get(row.session_key) ?? []),
-      row.user_id,
-    ]);
-  return going;
-}
-
 /** Sets the member's picks among `offered` to `picked`, keeping joined_at for kept picks. Bumps sp_arenas.going_rev and
  *  re-syncs the arena posts only on change. InputError when picked is not inside offered. Caller's transaction. */
 export function setPicks(
@@ -87,9 +65,9 @@ export function setPicks(
 ): boolean {
   const sql = core.storage.sql;
   const pack = spSettings(sql).area;
-  if (!pack) throw new InputError("This button expired.");
+  if (!pack) throw new InputError(GOING_EXPIRED);
   if (!picked.every((key) => offered.includes(key)))
-    throw new InputError("Choose from the sessions listed.");
+    throw new InputError(GOING_NOT_OFFERED);
   const mine = new Set(
     [...goingFor(sql, pack, monday, rinkId)]
       .filter(([key, users]) => offered.includes(key) && users.includes(userId))

@@ -448,6 +448,51 @@ describe("retired posts", () => {
     expect(sent("DELETE")).toHaveLength(0);
   });
 
+  it("deletes the message of a post retired on purpose even when its last edit had failed, and keeps one that gave up", async () => {
+    const renton = fixtureSessions().filter(
+      (s) => s.rinkId === "snoking-renton",
+    );
+    const extra = Array.from({ length: 70 }, (_, i): Session => {
+      const base = renton[i % renton.length] as Session;
+      return { ...base, ref: `extra-${i}`, startsAt: base.startsAt + 60 };
+    });
+    feed.weeks.set(
+      WEEK,
+      snapshotOf(WEEK, [...fixtureSessions(), ...extra], "long"),
+    );
+    now("2026-12-14T02:05:00Z");
+    await pass();
+    const part2 = `sp:${WEEK}:snoking-renton:2`;
+    const kraken = `sp:${WEEK}:kraken`;
+    const rowOf = async (id: string) =>
+      (await spPosts()).find((p) => p.id === id);
+    const continuation = (await rowOf(part2))?.message_id;
+    const failed = (await rowOf(kraken))?.message_id;
+    expect(continuation).toBeTruthy();
+    // The continuation's last edit failed in passing; the other post gave up (its message was deleted in Discord).
+    await runInDurableObject(workshop(), (_instance, state) => {
+      state.storage.sql.exec(
+        "UPDATE posts SET last_error = 'Discord kept failing. Repost to try again.' WHERE id = ?",
+        part2,
+      );
+      state.storage.sql.exec(
+        "UPDATE posts SET active = 0, last_error = 'Announcement was deleted.' WHERE id = ?",
+        kraken,
+      );
+    });
+    // The continuation is no longer needed.
+    feed.weeks.set(
+      WEEK,
+      snapshotOf(WEEK, fixtureSessions(["snoking-renton"]), "short"),
+    );
+    calls.length = 0;
+    now("2026-12-14T02:10:00Z");
+    await pass(3);
+    expect(await rowOf(part2)).toMatchObject({ active: 0, message_id: null });
+    expect(deletedIds()).toEqual([continuation]);
+    expect((await rowOf(kraken))?.message_id).toBe(failed);
+  });
+
   it("deletes the messages when the area is cleared", async () => {
     const old = [
       ...(await messagesOf(PAST)),

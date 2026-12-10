@@ -4,7 +4,12 @@ import {
   ModalBuilder,
   StringSelectMenuBuilder,
 } from "@discordjs/builders";
-import { MISSING, MODULE_NAMES, stickPuckPostFailed } from "../copy";
+import {
+  GOING_EXPIRED,
+  MISSING,
+  MODULE_NAMES,
+  stickPuckPostFailed,
+} from "../copy";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
 import { modalValue, richMessage } from "../discord-ui";
@@ -12,7 +17,7 @@ import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { Interaction } from "../protocol";
 import { type Actor, isAdmin } from "../settings";
-import { zoneLabel } from "../zones";
+import { zoneName } from "../zones";
 import { PACKS, packOf } from "./packs";
 import { syncArenaPosts } from "./posts";
 import {
@@ -38,39 +43,35 @@ const hourLabel = (hour: number) =>
   `${hour % 12 || 12} ${hour < 12 ? "AM" : "PM"}`;
 const warned = (line: string) => `${textEmoji("warning")} ${line}`.trim();
 
-/** This week's posts in the channel, from the first of this week on: whether one has not gone out, and whether one is on Discord. */
-function weekPosts(core: Core, s: SpSettings) {
+/** Whether a post of this week or later in the channel has given up: inactive with its error kept. A transient error is still being retried and does not count. */
+function weekFailing(core: Core, s: SpSettings): boolean {
   const pack = packOf(s.area);
-  if (!pack || !s.channelId) return { failing: false, posted: false };
+  if (!pack || !s.channelId) return false;
   const monday = mondayOf(
     localDate(Math.floor(Date.now() / 1000), pack.timeZone),
   );
-  const row = core.storage.sql
-    .exec<{ failing: number; posted: number }>(
-      `SELECT COALESCE(MAX(last_error IS NOT NULL), 0) AS failing,
-              COALESCE(MAX(message_id IS NOT NULL AND subject = ?), 0) AS posted
-       FROM posts WHERE module = 'stick-puck' AND channel_id = ? AND subject >= ?`,
-      monday,
-      s.channelId,
-      monday,
-    )
-    .one();
-  return { failing: row.failing === 1, posted: row.posted === 1 };
+  return (
+    core.storage.sql
+      .exec(
+        "SELECT 1 FROM posts WHERE module = 'stick-puck' AND channel_id = ? AND subject >= ? AND active = 0 AND last_error IS NOT NULL LIMIT 1",
+        s.channelId,
+        monday,
+      )
+      .toArray().length > 0
+  );
 }
 
-/** The section's lines: what is set, what the server will receive, and a post that has not gone out. */
+/** The section's lines: what is set, and what the server will receive or, in its place, that a post gave up. */
 export function sectionLines(core: Core, s: SpSettings): string[] {
-  const { failing } = weekPosts(core, s);
   return [
     s.area ? `Area · ${PACKS[s.area].name}` : warned(`Area · ${MISSING}`),
     s.area && s.channelId
-      ? `Posts ${DAYS[s.postDay]} at ${hourLabel(s.postHour)} in <#${s.channelId}>`
+      ? weekFailing(core, s)
+        ? warned(stickPuckPostFailed(s.channelId))
+        : `Posts ${DAYS[s.postDay]} at ${hourLabel(s.postHour)} in <#${s.channelId}>`
       : s.channelId
         ? `Channel · <#${s.channelId}>`
         : warned(`Channel · ${MISSING}`),
-    ...(failing && s.channelId
-      ? [warned(stickPuckPostFailed(s.channelId))]
-      : []),
   ];
 }
 
@@ -79,12 +80,7 @@ export function stickPuckCard(core: Core) {
   const s = spSettings(core.storage.sql);
   return richMessage(
     MODULE_NAMES["stick-puck"],
-    [
-      ...sectionLines(core, s),
-      ...(s.channelId && weekPosts(core, s).posted
-        ? [`Posted this week in <#${s.channelId}>`]
-        : []),
-    ],
+    sectionLines(core, s),
     [
       {
         type: 1,
@@ -153,7 +149,7 @@ function editModal(core: Core) {
         .setChannelSelectMenuComponent(channel),
       new LabelBuilder().setLabel("Post day").setStringSelectMenuComponent(day),
       new LabelBuilder()
-        .setLabel(`Post time (${zoneLabel(serverZone(core))})`)
+        .setLabel(`Post time (${zoneName(serverZone(core))})`)
         .setStringSelectMenuComponent(hour),
     );
   return { type: 9, data: modal.toJSON() };
@@ -176,7 +172,7 @@ export function routeSettings(
     throw new InputError(
       "This control is no longer available.",
       undefined,
-      "This button expired",
+      GOING_EXPIRED,
     );
   const value = (key: string) => modalValue(i, key)?.values?.[0];
   return runMutation(core.storage, "mutations", `sp-int:${i.id}`, () => {

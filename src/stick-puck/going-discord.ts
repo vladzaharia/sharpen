@@ -1,4 +1,5 @@
 import { ActionRowBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
+import { Temporal } from "@js-temporal/polyfill";
 import {
   ARENA_SITE,
   CHOOSE_DAY,
@@ -20,6 +21,7 @@ import { escapeMarkdown, keepOrder } from "../discord-layout";
 import { privateMessage, privateReply, richMessage } from "../discord-ui";
 import { componentEmoji, textEmoji } from "../emojis";
 import type { Interaction, Message, MessageRows } from "../protocol";
+import { refusalRows } from "../team/dm";
 import { arenaOptions, type SessionOption, setPicks } from "./going";
 import { PACKS } from "./packs";
 import { arenaWeekOf } from "./posts";
@@ -30,7 +32,6 @@ import { sessionKey } from "./types";
 
 /** Discord's most options in one select. */
 const MOST = 25;
-const RED = 0xc9463d;
 const ID =
   /^sp:(going|going-day|going-pick):(\d{4}-\d{2}-\d{2}):([a-z0-9-]+)(?::(\d{4}-\d{2}-\d{2}))?$/;
 
@@ -111,12 +112,8 @@ export function goingMessage(
   }
   const name = escapeMarkdown(week.rink.name);
   if (notice)
-    return richMessage(
-      `${textEmoji("denied")} ${notice}`,
-      [PICKS_UNCHANGED],
-      keepOrder(rows),
-      [],
-      RED,
+    return unprivate(
+      privateReply(notice, keepOrder(rows), PICKS_UNCHANGED).data,
     );
   const line = mine.size
     ? `${textEmoji("answer_in")} ${goingTo(mine.size)}`.trim()
@@ -124,19 +121,11 @@ export function goingMessage(
   return richMessage(name, [line], keepOrder(rows));
 }
 
-export const profileRows = (): MessageRows => [
-  {
-    type: 1,
-    components: [
-      {
-        type: 2,
-        style: 2,
-        label: "Open Profile",
-        custom_id: "profile:activity",
-      },
-    ],
-  },
-];
+/** A private reply's message without the private flag, for a reply that updates a message in place. */
+const unprivate = (message: Message): Message => ({
+  ...message,
+  flags: (message.flags ?? 0) & ~64,
+});
 
 /** The refusal card, with the arena's site as its control when the arena is known; the profile otherwise. */
 function refusal(title: string, rinkId?: string): Message {
@@ -150,9 +139,27 @@ function refusal(title: string, rinkId?: string): Message {
           components: [{ type: 2, style: 5, label: ARENA_SITE, url }],
         },
       ]
-    : profileRows();
-  return privateReply(title, rows).data;
+    : refusalRows(false);
+  return unprivate(privateReply(title, rows).data);
 }
+
+/** A refusal answered where it was asked: in place inside the private picker, else as a new private message, so a control on the arena's own message never overwrites it. */
+export function refuse(i: Interaction, title: string, rinkId?: string) {
+  const message = refusal(title, rinkId);
+  return ((i.message?.flags ?? 0) & 64) === 64
+    ? { type: 7, data: message }
+    : privateMessage(message);
+}
+
+const isMonday = (date: string) => {
+  try {
+    return (
+      Temporal.PlainDate.from(date, { overflow: "reject" }).dayOfWeek === 1
+    );
+  } catch {
+    return false;
+  }
+};
 
 /** Answers an `sp:going` control: the button opens the picker, the selects update it in place. */
 export function routeGoing(core: Core, i: Interaction, userId: string): object {
@@ -164,17 +171,14 @@ export function routeGoing(core: Core, i: Interaction, userId: string): object {
   const [, action, monday = "", rinkId = "", date] = match ?? [];
   const known = pack?.rinks.some((r) => r.id === rinkId);
   const opens = action === "going";
-  const answer = (message: Message) =>
-    opens ? privateMessage(message) : { type: 7, data: message };
-  if (!match || !pack || !known)
-    return answer(refusal(GOING_EXPIRED, known ? rinkId : undefined));
+  if (!match || !pack || !known || !isMonday(monday))
+    return refuse(i, GOING_EXPIRED, known ? rinkId : undefined);
   if (now >= weekBounds(monday, pack.timeZone).end * 1000)
-    return answer(refusal(GOING_WEEK_ENDED, rinkId));
+    return refuse(i, GOING_WEEK_ENDED, rinkId);
   const week = arenaWeekOf(core, pack.id, monday, rinkId, now);
-  if (!week || !loaded(week))
-    return answer(refusal(SCHEDULE_NOT_AVAILABLE, rinkId));
+  if (!week || !loaded(week)) return refuse(i, SCHEDULE_NOT_AVAILABLE, rinkId);
   const options = arenaOptions(week, now);
-  if (!options.length) return answer(refusal(GOING_NO_SESSIONS, rinkId));
+  if (!options.length) return refuse(i, GOING_NO_SESSIONS, rinkId);
   const open = (day?: string, notice?: string) =>
     goingMessage(core, monday, rinkId, userId, now, day, notice);
   if (opens) return privateMessage(open());
