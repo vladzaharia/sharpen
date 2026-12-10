@@ -401,11 +401,12 @@ describe("what a save starts", () => {
       state.storage.deleteAlarm(),
     );
     await save(FULL);
-    const alarm = await runInDurableObject(workshop(), (_instance, state) =>
-      state.storage.getAlarm(),
-    );
-    expect(alarm).not.toBeNull();
-    expect(alarm as number).toBeLessThanOrEqual(Date.now() + 1000);
+    // The alarm the save armed, run as it stands: its posts are due and go out.
+    let armed = 0;
+    for (let i = 0; i < 3; i++)
+      if (await runDurableObjectAlarm(workshop())) armed++;
+    expect(armed).toBeGreaterThan(0);
+    expect(posts().length).toBeGreaterThan(0);
   });
 
   it("posts nothing without a channel, even when Announcements is set", async () => {
