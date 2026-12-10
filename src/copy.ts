@@ -123,6 +123,19 @@ export const IM_GOING = "I'm going";
 export const CONTINUED = "continued";
 export const ARENA_SITE = "Arena site";
 export const STICK_PUCK_UNAVAILABLE = "Stick and Puck is unavailable";
+export const STICK_PUCK_OFF = `${MODULE_NAMES["stick-puck"]} is off`;
+/** The private Going message. */
+export const goingTo = (count: number) =>
+  `Going to ${counted(count, "session")}`;
+export const NOT_GOING = "Not going to any";
+export const PICKS_UNCHANGED = "Your picks didn't change";
+export const GOING_STARTED = "Already started";
+export const GOING_GONE = "No longer scheduled";
+export const GOING_NO_SESSIONS = "No sessions left";
+export const GOING_WEEK_ENDED = "This week has ended";
+export const GOING_EXPIRED = "This button expired";
+export const CHOOSE_SESSIONS = "Choose sessions";
+export const CHOOSE_DAY = "Choose a day";
 /** The settings card's line for a week's post that did not go out. */
 export const stickPuckPostFailed = (channelId: string) =>
   `Couldn’t post in <#${channelId}>`;
