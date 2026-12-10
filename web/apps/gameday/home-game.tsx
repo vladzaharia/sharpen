@@ -6,6 +6,7 @@ import { CapacityTicks } from "../../brand";
 import { clock } from "../../team/format";
 import { scopedSearch } from "../../workspace";
 import type { Home } from "./data";
+import { DutiesPanel } from "./duties";
 import { ListNudge } from "./game-actions";
 import { gameTitle } from "./gameday";
 import { Facts, Hero, useNow } from "./hero";
@@ -328,7 +329,19 @@ export function HomeGame({
         <Steps step={step} onStep={open} game={game} />
       </div>
       {game.roster && <LineupPanel game={game} />}
-      <NeedsPanel game={game} guild={guild} online={online} />
+      <div className="gd-side">
+        <NeedsPanel game={game} guild={guild} online={online} />
+        <DutiesPanel
+          guild={guild}
+          team={home.team.id}
+          gameId={game.id}
+          people={game.people.map((person) => ({
+            id: person.id,
+            name: person.name,
+            number: person.number,
+          }))}
+        />
+      </div>
       <nav className="player-panel gd-nav" aria-label="Team">
         <Link
           className="gd-nav-row"
