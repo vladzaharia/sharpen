@@ -52,6 +52,11 @@ function game(id, overrides = {}) {
     status: "scheduled",
     startsAt: now + 38 * 60,
     date: "2026-12-09",
+    time: "18:30",
+    minutes: 75,
+    source: "manual",
+    // The people a nudge reaches, the viewer not among them.
+    nudgeable: ["p4", "p5"],
     rink: "Rink 2",
     note: "",
     lockerRoom: null,
@@ -95,8 +100,9 @@ function game(id, overrides = {}) {
 const sizes = [
   ["phone", 390, 844],
   ["tablet", 820, 1180],
-  ["desktop", 1440, 900],
+  ["desktop", Number(process.env.SHARPEN_DESKTOP_WIDTH) || 1440, 900],
 ];
+const calledOff = (item) => ["cancelled", "postponed"].includes(item.status);
 const browser = await chromium.launch({ headless: true });
 const failures = [];
 
@@ -181,7 +187,9 @@ async function open(size, setup) {
       return route.fulfill({
         json: {
           date: "2026-12-09",
-          games: server.games,
+          games: server.games.filter((item) => !calledOff(item)),
+          calledOff: server.games.filter(calledOff),
+          teams: [{ id: "t1", name: "Blue Team", logo: logo("#2f6fed") }],
           timeZone: "America/Los_Angeles",
           csrf: server.csrf,
           viewer: server.viewer,
@@ -392,6 +400,55 @@ async function open(size, setup) {
         g.alerts = g.alerts.filter((a) => a.id !== payload.alertId);
         return lineupSaved();
       }
+      if (payload.action === "game-add") {
+        const added = game("g9", {
+          opponent: payload.opponent ?? "Wolves",
+          date: payload.date,
+          time: payload.time,
+          startsAt: now + 7 * 86_400,
+          rink: payload.rink || null,
+        });
+        server.games.push(added);
+        server.revision += 1;
+        return route.fulfill({
+          json: {
+            saved: true,
+            changed: true,
+            current: { gameId: added.id, status: "scheduled" },
+            revision: server.revision,
+          },
+        });
+      }
+      if (
+        g &&
+        ["game-cancel", "game-restore", "game-edit"].includes(payload.action)
+      ) {
+        if (payload.action === "game-cancel") g.status = "cancelled";
+        if (payload.action === "game-restore") g.status = "scheduled";
+        if (payload.action === "game-edit")
+          Object.assign(g, {
+            ...(payload.time ? { time: payload.time } : {}),
+            ...(payload.rink !== undefined ? { rink: payload.rink } : {}),
+          });
+        server.revision += 1;
+        return route.fulfill({
+          json: {
+            saved: true,
+            changed: true,
+            current: { gameId: g.id, status: g.status },
+            revision: server.revision,
+          },
+        });
+      }
+      if (g && payload.action === "game-nudge")
+        return route.fulfill({
+          json: {
+            saved: true,
+            changed: true,
+            current: { queued: g.nudgeable.length, at: now, quiet: false },
+            revision: server.revision,
+          },
+        });
       if (g && payload.action === "alert-claim")
         g.alerts = g.alerts.map((a) =>
           a.id === payload.alertId ? { ...a, claimedBy: "Vlad" } : a,
@@ -1367,6 +1424,177 @@ try {
       await t.page.locator(".conflict-line").waitFor({ state: "detached" });
       assert.equal(t.writes.length, before);
       assert.equal(t.server.games[0].mvp.personId, "p3");
+      await t.context.close();
+    }
+
+    // Add game from the list: the empty form, a refused time, then the saved game.
+    {
+      const t = await open(size, (s) => {
+        s.games = [];
+        s.action = (route, payload) => {
+          if (payload.action === "game-add" && payload.time === "02:30")
+            return route.fulfill({
+              status: 400,
+              json: {
+                error: "2:30 AM does not exist on that day.",
+                code: "bad-input",
+                field: "time",
+              },
+            });
+        };
+      });
+      await t.page.goto(url());
+      await t.page.getByText("No upcoming games.").waitFor();
+      await t.page.getByRole("button", { name: "Add game" }).click();
+      const dialog = t.page.getByRole("dialog", { name: "Add game" });
+      await dialog.getByLabel("Team name").waitFor();
+      assert.equal(
+        await dialog.getByLabel("Team", { exact: true }).count(),
+        0,
+        "one team has nothing to choose",
+      );
+      await noOverflow(t, "add game");
+      await shot(t, "add-game-empty");
+      await dialog.getByLabel("Team name").fill("Hawks");
+      await dialog.getByLabel("Date").fill("2027-03-14");
+      await dialog.getByLabel("Time").fill("02:30");
+      await dialog.getByLabel("Rink").fill("Rink 1");
+      const refused = await t.written(() =>
+        dialog.getByRole("button", { name: "Add game" }).click(),
+      );
+      assert.equal(refused.time, "02:30");
+      await dialog.getByText("2:30 AM does not exist on that day.").waitFor();
+      await shot(t, "add-game-error");
+      t.server.action = null;
+      await dialog.getByLabel("Time").fill("19:00");
+      const added = await t.written(() =>
+        dialog.getByRole("button", { name: "Add game" }).click(),
+      );
+      assert.deepEqual(
+        {
+          action: added.action,
+          teamId: added.teamId,
+          kind: added.kind,
+          opponent: added.opponent,
+          date: added.date,
+          time: added.time,
+          rink: added.rink,
+        },
+        {
+          action: "game-add",
+          teamId: "t1",
+          kind: "scrimmage",
+          opponent: "Hawks",
+          date: "2027-03-14",
+          time: "19:00",
+          rink: "Rink 1",
+        },
+      );
+      assert.ok(added.opId, "an add carries its op id");
+      await t.page
+        .getByRole("heading", { name: "Blue Team vs Hawks" })
+        .waitFor();
+      await t.context.close();
+    }
+
+    // Edit, Cancel and Restore from the game's Options.
+    {
+      const t = await open(size);
+      await t.page.goto(url("/g1"));
+      await t.page.getByRole("button", { name: "Options" }).click();
+      await t.page.getByRole("button", { name: "Edit game" }).click();
+      const edit = t.page.getByRole("dialog", { name: "Edit game" });
+      await edit.getByLabel("Time").fill("19:15");
+      await shot(t, "edit-game");
+      const edited = await t.written(() =>
+        edit.getByRole("button", { name: "Save" }).click(),
+      );
+      assert.deepEqual(
+        { action: edited.action, gameId: edited.gameId, time: edited.time },
+        { action: "game-edit", gameId: "g1", time: "19:15" },
+      );
+      assert.equal(edited.rink, undefined, "only what changed is sent");
+      await edit.waitFor({ state: "detached" });
+
+      await t.page.getByRole("button", { name: "Options" }).click();
+      await t.page.getByRole("button", { name: "Cancel game" }).click();
+      const confirm = t.page.getByRole("dialog", {
+        name: "Cancel Blue Team vs Wolves?",
+      });
+      await confirm.getByText(/players who answered are told/).waitFor();
+      await shot(t, "cancel-confirm");
+      const cancelled = await t.written(() =>
+        confirm.getByRole("button", { name: "Cancel game" }).click(),
+      );
+      assert.equal(cancelled.action, "game-cancel");
+      await t.page.getByText("Cancelled.").waitFor();
+      await shot(t, "cancelled-restore");
+      await t.page.getByRole("button", { name: "Restore game" }).click();
+      const restoring = t.page.getByRole("dialog", { name: /^Restore / });
+      const restored = await t.written(() =>
+        restoring.getByRole("button", { name: "Restore game" }).click(),
+      );
+      assert.equal(restored.action, "game-restore");
+      await t.page.getByText("Cancelled.").waitFor({ state: "detached" });
+      await t.context.close();
+    }
+
+    // A called-off game can be restored from the list.
+    {
+      const t = await open(size, (s) => {
+        s.games = [
+          game("g1", { status: "cancelled" }),
+          game("g2", { startsAt: now + 3 * 3600 }),
+          game("g3", { startsAt: now + 5 * 3600 }),
+        ];
+      });
+      await t.page.goto(`${url()}&pick=1`);
+      await t.page.getByRole("heading", { name: "Called off" }).waitFor();
+      await t.page
+        .locator(".called-off .badge", { hasText: "Cancelled" })
+        .waitFor();
+      await noOverflow(t, "called off");
+      await shot(t, "chooser-called-off");
+      const back = await t.written(() =>
+        t.page.getByRole("button", { name: "Restore", exact: true }).click(),
+      );
+      assert.deepEqual([back.action, back.gameId], ["game-restore", "g1"]);
+      await t.page.getByRole("heading", { name: "Called off" }).waitFor({
+        state: "detached",
+      });
+      await t.context.close();
+    }
+
+    // Nudge says how many people get a message.
+    {
+      const t = await open(size);
+      await t.page.goto(
+        `${origin}/apps/gameday/g1?tab=lineup&guild=${guildId}`,
+      );
+      await t.page.getByRole("button", { name: /^No reply/ }).click();
+      const nudge = t.page.getByRole("button", { name: "Nudge 2 players" });
+      await nudge.waitFor();
+      await noOverflow(t, "nudge");
+      await shot(t, "nudge");
+      const sent = await t.written(() => nudge.click());
+      assert.deepEqual([sent.action, sent.gameId], ["game-nudge", "g1"]);
+      await t.page.getByText("Nudged 2 players").waitFor();
+      await t.context.close();
+    }
+    // A plain nudge target count leaves out the sender, and nothing shows when nobody is left.
+    {
+      const t = await open(
+        size,
+        (s) => (s.games = [game("g1", { nudgeable: [] })]),
+      );
+      await t.page.goto(
+        `${origin}/apps/gameday/g1?tab=lineup&guild=${guildId}`,
+      );
+      await t.page.getByRole("button", { name: /^No reply/ }).click();
+      assert.equal(
+        await t.page.getByRole("button", { name: /^Nudge/ }).count(),
+        0,
+      );
       await t.context.close();
     }
 

@@ -3,6 +3,7 @@ import { CA_ONLY } from "../copy";
 import { InputError } from "../errors";
 import { recountGame } from "./discipline";
 import { teamMembership } from "./league/matching";
+import { nudgeReach } from "./nudges";
 import type { Rank } from "./ranks";
 import { readRoster, slotKind, stagedChanges } from "./roster";
 import { gameSettings } from "./settings";
@@ -32,6 +33,20 @@ type Sql = Pick<SqlStorage, "exec">;
  *   alert-apply             {alertId, slot, personId, revision}   Move In on a late out: the offer the device saw
  *   alert-add-spare         {alertId}                   late in: add as a spare
  *   alert-keep-off          {alertId}                   late in: keep off
+ *   game-add                {teamId, kind?, date, time, pick?, minutes?, opponent? | opponentTeamId?, rink?, force?}   no gameId
+ *   game-edit               {date?, time?, pick?, minutes?, opponent?, rink?, kind?, force?}
+ *   game-cancel             {}
+ *   game-restore            {}
+ *   game-nudge              {}                          message the players who have not answered
+ * The game actions call the functions the dashboard's game forms call (`addGame`, `editGame`,
+ * `cancelGame`, `restoreGame`) with the caller's rank on the game's team and no manager tier, so
+ * the rules and refusals are the same and only a Captain or Alternate of that team may: `date` is
+ * YYYY-MM-DD and `time` HH:mm in the server's time zone, a time that does not exist or happens
+ * twice (without `pick`) is a bad-input refusal carrying `field` (time, pick or force), and a game
+ * that is over, cancelled or past its start refuses what its state forbids. They work on a game at
+ * any time, not only on game day. game-add's `current` is {gameId}; game-nudge's is {queued, at,
+ * quiet, season?} (`at` epoch seconds), and nudges no player twice for a start time. A refusal
+ * from a game action adds `field` to {error, code} when the value that failed is known.
  * The lineup actions call the functions Discord's Lineup, Apply and Answer for buttons call, so
  * the rules, the Lineup changed and Answered for you notices (and their debounce, quiet hours and
  * season gate) and the card's revision are the same. They refuse with game-closed once the game
@@ -77,6 +92,10 @@ type Sql = Pick<SqlStorage, "exec">;
  *   `team.logo`: the team's logo URL (/team-logos/<id>.png), or null.
  *   `opponentLogo`: the opponent's league logo URL, or null.
  *   `cardUrl`: the Discord link to the game's card message, or null before it is posted.
+ *   `time`: the start's HH:mm in the server's time zone; `minutes`: the length; `source`: manual or league.
+ *   `nudgeable`: person ids a nudge would reach now (the caller's own included).
+ *   today carries `teams: [{id, name, logo}]` (the caller's Captain or Alternate teams) and
+ *     `calledOff`: their upcoming cancelled or postponed games, soonest first (at most 10).
  *   today and game answers (unchanged ones too) carry
  *     `viewer: {discordId, personId | null}`, the signed-in person.
  *   A device keeps the `revision` of every result and ignores a poll answer
@@ -124,6 +143,11 @@ export const GAMEDAY_ACTIONS = [
   "alert-apply",
   "alert-add-spare",
   "alert-keep-off",
+  "game-add",
+  "game-edit",
+  "game-cancel",
+  "game-restore",
+  "game-nudge",
 ] as const;
 export type GamedayAction = (typeof GAMEDAY_ACTIONS)[number];
 export const ATTENDANCE = ["here", "late", "no_show", "excused"] as const;
@@ -133,7 +157,7 @@ const CURRENT_SECONDS = 18 * 3600;
 /** Ledger rows older than this are pruned by the team tick; the device drops its ops after 48 h. */
 export const OP_AGE_MS = 7 * 86400_000;
 const OP_ID = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i;
-const CA_REFUSAL = `${CA_ONLY}.`;
+export const CA_REFUSAL = `${CA_ONLY}.`;
 /** A device mark time is kept within this long before server time, and this long after it. */
 const DEVICE_BEFORE_MS = 48 * 3600_000;
 const DEVICE_AFTER_MS = 5 * 60_000;
@@ -155,8 +179,8 @@ export type RefusalCode = keyof typeof REFUSAL_STATUS;
 /** A refusal a client queue can classify by `code` (see the contract above). */
 export class GamedayRefusal extends InputError {
   code: RefusalCode;
-  constructor(message: string, code: RefusalCode) {
-    super(message);
+  constructor(message: string, code: RefusalCode, field?: string) {
+    super(message, field);
     this.code = code;
   }
 }
@@ -198,7 +222,8 @@ type AwardRow = {
   version: number;
 };
 
-const isCa = (rank: Rank | null) => rank === "captain" || rank === "alternate";
+export const isCa = (rank: Rank | null) =>
+  rank === "captain" || rank === "alternate";
 
 /** The stored value an op saw changed: kept, with who changed it and when (10.6). */
 export type Conflict = { current: object; by: string | null; at: number };
@@ -238,7 +263,7 @@ export const revisionOf = (sql: Sql, gameId: string) =>
     .one().gameday_revision;
 
 /** The game an id names, following the redirect a merge left when the id was absorbed into another game. */
-function resolveGame(sql: Sql, gameId: unknown): Game | undefined {
+export function resolveGame(sql: Sql, gameId: unknown): Game | undefined {
   let id = gameId;
   for (let hop = 0; hop <= MAX_REDIRECTS && typeof id === "string"; hop += 1) {
     const game = findGame(sql, id);
@@ -897,6 +922,10 @@ export function gamedaySnapshot(
     endsAt: game.ends_at,
     /** The start's date in the server's time zone. */
     date: start.toPlainDate().toString(),
+    time: game.local_time,
+    minutes: Math.round((Number(game.ends_at) - game.starts_at) / 60),
+    source: game.source,
+    nudgeable: nudgeReach(sql, gameId),
     rink: game.rink,
     note: game.note,
     lockerRoom: game.locker_room,
@@ -1020,6 +1049,9 @@ const dayOf = (seconds: number, zone: string) =>
     .toPlainDate()
     .toString();
 
+/** How many cancelled or postponed games Game Day lists for Restore. */
+const CALLED_OFF_LIMIT = 10;
+
 /** `GET /api/gameday/today`: the current games of the caller's C/A teams only; null when the caller is Captain or Alternate of none. */
 export function gamedayToday(
   sql: Sql,
@@ -1035,5 +1067,39 @@ export function gamedayToday(
     .filter((id) => id !== null)
     .map((id) => gamedaySnapshot(sql, id, zone, links))
     .sort((a, b) => a.startsAt - b.startsAt || a.id.localeCompare(b.id));
-  return { date: dayOf(now, zone), games };
+  const calledOff = teams
+    .flatMap((teamId) =>
+      sql
+        .exec<{ id: string }>(
+          `SELECT id FROM games WHERE team_id = ? AND archived_at IS NULL AND status IN ('cancelled','postponed')
+             AND starts_at > ? ORDER BY starts_at, id LIMIT ?`,
+          teamId,
+          now,
+          CALLED_OFF_LIMIT,
+        )
+        .toArray(),
+    )
+    .map((row) => gamedaySnapshot(sql, row.id, zone, links))
+    .sort((a, b) => a.startsAt - b.startsAt || a.id.localeCompare(b.id))
+    .slice(0, CALLED_OFF_LIMIT);
+  return {
+    date: dayOf(now, zone),
+    games,
+    calledOff,
+    teams: teams.map((id) => {
+      const team = sql
+        .exec<{ name: string; logo_emoji_id: string | null }>(
+          "SELECT name, logo_emoji_id FROM teams WHERE id = ?",
+          id,
+        )
+        .one();
+      return {
+        id,
+        name: team.name,
+        logo: team.logo_emoji_id
+          ? `/team-logos/${team.logo_emoji_id}.png`
+          : null,
+      };
+    }),
+  };
 }

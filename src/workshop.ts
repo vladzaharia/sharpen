@@ -252,6 +252,7 @@ import {
   type OpResult,
   type RefusalCode,
 } from "./team/gameday";
+import { applyGameOp, isGameAction } from "./team/gameday-games";
 import { applyLineupOp, isLineupAction } from "./team/gameday-lineup";
 import {
   addGame,
@@ -1312,7 +1313,9 @@ export class Workshop extends DurableObject<Env> {
   async submitGameday(
     actor: Actor,
     payload: Record<string, unknown>,
-  ): Promise<{ error: string; code: RefusalCode } | { result: OpResult }> {
+  ): Promise<
+    { error: string; code: RefusalCode; field?: string } | { result: OpResult }
+  > {
     try {
       this.pauseRefusal();
       const off = this.teamOff();
@@ -1322,6 +1325,17 @@ export class Workshop extends DurableObject<Env> {
         this.profiles.ensure(actor);
         const who = this.teamGamesWho(actor);
         const now = Math.floor(Date.now() / 1000);
+        if (isGameAction(payload.action))
+          return applyGameOp(
+            {
+              discordId: actor.id,
+              rank: who.rank,
+              zone: this.settings().timeZone,
+              core: this.leagueCore(),
+            },
+            now,
+            payload,
+          );
         if (!isLineupAction(payload.action))
           return applyGamedayOp(
             this.ctx.storage.sql,
@@ -1354,7 +1368,9 @@ export class Workshop extends DurableObject<Env> {
       return { result };
     } catch (error) {
       if (error instanceof GamedayRefusal)
-        return { error: error.message, code: error.code };
+        return error.field
+          ? { error: error.message, code: error.code, field: error.field }
+          : { error: error.message, code: error.code };
       throw error;
     }
   }

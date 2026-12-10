@@ -18,6 +18,10 @@ export type Game = GamedaySnapshot & {
 export type Today = {
   date: string;
   games: GamedaySnapshot[];
+  /** Upcoming cancelled or postponed games of the caller's teams, so one can be restored. */
+  calledOff: GamedaySnapshot[];
+  /** The teams the caller is Captain or Alternate of. */
+  teams: { id: string; name: string; logo: string | null }[];
   timeZone: string;
   csrf: string;
   guildId: string;
@@ -86,7 +90,23 @@ export type RosterPayload = Chained & {
   gameId: string;
   expectedRevision: number | null;
 };
+/** What a Captain or Alternate changes on a game; the fields are the ones the edit form sends. */
+export type GamePayload =
+  | {
+      action: "game-edit";
+      gameId: string;
+      date?: string;
+      time?: string;
+      pick?: string;
+      minutes?: number;
+      opponent?: string;
+      rink?: string;
+      kind?: string;
+      force?: boolean;
+    }
+  | { action: "game-cancel" | "game-restore" | "game-nudge"; gameId: string };
 export type Payload =
+  | GamePayload
   | MarkPayload
   | ConfirmPayload
   | AllShowedPayload
