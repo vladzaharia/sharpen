@@ -4,7 +4,13 @@ import {
   StringSelectMenuBuilder,
   TextInputBuilder,
 } from "@discordjs/builders";
-import { ANSWERS_CLOSED, GOALIE_WAITLIST, ordinal, WAITLIST } from "../copy";
+import {
+  ANSWERS_CLOSED,
+  DUTY_NAMES,
+  GOALIE_WAITLIST,
+  ordinal,
+  WAITLIST,
+} from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { runMutation } from "../core/ledger";
 import { escapeMarkdown, richMessage } from "../discord-layout";
@@ -42,6 +48,8 @@ import {
   answeredForMessage,
   type DmGame,
   dmSubject,
+  dutyDmAction,
+  dutyMessage,
   gameDayMessage,
   lineupChangedMessage,
   movedMessage,
@@ -49,6 +57,14 @@ import {
   spotLine,
   testDmMessage,
 } from "./dm-messages";
+import {
+  DUTIES,
+  type Duty,
+  dutyOf,
+  gameDuties,
+  cantDoIt as passOnDuty,
+} from "./duties";
+import { dutyVersion, passDuty } from "./duties-discord";
 import { gameWho } from "./games";
 import { gameSync } from "./league/discord";
 import {
@@ -152,6 +168,16 @@ function confirmation(
           ? "Out of other game"
           : `Out ${versus(clash)}`
         ).slice(0, 80),
+      ),
+    );
+  // The player who holds a duty for this game can hand it on; the version they were shown rides in the id.
+  const duty = status === "in" ? dutyOf(sql, game.id, personId) : null;
+  if (duty)
+    row.push(
+      gameButton(
+        game.id,
+        `cant-do-it:${duty}.${dutyVersion(sql, game.id, duty)}`,
+        "Can't do it",
       ),
     );
   if (manage) row.push(gameButton(game.id, "manage", "Manage game"));
@@ -659,7 +685,36 @@ export const ME_GAME_HANDLERS: Partial<Record<string, TeamHandler>> = {
 };
 
 /** `tm:game:<gameId>:<action>` on the shared card and in its private replies, by action. */
+/** Can't do it: `tm:game:<gameId>:cant-do-it:<duty>.<version>`, for the player who holds the duty. */
+function cantDoIt(context: TeamContext) {
+  const { core, i } = context;
+  const sql = core.storage.sql;
+  // A redelivered interaction replays its first reply and writes nothing more.
+  return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
+    const now = Math.floor(Date.now() / 1000);
+    const checked = check(context, gameOf(context), now);
+    if ("error" in checked) return checked.error;
+    const { game, seat } = checked;
+    const arg = context.target.arg ?? "";
+    try {
+      passDuty(sql, game.id, seat.personId, arg, now);
+    } catch (error) {
+      if (!(error instanceof InputError)) throw error;
+      return refuse(error.message);
+    }
+    const duty = DUTY_NAMES[arg.split(".")[0] as keyof typeof DUTY_NAMES];
+    return privateMessage(
+      richMessage(
+        `${duty} duty handed on`,
+        [`${gameName(game)} · ${WHEN(game)}`],
+        dmRows(),
+      ),
+    );
+  });
+}
+
 export const GAME_HANDLERS: Partial<Record<string, TeamHandler>> = {
+  "cant-do-it": cantDoIt,
   in: answerHandler("in"),
   maybe: answerHandler("maybe"),
   out: answerHandler("out"),
@@ -682,8 +737,45 @@ export const GAME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "game-stats": gameStatsHandler,
 };
 
+/** Can't do it in the duty handover DM: `tm:dm:<guildId>:du:<gameId>:cant-<duty>`. The DM edits to what became of the duty; a repeat or a late press shows the current state and writes nothing. */
+const dutyDm =
+  (duty: Duty): TeamHandler =>
+  (context) =>
+    runMutation(
+      context.core.storage,
+      "mutations",
+      `tm-int:${context.i.id}`,
+      () => {
+        const { core } = context;
+        const sql = core.storage.sql;
+        const game = find(sql, gameOf(context)) as DmGame | undefined;
+        if (!game) return refuse("Game not found");
+        const guildId = guildOf(context);
+        const personId = standing(context, context.actor)?.personId;
+        const holder = gameDuties(sql, game.id).find(
+          (row) => row.duty === duty,
+        )?.personId;
+        let outcome = `${DUTY_NAMES[duty]} duty is no longer yours`;
+        if (personId && holder === personId)
+          try {
+            passOnDuty(sql, personId, game.id, duty, nowSeconds());
+            outcome = `${DUTY_NAMES[duty]} duty handed on`;
+          } catch (error) {
+            if (!(error instanceof InputError)) throw error;
+            outcome = error.message.replace(/\.$/, "");
+          }
+        return {
+          type: 7,
+          data: dutyMessage(game, guildId, duty, undefined, outcome),
+        };
+      },
+    );
+
 /** `tm:dm:<guildId>:<gameId>:<action>` in the nudge and game-day DMs; the player answers only for themself. */
 export const DM_GAME_HANDLERS: Partial<Record<string, TeamHandler>> = {
+  ...Object.fromEntries(
+    DUTIES.map((duty) => [dutyDmAction(duty), dutyDm(duty)]),
+  ),
   in: answerHandler("in"),
   maybe: answerHandler("maybe"),
   out: answerHandler("out"),

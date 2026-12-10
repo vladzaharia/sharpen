@@ -1,5 +1,4 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { DUTY_NAMES } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import type { Core } from "../core/module";
 import type { Message } from "../protocol";
@@ -24,6 +23,7 @@ import {
   movedUpMessage,
   nudgeMessage,
 } from "./dm-messages";
+import type { Duty } from "./duties";
 import { placeLine } from "./place";
 import { candidates, gameSeasonStarted, quietTimes } from "./posts";
 import { reminderLevel } from "./reminders";
@@ -943,12 +943,7 @@ function dutyReady(
   sql.exec(
     "UPDATE notices SET message = ? WHERE id = ?",
     JSON.stringify(
-      dutyMessage(
-        game,
-        guildId,
-        DUTY_NAMES[duty as keyof typeof DUTY_NAMES] ?? duty,
-        cardUrl(core, guildId, game.id),
-      ),
+      dutyMessage(game, guildId, duty as Duty, cardUrl(core, guildId, game.id)),
     ),
     noticeId,
   );
