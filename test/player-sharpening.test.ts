@@ -1,0 +1,531 @@
+import { runInDurableObject } from "cloudflare:test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import {
+  NO_RESERVATION,
+  REQUEST_HOLLOW_AVAILABLE,
+  REQUEST_HOLLOW_INVALID,
+  REQUEST_OUT_OF_DATE,
+  SHARPENING_OFF,
+} from "../src/copy";
+import type {
+  PlayerHome,
+  PlayerSharpening,
+  SharpeningSession,
+} from "../src/player/views";
+import type { Actor } from "../src/settings";
+import { teamModule } from "../src/team/module";
+import {
+  action,
+  admin,
+  creation,
+  failure,
+  guildId,
+  interaction,
+  nextId,
+  registerPlayer,
+  reservations,
+  workshop,
+} from "./helpers";
+import { useTeamModule } from "./team-stub";
+
+let restore = () => {};
+beforeAll(() => {
+  restore = useTeamModule(teamModule);
+});
+afterAll(() => restore());
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const START = Date.UTC(2030, 0, 7, 20);
+const inServer = <T>(run: (sql: SqlStorage, state: DurableObjectState) => T) =>
+  runInDurableObject(workshop(), async (_, state) =>
+    run(state.storage.sql, state),
+  );
+
+beforeEach(async () => {
+  vi.setSystemTime(START);
+  await workshop().bootstrap(guildId);
+  await inServer((_, state) => {
+    state.storage.kv.put("guild-id", guildId);
+    state.storage.kv.put("modules", { team: { on: true, at: 0, by: "test" } });
+  });
+});
+
+const actorOf = (id: string): Actor => ({
+  ...admin,
+  id,
+  name: `Skater ${id.slice(-3)}`,
+  permissions: "0",
+});
+const player = async () => {
+  const id = nextId();
+  await registerPlayer(id);
+  return actorOf(id);
+};
+const act = (who: Actor, body: Record<string, unknown>, requestId?: string) =>
+  workshop().playerAction(who, {
+    requestId: requestId ?? crypto.randomUUID(),
+    ...body,
+  });
+const refusal = async (...args: Parameters<typeof act>) => {
+  const out = await act(...args);
+  return "error" in out ? out.error : "";
+};
+const read = (who: Actor) =>
+  workshop().player(who, "sharpening") as Promise<PlayerSharpening>;
+
+const session = async (slots = 3) => {
+  await workshop().handle(creation(slots));
+  return inServer(
+    (sql) =>
+      sql
+        .exec<{ id: string }>("SELECT id FROM sessions ORDER BY rowid DESC")
+        .toArray()[0]?.id ?? "",
+  );
+};
+const sessionOf = (view: PlayerSharpening, id: string) =>
+  view.sessions.find((s) => s.id === id) as SharpeningSession;
+const stockIds = () =>
+  inServer((sql) =>
+    sql
+      .exec<{ id: string }>(
+        "SELECT id FROM hollows WHERE enabled = 1 AND cycles_used < cycle_capacity",
+      )
+      .toArray()
+      .map((r) => r.id),
+  );
+
+describe("player sharpening read", () => {
+  it("carries sessions, my reservation, hollows, requests and history, mine only", async () => {
+    const id = await session(3);
+    const me = await player();
+    const other = await player();
+    await act(other, {
+      action: "reserve",
+      sessionId: id,
+      hollow: "radius-1_2",
+    });
+    const before = await read(me);
+    expect(before.registered).toBe(true);
+    expect(before.saved).toEqual({
+      id: "radius-1_2",
+      label: expect.stringContaining("1/2"),
+    });
+    expect(before.current?.id).toBe("radius-1_2");
+    expect(before.reservations).toEqual([]);
+    expect(before.timeZone).toBe("America/Los_Angeles");
+    expect(before.hollows.find((h) => h.id === "radius-1_2")?.available).toBe(
+      true,
+    );
+    expect(sessionOf(before, id)).toMatchObject({
+      description: "Friday game",
+      capacity: 3,
+      free: 2,
+      full: false,
+      closed: false,
+      opensAt: null,
+      mine: false,
+      game: null,
+    });
+    expect(sessionOf(before, id).endsAt - sessionOf(before, id).startsAt).toBe(
+      3 * 5 * 60,
+    );
+    await act(me, { action: "reserve", sessionId: id, hollow: "radius-1_2" });
+    const after = await read(me);
+    expect(sessionOf(after, id)).toMatchObject({ free: 1, mine: true });
+    expect(after.reservations).toEqual([
+      expect.objectContaining({
+        sessionId: id,
+        slot: 2,
+        hollowId: "radius-1_2",
+        change: false,
+        canChange: true,
+        canCancel: true,
+      }),
+    ]);
+    // The other player's reservation never shows in mine.
+    expect(JSON.stringify(after)).not.toContain(other.id);
+    expect((await read(other)).reservations[0]?.slot).toBe(1);
+    // Requests and history are the viewer's own.
+    const missing = after.hollows.find((h) => !h.available);
+    await act(me, {
+      action: "request-hollow",
+      hollow: missing?.id,
+      note: "please",
+    });
+    expect((await read(me)).requests).toEqual([
+      expect.objectContaining({ hollowId: missing?.id, note: "please" }),
+    ]);
+    expect((await read(other)).requests).toEqual([]);
+    await inServer((sql) => {
+      for (const [user, kind] of [
+        [me.id, "completed"],
+        [me.id, "not-sharpened"],
+        [other.id, "completed"],
+      ])
+        sql.exec(
+          "INSERT INTO events (kind, session_id, user_id, hollow_id, created_at) VALUES (?, ?, ?, 'radius-1_2', ?)",
+          kind,
+          id,
+          user,
+          START,
+        );
+    });
+    const history = (await read(me)).history;
+    expect(history.map((h) => h.outcome).sort()).toEqual([
+      "not-sharpened",
+      "sharpened",
+    ]);
+    expect(history[0]).toMatchObject({
+      sessionId: id,
+      description: "Friday game",
+      hollowId: "radius-1_2",
+      at: START / 1000,
+    });
+    expect((await read(other)).history).toHaveLength(1);
+  });
+
+  it("names the game a session is tied to, and Home's offer carries the saved hollow id", async () => {
+    const id = await session(3);
+    const me = await player();
+    const at = START / 1000 + 3 * 86400;
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT OR IGNORE INTO teams (id, name) VALUES ('t1', 'Blue Team')",
+      );
+      sql.exec(
+        `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at)
+         VALUES ('g1', 't1', ?, ?, 'America/Los_Angeles', '2030-01-10', '12:00', 'Wolves', 'manual', 'scheduled', 0, 0)`,
+        at,
+        at + 3600,
+      );
+      sql.exec(
+        "INSERT INTO sharpen_offers (session_id, user_id, team_id, game_id, score, via, shown_at, expires_at) VALUES (?, ?, 't1', 'g1', 1, 'dm', ?, ?)",
+        id,
+        me.id,
+        START / 1000 - 60,
+        START / 1000 + 3600,
+      );
+    });
+    expect(sessionOf(await read(me), id).game).toEqual({
+      id: "g1",
+      teamId: "t1",
+      teamName: "Blue Team",
+      opponent: "Wolves",
+      name: "Blue Team vs Wolves",
+    });
+    // Nobody else sees the tie.
+    expect(sessionOf(await read(await player()), id).game).toBeNull();
+    const home = (await workshop().player(me, "home")) as PlayerHome | null;
+    expect(home?.sharpening[0]).toMatchObject({
+      sessionId: id,
+      hollowId: "radius-1_2",
+    });
+  });
+});
+
+describe("player sharpening actions", () => {
+  it("reserves, changes and cancels a reservation", async () => {
+    const id = await session(3);
+    const me = await player();
+    const first = await act(me, {
+      action: "reserve",
+      sessionId: id,
+      hollow: "radius-1_2",
+    });
+    expect(first).toEqual({
+      result: { reserved: { sessionId: id, slot: 1, hollow: "radius-1_2" } },
+    });
+    const other =
+      (await stockIds()).find((hollow) => hollow !== "radius-1_2") ?? "";
+    expect(
+      await refusal(me, { action: "reserve", sessionId: id, hollow: other }),
+    ).toBe("Confirm the hollow change first.");
+    expect(
+      await act(me, {
+        action: "reserve",
+        sessionId: id,
+        hollow: other,
+        changeConfirmed: true,
+      }),
+    ).toHaveProperty("result.reserved.hollow", other);
+    expect(await reservations(id)).toEqual([
+      expect.objectContaining({
+        user_id: me.id,
+        hollow_id: other,
+        hollow_change: 1,
+        completed_at: null,
+      }),
+    ]);
+    expect((await read(me)).reservations[0]).toMatchObject({
+      hollowId: other,
+      change: true,
+    });
+    expect(
+      await refusal(me, {
+        action: "cancel-reservation",
+        sessionId: id,
+        slot: 9,
+      }),
+    ).toBe(REQUEST_OUT_OF_DATE);
+    const slot = (await read(me)).reservations[0]?.slot;
+    expect(
+      await act(me, { action: "cancel-reservation", sessionId: id, slot }),
+    ).toEqual({ result: { cancelled: { sessionId: id, slot } } });
+    expect(await reservations(id)).toEqual([]);
+    expect((await read(me)).reservations).toEqual([]);
+    expect(
+      await refusal(me, { action: "cancel-reservation", sessionId: id }),
+    ).toBe(NO_RESERVATION);
+    // A reservation is never ring usage.
+    expect(
+      await inServer(
+        (sql) =>
+          sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM usage_log").one()
+            .n,
+      ),
+    ).toBe(0);
+  });
+
+  it("requests a hollow and withdraws it, with Discord's words", async () => {
+    const me = await player();
+    const missing =
+      (await read(me)).hollows.find((h) => !h.available)?.id ?? "";
+    const available = (await stockIds())[0] ?? "";
+    expect(
+      await refusal(me, { action: "request-hollow", hollow: available }),
+    ).toBe(REQUEST_HOLLOW_AVAILABLE);
+    expect(
+      await refusal(me, {
+        action: "request-hollow",
+        hollow: missing,
+        note: "x".repeat(201),
+      }),
+    ).toBe(REQUEST_HOLLOW_INVALID);
+    expect(
+      await refusal(me, { action: "request-hollow", hollow: "nope" }),
+    ).toBe(REQUEST_HOLLOW_INVALID);
+    expect(
+      await act(me, {
+        action: "request-hollow",
+        hollow: missing,
+        note: " a note ",
+      }),
+    ).toEqual({ result: { requested: { hollow: missing } } });
+    const rows = () =>
+      inServer((sql) =>
+        sql
+          .exec<{ user_id: string; hollow_id: string; note: string }>(
+            "SELECT user_id, hollow_id, note FROM requests",
+          )
+          .toArray(),
+      );
+    expect(await rows()).toEqual([
+      { user_id: me.id, hollow_id: missing, note: "a note" },
+    ]);
+    expect(
+      await act(me, { action: "withdraw-request", hollow: missing }),
+    ).toEqual({ result: { withdrawn: { hollow: missing } } });
+    expect(await rows()).toEqual([]);
+    const stranger = actorOf(nextId());
+    expect(
+      await refusal(stranger, { action: "request-hollow", hollow: missing }),
+    ).toBe("Register first.");
+  });
+
+  it("applies a request id once", async () => {
+    const id = await session(3);
+    const me = await player();
+    const requestId = crypto.randomUUID();
+    const body = { action: "reserve", sessionId: id, hollow: "radius-1_2" };
+    const first = await act(me, body, requestId);
+    expect(await act(me, body, requestId)).toEqual(first);
+    expect(await reservations(id)).toHaveLength(1);
+    expect(await refusal(me, { ...body, hollow: "fire-1_2" }, requestId)).toBe(
+      REQUEST_OUT_OF_DATE,
+    );
+    const cancel = { action: "cancel-reservation", sessionId: id };
+    const cancelId = crypto.randomUUID();
+    const gone = await act(me, cancel, cancelId);
+    expect(gone).toHaveProperty("result.cancelled");
+    expect(await act(me, cancel, cancelId)).toEqual(gone);
+    expect(await reservations(id)).toEqual([]);
+  });
+
+  it("gives the last place to one of two players racing for it", async () => {
+    const id = await session(1);
+    const [a, b] = [await player(), await player()];
+    const body = { action: "reserve", sessionId: id, hollow: "radius-1_2" };
+    const results = await Promise.all([act(a, body), act(b, body)]);
+    expect(results.filter((r) => "result" in r)).toHaveLength(1);
+    expect(results.filter((r) => "error" in r)).toEqual([
+      expect.objectContaining({ error: "This session is full." }),
+    ]);
+    expect(await reservations(id)).toHaveLength(1);
+  });
+
+  it("refuses a full session and a closed one, and shows them so", async () => {
+    const full = await session(1);
+    const [a, b] = [await player(), await player()];
+    await act(a, { action: "reserve", sessionId: full, hollow: "radius-1_2" });
+    expect(
+      await refusal(b, {
+        action: "reserve",
+        sessionId: full,
+        hollow: "radius-1_2",
+      }),
+    ).toBe("This session is full.");
+    expect(sessionOf(await read(b), full)).toMatchObject({
+      free: 0,
+      full: true,
+    });
+    await workshop().handle(creation(2));
+    const closed = await inServer(
+      (sql) =>
+        sql
+          .exec<{ id: string }>("SELECT id FROM sessions ORDER BY rowid DESC")
+          .toArray()[0]?.id ?? "",
+    );
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE sessions SET config = json_set(config, '$.bookingCloseAt', ?) WHERE id = ?",
+        START / 1000 - 60,
+        closed,
+      ),
+    );
+    expect(
+      await refusal(b, {
+        action: "reserve",
+        sessionId: closed,
+        hollow: "radius-1_2",
+      }),
+    ).toBe("Bookings are closed for this session.");
+    expect(sessionOf(await read(b), closed)).toMatchObject({ closed: true });
+  });
+
+  it("never reads or cancels another player's reservation", async () => {
+    const id = await session(3);
+    const [a, b] = [await player(), await player()];
+    await act(a, { action: "reserve", sessionId: id, hollow: "radius-1_2" });
+    expect((await read(b)).reservations).toEqual([]);
+    expect(
+      await refusal(b, { action: "cancel-reservation", sessionId: id }),
+    ).toBe(NO_RESERVATION);
+    expect(await reservations(id)).toEqual([
+      expect.objectContaining({ user_id: a.id }),
+    ]);
+  });
+
+  it("refuses cleanly while Sharpening is off", async () => {
+    const id = await session(3);
+    const me = await player();
+    await act(me, { action: "reserve", sessionId: id, hollow: "radius-1_2" });
+    await inServer((_, state) =>
+      state.storage.kv.put("modules", {
+        team: { on: true, at: 0, by: "test" },
+        sharpening: { on: false, at: 0, by: "test" },
+      }),
+    );
+    expect(await failure((instance) => instance.player(me, "sharpening"))).toBe(
+      SHARPENING_OFF,
+    );
+    for (const body of [
+      { action: "reserve", sessionId: id, hollow: "radius-1_2" },
+      { action: "cancel-reservation", sessionId: id },
+      { action: "request-hollow", hollow: "fire-1_2" },
+      { action: "withdraw-request", hollow: "fire-1_2" },
+    ])
+      expect(await refusal(me, body)).toBe(SHARPENING_OFF);
+    expect(await reservations(id)).toHaveLength(1);
+  });
+
+  it("makes the rows Discord makes for the same input", async () => {
+    const [web, discord] = [await player(), await player()];
+    const [s1, s2] = [await session(3), await session(3)];
+    const other =
+      (await stockIds()).find((hollow) => hollow !== "radius-1_2") ?? "";
+    const book = (who: Actor, id: string, hollow: string) =>
+      workshop().handle({
+        ...action(id, "book", who.id, hollow),
+        data: {
+          ...action(id, "book", who.id, hollow).data,
+          components: [
+            {
+              type: 18,
+              component: { type: 3, custom_id: "hollow", values: [hollow] },
+            },
+            {
+              type: 18,
+              component: {
+                type: 3,
+                custom_id: "current_hollow",
+                values: ["radius-1_2"],
+              },
+            },
+          ],
+        },
+      });
+    const shape = (rows: Awaited<ReturnType<typeof reservations>>) =>
+      rows.map(({ slot, hollow_id, completed_at }) => ({
+        slot,
+        hollow_id,
+        completed_at,
+      }));
+    const events = () =>
+      inServer((sql) =>
+        sql
+          .exec<{ kind: string; session_id: string; hollow_id: string }>(
+            "SELECT kind, session_id, hollow_id FROM events WHERE kind IN ('reserved','cancelled') ORDER BY id",
+          )
+          .toArray(),
+      );
+    await book(discord, s1, "radius-1_2");
+    await act(web, { action: "reserve", sessionId: s2, hollow: "radius-1_2" });
+    expect(shape(await reservations(s2))).toEqual(
+      shape(await reservations(s1)),
+    );
+    const kinds = (rows: Awaited<ReturnType<typeof events>>, id: string) =>
+      rows.filter((e) => e.session_id === id).map((e) => [e.kind, e.hollow_id]);
+    expect(kinds(await events(), s2)).toEqual(kinds(await events(), s1));
+    // A hollow change takes the same last slot.
+    await book(discord, s1, other);
+    await workshop().handle(
+      interaction({
+        type: 3,
+        member: {
+          user: { id: discord.id, username: "d" },
+          roles: [],
+          permissions: "0",
+        },
+        data: {
+          custom_id: `sharpen:confirm-hollow:${await inServer((sql) => sql.exec<{ id: string }>("SELECT id FROM pending_bookings").toArray()[0]?.id ?? "")}`,
+        },
+      }),
+    );
+    await act(web, {
+      action: "reserve",
+      sessionId: s2,
+      hollow: other,
+      changeConfirmed: true,
+    });
+    expect(shape(await reservations(s2))).toEqual(
+      shape(await reservations(s1)),
+    );
+    // Cancelling leaves the same rows and events.
+    await workshop().handle(action(s1, "cancel", discord.id));
+    await act(web, { action: "cancel-reservation", sessionId: s2 });
+    expect(await reservations(s1)).toEqual([]);
+    expect(await reservations(s2)).toEqual([]);
+    expect(kinds(await events(), s2)).toEqual(kinds(await events(), s1));
+  });
+});

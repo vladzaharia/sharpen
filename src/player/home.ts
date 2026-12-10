@@ -19,7 +19,7 @@ import {
   iceSession,
   scheduleView,
 } from "./schedule";
-import { openOffers } from "./sharpening";
+import { openOffers, sharpeningView } from "./sharpening";
 import type { PlayerHome, PlayerReply, PlayerView, StreamItem } from "./views";
 
 const WEEK = 7 * DAY;
@@ -126,6 +126,8 @@ export function playerRead(
       return meView(ctx, params);
     case "schedule":
       return scheduleView(ctx, params);
+    case "sharpening":
+      return sharpeningView(ctx);
     default:
       return null;
   }

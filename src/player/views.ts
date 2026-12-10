@@ -5,7 +5,7 @@ import type { WhosIn } from "../team/whos-in";
  * What the Player app reads. Flat and render-ready: times are epoch seconds with the game's own time zone,
  * and words that must match Discord arrive already worded. The app is the same for everyone: a Captain or Alternate
  * gets a player's payload plus one top-level `gameDay: true` (on a game view, only when they lead that game's team),
- * and nothing else. No payload carries a phone number.
+ * and nothing else. Only `me` carries a phone number, and only the reader's own.
  */
 
 /** Only ever `true`, and only present for a Captain or Alternate: the link to Game Day. */
@@ -40,6 +40,9 @@ export type GameResultView = {
   goalsFor: number | null;
   goalsAgainst: number | null;
   mvp: string | null;
+  /** Player app game fields: the MVP's person id and jersey number, on the game screen only; absent for someone only asked to sub. */
+  mvpPersonId?: string | null;
+  mvpNumeral?: string | null;
 };
 
 /** One game as a row: the same shape in Home, Games, Schedule and the game screen's head. */
@@ -73,6 +76,24 @@ export type PlayerGameRow = {
   result: GameResultView | null;
   /** "No-show" on a final game I was In for and the roll call marked absent; otherwise null. */
   mark: string | null;
+  /** Player app fields: my own team's stored logo path (or null) and colour. */
+  teamLogo?: string | null;
+  teamColor?: string;
+  /** Player app fields: a server team opponent's logo path and colour; null when the opponent is not a server team. */
+  opponentTeamLogo?: string | null;
+  opponentColor?: string | null;
+  /** Player app fields: duties covered of duties on, counts only; null when none are on, the game is over or I am only asked to sub. */
+  dutyCount?: { covered: number; total: number } | null;
+  /** Player app fields: my own line in this final game; null when I have none. */
+  myLine?: {
+    goalie: boolean;
+    goals: number;
+    assists: number;
+    points: number;
+    pim: number;
+    saves: number;
+    goalsAgainst: number;
+  } | null;
 };
 
 export type PlayerAsk = {
@@ -97,6 +118,19 @@ export type Hero = {
   jersey: "dark" | "light" | null;
   /** Epoch seconds the final stops being the hero. */
   until: number | null;
+  /** Player app fields: my place in the published lineup of a game not yet final; null with no published lineup, no place on the ice, or when I am only asked to sub. */
+  lineup?: {
+    /** "L2", "D1", "G1". */
+    label: string;
+    /** The others on my line or pair. */
+    mates: {
+      personId: string;
+      name: string;
+      numeral: string;
+      position: string;
+    }[];
+    goalie: { personId: string; name: string; numeral: string } | null;
+  } | null;
 };
 
 export type IceSession = {
@@ -151,6 +185,8 @@ export type SharpeningOffer = {
   free: number;
   /** My saved hollow in words, or null. */
   hollow: string | null;
+  /** My saved hollow's id, to prefill the reservation, or null. */
+  hollowId: string | null;
   /** Epoch seconds the offer runs out. */
   expiresAt: number;
 };
@@ -183,6 +219,9 @@ export type PlayerGames = GameDayFlag & {
   timeZone: string;
   /** Upcoming and Results. */
   games: PlayerGameRow[];
+  /** Player app fields: the seasons stats are kept for, newest first (Results and Leaders); `season` is the one read. */
+  seasons?: { id: string; name: string }[];
+  season?: string | null;
   /** Upcoming: rows from this instant on are one line. */
   divider: number | null;
   leaders: {
@@ -194,6 +233,9 @@ export type PlayerGames = GameDayFlag & {
       goals: number;
       assists: number;
       points: number;
+      /** Player app fields. */
+      numeral?: string;
+      mine?: boolean;
     }[];
     goalies: {
       personId: string;
@@ -201,6 +243,10 @@ export type PlayerGames = GameDayFlag & {
       games: number;
       saves: number;
       savePct: string | null;
+      /** Player app fields. */
+      shutouts?: number;
+      numeral?: string;
+      mine?: boolean;
     }[];
   } | null;
 };
@@ -234,12 +280,18 @@ export type PlayerGame = GameDayFlag & {
   played: {
     goalies: {
       personId: string | null;
+      /** Player app game fields. */
+      numeral?: string | null;
+      position?: string | null;
       name: string;
       saves: number;
       savePct: string | null;
     }[];
     skaters: {
       personId: string | null;
+      /** Player app game fields. */
+      numeral?: string | null;
+      position?: string | null;
       name: string;
       g: number;
       a: number;
@@ -247,7 +299,29 @@ export type PlayerGame = GameDayFlag & {
       pim?: number;
     }[];
     goals: string[];
+    /** Player app game fields: our goals in order, one row each. `period` is null for overtime and a goal with no period. */
+    goalRows?: {
+      period: number | null;
+      time: string | null;
+      scorer: string;
+      assists: string[];
+    }[];
   } | null;
+  /** Player app game fields: the published lineup as told; null with none, or for someone only asked to sub. */
+  lineup?: {
+    lines: { label: string; slots: LineupSlot[] }[];
+    goalies: LineupSlot[];
+  } | null;
+  /** Player app game fields: the venue as plain text, "" when unknown. */
+  rink?: string;
+};
+
+export type LineupSlot = {
+  personId: string;
+  name: string;
+  numeral: string | null;
+  position: string | null;
+  mine: boolean;
 };
 
 export type StatsLine = {
@@ -284,6 +358,12 @@ export type PlayerProfile = GameDayFlag & {
     points: number;
     saves: number;
     goalsAgainst: number;
+    /** Profile fields: "Won 5–3" from the one function Discord uses; null while there is no score. */
+    score?: string | null;
+    /** Profile fields: the outcome in the domain's words; null while there is no score. */
+    result?: "won" | "lost" | "tied" | null;
+    /** Profile fields: path of the opponent's stored logo, or null. */
+    opponentLogo?: string | null;
   }[];
   /** The next game of a team we share, with their answer to it. */
   nextTogether: {
@@ -292,6 +372,14 @@ export type PlayerProfile = GameDayFlag & {
   } | null;
   /** A direct message can reach them. */
   canMessage: boolean;
+  /** Profile fields: the time zone dates are read in. */
+  timeZone?: string;
+};
+
+/** A team of mine with my own role and jersey number there. */
+export type MyTeam = PlayerTeam & {
+  role: "captain" | "alternate" | null;
+  numeral: string;
 };
 
 export type PlayerMe = GameDayFlag & {
@@ -300,7 +388,18 @@ export type PlayerMe = GameDayFlag & {
   numeral: string;
   kind: PlayerKind | null;
   positions: SkaterPosition[];
-  teams: PlayerTeam[];
+  teams: MyTeam[];
+  /** My own saved number as stored (E.164), or null. Never anyone else's. */
+  phone?: string | null;
+  /** My saved choices, in the values `settings-save` accepts. */
+  prefs?: {
+    subRequests: "off" | "teams" | "any";
+    subPositions: string[];
+    reminders: string;
+  };
+  /** My next scheduled game, or null. */
+  nextGame?: PlayerGameRow | null;
+  timeZone?: string;
   /** One line per team, with my penalty minutes and reliability. */
   stats: {
     teamId: string;
@@ -319,6 +418,15 @@ export type PlayerMe = GameDayFlag & {
 
 export type ScheduleItem =
   | { type: "game"; startsAt: number; game: PlayerGameRow }
+  | {
+      type: "sharpening";
+      startsAt: number;
+      sessionId: string;
+      description: string;
+      /** One-based. */
+      slot: number;
+      hollow: string;
+    }
   | { type: "ice"; startsAt: number; session: IceSession }
   | { type: "event"; startsAt: number; event: TeamEvent };
 
@@ -338,6 +446,8 @@ export type PlayerSchedule = GameDayFlag & {
   /** The time zone of the ice times, or null while they are off. */
   iceTimeZone: string | null;
   timeZone: string;
+  /** The server's instant, epoch seconds. */
+  now?: number;
 };
 
 export type PlayerReply =
@@ -346,7 +456,8 @@ export type PlayerReply =
   | PlayerGame
   | PlayerProfile
   | PlayerMe
-  | PlayerSchedule;
+  | PlayerSchedule
+  | PlayerSharpening;
 
 export type PlayerView =
   | "home"
@@ -354,4 +465,81 @@ export type PlayerView =
   | "game"
   | "person"
   | "me"
-  | "schedule";
+  | "schedule"
+  | "sharpening";
+
+// N-API sharpening: what a player reads about sharpening.
+/** A hollow by id, with its size as the player reads it. */
+export type SharpeningHollowRef = { id: string; label: string };
+/** The game a session is tied to for this player, from their own offer. */
+export type SharpeningGame = {
+  id: string;
+  teamId: string;
+  teamName: string;
+  opponent: string | null;
+  /** "Blue Team vs Wolves". */
+  name: string;
+};
+export type SharpeningSession = {
+  id: string;
+  description: string;
+  startsAt: number;
+  endsAt: number;
+  channelId: string;
+  capacity: number;
+  /** Places left. */
+  free: number;
+  full: boolean;
+  /** Booking has closed. */
+  closed: boolean;
+  /** When booking opens to me, while another role books first; else null. */
+  opensAt: number | null;
+  /** I hold a reservation in it. */
+  mine: boolean;
+  game: SharpeningGame | null;
+};
+export type SharpeningReservation = {
+  sessionId: string;
+  description: string;
+  startsAt: number;
+  /** One-based. */
+  slot: number;
+  /** When my slot starts. */
+  at: number;
+  hollowId: string;
+  hollow: string;
+  /** A hollow change: sharpened after the others. */
+  change: boolean;
+  canChange: boolean;
+  canCancel: boolean;
+};
+export type SharpeningHistoryRow = {
+  sessionId: string;
+  description: string;
+  /** Epoch seconds. */
+  at: number;
+  hollowId: string;
+  hollow: string;
+  outcome: "sharpened" | "not-sharpened";
+  passes: number | null;
+};
+export type SharpeningRequest = {
+  hollowId: string;
+  hollow: string;
+  note: string;
+  createdAt: number;
+};
+export type PlayerSharpening = {
+  /** False until the player has registered; reserving needs it. */
+  registered: boolean;
+  saved: SharpeningHollowRef | null;
+  current: SharpeningHollowRef | null;
+  /** Every hollow; `available` ones can be reserved, the rest can be requested. */
+  hollows: (SharpeningHollowRef & { available: boolean })[];
+  sessions: SharpeningSession[];
+  reservations: SharpeningReservation[];
+  requests: SharpeningRequest[];
+  history: SharpeningHistoryRow[];
+  timeZone: string;
+  now: number;
+};

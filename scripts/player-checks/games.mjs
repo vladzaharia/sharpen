@@ -1,0 +1,124 @@
+import assert from "node:assert/strict";
+import { fixtureMedia } from "../browser-media.mjs";
+import { mockPlayer, playerUrl } from "./fixture.mjs";
+
+const widths = [390, 820, 1440];
+const heights = { 390: 844, 820: 1180, 1440: 900 };
+
+// bypassCSP: the preview is a Vite dev server, which injects imported CSS as style elements the page policy refuses.
+async function open(browser, origin, width, initial) {
+  const context = await browser.newContext({
+    bypassCSP: true,
+    viewport: { width, height: heights[width] },
+  });
+  const page = await context.newPage();
+  await fixtureMedia(page);
+  const state = await mockPlayer(page, origin, initial);
+  return { page, state, context };
+}
+
+export default async function ({ browser, origin, output }) {
+  for (const width of widths) {
+    for (const [name, segment, initial] of [
+      ["upcoming", "Upcoming", {}],
+      ["results", "Results", {}],
+      ["leaders", "Leaders", {}],
+      ["empty", "Upcoming", { empty: true }],
+      ["failure", "Upcoming", { gamesFail: true }],
+      ["loading", "Upcoming", { slow: 4000 }],
+    ]) {
+      const { page, context } = await open(browser, origin, width, initial);
+      await page.goto(playerUrl(origin, "/games"), {
+        waitUntil: "domcontentloaded",
+      });
+      if (name === "loading") await page.locator(".player-loading").waitFor();
+      else if (name === "failure")
+        await page.getByRole("button", { name: /try again|retry/i }).waitFor();
+      else {
+        await page.locator(".player-segments").waitFor();
+        if (segment !== "Upcoming")
+          await page
+            .getByRole("button", { name: segment, exact: true })
+            .click();
+        await page
+          .locator(".player-rows, .player-table, .empty")
+          .first()
+          .waitFor();
+      }
+      await page.waitForTimeout(400);
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+        `games ${name} ${width}: wider than the viewport`,
+      );
+      await page.screenshot({
+        path: `${output}/games-${name}-${width}.png`,
+        fullPage: true,
+      });
+      await context.close();
+    }
+  }
+
+  const { page, state, context } = await open(browser, origin, 390, {});
+  await page.goto(playerUrl(origin, "/games"), {
+    waitUntil: "domcontentloaded",
+  });
+  await page.locator(".player-rows").waitFor();
+  // The divider and the dimmed rows beyond it; the cancelled game is badged.
+  await page.getByText(/^After /).waitFor();
+  await page.getByText("Cancelled").waitFor();
+  // Answering an unanswered row.
+  await page
+    .locator(".player-game", { hasText: "Bears" })
+    .getByText("Maybe", { exact: true })
+    .click();
+  await page.waitForTimeout(200);
+  assert.equal(state.actions.at(-1).status, "maybe");
+  // Skip games.
+  await page.getByRole("button", { name: "Skip games" }).click();
+  await page.getByLabel("From").fill("2026-12-20");
+  await page.getByLabel("To").fill("2026-12-27");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Skip games" })
+    .click();
+  await page.waitForTimeout(200);
+  const skip = state.actions.find((a) => a.action === "skip-games");
+  assert.deepEqual([skip.from, skip.to], ["2026-12-20", "2026-12-27"]);
+  // The listing shows both crests: a logo is plain, the opponent without one is lettered.
+  assert.ok((await page.locator(".player-tv img.crest--logo").count()) > 0);
+  assert.ok(
+    (await page.locator(".player-tv .crest:not(.crest--logo)").count()) > 0,
+  );
+  await page.getByText("Iceplex Rink 2").first().waitFor();
+  // Results: scores, my line, the no-show mark and the season select.
+  await page.getByRole("button", { name: "Results", exact: true }).click();
+  await page.getByText("No-show").waitFor();
+  await page.getByText("Win 5–3").first().waitFor();
+  await page.getByText("Loss 2–4").waitFor();
+  await page.getByText("1 goal, 2 assists").waitFor();
+  await page.getByText("No points").waitFor();
+  await page.getByText("Short memory.").waitFor();
+  await page.getByText("Shutout, 24 saves").waitFor();
+  await page.getByText("Nothing got past the pads.").waitFor();
+  await page.getByRole("combobox", { name: "Season" }).click();
+  await page.getByRole("option", { name: "Fall 2026" }).click();
+  await page.waitForTimeout(300);
+  assert.ok(state.gamesRequests.some((q) => q.includes("season=s1")));
+  // Leaders: numerals, my row, shutouts, the chirps and the expander.
+  await page.getByRole("button", { name: "Leaders", exact: true }).click();
+  await page.locator(".player-table").first().waitFor();
+  assert.ok((await page.locator(".player-table .jersey-disc").count()) > 0);
+  assert.equal(await page.locator(".player-table__me").count(), 1);
+  await page.getByText("Sam leads with 9 goals.").waitFor();
+  await page.getByRole("columnheader", { name: "SO" }).waitFor();
+  await page.getByText("Remy has 2 shutouts.").waitFor();
+  await page.getByRole("button", { name: /^All \d+ skaters$/ }).click();
+  await page.getByText("Dana Cruz").waitFor();
+  // A row opens the game.
+  await page.getByRole("button", { name: "Upcoming", exact: true }).click();
+  await page.locator(".player-teams").first().click();
+  await page.waitForURL(/\/apps\/player\/games\/u1/);
+  await context.close();
+}

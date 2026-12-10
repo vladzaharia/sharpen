@@ -1,0 +1,343 @@
+import assert from "node:assert/strict";
+import { fixtureMedia } from "../browser-media.mjs";
+import { mockPlayer, playerUrl } from "./fixture.mjs";
+
+const widths = [390, 820, 1440];
+const heights = { 390: 844, 820: 1180, 1440: 900 };
+// Thursday Dec 10 2026, noon in Los Angeles. The browser sits in Auckland, so a page that used the device's zone would be a day ahead.
+const NOW = new Date("2026-12-10T20:00:00Z");
+
+async function open(browser, origin, width, initial = {}, options = {}) {
+  const context = await browser.newContext({
+    bypassCSP: true,
+    viewport: { width, height: heights[width] },
+    timezoneId: "Pacific/Auckland",
+    ...options,
+  });
+  const page = await context.newPage();
+  await page.clock.setFixedTime(NOW);
+  await fixtureMedia(page);
+  const state = await mockPlayer(page, origin, {
+    today: "2026-12-10",
+    ...initial,
+  });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  return { page, state, context, errors };
+}
+
+const noOverflow = async (page, label) =>
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+    `${label}: wider than the viewport`,
+  );
+
+const shot = async (page, output, name, width) => {
+  await page.waitForTimeout(450);
+  await noOverflow(page, `${name} ${width}`);
+  await page.screenshot({
+    path: `${output}/schedule-${name}-${width}.png`,
+    fullPage: true,
+  });
+};
+
+/** The column (0 is Monday) a day sits in, counted from the grid's own children. */
+const column = (page, day) =>
+  page.evaluate((key) => {
+    const grid = document.querySelector(".sched-cal__grid");
+    const kids = [...grid.children];
+    return kids.indexOf(grid.querySelector(`[data-day="${key}"]`)) % 7;
+  }, day);
+
+export default async function ({ browser, origin, output }) {
+  // Sharpening reservations sit in the agenda, with the slot and hollow.
+  for (const width of widths) {
+    const { page, context, errors } = await open(browser, origin, width, {
+      scheduleSharpening: true,
+      scheduleNow: true,
+    });
+    await page.goto(playerUrl(origin, "/schedule"), {
+      waitUntil: "domcontentloaded",
+    });
+    const row = page.locator(".sched-row", { hasText: "Sharpening" }).first();
+    await row.waitFor();
+    await row.getByText(/Slot 2/).waitFor();
+    await row.getByText(/1\/2 inch/).waitFor();
+    await shot(page, output, "sharpening", width);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+
+  // Every state at phone, tablet and desktop.
+  for (const width of widths) {
+    const { page, context, errors } = await open(browser, origin, width);
+    await page.goto(playerUrl(origin, "/schedule"), {
+      waitUntil: "domcontentloaded",
+    });
+    const list = page.locator(".sched-list--agenda");
+    await list.waitFor();
+    assert.equal(await page.locator("h1").textContent(), "Schedule");
+    assert.equal(await list.getAttribute("aria-label"), "Dec 10 to Dec 16");
+    assert.equal(await page.locator(".sched-row").count(), 5);
+    assert.equal(
+      await page.getByText("Waitlist 2", { exact: true }).count(),
+      1,
+      "waitlist place",
+    );
+    await shot(page, output, "agenda", width);
+
+    // The filter: a sheet below 64rem, a column from it.
+    if (width < 1024) {
+      await page.getByRole("button", { name: "Filter" }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog.waitFor();
+      await shot(page, output, "filter", width);
+      await dialog.getByLabel(/^Games/).check();
+      await dialog.getByRole("button", { name: "Done" }).click();
+      await page.waitForFunction(
+        () => !document.querySelector("[role=dialog]"),
+      );
+      assert.equal(await page.locator(".sched-row").count(), 1);
+      await page.getByRole("button", { name: "Filter · 1" }).waitFor();
+      assert.match(await page.locator(".sched-fline").textContent(), /Games/);
+      await shot(page, output, "filtered", width);
+      await page
+        .locator(".sched-fline")
+        .getByRole("button", { name: "Clear" })
+        .click();
+    } else {
+      assert.equal(
+        await page.getByRole("button", { name: /^Filter/ }).count(),
+        0,
+      );
+      await page
+        .locator(".sched-side")
+        .getByLabel(/^Games/)
+        .check();
+      assert.equal(await page.locator(".sched-row").count(), 1);
+      await shot(page, output, "filtered", width);
+      await page
+        .locator(".sched-side")
+        .getByRole("button", { name: "Clear" })
+        .click();
+    }
+    await page.waitForFunction(
+      () => document.querySelectorAll(".sched-row").length === 5,
+    );
+
+    // The month: December, then January across the turn of the year.
+    await page.getByRole("button", { name: "Month" }).click();
+    await page.getByRole("heading", { name: "December 2026" }).waitFor();
+    assert.equal(await page.locator(".sched-cal__grid button").count(), 31);
+    assert.equal(await page.locator(".sched-cal__grid i").count(), 1);
+    assert.equal(await column(page, "2026-12-01"), 1, "Dec 1 is a Tuesday");
+    await page.getByRole("button", { name: /^Thu Dec 10/ }).waitFor();
+    assert.equal(
+      await page
+        .locator('.sched-cal__grid [aria-current="date"]')
+        .getAttribute("data-day"),
+      "2026-12-10",
+      "today is read in the payload's zone",
+    );
+    await page
+      .getByRole("button", { name: "Sun Dec 13, game against Owls" })
+      .waitFor();
+    await page.getByRole("button", { name: "Fri Dec 11, 2 more" }).waitFor();
+    await page
+      .getByRole("button", {
+        name: "Mon Dec 21, game against Bears, cancelled",
+      })
+      .click();
+    await page.getByRole("heading", { name: "Mon Dec 21" }).waitFor();
+    await page.getByText("Kraken ice times not out yet").waitFor();
+    assert.equal(
+      await page.getByRole("link", { name: "Arena site" }).count(),
+      1,
+    );
+    await page.getByText("Ice times through Dec 20").waitFor();
+    await page.getByRole("button", { name: /^Sun Dec 13/ }).click();
+    await shot(page, output, "month-dec", width);
+
+    await page.getByRole("button", { name: "Next month" }).click();
+    await page.getByRole("heading", { name: "January 2027" }).waitFor();
+    await page.getByText("Zamboni's still warming up.").waitFor();
+    assert.equal(await page.locator(".sched-cal__grid i").count(), 4);
+    assert.equal(await column(page, "2027-01-01"), 4, "Jan 1 is a Friday");
+    assert.equal(await column(page, "2026-12-31").catch(() => -1), -1);
+    assert.ok(
+      (await page.locator(".sched-cal__grid button").count()) === 31,
+      "January has 31 days",
+    );
+    await page.getByRole("heading", { name: "Fri Jan 1" }).waitFor();
+    await shot(page, output, "month-jan", width);
+
+    // The week the clocks change: Sun Mar 14 2027, shown in the Los Angeles zone from an Auckland browser.
+    for (let n = 0; n < 2; n++)
+      await page.getByRole("button", { name: "Next month" }).click();
+    await page.getByRole("heading", { name: "March 2027" }).waitFor();
+    assert.equal(await page.locator(".sched-cal__grid i").count(), 0);
+    assert.equal(await column(page, "2027-03-14"), 6, "Mar 14 is a Sunday");
+    await page
+      .getByRole("button", { name: "Sat Mar 13, game against Owls" })
+      .click();
+    await page.locator(".sched-daysec").getByText("7:15 PM").waitFor();
+    await page
+      .getByRole("button", { name: "Wed Mar 17, game against Ice Hogs" })
+      .click();
+    await page.locator(".sched-daysec").getByText("7:15 PM").waitFor();
+    await shot(page, output, "month-march", width);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+
+  // Empty, failure, loading.
+  for (const width of widths) {
+    for (const [name, initial] of [
+      ["empty", { empty: true }],
+      ["failure", { scheduleFail: true }],
+      ["loading", { slow: 4000 }],
+    ]) {
+      const { page, context } = await open(browser, origin, width, initial);
+      await page.goto(playerUrl(origin, "/schedule"), {
+        waitUntil: "domcontentloaded",
+      });
+      if (name === "loading") await page.locator(".sched-loading").waitFor();
+      else if (name === "failure")
+        await page.getByRole("button", { name: /try again|retry/i }).waitFor();
+      else {
+        await page.getByText("Nothing scheduled this week.").waitFor();
+        await page.getByRole("button", { name: "Month" }).click();
+        await page.getByText("No games this month.").waitFor();
+        await page.getByRole("button", { name: "Week" }).click();
+      }
+      await shot(page, output, name, width);
+      await context.close();
+    }
+  }
+
+  // Ice times off: no ice kinds and no arenas in the filter.
+  {
+    const { page, context } = await open(browser, origin, 390, {
+      scheduleNoIce: true,
+    });
+    await page.goto(playerUrl(origin, "/schedule"), {
+      waitUntil: "domcontentloaded",
+    });
+    await page.locator(".sched-list--agenda").waitFor();
+    await page.getByRole("button", { name: "Filter" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.waitFor();
+    assert.equal(await dialog.getByLabel(/^Drop in/).count(), 0);
+    assert.equal(await dialog.getByText("Arena").count(), 0);
+    await context.close();
+  }
+
+  // Reduced motion: no animation runs.
+  {
+    const { page, context } = await open(
+      browser,
+      origin,
+      390,
+      {},
+      {
+        reducedMotion: "reduce",
+      },
+    );
+    await page.goto(playerUrl(origin, "/schedule"), {
+      waitUntil: "domcontentloaded",
+    });
+    await page.locator(".sched-row").first().waitFor();
+    assert.equal(
+      await page
+        .locator(".sched-row")
+        .first()
+        .evaluate((row) => getComputedStyle(row).animationName),
+      "none",
+    );
+    await context.close();
+  }
+
+  // Writes, from the phone.
+  const { page, state, context, errors } = await open(browser, origin, 390);
+  await page.goto(playerUrl(origin, "/schedule"), {
+    waitUntil: "domcontentloaded",
+  });
+  await page.locator(".sched-list--agenda").waitFor();
+
+  // "Next 7 days" widens the list; past two weeks it reads the longer range.
+  for (const to of ["Dec 23", "Dec 30"]) {
+    await page.getByRole("button", { name: "Next 7 days" }).click();
+    await page.waitForFunction(
+      (label) =>
+        document
+          .querySelector(".sched-list--agenda")
+          ?.getAttribute("aria-label") === `Dec 10 to ${label}`,
+      to,
+    );
+  }
+  assert.ok(
+    state.reads.some(
+      (read) =>
+        read.includes("from=2026-12-10") && read.includes("to=2026-12-30"),
+    ),
+  );
+
+  // Answering a game from its row: the version rides along.
+  const game = page.locator(".sched-row", { hasText: "Owls" }).first();
+  await game.getByRole("button", { name: "In" }).click();
+  await game.getByText("Maybe", { exact: true }).click();
+  await page
+    .getByText(/Maybe for Sunday\./)
+    .first()
+    .waitFor();
+  const answered = state.actions.at(-1);
+  assert.equal(answered.action, "answer");
+  assert.equal(answered.status, "maybe");
+  assert.equal(answered.expectedVersion, 1);
+  assert.match(answered.requestId, /^[0-9a-f-]{36}$/);
+
+  // Going on an ice time: a Drop in asks Skater or Goalie first.
+  const drop = page
+    .locator(".sched-row", { hasText: "Kraken" })
+    .filter({ hasText: "Drop in" })
+    .first();
+  await drop.getByRole("button", { name: "Going" }).click();
+  await drop.getByRole("button", { name: "Skater" }).click();
+  await page
+    .getByText(/Going Wednesday, 12:00 PM\./)
+    .first()
+    .waitFor();
+  const picked = state.actions.at(-1);
+  assert.equal(picked.action, "ice-pick");
+  assert.equal(picked.going, true);
+  assert.equal(picked.as, "skater");
+  assert.match(picked.requestId, /^[0-9a-f-]{36}$/);
+
+  // A full ice time shows Full and joins the waitlist.
+  const full = page.locator(".sched-row", { hasText: "Iceplex" }).first();
+  await full.getByText("Full").waitFor();
+  await full.getByRole("button", { name: "Waitlist" }).click();
+  await full.getByRole("button", { name: "Skater" }).click();
+  await page
+    .getByText(/waitlist, Fri 9:00 PM/)
+    .first()
+    .waitFor();
+
+  // A refused write says so and leaves the control usable.
+  state.refuse = "fail";
+  await game
+    .getByRole("button", { name: /In|Maybe/ })
+    .first()
+    .click();
+  await game.getByText("Out", { exact: true }).click();
+  await page.getByText("Couldn’t save that.").first().waitFor();
+  assert.equal(await game.locator("button").first().isDisabled(), false);
+
+  // The row opens its game.
+  await game.getByRole("link", { name: /vs Owls/ }).click();
+  await page.waitForURL(/\/apps\/player\/games\//);
+  assert.deepEqual(errors, []);
+  await context.close();
+}

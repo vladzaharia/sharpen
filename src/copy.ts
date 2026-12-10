@@ -639,6 +639,15 @@ export const GAME_STATS = "Game stats";
 /** The launcher: where a person picks an app. */
 export const HOME_BASE = "Home base";
 export const NO_SHOW = "No-show";
+export const TIME_CHANGED = "Time changed";
+export const STILL_IN = "Still in";
+export const RUNNING_LATE = "Running late";
+/** Sharpening refusals Discord and the Player app share. */
+export const NO_RESERVATION = "You don’t have a reservation for this session.";
+export const REQUEST_HOLLOW_INVALID =
+  "Choose a valid hollow and keep the note under 200 characters.";
+export const REQUEST_HOLLOW_AVAILABLE =
+  "That hollow is already available for booking.";
 
 /** The gates of a publish and of an answer for a suspended player (18.7): Discord and Game Day word them alike. */
 export const PUBLISH_ANYWAY = "Publish anyway";

@@ -1,0 +1,259 @@
+import { queryOptions } from "@tanstack/react-query";
+import type {
+  GamesSegment,
+  IceSession,
+  PlayerGame,
+  PlayerGames,
+  PlayerHome,
+  PlayerMe,
+  PlayerProfile,
+  PlayerSchedule,
+  PlayerSharpening,
+  SharpeningOffer,
+} from "../../../src/player/views";
+import { ApiError, get, post, workspaceKey } from "../../client";
+import { useWorkspace } from "../../workspace";
+
+export type * from "../../../src/player/views";
+
+/** Every read carries the session's CSRF token and the server it answered for. */
+export type Read<T> = T & { csrf: string; guildId: string };
+
+const csrfFor = new Map<string, string>();
+const remember = <T extends { csrf: string; guildId: string }>(payload: T) => {
+  csrfFor.set(payload.guildId, payload.csrf);
+  return payload;
+};
+
+const root = (guild: string) => [...workspaceKey(guild), "player"] as const;
+
+export const homeQuery = (guild: string) =>
+  queryOptions({
+    queryKey: [...root(guild), "home"],
+    queryFn: ({ signal }) =>
+      get<Read<PlayerHome>>("/api/player", { guild, signal }).then(remember),
+  });
+
+export type GamesParams = {
+  team?: string;
+  segment: GamesSegment;
+  season?: string;
+};
+export const gamesQuery = (guild: string, params: GamesParams) =>
+  queryOptions({
+    queryKey: [...root(guild), "games", params],
+    queryFn: ({ signal }) =>
+      get<Read<PlayerGames>>("/api/player/games", {
+        guild,
+        signal,
+        values: { ...params },
+      }).then(remember),
+  });
+
+export const gameQuery = (guild: string, id: string) =>
+  queryOptions({
+    queryKey: [...root(guild), "game", id],
+    queryFn: ({ signal }) =>
+      get<Read<PlayerGame>>(`/api/player/games/${encodeURIComponent(id)}`, {
+        guild,
+        signal,
+      }).then(remember),
+  });
+
+export const personQuery = (guild: string, id: string) =>
+  queryOptions({
+    queryKey: [...root(guild), "person", id],
+    queryFn: ({ signal }) =>
+      get<Read<PlayerProfile>>(
+        `/api/player/players/${encodeURIComponent(id)}`,
+        {
+          guild,
+          signal,
+        },
+      ).then(remember),
+  });
+
+export const meQuery = (guild: string) =>
+  queryOptions({
+    queryKey: [...root(guild), "me"],
+    queryFn: ({ signal }) =>
+      get<Read<PlayerMe>>("/api/player/me", { guild, signal }).then(remember),
+  });
+
+export type ScheduleParams = {
+  from?: string;
+  to?: string;
+  types?: string;
+  arenas?: string;
+};
+export const scheduleQuery = (guild: string, params: ScheduleParams = {}) =>
+  queryOptions({
+    queryKey: [...root(guild), "schedule", params],
+    queryFn: ({ signal }) =>
+      get<Read<PlayerSchedule>>("/api/player/schedule", {
+        guild,
+        signal,
+        values: { ...params },
+      }).then(remember),
+  });
+
+export const sharpeningQuery = (guild: string) =>
+  queryOptions({
+    queryKey: [...root(guild), "sharpening"],
+    queryFn: ({ signal }) =>
+      get<Read<PlayerSharpening>>("/api/player/sharpening", {
+        guild,
+        signal,
+      }).then(remember),
+  });
+
+/** Refetch everything the Player app shows after a write. */
+export const playerKey = root;
+
+export type AnswerStatus = "in" | "maybe" | "out";
+export type Timing = "on_time" | "late" | "early" | "late_early";
+export type AnswerSaved = {
+  answer: {
+    gameId: string;
+    status: AnswerStatus;
+    timing: Timing;
+    note: string;
+    version: number;
+    waitlisted: boolean;
+    changed: boolean;
+  } | null;
+  offer: SharpeningOffer | null;
+};
+export type IcePicked = {
+  going: boolean;
+  goalies: number;
+  mine: boolean;
+  as: IceSession["as"];
+};
+
+/** What each action sends and answers, keyed by action name. */
+export type Actions = {
+  answer: {
+    body: {
+      gameId: string;
+      status: AnswerStatus;
+      timing?: Timing;
+      note?: string;
+      expectedVersion?: number | null;
+      confirmed?: boolean;
+    };
+    result: AnswerSaved;
+  };
+  "still-in": { body: { gameId: string }; result: AnswerSaved };
+  "running-late": { body: { gameId: string }; result: AnswerSaved };
+  note: { body: { gameId: string; note: string }; result: AnswerSaved };
+  "skip-games": {
+    body: { gameIds: string[] } | { from: string; to: string };
+    result: { skipped: number };
+  };
+  "cant-do-it": {
+    body: { gameId: string; duty: string };
+    result: { passed: true };
+  };
+  "sub-reply": {
+    body: { askId: string; reply: "accept" | "decline" };
+    result: { state: string };
+  };
+  "settings-save": {
+    body: {
+      positions?: {
+        kind: "skater" | "goalie";
+        C?: number;
+        W?: number;
+        D?: number;
+      };
+      dutyOptIns?: { teamId: string; duties: string[] }[];
+      subRequests?: string;
+      subPositions?: string[];
+      reminders?: string;
+    };
+    result: { saved: true };
+  };
+  "phone-save": { body: { phone: string }; result: { saved: true } };
+  reserve: {
+    body: {
+      sessionId: string;
+      hollow: string;
+      currentHollow?: string;
+      changeConfirmed?: boolean;
+    };
+    result: { reserved: { sessionId: string; slot: number; hollow: string } };
+  };
+  "cancel-reservation": {
+    body: { sessionId: string; slot?: number };
+    result: { cancelled: { sessionId: string; slot: number } };
+  };
+  "request-hollow": {
+    body: { hollow: string; note?: string };
+    result: { requested: { hollow: string } };
+  };
+  "withdraw-request": {
+    body: { hollow: string };
+    result: { withdrawn: { hollow: string } };
+  };
+  "ice-pick": {
+    body: {
+      kind: string;
+      monday: string;
+      rinkId: string;
+      key: string;
+      going: boolean;
+      as?: "skater" | "goalie";
+    };
+    result: IcePicked;
+  };
+};
+export type ActionName = keyof Actions;
+
+/** The answer of one write. A refusal the page can act on is its own kind. */
+export type Outcome<T> =
+  | { ok: true; data: T }
+  /** The answers moved since the page loaded: refetch and say so. */
+  | { ok: false; kind: "changed"; message: string }
+  /** Dropping out of a published lineup spot: ask, then send again with `confirmed: true`. */
+  | { ok: false; kind: "confirm"; message: string }
+  | { ok: false; kind: "failed"; message: string; field?: string };
+
+export const ANSWERS_CHANGED = "Answers changed.";
+
+/** One write: a fresh request id every time, the server's answer back as a typed result. */
+export async function act<A extends ActionName>(
+  guild: string,
+  action: A,
+  body: Actions[A]["body"],
+): Promise<Outcome<Actions[A]["result"]>> {
+  try {
+    const data = await post<Actions[A]["result"]>(
+      "/api/player/action",
+      guild,
+      csrfFor.get(guild) ?? "",
+      { ...body, action, requestId: crypto.randomUUID() },
+    );
+    return { ok: true, data };
+  } catch (error) {
+    if (!(error instanceof ApiError))
+      return { ok: false, kind: "failed", message: "Couldn’t save that." };
+    if (error.field === "confirmed")
+      return { ok: false, kind: "confirm", message: error.message };
+    if (error.message === ANSWERS_CHANGED && !error.field)
+      return { ok: false, kind: "changed", message: error.message };
+    return {
+      ok: false,
+      kind: "failed",
+      message: error.message,
+      field: error.field,
+    };
+  }
+}
+
+/** `act` for the open server. */
+export function useAct() {
+  const { guild } = useWorkspace();
+  return <A extends ActionName>(action: A, body: Actions[A]["body"]) =>
+    act(guild, action, body);
+}

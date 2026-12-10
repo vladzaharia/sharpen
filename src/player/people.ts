@@ -1,6 +1,11 @@
+import { opponentLogoPath } from "../team/card";
 import { dutyOptIns } from "../team/duties";
 import { teamMembership } from "../team/league/matching";
+import { phoneFor } from "../team/phone";
+import { playerPrefs } from "../team/player-prefs";
 import { playerKind, skaterPositions } from "../team/positions";
+import { reminderLevel } from "../team/reminders";
+import { scoreWords } from "../team/result";
 import { lastGames, playerStats } from "../team/stats";
 import { people as namesOf } from "../team/whos-in";
 import {
@@ -10,7 +15,7 @@ import {
   type PlayerCtx,
   playerTeams,
 } from "./games";
-import type { PlayerMe, PlayerProfile, StatsLine } from "./views";
+import type { MyTeam, PlayerMe, PlayerProfile, StatsLine } from "./views";
 
 const NO_ROLES = { captainRoleId: "", alternateRoleId: "" };
 
@@ -21,6 +26,32 @@ const onTeam = (ctx: PlayerCtx, teamId: string, personId: string) =>
 
 /** The shape of a stats line a teammate may see: no penalty minutes. */
 const shown = ({ pim: _pim, ...line }: StatsLine & { pim?: number }) => line;
+
+type LastGames = PlayerProfile["lastGames"];
+
+/** Each game's score in the words Discord uses, its outcome and the opponent's logo. */
+function withScores(ctx: PlayerCtx, games: LastGames): LastGames {
+  if (!games.length) return games;
+  const rows = new Map(
+    gamesOf(
+      ctx,
+      `games.id IN (${games.map(() => "?").join(",")})`,
+      ...games.map((g) => g.gameId),
+    ).map((row) => [row.id, row]),
+  );
+  return games.map((g) => {
+    const row = rows.get(g.gameId);
+    const words = row ? scoreWords(row) : null;
+    const gf = row?.goals_for ?? 0;
+    const ga = row?.goals_against ?? 0;
+    return {
+      ...g,
+      score: words?.text ?? null,
+      result: words ? (gf === ga ? "tied" : gf > ga ? "won" : "lost") : null,
+      opponentLogo: row ? opponentLogoPath(ctx.core, row) : null,
+    };
+  });
+}
 
 /** A person's profile; null unless it is mine or they share a team with me. Never penalty minutes, reliability or a phone. `gameDay` is about the viewer. */
 export function personView(
@@ -75,15 +106,19 @@ export function personView(
       teamName: t.teamName,
       line: shown(t.line),
     })),
-    lastGames: lastGames(ctx.sql, personId, 20)
-      .filter((g) => shared.has(g.teamId))
-      .slice(0, 5),
+    lastGames: withScores(
+      ctx,
+      lastGames(ctx.sql, personId, 20)
+        .filter((g) => shared.has(g.teamId))
+        .slice(0, 5),
+    ),
     nextTogether: game
       ? {
           game,
           answer: theirs && !theirs.reconfirm ? theirs.status : null,
         }
       : null,
+    timeZone: ctx.zone,
     canMessage:
       personId !== me &&
       ctx.sql
@@ -92,7 +127,22 @@ export function personView(
   };
 }
 
-/** My own profile: the only payload with my penalty minutes and reliability. No payload has a phone. */
+const roleOn = (ctx: PlayerCtx, teamId: string): MyTeam["role"] => {
+  const rank = ctx.rank(teamId);
+  return rank === "captain" || rank === "alternate" ? rank : null;
+};
+
+/** My next scheduled game on a team of mine. */
+const nextGame = (ctx: PlayerCtx) => {
+  const next = gamesOf(
+    ctx,
+    "games.starts_at > ? AND games.status = 'scheduled' ORDER BY games.starts_at, games.id LIMIT 20",
+    ctx.now,
+  ).find((g) => ctx.rank(g.team_id) !== null);
+  return next ? gameRow(ctx, next) : null;
+};
+
+/** My own profile: the only payload with my penalty minutes, reliability and my own phone. */
 export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
   const me = ctx.personId;
   const teams = playerTeams(ctx);
@@ -107,7 +157,9 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
       numeral: "",
       kind: null,
       positions: [],
-      teams,
+      teams: teams.map((t) => ({ ...t, role: roleOn(ctx, t.id), numeral: "" })),
+      phone: null,
+      timeZone: ctx.zone,
       stats: [],
       lastGames: [],
       dutyOptIns: [],
@@ -124,7 +176,18 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
     numeral: known?.number ?? "",
     kind: playerKind(ctx.sql, me, null),
     positions: skaterPositions(ctx.sql, me, null),
-    teams,
+    teams: teams.map((t) => ({
+      ...t,
+      role: roleOn(ctx, t.id),
+      numeral: known?.number ?? "",
+    })),
+    phone: phoneFor(ctx.sql, me, me, NO_ROLES),
+    prefs: {
+      ...playerPrefs(ctx.sql, me),
+      reminders: reminderLevel(ctx.sql, me),
+    },
+    nextGame: nextGame(ctx),
+    timeZone: ctx.zone,
     stats: playerStats(ctx.sql, me, me, { seasonId: params.season }, NO_ROLES)
       .teams.filter((t) => ids.has(t.teamId))
       .map((t) => ({
@@ -138,7 +201,7 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
           played: 0,
         },
       })),
-    lastGames: lastGames(ctx.sql, me, 5),
+    lastGames: withScores(ctx, lastGames(ctx.sql, me, 5)),
     dutyOptIns: dutyOptIns(ctx.sql, me).filter((d) => ids.has(d.teamId)),
   };
 }

@@ -12,6 +12,7 @@ import { dropInSpotsLabel, spotsLabel } from "../stick-puck/render";
 import { teamEvents } from "../team/events";
 import { playerKind } from "../team/positions";
 import { gameDayFlag, gameRow, gamesOf, type PlayerCtx } from "./games";
+import { sharpeningView } from "./sharpening";
 import type {
   IceSession,
   PlayerSchedule,
@@ -54,7 +55,7 @@ export function eventsFor(
   }));
 }
 
-const TYPES = ["game", "stick-puck", "drop-in", "event"] as const;
+const TYPES = ["game", "stick-puck", "drop-in", "event", "sharpening"] as const;
 type ItemType = (typeof TYPES)[number];
 
 /** An ice time session as the app shows it: the words come from the Discord post's own functions. */
@@ -161,6 +162,17 @@ export function scheduleView(
   if (wants("event"))
     for (const event of eventsFor(ctx.sql, myTeamIds(ctx), start, end))
       items.push({ type: "event", startsAt: event.startsAt, event });
+  if (wants("sharpening"))
+    for (const r of sharpeningView(ctx).reservations)
+      if (r.startsAt >= start && r.startsAt < end)
+        items.push({
+          type: "sharpening",
+          startsAt: r.startsAt,
+          sessionId: r.sessionId,
+          description: r.description,
+          slot: r.slot,
+          hollow: r.hollow,
+        });
   const kinds = (["stick-puck", "drop-in"] as const).filter(wants);
   let arenas: PlayerSchedule["arenas"] = [];
   let iceTimeZone: string | null = null;
@@ -201,6 +213,7 @@ export function scheduleView(
     arenas,
     iceTimeZone,
     timeZone: ctx.zone,
+    now: ctx.now,
   };
 }
 

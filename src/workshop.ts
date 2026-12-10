@@ -25,6 +25,7 @@ import {
   HOLLOW_CHANGE_PASSES,
   HOLLOW_CHANGE_RULE,
   MODULE_OFF,
+  NO_RESERVATION,
   OPEN_EQUIPMENT,
   OPEN_SETTINGS,
   OPEN_TEAMS,
@@ -36,6 +37,8 @@ import {
   POST_REJECTED,
   pairs,
   passesPerBlade,
+  REQUEST_HOLLOW_AVAILABLE,
+  REQUEST_HOLLOW_INVALID,
   REQUEST_OUT_OF_DATE,
   RINK_UNAVAILABLE,
   SCHEDULE_REFUSED,
@@ -241,6 +244,7 @@ import {
   type PlayerEnv,
   parsePlayerAction,
   runPlayerAction,
+  SHARPENING_ACTIONS,
 } from "./player/actions";
 import { playerRead } from "./player/home";
 import type { PlayerReply, PlayerView } from "./player/views";
@@ -1627,6 +1631,8 @@ export class Workshop extends DurableObject<Env> {
   ): Promise<PlayerReply | null> {
     const who = this.teamGamesWho(actor);
     const sql = this.ctx.storage.sql;
+    if (view === "sharpening" && !this.sharpeningOn())
+      throw new InputError(SHARPENING_OFF);
     return playerRead(
       {
         core: this.leagueCore(),
@@ -1637,6 +1643,8 @@ export class Workshop extends DurableObject<Env> {
         rank: who.rank,
         now: Math.floor(Date.now() / 1000),
         zone: this.settings().timeZone,
+        roles: actor.roles,
+        guildId: this.serverIdOrNull(),
       },
       view,
       params,
@@ -1724,12 +1732,20 @@ export class Workshop extends DurableObject<Env> {
       const key = `player:${actor.id}:${requestId}`;
       const stored = runMutation(this.ctx.storage, "mutations", key, () => {
         this.writeRefusal(
-          action.action === "reserve" ? "player-reserve" : "player-action",
+          action.action === "reserve"
+            ? "player-reserve"
+            : SHARPENING_ACTIONS.includes(action.action)
+              ? "player-sharpening"
+              : "player-action",
         );
         const result =
           action.action === "reserve"
             ? this.playerReserve(actor, action)
-            : runPlayerAction(this.playerEnv(actor), action);
+            : action.action === "cancel-reservation" ||
+                action.action === "request-hollow" ||
+                action.action === "withdraw-request"
+              ? this.playerSharpening(actor, action)
+              : runPlayerAction(this.playerEnv(actor), action);
         return { sent, result };
       });
       if (stored.sent !== sent) throw new InputError(REQUEST_OUT_OF_DATE);
@@ -1789,10 +1805,77 @@ export class Workshop extends DurableObject<Env> {
     return {
       reserved: {
         sessionId: config.id,
-        slot: mine?.slot ?? null,
+        slot: mine ? mine.slot + 1 : null,
         hollow: action.hollow,
       },
     };
+  }
+  // N-API sharpening: the player's cancel and hollow requests, through the same methods as Discord.
+  private playerSharpening(
+    actor: Actor,
+    action: Extract<
+      ReturnType<typeof parsePlayerAction>,
+      { action: "cancel-reservation" | "request-hollow" | "withdraw-request" }
+    >,
+  ) {
+    if (action.action === "request-hollow") {
+      this.profiles.ensure(actor);
+      if (!this.profiles.read(actor.id).registered_at)
+        throw new InputError("Register first.");
+      const hollow = this.requestHollow(actor.id, action.hollow, action.note);
+      return { requested: { hollow } };
+    }
+    if (action.action === "withdraw-request") {
+      this.withdrawRequest(actor.id, action.hollow);
+      return { withdrawn: { hollow: action.hollow } };
+    }
+    const config = this.config(action.sessionId);
+    if (!config || config.guildId !== this.serverIdOrNull())
+      throw new InputError("Session not found.");
+    const booking = this.bookings(config.id).find(
+      (r) => r.user_id === actor.id,
+    );
+    // A slot the player no longer holds is stale; a session with no booking gets Discord's own refusal.
+    if (
+      booking &&
+      action.slot !== undefined &&
+      booking.slot + 1 !== action.slot
+    )
+      throw new InputError(REQUEST_OUT_OF_DATE);
+    this.cancel(config, actor.id);
+    return {
+      cancelled: { sessionId: config.id, slot: (booking?.slot ?? 0) + 1 },
+    };
+  }
+  /** A hollow request, as the Discord form and the Player app both make it; returns the hollow asked for. */
+  private requestHollow(
+    userId: string,
+    hollow: string | undefined,
+    note: string,
+  ): string {
+    if (
+      !hollow ||
+      !HOLLOW_CATALOG.some((h) => h.id === hollow) ||
+      note.length > 200
+    )
+      throw new InputError(REQUEST_HOLLOW_INVALID);
+    if (this.stock().some((h) => h.id === hollow && bookable(h)))
+      throw new InputError(REQUEST_HOLLOW_AVAILABLE);
+    this.ctx.storage.sql.exec(
+      "INSERT INTO requests VALUES (?, ?, ?, ?) ON CONFLICT(user_id, hollow_id) DO UPDATE SET note = excluded.note, created_at = excluded.created_at",
+      userId,
+      hollow,
+      note.trim(),
+      Date.now(),
+    );
+    return hollow;
+  }
+  private withdrawRequest(userId: string, hollow: string): void {
+    this.ctx.storage.sql.exec(
+      "DELETE FROM requests WHERE user_id = ? AND hollow_id = ?",
+      userId,
+      hollow,
+    );
   }
   /** `/api/gameday/game`: a refusal with its code for a missing game or anyone but its team's C/A. */
   async gamedayGame(actor: Actor, id: string, since: number | null) {
@@ -4664,11 +4747,7 @@ export class Workshop extends DurableObject<Env> {
     }
     const withdraw = /^hollows:withdraw:([a-z0-9_-]+)$/.exec(custom);
     if (i.type === 3 && withdraw) {
-      this.ctx.storage.sql.exec(
-        "DELETE FROM requests WHERE user_id = ? AND hollow_id = ?",
-        actor.id,
-        withdraw[1] ?? "",
-      );
+      this.withdrawRequest(actor.id, withdraw[1] ?? "");
       return this.queue(i, requestsMessage(this.requestRows(actor.id)));
     }
     const stats = /^sharpen:stats:(overview|hollows|people|member)$/.exec(
@@ -5085,24 +5164,10 @@ export class Workshop extends DurableObject<Env> {
         return privateMessage(
           profileMessage(this.profiles.read(actor.id), "request"),
         );
-      const hollow = modalValue(i, "hollow")?.values?.[0];
-      const note = modalValue(i, "note")?.value ?? "";
-      if (
-        !hollow ||
-        !HOLLOW_CATALOG.some((h) => h.id === hollow) ||
-        note.length > 200
-      )
-        throw new InputError(
-          "Choose a valid hollow and keep the note under 200 characters.",
-        );
-      if (this.stock().some((h) => h.id === hollow && bookable(h)))
-        throw new InputError("That hollow is already available for booking.");
-      this.ctx.storage.sql.exec(
-        "INSERT INTO requests VALUES (?, ?, ?, ?) ON CONFLICT(user_id, hollow_id) DO UPDATE SET note = excluded.note, created_at = excluded.created_at",
+      const hollow = this.requestHollow(
         actor.id,
-        hollow,
-        note.trim(),
-        Date.now(),
+        modalValue(i, "hollow")?.values?.[0],
+        modalValue(i, "note")?.value ?? "",
       );
       return this.queue(
         i,
@@ -5939,7 +6004,7 @@ export class Workshop extends DurableObject<Env> {
     const booking = this.bookings(config.id).find((r) => r.user_id === userId);
     if (!booking)
       throw new InputError(
-        "You don’t have a reservation for this session.",
+        NO_RESERVATION,
         undefined,
         "No reservation for this session",
       );

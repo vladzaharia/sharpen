@@ -1,0 +1,166 @@
+/* Rows, answers and loading shared by the Player pages. */
+@layer features {
+  .player-rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .player-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: 2.75rem minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 0.75rem;
+    padding: 0.75rem 0.75rem 0.75rem 1rem;
+    min-block-size: 3.5rem;
+  }
+  .player-row + .player-row {
+    border-block-start: 1px solid var(--line);
+  }
+  .player-row--rail::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    inline-size: var(--rail-width);
+    background: var(--rail-answer);
+  }
+  .player-row--muted {
+    color: var(--dim);
+  }
+  .player-row__body {
+    display: grid;
+    gap: 0.35rem;
+    min-inline-size: 0;
+    justify-items: start;
+  }
+  .player-row--stack .player-row__body {
+    grid-column: 2 / -1;
+  }
+  .player-row__title {
+    font-weight: var(--weight-strong);
+  }
+  .player-row__note {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .player-row__action {
+    justify-self: end;
+  }
+  .player-teams {
+    color: inherit;
+    text-decoration: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    font-size: var(--text-md);
+  }
+  .player-teams > .crest {
+    flex: none;
+  }
+  .player-teams b {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+    font-weight: var(--weight-strong);
+  }
+  .player-facts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.9rem;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .player-fact {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-inline-size: 0;
+  }
+  .player-fact > svg {
+    flex: none;
+    inline-size: 1rem;
+    block-size: 1rem;
+    color: var(--dim);
+  }
+  .player-fact b {
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+  }
+  .player-was {
+    color: var(--dim);
+  }
+  .player-pair {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+  .player-chip {
+    min-inline-size: 4.5rem;
+  }
+  .player-accept {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-ink);
+  }
+  .player-answer {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-inline-size: 0;
+  }
+  .player-row__body > .player-answer {
+    justify-self: stretch;
+  }
+  .player-answer:disabled {
+    opacity: 0.55;
+  }
+  .player-answer--open {
+    position: absolute;
+    inset-inline: 1rem 0.75rem;
+    inset-block-start: calc(100% - 0.25rem);
+    z-index: 2;
+    padding: 0.5rem;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-control);
+    background: var(--surface);
+  }
+  .player-chirp {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .player-loading {
+    display: grid;
+    gap: 1rem;
+  }
+  .player-loading__hero {
+    block-size: 18rem;
+    border-radius: var(--radius-panel);
+    background: var(--surface);
+  }
+  .player-loading__list {
+    display: grid;
+    gap: 1px;
+    border-radius: var(--radius-panel);
+    overflow: hidden;
+    background: var(--line);
+  }
+  .player-loading__row {
+    block-size: 4.5rem;
+    background: var(--surface);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .player-loading__hero,
+    .player-loading__row {
+      animation: player-pulse 1.4s ease-in-out infinite;
+    }
+    @keyframes player-pulse {
+      50% {
+        opacity: 0.6;
+      }
+    }
+  }
+}

@@ -42,6 +42,9 @@ export const PLAYER_ACTIONS = [
   "phone-save",
   "reserve",
   "ice-pick",
+  "cancel-reservation",
+  "request-hollow",
+  "withdraw-request",
 ] as const;
 export type PlayerActionName = (typeof PLAYER_ACTIONS)[number];
 
@@ -99,7 +102,10 @@ export type PlayerAction =
       key: string;
       going: boolean;
       as?: "skater" | "goalie";
-    };
+    }
+  | { action: "cancel-reservation"; sessionId: string; slot?: number }
+  | { action: "request-hollow"; hollow: string; note: string }
+  | { action: "withdraw-request"; hollow: string };
 
 const text = (value: unknown, field: string, max = 200): string => {
   if (typeof value !== "string" || !value || value.length > max)
@@ -253,6 +259,10 @@ export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
         ...(body.as === undefined ? {} : { as: body.as }),
       };
     }
+    case "cancel-reservation":
+    case "request-hollow":
+    case "withdraw-request":
+      return parseSharpening(name, body);
   }
 }
 
@@ -458,4 +468,38 @@ export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
     default:
       throw new InputError("Unknown action.");
   }
+}
+
+// N-API sharpening: what a player does about sharpening besides reserving.
+/** Run by the Workshop, which owns the sessions and requests; they share the module gate of Reserve. */
+export const SHARPENING_ACTIONS: readonly string[] = [
+  "cancel-reservation",
+  "request-hollow",
+  "withdraw-request",
+];
+
+function parseSharpening(
+  name: "cancel-reservation" | "request-hollow" | "withdraw-request",
+  body: Record<string, unknown>,
+): PlayerAction {
+  if (name === "cancel-reservation") {
+    const slot = body.slot;
+    if (
+      slot !== undefined &&
+      !(typeof slot === "number" && Number.isInteger(slot) && slot >= 1)
+    )
+      throw new InputError(REQUEST_OUT_OF_DATE, "slot");
+    return {
+      action: name,
+      sessionId: text(body.sessionId, "sessionId"),
+      ...(slot === undefined ? {} : { slot }),
+    };
+  }
+  const hollow = text(body.hollow, "hollow");
+  if (name === "withdraw-request") return { action: name, hollow };
+  return {
+    action: name,
+    hollow,
+    note: typeof body.note === "string" ? body.note : "",
+  };
 }

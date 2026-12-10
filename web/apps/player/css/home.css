@@ -1,0 +1,187 @@
+@layer features {
+  .player-home {
+    display: grid;
+    gap: 1rem;
+    align-items: start;
+  }
+  .player-home__hero {
+    display: grid;
+    gap: 1rem;
+    min-inline-size: 0;
+  }
+  .player-hero {
+    display: grid;
+    gap: 1rem;
+  }
+  .player-ice {
+    position: relative;
+    display: grid;
+    gap: 0.9rem;
+    padding: 1rem;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-panel);
+    background: var(--raised);
+  }
+  .player-ice::before {
+    content: "";
+    position: absolute;
+    inset: 0 1.5rem auto;
+    block-size: 2px;
+    background: var(--accent);
+  }
+  .player-count {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .player-count b {
+    color: var(--ink);
+  }
+  .player-lineup {
+    display: grid;
+  }
+  .player-lineup__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-block-size: var(--control-height);
+    padding-block: 0.25rem;
+  }
+  .player-lineup__row:nth-child(2) {
+    animation-delay: 60ms;
+  }
+  .player-lineup__who {
+    display: grid;
+    min-inline-size: 0;
+  }
+  .player-lineup__who b,
+  .player-duo__item b {
+    font-weight: var(--weight-strong);
+  }
+  .player-lineup__label {
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-regular);
+  }
+  .player-lineup__disc,
+  .player-lineup__mates > * {
+    display: inline-flex;
+  }
+  .player-lineup__mates {
+    display: flex;
+    gap: 0.35rem;
+  }
+  .player-lineup__mates > :nth-child(2) {
+    animation-delay: 50ms;
+  }
+  .player-lineup__mates > :nth-child(3) {
+    animation-delay: 90ms;
+  }
+  .player-lineup--panel {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .player-lineup--panel > li {
+    padding-inline: 1rem;
+  }
+  .player-lineup--panel > li + li {
+    border-block-start: 1px solid var(--line);
+  }
+  .player-lineup--panel .player-lineup__row {
+    padding-block: 0.5rem;
+  }
+  .player-lineup__chirp {
+    padding-block: 0.75rem;
+  }
+  .player-lineup__chirp .player-chirp b {
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+  }
+  .player-moved,
+  .player-until {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .player-until > svg {
+    inline-size: 1rem;
+    block-size: 1rem;
+  }
+  .player-final {
+    display: grid;
+    gap: 0.75rem;
+    justify-items: start;
+  }
+  .player-duo {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+    inline-size: 100%;
+    padding-block: 0.75rem;
+    border-block: 1px solid var(--line);
+  }
+  .player-duo__item {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-inline-size: 0;
+  }
+  .player-duo__item > span:last-child {
+    display: grid;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .player-final__bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    inline-size: 100%;
+  }
+  .player-final .player-chirp b {
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+  }
+  .player-home__side {
+    display: grid;
+    gap: 0.75rem;
+    align-content: start;
+    min-inline-size: 0;
+  }
+  .player-home__heading {
+    font-size: var(--text-lg);
+  }
+  .player-more-link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-block-size: 3rem;
+    color: var(--accent);
+    font-weight: var(--weight-strong);
+    text-decoration: none;
+    cursor: pointer;
+    border-block-start: 1px solid var(--line);
+  }
+  .player-more-link:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .player-home__stream > .player-rows > li:first-child > .player-more-link {
+    border-block-start: 0;
+  }
+  @media (min-width: 64rem) {
+    .player-home {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 28rem);
+    }
+    .player-home__side {
+      position: sticky;
+      inset-block-start: 0;
+    }
+  }
+}
