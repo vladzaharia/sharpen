@@ -8,9 +8,7 @@
       "!**/.claude",
       "!test/fixtures",
       "!web/site/page.html",
-      "!assets/activity/*.svg",
-      "!scripts/activity-reel/lib.cjs",
-      "!scripts/activity-reel/reel-src.js"
+      "!assets/activity/*.svg"
     ]
   },
   "formatter": { "indentStyle": "space", "indentWidth": 2 },

@@ -27,8 +27,8 @@
       cy = 3 * y1,
       by = 3 * (y2 - y1) - cy,
       ay = 1 - cy - by;
-    const X = (s) => ((ax * s + bx) * s + cx) * s,
-      Y = (s) => ((ay * s + by) * s + cy) * s;
+    const bx3 = (s) => ((ax * s + bx) * s + cx) * s,
+      by3 = (s) => ((ay * s + by) * s + cy) * s;
     return (x) => {
       if (x <= 0) return 0;
       if (x >= 1) return 1;
@@ -36,13 +36,13 @@
         hi = 1,
         s = x;
       for (let i = 0; i < 30; i++) {
-        const v = X(s);
+        const v = bx3(s);
         if (Math.abs(v - x) < 1e-6) break;
         if (v < x) lo = s;
         else hi = s;
         s = (lo + hi) / 2;
       }
-      return Y(s);
+      return by3(s);
     };
   };
   const puckE = bez(0.2, 0.8, 0.2, 1); // the site's "puck on ice"
@@ -248,9 +248,9 @@
     // Lights: on centre-out from 0.25, off outside-in from 9.3.
     const onAt = [0.65, 0.45, 0.25, 0.45, 0.65],
       offAt = [9.3, 9.42, 9.54, 9.42, 9.3];
-    onAt.forEach((a, i) =>
-      set($("bank" + i), { fill: t >= a && t < offAt[i] ? C.ice : C.glass }),
-    );
+    onAt.forEach((a, i) => {
+      set($(`bank${i}`), { fill: t >= a && t < offAt[i] ? C.ice : C.glass });
+    });
     const k = inOut(seg(t, 0.75, 1.25)) * (1 - inOut(seg(t, 9.35, 9.85)));
     const tn = Art.sheetTones(k);
     set($("ice"), { fill: tn.ice });
@@ -294,7 +294,7 @@
     set($("tens"), { transform: `translate(54 ${r(-66 * tensP)})` });
     for (let i = 0; i < 12; i++) {
       const sc = puckE(seg(t, TAP0 + i * TAPG, TAP0 + i * TAPG + 0.18));
-      set($("pf" + i), {
+      set($(`pf${i}`), {
         transform: `translate(${pileX(i)} ${PILE_Y}) scale(${r(sc)})`,
       });
     }
@@ -319,18 +319,18 @@
       const pop = landed
         ? 1 + 0.14 * (1 - puckE(seg(t, s0 + FLYD, s0 + FLYD + 0.22)))
         : lerp(0.8, 1, e);
-      set($("fly" + j), {
+      set($(`fly${j}`), {
         opacity: t >= s0 ? 1 : 0,
         transform: `translate(${r(x)} ${r(y)})`,
       });
-      set($("flys" + j), { transform: `scale(${r(pop)})` });
+      set($(`flys${j}`), { transform: `scale(${r(pop)})` });
       set(
-        $("slot" + j),
+        $(`slot${j}`),
         landed
           ? { stroke: C.clock, "stroke-width": 3, "stroke-dasharray": "none" }
           : { stroke: C.steel, "stroke-width": 2, "stroke-dasharray": "5 4" },
       );
-      set($("name" + j), {
+      set($(`name${j}`), {
         opacity: r(puckE(seg(t, s0 + FLYD, s0 + FLYD + 0.2))),
       });
     });
@@ -351,7 +351,7 @@
       const amp = (s.amp || 24) * (1 - 0.7 * glide);
       const a =
         amp * Math.sin((2 * Math.PI * (Math.max(P, 0) + s.phase)) / s.period);
-      const g = $("sk-" + id);
+      const g = $(`sk-${id}`);
       set(g, {
         transform: `translate(${r(x)} ${s.y}) scale(${r(kk * s.f * 1000) / 1000} ${r(kk * 1000) / 1000})`,
       });
@@ -372,7 +372,7 @@
     set($("lock"), { opacity: t < 9.6 ? 0 : r(out) });
     for (let i = 0; i < 4; i++) {
       const e = puckE(seg(t, 9.65 + 0.09 * i, 9.65 + 0.09 * i + 0.45));
-      set($("b" + i), {
+      set($(`b${i}`), {
         transform: `translate(${r(-6 * (1 - e))} 0)`,
         opacity: r(seg(t, 9.65 + 0.09 * i, 9.65 + 0.09 * i + 0.2)),
       });

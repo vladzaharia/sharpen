@@ -212,16 +212,16 @@ var Art = (() => {
     const ice = lit ? C.ice : C.boards,
       line = lit ? C.steel : C.glass,
       blue = lit ? C.clock : C.clockD;
-    const X = (v) => r(x + (v - 170) * s),
-      Y = (v) => r(y + (v - 18) * s),
-      S = (v) => r(v * s);
-    let g = `<defs><clipPath id="${clip}"><rect x="${X(178)}" y="${Y(26)}" width="${S(464)}" height="${S(188)}" rx="${S(58)}"/></clipPath></defs>`;
-    g += `<rect x="${X(170)}" y="${Y(18)}" width="${S(480)}" height="${S(204)}" rx="${S(66)}" fill="${C.boards}" stroke="${C.glassS}" stroke-width="${S(2)}"/>`;
-    g += `<rect x="${X(178)}" y="${Y(26)}" width="${S(464)}" height="${S(188)}" rx="${S(58)}" fill="${ice}"/>`;
-    g += `<g clip-path="url(#${clip})"><rect x="${X(202.5)}" y="${Y(26)}" width="${S(2.5)}" height="${S(188)}" fill="${line}"/><rect x="${X(615.5)}" y="${Y(26)}" width="${S(2.5)}" height="${S(188)}" fill="${line}"/>`;
-    g += `<rect x="${X(349)}" y="${Y(26)}" width="${S(6)}" height="${S(188)}" fill="${blue}"/><rect x="${X(465)}" y="${Y(26)}" width="${S(6)}" height="${S(188)}" fill="${blue}"/><rect x="${X(408)}" y="${Y(26)}" width="${S(4)}" height="${S(188)}" fill="${line}"/>`;
+    const px = (v) => r(x + (v - 170) * s),
+      py = (v) => r(y + (v - 18) * s),
+      ps = (v) => r(v * s);
+    let g = `<defs><clipPath id="${clip}"><rect x="${px(178)}" y="${py(26)}" width="${ps(464)}" height="${ps(188)}" rx="${ps(58)}"/></clipPath></defs>`;
+    g += `<rect x="${px(170)}" y="${py(18)}" width="${ps(480)}" height="${ps(204)}" rx="${ps(66)}" fill="${C.boards}" stroke="${C.glassS}" stroke-width="${ps(2)}"/>`;
+    g += `<rect x="${px(178)}" y="${py(26)}" width="${ps(464)}" height="${ps(188)}" rx="${ps(58)}" fill="${ice}"/>`;
+    g += `<g clip-path="url(#${clip})"><rect x="${px(202.5)}" y="${py(26)}" width="${ps(2.5)}" height="${ps(188)}" fill="${line}"/><rect x="${px(615.5)}" y="${py(26)}" width="${ps(2.5)}" height="${ps(188)}" fill="${line}"/>`;
+    g += `<rect x="${px(349)}" y="${py(26)}" width="${ps(6)}" height="${ps(188)}" fill="${blue}"/><rect x="${px(465)}" y="${py(26)}" width="${ps(6)}" height="${ps(188)}" fill="${blue}"/><rect x="${px(408)}" y="${py(26)}" width="${ps(4)}" height="${ps(188)}" fill="${line}"/>`;
     g +=
-      `<g fill="none" stroke="${line}" stroke-width="${S(2.5)}">` +
+      `<g fill="none" stroke="${line}" stroke-width="${ps(2.5)}">` +
       [
         [250, 69],
         [250, 171],
@@ -229,7 +229,8 @@ var Art = (() => {
         [570, 171],
       ]
         .map(
-          ([cx, cy]) => `<circle cx="${X(cx)}" cy="${Y(cy)}" r="${S(34.8)}"/>`,
+          ([cx, cy]) =>
+            `<circle cx="${px(cx)}" cy="${py(cy)}" r="${ps(34.8)}"/>`,
         )
         .join("") +
       `</g>`;
@@ -241,16 +242,18 @@ var Art = (() => {
         [570, 69],
         [570, 171],
       ]
-        .map(([cx, cy]) => `<circle cx="${X(cx)}" cy="${Y(cy)}" r="${S(5)}"/>`)
+        .map(
+          ([cx, cy]) => `<circle cx="${px(cx)}" cy="${py(cy)}" r="${ps(5)}"/>`,
+        )
         .join("") +
       `</g>`;
     if (centreCircle)
-      g += `<circle cx="${X(410)}" cy="${Y(120)}" r="${S(34.8)}" fill="none" stroke="${line}" stroke-width="${S(2.5)}"/><circle cx="${X(410)}" cy="${Y(120)}" r="${S(5)}" fill="${blue}"/>`;
+      g += `<circle cx="${px(410)}" cy="${py(120)}" r="${ps(34.8)}" fill="none" stroke="${line}" stroke-width="${ps(2.5)}"/><circle cx="${px(410)}" cy="${py(120)}" r="${ps(5)}" fill="${blue}"/>`;
     g += `</g>`;
     if (medal) {
       const m = medal * s,
         mk = (m * (15 * 2.8)) / 36;
-      g += `<circle cx="${X(410)}" cy="${Y(120)}" r="${r(m)}" fill="${ice}" stroke="${C.clock}" stroke-width="${r(3 * s * Math.max(1, medal / 36) ** 0.5)}"/>`;
+      g += `<circle cx="${px(410)}" cy="${py(120)}" r="${r(m)}" fill="${ice}" stroke="${C.clock}" stroke-width="${r(3 * s * Math.max(1, medal / 36) ** 0.5)}"/>`;
       g += mark(
         x + (410 - 170) * s - mk / 2,
         y + (120 - 18) * s - mk / 2,
