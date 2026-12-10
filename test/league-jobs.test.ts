@@ -771,11 +771,15 @@ describe("upload", () => {
         kind,
         text,
       });
+      // With no link the rows are kept as the team's own (team-upload-nolink.test.ts).
       expect(
-        fails(() =>
-          uploadFile(ctx.core, manager, body("schedule", exportOf([])), NOW),
+        uploadFile(
+          ctx.core,
+          manager,
+          body("schedule", "date,time,rink,opponent,home\n"),
+          NOW,
         ),
-      ).toBe("Link this team to a league season first.");
+      ).toMatchObject({ inserted: [] });
       ctx.link();
       expect(
         fails(() =>

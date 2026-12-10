@@ -168,7 +168,7 @@ function rankOf(cell: string): string | null {
   return rank;
 }
 
-type Pool = {
+export type Pool = {
   id: string;
   name: string;
   number: string;
@@ -176,7 +176,7 @@ type Pool = {
   /** The names of people merged into this one: a row naming them reaches this person. */
   merged?: string[];
 };
-type Index = {
+export type Index = {
   words: Map<string, Pool[]>;
   discord: Map<string, Pool[]>;
   all: Pool[];
@@ -192,7 +192,7 @@ const push = (map: Map<string, Pool[]>, key: string, person: Pool) => {
 const folded = (text: string) => text.trim().toLowerCase();
 
 /** Everyone an import can reach: people not merged away, each carrying the names of those merged into them. */
-function livePool(sql: Sql): Pool[] {
+export function livePool(sql: Sql): Pool[] {
   const live = sql
     .exec<Omit<Pool, "merged">>(
       `SELECT people.id, people.name, people.number, members.name AS member
@@ -223,7 +223,7 @@ function livePool(sql: Sql): Pool[] {
 }
 
 /** The pool indexed once per import: by every word of a name, and by Discord name. */
-function indexOf(all: Pool[]): Index {
+export function indexOf(all: Pool[]): Index {
   const index: Index = { words: new Map(), discord: new Map(), all };
   for (const person of all) {
     const seen = new Set<string>();
@@ -253,7 +253,10 @@ const sameNumber = (a: string, b: string) => {
  * evidence only when it is a real name (not "-" or emoji) and equals the person's exactly. When both are
  * given they must agree. A number settles a tie among people the evidence leaves. Never a guess.
  */
-function match(index: Index, row: CsvRow): { id: string } | { reason: string } {
+export function match(
+  index: Index,
+  row: CsvRow,
+): { id: string } | { reason: string } {
   const named = normalizeName(row.name) ? row.name : "";
   const handle = normalizeName(row.discord) ? folded(row.discord) : "";
   let nameHits: Pool[] = [];
