@@ -501,8 +501,8 @@ export function planLink(
     const jobs = post(round, missing);
     // The jobs of a round are read whole: a page robots.txt bars holds back the rest.
     if (jobs.some((job) => !job.allowed)) continue;
-    // One round at a time for a game: an earlier round not yet sent (or retrying) an earlier round not yet sent gives way to this one (a retrying job is `due` again with attempts counted, so it
-    // does too), and one in flight holds this one back until its answer is in. holds this one back until its answer is in.
+    // One round at a time for a game: an earlier round not yet sent gives way to this one (a retrying job is `due`
+    // again with its attempts counted, so it does too), and one in flight holds this one back until its answer is in.
     const stale = postGame.after
       .filter((hours) => hours < round)
       .flatMap((hours) =>
