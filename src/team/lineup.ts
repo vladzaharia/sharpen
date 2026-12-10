@@ -244,7 +244,7 @@ export function buildLineup(input: LineupInput): LineupResult {
   // person is placed like anyone else) or dropped. A kept lock on a slot the
   // shape does not have is carried to the last free slot of its position, so
   // it never adds a dressed spot.
-  const compare = (a: string, b: string): number =>
+  const compare = <T extends string | number>(a: T, b: T): number =>
     a < b ? -1 : a > b ? 1 : 0;
   const released: LineupPlayer[] = [];
   const carried: [string | null, Position][] = [];
@@ -255,14 +255,18 @@ export function buildLineup(input: LineupInput): LineupResult {
       const entries = [...lockedBySlot].filter(
         ([slot]) => slotPosition(slot) === position,
       );
-      const hashOf = (id: string | null): number =>
-        id === null ? Number.POSITIVE_INFINITY : fnv1a(`${gameId}:${id}`);
-      entries.sort(
-        ([slotA, a], [slotB, b]) =>
-          hashOf(a) - hashOf(b) ||
-          compare(a ?? "", b ?? "") ||
-          compare(slotA, slotB),
-      );
+      // A total order: a held person before an open slot, then the game's hash, the id, the slot.
+      entries.sort(([slotA, a], [slotB, b]) => {
+        if (a === null || b === null) {
+          if (a !== b) return a === null ? 1 : -1;
+          return compare(slotA, slotB);
+        }
+        return (
+          compare(fnv1a(`${gameId}:${a}`), fnv1a(`${gameId}:${b}`)) ||
+          compare(a, b) ||
+          compare(slotA, slotB)
+        );
+      });
       for (const [slot, personId] of entries.slice(capacity.length)) {
         dropped.add(slot);
         const player = input.players.find(
