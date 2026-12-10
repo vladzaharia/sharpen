@@ -4151,7 +4151,6 @@
   }
 }
 
-<<<<<<< HEAD
 /* dashboard shell: team control, rail nav, phone tab bar */
 @layer features {
   .app-shell {
@@ -4429,8 +4428,7 @@
   }
 }
 /* end overview */
-||||||| cba66a06
-=======
+
 /* Setup: the steps of a new server */
 @layer features {
   .setup {
@@ -4536,4 +4534,3 @@
     }
   }
 }
->>>>>>> origin/main
