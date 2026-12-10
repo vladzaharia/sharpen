@@ -10,11 +10,11 @@ import {
   counted,
   FETCH_SCOPE_NAMES,
   FIELD_LABELS,
-  GROUP_NAMES,
   MODULE_NAMES,
   ROLE_SLOT_COPY,
   ROLE_UNSET,
   SECTION_NAMES,
+  SETTING_GROUP_NAMES,
   SLOT_COPY,
   timeZoneName,
 } from "./copy";
@@ -227,7 +227,9 @@ export function settingsMessage(
   const groups = [...new Set(fields.map((field) => field.group))];
   const edits = editableGroups(sectionId, ctx).map((group) =>
     button(
-      groups.length > 1 ? `Edit ${GROUP_NAMES[group].toLowerCase()}` : "Edit",
+      groups.length > 1
+        ? `Edit ${SETTING_GROUP_NAMES[group].toLowerCase()}`
+        : "Edit",
       `sharpen:settings:${group}`,
     ),
   );
@@ -274,7 +276,7 @@ export function settingsModal(
     .setCustomId(
       `sharpen:settings-submit:${group}:${groupRevision(settings, group)}`,
     )
-    .setTitle(GROUP_NAMES[group]);
+    .setTitle(SETTING_GROUP_NAMES[group]);
   for (const { field, discord } of groupFields(group)) {
     if (field.group !== group) continue;
     if (

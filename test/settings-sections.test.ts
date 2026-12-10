@@ -2,10 +2,10 @@ import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   EDITOR_REFUSED,
-  GROUP_NAMES,
   MODULE_OFF,
   ROLE_SLOT_COPY,
   SECTION_NAMES,
+  SETTING_GROUP_NAMES,
   SETTINGS_STALE,
   SLOT_COPY,
   SLOT_ROLE_REFUSED,
@@ -681,7 +681,7 @@ describe("Discord cards", () => {
     expect(at(names, SECTION_NAMES.teams)).toBeLessThan(
       at(names, SECTION_NAMES.sharpening),
     );
-    const groups = Object.keys(GROUP_NAMES);
+    const groups = Object.keys(SETTING_GROUP_NAMES);
     expect(at(groups, "teams")).toBeLessThan(at(groups, "booking"));
     await server(workshop());
     const modules = JSON.stringify(

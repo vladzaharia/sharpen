@@ -55,7 +55,7 @@ export const SECTION_NAMES = {
   offers: "Offers",
 } as const;
 /** A section's groups: one web panel and one Discord modal each. */
-export const GROUP_NAMES = {
+export const SETTING_GROUP_NAMES = {
   ranks: RANKS,
   access: "Sharpening roles",
   channels: "Channels",

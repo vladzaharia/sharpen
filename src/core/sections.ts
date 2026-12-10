@@ -1,8 +1,8 @@
 import {
   EDITOR_REFUSED,
-  type GROUP_NAMES,
   MODULE_OFF,
   type SECTION_NAMES,
+  type SETTING_GROUP_NAMES,
   SETTINGS_STALE,
   SETTINGS_UNKNOWN,
 } from "../copy";
@@ -25,7 +25,7 @@ import {
  * `validateSection`, the one check of a section save from the web action and the Discord modal.
  */
 export type SectionId = Exclude<keyof typeof SECTION_NAMES, "switches">;
-export type GroupId = keyof typeof GROUP_NAMES;
+export type GroupId = keyof typeof SETTING_GROUP_NAMES;
 /** Who may change a field: an administrator, a manager (administrators too), or a sharpener (administrators too). */
 export type Editor = "admin" | "manager" | "sharpener";
 export type FieldKind =
