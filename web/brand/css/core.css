@@ -100,6 +100,14 @@
     background: var(--line-strong);
     color: var(--muted);
   }
+  .jersey-disc--me.jersey-disc--notMarked,
+  .jersey-disc--me.jersey-disc--late,
+  .jersey-disc--me.jersey-disc--noShow,
+  .jersey-disc--me.jersey-disc--excused {
+    border: 0;
+    background: var(--brand);
+    color: var(--canvas);
+  }
   .jersey-disc__glyph {
     position: absolute;
     inset-inline-end: -4px;
@@ -123,7 +131,7 @@
   /* GameHero */
   .game-hero {
     display: grid;
-    grid-template-columns: 5.5rem minmax(0, 1fr) 5.5rem;
+    grid-template-columns: 88px minmax(0, 1fr) 88px;
     align-items: start;
     text-align: center;
   }
@@ -151,7 +159,7 @@
     color: var(--muted);
     font-size: var(--text-sm);
   }
-  .game-hero__team:last-of-type {
+  .game-hero__team--right {
     grid-column: 3;
     grid-row: 1;
   }
