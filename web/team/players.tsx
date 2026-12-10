@@ -337,7 +337,7 @@ function Players({
                 onOpen={() => setOpen(row.key)}
               />,
               row.number ? (
-                <span className="jersey-pill" key="number">
+                <span className="jersey-plate jersey-pill" key="number">
                   {row.number}
                 </span>
               ) : null,
