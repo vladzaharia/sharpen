@@ -22,6 +22,13 @@ export type LineupInput = {
   players: LineupPlayer[];
   template: { lines: 1 | 2 | 3 | 4; pairs: 2 | 3; goalies: number };
   locked: { slot: string; personId: string | null }[];
+  /**
+   * What `previous` counts. "slot" (default): moving to any other slot costs.
+   * "position": only a change of position costs, and the line-renumbering
+   * step is skipped, so nothing that depends on which line a person was on
+   * can decide who sits.
+   */
+  continuity?: "slot" | "position";
 };
 
 export type LineupResult = {
@@ -130,6 +137,7 @@ function hungarian(cost: number[][]) {
 
 export function buildLineup(input: LineupInput): LineupResult {
   const { gameId, template } = input;
+  const positionOnly = input.continuity === "position";
   const issues: string[] = [];
   const lockedIds = new Set<string>();
   for (const entry of input.locked)
@@ -270,8 +278,12 @@ export function buildLineup(input: LineupInput): LineupResult {
       const target = free[j];
       if (player && target) {
         value = positionCost(player, target.position);
-        if (player.previous !== undefined && player.previous !== target.slot)
-          value += MOVE_COST;
+        if (player.previous !== undefined) {
+          const moved = positionOnly
+            ? slotPosition(player.previous) !== target.position
+            : player.previous !== target.slot;
+          if (moved) value += MOVE_COST;
+        }
       }
       row.push(Math.round(value * COST_SCALE));
     }
@@ -307,7 +319,7 @@ export function buildLineup(input: LineupInput): LineupResult {
 
   // Lines: within a position, lower cost fills the earlier line; players keeping their previous slot stay.
   const byId = new Map(pool.map((player) => [player.personId, player]));
-  for (const position of ["C", "W", "D"] as Position[]) {
+  for (const position of positionOnly ? [] : (["C", "W", "D"] as Position[])) {
     const group = free.filter(
       (entry) => entry.position === position && entry.personId,
     );
