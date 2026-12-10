@@ -67,6 +67,8 @@ type Ctx = {
   answer: (sent: Sent, body: string, ms: number, status?: number) => void;
   /** Runs the due jobs at `ms` and answers each sheet page; a null page is not published yet (404). */
   night: (ms: number, pages?: Pages) => Promise<Sent[]>;
+  /** A "Check again" of the game's three pages at `ms`, answered with `pages`. */
+  again: (ms: number, pages?: Pages, only?: string) => Promise<Sent[]>;
   person: (id: string, name: string, ref?: string) => void;
   mark: (person: string, status: string) => void;
   attendance: () => Record<string, unknown>[];
@@ -141,11 +143,23 @@ async function inServer<T>(
       SEASON,
       options.started === false ? null : s(NOW - 30 * DAY),
     );
-    addGame(sql, team, GAME, GAME_REF, s(NOW - HOUR));
+    addGame(sql, team, GAME, GAME_REF, s(NOW - 3 * HOUR));
     const run = async (ms: number) => {
       const before = sent.length;
       await runLeagueJobs(core, ms);
       return sent.slice(before);
+    };
+    let rechecks = 0;
+    const night = async (ms: number, pages: Pages = FULL) => {
+      const out = (await run(ms)).filter((one) =>
+        /^(game-sheet|sheet-backfill):/.test(one.jobId),
+      );
+      for (const one of out) {
+        const body = pages[one.page as keyof Pages];
+        if (body === undefined) continue;
+        answer(one, body ?? "", ms, body === null ? 404 : 200);
+      }
+      return out;
     };
     const answer = (one: Sent, body: string, ms: number, code = 200) =>
       state.storage.transactionSync(() =>
@@ -170,16 +184,26 @@ async function inServer<T>(
       sent,
       run,
       answer,
-      night: async (ms, pages = FULL) => {
-        const out = (await run(ms)).filter((one) =>
-          /^(game-sheet|sheet-backfill):/.test(one.jobId),
-        );
-        for (const one of out) {
-          const body = pages[one.page as keyof Pages];
-          if (body === undefined) continue;
-          answer(one, body ?? "", ms, body === null ? 404 : 200);
+      night,
+      again: async (ms, pages = FULL, only = "%") => {
+        const round = `again-${++rechecks}`;
+        for (const row of sql
+          .exec<{ team_id: string; payload: string }>(
+            "SELECT team_id, payload FROM league_jobs WHERE id LIKE ? ORDER BY id",
+            `game-sheet:${GAME}:h3:${only}`,
+          )
+          .toArray()) {
+          const payload = JSON.parse(row.payload);
+          sql.exec(
+            "INSERT INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, updated_at) VALUES (?, ?, 'game-sheet', ?, ?, 2, 'due', ?)",
+            `game-sheet:${GAME}:${round}:${payload.page}`,
+            row.team_id,
+            JSON.stringify({ ...payload, round }),
+            s(ms),
+            s(ms),
+          );
         }
-        return out;
+        return night(ms, pages);
       },
       person: (id, name, ref) => {
         sql.exec("INSERT INTO people (id, name) VALUES (?, ?)", id, name);
@@ -289,9 +313,10 @@ describe("game sheet penalties", () => {
         ctx.sql.exec("SELECT COUNT(*) AS n FROM penalties").one().n;
       await ctx.night(s(NOW) * 1000);
       expect(count()).toBe(ours.length);
-      // The same pages again, then a corrected summary: the rows are replaced by place, never added.
-      await ctx.night(NOW + 12 * HOUR);
-      await ctx.night(NOW + 48 * HOUR, {
+      // Everything is in, so a later round reads nothing. A Check again with a corrected summary replaces the rows by
+      // place, never adds.
+      expect(await ctx.night(NOW + 9 * HOUR)).toEqual([]);
+      await ctx.again(NOW + 10 * HOUR, {
         ...FULL,
         summary: summary.replace("Player 30", "Player 30 "),
       });
@@ -307,36 +332,43 @@ describe("game sheet penalties", () => {
 });
 
 describe("game sheet fetch plan", () => {
-  it("fetches the three pages at final, the summary again at 12 h and 48 h, and the others only when it changed", async () => {
+  it("reads the three pages at 3 h, then only the pages still missing at 12, 24 and 48 h", async () => {
     await inServer(async (ctx) => {
-      const first = await ctx.night(s(NOW) * 1000);
+      const partial: Pages = { ...FULL, "team-stats": null };
+      const first = await ctx.night(NOW, partial);
       expect(first.map((one) => `${one.page}:${one.cls}`).sort()).toEqual([
         "scoresheet:5",
         "summary:5",
         "team-stats:4",
       ]);
-      // Nothing new until the 12 h re-check.
-      expect(await ctx.night(NOW + 2 * HOUR)).toEqual([]);
-      const r12 = await ctx.night(NOW + 12 * HOUR);
-      expect(r12.map((one) => `${one.page}:${one.cls}`)).toEqual(["summary:2"]);
-      // A corrected summary at 48 h fetches the scoresheet and team stats once more.
-      const changed = summary.replace("Player 30", "Player 30 ");
-      const r48 = await ctx.night(NOW + 48 * HOUR, {
-        ...FULL,
-        summary: changed,
-      });
-      expect(r48.map((one) => one.page)).toEqual(["summary"]);
-      const after = await ctx.night(NOW + 48 * HOUR + 1000);
-      expect(after.map((one) => `${one.page}:${one.cls}`).sort()).toEqual([
-        "scoresheet:2",
+      // Nothing new until the 12 h round, and then only the missing page.
+      expect(await ctx.night(NOW + 2 * HOUR, partial)).toEqual([]);
+      const r12 = await ctx.night(NOW + 9 * HOUR, partial);
+      expect(r12.map((one) => `${one.page}:${one.cls}`)).toEqual([
+        "team-stats:4",
+      ]);
+      const r24 = await ctx.night(NOW + 21 * HOUR, partial);
+      expect(r24.map((one) => `${one.page}:${one.cls}`)).toEqual([
         "team-stats:2",
       ]);
-      // The sheet is in: no daily late check.
+      // The page is in at 48 h: nothing is left to read, then or later.
+      const r48 = await ctx.night(NOW + 45 * HOUR, FULL);
+      expect(r48.map((one) => `${one.page}:${one.cls}`)).toEqual([
+        "team-stats:2",
+      ]);
       expect(await ctx.night(NOW + 4 * DAY)).toEqual([]);
     });
   });
 
-  it("picks up a sheet published after 48 h with the daily check, and stops 14 days after the game", async () => {
+  it("reads nothing after 3 h once the sheet and stats are in", async () => {
+    await inServer(async (ctx) => {
+      expect(await ctx.night(NOW)).toHaveLength(3);
+      for (const hours of [9, 21, 45, 96])
+        expect(await ctx.night(NOW + hours * HOUR)).toEqual([]);
+    });
+  });
+
+  it("reads again at 12, 24 and 48 h while a sheet is not published, then stops with no late check", async () => {
     await inServer(async (ctx) => {
       ctx.person("a", "Ann", "900019");
       const none: Pages = {
@@ -345,38 +377,13 @@ describe("game sheet fetch plan", () => {
         "team-stats": null,
       };
       expect(await ctx.night(NOW, none)).toHaveLength(3);
-      expect(await ctx.night(NOW + 12 * HOUR, none)).toHaveLength(1);
-      expect(await ctx.night(NOW + 48 * HOUR, none)).toHaveLength(1);
-      // The next league 06:00 after 48 h.
-      const late = await ctx.night(NOW + 66 * HOUR, none);
-      expect(late.map((one) => one.jobId)).toEqual([
-        `game-sheet:${GAME}:late-2030-01-04:summary`,
-      ]);
-      const third = await ctx.night(NOW + 90 * HOUR);
-      expect(third.map((one) => one.page)).toEqual(["summary"]);
-      const rest = await ctx.night(NOW + 90 * HOUR + 1000);
-      expect(rest.map((one) => one.page).sort()).toEqual([
-        "scoresheet",
-        "team-stats",
-      ]);
-      expect(ctx.attendance()).toMatchObject([
-        { person_id: "a", status: "here", source: "game-sheet" },
-      ]);
-      expect(await ctx.night(NOW + 5 * DAY)).toEqual([]);
-    });
-    await inServer(async (ctx) => {
-      const none: Pages = {
-        summary: null,
-        scoresheet: null,
-        "team-stats": null,
-      };
-      await ctx.night(NOW, none);
-      let checks = 0;
-      for (let day = 2; day <= 20; day++)
-        checks += (await ctx.night(NOW + day * DAY, none)).length;
-      // r12 rode on day 2's run is not counted separately: the 48 h check and one daily check a day through day 14.
-      expect(checks).toBeLessThanOrEqual(15);
-      expect(await ctx.night(NOW + 21 * DAY, none)).toEqual([]);
+      expect(await ctx.night(NOW + 9 * HOUR, none)).toHaveLength(3);
+      expect(await ctx.night(NOW + 21 * HOUR, none)).toHaveLength(3);
+      expect(await ctx.night(NOW + 45 * HOUR, none)).toHaveLength(3);
+      // A sheet published later is not fetched: a late correction comes only through Check again.
+      for (const day of [3, 4, 5, 14, 21])
+        expect(await ctx.night(NOW + day * DAY)).toEqual([]);
+      expect(ctx.attendance()).toEqual([]);
     });
   });
 
@@ -494,9 +501,9 @@ describe("game sheet apply", () => {
       expect(JSON.parse(alerts[1]?.detail ?? "{}").title).toBe(
         "Attendance differs · Cy Longername-S…",
       );
-      // The same sheet again (a re-check) raises nothing more and changes nothing.
+      // The same sheet again (a Check again) raises nothing more and changes nothing.
       const before = ctx.attendance();
-      await ctx.night(NOW + 12 * HOUR);
+      await ctx.again(NOW + 12 * HOUR);
       expect(ctx.attendance()).toEqual(before);
       expect(ctx.alerts()).toHaveLength(2);
     });
@@ -573,11 +580,10 @@ describe("game sheet apply", () => {
         { person_id: "b", status: "here", source: "game-sheet" },
       ]);
       // A corrected sheet that names Player 30 again closes the Zed Quill row.
-      await ctx.night(NOW + 12 * HOUR, {
+      await ctx.again(NOW + 12 * HOUR, {
         ...FULL,
         summary: summary.replace("Player 30", "Player 30 "),
       });
-      await ctx.night(NOW + 12 * HOUR + 1000);
       expect(
         ctx.review("dressed").find((r) => r.subject === `${GAME}:zed quill`)
           ?.decision,
@@ -601,10 +607,8 @@ describe("game sheet apply", () => {
       ctx.mark("b", "here");
       await ctx.night(NOW);
       expect(ctx.attendance()).toHaveLength(2);
-      await ctx.night(NOW + 12 * HOUR, {
+      await ctx.again(NOW + 12 * HOUR, {
         summary: summary.replace("Player 30", "Player 30 "),
-      });
-      await ctx.night(NOW + 12 * HOUR + 1000, {
         scoresheet: scoresheet.replace("Player 19", "Zed Quill"),
         "team-stats": teamStats,
       });
@@ -628,10 +632,8 @@ describe("game sheet apply", () => {
           )
           .one().r;
       const before = revision();
-      await ctx.night(NOW + 12 * HOUR, {
+      await ctx.again(NOW + 12 * HOUR, {
         summary: summary.replace("Player 30", "Player 30 "),
-      });
-      await ctx.night(NOW + 12 * HOUR + 1000, {
         scoresheet: scoresheet.replace("Player 19", "Zed Quill"),
         "team-stats": teamStats,
       });
@@ -729,7 +731,7 @@ describe("a page that does not fully parse", () => {
     ctx.sql
       .exec<{ state: string; attempts: number; last_error: string | null }>(
         "SELECT state, attempts, last_error FROM league_jobs WHERE id LIKE ? ORDER BY id",
-        `game-sheet:${GAME}:final:${page}`,
+        `game-sheet:${GAME}:h3:${page}`,
       )
       .one();
 
@@ -810,27 +812,29 @@ describe("a game both teams of this server play", () => {
         THEIRS,
         s(NOW - 30 * DAY),
       );
-      addGame(ctx.sql, other, "g9", GAME_REF, s(NOW - HOUR));
+      addGame(ctx.sql, other, "g9", GAME_REF, s(NOW - 3 * HOUR));
       ctx.sql.exec(
         "UPDATE games SET home = 1, opponent_ref = ? WHERE id = 'g9'",
         OURS,
       );
       await ctx.night(NOW);
-      await ctx.night(NOW + 48 * HOUR, {
-        ...FULL,
-        summary: summary.replace("Player 30", "Player 30 "),
-      });
+      // A Check again that reads the summary, which came back changed, asks for the other two pages of both games.
+      await ctx.again(
+        NOW + 48 * HOUR,
+        { ...FULL, summary: summary.replace("Player 30", "Player 30 ") },
+        "summary",
+      );
       const queued = ctx.sql
         .exec<{ id: string }>(
-          "SELECT id FROM league_jobs WHERE id LIKE 'game-sheet:%' AND id NOT LIKE '%:final:%' AND id NOT LIKE '%:summary' ORDER BY id",
+          "SELECT id FROM league_jobs WHERE id LIKE 'game-sheet:%:again-1:%' AND id NOT LIKE '%:summary' ORDER BY id",
         )
         .toArray()
         .map((r) => r.id);
       expect(queued).toEqual([
-        `game-sheet:${GAME}:r12:scoresheet`,
-        `game-sheet:${GAME}:r12:team-stats`,
-        "game-sheet:g9:r12:scoresheet",
-        "game-sheet:g9:r12:team-stats",
+        `game-sheet:${GAME}:again-1:scoresheet`,
+        `game-sheet:${GAME}:again-1:team-stats`,
+        "game-sheet:g9:again-1:scoresheet",
+        "game-sheet:g9:again-1:team-stats",
       ]);
     });
   });
@@ -994,7 +998,7 @@ describe("uploads", () => {
             .map((g) => `goal,${g.period},${g.clock},${g.line}`),
         )
         .join("\n");
-      addGame(ctx.sql, ctx.team, "g2", "53471", s(NOW - HOUR));
+      addGame(ctx.sql, ctx.team, "g2", "53471", s(NOW - 3 * HOUR));
       uploadFile(
         ctx.core,
         captain,
@@ -1051,7 +1055,7 @@ describe("uploads", () => {
             .map((g) => `goal,${g.period},${g.clock},${g.line}`),
         )
         .join("\n");
-      addGame(ctx.sql, ctx.team, "g2", "53471", s(NOW - HOUR));
+      addGame(ctx.sql, ctx.team, "g2", "53471", s(NOW - 3 * HOUR));
       uploadFile(
         ctx.core,
         captain,

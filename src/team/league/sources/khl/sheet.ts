@@ -141,9 +141,10 @@ export const khlSheet: SheetCapability = {
       if (changed)
         staged.teamStats = { hash, page: whole(parseTeamStats(body, sides)) };
     }
-    // A re-check whose summary changed, or whose other pages were never fetched, asks for them now.
+    // A "Check again" whose summary changed, or whose other pages were never fetched, asks for them now. A round of the
+    // cadence reads only the pages still missing, so it asks for nothing.
     const ask =
-      page === "summary" && round !== "final" && round !== "backfill"
+      page === "summary" && round.startsWith("again")
         ? FOLLOWING.filter((other) => {
             const have =
               other === "scoresheet" ? staged.scoresheet : staged.teamStats;
@@ -153,6 +154,12 @@ export const khlSheet: SheetCapability = {
     return { staged, ask: [...ask] };
   },
   compose: (gameRef, staged) => composeSheet(gameRef, staged as Staged),
+  // A page is staged only when it parsed whole, so a section's presence is the page being in: the sheet is the summary
+  // and the scoresheet, the stats are the team stats.
+  have: ({ sections }) => ({
+    sheet: sections.goals && sections.dressed && sections.penalties,
+    stats: sections.stats,
+  }),
   revive(stored) {
     const { pages = {}, ...sheet } = stored as LeagueSheetRecord & {
       pages?: Partial<Record<"summary" | "scoresheet" | "teamStats", boolean>>;

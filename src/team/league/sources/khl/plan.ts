@@ -38,39 +38,47 @@ export function khlJobsFor(need: Need, ctx: PlanCtx): JobSpec[] {
     case "schedule":
       if (need.window !== "season" || !allows(ctx.scope, "schedule")) return [];
       return [{ kind: "schedule-check", key, cls: need.upcoming ? 5 : 2 }];
-    case "results": {
-      if (!allows(ctx.scope, "results")) return [];
-      const gameId = need.game.id;
-      if (need.step === "poll")
+    case "post": {
+      const { game, round, missing } = need;
+      const gameId = game.id;
+      // Nothing is posted for a game whose score is not in: the score first, from the ticker for 3 and 12 hours and from
+      // the schedule file after (the ticker's window rolls off), then the sheet pages.
+      if (missing.includes("score")) {
+        if (!allows(ctx.scope, "results")) return [];
         return [
           {
             kind: "results",
-            key: gameId,
-            part: `t${need.poll ?? 1}`,
-            cls: 5,
-            payload: { step: "ticker", gameId },
+            key: `${gameId}:${game.endsAt}`,
+            cls: round === "h3" ? 5 : round === "h12" ? 4 : 2,
+            payload: {
+              step: round === "h3" || round === "h12" ? "ticker" : "csv",
+              gameId,
+            },
+            ...(round === "h3" ? { reserve: true as const } : {}),
           },
         ];
-      if (need.step === "settle")
-        return [
-          {
-            kind: "results",
-            key: gameId,
-            part: "csv",
-            cls: 5,
-            payload: { step: "csv", gameId },
-            reserve: true,
-          },
-        ];
-      return [
-        {
-          kind: "results",
-          key: gameId,
-          part: "late",
-          cls: 2,
-          payload: { step: "csv", gameId },
-        },
+      }
+      if (!allows(ctx.scope, "sheet") || !game.ref) return [];
+      const pages = [
+        ...(missing.includes("sheet")
+          ? (["summary", "scoresheet"] as const)
+          : []),
+        ...(missing.includes("stats") ? (["team-stats"] as const) : []),
       ];
+      return pages.map((page) => ({
+        kind: "game-sheet" as const,
+        key: gameId,
+        part: page,
+        cls:
+          round === "h3"
+            ? page === "team-stats"
+              ? 4
+              : 5
+            : round === "h12"
+              ? 4
+              : 2,
+        payload: { gameId, gameRef: game.ref, page, round },
+      }));
     }
     case "roster":
       return allows(ctx.scope, "roster")
@@ -102,25 +110,13 @@ export function khlJobsFor(need: Need, ctx: PlanCtx): JobSpec[] {
     case "sheet": {
       if (!allows(ctx.scope, "sheet") || !need.game.ref) return [];
       const { id: gameId, ref: gameRef } = need.game;
-      const { round } = need;
-      // The final round reads every page, the corrections only the summary, and a backfill is the final round's pages at class 0.
-      const pages =
-        round === "final" || round === "backfill"
-          ? SHEET_PAGES
-          : ["summary" as const];
-      return pages.map((page) => ({
-        kind: round === "backfill" ? "sheet-backfill" : "game-sheet",
+      // A backfill reads the three pages at class 0.
+      return SHEET_PAGES.map((page) => ({
+        kind: "sheet-backfill" as const,
         key: gameId,
         part: page,
-        cls:
-          round === "backfill"
-            ? 0
-            : round !== "final"
-              ? 2
-              : page === "team-stats"
-                ? 4
-                : 5,
-        payload: { gameId, gameRef, page, round },
+        cls: 0,
+        payload: { gameId, gameRef, page, round: need.round },
       }));
     }
     case "suspensions":

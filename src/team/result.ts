@@ -478,7 +478,7 @@ export const gameResult: PostKind = {
   },
 };
 
-/** Whether the game's first sheet attempt has ended, or sheets are not fetched at all (8.3). */
+/** Whether the game's first round of sheet reads has ended, or sheets are not fetched at all (8.3). */
 function sheetAttemptEnded(core: Core, game: ResultGame): boolean {
   if (effectiveScope(core, core.league?.fetch ?? "full") !== "full")
     return true;
@@ -486,7 +486,7 @@ function sheetAttemptEnded(core: Core, game: ResultGame): boolean {
   const jobs = core.storage.sql
     .exec<{ state: string; attempts: number }>(
       "SELECT state, attempts FROM league_jobs WHERE id LIKE ?",
-      `game-sheet:${game.id}:final:%`,
+      `game-sheet:${game.id}:h%`,
     )
     .toArray();
   return jobs.length === 0

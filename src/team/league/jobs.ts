@@ -591,6 +591,33 @@ function suspensionsResponse(
   return null;
 }
 
+/**
+ * The next round after a game ends, for each source with rounds: the engine plans a round only once its time has
+ * passed, so the alarm must be there then. Each round hour has one nearest game, so this is a handful of queries.
+ */
+function nextRounds(core: Core, nowMs: number): number[] {
+  const sql = core.storage.sql;
+  const now = Math.floor(nowMs / 1000);
+  const times: number[] = [];
+  const providers = sql
+    .exec<{ provider: string }>(
+      `SELECT DISTINCT l.provider FROM ${ACTIVE_FROM} WHERE ${activeWhere(core.env)}`,
+    )
+    .toArray();
+  for (const { provider } of providers)
+    for (const hours of leagueSource(provider)?.cadence.postGame?.after ?? []) {
+      const { ends } = sql
+        .exec<{ ends: number | null }>(
+          "SELECT MIN(ends_at) AS ends FROM games WHERE provider = ? AND archived_at IS NULL AND status IN ('scheduled', 'final') AND ends_at > ?",
+          provider,
+          now - hours * HOUR,
+        )
+        .one();
+      if (ends !== null) times.push((ends + hours * HOUR) * 1000);
+    }
+  return times;
+}
+
 /** When the alarm must run for league work: the next due job, the next re-request, a new link or upload, and league midnight for the day's reserve. */
 export function leagueWake(core: Core, nowMs = Date.now()): number[] {
   const sql = core.storage.sql;
@@ -629,6 +656,7 @@ export function leagueWake(core: Core, nowMs = Date.now()): number[] {
   if (waiting !== null) times.push((waiting + RE_REQUEST) * 1000);
   if (linked) {
     times.push(leagueDay(nowMs).endsAt);
+    times.push(...nextRounds(core, nowMs));
     if (core.storage.kv.get(REPLAN_KEY) !== undefined) times.push(nowMs);
     // A link with no import planned yet: planning has not seen it.
     else if (
@@ -739,7 +767,7 @@ async function dispatch(
   }
 }
 
-/** The protected requests still planned today that are charged to this server (5.1 rule 8): due checks and result CSVs, and one CSV for each of today's games whose results have not reached it. */
+/** The protected requests still planned today that are charged to this server (5.1 rule 8): due checks and first-round scores, and one first-round score for each game whose round falls today and has no job yet. */
 export function leagueReserve(core: Core, now: number): number {
   const sql = core.storage.sql;
   const { endsAt } = leagueDay(now * 1000);
@@ -752,7 +780,7 @@ export function leagueReserve(core: Core, now: number): number {
     .toArray()
     // A league-wide page is charged to the global ceiling only.
     .filter((row) => !pageOf(row).leagueWide).length;
-  // Each of today's games whose protected pull has no job yet: the source names the job, the engine counts it.
+  // Each game whose first round falls today and has no job yet: the source names the job, the engine counts it.
   const games = sql
     .exec<{
       id: string;
@@ -766,42 +794,44 @@ export function leagueReserve(core: Core, now: number): number {
     }>(
       `SELECT g.id, g.ends_at, g.team_id, g.provider, g.league_ref, g.season_ref, l.league_team_ref, l.sync FROM games g, ${ACTIVE_FROM} WHERE l.team_id = g.team_id AND l.provider = g.provider AND l.league_ref = g.league_ref AND l.season_ref = g.season_ref AND g.provider IS NOT NULL AND g.status = 'scheduled' AND g.archived_at IS NULL AND g.ends_at < ? AND g.ends_at >= ? AND ${activeWhere(core.env)}`,
       end,
-      now - 3 * HOUR,
+      now - 72 * HOUR,
     )
     .toArray()
-    .filter(
-      (game) =>
-        autoPlanned(game) &&
-        leagueSource(game.provider)
-          ?.jobsFor(
-            {
-              kind: "results",
-              step: "settle",
-              link: {
-                teamId: game.team_id,
-                provider: game.provider,
-                leagueRef: game.league_ref,
-                seasonRef: game.season_ref,
-                leagueTeamRef: game.league_team_ref,
-              },
-              game: {
-                id: game.id,
-                endsAt: game.ends_at,
-              },
+    .filter((game) => {
+      const first = leagueSource(game.provider)?.cadence.postGame?.after[0];
+      if (!autoPlanned(game) || first === undefined) return false;
+      // The first round is due today, and not long past (the plan makes its job then).
+      const due = game.ends_at + first * HOUR;
+      if (due >= end || due < now - HOUR) return false;
+      const round = `h${first}`;
+      return leagueSource(game.provider)
+        ?.jobsFor(
+          {
+            kind: "post",
+            round,
+            missing: ["score"],
+            link: {
+              teamId: game.team_id,
+              provider: game.provider,
+              leagueRef: game.league_ref,
+              seasonRef: game.season_ref,
+              leagueTeamRef: game.league_team_ref,
             },
-            { scope: planState(core)?.scope ?? "schedule" },
-          )
-          .some(
-            (spec) =>
-              spec.reserve &&
-              !sql
-                .exec(
-                  "SELECT 1 FROM league_jobs WHERE id = ?",
-                  jobId(spec.kind, spec.key, String(game.ends_at), spec.part),
-                )
-                .toArray().length,
-          ),
-    ).length;
+            game: { id: game.id, endsAt: game.ends_at },
+          },
+          { scope: planState(core)?.scope ?? "schedule" },
+        )
+        .some(
+          (spec) =>
+            spec.reserve &&
+            !sql
+              .exec(
+                "SELECT 1 FROM league_jobs WHERE id = ?",
+                jobId(spec.kind, spec.key, round, spec.part),
+              )
+              .toArray().length,
+        );
+    }).length;
   return planned + games;
 }
 
