@@ -286,6 +286,20 @@ function offerMessages(sql: SqlStorage) {
   `);
 }
 
+/** Tour progress per person per tour (settings design 7.2): core, because every module's tours write it. */
+function tourProgress(sql: SqlStorage) {
+  sql.exec(`
+    CREATE TABLE IF NOT EXISTS tour_progress (
+      discord_id TEXT NOT NULL, tour_id TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('started','dismissed','done')),
+      step INTEGER NOT NULL DEFAULT 0 CHECK (step >= 0),
+      version INTEGER NOT NULL CHECK (version >= 1),
+      updated_at INTEGER NOT NULL,
+      PRIMARY KEY (discord_id, tour_id)
+    );
+  `);
+}
+
 export const CORE_MIGRATIONS: Migration[] = [
   { name: "core-0000-baseline", run: baseline },
   { name: "core-0001-posts", run: posts },
@@ -293,6 +307,7 @@ export const CORE_MIGRATIONS: Migration[] = [
   { name: "core-0003-notices", run: notices },
   { name: "core-0004-offers", run: offers },
   { name: "core-0005-offer-messages", run: offerMessages },
+  { name: "core-0006-tour-progress", run: tourProgress },
 ];
 
 /**

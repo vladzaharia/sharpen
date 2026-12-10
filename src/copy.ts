@@ -148,6 +148,16 @@ export const linkAccountReplaces = (player: string) => `Replaces ${player}.`;
 export const TEAM_MANAGEMENT = "Teams";
 export const SHARPENING_MODULE = "Sharpening";
 
+/** The tour coach card's controls (settings design 7.3). Step words live in each tour's descriptor. */
+export const TOUR_COPY = {
+  back: "Back",
+  next: "Next",
+  done: "Done",
+  skip: "Skip",
+  close: "Close tour",
+  position: (n: number, of: number) => `${n} of ${of}`,
+} as const;
+
 /** Stick and Puck. */
 export const noStickAndPuck = (range: string) => `No Stick and Puck ${range}`;
 export const SCHEDULE_NOT_AVAILABLE = "Schedule not available";

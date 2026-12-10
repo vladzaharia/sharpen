@@ -209,14 +209,17 @@ export function Panel({
   actions,
   children,
   className = "",
+  ...anchor
 }: {
   title?: string;
   actions?: ReactNode;
   children: ReactNode;
   className?: string;
+  /** A tour step's anchor. */
+  "data-tour"?: string;
 }) {
   return (
-    <section className={`panel ${className}`}>
+    <section className={`panel ${className}`} {...anchor}>
       {title && (
         <header className="panel-heading">
           <h2>{title}</h2>

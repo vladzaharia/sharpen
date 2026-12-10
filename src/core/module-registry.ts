@@ -177,6 +177,8 @@ const CALLS: Record<string, Owner> = {
   ...owned("core", [
     "access",
     "accessTiers",
+    "tours",
+    "submitTour",
     "authorized",
     "bootstrap",
     "bootstrapGuildDirectory",
