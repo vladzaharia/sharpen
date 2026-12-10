@@ -946,6 +946,17 @@ describe("upload", () => {
         complete: true,
         summary: "1 game added",
       });
+      expect(
+        uploadFile(
+          ctx.core,
+          manager,
+          body(
+            "schedule",
+            "date,time,rink,opponent,home\n2030-01-09,7:00 PM,North Rink,Night Ferns,yes\n",
+          ),
+          NOW,
+        ).summary,
+      ).toBe("1 already there");
       const roster = uploadFile(
         ctx.core,
         manager,

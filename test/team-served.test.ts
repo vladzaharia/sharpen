@@ -1231,6 +1231,27 @@ describe("the suspensions job", () => {
       );
     }));
 
+  it("resumes after the page a job's payload names, not one read from its id", () =>
+    withFeed(async ({ run, answer, jobs, sql }) => {
+      const first = only(await run(JAN1));
+      answer(first, listPage(1000, 25, "2030-01-01"), JAN1);
+      const second = only(await run(JAN1 + 1000));
+      answer(second, "", JAN1 + 1000, { status: 0, refused: "budget" });
+      // The stored jobs say page 3 was read; their ids carry no page.
+      sql.exec(
+        "UPDATE league_jobs SET id = 'suspensions:khl:9941:first:' || substr(id, -2) || 'x' WHERE state = 'done'",
+      );
+      sql.exec(
+        "UPDATE league_jobs SET payload = json_set(payload, '$.pageNumber', 3) WHERE state = 'done'",
+      );
+      sql.exec(
+        "UPDATE league_jobs SET state = 'skipped' WHERE state = 'due' AND id GLOB '*:first:*'",
+      );
+      expect(await run(JAN1 + 1000)).toEqual([]);
+      const again = only(await run(JAN1 + 1000 + HOUR));
+      expect(again.jobId).toBe("suspensions:khl:9941:first:p4");
+    }));
+
   it("an empty page after a full one ends the run", () =>
     withFeed(async ({ run, answer, jobs }) => {
       answer(only(await run(JAN1)), listPage(1000, 25, "2030-01-01"), JAN1);

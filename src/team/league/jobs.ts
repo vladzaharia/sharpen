@@ -1230,7 +1230,12 @@ export function uploadFile(
             "game",
             result.inserted.length,
             result.changed.length,
-            0,
+            Math.max(
+              0,
+              (batch.games?.length ?? 0) -
+                result.inserted.length -
+                result.changed.length,
+            ),
             batch.warnings.length,
           )
         : `${plural(batch.roster?.length ?? 0, "player")} in the file`,
