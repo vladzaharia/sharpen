@@ -44,6 +44,8 @@ const BASELINE = {
   "src/team/league/upload.ts": 4,
   "src/team/players.ts": 4,
   "src/team/rules/books/books.ts": 3,
+  // One is the rulebook id; the other names the league that suggests it, until R05b moves that to the source.
+  "src/team/rules/books/team.ts": 2,
   "src/team/rules/seed/khl-2026-09-15.ts": 3,
   "src/team/rules/store.ts": 1,
 };
