@@ -10,6 +10,10 @@ import {
   sessionKey,
   type WeekSnapshot,
 } from "../src/stick-puck/types";
+import activenetBurnaby from "./fixtures/stick-puck/activenet/burnaby.json";
+import activenetPoco from "./fixtures/stick-puck/activenet/cityofportcoquitlam.json";
+import activenetVancouver from "./fixtures/stick-puck/activenet/vancouver.json";
+import activenetWestvan from "./fixtures/stick-puck/activenet/westvanrec.json";
 import bondSample from "./fixtures/stick-puck/bond/bond.json";
 import dropInBond from "./fixtures/stick-puck/bond/dropin-bond.json";
 import dropInKraken from "./fixtures/stick-puck/daysmart/dropin-kraken.json";
@@ -39,6 +43,22 @@ export const fixturePack = (rinks: Rink[]): Pack => ({
   id: "fixture",
   rinks,
 });
+export type ActivenetDoc = {
+  headers: Record<string, unknown> & { page_info?: Record<string, unknown> };
+  body: { activity_items: Record<string, unknown>[] };
+};
+/** A sample ActiveNet activity list of an instance. */
+export const activenetDoc = (
+  instance: "vancouver" | "westvanrec" | "burnaby" | "cityofportcoquitlam",
+): ActivenetDoc =>
+  copy(
+    {
+      vancouver: activenetVancouver,
+      westvanrec: activenetWestvan,
+      burnaby: activenetBurnaby,
+      cityofportcoquitlam: activenetPoco,
+    }[instance],
+  ) as unknown as ActivenetDoc;
 export const ubcEvents = () => copy(ubcSample);
 export const showpassDoc = () => copy(showpassSample);
 

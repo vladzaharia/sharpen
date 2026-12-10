@@ -1,4 +1,4 @@
-import { runInDurableObject, SELF } from "cloudflare:test";
+import { evictDurableObject, runInDurableObject, SELF } from "cloudflare:test";
 import {
   afterAll,
   afterEach,
@@ -978,5 +978,372 @@ describe("the routes", () => {
       saved: true,
       current: { place: 1 },
     });
+  });
+});
+
+describe("Add player and a Captain's phone number", () => {
+  const NUMBER = "+14035550177";
+  const TYPED = "(403) 555-0177";
+  const people = (who: Actor, input: Record<string, unknown>) =>
+    workshop().gamedayPeopleAction(who, { requestId: uuid(), ...input });
+  const add = {
+    team: "t1",
+    action: "player-add",
+    name: "Cole",
+    jersey: "18",
+    kind: "skater",
+    position: "W",
+    phone: TYPED,
+  };
+  /** Everything the server keeps that a number could leak into. */
+  const traces = () =>
+    inServer((sql) =>
+      JSON.stringify([
+        sql.exec("SELECT * FROM gameday_ops").toArray(),
+        sql.exec("SELECT * FROM team_audit").toArray(),
+        sql.exec("SELECT * FROM mutations").toArray(),
+      ]),
+    );
+  const phoneOf = async (who: Actor, person: string) =>
+    asRead(await workshop().playerPhone(who, { team: "t1", person }));
+
+  it("adds a player with a number, a kind and a first position, and the answer never has the number", async () => {
+    await seed();
+    const out = saved(asOutcome(await people(captain, add)));
+    expect(JSON.stringify(out)).not.toContain("555");
+    const { current } = out as { current: { personId: string } };
+    expect(out).toMatchObject({
+      current: { name: "Cole", jersey: "18", kind: "skater" },
+    });
+    expect(await phoneOf(captain, current.personId)).toMatchObject({
+      phone: NUMBER,
+    });
+    const kept = await inServer((sql) => ({
+      ranks: sql
+        .exec<{ position: string; rank: number }>(
+          "SELECT position, rank FROM position_ranks WHERE person_id = ? ORDER BY rank",
+          current.personId,
+        )
+        .toArray()
+        .map((r) => `${r.position}${r.rank}`),
+      onTeam: sql
+        .exec(
+          "SELECT 1 FROM team_players WHERE team_id = 't1' AND person_id = ?",
+          current.personId,
+        )
+        .toArray().length,
+    }));
+    expect(kept).toEqual({ ranks: ["W1", "C2", "D3"], onTeam: 1 });
+  });
+
+  it("a Goalie needs no position; a Skater does", async () => {
+    await seed();
+    saved(
+      asOutcome(
+        await people(captain, {
+          ...add,
+          kind: "goalie",
+          position: undefined,
+          phone: "",
+        }),
+      ),
+    );
+    const out = asOutcome(
+      await people(captain, {
+        ...add,
+        name: "Dee",
+        jersey: "19",
+        position: "",
+      }),
+    );
+    expect(out).toMatchObject({ code: "bad-input", field: "position" });
+  });
+
+  it("refuses bad input on the field it belongs to and adds nobody", async () => {
+    await seed();
+    const before = await inServer(
+      (sql) =>
+        sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM people").one().n,
+    );
+    for (const [over, field] of [
+      [{ name: "  " }, "name"],
+      [{ jersey: "100" }, "jersey"],
+      [{ kind: "winger" }, "kind"],
+      [{ position: "G" }, "position"],
+      [{ phone: "12345" }, "phone"],
+    ] as const)
+      expect(
+        asOutcome(await people(captain, { ...add, ...over })),
+      ).toMatchObject({ code: "bad-input", field });
+    // A number someone has, and a name the team has, until the Captain says add anyway.
+    saved(asOutcome(await people(captain, add)));
+    expect(
+      asOutcome(await people(captain, { ...add, name: "Other" })),
+    ).toMatchObject({ field: "jersey" });
+    expect(
+      asOutcome(await people(captain, { ...add, jersey: "20" })),
+    ).toMatchObject({ field: "force" });
+    saved(
+      asOutcome(await people(captain, { ...add, jersey: "20", confirm: true })),
+    );
+    const after = await inServer(
+      (sql) =>
+        sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM people").one().n,
+    );
+    expect(after - before).toBe(2);
+  });
+
+  it("opens only for a Captain, an Alternate and a manager acting for the team", async () => {
+    await seed();
+    for (const who of [player, rival]) {
+      expect(code(asOutcome(await people(who, add)))).toBe("not-captain");
+      expect(
+        code(
+          asOutcome(
+            await people(who, {
+              team: "t1",
+              action: "phone-set",
+              personId: "p1",
+              phone: TYPED,
+            }),
+          ),
+        ),
+      ).toBe("not-captain");
+    }
+    const stranger = actor("100000000000000777", "Nobody", []);
+    expect(code(asOutcome(await people(stranger, add)))).toBe("not-captain");
+    saved(asOutcome(await people(alternate, add)));
+    saved(
+      asOutcome(
+        await people(manager, { ...add, name: "Rae", jersey: "21", phone: "" }),
+      ),
+    );
+    const count = await inServer(
+      (sql) =>
+        sql
+          .exec("SELECT COUNT(*) AS n FROM people WHERE origin = 'manual'")
+          .one().n,
+    );
+    expect(count).toBe(2);
+  });
+
+  it("shows the number only to the team's Captains, Alternates and acting manager", async () => {
+    await seed();
+    for (const who of [captain, alternate, manager])
+      expect(await phoneOf(who, "p1")).toMatchObject({ phone: "+14035550100" });
+    for (const who of [player, rival])
+      expect(await phoneOf(who, "p1")).toEqual(NOBODY);
+    // A request with no session never reaches the Workshop: the route answers 401.
+    const response = await SELF.fetch(
+      `https://sharpen.example/api/gameday/bench/phone?team=t1&person=p1&guild=${guildId}`,
+    );
+    expect(response.status).toBe(401);
+    expect(await response.text()).not.toContain("555");
+  });
+
+  it("a Captain sets, changes and clears a number; someone else's change is audited without it", async () => {
+    await seed();
+    const set = (phone: string | null, who = captain) =>
+      people(who, { team: "t1", action: "phone-set", personId: "p2", phone });
+    saved(asOutcome(await set(TYPED)));
+    expect(await phoneOf(captain, "p2")).toMatchObject({ phone: NUMBER });
+    saved(asOutcome(await set("403-555-0188", alternate)));
+    saved(asOutcome(await set(null, manager)));
+    expect(await phoneOf(captain, "p2")).toMatchObject({ phone: null });
+    const audit = await inServer((sql) =>
+      sql
+        .exec<{ after: string }>(
+          "SELECT after FROM team_audit WHERE subject = 'phone' AND person_id = 'p2' ORDER BY rowid",
+        )
+        .toArray()
+        .map((r) => r.after),
+    );
+    expect(audit).toEqual(["set", "changed", "cleared"]);
+    const kept = await traces();
+    for (const digits of ["5550177", "5550188", "555-0188", "555-0177"])
+      expect(kept).not.toContain(digits);
+    expect(asOutcome(await set("not a number"))).toMatchObject({
+      code: "bad-input",
+      field: "phone",
+    });
+  });
+
+  it("caps the players a team adds by hand", async () => {
+    await seed();
+    await inServer((sql) => {
+      for (let n = 0; n < 60; n++) {
+        sql.exec(
+          "INSERT INTO people (id, name, number, origin) VALUES (?, ?, '', 'manual')",
+          `m${n}`,
+          `Hand ${n}`,
+        );
+        sql.exec(
+          "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES ('t1', ?, 'x', 0)",
+          `m${n}`,
+        );
+      }
+    });
+    expect(asOutcome(await people(captain, add))).toMatchObject({
+      error: "This team has the most players it can add by hand.",
+      code: "bad-input",
+    });
+    expect(await traces()).not.toContain("5550177");
+  });
+
+  it("a Captain of one team cannot read or set the number of a team they only play on", async () => {
+    await seed();
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT OR IGNORE INTO people (id, name, number) VALUES ('two', 'Two', '')",
+      );
+      sql.exec(
+        "INSERT OR IGNORE INTO profiles (discord_id, person_id, roles) VALUES ('100000000000000250', 'two', ?)",
+        JSON.stringify([teamRole, otherRole, captainRole]),
+      );
+      sql.exec(
+        "INSERT INTO team_rank_overrides (team_id, person_id, rank, set_by, set_at) VALUES ('t1', 'two', 'player', 'test', 0), ('t2', 'two', 'captain', 'test', 0)",
+      );
+    });
+    const two = actor("100000000000000250", "Two", [
+      teamRole,
+      otherRole,
+      captainRole,
+    ]);
+    expect(await phoneOf(two, "p1")).toEqual({
+      phone: null,
+      discordId: null,
+      discordName: null,
+    });
+    expect(
+      code(
+        asOutcome(
+          await people(two, {
+            team: "t1",
+            action: "phone-set",
+            personId: "p1",
+            phone: TYPED,
+          }),
+        ),
+      ),
+    ).toBe("not-captain");
+    expect(await traces()).not.toContain("5550177");
+  });
+
+  it("a replay of a request id by another actor runs under that actor's own access", async () => {
+    await seed();
+    const requestId = uuid();
+    const body = {
+      team: "t1",
+      action: "phone-set",
+      personId: "p1",
+      phone: TYPED,
+    };
+    const send = (who: Actor) =>
+      workshop().gamedayPeopleAction(who, { requestId, ...body });
+    saved(asOutcome(await send(captain)));
+    expect(code(asOutcome(await send(rival)))).toBe("not-captain");
+    expect(code(asOutcome(await send(player)))).toBe("not-captain");
+  });
+
+  it("the audit row names who changed the number", async () => {
+    await seed();
+    saved(
+      asOutcome(
+        await people(captain, {
+          team: "t1",
+          action: "phone-set",
+          personId: "p2",
+          phone: TYPED,
+        }),
+      ),
+    );
+    const row = await inServer((sql) =>
+      sql
+        .exec<{ actor_id: string }>(
+          "SELECT actor_id FROM team_audit WHERE subject = 'phone' AND person_id = 'p2'",
+        )
+        .one(),
+    );
+    expect(row.actor_id).toBe("cap");
+  });
+
+  it("will not set the number of a person who is not on the team", async () => {
+    await seed();
+    for (const person of ["sx", "nobody"])
+      expect(
+        asOutcome(
+          await people(captain, {
+            team: "t1",
+            action: "phone-set",
+            personId: person,
+            phone: TYPED,
+          }),
+        ),
+      ).toMatchObject({ code: "unknown-game" });
+    expect(await traces()).not.toContain("5550177");
+  });
+
+  it("keeps the number out of the ledger, the audit, the players read and the lineup snapshot", async () => {
+    const { g1 } = await seed();
+    saved(asOutcome(await people(captain, add)));
+    saved(
+      asOutcome(
+        await people(captain, {
+          team: "t1",
+          action: "phone-set",
+          personId: "p3",
+          phone: TYPED,
+        }),
+      ),
+    );
+    const kept = await traces();
+    expect(kept).not.toContain("5550177");
+    expect(kept).not.toContain(NUMBER);
+    const reads = JSON.stringify([
+      await workshop().gamedayPlayers(captain, "t1"),
+      await workshop().gamedayGame(captain, g1, null),
+    ]);
+    expect(reads).not.toContain("5550177");
+  });
+
+  it("applies a request delivered twice once, also after a restart, and refuses a changed body", async () => {
+    await seed();
+    const input = { requestId: uuid(), ...add };
+    const first = saved(
+      asOutcome(await workshop().gamedayPeopleAction(captain, input)),
+    );
+    expect(
+      saved(asOutcome(await workshop().gamedayPeopleAction(captain, input))),
+    ).toEqual(first);
+    await evictDurableObject(workshop());
+    expect(
+      saved(asOutcome(await workshop().gamedayPeopleAction(captain, input))),
+    ).toEqual(first);
+    expect(
+      await inServer(
+        (sql) =>
+          sql.exec("SELECT COUNT(*) AS n FROM people WHERE name = 'Cole'").one()
+            .n,
+      ),
+    ).toBe(1);
+    // The same request id with another number is not the same request.
+    expect(
+      code(
+        asOutcome(
+          await workshop().gamedayPeopleAction(captain, {
+            ...input,
+            phone: "403-555-0199",
+          }),
+        ),
+      ),
+    ).toBe("bad-input");
+    expect(await traces()).not.toContain("5550199");
+  });
+
+  it("is refused while the server is paused", async () => {
+    await seed();
+    await inServer((_, storage) => storage.kv.put("suspended", true));
+    expect(asOutcome(await people(captain, add))).toHaveProperty("error");
+    await inServer((_, storage) => storage.kv.delete("suspended"));
   });
 });

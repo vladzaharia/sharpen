@@ -727,6 +727,7 @@ describe("planPack", () => {
       SEATTLE.rinks.map((r) => r.id).sort(),
     );
     expect(Object.keys(ADAPTERS).sort()).toEqual([
+      "activenet",
       "bond",
       "daysmart",
       "perfectmind",

@@ -5,6 +5,7 @@ import {
   SESSION_KINDS,
   type SourceRequest,
 } from "../types";
+import { activenet } from "./activenet";
 import { bond } from "./bond";
 import { daysmart } from "./daysmart";
 import { perfectmind } from "./perfectmind";
@@ -13,7 +14,7 @@ import { showpass } from "./showpass";
 import type { AdapterDescriptor } from "./types";
 import { ubc } from "./ubc";
 
-export { bond, daysmart, perfectmind, rectimes, showpass, ubc };
+export { activenet, bond, daysmart, perfectmind, rectimes, showpass, ubc };
 
 /** The one list of booking systems: a new one is a line here. */
 export const ADAPTERS = {
@@ -23,6 +24,7 @@ export const ADAPTERS = {
   ubc,
   showpass,
   perfectmind,
+  activenet,
 } as const;
 
 export type AdapterId = keyof typeof ADAPTERS;

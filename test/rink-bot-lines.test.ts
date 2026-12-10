@@ -2,6 +2,7 @@ import { afterEach, expect, it } from "vitest";
 import { botLines } from "../src/stick-puck/adapters/index";
 import { registerForTests } from "../src/stick-puck/testing";
 import type { Pack } from "../src/stick-puck/types";
+import activenet from "./fixtures/stick-puck/activenet/contract";
 import showpass from "./fixtures/stick-puck/showpass/contract";
 import ubc from "./fixtures/stick-puck/ubc/contract";
 
@@ -44,4 +45,13 @@ it("names Showpass once a pack uses it, with no hourly ask for it", () => {
   expect(lines.rinkSites).toContain("Showpass");
   expect(lines.rinkHourly).not.toContain("Showpass");
   expect(lines.rinkWaits).not.toContain("Showpass");
+});
+
+it("names ActiveNet once a pack uses it, with its hourly ask and its wait", () => {
+  expect(botLines().rinkSites).not.toContain("ActiveNet");
+  withPack("test-activenet", activenet.pack);
+  const lines = botLines();
+  expect(lines.rinkSites).toContain("ActiveNet");
+  expect(lines.rinkHourly).toContain("ActiveNet, which it asks every hour");
+  expect(lines.rinkWaits).toContain("After an error from ActiveNet");
 });

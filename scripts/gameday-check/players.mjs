@@ -76,7 +76,7 @@ export async function run(h, size) {
       .waitFor();
   assert.equal(await t.page.locator("[data-me]").count(), 1);
   assert.match(await t.page.locator("[data-me]").textContent(), /Sam/);
-  assert.equal(await t.page.getByRole("button", { name: /Ned/ }).count(), 0);
+  assert.equal(await t.page.getByRole("button", { name: /Ned/ }).count(), 1);
   assert.equal(await t.page.getByText(/L1|Tier|Rating|\+1206/).count(), 0);
   assert.equal(await t.page.getByText("Suspended").count(), 2);
   assert.equal(await t.page.getByText("No contact").count(), 2);
@@ -95,7 +95,7 @@ export async function run(h, size) {
   await sheet.waitFor();
   await sheet.getByText("Suspended").waitFor();
   await sheet.getByText("Defense").waitFor();
-  for (const word of ["Call", "Text", "Discord", "L1", /\d{3}.\d{4}/])
+  for (const word of ["L1", /\d{3}.\d{4}/])
     assert.equal(await sheet.getByText(word).count(), 0, `sheet shows ${word}`);
   await shot(t, "players-suspended");
   await t.page.keyboard.press("Escape");
