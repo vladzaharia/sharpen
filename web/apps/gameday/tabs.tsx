@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { SlidersHorizontal } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
+import { placeWords } from "../../../src/copy";
 import { clock } from "../../team/format";
 import { Button, InFlight } from "../../ui";
 import type { Op } from "../queue-store";
@@ -247,7 +248,9 @@ export function GameFrame({
                 <h2>{gameTitle(game)}</h2>
                 <p>
                   {clock(game.startsAt, game.timeZone)}
-                  {game.rink ? ` · ${game.rink}` : ""}
+                  {game.rink || game.lockerRoom
+                    ? ` · ${placeWords(game.rink, game.lockerRoom)}`
+                    : ""}
                 </p>
               </div>
             </header>

@@ -7,7 +7,6 @@ const base = (name: string, description: string) =>
     .setContexts(0)
     .setIntegrationTypes(0);
 export const commands = [
-  base("sharpen-profile", "Open your profile"),
   base("profile", "Open your profile"),
   base("sharpen", "Create a sharpening session")
     .addChannelOption((o) =>
@@ -60,33 +59,6 @@ export const commands = [
         .setDescription("Post this many days before sharpening")
         .setMinValue(0)
         .setMaxValue(60),
-    ),
-  base("sharpen-setup", "Post the service panel")
-    .setDefaultMemberPermissions(32n)
-    .addChannelOption((o) =>
-      o
-        .setName("channel")
-        .setDescription("Service panel channel")
-        .addChannelTypes(0, 5),
-    ),
-  // Managers by role and sharpeners open it too; each section and field checks its own rank.
-  base("sharpen-settings", "Server settings")
-    .addRoleOption((o) =>
-      o
-        .setName("organizer_role")
-        .setDescription("Restrict session creation to this role"),
-    )
-    .addRoleOption((o) =>
-      o
-        .setName("operator_role")
-        .setDescription(
-          "Allow this role to manage equipment and the dashboard",
-        ),
-    )
-    .addBooleanOption((o) =>
-      o
-        .setName("everyone_can_create")
-        .setDescription("Allow every member to create sessions"),
     ),
   base("team", "Your team and next game"),
   base("rules", "Look up a league or USA Hockey rule").addStringOption((o) =>

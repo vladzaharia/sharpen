@@ -14,15 +14,12 @@ import {
   CYCLES_LEFT,
   counted,
   cyclesLeft,
-  MODULE_OFF_EFFECT,
-  MODULE_ON_EFFECT,
   PASSES_PER_BLADE,
   pairs,
 } from "./copy";
 import {
   COMPONENTS_V2,
   escapeMarkdown,
-  keepOrder,
   messageRows,
   richMessage,
 } from "./discord-layout";
@@ -133,70 +130,6 @@ export function sessionModal(settings: Settings, channelId?: string) {
         .setStringSelectMenuComponent(announcement),
     );
   return { type: 9, data: modal.toJSON() };
-}
-
-type ModuleLine = {
-  id: keyof typeof MODULE_OFF_EFFECT;
-  name: string;
-  on: boolean;
-};
-const settingsButton = (
-  label: string,
-  custom_id: string,
-  style: 2 | 4 = 2,
-) => ({ type: 2 as const, style, label, custom_id });
-/**
- * Settings > Modules: each module with what its switch changes for people, and the switch
- * for someone who may switch modules (Administrator or Manage Server). Only "Off" is marked.
- */
-export function modulesMessage(
-  modules: readonly ModuleLine[],
-  canSwitch: boolean,
-  nav?: MessageRows[number],
-): Message {
-  return richMessage(
-    "Modules",
-    modules.map(
-      (module) =>
-        `${module.id === "team" ? `${textEmoji("team")} ` : ""}${module.name}${module.on ? "" : " · Off"}\n-# ${
-          module.on ? MODULE_OFF_EFFECT[module.id] : MODULE_ON_EFFECT[module.id]
-        }`,
-    ),
-    keepOrder([
-      ...(nav ? [nav] : []),
-      {
-        type: 1,
-        components: canSwitch
-          ? modules.map((module) =>
-              settingsButton(
-                `Turn ${module.on ? "off" : "on"} ${module.name}`,
-                `sharpen:settings:module:${module.id}:${module.on ? "off" : "on"}`,
-              ),
-            )
-          : [settingsButton("My profile", "profile:view")],
-      },
-    ]),
-  );
-}
-/** The confirm before a module goes off: what stops, in a few words. */
-export function moduleOffMessage(module: ModuleLine): Message {
-  return richMessage(
-    `Turn off ${module.name}?`,
-    [MODULE_OFF_EFFECT[module.id]],
-    [
-      {
-        type: 1,
-        components: [
-          settingsButton(
-            "Turn off",
-            `sharpen:settings:module:${module.id}:off-confirm`,
-            4,
-          ),
-          settingsButton("Back", "sharpen:settings:modules"),
-        ],
-      },
-    ],
-  );
 }
 
 function cycleField(cycles: number) {

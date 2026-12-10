@@ -100,7 +100,7 @@ export type ServerList = {
   manager: boolean;
   // Holds only the organizer role: the dashboard offers scheduling alone.
   scheduler?: true;
-  // Reaches team management only: no sharpening access.
+  // Reaches Teams only: no sharpening access.
   member?: true;
 }[];
 const SERVER_LIST_MS = 30_000;
@@ -472,7 +472,7 @@ export async function managedServers(
             manager: isAdmin(actor),
             scheduler: access === "organizer",
           };
-        // Managers, Captains and Alternates reach team management in servers where they hold no sharpening access.
+        // Managers, Captains and Alternates reach Teams in servers where they hold no sharpening access.
         const tiers = await workshop.accessTiers(actor);
         return tiers.manager || tiers.captain || tiers.alternate
           ? {

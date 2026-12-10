@@ -6,7 +6,7 @@ import {
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { enqueueNotice } from "../src/core/delivery";
 import type { Core } from "../src/core/module";
-import { onChanged, onGameChanged } from "../src/team/games";
+import { onChanged, onGameChanged, removeTeamGames } from "../src/team/games";
 import { teamModule } from "../src/team/module";
 import {
   gameDayDueAt,
@@ -1486,5 +1486,190 @@ describe("moves, cancellations and lineups before the season starts", () => {
     expect(
       await inServer((core) => noticeReady(core, queued, AFTER * 1000)),
     ).toBe("drop");
+  });
+});
+
+describe("game-day DM edits", () => {
+  const calls: {
+    method: string;
+    url: string;
+    body: Record<string, unknown>;
+  }[] = [];
+  const discord = (editStatus = 200) => {
+    calls.length = 0;
+    outbound.mockImplementation(async (url, init) => {
+      const call = {
+        method: init?.method ?? "GET",
+        url: String(url),
+        body: init?.body ? JSON.parse(String(init.body)) : {},
+      };
+      calls.push(call);
+      if (call.method === "PATCH" && editStatus !== 200)
+        return new Response("{}", { status: editStatus });
+      return Response.json({ id: "900000000000000001" });
+    });
+  };
+  const edits = () => calls.filter((c) => c.method === "PATCH");
+  const posts = () => calls.filter((c) => c.url.endsWith("/messages"));
+  const alarm = async () => {
+    await runInDurableObject(workshop(), (instance) =>
+      (instance as unknown as { schedule(): Promise<void> }).schedule(),
+    );
+    await runDurableObjectAlarm(workshop());
+  };
+  const due = () =>
+    inServer((_, sql) => sql.exec("UPDATE notices SET next_attempt = 0"));
+  const queued = () =>
+    inServer((_, sql) =>
+      sql
+        .exec<{ id: string }>("SELECT id FROM notices")
+        .toArray()
+        .map((r) => r.id),
+    );
+  const setLocker = (g: string, value: string, at = Date.now()) =>
+    inServer((_, sql) => {
+      const before = sql
+        .exec<never>("SELECT * FROM games WHERE id = ?", g)
+        .one();
+      sql.exec(
+        "UPDATE games SET locker_room = ?, revision = revision + 1 WHERE id = ?",
+        value,
+        g,
+      );
+      onChanged(sql, g, before, Math.floor(at / 1000));
+    });
+  /** A game three hours out whose game-day DM to the In player was delivered. */
+  const sentGame = async (locker = "") => {
+    vi.setSystemTime(new Date("2030-01-01T17:00:00Z"));
+    await seed();
+    const startsAt = nowSeconds() + 3 * 3600;
+    const g = await game(startsAt);
+    await answerAll(g);
+    // Only the In player is sent anything.
+    for (const p of [pa, pb, pd]) await level(p.id, "essentials");
+    if (locker)
+      await inServer((_, sql) =>
+        sql.exec("UPDATE games SET locker_room = ? WHERE id = ?", locker, g),
+      );
+    discord();
+    await inServer((core, sql) => {
+      enqueueNotice(core.storage, {
+        id: gameDayNoticeId(g, startsAt, pc.discord),
+        userId: pc.discord,
+        module: "team",
+        message: { flags: 0, content: "x" } as never,
+      });
+      // As the planner records it, so it does not queue the DM again.
+      sql.exec(
+        "INSERT INTO nudges (game_id, person_id, at, by) VALUES (?, ?, 0, 'gameday')",
+        g,
+        pc.id,
+      );
+    });
+    await alarm();
+    expect(posts()).toHaveLength(1);
+    return g;
+  };
+
+  it("edits the sent DM in place once the locker room is set", async () => {
+    const g = await sentGame();
+    expect(JSON.stringify(posts()[0]?.body)).not.toContain("Locker room");
+    await setLocker(g, "LR5");
+    await due();
+    await alarm();
+    expect(posts()).toHaveLength(1);
+    expect(edits()).toHaveLength(1);
+    expect(edits()[0]?.url).toContain("/messages/900000000000000001");
+    expect(JSON.stringify(edits()[0]?.body)).toContain("Locker room 5");
+    expect(await queued()).toEqual([]);
+    // A repeated tick edits nothing more.
+    await due();
+    await alarm();
+    expect(edits()).toHaveLength(1);
+  });
+
+  it("edits nothing when the locker room was set before the DM", async () => {
+    const g = await sentGame("LR5");
+    expect(JSON.stringify(posts()[0]?.body)).toContain("Locker room 5");
+    await setLocker(g, "LR5");
+    expect(await queued()).toEqual([]);
+  });
+
+  it("makes one edit with the last value for changes in a burst", async () => {
+    const g = await sentGame();
+    await setLocker(g, "LR5");
+    await setLocker(g, "LR6");
+    expect(await queued()).toHaveLength(1);
+    await due();
+    await alarm();
+    expect(edits()).toHaveLength(1);
+    expect(JSON.stringify(edits()[0]?.body)).toContain("Locker room 6");
+  });
+
+  it("edits nothing once the game has started", async () => {
+    const g = await sentGame();
+    await setLocker(g, "LR5");
+    vi.setSystemTime(new Date("2030-01-01T21:00:00Z"));
+    await due();
+    await alarm();
+    expect(edits()).toHaveLength(0);
+    expect(await queued()).toEqual([]);
+  });
+
+  it("drops the edit when the DM is gone, without retrying or sending a new DM", async () => {
+    const g = await sentGame();
+    await setLocker(g, "LR5");
+    discord(404);
+    await due();
+    await alarm();
+    expect(edits()).toHaveLength(1);
+    expect(posts()).toHaveLength(0);
+    expect(await queued()).toEqual([]);
+  });
+
+  it("forgets the sent DM when its team's games are removed", async () => {
+    const g = await sentGame();
+    const left = await inServer((_, sql) => {
+      const team = sql
+        .exec<{ team_id: string }>("SELECT team_id FROM games WHERE id = ?", g)
+        .one().team_id;
+      const before = sql.exec("SELECT 1 FROM gameday_dms").toArray().length;
+      sql.exec("UPDATE games SET status = 'cancelled' WHERE team_id = ?", team);
+      removeTeamGames(sql, team);
+      return {
+        before,
+        after: sql.exec("SELECT 1 FROM gameday_dms").toArray().length,
+      };
+    });
+    expect(left).toEqual({ before: 1, after: 0 });
+  });
+
+  it("does not mark DMs blocked when Discord refuses the edit", async () => {
+    const g = await sentGame();
+    await setLocker(g, "LR5");
+    discord(403);
+    await due();
+    await alarm();
+    const blocked = await inServer(
+      (_, sql) =>
+        sql
+          .exec("SELECT 1 FROM dm_channels WHERE blocked_at IS NOT NULL")
+          .toArray().length,
+    );
+    expect(blocked).toBe(0);
+    expect(await queued()).toEqual([]);
+  });
+
+  it("holds the edit while the server is paused and applies it after the resume", async () => {
+    const g = await sentGame();
+    await setLocker(g, "LR5");
+    await due();
+    await inServer((core) => core.storage.kv.put("suspended", { at: 0 }));
+    await alarm();
+    expect(edits()).toHaveLength(0);
+    expect(await queued()).toHaveLength(1);
+    await inServer((core) => core.storage.kv.delete("suspended"));
+    await alarm();
+    expect(edits()).toHaveLength(1);
   });
 });

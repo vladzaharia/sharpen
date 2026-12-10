@@ -2,8 +2,6 @@ import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { COMPONENTS_V2 } from "../src/discord-layout";
 import type { Interaction, ModalComponent } from "../src/protocol";
-import { DEFAULT_SETTINGS } from "../src/settings";
-import { settingsModal } from "../src/settings-card";
 import {
   admin,
   channelId,
@@ -112,116 +110,7 @@ describe("shared Discord and web controls", () => {
       data: { custom_id: `sharpen:create:${override}` },
     });
   });
-  it("renders native role and channel pickers and covers every saved setting", async () => {
-    for (const section of [
-      "access",
-      "ranks",
-      "booking",
-      "announcements",
-      "equipment",
-      "channels",
-      "team-channels",
-      "time",
-      "teams",
-      "offers",
-    ] as const) {
-      const form = settingsModal(DEFAULT_SETTINGS, section);
-      expect(form.data.components.length).toBeLessThanOrEqual(5);
-      if (section === "access")
-        expect(form.data.components).toMatchObject([
-          { component: { type: 6 } },
-          { component: { type: 6 } },
-          { component: { type: 6 } },
-          { component: { type: 6 } },
-        ]);
-      if (section === "channels")
-        expect(form.data.components[0]).toMatchObject({
-          component: { type: 8, channel_types: [0, 5] },
-        });
-    }
-    const role = nextId();
-    await workshop().mutate(admin, guildId, {
-      requestId: crypto.randomUUID(),
-      action: "settings",
-      settings: { maxSlots: 3, cyclesPerBlade: 7, operatorRoleId: role },
-    });
-    const open = await workshop().handle(
-      operator({ data: { name: "sharpen-settings" } }),
-    );
-    expect(open).toMatchObject({
-      type: 4,
-      data: { flags: COMPONENTS_V2 | 64 },
-    });
-    expect(JSON.stringify(open)).toContain(`<@&${role}>`);
-    await workshop().handle(
-      submit("sharpen:settings-submit:booking", {
-        slotMinutes: "6",
-        maxSlots: "4",
-        bookingCloseMinutes: "15",
-        cancellationCloseMinutes: "30",
-      }),
-    );
-    expect((await workshop().dashboard(admin)).settings).toMatchObject({
-      slotMinutes: 6,
-      maxSlots: 4,
-      bookingCloseMinutes: 15,
-      cancellationCloseMinutes: 30,
-      cyclesPerBlade: 7,
-      operatorRoleId: role,
-    });
-    await workshop().handle(
-      submit("sharpen:settings-submit:access", {
-        organizer: [],
-        operator: [],
-        priority: [],
-      }),
-    );
-    expect((await workshop().dashboard(admin)).settings).toMatchObject({
-      organizerRoleId: "",
-      operatorRoleId: "",
-      maxSlots: 4,
-    });
-  });
-  it("sets the manager, captain and alternate roles with the web's validation", async () => {
-    const [m1, m2, cap] = [nextId(), nextId(), nextId()];
-    const form = settingsModal(DEFAULT_SETTINGS, "ranks");
-    expect(form.data.components).toMatchObject([
-      { label: "Managers", component: { type: 6, max_values: 5 } },
-      { label: "Captains", component: { type: 6 } },
-      { label: "Alternates", component: { type: 6 } },
-    ]);
-    await workshop().handle(
-      submit("sharpen:settings-submit:ranks", {
-        managers: [m1, m2],
-        captain: [cap],
-        alternate: [],
-      }),
-    );
-    expect((await workshop().dashboard(admin)).settings).toMatchObject({
-      managerRoleIds: [m1, m2],
-      captainRoleId: cap,
-      alternateRoleId: "",
-    });
-    expect(
-      JSON.stringify(
-        await workshop().handle(
-          submit("sharpen:settings-submit:ranks", {
-            managers: [],
-            captain: [cap],
-            alternate: [cap],
-          }),
-        ),
-      ),
-    ).toContain("Captain and Alternate need different roles");
-  });
   it("logs, replaces, and reconciles rings through Discord using the web's inventory and history", async () => {
-    expect(
-      await workshop().handle(
-        operator({
-          data: { name: "hollows", options: [{ type: 1, name: "log" }] },
-        }),
-      ),
-    ).toMatchObject({ type: 9, data: { custom_id: "hollows:usage-submit" } });
     const log = submit("hollows:usage-submit", {
       hollow: ["radius-1_2"],
       uses: "2",

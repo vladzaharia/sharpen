@@ -3,17 +3,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   EDITOR_REFUSED,
   MODULE_OFF,
-  ROLE_SLOT_COPY,
   SECTION_NAMES,
   SETTING_GROUP_NAMES,
+  SETTINGS_ON_DASHBOARD,
   SETTINGS_STALE,
-  SLOT_COPY,
-  SLOT_ROLE_REFUSED,
 } from "../src/copy";
 import { computeAccess } from "../src/core/access";
 import { ROLE_REGISTRY, SLOT_REGISTRY } from "../src/core/module-registry";
 import {
-  GROUP_IDS,
   type GroupId,
   groupFields,
   mayEdit,
@@ -21,7 +18,6 @@ import {
   type SectionField,
   type SectionId,
   viewableFields,
-  WEB_ONLY,
 } from "../src/core/sections";
 import type { Interaction, ModalComponent } from "../src/protocol";
 import type { Actor, Settings } from "../src/settings";
@@ -106,7 +102,7 @@ const asDiscord = (who: Actor, overrides: Partial<Interaction>) => {
   result.member = member(who) as never;
   return result;
 };
-const modal = (
+const _modal = (
   who: Actor,
   custom: string,
   components: [string, ModalComponent["component"]][],
@@ -131,7 +127,7 @@ const modal = (
       },
     },
   });
-const press = (who: Actor, custom: string) =>
+const _press = (who: Actor, custom: string) =>
   asDiscord(who, { type: 3, data: { custom_id: custom } });
 
 /** A valid value per field, as the web sends it. */
@@ -162,7 +158,7 @@ const good = (field: SectionField) =>
         ? [role]
         : GOOD[field.id];
 /** A refused value per field, where Discord can send one. */
-const bad = (field: SectionField) =>
+const _bad = (field: SectionField) =>
   field.kind === "role"
     ? guildId
     : field.kind === "roles"
@@ -173,7 +169,7 @@ const bad = (field: SectionField) =>
           ? "25:99"
           : undefined;
 /** The same value as the Discord component that carries it. */
-const component = (
+const _component = (
   field: SectionField,
   discord: string,
   value: unknown,
@@ -189,63 +185,8 @@ const component = (
           : { type: 4, custom_id: discord, value: String(value) };
 const own = (group: GroupId) =>
   groupFields(group).filter(({ field }) => field.group === group);
-const discordName = (field: SectionField) =>
+const _discordName = (field: SectionField) =>
   own(field.group).find((entry) => entry.field === field)?.discord ?? "";
-
-describe("each section saves the same from the web and from Discord", () => {
-  // Iterates the registry: a new group or field cannot skip parity.
-  for (const group of GROUP_IDS)
-    it(`the ${group} group`, async () => {
-      const fields = own(group);
-      expect(fields.length).toBeGreaterThan(0);
-      const viaWeb = namespace().getByName(`parity-${group}`);
-      await server(viaWeb);
-      await server(workshop());
-      const { section } = fields[0] as (typeof fields)[number];
-      const values = Object.fromEntries(
-        fields.map(({ field }) => [field.id, good(field)]),
-      );
-      expect(await web(viaWeb, admin, section, values)).toBe("");
-      const reply = await workshop().handle(
-        modal(
-          admin,
-          `sharpen:settings-submit:${group}`,
-          fields.map(({ field, discord }) => [
-            discord,
-            component(field, discord, good(field)),
-          ]),
-        ),
-      );
-      expect(JSON.stringify(reply)).not.toContain("error");
-      const [fromWeb, fromDiscord] = [
-        await stored(viaWeb),
-        await stored(workshop()),
-      ];
-      expect(fromDiscord).toEqual(fromWeb);
-      for (const { field } of fields)
-        expect(JSON.stringify(fromWeb), `${group}.${field.id} saved`).toContain(
-          JSON.stringify(good(field)).replace(/^\[|\]$/g, ""),
-        );
-      // The same refusal for the same bad input.
-      for (const { field } of fields) {
-        const value = bad(field);
-        if (value === undefined) continue;
-        const refusal = await web(viaWeb, admin, section, {
-          [field.id]: value,
-        });
-        expect(refusal, `${group}.${field.id} refused`).not.toBe("");
-        const answer = await workshop().handle(
-          modal(admin, `sharpen:settings-submit:${group}`, [
-            [discordName(field), component(field, discordName(field), value)],
-          ]),
-        );
-        expect(JSON.stringify(answer)).toContain(
-          JSON.stringify(refusal).slice(1, -1).replace(/\.$/, ""),
-        );
-      }
-      expect(await stored(workshop())).toEqual(await stored(viaWeb));
-    });
-});
 
 describe("who may edit", () => {
   it("refuses each field to a rank below its editor, on both surfaces", async () => {
@@ -282,36 +223,12 @@ describe("who may edit", () => {
           announcementDaysBefore: 4,
         }),
       ).toBe(EDITOR_REFUSED.admin);
-    // Discord: the same rule on the modal submit, and no modal of fields the reader may not change.
-    const answer = await workshop().handle(
-      modal(manager, "sharpen:settings-submit:booking", [
-        ["maxSlots", { type: 4, custom_id: "maxSlots", value: "3" }],
-      ]),
-    );
-    expect(JSON.stringify(answer)).toContain(EDITOR_REFUSED.admin.slice(0, -1));
-    expect(
-      JSON.stringify(
-        await workshop().handle(press(sharpener, "sharpen:settings:booking")),
-      ),
-    ).toContain(EDITOR_REFUSED.admin.slice(0, -1));
-    expect(
-      await workshop().handle(
-        press(sharpener, "sharpen:settings:announcements"),
-      ),
-    ).toMatchObject({
-      type: 9,
-      data: {
-        custom_id: expect.stringMatching(
-          /^sharpen:settings-submit:announcements:/,
-        ),
-      },
-    });
     expect((await stored(workshop()))?.maxSlots).toBe(maxSlots);
   });
 });
 
 describe("a module's section while it is off", () => {
-  it("refuses the Teams section and team fields, with a control to open settings", async () => {
+  it("refuses the Teams section and team fields", async () => {
     await server(workshop(), false);
     expect(await web(workshop(), admin, "teams", { autoRollover: true })).toBe(
       MODULE_OFF.team,
@@ -319,11 +236,6 @@ describe("a module's section while it is off", () => {
     expect(await web(workshop(), admin, "time", { quietStart: "23:00" })).toBe(
       MODULE_OFF.team,
     );
-    const answer = JSON.stringify(
-      await workshop().handle(press(admin, "sharpen:settings:teams")),
-    );
-    expect(answer).toContain(MODULE_OFF.team);
-    expect(answer).toContain("sharpen:settings:modules");
     // Core fields still save.
     expect(
       await web(workshop(), admin, "time", { timeZone: "America/Denver" }),
@@ -332,69 +244,81 @@ describe("a module's section while it is off", () => {
 });
 
 describe("persisted custom ids", () => {
-  it("open and save the old access, ranks, booking, announcements and equipment forms", async () => {
-    await server(workshop());
-    for (const group of [
+  const DASHBOARD = "/settings";
+  const ids: [number, string][] = [
+    ...[
       "access",
       "ranks",
       "booking",
       "announcements",
       "equipment",
-    ])
+      "channels",
+      "time",
+      "teams",
+      "modules",
+      "section",
+      "module:team:off",
+      "module:team:off-confirm",
+      "module:team:on",
+      "module:sharpening:off-confirm",
+    ].map((id): [number, string] => [3, `sharpen:settings:${id}`]),
+    [3, "sharpen:settings"],
+    [5, "sharpen:settings-submit"],
+    [5, "sharpen:settings-submit:booking"],
+    [5, "sharpen:settings-submit:booking:1a2b"],
+    [5, "sharpen:settings-submit:access"],
+  ];
+  for (const who of [admin, manager, sharpener, captain])
+    it(`answer ${who.id} with the dashboard link and store nothing`, async () => {
+      await server(workshop());
+      const before = JSON.stringify([
+        await stored(workshop()),
+        await runInDurableObject(workshop(), (_, state) =>
+          state.storage.kv.get("modules"),
+        ),
+      ]);
+      for (const [type, custom] of ids) {
+        const reply = (await workshop().handle(
+          asDiscord(who, {
+            type: type as 3 | 5,
+            data: {
+              custom_id: custom,
+              values: ["teams"],
+              components:
+                type === 5
+                  ? [
+                      {
+                        type: 18,
+                        component: {
+                          type: 4,
+                          custom_id: "maxSlots",
+                          value: "3",
+                        },
+                      },
+                    ]
+                  : undefined,
+            },
+          }),
+        )) as unknown as { type: number; data: { flags: number } };
+        const text = JSON.stringify(reply);
+        expect(reply.type, custom).toBe(4);
+        expect(reply.data.flags & 64, custom).toBe(64);
+        expect(text, custom).toContain(SETTINGS_ON_DASHBOARD);
+        // Whoever may edit a section: an administrator, a manager, or a sharpener (Sharpening posts).
+        const mayChange = who !== captain;
+        expect(text.includes(DASHBOARD), custom).toBe(mayChange);
+        expect(text.includes("profile:view"), custom).toBe(!mayChange);
+        expect(text, custom).not.toContain("sharpen:settings");
+      }
       expect(
-        await workshop().handle(press(admin, `sharpen:settings:${group}`)),
-      ).toMatchObject({
-        type: 9,
-        data: {
-          custom_id: expect.stringMatching(
-            new RegExp(`^sharpen:settings-submit:${group}:[0-9a-z]+$`),
+        JSON.stringify([
+          await stored(workshop()),
+          await runInDurableObject(workshop(), (_, state) =>
+            state.storage.kv.get("modules"),
           ),
-        },
-      });
-    // An old Booking form carried the time zone; an old Announcements form the sessions channel.
-    await workshop().handle(
-      modal(admin, "sharpen:settings-submit:booking", [
-        [
-          "timeZone",
-          { type: 4, custom_id: "timeZone", value: "America/Denver" },
-        ],
-        ["slotMinutes", { type: 4, custom_id: "slotMinutes", value: "8" }],
-      ]),
-    );
-    await workshop().handle(
-      modal(admin, "sharpen:settings-submit:announcements", [
-        ["channel", { type: 8, custom_id: "channel", values: [channelId] }],
-        ["days", { type: 3, custom_id: "days", values: ["1"] }],
-      ]),
-    );
-    expect(await stored(workshop())).toMatchObject({
-      timeZone: "America/Denver",
-      slotMinutes: 8,
-      announcementChannelId: channelId,
-      announcementDaysBefore: 1,
+        ]),
+      ).toBe(before);
     });
-  });
-  it("moves between sections with the select, starting with Modules", async () => {
-    await server(workshop());
-    const card = JSON.stringify(
-      await workshop().handle(
-        asDiscord(admin, { type: 2, data: { name: "sharpen-settings" } }),
-      ),
-    );
-    expect(card).toContain('"value":"switches"');
-    expect(card).toContain("sharpen:settings:ranks");
-    const sharpening = await workshop().handle(
-      asDiscord(admin, {
-        type: 3,
-        data: {
-          custom_id: "sharpen:settings:section",
-          values: ["sharpening"],
-        },
-      }),
-    );
-    expect(sharpening).toMatchObject({ type: 7 });
-    expect(JSON.stringify(sharpening)).toContain("sharpen:settings:booking");
-  });
 });
 
 describe("duplicate delivery", () => {
@@ -414,16 +338,6 @@ describe("duplicate delivery", () => {
     ).toBe("");
     expect((await stored(workshop()))?.maxSlots).toBe(12);
   });
-  it("saves a Discord modal once per interaction", async () => {
-    await server(workshop());
-    const submit = modal(admin, "sharpen:settings-submit:booking", [
-      ["maxSlots", { type: 4, custom_id: "maxSlots", value: "13" }],
-    ]);
-    const first = await workshop().handle(submit);
-    await web(workshop(), admin, "sharpening", { maxSlots: 14 });
-    expect(await workshop().handle(submit)).toEqual(first);
-    expect((await stored(workshop()))?.maxSlots).toBe(14);
-  });
 });
 
 /** The older whole-settings save, as the web route sends it. */
@@ -435,12 +349,6 @@ const old = async (who: Actor, settings: Record<string, unknown>) => {
   });
   return "error" in outcome ? outcome.error : "";
 };
-const select = (who: Actor, value: string) =>
-  asDiscord(who, {
-    type: 3,
-    data: { custom_id: "sharpen:settings:section", values: [value] },
-  });
-
 describe("one set of rules", () => {
   it("runs the old settings action through the section rules", async () => {
     await server(workshop(), false);
@@ -472,34 +380,20 @@ describe("one set of rules", () => {
             ).editor,
           );
   });
-  it("puts every field on Discord, or names it web-only", () => {
-    const onDiscord = new Set(
-      GROUP_IDS.flatMap((group) =>
-        groupFields(group)
-          .filter((entry) => entry.discord)
-          .map(({ field }) => field.id),
-      ),
-    );
-    for (const section of SECTIONS)
-      for (const field of section.fields)
-        expect(
-          onDiscord.has(field.id) || WEB_ONLY.includes(field.id),
-          field.id,
-        ).toBe(true);
-  });
-  it("lets each rank change exactly the fields its editor allows", async () => {
-    for (const who of [admin, manager, sharpener, captain])
+  // One server per rank, put back as seeded before each field: an earlier save may move a rank's role or set the value. A server per field started over a hundred of them.
+  for (const who of [admin, manager, sharpener, captain])
+    it(`lets ${who.id} change exactly the fields its editor allows`, async () => {
+      const stub = namespace().getByName(`rank-${who.id}`);
+      await server(stub);
+      const seeded = (await stored(stub)) as Settings;
+      const access = computeAccess(who, seeded, true);
+      let checked = 0;
       for (const section of SECTIONS)
         for (const field of section.fields) {
           if (field.kind === "messages" || good(field) === undefined) continue;
-          // A fresh server per field: an earlier save may move a rank's role or set the value.
-          const stub = namespace().getByName(`rank-${who.id}-${field.id}`);
-          await server(stub);
-          const access = computeAccess(
-            who,
-            (await stored(stub)) as Settings,
-            true,
-          );
+          await runInDurableObject(stub, (_, state) => {
+            state.storage.kv.put("settings", seeded);
+          });
           const answer = await web(stub, who, section.id, {
             [field.id]: good(field),
           });
@@ -510,8 +404,10 @@ describe("one set of rules", () => {
             answer === "",
             `${who.id} ${section.id}.${field.id}: ${answer}`,
           ).toBe(visible && mayEdit(field.editor, access));
+          checked++;
         }
-  });
+      expect(checked).toBeGreaterThan(10);
+    });
 });
 
 describe("what a rank sees", () => {
@@ -526,41 +422,6 @@ describe("what a rank sees", () => {
         .sort(),
     );
   });
-  it("shows tools and the dashboard only to sharpeners, and Stick and Puck only to its editor", async () => {
-    await server(workshop());
-    await runInDurableObject(workshop(), (_, state) =>
-      state.storage.kv.put("modules", {
-        team: { on: true, at: 0, by: "test" },
-        sharpening: { on: true, at: 0, by: "test" },
-        "stick-puck": { on: true, at: 0, by: "test" },
-      }),
-    );
-    const asManager = JSON.stringify(
-      await workshop().handle(select(manager, "sharpening")),
-    );
-    expect(asManager).toContain("sharpen:settings:section");
-    expect(asManager).not.toContain("hollows:manage");
-    expect(asManager).not.toContain("Open dashboard");
-    expect(asManager).not.toContain("sharpen:equipment");
-    expect(
-      JSON.stringify(await workshop().handle(select(manager, "channels"))),
-    ).not.toContain("sharpen:settings:stick-puck");
-    expect(
-      JSON.stringify(await workshop().handle(select(admin, "channels"))),
-    ).toContain("sharpen:settings:stick-puck");
-    const asSharpener = JSON.stringify(
-      await workshop().handle(select(sharpener, "sharpening")),
-    );
-    expect(asSharpener).toContain("hollows:manage");
-    expect(asSharpener).toContain("Open dashboard");
-    expect(asSharpener).not.toContain("sharpen:equipment");
-  });
-  it("refuses a section to someone who may not open it", async () => {
-    await server(workshop());
-    expect(
-      JSON.stringify(await workshop().handle(select(captain, "roles"))),
-    ).toContain("Only a manager can open this");
-  });
 });
 
 describe("a stale save", () => {
@@ -568,9 +429,6 @@ describe("a stale save", () => {
     await server(workshop());
     const maxSlots = 6;
     expect(await web(workshop(), admin, "sharpening", { maxSlots })).toBe("");
-    const form = (await workshop().handle(
-      press(admin, "sharpen:settings:booking"),
-    )) as unknown as { data: { custom_id: string } };
     // A second editor saves while the first still has the form open.
     expect(
       await web(workshop(), manager, "time", {
@@ -581,15 +439,6 @@ describe("a stale save", () => {
     expect(
       await web(workshop(), admin, "sharpening", { maxSlots: maxSlots + 2 }),
     ).toBe("");
-    const answer = JSON.stringify(
-      await workshop().handle(
-        modal(admin, form.data.custom_id, [
-          ["maxSlots", { type: 4, custom_id: "maxSlots", value: "3" }],
-        ]),
-      ),
-    );
-    expect(answer).toContain(SETTINGS_STALE.slice(0, -1));
-    expect(answer).toContain('"custom_id":"sharpen:settings:booking"');
     expect(
       await web(workshop(), admin, "sharpening", { maxSlots: 4 }, undefined, {
         maxSlots,
@@ -605,74 +454,7 @@ describe("a stale save", () => {
   });
 });
 
-describe("Discord cards", () => {
-  it("carries the section select on Modules, Stick and Puck and every section", async () => {
-    await server(workshop());
-    for (const value of ["switches", ...SECTIONS.map(({ id }) => id)])
-      expect(
-        JSON.stringify(await workshop().handle(select(admin, value))),
-        value,
-      ).toContain("sharpen:settings:section");
-    expect(
-      JSON.stringify(
-        await workshop().handle(press(admin, "sharpen:settings:stick-puck")),
-      ),
-    ).toContain("sharpen:settings:section");
-  });
-  it("answers a refused submit with Edit for its section and the select", async () => {
-    await server(workshop());
-    const answer = JSON.stringify(
-      await workshop().handle(
-        modal(admin, "sharpen:settings-submit:booking", [
-          ["maxSlots", { type: 4, custom_id: "maxSlots", value: "-1" }],
-        ]),
-      ),
-    );
-    expect(answer).toContain('"custom_id":"sharpen:settings:booking"');
-    expect(answer).toContain("sharpen:settings:section");
-  });
-  it("refuses a managed role picked in a modal", async () => {
-    await server(workshop());
-    const bot = nextId();
-    const answer = await workshop().handle(
-      asDiscord(admin, {
-        type: 5,
-        data: {
-          custom_id: "sharpen:settings-submit:access",
-          components: [
-            {
-              type: 18,
-              component: { type: 6, custom_id: "operator", values: [bot] },
-            },
-          ],
-          resolved: { roles: { [bot]: { id: bot, managed: true } } },
-        },
-      }),
-    );
-    expect(JSON.stringify(answer)).toContain(SLOT_ROLE_REFUSED.slice(0, -1));
-    expect((await stored(workshop()))?.operatorRoleId).toBe(sharpenerRole);
-  });
-  it("says in each slot's modal field what it receives or grants", async () => {
-    await server(workshop());
-    for (const group of ["channels", "ranks", "access"]) {
-      const form = JSON.stringify(
-        await workshop().handle(press(admin, `sharpen:settings:${group}`)),
-      );
-      for (const { field } of own(group as GroupId))
-        if (field.kind === "channel")
-          expect(form).toContain(
-            SLOT_COPY[field.slot as keyof typeof SLOT_COPY].receives,
-          );
-        else if (field.kind === "role" || field.kind === "roles")
-          expect(form).toContain(
-            ROLE_SLOT_COPY[field.slot as keyof typeof ROLE_SLOT_COPY].grants,
-          );
-    }
-    const booking = (await workshop().handle(
-      press(admin, "sharpen:settings:booking"),
-    )) as unknown as { data: { components: { description?: string }[] } };
-    expect(booking.data.components.every((c) => !c.description)).toBe(true);
-  });
+describe("Section order", () => {
   it("lists Teams before Sharpening", async () => {
     const at = (list: string[], name: string) => list.indexOf(name);
     const sections = SECTIONS.map(({ id }) => id);
@@ -683,12 +465,5 @@ describe("Discord cards", () => {
     );
     const groups = Object.keys(SETTING_GROUP_NAMES);
     expect(at(groups, "teams")).toBeLessThan(at(groups, "booking"));
-    await server(workshop());
-    const modules = JSON.stringify(
-      await workshop().handle(select(admin, "switches")),
-    );
-    expect(modules.indexOf("Team management")).toBeLessThan(
-      modules.indexOf("Sharpening"),
-    );
   });
 });

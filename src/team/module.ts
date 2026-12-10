@@ -14,11 +14,13 @@ import { leagueAlert } from "./league/alerts";
 import { leagueJobResponse, leagueWake, runLeagueJobs } from "./league/jobs";
 import { leagueLogoWake, syncLeagueLogos } from "./league/logos";
 import {
+  gameDayEditTarget,
   movedManyDone,
   noticeReady,
   noticeWakes,
   planNotices,
   prunePicks,
+  recordGameDayDm,
 } from "./nudges";
 import { editEndedOffers, editEphemeralOffers } from "./offer-discord";
 import { offerTick, offerWakes, withdrawGameOffers } from "./offer-store";
@@ -38,7 +40,7 @@ onGameChanged(({ sql, gameId, now, kind }) => {
   if (kind === "moved") markTimeChanged(sql, gameId);
 });
 
-/** Team management. On by default; a manager turns it off in Settings (settings design 2.2). */
+/** Teams. On by default; a manager turns it off in Settings (settings design 2.2). */
 export const teamModule: Module = {
   id: "team",
   migrations: TEAM_SCHEMA_MIGRATIONS,
@@ -122,6 +124,10 @@ export const teamModule: Module = {
     );
     await runModuleStep(core.storage, "team", "tick:gameday", async () => {
       pruneGamedayOps(core.storage.sql, Date.now());
+      core.storage.sql.exec(
+        "DELETE FROM gameday_dms WHERE starts_at < ?",
+        Math.floor(Date.now() / 1000) - 86400,
+      );
     });
   },
   noticeReady: (core, noticeId) =>
@@ -129,6 +135,9 @@ export const teamModule: Module = {
       ? alertNoticeReady(core, noticeId)
       : noticeReady(core, noticeId),
   noticeDone: (core, noticeId) => movedManyDone(core, noticeId),
+  noticeSent: (core, noticeId, userId, sent) =>
+    recordGameDayDm(core, noticeId, userId, sent),
+  noticeEdit: (core, noticeId) => gameDayEditTarget(core, noticeId),
   league: (core, jobId, response) => leagueJobResponse(core, jobId, response),
   profileSection: (core, personId) => teamProfileSection(core, personId),
 };

@@ -1047,7 +1047,7 @@ describe("through the Workshop and the league feed", () => {
         kind: "schedule",
         text: "x",
       }),
-    ).toEqual({ error: "Team management is off." });
+    ).toEqual({ error: "Teams are off." });
   });
 });
 
