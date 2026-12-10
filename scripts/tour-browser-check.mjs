@@ -264,7 +264,7 @@ try {
       coach.getByRole("button", { name: "Next", exact: true }).click(),
     );
     assert.deepEqual([moved.status, moved.step], ["started", 5]);
-    await card("Hollow requests").waitFor();
+    await card("Requests").waitFor();
     assert.equal(new URL(page.url()).pathname, "/requests");
     await coach.getByText("5 of 5", { exact: true }).waitFor();
     await placed("requests", "requests-list");
@@ -272,12 +272,12 @@ try {
 
     // A reload resumes at the stored step on its page.
     await page.reload();
-    await card("Hollow requests").waitFor();
+    await card("Requests").waitFor();
     await placed("resumed", "requests-list");
 
     // Esc, or Done on the last step, ends the tour and records how.
     const outcome = name === "desktop" ? "done" : "dismissed";
-    await coach.getByRole("heading", { name: "Hollow requests" }).focus();
+    await coach.getByRole("heading", { name: "Requests" }).focus();
     const ended = await written(() =>
       outcome === "done"
         ? coach.getByRole("button", { name: "Done", exact: true }).click()

@@ -14,6 +14,7 @@ import type {
   PlatformSummary,
 } from "../src/core/platform";
 import { ApiError, get, post, signOut } from "./client";
+import { signedOutHref } from "./hosts";
 import { plural } from "./team-links";
 import {
   Avatar,
@@ -444,7 +445,7 @@ export function PlatformApp() {
     setLeaving(true);
     try {
       await signOut();
-      location.assign("/");
+      location.assign(signedOutHref(location));
     } catch (failure) {
       toast(
         failure instanceof ApiError || failure instanceof Error

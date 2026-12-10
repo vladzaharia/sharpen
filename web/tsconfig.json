@@ -16,6 +16,7 @@
     "../test/team-scope.test.tsx",
     "../test/settings-modules.test.tsx",
     "../test/overview.test.tsx",
+    "../test/manager-overview.test.tsx",
     "../test/team-game-hero.test.tsx",
     "../test/team-game-roster.test.tsx",
     "../test/jersey-number.test.ts",
@@ -25,6 +26,7 @@
     "../test/gameday-steps.test.ts",
     "../test/gameday-dock.test.ts",
     "../test/settings-fields.test.ts",
+    "../test/client-hosts.test.ts",
     "../.cloudflare/types/index.d.ts"
   ],
   "exclude": []
