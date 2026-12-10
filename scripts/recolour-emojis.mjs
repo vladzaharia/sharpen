@@ -23,6 +23,7 @@ const files = [
     .filter((n) => n.endsWith(".svg"))
     .map((n) => new URL(n, assets)),
   new URL("generate-profile-emojis.mjs", import.meta.url),
+  new URL("generate-duty-emojis.mjs", import.meta.url),
   new URL("generate-team-emojis.mjs", import.meta.url),
 ];
 let recoloured = 0;
