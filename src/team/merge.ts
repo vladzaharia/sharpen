@@ -50,6 +50,8 @@ type Spec = {
   remap?: boolean;
   /** Moved by its own module's function (`moveGamedayPerson`), not by `moveRows`; listed for Unlink and the guard. */
   external?: boolean;
+  /** On a collision the row with the later value of this column stays; `to`'s is dropped when `from`'s is newer. */
+  newest?: string;
 };
 const ROWS: Spec[] = [
   { table: "team_players", column: "person_id", key: ["team_id"] },
@@ -109,6 +111,12 @@ const ROWS: Spec[] = [
   { table: "ca_alerts", column: "claimed_by", key: ["id"] },
   { table: "team_events", column: "created_by", key: ["id"], remap: true },
   { table: "team_events", column: "updated_by", key: ["id"], remap: true },
+  {
+    table: "event_answers",
+    column: "person_id",
+    key: ["event_id"],
+    newest: "set_at",
+  },
   // Player app. A remap sits after the column that moves with it: an Unlink undoes the moves last to first.
   { table: "duty_optins", column: "person_id", key: ["team_id", "duty"] },
   { table: "game_duties", column: "person_id", key: ["game_id", "duty"] },
@@ -186,6 +194,7 @@ const KIND_OF: Record<string, (typeof KINDS)[number][0]> = {
   player_kinds: "positions",
   availability: "answers",
   availability_log: "answers",
+  event_answers: "answers",
   nudges: "nudges",
   roster_slots: "lineups",
   rosters: "lineups",
@@ -453,7 +462,27 @@ function moveRows(
             ...unique.values,
           )
           .toArray().length > 0;
-    if (!collides) {
+    // Where `to` holds a row too and `from`'s is newer, `to`'s goes (kept in `dropped` for Unlink) and `from`'s moves.
+    let fromNewer = false;
+    if (collides && s.newest) {
+      const held = sql
+        .exec<Row>(
+          `SELECT * FROM ${s.table} WHERE ${s.column} = ?${where}${unique.sql}`,
+          personValue(s, to),
+          ...unique.values,
+        )
+        .toArray()[0];
+      fromNewer = !!held && Number(row[s.newest]) > Number(held[s.newest]);
+      if (held && fromNewer) {
+        sql.exec(
+          `DELETE FROM ${s.table} WHERE ${s.column} = ?${where}${unique.sql}`,
+          personValue(s, to),
+          ...unique.values,
+        );
+        dropped.push({ table: s.table, row: held });
+      }
+    }
+    if (!collides || fromNewer) {
       sql.exec(
         `UPDATE ${s.table} SET ${s.column} = ? WHERE ${s.column} = ?${where}${key.sql}`,
         personValue(s, to),
