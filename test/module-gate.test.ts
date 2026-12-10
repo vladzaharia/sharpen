@@ -188,7 +188,7 @@ describe("the module gate allow-list", () => {
       ),
     );
     expect([...namespaces].sort()).toEqual(
-      ["hollows", "profile", "teams", "tm", "sharpen"].sort(),
+      ["hollows", "profile", "tm", "sharpen"].sort(),
     );
   });
 

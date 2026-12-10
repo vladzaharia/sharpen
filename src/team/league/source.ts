@@ -67,6 +67,23 @@ export type Need =
   | { kind: "roster"; link: SourceLink }
   | { kind: "logo"; link: SourceLink; teamRef: string; file: string }
   | { kind: "preview"; link: SourceLink; game: GameRef }
+  /**
+   * One round of a game's sheet, named by the engine: `final` at the result, `r12` and `r48` after it, `late-<date>`
+   * while none is in, `backfill` for a game played before the link. The source says which pages the round reads.
+   */
+  | { kind: "sheet"; link: SourceLink; game: GameRef; round: string }
+  /**
+   * The league's list of suspensions, read for the whole league: `link` is one team of it (`leagueTeamRef` empty) with
+   * the league's newest season. `run` is the first read, the daily one or the one an early warning asks for; `round`
+   * names it in the payload; `page` (from 1) is the page of the list, when the source lists in pages.
+   */
+  | {
+      kind: "suspensions";
+      link: SourceLink;
+      run: "first" | "daily" | "warning";
+      round: string;
+      page: number;
+    }
   | { kind: "sync"; link: SourceLink };
 
 export type PlanCtx = { scope: Scope };
@@ -83,6 +100,14 @@ export type JobSpec = {
   payload?: Partial<JobPayload>;
   /** A protected request: the day's reserve counts it until its job exists. */
   reserve?: true;
+};
+
+/** What a source declares of its seasons: how many after the current one it asks for, and their order. */
+export type SeasonRule = {
+  /** How many seasons after a link's the engine probes for (1 to this). */
+  probes: number;
+  /** A season's place in the source's order; a season after another has a larger one. */
+  order(seasonRef: string): number;
 };
 
 /** A stored job, as the source reads it. */
@@ -190,6 +215,8 @@ export interface LeagueSource extends SourceDescriptor {
   identify?(
     input: string | { seasonRef: string; leagueTeamRef: string },
   ): LinkTarget | null;
+  /** Absent: the source has no seasons to probe for after a link's. */
+  seasons?: SeasonRule;
   /** The jobs a need takes; [] when the scope or a capability excludes it. */
   jobsFor(need: Need, ctx: PlanCtx): JobSpec[];
   /** The page a job reads and whether it is read for the whole league. */

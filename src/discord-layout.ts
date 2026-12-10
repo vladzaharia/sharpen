@@ -327,10 +327,7 @@ export const ACTION_EMOJI: Record<string, ActionEmoji> = {
   "profile:edit": "register",
   "profile:history": "history",
   "profile:activity": "activity",
-  "teams:list": "team",
-  "teams:new": "team",
   "sharpen:stats": ([tab]) => (tab === "overview" ? "stats" : undefined),
-  "sharpen:equipment": ([page]) => (page === undefined ? "pool" : undefined),
 };
 export function actionEmoji(customId: string): EmojiName | undefined {
   const [scope, action, ...rest] = customId.split(":");
@@ -355,7 +352,7 @@ export const keepOrder = (rows: MessageRows): MessageRows => {
 
 type Button = Extract<MessageRows[number]["components"][number], { type: 2 }>;
 const navigation =
-  /^(?:View |Browse |Manage |My |History$|Previous$|Next$|Go back$|Back$|Common$|Other |Overview$|By |Access$|Ranks$|Booking$|Announcements$|Ring defaults$|Equipment pool$|Teams$|Statistics$|Hollow requests$)/i;
+  /^(?:View |Browse |Manage |My |History$|Previous$|Next$|Go back$|Back$|Common$|Other |Overview$|By |Access$|Ranks$|Booking$|Announcements$|Ring defaults$|Teams$|Statistics$|Hollow requests$)/i;
 const paging = /^(?:Previous|Next)$/;
 const destructive =
   /^(?:Cancel session|Cancel reservation|Confirm cancellation|Confirm new ring)$/i;
