@@ -368,6 +368,19 @@ try {
         await page.getByRole("link", { name: "Sessions", exact: true }).count(),
         0,
       );
+      // The phone's logo link keeps the team in view.
+      await teamControl.click();
+      await page
+        .getByRole("option", { name: "Night Owls", exact: true })
+        .click();
+      await page.waitForURL((url) => url.searchParams.get("team") === "t2");
+      await page.locator("a.utility-brand").click();
+      await page.waitForURL((url) => url.searchParams.get("team") === "t2");
+      await teamControl.click();
+      await page
+        .getByRole("option", { name: "All teams", exact: true })
+        .click();
+      await page.waitForURL((url) => !url.searchParams.has("team"));
       await more.tap();
       await sheet.waitFor();
       if (name === "phone") {
@@ -413,8 +426,6 @@ try {
         await page.getByRole("link", { name: "Sessions", exact: true }).click();
         await page.waitForURL((url) => url.searchParams.get("team") === "t2");
         await page.locator("a.brand").click();
-        await page.waitForURL((url) => url.searchParams.get("team") === "t2");
-        await page.locator("a.utility-brand").click();
         await page.waitForURL((url) => url.searchParams.get("team") === "t2");
         await teamControl.click();
         await page

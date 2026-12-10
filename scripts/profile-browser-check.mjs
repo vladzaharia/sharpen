@@ -55,6 +55,26 @@ let unadded = [];
 let unadded2 = [];
 // Whether the signed-in reader is a manager: the League nav item and page are theirs.
 let teamsManager = true;
+// The current destination as the visible navigation shows it: the sidebar, or on a phone the tab bar and, for a page in More, the More sheet.
+async function currentDestination(page, phone) {
+  if (!phone)
+    return page
+      .locator(".sidebar a.nav-link[aria-current=page]")
+      .textContent()
+      .then((t) => t.trim());
+  const bar = page.locator(".tab-bar");
+  const tab = bar.locator("a[aria-current=page]");
+  if (await tab.count()) return (await tab.textContent()).trim();
+  assert.equal(await bar.locator("button[aria-current=page]").count(), 1);
+  await bar.getByRole("button", { name: "More", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "More" });
+  const label = (
+    await sheet.locator("a[aria-current=page]").textContent()
+  ).trim();
+  await sheet.getByRole("button", { name: "Close", exact: true }).click();
+  await sheet.waitFor({ state: "hidden" });
+  return label;
+}
 // Whether Players is in the navigation for the signed-in reader.
 let playersNav = true;
 // A Captain or Alternate who holds Game Day and nothing on the dashboard.
@@ -1964,10 +1984,7 @@ try {
           .waitFor();
         await page.getByRole("region", { name: "Members" }).waitFor();
         assert.equal(
-          await page
-            .locator(".sidebar a.nav-link[aria-current=page]")
-            .textContent()
-            .then((t) => t.trim()),
+          await currentDestination(page, device === "phone"),
           "Teams",
         );
         // The select is offered only on rows of members who are on the team with an account.
@@ -2288,13 +2305,7 @@ try {
     await page.goto(`${origin}/league?guild=${guildId}`);
     await page.getByRole("heading", { name: "League", exact: true }).waitFor();
     await page.getByRole("region", { name: "Teams" }).waitFor();
-    assert.equal(
-      await page
-        .locator(".sidebar a.nav-link[aria-current=page]")
-        .textContent()
-        .then((t) => t.trim()),
-      "League",
-    );
+    assert.equal(await currentDestination(page, device === "phone"), "League");
     assert.equal(await page.locator(".badge").count(), 0);
     // Columns with nothing in them are left out; the budget shows only near its limit.
     assert.equal(
@@ -2473,13 +2484,7 @@ try {
     await page
       .getByRole("heading", { name: "Spring 2030", exact: true })
       .waitFor();
-    assert.equal(
-      await page
-        .locator(".sidebar a.nav-link[aria-current=page]")
-        .textContent()
-        .then((t) => t.trim()),
-      "League",
-    );
+    assert.equal(await currentDestination(page, device === "phone"), "League");
     assert.equal(
       await page
         .getByRole("checkbox", { name: "Start next season automatically" })
@@ -2584,83 +2589,144 @@ try {
     {
       await page.reload();
       await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
-      // The phone splits the menu into a tab bar and More; the whole menu is read at sidebar width.
-      const openNavigation = async () => {
-        if (width <= 720) await page.setViewportSize({ width: 1024, height });
-        return page.locator(".sidebar");
-      };
+      const phone = device === "phone";
       const groupLinks = async (nav, name) =>
         nav
           .getByRole("group", { name, exact: true })
           .getByRole("link")
           .allTextContents();
-      const closeNavigation = async () => {
-        if (width <= 720) await page.setViewportSize({ width, height });
+      // A phone shows the tab bar and opens the rest in More; wider screens read the whole menu in the sidebar.
+      const bar = page.locator(".tab-bar");
+      const sheet = page.getByRole("dialog", { name: "More" });
+      const openMore = async () => {
+        await bar.getByRole("button", { name: "More", exact: true }).click();
+        await sheet.waitFor();
+        return sheet.getByRole("navigation", { name: "More", exact: true });
       };
-      let nav = await openNavigation();
-      const dashboard = nav.getByRole("navigation", {
-        name: "Dashboard",
-        exact: true,
-      });
-      assert.deepEqual(await groupLinks(dashboard, "Teams"), [
-        "Games",
-        "Players",
-        "People",
-        "Teams",
-        "League",
-      ]);
-      assert.deepEqual(await groupLinks(dashboard, "Sharpening"), [
-        "Scan",
-        "Sessions",
-        "Hollows",
-        "Requests",
-        "Labels",
-      ]);
-      // The Teams group holds a Teams page, so headings and links are read apart.
-      assert.deepEqual(
-        await dashboard.locator(".nav-heading").allTextContents(),
-        ["Teams", "Sharpening"],
-      );
-      const order = await dashboard
-        .locator(".nav-heading, a")
-        .allTextContents();
-      // Overview leads on its own, then Team management, then Sharpening.
-      assert.equal(order.at(0), "Overview");
-      assert.equal(order.at(1), "Teams");
-      assert.ok(order.indexOf("Scan") > order.indexOf("Sharpening"));
-      assert.ok(order.indexOf("Settings") > order.indexOf("Labels"));
-      assert.equal(
-        await dashboard
-          .locator(".nav-heading")
-          .first()
-          .evaluate((node) => getComputedStyle(node).textTransform),
-        "uppercase",
-      );
-      assert.equal(await dashboard.locator(".nav-heading").count(), 2);
-      assert.equal(
-        await dashboard.locator(".nav-heading a, .nav-heading button").count(),
-        0,
-      );
-      assert.equal(
-        await dashboard
-          .locator("a.nav-link[aria-current=page]")
-          .allTextContents()
-          .then((names) => names.join()),
-        "Games",
-      );
-      await screenshot("navigation");
-      await closeNavigation();
+      const closeMore = async () => {
+        await sheet.getByRole("button", { name: "Close", exact: true }).click();
+        await sheet.waitFor({ state: "hidden" });
+      };
+      if (phone) {
+        assert.equal(await page.locator(".sidebar").isVisible(), false);
+        assert.deepEqual(await bar.locator("a, button").allTextContents(), [
+          "Games",
+          "Players",
+          "Overview",
+          "Scan",
+          "More",
+        ]);
+        assert.equal(
+          await bar
+            .locator("a[aria-current=page]")
+            .allTextContents()
+            .then((names) => names.join()),
+          "Games",
+        );
+        const more = await openMore();
+        assert.deepEqual(await groupLinks(more, "Teams"), [
+          "People",
+          "Teams",
+          "League",
+        ]);
+        assert.deepEqual(await groupLinks(more, "Sharpening"), [
+          "Sessions",
+          "Hollows",
+          "Requests",
+          "Labels",
+        ]);
+        assert.deepEqual(await more.locator(".nav-heading").allTextContents(), [
+          "Teams",
+          "Sharpening",
+        ]);
+        const order = await more.locator(".nav-heading, a").allTextContents();
+        assert.equal(order.at(0), "Teams");
+        assert.ok(order.indexOf("Sessions") > order.indexOf("Sharpening"));
+        assert.ok(order.indexOf("Settings") > order.indexOf("Labels"));
+        assert.equal(await more.locator("a[aria-current=page]").count(), 0);
+        await screenshot("navigation");
+        await closeMore();
+      } else {
+        const dashboard = page
+          .locator(".sidebar")
+          .getByRole("navigation", { name: "Dashboard", exact: true });
+        assert.deepEqual(await groupLinks(dashboard, "Teams"), [
+          "Games",
+          "Players",
+          "People",
+          "Teams",
+          "League",
+        ]);
+        assert.deepEqual(await groupLinks(dashboard, "Sharpening"), [
+          "Scan",
+          "Sessions",
+          "Hollows",
+          "Requests",
+          "Labels",
+        ]);
+        // The Teams group holds a Teams page, so headings and links are read apart.
+        assert.deepEqual(
+          await dashboard.locator(".nav-heading").allTextContents(),
+          ["Teams", "Sharpening"],
+        );
+        const order = await dashboard
+          .locator(".nav-heading, a")
+          .allTextContents();
+        // Overview leads on its own, then Team management, then Sharpening.
+        assert.equal(order.at(0), "Overview");
+        assert.equal(order.at(1), "Teams");
+        assert.ok(order.indexOf("Scan") > order.indexOf("Sharpening"));
+        assert.ok(order.indexOf("Settings") > order.indexOf("Labels"));
+        assert.equal(
+          await dashboard
+            .locator(".nav-heading")
+            .first()
+            .evaluate((node) => getComputedStyle(node).textTransform),
+          "uppercase",
+        );
+        assert.equal(
+          await dashboard
+            .locator(".nav-heading a, .nav-heading button")
+            .count(),
+          0,
+        );
+        assert.equal(
+          await dashboard
+            .locator("a.nav-link[aria-current=page]")
+            .allTextContents()
+            .then((names) => names.join()),
+          "Games",
+        );
+        await screenshot("navigation");
+      }
       // With Teams off the Teams group goes, heading and all.
       teamsOn = false;
       await page.goto(`${origin}/dashboard?guild=${guildId}`);
       await page
         .getByRole("heading", { name: "Overview", exact: true })
         .waitFor();
-      nav = await openNavigation();
-      const off = nav.getByRole("navigation", {
-        name: "Dashboard",
-        exact: true,
-      });
+      let off;
+      if (phone) {
+        assert.deepEqual(await bar.locator("a, button").allTextContents(), [
+          "Overview",
+          "Scan",
+          "Sessions",
+          "Hollows",
+          "More",
+        ]);
+        assert.equal(
+          await bar
+            .locator("a[aria-current=page]")
+            .allTextContents()
+            .then((names) => names.join()),
+          "Overview",
+        );
+        off = await openMore();
+      } else {
+        off = page
+          .locator(".sidebar")
+          .getByRole("navigation", { name: "Dashboard", exact: true });
+      }
       assert.equal(
         await off.getByRole("group", { name: "Sharpening" }).count(),
         1,
@@ -2672,7 +2738,7 @@ try {
       );
       assert.equal(await off.getByRole("link", { name: "Games" }).count(), 0);
       await screenshot("navigation-teams-off");
-      await closeNavigation();
+      if (phone) await closeMore();
       teamsOn = true;
     }
     // Games, the game page, Add game, team Messages and the settings panels.
@@ -2682,13 +2748,7 @@ try {
       .getByRole("region", { name: /^[A-Z][a-z]+ \d{4}$/ })
       .first()
       .waitFor();
-    assert.equal(
-      await page
-        .locator(".sidebar a.nav-link[aria-current=page]")
-        .textContent()
-        .then((t) => t.trim()),
-      "Games",
-    );
+    assert.equal(await currentDestination(page, device === "phone"), "Games");
     assert.equal(
       (await page.getByRole("columnheader", { name: "Team" }).count()) > 0,
       true,
@@ -2777,13 +2837,19 @@ try {
       .waitFor();
     // A league opponent's stored logo sits beside the title; a game without one shows none.
     await page.goto(`${origin}/games/g-last?guild=${guildId}`);
-    await page.locator("img[src*='/league-logos/']").waitFor();
+    await page.locator("image[href*='/league-logos/']").waitFor();
     await screenshot("game-opponent-logo");
     // A scrimmage with a score and no league result: Edit result sends the score as the app does.
     await page.getByRole("heading", { name: "Result", exact: true }).waitFor();
-    // Scrimmage score in words; Unofficial only because the shared isUnofficial says so.
-    await page.getByText("Lost 1–3", { exact: false }).waitFor();
-    await page.getByText("Unofficial", { exact: true }).waitFor();
+    // The hero shows the score as segments, and Unofficial only because the shared isUnofficial says so.
+    const hero = page.locator(".game-hero");
+    await hero.getByText("Final · Unofficial", { exact: true }).waitFor();
+    assert.equal(
+      await hero
+        .locator('[aria-label="3 to 1"], [aria-label="1 to 3"]')
+        .count(),
+      1,
+    );
     assert.equal(await page.getByText(/^(W|L|OT|SO)$/).count(), 0);
     const resulted = await written(async () => {
       await page.getByRole("button", { name: "Edit result" }).click();
@@ -2801,7 +2867,18 @@ try {
     await page.getByRole("heading", { name: "Result", exact: true }).waitFor();
     await page.getByText("Jane Doe", { exact: true }).first().waitFor();
     await page.getByText("1st period 5:12 Jane Doe (Sam Roe)").waitFor();
-    await page.getByText("Won 4–2 in overtime").waitFor();
+    await page
+      .locator(".game-hero")
+      .getByText(/^Final/)
+      .waitFor();
+    assert.equal(
+      await page
+        .locator(
+          '.game-hero [aria-label="2 to 4"], .game-hero [aria-label="4 to 2"]',
+        )
+        .count(),
+      1,
+    );
     assert.equal(
       await page.getByText("Unofficial", { exact: true }).count(),
       0,
@@ -2817,10 +2894,14 @@ try {
       .waitFor();
     assert.equal(await page.title(), "Ice Owls vs Fog Hawks · Sharpen");
     await page.getByRole("link", { name: "Open in Discord" }).waitFor();
-    assert.equal(await page.locator("img[src*='/league-logos/']").count(), 0);
+    assert.equal(
+      await page.locator("image[href*='/league-logos/']").count(),
+      0,
+    );
     await page.getByText("The channel is missing.").waitFor();
     await page.getByText("Post failed", { exact: true }).waitFor();
-    await page.getByText("Kraken Iceplex, Rink 2 · Locker room 5").waitFor();
+    await page.getByText("Kraken Iceplex, Rink 2", { exact: true }).waitFor();
+    await page.getByText("Locker room 5", { exact: true }).waitFor();
     await screenshot("game");
     const postRetried = await written(() =>
       page.getByRole("button", { name: "Retry", exact: true }).click(),
