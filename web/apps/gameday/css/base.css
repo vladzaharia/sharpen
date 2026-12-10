@@ -1,4 +1,6 @@
 /* Game Day: the foundation's styles. Every file in this folder loads with the app. */
+/* The layer order again, so these files rank the same whichever stylesheet the page reaches first. */
+@layer tokens, base, components, layout, features, print;
 @layer features {
   .game-line {
     margin: 0;
@@ -20,7 +22,7 @@
   }
   .filter-chips .segmented {
     display: flex;
-    gap: var(--space-sm);
+    gap: 0.4rem;
   }
   .filter-chips .segmented > .button {
     flex: 1 1 0;

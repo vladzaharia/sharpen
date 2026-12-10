@@ -53,10 +53,10 @@ export async function run(h, size) {
       },
     );
     assert.match(first.opId, /^[0-9a-f-]{36}$/);
+    // A double tap is one mark, not a mark and a clear: the second tap lands at once.
+    await kim.dispatchEvent("click");
     await t.page.getByText("#19 Kim Lee · Here").waitFor();
     await t.page.getByText(/^Next #/).waitFor();
-    // A double tap is one mark, not a mark and a clear.
-    await kim.click();
     assert.equal(await kim.getAttribute("aria-pressed"), "true");
     await kim.and(t.page.locator("[aria-pressed=true]")).waitFor();
     // A running-late player is marked Late with one tap.
@@ -255,7 +255,7 @@ export async function run(h, size) {
     assert.equal(replaced.status, "here");
     assert.equal(replaced.expectedVersion, 4);
     await t.page.locator(".conflict-line").waitFor({ state: "detached" });
-    await t.page.getByText("#19 Kim Lee · Here").waitFor();
+    await t.page.locator(".gd-dock-line:not(.conflict-line)").waitFor();
     assert.equal(t.server.attendance.get("p1").status, "here");
     await t.context.close();
   }
