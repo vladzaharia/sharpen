@@ -5185,3 +5185,89 @@
     align-items: center;
   }
 }
+
+/* league: team rows and season rows (DB12) */
+@layer features {
+  .league-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .league-list > li {
+    border-block-start: 1px solid var(--line);
+  }
+  .league-list > li:first-child {
+    border-block-start: 0;
+  }
+  .league-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm) var(--space);
+    min-block-size: var(--control-height);
+    padding-block: var(--space-sm);
+    min-inline-size: 0;
+  }
+  .league-row--team {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "crest text meta menu";
+  }
+  .league-row--team > .league-row__crest {
+    grid-area: crest;
+  }
+  .league-row--team > .league-row__text {
+    grid-area: text;
+  }
+  .league-row--team > .league-row__meta {
+    grid-area: meta;
+  }
+  .league-row--team > .league-row__menu {
+    grid-area: menu;
+  }
+  .league-row__text {
+    display: grid;
+    flex: 1 1 10rem;
+    gap: calc(var(--space-sm) / 4);
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .league-row__meta {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-sm);
+    font-size: var(--text-sm);
+  }
+  .league-row__ended {
+    font-size: var(--text-sm);
+  }
+  .league-row__current {
+    color: var(--accent);
+    font-size: var(--text-sm);
+  }
+  .league-row--link {
+    padding-inline: var(--space-sm);
+    margin-inline: calc(var(--space-sm) * -1);
+    border-radius: var(--radius-control);
+    color: inherit;
+    text-decoration: none;
+  }
+  .league-row--link:hover {
+    background: var(--raised);
+  }
+  .league-row--link:focus-visible {
+    outline-offset: -2px;
+  }
+  @media (max-width: 600px) {
+    .league-row--team {
+      align-items: start;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      grid-template-areas:
+        "crest text menu"
+        "meta meta meta";
+    }
+    .league-row--team > .league-row__meta {
+      justify-content: flex-start;
+    }
+  }
+}
