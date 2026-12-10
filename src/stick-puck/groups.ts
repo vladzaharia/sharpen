@@ -2,14 +2,6 @@ import type { Pack, SessionGroup, SessionKind } from "./types";
 
 export type Classified = { group?: SessionGroup; name?: string };
 
-/** A drop-in whose name reduces to one of these is the plain drop-in (its name only labels it). */
-const PLAIN_NAMES = new Set([
-  "",
-  "weekend",
-  "lunch hockey",
-  "novice",
-  "beginner",
-]);
 export const NAME_MAX = 40;
 
 /** Normalised display name of a drop-in, "" for the plain unnamed one. */
@@ -29,6 +21,11 @@ export function dropInName(raw: string): string {
     .replace(/^adult\b/i, "")
     .replace(/\s+/g, " ")
     .replace(/^[\s\-|·/]+|[\s\-|·/]+$/g, "");
+  return tidyName(stripped);
+}
+
+/** Sentence case (a word with a capital inside keeps its case) and at most NAME_MAX characters, cut at a word. */
+export function tidyName(stripped: string): string {
   let start = true;
   const cased = stripped
     .split(" ")
@@ -59,13 +56,14 @@ export function classify(
   flags?: { inviteOnly?: boolean },
 ): Classified | null {
   if (pack.never[kind].some((re) => re.test(title))) return null;
-  const name = kind === "drop-in" ? dropInName(title) : "";
+  const name = kind === "drop-in" ? (pack.dropInName ?? dropInName)(title) : "";
   const named = name ? { name } : {};
   for (const rule of pack.rules)
     if (rule.kind === kind && rule.test(title, flags))
       return { group: rule.group, ...named };
   if (kind === "stick-puck") return {};
-  // "weekend" has no name of its own: it is the plain drop-in.
-  if (name.toLowerCase() === "weekend") return {};
-  return PLAIN_NAMES.has(name.toLowerCase()) ? named : { group: "named", name };
+  if (!name) return {};
+  const plain = pack.plain?.find((rule) => rule.test.test(name));
+  if (plain) return plain.named ? named : {};
+  return { group: "named", name };
 }

@@ -1,7 +1,9 @@
+import { tidyName } from "../groups";
 import type {
   GroupRule,
   Pack,
   PackGroup,
+  PlainRule,
   Region,
   Rink,
   SessionKind,
@@ -30,6 +32,7 @@ const parkBoard = (
   query,
   facility,
 });
+/** The Park Board's own activity search, for a rink whose page the notes do not name. */
 const PARK_BOARD_LINK =
   "https://anc.ca.apm.activecommunities.com/vancouver/activity/search?onlineSiteId=0&activity_select_param=2&viewMode=list&locale=en-US";
 const parkBoardRink = (
@@ -37,11 +40,12 @@ const parkBoardRink = (
   name: string,
   facility: string,
   dropIn: boolean,
+  url = PARK_BOARD_LINK,
 ): Rink => ({
   id,
   name,
   region: "vancouver",
-  url: PARK_BOARD_LINK,
+  url,
   source: parkBoard(facility, "puck"),
   ...(dropIn ? { dropIn: parkBoard(facility, "hockey") } : {}),
 });
@@ -210,7 +214,13 @@ const LEC_VENUE = "the-arenas-at-langley-events-centre";
 
 const rinks: Rink[] = [
   parkBoardRink("britannia-arena", "Britannia Arena", "Britannia Rink", true),
-  parkBoardRink("hillcrest-arena", "Hillcrest Arena", "Hillcrest Rink", true),
+  parkBoardRink(
+    "hillcrest-arena",
+    "Hillcrest Arena",
+    "Hillcrest Rink",
+    true,
+    "https://vancouver.ca/parks-recreation-culture/hillcrest-rink.aspx",
+  ),
   parkBoardRink("killarney-arena", "Killarney Arena", "Killarney Rink", false),
   parkBoardRink("kitsilano-arena", "Kitsilano Arena", "Kitsilano Rink", true),
   parkBoardRink(
@@ -603,6 +613,59 @@ const NEVER: RegExp[] = [
   /\bsub[\s-]*goalie/i,
 ];
 
+const WEEKDAY = "(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\\.?";
+const CLOCK = "\\d{1,2}(?::\\d{2})?\\s*(?:[ap]m)?";
+const NAME_STEPS: [RegExp, string][] = [
+  // What the booking sites wrap around a name: their own prefix, the rink, the day and time.
+  [/^reserve in advance:\s*/i, ""],
+  [/^registered visit\s*-\s*/i, ""],
+  [/^[^-]*\b(?:arena|rink)\s*-\s*/i, ""],
+  [/^(?:drop[- ]?in hockey|hockey lessons|skating|skate)\s*[:-]\s*/i, ""],
+  [
+    new RegExp(
+      `\\s*-?\\s*\\b${WEEKDAY}\\s+${CLOCK}(?:\\s*-\\s*${CLOCK})?\\s*$`,
+      "i",
+    ),
+    "",
+  ],
+  [new RegExp(`\\s*\\(\\s*${WEEKDAY}\\s*\\)\\s*$`, "i"), ""],
+  [/\s*-\s*arena\s*\d+\s*$/i, ""],
+  [/\|/g, ""],
+  [/\b(?:karen magnussen|harry jerome|canlan)\b/gi, ""],
+  // The role: goalies and players are one session.
+  [/\s*-\s*(?:players?|goalies?)\b/gi, ""],
+  [/\(\s*(?:players?|goalies?)(?:\s+only)?\s*\)|\bgoalies?\b/gi, ""],
+  [/\([^)]*equipment[^)]*\)/gi, ""],
+  // Adult is the plain audience, and "drop in" is the kind.
+  [/\(\s*ages?\s*(?:18|19)\s*\+\s*\)|\b(?:18|19)\s*(?:yrs?|y)?\s*\+/gi, ""],
+  [/\s+-\s+adults?\s*$/i, ""],
+  [/\bdrop[- ]?in\b/gi, ""],
+  [/\s+-\s+(?=\d)/g, " "],
+  [/(\w)\+(?=\w)/g, "$1 + "],
+];
+
+/** A title as the sites write it, reduced to the name a person knows: no rink, day or time, role or site wording; sentence case. */
+const vancouverName = (title: string): string => {
+  let name = /[a-z]/.test(title) ? title : title.toLowerCase();
+  for (const [from, to] of NAME_STEPS) name = name.replace(from, to);
+  name = name
+    .replace(/\(\s*\)/g, "")
+    .replace(/\s+/g, " ")
+    .replace(/^[\s\-:|·/]+|[\s\-:|·/]+$/g, "");
+  return tidyName(name.charAt(0).toUpperCase() + name.slice(1));
+};
+
+/** The adult drop-in with no group. "Evening hockey", "Noon hour" and "Shinny" are the plain one at their rink, and their name says which. */
+const PLAIN: PlainRule[] = [
+  {
+    test: /^(adult )?(hockey|public hockey|recreational hockey|ice hockey)$/i,
+  },
+  {
+    test: /^(adult )?(noon hockey|noon hour|evening hockey|weekend hockey|early morning hockey|shinny)$/i,
+    named: true,
+  },
+];
+
 export const VANCOUVER: Pack<"vancouver"> = {
   id: "vancouver",
   name: "Vancouver",
@@ -617,6 +680,8 @@ export const VANCOUVER: Pack<"vancouver"> = {
   rinks,
   groups: GROUPS,
   rules: RULES,
+  plain: PLAIN,
+  dropInName: vancouverName,
   never: {
     // A DaySmart event type holds both kinds, so each kind turns the other away by its name.
     "stick-puck": [...NEVER, /\bshinny\b/i],

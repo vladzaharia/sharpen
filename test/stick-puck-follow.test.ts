@@ -21,6 +21,7 @@ import {
   SEATTLE,
   SMALL_AREA_RINKS,
 } from "../src/stick-puck/packs/index";
+import { arenaPostId, syncArenaPosts } from "../src/stick-puck/posts";
 import { STICK_PUCK_MIGRATIONS } from "../src/stick-puck/schema";
 import { saveSpSettings, spSettings } from "../src/stick-puck/settings";
 import { stickPuckTick } from "../src/stick-puck/tick";
@@ -29,6 +30,7 @@ import type {
   PackId,
   Rink,
   Session,
+  SessionKind,
   WeekSnapshot,
 } from "../src/stick-puck/types";
 import {
@@ -611,5 +613,121 @@ describe("regions and defaults", () => {
     );
     expect(field?.discord).toBeUndefined();
     expect(field?.legacy).toBeUndefined();
+  });
+});
+
+describe("a rink that lists one kind", () => {
+  const DROP_ONLY = "h13";
+  const STICK_ONLY = "h14";
+  const NOW = at("2026-12-14T15:00:00Z");
+  const only = (id: string, own: "source" | "dropIn"): Rink => ({
+    id,
+    name: `Harbor ${id}`,
+    url: TEMPLATE.url,
+    region: "east",
+    [own]: TEMPLATE[own],
+  });
+  const snapshot = (): WeekSnapshot => ({
+    from: WEEK,
+    version: "v-one-kind",
+    sessions: [
+      ...arenaWeek("everett", 0).sessions.map((s) => ({
+        ...s,
+        rinkId: STICK_ONLY,
+      })),
+      ...dropInWeek("everett", 0).sessions.map((s) => ({
+        ...s,
+        rinkId: DROP_ONLY,
+      })),
+    ],
+    rinks: [
+      { id: STICK_ONLY, kind: "stick-puck", fetchedAt: NOW, stale: false },
+      { id: DROP_ONLY, kind: "drop-in", fetchedAt: NOW, stale: false },
+    ],
+  });
+  beforeEach(async () => {
+    discord();
+    vi.setSystemTime(NOW);
+    await workshop().bootstrap(guildId);
+    HARBOR.rinks.push(only(DROP_ONLY, "dropIn"), only(STICK_ONLY, "source"));
+    await configure({
+      area: "harbor" as PackId,
+      dropInChannelId: OTHER,
+      follow: { all: false, regions: [], rinks: [DROP_ONLY, STICK_ONLY] },
+    });
+    await inCore((core) =>
+      core.storage.sql.exec(
+        "INSERT OR REPLACE INTO sp_weeks (pack_id, week_start, snapshot, version, fetched_at) VALUES ('harbor', ?, ?, 'v', ?)",
+        WEEK,
+        JSON.stringify(snapshot()),
+        1_700_000_000_000,
+      ),
+    );
+  });
+
+  it("posts each kind for the rinks that list it and nothing for the other", async () => {
+    const ids = await inCore((core) => {
+      core.storage.transactionSync(() => syncArenaPosts(core, NOW));
+      return core.storage.sql
+        .exec<{ id: string }>(
+          "SELECT id FROM posts WHERE module = 'stick-puck'",
+        )
+        .toArray()
+        .map((r) => r.id);
+    });
+    expect(ids).toContain(arenaPostId("stick-puck", WEEK, STICK_ONLY));
+    expect(ids).toContain(arenaPostId("drop-in", WEEK, DROP_ONLY));
+    expect(ids).not.toContain(arenaPostId("drop-in", WEEK, STICK_ONLY));
+    expect(ids).not.toContain(arenaPostId("stick-puck", WEEK, DROP_ONLY));
+  });
+
+  it("reads each rink under its own kind only", async () => {
+    const read = (kinds: SessionKind[]) =>
+      inCore((core) =>
+        iceTimes(
+          core,
+          { from: WEEK, to: "2026-12-20", userId: MAYA, kinds },
+          NOW,
+        ),
+      );
+    const kindsOf = async (kinds: SessionKind[]) =>
+      Object.fromEntries(
+        (await read(kinds)).arenas.map((a) => [
+          a.rinkId,
+          [...new Set(a.sessions.map((s) => s.kind))],
+        ]),
+      );
+    expect(await kindsOf(["stick-puck", "drop-in"])).toEqual({
+      [DROP_ONLY]: ["drop-in"],
+      [STICK_ONLY]: ["stick-puck"],
+    });
+    expect(await kindsOf(["stick-puck"])).toMatchObject({
+      [DROP_ONLY]: [],
+      [STICK_ONLY]: ["stick-puck"],
+    });
+  });
+
+  it("states a kind it receives only for a followed rink that lists it", async () => {
+    const lines = async () => {
+      const answer = await workshop().settingsRead(admin, guildId);
+      const section = "own" in answer ? answer.own["ice-times"] : undefined;
+      return ((section ?? {}) as { receives?: string[] }).receives ?? [];
+    };
+    const starts = (all: string[], word: string) =>
+      all.some((l) => l.startsWith(word));
+    await configure({
+      area: "harbor" as PackId,
+      follow: { all: false, regions: [], rinks: [STICK_ONLY] },
+    });
+    let all = await lines();
+    expect(starts(all, "Stick and Puck")).toBe(true);
+    expect(starts(all, "Drop in")).toBe(false);
+    await configure({
+      area: "harbor" as PackId,
+      follow: { all: false, regions: [], rinks: [DROP_ONLY] },
+    });
+    all = await lines();
+    expect(starts(all, "Stick and Puck")).toBe(false);
+    expect(starts(all, "Drop in")).toBe(true);
   });
 });

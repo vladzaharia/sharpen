@@ -29,6 +29,8 @@ export type GroupRule = {
   group: string;
   test: (title: string, flags?: { inviteOnly?: boolean }) => boolean;
 };
+/** A drop-in a pack counts as its plain one (posts by default). `test` runs on the display name; `named` keeps that name as a label on the plain drop-in. */
+export type PlainRule = { test: RegExp; named?: boolean };
 export type Pack<Id extends string = string> = {
   id: Id;
   name: string;
@@ -44,6 +46,10 @@ export type Pack<Id extends string = string> = {
   /** The fixed groups of this area, in settings order. */
   groups: readonly PackGroup[];
   rules: readonly GroupRule[];
+  /** The plain drop-ins of this area; any other drop-in outside a group is a named one. Absent: only a drop-in with no name is plain. */
+  plain?: readonly PlainRule[];
+  /** How a drop-in title reduces to its display name; absent means `dropInName`. */
+  dropInName?: (title: string) => string;
   /** Titles that are never posted, by kind. */
   never: Record<SessionKind, readonly RegExp[]>;
 };

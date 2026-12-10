@@ -5,6 +5,8 @@ import { ADAPTERS, packHosts, planPack } from "../src/stick-puck/adapters";
 import type { RinkFeed } from "../src/stick-puck/feed";
 import { type Classified, classify } from "../src/stick-puck/groups";
 import {
+  defaultFollow,
+  followedRinks,
   rinkKinds,
   rinkSource,
   VANCOUVER,
@@ -99,6 +101,17 @@ describe("the Vancouver pack", () => {
           expect(ADAPTERS[config.adapter].isConfig(config)).toBe(true);
       }
     }
+  });
+
+  it("links a Park Board rink to its own page where the notes name one, else to the Park Board's activity search", () => {
+    const link = (id: string) => VANCOUVER.rinks.find((r) => r.id === id)?.url;
+    expect(link("hillcrest-arena")).toBe(
+      "https://vancouver.ca/parks-recreation-culture/hillcrest-rink.aspx",
+    );
+    const search = link("britannia-arena");
+    expect(search).toContain("/vancouver/activity/search");
+    for (const id of ["killarney-arena", "kitsilano-arena", "west-end-arena"])
+      expect(link(id)).toBe(search);
   });
 
   it("names the groups in order", () => {
@@ -233,145 +246,130 @@ const STICK_PUCK: [string, Classified | null][] = [
   ["Pond Hockey 10-17yrs Canlan", { group: "youth" }],
 ];
 
+/** A plain drop-in posts by default; `label` is the name it keeps when the title says which plain drop-in it is. */
+const plain = (label?: string): Classified => (label ? { name: label } : {});
+const group = (g: string, name: string): Classified => ({ group: g, name });
+const NEVER = null;
+
+/** Every drop-in title of the notes' sections 4.1 and 4.2 (and the few of 4.3 to 4.5 that decide), as the adapter hands it over: the role words of a pair are already gone, the rink, day and time are not. */
 const DROP_IN: [string, Classified | null][] = [
-  ["Public Hockey", { group: "named", name: "Public hockey" }],
-  ["40+ Hockey", { group: "30-40", name: "40+ hockey" }],
-  ["Adult Fun Hockey", { group: "fun", name: "Fun hockey" }],
+  // Vancouver Park Board (ActiveNet): "<Rink> Arena - <Name> - <Day> <time>"
+  ["Hillcrest Arena - Public Hockey - Monday 7:30pm", plain()],
+  ["Britannia Arena - Public Hockey -Thursday 12:30pm", plain()],
+  ["Sunset Arena - 40+ Hockey - Monday 10:00am", group("30-40", "40+ hockey")],
   [
-    "Women+Gender Diverse Hockey",
-    { group: "women", name: "Women+Gender diverse hockey" },
+    "Trout Lake Arena - 40+ Hockey - Wednesday 11:45am",
+    group("30-40", "40+ hockey"),
+  ],
+  ["|Adult Fun Hockey|", group("fun", "Adult fun hockey")],
+  [
+    "Britannia Arena - Women+Gender Diverse Hockey - Friday 12:00pm",
+    group("women", "Women + gender diverse hockey"),
   ],
   [
-    "Women + Gender Diverse Learn to Play Hockey",
-    { group: "women", name: "Women + gender diverse learn to play" },
+    "Britannia Arena - Women + Gender Diverse Learn to Play Hockey - Friday 1:00pm",
+    group("women", "Women + gender diverse learn to play"),
   ],
-  ["Para Hockey Beg", { group: "para", name: "Para hockey beg" }],
-  ["Family Fun Hockey", { group: "family", name: "Family fun hockey" }],
+  [
+    "Hillcrest Arena - Para Hockey Beg - Sunday 9:00am",
+    group("para", "Para hockey beg"),
+  ],
+  ["|Family Fun Hockey|", group("family", "Family fun hockey")],
   [
     "Skating - Adult Learn to Play Hockey",
-    { group: "skills", name: "Skating - adult learn to play hockey" },
+    group("skills", "Adult learn to play hockey"),
   ],
-  ["Skating - Power Skating", null],
-  [
-    "Drop-In Hockey: Adult Noon Hour",
-    { group: "named", name: "Hockey: adult noon hour" },
-  ],
-  [
-    "Drop-In Hockey: Adult Drop-In Hockey",
-    { group: "named", name: "Hockey: adult hockey" },
-  ],
+  ["Skating - Power Skating", NEVER],
+  // West Vancouver (ActiveNet)
+  ["Drop-In Hockey: Adult Noon Hour", plain("Adult noon hour")],
+  ["Drop-In Hockey: Adult Drop-In Hockey", plain()],
   [
     "Hockey Lessons: Adult Hockey Skills and Drills Drop-in (Fri)",
-    { group: "skills", name: "Hockey lessons: adult hockey skills and" },
+    group("skills", "Adult hockey skills and drills"),
   ],
-  ["Hockey Lessons: Adult Hockey Skills and Drills (Tue)", null],
-  ["Hockey Lessons: Hockey for Fun", null],
-  ["Sportball: Floor Hockey", null],
-  ["Recreational Hockey", { group: "named", name: "Recreational hockey" }],
+  ["Hockey Lessons: Adult Hockey Skills and Drills (Tue)", NEVER],
+  ["Hockey Lessons: Hockey for Fun", NEVER],
+  ["Sportball: Floor Hockey", NEVER],
+  // Burnaby (ActiveNet)
+  ["Reserve In Advance: Recreational Hockey", plain()],
+  ["Reserve In Advance: Recreational Hockey 18yrs+", plain()],
   [
-    "Recreational Hockey 18yrs+",
-    { group: "named", name: "Recreational hockey 18yrs+" },
+    "Reserve In Advance: Recreational Hockey 50yrs+",
+    group("seniors", "Recreational hockey 50yrs+"),
   ],
+  ["Reserve In Advance: Recreational Ringette 18yrs+", NEVER],
+  ["Reserve In Advance: Figure Skating", NEVER],
+  ["Reserve In Advance: Shoot and Score 18yrs+", NEVER],
+  // Port Coquitlam (ActiveNet)
+  ["Skate - 40+ Hockey - Player", group("30-40", "40+ hockey")],
+  // NVRC (PerfectMind)
   [
-    "Recreational Hockey 50yrs+",
-    { group: "seniors", name: "Recreational hockey 50yrs+" },
+    "Noon Hockey 19yr+ Karen Magnussen Friday 11:45am-12:45pm",
+    plain("Noon hockey"),
   ],
-  ["Recreational Ringette 18yrs+", null],
-  ["Figure Skating", null],
-  ["Shoot and Score 18yrs+", null],
+  ["Pond Hockey 10-17yrs Canlan", group("youth", "Pond hockey 10-17yrs")],
   [
-    "Skate - 40+ Hockey - Player",
-    { group: "30-40", name: "Skate - 40+ hockey - player" },
+    "Family Pond Hockey 6-12yrs Canlan Thursday 5:45-6:35pm",
+    group("family", "Family pond hockey 6-12yrs"),
   ],
+  // Coquitlam (PerfectMind)
+  ["Adult Hockey", plain()],
+  ["Adult Drop-in Hockey", plain()],
+  ["30 + Drop In Hockey", group("30-40", "30 + hockey")],
+  ["Toonie Adult Hockey", group("toonie", "Toonie adult hockey")],
+  // New Westminster (PerfectMind)
+  ["Ice Hockey - Adult", plain()],
+  // Port Moody (PerfectMind)
+  ["Drop-in Adult Hockey (full hockey equipment required)", plain()],
+  // Richmond (PerfectMind)
+  ["REGISTERED VISIT - HOCKEY - ADULTS", plain()],
+  ["REGISTERED VISIT - EVENING HOCKEY - ADULTS", plain("Evening hockey")],
+  ["REGISTERED VISIT - WEEKEND HOCKEY - ADULTS", plain("Weekend hockey")],
+  ["REGISTERED VISIT - HOCKEY - 55+", group("seniors", "Hockey 55+")],
+  ["REGISTERED VISIT - HOCKEY - 65+", group("seniors", "Hockey 65+")],
+  ["REGISTERED VISIT - HOCKEY - 70+", group("seniors", "Hockey 70+")],
+  ["REGISTERED VISIT - FIGURE SKATE - ALL AGES", NEVER],
+  // Delta (PerfectMind)
+  ["Adult Drop In Hockey", plain()],
+  ["Adult Drop In Hockey 55+", group("seniors", "Adult hockey 55+")],
+  ["Adult Skate", NEVER],
+  // Surrey (PerfectMind)
+  ["Drop In Ice Hockey - Adult", plain()],
+  ["Drop In Ice Hockey - 40+", group("30-40", "Ice hockey 40+")],
+  ["Drop In Ice Hockey - 60+", group("seniors", "Ice hockey 60+")],
+  ["Drop In Ice Hockey - Youth", group("youth", "Ice hockey - youth")],
   [
-    "Adult Hockey (Players Only)",
-    { group: "named", name: "Hockey (Players only)" },
+    "Drop In Ice Hockey for Women - Adult",
+    group("women", "Ice hockey for women"),
   ],
-  [
-    "Adult Drop-in Hockey (Players Only)",
-    { group: "named", name: "Hockey (Players only)" },
-  ],
-  [
-    "30 + Drop In Hockey (Players Only)",
-    { group: "30-40", name: "30 + hockey (Players only)" },
-  ],
-  [
-    "Toonie Adult Hockey (Players Only)",
-    { group: "toonie", name: "Toonie adult hockey (Players only)" },
-  ],
-  [
-    "Ice Hockey - Adult - Player",
-    { group: "named", name: "Ice hockey - adult - player" },
-  ],
-  [
-    "Drop-in Adult Hockey (full hockey equipment required)",
-    { group: "named", name: "Hockey (full hockey equipment required)" },
-  ],
-  ["HOCKEY - ADULTS", { group: "named", name: "HOCKEY - ADULTS" }],
-  ["HOCKEY - 65+", { group: "seniors", name: "HOCKEY - 65+" }],
-  ["HOCKEY - 70+", { group: "seniors", name: "HOCKEY - 70+" }],
-  ["HOCKEY - 55+", { group: "seniors", name: "HOCKEY - 55+" }],
-  [
-    "EVENING HOCKEY - ADULTS",
-    { group: "named", name: "EVENING HOCKEY - ADULTS" },
-  ],
-  [
-    "WEEKEND HOCKEY - ADULTS",
-    { group: "named", name: "WEEKEND HOCKEY - ADULTS" },
-  ],
-  [
-    "Drop In Ice Hockey (Player) - Adult",
-    { group: "named", name: "Ice hockey (Player) - adult" },
-  ],
-  [
-    "Drop In Ice Hockey (Player) - 40+",
-    { group: "30-40", name: "Ice hockey (Player) - 40+" },
-  ],
-  [
-    "Drop In Ice Hockey (Player) - 60+",
-    { group: "seniors", name: "Ice hockey (Player) - 60+" },
-  ],
-  [
-    "Drop In Ice Hockey (Player) - Youth",
-    { group: "youth", name: "Ice hockey (Player) - youth" },
-  ],
-  [
-    "Drop In Ice Hockey for Women (Player) - Adult",
-    { group: "women", name: "Ice hockey for women (Player) - adult" },
-  ],
-  ["Shinny", { group: "named", name: "Shinny" }],
-  [
-    "Adult (Ages 19+) Drop In Hockey - Arena 2",
-    { group: "named", name: "(Ages 19+) hockey - arena 2" },
-  ],
+  // DaySmart: Canlan
+  ["Shinny", plain("Shinny")],
+  ["Sledge Shinny", group("para", "Sledge shinny")],
+  ["Stick & Puck", NEVER],
+  ["Figure Skating Open", NEVER],
+  ["Public Skating", NEVER],
+  ["Competitive Dance", NEVER],
+  ["Holiday Skate", NEVER],
+  // Langley Events Centre (Showpass)
+  ["Adult (Ages 19+) Drop In Hockey", plain()],
   [
     "Senior (Ages 60+) Drop In Hockey",
-    { group: "seniors", name: "Senior (Ages 60+) hockey" },
+    group("seniors", "Senior (Ages 60+) hockey"),
   ],
-  ["Hockey", { group: "named", name: "Hockey" }],
-  ["Family Hockey", { group: "family", name: "Family hockey" }],
-  ["Drop In Hockey 19+", { group: "named", name: "Hockey 19+" }],
-  ["Skate - 40+ Hockey", { group: "30-40", name: "Skate - 40+ hockey" }],
-  ["Stick & Puck", null],
-  ["Public Skate", null],
-  [
-    "Family Pond Hockey 6-12yrs Canlan",
-    { group: "family", name: "Family pond hockey 6-12yrs canlan" },
-  ],
-  [
-    "Pond Hockey 10-17yrs Canlan",
-    { group: "youth", name: "Pond hockey 10-17yrs canlan" },
-  ],
-  ["Sledge Shinny", { group: "para", name: "Sledge shinny" }],
-  [
-    "Hillcrest Arena - Public Hockey",
-    { group: "named", name: "Hillcrest arena - public hockey" },
-  ],
+  // UBC
+  ["Hockey", plain()],
+  ["Family Hockey", group("family", "Family hockey")],
+  // A title no rule knows keeps its name: a named drop-in.
+  ["Masters Hockey - Tuesday 8:00pm", group("named", "Masters hockey")],
+  // Never a session
+  ["Sub-goalie sign-up", NEVER],
+  ["Ball Hockey", NEVER],
+  ["Floor Hockey", NEVER],
+  ["Learn to Skate", NEVER],
 ];
 
 describe("sorting names", () => {
   // Every title of the notes' sections 4.1 and 4.2 (and the few of 4.3 to 4.5 that decide a group), as the sources write it.
-  // A plain adult drop-in ("Public Hockey", "HOCKEY - ADULTS") is a named drop-in: only the names of PLAIN_NAMES are plain.
   const table = (kind: SessionKind, rows: [string, Classified | null][]) => {
     for (const [title, expected] of rows)
       it(`${KIND_LABEL[kind]}: ${title}`, () => {
@@ -572,9 +570,12 @@ function fakeSite(
   const method = init?.method ?? "GET";
   calls.push({ host: url.hostname, path: url.pathname, method });
   if (url.pathname === "/robots.txt")
-    // robots.txt there redirects to a front page, and the robots rule is not on this branch.
+    // ActiveNet's robots.txt redirects to an http front page: the host has no file.
     return url.hostname === ANC
-      ? new Response("Not found", { status: 404 })
+      ? new Response("", {
+          status: 301,
+          headers: { Location: "http://www.activecommunities.com" },
+        })
       : new Response("User-agent: *\nAllow: /\n");
   if (url.hostname === ANC) {
     if (method === "GET") return new Response(activenetHandshake);
@@ -622,7 +623,11 @@ const feed = () =>
   env.RINK_FEEDS.getByName("vancouver") as DurableObjectStub<RinkFeed>;
 
 /** Fetching on, the first alarm armed, then every alarm of the day run in one pass inside the object. */
-async function runDay(monday = "2026-11-30", from = START) {
+async function runDay(
+  monday = "2026-11-30",
+  from = START,
+  followed?: string[],
+) {
   vi.setSystemTime(from);
   calls.length = 0;
   outbound.mockImplementation(async (input, init) => fakeSite(input, init));
@@ -632,7 +637,10 @@ async function runDay(monday = "2026-11-30", from = START) {
       RINK_FETCH: "on",
     };
   });
-  await feed().week(monday);
+  await feed().week(
+    monday,
+    followed && { serverId: "followed-server", rinks: followed },
+  );
   await runInDurableObject(feed(), async (instance, state) => {
     for (let i = 0; i < 3000; i++) {
       const at =
@@ -669,30 +677,82 @@ const failing = () =>
       .toArray(),
   );
 
+/** The caps the day keeps: the pack's requests, the ActiveNet host's and every other host's. */
+const expectCaps = () => {
+  const counts = perHost();
+  expect(calls.length).toBeLessThanOrEqual(280);
+  expect(counts.get(ANC) ?? 0).toBeLessThanOrEqual(140);
+  for (const [host, n] of counts)
+    if (host !== ANC) expect(n, host).toBeLessThanOrEqual(40);
+};
+const dataHosts = () =>
+  new Set(calls.filter((c) => c.path !== "/robots.txt").map((c) => c.host));
+const hostsOf = (ids: string[]) =>
+  new Set(
+    [
+      ...packHosts({
+        ...VANCOUVER,
+        rinks: VANCOUVER.rinks.filter((r) => ids.includes(r.id)),
+      }).values(),
+    ].flatMap((set) => [...set]),
+  );
+
 describe("a simulated day with every rink followed", () => {
   it("stays inside the budget and the per-site caps, starves no site and leaves no source failing", async () => {
-    await runDay();
-    const rows = await failing();
-    const counts = perHost();
-    const total = calls.length;
-    const anc = counts.get(ANC) ?? 0;
-    const others = [...counts.entries()].filter(([host]) => host !== ANC);
-    expect(total).toBeLessThanOrEqual(280);
-    expect(anc).toBeLessThanOrEqual(140);
-    for (const [host, n] of others) expect(n, host).toBeLessThanOrEqual(40);
-    const wanted = new Set(
-      [...packHosts(VANCOUVER).values()].flatMap((set) => [...set]),
+    await runDay(
+      "2026-11-30",
+      START,
+      VANCOUVER.rinks.map((r) => r.id),
     );
-    for (const host of wanted)
-      expect(
-        calls.filter((c) => c.host === host && c.path !== "/robots.txt").length,
-        `${host} was asked for data`,
-      ).toBeGreaterThan(0);
+    const rows = await failing();
+    expectCaps();
+    for (const host of hostsOf(VANCOUVER.rinks.map((r) => r.id)))
+      expect(dataHosts().has(host), `${host} was asked for data`).toBe(true);
+    // ActiveNet's robots.txt is a redirect to a front page: one request, then the host is read.
+    expect(
+      calls.filter((c) => c.host === ANC && c.path === "/robots.txt"),
+    ).toHaveLength(1);
+    expect(dataHosts().has(ANC)).toBe(true);
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.filter((r) => r.failures > 0 || r.last_error !== null)).toEqual(
       [],
     );
     expect(rows.filter((r) => r.last_success === null)).toEqual([]);
+  });
+});
+
+describe("a simulated day with one region followed", () => {
+  it("asks only that region's sites, inside the caps", async () => {
+    const north = followedRinks(VANCOUVER, {
+      follow: { all: false, regions: ["north-shore"], rinks: [] },
+    }).map((r) => r.id);
+    expect(north.length).toBeGreaterThan(0);
+    await runDay("2026-11-30", START, north);
+    const wanted = hostsOf(north);
+    expect(wanted.size).toBeGreaterThan(1);
+    expect(dataHosts()).toEqual(wanted);
+    expect(new Set(calls.map((c) => c.host))).toEqual(wanted);
+    expectCaps();
+    const rows = await failing();
+    expect(
+      new Set(
+        rows.filter((r) => r.last_success !== null).map((r) => r.rink_id),
+      ),
+    ).toEqual(new Set(north));
+    expect(rows.filter((r) => r.failures > 0 || r.last_error !== null)).toEqual(
+      [],
+    );
+  });
+});
+
+describe("a simulated day with nothing followed", () => {
+  it("fetches nothing for a server that has just chosen Vancouver", async () => {
+    const follow = defaultFollow(VANCOUVER);
+    expect(follow.all).toBe(false);
+    const none = followedRinks(VANCOUVER, { follow }).map((r) => r.id);
+    expect(none).toEqual([]);
+    await runDay("2026-11-30", START, none);
+    expect(calls).toEqual([]);
   });
 });
 
