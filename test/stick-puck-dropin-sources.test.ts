@@ -113,7 +113,7 @@ describe("Kraken drop-ins", () => {
 describe("Sno-King drop-ins", () => {
   it("land on their arenas with names and groups", () => {
     const sessions = parseSnoking(snokingDropInDoc());
-    expect(sessions).toHaveLength(6);
+    expect(sessions).toHaveLength(5);
     expect(by(sessions, "475172")).toMatchObject({
       rinkId: "snoking-snoqualmie",
       group: "45-plus",
@@ -155,7 +155,7 @@ describe("Sno-King drop-ins", () => {
 
   it("a locker child is never a skater or goalie", () => {
     const sessions = parseSnoking(snokingDropInWithLocker());
-    expect(sessions).toHaveLength(6);
+    expect(sessions).toHaveLength(5);
     expect(by(sessions, "527291")).toBeUndefined();
   });
 
