@@ -9,8 +9,8 @@ import {
   effectiveMarks,
   type Game,
   gamedayWiring,
-  type MarkPayload,
   latestFor,
+  type MarkPayload,
   type Payload,
   replacement,
   resolveConflict,
@@ -490,7 +490,10 @@ function fakeServer(lineup: string[]) {
       mvp = { personId, version: mvp ? mvp.version + 1 : 0 };
     },
     otherLineup() {
-      server.roster = { ...server.roster, revision: server.roster.revision + 1 };
+      server.roster = {
+        ...server.roster,
+        revision: server.roster.revision + 1,
+      };
     },
     async post(body: object, opId: string, token: string) {
       open += 1;
@@ -552,9 +555,15 @@ function fakeServer(lineup: string[]) {
         };
       } else if (op.action === "availability-for") {
         const row = answers.get(op.personId);
-        const current = () => ({ personId: op.personId, ...answers.get(op.personId) });
+        const current = () => ({
+          personId: op.personId,
+          ...answers.get(op.personId),
+        });
         if ((row?.version ?? null) !== op.expectedVersion)
-          result = { conflict: { current: current(), by: "Sam", at: 1 }, revision };
+          result = {
+            conflict: { current: current(), by: "Sam", at: 1 },
+            revision,
+          };
         else {
           answers.set(op.personId, {
             status: op.status,
@@ -582,11 +591,19 @@ function fakeServer(lineup: string[]) {
           };
         else {
           server.roster = {
-            state: op.action === "roster-publish" ? "published" : server.roster.state,
+            state:
+              op.action === "roster-publish"
+                ? "published"
+                : server.roster.state,
             revision: server.roster.revision + 1,
             staged: op.action === "roster-move" ? server.roster.staged + 1 : 0,
           };
-          result = { saved: true, changed: true, current: { ...server.roster }, revision };
+          result = {
+            saved: true,
+            changed: true,
+            current: { ...server.roster },
+            revision,
+          };
         }
       } else result = { saved: true, changed: false, current: null, revision };
       answered.set(opId, result);
@@ -692,7 +709,11 @@ function gameday(
       conflicted.add(key);
   };
   const resolve = async (conflict: Conflict, replace: boolean) => {
-    await resolveConflict({ queue, store, reviewName, reload }, conflict, replace);
+    await resolveConflict(
+      { queue, store, reviewName, reload },
+      conflict,
+      replace,
+    );
     await settle();
   };
   const find = (personId: string) =>
@@ -843,7 +864,12 @@ describe("game day answers, MVP and lineup changes", () => {
       expectedVersion: null,
     }) as Payload;
   const mvp = (personId: string | null) =>
-    ({ action: "mvp-set", gameId: "g1", personId, expectedVersion: null }) as Payload;
+    ({
+      action: "mvp-set",
+      gameId: "g1",
+      personId,
+      expectedVersion: null,
+    }) as Payload;
   const move = (from: string, to: string) =>
     ({
       action: "roster-move",
@@ -917,7 +943,9 @@ describe("game day answers, MVP and lineup changes", () => {
     t.server.otherAnswer("a", "out");
     t.setOnline(true);
     await t.queue.replay();
-    expect(t.review.map((r) => (r.payload as Conflict).kind)).toEqual(["answer"]);
+    expect(t.review.map((r) => (r.payload as Conflict).kind)).toEqual([
+      "answer",
+    ]);
     expect(t.conflicted.has("g1:answer:a")).toBe(true);
     // A later tap while the review is open waits and merges into the intent.
     await t.send(answer("a", "maybe"));
@@ -1029,7 +1057,11 @@ describe("game day answers, MVP and lineup changes", () => {
     const records = await t.store.list(t.reviewName);
     expect(records.map((r) => r.opId)).toEqual(["review:op1"]);
     // The next page load reads the queue and the review records from the same store.
-    const loaded = await loadOps(t.store, "sharpen-queue:gameday:guild:alice", 5000);
+    const loaded = await loadOps(
+      t.store,
+      "sharpen-queue:gameday:guild:alice",
+      5000,
+    );
     expect(ids(loaded.ops)).toEqual(["op2"]);
     const held = conflictRows(records.map((r) => r.payload as Conflict));
     expect([...held]).toEqual(["g1:a"]);

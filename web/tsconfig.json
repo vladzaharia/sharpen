@@ -12,6 +12,7 @@
     "../test/queue.test.ts",
     "../test/gameday-queue.test.ts",
     "../test/gameday-lineup-client.test.ts",
+    "../test/gameday-device.test.ts",
     "../.cloudflare/types/index.d.ts"
   ]
 }
