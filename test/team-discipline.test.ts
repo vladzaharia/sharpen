@@ -21,7 +21,7 @@ import { parseSuspensions } from "../src/team/league/sources/khl/khl-pages";
 import { teamModule } from "../src/team/module";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import fixture from "./fixtures/khl/suspensions.html?raw";
-import { guildId, namespace, userId, workshop } from "./helpers";
+import { guildId, namespace, sessionCookie, userId, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -1035,7 +1035,12 @@ describe("workshop", () => {
       throw new Error("Unexpected network request");
     });
     const csrf = "discipline-csrf";
-    const cookie = `sharpen_session=${await signCookie({ id: userId, name: "Skater", csrf, expires: Date.now() + 600000 }, "test-session-secret-at-least-32-characters")}`;
+    const cookie = sessionCookie(
+      await signCookie(
+        { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
+        "test-session-secret-at-least-32-characters",
+      ),
+    );
     const get = () =>
       SELF.fetch(
         `https://sharpen.example/api/team/discipline?guild=${guildId}&team=t1`,

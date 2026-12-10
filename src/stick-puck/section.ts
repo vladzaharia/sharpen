@@ -10,7 +10,7 @@ import type { SectionStore } from "../core/sections";
 import { InputError } from "../errors";
 import { zoneName } from "../zones";
 import { nameKey } from "./groups";
-import { groupKey, packOf } from "./packs";
+import { groupKey, packOf } from "./packs/index";
 import { spSnapshot, syncArenaPosts } from "./posts";
 import {
   iceReceivesLines,

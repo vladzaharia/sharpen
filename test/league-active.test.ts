@@ -91,6 +91,12 @@ async function begin() {
   return t;
 }
 
+/** Jumps to just before `end`: alarms due in between run once, as after a long gap, instead of every hour. */
+function settleAt(t: Timeline, end: number) {
+  if (Date.now() < end - 2 * HOUR) vi.setSystemTime(end - 2 * HOUR);
+  return t.settle(end);
+}
+
 const stop = (id = requestId()) =>
   workshop().teamLeagueStop(admin, { teamId: TEAM, requestId: id });
 const choose = (source: string, id = requestId()) =>
@@ -459,7 +465,7 @@ describe("choosing the source again (3.4)", () => {
     expect(await choose("khl")).toEqual({ result: { changed: true } });
     expect(await wake()).not.toEqual([]);
     await t.snapshot("drop");
-    await t.settle(LATER + 24 * HOUR);
+    await settleAt(t, LATER + 24 * HOUR);
     const snapshot = await t.snapshot("again");
     expect(snapshot.feed.fetched).toContain(SCHEDULE);
     expect(await shop((sql) => sizes(sql))).toEqual(before);
@@ -916,7 +922,7 @@ describe("what a stop forgets and hands on (3.3)", () => {
     expect(stopped.suspensions).toHaveLength(1);
     expect(stopped.read).toHaveLength(1);
     expect(stopped.jobs).toBe(0);
-    await t.settle(LATER + 3 * 24 * HOUR);
+    await settleAt(t, LATER + 3 * 24 * HOUR);
     expect(await shop((sql) => state(sql))).toEqual(stopped);
   });
 });
@@ -1036,7 +1042,7 @@ describe("choosing the source of a stopped team again (3.4)", () => {
         TEAM,
       ]);
     });
-    await t.settle(LATER + 24 * HOUR);
+    await settleAt(t, LATER + 24 * HOUR);
     expect((await t.snapshot("resumed")).feed.fetched).toContain(SCHEDULE);
     expect(await shop((sql) => sizes(sql))).toEqual(before);
   });
@@ -1049,7 +1055,7 @@ describe("choosing the source of a stopped team again (3.4)", () => {
         { source: "khl" },
       ]),
     );
-    await t.settle(LATER + 24 * HOUR);
+    await settleAt(t, LATER + 24 * HOUR);
     const after = await shop((sql) => sizes(sql));
     expect(after.imports).toBe(before.imports);
     expect(after.games).toBe(before.games);

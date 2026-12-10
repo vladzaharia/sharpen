@@ -18,7 +18,7 @@ import {
 import { escapeMarkdown, linkedMessage } from "../discord-layout";
 import { textEmoji } from "../emojis";
 import type { Message } from "../protocol";
-import { groupWords } from "./packs";
+import { groupWords } from "./packs/index";
 import { addDays, localDate } from "./time";
 import {
   type Pack,

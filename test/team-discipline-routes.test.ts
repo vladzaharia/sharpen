@@ -4,7 +4,7 @@ import { signCookie } from "../src/auth";
 import type { Actor } from "../src/settings";
 import { addGame, type Who } from "../src/team/games";
 import { teamModule } from "../src/team/module";
-import { guildId, workshop } from "./helpers";
+import { guildId, sessionCookie, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -100,7 +100,12 @@ async function call(who: Actor, path: string, body?: Record<string, unknown>) {
       return Response.json({ owner_id: "100000000000000099" });
     throw new Error("Unexpected network request");
   });
-  const cookie = `sharpen_session=${await signCookie({ id: who.id, name: who.name, csrf, expires: Date.now() + 600000 }, SECRET)}`;
+  const cookie = sessionCookie(
+    await signCookie(
+      { id: who.id, name: who.name, csrf, expires: Date.now() + 600000 },
+      SECRET,
+    ),
+  );
   const response = await SELF.fetch(
     `https://sharpen.example${path}${path.includes("?") ? "&" : "?"}guild=${guildId}`,
     {
@@ -186,7 +191,7 @@ const MANAGER_ONLY = {
 };
 
 describe("discipline through the routes", () => {
-  it("serves the team's record to a manager and its Captains and Alternates, and refuses everyone else with the same body", async () => {
+  it("refuses everyone but a manager, a Captain and an Alternate the team's record with the same body", async () => {
     await server();
     await seed();
     for (const who of [player, mate, rival, outsider])
@@ -197,6 +202,11 @@ describe("discipline through the routes", () => {
     expect(await call(boss, "/api/team/discipline?team=missing")).toEqual(
       NOT_FOUND,
     );
+  });
+
+  it("serves the team's record to a manager and its Captains and Alternates", async () => {
+    await server();
+    await seed();
     const asBoss = await call(boss, "/api/team/discipline?team=t1");
     expect(asBoss.status).toBe(200);
     expect(asBoss.body).toMatchObject({ teamId: "t1", manager: true });
@@ -247,37 +257,43 @@ describe("discipline through the routes", () => {
     expect(seen.players.map((row) => row.personId)).toEqual([target]);
   });
 
-  it("refuses edit, lift, restore, mark served and add to a Captain, an Alternate, a teammate and an outsider", async () => {
-    await server();
-    const { id, target } = await seed();
-    expectLogs("request_failed:input");
-    const writes = [
-      { action: "susp-add", teamId: "t1", personId: target, games: 1 },
-      { action: "susp-edit", id, expectedVersion: 0, games: 1 },
-      { action: "susp-lift", id, expectedVersion: 0, reason: "other" },
-      { action: "susp-restore", id, expectedVersion: 0 },
-      {
-        action: "susp-game-mark",
-        personId: target,
-        gameId: "none",
-        state: "not-served",
-        expectedVersion: 0,
-      },
-    ];
-    for (const who of [captain, alternate, mate, rival, outsider, player])
-      for (const body of writes)
-        expect([who.name, body.action, await post(who, body)]).toEqual([
-          who.name,
-          body.action,
-          MANAGER_ONLY,
-        ]);
-    const view = (await call(boss, "/api/team/discipline?team=t1")).body as {
-      suspensions: { id: string; state: string; games: number }[];
-    };
-    expect(
-      view.suspensions.map((row) => [row.id, row.state, row.games]),
-    ).toEqual([[id, "active", 3]]);
-  });
+  // Each group of callers is its own test: every refusal is a full round trip, and one test for all of them ran past the time limit under load.
+  for (const [label, callers] of [
+    ["a Captain and an Alternate", [captain, alternate]],
+    ["a teammate and a rival Captain", [mate, rival]],
+    ["an outsider and a player", [outsider, player]],
+  ] as const)
+    it(`refuses edit, lift, restore, mark served and add to ${label}`, async () => {
+      await server();
+      const { id, target } = await seed();
+      expectLogs("request_failed:input");
+      const writes = [
+        { action: "susp-add", teamId: "t1", personId: target, games: 1 },
+        { action: "susp-edit", id, expectedVersion: 0, games: 1 },
+        { action: "susp-lift", id, expectedVersion: 0, reason: "other" },
+        { action: "susp-restore", id, expectedVersion: 0 },
+        {
+          action: "susp-game-mark",
+          personId: target,
+          gameId: "none",
+          state: "not-served",
+          expectedVersion: 0,
+        },
+      ];
+      for (const who of callers)
+        for (const body of writes)
+          expect([who.name, body.action, await post(who, body)]).toEqual([
+            who.name,
+            body.action,
+            MANAGER_ONLY,
+          ]);
+      const view = (await call(boss, "/api/team/discipline?team=t1")).body as {
+        suspensions: { id: string; state: string; games: number }[];
+      };
+      expect(
+        view.suspensions.map((row) => [row.id, row.state, row.games]),
+      ).toEqual([[id, "active", 3]]);
+    });
 
   it("answers a repeated delivery of every manager write with the same body and applies it once", async () => {
     await server();

@@ -55,7 +55,13 @@ describe("game summary", () => {
         goals_for: 5,
         goals_against: 3,
         decided_in: "OT",
-        resultInfo: { score: { text: "5-3", unofficial: false } },
+        resultInfo: {
+          score: {
+            text: "Won 5–3 in overtime",
+            outcome: "Won",
+            unofficial: false,
+          },
+        },
       }),
       STARTS + 86400,
     );
@@ -70,5 +76,50 @@ describe("game summary", () => {
       STARTS + 86400,
     );
     expect(html).toContain('aria-label="4 to 2"');
+  });
+  it("says only the outcome and Unofficial under the digits", () => {
+    const html = render(
+      game({
+        status: "final",
+        goals_for: 1,
+        goals_against: 3,
+        resultInfo: {
+          score: { text: "Lost 1–3", outcome: "Lost", unofficial: true },
+        },
+      }),
+      STARTS + 86400,
+    );
+    expect(html).toContain("Lost");
+    expect(html).toContain("Unofficial");
+    expect(html).not.toContain("Lost 1–3");
+  });
+  it("says No result for a started game with none, and the MVP as a fact", () => {
+    expect(render(game(), STARTS + 3600)).toContain("No result");
+    expect(render(game(), STARTS - 3600)).not.toContain("No result");
+    expect(
+      render(
+        game({
+          status: "final",
+          goals_for: 2,
+          goals_against: 1,
+          resultInfo: {
+            score: { text: "Won 2–1", outcome: "Won", unofficial: false },
+            mvp: "Jane Doe",
+          },
+        }),
+        STARTS + 86400,
+      ),
+    ).toContain("MVP Jane Doe");
+  });
+  it("uses each team's own logo", () => {
+    const html = render(
+      game({
+        team: { id: "t", name: "Ice Owls", logo_emoji_id: "1" },
+        opponentLogo: "/league-logos/k/x.png",
+      }),
+      STARTS - 5 * 86400,
+    );
+    expect(html).toContain('src="/team-logos/1.png"');
+    expect(html).toContain('src="/league-logos/k/x.png"');
   });
 });
