@@ -1,11 +1,13 @@
 import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
+import { HOLLOW_CATALOG } from "../src/hollows";
 import { errorPage, signInPage } from "../src/web-routes";
 import bot from "../web/bot.html?raw";
 import emojis from "../web/emojis.html?raw";
 import privacy from "../web/privacy.html?raw";
 import styles from "../web/styles.css?raw";
 import terms from "../web/terms.html?raw";
+import { expectLogs, outbound } from "./setup";
 
 const origin = "https://sharpen.example";
 const footerText = "Sharpen is operated by Polaris Key LLC.";
@@ -32,6 +34,25 @@ describe("static and access pages", () => {
     const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
     expect(main.match(/<a /g)).toHaveLength(1);
     expect(main).toContain('href="/"');
+  });
+  it("serves the error page for an unhandled failure on a page request only", async () => {
+    expectLogs("request_failed:internal");
+    outbound.mockRejectedValue(new Error("down"));
+    const page = await SELF.fetch(`${origin}/hollow-images/anything`, {
+      headers: { Accept: "text/html" },
+    });
+    expect(page.status).toBe(404);
+    const hollow = HOLLOW_CATALOG[0].id;
+    const failed = await SELF.fetch(`${origin}/hollow-images/${hollow}`, {
+      headers: { Accept: "text/html" },
+    });
+    expect(failed.status).toBe(500);
+    expect(await failed.text()).toContain("<h1>Something went wrong</h1>");
+    const api = await SELF.fetch(`${origin}/hollow-images/${hollow}`);
+    expect(api.status).toBe(500);
+    expect(await api.json()).toEqual({
+      error: "Couldn’t complete the request.",
+    });
   });
   it("shares one header and footer across the static pages and sign-in", async () => {
     const signIn = await signInPage().text();
