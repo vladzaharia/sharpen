@@ -92,6 +92,19 @@ async function seed() {
     sql.exec(
       "INSERT OR IGNORE INTO team_players (team_id, person_id, added_by, added_at) VALUES ('t1', 'sub', 'test', 0)",
     );
+    // Two listed subs: one not on the team, and the player above, who has joined it.
+    sql.exec(
+      "INSERT OR IGNORE INTO people (id, name, number) VALUES ('listed', 'Listed', '8')",
+    );
+    for (const [seq, person] of [
+      [1, "listed"],
+      [2, "sub"],
+    ] as const)
+      sql.exec(
+        "INSERT OR IGNORE INTO team_subs (team_id, person_id, position, seq, added_by, added_at) VALUES ('t1', ?, 'W', ?, 'test', 0)",
+        person,
+        seq,
+      );
     storage.kv.put("guild-id", guildId);
     const stored = storage.kv.get<object>("settings") ?? {};
     storage.kv.put("settings", {
@@ -304,6 +317,8 @@ describe("home: standing", () => {
     expect(view.calledOff.map((g) => g.id)).toEqual([called]);
     expect(view.upcoming.map((g) => g.id)).toEqual([lined, answered, silent]);
     expect(view.players).toBe(4);
+    // A listed sub who joined the team is not counted as a sub.
+    expect(view.subs).toBe(1);
     // The people a nudge reaches are the ones the game's own snapshot says it would.
     for (const id of [answered, silent, lined]) {
       const game = await snapshot(alternate, id);

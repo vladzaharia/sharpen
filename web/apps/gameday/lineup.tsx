@@ -38,6 +38,7 @@ import {
 import { Jersey } from "./parts";
 import { PhoneRow } from "./phone";
 import { FindPlayer, samePosition } from "./roll-call";
+import { FindSubPanel } from "./views/find-sub";
 
 type Chip = "in" | "short" | "none" | "out";
 const answerChip = (status: string | undefined): Chip | null =>
@@ -496,8 +497,8 @@ export function Lineup(props: ScreenProps) {
       ) : !roster ? (
         <Empty>No lineup yet.</Empty>
       ) : (
-        <div className="player-panel" key={game.method ?? "none"}>
-          {lineup.groups
+        (() => {
+          const groups = lineup.groups
             .map((group) => ({
               ...group,
               same: samePosition(group.rows),
@@ -506,46 +507,80 @@ export function Lineup(props: ScreenProps) {
                   ? group.rows.filter((row) => !row.personId)
                   : group.rows,
             }))
-            .filter((group) => group.rows.length)
-            .map((group) => (
-              <section className="player-section" key={group.title}>
-                <h3 className="player-group">{group.title}</h3>
-                <ul className="player-rows">
-                  {group.rows.map((row) => rowView(row, group.same))}
-                </ul>
-              </section>
-            ))}
-          {!chip &&
-            FOLDED.map(([title, test]) => {
-              const rows = unplaced.filter((person) =>
-                test(answers.get(person.id)?.status),
-              );
-              return rows.length ? (
-                <details className="player-section" key={title}>
-                  <summary className="player-group">
-                    {title} · {rows.length}
-                  </summary>
-                  <ul className="player-rows">
-                    {rows.map((person) => (
-                      <li className="player-row" key={person.id}>
-                        <button
-                          type="button"
-                          className="player-row-label"
-                          onClick={() => setSheet({ person, slot: null })}
-                        >
-                          <Jersey number={person.number} />
-                          <span className="player-name">
-                            <strong>{person.name}</strong>
-                            {!person.discordId && <small>(no Discord)</small>}
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              ) : null;
-            })}
-        </div>
+            .filter((group) => group.rows.length);
+          // The goalie's ask sits right under the empty goalie seat.
+          const seat = groups.findIndex((group) =>
+            group.rows.some((row) => !row.personId && row.slot.startsWith("G")),
+          );
+          const ask = seat >= 0 && !frozen;
+          const section = (group: (typeof groups)[number]) => (
+            <section className="player-section" key={group.title}>
+              <h3 className="player-group">{group.title}</h3>
+              <ul className="player-rows">
+                {group.rows.map((row) => rowView(row, group.same))}
+              </ul>
+            </section>
+          );
+          const folded = !chip
+            ? FOLDED.map(([title, test]) => {
+                const rows = unplaced.filter((person) =>
+                  test(answers.get(person.id)?.status),
+                );
+                return rows.length ? (
+                  <details className="player-section" key={title}>
+                    <summary className="player-group">
+                      {title} · {rows.length}
+                    </summary>
+                    <ul className="player-rows">
+                      {rows.map((person) => (
+                        <li className="player-row" key={person.id}>
+                          <button
+                            type="button"
+                            className="player-row-label"
+                            onClick={() => setSheet({ person, slot: null })}
+                          >
+                            <Jersey number={person.number} />
+                            <span className="player-name">
+                              <strong>{person.name}</strong>
+                              {!person.discordId && <small>(no Discord)</small>}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                ) : null;
+              })
+            : null;
+          const head = ask ? groups.slice(0, seat + 1) : groups;
+          const rest = ask ? groups.slice(seat + 1) : [];
+          return (
+            <>
+              <div className="player-panel" key={game.method ?? "none"}>
+                {head.map(section)}
+                {!rest.length && folded}
+              </div>
+              {ask && (
+                <FindSubPanel
+                  guild={game.guildId}
+                  team={game.teamId}
+                  gameId={game.id}
+                  startsAt={game.startsAt}
+                  kind="goalie"
+                  position={null}
+                  csrf={game.csrf}
+                  person={game.viewer?.personId ?? null}
+                />
+              )}
+              {rest.length > 0 && (
+                <div className="player-panel">
+                  {rest.map(section)}
+                  {folded}
+                </div>
+              )}
+            </>
+          );
+        })()
       )}
     </GameFrame>
   );

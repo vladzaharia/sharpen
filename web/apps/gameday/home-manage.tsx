@@ -223,6 +223,7 @@ export function GamesSection({
             search={scopedSearch({}, guild, { team: home.team.id })}
           >
             <strong>{SUBS}</strong>
+            <span className="gd-count">{home.subs}</span>
             <ChevronRight size={18} aria-hidden />
           </Link>
         )}

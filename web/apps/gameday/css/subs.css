@@ -1,25 +1,10 @@
-/* Subs and Find sub: panels of rows with dividers; the grip is the ordinal. */
+/* Subs and Find sub: they share the Players panel rule; the grip is the ordinal. */
 @layer features {
-  .gd-subs,
-  .gd-find {
-    inline-size: min(39rem, 100%);
-  }
-  .gd-subs .gd-panel-head h2,
-  .gd-find .gd-panel-head h2 {
-    display: flex;
-    align-items: baseline;
-    gap: 0.5rem;
-    margin: 0;
-    font-size: var(--text-md, 1rem);
-  }
-  .gd-subs .gd-group,
-  .gd-find .gd-group {
-    display: flex;
-    align-items: baseline;
-    gap: 0.5rem;
-    margin: 0;
+  .gd-subs .gd-panel-head {
+    justify-content: flex-end;
   }
   .gd-subs-pending {
+    margin-inline-end: auto;
     padding-inline-end: 0.5rem;
     color: var(--muted);
     font-size: var(--text-sm);
@@ -129,12 +114,17 @@
     color: var(--muted);
     font-size: var(--text-sm);
   }
-  .gd-ask {
-    align-items: center;
-    padding-inline-end: 0.5rem;
+  .gd-find-foot {
+    min-block-size: calc(var(--control-height) + 1.5rem);
   }
-  .gd-ask[data-pending] {
-    opacity: 0.7;
+  .gd-find-foot .gd-ask-line {
+    flex: 1;
+  }
+  .gd-who[data-up] strong {
+    font-weight: 700;
+  }
+  .gd-who .gd-ask-end {
+    padding-inline-end: 0.85rem;
   }
   .gd-ask-line {
     display: grid;

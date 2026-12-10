@@ -758,15 +758,32 @@ export const SUB_HELD = "Not saved. Your changes are waiting.";
 export const SUB_DISCARD = "Discard";
 export const SUB_UP = "Up";
 export const SUB_DOWN = "Down";
-export const SUB_SAVED_LIST = "Sub list saved";
+export const SUB_ADD = "Add sub";
+export const SUB_REMOVE = "Remove";
+export const SUB_LIST_CHANGED = "This changed. Showing the latest.";
+export const SUB_ACCEPTED = "Accepted";
+export const SUB_UP_NOW = "Up now";
+export const SUB_NEXT = "Next";
+export const SUB_SKIPPED = "Passed over";
+export const SUB_ANSWER = {
+  asked: "Asked",
+  yes: "Yes",
+  no: "No",
+  "no-reply": "No reply",
+} as const;
 export const SUB_LIST_FAILED = "Couldn't save the sub list";
 export const SUB_ASK_FAILED = "Couldn't ask";
 export const SUB_TEAM_LIST = "Team subs";
 export const SUB_SERVER_LIST = "Server list";
 export const SUB_WAITLIST = "Waitlist";
-export const SUB_SEAT = { skater: "Skater", goalie: "Goalie" } as const;
 export const subMove = (name: string, way: "up" | "down") =>
   `Move ${name} ${way}`;
+/** Said after a move, for a screen reader: "Cole, 1st". */
+export const subMoved = (name: string, place: number) =>
+  `${name}, ${ordinal(place)}`;
+export const subRemove = (name: string) => `Remove ${name}`;
+export const subAddAs = (name: string, position: string) =>
+  `Add ${name} as ${position}`;
 export const askOrderGets = (step: string, stops: string) =>
   `One at a time, ${step} each. Stops ${stops}.`;
 /** How long one person has to answer: "20 minutes", "1 hour". */
@@ -780,13 +797,29 @@ export const askStepWords = (seconds: number) => {
 export const askingWho = (name: string, until: string) =>
   `Asking ${name} until ${until}`;
 export const ASKING_EVERYONE = "Asking everyone";
-export const askedOf = (asked: number, of: number) => `Asked ${asked} of ${of}`;
+/** The seat a sub is wanted for, singular and plural: "goalie", "center". */
+export const SUB_NOUNS = {
+  goalie: ["goalie", "goalies"],
+  skater: ["skater", "skaters"],
+  C: ["center", "centers"],
+  W: ["wing", "wings"],
+  D: ["defender", "defenders"],
+} as const;
+const subNoun = (kind: "skater" | "goalie", position: string | null) =>
+  SUB_NOUNS[
+    kind === "goalie"
+      ? "goalie"
+      : position && position in SUB_NOUNS
+        ? (position as "C" | "W" | "D")
+        : "skater"
+  ];
+/** "Asked 2 of 4 goalies". */
+export const askedOf = (
+  asked: number,
+  of: number,
+  kind: "skater" | "goalie",
+  position: string | null,
+) => `Asked ${asked} of ${of} ${subNoun(kind, position)[of === 1 ? 0 : 1]}`;
 /** "Find goalie", "Find center", "Find skater": the seat a sub is wanted for. */
 export const findWho = (kind: "skater" | "goalie", position: string | null) =>
-  `Find ${(
-    kind === "goalie"
-      ? POSITION_NAMES.G
-      : position && position in POSITION_NAMES
-        ? POSITION_NAMES[position as keyof typeof POSITION_NAMES]
-        : "skater"
-  ).toLowerCase()}`;
+  `Find ${subNoun(kind, position)[0]}`;
