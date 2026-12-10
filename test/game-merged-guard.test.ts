@@ -20,11 +20,11 @@ const NOT_MOVED: Record<string, string> = {
   game_changes:
     "deleted with the absorbed game by `merge` itself: the league row's change history ends with it",
   league_review:
-    "known gap: review rows stay on the absorbed id today; a handler would change what a Captain sees, so it is its own change",
+    "known gap (issue 188): review rows stay on the absorbed id today; a handler would change what a Captain sees, so it is its own change",
   league_approvals:
-    "known gap: a game-scoped approval stays on the absorbed id today; a handler would change who may play, so it is its own change",
+    "known gap (issue 188): a game-scoped approval stays on the absorbed id today; a handler would change who may play, so it is its own change",
   gameday_dms:
-    "known gap: a sent game-day message stays on the absorbed id today, so a later edit of it is not found; its own change",
+    "known gap (issue 188): a sent game-day message stays on the absorbed id today, so a later edit of it is not found; its own change",
 };
 
 /** Names every table with a `game_id` column that no handler moves and the list above does not excuse. */
