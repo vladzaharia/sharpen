@@ -218,7 +218,7 @@ export function setPhone(
   if (self && next === null)
     sql.exec(
       `INSERT INTO person_phone_meta (person_id, refused_at) VALUES (?, ?)
-       ON CONFLICT(person_id) DO UPDATE SET set_role = NULL, refused_at = excluded.refused_at`,
+       ON CONFLICT(person_id) DO UPDATE SET set_role = NULL, refused_at = excluded.refused_at, told_day = NULL`,
       personId,
       now,
     );
@@ -227,7 +227,8 @@ export function setPhone(
   if (next !== null)
     sql.exec(
       `INSERT INTO person_phone_meta (person_id, set_role) VALUES (?, ?)
-       ON CONFLICT(person_id) DO UPDATE SET set_role = excluded.set_role, refused_at = NULL`,
+       ON CONFLICT(person_id) DO UPDATE SET set_role = excluded.set_role, refused_at = NULL,
+         told_day = CASE WHEN excluded.set_role = 'self' THEN NULL ELSE told_day END`,
       personId,
       role,
     );

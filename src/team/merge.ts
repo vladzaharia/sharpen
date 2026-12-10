@@ -918,6 +918,25 @@ export function unlinkAccount(
     )
       miss(item.table);
   }
+  if (exists(sql, "person_phone_meta") && exists(sql, "person_phones")) {
+    // A refusal made while merged belongs to the account too, and no number comes back past it.
+    const refusedAt = sql
+      .exec<{ refused_at: number }>(
+        "SELECT refused_at FROM person_phone_meta WHERE person_id = ? AND refused_at >= ?",
+        to,
+        merge.at,
+      )
+      .toArray()[0]?.refused_at;
+    if (refusedAt !== undefined) {
+      sql.exec(
+        `INSERT INTO person_phone_meta (person_id, refused_at) VALUES (?, ?)
+         ON CONFLICT(person_id) DO UPDATE SET set_role = NULL, refused_at = excluded.refused_at`,
+        from,
+        refusedAt,
+      );
+      sql.exec("DELETE FROM person_phones WHERE person_id = ?", from);
+    }
+  }
   const prior = JSON.parse(merge.fields) as Fields;
   sql.exec(
     "UPDATE people SET name = ?, number = ?, team_id = ?, team_override = ? WHERE id = ?",

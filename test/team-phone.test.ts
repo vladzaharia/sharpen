@@ -349,6 +349,39 @@ describe("a refused number", () => {
       expect(notices(sql)).toHaveLength(1);
     }));
 
+  it("counts the day in Los Angeles, not UTC", () =>
+    inServer(({ sql, member }) => {
+      const player = member("1", ["b"]);
+      const cap = member("2", ["b", "cap"]);
+      // 07:30 UTC on 2023-11-15 is still the evening of the 14th in Los Angeles.
+      const early = Date.UTC(2023, 10, 15, 7, 30) / 1000;
+      setPhone(sql, cap, player, "4155550132", early, told);
+      expect(notices(sql)[0]?.id).toBe(`phone-set:${player}:2023-11-14`);
+      // 08:30 UTC is after midnight in Los Angeles: a new day, told again.
+      setPhone(sql, cap, player, "4155550133", early + 3600, told);
+      expect(notices(sql).map((n) => n.id)).toEqual([
+        `phone-set:${player}:2023-11-14`,
+        `phone-set:${player}:2023-11-15`,
+      ]);
+    }));
+
+  it("tells again when a Captain overrides after the person saved or cleared their own number the same day", () =>
+    inServer(({ sql, member }) => {
+      const player = member("1", ["b"]);
+      const cap = member("2", ["b", "cap"]);
+      setPhone(sql, cap, player, "4155550132", DAY, told);
+      setPhone(sql, player, player, "4155550140", DAY + 60, told);
+      setPhone(sql, cap, player, "4155550141", DAY + 120, told);
+      expect(notices(sql)).toHaveLength(1);
+      sql.exec("DELETE FROM notices");
+      setPhone(sql, cap, player, "4155550142", DAY + 180, told);
+      expect(notices(sql)).toHaveLength(0);
+      setPhone(sql, player, player, "", DAY + 240, told);
+      setPhone(sql, player, player, "4155550143", DAY + 250, told);
+      setPhone(sql, cap, player, "4155550144", DAY + 300, told);
+      expect(notices(sql)).toHaveLength(1);
+    }));
+
   it("queues no DM for the person's own number, a clear, or a person with no Discord account", () =>
     inServer(({ sql, member }) => {
       const player = member("1", ["b"]);
