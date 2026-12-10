@@ -94,7 +94,7 @@ try {
     const act = async (route) => {
       if (route.request().method() === "GET") {
         await route.fulfill({
-          json: { ...fixture, equipment, enabledModules },
+          json: { ...fixture, scope: "manager", equipment, enabledModules },
         });
         return;
       }

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
-import { CYCLES, cyclesLeft, OFFER_SETTING_LABELS } from "../src/copy";
+import { CYCLES, counted, cyclesLeft, OFFER_SETTING_LABELS } from "../src/copy";
 import { moduleOn, offersEnabled } from "../src/core/module-registry";
 import { OFFERS_LIVE } from "../src/core/offers";
 import { DEFAULT_TIMEZONE } from "../src/zones";
@@ -651,7 +651,9 @@ function PostsSettings({
           <div className="record">
             <span className="record-label">
               <strong>Post</strong>
-              <span>{data.settings.announcementDaysBefore} days before</span>
+              <span>
+                {counted(data.settings.announcementDaysBefore, "day")} before
+              </span>
             </span>
           </div>
           {data.panels.map((post) => (

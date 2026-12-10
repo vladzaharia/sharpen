@@ -289,12 +289,12 @@ describe("settings across servers and deliveries", () => {
 
   it("keeps a module on when an earlier switch is delivered again", async () => {
     const first = crypto.randomUUID();
-    await switchModule(admin, "team", false, first);
-    await switchModule(admin, "team", true);
-    await switchModule(admin, "team", false, first);
+    await switchModule(admin, "sharpening", false, first);
+    await switchModule(admin, "sharpening", true);
+    await switchModule(admin, "sharpening", false, first);
     expect(
       (await workshop().settingsRead(admin, guildId)).enabledModules,
-    ).toContain("team");
+    ).toContain("sharpening");
   });
 
   it("names a fresh server's own pool on its first read, and remembers the server", async () => {

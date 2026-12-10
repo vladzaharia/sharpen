@@ -12,9 +12,11 @@ const on = { on: true, players: true, manager: true };
 describe("operator menu groups", () => {
   it("lists Teams before Sharpening", () => {
     expect(names(operatorGroups({ scheduler: false, teams: on }))).toEqual([
-      [null, ["Overview"]],
       ["Teams", ["Games", "Players", "People", "Teams", "League"]],
-      ["Sharpening", ["Scan", "Sessions", "Hollows", "Requests", "Labels"]],
+      [
+        "Sharpening",
+        ["Overview", "Scan", "Sessions", "Hollows", "Requests", "Labels"],
+      ],
       [null, ["Settings"]],
     ]);
   });
@@ -24,7 +26,7 @@ describe("operator menu groups", () => {
       scheduler: false,
       teams: { on: true, players: false, manager: false },
     });
-    expect(names(groups)[1]).toEqual(["Teams", ["Games", "People", "Teams"]]);
+    expect(names(groups)[0]).toEqual(["Teams", ["Games", "People", "Teams"]]);
   });
 
   it("drops the whole Teams group while Teams is off", () => {
@@ -33,13 +35,20 @@ describe("operator menu groups", () => {
       teams: { on: false, players: false, manager: false },
     });
     expect(groups.map((group) => group.module)).toEqual([
-      "server",
       "sharpening",
       "server",
     ]);
-    expect(names(groups)[1]).toEqual([
+    expect(names(groups)[0]).toEqual([
       "Sharpening",
-      ["Scan", "Sessions", "Hollows", "Requests", "Labels", "People"],
+      [
+        "Overview",
+        "Scan",
+        "Sessions",
+        "Hollows",
+        "Requests",
+        "Labels",
+        "People",
+      ],
     ]);
   });
 
@@ -50,7 +59,6 @@ describe("operator menu groups", () => {
       teams: on,
     });
     expect(names(groups)).toEqual([
-      [null, ["Overview"]],
       [TEAM_MANAGEMENT, ["Games", "Players", "People", "Teams", "League"]],
       [null, ["Settings"]],
     ]);
@@ -60,16 +68,13 @@ describe("operator menu groups", () => {
     ).toBe("/teams");
   });
 
-  it("keeps Overview and Settings with both modules off", () => {
+  it("keeps Settings alone with both modules off", () => {
     const groups = operatorGroups({
       scheduler: false,
       sharpening: false,
       teams: { on: false, players: false, manager: false },
     });
-    expect(names(groups)).toEqual([
-      [null, ["Overview"]],
-      [null, ["Settings"]],
-    ]);
+    expect(names(groups)).toEqual([[null, ["Settings"]]]);
   });
 
   it("gives an organizer Sessions alone", () => {

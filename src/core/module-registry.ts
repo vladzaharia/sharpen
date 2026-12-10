@@ -182,6 +182,8 @@ const CALLS: Record<string, Owner> = {
     "authorized",
     "bootstrap",
     "bootstrapGuildDirectory",
+    "ensureBootstrapped",
+    "profileModules",
     "dashboard",
     "settingsRead",
     "submitSettings",
