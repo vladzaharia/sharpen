@@ -15,6 +15,7 @@ import { registerForTests } from "../../src/stick-puck/testing";
 import {
   addDays,
   assertUniqueRefs,
+  localDate,
   logRejected,
   splitLocal,
   zonedEpoch,
@@ -178,6 +179,9 @@ export const scalePlain = {
   },
 } satisfies AdapterDescriptor<"scaleplain", ScalePlainConfig>;
 
+/** The `nextKey` of each request `scaleToken` was asked to read a horizon against. Emptied before each test. */
+export const listedFrom: string[] = [];
+
 export type ScaleTokenConfig = { adapter: "scaletoken"; host: string };
 /** Days one scaleToken page covers. */
 const TOKEN_PAGE_DAYS = 4;
@@ -218,6 +222,12 @@ export const scaleToken = {
   refreshMs: REFRESH,
   reportsSpots: true,
   maxPages: 5,
+
+  listedThrough: (body, request) => {
+    listedFrom.push(new URLSearchParams(request.body).get("nextKey") ?? "");
+    const { maxDate } = JSON.parse(body) as Partial<TokenDoc>;
+    return maxDate || null;
+  },
 
   isConfig(value): value is ScaleTokenConfig {
     const v = recordOf(value);
@@ -422,6 +432,7 @@ type Switches = {
   hops: Map<string, number | { to: string }>;
   page: Map<string, string>;
   cookie: Map<string, { page: "session" | "data"; line: string }[]>;
+  list: Map<string, number>;
 };
 const switches: Switches = {
   fail: new Map(),
@@ -430,6 +441,7 @@ const switches: Switches = {
   hops: new Map(),
   page: new Map(),
   cookie: new Map(),
+  list: new Map(),
 };
 /** Sessions a token host opened: sid to token. */
 const sessions = new Map<string, Map<string, string>>();
@@ -467,6 +479,10 @@ export const setCookieOn = (
     { page, line },
   ]);
 
+/** The token host lists only `days` days from today (1 = today only): its answers end there and say so in `maxDate`. */
+export const listDays = (host: string, days: number) =>
+  switches.list.set(host, days);
+
 const plainDoc = (url: URL, kind: SessionKind): PlainDoc => {
   const from = url.searchParams.get("from") ?? "";
   const to = url.searchParams.get("to") ?? "";
@@ -494,7 +510,13 @@ const plainDoc = (url: URL, kind: SessionKind): PlainDoc => {
 };
 
 const tokenDoc = (url: URL, form: URLSearchParams, kind: SessionKind) => {
-  const maxDate = form.get("maxDate") ?? "";
+  const days = switches.list.get(url.hostname);
+  const asked = form.get("maxDate") ?? "";
+  const today = localDate(Math.floor(Date.now() / 1000), SCALE.timeZone);
+  const maxDate =
+    days === undefined || addDays(today, days - 1) > asked
+      ? asked
+      : addDays(today, days - 1);
   const start = form.get("nextKey") ?? form.get("from") ?? "";
   const mine = rinks.filter(
     (r) => tokenConfigOf(r, kind)?.host === url.hostname,
@@ -502,7 +524,7 @@ const tokenDoc = (url: URL, form: URLSearchParams, kind: SessionKind) => {
   const items: TokenDoc["items"] = [];
   let day = start;
   for (let i = 0; i < TOKEN_PAGE_DAYS; i++, day = addDays(day, 1))
-    for (const rink of mine) {
+    for (const rink of days !== undefined && day > maxDate ? [] : mine) {
       const base = {
         id: `${rink.id}-${day}-${kind}`,
         rink: rink.id,
@@ -514,7 +536,11 @@ const tokenDoc = (url: URL, form: URLSearchParams, kind: SessionKind) => {
       items.push({ ...base, entry: "Player", left: 8, capacity: 20 });
       items.push({ ...base, entry: "Goalie", left: 1, capacity: 2 });
     }
-  return { nextKey: day, maxDate, items } satisfies TokenDoc;
+  return {
+    nextKey: days !== undefined && day > maxDate ? null : day,
+    maxDate,
+    items,
+  } satisfies TokenDoc;
 };
 
 /** The session page, the redirects before it, and the data POST of a token host. */
@@ -639,12 +665,14 @@ export function useScale({ token = false } = {}) {
   afterAll(() => unregister());
   beforeEach(() => {
     scaleCalls.length = 0;
+    listedFrom.length = 0;
     switches.fail.clear();
     switches.robots.clear();
     switches.expire.clear();
     switches.hops.clear();
     switches.page.clear();
     switches.cookie.clear();
+    switches.list.clear();
     sessions.clear();
     opened = 0;
     vi.setSystemTime(Date.parse("2026-12-01T16:00:00Z"));

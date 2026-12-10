@@ -408,6 +408,8 @@ export const TOUR_COPY = {
 export const noStickAndPuck = (range: string) => `No Stick and Puck ${range}`;
 export const SCHEDULE_REFUSED = "You can’t create sessions here";
 export const SCHEDULE_NOT_AVAILABLE = "Schedule not available";
+export const NOT_LISTED_YET = "Not listed yet";
+export const listedThrough = (day: string) => `Listed through ${day}`;
 export const GOING = "Going";
 /** A web request that does not match what the server expects. */
 export const REQUEST_OUT_OF_DATE = "This request is out of date.";
