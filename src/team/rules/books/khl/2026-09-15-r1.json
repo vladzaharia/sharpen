@@ -1,0 +1,225 @@
+{
+  "schemaVersion": 1,
+  "edition": "2026-09-15",
+  "revision": 1,
+  "effectiveFrom": null,
+  "reviewBy": "2027-06-30",
+  "documents": [
+    {
+      "id": "guidelines",
+      "url": "https://krakenhockeyleague.com/uploads/9941/files/KrakenLeagueGuidelinesandRules_v5.7.2026.pdf",
+      "sha256": "9a691053823f8b1c635fbac81b20bcdf66878e4d10ef8910046ab474f1d4ad2e",
+      "pageOffset": 0
+    }
+  ],
+  "claims": {
+    "penalty_length": {
+      "value": {
+        "early": {
+          "minor": 180,
+          "major": 420,
+          "misconduct": 600
+        },
+        "late": {
+          "minor": 120,
+          "major": 300,
+          "misconduct": 600
+        },
+        "carryoverReduction": {
+          "numerator": 1,
+          "denominator": 3
+        },
+        "overtimeExpands": false
+      },
+      "rule": "p.12 to 13, 1, 2, 5",
+      "page": 12
+    },
+    "three_penalty_limit": {
+      "value": {
+        "limit": 3,
+        "counts": {
+          "misconduct": 1,
+          "doubleMinor": 2,
+          "penaltyShot": 1,
+          "delayedWithGoal": 1,
+          "benchMinor": 0
+        }
+      },
+      "rule": "p.13, 7 to 10; 3 Penalties in 1 Game, 1",
+      "page": 13
+    },
+    "three_penalty_ladder": {
+      "value": {
+        "steps": [
+          {
+            "occurrence": 3,
+            "games": 1
+          },
+          {
+            "occurrence": 4,
+            "games": 2
+          },
+          {
+            "occurrence": 5,
+            "games": 4
+          },
+          {
+            "occurrence": 6,
+            "games": 8
+          }
+        ],
+        "committeeFrom": 7
+      },
+      "rule": "p.14, 2",
+      "page": 14
+    },
+    "major_minimum": {
+      "value": {
+        "games": 2
+      },
+      "rule": "p.14, Major and Misconduct 1",
+      "page": 14
+    },
+    "second_major_minimum": {
+      "value": {
+        "games": 4
+      },
+      "rule": "p.14, Major and Misconduct 2",
+      "page": 14
+    },
+    "third_major_minimum": {
+      "value": {
+        "games": 20
+      },
+      "rule": "p.14, Major and Misconduct 3",
+      "page": 14
+    },
+    "game_misconduct_games": {
+      "inherit": true
+    },
+    "match_minimum": {
+      "inherit": true
+    },
+    "window_months": {
+      "value": {
+        "months": 12,
+        "rolling": true
+      },
+      "rule": "p.14, 2",
+      "page": 14
+    },
+    "appeal_minimum_games": {
+      "value": {
+        "games": 3
+      },
+      "rule": "p.21, Appeals 1, 2",
+      "page": 21
+    },
+    "appeal_days": {
+      "value": {
+        "days": 7
+      },
+      "rule": "p.21, Appeals 1, 2",
+      "page": 21
+    },
+    "roster_skaters": {
+      "value": {
+        "min": 9,
+        "max": 24
+      },
+      "rule": "p.6, Team Rosters 2",
+      "page": 6
+    },
+    "roster_goalies": {
+      "value": {
+        "min": 1,
+        "max": 1
+      },
+      "rule": "p.6, Team Rosters 2",
+      "page": 6
+    },
+    "start_minimum": {
+      "inherit": true
+    },
+    "forfeit_below": {
+      "inherit": true
+    },
+    "playoff_minimum_games": {
+      "value": {
+        "fallWinter": 8,
+        "summer": 4
+      },
+      "rule": "p.16, Supp. Rule 3, 3",
+      "page": 16
+    },
+    "division_gap": {
+      "value": {
+        "divisions": 2
+      },
+      "rule": "p.16, Supp. Rule 3, 8",
+      "page": 16
+    },
+    "forfeit_playoff_risk": {
+      "value": {
+        "forfeits": 3
+      },
+      "rule": "p.8",
+      "page": 8
+    },
+    "ineligible_ladder": {
+      "value": {
+        "steps": [
+          {
+            "occurrence": 1,
+            "effect": "forfeit",
+            "captainGamesMin": 2
+          },
+          {
+            "occurrence": 2,
+            "effect": "playoff-ban",
+            "captainGamesMin": 10
+          },
+          {
+            "occurrence": 3,
+            "effect": "season-forfeited",
+            "captainGamesMin": null
+          }
+        ]
+      },
+      "rule": "p.15 to 16, Supp. Rule 3, 2",
+      "page": 15
+    },
+    "reentry_total_games": {
+      "value": {
+        "games": 20
+      },
+      "rule": "p.15, Supp. Rule 1, 1",
+      "page": 15
+    },
+    "served_on_forfeit": {
+      "unset": true,
+      "leagueDecides": true
+    },
+    "served_across_teams": {
+      "unset": true,
+      "leagueDecides": true
+    },
+    "count_game_misconduct_with_major": {
+      "unset": true,
+      "leagueDecides": true
+    },
+    "count_match": {
+      "unset": true,
+      "leagueDecides": true
+    },
+    "reentry_window": {
+      "unset": true,
+      "leagueDecides": true
+    }
+  },
+  "entries": [],
+  "gaps": [],
+  "notes": [
+    "Converted from the app's seed. Unchecked. The four keys USA Hockey states are inherited; the five the league leaves open are unset."
+  ]
+}

@@ -3575,6 +3575,11 @@
     min-inline-size: 0;
     padding-block-start: var(--space-sm);
   }
+  .game-panel {
+    display: grid;
+    gap: var(--space);
+    min-inline-size: 0;
+  }
   .game-header {
     display: flex;
     align-items: center;
@@ -3621,11 +3626,19 @@
   }
   .filter-chips .segmented {
     display: flex;
+    gap: var(--space-sm);
   }
   .filter-chips .segmented > .button {
     flex: 1 1 0;
+    flex-direction: column;
+    gap: 0;
     min-inline-size: 0;
+    block-size: auto;
+    padding-block: 0.2rem;
     padding-inline: 0.3rem;
+    line-height: 1.2;
+    white-space: normal;
+    text-align: center;
   }
   .filter-chips .segmented > .button > b {
     font-variant-numeric: tabular-nums;
@@ -3759,6 +3772,66 @@
     background: transparent;
     color: var(--warning);
   }
+  .game-tabs {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    border-block-end: 1px solid var(--line);
+  }
+  .game-tabs [role="tab"] {
+    min-block-size: 2.75rem;
+    border: 0;
+    border-block-end: 3px solid transparent;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-weight: var(--weight-strong);
+    cursor: pointer;
+  }
+  .game-tabs [role="tab"][aria-selected="true"] {
+    border-block-end-color: var(--accent);
+    color: var(--ink);
+  }
+  /* An alert in the page, with its one fix and Dismiss. */
+  .alert-banner {
+    padding-block: 0.4rem;
+    padding-inline-end: 0.4rem;
+  }
+  .alert-banner.is-dealt {
+    color: var(--muted);
+    background: var(--raised);
+    border-inline-start-color: var(--line-strong);
+  }
+  .alert-text {
+    flex: 1 1 10rem;
+    display: grid;
+    min-inline-size: 0;
+    font-weight: var(--weight-strong);
+  }
+  .alert-claim {
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: normal;
+  }
+  .alert-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+  }
+  .alert-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--space-sm);
+  }
+  .filter-chips .button.is-warning b {
+    color: var(--warning);
+  }
+  .jersey-number-gap {
+    flex: none;
+    inline-size: 2.6rem;
+  }
   .dock-line {
     flex: 1 1 100%;
     display: flex;
@@ -3778,6 +3851,19 @@
   }
   .work-choice--list {
     flex-direction: column;
+  }
+  /* A pick list in a sheet: plain rows with dividers, the choice shown by its radio. */
+  .pick-list {
+    gap: 0;
+  }
+  .pick-list .work-option {
+    background: none;
+    border: 0;
+    border-radius: 0;
+    padding-inline: 0;
+  }
+  .pick-list .work-option + .work-option {
+    border-block-start: 1px solid var(--line);
   }
   .conflict-list {
     list-style: none;

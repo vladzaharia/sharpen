@@ -1,3 +1,4 @@
+import { SCRATCH as SCRATCH_WORD } from "../copy";
 import { InputError } from "../errors";
 import { registeredAnswers, registeredFor } from "./availability";
 import { buildLineup, type LineupPlayer, type Position } from "./lineup";
@@ -115,7 +116,7 @@ export function slotWords(slot: string): string {
   const n = slotLine(slot);
   switch (slotKind(slot)) {
     case "line":
-      return `Line ${n} ${slotPosition(slot) === "C" ? "Center" : "Wing"}`;
+      return `Line ${n} ${slotPosition(slot) === "C" ? "center" : "wing"}`;
     case "pair":
       return `D pair ${n}`;
     case "goal":
@@ -125,7 +126,7 @@ export function slotWords(slot: string): string {
     case "unplaced":
       return "Not placed";
     case "scratch":
-      return "Not playing";
+      return SCRATCH_WORD;
   }
 }
 
@@ -720,7 +721,7 @@ export const SCRATCH = "scratch";
 
 /**
  * A Captain's or Alternate's move (Move… then Move to…): into an open slot, a swap with the player there,
- * to Spare, or to Not playing. The slots it fills are locked; the slot it empties opens for the next rebuild.
+ * to Spare, or to Scratch. The slots it fills are locked; the slot it empties opens for the next rebuild.
  */
 export function moveSlot(
   sql: Sql,

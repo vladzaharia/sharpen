@@ -45,7 +45,7 @@ export function remindersModal(submitId: string, current: ReminderLevel) {
                   label: level.label,
                   value: level.value,
                   description: level.description,
-                  emoji: componentEmoji(level.emoji),
+                  emoji: level.emoji && componentEmoji(level.emoji),
                   default: level.value === current,
                 })),
               ),
@@ -98,7 +98,9 @@ export function dmRemindersSubmit(context: TeamContext) {
   return privateMessage(
     richMessage(
       "Reminders saved",
-      [`${textEmoji(level.emoji)} ${level.label} · ${level.description}`],
+      [
+        `${level.emoji ? `${textEmoji(level.emoji)} ` : ""}${level.label} · ${level.description}`,
+      ],
       [
         {
           type: 1,

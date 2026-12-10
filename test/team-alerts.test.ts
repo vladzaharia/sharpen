@@ -474,7 +474,7 @@ describe("alert titles", () => {
 });
 
 describe("claim", () => {
-  it("the first claim wins and the loser is told who has it", async () => {
+  it("a claim says who is on it; a later one takes it over", async () => {
     await seed();
     const g = await game(nowSeconds() + 10 * HOUR);
     const { id } = await inServer((core) =>
@@ -483,7 +483,7 @@ describe("claim", () => {
         teamId: "t1",
         gameId: g,
         mention: true,
-        title: "Cancelled",
+        title: "Late out",
         lines: [],
         now: nowSeconds(),
       }),
@@ -492,9 +492,9 @@ describe("claim", () => {
       claimAlert(core, id, "kim", nowSeconds()),
       claimAlert(core, id, "raj", nowSeconds()),
     ]);
-    expect(results[0]).toMatchObject({ won: true });
-    expect(results[1]).toMatchObject({ won: false, by: "kim" });
-    expect((await alerts())[0]?.claimed_by).toBe("kim");
+    expect(results[0]).toMatchObject({ previous: null });
+    expect(results[1]).toMatchObject({ previous: "kim" });
+    expect((await alerts())[0]?.claimed_by).toBe("raj");
   });
 
   const press = (
@@ -515,7 +515,7 @@ describe("claim", () => {
         } as TeamContext) as object,
     );
 
-  it("opens the game panel for the winner, tells the loser, refuses a player, and replays a redelivery", async () => {
+  it("opens the game panel for each Captain or Alternate, who takes the claim over, refuses a player, and replays a redelivery", async () => {
     await seed();
     const g = await game(nowSeconds() + 10 * HOUR);
     const { id } = await inServer((core) =>
@@ -524,7 +524,7 @@ describe("claim", () => {
         teamId: "t1",
         gameId: g,
         mention: true,
-        title: "Cancelled",
+        title: "Late out",
         lines: [],
         now: nowSeconds(),
       }),
@@ -538,11 +538,12 @@ describe("claim", () => {
     expect(won.data.flags & 64).toBe(64);
     expect(text(won)).toContain(`tm:game:${g}:answers`);
     expect((await alerts())[0]?.claimed_by).toBe("kim");
-    const lost = await press(raj, [role, alternateRole], ref);
-    expect(text(lost)).toContain("Kim");
-    expect(text(lost)).toContain("is on it");
-    expect(text(lost)).toContain(`tm:game:${g}:manage`);
-    expect((await alerts())[0]?.claimed_by).toBe("kim");
+    const second = (await press(raj, [role, alternateRole], ref)) as {
+      type: number;
+    };
+    expect(second.type).toBe(4);
+    expect(text(second)).toContain(`tm:game:${g}:answers`);
+    expect((await alerts())[0]?.claimed_by).toBe("raj");
     const refused = await press(pat, [role], ref);
     expect(text(refused)).toContain("Captains and alternates only");
     // The same interaction delivered twice: the first reply, nothing written again.
@@ -568,7 +569,7 @@ describe("the Captains thread", () => {
         teamId: "t1",
         gameId: g,
         mention: true,
-        title: "Cancelled",
+        title: "Late out",
         lines: ["Was now"],
         now: nowSeconds(),
       }),
@@ -621,7 +622,7 @@ describe("the Captains thread", () => {
     await alarm();
     const sent = path(`/channels/${thread}/messages`, "POST");
     expect(sent.length).toBeGreaterThanOrEqual(1);
-    const alertSend = sent.find((c) => text(c.body).includes("Cancelled"));
+    const alertSend = sent.find((c) => text(c.body).includes("Late out"));
     expect(alertSend).toBeDefined();
     expect(
       (
@@ -629,7 +630,7 @@ describe("the Captains thread", () => {
       ).allowed_mentions?.users.sort(),
     ).toEqual([kim, raj]);
     expect(text(alertSend?.body)).toContain(`<@${kim}>`);
-    expect(text(alertSend?.body)).toContain("Manage Game");
+    expect(text(alertSend?.body)).toContain("Manage game");
   });
 
   it("links every post the loop publishes into its own server", async () => {
@@ -975,7 +976,7 @@ describe("the direct message fallback", () => {
           teamId: "t1",
           gameId: g,
           mention: true,
-          title: "Cancelled",
+          title: "Late out",
           lines: ["Was soon"],
           now: nowSeconds(),
         }),
@@ -1032,7 +1033,7 @@ describe("the direct message fallback", () => {
         teamId: "t1",
         gameId: g,
         mention: true,
-        title: "Cancelled",
+        title: "Late out",
         lines: [],
         now: nowSeconds(),
       }),
@@ -1052,7 +1053,7 @@ describe("the direct message fallback", () => {
         teamId: "t1",
         gameId: g,
         mention: true,
-        title: "Cancelled",
+        title: "Late out",
         lines: [],
         now: nowSeconds(),
       }),
@@ -1078,7 +1079,7 @@ describe("the direct message fallback", () => {
         teamId: "t1",
         gameId: g,
         mention: true,
-        title: "Cancelled",
+        title: "Late out",
         lines: [],
         now: nowSeconds(),
       }),
@@ -1173,7 +1174,7 @@ describe("quiet hours", () => {
 });
 
 describe("the status card", () => {
-  it("is posted with the card, edited in place as answers change, and has Manage Game", async () => {
+  it("is posted with the card, edited in place as answers change, and has Manage game", async () => {
     await seed();
     const g = await game(nowSeconds() + 30 * HOUR);
     discord();

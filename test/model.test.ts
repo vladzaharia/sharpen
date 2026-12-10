@@ -23,8 +23,8 @@ describe("Pacific times and Discord contracts", () => {
     expect(content).toContain(config.description);
     expect(content).not.toContain("Available");
     expect(content).not.toContain("100000000000000004");
-    expect(content).not.toContain("Reserve Slot");
-    expect(content).not.toContain("Cancel Reservation");
+    expect(content).not.toContain("Reserve slot");
+    expect(content).not.toContain("Cancel reservation");
     expect(content).not.toContain("FIRE");
     expect(content).not.toContain("thumbnail");
   });

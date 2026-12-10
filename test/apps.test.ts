@@ -71,7 +71,7 @@ function grants(
 }
 
 describe("app grants", () => {
-  it("gives Game Day to a Captain or Alternate with the team module on, listing their teams", async () => {
+  it("gives Game day to a Captain or Alternate with the team module on, listing their teams", async () => {
     const result = await grants(member(["b", "p", "cap"]));
     expect(result.apps.map((app) => app.id)).toEqual(["gameday"]);
     expect(result.apps[0]?.grant.teams?.map((team) => team.name)).toEqual([
@@ -112,7 +112,7 @@ describe("app grants", () => {
     });
   });
 
-  it("gives Game Day to nobody who is only a player, or an administrator without a rank", async () => {
+  it("gives Game day to nobody who is only a player, or an administrator without a rank", async () => {
     expect((await grants(member(["b"]))).apps).toEqual([]);
     const administrator = {
       ...member([], "100000000000000051"),
@@ -121,7 +121,7 @@ describe("app grants", () => {
     expect((await grants(administrator)).apps).toEqual([]);
   });
 
-  it("hides Game Day while the team module is off", async () => {
+  it("hides Game day while the team module is off", async () => {
     expect((await grants(member(["b", "cap"]), { modules: [] })).apps).toEqual(
       [],
     );

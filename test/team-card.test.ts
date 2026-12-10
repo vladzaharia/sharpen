@@ -422,7 +422,7 @@ describe("answers", () => {
     expect((await revision())[0]).toBe((before[0] ?? 0) + 1);
     expect(
       text(await workshop().handle(click(`tm:game:${id}:maybe`))),
-    ).toContain("You're a Maybe");
+    ).toContain("You're a maybe");
     expect(text(await workshop().handle(click(`tm:game:${id}:out`)))).toContain(
       "You're out",
     );
@@ -577,8 +577,8 @@ describe("the card", () => {
     });
     expect(JSON.stringify(card)).toContain("Cancelled");
     expect(JSON.stringify(card)).not.toContain(`tm:game:${id}:in`);
-    // Only My Games: the profile control belongs to My Games alone.
-    expect(JSON.stringify(card)).toContain("My Games");
+    // Only My games: the profile control belongs to My games alone.
+    expect(JSON.stringify(card)).toContain("My games");
     expect(JSON.stringify(card)).not.toContain("profile:activity");
   });
 });
@@ -595,7 +595,7 @@ describe("/team", () => {
     expect(before).toContain("You haven't answered");
     expect(before).toContain(`tm:game:${id}:in`);
     await workshop().handle(click(`tm:game:${id}:maybe`));
-    expect(text(await workshop().handle(team()))).toContain("You're a Maybe");
+    expect(text(await workshop().handle(team()))).toContain("You're a maybe");
   });
 
   it("says so when there are no games, and nothing is reachable with teams off", async () => {

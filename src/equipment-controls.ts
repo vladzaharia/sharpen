@@ -2,7 +2,7 @@ import { ActionRowBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
 import { guildActor, managedServers } from "./auth";
 import { webUrl } from "./discord-layout";
 import { privateMessage, privateReply, richMessage } from "./discord-ui";
-import { componentEmoji, textEmoji } from "./emojis";
+import { componentEmoji } from "./emojis";
 import type { Env } from "./env";
 import { InputError } from "./model";
 import { type Interaction, isSnowflake, type MessageRows } from "./protocol";
@@ -106,7 +106,7 @@ export async function equipmentInteraction(
   ) {
     return privateMessage(
       richMessage(
-        `${textEmoji("pool")} Leave shared equipment for good?`,
+        "Leave shared equipment for good?",
         [
           "This server will use its own rings. It cannot share equipment again. The shared pool keeps its ring counts and history.",
         ],
@@ -150,7 +150,7 @@ export async function equipmentInteraction(
   }
   if (pool.exclusive) {
     const message = richMessage(
-      `${textEmoji("pool")} Own equipment`,
+      "Own equipment",
       ["Sharing permanently disabled."],
       SETTINGS,
     );
@@ -205,12 +205,8 @@ export async function equipmentInteraction(
       ],
     });
   const message = richMessage(
-    `${textEmoji("pool")} Equipment pool`,
-    [
-      pool.members.length > 1
-        ? `Shared · ${pool.members.length} servers`
-        : "Own equipment",
-    ],
+    "Equipment pool",
+    pool.members.length > 1 ? [`Shared · ${pool.members.length} servers`] : [],
     rows,
   );
   return i.message?.flags && i.message.flags & 64

@@ -327,7 +327,7 @@ describe("attendance-confirm and attendance-all-showed", () => {
     });
   });
 
-  it("uses the roster without Not playing once one exists", async () => {
+  it("uses the roster without Scratch once one exists", async () => {
     await seed();
     const g = await game(nowSeconds() - HOUR);
     await inServer((sql) => {
@@ -538,7 +538,7 @@ describe("the game", () => {
     expect(await rows("ca_alerts")).toEqual([]);
   });
 
-  it("moves its poll revision on every Game Day change, a card answer included", async () => {
+  it("moves its poll revision on every Game day change, a card answer included", async () => {
     await seed();
     const g = await game(nowSeconds() + HOUR);
     const read = (since: number | null) =>

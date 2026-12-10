@@ -11,6 +11,7 @@ import {
   type SyncBatch,
   type SyncJob,
 } from "./provider.ts";
+import { LEAGUE_SOURCES } from "./sources.ts";
 import {
   decodeEntities,
   htmlText,
@@ -818,23 +819,7 @@ export const khlProvider: LeagueProvider = {
   id: "khl",
   capabilities(scope) {
     if (scope === "off") return new Set();
-    const schedule = [
-      "schedule",
-      "results",
-      "teamIds",
-      "logos",
-      "rulesFile",
-    ] as const;
-    if (scope === "schedule") return new Set(schedule);
-    return new Set([
-      ...schedule,
-      "roster",
-      "playerIds",
-      "sheet",
-      "suspensions",
-      "playerHome",
-      "restricted",
-    ]);
+    return new Set(LEAGUE_SOURCES.khl.scopes[scope]);
   },
   plan(job, ctx) {
     if (ctx.scope === "off") return [];

@@ -6,6 +6,7 @@ import {
 } from "../../core/team-logos";
 import { InputError } from "../../model";
 import { effectiveScope } from "./jobs";
+import { LEAGUE_SOURCE_IDS } from "./sources";
 import { reviveLogo } from "./sync";
 
 /** What the League tile of a team shows (design 11.4). "ready" has an image and no badge. */
@@ -163,7 +164,7 @@ export async function syncLeagueLogos(core: Core, nowMs = Date.now()) {
     store: async (hash, bytes, mime) => logos.store(hash, bytes, mime, nowMs),
     image: async (hash) => logos.image(hash),
     leagueImage: async (hash) => {
-      for (const provider of ["khl"]) {
+      for (const provider of LEAGUE_SOURCE_IDS) {
         const image = await league.feed(provider).image(hash);
         if (image) return { bytes: image.bytes, mime: image.mime as string };
       }
