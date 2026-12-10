@@ -32,6 +32,7 @@ import {
   pairs,
   passesPerBlade,
   REQUEST_OUT_OF_DATE,
+  RINK_UNAVAILABLE,
   SCHEDULE_REFUSED,
   SERVER_PAUSED,
   SERVER_PAUSED_OPEN,
@@ -365,9 +366,10 @@ import {
   linkedCompanies,
   lookupRinkTeam,
   pickRinkGame,
-  RINK_PACK,
   type RinkStatus,
+  rinkFeed,
   rinkView,
+  rinkWake,
   settleRinks,
   syncRinks,
   unlinkRinkTeam,
@@ -982,6 +984,8 @@ export class Workshop extends DurableObject<Env> {
       );
       // A maximum saved while paused moved nobody; the seats settle now.
       if (!on) this.ctx.storage.transactionSync(() => this.settleTeams());
+      // A paused server is let go at the rink feed; a resumed one is told again.
+      await this.tellRinks();
       await this.schedule();
     }
     return { suspended: on };
@@ -1010,6 +1014,7 @@ export class Workshop extends DurableObject<Env> {
     });
     if (outcome === "unknown") throw new InputError("Choose a Discord server.");
     if (outcome === "busy") return false;
+    await this.tellRinks();
     await this.schedule();
     return true;
   }
@@ -1425,15 +1430,13 @@ export class Workshop extends DurableObject<Env> {
     if (!access.manager) return null;
     const core = this.leagueCore();
     const status: RinkStatus = {};
-    if (core.rinks)
-      for (const company of linkedCompanies(core, teamId))
-        try {
-          status[company] = await core.rinks
-            .feed(RINK_PACK)
-            .gamesStatus({ company });
-        } catch {
-          // The row shows no state for a company the feed cannot answer for.
-        }
+    for (const company of linkedCompanies(core, teamId))
+      try {
+        const answer = await rinkFeed(core, company)?.gamesStatus({ company });
+        if (answer) status[company] = answer;
+      } catch {
+        // The row shows no state for a company the feed cannot answer for.
+      }
     return rinkView(core, teamId, status, Math.floor(Date.now() / 1000));
   }
   /** Looks a team up on its rink's schedule, confirms a candidate, unlinks it or picks a game for an event (design 4.1); managers only. Safe to send twice. */
@@ -1462,10 +1465,11 @@ export class Workshop extends DurableObject<Env> {
           typeof payload.season === "string" && payload.season
             ? payload.season
             : undefined;
+        if (!core.league?.guildId) throw new InputError(RINK_UNAVAILABLE);
         const answer = await lookupRinkTeam(
           core,
           {
-            serverId: core.league?.guildId ?? "",
+            serverId: core.league.guildId,
             teamId,
             company,
             ...(season ? { seasonHint: season } : {}),
@@ -1511,7 +1515,17 @@ export class Workshop extends DurableObject<Env> {
           },
         );
       }
-      await syncRinks(core, Date.now(), payload.op !== "look");
+      // The change is committed; a feed that cannot be read now is read again at the next wake.
+      try {
+        await syncRinks(core, Date.now(), payload.op !== "look");
+      } catch (error) {
+        console.warn(
+          JSON.stringify({
+            event: "rink_sync_failed",
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        );
+      }
       await this.schedule();
       return { result };
     } catch (error) {
@@ -2287,7 +2301,7 @@ export class Workshop extends DurableObject<Env> {
         this.profiles.batch(result.batchId),
         this.serverId(),
       );
-    if (payload.action === "team-delete") await settleRinks(this.leagueCore());
+    if (payload.action === "team-delete") await this.tellRinks();
     try {
       await this.flushEquipment();
     } finally {
@@ -7218,8 +7232,11 @@ export class Workshop extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
-    // A paused server does no ticks and has no alarm until it is resumed.
-    if (this.suspended()) return this.ctx.storage.deleteAlarm();
+    // A paused server does no ticks; its alarm only lets the rink feed go, until that is done.
+    if (this.suspended()) {
+      await this.tellRinks();
+      return this.schedule();
+    }
     if (!this.flushing)
       this.flushing = this.deliver().finally(() => {
         this.flushing = undefined;
@@ -7251,6 +7268,8 @@ export class Workshop extends DurableObject<Env> {
         this.env.DISCORD_BOT_TOKEN,
       );
     const enabled = this.enabledModules();
+    // With Teams off or broken its tick does not run, and the rink feed is still let go.
+    if (!enabled.has("team")) await this.tellRinks();
     // Sharpening's tick runs first, so a session it adds publishes in this pass; while it is off, series and requests wait.
     const sharpening = this.modules.find(({ id }) => id === "sharpening");
     if (sharpening && enabled.has("sharpening"))
@@ -7560,10 +7579,22 @@ export class Workshop extends DurableObject<Env> {
         });
   }
   /** Teams off: the league feed refuses whatever this server still has queued (5.1), and nothing new is planned. */
+  private async tellRinks() {
+    try {
+      await settleRinks(this.leagueCore());
+    } catch (error) {
+      console.warn(
+        JSON.stringify({
+          event: "rink_settle_failed",
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    }
+  }
   private async afterModuleSwitch(guildId: string) {
     if (this.enabledModules().has("team")) return;
     this.ctx.storage.kv.delete("league-plan");
-    await settleRinks(this.leagueCore());
+    await this.tellRinks();
     await Promise.all(
       LEAGUE_SOURCE_IDS.map((source) =>
         this.env.LEAGUE_FEEDS.getByName(source)
@@ -8067,7 +8098,14 @@ export class Workshop extends DurableObject<Env> {
     );
   }
   private async schedule(): Promise<void> {
-    if (this.suspended()) return this.ctx.storage.deleteAlarm();
+    if (this.suspended()) {
+      const wake = rinkWake({ storage: this.ctx.storage });
+      if (wake.length)
+        return this.ctx.storage.setAlarm(
+          Math.max(Date.now() + 100, Math.min(...wake)),
+        );
+      return this.ctx.storage.deleteAlarm();
+    }
     const now = Date.now();
     const times: number[] = [];
     const sync = this.ctx.storage.kv.get<{ next: number }>("member-sync");
@@ -8129,6 +8167,10 @@ export class Workshop extends DurableObject<Env> {
       if (enabled.has(module.id))
         for (const time of moduleWake(this.ctx.storage, module))
           times.push(Math.max(now + 100, time));
+    // The rink feed is let go while Teams is off or broken, which no module wake covers.
+    if (!enabled.has("team"))
+      for (const time of rinkWake({ storage: this.ctx.storage }))
+        times.push(Math.max(now + 100, time));
     // An overdue sweep runs now; one that threw waits for its backoff, not a spin.
     const sweep = enabled.has("team") ? teamWake(this.ctx.storage.sql) : null;
     if (sweep !== null)

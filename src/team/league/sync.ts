@@ -1449,6 +1449,19 @@ export function moveDependents(
   sql.exec("DELETE FROM nudges WHERE game_id = ?", from);
   moveRoster(sql, from, to);
   sql.exec("UPDATE ca_alerts SET game_id = ? WHERE game_id = ?", to, from);
+  // A rink event matched to the absorbed game follows the survivor, and its pick with it; where the survivor holds a live event already, the absorbed one is freed for the next match.
+  if (tableExists(sql, "game_rink_events")) {
+    sql.exec(
+      "UPDATE game_rink_events SET game_id = NULL, matched = NULL WHERE game_id = ?1 AND gone_at IS NULL AND EXISTS (SELECT 1 FROM game_rink_events k WHERE k.team_id = game_rink_events.team_id AND k.game_id = ?2 AND k.gone_at IS NULL)",
+      from,
+      to,
+    );
+    sql.exec(
+      "UPDATE game_rink_events SET game_id = ? WHERE game_id = ?",
+      to,
+      from,
+    );
+  }
   // Where both games have a row, a real mark beats a cleared one whichever side it is on, then the higher version; a tie keeps the surviving game's.
   for (const [table, key, value] of [
     ["attendance", "person_id", "status"],

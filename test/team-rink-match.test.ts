@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { zonedEpoch } from "../src/stick-puck/time";
 import {
-  instantsOf,
   localDate,
   MATCH_WINDOW_SECONDS,
   type MatchEvent,
@@ -10,10 +10,8 @@ import {
 
 const ZONE = "America/Los_Angeles";
 /** An instant from a Los Angeles wall time; the tests only use unambiguous ones. */
-const at = (date: string, time: string): number => {
-  const { events } = instantsOf([{ id: "x", date, time }], ZONE);
-  return (events[0] as MatchEvent).startsAt;
-};
+const at = (date: string, time: string): number =>
+  zonedEpoch(date, time, ZONE) as number;
 const event = (id: string, date: string, time: string): MatchEvent => ({
   id,
   startsAt: at(date, time),
@@ -163,51 +161,29 @@ describe("matching rink events to games", () => {
     );
     expect(pairs(result)).toEqual({ e1: "g1" });
   });
-});
 
-describe("wall times in Los Angeles", () => {
-  it("converts an ordinary wall time", () => {
-    const { events, dropped } = instantsOf(
-      [{ id: "w", date: "2026-12-10", time: "19:00" }],
-      ZONE,
+  it("pairs a doubleheader on the day the clocks go back", () => {
+    const result = run(
+      [event("e1", "2026-11-01", "17:00"), event("e2", "2026-11-01", "20:00")],
+      [game("g1", "2026-11-01", "17:15"), game("g2", "2026-11-01", "20:15")],
     );
-    expect(dropped).toEqual([]);
-    expect(events).toEqual([
-      { id: "w", startsAt: Date.UTC(2026, 11, 11, 3) / 1000 },
-    ]);
+    expect(pairs(result)).toEqual({ e1: "g1", e2: "g2" });
   });
 
-  it("rejects a time that happens twice when the clocks go back", () => {
-    const { events, dropped } = instantsOf(
-      [{ id: "w", date: "2026-11-01", time: "01:30" }],
-      ZONE,
-    );
-    expect(events).toEqual([]);
-    expect(dropped).toEqual([{ id: "w", reason: "ambiguous" }]);
+  it("keeps the local date of a game at 00:30 and one at 23:30 on both clock-change days", () => {
+    for (const day of ["2026-03-08", "2026-11-01"]) {
+      expect(localDate(at(day, "00:30"), ZONE)).toBe(day);
+      expect(localDate(at(day, "23:30"), ZONE)).toBe(day);
+    }
   });
 
-  it("rejects a time that never happens when the clocks go forward", () => {
-    const { events, dropped } = instantsOf(
-      [{ id: "w", date: "2026-03-08", time: "02:30" }],
-      ZONE,
+  it("falls back to the nearest game when an equal-sized day does not pair in order", () => {
+    const result = run(
+      [event("e1", "2026-12-10", "10:00"), event("e2", "2026-12-10", "20:00")],
+      [game("g1", "2026-12-10", "19:00"), game("g2", "2026-12-10", "21:00")],
     );
-    expect(events).toEqual([]);
-    expect(dropped).toEqual([{ id: "w", reason: "nonexistent" }]);
-  });
-
-  it("rejects a date or time that is not real, and keeps the rest", () => {
-    const { events, dropped } = instantsOf(
-      [
-        { id: "a", date: "2026-02-30", time: "19:00" },
-        { id: "b", date: "2026-12-10", time: "25:00" },
-        { id: "c", date: "2026-11-01", time: "00:30" },
-      ],
-      ZONE,
-    );
-    expect(dropped).toEqual([
-      { id: "a", reason: "invalid" },
-      { id: "b", reason: "invalid" },
-    ]);
-    expect(events.map((e) => e.id)).toEqual(["c"]);
+    expect(result.matched).toEqual([]);
+    expect(result.ties).toEqual([{ eventId: "e2", gameIds: ["g1", "g2"] }]);
+    expect(result.unmatched).toEqual(["e1"]);
   });
 });

@@ -33,52 +33,6 @@ export const localDate = (epochSeconds: number, zone: string): string =>
     .toPlainDate()
     .toString();
 
-export type WallTime = { id: string; date: string; time: string };
-export type Dropped = {
-  id: string;
-  reason: "ambiguous" | "nonexistent" | "invalid";
-};
-
-/**
- * Turns wall-clock starts ("2026-11-01" and "01:30") into instants in a zone. A wall time that happens twice
- * (the clocks go back) or never (they go forward) is dropped and returned in `dropped`, so the caller can log it.
- */
-export function instantsOf(
-  walls: WallTime[],
-  zone: string,
-): { events: MatchEvent[]; dropped: Dropped[] } {
-  const events: MatchEvent[] = [];
-  const dropped: Dropped[] = [];
-  for (const wall of walls) {
-    let wanted: Temporal.PlainDateTime;
-    try {
-      wanted = Temporal.PlainDateTime.from(`${wall.date}T${wall.time}`, {
-        overflow: "reject",
-      });
-    } catch {
-      dropped.push({ id: wall.id, reason: "invalid" });
-      continue;
-    }
-    const earlier = wanted.toZonedDateTime(zone, { disambiguation: "earlier" });
-    const later = wanted.toZonedDateTime(zone, { disambiguation: "later" });
-    if (earlier.epochMilliseconds === later.epochMilliseconds)
-      events.push({
-        id: wall.id,
-        startsAt: Math.floor(earlier.epochMilliseconds / 1000),
-      });
-    else
-      dropped.push({
-        id: wall.id,
-        reason:
-          Temporal.PlainDateTime.compare(earlier.toPlainDateTime(), wanted) ===
-          0
-            ? "ambiguous"
-            : "nonexistent",
-      });
-  }
-  return { events, dropped };
-}
-
 const byTime = <T extends { id: string; startsAt: number }>(a: T, b: T) =>
   a.startsAt - b.startsAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
@@ -87,8 +41,8 @@ const byTime = <T extends { id: string; startsAt: number }>(a: T, b: T) =>
  *
  * - `held`: eventId to gameId pairs already stored. They stay, even when the times drifted apart; their games
  *   are not offered to any other event.
- * - On each local date (in `zone`), when the events and the free games are equally many they are paired in
- *   time order (a doubleheader); each pair must still start within 90 minutes.
+ * - On each local date (in `zone`), when the events and the free games are equally many and every pair in time
+ *   order (a doubleheader) starts within 90 minutes, they are paired so.
  * - Otherwise each event takes the nearest free game within 90 minutes. When two events want the same game,
  *   or one event is as near to two games, all of them are left as a tie.
  */
@@ -119,16 +73,21 @@ export function matchEvents(input: {
     const games = free
       .filter((game) => localDate(game.startsAt, zone) === day)
       .sort(byTime);
-    if (events.length === games.length) {
+    // A doubleheader pairs in order only when every pair fits; otherwise each event looks for its nearest game.
+    if (
+      events.length === games.length &&
+      events.every(
+        (event, at) =>
+          Math.abs((games[at] as MatchGame).startsAt - event.startsAt) <=
+          MATCH_WINDOW_SECONDS,
+      )
+    ) {
       events.forEach((event, at) => {
-        const game = games[at] as MatchGame;
-        if (Math.abs(game.startsAt - event.startsAt) <= MATCH_WINDOW_SECONDS)
-          result.matched.push({
-            eventId: event.id,
-            gameId: game.id,
-            how: "auto",
-          });
-        else result.unmatched.push(event.id);
+        result.matched.push({
+          eventId: event.id,
+          gameId: (games[at] as MatchGame).id,
+          how: "auto",
+        });
       });
       continue;
     }

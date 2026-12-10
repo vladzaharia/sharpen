@@ -1,12 +1,21 @@
-import { RINK_LOOK_AGAIN, RINK_UNAVAILABLE } from "../../copy";
+import {
+  RINK_LOOK_AGAIN,
+  RINK_TEAM_ARCHIVED,
+  RINK_UNAVAILABLE,
+  rinkTaken,
+} from "../../copy";
 import type { Core } from "../../core/module";
 import { InputError } from "../../errors";
-import { rinkSource, SEATTLE } from "../../stick-puck/packs";
+import { PACKS, rinkSource } from "../../stick-puck/packs";
+import { spSettings } from "../../stick-puck/settings";
 import {
   type GamesLookup,
+  type Pack,
+  type RinkEvent,
   SESSION_KINDS,
   type TeamCandidate,
 } from "../../stick-puck/types";
+import { DEFAULT_TIMEZONE } from "../../zones";
 import { teamBroken, teamOn } from "../discord";
 import { applyRinkEvents } from "./events";
 
@@ -15,11 +24,12 @@ import { applyRinkEvents } from "./events";
  * confirms one candidate, and the Workshop tells the rink feed. The feed fetches games for a company only while
  * some server has a team registered, so nothing is fetched before a confirm. Every write is one transaction in the
  * Workshop; telling the feed happens after it and is repeated by `settleRinks` until it has been done, so a restart
- * between the commit and the call loses nothing.
+ * between the commit and the call loses nothing. A team is registered only while Teams is on and whole, the server
+ * is not paused and the team is not archived; in every other state `settleRinks` lets it go, also while the module
+ * is off, because the Workshop wakes for it then too.
  */
 type Sql = Pick<SqlStorage, "exec">;
 
-export const RINK_PACK = SEATTLE.id;
 /** A looked-up list is good for this long, as the feed keeps its own answer. */
 const LOOKUP_SECONDS = 24 * 3600;
 /** A match the feed made on its own (a single hit registers it) is let go after this long without a confirm. */
@@ -37,8 +47,12 @@ const ASKED = "rink-asked";
 const SYNCED = "rink-synced";
 const CHECKED = "rink-checked";
 const RETRY = "rink-retry";
+/** When the feed next has something new: an hour after its last fetch. */
+const NEXT = "rink-next";
+const FEED_MS = 3600_000;
 
 type Key = { company: string; teamId: number };
+type Asked = Key & { at: number };
 type Lookup = { at: number; candidates: TeamCandidate[] };
 type LinkRow = {
   team_id: string;
@@ -49,18 +63,41 @@ type LinkRow = {
   confirmed_by: string;
   confirmed_at: number;
   told_at: number | null;
+  /** The team's own, read with the link. */
+  archived_at: number | null;
 };
 
-/** The DaySmart companies the pack lists: where a team's rink schedule can be found. */
-export const rinkCompanies = (): string[] => {
+/** The DaySmart companies a pack lists: where a team's rink schedule can be found. */
+export const rinkCompanies = (pack: Pack): string[] => {
   const found = new Set<string>();
-  for (const rink of SEATTLE.rinks)
+  for (const rink of pack.rinks)
     for (const kind of SESSION_KINDS) {
       const source = rinkSource(rink, kind);
       if (source?.adapter === "daysmart") found.add(source.company);
     }
   return [...found];
 };
+
+/** The pack of the server's ice-times area: where its teams look for a rink schedule. */
+const areaPack = (core: Pick<Core, "storage">): Pack | undefined => {
+  const area = spSettings(core.storage.sql).area;
+  return area ? PACKS[area] : undefined;
+};
+
+/** The companies the server's teams can link at; none while it has no area. */
+export const serverCompanies = (core: Pick<Core, "storage">): string[] => {
+  const pack = areaPack(core);
+  return pack ? rinkCompanies(pack) : [];
+};
+
+const packOfCompany = (company: string): Pack | undefined =>
+  Object.values(PACKS).find((pack) => rinkCompanies(pack).includes(company));
+
+/** The feed that holds a company's games: its pack's, whatever area the server has now, so a link is always let go where it was made. */
+export function rinkFeed(core: Pick<Core, "rinks">, company: string) {
+  const pack = packOfCompany(company);
+  return pack && core.rinks ? core.rinks.feed(pack.id) : undefined;
+}
 
 const tableReady = (sql: Sql) =>
   sql
@@ -69,24 +106,58 @@ const tableReady = (sql: Sql) =>
     )
     .toArray().length > 0;
 
-/** Rink schedules work for this server now: Teams is on and whole. */
+/** Rink schedules work for this server now: Teams is on and whole, and the server is not paused. */
 const wanted = (core: Pick<Core, "storage">) =>
-  teamOn(core) && !teamBroken(core);
+  teamOn(core) &&
+  !teamBroken(core) &&
+  core.storage.kv.get("suspended") === undefined;
+
+/** A link the feed is told about: schedules work and its team is not archived. */
+const live = (on: boolean, row: LinkRow) => on && row.archived_at === null;
 
 const links = (sql: Sql, teamId?: string) =>
   sql
     .exec<LinkRow>(
-      `SELECT * FROM team_rink_teams${teamId ? " WHERE team_id = ?" : ""} ORDER BY team_id, company, rink_team_id`,
+      `SELECT l.*, t.archived_at FROM team_rink_teams l LEFT JOIN teams t ON t.id = l.team_id${teamId ? " WHERE l.team_id = ?" : ""} ORDER BY l.team_id, l.company, l.rink_team_id`,
       ...(teamId ? [teamId] : []),
     )
     .toArray();
 
-function need(core: Core, teamId: string, company?: string) {
+/** The team must exist; a new link needs it not archived and a company of the server's pack. */
+function need(core: Core, teamId: string, company?: string, fresh = false) {
   const sql = core.storage.sql;
-  if (!sql.exec("SELECT 1 FROM teams WHERE id = ?", teamId).toArray().length)
-    throw new InputError("Team not found.");
-  if (company !== undefined && !rinkCompanies().includes(company))
-    throw new InputError("Choose a rink.");
+  const team = sql
+    .exec<{ archived_at: number | null }>(
+      "SELECT archived_at FROM teams WHERE id = ?",
+      teamId,
+    )
+    .toArray()[0];
+  if (!team) throw new InputError("Team not found.");
+  if (fresh && team.archived_at !== null)
+    throw new InputError(RINK_TEAM_ARCHIVED);
+  if (company !== undefined) {
+    const companies = serverCompanies(core);
+    if (!companies.length) throw new InputError(RINK_UNAVAILABLE);
+    if (!companies.includes(company)) throw new InputError("Choose a rink.");
+  }
+}
+
+const same = (a: Key, b: Key) =>
+  a.company === b.company && a.teamId === b.teamId;
+
+/** Takes the processed items out of a pending list as it is now: whatever was added while a call to the feed was out stays. */
+function settled<T extends Key>(
+  core: Pick<Core, "storage">,
+  name: string,
+  done: T[],
+  match: (a: T, b: T) => boolean = same,
+) {
+  const kv = core.storage.kv;
+  const now = kv.get<T[]>(name) ?? [];
+  const left = now.filter((item) => !done.some((one) => match(item, one)));
+  if (left.length === now.length) return;
+  if (left.length) kv.put(name, left);
+  else kv.delete(name);
 }
 
 /**
@@ -104,12 +175,13 @@ export async function lookupRinkTeam(
   },
   now: number,
 ): Promise<GamesLookup> {
-  need(core, query.teamId, query.company);
+  need(core, query.teamId, query.company, true);
   const name = core.storage.sql
     .exec<{ name: string }>("SELECT name FROM teams WHERE id = ?", query.teamId)
     .one().name;
-  if (!core.rinks) throw new InputError(RINK_UNAVAILABLE);
-  const answer = await core.rinks.feed(RINK_PACK).games({
+  const feed = query.serverId ? rinkFeed(core, query.company) : undefined;
+  if (!feed) throw new InputError(RINK_UNAVAILABLE);
+  const answer = await feed.games({
     serverId: query.serverId,
     company: query.company,
     teamName: name,
@@ -122,13 +194,13 @@ export async function lookupRinkTeam(
       answer.status === "matched" ? [answer.team] : answer.candidates;
     kv.put<Lookup>(key, { at: now, candidates });
     if (answer.status === "matched") {
-      const asked = kv.get<(Key & { at: number })[]>(ASKED) ?? [];
+      // The feed registered a single match itself. A crash between its answer and this write leaves that unrecorded; the answer's cache keeps the next look from adding more.
+      const key = { company: query.company, teamId: answer.team.id };
+      const asked = kv.get<Asked[]>(ASKED) ?? [];
+      const first = asked.find((item) => same(item, key));
       kv.put(ASKED, [
-        ...asked.filter(
-          (item) =>
-            item.company !== query.company || item.teamId !== answer.team.id,
-        ),
-        { company: query.company, teamId: answer.team.id, at: now },
+        ...asked.filter((item) => !same(item, key)),
+        { ...key, at: first?.at ?? now },
       ]);
     }
   } else kv.delete(key);
@@ -141,7 +213,7 @@ export function keptLookups(
   teamId: string,
   now: number,
 ) {
-  return rinkCompanies()
+  return serverCompanies(core)
     .map((company) => ({
       company,
       lookup: core.storage.kv.get<Lookup>(LOOKUP(teamId, company)),
@@ -205,7 +277,7 @@ export function confirmRinkTeam(
   input: { teamId: string; company: string; rinkTeamId: number; by: string },
   now: number,
 ): boolean {
-  need(core, input.teamId, input.company);
+  need(core, input.teamId, input.company, true);
   return core.storage.transactionSync(() => {
     const sql = core.storage.sql;
     const kept = core.storage.kv.get<Lookup>(
@@ -229,7 +301,7 @@ export function confirmRinkTeam(
         input.teamId,
       )
       .toArray()[0];
-    if (taken) throw new InputError("Another team already has that one.");
+    if (taken) throw new InputError(rinkTaken(candidate.name));
     drop(core, input.teamId, input.company);
     sql.exec(
       "INSERT INTO team_rink_teams (team_id, company, rink_team_id, name, season, confirmed_by, confirmed_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -246,7 +318,7 @@ export function confirmRinkTeam(
   });
 }
 
-/** Removes a team's rink link, at one company or at all of them. It works while the switch is off. */
+/** Removes a team's rink link, at one company or at all of them. It works while Teams is off. */
 export function unlinkRinkTeam(
   core: Core,
   input: { teamId: string; company?: string },
@@ -261,14 +333,18 @@ export function unlinkRinkTeam(
   );
 }
 
-/** A deleted team's links, in the delete's own transaction. */
+/** A deleted team's links and kept look-ups, in the delete's own transaction. */
 export function forgetTeamRinks(core: Core, teamId: string) {
   if (tableReady(core.storage.sql)) drop(core, teamId);
+  for (const [key] of core.storage.kv.list({
+    prefix: `rink-lookup:${teamId}:`,
+  }))
+    core.storage.kv.delete(key);
 }
 
 /**
  * A person's pick of the game an event belongs to, for an event the matcher could not place (a tie, or none within
- * 90 minutes). The pair is sticky from then on. The same pick again changes nothing.
+ * 90 minutes) or placed wrongly. The pair is sticky from then on. The same pick again changes nothing.
  */
 export function pickRinkGame(
   core: Core,
@@ -286,7 +362,6 @@ export function pickRinkGame(
       .toArray()[0];
     if (!event) throw new InputError("That game isn’t on the rink schedule.");
     if (event.game_id === input.gameId) return false;
-    if (event.game_id) throw new InputError("That game already has a match.");
     const game = sql
       .exec(
         "SELECT 1 FROM games WHERE id = ? AND team_id = ? AND archived_at IS NULL AND status IN ('scheduled','postponed')",
@@ -323,27 +398,32 @@ const warn = (event: string, error: unknown) =>
 
 /**
  * Tells the feed what the links say, and nothing else: registers a team that was confirmed, unregisters one that
- * was removed, and unregisters every team while the switch or Teams is off. It never throws for the feed: a failed
- * call stays pending and the next wake tries again. Every call is safe to repeat.
+ * was removed, and unregisters every team while Teams is off or broken, the server is paused or its team is
+ * archived. It never throws for the feed: a failed call stays pending and the next wake tries again. Every call
+ * is safe to repeat, and a pending list is written back by what was processed, never by the snapshot read before
+ * the calls, so what another request adds meanwhile is kept.
  */
 export async function settleRinks(core: Core, nowMs = Date.now()) {
   const sql = core.storage.sql;
   const kv = core.storage.kv;
   const serverId = core.league?.guildId;
   if (!core.rinks || !serverId || !tableReady(sql)) return;
-  const feed = core.rinks.feed(RINK_PACK);
   const on = wanted(core);
   const rows = links(sql);
   const still = (key: Key) =>
-    on &&
     rows.some(
-      (row) => row.company === key.company && row.rink_team_id === key.teamId,
+      (row) =>
+        same(key, { company: row.company, teamId: row.rink_team_id }) &&
+        live(on, row),
     );
   let failed = false;
   const tell = async (
     action: "registerTeam" | "unregisterTeam",
     key: Key,
   ): Promise<boolean> => {
+    const feed = rinkFeed(core, key.company);
+    // A company no pack lists has no feed to tell.
+    if (!feed) return true;
     try {
       await feed[action]({
         serverId,
@@ -357,26 +437,21 @@ export async function settleRinks(core: Core, nowMs = Date.now()) {
       return false;
     }
   };
-  const pending = kv.get<Key[]>(FORGET) ?? [];
-  const left: Key[] = [];
-  for (const key of pending)
-    if (still(key) || (await tell("unregisterTeam", key))) continue;
-    else left.push(key);
-  if (left.length) kv.put(FORGET, left);
-  else kv.delete(FORGET);
-  const asked = kv.get<(Key & { at: number })[]>(ASKED) ?? [];
-  const keep: (Key & { at: number })[] = [];
-  for (const item of asked) {
-    if (on && still({ company: item.company, teamId: item.teamId })) continue;
-    if (on && nowMs / 1000 - item.at < ASKED_SECONDS) keep.push(item);
-    else if (!(await tell("unregisterTeam", item))) keep.push(item);
+  const forgotten: Key[] = [];
+  for (const key of kv.get<Key[]>(FORGET) ?? [])
+    if (still(key) || (await tell("unregisterTeam", key))) forgotten.push(key);
+  settled(core, FORGET, forgotten);
+  const answered: Asked[] = [];
+  for (const item of kv.get<Asked[]>(ASKED) ?? []) {
+    if (still(item)) answered.push(item);
+    else if (on && nowMs / 1000 - item.at < ASKED_SECONDS) continue;
+    else if (await tell("unregisterTeam", item)) answered.push(item);
   }
-  if (keep.length) kv.put(ASKED, keep);
-  else kv.delete(ASKED);
+  settled(core, ASKED, answered, (a, b) => same(a, b) && a.at === b.at);
   const stamp = Math.floor(nowMs / 1000);
   for (const row of rows) {
     const key = { company: row.company, teamId: row.rink_team_id };
-    if (on && row.told_at === null) {
+    if (live(on, row) && row.told_at === null) {
       if (await tell("registerTeam", key))
         sql.exec(
           "UPDATE team_rink_teams SET told_at = ? WHERE team_id = ? AND company = ? AND rink_team_id = ?",
@@ -385,7 +460,7 @@ export async function settleRinks(core: Core, nowMs = Date.now()) {
           row.company,
           row.rink_team_id,
         );
-    } else if (!on && row.told_at !== null) {
+    } else if (!live(on, row) && row.told_at !== null) {
       if (await tell("unregisterTeam", key))
         sql.exec(
           "UPDATE team_rink_teams SET told_at = NULL WHERE team_id = ? AND company = ? AND rink_team_id = ?",
@@ -395,13 +470,17 @@ export async function settleRinks(core: Core, nowMs = Date.now()) {
         );
     }
   }
+  // Look-ups nobody confirmed are good for a day, then gone.
+  for (const [key, kept] of kv.list<Lookup>({ prefix: "rink-lookup:" }))
+    if (nowMs / 1000 - kept.at > LOOKUP_SECONDS) kv.delete(key);
   if (failed) kv.put(RETRY, nowMs + RETRY_MS);
   else kv.delete(RETRY);
 }
 
 /**
  * The read and the apply: settles the feed, reads the stored events of every linked team and matches them to the
- * games. Runs at most every ten minutes unless `force`. With the switch off, or Teams off, it only settles.
+ * games. Runs at most every ten minutes unless `force`. While schedules do not work for the server (Teams off or
+ * broken, paused) or for a team (archived), it only settles.
  */
 export async function syncRinks(core: Core, nowMs = Date.now(), force = false) {
   await settleRinks(core, nowMs);
@@ -409,11 +488,12 @@ export async function syncRinks(core: Core, nowMs = Date.now(), force = false) {
   const kv = core.storage.kv;
   if (!core.rinks || !tableReady(sql)) return;
   kv.put(CHECKED, nowMs);
-  if (!wanted(core)) return;
-  const rows = links(sql);
+  const on = wanted(core);
+  const rows = links(sql).filter((row) => live(on, row));
   if (!rows.length) return;
   if (!force && nowMs - (kv.get<number>(SYNCED) ?? 0) < SYNC_MS) return;
-  const feed = core.rinks.feed(RINK_PACK);
+  // A read that fails is tried again in ten minutes.
+  kv.put(NEXT, nowMs + SYNC_MS);
   const now = Math.floor(nowMs / 1000);
   const teams = [
     ...new Map(
@@ -424,43 +504,64 @@ export async function syncRinks(core: Core, nowMs = Date.now(), force = false) {
     ).values(),
   ];
   const fetched: Record<string, boolean> = {};
-  for (const company of new Set(rows.map((row) => row.company)))
-    fetched[company] = (await feed.gamesStatus({ company })).fetchedAt !== null;
-  const events = await feed.rinkEvents({
-    teams,
-    from: now - READ_BACK,
-    to: now + READ_AHEAD,
-  });
-  const zone =
-    core.storage.kv.get<{ timeZone?: string }>("settings")?.timeZone ??
-    SEATTLE.timeZone;
+  let next = Number.POSITIVE_INFINITY;
+  for (const company of new Set(rows.map((row) => row.company))) {
+    const status = await rinkFeed(core, company)?.gamesStatus({ company });
+    fetched[company] = status?.fetchedAt != null;
+    // The feed changes hourly: the next look is an hour after its last fetch, and in ten minutes when that is overdue.
+    next = Math.min(
+      next,
+      status?.fetchedAt != null
+        ? Math.max(status.fetchedAt + FEED_MS, nowMs + SYNC_MS)
+        : nowMs + SYNC_MS,
+    );
+  }
+  const byPack = new Map<Pack, typeof teams>();
+  for (const team of teams) {
+    const pack = packOfCompany(team.company);
+    if (pack) byPack.set(pack, [...(byPack.get(pack) ?? []), team]);
+  }
+  const events: RinkEvent[] = [];
+  for (const [pack, own] of byPack)
+    events.push(
+      ...(await core.rinks.feed(pack.id).rinkEvents({
+        teams: own,
+        from: now - READ_BACK,
+        to: now + READ_AHEAD,
+      })),
+    );
   core.storage.transactionSync(() =>
-    applyRinkEvents(sql, { now, zone, events, fetched }),
+    applyRinkEvents(sql, { now, zone: DEFAULT_TIMEZONE, events, fetched }),
   );
   kv.put(SYNCED, nowMs);
+  kv.put(NEXT, next);
 }
 
 /**
- * Epoch ms at which the alarm must run for the rink schedules: now while the feed has to be told, the end of the
- * hour a single match is kept, and every ten minutes while a link exists. It reads what the last settle stored, as
- * the alarm's wake has no environment.
+ * Epoch ms at which the alarm must run for the rink schedules: now while the feed has to be told (also while the
+ * module is off or the server paused, which is when the Workshop asks for it itself), the end of the hour a single
+ * match is kept, and an hour after the feed's last fetch while a link is in use. It reads what the last settle
+ * stored, as the alarm's wake has no environment.
  */
 export function rinkWake(core: Pick<Core, "storage">): number[] {
   const sql = core.storage.sql;
   if (!tableReady(sql)) return [];
   const kv = core.storage.kv;
+  // Nothing can be told to the feed without the server's id.
+  if (!kv.get("guild-id")) return [];
   const on = wanted(core);
   const rows = links(sql);
   const wake: number[] = [];
   const retry = kv.get<number>(RETRY) ?? Date.now();
   if (
     (kv.get<Key[]>(FORGET) ?? []).length ||
-    rows.some((row) => (row.told_at === null) === on)
+    rows.some((row) => (row.told_at === null) === live(on, row))
   )
     wake.push(retry);
-  for (const item of kv.get<(Key & { at: number })[]>(ASKED) ?? [])
+  for (const item of kv.get<Asked[]>(ASKED) ?? [])
     wake.push(on ? (item.at + ASKED_SECONDS) * 1000 : retry);
-  if (rows.length) wake.push((kv.get<number>(CHECKED) ?? 0) + SYNC_MS);
+  if (rows.some((row) => live(on, row)))
+    wake.push(kv.get<number>(NEXT) ?? (kv.get<number>(CHECKED) ?? 0) + SYNC_MS);
   return wake;
 }
 
@@ -545,7 +646,7 @@ export function rinkView(
       .toArray()[0];
   return {
     teamId,
-    companies: rinkCompanies(),
+    companies: serverCompanies(core),
     links: ready
       ? links(sql, teamId).map((row) => ({
           company: row.company,

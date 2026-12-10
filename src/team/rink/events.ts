@@ -21,12 +21,17 @@ type EventRow = {
   matched: "auto" | "person" | null;
   gone_at: number | null;
 };
-type GameRow = { id: string; starts_at: number; status: string };
+type GameRow = {
+  id: string;
+  starts_at: number;
+  status: string;
+  time_zone: string;
+};
 
 export type ApplyInput = {
   /** Epoch seconds. */
   now: number;
-  /** The team's zone, for "the same local date". */
+  /** The zone for "the same local date" of a team with no game to read it from. */
   zone: string;
   events: RinkEvent[];
   /** Per company: whether its games were ever fetched, so an event missing from the read is known to have left. */
@@ -52,7 +57,9 @@ export function applyRinkEvents(sql: Sql, input: ApplyInput): ApplySummary {
     gone: 0,
   };
   const links = sql
-    .exec<LinkRow>("SELECT team_id, company, rink_team_id FROM team_rink_teams")
+    .exec<LinkRow>(
+      "SELECT team_id, company, rink_team_id FROM team_rink_teams WHERE team_id IN (SELECT id FROM teams WHERE archived_at IS NULL)",
+    )
     .toArray();
   const teams = new Map<string, LinkRow[]>();
   for (const link of links)
@@ -101,7 +108,7 @@ function applyTeam(
   );
   const games = sql
     .exec<GameRow>(
-      "SELECT id, starts_at, status FROM games WHERE team_id = ? AND archived_at IS NULL",
+      "SELECT id, starts_at, status, time_zone FROM games WHERE team_id = ? AND archived_at IS NULL ORDER BY starts_at, id",
       teamId,
     )
     .toArray();
@@ -148,7 +155,8 @@ function applyTeam(
     }
   }
   const result = matchEvents({
-    zone: input.zone,
+    // The team's own zone: its latest game's.
+    zone: games.at(-1)?.time_zone ?? input.zone,
     events: mine.map((event) => ({ id: event.id, startsAt: event.startsAt })),
     games: games
       .filter(

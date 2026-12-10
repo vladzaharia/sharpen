@@ -1,16 +1,31 @@
-import { evictDurableObject, runInDurableObject, SELF } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  evictDurableObject,
+  runDurableObjectAlarm,
+  runInDurableObject,
+  SELF,
+} from "cloudflare:test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { signCookie } from "../src/auth";
 import type { Actor } from "../src/settings";
+import { SEATTLE } from "../src/stick-puck/packs";
+import { zonedEpoch } from "../src/stick-puck/time";
 import type {
   GamesLookup,
   RinkEvent,
   TeamCandidate,
 } from "../src/stick-puck/types";
+import { moveDependents } from "../src/team/league/sync";
 import { teamModule } from "../src/team/module";
 import { rinkCompanies, rinkWake, syncRinks } from "../src/team/rink/link";
-import { instantsOf } from "../src/team/rink/match";
-import { guildId, userId, workshop } from "./helpers";
+import { guildId, namespace, userId, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
 import { fakeRinks } from "./stick-puck-fixtures";
 import { useTeamModule } from "./team-stub";
@@ -21,7 +36,7 @@ beforeAll(() => {
 });
 afterAll(() => restore());
 
-const COMPANY = rinkCompanies()[0] as string;
+const COMPANY = rinkCompanies(SEATTLE)[0] as string;
 const PAUSED = "Sharpen is paused on this server.";
 const AGAIN = "Look the team up again.";
 const NOT_MANAGER = "Only a manager can change this.";
@@ -49,6 +64,9 @@ function fakeFeed() {
     events: [] as RinkEvent[],
     fetchedAt: 1 as number | null,
     registerFails: false,
+    unregisterFails: false,
+    /** Runs inside an unregister, before it is recorded: a test holds the call here. */
+    hook: undefined as undefined | ((call: Call) => Promise<void>),
     registered: [] as Call[],
     unregistered: [] as Call[],
     reads: 0,
@@ -69,6 +87,8 @@ function fakeFeed() {
       state.registered.push(call);
     },
     unregisterTeam: async (call: Call) => {
+      if (state.unregisterFails) throw new Error("feed down");
+      await state.hook?.(call);
       state.unregistered.push(call);
     },
     gamesStatus: async () => ({ fetchedAt: state.fetchedAt, failing: false }),
@@ -97,6 +117,9 @@ async function server(teamsOn = true) {
   await runInDurableObject(workshop(), (_, state) => {
     const sql = state.storage.sql;
     sql.exec("DELETE FROM games");
+    sql.exec(
+      "INSERT INTO sp_settings (id, area) VALUES (1, 'seattle') ON CONFLICT(id) DO UPDATE SET area = 'seattle'",
+    );
     sql.exec(
       "INSERT OR IGNORE INTO teams (id, name) VALUES ('t1', 'Blue Team')",
     );
@@ -170,11 +193,7 @@ const links = () =>
 
 const ZONE = "America/Los_Angeles";
 const startOf = (date: string, time: string) =>
-  (
-    instantsOf([{ id: "x", date, time }], ZONE).events[0] as {
-      startsAt: number;
-    }
-  ).startsAt;
+  zonedEpoch(date, time, ZONE) as number;
 async function addGame(teamId: string, date: string, time: string) {
   const outcome = await workshop().submitTeam(manager, {
     requestId: crypto.randomUUID(),
@@ -356,7 +375,7 @@ describe("linking a team to its rink schedule", () => {
     await ok(manager, { op: "look", teamId: "t2" });
     expect(
       await said(manager, { op: "confirm", teamId: "t2", rinkTeamId: 501 }),
-    ).toBe("Another team already has that one.");
+    ).toBe("Blue Team belongs to another team.");
   });
 
   it("replaces a team's link at a company and lets the old one go", async () => {
@@ -537,9 +556,14 @@ describe("matching stored rink events to games", () => {
     expect(await stored()).toMatchObject([
       { event_id: tied.id, game_id: far, matched: "person", tie: null },
     ]);
+    // A wrong match can be corrected by a pick of another game.
     expect(
-      await said(manager, { op: "pick", eventId: tied.id, gameId: near }),
-    ).toBe("That game already has a match.");
+      await ok(manager, { op: "pick", eventId: tied.id, gameId: near }),
+    ).toEqual({ changed: true });
+    await sync();
+    expect(await stored()).toMatchObject([
+      { event_id: tied.id, game_id: near, matched: "person" },
+    ]);
   });
 
   it("keeps a match when the event is rescheduled under the same id", async () => {
@@ -769,5 +793,298 @@ describe("the dashboard row over HTTP", () => {
     );
     const paused = await route.post({ op: "look" });
     expect(await paused.json()).toEqual({ error: PAUSED });
+  });
+});
+
+const operator = "100000000000000900";
+const off = (state: DurableObjectState) =>
+  state.storage.kv.put("modules", { team: { on: false, at: 0, by: "test" } });
+/** Runs the Workshop's own wake: asks for an alarm, then fires it. */
+const wake = async () => {
+  const set = await runInDurableObject(workshop(), async (instance, state) => {
+    await (instance as unknown as { schedule(): Promise<void> }).schedule();
+    return (await state.storage.getAlarm()) !== null;
+  });
+  if (set) await runDurableObjectAlarm(workshop());
+  return set;
+};
+const wakes = () =>
+  runInDurableObject(workshop(), (_, state) =>
+    rinkWake({ storage: state.storage }),
+  );
+
+describe("a registration at the feed is always let go", () => {
+  // An alarm left set by one test must not fire inside the next.
+  afterEach(() =>
+    runInDurableObject(workshop(), (_, state) => state.storage.deleteAlarm()),
+  );
+
+  it("retries a failed unregister while Teams is off, on a later wake", async () => {
+    expectLogs("rink_settle_failed");
+    await server();
+    await install();
+    await link("t1", BLUE);
+    current.state.unregisterFails = true;
+    await runInDurableObject(workshop(), async (instance, state) => {
+      off(state);
+      await (
+        instance as unknown as {
+          afterModuleSwitch(guild: string): Promise<void>;
+        }
+      ).afterModuleSwitch(guildId);
+    });
+    expect(current.state.unregistered).toEqual([]);
+    expect((await links())[0]?.told_at).not.toBeNull();
+    expect((await wakes()).length).toBeGreaterThan(0);
+    current.state.unregisterFails = false;
+    expect(await wake()).toBe(true);
+    expect(current.state.unregistered).toEqual([
+      { serverId: guildId, company: COMPANY, teamId: 501 },
+    ]);
+    expect((await links())[0]?.told_at).toBeNull();
+    expect(await wakes()).toEqual([]);
+  });
+
+  it("lets the feed go when Teams is broken", async () => {
+    await server();
+    await install();
+    await link("t1", BLUE);
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.kv.put("module-broken:team", "team-0001-broken"),
+    );
+    expect(await wake()).toBe(true);
+    expect(current.state.unregistered.map((c) => c.teamId)).toEqual([501]);
+    expect((await links())[0]?.told_at).toBeNull();
+  });
+
+  it("lets the feed go when the server is paused, and tells it again on resume", async () => {
+    await server();
+    await install();
+    await link("t1", BLUE);
+    await workshop().bootstrap(guildId);
+    await namespace().getByName("member-directory").reportSummary(guildId, {});
+    await workshop().platformSuspend(true, operator);
+    expect(current.state.unregistered.map((c) => c.teamId)).toEqual([501]);
+    expect((await links())[0]?.told_at).toBeNull();
+    expect(await wakes()).toEqual([]);
+    await workshop().platformSuspend(false, operator);
+    expect(current.state.registered.map((c) => c.teamId)).toEqual([501, 501]);
+    expect((await links())[0]?.told_at).not.toBeNull();
+  });
+
+  it("retries a failed unregister of a paused server from its alarm", async () => {
+    expectLogs("rink_settle_failed");
+    await server();
+    await install();
+    await link("t1", BLUE);
+    await namespace().getByName("member-directory").reportSummary(guildId, {});
+    current.state.unregisterFails = true;
+    await workshop().platformSuspend(true, operator);
+    expect(current.state.unregistered).toEqual([]);
+    current.state.unregisterFails = false;
+    expect(await wake()).toBe(true);
+    expect(current.state.unregistered.map((c) => c.teamId)).toEqual([501]);
+    expect(await wake()).toBe(false);
+  });
+
+  it("lets the feed go when a server is removed", async () => {
+    await server();
+    await install();
+    await link("t1", BLUE);
+    await namespace().getByName("member-directory").reportSummary(guildId, {});
+    expect(await workshop().platformLeave(operator)).toBe(true);
+    expect(current.state.unregistered.map((c) => c.teamId)).toEqual([501]);
+  });
+
+  it("lets go of an archived team, refuses a new link for it, and tells the feed again when it is restored", async () => {
+    await server();
+    await install();
+    await addGame("t1", "2030-01-15", "19:00");
+    current.state.events = [rinkEvent("2030-01-15", "19:00", BLUE_HOME)];
+    await link("t1", BLUE);
+    const reads = current.state.reads;
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql.exec(
+        "UPDATE teams SET archived_at = 1 WHERE id = 't1'",
+      ),
+    );
+    await sync();
+    expect(current.state.unregistered.map((c) => c.teamId)).toEqual([501]);
+    expect(current.state.reads).toBe(reads);
+    expect(await links()).toMatchObject([{ told_at: null }]);
+    expect(await said(manager, { op: "look" })).toBe("This team is archived.");
+    expect(await said(manager, { op: "confirm", rinkTeamId: 502 })).toBe(
+      "This team is archived.",
+    );
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql.exec(
+        "UPDATE teams SET archived_at = NULL WHERE id = 't1'",
+      ),
+    );
+    await sync();
+    expect(current.state.registered.map((c) => c.teamId)).toEqual([501, 501]);
+    expect(current.state.reads).toBe(reads + 1);
+  });
+
+  it("keeps what a request adds to the pending list while a call to the feed is out", async () => {
+    expectLogs("rink_settle_failed");
+    await server();
+    await install();
+    await link("t1", BLUE);
+    await link("t2", RED);
+    // A second unlink lands while the first one's call is out, and its own call fails.
+    let nested = false;
+    current.state.hook = async (call) => {
+      if (call.teamId === 502) throw new Error("feed down");
+      if (nested) return;
+      nested = true;
+      await ok(manager, { op: "unlink", teamId: "t2" });
+    };
+    await ok(manager, { op: "unlink", teamId: "t1" });
+    const pending = await runInDurableObject(workshop(), (_, state) =>
+      state.storage.kv.get<{ company: string; teamId: number }[]>(
+        "rink-forget",
+      ),
+    );
+    expect(pending).toEqual([{ company: COMPANY, teamId: 502 }]);
+    current.state.hook = undefined;
+    await sync();
+    // The feed takes a repeated unregister as one.
+    expect(
+      [...new Set(current.state.unregistered.map((c) => c.teamId))].sort(),
+    ).toEqual([501, 502]);
+  });
+
+  it("lets a link go after the server's area is cleared, and looks up only in the server's area", async () => {
+    await server();
+    await install();
+    await link("t1", BLUE);
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql.exec("UPDATE sp_settings SET area = NULL"),
+    );
+    expect(await said(manager, { op: "look" })).toBe(
+      "Rink schedules are not available.",
+    );
+    await runInDurableObject(workshop(), (_, state) => off(state));
+    expect(await wake()).toBe(true);
+    expect(current.state.unregistered.map((c) => c.teamId)).toEqual([501]);
+  });
+
+  it("keeps a first look's time when the same team is looked up again, and drops what nobody confirmed", async () => {
+    await server();
+    await install();
+    current.state.lookup = { status: "matched", team: BLUE };
+    await ok(manager, { op: "look" });
+    vi.setSystemTime(Date.now() + 1800_000);
+    await ok(manager, { op: "look" });
+    vi.setSystemTime(Date.now() + 1900_000);
+    await sync();
+    expect(current.state.unregistered.map((c) => c.teamId)).toEqual([501]);
+    vi.setSystemTime(Date.now() + 25 * 3600_000);
+    await sync();
+    const kept = await runInDurableObject(workshop(), (_, state) => [
+      ...state.storage.kv.list({ prefix: "rink-lookup:" }),
+    ]);
+    expect(kept).toEqual([]);
+  });
+
+  it("drops the kept look-ups of a deleted team", async () => {
+    await server();
+    await install();
+    await ok(manager, { op: "look" });
+    await workshop().profileMutation(
+      { ...manager, permissions: "8" },
+      { requestId: crypto.randomUUID(), action: "team-delete", id: "t1" },
+    );
+    const kept = await runInDurableObject(workshop(), (_, state) => [
+      ...state.storage.kv.list({ prefix: "rink-lookup:t1:" }),
+    ]);
+    expect(kept).toEqual([]);
+  });
+
+  it("answers a confirm after its feed read fails, and reads again at the next wake", async () => {
+    expectLogs("rink_sync_failed");
+    await server();
+    await install();
+    await ok(manager, { op: "look" });
+    current.feed.rinkEvents = async () => {
+      throw new Error("feed down");
+    };
+    expect(await ok(manager, { op: "confirm", rinkTeamId: 501 })).toEqual({
+      changed: true,
+    });
+    expect(await links()).toHaveLength(1);
+  });
+
+  it("refuses a look when the server's id is not known", async () => {
+    await server();
+    await install();
+    await runInDurableObject(workshop(), (instance) => {
+      (instance as unknown as { leagueCore(): unknown }).leagueCore = () => ({
+        storage: (instance as unknown as { ctx: DurableObjectState }).ctx
+          .storage,
+      });
+    });
+    expect(await said(manager, { op: "look" })).toBe(
+      "Rink schedules are not available.",
+    );
+  });
+});
+
+describe("a league merge and the rink rows", () => {
+  const merged = async (survivorHoldsOne: boolean) => {
+    await server();
+    await install();
+    const from = await addGame("t1", "2030-01-15", "19:00");
+    const to = await addGame("t1", "2030-01-15", "21:00");
+    current.state.events = [
+      rinkEvent("2030-01-15", "19:00", BLUE_HOME, { n: 801 }),
+      ...(survivorHoldsOne
+        ? [rinkEvent("2030-01-15", "21:00", BLUE_HOME, { n: 802 })]
+        : []),
+    ];
+    await link("t1", BLUE);
+    if (!survivorHoldsOne) {
+      // The person's pick: the 19:00 event belongs to the game the merge keeps.
+      await runInDurableObject(workshop(), (_, state) =>
+        state.storage.sql.exec(
+          "UPDATE game_rink_events SET game_id = NULL WHERE team_id = 't1'",
+        ),
+      );
+      await ok(manager, {
+        op: "pick",
+        eventId: `${COMPANY}:801`,
+        gameId: from,
+      });
+    }
+    await runInDurableObject(workshop(), (_, state) =>
+      moveDependents(state.storage.sql, from, to),
+    );
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql.exec("DELETE FROM games WHERE id = ?", from),
+    );
+    return { from, to };
+  };
+
+  it("moves a matched event, and a person's pick, to the surviving game", async () => {
+    const { to } = await merged(false);
+    expect(await stored()).toMatchObject([
+      { event_id: `${COMPANY}:801`, game_id: to, matched: "person" },
+    ]);
+    await sync();
+    expect(await stored()).toMatchObject([
+      { event_id: `${COMPANY}:801`, game_id: to, matched: "person" },
+    ]);
+  });
+
+  it("frees the absorbed game's event when the surviving game has one already", async () => {
+    const { to } = await merged(true);
+    const rows = await stored();
+    expect(rows.find((row) => row.event_id === `${COMPANY}:802`)?.game_id).toBe(
+      to,
+    );
+    expect(
+      rows.find((row) => row.event_id === `${COMPANY}:801`)?.game_id,
+    ).toBeNull();
   });
 });
