@@ -26,6 +26,7 @@ import { teamModule } from "../src/team/module";
 import {
   action,
   admin,
+  channelId,
   creation,
   failure,
   guildId,
@@ -35,6 +36,7 @@ import {
   reservations,
   workshop,
 } from "./helpers";
+import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -52,7 +54,23 @@ const inServer = <T>(run: (sql: SqlStorage, state: DurableObjectState) => T) =>
     run(state.storage.sql, state),
   );
 
+/** The channels the Discord API says this member can see: every channel except the hidden ones. */
+const channelsSeen = (hidden: string[] = []) =>
+  outbound.mockImplementation(async (url) =>
+    Response.json(
+      String(url).endsWith("/roles")
+        ? [{ id: guildId, permissions: "1024" }]
+        : [channelId, ...hidden].map((id) => ({
+            id,
+            permission_overwrites: hidden.includes(id)
+              ? [{ id: guildId, type: 0, allow: "0", deny: "1024" }]
+              : [],
+          })),
+    ),
+  );
+
 beforeEach(async () => {
+  channelsSeen();
   vi.setSystemTime(START);
   await workshop().bootstrap(guildId);
   await inServer((_, state) => {
@@ -84,14 +102,17 @@ const refusal = async (...args: Parameters<typeof act>) => {
 const read = (who: Actor) =>
   workshop().player(who, "sharpening") as Promise<PlayerSharpening>;
 
+/** A session as Discord lists it: created, then posted (the post has a message). */
 const session = async (slots = 3) => {
   await workshop().handle(creation(slots));
-  return inServer(
-    (sql) =>
+  return inServer((sql) => {
+    const id =
       sql
         .exec<{ id: string }>("SELECT id FROM sessions ORDER BY rowid DESC")
-        .toArray()[0]?.id ?? "",
-  );
+        .toArray()[0]?.id ?? "";
+    sql.exec("UPDATE posts SET message_id = ? WHERE id = ?", `m${id}`, id);
+    return id;
+  });
 };
 const sessionOf = (view: PlayerSharpening, id: string) =>
   view.sessions.find((s) => s.id === id) as SharpeningSession;
@@ -389,13 +410,7 @@ describe("player sharpening actions", () => {
       free: 0,
       full: true,
     });
-    await workshop().handle(creation(2));
-    const closed = await inServer(
-      (sql) =>
-        sql
-          .exec<{ id: string }>("SELECT id FROM sessions ORDER BY rowid DESC")
-          .toArray()[0]?.id ?? "",
-    );
+    const closed = await session(2);
     await inServer((sql) =>
       sql.exec(
         "UPDATE sessions SET config = json_set(config, '$.bookingCloseAt', ?) WHERE id = ?",
@@ -527,5 +542,178 @@ describe("player sharpening actions", () => {
     expect(await reservations(s1)).toEqual([]);
     expect(await reservations(s2)).toEqual([]);
     expect(kinds(await events(), s2)).toEqual(kinds(await events(), s1));
+  });
+});
+
+describe("player sessions follow Discord's list", () => {
+  const GONE = "This session is no longer available.";
+  const reserve = (who: Actor, id: string) =>
+    act(who, { action: "reserve", sessionId: id, hollow: "radius-1_2" });
+  const listed = async (who: Actor, id: string) =>
+    (await read(who)).sessions.some((s) => s.id === id);
+
+  it("a session not posted yet (post_days_before) is absent and refused", async () => {
+    await workshop().handle(
+      creation(3, [{ name: "post_days_before", type: 4, value: 3 }]),
+    );
+    const id = await inServer(
+      (sql) =>
+        sql
+          .exec<{ id: string }>("SELECT id FROM sessions ORDER BY rowid DESC")
+          .one().id,
+    );
+    expect(
+      await inServer((sql) =>
+        sql
+          .exec<{ publish_at: number; message_id: string | null }>(
+            "SELECT publish_at, message_id FROM posts WHERE id = ?",
+            id,
+          )
+          .one(),
+      ),
+    ).toMatchObject({ message_id: null });
+    const me = await player();
+    expect(await listed(me, id)).toBe(false);
+    expect(
+      await refusal(me, {
+        action: "reserve",
+        sessionId: id,
+        hollow: "radius-1_2",
+      }),
+    ).toBe(GONE);
+    expect(await reservations(id)).toHaveLength(0);
+  });
+
+  it("a session in a channel the member cannot view is absent and refused", async () => {
+    const hidden = nextId();
+    const private_ = creation(3);
+    private_.channel_id = hidden;
+    await workshop().handle(private_);
+    const id = await inServer((sql) => {
+      const row = sql
+        .exec<{ id: string }>("SELECT id FROM sessions ORDER BY rowid DESC")
+        .one().id;
+      sql.exec("UPDATE posts SET message_id = 'private' WHERE id = ?", row);
+      return row;
+    });
+    const me = await player();
+    outbound.mockImplementation(async (url) =>
+      Response.json(
+        String(url).endsWith("/roles")
+          ? [{ id: guildId, permissions: "1024" }]
+          : [
+              { id: channelId, permission_overwrites: [] },
+              { id: hidden, permission_overwrites: [] },
+            ],
+      ),
+    );
+    expect(await listed(me, id)).toBe(true);
+    channelsSeen([hidden]);
+    expect(await listed(me, id)).toBe(false);
+    expect(
+      await refusal(me, {
+        action: "reserve",
+        sessionId: id,
+        hollow: "radius-1_2",
+      }),
+    ).toBe(GONE);
+    expect(await reservations(id)).toHaveLength(0);
+  });
+
+  it("a session whose post is inactive is absent and refused", async () => {
+    const id = await session(3);
+    const me = await player();
+    expect(await listed(me, id)).toBe(true);
+    await inServer((sql) =>
+      sql.exec("UPDATE posts SET active = 0 WHERE id = ?", id),
+    );
+    expect(await listed(me, id)).toBe(false);
+    expect(
+      await refusal(me, {
+        action: "reserve",
+        sessionId: id,
+        hollow: "radius-1_2",
+      }),
+    ).toBe(GONE);
+  });
+
+  it("a posted session in a viewable channel is listed and reserves", async () => {
+    const id = await session(3);
+    const me = await player();
+    expect(await listed(me, id)).toBe(true);
+    expect(
+      await refusal(me, {
+        action: "reserve",
+        sessionId: id,
+        hollow: "radius-1_2",
+      }),
+    ).toBe("");
+    expect(await reservations(id)).toHaveLength(1);
+  });
+
+  it("a reservation already held stays on the read when the post is hidden", async () => {
+    const id = await session(3);
+    const me = await player();
+    await reserve(me, id);
+    await inServer((sql) =>
+      sql.exec("UPDATE posts SET active = 0 WHERE id = ?", id),
+    );
+    const view = await read(me);
+    expect(view.sessions.some((s) => s.id === id)).toBe(false);
+    expect(view.reservations.map((r) => r.sessionId)).toEqual([id]);
+  });
+
+  it("the priority head start still holds on a posted session", async () => {
+    const id = await session(3);
+    const role = "100000000000000777";
+    await inServer((sql) => {
+      const config = JSON.parse(
+        sql
+          .exec<{ config: string }>(
+            "SELECT config FROM sessions WHERE id = ?",
+            id,
+          )
+          .one().config,
+      );
+      sql.exec(
+        "UPDATE sessions SET config = ? WHERE id = ?",
+        JSON.stringify({
+          ...config,
+          priorityRoleId: role,
+          publicAt: config.startsAt - 60,
+        }),
+        id,
+      );
+    });
+    const me = await player();
+    expect(await listed(me, id)).toBe(true);
+    expect(
+      await refusal(me, {
+        action: "reserve",
+        sessionId: id,
+        hollow: "radius-1_2",
+      }),
+    ).toContain("reserves first".length ? "Booking is open to" : "");
+    expect(await reservations(id)).toHaveLength(0);
+  });
+
+  it("the schedule skips my reservations while Sharpening is off, without an error", async () => {
+    const id = await session(3);
+    const me = await player();
+    await reserve(me, id);
+    const items = async () =>
+      (
+        (await workshop().player(me, "schedule", {})) as {
+          items: { type: string }[];
+        }
+      ).items.filter((i) => i.type === "sharpening");
+    expect(await items()).toHaveLength(1);
+    await inServer((_, state) =>
+      state.storage.kv.put("modules", {
+        team: { on: true, at: 0, by: "test" },
+        sharpening: { on: false, at: 0, by: "test" },
+      }),
+    );
+    expect(await items()).toEqual([]);
   });
 });

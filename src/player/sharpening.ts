@@ -2,6 +2,7 @@ import { freeSlots } from "../core/offers";
 import { hollowSize } from "../emojis";
 import { bookable, HOLLOW_CATALOG, type HollowStock } from "../hollows";
 import { phase, type SessionConfig } from "../model";
+import { sessionListed } from "../session-listing";
 import { workOpen } from "../session-state";
 import { sessionConfig } from "../team/offer-store";
 import type { PlayerCtx } from "./games";
@@ -137,6 +138,15 @@ export function sharpeningView(ctx: PlayerCtx): PlayerSharpening {
     )
     .toArray()
     .map((row) => JSON.parse(row.config) as SessionConfig);
+  const posts = new Map(
+    sql
+      .exec<{ id: string; active: number; message_id: string | null }>(
+        "SELECT id, active, message_id FROM posts",
+      )
+      .toArray()
+      .map((row) => [row.id, row]),
+  );
+  const viewable = ctx.viewable ?? new Set<string>();
   const sessions: SharpeningSession[] = [];
   const reservations: SharpeningReservation[] = [];
   for (const config of configs) {
@@ -156,6 +166,9 @@ export function sharpeningView(ctx: PlayerCtx): PlayerSharpening {
         canCancel: now < (config.cancellationCloseAt ?? config.startsAt),
       });
     if (config.startsAt <= now) continue;
+    // Only what Discord's list shows: posted, active and in a channel the viewer can see.
+    if (!sessionListed(posts.get(config.id), config.channelId, viewable))
+      continue;
     // A session limited to a role is not the viewer's to book without it.
     if (
       !own &&

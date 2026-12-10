@@ -162,7 +162,7 @@ export function scheduleView(
   if (wants("event"))
     for (const event of eventsFor(ctx.sql, myTeamIds(ctx), start, end))
       items.push({ type: "event", startsAt: event.startsAt, event });
-  if (wants("sharpening"))
+  if (wants("sharpening") && ctx.sharpeningOn !== false)
     for (const r of sharpeningView(ctx).reservations)
       if (r.startsAt >= start && r.startsAt < end)
         items.push({

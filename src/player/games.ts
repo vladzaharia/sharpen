@@ -74,6 +74,10 @@ export type PlayerCtx = {
   /** The viewer's Discord roles and the server's id, for the sharpening read; unset reads as no roles. */
   roles?: readonly string[];
   guildId?: string | null;
+  /** The channels the viewer can see; unset reads as none. Sharpening lists only sessions posted in these. */
+  viewable?: ReadonlySet<string>;
+  /** False while the Sharpening module is off; unset reads as on. */
+  sharpeningOn?: boolean;
 };
 
 export const DAY = 86400;

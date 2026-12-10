@@ -33,6 +33,7 @@ import {
   verifyStored,
   workshop,
 } from "./helpers";
+import { outbound } from "./setup";
 import { arenaWeek, dropInWeek } from "./stick-puck-fixtures";
 import { swapModule, useTeamModule } from "./team-stub";
 
@@ -718,7 +719,16 @@ describe("player action route", () => {
 
 describe("player reserve", () => {
   const START = Date.UTC(2030, 0, 7, 20);
-  beforeEach(() => vi.setSystemTime(START));
+  beforeEach(() => {
+    vi.setSystemTime(START);
+    outbound.mockImplementation(async (url) =>
+      Response.json(
+        String(url).endsWith("/roles")
+          ? [{ id: guildId, permissions: "1024" }]
+          : [{ id: channelId, permission_overwrites: [] }],
+      ),
+    );
+  });
 
   const session = async () => {
     await registeredHandle(
@@ -739,12 +749,14 @@ describe("player reserve", () => {
         },
       }),
     );
-    return inServer(
-      (sql) =>
+    return inServer((sql) => {
+      const id =
         sql
           .exec<{ id: string }>("SELECT id FROM sessions ORDER BY rowid DESC")
-          .toArray()[0]?.id ?? "",
-    );
+          .toArray()[0]?.id ?? "";
+      sql.exec("UPDATE posts SET message_id = 'posted' WHERE id = ?", id);
+      return id;
+    });
   };
 
   it("reserve without hollow refused", async () => {

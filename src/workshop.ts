@@ -275,6 +275,7 @@ import {
   type RepeatSchedule,
 } from "./recurrence";
 import { cleanServerName } from "./server-name";
+import { sessionListed } from "./session-listing";
 import {
   sessionLifecycle,
   sessionStatus,
@@ -1633,6 +1634,11 @@ export class Workshop extends DurableObject<Env> {
     const sql = this.ctx.storage.sql;
     if (view === "sharpening" && !this.sharpeningOn())
       throw new InputError(SHARPENING_OFF);
+    const guildId = this.serverIdOrNull();
+    const viewable =
+      view === "sharpening" && guildId
+        ? await this.visibleChannelsIn(guildId, actor)
+        : undefined;
     return playerRead(
       {
         core: this.leagueCore(),
@@ -1644,7 +1650,9 @@ export class Workshop extends DurableObject<Env> {
         now: Math.floor(Date.now() / 1000),
         zone: this.settings().timeZone,
         roles: actor.roles,
-        guildId: this.serverIdOrNull(),
+        guildId,
+        viewable,
+        sharpeningOn: this.sharpeningOn(),
       },
       view,
       params,
@@ -1729,6 +1737,11 @@ export class Workshop extends DurableObject<Env> {
             }
           : action,
       );
+      // The channels this member can see are asked of Discord before the transaction opens.
+      const viewable =
+        action.action === "reserve" && this.serverIdOrNull()
+          ? await this.visibleChannelsIn(this.serverId(), actor)
+          : new Set<string>();
       const key = `player:${actor.id}:${requestId}`;
       const stored = runMutation(this.ctx.storage, "mutations", key, () => {
         this.writeRefusal(
@@ -1744,7 +1757,7 @@ export class Workshop extends DurableObject<Env> {
           action.action === "register"
             ? this.playerRegister(actor, action)
             : action.action === "reserve"
-              ? this.playerReserve(actor, action)
+              ? this.playerReserve(actor, action, viewable)
               : action.action === "cancel-reservation" ||
                   action.action === "request-hollow" ||
                   action.action === "withdraw-request"
@@ -1810,10 +1823,20 @@ export class Workshop extends DurableObject<Env> {
       ReturnType<typeof parsePlayerAction>,
       { action: "reserve" }
     >,
+    viewable: ReadonlySet<string>,
   ) {
     const config = this.config(action.sessionId);
     if (!config || config.guildId !== this.serverIdOrNull())
       throw new InputError("Session not found.");
+    // Only a session Discord's list shows this member: posted, active, in a channel they can view.
+    const post = this.ctx.storage.sql
+      .exec<{ active: number; message_id: string | null }>(
+        "SELECT active, message_id FROM posts WHERE id = ?",
+        config.id,
+      )
+      .toArray()[0];
+    if (!sessionListed(post, config.channelId, viewable))
+      throw new InputError("This session is no longer available.");
     this.profiles.ensure(actor);
     this.canBook(config, actor, true);
     if (!this.profiles.read(actor.id).registered_at)
@@ -4048,29 +4071,34 @@ export class Workshop extends DurableObject<Env> {
   }
   // Channels the member can see, set just before a route lists or opens sessions.
   private viewable?: Set<string>;
-  private async visibleChannels(
-    i: Interaction,
+  private visibleChannels(i: Interaction, actor: Actor): Promise<Set<string>> {
+    return this.visibleChannelsIn(i.guild_id ?? "", actor, i.channel_id);
+  }
+  /** The channels of a server this member can view, from Discord; only `current` when Discord cannot be asked. */
+  private async visibleChannelsIn(
+    guildId: string,
     actor: Actor,
+    current?: string,
   ): Promise<Set<string>> {
-    const visible = new Set<string>(i.channel_id ? [i.channel_id] : []);
+    const visible = new Set<string>(current ? [current] : []);
     const token = this.env.DISCORD_BOT_TOKEN;
     try {
       const [roles, channels] = await Promise.all([
         discordRequest<{ id: string; permissions: string }[]>(
           "GET",
-          `/guilds/${i.guild_id}/roles`,
+          `/guilds/${guildId}/roles`,
           undefined,
           token,
         ),
         discordRequest<
           { id: string; permission_overwrites?: ChannelOverwrite[] }[]
-        >("GET", `/guilds/${i.guild_id}/channels`, undefined, token),
+        >("GET", `/guilds/${guildId}/channels`, undefined, token),
       ]);
       for (const channel of channels ?? [])
         if (
           canViewChannel(
             channelPermissions(
-              i.guild_id ?? "",
+              guildId,
               actor.id,
               actor.roles,
               roles ?? [],
@@ -4796,14 +4824,20 @@ export class Workshop extends DurableObject<Env> {
     }
     if (i.type === 3 && custom === "sharpen:upcoming") {
       const sessions = this.ctx.storage.sql
-        .exec<{ config: string; message_id: string | null }>(
-          "SELECT config, message_id FROM sessions JOIN posts ON sessions.id = posts.id WHERE posts.active = 1 AND json_extract(config, '$.startsAt') > ? AND COALESCE(json_extract(config, '$.cancelled'), 0) = 0 ORDER BY json_extract(config, '$.startsAt')",
+        .exec<{ config: string; message_id: string | null; active: number }>(
+          "SELECT config, message_id, posts.active FROM sessions JOIN posts ON sessions.id = posts.id WHERE posts.active = 1 AND json_extract(config, '$.startsAt') > ? AND COALESCE(json_extract(config, '$.cancelled'), 0) = 0 ORDER BY json_extract(config, '$.startsAt')",
           Math.floor(Date.now() / 1000),
         )
         .toArray()
         .filter((s) => this.viewable?.has(JSON.parse(s.config).channelId))
         .slice(0, 10);
-      const choices = sessions.filter((s) => s.message_id);
+      const choices = sessions.filter((s) =>
+        sessionListed(
+          s,
+          JSON.parse(s.config).channelId,
+          this.viewable ?? new Set(),
+        ),
+      );
       const components: import("./protocol").MessageRows = [];
       if (choices.length)
         components.push({
@@ -4873,7 +4907,11 @@ export class Workshop extends DurableObject<Env> {
         )
         .toArray()[0];
       const listed = post && this.config(post.id);
-      if (!listed || !this.viewable?.has(listed.channelId))
+      if (
+        !post ||
+        !listed ||
+        !sessionListed(post, listed.channelId, this.viewable ?? new Set())
+      )
         throw new InputError("This session is no longer available.");
       return this.route(
         { ...i, data: { custom_id: `sharpen:view:${post.id}` } },
