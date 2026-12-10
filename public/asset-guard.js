@@ -3,28 +3,31 @@
   const reload = () => {
     try {
       const last = Number(sessionStorage.getItem("asset-reload"));
-      if (last && Date.now() - last < 60000) return;
+      if (last && Date.now() - last < 60000) return false;
       sessionStorage.setItem("asset-reload", String(Date.now()));
     } catch {
-      return;
+      return false;
     }
     location.reload();
+    return true;
   };
   addEventListener(
     "error",
     (event) => {
       const element = event.target;
-      const link = element && (element.src || element.href);
       if (
-        typeof link === "string" &&
-        new URL(link, location.href).pathname.startsWith("/assets/")
+        !element ||
+        (element.tagName !== "SCRIPT" && element.tagName !== "LINK")
       )
+        return;
+      const url = new URL(element.src || element.href, location.href);
+      if (url.origin === location.origin && url.pathname.startsWith("/assets/"))
         reload();
     },
     true,
   );
+  // Only a reload takes the import's place; otherwise the router's own recovery runs.
   addEventListener("vite:preloadError", (event) => {
-    event.preventDefault();
-    reload();
+    if (reload()) event.preventDefault();
   });
 })();

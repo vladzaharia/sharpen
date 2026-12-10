@@ -65,19 +65,24 @@ if (missing.length) {
       .then(({ stdout }) => stdout.trim())
       .catch(() => process.env.GITHUB_SHA || "dev");
     const env = { ...process.env, SHARPEN_COMMIT: commit };
-    const run = (command, args) =>
+    const run = (command, args, childEnv = env) =>
       new Promise((resolve, reject) => {
-        const child = spawn(command, args, { stdio: "inherit", env });
+        const child = spawn(command, args, { stdio: "inherit", env: childEnv });
         child.once("error", reject);
         child.once("exit", (code) => resolve(code ?? 1));
       });
     // The build, then the live build's hashed files added to it (see scripts/asset-generations.ts), then the upload.
     process.exitCode =
       (await run("cf", ["build"])) ||
-      (await run("node", [
-        "scripts/carry-assets.ts",
-        ".cloudflare/output/v1/workers/default/assets",
-      ])) ||
+      // The carry step reaches the network and needs none of the deploy's secrets.
+      (await run(
+        "node",
+        [
+          "scripts/carry-assets.ts",
+          ".cloudflare/output/v1/workers/default/assets",
+        ],
+        { PATH: process.env.PATH },
+      )) ||
       (await run("cf", ["deploy", "--prebuilt", "--secrets-file", file]));
   } finally {
     await fs.rm(temporary, { recursive: true, force: true });

@@ -1,3 +1,6 @@
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import guard from "../public/asset-guard.js?raw";
 import {
@@ -7,17 +10,35 @@ import {
   liveGenerations,
   MANIFEST,
 } from "../scripts/asset-generations.ts";
+import { carryInto } from "../scripts/carry-assets.ts";
 
 const origin = "https://live.test";
+const open = () => new AbortController().signal;
+const limits = (
+  over: Partial<{ files: number; bytes: number; signal: AbortSignal }> = {},
+) => ({
+  files: 400,
+  bytes: 1000,
+  signal: open(),
+  ...over,
+});
+const text = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
+
+// Names shaped like Vite's: name, dash, eight characters, extension.
+const A = "index-aaaaaaaa.css";
+const B = "index-bbbbbbbb.css";
+const C = "index-cccccccc.css";
+const S = "react-ssssssss.js";
 
 /** A stand-in for the live site holding one build: its files and its list. */
 function site(build: Generations, bodies: Record<string, string>): Fetch {
-  return async (url) => {
+  return async (url, init) => {
+    expect(init.redirect).toBe("error");
     const path = url.slice(origin.length + 1);
     if (path === MANIFEST) return Response.json(build);
     const name = path.replace(/^assets\//, "");
-    const names = [...build.current, ...build.previous];
-    return name in bodies && names.includes(name)
+    return name in bodies &&
+      [...build.current, ...build.previous].includes(name)
       ? new Response(bodies[name], { headers: { "Content-Type": "text/css" } })
       : new Response("<!doctype html>", {
           headers: { "Content-Type": "text/html" },
@@ -27,19 +48,19 @@ function site(build: Generations, bodies: Record<string, string>): Fetch {
 
 /** One deploy: what the next build ships, given the live site. */
 async function deploy(current: string[], live: Fetch) {
-  const { files, generations } = await carryPrevious(
+  const files = await carryPrevious(
     current,
-    await liveGenerations(origin, live),
+    await liveGenerations(origin, live, open()),
     origin,
     live,
+    limits(),
   );
+  const generations = { current, previous: [...files.keys()] };
   return {
     generations,
     served: new Set([...current, ...files.keys()]),
     fetch: site(generations, {
-      ...Object.fromEntries(
-        [...files].map(([n, b]) => [n, new TextDecoder().decode(b)]),
-      ),
+      ...Object.fromEntries([...files].map(([n, b]) => [n, text(b)])),
       ...Object.fromEntries(current.map((n) => [n, `new ${n}`])),
     }),
   };
@@ -47,98 +68,224 @@ async function deploy(current: string[], live: Fetch) {
 
 describe("hashed assets across deploys", () => {
   it("serves the previous build's names after a new build and drops older ones", async () => {
-    const first = await deploy(
-      ["a-1.css", "shared.js"],
-      site({ current: [], previous: [] }, {}),
-    );
-    expect(first.served).toEqual(new Set(["a-1.css", "shared.js"]));
+    const first = await deploy([A, S], site({ current: [], previous: [] }, {}));
+    expect(first.served).toEqual(new Set([A, S]));
 
-    const second = await deploy(["b-2.css", "shared.js"], first.fetch);
-    expect(second.served).toEqual(new Set(["b-2.css", "shared.js", "a-1.css"]));
-    expect(second.generations).toEqual({
-      current: ["b-2.css", "shared.js"],
-      previous: ["a-1.css"],
-    });
+    const second = await deploy([B, S], first.fetch);
+    expect(second.served).toEqual(new Set([B, S, A]));
+    expect(second.generations).toEqual({ current: [B, S], previous: [A] });
 
-    const third = await deploy(["c-3.css"], second.fetch);
-    expect(third.served).toEqual(new Set(["c-3.css", "b-2.css", "shared.js"]));
-    expect(third.served.has("a-1.css")).toBe(false);
-  });
-
-  it("carries the bytes of the previous file", async () => {
-    const live = site(
-      { current: ["a-1.css"], previous: [] },
-      { "a-1.css": "body{}" },
-    );
-    const { files } = await carryPrevious(
-      ["b-2.css"],
-      await liveGenerations(origin, live),
-      origin,
-      live,
-    );
-    expect(new TextDecoder().decode(files.get("a-1.css"))).toBe("body{}");
+    const third = await deploy([C], second.fetch);
+    expect(third.served).toEqual(new Set([C, B, S]));
+    expect(third.served.has(A)).toBe(false);
   });
 
   it.each([
     ["a missing list", async () => new Response("no", { status: 404 })],
     ["an unreadable list", async () => new Response("{")],
     ["a failed fetch", async () => Promise.reject(new Error("offline"))],
+    [
+      "a redirected list",
+      async () =>
+        Object.defineProperty(Response.json({ current: [A] }), "redirected", {
+          value: true,
+        }),
+    ],
   ] as [string, Fetch][])(
     "ships this build alone with %s",
     async (_name, live) => {
-      const result = await deploy(["b-2.css"], live);
-      expect(result.served).toEqual(new Set(["b-2.css"]));
-      expect(result.generations.previous).toEqual([]);
+      const result = await deploy([B], live);
+      expect(result.served).toEqual(new Set([B]));
     },
   );
 
-  it("skips a file that cannot be fetched and keeps the rest", async () => {
+  it("skips a file that cannot be fetched and names that are not Vite's", async () => {
     const live: Fetch = async (url) =>
-      url.endsWith("gone.css")
+      url.endsWith("gone-gggggggg.css")
         ? new Response("no", { status: 404 })
         : url.endsWith(MANIFEST)
           ? Response.json({
-              current: ["gone.css", "kept.css", "../x"],
+              current: [
+                "gone-gggggggg.css",
+                A,
+                "../x-xxxxxxxx.js",
+                "plain.js",
+                "sub/y-yyyyyyyy.js",
+              ],
               previous: [],
             })
           : new Response("ok", { headers: { "Content-Type": "text/css" } });
-    const { generations } = await carryPrevious(
-      ["n.css"],
-      await liveGenerations(origin, live),
+    const files = await carryPrevious(
+      [B],
+      await liveGenerations(origin, live, open()),
       origin,
       live,
+      limits(),
     );
-    expect(generations.previous).toEqual(["kept.css"]);
+    expect([...files.keys()]).toEqual([A]);
   });
 
-  it("stops at the file and size caps", async () => {
-    const names = ["a", "b", "c", "d"].map((n) => `${n}.js`);
+  it("refuses a plain http origin", async () => {
+    const live = site({ current: [A], previous: [] }, { [A]: "x" });
+    const http = "http://live.test";
+    expect(await liveGenerations(http, live, open())).toBeNull();
+    expect(
+      (
+        await carryPrevious(
+          [],
+          { current: [A], previous: [] },
+          http,
+          live,
+          limits(),
+        )
+      ).size,
+    ).toBe(0);
+  });
+
+  it("refuses a redirected file", async () => {
+    const live: Fetch = async () =>
+      Object.defineProperty(new Response("x"), "redirected", { value: true });
+    const files = await carryPrevious(
+      [],
+      { current: [A], previous: [] },
+      origin,
+      live,
+      limits(),
+    );
+    expect(files.size).toBe(0);
+  });
+
+  it("counts every attempt toward the file cap", async () => {
+    const names = [A, B, C, S];
+    let attempts = 0;
+    const live: Fetch = async () => (
+      attempts++, new Response("no", { status: 404 })
+    );
+    await carryPrevious(
+      [],
+      { current: names, previous: [] },
+      origin,
+      live,
+      limits({ files: 2 }),
+    );
+    expect(attempts).toBe(2);
+  });
+
+  it("stops at the byte cap while reading, and rejects a declared oversize", async () => {
     const live = site(
-      { current: names, previous: [] },
-      Object.fromEntries(names.map((n) => [n, "12345"])),
+      { current: [A, B, C], previous: [] },
+      { [A]: "12345", [B]: "12345", [C]: "12345" },
     );
-    const byCount = await carryPrevious(
+    const files = await carryPrevious(
       [],
-      { current: names, previous: [] },
+      { current: [A, B, C], previous: [] },
       origin,
       live,
-      { files: 2, bytes: 1000 },
+      limits({ bytes: 12 }),
     );
-    expect([...byCount.files.keys()]).toEqual(["a.js", "b.js"]);
-    const bySize = await carryPrevious(
+    expect([...files.keys()]).toEqual([A, B]);
+
+    let pulled = 0;
+    const endless = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled++;
+        controller.enqueue(new Uint8Array(10));
+      },
+    });
+    const big: Fetch = async () =>
+      new Response(endless, { headers: { "Content-Type": "text/css" } });
+    const none = await carryPrevious(
       [],
-      { current: names, previous: [] },
+      { current: [A], previous: [] },
       origin,
-      live,
-      { files: 10, bytes: 12 },
+      big,
+      limits({ bytes: 50 }),
     );
-    expect([...bySize.files.keys()]).toEqual(["a.js", "b.js"]);
+    expect(none.size).toBe(0);
+    expect(pulled).toBeLessThan(20);
+
+    const declared: Fetch = async () =>
+      new Response("x", {
+        headers: { "Content-Length": "9999", "Content-Type": "text/css" },
+      });
+    expect(
+      (
+        await carryPrevious(
+          [],
+          { current: [A], previous: [] },
+          origin,
+          declared,
+          limits(),
+        )
+      ).size,
+    ).toBe(0);
+  });
+
+  it("ends at the shared deadline when a response never finishes", async () => {
+    const deadline = new AbortController();
+    const stalled: Fetch = async () =>
+      new Response(new ReadableStream({ start() {} }), {
+        headers: { "Content-Type": "text/css" },
+      });
+    const pending = carryPrevious(
+      [],
+      { current: [A, B], previous: [] },
+      origin,
+      stalled,
+      limits({ signal: deadline.signal }),
+    );
+    deadline.abort();
+    expect((await pending).size).toBe(0);
+  });
+});
+
+describe("carrying into a build directory", () => {
+  async function build(names: Record<string, string>) {
+    const directory = await mkdtemp(path.join(tmpdir(), "carry-"));
+    await mkdir(path.join(directory, "assets"));
+    for (const [name, body] of Object.entries(names))
+      await writeFile(path.join(directory, "assets", name), body);
+    return directory;
+  }
+
+  it("adds the previous files and never overwrites one of this build", async () => {
+    const directory = await build({ [B]: "new b" });
+    const live = site(
+      { current: [A, B], previous: [] },
+      { [A]: "old a", [B]: "old b" },
+    );
+    const result = await carryInto(directory, origin, live, open());
+    expect(result).toEqual({ current: [B], previous: [A] });
+    expect(await readFile(path.join(directory, "assets", B), "utf8")).toBe(
+      "new b",
+    );
+    expect((await readdir(path.join(directory, "assets"))).sort()).toEqual([
+      A,
+      B,
+    ]);
+  });
+
+  it("does not replace a file that already exists when it is written", async () => {
+    const directory = await build({});
+    const racing: Fetch = async (url, init) => {
+      if (url.endsWith(`/${A}`))
+        await writeFile(path.join(directory, "assets", A), "built");
+      return site({ current: [A], previous: [] }, { [A]: "carried" })(
+        url,
+        init,
+      );
+    };
+    const result = await carryInto(directory, origin, racing, open());
+    expect(result.previous).toEqual([]);
+    expect(await readFile(path.join(directory, "assets", A), "utf8")).toBe(
+      "built",
+    );
   });
 });
 
 describe("asset guard", () => {
   function run(stored?: string) {
-    const listeners: Record<string, (event: unknown) => void> = {};
+    const listeners: Record<string, (event: any) => void> = {};
     const store: Record<string, string> = stored
       ? { "asset-reload": stored }
       : {};
@@ -156,32 +303,48 @@ describe("asset guard", () => {
         getItem: (k: string) => store[k] ?? null,
         setItem: (k: string, v: string) => (store[k] = v),
       },
-      { href: "https://sharpen.test/", reload: () => reloads++ },
-      Date,
+      {
+        href: "https://sharpen.test/",
+        origin: "https://sharpen.test",
+        reload: () => reloads++,
+      },
+      { now: () => 1_000_000 },
     );
     return { listeners, reloads: () => reloads };
   }
-  const failed = (src: string) => ({ target: { src } });
+  const failed = (tagName: string, src: string) => ({
+    target: { tagName, src },
+  });
 
-  it("reloads once when a hashed file fails to load", () => {
+  it("reloads once when a hashed script or stylesheet fails to load", () => {
     const page = run();
-    page.listeners.error?.(failed("/assets/index-x.js"));
-    page.listeners.error?.(failed("/assets/index-x.js"));
+    page.listeners.error?.(failed("SCRIPT", "/assets/index-x.js"));
+    page.listeners.error?.(failed("SCRIPT", "/assets/index-x.js"));
     expect(page.reloads()).toBe(1);
   });
 
-  it("ignores other failures and recent reloads", () => {
+  it("ignores images, other origins and other paths", () => {
     const page = run();
-    page.listeners.error?.(failed("https://cdn.test/pic.png"));
+    page.listeners.error?.(failed("IMG", "/assets/pic.png"));
+    page.listeners.error?.(failed("SCRIPT", "https://cdn.test/assets/x.js"));
+    page.listeners.error?.(failed("SCRIPT", "/other/x.js"));
     expect(page.reloads()).toBe(0);
-    const again = run(String(Date.now()));
-    again.listeners.error?.(failed("/assets/index-x.js"));
-    expect(again.reloads()).toBe(0);
   });
 
-  it("reloads when a chunk import fails", () => {
+  it("does not reload within the limit", () => {
+    const page = run(String(1_000_000 - 1000));
+    page.listeners.error?.(failed("LINK", "/assets/index-x.css"));
+    expect(page.reloads()).toBe(0);
+  });
+
+  it("prevents the default of a failed import only when it reloads", () => {
+    let prevented = 0;
+    const event = { preventDefault: () => prevented++ };
     const page = run();
-    page.listeners["vite:preloadError"]?.({ preventDefault() {} });
-    expect(page.reloads()).toBe(1);
+    page.listeners["vite:preloadError"]?.(event);
+    expect([page.reloads(), prevented]).toEqual([1, 1]);
+    const limited = run(String(1_000_000 - 1000));
+    limited.listeners["vite:preloadError"]?.(event);
+    expect([limited.reloads(), prevented]).toEqual([0, 1]);
   });
 });
