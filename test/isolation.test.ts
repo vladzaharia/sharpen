@@ -213,6 +213,10 @@ describe("failure isolation", () => {
       "module_route_failed",
     );
     const errors = vi.spyOn(console, "error");
+    // The heartbeat would start the directory object, which logs its own failures; this test counts this object's.
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.kv.put("summary-sent", Date.now() + 86_400_000),
+    );
     await teamRows("team-render");
     posted();
     const create = creation();

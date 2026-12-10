@@ -126,6 +126,9 @@ export const MODULE_OFF = {
   sharpening: SHARPENING_OFF,
   "stick-puck": STICK_PUCK_OFF,
 } as const;
+/** The private answer while a platform operator has paused the server. */
+export const SERVER_PAUSED = "Sharpen is paused on this server";
+export const SERVER_PAUSED_OPEN = "Open dashboard";
 export const SESSION_IN_PROGRESS =
   "A session is in progress. Turn off after it ends.";
 /** What a module switch changes for people, beside the switch in both directions. */
