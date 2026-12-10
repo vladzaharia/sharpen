@@ -358,9 +358,10 @@ describe("discipline through the routes", () => {
     expect((await call(mate, "/api/profile?")).body).toMatchObject({
       discipline: null,
     });
-    expect(await call(boss, `/api/profile?id=${player.id}`)).toEqual({
-      status: 403,
-      body: { error: "Operator access required." },
-    });
+    // A manager opens a person to fill in their phone number: the record is not part of that read.
+    const theirs = await call(boss, `/api/profile?id=${player.id}`);
+    expect(theirs.status).toBe(200);
+    expect(theirs.body).not.toHaveProperty("discipline");
+    expect(JSON.stringify(theirs.body)).not.toContain("suspensions");
   });
 });

@@ -1,4 +1,5 @@
 import { heldAnswersFor, isLate, leavesEarly, noReply } from "./availability";
+import { gameDuties } from "./duties";
 import { teamMembership } from "./league/matching";
 import type { Position } from "./positions";
 import { isOnTeam } from "./ranks";
@@ -95,8 +96,8 @@ export type WhosInRow = {
   leavesEarly: boolean;
   /** The game's date changed and this In has not been asked again; it still holds its seat or place. */
   reconfirm?: true;
-  /** Set by the duties package; nothing reads it yet. */
-  duty?: string;
+  /** Every duty the row holds for this game, in duty order (keys, e.g. "pucks"); the card words them. */
+  duties?: string[];
   /** One-based place on the waitlist of the row's seat, on a waitlist row: skaters and goalies each count from 1. */
   place?: number;
 };
@@ -109,6 +110,8 @@ export type WhosIn = {
   groups: { key: GroupKey; rows: WhosInRow[] }[];
   /** No goalie is in: the Maybe goalie, if there is one. */
   gap: { maybe: string | null } | null;
+  /** The duties someone holds, in the fixed duty order; empty while duties are off or none is held, and for a viewer who is not on the team. */
+  duties: { duty: string; personId: string; name: string }[];
   /** The viewer is not on the team: counts only, no names. */
   viewerIsSub: boolean;
 };
@@ -135,6 +138,13 @@ export function whoIsIn(sql: Sql, gameId: string, viewerId: string): WhosIn {
       (m) => m.personId === viewerId && (m.discord || m.league || m.manual),
     );
   const names = people(sql);
+  const dutiesHeld = new Map<string, string[]>();
+  for (const d of gameDuties(sql, gameId))
+    if (d.personId)
+      dutiesHeld.set(d.personId, [
+        ...(dutiesHeld.get(d.personId) ?? []),
+        d.duty,
+      ]);
   // A reconfirming In still holds a seat or a place, so it stays in its group; any other reconfirming answer is No reply.
   const held = heldAnswersFor(sql, gameId).filter(
     (answer) => !answer.reconfirm || answer.status === "in",
@@ -179,6 +189,9 @@ export function whoIsIn(sql: Sql, gameId: string, viewerId: string): WhosIn {
     late: isLate(answer.timing),
     leavesEarly: leavesEarly(answer.timing),
     ...(answer.reconfirm ? { reconfirm: true as const } : {}),
+    ...(dutiesHeld.has(answer.person_id)
+      ? { duties: dutiesHeld.get(answer.person_id) }
+      : {}),
     ...(waiting.has(answer.person_id)
       ? { place: waiting.get(answer.person_id)?.place }
       : {}),
@@ -250,6 +263,19 @@ export function whoIsIn(sql: Sql, gameId: string, viewerId: string): WhosIn {
       wanted > 0 && header.goalies === 0
         ? { maybe: viewerIsSub ? null : maybeGoalie }
         : null,
+    duties: viewerIsSub
+      ? []
+      : gameDuties(sql, gameId).flatMap((d) =>
+          d.personId
+            ? [
+                {
+                  duty: d.duty,
+                  personId: d.personId,
+                  name: names.get(d.personId)?.name ?? "Player",
+                },
+              ]
+            : [],
+        ),
     viewerIsSub,
   };
 }
