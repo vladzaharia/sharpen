@@ -679,10 +679,9 @@ describe("player sessions follow Discord's list", () => {
     expect(view.reservations.map((r) => r.sessionId)).toEqual([id]);
   });
 
-  it("the priority head start still holds on a posted session", async () => {
-    const id = await session(3);
-    const role = "100000000000000777";
-    await inServer((sql) => {
+  const PRIORITY_ROLE = "100000000000000777";
+  const withPriority = (id: string) =>
+    inServer((sql) => {
       const config = JSON.parse(
         sql
           .exec<{ config: string }>(
@@ -695,22 +694,153 @@ describe("player sessions follow Discord's list", () => {
         "UPDATE sessions SET config = ? WHERE id = ?",
         JSON.stringify({
           ...config,
-          priorityRoleId: role,
+          priorityRoleId: PRIORITY_ROLE,
           publicAt: config.startsAt - 60,
         }),
         id,
       );
     });
+
+  it("the priority head start still holds on a posted session", async () => {
+    const id = await session(3);
+    await withPriority(id);
     const me = await player();
     expect(await listed(me, id)).toBe(true);
+    const text = await refusal(me, {
+      action: "reserve",
+      sessionId: id,
+      hollow: "radius-1_2",
+    });
+    expect(text).toContain("Booking is open to");
+    expect(await reservations(id)).toHaveLength(0);
+  });
+
+  it("the priority refusal reads as plain text on the web", async () => {
+    const id = await session(3);
+    await withPriority(id);
+    const me = await player();
+    const text = await refusal(me, {
+      action: "reserve",
+      sessionId: id,
+      hollow: "radius-1_2",
+    });
+    expect(text).not.toContain("<@&");
+    expect(text).not.toContain("<t:");
+    expect(text).toContain("a role");
+  });
+
+  it("a person holding the priority role reserves in the priority window", async () => {
+    const id = await session(3);
+    await withPriority(id);
+    const me = { ...(await player()), roles: [PRIORITY_ROLE] };
     expect(
       await refusal(me, {
         action: "reserve",
         sessionId: id,
         hollow: "radius-1_2",
       }),
-    ).toContain("reserves first".length ? "Booking is open to" : "");
-    expect(await reservations(id)).toHaveLength(0);
+    ).toBe("");
+    expect(await reservations(id)).toHaveLength(1);
+  });
+
+  it("a reserve from a sharpening offer works on an unlisted session; others are refused", async () => {
+    const id = await session(3);
+    const [offered, held, neither] = [
+      await player(),
+      await player(),
+      await player(),
+    ];
+    await reserve(held, id);
+    await inServer((sql) => {
+      sql.exec("UPDATE posts SET active = 0 WHERE id = ?", id);
+      sql.exec(
+        "INSERT INTO sharpen_offers (session_id, user_id, team_id, game_id, score, via, shown_at, expires_at) VALUES (?, ?, 't1', 'g1', 1, 'dm', ?, ?)",
+        id,
+        offered.id,
+        START / 1000 - 60,
+        START / 1000 + 3600,
+      );
+    });
+    expect(
+      await refusal(neither, {
+        action: "reserve",
+        sessionId: id,
+        hollow: "radius-1_2",
+      }),
+    ).toBe(GONE);
+    expect(
+      await refusal(offered, {
+        action: "reserve",
+        sessionId: id,
+        hollow: "radius-1_2",
+      }),
+    ).toBe("");
+    expect(
+      await refusal(held, {
+        action: "reserve",
+        sessionId: id,
+        hollow: "radius-1_2",
+        changeConfirmed: true,
+      }),
+    ).toBe("");
+    expect(await reservations(id)).toHaveLength(2);
+  });
+
+  it("a replayed reserve does no channel fetch", async () => {
+    const id = await session(3);
+    const me = await player();
+    const requestId = crypto.randomUUID();
+    const body = { action: "reserve", sessionId: id, hollow: "radius-1_2" };
+    await act(me, body, requestId);
+    outbound.mockClear();
+    const again = await act(me, body, requestId);
+    expect("result" in again).toBe(true);
+    expect(outbound).not.toHaveBeenCalled();
+  });
+
+  it("Home and the game read no offers while Sharpening is off", async () => {
+    const id = await session(3);
+    const teamRole = "100000000000000555";
+    const me = { ...(await player()), roles: [teamRole] };
+    const at = START / 1000 + 3 * 86400;
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT OR IGNORE INTO teams (id, name) VALUES ('t1', 'Blue Team')",
+      );
+      sql.exec(
+        "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES ('t1', ?, 'test', 0)",
+        teamRole,
+      );
+      sql.exec(
+        `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at)
+         VALUES ('g1', 't1', ?, ?, 'America/Los_Angeles', '2030-01-10', '12:00', 'Wolves', 'manual', 'scheduled', 0, 0)`,
+        at,
+        at + 3600,
+      );
+      sql.exec(
+        "INSERT INTO sharpen_offers (session_id, user_id, team_id, game_id, score, via, shown_at, expires_at) VALUES (?, ?, 't1', 'g1', 1, 'dm', ?, ?)",
+        id,
+        me.id,
+        START / 1000 - 60,
+        START / 1000 + 3600,
+      );
+    });
+    const home = () =>
+      workshop().player(me, "home") as Promise<PlayerHome | null>;
+    const game = () =>
+      workshop().player(me, "game", { id: "g1" }) as Promise<{
+        sharpening: unknown;
+      } | null>;
+    expect((await home())?.sharpening).toHaveLength(1);
+    expect((await game())?.sharpening).toMatchObject({ sessionId: id });
+    await inServer((_, state) =>
+      state.storage.kv.put("modules", {
+        team: { on: true, at: 0, by: "test" },
+        sharpening: { on: false, at: 0, by: "test" },
+      }),
+    );
+    expect((await home())?.sharpening).toEqual([]);
+    expect((await game())?.sharpening).toBeNull();
   });
 
   it("the schedule skips my reservations while Sharpening is off, without an error", async () => {
