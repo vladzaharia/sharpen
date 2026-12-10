@@ -79,7 +79,7 @@ let restore = () => {};
 beforeAll(() => {
   restore = swapModule({
     ...stickPuckModule,
-    tick: (core: Core) => stickPuckTick({ ...core, rinks }),
+    tick: (core: Core) => stickPuckTick({ ...core, rinks: rinks as never }),
   });
 });
 afterAll(() => restore());
@@ -199,7 +199,7 @@ describe("weekly posts", () => {
     await pass();
     for (let i = 0; i < 3; i++)
       await runInDurableObject(workshop(), (_instance, state) =>
-        stickPuckTick({ storage: state.storage, rinks }),
+        stickPuckTick({ storage: state.storage, rinks: rinks as never }),
       );
     const ids = (await spPosts()).map((p) => p.id);
     expect(new Set(ids).size).toBe(ids.length);
@@ -384,7 +384,7 @@ describe("weekly posts", () => {
     now("2026-12-10T20:00:00Z");
     // The tick lays the rows out; only the alarm publishes them.
     await runInDurableObject(workshop(), (_instance, state) =>
-      stickPuckTick({ storage: state.storage, rinks }),
+      stickPuckTick({ storage: state.storage, rinks: rinks as never }),
     );
     const unposted = () =>
       runInDurableObject(workshop(), (_instance, state) =>
@@ -665,7 +665,7 @@ describe("a week the feed cannot give", () => {
       }),
     };
     await runInDurableObject(workshop(), (_instance, state) =>
-      stickPuckTick({ storage: state.storage, rinks: failing }),
+      stickPuckTick({ storage: state.storage, rinks: failing as never }),
     );
     await evictDurableObject(workshop());
     expect(await spPosts()).toHaveLength(0);
@@ -1007,7 +1007,7 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
     await pass();
     for (let i = 0; i < 3; i++)
       await runInDurableObject(workshop(), (_instance, state) =>
-        stickPuckTick({ storage: state.storage, rinks }),
+        stickPuckTick({ storage: state.storage, rinks: rinks as never }),
       );
     await Promise.all([
       runDurableObjectAlarm(workshop()),

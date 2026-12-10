@@ -3,11 +3,16 @@ import { rinkSource } from "../packs";
 import { assertUniqueRefs, logRejected, splitLocal, zonedEpoch } from "../time";
 import {
   type Adapter,
+  type DateRange,
+  type GameSide,
+  type Pack,
   type Rink,
+  type RinkEvent,
   SESSION_KINDS,
   type Session,
   type SessionKind,
   type SourceRequest,
+  type TeamCandidate,
 } from "../types";
 
 type Source = Extract<Rink["source"], { adapter: "daysmart" }>;
@@ -282,3 +287,188 @@ export const daysmart: Adapter = {
     return { ...request, url: withPage(request.url, current + 1) };
   },
 };
+
+const API = "https://api.daysmartrecreation.com/v1";
+
+/** One date-ranged request for a company's league games, with teams, sheet and locker rooms. */
+export function gamesRequest(
+  pack: Pack,
+  company: string,
+  range: DateRange,
+): SourceRequest {
+  const facilities = pack.rinks.some((rink) =>
+    SESSION_KINDS.some((kind) => {
+      const source = sourceOf(rink, kind);
+      return source?.company === company && source.facilityId !== undefined;
+    }),
+  );
+  const params = new URLSearchParams({ company });
+  params.set("filter[event_type_id]", "g");
+  params.set("filter[start_date__gte]", range.from);
+  params.set("filter[start_date__lte]", range.to);
+  params.set(
+    "include",
+    `homeTeam,visitingTeam,${facilities ? "resource.facility" : "resource"},league,lockers.resource`,
+  );
+  params.set("sort", "start");
+  params.set("page[size]", "200");
+  params.set("page[number]", "1");
+  return {
+    key: `games:${company}`,
+    rinkIds: [],
+    kinds: [],
+    games: { company },
+    method: "GET",
+    url: `${API}/events?${params}`,
+    maxBytes: 2_000_000,
+  };
+}
+
+/** One request for the teams whose name contains the text. */
+export function teamsRequest(company: string, name: string): SourceRequest {
+  const params = new URLSearchParams({ company });
+  params.set("filter[name__like]", `%${name.replaceAll("%", "")}%`);
+  params.set("include", "season");
+  params.set("page[size]", "20");
+  return {
+    key: `teams:${company}:${name.toLowerCase()}`,
+    rinkIds: [],
+    kinds: [],
+    lookup: { company, name },
+    method: "GET",
+    url: `${API}/teams?${params}`,
+    maxBytes: 500_000,
+  };
+}
+
+export type FoundTeam = TeamCandidate & {
+  seasonId: string;
+  status: string;
+};
+
+/** Teams of a search response; throws on a reshaped payload. */
+export function parseTeams(body: string): FoundTeam[] {
+  const doc = JSON.parse(body) as Doc;
+  if (!doc || !Array.isArray(doc.data))
+    throw new Error("daysmart: no data array");
+  const seasons = new Map<string, string>();
+  for (const item of doc.included ?? [])
+    if (item.type === "seasons")
+      seasons.set(item.id, String(item.attributes?.name ?? ""));
+  return doc.data.map((team) => {
+    const a = team.attributes;
+    if (typeof a.name !== "string")
+      throw new Error("daysmart: team without name");
+    const id = Number(team.id);
+    if (!Number.isInteger(id)) throw new Error(`daysmart: team id ${team.id}`);
+    const seasonId = a.season_id == null ? "" : String(a.season_id);
+    return {
+      id,
+      name: a.name.trim(),
+      season: seasons.get(seasonId) || seasonId,
+      seasonId,
+      status: String(a.status ?? ""),
+    };
+  });
+}
+
+const epochOf = (value: unknown): number => {
+  const seconds = Date.parse(`${String(value)}Z`) / 1000;
+  if (!Number.isFinite(seconds)) throw new Error(`daysmart: bad time ${value}`);
+  return seconds;
+};
+
+/** League games with their locker rooms; throws on a reshaped payload. Times come from the GMT fields; `publish` is not read. */
+export function parseGames(
+  pack: Pack,
+  company: string,
+  body: string,
+  fetchedAt: number,
+): RinkEvent[] {
+  const doc = JSON.parse(body) as Doc;
+  if (!doc || !Array.isArray(doc.data))
+    throw new Error("daysmart: no data array");
+  if (!Array.isArray(doc.included) && doc.data.length > 0)
+    throw new Error("daysmart: no included array");
+  const teams = new Map<string, string>();
+  const resources = new Map<string, Resource & { facility?: string }>();
+  const facilities = new Map<string, string>();
+  const children = new Map<string, Record<string, unknown>>();
+  for (const item of doc.included ?? []) {
+    const a = item.attributes ?? {};
+    if (item.type === "teams") teams.set(item.id, String(a.name ?? "").trim());
+    if (item.type === "facilities")
+      facilities.set(item.id, String(a.name ?? "").trim());
+    if (item.type === "events") children.set(item.id, a);
+    if (item.type === "resources")
+      resources.set(item.id, {
+        name: String(a.name ?? "").trim(),
+        facilityId: typeof a.facility_id === "number" ? a.facility_id : null,
+      });
+  }
+  const mine = pack.rinks.filter((rink) =>
+    SESSION_KINDS.some((kind) => sourceOf(rink, kind)?.company === company),
+  );
+  const modified = (value: unknown) => {
+    const [date, time] = splitLocal(value);
+    return zonedEpoch(date, time, pack.timeZone) ?? epochOf(value);
+  };
+  const resourceOf = (id: unknown) => {
+    const found = resources.get(String(id));
+    if (!found) throw new Error(`daysmart: unknown resource ${id}`);
+    return found;
+  };
+  const events: RinkEvent[] = [];
+  const seen = new Set<string>();
+  for (const game of doc.data) {
+    const a = game.attributes;
+    if (a.event_type_id !== "g" || a.parent_event_id != null) continue;
+    if (seen.has(game.id))
+      throw new Error(`daysmart: duplicate game ${game.id}`);
+    seen.add(game.id);
+    const startsAt = epochOf(a.start_gmt);
+    const endsAt = epochOf(a.end_gmt);
+    if (endsAt <= startsAt)
+      throw new Error(`daysmart: game ${game.id} ends first`);
+    const sheet = resourceOf(a.resource_id);
+    const side = (id: unknown): GameSide => {
+      if (id == null) return { id: null, name: null, lockerRoom: null };
+      const name = teams.get(String(id));
+      if (name === undefined) throw new Error(`daysmart: unknown team ${id}`);
+      return { id: Number(id), name, lockerRoom: null };
+    };
+    const home = side(a.hteam_id);
+    const away = side(a.vteam_id);
+    let changedAt = modified(a.mod_d);
+    const lockers = game.relationships?.lockers?.data;
+    for (const ref of Array.isArray(lockers) ? lockers : []) {
+      const child = children.get(String((ref as { id?: unknown }).id));
+      if (!child)
+        throw new Error(`daysmart: unknown locker ${JSON.stringify(ref)}`);
+      changedAt = Math.max(changedAt, modified(child.mod_d));
+      const room = resourceOf(child.resource_id).name;
+      if (home.id !== null && child.hteam_id === a.hteam_id)
+        home.lockerRoom = room;
+      else if (away.id !== null && child.vteam_id === a.vteam_id)
+        away.lockerRoom = room;
+    }
+    const rink =
+      mine.find((r) => {
+        const facility = sourceOf(r, "stick-puck")?.facilityId;
+        return facility !== undefined && facility === sheet.facilityId;
+      }) ?? (mine.length === 1 ? mine[0] : undefined);
+    events.push({
+      id: `${company}:${game.id}`,
+      startsAt,
+      endsAt,
+      rink:
+        facilities.get(String(sheet.facilityId)) ?? rink?.name ?? sheet.name,
+      sheet: rink?.surfaces?.[sheet.name] ?? sheet.name,
+      home,
+      away,
+      changedAt,
+      fetchedAt,
+    });
+  }
+  return events;
+}

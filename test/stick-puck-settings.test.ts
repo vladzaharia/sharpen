@@ -57,7 +57,7 @@ let restore = () => {};
 beforeAll(() => {
   restore = swapModule({
     ...stickPuckModule,
-    tick: (core: Core) => stickPuckTick({ ...core, rinks }),
+    tick: (core: Core) => stickPuckTick({ ...core, rinks: rinks as never }),
   });
 });
 afterAll(() => restore());
