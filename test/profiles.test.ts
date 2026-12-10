@@ -6,7 +6,7 @@ import {
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { HOLLOW_CHANGE_NEEDS } from "../src/copy";
-import { COMPONENTS_V2 } from "../src/discord-layout";
+import { COMPONENTS_V2, webUrl } from "../src/discord-layout";
 import { profileMessage } from "../src/discord-profiles";
 import { jerseyEmoji } from "../src/emojis";
 import { newLabelCode, type Profile, validCode } from "../src/profiles";
@@ -501,6 +501,26 @@ describe("profiles and team registration", () => {
       data: { flags: COMPONENTS_V2 | 64 },
     });
     expect(JSON.stringify(card)).not.toContain("QR");
+  });
+});
+describe("Open Sharpen on the private profile", () => {
+  it("links the member's own profile page with the server and nothing else, and not outside a server", async () => {
+    await registerPlayer();
+    const card = JSON.stringify(
+      await workshop().handle(interaction({ data: { name: "profile" } })),
+    );
+    expect(card).toContain(
+      JSON.stringify(webUrl("/apps/player/profile", guildId)).slice(1, -1),
+    );
+    expect(card).toContain('"label":"Open Sharpen"');
+    expect(card).toContain("profile:history:0");
+    const profile = await workshop().profile(admin);
+    expect(JSON.stringify(profileMessage(profile, "", ""))).not.toContain(
+      "apps/player",
+    );
+    expect(
+      JSON.stringify(profileMessage(profile, "request", guildId)),
+    ).not.toContain("apps/player");
   });
 });
 describe("separate label inventory", () => {

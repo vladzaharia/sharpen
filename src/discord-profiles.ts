@@ -11,7 +11,12 @@ import {
   passesPerBlade,
 } from "./copy";
 import type { ProfileSection } from "./core/module";
-import { escapeMarkdown, richMessage, webUrl } from "./discord-layout";
+import {
+  escapeMarkdown,
+  playerProfileLink,
+  richMessage,
+  webUrl,
+} from "./discord-layout";
 import {
   componentEmoji,
   hollowRingEmoji,
@@ -156,6 +161,9 @@ export function profileMessage(
   const rows: MessageRows = [];
   for (let at = 0; at < buttons.length; at += 5)
     rows.push({ type: 1, components: buttons.slice(at, at + 5) });
+  const open =
+    continuation || !guildId ? undefined : playerProfileLink(guildId);
+  if (open) rows.push({ type: 1, components: [open] });
   if (operator) {
     rows.push({
       type: 1,

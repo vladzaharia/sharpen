@@ -992,13 +992,14 @@ try {
     }
     await page.goto(`${origin}/signin`);
     await page.screenshot({ path: `${output}/sign-in-${name}.png` });
-    // Focus order: header lockup, primary, then the footer links.
+    // Focus order: skip link, header lockup, primary, then the footer links.
     const order = [];
-    for (let index = 0; index < 5; index += 1) {
+    for (let index = 0; index < 6; index += 1) {
       await page.keyboard.press("Tab");
       order.push(await page.evaluate(() => document.activeElement.textContent));
     }
     assert.deepEqual(order, [
+      "Skip to content",
       "Sharpen",
       "Continue with Discord",
       "Terms",

@@ -28,6 +28,7 @@ export type AppList = {
     name: string;
     route: string;
     embedded: "frame" | "browser";
+    fallback?: true;
     servers: AppServer[];
   }[];
 };
@@ -47,6 +48,7 @@ export async function listApps(
     name: app.name,
     route: app.route,
     embedded: app.embedded,
+    ...(app.fallback ? { fallback: true as const } : {}),
     servers: [] as AppServer[],
   }));
   for (let offset = 0; offset < servers.length; offset += BATCH) {
@@ -94,7 +96,7 @@ export function pickServer(servers: AppServer[], remembered?: string) {
 
 /**
  * The one routing rule, used by the go and home roots, `/go` (where sign-in ends) and `/apps`.
- * No session: auth, with the way back. A valid `next`: there. Exactly one app: that app, in the server to open. Otherwise Home base, which is null when `page` is Home base itself.
+ * No session: auth, with the way back. A valid `next`: there. Exactly one app besides the fallback: that app; none: the fallback app; in the server to open. Otherwise Home base, which is null when `page` is Home base itself.
  */
 export async function landing(
   request: Request,
@@ -124,7 +126,13 @@ export async function landing(
   }
   if (next) return publicUrl(next, url.origin);
   const list = await listApps(session, env).catch(() => null);
-  const app = list?.apps.length === 1 ? list.apps[0] : undefined;
+  const others = list?.apps.filter((item) => !item.fallback) ?? [];
+  const app =
+    others.length === 1
+      ? others[0]
+      : others.length === 0
+        ? list?.apps[0]
+        : undefined;
   const saved = cookie(request, "sharpen_server");
   const server =
     app &&
