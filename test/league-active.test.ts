@@ -18,6 +18,7 @@ import {
 } from "../src/team/league/stop";
 import { jobStreakKey } from "../src/team/league/sync";
 import preview from "./fixtures/khl/g53470_game_53470_preview.html?raw";
+import suspensions from "./fixtures/khl/suspensions.html?raw";
 import roster from "./fixtures/khl/team_roster.sample.html?raw";
 import open from "./fixtures/league-replay/site/schedule-open.csv?raw";
 import { admin, workshop } from "./helpers";
@@ -1021,6 +1022,7 @@ describe("choosing the source of a stopped team again (3.4)", () => {
 
   async function stopped() {
     const t = await begin();
+    t.site.serve("/suspensions/?page=1", suspensions);
     await t.settle(SOON);
     const before = await shop((sql) => sizes(sql));
     expect(before.games).toBeGreaterThan(0);
@@ -1049,15 +1051,36 @@ describe("choosing the source of a stopped team again (3.4)", () => {
 
   it("a person confirming a new link resumes the team and leaves the old season's work alone", async () => {
     const { t, before } = await stopped();
+    // The new season is served, with no games and no players, so nothing is retried.
+    t.site.serve(
+      "/hlm/schedule_export.asp?season=2140&team=9939",
+      open.split("\n")[0] ?? "",
+    );
+    t.site.serve(
+      "/team/9939/roster/?season=2140",
+      '<div class="roster"><table class="table"><tbody></tbody></table></div>',
+    );
+    t.site.drain();
     await relink("khl:9941:2140:9939");
     await shop((sql) =>
       expect(rows(sql, "SELECT source FROM team_league_sources")).toEqual([
         { source: "khl" },
       ]),
     );
-    // The new season has nothing on the fixture site: one tick is enough to show the old season is left alone, more only retry the empty fetches.
-    vi.setSystemTime(LATER + 22 * HOUR);
-    await t.tick(LATER + 24 * HOUR);
+    await settleAt(t, LATER + 24 * HOUR);
+    // The team resumed on the new season: its schedule and roster were fetched and applied, and the old season was not imported again.
+    const fetched = t.site.drain();
+    expect(fetched).toContain("/hlm/schedule_export.asp?season=2140&team=9939");
+    expect(fetched).toContain("/team/9939/roster/?season=2140");
+    expect(fetched).not.toContain("/team/9939/roster/?season=2132");
+    await shop((sql) =>
+      expect(
+        count(
+          sql,
+          "SELECT COUNT(*) FROM league_sync_log WHERE outcome = 'applied' AND job_id GLOB 'season-import:*:2140:*'",
+        ),
+      ).toBe(1),
+    );
     const after = await shop((sql) => sizes(sql));
     expect(after.imports).toBe(before.imports);
     expect(after.games).toBe(before.games);
