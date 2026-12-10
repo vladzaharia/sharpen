@@ -189,7 +189,7 @@ export function messageViolations(message: unknown): string[] {
       .replace(/<t:\d+:\w>|<[@#&]\d+>|https?:\S+|#\d+|\d+:\d+|\d{6,}/g, "");
     if (/(?<![\d.])0\d\b/.test(bare)) found.push(`zero-padded number: ${line}`);
     if (
-      /\b1 (?:pairs|slots|passes|cycles|games|players|sessions|teams|requests|hollows|rings|skaters|goalies|spares)\b|\((?:e?s)\)|\b(?:[02-9]|\d\d+) (?:pair|slot|pass|cycle|game|player|session|team|request|hollow|skater(?! spots?\b)|goalie(?! spots?\b)|spare)\b/.test(
+      /\b1 (?:pairs|slots|passes|cycles|games|players|sessions|teams|requests|hollows|rings|skaters|goalies|spares|(?:skater |goalie )?spots)\b|\((?:e?s)\)|\b(?:[02-9]|\d\d+) (?:pair|slot|pass|cycle|game|player|session|team|request|hollow|skater(?! spots?\b)|goalie(?! spots?\b)|spare|(?:skater |goalie )?spot)\b/.test(
         bare,
       )
     )

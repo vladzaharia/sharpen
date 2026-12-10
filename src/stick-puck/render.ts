@@ -97,7 +97,7 @@ export function dropInSpotsLabel(
   session: Pick<Session, "spots" | "goalies">,
 ): string | null {
   const { spots, goalies } = session;
-  if (spots && goalies && !spots.left && !goalies.left) return FULL;
+  if (spots && !spots.left && !goalies?.left) return FULL;
   const skaters = spots
     ? spots.left
       ? skaterSpotsLeft(spots.left)
@@ -109,7 +109,6 @@ export function dropInSpotsLabel(
       : GOALIES_FULL
     : null;
   if (!spots && !goalies) return null;
-  if (!goalies && spots && !spots.left) return SKATERS_FULL;
   return [skaters, goalie].filter(Boolean).join(" · ");
 }
 
@@ -154,7 +153,8 @@ export function dayBlocks(week: ArenaWeek): { date: string; text: string }[] {
       (a, b) =>
         a.startsAt - b.startsAt ||
         a.endsAt - b.endsAt ||
-        (a.surface ?? "").localeCompare(b.surface ?? ""),
+        (a.surface ?? "").localeCompare(b.surface ?? "") ||
+        (a.name ?? "").localeCompare(b.name ?? ""),
     );
     const surfaces = new Set(sessions.map((s) => s.surface ?? ""));
     const lines = [`**${dayLabel(date)}**`];

@@ -71,9 +71,14 @@ describe("message rules", () => {
       "plural",
     );
     expect(messageViolations(message("1 pair, 2 pairs")).join()).toBe("");
-    expect(messageViolations(message("2 skater left")).join()).toContain(
-      "plural",
-    );
+    for (const bad of [
+      "2 skater left",
+      "3 goalie left",
+      "12 skater spot left",
+      "1 skater spots left",
+    ])
+      expect(messageViolations(message(bad)).join()).toContain("plural");
+    expect(messageViolations(message("1 goalie spot left")).join()).toBe("");
     expect(
       messageViolations(
         message("12 skater spots left · 1 goalie spot left"),

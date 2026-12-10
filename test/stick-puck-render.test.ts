@@ -635,6 +635,11 @@ describe("drop-in lines", () => {
     return week;
   };
 
+  const base2 = () => ({
+    ...dropInWeek("kraken", 0),
+    now: 0,
+    today: "2026-12-14",
+  });
   it("a drop-in line names the sheet and the variant", () => {
     const week = {
       ...one(base(), { surface: "Rink 2", name: "Novice" }, 2),
@@ -667,7 +672,7 @@ describe("drop-in lines", () => {
     expect(row([0, 20], [0, 2])).toBe("Full");
     expect(row([12, 20], undefined)).toBe("12 skater spots left");
     expect(row([1, 20], undefined)).toBe("1 skater spot left");
-    expect(row([0, 20], undefined)).toBe("Skaters full");
+    expect(row([0, 20], undefined)).toBe("Full");
     expect(row(undefined, [1, 2])).toBe("1 goalie spot left");
     expect(row(undefined, undefined)).toBeNull();
   });
@@ -761,7 +766,7 @@ describe("drop-in lines", () => {
     expect(json(all(kraken))).toContain(`"url":"${kraken.rink.url}"`);
   });
 
-  it("a full drop-in week fits", () => {
+  it("a full drop-in week fits, split on whole days with each spots and going line kept to its session", () => {
     for (const rinkId of Object.keys(ARENA_SESSIONS))
       for (const goers of [
         [0, 0],
@@ -772,13 +777,82 @@ describe("drop-in lines", () => {
         const count = partsFor(week, 1);
         if (rinkId === "snoking-renton" && goers[1] === 97)
           expect(count).toBe(3);
-        expect(count).toBeLessThanOrEqual(dayBlocks(week).length);
+        const split = splitDays(week, count);
+        expect(split.flat()).toEqual(dayBlocks(week).map((b) => b.date));
+        const lines: string[] = [];
         for (const message of parted(week, count)) {
           expectRich(message);
           const size = messageSize(message);
           expect(size.text).toBeLessThanOrEqual(BUDGET.text);
           expect(size.components).toBeLessThanOrEqual(BUDGET.components);
+          for (const block of texts(message).filter((t) =>
+            t.startsWith("**"),
+          )) {
+            const rows = block.split("\n");
+            expect(rows[1]).toMatch(/^<t:/);
+            lines.push(...rows.slice(1));
+          }
         }
+        const sessions = lines.filter((l) => l.startsWith("<t:")).length;
+        expect(sessions).toBe(week.sessions.length);
+        lines.forEach((l, i) => {
+          if (l.startsWith("-# ")) expect(lines[i - 1]).toMatch(/^(<t:|-# )/);
+        });
+        expect(lines.filter((l) => l.includes(" spot")).length).toBe(sessions);
+        if (goers[0] + goers[1] > 0)
+          expect(lines.filter((l) => l.includes("Going")).length).toBe(
+            sessions,
+          );
       }
+  });
+
+  it("a drop-in continuation is headed with the kind when titled and the name alone otherwise", () => {
+    const week = dropInWeek("snoking-renton", 3, 97);
+    const out = parted(week, partsFor(week, 1));
+    expect(texts(out[0] as Message)[0]).toBe("### Sno-King Renton");
+    expect(texts(out[1] as Message)[0]).toBe("### Sno-King Renton · continued");
+    const titled = { ...week, titled: true };
+    const two = parted(titled, partsFor(titled, 1));
+    expect(texts(two[0] as Message)[0]).toBe("### Drop in · Sno-King Renton");
+    expect(texts(two[1] as Message)[0]).toBe(
+      "### Drop in · Sno-King Renton · continued",
+    );
+  });
+
+  it("a drop-in arena that did not load says Schedule not available and links its drop-in calendar", () => {
+    const week = {
+      ...dropInWeek("snoking-renton", 0),
+      status: { id: "snoking-renton", fetchedAt: null, stale: false },
+    };
+    const message = all(week);
+    expectRich(message);
+    expect(texts(message)).toContain("Schedule not available");
+    expect(json(message)).toContain("Arena site");
+    expect(json(message)).toContain(`"url":"${week.rink.dropInUrl}"`);
+    expect(hasButton(message)).toBe(false);
+  });
+
+  it("orders drop-ins at the same time and sheet by name", () => {
+    const week = base2();
+    const [first] = week.sessions;
+    const mk = (name: string | undefined, ref: string): Session => ({
+      ...(first as Session),
+      name,
+      ref,
+      surface: undefined,
+    });
+    for (const order of [
+      [mk("Novice", "a"), mk(undefined, "b"), mk("DBHL", "c")],
+      [mk("DBHL", "c"), mk("Novice", "a"), mk(undefined, "b")],
+    ]) {
+      const lines = (dayBlocks({ ...week, sessions: order })[0]?.text ?? "")
+        .split("\n")
+        .filter((l) => l.startsWith("<t:"));
+      expect(lines.map((l) => l.split(" · ")[1])).toEqual([
+        undefined,
+        "DBHL",
+        "Novice",
+      ]);
+    }
   });
 });
