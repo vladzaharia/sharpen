@@ -338,7 +338,7 @@ export default async function ({ browser, origin, output }) {
     });
     await failed.page.getByRole("button", { name: "Reserve" }).first().click();
     await failed.page
-      .getByText("Couldn’t load the skate times.")
+      .getByText("Couldn’t load sharpening times.")
       .first()
       .waitFor();
     assert.equal(await failed.page.getByRole("dialog").count(), 0);

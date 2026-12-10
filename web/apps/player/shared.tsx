@@ -1048,7 +1048,7 @@ export function ReserveButton({ offer }: { offer: SharpeningOffer }) {
   // A failed read is said out loud and closes, so Reserve can be pressed again to retry.
   useEffect(() => {
     if (!failed) return;
-    toast("Couldn’t load the skate times.", "error");
+    toast("Couldn’t load sharpening times.", "error");
     setOpen(false);
   }, [failed]);
   const available = data
