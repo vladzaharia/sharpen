@@ -1411,4 +1411,17 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    // Reserved as team-0036: a version per team's sub list, bumped on every change, so a save built from an old read is refused.
+    name: "team-0036-sub-list-version",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS team_sub_lists (
+          team_id TEXT PRIMARY KEY,
+          version INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+      `);
+    },
+  },
 ];

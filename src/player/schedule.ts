@@ -175,6 +175,7 @@ export function scheduleView(
         });
   const kinds = (["stick-puck", "drop-in"] as const).filter(wants);
   let arenas: PlayerSchedule["arenas"] = [];
+  let regions: PlayerSchedule["regions"] = [];
   let iceTimeZone: string | null = null;
   if (kinds.length) {
     const ice = iceOrOff(
@@ -188,9 +189,11 @@ export function scheduleView(
       ctx.now * 1000,
     );
     iceTimeZone = ice.timeZone;
+    regions = ice.regions;
     arenas = ice.arenas.map((a) => ({
       rinkId: a.rinkId,
       name: a.name,
+      ...(a.region ? { region: a.region } : {}),
       count: a.sessions.length,
       knownThrough: a.knownThrough,
       urls: a.urls,
@@ -211,6 +214,7 @@ export function scheduleView(
     to: to.toString(),
     items,
     arenas,
+    regions,
     iceTimeZone,
     timeZone: ctx.zone,
     now: ctx.now,

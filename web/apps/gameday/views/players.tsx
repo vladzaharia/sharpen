@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import {
@@ -9,10 +10,12 @@ import {
   POSITION_NAMES,
   RANK_NAMES,
   SKATERS,
+  SUSPENDED,
 } from "../../../../src/copy";
 import type { GamedayPlayer } from "../../../../src/team/gameday-home";
 import { ApiError, get } from "../../../client";
 import { Badge, Button, Empty, Failure, Pending, Sheet } from "../../../ui";
+import { scopedSearch } from "../../../workspace";
 import { todayKey } from "../game-actions";
 import { useOnline, type ViewProps } from "../gameday";
 import { Jersey } from "../parts";
@@ -157,6 +160,8 @@ export default function Players({ team, guild, today }: ViewProps) {
                         viewer?.personId === player.personId
                       }
                       onOpen={() => setOpen(player)}
+                      guild={guild}
+                      team={team.id}
                     />
                   ))}
                 </ul>
@@ -175,11 +180,15 @@ function Row({
   at,
   me,
   onOpen,
+  guild,
+  team,
 }: {
   player: GamedayPlayer;
   at: number;
   me: boolean;
   onOpen: () => void;
+  guild: string;
+  team: string;
 }) {
   const rank = rankWord(player);
   const label = (
@@ -205,16 +214,36 @@ function Row({
       <button type="button" className="player-row-label" onClick={onOpen}>
         {label}
       </button>
-      <Marks player={player} />
+      <Marks player={player} guild={guild} team={team} />
     </li>
   );
 }
 
-function Marks({ player }: { player: GamedayPlayer }) {
+function Marks({
+  player,
+  guild,
+  team,
+  onFollow,
+}: {
+  player: GamedayPlayer;
+  guild: string;
+  team: string;
+  onFollow?: () => void;
+}) {
   if (player.hasContact && !player.suspended) return null;
   return (
     <span className="gd-marks">
-      {player.suspended && <Badge tone="warning">Suspended</Badge>}
+      {player.suspended && (
+        <Link
+          className="gd-mark-link"
+          onClick={onFollow}
+          to="/apps/gameday/team/$view"
+          params={{ view: "discipline" }}
+          search={scopedSearch({}, guild, { team })}
+        >
+          <Badge tone="warning">{SUSPENDED}</Badge>
+        </Link>
+      )}
       {!player.hasContact && <Badge tone="neutral">No contact</Badge>}
     </span>
   );
@@ -254,7 +283,7 @@ function PlayerSheet({
         <span className="gd-sheet-who">
           <Jersey number={player.number} size={48} />
           <strong>{player.name}</strong>
-          <Marks player={player} />
+          <Marks player={player} guild={guild} team={team} onFollow={onClose} />
         </span>
       }
     >

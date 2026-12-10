@@ -124,9 +124,7 @@ describe("the bot page", () => {
       "450 requests for Seattle rink schedule sites and 480 for Vancouver, and at most 170 to any one Vancouver site";
     expect(rinkLimits({})).toBe(sentence);
     expect(botLines().rinkWaits).not.toContain("Seattle schedules");
-    expect(botLines().rinkWaits).toContain(
-      "Vancouver schedules are read every 6 hours.",
-    );
+    expect(botLines().rinkWaits).not.toContain("Vancouver schedules");
     expect(await page()).toContain(`<li>${sentence}</li>`);
   });
 
@@ -151,18 +149,16 @@ describe("the bot page", () => {
   it("states the largest host cap and the pack's refresh period", async () => {
     try {
       seattle.hostDaily = { default: 40, hosts: { "x.test": 200 } };
-      seattle.refreshMs = { spots: 6 * HOUR, plain: 6 * HOUR };
+      seattle.refreshMs = { spots: 6 * HOUR, plain: HOUR };
       expect(rinkLimits({})).toBe(
         "450 requests for Seattle rink schedule sites and 480 for Vancouver, and at most 200 to any one site",
       );
       expect(await page()).toContain("at most 200 to any one site");
       expect(botLines().rinkWaits).toContain(
-        `${PACKS.seattle.name} schedules are read every 6 hours.`,
+        `${PACKS.seattle.name} schedules are read every hour.`,
       );
       seattle.refreshMs = { spots: HOUR, plain: 6 * HOUR };
-      expect(botLines().rinkWaits).toContain(
-        "read every 6 hours, and those that show spots every hour.",
-      );
+      expect(botLines().rinkWaits).not.toContain("schedules are read");
     } finally {
       seattle.hostDaily = undefined;
       seattle.refreshMs = undefined;

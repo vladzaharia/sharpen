@@ -1,6 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight, Clock } from "lucide-react";
 import { useMemo, useRef } from "react";
+import { SUSPENDED } from "../../../src/copy";
 import { CapacityTicks } from "../../brand";
 import { clock } from "../../team/format";
 import { scopedSearch } from "../../workspace";
@@ -208,7 +209,14 @@ function NeedsPanel({
   // Once an alert has been here, the panel stays while it is answered, so the page never jumps.
   const alerted = useRef(false);
   if (hasNeeds(game)) alerted.current = true;
-  if (!maybe.length && !nudge.count && !late.length && !alerted.current)
+  const suspended = game.people.filter((person) => person.suspended);
+  if (
+    !maybe.length &&
+    !nudge.count &&
+    !late.length &&
+    !suspended.length &&
+    !alerted.current
+  )
     return null;
   return (
     <section
@@ -256,6 +264,26 @@ function NeedsPanel({
               timeZone={game.timeZone}
               online={online}
             />
+          </li>
+        )}
+        {suspended.length > 0 && (
+          <li className="gd-need">
+            <Link
+              className="gd-need-link"
+              to="/apps/gameday/team/$view"
+              params={{ view: "discipline" }}
+              search={scopedSearch({}, guild, { team: game.teamId })}
+            >
+              <span className="gd-line-label">{SUSPENDED}</span>
+              <span className="gd-cells">
+                {suspended.map((person) => (
+                  <span key={person.id} className="gd-cell">
+                    <Jersey number={person.number} size={24} />
+                    <span>{person.name}</span>
+                  </span>
+                ))}
+              </span>
+            </Link>
           </li>
         )}
         {late.map(({ person, at }) => (
