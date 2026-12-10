@@ -6,7 +6,7 @@ import { ROLE_SLOT_COPY, SLOT_COPY } from "../../src/copy";
 import type { RoleSlotId, SlotId } from "../../src/core/module-registry";
 import type { SetupView, StepView } from "../../src/core/onboarding";
 import type { SectionField } from "../../src/core/sections";
-import { serversQuery } from "../client";
+import { EquipmentPoolGroup, useEquipmentPool } from "../settings/extras";
 import {
   draftOf,
   fieldLabel,
@@ -14,16 +14,10 @@ import {
   rendererOf,
   valueOfDraft,
 } from "../settings/fields";
-import {
-  Button,
-  Failure,
-  Form,
-  PageHeading,
-  Pending,
-  SelectField,
-} from "../ui";
+import { Button, Empty, Failure, Form, PageHeading, Pending } from "../ui";
 import { useWrite } from "../use-write";
 import { scopedSearch, useWorkspace } from "../workspace";
+import { NO_CHANNELS, NO_ROLES } from "./copy";
 import {
   entryOf,
   fieldById,
@@ -111,19 +105,14 @@ function Flow({ data }: { data: SetupData }) {
   const queryClient = useQueryClient();
   const write = useWrite(guild, data.csrf, "setup");
   const poolWrite = useWrite(guild, data.csrf);
-  const servers = useQuery(serversQuery());
-  const sources = (servers.data?.servers ?? []).filter(
-    (server) => server.id !== guild && server.manager !== false,
+  const pool = useEquipmentPool(
+    { scope: "manager", equipment: data.equipment } as never,
+    true,
   );
-  // Without another server to share equipment with, the step has nothing to ask.
-  const pages = pagesOf(
-    data,
-    (step) => step.id !== "pool" || sources.length > 0,
-  );
+  const pages = pagesOf(data);
   const [at, setAt] = useState<PageKey>(() => resumeAt(pages));
   const [touched, setTouched] = useState<Record<string, unknown>>({});
   const [picked, setPicked] = useState<Record<string, boolean>>({});
-  const [pool, setPool] = useState("own");
   const [error, setError] = useState<Error | null>(null);
   const [ran, setRan] = useState(false);
   const sending = useRef(false);
@@ -197,11 +186,20 @@ function Flow({ data }: { data: SetupData }) {
         if (!current) continue;
         const entry = entryOf(current);
         if (current.id === "pool") {
-          if (!skip && pool !== "own") {
+          if (!skip && pool.changed && pool.value !== "own") {
             await poolWrite.mutateAsync({
               action: "equipment-pool",
-              sourceGuildId: pool,
+              sourceGuildId: pool.value,
             });
+            await queryClient.invalidateQueries({
+              queryKey: setupQuery(guild).queryKey,
+            });
+            view = {
+              ...view,
+              ...queryClient.getQueryData<SetupData>(
+                setupQuery(guild).queryKey,
+              ),
+            };
             continue;
           }
         } else if (entry && !skip) {
@@ -228,10 +226,7 @@ function Flow({ data }: { data: SetupData }) {
           ),
         ),
       );
-      const next = pagesOf(
-        { ...data, ...view },
-        (item) => item.id !== "pool" || sources.length > 0,
-      );
+      const next = pagesOf({ ...data, ...view });
       const after = next[next.findIndex((item) => item.key === at) + 1];
       setAt(after?.key ?? "finish");
     } catch (failure) {
@@ -254,6 +249,13 @@ function Flow({ data }: { data: SetupData }) {
         ? touched[id]
         : draftOf(step.values[id], renderer, env);
       const note = slotNote(field);
+      const none =
+        field.kind === "channel"
+          ? !data.channels.length && NO_CHANNELS
+          : (field.kind === "role" || field.kind === "roles") &&
+            !data.roles.length &&
+            NO_ROLES;
+      if (none) return [<Empty key={id}>{none}</Empty>];
       return [
         <div key={id} className={renderer.wide ? "settings-wide" : undefined}>
           <renderer.Control
@@ -321,34 +323,19 @@ function Flow({ data }: { data: SetupData }) {
         ) : (
           page.steps.map((step) => (
             <div className="settings-group" key={stepKey(step)}>
-              {many && !soleLabel(step, STEP_NAMES[stepKey(step)]) && (
-                <header className="panel-heading">
-                  <h2>{STEP_NAMES[stepKey(step)]}</h2>
-                </header>
-              )}
+              {many &&
+                STEP_NAMES[stepKey(step)] !== page.title &&
+                !soleLabel(step, STEP_NAMES[stepKey(step)]) && (
+                  <header className="panel-heading">
+                    <h2>{STEP_NAMES[stepKey(step)]}</h2>
+                  </header>
+                )}
               {step.id === "teams" ? (
                 <div className="record-list">
                   <TeamsProgress step={step} />
                 </div>
               ) : step.id === "pool" ? (
-                <div className="form-grid">
-                  <SelectField
-                    label="Source"
-                    value={pool}
-                    onValueChange={(next) => {
-                      edited();
-                      setPool(next || "own");
-                    }}
-                    options={[
-                      { value: "own", label: "Own equipment" },
-                      ...sources.map((server) => ({
-                        value: server.id,
-                        label: server.name,
-                      })),
-                    ]}
-                    disabled={busy}
-                  />
-                </div>
+                <EquipmentPoolGroup pool={pool} heading={false} busy={busy} />
               ) : (
                 <div className="form-grid">{fields(step)}</div>
               )}

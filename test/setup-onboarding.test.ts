@@ -290,6 +290,17 @@ describe("onboarding steps", () => {
       state.storage.kv.delete("equipment-members"),
     );
     expect((await statuses())["sharpening.pool"]).toBe("todo");
+    // The Equipment step shows which pool the server is in.
+    expect((await view()).equipment).toMatchObject({
+      shared: false,
+      exclusive: false,
+      members: [],
+    });
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.kv.put("equipment-members", ["a", "b"]),
+    );
+    expect((await view()).equipment.members).toEqual(["a", "b"]);
+    expect((await view()).equipment.shared).toBe(true);
   });
 });
 

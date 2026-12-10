@@ -47,7 +47,7 @@ export type Page = { key: PageKey; title: string; steps: StepView[] };
 
 export const MODULES_TITLE = "Modules";
 export const BASICS_TITLE = "Basics";
-export const FINISH_TITLE = "Finish";
+export const FINISH_TITLE = "Final steps";
 
 /** The pages this server is offered, in order: the switches and basics, each module's steps with Teams first, then the finish. */
 export function pagesOf(

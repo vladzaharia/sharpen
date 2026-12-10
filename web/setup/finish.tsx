@@ -2,15 +2,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import { ChevronLeft, RotateCw } from "lucide-react";
 import { useState } from "react";
-import { SLOT_BADGE } from "../../src/copy";
+import { SETUP_DONE_CHIRP, SLOT_BADGE } from "../../src/copy";
 import type { InitStep } from "../../src/core/module-registry";
 import { Badge, Button, Failure, InFlight } from "../ui";
 import { useWrite } from "../use-write";
 import { scopedSearch, useWorkspace } from "../workspace";
 import { INIT_NAMES, slotLabel } from "./copy";
 import { type SetupData, setupQuery } from "./data";
-
-const CHIRP = "Everything is in place. Drop the puck.";
 
 /** The last page: what initialising does, its progress, and the way out. */
 export function Finish({
@@ -83,7 +81,7 @@ export function Finish({
           const item = state(step);
           return (
             <div
-              className="record"
+              className={`record${item?.status === "done" ? " rail" : ""}`}
               key={step}
               data-state={item?.status === "done" ? "done" : undefined}
             >
@@ -131,7 +129,7 @@ export function Finish({
         ))}
       </div>
       {write.error && <Failure error={write.error} />}
-      {finished && ran && <p className="setup-chirp">{CHIRP}</p>}
+      {finished && ran && <p className="setup-chirp">{SETUP_DONE_CHIRP}</p>}
       <div className="actions setup-actions">
         {onBack && (
           <Button disabled={running} onClick={onBack}>

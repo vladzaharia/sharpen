@@ -65,10 +65,13 @@ const FILLED = {
 const failures = [];
 const browser = await chromium.launch({ headless: true });
 try {
-  for (const [size, width, height] of [
-    ["phone", 390, 844],
-    ["tablet", 820, 1180],
-    ["desktop", 1280, 900],
+  // The second pass is a server with no other server to share equipment with.
+  for (const [lone, size, width, height] of [
+    [false, "phone", 390, 844],
+    [false, "tablet", 820, 1180],
+    [false, "desktop", 1280, 900],
+    [true, "phone", 390, 844],
+    [true, "desktop", 1280, 900],
   ]) {
     if (process.env.SETUP_SIZE && process.env.SETUP_SIZE !== size) continue;
     const compact = width < 720;
@@ -79,11 +82,18 @@ try {
       init: new Map(),
       finishedAt: null,
       writes: [],
-      failPanel: true,
+      failPanel: !lone,
+      pooled: false,
       queuedReads: 0,
       reads: [],
     };
     const view = () => ({
+      equipment: {
+        id: guild,
+        members: kept.pooled ? [guild, OTHER] : [],
+        exclusive: false,
+        shared: kept.pooled,
+      },
       offered: !kept.finishedAt,
       finishedAt: kept.finishedAt,
       modules: MODULES.map((item) => ({
@@ -125,7 +135,9 @@ try {
         json: {
           servers: [
             { ...server, member: true, manager: true },
-            { id: OTHER, name: "Rink B", member: true, manager: true },
+            ...(lone
+              ? []
+              : [{ id: OTHER, name: "Rink B", member: true, manager: true }]),
           ],
           installUrl: "https://discord.com/oauth2/authorize?client_id=1",
         },
@@ -183,7 +195,12 @@ try {
       }),
     );
     await page.route(`${origin}/api/action**`, (route) => {
-      kept.writes.push(route.request().postDataJSON());
+      const payload = route.request().postDataJSON();
+      kept.writes.push(payload);
+      if (payload.action === "equipment-pool") {
+        kept.pooled = true;
+        kept.marks.set("sharpening/pool", "done");
+      }
       return route.fulfill({ json: { saved: true } });
     });
     await page.route(`${origin}/api/setup**`, (route) => {
@@ -214,6 +231,12 @@ try {
           payload.skip ? "skipped" : "done",
         );
       } else if (payload.action === "setup-finish") {
+        // The server refuses to finish while a step is still open.
+        if (view().steps.some((item) => item.status === "todo"))
+          return route.fulfill({
+            status: 400,
+            json: { error: "Steps are still open.", code: "SETUP_STEPS_OPEN" },
+          });
         kept.finishedAt = 1;
       } else {
         kept.queuedReads = 0;
@@ -240,7 +263,7 @@ try {
     });
     const shot = (name) =>
       page.screenshot({
-        path: `${output}/${name}-${size}.png`,
+        path: `${output}/${name}${lone ? "-lone" : ""}-${size}.png`,
         fullPage: true,
       });
     /** Nothing is wider than the viewport, and nothing clickable lacks a pointer. */
@@ -281,18 +304,43 @@ try {
       await step("Teams", "3-teams");
       await next("Continue").click();
       await step("Sharpening", "4-sharpening");
-      // A reload partway through resumes where the data says.
-      await page.reload();
-      await step("Sharpening", "4-sharpening-reloaded");
+      // The equipment step is always there; it lists the other servers only when there are some.
+      await page.getByRole("combobox", { name: "Source" }).click();
+      await page.getByRole("option").first().waitFor();
+      assert.equal(
+        await page.getByRole("option").count(),
+        lone ? 1 : 2,
+        "pool sources",
+      );
+      if (lone) await page.keyboard.press("Escape");
+      else {
+        await page.getByRole("option", { name: "Rink B" }).click();
+        await next("Continue").click();
+        await heading("Ice times");
+        assert.ok(
+          kept.writes.some(
+            (item) =>
+              item.action === "equipment-pool" && item.sourceGuildId === OTHER,
+          ),
+        );
+        // A reload partway through resumes where the data says.
+        await page.reload();
+        await step("Ice times", "5-ice-times-reloaded");
+        await next("Back").click();
+        await step("Sharpening", "4-sharpening-reloaded");
+        await page.getByText("Rink B").first().waitFor();
+      }
       await next("Continue").click();
       await step("Ice times", "5-ice-times");
       await next("Continue").click();
-      await step("Finish", "6-finish");
+      await step("Final steps", "6-finish");
       await next("Set up").click();
-      await page.getByText("Failed", { exact: true }).waitFor();
-      await shot("7-failed");
-      await layout("failed");
-      await next("Retry").click();
+      if (!lone) {
+        await page.getByText("Failed", { exact: true }).waitFor();
+        await shot("7-failed");
+        await layout("failed");
+        await next("Retry").click();
+      }
       await next("Finish").waitFor();
       await shot("7-initialised");
       await next("Finish").click();
@@ -301,11 +349,11 @@ try {
       await layout("done");
       assert.equal(
         kept.writes.filter((item) => item.action === "setup-init").length,
-        2,
+        lone ? 1 : 2,
       );
       assert.equal(kept.writes.at(-1).action, "setup-finish");
       // The lists are read with the first look at a load and never while polling.
-      assert.equal(kept.reads.filter(Boolean).length, 2);
+      assert.equal(kept.reads.filter(Boolean).length, lone ? 1 : 2);
     } catch (error) {
       await shot("failed-run").catch(() => {});
       throw error;
