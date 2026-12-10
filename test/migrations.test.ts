@@ -322,6 +322,7 @@ describe("migrations", () => {
       "team-0012-subs",
       "team-0030-phone",
       "team-0031-player-prefs",
+      "team-0024-max-skaters",
     ];
     await runInDurableObject(workshop(), async (_, state) => {
       const sql = state.storage.sql;
@@ -357,7 +358,7 @@ describe("migrations", () => {
       const before = schema(state.storage);
       runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
       expect(schema(state.storage)).toEqual(before);
-      expect(names().filter((n) => added.includes(n))).toHaveLength(5);
+      expect(names().filter((n) => added.includes(n))).toHaveLength(6);
       sql.exec("INSERT INTO people (id, name) VALUES ('pp', 'P')");
       sql.exec("INSERT INTO player_prefs (person_id) VALUES ('pp')");
       expect(

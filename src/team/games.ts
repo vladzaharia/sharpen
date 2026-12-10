@@ -4,6 +4,7 @@ import { postDelivery } from "../core/post-state";
 import { InputError } from "../errors";
 import { requestReconfirm } from "./availability";
 import { recountGame, recountTeamPeople } from "./discipline";
+import { gameCounts, gameRoster, publishedLineup } from "./gameday-home";
 import {
   forgetUnsent,
   queueCancelled,
@@ -573,6 +574,14 @@ export function cancelGame(
   return find(sql, id);
 }
 
+/** Whether a failed post of the game can still be sent: not for a called-off game, nor one whose start is past (the result's is for after). */
+export const postRetryable = (
+  game: Pick<GameRow, "status" | "ends_at">,
+  key: string,
+  now: number,
+) =>
+  !CALLED_OFF.includes(game.status) && (key === "result" || game.ends_at > now);
+
 /** Queues a failed post of a game again, as Repost does for a session. */
 export function retryGamePost(
   sql: Sql,
@@ -596,13 +605,10 @@ export function retryGamePost(
     active: row.active,
     attempts: row.attempts,
   });
-  if (state === "retrying")
+  if (state === "retrying" || (row.active === 1 && row.last_error === null))
     throw new InputError("This post is still retrying.");
   if (state !== "failed") throw new InputError("Post not found.");
-  if (
-    CALLED_OFF.includes(game.status) ||
-    (key !== "result" && game.ends_at <= now)
-  )
+  if (!postRetryable(game, key, now))
     throw new InputError("This post can no longer be sent.");
   sql.exec(
     "UPDATE posts SET active = 1, attempts = 0, last_error = NULL, next_attempt = ?, revision = revision + 1 WHERE id = ?",
@@ -649,6 +655,7 @@ const GAME_DEPENDENTS = [
   "discipline_events",
   "penalties",
   "gameday_dms",
+  "game_duties",
 ];
 export const tableExists = (sql: Sql, name: string) =>
   sql.exec("SELECT 1 FROM sqlite_master WHERE name = ?", name).toArray()
@@ -916,7 +923,13 @@ export function gamePosts(
 }
 
 /** `/api/team/game` (design 15.6): the game, its change history, posts and the team's settings. */
-export function readGame(sql: Sql, who: Who, id: string, time?: TimeSettings) {
+export function readGame(
+  sql: Sql,
+  who: Who,
+  id: string,
+  time?: TimeSettings,
+  roles: RankRoles = { captainRoleId: "", alternateRoleId: "" },
+) {
   const game = find(sql, id);
   if (!mayWrite(who, game.team_id))
     throw new InputError(
@@ -944,6 +957,15 @@ export function readGame(sql: Sql, who: Who, id: string, time?: TimeSettings) {
         )
         .toArray()[0]?.name ?? game.season_ref)
     : null;
+  const colour = (teamId: string | null) =>
+    teamId
+      ? (sql
+          .exec<{ label_color: string }>(
+            "SELECT label_color FROM teams WHERE id = ?",
+            teamId,
+          )
+          .toArray()[0]?.label_color ?? null)
+      : null;
   const posted = sql
     .exec(
       "SELECT 1 FROM posts WHERE module = 'team' AND message_id IS NOT NULL AND id LIKE ?",
@@ -955,6 +977,16 @@ export function readGame(sql: Sql, who: Who, id: string, time?: TimeSettings) {
     team: team ?? null,
     opponentTeam: opponent,
     season,
+    /** The team's players with their answers for this game. */
+    roster: gameRoster(sql, roles, id, game.team_id),
+    counts: gameCounts(sql, id, game.team_id),
+    /** The published lineup only; null while none is out. */
+    lineup: publishedLineup(sql, id),
+    /** Crest colours where the server stores them; the opponent's only when it is one of our teams. */
+    colours: {
+      team: colour(game.team_id),
+      opponent: colour(game.opponent_team_id),
+    },
     posts: time ? gamePosts(sql, game, time) : [],
     /** The Result panel: the MVP and our goals from the sheet. */
     resultInfo: resultSummary(sql, id),

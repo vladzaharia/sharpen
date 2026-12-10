@@ -1263,6 +1263,20 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   {
+    // Reserved as team-0024: a team that had the old Maximum keeps it as skaters (the old number less its goalies, at least 1).
+    // A team without one is untouched; a skater maximum already set is kept.
+    name: "team-0024-max-skaters",
+    run(sql) {
+      sql.exec(`
+        UPDATE team_game_settings SET max_skaters = MAX(max_dressed - COALESCE(goalies, (SELECT s.goalies FROM team_game_settings s WHERE s.team_id = '*'), 1), 1)
+        WHERE max_dressed IS NOT NULL AND max_skaters IS NULL;
+        UPDATE team_game_settings SET max_skaters = MAX((SELECT s.max_dressed FROM team_game_settings s WHERE s.team_id = '*') - goalies, 1)
+        WHERE team_id <> '*' AND max_dressed IS NULL AND max_skaters IS NULL AND goalies IS NOT NULL
+          AND (SELECT s.max_dressed FROM team_game_settings s WHERE s.team_id = '*') IS NOT NULL;
+      `);
+    },
+  },
+  {
     // Reserved as team-0034: the hidden lineup model. Only src/team/smartmatch/store.ts reads or writes these tables.
     name: "team-0034-lineup-model",
     run(sql) {
@@ -1289,7 +1303,11 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
         );
         CREATE TABLE IF NOT EXISTS lineup_excluded (
           person_id TEXT PRIMARY KEY REFERENCES people(id), at INTEGER NOT NULL,
-          via TEXT REFERENCES people(id)
+          inherited INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS lineup_excluded_via (
+          person_id TEXT NOT NULL REFERENCES people(id), via TEXT NOT NULL REFERENCES people(id),
+          PRIMARY KEY (person_id, via)
         );
       `);
     },

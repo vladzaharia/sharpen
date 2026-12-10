@@ -1,3 +1,4 @@
+import { KEEP_OURS, USE_LEAGUE } from "../copy";
 import type { Core } from "../core/module";
 import { InputError } from "../errors";
 import {
@@ -19,6 +20,7 @@ import {
   restoreGame,
   type Who,
 } from "./games";
+import { decideReview } from "./league/sync";
 import { nudgeReach, queueNudge } from "./nudges";
 
 /**
@@ -103,6 +105,48 @@ export function captainWho(caller: GameCaller, teamId: string): Who {
     rank: (id) => (acting && id === teamId ? "captain" : caller.rank(id)),
     actorId: caller.discordId,
   };
+}
+
+/**
+ * Answers a league change of the caller's own game: `Use league` or `Keep ours`, for a change of one of `kinds` (any other
+ * kind, another game's change and an unknown id all answer "Change not found."). The dashboard's `decideReview` applies it.
+ */
+export function decideOp(
+  caller: GameCaller,
+  now: number,
+  payload: Record<string, unknown>,
+  kinds: readonly string[],
+) {
+  const sql = caller.core.storage.sql;
+  const game = ownGame(caller, payload.gameId);
+  const decision = payload.decision;
+  if (decision !== "apply" && decision !== "keep")
+    throw new GamedayRefusal(
+      `Choose ${USE_LEAGUE} or ${KEEP_OURS}.`,
+      "bad-input",
+      "decision",
+    );
+  const held = sql
+    .exec<{ id: string }>(
+      `SELECT id FROM league_review WHERE id = ? AND game_id = ? AND kind IN (${kinds.map(() => "?").join(",")})`,
+      String(payload.id ?? ""),
+      game.id,
+      ...kinds,
+    )
+    .toArray()[0];
+  if (!held) throw new GamedayRefusal("Change not found.", "bad-input");
+  const row = refusing(() =>
+    decideReview(
+      sql,
+      captainWho(caller, game.team_id),
+      now,
+      held.id,
+      decision,
+      undefined,
+      caller.core,
+    ),
+  );
+  return { row, decision, game };
 }
 
 function add(

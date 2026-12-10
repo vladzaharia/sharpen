@@ -3014,6 +3014,12 @@
       min-inline-size: 0;
       max-inline-size: 11rem;
     }
+    .member-links {
+      flex: none;
+    }
+    .member-apps {
+      white-space: nowrap;
+    }
     .utility.member-header {
       padding-inline: 0.8rem;
     }

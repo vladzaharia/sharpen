@@ -243,7 +243,7 @@ export function markGameDirty(sql: Sql, gameId: string, now: number) {
 
 /**
  * A merge: both people's teams are recomputed from the re-keyed rows, and a survivor takes on the exclusion of the
- * person merged into them, remembering whose it was.
+ * person merged into them, remembering every person it came from.
  */
 export function onMerged(sql: Sql, from: string, to: string, now: number) {
   if (!present(sql)) return;
@@ -251,18 +251,26 @@ export function onMerged(sql: Sql, from: string, to: string, now: number) {
     sql
       .exec("SELECT 1 FROM lineup_excluded WHERE person_id = ?", from)
       .toArray().length
-  )
+  ) {
     sql.exec(
-      "INSERT OR IGNORE INTO lineup_excluded (person_id, at, via) VALUES (?, ?, ?)",
+      "INSERT OR IGNORE INTO lineup_excluded (person_id, at, inherited) VALUES (?, ?, 1)",
       to,
       now,
+    );
+    sql.exec(
+      "INSERT OR IGNORE INTO lineup_excluded_via (person_id, via) VALUES (?, ?)",
+      to,
       from,
     );
+  }
   markPersonDirty(sql, from, now);
   markPersonDirty(sql, to, now);
 }
 
-/** An unlink: the survivor stops carrying an exclusion it took from the person split off, and both are recomputed. */
+/**
+ * An unlink: the survivor stops carrying the exclusion they took from the person split off, unless it was their own
+ * or another merged person they took one from is still merged in. Both are recomputed.
+ */
 export function onUnmerged(
   sql: Sql,
   survivor: string,
@@ -271,9 +279,14 @@ export function onUnmerged(
 ) {
   if (!present(sql)) return;
   sql.exec(
-    "DELETE FROM lineup_excluded WHERE person_id = ? AND via = ?",
+    "DELETE FROM lineup_excluded_via WHERE person_id = ? AND via = ?",
     survivor,
     split,
+  );
+  sql.exec(
+    "DELETE FROM lineup_excluded WHERE person_id = ? AND inherited = 1 AND NOT EXISTS (SELECT 1 FROM lineup_excluded_via WHERE person_id = ?)",
+    survivor,
+    survivor,
   );
   markPersonDirty(sql, survivor, now);
   markPersonDirty(sql, split, now);
@@ -290,7 +303,7 @@ export function forget(sql: Sql, personId: string, now: number) {
     personId,
   );
   sql.exec(
-    "INSERT INTO lineup_excluded (person_id, at, via) VALUES (?, ?, NULL) ON CONFLICT (person_id) DO UPDATE SET via = NULL",
+    "INSERT INTO lineup_excluded (person_id, at, inherited) VALUES (?, ?, 0) ON CONFLICT (person_id) DO UPDATE SET inherited = 0",
     personId,
     now,
   );

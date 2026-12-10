@@ -1,4 +1,4 @@
-import { InputError } from "../model";
+import { InputError } from "../errors";
 
 /** The link kinds a person confirms (design 6). Player accounts arrive with the merge package. */
 export type LinkKind =

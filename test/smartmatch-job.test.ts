@@ -9,12 +9,15 @@ import type { LeagueSheetRecord } from "../src/team/league/provider";
 import { applySheet, chooseSheet } from "../src/team/league/sheet";
 import { DEFAULT_CHOICES, linkAccount, unlinkAccount } from "../src/team/merge";
 import { teamModule } from "../src/team/module";
+import { type GameEvidence, rateTeam } from "../src/team/smartmatch/rating";
 import {
   forget,
   levelsFor,
   markDirty,
   modelVersion,
   modelWake,
+  onMerged,
+  onUnmerged,
   pairsFor,
   recompute,
   refreshModels,
@@ -586,17 +589,17 @@ describe("what a person, a link or a team does to the model", () => {
       const excluded = () =>
         rowsOf(
           sql,
-          "SELECT person_id, via FROM lineup_excluded ORDER BY person_id",
+          "SELECT person_id, inherited FROM lineup_excluded ORDER BY person_id",
         );
       expect(excluded()).toEqual([
-        { person_id: "acc", via: null },
-        { person_id: "t1-b", via: "acc" },
+        { person_id: "acc", inherited: 0 },
+        { person_id: "t1-b", inherited: 1 },
       ]);
       refreshModels(core, NOON);
       expect(levelsFor(sql, "t1")["t1-b"]).toBeUndefined();
       // Unlinking gives it back: the person split off stays forgotten, the survivor is rated again.
       unlinkAccount(sql, "100000000000000702", "mgr", SEC);
-      expect(excluded()).toEqual([{ person_id: "acc", via: null }]);
+      expect(excluded()).toEqual([{ person_id: "acc", inherited: 0 }]);
       refreshModels(core, NOON);
       expect(levelsFor(sql, "t1")["t1-b"]).toBeDefined();
       // A survivor forgotten in their own right stays forgotten.
@@ -616,6 +619,50 @@ describe("what a person, a link or a team does to the model", () => {
         "acc2",
         "t1-c",
       ]);
+    });
+  });
+
+  it("keeps the survivor excluded while another forgotten person is still merged in", async () => {
+    await inServer((core, sql) => {
+      season(sql, "t1");
+      for (const id of ["acc", "acc2"]) {
+        sql.exec(
+          "INSERT INTO people (id, name, number) VALUES (?, ?, '')",
+          id,
+          id,
+        );
+        forget(sql, id, SEC);
+        // What a merge tells the store, twice into the same person.
+        onMerged(sql, id, "t1-b", SEC);
+      }
+      const survivor = () =>
+        rowsOf(sql, "SELECT 1 FROM lineup_excluded WHERE person_id = 't1-b'")
+          .length;
+      expect(survivor()).toBe(1);
+      expect(
+        rowsOf(
+          sql,
+          "SELECT via FROM lineup_excluded_via WHERE person_id = 't1-b' ORDER BY via",
+        ).map((row) => row.via),
+      ).toEqual(["acc", "acc2"]);
+      // Unlinking one leaves the other merged in, so the survivor stays out, whichever is undone first.
+      onUnmerged(sql, "t1-b", "acc", SEC);
+      expect(survivor()).toBe(1);
+      refreshModels(core, NOON);
+      expect(levelsFor(sql, "t1")["t1-b"]).toBeUndefined();
+      // Unlinking the last one gives the survivor back.
+      onUnmerged(sql, "t1-b", "acc2", SEC);
+      expect(survivor()).toBe(0);
+      refreshModels(core, NOON);
+      expect(levelsFor(sql, "t1")["t1-b"]).toBeDefined();
+      // A survivor forgotten in their own right stays out whatever is undone.
+      forget(sql, "t1-c", SEC);
+      onMerged(sql, "acc", "t1-c", SEC);
+      onUnmerged(sql, "t1-c", "acc", SEC);
+      expect(
+        rowsOf(sql, "SELECT 1 FROM lineup_excluded WHERE person_id = 't1-c'")
+          .length,
+      ).toBe(1);
     });
   });
 
@@ -672,7 +719,8 @@ describe("what a person, a link or a team does to the model", () => {
       for (const [table, columns] of [
         ["lineup_ratings", ["person_id"]],
         ["lineup_pairs", ["person_id", "partner_id"]],
-        ["lineup_excluded", ["person_id", "via"]],
+        ["lineup_excluded", ["person_id"]],
+        ["lineup_excluded_via", ["person_id", "via"]],
       ] as const) {
         const keys = rowsOf(sql, `PRAGMA foreign_key_list(${table})`).filter(
           (row) => row.table === "people",
@@ -708,6 +756,85 @@ describe("the evidence and the walk", () => {
       // Before batching: 15 queries for 2 games and 167 for 40 (4 per game plus a fixed part). Now: 11 for both.
       expect(few).toBe(many);
       expect(many).toBe(11);
+    });
+  });
+
+  it("pins the levels a team's games give, per game, person and role", async () => {
+    await inServer((core, sql) => {
+      season(sql, "t1");
+      season(sql, "t2");
+      // More games with their own lines, a minor, and a player who did not attend one of them.
+      const THIRD = { a: [0, 0], b: [3, 2], c: [1, 1], d: [0, 0] } as const;
+      const FOURTH = { a: [1, 2], b: [0, 0], c: [2, 0], d: [1, 1] } as const;
+      played(sql, "t1", "t1-g3", 3, lines(THIRD));
+      played(sql, "t1", "t1-g4", 1, lines(FOURTH));
+      sql.exec(
+        "UPDATE game_player_stats SET pim = 3 WHERE game_ref = 't1-g3' AND player_ref = 'ref-t1-b'",
+      );
+      sql.exec(
+        "INSERT INTO attendance (game_id, person_id, status, source, recorded_by, recorded_at) VALUES ('t1-g4', 't1-c', 'no_show', 'roll-call', 't', 0)",
+      );
+      // Another team's games sit in the same tables and must not leak in.
+      played(
+        sql,
+        "t2",
+        "t2-g3",
+        2,
+        lines({ a: [9, 9], b: [9, 9], c: [9, 9], d: [9, 9] }),
+      );
+      markDirty(sql, "t1", SEC);
+      markDirty(sql, "t2", SEC);
+      refreshModels(core, NOON);
+
+      // The same games written out by hand and rated by the pure functions.
+      const today = Math.floor(SEC / DAY);
+      const mates: Record<string, string[]> = {
+        a: ["b"],
+        b: ["a"],
+        c: ["d"],
+        d: ["c"],
+      };
+      const role = (n: string) => (n === "a" || n === "b" ? "F" : "D");
+      const games: [
+        string,
+        number,
+        Record<string, readonly [number, number]>,
+        string[],
+      ][] = [
+        ["t1-g1", 14, FIRST, ["a", "b", "c", "d"]],
+        ["t1-g2", 7, SECOND, ["a", "b", "c", "d"]],
+        ["t1-g3", 3, THIRD, ["a", "b", "c", "d"]],
+        ["t1-g4", 1, FOURTH, ["a", "b", "d"]],
+      ];
+      const rows: GameEvidence[] = games.flatMap(([gameId, ago, line, here]) =>
+        here.map((n) => ({
+          gameId,
+          personId: `t1-${n}`,
+          role: role(n) as "F" | "D",
+          day: today - ago,
+          pim: gameId === "t1-g3" && n === "b" ? 3 : 0,
+          credits: null,
+          goals: line[n]?.[0] ?? 0,
+          assists: line[n]?.[1] ?? 0,
+          mates: (mates[n] ?? [])
+            .filter((m) => here.includes(m))
+            .map((m) => `t1-${m}`),
+        })),
+      );
+      const expected = rateTeam(rows, today - 1);
+      const levels = levelsFor(sql, "t1");
+      expect(expected.people).toHaveLength(4);
+      for (const person of expected.people) {
+        const got = levels[person.personId]?.[person.role];
+        expect(got?.band, person.personId).toBe(person.level.band);
+        expect(got?.u).toBeCloseTo(person.level.u, 3);
+      }
+      expect(Object.keys(levels).sort()).toEqual([
+        "t1-a",
+        "t1-b",
+        "t1-c",
+        "t1-d",
+      ]);
     });
   });
 
