@@ -524,6 +524,10 @@ export async function profileRoute(
           profile.discord_id === auth.actor.id
             ? await workshop.profilePositions(auth.actor)
             : undefined,
+        discipline:
+          profile.discord_id === auth.actor.id
+            ? await workshop.profileDiscipline(auth.actor)
+            : undefined,
         hollows: HOLLOW_CATALOG,
         csrf: auth.csrf,
         operator,

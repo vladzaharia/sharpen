@@ -195,7 +195,7 @@ function decide(
   const row = refusing(() =>
     decideReview(
       sql,
-      captainWho(sql, caller, game.team_id),
+      captainWho(caller, game.team_id),
       now,
       held.id,
       decision,

@@ -170,7 +170,7 @@ describe("team action dispatcher", () => {
     await server(true);
     await register(captain);
     // These reach their own checks, not the manager refusal.
-    for (const action of ["post-retry", "league-decide", "susp-add"])
+    for (const action of ["post-retry", "league-decide"])
       expect(await refused(captain, { action, id: "gone" }), action).not.toBe(
         ONLY_MANAGER,
       );

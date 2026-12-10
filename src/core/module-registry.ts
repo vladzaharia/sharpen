@@ -472,6 +472,7 @@ const CALLS: Record<string, Owner> = {
     "playerPhone",
     "playerReliability",
     "profileTeams",
+    "profileDiscipline",
     "profilePositions",
     "leagueResponse",
   ]),

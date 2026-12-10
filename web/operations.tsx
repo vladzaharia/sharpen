@@ -39,7 +39,12 @@ import {
   when,
 } from "./ui";
 import { useWrite } from "./use-write";
-import { ExternalLink, scopedSearch, useWorkspace } from "./workspace";
+import {
+  ExternalLink,
+  scopedSearch,
+  useTeamOverview,
+  useWorkspace,
+} from "./workspace";
 
 export function Overview() {
   return (
@@ -52,6 +57,7 @@ export function Overview() {
 function OverviewContent({ data }: { data: Dashboard }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
+  const likely = useTeamOverview(guild).data?.likelySuspensions ?? 0;
   const next = data.sessions
     .filter(
       (session) =>
@@ -106,10 +112,23 @@ function OverviewContent({ data }: { data: Dashboard }) {
             value: data.requests.length,
             to: "/requests",
           },
-        ].map(({ label, value, to }) => (
+          ...(likely > 0
+            ? [
+                {
+                  label: "Likely suspensions",
+                  value: likely,
+                  to: "/players",
+                  status: "likely",
+                },
+              ]
+            : []),
+        ].map(({ label, value, to, status }) => (
           <div key={label} className="metric">
             <dt>
-              <Link to={to} search={scopedSearch(search, guild)}>
+              <Link
+                to={to}
+                search={scopedSearch(search, guild, status ? { status } : {})}
+              >
                 {label}
               </Link>
             </dt>

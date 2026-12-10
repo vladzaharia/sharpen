@@ -7,7 +7,6 @@ import {
   suspensionShownTo,
 } from "./discipline";
 import {
-  type GamedayCaller,
   GamedayRefusal,
   gamedayAccess,
   gamedayTeam,
@@ -64,13 +63,7 @@ function retry(
       ? payload.key
       : (postView(sql, game, now).key ?? "");
   refusing(() =>
-    retryGamePost(
-      sql,
-      captainWho(sql, caller, game.team_id),
-      now,
-      game.id,
-      key,
-    ),
+    retryGamePost(sql, captainWho(caller, game.team_id), now, game.id, key),
   );
   touch(sql, game.id);
   return {
@@ -106,7 +99,7 @@ function decide(
   const row = refusing(() =>
     decideReview(
       sql,
-      captainWho(sql, caller, game.team_id),
+      captainWho(caller, game.team_id),
       now,
       held.id,
       decision,
@@ -146,7 +139,7 @@ function suspension(
     applyDisciplineAction(
       {
         sql,
-        who: captainWho(sql, caller, teamId),
+        who: captainWho(caller, teamId),
         personId: personOf(sql, caller.discordId),
         now,
         zone: caller.zone,
@@ -252,14 +245,14 @@ const CALLED_OFF = ["cancelled", "postponed"];
  * may do. Null for a team the caller may not open (the reader refuses first).
  */
 export function gamedayDiscipline(
-  sql: Sql,
-  caller: GamedayCaller,
+  caller: GameCaller,
   teamId: unknown,
   now: number,
 ) {
+  const sql = caller.core.storage.sql;
   if (!gamedayAccess(sql, caller, teamId)) throw unseenGame();
   const id = teamId as string;
-  const who = captainWho(sql, caller, id);
+  const who = captainWho(caller, id);
   const view = disciplineView(sql, who, id);
   if (!view) throw unseenGame();
   return {

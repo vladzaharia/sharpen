@@ -55,17 +55,22 @@ export function play(
   });
 }
 
-/** Rolls a number up to its value. The final text is set by a timer too, so it never depends on a frame. Under reduced motion it is set at once. */
+const rolling = new WeakMap<object, () => void>();
+
+/** Rolls a number up to its value and returns a cancel. The final text is set by a timer too, so it never depends on a frame. A new roll on the same element cancels the earlier one. Under reduced motion the value is set at once. */
 export function countRoll(
   element: { textContent: string | null },
   to: number,
   from = 0,
   win?: Pick<Window, "matchMedia">,
-): void {
+): () => void {
+  rolling.get(element)?.();
   element.textContent = String(to);
-  if (prefersReducedMotion(win) || from === to) return;
+  if (prefersReducedMotion(win) || from === to) return () => {};
   const start = Date.now();
+  let cancelled = false;
   const step = () => {
+    if (cancelled) return;
     const progress = Math.min(1, (Date.now() - start) / MOTION.countMs);
     if (progress < 1) {
       element.textContent = String(Math.round(from + (to - from) * progress));
@@ -74,7 +79,15 @@ export function countRoll(
   };
   element.textContent = String(from);
   requestAnimationFrame(step);
-  setTimeout(() => {
+  const timer = setTimeout(() => {
     element.textContent = String(to);
+    if (rolling.get(element) === cancel) rolling.delete(element);
   }, MOTION.countMs);
+  const cancel = () => {
+    cancelled = true;
+    clearTimeout(timer);
+    if (rolling.get(element) === cancel) rolling.delete(element);
+  };
+  rolling.set(element, cancel);
+  return cancel;
 }

@@ -69,7 +69,8 @@ export const khlSource: LeagueSource = {
     return plan.find((request) => request.page === page) ?? null;
   },
   parse({ kind, payload }, response) {
-    // The ticker lists the whole league: no one season's coverage, so it never counts a miss (A16).
+    // The ticker lists some games of the whole league: no one season's coverage. A round after a game never counts a
+    // miss, whatever page it reads (sync.ts): only a full schedule read can show a game gone (A16).
     if (pageOf({ kind, payload }) === "ticker")
       return {
         batch: parseTicker(response.body, { seasonRef: ROLLING_WINDOW }),

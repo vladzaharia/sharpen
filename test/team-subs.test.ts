@@ -1,0 +1,1089 @@
+import { runInDurableObject } from "cloudflare:test";
+import { Temporal } from "@js-temporal/polyfill";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { CA_ONLY } from "../src/copy";
+import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
+import { Profiles } from "../src/profiles";
+import { type Answerer, answer } from "../src/team/availability";
+import { addGame, deleteGame, removeTeamGames } from "../src/team/games";
+import { teamModule } from "../src/team/module";
+import { saveTeamKind } from "../src/team/positions";
+import type { Rank } from "../src/team/ranks";
+import { ensureRoster, overMaximum } from "../src/team/roster";
+import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
+import { saveGameSettings } from "../src/team/settings";
+import {
+  advanceAsks,
+  askStatus,
+  nextAskWake,
+  replyAsk,
+  startAsk,
+  stopAsk,
+} from "../src/team/sub-asks";
+import { saveTeamSubs, subCandidates, teamSubs } from "../src/team/subs";
+import { runTeamSweeps, teamWake } from "../src/team/sweeps";
+import {
+  ASK_STOP_BEFORE,
+  askStep,
+  localInstant,
+  QUIET_ASK_BEFORE,
+} from "../src/team/timing";
+import { benchCount, seated, waitingFor } from "../src/team/waitlist";
+import { namespace } from "./helpers";
+import { allowNoControl } from "./setup";
+import { useTeamModule } from "./team-stub";
+
+let restore = () => {};
+beforeAll(() => {
+  restore = useTeamModule(teamModule);
+});
+afterAll(() => restore());
+
+const ZONE = "America/Los_Angeles";
+const QUIET = {
+  timeZone: ZONE,
+  team: { quietStart: "22:00", quietEnd: "08:00" },
+};
+const at = (date: string, time: string) => localInstant(date, time, ZONE);
+const zoned = (text: string) =>
+  Temporal.ZonedDateTime.from(`${text}[${ZONE}]`).epochMilliseconds / 1000;
+const members = ["cap", "alt", "p1", "p2", "p3"];
+const subs = ["s1", "s2", "s3", "g1"];
+const ranks: Record<string, Rank> = {
+  cap: "captain",
+  alt: "alternate",
+  p1: "player",
+  p2: "player",
+  p3: "player",
+};
+const as = (personId: string): Answerer => ({
+  personId,
+  rank: () => ranks[personId] ?? null,
+  onTeam: (_, id) => id in ranks,
+});
+const fails = (run: () => unknown) => {
+  try {
+    run();
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  return "";
+};
+
+type Ctx = {
+  storage: DurableObjectStorage;
+  sql: SqlStorage;
+  teamId: string;
+  gameId: string;
+  startsAt: number;
+};
+let sequence = 0;
+
+/** A server with Blue Team, its members, four subs with Discord accounts, and one game at `date` `time`. */
+async function server(date = "2027-01-12", time = "20:30") {
+  const name = `team-subs-${sequence++}`;
+  const ids = await runInDurableObject(
+    namespace().getByName(name),
+    async (_, state) => {
+      runMigrations(state.storage, CORE_MIGRATIONS);
+      runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
+      const sql = state.storage.sql;
+      const teamId = new Profiles(sql).saveTeam({ name: "Blue Team" });
+      for (const id of [...members, ...subs])
+        sql.exec(
+          "INSERT OR IGNORE INTO people(id, name) VALUES (?, ?)",
+          id,
+          id,
+        );
+      for (const id of members)
+        sql.exec(
+          "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES (?, ?, 'm', 0)",
+          teamId,
+          id,
+        );
+      for (const id of subs)
+        sql.exec(
+          "INSERT INTO profiles (discord_id, person_id, roles) VALUES (?, ?, '[]')",
+          `d-${id}`,
+          id,
+        );
+      for (const [seq, id] of subs.entries())
+        sql.exec(
+          "INSERT INTO team_subs (team_id, person_id, position, seq, added_by, added_at) VALUES (?, ?, ?, ?, 'm', 0)",
+          teamId,
+          id,
+          id.startsWith("g") ? "G" : "W",
+          seq + 1,
+        );
+      const game = addGame(
+        sql,
+        { access: { manager: true }, actorId: "m", rank: () => null },
+        ZONE,
+        at("2026-12-01", "12:00"),
+        { teamId, date, time },
+      );
+      return { teamId, gameId: game.id, startsAt: game.starts_at };
+    },
+  );
+  const inside = <T>(run: (ctx: Ctx) => T) =>
+    runInDurableObject(namespace().getByName(name), async (_, state) =>
+      run({ storage: state.storage, sql: state.storage.sql, ...ids }),
+    );
+  return { ...ids, inside };
+}
+
+const people = (sql: SqlStorage, askId: string) =>
+  Object.fromEntries(
+    sql
+      .exec<{ person_id: string; state: string; until: number | null }>(
+        "SELECT person_id, state, until FROM sub_ask_people WHERE ask_id = ?",
+        askId,
+      )
+      .toArray()
+      .map((row) => [row.person_id, row]),
+  );
+const notices = (sql: SqlStorage) =>
+  sql
+    .exec<{ id: string; user_id: string; next_attempt: number }>(
+      "SELECT id, user_id, next_attempt FROM notices WHERE id LIKE 'sub:%' ORDER BY id",
+    )
+    .toArray();
+
+describe("sub list", () => {
+  it("keeps the list in order with places per position, Captains and Alternates only", async () => {
+    const { inside } = await server();
+    await inside(({ sql, teamId }) => {
+      expect(
+        fails(() =>
+          saveTeamSubs(
+            sql,
+            as("p1"),
+            teamId,
+            [{ personId: "s1", position: "W" }],
+            1,
+          ),
+        ),
+      ).toBe(CA_ONLY);
+      expect(
+        fails(() =>
+          saveTeamSubs(
+            sql,
+            as("cap"),
+            teamId,
+            [{ personId: "p2", position: "W" }],
+            1,
+          ),
+        ),
+      ).not.toBe("");
+      expect(
+        fails(() =>
+          saveTeamSubs(
+            sql,
+            as("cap"),
+            teamId,
+            [{ personId: "s1", position: "X" }],
+            1,
+          ),
+        ),
+      ).not.toBe("");
+      saveTeamSubs(
+        sql,
+        as("cap"),
+        teamId,
+        [
+          { personId: "s1", position: "W" },
+          { personId: "g1", position: "G" },
+          { personId: "s2", position: "W" },
+        ],
+        1,
+      );
+      expect(teamSubs(sql, teamId)).toEqual([
+        { personId: "s1", position: "W", place: 1 },
+        { personId: "g1", position: "G", place: 1 },
+        { personId: "s2", position: "W", place: 2 },
+      ]);
+    });
+  });
+
+  it("waitlisted listed before subs", async () => {
+    const { inside } = await server();
+    await inside(({ sql, teamId, gameId, startsAt }) => {
+      const now = startsAt - 86400;
+      for (const [id, seq] of [
+        ["p2", 2],
+        ["p1", 1],
+      ] as const)
+        sql.exec(
+          "INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at, wait_seq) VALUES (?, ?, 'in', 'card', ?, 0, 0, ?)",
+          gameId,
+          id,
+          id,
+          seq,
+        );
+      saveTeamSubs(
+        sql,
+        as("alt"),
+        teamId,
+        [
+          { personId: "s1", position: "W" },
+          { personId: "g1", position: "G" },
+        ],
+        1,
+      );
+      sql.exec(
+        "INSERT INTO player_prefs (person_id, sub_requests) VALUES ('s3', 'any')",
+      );
+      sql.exec(
+        "INSERT INTO position_ranks (person_id, position, rank, source, updated_by, updated_at) VALUES ('s3', 'W', 1, 'self', 's3', 0)",
+      );
+      // s1 is In for another team's game an hour later: a clash.
+      const red = new Profiles(sql).saveTeam({ name: "Red Team" });
+      const other = addGame(
+        sql,
+        { access: { manager: true }, actorId: "m", rank: () => null },
+        ZONE,
+        now,
+        { teamId: red, date: "2027-01-12", time: "21:30" },
+      );
+      sql.exec(
+        "INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at) VALUES (?, 's1', 'in', 'card', 's1', 0, 0)",
+        other.id,
+      );
+      expect(subCandidates(sql, gameId, { kind: "skater" }, now)).toEqual([
+        {
+          personId: "p1",
+          source: "waitlist",
+          position: "S",
+          clash: false,
+          off: false,
+        },
+        {
+          personId: "p2",
+          source: "waitlist",
+          position: "S",
+          clash: false,
+          off: false,
+        },
+        {
+          personId: "s1",
+          source: "team",
+          position: "W",
+          clash: true,
+          off: false,
+        },
+        {
+          personId: "s3",
+          source: "server",
+          position: "W",
+          clash: false,
+          off: false,
+        },
+      ]);
+      expect(subCandidates(sql, gameId, { kind: "goalie" }, now)).toEqual([
+        {
+          personId: "g1",
+          source: "team",
+          position: "G",
+          clash: false,
+          off: false,
+        },
+      ]);
+    });
+  });
+});
+
+describe("sub candidates and asks, who may be asked", () => {
+  beforeEach(() => allowNoControl());
+
+  it("lists a server goalie who takes any sub request", async () => {
+    const { inside } = await server();
+    await inside(({ sql, gameId, startsAt }) => {
+      sql.exec("INSERT INTO people(id, name) VALUES ('g2', 'g2')");
+      sql.exec(
+        "INSERT INTO player_kinds (person_id, team_id, kind, source, updated_by, updated_at) VALUES ('g2', '', 'goalie', 'self', 'g2', 0)",
+      );
+      sql.exec(
+        "INSERT INTO player_prefs (person_id, sub_requests) VALUES ('g2', 'any')",
+      );
+      const found = subCandidates(
+        sql,
+        gameId,
+        { kind: "goalie" },
+        startsAt - 86400,
+      );
+      expect(found.map((c) => [c.personId, c.source])).toEqual([
+        ["g1", "team"],
+        ["g2", "server"],
+      ]);
+    });
+  });
+
+  it("leaves out the other team's players and never asks a stranger on My teams", async () => {
+    const { inside } = await server();
+    await inside(({ sql, teamId, gameId, startsAt }) => {
+      const now = startsAt - 86400;
+      sql.exec(
+        "INSERT INTO people(id, name) VALUES ('x1', 'x1'), ('o1', 'o1')",
+      );
+      sql.exec(
+        "INSERT INTO profiles (discord_id, person_id, roles) VALUES ('d-x1', 'x1', '[]')",
+      );
+      const red = new Profiles(sql).saveTeam({ name: "Red Team" });
+      sql.exec(
+        "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES (?, 'o1', 'm', 0)",
+        red,
+      );
+      sql.exec(
+        "UPDATE games SET opponent_team_id = ? WHERE id = ?",
+        red,
+        gameId,
+      );
+      sql.exec(
+        "INSERT INTO player_prefs (person_id, sub_requests) VALUES ('o1', 'any')",
+      );
+      sql.exec(
+        "INSERT INTO position_ranks (person_id, position, rank, source, updated_by, updated_at) VALUES ('o1', 'W', 1, 'self', 'o1', 0)",
+      );
+      expect(
+        subCandidates(sql, gameId, { kind: "skater" }, now).map(
+          (c) => c.personId,
+        ),
+      ).not.toContain("o1");
+      const input = { kind: "skater" as const, mode: "all" as const };
+      expect(
+        fails(() =>
+          startAsk(
+            sql,
+            as("cap"),
+            gameId,
+            { ...input, personIds: ["o1"] },
+            now,
+            QUIET,
+          ),
+        ),
+      ).toBe("That player is on the other team.");
+      const ask = startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        { ...input, personIds: ["x1"] },
+        now,
+        QUIET,
+      );
+      expect(people(sql, ask.id).x1?.state).toBe("expired");
+      expect(teamId).toBeTruthy();
+    });
+  });
+
+  it("answers taken when a member filled the spot during the ask", async () => {
+    const { inside } = await server();
+    await inside(({ sql, teamId, gameId, startsAt }) => {
+      const now = startsAt - 86400;
+      saveGameSettings(sql, teamId, { max_skaters: 1 });
+      const ask = startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        { kind: "skater", mode: "all", personIds: ["s1"] },
+        now,
+        QUIET,
+      );
+      sql.exec(
+        "INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at) VALUES (?, 'p1', 'in', 'card', 'p1', 0, 0)",
+        gameId,
+      );
+      expect(replyAsk(sql, ask.id, "s1", "accept", now + 1, QUIET)).toEqual({
+        state: "taken",
+      });
+      expect(
+        sql
+          .exec(
+            "SELECT 1 FROM availability WHERE person_id = 's1' AND status = 'in'",
+          )
+          .toArray(),
+      ).toEqual([]);
+    });
+  });
+});
+
+describe("sub asks", () => {
+  // The queued sub DM is a stand-in; its Accept and Decline controls come with the Discord side.
+  beforeEach(() => allowNoControl());
+
+  it("only Captains and Alternates start or stop an ask", async () => {
+    const { inside } = await server();
+    await inside(({ sql, gameId, startsAt }) => {
+      const now = startsAt - 86400;
+      const input = {
+        kind: "skater" as const,
+        mode: "order" as const,
+        personIds: ["s1"],
+      };
+      expect(
+        fails(() => startAsk(sql, as("p1"), gameId, input, now, QUIET)),
+      ).toBe(CA_ONLY);
+      const ask = startAsk(sql, as("alt"), gameId, input, now, QUIET);
+      expect(fails(() => stopAsk(sql, as("p1"), ask.id, now))).toBe(CA_ONLY);
+      stopAsk(sql, as("cap"), ask.id, now);
+      expect(askStatus(sql, gameId)[0]).toMatchObject({ state: "stopped" });
+      expect(notices(sql)).toEqual([]);
+      expect(replyAsk(sql, ask.id, "s1", "accept", now + 1, QUIET)).toEqual({
+        state: "closed",
+      });
+    });
+  });
+
+  it("ask in order advances after step, stops 30 min before", async () => {
+    const { inside } = await server();
+    await inside(({ sql, gameId, startsAt }) => {
+      const now = at("2027-01-12", "10:00");
+      const step = askStep(startsAt, now);
+      expect(step).toBe(20 * 60);
+      const ask = startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        {
+          kind: "skater",
+          position: "W",
+          mode: "order",
+          personIds: ["s1", "s2", "s3"],
+        },
+        now,
+        QUIET,
+      );
+      expect(people(sql, ask.id)).toMatchObject({
+        s1: { state: "asked", until: now + step },
+        s2: { state: "waiting", until: null },
+        s3: { state: "waiting", until: null },
+      });
+      expect(notices(sql)).toEqual([
+        { id: `sub:${ask.id}:d-s1`, user_id: "d-s1", next_attempt: now * 1000 },
+      ]);
+      expect(askStatus(sql, gameId)).toEqual([
+        {
+          askId: ask.id,
+          kind: "skater",
+          position: "W",
+          asked: 1,
+          of: 3,
+          current: { personId: "s1", until: now + step },
+          state: "asking",
+        },
+      ]);
+      expect(nextAskWake(sql)).toBe(now + step);
+
+      advanceAsks(sql, now + step - 1, QUIET);
+      expect(people(sql, ask.id).s1?.state).toBe("asked");
+      advanceAsks(sql, now + step, QUIET);
+      expect(people(sql, ask.id)).toMatchObject({
+        s1: { state: "expired" },
+        s2: { state: "asked", until: now + 2 * step },
+      });
+      expect(
+        replyAsk(sql, ask.id, "s2", "decline", now + step + 5, QUIET),
+      ).toEqual({
+        state: "passed",
+      });
+      expect(people(sql, ask.id).s3).toMatchObject({
+        state: "asked",
+        until: now + step + 5 + step,
+      });
+
+      // s3 is asked again 40 minutes before the game: the step is cut at the stop.
+      const stopAt = startsAt - ASK_STOP_BEFORE;
+      sql.exec(
+        "UPDATE sub_ask_people SET state = 'expired' WHERE ask_id = ?",
+        ask.id,
+      );
+      sql.exec(
+        "UPDATE sub_ask_people SET state = 'waiting' WHERE ask_id = ? AND person_id = 's3'",
+        ask.id,
+      );
+      advanceAsks(sql, stopAt - 600, QUIET);
+      expect(people(sql, ask.id).s3?.state).toBe("asked");
+      expect(askStatus(sql, gameId)[0]?.current).toEqual({
+        personId: "s3",
+        until: stopAt,
+      });
+      expect(nextAskWake(sql)).toBe(stopAt);
+      advanceAsks(sql, stopAt, QUIET);
+      expect(askStatus(sql, gameId)[0]).toMatchObject({
+        state: "ended",
+        current: null,
+      });
+      expect(nextAskWake(sql)).toBeNull();
+      expect(replyAsk(sql, ask.id, "s3", "accept", stopAt + 1, QUIET)).toEqual({
+        state: "closed",
+      });
+    });
+  });
+
+  it("asks everyone at once and ends when all have passed", async () => {
+    const { inside } = await server();
+    await inside(({ sql, gameId, startsAt }) => {
+      const now = at("2027-01-11", "12:00");
+      const ask = startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        { kind: "skater", mode: "all", personIds: ["s1", "s2"] },
+        now,
+        QUIET,
+      );
+      // Everyone is asked until the stop, read from the game's start when the ask moves on.
+      expect(people(sql, ask.id)).toMatchObject({
+        s1: { state: "asked", until: null },
+        s2: { state: "asked", until: null },
+      });
+      expect(nextAskWake(sql)).toBe(startsAt - ASK_STOP_BEFORE);
+      expect(notices(sql).map((n) => n.user_id)).toEqual(["d-s1", "d-s2"]);
+      replyAsk(sql, ask.id, "s1", "decline", now + 1, QUIET);
+      expect(askStatus(sql, gameId)[0]?.state).toBe("asking");
+      replyAsk(sql, ask.id, "s2", "decline", now + 2, QUIET);
+      expect(askStatus(sql, gameId)[0]?.state).toBe("ended");
+    });
+  });
+
+  it("two accepts at once: one subbing, one taken", async () => {
+    const { inside, gameId, startsAt } = await server();
+    const now = startsAt - 86400;
+    const askId = await inside(({ storage, sql }) =>
+      storage.transactionSync(
+        () =>
+          startAsk(
+            sql,
+            as("cap"),
+            gameId,
+            { kind: "skater", mode: "all", personIds: ["s1", "s2"] },
+            now,
+            QUIET,
+          ).id,
+      ),
+    );
+    const replies = await Promise.all(
+      ["s1", "s2"].map((personId) =>
+        inside(({ storage, sql }) =>
+          storage.transactionSync(() =>
+            replyAsk(sql, askId, personId, "accept", now + 10, QUIET),
+          ),
+        ),
+      ),
+    );
+    expect(replies.map((r) => r.state).sort()).toEqual(["subbing", "taken"]);
+    const winner = replies[0]?.state === "subbing" ? "s1" : "s2";
+    await inside(({ sql }) => {
+      expect(
+        sql
+          .exec(
+            "SELECT person_id, status, guest FROM availability WHERE game_id = ?",
+            gameId,
+          )
+          .toArray(),
+      ).toEqual([{ person_id: winner, status: "in", guest: 1 }]);
+      expect(askStatus(sql, gameId)[0]).toMatchObject({
+        state: "filled",
+        current: null,
+      });
+      expect(people(sql, askId)).toMatchObject({
+        [winner]: { state: "accepted" },
+        [winner === "s1" ? "s2" : "s1"]: { state: "taken" },
+      });
+    });
+  });
+
+  it("duplicate accept is idempotent", async () => {
+    const { inside } = await server();
+    await inside(({ sql, gameId, startsAt }) => {
+      const now = startsAt - 86400;
+      const ask = startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        { kind: "skater", mode: "order", personIds: ["s1", "s2"] },
+        now,
+        QUIET,
+      );
+      // A redelivered sweep queues nothing twice.
+      advanceAsks(sql, now, QUIET);
+      advanceAsks(sql, now, QUIET);
+      expect(notices(sql)).toHaveLength(1);
+      expect(replyAsk(sql, ask.id, "s1", "accept", now + 10, QUIET)).toEqual({
+        state: "subbing",
+      });
+      const first = sql
+        .exec(
+          "SELECT status, guest, version FROM availability WHERE person_id = 's1'",
+        )
+        .toArray();
+      expect(replyAsk(sql, ask.id, "s1", "accept", now + 20, QUIET)).toEqual({
+        state: "subbing",
+      });
+      expect(
+        sql
+          .exec(
+            "SELECT status, guest, version FROM availability WHERE person_id = 's1'",
+          )
+          .toArray(),
+      ).toEqual(first);
+      expect(
+        sql
+          .exec(
+            "SELECT COUNT(*) AS n FROM availability_log WHERE person_id = 's1'",
+          )
+          .one().n,
+      ).toBe(1);
+      expect(replyAsk(sql, ask.id, "s2", "accept", now + 30, QUIET)).toEqual({
+        state: "taken",
+      });
+      expect(
+        fails(() => replyAsk(sql, ask.id, "s3", "accept", now + 30, QUIET)),
+      ).not.toBe("");
+    });
+  });
+
+  it("restart mid-ask resumes at the stored until", async () => {
+    const { inside, gameId, startsAt } = await server();
+    // Two days and six hours out: 14:30, so both steps stay clear of quiet hours.
+    const now = startsAt - 2 * 86400 - 6 * 3600;
+    const until = now + 3600;
+    const askId = await inside(({ storage, sql }) =>
+      storage.transactionSync(
+        () =>
+          startAsk(
+            sql,
+            as("cap"),
+            gameId,
+            { kind: "skater", mode: "order", personIds: ["s1", "s2"] },
+            now,
+            QUIET,
+          ).id,
+      ),
+    );
+    // A new instance knows only what is stored.
+    await inside(({ storage, sql }) => {
+      expect(teamWake(sql)).toBe(until);
+      runTeamSweeps({ storage }, until - 1);
+      expect(people(sql, askId).s1?.state).toBe("asked");
+      runTeamSweeps({ storage }, until + 90);
+      expect(people(sql, askId)).toMatchObject({
+        s1: { state: "expired" },
+        s2: { state: "asked", until: until + 90 + 3600 },
+      });
+      expect(teamWake(sql)).toBe(until + 90 + 3600);
+    });
+  });
+
+  it("Off never asked", async () => {
+    const { inside } = await server();
+    await inside(({ sql, teamId, gameId, startsAt }) => {
+      const now = startsAt - 86400;
+      sql.exec(
+        "INSERT INTO player_prefs (person_id, sub_requests) VALUES ('s1', 'off')",
+      );
+      saveTeamSubs(
+        sql,
+        as("cap"),
+        teamId,
+        [
+          { personId: "s1", position: "W" },
+          { personId: "s2", position: "W" },
+        ],
+        1,
+      );
+      expect(
+        subCandidates(sql, gameId, { kind: "skater" }, now).map((c) => [
+          c.personId,
+          c.off,
+        ]),
+      ).toEqual([
+        ["s1", true],
+        ["s2", false],
+      ]);
+      const ask = startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        { kind: "skater", mode: "order", personIds: ["s1", "s2"] },
+        now,
+        QUIET,
+      );
+      expect(people(sql, ask.id)).toMatchObject({
+        s1: { state: "expired", until: null },
+        s2: { state: "asked" },
+      });
+      expect(notices(sql).map((n) => n.user_id)).toEqual(["d-s2"]);
+      expect(askStatus(sql, gameId)[0]).toMatchObject({ asked: 1, of: 2 });
+    });
+  });
+
+  it("quiet hours hold an ask unless the game is near", async () => {
+    const { inside } = await server("2027-01-12", "20:30");
+    await inside(({ sql, gameId, startsAt }) => {
+      const now = at("2027-01-11", "23:00");
+      const ask = startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        { kind: "skater", mode: "order", personIds: ["s1"] },
+        now,
+        QUIET,
+      );
+      const end = at("2027-01-12", "08:00");
+      expect(startsAt).toBeGreaterThanOrEqual(end + QUIET_ASK_BEFORE);
+      expect(notices(sql)[0]?.next_attempt).toBe(end * 1000);
+      expect(people(sql, ask.id).s1?.until).toBe(end + askStep(startsAt, end));
+    });
+    const near = await server("2027-01-12", "10:30");
+    await near.inside(({ sql, gameId }) => {
+      const now = at("2027-01-11", "23:00");
+      const ask = startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        { kind: "skater", mode: "order", personIds: ["s1"] },
+        now,
+        QUIET,
+      );
+      expect(notices(sql)[0]?.next_attempt).toBe(now * 1000);
+      expect(people(sql, ask.id).s1?.until).toBe(now + 20 * 60);
+    });
+  });
+
+  it("DST weekend step lengths in America/Los_Angeles", async () => {
+    // Spring forward: 2027-03-14 02:00 PST becomes 03:00 PDT; that night's quiet hours last 9 hours.
+    const spring = await server("2027-03-14", "18:00");
+    await spring.inside(({ sql, gameId, startsAt }) => {
+      expect(startsAt).toBe(zoned("2027-03-14T18:00"));
+      // Elapsed time decides the step, not the calendar.
+      expect(askStep(startsAt, startsAt - 3 * 86400 - 1)).toBe(3 * 3600);
+      expect(askStep(startsAt, startsAt - 3 * 86400)).toBe(3600);
+      expect(askStep(startsAt, startsAt - 86400)).toBe(3600);
+      expect(askStep(startsAt, startsAt - 86400 + 1)).toBe(20 * 60);
+      // Saturday 18:00 PST is one calendar day out but only 23 hours.
+      expect(startsAt - zoned("2027-03-13T18:00")).toBe(23 * 3600);
+      expect(askStep(startsAt, zoned("2027-03-13T18:00"))).toBe(20 * 60);
+      // Asked at 21:50 PST: 10 minutes before quiet hours, 10 after them.
+      const now = zoned("2027-03-13T21:50");
+      const ask = startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        { kind: "skater", mode: "order", personIds: ["s1", "s2"] },
+        now,
+        QUIET,
+      );
+      const until = people(sql, ask.id).s1?.until ?? 0;
+      expect(until).toBe(zoned("2027-03-14T08:10"));
+      expect(until - now).toBe(20 * 60 + 9 * 3600);
+    });
+    // Fall back: 2027-11-07 02:00 PDT becomes 01:00 PST; that night's quiet hours last 11 hours.
+    const fall = await server("2027-11-07", "18:00");
+    await fall.inside(({ sql, gameId, startsAt }) => {
+      expect(startsAt - zoned("2027-11-06T18:00")).toBe(25 * 3600);
+      expect(askStep(startsAt, zoned("2027-11-06T18:00"))).toBe(3600);
+      const now = zoned("2027-11-06T21:50");
+      const ask = startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        { kind: "skater", mode: "order", personIds: ["s1", "s2"] },
+        now,
+        QUIET,
+      );
+      const until = people(sql, ask.id).s1?.until ?? 0;
+      expect(until).toBe(zoned("2027-11-07T08:10"));
+      expect(until - now).toBe(20 * 60 + 11 * 3600);
+    });
+  });
+
+  it("a game moved later keeps asking until its new stop", async () => {
+    const { inside } = await server();
+    await inside(({ sql, gameId, startsAt }) => {
+      const oldStop = startsAt - ASK_STOP_BEFORE;
+      const all = startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        { kind: "skater", mode: "all", personIds: ["s1"] },
+        oldStop - 3600,
+        QUIET,
+      );
+      const order = startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        { kind: "goalie", mode: "order", personIds: ["g1"] },
+        oldStop - 600,
+        QUIET,
+      );
+      sql.exec(
+        "UPDATE games SET starts_at = starts_at + 7200, ends_at = ends_at + 7200 WHERE id = ?",
+        gameId,
+      );
+      advanceAsks(sql, oldStop, QUIET);
+      expect(askStatus(sql, gameId).map((a) => a.state)).toEqual([
+        "asking",
+        "asking",
+      ]);
+      expect(people(sql, all.id).s1?.state).toBe("asked");
+      expect(people(sql, order.id).g1?.state).toBe("asked");
+      expect(askStatus(sql, gameId)[1]?.current).toEqual({
+        personId: "g1",
+        until: oldStop + 600,
+      });
+      expect(nextAskWake(sql)).toBe(oldStop + 600);
+      advanceAsks(sql, oldStop + 7200, QUIET);
+      expect(askStatus(sql, gameId).map((a) => a.state)).toEqual([
+        "ended",
+        "ended",
+      ]);
+    });
+  });
+
+  it("an accepted sub plays and never waits; the waiting member keeps their place", async () => {
+    const { inside } = await server();
+    await inside(({ sql, teamId, gameId, startsAt }) => {
+      const now = startsAt - 86400;
+      saveGameSettings(sql, teamId, { max_skaters: 1 });
+      answer(sql, as("p1"), now, { gameId, status: "in" });
+      answer(sql, as("p2"), now + 1, { gameId, status: "in" });
+      expect(waitingFor(sql, gameId).map((w) => [w.personId, w.place])).toEqual(
+        [["p2", 1]],
+      );
+      const ask = startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        { kind: "skater", position: "D", mode: "all", personIds: ["s1"] },
+        now + 2,
+        QUIET,
+      );
+      expect(replyAsk(sql, ask.id, "s1", "accept", now + 3, QUIET)).toEqual({
+        state: "subbing",
+      });
+      expect(
+        sql
+          .exec(
+            "SELECT status, guest, wait_seq FROM availability WHERE game_id = ? AND person_id = 's1'",
+            gameId,
+          )
+          .toArray(),
+      ).toEqual([{ status: "in", guest: 1, wait_seq: null }]);
+      expect(seated(sql, gameId).has("s1")).toBe(true);
+      expect(benchCount(sql, gameId).skaters).toEqual({ in: 2, max: 1 });
+      expect(waitingFor(sql, gameId).map((w) => [w.personId, w.place])).toEqual(
+        [["p2", 1]],
+      );
+    });
+  });
+
+  it("one ask is one spot: with no maximum the first accept fills it", async () => {
+    const { inside } = await server();
+    await inside(({ sql, gameId, startsAt }) => {
+      const now = startsAt - 86400;
+      const ask = startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        { kind: "skater", mode: "all", personIds: ["s1", "s2"] },
+        now,
+        QUIET,
+      );
+      expect(replyAsk(sql, ask.id, "s1", "accept", now + 1, QUIET)).toEqual({
+        state: "subbing",
+      });
+      expect(replyAsk(sql, ask.id, "s2", "accept", now + 2, QUIET)).toEqual({
+        state: "taken",
+      });
+      expect(askStatus(sql, gameId)[0]?.state).toBe("filled");
+      expect(
+        sql
+          .exec(
+            "SELECT person_id FROM availability WHERE game_id = ? AND status = 'in'",
+            gameId,
+          )
+          .toArray(),
+      ).toEqual([{ person_id: "s1" }]);
+    });
+  });
+
+  it("a position fits its kind; asks of one kind run together, but nobody is asked twice", async () => {
+    const { inside } = await server();
+    await inside(({ sql, gameId, startsAt }) => {
+      const now = startsAt - 86400;
+      const start = (
+        kind: "skater" | "goalie",
+        position: string | undefined,
+        personIds: string[],
+        mode: "all" | "order" = "all",
+      ) =>
+        startAsk(
+          sql,
+          as("cap"),
+          gameId,
+          { kind, ...(position ? { position } : {}), mode, personIds },
+          now,
+          QUIET,
+        );
+      expect(fails(() => start("goalie", "W", ["g1"]))).toBe(
+        "Choose a position.",
+      );
+      expect(fails(() => start("skater", "G", ["s1"]))).toBe(
+        "Choose a position.",
+      );
+      // Two skaters short: two skater asks run at once.
+      const any = start("skater", undefined, ["s1"]);
+      const wing = start("skater", "W", ["s2"]);
+      expect(askStatus(sql, gameId).map((a) => a.state)).toEqual([
+        "asking",
+        "asking",
+      ]);
+      // The same start delivered again asks nobody twice.
+      expect(fails(() => start("skater", undefined, ["s1"]))).toBe(
+        "Already asking them.",
+      );
+      // Someone waiting their turn in another ask is not asked either.
+      const goalie = start("goalie", "G", ["g1", "s3"], "order");
+      expect(people(sql, goalie.id)).toMatchObject({
+        g1: { state: "asked" },
+        s3: { state: "waiting" },
+      });
+      expect(fails(() => start("skater", "D", ["s3", "s2"]))).toBe(
+        "Already asking them.",
+      );
+      stopAsk(sql, as("cap"), any.id, now);
+      const defence = start("skater", "D", ["s3", "s1"]);
+      expect(Object.keys(people(sql, defence.id))).toEqual(["s1"]);
+      expect(people(sql, wing.id)).toMatchObject({ s2: { state: "asked" } });
+      expect(
+        notices(sql)
+          .map((n) => n.user_id)
+          .sort(),
+      ).toEqual(["d-g1", "d-s1", "d-s2"]);
+      expect(askStatus(sql, gameId)).toHaveLength(4);
+    });
+  });
+
+  it("someone who declined cannot accept later; someone whose turn ran out can", async () => {
+    const { inside } = await server();
+    await inside(({ sql, gameId, startsAt }) => {
+      const now = startsAt - 86400;
+      const all = startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        { kind: "skater", mode: "all", personIds: ["s1", "s2"] },
+        now,
+        QUIET,
+      );
+      expect(replyAsk(sql, all.id, "s1", "decline", now + 1, QUIET)).toEqual({
+        state: "passed",
+      });
+      expect(replyAsk(sql, all.id, "s1", "accept", now + 2, QUIET)).toEqual({
+        state: "passed",
+      });
+      expect(people(sql, all.id).s1?.state).toBe("declined");
+      expect(seated(sql, gameId).has("s1")).toBe(false);
+      expect(askStatus(sql, gameId)[0]?.state).toBe("asking");
+      stopAsk(sql, as("cap"), all.id, now + 3);
+      const order = startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        { kind: "skater", mode: "order", personIds: ["s3", "g1"] },
+        now + 4,
+        QUIET,
+      );
+      const until = people(sql, order.id).s3?.until ?? 0;
+      advanceAsks(sql, until, QUIET);
+      expect(people(sql, order.id)).toMatchObject({
+        s3: { state: "expired" },
+        g1: { state: "asked" },
+      });
+      expect(replyAsk(sql, order.id, "s3", "accept", until + 1, QUIET)).toEqual(
+        { state: "subbing" },
+      );
+      expect(seated(sql, gameId).has("s3")).toBe(true);
+    });
+  });
+
+  it("a goalie sub sits in the goalie seat, whatever their own kind", async () => {
+    const { inside } = await server();
+    await inside(({ sql, teamId, gameId, startsAt }) => {
+      const now = startsAt - 86400;
+      saveGameSettings(sql, teamId, { max_skaters: 2, max_goalies: 1 });
+      saveTeamKind(sql, "s1", "", "skater", "ca", "m", 0);
+      answer(sql, as("p1"), now, { gameId, status: "in" });
+      answer(sql, as("p2"), now + 1, { gameId, status: "in" });
+      const before = benchCount(sql, gameId);
+      const ask = startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        { kind: "goalie", mode: "all", personIds: ["s1"] },
+        now + 2,
+        QUIET,
+      );
+      expect(replyAsk(sql, ask.id, "s1", "accept", now + 3, QUIET)).toEqual({
+        state: "subbing",
+      });
+      const after = benchCount(sql, gameId);
+      expect(after.goalies.in).toBe(before.goalies.in + 1);
+      expect(after.skaters).toEqual(before.skaters);
+      const roster = ensureRoster(sql, gameId, "cap", now + 4);
+      const slot = roster.slots.find((s) => s.personId === "s1")?.slot;
+      expect(slot).toBeDefined();
+      expect(overMaximum(sql, roster)?.suggested ?? []).not.toContain(slot);
+    });
+  });
+
+  it("deleting a game takes its asks, their people and their unsent DMs with it", async () => {
+    const { inside } = await server();
+    await inside(({ sql, gameId, startsAt }) => {
+      startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        { kind: "skater", mode: "all", personIds: ["s1", "s2"] },
+        startsAt - 86400,
+        QUIET,
+      );
+      expect(notices(sql)).toHaveLength(2);
+      deleteGame(
+        sql,
+        { access: { manager: true }, actorId: "m", rank: () => null },
+        gameId,
+      );
+      expect(
+        sql.exec("SELECT id FROM sub_asks WHERE game_id = ?", gameId).toArray(),
+      ).toEqual([]);
+      expect(sql.exec("SELECT ask_id FROM sub_ask_people").toArray()).toEqual(
+        [],
+      );
+      expect(notices(sql)).toEqual([]);
+      expect(nextAskWake(sql)).toBeNull();
+    });
+  });
+
+  it("deleting a team takes its games' asks and their people with it", async () => {
+    const { inside } = await server();
+    await inside(({ sql, teamId, gameId, startsAt }) => {
+      startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        { kind: "skater", mode: "all", personIds: ["s1"] },
+        startsAt - 86400,
+        QUIET,
+      );
+      sql.exec("UPDATE games SET status = 'cancelled' WHERE id = ?", gameId);
+      removeTeamGames(sql, teamId);
+      expect(sql.exec("SELECT id FROM sub_asks").toArray()).toEqual([]);
+      expect(sql.exec("SELECT ask_id FROM sub_ask_people").toArray()).toEqual(
+        [],
+      );
+      expect(notices(sql)).toEqual([]);
+    });
+  });
+});
