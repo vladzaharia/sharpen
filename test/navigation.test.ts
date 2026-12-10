@@ -3,6 +3,7 @@ import { TEAM_MANAGEMENT } from "../src/copy";
 import {
   hasDashboardShell,
   isCurrent,
+  managerLands,
   managerOpens,
   operatorGroups,
   phoneTabs,
@@ -234,12 +235,34 @@ describe("who has the dashboard shell", () => {
     ]);
   });
 
-  it("lets a manager stay on Overview, at its path and at home", () => {
-    for (const path of ["/dashboard", "/"]) {
-      expect(managerOpens(path), path).toBe(true);
-      expect(staysOnPage(path, true), path).toBe(true);
-      expect(staysOnPage(path, false), path).toBe(false);
-    }
+  it("lets a manager stay on Overview at its own path only", () => {
+    expect(managerOpens("/dashboard")).toBe(true);
+    expect(staysOnPage("/dashboard", true)).toBe(true);
+    expect(staysOnPage("/dashboard", false)).toBe(false);
+    // `/` keeps its old landing for everyone: in the Activity it is My profile.
+    expect(managerOpens("/")).toBe(false);
+    expect(staysOnPage("/", true)).toBe(false);
+  });
+
+  it("starts a manager at Overview on `/` in the browser with Teams on, and nobody else", () => {
+    const base = {
+      pathname: "/",
+      operator: false,
+      manager: true,
+      embedded: false,
+      teamOn: true,
+    };
+    expect(managerLands(base)).toBe(true);
+    for (const change of [
+      { embedded: true },
+      { teamOn: false },
+      { operator: true },
+      { manager: false },
+      { pathname: "/games" },
+    ])
+      expect(managerLands({ ...base, ...change }), JSON.stringify(change)).toBe(
+        false,
+      );
   });
 
   it("opens every page a manager's menu lists, Teams and League included, in the route guard", () => {

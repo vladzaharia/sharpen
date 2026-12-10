@@ -108,7 +108,23 @@ const MANAGER_PAGES: readonly NavItem[] = [
 /** Whether the path is one of the manager's pages (or under one), or a person's own profile, which a manager opens to fill in a phone number. */
 export const managerOpens = (pathname: string) =>
   pathname === "/profile" ||
-  MANAGER_PAGES.some((item) => isCurrent(item.to, pathname));
+  MANAGER_PAGES.some(
+    (item) => pathname === item.to || pathname.startsWith(`${item.to}/`),
+  );
+
+/** Whether a manager with no Sharpener role starts at Overview on `/`: in the browser, with Teams on. In the Discord Activity, and with Teams off, `/` keeps its old landing. */
+export const managerLands = (who: {
+  pathname: string;
+  operator: boolean;
+  manager: boolean;
+  embedded: boolean;
+  teamOn: boolean;
+}) =>
+  who.pathname === "/" &&
+  who.manager &&
+  !who.operator &&
+  !who.embedded &&
+  who.teamOn;
 
 // The games and players pages are the dashboard's, for managers: a Captain or Alternate works in Discord and Game Day.
 const teamGames = (pathname: string) =>
