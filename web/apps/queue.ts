@@ -89,7 +89,7 @@ type Listeners<R> = Pick<
 export function useOfflineQueue<R>(
   app: string,
   scope: string,
-  post: (payload: object, opId: string) => Promise<R>,
+  post: (payload: object, opId: string, signal: AbortSignal) => Promise<R>,
   listeners: Listeners<R>,
   ready: boolean,
   store: QueueStore = defaultStore,
@@ -104,7 +104,8 @@ export function useOfflineQueue<R>(
       createQueue<R>({
         store,
         name,
-        post: (payload, opId) => latest.current.post(payload, opId),
+        post: (payload, opId, signal) =>
+          latest.current.post(payload, opId, signal),
         online: () => navigator.onLine,
         now: () => Date.now(),
         setTimer: (run, ms) => setTimeout(run, ms),

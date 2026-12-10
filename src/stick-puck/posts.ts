@@ -8,6 +8,7 @@ import { followedRinks, PACKS, packOf, rinkSource } from "./packs/index";
 import { type ArenaWeek, arenaMessage, horizonOf } from "./render";
 import { dueWeeks, publishAt } from "./schedule";
 import {
+  followTimes,
   groupOn,
   kindChannel,
   type SpSettings,
@@ -300,6 +301,22 @@ function syncArena(
   if (
     !snapshot.rinks.some((r) => kindOf(r) === kind && r.fetchedAt !== null) &&
     now < at + LATE_MS
+  )
+    return;
+  // A rink followed a moment ago that the feed has not loaded waits for its first fetch rather than posting "Schedule not available" and editing it soon after; once the late window has passed the absence is true. A rink with a post is edited as always.
+  const { changedAt } = followTimes(sql);
+  if (
+    changedAt !== null &&
+    changedAt + LATE_MS > now &&
+    !snapshot.rinks.some(
+      (r) => r.id === rinkId && kindOf(r) === kind && r.fetchedAt !== null,
+    ) &&
+    !sql
+      .exec(
+        "SELECT 1 FROM posts WHERE id = ? AND (active = 1 OR message_id IS NOT NULL)",
+        arenaPostId(kind, monday, rinkId),
+      )
+      .toArray().length
   )
     return;
   const arena = arenaWeekOf(core, pack.id, monday, rinkId, now, kind);

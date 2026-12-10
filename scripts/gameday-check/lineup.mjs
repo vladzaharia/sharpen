@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { assertToastClear } from "../browser-media.mjs";
 
+/** Words a lineup panel never shows: a level, tier, rating, band, seat reason or score. Read from the lineup's own panels, never the page body. */
+const hidden = /\b(levels?|tiers?|ratings?|bands?|reasons?|scores?)\b/i;
+const lineupPanels = ".lineup-method, .player-panel";
+
 /** Lineup and Wrap-up. */
 export async function run(h, size) {
   const { open, shot, noOverflow, url, now, lineupGame, alert, step, row } = h;
@@ -189,7 +193,6 @@ export async function run(h, size) {
   }
   // Lineup method: the control is the Captain's, switching redraws the draft, locks stay, the control never moves.
   {
-    const hidden = /\b(levels?|tiers?|ratings?|bands?|reasons?|scores?)\b/i;
     const base = lineupGame();
     const t = await open(size, (s) => {
       s.games = [
@@ -275,9 +278,7 @@ export async function run(h, size) {
     await noOverflow(t, "lineup method");
     await shot(t, "lineup-method");
     assert.doesNotMatch(
-      (
-        await t.page.locator(".lineup-method, .player-panel").allInnerTexts()
-      ).join(" "),
+      (await t.page.locator(lineupPanels).allInnerTexts()).join(" "),
       hidden,
     );
     const bar = await control.locator(".segmented").boundingBox();
@@ -339,8 +340,8 @@ export async function run(h, size) {
     const text = (await t.page.locator("body").allInnerTexts()).join(" ");
     assert.doesNotMatch(text, /Hone|SmartMatch|Traditional/);
     assert.doesNotMatch(
-      (await t.page.locator(".player-panel").allInnerTexts()).join(" "),
-      /\b(levels?|tiers?|ratings?|bands?|reasons?|scores?)\b/i,
+      (await t.page.locator(lineupPanels).allInnerTexts()).join(" "),
+      hidden,
     );
     await noOverflow(t, "lineup without method");
     await t.context.close();

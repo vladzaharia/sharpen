@@ -290,13 +290,16 @@ function GameScreen({ id }: { id: string }) {
   );
 
   const postOp = useCallback(
-    (payload: object, opId: string) =>
+    (payload: object, opId: string, signal?: AbortSignal) =>
       sendFresh(
         () =>
-          post("/api/gameday/action", guild, csrf.current, {
-            ...payload,
-            opId,
-          }),
+          post(
+            "/api/gameday/action",
+            guild,
+            csrf.current,
+            { ...payload, opId },
+            signal,
+          ),
         async () => {
           const fresh = await query.refetch();
           if (fresh.data?.csrf) csrf.current = fresh.data.csrf;

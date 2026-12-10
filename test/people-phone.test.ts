@@ -1,8 +1,22 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { PHONE_WHO, PHONE_WHO_THEIRS, REQUEST_OUT_OF_DATE } from "../src/copy";
+import {
+  PHONE_CLEARED,
+  PHONE_REFUSED,
+  PHONE_WHO,
+  PHONE_WHO_THEIRS,
+  REQUEST_OUT_OF_DATE,
+} from "../src/copy";
 import { teamModule } from "../src/team/module";
-import { admin, failure, guildId, registerPlayer, workshop } from "./helpers";
+import { setPhone } from "../src/team/phone";
+import {
+  admin,
+  failure,
+  guildId,
+  interaction,
+  registerPlayer,
+  workshop,
+} from "./helpers";
 import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -418,5 +432,202 @@ describe("a manager's People reads", () => {
         "Only server managers",
       );
     }
+  });
+});
+
+describe("a person's say over the number Captains hold", () => {
+  const owner = "200000000000000002";
+  const stranger = "200000000000000009";
+  const profile = (discordId: string, personId: string) =>
+    inServer((sql) =>
+      sql.exec(
+        "INSERT OR IGNORE INTO profiles (discord_id, person_id, roles) VALUES (?, ?, '[]')",
+        discordId,
+        personId,
+      ),
+    );
+  const notices = () =>
+    inServer((sql) =>
+      sql
+        .exec<{ id: string; user_id: string }>(
+          "SELECT id, user_id FROM notices WHERE id LIKE 'phone-set:%'",
+        )
+        .toArray(),
+    );
+  const clearPress = (userId: string) => {
+    const {
+      guild_id: _g,
+      member: _m,
+      ...rest
+    } = interaction({
+      type: 3,
+      data: { custom_id: `tm:dm:${guildId}:-:phone-clear` },
+      message: { flags: 0 } as never,
+    });
+    return workshop().handleDm({
+      ...rest,
+      user: { id: userId, username: "u" },
+    });
+  };
+  const held = (personId: string) =>
+    inServer(
+      (sql) =>
+        sql
+          .exec<{ phone: string }>(
+            "SELECT phone FROM person_phones WHERE person_id = ?",
+            personId,
+          )
+          .toArray()[0]?.phone ?? null,
+    );
+
+  it("refuses a manager's write after the person refused, and a self-save lifts it", async () => {
+    await workshop().bootstrap(guildId);
+    await seed();
+    await inServer((sql) =>
+      setPhone(sql, "p1", "p1", "", 1, {
+        roles: { captainRoleId: "c", alternateRoleId: "a" },
+      }),
+    );
+    expect(await save(manager, "415 555 0132")).toEqual({
+      error: PHONE_REFUSED,
+    });
+    expect(await stored()).toBeNull();
+    await inServer((sql) =>
+      setPhone(sql, "p1", "p1", "415 555 0100", 2, {
+        roles: { captainRoleId: "c", alternateRoleId: "a" },
+      }),
+    );
+    expect(await save(manager, "415 555 0132")).toEqual({
+      result: { saved: true },
+    });
+  });
+
+  it("tells the person once however the request is delivered, and keeps the notice across a restart", async () => {
+    await workshop().bootstrap(guildId);
+    await seed();
+    await profile(owner, "p1");
+    const first = crypto.randomUUID();
+    await save(manager, "415 555 0132", first);
+    // Another request changes the number, then request A arrives again later.
+    await save(manager, "415 555 0133");
+    await evictDurableObject(workshop());
+    expect(await save(manager, "415 555 0132", first)).toEqual({
+      result: { saved: true },
+    });
+    // The replay did not run again: the number is the later one, and still one notice.
+    expect(await held("p1")).toBe("+14155550133");
+    expect(await notices()).toHaveLength(1);
+    expect((await notices())[0]?.user_id).toBe(owner);
+  });
+
+  it("wakes the alarm at or before the notice is due", async () => {
+    await workshop().bootstrap(guildId);
+    await seed();
+    await profile(owner, "p1");
+    await save(manager, "415 555 0132");
+    const due = await inServer(
+      (sql) =>
+        sql
+          .exec<{ next_attempt: number }>(
+            "SELECT next_attempt FROM notices WHERE id LIKE 'phone-set:%'",
+          )
+          .toArray()[0]?.next_attempt,
+    );
+    const alarm = await runInDurableObject(workshop(), (_, state) =>
+      state.storage.getAlarm(),
+    );
+    expect(due).toBeDefined();
+    expect(alarm).not.toBeNull();
+    expect(alarm as number).toBeLessThanOrEqual((due as number) * 1000 + 1000);
+  });
+
+  it("lets the person add a number from the confirmation, which lifts the refusal", async () => {
+    await workshop().bootstrap(guildId);
+    await seed();
+    await profile(owner, "p1");
+    outbound.mockImplementation(async () =>
+      Response.json({ roles: [], user: { id: owner } }),
+    );
+    const press = (custom_id: string, type = 3, extra: object = {}) => {
+      const {
+        guild_id: _g,
+        member: _m,
+        ...rest
+      } = interaction({
+        type,
+        data: { custom_id, ...extra },
+        message: { flags: 0 } as never,
+      });
+      return workshop().handleDm({
+        ...rest,
+        user: { id: owner, username: "u" },
+      });
+    };
+    const submit = (value: string) =>
+      press(`tm:dm:${guildId}:-:phone-submit`, 5, {
+        components: [
+          {
+            type: 18,
+            component: { type: 4, custom_id: "phone", value },
+          },
+        ],
+      });
+    const cleared = JSON.stringify(await clearPress(owner));
+    expect(cleared).toContain("Add my number");
+    expect(cleared).toContain(`tm:dm:${guildId}:-:phone-change`);
+    expect(cleared).not.toContain('"url"');
+    const modal = JSON.stringify(
+      await press(`tm:dm:${guildId}:-:phone-change`),
+    );
+    expect(modal).toContain('"type":9');
+    expect(modal).toContain(PHONE_WHO);
+    // A number that does not pass comes back privately, with a way to try again.
+    const bad = JSON.stringify(await submit("12"));
+    expect(bad).toContain("phone-change");
+    expect(bad).toContain("Try again");
+    expect(bad).toContain('"flags":');
+    expect(await held("p1")).toBeNull();
+    expect(await save(manager, "415 555 0132")).toEqual({
+      error: PHONE_REFUSED,
+    });
+    expect(JSON.stringify(await submit("415 555 0100"))).toContain(
+      "Number saved",
+    );
+    expect(await held("p1")).toBe("+14155550100");
+    expect(await save(manager, "415 555 0132")).toEqual({
+      result: { saved: true },
+    });
+  });
+
+  it("clears for the person who presses, and for nobody else", async () => {
+    await workshop().bootstrap(guildId);
+    await seed();
+    await profile(owner, "p1");
+    await inServer((sql) => {
+      sql.exec("INSERT INTO people (id, name, number) VALUES ('p2', 'Q', '2')");
+      setPhone(sql, "p2", "p2", "415 555 0199", 1, {
+        roles: { captainRoleId: "c", alternateRoleId: "a" },
+      });
+    });
+    await profile(stranger, "p2");
+    await save(manager, "415 555 0132");
+    outbound.mockImplementation(async () =>
+      Response.json({ roles: [], user: { id: stranger } }),
+    );
+    // A forged press from someone else acts on their own number only.
+    expect(JSON.stringify(await clearPress(stranger))).toContain(PHONE_CLEARED);
+    expect(await held("p1")).toBe("+14155550132");
+    expect(await held("p2")).toBeNull();
+    outbound.mockImplementation(async () =>
+      Response.json({ roles: [], user: { id: owner } }),
+    );
+    const done = JSON.stringify(await clearPress(owner));
+    expect(done).toContain(PHONE_CLEARED);
+    expect(done).toContain("Nobody can add one for you.");
+    expect(done).not.toContain("phone-clear");
+    expect(await held("p1")).toBeNull();
+    expect(await save(manager, "415 555 0132")).toEqual({
+      error: PHONE_REFUSED,
+    });
   });
 });
