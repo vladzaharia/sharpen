@@ -765,6 +765,16 @@ describe("cookies", () => {
     ).toBe("a=9; d=9");
   });
 
+  it("cookieJar uses the last of a repeated attribute", () => {
+    expect(
+      cookieJar(
+        "a=1; b=2",
+        ["a=9; Max-Age=0; Max-Age=60", "b=9; Max-Age=60; Max-Age=0"],
+        NOW,
+      ),
+    ).toBe("a=9");
+  });
+
   it("cookieJar removes a name on a past Expires or a negative Max-Age and keeps a future one", () => {
     expect(
       cookieJar(

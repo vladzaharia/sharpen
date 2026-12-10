@@ -416,7 +416,7 @@ export const SCALE_PLAIN_HOSTS: readonly string[] = PLAIN_HOSTS;
 export const SCALE_TOKEN_HOSTS: readonly string[] = TOKEN_HOSTS;
 
 type Switches = {
-  fail: Map<string, { status: number; times: number }>;
+  fail: Map<string, { status: number; times: number; retryAfter?: string }>;
   robots: Map<string, string | { redirect: string }>;
   expire: Map<string, { status: number; times: number }>;
   hops: Map<string, number | { to: string }>;
@@ -435,9 +435,13 @@ const switches: Switches = {
 const sessions = new Map<string, Map<string, string>>();
 let opened = 0;
 
-/** The next `times` data requests to the host answer `status`. */
-export const failNext = (host: string, status: number, times = 1) =>
-  switches.fail.set(host, { status, times });
+/** The next `times` data requests to the host answer `status`, with a Retry-After header when `retryAfter` is given. */
+export const failNext = (
+  host: string,
+  status: number,
+  times = 1,
+  retryAfter?: string,
+) => switches.fail.set(host, { status, times, retryAfter });
 /** What the host's robots.txt answers: its text, or a redirect to the URL. */
 export const robots = (host: string, answer: string | { redirect: string }) =>
   switches.robots.set(host, answer);
@@ -590,7 +594,10 @@ export function scaleSite(
   const failing = switches.fail.get(url.hostname);
   if (failing && failing.times > 0) {
     failing.times -= 1;
-    return new Response("down", { status: failing.status });
+    return new Response("down", {
+      status: failing.status,
+      headers: failing.retryAfter ? { "retry-after": failing.retryAfter } : {},
+    });
   }
   const token = tokenSite(url, init);
   if (token) return token;

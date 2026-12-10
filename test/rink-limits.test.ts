@@ -8,10 +8,12 @@ import {
   packBudget,
   rinkLimits,
 } from "../src/stick-puck/packs/index";
+import type { Pack } from "../src/stick-puck/types";
 import { expectLogs } from "./setup";
 import {
   drainScale,
   failNext,
+  robots,
   SCALE,
   SCALE_PLAIN_HOSTS,
   SCALE_TOKEN_HOSTS,
@@ -32,7 +34,10 @@ const MIDNIGHT = Date.parse("2026-12-02T08:00:00Z");
 const P01 = "p01.scale.test";
 const P02 = "p02.scale.test";
 const P10 = "p10.scale.test";
+const P03 = "p03.scale.test";
+const P04 = "p04.scale.test";
 const T01 = "t01.scale.test";
+const T02 = "t02.scale.test";
 
 const kvGet = <T>(key: string) =>
   runInDurableObject(scaleFeed(), (_i, state) => state.storage.kv.get<T>(key));
@@ -81,6 +86,10 @@ describe("packBudget", () => {
     ["vancouver=abc", 400],
     ["vancouver=abc,*=120", 120],
     ["vancouver=100,junk,=5,*=", 100],
+    ["vancouver=300,vancouver=100", 100],
+    ["vancouver=100,vancouver=300", 100],
+    ["*=300,*=100", 100],
+    ["seattle=1,*=300,*=250", 250],
   ];
   for (const [value, expected] of table)
     it(`${JSON.stringify(value)} gives ${expected}`, () => {
@@ -159,20 +168,38 @@ describe("the bot page", () => {
   });
 });
 
+describe("the bot page with a pack that has host caps", () => {
+  it("names the pack when only some packs have a cap", () => {
+    const packs = PACKS as Record<string, unknown>;
+    packs.vancouver = { ...SCALE, id: "vancouver", name: "Vancouver" };
+    try {
+      expect(rinkLimits({})).toBe(
+        "450 requests for Seattle rink schedule sites and 600 for Vancouver, and at most 120 to any one Vancouver site",
+      );
+    } finally {
+      delete packs.vancouver;
+    }
+    expect(rinkLimits({})).toBe(
+      "450 requests for ice rink schedule sites in each city",
+    );
+  });
+});
+
 describe("per-host daily cap", () => {
   useScale();
 
   it("stops a capped host until local midnight while other hosts continue", async () => {
     expectLogs("rink_host_capped");
     await startScale();
-    await kvPut(`hostDay:${P01}`, { day: "2026-12-01", sent: 39 });
+    // Room for the robots read and one page.
+    await kvPut(`hostDay:${P01}`, { day: "2026-12-01", sent: 38 });
     await drainScale(MIDNIGHT - MINUTE);
-    expect(callsTo(P01).map((c) => c.path)).toEqual(["/robots.txt"]);
+    expect(callsTo(P01)).toHaveLength(2);
     expect((await hostDay(P01))?.sent).toBe(40);
     expect(callsTo(P02).length).toBeGreaterThan(1);
     expect(callsTo(SCALE_PLAIN_HOSTS[9] ?? "").length).toBeGreaterThan(1);
     await drainScale(MIDNIGHT + HOUR);
-    const later = callsTo(P01).filter((c) => c.path !== "/robots.txt");
+    const later = callsTo(P01).slice(2);
     expect(later.length).toBeGreaterThan(0);
     for (const call of later) expect(call.at).toBeGreaterThanOrEqual(MIDNIGHT);
     expect(await hostDay(P01)).toMatchObject({ day: "2026-12-02" });
@@ -248,14 +275,15 @@ describe("a Retry-After hold", () => {
 
   it("keeps every group of the host waiting and delays no other host", async () => {
     expectLogs("rink_source_failed");
-    failNext(P02, 429, 1);
+    failNext(P02, 429, 1, "900");
     await startScale();
+    await drainScale(START + 10 * MINUTE);
+    const first =
+      callsTo(P02).filter((c) => c.path !== "/robots.txt")[0]?.at ?? 0;
+    expect(await kvGet<number>(`hold:${P02}`)).toBe(first + 15 * MINUTE);
     await drainScale(START + 30 * MINUTE);
     const own = callsTo(P02).filter((c) => c.path !== "/robots.txt");
-    const first = own[0]?.at ?? 0;
     expect(own.length).toBeGreaterThan(1);
-    const hold = await kvGet<number>(`hold:${P02}`);
-    expect(hold).toBe(first + 15 * MINUTE);
     // Both kinds on the host: the one after the 429 waited too.
     for (const call of own.slice(1))
       expect(call.at).toBeGreaterThanOrEqual(first + 15 * MINUTE);
@@ -265,6 +293,21 @@ describe("a Retry-After hold", () => {
       expect(data.length).toBeGreaterThan(0);
       expect(data[0]?.at).toBeLessThan(first + 15 * MINUTE);
     }
+  });
+});
+
+describe("a 429 without a Retry-After header", () => {
+  useScale();
+
+  it("holds no host: the next group on it goes out after the usual spacing", async () => {
+    expectLogs("rink_source_failed");
+    failNext(P02, 429, 1);
+    await startScale();
+    await drainScale(START + 10 * MINUTE);
+    const own = callsTo(P02).filter((c) => c.path !== "/robots.txt");
+    expect(own.length).toBeGreaterThan(1);
+    expect(await kvGet(`hold:${P02}`)).toBeUndefined();
+    expect(own[1]?.at ?? 0).toBeLessThan((own[0]?.at ?? 0) + 15 * MINUTE);
   });
 });
 
@@ -313,23 +356,172 @@ describe("refresh cadence", () => {
 describe("a day of 15 hosts under budget pressure", () => {
   useScale({ token: true });
 
-  it("fetches every wanted pair at least once per refresh period and stays inside the day's budget", async () => {
-    // Measure one refresh, then give the pack a day whose budget it uses 90 percent of.
+  it("stops a host that would exceed its cap at the cap and still fetches every other pair once per refresh period", async () => {
+    expectLogs("rink_host_capped");
+    const capped = SCALE as { hostDaily?: Pack["hostDaily"] };
+    const own = capped.hostDaily;
+    // One plain host gets fewer requests a day than its sources want.
+    capped.hostDaily = { default: 40, hosts: { [T01]: 120, [P01]: 6 } };
+    try {
+      // Measure one refresh, then give the pack a day whose budget it uses 90 percent of.
+      await startScale();
+      await drainScale(START + 2 * HOUR);
+      const perRefresh = scaleCalls.length;
+      expect((await rows()).every((r) => r.last_success !== null)).toBe(true);
+      const budget = Math.ceil((4 * perRefresh) / 0.9);
+      expect(budget).toBeLessThanOrEqual(SCALE.dailyBudget);
+      await setEnv({ RINK_DAILY_BUDGET: String(budget) });
+      const end = MIDNIGHT - MINUTE;
+      await drainScale(end);
+      expect(callsTo(P01)).toHaveLength(6);
+      expect((await hostDay(P01))?.sent).toBe(6);
+      expect(callsTo(P02).length).toBeGreaterThan(6);
+      for (const row of await rows())
+        if (!["r01", "r02", "r03"].includes(row.rink_id))
+          expect(row.last_success).toBeGreaterThan(end - 6 * HOUR - HOUR);
+      expect(scaleCalls.length).toBeLessThanOrEqual(budget);
+      for (const host of [...SCALE_PLAIN_HOSTS, ...SCALE_TOKEN_HOSTS])
+        expect(callsTo(host).length).toBeLessThanOrEqual(
+          hostCap(SCALE, host) ?? Infinity,
+        );
+    } finally {
+      capped.hostDaily = own;
+    }
+  });
+});
+
+describe("a host that caps while its source is paging or about to page", () => {
+  useScale({ token: true });
+  const TOKEN_RINKS = ["r39", "r40", "r41"];
+  const day = "2026-12-01";
+  const tokenRows = async () =>
+    (await rows()).filter((r) => r.rink_id >= "r31");
+  const lastError = () =>
+    runInDurableObject(scaleFeed(), (_i, state) =>
+      state.storage.sql
+        .exec<{ rink_id: string; last_error: string | null }>(
+          "SELECT rink_id, last_error FROM rink_kinds WHERE last_error IS NOT NULL",
+        )
+        .toArray(),
+    );
+
+  it("does not stop the pack: the cursor is dropped as a failure and other hosts keep fetching until the host opens", async () => {
+    expectLogs("rink_host_capped", "rink_source_failed");
     await startScale();
-    await drainScale(START + 2 * HOUR);
-    const perRefresh = scaleCalls.length;
-    expect((await rows()).every((r) => r.last_success !== null)).toBe(true);
-    const budget = Math.ceil((4 * perRefresh) / 0.9);
-    expect(budget).toBeLessThanOrEqual(SCALE.dailyBudget);
-    await setEnv({ RINK_DAILY_BUDGET: String(budget) });
-    const end = MIDNIGHT - MINUTE;
-    await drainScale(end);
-    for (const row of await rows())
-      expect(row.last_success).toBeGreaterThan(end - 6 * HOUR - HOUR);
-    expect(scaleCalls.length).toBeLessThanOrEqual(budget);
-    for (const host of [...SCALE_PLAIN_HOSTS, ...SCALE_TOKEN_HOSTS])
-      expect(callsTo(host).length).toBeLessThanOrEqual(
-        hostCap(SCALE, host) ?? Infinity,
+    await runInDurableObject(scaleFeed(), (_i, state) => {
+      state.storage.sql.exec(
+        "UPDATE rink_kinds SET next_attempt=? WHERE rink_id<'r31'",
+        START + 20 * MINUTE,
       );
+    });
+    // Each token host has room for a robots read, a handshake and the first page, which has a next page.
+    for (const host of SCALE_TOKEN_HOSTS)
+      await kvPut(`hostDay:${host}`, {
+        day,
+        sent: (hostCap(SCALE, host) ?? 0) - 3,
+      });
+    await drainScale(START + 3 * HOUR);
+    for (const host of SCALE_TOKEN_HOSTS) {
+      expect(callsTo(host)).toHaveLength(3);
+      expect((await hostDay(host))?.sent).toBe(hostCap(SCALE, host));
+    }
+    // The plain hosts were read in the same hours.
+    for (const host of SCALE_PLAIN_HOSTS)
+      expect(
+        callsTo(host).some(
+          (c) => c.path !== "/robots.txt" && c.at < START + 3 * HOUR,
+        ),
+      ).toBe(true);
+    expect(
+      (await rows()).filter(
+        (r) => r.rink_id < "r31" && r.last_success === null,
+      ),
+    ).toHaveLength(0);
+    const errors = await lastError();
+    expect(errors.length).toBeGreaterThan(0);
+    for (const row of errors) expect(row.last_error).toBe("host limit");
+    // The alarm is not parked at midnight while there is work, and never spins.
+    await drainScale(MIDNIGHT - MINUTE);
+    for (const host of SCALE_TOKEN_HOSTS) expect(callsTo(host)).toHaveLength(3);
+    // After midnight every token source refreshes fully.
+    await drainScale(MIDNIGHT + 3 * HOUR);
+    for (const row of await tokenRows())
+      expect(row.last_success).toBeGreaterThanOrEqual(MIDNIGHT);
+    for (const host of SCALE_TOKEN_HOSTS)
+      for (const call of callsTo(host).slice(3))
+        expect(call.at).toBeGreaterThanOrEqual(MIDNIGHT);
+  });
+
+  it("does not start a source whose first page, handshake and robots read the host cannot finish", async () => {
+    expectLogs("rink_source_failed");
+    await startScale();
+    await kvPut(`hostDay:${T02}`, {
+      day,
+      sent: (hostCap(SCALE, T02) ?? 0) - 1,
+    });
+    await drainScale(START + 20 * MINUTE);
+    expect(callsTo(T02)).toHaveLength(0);
+    const own = (await lastError()).filter((r) =>
+      TOKEN_RINKS.includes(r.rink_id),
+    );
+    expect(own.length).toBeGreaterThan(0);
+    for (const row of own) expect(row.last_error).toBe("host limit");
+    expect(callsTo(T01).length).toBeGreaterThan(0);
+    await drainScale(MIDNIGHT - MINUTE);
+    expect(callsTo(T02)).toHaveLength(0);
+    await drainScale(MIDNIGHT + 3 * HOUR);
+    expect(callsTo(T02).length).toBeGreaterThan(0);
+    for (const row of (await rows()).filter((r) =>
+      TOKEN_RINKS.includes(r.rink_id),
+    ))
+      expect(row.last_success).toBeGreaterThanOrEqual(MIDNIGHT);
+  });
+});
+
+describe("robots.txt redirected to another host", () => {
+  useScale();
+
+  it("counts and spaces each hop against the host requested", async () => {
+    robots(P01, { redirect: `https://${P02}/robots.txt` });
+    await startScale();
+    await drainScale(START + 30 * MINUTE);
+    expect(callsTo(P01).some((c) => c.path === "/robots.txt")).toBe(true);
+    expect(callsTo(P02).some((c) => c.path === "/robots.txt")).toBe(true);
+    for (const host of [P01, P02])
+      expect((await hostDay(host))?.sent).toBe(callsTo(host).length);
+  });
+});
+
+describe("per-host keys", () => {
+  useScale();
+
+  it("are pruned for hosts the pack no longer has", async () => {
+    await kvPut("hold:gone.test", START + HOUR);
+    await kvPut("hostDay:gone.test", { day: "2026-12-01", sent: 3 });
+    await kvPut("sentAt:gone.test", START);
+    await startScale();
+    await drainScale(START + 5 * MINUTE);
+    expect(await kvGet("hold:gone.test")).toBeUndefined();
+    expect(await kvGet("hostDay:gone.test")).toBeUndefined();
+    expect(await kvGet("sentAt:gone.test")).toBeUndefined();
+    expect(await hostDay(P03)).toBeDefined();
+  });
+
+  it("an expired hold and a previous day's count are deleted when read", async () => {
+    await runInDurableObject(scaleFeed(), (instance, state) => {
+      const feed = instance as unknown as {
+        hostReady(host: string): number;
+        hostOpens(pack: typeof SCALE, host: string, now: number): number;
+      };
+      state.storage.kv.put("hold:x.test", START - 1);
+      feed.hostReady("x.test");
+      expect(state.storage.kv.get("hold:x.test")).toBeUndefined();
+      state.storage.kv.put("hold:y.test", START + HOUR);
+      feed.hostReady("y.test");
+      expect(state.storage.kv.get("hold:y.test")).toBe(START + HOUR);
+      state.storage.kv.put(`hostDay:${P04}`, { day: "2026-11-30", sent: 40 });
+      expect(feed.hostOpens(SCALE, P04, START)).toBe(0);
+      expect(state.storage.kv.get(`hostDay:${P04}`)).toBeUndefined();
+    });
   });
 });

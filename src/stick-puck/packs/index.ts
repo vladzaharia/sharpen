@@ -48,8 +48,9 @@ export const packBudget = (pack: Pack, value: unknown): number => {
       const n = number(entry.slice(at + 1).trim());
       if (at < 0 || n === undefined) continue;
       const id = entry.slice(0, at).trim();
-      if (id === pack.id) cap = n;
-      else if (id === "*") rest = n;
+      // A name given twice keeps the lower value.
+      if (id === pack.id) cap = Math.min(cap ?? n, n);
+      else if (id === "*") rest = Math.min(rest ?? n, n);
     }
     cap ??= rest;
   }
@@ -71,13 +72,14 @@ const largestHostCap = (pack: Pack): number | undefined => {
   return caps.length ? Math.max(...caps) : undefined;
 };
 
-/** The bot page's daily limits for rink schedules, from the numbers the feed enforces. */
+/** The bot page's daily limits for rink schedules, from the numbers the feed enforces. A per-site limit is stated for the packs that have one: for all of them as one number, else by pack name. */
 export const rinkLimits = (env: { RINK_DAILY_BUDGET?: unknown }): string => {
   const packs = Object.values(PACKS) as Pack[];
   const budgets = packs.map((p) => packBudget(p, env.RINK_DAILY_BUDGET));
-  const caps = packs
-    .map(largestHostCap)
-    .filter((n): n is number => n !== undefined);
+  const capped = packs.flatMap((pack) => {
+    const cap = largestHostCap(pack);
+    return cap === undefined ? [] : [{ pack, cap }];
+  });
   const fmt = (n: number) => n.toLocaleString("en-US");
   const parts = packs.map((p, i) =>
     i === 0
@@ -89,9 +91,12 @@ export const rinkLimits = (env: { RINK_DAILY_BUDGET?: unknown }): string => {
     : parts.length > 1
       ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`
       : (parts[0] ?? "");
-  return caps.length
-    ? `${budget}, and at most ${fmt(Math.max(...caps))} to any one site`
-    : budget;
+  if (capped.length === 0) return budget;
+  if (capped.length === packs.length)
+    return `${budget}, and at most ${fmt(Math.max(...capped.map((c) => c.cap)))} to any one site`;
+  return `${budget}, and at most ${capped
+    .map((c) => `${fmt(c.cap)} to any one ${c.pack.name} site`)
+    .join(" and ")}`;
 };
 
 /** The rink's source for a kind; undefined when it lists none. */

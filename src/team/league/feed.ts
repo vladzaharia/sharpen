@@ -117,17 +117,23 @@ export function leagueDay(now: number): { day: string; endsAt: number } {
 
 export { budgetValue };
 
+/** Seconds or an HTTP date; undefined when absent or unreadable. */
+export function readRetryAfter(
+  value: string | null,
+  now: number,
+): number | undefined {
+  if (value === null || value.trim() === "") return undefined;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds) && seconds >= 0)
+    return Math.min(seconds * SECOND, 7 * DAY);
+  const date = Date.parse(value);
+  if (Number.isFinite(date)) return Math.min(Math.max(0, date - now), 7 * DAY);
+  return undefined;
+}
+
 /** Seconds or an HTTP date; 15 minutes when absent or unreadable. */
 export function retryAfter(value: string | null, now: number): number {
-  if (value !== null && value.trim() !== "") {
-    const seconds = Number(value);
-    if (Number.isFinite(seconds) && seconds >= 0)
-      return Math.min(seconds * SECOND, 7 * DAY);
-    const date = Date.parse(value);
-    if (Number.isFinite(date))
-      return Math.min(Math.max(0, date - now), 7 * DAY);
-  }
-  return 15 * MINUTE;
+  return readRetryAfter(value, now) ?? 15 * MINUTE;
 }
 
 export async function readBody(

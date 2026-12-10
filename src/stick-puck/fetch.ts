@@ -1,4 +1,9 @@
-import { readBody, retryAfter, USER_AGENT } from "../team/league/feed";
+import {
+  readBody,
+  readRetryAfter,
+  retryAfter,
+  USER_AGENT,
+} from "../team/league/feed";
 import type { SourceRequest } from "./types";
 
 export type Fetched =
@@ -9,6 +14,8 @@ export type Fetched =
       status?: number;
       setCookie?: string[];
       retryAfterMs?: number;
+      /** The wait a usable Retry-After header asked for; absent when the response carried none. */
+      holdMs?: number;
       location?: string;
     };
 
@@ -31,13 +38,15 @@ export function cookieJar(
     const at = pair.indexOf("=");
     if (at <= 0) continue;
     const name = pair.slice(0, at).trim();
+    // The last of a repeated attribute is the one that counts (RFC 6265).
     const attribute = (wanted: string) => {
+      let found: string | undefined;
       for (const a of attributes) {
         const eq = a.indexOf("=");
         if ((eq < 0 ? a : a.slice(0, eq)).trim().toLowerCase() === wanted)
-          return eq < 0 ? "" : a.slice(eq + 1).trim();
+          found = eq < 0 ? "" : a.slice(eq + 1).trim();
       }
-      return undefined;
+      return found;
     };
     // Max-Age wins over Expires (RFC 6265); an empty or non-numeric one is ignored.
     const maxAge = attribute("max-age");
@@ -89,15 +98,14 @@ export async function fetchSource(
       const location = response.headers.get("Location");
       if (location && response.status >= 300 && response.status < 400)
         return { ...failed, location };
-      return response.status === 429 || response.status === 503
-        ? {
-            ...failed,
-            retryAfterMs: retryAfter(
-              response.headers.get("Retry-After"),
-              Date.now(),
-            ),
-          }
-        : failed;
+      if (response.status !== 429 && response.status !== 503) return failed;
+      const header = response.headers.get("Retry-After");
+      const holdMs = readRetryAfter(header, Date.now());
+      return {
+        ...failed,
+        retryAfterMs: retryAfter(header, Date.now()),
+        ...(holdMs !== undefined ? { holdMs } : {}),
+      };
     }
     const bytes = await readBody(response, request.maxBytes);
     if (!bytes) return { ok: false, reason: "too large" };
