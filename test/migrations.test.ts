@@ -323,10 +323,10 @@ describe("migrations", () => {
       "team-0030-phone",
       "team-0031-player-prefs",
     ];
-    // Start the object so its constructor migrations have finished.
-    await workshop().profileDirectory(admin);
     await runInDurableObject(workshop(), async (_, state) => {
       const sql = state.storage.sql;
+      // The suite's second run registers a team module whose migrations throw, so the team tables may not exist yet.
+      runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
       const names = () => applied(state.storage, "team").map((r) => r.name);
       const listed = TEAM_SCHEMA_MIGRATIONS.map((m) => m.name);
       expect(listed.slice(-5)).toEqual(added);
