@@ -1,6 +1,7 @@
 import { evictDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { signCookie } from "../src/auth";
+import { SCHEDULE_REFUSED } from "../src/copy";
 import { COMPONENTS_V2 } from "../src/discord-layout";
 import {
   admin,
@@ -100,11 +101,14 @@ const memberLookups = () =>
     String(input).endsWith(`/members/${userId}`),
   ).length;
 const dashboard = (headers: Record<string, string>) =>
-  SELF.fetch("https://sharpen.example/api/dashboard", { headers });
+  SELF.fetch("https://sharpen.example/api/dashboard", {
+    headers: { "X-Sharpen-Guild": guildId, ...headers },
+  });
 const write = (headers: Record<string, string>, body: object) =>
   SELF.fetch("https://sharpen.example/api/action", {
     method: "POST",
     headers: {
+      "X-Sharpen-Guild": guildId,
       ...headers,
       Origin: "https://sharpen.example",
       "X-CSRF-Token": csrf,
@@ -115,7 +119,12 @@ const write = (headers: Record<string, string>, body: object) =>
 
 describe("signed Discord HTTP interactions", () => {
   it("opens /sharpen privately without creating a session, then validates and schedules the form submission", async () => {
-    const command = interaction({ data: { name: "sharpen" } });
+    const member = {
+      user: { id: userId, username: "Skater" },
+      roles: [],
+      permissions: "32",
+    };
+    const command = interaction({ data: { name: "sharpen" }, member });
     const response = await (await SELF.fetch(await signed(command))).json();
     expect(response).toMatchObject({
       type: 9,
@@ -129,6 +138,7 @@ describe("signed Discord HTTP interactions", () => {
     const form = (slots: string) =>
       interaction({
         type: 5,
+        member,
         data: {
           custom_id: "sharpen:create",
           components: [
@@ -328,7 +338,7 @@ describe("dashboard authentication", () => {
     expect(
       (
         await SELF.fetch("https://sharpen.example/api/dashboard", {
-          headers: { Cookie: cookie },
+          headers: { Cookie: cookie, "X-Sharpen-Guild": guildId },
         })
       ).status,
     ).toBe(200);
@@ -336,7 +346,7 @@ describe("dashboard authentication", () => {
     expect(
       (
         await SELF.fetch("https://sharpen.example/api/dashboard", {
-          headers: { Cookie: cookie },
+          headers: { Cookie: cookie, "X-Sharpen-Guild": guildId },
         })
       ).status,
     ).toBe(403);
@@ -349,6 +359,7 @@ describe("dashboard authentication", () => {
       method: "POST",
       headers: {
         Cookie: cookie,
+        "X-Sharpen-Guild": guildId,
         "Content-Type": "application/json",
         Origin: "https://sharpen.example",
         "X-CSRF-Token": csrf,
@@ -410,6 +421,7 @@ describe("dashboard authentication", () => {
       method: "POST",
       headers: {
         Cookie: cookie,
+        "X-Sharpen-Guild": guildId,
         "Content-Type": "application/json",
         Origin: "https://attacker.example",
         "X-CSRF-Token": csrf,
@@ -421,6 +433,7 @@ describe("dashboard authentication", () => {
       method: "POST",
       headers: {
         Cookie: cookie,
+        "X-Sharpen-Guild": guildId,
         "Content-Type": "application/json",
         Origin: "https://sharpen.example",
         "X-CSRF-Token": csrf,
@@ -521,7 +534,7 @@ describe("dashboard access control", () => {
     const blocked = await write({ Cookie: cookie }, schedule);
     expect(blocked.status).toBe(400);
     expect(await blocked.json()).toEqual({
-      error: "Only the organizer role can create sessions.",
+      error: SCHEDULE_REFUSED,
     });
     membership([organizer], false);
     expect((await write({ Cookie: cookie }, schedule)).status).toBe(200);
@@ -560,38 +573,6 @@ describe("dashboard access control", () => {
     const { sessions, stats } = await workshop().dashboard(admin);
     expect(sessions).toHaveLength(1);
     expect(stats.ringUses).toBe(0);
-  });
-  it("lets every member schedule when no organizer role is set, as /sharpen does, and nothing more", async () => {
-    const cookie = await sessionCookie();
-    membership([], false);
-    const created = await write(
-      { Cookie: cookie },
-      {
-        action: "schedule",
-        channelId,
-        daysBefore: 3,
-        sessions: [
-          {
-            date: "2030-01-08",
-            time: "18:00",
-            description: "Open skate",
-            slots: 4,
-          },
-        ],
-      },
-    );
-    expect(created.status).toBe(200);
-    expect((await dashboard({ Cookie: cookie })).status).toBe(403);
-    expect(
-      (
-        await write(
-          { Cookie: cookie },
-          { action: "usage", hollow: "radius-1_2", uses: 1 },
-        )
-      ).status,
-    ).toBe(403);
-    expect(await listing(cookie)).toEqual([]);
-    expect((await workshop().dashboard(admin)).sessions).toHaveLength(1);
   });
   it("revokes cookie and Activity sessions on logout, across restarts, without ending other sessions", async () => {
     membership();

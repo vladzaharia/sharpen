@@ -15,9 +15,7 @@ if (missing.length) {
   process.exitCode = 1;
 } else if (
   !/^[a-f\d]{64}$/i.test(process.env.DISCORD_PUBLIC_KEY) ||
-  !/^\d{17,20}$/.test(process.env.DISCORD_APPLICATION_ID) ||
-  (process.env.DISCORD_GUILD_ID &&
-    !/^\d{17,20}$/.test(process.env.DISCORD_GUILD_ID))
+  !/^\d{17,20}$/.test(process.env.DISCORD_APPLICATION_ID)
 ) {
   console.error(
     "Check the Discord IDs, public key, and session secret format in .env.",

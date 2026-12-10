@@ -105,6 +105,6 @@ Errors and empty states use the same card layouts with recovery actions. Upcomin
 
 Node 24 or later is required. The package scripts cover environment preparation, command registration, local development, lint, types, runtime tests, browser checks, build, and deployment. Deployment uploads `.env` values as Worker secrets without printing them. `.env` is ignored by Git.
 
-Required connection values are `DISCORD_APPLICATION_ID`, `DISCORD_PUBLIC_KEY`, and `DISCORD_BOT_TOKEN`. `DISCORD_GUILD_ID` is an optional default for existing API clients. Environment preparation generates `SESSION_SECRET` locally. The Discord application needs the deployed `/interactions` URL and `/auth/callback` redirect URL.
+Required connection values are `DISCORD_APPLICATION_ID`, `DISCORD_PUBLIC_KEY`, and `DISCORD_BOT_TOKEN`. Environment preparation generates `SESSION_SECRET` locally. The Discord application needs the deployed `/interactions` URL and `/auth/callback` redirect URL.
 
 Operational setup and deployment instructions for the owner live in the `sharpen` project runbooks in `~/kb`.

@@ -78,13 +78,14 @@ const switchModule = (
   });
 const get = async () =>
   SELF.fetch("https://sharpen.example/api/settings", {
-    headers: { Cookie: await cookie() },
+    headers: { Cookie: await cookie(), "X-Sharpen-Guild": guildId },
   });
 const post = async (body: object) =>
   SELF.fetch("https://sharpen.example/api/settings", {
     method: "POST",
     headers: {
       Cookie: await cookie(),
+      "X-Sharpen-Guild": guildId,
       Origin: "https://sharpen.example",
       "X-CSRF-Token": csrf,
       "Content-Type": "application/json",
@@ -250,7 +251,11 @@ describe("settings across servers and deliveries", () => {
   }
   const read = async (headers: Record<string, string> = {}, query = "") =>
     SELF.fetch(`https://sharpen.example/api/settings${query}`, {
-      headers: { Cookie: await cookie(), ...headers },
+      headers: {
+        Cookie: await cookie(),
+        "X-Sharpen-Guild": guildId,
+        ...headers,
+      },
     });
 
   it("reads the server from the session, never from ?guild=, and refuses another server", async () => {

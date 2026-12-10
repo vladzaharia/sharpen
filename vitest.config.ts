@@ -17,7 +17,6 @@ export default defineConfig({
           DISCORD_PUBLIC_KEY:
             "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
           DISCORD_BOT_TOKEN: "test-only",
-          DISCORD_GUILD_ID: "100000000000000002",
           RINK_FETCH: "off",
           SESSION_SECRET: "test-session-secret-at-least-32-characters",
         },

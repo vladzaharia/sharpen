@@ -4,6 +4,7 @@ import {
   loginSession,
   managedServers,
   type ServerList,
+  signIns,
   tooManyRequests,
   validCsrf,
   validOrigin,
@@ -233,9 +234,7 @@ export async function profileRoute(
   ];
   if (!paths.includes(url.pathname)) return null;
   const guildId =
-    url.searchParams.get("guild") ||
-    request.headers.get("X-Sharpen-Guild") ||
-    env.DISCORD_GUILD_ID;
+    url.searchParams.get("guild") || request.headers.get("X-Sharpen-Guild");
   if (!isSnowflake(guildId)) return jsonError("Choose a Discord server.");
   // The live roster poll skips the Discord membership check while the
   // Workshop remembers a recent one; otherwise it falls through to the full path.
@@ -247,11 +246,18 @@ export async function profileRoute(
     try {
       const session = await loginSession(request, env);
       if (!session) return jsonError("Sign in with Discord.", 401);
-      const roster = await env.WORKSHOPS.getByName(guildId).liveRoster(
-        session.id,
-        url.searchParams.get("event") ?? "",
+      // Only a server the session's own list already holds may be asked, so no other id creates an object.
+      const known = await signIns(env, session.key).sessionServers(
+        session.key,
+        "operators",
       );
-      if (roster) return Response.json(roster);
+      if (known.servers?.some((server) => server.id === guildId)) {
+        const roster = await env.WORKSHOPS.getByName(guildId).liveRoster(
+          session.id,
+          url.searchParams.get("event") ?? "",
+        );
+        if (roster) return Response.json(roster);
+      }
     } catch {
       // The full request below reports the failure.
     }

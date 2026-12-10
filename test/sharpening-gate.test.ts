@@ -4,7 +4,15 @@ import {
   runInDurableObject,
 } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import {
   MODULE_OFF_EFFECT,
   SESSION_IN_PROGRESS,
@@ -921,6 +929,7 @@ describe("held notices and a restart", () => {
 
 // A DM offer's Reserve is a booking: refused while Sharpening is off.
 describe("direct messages", () => {
+  beforeEach(() => workshop().bootstrap(guildId));
   it("refuses an offer's Reserve while Sharpening is off", async () => {
     expect(await setModule("sharpening", false)).toBe("");
     outbound.mockImplementation(async () =>

@@ -31,6 +31,11 @@ export function creation(
   extras: NonNullable<Interaction["data"]>["options"] = [],
 ) {
   return interaction({
+    member: {
+      user: { id: userId, username: "Skater" },
+      roles: [],
+      permissions: "32",
+    },
     data: {
       name: "sharpen",
       options: [

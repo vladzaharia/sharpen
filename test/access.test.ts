@@ -56,7 +56,7 @@ describe("access tiers", () => {
       administrator: false,
       manager: true,
       sharpener: true,
-      organizer: false,
+      organizer: true,
       captain: true,
       alternate: false,
     });
@@ -71,11 +71,11 @@ describe("access tiers", () => {
     expect(computeAccess(actor(), open)).toMatchObject({
       tier: "member",
       sharpener: false,
-      organizer: true,
+      organizer: false,
     });
     expect(computeAccess(actor([manager]), configured)).toMatchObject({
       sharpener: false,
-      organizer: false,
+      organizer: true,
     });
   });
   it("never grants a tier from an unset role", () => {

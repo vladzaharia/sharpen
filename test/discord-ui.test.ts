@@ -1,6 +1,7 @@
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { commands } from "../src/commands";
+import { SCHEDULE_REFUSED } from "../src/copy";
 import { COMPONENTS_V2 } from "../src/discord-layout";
 import {
   catalogueMessage,
@@ -157,7 +158,16 @@ describe("rich Discord interactions", () => {
   });
   it("rechecks organizer permission when a previously opened form is submitted", async () => {
     expect(
-      await registeredHandle(interaction({ data: { name: "sharpen" } })),
+      await registeredHandle(
+        interaction({
+          data: { name: "sharpen" },
+          member: {
+            user: { id: userId, username: "Skater" },
+            roles: [],
+            permissions: "32",
+          },
+        }),
+      ),
     ).toMatchObject({ type: 9 });
     await workshop().mutate(admin, guildId, {
       requestId: crypto.randomUUID(),
@@ -173,7 +183,7 @@ describe("rich Discord interactions", () => {
       type: 4,
       data: { flags: COMPONENTS_V2 | 64 },
     });
-    expect(JSON.stringify(denied)).toContain("can create sessions");
+    expect(JSON.stringify(denied)).toContain(SCHEDULE_REFUSED);
     expect((await workshop().dashboard(admin)).sessions).toHaveLength(0);
   });
   it("delivers illustrated reservations with their private cancellation control and upgrades message edits", async () => {
