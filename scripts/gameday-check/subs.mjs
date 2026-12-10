@@ -527,7 +527,7 @@ export async function run(h, size) {
     });
     for (const path of ["/team/subs", `/team/find-sub`]) {
       await t.page.goto(`${url(path)}&game=g1&kind=goalie`);
-      await t.page.getByText("Captains and alternates only.").waitFor();
+      await t.page.getByText("Captains and Alternates only").waitFor();
       assert.equal(await t.page.locator(".gd-subs, .gd-find").count(), 0);
     }
     await t.context.close();
