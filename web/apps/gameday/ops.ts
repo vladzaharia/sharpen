@@ -448,13 +448,7 @@ function answerMoved(payload: Payload, result: OpResult) {
 }
 
 /** The queued ops chained to `op`, rewritten to the version its saved answer gave. */
-export function followers(
-  op: Op,
-  result: OpResult,
-  ops: Op[],
-  /** The lineup's revision after a method change, read from the game once it is fetched again. */
-  rosterRevision?: number,
-): Op[] {
+export function followers(op: Op, result: OpResult, ops: Op[]): Op[] {
   const payload = op.payload as Payload;
   const next: Op[] = [];
   const moved = answerMoved(payload, result);
@@ -475,9 +469,10 @@ export function followers(
     }
     if ((follow as Chained).after !== op.opId) continue;
     if (follow.action !== "attendance-mark") {
+      // A move behind a method change keeps the revision it was made against: if the rebuild changed the lineup, the server refuses it and it goes to review.
       const base =
         payload.action === "lineup-method" && isRosterWrite(follow)
-          ? rosterRevision
+          ? undefined
           : answeredBase(result, follow);
       const { after: _after, ...rest } = follow as Chained & Payload;
       const field = isRosterWrite(follow)
@@ -1180,16 +1175,16 @@ export function gamedayWiring(deps: {
       }
       deps.counts.saved += 1;
       deps.setGame(payload.gameId, (game) => applySaved(game, payload, body));
-      // A method change rebuilds the draft: the lineup's new revision is read again before anything queued behind it goes out.
-      if (payload.action === "lineup-method")
-        await deps.refresh?.(payload.gameId);
+      // A method change rebuilds the draft: the screen reads it again. The change is already saved, so a failed read changes nothing.
+      if (payload.action === "lineup-method") {
+        try {
+          await deps.refresh?.(payload.gameId);
+        } catch {
+          // The next poll brings the draft.
+        }
+      }
       const queue = deps.queue();
-      for (const next of followers(
-        op,
-        body,
-        queue?.ops() ?? [],
-        deps.game(payload.gameId)?.roster?.revision,
-      ))
+      for (const next of followers(op, body, queue?.ops() ?? []))
         await queue?.update(next);
     },
   };

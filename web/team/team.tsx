@@ -11,7 +11,6 @@ import {
   Badge,
   Button,
   Failure,
-  Form,
   PageHeading,
   Panel,
   SelectField,
@@ -87,22 +86,18 @@ function Team({ data }: { data: Page }) {
   return (
     <>
       <PageHeading title={data.team.name} />
-      {data.administrator && (
-        <Form
-          className="lineup-method-form"
-          onSubmit={(event) => event.preventDefault()}
-        >
-          <SelectField
-            label={LINEUP_METHOD_LABEL}
-            options={[...LINEUP_METHODS]}
-            value={data.method}
-            disabled={write.isPending}
-            onValueChange={(method) => {
-              if (method !== data.method)
-                void act({ action: "lineup-method", method });
-            }}
-          />
-        </Form>
+      {data.manager && (
+        <SelectField
+          className="rank-select"
+          label={LINEUP_METHOD_LABEL}
+          options={[...LINEUP_METHODS]}
+          value={data.method}
+          disabled={write.isPending}
+          onValueChange={(method) => {
+            if (method !== data.method)
+              void act({ action: "lineup-method", method });
+          }}
+        />
       )}
       <Panel title="Members">
         <Table

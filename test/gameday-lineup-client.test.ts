@@ -12,10 +12,11 @@ import {
   classifyGameday,
   followers,
   type Game,
+  gamedayWiring,
   stampMark,
 } from "../web/apps/gameday/ops";
 import { createQueue } from "../web/apps/queue-controller";
-import { memoryStore } from "../web/apps/queue-store";
+import { memoryStore, type Op } from "../web/apps/queue-store";
 
 const game = {
   id: "g1",
@@ -189,25 +190,107 @@ describe("Game Day lineup on the device", () => {
     expect(saved.savedRevision).toBe(9);
   });
 
-  it("a move queued behind a method change goes out on the lineup revision the rebuild left", () => {
+  it("a move queued behind a method change keeps the revision it was made against", async () => {
     const withMethod = { ...game, teamId: "t1", method: "smart" } as Game;
     const change = { opId: "m1", payload: methodOp(withMethod, "traditional") };
     const queued = stampMark(moveOp(withMethod, "L1C", "L1W1"), withMethod, [
       change as never,
     ]);
     expect((queued as { after?: string }).after).toBe("m1");
-    const next = followers(
-      change as never,
-      { saved: true, changed: true, current: null, revision: 9 },
-      [{ opId: "m2", payload: queued } as never],
-      4,
-    );
+    const follower = { opId: "m2", payload: queued, at: 1 } as never;
+    const saved = {
+      saved: true as const,
+      changed: true,
+      current: null,
+      revision: 9,
+    };
+    const next = followers(change as never, saved, [follower]);
     expect(next).toHaveLength(1);
     const sent = next[0]?.payload as {
       expectedRevision: number;
       after?: string;
     };
-    expect(sent.expectedRevision).toBe(4);
+    // The rebuild moved the lineup past revision 3: the server refuses this and the review takes it.
+    expect(sent.expectedRevision).toBe(3);
     expect(sent.after).toBeUndefined();
+
+    // The refusal goes to review and moves nobody.
+    let cached = withMethod;
+    const review: unknown[] = [];
+    const conflicted = new Set<string>();
+    const wiring = gamedayWiring({
+      game: () => cached,
+      setGame: (_id, update) => {
+        cached = update(cached);
+      },
+      queue: () => undefined,
+      conflicted,
+      saveConflict: async (record) => {
+        review.push(record);
+      },
+      now: () => 1,
+      counts: { saved: 0, conflicted: 0 },
+    });
+    const before = cached.roster?.slots.map((slot) => slot.personId);
+    await wiring.onResult(
+      { ...(follower as object), payload: next[0]?.payload } as never,
+      {
+        conflict: {
+          by: "Sam",
+          at: 2,
+          current: { revision: 4, slots: [] },
+        },
+      } as never,
+    );
+    expect(review).toHaveLength(1);
+    expect(cached.roster?.slots.map((slot) => slot.personId)).toEqual(before);
+  });
+
+  it("a failed read after a saved method change neither throws nor repeats the change", async () => {
+    const withMethod = { ...game, teamId: "t1", method: "smart" } as Game;
+    const change = { opId: "m1", payload: methodOp(withMethod, "traditional") };
+    const queued = stampMark(moveOp(withMethod, "L1C", "L1W1"), withMethod, [
+      change as never,
+    ]);
+    const follower = { opId: "m2", payload: queued, at: 1 } as never;
+    let cached = withMethod;
+    const updates: Op[] = [];
+    let reads = 0;
+    const wiring = gamedayWiring({
+      game: () => cached,
+      setGame: (_id, update) => {
+        cached = update(cached);
+      },
+      queue: () => ({
+        ops: () => [follower],
+        update: async (item: Op) => {
+          updates.push(item);
+        },
+      }),
+      conflicted: new Set(),
+      saveConflict: async () => {},
+      refresh: async () => {
+        reads += 1;
+        throw new Error("offline");
+      },
+      now: () => 1,
+      counts: { saved: 0, conflicted: 0 },
+    });
+    await expect(
+      wiring.onResult(
+        change as never,
+        {
+          saved: true,
+          changed: true,
+          current: { method: "traditional", teamId: "t1", gameId: "g1" },
+          revision: 9,
+        } as never,
+      ),
+    ).resolves.toBeUndefined();
+    expect(reads).toBe(1);
+    expect(cached.method).toBe("traditional");
+    expect(updates).toHaveLength(1);
+    const out = updates[0]?.payload as { expectedRevision: number };
+    expect(out.expectedRevision).toBe(3);
   });
 });

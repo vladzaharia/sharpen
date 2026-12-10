@@ -403,13 +403,13 @@ export function Lineup(props: ScreenProps) {
           className="lineup-method"
           data-queued={method.queued ? "" : undefined}
         >
-          <Segmented label={LINEUP_METHOD_LABEL} hideLabel>
+          <Segmented label={LINEUP_METHOD_LABEL} hideLabel fill>
             {LINEUP_METHODS.map((item) => (
               <Button
                 key={item.value}
                 variant="secondary"
                 aria-pressed={method.method === item.value}
-                disabled={frozen}
+                disabled={frozen || method.queued}
                 onClick={() => {
                   if (method.method !== item.value)
                     void send(methodOp(game, item.value));

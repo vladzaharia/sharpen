@@ -667,4 +667,4 @@ export const LINEUP_METHOD_INFO = [
   { label: "Traditional", text: "puts the strongest line first." },
 ] as const;
 export const LINEUP_METHOD_INFO_LABEL = "About lineup methods";
-export const LINEUP_METHOD_FAILED = "Couldn't save";
+export const LINEUP_METHOD_FAILED = "Couldn't change the lineup method";

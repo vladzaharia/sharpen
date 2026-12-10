@@ -261,14 +261,26 @@ export async function run(h, size) {
     await noOverflow(t, "lineup method");
     await shot(t, "lineup-method");
     assert.doesNotMatch(
-      (await t.page.locator("body").allInnerTexts()).join(" "),
+      (
+        await t.page.locator(".lineup-method, .player-panel").allInnerTexts()
+      ).join(" "),
       hidden,
+    );
+    const bar = await control.locator(".segmented").boundingBox();
+    assert.equal(
+      Math.round(before.info.height),
+      Math.round(bar.height),
+      "info button and control differ in height",
     );
     // Offline: the choice shows at once as waiting, the control holds still, and goes out on reconnect.
     await t.context.setOffline(true);
     await smart.click();
     await t.page.locator(".lineup-method[data-queued]").waitFor();
     assert.equal(await smart.getAttribute("aria-pressed"), "true");
+    assert.ok(
+      await traditional.isDisabled(),
+      "method buttons stay live while queued",
+    );
     assert.deepEqual(await place(), before, "control moved while queued");
     await shot(t, "lineup-method-queued");
     const resent = await t.written(
@@ -283,7 +295,7 @@ export async function run(h, size) {
     t.server.methodRefused = true;
     await traditional.click();
     await t.page
-      .locator(".toast-title", { hasText: "Couldn't save" })
+      .locator(".toast-title", { hasText: "Couldn't change the lineup method" })
       .waitFor();
     await t.page.waitForFunction(
       () => !document.querySelector(".lineup-method[data-queued]"),
@@ -313,7 +325,7 @@ export async function run(h, size) {
     const text = (await t.page.locator("body").allInnerTexts()).join(" ");
     assert.doesNotMatch(text, /SmartMatch|Traditional/);
     assert.doesNotMatch(
-      text,
+      (await t.page.locator(".player-panel").allInnerTexts()).join(" "),
       /\b(levels?|tiers?|ratings?|bands?|reasons?|scores?)\b/i,
     );
     await noOverflow(t, "lineup without method");

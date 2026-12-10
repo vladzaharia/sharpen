@@ -3664,6 +3664,15 @@
   .segmented > .button {
     white-space: nowrap;
   }
+  .segmented--fill {
+    display: flex;
+    flex-wrap: nowrap;
+    inline-size: 100%;
+  }
+  .segmented--fill > .button {
+    flex: 1 1 0;
+    min-inline-size: 0;
+  }
   .segmented > .button[aria-pressed="true"] {
     background: var(--raised);
     color: var(--accent);
