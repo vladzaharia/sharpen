@@ -2,11 +2,7 @@ import { ANSWERS_CLOSED, CA_ONLY, SEAT } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { InputError } from "../errors";
 import { noMentions } from "../protocol";
-import {
-  type Answerer,
-  answersOpen,
-  seated,
-} from "./availability";
+import { type Answerer, answersOpen, seated } from "./availability";
 import { suspendedAmong } from "./eligibility";
 import { onGameMerged } from "./league/game-merged";
 import { playerKind, skaterPositions } from "./positions";
