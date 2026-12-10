@@ -1,24 +1,19 @@
 import type { LocationRewrite } from "@tanstack/react-router";
+import { APPS } from "../src/core/apps";
 import {
   authUrl,
   type HostRole,
   hostMode,
   hostRole,
   internalPath,
+  legacyAppRole,
+  oauthStartHost,
   originOf,
   ownerOf,
   PAGE_HOSTS,
   publicUrl,
 } from "../src/hosts";
 import { CANONICAL_ORIGIN } from "../src/origin";
-
-/** Roles that run their own sign-in: an installed window on one signs in where it is. */
-const OWN_SIGN_IN: ReadonlySet<HostRole> = new Set([
-  "apex",
-  "gameday",
-  "player",
-  "sharpening",
-]);
 
 /** The address of an internal path for a link that leaves this page (a link out of the Activity, or to another app). */
 export const appHref = (
@@ -29,12 +24,14 @@ export const appHref = (
 /**
  * The router's rewrite between the address bar and the internal path. It is
  * off in single-host mode, in the Activity, and while the apex owns every page,
- * so today the router behaves exactly as without it.
+ * so today the router behaves exactly as without it. An installed window on the
+ * apex keeps the legacy app paths where they are, so its links stay in scope.
  */
 export function hostRewrite(
   url: URL,
   embedded: boolean,
   hosts: ReadonlySet<HostRole> = PAGE_HOSTS,
+  installed = false,
 ): LocationRewrite | undefined {
   if (embedded || hostMode(url.hostname) === "single") return undefined;
   if (![...hosts].some((role) => role !== "apex")) return undefined;
@@ -48,6 +45,12 @@ export function hostRewrite(
     },
     output: ({ url: from }) => {
       const full = `${from.pathname}${from.search}${from.hash}`;
+      if (
+        installed &&
+        hostRole(from.hostname) === "apex" &&
+        legacyAppRole(from.pathname)
+      )
+        return from;
       const target = new URL(publicUrl(full, from.origin, hosts));
       // A path the host cannot map back keeps its internal form on its owner.
       if (internalPath(target) === from.pathname) return target;
@@ -67,10 +70,12 @@ export function signInHref(
   hosts: ReadonlySet<HostRole> = PAGE_HOSTS,
 ): string {
   const role = hostRole(location.hostname);
-  if (hostMode(location.hostname) === "single" || !hosts.has("auth"))
+  if (hostMode(location.hostname) === "single")
     return `/signin?next=${encodeURIComponent(next)}`;
-  if (installed && role && OWN_SIGN_IN.has(role))
+  // An installed window signs in where it is only when the server starts that sign-in on this very host.
+  if (installed && role && oauthStartHost(role) === role)
     return `/auth/discord?next=${encodeURIComponent(next)}`;
+  if (!hosts.has("auth")) return `/signin?next=${encodeURIComponent(next)}`;
   return authUrl(location.origin, next);
 }
 
@@ -91,12 +96,33 @@ export function legacyAppUrl(
 ): URL | null {
   if (hostRole(url.hostname) !== "apex" || hostMode(url.hostname) === "single")
     return null;
-  if (!/^\/apps\/(?:gameday|sharpening)(?:\/|$)/.test(url.pathname))
-    return null;
-  if (!hosts.has(ownerOf(url.pathname))) return null;
-  return new URL(
+  const role = legacyAppRole(url.pathname);
+  if (!role || !hosts.has(role)) return null;
+  const target = new URL(
     publicUrl(`${url.pathname}${url.search}${url.hash}`, url.origin, hosts),
   );
+  return target.href === url.href ? null : target;
+}
+
+/** What a page opened at an app's old apex path does: a browser tab moves to the app's host, an installed window stays and shows the new address. */
+export type LegacyNotice =
+  | { action: "none" }
+  | { action: "redirect"; target: URL }
+  | { action: "notice"; target: URL; name: string };
+
+export function legacyNotice(
+  href: string,
+  embedded: boolean,
+  installed: boolean,
+  hosts: ReadonlySet<HostRole> = PAGE_HOSTS,
+): LegacyNotice {
+  const url = new URL(href);
+  const target = embedded ? null : legacyAppUrl(url, hosts);
+  const role = target && legacyAppRole(url.pathname);
+  if (!target || !role) return { action: "none" };
+  if (!installed) return { action: "redirect", target };
+  const name = APPS.find((app) => app.id === role)?.name;
+  return name ? { action: "notice", target, name } : { action: "none" };
 }
 
 /** An installed window (the home-screen app), not a browser tab. */

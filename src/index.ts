@@ -68,6 +68,7 @@ import {
   oauthStartHost,
   originOf,
   ownerOf,
+  PAGE_HOSTS,
   publicUrl,
 } from "./hosts";
 import { InputError } from "./model";
@@ -260,6 +261,8 @@ function hostRedirect(request: Request, url: URL): Response | null {
   const role = hostRole(url.hostname);
   if (role === "apex") return null;
   if (!role) return new Response("Not found", { status: 404 });
+  // A host that serves its own pages has nothing to send to the apex.
+  if (PAGE_HOSTS.has(role)) return null;
   if (request.method !== "GET") return null;
   // The auth host is never framed: frame_id means nothing there.
   if (

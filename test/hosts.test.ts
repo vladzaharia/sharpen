@@ -59,6 +59,7 @@ const ROUTES = [
   "/apps/sharpening",
   "/apps/gameday",
   `/apps/gameday/${GAME}`,
+  "/apps/player",
   "/s/0123456789AB",
 ];
 
@@ -151,7 +152,7 @@ describe("host table", () => {
     );
     expect(at("admin.sharpen.here", "/")).toBe("/dashboard");
     expect(at("admin.sharpen.here", "/teams/abc")).toBe("/teams/abc");
-    expect(at("player.sharpen.here", "/")).toBe("/profile");
+    expect(at("player.sharpen.here", "/")).toBe("/apps/player");
     expect(at("sharpening.sharpen.here", "/")).toBe("/apps/sharpening");
     expect(at("sharpening.sharpen.here", "/s/0123456789AB")).toBe(
       "/s/0123456789AB",
@@ -230,7 +231,7 @@ describe("hosts answer today", () => {
       await location("https://gameday.sharpen.localhost/apps/gameday?guild=1"),
     ).toBe("https://sharpen.localhost/apps/gameday?guild=1");
     expect(await location("https://player.sharpen.here/")).toBe(
-      `${apex}/profile`,
+      `${apex}/apps/player`,
     );
     expect(await location("https://sharpening.sharpen.here/")).toBe(
       `${apex}/apps/sharpening`,
