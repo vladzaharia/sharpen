@@ -532,7 +532,7 @@ describe("the private Going message", () => {
         expect(reply.type).toBe(4);
         expect((reply.data.flags as number) & 64).toBe(64);
         expectRich(reply.data as never);
-        expect(words(reply)).toContain("Stick and Puck is off");
+        expect(words(reply)).toContain("Ice times are off");
         expect(JSON.stringify(reply)).toContain("profile:view");
         expect(JSON.stringify(reply).includes("/settings")).toBe(manager);
         expect(JSON.stringify(reply)).not.toContain("sharpen:settings:modules");
@@ -571,7 +571,7 @@ describe("the private Going message", () => {
     );
     const reply = await handled(press(BUTTON("kraken"), MAYA));
     expectRich(reply.data as never);
-    expect(words(reply)).toContain("Stick and Puck is unavailable");
+    expect(words(reply)).toContain("Ice times are unavailable");
     expect(JSON.stringify(reply)).toContain("tm:me:-:my-games");
   });
 });
@@ -669,7 +669,7 @@ describe("going end to end", () => {
           action: "not-a-listed-action",
         }),
       ),
-    ).toContain("Stick and Puck is off");
+    ).toContain("Ice times are off");
   });
 
   it("prunes stored replies while no area or channel is set", async () => {

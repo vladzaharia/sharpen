@@ -73,6 +73,8 @@ export const icalSource: Omit<LeagueSource, "id" | "name"> & {
       case "roster":
       case "logo":
       case "preview":
+      case "sheet":
+      case "suspensions":
         return [];
       default: {
         const unreachable: never = need;
