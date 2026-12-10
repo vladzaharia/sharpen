@@ -1,9 +1,9 @@
 import { CSPProvider } from "@base-ui/react/csp-provider";
 import { Dialog } from "@base-ui/react/dialog";
 import { Drawer } from "@base-ui/react/drawer";
-import { Popover as BasePopover } from "@base-ui/react/popover";
 import { Select as BaseSelect } from "@base-ui/react/select";
 import { Toast } from "@base-ui/react/toast";
+import { Link, type LinkComponentProps } from "@tanstack/react-router";
 import {
   AlertCircle,
   Check,
@@ -201,40 +201,6 @@ export function IconButton({
   );
 }
 
-/** A small overlay anchored to its icon button: for a short fact a control needs beside it. */
-export function InfoPopover({
-  label,
-  children,
-}: {
-  label: string;
-  children: ReactNode;
-}) {
-  return (
-    <BasePopover.Root>
-      <BasePopover.Trigger
-        render={
-          <IconButton label={label}>
-            <Info size={17} aria-hidden />
-          </IconButton>
-        }
-      />
-      <BasePopover.Portal>
-        <BasePopover.Positioner
-          className="popover-positioner"
-          side="bottom"
-          align="end"
-          sideOffset={6}
-          collisionPadding={8}
-        >
-          <BasePopover.Popup className="popover-popup" aria-label={label}>
-            {children}
-          </BasePopover.Popup>
-        </BasePopover.Positioner>
-      </BasePopover.Portal>
-    </BasePopover.Root>
-  );
-}
-
 export function PageHeading({
   title,
   leading,
@@ -318,6 +284,16 @@ export function InFlight({ children }: { children: ReactNode }) {
     <span className="in-flight" role="status">
       <RotateCw size={14} aria-hidden /> {children}
     </span>
+  );
+}
+
+/** The Sharpen mark and wordmark, linked, at the top of an app shell's menu. */
+export function Brand({ className, ...link }: LinkComponentProps<"a">) {
+  return (
+    <Link className={className ? `brand ${className}` : "brand"} {...link}>
+      <img src="/brand/four-reverse.svg" width="30" height="30" alt="" />{" "}
+      <strong>Sharpen</strong>
+    </Link>
   );
 }
 

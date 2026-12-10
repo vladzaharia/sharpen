@@ -10,7 +10,7 @@ import {
 import type { ReactNode } from "react";
 import { JerseyDisc } from "../../brand";
 import { playerPaths } from "../../routes";
-import { Avatar } from "../../ui";
+import { Avatar, Brand } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { AppShell } from "../shell";
 import { meQuery } from "./api";
@@ -47,14 +47,11 @@ export function PlayerApp({
       label="Sharpen"
       dock={
         <>
-          <Link
+          <Brand
             to={playerPaths.home}
             search={search}
-            className="brand player-brand"
-          >
-            <img src="/brand/four-reverse.svg" width="30" height="30" alt="" />{" "}
-            <strong>Sharpen</strong>
-          </Link>
+            className="player-brand"
+          />
           <nav className="player-tabs" aria-label="Sharpen">
             {TABS.map(({ to, label, icon: Icon }) => (
               <Link
