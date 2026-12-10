@@ -7,6 +7,8 @@ import {
   SETTING_GROUP_NAMES,
   SETTINGS_ON_DASHBOARD,
   SETTINGS_STALE,
+  TEAM_SETTINGS_ON_DASHBOARD,
+  TEAMS_ON_DASHBOARD,
 } from "../src/copy";
 import { computeAccess } from "../src/core/access";
 import { ROLE_REGISTRY, SLOT_REGISTRY } from "../src/core/module-registry";
@@ -51,6 +53,7 @@ const person = (id: string, roles: string[], permissions = "0"): Actor => ({
 const manager = person("100000000000000301", [managerRole]);
 const sharpener = person("100000000000000302", [sharpenerRole]);
 const captain = person("100000000000000303", [captainRole]);
+const player = person("100000000000000304", []);
 const role = nextId();
 /** A distinct role per field, so Captain and Alternate never share one. */
 const roleFor = (field: SectionField) =>
@@ -268,7 +271,7 @@ describe("persisted custom ids", () => {
     [5, "sharpen:settings-submit:booking:1a2b"],
     [5, "sharpen:settings-submit:access"],
   ];
-  for (const who of [admin, manager, sharpener, captain])
+  for (const who of [admin, manager, sharpener, captain, player])
     it(`answer ${who.id} with the dashboard link and store nothing`, async () => {
       await server(workshop());
       const before = JSON.stringify([
@@ -305,7 +308,7 @@ describe("persisted custom ids", () => {
         expect(reply.data.flags & 64, custom).toBe(64);
         expect(text, custom).toContain(SETTINGS_ON_DASHBOARD);
         // Whoever may edit a section: an administrator, a manager, or a sharpener (Sharpening posts).
-        const mayChange = who !== captain;
+        const mayChange = who !== captain && who !== player;
         expect(text.includes(DASHBOARD), custom).toBe(mayChange);
         expect(text.includes("profile:view"), custom).toBe(!mayChange);
         expect(text, custom).not.toContain("sharpen:settings");
@@ -318,6 +321,59 @@ describe("persisted custom ids", () => {
           ),
         ]),
       ).toBe(before);
+    });
+});
+
+describe("team and game controls that left Discord", () => {
+  const ids: [number, string, string, string][] = [
+    [3, "teams:list", TEAMS_ON_DASHBOARD, "/teams"],
+    [3, "teams:new", TEAMS_ON_DASHBOARD, "/teams"],
+    [3, "teams:edit", TEAMS_ON_DASHBOARD, "/teams"],
+    [5, "teams:save:new", TEAMS_ON_DASHBOARD, "/teams"],
+    [5, "teams:save:t1", TEAMS_ON_DASHBOARD, "/teams"],
+    [3, "tm:game:g1:settings", TEAM_SETTINGS_ON_DASHBOARD, "/teams"],
+    [5, "tm:game:g1:settings-submit", TEAM_SETTINGS_ON_DASHBOARD, "/teams"],
+  ];
+  for (const who of [admin, manager, captain, player])
+    it(`answer ${who.id} with the link only for a manager and store nothing`, async () => {
+      await server(workshop());
+      const snapshot = () =>
+        runInDurableObject(workshop(), (_, state) =>
+          JSON.stringify([
+            state.storage.kv.get("settings"),
+            state.storage.sql.exec("SELECT * FROM teams").toArray(),
+          ]),
+        );
+      const before = await snapshot();
+      for (const [type, custom, title, path] of ids) {
+        const reply = (await workshop().handle(
+          asDiscord(who, {
+            type: type as 3 | 5,
+            data: {
+              custom_id: custom,
+              values: ["t1"],
+              components:
+                type === 5
+                  ? [
+                      {
+                        type: 18,
+                        component: { type: 4, custom_id: "name", value: "X" },
+                      },
+                    ]
+                  : undefined,
+            },
+          }),
+        )) as unknown as { type: number; data: { flags: number } };
+        const text = JSON.stringify(reply);
+        expect(reply.type, custom).toBe(4);
+        expect(reply.data.flags & 64, custom).toBe(64);
+        expect(text, custom).toContain(title);
+        expect(text.includes(path), custom).toBe(
+          who === admin || who === manager,
+        );
+        expect(text, custom).not.toContain("teams:");
+      }
+      expect(await snapshot()).toBe(before);
     });
 });
 
@@ -380,19 +436,20 @@ describe("one set of rules", () => {
             ).editor,
           );
   });
-  it("lets each rank change exactly the fields its editor allows", async () => {
-    for (const who of [admin, manager, sharpener, captain])
+  // One server per rank, put back as seeded before each field: an earlier save may move a rank's role or set the value. A server per field started over a hundred of them.
+  for (const who of [admin, manager, sharpener, captain])
+    it(`lets ${who.id} change exactly the fields its editor allows`, async () => {
+      const stub = namespace().getByName(`rank-${who.id}`);
+      await server(stub);
+      const seeded = (await stored(stub)) as Settings;
+      const access = computeAccess(who, seeded, true);
+      let checked = 0;
       for (const section of SECTIONS)
         for (const field of section.fields) {
           if (field.kind === "messages" || good(field) === undefined) continue;
-          // A fresh server per field: an earlier save may move a rank's role or set the value.
-          const stub = namespace().getByName(`rank-${who.id}-${field.id}`);
-          await server(stub);
-          const access = computeAccess(
-            who,
-            (await stored(stub)) as Settings,
-            true,
-          );
+          await runInDurableObject(stub, (_, state) => {
+            state.storage.kv.put("settings", seeded);
+          });
           const answer = await web(stub, who, section.id, {
             [field.id]: good(field),
           });
@@ -403,8 +460,10 @@ describe("one set of rules", () => {
             answer === "",
             `${who.id} ${section.id}.${field.id}: ${answer}`,
           ).toBe(visible && mayEdit(field.editor, access));
+          checked++;
         }
-  });
+      expect(checked).toBeGreaterThan(10);
+    });
 });
 
 describe("what a rank sees", () => {

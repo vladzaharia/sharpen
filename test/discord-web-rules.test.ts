@@ -157,38 +157,11 @@ const web = async (n: Name, body: Record<string, unknown>) => {
 const MANAGER_ONLY = "Only a manager can do this.";
 
 describe("game settings: one guard", () => {
-  it("lets a Captain and a manager save, refuses a player the same way", async () => {
+  it("lets a Captain and a manager save on the web, refuses a player", async () => {
     await seed();
-    const id = await game();
-    const modal = (n: Name, lines: number) =>
-      workshop().handle(
-        interaction({
-          member: member(n),
-          type: 5,
-          message: { id: "100000000000000050", flags: 64 },
-          data: {
-            custom_id: `tm:game:${id}:settings-submit`,
-            components: [
-              {
-                type: 18,
-                component: {
-                  type: 3,
-                  custom_id: "max_lines",
-                  values: [String(lines)],
-                },
-              },
-            ],
-          },
-        }),
-      );
     let lines = 0;
     for (const n of ["captain", "manager"] as Name[]) {
-      lines = n === "captain" ? 2 : 4;
-      expect(text(await modal(n, lines))).not.toContain(said);
-      expect((await inServer((sql) => gameSettings(sql, "t1"))).max_lines).toBe(
-        lines,
-      );
-      lines--;
+      lines = n === "captain" ? 1 : 3;
       expect(
         await web(n, {
           action: "settings-team",
@@ -201,17 +174,15 @@ describe("game settings: one guard", () => {
         lines,
       );
     }
-    const before = lines;
-    expect(text(await modal("player", 9))).toContain(said);
     expect(
       await web("player", {
         action: "settings-team",
         teamId: "t1",
-        patch: { max_lines: 9 },
+        patch: { max_lines: 4 },
       }),
     ).toBe(MANAGER_ONLY);
     expect((await inServer((sql) => gameSettings(sql, "t1"))).max_lines).toBe(
-      before,
+      lines,
     );
   });
 });
@@ -244,49 +215,27 @@ describe("restore a game: one rule", () => {
   });
 });
 
-const settingsSubmit = (n: Name, id: string, lines: number) =>
-  workshop().handle(
-    interaction({
-      member: member(n),
-      type: 5,
-      message: { id: "100000000000000050", flags: 64 },
-      data: {
-        custom_id: `tm:game:${id}:settings-submit`,
-        components: [
-          {
-            type: 18,
-            component: {
-              type: 3,
-              custom_id: "max_lines",
-              values: [String(lines)],
-            },
-          },
-        ],
-      },
-    }),
-  );
 const control = (id: string, action: string) => `"tm:game:${id}:${action}"`;
 
 describe("a manager without a rank, through Manage game", () => {
-  it("opens Manage game, sees only Team settings, and saves", async () => {
+  it("opens Manage game and sees the game with no settings or write controls", async () => {
     await seed();
     const id = await game();
     const panel = text(await discord("manager", `tm:game:${id}:manage`));
-    expect(panel).toContain(control(id, "settings"));
-    for (const hidden of ["answers", "lineup", "game", "nudge", "for"])
+    expect(panel).toContain(`/games/${id}`);
+    for (const hidden of [
+      "answers",
+      "lineup",
+      "game",
+      "nudge",
+      "for",
+      "settings",
+    ])
       expect(panel).not.toContain(control(id, hidden));
     for (const tab of ["answers", "back", "game"])
-      expect(text(await discord("manager", `tm:game:${id}:${tab}`))).toContain(
-        control(id, "settings"),
-      );
-    const modal = text(await discord("manager", `tm:game:${id}:settings`));
-    expect(modal).toContain(control(id, "settings-submit"));
-    const saved = text(await settingsSubmit("manager", id, 3));
-    expect((await inServer((sql) => gameSettings(sql, "t1"))).max_lines).toBe(
-      3,
-    );
-    expect(saved).toContain(control(id, "settings"));
-    expect(saved).not.toContain(control(id, "lineup"));
+      expect(
+        text(await discord("manager", `tm:game:${id}:${tab}`)),
+      ).not.toContain(control(id, "settings"));
   });
 
   it("restores a cancelled game and gets a panel they can use", async () => {
@@ -300,7 +249,6 @@ describe("a manager without a rank, through Manage game", () => {
       await discord("manager", `tm:game:${id}:restore-confirm`),
     );
     expect(await status(id)).toBe("scheduled");
-    expect(after).toContain(control(id, "settings"));
     for (const hidden of ["answers", "lineup", "nudge", "for"])
       expect(after).not.toContain(control(id, hidden));
   });
@@ -344,11 +292,9 @@ describe("a Captain of another team", () => {
     for (const custom of [
       `tm:game:${id}:manage`,
       `tm:game:${id}:game`,
-      `tm:game:${id}:settings`,
       `tm:game:${cancelled}:restore-confirm`,
     ])
       expect(text(await discord("rival", custom))).toContain(said);
-    expect(text(await settingsSubmit("rival", id, 1))).toContain(said);
     expect(
       await web("rival", {
         action: "settings-team",
@@ -464,28 +410,8 @@ describe("announcement lead time: one rule", () => {
 });
 
 describe("team logo: one rule", () => {
-  it("refuses a plain word on the Discord modal and the web, saves a custom emoji on both", async () => {
+  it("refuses a plain word on the web and saves a custom emoji", async () => {
     await seed();
-    const modal = (logo: string, name: string) =>
-      workshop().handle(
-        interaction({
-          member: { ...member("manager"), permissions: "32" },
-          type: 5,
-          data: {
-            custom_id: "teams:save:new",
-            components: [
-              {
-                type: 18,
-                component: { type: 4, custom_id: "name", value: name },
-              },
-              {
-                type: 18,
-                component: { type: 4, custom_id: "logo", value: logo },
-              },
-            ],
-          },
-        }),
-      );
     const operator = { ...actor("manager"), permissions: "32" };
     const save = async (body: Record<string, unknown>) => {
       const out = await workshop().submitProfile(operator, {
@@ -495,13 +421,16 @@ describe("team logo: one rule", () => {
       });
       return "error" in out ? String(out.error) : "";
     };
-    expect(text(await modal("blue", "Owls"))).toContain(
-      LOGO_EMOJI_REFUSAL.replace(/\.$/, ""),
-    );
     expect(
       await save({ name: "Hawks", logoEmojiId: "abc", logoEmojiName: "hawks" }),
     ).toBe(LOGO_EMOJI_REFUSAL);
-    await modal("<:game:1580191576469282856>", "Owls");
+    expect(
+      await save({
+        name: "Owls",
+        logoEmojiId: "1580191576469282856",
+        logoEmojiName: "game",
+      }),
+    ).toBe("");
     expect(
       await save({
         name: "Hawks",
