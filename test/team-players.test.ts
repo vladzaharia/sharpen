@@ -971,21 +971,20 @@ describe("/api/team/players and the team action route", () => {
       ),
     ).toBe(true);
     expect((await workshop().teamPlayers(boss, {}))?.teams).toHaveLength(2);
+    // The dashboard route is for managers: a Captain works in Discord.
     const refused = await workshop().submitTeam(captain, {
       requestId: crypto.randomUUID(),
       action: "player-link",
       items: [{ personId: "pa", targetRef: target("900001") }],
     });
-    expect(refused).toMatchObject({
-      error: expect.stringContaining("Only a Captain"),
-    });
+    expect(refused).toEqual({ error: "Only a manager can do this." });
     const payload = {
       requestId: crypto.randomUUID(),
       action: "player-link",
       items: [{ personId: "pd", targetRef: target("900011") }],
     };
-    const first = await workshop().submitTeam(captain, payload);
-    const replay = await workshop().submitTeam(captain, payload);
+    const first = await workshop().submitTeam(boss, payload);
+    const replay = await workshop().submitTeam(boss, payload);
     expect(replay).toEqual(first);
     expect(await storedLinks()).toEqual(["pd=900011"]);
     expect(
@@ -1753,11 +1752,26 @@ describe("the claim outcome reaches the member", () => {
       games: true,
       teams: [{ rank: "captain" }],
     });
-    const done = await workshop().submitTeam(captain, {
-      requestId: crypto.randomUUID(),
+    const link = {
       action: "player-link",
       items: [{ personId: "pb", targetRef: target("900012") }],
-    });
+    };
+    // Linking from the dashboard is for managers.
+    expect(
+      await workshop().submitTeam(captain, {
+        requestId: crypto.randomUUID(),
+        ...link,
+      }),
+    ).toEqual({ error: "Only a manager can do this." });
+    const done = await workshop().submitTeam(
+      {
+        id: MANAGER,
+        name: "Skater",
+        roles: roles[MANAGER] ?? [],
+        permissions: "0",
+      },
+      { requestId: crypto.randomUUID(), ...link },
+    );
     expect(done).toMatchObject({ result: { confirmed: 1 } });
     expect(text(done)).not.toContain("claimOutcomes");
     expect(await storedLinks()).toContain("pb=900012");
