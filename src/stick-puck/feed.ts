@@ -6,7 +6,7 @@ import { allowed, parseRobots, ROBOTS_AGENT } from "../team/league/robots";
 import { sha256Hex } from "../team/league/util";
 import { ADAPTERS, planPack } from "./adapters";
 import { fetchSource } from "./fetch";
-import { packOf } from "./packs";
+import { packOf, rinkKinds, rinkSource } from "./packs";
 import {
   addDays,
   FEED_HORIZON_DAYS,
@@ -14,12 +14,16 @@ import {
   mondayOf,
   weekBounds,
 } from "./time";
-import type {
-  Pack,
-  RinkStatus,
-  Session,
-  SourceRequest,
-  WeekSnapshot,
+import {
+  type Pack,
+  type Rink,
+  type RinkStatus,
+  SESSION_KINDS,
+  type Session,
+  type SessionGroup,
+  type SessionKind,
+  type SourceRequest,
+  type WeekSnapshot,
 } from "./types";
 
 const SECOND = 1000;
@@ -28,9 +32,11 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const PRUNE_MS = 14 * DAY;
 const REFRESH_MS = 6 * HOUR;
-/** A source whose sessions carry spots is asked every hour, every 2 hours when a refresh took more than one page. */
-const SPOTS_REFRESH_MS = HOUR;
-const SPOTS_PAGED_REFRESH_MS = 2 * HOUR;
+/** A source whose sessions carry spots is asked every 2 hours, every 4 hours when a refresh took more than one page. */
+const SPOTS_REFRESH_MS = 2 * HOUR;
+const SPOTS_PAGED_REFRESH_MS = 4 * HOUR;
+/** A paged request holds its earlier pages until the last one arrives; more than this many pages is a failure. */
+const PAGE_CAP = 5;
 const STALE_MS = 24 * HOUR;
 const ROBOTS_TTL_MS = 24 * HOUR;
 const BACKOFF_FIRST_MS = 15 * MINUTE;
@@ -43,14 +49,16 @@ type Budget = { day: string; sent: number; logged?: boolean };
 type Cursor = {
   request: SourceRequest;
   rinkIds: string[];
-  sessions: Session[];
+  /** Pages already read; their bodies are held under `cpage:` keys. */
   pages?: number;
   from: string;
   to: string;
   startedAt?: number;
 };
+type Pair = { rinkId: string; kind: SessionKind };
 type RinkRow = {
-  id: string;
+  rink_id: string;
+  kind: SessionKind;
   last_success: number | null;
   next_attempt: number;
   failures: number;
@@ -63,6 +71,11 @@ type SessionRow = {
   surface: string | null;
   spots_left: number | null;
   spots_capacity: number | null;
+  kind: SessionKind;
+  name: string | null;
+  session_group: SessionGroup | null;
+  goalies_left: number | null;
+  goalies_capacity: number | null;
 };
 
 const log = (event: string, fields: Record<string, unknown>) =>
@@ -83,18 +96,37 @@ export class RinkFeed extends DurableObject<Env> {
     super(ctx, env);
     ctx.storage.sql.exec(`
       CREATE TABLE IF NOT EXISTS sessions (rink_id TEXT NOT NULL, ref TEXT NOT NULL, starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL, surface TEXT, spots_left INTEGER, spots_capacity INTEGER, PRIMARY KEY(rink_id, ref));
-      CREATE TABLE IF NOT EXISTS rinks (id TEXT PRIMARY KEY, last_success INTEGER, last_attempt INTEGER, last_error TEXT, failures INTEGER NOT NULL DEFAULT 0, next_attempt INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS rink_kinds (rink_id TEXT NOT NULL, kind TEXT NOT NULL, last_success INTEGER, last_attempt INTEGER, last_error TEXT, failures INTEGER NOT NULL DEFAULT 0, next_attempt INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (rink_id, kind));
     `);
-    // Tables made before spots lack the columns.
+    // Tables made before spots or drop-ins lack the columns.
     const columns = ctx.storage.sql
       .exec<{ name: string }>("PRAGMA table_info(sessions)")
       .toArray()
       .map((c) => c.name);
-    for (const column of ["spots_left", "spots_capacity"])
+    for (const [column, type] of [
+      ["spots_left", "INTEGER"],
+      ["spots_capacity", "INTEGER"],
+      ["kind", "TEXT NOT NULL DEFAULT 'stick-puck'"],
+      ["name", "TEXT"],
+      ["session_group", "TEXT"],
+      ["goalies_left", "INTEGER"],
+      ["goalies_capacity", "INTEGER"],
+    ] as const)
       if (!columns.includes(column))
         ctx.storage.sql.exec(
-          `ALTER TABLE sessions ADD COLUMN ${column} INTEGER`,
+          `ALTER TABLE sessions ADD COLUMN ${column} ${type}`,
         );
+    // The per-rink table of earlier versions moves to per (rink, kind); next_attempt 0 makes every group refresh at once.
+    ctx.storage.transactionSync(() => {
+      const legacy = ctx.storage.sql
+        .exec("SELECT 1 FROM sqlite_master WHERE type='table' AND name='rinks'")
+        .toArray();
+      if (legacy.length === 0) return;
+      ctx.storage.sql.exec(
+        "INSERT OR IGNORE INTO rink_kinds SELECT id, 'stick-puck', last_success, last_attempt, last_error, failures, 0 FROM rinks",
+      );
+      ctx.storage.sql.exec("DROP TABLE rinks");
+    });
   }
 
   private get sql() {
@@ -124,19 +156,37 @@ export class RinkFeed extends DurableObject<Env> {
     return (this.kv.get<number>(`sentAt:${host}`) ?? 0) + this.hostGap(host);
   }
 
-  /** Loads the pack; rinks that left it lose their rows and sessions. */
+  /** Every (rink, kind) the pack lists, in pack order then SESSION_KINDS order. */
+  private pairs(pack: Pack): Pair[] {
+    return pack.rinks.flatMap((rink) =>
+      rinkKinds(rink).map((kind) => ({ rinkId: rink.id, kind })),
+    );
+  }
+
+  /** Loads the pack; pairs that left it lose their rows and sessions. */
   private pack(): Pack | undefined {
     const pack = packOf(this.ctx.id.name);
     if (pack) {
-      for (const rink of pack.rinks)
-        this.sql.exec("INSERT OR IGNORE INTO rinks (id) VALUES (?)", rink.id);
-      const marks = pack.rinks.map(() => "?").join(",");
-      const ids = pack.rinks.map((rink) => rink.id);
-      this.sql.exec(
-        `DELETE FROM sessions WHERE rink_id NOT IN (${marks})`,
-        ...ids,
-      );
-      this.sql.exec(`DELETE FROM rinks WHERE id NOT IN (${marks})`, ...ids);
+      const pairs = this.pairs(pack);
+      const wanted = new Set(pairs.map((p) => `${p.rinkId}:${p.kind}`));
+      for (const p of pairs)
+        this.sql.exec(
+          "INSERT OR IGNORE INTO rink_kinds (rink_id, kind) VALUES (?, ?)",
+          p.rinkId,
+          p.kind,
+        );
+      for (const table of ["rink_kinds", "sessions"])
+        for (const row of this.sql
+          .exec<{ rink_id: string; kind: string }>(
+            `SELECT DISTINCT rink_id, kind FROM ${table}`,
+          )
+          .toArray())
+          if (!wanted.has(`${row.rink_id}:${row.kind}`))
+            this.sql.exec(
+              `DELETE FROM ${table} WHERE rink_id=? AND kind=?`,
+              row.rink_id,
+              row.kind,
+            );
     }
     return pack;
   }
@@ -163,24 +213,37 @@ export class RinkFeed extends DurableObject<Env> {
       .map((row) => ({
         rinkId: row.rink_id,
         ref: row.ref,
-        kind: "stick-puck" as const,
+        kind: row.kind,
         startsAt: row.starts_at,
         endsAt: row.ends_at,
         ...(row.surface === null ? {} : { surface: row.surface }),
         ...(row.spots_left === null || row.spots_capacity === null
           ? {}
           : { spots: { left: row.spots_left, capacity: row.spots_capacity } }),
+        ...(row.goalies_left === null || row.goalies_capacity === null
+          ? {}
+          : {
+              goalies: {
+                left: row.goalies_left,
+                capacity: row.goalies_capacity,
+              },
+            }),
+        ...(row.name === null ? {} : { name: row.name }),
+        ...(row.session_group === null ? {} : { group: row.session_group }),
       }));
     const rows = new Map(
       this.sql
-        .exec<RinkRow>("SELECT id, last_success FROM rinks")
+        .exec<RinkRow>("SELECT rink_id, kind, last_success FROM rink_kinds")
         .toArray()
-        .map((row) => [row.id, row.last_success]),
+        .map((row) => [`${row.rink_id}:${row.kind}`, row.last_success]),
     );
-    const rinks: RinkStatus[] = pack.rinks.map((rink) => {
-      const fetchedAt = fetched ? (rows.get(rink.id) ?? null) : null;
+    const rinks: RinkStatus[] = this.pairs(pack).map(({ rinkId, kind }) => {
+      const fetchedAt = fetched
+        ? (rows.get(`${rinkId}:${kind}`) ?? null)
+        : null;
       return {
-        id: rink.id,
+        id: rinkId,
+        kind,
         fetchedAt,
         stale: fetchedAt !== null && now - fetchedAt > STALE_MS,
       };
@@ -195,8 +258,12 @@ export class RinkFeed extends DurableObject<Env> {
             s.endsAt,
             s.surface ?? null,
             s.spots ? [s.spots.left, s.spots.capacity] : null,
+            s.kind,
+            s.name ?? null,
+            s.group ?? null,
+            s.goalies ? [s.goalies.left, s.goalies.capacity] : null,
           ]),
-          rinks.map((r) => [r.id, r.fetchedAt !== null, r.stale]),
+          rinks.map((r) => [r.id, r.kind, r.fetchedAt !== null, r.stale]),
         ]),
       ),
     );
@@ -265,31 +332,52 @@ export class RinkFeed extends DurableObject<Env> {
     this.kv.put(`sentAt:${host}`, now);
   }
 
-  /** The pending paging cursor; one older than an hour, or for a rink that left the pack, is dropped so its request restarts at page 1. */
+  /** The (rink, kind) pairs a request covers. */
+  private covered(pack: Pack, request: SourceRequest): Pair[] {
+    const kinds = request.kinds ?? ["stick-puck"];
+    return request.rinkIds.flatMap((rinkId) => {
+      const rink = pack.rinks.find((r) => r.id === rinkId);
+      return SESSION_KINDS.filter(
+        (kind) => kinds.includes(kind) && rink && rinkSource(rink, kind),
+      ).map((kind) => ({ rinkId, kind }));
+    });
+  }
+
+  private dropCursor(key: string) {
+    this.kv.delete(`cursor:${key}`);
+    for (const page of [...this.kv.list({ prefix: `cpage:${key}:` })].map(
+      ([name]) => name,
+    ))
+      this.kv.delete(page);
+  }
+
+  /** The pending paging cursor; one older than an hour, for a rink that left the pack, or missing its held pages is dropped so its request restarts at page 1. */
   private cursor(pack: Pack, now: number): Cursor | undefined {
-    for (const [key, cursor] of this.kv.list<Cursor>({ prefix: "cursor:" })) {
+    for (const [key, cursor] of [
+      ...this.kv.list<Cursor>({ prefix: "cursor:" }),
+    ]) {
+      const pages = cursor.pages ?? 0;
       if (
         now - (cursor.startedAt ?? 0) <= CURSOR_TTL_MS &&
-        cursor.rinkIds.every((id) => pack.rinks.some((r) => r.id === id))
+        cursor.rinkIds.every((id) => pack.rinks.some((r) => r.id === id)) &&
+        (pages === 0 ||
+          this.kv.get(`cpage:${cursor.request.key}:${pages - 1}`) !== undefined)
       )
         return cursor;
-      this.kv.delete(key);
+      this.dropCursor(key.slice("cursor:".length));
     }
     return undefined;
   }
 
-  /** Each request group with the earliest time it can be sent: when its latest rink is due and its host has had its spacing. */
+  /** Each request group with the earliest time it can be sent: when its latest (rink, kind) is due and its host has had its spacing. */
   private groups(pack: Pack, now: number) {
-    // Drop-in requests wait for the packages that store and show them.
-    return planPack(pack, this.range(pack, now))
-      .filter((group) => group.kinds.includes("stick-puck"))
-      .map((group) => ({
-        group,
-        at: Math.max(
-          ...group.rinkIds.map((id) => this.row(id).next_attempt),
-          this.hostReady(new URL(group.url).host),
-        ),
-      }));
+    return planPack(pack, this.range(pack, now)).map((group) => ({
+      group,
+      at: Math.max(
+        ...this.covered(pack, group).map((p) => this.row(p).next_attempt),
+        this.hostReady(new URL(group.url).host),
+      ),
+    }));
   }
 
   /** At most one request: a pending cursor, else the first due group. */
@@ -311,7 +399,7 @@ export class RinkFeed extends DurableObject<Env> {
           url.pathname + url.search,
         )
       ) {
-        this.fail(pack, group.rinkIds, "robots", undefined, now);
+        this.fail(pack, this.covered(pack, group), "robots", undefined, now);
         continue;
       }
       return this.send(
@@ -319,7 +407,6 @@ export class RinkFeed extends DurableObject<Env> {
         {
           request: group,
           rinkIds: group.rinkIds,
-          sessions: [],
           startedAt: now,
           ...range,
         },
@@ -328,8 +415,14 @@ export class RinkFeed extends DurableObject<Env> {
     }
   }
 
-  private row(id: string): RinkRow {
-    return this.sql.exec<RinkRow>("SELECT * FROM rinks WHERE id=?", id).one();
+  private row({ rinkId, kind }: Pair): RinkRow {
+    return this.sql
+      .exec<RinkRow>(
+        "SELECT * FROM rink_kinds WHERE rink_id=? AND kind=?",
+        rinkId,
+        kind,
+      )
+      .one();
   }
 
   private async readRobots(
@@ -375,7 +468,7 @@ export class RinkFeed extends DurableObject<Env> {
       if (new URL(group.url).host === url.host)
         this.fail(
           pack,
-          group.rinkIds,
+          this.covered(pack, group),
           "robots unavailable",
           result.retryAfterMs,
           now,
@@ -398,77 +491,110 @@ export class RinkFeed extends DurableObject<Env> {
   }
 
   private async send(pack: Pack, cursor: Cursor, now: number): Promise<void> {
-    const cursorKey = `cursor:${cursor.request.key}`;
+    const key = cursor.request.key;
+    const pairs = this.covered(pack, cursor.request);
     this.count(pack, now, new URL(cursor.request.url).host);
+    const held = cursor.pages ?? 0;
     const result = await fetchSource(cursor.request);
     if (!result.ok) {
-      this.kv.delete(cursorKey);
+      this.dropCursor(key);
       return this.fail(
         pack,
-        cursor.rinkIds,
+        pairs,
         result.reason,
         result.retryAfterMs,
         now,
+        held > 0,
       );
     }
     try {
       const rinks = pack.rinks.filter((r) => cursor.rinkIds.includes(r.id));
-      const adapter = ADAPTERS[rinks[0]?.source.adapter ?? "bond"];
-      const sessions = [
-        ...cursor.sessions,
-        // Grouped sessions (youth, female) stay out until the feed stores them per server.
-        ...adapter
-          .parse(rinks, result.body, pack, ["stick-puck"])
-          .filter((s) => !s.group),
-      ];
+      const first = pairs[0];
+      const source = first
+        ? rinkSource(
+            pack.rinks.find((r) => r.id === first.rinkId) as Rink,
+            first.kind,
+          )
+        : undefined;
+      const adapter = ADAPTERS[source?.adapter ?? "bond"];
       const next = adapter.next?.(cursor.request, result.body) ?? null;
-      const pages = (cursor.pages ?? 0) + 1;
       if (next) {
-        this.kv.put<Cursor>(cursorKey, {
+        if (held + 1 >= PAGE_CAP) throw new Error("too many pages");
+        // UTF-8 bytes, so the stored value is bounded by the request's byte cap.
+        const bytes = new TextEncoder().encode(result.body);
+        if (bytes.byteLength > cursor.request.maxBytes)
+          throw new Error("page too large");
+        this.kv.put(`cpage:${key}:${held}`, bytes);
+        this.kv.put<Cursor>(`cursor:${key}`, {
           ...cursor,
           request: next,
-          sessions,
-          pages,
+          pages: held + 1,
         });
         return;
       }
-      this.store(pack, { ...cursor, pages }, sessions, now);
+      const bodies = Array.from({ length: held }, (_, page) =>
+        new TextDecoder().decode(
+          this.kv.get<Uint8Array>(`cpage:${key}:${page}`),
+        ),
+      );
+      bodies.push(result.body);
+      const body =
+        bodies.length > 1 && adapter.merge
+          ? adapter.merge(bodies)
+          : result.body;
+      const sessions = adapter.parse(
+        rinks,
+        body,
+        pack,
+        cursor.request.kinds ?? ["stick-puck"],
+      );
+      this.store(pack, cursor, pairs, held + 1, sessions, now);
     } catch {
-      this.kv.delete(cursorKey);
-      this.fail(pack, cursor.rinkIds, "unreadable", undefined, now);
+      this.dropCursor(key);
+      this.fail(pack, pairs, "unreadable", undefined, now, held > 0);
     }
   }
 
-  private store(pack: Pack, cursor: Cursor, sessions: Session[], now: number) {
+  private store(
+    pack: Pack,
+    cursor: Cursor,
+    pairs: Pair[],
+    pages: number,
+    sessions: Session[],
+    now: number,
+  ) {
     const lo = dayStart(cursor.from, pack.timeZone);
     const hi = dayStart(addDays(cursor.to, 1), pack.timeZone);
     this.ctx.storage.transactionSync(() => {
-      for (const id of cursor.rinkIds) {
+      for (const { rinkId, kind } of pairs) {
         this.sql.exec(
-          "DELETE FROM sessions WHERE rink_id=? AND starts_at>=? AND starts_at<?",
-          id,
+          "DELETE FROM sessions WHERE rink_id=? AND kind=? AND starts_at>=? AND starts_at<?",
+          rinkId,
+          kind,
           lo,
           hi,
         );
-        const rink = pack.rinks.find((r) => r.id === id);
+        const rink = pack.rinks.find((r) => r.id === rinkId);
+        const source = rink && rinkSource(rink, kind);
         const refresh =
-          rink && ADAPTERS[rink.source.adapter].reportsSpots
-            ? (cursor.pages ?? 1) > 1
+          source && ADAPTERS[source.adapter].reportsSpots
+            ? pages > 1
               ? SPOTS_PAGED_REFRESH_MS
               : SPOTS_REFRESH_MS
             : REFRESH_MS;
         this.sql.exec(
-          "UPDATE rinks SET last_success=?, last_attempt=?, failures=0, next_attempt=?, last_error=NULL WHERE id=?",
+          "UPDATE rink_kinds SET last_success=?, last_attempt=?, failures=0, next_attempt=?, last_error=NULL WHERE rink_id=? AND kind=?",
           now,
           now,
           now + refresh,
-          id,
+          rinkId,
+          kind,
         );
       }
       for (const s of sessions)
         if (s.startsAt >= lo && s.startsAt < hi)
           this.sql.exec(
-            "INSERT OR REPLACE INTO sessions (rink_id, ref, starts_at, ends_at, surface, spots_left, spots_capacity) VALUES (?,?,?,?,?,?,?)",
+            "INSERT OR REPLACE INTO sessions (rink_id, ref, starts_at, ends_at, surface, spots_left, spots_capacity, kind, name, session_group, goalies_left, goalies_capacity) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
             s.rinkId,
             s.ref,
             s.startsAt,
@@ -476,25 +602,34 @@ export class RinkFeed extends DurableObject<Env> {
             s.surface ?? null,
             s.spots?.left ?? null,
             s.spots?.capacity ?? null,
+            s.kind,
+            s.name ?? null,
+            s.group ?? null,
+            s.goalies?.left ?? null,
+            s.goalies?.capacity ?? null,
           );
-      this.kv.delete(`cursor:${cursor.request.key}`);
+      this.dropCursor(cursor.request.key);
     });
   }
 
-  /** Keeps the rows; the next try waits 15 min, doubling to 6 h, or the source's Retry-After. A spots source waits at least its hour, so failures never make it busier than success. */
+  /** Keeps the rows; the next try waits 15 min, doubling to 6 h, or the source's Retry-After. A spots source waits at least its 2 hours, 4 when the request failed after its first page, so failures never make it busier than success. */
   private fail(
     pack: Pack,
-    rinkIds: string[],
+    pairs: Pair[],
     reason: string,
     retryAfterMs: number | undefined,
     now: number,
+    paged = false,
   ) {
-    for (const id of rinkIds) {
-      const failures = this.row(id).failures + 1;
-      const rink = pack.rinks.find((r) => r.id === id);
+    for (const pair of pairs) {
+      const failures = this.row(pair).failures + 1;
+      const rink = pack.rinks.find((r) => r.id === pair.rinkId);
+      const source = rink && rinkSource(rink, pair.kind);
       const floor =
-        rink && ADAPTERS[rink.source.adapter].reportsSpots
-          ? SPOTS_REFRESH_MS
+        source && ADAPTERS[source.adapter].reportsSpots
+          ? paged
+            ? SPOTS_PAGED_REFRESH_MS
+            : SPOTS_REFRESH_MS
           : 0;
       const wait = Math.max(
         retryAfterMs ?? 0,
@@ -502,15 +637,20 @@ export class RinkFeed extends DurableObject<Env> {
         Math.min(REFRESH_MS, BACKOFF_FIRST_MS * 2 ** (failures - 1)),
       );
       this.sql.exec(
-        "UPDATE rinks SET last_attempt=?, last_error=?, failures=?, next_attempt=? WHERE id=?",
+        "UPDATE rink_kinds SET last_attempt=?, last_error=?, failures=?, next_attempt=? WHERE rink_id=? AND kind=?",
         now,
         reason,
         failures,
         now + wait,
-        id,
+        pair.rinkId,
+        pair.kind,
       );
     }
-    log("rink_source_failed", { pack: pack.id, rinks: rinkIds, reason });
+    log("rink_source_failed", {
+      pack: pack.id,
+      rinks: [...new Set(pairs.map((p) => p.rinkId))],
+      reason,
+    });
   }
 
   /** Wakes at the earliest request that can be sent. `floor` is the soonest it may wake when the pass sent nothing. */

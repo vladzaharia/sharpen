@@ -10,14 +10,18 @@ import { ADAPTERS } from "../src/stick-puck/adapters";
 import type { RinkFeed } from "../src/stick-puck/feed";
 import { fetchSource } from "../src/stick-puck/fetch";
 import { SEATTLE } from "../src/stick-puck/packs";
+import type { WeekSnapshot } from "../src/stick-puck/types";
 import { USER_AGENT } from "../src/team/league/feed";
 import { expectLogs, outbound } from "./setup";
 import {
   bondPage,
   bondSlots,
   krakenDoc,
+  krakenDropInDoc,
   rectimesBookings,
+  rectimesWithDropIns,
   snokingDoc,
+  snokingDropInDoc,
 } from "./stick-puck-fixtures";
 
 const SECOND = 1000;
@@ -28,6 +32,10 @@ const START = Date.parse("2026-12-01T16:00:00Z");
 const MONDAY_1 = "2026-11-30";
 const MONDAY_2 = "2026-12-07";
 
+/** The Sno-King Stick and Puck request, the one that pages. */
+const isSnokingStick = (c: { url: string }) =>
+  c.url.includes("company=snoking") &&
+  new URL(c.url).searchParams.get("filter[event_type_id]") !== "9";
 const feed = () =>
   env.RINK_FEEDS.getByName("seattle") as DurableObjectStub<RinkFeed>;
 /** When the feed asked for its alarm; the runtime clamps a time before the real now, so the request is read from storage. */
@@ -58,11 +66,12 @@ const setEnv = (values: Partial<Env>) =>
     const target = instance as unknown as { env: Env };
     target.env = { ...target.env, ...values };
   });
-const rows = () =>
+const rows = (kind = "stick-puck") =>
   runInDurableObject(feed(), (_instance, state) =>
     state.storage.sql
       .exec<{ rink_id: string; ref: string }>(
-        "SELECT rink_id, ref FROM sessions ORDER BY rink_id, ref",
+        "SELECT rink_id, ref FROM sessions WHERE kind=? AND session_group IS NULL ORDER BY rink_id, ref",
+        kind,
       )
       .toArray()
       .map((row) => `${row.rink_id}:${row.ref}`),
@@ -75,13 +84,19 @@ const rinkRow = (id: string) =>
         last_error: string | null;
         last_attempt: number;
         next_attempt: number;
-      }>("SELECT * FROM rinks WHERE id=?", id)
+      }>("SELECT * FROM rink_kinds WHERE rink_id=? AND kind='stick-puck'", id)
       .one(),
   );
+const heldPages = () =>
+  runInDurableObject(feed(), (_instance, state) => [
+    ...state.storage.kv.list<Uint8Array>({ prefix: "cpage:" }),
+  ]);
 const cursors = () =>
   runInDurableObject(feed(), (_instance, state) => [
     ...state.storage.kv.list({ prefix: "cursor:" }),
   ]);
+const stickAndPuck = (snapshot: WeekSnapshot) =>
+  snapshot.sessions.filter((s) => s.kind === "stick-puck" && !s.group);
 /** A fresh feed with fetching on and its first alarm armed. */
 async function start() {
   await setEnv({ RINK_FETCH: "on" });
@@ -94,7 +109,9 @@ const site = {
   robots: (_host: string, _url: URL): Response =>
     new Response("User-agent: *\nAllow: /\n"),
   kraken: (): Response => Response.json(krakenDoc()),
+  krakenDropIn: (_page: number): Response => Response.json(krakenDropInDoc()),
   snoking: (_page: number): Response => Response.json(snokingDoc()),
+  snokingDropIn: (_page: number): Response => Response.json(snokingDropInDoc()),
   rectimes: (): Response => Response.json(rectimesBookings()),
   bond: (): Response => new Response(bondPage(bondSlots())),
 };
@@ -108,7 +125,9 @@ beforeEach(() => {
   site.calls = [];
   site.robots = () => new Response("User-agent: *\nAllow: /\n");
   site.kraken = () => Response.json(krakenDoc());
+  site.krakenDropIn = () => Response.json(krakenDropInDoc());
   site.snoking = () => Response.json(snokingDoc());
+  site.snokingDropIn = () => Response.json(snokingDropInDoc());
   site.rectimes = () => Response.json(rectimesBookings());
   site.bond = () => new Response(bondPage(bondSlots()));
   outbound.mockImplementation(async (input, init) => {
@@ -121,8 +140,14 @@ beforeEach(() => {
     });
     if (url.pathname === "/robots.txt") return site.robots(url.host, url);
     if (url.host === "api.daysmartrecreation.com") {
-      if (url.searchParams.get("company") === "kraken") return site.kraken();
-      return site.snoking(Number(url.searchParams.get("page[number]") ?? 1));
+      const page = Number(url.searchParams.get("page[number]") ?? 1);
+      if (url.searchParams.get("company") === "kraken")
+        return url.searchParams.get("filter[homeTeam.name__like]") === "%Drop%"
+          ? site.krakenDropIn(page)
+          : site.kraken();
+      return url.searchParams.get("filter[event_type_id]") === "9"
+        ? site.snokingDropIn(page)
+        : site.snoking(page);
     }
     if (url.host === "api.rectimes.com") return site.rectimes();
     if (url.host === "schedule.bondsports.co") return site.bond();
@@ -134,8 +159,8 @@ describe("refresh", () => {
   it("refreshes every source once, one request at a time, 10 s apart, with the bot's user agent", async () => {
     await start();
     await drain(START + HOUR);
-    expect(dataCalls()).toHaveLength(4);
-    expect(site.calls).toHaveLength(7);
+    expect(dataCalls()).toHaveLength(6);
+    expect(site.calls).toHaveLength(9);
     for (let i = 1; i < site.calls.length; i++)
       expect(
         (site.calls[i] as Call).at - (site.calls[i - 1] as Call).at,
@@ -156,44 +181,43 @@ describe("refresh", () => {
     expect(stored).toContain("everett:5670503");
   });
 
-  it("sends no drop-in request and stores no grouped session", async () => {
+  it("excluded groups are kept and tagged", async () => {
+    const doc = krakenDoc();
+    const base = doc.data.find((e) => e.id === "405263");
+    const team = doc.included.find((i) => i.type === "teams");
+    if (!base || !team) throw new Error("fixture");
+    const youth = structuredClone(base);
+    youth.id = "999001";
+    youth.attributes.hteam_id = 999001;
+    doc.data.push(youth);
+    doc.included.push({
+      ...structuredClone(team),
+      id: "999001",
+      attributes: { ...team.attributes, name: "Youth Stick & Puck" },
+    } as never);
+    site.kraken = () => Response.json(doc);
     await start();
     await drain(START + HOUR);
-    for (const call of dataCalls()) {
-      const url = new URL(call.url);
-      expect(url.searchParams.get("filter[homeTeam.name__like]")).not.toBe(
-        "%Drop%",
-      );
-      expect(url.searchParams.get("filter[event_type_id]")).not.toBe("9");
-    }
-    const first = await feed().week(MONDAY_1);
-    const stored = await rows();
-    expect(stored).not.toContain("olympicview:8076894");
-    const withYouth = () => {
-      const doc = krakenDoc();
-      const base = doc.data.find((e) => e.id === "405263");
-      const team = doc.included.find((i) => i.type === "teams");
-      if (!base || !team) throw new Error("fixture");
-      const youth = structuredClone(base);
-      youth.id = "999001";
-      youth.attributes.hteam_id = 999001;
-      doc.data.push(youth);
-      doc.included.push({
-        ...structuredClone(team),
-        id: "999001",
-        attributes: { ...team.attributes, name: "Youth Stick & Puck" },
-      } as never);
-      return doc;
-    };
-    site.kraken = () => Response.json(withYouth());
-    vi.setSystemTime(START + 2 * HOUR);
-    await drain(START + 3 * HOUR);
     expect(await rows()).not.toContain("kraken:999001");
-    const again = await feed().week(MONDAY_1);
-    expect(again.sessions.map((s) => s.ref)).toEqual(
-      first.sessions.map((s) => s.ref),
+    const stored = (await feed().week(MONDAY_1)).sessions.find(
+      (s) => s.ref === "999001",
     );
-    expect(again.version).toBe(first.version);
+    expect(stored).toMatchObject({ kind: "stick-puck", group: "youth-family" });
+  });
+
+  it("stores drop-ins with their name, spots and goalies", async () => {
+    await start();
+    await drain(START + HOUR);
+    expect(await rows("drop-in")).toContain("kraken:398760");
+    const novice = (await feed().week("2026-12-07")).sessions.find(
+      (s) => s.ref === "398760",
+    );
+    expect(novice).toMatchObject({
+      kind: "drop-in",
+      name: "Novice",
+      spots: { left: 0, capacity: 20 },
+      goalies: { left: 0, capacity: 2 },
+    });
   });
 
   it("a success replaces the rink's rows in range", async () => {
@@ -268,7 +292,7 @@ describe("refresh", () => {
     await drain(START + HOUR);
     expect(bondCalls()).toHaveLength(0);
     expect((await rinkRow("everett")).last_error).toBe("robots");
-    expect(dataCalls()).toHaveLength(3);
+    expect(dataCalls()).toHaveLength(5);
   });
 
   it("a robots.txt that cannot be read fails the host's groups", async () => {
@@ -297,7 +321,7 @@ describe("refresh", () => {
     const pageOne = () =>
       site.calls.some(
         (c) =>
-          c.url.includes("company=snoking") &&
+          isSnokingStick(c) &&
           new URL(c.url).searchParams.get("page[number]") === "1",
       );
     for (let i = 0; i < 20 && !pageOne(); i++) {
@@ -313,7 +337,7 @@ describe("refresh", () => {
     await setEnv({ RINK_FETCH: "on" });
     await drain(START + HOUR);
     const pages = site.calls
-      .filter((c) => c.url.includes("company=snoking"))
+      .filter(isSnokingStick)
       .map((c) => new URL(c.url).searchParams.get("page[number]"));
     expect(pages).toEqual(["1", "2"]);
     expect(await cursors()).toHaveLength(0);
@@ -360,7 +384,7 @@ describe("refresh", () => {
     expect(await alarmAt()).toBe(armed);
     await setEnv({ RINK_FETCH: "on" });
     await drain(START + HOUR);
-    expect(site.calls).toHaveLength(7);
+    expect(site.calls).toHaveLength(9);
   });
 });
 
@@ -370,7 +394,13 @@ describe("week", () => {
     const snapshot = await feed().week(MONDAY_1);
     expect(snapshot.from).toBe(MONDAY_1);
     expect(snapshot.sessions).toEqual([]);
-    expect(snapshot.rinks).toHaveLength(7);
+    expect(snapshot.rinks).toHaveLength(14);
+    expect(snapshot.rinks.slice(0, 4).map((r) => [r.id, r.kind])).toEqual([
+      ["kraken", "stick-puck"],
+      ["kraken", "drop-in"],
+      ["snoking-kirkland", "stick-puck"],
+      ["snoking-kirkland", "drop-in"],
+    ]);
     for (const rink of snapshot.rinks) {
       expect(rink.fetchedAt).toBeNull();
       expect(rink.stale).toBe(false);
@@ -382,7 +412,7 @@ describe("week", () => {
     await start();
     await drain(START + HOUR);
     const snapshot = await feed().week(MONDAY_1);
-    expect(snapshot.sessions).toHaveLength(5);
+    expect(stickAndPuck(snapshot)).toHaveLength(5);
     const starts = snapshot.sessions.map((s) => s.startsAt);
     expect(starts).toEqual([...starts].sort((a, b) => a - b));
     for (const rink of snapshot.rinks) expect(rink.fetchedAt).not.toBeNull();
@@ -394,7 +424,7 @@ describe("week", () => {
   it("the week of 2026-12-07 has 4", async () => {
     await start();
     await drain(START + HOUR);
-    expect((await feed().week(MONDAY_2)).sessions).toHaveLength(4);
+    expect(stickAndPuck(await feed().week(MONDAY_2))).toHaveLength(4);
   });
 
   it("version is stable across an equal refresh and changes when Everett turns stale after 25 h of failures", async () => {
@@ -436,7 +466,7 @@ const pagedSnoking = () => {
 };
 const snokingPages = () =>
   site.calls
-    .filter((c) => c.url.includes("company=snoking"))
+    .filter(isSnokingStick)
     .map((c) => new URL(c.url).searchParams.get("page[number]"));
 /** Runs the alarm once at the time it asks for. */
 async function fire() {
@@ -447,9 +477,11 @@ async function fire() {
 const rinkIds = () =>
   runInDurableObject(feed(), (_instance, state) =>
     state.storage.sql
-      .exec<{ id: string }>("SELECT id FROM rinks ORDER BY id")
+      .exec<{ rink_id: string }>(
+        "SELECT rink_id FROM rink_kinds WHERE kind='stick-puck' ORDER BY rink_id",
+      )
       .toArray()
-      .map((row) => row.id),
+      .map((row) => row.rink_id),
   );
 
 describe("spots", () => {
@@ -494,11 +526,17 @@ describe("spots", () => {
     );
   });
 
-  it("asks a spots source every hour and the others every 6 hours", async () => {
+  it("asks each DaySmart request every 2 hours and the others every 6 hours", async () => {
     await start();
     await drain(START + 6 * HOUR + 30 * MINUTE);
-    expect(daysmartCalls("snoking")).toHaveLength(7);
-    expect(daysmartCalls("kraken")).toHaveLength(7);
+    const dropIn = (c: Call) =>
+      new URL(c.url).searchParams.get("filter[homeTeam.name__like]") ===
+        "%Drop%" ||
+      new URL(c.url).searchParams.get("filter[event_type_id]") === "9";
+    expect(daysmartCalls("kraken").filter((c) => !dropIn(c))).toHaveLength(4);
+    expect(daysmartCalls("kraken").filter(dropIn)).toHaveLength(4);
+    expect(daysmartCalls("snoking").filter((c) => !dropIn(c))).toHaveLength(4);
+    expect(daysmartCalls("snoking").filter(dropIn)).toHaveLength(4);
     expect(dataCalls().filter((c) => c.url.includes("rectimes"))).toHaveLength(
       2,
     );
@@ -509,7 +547,7 @@ describe("spots", () => {
       ).toBeGreaterThanOrEqual(10 * SECOND);
   });
 
-  it("a day stays under 70 percent of the daily budget of 100", async () => {
+  it("a day with both kinds stays at or under 70 requests", async () => {
     await start();
     await drain(START + DAY);
     expect(site.calls.length).toBeLessThanOrEqual(70);
@@ -518,7 +556,7 @@ describe("spots", () => {
     ).toBeLessThanOrEqual(4);
   });
 
-  it("a two-page Sno-King refreshes every 2 hours and a day stays under 70 requests", async () => {
+  it("a two-page Sno-King refreshes every 4 hours and a day stays at or under 70", async () => {
     const doc = snokingDoc();
     const [first, ...rest] = doc.data;
     const page = (data: typeof doc.data, current: number) =>
@@ -531,7 +569,18 @@ describe("spots", () => {
     await start();
     await drain(START + DAY);
     expect(site.calls.length).toBeLessThanOrEqual(70);
-    expect(daysmartCalls("snoking").length).toBeLessThanOrEqual(26);
+    expect(site.calls.filter(isSnokingStick).length).toBeLessThanOrEqual(14);
+    const firsts = site.calls
+      .filter(
+        (c) =>
+          isSnokingStick(c) &&
+          new URL(c.url).searchParams.get("page[number]") === "1",
+      )
+      .map((c) => c.at);
+    for (let i = 1; i < firsts.length; i++)
+      expect(
+        (firsts[i] as number) - (firsts[i - 1] as number),
+      ).toBeGreaterThanOrEqual(4 * HOUR);
   });
 
   it("a source that alternates success and failure asks no more than on steady success", async () => {
@@ -541,7 +590,9 @@ describe("spots", () => {
     const steady = daysmartCalls("snoking").length;
     site.calls = [];
     await runInDurableObject(feed(), (_instance, state) => {
-      state.storage.sql.exec("UPDATE rinks SET next_attempt = 0, failures = 0");
+      state.storage.sql.exec(
+        "UPDATE rink_kinds SET next_attempt = 0, failures = 0",
+      );
       state.storage.kv.delete("budget");
     });
     let n = 0;
@@ -616,10 +667,265 @@ describe("pack changes", () => {
     await drain(START + HOUR);
     vi.setSystemTime(START + HOUR);
     await runDurableObjectAlarm(feed());
-    expect(site.calls).toHaveLength(7);
+    expect(site.calls).toHaveLength(9);
     expect((await alarmAt()) as number).toBeGreaterThanOrEqual(
       START + HOUR + 10 * SECOND,
     );
+  });
+});
+
+describe("drop-ins", () => {
+  const pairs = () =>
+    runInDurableObject(feed(), (_instance, state) =>
+      state.storage.sql
+        .exec<{ rink_id: string; kind: string }>(
+          "SELECT rink_id, kind FROM rink_kinds ORDER BY rink_id, kind",
+        )
+        .toArray()
+        .map((row) => `${row.rink_id}:${row.kind}`),
+    );
+  const statusOf = async (id: string, kind: string) =>
+    (await feed().week(MONDAY_2)).rinks.find(
+      (r) => r.id === id && r.kind === kind,
+    );
+  const krakenCalls = (dropIn: boolean) =>
+    dataCalls().filter(
+      (c) =>
+        c.url.includes("company=kraken") &&
+        (new URL(c.url).searchParams.get("filter[homeTeam.name__like]") ===
+          "%Drop%") ===
+          dropIn,
+    );
+
+  it("after a failure DaySmart waits at least 2 hours", async () => {
+    expectLogs("rink_source_failed");
+    site.kraken = () => new Response("down", { status: 500 });
+    await start();
+    await drain(START + 8 * HOUR);
+    const times = krakenCalls(false).map((c) => c.at);
+    expect(times.length).toBeGreaterThan(1);
+    for (let i = 1; i < times.length; i++)
+      expect(
+        (times[i] as number) - (times[i - 1] as number),
+      ).toBeGreaterThanOrEqual(2 * HOUR);
+  });
+
+  it("a drop-in failure leaves Stick and Puck loaded", async () => {
+    expectLogs("rink_source_failed");
+    site.krakenDropIn = () => new Response("down", { status: 500 });
+    await start();
+    await drain(START + HOUR);
+    expect((await statusOf("kraken", "drop-in"))?.fetchedAt).toBeNull();
+    expect((await statusOf("kraken", "stick-puck"))?.fetchedAt).not.toBeNull();
+    expect(await rows()).toContain("kraken:405263");
+  });
+
+  it("Stick and Puck and drop-in at one rink are refreshed independently", async () => {
+    expectLogs("rink_source_failed");
+    await start();
+    await drain(START + HOUR);
+    site.krakenDropIn = () => new Response("down", { status: 500 });
+    await drain(START + 8 * HOUR);
+    expect(krakenCalls(false).length).toBeGreaterThanOrEqual(4);
+    expect(krakenCalls(true).length).toBeGreaterThanOrEqual(2);
+    expect((await rinkRow("kraken")).failures).toBe(0);
+  });
+
+  it("RecTimes answers both kinds with one request", async () => {
+    site.rectimes = () => Response.json(rectimesWithDropIns());
+    await start();
+    await drain(START + HOUR);
+    expect(dataCalls().filter((c) => c.url.includes("rectimes"))).toHaveLength(
+      1,
+    );
+    expect(await rows("drop-in")).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^(lynnwood|olympicview):/),
+      ]),
+    );
+    for (const kind of ["stick-puck", "drop-in"])
+      expect((await statusOf("olympicview", kind))?.fetchedAt).not.toBeNull();
+  });
+
+  it("the version changes when only goalies change", async () => {
+    const goalieSlots = (left: number) => {
+      const doc = krakenDropInDoc();
+      const summary = doc.included.find(
+        (i) => i.type === "event-summaries" && i.id === "398792",
+      );
+      if (summary?.attributes) {
+        summary.attributes.remaining_registration_slots = left;
+        summary.attributes.registration_status = "open";
+      }
+      return doc;
+    };
+    site.krakenDropIn = () => Response.json(goalieSlots(0));
+    await start();
+    await drain(START + HOUR);
+    const before = await feed().week("2026-12-07");
+    site.krakenDropIn = () => Response.json(goalieSlots(1));
+    await drain(START + 3 * HOUR);
+    const after = await feed().week("2026-12-07");
+    expect(after.sessions.find((s) => s.ref === "398760")?.goalies).toEqual({
+      left: 1,
+      capacity: 2,
+    });
+    expect(after.version).not.toBe(before.version);
+  });
+
+  it("a skater on page 1 and its goalie on page 2 are stored as one drop-in", async () => {
+    site.krakenDropIn = (n) => {
+      const doc = krakenDropInDoc();
+      const data = doc.data.filter((e) =>
+        n === 1 ? e.id === "398760" : e.id === "398792",
+      );
+      return Response.json({
+        ...doc,
+        data,
+        meta: { page: { "current-page": n, "last-page": 2 } },
+      });
+    };
+    await start();
+    await drain(START + HOUR);
+    const novice = (await feed().week("2026-12-07")).sessions.filter(
+      (s) => s.rinkId === "kraken" && s.kind === "drop-in",
+    );
+    expect(novice).toHaveLength(1);
+    expect(novice[0]).toMatchObject({
+      ref: "398760",
+      spots: { left: 0, capacity: 20 },
+      goalies: { left: 0, capacity: 2 },
+    });
+    expect(await cursors()).toHaveLength(0);
+    await runInDurableObject(feed(), (_instance, state) =>
+      expect([...state.storage.kv.list({ prefix: "cpage:" })]).toHaveLength(0),
+    );
+  });
+
+  const krakenPages =
+    (pad = "") =>
+    (n: number) => {
+      const doc = krakenDropInDoc();
+      return Response.json({
+        ...doc,
+        pad,
+        data: doc.data.filter((e) =>
+          n === 1 ? e.id === "398760" : e.id === "398792",
+        ),
+        meta: { page: { "current-page": n, "last-page": 2 } },
+      });
+    };
+
+  it("holds earlier pages as bytes across a restart and clears them after the store", async () => {
+    // 600 000 characters of 3 bytes each: under the byte cap, over it as UTF-16 code units of one byte each.
+    site.krakenDropIn = krakenPages("€".repeat(600_000));
+    await start();
+    for (let i = 0; i < 40 && !(await heldPages()).length; i++) await fire();
+    const held = await heldPages();
+    expect(held).toHaveLength(1);
+    const bytes = (held[0] as [string, Uint8Array])[1].byteLength;
+    expect(bytes).toBeGreaterThan(1_800_000);
+    expect(bytes).toBeLessThanOrEqual(2_000_000);
+    await evictDurableObject(feed());
+    await setEnv({ RINK_FETCH: "on" });
+    await drain(START + HOUR);
+    const novice = (await feed().week("2026-12-07")).sessions.find(
+      (s) => s.ref === "398760",
+    );
+    expect(novice?.goalies).toEqual({ left: 0, capacity: 2 });
+    expect(await heldPages()).toHaveLength(0);
+    expect(await cursors()).toHaveLength(0);
+  });
+
+  it("a request that fails on page 2 all day asks no more than a working two-page one", async () => {
+    expectLogs("rink_source_failed");
+    const page = krakenPages();
+    site.krakenDropIn = (n) =>
+      n === 1 ? page(1) : new Response("down", { status: 500 });
+    await start();
+    await drain(START + DAY);
+    expect(krakenCalls(true).length).toBeLessThanOrEqual(14);
+    expect(site.calls.length).toBeLessThanOrEqual(70);
+    expect(await heldPages()).toHaveLength(0);
+    expect(
+      await runInDurableObject(feed(), (_instance, state) =>
+        state.storage.sql
+          .exec<{ last_error: string }>(
+            "SELECT last_error FROM rink_kinds WHERE rink_id='kraken' AND kind='drop-in'",
+          )
+          .one(),
+      ),
+    ).toEqual({ last_error: "status 500" });
+  });
+
+  it("gives up past the page cap and clears the held pages", async () => {
+    expectLogs("rink_source_failed");
+    site.krakenDropIn = (n) => {
+      const doc = krakenDropInDoc();
+      return Response.json({
+        ...doc,
+        data: [],
+        meta: { page: { "current-page": n, "last-page": 99 } },
+      });
+    };
+    await start();
+    await drain(START + HOUR);
+    expect(krakenCalls(true)).toHaveLength(5);
+    expect(await cursors()).toHaveLength(0);
+    expect(await heldPages()).toHaveLength(0);
+    expect((await statusOf("kraken", "drop-in"))?.fetchedAt).toBeNull();
+  });
+
+  it("a table made before drop-ins gets the columns, its rows load as Stick and Puck, and the rink rows move", async () => {
+    await runInDurableObject(feed(), (_instance, state) => {
+      const sql = state.storage.sql;
+      sql.exec("DROP TABLE sessions");
+      sql.exec("DROP TABLE rink_kinds");
+      sql.exec(
+        "CREATE TABLE sessions (rink_id TEXT NOT NULL, ref TEXT NOT NULL, starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL, surface TEXT, spots_left INTEGER, spots_capacity INTEGER, PRIMARY KEY(rink_id, ref))",
+      );
+      sql.exec(
+        "CREATE TABLE rinks (id TEXT PRIMARY KEY, last_success INTEGER, last_attempt INTEGER, last_error TEXT, failures INTEGER NOT NULL DEFAULT 0, next_attempt INTEGER NOT NULL DEFAULT 0)",
+      );
+      sql.exec(
+        "INSERT INTO sessions VALUES ('kraken','old',1796306400,1796310900,'Rink 1',4,10)",
+      );
+      sql.exec(
+        "INSERT INTO rinks VALUES ('kraken', 1796300000000, 1796300000000, NULL, 2, 1796999999999)",
+      );
+    });
+    await evictDurableObject(feed());
+    const week = await feed().week(MONDAY_1);
+    expect(week.sessions.find((s) => s.ref === "old")).toMatchObject({
+      kind: "stick-puck",
+      spots: { left: 4, capacity: 10 },
+    });
+    const migrated = () =>
+      runInDurableObject(feed(), (_instance, state) => ({
+        legacy: state.storage.sql
+          .exec("SELECT 1 FROM sqlite_master WHERE name='rinks'")
+          .toArray().length,
+        row: state.storage.sql
+          .exec<{
+            last_success: number;
+            next_attempt: number;
+            failures: number;
+          }>(
+            "SELECT last_success, next_attempt, failures FROM rink_kinds WHERE rink_id='kraken' AND kind='stick-puck'",
+          )
+          .one(),
+      }));
+    const first = await migrated();
+    expect(first.legacy).toBe(0);
+    expect(first.row).toEqual({
+      last_success: 1796300000000,
+      next_attempt: 0,
+      failures: 2,
+    });
+    await evictDurableObject(feed());
+    await feed().week(MONDAY_1);
+    expect(await migrated()).toEqual(first);
+    expect(await pairs()).toContain("kraken:drop-in");
   });
 });
 
@@ -638,7 +944,7 @@ describe("robots", () => {
     expect((bond[1] as Call).at - (bond[0] as Call).at).toBeGreaterThanOrEqual(
       60 * SECOND,
     );
-    expect(site.calls).toHaveLength(7);
+    expect(site.calls).toHaveLength(9);
   });
 
   it("a 404 with an HTML body allows the host", async () => {
@@ -755,6 +1061,7 @@ describe("failures", () => {
     await drain(Date.now() + HOUR);
     expect(snokingPages()).toEqual(["1", "1", "2"]);
     expect(await cursors()).toHaveLength(0);
+    expect(await heldPages()).toHaveLength(0);
   });
 
   it("with fetching switched off after sessions were stored, serves them and sends nothing", async () => {
@@ -766,14 +1073,14 @@ describe("failures", () => {
     await drain(START + 2 * DAY);
     expect(site.calls).toHaveLength(calls);
     expect(await rows()).toEqual(stored);
-    expect((await feed().week(MONDAY_1)).sessions).toHaveLength(5);
+    expect(stickAndPuck(await feed().week(MONDAY_1))).toHaveLength(5);
   });
 });
 
 describe("week windows", () => {
   const unloaded = async (from: string) => {
     const snapshot = await feed().week(from);
-    expect(snapshot.rinks).toHaveLength(7);
+    expect(snapshot.rinks).toHaveLength(14);
     for (const rink of snapshot.rinks) {
       expect(rink.fetchedAt).toBeNull();
       expect(rink.stale).toBe(false);
