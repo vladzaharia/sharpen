@@ -14,14 +14,16 @@ type Saved = {
 export function useWrite(
   guild: string,
   csrf: string,
-  target: boolean | "team" = false,
+  target: boolean | "team" | "settings" = false,
 ) {
   const path =
-    target === "team"
-      ? "/api/team/action"
-      : target
-        ? "/api/profile-action"
-        : "/api/action";
+    target === "settings"
+      ? "/api/settings"
+      : target === "team"
+        ? "/api/team/action"
+        : target
+          ? "/api/profile-action"
+          : "/api/action";
   const queryClient = useQueryClient();
   const attempt = useRef<{ payload: string; id: string } | null>(null);
   const mutation = useMutation({

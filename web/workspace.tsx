@@ -31,15 +31,14 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { MY_PROFILE } from "../src/copy";
-import { moduleOn } from "../src/core/module-registry";
+import { MY_PROFILE, SHARPENING_OFF } from "../src/copy";
+import { type ModuleId, moduleOn } from "../src/core/module-registry";
 import { CANONICAL_ORIGIN } from "../src/origin";
 import { clearQueues } from "./apps/queue";
 import {
   ApiError,
   activityStage,
   appsQuery,
-  dashboardQuery,
   embedded,
   get,
   hostSession,
@@ -49,6 +48,7 @@ import {
   rememberServer,
   type Server,
   serversQuery,
+  settingsQuery,
   signOut as signOutRequest,
   subscribeStage,
   workspaceKey,
@@ -63,6 +63,7 @@ import {
   players,
   scan,
   sessions,
+  settings,
 } from "./navigation";
 import type { Search } from "./router";
 import { labelFailure } from "./scan-result";
@@ -373,7 +374,13 @@ export function NotFound() {
   );
 }
 
-function OwnProfileRedirect({ guild }: { guild: string }) {
+function OwnProfileRedirect({
+  guild,
+  to = "/profile",
+}: {
+  guild: string;
+  to?: "/profile" | "/games" | "/settings";
+}) {
   const navigate = useNavigate();
   const search = useSearch({ strict: false });
   const redirected = useRef(false);
@@ -381,11 +388,11 @@ function OwnProfileRedirect({ guild }: { guild: string }) {
     if (redirected.current) return;
     redirected.current = true;
     void navigate({
-      to: "/profile",
+      to,
       search: scopedSearch(search, guild),
       replace: true,
     });
-  }, [guild, navigate, search]);
+  }, [guild, navigate, search, to]);
   return <Pending />;
 }
 
@@ -482,6 +489,8 @@ function WorkspaceScope() {
   const operator = needOwn
     ? own.data?.operator === true
     : servers.some((item) => item.id === guild);
+  // A manager who holds no Sharpener role still opens Settings.
+  const settingsOpen = operator || (needOwn && own.data?.settings === true);
 
   useEffect(() => {
     if (self && !embedded && error instanceof ApiError && error.status === 401)
@@ -526,12 +535,64 @@ function WorkspaceScope() {
         profile={!self}
       />
     );
+  // A scanned code while Sharpening is off says so, in the person's terms.
+  if (
+    directScan &&
+    !embedded &&
+    !operator &&
+    own.data &&
+    !moduleOn(own.data, "sharpening")
+  )
+    return (
+      <WorkspaceContext.Provider value={{ guild, operator, server, servers }}>
+        <DashboardShell
+          key={guild}
+          servers={available}
+          viewer={own.data.profile}
+          settingsOpen={settingsOpen}
+        >
+          <Empty
+            action={
+              <>
+                <Link
+                  className="button"
+                  to="/profile"
+                  search={scopedSearch(search, guild)}
+                >
+                  {MY_PROFILE}
+                </Link>
+                {settingsOpen && (
+                  <Link
+                    className="button"
+                    to="/settings"
+                    search={scopedSearch(search, guild)}
+                  >
+                    Open settings
+                  </Link>
+                )}
+              </>
+            }
+          >
+            {SHARPENING_OFF}
+          </Empty>
+        </DashboardShell>
+      </WorkspaceContext.Provider>
+    );
+  // Anyone who may open Settings, and not the Sharpener's pages, starts at the first page they may use.
+  if (pathname === "/" && !operator && !self && settingsOpen)
+    return (
+      <OwnProfileRedirect
+        guild={guild}
+        to={moduleOn(own.data, "team") ? "/games" : "/settings"}
+      />
+    );
   // The launcher is every signed-in person's, and a team page is open to its Captain and Alternates; the server decides who may read which team.
   if (
     pathname !== "/apps" &&
     !gameday &&
     !pathname.startsWith("/teams/") &&
     !teamGames(pathname) &&
+    !(settingsOpen && pathname === "/settings") &&
     ((!operator && !self) || (embedded && pathname === "/"))
   )
     return <OwnProfileRedirect guild={guild} />;
@@ -560,8 +621,10 @@ function WorkspaceScope() {
         key={guild}
         servers={available}
         viewer={own.data?.profile}
+        settingsOpen={settingsOpen}
       >
-        {pageOpen(pathname, operator) ? (
+        {pageOpen(pathname, operator) ||
+        (settingsOpen && pathname === "/settings") ? (
           <Outlet />
         ) : (
           <Suspense fallback={<Pending />}>
@@ -703,9 +766,11 @@ function DashboardShell({
   servers,
   children,
   viewer,
+  settingsOpen,
 }: {
   servers: Server[];
   children: ReactNode;
+  settingsOpen: boolean;
   viewer?: { discord_id: string; discord_name: string; avatar?: string | null };
 }) {
   const { guild, operator, server } = useWorkspace();
@@ -723,18 +788,21 @@ function DashboardShell({
     enabled: true,
     retry: false,
   });
-  const modules = useQuery({ ...dashboardQuery(guild), enabled: operator });
+  // The menu and Settings read the same modules from the same endpoint.
+  const modules = useQuery({
+    ...settingsQuery(guild),
+    enabled: operator && !server?.scheduler,
+  });
   // A Captain or Alternate who is not an operator reaches their pages from the header; the server's rank decides.
   const leadTeams = (teamsOn.data?.teams ?? []).filter(
     (team) => team.rank === "captain" || team.rank === "alternate",
   );
-  const dashboard = useQuery({ ...dashboardQuery(guild), enabled: operator });
+  const on = (id: ModuleId) => moduleOn(modules.data, id);
   const navigation = operatorGroups({
     scheduler: !!server?.scheduler,
-    sharpening: moduleOn(dashboard.data, "sharpening"),
+    sharpening: on("sharpening"),
     teams: {
-      // Read as Settings reads it: from the enabled modules the dashboard sends.
-      on: moduleOn(modules.data, "team"),
+      on: on("team"),
       players: !!teamsOn.data?.players,
       manager: !!teamsOn.data?.manager,
     },
@@ -783,7 +851,7 @@ function DashboardShell({
   const brand = (
     <Link
       className="brand"
-      to={operator ? "/dashboard" : "/profile"}
+      to={operator || settingsOpen ? "/" : "/profile"}
       search={scopedSearch(search, guild)}
     >
       <img src="/icon.svg" width="30" height="30" alt="" />{" "}
@@ -864,7 +932,10 @@ function DashboardShell({
     ));
     // Apps alone fits the header; more links than that move into the Menu at phone width.
     const hasLinks =
-      !!teamsOn.data?.games || !!teamsOn.data?.players || leadTeams.length > 0;
+      !!teamsOn.data?.games ||
+      !!teamsOn.data?.players ||
+      leadTeams.length > 0 ||
+      settingsOpen;
     return (
       <Dialog.Root open={menu} onOpenChange={setMenu}>
         <div
@@ -890,6 +961,9 @@ function DashboardShell({
               {teamLinks}
               {appsLink && (
                 <NavigationLink item={apps} className="member-apps" />
+              )}
+              {settingsOpen && (
+                <NavigationLink item={settings} className="member-apps" />
               )}
             </nav>
             {signOutButton}
@@ -934,6 +1008,11 @@ function DashboardShell({
                     {appsLink && (
                       <li>
                         <NavigationLink item={apps} />
+                      </li>
+                    )}
+                    {settingsOpen && (
+                      <li>
+                        <NavigationLink item={settings} />
                       </li>
                     )}
                   </ul>
@@ -1011,7 +1090,7 @@ function DashboardShell({
         <header className="utility">
           <Link
             className="utility-brand"
-            to="/dashboard"
+            to="/"
             search={scopedSearch(search, guild)}
           >
             <img src="/icon.svg" width="28" height="28" alt="" />

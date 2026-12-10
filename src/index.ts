@@ -442,6 +442,7 @@ async function route(
       );
     const guildId = auth.guildId;
     const workshop = env.WORKSHOPS.getByName(guildId);
+    await workshop.ensureBootstrapped(guildId);
     const access = await workshop.access(auth.actor);
     const operator = access === "operator";
     const operatorRequired = async () => {
@@ -451,10 +452,23 @@ async function route(
         { status: 403 },
       );
     };
+    // Settings answers managers and administrators too, who may hold no sharpener role, and
+    // loads with every module off (settings design 4.2); the Workshop checks who may switch.
+    const settingsRoute = url.pathname === "/api/settings";
+    if (settingsRoute) {
+      const tiers = await workshop.accessTiers(auth.actor);
+      // Still a member: their server list stays.
+      if (!tiers.manager && !tiers.sharpener)
+        return Response.json(
+          { error: "Operator access required." },
+          { status: 403 },
+        );
+    }
     // Members who may create sessions may post the schedule action (mutate applies that gate);
     // holders of a configured organizer role also get the schedule form's data.
     if (
       !operator &&
+      !settingsRoute &&
       !(
         (access &&
           request.method === "POST" &&
@@ -496,6 +510,40 @@ async function route(
             .map((r) => ({ id: r.id, name: r.name })) ?? [],
       });
     }
+    if (request.method === "GET" && settingsRoute) {
+      const [view, channels] = await Promise.all([
+        workshop.settingsRead(auth.actor, guildId),
+        discordRequest<{ id: string; name: string; type: number }[]>(
+          "GET",
+          `/guilds/${guildId}/channels`,
+          undefined,
+          env.DISCORD_BOT_TOKEN,
+        ),
+      ]);
+      const channelList =
+        channels
+          ?.filter((c) => c.type === 0 || c.type === 5)
+          .map((c) => ({ id: c.id, name: c.name })) ?? [];
+      // Roles are for the manager's sections; a sharpener's Posts need channels only.
+      if (view.scope !== "manager")
+        return Response.json({
+          ...view,
+          csrf: auth.csrf,
+          channels: channelList,
+        });
+      const roles = await discordRequest<
+        { id: string; name: string; managed: boolean }[]
+      >("GET", `/guilds/${guildId}/roles`, undefined, env.DISCORD_BOT_TOKEN);
+      return Response.json({
+        ...view,
+        csrf: auth.csrf,
+        channels: channelList,
+        roles:
+          roles
+            ?.filter((r) => !r.managed && r.id !== guildId)
+            .map((r) => ({ id: r.id, name: r.name })) ?? [],
+      });
+    }
     if (request.method !== "POST")
       return Response.json({ error: "Method not allowed." }, { status: 405 });
     if (
@@ -507,7 +555,7 @@ async function route(
         { error: "Invalid request origin or CSRF token." },
         { status: 403 },
       );
-    if (url.pathname !== "/api/action")
+    if (url.pathname !== "/api/action" && !settingsRoute)
       return Response.json({ error: "Not found." }, { status: 404 });
     let payload: Record<string, unknown>;
     try {
@@ -517,6 +565,16 @@ async function route(
     }
     if (!payload || typeof payload !== "object" || Array.isArray(payload))
       return Response.json({ error: "Invalid request." }, { status: 400 });
+    if (settingsRoute) {
+      const outcome = await workshop.submitSettings(
+        auth.actor,
+        guildId,
+        payload,
+      );
+      if ("error" in outcome)
+        throw new InputError(outcome.error, outcome.field);
+      return Response.json(outcome.result);
+    }
     if (!operator && payload.action !== "schedule") return operatorRequired();
     if (payload.action === "equipment-pool")
       return Response.json(

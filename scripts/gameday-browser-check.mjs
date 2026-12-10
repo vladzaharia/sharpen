@@ -160,6 +160,8 @@ async function open(size, setup) {
           csrf: "csrf",
           guildId,
           operator: false,
+          settings: false,
+          enabledModules: ["team", "sharpening"],
           server: { id: guildId, name: "Ice Owls", icon: serverIcon },
           profile: {
             discord_id: "200000000000000001",

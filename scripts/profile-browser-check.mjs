@@ -797,7 +797,15 @@ try {
     );
     await page.route(`${origin}/api/**`, async (route) => {
       const u = new URL(route.request().url());
-      const common = { csrf: "fixture-csrf", guildId, operator };
+      const common = {
+        csrf: "fixture-csrf",
+        guildId,
+        operator,
+        settings: operator,
+        enabledModules: teamsOn
+          ? fixture.enabledModules
+          : fixture.enabledModules.filter((id) => id !== "team"),
+      };
       if (
         u.pathname === "/api/servers" ||
         u.pathname === "/api/profile-servers"
@@ -896,11 +904,12 @@ try {
             sync: { completedAt: 1893499200000 },
           },
         });
-      if (u.pathname === "/api/dashboard")
+      if (u.pathname === "/api/dashboard" || u.pathname === "/api/settings")
         return route.fulfill({
           json: teamsOn
             ? {
                 ...fixture,
+                scope: "manager",
                 panels: [],
                 equipment: {
                   id: "fixture-pool",
@@ -926,6 +935,7 @@ try {
               }
             : {
                 ...fixture,
+                scope: "manager",
                 enabledModules: fixture.enabledModules.filter(
                   (id) => id !== "team",
                 ),
@@ -2175,6 +2185,7 @@ try {
         "League",
       ]);
       assert.deepEqual(await groupLinks(dashboard, "Sharpening"), [
+        "Overview",
         "Scan",
         "Sessions",
         "Hollows",
@@ -2189,8 +2200,8 @@ try {
       const order = await dashboard
         .locator(".nav-heading, a")
         .allTextContents();
-      assert.equal(order.at(0), "Overview");
-      assert.equal(order.at(1), "Teams");
+      assert.equal(order.at(0), "Teams");
+      assert.ok(order.indexOf("Overview") > order.indexOf("Sharpening"));
       assert.ok(order.indexOf("Settings") > order.indexOf("Labels"));
       assert.equal(
         await dashboard

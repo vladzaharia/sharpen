@@ -13,6 +13,7 @@ import {
   Users,
 } from "lucide-react";
 import { SHARPENING_MODULE, TEAM_MANAGEMENT } from "../src/copy";
+import type { ModuleId } from "../src/core/module-registry";
 
 export const overview = {
   to: "/dashboard",
@@ -73,9 +74,8 @@ export type NavItem =
   | typeof labels
   | typeof settings;
 
-export type ModuleId = "server" | "team" | "sharpening";
 export type NavGroup = {
-  module: ModuleId;
+  module: ModuleId | "server";
   /** Names the module; the server's own groups have none. */
   heading?: string;
   items: readonly NavItem[];
@@ -112,6 +112,7 @@ export function operatorGroups({
   ];
   // With Teams off, People still serves Sharpening and keeps its place there.
   const sharpeningItems: NavItem[] = [
+    overview,
     scan,
     sessions,
     hollows,
@@ -119,7 +120,7 @@ export function operatorGroups({
     labels,
     ...(state.on ? [] : [people]),
   ];
-  const groups: NavGroup[] = [{ module: "server", items: [overview] }];
+  const groups: NavGroup[] = [];
   if (state.on)
     groups.push({
       module: "team",
@@ -135,3 +136,8 @@ export function operatorGroups({
   groups.push({ module: "server", items: [settings] });
   return groups;
 }
+
+/** Where `/` lands while Sharpening is off: the first module that is on and has a page, else Settings. */
+export const MODULE_HOME: Partial<Record<ModuleId, NavItem["to"]>> = {
+  team: games.to,
+};
