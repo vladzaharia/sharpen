@@ -69,7 +69,7 @@ jobs:
           if [ "$EVENT" = workflow_dispatch ]; then
             # On main the required check reports as "checks / check" (called from this workflow).
             passed=$(gh api --paginate "repos/$REPO/commits/$sha/check-runs" \
-              --jq '.check_runs[] | select((.name == "check" or .name == "checks / check") and .conclusion == "success") | .id')
+              --jq '.check_runs[] | select(.name == "checks / check" and .app.slug == "github-actions" and .conclusion == "success") | .id')
             if [ -z "$passed" ]; then
               echo "::error::$sha has no successful check run; only commits that passed checks are redeployed."
               exit 1
