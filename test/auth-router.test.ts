@@ -165,11 +165,12 @@ describe("the auth page", () => {
     );
     expect(html).toContain('action="/auth/logout"');
     expect(html).not.toContain("Continue with Discord");
-    // Only the site lockups and the footer lead anywhere.
+    // Only the skip link, the site lockup and the footer lead anywhere.
     const links = [...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map(
       (match) => match[1],
     );
     expect(links).toEqual([
+      "#main",
       "/",
       "/terms",
       "/privacy",

@@ -1033,10 +1033,13 @@
   /* Access cards */
   .access-actions {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-sm);
   }
   .access-actions > .button {
     inline-size: 100%;
+    white-space: normal;
+    text-align: center;
   }
 
   /* Layers: Modal, Sheet and ConfirmDialog */
@@ -3700,9 +3703,6 @@
   .game-row.row--next {
     box-shadow: inset 3px 0 0 var(--accent);
   }
-  .next-game .actions {
-    justify-content: center;
-  }
   @media (max-width: 520px) {
     .game-row__link {
       grid-template-columns: 5.25rem minmax(0, 1fr);
@@ -4039,7 +4039,9 @@
     border-block-end: 1px solid var(--line);
   }
   .site-top .site-wrap {
-    block-size: 4.5rem;
+    flex-wrap: wrap;
+    min-block-size: 4.5rem;
+    padding-block: 0.25rem;
   }
   .site-lockup {
     display: inline-flex;
@@ -4069,6 +4071,11 @@
     font-weight: var(--weight-strong);
     text-decoration: none;
     border-radius: var(--radius-control);
+    overflow-wrap: anywhere;
+    text-align: start;
+  }
+  .policy :is(h1, h2, p, li) {
+    overflow-wrap: anywhere;
   }
   .site-signin {
     margin-inline-start: auto;
