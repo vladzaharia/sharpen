@@ -240,6 +240,21 @@ html[data-motion=on] .scene.done .s-bin-door{animation:sc-swing-out .9s var(--hi
 @keyframes sc-swing-out{from{transform:perspective(500px)}}
 html[data-motion=on] .scene.done :is(.s-dm-back,.s-dm-front){animation:sc-leave 1.3s var(--glide) 2s both}
 @keyframes sc-leave{0%{transform:none}35%{transform:translate(0,94px)}100%{transform:translate(176px,168px)}}
+.s-lk-door{position:absolute;left:9.375%;top:27.78%;width:23.4375%;height:63.89%;transform-origin:10.67% 50%;transform:perspective(520px) rotateY(50deg)}
+.s-sign-dim{opacity:0}
+.ready [data-scene="locker"]:not(.done) .s-lit,.ready [data-scene="locker"]:not(.done) .s-sign-lit{opacity:0}
+.ready [data-scene="locker"]:not(.done) .s-sign-dim{opacity:1}
+.ready [data-scene="locker"]:not(.done) .s-lk-door{transform:perspective(520px)}
+.ready [data-scene="locker"]:not(.done) .s-jersey{opacity:0}
+.ready [data-scene="locker"]:not(.done) .s-tape{transform:scaleX(0)}
+html[data-motion=on] .scene.done :is(.s-lit,.s-sign-lit){animation:sc-on .14s steps(2,jump-none) .3s both}
+html[data-motion=on] .scene.done .s-sign-dim{animation:sc-out .14s steps(2,jump-none) .3s both}
+html[data-motion=on] .scene.done .s-lk-door{animation:sc-swing-in 1.1s var(--hinge) .75s both}
+@keyframes sc-swing-in{from{transform:perspective(520px)}}
+html[data-motion=on] .scene.done .s-jersey{animation:sc-hang .55s var(--land) 1.55s both}
+@keyframes sc-hang{from{opacity:0;transform:translateY(-14px)}}
+.s-tape{transform-box:fill-box;transform-origin:0 50%}
+html[data-motion=on] .scene.done .s-tape{animation:sc-unroll .5s cubic-bezier(.6,0,.2,1) 2.05s both}
 /* end scenes */
 
 /* Discord drawings */
@@ -434,13 +449,6 @@ button.fb.submit:active{background:var(--blurple-a)}
 .ready .sb:not(.drop) .team .board{opacity:0;transition:none}
 .sb.drop .clk .board:nth-child(3){animation:horn .8s ease-out}
 @keyframes horn{0%,100%{opacity:0}15%{opacity:1}}
-/* Game day: the locker room door with your number on it swings open */
-.gday{display:grid;gap:20px;align-content:start}
-.door{position:relative;width:132px;aspect-ratio:150/230;perspective:520px}
-.door svg{position:absolute;inset:0;width:100%;height:100%}
-.leaf{transform-origin:10.67% 50%;transform:rotateY(42deg);transition:transform 1.1s cubic-bezier(.3,.7,.2,1) .35s}
-.ready .step:not(.lit) .leaf{transform:none;transition:none}
-@media (min-width:1100px){.door{width:150px}}
 /* Entrances: each figure arrives its own way, once */
 [data-enter]{transition:opacity .5s ease,transform .7s var(--glide)}
 [data-enter="drop"]{transition:opacity .3s ease,transform .65s cubic-bezier(.34,1.45,.64,1)}
@@ -1068,58 +1076,56 @@ main{overflow-x:clip}
 
       <li class="step">
         <time class="at" datetime="2026-12-17T12:00"><span class="day"><span>Thu, Dec 17</span></span><span class="t"><span class="tn">12:00</span><span class="pm">PM</span></span></time>
-        <div class="copy gday">
+        <div class="copy">
           <h3>Game day</h3>
           <p>At noon, everyone who's In gets the rink, the locker room, which jersey to bring and, once your Captains publish it, their spot in the Lineup. Running late or can't make it is one tap away.</p>
-          <div class="door" role="img" aria-label="The door to locker room 3, open">
-            <svg viewBox="0 0 150 230" aria-hidden="true" focusable="false">
-              <rect x="14" y="14" width="122" height="216" fill="#DCE3E5"/>
-              <rect x="14" y="192" width="122" height="38" fill="#8E9AA5"/>
-              <rect x="14" y="146" width="122" height="12" fill="#46515C"/>
-              <path d="M24 158h7v34h-7zM119 158h7v34h-7z" fill="#46515C"/>
-              <path d="M95 34h6v8h-6zM113 34h6v8h-6z" fill="#46515C"/>
-              <path d="M92 42h30l14 20-9 6-5-6v56H92V62l-5 6-9-6z" fill="#1F262E"/>
-              <path d="M99 42h16l-8 9z" fill="#DCE3E5"/>
-              <path d="M92 98h30v7H92zM78 62l9 6 1.6-2.4-9-6zM136 62l-9 6-1.6-2.4 9-6z" fill="#169B88"/>
-              <path d="M0 0H150V230H0ZM14 14V230H136V14Z" fill="#2C353F" fill-rule="evenodd"/>
-            </svg>
-            <svg class="leaf" viewBox="0 0 150 230" aria-hidden="true" focusable="false">
-              <rect x="16" y="16" width="118" height="214" fill="#46515C"/>
-              <rect x="16" y="16" width="5" height="214" fill="#3A444F"/>
-              <rect x="34" y="34" width="28" height="56" fill="#0F161C"/>
-              <path d="M34 48h28M34 62h28M34 76h28M41 34v56M48 34v56M55 34v56" stroke="#2C353F" stroke-width="1"/>
-              <rect x="74" y="30" width="48" height="64" rx="4" fill="#169B88"/>
-              <text x="98" y="83" text-anchor="middle" font-family="Big Shoulders, Arial Narrow, sans-serif" font-weight="800" font-size="60" fill="#0F161C">3</text>
-              <rect x="108" y="122" width="18" height="5" rx="2.5" fill="#C3CCD3"/>
-              <rect x="118" y="116" width="6" height="16" rx="3" fill="#8E9AA5"/>
-              <rect x="16" y="200" width="118" height="30" fill="#8E9AA5"/>
-              <path d="M16 207h118M16 214h118M16 221h118" stroke="#7A8691" stroke-width="1"/>
-            </svg>
-          </div>
         </div>
-        <figure class="fig" data-once data-enter="drop" role="img" aria-label="A game-day direct message to Sam: Ice Owls vs Northshore, game today 9:30 PM, in 9 hours, Kirkland, Rink 2, locker room 3, dark jersey. You're on Line 1, Wing. Buttons: Running late, Can't make it, Reminders, Game card.">
-          <div class="dc">
-            <div class="dc-head"><svg class="av" viewBox="0 0 64 64"><use href="#bot" width="64" height="64"/></svg>Sharpen</div>
-            <div class="dc-body">
-              <p class="divider">December 17, 2026</p>
-              <div class="msg">
-                <svg class="av" viewBox="0 0 64 64"><use href="#bot" width="64" height="64"/></svg>
-                <div class="mb">
-                  <p class="meta"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/17/2026 12:00 PM</span></p>
-                  <div class="card">
-                    <p class="title">Ice Owls vs Northshore</p>
-                    <p>{{e:game_day}} Game today 9:30 PM · in 9 hours</p>
-                    <p><span class="nw">{{e:rink}} Kirkland · Rink 2</span> · <span class="nw">{{e:locker}} Locker room 3</span> · <span class="nw">{{e:jersey_dark}} Dark jersey</span></p>
-                    <p>{{e:line_1}} You're on Line 1 · {{e:pos_w}} Wing</p>
-                    <div class="btns"><span class="btn">{{e:answer_late}}Running late</span><span class="btn">{{e:answer_out}}Can't make it</span></div>
-                    <div class="btns"><span class="btn">{{e:reminder}}Reminders</span></div>
-                    <div class="btns"><span class="btn">{{e:servers}}Game card<svg class="ic" viewBox="0 0 24 24"><use href="#i-link"/></svg></span></div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </figure>
+        <figure class="fig wide scene" data-scene="locker" data-once>
+          <div role="img" aria-label="A rink corridor. The Rink 2 sign lights, the door to locker room 3 swings open, and inside the dark jersey number 7 drops onto its hook under a strip of tape that says Sam."><div class="scene-box" style="aspect-ratio:640/360">
+<svg class="scene-svg" viewBox="0 0 640 360" aria-hidden="true" focusable="false">
+<rect width="640" height="330" fill="#1F262E"/>
+<path d="M0 30H640M0 60H640M0 90H640M0 120H640M0 150H640M0 180H640M0 210H640M0 240H640M0 270H640M0 300H640" stroke="#272F37" stroke-width="2"/>
+<rect y="324" width="640" height="6" fill="#2C353F"/>
+<rect y="330" width="640" height="30" fill="#171D23"/>
+<g transform="translate(60 100)">
+<rect x="14" y="14" width="122" height="216" fill="#DCE3E5"/>
+<rect x="14" y="192" width="122" height="38" fill="#8E9AA5"/>
+<rect x="14" y="146" width="122" height="12" fill="#46515C"/>
+<path d="M24 158h7v34h-7zM119 158h7v34h-7z" fill="#46515C"/>
+<rect x="14" y="14" width="122" height="28" fill="#46515C"/>
+<g class="s-tape"><rect x="68" y="17" width="64" height="22" fill="#F2F5F4"/><text x="100" y="35" class="s-bs" font-size="24" text-anchor="middle" fill="#0F161C">Sam</text></g>
+<path d="M95 42h6v10h-6zM113 42h6v10h-6z" fill="#46515C"/>
+<g transform="translate(0 12)"><g class="s-jersey"><path d="M92 42h30l14 20-9 6-5-6v56H92V62l-5 6-9-6z" fill="#1F262E"/>
+<path d="M92 98h30v7H92zM78 62l9 6 1.6-2.4-9-6zM136 62l-9 6-1.6-2.4 9-6z" fill="#169B88"/>
+<text x="107" y="90" class="s-jn" font-size="30" text-anchor="middle" fill="#F2F5F4">7</text></g></g>
+<path d="M0 0H150V230H0ZM14 14V230H136V14Z" fill="#2C353F" fill-rule="evenodd"/>
+</g>
+<rect x="300" y="128" width="236" height="60" rx="3" fill="#2C353F"/>
+<g class="s-lit"><rect x="300" y="128" width="236" height="60" rx="3" fill="#DCE3E5"/></g>
+<text class="s-bs s-sign-dim" x="324" y="170" font-size="34" fill="#8E9AA5">Rink 2</text>
+<text class="s-bs s-sign-lit" x="324" y="170" font-size="34" fill="#0F161C">Rink 2</text>
+<path class="s-sign-dim" d="M466 158h36m-12-12 12 12-12 12" fill="none" stroke="#8E9AA5" stroke-width="5" stroke-linecap="square"/>
+<path class="s-sign-lit" d="M466 158h36m-12-12 12 12-12 12" fill="none" stroke="#0F161C" stroke-width="5" stroke-linecap="square"/>
+<rect x="300" y="204" width="236" height="60" rx="3" fill="#2C353F"/>
+<text class="s-bs" x="324" y="246" font-size="34" fill="#8E9AA5">Rink 1</text>
+<path d="M502 234h-36m12-12-12 12 12 12" fill="none" stroke="#8E9AA5" stroke-width="5" stroke-linecap="square"/>
+<g transform="rotate(8 590 326)"><rect x="586" y="150" width="7" height="170" fill="#46515C"/><rect x="584" y="146" width="11" height="14" rx="2" fill="#C3CCD3"/><path d="M586 314h40l-4 12h-36z" fill="#0F161C"/></g>
+<g transform="rotate(4 562 326)"><rect x="558" y="160" width="7" height="160" fill="#8E9AA5"/><rect x="556" y="156" width="11" height="14" rx="2" fill="#0F161C"/><path d="M558 314h36l-4 12h-32z" fill="#0F161C"/></g>
+</svg>
+<svg class="s-lk-door" viewBox="0 0 150 230" aria-hidden="true" focusable="false">
+<rect x="16" y="16" width="118" height="214" fill="#46515C"/>
+<rect x="16" y="16" width="5" height="214" fill="#3A444F"/>
+<rect x="34" y="34" width="28" height="56" fill="#0F161C"/>
+<path d="M34 48h28M34 62h28M34 76h28M41 34v56M48 34v56M55 34v56" stroke="#2C353F" stroke-width="1"/>
+<rect x="74" y="30" width="48" height="64" rx="4" fill="#169B88"/>
+<text x="98" y="83" text-anchor="middle" class="s-bs" font-size="60" fill="#0F161C">3</text>
+<rect x="108" y="122" width="18" height="5" rx="2.5" fill="#C3CCD3"/>
+<rect x="118" y="116" width="6" height="16" rx="3" fill="#8E9AA5"/>
+<rect x="16" y="200" width="118" height="30" fill="#8E9AA5"/>
+<path d="M16 207h118M16 214h118M16 221h118" stroke="#7A8691" stroke-width="1"/>
+</svg>
+</div></div>
+          </figure>
       </li>
 
       <li class="step">
