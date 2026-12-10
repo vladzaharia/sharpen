@@ -377,7 +377,10 @@ describe("dashboard authentication", () => {
       );
     }
     for (const path of ["/apps", "/apps/gameday", "/apps/gameday/abc_123"]) {
-      const page = await SELF.fetch(`https://sharpen.example${path}`);
+      // A framed Home base is served; an unframed signed-out one goes to sign-in.
+      const page = await SELF.fetch(`https://sharpen.example${path}`, {
+        headers: { "Sec-Fetch-Dest": "iframe" },
+      });
       expect(page.headers.get("Content-Security-Policy"), path).toContain(
         "frame-ancestors 'self' https://discord.com",
       );

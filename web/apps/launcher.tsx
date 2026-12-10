@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouter, useSearch } from "@tanstack/react-router";
-import { CircleUser, LayoutDashboard, LogOut } from "lucide-react";
+import { CircleUser, LogOut } from "lucide-react";
 import { useEffect, useState } from "react";
 import { HOME_BASE } from "../../src/copy";
 import { CANONICAL_ORIGIN } from "../../src/origin";
@@ -74,9 +74,6 @@ export function Launcher() {
       const server = app.servers.find((item) => item.guildId === guild);
       return server ? [{ app, server }] : [];
     }) ?? [];
-  const dashboard = list?.dashboard.includes(guild ?? "")
-    ? guild
-    : list?.dashboard[0];
   const scoped = guild ? { guild } : {};
 
   return (
@@ -181,15 +178,6 @@ export function Launcher() {
                 <Link className="button" to="/profile" search={scoped}>
                   <CircleUser size={18} aria-hidden /> My profile
                 </Link>
-                {dashboard && (
-                  <Link
-                    className="button"
-                    to="/dashboard"
-                    search={{ guild: dashboard }}
-                  >
-                    <LayoutDashboard size={18} aria-hidden /> Dashboard
-                  </Link>
-                )}
               </div>
             </>
           )}

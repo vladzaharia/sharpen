@@ -69,7 +69,7 @@ describe("callback re-validates the stored destination", () => {
         headers: { Cookie: await forged(next) },
       });
       expect(await response.text(), next).toContain(
-        'href="/auth/discord?next=%2Fprofile"',
+        'href="/auth/discord?next=%2Fgo"',
       );
     }
   });
@@ -80,7 +80,7 @@ describe("callback re-validates the stored destination", () => {
         { headers: { Cookie: await forged(next, true) }, redirect: "manual" },
       );
       expect(response.headers.get("Location"), next).toBe(
-        `${origin}/auth/discord?interactive=1&next=%2Fprofile`,
+        `${origin}/auth/discord?interactive=1&next=%2Fgo`,
       );
     }
   });
@@ -92,7 +92,7 @@ describe("callback re-validates the stored destination", () => {
         { headers: { Cookie: await forged(next) }, redirect: "manual" },
       );
       expect(response.status, next).toBe(302);
-      expect(response.headers.get("Location"), next).toBe("/profile");
+      expect(response.headers.get("Location"), next).toBe("/go");
     }
   });
   it("success redirects to a valid stored destination", async () => {
@@ -176,7 +176,7 @@ describe("return destination", () => {
       "/@evil.example",
     ];
     for (const value of hostile)
-      expect(safeReturnPath(value), String(value)).toBe("/profile");
+      expect(safeReturnPath(value), String(value)).toBe("/go");
   });
   it("rejects encoded variants at the start of the flow", async () => {
     for (const next of [
@@ -187,14 +187,14 @@ describe("return destination", () => {
       "%2Fdashboard%23x",
     ])
       expect(await carried(next), next).toContain(
-        'href="/auth/discord?next=%2Fprofile"',
+        'href="/auth/discord?next=%2Fgo"',
       );
   });
   it("refuses activity parameters and sends / to My profile", () => {
-    expect(safeReturnPath("/profile?frame_id=1")).toBe("/profile");
-    expect(safeReturnPath("/apps?a=1&frame_id=1")).toBe("/profile");
-    expect(safeReturnPath("/")).toBe("/profile");
-    expect(safeReturnPath("/?a=1")).toBe("/profile?a=1");
+    expect(safeReturnPath("/profile?frame_id=1")).toBe("/go");
+    expect(safeReturnPath("/apps?a=1&frame_id=1")).toBe("/go");
+    expect(safeReturnPath("/")).toBe("/go");
+    expect(safeReturnPath("/?a=1")).toBe("/go?a=1");
     for (const value of [
       "/./profile",
       "/PROFILE",
@@ -206,7 +206,7 @@ describe("return destination", () => {
       "/api/session",
       "/signin",
     ])
-      expect(safeReturnPath(value), value).toBe("/profile");
+      expect(safeReturnPath(value), value).toBe("/go");
   });
   it("passes a valid destination through", async () => {
     expect(await carried(encodeURIComponent("/apps"))).toContain(
@@ -216,7 +216,7 @@ describe("return destination", () => {
 });
 
 describe("sign-in screen", () => {
-  it("offers the primary action and two direct links in focus order", async () => {
+  it("offers the primary action alone, then the legal links", async () => {
     const response = await SELF.fetch(`${origin}/signin`);
     expect(response.status).toBe(200);
     const html = await response.text();
@@ -228,9 +228,7 @@ describe("sign-in screen", () => {
       ),
     ].map((match) => [match[2], match[1]]);
     expect(links).toEqual([
-      ["Continue with Discord", "/auth/discord?next=%2Fprofile"],
-      ["Home base", "/auth/discord?next=%2Fapps"],
-      ["Dashboard", "/auth/discord?next=%2Fdashboard"],
+      ["Continue with Discord", "/auth/discord?next=%2Fgo"],
       ["Privacy", "/privacy"],
       ["Terms", "/terms"],
     ]);
@@ -271,7 +269,7 @@ describe("sign-in screen", () => {
         `${origin}/signin?next=${encodeURIComponent("//evil.example")}`,
       )
     ).text();
-    expect(html).toContain('href="/auth/discord?next=%2Fprofile"');
+    expect(html).toContain('href="/auth/discord?next=%2Fgo"');
     expect(html).not.toContain("evil.example");
   });
   it("keeps the same layout for the recovery state", async () => {
@@ -279,8 +277,7 @@ describe("sign-in screen", () => {
     expect(recovery.status).toBe(400);
     const html = await recovery.text();
     expect(html).toContain("Sign in again");
-    expect(html).toContain('href="/auth/discord?next=%2Fapps"');
-    expect(html).toContain('href="/auth/discord?next=%2Fdashboard"');
+    expect(html).toContain('href="/auth/discord?next=%2Fgo"');
   });
   it("keeps the same layout for the cancelled state", async () => {
     const { cookie, state } = await begin("%2Fapps");
@@ -294,7 +291,6 @@ describe("sign-in screen", () => {
       /href="\/auth\/discord\?next=%2Fapps"><svg[\s\S]*?<\/svg>Try again/,
     );
     expect(html).toContain("button--discord");
-    expect(html).toContain('href="/auth/discord?next=%2Fdashboard">Dashboard');
   });
 });
 
@@ -302,12 +298,12 @@ describe("signed-in visitors", () => {
   it("skip the sign-in screen", async () => {
     const headers = { Cookie: await session() };
     for (const [path, target] of [
-      ["/", "/profile"],
-      ["/signin", "/profile"],
+      ["/", "/go"],
+      ["/signin", "/go"],
       ["/signin?next=%2Fapps", "/apps"],
-      ["/signin?next=%2F", "/profile"],
-      ["/signin?next=%2F%2Fevil.example", "/profile"],
-      ["/signin?next=%2Fprofile%3Fframe_id%3D1", "/profile"],
+      ["/signin?next=%2F", "/go"],
+      ["/signin?next=%2F%2Fevil.example", "/go"],
+      ["/signin?next=%2Fprofile%3Fframe_id%3D1", "/go"],
     ]) {
       const response = await SELF.fetch(`${origin}${path}`, {
         headers,
@@ -374,15 +370,11 @@ describe("a server named by the link", () => {
     expect(safeReturnPath(`/profile?guild=${guild}`)).toBe(
       `/profile?guild=${guild}`,
     );
-    expect(safeReturnPath(`/?guild=${guild}`)).toBe(`/profile?guild=${guild}`);
+    expect(safeReturnPath(`/?guild=${guild}`)).toBe(`/go?guild=${guild}`);
     for (const value of hostileGuilds)
-      expect(safeReturnPath(`/dashboard?guild=${value}`), value).toBe(
-        "/profile",
-      );
-    expect(safeReturnPath(`/apps?guild=${guild}&guild=${guild}`)).toBe(
-      "/profile",
-    );
-    expect(safeReturnPath("/apps?guild=")).toBe("/profile");
+      expect(safeReturnPath(`/dashboard?guild=${value}`), value).toBe("/go");
+    expect(safeReturnPath(`/apps?guild=${guild}&guild=${guild}`)).toBe("/go");
+    expect(safeReturnPath("/apps?guild=")).toBe("/go");
   });
   it("travels with next through the login cookie and the callback", async () => {
     const { cookie, state } = await begin(
@@ -397,7 +389,7 @@ describe("a server named by the link", () => {
   });
   it("is added to the destination by /auth/discord and ignored when hostile", async () => {
     for (const [query, expected] of [
-      [`guild=${guild}`, `/profile?guild=${guild}`],
+      [`guild=${guild}`, `/go?guild=${guild}`],
       [`guild=${guild}&next=%2Fdashboard`, `/dashboard?guild=${guild}`],
       ["guild=evil&next=%2Fdashboard", "/dashboard"],
       [`next=%2Fapps%3Fguild%3D${guild}`, `/apps?guild=${guild}`],
@@ -427,7 +419,7 @@ describe("a server named by the link", () => {
           redirect: "manual",
         },
       );
-      expect(response.headers.get("Location"), value).toBe("/profile");
+      expect(response.headers.get("Location"), value).toBe("/go");
     }
   });
   it("is carried by every button of the sign-in screen without naming the server", async () => {
@@ -440,13 +432,7 @@ describe("a server named by the link", () => {
       const next = (target: string) =>
         encodeURIComponent(`${target}?guild=${guild}`);
       expect(html, path).toContain(
-        `href="/auth/discord?next=${next("/profile")}"`,
-      );
-      expect(html, path).toContain(
-        `href="/auth/discord?next=${next("/apps")}"`,
-      );
-      expect(html, path).toContain(
-        `href="/auth/discord?next=${next("/dashboard")}"`,
+        `href="/auth/discord?next=${next(path.includes("next=") ? "/profile" : "/go")}"`,
       );
       expect(html, path).not.toContain("Open ");
     }
@@ -471,16 +457,16 @@ describe("a server named by the link", () => {
       const html = await (
         await SELF.fetch(`${origin}/signin?guild=${value}`)
       ).text();
-      expect(html, value).toContain('href="/auth/discord?next=%2Fprofile"');
+      expect(html, value).toContain('href="/auth/discord?next=%2Fgo"');
     }
   });
   it("sends a signed-in visitor to the server, and refuses a hostile one", async () => {
     const headers = { Cookie: await session() };
     for (const [path, target] of [
-      [`/signin?guild=${guild}`, `/profile?guild=${guild}`],
-      [`/?guild=${guild}`, `/profile?guild=${guild}`],
+      [`/signin?guild=${guild}`, `/go?guild=${guild}`],
+      [`/?guild=${guild}`, `/go?guild=${guild}`],
       [`/signin?next=%2Fapps&guild=${guild}`, `/apps?guild=${guild}`],
-      ["/?guild=evil", "/profile"],
+      ["/?guild=evil", "/go"],
     ]) {
       const response = await SELF.fetch(`${origin}${path}`, {
         headers,
@@ -632,7 +618,7 @@ describe("the server named by a signed link", () => {
       `/apps?guild=${guild}&sig=${sig}`,
     );
     expect(safeReturnPath(`/?guild=${guild}&sig=${sig}`)).toBe(
-      `/profile?guild=${guild}&sig=${sig}`,
+      `/go?guild=${guild}&sig=${sig}`,
     );
     for (const query of [
       `sig=${sig}`,
@@ -644,7 +630,7 @@ describe("the server named by a signed link", () => {
       `guild=${guild}&sig=${sig}&sig=${sig}`,
       `guild=${guild}&%73ig=${sig}&sig=${sig}`,
     ])
-      expect(safeReturnPath(`/apps?${query}`), query).toBe("/profile");
+      expect(safeReturnPath(`/apps?${query}`), query).toBe("/go");
   });
   it("travels from the link through sign-in to the callback, and again after a retry", async () => {
     const destination = `/apps?guild=${guild}&sig=${sig}`;
@@ -667,7 +653,7 @@ describe("the server named by a signed link", () => {
       { headers: { Cookie: login }, redirect: "manual" },
     );
     expect(through.headers.get("Location")).toBe(
-      `/profile?guild=${guild}&sig=${sig}`,
+      `/go?guild=${guild}&sig=${sig}`,
     );
     const retry = await SELF.fetch(
       `${origin}/auth/callback?state=s1&error=consent_required`,
@@ -683,21 +669,20 @@ describe("the server named by a signed link", () => {
   it("rides every button of the sign-in screen and every failure page", async () => {
     const encoded = (target: string) =>
       encodeURIComponent(`${target}?guild=${guild}&sig=${sig}`);
-    const buttons = (html: string) => {
-      for (const target of ["/profile", "/apps", "/dashboard"])
-        expect(html).toContain(`href="/auth/discord?next=${encoded(target)}"`);
-    };
+    const buttons = (html: string, target = "/go") =>
+      expect(html).toContain(`href="/auth/discord?next=${encoded(target)}"`);
     buttons((await page(`guild=${guild}&sig=${sig}`)).html);
     // A cancelled sign-in lands on the page that carries the destination.
     buttons(
       await carried(encodeURIComponent(`/profile?guild=${guild}&sig=${sig}`)),
+      "/profile",
     );
     outbound.mockResolvedValue(new Response("no", { status: 400 }));
     const failed = await SELF.fetch(`${origin}/auth/callback?state=s1&code=c`, {
       headers: { Cookie: await forged(`/profile?guild=${guild}&sig=${sig}`) },
     });
     expect(failed.status).toBe(502);
-    buttons(await failed.text());
+    buttons(await failed.text(), "/profile");
   });
   it("keeps a destination that fits with the server, and opens the server on My profile beyond it", () => {
     const params = (next: string) => new URLSearchParams({ next, guild, sig });
@@ -711,7 +696,7 @@ describe("the server named by a signed link", () => {
     const tooLong = `/games/g1?q=${"a!".repeat(138)}`;
     expect(tooLong.length).toBeLessThanOrEqual(300);
     expect(signInDestination(params(tooLong))).toBe(
-      `/profile?guild=${guild}&sig=${sig}`,
+      `/go?guild=${guild}&sig=${sig}`,
     );
   });
   it("does not give a label's own destination a server", () => {
@@ -723,6 +708,6 @@ describe("the server named by a signed link", () => {
   });
   it("sends a destination with an empty server to My profile, as with any malformed one", () => {
     // The whole destination goes to My profile, as for any other malformed one.
-    expect(safeReturnPath("/games/g1?guild=")).toBe("/profile");
+    expect(safeReturnPath("/games/g1?guild=")).toBe("/go");
   });
 });

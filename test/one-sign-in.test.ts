@@ -103,17 +103,36 @@ describe("one sign-in on every host", () => {
     );
   });
 
-  it("starts on the apex from every host, query kept", async () => {
-    for (const host of HOSTS.filter((h) => h !== "sharpen.here")) {
+  it("starts on auth from every host but the apex, query kept", async () => {
+    for (const host of HOSTS.filter(
+      (h) => h !== "sharpen.here" && h !== "auth.sharpen.here",
+    )) {
       const response = await SELF.fetch(
         at(host, "/auth/discord?next=%2Fapps%2Fgameday"),
         { redirect: "manual" },
       );
       expect(response.status, host).toBe(302);
       expect(response.headers.get("Location"), host).toBe(
-        "https://sharpen.here/auth/discord?next=%2Fapps%2Fgameday",
+        "https://auth.sharpen.here/auth/discord?next=%2Fapps%2Fgameday",
       );
       expect(cookies(response), host).toEqual([]);
+    }
+  });
+
+  it("authorizes with the auth callback when started on auth, and the apex one when started there", async () => {
+    for (const [host, origin] of [
+      ["auth.sharpen.here", "https://auth.sharpen.here"],
+      ["sharpen.here", "https://sharpen.here"],
+    ]) {
+      const response = await SELF.fetch(at(host ?? "", "/auth/discord"), {
+        redirect: "manual",
+      });
+      expect(response.status, host).toBe(302);
+      const target = new URL(response.headers.get("Location") ?? "");
+      expect(target.host).toBe("discord.com");
+      expect(target.searchParams.get("redirect_uri"), host).toBe(
+        `${origin}/auth/callback`,
+      );
     }
   });
 
@@ -335,7 +354,7 @@ describe("next never leaves the host table", () => {
       const { done } = await signIn("sharpen.here", next);
       expect(done.status, next).toBe(302);
       expect(done.headers.get("Location"), next).toBe(
-        "https://sharpen.here/profile",
+        "https://sharpen.here/go",
       );
     }
   });
@@ -356,13 +375,14 @@ describe("a signed-out visit to an app host returns to the exact page", () => {
           redirect: "manual",
         },
       );
-      const page =
-        first.status === 302
-          ? await SELF.fetch(first.headers.get("Location") ?? "", {
-              redirect: "manual",
-            })
-          : first;
+      // Every host's /signin ends on the auth page, with `next` kept.
+      let page = first;
+      for (let hop = 0; page.status === 302 && hop < 4; hop++)
+        page = await SELF.fetch(page.headers.get("Location") ?? "", {
+          redirect: "manual",
+        });
       expect(page.status, host).toBe(200);
+      expect(page.url, host).toContain("https://auth.sharpen.here/");
       const link = /href="(\/auth\/discord\?next=[^"]+)"/.exec(
         await page.text(),
       )?.[1];
@@ -402,8 +422,9 @@ describe("where a sign-in starts", () => {
     for (const role of roles)
       expect(startHostFor(role)).toBe(OAUTH_START[role]);
   });
-  it("starts on the apex for every host until the other redirect URIs are registered", () => {
-    for (const role of roles) expect(oauthStartHost(role), role).toBe("apex");
+  it("starts where the table says for every host", () => {
+    for (const role of roles)
+      expect(oauthStartHost(role), role).toBe(OAUTH_START[role]);
   });
   it("has the Discord application configured", () => {
     expect(env.DISCORD_APPLICATION_ID).toBeTruthy();

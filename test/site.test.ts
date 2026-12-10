@@ -82,7 +82,7 @@ describe("the marketing page at /", () => {
       headers: { Cookie: sessionCookie(session) },
     });
     expect(response.status).toBe(302);
-    expect(response.headers.get("Location")).toBe(`${origin}/profile`);
+    expect(response.headers.get("Location")).toBe(`${origin}/go`);
   });
 
   it("leaves the sign-in page and the Discord Activity path alone", async () => {

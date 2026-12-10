@@ -99,6 +99,14 @@ export function avatarHash(value: unknown) {
     : undefined;
 }
 
+/** The Discord CDN picture of a person: their own when they have one, else the default one their id selects. */
+export function avatarUrl(id: string, hash?: string | null) {
+  if (hash && avatarHash(hash))
+    return `https://cdn.discordapp.com/avatars/${id}/${hash}.png?size=128`;
+  const index = Number((BigInt(id) >> 22n) % 6n);
+  return `https://cdn.discordapp.com/embed/avatars/${index}.png`;
+}
+
 export function isInteraction(value: unknown): value is Interaction {
   if (!value || typeof value !== "object") return false;
   const data = value as Partial<Interaction>;

@@ -1,13 +1,17 @@
 import {
+  checkedReturn,
   cookie,
   guildActor,
   loginSession,
   managedServers,
   type SignedIn,
+  safeReturnPath,
 } from "./auth";
 import { APPS, type AppId, type AppTeam } from "./core/apps";
 import type { Env } from "./env";
+import { appUrl, authUrl, publicUrl } from "./hosts";
 import { isSnowflake } from "./protocol";
+import { withGuild } from "./web-routes";
 
 export type AppServer = {
   guildId: string;
@@ -25,8 +29,6 @@ export type AppList = {
     embedded: "frame" | "browser";
     servers: AppServer[];
   }[];
-  /** Servers where the person has dashboard access. */
-  dashboard: string[];
 };
 
 /** Servers asked at once. */
@@ -39,7 +41,6 @@ export async function listApps(
 ): Promise<AppList | null> {
   const servers = await managedServers(session, env, true);
   if (!servers) return null;
-  const dashboard: string[] = [];
   const apps = APPS.map((app) => ({
     id: app.id,
     name: app.name,
@@ -65,7 +66,6 @@ export async function listApps(
     );
     for (const item of checked) {
       if (!item) continue;
-      if (item.grants.dashboard) dashboard.push(item.server.id);
       for (const { id, grant } of item.grants.apps)
         apps
           .find((app) => app.id === id)
@@ -79,7 +79,7 @@ export async function listApps(
           });
     }
   }
-  return { apps: apps.filter((app) => app.servers.length), dashboard };
+  return { apps: apps.filter((app) => app.servers.length) };
 }
 
 /** The server the launcher opens: the remembered one, else one with a game or session today, else the first. */
@@ -91,27 +91,48 @@ export function pickServer(servers: AppServer[], remembered?: string) {
   );
 }
 
-/** Where `/apps` sends a signed-in browser straight away: the only app, in the server to open. */
-export async function appsEntry(
+/**
+ * The one routing rule, used by the go and home roots, `/go` (where sign-in ends) and `/apps`.
+ * No session: auth, with the way back. A valid `next`: there. Exactly one app: that app, in the server to open. Otherwise Home base, which is null when `page` is Home base itself.
+ */
+export async function landing(
   request: Request,
   env: Env,
+  page: "/go" | "/apps",
 ): Promise<string | null> {
+  const url = new URL(request.url);
+  const next = checkedReturn(url.searchParams.get("next"));
+  const named = url.searchParams.get("guild");
+  const guild = isSnowflake(named) ? named : undefined;
   const session = await loginSession(request, env).catch(() => null);
-  if (!session) return null;
+  if (!session) {
+    // A framed page has no browser session to send anywhere.
+    if (
+      url.searchParams.has("frame_id") ||
+      request.headers.get("Sec-Fetch-Dest") === "iframe"
+    )
+      return null;
+    return authUrl(url.origin, next ?? safeReturnPath(withGuild(page, guild)));
+  }
+  if (next) return publicUrl(next, url.origin);
   const list = await listApps(session, env).catch(() => null);
-  if (list?.apps.length !== 1) return null;
-  const app = list.apps[0];
-  if (!app) return null;
-  // A server named by the link wins, but only among the servers this person can use.
-  const named = new URL(request.url).searchParams.get("guild");
+  const app = list?.apps.length === 1 ? list.apps[0] : undefined;
   const saved = cookie(request, "sharpen_server");
-  const server = pickServer(
-    app.servers,
-    app.servers.some((item) => item.guildId === named)
-      ? (named ?? undefined)
-      : isSnowflake(saved)
-        ? saved
-        : undefined,
-  );
-  return server ? `${app.route}?guild=${server.guildId}` : null;
+  const server =
+    app &&
+    pickServer(
+      app.servers,
+      app.servers.some((item) => item.guildId === guild)
+        ? guild
+        : isSnowflake(saved)
+          ? saved
+          : undefined,
+    );
+  if (app && server) return appUrl(app.route, url.origin, server.guildId);
+  return page === "/apps"
+    ? null
+    : publicUrl(
+        withGuild("/apps", guild) + (guild ? "&from=app" : "?from=app"),
+        url.origin,
+      );
 }

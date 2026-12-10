@@ -53,7 +53,7 @@ export const PAGE_HOSTS: ReadonlySet<HostRole> = new Set<HostRole>(["apex"]);
 const OAUTH_HOSTS: ReadonlySet<HostRole> = new Set<HostRole>(["apex", "auth"]);
 export const oauthHost = (role: HostRole) => OAUTH_HOSTS.has(role);
 
-/** Where a sign-in starts, by the host it was asked on: the apex stays on the apex, every other host starts on auth and auth sends the person back out through `next`. The auth redirect URI must be registered with Discord before `oauthStartHost` returns it. */
+/** Where a sign-in starts, by the host it was asked on: the apex stays on the apex, every other host starts on auth and auth sends the person back out through `next`. */
 export const OAUTH_START: Readonly<Record<HostRole, HostRole>> = {
   apex: "apex",
   auth: "auth",
@@ -68,8 +68,8 @@ export const OAUTH_START: Readonly<Record<HostRole, HostRole>> = {
 /** The table's answer for a host. */
 export const startHostFor = (role: HostRole): HostRole => OAUTH_START[role];
 
-/** The host a sign-in asked on `role` starts on. Only the apex redirect URI is registered with Discord today, so every host starts there; once the auth one is registered this returns `startHostFor(role)`. */
-export const oauthStartHost = (_role: HostRole): HostRole => "apex";
+/** The host a sign-in asked on `role` starts on. The apex keeps working for a sign-in that began there. */
+export const oauthStartHost = (role: HostRole): HostRole => startHostFor(role);
 
 /** The Domain of the session cookie, or undefined where the cookie stays host-only. */
 export function cookieDomain(hostname: string): string | undefined {
@@ -150,4 +150,16 @@ export function publicUrl(
   const root = HOST_ROOT[role];
   const local = root && path === root ? "/" : path;
   return `${originOf(origin, role)}${role === "gameday" && local !== "/" ? path.slice(root?.length ?? 0) : local}${rest}`;
+}
+
+/** Where a person signs in and comes back from: the auth host's page, or /signin where one origin serves everything. `next` is already a checked path. */
+export function authUrl(origin: string, next: string): string {
+  const path =
+    hostMode(new URL(origin).hostname) === "single" ? "/signin" : "/";
+  return `${originOf(origin, "auth")}${path}?next=${encodeURIComponent(next)}`;
+}
+
+/** The address an app opens at, in one server when `guild` is given. Apps are served where `publicUrl` puts them; when an app moves to its own host, this is the one place that follows. */
+export function appUrl(route: string, origin: string, guild?: string): string {
+  return publicUrl(guild ? `${route}?guild=${guild}` : route, origin);
 }

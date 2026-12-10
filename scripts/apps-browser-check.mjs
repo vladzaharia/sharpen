@@ -30,11 +30,17 @@ const sharpening = (...servers) => ({
   embedded: "browser",
   servers,
 });
+const dashboard = (...servers) => ({
+  id: "dashboard",
+  name: "Dashboard",
+  route: "/dashboard",
+  embedded: "browser",
+  servers,
+});
 const cases = {
-  none: { apps: [], dashboard: [] },
+  none: { apps: [] },
   "one-app-one-server": {
     apps: [sharpening(server(first, "North Shore", "Walk-in"))],
-    dashboard: [first],
   },
   "one-app-two-servers": {
     apps: [
@@ -43,7 +49,6 @@ const cases = {
         server(second, "Harbor Hockey", "Session 7:00 PM", true),
       ),
     ],
-    dashboard: [],
   },
   several: {
     apps: [
@@ -60,8 +65,8 @@ const cases = {
         server(first, "North Shore", "Walk-in"),
         server(second, "Harbor Hockey", "Session 7:00 PM", true),
       ),
+      dashboard(server(first, "North Shore", "Manager")),
     ],
-    dashboard: [first],
   },
 };
 

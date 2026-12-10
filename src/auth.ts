@@ -791,8 +791,12 @@ async function csrfMatches(
   return crypto.subtle.verify("HMAC", key, signature, encoder.encode(token));
 }
 
-/** An in-app destination or My profile: a single-slash path of printable ASCII, no scheme, no `//`, no backslash, no fragment. */
-export function safeReturnPath(value: unknown) {
+/** An in-app destination or the routing rule's own page: a single-slash path of printable ASCII, no scheme, no `//`, no backslash, no fragment. */
+export const safeReturnPath = (value: unknown) =>
+  checkedReturn(value) ?? DEFAULT_RETURN;
+
+/** The destination `value` names, or null when it is absent or fails the checks. */
+export function checkedReturn(value: unknown): string | null {
   if (
     typeof value !== "string" ||
     value.length > 300 ||
@@ -800,15 +804,15 @@ export function safeReturnPath(value: unknown) {
     /^\/[/\\]/.test(value) ||
     /[\\#]/.test(value)
   )
-    return DEFAULT_RETURN;
+    return null;
   const path = /^[^?#]+/.exec(value)?.[0];
-  if (!path || !dashboardPage(path)) return DEFAULT_RETURN;
+  if (!path || !dashboardPage(path)) return null;
   try {
     const parsed = new URL(value, "https://sharpen.invalid");
     if (parsed.origin !== "https://sharpen.invalid" || parsed.pathname !== path)
-      return DEFAULT_RETURN;
+      return null;
     // A link must not put the app into Discord activity mode.
-    if (parsed.searchParams.has("frame_id")) return DEFAULT_RETURN;
+    if (parsed.searchParams.has("frame_id")) return null;
     // A server is one snowflake. Its signature is one value of the fixed length and alphabet, and only with a server.
     // Anything else is not a destination, rather than a destination that quietly loses its server.
     const guilds = parsed.searchParams.getAll("guild");
@@ -820,9 +824,9 @@ export function safeReturnPath(value: unknown) {
       sigs.some((sig) => !SERVER_SIGNATURE.test(sig)) ||
       (sigs.length && !guilds.length)
     )
-      return DEFAULT_RETURN;
+      return null;
   } catch {
-    return DEFAULT_RETURN;
+    return null;
   }
   return path === "/" ? `${DEFAULT_RETURN}${value.slice(1)}` : value;
 }

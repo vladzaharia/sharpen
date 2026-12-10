@@ -9,7 +9,7 @@ import siteHashes from "../web/generated/site-csp.json";
 import privacy from "../web/privacy.html?raw";
 import accessStyles from "../web/styles.css?raw";
 import terms from "../web/terms.html?raw";
-import { appsEntry, listApps } from "./apps";
+import { landing, listApps } from "./apps";
 import {
   accessPage,
   activityLogin,
@@ -60,11 +60,13 @@ import type { Env } from "./env";
 import { connectEquipment } from "./equipment-controls";
 import { HOLLOW_CATALOG, hollowImage } from "./hollows";
 import {
+  hostMode,
   hostRole,
   internalPath,
   oauthStartHost,
   originOf,
   ownerOf,
+  publicUrl,
 } from "./hosts";
 import { InputError } from "./model";
 import { CANONICAL_ORIGIN } from "./origin";
@@ -86,6 +88,7 @@ import {
   dashboardPage,
   type ServerBrand,
   serverOf,
+  signedInPage,
   signInPage,
 } from "./web-routes";
 
@@ -273,6 +276,13 @@ function hostRedirect(request: Request, url: URL): Response | null {
     ownerOf(path) === "admin" ||
     dashboardPage(path);
   if (!page) return null;
+  // Auth serves its own sign-in page; every other page of that host's is owned elsewhere.
+  if (role === "auth" && path === "/signin") return null;
+  if (role === "auth" && !path.startsWith("/auth/"))
+    return Response.redirect(
+      publicUrl(`${path}${url.search}`, url.origin),
+      302,
+    );
   // Sign-in runs where it starts; a host that starts its own needs no redirect.
   const auth = path.startsWith("/auth/");
   const start = auth ? oauthStartHost(role) : "apex";
@@ -288,8 +298,41 @@ async function route(
   ctx: ExecutionContext,
 ): Promise<Response> {
   const url = new URL(request.url);
+  const role = hostRole(url.hostname);
+  // The go and home roots and /go all run the one routing rule.
+  if (
+    request.method === "GET" &&
+    !url.searchParams.has("frame_id") &&
+    request.headers.get("Sec-Fetch-Dest") !== "iframe" &&
+    (url.pathname === "/go" ||
+      (url.pathname === "/" && (role === "go" || role === "home")))
+  ) {
+    const target = await landing(request, env, "/go");
+    if (target) return Response.redirect(new URL(target, url).href, 302);
+  }
   const hosted = hostRedirect(request, url);
   if (hosted) return hosted;
+  if (
+    request.method === "GET" &&
+    role === "auth" &&
+    (url.pathname === "/" || url.pathname === "/signin")
+  ) {
+    const session = await loginSession(request, env, true).catch(() => null);
+    if (session) return signedInPage(session);
+    const next = signInDestination(url.searchParams);
+    return signInPage(next, await signedServer(env, next));
+  }
+  // One origin serves everything in single-host mode; elsewhere sign-in is the auth host's page.
+  if (
+    request.method === "GET" &&
+    url.pathname === "/signin" &&
+    hostMode(url.hostname) !== "single" &&
+    !url.searchParams.has("frame_id")
+  )
+    return Response.redirect(
+      `${originOf(url.origin, "auth")}/${url.search}`,
+      302,
+    );
   if (request.method === "GET" && url.pathname === "/index.html")
     return Response.redirect(new URL(`/${url.search}`, url).href, 302);
   if (
@@ -297,7 +340,7 @@ async function route(
     url.pathname === "/apps" &&
     url.searchParams.get("from") !== "app"
   ) {
-    const target = await appsEntry(request, env);
+    const target = await landing(request, env, "/apps");
     if (target) return Response.redirect(new URL(target, url).href, 302);
   }
   if (
