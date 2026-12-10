@@ -19,6 +19,7 @@ import { SEATTLE } from "../src/stick-puck/packs";
 import { saveSpSettings } from "../src/stick-puck/settings";
 import { saveDutiesOn } from "../src/team/duties";
 import { teamModule } from "../src/team/module";
+import { setPhone } from "../src/team/phone";
 import { whoIsIn } from "../src/team/whos-in";
 import {
   admin,
@@ -277,6 +278,33 @@ describe("Player API reads", () => {
     expect(profile).not.toMatch(/pim|penalt|phone|reliab/i);
     expect(profile).not.toContain(MATE_PHONE);
     expect(await read("person", now, asCaptain, { id: "ghost" })).toBeNull();
+  });
+
+  it("me says who set my number, by role, and never the number", async () => {
+    await seed();
+    const now = la("2026-12-15", "09:00");
+    const roles = { captainRoleId: CAPTAIN_ROLE, alternateRoleId: "" };
+    const meNow = async () => (await read("me", now)) as PlayerMe;
+    // A number held with no recorded setter.
+    expect((await meNow()).phoneSource).toEqual({ by: null, refused: false });
+    await inServer((sql) =>
+      setPhone(sql, "me", "me", "206 555 0142", 1, { roles }),
+    );
+    expect((await meNow()).phoneSource).toEqual({ by: "self", refused: false });
+    await inServer((sql) =>
+      setPhone(sql, "mate", "me", "206 555 0143", 2, {
+        roles,
+        manager: true,
+        role: "captain",
+      }),
+    );
+    const byCaptain = await meNow();
+    expect(byCaptain.phoneSource).toEqual({ by: "captain", refused: false });
+    expect(JSON.stringify(byCaptain)).not.toContain("5550143");
+    await inServer((sql) => setPhone(sql, "me", "me", "", 3, { roles }));
+    expect((await meNow()).phoneSource).toEqual({ by: null, refused: true });
+    const stranger = (await read("me", now, { id: "9" })) as PlayerMe;
+    expect(stranger.phoneSource).toBeNull();
   });
 
   it("schedule merges games and ice times in order and survives Ice times being off", async () => {

@@ -662,6 +662,14 @@ export const GAME_STATS = "Game stats";
 /** The launcher: where a person picks an app. */
 export const HOME_BASE = "Home base";
 export const NO_SHOW = "No-show";
+/** Your own phone number, as the Discord profile and the Player app's Settings say it. */
+export const PHONE_NONE = "No number saved";
+export const PHONE_SAVED_BY = {
+  captain: "A Captain saved it",
+  alternate: "An Alternate saved it",
+  manager: "A manager saved it",
+} as const;
+export const PHONE_CHANGE_LABEL = "Change";
 
 /** The gates of a publish and of an answer for a suspended player (18.7): Discord and Game Day word them alike. */
 export const PUBLISH_ANYWAY = "Publish anyway";

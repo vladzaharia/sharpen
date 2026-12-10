@@ -1,5 +1,6 @@
 import { dutyOptIns } from "../team/duties";
 import { teamMembership } from "../team/league/matching";
+import { phoneSource } from "../team/phone";
 import { playerKind, skaterPositions } from "../team/positions";
 import { lastGames, playerStats } from "../team/stats";
 import { people as namesOf } from "../team/whos-in";
@@ -92,7 +93,12 @@ export function personView(
   };
 }
 
-/** My own profile: the only payload with my penalty minutes and reliability. No payload has a phone. */
+const ownPhoneSource = (sql: PlayerCtx["sql"], me: string) => {
+  const { by, refused } = phoneSource(sql, me);
+  return { by, refused };
+};
+
+/** My own profile: the only payload with my penalty minutes and reliability and who set my number. No payload has a number. */
 export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
   const me = ctx.personId;
   const teams = playerTeams(ctx);
@@ -108,6 +114,7 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
       kind: null,
       positions: [],
       teams,
+      phoneSource: null,
       stats: [],
       lastGames: [],
       dutyOptIns: [],
@@ -125,6 +132,7 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
     kind: playerKind(ctx.sql, me, null),
     positions: skaterPositions(ctx.sql, me, null),
     teams,
+    phoneSource: ownPhoneSource(ctx.sql, me),
     stats: playerStats(ctx.sql, me, me, { seasonId: params.season }, NO_ROLES)
       .teams.filter((t) => ids.has(t.teamId))
       .map((t) => ({

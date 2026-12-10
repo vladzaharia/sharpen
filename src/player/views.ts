@@ -301,6 +301,11 @@ export type PlayerMe = GameDayFlag & {
   kind: PlayerKind | null;
   positions: SkaterPosition[];
   teams: PlayerTeam[];
+  /** Who saved my number, by role, and whether I asked that nobody keep one; null when I am not known. Never the number. */
+  phoneSource: {
+    by: "self" | "captain" | "alternate" | "manager" | null;
+    refused: boolean;
+  } | null;
   /** One line per team, with my penalty minutes and reliability. */
   stats: {
     teamId: string;
