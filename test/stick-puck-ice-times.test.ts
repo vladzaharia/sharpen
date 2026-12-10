@@ -329,6 +329,9 @@ describe("iceTimes", () => {
     expect(kraken(await read())?.knownThrough).toBe("2026-12-16");
     await store({ listedTo: "2026-12-27" });
     expect(kraken(await read())?.knownThrough).toBe("2026-12-20");
+    // A listed day before today is only old, as on the arena message.
+    await store({ listedTo: "2026-12-13" });
+    expect(kraken(await read())?.knownThrough).toBe("2026-12-20");
   });
 
   it("mine returns only the picked sessions, across kinds and arenas", async () => {
