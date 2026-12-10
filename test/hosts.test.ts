@@ -11,6 +11,7 @@ import {
   PAGE_HOSTS,
   publicUrl,
 } from "../src/hosts";
+import { hostRedirect } from "../src/index";
 import { dashboardPage } from "../src/web-routes";
 
 const GAME = "123e4567-e89b-42d3-a456-426614174000";
@@ -59,6 +60,7 @@ const ROUTES = [
   "/apps/sharpening",
   "/apps/gameday",
   `/apps/gameday/${GAME}`,
+  "/apps/player",
   "/s/0123456789AB",
 ];
 
@@ -151,7 +153,7 @@ describe("host table", () => {
     );
     expect(at("admin.sharpen.here", "/")).toBe("/dashboard");
     expect(at("admin.sharpen.here", "/teams/abc")).toBe("/teams/abc");
-    expect(at("player.sharpen.here", "/")).toBe("/profile");
+    expect(at("player.sharpen.here", "/")).toBe("/apps/player");
     expect(at("sharpening.sharpen.here", "/")).toBe("/apps/sharpening");
     expect(at("sharpening.sharpen.here", "/s/0123456789AB")).toBe(
       "/s/0123456789AB",
@@ -230,7 +232,7 @@ describe("hosts answer today", () => {
       await location("https://gameday.sharpen.localhost/apps/gameday?guild=1"),
     ).toBe("https://sharpen.localhost/apps/gameday?guild=1");
     expect(await location("https://player.sharpen.here/")).toBe(
-      `${apex}/profile`,
+      `${apex}/apps/player`,
     );
     expect(await location("https://sharpening.sharpen.here/")).toBe(
       `${apex}/apps/sharpening`,
@@ -287,5 +289,23 @@ describe("hosts answer today", () => {
   it("leaves the apex and single-host origins as they were", async () => {
     expect((await get("https://sharpen.here/")).status).toBe(200);
     expect((await get("https://sharpen.example/")).status).toBe(200);
+  });
+});
+
+describe("host redirect with a custom page-host set", () => {
+  const go = (path: string, host: string) =>
+    hostRedirect(
+      new Request(`https://${host}${path}`),
+      new URL(`https://${host}${path}`),
+      new Set(ALL_ROLES),
+    )?.headers.get("location") ?? null;
+  it("leaves an app host's page alone but still moves auth paths and the auth host's other pages", () => {
+    expect(go("/", "gameday.sharpen.here")).toBeNull();
+    expect(go("/auth/discord?next=%2F", "gameday.sharpen.here")).toBe(
+      "https://auth.sharpen.here/auth/discord?next=%2F",
+    );
+    expect(go("/dashboard", "auth.sharpen.here")).toBe(
+      "https://admin.sharpen.here/",
+    );
   });
 });

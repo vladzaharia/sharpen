@@ -6,6 +6,7 @@
     "includes": [
       "**",
       "!**/.claude",
+      "!**/.delta",
       "!test/fixtures",
       "!web/site/page.html",
       "!assets/activity/*.svg"
