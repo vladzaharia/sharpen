@@ -9,6 +9,7 @@ import {
   parseTicker,
 } from "./khl";
 import { parseSuspensions } from "./khl-pages";
+import { khlPenaltyClass } from "./penalty-class";
 
 /** The page a KHL job's request reads. */
 function pageOf({
@@ -29,6 +30,7 @@ function pageOf({
 export const khlSource: LeagueSource = {
   ...LEAGUE_SOURCES.khl,
   feed: khlFeedRules,
+  penaltyClass: khlPenaltyClass,
   jobsFor(need, ctx) {
     switch (need.kind) {
       case "sync":

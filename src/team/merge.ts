@@ -4,6 +4,7 @@ import { repointProfile } from "../profiles";
 import { recountPerson } from "./discipline";
 import { moveGamedayPerson } from "./gameday";
 import type { Who } from "./games";
+import { evaluatePerson } from "./penalties";
 import { sourcePrecedence } from "./positions";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -89,6 +90,9 @@ const ROWS: Spec[] = [
   // tombstone, and they would hide the league player.
   { table: "suspensions", column: "person_id", key: ["id"] },
   { table: "suspension_games", column: "person_id", key: ["game_id"] },
+  // Entered or uploaded penalties follow the person; a league penalty names its player and moves with the link. The
+  // early warnings (`discipline_events`) are derived: `recountMoved` evaluates both people again.
+  { table: "penalties", column: "person_id", key: ["id"] },
   {
     table: "league_approvals",
     column: "person_id",
@@ -130,6 +134,7 @@ const KINDS = [
   ["links", "league link", "league links"],
   ["matches", "match", "matches"],
   ["suspensions", "suspension", "suspensions"],
+  ["penalties", "penalty", "penalties"],
   ["approvals", "approval", "approvals"],
   ["exemptions", "exemption", "exemptions"],
   ["alerts", "alert", "alerts"],
@@ -149,6 +154,7 @@ const KIND_OF: Record<string, (typeof KINDS)[number][0]> = {
   link_suggestions: "matches",
   suspensions: "suspensions",
   suspension_games: "suspensions",
+  penalties: "penalties",
   league_approvals: "approvals",
   playoff_exemptions: "exemptions",
   ca_alerts: "alerts",
@@ -519,6 +525,9 @@ function recountMoved(sql: Sql, from: string, to: string, now: number) {
   if (!exists(sql, "suspensions") || !exists(sql, "suspension_games")) return;
   recountPerson(sql, to, now);
   recountPerson(sql, from, now);
+  if (!exists(sql, "penalties") || !exists(sql, "discipline_events")) return;
+  evaluatePerson(sql, to, now);
+  evaluatePerson(sql, from, now);
 }
 
 /**

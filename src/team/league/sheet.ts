@@ -7,6 +7,7 @@ import { raiseAlert, resolveAlert } from "../alerts";
 import { recountGame } from "../discipline";
 import { teamBroken } from "../discord";
 import { writeMark } from "../gameday";
+import { applyPenalties } from "../penalties";
 import { gameSeasonStarted } from "../posts";
 import type { FeedResponse, LeagueSheetRecord, Side } from "./provider";
 import { stageKey } from "./source";
@@ -175,7 +176,15 @@ function composeSheet(gameRef: string, staged: Staged): LeagueSheetRecord {
         ...(s ? { strength: s } : {}),
       };
     }),
-    penalties: [],
+    penalties: (summary?.penalties ?? []).map((p) => ({
+      seq: p.seq,
+      side: p.side,
+      playerRef: p.playerRef,
+      period: p.period,
+      clock: p.clock,
+      infraction: p.infraction,
+      seconds: p.seconds,
+    })),
   };
 }
 
@@ -745,6 +754,7 @@ export function applySheet(
     }
   }
   writeStats(sql, game, sheet, source, refs.ref, now);
+  applyPenalties(core, game, sheet, refs.side, source, now, decided);
   const { people, unmatched, count } = matchDressed(
     sql,
     game,

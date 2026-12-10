@@ -996,6 +996,54 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   {
+    // Reserved as team-0016 (penalties, design 18.2), placed before team-0018 so that stays the last migration: migrations are
+    // applied by name, so the order in this list only matters to that test. It reads `suspensions` from team-0015 and alters nothing.
+    name: "team-0016-penalties",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS penalties (
+          id TEXT PRIMARY KEY,
+          game_id TEXT NOT NULL REFERENCES games(id),
+          team_id TEXT NOT NULL REFERENCES teams(id),
+          seq INTEGER,
+          player_ref TEXT,
+          person_id TEXT REFERENCES people(id),
+          sheet_name TEXT NOT NULL DEFAULT '',
+          period TEXT NOT NULL CHECK (period IN ('1','2','3','OT','')),
+          clock TEXT NOT NULL DEFAULT '', infraction TEXT NOT NULL DEFAULT '',
+          seconds INTEGER,
+          class TEXT NOT NULL CHECK (class IN ('minor','double','major','misconduct','game','match','bench','shot','unknown')),
+          source TEXT NOT NULL CHECK (source IN ('league','upload','ca')),
+          pim_mismatch INTEGER NOT NULL DEFAULT 0,
+          entered_by TEXT NOT NULL,
+          created_at INTEGER NOT NULL, superseded_at INTEGER,
+          CHECK (source <> 'ca' OR person_id IS NOT NULL)
+        );
+        CREATE INDEX IF NOT EXISTS penalties_game ON penalties(game_id);
+        CREATE INDEX IF NOT EXISTS penalties_person ON penalties(person_id) WHERE person_id IS NOT NULL;
+        CREATE INDEX IF NOT EXISTS penalties_player ON penalties(player_ref) WHERE player_ref IS NOT NULL;
+        CREATE TABLE IF NOT EXISTS discipline_events (
+          id TEXT PRIMARY KEY,
+          kind TEXT NOT NULL CHECK (kind IN ('three-penalty','major','game-misconduct','match','ineligible-forfeit')),
+          person_id TEXT NOT NULL REFERENCES people(id), team_id TEXT NOT NULL REFERENCES teams(id),
+          game_id TEXT NOT NULL REFERENCES games(id),
+          local_date TEXT NOT NULL,
+          ordinal INTEGER NOT NULL CHECK (ordinal >= 1),
+          minimum INTEGER CHECK (minimum >= 1),
+          open_ended INTEGER NOT NULL DEFAULT 0 CHECK (open_ended IN (0,1)),
+          league_decides INTEGER NOT NULL DEFAULT 0 CHECK (league_decides IN (0,1)),
+          basis TEXT NOT NULL,
+          warning TEXT CHECK (warning IN ('open','published','dismissed','expired','withdrawn')),
+          suspension_id TEXT REFERENCES suspensions(id),
+          dismiss_reason TEXT CHECK (dismiss_reason IN ('league-none','sheet-wrong','other')),
+          decided_by TEXT, decided_at INTEGER, version INTEGER NOT NULL DEFAULT 0,
+          opened_at INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS discipline_events_person ON discipline_events(person_id, local_date);
+      `);
+    },
+  },
+  {
     // Reserved as team-0018 (league sources, design 3.1), appended after 0019 and 0020, which landed first. Migrations are
     // applied by name, so the order in this list is what counts. A team's league source is one row; no row is None.
     // Linking a team to a league is how it chooses that league's source until a select exists, so a link stored for a team

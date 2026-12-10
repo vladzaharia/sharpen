@@ -1,3 +1,4 @@
+import type { PenaltyClass } from "../evaluate";
 import type {
   FeedRequest,
   FeedResponse,
@@ -122,6 +123,12 @@ export interface LeagueSource extends SourceDescriptor {
   /** The KV prefix of pages staged per game until they compose one record. */
   staging?: { prefix: string };
   uploads?: readonly UploadTemplate[];
+  /** The class of a penalty from what the source prints, for a source that publishes penalties; without it a row reads as unknown. */
+  penaltyClass?(row: {
+    infraction: string;
+    seconds: number | null;
+    player: boolean;
+  }): PenaltyClass;
 }
 
 /** A job's id: `name:key[:when][:part]`. Only the engine builds ids. */

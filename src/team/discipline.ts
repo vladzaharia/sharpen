@@ -12,6 +12,10 @@ import {
   type Run,
   review,
 } from "./league/sync";
+
+export * from "./evaluate";
+
+import { evaluateAll, evaluateLinked, settleWarnings } from "./penalties";
 import { rankDetail } from "./ranks";
 import { boundSets, ruleValue } from "./rules/store";
 
@@ -230,6 +234,8 @@ function insert(
   const after = suspension(sql, id) as SuspensionRow;
   audit(sql, after, null, actorId, row.created_at);
   emit(sql, { kind: "created", suspension: after, before: null, actorId });
+  // A suspension of the person closes the early warning it answers (18.6).
+  settleWarnings(sql, row.person_id);
   return after;
 }
 
@@ -799,6 +805,8 @@ export function leagueLinkConfirmed(
     )
     .toArray())
     recountPerson(sql, row.person_id, now);
+  // Penalties the league listed under this player count for the person now.
+  evaluateLinked(sql, provider, leagueRef, playerRef, now);
   return created;
 }
 
@@ -1369,6 +1377,8 @@ export function recountAll(sql: Sql, now: number) {
     )
     .toArray())
     recountPerson(sql, person_id, now);
+  // A rule value changed: the early warnings follow it.
+  evaluateAll(sql, now);
 }
 
 /** Runs a suspension write, then recounts every person it changed, in the same transaction. */
