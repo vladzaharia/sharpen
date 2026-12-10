@@ -74,7 +74,7 @@ describe("calendar parser: time forms", () => {
       localTime: "19:30",
     });
     expect(skips.unknownZone).toBe(2);
-    expect(batch.coverage.complete).toBe(false);
+    expect(batch.coverage.complete).toBe(true);
     expect(batch.warnings).toContain("2 events in an unknown zone skipped.");
     // The calendar's own zone is reported, not applied.
     expect(zone).toBe("America/Denver");
@@ -105,7 +105,7 @@ describe("calendar parser: time forms", () => {
       localDate: "2030-03-10",
       localTime: "03:30",
     });
-    expect(batch.coverage.complete).toBe(false);
+    expect(batch.coverage.complete).toBe(true);
   });
 });
 
@@ -220,7 +220,44 @@ describe("calendar parser: events", () => {
     );
     expect(batch.games?.map((g) => g.localTime)).toEqual(["02:30"]);
     expect(skips.ambiguousTime).toBe(2);
-    expect(batch.coverage.complete).toBe(false);
+    expect(batch.coverage.complete).toBe(true);
+  });
+
+  it("keeps a feed complete when events are understood and not imported", () => {
+    const odd = (n: number, start: string) =>
+      `BEGIN:VEVENT\nUID:z${n}@example.test\n${start}\nSUMMARY:Pelicans vs Otters\nEND:VEVENT\n`;
+    const { batch, skips } = batchOf(
+      wrap(
+        event(1) +
+          event(2) +
+          odd(1, "DTSTART:20291104T083000Z") +
+          odd(2, "DTSTART:20291104T013000") +
+          odd(3, "DTSTART:20290311T023000") +
+          odd(4, "DTSTART;TZID=Mars/Base:20300115T040000"),
+      ),
+    );
+    expect(batch.games).toHaveLength(2);
+    expect(batch.coverage.complete).toBe(true);
+    expect(skips.ambiguousTime + skips.unknownZone).toBe(4);
+    expect(batch.warnings).toHaveLength(2);
+  });
+
+  it("reads the opponent before a trailing at, and the rink from it only when there is no location", () => {
+    expect(
+      opponentOf("Pelicans vs Otters at Main Rink", "Pelicans"),
+    ).toMatchObject({ opponent: "Otters", home: true, rink: "Main Rink" });
+    const text = (loc: string) =>
+      wrap(
+        `BEGIN:VEVENT\nUID:r@example.test\nDTSTART:20300115T040000Z\nSUMMARY:Pelicans vs Otters at Main Rink\n${loc}END:VEVENT\n`,
+      );
+    expect(gamesOf(text(""))[0]).toMatchObject({
+      away: { name: "Otters" },
+      rink: "Main Rink",
+    });
+    expect(gamesOf(text("LOCATION:North Rink\n"))[0]).toMatchObject({
+      away: { name: "Otters" },
+      rink: "North Rink",
+    });
   });
 
   it("accepts only events within the window around now", () => {

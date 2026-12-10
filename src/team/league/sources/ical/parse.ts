@@ -408,7 +408,7 @@ const same = (a: string, b: string) =>
 export function opponentOf(
   summary: string,
   teamName: string,
-): { opponent: string; home: boolean } | null {
+): { opponent: string; home: boolean; rink?: string } | null {
   const words = summary.split(" ").filter((w) => w !== "");
   for (let i = 1; i < words.length - 1; i++) {
     const word = (words[i] as string).toLowerCase();
@@ -416,7 +416,7 @@ export function opponentOf(
     const at = word === "@" || word === "at";
     if (!vs && !at) continue;
     const left = words.slice(0, i).join(" ");
-    const right = words.slice(i + 1).join(" ");
+    let right = words.slice(i + 1).join(" ");
     const teamLeft = teamName !== "" && same(left, teamName);
     const teamRight = teamName !== "" && same(right, teamName);
     // " at " is also a word in practice names: it is a game only when a side is the team.
@@ -424,6 +424,12 @@ export function opponentOf(
     // The visitor is on the left of an @ or "at", the host on the left of a vs.
     const leftHome = vs;
     if (teamRight) return { opponent: left, home: !leftHome };
+    // "A vs B at C": C is where, not part of the opponent's name.
+    const where = vs ? /^(.+?) at (.+)$/i.exec(right) : null;
+    if (where) {
+      right = where[1] as string;
+      return { opponent: right, home: leftHome, rink: where[2] as string };
+    }
     return { opponent: right, home: leftHome };
   }
   return null;
@@ -557,7 +563,7 @@ export function calendarBatch(
       seasonRef: ctx.seasonRef,
       localDate: at.zdt.toPlainDate().toString(),
       localTime: `${String(at.zdt.hour).padStart(2, "0")}:${String(at.zdt.minute).padStart(2, "0")}`,
-      rink: event.location,
+      rink: event.location || found.rink || "",
       home: found.home ? team : other,
       away: found.home ? other : team,
       status: event.status === "CANCELLED" ? "cancelled" : "scheduled",
@@ -569,12 +575,7 @@ export function calendarBatch(
   // event clears `complete`, so the engine counts no miss on a partial feed. Skipped by design is a warning only:
   // clearing `complete` for it would fail every sync of a calendar that holds a picture day.
   const lost =
-    skips.badTime +
-    skips.ambiguousTime +
-    skips.unknownZone +
-    skips.missingFields +
-    skips.malformed +
-    skips.overCap;
+    skips.badTime + skips.missingFields + skips.malformed + skips.overCap;
   const note = (n: number, one: string, many: string, why: string) => {
     if (n) batch.warnings.push(`${plural(n, one, many)} ${why}`);
   };
