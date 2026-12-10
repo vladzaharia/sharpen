@@ -412,6 +412,17 @@ export const profileQuery = (guild: string, id?: string) =>
     queryFn: ({ signal }) =>
       get<ProfileContext>("/api/profile", { guild, values: { id }, signal }),
   });
+/** A manager or administrator's view of a person's phone number; `edit` is false for anyone else. */
+export const personPhoneQuery = (guild: string, person: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(guild), "person-phone", person],
+    queryFn: ({ signal }) =>
+      get<{ phone: string | null; edit: boolean }>("/api/person-phone", {
+        guild,
+        values: { person },
+        signal,
+      }),
+  });
 export const directoryQuery = (guild: string, q = "", offset = 0) =>
   queryOptions({
     queryKey: [...workspaceKey(guild), "people", q, offset],

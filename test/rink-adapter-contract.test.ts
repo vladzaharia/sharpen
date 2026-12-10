@@ -7,6 +7,7 @@ import {
 import { PACKS, rinkSource, SEATTLE } from "../src/stick-puck/packs/index";
 import {
   SESSION_KINDS,
+  type Session,
   type SessionKind,
   type SourceRequest,
 } from "../src/stick-puck/types";
@@ -158,16 +159,31 @@ describe.each(ids)("adapter %s", (id) => {
       from: "2026-12-14",
       to: "2026-12-27",
     }).find((r) => r.adapter === id) as SourceRequest;
-    const meta = (last: number) =>
-      JSON.stringify({ meta: { page: { "last-page": last } } });
+    const page = fixture.page;
+    if (!page) throw new Error(`${id} pages and its fixture has no page`);
     let request: SourceRequest | null = first;
     let pages = 0;
     while (request && pages < limit) {
       pages++;
-      request = adapter.next(request, meta(limit));
+      request = adapter.next(request, page(pages, limit));
     }
     expect(request).toBeNull();
     expect(pages).toBe(limit);
     expect(() => adapter.next?.(first, "{}")).toThrow();
+  });
+
+  it("merges its pages into the sessions of the whole", () => {
+    if (!adapter.merge || !fixture.page) {
+      expect(adapter.merge === undefined).toBe(fixture.page === undefined);
+      return;
+    }
+    const pages = [1, 2].map((n) =>
+      (fixture.page as NonNullable<Fixture["page"]>)(n, 2),
+    );
+    const byRef = (a: Session, b: Session) =>
+      `${a.rinkId}:${a.ref}`.localeCompare(`${b.rinkId}:${b.ref}`);
+    const whole = parse(adapter.merge([fixture.body()])).sort(byRef);
+    expect(whole.length).toBeGreaterThan(0);
+    expect(parse(adapter.merge(pages)).sort(byRef)).toEqual(whole);
   });
 });

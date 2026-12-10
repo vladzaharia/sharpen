@@ -43,6 +43,7 @@ import { effectiveRank } from "./ranks";
 import { dmReminders, dmRemindersSubmit } from "./reminders";
 import { rulesAutocomplete, rulesCommand, rulesMore } from "./rules/discord";
 import { statsHandler } from "./stats-discord";
+import { DM_SUB_HANDLERS, SUB_HANDLERS } from "./subs-discord";
 
 /**
  * Server components: `tm:<scope>:<subject>[:<action>[:<arg>]]` (design 8.9).
@@ -76,7 +77,8 @@ export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
     const handler =
       (arg ? ANSWER_FOR[action] : undefined) ??
       GAME_HANDLERS[action] ??
-      MANAGE_HANDLERS[action];
+      MANAGE_HANDLERS[action] ??
+      SUB_HANDLERS[action];
     if (!handler) throw unknownControl();
     return handler(context);
   },
@@ -127,6 +129,7 @@ export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
 /** Direct-message handlers, by the action at the end of `tm:dm:<guildId>:<subject>:<action>`. */
 export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
   ...DM_GAME_HANDLERS,
+  ...DM_SUB_HANDLERS,
   "no-thanks": noThanks,
   ranks: dmRanks,
   "ranks-submit": dmRanksSubmit,
