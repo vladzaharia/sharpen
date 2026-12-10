@@ -2,10 +2,14 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
+vi.hoisted(() => {
+  vi.stubGlobal("location", new URL("https://sharpen.example/"));
+});
+
+import { JerseyNumber } from "../web/player";
+
 describe("JerseyNumber", () => {
-  it("shows the number exactly as stored", async () => {
-    vi.stubGlobal("location", new URL("https://sharpen.example/"));
-    const { JerseyNumber } = await import("../web/player");
+  it("shows the number exactly as stored", () => {
     for (const number of ["00", "07"]) {
       const html = renderToStaticMarkup(
         createElement(JerseyNumber, { number }),
