@@ -283,6 +283,38 @@ export const dutiesOf = (sql: Sql, gameId: string, personId: string): Duty[] =>
     .filter((row) => row.personId === personId)
     .map((row) => row.duty);
 
+/** `dutiesOf` for several games from one read of who holds what, each person's duties in the fixed duty order. */
+export function dutiesHeldBy(
+  sql: Sql,
+  games: readonly { id: string; team_id: string }[],
+  personId: string,
+): Map<string, Duty[]> {
+  const out = new Map<string, Duty[]>();
+  if (games.length === 0) return out;
+  const mine = new Map<string, Set<string>>();
+  for (const row of sql
+    .exec<{ game_id: string; duty: string }>(
+      `SELECT game_id, duty FROM game_duties WHERE person_id = ? AND game_id IN (${games.map(() => "?").join(",")})`,
+      personId,
+      ...games.map((game) => game.id),
+    )
+    .toArray())
+    mine.set(row.game_id, (mine.get(row.game_id) ?? new Set()).add(row.duty));
+  const on = new Map<string, Duty[]>();
+  for (const game of games) {
+    if (!mine.has(game.id)) continue;
+    if (!on.has(game.team_id))
+      on.set(game.team_id, dutiesOn(sql, game.team_id));
+    out.set(
+      game.id,
+      (on.get(game.team_id) as Duty[]).filter((duty) =>
+        mine.get(game.id)?.has(duty),
+      ),
+    );
+  }
+  return out;
+}
+
 const PASS = "pass:";
 const ROTATION = "rotation";
 /** Marks a passer who left (Out, Maybe, the waitlist) rather than pressing Can't do it. */

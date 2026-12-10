@@ -567,6 +567,46 @@ describe("Player API reads", () => {
     );
   });
 
+  it("a 60-game Results list reads the database a fixed number of times", async () => {
+    await seed();
+    for (let n = 0; n < 60; n++)
+      await addGame(la("2026-10-01", "19:00") + n * 3600, "t1", {
+        status: "final",
+        goals: [3, 2],
+      });
+    const queries = (now: number) =>
+      inServer((sql, core) => {
+        let count = 0;
+        const counted = new Proxy(sql, {
+          get: (target, key) =>
+            key === "exec"
+              ? (...args: Parameters<typeof sql.exec>) => {
+                  count++;
+                  return target.exec(...args);
+                }
+              : Reflect.get(target, key),
+        });
+        const list = playerRead(
+          {
+            core,
+            sql: counted,
+            actorId: userId,
+            actorName: "Skater",
+            personId: "me",
+            rank: () => "player",
+            now,
+            zone: ZONE,
+          },
+          "games",
+          { segment: "results" },
+        ) as PlayerGames;
+        return { count, rows: list.games.length };
+      });
+    const { count, rows } = await queries(la("2026-12-15", "09:00"));
+    expect(rows).toBe(60);
+    expect(count).toBeLessThanOrEqual(12);
+  });
+
   it("the game view lists duties with holders and lets the holder pass their own", async () => {
     await seed();
     const id = await addGame(la("2026-12-21", "19:00"), "t1");

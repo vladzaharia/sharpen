@@ -10,12 +10,17 @@ import {
   opponentLogoPath,
 } from "../team/card";
 import { spotLine } from "../team/dm-messages";
-import { dutiesOf, gameDuties } from "../team/duties";
-import { answersOf, clashWith } from "../team/my-games";
+import { dutiesHeldBy, gameDuties } from "../team/duties";
+import { answersOf, clashingGames } from "../team/my-games";
 import { placeLine } from "../team/place";
 import type { Rank } from "../team/ranks";
-import { RESULT_WAIT, resultSummary, scoreWords } from "../team/result";
-import { publishedSpot } from "../team/roster";
+import {
+  mvpNames,
+  RESULT_WAIT,
+  resultSummary,
+  scoreWords,
+} from "../team/result";
+import { publishedSpots, type Spot } from "../team/roster";
 import { gameStats, leaders } from "../team/stats";
 import { benchCount, waitingFor, waitlistPlace } from "../team/waitlist";
 import { people, whoIsIn } from "../team/whos-in";
@@ -77,18 +82,6 @@ export const gameDayFlag = (
     ? { gameDay: true }
     : {};
 
-/** A final game this person was In for and the roll call marked absent. */
-const noShowOf = (sql: Sql, gameId: string, personId: string | undefined) =>
-  !!personId &&
-  sql
-    .exec(
-      `SELECT 1 FROM attendance t JOIN availability a ON a.game_id = t.game_id AND a.person_id = t.person_id
-       WHERE t.game_id = ? AND t.person_id = ? AND t.status = 'no_show' AND a.status = 'in'`,
-      gameId,
-      personId,
-    )
-    .toArray().length > 0;
-
 const isFinal = (row: Pick<Row, "status">) =>
   row.status === "final" || row.status === "forfeit";
 
@@ -149,21 +142,84 @@ function myAnswer(row: AnswerRow): MyAnswer {
   };
 }
 
-/** One game as a row for this viewer; the same words as Discord wherever Discord has them. */
-export function gameRow(ctx: PlayerCtx, row: Row): PlayerGameRow {
+/** What one list of games needs from the database for this viewer, read once per kind for all the games. */
+type RowFacts = {
+  answers: Map<string, AnswerRow>;
+  duties: Map<string, string[]>;
+  spots: Map<string, Spot>;
+  mvps: Map<string, string>;
+  noShows: Set<string>;
+  clashes: Set<string>;
+};
+
+/** The reads behind `gameRow`, one query per kind over every game listed. */
+export function rowFacts(ctx: PlayerCtx, rows: readonly Row[]): RowFacts {
   const { sql, personId, now } = ctx;
-  const mine = personId
-    ? answersOf(sql, personId, [row]).get(row.id)
-    : undefined;
+  const ids = rows.map((row) => row.id);
+  const finals = rows.filter((row) => stateOf(row, now) === "final");
+  const none = {
+    answers: new Map(),
+    duties: new Map(),
+    spots: new Map(),
+    mvps: mvpNames(
+      sql,
+      finals.map((row) => row.id),
+    ),
+    noShows: new Set<string>(),
+    clashes: new Set<string>(),
+  };
+  if (!personId || rows.length === 0) return none;
+  const answers = answersOf(sql, personId, rows);
+  const marks = (list: readonly string[]) => list.map(() => "?").join(",");
+  const finalIds = finals.map((row) => row.id);
+  return {
+    ...none,
+    answers,
+    duties: dutiesHeldBy(sql, rows, personId),
+    spots: publishedSpots(
+      sql,
+      ids.filter((id) => answers.get(id)?.status === "in"),
+      personId,
+    ),
+    noShows: new Set(
+      finalIds.length === 0
+        ? []
+        : sql
+            .exec<{ game_id: string }>(
+              `SELECT t.game_id FROM attendance t JOIN availability a ON a.game_id = t.game_id AND a.person_id = t.person_id
+               WHERE t.person_id = ? AND t.status = 'no_show' AND a.status = 'in' AND t.game_id IN (${marks(finalIds)})`,
+              personId,
+              ...finalIds,
+            )
+            .toArray()
+            .map((r) => r.game_id),
+    ),
+    clashes: clashingGames(
+      sql,
+      personId,
+      rows.filter((row) => stateOf(row, now) === "scheduled"),
+      now,
+      ctx.rank,
+    ),
+  };
+}
+
+/** One game as a row for this viewer; the same words as Discord wherever Discord has them. */
+export function gameRow(
+  ctx: PlayerCtx,
+  row: Row,
+  facts: RowFacts = rowFacts(ctx, [row]),
+): PlayerGameRow {
+  const { sql, personId, now } = ctx;
+  const mine = facts.answers.get(row.id);
   const reconfirm = mine?.reconfirm === 1;
-  const place = waitlistFor(sql, row.id, personId);
-  const duties = personId ? dutiesOf(sql, row.id, personId) : [];
+  // Only a player whose own answer holds a place on the waitlist is looked up further.
+  const place =
+    mine?.wait_seq != null ? waitlistFor(sql, row.id, personId) : null;
+  const duties = facts.duties.get(row.id) ?? [];
   const spot =
-    personId && mine?.status === "in" && !reconfirm
-      ? publishedSpot(sql, row.id, personId)
-      : undefined;
+    mine?.status === "in" && !reconfirm ? facts.spots.get(row.id) : undefined;
   const state = stateOf(row, now);
-  const summary = state === "final" ? resultSummary(sql, row.id) : null;
   const words = scoreWords(row);
   return {
     id: row.id,
@@ -192,7 +248,7 @@ export function gameRow(ctx: PlayerCtx, row: Row): PlayerGameRow {
       !!personId &&
       state === "scheduled" &&
       mine?.status !== "out" &&
-      clashWith(sql, personId, row, now, ctx.rank) !== undefined,
+      facts.clashes.has(row.id),
     result:
       state === "final"
         ? {
@@ -200,10 +256,10 @@ export function gameRow(ctx: PlayerCtx, row: Row): PlayerGameRow {
             unofficial: words?.unofficial ?? false,
             goalsFor: row.goals_for,
             goalsAgainst: row.goals_against,
-            mvp: summary?.mvp ?? null,
+            mvp: facts.mvps.get(row.id) ?? null,
           }
         : null,
-    mark: state === "final" && noShowOf(sql, row.id, personId) ? NO_SHOW : null,
+    mark: state === "final" && facts.noShows.has(row.id) ? NO_SHOW : null,
   };
 }
 
@@ -215,6 +271,11 @@ function waitlistFor(sql: Sql, gameId: string, personId: string | undefined) {
     (w) => w.personId === personId,
   )?.kind;
   return seat ? { place, seat } : null;
+}
+
+function listed(ctx: PlayerCtx, rows: Row[]): PlayerGameRow[] {
+  const facts = rowFacts(ctx, rows);
+  return rows.map((r) => gameRow(ctx, r, facts));
 }
 
 /** Every game the viewer may read: their teams', plus any they were asked to sub in. */
@@ -395,7 +456,7 @@ export function gamesView(
     );
     return {
       ...base,
-      games: rows.map((r) => gameRow(ctx, r)),
+      games: listed(ctx, rows),
       divider: dividerAt(ctx),
     };
   }
@@ -405,7 +466,7 @@ export function gamesView(
     ...args,
     LIMIT,
   );
-  return { ...base, games: rows.map((r) => gameRow(ctx, r)) };
+  return { ...base, games: listed(ctx, rows) };
 }
 
 /** The game screen; null when the game is not the viewer's to read. */
