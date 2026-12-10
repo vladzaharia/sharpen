@@ -236,13 +236,13 @@ import {
   reservationCard,
   type SessionConfig,
 } from "./model";
-import { playerRead } from "./player/home";
-import type { PlayerReply, PlayerView } from "./player/views";
 import {
   type PlayerEnv,
   parsePlayerAction,
   runPlayerAction,
 } from "./player/actions";
+import { playerRead } from "./player/home";
+import type { PlayerReply, PlayerView } from "./player/views";
 import {
   type GuildMember,
   newLabelCode,
@@ -317,12 +317,12 @@ import {
   type RefusalCode,
   touchGame,
 } from "./team/gameday";
+import * as bench from "./team/gameday-bench";
 import {
   applyCaptainOp,
   gamedayDiscipline,
   isCaptainAction,
 } from "./team/gameday-captain";
-import * as bench from "./team/gameday-bench";
 import { applyGameOp, isGameAction } from "./team/gameday-games";
 import { gamedayHome, gamedayPlayers } from "./team/gameday-home";
 import { applyLineupOp, isLineupAction } from "./team/gameday-lineup";

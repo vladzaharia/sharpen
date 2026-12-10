@@ -10,10 +10,10 @@ import {
   MERGED_COLUMNS,
 } from "../src/team/merge";
 import { teamModule } from "../src/team/module";
-import { replyAsk } from "../src/team/sub-asks";
 import { playersView } from "../src/team/players";
 import { savePositions } from "../src/team/positions";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
+import { replyAsk } from "../src/team/sub-asks";
 import {
   admin,
   failure,
