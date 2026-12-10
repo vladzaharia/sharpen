@@ -4283,3 +4283,110 @@
     inline-size: 10.5rem;
   }
 }
+
+/* Setup: the steps of a new server */
+@layer features {
+  .setup {
+    display: grid;
+    gap: var(--space);
+    inline-size: min(100%, 42rem);
+    margin-inline: auto;
+    align-content: start;
+    min-inline-size: 0;
+  }
+  .setup-steps {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: var(--space-sm);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .setup-step {
+    display: grid;
+    gap: 0.35rem;
+    min-inline-size: 0;
+    color: var(--muted);
+    font-size: var(--text-xs);
+  }
+  .setup-step__bar {
+    position: relative;
+    block-size: 0.25rem;
+    border-radius: 0.125rem;
+    background: var(--line);
+    overflow: hidden;
+  }
+  .setup-step__bar::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--brand);
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+  .setup-step[data-state="done"] .setup-step__bar::after,
+  .setup-step[data-state="current"] .setup-step__bar::after {
+    transform: scaleX(1);
+  }
+  .setup-step[data-state="current"] {
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .setup-step__bar::after {
+      transition: transform 0.3s ease-out;
+    }
+  }
+  .setup-step__label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .setup .form-grid {
+    align-items: start;
+  }
+  .setup-note {
+    margin: 0.25rem 0 0;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .setup-chirp {
+    margin: 0;
+    color: var(--muted);
+  }
+  .setup-actions {
+    justify-content: space-between;
+  }
+  .setup-actions__end {
+    display: flex;
+    gap: var(--space-sm);
+    margin-inline-start: auto;
+  }
+  .record[data-state="done"] {
+    box-shadow: inset var(--rail-width) 0 0 var(--rail-answer);
+    padding-inline-start: 0.75rem;
+  }
+  @media (max-width: 719px) {
+    .setup-step__label {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+  @media (max-width: 599px) {
+    .setup-actions {
+      flex-direction: column-reverse;
+      align-items: stretch;
+    }
+    .setup-actions__end {
+      flex-direction: column-reverse;
+      margin-inline-start: 0;
+    }
+    .setup-actions .button {
+      inline-size: 100%;
+    }
+  }
+}

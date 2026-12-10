@@ -640,7 +640,7 @@ function WorkspaceScope() {
     !gameday &&
     !pathname.startsWith("/teams/") &&
     !teamGames(pathname) &&
-    !(settingsOpen && pathname.startsWith("/settings")) &&
+    !(settingsOpen && managerPage(pathname)) &&
     ((!operator && !self) || (embedded && pathname === "/"))
   )
     return <OwnProfileRedirect guild={guild} />;
@@ -673,7 +673,7 @@ function WorkspaceScope() {
         gameday={gamedayOnly}
       >
         {pageOpen(pathname, operator, settingsOpen) ||
-        (settingsOpen && pathname.startsWith("/settings")) ? (
+        (settingsOpen && managerPage(pathname)) ? (
           <Outlet />
         ) : (
           <Suspense fallback={<Pending />}>
@@ -692,6 +692,9 @@ const teamGames = (pathname: string) =>
   pathname === "/players" ||
   pathname.startsWith("/games/");
 /** Whether the page shows its own content to this person, rather than their profile. */
+/** Settings and setup open for anyone who manages the server. */
+const managerPage = (pathname: string) =>
+  pathname.startsWith("/settings") || pathname === "/setup";
 const pageOpen = (pathname: string, operator: boolean, manager: boolean) =>
   operator ||
   (manager && (pathname.startsWith("/teams/") || teamGames(pathname)));
@@ -837,6 +840,8 @@ export function useTeamOverview(guild: string, enabled = true) {
   });
 }
 
+const ADD_SHARPEN = "add-sharpen";
+
 function DashboardShell({
   servers,
   children,
@@ -851,6 +856,8 @@ function DashboardShell({
   viewer?: { discord_id: string; discord_name: string; avatar?: string | null };
 }) {
   const { guild, operator, server } = useWorkspace();
+  const installUrl = useQuery({ ...serversQuery(), enabled: false }).data
+    ?.installUrl;
   // Organizer-only members may schedule and nothing else.
   // Games appear only while Teams is on: the server refuses the read otherwise.
   const teamsOn = useTeamOverview(guild, operator || settingsOpen);
@@ -932,25 +939,30 @@ function DashboardShell({
     });
   };
   const serverPicker =
-    !embedded && servers.length > 1 ? (
+    !embedded && (servers.length > 1 || installUrl) ? (
       <SelectField
         className="server-picker"
         label="Server"
         hideLabel
         value={guild}
         onValueChange={(value) => {
-          if (value && value !== guild) selectServer(value);
+          if (value === ADD_SHARPEN && installUrl)
+            window.open(installUrl, "_blank", "noopener");
+          else if (value && value !== guild) selectServer(value);
         }}
-        options={servers.map((item) => ({
-          value: item.id,
-          label: item.name,
-          content: (
-            <span className="actions">
-              <Avatar name={item.name} src={item.icon} size={26} />
-              {item.name}
-            </span>
-          ),
-        }))}
+        options={[
+          ...servers.map((item) => ({
+            value: item.id,
+            label: item.name,
+            content: (
+              <span className="actions">
+                <Avatar name={item.name} src={item.icon} size={26} />
+                {item.name}
+              </span>
+            ),
+          })),
+          ...(installUrl ? [{ value: ADD_SHARPEN, label: "Add Sharpen" }] : []),
+        ]}
         renderValue={() => (
           <span className="actions">
             {server && (

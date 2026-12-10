@@ -5,6 +5,7 @@ import {
   lazyRouteComponent,
 } from "@tanstack/react-router";
 import { labelScanCaseSensitive, routePaths } from "./routes";
+import { SetupEntry } from "./setup/entry";
 import { gated, Home } from "./sharpening-gate";
 import { NotFound, Workspace } from "./workspace";
 
@@ -22,7 +23,11 @@ const overview = createRoute({
   getParentRoute: () => root,
   path: "/",
   component: function Landing() {
-    return <Home Overview={OverviewPage} />;
+    return (
+      <SetupEntry>
+        <Home Overview={OverviewPage} />
+      </SetupEntry>
+    );
   },
 });
 const dashboard = createRoute({
@@ -64,6 +69,11 @@ const settingsSection = createRoute({
     () => import("./settings/page"),
     "SettingsSection",
   ),
+});
+const setup = createRoute({
+  getParentRoute: () => root,
+  path: "/setup",
+  component: lazyRouteComponent(() => import("./setup/page"), "SetupPage"),
 });
 const people = createRoute({
   getParentRoute: () => root,
@@ -166,6 +176,7 @@ export const router = createRouter({
     requests,
     settings,
     settingsSection,
+    setup,
     people,
     profile,
     teams,
