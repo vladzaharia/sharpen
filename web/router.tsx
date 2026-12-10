@@ -149,6 +149,15 @@ const gameday = createRoute({
     "GameDay",
   ),
 });
+/** A team view is the file `apps/gameday/views/<view>.tsx`; the entry resolves it by name. */
+const gamedayView = createRoute({
+  getParentRoute: () => root,
+  path: "/apps/gameday/team/$view",
+  component: lazyRouteComponent(
+    () => import("./apps/gameday/gameday"),
+    "GameDay",
+  ),
+});
 const gamedayGame = createRoute({
   getParentRoute: () => root,
   path: "/apps/gameday/$gameId",
@@ -182,6 +191,7 @@ export const router = createRouter({
     labelScan,
     apps,
     gameday,
+    gamedayView,
     gamedayGame,
   ]),
   // Discord snowflakes must remain strings, including when passed in a URL.
