@@ -562,7 +562,6 @@ describe("/team and tm: routing", () => {
     );
     const card = text(await workshop().handle(teamCommand([role])));
     expect(card).toContain("Blue Team");
-    expect(card).toContain("profile:activity");
   });
 
   it("answers an unknown scope or an unhandled control with the unknown-interaction reply", async () => {

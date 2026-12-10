@@ -125,7 +125,7 @@ export const REMINDER_LEVELS = [
   {
     value: "essentials",
     label: "Essentials",
-    emoji: "reminder_off",
+    emoji: undefined,
     description: "Changes and cancellations",
   },
 ] as const;
@@ -167,6 +167,15 @@ export const GOING = "Going";
 export const IM_GOING = "I’m going";
 export const CONTINUED = "continued";
 export const ARENA_SITE = "Arena site";
+/** A time zone as people say it: "Pacific Time", never the IANA name. */
+export const timeZoneName = (timeZone: string) =>
+  new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "longGeneric" })
+    .formatToParts(0)
+    .find((part) => part.type === "timeZoneName")?.value ?? timeZone;
+
+/** Why league games cannot be read today. */
+export const LEAGUE_UNREADABLE =
+  "Can't read league games today. Try again tomorrow";
 
 /** The profile destination, one spelling in the header, the menu and the page. */
 export const MY_PROFILE = "My profile";

@@ -483,7 +483,7 @@ describe("claim", () => {
         teamId: "t1",
         gameId: g,
         mention: true,
-        title: "Cancelled",
+        title: "Late out",
         lines: [],
         now: nowSeconds(),
       }),
@@ -524,7 +524,7 @@ describe("claim", () => {
         teamId: "t1",
         gameId: g,
         mention: true,
-        title: "Cancelled",
+        title: "Late out",
         lines: [],
         now: nowSeconds(),
       }),
@@ -569,7 +569,7 @@ describe("the Captains thread", () => {
         teamId: "t1",
         gameId: g,
         mention: true,
-        title: "Cancelled",
+        title: "Late out",
         lines: ["Was now"],
         now: nowSeconds(),
       }),
@@ -622,7 +622,7 @@ describe("the Captains thread", () => {
     await alarm();
     const sent = path(`/channels/${thread}/messages`, "POST");
     expect(sent.length).toBeGreaterThanOrEqual(1);
-    const alertSend = sent.find((c) => text(c.body).includes("Cancelled"));
+    const alertSend = sent.find((c) => text(c.body).includes("Late out"));
     expect(alertSend).toBeDefined();
     expect(
       (
@@ -630,7 +630,7 @@ describe("the Captains thread", () => {
       ).allowed_mentions?.users.sort(),
     ).toEqual([kim, raj]);
     expect(text(alertSend?.body)).toContain(`<@${kim}>`);
-    expect(text(alertSend?.body)).toContain("Manage Game");
+    expect(text(alertSend?.body)).toContain("Manage game");
   });
 
   it("links every post the loop publishes into its own server", async () => {
@@ -976,7 +976,7 @@ describe("the direct message fallback", () => {
           teamId: "t1",
           gameId: g,
           mention: true,
-          title: "Cancelled",
+          title: "Late out",
           lines: ["Was soon"],
           now: nowSeconds(),
         }),
@@ -1033,7 +1033,7 @@ describe("the direct message fallback", () => {
         teamId: "t1",
         gameId: g,
         mention: true,
-        title: "Cancelled",
+        title: "Late out",
         lines: [],
         now: nowSeconds(),
       }),
@@ -1053,7 +1053,7 @@ describe("the direct message fallback", () => {
         teamId: "t1",
         gameId: g,
         mention: true,
-        title: "Cancelled",
+        title: "Late out",
         lines: [],
         now: nowSeconds(),
       }),
@@ -1079,7 +1079,7 @@ describe("the direct message fallback", () => {
         teamId: "t1",
         gameId: g,
         mention: true,
-        title: "Cancelled",
+        title: "Late out",
         lines: [],
         now: nowSeconds(),
       }),
@@ -1174,7 +1174,7 @@ describe("quiet hours", () => {
 });
 
 describe("the status card", () => {
-  it("is posted with the card, edited in place as answers change, and has Manage Game", async () => {
+  it("is posted with the card, edited in place as answers change, and has Manage game", async () => {
     await seed();
     const g = await game(nowSeconds() + 30 * HOUR);
     discord();

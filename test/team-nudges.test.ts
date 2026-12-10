@@ -795,7 +795,7 @@ describe("DM answer buttons", () => {
     member([role]);
     await workshop().handleDm(press("out", g));
     const refused = text(await workshop().handleDm(press("late", g)));
-    expect(refused).toContain("Answer In first");
+    expect(refused).toContain("Answer in first");
     expect(refused).toContain(`tm:dm:${guildId}:${g}:in`);
     expect(refused).not.toContain("Open Sharpen");
   });
@@ -806,12 +806,12 @@ describe("DM answer buttons", () => {
     await answer(g, pa.id, "in");
     member([role]);
     const late = text(await workshop().handleDm(press(`late`, `gd:${g}`)));
-    for (const kept of ["Today", "Lineup not out yet", "Running late"])
+    for (const kept of ["Game today", "Lineup not out yet", "Running late"])
       expect(late).toContain(kept);
     expect(late).not.toContain("You haven't answered");
     expect(late).toContain(`tm:dm:${guildId}:gd:${g}:out`);
     const out = text(await workshop().handleDm(press(`out`, `gd:${g}`)));
-    expect(out).toContain("Today");
+    expect(out).toContain("Game today");
     expect(out).toContain("You're out");
     expect(out).toContain(`tm:dm:${guildId}:gd:${g}:in`);
     expect((await status(g, pa.id))?.status).toBe("out");

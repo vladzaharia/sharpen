@@ -1,6 +1,6 @@
 import type { Core, ProfileSection } from "../core/module";
 import { escapeMarkdown } from "../discord-layout";
-import { numberEmoji, textEmoji } from "../emojis";
+import { textEmoji } from "../emojis";
 import { currentRoster, playerTarget, type RosterRow } from "./league/matching";
 import { leagueName, playerPage } from "./players";
 
@@ -24,9 +24,7 @@ export const logo = (team: Team | undefined) =>
     ? `<:${team.logo_emoji_name ?? "team"}:${team.logo_emoji_id}>`
     : textEmoji("team");
 export const jersey = (number: string, name: string) =>
-  [number ? `${numberEmoji(number)} #${number}` : "", escapeMarkdown(name)]
-    .filter(Boolean)
-    .join(" ");
+  [number ? `#${number}` : "", escapeMarkdown(name)].filter(Boolean).join(" ");
 
 /** The server id segment of a league player: `khl.9941.900001` (server subjects carry no colons). */
 export const serverSubject = (target: string) => target.replaceAll(":", ".");
@@ -48,7 +46,7 @@ export function leagueButton(row: RosterRow) {
     row.season_ref,
   );
   return url
-    ? [{ type: 2 as const, style: 5 as const, label: "League Profile", url }]
+    ? [{ type: 2 as const, style: 5 as const, label: "League profile", url }]
     : [];
 }
 
@@ -149,7 +147,7 @@ export function linkSection(core: Core, personId: string): ProfileSection {
         buttons.push({
           type: 2,
           style: 2,
-          label: "Ask for Access",
+          label: "Ask for access",
           custom_id: `tm:me:${team.id}:ask-access`,
         });
     }
@@ -168,13 +166,13 @@ export function linkSection(core: Core, personId: string): ProfileSection {
       {
         type: 2,
         style: 1,
-        label: "That's Me",
+        label: "That's me",
         custom_id: `tm:me:${serverSubject(only)}:claim`,
       },
       {
         type: 2,
         style: 2,
-        label: "Not Me",
+        label: "Not me",
         custom_id: `tm:me:${serverSubject(only)}:not-me`,
       },
       ...leagueButton(row),
@@ -184,7 +182,7 @@ export function linkSection(core: Core, personId: string): ProfileSection {
     buttons.push({
       type: 2,
       style: 2,
-      label: "Is This Me?",
+      label: "Is this me?",
       custom_id: "tm:me:-:link",
     });
   }

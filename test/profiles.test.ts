@@ -411,7 +411,7 @@ describe("profiles and team registration", () => {
           .one().response,
     );
     expect(queued).toContain("10 passes");
-    expect(queued).toContain("Go Back");
+    expect(queued).toContain("Go back");
     const back = interaction({
       type: 3,
       data: { custom_id: `sharpen:revise-hollow:${changing.id}` },

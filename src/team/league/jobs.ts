@@ -1,4 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
+import { LEAGUE_UNREADABLE } from "../../copy";
 import type { Core } from "../../core/module";
 import { InputError } from "../../errors";
 import { applySuspensions } from "../discipline";
@@ -80,8 +81,7 @@ export function requestReplan(core: Core, now = Math.floor(Date.now() / 1000)) {
   core.storage.kv.put(REPLAN_KEY, now);
 }
 
-export const SYNC_PAUSED =
-  "League updates are paused until tomorrow. Upload the schedule to add games now.";
+export const SYNC_PAUSED = LEAGUE_UNREADABLE;
 
 const seconds = () => Math.floor(Date.now() / 1000);
 const payloadOf = (row: JobRow) => JSON.parse(row.payload) as JobPayload;

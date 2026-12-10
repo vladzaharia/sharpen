@@ -270,7 +270,7 @@ describe("lineup draft", () => {
     expect(r?.state).toBe("draft");
     expect(r?.slots.filter((s) => s.personId)).toHaveLength(ids.length);
     expect(await slotOf(g, ids[10] as string)).toBe("G1");
-    expect(body).toContain("Publish Lineup");
+    expect(body).toContain("Publish lineup");
     expect(body).toContain(`tm:game:${g}:move:${r?.revision}`);
     expect(body).toMatch(/"style":1,"label":"Lineup"/);
     // A draft stays off the card.
@@ -304,7 +304,7 @@ describe("lineup draft", () => {
     let r = await roster(g);
     expect(r?.slots.find((s) => s.slot === to)?.personId).toBeNull();
     expect(r?.needsReview).toEqual([
-      `Player ${Number((a as string).slice(1))} is out · ${to === "L1C" ? "Line 1 Center" : "Line 2 Center"}`,
+      `Player ${Number((a as string).slice(1))} is out · ${to === "L1C" ? "Line 1 center" : "Line 2 center"}`,
     ]);
     // A late In fills an unlocked slot, never the locked open one.
     const [late] = await players(g, C);
@@ -471,7 +471,7 @@ describe("lineup draft", () => {
         member(discordOf(p as string), "Player", false),
       ),
     );
-    expect(body).not.toContain("Publish Lineup");
+    expect(body).not.toContain("Publish lineup");
     expect(await roster(g)).toBeNull();
   });
 
@@ -508,7 +508,7 @@ describe("lineup draft", () => {
     await players(g, C, W, D);
     const body = await send(click(`tm:game:${g}:lineup`));
     expect(body).toContain("Open");
-    expect(body).not.toMatch(/"label":"Publish Lineup"[^}]*"disabled":true/);
+    expect(body).not.toMatch(/"label":"Publish lineup"[^}]*"disabled":true/);
     await publish(g);
     expect((await roster(g))?.state).toBe("published");
     const published = await card(g);
@@ -581,7 +581,7 @@ describe("lineup draft", () => {
     const g = await game();
     const body = await send(click(`tm:game:${g}:lineup`));
     expect(body).toContain("Nobody is In yet");
-    expect(body).toMatch(/"label":"Publish Lineup"[^}]*"disabled":true/);
+    expect(body).toMatch(/"label":"Publish lineup"[^}]*"disabled":true/);
     expect(await publish(g)).toContain("Nobody is In yet");
     expect((await roster(g))?.state).toBe("draft");
   });
@@ -706,7 +706,7 @@ describe("lineup publish", () => {
     expect(await post(g)).toEqual({ revision: before.revision + 1, repost: 0 });
   });
 
-  it("stages answers after publish, then Update Lineup says it changed and tells the players moved", async () => {
+  it("stages answers after publish, then Update lineup says it changed and tells the players moved", async () => {
     await seed();
     const g = await game();
     const ids = await players(g, ...full);
@@ -723,14 +723,14 @@ describe("lineup publish", () => {
     let r = await roster(g);
     expect(r?.slots.find((s) => s.slot === was)?.personId).toBeNull();
     expect(await slotOf(g, late as string)).toBe("UN1");
-    // The card keeps what was published until Update Lineup.
+    // The card keeps what was published until Update lineup.
     expect(await card(g)).not.toContain("Lineup changed");
     expect(await inServer((sql) => publishedSpot(sql, g, out))).toMatchObject({
       slot: was,
     });
     const tab = await send(click(`tm:game:${g}:lineup`));
     expect(tab).toContain("2 changes not published");
-    expect(tab).toContain("Update Lineup");
+    expect(tab).toContain("Update lineup");
     await move(g, "UN1", was, r?.revision ?? -1);
     r = await roster(g);
     const before = await post(g);

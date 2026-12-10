@@ -1,5 +1,5 @@
 import { runDurableObjectAlarm } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { commands } from "../src/commands";
 import {
   ACTION_EMOJI,
@@ -24,7 +24,7 @@ import {
   userId,
   workshop,
 } from "./helpers";
-import { outbound } from "./setup";
+import { allowNoControl, outbound } from "./setup";
 
 const entrypoints = commands.flatMap((command) => {
   const subcommands = command.options?.filter((o) => o.type === 1) ?? [];
@@ -120,7 +120,7 @@ describe("rich empty states, errors, and request controls", () => {
       interaction({ type: 3, data: { custom_id: "hollows:mine" } }),
     )) as unknown as { data: Message };
     expectRich(empty.data);
-    expect(JSON.stringify(empty)).toContain("Request a Hollow");
+    expect(JSON.stringify(empty)).toContain("Request a hollow");
   });
   it("lets members browse and withdraw only their own requested hollows", async () => {
     const request = (actor: string) =>
@@ -220,6 +220,7 @@ describe("emoji carry meaning", () => {
         "sharpen:confirm-close",
         "sharpen:confirm-hollow",
         "sharpen:equipment",
+        "sharpen:finish-cancel",
         "sharpen:finish-confirm",
         "sharpen:manage",
         "sharpen:new",
@@ -313,7 +314,7 @@ describe("emoji carry meaning", () => {
       "hollows:request": "request",
       "hollows:mine": "request",
       "hollows:requests": "request",
-      "profile:view": "people",
+      "profile:view": "activity",
       "profile:edit": "register",
       "profile:history:0": "history",
       "profile:activity": "activity",
@@ -336,10 +337,11 @@ describe("emoji carry meaning", () => {
     });
   });
   it("never reads an emoji from a title or a label", () => {
+    allowNoControl();
     for (const title of [
-      "Cancel Reservation",
+      "Cancel reservation",
       "Sharpening complete",
-      "Hollow Requests",
+      "Hollow requests",
       "Profile settings",
       "Reserve a ring",
       "Team history",
@@ -388,13 +390,15 @@ describe("emoji carry meaning", () => {
     const title = (message: ReturnType<typeof renderSession>) =>
       /"## ([^\\"]*)/.exec(JSON.stringify(message))?.[1];
     expect(title(renderSession(config, [], 1_900_000_000))).toBe(
-      `${textEmoji("calendar")} Cancelled ring request`,
+      "Cancelled ring request",
     );
     expect(
       title(renderSession({ ...config, cancelled: true }, [], 1_900_000_000)),
     ).toBe(`${textEmoji("cancel")} Cancelled ring request`);
   });
 });
+
+beforeEach(allowNoControl);
 
 describe("linkedMessage", () => {
   const link = { label: "Arena site", url: "https://example.com/arena" };

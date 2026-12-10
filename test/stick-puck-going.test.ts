@@ -491,7 +491,7 @@ describe("the private Going message", () => {
     const expired = await handled(press(`sp:going:${WEEK}:nowhere`, MAYA));
     expectRich(expired.data as never);
     expect(words(expired)).toContain("This has expired");
-    expect(JSON.stringify(expired)).toContain("profile:activity");
+    expect(JSON.stringify(expired)).toContain("tm:me:-:my-games");
   });
 
   it("answers while the module is off with the shared refusal, writing nothing", async () => {
@@ -548,7 +548,7 @@ describe("the private Going message", () => {
     const reply = await handled(press(BUTTON("kraken"), MAYA));
     expectRich(reply.data as never);
     expect(words(reply)).toContain("Stick and Puck is unavailable");
-    expect(JSON.stringify(reply)).toContain("profile:activity");
+    expect(JSON.stringify(reply)).toContain("tm:me:-:my-games");
   });
 });
 
