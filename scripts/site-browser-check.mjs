@@ -1,0 +1,85 @@
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import { chromium } from "playwright";
+
+// The signed-out marketing page at /: no overflow, no console errors, no request
+// to another origin, the hero card lit after 3 s, and with reduced motion the end scene still and lit.
+const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
+const output = process.env.SHARPEN_SCREENSHOTS || "/private/tmp/sharpen-site";
+await fs.mkdir(output, { recursive: true });
+const sections = ["top", "week", "lineup", "web", "sharpening", "start"];
+
+const browser = await chromium.launch();
+try {
+  for (const reduce of [false, true]) {
+    for (const width of [390, 820, 1440]) {
+      const label = `${reduce ? "reduced" : "motion"} ${width}`;
+      const context = await browser.newContext({
+        viewport: { width, height: width === 1440 ? 900 : 844 },
+        reducedMotion: reduce ? "reduce" : "no-preference",
+      });
+      const page = await context.newPage();
+      const problems = [];
+      page.on("console", (message) => {
+        if (message.type() === "error")
+          problems.push(`console: ${message.text()}`);
+      });
+      page.on("pageerror", (error) => problems.push(`page: ${error.message}`));
+      page.on("request", (request) => {
+        const url = new URL(request.url());
+        if (url.protocol !== "data:" && url.origin !== new URL(origin).origin)
+          problems.push(`request: ${request.url()}`);
+      });
+      await page.goto(`${origin}/`, { waitUntil: "load" });
+      await page.waitForTimeout(3200);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - innerWidth,
+      );
+      assert.ok(overflow <= 0, `${label}: horizontal overflow ${overflow}px`);
+      assert.equal(
+        await page
+          .locator('a.add[href^="https://discord.com/oauth2/authorize"]')
+          .count(),
+        3,
+        `${label}: install links`,
+      );
+      assert.equal(await page.locator('a[href="#"]').count(), 0);
+      assert.ok(
+        await page.locator(".stage.lit").count(),
+        `${label}: hero card lit`,
+      );
+      if (reduce) {
+        const end = await page.evaluate(() => {
+          const bench = document.querySelector(".benchview");
+          const lit = document.querySelector(".sheetlit");
+          return {
+            done: bench?.classList.contains("done"),
+            lit: lit && getComputedStyle(lit).opacity,
+            running: document
+              .getAnimations()
+              .filter(
+                (a) =>
+                  a.playState === "running" &&
+                  a.effect?.target?.closest?.("#start"),
+              ).length,
+          };
+        });
+        assert.equal(end.done, true, `${label}: end scene done`);
+        assert.equal(end.lit, "1", `${label}: end scene lit`);
+        assert.equal(end.running, 0, `${label}: end scene still`);
+      }
+      for (const id of sections) {
+        const section = page.locator(`#${id}`);
+        await section.scrollIntoViewIfNeeded();
+        await page.waitForTimeout(reduce ? 100 : 1500);
+        if (!reduce)
+          await section.screenshot({ path: `${output}/${width}-${id}.png` });
+      }
+      assert.deepEqual(problems, [], `${label}: ${problems.join("; ")}`);
+      await context.close();
+    }
+  }
+} finally {
+  await browser.close();
+}
+console.log("site browser check passed");

@@ -165,21 +165,24 @@ try {
           : r.fulfill({ status: 403, json: { error: "Profile unavailable." } }),
       );
       await page.route(`${origin}/api/team/overview**`, (r) =>
-        enabledModules.includes("team")
+        !who.manager
           ? r.fulfill({
-              json: {
-                manager: who.manager,
-                players: true,
-                games: true,
-                teams: who.captain
-                  ? [{ id: "t1", name: "Kraken", rank: "captain" }]
-                  : [],
-              },
+              status: 403,
+              json: { error: "Only a manager can see this." },
             })
-          : r.fulfill({
-              status: 400,
-              json: { error: "Teams are off." },
-            }),
+          : enabledModules.includes("team")
+            ? r.fulfill({
+                json: {
+                  manager: who.manager,
+                  players: true,
+                  games: true,
+                  teams: [],
+                },
+              })
+            : r.fulfill({
+                status: 400,
+                json: { error: "Teams are off." },
+              }),
       );
       await page.route(`${origin}/api/label?*`, (r) =>
         r.fulfill({ json: { guildId: guild } }),

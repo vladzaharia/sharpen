@@ -3,6 +3,8 @@
 import type { BookId } from "./team/rules/books/books";
 
 /** The one unit for blade work. Ring life is counted in cycles elsewhere. */
+/** The Game Day app: the label of every link to it. */
+export const GAME_DAY = "Game day";
 export const PASSES = "passes";
 export const PASSES_PER_BLADE = "Passes per blade";
 export const HOLLOW_CHANGE_PASSES = 10;
@@ -291,6 +293,20 @@ export const GAME_CANCEL_TELLS =
   "The card shows Cancelled and players who are In or Maybe get a message";
 
 /** Refusals for answering a game. */
+export const PLAYER_NAME_MAX = 60;
+export const PLAYER_ADDED = "Player added";
+export const playerAdded = (name: string) => `${name} added`;
+/** Add and remove a player by hand: one name per word, on Discord and the web. */
+export const PLAYER_ADD = "Add player";
+export const PLAYER_NAME_LABEL = "Name";
+export const PLAYER_JERSEY_LABEL = "Jersey number";
+export const PLAYER_KIND_LABEL = "Position";
+export const ADD_ANYWAY = "Add anyway";
+export const PLAYER_REMOVE = "Remove from team";
+export const PLAYER_REMOVED = "Player removed";
+export const playerRemoved = (name: string) => `${name} removed`;
+export const removePlayerTitle = (name: string) =>
+  `Remove ${name} from the team?`;
 export const CA_ONLY = "Captains and Alternates only";
 export const ANSWERS_CLOSED = "Answers closed";
 
@@ -356,7 +372,7 @@ export const SCHEDULE_NOT_AVAILABLE = "Schedule not available";
 export const GOING = "Going";
 export const IM_GOING = "I’m going";
 export const FULL = "Full";
-export const spotsLeft = (count: number) => `${counted(count, "spot")} left`;
+export const spotsLeftShort = (count: number) => `${count} left`;
 export const CONTINUED = "continued";
 export const KIND_NAMES = {
   "stick-puck": "Stick and Puck",

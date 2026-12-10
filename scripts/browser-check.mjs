@@ -158,8 +158,11 @@ try {
     // The brand faces are served by the app itself, never by a third party.
     const faces = await page.evaluate(async () => {
       await document.fonts.ready;
-      return ["400 1rem 'Public Sans'", "700 1rem 'Big Shoulders'"].map(
-        (face) => document.fonts.check(face),
+      const loaded = [...document.fonts]
+        .filter((face) => face.status === "loaded")
+        .map((face) => face.family.replaceAll('"', ""));
+      return ["Public Sans", "Big Shoulders"].map((family) =>
+        loaded.includes(family),
       );
     });
     assert.deepEqual(faces, [true, true], `${name}: brand fonts loaded`);
@@ -697,7 +700,6 @@ try {
     page.on("pageerror", (error) => failures.push(error.message));
     // Each entry point lands on the same screen; the primary action carries the destination.
     for (const [entry, primary] of [
-      ["/", "/profile"],
       ["/signin", "/profile"],
       ["/signin?next=%2Fdashboard", "/dashboard"],
       ["/dashboard", "/dashboard"],
@@ -865,7 +867,7 @@ try {
   const context = await browser.newContext();
   const page = await context.newPage();
   page.on("pageerror", (error) => failures.push(error.message));
-  await page.goto(origin);
+  await page.goto(`${origin}/signin`);
   await page.getByRole("link", { name: "Continue with Discord" }).waitFor();
   assert.equal(
     await page.getByRole("button", { name: "Menu", exact: true }).count(),
@@ -879,7 +881,7 @@ try {
     .waitFor();
   await page.screenshot({ path: `${output}/error-missing.png` });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(origin);
+  await page.goto(`${origin}/signin`);
   await page.getByRole("link", { name: "Continue with Discord" }).waitFor();
   await page.screenshot({ path: `${output}/phone-sign-in.png` });
   const callback = await page.goto(`${origin}/auth/callback`);

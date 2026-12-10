@@ -24,9 +24,24 @@ describe("operator menu groups", () => {
   it("leaves out what the person cannot reach", () => {
     const groups = operatorGroups({
       scheduler: false,
-      teams: { on: true, players: false, manager: false },
+      teams: { on: true, players: false, manager: true },
     });
-    expect(names(groups)[0]).toEqual(["Teams", ["Games", "People", "Teams"]]);
+    expect(names(groups)[0]).toEqual([
+      "Teams",
+      ["Games", "People", "Teams", "League"],
+    ]);
+  });
+
+  it("gives the Teams pages to managers only", () => {
+    const groups = operatorGroups({
+      scheduler: false,
+      teams: { on: true, players: true, manager: false },
+    });
+    expect(groups.map((group) => group.module)).toEqual([
+      "sharpening",
+      "server",
+    ]);
+    expect(names(groups)[0]?.[1]).toContain("People");
   });
 
   it("drops the whole Teams group while Teams is off", () => {
