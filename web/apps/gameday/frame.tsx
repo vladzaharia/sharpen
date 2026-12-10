@@ -4,7 +4,7 @@ import { type ReactNode, useState } from "react";
 import { dayLabel } from "../../team/format";
 import type { Op } from "../queue-store";
 import { AppShell } from "../shell";
-import { GameAlerts } from "./alerts";
+import { useGameAlerts } from "./alerts";
 import { Dock, type DockLine } from "./dock";
 import { useGameActions } from "./game-actions";
 import { gameTitle, type Held } from "./gameday";
@@ -103,6 +103,7 @@ export function GameFrame({
   const gameActions = useGameActions(props);
   const [options, setOptions] = useState(false);
   const [review, setReview] = useState(false);
+  const alerts = useGameAlerts(props);
   const label = STEPS.find(({ key }) => key === step)?.label;
   return (
     <AppShell
@@ -113,7 +114,9 @@ export function GameFrame({
         <GameHeader
           title={dayLabel(game.startsAt, game.timeZone)}
           back={change}
-        />
+        >
+          {alerts.bell}
+        </GameHeader>
       }
       dock={
         <Dock
@@ -153,18 +156,13 @@ export function GameFrame({
             <Steps step={step} onStep={onStep} game={game} />
           </div>
           <section className="gd-main" id={STEP_PANEL_ID} aria-label={label}>
-            <GameAlerts
-              game={game}
-              online={props.online}
-              ops={props.ops}
-              send={props.send}
-            />
             {children}
           </section>
           {aside && <aside className="gd-aside">{aside}</aside>}
         </div>
       </div>
       {layers}
+      {alerts.sheet}
       {gameActions.layers}
       {review && conflicts.length > 0 && (
         <ConflictReview

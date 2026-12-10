@@ -6,7 +6,7 @@ import {
 } from "../../../src/copy";
 import { clock } from "../../team/format";
 import { Badge, Button, Empty, IconButton, Sheet, toast } from "../../ui";
-import { alertPlace, LineupAlert } from "./alerts";
+import { alertPlace, inPlace, LineupAlert } from "./alerts";
 import type { DockLine } from "./dock";
 import { GameFrame, type ScreenProps } from "./frame";
 import { NudgeButton } from "./game-actions";
@@ -181,6 +181,7 @@ export function Lineup(props: ScreenProps) {
       (alert) => !game.alerts.some((item) => item.id === alert.id),
     ),
   ]
+    .filter((alert) => inPlace(game, alert.id))
     .filter((alert) => !dismissed.has(alert.id))
     .sort((a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id));
   const dismiss = (alert: GameAlert) => {

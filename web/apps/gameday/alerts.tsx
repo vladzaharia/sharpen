@@ -1,73 +1,31 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { Bell } from "lucide-react";
 import { useRef, useState } from "react";
 import {
-  LEAGUE_DECIDED,
-  leagueChangeNote,
-  leagueChangeTitle,
-  POST_FAILED_LABEL,
-  POST_RETRIED,
-  POST_RETRY,
+  ALERTS_TITLE,
+  alertsLabel,
+  LEAGUE_DECIDING,
   POST_RETRYING,
 } from "../../../src/copy";
-import { Button, toast } from "../../ui";
+import { Button, Sheet, toast } from "../../ui";
+import {
+  type AlertOp,
+  hasNeeds,
+  inPlace,
+  type Need,
+  needsOf,
+  pendingKeys,
+  receipt,
+  type Snapshot,
+} from "./alerts-model";
 import { todayKey, useListSend } from "./game-actions";
-import { slotTitle } from "./lineup-model";
-import type { Game, GamePayload, Payload } from "./ops";
+import { bannerAlerts, slotTitle } from "./lineup-model";
+import type { Game, Payload } from "./ops";
 import { Alert } from "./parts";
 
-type Snapshot = Pick<Game, "id" | "post" | "leagueChanges">;
-type AlertOp = Extract<GamePayload, { action: "post-retry" | "league-decide" }>;
+type LineupAlertData = Game["alerts"][number];
 
-/** One thing the game's snapshot asks a Captain to deal with, with the answers it offers. */
-export type Need = {
-  key: string;
-  title: string;
-  note: string | null;
-  error: boolean;
-  answers: { label: string; payload: AlertOp; primary: boolean }[];
-};
-
-/** A failed post and the league's differences as the snapshot reports them; one order, so one answer never moves the rest. */
-export function needsOf(game: Snapshot): Need[] {
-  const needs: Need[] = [];
-  const { post } = game;
-  if (post?.failed)
-    needs.push({
-      key: "post",
-      title: POST_FAILED_LABEL,
-      note: post.reason,
-      error: true,
-      answers: post.retryable
-        ? [
-            {
-              label: POST_RETRY,
-              payload: { action: "post-retry", gameId: game.id },
-              primary: true,
-            },
-          ]
-        : [],
-    });
-  for (const change of game.leagueChanges ?? [])
-    needs.push({
-      key: `league:${change.id}`,
-      title: leagueChangeTitle(change.what),
-      note: leagueChangeNote(change.league, change.ours),
-      error: false,
-      answers: change.choices.map((choice, at) => ({
-        label: choice.label,
-        payload: {
-          action: "league-decide",
-          gameId: game.id,
-          id: change.id,
-          decision: choice.decision,
-          ...(choice.target ? { target: choice.target } : {}),
-        },
-        primary: at === 0,
-      })),
-    });
-  return needs;
-}
-export const hasNeeds = (game: Snapshot) => needsOf(game).length > 0;
+export { hasNeeds, inPlace, type Need, needsOf };
 
 type Acted = { need: Need; done: string };
 
@@ -81,10 +39,17 @@ function useNeeds(game: Snapshot) {
   const [dismissed, setDismissed] = useState(new Set<string>());
   const live = new Set(open.map((need) => need.key));
   const kept = [...acted.values()].filter(({ need }) => !live.has(need.key));
+  // Each need keeps the place it was first seen in, so answering one never moves the rest.
+  const places = useRef(new Map<string, number>());
+  for (const { key } of [...open, ...kept.map(({ need }) => need)])
+    if (!places.current.has(key)) places.current.set(key, places.current.size);
+  const place = (key: string) => places.current.get(key) ?? 0;
   const shown = [
     ...open.map((need) => ({ need, done: null as string | null })),
     ...kept.map(({ need, done }) => ({ need, done })),
-  ].filter(({ need }) => !dismissed.has(need.key));
+  ]
+    .filter(({ need }) => !dismissed.has(need.key))
+    .sort((a, b) => place(a.need.key) - place(b.need.key));
   return {
     shown,
     acted: (need: Need, done: string) =>
@@ -94,62 +59,106 @@ function useNeeds(game: Snapshot) {
   };
 }
 
-const receipt = (need: Need, payload: AlertOp) => {
-  if (payload.action === "post-retry") return POST_RETRIED;
-  const label = need.answers.find(
-    (answer) => answer.payload === payload,
-  )?.label;
-  return label ? `${label}.` : LEAGUE_DECIDED;
-};
-
 /**
- * A failed post and the league's differences on the game screen, each with its answers. The
- * answers join the game's queue, so they wait for a connection like every other change.
+ * The game screen's alerts: one button in the top bar with the count, and a sheet that lists
+ * them with their answers and receipts. The top bar has a fixed place, so an alert arriving on
+ * the poll never moves a seat or a control. Answers join the game's queue, so they wait for a
+ * connection like every other change.
  */
-export function GameAlerts({
+export function useGameAlerts({
   game,
   online,
   ops,
   send,
+  onStep,
 }: {
   game: Game;
   online: boolean;
   ops: { payload: object }[];
   send: (payload: Payload) => Promise<void>;
+  onStep: (step: "after") => void;
 }) {
+  inPlace(game, "");
   const needs = useNeeds(game);
-  const waiting = ops.some((op) => {
-    const { action, gameId } = op.payload as Payload & { gameId?: string };
-    return (
-      gameId === game.id &&
-      (action === "post-retry" || action === "league-decide")
-    );
-  });
-  if (needs.shown.length === 0) return null;
-  return (
-    <ul className="alert-list" aria-label="Alerts">
-      {needs.shown.map(({ need, done }) => (
-        <li key={need.key}>
-          <Alert
-            title={need.title}
-            tone={need.error ? "error" : "warning"}
-            note={waiting && need.error ? POST_RETRYING : need.note}
-            dealt={done !== null}
-            done={done}
-            fixes={need.answers.map((answer) => ({
-              label: answer.label,
-              disabled: !online || waiting,
-              onClick: () => {
-                needs.acted(need, receipt(need, answer.payload));
-                void send(answer.payload);
-              },
-            }))}
-            onDismiss={done !== null ? () => needs.dismiss(need) : undefined}
-          />
-        </li>
-      ))}
-    </ul>
+  const [open, setOpen] = useState(false);
+  const [acted, setActed] = useState(new Map<string, LineupAlertData>());
+  const [dismissed, setDismissed] = useState(new Set<string>());
+  const waiting = pendingKeys(ops, game.id);
+  const later = [
+    ...bannerAlerts(game).filter((alert) => !inPlace(game, alert.id)),
+    ...[...acted.values()].filter(
+      (alert) => !game.alerts.some((item) => item.id === alert.id),
+    ),
+  ].filter((alert) => !dismissed.has(alert.id));
+  const count =
+    needs.shown.filter(({ done }) => done === null).length +
+    later.filter((alert) => game.alerts.some((item) => item.id === alert.id))
+      .length;
+  const bell = count > 0 && (
+    <Button variant="quiet" onClick={() => setOpen(true)}>
+      <Bell size={16} aria-hidden />
+      {alertsLabel(count)}
+    </Button>
   );
+  const sheet = open && (
+    <Sheet title={ALERTS_TITLE} onClose={() => setOpen(false)}>
+      <ul className="alert-list gd-alert-sheet">
+        {needs.shown.map(({ need, done }) => {
+          const pending = waiting.has(need.key);
+          return (
+            <li key={need.key}>
+              <Alert
+                title={need.title}
+                tone={need.error ? "error" : "warning"}
+                note={
+                  pending
+                    ? need.error
+                      ? POST_RETRYING
+                      : LEAGUE_DECIDING
+                    : need.note
+                }
+                dealt={done !== null}
+                done={done}
+                fixes={need.answers.map((answer) => ({
+                  label: answer.label,
+                  disabled: pending,
+                  onClick: () => {
+                    needs.acted(need, receipt(need, answer.payload, false));
+                    void send(answer.payload);
+                  },
+                }))}
+                onDismiss={
+                  done !== null ? () => needs.dismiss(need) : undefined
+                }
+              />
+            </li>
+          );
+        })}
+        {later.map((alert) => (
+          <li key={alert.id}>
+            <LineupAlert
+              alert={alert}
+              game={game}
+              online={online}
+              dealt={!game.alerts.some((item) => item.id === alert.id)}
+              send={(payload) => {
+                setActed((before) => new Map(before).set(alert.id, alert));
+                return send(payload);
+              }}
+              onStep={(step) => {
+                setOpen(false);
+                onStep(step);
+              }}
+              onDismiss={() =>
+                setDismissed((before) => new Set(before).add(alert.id))
+              }
+            />
+          </li>
+        ))}
+      </ul>
+    </Sheet>
+  );
+  return { bell, sheet };
 }
 
 /** The same needs as rows in Home's "Needs you"; Home has no queue, so each answer waits for the server. */
@@ -211,8 +220,6 @@ export function NeedRows({
     </li>
   ));
 }
-
-type LineupAlertData = Game["alerts"][number];
 
 /** The place on the lineup an alert is about: its slot's group, or Not placed for a late answer. */
 export const alertPlace = (alert: LineupAlertData) =>

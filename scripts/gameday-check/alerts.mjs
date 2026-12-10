@@ -16,7 +16,7 @@ const result = {
     { decision: "keep", label: "Keep ours", target: null },
   ],
 };
-const sheet = {
+const sheet2 = {
   id: "r2",
   kind: "sheet",
   what: "Game sheet",
@@ -25,19 +25,29 @@ const sheet = {
   choices: result.choices,
 };
 
-/** A failed post and a league change: on the game screen, in Home's "Needs you", never for a player. */
+/** A failed post and a league change: in the top bar and its sheet, in Home's "Needs you", never for a player. */
 export async function run(h, size) {
-  const { open, shot, noOverflow, url, origin, lineupGame, alert, game } = h;
-  const seen = (t, name) =>
-    t.page.locator(".gd-alert", { hasText: name }).first();
+  const { open, shot, noOverflow, url, origin, lineupGame, alert, game, row } =
+    h;
   const height = async (locator) => (await locator.boundingBox()).height;
+  const bell = (t) => t.page.getByRole("button", { name: /^\d+ alerts?$/ });
+  const sheet = (t) => t.page.getByRole("dialog", { name: "Alerts" });
+  const item = (t, name) =>
+    sheet(t).locator(".gd-alert", { hasText: name }).first();
+  const disc = (t, name) =>
+    t.page
+      .getByRole("button", { name: `${name}: `, exact: false })
+      .filter({ has: t.page.locator(".roll-disc__face") })
+      .first();
+  const poll = (t, change) => {
+    change(t.server.games[0]);
+    t.server.revision += 1;
+  };
   {
-    // The game screen: a failed post, two league changes, and a lineup alert in its group.
+    // An alert arriving on the poll lands in the top bar and moves nothing on the lineup.
     const t = await open(size, (s) => {
       s.games = [
         lineupGame({
-          post: failedPost,
-          leagueChanges: [result, sheet],
           alerts: [
             alert("a1", "late-out", {
               slot: "L1W1",
@@ -49,27 +59,52 @@ export async function run(h, size) {
       ];
     });
     await t.page.goto(`${url("/g1")}&tab=lineup`);
-    await t.page.getByText("Post failed").waitFor();
-    await t.page.getByText("Discord denied access to the channel.").waitFor();
-    await t.page.getByText("League result differs").waitFor();
-    await t.page.getByText("League Win 4–3 · Ours Loss 3–4").waitFor();
-    await t.page.getByText("League game sheet differs").waitFor();
-    // The failure is an error; the differences are not.
+    // The alert the lineup opened with sits in its group.
+    const line = t.page.locator(".player-section", { hasText: "Line 1" });
+    await line.locator(".gd-alert", { hasText: "Late out" }).waitFor();
+    assert.equal(await bell(t).count(), 0);
+    const seat = row(t, "Kim Lee");
+    const seatBox = await seat.boundingBox();
+    const alertBox = await line
+      .locator(".gd-alert", { hasText: "Late out" })
+      .boundingBox();
+    poll(t, (g) => {
+      g.post = failedPost;
+    });
+    await bell(t).filter({ hasText: "1 alert" }).waitFor({ timeout: 20_000 });
+    assert.deepEqual(await seat.boundingBox(), seatBox, "seat moved");
+    await shot(t, "alerts-bar-1");
+    poll(t, (g) => {
+      g.leagueChanges = [result, sheet2];
+    });
+    await bell(t).filter({ hasText: "3 alerts" }).waitFor({ timeout: 20_000 });
+    assert.deepEqual(await seat.boundingBox(), seatBox, "seat moved again");
+    assert.deepEqual(
+      await line.locator(".gd-alert", { hasText: "Late out" }).boundingBox(),
+      alertBox,
+      "placed alert moved",
+    );
+    // Nothing of them is in the page flow.
+    assert.equal(await t.page.getByText("Post failed").count(), 0);
+    await noOverflow(t, "alerts bar");
+    await shot(t, "alerts-bar-3");
+    // The sheet lists them; a failure is an error, a difference is not.
+    await bell(t).click();
+    await item(t, "Post failed").waitFor();
     assert.ok(
-      await seen(t, "Post failed").evaluate((n) => n.matches(".notice--error")),
+      await item(t, "Post failed").evaluate((n) => n.matches(".notice--error")),
     );
     assert.ok(
-      await seen(t, "League result").evaluate((n) =>
+      await item(t, "League result").evaluate((n) =>
         n.matches(".notice--warning"),
       ),
     );
-    // The lineup alert sits in the group it is about, not above the lineup.
-    const line = t.page.locator(".player-section", { hasText: "Line 1" });
-    await line.locator(".gd-alert", { hasText: "Late out" }).waitFor();
-    await noOverflow(t, "alerts");
-    await shot(t, "alerts-game");
+    await t.page.getByText("Discord denied access to the channel.").waitFor();
+    await t.page.getByText("League Win 4–3 · Ours Loss 3–4").waitFor();
+    await noOverflow(t, "alerts sheet");
+    await shot(t, "alerts-sheet");
     // Retry sends the post again; the alert stays as a receipt of the same height.
-    const post = seen(t, "Post failed");
+    const post = item(t, "Post failed");
     const before = await height(post);
     const retried = await t.written(
       () => post.getByRole("button", { name: "Retry" }).click(),
@@ -81,10 +116,9 @@ export async function run(h, size) {
       await post.getByRole("button", { name: "Retry" }).isVisible(),
       false,
     );
-    assert.ok(Math.abs((await height(post)) - before) < 1, "post alert jumped");
+    assert.equal(await height(post), before, "post alert jumped");
     await shot(t, "alerts-post-sent");
-    // Use league sends the league's side.
-    const change = seen(t, "League result");
+    const change = item(t, "League result");
     const heightBefore = await height(change);
     const decided = await t.written(
       () => change.getByRole("button", { name: "Use league" }).click(),
@@ -94,25 +128,36 @@ export async function run(h, size) {
       [decided.id, decided.decision, decided.gameId],
       ["r1", "apply", "g1"],
     );
-    await change.getByText("Use league.").waitFor();
-    assert.ok(
-      Math.abs((await height(change)) - heightBefore) < 1,
-      "change jumped",
-    );
-    // Keep ours on the other.
+    await change.getByText("Decided.").waitFor();
+    assert.equal(await height(change), heightBefore, "change jumped");
     const kept = await t.written(
       () =>
-        seen(t, "League game sheet")
+        item(t, "League game sheet")
           .getByRole("button", { name: "Keep ours" })
           .click(),
       (p) => p.action === "league-decide" && p.id === "r2",
     );
     assert.equal(kept.decision, "keep");
-    await seen(t, "League game sheet").getByText("Keep ours.").waitFor();
     await shot(t, "alerts-decided");
-    // A receipt goes with Dismiss.
+    // A receipt goes with Dismiss; the count is of what still needs someone.
     await post.getByRole("button", { name: "Dismiss" }).click();
-    await t.page.getByText("Post failed").waitFor({ state: "detached" });
+    await post.waitFor({ state: "detached" });
+    await t.context.close();
+  }
+  {
+    // On roll call an arriving alert moves no disc.
+    const t = await open(size, (s) => {
+      s.games = [lineupGame()];
+    });
+    await t.page.goto(`${url("/g1")}&tab=roll`);
+    const kim = disc(t, "Kim Lee");
+    await kim.waitFor();
+    const box = await kim.boundingBox();
+    poll(t, (g) => {
+      g.post = failedPost;
+    });
+    await bell(t).filter({ hasText: "1 alert" }).waitFor({ timeout: 20_000 });
+    assert.deepEqual(await kim.boundingBox(), box, "disc moved");
     await t.context.close();
   }
   {
@@ -121,24 +166,65 @@ export async function run(h, size) {
       s.games = [lineupGame({ post: { ...failedPost, retryable: false } })];
     });
     await t.page.goto(`${url("/g1")}&tab=roll`);
-    await t.page.getByText("Post failed").waitFor();
+    await bell(t).click();
+    await item(t, "Post failed").waitFor();
     assert.equal(
       await t.page.getByRole("button", { name: "Retry" }).count(),
       0,
     );
-    await shot(t, "alerts-post-closed");
     await t.context.close();
   }
   {
-    // The other Captain decided first: the refusal is shown as it comes, and the alert stays.
+    // Offline an answer joins the queue: the row says so, the control keeps its label.
+    const t = await open(size, (s) => {
+      s.games = [lineupGame({ post: failedPost })];
+    });
+    await t.page.goto(`${url("/g1")}&tab=roll`);
+    await bell(t).click();
+    const post = item(t, "Post failed");
+    await post.waitFor();
+    const before = await height(post);
+    await t.context.setOffline(true);
+    await post.getByRole("button", { name: "Retry" }).click();
+    await post.getByText("Retrying").waitFor();
+    const retry = post.getByRole("button", { name: "Retry" });
+    assert.equal(await retry.isDisabled(), true);
+    assert.equal(await height(post), before, "pending row jumped");
+    await shot(t, "alerts-offline-pending");
+    const sent = await t.written(
+      () => t.context.setOffline(false),
+      (p) => p.action === "post-retry",
+    );
+    assert.equal(sent.gameId, "g1");
+    await post.getByText("Post sent again.").waitFor();
+    await t.context.close();
+  }
+  {
+    // The other Captain decided first: the loser is told, then the sheet shows the server's state.
     const t = await open(size, (s) => {
       s.games = [lineupGame({ leagueChanges: [result] })];
     });
     await t.page.goto(`${url("/g1")}&tab=lineup`);
-    await t.page.getByText("League result differs").waitFor();
-    t.server.games[0].leagueChanges = [];
-    await t.page.getByRole("button", { name: "Keep ours" }).click();
+    await bell(t).click();
+    await item(t, "League result").waitFor();
+    poll(t, (g) => {
+      g.leagueChanges = [];
+    });
+    await item(t, "League result")
+      .getByRole("button", { name: "Keep ours" })
+      .click();
     await t.page.locator(".toast", { hasText: "Already decided." }).waitFor();
+    await item(t, "League result")
+      .getByText("Decided.")
+      .waitFor({ timeout: 20_000 });
+    assert.equal(
+      await item(t, "League result")
+        .getByRole("button", { name: "Keep ours" })
+        .count(),
+      0,
+    );
+    await t.page.keyboard.press("Escape");
+    assert.equal(await bell(t).count(), 0);
     await t.context.close();
   }
   {
@@ -160,11 +246,7 @@ export async function run(h, size) {
     );
     assert.equal(retried.gameId, "g1");
     await row.getByText("Post sent again.").waitFor();
-    const after = await height(row);
-    assert.ok(
-      Math.abs(after - before) < 2,
-      `row jumped ${before} ${after} ${size.width}`,
-    );
+    assert.equal(await height(row), before, "row jumped");
     const decided = await t.written(
       () => panel.getByRole("button", { name: "Use league" }).click(),
       (p) => p.action === "league-decide",

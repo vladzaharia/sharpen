@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 import { JerseyDisc, type JerseySize } from "../../brand";
 import { Button } from "../../ui";
 
@@ -140,8 +140,17 @@ export function Alert({
   onDismiss?: () => void;
 }) {
   const taken = Boolean(claim?.by);
+  // Once answered, the row keeps the height it had, whatever the pending or receipt words need.
+  const root = useRef<HTMLDivElement>(null);
+  const open = useRef(0);
+  const hold = () => {
+    if (root.current)
+      open.current = root.current.getBoundingClientRect().height;
+  };
   return (
     <div
+      ref={root}
+      style={open.current ? { minBlockSize: open.current } : undefined}
       className={`notice notice--${tone} gd-alert`}
       data-dealt={dealt || undefined}
     >
@@ -161,7 +170,10 @@ export function Alert({
           <Button
             key={fix.label}
             disabled={dealt || fix.disabled}
-            onClick={fix.onClick}
+            onClick={() => {
+              hold();
+              fix.onClick();
+            }}
           >
             {fix.label}
           </Button>

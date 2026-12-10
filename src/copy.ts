@@ -738,8 +738,16 @@ export const LINEUP_METHOD_FAILED = "Couldn't change the lineup method";
 /** Game Day alerts: a failed post and a difference from the league. */
 export const POST_RETRY = "Retry";
 export const POST_RETRYING = "Retrying";
+/** What the Game Day screen says of a failed post, beside its Retry button; Discord's own posts say Repost. */
+export const POST_FAILED_FACT = "Discord kept failing";
+export const POST_NOT_SENT_FACT = "Couldn’t post";
 export const POST_RETRIED = "Post sent again.";
 export const LEAGUE_DECIDED = "Decided.";
+export const LEAGUE_DECIDING = "Deciding";
+export const ALERTS_TITLE = "Alerts";
+/** The top-bar count of alerts that need a Captain. */
+export const alertsLabel = (count: number) =>
+  `${count} ${count === 1 ? "alert" : "alerts"}`;
 /** The line under a league change: its value and ours. */
 export const leagueChangeNote = (league: string | null, ours: string | null) =>
   league && ours ? `League ${league} · Ours ${ours}` : null;

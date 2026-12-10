@@ -600,8 +600,10 @@
     background: var(--raised);
     border-inline-start-color: var(--line-strong);
   }
+  /* Dealt with, the answers give way to Dismiss; the row keeps its height (see Alert). */
   .gd-alert[data-dealt] .gd-alert-actions > :not(.button--quiet) {
     visibility: hidden;
+    position: absolute;
   }
 
   /* Home: a list of the day's games, one panel with dividers. */
